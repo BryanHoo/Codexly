@@ -71,6 +71,7 @@ for (const mode of ["unavailable", "denied"] as const) {
     await page.goto("/p/codexly/t/task-1");
     const copy = page.getByRole("button", { name: "复制消息", exact: true }).last();
     await expect(copy).toBeVisible();
+    await copy.hover();
     await copy.click();
     await expect
       .poll(() =>

@@ -176,6 +176,11 @@ async fn metadata_pages_should_retain_line_counts_without_patch_bodies() {
 
 #[tokio::test]
 async fn alternating_worktrees_should_keep_both_cursor_snapshots() {
+    // Other tests populate unrelated repositories in parallel.
+    static CACHE: std::sync::LazyLock<super::git_status_page::GitStatusPageCache> =
+        std::sync::LazyLock::new(super::git_status_page::GitStatusPageCache::default);
+    use super::git_status_page::get_git_status_page_with_cache;
+
     let repo = Repository::new();
     let linked = repo.0.join("linked");
     assert!(
@@ -192,16 +197,16 @@ async fn alternating_worktrees_should_keep_both_cursor_snapshots() {
             std::fs::write(root.join(format!("new-{index:04}.txt")), "first\n").unwrap();
         }
     }
-    let first = super::get_git_status_page(&repo.0, None, None)
+    let first = get_git_status_page_with_cache(&CACHE, &repo.0, None, None)
         .await
         .unwrap();
-    let other = super::get_git_status_page(&linked, None, None)
+    let other = get_git_status_page_with_cache(&CACHE, &linked, None, None)
         .await
         .unwrap();
     assert_ne!(first.snapshot, other.snapshot);
     std::fs::write(repo.0.join("new-1000.txt"), "changed\nmore\n").unwrap();
 
-    let next = super::get_git_status_page(&repo.0, None, first.next_cursor.as_deref())
+    let next = get_git_status_page_with_cache(&CACHE, &repo.0, None, first.next_cursor.as_deref())
         .await
         .unwrap();
     assert_eq!(next.snapshot, first.snapshot);
@@ -209,7 +214,7 @@ async fn alternating_worktrees_should_keep_both_cursor_snapshots() {
     assert_eq!(next.unstaged[0].stats.additions, 1);
 
     // 首页重新验证内容，旧游标页仍保持同一次浏览看到的快照。
-    let refreshed = super::get_git_status_page(&repo.0, None, None)
+    let refreshed = get_git_status_page_with_cache(&CACHE, &repo.0, None, None)
         .await
         .unwrap();
     assert_ne!(refreshed.snapshot, first.snapshot);

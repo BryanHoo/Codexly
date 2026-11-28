@@ -15,7 +15,10 @@ const PAGE_SIZE: usize = 1_000;
 const CACHE_PATH_BYTES: usize = 32 * 1024 * 1024;
 const CACHE_TTL: Duration = Duration::from_secs(60);
 const CACHE_REPOSITORIES: usize = 4;
-static CACHE: LazyLock<Mutex<VecDeque<CachedStatus>>> = LazyLock::new(Mutex::default);
+static CACHE: LazyLock<GitStatusPageCache> = LazyLock::new(GitStatusPageCache::default);
+
+#[derive(Default)]
+pub(super) struct GitStatusPageCache(Mutex<VecDeque<CachedStatus>>);
 
 struct CachedChange {
     path: Arc<str>,
@@ -37,6 +40,15 @@ pub async fn get_git_status_page(
     repository: Option<&str>,
     cursor: Option<&str>,
 ) -> Result<GitStatus, WorkspaceError> {
+    get_git_status_page_with_cache(&CACHE, root, repository, cursor).await
+}
+
+pub(super) async fn get_git_status_page_with_cache(
+    cache: &'static GitStatusPageCache,
+    root: &Path,
+    repository: Option<&str>,
+    cursor: Option<&str>,
+) -> Result<GitStatus, WorkspaceError> {
     let cursor = cursor
         .and_then(|value| value.split_once(':'))
         .and_then(|(snapshot, offset)| {
@@ -46,7 +58,7 @@ pub async fn get_git_status_page(
                 .map(|offset| (snapshot, offset))
         });
     if let Some((snapshot, offset)) = cursor
-        && let Some(page) = cached_page(root, repository, snapshot, offset)?
+        && let Some(page) = cached_page(cache, root, repository, snapshot, offset)?
     {
         return Ok(page);
     }
@@ -57,7 +69,7 @@ pub async fn get_git_status_page(
     let offset = cursor
         .filter(|(snapshot, _)| *snapshot == status.snapshot)
         .map_or(0, |(_, offset)| offset);
-    if let Some(mut page) = cached_page(root, repository, &status.snapshot, offset)? {
+    if let Some(mut page) = cached_page(cache, root, repository, &status.snapshot, offset)? {
         // 分支候选可能独立于当前变更而更新，保留本次读取获得的引用。
         page.base_branches = status.base_branches;
         page.branches = status.branches;
@@ -78,7 +90,7 @@ pub async fn get_git_status_page(
     let result = page(&status, offset);
     if let Some(cached) = CachedStatus::new(root, repository, status) {
         {
-            let mut cache = CACHE.lock().map_err(|_| WorkspaceError::InvalidPath)?;
+            let mut cache = cache.0.lock().map_err(|_| WorkspaceError::InvalidPath)?;
             cache.retain(|entry| {
                 entry.created.elapsed() < CACHE_TTL
                     && (entry.root != root || entry.repository.as_deref() != repository)
@@ -93,9 +105,9 @@ pub async fn get_git_status_page(
             cache.push_back(cached);
         }
         // 即使没有新请求，到期快照也会退出缓存。
-        tokio::spawn(async {
+        tokio::spawn(async move {
             tokio::time::sleep(CACHE_TTL).await;
-            if let Ok(mut cache) = CACHE.lock() {
+            if let Ok(mut cache) = cache.0.lock() {
                 cache.retain(|entry| entry.created.elapsed() < CACHE_TTL);
             }
         });
@@ -104,12 +116,13 @@ pub async fn get_git_status_page(
 }
 
 fn cached_page(
+    cache: &GitStatusPageCache,
     root: &Path,
     repository: Option<&str>,
     snapshot: &str,
     offset: usize,
 ) -> Result<Option<GitStatus>, WorkspaceError> {
-    let mut cache = CACHE.lock().map_err(|_| WorkspaceError::InvalidPath)?;
+    let mut cache = cache.0.lock().map_err(|_| WorkspaceError::InvalidPath)?;
     let Some(position) = cache.iter().position(|entry| {
         entry.root == root
             && entry.repository.as_deref() == repository

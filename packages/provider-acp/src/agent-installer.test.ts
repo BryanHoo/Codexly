@@ -13,6 +13,7 @@ import { AcpHost } from "./host.js";
 import type { AcpAgentInstallationStage } from "@codexly/protocol";
 const directories: string[] = [];
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   await Promise.all(
@@ -277,6 +278,63 @@ it("原生安装流式校验并原子发布，不启动 Agent", async () => {
   const result = await installRegistryAgent(agent, join(directory, "runtime"));
   expect(result.args).toEqual(["acp"]);
   expect(await readFile(result.command, "utf8")).toBe("test executable");
+});
+it("原生安装允许持续传输超过三分钟", async () => {
+  const { directory, agent, bytes } = await fixture();
+  const destination = join(directory, "runtime");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((delay) => {
+    const timeout = new AbortController();
+    setTimeout(() => {
+      timeout.abort(new DOMException("Timed out", "TimeoutError"));
+    }, delay);
+    return timeout.signal;
+  });
+  const response = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+  vi.stubGlobal("fetch", (_url: URL, options: RequestInit) =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            options.signal?.addEventListener("abort", () => {
+              controller.error(options.signal?.reason);
+            });
+            response.resolve(controller);
+          },
+        }),
+      ),
+    ),
+  );
+  let received = Promise.withResolvers<undefined>();
+  const done = installRegistryAgent(agent, destination, process.env, undefined, (progress) => {
+    if (progress.stage === "downloading" && progress.received > 0) received.resolve(undefined);
+  });
+  const download = await response.promise;
+  const poll = Buffer.from(bytes);
+  for (const byte of poll) {
+    await vi.advanceTimersByTimeAsync(20_000);
+    download.enqueue(Uint8Array.of(byte));
+    await Promise.race([received.promise, done]);
+    received = Promise.withResolvers<undefined>();
+  }
+  download.close();
+  expect(await readFile((await done).command, "utf8")).toBe(bytes);
+});
+
+it("原生下载停滞后中止传输并清理暂存目录", async () => {
+  const { directory, agent } = await fixture();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const started = Promise.withResolvers<undefined>();
+  vi.stubGlobal("fetch", () => {
+    started.resolve(undefined);
+    return Promise.resolve(new Response(new ReadableStream<Uint8Array>()));
+  });
+  const stalled = installRegistryAgent(agent, join(directory, "stalled"));
+  const aborted = expect(stalled).rejects.toMatchObject({ name: "TimeoutError" });
+  await started.promise;
+  await vi.advanceTimersByTimeAsync(30_000);
+  await aborted;
+  expect(await readdir(directory)).toEqual([]);
 });
 it("校验失败不发布安装目录", async () => {
   const { directory, agent } = await fixture("0".repeat(64));

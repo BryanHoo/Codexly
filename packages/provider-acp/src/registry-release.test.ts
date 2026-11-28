@@ -11,6 +11,8 @@ import { AcpProcess } from "./process.js";
 
 const registry: RegistryAgent[] = snapshot.agents;
 const official = registry.filter((agent) => ["codex-acp", "claude-acp"].includes(agent.id));
+// 大型原生产物的公开 CDN 吞吐会波动，接收停滞仍由安装器提前中止。
+const BINARY_TEST_TIMEOUT_MS = 35 * 60_000;
 
 it("官方 Agent 的 npm 分发固定为目录版本", () => {
   expect(official).toHaveLength(2);
@@ -55,7 +57,7 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
         await rm(root, { recursive: true, force: true });
       }
     },
-    300_000,
+    BINARY_TEST_TIMEOUT_MS,
   );
   const peers = registry.filter((agent) =>
     ["opencode-v2", "gemini", "qwen-code", "github-copilot-cli"].includes(agent.id),
@@ -101,7 +103,7 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
           await rm(root, { recursive: true, force: true });
         }
       },
-      300_000,
+      BINARY_TEST_TIMEOUT_MS,
     );
   }
 });

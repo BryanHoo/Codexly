@@ -14,6 +14,8 @@ import type { AcpAgentInstallationStage } from "@codexly/protocol";
 import { extractAgentZip } from "./agent-zip.js";
 const execute = promisify(execFile);
 const INSTALL_TIMEOUT_MS = 300_000;
+const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TOTAL_TIMEOUT_MS = 30 * 60_000;
 /** 宿主可回传此类型的 message，子进程原始输出只保留在内部 cause 中。 */
 export class NpmAgentInstallError extends Error {}
 
@@ -193,55 +195,8 @@ export async function installRegistryAgent(
       if (!spec) throw new Error("此 Agent 没有当前系统的安装包，请配置本机 ACP 命令");
       const url = new URL(spec.archive);
       if (url.protocol !== "https:") throw new Error("Agent 下载地址必须使用 HTTPS");
-      report?.({ stage: "downloading", received: 0 });
-      const timeout = AbortSignal.timeout(180_000);
-      const response = await fetchDirect(url, {
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      });
-      if (!response.ok || !response.body) throw new Error("Agent 下载失败");
       const archive = join(stage, "download.archive");
-      let size = 0;
-      let lastReport = 0;
-      // 目录中的 Antigravity Linux x64 ZIP 约 261 MiB；保留有界下载预算并覆盖真实发布包。
-      const limit = 512 * 1024 * 1024;
-      const length = Number(response.headers.get("content-length"));
-      // Fetch 会解码压缩响应，只有原始字节数与响应头一致时才可使用该总量。
-      const lengthKnown =
-        !response.headers.has("content-encoding") &&
-        Number.isSafeInteger(length) &&
-        length > 0 &&
-        length <= limit;
-      const downloading = () =>
-        report?.({
-          stage: "downloading",
-          received: size,
-          ...(lengthKnown && size <= length ? { total: length } : {}),
-        });
-      downloading();
-      const digest = createHash("sha256");
-      await pipeline(
-        Readable.fromWeb(response.body as WebReadableStream<Uint8Array>),
-        new Transform({
-          transform(chunk: Buffer, _encoding, callback) {
-            size += chunk.length;
-            if (size > limit) {
-              callback(new Error("Agent 安装包超过大小限制"));
-              return;
-            }
-            digest.update(chunk);
-            const now = Date.now();
-            if (now - lastReport >= 200) {
-              lastReport = now;
-              downloading();
-            }
-            callback(null, chunk);
-          },
-        }),
-        createWriteStream(archive, { flags: "wx", mode: 0o600 }),
-      );
-      if (spec.sha256) report?.({ stage: "verifying" });
-      if (spec.sha256 && digest.digest("hex") !== spec.sha256.toLowerCase())
-        throw new Error("Agent 安装包校验失败");
+      await downloadAgentArchive(url, archive, spec.sha256, signal, report);
       const command = resolve(stage, spec.cmd);
       if (relative(stage, command).startsWith("..") || isAbsolute(relative(stage, command)))
         throw new Error("Agent 入口超出安装目录");
@@ -296,4 +251,74 @@ export async function installRegistryAgent(
   } finally {
     await rm(stage, { recursive: true, force: true });
   }
+}
+
+async function downloadAgentArchive(
+  url: URL,
+  archive: string,
+  sha256: string | undefined,
+  signal: AbortSignal | undefined,
+  report: ((progress: AcpAgentInstallationStage) => void) | undefined,
+): Promise<void> {
+  report?.({ stage: "downloading", received: 0 });
+  const idle = new AbortController();
+  const deadline = AbortSignal.timeout(DOWNLOAD_TOTAL_TIMEOUT_MS);
+  const transferSignal = AbortSignal.any([idle.signal, deadline, ...(signal ? [signal] : [])]);
+  const idleTimer = setTimeout(() => {
+    idle.abort(new DOMException("Agent ????????", "TimeoutError"));
+  }, DOWNLOAD_IDLE_TIMEOUT_MS).unref();
+  const digest = createHash("sha256");
+  try {
+    const response = await fetchDirect(url, { signal: transferSignal });
+    idleTimer.refresh();
+    if (!response.ok || !response.body) throw new Error("Agent 下载失败");
+    let size = 0;
+    let lastReport = 0;
+    // 目录中的 Antigravity Linux x64 ZIP 约 261 MiB；保留有界下载预算并覆盖真实发布包。
+    const limit = 512 * 1024 * 1024;
+    const length = Number(response.headers.get("content-length"));
+    // Fetch 会解码压缩响应，只有原始字节数与响应头一致时才可使用该总量。
+    const lengthKnown =
+      !response.headers.has("content-encoding") &&
+      Number.isSafeInteger(length) &&
+      length > 0 &&
+      length <= limit;
+    const downloading = () =>
+      report?.({
+        stage: "downloading",
+        received: size,
+        ...(lengthKnown && size <= length ? { total: length } : {}),
+      });
+    downloading();
+    await pipeline(
+      Readable.fromWeb(response.body as WebReadableStream<Uint8Array>),
+      new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          size += chunk.length;
+          if (size > limit) {
+            callback(new Error("Agent 安装包超过大小限制"));
+            return;
+          }
+          idleTimer.refresh();
+          digest.update(chunk);
+          const now = Date.now();
+          if (now - lastReport >= 200) {
+            lastReport = now;
+            downloading();
+          }
+          callback(null, chunk);
+        },
+      }),
+      createWriteStream(archive, { flags: "wx", mode: 0o600 }),
+      { signal: transferSignal },
+    );
+  } catch (error) {
+    transferSignal.throwIfAborted();
+    throw error;
+  } finally {
+    clearTimeout(idleTimer);
+  }
+  if (sha256) report?.({ stage: "verifying" });
+  if (sha256 && digest.digest("hex") !== sha256.toLowerCase())
+    throw new Error("Agent 安装包校验失败");
 }

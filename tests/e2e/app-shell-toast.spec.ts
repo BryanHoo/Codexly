@@ -39,6 +39,10 @@ for (const width of [320, 1440]) {
     await page.keyboard.press("Tab");
     await expect(card).toBeFocused();
     await page.keyboard.press("Tab");
+    // Firefox includes the scrollable message body in the Tab order.
+    if (await card.locator('[data-slot="toast-text"]').evaluate((body) => body.matches(":focus"))) {
+      await page.keyboard.press("Tab");
+    }
     await expect(card.getByRole("button", { name: "关闭通知" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(card).toHaveCount(0);
