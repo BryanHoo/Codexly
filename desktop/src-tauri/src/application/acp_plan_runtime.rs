@@ -89,7 +89,7 @@ impl AcpPlanRuntime {
                     },
                     &wake,
                     &stop,
-                    || chrono::Utc::now().timestamp_millis(),
+                    || jiff::Timestamp::now().as_millisecond(),
                     |error| {
                         crate::infrastructure::diagnostics::record_error(
                             "acp_plan_scheduler",

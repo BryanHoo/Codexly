@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import { enUS, zhCN } from "date-fns/locale";
 import "../../../i18n/scheduled-recurrence.js";
 import { CalendarDays } from "lucide-react";
@@ -6,13 +7,13 @@ import "react-datepicker/dist/react-datepicker.css";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Input } from "../../../shared/components/core/input.js";
-import { resolveScheduledTaskLocale, toLocalDateTimeInput } from "../scheduled-task-schedule.js";
+import { resolveScheduledTaskLocale } from "../scheduled-task-schedule.js";
 
 registerLocale("en", enUS);
 registerLocale("zh-CN", zhCN);
 
 function parseLocalDateTime(value: string): Date | null {
-  // 调度字段保存本地墙钟时间，解析时不能转成 UTC，否则重复任务会偏移。
+  // 选择器使用 Date 的日历字段承载输入，保存时由统一的东八区转换生成时间戳。
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date : null;
 }
@@ -94,8 +95,8 @@ export function ScheduledTaskDateTimePicker({
             date === null
               ? ""
               : dateOnly
-                ? toLocalDateTimeInput(date.getTime()).slice(0, 10)
-                : toLocalDateTimeInput(date.getTime()),
+                ? format(date, "yyyy-MM-dd")
+                : format(date, "yyyy-MM-dd'T'HH:mm"),
           );
         }}
         popperClassName="scheduled-task-calendar-popper"

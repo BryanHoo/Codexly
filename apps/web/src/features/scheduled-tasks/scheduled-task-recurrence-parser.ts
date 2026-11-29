@@ -6,7 +6,7 @@ import {
   type ScheduleFrequency,
   type ScheduleWeekday,
 } from "./scheduled-task-draft.js";
-import { zonedDateTime } from "@codexly/protocol";
+import { scheduledWallDateTime } from "@codexly/protocol";
 
 const supported = new Set([
   "FREQ",
@@ -99,7 +99,7 @@ export function restoreRecurrence(
     if (!match) return unsupported();
     const end = Date.parse(`${match.slice(1, 4).join("-")}T${match.slice(4).join(":")}Z`);
     if (!Number.isFinite(end)) return unsupported();
-    const wall = zonedDateTime(end, schedule.timezone);
+    const wall = scheduledWallDateTime(end);
     if (!wall.endsWith("23:59:59")) return unsupported();
     result = { ...result, endMode: "date", endDate: wall.slice(0, 10) };
   }

@@ -255,7 +255,7 @@ impl AcpPlanService {
                 json!({
                     "source": "desktop", "scheduleId": id, "runId": run_id,
                     "expectedRevision": revision, "expectedStateRevision": state_revision,
-                    "nextRunAt": null, "now": chrono::Utc::now().timestamp_millis(), "manual": true,
+                    "nextRunAt": null, "now": jiff::Timestamp::now().as_millisecond(), "manual": true,
                 }),
             )
             .await?;

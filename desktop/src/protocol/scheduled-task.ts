@@ -1,24 +1,10 @@
+import { ScheduledTaskScheduleSchema } from "@codexly/protocol";
 import { Type, type Static } from "@sinclair/typebox";
 
 import { AgentPromptInputSchema } from "./agent-task.js";
 import { AgentTurnOptionsSchema } from "./project-settings.js";
 
-export const ScheduledTaskScheduleSchema = Type.Union([
-  Type.Object(
-    { atUnixMs: Type.Integer(), type: Type.Literal("once") },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      rrule: Type.String({ maxLength: 2_048, minLength: 1 }),
-      startAtUnixMs: Type.Integer(),
-      timezone: Type.String({ maxLength: 128, minLength: 1 }),
-      type: Type.Literal("rrule"),
-    },
-    { additionalProperties: false },
-  ),
-]);
-export type ScheduledTaskSchedule = Readonly<Static<typeof ScheduledTaskScheduleSchema>>;
+export { ScheduledTaskScheduleSchema, type ScheduledTaskSchedule } from "@codexly/protocol";
 
 export const ScheduledTaskPreviewSchema = Type.Object(
   { dates: Type.Array(Type.Integer(), { maxItems: 5 }) },

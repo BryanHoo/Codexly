@@ -5,7 +5,6 @@
     "schedule": {
       "type": "rrule",
       "rrule": "FREQ=DAILY;COUNT=2",
-      "timezone": "UTC",
       "startAtUnixMs": 1767225600000
     },
     "nextRunAt": 1767312000000
@@ -16,20 +15,19 @@
     "schedule": {
       "type": "rrule",
       "rrule": "FREQ=DAILY;COUNT=1",
-      "timezone": "UTC",
       "startAtUnixMs": 1767225600000
     },
     "nextRunAt": null
   },
   {
-    "id": "dst",
+    "id": "legacy-east-eight",
     "now": 1772892000000,
     "schedule": {
       "type": "rrule",
       "rrule": "FREQ=DAILY;COUNT=2",
-      "timezone": "America/New_York",
+      "timezone": "Asia/Shanghai",
       "startAtUnixMs": 1772892000000
     },
-    "nextRunAt": 1772974800000
+    "nextRunAt": 1772978400000
   }
 ]

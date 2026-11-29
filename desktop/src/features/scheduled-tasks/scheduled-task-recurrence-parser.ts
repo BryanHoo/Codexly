@@ -1,6 +1,6 @@
 import type { ScheduledTaskSchedule } from "@/protocol/index.js";
 import { SCHEDULE_FREQUENCIES, SCHEDULE_WEEKDAYS, type ScheduleDraft, type ScheduleFrequency, type ScheduleWeekday } from "./scheduled-task-schedule.js";
-import { zonedDateTime } from "./scheduled-task-wall-time.js";
+import { scheduledWallDateTime } from "@codexly/protocol";
 
 const supported = new Set(["FREQ", "INTERVAL", "WKST", "BYDAY", "BYMONTHDAY", "BYMONTH", "BYHOUR", "BYMINUTE", "BYSECOND", "COUNT", "UNTIL"]);
 
@@ -48,7 +48,7 @@ export function restoreRecurrence(schedule: Extract<ScheduledTaskSchedule, { typ
     if (!match) return unsupported();
     const end = Date.parse(`${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`);
     if (!Number.isFinite(end)) return unsupported();
-    const wall = zonedDateTime(end, schedule.timezone);
+    const wall = scheduledWallDateTime(end);
     if (!wall.endsWith("23:59:59")) return unsupported();
     result = { ...result, endMode: "date", endDate: wall.slice(0, 10) };
   }

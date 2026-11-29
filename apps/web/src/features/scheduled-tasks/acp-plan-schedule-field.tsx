@@ -13,16 +13,8 @@ export const AcpPlanScheduleFieldAdapter: AcpPlanScheduleField = ({
   onChange,
 }) => {
   const [draft, setDraft] = useState(() => scheduleToDraft(value));
-  const [timezone] = useState(() =>
-    value.type === "rrule"
-      ? value.timezone
-      : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-  );
   const [edited, setEdited] = useState(false);
-  const schedule = useMemo(
-    () => (edited ? draftToSchedule(draft, timezone) : value),
-    [edited, draft, timezone, value],
-  );
+  const schedule = useMemo(() => (edited ? draftToSchedule(draft) : value), [edited, draft, value]);
   const result = useSchedulePreview(schedule, preview);
   return (
     <fieldset disabled={disabled}>
@@ -32,13 +24,12 @@ export const AcpPlanScheduleFieldAdapter: AcpPlanScheduleField = ({
           onChange={(next) => {
             setDraft(next);
             setEdited(true);
-            onChange(draftToSchedule(next, timezone));
+            onChange(draftToSchedule(next));
           }}
         />
       </div>
       <ScheduledTaskPreview
         schedule={draft}
-        timezone={timezone}
         {...result}
         error={edited ? scheduleDraftError(draft) : undefined}
       />

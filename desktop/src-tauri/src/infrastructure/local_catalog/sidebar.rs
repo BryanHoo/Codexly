@@ -35,9 +35,10 @@ pub fn map_task(value: &Value) -> Result<AgentTask, CatalogError> {
             title => title.to_owned(),
         },
         pinned: value["pinned"] == true,
-        updated_at: chrono::DateTime::from_timestamp(seconds as i64, 0)
-            .ok_or(CatalogError::InvalidMessage)?
-            .to_rfc3339(),
+        updated_at: jiff::Timestamp::from_second(seconds as i64)
+            .map_err(|_| CatalogError::InvalidMessage)?
+            .to_string()
+            .replace('Z', "+00:00"),
         workspace_path: Some(string(value, "cwd")?.to_owned()),
     })
 }
@@ -106,6 +107,6 @@ impl LocalCatalog {
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(&path);
-        map_project(&self.call("project.put",json!({"id":format!("project-{}",uuid::Uuid::new_v4()),"path":path,"name":name,"createdAt":chrono::Utc::now().to_rfc3339()})).await?)
+        map_project(&self.call("project.put",json!({"id":format!("project-{}",uuid::Uuid::new_v4()),"path":path,"name":name,"createdAt":jiff::Timestamp::now().to_string().replace('Z', "+00:00")})).await?)
     }
 }

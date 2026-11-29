@@ -120,7 +120,7 @@ async fn inspect(repo: &Path) -> Result<GitRemoteState, WorkspaceError> {
         remotes,
         ahead,
         behind,
-        checked_at: chrono::Utc::now().to_rfc3339(),
+        checked_at: jiff::Timestamp::now().to_string().replace('Z', "+00:00"),
         operation: if merging { "merge" } else { "none" },
         conflicts: conflict_text?
             .split('\0')

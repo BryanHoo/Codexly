@@ -1,5 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use jiff::{Timestamp, tz::TimeZone};
+
 use serde_json::json;
 
 use super::scheduled_tasks::{
@@ -19,21 +21,20 @@ static TEST_ID: AtomicU64 = AtomicU64::new(1);
 #[ignore = "run with --release --ignored --nocapture to measure recurrence seeking"]
 fn scheduled_preview_performance() {
     use std::time::Instant;
-    let source = "DTSTART;TZID=America/New_York:19700101T093000\nRRULE:FREQ=HOURLY;INTERVAL=4";
+    let source = "DTSTART:19700101T013000Z\nRRULE:FREQ=HOURLY;INTERVAL=4";
     let set: rrule::RRuleSet = source.parse().unwrap();
-    let start = set.get_dt_start().timestamp_millis();
+    let start = set.get_dt_start().timestamp().as_millisecond();
     let after = 1_893_456_000_000;
     let schedule = ScheduledTaskSchedule::Rrule {
         rrule: "FREQ=HOURLY;INTERVAL=4".to_owned(),
         start_at_unix_ms: start,
-        timezone: "America/New_York".to_owned(),
     };
     let before = Instant::now();
     let expected = set
         .after(
-            chrono::DateTime::from_timestamp_millis(after + 1)
+            Timestamp::from_millisecond(after + 1)
                 .unwrap()
-                .with_timezone(&rrule::Tz::UTC),
+                .to_zoned(TimeZone::UTC),
         )
         .all(5);
     let baseline = before.elapsed();
@@ -45,7 +46,7 @@ fn scheduled_preview_performance() {
             expected
                 .dates
                 .iter()
-                .map(chrono::DateTime::timestamp_millis)
+                .map(|date| date.timestamp().as_millisecond())
                 .collect::<Vec<_>>()
         );
     }
@@ -69,20 +70,18 @@ fn scheduled_preview_should_reject_unbounded_count_work_and_subminute_rules() {
         let schedule = ScheduledTaskSchedule::Rrule {
             rrule: rrule.to_owned(),
             start_at_unix_ms: 1_893_456_000_000,
-            timezone: "UTC".to_owned(),
         };
         assert!(resolve_schedule_runs(&schedule, 1_893_456_000_000 - 1, 5).is_err());
     }
 }
 
 #[test]
-fn scheduled_preview_should_match_engine_when_seeking_across_dst_and_calendar_boundaries() {
-    use chrono::{DateTime, Utc};
-    use rrule::{RRuleSet, Tz};
+fn scheduled_preview_should_match_engine_when_seeking_across_calendar_boundaries() {
+    use rrule::RRuleSet;
     for (start, after) in [
-        ("20240301T093000", "2024-03-12T00:00:00Z"),
-        ("20241001T013000", "2024-11-05T00:00:00Z"),
-        ("20240131T093000", "2025-03-01T00:00:00Z"),
+        ("20240301T013000Z", "2024-03-12T00:00:00Z"),
+        ("20241001T013000Z", "2024-11-05T00:00:00Z"),
+        ("20240131T013000Z", "2025-03-01T00:00:00Z"),
     ] {
         for rule in [
             "FREQ=HOURLY;INTERVAL=4",
@@ -91,30 +90,66 @@ fn scheduled_preview_should_match_engine_when_seeking_across_dst_and_calendar_bo
             "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=1,15,-1",
             "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29",
         ] {
-            let source = format!("DTSTART;TZID=America/New_York:{start}\nRRULE:{rule}");
+            let source = format!("DTSTART:{start}\nRRULE:{rule}");
             let set: RRuleSet = source.parse().unwrap();
-            let after = DateTime::parse_from_rfc3339(after)
-                .unwrap()
-                .with_timezone(&Utc);
+            let after = after.parse::<Timestamp>().unwrap().as_millisecond();
             let schedule = ScheduledTaskSchedule::Rrule {
                 rrule: rule.to_owned(),
-                start_at_unix_ms: set.get_dt_start().timestamp_millis(),
-                timezone: "America/New_York".to_owned(),
+                start_at_unix_ms: set.get_dt_start().timestamp().as_millisecond(),
             };
             let expected: Vec<_> = set
-                .after((after + chrono::Duration::milliseconds(1)).with_timezone(&Tz::UTC))
+                .after(
+                    Timestamp::from_millisecond(after + 1)
+                        .unwrap()
+                        .to_zoned(TimeZone::UTC),
+                )
                 .all(5)
                 .dates
                 .iter()
-                .map(DateTime::timestamp_millis)
+                .map(|date| date.timestamp().as_millisecond())
                 .collect();
             assert_eq!(
-                resolve_schedule_runs(&schedule, after.timestamp_millis(), 5).unwrap(),
+                resolve_schedule_runs(&schedule, after, 5).unwrap(),
                 expected,
                 "{source}"
             );
         }
     }
+}
+
+#[test]
+fn scheduled_preview_preserves_existing_east_eight_rule() {
+    // 2029 年最后一日 23:30 东八区。结束时刻与下一次触发相等，必须包含。
+    let start = "2029-12-31T15:30:00Z"
+        .parse::<Timestamp>()
+        .unwrap()
+        .as_millisecond();
+    let schedule: ScheduledTaskSchedule = serde_json::from_value(json!({
+        "type": "rrule",
+        "rrule": "FREQ=MONTHLY;BYMONTHDAY=-1;BYHOUR=23;BYMINUTE=30;UNTIL=20300131T153000Z",
+        "startAtUnixMs": start,
+        "timezone": "Asia/Shanghai"
+    }))
+    .unwrap();
+    let last = "2030-01-31T15:30:00Z"
+        .parse::<Timestamp>()
+        .unwrap()
+        .as_millisecond();
+    assert_eq!(
+        resolve_schedule_runs(&schedule, start - 1, 5).unwrap(),
+        vec![start, last]
+    );
+    assert!(
+        resolve_schedule_runs(&schedule, last, 5)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        serde_json::to_value(schedule)
+            .unwrap()
+            .get("timezone")
+            .is_none()
+    );
 }
 
 #[test]
@@ -137,15 +172,15 @@ fn scheduled_preview_should_bound_results_and_respect_month_patterns() {
         let schedule = ScheduledTaskSchedule::Rrule {
             rrule: rule.to_owned(),
             start_at_unix_ms: start,
-            timezone: "UTC".to_owned(),
         };
         let dates = resolve_schedule_runs(&schedule, start - 1, 3).unwrap();
         let actual: Vec<_> = dates
             .iter()
             .map(|date| {
-                chrono::DateTime::from_timestamp_millis(*date)
+                Timestamp::from_millisecond(*date)
                     .unwrap()
-                    .format("%Y-%m-%d")
+                    .to_zoned(super::scheduled_tasks::EAST_EIGHT_OFFSET.to_time_zone())
+                    .date()
                     .to_string()
             })
             .collect();
@@ -162,7 +197,6 @@ fn scheduled_preview_should_stop_at_count_and_inclusive_end_date() {
         let schedule = ScheduledTaskSchedule::Rrule {
             rrule: rule.to_owned(),
             start_at_unix_ms: start,
-            timezone: "UTC".to_owned(),
         };
         assert_eq!(
             resolve_schedule_runs(&schedule, start - 1, 5).unwrap(),
@@ -180,7 +214,6 @@ fn recurring_schedule() -> ScheduledTaskSchedule {
     ScheduledTaskSchedule::Rrule {
         rrule: "FREQ=DAILY".to_owned(),
         start_at_unix_ms: 1_709_971_200_000,
-        timezone: "America/New_York".to_owned(),
     }
 }
 
@@ -221,15 +254,15 @@ fn task_with_runs(run_count: usize) -> ScheduledTask {
 }
 
 #[test]
-fn scheduled_tasks_rrule_should_preserve_wall_clock_across_dst() {
-    let before_dst = validate_and_resolve_next_run(&recurring_schedule(), 1_709_971_199_000)
+fn scheduled_tasks_rrule_should_run_at_the_same_hour_each_day() {
+    let first_run = validate_and_resolve_next_run(&recurring_schedule(), 1_709_971_199_000)
         .expect("valid rule should resolve");
-    let after_dst = validate_and_resolve_next_run(&recurring_schedule(), before_dst)
+    let second_run = validate_and_resolve_next_run(&recurring_schedule(), first_run)
         .expect("daily rule should continue");
 
-    assert_eq!(before_dst, 1_709_971_200_000);
-    assert_eq!(after_dst, 1_710_054_000_000);
-    assert_eq!(after_dst - before_dst, 82_800_000);
+    assert_eq!(first_run, 1_709_971_200_000);
+    assert_eq!(second_run, 1_710_057_600_000);
+    assert_eq!(second_run - first_run, 86_400_000);
 }
 
 #[test]
@@ -237,7 +270,6 @@ fn scheduled_tasks_should_reject_runaway_recurrence() {
     let schedule = ScheduledTaskSchedule::Rrule {
         rrule: "FREQ=SECONDLY".to_owned(),
         start_at_unix_ms: 1_700_000_000_000,
-        timezone: "UTC".to_owned(),
     };
 
     assert!(validate_and_resolve_next_run(&schedule, 1_699_999_999_000).is_err());
@@ -264,7 +296,6 @@ fn scheduled_task_schedule_should_use_frontend_camel_case_fields() {
     let recurring = json!({
         "rrule": "RRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=30",
         "startAtUnixMs": 2_000_000_000_000_i64,
-        "timezone": "Asia/Shanghai",
         "type": "rrule"
     });
 

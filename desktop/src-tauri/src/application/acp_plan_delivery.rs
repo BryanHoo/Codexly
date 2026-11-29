@@ -142,7 +142,7 @@ where
                     &plan_id,
                     input,
                     preview,
-                    || chrono::Utc::now().timestamp_millis(),
+                    || jiff::Timestamp::now().as_millisecond(),
                     cancel,
                 )
                 .await

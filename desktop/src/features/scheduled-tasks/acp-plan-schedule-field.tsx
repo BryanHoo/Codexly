@@ -8,11 +8,8 @@ import { scheduleToDraft, draftToSchedule, scheduleDraftError } from "./schedule
 /** 保留原规则直到用户编辑，并复用历史频率字段和下一次执行预览。 */
 export const AcpPlanScheduleFieldAdapter: AcpPlanScheduleField = ({ value, disabled, preview, onChange }) => {
   const [draft, setDraft] = useState(() => scheduleToDraft(value));
-  const [timezone] = useState(() => value.type === "rrule"
-      ? value.timezone
-      : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   const [edited, setEdited] = useState(false);
-  const schedule = useMemo(() => edited ? draftToSchedule(draft, timezone) : value, [edited, draft, timezone, value]);
+  const schedule = useMemo(() => edited ? draftToSchedule(draft) : value, [edited, draft, value]);
   const result = useSchedulePreview(schedule, preview);
   return (
     <fieldset disabled={disabled}>
@@ -20,10 +17,10 @@ export const AcpPlanScheduleFieldAdapter: AcpPlanScheduleField = ({ value, disab
         <ScheduledTaskScheduleFields schedule={draft} onChange={(next) => {
           setDraft(next);
           setEdited(true);
-          onChange(draftToSchedule(next, timezone));
+          onChange(draftToSchedule(next));
         }} />
       </div>
-      <ScheduledTaskPreview schedule={draft} timezone={timezone} {...result} error={edited ? scheduleDraftError(draft) : undefined} />
+      <ScheduledTaskPreview schedule={draft} {...result} error={edited ? scheduleDraftError(draft) : undefined} />
     </fieldset>
   );
 };

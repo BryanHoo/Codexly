@@ -92,7 +92,7 @@ pub(super) async fn create_with_workspace(
     }
     let task = json!({"id":id,"provider":engine,"projectId":if project=="temporary" {Value::Null} else {json!(project)},
         "cwd":if project=="temporary" {cwd.to_string_lossy().into_owned()} else {crate::infrastructure::local_catalog::project_path(&cwd)},"sessionId":null,"title":"","status":"idle",
-        "pinned":false,"archived":false,"updatedAt":chrono::Utc::now().timestamp()});
+        "pinned":false,"archived":false,"updatedAt":jiff::Timestamp::now().as_second()});
     // 已绑定的工作区必须保留：写入响应失败不能证明没有提交，重试按同一 ID 恢复。
     catalog.call("task.put", task).await.map_err(Into::into)
 }

@@ -15,7 +15,6 @@ pub enum ScheduledTaskSchedule {
     Rrule {
         rrule: String,
         start_at_unix_ms: i64,
-        timezone: String,
     },
 }
 

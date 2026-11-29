@@ -410,14 +410,14 @@ describe("ScheduledTaskList", () => {
     await page.viewport(1440, 900);
   });
 
-  it("restores weekly fields and preserves the task timezone on save", async () => {
+  it("restores weekly fields and omits the legacy timezone on save", async () => {
     await i18n.changeLanguage("zh-CN");
     const onSave = vi.fn(async () => undefined);
     const schedule = {
       type: "rrule" as const,
       rrule: "RRULE:FREQ=WEEKLY;BYDAY=FR;BYHOUR=17;BYMINUTE=45",
-      startAtUnixMs: new Date(2030, 0, 2, 8).getTime(),
-      timezone: "America/New_York",
+      startAtUnixMs: Date.UTC(2030, 0, 2, 9, 45),
+      timezone: "Asia/Shanghai",
     };
     const screen = await render(
       <I18nextProvider i18n={i18n}>
@@ -438,7 +438,7 @@ describe("ScheduledTaskList", () => {
     await expect.element(screen.getByLabelText("时间", { exact: true })).toHaveValue("17:45");
     await screen.getByRole("button", { name: "保存任务" }).click();
     expect(onSave).toHaveBeenLastCalledWith(task.id, expect.objectContaining({
-      schedule: expect.objectContaining({ rrule: "RRULE:FREQ=WEEKLY;WKST=MO;BYDAY=FR;BYHOUR=17;BYMINUTE=45;BYSECOND=0", timezone: schedule.timezone }),
+      schedule: expect.objectContaining({ rrule: "RRULE:FREQ=WEEKLY;WKST=MO;BYDAY=FR;BYHOUR=17;BYMINUTE=45;BYSECOND=0" }),
     }));
   });
 

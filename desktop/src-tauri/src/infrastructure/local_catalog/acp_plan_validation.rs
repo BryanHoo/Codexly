@@ -74,10 +74,12 @@ pub(crate) fn valid(v: &Value) -> bool {
     match s["type"].as_str() {
         Some("once") => object(s, &["type", "atUnixMs"]) && time(&s["atUnixMs"]),
         Some("rrule") => {
-            object(s, &["type", "startAtUnixMs", "rrule", "timezone"])
+            // 旧客户端会发送 timezone；新计划只保存 RRULE 和绝对起点。
+            (object(s, &["type", "startAtUnixMs", "rrule"])
+                || (object(s, &["type", "startAtUnixMs", "rrule", "timezone"])
+                    && text(&s["timezone"], 1, 128)))
                 && time(&s["startAtUnixMs"])
                 && text(&s["rrule"], 1, 2048)
-                && text(&s["timezone"], 1, 128)
         }
         _ => false,
     }

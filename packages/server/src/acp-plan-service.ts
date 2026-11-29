@@ -31,12 +31,7 @@ const sameValues = (a: Record<string, string | boolean>, b: Record<string, strin
 
 function sameSchedule(a: ScheduledTaskSchedule, b: ScheduledTaskSchedule): boolean {
   if (a.type === "once") return b.type === "once" && a.atUnixMs === b.atUnixMs;
-  return (
-    b.type === "rrule" &&
-    a.startAtUnixMs === b.startAtUnixMs &&
-    a.rrule === b.rrule &&
-    a.timezone === b.timezone
-  );
+  return b.type === "rrule" && a.startAtUnixMs === b.startAtUnixMs && a.rrule === b.rrule;
 }
 
 /** 新计划的应用入口；预览和日历计算全部在数据库事务之外，最终用双修订原子提交。 */

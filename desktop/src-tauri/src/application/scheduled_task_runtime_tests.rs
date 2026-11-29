@@ -74,7 +74,6 @@ fn exhausted_recurring_schedule_should_remain_valid_and_disabled() {
     let schedule = ScheduledTaskSchedule::Rrule {
         rrule: "FREQ=DAILY;COUNT=2".to_owned(),
         start_at_unix_ms: 1_893_456_000_000,
-        timezone: "UTC".to_owned(),
     };
     let task = build_task("ended".to_owned(), input(schedule), 1_894_000_000_000)
         .expect("a completed schedule is valid data");
@@ -87,7 +86,6 @@ fn disabled_task_should_still_reject_invalid_recurrence() {
     let mut value = input(ScheduledTaskSchedule::Rrule {
         rrule: "not a rule".to_owned(),
         start_at_unix_ms: 1_893_456_000_000,
-        timezone: "UTC".to_owned(),
     });
     value.enabled = false;
     assert!(build_task("invalid".to_owned(), value, 1_893_456_000_000).is_err());
@@ -140,7 +138,6 @@ fn recurring_task_should_coalesce_missed_occurrences() {
     let schedule = ScheduledTaskSchedule::Rrule {
         rrule: "RRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0".to_owned(),
         start_at_unix_ms: 1_709_971_200_000,
-        timezone: "America/New_York".to_owned(),
     };
     let mut task = build_task("schedule-a".to_owned(), input(schedule), 1_709_970_000_000)
         .expect("task should be valid");
@@ -202,7 +199,6 @@ fn overlapping_occurrence_should_skip_and_interrupted_run_should_recover() {
     let schedule = ScheduledTaskSchedule::Rrule {
         rrule: "RRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0".to_owned(),
         start_at_unix_ms: 1_709_971_200_000,
-        timezone: "America/New_York".to_owned(),
     };
     let mut tasks = vec![
         build_task("schedule-c".to_owned(), input(schedule), 1_709_970_000_000)

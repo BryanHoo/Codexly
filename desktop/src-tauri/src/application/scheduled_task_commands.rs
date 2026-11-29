@@ -32,7 +32,7 @@ pub async fn preview_scheduled_task(
 ) -> Result<ScheduledTaskPreview, AppError> {
     // 预览不获取调度器状态锁、不访问磁盘或 Provider；CPU 计算移出异步执行器。
     tauri::async_runtime::spawn_blocking(move || {
-        resolve_schedule_runs(&schedule, chrono::Utc::now().timestamp_millis(), 5)
+        resolve_schedule_runs(&schedule, jiff::Timestamp::now().as_millisecond(), 5)
             .map(|dates| ScheduledTaskPreview { dates })
             .map_err(|_| AppError::ScheduledTaskInvalid)
     })

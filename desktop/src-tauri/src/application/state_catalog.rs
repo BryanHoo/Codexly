@@ -19,8 +19,8 @@ impl AppState {
         event["version"] = json!(2);
         event["sequence"] = json!(0);
         event["sessionId"] = json!(crate::application::state::runtime_session_id());
-        event["timestamp"] = json!(chrono::Utc::now().to_rfc3339());
-        event["receivedAtUnixMs"] = json!(chrono::Utc::now().timestamp_millis());
+        event["timestamp"] = json!(jiff::Timestamp::now().to_string().replace('Z', "+00:00"));
+        event["receivedAtUnixMs"] = json!(jiff::Timestamp::now().as_millisecond());
         super::event_publisher::publish_mapped_event_at_boundary(
             &self.runtime,
             event.into(),
@@ -40,7 +40,7 @@ impl AppState {
         self.remember_tasks(project, [task]).await;
         let event = json!({"type":if reason.is_some(){"task.removed"}else{"task.metadata_changed"},
             "taskId":task,"payload":reason.map_or_else(||json!({}),|reason|json!({"reason":reason})),
-            "timestamp":chrono::Utc::now().to_rfc3339(),"sequence":0,"version":2,"provider":"codex",
+            "timestamp":jiff::Timestamp::now().to_string().replace('Z', "+00:00"),"sequence":0,"version":2,"provider":"codex",
             "sessionId":crate::application::state::runtime_session_id()});
         super::event_publisher::publish_mapped_event(&self.runtime, event.into(), Some(app)).await;
     }

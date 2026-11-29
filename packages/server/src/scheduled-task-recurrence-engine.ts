@@ -13,14 +13,17 @@ export function previewScheduledTask(
   schedule: ScheduledTaskSchedule,
   afterUnixMs: number,
   limit: number,
-  { wallTimeToUnix, zonedDateTime }: Pick<typeof WallTime, "wallTimeToUnix" | "zonedDateTime">,
+  {
+    SCHEDULE_OFFSET_MS,
+    scheduledWallDateTime,
+  }: Pick<typeof WallTime, "SCHEDULE_OFFSET_MS" | "scheduledWallDateTime">,
 ): number[] {
   if (schedule.type === "once") return schedule.atUnixMs > afterUnixMs ? [schedule.atUnixMs] : [];
   const normalized = schedule.rrule.trim().replace(/^RRULE:/u, "");
   if (normalized === "" || /[\r\n]/u.test(normalized))
     throw new Error("Scheduled task RRULE is invalid");
-  // RRULE 只计算墙钟日历；统一显式转换时区，避免库的 TZID 转换依赖服务进程时区。
-  const start = zonedDateTime(schedule.startAtUnixMs, schedule.timezone).replace(/[-:]/gu, "");
+  // RRULE 使用 UTC 字段承载东八区墙钟日历。输入和输出的时间戳仍为绝对时间。
+  const start = scheduledWallDateTime(schedule.startAtUnixMs).replace(/[-:]/gu, "");
   const rule = rrulestr(`DTSTART:${start}Z\nRRULE:${normalized}`, { cache: false });
   const until = rule.options.until?.getTime();
   const count = rule.options.count;
@@ -29,8 +32,8 @@ export function previewScheduledTask(
   if (count !== null && (!Number.isInteger(count) || count < 1 || count > 10_000))
     throw new Error("Scheduled task count must be between 1 and 10000");
   if (until !== undefined) {
-    // UNTIL 是绝对时间，转换到任务时区后再交给日历引擎作包含边界判断。
-    rule.options.until = new Date(`${zonedDateTime(until, schedule.timezone)}Z`);
+    // UNTIL 是绝对时间，平移到东八区日历后再交给日历引擎作包含边界判断。
+    rule.options.until = new Date(until + SCHEDULE_OFFSET_MS);
   }
   const first = rule.all((_date, index) => index < 2);
   if (
@@ -42,9 +45,8 @@ export function previewScheduledTask(
   }
   if (until !== undefined && until <= afterUnixMs) return [];
   const dates: number[] = [];
-  const afterWall = Date.parse(`${zonedDateTime(afterUnixMs, schedule.timezone)}Z`);
-  // 留出夏令时回拨窗口；过滤和返回始终使用绝对时间，历史结果不保留在内存中。
-  const lower = new Date(afterWall - 2 * 86_400_000);
+  // 从当前周期前保留一周，确保快进后的周频规则仍能覆盖当前周期的所有星期。
+  const lower = new Date(afterUnixMs + SCHEDULE_OFFSET_MS - 7 * 86_400_000);
   if (count === null) {
     const unit =
       rule.options.freq === RRule.HOURLY
@@ -62,16 +64,12 @@ export function previewScheduledTask(
       rule.options.dtstart = new Date(anchor + cycles * step);
     }
   }
-  if (count !== null) {
-    // 不存在的夏令时墙钟时间不算一次有效计划，COUNT 由转换后的结果计数。
-    rule.options.count = null;
-  }
+  // 持久化的起点可能带毫秒；被 RRULE 舍入到前一秒的候选不能占用执行次数。
+  if (count !== null) rule.options.count = null;
   let occurrences = 0;
   const accept = (date: Date): boolean => {
-    const unixMs = wallTimeToUnix(date.toISOString().slice(0, 19), schedule.timezone);
-    if (unixMs === undefined) return true;
+    const unixMs = date.getTime() - SCHEDULE_OFFSET_MS;
     if (unixMs < schedule.startAtUnixMs) return true;
-    if (until !== undefined && unixMs > until) return false;
     occurrences += 1;
     if (unixMs > afterUnixMs) dates.push(unixMs);
     return dates.length < Math.min(limit, 5) && (count === null || occurrences < count);

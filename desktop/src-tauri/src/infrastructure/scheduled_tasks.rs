@@ -3,8 +3,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use chrono::{DateTime, Utc};
-use rrule::{RRuleSet, Tz};
+use jiff::{
+    Timestamp,
+    tz::{Offset, TimeZone},
+};
+use rrule::{RRule, RRuleSet, Unvalidated};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::fs;
@@ -15,6 +18,7 @@ use crate::domain::scheduled_task::{ScheduledTask, ScheduledTaskSchedule};
 mod seek;
 
 pub const MAX_SCHEDULED_TASK_RUNS: usize = 20;
+pub(super) const EAST_EIGHT_OFFSET: Offset = Offset::constant(8);
 const MIN_RECURRENCE_MILLIS: i64 = 60_000;
 const STORAGE_SCHEMA_VERSION: u32 = 1;
 
@@ -64,9 +68,8 @@ pub fn resolve_schedule_runs(
         ScheduledTaskSchedule::Rrule {
             rrule,
             start_at_unix_ms,
-            timezone,
         } => {
-            let set = parse_rrule(*start_at_unix_ms, timezone, rrule)?;
+            let set = parse_rrule(*start_at_unix_ms, rrule)?;
             if set.get_rrule().iter().any(|rule| {
                 rule.get_count().is_some_and(|count| count > 10_000)
                     || (rule.get_freq() == rrule::Frequency::Secondly && rule.get_interval() < 60)
@@ -79,15 +82,15 @@ pub fn resolve_schedule_runs(
                 return Err(ScheduledTaskStoreError::InvalidSchedule);
             }
             if first_dates.len() > 1
-                && first_dates[1].timestamp_millis() - first_dates[0].timestamp_millis()
+                && first_dates[1].timestamp().as_millisecond()
+                    - first_dates[0].timestamp().as_millisecond()
                     < MIN_RECURRENCE_MILLIS
             {
                 return Err(ScheduledTaskStoreError::InvalidSchedule);
             }
-            let threshold = utc_datetime(after_unix_ms.saturating_add(1))?;
-            let threshold = threshold.with_timezone(&Tz::UTC);
+            let threshold = timestamp(after_unix_ms.saturating_add(1))?;
             let result = seek::seek_recurrence(set, threshold)
-                .after(threshold)
+                .after(threshold.to_zoned(TimeZone::UTC))
                 .all(limit);
             // 引擎触发保护上限不能伪装成已结束；返回数量也始终受调用方上限约束。
             if result.limited && result.dates.len() < usize::from(limit) {
@@ -96,21 +99,17 @@ pub fn resolve_schedule_runs(
             Ok(result
                 .dates
                 .iter()
-                .map(DateTime::timestamp_millis)
+                .map(|date| date.timestamp().as_millisecond())
                 .collect())
         }
     }
 }
 
-fn parse_rrule(
-    start_at_unix_ms: i64,
-    timezone: &str,
-    rrule: &str,
-) -> Result<RRuleSet, ScheduledTaskStoreError> {
-    let timezone_value = timezone
-        .parse::<chrono_tz::Tz>()
-        .map_err(|_| ScheduledTaskStoreError::InvalidSchedule)?;
-    let start = utc_datetime(start_at_unix_ms)?.with_timezone(&timezone_value);
+fn parse_rrule(start_at_unix_ms: i64, rrule: &str) -> Result<RRuleSet, ScheduledTaskStoreError> {
+    // RRULE 仍按秒保存起点。以固定 UTC+8 的墙钟日历展开，UNTIL 继续使用绝对时间。
+    let anchor = timestamp(start_at_unix_ms)?;
+    let start = timestamp(anchor.as_millisecond().div_euclid(1000) * 1000)?
+        .to_zoned(EAST_EIGHT_OFFSET.to_time_zone());
     let normalized = rrule.trim().strip_prefix("RRULE:").unwrap_or(rrule.trim());
     if normalized.is_empty()
         || normalized.len() > 2_048
@@ -119,17 +118,15 @@ fn parse_rrule(
     {
         return Err(ScheduledTaskStoreError::InvalidSchedule);
     }
-    let source = format!(
-        "DTSTART;TZID={timezone}:{}\nRRULE:{normalized}",
-        start.format("%Y%m%dT%H%M%S")
-    );
-    source
-        .parse::<RRuleSet>()
-        .map_err(|_| ScheduledTaskStoreError::InvalidSchedule)
+    let rule = normalized
+        .parse::<RRule<Unvalidated>>()
+        .and_then(|rule| rule.validate(start.clone()))
+        .map_err(|_| ScheduledTaskStoreError::InvalidSchedule)?;
+    Ok(RRuleSet::new(start).rrule(rule))
 }
 
-fn utc_datetime(value: i64) -> Result<DateTime<Utc>, ScheduledTaskStoreError> {
-    DateTime::from_timestamp_millis(value).ok_or(ScheduledTaskStoreError::InvalidSchedule)
+fn timestamp(value: i64) -> Result<Timestamp, ScheduledTaskStoreError> {
+    Timestamp::from_millisecond(value).map_err(|_| ScheduledTaskStoreError::InvalidSchedule)
 }
 
 pub async fn read_scheduled_tasks(

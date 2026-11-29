@@ -1,6 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { previewScheduledTask } from "./scheduled-task-recurrence-engine.ts";
 import * as wallTime from "../../protocol/src/scheduled-task-wall-time.ts";
+import { previewScheduledTask } from "./scheduled-task-recurrence-engine.ts";
 
 // 源码运行由 Node 去除类型；发布构建将依赖一并打包到 Worker。
 try {

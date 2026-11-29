@@ -1,5 +1,5 @@
 import type { ScheduledTaskSchedule } from "@codexly/protocol";
-import { wallTimeToUnix, zonedDateTime } from "@codexly/protocol";
+import { SCHEDULE_OFFSET_MS, scheduledWallDateTime, wallTimeToUnix } from "@codexly/protocol";
 import { restoreRecurrence } from "./scheduled-task-recurrence-parser.js";
 
 import {
@@ -21,15 +21,13 @@ export function resolveScheduledTaskLocale(language: string | undefined): "en" |
 }
 
 export function toLocalDateTimeInput(unixMs: number): string {
-  const date = new Date(unixMs);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return scheduledWallDateTime(unixMs).slice(0, 16);
 }
 
 export function defaultScheduleDraft(now = Date.now()): ScheduleDraft {
   const dateTime = toLocalDateTimeInput(now + 3_600_000);
-  const date = new Date(dateTime);
-  const weekday = SCHEDULE_WEEKDAYS[(date.getDay() + 6) % 7] ?? "MO";
+  const date = new Date(`${dateTime}Z`);
+  const weekday = SCHEDULE_WEEKDAYS[(date.getUTCDay() + 6) % 7] ?? "MO";
   return {
     dateTime,
     preset: "once",
@@ -39,11 +37,11 @@ export function defaultScheduleDraft(now = Date.now()): ScheduleDraft {
     startDate: dateTime.slice(0, 10),
     weekdays: [weekday],
     monthMode: "date",
-    monthDays: [date.getDate()],
+    monthDays: [date.getUTCDate()],
     ordinals: [1],
     monthWeekday: weekday,
-    yearMonth: date.getMonth() + 1,
-    yearDay: date.getDate(),
+    yearMonth: date.getUTCMonth() + 1,
+    yearDay: date.getUTCDate(),
     endMode: "never",
     endDate: dateTime.slice(0, 10),
     count: 10,
@@ -52,7 +50,7 @@ export function defaultScheduleDraft(now = Date.now()): ScheduleDraft {
 
 export function scheduleToDraft(schedule: ScheduledTaskSchedule): ScheduleDraft {
   if (schedule.type === "once") return defaultScheduleDraft(schedule.atUnixMs - 3_600_000);
-  const wall = zonedDateTime(schedule.startAtUnixMs, schedule.timezone);
+  const wall = scheduledWallDateTime(schedule.startAtUnixMs);
   const calendar = new Date(`${wall.slice(0, 10)}T12:00:00Z`);
   const weekday = SCHEDULE_WEEKDAYS[(calendar.getUTCDay() + 6) % 7] ?? "MO";
   const base: ScheduleDraft = {
@@ -83,16 +81,11 @@ function integer(value: number, min: number, max: number): boolean {
 
 export function scheduleDraftError(draft: ScheduleDraft): string | undefined {
   if (draft.unsupported) return "unsupportedRule";
-  if (draft.preset === "once") {
-    const unixMs = new Date(draft.dateTime).getTime();
-    // Date 会自动归一化不存在的日期和夏令时时间，回读必须与输入完全相同。
-    return Number.isFinite(unixMs) && toLocalDateTimeInput(unixMs) === draft.dateTime
-      ? undefined
-      : "invalidDate";
-  }
+  if (draft.preset === "once")
+    return wallTimeToUnix(draft.dateTime) === undefined ? "invalidDate" : undefined;
   if (!/^([01]\d|2[0-3]):[0-5]\d$/u.test(draft.time)) return "invalidTime";
   if (draft.preset === "custom" && !integer(draft.interval, 1, 999)) return "invalidInterval";
-  if (wallTimeToUnix(`${draft.startDate}T00:00`, "UTC") === undefined) return "invalidDate";
+  if (wallTimeToUnix(`${draft.startDate}T00:00`) === undefined) return "invalidDate";
   const frequency = scheduleFrequency(draft);
   if (
     frequency === "WEEKLY" &&
@@ -124,8 +117,7 @@ export function scheduleDraftError(draft: ScheduleDraft): string | undefined {
   if (draft.endMode === "count" && !integer(draft.count, 1, 10_000)) return "invalidCount";
   if (
     draft.endMode === "date" &&
-    (wallTimeToUnix(`${draft.endDate}T23:59:59`, "UTC") === undefined ||
-      draft.endDate < draft.startDate)
+    (wallTimeToUnix(`${draft.endDate}T23:59:59`) === undefined || draft.endDate < draft.startDate)
   )
     return "invalidEndDate";
   return undefined;
@@ -133,18 +125,17 @@ export function scheduleDraftError(draft: ScheduleDraft): string | undefined {
 
 export function draftToSchedule(
   draft: ScheduleDraft,
-  timezone: string,
   now = Date.now(),
 ): ScheduledTaskSchedule | undefined {
   if (scheduleDraftError(draft)) return undefined;
   if (draft.preset === "once") {
-    const atUnixMs = new Date(draft.dateTime).getTime();
-    return atUnixMs > now ? { type: "once", atUnixMs } : undefined;
+    const atUnixMs = wallTimeToUnix(draft.dateTime);
+    return atUnixMs !== undefined && atUnixMs > now ? { type: "once", atUnixMs } : undefined;
   }
   const startAtUnixMs =
     draft.anchor?.startDate === draft.startDate && draft.anchor.time === draft.time
       ? draft.anchor.unixMs
-      : wallTimeToUnix(`${draft.startDate}T${draft.time}`, timezone);
+      : wallTimeToUnix(`${draft.startDate}T${draft.time}`);
   if (startAtUnixMs === undefined) return undefined;
   const frequency = scheduleFrequency(draft);
   const fields = [`FREQ=${frequency}`];
@@ -173,11 +164,11 @@ export function draftToSchedule(
   fields.push(`BYMINUTE=${String(minute)}`, "BYSECOND=0");
   if (draft.endMode === "count") fields.push(`COUNT=${String(draft.count)}`);
   if (draft.endMode === "date") {
-    const until = wallTimeToUnix(`${draft.endDate}T23:59:59`, timezone);
+    const until = wallTimeToUnix(`${draft.endDate}T23:59:59`);
     if (until === undefined || until < startAtUnixMs) return undefined;
     fields.push(`UNTIL=${new Date(until).toISOString().replace(/[-:]/gu, "").replace(".000", "")}`);
   }
-  return { type: "rrule", rrule: `RRULE:${fields.join(";")}`, startAtUnixMs, timezone };
+  return { type: "rrule", rrule: `RRULE:${fields.join(";")}`, startAtUnixMs };
 }
 
 export function formatScheduledTime(unixMs: number | null, language: string | undefined): string {
@@ -185,5 +176,6 @@ export function formatScheduledTime(unixMs: number | null, language: string | un
   return new Intl.DateTimeFormat(resolveScheduledTaskLocale(language), {
     dateStyle: "medium",
     timeStyle: "short",
-  }).format(unixMs);
+    timeZone: "UTC",
+  }).format(unixMs + SCHEDULE_OFFSET_MS);
 }

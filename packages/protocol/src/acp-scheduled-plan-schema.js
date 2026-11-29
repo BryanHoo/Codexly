@@ -162,7 +162,7 @@ export default {
         {
           additionalProperties: false,
           type: "object",
-          required: ["type", "startAtUnixMs", "rrule", "timezone"],
+          required: ["type", "startAtUnixMs", "rrule"],
           properties: {
             type: { const: "rrule", type: "string", [Kind]: "Literal" },
             startAtUnixMs: {

@@ -64,7 +64,7 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
     {
         return Ok(json!({"status":"conflict"}));
     }
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = jiff::Timestamp::now().as_millisecond();
     let response = match op {
         "acp.submission.recover" => {
             if let Some((_, _, result, reserved)) = current {

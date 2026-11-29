@@ -12,7 +12,7 @@ function Form() {
   const [schedule, setSchedule] = useState(() => defaultScheduleDraft(Date.UTC(2030, 0, 1)));
   return <div className="scheduled-task-fields" style={{ width: 460 }}>
     <ScheduledTaskScheduleFields schedule={schedule} onChange={setSchedule} />
-    <output hidden>{draftToSchedule(schedule, "UTC", Date.UTC(2029, 0, 1))?.type === "rrule" ? JSON.stringify(draftToSchedule(schedule, "UTC", Date.UTC(2029, 0, 1))) : ""}</output>
+    <output hidden>{draftToSchedule(schedule, Date.UTC(2029, 0, 1))?.type === "rrule" ? JSON.stringify(draftToSchedule(schedule, Date.UTC(2029, 0, 1))) : ""}</output>
   </div>;
 }
 

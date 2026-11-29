@@ -13,7 +13,7 @@ describe("visual recurrence", () => {
   it("builds and restores weekends independently of custom weekday selections", () => {
     const schedule = draftToSchedule(
       { ...draft(), preset: "weekends", weekdays: [], endMode: "count", count: 6 },
-      "Asia/Shanghai",
+
       now,
     );
     if (schedule === undefined) throw new Error("Expected schedule");
@@ -25,7 +25,7 @@ describe("visual recurrence", () => {
       weekdays: ["SA", "SU"],
       count: 6,
     });
-    expect(draftToSchedule(scheduleToDraft(schedule), "Asia/Shanghai", now)).toEqual(schedule);
+    expect(draftToSchedule(scheduleToDraft(schedule), now)).toEqual(schedule);
   });
   it("builds anchored biweekly rules with multiple weekdays and a finite count", () => {
     expect(
@@ -39,12 +39,11 @@ describe("visual recurrence", () => {
           endMode: "count",
           count: 6,
         },
-        "Asia/Shanghai",
+
         now,
       ),
     ).toEqual({
       type: "rrule",
-      timezone: "Asia/Shanghai",
       startAtUnixMs: Date.UTC(2030, 0, 2, 1, 15),
       rrule:
         "RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=MO;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=15;BYSECOND=0;COUNT=6",
@@ -72,18 +71,16 @@ describe("visual recurrence", () => {
       },
     ];
     for (const value of variants) {
-      const schedule = draftToSchedule(value, "America/New_York", now);
+      const schedule = draftToSchedule(value, now);
       if (schedule === undefined) throw new Error("Expected schedule");
       expect(schedule).toBeDefined();
-      expect(
-        draftToSchedule(scheduleToDraft(schedule), "America/New_York", now + 86_400_000),
-      ).toEqual(schedule);
+      expect(draftToSchedule(scheduleToDraft(schedule), now + 86_400_000)).toEqual(schedule);
     }
   });
   it("includes the entire end date in the task timezone", () => {
     const schedule = draftToSchedule(
       { ...draft(), preset: "daily", endMode: "date", endDate: "2030-01-10" },
-      "Asia/Shanghai",
+
       now,
     );
     if (schedule?.type !== "rrule") throw new Error("Expected recurrence");
@@ -93,8 +90,8 @@ describe("visual recurrence", () => {
   it("restores saved anchors and wall time even when the computer timezone differs", () => {
     const schedule = {
       type: "rrule" as const,
-      timezone: "America/New_York",
-      startAtUnixMs: Date.UTC(2030, 0, 2, 14, 15),
+      timezone: "Asia/Shanghai",
+      startAtUnixMs: Date.UTC(2030, 0, 2, 1, 15),
       rrule: "RRULE:FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=15",
     };
     const restored = scheduleToDraft(schedule);
@@ -104,7 +101,7 @@ describe("visual recurrence", () => {
       startDate: "2030-01-02",
       time: "09:15",
     });
-    expect(draftToSchedule(restored, schedule.timezone, now + 999999999)).toMatchObject({
+    expect(draftToSchedule(restored, now + 999999999)).toMatchObject({
       startAtUnixMs: schedule.startAtUnixMs,
     });
   });
@@ -126,16 +123,7 @@ describe("visual recurrence", () => {
         yearDay: 30,
       },
     ])
-      expect(draftToSchedule(value, "UTC", now)).toBeUndefined();
-  });
-  it("rejects nonexistent DST wall times instead of shifting them silently", () => {
-    expect(
-      draftToSchedule(
-        { ...draft(), preset: "daily", startDate: "2030-03-10", time: "02:30" },
-        "America/New_York",
-        now,
-      ),
-    ).toBeUndefined();
+      expect(draftToSchedule(value, now)).toBeUndefined();
   });
   it("keeps unsupported constraints from being silently overwritten", () => {
     for (const rrule of [
@@ -151,13 +139,17 @@ describe("visual recurrence", () => {
         rrule,
       });
       expect(restored.unsupported).toBe(true);
-      expect(draftToSchedule(restored, "UTC", now)).toBeUndefined();
+      expect(draftToSchedule(restored, now)).toBeUndefined();
     }
   });
   it("formats dates using the application language", () => {
     for (const language of ["en", "zh-CN"])
       expect(formatScheduledTime(now, language)).toBe(
-        new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(now),
+        new Intl.DateTimeFormat(language, {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: "Asia/Shanghai",
+        }).format(now),
       );
   });
 });

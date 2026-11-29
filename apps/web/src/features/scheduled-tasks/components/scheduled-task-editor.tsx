@@ -105,11 +105,6 @@ export function ScheduledTaskEditor(props: EditorProps) {
 
 function LegacyScheduledTaskEditor(props: EditorProps) {
   const { i18n, t } = useTranslation("workbench");
-  const [timezone] = useState(() =>
-    props.task?.schedule.type === "rrule"
-      ? props.task.schedule.timezone
-      : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-  );
   const composerRef = useRef<WorkbenchComposerHandle>(null);
   const [name, setName] = useState(props.task?.name ?? "");
   const [schedule, setSchedule] = useState<ScheduleDraft>(() =>
@@ -134,7 +129,7 @@ function LegacyScheduledTaskEditor(props: EditorProps) {
       ? t("shell.temporaryTask")
       : (props.projects.find((project) => project.id === props.projectId)?.name ?? props.projectId);
   // 只有调度字段变化才重新转换时区；名称和提示词输入不触发计算或网络请求。
-  const resolvedSchedule = useMemo(() => draftToSchedule(schedule, timezone), [schedule, timezone]);
+  const resolvedSchedule = useMemo(() => draftToSchedule(schedule), [schedule]);
   const preview = useSchedulePreview(resolvedSchedule, props.onPreview);
   const scheduleError =
     scheduleDraftError(schedule) ??
@@ -159,7 +154,7 @@ function LegacyScheduledTaskEditor(props: EditorProps) {
     if (name.trim() === "") {
       throw new Error(t("scheduledTasks.name"));
     }
-    const capturedSchedule = draftToSchedule(schedule, timezone);
+    const capturedSchedule = draftToSchedule(schedule);
     if (
       capturedSchedule === undefined ||
       preview.pending ||
@@ -312,12 +307,7 @@ function LegacyScheduledTaskEditor(props: EditorProps) {
           <div className="scheduled-task-fields">
             <ScheduledTaskScheduleFields onChange={setSchedule} schedule={schedule} />
           </div>
-          <ScheduledTaskPreview
-            schedule={schedule}
-            timezone={timezone}
-            {...preview}
-            error={scheduleError}
-          />
+          <ScheduledTaskPreview schedule={schedule} {...preview} error={scheduleError} />
         </section>
         {props.task === undefined ? null : (
           <>

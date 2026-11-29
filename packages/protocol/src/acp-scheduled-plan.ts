@@ -23,7 +23,7 @@ export const AcpScheduledPlanDefinitionSchema = Type.Object(
           type: Type.Literal("rrule"),
           startAtUnixMs: Time,
           rrule: Type.String({ minLength: 1, maxLength: 2048 }),
-          timezone: Type.String({ minLength: 1, maxLength: 128 }),
+          timezone: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
         },
         { additionalProperties: false },
       ),

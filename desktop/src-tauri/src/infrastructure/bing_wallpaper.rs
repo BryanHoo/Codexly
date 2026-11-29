@@ -3,13 +3,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::{Local, NaiveDate};
 use futures_util::StreamExt;
+use jiff::{Timestamp, civil::Date};
 use reqwest::{Client, Response, Url, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
 use crate::application::error::AppError;
+
+use super::scheduled_tasks::EAST_EIGHT_OFFSET;
 
 const ORIGIN: &str = "https://www.bing.com";
 pub const MAX_WALLPAPER_BYTES: usize = 20 * 1_024 * 1_024;
@@ -17,7 +19,7 @@ static HTTP_CLIENT: OnceLock<Client> = OnceLock::new();
 static CATALOG: Mutex<Option<CachedCatalog>> = Mutex::const_new(None);
 
 struct CachedCatalog {
-    day: NaiveDate,
+    day: Date,
     loaded_at: Instant,
     images: Vec<BingWallpaper>,
 }
@@ -48,9 +50,7 @@ struct ArchiveImage {
 }
 
 pub fn is_valid_day(day: &str) -> bool {
-    day.len() == 10
-        && NaiveDate::parse_from_str(day, "%Y-%m-%d")
-            .is_ok_and(|date| date.format("%Y-%m-%d").to_string() == day)
+    day.len() == 10 && Date::strptime("%Y-%m-%d", day).is_ok_and(|date| date.to_string() == day)
 }
 
 fn parse_archive(bytes: &[u8]) -> Result<Vec<BingWallpaper>, AppError> {
@@ -60,7 +60,7 @@ fn parse_archive(bytes: &[u8]) -> Result<Vec<BingWallpaper>, AppError> {
         .images
         .into_iter()
         .filter_map(|image| {
-            let date = NaiveDate::parse_from_str(&image.startdate, "%Y%m%d").ok()?;
+            let date = Date::strptime("%Y%m%d", &image.startdate).ok()?;
             if image.startdate.len() != 8
                 || !image.urlbase.starts_with("/th?id=OHR.")
                 || image.urlbase.len() > 2048
@@ -72,7 +72,7 @@ fn parse_archive(bytes: &[u8]) -> Result<Vec<BingWallpaper>, AppError> {
                 return None;
             }
             Some(BingWallpaper {
-                day: date.format("%Y-%m-%d").to_string(),
+                day: date.to_string(),
                 title: image.title.chars().take(256).collect(),
                 copyright: image.copyright.chars().take(1024).collect(),
                 image_base: url.to_string(),
@@ -91,7 +91,10 @@ fn merge_archives(mut images: Vec<BingWallpaper>, older: Vec<BingWallpaper>) -> 
 
 pub async fn list_wallpapers() -> Result<Vec<BingWallpaper>, AppError> {
     let mut cached = CATALOG.lock().await;
-    let today = Local::now().date_naive();
+    // 固定按东八区换日，避免宿主设置影响壁纸缓存。
+    let today = Timestamp::now()
+        .to_zoned(EAST_EIGHT_OFFSET.to_time_zone())
+        .date();
     if let Some(catalog) = cached.as_ref()
         && catalog.day == today
         && catalog.loaded_at.elapsed() < Duration::from_secs(3600)

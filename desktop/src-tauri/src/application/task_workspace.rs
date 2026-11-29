@@ -61,7 +61,7 @@ pub(crate) async fn start_task_for_engine(
         )
     };
     let task = json!({"id":id,"projectId":if temporary {None}else{Some(&project_id)},"title":"","cwd":cwd,
-        "provider":engine,"sessionId":null,"updatedAt":chrono::Utc::now().timestamp_millis() as f64/1000.0,"pinned":false,"archived":false,"status":"notLoaded"});
+        "provider":engine,"sessionId":null,"updatedAt":jiff::Timestamp::now().as_millisecond() as f64/1000.0,"pinned":false,"archived":false,"status":"notLoaded"});
     // 先保存应用任务，首次发送再创建执行会话；创建目录不需要模型目录或 Codex 连接。
     if let Err(error) = catalog.call("task.put", task.clone()).await {
         if temporary {

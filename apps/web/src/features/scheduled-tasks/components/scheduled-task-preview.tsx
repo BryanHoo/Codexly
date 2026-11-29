@@ -1,3 +1,4 @@
+import { SCHEDULE_OFFSET_MS } from "@codexly/protocol";
 import { useMemo, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import {
@@ -9,7 +10,6 @@ import {
 
 export function ScheduledTaskPreview({
   schedule,
-  timezone,
   dates,
   pending,
   failed,
@@ -17,7 +17,6 @@ export function ScheduledTaskPreview({
   error,
 }: Readonly<{
   schedule: ScheduleDraft;
-  timezone: string;
   dates: readonly number[] | undefined;
   pending: boolean;
   failed: boolean;
@@ -30,7 +29,7 @@ export function ScheduledTaskPreview({
   const formatter = useMemo(
     () =>
       new Intl.DateTimeFormat(language, {
-        timeZone: timezone,
+        timeZone: "UTC",
         year: "numeric",
         month: "short",
         day: "numeric",
@@ -39,19 +38,12 @@ export function ScheduledTaskPreview({
         minute: "2-digit",
         hourCycle: "h23",
       }),
-    [language, timezone],
+    [language],
   );
   const weekdays = useMemo(() => {
     const names = new Intl.DateTimeFormat(language, { timeZone: "UTC", weekday: "short" });
     return SCHEDULE_WEEKDAYS.map((_, index) => names.format(Date.UTC(2024, 0, index + 1)));
   }, [language]);
-  const zoneName = useMemo(
-    () =>
-      new Intl.DateTimeFormat(language, { timeZone: timezone, timeZoneName: "longGeneric" })
-        .formatToParts(new Date())
-        .find((part) => part.type === "timeZoneName")?.value,
-    [language, timezone],
-  );
   const frequency = scheduleFrequency(schedule);
   const interval = schedule.preset === "custom" ? schedule.interval : 1;
   let rule = t("scheduledTasks.summaryEvery", {
@@ -83,9 +75,8 @@ export function ScheduledTaskPreview({
     <div className="scheduled-task-preview" aria-live="polite" aria-busy={pending}>
       <p className="scheduled-task-preview__summary">{summary}</p>
       <p className="scheduled-task-preview__meta">
-        {zoneName}
         {schedule.preset !== "once"
-          ? ` · ${t("scheduledTasks.summaryFrom", { date: schedule.startDate })}${frequency === "HOURLY" ? ` ${schedule.time}` : ""}`
+          ? `${t("scheduledTasks.summaryFrom", { date: schedule.startDate })}${frequency === "HOURLY" ? ` ${schedule.time}` : ""}`
           : ""}
       </p>
       {schedule.preset !== "once" && schedule.endMode !== "never" ? (
@@ -120,7 +111,9 @@ export function ScheduledTaskPreview({
             <ol>
               {dates?.slice(0, expanded ? 5 : 3).map((date) => (
                 <li key={date}>
-                  <time dateTime={new Date(date).toISOString()}>{formatter.format(date)}</time>
+                  <time dateTime={new Date(date).toISOString()}>
+                    {formatter.format(date + SCHEDULE_OFFSET_MS)}
+                  </time>
                 </li>
               ))}
             </ol>

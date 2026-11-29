@@ -45,7 +45,6 @@ describe("scheduled task preview endpoint", () => {
       payload: {
         schedule: {
           type: "rrule",
-          timezone: "Asia/Shanghai",
           startAtUnixMs: Date.UTC(2030, 0, 1, 1, 15),
           rrule: "FREQ=DAILY;BYHOUR=9;BYMINUTE=15;BYSECOND=0;COUNT=6",
         },
@@ -78,7 +77,7 @@ describe("scheduled task preview endpoint", () => {
       });
     expect((await post(schedule)).json()).toEqual({ dates: [] });
     expect((await post({ ...schedule, rrule: "invalid" })).statusCode).toBe(400);
-    expect((await post({ ...schedule, timezone: "invalid" })).statusCode).toBe(400);
+    expect((await post({ ...schedule, timezone: "Asia/Shanghai" })).json()).toEqual({ dates: [] });
     expect((await post({ ...schedule, rrule: "FREQ=SECONDLY" })).statusCode).toBe(400);
   });
 });

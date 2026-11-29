@@ -18,7 +18,7 @@ export const ScheduledTaskScheduleSchema = Type.Union([
     {
       rrule: Type.String({ maxLength: 2_048, minLength: 1 }),
       startAtUnixMs: Type.Integer(),
-      timezone: Type.String({ maxLength: 128, minLength: 1 }),
+      timezone: Type.Optional(Type.String({ maxLength: 128, minLength: 1 })),
       type: Type.Literal("rrule"),
     },
     { additionalProperties: false },

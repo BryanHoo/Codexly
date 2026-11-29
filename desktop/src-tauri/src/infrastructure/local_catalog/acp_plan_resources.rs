@@ -368,7 +368,7 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         }
         return Ok(r.value());
     }
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = jiff::Timestamp::now().as_millisecond();
     tx.execute(sql("expire")?, [now - 86400000])
         .map_err(db_error)?;
     tx.execute(

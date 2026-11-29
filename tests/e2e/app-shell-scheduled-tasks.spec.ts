@@ -103,7 +103,6 @@ test("preserves custom recurrence on rename and refreshes an automatic run", asy
     type: "rrule" as const,
     rrule: "RRULE:FREQ=DAILY;INTERVAL=2;BYHOUR=9;BYMINUTE=15;BYSECOND=0;COUNT=5",
     startAtUnixMs: Math.floor((now + 60_000) / 60_000) * 60_000,
-    timezone: "America/New_York",
   };
   let task: ScheduledTask = {
     id: "custom-schedule",
