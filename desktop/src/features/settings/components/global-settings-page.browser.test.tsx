@@ -406,10 +406,18 @@ describe("GlobalSettingsPage", () => {
 
   it("preserves generation rules after save failure and allows retry", async () => {
     const { screen, onSave } = await renderSettings("git");
-    onSave.mockRejectedValueOnce(new Error("disk unavailable"));
+    // 等待弹窗完成初始聚焦，再开始编辑。首次保存保持在途，直到失焦动作完成。
+    await expect.element(screen.getByRole("searchbox", { name: "搜索设置" })).toHaveFocus();
+    let rejectFirstSave!: (reason: Error) => void;
+    const firstSave = new Promise<undefined>((_resolve, reject) => {
+      rejectFirstSave = reject;
+    });
+    onSave.mockImplementationOnce(() => firstSave);
     const editor = screen.getByRole("textbox", { name: "Git message 提示词" });
     await editor.fill("保留规则草稿");
     editor.element().blur();
+    await expect.poll(() => onSave.mock.calls.length).toBe(1);
+    rejectFirstSave(new Error("disk unavailable"));
     await expect
       .element(screen.getByText("保存失败，请重试", { exact: true }))
       .toHaveTextContent("保存失败，请重试");

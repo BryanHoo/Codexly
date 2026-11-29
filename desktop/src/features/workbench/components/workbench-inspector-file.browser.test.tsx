@@ -105,10 +105,10 @@ it("文件预览从独立标签打开 Diff，关闭 Diff 后保留原文件", as
   await i18n.changeLanguage("zh-CN");
   const loadDiff = vi.fn().mockResolvedValue(change);
   const client = {
-    readProjectSourceFile: vi.fn().mockResolvedValue({
+    readProjectTextFile: vi.fn().mockResolvedValue({
       content: "const value = 'new';\n",
-      nextCursor: null,
       path: change.path,
+      version: "a".repeat(64),
     }),
     listProjectFiles: vi.fn().mockResolvedValue({ entries: [], path: null }),
   } as unknown as NativeWorkbenchClient;
@@ -153,8 +153,9 @@ it("文件预览从独立标签打开 Diff，关闭 Diff 后保留原文件", as
   }
 
   const screen = await render(<Harness />);
+  // 等全文编辑器挂载，再点击文件标题栏，避免加载期间标题栏换位导致 WebKit 点空。
+  await expect.element(screen.getByRole("textbox", { name: change.path })).toBeVisible();
   await screen.getByRole("button", { name: "查看 Diff" }).click();
-  // WebKit 的点击完成不保证异步事件已交付；先等待目标标签激活，再核对请求次数。
   await expect
     .element(screen.getByRole("tab", { name: "Diff: main.ts" }))
     .toHaveAttribute("aria-selected", "true");

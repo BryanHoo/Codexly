@@ -116,12 +116,21 @@ test("keeps user input above the composer and locks answers during submission at
   await page.goto("/p/codexly/t/task-1");
   const dock = page.locator('[data-slot="pending-request-dock"]');
   await expect(dock).toBeVisible();
-  const dockBounds = await dock.boundingBox();
-  const composerBounds = await page.getByRole("textbox", { name: "任务输入" }).boundingBox();
-  if (dockBounds === null || composerBounds === null)
-    throw new Error("Missing questionnaire or composer bounds");
-  expect(dockBounds.y + dockBounds.height).toBeLessThanOrEqual(composerBounds.y);
-  expect(await dock.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(page.getByRole("textbox", { name: "任务输入" })).toBeVisible();
+  // 在同一次布局中读取同一窗格内的两个位置，避免异步加载在两次测量之间移动底栏。
+  const layout = await dock.evaluate((element) => {
+    const composer = element
+      .closest("[data-split-pane]")
+      ?.querySelector("[data-prompt-skill-editor]");
+    if (!composer) throw new Error("Missing task composer");
+    return {
+      dockBottom: element.getBoundingClientRect().bottom,
+      composerTop: composer.getBoundingClientRect().top,
+      overflows: element.scrollWidth > element.clientWidth,
+    };
+  });
+  expect(layout.dockBottom).toBeLessThanOrEqual(layout.composerTop);
+  expect(layout.overflows).toBe(false);
   await expect(page.locator('[data-slot="questionnaire"]')).toHaveCount(1);
   const continueAnswer = page.getByRole("radio", { name: /继续/ });
   const stopAnswer = page.getByRole("radio", { name: /停止/ });
