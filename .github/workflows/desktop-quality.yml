@@ -155,8 +155,8 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: Check browser components
-        # 两次完整运行共用上限，浏览器失联却未退出时也必须终止门禁。
-        timeout-minutes: 10
+        # 单轮在慢 runner 上耗时约 7 分钟，为一次完整重跑预留时间并限制总耗时。
+        timeout-minutes: 20
         run: pnpm test:browser:ci
 
       - name: Upload browser test failure artifacts
