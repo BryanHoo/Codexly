@@ -153,11 +153,14 @@ describe("MessageResponse file reference menu", () => {
     expect(screen.container.textContent).not.toContain("First paragraph");
   });
 
-  it("opens the containing folder from a streaming file reference", async () => {
+  it.each([
+    ["/workspace/src/main.ts:12", "/workspace/src/main.ts"],
+    ["file:///workspace/src/main%20file.ts#L12", "/workspace/src/main file.ts"],
+  ])("opens the containing folder from a streaming reference %s", async (href, path) => {
     const onOpenFileReference = vi.fn();
     const screen = await render(
       <MessageResponse mode="streaming" onOpenFileReference={onOpenFileReference}>
-        {"[main.ts](/workspace/src/main.ts:12)"}
+        {"[main.ts](" + href + ")"}
       </MessageResponse>,
     );
     const reference = screen.container.querySelector<HTMLElement>("[data-file-reference]");
@@ -171,7 +174,7 @@ describe("MessageResponse file reference menu", () => {
     await action.click();
 
     expect(onOpenFileReference).toHaveBeenCalledWith(
-      { lineNumber: 12, path: "/workspace/src/main.ts" },
+      { lineNumber: 12, path },
       "containing-folder",
     );
   });

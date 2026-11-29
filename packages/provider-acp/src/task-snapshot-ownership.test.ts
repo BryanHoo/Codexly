@@ -4,6 +4,7 @@ import { readAcpTaskSnapshot } from "./task-snapshot.js";
 import type { LocalTask } from "@codexly/core";
 import type { AgentTurn } from "@codexly/protocol";
 import { AcpHistoryCorruptionError, type AcpHistory } from "./history.js";
+import type { AcpRepair } from "./session-loading.js";
 
 const task = {
   id: "task",
@@ -32,7 +33,7 @@ function fixture() {
   const source = {
     engine: "codex" as const,
     history: { read } as unknown as AcpHistory,
-    load: vi.fn<(repairHistory?: boolean) => Promise<void>>(() => Promise.reject(failure)),
+    load: vi.fn<(repairHistory?: AcpRepair) => Promise<void>>(() => Promise.reject(failure)),
     active: () => undefined,
     pending: () => [],
     contextUsage: () => null,
@@ -40,6 +41,36 @@ function fixture() {
   };
   return { source, failure, read };
 }
+it("打开旧 Antigravity 会话时尝试恢复分段，原生回放失败时仍展示缓存", async () => {
+  const f = fixture();
+  const antigravity = { ...task, provider: "acp-antigravity-acp", status: "idle" } as const;
+  const old: AgentTurn = {
+    ...turn,
+    items: [
+      {
+        id: "acp:message:assistant:local-1",
+        type: "message",
+        role: "assistant",
+        text: "Checking...完成",
+      },
+      { id: "acp:tool:late", type: "tool", name: "读取", status: "completed" },
+    ],
+  };
+  const source = { ...f.source, engine: antigravity.provider };
+  f.read.mockResolvedValue({ turns: [old], cursor: null });
+  await expect(readAcpTaskSnapshot(antigravity, {}, source)).resolves.toMatchObject({
+    turns: [old],
+  });
+  expect(f.source.load).toHaveBeenCalledExactlyOnceWith("message-boundaries");
+
+  f.source.load.mockImplementation(async () => {
+    f.read.mockResolvedValue({ turns: [turn], cursor: null });
+    await Promise.resolve();
+  });
+  await expect(readAcpTaskSnapshot(antigravity, {}, source)).resolves.toMatchObject({
+    turns: [turn],
+  });
+});
 it("ACP 确认外部占用后保留已提交的历史与分页游标", async () => {
   const f = fixture();
   f.read.mockResolvedValue({ turns: [turn], cursor: "older" });

@@ -13,6 +13,8 @@ import type { AcpConnection } from "./connection.js";
 import type { AcpEventProjection } from "./event-projection.js";
 import type { AcpSubagentBackground } from "./subagent-background.js";
 import { persistAcpTaskPreview } from "./task-preview.js";
+import { hasMergedAntigravityMessage } from "./antigravity-history-messages.js";
+import type { AcpRepair } from "./session-loading.js";
 
 /** 异步历史准备完成后同步读取活动投影并捕获边界，不在正文与 checkpoint 之间 await。 */
 export async function readAcpTaskSnapshot(
@@ -23,7 +25,7 @@ export async function readAcpTaskSnapshot(
     history: AcpHistory;
     store?: LocalCatalogStore;
     onPreviewRestored?(title: string): void;
-    load(repairHistory?: boolean): Promise<unknown>;
+    load(repairHistory?: AcpRepair): Promise<unknown>;
     active(): AcpEventProjection | undefined;
     background?: AcpSubagentBackground;
     needsReplay?(): Promise<boolean>;
@@ -35,7 +37,7 @@ export async function readAcpTaskSnapshot(
   const previous = source.active();
   const previousBackground = source.background?.revision;
   let external = false;
-  const load = async (repairHistory = false) => {
+  const load = async (repairHistory: AcpRepair = false) => {
     try {
       await source.load(repairHistory);
       return true;
@@ -79,6 +81,15 @@ export async function readAcpTaskSnapshot(
       const recovered = await load(true).catch(() => undefined);
       external = recovered === false;
       if (recovered) page = await source.history.read(task.id);
+    } else if (
+      task.provider === "acp-antigravity-acp" &&
+      task.status === "idle" &&
+      page.turns.some(hasMergedAntigravityMessage)
+    ) {
+      // 旧缓存缺少分段。原生会话暂不可回放时，仍展示最后一次已保存的正文。
+      input.signal?.throwIfAborted();
+      const repaired = await load("message-boundaries").catch(() => false);
+      if (repaired) page = await source.history.read(task.id);
     } else if (
       page.turns.length === 0 ||
       (task.provider === "codex" && input.checkWriteAccess === true)

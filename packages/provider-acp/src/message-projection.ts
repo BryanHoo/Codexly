@@ -30,6 +30,12 @@ export class AcpMessageProjection {
     private readonly emitItem: (type: "item.started", item: AgentItem) => void,
   ) {}
 
+  endAssistantSegment(scope: string): void {
+    const group = this.#messageGroups.get(scope);
+    // 工具开始前后的匿名正文来自不同阶段；带原生 ID 的分块仍按 ID 合并。
+    if (group?.kind === "assistant") group.kind = "";
+  }
+
   text(update: TextUpdate, scope: string, media?: MediaReferences): void {
     const kind =
       update.sessionUpdate === "agent_thought_chunk"
@@ -44,7 +50,8 @@ export class AcpMessageProjection {
       group.index++;
       this.#messageGroups.set(scope, group);
     }
-    const id = `${scope}acp:message:${kind}:${update.messageId ?? `local-${String(group.index)}`}`;
+    const generatedId = kind === "assistant" ? "segment-" : "local-";
+    const id = `${scope}acp:message:${kind}:${update.messageId ?? generatedId + String(group.index)}`;
     const previous = this.items.get(id);
     const item =
       previous ??

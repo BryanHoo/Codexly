@@ -186,6 +186,12 @@ export class AcpEventProjection {
         break;
       case "tool_call":
       case "tool_call_update":
+        // 只有新工具创建会切开匿名消息，迟到的状态更新仍原位合并。
+        if (
+          update.sessionUpdate === "tool_call" &&
+          !this.#items.has(scope + "acp:tool:" + update.toolCallId)
+        )
+          this.#messages.endAssistantSegment(scope);
         return this.#tool(update, scope);
       case "session_message":
       case "session_message_chunk":

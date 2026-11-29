@@ -24,7 +24,7 @@ import type { AcpConnection, AcpClientCallbacks } from "./connection.js";
 import type { AcpHistory } from "./history.js";
 import type { AcpReplay } from "./replay.js";
 import { acpSessionCallbacks, publishAcpSessionState } from "./provider-session-events.js";
-import { loadAcpSession } from "./session-loading.js";
+import { loadAcpSession, type AcpRepair } from "./session-loading.js";
 import type { AcpSessionInitialization } from "./session-initialization.js";
 import type { AcpStoredSettings } from "./settings-store.js";
 import { AcpEventProjection } from "./event-projection.js";
@@ -161,7 +161,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
       .catch(() => undefined);
     return operation;
   }
-  async #load(task: LocalTask, explicitConfig = false, repairHistory = false) {
+  async #load(task: LocalTask, explicitConfig = false, repairHistory: AcpRepair = false) {
     const connection = await loadAcpSession(task, explicitConfig, {
       sessions: this.#link.sessions,
       needsDefaults: this.#needsDefaults,

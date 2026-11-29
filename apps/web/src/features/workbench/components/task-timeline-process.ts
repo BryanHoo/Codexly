@@ -1,5 +1,6 @@
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import {
+  isAcpToolProcessItem,
   isAssistantProcessMessage,
   isAsyncQuestionMessage,
   isCompactionOrTransientActivity,
@@ -33,6 +34,7 @@ export function resolveCompletedTurnProcessItemIds(
   const finalAnswerIndex = resolveFinalAnswerIndex(items, inferUnphased);
 
   return items.flatMap((item, index) => {
+    if (isAcpToolProcessItem(item)) return [item.id];
     if (isCompactionOrTransientActivity(item)) return [item.id];
     // 独立差异只在运行中直接展示；完成后统一收入过程，兼容无最终答复和迟到文件事件。
     if (independentFileDiffs && item.type === "file_change") return [item.id];

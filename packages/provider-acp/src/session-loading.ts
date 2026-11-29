@@ -8,12 +8,14 @@ import type { AcpStoredSettings } from "./settings-store.js";
 import type { AcpSessionInitialization } from "./session-initialization.js";
 import { applyAcpConfig } from "./configuration.js";
 
+export type AcpRepair = boolean | "message-boundaries";
+
 interface Loader {
   sessions: Map<string, string>;
   needsDefaults: Set<string>;
   replays: Map<string, AcpReplay>;
   ephemeral: boolean;
-  repairHistory: boolean;
+  repairHistory: AcpRepair;
   history: AcpHistory;
   initialization?: AcpSessionInitialization;
   agent(): Promise<AcpConnection>;
@@ -106,6 +108,7 @@ export async function loadAcpSession(
     source.needsDefaults.delete(task.id);
   };
   const bound = source.sessions.get(task.id);
+  if (bound && source.repairHistory === "message-boundaries") return connection;
   const evicted = await source.history.cache.wasEvicted(task.id);
   if (bound && !source.repairHistory && !evicted) {
     // 目录回执失败时先确认已落盘的初始化意图，再发布同一绑定；禁止创建替代会话。
@@ -135,7 +138,11 @@ export async function loadAcpSession(
       if (complete || (!source.repairHistory && !evicted && !connection.canReplaySessions))
         await connection.resumeSession(request);
       else {
-        const replay = new AcpReplay(source.history, task.id);
+        const replay = new AcpReplay(
+          source.history,
+          task.id,
+          source.repairHistory === "message-boundaries" ? source.repairHistory : undefined,
+        );
         source.replays.set(sessionId, replay);
         try {
           await connection.resumeSession(request, true);

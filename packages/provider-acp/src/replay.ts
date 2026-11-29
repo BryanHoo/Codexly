@@ -14,6 +14,10 @@ import {
 import { stripAcpGlobalInstructions } from "./global-instructions.js";
 import type { AcpSubagentItem } from "./subagent-sessions.js";
 import type { AcpTurnContent } from "./turn-content.js";
+import {
+  matchesAntigravityReplay,
+  restoreAntigravityMessageBoundaries,
+} from "./antigravity-history-messages.js";
 
 const ALIGNMENT_WINDOW = 8;
 type UserMessage = Extract<AgentItem, { type: "message" }>;
@@ -90,6 +94,7 @@ export class AcpReplay {
   constructor(
     history: AcpHistory,
     readonly taskId: string,
+    private readonly mode?: "message-boundaries",
   ) {
     const stream = new TransformStream<SessionUpdate, SessionUpdate>(undefined, undefined, {
       highWaterMark: 1,
@@ -141,6 +146,28 @@ export class AcpReplay {
           const entry = await previous.next();
           if (entry.done) throw new Error("任务分支历史缺失");
           yield entry.value;
+        }
+        if (mode === "message-boundaries") {
+          for await (const { turn } of replay.#turns(reader, undefined, userAttachments)) {
+            // 修复缓存时以本地历史为主，原生回放漏掉的回合和工具明细仍完整保留。
+            const matches = ({ entry }: (typeof candidates)[number]) =>
+              !entry.turn.acpBackground && matchesAntigravityReplay(entry.turn, turn);
+            await fill(1);
+            const first = candidates[0];
+            if (!first) continue;
+            if (!matches(first)) await fill(ALIGNMENT_WINDOW);
+            const found = candidates.findIndex(matches);
+            if (found < 0) continue;
+            for (const { entry } of candidates.splice(0, found)) yield entry;
+            const local = candidates.shift()?.entry;
+            if (local)
+              yield { ...local, turn: restoreAntigravityMessageBoundaries(local.turn, turn) };
+          }
+          while (await fill(1)) {
+            const local = candidates.shift();
+            if (local) yield local.entry;
+          }
+          return;
         }
         for await (const { turn, content, messageId } of replay.#turns(
           reader,
@@ -285,8 +312,8 @@ export class AcpReplay {
         this.#wireRole = role;
         this.#wireId = `local-${String(++this.#wireCounter)}`;
       }
-      if (!update.messageId) {
-        // 局部 ID 只用于分块归组，不能冒充原生消息身份或写入接受回执。
+      if (role === "user_message_chunk" && !update.messageId) {
+        // 只有用户消息需要局部 ID 来划分回合；助手消息交由实时与回放共用的工具边界归组。
         update = { ...update, messageId: this.#wireId };
         this.#syntheticIds.add(update);
       }
@@ -313,11 +340,9 @@ export class AcpReplay {
 
   async *#turns(
     reader: ReadableStreamDefaultReader<SessionUpdate>,
-    findSteering: (
-      firstId: string,
-      incomingId: string,
-      index: number,
-    ) => Promise<UserMessage | undefined>,
+    findSteering:
+      | undefined
+      | ((firstId: string, incomingId: string, index: number) => Promise<UserMessage | undefined>),
     attachments: HistoricalTaskAttachments,
   ): AsyncGenerator<ReplayTurn> {
     let next = await reader.read();
@@ -335,9 +360,10 @@ export class AcpReplay {
       const user = userUpdate(update);
       if (user && this.#userId !== undefined && this.#userId !== user.messageId) {
         const id = user.messageId ?? "user";
-        const steering = this.#firstUserId
-          ? await findSteering(this.#firstUserId, id, this.#steeringCount)
-          : undefined;
+        const steering =
+          this.#firstUserId && findSteering
+            ? await findSteering(this.#firstUserId, id, this.#steeringCount)
+            : undefined;
         if (steering) {
           // 只暂存一条待确认的用户消息，折叠分块与全量替换，并对缓冲设置上限。
           const candidate = await readSteeringCandidate(
@@ -417,7 +443,7 @@ export class AcpReplay {
       `acp:history:${id}`,
       () => undefined,
       false,
-      () => this.#attachments,
+      this.mode === "message-boundaries" ? undefined : () => this.#attachments,
     );
   }
   #finishTurn(): ReplayTurn | undefined {

@@ -11,10 +11,12 @@ describe("task timeline process", () => {
       { id: "progress", type: "message", role: "assistant", text: "先检查项目" },
       { id: "tool", type: "tool", name: "读取文件", status: "completed" },
       { id: "reply", type: "message", role: "assistant", text: "检查完成" },
+      { id: "acp:tool:late", type: "tool", name: "迟到工具", status: "completed" },
     ];
     expect(resolveCompletedTurnProcessItemIds(items, "completed", false, false, true)).toEqual([
       "progress",
       "tool",
+      "acp:tool:late",
     ]);
     expect(resolveCompletedTurnProcessItemIds(items, "running")).toEqual([]);
     const markup = renderToStaticMarkup(
@@ -24,6 +26,7 @@ describe("task timeline process", () => {
     );
     expect(markup).toContain("检查完成");
     expect(markup).not.toContain("先检查项目");
+    expect(markup).not.toContain("迟到工具");
     expect(markup).toContain('aria-label="展开执行过程"');
   });
   it.each([undefined, "commentary", "partial_answer", "final_answer"] as const)(

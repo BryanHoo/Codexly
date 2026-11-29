@@ -232,6 +232,27 @@ describe("ACP 增量事件投影", () => {
     ).toEqual(["AB", "C"]);
   });
 
+  it("新工具分隔无 ID 的进度和答复，迟到状态更新不打断答复分块", () => {
+    const { projection } = fixture();
+    const message = (text: string) =>
+      projection.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+    message("正在检查。");
+    projection.update({ sessionUpdate: "tool_call", toolCallId: "read", title: "读取" });
+    message("检查");
+    projection.update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "read",
+      status: "completed",
+    });
+    message("完成。");
+
+    expect(projection.finish("end_turn").items).toMatchObject([
+      { type: "message", text: "正在检查。" },
+      { type: "tool", status: "completed" },
+      { type: "message", text: "检查完成。" },
+    ]);
+  });
+
   it("快照隔离与终态幂等，失败保留已显示内容", () => {
     const { projection, events } = fixture();
     projection.update({

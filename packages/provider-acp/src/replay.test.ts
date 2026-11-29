@@ -6,6 +6,105 @@ import { AcpHistory } from "./history.js";
 import { addAcpGlobalInstructions } from "./global-instructions.js";
 import { AcpReplay } from "./replay.js";
 import type { AgentTurn } from "@codexly/protocol";
+
+it("Antigravity 旧记录通过原生回放拆分正文并保留本地工具明细", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "acp-replay-legacy-antigravity-"));
+  try {
+    const history = new AcpHistory(directory);
+    const tool = {
+      id: "acp:tool:live",
+      type: "tool",
+      name: "读取",
+      status: "completed",
+      output: "完整输出",
+    } as const;
+    const user = { id: "original-user", type: "message", role: "user", text: "问题" } as const;
+    const turn: AgentTurn = {
+      id: "original-turn",
+      startedAt: null,
+      completedAt: null,
+      status: "completed",
+      error: null,
+      items: [
+        user,
+        {
+          id: "acp:message:assistant:local-1",
+          type: "message",
+          role: "assistant",
+          text: "Checking...检查完成。",
+        },
+        tool,
+      ],
+    };
+    const localOnly = { ...turn, id: "local-only", items: [user] };
+    await history.replace("task", [localOnly, turn]);
+    const replay = new AcpReplay(history, "task", "message-boundaries");
+    await replay.update({
+      sessionUpdate: "user_message_chunk",
+      content: { type: "text", text: "问题" },
+    });
+    const message = (text: string) =>
+      replay.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+    await message("Checking...");
+    await replay.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "replay",
+      title: "读取",
+      status: "completed",
+    });
+    await message("检查完成。");
+    await replay.complete();
+    const page = await history.read("task");
+    expect(page.turns).toMatchObject([
+      localOnly,
+      {
+        id: turn.id,
+        items: [
+          turn.items[0],
+          { phase: "commentary", text: "Checking..." },
+          tool,
+          { id: turn.items[1]?.id, phase: "final_answer", text: "检查完成。" },
+        ],
+      },
+    ]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it("回放保留无原生 ID 的进度和答复之间的工具边界", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "acp-replay-message-boundary-"));
+  try {
+    const history = new AcpHistory(directory);
+    const replay = new AcpReplay(history, "task");
+    await replay.update({
+      sessionUpdate: "user_message_chunk",
+      content: { type: "text", text: "问题" },
+    });
+    const message = (text: string) =>
+      replay.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+    await message("Checking...");
+    await replay.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "read",
+      title: "读取",
+      status: "completed",
+    });
+    await message("检查");
+    await message("完成。");
+    await replay.complete();
+
+    expect((await history.read("task")).turns[0]?.items).toMatchObject([
+      { type: "message", role: "user", text: "问题" },
+      { type: "message", role: "assistant", text: "Checking..." },
+      { type: "tool", status: "completed" },
+      { type: "message", role: "assistant", text: "检查完成。" },
+    ]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 it("完整重放分批保存并稳定消息身份，失败不替换旧历史", async () => {
   const directory = await mkdtemp(join(tmpdir(), "acp-replay-"));
   try {

@@ -229,6 +229,22 @@ info`,
     expect(markup).toContain("(line 948)");
   });
 
+  it("将 Antigravity 本地文件 URI 渲染为文件引用并保留行号", () => {
+    const markup = renderToStaticMarkup(
+      <MessageResponse>
+        {
+          "[项目说明](file:///workspace/My%20README.md) 和 [入口](file:///C:/workspace/main.ts#L12) [远端](file://server/share/a.md)"
+        }
+      </MessageResponse>,
+    );
+
+    expect(markup.match(/data-file-reference="true"/gu)).toHaveLength(2);
+    expect(markup).toContain("项目说明");
+    expect(markup).toContain("(line 12)");
+    expect(markup).toContain("远端 [blocked]");
+    expect(markup).not.toContain("项目说明 [blocked]");
+  });
+
   it("renders prompt file references with the composer token treatment", () => {
     const markup = renderWithTooltipProvider(
       <Message from="user">

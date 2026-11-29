@@ -6,6 +6,16 @@ import { resolveCompletedTurnProcessItemIds } from "./task-timeline-process.js";
 import { groupStoredTurnTimelineItems } from "./task-timeline-store-items.js";
 
 describe("completed turn process projection", () => {
+  it("将已完成 ACP 回合中的迟到工具折叠到执行过程", () => {
+    const items = [
+      { id: "reply", type: "message", role: "assistant", text: "检查完成" },
+      { id: "acp:tool:late", type: "tool", name: "迟到工具", status: "completed" },
+    ] satisfies AgentItem[];
+    expect(resolveCompletedTurnProcessItemIds(items, "completed", false, false, true)).toEqual([
+      "acp:tool:late",
+    ]);
+    expect(resolveCompletedTurnProcessItemIds(items, "running", false, false, true)).toEqual([]);
+  });
   it.each([undefined, "commentary", "partial_answer", "final_answer"] as const)(
     "folds async questions with phase %s while preserving the answer",
     (phase) => {

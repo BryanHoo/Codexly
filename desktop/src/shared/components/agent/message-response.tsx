@@ -1,4 +1,5 @@
 import { projectDocumentLinkRemarkPlugin } from "@codexly/frontend-core/project-document-link";
+import { getMarkdownFileUriReference, markdownFileUriRemarkPlugin } from "@codexly/frontend-core/markdown-file-uri";
 import { ProjectDocumentLinksContext, useProjectDocumentLink } from "@codexly/ui/core/project-document-links";
 import { deferredMermaid as mermaid } from "@codexly/ui/agent/deferred-mermaid";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -143,6 +144,8 @@ function getFileReferenceMetadata(href: string | undefined): FileReferenceMetada
   if (href === undefined) {
     return null;
   }
+  const fileUriReference = getMarkdownFileUriReference(href);
+  if (fileUriReference !== null) return { ...fileUriReference, prompt: false };
 
   const decodedHref = decodeMarkdownFileReference(href);
   if (decodedHref.startsWith(PROMPT_FILE_REFERENCE_PREFIX)) {
@@ -432,7 +435,7 @@ function MessageResponseContent({
       // Streamdown 收到自定义插件后不再注入默认 GFM；必须显式保留表格等标准扩展。
       ...Object.values(defaultRemarkPlugins),
       assistantDirectiveRemarkPlugin,
-      ...(documentLinks ? [projectDocumentLinkRemarkPlugin] : []),
+      documentLinks ? projectDocumentLinkRemarkPlugin : markdownFileUriRemarkPlugin,
       unparsedStrongRemarkPlugin,
       rawMarkupRemarkPlugin,
       ...(promptFileReferences ? [promptFileReferenceRemarkPlugin] : []),
