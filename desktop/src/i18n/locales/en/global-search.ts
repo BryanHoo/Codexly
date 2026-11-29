@@ -23,7 +23,7 @@ export const globalSearch = {
   back: "Back to results",
   openTask: "Open task",
   fileLimit: "Showing the first 50 files. Refine your search.",
-  partial: "Some project file searches failed",
+  partial: "Some searches failed. Please try again.",
   latest: "Back to latest messages",
   location: "Search match",
   unavailable: "This message is no longer available. Search again.",

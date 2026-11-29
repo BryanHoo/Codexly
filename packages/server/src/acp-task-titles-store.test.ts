@@ -63,7 +63,7 @@ it("初始化不回填旧空标题，不改变旧表列和版本，旧连接改�
   const old = new Database(join(root, "state.sqlite3"));
   try {
     old.exec(
-      "DROP TRIGGER acp_task_titles_register; DROP TRIGGER acp_task_titles_invalidate; DROP TABLE acp_task_titles",
+      "DROP TRIGGER acp_task_titles_register; DROP TRIGGER acp_task_titles_register_external; DROP TRIGGER acp_task_titles_invalidate; DROP TABLE acp_task_titles",
     );
     const columns = old.prepare("PRAGMA table_info(managed_tasks)").all(),
       version = old.pragma("user_version", { simple: true });
@@ -90,6 +90,45 @@ it("初始化不回填旧空标题，不改变旧表列和版本，旧连接改�
     old.close();
   }
 });
+
+it("升级已有目录后，外部 ACP Agent 的新任务可领取并保存首发标题", async () => {
+  const { default: Database } = await import("better-sqlite3");
+  const root = await createWorkspace();
+  const initial = await openRepository(root);
+  await initial.close();
+  const legacy = new Database(join(root, "state.sqlite3"));
+  try {
+    // 模拟只为 Codex 和 Claude 登记标题的旧目录，保留原触发器和私有状态表。
+    legacy.exec("DROP TRIGGER IF EXISTS acp_task_titles_register_external");
+  } finally {
+    legacy.close();
+  }
+  const store = await openRepository(root);
+  for (const engine of ["acp-antigravity-acp", "acp-codefree-o", "acp-custom-agent"] as const) {
+    const id = `new-${engine}`;
+    await store.catalog("task.put", { ...task, id, provider: engine });
+    // ACP 首发先绑定原生会话；领取依靠任务创建时登记的记录。
+    await store.catalog("task.patch", { id, sessionId: `session-${id}` });
+    const request = { id, token: "first", engine, projectId: null };
+    expect(await store.catalog("acp.title.claim", request)).toBe(true);
+    expect(await store.catalog("acp.title.claim", { ...request, token: "second" })).toBe(false);
+    expect(
+      await store.catalog("acp.title.finish", { id, token: request.token, title: "自动标题" }),
+    ).toBe("自动标题");
+    expect((await store.catalog("task.read", { id }))?.title).toBe("自动标题");
+  }
+  const engine = "acp-antigravity-acp";
+  await store.catalog("task.put", { ...task, id: "imported", provider: engine, sessionId: "old" });
+  expect(
+    await store.catalog("acp.title.claim", {
+      id: "imported",
+      token: "one",
+      engine,
+      projectId: null,
+    }),
+  ).toBe(false);
+});
+
 it("重启保留领取，已有原生会话和不属于范围的任务不生成标题", async () => {
   const root = await createWorkspace();
   const a = await openRepository(root);

@@ -304,8 +304,8 @@ it("释放项目会取消在途标题并回收共享 ACP 连接", async () => {
   }
 });
 
-it("原生宿主从可信第四参数只读旧公共偏好，反向目录调用完成自动命名", async () => {
-  const f = await fixture();
+it("原生宿主为 Antigravity 任务读取旧公共偏好，反向目录调用完成自动命名", async () => {
+  const f = await fixture("acp-antigravity-acp");
   const directory = join(f.root, "application");
   await mkdir(directory);
   const original =
@@ -346,7 +346,7 @@ it("原生宿主从可信第四参数只读旧公共偏好，反向目录调用�
     await vi.waitFor(() => {
       expect(f.prompts).toHaveLength(2);
     });
-    expect(f.prompts[1]).toMatchObject({ engine: "claude" });
+    expect(f.prompts.map(({ engine }) => engine)).toEqual(["acp-antigravity-acp", "claude"]);
     expect(f.prompts[1]?.text).toContain("只提取原生修复目标");
     f.finishTitle.resolve(undefined);
     f.finishMain.resolve(undefined);

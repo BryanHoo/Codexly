@@ -78,13 +78,13 @@ describe("server global search", () => {
 
     const response = await app.inject({
       method: "GET",
-      url: "/v1/search/tasks?archived=false&kind=tasks&query=%E4%BB%BB%E5%8A%A1",
+      url: "/v1/search/tasks?archived=false&kind=tasks&engines=acp-opencode%2Cclaude%2Ccodex&query=%E4%BB%BB%E5%8A%A1",
     });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ data: [{ snippet: "", task }], nextCursor: null });
     expect(searchTasks).toHaveBeenCalledWith(
-      { archived: false, kind: "tasks", query: "任务" },
+      { archived: false, engines: "acp-opencode,claude,codex", kind: "tasks", query: "任务" },
       [
         { id: "temporary", kind: "temporary" },
         { id: project.id, kind: "project" },

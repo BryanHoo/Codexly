@@ -21,7 +21,7 @@ export const globalSearch = {
   occurrences: "消息中的匹配位置",
   openSystem: "使用系统默认应用打开",
   openTask: "打开任务",
-  partial: "部分项目文件搜索失败",
+  partial: "部分搜索失败，请重试",
   placeholder: "搜索任务、历史消息、项目文件…",
   previous: "上一页",
   resultCount: "{{count}} 个结果",

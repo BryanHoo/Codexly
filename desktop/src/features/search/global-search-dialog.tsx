@@ -1,6 +1,8 @@
+import { useSearchErrorNotification } from "@codexly/ui/core/search-error-notification";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { searchEngineFilter } from "@codexly/frontend-core/search-engines";
+import { visibleSearchResults } from "@codexly/frontend-core/search-preview";
 import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
 import "./global-search.css";
 import { useSearchOccurrences } from "./use-search-occurrences.js";
@@ -76,10 +78,11 @@ function GlobalSearchDialogContent({
     open,
   );
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+  const preview = category === "all";
   const rows: SearchResult[] = [];
   for (const kind of ["tasks", "history"] as const) {
     if (category !== "all" && category !== kind) continue;
-    for (const result of results[kind].data?.data ?? []) {
+    for (const result of visibleSearchResults(results[kind].data?.data, preview)) {
       rows.push({
         id: `${kind}:${result.task.id}`,
         kind,
@@ -92,7 +95,7 @@ function GlobalSearchDialogContent({
     }
   }
   if (category === "all" || category === "files") {
-    for (const file of results.files.data?.files ?? [])
+    for (const file of visibleSearchResults(results.files.data?.files, preview))
       rows.push({
         id: `file:${file.projectId}:${file.rootPath}:${file.path}`,
         kind: "files",
@@ -111,7 +114,24 @@ function GlobalSearchDialogContent({
     category === "all" ? [results.tasks, results.history, results.files] : [results[category]];
   const loading =
     normalized.length > 0 && (results.waiting || visibleQueries.some((item) => item.isFetching));
-  const failed = visibleQueries.some((item) => item.isError);
+  // 已完成的结果直接展示，等待当前范围收齐失败状态后再发一条通知。
+  const failedQueries = visibleQueries.filter((result) =>
+    result.isError ||
+    (result.data && ("unavailableEngines" in result.data
+      ? Boolean(result.data.unavailableEngines?.length)
+      : "failedRoots" in result.data && result.data.failedRoots.length > 0)),
+  );
+  const failed = failedQueries.length > 0;
+  useSearchErrorNotification(
+    open && historyTask === null && normalized && !loading && failed
+      ? t(rows.length ? "globalSearch.partial" : "globalSearch.error")
+      : null,
+    t("globalSearch.retry"),
+    () => {
+      for (const result of failedQueries) void result.refetch();
+    },
+  );
+
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [selected?.id]);
@@ -335,21 +355,6 @@ function GlobalSearchDialogContent({
                   {t("globalSearch.loading")}
                 </p>
               ) : null}
-              {failed ? (
-                <div role="alert" className="p-3 text-caption text-danger">
-                  {t("globalSearch.error")}{" "}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      for (const result of visibleQueries)
-                        if (result.isError) void result.refetch();
-                    }}
-                  >
-                    {t("globalSearch.retry")}
-                  </Button>
-                </div>
-              ) : null}
               {!loading && !failed && normalized && rows.length === 0 ? (
                 <div
                   role="status"
@@ -361,24 +366,13 @@ function GlobalSearchDialogContent({
                   </div>
                 </div>
               ) : null}
-              {results.files.data?.failedRoots.length ? (
-                <p
-                  role="alert"
-                  title={results.files.data.failedRoots
-                    .map((path) => formatDisplayPath(path))
-                    .join("\n")}
-                  className="p-3 text-caption text-warning"
-                >
-                  {t("globalSearch.partial")}
-                </p>
-              ) : null}
-              {results.files.data?.truncated ? (
+              {category === "files" && results.files.data?.truncated ? (
                 <p className="p-3 text-caption text-muted-foreground">
                   {t("globalSearch.fileLimit")}
                 </p>
               ) : null}
               {(["tasks", "history"] as const).map((kind) => {
-                if (category !== "all" && category !== kind) return null;
+                if (category !== kind) return null;
                 const cursors = kind === "tasks" ? taskCursors : historyCursors;
                 const setCursors = kind === "tasks" ? setTaskCursors : setHistoryCursors;
                 const next = results[kind].data?.nextCursor;

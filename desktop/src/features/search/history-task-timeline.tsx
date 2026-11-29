@@ -1,3 +1,4 @@
+import { useSearchErrorNotification } from "@codexly/ui/core/search-error-notification";
 import "./global-search.css";
 import "../../i18n/global-search.js";
 import { useQuery } from "@tanstack/react-query";
@@ -56,6 +57,11 @@ export function HistoryTaskTimeline({
     retry: false,
     refetchOnWindowFocus: false,
   });
+  useSearchErrorNotification(
+    page.isError && !page.isFetching ? t("globalSearch.error") : null,
+    t("globalSearch.retry"),
+    () => void page.refetch(),
+  );
   const store = useMemo(
     () =>
       page.data === undefined
@@ -108,17 +114,6 @@ export function HistoryTaskTimeline({
           <LoaderCircle className="size-3.5 animate-spin" />
           {t("globalSearch.loading")}
         </p>
-      ) : null}
-      {page.isError ? (
-        <div
-          role="alert"
-          className="m-4 rounded-surface bg-control px-4 py-3 text-body-small text-danger"
-        >
-          {t("globalSearch.error")}{" "}
-          <Button variant="ghost" size="sm" onClick={() => void page.refetch()}>
-            {t("globalSearch.retry")}
-          </Button>
-        </div>
       ) : null}
       {page.data !== undefined && target === null ? (
         <p

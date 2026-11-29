@@ -227,11 +227,16 @@ export function createLocalCatalogOperations(db) {
       if (input.providers !== undefined) {
         if (
           !Array.isArray(input.providers) ||
-          input.providers.length > 2 ||
+          input.providers.length > 256 ||
           input.providers.some((provider) => !validAgentEngine(provider))
         )
           throw new Error("Invalid task providers");
-        where.push(`provider IN (${input.providers.map(() => "?").join(",")})`);
+        // 先按已启用 Agent 过滤，再生成目录游标。
+        where.push(
+          input.providers.length
+            ? `provider IN (${input.providers.map(() => "?").join(",")})`
+            : "0",
+        );
         values.push(...input.providers);
       }
       if (Object.hasOwn(input, "projectId")) {

@@ -6,11 +6,16 @@ import { AgentTaskSchema } from "./agent-attachments.js";
 export const GlobalSearchKindSchema = Type.Union([Type.Literal("tasks"), Type.Literal("history")]);
 export type GlobalSearchKind = Static<typeof GlobalSearchKindSchema>;
 
+// Agent ID 不含逗号，沿用现有查询参数格式，同时支持动态 ACP Agent。
+const searchEnginePattern = "(?:codex|claude|acp-[a-z0-9][a-z0-9-]{0,95})";
 export const TaskSearchQuerySchema = Type.Object(
   {
     archived: Type.Boolean(),
     engines: Type.Optional(
-      Type.Union([Type.Literal("codex"), Type.Literal("claude"), Type.Literal("codex,claude")]),
+      Type.String({
+        maxLength: 4_096,
+        pattern: `^${searchEnginePattern}(?:,${searchEnginePattern}){0,255}$`,
+      }),
     ),
     cursor: Type.Optional(Type.String({ maxLength: 8_192, minLength: 1 })),
     kind: GlobalSearchKindSchema,

@@ -21,7 +21,7 @@ export const globalSearch = {
   occurrences: "Matching messages",
   openSystem: "Open with default application",
   openTask: "Open task",
-  partial: "Some project file searches failed",
+  partial: "Some searches failed. Please try again.",
   placeholder: "Search tasks, messages, project files…",
   previous: "Previous page",
   resultCount: "{{count}} results",

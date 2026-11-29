@@ -1,3 +1,4 @@
+import { useSearchErrorNotification } from "@codexly/ui/core/search-error-notification";
 import type { RefObject, UIEvent } from "react";
 import type { useSearchOccurrences } from "./use-search-occurrences.js";
 import {
@@ -35,6 +36,11 @@ export function SearchOccurrences({
 }>) {
   const { t } = useTranslation("workbench");
   const { results } = search;
+  useSearchErrorNotification(
+    results.isError && !results.isFetching ? t("globalSearch.error") : null,
+    t("globalSearch.retry"),
+    () => void results.refetch(),
+  );
   return (
     <div ref={listRef} onScroll={onScroll} className="max-h-[min(58vh,34rem)] min-h-72 overflow-auto p-3">
       <div className="mb-3 flex items-center justify-between gap-3 border-b border-separator px-1 pb-3">
@@ -61,18 +67,6 @@ export function SearchOccurrences({
           <LoaderCircle className="size-3.5 animate-spin" />
           {t("globalSearch.loading")}
         </p>
-      ) : null}
-      {results.isError ? (
-        <div role="alert" className="p-3">
-          {t("globalSearch.error")}{" "}
-          <Button
-            onClick={() => void results.refetch()}
-            variant="ghost"
-            size="sm"
-          >
-            {t("globalSearch.retry")}
-          </Button>
-        </div>
       ) : null}
       {results.data?.data.length === 0 ? (
         <p role="status" className="p-3">

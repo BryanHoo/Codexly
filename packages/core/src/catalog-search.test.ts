@@ -113,3 +113,35 @@ it("keeps healthy engine results and reports a failing engine without treating c
     unavailableEngines: ["codex"],
   });
 });
+
+it("continues past failed candidates to return older hits from a healthy ACP agent", async () => {
+  const catalog = vi
+    .fn()
+    .mockResolvedValueOnce({ data: [task("broken", "codex")], nextCursor: "older" })
+    .mockResolvedValueOnce({ data: [task("found", "acp-opencode")], nextCursor: null });
+  const hit = {
+    itemId: "message",
+    turnId: "turn",
+    turnCursor: "inclusive",
+    snippet: "名称",
+    snippetMatchRange: { start: 0, end: 2 },
+  };
+  const search = new CatalogSearchService({ catalog }, (task) =>
+    task.id === "broken"
+      ? Promise.reject(new DOMException("Agent cancelled its own read", "AbortError"))
+      : Promise.resolve({ data: [hit], nextCursor: null }),
+  );
+  expect(
+    await search.searchTasks({ ...input, kind: "history", engines: "acp-opencode,codex" }, scope),
+  ).toMatchObject({
+    data: [{ task: { id: "found" }, occurrence: hit }],
+    unavailableEngines: ["codex"],
+    nextCursor: null,
+  });
+  expect(catalog).toHaveBeenLastCalledWith("task.list", {
+    archived: false,
+    cursor: "older",
+    limit: 10,
+    providers: ["acp-opencode", "codex"],
+  });
+});

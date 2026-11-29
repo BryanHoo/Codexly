@@ -23,7 +23,7 @@ export const globalSearch = {
   back: "返回搜索结果",
   openTask: "打开任务",
   fileLimit: "仅显示前 50 个文件，请细化关键词",
-  partial: "部分项目文件搜索失败",
+  partial: "部分搜索失败，请重试",
   latest: "返回最新消息",
   location: "搜索命中位置",
   unavailable: "命中消息已不可用，请重新搜索",

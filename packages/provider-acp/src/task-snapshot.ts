@@ -15,6 +15,7 @@ import type { AcpSubagentBackground } from "./subagent-background.js";
 import { persistAcpTaskPreview } from "./task-preview.js";
 import { hasMergedAntigravityMessage } from "./antigravity-history-messages.js";
 import type { AcpRepair } from "./session-loading.js";
+import { withPublicToolTitles } from "./public-tool-title.js";
 
 /** 异步历史准备完成后同步读取活动投影并捕获边界，不在正文与 checkpoint 之间 await。 */
 export async function readAcpTaskSnapshot(
@@ -138,7 +139,8 @@ export async function readAcpTaskSnapshot(
     engine: source.engine,
     status:
       active?.status === "running" ? "running" : active?.status === "failed" ? "failed" : "idle",
-    turns,
+    // 老记录在读取时兼容空标题，分页偏移和原生回放锚点仍基于原始记录。
+    turns: turns.map(withPublicToolTitles),
     turnsNextCursor: page.cursor,
     contextUsage: source.contextUsage(),
     goal: null,

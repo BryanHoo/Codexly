@@ -4,7 +4,5 @@ import type { AgentEngine, TaskSearchQuery } from "@codexly/protocol";
 export function searchEngineFilter(
   engines: readonly AgentEngine[] | undefined,
 ): TaskSearchQuery["engines"] {
-  if (!engines) return undefined;
-  if (engines.includes("codex") && engines.includes("claude")) return "codex,claude";
-  return engines.includes("claude") ? "claude" : "codex";
+  return engines?.length ? [...new Set(engines)].sort().join(",") : undefined;
 }

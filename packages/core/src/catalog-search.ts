@@ -33,14 +33,14 @@ export function catalogSearchCursor(input: TaskSearchQuery): string | undefined 
     value["query"] !== input.query ||
     value["kind"] !== input.kind ||
     value["archived"] !== input.archived ||
-    value["engines"] !== (input.engines ?? "codex,claude") ||
+    value["engines"] !== (input.engines ?? null) ||
     typeof value["catalog"] !== "string"
   )
     throw new Error("Invalid search cursor");
   return value["catalog"];
 }
 
-/** 统一目录负责两种引擎的排序、标题及归档状态；执行引擎只负责可见正文检索。 */
+/** 统一目录负责 Agent 任务的排序、标题及归档状态；执行引擎只负责可见正文检索。 */
 export class CatalogSearchService implements AgentSearchProvider {
   constructor(
     readonly store: LocalCatalogStore,
@@ -58,11 +58,15 @@ export class CatalogSearchService implements AgentSearchProvider {
     signal?: AgentCancellationSignal,
   ): Promise<TaskSearchPage> {
     let current = input;
+    const unavailable = new Set<AgentEngine>();
     for (;;) {
-      const page = await this.#searchPage(current, scopes, signal);
-      if (page.data.length || page.unavailableEngines?.length || page.nextCursor === null)
-        return page;
-      // 任务候选不等于全文命中；跳过空候选页，避免更早的匹配被误报为无结果。
+      const page = await this.#searchPage(current, scopes, unavailable, signal);
+      if (page.data.length || page.nextCursor === null)
+        return {
+          ...page,
+          ...(unavailable.size ? { unavailableEngines: [...unavailable].sort() } : {}),
+        };
+      // 失败候选与普通空页都继续翻查，避免漏掉更早的健康 Agent 命中。
       if (page.nextCursor === current.cursor) throw new Error("Repeated search cursor");
       current = { ...input, cursor: page.nextCursor };
     }
@@ -71,6 +75,7 @@ export class CatalogSearchService implements AgentSearchProvider {
   async #searchPage(
     input: TaskSearchQuery,
     scopes: readonly AgentSearchScope[],
+    unavailable: Set<AgentEngine>,
     signal?: AgentCancellationSignal,
   ): Promise<TaskSearchPage> {
     checkSearchCancellation(signal);
@@ -80,16 +85,15 @@ export class CatalogSearchService implements AgentSearchProvider {
       archived: input.archived,
       ...(input.engines === undefined
         ? {}
-        : { providers: input.engines.split(",") as ("codex" | "claude")[] }),
+        : { providers: input.engines.split(",") as AgentEngine[] }),
       limit: input.kind === "history" ? 10 : 30,
       ...(cursor === undefined ? {} : { cursor }),
       ...(input.kind === "tasks" ? { searchTerm: query } : {}),
     });
     checkSearchCancellation(signal);
     const data = new Array<TaskSearchPage["data"][number] | undefined>(page.data.length);
-    const unavailable = new Set<AgentEngine>();
     const entries = page.data.entries();
-    // 固定四个槽位，既保留本地排序，也限制双引擎历史 I/O 峰值。
+    // 固定四个槽位，既保留本地排序，也限制历史 I/O 峰值。
     await Promise.all(
       Array.from({ length: Math.min(4, page.data.length) }, async () => {
         for (const [index, task] of entries) {
@@ -101,19 +105,19 @@ export class CatalogSearchService implements AgentSearchProvider {
           )
             continue;
           if (!isAgentEngine(task.provider)) continue;
-          const metadata = localTaskMetadata(task);
-          if (input.kind === "tasks") {
-            data[index] = { task: metadata, snippet: "" };
-            continue;
-          }
           try {
+            const metadata = localTaskMetadata(task);
+            if (input.kind === "tasks") {
+              data[index] = { task: metadata, snippet: "" };
+              continue;
+            }
             const result = await this.occurrences(task, { query }, signal, 1);
             const occurrence = result.data[0];
             if (occurrence)
               data[index] = { task: metadata, snippet: occurrence.snippet, occurrence };
-          } catch (error) {
+          } catch {
+            // 仅调用方取消整个查询。Agent 自己取消一次读取时仍保留其他任务结果。
             checkSearchCancellation(signal);
-            if (error instanceof Error && error.name === "AbortError") throw error;
             // 单个引擎故障不能吞掉另一个引擎的命中；显式返回失败源供界面提示。
             unavailable.add(task.provider);
           }
@@ -124,7 +128,6 @@ export class CatalogSearchService implements AgentSearchProvider {
     // 空候选页也保留续页，不能因当前十个任务未命中就漏掉更早历史。
     return {
       data: data.filter((item) => item !== undefined),
-      ...(unavailable.size ? { unavailableEngines: [...unavailable].sort() } : {}),
       nextCursor:
         page.nextCursor === null
           ? null
@@ -133,7 +136,7 @@ export class CatalogSearchService implements AgentSearchProvider {
               query: input.query,
               kind: input.kind,
               archived: input.archived,
-              engines: input.engines ?? "codex,claude",
+              engines: input.engines ?? null,
               catalog: page.nextCursor,
             }),
     };

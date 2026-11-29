@@ -1,6 +1,8 @@
+import { useSearchErrorNotification } from "@codexly/ui/core/search-error-notification";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { searchEngineFilter } from "@codexly/frontend-core/search-engines";
+import { visibleSearchResults } from "@codexly/frontend-core/search-preview";
 import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
 import "./global-search.css";
 
@@ -79,10 +81,11 @@ function GlobalSearchDialogContent({
     open,
   );
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+  const preview = category === "all";
   const rows: SearchResult[] = [];
   for (const kind of ["tasks", "history"] as const) {
     if (category !== "all" && category !== kind) continue;
-    for (const result of results[kind].data?.data ?? []) {
+    for (const result of visibleSearchResults(results[kind].data?.data, preview)) {
       rows.push({
         id: `${kind}:${result.task.id}`,
         kind,
@@ -95,7 +98,7 @@ function GlobalSearchDialogContent({
     }
   }
   if (category === "all" || category === "files") {
-    for (const file of results.files.data?.files ?? []) {
+    for (const file of visibleSearchResults(results.files.data?.files, preview)) {
       rows.push({
         file,
         id: `file:${file.projectId}:${file.rootPath}:${file.path}`,
@@ -116,12 +119,25 @@ function GlobalSearchDialogContent({
   const loading =
     normalized.length > 0 &&
     (results.waiting || visibleQueries.some((result) => result.isFetching));
-  const failed =
-    visibleQueries.some((result) => result.isError) ||
-    ((category === "all" || category === "tasks") &&
-      Boolean(results.tasks.data?.unavailableEngines?.length)) ||
-    ((category === "all" || category === "history") &&
-      Boolean(results.history.data?.unavailableEngines?.length));
+  // 已完成的结果直接展示，等待当前范围收齐失败状态后再发一条通知。
+  const failedQueries = visibleQueries.filter(
+    (result) =>
+      result.isError ||
+      (result.data &&
+        ("unavailableEngines" in result.data
+          ? result.data.unavailableEngines.length > 0
+          : "failedRoots" in result.data && result.data.failedRoots.length > 0)),
+  );
+  const failed = failedQueries.length > 0;
+  useSearchErrorNotification(
+    open && historyTask === null && normalized && !loading && failed
+      ? t(rows.length ? "globalSearch.partial" : "globalSearch.error")
+      : null,
+    t("globalSearch.retry"),
+    () => {
+      for (const result of failedQueries) void result.refetch();
+    },
+  );
 
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
@@ -357,22 +373,6 @@ function GlobalSearchDialogContent({
                   {t("globalSearch.loading")}
                 </p>
               ) : null}
-              {failed ? (
-                <div className="p-3 text-caption text-danger" role="alert">
-                  {t("globalSearch.error")}{" "}
-                  <Button
-                    onClick={() => {
-                      for (const result of visibleQueries) {
-                        if (result.isError) void result.refetch();
-                      }
-                    }}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    {t("globalSearch.retry")}
-                  </Button>
-                </div>
-              ) : null}
               {!loading && !failed && normalized && rows.length === 0 ? (
                 <div
                   className="grid min-h-56 place-items-center px-6 text-center text-muted-foreground"
@@ -384,23 +384,12 @@ function GlobalSearchDialogContent({
                   </div>
                 </div>
               ) : null}
-              {results.files.data?.failedRoots.length ? (
-                <p
-                  className="p-3 text-caption text-warning"
-                  role="alert"
-                  title={results.files.data.failedRoots
-                    .map((path) => formatDisplayPath(path))
-                    .join("\n")}
-                >
-                  {t("globalSearch.partial")}
-                </p>
-              ) : null}
-              {results.files.data?.truncated ? (
+              {category === "files" && results.files.data?.truncated ? (
                 <p className="p-3 text-caption text-muted-foreground">
                   {t("globalSearch.fileLimit")}
                 </p>
               ) : null}
-              {category === "all" || category === "tasks" ? (
+              {category === "tasks" ? (
                 <SearchPagination
                   cursors={taskCursors}
                   kind="tasks"
@@ -408,7 +397,7 @@ function GlobalSearchDialogContent({
                   setCursors={setTaskCursors}
                 />
               ) : null}
-              {category === "all" || category === "history" ? (
+              {category === "history" ? (
                 <SearchPagination
                   cursors={historyCursors}
                   kind="history"

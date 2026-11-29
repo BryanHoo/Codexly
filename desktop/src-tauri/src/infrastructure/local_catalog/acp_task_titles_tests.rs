@@ -59,6 +59,44 @@ async fn acp_title_should_claim_once_and_keep_manual_names() {
         "自动名称"
     );
 }
+
+#[tokio::test]
+async fn acp_title_should_persist_for_an_external_agent_after_session_binding() {
+    let root = tempfile::tempdir().unwrap();
+    let store = LocalCatalog::at(root.path()).unwrap();
+    let engine = "acp-antigravity-acp";
+    let mut task = sample("external");
+    task["provider"] = json!(engine);
+    store.call("task.put", task).await.unwrap();
+    // 首条消息开始时已绑定原生会话，标题领取使用创建任务时登记的记录。
+    store
+        .call("task.patch", json!({"id":"external","sessionId":"native"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .call(
+                "acp.title.claim",
+                json!({"id":"external","token":"one","engine":engine,"projectId":null}),
+            )
+            .await
+            .unwrap(),
+        true
+    );
+    store
+        .call(
+            "acp.title.finish",
+            json!({"id":"external","token":"one","title":"自动标题"}),
+        )
+        .await
+        .unwrap();
+    let task = store
+        .call("task.read", json!({"id":"external"}))
+        .await
+        .unwrap();
+    assert_eq!(task["title"], "自动标题");
+}
+
 #[tokio::test]
 async fn task_status_patch_should_not_erase_a_concurrent_title_commit() {
     let root = tempfile::tempdir().unwrap();
@@ -107,7 +145,7 @@ async fn acp_title_should_preserve_old_rows_and_consume_failed_or_archived_claim
     original.call("task.put", sample("old")).await.unwrap();
     drop(original);
     let db = Connection::open(&path).unwrap();
-    db.execute_batch("DROP TRIGGER acp_task_titles_register; DROP TRIGGER acp_task_titles_invalidate; DROP TABLE acp_task_titles").unwrap();
+    db.execute_batch("DROP TRIGGER acp_task_titles_register; DROP TRIGGER acp_task_titles_register_external; DROP TRIGGER acp_task_titles_invalidate; DROP TABLE acp_task_titles").unwrap();
     let version: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();

@@ -8,6 +8,7 @@ describe("global search IPC", () => {
         {
           task: {
             id: "t",
+            engine: "acp-opencode",
             projectId: "temporary",
             title: "任务",
             pinned: false,
@@ -17,6 +18,7 @@ describe("global search IPC", () => {
         },
       ],
       nextCursor: "next",
+      unavailableEngines: ["acp-codefree-o"],
     };
     const invoke = vi.fn().mockResolvedValue(response);
     const client = new TauriSidebarClient({

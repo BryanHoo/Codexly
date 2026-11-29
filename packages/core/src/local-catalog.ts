@@ -35,7 +35,7 @@ export interface LocalTask {
 }
 
 export interface LocalTaskQuery {
-  providers?: readonly ("codex" | "claude")[];
+  providers?: readonly AgentEngine[];
   projectId?: string | null;
   archived?: boolean;
   completed?: boolean;

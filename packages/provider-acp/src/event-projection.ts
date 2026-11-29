@@ -17,6 +17,7 @@ import type { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import { projectAcpFileChanges } from "./file-changes.js";
 import { AcpTurnContent } from "./turn-content.js";
 import { acpContextUsage } from "./context-usage.js";
+import { withPublicToolTitle, withPublicToolTitles } from "./public-tool-title.js";
 import type { AcpSubagentItem } from "./subagent-sessions.js";
 import {
   AcpMessageProjection,
@@ -459,7 +460,7 @@ export class AcpEventProjection {
       type: "turn.completed",
       taskId: this.taskId,
       turnId: this.turnId,
-      payload: { turn },
+      payload: { turn: withPublicToolTitles(turn) },
     });
   }
 
@@ -469,7 +470,7 @@ export class AcpEventProjection {
       taskId: this.taskId,
       turnId: this.turnId,
       itemId: item.id,
-      payload: { item: structuredClone(item) },
+      payload: { item: structuredClone(withPublicToolTitle(item)) },
     });
   }
 }

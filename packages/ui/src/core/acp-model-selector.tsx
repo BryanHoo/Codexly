@@ -222,7 +222,16 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
       open={open}
       onOpenChange={(value) => {
         setOpen(value);
-        if (value) setTab(engine);
+        if (value) {
+          // 每次打开时按 Agent、配置项和模型值匹配收藏，避免同名或同 ID 的其他模型误命中。
+          const currentIsFavorite = favorites.some(
+            (item) =>
+              item.engine === engine &&
+              item.optionId === model?.id &&
+              item.value === model.currentValue,
+          );
+          setTab(currentIsFavorite ? "favorites" : engine);
+        }
       }}
     >
       <Popover.Trigger asChild>

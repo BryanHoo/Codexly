@@ -7,6 +7,7 @@ describe("application-owned catalog", () => {
     const repository = await openRepository(root);
     for (const [id, provider, updatedAt] of [
       ["new", "codex", 3],
+      ["acp", "acp-opencode", 0],
       ["match", "claude", 2],
       ["older", "claude", 1],
     ] as const) {
@@ -23,6 +24,11 @@ describe("application-owned catalog", () => {
         status: "idle",
       });
     }
+    const selected = await repository.catalog("task.list", {
+      providers: ["claude", "acp-opencode", "acp-codefree-o"],
+      limit: 3,
+    });
+    expect(selected.data.map(({ id }) => id)).toEqual(["match", "older", "acp"]);
     const page = await repository.catalog("task.list", { providers: ["claude"], limit: 1 });
     expect(page.data.map((task) => task.id)).toEqual(["match"]);
     expect(

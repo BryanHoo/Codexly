@@ -193,6 +193,7 @@ test("searches tasks across projects", async ({ page }) => {
           },
         ],
         nextCursor: null,
+        unavailableEngines: ["acp-codefree-o"],
       },
     });
   });
@@ -205,12 +206,67 @@ test("searches tasks across projects", async ({ page }) => {
   await search.getByRole("combobox", { name: "全局搜索" }).fill("Markdown");
 
   await expect(search.getByText("完善 Markdown 渲染", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-toast]").getByText("部分搜索失败，请重试")).toBeVisible();
+  await expect(search.getByRole("alert")).toHaveCount(0);
   await expect(search.getByText("构建 macOS 工作台", { exact: true })).not.toBeVisible();
   expect(searchRequests).toHaveLength(1);
   expect(searchRequests[0]?.pathname).toBe("/v1/search/tasks");
   expect(searchRequests[0]?.searchParams.get("kind")).toBe("tasks");
   expect(searchRequests[0]?.searchParams.get("query")).toBe("Markdown");
   expect(searchRequests[0]?.searchParams.get("archived")).toBe("false");
+});
+
+test("shows ten results per type in the global search overview", async ({ page }) => {
+  await page.route("**/v1/search/tasks?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const cursor = params.get("cursor");
+    const kind = params.get("kind") ?? "tasks";
+    await route.fulfill({
+      json: {
+        data: Array.from({ length: cursor ? 1 : 12 }, (_, index) => ({
+          snippet: "",
+          task: {
+            id: `${kind}-${cursor ?? String(index)}`,
+            pinned: false,
+            projectId: "codexly",
+            title: cursor ? "第二页搜索结果" : `搜索结果 ${String(index + 1)}`,
+            updatedAt: "2026-07-26T07:00:00.000Z",
+          },
+        })),
+        nextCursor: cursor ? null : "next",
+      },
+    });
+  });
+  await page.route("**/v1/projects/*/files/search?*", async (route) => {
+    await route.fulfill({
+      json: {
+        data: Array.from({ length: 12 }, (_, index) => ({
+          name: `match-${String(index)}.txt`,
+          path: `match-${String(index)}.txt`,
+          rootId: "root-codexly",
+          rootPath: "/workspace/Codexly",
+        })),
+      },
+    });
+  });
+  await page.goto("/p/codexly/t/task-1");
+  await page.getByRole("button", { name: "全局搜索", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "全局搜索" });
+  await dialog.getByRole("combobox").fill("搜索");
+  for (const name of ["任务", "历史记录", "项目文件"]) {
+    await expect(dialog.getByRole("group", { name, exact: true }).getByRole("option")).toHaveCount(
+      10,
+    );
+  }
+  await expect(dialog.getByText("30 个结果", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /上一页|下一页/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "任务", exact: true }).click();
+  await expect(dialog.getByRole("option")).toHaveCount(12);
+  await dialog.getByRole("button", { name: "下一页" }).click();
+  await expect(dialog.getByText("第二页搜索结果", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "全部", exact: true }).click();
+  await expect(dialog.getByText("30 个结果", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /上一页|下一页/ })).toHaveCount(0);
 });
 
 test("opens and reuses project new chats without creating empty Codex tasks", async ({ page }) => {

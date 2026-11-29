@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,7 +96,9 @@ async function setup(client = createClient()) {
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={cache}>
         <TooltipProvider>
-          <SearchHarness />
+          <Toaster>
+            <SearchHarness />
+          </Toaster>
         </TooltipProvider>
       </QueryClientProvider>
     </I18nextProvider>,
@@ -108,6 +111,57 @@ beforeEach(() => {
 });
 
 describe("global search dialog", () => {
+  it("previews ten results per category and paginates only in the category tab", async () => {
+    const client = createClient();
+    client.searchTasks.mockImplementation(async (input) => ({
+      data: Array.from({ length: input.cursor ? 1 : 12 }, (_, index) => ({
+        task: {
+          ...task,
+          id: `${input.kind}-${input.cursor ?? index}`,
+          title: input.cursor ? "第二页的任务" : `${input.kind} 搜索结果 ${index + 1}`,
+        },
+        snippet: "",
+      })),
+      nextCursor: input.cursor ? null : "next",
+    }));
+    client.searchProjectFiles.mockResolvedValue({
+      data: Array.from({ length: 12 }, (_, index) => ({
+        rootId: "r",
+        rootPath: "/project",
+        name: `search-${index + 1}.ts`,
+        path: `src/search-${index + 1}.ts`,
+      })),
+    });
+    const { screen } = await setup(client);
+    await screen.getByRole("combobox").fill("搜索");
+    const expectOverview = async () => {
+      for (const category of ["任务", "历史记录", "项目文件"]) {
+        const rows = screen.getByRole("group", { name: category, exact: true }).getByRole("option");
+        await expect.poll(() => rows.elements().length).toBe(10);
+      }
+      await expect.element(screen.getByRole("button", { name: "下一页" })).not.toBeInTheDocument();
+      await expect.element(screen.getByRole("button", { name: "上一页" })).not.toBeInTheDocument();
+      await expect.element(screen.getByText("30 个结果", { exact: true })).toBeVisible();
+    };
+    await expectOverview();
+
+    await screen.getByRole("button", { name: "任务", exact: true }).click();
+    await expect.poll(() => screen.getByRole("option").elements().length).toBe(12);
+    await screen.getByRole("button", { name: "下一页" }).click();
+    await expect.element(screen.getByText("第二页的任务")).toBeVisible();
+
+    await screen.getByRole("button", { name: "全部", exact: true }).click();
+    await expectOverview();
+    await expect.element(screen.getByText("第二页的任务")).not.toBeInTheDocument();
+
+    await screen.getByRole("button", { name: "历史记录", exact: true }).click();
+    await expect.poll(() => screen.getByRole("option").elements().length).toBe(12);
+    await expect.element(screen.getByRole("button", { name: "下一页" })).toBeEnabled();
+
+    await screen.getByRole("button", { name: "项目文件", exact: true }).click();
+    await expect.poll(() => screen.getByRole("option").elements().length).toBe(12);
+  });
+
   it("opens a file result in a workbench tab", async () => {
     const { screen, onClose, onOpenFile } = await setup();
     await screen.getByRole("combobox").fill("search");
@@ -231,7 +285,16 @@ describe("global search dialog", () => {
     await screen.getByRole("combobox").fill("搜索");
     await expect.element(screen.getByRole("group", { name: "任务", exact: true })).toBeVisible();
     await expect.element(screen.getByRole("group", { name: "项目文件" })).toBeVisible();
-    await expect.element(screen.getByRole("alert")).toHaveTextContent("搜索失败");
+    await expect.element(screen.getByText("部分搜索失败，请重试")).toBeVisible();
+    await expect.element(screen.getByRole("dialog").getByRole("alert")).not.toBeInTheDocument();
+    await screen.getByText("重试", { exact: true }).click();
+    await vi.waitFor(() =>
+      expect(client.searchTasks.mock.calls.map(([input]) => input.kind)).toEqual([
+        "tasks",
+        "history",
+        "history",
+      ]),
+    );
   });
   it("cancels obsolete queries and never replaces fresh results with late responses", async () => {
     const client = createClient();

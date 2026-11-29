@@ -3,9 +3,9 @@ use crate::{
     domain::search::{SearchOccurrencesPage, TaskSearchInput, TaskSearchPage, TaskSearchResult},
     infrastructure::local_catalog::{LocalCatalog, sidebar::map_task},
 };
-use futures_util::{StreamExt, TryStreamExt, stream};
+use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, future::Future, sync::Mutex};
+use std::{collections::BTreeSet, future::Future};
 
 fn invalid() -> AppError {
     AppError::CodexRequestFailed
@@ -22,13 +22,15 @@ where
     R: Future<Output = Result<SearchOccurrencesPage, AppError>>,
 {
     let mut current = input;
+    let mut unavailable = BTreeSet::new();
     loop {
-        let page = search_page(catalog, current.clone(), &occurrences).await?;
-        if !page.data.is_empty() || page.unavailable_engines.is_some() || page.next_cursor.is_none()
-        {
+        let mut page = search_page(catalog, &current, &occurrences, &mut unavailable).await?;
+        if !page.data.is_empty() || page.next_cursor.is_none() {
+            page.unavailable_engines =
+                (!unavailable.is_empty()).then(|| unavailable.into_iter().collect());
             return Ok(page);
         }
-        // 跳过无全文命中的候选页；页面预算不意味着可以丢弃更早任务。
+        // 候选页没有命中时继续读取，较新 Agent 的故障不能遮挡较早的健康命中。
         if page.next_cursor == current.cursor {
             return Err(invalid());
         }
@@ -38,8 +40,9 @@ where
 
 async fn search_page<F, R>(
     catalog: &LocalCatalog,
-    input: TaskSearchInput,
+    input: &TaskSearchInput,
     occurrences: F,
+    unavailable: &mut BTreeSet<String>,
 ) -> Result<TaskSearchPage, AppError>
 where
     F: Fn(Value, String) -> R,
@@ -47,20 +50,31 @@ where
 {
     let query = input.query.trim();
     let kind = input.kind.as_deref().unwrap_or("history");
-    let engines = input.engines.as_deref().unwrap_or("codex,claude");
+    let engines = input.engines.as_deref();
     if query.is_empty()
         || query.encode_utf16().count() > 1024
         || !matches!(kind, "tasks" | "history")
-        || !matches!(engines, "codex" | "claude" | "codex,claude")
     {
         return Err(invalid());
     }
-    let mut params = json!({"archived":input.archived,"limit":if kind == "tasks" {30}else{10},"providers":engines.split(',').collect::<Vec<_>>()});
+    let mut params = json!({"archived":input.archived,"limit":if kind == "tasks" {30}else{10}});
+    if let Some(engines) = engines {
+        let providers: Vec<_> = engines.split(',').collect();
+        if engines.len() > 4096
+            || providers.len() > 256
+            || !providers
+                .iter()
+                .all(|id| crate::infrastructure::acp_runtime::valid_agent_engine(id))
+        {
+            return Err(invalid());
+        }
+        params["providers"] = json!(providers);
+    }
     if kind == "tasks" {
         params["searchTerm"] = json!(query);
     }
     if let Some(cursor) = &input.cursor {
-        if cursor.len() > 8192 {
+        if cursor.encode_utf16().count() > 8192 {
             return Err(invalid());
         }
         let cursor: Value = serde_json::from_str(cursor).map_err(|_| invalid())?;
@@ -68,7 +82,7 @@ where
             || cursor["query"] != input.query
             || cursor["kind"] != kind
             || cursor["archived"] != input.archived
-            || cursor["engines"] != engines
+            || cursor["engines"] != json!(engines)
             || !cursor["catalog"].is_string()
         {
             return Err(invalid());
@@ -77,13 +91,17 @@ where
     }
     let page = catalog.call("task.list", params).await?;
     let tasks = page["data"].as_array().ok_or_else(invalid)?;
-    let unavailable = Mutex::new(BTreeSet::new());
-    let data = stream::iter(tasks.iter().cloned())
+    let mut reads = stream::iter(tasks.iter().cloned())
         .map(|task| {
             let occurrences = &occurrences;
-            let unavailable = &unavailable;
             async move {
-                let metadata = map_task(&task)?;
+                let Some(engine) = task["provider"]
+                    .as_str()
+                    .filter(|id| crate::infrastructure::acp_runtime::valid_agent_engine(id))
+                else {
+                    return Ok(None);
+                };
+                let metadata = map_task(&task).map_err(|_| engine.to_owned())?;
                 if kind == "tasks" {
                     return Ok(Some(TaskSearchResult {
                         task: metadata,
@@ -91,34 +109,32 @@ where
                         occurrence: None,
                     }));
                 }
-                let engine = task["provider"].as_str().ok_or_else(invalid)?.to_owned();
-                let occurrence = match occurrences(task, query.to_owned()).await {
-                    Ok(page) => page.data.into_iter().next(),
-                    Err(AppError::RequestCancelled) => return Err(AppError::RequestCancelled),
-                    Err(_) => {
-                        unavailable.lock().map_err(|_| invalid())?.insert(engine);
-                        None
-                    }
-                };
-                Ok::<_, AppError>(occurrence.map(|hit| TaskSearchResult {
+                let engine = engine.to_owned();
+                let page = occurrences(task, query.to_owned())
+                    .await
+                    .map_err(|_| engine)?;
+                Ok(page.data.into_iter().next().map(|hit| TaskSearchResult {
                     task: metadata,
                     snippet: hit.snippet.clone(),
                     occurrence: Some(hit),
                 }))
             }
         })
-        .buffered(4)
-        .try_collect::<Vec<_>>()
-        .await?
-        .into_iter()
-        .flatten()
-        .collect();
+        .buffered(4);
+    let mut data = Vec::new();
+    // 命令取消会终止整个 Future。单条任务的错误只记入对应 Agent。
+    while let Some(result) = reads.next().await {
+        match result {
+            Ok(Some(hit)) => data.push(hit),
+            Ok(None) => {}
+            Err(engine) => {
+                unavailable.insert(engine);
+            }
+        }
+    }
     Ok(TaskSearchPage {
         data,
-        unavailable_engines: {
-            let engines = unavailable.into_inner().map_err(|_| invalid())?;
-            (!engines.is_empty()).then(|| engines.into_iter().collect())
-        },
+        unavailable_engines: None,
         next_cursor: page["nextCursor"].as_str().map(|cursor| json!({"version":1,"query":input.query,"kind":kind,"archived":input.archived,"engines":engines,"catalog":cursor}).to_string()),
     })
 }
@@ -142,6 +158,7 @@ mod tests {
             ("codex-new", "codex", 3),
             ("claude", "claude", 2),
             ("codex-old", "codex", 1),
+            ("opencode", "acp-opencode", 0),
         ] {
             catalog.call("task.put", json!({"id":id,"provider":provider,"updatedAt":time,"projectId":null,"title":"搜索本地标题","cwd":"/tmp","sessionId":id,"pinned":true,"archived":false,"status":"idle"})).await.unwrap();
         }
@@ -164,6 +181,21 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["claude"]
         );
+        let selected = search(
+            &catalog,
+            input("tasks", Some("acp-codefree-o,acp-opencode,claude")),
+            |_, _| async { panic!("title search must not call a runtime") },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            selected
+                .data
+                .iter()
+                .map(|hit| hit.task.id.as_str())
+                .collect::<Vec<_>>(),
+            ["claude", "opencode"]
+        );
         let both = search(&catalog, input("tasks", None), |_, _| async {
             panic!("title search must not call a runtime")
         })
@@ -174,7 +206,7 @@ mod tests {
                 .iter()
                 .map(|hit| hit.task.id.as_str())
                 .collect::<Vec<_>>(),
-            ["codex-new", "claude", "codex-old"]
+            ["codex-new", "claude", "codex-old", "opencode"]
         );
     }
 
@@ -231,7 +263,7 @@ mod tests {
         let mut next = input("history", Some("codex"));
         next.cursor = first.next_cursor;
         assert!(search(&catalog, next, empty).await.is_err());
-        for invalid in ["", "unknown", "claude,codex"] {
+        for invalid in ["", "unknown", "claude,"] {
             assert!(
                 search(&catalog, input("history", Some(invalid)), empty)
                     .await

@@ -1,3 +1,4 @@
+import { useSearchErrorNotification } from "@codexly/ui/core/search-error-notification";
 import type { AgentTask, SearchOccurrence } from "@codexly/protocol";
 import {
   ArrowLeft,
@@ -35,6 +36,11 @@ export function SearchOccurrences({
 }>) {
   const { t } = useTranslation("workbench");
   const { results } = search;
+  useSearchErrorNotification(
+    results.isError && !results.isFetching ? t("globalSearch.error") : null,
+    t("globalSearch.retry"),
+    () => void results.refetch(),
+  );
   return (
     <div
       className="max-h-[min(58vh,34rem)] min-h-72 overflow-auto p-3"
@@ -63,14 +69,6 @@ export function SearchOccurrences({
           <LoaderCircle className="size-3.5 animate-spin" />
           {t("globalSearch.loading")}
         </p>
-      ) : null}
-      {results.isError ? (
-        <div className="p-3" role="alert">
-          {t("globalSearch.error")}{" "}
-          <Button onClick={() => void results.refetch()} size="sm" variant="ghost">
-            {t("globalSearch.retry")}
-          </Button>
-        </div>
       ) : null}
       {results.data?.data.length === 0 ? (
         <p className="p-3" role="status">
