@@ -90,9 +90,23 @@ async function agentPaths(engine: AgentEngine, env: NodeJS.ProcessEnv): Promise<
       return [join(folder("CLAUDE_CONFIG_DIR", ".claude"), "CLAUDE.md")];
     case "acp-gemini":
       return configuredContextFiles(join(folder("GEMINI_CLI_HOME", ""), ".gemini"), "GEMINI.md");
+    case "acp-antigravity-acp":
+      // Antigravity 将用户目录下的 GEMINI.md 作为始终启用的独立全局规则读取。
+      return [join(home, ".gemini", "GEMINI.md")];
+    case "acp-codefree-o": {
+      // 复用系统用户目录和本机路径规则，优先使用 CodeFree O 显式指定的配置目录。
+      const directory =
+        env["OPENCODE_CONFIG_DIR"] ??
+        join(folder("OPENCODE_TEST_HOME", ""), ".codefree-o", ".config");
+      return [join(directory, "AGENTS.md")];
+    }
     case "acp-opencode":
-    case "acp-opencode-v2":
-      return [join(folder("XDG_CONFIG_HOME", ".config"), "opencode", "AGENTS.md")];
+    case "acp-opencode-v2": {
+      // OpenCode 从生效的配置目录读取 AGENTS.md，显式目录优先于 XDG 默认目录。
+      const directory =
+        env["OPENCODE_CONFIG_DIR"] ?? join(folder("XDG_CONFIG_HOME", ".config"), "opencode");
+      return [join(directory, "AGENTS.md")];
+    }
     case "acp-github-copilot-cli":
       return [join(folder("COPILOT_HOME", ".copilot"), "copilot-instructions.md")];
     case "acp-qwen-code":
