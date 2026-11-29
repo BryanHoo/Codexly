@@ -18,7 +18,7 @@ pnpm tauri build --target x86_64-apple-darwin
 
 构建入口固定 `MACOSX_DEPLOYMENT_TARGET=14.5`，拒绝 Legacy profile。前端输出至 `dist`，使用现代 WebKit、Tailwind CSS 4、原生 `light-dark()`、Pierre Diff 和 Shiki；不再加载 Legacy polyfill、简化 Diff 或 CSS 转换。
 
-共享 ACP 宿主编译为一个 Bun sidecar，由 Tauri `externalBin` 参与签名与公证。资源目录保存两种官方引擎程序、辅助资源和许可，保持原厂布局与签名；不重复保存宿主。用户无需另装 Node.js 或 Bun。Bun 要求 macOS 13+，低于本项目最低系统目标。
+共享 ACP 宿主编译为一个 Bun sidecar，由 Tauri `externalBin` 参与签名与公证。`resources/runtime/` 目录仅保存宿主清单（`manifest.json`）与第三方许可（`ACP-SDK-LICENSE`、`BUN-LICENSE.md`），不内置具体智能体程序，也不重复保存宿主。用户无需另装 Bun；各 ACP 智能体按需安装（npm 分发类型仍需本机已安装 Node.js / npm）。Bun 要求 macOS 13+，低于本项目最低系统目标。
 
 macOS release 设置 `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=false`，规避 macOS 27 拒绝加载 strip 后 proc-macro 的问题；该覆盖只作用于宿主构建依赖，目标应用仍按 release profile strip。
 
@@ -33,7 +33,7 @@ pnpm check
 pnpm test:macos-build-output
 ```
 
-发布前需在最低 macOS 版本及两种架构验证安装、首次启动、ACP 双引擎、旧任务恢复、shell 命令、终端输入与缩放、主题、Diff、大文件滚动、辅助窗口、桌面宠物，以及连续两个已签名版本的更新。构建成功不等于真机通过。
+发布前需在最低 macOS 版本及两种架构验证安装、首次启动、ACP 智能体连接与会话、旧任务恢复、shell 命令、终端输入与缩放、主题、Diff、大文件滚动、辅助窗口、桌面宠物，以及连续两个已签名版本的更新。构建成功不等于真机通过。
 
 ## 依据
 

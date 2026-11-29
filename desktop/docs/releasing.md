@@ -60,19 +60,19 @@ macOS 构建生成 Tauri updater artifact、`.sig` 和 `latest.json`，不再发
 4. 核对同一 Release 中桌面安装包、`latest.json` 和签名。
 
 安装时的系统提示和历史版本处理见[安装指南](./installation.md)。正式发布必须通过产物验证、
-Provider 运行时供应链校验和原生系统实机回归，不应引导用户关闭系统安全机制。
+ACP 宿主构建完整性校验和原生系统实机回归，不应引导用户关闭系统安全机制。
 
-## Provider 运行时完整性
+## ACP 宿主完整性
 
-Codexly 桌面发布包内置目标平台的 ACP 宿主。
+Codexly 桌面发布包内置目标平台的共享 ACP 宿主（`acp-host`）。
 
-- 构建使用锁定的官方包；交叉目标下载通过锁文件 SHA-512 校验，只打包目标架构、必要辅助文件与许可证。
-- ACP 宿主作为 Tauri sidecar 参与签名及公证。
-- 发行版直接运行只读安装目录中的文件，不复制到用户目录，不在每次启动时重算大文件摘要，也不联网安装运行时。
+- 构建使用工作区锁定的 Bun 将 `packages/provider-acp/src/main.ts` 编译为目标架构单文件 sidecar，并仅随包附带 `manifest.json` 与许可（`ACP-SDK-LICENSE`、`BUN-LICENSE.md`），通过 SHA-256 摘要校验布局完整性。
+- ACP 宿主作为 Tauri `externalBin` sidecar 参与签名及公证。
+- 发行版直接运行只读安装目录中的 `acp-host`，不复制到用户目录，不在每次启动时重算大文件摘要；具体 ACP 智能体由用户按需安装到用户数据目录。
 - 验证 ACP 宿主可初始化，并能连接从目录安装的智能体。
-- Windows ZIP 必须同时包含主程序、ACP 宿主和 `runtime`，并在对应平台验证真实启动。
+- Windows ZIP 必须同时包含主程序、`acp-host.exe` 和 `runtime`，并在对应平台验证真实启动。
 
-完整流程见 [Provider Runtime Manager](./provider-runtime-management.md)。
+完整流程见[桌面 ACP 宿主与智能体运行时分发](./provider-runtime-management.md)。
 
 ## 参考
 

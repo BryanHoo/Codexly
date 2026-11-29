@@ -47,7 +47,7 @@ PR 运行 Chromium 基准；原生 WebView release 基准在每周定时任务�
 | 最长主线程任务 | 源码打开期间 Long Task API 返回的最大 `duration` |
 | React 渲染 | React Profiler 的 `actualDuration` P50、P95 |
 | Delta 到 commit | Rust 写入 `receivedAtUnixMs` 到根 React Profiler commit 的 P95 |
-| 启动到首次可交互 | 原生测试放行应用启动到首个 Provider 模式按钮完成渲染的耗时 |
+| 启动到首次可交互 | 原生测试放行应用启动到设置按钮（`button[aria-label="设置"]`）完成渲染的耗时 |
 | 原生 commit/render | Runtime delta 分发到文本 commit，并进入下一 WebView 渲染帧的 P50、P95 |
 | IPC | Rust Runtime 的已收事件、已发布事件、events/s、合并率和队列高水位 |
 | Chunk | 生产构建的原始字节数；初始依赖图总量与所有非初始 JS 单 Chunk 最大值 |
@@ -75,7 +75,7 @@ window.__CODEAGENT_PERFORMANCE__?.snapshot()
 
 `pnpm performance:rust` 现在显式使用 `--release --lib` 和 `--test-threads=1`，与 Debug 功能测试分离，并避免多个基准相互竞争 CPU 与磁盘。
 除 5,000 文件场景外，增加 50,000 文件、8 个并发查询、5 轮持续搜索场景，输出客户端延迟、索引保留字节及 Unix Rust 测试进程 RSS 前后值。
-RSS 为采样值而非峰值，也不包含 WebView、Codex 或真实模型任务；桌面端到端与长期运行仍使用原生 WebView 基准验证。
+RSS 为采样值而非峰值，也不包含 WebView、ACP 宿主或真实智能体任务；桌面端到端与长期运行仍使用原生 WebView 基准验证。
 
 ## Git 状态刷新
 

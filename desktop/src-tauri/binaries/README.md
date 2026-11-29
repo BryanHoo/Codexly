@@ -1,7 +1,10 @@
-# Tauri binaries
+# Tauri Sidecar Binaries
 
-此目录不存放 Codex、Claude Code 等 Provider 可执行文件。Provider 运行时不作为 Tauri
-Sidecar 打包，而是在运行时优先复用本机兼容版本，或经用户确认后安装到应用私有数据目录。
+此目录存放由 `pnpm build:desktop-runtime` 生成、通过 Tauri `externalBin` 打包并参与签名的 Codexly 共享 ACP 宿主二进制：
 
-只有未来确实属于 Codexly 自身且必须随应用发布的辅助二进制，才允许在完成安全评审后放入
-此目录。
+- `acp-host-<target-triple>`（macOS / Linux）
+- `acp-host-<target-triple>.exe`（Windows）
+
+该二进制由 `tools/build-acp-host.mjs` 使用工作区锁定的 Bun 将 `packages/provider-acp/src/main.ts`（含内嵌历史附件 Worker）编译生成，属于构建产物，不提交到 Git。
+
+Codex、Claude、CodeFree O、OpenCode、Antigravity 等具体 ACP 智能体**不**存放于此目录，也不作为 Tauri sidecar 随安装包分发，而是在运行时优先复用本机安装或由用户在「设置 → ACP」按需安装到 `~/.codexly/engines/acp/` 私有目录。详见[桌面 ACP 宿主分发](../../docs/provider-runtime-management.md)。

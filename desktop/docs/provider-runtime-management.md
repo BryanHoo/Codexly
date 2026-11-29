@@ -1,20 +1,22 @@
-# 智能体运行时分发
+# 桌面 ACP 宿主与智能体运行时分发
 
 ## 使用策略
 
-桌面安装包提供共享 ACP 宿主。用户在应用设置的 Agent 目录中按需安装或配置 Codex、Claude 等 Agent。npm 类型的 Agent 安装需要 Node.js/npm，具体入口见[智能体引擎与连接](../../docs/agent-engines.md)。
+桌面安装包仅内置共享 ACP 宿主（`acp-host`）。应用首次启动会发现本机已安装的官方 ACP Registry 智能体，用户也可在「设置 → ACP → 添加 Agent」中按需安装 Codex、Claude、Google Antigravity、CodeFree O、OpenCode 等智能体。npm 类型的智能体安装需要本机已安装 Node.js / npm，Python 类型需要 `uv`，二进制类型不要求 Node.js。具体入口见[ACP 智能体与连接](../../docs/agent-engines.md)。
 
-应用使用时才启动所选 Agent。项目、任务和应用设置保存在 Codexly 应用数据目录。Codex 支持 `CODEX_HOME`，Claude 支持 `CLAUDE_CONFIG_DIR`，各自的配置和认证由官方适配器消费。
+应用仅在实际使用时按需启动目标智能体。项目、任务、应用偏好与托管 ACP 运行时保存在 Codexly 应用数据目录（`~/.codexly`）；各智能体自身的原生凭据与会话目录由对应适配器消费（例如 Codex 支持 `CODEX_HOME`，Claude 支持 `CLAUDE_CONFIG_DIR`，CodeFree O 使用 `~/.codefree-o` 等）。
 
 ## 构建与目录
 
-`pnpm build:desktop-runtime` 根据 Tauri 目标构建 sidecar 和资源清单。Tauri 的开发与发布入口都会调用该命令。构建器在暂存目录校验架构、宿主协议和文件摘要，验证后再发布资源。
+`pnpm build:desktop-runtime` 根据 Tauri 目标（`CODEXLY_ACP_TARGET` 或 `TAURI_ENV_TARGET_TRIPLE`）用工作区锁定的 Bun 编译 `acp-host` sidecar 并生成资源清单与许可。Tauri 的开发（`beforeDevCommand`）与发布（`beforeBuildCommand`）入口都会自动调用该命令。构建器在暂存目录校验架构、宿主协议版本和 SHA-256 文件摘要，验证通过后再原子发布资源。
 
 ```text
 desktop/src-tauri/
 ├── resources/runtime/
 │   ├── manifest.json
 │   └── licenses/
+│       ├── ACP-SDK-LICENSE
+│       └── BUN-LICENSE.md
 └── binaries/
     └── acp-host-<target>[.exe]
 ```
@@ -23,9 +25,9 @@ ACP 宿主由 Tauri `externalBin` 分发，参与桌面应用签名及 macOS 公
 
 ## 启动、故障与性能
 
-- 已就绪的 Agent 复用现有连接。应用按需启动进程，ACP 历史、stdio 帧、输出队列和会话缓存均使用有界预算。
-- 宿主资源缺失时，重新安装完整的应用包。Agent 缺失或启动失败时，在设置的 Agent 目录检查安装状态或执行命令。
-- Windows 安装器按旧安装路径清理升级时仍占用原生程序文件的进程，以便从早期内置运行时版本升级。
+- 已就绪的智能体复用现有连接。应用按需启动进程，ACP 历史、stdio 帧、输出队列和会话缓存均使用有界预算。
+- 宿主资源缺失或损坏时，请重新安装完整的应用包。具体智能体缺失或启动失败时，在「设置 → ACP」检查安装状态、更新或重新安装。
+- Windows 安装器按旧安装路径清理升级时仍占用原生程序文件的进程，以便从早期内置运行时版本平滑升级。
 
 ## 验证
 

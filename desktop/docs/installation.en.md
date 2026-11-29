@@ -122,7 +122,7 @@ rm -rf "$HOME/Library/Caches/com.codexly.desktop"
 
 The system-directory cleanup above removes desktop logs, caches, and legacy data. Projects, tasks, attachments, and history projections live in the current user's `~/.codexly` (`%USERPROFILE%\.codexly` on Windows), shared with Web on the same host. Uninstalling does not delete it.
 
-Delete that directory manually only if you intend to clear data for all local Codexly clients, after quitting desktop, stopping every Web server, and making a backup. Project folders and native Codex / Claude configuration and session directories are separate and are not removed with it. See the [storage reference (中文)](../../docs/local-catalog.md).
+Delete that directory manually only if you intend to clear data for all local Codexly clients, after quitting desktop, stopping every Web server, and making a backup. Project folders and each ACP agent's native configuration and session directories (such as Codex, Claude, CodeFree O, or OpenCode) are separate and are not removed with it. See the [storage reference (中文)](../../docs/local-catalog.md).
 
 ## Updates
 
