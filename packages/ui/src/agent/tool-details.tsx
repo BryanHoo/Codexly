@@ -102,6 +102,7 @@ function ToolDetailsViewport({
   const contentRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const previousTop = useRef(0);
+  const syncedMaxTop = useRef(0);
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const content = contentRef.current;
@@ -109,7 +110,8 @@ function ToolDetailsViewport({
     const sync = () => {
       if (!following.current) return;
       // 只写弹窗自己的 scrollTop，不使用会牵动外层会话的 scrollIntoView。
-      viewport.scrollTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+      syncedMaxTop.current = viewport.scrollHeight - viewport.clientHeight;
+      viewport.scrollTop = syncedMaxTop.current;
       previousTop.current = viewport.scrollTop;
     };
     const observer = new ResizeObserver(sync);
@@ -151,11 +153,16 @@ function ToolDetailsViewport({
       onScroll={() => {
         const viewport = viewportRef.current;
         if (!viewport) return;
-        // 手动回到底部恢复跟随；向上拖动滚动条也会暂停，不依赖滚轮事件。
-        if (viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 1)
+        const maxTop = viewport.scrollHeight - viewport.clientHeight;
+        const top = viewport.scrollTop;
+        // 尺寸变化可能先触发浏览器的滚动修正，交由 ResizeObserver 贴底；尺寸稳定时仍识别拖动滚动条。
+        if (maxTop - top <= 1) {
+          syncedMaxTop.current = maxTop;
           following.current = true;
-        else if (viewport.scrollTop < previousTop.current - 1) pause();
-        previousTop.current = viewport.scrollTop;
+        } else if (maxTop === syncedMaxTop.current && top < previousTop.current - 1) {
+          pause();
+        }
+        previousTop.current = top;
       }}
     >
       <div className="min-w-0 flow-root" ref={contentRef}>

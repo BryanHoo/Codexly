@@ -193,10 +193,18 @@ test.each(["独立", "内嵌", "ACP"] as const)(
       itemStore.publish();
     };
     const initialHeight = viewport.scrollHeight;
+    if (kind === "独立") {
+      // 模拟 WebKit 在内容尺寸改变后、ResizeObserver 通知前派发的滚动位置修正。
+      viewport.style.maxHeight = `${viewport.clientHeight - 48}px`;
+      viewport.scrollTop -= 16;
+      viewport.dispatchEvent(new Event("scroll"));
+    }
     append(60);
     await expect.poll(() => viewport.scrollHeight).toBeGreaterThan(initialHeight);
     await expect.poll(gap).toBeLessThanOrEqual(1);
-    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -300 }));
+    if (kind !== "独立") {
+      viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -300 }));
+    }
     viewport.scrollTop -= 300;
     viewport.dispatchEvent(new Event("scroll"));
     const readingTop = viewport.scrollTop;
