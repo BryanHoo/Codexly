@@ -64,9 +64,16 @@ describe("visual recurrence", () => {
       expect(draftToSchedule(restored, now)).toBeUndefined();
     }
   });
-  it("formats dates using the application language", () => {
-    for (const language of ["en", "zh-CN"]) expect(formatScheduledTime(now, language)).toBe(
-      new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(now),
-    );
+  it("formats dates in UTC+8 using the application language", () => {
+    // 断言显式指定东八区，避免 CI 和开发机使用不同时区时得到不同的预期值。
+    for (const language of ["en", "zh-CN"]) {
+      expect(formatScheduledTime(now, language)).toBe(
+        new Intl.DateTimeFormat(language, {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: "Asia/Shanghai",
+        }).format(now),
+      );
+    }
   });
 });

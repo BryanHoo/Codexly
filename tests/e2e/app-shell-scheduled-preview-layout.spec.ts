@@ -4,7 +4,8 @@ import { expect, test } from "./fixtures/app-shell.js";
 test("preview recalculation preserves editor height and scroll position @cross-browser", async ({
   page,
 }) => {
-  await page.clock.setFixedTime(new Date(2030, 0, 2, 9, 30));
+  // 以东八区的 09:30 固定时钟，使默认的一小时后始终显示为 10:30。
+  await page.clock.setFixedTime(new Date("2030-01-02T09:30:00+08:00"));
   const requests: Route[] = [];
   await page.route("**/v1/scheduled-tasks", (route) => route.fulfill({ json: { data: [] } }));
   await page.route("**/v1/scheduled-tasks/preview", (route) => {

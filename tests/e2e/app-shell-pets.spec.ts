@@ -55,7 +55,19 @@ test("downloads, renders, moves, and restores the workbench pet", async ({ page 
   await expect.poll(() => petRequests).toContain("POST /v1/pets/downloads");
   await expect(dialog.getByText("已就绪")).toBeVisible();
   await expect(dialog.getByRole("radio", { name: /Codex/u }).locator("canvas")).toHaveCount(1);
-  await dialog.getByRole("switch", { name: "启用工作台宠物" }).click();
+  // 将通知移到顶部，避免保存通知挡住宠物的拖动起点。
+  await page.addStyleTag({
+    content: '[data-slot="toast-viewport"] { top: 16px; bottom: auto; }',
+  });
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/v1/settings" &&
+        response.request().method() === "PUT" &&
+        response.ok(),
+    ),
+    dialog.getByRole("switch", { name: "启用工作台宠物" }).click(),
+  ]);
   await page
     .getByRole("dialog", { name: "全局设置", exact: true })
     .getByRole("button", { name: "关闭", exact: true })
@@ -68,11 +80,6 @@ test("downloads, renders, moves, and restores the workbench pet", async ({ page 
     .poll(() => petRequests.some((request) => request.startsWith("GET /v1/pets/assets/")))
     .toBe(true);
 
-  // 保存通知会异步出现并覆盖右下角；先关闭真实通知，再测量坐标，避免命中检查后被迟到通知遮挡。
-  const savedToast = page.getByRole("dialog", { exact: true, name: "已保存" });
-  await expect(savedToast).toBeVisible();
-  await savedToast.locator('[data-slot="toast-close"]').click();
-  await expect(savedToast).toHaveCount(0);
   await pet.click({ trial: true });
   const before = await pet.boundingBox();
   if (before === null) throw new Error("宠物缺少拖动边界");

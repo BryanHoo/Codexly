@@ -214,7 +214,7 @@ test("resizes desktop workbench panels within bounds", async ({ page }) => {
   await expect(sidebarResizer).toHaveAttribute("aria-valuemax", "400");
   await expect(inspectorResizer).toHaveAttribute("aria-valuemin", "320");
   await expect(inspectorResizer).toHaveAttribute("aria-valuemax", "576");
-  expect((await inspector.boundingBox())?.width).toBe(320);
+  await expect.poll(async () => (await inspector.boundingBox())?.width).toBe(320);
 
   const sidebarResizerBox = await sidebarResizer.boundingBox();
   expect(sidebarResizerBox).not.toBeNull();
@@ -262,7 +262,8 @@ test("uses the 320px inspector default on laptop-sized screens", async ({ page }
   await page.getByRole("button", { name: "展开上下文面板" }).click();
 
   const inspector = page.getByRole("complementary", { name: "运行环境" });
-  expect((await inspector.boundingBox())?.width).toBe(320);
+  // 展开时网格列宽会过渡，等待右栏达到最终宽度再做精确断言。
+  await expect.poll(async () => (await inspector.boundingBox())?.width).toBe(320);
   await expect(inspector.getByRole("heading", { name: "运行环境" })).toHaveCount(0);
   await expect(inspector.getByRole("tab", { name: "项目" })).toBeVisible();
   await expect(inspector.getByRole("tab", { name: "上下文" })).toBeVisible();

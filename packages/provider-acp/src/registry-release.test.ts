@@ -100,7 +100,9 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
             ).toBeDefined();
         } finally {
           await handle?.close();
-          await rm(root, { recursive: true, force: true });
+          // Windows 上原生进程退出后，系统可能稍晚释放可执行文件和工作目录的句柄。
+          // 仅重试临时目录删除，持续占用仍由测试报告。
+          await rm(root, { recursive: true, force: true, maxRetries: 8 });
         }
       },
       BINARY_TEST_TIMEOUT_MS,

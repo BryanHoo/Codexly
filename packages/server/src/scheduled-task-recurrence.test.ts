@@ -28,10 +28,13 @@ describe("scheduled task recurrence execution", () => {
       ...recurring("FREQ=DAILY;BYHOUR=9;BYMINUTE=15;BYSECOND=0;COUNT=4"),
       timezone: "Asia/Shanghai",
     } satisfies ScheduledTaskSchedule;
-    const dates = [8, 9, 10, 11].map((day) => Date.UTC(2030, 2, day, 1, 15));
-    expect(await previewScheduledTask(schedule, Date.UTC(2030, 2, 8))).toEqual(dates);
-    expect(await resolveNextScheduledRun(schedule, dates[1]!)).toBe(dates[2]);
-    expect(await previewScheduledTask(schedule, dates[3]!)).toEqual([]);
+    // 东八区的 09:15 对应 UTC 的 01:15，预览和实际调度使用同一组时间。
+    const scheduledAt = (day: number) => Date.UTC(2030, 2, day, 1, 15);
+    expect(await previewScheduledTask(schedule, Date.UTC(2030, 2, 8))).toEqual(
+      [8, 9, 10, 11].map(scheduledAt),
+    );
+    expect(await resolveNextScheduledRun(schedule, scheduledAt(9))).toBe(scheduledAt(10));
+    expect(await previewScheduledTask(schedule, scheduledAt(11))).toEqual([]);
   });
 
   it("includes the entire end date in the task timezone", async () => {
