@@ -87,6 +87,16 @@ codexly autostart repair --now
 
 `enable` 更新同一个登录项；不加 `--now` 时，修改在重启或下次登录生效。更换 Node.js 或全局 npm 目录后使用 `repair --now`；卸载前先 `disable`。登录项不读取 Shell profile，终端临时设置的 API Key 和环境变量不会自动带入。完整说明见 [Web 登录自启动](web-autostart.zh-CN.md)。桌面应用使用「设置 → 常规 → 开机启动」，无需此 CLI。
 
+## 试用 Beta
+
+在安装了 Node.js 24+ 的服务电脑上运行以下命令，启动当前 Beta。使用手机或平板时，在命令末尾加 `--lan`，再访问终端显示的地址。
+
+```bash
+npx --package @bryanhu/codexly@beta codexly start
+```
+
+正式版本通过 `@latest` 安装，应用的内置更新也使用正式版渠道。
+
 ## 更新与卸载
 
 侧栏出现新版本时，点击版本号查看更新日志并安装；也可在「设置 → 关于」检查更新，手动检查会重新查询并优先使用官方源，失败时回退镜像；镜像同步可能有延迟。全局安装也可手动更新：

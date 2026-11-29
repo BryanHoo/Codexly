@@ -101,6 +101,17 @@ describe("release verification", () => {
     expect(workflow).not.toContain("mirror-desktop-updater");
   });
 
+  it("publishes prerelease packages on the beta channel", () => {
+    const workflow = readFileSync(".github/workflows/release.yml", "utf8");
+    const publish = workflow
+      .split("- name: Publish with provenance")[1]
+      ?.split("\n  publish-desktop:")[0];
+    expect(publish).toContain('if [[ "${package_version}" == *-* ]]; then');
+    expect(publish).toContain('publish_tag="beta"');
+    expect(publish).toContain('publish_tag="latest"');
+    expect(publish).toContain('--provenance --tag "${publish_tag}"');
+  });
+
   it("uses the root package manager configuration for every desktop CI job", () => {
     const rootPackage = JSON.parse(readFileSync("package.json", "utf8")) as {
       packageManager: string;

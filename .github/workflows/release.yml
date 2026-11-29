@@ -171,19 +171,25 @@ jobs:
           pnpm run package:check
       # 发布前固定 npm 版本，确保 Trusted Publisher 的 OIDC 认证行为一致。
       - name: Setup publishing npm
-        run: npm install --global npm@11.5.1
+        run: npm install --global npm@11.21.0
       - name: Publish with provenance
         shell: bash
         run: |
           package_name="$(node --print "require('./package.json').name")"
           package_version="$(node --print "require('./package.json').version")"
+          # 预发行版本使用独立的 npm 标签，稳定版安装和更新继续通过 latest。
+          if [[ "${package_version}" == *-* ]]; then
+            publish_tag="beta"
+          else
+            publish_tag="latest"
+          fi
           if npm view "${package_name}@${package_version}" version --json >/dev/null 2>&1; then
-            echo "${package_name}@${package_version} is already published; skipping pnpm publish."
+            echo "${package_name}@${package_version} is already published; skipping npm publish."
           else
             # pnpm 负责转换 Workspace 协议，npm CLI 负责 Trusted Publisher OIDC 认证。
             package_tarball="${RUNNER_TEMP}/codexly-${package_version}.tgz"
             pnpm pack --out "${package_tarball}"
-            npm publish "${package_tarball}" --access public --provenance
+            npm publish "${package_tarball}" --access public --provenance --tag "${publish_tag}"
           fi
   publish-desktop:
     name: ${{ matrix.name }}

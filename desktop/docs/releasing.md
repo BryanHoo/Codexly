@@ -86,4 +86,4 @@ Codexly 桌面发布包内置目标平台的共享 ACP 宿主（`acp-host`）。
 
 ## 预发布打包测试
 
-桌面应用版本、Cargo lock 和 Web 标签使用相同的新预发布版本并添加对应 CHANGELOG 条目；联合发布工作流根据标签中的 `-` 标记 GitHub prerelease。正式版更新端点仍指向 GitHub latest。不得覆盖已有正式版资产。
+桌面应用版本、Cargo lock 和 Web 使用相同的 Beta 版本，流程见[联合发布指南](../../docs/releasing.md#beta-发布)。在 GitHub 预发行页面下载对应平台的安装包进行试用。该页面的 `latest.json` 用于验证本次签名更新产物，应用内正式更新通过 GitHub Latest Release 获取。

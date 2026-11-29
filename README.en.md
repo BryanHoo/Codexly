@@ -53,6 +53,8 @@ Relative links in file previews open from the current file's directory, making p
 
 ## Quick start
 
+To try **0.54.0 Beta**, download the desktop installer for your platform or start the Web service with `npx --package @bryanhu/codexly@beta codexly start`. Append `--lan` to connect from a phone or tablet. [Desktop Beta downloads and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.54.0-beta.1)
+
 ### Desktop
 
 1. Download the package for your system and architecture from [Releases](https://github.com/BryanHoo/Codexly/releases).

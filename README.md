@@ -53,6 +53,8 @@ Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作
 
 ## 快速开始
 
+试用 **0.54.0 Beta** 时，桌面端从发布页下载对应平台的安装包，Web 或手机浏览器通过 `npx --package @bryanhu/codexly@beta codexly start` 启动服务。手机访问时在命令末尾加 `--lan`。 [桌面 Beta 下载与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.54.0-beta.1)
+
 ### 桌面端
 
 1. 从 [Releases](https://github.com/BryanHoo/Codexly/releases) 下载对应系统和架构的安装包。

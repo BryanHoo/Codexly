@@ -87,6 +87,16 @@ codexly autostart repair --now
 
 Repeated `enable` updates the same login entry. Without `--now`, changes apply on restart or next login. Use `repair --now` after moving Node.js or the global package directory; disable startup before uninstalling. Shell profiles are not loaded, so temporary shell API keys and proxy variables are not automatically inherited. See [startup details](web-autostart.md). Desktop uses **Settings → General → Launch at login** instead.
 
+## Try the Beta
+
+Run the following command on the host with Node.js 24+. To connect from a phone or tablet, append `--lan` and open the LAN address shown in the terminal.
+
+```bash
+npx --package @bryanhu/codexly@beta codexly start
+```
+
+Stable installations and in-app updates use the `latest` channel.
+
 ## Updates and uninstall
 
 Click the sidebar version when an update appears to read notes and install it, or check **Settings → About**. Manual checks query again, preferring the official registry and falling back to a mirror; mirrors may lag. Global installations can also update with:
