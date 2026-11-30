@@ -1,4 +1,5 @@
-import { stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, stat } from "node:fs/promises";
 import { get } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +26,6 @@ export const codefreeSignedOutProfile: AcpAgentProfile = {
 export async function codefreeCredentialRevision(
   env: NodeJS.ProcessEnv,
 ): Promise<string | undefined> {
-  // 只读取文件元数据。一旦授权文件更新，原有握手和模型快照都需要重新验证。
   const path = join(
     env["OPENCODE_TEST_HOME"] ?? homedir(),
     ".codefree-o",
@@ -34,7 +34,37 @@ export async function codefreeCredentialRevision(
     "codefree.json",
   );
   const file = await stat(path).catch(() => undefined);
-  return file?.isFile() ? JSON.stringify([path, file.ino, file.ctimeMs, file.size]) : undefined;
+  if (!file?.isFile()) return;
+  const fallback = JSON.stringify([path, file.ino, file.ctimeMs, file.size]);
+  if (file.size > 16 * 1024) return fallback;
+  try {
+    const credential = JSON.parse(await readFile(path, "utf8")) as {
+      version?: unknown;
+      userId?: unknown;
+      baseUrlSnapshot?: unknown;
+      encryptedRefreshCfToken?: unknown;
+    } | null;
+    // CodeFree O 冷启动校验登录时会轮换令牌并重写文件。只用稳定的账号和服务身份
+    // 绑定快照，切换账号或企业服务仍会使旧快照失效，令牌不写入缓存标识。
+    if (
+      typeof credential?.version === "number" &&
+      typeof credential.userId === "string" &&
+      credential.userId &&
+      typeof credential.baseUrlSnapshot === "string" &&
+      typeof credential.encryptedRefreshCfToken === "string" &&
+      credential.encryptedRefreshCfToken
+    ) {
+      return createHash("sha256")
+        .update(
+          JSON.stringify([path, credential.version, credential.userId, credential.baseUrlSnapshot]),
+        )
+        .digest("hex");
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+  }
+  // 未知的旧版格式仍按文件变更失效，保留原有兼容行为。
+  return fallback;
 }
 
 export function parseCodefreeAuthorization(

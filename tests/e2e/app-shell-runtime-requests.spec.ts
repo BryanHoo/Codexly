@@ -230,6 +230,65 @@ test("sends a Codex ACP custom answer from the original question card @cross-bro
   await expect(card.getByRole("button", { name: "发送回答" })).toBeDisabled();
 });
 
+test("shows CodeFree O choices in the shared question card @cross-browser", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pendingRequest = {
+    acp: true,
+    createdAt: "2026-11-30T00:00:00.000Z",
+    expiresAt: null,
+    fields: [
+      {
+        id: "question_0",
+        type: "select",
+        title: "是否继续关联工作项？",
+        description: "工作项查询失败",
+        defaultValue: null,
+        required: true,
+        options: [
+          { label: "重试查询", value: "重试查询", description: "再次查询工作项" },
+          { label: "跳过关联", value: "跳过关联", description: "直接提交" },
+        ],
+      },
+    ],
+    itemId: "acp:elicitation:codefree-question",
+    message: "是否继续关联工作项？",
+    mode: "form",
+    projectId: "codexly",
+    requestId: "codefree-question",
+    serverName: "CodeFree O",
+    status: "pending",
+    taskId: "task-1",
+    turnId: "turn-1",
+    type: "mcp_elicitation",
+  };
+  await page.route(taskSnapshotRoute("task-1"), (route) =>
+    route.fulfill({
+      json: {
+        ...taskSnapshotResponse,
+        snapshot: { ...taskSnapshot, pendingRequests: [pendingRequest], status: "running" },
+      },
+    }),
+  );
+  const resolveRoute =
+    "**/v1/projects/codexly/tasks/task-1/pending-requests/codefree-question/resolve";
+  await page.route(resolveRoute, (route) =>
+    route.fulfill({ json: { request: { ...pendingRequest, status: "resolved" } } }),
+  );
+  await page.goto("/p/codexly/t/task-1");
+  const card = page.getByRole("region", { name: "待回答问题" });
+  await expect(card.getByText(pendingRequest.message, { exact: true })).toHaveCount(1);
+  await card.getByRole("radio", { name: /跳过关联/u }).check();
+  const submitted = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/pending-requests/codefree-question/resolve") &&
+      request.method() === "POST",
+  );
+  await card.getByRole("button", { name: "发送回答" }).click();
+  expect((await submitted).postDataJSON()).toMatchObject({
+    resolution: { action: "accept", content: { question_0: "跳过关联" } },
+  });
+});
+
 test("loads ACP session history in the Timeline @smoke", async ({ page }) => {
   await page.unroute("**/v1/**");
   const matchesSnapshot = taskSnapshotRoute("task-realtime");

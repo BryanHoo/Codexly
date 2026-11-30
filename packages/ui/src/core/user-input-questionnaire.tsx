@@ -1,7 +1,8 @@
 import type { PendingRequest } from "@codexly/protocol";
 import { useId, type ReactNode } from "react";
 import { Input } from "./input.js";
-import { Questionnaire, QuestionnaireCard, type QuestionnaireLabels } from "./questionnaire.js";
+import { AsyncQuestionnaireCard } from "./async-questionnaire-card.js";
+import { Questionnaire, type QuestionnaireLabels } from "./questionnaire.js";
 import { QuestionnaireChoice } from "./questionnaire-choice.js";
 
 type Question = Extract<PendingRequest, { type: "user_input" }>["questions"][number];
@@ -19,6 +20,8 @@ export function UserInputQuestionnaire({
   submitLabel,
   title,
   labels,
+  collapse,
+  expand,
   otherLabel,
   feedback,
 }: Readonly<{
@@ -33,6 +36,8 @@ export function UserInputQuestionnaire({
   submitLabel: string;
   title: string;
   labels: QuestionnaireLabels;
+  collapse: string;
+  expand: string;
   otherLabel: (header: string) => string;
   feedback?: ReactNode;
 }>) {
@@ -107,11 +112,10 @@ export function UserInputQuestionnaire({
     };
   });
   return (
-    <QuestionnaireCard aria-label={title} className="px-2.5 py-2">
+    <AsyncQuestionnaireCard title={title} collapse={collapse} expand={expand}>
       <Questionnaire
         items={items}
         labels={labels}
-        title={title}
         disabled={disabled}
         submitting={submitting}
         onSubmit={onSubmit}
@@ -119,6 +123,6 @@ export function UserInputQuestionnaire({
         submitDisabled={items.some((item) => !item.complete)}
         feedback={feedback}
       />
-    </QuestionnaireCard>
+    </AsyncQuestionnaireCard>
   );
 }

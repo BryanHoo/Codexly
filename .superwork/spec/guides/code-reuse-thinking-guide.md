@@ -13,6 +13,8 @@
 
 `apps/web/src/shared/components/agent/code-block.tsx` 与 `desktop/src/shared/components/agent/code-block.tsx` 都包装 `@codexly/ui/agent/code-block`，各自注入翻译。跨端渲染优化应优先修改 `packages/ui/src/agent/code-block.tsx`。
 
+会话中的 Agent 问答复用 [异步问答卡片](../../../packages/ui/src/core/async-questionnaire-card.tsx)。适配器应保留题目、选项和选项说明的结构，分别回传选项和自定义答案。平台注入翻译和提交逻辑。
+
 ## 检查项
 
 - [ ] 搜索共享包与两端调用者，确认现有导出和测试覆盖范围。

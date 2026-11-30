@@ -9,7 +9,7 @@ export interface CodefreeQuestion {
   multiple?: boolean;
   custom?: boolean;
 }
-/** 企业工具可能一次询问多个问题。表单保持原问题顺序，取消时显式拒绝，绝不代填。 */
+/** 原生选项保留标签和说明，自定义答案与选项分开传输，最终按题目顺序回传。 */
 export async function answerCodefreeQuestion(
   server: CodefreeServer,
   cwd: string,
@@ -20,21 +20,29 @@ export async function answerCodefreeQuestion(
   signal: AbortSignal,
 ) {
   const properties: NonNullable<acp.ElicitationSchema["properties"]> = {};
+  const required: string[] = [];
   for (const [i, q] of questions.entries()) {
-    const labels = q.options.map((option) => option.label);
+    const key = "question_" + String(i);
+    const options = q.options.map(({ label, description }) => ({
+      const: label,
+      title: label,
+      description,
+    }));
     const common = {
-      title: q.header,
-      description: [q.question, ...q.options.map((o) => o.label + " " + o.description)].join("\n"),
+      title: q.question || q.header,
+      ...(q.header && q.header !== q.question ? { description: q.header } : {}),
     };
-    properties[String(i)] =
-      q.multiple && q.custom === false
-        ? { ...common, type: "array", items: { type: "string", enum: labels } }
-        : {
-            ...common,
-            type: "string",
-            ...(q.custom === false && labels.length ? { enum: labels } : {}),
-            ...(q.multiple ? { description: common.description + "\n每行填写一个选项" } : {}),
-          };
+    if (options.length === 0) {
+      properties[key] = { ...common, type: "string", minLength: 1 };
+      required.push(key);
+      continue;
+    }
+    properties[key] = q.multiple
+      ? { ...common, type: "array", items: { type: "string", anyOf: options } }
+      : { ...common, type: "string", oneOf: options };
+    // 配对的自由回答与选项在同一道题显示，允许只填写自由回答。
+    if (q.custom === false) required.push(key);
+    else properties[key + "_note"] = { type: "string", maxLength: 4000 };
   }
   const result = await client.request(
     acp.methods.client.elicitation.create,
@@ -42,7 +50,7 @@ export async function answerCodefreeQuestion(
       sessionId,
       mode: "form",
       message: questions.map((q) => q.question).join("\n"),
-      requestedSchema: { type: "object", properties, required: Object.keys(properties) },
+      requestedSchema: { type: "object", properties, required },
     },
     { cancellationSignal: signal, stopWaitingOnCancel: true },
   );
@@ -52,15 +60,20 @@ export async function answerCodefreeQuestion(
     await server.json(path + "/reject", cwd, {});
     return;
   }
+  const fields = content as Readonly<Record<string, unknown>>;
   const answers = questions.map((q, i) => {
-    const value: unknown = (content as Record<string, unknown>)[String(i)];
-    return Array.isArray(value)
+    const key = "question_" + String(i);
+    const value = fields[key];
+    const note = fields[key + "_note"];
+    const selected = Array.isArray(value)
       ? value.filter((item): item is string => typeof item === "string")
       : typeof value === "string"
-        ? q.multiple
+        ? q.multiple && q.options.length === 0
           ? value.split(/\r?\n/)
           : [value]
         : [];
+    if (q.custom === false || typeof note !== "string" || !note.trim()) return selected;
+    return q.multiple ? [...new Set([...selected, note.trim()])] : [note.trim()];
   });
   await server.json(path + "/reply", cwd, { answers });
 }

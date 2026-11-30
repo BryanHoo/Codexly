@@ -19,6 +19,90 @@ function authorization(state: string): string {
   }).toString()}`;
 }
 
+it("CodeFree O 首次读取连接和默认配置时允许同一账号刷新令牌", async () => {
+  const root = await mkdtemp(join(tmpdir(), "acp-codefree-snapshot-"));
+  const engine = "acp-codefree-o";
+  const runtime = new AcpRuntime(
+    root,
+    withStorageCatalog({ catalog: () => Promise.resolve(null) }),
+  );
+  const authDirectory = join(root, ".codefree-o", ".local", "share");
+  const authFile = join(authDirectory, "codefree.json");
+  const credential = {
+    version: 1,
+    userId: "account-a",
+    baseUrlSnapshot: "https://codefree.example.test",
+    encryptedRefreshCfToken: "old",
+    refreshCfTokenExpiresAt: Date.UTC(2099, 0, 1),
+  };
+  try {
+    await mkdir(authDirectory, { recursive: true });
+    await writeFile(authFile, JSON.stringify(credential));
+    await mkdir(join(root, "agents"));
+    const fixture = join(root, "cli.cjs");
+    await writeFile(
+      fixture,
+      `const { readFileSync, writeFileSync } = require("node:fs");
+const file = ${JSON.stringify(authFile)};
+const server = require("node:http").createServer((req, res) => {
+  const path = new URL(req.url, "http://localhost").pathname;
+  const responses = {
+    "/global/health": { version: "1.11.2" },
+    "/config/providers": { providers: [{ id: "codefree", models: { flash: { name: "Flash" } } }], default: { codefree: "flash" } },
+    "/agent": [{ name: "build", mode: "primary" }],
+    "/session": { id: "settings-session" },
+    "/command": [],
+    "/mcp": {},
+  };
+  if (path === "/codefree/auth/status") {
+    const auth = JSON.parse(readFileSync(file, "utf8"));
+    auth.encryptedRefreshCfToken = "rotated-token";
+    auth.refreshCfTokenExpiresAt += 60000;
+    writeFileSync(file, JSON.stringify(auth));
+    responses[path] = { authenticated: true };
+  }
+  if (!(path in responses)) return res.writeHead(404).end();
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify(responses[path]));
+});
+server.listen(0, "127.0.0.1", () => console.log("server listening on http://127.0.0.1:" + server.address().port));`,
+    );
+    await writeFile(
+      join(root, "agents", engine + ".json"),
+      JSON.stringify({
+        engine,
+        name: "CodeFree O",
+        enabled: true,
+        command: process.execPath,
+        args: [fixture, "serve"],
+        env: { OPENCODE_TEST_HOME: root },
+      }),
+    );
+
+    const snapshots = runtime.agents.startupConfig.settings;
+    if (!snapshots) throw new Error("缺少 ACP 设置快照服务");
+    const result = await snapshots.refresh(engine);
+    expect(result.profile.authStatus?.kind).toBe("account");
+    expect(
+      result.defaults?.configOptions.map(({ id, currentValue }) => [id, currentValue]),
+    ).toEqual([
+      ["model", "codefree/flash"],
+      ["mode", "build"],
+      ["approval_policy", "ask"],
+    ]);
+    await expect(snapshots.read(engine)).resolves.toEqual(result);
+
+    await writeFile(authFile, JSON.stringify({ ...credential, userId: "account-b" }));
+    await expect(snapshots.read(engine)).resolves.toBeNull();
+    await snapshots.refresh(engine);
+    await rm(authFile);
+    await expect(snapshots.read(engine)).resolves.toBeNull();
+  } finally {
+    await runtime.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it.each([false, true])("CodeFree O 草稿握手要求登录（凭据文件存在：%s）", async (hasFile) => {
   const root = await mkdtemp(join(tmpdir(), "acp-codefree-expired-"));
   const engine = "acp-codefree-o";

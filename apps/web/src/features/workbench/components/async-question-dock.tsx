@@ -1,13 +1,6 @@
-import { QuestionnaireCard } from "@codexly/ui/core/questionnaire";
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  MessageCircleQuestion,
-  X,
-} from "lucide-react";
-import { useId, useState } from "react";
+import { AsyncQuestionnaireCard } from "@codexly/ui/core/async-questionnaire-card";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useState } from "react";
 import type { AsyncQuestionGroup } from "@codexly/protocol";
 
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -30,8 +23,6 @@ export function AsyncQuestionDock({
 }>) {
   const { t } = useTranslation("conversation");
   const [selectedKey, setSelectedKey] = useState<string>();
-  const [collapsed, setCollapsed] = useState(false);
-  const contentId = useId();
   const selectedIndex = Math.max(
     0,
     pending.findIndex((entry) => entry.id === selectedKey),
@@ -40,17 +31,25 @@ export function AsyncQuestionDock({
   if (selected === undefined) return null;
 
   return (
-    <QuestionnaireCard
-      aria-label={t("asyncQuestions.pending")}
-      // 与引导消息共用输入框的宽度容器，问答区固定在输入框上方并独立滚动。
-      className="mb-2 px-2.5 pb-1.5"
-    >
-      <div className="flex min-w-0 items-center gap-1 pt-1.5 pb-0.5">
-        <MessageCircleQuestion aria-hidden="true" className="size-3.5 shrink-0 text-brand" />
-        <span className="min-w-0 flex-1 truncate text-label font-medium">
-          {t("asyncQuestions.pendingCount", { count: pending.length })}
-        </span>
-        {pending.length < 2 ? null : (
+    <AsyncQuestionnaireCard
+      className="mb-2"
+      title={t("asyncQuestions.pendingCount", { count: pending.length })}
+      label={t("asyncQuestions.pending")}
+      collapse={t("asyncQuestions.collapse")}
+      expand={t("asyncQuestions.expand")}
+      close={{
+        label: t("asyncQuestions.close"),
+        disabled: dismissing || !pending.some((group) => group.status === "pending"),
+        resetCollapse: true,
+        onClick: () => {
+          void dismiss(
+            pending.filter((group) => group.status === "pending").map((group) => group.id),
+          );
+        },
+      }}
+      showTooltips
+      headerActions={
+        pending.length < 2 ? null : (
           <>
             <DockButton
               label={t("asyncQuestions.previous")}
@@ -74,54 +73,16 @@ export function AsyncQuestionDock({
               <ChevronRight className="size-3.5" />
             </DockButton>
           </>
-        )}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-toolbar"
-              aria-controls={contentId}
-              aria-expanded={!collapsed}
-              aria-label={t(collapsed ? "asyncQuestions.expand" : "asyncQuestions.collapse")}
-              onClick={() => {
-                setCollapsed((value) => !value);
-              }}
-            >
-              {collapsed ? (
-                <ChevronUp className="size-3.5" />
-              ) : (
-                <ChevronDown className="size-3.5" />
-              )}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {t(collapsed ? "asyncQuestions.expand" : "asyncQuestions.collapse")}
-          </TooltipContent>
-        </Tooltip>
-        <DockButton
-          label={t("asyncQuestions.close")}
-          disabled={dismissing || !pending.some((group) => group.status === "pending")}
-          onClick={() => {
-            void dismiss(
-              pending.filter((group) => group.status === "pending").map((group) => group.id),
-            );
-            setCollapsed(false);
-          }}
-        >
-          <X className="size-3.5" />
-        </DockButton>
-      </div>
-      {/* 问答区独立滚动且限制高度，不改变时间线的虚拟滚动容器。 */}
-      <div id={contentId} hidden={collapsed} className="py-0.5">
-        {selected.status === "answering" ? (
-          <p role="status" className="mb-2 text-label">
-            {t("asyncQuestions.deliveryPending")}
-          </p>
-        ) : null}
-        <AsyncQuestions key={selected.id} item={selected} />
-      </div>
-    </QuestionnaireCard>
+        )
+      }
+    >
+      {selected.status === "answering" ? (
+        <p role="status" className="mb-2 text-label">
+          {t("asyncQuestions.deliveryPending")}
+        </p>
+      ) : null}
+      <AsyncQuestions key={selected.id} item={selected} />
+    </AsyncQuestionnaireCard>
   );
 }
 

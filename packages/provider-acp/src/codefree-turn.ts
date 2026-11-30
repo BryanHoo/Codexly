@@ -1,3 +1,4 @@
+import { codefreePermissionReply, type CodefreeApprovalPolicy } from "./codefree-permissions.js";
 import {
   codefreeQuotaNotice,
   quotaSummary,
@@ -242,6 +243,7 @@ export async function runCodefreeTurn(
   compaction = false,
   formElicitation = false,
   notices = false,
+  approvalPolicy: CodefreeApprovalPolicy = "ask",
 ) {
   const { sessionId } = params;
   const isCancelled = () => turn.cancel.signal.aborted;
@@ -423,30 +425,13 @@ export async function runCodefreeTurn(
           ...(p.text ? { summary: [{ type: "text", text: p.text }] } : {}),
         });
       if (type === "permission.asked") {
-        const decision = await client.request(
-          acp.methods.client.session.requestPermission,
-          {
-            sessionId,
-            toolCall: {
-              toolCallId: p.tool?.callID ?? p.id,
-              title: [p.permission, ...p.patterns].join(" "),
-            },
-            options: [
-              { optionId: "once", kind: "allow_once", name: "允许一次" },
-              ...(p.always?.length
-                ? [{ optionId: "always", kind: "allow_always" as const, name: "始终允许" }]
-                : []),
-              { optionId: "reject", kind: "reject_once", name: "拒绝" },
-            ],
-          },
-          { cancellationSignal: turn.cancel.signal, stopWaitingOnCancel: true },
+        const reply = await codefreePermissionReply(
+          client,
+          sessionId,
+          p,
+          approvalPolicy,
+          turn.cancel.signal,
         );
-        const reply =
-          decision.outcome.outcome === "selected" &&
-          (decision.outcome.optionId === "once" ||
-            (decision.outcome.optionId === "always" && p.always?.length))
-            ? decision.outcome.optionId
-            : "reject";
         await server.json("/permission/" + encodeURIComponent(p.id) + "/reply", cwd, { reply });
       }
       if (type === "question.asked") {

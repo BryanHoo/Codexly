@@ -11,11 +11,13 @@ export function McpQuestionnaireField({
   value,
   onChange,
   controlPrefix,
+  inlineChoices,
 }: Readonly<{
   field: McpElicitationField;
   value: McpQuestionnaireValue | undefined;
   onChange: (value: McpQuestionnaireValue | undefined) => void;
   controlPrefix: string;
+  inlineChoices?: boolean;
 }>) {
   const id = `mcp-field-${controlPrefix}-${field.id}`;
   if (field.type === "boolean")
@@ -60,6 +62,26 @@ export function McpQuestionnaireField({
     );
   }
   if (field.type === "select") {
+    if (inlineChoices)
+      return (
+        <div className="space-y-1">
+          {field.options.map((option) => (
+            <QuestionnaireChoice
+              key={option.value}
+              name={id}
+              value={option.value}
+              checked={value === option.value}
+              required={field.required}
+              description={option.description}
+              onChange={() => {
+                onChange(option.value);
+              }}
+            >
+              {option.label}
+            </QuestionnaireChoice>
+          ))}
+        </div>
+      );
     const selectedIndex = field.options.findIndex((option) => option.value === value);
     return (
       <select

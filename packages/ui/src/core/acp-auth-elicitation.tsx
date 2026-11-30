@@ -98,6 +98,18 @@ export function AcpAuthElicitation({
               next: zh ? "下一题" : "Next",
               progress: (current, total) => `${String(current)}/${String(total)}`,
             }}
+            asyncQuestionLabels={{
+              title: zh
+                ? `${question.serverName} 请求认证交互`
+                : `Authentication request from ${question.serverName}`,
+              pending: zh ? "认证问答" : "Authentication questions",
+              send: zh ? "提交" : "Submit",
+              other: zh ? "其他" : "Other",
+              answer: (title) => title,
+              collapse: zh ? "收起问题" : "Collapse questions",
+              expand: zh ? "展开问题" : "Expand questions",
+              close: zh ? "取消认证交互" : "Cancel authentication request",
+            }}
             labels={{
               title: zh
                 ? `${question.serverName} 请求认证交互`

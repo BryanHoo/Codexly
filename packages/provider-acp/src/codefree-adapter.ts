@@ -21,6 +21,12 @@ import {
   type NativeSession,
 } from "./codefree-session.js";
 import { CODEFREE_LOGIN } from "./codefree-authorization.js";
+import {
+  codefreeApprovalId,
+  codefreeApprovalMetadata,
+  codefreeApprovalOption,
+  codefreeApprovalPolicy,
+} from "./codefree-permissions.js";
 type Client = acp.AgentRequestContext<acp.PromptRequest>["client"];
 const pathFor = (id: string) => "/session/" + encodeURIComponent(id);
 interface Choice {
@@ -31,6 +37,7 @@ interface Option {
   id: string;
   name: string;
   category: string;
+  description?: string;
   type: "select";
   currentValue: string;
   options: Choice[];
@@ -178,6 +185,7 @@ export async function startCodefreeAdapter(
             await backend.request(pathFor(record.id), cwd, patch, undefined, "PATCH")
           ).body?.cancel();
       }
+      configOptions.push(codefreeApprovalOption(record));
       for (const option of configOptions) {
         const value =
           option.id === "model" && record.model
@@ -228,7 +236,8 @@ export async function startCodefreeAdapter(
       });
   }
   const setOption = async (params: acp.SetSessionConfigOptionRequest) => {
-    const { configOptions } = session(params.sessionId);
+    const state = session(params.sessionId);
+    const { configOptions } = state;
     const option = configOptions.find((o) => o.id === params.configId);
     if (
       !option ||
@@ -238,6 +247,23 @@ export async function startCodefreeAdapter(
       throw new Error("CodeFree O 配置选项无效");
     if (option.currentValue === params.value) return { configOptions };
     const value = params.value;
+    if (option.id === codefreeApprovalId) {
+      // 保存前读取最新元数据，保留已存的附加目录与厂商字段。
+      const path = pathFor(params.sessionId);
+      const record = await state.server.json<NativeSession>(path, state.cwd);
+      const response = await state.server.request(
+        path,
+        state.cwd,
+        { metadata: codefreeApprovalMetadata(record, value) },
+        undefined,
+        "PATCH",
+      );
+      const saved = (await response.json()) as NativeSession;
+      if (codefreeApprovalOption(saved).currentValue !== value)
+        throw new Error("CodeFree O 未保存会话审批策略");
+      option.currentValue = value;
+      return { configOptions };
+    }
     const model =
       option.id === "model"
         ? value
@@ -365,6 +391,7 @@ export async function startCodefreeAdapter(
           compaction,
           formElicitation,
           notices,
+          codefreeApprovalPolicy(value(codefreeApprovalId)),
         );
       } finally {
         turns.delete(params.sessionId);

@@ -3,7 +3,7 @@ import {
   type McpElicitationField,
   type PendingRequest,
 } from "@codexly/protocol";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Send } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   Confirmation,
@@ -15,7 +15,13 @@ import {
   type ConfirmationState,
 } from "../agent/confirmation.js";
 import { Questionnaire, type QuestionnaireLabels } from "./questionnaire.js";
-import { McpQuestionnaireField, type McpQuestionnaireContent } from "./mcp-questionnaire-field.js";
+import { AsyncQuestionnaireCard } from "./async-questionnaire-card.js";
+import { Input } from "./input.js";
+import {
+  McpQuestionnaireField,
+  type McpQuestionnaireContent,
+  type McpQuestionnaireValue,
+} from "./mcp-questionnaire-field.js";
 import {
   CodexAsyncQuestionnaire,
   readCodexAsyncQuestions,
@@ -35,7 +41,7 @@ type Props = Readonly<{
   openUrl: (url: string) => void | Promise<void>;
   request: Request;
   questionnaireLabels: QuestionnaireLabels;
-  asyncQuestionLabels?: CodexAsyncQuestionLabels;
+  asyncQuestionLabels: CodexAsyncQuestionLabels;
   labels: Readonly<{
     title: string;
     submit: string;
@@ -99,69 +105,176 @@ function initialFormContent(fields: readonly McpElicitationField[], acp: boolean
   return content;
 }
 
+function updateFormAnswer(
+  current: FormContent,
+  id: string,
+  value: McpQuestionnaireValue | undefined,
+  clear?: string,
+): FormContent {
+  // 取消选择时省略可选字段。单选项与自定义答案互斥，多选允许两者共存。
+  if (value === undefined) {
+    const { [id]: _cleared, ...remaining } = current;
+    return remaining;
+  }
+  if (clear !== undefined) {
+    const { [clear]: _cleared, ...remaining } = current;
+    return { ...remaining, [id]: value };
+  }
+  return { ...current, [id]: value };
+}
+
 function FormCard(props: Props & { request: FormRequest }) {
-  const { request, interactive, labels, questionnaireLabels } = props;
+  const { request, interactive, labels, questionnaireLabels, asyncQuestionLabels } = props;
   const { canSubmit, resolve, submitting } = useResolution(props);
   const [content, setContent] = useState(() =>
     initialFormContent(request.fields, request.acp === true),
   );
-  return (
-    <Confirmation
-      approval={{ id: request.requestId }}
-      className="@container"
-      state={confirmationState(request, submitting)}
-    >
-      <ConfirmationTitle>{labels.title}</ConfirmationTitle>
-      <ConfirmationRequest>{request.message}</ConfirmationRequest>
-      {request.status === "expired" ? (
-        <ConfirmationRejected>{labels.expired}</ConfirmationRejected>
-      ) : (
-        <Questionnaire
-          className="mt-3"
-          disabled={!interactive}
-          submitting={submitting}
-          labels={questionnaireLabels}
-          title={request.formTitle}
-          description={request.formDescription}
-          submitLabel={labels.submit}
-          submitDisabled={!canSubmit}
-          onSubmit={() => void resolve({ action: "accept", content })}
-          feedback={!interactive ? labels.inactive : undefined}
-          items={request.fields.map((field) => {
-            const value = Object.hasOwn(content, field.id) ? content[field.id] : undefined;
-            const count = Array.isArray(value) ? value.length : 0;
-            const minimum =
-              field.type === "multi_select"
-                ? (field.minimum ?? (field.required && !request.acp ? 1 : 0))
-                : 0;
-            return {
-              id: field.id,
-              title: field.title,
-              description: field.description,
-              complete:
-                field.type === "multi_select" && (value !== undefined || field.required)
-                  ? count >= minimum && (field.maximum === null || count <= field.maximum)
-                  : undefined,
-              content: (
-                <McpQuestionnaireField
-                  field={field}
-                  controlPrefix={request.requestId}
-                  value={value}
-                  onChange={(next) => {
-                    setContent((current) => {
-                      if (next !== undefined) return { ...current, [field.id]: next };
-                      const { [field.id]: _removed, ...rest } = current;
-                      return rest;
-                    });
+  const sessionQuestion = request.acp === true;
+  const fieldsById = new Map(request.fields.map((field) => [field.id, field]));
+  const notes = new Map<string, Extract<McpElicitationField, { type: "string" }>>();
+  const noteIds = new Set<string>();
+  // 原生选项与自由答案是独立协议字段。同一题只显示一步，保留每个字段的原始 ID。
+  if (sessionQuestion) {
+    for (const field of request.fields) {
+      if (
+        (field.type !== "select" && field.type !== "multi_select") ||
+        !/^question_\d+$/u.test(field.id)
+      )
+        continue;
+      const note = fieldsById.get(field.id + "_note");
+      if (
+        !field.required &&
+        note?.type === "string" &&
+        !note.required &&
+        note.format === null &&
+        note.title === note.id
+      ) {
+        notes.set(field.id, note);
+        noteIds.add(note.id);
+      }
+    }
+  }
+  const expired = request.status === "expired";
+  const questions = request.fields.filter(({ id }) => !noteIds.has(id));
+  const message =
+    questions.map(({ title }) => title).join("\n") === request.message
+      ? undefined
+      : request.message;
+  const form = (
+    <Questionnaire
+      disabled={!interactive}
+      submitting={submitting}
+      labels={questionnaireLabels}
+      title={request.formTitle}
+      description={[message, request.formDescription].filter(Boolean).join("\n")}
+      submitLabel={
+        sessionQuestion ? (
+          <>
+            <Send aria-hidden="true" className="size-3.5" />
+            {asyncQuestionLabels.send}
+          </>
+        ) : (
+          labels.submit
+        )
+      }
+      submitDisabled={!canSubmit}
+      onSubmit={() => void resolve({ action: "accept", content })}
+      feedback={!interactive ? labels.inactive : undefined}
+      items={questions.map((field) => {
+        const value = Object.hasOwn(content, field.id) ? content[field.id] : undefined;
+        const count = Array.isArray(value) ? value.length : 0;
+        const note = notes.get(field.id);
+        const noteValue = note ? content[note.id] : undefined;
+        const noteText = typeof noteValue === "string" ? noteValue : "";
+        const minimum =
+          field.type === "multi_select"
+            ? (field.minimum ?? (field.required && !request.acp ? 1 : 0))
+            : 0;
+        const multiComplete =
+          field.type === "multi_select" && (value !== undefined || field.required)
+            ? count >= minimum && (field.maximum === null || count <= field.maximum)
+            : undefined;
+        return {
+          id: field.id,
+          title: field.title,
+          description: field.description,
+          complete: note
+            ? multiComplete !== false &&
+              (count > 0 || typeof value === "string" || noteText.trim() !== "")
+            : multiComplete,
+          content: (
+            <>
+              <McpQuestionnaireField
+                field={field}
+                controlPrefix={request.requestId}
+                value={value}
+                inlineChoices={sessionQuestion && (field.required || note !== undefined)}
+                onChange={(next) => {
+                  setContent((current) =>
+                    updateFormAnswer(
+                      current,
+                      field.id,
+                      next,
+                      field.type === "select" ? note?.id : undefined,
+                    ),
+                  );
+                }}
+              />
+              {note ? (
+                <Input
+                  aria-label={asyncQuestionLabels.answer(field.title)}
+                  placeholder={asyncQuestionLabels.other}
+                  variant="compact"
+                  className="h-7"
+                  value={noteText}
+                  maxLength={note.maxLength ?? undefined}
+                  minLength={note.minLength ?? undefined}
+                  onChange={(event) => {
+                    const text = event.currentTarget.value;
+                    const next = text.trim() ? text : undefined;
+                    setContent((current) =>
+                      updateFormAnswer(
+                        current,
+                        note.id,
+                        next,
+                        field.type === "select" ? field.id : undefined,
+                      ),
+                    );
                   }}
                 />
-              ),
-            };
-          })}
-          actions={<DismissActions canSubmit={canSubmit} labels={labels} resolve={resolve} />}
+              ) : null}
+            </>
+          ),
+        };
+      })}
+      actions={
+        <DismissActions
+          canSubmit={canSubmit}
+          labels={labels}
+          resolve={resolve}
+          cancel={!sessionQuestion}
         />
-      )}
-    </Confirmation>
+      }
+    />
+  );
+  return (
+    <AsyncQuestionnaireCard
+      title={asyncQuestionLabels.title}
+      label={asyncQuestionLabels.pending}
+      collapse={asyncQuestionLabels.collapse}
+      expand={asyncQuestionLabels.expand}
+      close={
+        sessionQuestion
+          ? {
+              label: asyncQuestionLabels.close,
+              disabled: !canSubmit,
+              onClick: () => void resolve({ action: "cancel" }),
+            }
+          : undefined
+      }
+    >
+      {expired ? <p className="text-label text-muted-foreground">{labels.expired}</p> : form}
+    </AsyncQuestionnaireCard>
   );
 }
 
@@ -169,20 +282,24 @@ function DismissActions({
   canSubmit,
   labels,
   resolve,
+  cancel = true,
 }: {
+  cancel?: boolean;
   canSubmit: boolean;
   labels: Props["labels"];
   resolve: (answer: ElicitationAnswer) => Promise<void>;
 }) {
   return (
     <>
-      <ConfirmationAction
-        disabled={!canSubmit}
-        onClick={() => void resolve({ action: "cancel" })}
-        type="button"
-      >
-        {labels.cancel}
-      </ConfirmationAction>
+      {cancel ? (
+        <ConfirmationAction
+          disabled={!canSubmit}
+          onClick={() => void resolve({ action: "cancel" })}
+          type="button"
+        >
+          {labels.cancel}
+        </ConfirmationAction>
+      ) : null}
       <ConfirmationAction
         disabled={!canSubmit}
         onClick={() => void resolve({ action: "decline" })}
@@ -279,17 +396,10 @@ function ConfirmationCard(props: Props) {
 
 /** 两端共享问卷与同意界面，由宿主处理打开方式及回传格式。 */
 export function ElicitationRequestCard(props: Props) {
-  const { request, asyncQuestionLabels } = props;
-  if (request.mode === "form" && request.acp && request.codexAsyncQuestion && asyncQuestionLabels) {
+  const { request } = props;
+  if (request.mode === "form" && request.acp && request.codexAsyncQuestion) {
     const questions = readCodexAsyncQuestions(request.fields);
-    if (questions)
-      return (
-        <AsyncQuestionCard
-          {...props}
-          questions={questions}
-          asyncQuestionLabels={asyncQuestionLabels}
-        />
-      );
+    if (questions) return <AsyncQuestionCard {...props} questions={questions} />;
   }
   return props.request.mode === "form" ? (
     <FormCard {...props} request={props.request} />
@@ -301,7 +411,6 @@ export function ElicitationRequestCard(props: Props) {
 function AsyncQuestionCard(
   props: Props & {
     questions: NonNullable<ReturnType<typeof readCodexAsyncQuestions>>;
-    asyncQuestionLabels: CodexAsyncQuestionLabels;
   },
 ) {
   const { canSubmit, resolve, submitting } = useResolution(props);

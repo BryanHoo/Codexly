@@ -257,6 +257,7 @@ function UserInputRequestCard({
     onMultipleChange={(id, value) => setMultipleAnswers(current => ({ ...current, [id]: value }))}
     disabled={!interactive} submitting={submitting} onSubmit={() => { void submit(); }}
     title={t("pending.inputRequired")} submitLabel={t("pending.submitAnswers")}
+    collapse={qt("asyncQuestions.collapse")} expand={qt("asyncQuestions.expand")}
     otherLabel={header => t("pending.otherAnswer", { header })}
     feedback={!interactive ? t("pending.previousPending") : undefined}
     labels={{ previous: qt("questionnaire.previous"), next: qt("questionnaire.next"),

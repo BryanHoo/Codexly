@@ -1,14 +1,9 @@
 import type { McpElicitationField } from "@codexly/protocol";
-import { ChevronDown, ChevronUp, Send, X } from "lucide-react";
+import { Send } from "lucide-react";
 import { useId, useState } from "react";
-import { Button } from "./button.js";
+import { AsyncQuestionnaireCard } from "./async-questionnaire-card.js";
 import type { McpQuestionnaireContent } from "./mcp-questionnaire-field.js";
-import {
-  Questionnaire,
-  QuestionnaireCard,
-  QuestionnaireHeader,
-  type QuestionnaireLabels,
-} from "./questionnaire.js";
+import { Questionnaire, type QuestionnaireLabels } from "./questionnaire.js";
 import { QuestionnaireAnswer } from "./questionnaire-choice.js";
 
 const OTHER_OPTION = "None of the above";
@@ -80,7 +75,6 @@ export function CodexAsyncQuestionnaire({
   onClose: () => void;
 }>) {
   const id = useId();
-  const [collapsed, setCollapsed] = useState(false);
   const [answers, setAnswers] = useState(() =>
     questions.map((question) => ({ choice: question.options ? 0 : null, text: "" })),
   );
@@ -106,71 +100,49 @@ export function CodexAsyncQuestionnaire({
   }
 
   return (
-    <QuestionnaireCard aria-label={labels.pending} className="px-2.5 pb-1.5">
-      <div className="flex min-w-0 items-center gap-1 pt-1.5 pb-0.5">
-        <QuestionnaireHeader className="flex-1">{labels.title}</QuestionnaireHeader>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-toolbar"
-          aria-label={collapsed ? labels.expand : labels.collapse}
-          aria-controls={id}
-          aria-expanded={!collapsed}
-          onClick={() => {
-            setCollapsed((value) => !value);
-          }}
-        >
-          {collapsed ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-toolbar"
-          aria-label={labels.close}
-          disabled={disabled || submitting}
-          onClick={onClose}
-        >
-          <X aria-hidden="true" />
-        </Button>
-      </div>
-      <div id={id} hidden={collapsed} className="py-0.5">
-        <Questionnaire
-          labels={navigation}
-          disabled={disabled}
-          submitting={submitting}
-          submitDisabled={!complete}
-          submitLabel={
-            <>
-              <Send aria-hidden="true" className="size-3.5" />
-              {labels.send}
-            </>
-          }
-          feedback={feedback}
-          onSubmit={submit}
-          items={questions.map((question, index) => ({
-            id: question.id,
-            title: question.title,
-            complete: Boolean(values[index]),
-            content: (
-              <QuestionnaireAnswer
-                name={`${id}-${question.id}`}
-                options={question.options}
-                choice={answers[index]?.choice ?? null}
-                text={answers[index]?.text ?? ""}
-                otherLabel={labels.other}
-                answerLabel={labels.answer(question.title)}
-                onChange={(patch) => {
-                  setAnswers((current) =>
-                    current.map((answer, position) =>
-                      position === index ? { ...answer, ...patch } : answer,
-                    ),
-                  );
-                }}
-              />
-            ),
-          }))}
-        />
-      </div>
-    </QuestionnaireCard>
+    <AsyncQuestionnaireCard
+      title={labels.title}
+      label={labels.pending}
+      collapse={labels.collapse}
+      expand={labels.expand}
+      close={{ label: labels.close, disabled: disabled || submitting, onClick: onClose }}
+    >
+      <Questionnaire
+        labels={navigation}
+        disabled={disabled}
+        submitting={submitting}
+        submitDisabled={!complete}
+        submitLabel={
+          <>
+            <Send aria-hidden="true" className="size-3.5" />
+            {labels.send}
+          </>
+        }
+        feedback={feedback}
+        onSubmit={submit}
+        items={questions.map((question, index) => ({
+          id: question.id,
+          title: question.title,
+          complete: Boolean(values[index]),
+          content: (
+            <QuestionnaireAnswer
+              name={`${id}-${question.id}`}
+              options={question.options}
+              choice={answers[index]?.choice ?? null}
+              text={answers[index]?.text ?? ""}
+              otherLabel={labels.other}
+              answerLabel={labels.answer(question.title)}
+              onChange={(patch) => {
+                setAnswers((current) =>
+                  current.map((answer, position) =>
+                    position === index ? { ...answer, ...patch } : answer,
+                  ),
+                );
+              }}
+            />
+          ),
+        }))}
+      />
+    </AsyncQuestionnaireCard>
   );
 }

@@ -153,6 +153,57 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   });
 });
 
+it("CodeFree O 在通用待回答卡片中逐题显示选项，并保留自定义答案", async () => {
+  await i18n.changeLanguage("zh-CN");
+  await page.viewport(390, 720);
+  const { url: _url, ...identity } = urlRequest;
+  const request = {
+    ...identity,
+    acp: true,
+    serverName: "CodeFree O",
+    message: "是否继续关联工作项？\n检查哪些内容？",
+    mode: "form",
+    fields: [
+      {
+        id: "question_0", type: "select", title: "是否继续关联工作项？",
+        required: true, description: "工作项查询失败", defaultValue: null,
+        options: [{ label: "跳过关联", value: "跳过关联", description: "直接提交" }],
+      },
+      {
+        id: "question_1", type: "multi_select", title: "检查哪些内容？",
+        required: false, description: null, defaultValue: [], minimum: null, maximum: null,
+        options: [{ label: "源码", value: "源码" }],
+      },
+      {
+        id: "question_1_note", type: "string", title: "question_1_note",
+        required: false, description: null, defaultValue: null, format: null,
+        maxLength: 4000, minLength: null,
+      },
+    ],
+  } satisfies PendingRequest;
+  const onResolve = vi.fn().mockResolvedValue(undefined);
+  const screen = await render(
+    <TestProviders>
+      <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
+    </TestProviders>,
+  );
+
+  await expect.element(screen.getByRole("region", { name: "待回答问题" })).toBeVisible();
+  await screen.getByRole("button", { name: "收起问题" }).click();
+  await expect.element(screen.getByRole("button", { name: "展开问题" })).toHaveAttribute("aria-expanded", "false");
+  await screen.getByRole("button", { name: "展开问题" }).click();
+  await screen.getByRole("radio", { name: /跳过关联/u }).click();
+  await expect.element(screen.getByText("直接提交")).toBeVisible();
+  await screen.getByRole("button", { name: "下一题" }).click();
+  await screen.getByRole("checkbox", { name: "源码" }).click();
+  await screen.getByRole("textbox", { name: "回答：检查哪些内容？" }).fill("文档");
+  await screen.getByRole("button", { name: "发送回答" }).click();
+  expect(onResolve.mock.calls[0]?.[1]).toEqual({
+    action: "accept",
+    content: { question_0: "跳过关联", question_1: ["源码"], question_1_note: "文档" },
+  });
+});
+
 describe("plugin install suggestion", () => {
   it("keeps approval inline and opens supplemental details on the right", async () => {
     await i18n.changeLanguage("zh-CN");

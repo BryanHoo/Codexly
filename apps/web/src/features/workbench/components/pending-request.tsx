@@ -265,6 +265,8 @@ function UserInputRequestCard({
         void submit();
       }}
       title={t("pending.inputRequired")}
+      collapse={qt("asyncQuestions.collapse")}
+      expand={qt("asyncQuestions.expand")}
       submitLabel={t("pending.submitAnswers")}
       otherLabel={(header) => t("pending.otherAnswer", { header })}
       feedback={!interactive ? t("pending.previousPending") : undefined}
