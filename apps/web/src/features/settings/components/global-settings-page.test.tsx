@@ -423,7 +423,7 @@ describe("GlobalSettingsPage", () => {
     expect(updating).toContain('role="progressbar"');
     expect(updating).toContain('aria-valuenow="30"');
     expect(restartRequired).toContain("更新完成，重启 Codexly 后生效");
-    expect(checkFailed).toContain("无法检查更新");
+    expect(checkFailed).not.toContain("无法检查更新");
     expect(checkFailed).toContain("检查更新");
   });
 

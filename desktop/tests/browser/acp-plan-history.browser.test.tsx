@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import { beforeEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -66,6 +67,7 @@ for (const [name, Container] of [
     const h = fixture();
     const screen = await render(
       <QueryClientProvider client={h.cache}>
+        <Toaster />
         <Container {...({ context: h.context, projectId: "p", temporary: false } as never)} />
       </QueryClientProvider>,
     );
@@ -104,13 +106,14 @@ for (const [name, Container] of [
     h.client.listTasks.mockResolvedValue({ data: [{ id: "task/id" }], nextCursor: null } as never);
     const screen = await render(
       <QueryClientProvider client={h.cache}>
+        <Toaster />
         <Container {...({ context: h.context, projectId: "p", temporary: false } as never)} />
       </QueryClientProvider>,
     );
     await screen.getByRole("button", { name: "任务操作 · 巡检", exact: true }).click();
     await screen.getByRole("menuitem", { name: "运行记录", exact: true }).click();
     await screen.getByRole("button", { name: "打开任务", exact: true }).click();
-    await expect.element(screen.getByRole("alert")).toHaveTextContent("任务已不可用");
+    await expect.element(screen.getByText("任务已不可用",{exact:true})).toBeVisible();
     expect(h.navigate).not.toHaveBeenCalled();
     h.client.readAcpPlanHistory.mockRejectedValueOnce(new Error("历史读取失败"));
     await screen.getByRole("button", { name: "刷新记录", exact: true }).click();
@@ -150,6 +153,7 @@ for (const [name, Container] of [
     });
     const screen = await render(
       <QueryClientProvider client={h.cache}>
+        <Toaster />
         <Container {...({ context: h.context, projectId: "p", temporary: false } as never)} />
       </QueryClientProvider>,
     );
@@ -194,6 +198,7 @@ for (const [name, Container] of [
       );
     const screen = await render(
       <QueryClientProvider client={h.cache}>
+        <Toaster />
         <Container {...({ context: h.context, projectId: "p", temporary: false } as never)} />
       </QueryClientProvider>,
     );

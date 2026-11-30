@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import { useState } from "react";
 import "../../../shared/styles/globals.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -59,6 +60,7 @@ async function mountTree() {
         <TooltipProvider>
           <div style={{ height: 400, width: 320 }}>
             <TreeHarness client={client} />
+            <Toaster />
           </div>
         </TooltipProvider>
       </I18nextProvider>
@@ -131,7 +133,7 @@ describe("项目树新建文件", () => {
     expect(client.listProjectFiles).toHaveBeenCalledTimes(1);
   });
 
-  it("从折叠子目录右键菜单创建文件夹，出错保留名称并允许重试", async () => {
+  it("从折叠子目录右键菜单创建文件夹，失败时全局通知并保留名称供重试", async () => {
     const { screen, createProjectFile } = await mountTree();
     createProjectFile
       .mockRejectedValueOnce(
@@ -145,7 +147,8 @@ describe("项目树新建文件", () => {
     await screen.getByRole("menuitem", { name: "新建文件夹", exact: true }).click();
     await screen.getByRole("textbox", { name: "名称" }).fill("new-folder");
     await screen.getByRole("button", { name: "创建", exact: true }).click();
-    await expect.element(screen.getByRole("alert")).toHaveTextContent("已存在");
+    await expect.poll(() => document.querySelector('[data-slot="toast-title"]')?.textContent).toContain("已存在");
+    expect(document.querySelector('[data-slot="dialog-content"] [role="alert"]')).toBeNull();
     await expect.element(screen.getByRole("textbox", { name: "名称" })).toHaveValue("new-folder");
     await screen.getByRole("button", { name: "创建", exact: true }).click();
     await expect

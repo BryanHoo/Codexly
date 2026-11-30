@@ -1,3 +1,4 @@
+import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { SettingsUpdateActions } from "@codexly/ui/core/settings-update-actions";
 import type {
   AppInfoResponse,
@@ -48,7 +49,11 @@ export function GlobalSettingsAbout({
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<AppUpdateInstallProgress | null>(null);
   const updatePercentage = calculateUpdatePercentage(updateProgress);
-  const updateFailed = appInfo?.status === "check-failed" || appInfo?.status === "connection-failed";
+  const updateCheckError =
+    appInfo?.status === "connection-failed" ? t("errors.githubConnection")
+      : appInfo?.status === "check-failed" ? t("errors.updateCheck")
+      : null;
+  useErrorNotification(isChecking ? null : updateCheckError);
   const checkForUpdates = () =>
     checkLockRef.current.run(async () => {
       setIsChecking(true);
@@ -146,8 +151,9 @@ export function GlobalSettingsAbout({
                       setUpdateProgress(null);
                       try {
                         await onUpdate(version, setUpdateProgress);
-                      } catch {
-                        // 根级 MutationCache 展示失败，保留版本信息供用户重试。
+                        notifyActionSuccess(t("about.updated"));
+                      } catch (error) {
+                        notifyActionError(error);
                       } finally {
                         setIsUpdating(false);
                       }
@@ -172,25 +178,19 @@ export function GlobalSettingsAbout({
                     : t("about.updateTo", { version: appInfo.latestVersion })}
                 </Button>
               ) : null}
-              <p
+              {updateCheckError ? null : <p
                 className={cn(
                   "shrink-0 text-body-small",
                   appInfo.status === "available"
                     ? "text-warning"
-                    : updateFailed
-                      ? "text-danger"
-                      : "text-muted-foreground",
+                    : "text-muted-foreground",
                 )}
-                role={updateFailed ? "alert" : "status"}
+                role="status"
               >
                 {appInfo.status === "available" && appInfo.latestVersion !== null
                   ? t("about.available", { version: appInfo.latestVersion })
-                  : appInfo.status === "connection-failed"
-                    ? t("errors.githubConnection")
-                    : appInfo.status === "check-failed"
-                      ? t("errors.updateCheck")
-                      : t("about.current")}
-              </p>
+                  : t("about.current")}
+              </p>}
             </SettingsUpdateActions>
           </SettingsField>
           <AppReleaseNotesDialog

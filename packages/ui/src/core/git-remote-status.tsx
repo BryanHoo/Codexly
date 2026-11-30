@@ -1,3 +1,4 @@
+import { useErrorNotification } from "./use-error-notification.js";
 import { useRef, useState } from "react";
 import {
   AlertCircle,
@@ -112,6 +113,12 @@ export function GitRemoteStatus({
   );
   const failure =
     dialog && !["info", "error", "guidance"].includes(dialog.kind) ? null : view.failure;
+  // 从当前请求结果通知；历史回执仍可打开详情，重新挂载时不会重复提醒。
+  const configureFailure = failureOperation === "configure";
+  useErrorNotification(
+    !busy && !configureFailure && displayedError && view.failure ? t(view.failure.titleKey) : null,
+    displayedError,
+  );
   const ahead = remote?.ahead ?? 0;
   const behind = remote?.behind ?? 0;
   const hasNotice = !!failure || !!primary.disabledReason || !!view.hintKey;
@@ -261,17 +268,10 @@ export function GitRemoteStatus({
             <div className="flex h-6 min-w-0 flex-1 items-center text-caption">
               {failure ? (
                 <div
-                  role="alert"
                   className="flex h-full min-w-0 flex-1 items-center gap-1.5"
                   data-slot="git-remote-notice"
                 >
                   <AlertCircle className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
-                  <p
-                    className="min-w-0 flex-1 truncate text-muted-foreground"
-                    title={t(failure.titleKey)}
-                  >
-                    {t(failure.titleKey)}
-                  </p>
                   <button
                     className="min-h-6 shrink-0 touch-manipulation rounded-sm text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:shadow-focus"
                     type="button"

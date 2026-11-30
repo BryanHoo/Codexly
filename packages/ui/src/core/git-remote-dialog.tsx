@@ -53,7 +53,6 @@ export function GitRemoteDialog({
   const id = useId();
   const [name, setName] = useState(defaultRemote);
   const [branchName, setBranchName] = useState("feature/recovery");
-  const [failed, setFailed] = useState(false);
   const titles = {
     publish: "commit.publishBranch",
     branch: "commit.createFeatureBranch",
@@ -73,12 +72,10 @@ export function GitRemoteDialog({
             : (guidanceKey ?? failure?.helpKey);
   const submit = async (request: RemoteRequest) => {
     if (busy) return;
-    setFailed(false);
     try {
       if (await onAction(request)) onClose();
-      else setFailed(true);
     } catch {
-      setFailed(true);
+      // 远端操作的失败由父组件根据当前请求结果通知。
     }
   };
   // 发布动作显式创建当前分支的同名远端分支，不复用普通推送的 upstream 目标。
@@ -165,11 +162,6 @@ export function GitRemoteDialog({
                 />
               </label>
             )}
-            {failed ? (
-              <p role="alert" className="text-caption text-warning">
-                {t(kind === "publish" ? "commit.publishFailedHelp" : "commit.branchFailedHelp")}
-              </p>
-            ) : null}
             <DialogFooter>
               <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
                 {t("commit.cancel")}

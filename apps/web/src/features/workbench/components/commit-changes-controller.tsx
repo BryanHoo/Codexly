@@ -217,7 +217,7 @@ export function CommitChangesController({
           notifyActionSuccess(t(successMessageKey));
           return;
         }
-        // 提交已完成，推送失败由顶部远端卡片统一反馈，避免再次展示原始错误 toast。
+        // 提交已完成，远端状态组件根据推送结果发出通知并提供恢复入口。
       }}
       onGenerateMessage={async (request) => {
         const response = await messageMutation.mutateAsync(request);

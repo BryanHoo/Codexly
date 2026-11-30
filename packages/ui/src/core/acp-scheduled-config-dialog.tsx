@@ -1,3 +1,4 @@
+import { toast } from "./notifications.js";
 import {
   useContext,
   useEffect,
@@ -90,7 +91,6 @@ export function AcpScheduledConfigDialog({
   const [confirmed, setConfirmed] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  const [error, setError] = useState("");
   const [previewFailed, setPreviewFailed] = useState(false);
   const active = useRef(true);
   const controller = useRef<AbortController | undefined>(undefined);
@@ -108,7 +108,6 @@ export function AcpScheduledConfigDialog({
     previewBusy.current = true;
     setPreviewFailed(false);
     setPending(true);
-    setError("");
     try {
       const result = await client.previewAcpConfig(initial.projectId, selected, input, {
         signal: request.signal,
@@ -119,7 +118,7 @@ export function AcpScheduledConfigDialog({
     } catch (cause) {
       if (active.current && controller.current === request && !request.signal.aborted) {
         setPreviewFailed(true);
-        setError(cause instanceof Error ? cause.message : String(cause));
+        toast.error(cause instanceof Error ? cause.message : String(cause));
       }
     } finally {
       if (active.current && controller.current === request) {
@@ -165,14 +164,13 @@ export function AcpScheduledConfigDialog({
       attempt.current = { signature, key: createUuid() };
     busy.current = true;
     setSaving(true);
-    setError("");
     try {
       const result = await client.setAcpScheduledConfig(id, input, {
         idempotencyKey: attempt.current.key,
       });
       if (active.current) await onSaved(result);
     } catch (cause) {
-      if (active.current) setError(cause instanceof Error ? cause.message : String(cause));
+      if (active.current) toast.error(cause instanceof Error ? cause.message : String(cause));
     } finally {
       busy.current = false;
       if (active.current) setSaving(false);
@@ -244,21 +242,16 @@ export function AcpScheduledConfigDialog({
                 {labels.confirm}
               </label>
             ) : null}
-            {error ? (
-              <div role="alert" className="space-y-2 text-danger">
-                <p>{error}</p>
-                {previewFailed && lastPreview.current ? (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      const last = lastPreview.current;
-                      if (last) void load(last.engine, last.input);
-                    }}
-                  >
-                    {labels.retry}
-                  </Button>
-                ) : null}
-              </div>
+            {previewFailed ? (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  const last = lastPreview.current;
+                  if (last) void load(last.engine, last.input);
+                }}
+              >
+                {labels.retry}
+              </Button>
             ) : null}
           </div>
           <DialogFooter>

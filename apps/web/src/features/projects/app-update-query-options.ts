@@ -38,6 +38,8 @@ export function appUpdateProgressQueryOptions(
 
 export function appUpdateMutationOptions(client: CodexlyAppUpdateClient = codexlyClient) {
   return mutationOptions({
+    // 更新入口分别提供安装结果，避免与全局 MutationCache 重复提示。
+    meta: { actionNotification: false },
     mutationFn: (version: string) => client.installAppUpdate(version),
     mutationKey: ["app-update", "install"] as const,
     scope: { id: "app-update" },

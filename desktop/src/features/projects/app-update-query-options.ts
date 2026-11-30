@@ -13,7 +13,7 @@ export function appInfoQueryOptions(client: NativeAppUpdateClient = nativeClient
 
 export function appUpdateMutationOptions(client: NativeAppUpdateClient = nativeClient) {
   return mutationOptions({
-    meta: { actionNotification: { successMessage: false } },
+    meta: { actionNotification: false },
     mutationFn: ({
       onProgress,
       version,

@@ -6,6 +6,7 @@ export function getProjectFileCreationMessages(language: string | undefined, pat
         file: "New file",
         directory: "New folder",
         create: "Create",
+        created: { file: "File created", directory: "Folder created" },
         description: `Create in ${path}. The name cannot contain path separators.`,
         invalidName:
           "Enter a valid name without path separators, control characters, or reserved names.",
@@ -16,6 +17,7 @@ export function getProjectFileCreationMessages(language: string | undefined, pat
         file: "新建文件",
         directory: "新建文件夹",
         create: "创建",
+        created: { file: "文件已创建", directory: "文件夹已创建" },
         description: `在 ${path} 中创建，名称不能包含路径分隔符。`,
         invalidName: "请输入有效名称，避免路径分隔符、控制字符和系统保留名称。",
         conflict: "同名文件或文件夹已存在，请修改名称后重试。",

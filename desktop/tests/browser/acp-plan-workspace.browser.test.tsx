@@ -66,7 +66,7 @@ for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
   await screen.getByRole("button",{name:"新建计划",exact:true}).click();
   await screen.getByRole("textbox",{name:"计划名称",exact:true}).fill("每日巡检");await screen.getByRole("textbox",{name:"任务输入",exact:true}).fill("检查项目");
   await expect.element(screen.getByRole("button",{name:/Claude/})).toBeVisible();
-  await screen.getByRole("button",{name:"保存计划",exact:true}).click();await expect.element(screen.getByRole("alert")).toHaveTextContent("network");
+  await screen.getByRole("button",{name:"保存计划",exact:true}).click();await expect.element(screen.getByText("network",{exact:true})).toBeVisible();
   await expect.element(screen.getByRole("textbox",{name:"任务输入",exact:true})).toHaveValue("检查项目");
   await screen.getByRole("button",{name:"保存计划",exact:true}).click();await expect.element(page.getByText("计划已保存",{exact:true})).toBeVisible();
   expect(document.querySelector('[data-slot="toast-title"]')?.textContent).toBe("计划已保存");

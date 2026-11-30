@@ -1,3 +1,4 @@
+import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronDown, LoaderCircle, Plus, Square, TerminalSquare } from "lucide-react";
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -16,6 +17,7 @@ function Tool({ label, children, disabled = false, onClick }: { label: string; c
 export function TerminalPanel({ projectId, rootId, rootPath }: { projectId: string; rootId: string | undefined; rootPath?: string }) {
   const state = useSyncExternalStore(useCallback((listener) => terminalStore.subscribe(projectId, listener), [projectId]), useCallback(() => terminalStore.get(projectId), [projectId]));
   const { t } = useTranslation("workbench");
+  useErrorNotification(state.error);
   const viewport = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const [available, setAvailable] = useState(600);
@@ -38,7 +40,7 @@ export function TerminalPanel({ projectId, rootId, rootPath }: { projectId: stri
     if (host === null || selectedId === undefined) return;
     let active = true;
     let detach: (() => void) | undefined;
-    void loadTerminalRuntime().then((runtime) => { if (active) { runtime.attach(selectedId, host); detach = () => runtime.detach(selectedId); } }).catch((error: unknown) => terminalActionError(projectId, error));
+    void loadTerminalRuntime().then((runtime) => { if (active) { runtime.attach(selectedId, host); detach = () => runtime.detach(selectedId); } }).catch((error: unknown) => { if (active) terminalActionError(projectId, error); });
     return () => { active = false; detach?.(); };
   }, [projectId, selectedId]);
   const setHeight = (value: number) => { terminalStore.update(projectId, { height: clampTerminalHeight(value, available) }); persistTerminalLayout(projectId); };
@@ -59,7 +61,6 @@ export function TerminalPanel({ projectId, rootId, rootPath }: { projectId: stri
       <Tool label={t("terminal.stop")} disabled={selected === undefined || selected.state === "closing"} onClick={() => { if (selected !== undefined) void closeTerminal(selected); }}><Square className="size-3" /></Tool>
       <Tool label={t("terminal.hide")} onClick={() => { terminalStore.update(projectId, { visible: false }); persistTerminalLayout(projectId); }}><ChevronDown className="size-3.5" /></Tool>
     </div>
-    {state.error === null ? null : <p role="alert" className="max-h-20 shrink-0 overflow-auto break-all px-2 py-1 text-caption text-danger">{state.error}</p>}
     <div className="project-terminal-viewport" ref={viewport} role="tabpanel" aria-label={selected?.title ?? t("terminal.empty")} />
   </section>;
 }

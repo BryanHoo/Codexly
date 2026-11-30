@@ -1,3 +1,4 @@
+import { toast } from "@codexly/ui/core/notifications";
 import type { AgentGoal } from "@/protocol/index.js";
 import { Clock3, Pause, Play, Target, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -33,7 +34,6 @@ export function GoalSection({
   onStatusChange: (status: "active" | "paused") => Promise<void>;
 }>) {
   const [pendingAction, setPendingAction] = useState<"clear" | "status" | null>(null);
-  const [error, setError] = useState<Error | null>(null);
   const numberFormatter = new Intl.NumberFormat(i18n.language);
   const statusLabel = i18n.t(`inspector.goalStatus.${goal.status}`, { ns: "conversation" });
   const toggleStatus = goal.status === "active" ? "paused" : "active";
@@ -43,11 +43,10 @@ export function GoalSection({
   );
   const runAction = async (action: "clear" | "status", operation: () => Promise<void>) => {
     setPendingAction(action);
-    setError(null);
     try {
       await operation();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause : new Error("Goal mutation failed"));
+    } catch {
+      toast.error(i18n.t("inspector.goalMutationFailed", { ns: "conversation" }));
     } finally {
       setPendingAction(null);
     }
@@ -125,11 +124,6 @@ export function GoalSection({
                 })}
           </span>
         </div>
-        {error === null ? null : (
-          <p className="text-caption text-danger" role="alert">
-            {i18n.t("inspector.goalMutationFailed", { ns: "conversation" })}
-          </p>
-        )}
       </div>
     </InspectorSection>
   );

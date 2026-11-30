@@ -1,3 +1,4 @@
+import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { SettingsUpdateActions } from "@codexly/ui/core/settings-update-actions";
 import {
   notifyActionError,
@@ -50,6 +51,9 @@ export function GlobalSettingsAbout({
   const updateLockRef = useRef(createAsyncActionLock());
   const checkLockRef = useRef(createAsyncActionLock());
   const [isChecking, setIsChecking] = useState(false);
+  useErrorNotification(
+    !isChecking && appInfo?.status === "check-failed" ? t("errors.updateCheck") : null,
+  );
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const updating = isUpdating || isUpdatePending === true;
@@ -158,8 +162,9 @@ export function GlobalSettingsAbout({
                           setIsUpdating(true);
                           try {
                             await onUpdate(version);
-                          } catch {
-                            // 根级 MutationCache 已展示更新失败，保留当前版本状态供用户重试。
+                            notifyActionSuccess(t("about.restartRequired"));
+                          } catch (error) {
+                            notifyActionError(error);
                           } finally {
                             setIsUpdating(false);
                           }
@@ -183,25 +188,21 @@ export function GlobalSettingsAbout({
                     </Button>
                   </>
                 ) : null}
-                <p
-                  className={cn(
-                    "shrink-0 text-body-small",
-                    appInfo.status === "available"
-                      ? "text-warning"
-                      : appInfo.status === "check-failed"
-                        ? "text-danger"
-                        : "text-muted-foreground",
-                  )}
-                  role={appInfo.status === "check-failed" ? "alert" : "status"}
-                >
-                  {appInfo.status === "available" && appInfo.latestVersion !== null
-                    ? t("about.available", { version: appInfo.latestVersion })
-                    : appInfo.status === "restart-required"
-                      ? t("about.restartRequired")
-                      : appInfo.status === "check-failed"
-                        ? t("errors.updateCheck")
+                {appInfo.status === "check-failed" ? null : (
+                  <p
+                    className={cn(
+                      "shrink-0 text-body-small",
+                      appInfo.status === "available" ? "text-warning" : "text-muted-foreground",
+                    )}
+                    role="status"
+                  >
+                    {appInfo.status === "available" && appInfo.latestVersion !== null
+                      ? t("about.available", { version: appInfo.latestVersion })
+                      : appInfo.status === "restart-required"
+                        ? t("about.restartRequired")
                         : t("about.current")}
-                </p>
+                  </p>
+                )}
               </SettingsUpdateActions>
               {!updating || updateProgress === undefined ? null : (
                 <div aria-live="polite" className="mt-3 grid w-full min-w-0 gap-1.5">

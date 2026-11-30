@@ -1,5 +1,6 @@
+import { useErrorNotification } from "./use-error-notification.js";
 import { isValidProjectFileCreationName } from "@codexly/protocol";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "./button.js";
 import { Input } from "./input.js";
 import {
@@ -55,17 +56,14 @@ export function ProjectFileMutationDialog({
   const rename = "onRename" in action;
   const initialName = rename ? action.initialName : action.name;
   const [name, setName] = useState(initialName);
-  const [dismissError, setDismissError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const errorId = useId();
   const normalized = name.trim();
   const valid = isValidProjectFileCreationName(normalized);
   const invalid = rename && !valid;
-  const message = invalid ? labels.invalidName : dismissError ? null : errorMessage(error, labels);
-  useEffect(() => {
-    setDismissError(false);
-  }, [error, isPending]);
+  const message = invalid ? labels.invalidName : null;
+  useErrorNotification(isPending ? null : errorMessage(error, labels), error);
   return (
     <Dialog
       open
@@ -116,7 +114,6 @@ export function ProjectFileMutationDialog({
               value={name}
               onChange={(event) => {
                 setName(event.currentTarget.value);
-                setDismissError(true);
               }}
             />
           ) : null}

@@ -1,3 +1,4 @@
+import { useErrorNotification } from "./use-error-notification.js";
 import { textFileEditorChinese } from "@codexly/frontend-core/text-file-editor";
 import { getTextEditorLabels } from "./text-editor-labels.js";
 import { useEffect, useRef, useState } from "react";
@@ -110,6 +111,7 @@ export function TextEditorConflict({
       setBusy(false);
     }
   };
+  useErrorNotification(error);
   return (
     <Dialog
       open
@@ -133,8 +135,7 @@ export function TextEditorConflict({
           <span className="text-brand">+ {labels.draft}</span>
         </div>
         {error ? (
-          <div role="alert" className="flex flex-wrap items-center gap-2 text-label text-danger">
-            <span className="min-w-0 flex-1">{error}</span>
+          <div className="flex flex-wrap items-center gap-2 text-label">
             <Button
               variant="outline"
               size="sm"

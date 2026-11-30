@@ -1,3 +1,4 @@
+import { useErrorNotification } from "./use-error-notification.js";
 import { useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "./button.js";
@@ -29,6 +30,7 @@ export function GitRemoteConfigDialog({
   const [returnFocus] = useState(
     () => returnFocusElement ?? (typeof document === "undefined" ? null : document.activeElement),
   );
+  useErrorNotification(busy ? null : error);
   return (
     <Dialog
       open
@@ -90,11 +92,6 @@ export function GitRemoteConfigDialog({
               }}
             />
           </label>
-          {error ? (
-            <p className="break-words text-caption text-danger" role="alert">
-              {error}
-            </p>
-          ) : null}
           <DialogFooter>
             <Button variant="ghost" type="button" disabled={busy} onClick={onClose}>
               {t("commit.cancel")}

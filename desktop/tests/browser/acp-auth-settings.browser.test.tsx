@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import { page, userEvent } from "vitest/browser";
 import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
@@ -184,6 +185,7 @@ async function fixture(
   };
   const screen = await render(
     <QueryClientProvider client={query}>
+      <Toaster />
       {platform === "web" ? (
         <WebPage {...props} client={fullClient as unknown as SettingsClient} />
       ) : (
@@ -421,7 +423,7 @@ for (const platform of ["web", "desktop"] as const) {
       await f.screen.getByRole("combobox", { name: "登录方式", exact: true }).click();
       await page.getByRole("option", { name: "ChatGPT", exact: true }).click();
       await f.screen.getByRole("button", { name: "在浏览器中登录", exact: true }).click();
-      await expect.element(f.screen.getByRole("alert")).toHaveTextContent("连接未保存");
+      await expect.element(page.getByText(/连接未保存/u)).toBeVisible();
       expect(f.client.getAcpDefaults).not.toHaveBeenCalled();
       await f.screen.getByRole("button", { name: "在浏览器中登录", exact: true }).click();
       const status = f.screen.getByRole("status", { name: "连接状态", exact: true });

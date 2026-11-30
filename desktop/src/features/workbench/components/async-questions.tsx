@@ -1,3 +1,4 @@
+import { toast } from "@codexly/ui/core/notifications";
 import type { AgentItem } from "@/protocol/index.js";
 import { Check, Send } from "lucide-react";
 import { useId, useState } from "react";
@@ -46,6 +47,7 @@ export function AsyncQuestions({ item, questionId = item.id }: Readonly<{ item: 
     saveQuestionDraft(store, questionId, { ...current, status: "sending", error: false }, item.id);
     let accepted = false;
     try { accepted = await session.submit(text); } catch { /* 失败保留草稿，允许用户重试。 */ }
+    if (!accepted) toast.error(t("asyncQuestions.failed"));
     saveQuestionDraft(store, questionId, {
       ...current, status: accepted ? "sent" : "editing", error: !accepted,
     }, item.id);
@@ -56,7 +58,6 @@ export function AsyncQuestions({ item, questionId = item.id }: Readonly<{ item: 
     disabled={disabled} submitting={current.status === "sending"} submitDisabled={!valid}
     onSubmit={() => { void submit(); }}
     submitLabel={<>{sent ? <Check aria-hidden="true" className="size-3.5" /> : <Send aria-hidden="true" className="size-3.5" />}{t(sent ? "asyncQuestions.sent" : "asyncQuestions.send")}</>}
-    feedback={current.error ? <span className="text-danger" role="alert">{t("asyncQuestions.failed")}</span> : undefined}
     items={questions.map((question, index) => ({
       id: String(index), title: question.title, complete: (answerTexts[index]?.length ?? 0) > 0,
       content: <QuestionnaireAnswer name={`${name}-${index}`} options={question.options}

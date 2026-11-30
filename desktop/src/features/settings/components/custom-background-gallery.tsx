@@ -1,3 +1,4 @@
+import { toast } from "@codexly/ui/core/notifications";
 import { Check, Maximize2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -36,7 +37,6 @@ export function CustomBackgroundGallery({
 }: WorkbenchBackgroundSettingsProps) {
   const { t } = useTranslation("settings");
   const inputRef = useRef<HTMLInputElement>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<CustomBackgroundImage | null>(null);
   const upload = () => inputRef.current?.click();
   return <section>
@@ -53,12 +53,10 @@ export function CustomBackgroundGallery({
             const files = [...(event.currentTarget.files ?? [])];
             event.currentTarget.value = "";
             if (files.length === 0) return;
-            if (files.some((file) => !isSupportedCustomBackgroundImage(file))) { setUploadError(t("background.invalidImage")); return; }
-            setUploadError(null);
-            onCustomFilesAdd(files);
+            if (files.some((file) => !isSupportedCustomBackgroundImage(file))) { toast.error(t("background.invalidImage")); return; }
+              onCustomFilesAdd(files);
           }}
         />
-        {uploadError === null ? null : <p className="mt-3 text-label text-danger" role="alert">{uploadError}</p>}
 
     {previewImage === null ? null : <CustomWallpaperDialog image={previewImage} onClose={() => setPreviewImage(null)} />}
   </section>;

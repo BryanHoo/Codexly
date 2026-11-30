@@ -45,7 +45,6 @@ export function SavedPromptsSettings({
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState<{ original: SavedPromptDraft; id?: string }>();
   const [deleting, setDeleting] = useState<SavedPrompt>();
-  const [error, setError] = useState<keyof typeof copy.errors>();
   const query = search.trim().toLocaleLowerCase();
   const filtered = useMemo(
     () =>
@@ -173,7 +172,6 @@ export function SavedPromptsSettings({
                   size="sm"
                   aria-label={`${copy.remove}${prompt.name}`}
                   onClick={() => {
-                    setError(undefined);
                     setDeleting(prompt);
                   }}
                 >
@@ -232,11 +230,6 @@ export function SavedPromptsSettings({
             <DialogDescription>{copy.deleteDescription}</DialogDescription>
           </DialogHeader>
           <p className="break-words text-body-small font-medium">{deleting?.name}</p>
-          {error === "storage" ? (
-            <p role="alert" className="text-body-small text-danger">
-              {copy.errors.storage}
-            </p>
-          ) : null}
           <SettingsActions>
             <Button
               type="button"
@@ -264,7 +257,7 @@ export function SavedPromptsSettings({
                     setDeleting(undefined);
                     toast.success(copy.deleted);
                   } catch {
-                    setError("storage");
+                    toast.error(copy.errors.storage);
                   } finally {
                     busy.current = false;
                     setPending(false);

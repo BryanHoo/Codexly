@@ -78,7 +78,10 @@ for (const width of [390, 1280]) {
       path: testInfo.outputPath(`new-project-${String(width)}.png`),
     });
     await form.getByRole("button", { name: "创建并添加" }).click();
-    await expect(form.getByRole("alert")).toContainText("添加项目失败");
+    await expect(
+      page.locator('[data-slot="toast-title"]', { hasText: "Registration failed" }),
+    ).toBeVisible();
+    await expect(page.locator('[data-slot="toast"][data-type="error"]')).toHaveCount(1);
     await form.getByRole("button", { name: "重试添加" }).click();
     await expect(form).toBeHidden();
     await expect(page).toHaveURL(/\/p\/my-app$/u);

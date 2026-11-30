@@ -38,7 +38,6 @@ export function AcpAgentMaintenance({
 }>) {
   const [confirming, setConfirming] = useState(false);
   const [action, setAction] = useState<"update" | "remove">();
-  const [error, setError] = useState<"update" | "remove">();
   const pending = useRef<Promise<boolean> | undefined>(undefined);
   const removeButton = useRef<HTMLButtonElement>(null);
   const removed = useRef(false);
@@ -48,7 +47,6 @@ export function AcpAgentMaintenance({
     const mutate = next === "update" ? client.updateAcpAgent : client.removeAcpAgent;
     if (pending.current || !mutate) return;
     setAction(next);
-    setError(undefined);
     onPendingChange(true);
     pending.current = Promise.resolve()
       .then(() => mutate.call(client, agent.engine, { idempotencyKey: uuid() }))
@@ -68,7 +66,15 @@ export function AcpAgentMaintenance({
         return true;
       })
       .catch(() => {
-        setError(next);
+        if (next === "remove") {
+          toast.error(zh ? "移除失败，请重试" : "Removal failed. Try again.");
+        } else {
+          toast.error(
+            zh
+              ? "检查或安装更新失败，请重试"
+              : "Could not check for or install the update. Try again.",
+          );
+        }
         return false;
       })
       .finally(() => {
@@ -130,7 +136,6 @@ export function AcpAgentMaintenance({
                 disabled={disabled || !!action}
                 onClick={() => {
                   navigate(() => {
-                    setError(undefined);
                     setConfirming(true);
                   });
                 }}
@@ -142,21 +147,12 @@ export function AcpAgentMaintenance({
           </Tooltip>
         ) : null}
       </div>
-      {/* 进度和错误单独跨列，避免长状态文本挤压版本与图标。 */}
-      {action === "update" || error === "update" ? (
+      {action === "update" ? (
         <div className="col-span-full row-start-2 mt-2">
-          {action === "update" ? (
-            <AcpStage
-              zh={zh}
-              progress={current?.action === "update" ? current.progress : { stage: "checking" }}
-            />
-          ) : (
-            <p className="text-label text-danger" role="alert">
-              {zh
-                ? "检查或安装更新失败，请重试"
-                : "Could not check for or install the update. Try again."}
-            </p>
-          )}
+          <AcpStage
+            zh={zh}
+            progress={current?.action === "update" ? current.progress : { stage: "checking" }}
+          />
         </div>
       ) : null}
       {client.removeAcpAgent ? (
@@ -183,11 +179,6 @@ export function AcpAgentMaintenance({
             </DialogHeader>
             {action === "remove" ? (
               <AcpStage zh={zh} progress={current?.progress ?? { stage: "removing" }} />
-            ) : null}
-            {error === "remove" ? (
-              <p className="text-label text-danger" role="alert">
-                {zh ? "移除失败，请重试" : "Removal failed. Try again."}
-              </p>
             ) : null}
             <DialogFooter>
               <Button

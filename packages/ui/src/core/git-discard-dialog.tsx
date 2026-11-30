@@ -1,3 +1,4 @@
+import { toast } from "./notifications.js";
 import type { DiscardProjectChangesRequest } from "@codexly/frontend-core/git-workspace-contract";
 import { useRef, useState } from "react";
 import { Button } from "./button.js";
@@ -27,7 +28,6 @@ export default function GitDiscardDialog({
   onConfirm: () => Promise<void>;
 }>) {
   const [discarding, setDiscarding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
   const stale = request.expectedSnapshot !== snapshot;
   const copy = language.startsWith("zh")
@@ -38,6 +38,7 @@ export default function GitDiscardDialog({
         cancel: "取消",
         close: "关闭",
         pending: "正在丢弃…",
+        discarded: "已丢弃变更",
         stale: "变更已更新，请取消后重新选择并确认。",
       }
     : {
@@ -48,17 +49,18 @@ export default function GitDiscardDialog({
         cancel: "Cancel",
         close: "Close",
         pending: "Discarding…",
+        discarded: "Changes discarded",
         stale: "Changes have updated. Cancel and review the selection again.",
       };
   const confirm = async () => {
     if (pending.current || busy || stale) return;
     pending.current = true;
     setDiscarding(true);
-    setError(null);
     try {
       await onConfirm();
+      toast.success(copy.discarded);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      toast.error(cause instanceof Error ? cause.message : String(cause));
     } finally {
       pending.current = false;
       setDiscarding(false);
@@ -81,11 +83,6 @@ export default function GitDiscardDialog({
             <li key={path}>{path}</li>
           ))}
         </ul>
-        {error ? (
-          <p role="alert" className="text-caption text-danger">
-            {error}
-          </p>
-        ) : null}
         {stale ? (
           <p role="alert" className="text-caption text-danger">
             {copy.stale}

@@ -135,10 +135,14 @@ test("reviews selected files, preserves AI drafts and recovers a failed push", a
   await panel.getByRole("button", { name: "更多 Git 操作" }).click();
   await expect(page.getByRole("menuitem", { name: /推送已有提交/u })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "提交并推送" }).click();
-  await expect(panel.getByRole("alert")).toContainText("远端包含尚未整合的提交");
+  await expect(
+    page.locator('[data-slot="toast-title"]').filter({ hasText: "远端包含尚未整合的提交" }),
+  ).toBeVisible();
   await expect(panel.getByRole("button", { name: "获取远端更新", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "查看详情", exact: true }).click();
-  const failureDetails = page.getByRole("dialog", { name: "远端包含尚未整合的提交" });
+  const failureDetails = page
+    .locator('[data-slot="dialog-content"]')
+    .filter({ hasText: "远端包含尚未整合的提交" });
   await expect(failureDetails).toContainText("提交已保存到本地。");
   await expect(failureDetails).toContainText("[rejected] non-fast-forward");
   // 弹窗同时提供页脚和右上角关闭按钮，明确使用公共 Dialog 的标准关闭入口。

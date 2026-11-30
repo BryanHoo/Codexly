@@ -386,11 +386,7 @@ export function AcpProviderSettings({
                         </label>
                       </>
                     ) : null}
-                    {invalid ? (
-                      <p role="alert">{copy.invalid}</p>
-                    ) : status === "error" ? (
-                      <p role="alert">{copy.saveError}</p>
-                    ) : null}
+                    {invalid ? <p role="alert">{copy.invalid}</p> : null}
                     <SettingsActions>
                       <Button type="button" variant="ghost" onClick={reset}>
                         {copy.cancel}
@@ -408,7 +404,6 @@ export function AcpProviderSettings({
                 ) : confirming ? (
                   <div className="space-y-2">
                     <p>{copy.disableNotice}</p>
-                    {status === "error" ? <p role="alert">{copy.saveError}</p> : null}
                     <SettingsActions>
                       <Button type="button" variant="ghost" onClick={reset}>
                         {copy.cancel}

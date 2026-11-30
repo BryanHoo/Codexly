@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { toast } from "./notifications.js";
+import { useErrorNotification } from "./use-error-notification.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ElicitationRequestCard } from "./elicitation-request.js";
 import { Button } from "./button.js";
@@ -34,7 +35,6 @@ export function AcpAuthElicitation({
   openExternalUrl?: ((url: string) => void | Promise<void>) | undefined;
 }>) {
   const cache = useQueryClient();
-  const [failed, setFailed] = useState(false);
   const queryKey = ["acp-auth-elicitation", engine, attemptId];
   const query = useQuery({
     queryKey,
@@ -45,6 +45,11 @@ export function AcpAuthElicitation({
     retry: false,
   });
   const zh = language === "zh-CN";
+  const requestError = zh
+    ? "认证问卷通信失败，请重试。"
+    : "Could not communicate with the authentication form. Try again.";
+  // 轮询持续失败时复用同一条提示，用户触发的错误在交互回调内显示。
+  useErrorNotification(query.isError ? requestError : null);
   const openedQuestion = query.data?.find(
     (question) => question.mode === "url" && question.externalStatus === "opened",
   );
@@ -59,7 +64,7 @@ export function AcpAuthElicitation({
             void Promise.resolve()
               .then(() => openExternalUrl(openedUrl.href))
               .catch(() => {
-                setFailed(true);
+                toast.error(requestError);
               });
           }}
         >
@@ -75,10 +80,9 @@ export function AcpAuthElicitation({
             interactive={question.status === "pending"}
             openUrl={openExternalUrl}
             onError={() => {
-              setFailed(true);
+              toast.error(requestError);
             }}
             onResolve={async (answer) => {
-              setFailed(false);
               await cache.cancelQueries({ queryKey, exact: true });
               const remaining = await request(engine, {
                 attemptId,
@@ -132,13 +136,6 @@ export function AcpAuthElicitation({
             }}
           />
         ))}
-      {failed || query.isError ? (
-        <p role="alert" className="py-2 text-label text-danger">
-          {zh
-            ? "认证问卷通信失败，请重试。"
-            : "Could not communicate with the authentication form. Try again."}
-        </p>
-      ) : null}
     </>
   );
 }

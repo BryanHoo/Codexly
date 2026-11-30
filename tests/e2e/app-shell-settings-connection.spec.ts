@@ -530,5 +530,7 @@ test("opens update notes from the sidebar and installs an available update from 
   await dialog.getByRole("button", { name: "更新到 1.4.0" }).click();
 
   await expect.poll(() => updateRequest).toEqual({ version: "1.4.0" });
-  await expect(dialog.getByText("更新完成，重启 Codexly 后生效")).toBeVisible();
+  await expect(
+    page.locator('[data-slot="toast-title"]').filter({ hasText: "更新完成，重启 Codexly 后生效" }),
+  ).toBeVisible();
 });

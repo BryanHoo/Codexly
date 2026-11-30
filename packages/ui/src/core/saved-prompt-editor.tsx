@@ -68,12 +68,11 @@ export default function SavedPromptEditor({
       onClose();
       toast.success(copy.saved);
     } catch (cause) {
-      setError(
+      const duplicate =
         cause instanceof Error &&
-          (cause.message === "duplicate" || ("status" in cause && cause.status === 409))
-          ? "duplicate"
-          : "storage",
-      );
+        (cause.message === "duplicate" || ("status" in cause && cause.status === 409));
+      if (duplicate) setError("duplicate");
+      else toast.error(copy.errors.storage);
     } finally {
       busy.current = false;
       setPending(false);

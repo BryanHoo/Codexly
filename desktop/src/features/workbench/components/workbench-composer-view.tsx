@@ -1,3 +1,4 @@
+import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { TurnGenerationStatus } from "@codexly/ui/agent/turn-generation-status";
 import { ComposerWriteAccessNotice } from "@codexly/ui/core/composer-interaction-boundary";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -128,6 +129,7 @@ export function ComposerProjectRootControls({
 export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
   const terminal = useContext(TerminalContext);
   const { t, i18n } = useTranslation(["workbench", "settings"]);
+  useErrorNotification(props.modelsError === null ? null : t("composer.modelListFailed"));
   const generationRuntime = props.generationRuntime;
   // 生成状态先占位，让异步问答和引导队列仍紧邻输入框。
   const generationStatus =
@@ -473,14 +475,6 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             <ComposerWriteAccessNotice access={props.writeAccess} message={t("composer.threadBusy")} />
           </PromptInput>
         </div>
-        {props.modelsError === null ? null : (
-          <p
-            className="mx-auto mt-1 w-full max-w-content px-1 text-caption text-danger"
-            role="alert"
-          >
-            {t("composer.modelListFailed")}
-          </p>
-        )}
       </SplitComposer>
     </ComposerInteractionBoundary>
   );

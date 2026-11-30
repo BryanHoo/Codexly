@@ -113,7 +113,6 @@ export function AcpAgentPicker({
         }}
         beforeLeave={() => pending.current ?? Promise.resolve(true)}
       />
-      {error ? <p role="alert">{error}</p> : null}
       {query.isError ? (
         <SettingsActions>
           <Button

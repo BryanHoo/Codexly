@@ -80,7 +80,7 @@ export function AcpGlobalInstructionsSettings({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const [failedOperation, setFailedOperation] = useState(false);
   const saveButton = useRef<HTMLButtonElement>(null);
   const value = draft ?? content ?? "";
   const unavailable =
@@ -92,12 +92,13 @@ export function AcpGlobalInstructionsSettings({
     if (!client.getAgentInstructionsTargets || loading || saving) return;
     setOpen(true);
     setLoading(true);
-    setError(undefined);
+    setFailedOperation(false);
     setTargets(undefined);
     try {
       setTargets(await client.getAgentInstructionsTargets());
     } catch {
-      setError(
+      setFailedOperation(true);
+      toast.error(
         chinese
           ? "无法读取 Agent 的全局指令文件。"
           : "Could not read the agents’ instruction files.",
@@ -109,7 +110,7 @@ export function AcpGlobalInstructionsSettings({
   async function confirm() {
     if (!targets || !client.saveAgentInstructions || saving) return;
     setSaving(true);
-    setError(undefined);
+    setFailedOperation(false);
     try {
       await cache.cancelQueries({ queryKey: ["application-preferences"], exact: true });
       const settings = await client.saveAgentInstructions({
@@ -125,7 +126,8 @@ export function AcpGlobalInstructionsSettings({
       });
     } catch {
       setTargets(undefined);
-      setError(
+      setFailedOperation(true);
+      toast.error(
         chinese
           ? "保存失败。请重新检查目标文件后确认。"
           : "Save failed. Check the target files again before confirming.",
@@ -212,11 +214,6 @@ export function AcpGlobalInstructionsSettings({
             {loading ? (
               <p role="status">{chinese ? "正在检查指令文件…" : "Checking instruction files…"}</p>
             ) : null}
-            {error ? (
-              <p role="alert" className="text-body-small text-danger">
-                {error}
-              </p>
-            ) : null}
             {targets?.files.length ? (
               <ul className="space-y-2 text-body-small">
                 {targets.files.map((file) => (
@@ -256,7 +253,7 @@ export function AcpGlobalInstructionsSettings({
             >
               {chinese ? "取消" : "Cancel"}
             </Button>
-            {error ? (
+            {failedOperation ? (
               <Button
                 type="button"
                 variant="outline"

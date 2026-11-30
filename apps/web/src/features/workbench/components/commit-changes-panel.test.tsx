@@ -186,7 +186,7 @@ describe("CommitChangesPanel", () => {
     expect(markup).not.toContain('id="commit-message"');
   });
 
-  it("shows one localized recovery notice and keeps technical details out of the toolbar", () => {
+  it("keeps the recovery details accessible without an inline alert", () => {
     const markup = renderPanel({
       gitStatus: cleanGitStatus,
       pushResult: {
@@ -196,8 +196,8 @@ describe("CommitChangesPanel", () => {
       },
       error: new Error("Git status changed before the push"),
     });
-    expect(markup.match(/role="alert"/gu)).toHaveLength(1);
-    expect(markup).toContain("本地提交或分支已更新");
+    expect(markup).not.toContain('role="alert"');
+    expect(markup).not.toContain("本地提交或分支已更新");
     expect(markup).not.toContain("刷新状态并确认当前分支后重试");
     expect(markup).toContain("查看详情");
     expect(markup).not.toContain("text-danger");
@@ -215,11 +215,10 @@ describe("CommitChangesPanel", () => {
           pushError: "Git status changed before the push",
         },
       });
-      expect(markup).toContain("Local commits or branch have changed");
       expect(markup).not.toContain("Refresh the status, confirm the current branch, and retry.");
       expect(markup).toContain("View details");
       expect(markup).not.toContain("本地提交或分支已更新");
-      expect(markup.match(/role="alert"/gu)).toHaveLength(1);
+      expect(markup).not.toContain('role="alert"');
     } finally {
       await i18n.changeLanguage("zh-CN");
     }
@@ -319,7 +318,7 @@ describe("CommitChangesPanel", () => {
 
     expect(markup).not.toContain("0123456");
     expect(markup).toContain('aria-label="重试推送"');
-    expect(markup).toContain("暂时无法连接远端");
+    expect(markup).not.toContain("暂时无法连接远端");
     expect(markup).toContain("查看详情");
     expect(markup).not.toContain("fatal: unable to access remote repository");
   });

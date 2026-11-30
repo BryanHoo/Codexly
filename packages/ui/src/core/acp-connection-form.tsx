@@ -144,7 +144,7 @@ export function AcpConnectionForm({
     >
       <SettingsSaveStatus
         status={status}
-        labels={labels}
+        labels={{ ...labels, saveError: failure || labels.saveError }}
         onRetry={run}
         beforeLeave={async () => {
           if (draft.mode === "native" && active.current.controller) {
@@ -309,11 +309,6 @@ export function AcpConnectionForm({
             )}
           </>
         )}
-        {failure ? (
-          <p role="alert" className="py-2 text-label text-danger">
-            {failure}
-          </p>
-        ) : null}
       </fieldset>
       <SettingsActions className="border-t border-separator py-3">
         {busy && draft.mode === "native" ? (

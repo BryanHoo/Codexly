@@ -102,11 +102,6 @@ export function GlobalSettingsPetsView({
         </div>
       ) : (
         <>
-          {error === null ? null : (
-            <p className="mt-3 text-body-small text-danger" role="alert">
-              {t("pets.errors.load")}
-            </p>
-          )}
           <div className="pet-settings-collection-heading"><h2>{t("pets.selectionLabel")}</h2><span>{t("petPage.selectionHint")}</span></div>
           {pets.length === 0 ? <p className="py-8 text-body-small text-muted-foreground">{t("petPage.empty")}</p> : null}
           <div
@@ -194,7 +189,7 @@ export function GlobalSettingsPets({
 
   return (
     <GlobalSettingsPetsView
-      error={catalog.error ?? download.error}
+      error={catalog.error}
       isLoading={catalog.isPending}
       onEnabledChange={(enabled) => {
         if (!enabled) {

@@ -86,13 +86,14 @@ describe("Git remote toolbar", () => {
     expect(markup).toContain('aria-label="获取更新中…"');
   });
   it.each([false, true])(
-    "shows one recovery notice with a matching primary action (English=%s)",
+    "keeps recovery details and the primary action available (English=%s)",
     (english) => {
       const markup = render(
         { pushStatus: "failed", pushError: "Git status changed before the push" },
         english,
       );
-      expect(markup.match(/role="alert"/gu)).toHaveLength(1);
+      expect(markup).not.toContain('role="alert"');
+      expect(markup).toContain(english ? "View details" : "查看详情");
       expect(markup).toContain(`aria-label="${english ? "Refresh status" : "刷新状态"}"`);
       expect(markup).not.toContain("Git status changed before the push");
       expect(markup).not.toContain("<pre");

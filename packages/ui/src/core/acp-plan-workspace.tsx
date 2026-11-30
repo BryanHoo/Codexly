@@ -1,3 +1,4 @@
+import { toast } from "./notifications.js";
 import {
   lazy,
   Suspense,
@@ -72,7 +73,6 @@ export function AcpPlanWorkspace({
   const [operationPending, setOperationPending] = useState(false);
   const pending = listPending || operationPending;
   const [listError, setListError] = useState("");
-  const [error, setError] = useState("");
   const [editor, setEditor] = useState<{ id: string; view?: AcpPlanView }>();
   const [removing, setRemoving] = useState<AcpPlanPage["data"][number]>();
   const [old, setOld] = useState(false);
@@ -157,7 +157,6 @@ export function AcpPlanWorkspace({
     const request = new AbortController();
     controller.current = request;
     setOperationPending(true);
-    setError("");
     try {
       const view = await client.readAcpPlan(id, { signal: request.signal });
       if (active.current && !request.signal.aborted) {
@@ -165,7 +164,7 @@ export function AcpPlanWorkspace({
       }
     } catch (cause) {
       if (active.current && !request.signal.aborted)
-        setError(cause instanceof Error ? cause.message : String(cause));
+        toast.error(cause instanceof Error ? cause.message : String(cause));
     } finally {
       lock.current = false;
       if (active.current && !request.signal.aborted) setOperationPending(false);
@@ -190,7 +189,7 @@ export function AcpPlanWorkspace({
       }
     } catch (cause) {
       if (active.current && !request.signal.aborted) {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        toast.error(cause instanceof Error ? cause.message : String(cause));
         setRemoving(undefined);
       }
     } finally {
@@ -293,9 +292,9 @@ export function AcpPlanWorkspace({
           />
         </div>
         <div className="scheduled-task-list__items">
-          {error || listError ? (
+          {listError ? (
             <p role="alert" className="break-words px-2 text-destructive">
-              {error || listError}
+              {listError}
             </p>
           ) : null}
           {listPending && page.data.length === 0 ? <LoadingSkeleton label={l.loading} /> : null}

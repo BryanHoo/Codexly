@@ -1,3 +1,4 @@
+import { toast } from "./notifications.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AcpPlanHistory as History } from "@codexly/protocol/acp-plan-api";
 import type { AcpPlanUiClient, PlanLabels } from "./acp-plan-contract.js";
@@ -90,7 +91,7 @@ export function AcpPlanHistory({
       await onOpenTask(history.projectId, taskId, request.signal);
     } catch (cause) {
       if (active.current && !request.signal.aborted)
-        setError(cause instanceof Error ? cause.message : String(cause));
+        toast.error(cause instanceof Error ? cause.message : String(cause));
     } finally {
       if (navigation.current === request) {
         navigation.current = undefined;

@@ -87,7 +87,7 @@ describe("GlobalSettingsPets", () => {
       />,
     );
 
-    expect(markup).toContain("无法加载宠物资源，请重试");
+    expect(markup).not.toContain("无法加载宠物资源，请重试");
     expect(markup).toContain("Codex");
   });
 });

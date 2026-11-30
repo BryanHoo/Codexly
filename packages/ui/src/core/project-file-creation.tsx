@@ -1,3 +1,4 @@
+import { toast } from "./notifications.js";
 import {
   isValidProjectFileCreationName,
   type CreateProjectFileRequest,
@@ -28,6 +29,7 @@ export type ProjectFileCreationLabels = Readonly<{
   invalidName: string;
   conflict: string;
   failed: string;
+  created: Readonly<{ file: string; directory: string }>;
 }>;
 type CreationOptions = Readonly<{
   create: (
@@ -74,7 +76,6 @@ function ProjectFileCreationDialog({
 }: CreationOptions & Readonly<{ type: "file" | "directory"; onClose: () => void }>) {
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
   const attempt = useRef<{ name: string; key: string } | null>(null);
@@ -103,7 +104,6 @@ function ProjectFileCreationDialog({
             if (!valid || lock.current) return;
             lock.current = true;
             setPending(true);
-            setError(null);
             // 明确失败后的重试可重新提交；网络结果不明时复用同一输入的幂等键。
             if (attempt.current?.name !== normalizedName)
               attempt.current = { name: normalizedName, key: createUuid() };
@@ -113,6 +113,7 @@ function ProjectFileCreationDialog({
             )
               .then(
                 (result) => {
+                  toast.success(labels.created[type], { id: errorId });
                   onCreated(result);
                   onClose();
                 },
@@ -122,7 +123,9 @@ function ProjectFileCreationDialog({
                       ? cause.code
                       : null;
                   if (code !== null) attempt.current = null;
-                  setError(code === "PROJECT_FILE_CONFLICT" ? labels.conflict : labels.failed);
+                  toast.error(code === "PROJECT_FILE_CONFLICT" ? labels.conflict : labels.failed, {
+                    id: errorId,
+                  });
                 },
               )
               .finally(() => {
@@ -138,19 +141,19 @@ function ProjectFileCreationDialog({
           <Input
             aria-label={labels.name}
             aria-invalid={validationMessage !== null}
-            aria-describedby={validationMessage !== null || error !== null ? errorId : undefined}
+            aria-describedby={validationMessage !== null ? errorId : undefined}
             disabled={pending}
             maxLength={255}
             ref={inputRef}
             value={name}
             onChange={(event) => {
               setName(event.currentTarget.value);
-              setError(null);
+              toast.dismiss(errorId);
             }}
           />
-          {validationMessage !== null || error !== null ? (
+          {validationMessage !== null ? (
             <p className="text-label text-danger" id={errorId} role="alert">
-              {validationMessage ?? error}
+              {validationMessage}
             </p>
           ) : null}
           <DialogFooter>

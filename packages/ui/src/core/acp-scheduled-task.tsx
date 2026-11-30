@@ -45,7 +45,6 @@ export function AcpScheduledTask({
   const [editing, setEditing] = useState<AcpScheduledConfigView>();
   const [running, setRunning] = useState(false);
   const runBusy = useRef(false);
-  const [error, setError] = useState("");
   const view = query.data;
   const canEdit =
     view?.projectId === task.projectId &&
@@ -98,10 +97,9 @@ export function AcpScheduledTask({
               if (runBusy.current) return;
               runBusy.current = true;
               setRunning(true);
-              setError("");
               void onRunNow(task.id)
-                .catch((cause: unknown) => {
-                  setError(cause instanceof Error ? cause.message : String(cause));
+                .catch(() => {
+                  // 运行由宿主的全局 MutationCache 通知，弹窗只负责释放提交锁。
                 })
                 .finally(() => {
                   runBusy.current = false;
@@ -127,7 +125,6 @@ export function AcpScheduledTask({
             </Button>
           </div>
         ) : null}
-        {error ? <p role="alert">{error}</p> : null}
         {view && !canEdit ? <p role="status">{labels.blocked}</p> : null}
         {view && !view.config ? <p>{labels.first}</p> : null}
         <p>{task.projectName}</p>

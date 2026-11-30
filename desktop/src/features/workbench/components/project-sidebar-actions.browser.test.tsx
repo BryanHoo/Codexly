@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import type { AppInfoResponse } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
@@ -28,6 +29,7 @@ describe("SidebarSettingsButton", () => {
     const screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
+          <Toaster />
           <SidebarSettingsButton
             onUpdate={onUpdate}
             appInfo={appInfo}
@@ -47,7 +49,7 @@ describe("SidebarSettingsButton", () => {
     expect(onUpdate).not.toHaveBeenCalled();
     await screen.getByRole("button", { name: "更新", exact: true }).click();
     expect(onUpdate).toHaveBeenCalledExactlyOnceWith("0.2.0", expect.any(Function));
-    await expect.element(screen.getByRole("status")).toHaveTextContent("更新完成");
+    await expect.element(screen.getByText(/更新完成/u)).toBeVisible();
     await screen.getByRole("button", { name: "关闭更新日志" }).click();
 
     await screen.getByRole("button", { name: "帮助", exact: true }).click();

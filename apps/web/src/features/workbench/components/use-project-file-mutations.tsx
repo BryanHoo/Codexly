@@ -33,6 +33,8 @@ export function useProjectFileMutations({
   const submitted = useRef<string | null>(null);
   const submitting = useRef(false);
   const mutation = useMutation({
+    // 文件弹窗根据服务端错误码显示专用提示；成功仍由全局 MutationCache 通知。
+    meta: { actionNotification: { error: false } },
     mutationFn: async (input: Readonly<{ action: ProjectFileMutationAction; name?: string }>) => {
       if (path === null) throw new TypeError("Project file path is unavailable");
       const options = { idempotencyKey: idempotencyKeyRef.current ?? createUuid() };

@@ -1,3 +1,5 @@
+import { toast } from "./notifications.js";
+import { useErrorNotification } from "./use-error-notification.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { FolderOpen, FolderPlus, LoaderCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -125,6 +127,9 @@ export function NewProjectDialog({
     };
   }, [client, storageKey, loadAttempt]);
 
+  // 注册失败已由项目操作通知；这里保留注册状态，让重试只添加已创建的目录。
+  useErrorNotification(error && error !== "addError" ? labels[error] : null);
+
   const submit = async () => {
     if (lock.current || !parent || !valid || loading) return;
     lock.current = true;
@@ -164,6 +169,7 @@ export function NewProjectDialog({
       else onClose();
     } catch {
       setError(adding ? "addError" : "createError");
+      if (adding) toast.error(labels.addError);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -274,21 +280,16 @@ export function NewProjectDialog({
               {formatDisplayPath(target?.path ?? path) || "—"}
             </p>
           </div>
-          {error ? (
-            <div role="alert" className="text-body-small text-danger">
-              {labels[error]}
-              {error === "loadError" ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setLoadAttempt((value) => value + 1);
-                  }}
-                >
-                  {labels.retry}
-                </Button>
-              ) : null}
-            </div>
+          {error === "loadError" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setLoadAttempt((value) => value + 1);
+              }}
+            >
+              {labels.retry}
+            </Button>
           ) : null}
           <DialogFooter className="flex-col-reverse sm:flex-row">
             <Button

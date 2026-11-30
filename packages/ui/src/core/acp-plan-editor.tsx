@@ -86,8 +86,8 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
   const stagedIds = useRef(new Map<string, string>());
   const [hasInput, setHasInput] = useState(false);
   const [pending, setPending] = useState(false);
+  const [operationFailed, setOperationFailed] = useState(false);
   const [working, setWorking] = useState(false);
-  const [error, setError] = useState("");
   const [validSchedule, setValidSchedule] = useState(true);
   const [scheduleGeneration, setScheduleGeneration] = useState(0);
   const [promptGeneration, setPromptGeneration] = useState(0);
@@ -123,7 +123,9 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
     sync();
   };
   const fail = (cause: unknown) => {
-    if (active.current) setError(cause instanceof Error ? cause.message : String(cause));
+    if (!active.current) return;
+    setOperationFailed(true);
+    toast.error(cause instanceof Error ? cause.message : String(cause));
   };
   const busy = state.busy || pending || working;
   const blocked = state.view?.canEdit === false;
@@ -158,7 +160,7 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
           initialConfig: { engine: view.definition.engine, values: view.definition.values },
         });
         setValidSchedule(true);
-        setError("");
+        setOperationFailed(false);
         sync();
       }
     } catch (cause) {
@@ -172,7 +174,6 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
     if (lock.current || working || !state.view) return;
     lock.current = true;
     setPending(true);
-    setError("");
     const controller = new AbortController();
     request.current = controller;
     try {
@@ -202,11 +203,10 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
     // 输入框的键盘提交也走同一校验，不能绕过右栏保存按钮的状态。
     if (!state.definition.name.trim() || !validSchedule) {
       const cause = new Error(!validSchedule ? l.invalidSchedule : l.name);
-      fail(cause);
+      if (active.current) setOperationFailed(true);
       throw cause;
     }
     lock.current = true;
-    setError("");
     try {
       // 中栏负责上传，计划事务负责私有化；重试复用已暂存的资源，避免重复复制附件。
       const ids = new Set(session.snapshot.resources.map((resource) => resource.attachment.id));
@@ -249,7 +249,8 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
         toast.success(l.saved);
       }
     } catch (cause) {
-      fail(cause);
+      // 捕获模式统一由工作台输入框通知失败，并保留输入与附件供重试。
+      if (active.current) setOperationFailed(true);
       throw cause;
     } finally {
       lock.current = false;
@@ -296,7 +297,7 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
             >
               {l.cancel}
             </Button>
-            {state.view || error ? (
+            {state.view || operationFailed ? (
               <Button
                 type="button"
                 size="sm"
@@ -426,11 +427,6 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
           </fieldset>
           {props.runHistory}
           {pending ? <p role="status">{l.loading}</p> : null}
-          {error ? (
-            <p role="alert" className="break-words text-destructive">
-              {error}
-            </p>
-          ) : null}
         </div>
       </section>
       <Dialog

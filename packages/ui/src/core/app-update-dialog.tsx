@@ -1,3 +1,4 @@
+import { toast } from "./notifications.js";
 import { Download, LoaderCircle } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 
@@ -45,8 +46,10 @@ export function AppUpdateDialog({
     try {
       await onUpdate(setReportedPercentage);
       setStatus("completed");
+      toast.success(labels.completed, { id: titleId });
     } catch {
       setStatus("failed");
+      toast.error(labels.failed, { id: titleId });
     } finally {
       busy.current = false;
     }
@@ -82,16 +85,6 @@ export function AppUpdateDialog({
           {children}
         </div>
         <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-separator px-5 py-3">
-          {status === "failed" ? (
-            <p className="min-w-0 flex-1 text-body-small text-danger" role="alert">
-              {labels.failed}
-            </p>
-          ) : null}
-          {status === "completed" ? (
-            <p className="min-w-0 flex-1 text-body-small text-muted-foreground" role="status">
-              {labels.completed}
-            </p>
-          ) : null}
           {updating && progress !== null ? (
             <progress
               aria-label={labels.progress}
