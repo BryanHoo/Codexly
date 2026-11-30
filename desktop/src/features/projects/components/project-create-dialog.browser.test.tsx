@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { page } from "vitest/browser";
 import { afterEach, expect, it, vi } from "vitest";
@@ -18,6 +19,7 @@ it("keeps the folder name when returning from the parent picker and requires exp
   const onAdd = vi.fn(async () => true);
   const onClose = vi.fn();
   const screen = await render(<I18nextProvider i18n={i18n}><QueryClientProvider client={new QueryClient()}><TooltipProvider>
+    <Toaster />
     <ProjectCreateDialog client={client} onAdd={onAdd} onClose={onClose} />
   </TooltipProvider></QueryClientProvider></I18nextProvider>);
   await screen.getByRole("textbox", { name: "文件夹名称" }).fill("demo");
@@ -28,7 +30,7 @@ it("keeps the folder name when returning from the parent picker and requires exp
   await expect.poll(() => getComputedStyle(document.querySelector('[role="dialog"]')!).opacity).toBe("1");
   await page.screenshot({ path: "../../../../test-results/new-project-desktop.png" });
   await screen.getByRole("button", { name: "创建并添加" }).click();
-  await expect.element(screen.getByRole("alert")).toHaveTextContent("同名文件夹已存在");
+  await expect.element(screen.getByRole("region", { name: "通知" }).getByText(/同名文件夹已存在/u)).toBeVisible();
   expect(onAdd).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "添加已有文件夹" }).click();
   expect(client.createProjectDirectory).toHaveBeenCalledOnce();

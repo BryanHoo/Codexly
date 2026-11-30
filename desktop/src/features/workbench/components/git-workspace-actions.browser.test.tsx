@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import { useState, type ComponentProps } from "react";
 import { GitRemoteStatus } from "@codexly/ui/core/git-remote-status";
 import { expect, it, vi } from "vitest";
@@ -56,7 +57,7 @@ function Workspace({ operate, generate = () => Promise.resolve("") }: Readonly<{
 it("远端配置在弹窗编辑，失败保留表单，成功关闭并恢复入口焦点", async () => {
   await i18n.changeLanguage("zh-CN");
   const operate = vi.fn().mockRejectedValueOnce(new Error("配置保存失败")).mockResolvedValue(undefined);
-  const screen = await render(<Workspace operate={operate} />);
+  const screen = await render(<Toaster><Workspace operate={operate} /></Toaster>);
   await screen.getByRole("button", { name: "更多远端操作", exact: true }).click();
   await screen.getByRole("menuitem", { name: "配置远端", exact: true }).click();
   await expect.element(screen.getByRole("dialog", { name: "配置远端" })).toBeVisible();
@@ -64,10 +65,10 @@ it("远端配置在弹窗编辑，失败保留表单，成功关闭并恢复入�
   expect(document.querySelector('[data-slot="git-remote-status"] > form')).toBeNull();
   await screen.getByRole("textbox", { name: "远端地址" }).fill("https://github.com/example/updated.git");
   await screen.getByRole("button", { name: "保存远端", exact: true }).click();
-  await expect.element(screen.getByRole("dialog").getByText("未能保存远端配置，请检查名称和地址后重试。")).toBeVisible();
+  await expect.element(screen.getByRole("region", { name: "通知" }).getByText("未能保存远端配置，请检查名称和地址后重试。", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("textbox", { name: "远端地址" })).toHaveValue("https://github.com/example/updated.git");
   await screen.getByRole("button", { name: "保存远端", exact: true }).click();
-  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("dialog", { name: "配置远端" })).not.toBeInTheDocument();
   expect(operate).toHaveBeenLastCalledWith({ action: "configure", remote: "origin", url: "https://github.com/example/updated.git" });
   await expect.element(screen.getByRole("button", { name: "更多远端操作", exact: true })).toHaveFocus();
 });

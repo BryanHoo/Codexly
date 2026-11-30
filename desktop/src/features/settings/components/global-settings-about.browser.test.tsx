@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import type { AppInfoResponse } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
@@ -56,6 +57,7 @@ describe("GlobalSettingsAbout", () => {
     const onRetry = vi.fn();
     const screen = await render(
       <I18nextProvider i18n={i18n}>
+        <Toaster />
         <GlobalSettingsAbout
           activeSection="about"
           appInfo={{ ...appInfo, status: "connection-failed" }}
@@ -67,7 +69,7 @@ describe("GlobalSettingsAbout", () => {
         />
       </I18nextProvider>,
     );
-    await expect.element(screen.getByRole("alert")).toHaveTextContent("无法连接到GitHub");
+    await expect.element(screen.getByRole("region", { name: "通知" }).getByText(/无法连接到GitHub/u)).toBeVisible();
     await screen.getByRole("button", { name: "检查更新" }).click();
     expect(onRetry).toHaveBeenCalledOnce();
   });

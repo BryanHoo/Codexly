@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import type { SavedPromptsRequest, SharedSavedPrompt } from "@codexly/protocol";
@@ -18,7 +19,7 @@ it("迁移失败保留本地副本，重试后共用远端数据并在重新聚�
     return prompts;
   });
   configureSavedPrompts(request);
-  const screen = await render(<SavedPromptsSettings language="zh-CN" />);
+  const screen = await render(<Toaster><SavedPromptsSettings language="zh-CN" /></Toaster>);
   await expect.element(screen.getByRole("alert")).toHaveTextContent("提示词同步失败");
   expect(localStorage.getItem(SAVED_PROMPTS_STORAGE_KEY)).not.toBeNull();
   await expect.element(screen.getByText("旧提示词", { exact: true })).toBeVisible();
@@ -33,7 +34,7 @@ it("迁移失败保留本地副本，重试后共用远端数据并在重新聚�
   await screen.getByRole("textbox", { name: "提示词内容", exact: true }).fill("当前端修改");
   offline = true;
   await screen.getByRole("button", { name: "保存", exact: true }).click();
-  await expect.element(screen.getByRole("alert")).toHaveTextContent("未能保存提示词");
+  await expect.element(screen.getByRole("region", { name: "通知" }).getByText(/未能保存提示词/u)).toBeVisible();
   await expect.element(screen.getByRole("textbox", { name: "提示词内容", exact: true })).toHaveValue("当前端修改");
   offline = false;
   await screen.getByRole("button", { name: "保存", exact: true }).click();

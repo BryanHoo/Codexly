@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import { beforeEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -160,6 +161,7 @@ for (const [platform, Editor] of [["Web", WebEditor], ["Native", NativeEditor]] 
       onPreview: vi.fn(async () => ({ dates: [] })), projectId: "p", projects: [], skills: [],
     };
     const screen = await render(<QueryClientProvider client={new QueryClient()}>
+      <Toaster />
       <SelectedEnginesContext value={["acp-antigravity"]}>
         <Editor {...props as never} />
       </SelectedEnginesContext>
@@ -176,10 +178,10 @@ for (const [platform, Editor] of [["Web", WebEditor], ["Native", NativeEditor]] 
     await expect.element(save).toBeDisabled();
     await screen.getByRole("checkbox", { name: "确认使用以上智能体配置运行此计划" }).click();
     await save.click();
-    await expect.element(screen.getByRole("alert")).toHaveTextContent("offline");
+    await expect.element(screen.getByRole("region", { name: "通知" }).getByText("offline", { exact: true })).toBeVisible();
     await expect.element(model).toHaveValue("b");
     await save.click();
-    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("dialog", { name: "配置智能体" })).not.toBeInTheDocument();
     expect(client.setAcpScheduledConfig).toHaveBeenCalledWith("plan", {
       projectId: "p", engine: "acp-antigravity", expectedRevision: 0, confirmMigration: true,
       values: { model: "b", allow: false },

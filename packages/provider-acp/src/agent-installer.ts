@@ -1,4 +1,5 @@
 import { fetchDirect } from "@codexly/core/direct-fetch";
+import { renameStorageFile } from "@codexly/core/task-attachments";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { createWriteStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
@@ -247,7 +248,8 @@ export async function installRegistryAgent(
     await mkdir(dirname(destination), { recursive: true });
     signal?.throwIfAborted();
     await rm(destination, { recursive: true, force: true });
-    await rename(stage, destination);
+    // Windows 上扫描器可能短暂占用新写入的可执行文件，沿用有界重试完成原子发布。
+    await renameStorageFile(stage, destination);
     return result;
   } finally {
     await rm(stage, { recursive: true, force: true });

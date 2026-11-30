@@ -1,3 +1,4 @@
+import { Toaster } from "@codexly/ui/core/toaster";
 import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { TimelineItemContent } from "./task-timeline-items.js";
@@ -5,6 +6,7 @@ import { AsyncQuestions } from "./async-questions.js";
 import { AsyncQuestionProvider } from "./async-question-session.js";
 import type { AgentItem } from "@/protocol/index.js";
 import { useState } from "react";
+import { i18n } from "../../../i18n/i18n.js";
 import { page } from "vitest/browser";
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
@@ -23,17 +25,19 @@ test("does not allow answering while disconnected", async () => {
 
 test("keeps rejected answers for retry and submits ordinary text only once", async () => {
   const submit = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  const screen = await render(<AsyncQuestionProvider enabled submit={submit}>
+  const screen = await render(<Toaster><AsyncQuestionProvider enabled submit={submit}>
     <AsyncQuestions item={item} />
-  </AsyncQuestionProvider>);
+  </AsyncQuestionProvider></Toaster>);
+  const send = screen.getByRole("button", { name: i18n.t("asyncQuestions.send", { ns: "conversation" }) });
   await expect.element(screen.getByRole("radio", { name: "当前文件", exact: true })).toBeChecked();
   expect(submit).not.toHaveBeenCalled();
   await screen.getByRole("textbox").fill("仅修改测试");
-  await screen.getByRole("button").click();
-  await expect.element(screen.getByRole("alert")).toBeVisible();
+  await send.click();
+  const error = i18n.t("asyncQuestions.failed", { ns: "conversation" });
+  await expect.element(screen.getByRole("region", { name: "通知" }).getByText(error, { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("textbox")).toHaveValue("仅修改测试");
-  await screen.getByRole("button").click();
-  await expect.element(screen.getByRole("button")).toBeDisabled();
+  await send.click();
+  await expect.element(screen.getByRole("button", { name: i18n.t("asyncQuestions.sent", { ns: "conversation" }) })).toBeDisabled();
   expect(submit).toHaveBeenCalledTimes(2);
   expect(submit).toHaveBeenLastCalledWith("选择范围\n仅修改测试");
 });

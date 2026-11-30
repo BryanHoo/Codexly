@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { mkdtemp, readFile, readdir, rm, stat, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rename, rm, stat, mkdir, writeFile } from "node:fs/promises";
+import type * as Fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { createHash } from "node:crypto";
@@ -11,6 +12,12 @@ import snapshot from "./registry-snapshot.json" with { type: "json" };
 import { installRegistryAgent, type RegistryAgent } from "./agent-installer.js";
 import { AcpHost } from "./host.js";
 import type { AcpAgentInstallationStage } from "@codexly/protocol";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof Fs>();
+  return { ...actual, rename: vi.fn(actual.rename) };
+});
+
 const directories: string[] = [];
 afterEach(async () => {
   vi.useRealTimers();
@@ -57,6 +64,25 @@ async function zipBytes(name = "bin/agent", mode = 0o100755) {
   for await (const chunk of zip.outputStream) chunks.push(chunk as Buffer);
   return Buffer.concat(chunks);
 }
+
+it("Windows 暂时占用 Agent 暂存目录时重试原子发布", async () => {
+  vi.stubGlobal("process", { ...process, platform: "win32" });
+  const { directory, agent, bytes } = await fixture();
+  const destination = join(directory, "runtime");
+  const { rename: realRename } = await vi.importActual<typeof Fs>("node:fs/promises");
+  let publishAttempts = 0;
+  // 模拟写入已经完成，但 Windows 在第一次重命名目录时仍持有句柄。
+  vi.mocked(rename).mockImplementation(async (source, target) => {
+    if (target === destination && ++publishAttempts === 1) {
+      throw Object.assign(new Error("暂存目录被占用"), { code: "EPERM" });
+    }
+    await realRename(source, target);
+  });
+  const result = await installRegistryAgent(agent, destination);
+  expect(publishAttempts).toBe(2);
+  expect(await readFile(result.command, "utf8")).toBe(bytes);
+  expect(await readdir(directory)).toEqual(["runtime"]);
+});
 
 it("ZIP 安装不依赖系统 tar 或 unzip，并保留嵌套入口、参数和环境", async () => {
   const { directory, agent, spec } = await fixture(undefined, "./bin/agent");
