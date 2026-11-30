@@ -114,7 +114,7 @@ Settings are organized into three groups:
 
 On desktop, toggle **Settings → General → Show status bar icon** to control the system status bar or tray icon. It is visible by default, changes immediately, and remembers your choice after restart. Hiding it keeps the app running and preserves minimizing to the tray when closing the window; fully quit the app to stop background work. Web and mobile browsers do not offer this setting.
 
-Models, reasoning levels, and permissions depend on the options published by the agent. Defaults apply to new sessions. [Agent reference (中文)](agent-engines.md)
+New sessions use the defaults in **Settings → ACP**. Selecting a model or approval policy in an existing task saves the choice immediately for that session. Available models and reasoning levels depend on the agent. [ACP agent reference (中文)](agent-engines.md)
 
 ## Data across clients
 

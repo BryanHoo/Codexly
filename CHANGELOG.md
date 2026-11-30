@@ -4,6 +4,28 @@
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-11-30
+
+### 新增
+
+- Web、移动浏览器和桌面统一通过 ACP v1 连接 Codex、Claude、Google Antigravity 官方 CLI、CodeFree O 和 OpenCode 等智能体，支持按需安装和同步原生全局指令。已完成的回复可创建任务分支，也可将上下文带到另一智能体继续。
+- 会话可即时保存模型和审批策略，支持逐次审批、自动批准、无需审批及拒绝。异步问答支持逐题作答，并保留选项说明及自定义答案。
+- 定时任务复用聊天输入框，支持附件、按东八区（UTC+8）预览执行时间、立即运行，以及从历史记录打开对应对话。
+
+### 改进
+
+- 会话可查看子代理的消息、工具记录和审批归属，并跟踪上下文压缩与生成速率。恢复会话时保留附件和工具记录，长回复与大段日志按需读取。
+- 全局搜索可按已启用的智能体筛选，部分来源失败时保留已有结果并提供重试。操作结果统一通过全局通知反馈。
+
+### 修复
+
+- 修复 Web 和移动浏览器勾选超过 500 个文件时提交失败、Antigravity 正文和工具记录显示异常，以及 Windows 上智能体安装目录被短暂占用时安装失败的问题。
+
+### 兼容性
+
+- 桌面最低支持 macOS 14.5（Apple Silicon 和 Intel），旧版 macOS 安装包停止分发。
+- 原有定时任务升级后需确认 ACP 配置再执行。扩展中心和应用内网络代理设置已移除，应用请求使用直连。详见[智能体配置与能力](https://github.com/BryanHoo/Codexly/blob/v0.54.0/docs/agent-engines.md)。
+
 ## [0.54.0-beta.2] - 2026-11-30
 
 ### 新增
@@ -1097,7 +1119,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.54.0-beta.2...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.54.0...HEAD
+[0.54.0]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0
 [0.54.0-beta.2]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0-beta.2
 [0.54.0-beta.1]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0-beta.1
 [0.53.0]: https://github.com/BryanHoo/Codexly/compare/v0.52.0...v0.53.0
