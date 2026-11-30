@@ -416,14 +416,13 @@ for (const platform of ["web", "desktop"] as const) {
     const f = await fixture(platform, "zh-CN", "disconnected");
     try {
       await expect.element(f.screen.getByText("未登录", { exact: true })).toBeVisible();
-      expect(f.client.getAcpDefaults).not.toHaveBeenCalled();
       f.client.authenticateAcpAgent.mockRejectedValueOnce(new Error("offline"));
       await f.screen.getByRole("combobox", { name: "连接方式", exact: true }).click();
       await page.getByRole("option", { name: "账号登录", exact: true }).click();
       await f.screen.getByRole("combobox", { name: "登录方式", exact: true }).click();
       await page.getByRole("option", { name: "ChatGPT", exact: true }).click();
       await f.screen.getByRole("button", { name: "在浏览器中登录", exact: true }).click();
-      await expect.element(page.getByText(/连接未保存/u)).toBeVisible();
+      await expect.element(page.getByRole("region", { name: "通知" }).getByText(/连接未保存/u)).toBeVisible();
       expect(f.client.getAcpDefaults).not.toHaveBeenCalled();
       await f.screen.getByRole("button", { name: "在浏览器中登录", exact: true }).click();
       const status = f.screen.getByRole("status", { name: "连接状态", exact: true });
