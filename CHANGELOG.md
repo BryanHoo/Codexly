@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.54.0-beta.1] - 2026-11-29
+## [0.54.0-beta.2] - 2026-11-30
 
 ### 新增
 
@@ -25,7 +25,13 @@
 ### 兼容性
 
 - 桌面端最低支持 macOS 14.5（Apple Silicon 和 Intel），旧版 macOS 安装包停止分发。
-- 原有定时任务需要确认 ACP 配置后执行。扩展中心和应用内网络代理设置已移除，应用请求使用直连。详见[智能体配置与能力](https://github.com/BryanHoo/Codexly/blob/v0.54.0-beta.1/docs/agent-engines.md)。
+- 原有定时任务需要确认 ACP 配置后执行。扩展中心和应用内网络代理设置已移除，应用请求使用直连。详见[智能体配置与能力](https://github.com/BryanHoo/Codexly/blob/v0.54.0-beta.2/docs/agent-engines.md)。
+
+## [0.54.0-beta.1] - 2026-11-29
+
+### 发布说明
+
+- 此版本因发布校验失败未公开，相关更新已合并至 `0.54.0-beta.2`。
 
 ## [0.53.0] - 2026-11-08
 
@@ -1091,7 +1097,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.54.0-beta.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.54.0-beta.2...HEAD
+[0.54.0-beta.2]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0-beta.2
 [0.54.0-beta.1]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0-beta.1
 [0.53.0]: https://github.com/BryanHoo/Codexly/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/BryanHoo/Codexly/compare/v0.51.0...v0.52.0

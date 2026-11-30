@@ -103,7 +103,9 @@ describe("CI 质量门禁", () => {
     expect(publishStart).toBeGreaterThan(publishingSetupStart);
 
     const publishingSetup = workflow.slice(publishingSetupStart, publishStart);
-    expect(publishingSetup).toContain("npm install --global npm@11.5.1");
+    const version = /^\s*run: npm install --global npm@11\.(\d+)\.\d+$/mu.exec(publishingSetup);
+    // npm 11.21 起支持通过 Trusted Publisher 发布到独立的分发标签。
+    expect(Number(version?.[1])).toBeGreaterThanOrEqual(21);
   });
 
   it("使用 Trusted Publisher OIDC 发布 npm 包", () => {

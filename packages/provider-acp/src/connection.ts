@@ -126,7 +126,7 @@ export class AcpConnection {
     try {
       const initialization = await transport.agent.request(acp.methods.agent.initialize, {
         protocolVersion: acp.PROTOCOL_VERSION,
-        clientInfo: { name: "codexly", version: "0.54.0-beta.1" },
+        clientInfo: { name: "codexly", version: "0.54.0-beta.2" },
         // 文件与终端由 agent 自行执行，只有实现了对应客户端方法才能声明能力。
         clientCapabilities: {
           session: {
