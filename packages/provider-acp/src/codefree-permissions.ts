@@ -10,6 +10,7 @@ const approvalChoices = [
   { value: "reject", name: "拒绝待审批操作" },
 ] as const;
 export type CodefreeApprovalPolicy = (typeof approvalChoices)[number]["value"];
+export type CodefreeApprovalSource = () => { policy: CodefreeApprovalPolicy; changed: AbortSignal };
 
 export function codefreeApprovalOption(session: NativeSession) {
   return {
@@ -47,34 +48,42 @@ export async function codefreePermissionReply(
   client: Client,
   sessionId: string,
   request: CodefreePermissionRequest,
-  policy: CodefreeApprovalPolicy,
   signal: AbortSignal,
+  approval?: CodefreeApprovalSource,
 ): Promise<"once" | "always" | "reject"> {
-  const cancelled = () => signal.aborted;
-  if (cancelled() || policy === "reject") return "reject";
-  if (policy === "auto" || policy === "never") return "once";
   const canRemember = !!request.always?.length;
-  const decision = await client
-    .request(
-      acp.methods.client.session.requestPermission,
-      {
-        sessionId,
-        toolCall: {
-          toolCallId: request.tool?.callID ?? request.id,
-          title: [request.permission, ...request.patterns].join(" "),
+  const isCancelled = () => signal.aborted;
+  while (!isCancelled()) {
+    const { policy, changed } = approval?.() ?? { policy: "ask", changed: signal };
+    if (policy === "reject") return "reject";
+    if (policy === "auto" || policy === "never") return "once";
+    const decision = await client
+      .request(
+        acp.methods.client.session.requestPermission,
+        {
+          sessionId,
+          toolCall: {
+            toolCallId: request.tool?.callID ?? request.id,
+            title: [request.permission, ...request.patterns].join(" "),
+          },
+          options: [
+            { optionId: "once", kind: "allow_once", name: "允许一次" },
+            ...(canRemember
+              ? [{ optionId: "always", kind: "allow_always" as const, name: "始终允许" }]
+              : []),
+            { optionId: "reject", kind: "reject_once", name: "拒绝" },
+          ],
         },
-        options: [
-          { optionId: "once", kind: "allow_once", name: "允许一次" },
-          ...(canRemember
-            ? [{ optionId: "always", kind: "allow_always" as const, name: "始终允许" }]
-            : []),
-          { optionId: "reject", kind: "reject_once", name: "拒绝" },
-        ],
-      },
-      { cancellationSignal: signal, stopWaitingOnCancel: true },
-    )
-    .catch(() => undefined);
-  if (cancelled() || decision?.outcome.outcome !== "selected") return "reject";
-  const { optionId } = decision.outcome;
-  return optionId === "once" || (optionId === "always" && canRemember) ? optionId : "reject";
+        { cancellationSignal: AbortSignal.any([signal, changed]), stopWaitingOnCancel: true },
+      )
+      .catch(() => undefined);
+    if (isCancelled()) return "reject";
+    if (decision?.outcome.outcome === "selected") {
+      const { optionId } = decision.outcome;
+      return optionId === "once" || (optionId === "always" && canRemember) ? optionId : "reject";
+    }
+    // 策略切换撤回原 ACP 审批卡片，同一个原生工具请求按最新值继续处理。
+    if (!changed.aborted) return "reject";
+  }
+  return "reject";
 }

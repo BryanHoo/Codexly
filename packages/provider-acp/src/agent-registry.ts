@@ -1,4 +1,5 @@
-import type { AgentEngine } from "@codexly/protocol";
+import type { AcpAgentRegistration, AgentEngine } from "@codexly/protocol";
+import { basename } from "node:path";
 import type { RegistryAgent } from "./agent-installer.js";
 import { findRegistryUpdate } from "./agent-registry-update.js";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
@@ -36,20 +37,72 @@ export const registryAliases: Record<string, string[]> = {
   "kimi-code": ["kimi-code"],
   "fast-agent": ["fast-agent-acp"],
   "grok-build": ["grok"],
-  "antigravity-acp": ["agy_acp_server"],
+  "antigravity-acp": ["agy"],
   // Windows 的 npm 全局安装把原生入口放在同级 node_modules 下，可直接启动。
   ...(process.platform === "win32"
     ? { "codefree-o": ["node_modules/@srdcloud/codefree-o/bin/codefree-o", "codefree-o"] }
     : {}),
 };
 
+type Registration = AcpAgentRegistration | { engine: AgentEngine; removed: true };
+
+export function isLegacyAntigravity(record: Registration | undefined): boolean {
+  return (
+    record?.engine === "acp-antigravity-acp" &&
+    "command" in record &&
+    !/^(?:agy|antigravity)(?:\.exe)?$/iu.test(basename(record.command))
+  );
+}
+
+export function keepRegistration(record: Registration | undefined): boolean {
+  return record !== undefined && !isLegacyAntigravity(record);
+}
+
+export function discoveredAgent(
+  engine: AgentEngine,
+  entry: RegistryAgent,
+  command: string,
+  current: Registration | undefined,
+): AcpAgentRegistration | undefined {
+  if (keepRegistration(current)) return;
+  const { npx, uvx, binary } = entry.distribution;
+  const spec = npx ?? uvx ?? Object.values(binary ?? {})[0];
+  const legacy = current && "command" in current ? current : undefined;
+  // 切换旧安装时沿用启用状态与显式环境。官方 CLI 使用自己的默认会话目录。
+  return {
+    engine,
+    name: legacy?.name ?? entry.name,
+    command,
+    args: spec?.args ?? [],
+    env: legacy?.env ?? spec?.env ?? {},
+    enabled: legacy?.enabled ?? false,
+  };
+}
+
+export async function resolveNativeAntigravity(
+  record: AcpAgentRegistration,
+  find: (name: string) => Promise<string | undefined>,
+) {
+  if (!isLegacyAntigravity(record))
+    return {
+      command: record.command,
+      args: record.args[0] === "acp" ? record.args : ["acp"],
+      ...(record.env ? { env: record.env } : {}),
+    };
+  const command = await find("agy");
+  if (!command || !/^agy(?:\.exe)?$/iu.test(basename(command)))
+    throw new Error("请在 ACP 设置中更新 Antigravity，或安装官方 agy CLI");
+  return { command, args: ["acp"], ...(record.env ? { env: record.env } : {}) };
+}
+
 export async function findAgentUpdate(
   entry: RegistryAgent,
   installedVersion: string | undefined,
   signal: AbortSignal,
 ): Promise<RegistryAgent | undefined> {
-  if (entry !== codefreeAgent) return findRegistryUpdate(entry, installedVersion, signal);
-  // CodeFree O 的更新以 Codexly 随附的版本为准，避免向上游目录查询补充条目。
+  if (entry !== codefreeAgent && entry.id !== "antigravity-acp")
+    return findRegistryUpdate(entry, installedVersion, signal);
+  // Antigravity 采用 Google CLI 发布清单，ACP Registry 的同名条目仍指向旧运行时。
   if (
     !installedVersion ||
     entry.version.localeCompare(installedVersion, "en", { numeric: true }) > 0

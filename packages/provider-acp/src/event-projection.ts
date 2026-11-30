@@ -39,7 +39,7 @@ export class AcpEventProjection {
   readonly #items = new Map<string, AgentItem>();
   readonly #messages: AcpMessageProjection;
   readonly #finished = new Set<string>();
-  readonly #startedAt = new Date().toISOString();
+  readonly #startedAt: string;
   #completedAt: string | null = null;
   #status: AgentTurn["status"] = "running";
   #error: string | null = null;
@@ -60,7 +60,10 @@ export class AcpEventProjection {
     readonly emit: AgentProviderEventListener,
     private readonly deferCompletion = false,
     private readonly attachmentStore?: () => HistoricalTaskAttachments,
+    startedAt = new Date().toISOString(),
   ) {
+    // 用户提交回合沿用初始化前的起点，正式回合接管时继续累计握手和配置等待时间。
+    this.#startedAt = startedAt;
     this.#messages = new AcpMessageProjection(
       this.taskId,
       this.turnId,

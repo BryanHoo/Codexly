@@ -1,4 +1,4 @@
-import { codefreePermissionReply, type CodefreeApprovalPolicy } from "./codefree-permissions.js";
+import { codefreePermissionReply, type CodefreeApprovalSource } from "./codefree-permissions.js";
 import {
   codefreeQuotaNotice,
   quotaSummary,
@@ -243,7 +243,7 @@ export async function runCodefreeTurn(
   compaction = false,
   formElicitation = false,
   notices = false,
-  approvalPolicy: CodefreeApprovalPolicy = "ask",
+  approval?: CodefreeApprovalSource,
 ) {
   const { sessionId } = params;
   const isCancelled = () => turn.cancel.signal.aborted;
@@ -429,8 +429,8 @@ export async function runCodefreeTurn(
           client,
           sessionId,
           p,
-          approvalPolicy,
           turn.cancel.signal,
+          approval,
         );
         await server.json("/permission/" + encodeURIComponent(p.id) + "/reply", cwd, { reply });
       }

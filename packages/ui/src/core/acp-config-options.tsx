@@ -5,7 +5,7 @@ import { SettingsDropdown } from "./settings-dropdown.js";
 import { Switch } from "./switch.js";
 import { memo, type ComponentType, type ReactNode, type SelectHTMLAttributes } from "react";
 import { isAcpConfigOption } from "@codexly/protocol/acp-config-validation";
-import { acpConfigLabel, acpConfigDescription } from "@codexly/frontend-core/acp-config-labels";
+import { acpConfigLabel, acpConfigField } from "@codexly/frontend-core/acp-config-labels";
 import { Checkbox } from "./checkbox.js";
 interface FieldProps {
   label: string;
@@ -41,8 +41,7 @@ export const AcpConfigOptions = memo(function AcpConfigOptions({
   return (
     <>
       {options.filter(isAcpConfigOption).map((option) => {
-        const description = acpConfigDescription(option.description, language);
-        const label = acpConfigLabel(option.name, language);
+        const { label, description } = acpConfigField(option, engine, language);
         const choiceLabel = (name: string) =>
           !name.trim()
             ? language === "zh-CN"

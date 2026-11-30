@@ -27,6 +27,7 @@ interface Binary extends Spec {
   archive: string;
   cmd: string;
   sha256?: string;
+  sha512?: string;
 }
 export interface RegistryAgent {
   id: string;
@@ -196,7 +197,7 @@ export async function installRegistryAgent(
       const url = new URL(spec.archive);
       if (url.protocol !== "https:") throw new Error("Agent 下载地址必须使用 HTTPS");
       const archive = join(stage, "download.archive");
-      await downloadAgentArchive(url, archive, spec.sha256, signal, report);
+      await downloadAgentArchive(url, archive, spec, signal, report);
       const command = resolve(stage, spec.cmd);
       if (relative(stage, command).startsWith("..") || isAbsolute(relative(stage, command)))
         throw new Error("Agent 入口超出安装目录");
@@ -256,7 +257,7 @@ export async function installRegistryAgent(
 async function downloadAgentArchive(
   url: URL,
   archive: string,
-  sha256: string | undefined,
+  { sha256, sha512 }: Pick<Binary, "sha256" | "sha512">,
   signal: AbortSignal | undefined,
   report: ((progress: AcpAgentInstallationStage) => void) | undefined,
 ): Promise<void> {
@@ -267,14 +268,16 @@ async function downloadAgentArchive(
   const idleTimer = setTimeout(() => {
     idle.abort(new DOMException("Agent ????????", "TimeoutError"));
   }, DOWNLOAD_IDLE_TIMEOUT_MS).unref();
-  const digest = createHash("sha256");
+  // Antigravity 官方发布清单提供 SHA-512，其他目录条目沿用各自的 SHA-256。
+  const digest = createHash(sha512 ? "sha512" : "sha256");
+  const checksum = sha512 ?? sha256;
   try {
     const response = await fetchDirect(url, { signal: transferSignal });
     idleTimer.refresh();
     if (!response.ok || !response.body) throw new Error("Agent 下载失败");
     let size = 0;
     let lastReport = 0;
-    // 目录中的 Antigravity Linux x64 ZIP 约 261 MiB；保留有界下载预算并覆盖真实发布包。
+    // 限制实际写入字节数，兼容大型原生运行时及不提供长度的下载响应。
     const limit = 512 * 1024 * 1024;
     const length = Number(response.headers.get("content-length"));
     // Fetch 会解码压缩响应，只有原始字节数与响应头一致时才可使用该总量。
@@ -318,7 +321,7 @@ async function downloadAgentArchive(
   } finally {
     clearTimeout(idleTimer);
   }
-  if (sha256) report?.({ stage: "verifying" });
-  if (sha256 && digest.digest("hex") !== sha256.toLowerCase())
+  if (checksum) report?.({ stage: "verifying" });
+  if (checksum && digest.digest("hex") !== checksum.toLowerCase())
     throw new Error("Agent 安装包校验失败");
 }

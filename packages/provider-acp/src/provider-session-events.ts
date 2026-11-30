@@ -191,8 +191,17 @@ export function acpSessionCallbacks({
     },
     requestPermission: (request, signal) => {
       const found = owner(request.sessionId);
-      if (!found) return Promise.resolve({ outcome: { outcome: "cancelled" } });
+      if (!found || signal.aborted) return Promise.resolve({ outcome: { outcome: "cancelled" } });
       const { task, turn, subagent } = found;
+      if (link().instance?.canAutoApprove(found.root)) {
+        // 仅批准厂商实际提交的待审批操作。沿用原始 ID，授权限本次请求。
+        const once = request.options.find(({ kind }) => kind === "allow_once");
+        return Promise.resolve({
+          outcome: once
+            ? { outcome: "selected", optionId: once.optionId }
+            : { outcome: "cancelled" },
+        });
+      }
       // 审批可能早于工具通知，也可能只发送原生工具 ID。先消费 ACP 提供的同一工具补丁。
       const child = subagent ? link().subagents.get(request.sessionId) : undefined;
       const tool = child

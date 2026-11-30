@@ -43,7 +43,7 @@ export class AcpConnection {
     ) => Promise<void>,
     private readonly updateConfiguration: (
       sessionId: string,
-      options: AcpConfigOption[],
+      options: AcpConfigOption[] | { approval: string | boolean },
       usesV1Modes?: boolean,
     ) => Promise<void>,
   ) {
@@ -142,6 +142,7 @@ export class AcpConnection {
       });
       if (initialization.protocolVersion !== acp.PROTOCOL_VERSION)
         throw new Error(`不支持 ACP 协议版本 ${String(initialization.protocolVersion)}`);
+      metadata.setAgent(initialization);
       const cleanUp = async () => {
         authStatus.close();
         try {
@@ -170,7 +171,9 @@ export class AcpConnection {
           }),
         (id, options, usesV1Modes) =>
           enqueue(async () => {
-            const state = metadata.configure(id, options, usesV1Modes);
+            const state = Array.isArray(options)
+              ? metadata.configure(id, options, usesV1Modes)
+              : metadata.setApproval(id, options.approval);
             if (state) await callbacks.onSessionState?.(id, state);
           }),
       );
@@ -234,6 +237,9 @@ export class AcpConnection {
   }
   readPreviewCommands(sessionId: string) {
     return this.metadata.waitForCommands(sessionId, this.transport.signal);
+  }
+  canAutoApprove(sessionId: string): boolean {
+    return !this.isAwaitingCancellation(sessionId) && this.metadata.canAutoApprove(sessionId);
   }
   readSessionUsage(sessionId: string | undefined) {
     return sessionId ? this.metadata.readUsage(sessionId) : null;
@@ -333,7 +339,7 @@ export class AcpConnection {
     const modes = result.configOptions == null ? result.modes : undefined;
     const options = modes ? projectAcpModes(modes) : projectAcpConfig(result.configOptions ?? []);
     await this.updateConfiguration(sessionId, options, Boolean(modes));
-    return options;
+    return this.readSessionState(sessionId).configOptions;
   }
   #beginBinding(sessionId?: string): void {
     // 绑定中的并发请求也占用额度，退订但无法 close 的会话仍计入真实连接容量。
@@ -403,6 +409,10 @@ export class AcpConnection {
   > {
     this.assertSessionReady(sessionId);
     if (!this.#sessions.has(sessionId)) throw new Error("ACP 会话尚未加载");
+    if (configId === AcpSessionMetadataStore.antigravityApprovalOption) {
+      await this.updateConfiguration(sessionId, { approval: value });
+      return { configOptions: this.readSessionState(sessionId).configOptions };
+    }
     if (
       configId === ACP_V1_MODE_OPTION &&
       typeof value === "string" &&
@@ -428,7 +438,7 @@ export class AcpConnection {
     const configOptions = projectAcpConfig(result.configOptions);
     await this.updateConfiguration(sessionId, configOptions, false);
     await this.drainUpdates();
-    return { configOptions };
+    return { configOptions: this.readSessionState(sessionId).configOptions };
   }
 
   async closeSession(sessionId: string): Promise<void> {

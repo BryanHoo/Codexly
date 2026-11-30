@@ -25,7 +25,7 @@ import {
   type AcpAgentOperation,
   type AgentEngine,
 } from "@codexly/protocol";
-import { codefreeAgent, findAgentUpdate, registry, registryAliases } from "./agent-registry.js";
+import * as agents from "./agent-registry.js";
 import type { AcpStorageLeases } from "./storage-lease.js";
 import { installRegistryAgent, type RegistryAgent } from "./agent-installer.js";
 import { isStableAgentVersion } from "./agent-registry-update.js";
@@ -94,7 +94,7 @@ export class AcpAgentCatalog {
     return {
       ...(this.#checked === undefined
         ? {}
-        : { discovery: { checked: this.#checked, total: registry.size } }),
+        : { discovery: { checked: this.#checked, total: agents.registry.size } }),
       operations: [...this.#operations.values()],
     };
   }
@@ -208,9 +208,9 @@ export class AcpAgentCatalog {
     // 本进程只扫描一次；安装串行执行，避免启动时同时下载几十个运行时。
     this.#checked = 0;
     try {
-      for (const [engine, entry] of registry) {
+      for (const [engine, entry] of agents.registry) {
         this.#controller.signal.throwIfAborted();
-        const names = registryAliases[entry.id] ?? [entry.id];
+        const names = agents.registryAliases[entry.id] ?? [entry.id];
         let found: string | undefined;
         for (const name of names) {
           found = await this.#dependencies.find(name);
@@ -219,7 +219,7 @@ export class AcpAgentCatalog {
         this.#checked += 1;
         if (!found) continue;
         this.#detected.add(engine);
-        if (await this.#read(engine)) continue; // 明确停用或自定义配置优先，不能被自动检测覆盖。
+        if (agents.keepRegistration(await this.#read(engine))) continue;
         try {
           if (
             entry.id === "codex-acp" ||
@@ -229,25 +229,12 @@ export class AcpAgentCatalog {
           )
             await this.#install(engine, "automatic");
           else {
-            const distribution = entry.distribution;
-            const binary = Object.values(distribution.binary ?? {})[0];
-            const spec = distribution.npx ?? distribution.uvx ?? binary;
-            // CodeFree O 的 npm 入口可能位于 fnm 的临时 PATH 中，优先保存真实路径。
             const command =
-              entry === codefreeAgent ? await realpath(found).catch(() => found) : found;
+              entry === agents.codefreeAgent ? await realpath(found).catch(() => found) : found;
             await this.#operate(engine, entry.name, "automatic", async (report) => {
               report({ stage: "publishing" });
               await this.#write(engine, (current) =>
-                current
-                  ? undefined
-                  : {
-                      engine,
-                      name: entry.name,
-                      command,
-                      args: spec?.args ?? [],
-                      env: spec?.env ?? {},
-                      enabled: false,
-                    },
+                agents.discoveredAgent(engine, entry, command, current),
               );
             });
           }
@@ -278,7 +265,7 @@ export class AcpAgentCatalog {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
     const entries = new Map<AgentEngine, { name: string; description: string; version?: string }>(
-      registry,
+      agents.registry,
     );
     for (const file of files)
       if (
@@ -291,9 +278,9 @@ export class AcpAgentCatalog {
       agents: await Promise.all(
         [...entries].map(async ([engine, entry]) => {
           const stored = await this.#read(engine);
-          if (stored && "removed" in stored && !registry.has(engine)) return undefined;
+          if (stored && "removed" in stored && !agents.registry.has(engine)) return undefined;
           const record = registered(stored);
-          const distribution = registry.get(engine);
+          const distribution = agents.registry.get(engine);
           const canUpdate = record && distribution && this.#managed(record, distribution);
           const installedVersion = canUpdate
             ? await this.#installedVersion(record, distribution)
@@ -353,7 +340,7 @@ export class AcpAgentCatalog {
     return this.#install(engine, "update");
   }
   #install(engine: AgentEngine, action: "automatic" | "install" | "update"): Promise<void> {
-    const entry = registry.get(engine);
+    const entry = agents.registry.get(engine);
     if (!entry) return Promise.reject(new Error("Agent 不在官方目录，请配置本机 ACP 启动命令"));
     return this.#operate(engine, entry.name, action, async (report) => {
       let staged: string | undefined;
@@ -370,7 +357,11 @@ export class AcpAgentCatalog {
             report({ stage: "checking" });
             // 持安装锁重读本地版本，另一宿主已更新时只检查目录，不重复下载。
             const installedVersion = await this.#installedVersion(record, entry);
-            const update = await findAgentUpdate(entry, installedVersion, this.#controller.signal);
+            const update = await agents.findAgentUpdate(
+              entry,
+              installedVersion,
+              this.#controller.signal,
+            );
             if (!update) return;
             release = update;
           } else if (record) return;
@@ -407,32 +398,37 @@ export class AcpAgentCatalog {
     });
   }
   remove(engine: AgentEngine): Promise<void> {
-    return this.#operate(engine, registry.get(engine)?.name ?? engine, "remove", async () => {
-      const runtime = this.#runtime(engine);
-      let retired: string | undefined;
-      await this.#write(
-        engine,
-        async (stored) => {
-          if (!stored || "removed" in stored) return;
-          await this.#checkRuntimeParent(engine);
-          const trash = `${runtime}.removed-${randomUUID()}`;
-          try {
-            await rename(runtime, trash);
-            retired = trash;
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-          }
-          // 只移除应用私有运行时，绝不根据配置里的 command 删除本机工具。
-          // 原子发布移除记录，刷新和另一个宿主也不能把本机 CLI 自动接回。
-          return { engine, removed: true };
-        },
-        async () => {
-          if (retired) await rename(retired, runtime);
-        },
-      );
-      if (retired)
-        await rm(retired, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
-    });
+    return this.#operate(
+      engine,
+      agents.registry.get(engine)?.name ?? engine,
+      "remove",
+      async () => {
+        const runtime = this.#runtime(engine);
+        let retired: string | undefined;
+        await this.#write(
+          engine,
+          async (stored) => {
+            if (!stored || "removed" in stored) return;
+            await this.#checkRuntimeParent(engine);
+            const trash = `${runtime}.removed-${randomUUID()}`;
+            try {
+              await rename(runtime, trash);
+              retired = trash;
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+            }
+            // 只移除应用私有运行时，绝不根据配置里的 command 删除本机工具。
+            // 原子发布移除记录，刷新和另一个宿主也不能把本机 CLI 自动接回。
+            return { engine, removed: true };
+          },
+          async () => {
+            if (retired) await rename(retired, runtime);
+          },
+        );
+        if (retired)
+          await rm(retired, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+      },
+    );
   }
   async configure(input: AcpAgentRegistration): Promise<void> {
     if (!Value.Check(AcpAgentRegistrationSchema, input)) throw new Error("ACP Agent 配置无效");
@@ -462,6 +458,8 @@ export class AcpAgentCatalog {
     const record = registered(await this.#read(engine));
     if (!record || (!record.enabled && !allowDisabled))
       throw new Error("请先在 ACP 中安装并启用此 Agent");
+    if (engine === "acp-antigravity-acp")
+      return agents.resolveNativeAntigravity(record, (name) => this.#dependencies.find(name));
     let env = record.env;
     const executableKey =
       engine === "codex"
@@ -469,7 +467,7 @@ export class AcpAgentCatalog {
         : engine === "claude"
           ? "CLAUDE_CODE_EXECUTABLE"
           : undefined;
-    const entry = registry.get(engine);
+    const entry = agents.registry.get(engine);
     if (env && executableKey && entry && this.#managed(record, entry)) {
       const executable = env[executableKey];
       if (executable && isAbsolute(executable)) {

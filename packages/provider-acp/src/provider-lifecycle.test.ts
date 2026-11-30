@@ -107,6 +107,52 @@ it("本地已有完整历史时用 resume 恢复原会话，不重放历史", as
   expect(await f.history.read(task.id)).toEqual(saved);
 });
 
+it("打开 Antigravity 已有聊天时先返回历史，并在发送前恢复原生会话", async () => {
+  const f = await fixture("acp-antigravity-acp", undefined, undefined, {
+    capabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
+  });
+  const task = await f.provider.startTask();
+  await f.provider.startConfiguredTurn(task.id, input);
+  await expect.poll(() => f.provider.hasPendingTurn(task.id)).toBe(false);
+  const provider = await f.restart();
+  const resume = Promise.withResolvers<Record<string, never>>();
+  f.resumed.mockImplementationOnce(() => resume.promise);
+  try {
+    const snapshot = await provider.readTask(task.id, { checkWriteAccess: true });
+    expect(snapshot.turns).toHaveLength(1);
+    await expect.poll(() => f.resumed.mock.calls.length).toBe(1);
+    const sent = provider.startConfiguredTurn(task.id, input);
+    resume.resolve({});
+    await sent;
+    expect(f.resumed).toHaveBeenCalledOnce();
+    expect(f.created).toHaveBeenCalledOnce();
+    expect(f.loaded).not.toHaveBeenCalled();
+  } finally {
+    resume.resolve({});
+  }
+});
+
+it("ACP 回合从提交开始计时，包含冷会话初始化等待", async () => {
+  const f = await fixture("acp-antigravity-acp");
+  const task = await f.provider.startTask();
+  const startedAt = new Date("2026-11-30T00:00:00.000Z");
+  const initializedAt = new Date("2026-11-30T00:00:10.000Z");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(startedAt);
+  f.created.mockImplementationOnce(() => {
+    vi.setSystemTime(initializedAt);
+    return { sessionId: "native" };
+  });
+  try {
+    const turn = await f.provider.startConfiguredTurn(task.id, input);
+    expect(turn.startedAt).toBe(startedAt.toISOString());
+    await expect.poll(() => f.provider.hasPendingTurn(task.id)).toBe(false);
+    expect((await f.history.read(task.id)).turns[0]?.startedAt).toBe(startedAt.toISOString());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("本地缺少历史时请求完整重放", async () => {
   const f = await fixture(engine, undefined, undefined, {
     capabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {}, list: {} } },

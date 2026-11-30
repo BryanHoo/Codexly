@@ -1,5 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { expect, it, vi } from "vitest";
+import type { AcpClientCallbacks } from "./connection.js";
 import { startCodefreeAdapter } from "./codefree-adapter.js";
 import { startCodefreeServer, type CodefreeServer } from "./codefree-server.js";
 
@@ -65,7 +66,7 @@ it("公布审批策略，按会话保存和恢复，并只回应当前回合的�
       return exited.promise;
     },
   } as unknown as CodefreeServer);
-  const requestPermission = vi.fn(() =>
+  const requestPermission = vi.fn<NonNullable<AcpClientCallbacks["requestPermission"]>>(() =>
     Promise.resolve({ outcome: { outcome: "selected", optionId: "always" } } as const),
   );
   const handle = await startCodefreeAdapter(
@@ -104,6 +105,29 @@ it("公布审批策略，按会话保存和恢复，并只回应当前回合的�
       { permission: "edit", pattern: "private/*", action: "deny" },
     ]);
     expect(json.mock.calls.some(([path]) => path === "/permission/other/reply")).toBe(false);
+
+    await connection.setConfigOption(sessionId, "approval_policy", "ask");
+    json.mockClear();
+    const waiting = Promise.withResolvers<AbortSignal>();
+    requestPermission.mockImplementationOnce((_request, signal) => {
+      waiting.resolve(signal);
+      return new Promise((resolve) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            resolve({ outcome: { outcome: "cancelled" } });
+          },
+          { once: true },
+        );
+      });
+    });
+    const running = prompt();
+    const pendingSignal = await waiting.promise;
+    await connection.setConfigOption(sessionId, "approval_policy", "never");
+    await expect.poll(() => pendingSignal.aborted).toBe(true);
+    await expect(running).resolves.toMatchObject({ stopReason: "end_turn" });
+    expect(json).toHaveBeenCalledWith("/permission/ask/reply", cwd, { reply: "once" });
+    expect(requestPermission).toHaveBeenCalledTimes(2);
   } finally {
     await handle.close();
   }

@@ -1,3 +1,5 @@
+import type { AcpConfigOption, AgentEngine } from "@codexly/protocol";
+
 /** 仅翻译已知的协议展示文案，模型名、扩展名称及所有原始 ID/值保持不变。 */
 const chinese: Record<string, string> = {
   "collaboration mode": "协作模式",
@@ -21,6 +23,8 @@ const chinese: Record<string, string> = {
   mode: "权限模式",
   "permission mode": "权限模式",
   "approval policy": "审批策略",
+  "ask every time": "逐次审批",
+  "no approval required": "无需审批",
   "sandbox mode": "沙箱模式",
   "web search": "联网搜索",
   verbosity: "回复详细程度",
@@ -89,4 +93,31 @@ export function acpConfigDescription(
   return language === "zh-CN" && translated === text && !/[\u3400-\u9fff]/u.test(text)
     ? undefined
     : translated;
+}
+
+/** Antigravity 原生模式和宿主审批是两层设置。统一入口文案，也覆盖旧缓存中的原始选项。 */
+export function acpConfigField(option: AcpConfigOption, engine?: AgentEngine, language?: string) {
+  if (engine === "acp-antigravity-acp") {
+    const chinese = language === "zh-CN";
+    if (option.category === "mode") {
+      return {
+        label: chinese ? "执行模式" : "Execution mode",
+        description: chinese
+          ? "决定 Antigravity 如何规划、编辑和执行命令。"
+          : "Controls how Antigravity plans, edits files, and runs commands.",
+      };
+    }
+    if (option.id === "_codexly_antigravity_approval") {
+      return {
+        label: chinese ? "工具审批" : "Tool approvals",
+        description: chinese
+          ? "决定 Codexly 是逐次询问，还是自动批准 Antigravity 发来的工具请求。"
+          : "Choose whether Codexly asks you or automatically approves tool requests from Antigravity.",
+      };
+    }
+  }
+  return {
+    label: acpConfigLabel(option.name, language),
+    description: acpConfigDescription(option.description, language),
+  };
 }

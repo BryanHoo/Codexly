@@ -37,6 +37,54 @@ test("只为检测到的 CLI 自动安装适配器，原生 ACP 直接复用", a
   expect(install).toHaveBeenCalledTimes(1);
   expect((await catalog.command("codex", true)).env).not.toHaveProperty("CODEX_PATH");
 });
+test("发现 Antigravity 时只使用官方 agy acp", async () => {
+  const { catalog, install } = await fixture(["agy", "agy_acp_server"]);
+  await catalog.list();
+  expect(await catalog.command("acp-antigravity-acp", true)).toMatchObject({
+    command: "/bin/agy",
+    args: ["acp"],
+  });
+  expect(install).not.toHaveBeenCalled();
+});
+test("旧 Antigravity 注册只启动 agy 并在发现后保存新命令", async () => {
+  const engine = "acp-antigravity-acp";
+  const { catalog, path } = await fixture(["agy", "agy_acp_server"]);
+  const env = { EXAMPLE: "keep" };
+  await writeFile(
+    join(path, engine + ".json"),
+    JSON.stringify({
+      engine,
+      name: "Google Antigravity",
+      command: "/old/agy_acp_server.par",
+      args: ["--uid="],
+      enabled: true,
+      env,
+    }),
+  );
+  const command = { command: "/bin/agy", args: ["acp"], env };
+  expect(await catalog.command(engine)).toEqual(command);
+  expect((await catalog.list()).agents.find((entry) => entry.engine === engine)).toMatchObject({
+    command: command.command,
+    args: command.args,
+    enabled: true,
+  });
+  expect(await catalog.command(engine)).toEqual(command);
+});
+test("只有旧 Antigravity 可执行文件时提示更新，禁止启动旧适配器", async () => {
+  const engine = "acp-antigravity-acp";
+  const { catalog } = await fixture(["agy_acp_server"]);
+  expect((await catalog.list()).agents.find((entry) => entry.engine === engine)?.installed).toBe(
+    false,
+  );
+  await catalog.configure({
+    engine,
+    name: "Antigravity",
+    command: "/old/agy_acp_server.exe",
+    args: [],
+    enabled: false,
+  });
+  await expect(catalog.command(engine, true)).rejects.toThrow("更新 Antigravity");
+});
 test("内置 CodeFree O 自动通过本机 CLI 启动无界面服务", async () => {
   const { catalog, install } = await fixture(["codefree-o"]);
   const engine = "acp-codefree-o";

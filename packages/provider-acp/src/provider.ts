@@ -198,15 +198,15 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
         store: this.store,
         onPreviewRestored: this.publishTaskTitle.bind(this, id),
         load: (repairHistory) => this.#load(task, false, repairHistory),
+        warm: () =>
+          this.#link.warm(id, () => this.#serial(id, async () => this.#load(await this.#task(id)))),
         active: () => this.#active.get(id),
         background: this.#background,
         needsReplay: async () =>
           !this.#link.sessions.has(id) && (await this.history.needsReplay(id)),
         pending: () => [...this.#permissions.list(id), ...this.#elicitations.list(id)],
-        contextUsage: () =>
-          this.#link.instance?.readSessionUsage(this.#link.sessions.get(id)) ?? null,
-        sessionState: () =>
-          taskSnapshot.readAcpTaskSessionState(this.#link.instance, this.#link.sessions, id),
+        contextUsage: () => this.#link.contextUsage(id),
+        sessionState: () => this.#link.sessionState(id),
       });
     });
   }
@@ -219,6 +219,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     options: Partial<Pick<AgentTurnOptions, "model" | "reasoningEffort">>,
     signal?: AbortSignal,
     initialConfig?: AcpConfigValues,
+    startedAt = new Date().toISOString(),
   ): Promise<AgentTurn> {
     const releaseStartup = this.beginForeground?.();
     return submitAcpTurn((submitted, onRollback) =>
@@ -279,6 +280,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
           this.#emit,
           true,
           this.#ephemeral.has(id) ? undefined : () => this.history.cache.content(id),
+          startedAt,
         );
         this.#active.set(id, projection);
         projection.userMessage(`acp:message:user:${randomUUID()}`, originalInput.text, attachments);

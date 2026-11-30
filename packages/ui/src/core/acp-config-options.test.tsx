@@ -74,3 +74,39 @@ it("当前值已不在可选列表时仍展示原值，不假装选择第一项"
   expect(markup).toContain('value="retired" selected="">retired</option>');
   expect(markup).not.toContain('value="new" selected');
 });
+
+it("Antigravity 区分执行模式和工具审批，保留两个配置的原始值", () => {
+  const markup = renderToStaticMarkup(
+    <AcpConfigOptions
+      engine="acp-antigravity-acp"
+      language="zh-CN"
+      Field={Field}
+      Select={Select}
+      onChange={() => undefined}
+      options={[
+        {
+          id: "mode",
+          name: "Mode",
+          category: "mode",
+          type: "select",
+          currentValue: "accept-edits",
+          options: [{ value: "accept-edits", name: "Accept edits" }],
+        },
+        {
+          id: "_codexly_antigravity_approval",
+          name: "Approval policy",
+          category: "permission",
+          type: "select",
+          currentValue: "never",
+          options: [{ value: "never", name: "No approval required" }],
+        },
+      ]}
+    />,
+  );
+  expect(markup).toContain('aria-label="执行模式"');
+  expect(markup).toContain('aria-label="工具审批"');
+  expect(markup).toContain("决定 Antigravity 如何规划、编辑和执行命令。");
+  expect(markup).toContain("决定 Codexly 是逐次询问，还是自动批准 Antigravity 发来的工具请求。");
+  expect(markup).toContain('value="accept-edits" selected="">自动接受编辑</option>');
+  expect(markup).toContain('value="never" selected="">无需审批</option>');
+});

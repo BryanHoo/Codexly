@@ -27,6 +27,7 @@ export async function fixture(
     options: AcpConfigOption[],
   ) => Promise<AcpConfigOption[]>,
   management?: {
+    agentInfo?: acp.InitializeResponse["agentInfo"];
     capabilities?: acp.InitializeResponse["agentCapabilities"];
     steering?: boolean;
     persistConfiguration?: boolean;
@@ -93,9 +94,11 @@ export async function fixture(
     .agent({ name: "test" })
     .onRequest(acp.methods.agent.initialize, () => ({
       protocolVersion: 1,
-      agentInfo: management?.steering
-        ? { name: "@agentclientprotocol/codex-acp", version: "2.8.0" }
-        : { name: "test-agent", version: "1" },
+      agentInfo:
+        management?.agentInfo ??
+        (management?.steering
+          ? { name: "@agentclientprotocol/codex-acp", version: "2.8.0" }
+          : { name: "test-agent", version: "1" }),
       agentCapabilities: management?.capabilities ?? {
         loadSession: true,
         sessionCapabilities: { resume: {}, close: {}, list: {} },

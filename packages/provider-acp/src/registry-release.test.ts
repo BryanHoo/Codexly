@@ -44,7 +44,7 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
       await rm(root, { recursive: true, force: true });
     }
   }, 300_000);
-  it.skipIf(process.platform !== "linux").each(["junie", "antigravity-acp"])(
+  it.skipIf(process.platform !== "linux").each(["junie"])(
     "%s Linux ZIP 真实安装",
     async (id) => {
       const root = await mkdtemp(join(tmpdir(), "acp-registry-zip-"));
@@ -60,7 +60,9 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
     BINARY_TEST_TIMEOUT_MS,
   );
   const peers = registry.filter((agent) =>
-    ["opencode-v2", "gemini", "qwen-code", "github-copilot-cli"].includes(agent.id),
+    ["antigravity-acp", "opencode-v2", "gemini", "qwen-code", "github-copilot-cli"].includes(
+      agent.id,
+    ),
   );
   for (const agent of [...official, ...peers]) {
     it.each((["npx", "binary"] as const).filter((kind) => agent.distribution[kind]))(

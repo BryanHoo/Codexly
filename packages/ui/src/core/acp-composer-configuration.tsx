@@ -1,7 +1,7 @@
 import { isAcpFastModeOption } from "@codexly/frontend-core/acp-config-visibility";
 import { AcpFastModeGate, type AcpProfileClient } from "./acp-fast-mode-gate.js";
 import type { AcpConfigOption, AgentEngine } from "@codexly/protocol";
-import { acpConfigLabel } from "@codexly/frontend-core/acp-config-labels";
+import { acpConfigField, acpConfigLabel } from "@codexly/frontend-core/acp-config-labels";
 import { CompactSelector } from "./compact-selector.js";
 
 /** 工具栏只展示当前值和可选项；说明留在设置页，原始 ID 与值不参与翻译。 */
@@ -23,7 +23,7 @@ export function AcpComposerConfiguration({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-0.5" data-acp-configuration="">
       {options.map((option) => {
-        const label = acpConfigLabel(option.name, language);
+        const { label } = acpConfigField(option, engine, language);
         const control =
           option.type === "select" ? (
             <CompactSelector

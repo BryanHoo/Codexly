@@ -58,6 +58,8 @@ Web 与桌面在输入框下方的「上下文」左侧显示仪表盘图标，�
 
 第三方 ACP v1 Agent 可在初始化响应的 `agentCapabilities._meta["codexly/account-quota"]` 声明数值 `1`，接入 Codexly 的只读扩展。宿主随后可用空参数调用 `_codexly/account/quota`。响应中的 `fiveHour`、`sevenDay` 为剩余百分比或 `null`，`reason` 为原因代码或 `null`。可选 `meters` 数组支持其他周期，每项包含 `label`、`remaining` 和可选布尔值 `unlimited`。查询无需创建会话。
 
+Antigravity 使用官方 CLI 的 `agy acp` 入口。Codexly 从 ACP 的 `usage_update` 显示当前会话的上下文占用。账号剩余额度可在 Antigravity 客户端查看，当前官方 ACP 不公布该数据。[Google Antigravity ACP 文档](https://antigravity.google/docs/cli/acp/)
+
 ## 任务、历史与附件
 
 - **任务分支（Fork）**：在已完成的非后台助手回复上可创建任务分支。如果目标 Agent 支持原生 ACP `session/fork`（含游标支持），宿主直接派生原生分支；否则平稳降级为在首次发消息时注入分支前缀与接续上下文。

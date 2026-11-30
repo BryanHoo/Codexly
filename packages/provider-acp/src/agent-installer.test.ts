@@ -259,10 +259,10 @@ it.each([".tar.gz", ".tgz", ".tar.bz2", ".tbz2"])("按 Registry 规范安装 %s"
   expect(await readFile(result.command, "utf8")).toBe("test executable");
 });
 
-it.each(["junie", "antigravity-acp"])("按 %s 的 Linux ZIP 目录条目安装嵌套入口", async (id) => {
+it("按 Junie 的 Linux ZIP 目录条目安装嵌套入口", async () => {
   const { directory, agent, target } = await fixture();
   const entries: RegistryAgent[] = snapshot.agents;
-  const linux = entries.find((item) => item.id === id)?.distribution.binary?.["linux-x86_64"];
+  const linux = entries.find((item) => item.id === "junie")?.distribution.binary?.["linux-x86_64"];
   if (!linux) throw new Error("目录缺少 Linux 分发");
   const bytes = await zipBytes(linux.cmd.replace(/^\.\//, ""));
   agent.distribution.binary = {

@@ -365,6 +365,48 @@ it("ACP 权限经应用快照和 resolution 往返，原始 ID 不改写", async
   expect(await outcome.promise).toEqual({ outcome: { outcome: "selected", optionId: "once" } });
 });
 
+it("Antigravity 无需审批按任务保存，恢复后只选择 Agent 提供的一次性授权", async () => {
+  const reply = Promise.withResolvers<acp.RequestPermissionResponse>();
+  const f = await fixture(
+    "acp-antigravity-acp",
+    async ({ params, client }) => {
+      reply.resolve(
+        await client.request(acp.methods.client.session.requestPermission, {
+          sessionId: params.sessionId,
+          toolCall: { toolCallId: "edit", title: "修改文件" },
+          options: [
+            { optionId: "permanent", name: "始终允许", kind: "allow_always" },
+            { optionId: "one-shot", name: "允许一次", kind: "allow_once" },
+          ],
+        }),
+      );
+      return { stopReason: "end_turn" };
+    },
+    undefined,
+    {
+      agentInfo: { name: "Antigravity ACP Server", version: "1.5.20" },
+      capabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
+      persistConfiguration: true,
+    },
+  );
+  const task = await f.provider.startTask();
+  const id = "_codexly_antigravity_approval";
+  const option = (currentValue: string): unknown => expect.objectContaining({ id, currentValue });
+  expect((await f.provider.readSessionState(task.id)).configOptions).toContainEqual(option("ask"));
+  expect(await f.provider.setSessionConfiguration(task.id, id, "never")).toContainEqual(
+    option("never"),
+  );
+  const provider = await f.restart();
+  expect((await provider.readSessionState(task.id)).configOptions).toContainEqual(option("never"));
+  const events: AgentProviderEvent[] = [];
+  provider.subscribeEvents((event) => {
+    events.push(event);
+  });
+  await provider.startConfiguredTurn(task.id, input);
+  expect(await reply.promise).toEqual({ outcome: { outcome: "selected", optionId: "one-shot" } });
+  expect(events.some((event) => event.type === "pending_request.created")).toBe(false);
+});
+
 it("文件附件通过真实 ACP prompt 发送稳定资源链接", async () => {
   const prompt = Promise.withResolvers<acp.ContentBlock[]>();
   const f = await fixture("claude", ({ params }) => {

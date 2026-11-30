@@ -9,7 +9,6 @@ import {
 import type { AgentEngine } from "@codexly/protocol";
 import type { AcpSessionState } from "@codexly/protocol";
 import { AcpHistoryCorruptionError, type AcpHistory } from "./history.js";
-import type { AcpConnection } from "./connection.js";
 import type { AcpEventProjection } from "./event-projection.js";
 import type { AcpSubagentBackground } from "./subagent-background.js";
 import { persistAcpTaskPreview } from "./task-preview.js";
@@ -27,6 +26,7 @@ export async function readAcpTaskSnapshot(
     store?: LocalCatalogStore;
     onPreviewRestored?(title: string): void;
     load(repairHistory?: AcpRepair): Promise<unknown>;
+    warm?(): Promise<void>;
     active(): AcpEventProjection | undefined;
     background?: AcpSubagentBackground;
     needsReplay?(): Promise<boolean>;
@@ -148,15 +148,16 @@ export async function readAcpTaskSnapshot(
     pendingRequests: source.pending(),
   };
   input.snapshotRead?.capture(snapshot);
+  // 只为实际打开的 Antigravity 历史会话预热。先捕获缓存快照，
+  // 原生恢复由任务锁在快照返回后执行，失败时仍可正常打开历史和重新发送。
+  if (
+    task.provider === "acp-antigravity-acp" &&
+    input.checkWriteAccess === true &&
+    !input.cursor &&
+    task.sessionId &&
+    task.status === "idle" &&
+    page.turns.length > 0
+  )
+    void source.warm?.();
   return snapshot;
-}
-
-/** 未绑定的会话没有原生配置元数据，不能补造默认值。 */
-export function readAcpTaskSessionState(
-  connection: AcpConnection | undefined,
-  sessions: ReadonlyMap<string, string>,
-  id: string,
-) {
-  const session = sessions.get(id);
-  return session ? connection?.readSessionState(session) : undefined;
 }

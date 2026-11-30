@@ -9,6 +9,7 @@ import type { AcpSessionState } from "@codexly/protocol";
 import { acpContextUsage } from "./context-usage.js";
 
 export type AcpSessionMetadata = AcpSessionState;
+type ApprovalPolicy = "ask" | "never";
 
 interface Entry {
   value: AcpSessionMetadata;
@@ -17,10 +18,13 @@ interface Entry {
   usage: AgentContextUsage | null;
   usesV1Modes: boolean;
   commandsAdvertised: boolean;
+  approval: ApprovalPolicy;
 }
 
 /** 保存 ACP 会话元数据；允许创建响应前的命令更新，不为聊天 token 分配缓存。 */
 export class AcpSessionMetadataStore {
+  static readonly antigravityApprovalOption = "_codexly_antigravity_approval";
+
   static supportsSteering({ agentInfo, _meta }: InitializeResponse): boolean {
     const steering = _meta?.["steering"];
     // 引导是适配器显式协商的扩展，稳定 v1 核心不依赖它。
@@ -39,6 +43,22 @@ export class AcpSessionMetadataStore {
   readonly #entries = new Map<string, Entry>();
   readonly #commandWaiters = new Map<string, () => void>();
   #bytes = 0;
+  #antigravity = false;
+
+  setAgent(initialization: InitializeResponse): void {
+    this.#antigravity = initialization.agentInfo?.name === "Antigravity ACP Server";
+  }
+
+  canAutoApprove(sessionId: string): boolean {
+    return this.#antigravity && this.#entries.get(sessionId)?.approval === "never";
+  }
+
+  setApproval(sessionId: string, value: string | boolean): AcpSessionMetadata | undefined {
+    const entry = this.#entries.get(sessionId);
+    if (!this.#antigravity || !entry || (value !== "ask" && value !== "never"))
+      throw new Error("ACP 审批策略不可用");
+    return this.configure(sessionId, entry.value.configOptions, undefined, value);
+  }
 
   read(sessionId: string): AcpSessionMetadata {
     return structuredClone(
@@ -79,13 +99,38 @@ export class AcpSessionMetadataStore {
   foreground(sessionId: string, foreground: "running" | "idle") {
     return this.#write(sessionId, { ...this.read(sessionId), foreground });
   }
-  configure(sessionId: string, configOptions: AcpConfigOption[], usesV1Modes?: boolean) {
+  configure(
+    sessionId: string,
+    configOptions: AcpConfigOption[],
+    usesV1Modes?: boolean,
+    approval = this.#entries.get(sessionId)?.approval ?? "ask",
+  ) {
+    // 会话审批由宿主执行。Agent 更新模型或模式时，仅采用宿主保存的审批值。
+    if (this.#antigravity) {
+      configOptions = [
+        ...configOptions.filter(
+          ({ id }) => id !== AcpSessionMetadataStore.antigravityApprovalOption,
+        ),
+        {
+          id: AcpSessionMetadataStore.antigravityApprovalOption,
+          category: "permission",
+          name: "Approval policy",
+          type: "select",
+          currentValue: approval,
+          options: [
+            { value: "ask", name: "Ask every time" },
+            { value: "never", name: "No approval required" },
+          ],
+        },
+      ];
+    }
     const state = this.#write(sessionId, {
       ...this.read(sessionId),
       configOptions,
     });
     const entry = this.#entries.get(sessionId);
     if (entry && usesV1Modes !== undefined) entry.usesV1Modes = usesV1Modes;
+    if (entry) entry.approval = approval;
     return state;
   }
   v1ModeOptions(sessionId: string, value: string): AcpConfigOption[] | undefined {
@@ -167,6 +212,7 @@ export class AcpSessionMetadataStore {
       usage: previous?.usage ?? null,
       usesV1Modes: previous?.usesV1Modes ?? false,
       commandsAdvertised: previous?.commandsAdvertised ?? false,
+      approval: previous?.approval ?? "ask",
     });
     this.#bytes = total;
     return structuredClone(copy);

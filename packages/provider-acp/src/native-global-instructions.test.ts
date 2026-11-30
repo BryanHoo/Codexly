@@ -78,8 +78,8 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
       const registration = {
         engine,
         name,
-        command: engine + "-acp",
-        args: [],
+        command: engine === "acp-antigravity-acp" ? "agy" : engine + "-acp",
+        args: engine === "acp-antigravity-acp" ? ["acp"] : [],
         enabled: false,
         ...(engine === "acp-codefree-o" ? { env: codefreeEnv } : {}),
         ...(engine === "acp-opencode" && openCodeConfig

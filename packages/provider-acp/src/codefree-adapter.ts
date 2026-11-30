@@ -105,6 +105,7 @@ export async function startCodefreeAdapter(
     cwd: string;
     server: CodefreeServer;
     configOptions: Option[];
+    approvalChange: AbortController;
     models: Awaited<ReturnType<typeof configuration>>["models"];
     commands: ReturnType<typeof commandList>;
   }
@@ -198,7 +199,14 @@ export async function startCodefreeAdapter(
       }
       await release(record.id);
       const commands = commandsFor(backend, cwd);
-      const current: Session = { cwd, configOptions, models, server: backend, commands };
+      const current: Session = {
+        cwd,
+        configOptions,
+        approvalChange: new AbortController(),
+        models,
+        server: backend,
+        commands,
+      };
       variantOptions(current, record.model?.variant);
       sessions.set(record.id, current);
       void commands
@@ -261,7 +269,11 @@ export async function startCodefreeAdapter(
       const saved = (await response.json()) as NativeSession;
       if (codefreeApprovalOption(saved).currentValue !== value)
         throw new Error("CodeFree O 未保存会话审批策略");
+      const previous = state.approvalChange;
+      state.approvalChange = new AbortController();
       option.currentValue = value;
+      // 持久化确认后再唤醒本会话的待审批请求，使当前回合按新值继续执行。
+      previous.abort();
       return { configOptions };
     }
     const model =
@@ -372,8 +384,10 @@ export async function startCodefreeAdapter(
     })
     .onRequest(methods.prompt, async ({ params, client }) => {
       if (turns.has(params.sessionId)) throw new Error("CodeFree O 会话正在执行");
-      const { cwd, configOptions } = session(params.sessionId);
-      const value = (id: string) => configOptions.find((o) => o.id === id)?.currentValue ?? "";
+      const state = session(params.sessionId);
+      const { cwd } = state;
+      const value = (id: string) =>
+        state.configOptions.find((o) => o.id === id)?.currentValue ?? "";
       const turn = { admitted: false, cancel: new AbortController() };
       turns.set(params.sessionId, turn);
       try {
@@ -391,7 +405,10 @@ export async function startCodefreeAdapter(
           compaction,
           formElicitation,
           notices,
-          codefreeApprovalPolicy(value(codefreeApprovalId)),
+          () => ({
+            policy: codefreeApprovalPolicy(value(codefreeApprovalId)),
+            changed: state.approvalChange.signal,
+          }),
         );
       } finally {
         turns.delete(params.sessionId);
