@@ -87,6 +87,7 @@ it("公布审批策略，按会话保存和恢复，并只回应当前回合的�
     expect(json).toHaveBeenCalledWith("/permission/ask/reply", cwd, { reply: "always" });
     const policies = [
       ["auto", "once"],
+      ["never", "once"],
       ["reject", "reject"],
     ] as const;
     for (const [policy, reply] of policies) {

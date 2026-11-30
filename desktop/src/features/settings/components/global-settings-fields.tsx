@@ -61,17 +61,19 @@ export function SettingsField({
   description,
   expandControl = false,
   label,
+  wideControl = false,
 }: Readonly<{
   alignStart?: boolean;
   children: ReactNode;
   description?: string;
   expandControl?: boolean;
   label: string;
+  wideControl?: boolean;
 }>) {
-  // 多按钮字段按标签实际宽度分配空间，让操作区使用剩余宽度，不受默认 22rem 上限限制。
+  // 默认配置的下拉框共用宽列，字段说明只影响文字区高度；窄屏上下排列。
   const columns = expandControl
     ? "grid-cols-[auto_minmax(0,1fr)]"
-    : description === undefined
+    : wideControl || description === undefined
       ? "sm:grid-cols-[minmax(9rem,1fr)_minmax(0,22rem)]"
       : "grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)]";
   return (

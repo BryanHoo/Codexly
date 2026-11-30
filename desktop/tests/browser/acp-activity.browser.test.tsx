@@ -17,12 +17,12 @@ it("回执不展示发送提示，后台工作由上下文区域展示", async (
   await expect.element(screen.getByText("等待操作")).toBeVisible();
 });
 
-it("任务失败后不继续显示旧的 ACP 前台运行状态", async () => {
+it("没有活动回合时也不显示输入框上方的任务运行标签", async () => {
   const session: AcpSessionState = {
     availableCommands: [], configOptions: [], foreground: "running",
   };
   const screen = await render(<AcpActivity language="zh-CN" session={session} />);
-  await expect.element(screen.getByText("任务正在运行")).toBeVisible();
+  await expect.element(screen.getByText("任务正在运行")).not.toBeInTheDocument();
   await screen.rerender(<AcpActivity language="zh-CN" session={session} taskFailed />);
   await expect.element(screen.getByText("任务正在运行")).not.toBeInTheDocument();
 });

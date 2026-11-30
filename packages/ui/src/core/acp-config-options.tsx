@@ -10,6 +10,7 @@ import { Checkbox } from "./checkbox.js";
 interface FieldProps {
   label: string;
   description?: string;
+  wideControl?: boolean;
   children: ReactNode;
 }
 export interface AcpConfigOptionsProps {
@@ -51,7 +52,12 @@ export const AcpConfigOptions = memo(function AcpConfigOptions({
               ? name
               : acpConfigLabel(name, language);
         const field = (
-          <Field key={option.id} label={label} {...(description ? { description } : {})}>
+          <Field
+            key={option.id}
+            label={label}
+            {...(description ? { description } : {})}
+            {...(settingsControls && option.type === "select" ? { wideControl: true } : {})}
+          >
             <div
               className={option.type === "boolean" ? "flex justify-end" : "w-full max-w-[22rem]"}
               onBlur={(event) => {

@@ -40,11 +40,7 @@ export const AcpActivity = memo(function AcpActivity({
         ? zh
           ? "任务状态待确认"
           : "Task status unconfirmed"
-        : foreground === "running" && !turnId
-          ? zh
-            ? "任务正在运行"
-            : "Task running"
-          : undefined;
+        : undefined;
   if (!status) return null;
   return (
     <aside className="text-muted-foreground mx-auto mb-1 w-full max-w-3xl px-4 text-xs">

@@ -6,6 +6,7 @@ const metadataKey = "codexly.acp.approvalPolicy";
 const approvalChoices = [
   { value: "ask", name: "逐次审批" },
   { value: "auto", name: "自动批准待审批操作" },
+  { value: "never", name: "无需审批" },
   { value: "reject", name: "拒绝待审批操作" },
 ] as const;
 export type CodefreeApprovalPolicy = (typeof approvalChoices)[number]["value"];
@@ -28,7 +29,7 @@ export function codefreeApprovalMetadata(session: NativeSession, value: string) 
 }
 
 export function codefreeApprovalPolicy(value: unknown): CodefreeApprovalPolicy {
-  return value === "auto" || value === "reject" ? value : "ask";
+  return value === "auto" || value === "never" || value === "reject" ? value : "ask";
 }
 
 export interface CodefreePermissionRequest {
@@ -51,7 +52,7 @@ export async function codefreePermissionReply(
 ): Promise<"once" | "always" | "reject"> {
   const cancelled = () => signal.aborted;
   if (cancelled() || policy === "reject") return "reject";
-  if (policy === "auto") return "once";
+  if (policy === "auto" || policy === "never") return "once";
   const canRemember = !!request.always?.length;
   const decision = await client
     .request(

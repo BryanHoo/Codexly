@@ -65,11 +65,13 @@ export function useAcpSession({
   deferConfiguration?: boolean;
 }>) {
   const queryCache = useContext(QueryClientContext);
+  // CodeFree O 的模型和审批策略随原生会话保存。打开旧任务时先恢复，选择后立即写入。
+  const defer = deferConfiguration && engine !== "acp-codefree-o";
   const scope = useMemo(
     () => ({
       binding: undefined as ReturnType<typeof bindAcpSessionState> | undefined,
     }),
-    [client, engine, projectId, taskId, source, deferConfiguration],
+    [client, engine, projectId, taskId, source, defer],
   );
   const [state, setState] = useState<{ scope: object; view: AcpSessionView }>();
   useEffect(() => {
@@ -77,7 +79,7 @@ export function useAcpSession({
     const binding = bindAcpSessionState({
       projectId,
       taskId,
-      deferConfiguration,
+      deferConfiguration: defer,
       prepareOverrides: (view, id, value) => {
         const cached = readCachedAcpPreview(queryCache, engine);
         const options = view.session?.configOptions ?? cached?.configOptions ?? [];
@@ -103,7 +105,7 @@ export function useAcpSession({
       scope.binding = undefined;
       binding.dispose();
     };
-  }, [client, engine, projectId, taskId, source, scope, deferConfiguration, queryCache]);
+  }, [client, engine, projectId, taskId, source, scope, defer, queryCache]);
   const setConfig = useCallback(
     (id: string, value: string | boolean) =>
       scope.binding?.setConfig(id, value) ?? Promise.resolve(false),
@@ -120,7 +122,7 @@ export function useAcpSession({
   return { ...(state?.scope === scope ? state.view : pendingView), setConfig, runConfigured };
 }
 
-/** 已有聊天先使用会话事件；启动阶段尚无事件时用 Agent 缓存填充控件。 */
+/** CodeFree O 历史会话加载时只展示真实会话配置，避免将全局模型误显示为当前模型。 */
 export function useAcpSessionConfigOptions(engine: AgentEngine, view: AcpSessionView) {
   const catalog = useAcpPreviewCatalog();
   const cache = useContext(QueryClientContext);
@@ -129,7 +131,7 @@ export function useAcpSessionConfigOptions(engine: AgentEngine, view: AcpSession
   useEffect(() => {
     if (cache && live) rememberAcpModelOptions(cache, engine, live);
   }, [cache, engine, live]);
-  const options = view.session?.configOptions ?? cached?.configOptions;
+  const options = live ?? (engine === "acp-codefree-o" ? undefined : cached?.configOptions);
   return useMemo(() => {
     const values = { ...view.displayedOverrides, ...view.overrides };
     return view.overrides || view.displayedOverrides
