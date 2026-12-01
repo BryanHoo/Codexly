@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { answerCodefreeQuestion, type CodefreeQuestion } from "./codefree-interaction.js";
 import type { CodefreeServer } from "./codefree-server.js";
+import { codefreeFileChange, type CodefreeFileState } from "./codefree-file-changes.js";
 
 interface NativePart {
   id: string;
@@ -22,11 +23,8 @@ interface NativePart {
   filename?: string;
   callID: string;
   tool: string;
-  state: {
-    status: string;
+  state: CodefreeFileState & {
     title?: string;
-    input?: Record<string, unknown>;
-    metadata?: { filediff?: { file: string; before: string; after: string } };
     output?: string;
     error?: string;
   };
@@ -42,6 +40,7 @@ export interface NativeMessage {
 }
 type Client = acp.AgentRequestContext<acp.PromptRequest>["client"];
 type Notify = (update: acp.SessionUpdate) => Promise<void>;
+
 /** 增量与最终快照可能交错；按原生 part 记录已转发长度，避免结尾重复，也保留纯快照输出。 */
 export class CodefreeOutput {
   private readonly parts = new Map<string, { type: string; length: number; messageId: string }>();
@@ -116,22 +115,13 @@ export class CodefreeOutput {
         task: "think",
       };
       const file = state.input?.["filePath"] ?? state.input?.["path"];
-      const diff = state.metadata?.filediff;
+      const change = codefreeFileChange(part.tool, state, this.cwd);
       const text = state.output ?? state.error;
       const call: acp.ToolCall = {
         kind: kind[part.tool] ?? "other",
         ...(typeof file === "string" ? { locations: [{ path: resolve(this.cwd, file) }] } : {}),
-        ...(diff && typeof diff.file === "string" && typeof diff.after === "string"
-          ? {
-              content: [
-                {
-                  type: "diff" as const,
-                  path: resolve(this.cwd, diff.file),
-                  oldText: diff.before,
-                  newText: diff.after,
-                },
-              ],
-            }
+        ...(change
+          ? { content: [change] }
           : text
             ? { content: [{ type: "content" as const, content: { type: "text" as const, text } }] }
             : {}),
