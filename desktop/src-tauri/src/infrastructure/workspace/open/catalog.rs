@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::OpenApp;
+use super::{DetectedOpenApp, OpenApp};
 
 #[derive(Clone, Debug)]
 pub(super) struct AppCandidate {
@@ -312,17 +312,21 @@ pub(super) fn detect_apps_with(
     catalog: &[AppCandidate],
     mut find_in_path: impl FnMut(&str) -> Option<PathBuf>,
     mut exists: impl FnMut(&Path) -> bool,
-) -> Vec<OpenApp> {
+) -> Vec<DetectedOpenApp> {
     catalog
         .iter()
         .filter_map(|candidate| {
-            resolve_candidate_with(candidate, &mut find_in_path, &mut exists).map(|_| candidate.app)
+            let path = resolve_candidate_with(candidate, &mut find_in_path, &mut exists)?;
+            Some(DetectedOpenApp {
+                app: candidate.app,
+                path: (candidate.app.kind != "system-default").then_some(path),
+            })
         })
         .collect()
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub(super) fn installed_apps(platform: &str) -> Vec<OpenApp> {
+pub(super) fn installed_apps(platform: &str) -> Vec<DetectedOpenApp> {
     let catalog = catalog_for(platform, &AppRoots::from_environment());
     let path_directories = path_directories();
     detect_apps_with(

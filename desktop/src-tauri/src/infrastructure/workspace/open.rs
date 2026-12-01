@@ -1,4 +1,7 @@
-use std::path::Path;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use serde::Serialize;
 use tokio::process::Command;
@@ -7,6 +10,7 @@ use super::path_guard::WorkspaceError;
 
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 mod catalog;
+mod icons;
 
 #[cfg(test)]
 #[path = "open/tests.rs"]
@@ -40,6 +44,37 @@ pub struct OpenApp {
     pub id: &'static str,
     pub kind: &'static str,
     pub name: &'static str,
+}
+
+pub struct DetectedOpenApp {
+    app: OpenApp,
+    path: Option<PathBuf>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenAppCapability {
+    #[serde(flatten)]
+    app: OpenApp,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon_data_url: Option<String>,
+}
+
+pub async fn platform_apps() -> (&'static str, Vec<OpenAppCapability>) {
+    let (platform, detected) = detect_platform_apps();
+    let paths: BTreeMap<_, _> = detected
+        .iter()
+        .filter_map(|entry| Some((entry.app.id, entry.path.as_ref()?.to_str()?.to_owned())))
+        .collect();
+    let icons = icons::load(platform, paths).await;
+    let apps = detected
+        .into_iter()
+        .map(|entry| OpenAppCapability {
+            app: entry.app,
+            icon_data_url: icons.get(entry.app.id).cloned(),
+        })
+        .collect();
+    (platform, apps)
 }
 
 #[cfg(target_os = "macos")]
@@ -136,7 +171,7 @@ const MAC_APPS: [MacApp; 9] = [
 ];
 
 #[cfg(target_os = "macos")]
-pub fn platform_apps() -> (&'static str, Vec<OpenApp>) {
+fn detect_platform_apps() -> (&'static str, Vec<DetectedOpenApp>) {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     (
         "darwin",
@@ -145,30 +180,41 @@ pub fn platform_apps() -> (&'static str, Vec<OpenApp>) {
 }
 
 #[cfg(target_os = "linux")]
-pub fn platform_apps() -> (&'static str, Vec<OpenApp>) {
+fn detect_platform_apps() -> (&'static str, Vec<DetectedOpenApp>) {
     ("linux", catalog::installed_apps("linux"))
 }
 
 #[cfg(target_os = "windows")]
-pub fn platform_apps() -> (&'static str, Vec<OpenApp>) {
+fn detect_platform_apps() -> (&'static str, Vec<DetectedOpenApp>) {
     ("win32", catalog::installed_apps("windows"))
 }
 
 #[cfg(target_os = "macos")]
-fn macos_apps_for_paths(home: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Vec<OpenApp> {
-    let mut apps = vec![OpenApp {
-        id: "system-default",
-        kind: "system-default",
-        name: "默认应用",
+fn macos_apps_for_paths(
+    home: Option<&Path>,
+    exists: impl Fn(&Path) -> bool,
+) -> Vec<DetectedOpenApp> {
+    let mut apps = vec![DetectedOpenApp {
+        app: OpenApp {
+            id: "system-default",
+            kind: "system-default",
+            name: "默认应用",
+        },
+        path: None,
     }];
     apps.extend(MAC_APPS.into_iter().filter_map(|candidate| {
-        let global = exists(Path::new(candidate.bundle_path));
-        let user = home.is_some_and(|home| {
-            Path::new(candidate.bundle_path)
-                .file_name()
-                .is_some_and(|name| exists(&home.join("Applications").join(name)))
-        });
-        (global || user).then_some(candidate.app)
+        let global = Path::new(candidate.bundle_path);
+        // 记录探测到的实际包路径，用户应用目录中的安装也能读取图标。
+        let path = if exists(global) {
+            global.to_path_buf()
+        } else {
+            let user = home?.join("Applications").join(global.file_name()?);
+            exists(&user).then_some(user)?
+        };
+        Some(DetectedOpenApp {
+            app: candidate.app,
+            path: Some(path),
+        })
     }));
     apps
 }
@@ -230,7 +276,7 @@ mod tests {
         let apps = macos_apps_for_paths(None, |path| {
             path.to_str().is_some_and(|path| installed.contains(path))
         });
-        let ids: Vec<_> = apps.iter().map(|app| app.id).collect();
+        let ids: Vec<_> = apps.iter().map(|entry| entry.app.id).collect();
 
         assert!(ids.contains(&"zed"));
         assert!(ids.contains(&"ghostty"));

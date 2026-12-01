@@ -7,6 +7,30 @@ import { describe, expect, it, vi } from "vitest";
 import { createDisabledProjectOpenService, createProjectOpenService } from "./project-open.js";
 
 describe("createProjectOpenService", () => {
+  it("按实际安装路径批量读取图标并在项目之间复用，默认关联保留无图标", async () => {
+    const path = "/Users/test/Applications/Zed.app";
+    const icon = "data:image/png;base64,aWNvbg==";
+    const loadAppIcons = vi.fn(() => Promise.resolve(new Map([["zed", icon]])));
+    const service = createProjectOpenService({
+      environment: { HOME: "/Users/test" },
+      loadAppIcons,
+      pathExists: (candidate) =>
+        Promise.resolve(candidate === "/usr/bin/open" || candidate === path),
+      platform: "darwin",
+    });
+
+    const results = await Promise.all([service.getCapabilities(), service.getCapabilities()]);
+
+    expect(loadAppIcons).toHaveBeenCalledExactlyOnceWith("darwin", {
+      zed: path,
+      finder: "/System/Library/CoreServices/Finder.app",
+    });
+    expect(results[0].apps.find((app) => app.id === "zed")?.iconDataUrl).toBe(icon);
+    expect(results[1].apps.find((app) => app.id === "system-default")).not.toHaveProperty(
+      "iconDataUrl",
+    );
+  });
+
   it("opens CMD in a visible detached console without interpreting the directory as a command", async () => {
     const executable = "C:\\Windows\\System32\\cmd.exe";
     const root = "C:\\workspace\\CMD space & \u6587\u4ef6";

@@ -53,7 +53,7 @@ fn windows_apps_should_be_detected_from_standard_install_directories() {
         PathBuf::from("/program-files/Android/Android Studio/bin/studio64.exe"),
     ]);
     let apps = detect_apps_with(&catalog, |_| None, |path| installed.contains(path));
-    let ids: HashSet<_> = apps.into_iter().map(|app| app.id).collect();
+    let ids: HashSet<_> = apps.into_iter().map(|entry| entry.app.id).collect();
 
     assert!(ids.contains("zed"));
     assert!(ids.contains("windsurf"));
@@ -75,7 +75,7 @@ fn ubuntu_apps_should_be_detected_from_standard_install_directories() {
         PathBuf::from("/opt/android-studio/bin/studio.sh"),
     ]);
     let apps = detect_apps_with(&catalog, |_| None, |path| installed.contains(path));
-    let ids: HashSet<_> = apps.into_iter().map(|app| app.id).collect();
+    let ids: HashSet<_> = apps.into_iter().map(|entry| entry.app.id).collect();
 
     for app_id in [
         "ghostty",

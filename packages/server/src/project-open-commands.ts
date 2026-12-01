@@ -11,6 +11,7 @@ export type ProjectOpenCommand = Readonly<{
   app: ProjectOpenApp;
   args: (target: ProjectOpenTarget) => readonly string[];
   file: string;
+  iconPath: string;
   observeEarlyExit: boolean;
   targetTypes: readonly ProjectOpenTarget["type"][];
 }>;
@@ -25,6 +26,7 @@ export type ProjectOpenTarget = Readonly<{
 export type ProjectOpenCommandMap = Map<ProjectOpenAppId, ProjectOpenCommand>;
 
 type ProjectOpenCommandOptions = Readonly<{
+  iconPath?: string;
   observeEarlyExit?: boolean;
   targetTypes?: readonly ProjectOpenTarget["type"][];
 }>;
@@ -91,6 +93,7 @@ function addCommand(
       app,
       args,
       file,
+      iconPath: options.iconPath ?? file,
       observeEarlyExit: options.observeEarlyExit ?? true,
       targetTypes: options.targetTypes ?? ["directory", "file"],
     });
@@ -117,11 +120,15 @@ export async function resolveMacCommands(
   const resolveApp = (name: string) => firstExisting(macAppCandidates(home, name), pathExists);
   const addMacApp = async (id: ProjectOpenAppId, name: string, kind: ProjectOpenAppKind) => {
     const appPath = await resolveApp(name);
-    addCommand(commands, { id, kind, name }, appPath === undefined ? undefined : open, (target) => [
-      "-a",
-      name,
-      kind === "terminal" ? target.directoryPath : target.absolutePath,
-    ]);
+    if (appPath === undefined) return;
+    // macOS 启动器是 open，图标应从探测到的应用包读取。
+    addCommand(
+      commands,
+      { id, kind, name },
+      open,
+      (target) => ["-a", name, kind === "terminal" ? target.directoryPath : target.absolutePath],
+      { iconPath: appPath },
+    );
   };
 
   // 顺序与官方 App 的打开菜单一致，开发工具优先，系统位置与终端随后。
@@ -135,19 +142,26 @@ export async function resolveMacCommands(
     (target) => [target.absolutePath],
     { targetTypes: ["file"] },
   );
-  addCommand(commands, { id: "finder", kind: "file-manager", name: "Finder" }, open, (target) =>
-    target.type === "file" ? ["-R", target.absolutePath] : [target.absolutePath],
+  addCommand(
+    commands,
+    { id: "finder", kind: "file-manager", name: "Finder" },
+    open,
+    (target) => (target.type === "file" ? ["-R", target.absolutePath] : [target.absolutePath]),
+    { iconPath: "/System/Library/CoreServices/Finder.app" },
   );
   const terminalPath = await firstExisting(
     ["/System/Applications/Utilities/Terminal.app", "/Applications/Utilities/Terminal.app"],
     pathExists,
   );
-  addCommand(
-    commands,
-    { id: "terminal", kind: "terminal", name: "Terminal" },
-    terminalPath === undefined ? undefined : open,
-    (target) => ["-a", "Terminal", target.directoryPath],
-  );
+  if (terminalPath !== undefined) {
+    addCommand(
+      commands,
+      { id: "terminal", kind: "terminal", name: "Terminal" },
+      open,
+      (target) => ["-a", "Terminal", target.directoryPath],
+      { iconPath: terminalPath },
+    );
+  }
   await addMacApp("ghostty", "Ghostty", "terminal");
   await addMacApp("xcode", "Xcode", "editor");
   await addMacApp("android-studio", "Android Studio", "editor");

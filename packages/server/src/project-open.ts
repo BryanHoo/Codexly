@@ -29,6 +29,7 @@ import {
   resolveWindowsCommands,
   type ProjectOpenTarget,
 } from "./project-open-commands.js";
+import { loadProjectOpenIcons } from "./project-open-icons.js";
 
 export interface ProjectOpenService {
   getCapabilities: () => Promise<ProjectOpenCapabilitiesResponse>;
@@ -42,6 +43,7 @@ export interface ProjectOpenService {
 export interface CreateProjectOpenServiceOptions {
   environment?: NodeJS.ProcessEnv;
   launchConfirmationMs?: number;
+  loadAppIcons?: typeof loadProjectOpenIcons;
   pathExists?: (path: string) => Promise<boolean>;
   platform?: ProjectOpenPlatform;
   spawnDetached?: SpawnDetached;
@@ -232,6 +234,8 @@ export function createProjectOpenService(
   const platform = options.platform ?? (process.platform as ProjectOpenPlatform);
   const environment = options.environment ?? process.env;
   const pathExists = options.pathExists ?? defaultPathExists;
+  const loadAppIcons =
+    options.loadAppIcons ?? (options.pathExists === undefined ? loadProjectOpenIcons : undefined);
   // 生产保持短确认窗；测试和慢速宿主可延长观察时间，避免把迟到的失败退出判为成功。
   const launchConfirmationMs = options.launchConfirmationMs ?? DEFAULT_LAUNCH_CONFIRMATION_MS;
   const spawnDetached =
@@ -250,10 +254,37 @@ export function createProjectOpenService(
     }
   };
 
+  let cachedIcons:
+    | Readonly<{
+        key: string;
+        expires: number;
+        icons: ReturnType<typeof loadProjectOpenIcons>;
+      }>
+    | undefined;
+
   return {
     async getCapabilities() {
       const commands = await resolveCommands();
-      return { apps: [...commands.values()].map((command) => command.app), platform };
+      const paths = Object.fromEntries(
+        [...commands.values()]
+          .filter(({ app }) => app.kind !== "system-default")
+          .map(({ app, iconPath }) => [app.id, iconPath]),
+      );
+      const key = JSON.stringify(paths);
+      // 不同项目共享宿主应用。按本次探测到的路径合并并发读取，安装变动时重新加载。
+      if (cachedIcons?.key !== key || cachedIcons.expires <= Date.now()) {
+        cachedIcons = {
+          key,
+          expires: Date.now() + 60_000,
+          icons: loadAppIcons?.(platform, paths) ?? Promise.resolve(new Map()),
+        };
+      }
+      const icons = await cachedIcons.icons;
+      const apps = [...commands.values()].map(({ app }) => {
+        const iconDataUrl = icons.get(app.id);
+        return iconDataUrl === undefined ? app : { ...app, iconDataUrl };
+      });
+      return { apps, platform };
     },
     async open(projectRoot, appId, projectRelativePath) {
       const command = (await resolveCommands()).get(appId);

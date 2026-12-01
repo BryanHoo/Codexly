@@ -119,87 +119,83 @@ describe("async question API", () => {
       }
     },
   );
-  // 重启用例会创建两套真实服务与 SQLite Worker，为 Windows CI 的启动与磁盘 I/O 留出预算。
-  it(
-    "answers with one server-side steer and replays the accepted response after restart",
-    { timeout: 15_000 },
-    async () => {
-      const first = await setup();
-      const listed = await first.app.inject({ method: "GET", url });
-      expect(listed.statusCode, listed.body).toBe(200);
-      const id = questionId(listed);
-      const request = {
-        method: "POST" as const,
-        url: `${url}/${id}/answer`,
-        headers: { "idempotency-key": "answer" },
-        payload: { answers: ["整个项目"] },
-      };
-      const results = await Promise.all([first.app.inject(request), first.app.inject(request)]);
-      expect(results[0].statusCode, results[0].body).toBe(200);
-      expect(results[0].json()).toMatchObject({ questions: { data: [] } });
-      expect(first.steerTurn).toHaveBeenCalledOnce();
-      expect(first.steerTurn).toHaveBeenCalledWith("task-1", expect.any(String), {
+  // 两次真实 SQLite Worker 启动共用仓库的集成测试时限，涵盖并发下的冷启动与写入。
+  it("answers with one server-side steer and replays the accepted response after restart", async () => {
+    const first = await setup();
+    const listed = await first.app.inject({ method: "GET", url });
+    expect(listed.statusCode, listed.body).toBe(200);
+    const id = questionId(listed);
+    const request = {
+      method: "POST" as const,
+      url: `${url}/${id}/answer`,
+      headers: { "idempotency-key": "answer" },
+      payload: { answers: ["整个项目"] },
+    };
+    const results = await Promise.all([first.app.inject(request), first.app.inject(request)]);
+    expect(results[0].statusCode, results[0].body).toBe(200);
+    expect(results[0].json()).toMatchObject({ questions: { data: [] } });
+    expect(first.steerTurn).toHaveBeenCalledOnce();
+    expect(first.steerTurn).toHaveBeenCalledWith("task-1", expect.any(String), {
+      text: "范围\n整个项目",
+      skills: [],
+      images: [],
+      files: [],
+      textAttachments: [],
+    });
+    expect(first.startTurn).not.toHaveBeenCalled();
+    await first.app.close();
+    await first.repository.close();
+    const second = await createHarness({
+      asyncQuestionRepository: await openRepository(first.root),
+    });
+    second.readTask.mockResolvedValue(source);
+    expect((await second.app.inject(request)).json()).toEqual(results[0].json());
+    expect(second.steerTurn).not.toHaveBeenCalled();
+    expect((await second.app.inject({ method: "GET", url })).json()).toEqual({ data: [] });
+    const refreshedTask = await second.app.inject({
+      method: "GET",
+      url: "/v1/projects/codexly/tasks/task-1",
+    });
+    expect(refreshedTask.statusCode, refreshedTask.body).toBe(200);
+    expect(
+      refreshedTask
+        .json<{ snapshot: typeof source }>()
+        .snapshot.turns[0]?.items.map((item) => [
+          item.type,
+          "role" in item ? item.role : null,
+          "text" in item ? item.text : null,
+        ]),
+    ).toContainEqual(["message", "user", "范围\n整个项目"]);
+    // 刷新恢复的回答随后进入原生历史时，HTTP 响应须保留补位 ID 的接管关系。
+    const persistedId = results[0].json<{ messageId: string }>().messageId;
+    second.readTask.mockResolvedValue({
+      ...source,
+      turns: source.turns.map((turn) => ({
+        ...turn,
+        items: [
+          question,
+          { id: "native-answer", type: "message", role: "user", text: "范围\n整个项目" },
+        ],
+      })),
+    });
+    const nativeTask = await second.app.inject({
+      method: "GET",
+      url: "/v1/projects/codexly/tasks/task-1",
+    });
+    expect(nativeTask.statusCode, nativeTask.body).toBe(200);
+    expect(
+      nativeTask.json<{ snapshot: { turns: { items: unknown[] }[] } }>().snapshot.turns[0]?.items,
+    ).toEqual([
+      question,
+      {
+        id: "native-answer",
+        type: "message",
+        role: "user",
         text: "范围\n整个项目",
-        skills: [],
-        images: [],
-        files: [],
-        textAttachments: [],
-      });
-      expect(first.startTurn).not.toHaveBeenCalled();
-      await first.app.close();
-      await first.repository.close();
-      const second = await createHarness({
-        asyncQuestionRepository: await openRepository(first.root),
-      });
-      second.readTask.mockResolvedValue(source);
-      expect((await second.app.inject(request)).json()).toEqual(results[0].json());
-      expect(second.steerTurn).not.toHaveBeenCalled();
-      expect((await second.app.inject({ method: "GET", url })).json()).toEqual({ data: [] });
-      const refreshedTask = await second.app.inject({
-        method: "GET",
-        url: "/v1/projects/codexly/tasks/task-1",
-      });
-      expect(refreshedTask.statusCode, refreshedTask.body).toBe(200);
-      expect(
-        refreshedTask
-          .json<{ snapshot: typeof source }>()
-          .snapshot.turns[0]?.items.map((item) => [
-            item.type,
-            "role" in item ? item.role : null,
-            "text" in item ? item.text : null,
-          ]),
-      ).toContainEqual(["message", "user", "范围\n整个项目"]);
-      // 刷新恢复的回答随后进入原生历史时，HTTP 响应须保留补位 ID 的接管关系。
-      const persistedId = results[0].json<{ messageId: string }>().messageId;
-      second.readTask.mockResolvedValue({
-        ...source,
-        turns: source.turns.map((turn) => ({
-          ...turn,
-          items: [
-            question,
-            { id: "native-answer", type: "message", role: "user", text: "范围\n整个项目" },
-          ],
-        })),
-      });
-      const nativeTask = await second.app.inject({
-        method: "GET",
-        url: "/v1/projects/codexly/tasks/task-1",
-      });
-      expect(nativeTask.statusCode, nativeTask.body).toBe(200);
-      expect(
-        nativeTask.json<{ snapshot: { turns: { items: unknown[] }[] } }>().snapshot.turns[0]?.items,
-      ).toEqual([
-        question,
-        {
-          id: "native-answer",
-          type: "message",
-          role: "user",
-          text: "范围\n整个项目",
-          identityAliases: [persistedId],
-        },
-      ]);
-    },
-  );
+        identityAliases: [persistedId],
+      },
+    ]);
+  });
   it("starts an idle task using persisted settings and rejects incomplete answers", async () => {
     const { app, readTask, startTurn, steerTurn, readTaskSettings } = await setup();
     readTaskSettings.mockResolvedValue(turnOptions);

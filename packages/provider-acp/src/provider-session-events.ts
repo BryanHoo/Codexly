@@ -10,6 +10,7 @@ import type { AcpEventProjection } from "./event-projection.js";
 import type { AcpReplay } from "./replay.js";
 import type { AcpSubagentBackground } from "./subagent-background.js";
 import type { AcpSubagentSessions } from "./subagent-sessions.js";
+import { codexHistoryImageBlocks } from "./codex-history-images.js";
 
 /** 使用有界会话映射定位任务，流式增量无需复制任务列表。 */
 export function taskForAcpSession(sessions: ReadonlyMap<string, string>, sessionId: string) {
@@ -51,6 +52,19 @@ export async function routeAcpUpdate(
     return;
   }
   if (historical || replay) {
+    if (
+      replay &&
+      !child &&
+      update.sessionUpdate === "user_message_chunk" &&
+      update.content.type === "text"
+    ) {
+      const blocks = codexHistoryImageBlocks(update.content.text);
+      if (blocks) {
+        // 保留原生消息 ID，图片交由 ACP 附件投影保存，正文预算只计算可见文字。
+        for (const content of blocks) await replay.update({ ...update, content });
+        return;
+      }
+    }
     await replay?.update(update, child?.item);
     return;
   }

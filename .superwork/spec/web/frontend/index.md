@@ -45,6 +45,7 @@ Web 包没有独立 `test` 脚本；测试入口在根 `package.json`，不要�
 ## 聊天快捷打开
 
 - 聊天与项目共用标题栏的宿主应用快捷打开菜单，窄窗口保留图标入口；无宿主能力的 LAN 模式继续隐藏。聊天必须启用现有能力查询，优先打开草稿选定目录或任务实际工作目录，缺省由服务端独立作用域解析。
+- Web 与桌面从宿主应用能力响应读取可选的内联图标，顶部按钮、下拉与文件右键菜单共用 [应用图标组件](../../../../packages/ui/src/core/project-open-app-icon.tsx)。系统默认关联、缺少图标和解码失败沿用类型图标。宿主批量读取并缓存图标，能力响应仅包含图像数据。
 - 回归入口：`workbench-shell-header.test.tsx`、桌面跨端 `tests/browser/chat-quick-open.browser.test.tsx`（Chromium / WebKit、360px / 1440px、默认应用和菜单选择）。
 
 ## 独立文件差异展示

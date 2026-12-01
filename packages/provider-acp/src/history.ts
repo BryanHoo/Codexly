@@ -7,6 +7,7 @@ import { constants, createReadStream } from "node:fs";
 import { renameStorageFile } from "@codexly/core/task-attachments";
 import { decodeHistoryEntry, replayFingerprint, type AcpHistoryEntry } from "./replay-anchor.js";
 import { AcpHistoryCache, ACP_HISTORY_CACHE_BYTES } from "./history-cache.js";
+import { CodexHistoryImageRepair } from "./codex-history-images.js";
 
 const TURN_BYTES = 2 * 1024 * 1024;
 const PAGE_BYTES = 4 * 1024 * 1024;
@@ -89,12 +90,14 @@ function validHead(value: unknown): value is Head {
 /** 只保存应用投影，模型上下文仍由 ACP agent 的 sessionId 恢复；读取量不随总历史增长。 */
 export class AcpHistory {
   readonly cache: AcpHistoryCache;
+  readonly #imageRepair: CodexHistoryImageRepair;
   constructor(
     readonly directory: string,
     readonly leases?: AcpStorageLeases,
     cacheBytes = ACP_HISTORY_CACHE_BYTES,
   ) {
     this.cache = new AcpHistoryCache(directory, leases, cacheBytes);
+    this.#imageRepair = new CodexHistoryImageRepair(this.cache);
   }
   #key(task: string): string {
     return createHash("sha256").update(task).digest("hex");
@@ -396,7 +399,9 @@ export class AcpHistory {
           if (end - start > TURN_BYTES)
             throw new AcpHistoryCorruptionError("ACP 单回合历史超过存储预算");
           try {
-            yield decodeEntry(data.subarray(start, end).toString("utf8"));
+            const entry = decodeEntry(data.subarray(start, end).toString("utf8"));
+            const turn = this.#imageRepair.read(task, head.generation, entry.turn);
+            yield turn === entry.turn ? entry : { ...entry, turn: await turn };
           } catch (error) {
             if (!reconciling || !(error instanceof AcpHistoryCorruptionError)) throw error;
           }
@@ -465,10 +470,9 @@ export class AcpHistory {
           if (cursor) throw new Error("ACP 历史游标不是记录边界");
           throw new AcpHistoryCorruptionError("ACP 历史记录不完整");
         }
-        rows.push({
-          offset: start + position,
-          turn: decodeEntry(data.subarray(position, newline).toString("utf8")).turn,
-        });
+        const decoded = decodeEntry(data.subarray(position, newline).toString("utf8")).turn;
+        const turn = this.#imageRepair.read(task, head.generation, decoded);
+        rows.push({ offset: start + position, turn: turn instanceof Promise ? await turn : turn });
         position = newline + 1;
       }
       const before = rows[0]?.offset ?? 0;

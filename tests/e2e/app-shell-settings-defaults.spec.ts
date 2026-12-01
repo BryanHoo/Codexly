@@ -58,6 +58,19 @@ test("uses global defaults throughout a new task composer", async ({ page }) => 
 });
 
 test("opens the project from the center toolbar quick action", async ({ page }) => {
+  const iconDataUrl =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  await page.route("**/v1/projects/codexly/open-capabilities", async (route) => {
+    await route.fulfill({
+      json: {
+        apps: [
+          { id: "zed", kind: "editor", name: "Zed", iconDataUrl },
+          { id: "finder", kind: "file-manager", name: "Finder", iconDataUrl },
+        ],
+        platform: "darwin",
+      },
+    });
+  });
   const openRequests: Record<string, unknown>[] = [];
   await page.route("**/v1/projects/codexly/open?*", async (route) => {
     openRequests.push(parseRequestRecord(route.request().postData()));
@@ -70,7 +83,9 @@ test("opens the project from the center toolbar quick action", async ({ page }) 
   const quickOpenMenuButton = mainHeader.getByRole("button", { name: "选择打开方式" });
   await expect(quickOpenButton).toBeVisible();
   await expect(quickOpenButton).toHaveCSS("height", "24px");
-  await expect(quickOpenButton.locator("svg")).toHaveCSS("width", "14px");
+  const quickOpenIcon = quickOpenButton.locator("img");
+  await expect(quickOpenIcon).toHaveAttribute("src", iconDataUrl);
+  await expect(quickOpenIcon).toHaveCSS("width", "14px");
   await expect(quickOpenMenuButton).toHaveCSS("height", "24px");
   await expect(quickOpenMenuButton).toHaveCSS("width", "24px");
   await quickOpenButton.click();
@@ -81,8 +96,9 @@ test("opens the project from the center toolbar quick action", async ({ page }) 
   const openMenu = page.getByRole("menu", { name: "选择打开方式" });
   await expect(openMenu).toBeVisible();
   const finderMenuItem = openMenu.getByRole("menuitem", { name: "Finder" });
-  await expect(finderMenuItem.locator("svg")).toHaveCSS("width", "16px");
-  await expect(finderMenuItem.locator("svg")).toHaveCSS("height", "16px");
+  await expect(finderMenuItem.locator("img")).toHaveAttribute("src", iconDataUrl);
+  await expect(finderMenuItem.locator("img")).toHaveCSS("width", "16px");
+  await expect(finderMenuItem.locator("img")).toHaveCSS("height", "16px");
   await finderMenuItem.click();
   await expect.poll(() => openRequests).toEqual([{ appId: "zed" }, { appId: "finder" }]);
   await expect(page.locator('[data-toast][data-type="success"]')).toHaveCount(0);

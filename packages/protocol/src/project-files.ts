@@ -233,6 +233,13 @@ export const ProjectOpenAppSchema = Type.Object(
     id: ProjectOpenAppIdSchema,
     kind: ProjectOpenAppKindSchema,
     name: Type.String({ minLength: 1 }),
+    // 只传宿主缩略图，应用路径留在宿主。旧客户端和图标缺失时可省略。
+    iconDataUrl: Type.Optional(
+      Type.String({
+        maxLength: 32_768,
+        pattern: "^data:image/(png|svg\\+xml);base64,[A-Za-z0-9+/]+={0,2}$",
+      }),
+    ),
   },
   { additionalProperties: false },
 );

@@ -1,3 +1,4 @@
+import { ProjectOpenAppIcon } from "@codexly/ui/core/project-open-app-icon";
 import {
   ProjectRemoteRepositoryMenuItem,
   type RemoteRepositoryTarget,
@@ -34,7 +35,6 @@ import {
   copyProjectTargetText,
   getProjectOpenAppsForTarget,
   getProjectTargetName,
-  projectOpenAppKindIcons,
   type ProjectOpenContextMenuTarget,
 } from "./project-open-menu-model.js";
 
@@ -84,8 +84,6 @@ export function ProjectQuickOpenMenu({
       ? t("openMenu.none")
       : t("openMenu.openIn", { app: selectedApp.name });
   const compactOpenButtonLabel = selectedApp?.name ?? openButtonLabel;
-  const SelectedIcon =
-    selectedApp === undefined ? FolderOpen : projectOpenAppKindIcons[selectedApp.kind];
 
   return (
     <DropdownMenu modal={false}>
@@ -104,7 +102,7 @@ export function ProjectQuickOpenMenu({
           type="button"
           variant="outline"
         >
-          <SelectedIcon aria-hidden="true" />
+          <ProjectOpenAppIcon app={selectedApp} size={14} />
           <span className="hidden truncate sm:inline">{compactOpenButtonLabel}</span>
         </Button>
         <DropdownMenuTrigger asChild>
@@ -123,7 +121,6 @@ export function ProjectQuickOpenMenu({
       <DropdownMenuContent align="end" aria-label={t("openMenu.choose")} className="w-52">
         {remote && <ProjectRemoteRepositoryMenuItem target={remote} variant="dropdown" />}
         {directoryApps.map((app) => {
-          const Icon = projectOpenAppKindIcons[app.kind];
           return (
             <DropdownMenuItem
               aria-label={app.name}
@@ -133,7 +130,7 @@ export function ProjectQuickOpenMenu({
                 onSelect(app.id);
               }}
             >
-              <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+              <ProjectOpenAppIcon app={app} className="text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{app.name}</span>
             </DropdownMenuItem>
           );
@@ -228,7 +225,6 @@ export function ProjectOpenContextMenuItems({
           </ContextMenuSubTrigger>
           <ContextMenuSubContent>
             {targetApps.map((app) => {
-              const Icon = projectOpenAppKindIcons[app.kind];
               const appName =
                 app.kind === "system-default" ? t("openMenu.systemDefault") : app.name;
               return (
@@ -240,7 +236,7 @@ export function ProjectOpenContextMenuItems({
                     onSelect(app.id, target.path);
                   }}
                 >
-                  <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+                  <ProjectOpenAppIcon app={app} className="text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate">{appName}</span>
                 </ContextMenuItem>
               );

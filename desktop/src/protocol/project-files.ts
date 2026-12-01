@@ -1,5 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { ProjectSchema } from "@codexly/protocol/project-entity";
+import { ProjectOpenAppSchema as SharedProjectOpenAppSchema } from "@codexly/protocol";
 export {
   DateTimeSchema,
   NullableDateTimeSchema,
@@ -226,9 +227,9 @@ export type ProjectOpenAppKind = Static<typeof ProjectOpenAppKindSchema>;
 
 export const ProjectOpenAppSchema = Type.Object(
   {
+    // 桌面额外支持 iTerm2，其余应用字段与共享的宿主能力协议一致。
+    ...SharedProjectOpenAppSchema.properties,
     id: ProjectOpenAppIdSchema,
-    kind: ProjectOpenAppKindSchema,
-    name: Type.String({ minLength: 1 }),
   },
   { additionalProperties: false },
 );

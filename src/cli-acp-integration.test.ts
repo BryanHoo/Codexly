@@ -197,8 +197,10 @@ it.each(["codex", "claude"] as const)(
     ]);
     await git("git", ["-C", projectRoot, "worktree", "add", "-b", "test", workspace]);
     const { launch, loaded, prompts, transcripts } = createPersistentAgentPeer();
+    const completedTurns = new Set<string>();
     async function open() {
       const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+      const projectRepository = new LocalProjectRepository(store, store);
       const runtime = new AcpApplicationRuntime(
         join(directory, "engines", "acp"),
         store,
@@ -209,17 +211,41 @@ it.each(["codex", "claude"] as const)(
       const app = await createCodexlyServer({
         ...createServerOptions(createProvider().provider),
         provider: runtime,
-        projectRepository: new LocalProjectRepository(store, store),
+        projectRepository,
         localCatalogStore: store,
         settingsRepository: store,
         submissionRepository: store,
         queueRepository: store,
       });
+      let unsubscribe: (() => void) | undefined;
       return {
         app,
         store,
-        runtime,
+        async observeTurnCompletions() {
+          const project = await projectRepository.read("project");
+          if (!project) throw new Error("缺少续聊测试项目");
+          unsubscribe = runtime.forProject(project).subscribeEvents((event) => {
+            if (event.type === "turn.completed") completedTurns.add(event.payload.turn.id);
+          });
+        },
+        async readSettledSnapshot(taskId: string, turnId: string) {
+          // 完成事件在历史和 SQLite 元数据落盘后发布。等待期间只读内存，
+          // 等目标回合进入终态再用 HTTP 快照验证持久化结果。
+          await vi.waitFor(
+            () => {
+              expect(completedTurns).toContain(turnId);
+            },
+            { timeout: 20_000 },
+          );
+          const response = await app.inject({
+            method: "GET",
+            url: `/v1/projects/project/tasks/${taskId}`,
+          });
+          expect(response.statusCode, response.body).toBe(200);
+          return response.json<AgentTaskSnapshotResponse>().snapshot;
+        },
         close: async () => {
+          unsubscribe?.();
           await app.close();
           await runtime.close();
           await store.close();
@@ -235,6 +261,7 @@ it.each(["codex", "claude"] as const)(
         name: "项目",
         createdAt: new Date().toISOString(),
       });
+      await current.observeTurnCompletions();
       // 旧应用任务尚无 ACP 缓存，必须按原生 ID 加载历史，不能另建模型会话替代。
       transcripts.set("external-old", [
         { user: true, text: "旧问题" },
@@ -272,23 +299,15 @@ it.each(["codex", "claude"] as const)(
       expect(first.statusCode, first.body).toBe(201);
       const firstBody = first.json<{ taskId: string; turn: { id: string } }>();
       const taskId = firstBody.taskId;
-      const running = current;
-      await vi.waitFor(async () => {
-        const response = await running.app.inject({
-          method: "GET",
-          url: `/v1/projects/project/tasks/${taskId}`,
-        });
-        expect(response.json<AgentTaskSnapshotResponse>().snapshot.turns[0]?.status).toBe(
-          "completed",
-        );
-      }, historySettlement);
+      const firstSnapshot = await current.readSettledSnapshot(taskId, firstBody.turn.id);
+      expect(firstSnapshot.turns[0]?.status).toBe("completed");
       const binding = await current.store.catalog("task.read", { id: taskId });
       expect(binding?.provider).toBe(engine);
       expect(binding?.sessionId).toBeTruthy();
       await current.close();
       current = undefined;
       current = await open();
-      const resumed = current;
+      await current.observeTurnCompletions();
       const repeated = await current.app.inject({
         method: "POST",
         url: "/v1/projects/project/submissions",
@@ -315,20 +334,16 @@ it.each(["codex", "claude"] as const)(
         },
       });
       expect(second.statusCode, second.body).toBe(201);
-      await vi.waitFor(async () => {
-        const response = await resumed.app.inject({
-          method: "GET",
-          url: `/v1/projects/project/tasks/${taskId}`,
-        });
-        const snapshot = response.json<AgentTaskSnapshotResponse>().snapshot;
-        expect(snapshot.turns).toHaveLength(2);
-        // 重启重放不能改变既有应用回合身份，否则搜索锚点和时间线引用会失效。
-        expect(snapshot.turns[0]?.id).toBe(firstBody.turn.id);
-        expect(snapshot.turns.map(({ status, error }) => ({ status, error }))).toEqual([
-          { status: "completed", error: null },
-          { status: "completed", error: null },
-        ]);
-      }, historySettlement);
+      const secondTurnId = second.json<{ turn: { id: string } }>().turn.id;
+      const snapshot = await current.readSettledSnapshot(taskId, secondTurnId);
+      expect(snapshot.turns).toHaveLength(2);
+      // 重启重放不能改变既有应用回合身份，否则搜索锚点和时间线引用会失效。
+      expect(snapshot.turns[0]?.id).toBe(firstBody.turn.id);
+      expect(snapshot.turns[1]?.id).toBe(secondTurnId);
+      expect(snapshot.turns.map(({ status, error }) => ({ status, error }))).toEqual([
+        { status: "completed", error: null },
+        { status: "completed", error: null },
+      ]);
       expect((await current.store.catalog("task.read", { id: taskId }))?.sessionId).toBe(
         binding?.sessionId,
       );
@@ -346,16 +361,11 @@ it.each(["codex", "claude"] as const)(
         },
       });
       expect(continued.statusCode, continued.body).toBe(201);
-      await vi.waitFor(async () => {
-        const response = await resumed.app.inject({
-          method: "GET",
-          url: "/v1/projects/project/tasks/legacy-task",
-        });
-        const snapshot = response.json<AgentTaskSnapshotResponse>().snapshot;
-        expect(snapshot.turns).toHaveLength(2);
-        expect(snapshot.turns[1]?.status).toBe("completed");
-        expect(response.body).toContain("旧回答");
-      }, historySettlement);
+      const continuedTurnId = continued.json<{ turn: { id: string } }>().turn.id;
+      const legacySnapshot = await current.readSettledSnapshot("legacy-task", continuedTurnId);
+      expect(legacySnapshot.turns).toHaveLength(2);
+      expect(legacySnapshot.turns[1]).toMatchObject({ id: continuedTurnId, status: "completed" });
+      expect(JSON.stringify(legacySnapshot.turns[0]?.items)).toContain("旧回答");
       expect(await current.store.catalog("task.read", { id: "legacy-task" })).toMatchObject({
         sessionId: "external-old",
         title: "旧标题",

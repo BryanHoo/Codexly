@@ -18,7 +18,7 @@ pub struct OpenProjectInput {
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn get_project_open_capabilities() -> Result<Value, AppError> {
-    let (platform, apps) = workspace::platform_apps();
+    let (platform, apps) = workspace::platform_apps().await;
     Ok(json!({"apps": apps, "platform": platform}))
 }
 

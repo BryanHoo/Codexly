@@ -49,6 +49,22 @@ describe("getProjectTargetAbsolutePath", () => {
 });
 
 describe("ProjectQuickOpenMenu", () => {
+  it("在顶部默认应用按钮中显示宿主图标", () => {
+    const iconDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const app = { id: "finder", kind: "file-manager", name: "Finder", iconDataUrl } as const;
+    const markup = renderToStaticMarkup(
+      <ProjectQuickOpenMenu
+        apps={[app]}
+        isDetecting={false}
+        isPending={false}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain(`src="${iconDataUrl}"`);
+  });
+
   it("显式隐藏顶部快捷打开", () => {
     const markup = renderToStaticMarkup(
       <ProjectQuickOpenMenu

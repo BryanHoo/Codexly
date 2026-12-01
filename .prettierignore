@@ -5,6 +5,8 @@ test-results
 .tmp-published-*/
 pnpm-lock.yaml
 .agents
+# 本地 Git 工作树由各自的工作目录执行格式检查。
+/.worktree/
 # Superwork 在本地生成的协作记录采用自己的 JSON 序列化格式。
 .superwork/parallel/**/*.json
 desktop

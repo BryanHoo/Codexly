@@ -1,17 +1,8 @@
 import { joinHostPath } from "@codexly/frontend-core/host-path";
 import { writeClipboardText } from "@codexly/frontend-core/clipboard";
-import type { ProjectFileSearchEntry, ProjectOpenApp, ProjectOpenAppKind } from "@/protocol/index.js";
-import { Code2, ExternalLink, FolderOpen, Terminal, Wrench } from "lucide-react";
+import type { ProjectFileSearchEntry, ProjectOpenApp } from "@/protocol/index.js";
 
 type ProjectOpenTargetType = "directory" | "file";
-
-export const projectOpenAppKindIcons = {
-  editor: Code2,
-  "file-manager": FolderOpen,
-  "system-default": ExternalLink,
-  terminal: Terminal,
-  tool: Wrench,
-} as const satisfies Record<ProjectOpenAppKind, typeof Code2>;
 
 export type ProjectOpenContextMenuTarget = Readonly<{
   absolutePath: string;
