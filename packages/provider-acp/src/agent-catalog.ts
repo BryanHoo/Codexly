@@ -28,6 +28,7 @@ import * as agents from "./agent-registry.js";
 import type { AcpStorageLeases } from "./storage-lease.js";
 import { installRegistryAgent, type RegistryAgent } from "./agent-installer.js";
 import { isStableAgentVersion } from "./agent-registry-update.js";
+import { refreshAgentPath, resolveAgentEnvironment } from "./agent-environment.js";
 import {
   CatalogRecordSchema,
   registered,
@@ -60,20 +61,23 @@ export class AcpAgentCatalog {
     readonly directory: string,
     dependencies: Partial<Dependencies> = {},
     readonly leases?: AcpStorageLeases,
-    environment: NodeJS.ProcessEnv = process.env,
+    private readonly environment: NodeJS.ProcessEnv = process.env,
   ) {
     this.#dependencies = {
-      find: (name) => findAgentExecutable(name, environment),
-      install: (agent, path, signal, report) =>
-        installRegistryAgent(agent, path, environment, signal, report),
+      find: async (name) => findAgentExecutable(name, await this.launchEnvironment()),
+      install: async (agent, path, signal, report) =>
+        installRegistryAgent(agent, path, await this.launchEnvironment(), signal, report),
       ...dependencies,
     };
   }
+  launchEnvironment(): Promise<NodeJS.ProcessEnv> {
+    // 一轮发现、安装和启动共享同一次 Shell 探测，显式刷新时重新读取。
+    return resolveAgentEnvironment(this.environment);
+  }
   progress(): AcpAgentCatalogProgress {
+    const checked = this.#checked;
     return {
-      ...(this.#checked === undefined
-        ? {}
-        : { discovery: { checked: this.#checked, total: agents.registry.size } }),
+      ...(checked !== undefined && { discovery: { checked, total: agents.registry.size } }),
       operations: [...this.#operations.values()],
     };
   }
@@ -200,11 +204,7 @@ export class AcpAgentCatalog {
         this.#detected.add(engine);
         try {
           if (!agents.keepRegistration(await this.#read(engine))) {
-            if (
-              entry.id === "codex-acp" ||
-              entry.id === "claude-acp" ||
-              /\.(cmd|bat)$/i.test(found)
-            )
+            if (agents.needsManagedAdapter(entry.id, found))
               await this.#install(engine, "automatic");
             else {
               const command =
@@ -250,6 +250,7 @@ export class AcpAgentCatalog {
     await current?.catch(() => undefined);
     if (this.#discovery === current) {
       this.#detected.clear();
+      refreshAgentPath(this.environment);
       this.#discovery = this.#discover();
     }
     return this.list();
@@ -281,6 +282,7 @@ export class AcpAgentCatalog {
           const installedVersion = canUpdate
             ? await this.#installedVersion(record, distribution)
             : undefined;
+          const error = this.#errors.get(engine);
           return {
             engine,
             name: record?.name ?? entry.name,
@@ -293,9 +295,7 @@ export class AcpAgentCatalog {
             detected: this.#detected.has(engine),
             environmentKeys: Object.keys(record?.env ?? {}),
             ...(record ? { command: record.command, args: record.args } : {}),
-            ...(this.#errors.has(engine)
-              ? { error: this.#errors.get(engine) ?? "自动配置失败" }
-              : {}),
+            ...(error ? { error } : {}),
           };
         }),
       ).then((rows) => rows.filter((row) => row !== undefined)),

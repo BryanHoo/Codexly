@@ -9,6 +9,7 @@
 - Web 文件操作按服务端宿主解释路径，不能根据浏览器操作系统转换。两端复制路径和文件引用共用 `packages/frontend-core/src/host-path.ts`；POSIX 保留反斜杠、大小写和 Unicode 原始形式，Windows 识别盘符、UNC 和扩展前缀。根目录选择按目录边界及最长根匹配，不能对 POSIX 路径统一折叠大小写。
 - 新建和重命名在所有宿主上共用可移植名称规则；读取已有文件时按宿主语义解释文件名，不将 POSIX 冒号和反斜杠误判为 Windows 数据流或目录分隔符。UTF-8、BOM、LF/CRLF 和冲突校验不受浏览器系统影响。契约及官方依据见 [文本文件编辑](../../../docs/text-file-editing.md#跨系统访问)；HTTP 回归携带 Windows/Linux 浏览器标识，真机验证与浏览器标识模拟分别记录。
 - 桌面按平台分发同一个 ACP 宿主，Agent 通过目录按需安装。
+- Web 和桌面共用 ACP 宿主账号的 [Agent 查找路径](../../../packages/provider-acp/src/agent-environment.ts)。macOS 和 Linux 合并 Shell 路径与全局安装目录，Windows 桌面补充注册表路径。目录刷新重新读取路径，连接和安装复用同一环境。
 
 ## 性能边界
 

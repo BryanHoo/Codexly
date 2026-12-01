@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AcpAgentCatalog } from "./agent-catalog.js";
@@ -50,6 +50,76 @@ test("空电脑不会安装 Codex 或 Claude", async () => {
   expect((await catalog.list()).agents.filter((a) => a.installed)).toEqual([]);
   expect(install).not.toHaveBeenCalled();
 });
+test.skipIf(process.platform === "win32")(
+  "宿主以精简 PATH 启动时从 Bash 配置发现全局 Agent，刷新重新读取配置",
+  async () => {
+    const { path, install } = await fixture();
+    const first = join(path, "first bin");
+    const second = join(path, "second bin");
+    await mkdir(first);
+    await mkdir(second);
+    await writeFile(join(path, ".bash_profile"), "printf 'login startup\\n'\n");
+    const shellConfig = join(path, ".bashrc");
+    const select = (directory: string) =>
+      writeFile(shellConfig, `printf 'interactive startup\\n'\nexport PATH="${directory}:$PATH"\n`);
+    await select(first);
+    await writeFile(join(first, "opencode"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    await writeFile(join(second, "agy"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const catalog = new AcpAgentCatalog(join(path, "catalog"), { install }, undefined, {
+      HOME: path,
+      SHELL: "/bin/bash",
+      PATH: "/usr/bin:/bin",
+    });
+    expect(
+      (await catalog.list()).agents.find(({ engine }) => engine === "acp-opencode"),
+    ).toMatchObject({
+      detected: true,
+      installed: true,
+      command: await realpath(join(first, "opencode")),
+    });
+    await select(second);
+    const refreshed = await catalog.refresh();
+    expect(refreshed.agents.find(({ engine }) => engine === "acp-antigravity-acp")).toMatchObject({
+      detected: true,
+      installed: true,
+      command: await realpath(join(second, "agy")),
+    });
+  },
+);
+test("直接复用全局 Codex 与 Claude ACP 适配器", async () => {
+  const { catalog, install } = await fixture(["codex-acp", "claude-agent-acp", "codex"]);
+  const { agents } = await catalog.list();
+  expect(agents.slice(0, 2)).toMatchObject([
+    { engine: "codex", detected: true, installed: true, command: "/bin/codex-acp" },
+    { engine: "claude", detected: true, installed: true, command: "/bin/claude-agent-acp" },
+  ]);
+  expect(install).not.toHaveBeenCalled();
+});
+test.skipIf(process.platform === "win32")(
+  "Shell 无法启动时仍能找到 PNPM_HOME 和 Bun 的全局命令",
+  async () => {
+    const { path, install } = await fixture();
+    await mkdir(join(path, "pnpm"));
+    await mkdir(join(path, ".bun", "bin"), { recursive: true });
+    await writeFile(join(path, "pnpm", "opencode"), "", { mode: 0o755 });
+    await writeFile(join(path, ".bun", "bin", "agy"), "", { mode: 0o755 });
+    const catalog = new AcpAgentCatalog(join(path, "catalog"), { install }, undefined, {
+      HOME: path,
+      SHELL: "/bin/false",
+      PATH: "/usr/bin:/bin",
+      PNPM_HOME: join(path, "pnpm"),
+    });
+    const { agents } = await catalog.list();
+    expect(agents.find(({ engine }) => engine === "acp-antigravity-acp")).toMatchObject({
+      detected: true,
+      command: await realpath(join(path, ".bun", "bin", "agy")),
+    });
+    expect(agents.find(({ engine }) => engine === "acp-opencode")).toMatchObject({
+      detected: true,
+      command: await realpath(join(path, "pnpm", "opencode")),
+    });
+  },
+);
 test("启动和刷新只探测五个精选 Agent，拒绝安装或新增登记非精选 Agent", async () => {
   const { path, install } = await fixture();
   const firstProbe = Promise.withResolvers<undefined>();

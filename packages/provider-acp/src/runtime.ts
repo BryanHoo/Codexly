@@ -79,6 +79,7 @@ export class AcpRuntime {
     readPreferences: () => Promise<unknown> = () => Promise.resolve(undefined),
     environment: NodeJS.ProcessEnv = process.env,
   ) {
+    const snapshot = { ...environment };
     this.catalog = new AcpAgentCatalog(
       join(directory, "agents"),
       {
@@ -98,13 +99,12 @@ export class AcpRuntime {
       new AcpStorageLeases(store),
       environment,
     );
-    const snapshot = { ...environment };
     this.#environment = snapshot;
     this.launch =
       launch ??
       (async (engine, scope, callbacks, options) => {
         const command = await this.catalog.command(engine, options?.allowDisabled);
-        const env = { ...snapshot, ...command.env };
+        const env = { ...(await this.catalog.launchEnvironment()), ...command.env };
         const start = (launchOptions?: AcpAgentLaunchOptions) =>
           launchCatalogAgent(
             engine,
@@ -127,7 +127,7 @@ export class AcpRuntime {
     this.#leases = leases;
     this.#history = new AcpHistory(join(directory, "history"), leases);
     this.settings = new AcpSettingsStore(join(directory, "settings"), legacySource, leases);
-    const startup = createAcpStartupConfig(this, leases, snapshot, (engine, signal) => {
+    const startup = createAcpStartupConfig(this, leases, (engine, signal) => {
       const service = this.agents[engine];
       if (!service) throw new Error("ACP Agent is unavailable");
       return service.readSettingsSnapshot(signal);
@@ -239,9 +239,14 @@ export class AcpRuntime {
                 }
               : undefined,
             key === CODEFREE_ENGINE
-              ? async (cwd) => readCodefreeModels(await this.catalog.command(key), cwd, snapshot)
+              ? async (cwd) =>
+                  readCodefreeModels(
+                    await this.catalog.command(key),
+                    cwd,
+                    await this.catalog.launchEnvironment(),
+                  )
               : undefined,
-            nativeQuotaReader(key, this.catalog, snapshot, directory),
+            nativeQuotaReader(key, this.catalog, directory),
             () => this.#settingsSnapshots.invalidate(key),
           );
         }

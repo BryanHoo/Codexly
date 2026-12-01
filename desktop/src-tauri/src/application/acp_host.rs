@@ -168,8 +168,8 @@ impl AcpHost {
     async fn start(app: &AppHandle, paths: AcpRuntimePaths) -> Result<Self, AppError> {
         let app_data = crate::infrastructure::app_data::directory(app).map_err(failure)?;
         let catalog = LocalCatalog::at(&app_data)?;
-        // 图形界面的 PATH 可能缺少用户安装的 Node、npm 或 uv；只在创建 ACP 宿主时解析一次。
-        let runtime_path = crate::infrastructure::runtime_path::resolve_runtime_path().await;
+        // Windows 原生层补充注册表 PATH，Unix Shell 路径由共享 ACP 宿主探测并在刷新时更新。
+        let runtime_path = crate::infrastructure::runtime_path::resolve_runtime_path();
         let mut command = host_command(paths, &app_data, runtime_path.as_deref());
         command
             .stdin(Stdio::piped())

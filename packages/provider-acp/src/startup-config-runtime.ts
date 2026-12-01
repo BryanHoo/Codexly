@@ -42,14 +42,13 @@ interface StartupRuntime {
 export function createAcpStartupConfig(
   { directory, catalog, settings: settingsStore, launch, store }: StartupRuntime,
   leases: AcpStorageLeases,
-  environment: NodeJS.ProcessEnv,
   readSettings: (engine: AgentEngine, signal: AbortSignal) => Promise<AcpSettingsSnapshot>,
 ) {
   const cache = new AcpStartupConfig(
     join(directory, "config-cache"),
     async (engine) => {
       const command = await catalog.command(engine, true);
-      const env = { ...environment, ...command.env };
+      const env = { ...(await catalog.launchEnvironment()), ...command.env };
       const executable = isAbsolute(command.command)
         ? command.command
         : await findAgentExecutable(command.command, env);

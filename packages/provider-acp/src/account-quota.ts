@@ -256,12 +256,7 @@ export async function readNativeQuota(
   }
 }
 
-export function nativeQuotaReader(
-  engine: AgentEngine,
-  catalog: AcpAgentCatalog,
-  env: NodeJS.ProcessEnv,
-  cwd: string,
-) {
+export function nativeQuotaReader(engine: AgentEngine, catalog: AcpAgentCatalog, cwd: string) {
   if (
     !["claude", "codex", "acp-github-copilot-cli", "acp-opencode", "acp-opencode-v2"].includes(
       engine,
@@ -269,7 +264,13 @@ export function nativeQuotaReader(
   )
     return;
   return async (signal?: AbortSignal) =>
-    readNativeQuota(engine, await catalog.command(engine, true), env, cwd, signal);
+    readNativeQuota(
+      engine,
+      await catalog.command(engine, true),
+      await catalog.launchEnvironment(),
+      cwd,
+      signal,
+    );
 }
 
 /** 第三方 Agent 必须在握手中声明只读扩展；查询无需向会话发送提示词。 */

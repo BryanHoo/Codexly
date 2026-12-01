@@ -36,9 +36,24 @@ export const registry = new Map<AgentEngine, RegistryAgent & { description: stri
   }),
 );
 
+// 原生 CLI 可触发安装配套适配器，已经支持 ACP 的入口优先直接复用。
+const nativeCliNames: Record<string, string> = {
+  "codex-acp": "codex",
+  "claude-acp": "claude",
+};
+
+export function needsManagedAdapter(id: string, command: string): boolean {
+  // Windows 的 npm 批处理入口不可直接 spawn，沿用无 Shell 的托管启动方式。
+  return (
+    /\.(cmd|bat)$/i.test(command) ||
+    basename(command)
+      .replace(/\.exe$/i, "")
+      .toLowerCase() === nativeCliNames[id]
+  );
+}
 export const registryAliases: Record<string, string[]> = {
-  "codex-acp": ["codex"],
-  "claude-acp": ["claude"],
+  "codex-acp": ["codex-acp", "codex"],
+  "claude-acp": ["claude-agent-acp", "claude-acp", "claude"],
   "antigravity-acp": ["agy", "antigravity"],
   // Windows 的 npm 全局安装把原生入口放在同级 node_modules 下，可直接启动。
   ...(process.platform === "win32"

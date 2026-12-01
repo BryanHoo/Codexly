@@ -8,6 +8,9 @@ import { registry } from "./agent-registry.js";
 function agentCatalog(environment: NodeJS.ProcessEnv) {
   return new AcpAgentCatalog(
     join(environment["CODEXLY_HOME"] ?? join(homedir(), ".codexly"), "engines", "acp", "agents"),
+    {},
+    undefined,
+    environment,
   );
 }
 
@@ -27,10 +30,11 @@ export async function inspectOfficialAcpAgents(environment: NodeJS.ProcessEnv) {
     (agent) => registry.has(agent.engine) && agent.installed && agent.enabled,
   )) {
     const cwd = homedir();
+    const command = await catalog.command(engine);
     const handle = await launchCatalogAgent(engine, {
-      ...(await catalog.command(engine)),
+      ...command,
       cwd,
-      env: environment,
+      env: { ...(await catalog.launchEnvironment()), ...command.env },
     });
     try {
       const initialized = handle.connection.initialization;
