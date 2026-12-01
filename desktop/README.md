@@ -10,7 +10,7 @@
 
 ## 开始使用
 
-0.54.0 正式版内置共享 ACP 宿主。升级后请在「设置 → ACP」检查智能体连接，并确认原有定时任务的 ACP 配置。 [0.54.0 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.54.0)
+0.55.0 提供智能体首次配置引导，重新检测时会查找新安装的本机程序。 [0.55.0 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.55.0)
 
 1. 下载对应系统和架构的安装包，按[安装指南](docs/installation.md)打开应用。
 2. 在「设置 → ACP」从添加目录安装智能体（Codex、Claude、Google Antigravity、CodeFree O、OpenCode）或选择自动发现的本机智能体，完成登录或自定义 API 连接后启用。

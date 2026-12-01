@@ -53,7 +53,7 @@ Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作
 
 ## 快速开始
 
-**0.54.0 正式版**统一使用 ACP v1 连接智能体。升级后请检查原有定时任务的 ACP 配置。 [0.54.0 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.54.0)
+**0.55.0 正式版**提供 ACP 智能体首次配置引导，并在启用 CodeFree O 后自动导入可发现的原生会话。 [0.55.0 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.55.0)
 
 ### 桌面端
 

@@ -10,7 +10,7 @@
 
 ## Get started
 
-0.54.0 includes the shared ACP host. After upgrading, check your agent connections in **Settings → ACP** and review the ACP configuration for existing scheduled tasks. [0.54.0 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.54.0)
+0.55.0 guides you through initial agent setup and can scan again for newly installed local agents. [0.55.0 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.55.0)
 
 1. Download the package for your system and architecture; follow [installation](docs/installation.en.md).
 2. In **Settings → ACP**, install an agent from the catalog (Codex, Claude, Google Antigravity, CodeFree O, OpenCode) or select a locally discovered agent, sign in or connect a custom API, and turn it on.

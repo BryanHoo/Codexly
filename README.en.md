@@ -53,7 +53,7 @@ Relative links in file previews open from the current file's directory, making p
 
 ## Quick start
 
-**0.54.0** connects to agents through ACP v1. After upgrading, review the ACP configuration for existing scheduled tasks. [0.54.0 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.54.0)
+**0.55.0** guides you through initial ACP agent setup and imports discoverable native sessions when you enable CodeFree O. [0.55.0 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.55.0)
 
 ### Desktop
 

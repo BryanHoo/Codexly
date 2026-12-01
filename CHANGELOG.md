@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-01
+
+### 新增
+
+- 首次配置会显示智能体检测进度，可直接安装或连接智能体。重新检测会查找新安装的程序，并复用已有的适配器。
+- 启用 CodeFree O 后自动导入可发现的原生会话。侧栏按已启用的智能体筛选任务历史，Codex 历史可恢复原消息中的内联图片。
+
+### 改进
+
+- 工作台按当前模型公布的能力显示图片和文件附件入口，快捷打开菜单可显示宿主应用图标。
+- 工作台区分加载失败的阶段并提供重试。模型目录变化后可刷新可用模型，保留原任务并继续会话。
+
+### 修复
+
+- 保留智能体提供的原生补丁，减少大文件差异展示的开销，并修复引导消息回执的身份关联。
+- 修复部分 Codex 历史使用自定义 API 时无法搜索的问题，并更新 Web 静态文件服务的生产依赖。
+
 ## [0.54.0] - 2026-11-30
 
 ### 新增
@@ -1119,7 +1136,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.54.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.55.0...HEAD
+[0.55.0]: https://github.com/BryanHoo/Codexly/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0
 [0.54.0-beta.2]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0-beta.2
 [0.54.0-beta.1]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0-beta.1
