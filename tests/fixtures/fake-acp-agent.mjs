@@ -35,8 +35,17 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       reply({
         protocolVersion: 1,
         agentInfo: { name: "fixture-acp", version: "1.0.0" },
-        agentCapabilities: { loadSession: true, sessionCapabilities: { close: {} } },
+        agentCapabilities: {
+          loadSession: true,
+          sessionCapabilities: { close: {} },
+          _meta: { authStatus: 1 },
+        },
         authMethods: [],
+      });
+      // 通过真实 ACP 身份通知声明测试账号已连接，避免首次配置依赖宿主的 Codex 凭据。
+      send({
+        method: "_auth/status_update",
+        params: { authStatus: { kind: "account", label: "Fixture ACP" } },
       });
       break;
     case "session/new":
