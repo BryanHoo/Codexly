@@ -61,6 +61,7 @@ for (const [platform, Gate, client] of [
       await expect.element(screen.getByText(enabled ? "已进入工作区：acp-codefree-o" : "已进入工作区：", { exact: true })).toBeVisible();
     };
     try {
+      await screen.getByRole("button", { name: /稍后设置|Set up later|在后台继续|Continue in background/ }).click();
       await expect.element(screen.getByText("已进入工作区：", { exact: true })).toBeVisible();
       await expect.poll(() => query.getQueryState(["acp-agent-catalog"])?.status).toBe("success");
       expect(importHistory).not.toHaveBeenCalled();
@@ -84,14 +85,12 @@ for (const [platform, Gate, client] of [
     }
   });
 
-  it(`${platform}：后台检测不阻塞工作区，目录完成后自动更新选择并保留旧记录`, async () => {
+  it(`${platform}：首次等待目录，启用后进入工作区并保留旧记录`, async () => {
     await Promise.all([webLanguage("zh-CN"), nativeLanguage("zh-CN")]);
     localStorage.setItem(ENGINE_SETUP_KEY, oldMarker);
     localStorage.removeItem(PRIVATE_KEY);
     let query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const ready = vi.spyOn(toast, "success");
-    const loading = vi.spyOn(toast, "add");
-    const failed = vi.spyOn(toast, "error");
+    const failed = vi.spyOn(toast, "warning");
     const pending = Promise.withResolvers<AcpAgentCatalogPage>();
     const capabilities = vi.spyOn(client, "getCapabilities").mockResolvedValue({
       provider: "codex",
@@ -118,7 +117,8 @@ for (const [platform, Gate, client] of [
       </QueryClientProvider>,
     );
     try {
-      await expect.element(screen.getByText("已进入工作区：", { exact: true })).toBeVisible();
+      await expect.element(screen.getByRole("heading", { name: "正在查找 AI 助手" })).toBeVisible();
+      await expect.element(screen.getByText("已进入工作区：", { exact: true })).not.toBeInTheDocument();
       expect(inspect).not.toHaveBeenCalled();
       expect(check).not.toHaveBeenCalled();
       pending.resolve({
@@ -140,8 +140,6 @@ for (const [platform, Gate, client] of [
       expect(liveChecks()).toBe(1);
       expect(old).not.toHaveBeenCalled();
       expect(localStorage.getItem(ENGINE_SETUP_KEY)).toBe(oldMarker);
-      expect(ready).toHaveBeenCalledOnce();
-      const loadingCount = loading.mock.calls.length;
       await screen.unmount();
       query.clear();
       // 新建查询缓存并重挂载整个入口，模拟刷新后的启动；只保留浏览器持久记录。
@@ -158,12 +156,10 @@ for (const [platform, Gate, client] of [
         </QueryClientProvider>,
       );
       await expect.poll(liveChecks).toBe(2);
-      expect(loading).toHaveBeenCalledTimes(loadingCount);
       reloaded.resolve(await pending.promise);
       await expect
         .element(screen.getByText("已进入工作区：acp-gemini", { exact: true }))
         .toBeVisible();
-      expect(ready).toHaveBeenCalledOnce();
       expect(JSON.parse(localStorage.getItem(PRIVATE_KEY) ?? "null")).toEqual({
         engines: ["acp-gemini"],
         complete: true,
@@ -182,7 +178,6 @@ for (const [platform, Gate, client] of [
         </QueryClientProvider>,
       );
       await expect.poll(() => failed.mock.calls.length).toBe(1);
-      expect(ready).toHaveBeenCalledOnce();
     } finally {
       await screen.unmount();
       query.clear();
@@ -191,8 +186,6 @@ for (const [platform, Gate, client] of [
       inspect.mockRestore();
       check.mockRestore();
       old.mockRestore();
-      ready.mockRestore();
-      loading.mockRestore();
       failed.mockRestore();
       toast.dismiss();
       localStorage.removeItem(ENGINE_SETUP_KEY);

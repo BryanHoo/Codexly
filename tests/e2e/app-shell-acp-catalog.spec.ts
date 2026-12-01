@@ -1,7 +1,9 @@
 import type { AcpAgentCatalogPage, AcpAgentCatalogProgress } from "@codexly/protocol";
 import { expect, test } from "./fixtures/app-shell.js";
 
-test("Web ACP 目录显示真实安装进度并支持确认移除 @cross-browser", async ({ page }) => {
+test("首次引导可直接安装，移除最后一个助手后设置仍提供安装入口 @cross-browser", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const openCode: AcpAgentCatalogPage["agents"][number] = {
     engine: "acp-opencode",
@@ -58,12 +60,8 @@ test("Web ACP 目录显示真实安装进度并支持确认移除 @cross-browser
     await route.fulfill({ json: { agents: [openCode] } });
   });
   await page.goto("/p/codexly");
-  await page.getByRole("button", { name: "展开项目侧栏", exact: true }).click();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
-  const settings = page.getByRole("region", { name: "全局设置" });
-  await settings.getByRole("button", { name: "ACP", exact: true }).click();
-  await settings.getByRole("button", { name: "添加 Agent", exact: true }).click();
-  await page.getByRole("button", { name: "安装", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "添加 AI 助手" })).toBeVisible();
+  await page.getByRole("button", { name: "安装 OpenCode", exact: true }).click();
   try {
     await expect(page.getByRole("progressbar", { name: "正在下载安装包" })).toHaveAttribute(
       "aria-valuenow",
@@ -72,6 +70,7 @@ test("Web ACP 目录显示真实安装进度并支持确认移除 @cross-browser
   } finally {
     release.resolve(undefined);
   }
+  const settings = page.getByRole("region", { name: "全局设置" });
   await settings.getByRole("button", { name: "移除 Agent" }).click();
   expect(removalCount).toBe(0);
   await page
@@ -79,5 +78,7 @@ test("Web ACP 目录显示真实安装进度并支持确认移除 @cross-browser
     .getByRole("button", { name: "移除", exact: true })
     .click();
   await expect(settings.getByRole("button", { name: "OpenCode", exact: true })).toHaveCount(0);
+  await expect(settings.getByRole("heading", { name: "添加 AI 助手" })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "安装 OpenCode", exact: true })).toBeVisible();
   expect(removalCount).toBe(1);
 });

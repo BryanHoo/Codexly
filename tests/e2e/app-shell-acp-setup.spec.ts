@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures/app-shell.js";
 import { installedAcpCodex, mockAcpWorkspace } from "./fixtures/acp-defaults.js";
 
 for (const width of [390, 1280]) {
-  test(`ACP 后台检测失败后重试并隔离旧完成标记 ${String(width)}px @cross-browser`, async ({
+  test(`ACP 首次检测失败可直接重试并隔离旧完成标记 ${String(width)}px @cross-browser`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -31,12 +31,28 @@ for (const width of [390, 1280]) {
         authenticationRequests.push(path);
     });
     await mockAcpWorkspace(page);
+    let connected = true;
+    await page.route("**/v1/acp/agents/codex", (route) =>
+      route.fulfill({
+        json: {
+          engine: "codex",
+          protocolVersion: 1,
+          authMethods: [],
+          authStatus: connected
+            ? { kind: "account", label: "Codex" }
+            : { kind: "none", label: "Not signed in" },
+        },
+      }),
+    );
     const refreshes: (string | null)[] = [];
+    let enabled = true;
+    let installed = true;
     await page.route(/\/v1\/acp\/registry(?:\?.*)?$/u, (route) => {
       const params = new URL(route.request().url()).searchParams;
+      const agent = { ...installedAcpCodex, enabled, installed };
       if (params.get("cached") === "true") {
         return route.fulfill({
-          json: { agents: refreshes.length > 1 ? [installedAcpCodex] : [] },
+          json: { agents: refreshes.length > 1 ? [agent] : [] },
         });
       }
       refreshes.push(params.get("refresh"));
@@ -45,20 +61,20 @@ for (const width of [390, 1280]) {
             status: 502,
             json: { code: "PROVIDER_ERROR", message: "offline", retryable: false },
           })
-        : route.fulfill({ json: { agents: [installedAcpCodex] } });
+        : route.fulfill({ json: { agents: [agent] } });
     });
 
     await page.goto("/p/codexly");
     const editor = page.getByRole("textbox", { name: "任务输入", exact: true });
-    await expect(editor).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Agent 后台检测失败" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "无法检测助手" })).toBeVisible();
+    await expect(editor).toHaveCount(0);
     expect(refreshes).toEqual([null]);
     expect(
       await page.evaluate(() => localStorage.getItem("codexly:acp-engine-setup:v1")),
     ).toBeNull();
-    // 重试只刷新目录。工作区可以独立加载输入框配置，无需读取认证资料。
-    await page.getByRole("button", { name: "重试", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Agent 已就绪" })).toBeVisible();
+    // 重试只刷新目录，成功后用返回的启用状态直接进入工作区。
+    await page.getByRole("button", { name: "重新检测", exact: true }).click();
+    await expect(editor).toBeVisible();
     expect(refreshes).toEqual([null, "true"]);
     expect(await page.evaluate(() => localStorage.getItem("codeagent:engine-setup:v1"))).toBe(old);
     expect(
@@ -70,7 +86,44 @@ for (const width of [390, 1280]) {
     await page.reload();
     await expect(editor).toBeVisible();
     await expect.poll(() => refreshes).toEqual([null, "true", null]);
-    await expect(page.getByRole("heading", { name: "Agent 已就绪" })).toHaveCount(0);
+    await expect(page.getByRole("main", { name: "正在查找 AI 助手" })).toHaveCount(0);
     expect(authenticationRequests).toEqual([]);
+
+    // 已启用的助手退出登录后，中栏也会引导重新连接。
+    const center = page.getByRole("main", { name: "连接 AI 助手" });
+    connected = false;
+    await page.reload();
+    await expect(center).toBeVisible();
+    await expect(editor).toHaveCount(0);
+    connected = true;
+    await page.reload();
+    await expect(editor).toBeVisible();
+
+    // 宿主目录成为空可用状态后，旧完成标记不能代替本次启动的真实启用状态。
+    enabled = false;
+    await page.reload();
+    const connect = page.getByRole("heading", { name: "连接 AI 助手" });
+    await expect(connect).toBeVisible();
+    await page.getByRole("button", { name: "稍后设置", exact: true }).click();
+    await expect(center).toBeVisible();
+    await expect(editor).toHaveCount(0);
+    await expect(page.locator(".workbench-pane-header")).toHaveCount(0);
+    await center.getByRole("button", { name: "打开助手设置" }).click();
+    await expect(page.getByRole("region", { name: "全局设置" })).toBeVisible();
+    await page.reload();
+    await expect(connect).toBeVisible();
+    await expect(editor).toHaveCount(0);
+
+    installed = false;
+    await page.reload();
+    await page.getByRole("button", { name: "稍后设置", exact: true }).click();
+    await page
+      .getByRole("main", { name: "添加 AI 助手" })
+      .getByRole("button", { name: "添加助手" })
+      .click();
+    await expect(
+      page.getByRole("region", { name: "全局设置" }).getByRole("button", { name: "安装 Codex" }),
+    ).toBeVisible();
+    await expect(editor).toHaveCount(0);
   });
 }

@@ -11,7 +11,7 @@ afterEach(async () => {
     directories.splice(0).map((path) => rm(path, { recursive: true, force: true })),
   );
 });
-async function fixture(found: string[] = []) {
+async function fixture(found: string[] = [], readyForAutoEnable?: () => Promise<boolean>) {
   const path = await mkdtemp(join(tmpdir(), "acp-catalog-"));
   directories.push(path);
   const install = vi.fn(() =>
@@ -20,19 +20,69 @@ async function fixture(found: string[] = []) {
   const catalog = new AcpAgentCatalog(path, {
     find: (name) => Promise.resolve(found.includes(name) ? `/bin/${name}` : undefined),
     install,
+    ...(readyForAutoEnable ? { readyForAutoEnable } : {}),
   });
   return { catalog, install, path };
 }
+test("首次发现只启用已连接 Agent，暂时失败可重试，明确关闭后不再自动启用", async () => {
+  const connected = vi
+    .fn<() => Promise<boolean>>()
+    .mockRejectedValueOnce(new Error("startup failed"))
+    .mockResolvedValueOnce(true)
+    .mockResolvedValue(true);
+  const { catalog } = await fixture(["codex", "opencode"], connected);
+  const first = await catalog.list();
+  expect(first.agents.find(({ engine }) => engine === "codex")).toMatchObject({
+    installed: true,
+    enabled: false,
+  });
+  expect(first.agents.find(({ engine }) => engine === "codex")?.error).toBeDefined();
+  expect(await catalog.command("acp-opencode")).toMatchObject({ command: "/bin/opencode" });
+  await catalog.refresh();
+  const command = await catalog.command("codex");
+  await catalog.configure({ ...command, engine: "codex", name: "Codex", enabled: false });
+  await catalog.refresh();
+  await expect(catalog.command("codex")).rejects.toThrow("启用");
+  expect(connected).toHaveBeenCalledTimes(3);
+});
 test("空电脑不会安装 Codex 或 Claude", async () => {
   const { catalog, install } = await fixture();
   expect((await catalog.list()).agents.filter((a) => a.installed)).toEqual([]);
   expect(install).not.toHaveBeenCalled();
 });
+test("启动和刷新只探测五个精选 Agent，拒绝安装或新增登记非精选 Agent", async () => {
+  const { path, install } = await fixture();
+  const firstProbe = Promise.withResolvers<undefined>();
+  const find = vi
+    .fn<(name: string) => Promise<string | undefined>>()
+    .mockImplementation((name) => Promise.resolve(name === "gemini" ? "/bin/gemini" : undefined))
+    .mockReturnValueOnce(firstProbe.promise);
+  const catalog = new AcpAgentCatalog(path, { find, install });
+  const first = catalog.list();
+  expect(catalog.progress().discovery).toEqual({ checked: 0, total: 5 });
+  firstProbe.resolve(undefined);
+  const engines = ["codex", "claude", "acp-antigravity-acp", "acp-codefree-o", "acp-opencode"];
+  expect((await first).agents.map(({ engine }) => engine)).toEqual(engines);
+  expect((await catalog.refresh()).agents.map(({ engine }) => engine)).toEqual(engines);
+  expect(find.mock.calls.flat()).not.toContain("gemini");
+  await expect(catalog.install("acp-gemini")).rejects.toThrow("精选");
+  await expect(catalog.update("acp-gemini")).rejects.toThrow("精选");
+  await expect(
+    catalog.configure({
+      engine: "acp-gemini",
+      name: "Gemini",
+      command: "/bin/gemini",
+      args: ["--acp"],
+      enabled: false,
+    }),
+  ).rejects.toThrow("精选");
+  expect(install).not.toHaveBeenCalled();
+});
 test("只为检测到的 CLI 自动安装适配器，原生 ACP 直接复用", async () => {
-  const { catalog, install } = await fixture(["codex", "gemini"]);
+  const { catalog, install } = await fixture(["codex", "opencode"]);
   const page = await catalog.list();
   expect(page.agents.find((a) => a.engine === "codex")?.installed).toBe(true);
-  expect(page.agents.find((a) => a.engine === "acp-gemini")?.installed).toBe(true);
+  expect(page.agents.find((a) => a.engine === "acp-opencode")?.installed).toBe(true);
   expect(page.agents.find((a) => a.engine === "claude")?.installed).toBe(false);
   expect(install).toHaveBeenCalledTimes(1);
   expect((await catalog.command("codex", true)).env).not.toHaveProperty("CODEX_PATH");
@@ -168,10 +218,10 @@ test.each([
 });
 test("手动安装合并并发请求，重建后读取配置", async () => {
   const { catalog, install, path } = await fixture();
-  await Promise.all([catalog.install("acp-gemini"), catalog.install("acp-gemini")]);
+  await Promise.all([catalog.install("acp-opencode"), catalog.install("acp-opencode")]);
   expect(install).toHaveBeenCalledTimes(1);
   const next = new AcpAgentCatalog(path, { find: () => Promise.resolve(undefined), install });
-  expect((await next.command("acp-gemini", true)).command).toBe("/runtime/node");
+  expect((await next.command("acp-opencode", true)).command).toBe("/runtime/node");
 });
 test("安装失败保持未安装并允许重试", async () => {
   const { catalog, install } = await fixture();
@@ -180,18 +230,27 @@ test("安装失败保持未安装并允许重试", async () => {
   expect((await catalog.list()).agents.find((a) => a.engine === "claude")?.installed).toBe(false);
   await catalog.install("claude");
 });
-test("支持自定义 Agent 参数与私有环境，公开列表不泄露凭据", async () => {
-  const { catalog } = await fixture();
-  await catalog.configure({
+test("旧版自定义 Agent 仍可使用私有环境，公开列表不泄露凭据", async () => {
+  const { catalog, path } = await fixture();
+  const registration = {
     engine: "acp-my-agent",
     name: "My Agent",
     command: "/path with spaces/agent",
     args: ["--acp"],
     env: { API_KEY: "secret" },
-    enabled: true,
-  });
+    enabled: false,
+  } as const;
+  await writeFile(join(path, "acp-my-agent.json"), JSON.stringify(registration));
+  await catalog.configure({ ...registration, name: "My legacy Agent", args: ["--acp"] });
   expect((await catalog.command("acp-my-agent", true)).env).toEqual({ API_KEY: "secret" });
-  expect(JSON.stringify(await catalog.list())).not.toContain("secret");
+  const rows = (await catalog.list()).agents;
+  expect(rows.find(({ engine }) => engine === "acp-my-agent")).toMatchObject({
+    name: "My legacy Agent",
+    installed: true,
+    detected: false,
+    enabled: false,
+  });
+  expect(JSON.stringify(rows)).not.toContain("secret");
   await expect(catalog.command("acp-unknown")).rejects.toThrow();
 });
 test("新登记和重复安装保持关闭，启用前核验当前连接", async () => {
@@ -202,11 +261,11 @@ test("新登记和重复安装保持关闭，启用前核验当前连接", async
     install,
     connected,
   });
-  const engine = "acp-gemini" as const;
+  const engine = "acp-opencode" as const;
   await catalog.install(engine);
   await catalog.install(engine);
   const command = await catalog.command(engine, true);
-  const registration = { ...command, engine, name: "Gemini", enabled: true };
+  const registration = { ...command, engine, name: "OpenCode", enabled: true };
   await expect(catalog.command(engine)).rejects.toThrow("启用");
   await expect(catalog.configure(registration)).rejects.toThrow("请先登录账号或连接自定义 API");
   expect(connected).toHaveBeenLastCalledWith(engine);
@@ -227,23 +286,23 @@ test("刷新只发现新增 CLI，保持用户停用与私有配置", async () =
   const found: string[] = [];
   const { catalog } = await fixture(found);
   await catalog.list();
-  found.push("gemini");
-  expect((await catalog.refresh()).agents.find((a) => a.engine === "acp-gemini")?.enabled).toBe(
+  found.push("opencode");
+  expect((await catalog.refresh()).agents.find((a) => a.engine === "acp-opencode")?.enabled).toBe(
     false,
   );
   await catalog.configure({
-    engine: "acp-gemini",
-    name: "我的 Gemini",
-    command: "/custom/gemini",
+    engine: "acp-opencode",
+    name: "我的 OpenCode",
+    command: "/custom/opencode",
     args: ["--acp"],
     env: { KEY: "private" },
     enabled: false,
   });
   const page = await catalog.refresh();
-  expect(page.agents.find((a) => a.engine === "acp-gemini")).toMatchObject({
+  expect(page.agents.find((a) => a.engine === "acp-opencode")).toMatchObject({
     enabled: false,
-    name: "我的 Gemini",
-    command: "/custom/gemini",
+    name: "我的 OpenCode",
+    command: "/custom/opencode",
   });
   expect(JSON.stringify(page)).not.toContain("private");
 });
@@ -432,7 +491,7 @@ test("移除清理私有运行时但不删除本机命令，重新检测不会�
   const native = join(path, "native");
   await writeFile(native, "keep");
   const catalog = new AcpAgentCatalog(path, {
-    find: (name) => Promise.resolve(name === "gemini" ? native : undefined),
+    find: (name) => Promise.resolve(name === "opencode" ? native : undefined),
     install: async (_entry, directory) => {
       await mkdir(directory, { recursive: true });
       const command = join(directory, "agent");
@@ -444,14 +503,14 @@ test("移除清理私有运行时但不删除本机命令，重新检测不会�
   await catalog.install("codex");
   const { command } = await catalog.command("codex", true);
   await catalog.remove("codex");
-  await catalog.remove("acp-gemini");
+  await catalog.remove("acp-opencode");
   await expect(readFile(command)).rejects.toMatchObject({ code: "ENOENT" });
   expect(await readFile(native, "utf8")).toBe("keep");
   const restarted = new AcpAgentCatalog(path, {
-    find: (name) => Promise.resolve(name === "gemini" ? native : undefined),
+    find: (name) => Promise.resolve(name === "opencode" ? native : undefined),
   });
   expect((await restarted.refresh()).agents.filter((a) => a.installed)).toEqual([]);
-  await expect(restarted.command("acp-gemini")).rejects.toThrow("安装并启用");
-  await catalog.install("acp-gemini");
-  expect((await catalog.command("acp-gemini", true)).command).not.toBe(native);
+  await expect(restarted.command("acp-opencode")).rejects.toThrow("安装并启用");
+  await catalog.install("acp-opencode");
+  expect((await catalog.command("acp-opencode", true)).command).not.toBe(native);
 });

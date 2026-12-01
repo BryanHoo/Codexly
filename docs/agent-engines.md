@@ -1,12 +1,12 @@
 # ACP Agent 与连接参考
 
-Web（含移动端）与桌面应用统一通过共享 ACP v1 运行时执行智能体。内置添加目录开放五个常用 Agent（**Codex**、**Claude**、**Google Antigravity**、**CodeFree O**、**OpenCode**），同时自动发现本机已安装的官方 ACP Registry 智能体。应用自己的目录保存项目与任务身份，原厂会话 ID 只用于执行、续聊与分支。新聊天可选择任一已启用智能体（已启用 Codex 时默认优先），创建后任务绑定该智能体；切换新聊天的智能体不会修改已有任务。
+Web（含移动端）与桌面应用统一通过共享 ACP v1 运行时执行智能体。本机检测、添加目录搜索和安装统一覆盖五个精选 Agent（**Codex**、**Claude**、**Google Antigravity**、**CodeFree O**、**OpenCode**）。应用自己的目录保存项目与任务身份，原厂会话 ID 只用于执行、续聊与分支。新聊天可选择任一已启用智能体（已启用 Codex 时默认优先），创建后任务绑定该智能体；切换新聊天的智能体不会修改已有任务。
 
 日常操作参见[首次连接](getting-started.md)、[工作台指南](usage.md)和[Web 局域网接入](web.md)。桌面不自动提供 LAN 服务，手机使用 Web 服务所在机器的账号、工作目录与执行程序。
 
 ## 发现、安装与添加
 
-首次启动会检查运行服务电脑上的 `PATH` 与常见用户 CLI 安装目录，不执行模型请求。检测到官方 ACP Registry 中的原生 ACP CLI 时复用程序及其原生配置；Codex、Claude 等需要适配器时自动安装对应托管适配器。没有检测到的 Agent 不会自动安装。自动发现的 Agent 默认关闭；已有停用记录、移除标记和手动配置优先，不会被发现流程覆盖。
+首次启动会在运行服务的电脑上检查五个精选 Agent 的可执行程序，并显示检测和准备进度。找到支持 ACP 的本机程序时，直接复用程序及其原生配置。Codex、Claude 等需要适配器时，Codexly 会自动准备对应的托管适配器。新发现的 Agent 在确认已有账号登录或自定义 API 连接后才会自动启用。用户手动关闭、移除或配置过的 Agent 以保存的选择为准。旧版已登记的非精选 Agent 仍可在设置中管理并用于已有会话。
 
 Web 与桌面共用内置的 **CodeFree O** 条目。检测到本机 CLI 时自动添加；尚未安装时，在「设置 → ACP → 添加 Agent」中选择 CodeFree O 点击「安装」。macOS、Windows 和 Linux 使用同一个固定版本的官方 npm 包（`@srdcloud/codefree-o`），由发布方的安装程序选择 x64 或 ARM64 二进制。凭据和模型配置由 CodeFree O 管理。
 
@@ -14,7 +14,7 @@ Web 与桌面共用内置的 **CodeFree O** 条目。检测到本机 CLI 时自�
 
 进入「设置 → ACP → 添加 Agent」，搜索并点击「安装」即可安装精选目录中的 Agent（Codex、Claude、Google Antigravity、CodeFree O、OpenCode）。安装完成后 Agent 默认关闭，完成账号登录或连接自定义 API 后，可在左侧列表中打开启用开关。安装失败保留重试入口，不发布已安装记录。
 
-后台通知会显示已检测数量和正在准备的 Agent。在已安装的托管 Agent 上点击更新时，应用查询官方 ACP 目录（CodeFree O 严格跟随 Codexly 固定版本），发现更高版本时才下载安装，完成后立即显示新版本。下载总量可知时显示百分比，通过 npm 或 uv 安装依赖时显示当前阶段。已安装的 Agent 可确认移除：移除不删除会话历史、本机 CLI 或共享 uv 缓存；下次检测不会自动重新添加已移除的 Agent，仍可随时手动安装回来。
+首次引导会显示检测数量和正在准备的 Agent。检测结束后可以在引导页安装或连接助手。ACP 设置中没有已安装的助手时，也会直接显示可安装的列表。在已安装的托管 Agent 上点击更新时，应用查询官方 ACP 目录（CodeFree O 严格跟随 Codexly 固定版本），发现更高版本时才下载安装，完成后立即显示新版本。下载总量可知时显示百分比，通过 npm 或 uv 安装依赖时显示当前阶段。确认移除后仍可手动安装该 Agent，会话历史、本机 CLI 和共享 uv 缓存会保留。
 
 目录采用 [ACP Registry](https://github.com/agentclientprotocol/registry/blob/main/FORMAT.md) 的内置快照，支持 npm、uv 与当前平台二进制分发：npm 类型需要本机已安装 Node.js / npm，Python 类型需要 `uv`，二进制类型不要求 Node.js。托管安装写入 `~/.codexly/engines/acp/agents/runtimes/` 私有修订目录或 uv 缓存，不修改全局安装。凭据由 Agent 自行管理，安装 Agent 不等同于完成登录。
 

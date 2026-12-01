@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Toaster, toast } from "@codexly/ui/core/toaster";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AcpSettingsPanel } from "@codexly/ui/core/acp-settings-panel";
@@ -97,36 +97,11 @@ for (const width of [390, 1280])
         </SettingsSaveFeedbackProvider>
       </QueryClientProvider>,
     );
-    await screen.getByRole("button", { name: "添加 Agent", exact: true }).click();
-    await expect.element(page.getByRole("heading", { name: "Google Antigravity" })).toBeVisible();
-    const search = page.getByLabelText("搜索 Agent", { exact: true });
-    await expect.element(search).toHaveFocus();
-    const searchBounds = search.element().getBoundingClientRect();
-    // 焦点描边必须完整落在每个会裁切内容的祖先范围内。
-    for (let parent = search.element().parentElement; parent; parent = parent.parentElement) {
-      const overflow = getComputedStyle(parent).overflowY;
-      if (overflow === "visible") continue;
-      const bounds = parent.getBoundingClientRect();
-      expect(searchBounds.top - bounds.top).toBeGreaterThanOrEqual(3);
-      expect(searchBounds.left - bounds.left).toBeGreaterThanOrEqual(3);
-      if (parent.getAttribute("role") === "dialog") break;
-    }
-    const close = page.getByRole("button", { name: "关闭", exact: true });
-    await expect.element(close).toBeVisible();
-    expect(document.querySelectorAll('[data-slot="dialog-close"]')).toHaveLength(1);
-    await close.click();
-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-    await expect
-      .element(screen.getByRole("button", { name: "添加 Agent", exact: true }))
-      .toHaveFocus();
-    await screen.getByRole("button", { name: "添加 Agent", exact: true }).click();
+    await expect.element(screen.getByRole("heading", { name: "添加 AI 助手" })).toBeVisible();
     expect(install).not.toHaveBeenCalled();
-    await page.getByRole("button", { name: "安装" }).click();
-    await expect.element(page.getByRole("progressbar", { name: "正在下载安装包" }))
+    await screen.getByRole("button", { name: "安装 Google Antigravity", exact: true }).click();
+    await expect.element(screen.getByRole("progressbar", { name: "正在下载安装包" }))
       .toHaveAttribute("aria-valuenow", "50");
-    await expect.element(close).toBeDisabled();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(page.getByRole("dialog")).toBeVisible();
     installation.resolve();
     await expect
       .element(screen.getByRole("button", { name: "Google Antigravity", exact: true }))
@@ -161,6 +136,26 @@ for (const width of [390, 1280])
     await screen.getByRole("button", { name: "添加 Agent", exact: true }).click();
     await expect.element(page.getByRole("button", { name: "配置自定义 Agent" })).not.toBeInTheDocument();
     expect(configure).not.toHaveBeenCalled();
+    const search = page.getByLabelText("搜索 Agent", { exact: true });
+    await expect.element(search).toHaveFocus();
+    const searchBounds = search.element().getBoundingClientRect();
+    // 焦点描边必须完整落在每个会裁切内容的祖先范围内。
+    for (let parent = search.element().parentElement; parent; parent = parent.parentElement) {
+      const overflow = getComputedStyle(parent).overflowY;
+      if (overflow === "visible") continue;
+      const bounds = parent.getBoundingClientRect();
+      expect(searchBounds.top - bounds.top).toBeGreaterThanOrEqual(3);
+      expect(searchBounds.left - bounds.left).toBeGreaterThanOrEqual(3);
+      if (parent.getAttribute("role") === "dialog") break;
+    }
+    const close = page.getByRole("button", { name: "关闭", exact: true });
+    await expect.element(close).toBeVisible();
+    expect(document.querySelectorAll('[data-slot="dialog-close"]')).toHaveLength(1);
+    await close.click();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "添加 Agent", exact: true }))
+      .toHaveFocus();
     await screen.unmount();
   });
 it("检测到的其他 Agent 自动进入工作区，未启动账号或模型探测", async () => {
@@ -214,16 +209,16 @@ function BackgroundWorkspace() {
   );
 }
 for (const width of [390, 1280])
-  it(`${width}px 后台检测立即开放工作区，同一通知更新且保留编辑状态`, async () => {
+  it(`${width}px 首次安装在后台继续，完成后保留工作区编辑状态`, async () => {
     await page.viewport(width, 900);
     const { AcpEngineSetupGate } = await import("@codexly/ui/core/acp-engine-setup-gate");
     const pending = Promise.withResolvers<AcpAgentCatalogPage>();
     const client = {
-      getAcpAgentCatalog: vi.fn(() => pending.promise),
+      getAcpAgentCatalog: vi.fn((_options?: { signal?: AbortSignal }) => pending.promise),
       getAcpAgentCatalogProgress: vi.fn(async (): Promise<AcpAgentCatalogProgress> => ({
-        discovery: { checked: 3, total: 14 },
+        discovery: { checked: 3, total: 5 },
         operations: [{
-          engine: "acp-gemini", name: "Gemini", action: "automatic",
+          engine: "acp-opencode", name: "OpenCode", action: "automatic",
           progress: { stage: "installing" },
         }],
       })),
@@ -239,17 +234,18 @@ for (const width of [390, 1280])
         </AcpEngineSetupGate>
       </QueryClientProvider>,
     );
-    await expect.element(screen.getByRole("button", { name: "工作区操作 0" })).toBeVisible();
-    await expect
-      .element(page.getByText("正在后台检测和准备 Agent…", { exact: true }))
-      .toBeVisible();
-    await expect.element(page.getByText(/已检测 3\/14.*Gemini.*正在下载并安装依赖/)).toBeVisible();
+    await expect.element(screen.getByRole("heading", { name: "正在查找 AI 助手" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "工作区操作 0" })).not.toBeInTheDocument();
+    await expect.element(screen.getByText("3/5", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("正在下载并安装依赖")).toBeVisible();
+    await screen.getByRole("button", { name: "在后台继续" }).click();
     await screen.getByRole("button", { name: "工作区操作 0" }).click();
+    expect(client.getAcpAgentCatalog.mock.calls[0]?.[0]?.signal?.aborted).toBe(false);
     pending.resolve({
       agents: [
         {
-          engine: "acp-gemini",
-          name: "Gemini",
+          engine: "acp-opencode",
+          name: "OpenCode",
           description: "",
           installed: true,
           enabled: true,
@@ -260,15 +256,13 @@ for (const width of [390, 1280])
     });
     await expect
       .element(screen.getByRole("status", { name: "可用 Agent" }))
-      .toHaveTextContent("acp-gemini");
+      .toHaveTextContent("acp-opencode");
     await expect.element(screen.getByRole("button", { name: "工作区操作 1" })).toBeVisible();
-    await expect.element(page.getByText("Agent 已就绪", { exact: true })).toBeVisible();
-    expect(document.querySelectorAll('[data-slot="toast"]')).toHaveLength(1);
     expect(client.getAcpAgentCatalog).toHaveBeenCalledOnce();
     expect(client.getAcpAgent).not.toHaveBeenCalled();
     await screen.unmount();
   });
-it("后台检测失败后仍可操作工作区，通知支持重试且空目录不强制跳转", async () => {
+it("首次检测失败可重试，空目录可进入工作区", async () => {
   const { AcpEngineSetupGate } = await import("@codexly/ui/core/acp-engine-setup-gate");
   const getAcpAgentCatalog = vi
     .fn()
@@ -288,12 +282,11 @@ it("后台检测失败后仍可操作工作区，通知支持重试且空目录�
       </AcpEngineSetupGate>
     </QueryClientProvider>,
   );
-  await screen.getByRole("button", { name: "工作区操作 0" }).click();
-  await expect.element(page.getByText("Agent 后台检测失败", { exact: true })).toBeVisible();
-  await page.getByText("Agent 后台检测失败", { exact: true }).hover();
-  await page.getByRole("button", { name: "重试", exact: true }).click();
-  await expect.element(page.getByText("尚未发现可用 Agent", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "工作区操作 1" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "无法检测助手" })).toBeVisible();
+  await screen.getByRole("button", { name: "重新检测", exact: true }).click();
+  await expect.element(screen.getByRole("heading", { name: "添加 AI 助手" })).toBeVisible();
+  await screen.getByRole("button", { name: "稍后设置" }).click();
+  await expect.element(screen.getByRole("button", { name: "工作区操作 0" })).toBeVisible();
   expect(getAcpAgentCatalog).toHaveBeenCalledTimes(2);
   expect(getAcpAgentCatalog.mock.calls[1]?.[0]).toMatchObject({ refresh: true });
   await expect

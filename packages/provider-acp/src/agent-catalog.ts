@@ -13,7 +13,6 @@ import {
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { Type, type Static } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import {
   AcpAgentRegistrationSchema,
@@ -29,9 +28,17 @@ import * as agents from "./agent-registry.js";
 import type { AcpStorageLeases } from "./storage-lease.js";
 import { installRegistryAgent, type RegistryAgent } from "./agent-installer.js";
 import { isStableAgentVersion } from "./agent-registry-update.js";
+import {
+  CatalogRecordSchema,
+  registered,
+  type CatalogRecord,
+  type Installation,
+} from "./agent-catalog-record.js";
+
 interface Dependencies {
   find(name: string): Promise<string | undefined>;
   connected?(engine: AgentEngine): Promise<boolean>;
+  readyForAutoEnable?: (engine: AgentEngine) => Promise<boolean>;
   install(
     agent: RegistryAgent,
     directory: string,
@@ -39,34 +46,6 @@ interface Dependencies {
     report: (progress: AcpAgentInstallationStage) => void,
   ): Promise<AgentCommand>;
 }
-const Installed = Type.Composite(
-  [
-    AcpAgentRegistrationSchema,
-    Type.Object({
-      managed: Type.Optional(
-        Type.Object(
-          {
-            version: Type.String(),
-            revision: Type.String({ pattern: "^revision-[0-9a-f-]{36}$" }),
-          },
-          { additionalProperties: false },
-        ),
-      ),
-    }),
-  ],
-  { additionalProperties: false },
-);
-const RecordSchema = Type.Union([
-  Installed,
-  Type.Object(
-    { engine: AcpAgentRegistrationSchema.properties.engine, removed: Type.Literal(true) },
-    { additionalProperties: false },
-  ),
-]);
-type Installation = Static<typeof Installed>;
-type CatalogRecord = Static<typeof RecordSchema>;
-const registered = (record: CatalogRecord | undefined): Installation | undefined =>
-  record && !("removed" in record) ? record : undefined;
 /** 每个 Agent 独立原子记录；持锁后重读，多个 Web/桌面宿主不能覆盖彼此配置。 */
 export class AcpAgentCatalog {
   readonly #pending = new Map<AgentEngine, Promise<void>>();
@@ -104,7 +83,7 @@ export class AcpAgentCatalog {
       const file = join(this.directory, `${engine}.json`);
       if ((await stat(file)).size > 512 * 1024) throw new Error("ACP Agent 配置超出预算");
       const value: unknown = JSON.parse(await readFile(file, "utf8"));
-      if (!Value.Check(RecordSchema, value) || value.engine !== engine)
+      if (!Value.Check(CatalogRecordSchema, value) || value.engine !== engine)
         throw new Error("ACP Agent 配置损坏");
       return value;
     } catch (error) {
@@ -205,7 +184,7 @@ export class AcpAgentCatalog {
     return isStableAgentVersion(version) ? version : undefined;
   }
   async #discover(): Promise<void> {
-    // 本进程只扫描一次；安装串行执行，避免启动时同时下载几十个运行时。
+    // 仅扫描精选项，安装串行执行；显式刷新可重新检测。
     this.#checked = 0;
     try {
       for (const [engine, entry] of agents.registry) {
@@ -219,25 +198,29 @@ export class AcpAgentCatalog {
         this.#checked += 1;
         if (!found) continue;
         this.#detected.add(engine);
-        if (agents.keepRegistration(await this.#read(engine))) continue;
         try {
-          if (
-            entry.id === "codex-acp" ||
-            entry.id === "claude-acp" ||
-            entry.id === "pi-acp" ||
-            /\.(cmd|bat)$/i.test(found)
-          )
-            await this.#install(engine, "automatic");
-          else {
-            const command =
-              entry === agents.codefreeAgent ? await realpath(found).catch(() => found) : found;
-            await this.#operate(engine, entry.name, "automatic", async (report) => {
-              report({ stage: "publishing" });
-              await this.#write(engine, (current) =>
-                agents.discoveredAgent(engine, entry, command, current),
-              );
-            });
+          if (!agents.keepRegistration(await this.#read(engine))) {
+            if (
+              entry.id === "codex-acp" ||
+              entry.id === "claude-acp" ||
+              /\.(cmd|bat)$/i.test(found)
+            )
+              await this.#install(engine, "automatic");
+            else {
+              const command =
+                entry === agents.codefreeAgent ? await realpath(found).catch(() => found) : found;
+              await this.#operate(engine, entry.name, "automatic", async (report) => {
+                report({ stage: "publishing" });
+                await this.#write(engine, (current) => {
+                  const discovered = agents.discoveredAgent(engine, entry, command, current);
+                  return discovered && !current && this.#dependencies.readyForAutoEnable
+                    ? { ...discovered, autoEnablePending: true }
+                    : discovered;
+                });
+              });
+            }
           }
+          await this.#enableDiscovered(engine, entry.name);
         } catch {
           this.#errors.set(engine, "自动配置失败，请手动安装或配置后重试");
         }
@@ -245,6 +228,21 @@ export class AcpAgentCatalog {
     } finally {
       this.#checked = undefined;
     }
+  }
+  async #enableDiscovered(engine: AgentEngine, name: string): Promise<void> {
+    const check = this.#dependencies.readyForAutoEnable;
+    if (!check) return;
+    const record = registered(await this.#read(engine));
+    if (!record?.autoEnablePending) return;
+    await this.#operate(engine, name, "automatic", async () => {
+      if (!(await check(engine))) return;
+      // 检查连接时不持有写锁。重新读取配置，保留检查期间用户的停用或修改。
+      await this.#write(engine, (current) => {
+        if (!isDeepStrictEqual(current, record)) return;
+        const { autoEnablePending: _pending, ...configured } = record;
+        return { ...configured, enabled: true };
+      });
+    });
   }
   async refresh(): Promise<AcpAgentCatalogPage> {
     const current = this.#discovery;
@@ -258,12 +256,10 @@ export class AcpAgentCatalog {
   }
   async list(discover = true): Promise<AcpAgentCatalogPage> {
     if (discover) await (this.#discovery ??= this.#discover());
-    let files: string[] = [];
-    try {
-      files = await readdir(this.directory);
-    } catch (error) {
+    const files = await readdir(this.directory).catch((error: unknown) => {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
+      return [];
+    });
     const entries = new Map<AgentEngine, { name: string; description: string; version?: string }>(
       agents.registry,
     );
@@ -341,7 +337,7 @@ export class AcpAgentCatalog {
   }
   #install(engine: AgentEngine, action: "automatic" | "install" | "update"): Promise<void> {
     const entry = agents.registry.get(engine);
-    if (!entry) return Promise.reject(new Error("Agent 不在官方目录，请配置本机 ACP 启动命令"));
+    if (!entry) return Promise.reject(new Error("仅支持安装或更新精选 Agent"));
     return this.#operate(engine, entry.name, action, async (report) => {
       let staged: string | undefined;
       let previous: string | undefined;
@@ -387,6 +383,9 @@ export class AcpAgentCatalog {
             env,
             enabled: record?.enabled ?? false,
             managed: { version: release.version, revision },
+            ...(action === "automatic" && this.#dependencies.readyForAutoEnable
+              ? { autoEnablePending: true as const }
+              : {}),
           };
         },
         async () => {
@@ -434,6 +433,8 @@ export class AcpAgentCatalog {
     if (!Value.Check(AcpAgentRegistrationSchema, input)) throw new Error("ACP Agent 配置无效");
     await this.#write(input.engine, async (stored) => {
       const current = registered(stored);
+      // 旧版已登记的助手仍可调整设置，新登记只接受精选项。
+      if (!current && !agents.registry.has(input.engine)) throw new Error("仅支持新增精选 Agent");
       const env = input.env ?? current?.env;
       const sameCommand =
         current?.command === input.command && isDeepStrictEqual(current.args, input.args);

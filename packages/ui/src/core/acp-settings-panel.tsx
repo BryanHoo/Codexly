@@ -148,6 +148,34 @@ export function AcpSettingsPanel({
       />
     </div>
   ) : null;
+  // 空目录占用整个内容区，用户可以直接安装。安装完成后同一目录会驱动已安装详情。
+  if (managed && !engine)
+    return (
+      <section
+        aria-label="ACP"
+        className="h-full min-h-0 overflow-y-auto px-5 py-8 sm:px-10 sm:py-12"
+      >
+        <div className="mx-auto max-w-lg space-y-5">
+          <header className="space-y-1.5">
+            <h2 className="text-xl font-semibold tracking-tight">
+              {chinese ? "添加 AI 助手" : "Add an AI assistant"}
+            </h2>
+            <p className="text-body-small text-muted-foreground">
+              {chinese
+                ? "安装后，登录账号或连接自定义 API。"
+                : "After installation, sign in or connect a custom API."}
+            </p>
+          </header>
+          <AcpAgentPicker
+            client={client}
+            language={language}
+            inline
+            onAdded={setEngine}
+            onPendingChange={setInstalling}
+          />
+        </div>
+      </section>
+    );
   return (
     <section aria-label="ACP" className="h-full min-h-0 min-w-0">
       <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden lg:grid-rows-1 lg:grid-cols-[15rem_minmax(0,1fr)]">

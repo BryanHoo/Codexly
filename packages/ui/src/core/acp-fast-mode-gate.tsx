@@ -2,6 +2,7 @@ import { canShowAcpFastMode } from "@codexly/frontend-core/acp-config-visibility
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AcpAgentProfile, AgentEngine } from "@codexly/protocol";
+import { useSelectedEngines } from "./engine-selection.js";
 
 export interface AcpProfileClient {
   getAcpAgent?: (
@@ -39,16 +40,19 @@ export function AcpProfileGate({
   visible: (profile: AcpAgentProfile) => boolean;
   children: ReactNode;
 }) {
+  const engines = useSelectedEngines();
+  // 空目录中的默认占位引擎不能发起身份请求。宿主确认启用后才开始查询。
+  const enabled = !!client.getAcpAgent && (engines?.includes(engine) ?? true);
   const profile = useQuery({
     queryKey: ["acp-agent-profile", engine],
-    enabled: !!client.getAcpAgent,
+    enabled,
     queryFn: ({ signal }) =>
       client.getAcpAgent?.(engine, { signal }) ?? Promise.reject(new Error("ACP 身份端口不可用")),
     staleTime: 30_000,
     retry: false,
     refetchOnWindowFocus: false,
   });
-  return client.getAcpAgent &&
+  return enabled &&
     !profile.isFetching &&
     !profile.isError &&
     profile.data?.engine === engine &&

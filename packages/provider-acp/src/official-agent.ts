@@ -3,6 +3,7 @@ import type { AgentEngine } from "@codexly/protocol";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { launchCatalogAgent } from "./codefree-adapter.js";
+import { registry } from "./agent-registry.js";
 
 function agentCatalog(environment: NodeJS.ProcessEnv) {
   return new AcpAgentCatalog(
@@ -23,7 +24,7 @@ export async function inspectOfficialAcpAgents(environment: NodeJS.ProcessEnv) {
   const catalog = agentCatalog(environment);
   const profiles: { engine: AgentEngine; name: string; protocolVersion: number }[] = [];
   for (const { engine } of (await catalog.list(false)).agents.filter(
-    (agent) => agent.installed && agent.enabled,
+    (agent) => registry.has(agent.engine) && agent.installed && agent.enabled,
   )) {
     const cwd = homedir();
     const handle = await launchCatalogAgent(engine, {

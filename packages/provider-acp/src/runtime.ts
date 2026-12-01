@@ -81,7 +81,20 @@ export class AcpRuntime {
   ) {
     this.catalog = new AcpAgentCatalog(
       join(directory, "agents"),
-      { connected: async (engine) => hasAcpAgentConnection(await this.agents[engine]?.inspect()) },
+      {
+        connected: async (engine) => hasAcpAgentConnection(await this.agents[engine]?.inspect()),
+        readyForAutoEnable: async (engine) => {
+          const profile = await this.agents[engine]?.inspect();
+          // 自定义地址可能还缺少凭据。用有效连接配置或适配器公布的身份确认后再启用。
+          if (profile?.connection)
+            return (
+              profile.connection.hasCredentials ||
+              profile.authStatus?.kind === "api_key" ||
+              profile.authStatus?.kind === "gateway"
+            );
+          return hasAcpAgentConnection(profile);
+        },
+      },
       new AcpStorageLeases(store),
       environment,
     );

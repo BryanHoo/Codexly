@@ -1,5 +1,15 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { AgentEngineSchema } from "./agent-engine.js";
+import { AgentEngineSchema, type AgentEngine } from "./agent-engine.js";
+
+/** Web、桌面和共享宿主使用同一份精选名单与展示顺序。 */
+export const CURATED_ACP_ENGINES = [
+  "codex",
+  "claude",
+  "acp-antigravity-acp",
+  "acp-codefree-o",
+  "acp-opencode",
+] as const satisfies readonly AgentEngine[];
+
 const Text = Type.String({ minLength: 1, maxLength: 16384, pattern: "^[^\\u0000\\r\\n]+$" });
 export const AcpAgentRegistrationSchema = Type.Object(
   {

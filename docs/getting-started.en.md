@@ -14,7 +14,7 @@ Choose a client, connect an ACP agent, and start your first task in a local proj
 npx --package @bryanhu/codexly@latest codexly start
 ```
 
-Desktop opens directly into the workspace; configure connections in Settings. Web provides first-use setup. Locally installed official ACP agents are detected automatically (disabled by default). You can enable one agent now and add more later.
+Web and desktop show agent scan progress on first launch. Codexly automatically enables newly discovered agents with an existing account sign-in or custom API connection. Install an assistant or connect an existing one from the setup screen. If you select **Set up later**, setup appears again the next time you open the app with no assistants enabled.
 
 ## Connect an agent
 

@@ -1,13 +1,12 @@
 import { toast } from "./notifications.js";
 import { useQuery } from "@tanstack/react-query";
 import type { AcpCatalogClient } from "./acp-catalog-settings.js";
-import { acpStage, useAcpCatalogProgress } from "./acp-catalog-progress.js";
+import { useAcpCatalogProgress } from "./acp-catalog-progress.js";
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -29,6 +28,10 @@ import { EngineSetupGate } from "./engine-setup-gate.js";
 import { EngineSelectionProvider } from "./engine-selection-provider.js";
 import { browserSetupStorage, useSelectedEngines, type SetupStorage } from "./engine-selection.js";
 import { Button } from "./button.js";
+import { AcpOnboarding } from "./acp-onboarding.js";
+import { AcpSetupSettingsContext } from "./acp-composer-settings.js";
+
+const discoveryToastId = "acp-discovery";
 
 const AuthSettings = lazy(() =>
   import("./acp-auth-settings.js").then((module) => ({ default: module.AcpAuthSettings })),
@@ -179,7 +182,7 @@ function LegacyAcpEngineSetupGate({
   );
 }
 
-/** 工作区先挂载；目录检测与适配器准备在后台请求中完成，只通过应用通知反馈。 */
+/** 首次进入等待可用目录，之后用同一份目录缓存即时同步设置和工作区。 */
 function CatalogSetup({
   children,
   client,
@@ -187,11 +190,17 @@ function CatalogSetup({
   storage = browserSetupStorage,
 }: Parameters<typeof LegacyAcpEngineSetupGate>[0] & { client: Partial<AcpCatalogClient> }) {
   const privateStorage = useMemo(() => createAcpEngineSetupStorage(storage), [storage]);
-  // 完成记录跨页面刷新保留；日常目录读取不再重复播报初始化进度和成功。
-  const initialized = useRef<boolean | undefined>(undefined);
-  initialized.current ??=
-    readEngineSetup(privateStorage.getItem(ENGINE_SETUP_KEY))?.complete === true;
+  const [previouslyCompleted] = useState(
+    () => readEngineSetup(privateStorage.getItem(ENGINE_SETUP_KEY))?.complete === true,
+  );
+  const [entered, setEntered] = useState(false);
   const refreshing = useRef(false);
+  const openSettings = useRef(false);
+  const takeSettingsRequest = useCallback(() => {
+    const requested = openSettings.current;
+    openSettings.current = false;
+    return requested;
+  }, []);
   const savedCatalog = useQuery({
     queryKey: ["acp-agent-catalog-at-startup"],
     queryFn: ({ signal }) =>
@@ -218,129 +227,65 @@ function CatalogSetup({
         .map((agent) => agent.engine) ?? [],
     [catalog],
   );
-  const progress = useAcpCatalogProgress(client, query.isFetching);
-  const notificationId = `acp-discovery-${useId()}`;
-  const running = useRef(false);
+  // 本次目录确认无可用助手时显示引导。历史完成记录仅在目录完全不可读时用于离线恢复。
+  const workspaceAvailable =
+    engines.length > 0 || (previouslyCompleted && query.isError && catalog === undefined);
+  const waiting = !entered && !workspaceAvailable;
+  const progress = useAcpCatalogProgress(client, waiting && query.isFetching);
   const zh = language.startsWith("zh");
-  const notifyLoading = useCallback(() => {
-    running.current = true;
-    toast.add({
-      id: notificationId,
-      type: "loading",
-      title: zh
-        ? "正在后台检测和准备 Agent…"
-        : "Discovering and preparing agents in the background…",
-      description: zh
-        ? "准备完成后，可在设置 → ACP 中连接并启用。"
-        : "When ready, connect and enable agents in Settings → ACP.",
-      timeout: 0,
+  const retry = useCallback(() => {
+    refreshing.current = true;
+    void query.refetch({ cancelRefetch: false }).finally(() => {
+      refreshing.current = false;
     });
-  }, [notificationId, zh]);
+  }, [query.refetch]);
   useEffect(() => {
-    if (query.isFetching) {
-      if (!running.current) {
-        if (!initialized.current) notifyLoading();
-        running.current = true;
-      }
-      return;
+    if (workspaceAvailable) setEntered(true);
+    if (engines.length) {
+      // 仅保存宿主确认已启用的目录。“稍后设置”只对当前启动有效。
+      privateStorage.setItem(ENGINE_SETUP_KEY, JSON.stringify({ engines, complete: true }));
     }
-    if (!running.current) return;
-    running.current = false;
-    if (query.isError) {
-      toast.error(zh ? "Agent 后台检测失败" : "Agent discovery failed", {
-        id: notificationId,
+  }, [engines, privateStorage, workspaceAvailable]);
+  useEffect(() => {
+    if (waiting || query.isFetching) return;
+    if (query.isError || query.data?.agents.some((agent) => agent.error)) {
+      toast.warning(zh ? "部分 Agent 准备失败" : "Some agents could not be prepared", {
+        id: discoveryToastId,
         duration: 0,
         description: zh
-          ? "可以继续使用应用，稍后重试或在设置 → ACP 中配置。"
-          : "Keep using the app. Retry or configure agents in Settings → ACP.",
-        action: {
-          label: zh ? "重试" : "Retry",
-          onClick: () => {
-            refreshing.current = true;
-            notifyLoading();
-            void query.refetch().finally(() => {
-              refreshing.current = false;
-            });
-          },
-        },
+          ? "可重新检测，或到设置 → ACP 检查连接。"
+          : "Scan again or check the connection in Settings → ACP.",
+        action: { label: zh ? "重新检测" : "Scan again", onClick: retry },
       });
-      return;
+      return () => {
+        toast.dismiss(discoveryToastId);
+      };
     }
-    const agents = query.data?.agents ?? [];
-    const failed = agents.filter((agent) => agent.error);
-    const installed = agents.filter((agent) => agent.installed);
-    if (failed.length) {
-      toast.warning(zh ? "部分 Agent 准备失败" : "Some agents could not be prepared", {
-        id: notificationId,
-        duration: 0,
-        description:
-          failed
-            .slice(0, 3)
-            .map((agent) => agent.name)
-            .join(", ") +
-          (zh ? "，可在设置 → ACP 中重试安装。" : ". Retry installation in Settings → ACP."),
-      });
-    } else if (installed.length) {
-      if (initialized.current) {
-        toast.dismiss(notificationId);
-        return;
-      }
-      initialized.current = true;
-      privateStorage.setItem(
-        ENGINE_SETUP_KEY,
-        JSON.stringify({ engines: installed.map((agent) => agent.engine), complete: true }),
-      );
-      toast.success(zh ? "Agent 已就绪" : "Agents are ready", {
-        id: notificationId,
-        description: installed
-          .slice(0, 4)
-          .map((agent) => agent.name)
-          .join(", "),
-      });
-    } else {
-      toast.info(zh ? "尚未发现可用 Agent" : "No agents available yet", {
-        id: notificationId,
-        description: zh ? "可在设置 → ACP 中添加 Agent。" : "Add agents in Settings → ACP.",
-      });
-    }
-  }, [
-    notificationId,
-    query.isFetching,
-    query.isError,
-    query.data,
-    query.refetch,
-    zh,
-    notifyLoading,
-    privateStorage,
-  ]);
-  const automatic = progress?.operations.find((operation) => operation.action === "automatic");
-  const checked = progress?.discovery;
-  const stage = automatic ? acpStage(automatic.progress, zh) : undefined;
-  const description = [
-    checked
-      ? zh
-        ? `已检测 ${String(checked.checked)}/${String(checked.total)}`
-        : `Checked ${String(checked.checked)}/${String(checked.total)}`
-      : undefined,
-    automatic && stage
-      ? `${automatic.name}：${stage.label}${stage.detail ? ` ${stage.detail}` : ""}`
-      : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  useEffect(() => {
-    if (query.isFetching && description) toast.update(notificationId, { description });
-  }, [description, notificationId, query.isFetching]);
-  useEffect(
-    () => () => {
-      running.current = false;
-      toast.dismiss(notificationId);
-    },
-    [notificationId],
-  );
+  }, [waiting, query.isFetching, query.isError, query.data, retry, zh]);
+  if (waiting)
+    return (
+      <AcpOnboarding
+        zh={zh}
+        pending={query.isPending || query.isFetching}
+        failed={query.isError}
+        agents={catalog?.agents ?? []}
+        progress={progress}
+        client={client}
+        onRetry={retry}
+        onContinue={() => {
+          setEntered(true);
+        }}
+        onConfigure={() => {
+          openSettings.current = true;
+          setEntered(true);
+        }}
+      />
+    );
   return (
     <EngineSelectionProvider engines={engines} synchronize storage={privateStorage}>
-      <AcpStartupPreview client={client}>{children}</AcpStartupPreview>
+      <AcpSetupSettingsContext value={takeSettingsRequest}>
+        <AcpStartupPreview client={client}>{children}</AcpStartupPreview>
+      </AcpSetupSettingsContext>
     </EngineSelectionProvider>
   );
 }
