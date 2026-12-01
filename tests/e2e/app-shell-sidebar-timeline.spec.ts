@@ -1,5 +1,31 @@
 import { expect, tasks, test } from "./fixtures/app-shell.js";
 
+test("左栏保留其他项目的任务并隐藏加载失败提示", async ({ page }) => {
+  let failedRequests = 0;
+  await page.route("**/v1/projects/superwork/tasks?*", async (route) => {
+    await route.fulfill({ json: { message: "Project unavailable" }, status: 503 });
+    failedRequests += 1;
+  });
+  await page.goto("/p/codexly/t/task-1");
+
+  const sidebar = page.getByRole("complementary", { name: "项目侧栏" });
+  const loadError = sidebar.getByText("无法加载任务", { exact: true });
+  await sidebar.getByRole("button", { name: "切换项目 superwork", exact: true }).click();
+  await expect.poll(() => failedRequests).toBeGreaterThanOrEqual(2);
+  await expect(sidebar.getByText("正在加载任务", { exact: true })).toHaveCount(0);
+  await expect(loadError).toHaveCount(0);
+  await expect(
+    sidebar.getByTestId("project-tree-scroll").getByRole("link", { name: /构建 macOS 工作台/u }),
+  ).toBeVisible();
+
+  const projectViewRequests = failedRequests;
+  await sidebar.getByRole("button", { name: "切换为时间线", exact: true }).click();
+  const timeline = sidebar.getByTestId("sidebar-task-timeline");
+  await expect.poll(() => failedRequests).toBeGreaterThanOrEqual(projectViewRequests + 2);
+  await expect(timeline.getByRole("button", { name: /更早/u })).toBeVisible();
+  await expect(loadError).toHaveCount(0);
+});
+
 test("切换时间线并保留项目展开、跨项目任务排序及视图偏好 @cross-browser", async ({ page }) => {
   const dates = [0, 1, 3, 8];
   const now = new Date();

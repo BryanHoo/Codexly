@@ -35,7 +35,7 @@ export async function configureAcpTurn(
     current,
   );
   if (options.model && selected.unmapped.includes("model"))
-    throw new AcpModelUnavailableError(connection, options.model);
+    throw new AcpModelUnavailableError(connection);
   if (selected.unmapped.length) throw new Error("ACP agent 未提供选定的思考配置");
   const confirmed = await applyAcpConfig(connection, sessionId, current, selected.values);
   await initialization?.saveConfiguration({ ...task, sessionId }, sessionId, confirmed);
@@ -63,7 +63,7 @@ export async function applyAcpConfig(
       options.find((item) => pending.has(item.id));
     if (!option) {
       if (!invalid && typeof model === "string" && pending.has(modelId))
-        throw new AcpModelUnavailableError(connection, model);
+        throw new AcpModelUnavailableError(connection);
       if (!invalid) throw new Error("ACP 配置选项未公布");
       invalid.push(...pending.keys());
       break;
@@ -77,7 +77,7 @@ export async function applyAcpConfig(
           !acpSelectOptions(option.options).some((item) => item.value === value)
     ) {
       if (!invalid && option.id === modelId && typeof model === "string")
-        throw new AcpModelUnavailableError(connection, model);
+        throw new AcpModelUnavailableError(connection);
       if (!invalid) throw new Error("ACP 配置选项值未公布");
       invalid.push(option.id);
       pending.delete(option.id);

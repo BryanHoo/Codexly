@@ -94,7 +94,7 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
     options?: readonly AcpConfigOption[];
     error?: Error;
   }>();
-  const engines = locked ? [engine] : (props.engines ?? [engine]);
+  const engines = locked && !props.selectDefaultEngine ? [engine] : (props.engines ?? [engine]);
   // 收藏仅保存展示元数据；实际写入仍由草稿/会话配置绑定校验，不保存凭据或默认设置。
   useEffect(() => {
     const refresh = () => {
@@ -167,6 +167,20 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
   const targetModel = targetOptions?.find(
     (option): option is SelectOption => isModel(option) && option.type === "select",
   );
+  const favoriteUnavailable = (favorite: Favorite) => {
+    const source =
+      favorite.engine === engine ? options : props.catalog?.[favorite.engine]?.configOptions;
+    const model = source?.find(
+      (option): option is SelectOption => option.type === "select" && isModel(option),
+    );
+    // 目录仍在加载时保留收藏。已确认下架的模型可取消收藏，但不能重新选中。
+    return (
+      model !== undefined &&
+      model.options.length > 0 &&
+      (model.id !== favorite.optionId ||
+        !choices(model).some(({ value }) => value === favorite.value))
+    );
+  };
   const entries: (Favorite & { group: string })[] =
     tab === "favorites"
       ? favorites
@@ -214,7 +228,8 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
     (target === engine ? props.loadingCurrent === true : targetOptions === undefined && !failure);
   // 草稿正在读取当前 Agent 时，只锁住该 Agent。其他标签的结果可以立即选中。
   const selectionDisabled = (entryEngine: AgentEngine) =>
-    disabled && (!props.loadingCurrent || entryEngine === engine);
+    (locked === true && entryEngine !== engine) ||
+    (disabled && (!props.loadingCurrent || entryEngine === engine));
   const label =
     props.label ?? `${engineName(engine)} / ${selected ?? (zh ? "选择模型" : "Select model")}`;
   return (
@@ -228,7 +243,8 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
             (item) =>
               item.engine === engine &&
               item.optionId === model?.id &&
-              item.value === model.currentValue,
+              item.value === model.currentValue &&
+              !favoriteUnavailable(item),
           );
           setTab(currentIsFavorite ? "favorites" : engine);
         }
@@ -325,6 +341,7 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
                       {entries
                         .filter((entry) => entry.group === group)
                         .map((entry) => {
+                          const unavailable = tab === "favorites" && favoriteUnavailable(entry);
                           const favorite = favorites.some(
                             (item) =>
                               item.engine === entry.engine &&
@@ -339,15 +356,20 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
                               <ModelSelectorItem
                                 value={`${entry.engine} ${entry.name} ${entry.value}`}
                                 keywords={[group]}
-                                disabled={selectionDisabled(entry.engine)}
+                                disabled={unavailable || selectionDisabled(entry.engine)}
                                 onSelect={() => {
-                                  if (locked && entry.engine !== engine) return;
+                                  if (unavailable || selectionDisabled(entry.engine)) return;
                                   props.onSelect(entry.engine, entry.optionId, entry.value);
                                   setOpen(false);
                                 }}
                               >
                                 <AgentEngineIcon engine={entry.engine} />
                                 <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                                {unavailable ? (
+                                  <span className="text-caption text-muted-foreground">
+                                    {zh ? "不可用" : "Unavailable"}
+                                  </span>
+                                ) : null}
                                 {entry.engine === engine && entry.value === model?.currentValue ? (
                                   <Check aria-hidden="true" className="size-3.5" />
                                 ) : null}

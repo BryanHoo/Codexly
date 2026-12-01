@@ -93,7 +93,7 @@ export function ProjectSidebar({
   taskId,
 }: ProjectSidebarProps) {
   const { t } = useTranslation("workbench");
-  const { client, error, isPending, projects, projectTaskStates, tasks } = useProjectData();
+  const { client, isPending, projects, projectTaskStates, tasks } = useProjectData();
   const {
     addProject,
     fetchNextProjectTaskPage,
@@ -148,9 +148,6 @@ export function ProjectSidebar({
   // 大列表只分组一次，Project 渲染不再重复扫描全部 Task。
   const tasksByProjectId = useMemo(() => groupTasksByProjectId(visibleTasks), [visibleTasks]);
   const pinnedTasks = getPinnedTasks(pinnedTaskQuery.tasks);
-  const hasTaskError =
-    pinnedTaskQuery.error !== null ||
-    [...projectTaskStates.values()].some((state) => state.error !== null);
   const taskActionPending =
     pinMutation.isPending ||
     renameMutation.isPending ||
@@ -374,12 +371,10 @@ export function ProjectSidebar({
           exportTask={(task) => import("../export-task-conversation.js").then(({ exportTaskConversation }) => exportTaskConversation(client, task))}
         archiveTask={archiveTask}
         deleteTask={taskDeletion.requestTaskDeletion}
-        error={error}
         expandedProjects={expandedProjects}
         expandedTaskProjects={expandedTaskProjects}
         fetchNextProjectTaskPage={fetchNextProjectTaskPage}
         getProjectReorderProps={getProjectReorderProps}
-        hasTaskError={hasTaskError}
         isPending={isPending}
         isProjectActionPending={isProjectActionPending}
         isProjectAddPending={isProjectAddPending}

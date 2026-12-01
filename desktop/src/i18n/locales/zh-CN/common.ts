@@ -47,9 +47,24 @@ export const common = {
     notFoundTitle: "页面不存在",
     routeErrorLabel: "路由错误",
     routeErrorTitle: "页面加载失败",
-    runtimeUnavailableDescription:
-      "请先在官方 Codex CLI 中运行 <command>codex login</command>，完成登录后重试。",
-    runtimeUnavailableTitle: "Codex Runtime 不可用",
+    workbenchLoad: {
+      startup: {
+        title: "工作台加载失败",
+        description: "请重试。如果问题持续，请重启 Codexly。",
+      },
+      tasks: {
+        title: "项目任务列表加载失败",
+        description: "请重试以重新获取当前项目的任务列表。",
+      },
+      skills: {
+        title: "技能列表加载失败",
+        description: "请重试以重新获取可用技能。",
+      },
+      settings: {
+        title: "工作台配置加载失败",
+        description: "请重试以重新读取工作台配置。",
+      },
+    },
   },
   language: {
     english: "English",

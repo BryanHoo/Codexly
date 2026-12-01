@@ -311,13 +311,22 @@ async fn request_with_input(
             .request(&app, &method, Some(scope), params)
             .await;
         let mut result = match response {
-            Err(AppError::Acp(ref message)) if message == "ACP_HOST_PROMPT_NOT_SUBMITTED" => {
+            Err(AppError::Acp(message))
+                if matches!(
+                    message.as_str(),
+                    "ACP_HOST_PROMPT_NOT_SUBMITTED" | "ACP_MODEL_UNAVAILABLE"
+                ) =>
+            {
                 if let Some((identity, _)) = &submission {
                     catalog
                         .call("acp.submission.retry", identity.clone())
                         .await?;
                 }
-                return response;
+                return Err(if message == "ACP_MODEL_UNAVAILABLE" {
+                    AppError::AcpModelUnavailable
+                } else {
+                    AppError::Acp(message)
+                });
             }
             result => result?,
         };

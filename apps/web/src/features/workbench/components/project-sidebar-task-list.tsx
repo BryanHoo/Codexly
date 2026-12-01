@@ -46,12 +46,10 @@ type ProjectSidebarTaskListProps = Readonly<{
   archiveTask: (task: AgentTask) => unknown;
   deleteTask: (task: AgentTask) => unknown;
   exportTask?: ((task: AgentTask) => Promise<string | null>) | undefined;
-  error: Error | null;
   expandedProjects: ReadonlySet<string>;
   expandedTaskProjects: ReadonlySet<string>;
   fetchNextProjectTaskPage: (projectId: string) => Promise<void>;
   getProjectReorderProps: ReturnType<typeof useProjectReordering>["getProjectReorderProps"];
-  hasTaskError: boolean;
   isPending: boolean;
   isProjectActionPending: boolean;
   isProjectAddPending: boolean;
@@ -84,12 +82,10 @@ export function ProjectSidebarTaskList({
   archiveTask,
   deleteTask,
   exportTask,
-  error,
   expandedProjects,
   expandedTaskProjects,
   fetchNextProjectTaskPage,
   getProjectReorderProps,
-  hasTaskError,
   isPending,
   isProjectActionPending,
   isProjectAddPending,
@@ -221,11 +217,6 @@ export function ProjectSidebarTaskList({
           {taskSearch.isPending ? (
             <p className="px-2 py-1.5 text-meta text-subtle-foreground">{t("sidebar.searchAll")}</p>
           ) : null}
-          {error === null && (taskView === "timeline" || !hasTaskError) ? null : (
-            <p className="px-2 py-1.5 text-meta leading-5 text-danger" role="alert">
-              {t("sidebar.errorLoadTasks")}
-            </p>
-          )}
           {taskSearch.error === null ? null : (
             <p className="px-2 py-1.5 text-meta leading-5 text-danger" role="alert">
               {t("sidebar.errorSearchTasks")}
@@ -313,7 +304,8 @@ export function ProjectSidebarTaskList({
                     )}
                     {temporaryTasks.length === 0 &&
                     normalizedQuery.length === 0 &&
-                    temporaryTaskState?.isPending !== true ? (
+                    temporaryTaskState?.isPending !== true &&
+                    temporaryTaskState?.error == null ? (
                       <p className="px-2 py-1.5 text-meta text-subtle-foreground">
                         {t("sidebar.noTemporaryTasks")}
                       </p>
@@ -463,7 +455,8 @@ export function ProjectSidebarTaskList({
                         )}
                         {projectTasks.length === 0 &&
                         normalizedQuery.length === 0 &&
-                        projectTaskState?.isPending !== true ? (
+                        projectTaskState?.isPending !== true &&
+                        projectTaskState?.error == null ? (
                           <p className="px-2 py-1.5 text-meta text-subtle-foreground">
                             {t("sidebar.noTasks")}
                           </p>

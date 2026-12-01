@@ -6,7 +6,11 @@ import { AcpConnection, type AcpAgentLauncher } from "../src/index.js";
 /** 保留会话的 SDK 对端，供应用重启测试复用；不调用真实账号或模型。 */
 export function createPersistentAgentPeer(
   onSetConfig?: (configId: string, value: string | boolean) => void,
-  loadError?: (sessionId: string) => { code: number; message: string; data?: unknown } | undefined,
+  loadError?: (
+    sessionId: string,
+    gateway: boolean,
+  ) => { code: number; message: string; data?: unknown } | undefined,
+  supportsGateway = false,
 ) {
   const loaded: string[] = [];
   const prompts: string[] = [];
@@ -26,6 +30,7 @@ export function createPersistentAgentPeer(
     },
   ];
   const launch: AcpAgentLauncher = async (_engine, _scope, callbacks) => {
+    let gateway = false;
     const a = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
     const b = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
     const peer = acp
@@ -36,8 +41,16 @@ export function createPersistentAgentPeer(
         agentCapabilities: {
           loadSession: true,
           sessionCapabilities: { resume: {}, close: {}, list: {} },
+          ...(supportsGateway ? { providers: {} } : {}),
         },
       }))
+      .onRequest(acp.methods.agent.providers.list, () => ({
+        providers: [{ providerId: "openai", supported: ["openai"], required: false }],
+      }))
+      .onRequest(acp.methods.agent.providers.set, () => {
+        gateway = true;
+        return {};
+      })
       .onRequest(acp.methods.agent.session.new, () => {
         const sessionId = `native-${String(++native)}`;
         transcripts.set(sessionId, []);
@@ -45,11 +58,13 @@ export function createPersistentAgentPeer(
       })
       .onRequest(acp.methods.agent.session.resume, ({ params }) => {
         loaded.push(params.sessionId);
+        const error = loadError?.(params.sessionId, gateway);
+        if (error) throw new acp.RequestError(error.code, error.message, error.data);
         return { configOptions: options };
       })
       .onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
         loaded.push(params.sessionId);
-        const error = loadError?.(params.sessionId);
+        const error = loadError?.(params.sessionId, gateway);
         if (error) throw new acp.RequestError(error.code, error.message, error.data);
         // 模拟持久化 agent 按 ACP 约定重放原会话，不能用空重放伪造恢复成功。
         for (const [index, entry] of (transcripts.get(params.sessionId) ?? []).entries()) {

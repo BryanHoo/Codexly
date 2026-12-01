@@ -77,7 +77,7 @@ export function useAcpDraftComposer(
   const modelOptions = draft.preview.configOptions;
   const disabled = draft.isPending || draft.isSaving || engines.length === 0;
   const selectEngine = (next: AgentEngine, model?: { id: string; value: string }) => {
-    if (!draft.canChangeScope() || !engines.includes(next)) return;
+    if (!engines.includes(next) || !draft.releaseForAgentChange()) return;
     if (!input.planConfig) saveAcpDraftEngine(browserSetupStorage, scope, next);
     setSelection({
       scope,
@@ -136,7 +136,7 @@ export function useAcpDraftComposer(
         }
         disabled={disabled}
         engines={engines}
-        locked={draft.hasSubmission}
+        locked={draft.hasSubmission && !draft.canChangeAgent}
         catalog={draft.catalog}
         selectDefaultEngine={selectEngine}
         onSelect={(next, id, value) => {

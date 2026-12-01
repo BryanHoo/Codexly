@@ -99,25 +99,40 @@ test("removes the legacy workspace routes", async ({ page }) => {
   }
 });
 
-test("directs unavailable Runtime users to the official Codex CLI", async ({ page }) => {
-  let modelRequestCount = 0;
-  await page.route("**/v1/models", async (route) => {
-    modelRequestCount += 1;
-    await route.fulfill({
-      contentType: "application/json",
-      json: { message: "Provider unavailable" },
-      status: 503,
-    });
-  });
+test("explains an ACP project task load failure and recovers on retry", async ({ page }) => {
+  await page.route("**/v1/capabilities", (route) =>
+    route.fulfill({
+      json: {
+        runtime: "acp",
+        provider: "codex",
+        feedback: { upload: false },
+        goals: { clear: false, read: false, update: false },
+        skills: { list: false, use: false },
+        tasks: { fork: false, list: true, read: true, start: true },
+        turns: { compact: false, interrupt: true, review: false, start: true, steer: false },
+      },
+    }),
+  );
+  const taskListUrl = "**/v1/projects/codexly/tasks?*";
+  await page.route(taskListUrl, (route) =>
+    route.fulfill({ json: { message: "Project tasks unavailable" }, status: 503 }),
+  );
 
   await page.goto("/p/codexly");
 
-  await expect(page.getByRole("heading", { name: "Codex Runtime 不可用" })).toBeVisible();
-  await expect(page.getByText("codex login", { exact: true })).toBeVisible();
+  const failure = page.getByRole("region", { name: "项目任务列表加载失败" });
+  await expect(failure).toBeVisible();
+  await expect(failure.getByText("codex login")).toHaveCount(0);
 
-  const requestCountBeforeRetry = modelRequestCount;
-  await page.getByRole("button", { name: "重试" }).click();
-  await expect.poll(() => modelRequestCount).toBeGreaterThan(requestCountBeforeRetry);
+  // 恢复请求后，从错误页重试应重新读取同一项目的任务列表并退出错误状态。
+  await page.unroute(taskListUrl);
+  const retried = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/v1/projects/codexly/tasks" && response.ok(),
+  );
+  await failure.getByRole("button", { name: "重试" }).click();
+  await retried;
+  await expect(failure).toHaveCount(0);
 });
 
 test("keeps a healthy project usable when another project task query fails", async ({ page }) => {
@@ -139,7 +154,7 @@ test("keeps a healthy project usable when another project task query fails", asy
 
   await expect.poll(() => failedProjectRequestCount).toBe(2);
   await expect(page.getByRole("heading", { name: "构建 macOS 工作台" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Codex Runtime 不可用" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "项目任务列表加载失败" })).toHaveCount(0);
 });
 
 test("renders skills from a reopened task history", async ({ page }) => {

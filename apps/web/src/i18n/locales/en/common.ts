@@ -46,9 +46,24 @@ export const common = {
     notFoundTitle: "Page not found",
     routeErrorLabel: "Route error",
     routeErrorTitle: "Failed to load page",
-    runtimeUnavailableDescription:
-      "First run <command>codex login</command> in the official Codex CLI, then retry after signing in.",
-    runtimeUnavailableTitle: "Codex Runtime unavailable",
+    workbenchLoad: {
+      startup: {
+        title: "Couldn't load the workbench",
+        description: "Make sure the Codexly server is running, then try again.",
+      },
+      tasks: {
+        title: "Couldn't load project tasks",
+        description: "Try again to reload the task list for this project.",
+      },
+      skills: {
+        title: "Couldn't load skills",
+        description: "Try again to reload the list of available skills.",
+      },
+      settings: {
+        title: "Couldn't load workbench settings",
+        description: "Try again to reload the workbench settings.",
+      },
+    },
   },
   language: {
     english: "English",

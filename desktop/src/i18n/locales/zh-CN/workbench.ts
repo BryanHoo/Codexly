@@ -413,7 +413,6 @@ export const workbench = {
     deleteTaskTitle: "永久删除任务",
     errorAddProject: "无法添加项目",
     errorArchiveTask: "无法归档任务",
-    errorLoadTasks: "无法加载任务",
     errorPinTask: "无法更新固定状态",
     errorProjectOrder: "无法保存项目排序",
     errorRenameTask: "无法重命名任务",

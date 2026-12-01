@@ -1,4 +1,5 @@
 import {
+  AgentModelUnavailableError,
   submitTask,
   TaskSubmissionError,
   type TaskSubmissionRepository,
@@ -227,6 +228,8 @@ export async function executeTaskSubmission(
       },
     });
   } catch (error) {
+    if (error instanceof AgentModelUnavailableError)
+      throw new MutationHttpError("ACP_MODEL_UNAVAILABLE", error.message, 409);
     if (error instanceof TaskSubmissionError)
       throw new MutationHttpError(error.code, error.message, 409);
     throw error;

@@ -4,6 +4,7 @@ import { StringDecoder } from "node:string_decoder";
 import type { Writable } from "node:stream";
 import {
   AcpAuthenticationRequiredError,
+  AgentModelUnavailableError,
   AgentTurnNotSubmittedError,
   HostOutput,
   type CatalogOperations,
@@ -177,6 +178,10 @@ export class AcpHost {
           const method = message["method"];
           if (error instanceof AcpAuthenticationRequiredError && method === "settings.preview") {
             this.#output.send({ id, error: "ACP_AUTH_REQUIRED" });
+            return;
+          }
+          if (method === "prompt.start" && error instanceof AgentModelUnavailableError) {
+            this.#output.send({ id, error: "ACP_MODEL_UNAVAILABLE" });
             return;
           }
           // 安装和更新只回传安装器生成的脱敏文案，原始异常及其 cause 不进入 IPC。

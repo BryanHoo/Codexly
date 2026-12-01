@@ -16,7 +16,7 @@ function combineCatalogs(results: UseQueryResult<readonly AgentTask[]>[]) {
   return {
     collections: results.map((result) => result.data),
     isPending: results.some((result) => result.isPending),
-    failures: results.filter((result) => result.isError).map((result) => result.refetch),
+    hasError: results.some((result) => result.isError),
   };
 }
 
@@ -24,7 +24,7 @@ function combineRecent(results: UseQueryResult<SidebarTimelineRecent>[]) {
   return {
     collections: results.map((result) => result.data?.tasks ?? []),
     isPending: results.some((result) => result.isPending),
-    failures: results.filter((result) => result.isError).map((result) => result.refetch),
+    hasError: results.some((result) => result.isError),
     hasEarlier: results.some((result) => result.data?.hasEarlier),
     earlierCount: results.some((result) => result.data?.earlierCount == null)
       ? null

@@ -1,3 +1,4 @@
+import { AgentModelUnavailableError } from "@codexly/core";
 import type { AcpConfigOption } from "@codexly/protocol";
 import type { AcpConnection } from "./connection.js";
 import { acpSelectOptions } from "./session-options.js";
@@ -20,12 +21,9 @@ export const nativeAcpModelRefresh = new WeakMap<
   (sessionId: string, model: string) => Promise<AcpConfigOption[] | undefined>
 >();
 
-export class AcpModelUnavailableError extends Error {
-  constructor(
-    readonly connection: AcpConnection,
-    model: string,
-  ) {
-    super(`ACP 模型配置选项未公布该值：${model}`);
+export class AcpModelUnavailableError extends AgentModelUnavailableError {
+  constructor(readonly connection: AcpConnection) {
+    super();
   }
 }
 

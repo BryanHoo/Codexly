@@ -418,7 +418,6 @@ export const workbench = {
     deleteTaskTitle: "Permanently delete task",
     errorAddProject: "Unable to add project",
     errorArchiveTask: "Unable to archive task",
-    errorLoadTasks: "Unable to load tasks",
     errorPinTask: "Unable to update pin status",
     errorProjectOrder: "Unable to save project order",
     errorRenameTask: "Unable to rename task",

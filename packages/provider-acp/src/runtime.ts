@@ -39,13 +39,10 @@ import {
 } from "./codefree-authorization.js";
 import { nativeQuotaReader } from "./account-quota.js";
 import { readCodefreeModels } from "./codefree-models.js";
-import {
-  createAcpStartupConfig,
-  initializeStartupAwareSession,
-  startupAwareAcpConnector,
-} from "./startup-config-runtime.js";
+import { createAcpStartupConfig, createProjectAcpProvider } from "./startup-config-runtime.js";
 import type { AcpStartupConfig } from "./startup-config.js";
 import type { AcpSettingsSnapshots } from "./settings-snapshot.js";
+import { isCodexGatewayResumeMismatch } from "./codex-session-routing.js";
 interface Entry {
   scope: AgentTaskScope;
   router: EngineProjectRouter;
@@ -329,13 +326,7 @@ export class AcpRuntime {
     }
   }
   async startConfiguredTurn(scope: AgentTaskScope, id: string, input: AgentProviderTurnInput) {
-    this.forScope(scope);
-    const task = await this.store.catalog("task.read", { id });
-    if (!task) throw new Error("ACP queue task not found");
-    if (!isAgentEngine(task.provider)) throw new Error("未知 ACP 引擎");
-    const provider = this.#entries.get(scope.id)?.provider(task.provider);
-    if (!provider) throw new Error("ACP provider unavailable");
-    return provider.startConfiguredTurn(id, input);
+    return this.#scope(scope).startConfiguredTurn(id, input);
   }
   importCatalog(engine: AgentEngine, signal?: AbortSignal): Promise<void> {
     if (this.#closed) return Promise.reject(new Error("ACP Runtime 已关闭"));
@@ -384,18 +375,14 @@ export class AcpRuntime {
     }
     if (this.#entries.size >= 16) throw new Error("ACP 项目运行时达到容量限制");
     const handles = new Set<AcpAgentHandle>();
-    const reapByEngine = new Map<AgentEngine, Promise<void>>();
-    const create = (engine: AgentEngine) =>
-      new AcpAgentProvider(
-        engine,
-        scope,
-        this.store,
-        this.#history,
-        startupAwareAcpConnector(this, scope, engine, this.#startupConfig, handles, reapByEngine),
-        initializeStartupAwareSession(this.#startupConfig, this.settings, engine),
-        this.#initialization,
-        () => this.#startupConfig.foreground(engine),
-      );
+    const source = {
+      cache: this.#startupConfig,
+      history: this.#history,
+      initialization: this.#initialization,
+      handles,
+    };
+    const create = (engine: AgentEngine, nativeCodexRouting = false) =>
+      createProjectAcpProvider(this, scope, engine, source, nativeCodexRouting);
     const providers: AcpAgentProvider[] = [];
     const titles: AcpTaskTitles[] = [];
     const adapters = new Proxy({} as Record<AgentEngine, AcpAgentProvider>, {
@@ -439,7 +426,17 @@ export class AcpRuntime {
         return target[key];
       },
     });
-    const router = new EngineProjectRouter(scope, this.store, adapters);
+    let nativeCodex: AcpAgentProvider | undefined;
+    const router = new EngineProjectRouter(scope, this.store, adapters, (task, error) => {
+      if (task.provider !== "codex" || !task.sessionId || !isCodexGatewayResumeMismatch(error))
+        return;
+      // 旧任务和新任务可能同时打开。独立连接复用原生配置及会话 ID，并保留当前网关连接。
+      if (!nativeCodex) {
+        nativeCodex = create("codex", true);
+        providers.push(nativeCodex);
+      }
+      return nativeCodex;
+    });
     this.#entries.set(scope.id, {
       scope,
       router,

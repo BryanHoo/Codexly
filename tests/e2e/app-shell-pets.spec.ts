@@ -161,5 +161,5 @@ test("opens a temporary task from its pet bubble without entering a Project rout
   expect(routes).not.toContain("/p/temporary/t/temporary-task-1");
   expect(invalidProjectRequests).toEqual([]);
   await expect(page).toHaveURL(/\/temporary\/t\/temporary-task-1$/u);
-  await expect(page.getByRole("heading", { name: "Codex Runtime 不可用" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /加载失败$/u })).toHaveCount(0);
 });

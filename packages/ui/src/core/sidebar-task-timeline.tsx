@@ -35,8 +35,6 @@ export function SidebarTaskTimeline({
     title: string;
     loading: string;
     empty: string;
-    error: string;
-    retry: string;
   }>;
   onNavigate?: (() => void) | undefined;
   storage?: Parameters<typeof readSidebarTimelineCollapsedGroups>[0];
@@ -216,23 +214,8 @@ export function SidebarTaskTimeline({
       {catalog.isPending && rows.length === 0 ? (
         <LoadingSkeleton className="px-2 py-1.5" label={labels.loading} />
       ) : null}
-      {catalog.failures.length > 0 ? (
-        <div className="px-2 py-1.5 text-meta text-danger" role="alert">
-          {labels.error}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              void Promise.allSettled(
-                catalog.failures.map((refetch) => refetch({ cancelRefetch: false })),
-              );
-            }}
-          >
-            {labels.retry}
-          </Button>
-        </div>
-      ) : null}
-      {!catalog.isPending && catalog.failures.length === 0 && rows.length === 0 ? (
+      {/* 侧栏只展示可用任务，所有项目均成功返回后才能确认列表为空。 */}
+      {!catalog.isPending && !catalog.hasError && rows.length === 0 ? (
         <p className="px-2 py-1.5 text-meta text-subtle-foreground">{labels.empty}</p>
       ) : null}
       <div

@@ -35,6 +35,7 @@ const pendingView: AcpDraftView = {
   isPending: true,
   isSaving: false,
   hasSubmission: false,
+  canChangeAgent: false,
   canSubmit: false,
   error: null,
 };
@@ -149,10 +150,10 @@ export function useAcpDraft({
     },
     [scope],
   );
-  const canChangeScope = useCallback(() => {
-    const current = scope.binding?.getSnapshot();
-    return current !== undefined && !current.isSaving && !current.hasSubmission;
-  }, [scope]);
+  const releaseForAgentChange = useCallback(
+    () => scope.binding?.releaseForAgentChange() ?? false,
+    [scope],
+  );
   const reload = useCallback(() => scope.binding?.reload() ?? Promise.resolve(false), [scope]);
   const current = state?.scope === scope ? state.view : pendingView;
   const values = current.preview?.values;
@@ -173,7 +174,7 @@ export function useAcpDraft({
     preview,
     setConfig,
     submit,
-    canChangeScope,
+    releaseForAgentChange,
     reload,
   };
 }

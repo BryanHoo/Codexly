@@ -20,6 +20,6 @@ export function ProjectSidebarTimeline({ renderTask, onNavigate, storage }: Read
     storage={storage}
     onNavigate={onNavigate}
     renderTask={renderTask}
-    labels={{ title: t("sidebar.timeline.title"), loading: t("sidebar.taskLoading"), empty: t("sidebar.noTasks"), error: t("sidebar.errorLoadTasks"), retry: t("actions.retry"),
+    labels={{ title: t("sidebar.timeline.title"), loading: t("sidebar.taskLoading"), empty: t("sidebar.noTasks"),
       groups: { today: t("sidebar.timeline.today"), yesterday: t("sidebar.timeline.yesterday"), week: t("sidebar.timeline.week"), earlier: t("sidebar.timeline.earlier") } }} />;
 }

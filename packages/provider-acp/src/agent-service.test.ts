@@ -10,7 +10,11 @@ import { AcpAgentService } from "./agent-service.js";
 import { AcpSettingsStore } from "./settings-store.js";
 import type { AcpAgentLauncher } from "./runtime.js";
 import { AcpRuntime } from "./runtime.js";
-import type { AgentTaskScope, EngineProjectRouter } from "@codexly/core";
+import {
+  AgentModelUnavailableError,
+  type AgentTaskScope,
+  type EngineProjectRouter,
+} from "@codexly/core";
 
 const initial: acp.SessionConfigOption[] = [
   {
@@ -510,7 +514,9 @@ it("默认值按 agent 更新后的完整选项校验并持久化，失败不覆
       ["effort", "high"],
     ]);
     expect(f.closed).toHaveBeenCalledOnce();
-    await expect(f.service.updateDefaults({ model: "missing" })).rejects.toThrow("配置");
+    await expect(f.service.updateDefaults({ model: "missing" })).rejects.toBeInstanceOf(
+      AgentModelUnavailableError,
+    );
     expect((await f.service.readDefaults()).defaults).toEqual({ model: "b", effort: "high" });
     expect((await new AcpSettingsStore(f.root).read("claude")).values).toEqual({
       model: "b",
@@ -598,7 +604,9 @@ it("已保存的选项失效时仍可查看并修正设置，提交继续拒绝�
       invalidDefaults: ["model"],
       configOptions: projectAcpConfig(initial),
     });
-    await expect(f.service.updateDefaults({ model: "removed" })).rejects.toThrow("配置");
+    await expect(f.service.updateDefaults({ model: "removed" })).rejects.toBeInstanceOf(
+      AgentModelUnavailableError,
+    );
     expect(await f.service.updateDefaults({})).toMatchObject({ defaults: {}, invalidDefaults: [] });
   } finally {
     await f.dispose();

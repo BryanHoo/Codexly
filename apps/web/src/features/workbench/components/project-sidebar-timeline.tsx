@@ -41,8 +41,6 @@ export function ProjectSidebarTimeline({
         title: t("sidebar.timeline.title"),
         loading: t("sidebar.taskLoading"),
         empty: t("sidebar.noTasks"),
-        error: t("sidebar.errorLoadTasks"),
-        retry: t("actions.retry"),
         groups: {
           today: t("sidebar.timeline.today"),
           yesterday: t("sidebar.timeline.yesterday"),

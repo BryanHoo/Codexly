@@ -1,10 +1,11 @@
+import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
 import { ComposerPromptProjectsContext } from "@codexly/ui/core/composer-submit-actions";
 import { WorkbenchDocumentWorkspace } from "./workbench-document-workspace.js";
 import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
 import { useRef, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "../../../shared/components/core/button.js";
-import { RuntimeUnavailable } from "../../../shared/components/core/runtime-unavailable.js";
+import { WorkbenchLoadError } from "../../../shared/components/core/workbench-load-error.js";
 import { ProjectSidebar } from "./project-sidebar.js";
 import { TaskTimeline } from "./task-timeline.js";
 import { useNewChatPendingPrompt } from "./use-new-chat-pending-prompt.js";
@@ -106,6 +107,16 @@ export function WorkbenchShellLayout({
     workbenchShellRef,
     t,
   } = context;
+  const loadFailure = getWorkbenchLoadFailure({
+    startup: error !== null,
+    tasks: projectTaskState?.error != null,
+    skills: codexEnabled && skillsQuery.error !== null,
+    settings:
+      codexEnabled &&
+      ((capabilities?.runtime !== "acp" &&
+        (modelsQuery.error !== null || (!temporary && projectDefaultsQuery.error !== null))) ||
+        (taskId === undefined && globalSettingsQuery.error !== null)),
+  });
   const { activePane, openSidebarDocument } = useSplitInspectorBridge(
     workbenchShellRef,
     openInspectorDocument,
@@ -225,15 +236,8 @@ export function WorkbenchShellLayout({
                 <ScheduledTasksView context={context} projectId={projectId} temporary={temporary} />
               ) : board ? (
                 <TaskBoardContainer projectId={projectId} />
-              ) : error !== null ||
-                (projectTaskState?.error ?? null) !== null ||
-                (codexEnabled &&
-                  ((capabilities?.runtime !== "acp" &&
-                    (modelsQuery.error !== null ||
-                      (!temporary && projectDefaultsQuery.error !== null))) ||
-                    skillsQuery.error !== null ||
-                    (taskId === undefined && globalSettingsQuery.error !== null))) ? (
-                <RuntimeUnavailable onRetry={() => void retry()} />
+              ) : loadFailure !== undefined ? (
+                <WorkbenchLoadError failure={loadFailure} onRetry={() => void retry()} />
               ) : taskId === undefined ? (
                 <>
                   <TaskTimeline

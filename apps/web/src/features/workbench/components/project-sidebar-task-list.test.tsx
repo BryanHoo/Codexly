@@ -65,7 +65,6 @@ function renderProjectTaskList(
         <ProjectSidebarTaskList
           archiveTask={vi.fn()}
           deleteTask={vi.fn()}
-          error={null}
           expandedProjects={expandedProjects}
           expandedTaskProjects={new Set()}
           fetchNextProjectTaskPage={vi.fn(() => Promise.resolve())}
@@ -74,7 +73,6 @@ function renderProjectTaskList(
               typeof ProjectSidebarTaskList
             >["getProjectReorderProps"]
           }
-          hasTaskError={false}
           isPending={false}
           isProjectActionPending={false}
           isProjectAddPending={false}

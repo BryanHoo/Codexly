@@ -11,6 +11,7 @@ export {
 } from "./catalog-search.js";
 export { searchTextMatches, searchTextSnippet } from "./search-text.js";
 export {
+  AgentModelUnavailableError,
   AgentTurnNotSubmittedError,
   type AgentCancellationSignal,
   type AgentModelCatalogFallback,

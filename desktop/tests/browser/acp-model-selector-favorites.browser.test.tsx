@@ -19,6 +19,47 @@ const options: AcpConfigOption[] = [
   },
 ];
 
+it("历史收藏下架后仍可取消收藏，提交待确认期间仍显示其他 Agent", async () => {
+  const previous = localStorage.getItem(storageKey);
+  localStorage.setItem(
+    storageKey,
+    JSON.stringify([{ engine: "codex", optionId: "model", value: "retired", name: "Retired" }]),
+  );
+  try {
+    const select = vi.fn();
+    const screen = await render(
+      <AcpModelSelector
+        engine="codex"
+        engines={["codex", "claude"]}
+        options={options}
+        catalog={{ claude: { configOptions: options } }}
+        disabled={false}
+        error={null}
+        locked
+        selectDefaultEngine={vi.fn()}
+        onSelect={select}
+      />,
+    );
+    await screen.getByRole("button", { name: "Codex / Sol" }).click();
+    await screen.getByRole("tab", { name: "Claude" }).click();
+    await expect.element(screen.getByRole("option", { name: "Sol" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await screen.getByRole("tab", { name: "收藏" }).click();
+    await expect.element(screen.getByRole("option", { name: "Retired 不可用" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await screen.getByRole("button", { name: "取消收藏 Retired" }).click();
+    await expect.element(screen.getByText("暂无收藏")).toBeVisible();
+    expect(select).not.toHaveBeenCalled();
+  } finally {
+    if (previous === null) localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey, previous);
+  }
+});
+
 it("重新打开时优先显示当前模型所在的收藏，取消收藏后回到当前 Agent", async () => {
   const previous = localStorage.getItem(storageKey);
   localStorage.removeItem(storageKey);

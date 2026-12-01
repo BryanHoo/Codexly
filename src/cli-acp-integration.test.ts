@@ -21,6 +21,108 @@ import {
 // SQLite Worker 与实际磁盘提交在并发测试中可能超过 vi.waitFor 默认的一秒。
 const historySettlement = { timeout: 5_000, interval: 50 };
 
+it("原生供应商与 ACP 网关的 Codex 会话可在同一项目恢复并续发", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codex-native-route-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const { launch, transcripts, prompts } = createPersistentAgentPeer(
+    undefined,
+    (id, gateway) =>
+      id === "legacy" && gateway
+        ? {
+            code: -32603,
+            message: "Internal error",
+            data: {
+              details:
+                "failed to load configuration: Cannot change this thread's model provider from `my-relay` to `custom-gateway` on resume.\n\nCheck Codex config.",
+            },
+          }
+        : undefined,
+    true,
+  );
+  const runtime = new AcpApplicationRuntime(
+    join(directory, "engines", "acp"),
+    store,
+    () => Promise.resolve(undefined),
+    launch,
+  );
+  let app: Awaited<ReturnType<typeof createCodexlyServer>> | undefined;
+  try {
+    await runtime.settings.update("codex", (current) => ({
+      ...current,
+      providers: {
+        openai: { providerId: "openai", apiType: "openai", baseUrl: "https://example.invalid" },
+      },
+    }));
+    await store.catalog("project.put", {
+      id: "project",
+      path: directory,
+      name: "升级前项目",
+      createdAt: new Date().toISOString(),
+    });
+    transcripts.set("legacy", [
+      { user: true, text: "旧问题" },
+      { user: false, text: "旧正文" },
+    ]);
+    await store.catalog("task.put", {
+      id: "old-task",
+      provider: "codex",
+      projectId: "project",
+      sessionId: "legacy",
+      cwd: directory,
+      title: "旧任务",
+      pinned: false,
+      archived: false,
+      status: "idle",
+      updatedAt: 0,
+    });
+    const server = (app = await createCodexlyServer({
+      ...createServerOptions(createProvider().provider),
+      provider: runtime,
+      projectRepository: new LocalProjectRepository(store, store),
+      localCatalogStore: store,
+      settingsRepository: store,
+      submissionRepository: store,
+      queueRepository: store,
+      asyncQuestionRepository: store,
+    }));
+    const oldPath = "/v1/projects/project/tasks/old-task";
+    const reads = await Promise.all(
+      ["", "/queue", "/async-questions"].map((suffix) =>
+        server.inject({ method: "GET", url: oldPath + suffix }),
+      ),
+    );
+    expect(reads.map(({ statusCode }) => statusCode)).toEqual([200, 200, 200]);
+    expect(reads[0]?.body).toContain("旧正文");
+    for (const [taskId, text] of [
+      ["old-task", "续发旧任务"],
+      [undefined, "提交新任务"],
+    ] as const) {
+      const submission = await app.inject({
+        method: "POST",
+        url: "/v1/projects/project/submissions",
+        headers: { "idempotency-key": text === "续发旧任务" ? "legacy-continue" : "new-gateway" },
+        payload: {
+          type: "acp-prompt",
+          engine: "codex",
+          ...(taskId ? { taskId } : { initialConfig: {} }),
+          input: { type: "prompt", text, attachments: [], skills: [] },
+        },
+      });
+      expect(submission.statusCode, submission.body).toBe(201);
+      await vi.waitFor(() => {
+        expect(prompts).toContain(text);
+      }, historySettlement);
+    }
+    expect(transcripts.get("legacy")?.map(({ text }) => text)).toContain("续发旧任务");
+    expect((await store.catalog("task.read", { id: "old-task" }))?.sessionId).toBe("legacy");
+  } finally {
+    await app?.close();
+    await runtime.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 it.each(["codex", "claude"] as const)(
   "%s 的实际 HTTP/SQLite/ACP 装配在重启后沿原会话续聊",
   async (engine) => {

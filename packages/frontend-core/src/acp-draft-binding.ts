@@ -6,6 +6,7 @@ type Attempt = Readonly<{
   fingerprint: string;
   recoveryKey?: string;
   overrides?: true;
+  modelUnavailable?: true;
 }>;
 type Persisted = Readonly<{
   version: 1;
@@ -18,6 +19,7 @@ export type AcpDraftView = Readonly<{
   isPending: boolean;
   isSaving: boolean;
   hasSubmission: boolean;
+  canChangeAgent: boolean;
   canSubmit: boolean;
   error: Error | null;
 }>;
@@ -67,6 +69,7 @@ function restore(value: unknown): Persisted | undefined {
         fingerprint?: unknown;
         recoveryKey?: unknown;
         overrides?: unknown;
+        modelUnavailable?: unknown;
       }
     | undefined = item.attempt;
   if (
@@ -80,6 +83,7 @@ function restore(value: unknown): Persisted | undefined {
       typeof attempt.fingerprint !== "string" ||
       !attempt.fingerprint ||
       (attempt.overrides !== undefined && attempt.overrides !== true) ||
+      (attempt.modelUnavailable !== undefined && attempt.modelUnavailable !== true) ||
       (attempt.recoveryKey !== undefined &&
         (typeof attempt.recoveryKey !== "string" ||
           !attempt.recoveryKey ||
@@ -116,7 +120,7 @@ export function bindAcpDraft(
   let values: AcpConfigValues = input.initialValues ?? {};
   let useDefaults = false;
   const identity = input.identity ?? "";
-  let view: Omit<AcpDraftView, "canSubmit"> = {
+  let view: Omit<AcpDraftView, "canSubmit" | "canChangeAgent"> = {
     preview: undefined,
     isPending: true,
     isSaving: false,
@@ -130,7 +134,13 @@ export function bindAcpDraft(
     (view.isPending
       ? input.allowDefaultSubmit === true && (!view.hasSubmission || useDefaults)
       : view.preview !== undefined);
-  const getSnapshot = (): AcpDraftView => ({ ...view, canSubmit: canSubmit() });
+  const canChangeAgent = () =>
+    !closed && canNegotiate && !view.isSaving && (!attempt || attempt.modelUnavailable === true);
+  const getSnapshot = (): AcpDraftView => ({
+    ...view,
+    canSubmit: canSubmit(),
+    canChangeAgent: canChangeAgent(),
+  });
   const update = (patch: Partial<typeof view>) => {
     if (closed) return;
     view = { ...view, ...patch };
@@ -186,6 +196,21 @@ export function bindAcpDraft(
   }
   return {
     getSnapshot,
+    releaseForAgentChange(): boolean {
+      if (!canChangeAgent()) return false;
+      if (!attempt) return true;
+      // 同一 Agent 仍能沿用原任务重试。明确切换时才释放已确认未发送的提交身份。
+      try {
+        input.save(undefined);
+      } catch {
+        update({ error: new Error("无法保存草稿的 Agent 切换，请重试") });
+        return false;
+      }
+      attempt = undefined;
+      useDefaults = false;
+      update({ hasSubmission: false, error: null });
+      return true;
+    },
     reload(): Promise<boolean> {
       if (closed || !canNegotiate || view.isPending || view.isSaving) return Promise.resolve(false);
       update({ isSaving: true });
@@ -228,6 +253,11 @@ export function bindAcpDraft(
             recoveryKey: attempt.key,
             ...(input.useOverrides ? { overrides: true } : {}),
           };
+        // 即使重试同一请求，新一次传输的结果也可能未知，必须先清除旧的未发送确认。
+        else if (attempt.modelUnavailable) {
+          const { modelUnavailable: _, ...retry } = attempt;
+          attempt = retry;
+        }
         try {
           persist(attempt, configured);
         } catch (error) {
@@ -236,12 +266,29 @@ export function bindAcpDraft(
         }
         useDefaults = configured === null;
         update({ hasSubmission: true });
+        const submitted = attempt;
         const result = await execute({
           values: configured,
           key: attempt.key,
           creationKey: attempt.creationKey,
           ...(attempt.recoveryKey ? { recoveryKey: attempt.recoveryKey } : {}),
           ...(attempt.overrides ? { overrides: true } : {}),
+        }).catch((error: unknown) => {
+          if (
+            isActive() &&
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "ACP_MODEL_UNAVAILABLE"
+          ) {
+            const rejected = { ...submitted, modelUnavailable: true } as const;
+            try {
+              persist(rejected, configured);
+              attempt = rejected;
+            } catch {
+              // 持久记录未更新时保留原锁，仍向用户报告发送失败。
+            }
+          }
+          throw error;
         });
         // 正文由原输入框消费；成功后新草稿不能继承已完成的转交链。
         if (isActive()) {

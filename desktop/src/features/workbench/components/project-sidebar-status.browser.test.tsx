@@ -50,13 +50,13 @@ const taskActivity = recordNativeTaskActivity(new Map(), {
 
 function view(expanded = false, tasks: readonly AgentTask[] = []) {
   const props: ComponentProps<typeof ProjectSidebarTaskList> = {
-    archiveTask: vi.fn(), deleteTask: vi.fn(), error: null,
+    archiveTask: vi.fn(), deleteTask: vi.fn(),
     expandedProjects: new Set(expanded ? [project.id] : []),
     expandedTaskProjects: new Set(), fetchNextProjectTaskPage: vi.fn(),
     getProjectReorderProps: vi.fn(() => ({})) as unknown as ComponentProps<
       typeof ProjectSidebarTaskList
     >["getProjectReorderProps"],
-    hasTaskError: false, isPending: false, isProjectActionPending: false,
+    isPending: false, isProjectActionPending: false,
     isProjectAddPending: false, normalizedQuery: "",
     onOpenTemporaryDraft: vi.fn(), onOpenProjectDraft: vi.fn(), onOpenArchived: vi.fn(),
     onOpenProjectPicker: vi.fn(), onRemoveProject: vi.fn(), onRenameProject: vi.fn(),

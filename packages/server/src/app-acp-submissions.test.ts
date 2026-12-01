@@ -8,7 +8,11 @@ import {
   createSettingsRepository,
 } from "./app-all.test-support.js";
 import { createWorkspace, openRepository } from "./sqlite-state-repository.test-support.js";
-import { AgentTurnNotSubmittedError, type TaskSubmissionRepository } from "@codexly/core";
+import {
+  AgentModelUnavailableError,
+  AgentTurnNotSubmittedError,
+  type TaskSubmissionRepository,
+} from "@codexly/core";
 
 const turn = {
   id: "acp-turn",
@@ -160,6 +164,32 @@ it("ACP 明确未提交时可以使用原幂等身份重试", async () => {
   const retried = await h.app.inject(request);
   expect(retried.statusCode, retried.body).toBe(201);
   expect(h.startConfiguredTurn).toHaveBeenCalledTimes(2);
+});
+
+it("模型不可用时明确返回错误码并保留原任务供修正后重试", async () => {
+  const h = await fixture();
+  const payload = {
+    type: "acp-prompt",
+    engine: "acp-codefree-o",
+    initialConfig: null,
+    configOverrides: { model: "codefree/old" },
+    input: request.payload.input,
+  };
+  h.startConfiguredTurn.mockRejectedValueOnce(new AgentModelUnavailableError());
+  const rejected = await h.app.inject({ ...request, payload });
+  expect(rejected.statusCode, rejected.body).toBe(409);
+  expect(rejected.json()).toMatchObject({ code: "ACP_MODEL_UNAVAILABLE", retryable: false });
+  const retried = await h.app.inject({
+    ...request,
+    headers: { "idempotency-key": "acp-model-corrected" },
+    payload: {
+      ...payload,
+      recoveryKey: request.headers["idempotency-key"],
+      configOverrides: { model: "codefree/current" },
+    },
+  });
+  expect(retried.statusCode, retried.body).toBe(201);
+  expect(h.startTask).toHaveBeenCalledOnce();
 });
 
 it("ACP 提交结果不确定时跨服务重启禁止重复 prompt", { timeout: 15_000 }, async () => {

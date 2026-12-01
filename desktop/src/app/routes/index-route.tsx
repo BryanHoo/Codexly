@@ -13,7 +13,7 @@ import {
 } from "../../features/projects/project-queries.js";
 import { loadGlobalSettingsPage } from "../../features/settings/components/global-settings-lazy.js";
 import { useTranslation } from "../../i18n/i18n.js";
-import { RuntimeUnavailable } from "../../shared/components/core/runtime-unavailable.js";
+import { WorkbenchLoadError } from "../../shared/components/core/workbench-load-error.js";
 import {
   ProjectSidebar,
   type SidebarSettingsSection,
@@ -78,7 +78,7 @@ function IndexPage() {
   if (error !== null) {
     return (
       <main className="flex h-full min-h-0">
-        <RuntimeUnavailable onRetry={() => void retry()} />
+        <WorkbenchLoadError failure="startup" onRetry={() => void retry()} />
       </main>
     );
   }

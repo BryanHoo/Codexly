@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { it, expect, vi } from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import type { AgentProviderEvent } from "@codexly/core";
+import { AgentModelUnavailableError, type AgentProviderEvent } from "@codexly/core";
 import type { AgentTurnOptions, AcpConfigOption } from "@codexly/protocol";
 import type { AcpConnection } from "./connection.js";
 import { fixture, input } from "./provider.test-support.js";
@@ -475,9 +475,9 @@ it("会话设置仅提交已公布选项，返回完整依赖配置，不在本�
   f.app.onRequest(acp.methods.agent.session.setConfigOption, set);
   const task = await f.provider.startTask();
   expect(await f.provider.readSessionConfiguration(task.id)).toEqual(projectAcpConfig([option]));
-  await expect(f.provider.setSessionConfiguration(task.id, "model", "unknown")).rejects.toThrow(
-    "选项",
-  );
+  await expect(
+    f.provider.setSessionConfiguration(task.id, "model", "unknown"),
+  ).rejects.toBeInstanceOf(AgentModelUnavailableError);
   expect(set).not.toHaveBeenCalled();
   expect(await f.provider.setSessionConfiguration(task.id, "model", "b")).toEqual(
     projectAcpConfig(changed),

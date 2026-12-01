@@ -66,6 +66,13 @@ export class AgentTurnNotSubmittedError extends Error {
   }
 }
 
+/** Agent 刷新模型目录后仍缺少选定模型，且尚未执行 prompt。 */
+export class AgentModelUnavailableError extends AgentTurnNotSubmittedError {
+  constructor() {
+    super("The selected model is unavailable. Select an available model or agent and try again.");
+  }
+}
+
 export type WorkbenchPetAsset = Readonly<{
   content: Uint8Array;
   contentType: "image/png" | "image/webp";

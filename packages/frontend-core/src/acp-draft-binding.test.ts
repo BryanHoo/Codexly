@@ -198,6 +198,35 @@ it("失败后重挂载复用原请求身份，配置改变后通过新键转交�
   });
   binding.dispose();
 });
+it("模型不可用时允许草稿换 Agent，回执未知时保留原提交", async () => {
+  const f = fixture();
+  let binding = f.create();
+  await vi.waitFor(() => {
+    expect(binding.getSnapshot().isPending).toBe(false);
+  });
+  const unavailable = Object.assign(new Error("模型已不可用"), { code: "ACP_MODEL_UNAVAILABLE" });
+  const request = { text: "保留草稿" };
+  await expect(binding.submit(request, "first", () => Promise.reject(unavailable))).rejects.toBe(
+    unavailable,
+  );
+  binding.dispose();
+  binding = f.create();
+  await vi.waitFor(() => {
+    expect(binding.getSnapshot().isPending).toBe(false);
+  });
+  expect(binding.getSnapshot().canChangeAgent).toBe(true);
+
+  await expect(
+    binding.submit(request, "retry", () => Promise.reject(new Error("回执未知"))),
+  ).rejects.toThrow("回执未知");
+  expect(binding.releaseForAgentChange()).toBe(false);
+  await expect(binding.submit(request, "retry", () => Promise.reject(unavailable))).rejects.toBe(
+    unavailable,
+  );
+  expect(binding.releaseForAgentChange()).toBe(true);
+  expect(f.save).toHaveBeenLastCalledWith(undefined);
+  binding.dispose();
+});
 it("保存失败不发送，卸载取消预览并丢弃迟到配置", async () => {
   const f = fixture();
   const binding = f.create();

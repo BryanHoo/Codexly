@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { TerminalWorkbench } from "../../terminal/components/terminal-workbench.js";
 import { Suspense, useRef, useState, type CSSProperties } from "react";
 import { Button } from "../../../shared/components/core/button.js";
-import { RuntimeUnavailable } from "../../../shared/components/core/runtime-unavailable.js";
+import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
+import { WorkbenchLoadError } from "../../../shared/components/core/workbench-load-error.js";
 import { ProjectSidebar } from "./project-sidebar.js";
 import { TaskTimeline } from "./task-timeline.js";
 import type { PendingPrompt } from "./pending-prompt.js";
@@ -113,6 +114,15 @@ export function WorkbenchShellLayout({
     workbenchShellRef,
     t,
   } = context;
+  const loadFailure = getWorkbenchLoadFailure({
+    startup: error !== null,
+    tasks: projectTaskState?.error != null,
+    skills: skillsQuery.error !== null,
+    settings:
+      (capabilities?.runtime !== "acp" &&
+        (modelsQuery.error !== null || (!temporary && projectDefaultsQuery.error !== null))) ||
+      (taskId === undefined && globalSettingsQuery.error !== null),
+  });
   const { activePane, openSidebarDocument } = useSplitInspectorBridge(workbenchShellRef, openInspectorDocument);
   const utilityView = board || scheduledTasks;
   const viewTitle = scheduledTasks
@@ -207,13 +217,8 @@ export function WorkbenchShellLayout({
                 temporary={temporary}
               />
             </Suspense>
-          ) : error !== null ||
-            (projectTaskState?.error ?? null) !== null ||
-            (capabilities?.runtime !== "acp" && (modelsQuery.error !== null ||
-              (!temporary && projectDefaultsQuery.error !== null))) ||
-            skillsQuery.error !== null ||
-            (taskId === undefined && globalSettingsQuery.error !== null) ? (
-            <RuntimeUnavailable onRetry={() => void retry()} />
+          ) : loadFailure !== undefined ? (
+            <WorkbenchLoadError failure={loadFailure} onRetry={() => void retry()} />
           ) : board ? (
             <TaskBoardContainer projectId={projectId} />
           ) : taskId === undefined ? (

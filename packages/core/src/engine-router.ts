@@ -32,8 +32,9 @@ export function localTaskMetadata(task: LocalTask): AgentTask {
 export class EngineProjectRouter implements AgentProvider {
   readonly #ephemeral = new Map<string, AgentEngine>();
   readonly #listeners = new Map<AgentProviderEventListener, boolean>();
+  readonly #taskAdapters = new Map<string, Promise<AgentExecutionAdapter>>();
   readonly #subscriptions = new Map<
-    AgentEngine,
+    AgentEngine | AgentExecutionAdapter,
     { adapter: AgentExecutionAdapter; dispose: () => void; disposeEphemeral?: () => void }
   >();
   constructor(
@@ -42,13 +43,18 @@ export class EngineProjectRouter implements AgentProvider {
     readonly adapters: Readonly<
       Record<AgentEngine, AgentExecutionAdapter | (() => AgentExecutionAdapter)>
     >,
+    private readonly recoverTaskRead?: (
+      task: LocalTask,
+      error: unknown,
+    ) => AgentExecutionAdapter | undefined,
   ) {}
 
-  #adapter(engine: AgentEngine): AgentExecutionAdapter {
-    const source = this.adapters[engine];
+  #adapter(engine: AgentEngine, alternate?: AgentExecutionAdapter): AgentExecutionAdapter {
+    const source = alternate ?? this.adapters[engine];
     const adapter = typeof source === "function" ? source() : source;
     if (!adapter) throw new Error("ACP Agent 未注册");
-    let subscription = this.#subscriptions.get(engine);
+    const key = alternate ?? engine;
+    let subscription = this.#subscriptions.get(key);
     if (this.#listeners.size && subscription?.adapter !== adapter) {
       // 路由可比执行适配器存活更久；回收或断开后，先迁移订阅再调用新适配器。
       subscription?.dispose();
@@ -62,7 +68,7 @@ export class EngineProjectRouter implements AgentProvider {
             if (!includeEphemeral) listener({ ...event, provider: engine });
         }),
       };
-      this.#subscriptions.set(engine, subscription);
+      this.#subscriptions.set(key, subscription);
     }
     // 仅有内部消费者时才额外订阅临时事件；独立派发以免普通任务事件重复送达。
     if (
@@ -91,10 +97,11 @@ export class EngineProjectRouter implements AgentProvider {
   #engineMethod<K extends keyof AgentProvider>(
     engine: AgentEngine,
     key: K,
+    alternate?: AgentExecutionAdapter,
   ): NonNullable<AgentProvider[K]> {
     return ((...args: unknown[]) => {
       // 任务身份查询含异步边界；实际执行时再取适配器，避免等待期间被回收的旧引用。
-      const adapter = this.#adapter(engine),
+      const adapter = this.#adapter(engine, alternate),
         method = adapter[key];
       if (typeof method !== "function") throw new Error(`${engine} does not support ${key}`);
       return Reflect.apply(method, adapter, args) as unknown;
@@ -109,7 +116,7 @@ export class EngineProjectRouter implements AgentProvider {
     if (ephemeral) return this.#engineMethod(ephemeral, key);
     const task = await this.#task(id);
     if (!isAgentEngine(task.provider)) throw new Error("Unsupported task engine");
-    return this.#engineMethod(task.provider, key);
+    return this.#engineMethod(task.provider, key, await this.#taskAdapters.get(id));
   }
 
   async startTask(options: StartAgentTaskOptions = {}) {
@@ -206,8 +213,32 @@ export class EngineProjectRouter implements AgentProvider {
   async setSessionConfiguration(id: string, configId: string, value: string | boolean) {
     return (await this.#method(id, "setSessionConfiguration"))(id, configId, value);
   }
-  async readTask(...args: Parameters<AgentProvider["readTask"]>) {
-    return (await this.#method(args[0], "readTask"))(args[0], args[1]);
+  async readTask(id: string, input?: Parameters<AgentProvider["readTask"]>[1]) {
+    const ephemeral = this.#ephemeral.get(id);
+    if (ephemeral) return this.#adapter(ephemeral).readTask(id, input);
+    const task = await this.#task(id);
+    if (!isAgentEngine(task.provider)) throw new Error("Unsupported task engine");
+    const current = this.#taskAdapters.get(id);
+    if (current) return this.#adapter(task.provider, await current).readTask(id, input);
+    const primary = this.#adapter(task.provider);
+    try {
+      return await primary.readTask(id, input);
+    } catch (error) {
+      input?.signal?.throwIfAborted();
+      let pending = this.#taskAdapters.get(id);
+      if (!pending) {
+        const alternate = this.recoverTaskRead?.(task, error);
+        if (!alternate) throw error;
+        // 同一任务的详情、队列和问答可能同时读取。先释放原适配器，再统一转入恢复连接。
+        pending = Promise.resolve(primary.unsubscribeTask?.(id)).then((status) => {
+          if (status === "busy") throw error;
+          return alternate;
+        });
+        this.#taskAdapters.set(id, pending);
+        void pending.catch(() => this.#taskAdapters.delete(id));
+      }
+      return this.#adapter(task.provider, await pending).readTask(id, input);
+    }
   }
   async startTurn(...args: Parameters<AgentProvider["startTurn"]>) {
     if (this.#ephemeral.has(args[0])) return (await this.#method(args[0], "startTurn"))(...args);
@@ -225,7 +256,11 @@ export class EngineProjectRouter implements AgentProvider {
       if (preview)
         await this.store.catalog("task.preview", { id: task.id, preview: preview.slice(0, 2048) });
     }
-    return this.#engineMethod(task.provider, "startTurn")(...args);
+    return this.#engineMethod(
+      task.provider,
+      "startTurn",
+      await this.#taskAdapters.get(task.id),
+    )(...args);
   }
   async startConfiguredTurn(
     taskId: string,
@@ -256,7 +291,10 @@ export class EngineProjectRouter implements AgentProvider {
     return (await this.#method(args[0], "unarchiveTask"))(...args);
   }
   async deleteTask(...args: Parameters<AgentProvider["deleteTask"]>) {
-    return (await this.#method(args[0], "deleteTask"))(...args);
+    await (
+      await this.#method(args[0], "deleteTask")
+    )(...args);
+    this.#taskAdapters.delete(args[0]);
   }
   async renameTask(...args: Parameters<AgentProvider["renameTask"]>) {
     return (await this.#method(args[0], "renameTask"))(...args);

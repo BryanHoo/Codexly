@@ -11,6 +11,8 @@ pub enum AppError {
     AcpSubmissionUnknown,
     #[error("ACP submission key belongs to a different request")]
     AcpSubmissionConflict,
+    #[error("The selected model is unavailable. Select an available model or agent and try again.")]
+    AcpModelUnavailable,
     #[error("Scheduled task configuration changed; reload before saving")]
     ScheduledTaskConfigConflict,
     #[error("{0}")]
@@ -77,6 +79,7 @@ impl Serialize for AppError {
         let structured_error = match self {
             Self::AcpSubmissionUnknown => Some(("SUBMISSION_OUTCOME_UNKNOWN", self.to_string())),
             Self::AcpSubmissionConflict => Some(("IDEMPOTENCY_CONFLICT", self.to_string())),
+            Self::AcpModelUnavailable => Some(("ACP_MODEL_UNAVAILABLE", self.to_string())),
             Self::ScheduledTaskConfigConflict => Some(("IDEMPOTENCY_CONFLICT", self.to_string())),
             Self::Acp(message) => Some(("ACP_REQUEST_FAILED", message.clone())),
             Self::Claude(message) => Some(("CLAUDE_ERROR", message.clone())),
