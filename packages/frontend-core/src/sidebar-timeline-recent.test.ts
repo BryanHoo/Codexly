@@ -38,6 +38,7 @@ describe("时间线近期分页", () => {
       tasks: [recent],
       hasEarlier: true,
       earlierCount: 1,
+      earlierCountsByEngine: { codex: 1 },
     });
   });
   it("重复游标直接报错，不能将截断结果误报为完整近期任务", async () => {

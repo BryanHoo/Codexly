@@ -1,4 +1,7 @@
 import { SidebarTaskTimeline } from "@codexly/ui/core/sidebar-task-timeline";
+import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
+import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
+import type { AcpAgentProfile, AgentEngine, AgentTask } from "@codexly/protocol";
 import { upsertSidebarTaskCatalog } from "@codexly/ui/core/sidebar-task-catalog-cache";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,11 +9,58 @@ import { render } from "vitest-browser-react";
 import { userEvent } from "vitest/browser";
 import "../../../shared/styles/globals.css";
 
-const labels = { title: "任务时间线", loading: "加载中", empty: "暂无任务", error: "加载失败", retry: "重试",
+const labels = { title: "任务时间线", loading: "加载中", empty: "暂无任务",
   groups: { today: "今天", yesterday: "昨天", week: "近 7 天", earlier: "更早" } };
 
 describe("共享侧栏任务时间线", () => {
   afterEach(() => vi.useRealTimers());
+
+  it("连接状态变化后立即更新可见历史和计数，沿用已加载任务", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const engine = "acp-history-test";
+    const profileKey = ["acp-agent-profile", engine];
+    const profile: AcpAgentProfile = {
+      engine, protocolVersion: 1, authMethods: [], authStatus: { kind: "account", label: "Test" },
+    };
+    const getAcpAgent = vi.fn(async () => profile);
+    const task: AgentTask = {
+      id: "today", projectId: "a", engine, title: "已连接任务", pinned: false,
+      updatedAt: new Date().toISOString(),
+    };
+    const recent = vi.fn(async () => ({
+      tasks: [task], hasEarlier: true, earlierCount: 1, earlierCountsByEngine: { [engine]: 1 },
+    }));
+    const queries = [{
+      queryKey: ["projects", "a", "tasks", "search-source"],
+      queryFn: async () => [task],
+      recentQueryFn: recent,
+    }];
+    function Timeline() {
+      const visibleEngines = useSidebarTaskEngines({ getAcpAgent });
+      return <SidebarTaskTimeline labels={labels} queries={queries} visibleEngines={visibleEngines}
+        renderTask={(item) => <a href={`#${item.id}`}>{item.title}</a>} />;
+    }
+    const view = (engines: readonly AgentEngine[]) => (
+      <QueryClientProvider client={client}>
+        <SelectedEnginesContext value={engines}><Timeline /></SelectedEnginesContext>
+      </QueryClientProvider>
+    );
+    const screen = await render(view([engine]));
+    const link = screen.getByRole("link", { name: task.title });
+    const earlier = screen.getByRole("button", { name: /更早/u });
+    await expect.element(link).toBeVisible();
+    await expect.element(earlier).toHaveTextContent("更早1");
+    client.setQueryData(profileKey, null);
+    await expect.element(link).not.toBeInTheDocument();
+    await expect.element(earlier).not.toBeInTheDocument();
+    client.setQueryData(profileKey, profile);
+    await expect.element(link).toBeVisible();
+    await screen.rerender(view([]));
+    await expect.element(link).not.toBeInTheDocument();
+    expect(recent).toHaveBeenCalledOnce();
+    client.clear();
+  });
+
   it.each([10, 1000])("每组 %i 条任务时标题吸顶、组边界替换且吸顶标题仍可折叠", async count => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const now = new Date();
@@ -89,11 +139,15 @@ describe("共享侧栏任务时间线", () => {
         { queryKey: ["projects", "a", "tasks", "search-source"], queryFn: async () => [recentA, oldA], recentQueryFn: async () => ({ tasks: [recentA], hasEarlier: true, earlierCount: null }) },
         { queryKey: ["projects", "b", "tasks", "search-source"], queryFn: loadB, recentQueryFn: async () => ({ tasks: [recentB], hasEarlier: true, earlierCount: null }) },
       ]} renderTask={task => <a href={`#${task.id}`}>{task.title}</a>} /></QueryClientProvider>);
-    await screen.getByRole("button", { name: /更早/ }).click();
-    await expect.element(screen.getByRole("alert")).toHaveTextContent("加载失败");
+    const earlier = screen.getByRole("button", { name: /更早/ });
+    await earlier.click();
+    // 先等请求确实失败，再检查侧栏保留数据且隐藏错误提示。
+    await expect.poll(() => client.getQueryState(["projects", "b", "tasks", "search-source"])?.status).toBe("error");
+    await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
     await expect.element(screen.getByRole("link", { name: "历史 A" })).toBeVisible();
     await expect.element(screen.getByRole("link", { name: "近期 B" })).toBeVisible();
-    await screen.getByRole("button", { name: "重试" }).click();
+    await earlier.click();
+    await earlier.click();
     await expect.element(screen.getByRole("link", { name: "历史 B" })).toBeVisible();
     expect(screen.container.querySelectorAll('[data-timeline-row="heading:earlier"]')).toHaveLength(1);
     client.clear();
@@ -173,21 +227,25 @@ describe("共享侧栏任务时间线", () => {
     client.clear();
   });
 
-  it("保留其他项目的成功结果，失败可重试且不误报空目录", async () => {
+  it("保留其他项目的成功结果，隐藏失败提示并在后台刷新后恢复", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const load = vi.fn().mockRejectedValueOnce(Error("offline")).mockResolvedValue([]);
+    const recovered = { id: "b", projectId: "b", title: "恢复任务", pinned: false, updatedAt: new Date().toISOString() };
+    const load = vi.fn().mockRejectedValueOnce(Error("offline")).mockResolvedValue([recovered]);
     const screen = await render(<QueryClientProvider client={client}>
       <SidebarTaskTimeline labels={labels} queries={[
         { queryKey: ["ok"], queryFn: async () => [{ id: "a", projectId: "a", title: "成功任务", pinned: false, updatedAt: new Date().toISOString() }] },
         { queryKey: ["failed"], queryFn: load },
       ]} renderTask={task => <a href={`#${task.id}`}>{task.title}</a>} />
     </QueryClientProvider>);
-    await expect.element(screen.getByRole("alert")).toHaveTextContent("加载失败");
+    await expect.poll(() => client.getQueryState(["failed"])?.status).toBe("error");
+    await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
     await expect.element(screen.getByRole("link", { name: "成功任务" })).toBeVisible();
     expect(screen.getByText("暂无任务").query()).toBeNull();
-    await screen.getByRole("button", { name: "重试" }).click();
-    await expect.poll(() => load.mock.calls.length).toBe(2);
-    await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+    // 模拟目录缓存失效触发的刷新，失败项目恢复后与其他项目同时可见。
+    await client.invalidateQueries({ queryKey: ["failed"], exact: true });
+    await expect.element(screen.getByRole("link", { name: "恢复任务" })).toBeVisible();
+    await expect.element(screen.getByRole("link", { name: "成功任务" })).toBeVisible();
+    expect(load).toHaveBeenCalledTimes(2);
     client.clear();
   });
 });

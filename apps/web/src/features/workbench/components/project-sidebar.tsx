@@ -1,8 +1,14 @@
+import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
 import { useSplitWorkspaceActions } from "@codexly/ui/core/split-workspace";
 import { hasKeyboardBlockingDialog } from "@codexly/ui/core/keyboard-dialog-guard";
 import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigation";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/protocol";
+import {
+  taskEngine,
+  TEMPORARY_TASK_SCOPE_ID,
+  type AgentTask,
+  type Project,
+} from "@codexly/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -19,6 +25,7 @@ import {
   cacheRemovedProjectTask,
   cachePinnedProjectTask,
   cacheRenamedProjectTask,
+  codexlyClient,
   taskArchiveMutationOptions,
   taskPinMutationOptions,
   taskRenameMutationOptions,
@@ -122,10 +129,17 @@ export function ProjectSidebar({
   const normalizedQuery = "";
   const taskSearch = { error: null, isPending: false };
   const pinnedTaskQuery = usePinnedProjectTasks();
-  const visibleTasks = tasks;
-  // 大列表只分组一次，Project 渲染不再重复扫描全部 Task。
-  const tasksByProjectId = useMemo(() => groupTasksByProjectId(visibleTasks), [visibleTasks]);
-  const pinnedTasks = getPinnedTasks(pinnedTaskQuery.tasks);
+  const visibleEngines = useSidebarTaskEngines(codexlyClient);
+  // 在分组和固定任务截取前过滤，保留查询缓存和原始任务分页。
+  const tasksByProjectId = useMemo(
+    () => groupTasksByProjectId(tasks.filter((task) => visibleEngines.has(taskEngine(task)))),
+    [tasks, visibleEngines],
+  );
+  const pinnedTasks = useMemo(
+    () =>
+      getPinnedTasks(pinnedTaskQuery.tasks.filter((task) => visibleEngines.has(taskEngine(task)))),
+    [pinnedTaskQuery.tasks, visibleEngines],
+  );
   const taskActionPending =
     pinMutation.isPending ||
     renameMutation.isPending ||
@@ -402,6 +416,7 @@ export function ProjectSidebar({
         {...(taskId === undefined ? {} : { taskId })}
         taskSearch={taskSearch}
         tasksByProjectId={tasksByProjectId}
+        visibleEngines={visibleEngines}
         toggleProject={toggleProject}
       />
 

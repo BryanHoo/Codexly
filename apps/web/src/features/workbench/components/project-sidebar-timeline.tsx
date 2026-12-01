@@ -1,7 +1,7 @@
 import { loadSidebarTimelineRecent } from "@codexly/frontend-core/sidebar-timeline-recent";
 import type { readSidebarTimelineCollapsedGroups } from "@codexly/frontend-core/sidebar-task-view";
 import { SidebarTaskTimeline } from "@codexly/ui/core/sidebar-task-timeline";
-import { TEMPORARY_TASK_SCOPE_ID, type AgentTask } from "@codexly/protocol";
+import { TEMPORARY_TASK_SCOPE_ID, type AgentEngine, type AgentTask } from "@codexly/protocol";
 import type { ReactNode } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { useProjectData } from "../../projects/project-context.js";
@@ -11,9 +11,11 @@ export function ProjectSidebarTimeline({
   renderTask,
   onNavigate,
   storage,
+  visibleEngines,
 }: Readonly<{
   renderTask: (task: AgentTask) => ReactNode;
   onNavigate?: (() => void) | undefined;
+  visibleEngines?: ReadonlySet<AgentEngine> | undefined;
   storage?: Parameters<typeof readSidebarTimelineCollapsedGroups>[0];
 }>) {
   const { t } = useTranslation("workbench");
@@ -35,6 +37,7 @@ export function ProjectSidebarTimeline({
           ),
       }))}
       storage={storage}
+      visibleEngines={visibleEngines}
       onNavigate={onNavigate}
       renderTask={renderTask}
       labels={{

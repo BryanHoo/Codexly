@@ -4,6 +4,7 @@ import { getSidebarActiveTasks } from "@codexly/frontend-core/sidebar-task-short
 import { SidebarTaskShortcuts } from "@codexly/ui/core/sidebar-task-shortcuts";
 import { getProjectTaskStatuses } from "@codexly/frontend-core/project-task-status";
 import { ProjectStatusIndicator } from "@codexly/ui/core/project-status-indicator";
+import type { AgentEngine } from "@codexly/protocol";
 import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@/protocol/index.js";
 import { Folder, Plus } from "lucide-react";
 import { lazy, Suspense, useMemo, useState, type Dispatch, type SetStateAction } from "react";
@@ -67,6 +68,7 @@ type ProjectSidebarTaskListProps = Readonly<{
   taskId?: string;
   taskSearch: Readonly<{ error: Error | null; isPending: boolean }>;
   tasksByProjectId: ReadonlyMap<string, readonly AgentTask[]>;
+  visibleEngines?: ReadonlySet<AgentEngine>;
   toggleProject: (projectId: string) => void;
 }>;
 
@@ -102,6 +104,7 @@ export function ProjectSidebarTaskList({
   taskId,
   taskSearch,
   tasksByProjectId,
+  visibleEngines,
   toggleProject,
 }: ProjectSidebarTaskListProps) {
   const { t } = useTranslation("workbench");
@@ -189,7 +192,11 @@ export function ProjectSidebarTaskList({
           </p>
 
           {taskView === "timeline" ? <Suspense fallback={<p className="px-2 py-1.5 text-meta text-subtle-foreground">{t("sidebar.taskLoading")}</p>}>
-<ProjectSidebarTimeline storage={preferenceStorage} renderTask={task => renderTask(task, true)} />
+              <ProjectSidebarTimeline
+                visibleEngines={visibleEngines}
+                storage={preferenceStorage}
+                renderTask={task => renderTask(task, true)}
+              />
 </Suspense> : (
           <div
             className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-3"

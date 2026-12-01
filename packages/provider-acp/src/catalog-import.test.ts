@@ -1,6 +1,7 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { expect, it, vi } from "vitest";
 import type { LocalCatalogStore, LocalTask, CatalogOperations } from "@codexly/core";
+import type { AcpAgentRegistration } from "@codexly/protocol";
 import { AcpConnection } from "./connection.js";
 import { importAcpCatalog } from "./catalog-import.js";
 import { AcpRuntime, type AcpAgentLauncher } from "./runtime.js";
@@ -210,9 +211,31 @@ it("运行时目录发现只启动指定引擎，预先取消不启动任何 age
   );
   const runtime = new AcpRuntime(root, f.store, launch);
   try {
+    const registration: AcpAgentRegistration = {
+      engine: "claude",
+      name: "Claude",
+      command: "claude-acp",
+      args: [],
+      enabled: false,
+    };
+    const agent = runtime.agents.claude;
+    // 通过真实目录完成注册和启用，启动仍由注入的 ACP 连接接管。
+    vi.spyOn(agent, "inspect").mockResolvedValue({
+      engine: "claude",
+      protocolVersion: 1,
+      authMethods: [],
+      authStatus: { kind: "account", label: "Claude" },
+    });
+    await runtime.catalog.configure(registration);
+    await expect(runtime.importCatalog("claude")).rejects.toThrow("安装并启用");
+    expect(launch).not.toHaveBeenCalled();
+    await runtime.catalog.configure({ ...registration, enabled: true });
+
     const controller = new AbortController();
     controller.abort();
-    await expect(runtime.importCatalog("claude", controller.signal)).rejects.toThrow();
+    await expect(runtime.importCatalog("claude", controller.signal)).rejects.toBe(
+      controller.signal.reason,
+    );
     expect(launch).not.toHaveBeenCalled();
     await runtime.importCatalog("claude");
     expect(launch).toHaveBeenCalledOnce();

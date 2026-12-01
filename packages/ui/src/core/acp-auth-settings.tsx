@@ -198,7 +198,10 @@ export function AcpAuthSettings({
     if (supportsSnapshots) {
       // 配置写入已切换身份，清除旧选项，再以新身份刷新。
       cache.setQueryData(snapshotKey, null);
-      cache.removeQueries({ queryKey: ["acp-agent-profile", engine], exact: true });
+      const profileKey = ["acp-agent-profile", engine] as const;
+      await cache.cancelQueries({ queryKey: profileKey, exact: true });
+      // 保留同一缓存条目，让正在观察身份的侧栏立即收到失效和后续的连接结果。
+      cache.setQueryData(profileKey, null);
       cache.removeQueries({ queryKey: ["acp-defaults", engine], exact: true });
     }
     await refresh();

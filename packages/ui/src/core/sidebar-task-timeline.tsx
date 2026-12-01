@@ -1,5 +1,5 @@
 import { LoadingSkeleton } from "./loading-skeleton.js";
-import type { AgentTask } from "@codexly/protocol";
+import type { AgentEngine, AgentTask } from "@codexly/protocol";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -27,6 +27,7 @@ export function SidebarTaskTimeline({
   labels,
   onNavigate,
   storage,
+  visibleEngines,
 }: Readonly<{
   queries: readonly SidebarTimelineQuery[];
   renderTask: (task: AgentTask) => ReactNode;
@@ -38,12 +39,18 @@ export function SidebarTaskTimeline({
   }>;
   onNavigate?: (() => void) | undefined;
   storage?: Parameters<typeof readSidebarTimelineCollapsedGroups>[0];
+  visibleEngines?: ReadonlySet<AgentEngine> | undefined;
 }>) {
   const [day, setDay] = useState(() => sidebarTimelineDayStart(new Date()));
   const [collapsedGroups, setCollapsedGroups] = useState(() =>
     readSidebarTimelineCollapsedGroups(storage),
   );
-  const catalog = useSidebarTimelineCatalog(queries, !collapsedGroups.has("earlier"), day);
+  const catalog = useSidebarTimelineCatalog(
+    queries,
+    !collapsedGroups.has("earlier"),
+    day,
+    visibleEngines,
+  );
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const update = () => {

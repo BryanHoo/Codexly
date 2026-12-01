@@ -1,3 +1,5 @@
+import { taskEngine } from "@codexly/protocol";
+import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
 import { useSplitWorkspaceActions } from "@codexly/ui/core/split-workspace";
 import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigation";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -22,6 +24,7 @@ import {
   usePinnedProjectTasks,
 } from "../../projects/project-context.js";
 import {
+  nativeClient,
   removeArchivedProjectTaskAndRefill,
   replaceProjectTaskInQueryCaches,
   taskArchiveMutationOptions,
@@ -144,10 +147,16 @@ export function ProjectSidebar({
   const normalizedQuery = "";
   const taskSearch = { error: null, isPending: false };
   const pinnedTaskQuery = usePinnedProjectTasks();
-  const visibleTasks = tasks;
-  // 大列表只分组一次，Project 渲染不再重复扫描全部 Task。
-  const tasksByProjectId = useMemo(() => groupTasksByProjectId(visibleTasks), [visibleTasks]);
-  const pinnedTasks = getPinnedTasks(pinnedTaskQuery.tasks);
+  const visibleEngines = useSidebarTaskEngines(nativeClient);
+  // 在分组和固定任务截取前过滤，保留查询缓存和原始任务分页。
+  const tasksByProjectId = useMemo(
+    () => groupTasksByProjectId(tasks.filter((task) => visibleEngines.has(taskEngine(task)))),
+    [tasks, visibleEngines],
+  );
+  const pinnedTasks = useMemo(
+    () => getPinnedTasks(pinnedTaskQuery.tasks.filter((task) => visibleEngines.has(taskEngine(task)))),
+    [pinnedTaskQuery.tasks, visibleEngines],
+  );
   const taskActionPending =
     pinMutation.isPending ||
     renameMutation.isPending ||
@@ -406,6 +415,7 @@ export function ProjectSidebar({
         {...(taskId === undefined ? {} : { taskId })}
         taskSearch={taskSearch}
         tasksByProjectId={tasksByProjectId}
+        visibleEngines={visibleEngines}
         toggleProject={toggleProject}
       />
 

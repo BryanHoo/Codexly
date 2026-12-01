@@ -1,7 +1,7 @@
-import type { AgentTask } from "@codexly/protocol";
+import { taskEngine, type AgentEngine, type AgentTask } from "@codexly/protocol";
 import type { SidebarTimelineRecent } from "@codexly/frontend-core/sidebar-timeline-recent";
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 export type SidebarTimelineQuery = Readonly<{
   queryKey: readonly string[];
@@ -20,15 +20,27 @@ function combineCatalogs(results: UseQueryResult<readonly AgentTask[]>[]) {
   };
 }
 
-function combineRecent(results: UseQueryResult<SidebarTimelineRecent>[]) {
+function combineRecent(
+  results: UseQueryResult<SidebarTimelineRecent>[],
+  visibleEngines?: ReadonlySet<AgentEngine>,
+) {
+  const counts = results.map(({ data }) => {
+    if (visibleEngines?.size === 0 || (data && !data.hasEarlier)) return 0;
+    if (visibleEngines && data?.earlierCountsByEngine)
+      return [...visibleEngines].reduce(
+        (sum, engine) => sum + (data.earlierCountsByEngine?.[engine] ?? 0),
+        0,
+      );
+    return data?.earlierCount ?? null;
+  });
   return {
     collections: results.map((result) => result.data?.tasks ?? []),
     isPending: results.some((result) => result.isPending),
     hasError: results.some((result) => result.isError),
-    hasEarlier: results.some((result) => result.data?.hasEarlier),
-    earlierCount: results.some((result) => result.data?.earlierCount == null)
+    hasEarlier: results.some((result, index) => result.data?.hasEarlier && counts[index] !== 0),
+    earlierCount: counts.some((count) => count === null)
       ? null
-      : results.reduce((count, result) => count + (result.data?.earlierCount ?? 0), 0),
+      : counts.reduce<number>((sum, count) => sum + (count ?? 0), 0),
   };
 }
 
@@ -36,6 +48,7 @@ export function useSidebarTimelineCatalog(
   queries: readonly SidebarTimelineQuery[],
   includeEarlier: boolean,
   day: number,
+  visibleEngines?: ReadonlySet<AgentEngine>,
 ) {
   const now = new Date(day);
   const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
@@ -54,7 +67,10 @@ export function useSidebarTimelineCatalog(
             },
           ];
     }),
-    combine: combineRecent,
+    combine: useCallback(
+      (results: UseQueryResult<SidebarTimelineRecent>[]) => combineRecent(results, visibleEngines),
+      [visibleEngines],
+    ),
   });
   const complete = useQueries({
     // 完整目录仅在展开“更早”时观察；短期重开复用缓存，写操作和焦点事件仍可显式失效。
@@ -66,7 +82,7 @@ export function useSidebarTimelineCatalog(
     })),
     combine: combineCatalogs,
   });
-  return useMemo(() => {
+  const catalog = useMemo(() => {
     if (
       !useFullCatalog &&
       recent.isPending &&
@@ -93,4 +109,17 @@ export function useSidebarTimelineCatalog(
       earlierCount: hasUnloadedEarlier ? null : 0,
     };
   }, [complete, recent, useFullCatalog]);
+  return useMemo(
+    () =>
+      visibleEngines === undefined
+        ? catalog
+        : {
+            ...catalog,
+            // 在分组和虚拟行计算前过滤，避免不可用任务占据计数和键盘导航位置。
+            collections: catalog.collections.map((tasks) =>
+              tasks.filter((task) => visibleEngines.has(taskEngine(task))),
+            ),
+          },
+    [catalog, visibleEngines],
+  );
 }
