@@ -1,4 +1,5 @@
 import { SaveAgentInstructionsSchema } from "@codexly/protocol/application-preferences";
+import { withAcpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import type { AcpQueue } from "./queue.js";
 import type { AcpTaskSubscriptions } from "./task-subscriptions.js";
 import type { AgentTaskScope } from "@codexly/core";
@@ -488,7 +489,8 @@ export async function dispatchAcpHost(
         await queue.start(provider, scope.id, id, text(params, "queuedSubmissionId"), turnId);
       } else {
         if (!Value.Check(Input, params["input"])) throw new Error("Invalid ACP steer input");
-        await provider.steerTurn(id, turnId, params["input"]);
+        const input = withAcpSteeringMessageId(params["input"], turnId, params["idempotencyKey"]);
+        await provider.steerTurn(id, turnId, input);
       }
       return { status: "accepted", taskId: id, turnId };
     }

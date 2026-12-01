@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import { hasPromptDeliveryFinished } from "./prompt-delivery.js";
 
 const prompt = { text: "继续检查", attachmentIds: ["file-a"], skillNames: ["review"] };
@@ -37,4 +38,30 @@ test("旧消息别名不确认新发送，权威回合终态始终结束等待",
   ).toBe(false);
   expect(hasPromptDeliveryFinished([], [], undefined, prompt)).toBe(false);
   expect(hasPromptDeliveryFinished([], [], "completed", prompt)).toBe(true);
+});
+
+test("图文引导凭用户消息身份结束等待，历史图片 ID 可以与上传 ID 不同", () => {
+  const messageId = acpSteeringMessageId("turn", "direct", "send-1");
+  const delivery = { ...prompt, messageId, skillNames: [] };
+  const message = { ...item, attachments: [{ id: "history-image" }], skills: [] };
+  expect(hasPromptDeliveryFinished([], [message], "running", delivery)).toBe(false);
+  expect(
+    hasPromptDeliveryFinished(
+      [],
+      [{ ...item, id: acpSteeringMessageId("turn", "queue", "send-1"), skills: [] }],
+      "running",
+      delivery,
+    ),
+  ).toBe(false);
+  expect(hasPromptDeliveryFinished([], [{ ...message, id: messageId }], "running", delivery)).toBe(
+    true,
+  );
+  expect(
+    hasPromptDeliveryFinished(
+      [],
+      [{ ...message, identityAliases: [messageId] }],
+      "running",
+      delivery,
+    ),
+  ).toBe(true);
 });

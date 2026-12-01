@@ -1,5 +1,6 @@
 import { buildProjectAttachmentUrl, buildTaskAttachmentUrl } from "@codexly/client";
 import type { AgentPromptInput, AgentQueuedSubmissionList, AgentSkill } from "@codexly/protocol";
+import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { v4 as createUuid } from "uuid";
@@ -227,6 +228,9 @@ export function useComposerQueue({
         buildTaskAttachmentUrl("", projectId, taskId, attachmentId),
       ),
       id: queuedPrompt.id,
+      ...(response.turn.id === expectedTurnId
+        ? { messageId: acpSteeringMessageId(response.turn.id, "queue", queuedPrompt.id) }
+        : {}),
       skills: queuedPrompt.skills,
       text: queuedPrompt.text,
       turnId: response.turn.id,

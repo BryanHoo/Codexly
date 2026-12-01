@@ -1,6 +1,7 @@
 import { retainTaskExecution } from "../task-execution-lifecycle.js";
 import { readLocalTaskCreationSettings } from "../task-creation-settings.js";
 import { PendingRequestResolutionError } from "@codexly/core";
+import { withAcpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import {
   StopAgentSessionRequestSchema,
   StopAgentSessionResponseSchema,
@@ -347,10 +348,11 @@ export const registerTurnRoutes: FastifyPluginCallback<ServerRouteContext> = (
             context.provider,
             request.params.taskId,
           );
+          const key = task.acpSession?.canSteer ? request.headers["idempotency-key"] : undefined;
           await context.provider.steerTurn(
             request.params.taskId,
             request.params.turnId,
-            providerInput,
+            withAcpSteeringMessageId(providerInput, turn.id, key),
           );
           // Provider 接受引导后才消费附件，失败时原请求仍可安全重试。
           await attachmentStore.consume(

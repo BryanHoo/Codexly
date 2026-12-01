@@ -139,6 +139,7 @@ describe("server task mutations", () => {
     }>();
     readTask.mockResolvedValueOnce({
       ...snapshot,
+      acpSession: { availableCommands: [], canSteer: true, configOptions: [] },
       status: "running",
       turns: [turnBody.turn],
     });
@@ -181,6 +182,7 @@ describe("server task mutations", () => {
       files: [],
       images: [],
       skills: [],
+      steeringMessageId: "acp:message:user:steer:direct:turn-1:steer-1",
       text: "优先修复测试",
       textAttachments: [],
     });

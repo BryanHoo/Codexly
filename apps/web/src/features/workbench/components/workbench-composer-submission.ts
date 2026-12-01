@@ -8,6 +8,7 @@ import type {
   AgentTaskSettings,
 } from "@codexly/protocol";
 import type { RefObject } from "react";
+import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import { v4 as createUuid } from "uuid";
 
 import type { PromptInputMessage } from "../../../shared/components/agent/prompt-input.js";
@@ -332,6 +333,7 @@ export function createComposerSubmission({
           );
           onSteerAccepted({
             files: hostedFiles,
+            messageId: acpSteeringMessageId(activeTurnId, "direct", steerAttempt.key),
             skills,
             text,
             turnId: activeTurnId,

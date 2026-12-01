@@ -8,6 +8,7 @@ import type {
   AgentTaskSettings,
 } from "@/protocol/index.js";
 import type { RefObject } from "react";
+import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import { v4 as createUuid } from "uuid";
 
 import { NativeCommandError } from "../../../platform/tauri/native-client.js";
@@ -351,7 +352,6 @@ export function createComposerSubmission({
         }
       }
     }
-
     if (action === "steer") {
       if (activeTaskId === undefined || activeTurnId === undefined) {
         return false;
@@ -378,6 +378,9 @@ export function createComposerSubmission({
           onSteerAccepted({
             files: message.files,
             ...(options.queuedPromptId === undefined ? {} : { id: options.queuedPromptId }),
+            messageId: options.queuedPromptId === undefined
+              ? acpSteeringMessageId(activeTurnId, "direct", steerAttempt.key)
+              : acpSteeringMessageId(activeTurnId, "queue", options.queuedPromptId),
             skills,
             text,
             turnId: activeTurnId,
@@ -405,7 +408,6 @@ export function createComposerSubmission({
         }
       }
     }
-
     const turnAttempt = resolveIdempotencyAttempt(
       startTurnAttempt.current,
       JSON.stringify({ input, options: turnOptions, acpConfig: acp?.configurationIntent }),

@@ -40,7 +40,12 @@ export function steerAcpTurn(
           throw new AgentTurnNotSubmittedError("目标回合已无法接收引导");
         submitted();
         if (reply?.outcome !== "injected") throw new Error("ACP 引导结果无法确认");
-        projection.userMessage(`acp:message:user:${randomUUID()}`, input.text, attachments);
+        // 投递确认和图片的历史引用独立，存储重建附件 ID 后仍能定位本次引导。
+        projection.userMessage(
+          input.steeringMessageId ?? `acp:message:user:${randomUUID()}`,
+          input.text,
+          attachments,
+        );
       });
     projection.pendingSteer = delivery;
     try {

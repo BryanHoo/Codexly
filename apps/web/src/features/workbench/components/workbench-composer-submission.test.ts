@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
+import type { AgentItem } from "@codexly/protocol";
 
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
+import { retainAcceptedSteerPrompt } from "../composer-queue-state.js";
 import { createPromptSkillContent } from "./prompt-skill-content.js";
 import { createComposerSubmission } from "./workbench-composer-submission.js";
 
@@ -258,7 +261,7 @@ describe("createComposerSubmission", () => {
     expect(harness.submitTask).not.toHaveBeenCalled();
   });
 
-  it("keeps a directly accepted steer visible until the assistant responds", async () => {
+  it("tracks a directly accepted steer until its user message arrives", async () => {
     const onSteerAccepted = vi.fn();
     const harness = createHarness({
       activeTaskId: "task-1",
@@ -275,8 +278,11 @@ describe("createComposerSubmission", () => {
 
     expect(submitted).toBe(true);
     expect(harness.steerTurn).toHaveBeenCalledOnce();
+    const key = harness.steerTurn.mock.calls[0]?.[4]?.idempotencyKey;
+    if (key === undefined) throw new Error("Steering request has no idempotency key");
     expect(onSteerAccepted).toHaveBeenCalledWith({
       files: [],
+      messageId: acpSteeringMessageId("turn-1", "direct", key),
       skills: [],
       text: "补充失败测试",
       turnId: "turn-1",
@@ -284,8 +290,8 @@ describe("createComposerSubmission", () => {
     });
   });
 
-  it("uses a stable Project preview after steering a browser image", async () => {
-    const onSteerAccepted = vi.fn();
+  it("clears a sent image steer when its history message arrives before the response", async () => {
+    const onSteerAccepted = vi.fn<ComposerSubmissionOptions["onSteerAccepted"]>();
     const harness = createHarness({
       activeTaskId: "task-1",
       activeTurnId: "turn-1",
@@ -324,6 +330,24 @@ describe("createComposerSubmission", () => {
         ],
       }),
     );
+    const accepted = onSteerAccepted.mock.calls[0]?.[0];
+    if (accepted?.messageId === undefined) throw new Error("Steering message has no ID");
+    const historyMessage = {
+      id: accepted.messageId,
+      type: "message",
+      role: "user",
+      text: "检查截图",
+      attachments: [
+        { id: "history-id", kind: "image", mediaType: "image/png", name: "screen.png", size: 6 },
+      ],
+    } satisfies AgentItem;
+    expect(
+      retainAcceptedSteerPrompt([], accepted, () => "unused", {
+        itemKeysByTurnId: { "turn-1": [historyMessage.id] },
+        getItemByKey: () => historyMessage,
+        turnsById: {},
+      }),
+    ).toEqual([]);
   });
 
   it("creates a new Task and starts its first Turn with one submission", async () => {

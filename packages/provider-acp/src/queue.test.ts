@@ -108,7 +108,10 @@ it("明确绑定旧回合的队列引导保留原消息，不改投新回合", a
     expect(steerTurn).toHaveBeenCalledExactlyOnceWith(
       "t",
       "new",
-      expect.objectContaining({ text: "q" }),
+      expect.objectContaining({
+        steeringMessageId: `acp:message:user:steer:queue:new:${queued.id}`,
+        text: "q",
+      }),
     );
     expect(await queue.list(provider, "p", "t")).toHaveLength(0);
   } finally {

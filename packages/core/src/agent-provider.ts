@@ -163,6 +163,8 @@ export type ReadAgentTaskInput = Readonly<{
 export type AgentProviderTurnInput = Readonly<{
   /** 已通过应用提交记录校验的发送身份，仅由 Web 服务或桌面宿主设置。 */
   submissionKey?: string;
+  /** 由应用交付层绑定的引导回执身份，不传给远端 Agent。 */
+  steeringMessageId?: string;
   /** 接续来源仅由两端可信的首发交付层传入。 */
   continuationSourceTaskId?: string;
   /** 仅包含用户明确选择的 ACP 配置，真实会话发送前在任务锁内应用。 */

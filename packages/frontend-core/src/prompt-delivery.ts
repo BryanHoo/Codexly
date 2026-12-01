@@ -1,4 +1,5 @@
 import type { AgentTurn } from "@codexly/protocol";
+import { ACP_STEERING_MESSAGE_ID_PREFIX } from "@codexly/protocol/acp-capabilities";
 
 /** 已知回合的权威终态优先于本地占位，缺少助手输出也不能继续计时。 */
 export function hasPromptTurnFinished(turnStatus: AgentTurn["status"] | undefined): boolean {
@@ -17,6 +18,7 @@ type DeliveryItem = Readonly<{
 }>;
 
 type DeliveredPrompt = Readonly<{
+  messageId?: string;
   text: string;
   attachmentIds: readonly string[];
   skillNames: readonly string[];
@@ -42,6 +44,16 @@ export function hasPromptDeliveryFinished(
       return false;
     // 历史快照可能换用原生 ID；旧消息的别名也不能被当成本次新回执。
     if (previousIds.has(item.id) || item.identityAliases?.some((id) => previousIds.has(id)))
+      return false;
+    // ACP 事件携带应用分配的引导消息 ID，附件改用历史 ID 时仍可确认投递。
+    if (
+      prompt.messageId !== undefined &&
+      (item.id === prompt.messageId || item.identityAliases?.includes(prompt.messageId))
+    ) {
+      return true;
+    }
+    // 兼容旧运行时的回执，同时避免用另一条具有明确身份的引导确认当前发送。
+    if (prompt.messageId !== undefined && item.id.startsWith(ACP_STEERING_MESSAGE_ID_PREFIX))
       return false;
     return (
       item.text.trim() === prompt.text.trim() &&

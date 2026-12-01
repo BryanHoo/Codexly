@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { AgentTurnNotSubmittedError } from "./agent-provider.js";
+import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 
 import type {
   AgentProvider,
@@ -330,7 +331,16 @@ export class PersistentTaskQueue {
     let turn: AgentTurn;
     if (running !== undefined) {
       try {
-        await runtime.provider.steerTurn(runtime.taskId, running.id, providerInput);
+        await runtime.provider.steerTurn(
+          runtime.taskId,
+          running.id,
+          task?.acpSession?.canSteer === true
+            ? {
+                ...providerInput,
+                steeringMessageId: acpSteeringMessageId(running.id, "queue", selected.id),
+              }
+            : providerInput,
+        );
       } catch (error) {
         // 只有明确未提交才能释放占用；断线、超时等未知结果继续阻塞，避免重复发送。
         if (!(error instanceof AgentTurnNotSubmittedError)) throw error;

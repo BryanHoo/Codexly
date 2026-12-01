@@ -16,6 +16,7 @@ export type QueuedComposerPrompt = ComposerPrompt &
     | Readonly<{ status: "queued" }>
     | Readonly<{
         status: "awaiting-response";
+        messageId?: string;
         turnId: string;
         userMessageIds: readonly string[];
       }>
@@ -24,6 +25,7 @@ export type QueuedComposerPrompt = ComposerPrompt &
 export type AcceptedSteerPrompt = Readonly<{
   files: QueuedComposerPrompt["files"];
   id?: string;
+  messageId?: string;
   skills: QueuedComposerPrompt["skills"];
   text: string;
   turnId: string;
@@ -78,6 +80,7 @@ export function retainAcceptedSteerPrompt(
   const waitingPrompt: QueuedComposerPrompt = {
     files: accepted.files,
     id: accepted.id ?? createId(),
+    ...(accepted.messageId === undefined ? {} : { messageId: accepted.messageId }),
     skills: accepted.skills,
     status: "awaiting-response",
     text: accepted.text,
@@ -143,6 +146,7 @@ function isAwaitingSteerFinished(
   turnStatus: AgentTurn["status"] | undefined,
 ): boolean {
   return hasPromptDeliveryFinished(prompt.userMessageIds, items, turnStatus, {
+    ...(prompt.messageId === undefined ? {} : { messageId: prompt.messageId }),
     text: prompt.text,
     attachmentIds: prompt.files.map(({ id }) => id),
     skillNames: prompt.skills.map(({ name }) => name),
