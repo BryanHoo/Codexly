@@ -1,5 +1,5 @@
 import { renderToReadableStream } from "react-dom/server";
-import type { AppInfoResponse, AgentModel } from "@codexly/protocol";
+import type { AcpAgentCatalogPage, AppInfoResponse, AgentModel } from "@codexly/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
@@ -18,8 +18,12 @@ import {
 import { GlobalSettingsAbout } from "./global-settings-about.js";
 import { AppReleaseNotesDialog } from "./app-release-notes-dialog.js";
 
-async function renderSettingsDialog(children: ReactNode): Promise<string> {
+async function renderSettingsDialog(
+  children: ReactNode,
+  catalog?: AcpAgentCatalogPage,
+): Promise<string> {
   const queryClient = new QueryClient();
+  if (catalog) queryClient.setQueryData(["acp-agent-catalog"], catalog);
   for (const engine of ["codex", "claude"])
     queryClient.setQueryData(["acp-defaults", engine], {
       configOptions: [
@@ -74,7 +78,7 @@ describe("GlobalSettingsPage", () => {
   });
 
   it.each(["agent", "claude-provider", "claude-agent", "claude-personalization"] as const)(
-    "旧入口 %s 重定向 ACP，且不依赖旧全局设置加载",
+    "旧入口 %s 重定向 ACP，且没有已安装助手时直接提供安装入口",
     async (initialSection) => {
       const markup = await renderSettingsDialog(
         <GlobalSettingsPage
@@ -88,11 +92,26 @@ describe("GlobalSettingsPage", () => {
           onRetry={vi.fn()}
           onSave={vi.fn()}
         />,
+        {
+          // 预填已加载的目录，覆盖安装入口而非目录加载中的占位状态。
+          agents: [
+            {
+              engine: "codex",
+              name: "Codex",
+              description: "Codex",
+              installed: false,
+              enabled: false,
+              detected: false,
+              environmentKeys: [],
+            },
+          ],
+        },
       );
       expect(markup).toContain('aria-label="ACP"');
-      expect(markup).toContain("选择 Agent");
+      expect(markup).toContain("添加 AI 助手");
+      expect(markup).toContain('aria-label="安装 Codex"');
+      expect(markup).not.toContain('aria-label="选择 Agent"');
       expect(markup).not.toContain("会话默认配置");
-      expect(markup).toContain("添加 Agent");
       expect(markup).not.toContain("Codex unavailable");
     },
   );

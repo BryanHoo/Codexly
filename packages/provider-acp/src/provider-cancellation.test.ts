@@ -1,9 +1,10 @@
 import { expect, it, vi } from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { fixture, input } from "./provider.test-support.js";
-import type { AcpConnection } from "./connection.js";
+import { AcpConnection } from "./connection.js";
 
 it("取消超时只结束目标回合，其他回合仍可完成，稍后恢复原会话", async () => {
+  const recycleAbandoned = vi.spyOn(AcpConnection.prototype, "recycleAbandoned");
   const received = vi.fn();
   const waiting = Promise.withResolvers<{ stopReason: "end_turn" | "cancelled" }>();
   const healthy = Promise.withResolvers<{ stopReason: "end_turn" | "cancelled" }>();
@@ -38,6 +39,7 @@ it("取消超时只结束目标回合，其他回合仍可完成，稍后恢复�
     await expect(f.provider.startConfiguredTurn(first.id, input)).rejects.toThrow("取消");
     expect(await f.provider.unsubscribeTask(first.id)).toBe("unsubscribed");
     expect(f.closed).not.toHaveBeenCalled();
+    expect(recycleAbandoned).not.toHaveReturnedWith(true);
     expect(attempts).toBe(2);
     healthy.resolve({ stopReason: "end_turn" });
     await vi.waitFor(async () => {
@@ -45,6 +47,10 @@ it("取消超时只结束目标回合，其他回合仍可完成，稍后恢复�
         id: other.id,
         status: "completed",
       });
+    });
+    // 历史可先于回合清理持久化，等健康回合收尾并回收连接后再验证恢复。
+    await vi.waitFor(() => {
+      expect(recycleAbandoned).toHaveReturnedWith(true);
     });
     await f.provider.startConfiguredTurn(first.id, input);
     expect(f.loaded).toHaveBeenCalledOnce();

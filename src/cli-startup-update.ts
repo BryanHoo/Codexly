@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
+import { relative } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
 
 import { createAppUpdateService } from "./app-update.js";
 import type { AppUpdateProgress } from "@codexly/protocol";
@@ -22,6 +24,16 @@ export function createStartupAppUpdateOperations(appVersion: string): {
   });
   return {
     check: async () => {
+      const lifecycleManifest = process.env["npm_package_json"];
+      // 只识别 Codexly 根包的 start 脚本，避免其他项目的 start 脚本调用已安装 CLI 时跳过检查。
+      if (
+        process.env["npm_lifecycle_event"] === "start" &&
+        lifecycleManifest !== undefined &&
+        relative(fileURLToPath(new URL("../package.json", import.meta.url)), lifecycleManifest) ===
+          ""
+      ) {
+        return { latestVersion: null, status: "current" };
+      }
       const info = await service.read();
       return {
         latestVersion: info.latestVersion,

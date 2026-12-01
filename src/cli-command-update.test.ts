@@ -1,10 +1,38 @@
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import type { AppUpdateProgress } from "@codexly/protocol";
 import { runCli } from "./cli-command.js";
-import { STARTUP_UPDATE_APPLIED_ENV } from "./cli-startup-update.js";
+import {
+  createStartupAppUpdateOperations,
+  STARTUP_UPDATE_APPLIED_ENV,
+} from "./cli-startup-update.js";
 import { createHarness } from "./cli-command.test-support.js";
 
 describe("runCli updates", () => {
+  it("starts from the workspace start script without querying the registry or prompting", async () => {
+    vi.stubEnv("npm_lifecycle_event", "start");
+    vi.stubEnv("npm_package_json", fileURLToPath(new URL("../package.json", import.meta.url)));
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(() => Promise.resolve(Response.json({ latest: "1.3.0" })));
+    const harness = createHarness({
+      checkAppUpdate: createStartupAppUpdateOperations("1.2.3").check,
+    });
+    const controller = new AbortController();
+    const run = runCli(["start"], { ...harness.options, signal: controller.signal });
+
+    try {
+      await vi.waitFor(() => {
+        expect(harness.serverListen).toHaveBeenCalledOnce();
+      });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(harness.dependencies.confirmAppUpdate).not.toHaveBeenCalled();
+    } finally {
+      controller.abort();
+      await expect(run).resolves.toBe(0);
+    }
+  });
+
   it("asks about an available update and starts normally when the user declines", async () => {
     const confirmAppUpdate = vi.fn(() => Promise.resolve(false));
     const harness = createHarness({
