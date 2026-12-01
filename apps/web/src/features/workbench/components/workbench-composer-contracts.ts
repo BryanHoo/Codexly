@@ -1,5 +1,5 @@
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
-import type { AcpConfigValues } from "@codexly/protocol";
+import type { AcpConfigOption, AcpConfigValues } from "@codexly/protocol";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
 import type { QuotaClient } from "@codexly/ui/core/agent-quota-control";
 import type { ComposerWorkspace } from "@codexly/ui/core/composer-workspace";
@@ -76,6 +76,7 @@ export type WorkbenchComposerHandle = Readonly<{
 export type WorkbenchComposerProps = Readonly<{
   acp?: Readonly<{
     availableCommands?: readonly AcpAvailableCommand[];
+    configOptions?: readonly AcpConfigOption[];
     controls: ReactNode;
     leadingControls?: ReactNode;
     quotaControl?: ReactNode;

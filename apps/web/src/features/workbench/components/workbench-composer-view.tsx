@@ -439,6 +439,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
               props={props}
               leading={
                 <PromptInputActionAddAttachments
+                  acpConfigOptions={props.acp?.configOptions}
                   className="size-8 shrink-0 px-0"
                   disabled={props.attachmentsDisabled}
                   onSelectKind={props.onSelectAttachmentKind}

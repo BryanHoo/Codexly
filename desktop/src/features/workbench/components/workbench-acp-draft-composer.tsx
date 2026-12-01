@@ -32,6 +32,7 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
       settings={undefined}
       acp={{
         availableCommands: draft.preview.availableCommands ?? [],
+        configOptions: draft.preview.configOptions,
         ...(capture ? {
           capture: (input, attachments) => capture.onCapture(input, attachments, draft.engine, draft.preview.values),
           captureConfigChanged: !draft.isPending && (

@@ -24,18 +24,15 @@ import type { ComposerState, ComposerSubmitAction } from "../composer-state.js";
 import type { ProjectDraftRecord } from "../project-draft-store.js";
 import type { PromptCommandItem } from "./prompt-command.js";
 import type { PromptSkillContent, PromptSkillEditorHandle } from "./prompt-skill-editor.js";
-import type { ComposerMode } from "./workbench-composer-contracts.js";
+import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 
 export type CommandAvailability = Readonly<{ available: boolean; reason?: string }>;
 
 export type WorkbenchComposerViewProps = Readonly<{
-  acp?: Readonly<{
-    controls: ReactNode;
-    leadingControls?: ReactNode;
-    quotaControl?: ReactNode;
-    trailingControls?: ReactNode;
-    isBusy: boolean;
-  }>;
+  acp?: Pick<
+    NonNullable<WorkbenchComposerProps["acp"]>,
+    "configOptions" | "controls" | "leadingControls" | "quotaControl" | "trailingControls" | "isBusy"
+  >;
   nativeDrop?: import("@codexly/ui/agent/prompt-input").NativeAttachmentDrop;
   engineControls?: ReactNode;
   generationRuntime?: TaskRuntimeView | undefined;

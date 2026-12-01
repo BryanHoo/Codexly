@@ -1,5 +1,5 @@
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
-import type { AcpConfigValues } from "@codexly/protocol";
+import type { AcpConfigOption, AcpConfigValues } from "@codexly/protocol";
 import type {
   AcpComposerClient,
   AcpComposerQueueClient,
@@ -73,6 +73,7 @@ export type WorkbenchComposerHandle = Readonly<{
 export type WorkbenchComposerProps = Readonly<{
   acp?: Readonly<{
     availableCommands?: readonly AcpAvailableCommand[];
+    configOptions?: readonly AcpConfigOption[];
     controls: ReactNode;
     leadingControls?: ReactNode;
     quotaControl?: ReactNode;

@@ -22,20 +22,22 @@ import type { QueuedComposerPrompt } from "../composer-queue-state.js";
 import type { ComposerState, ComposerSubmitAction } from "../composer-state.js";
 import type { PromptCommandItem } from "./prompt-command.js";
 import type { PromptSkillContent, PromptSkillEditorHandle } from "./prompt-skill-editor.js";
-import type { ComposerMode } from "./workbench-composer-contracts.js";
+import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import type { ProjectTodoRecord } from "../project-todo-store.js";
 
 export type CommandAvailability = Readonly<{ available: boolean; reason?: string }>;
 
 export type WorkbenchComposerViewProps = Readonly<{
   writeAccess?: "checking" | "writable" | "external" | undefined;
-  acp?: Readonly<{
-    controls: ReactNode;
-    leadingControls?: ReactNode;
-    quotaControl?: ReactNode;
-    trailingControls?: ReactNode;
-    isBusy: boolean;
-  }>;
+  acp?: Pick<
+    NonNullable<WorkbenchComposerProps["acp"]>,
+    | "configOptions"
+    | "controls"
+    | "leadingControls"
+    | "quotaControl"
+    | "trailingControls"
+    | "isBusy"
+  >;
   engineControls?: ReactNode;
   generationRuntime?: TaskRuntimeView | undefined;
   promptOptimization?: ReactNode;

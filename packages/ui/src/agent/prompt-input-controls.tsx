@@ -1,8 +1,10 @@
 import { InputGroupAddon, InputGroupButton, InputGroupTextarea } from "../core/input-group.js";
+import type { AcpConfigOption } from "@codexly/protocol";
 import { ArrowUp, FilePlus2, ImagePlus, LoaderCircle, Plus, Square } from "lucide-react";
 import {
   forwardRef,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -165,6 +167,7 @@ export const PromptInputTextarea = forwardRef<HTMLTextAreaElement, PromptInputTe
 );
 
 type PromptInputActionAddAttachmentsProps = PromptInputButtonProps & {
+  acpConfigOptions?: readonly AcpConfigOption[] | undefined;
   label?: string;
   onSelectKind: (kind: PromptInputAttachmentKind) => void;
   showDeploymentHost?: boolean;
@@ -174,6 +177,8 @@ type PromptInputActionAddAttachmentsProps = PromptInputButtonProps & {
 type AttachmentMenuGroupProps = Readonly<{
   label: string;
   onSelect: (kind: PromptInputAttachmentKind) => void;
+  showImage: boolean;
+  showFile: boolean;
   separated?: boolean;
   showHeading?: boolean;
 }>;
@@ -181,6 +186,8 @@ type AttachmentMenuGroupProps = Readonly<{
 function AttachmentMenuGroup({
   label,
   onSelect,
+  showImage,
+  showFile,
   separated = false,
   showHeading = true,
 }: AttachmentMenuGroupProps) {
@@ -194,51 +201,92 @@ function AttachmentMenuGroup({
       {showHeading ? (
         <p className="px-2 pb-1 pt-1 text-caption text-muted-foreground">{label}</p>
       ) : null}
-      <InputGroupButton
-        variant="ghost"
-        className="flex h-8 w-full items-center gap-2 rounded-control px-2 text-label text-foreground hover:bg-control-hover"
-        contentAlign="start"
-        onClick={() => {
-          onSelect("image");
-        }}
-        role="menuitem"
-        type="button"
-      >
-        <ImagePlus aria-hidden="true" className="size-4 text-muted-foreground" />
-        {t("agentComponents.addImage")}
-      </InputGroupButton>
-      <InputGroupButton
-        variant="ghost"
-        className="flex h-8 w-full items-center gap-2 rounded-control px-2 text-label text-foreground hover:bg-control-hover"
-        contentAlign="start"
-        onClick={() => {
-          onSelect("file");
-        }}
-        role="menuitem"
-        type="button"
-      >
-        <FilePlus2 aria-hidden="true" className="size-4 text-muted-foreground" />
-        {t("agentComponents.addFile")}
-      </InputGroupButton>
+      {showImage ? (
+        <InputGroupButton
+          variant="ghost"
+          className="flex h-8 w-full items-center gap-2 rounded-control px-2 text-label text-foreground hover:bg-control-hover"
+          contentAlign="start"
+          onClick={() => {
+            onSelect("image");
+          }}
+          role="menuitem"
+          type="button"
+        >
+          <ImagePlus aria-hidden="true" className="size-4 text-muted-foreground" />
+          {t("agentComponents.addImage")}
+        </InputGroupButton>
+      ) : null}
+      {showFile ? (
+        <InputGroupButton
+          variant="ghost"
+          className="flex h-8 w-full items-center gap-2 rounded-control px-2 text-label text-foreground hover:bg-control-hover"
+          contentAlign="start"
+          onClick={() => {
+            onSelect("file");
+          }}
+          role="menuitem"
+          type="button"
+        >
+          <FilePlus2 aria-hidden="true" className="size-4 text-muted-foreground" />
+          {t("agentComponents.addFile")}
+        </InputGroupButton>
+      ) : null}
     </div>
   );
 }
 
 export function PromptInputActionAddAttachments({
+  acpConfigOptions,
+  ...props
+}: PromptInputActionAddAttachmentsProps) {
+  const declared = useMemo(() => {
+    const model = acpConfigOptions?.find(
+      (option) =>
+        option.type === "select" && (option.category === "model" || option.id === "model"),
+    );
+    if (model?.type !== "select") return {};
+    const choice = model.options
+      .flatMap((option) => ("group" in option ? option.options : [option]))
+      .find((option) => option.value === model.currentValue);
+    // 能力绑定到当前模型。字段缺失或格式不匹配时按未知处理，保留对应入口。
+    const capabilities = choice?._meta?.["codexly.dev/attachmentCapabilities"];
+    return typeof capabilities === "object" && capabilities !== null && !Array.isArray(capabilities)
+      ? capabilities
+      : {};
+  }, [acpConfigOptions]);
+  const showImage = !("image" in declared && declared.image === false);
+  const showFile = !("file" in declared && declared.file === false);
+  return showImage || showFile ? (
+    <AttachmentMenu {...props} showImage={showImage} showFile={showFile} />
+  ) : null;
+}
+
+function AttachmentMenu({
   children,
   label,
   onClick,
   onSelectKind,
   showDeploymentHost = false,
   pickerSource = "browser",
+  showImage,
+  showFile,
   ...props
-}: PromptInputActionAddAttachmentsProps) {
+}: Omit<PromptInputActionAddAttachmentsProps, "acpConfigOptions"> &
+  Pick<AttachmentMenuGroupProps, "showImage" | "showFile">) {
   const attachments = usePromptInputAttachments();
   const { t } = useAgentTranslation();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const disabled = props.disabled === true || attachments.disabled;
-  const accessibleLabel = label ?? t("agentComponents.addImageOrFile");
+  const accessibleLabel =
+    label ??
+    t(
+      showImage && showFile
+        ? "agentComponents.addImageOrFile"
+        : showImage
+          ? "agentComponents.addImage"
+          : "agentComponents.addFile",
+    );
 
   useEffect(() => {
     if (!open) return undefined;
@@ -287,6 +335,8 @@ export function PromptInputActionAddAttachments({
             else attachments.openFilePicker(kind);
           }}
           showHeading={showDeploymentHost}
+          showImage={showImage}
+          showFile={showFile}
         />
         {showDeploymentHost ? (
           <AttachmentMenuGroup
@@ -296,6 +346,8 @@ export function PromptInputActionAddAttachments({
               onSelectKind(kind);
             }}
             separated
+            showImage={showImage}
+            showFile={showFile}
           />
         ) : null}
       </div>
