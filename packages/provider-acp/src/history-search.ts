@@ -4,9 +4,84 @@ import {
   searchTextMatches,
   searchTextSnippet,
   type AgentCancellationSignal,
+  type AgentTaskScope,
+  type LocalCatalogStore,
+  type LocalTask,
 } from "@codexly/core";
-import type { SearchOccurrencesPage, SearchOccurrencesQuery } from "@codexly/protocol";
+import {
+  isAgentEngine,
+  type SearchOccurrencesPage,
+  type SearchOccurrencesQuery,
+} from "@codexly/protocol";
+import type { AcpAgentHandle, AcpAgentLauncher } from "./agent-launcher.js";
 import type { AcpHistory } from "./history.js";
+import { AcpAgentProvider } from "./provider.js";
+import { AcpProviderRouting } from "./provider-routing.js";
+import type { AcpSettingsStore } from "./settings-store.js";
+import { isCodexGatewayResumeMismatch } from "./codex-session-routing.js";
+
+/** 冷搜索用短连接回放正文，调用方在建立搜索游标前应持续持有历史缓存。 */
+export async function replayAcpHistoryForSearch(
+  task: LocalTask,
+  source: {
+    history: AcpHistory;
+    store: LocalCatalogStore;
+    settings: AcpSettingsStore;
+    launch: AcpAgentLauncher;
+  },
+  signal: AbortSignal,
+): Promise<void> {
+  const engine = task.provider;
+  if (!isAgentEngine(engine)) throw new Error("未知 ACP 搜索引擎");
+  const scope: AgentTaskScope = {
+    id: task.projectId ?? "temporary",
+    kind: task.projectId === null ? "temporary" : "project",
+    rootPath: task.cwd,
+    runtimeWorkspaceRoots: [task.cwd],
+  };
+  const replay = async (useNativeRouting: boolean) => {
+    signal.throwIfAborted();
+    let handle: AcpAgentHandle | undefined;
+    const stop = () => {
+      void handle?.close().catch(() => undefined);
+    };
+    const provider = new AcpAgentProvider(
+      engine,
+      scope,
+      source.store,
+      source.history,
+      async (callbacks) => {
+        handle = await source.launch(engine, scope, callbacks, { signal });
+        // 连接可能在取消后才返回，此时跳过路由和回放，由 finally 回收迟到的进程。
+        signal.throwIfAborted();
+        if (!useNativeRouting)
+          await new AcpProviderRouting(engine, source.settings).restore(handle.connection);
+        return handle.connection;
+      },
+    );
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+      const snapshot = await provider.readTask(task.id, { signal });
+      if (snapshot.writeAccess === "external" && snapshot.turns.length === 0)
+        throw new Error("会话被其他客户端占用，历史尚未同步");
+    } finally {
+      signal.removeEventListener("abort", stop);
+      try {
+        await provider.close();
+      } finally {
+        await handle?.close();
+      }
+    }
+  };
+  try {
+    await replay(false);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (engine !== "codex" || !isCodexGatewayResumeMismatch(error)) throw error;
+    // 与打开会话使用同一个冲突判定。先关闭网关连接，再按原生供应商回放同一个会话。
+    await replay(true);
+  }
+}
 
 interface Cursor {
   task: string;

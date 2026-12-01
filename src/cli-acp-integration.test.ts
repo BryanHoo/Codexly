@@ -21,6 +21,57 @@ import {
 // SQLite Worker 与实际磁盘提交在并发测试中可能超过 vi.waitFor 默认的一秒。
 const historySettlement = { timeout: 5_000, interval: 50 };
 
+it("启动历史同步无需打开 ACP 设置即可导入并读取 CodeFree O 原生会话", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codefree-startup-history-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const engine = "acp-codefree-o";
+  const agentDirectory = join(directory, "engines", "acp", "agents");
+  const peer = createPersistentAgentPeer(undefined, undefined, false, () => ({
+    sessions: [{ sessionId: "native", cwd: directory, title: "CodeFree 原生任务" }],
+  }));
+  peer.transcripts.set("native", [{ user: true, text: "启动前已有的会话正文" }]);
+  const runtime = new AcpApplicationRuntime(
+    join(directory, "engines", "acp"),
+    store,
+    () => Promise.resolve(undefined),
+    peer.launch,
+  );
+  let app: Awaited<ReturnType<typeof createCodexlyServer>> | undefined;
+  try {
+    await mkdir(agentDirectory, { recursive: true });
+    await writeFile(
+      join(agentDirectory, engine + ".json"),
+      JSON.stringify({ engine, name: "CodeFree O", command: "fixture", args: [], enabled: true }),
+    );
+    app = await createCodexlyServer({
+      ...createServerOptions(createProvider().provider),
+      provider: runtime,
+      projectRepository: new LocalProjectRepository(store, store),
+      localCatalogStore: store,
+      settingsRepository: store,
+    });
+    const imported = await app.inject({
+      method: "POST",
+      url: `/v1/acp/agents/${engine}/history/import`,
+      payload: {},
+    });
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(peer.loaded).toEqual([]);
+    const task = (await store.catalog("task.bindings", undefined)).find(
+      (row) => row.provider === engine && row.sessionId === "native",
+    );
+    if (!task) throw new Error("缺少导入的 CodeFree O 任务");
+    const snapshot = await app.inject({ method: "GET", url: "/v1/temporary/tasks/" + task.id });
+    expect(snapshot.statusCode, snapshot.body).toBe(200);
+    expect(snapshot.body).toContain("启动前已有的会话正文");
+  } finally {
+    await app?.close();
+    await runtime.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 it("原生供应商与 ACP 网关的 Codex 会话可在同一项目恢复并续发", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codex-native-route-"));
   const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));

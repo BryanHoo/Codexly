@@ -18,6 +18,24 @@ export function registerAcpConfigCacheRoutes(
     params: Type.Object({ engine: AgentEngineSchema }, { additionalProperties: false }),
     response: { 200: AcpConfigCacheSchema },
   };
+  app.post<{ Params: { engine: AgentEngine } }>(
+    "/v1/acp/agents/:engine/history/import",
+    { schema: { params: schema.params }, handlerTimeout: 42_000 },
+    (request, reply) =>
+      withGenerationCancellation(
+        request,
+        reply,
+        async (signal) => {
+          if (!startup?.importHistory)
+            return reply
+              .code(503)
+              .send({ code: "PROVIDER_ERROR", message: "ACP history import unavailable" });
+          await startup.importHistory(request.params.engine, signal);
+          return {};
+        },
+        "ACP history import timed out",
+      ),
+  );
   app.get<{ Params: { engine: AgentEngine } }>(
     path,
     { schema },

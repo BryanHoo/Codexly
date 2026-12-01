@@ -21,6 +21,69 @@ for (const [platform, Gate, client] of [
   ["web", WebGate, codexlyClient],
   ["desktop", NativeGate, nativeClient],
 ] as const) {
+  it(`${platform} 首次启用及重新启用 CodeFree O 时都同步历史`, async () => {
+    const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const agent = {
+      engine: "acp-codefree-o" as const,
+      name: "CodeFree O",
+      description: "",
+      installed: true,
+      enabled: false,
+      detected: true,
+      environmentKeys: [],
+    };
+    const capabilities = vi.spyOn(client, "getCapabilities").mockResolvedValue({
+      provider: "codex",
+      feedback: { upload: false },
+      goals: { clear: false, read: false, update: false },
+      skills: { list: false, use: false },
+      tasks: { fork: false, list: true, read: true, start: true },
+      turns: { compact: false, interrupt: false, review: false, start: true, steer: false },
+    });
+    const catalog = vi.spyOn(client, "getAcpAgentCatalog").mockResolvedValue({ agents: [agent] });
+    const read = vi.spyOn(client, "getAcpConfigCache").mockResolvedValue(null);
+    const refresh = vi.spyOn(client, "refreshAcpConfigCache").mockResolvedValue(null);
+    const importHistory = vi.spyOn(client, "importAcpHistory").mockResolvedValue(undefined);
+    const taskKey = ["projects", "temporary", "tasks"] as const;
+    query.setQueryData(taskKey, []);
+    const screen = await render(
+      <QueryClientProvider client={query}>
+        <Gate>
+          <Workspace />
+        </Gate>
+      </QueryClientProvider>,
+    );
+    const waitForSelection = async (enabled: boolean) => {
+      // 设置开关将保存后的 Agent 目录写回这个缓存，工作台从同一份目录更新选择。
+      query.setQueryData<AcpAgentCatalogPage>(["acp-agent-catalog"], {
+        agents: [{ ...agent, enabled }],
+      });
+      await expect.element(screen.getByText(enabled ? "已进入工作区：acp-codefree-o" : "已进入工作区：", { exact: true })).toBeVisible();
+    };
+    try {
+      await expect.element(screen.getByText("已进入工作区：", { exact: true })).toBeVisible();
+      await expect.poll(() => query.getQueryState(["acp-agent-catalog"])?.status).toBe("success");
+      expect(importHistory).not.toHaveBeenCalled();
+      for (const count of [1, 2]) {
+        await waitForSelection(true);
+        await expect.poll(() => importHistory.mock.calls.length).toBe(count);
+        await expect.poll(() => query.getQueryState(taskKey)?.isInvalidated).toBe(true);
+        await waitForSelection(false);
+        query.setQueryData(taskKey, []);
+      }
+    } finally {
+      await screen.unmount();
+      query.clear();
+      capabilities.mockRestore();
+      catalog.mockRestore();
+      read.mockRestore();
+      refresh.mockRestore();
+      importHistory.mockRestore();
+      toast.dismiss();
+      localStorage.removeItem(PRIVATE_KEY);
+    }
+  });
+
   it(`${platform}：后台检测不阻塞工作区，目录完成后自动更新选择并保留旧记录`, async () => {
     await Promise.all([webLanguage("zh-CN"), nativeLanguage("zh-CN")]);
     localStorage.setItem(ENGINE_SETUP_KEY, oldMarker);

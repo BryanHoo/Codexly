@@ -106,6 +106,13 @@ export class TauriAcpClient extends TauriAcpTaskClient {
       options.signal,
     );
   }
+  importAcpHistory(engine: AgentEngine, options: ReadOptions = {}): Promise<void> {
+    return this.callCancellable(
+      "acp_agent_request",
+      { engine, method: "catalog.import", params: {} },
+      options.signal,
+    );
+  }
   refreshAcpSettingsSnapshot(engine: AgentEngine, options: ReadOptions = {}): Promise<AcpSettingsSnapshot | null> {
     return this.callCancellable(
       "acp_agent_request",

@@ -33,6 +33,7 @@ pub(crate) fn cancellable_acp_request(method: &str) -> bool {
             | "settings.cache.refresh"
             | "settings.snapshot.read"
             | "settings.snapshot.refresh"
+            | "catalog.import"
             | "providers.list"
             | "application.generate"
     )

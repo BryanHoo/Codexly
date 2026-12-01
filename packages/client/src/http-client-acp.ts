@@ -101,6 +101,16 @@ export class AcpHttpClient extends AsyncQuestionHttpClient {
   getAcpConfigCache(engine: AgentEngine, options: ReadOptions = {}) {
     return this.read(`/v1/acp/agents/${engine}/config-cache`, AcpConfigCacheSchema, options);
   }
+  async importAcpHistory(engine: AgentEngine, options: ReadOptions = {}): Promise<void> {
+    await this.mutation(
+      `/v1/acp/agents/${engine}/history/import`,
+      {},
+      Type.Object({}, { additionalProperties: false }),
+      options,
+      "POST",
+      43_000,
+    );
+  }
   getAcpSettingsSnapshot(engine: AgentEngine, options: ReadOptions = {}) {
     return this.read(
       `/v1/acp/agents/${engine}/settings-snapshot`,

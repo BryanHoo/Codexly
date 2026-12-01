@@ -68,6 +68,7 @@ export type AcpAgentServices = Readonly<Record<AgentEngine, AcpAgentSettingsServ
   readonly startupConfig?: {
     read(engine: AgentEngine): Promise<AcpConfigPreview | null>;
     refresh(engine: AgentEngine, signal?: AbortSignal): Promise<AcpConfigPreview | null>;
+    importHistory?(engine: AgentEngine, signal?: AbortSignal): Promise<void>;
     settings?: {
       read(engine: AgentEngine): Promise<AcpSettingsSnapshot | null>;
       refresh(engine: AgentEngine, signal?: AbortSignal): Promise<AcpSettingsSnapshot>;

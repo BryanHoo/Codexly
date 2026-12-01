@@ -44,6 +44,7 @@ fn settings_params(engine: &str, method: &str, params: Value) -> Result<Value, A
                 | "settings.cache.refresh"
                 | "settings.snapshot.read"
                 | "settings.snapshot.refresh"
+                | "catalog.import"
                 | "settings.read"
                 | "settings.write"
                 | "settings.config.write"

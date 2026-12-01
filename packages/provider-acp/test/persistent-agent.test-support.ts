@@ -11,6 +11,7 @@ export function createPersistentAgentPeer(
     gateway: boolean,
   ) => { code: number; message: string; data?: unknown } | undefined,
   supportsGateway = false,
+  listSessions: () => acp.ListSessionsResponse = () => ({ sessions: [] }),
 ) {
   const loaded: string[] = [];
   const prompts: string[] = [];
@@ -82,7 +83,7 @@ export function createPersistentAgentPeer(
         }
         return { configOptions: options };
       })
-      .onRequest(acp.methods.agent.session.list, () => ({ sessions: [] }))
+      .onRequest(acp.methods.agent.session.list, listSessions)
       .onRequest(acp.methods.agent.session.close, () => ({}))
       .onRequest(acp.methods.agent.session.setConfigOption, ({ params }) => {
         if (typeof params.value !== "string" && typeof params.value !== "boolean")

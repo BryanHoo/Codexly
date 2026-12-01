@@ -33,7 +33,9 @@ import { Button } from "./button.js";
 const AuthSettings = lazy(() =>
   import("./acp-auth-settings.js").then((module) => ({ default: module.AcpAuthSettings })),
 );
+const codefreeHistoryImportKey = ["acp-history-import", "acp-codefree-o"] as const;
 export interface AcpEngineSetupClient extends AcpAuthClient {
+  importAcpHistory?: (engine: AgentEngine, options: { signal: AbortSignal }) => Promise<void>;
   getAcpDefaults: (engine: AgentEngine) => Promise<AcpDefaults>;
   previewAcpConfig?: AcpDraftClient["previewAcpConfig"];
   getAcpConfigCache?: (
@@ -52,6 +54,33 @@ function AcpStartupPreview({
 }: Readonly<{ client: AcpEngineSetupClient; children: ReactNode }>) {
   const cache = useQueryClient();
   const engines = useSelectedEngines();
+  const codefreeEnabled = engines?.includes("acp-codefree-o") ?? false;
+  useEffect(() => {
+    if (!codefreeEnabled) {
+      // 关闭时清除本次导入状态并取消进行中的查询，重新启用会再次扫描原生历史。
+      cache.removeQueries({ queryKey: codefreeHistoryImportKey, exact: true });
+      return;
+    }
+    const importHistory = client.importAcpHistory?.bind(client);
+    if (!importHistory) return;
+    // 历史同步独立于模型预热，旧任务可以在设置快照已缓存时照常进入侧栏。
+    void cache
+      .fetchQuery({
+        queryKey: codefreeHistoryImportKey,
+        staleTime: Infinity,
+        queryFn: async ({ signal }) => {
+          await importHistory("acp-codefree-o", { signal });
+          signal.throwIfAborted();
+          await cache.invalidateQueries({
+            predicate: ({ queryKey }) =>
+              queryKey[0] === "projects" &&
+              (queryKey[2] === "tasks" || queryKey[2] === "task-catalog"),
+          });
+          return true;
+        },
+      })
+      .catch(() => undefined);
+  }, [cache, client, codefreeEnabled]);
   useEffect(() => {
     if (!engines?.length) return;
     if (client.getAcpConfigCache && client.refreshAcpConfigCache) {

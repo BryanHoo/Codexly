@@ -172,6 +172,76 @@ it.each(["codex", "claude"] as const)(
   },
 );
 
+it.each(["任务内搜索", "全局搜索"])("%s首次加载绑定原生供应商的 Codex 历史", async (entry) => {
+  const root = await createWorkspace();
+  const store = await openRepository(root);
+  const peer = createPersistentAgentPeer(
+    undefined,
+    (_sessionId, gateway) =>
+      gateway
+        ? {
+            code: -32603,
+            message: "Internal error",
+            data: {
+              details:
+                "failed to load configuration: Cannot change this thread's model provider from `my-relay` to `custom-gateway` on resume.",
+            },
+          }
+        : undefined,
+    true,
+  );
+  const close = vi.fn();
+  const launch: AcpAgentLauncher = async (...args) => {
+    // 回退前应回收第一次尝试的进程，两个连接不能同时持有原会话。
+    if (peer.loaded.length > 0) expect(close).toHaveBeenCalledOnce();
+    const agent = await peer.launch(...args);
+    return {
+      ...agent,
+      async close() {
+        close();
+        await agent.close();
+      },
+    };
+  };
+  peer.transcripts.set("legacy", [{ user: true, text: "旧会话可搜索的正文" }]);
+  await store.catalog("task.put", {
+    id: "old-task",
+    provider: "codex",
+    projectId: null,
+    sessionId: "legacy",
+    cwd: root,
+    title: "历史",
+    updatedAt: 0,
+    status: "idle",
+    archived: false,
+    pinned: false,
+  });
+  const runtime = new AcpApplicationRuntime(root, store, () => Promise.resolve(undefined), launch);
+  const scope = { id: "temporary", kind: "temporary" as const };
+  try {
+    await runtime.settings.update("codex", (settings) => ({
+      ...settings,
+      providers: {
+        openai: { providerId: "openai", apiType: "openai", baseUrl: "https://example.invalid" },
+      },
+    }));
+    const result =
+      entry === "任务内搜索"
+        ? await runtime.search.searchTaskOccurrences("old-task", { query: "可搜索" }, scope)
+        : await runtime.search.searchTasks({ kind: "history", query: "可搜索", archived: false }, [
+            scope,
+          ]);
+    expect(result.data).toHaveLength(1);
+    expect(result).not.toHaveProperty("unavailableEngines");
+    expect(peer.loaded).toEqual(["legacy", "legacy"]);
+    expect(peer.prompts).toEqual([]);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect((await store.catalog("task.read", { id: "old-task" }))?.sessionId).toBe("legacy");
+  } finally {
+    await runtime.close();
+  }
+});
+
 it("冷历史被外部占用时报告搜索暂不可用，释放后通过 ACP 回放", async () => {
   const root = await createWorkspace();
   const store = await openRepository(root);
