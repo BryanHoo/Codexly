@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { mkdir, stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import type { AcpAgentServices, AgentTaskScope, LocalCatalogStore } from "@codexly/core";
-import type { AcpConfigOption, AcpSettingsSnapshot, AgentEngine } from "@codexly/protocol";
+import type {
+  AcpConfigOption,
+  AcpConfigValues,
+  AcpSettingsSnapshot,
+  AgentEngine,
+} from "@codexly/protocol";
 import type { AcpAgentCatalog } from "./agent-catalog.js";
 import type { AcpAgentHandle, AcpAgentLauncher } from "./agent-launcher.js";
 import type { AcpClientCallbacks, AcpConnection } from "./connection.js";
@@ -15,6 +20,12 @@ import { prepareAcpDefaults } from "./configuration.js";
 import { previewAcpConfig, waitForAcpPreview } from "./config-preview.js";
 import { CODEFREE_ENGINE, codefreeCredentialRevision } from "./codefree-authorization.js";
 import { AcpSettingsSnapshots } from "./settings-snapshot.js";
+import {
+  hasAcpModel,
+  isAcpModelOption,
+  nativeAcpModelRefresh,
+  refreshAcpOptions,
+} from "./model-refresh.js";
 
 /** 启动快照共用宿主设置身份，独立探测进程仅在私有工作区运行。 */
 interface StartupRuntime {
@@ -155,15 +166,41 @@ export function initializeStartupAwareSession(
     sessionId: string,
     options: AcpConfigOption[],
     frozen?: AcpStoredSettings,
+    modelOverrides?: AcpConfigValues,
   ) => {
-    const applied = frozen ?? (await settings.read(engine));
-    const { configOptions } = await prepareAcpDefaults(connection, sessionId, options, applied);
+    let applied = frozen ?? (await settings.read(engine));
+    const modelId = options.find(isAcpModelOption)?.id ?? "model";
+    const previousModel = frozen?.values[modelId];
+    const requested = modelOverrides?.[modelId];
+    if (frozen?.configured && typeof previousModel === "string" && requested === undefined) {
+      const saved = await settings.inspect(engine);
+      const model = saved.values[modelId];
+      if (saved.configured && typeof model === "string" && model !== previousModel) {
+        if (nativeAcpModelRefresh.has(connection))
+          options = await refreshAcpOptions(connection, sessionId, modelId, model, options);
+        // 首发失败留下的冻结配置只替换已下架的模型，其余设置继续沿用同一任务的记录。
+        if (!hasAcpModel(options, modelId, previousModel) && hasAcpModel(options, modelId, model))
+          applied = { ...frozen, values: { ...frozen.values, [modelId]: model } };
+      }
+    }
+    const { configOptions } = await prepareAcpDefaults(
+      connection,
+      sessionId,
+      options,
+      applied,
+      undefined,
+      false,
+      modelOverrides,
+    );
     void bindings
       .get(connection)
       ?.then(async (binding) => {
         if (binding === undefined) return;
         // 恢复旧任务时冻结过的设置可能已被修改，旧值不能进入全局菜单。
-        if (JSON.stringify(applied) === JSON.stringify(await settings.inspect(engine)))
+        if (
+          requested === undefined &&
+          JSON.stringify(applied) === JSON.stringify(await settings.inspect(engine))
+        )
           await cache.rememberDefaults(engine, binding, configOptions);
       })
       .catch(() => undefined);

@@ -1,6 +1,8 @@
 import type { AcpBackgroundTarget } from "@codexly/protocol";
 import { AcpSubagentSessions } from "./subagent-sessions.js";
 import type { AcpClientCallbacks, AcpConnection } from "./connection.js";
+import { nativeAcpModelRefresh } from "./model-refresh.js";
+import { submitAcpTurn } from "./turn-submission.js";
 
 const IDLE_CONNECTION_MS = 30_000;
 
@@ -17,6 +19,7 @@ export class AcpProviderConnection {
   #previews = 0;
   #warmedByPreview = false;
   #warming = false;
+  #nextModelRefresh = 0;
 
   constructor(
     private readonly connect: (callbacks: AcpClientCallbacks) => Promise<AcpConnection>,
@@ -157,6 +160,34 @@ export class AcpProviderConnection {
     return (
       (this.#warmedByPreview || this.detached.size > 0) && this.detached.size === this.sessions.size
     );
+  }
+
+  submitTurn<T>(signal?: AbortSignal) {
+    return (operation: Parameters<typeof submitAcpTurn<T>>[0]): Promise<T> =>
+      submitAcpTurn(operation, (agent) => !signal?.aborted && this.#refreshModel(agent));
+  }
+
+  #refreshModel(agent: AcpConnection): boolean {
+    const now = Date.now();
+    if (
+      this.#closed ||
+      this.#instance !== agent ||
+      nativeAcpModelRefresh.has(agent) ||
+      now < this.#nextModelRefresh ||
+      this.#previews > 0 ||
+      this.#warming ||
+      !this.isIdle() ||
+      !agent.canRestoreSessions ||
+      agent.hasBackgroundWork() ||
+      this.subagents.hasWork() ||
+      [...this.sessions.values()].some((id) => agent.isAwaitingCancellation(id))
+    )
+      return false;
+    // 回合尚未发送且所有绑定可恢复。重连沿用原生会话 ID，并限制未知模型反复启动进程。
+    this.#nextModelRefresh = now + 10_000;
+    this.#clear();
+    agent.close();
+    return true;
   }
 
   recycleIdle(): void {

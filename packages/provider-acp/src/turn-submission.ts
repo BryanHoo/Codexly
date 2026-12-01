@@ -5,6 +5,7 @@ import type { AcpConnection } from "./connection.js";
 import type { AcpEventProjection } from "./event-projection.js";
 import { AgentTurnNotSubmittedError, type AgentProviderTurnInput } from "@codexly/core";
 import { createAcpPrompt } from "./turn-input.js";
+import { AcpModelUnavailableError } from "./model-refresh.js";
 
 export function prepareAcpPrompt(
   agent: AcpConnection,
@@ -27,6 +28,7 @@ export async function submitAcpTurn<T>(
     submitted: () => void,
     onRollback: (cleanup: () => Promise<void>) => void,
   ) => Promise<T>,
+  refreshModel?: (agent: AcpConnection) => boolean,
 ): Promise<T> {
   const state = { submitted: false };
   let rollback: (() => Promise<void>) | undefined;
@@ -50,6 +52,8 @@ export async function submitAcpTurn<T>(
         cause: new AggregateError([error, cleanupError]),
       });
     }
+    if (error instanceof AcpModelUnavailableError && refreshModel?.(error.connection))
+      return submitAcpTurn(operation);
     if (error instanceof AgentTurnNotSubmittedError) throw error;
     throw new AgentTurnNotSubmittedError(
       error instanceof Error ? error.message : "ACP 输入未提交",

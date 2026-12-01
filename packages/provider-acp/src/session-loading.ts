@@ -1,4 +1,4 @@
-import { isAgentEngine, type AcpConfigOption } from "@codexly/protocol";
+import { isAgentEngine, type AcpConfigOption, type AcpConfigValues } from "@codexly/protocol";
 import { RequestError } from "@agentclientprotocol/sdk";
 import type { LocalTask, LocalCatalogStore } from "@codexly/core";
 import type { AcpConnection } from "./connection.js";
@@ -9,6 +9,13 @@ import type { AcpSessionInitialization } from "./session-initialization.js";
 import { applyAcpConfig } from "./configuration.js";
 
 export type AcpRepair = boolean | "message-boundaries";
+export type AcpSessionInitializer = (
+  connection: AcpConnection,
+  sessionId: string,
+  options: AcpConfigOption[],
+  saved?: AcpStoredSettings,
+  modelOverrides?: AcpConfigValues,
+) => Promise<AcpConfigOption[]>;
 
 interface Loader {
   sessions: Map<string, string>;
@@ -21,12 +28,8 @@ interface Loader {
   agent(): Promise<AcpConnection>;
   patch(patch: Partial<LocalTask>): Promise<void>;
   store: LocalCatalogStore;
-  initialize?(
-    connection: AcpConnection,
-    sessionId: string,
-    options: AcpConfigOption[],
-    saved?: AcpStoredSettings,
-  ): Promise<AcpConfigOption[]>;
+  initialize?: AcpSessionInitializer;
+  modelOverrides?: AcpConfigValues;
   updated(connection: AcpConnection, sessionId: string): void;
 }
 
@@ -102,6 +105,7 @@ export async function loadAcpSession(
       sessionId,
       connection.readSessionState(sessionId).configOptions,
       record?.settings,
+      source.modelOverrides,
     );
     if (initialized) await connection.cacheSessionConfiguration(sessionId, initialized);
     await journal?.complete(task, sessionId);

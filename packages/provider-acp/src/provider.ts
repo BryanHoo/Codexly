@@ -24,15 +24,14 @@ import type { AcpConnection, AcpClientCallbacks } from "./connection.js";
 import type { AcpHistory } from "./history.js";
 import type { AcpReplay } from "./replay.js";
 import { acpSessionCallbacks, publishAcpSessionState } from "./provider-session-events.js";
-import { loadAcpSession, type AcpRepair } from "./session-loading.js";
+import { loadAcpSession, type AcpRepair, type AcpSessionInitializer } from "./session-loading.js";
 import type { AcpSessionInitialization } from "./session-initialization.js";
-import type { AcpStoredSettings } from "./settings-store.js";
 import { AcpEventProjection } from "./event-projection.js";
 import { AcpPermissions } from "./permissions.js";
 import { AcpElicitations } from "./elicitation.js";
 import { acpCapabilities, discoverAcpModels } from "./provider-discovery.js";
 import { applyAcpConfig, configureAcpTurn } from "./configuration.js";
-import { prepareAcpPrompt, sendAcpPrompt, submitAcpTurn } from "./turn-submission.js";
+import { prepareAcpPrompt, sendAcpPrompt } from "./turn-submission.js";
 import { steerAcpTurn } from "./steering.js";
 import { withTaskContinuation } from "./task-continuation.js";
 import { startAcpLocalTask } from "./task-creation.js";
@@ -72,12 +71,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     readonly store: LocalCatalogStore,
     readonly history: AcpHistory,
     connect: (callbacks: AcpClientCallbacks) => Promise<AcpConnection>,
-    readonly initializeSession?: (
-      connection: AcpConnection,
-      sessionId: string,
-      options: AcpConfigOption[],
-      saved?: AcpStoredSettings,
-    ) => Promise<AcpConfigOption[]>,
+    readonly initializeSession?: AcpSessionInitializer,
     readonly initialization?: AcpSessionInitialization,
     readonly beginForeground?: () => () => void,
   ) {
@@ -161,8 +155,13 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
       .catch(() => undefined);
     return operation;
   }
-  async #load(task: LocalTask, explicitConfig = false, repairHistory: AcpRepair = false) {
-    const connection = await loadAcpSession(task, explicitConfig, {
+  async #load(
+    task: LocalTask,
+    explicitConfig: boolean | AcpConfigValues = false,
+    repairHistory: AcpRepair = false,
+  ) {
+    const connection = await loadAcpSession(task, explicitConfig === true, {
+      ...(typeof explicitConfig === "object" ? { modelOverrides: explicitConfig } : {}),
       sessions: this.#link.sessions,
       needsDefaults: this.#needsDefaults,
       replays: this.#replays,
@@ -222,7 +221,8 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     startedAt = new Date().toISOString(),
   ): Promise<AgentTurn> {
     const releaseStartup = this.beginForeground?.();
-    return submitAcpTurn((submitted, onRollback) =>
+    const submit = this.#link.submitTurn<AgentTurn>(signal);
+    return submit((submitted, onRollback) =>
       this.#serial(id, async () => {
         // 上次回答若因真正的存储故障滞留，用户继续发送时只先补写历史。
         const recover = this.#failedCommits.get(id);
@@ -243,7 +243,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
             attachments: await this.attachments.prepare(id, input),
           }),
         );
-        await this.#load(task, initialConfig !== undefined);
+        await this.#load(task, initialConfig !== undefined || originalInput.acpConfigOverrides);
         const sessionId = this.#link.sessions.get(id);
         if (!sessionId) throw new Error("ACP 会话绑定缺失");
         if (initialConfig !== undefined) {

@@ -5,6 +5,10 @@ import { AcpConnection, type AcpClientCallbacks } from "./connection.js";
 import type { AcpAgentLaunchOptions } from "./agent-launcher.js";
 import { AcpProcess, type AcpProcessCommand } from "./process.js";
 import { startCodefreeServer, type CodefreeServer } from "./codefree-server.js";
+import { projectAcpConfig } from "./session-options.js";
+import { CodefreeBackends } from "./codefree-backends.js";
+import { readCodefreeConfiguration, type CodefreeOption } from "./codefree-configuration.js";
+import { nativeAcpModelRefresh } from "./model-refresh.js";
 import {
   CodefreeOutput,
   runCodefreeTurn,
@@ -29,103 +33,48 @@ import {
 } from "./codefree-permissions.js";
 type Client = acp.AgentRequestContext<acp.PromptRequest>["client"];
 const pathFor = (id: string) => "/session/" + encodeURIComponent(id);
-interface Choice {
-  value: string;
-  name: string;
-}
-interface Option {
-  id: string;
-  name: string;
-  category: string;
-  description?: string;
-  type: "select";
-  currentValue: string;
-  options: Choice[];
-}
-async function configuration(server: CodefreeServer, cwd: string) {
-  const [catalog, agents] = await Promise.all([
-    server.json<{
-      providers: {
-        id: string;
-        models: Record<
-          string,
-          { name: string; limit?: { context: number }; variants?: Record<string, unknown> }
-        >;
-      }[];
-      default: Record<string, string>;
-    }>("/config/providers", cwd),
-    server.json<{ name: string; mode: string; hidden?: boolean }[]>("/agent", cwd),
-  ]);
-  const models = catalog.providers.flatMap((p) =>
-    Object.entries(p.models).map(([id, m]) => ({
-      value: p.id + "/" + id,
-      name: m.name,
-      limit: m.limit?.context,
-      variants: Object.keys(m.variants ?? {}),
-    })),
-  );
-  const modes = agents
-    .filter((a) => !a.hidden && a.mode !== "subagent")
-    .map((a) => ({ value: a.name, name: a.name }));
-  const preferred = models.find(({ value }) => {
-    const [provider, ...id] = value.split("/");
-    return provider && catalog.default[provider] === id.join("/");
-  });
-  const configOptions = [
-    {
-      id: "model",
-      name: "模型",
-      category: "model",
-      type: "select" as const,
-      currentValue: preferred?.value ?? models[0]?.value ?? "",
-      options: models,
-    },
-    {
-      id: "mode",
-      name: "模式",
-      category: "mode",
-      type: "select" as const,
-      currentValue: modes.find((m) => m.value === "build")?.value ?? modes[0]?.value ?? "",
-      options: modes,
-    },
-  ].filter((o) => o.options.length);
-  return { configOptions, models };
-}
-
 /** 两端使用同一 SDK 内存传输，项目级连接复用 serve，任务仍用厂商原生 sessionId 持久化。 */
 export async function startCodefreeAdapter(
   spec: AcpProcessCommand,
   callbacks: AcpClientCallbacks = {},
   options: AcpAgentLaunchOptions = {},
 ) {
-  const server = await startCodefreeServer(spec, options);
+  const initial = await startCodefreeServer(spec, options);
+  const shared = new CodefreeBackends(initial, (signal) => startCodefreeServer(spec, { signal }));
   const outgoing = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
   const incoming = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
   interface Session {
     cwd: string;
     server: CodefreeServer;
-    configOptions: Option[];
+    configOptions: CodefreeOption[];
     approvalChange: AbortController;
-    models: Awaited<ReturnType<typeof configuration>>["models"];
+    models: Awaited<ReturnType<typeof readCodefreeConfiguration>>["models"];
     commands: ReturnType<typeof commandList>;
   }
   const sessions = new Map<string, Session>();
   const privateServers = new Set<CodefreeServer>();
-  const warming = new Map<string, Promise<void>>();
+  const warming = new WeakMap<CodefreeServer, Map<string, Promise<void>>>();
   // 命令目录包含企业 MCP 和技能，首次读取可能较慢。同一工作目录复用在途查询，私有会话保持隔离。
-  const catalogs = new Map<string, { commands: ReturnType<typeof commandList>; expires: number }>();
+  const catalogs = new WeakMap<
+    CodefreeServer,
+    Map<string, { commands: ReturnType<typeof commandList>; expires: number }>
+  >();
   const commandsFor = (backend: CodefreeServer, cwd: string) => {
-    if (backend !== server) return commandList(backend, cwd);
-    const cached = catalogs.get(cwd);
+    if (privateServers.has(backend)) return commandList(backend, cwd);
+    const catalog =
+      catalogs.get(backend) ??
+      new Map<string, { commands: ReturnType<typeof commandList>; expires: number }>();
+    catalogs.set(backend, catalog);
+    const cached = catalog.get(cwd);
     if (cached && cached.expires > Date.now()) return cached.commands;
     const entry = { commands: commandList(backend, cwd), expires: Infinity };
-    catalogs.set(cwd, entry);
+    catalog.set(cwd, entry);
     void entry.commands.then(
       () => {
         entry.expires = Date.now() + 60000;
       },
       () => {
-        catalogs.delete(cwd);
+        catalog.delete(cwd);
       },
     );
     return entry.commands;
@@ -139,7 +88,9 @@ export async function startCodefreeAdapter(
   const release = async (id: string) => {
     const current = sessions.get(id);
     sessions.delete(id);
-    if (current && privateServers.delete(current.server)) await current.server.close();
+    if (!current) return;
+    if (privateServers.delete(current.server)) await current.server.close();
+    else await shared.release(current.server);
   };
   const bind = async (
     params: acp.NewSessionRequest | acp.ResumeSessionRequest | acp.ForkSessionRequest,
@@ -148,32 +99,36 @@ export async function startCodefreeAdapter(
   ) => {
     const { additionalDirectories, mcpServers } = params;
     const grants = directoryPatch(params.cwd, additionalDirectories);
-    const source =
-      "sessionId" in params
-        ? await readOwnedSession(server, params.cwd, params.sessionId)
-        : undefined;
-    const cwd = source?.directory ?? (await realpath(params.cwd));
-    const backend = mcpServers?.length
-      ? await startCodefreeServer({ ...spec, cwd }, { signal: server.signal })
-      : server;
+    const base = shared.retain();
+    let backend = base;
+    let bound = false;
     try {
-      if (backend !== server) {
+      const source =
+        "sessionId" in params
+          ? await readOwnedSession(base, params.cwd, params.sessionId)
+          : undefined;
+      const cwd = source?.directory ?? (await realpath(params.cwd));
+      if (mcpServers?.length) {
+        backend = await startCodefreeServer({ ...spec, cwd }, { signal: shared.signal });
         privateServers.add(backend);
-        server.signal.throwIfAborted();
-        await attachMcp(backend, cwd, mcpServers ?? []);
+        shared.signal.throwIfAborted();
+        await attachMcp(backend, cwd, mcpServers);
+      } else {
+        // 模型刷新可能替换共享进程。工具预热缓存应跟随实际进程与目录。
+        const projects = warming.get(backend) ?? new Map<string, Promise<void>>();
+        warming.set(backend, projects);
+        if (!projects.has(cwd))
+          projects.set(
+            cwd,
+            backend
+              .json("/mcp", cwd)
+              .then(() => undefined)
+              .catch(() => {
+                projects.delete(cwd);
+              }),
+          );
       }
-      // 企业工具预热不阻塞会话握手。单独请求的 MCP 服务只在该会话后端可见。
-      if (backend === server && !warming.has(cwd))
-        warming.set(
-          cwd,
-          server
-            .json("/mcp", cwd)
-            .then(() => undefined)
-            .catch(() => {
-              warming.delete(cwd);
-            }),
-        );
-      const { models, configOptions } = await configuration(backend, cwd);
+      const { models, configOptions } = await readCodefreeConfiguration(backend, cwd);
       const record = !source
         ? await backend.json<NativeSession>("/session", cwd, grants)
         : kind === "fork"
@@ -209,6 +164,7 @@ export async function startCodefreeAdapter(
       };
       variantOptions(current, record.model?.variant);
       sessions.set(record.id, current);
+      bound = true;
       void commands
         .then((availableCommands) => {
           if (sessions.get(record.id) === current)
@@ -220,9 +176,9 @@ export async function startCodefreeAdapter(
         .catch(() => undefined);
 
       return { sessionId: record.id, configOptions: current.configOptions };
-    } catch (error) {
-      if (privateServers.delete(backend)) await backend.close();
-      throw error;
+    } finally {
+      if (!bound && privateServers.delete(backend)) await backend.close();
+      if (!bound || backend !== base) await shared.release(base);
     }
   };
   // 模型切换后重新公布该模型真实支持的推理档位。
@@ -314,7 +270,7 @@ export async function startCodefreeAdapter(
       compaction = !!params.clientCapabilities?.session?.compaction;
       return {
         protocolVersion: 1,
-        agentInfo: { name: "CodeFree O", version: server.version },
+        agentInfo: { name: "CodeFree O", version: initial.version },
         authMethods: [{ id: CODEFREE_LOGIN, name: "CodeFree O" }],
         agentCapabilities: {
           loadSession: true,
@@ -354,7 +310,7 @@ export async function startCodefreeAdapter(
         for (const part of message.parts) await output.part(part, message.info.role === "user");
       return opened;
     })
-    .onRequest(methods.list, ({ params }) => listSessions(server, params))
+    .onRequest(methods.list, ({ params }) => shared.use((server) => listSessions(server, params)))
     .onRequest(methods.fork, ({ params, client }) => {
       if (params.cursorId) throw new Error("CodeFree O 仅支持完整会话分支");
       return bind(params, client, "fork");
@@ -366,14 +322,18 @@ export async function startCodefreeAdapter(
     .onRequest(methods.delete, async ({ params }) => {
       const state = sessions.get(params.sessionId);
       if (turns.has(params.sessionId)) throw new Error("请先取消运行中的会话");
-      const response = await (state?.server ?? server).request(
-        pathFor(params.sessionId),
-        state?.cwd ?? spec.cwd,
-        undefined,
-        undefined,
-        "DELETE",
-      );
-      await response.body?.cancel();
+      const remove = async (server: CodefreeServer) => {
+        const response = await server.request(
+          pathFor(params.sessionId),
+          state?.cwd ?? spec.cwd,
+          undefined,
+          undefined,
+          "DELETE",
+        );
+        await response.body?.cancel();
+      };
+      if (state) await remove(state.server);
+      else await shared.use(remove);
       await release(params.sessionId);
       return {};
     })
@@ -426,12 +386,12 @@ export async function startCodefreeAdapter(
         );
     })
     .connect({ readable: outgoing.readable, writable: incoming.writable });
-  void server.exited.then(() => {
+  shared.onExit = () => {
     agent.close();
-  });
+  };
   const close = () => {
     agent.close();
-    return Promise.all([server.close(), ...Array.from(privateServers, (s) => s.close())]).then(
+    return Promise.all([shared.close(), ...Array.from(privateServers, (s) => s.close())]).then(
       () => undefined,
     );
   };
@@ -442,17 +402,59 @@ export async function startCodefreeAdapter(
       callbacks,
       options,
     );
+    nativeAcpModelRefresh.set(connection, async (id, model) => {
+      const state = session(id);
+      // 正在处理回合以及带独立 MCP 配置的会话继续使用自己的进程。
+      if (turns.has(id) || privateServers.has(state.server)) return;
+      const previous = state.server;
+      const read = (server: CodefreeServer) =>
+        readCodefreeConfiguration(server, state.cwd, AbortSignal.timeout(8_000));
+      let confirmed: Awaited<ReturnType<typeof read>> | undefined;
+      const backend = await shared.refresh(previous, async (candidate) => {
+        confirmed = await read(candidate);
+        return confirmed.models.some(({ value }) => value === model);
+      });
+      if (!backend) return;
+      shared.retain(backend);
+      let switched = false;
+      try {
+        const updated = confirmed ?? (await read(backend));
+        const next = updated.configOptions.find((option) => option.id === "model");
+        if (!next?.options.some((option) => option.value === model)) return;
+        if (sessions.get(id) !== state || state.server !== previous || turns.has(id)) return;
+        // 原生会话保存在同一数据库。只迁移这个空闲会话，提交仍使用原 sessionId。
+        const selected = state.configOptions.find((option) => option.id === "model")?.currentValue;
+        // 先保留会话实际选值，使后续 setConfigOption 即使等于新目录默认值也会写入原生记录。
+        next.currentValue = selected ?? "";
+        state.server = backend;
+        state.models = updated.models;
+        state.configOptions = [
+          next,
+          ...state.configOptions.filter((option) => option.id !== "model"),
+        ];
+        state.commands = commandsFor(backend, state.cwd);
+        variantOptions(state);
+        switched = true;
+        const published = projectAcpConfig(state.configOptions);
+        await connection.cacheSessionConfiguration(id, published);
+        return published;
+      } finally {
+        await shared.release(switched ? previous : backend);
+      }
+    });
     void connection.closed.then(close, close).catch(() => undefined);
     return {
       connection,
       close,
-      readCodefreeQuota: async (signal?: AbortSignal) =>
-        quotaView(
-          await server.json<CodefreeQuotaSnapshot>(
-            "/api/aebackend/quota/v1/me",
-            spec.cwd,
-            undefined,
-            signal,
+      readCodefreeQuota: (signal?: AbortSignal) =>
+        shared.use(async (server) =>
+          quotaView(
+            await server.json<CodefreeQuotaSnapshot>(
+              "/api/aebackend/quota/v1/me",
+              spec.cwd,
+              undefined,
+              signal,
+            ),
           ),
         ),
     };

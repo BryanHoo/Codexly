@@ -5,10 +5,11 @@ import { join } from "node:path";
 import { afterEach, vi } from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import type { LocalTask, LocalCatalogStore, CatalogOperations } from "@codexly/core";
-import type { AgentEngine, AcpConfigOption } from "@codexly/protocol";
+import type { AgentEngine } from "@codexly/protocol";
 import { AcpConnection } from "./connection.js";
 import { AcpHistory } from "./history.js";
 import { AcpAgentProvider } from "./provider.js";
+import type { AcpSessionInitializer } from "./session-loading.js";
 import { AcpSessionInitialization } from "./session-initialization.js";
 import { AcpSettingsStore } from "./settings-store.js";
 import { AcpStorageLeases } from "./storage-lease.js";
@@ -21,11 +22,7 @@ export async function fixture(
   handler?: (
     context: acp.AgentRequestContext<acp.PromptRequest>,
   ) => Promise<{ stopReason: Reason }>,
-  initializeSession?: (
-    connection: AcpConnection,
-    sessionId: string,
-    options: AcpConfigOption[],
-  ) => Promise<AcpConfigOption[]>,
+  initializeSession?: AcpSessionInitializer,
   management?: {
     agentInfo?: acp.InitializeResponse["agentInfo"];
     capabilities?: acp.InitializeResponse["agentCapabilities"];

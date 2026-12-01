@@ -7,6 +7,7 @@ import { acpSelectOptions } from "./session-options.js";
 import type { LocalTask } from "@codexly/core";
 import type { AgentTurnOptions } from "@codexly/protocol";
 import type { AcpSessionInitialization } from "./session-initialization.js";
+import { AcpModelUnavailableError, isAcpModelOption, refreshAcpOptions } from "./model-refresh.js";
 
 /** 发送前完成旧选项映射，并持久化 Agent 已确认值，保证重启后继续使用本任务配置。 */
 export async function configureAcpTurn(
@@ -22,6 +23,10 @@ export async function configureAcpTurn(
   // 真实会话应用宿主默认值后，显式选项在本次发送的任务锁内生效。
   if (options.overrides)
     current = await applyAcpConfig(connection, sessionId, current, options.overrides);
+  if (options.model) {
+    const modelId = current.find(isAcpModelOption)?.id ?? "model";
+    current = await refreshAcpOptions(connection, sessionId, modelId, options.model, current);
+  }
   const selected = migrateAcpSettings(
     {
       ...(options.model ? { model: options.model } : {}),
@@ -29,7 +34,9 @@ export async function configureAcpTurn(
     },
     current,
   );
-  if (selected.unmapped.length) throw new Error("ACP agent 未提供选定的模型或思考配置");
+  if (options.model && selected.unmapped.includes("model"))
+    throw new AcpModelUnavailableError(connection, options.model);
+  if (selected.unmapped.length) throw new Error("ACP agent 未提供选定的思考配置");
   const confirmed = await applyAcpConfig(connection, sessionId, current, selected.values);
   await initialization?.saveConfiguration({ ...task, sessionId }, sessionId, confirmed);
 }
@@ -44,12 +51,19 @@ export async function applyAcpConfig(
 ): Promise<AcpConfigOption[]> {
   let options = initial;
   const pending = new Map(Object.entries(values));
+  const modelId = options.find(isAcpModelOption)?.id ?? "model";
+  const model = pending.get(modelId);
+  if (!invalid && typeof model === "string") {
+    options = await refreshAcpOptions(connection, sessionId, modelId, model, options);
+  }
   while (pending.size) {
     // 模型优先；其余遵循 agent 的声明顺序，不依赖 HTTP 对象键顺序。
     const option =
       options.find((item) => item.category === "model" && pending.has(item.id)) ??
       options.find((item) => pending.has(item.id));
     if (!option) {
+      if (!invalid && typeof model === "string" && pending.has(modelId))
+        throw new AcpModelUnavailableError(connection, model);
       if (!invalid) throw new Error("ACP 配置选项未公布");
       invalid.push(...pending.keys());
       break;
@@ -62,6 +76,8 @@ export async function applyAcpConfig(
         : typeof value !== "string" ||
           !acpSelectOptions(option.options).some((item) => item.value === value)
     ) {
+      if (!invalid && option.id === modelId && typeof model === "string")
+        throw new AcpModelUnavailableError(connection, model);
       if (!invalid) throw new Error("ACP 配置选项值未公布");
       invalid.push(option.id);
       pending.delete(option.id);
@@ -82,6 +98,7 @@ export async function prepareAcpDefaults(
   saved: AcpStoredSettings,
   requested?: AcpConfigValues,
   inspect = false,
+  modelOverrides?: AcpConfigValues,
 ) {
   let options = initial;
   // 已被原生配置覆盖的应用副本仅供恢复留档，不能重新覆盖 agent 当前值。
@@ -96,13 +113,16 @@ export async function prepareAcpDefaults(
   const migration = legacy ? migrateAcpSettings(legacy, options) : undefined;
   const defaults =
     requested ?? (saved.configured ? saved.values : (migration?.values ?? saved.values));
+  const modelId = options.find(isAcpModelOption)?.id ?? "model";
+  const override = modelOverrides?.[modelId];
   // 读取设置必须保留修正入口；实际保存与新会话执行仍严格拒绝过期默认值。
   const invalidDefaults: string[] = [];
   const configOptions = await applyAcpConfig(
     connection,
     sessionId,
     options,
-    defaults,
+    // 用户本次明确选择的模型优先，仍按顺序应用原有模式和其他默认值。
+    typeof override === "string" ? { ...defaults, [modelId]: override } : defaults,
     inspect ? invalidDefaults : undefined,
   );
   return { configOptions, defaults, migration, invalidDefaults };
