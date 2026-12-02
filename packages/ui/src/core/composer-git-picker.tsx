@@ -1,5 +1,5 @@
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import { Check, FolderGit2, GitBranch, Plus, Search } from "lucide-react";
+import { Check, FolderGit2, GitBranch, LoaderCircle, Plus, Search, X } from "lucide-react";
 import * as Tabs from "radix-ui/tabs";
 import { useRef, useState } from "react";
 import {
@@ -9,7 +9,7 @@ import {
 import type { ProjectGitWorktree } from "@codexly/protocol";
 import type { ComposerGitLabels } from "./composer-git-contracts.js";
 import { Button } from "./button.js";
-import { Input } from "./input.js";
+import "./composer-git-picker.css";
 
 type PickerProps = Readonly<{
   labels: ComposerGitLabels;
@@ -32,6 +32,7 @@ export function ComposerGitPicker(props: PickerProps) {
   const [view, setView] = useState<"branch" | "worktree">("branch");
   const [query, setQuery] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const mainPath = props.worktrees?.[0]?.path;
   const model = buildComposerGitPicker(
     props.branches,
@@ -67,202 +68,213 @@ export function ComposerGitPicker(props: PickerProps) {
   const searchLabel = worktreeView ? labels.searchWorktrees : labels.searchBranches;
   const Icon = worktreeView ? FolderGit2 : GitBranch;
   const loading = worktreeView && props.worktrees === undefined && !props.error;
+  const trimmedQuery = query.trim();
   return (
-    <>
-      <div className="border-b border-separator px-3 py-2">
-        <div className="flex items-center gap-1.5 text-caption text-muted-foreground">
-          <span>{labels.current}</span>
-          <span aria-hidden="true">·</span>
-          <span className="truncate" title={formatDisplayPath(props.rootPath)}>
-            {props.rootPath
-              ? formatComposerWorkspacePath(props.rootPath, mainPath)
-              : labels.branches}
-          </span>
-        </div>
-        <div className="mt-1 flex min-w-0 items-center gap-1.5 text-label font-medium">
-          <GitBranch aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-          <span className="truncate" title={props.branch ?? undefined}>
-            {props.branch ?? labels.missing}
-          </span>
-        </div>
-      </div>
-      {/* 桌面保持紧凑密度，触屏只扩大点击高度，不放大字号与图标。 */}
-      <Tabs.Root
-        value={view}
-        onValueChange={(value) => {
-          setView(value === "worktree" ? "worktree" : "branch");
-          setQuery("");
-        }}
-        className="flex min-h-0 flex-1 flex-col"
-      >
+    <Tabs.Root
+      value={view}
+      onValueChange={(value) => {
+        setView(value === "worktree" ? "worktree" : "branch");
+        setQuery("");
+      }}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      {/* 仅在支持工作树切换时展示极简双标签，避免单视图下的冗余层级。 */}
+      {props.hasWorkspace ? (
         <Tabs.List
           aria-label={labels.pickerTitle}
-          className="mx-2 mt-2 flex shrink-0 gap-0.5 rounded-control bg-control p-0.5"
+          className="flex h-9 shrink-0 items-stretch border-b border-separator px-1.5"
         >
-          {(props.hasWorkspace ? (["branch", "worktree"] as const) : (["branch"] as const)).map(
-            (kind) => (
-              <Tabs.Trigger
-                key={kind}
-                value={kind}
-                className="flex min-h-6 flex-1 items-center justify-center gap-1.5 rounded-control px-2 text-meta pointer-coarse:min-h-8 text-muted-foreground outline-none focus-visible:shadow-focus data-[state=active]:bg-raised data-[state=active]:text-foreground data-[state=active]:shadow-sm"
-              >
-                {kind === "worktree" ? labels.worktrees : labels.branches}
-                <span className="text-meta tabular-nums text-subtle-foreground">
-                  {kind === "worktree" ? (props.worktrees?.length ?? "–") : props.branches.length}
-                </span>
-              </Tabs.Trigger>
-            ),
-          )}
+          {(["branch", "worktree"] as const).map((kind) => (
+            <Tabs.Trigger
+              key={kind}
+              value={kind}
+              title={kind === "worktree" ? labels.worktreeHint : labels.branchHint}
+              className="git-picker-tab flex flex-1 items-center justify-center gap-1.5 px-2 text-caption outline-none focus-visible:shadow-focus"
+            >
+              <span>{kind === "worktree" ? labels.worktrees : labels.branches}</span>
+              <span className="text-meta tabular-nums text-subtle-foreground">
+                {kind === "worktree" ? (props.worktrees?.length ?? "–") : props.branches.length}
+              </span>
+            </Tabs.Trigger>
+          ))}
         </Tabs.List>
-        <Tabs.Content value={view} className="flex min-h-0 flex-1 flex-col outline-none">
-          <p className="px-3 py-1.5 text-caption text-muted-foreground">
-            {worktreeView ? labels.worktreeHint : labels.branchHint}
-          </p>
-          <div className="relative mx-2 mb-1.5 shrink-0">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-2 top-1/2 size-3 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              aria-label={searchLabel}
-              type="search"
-              variant="outline"
-              className="h-7 pl-6.5 text-meta sm:h-7 pointer-coarse:h-9"
-              placeholder={searchLabel}
-              value={query}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              onChange={(event) => {
-                setQuery(event.currentTarget.value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-                const options = listRef.current?.querySelectorAll<HTMLButtonElement>(
-                  '[role="option"]:not(:disabled)',
-                );
-                const target =
-                  event.key === "ArrowDown" ? options?.[0] : options?.[options.length - 1];
-                if (target) {
-                  event.preventDefault();
-                  target.focus();
-                }
-              }}
-            />
-          </div>
-          {loading || (worktreeView && props.error) ? (
-            <div
-              className="grid min-h-20 place-content-center gap-1.5 px-3 py-4 text-center text-caption text-muted-foreground"
-              role="status"
-            >
-              {loading ? (
-                labels.loading
-              ) : (
-                <>
-                  {labels.loadError}
-                  <Button variant="link" onClick={props.onRetry}>
-                    {labels.retry}
-                  </Button>
-                </>
-              )}
-            </div>
-          ) : (
-            <div
-              ref={listRef}
-              role="listbox"
-              aria-label={worktreeView ? labels.worktrees : labels.branches}
-              aria-busy={props.pending}
-              className="min-h-0 overflow-y-auto overscroll-contain px-1 pb-1"
-              onKeyDown={(event) => {
-                // 方向键只移动焦点，Enter/空格才执行 Git 操作，避免浏览列表时意外切换目录或分支。
-                if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-                const options = [
-                  ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                    '[role="option"]:not(:disabled)',
-                  ),
-                ];
-                if (options.length === 0) return;
-                const index = options.indexOf(document.activeElement as HTMLButtonElement);
-                const next =
-                  event.key === "Home"
-                    ? 0
-                    : event.key === "End"
-                      ? options.length - 1
-                      : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) %
-                        options.length;
+      ) : null}
+      <Tabs.Content value={view} className="flex min-h-0 flex-1 flex-col outline-none">
+        <div className="git-picker-search flex h-9 shrink-0 items-center gap-2 border-b border-separator px-3 pointer-coarse:h-10">
+          <Search aria-hidden="true" className="size-3.5 shrink-0 text-subtle-foreground" />
+          <input
+            ref={searchInputRef}
+            aria-label={searchLabel}
+            type="search"
+            className="min-w-0 flex-1 bg-transparent text-label text-foreground outline-none placeholder:text-subtle-foreground"
+            placeholder={searchLabel}
+            value={query}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query !== "") {
+                // 有搜索关键词时优先清空输入，不直接关闭整个分支浮层。
                 event.preventDefault();
-                options[next]?.focus();
+                event.stopPropagation();
+                setQuery("");
+                return;
+              }
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              const options = listRef.current?.querySelectorAll<HTMLButtonElement>(
+                '[role="option"]:not(:disabled)',
+              );
+              const target =
+                event.key === "ArrowDown" ? options?.[0] : options?.[options.length - 1];
+              if (target) {
+                event.preventDefault();
+                target.focus();
+              }
+            }}
+          />
+          {query !== "" ? (
+            <Button
+              aria-label={labels.close}
+              className="size-5 shrink-0 rounded-sm text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setQuery("");
+                searchInputRef.current?.focus();
               }}
+              size="embedded"
+              type="button"
+              variant="ghost"
             >
-              {items.length === 0 ? (
-                <p
-                  role="status"
-                  className="px-2 py-4 text-center text-caption text-muted-foreground"
+              <X aria-hidden="true" className="size-3" />
+            </Button>
+          ) : null}
+        </div>
+        {loading || (worktreeView && props.error) ? (
+          <div
+            className="grid min-h-20 place-content-center gap-1.5 px-3 py-4 text-center text-caption text-muted-foreground"
+            role="status"
+          >
+            {loading ? (
+              <span className="inline-flex items-center gap-1.5">
+                <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+                <span>{labels.loading}</span>
+              </span>
+            ) : (
+              <>
+                {labels.loadError}
+                <Button variant="link" onClick={props.onRetry}>
+                  {labels.retry}
+                </Button>
+              </>
+            )}
+          </div>
+        ) : (
+          <div
+            ref={listRef}
+            role="listbox"
+            aria-label={worktreeView ? labels.worktrees : labels.branches}
+            aria-busy={props.pending}
+            className="min-h-0 space-y-0.5 overflow-y-auto overscroll-contain p-1.5"
+            onKeyDown={(event) => {
+              // 方向键只移动焦点，Enter/空格才执行 Git 操作，避免浏览列表时意外切换目录或分支。
+              if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+              const options = [
+                ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  '[role="option"]:not(:disabled)',
+                ),
+              ];
+              if (options.length === 0) return;
+              const index = options.indexOf(document.activeElement as HTMLButtonElement);
+              const next =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? options.length - 1
+                    : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) %
+                      options.length;
+              event.preventDefault();
+              options[next]?.focus();
+            }}
+          >
+            {items.length === 0 ? (
+              <p role="status" className="px-2 py-5 text-center text-caption text-muted-foreground">
+                {labels.noResults}
+              </p>
+            ) : (
+              items.map((item, index) => (
+                <button
+                  key={item.value}
+                  role="option"
+                  aria-selected={item.selected}
+                  aria-label={item.title}
+                  aria-description={
+                    [item.badge, item.fullPath].filter(Boolean).join(" · ") || undefined
+                  }
+                  type="button"
+                  disabled={item.disabled}
+                  title={formatDisplayPath(item.fullPath) ?? item.title}
+                  tabIndex={index === tabStop ? 0 : -1}
+                  className="git-picker-option flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-left text-label pointer-coarse:min-h-10 outline-none focus-visible:bg-control-hover focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-45"
+                  onClick={() => {
+                    if (!item.selected)
+                      (worktreeView ? props.onSelectWorktree : props.onSelectBranch)(item.value);
+                  }}
                 >
-                  {labels.noResults}
-                </p>
-              ) : (
-                items.map((item, index) => (
-                  <button
-                    key={item.value}
-                    role="option"
-                    aria-selected={item.selected}
-                    aria-label={item.title}
-                    aria-description={
-                      [item.badge, item.fullPath].filter(Boolean).join(" · ") || undefined
-                    }
-                    type="button"
-                    disabled={item.disabled}
-                    title={formatDisplayPath(item.fullPath) ?? item.title}
-                    tabIndex={index === tabStop ? 0 : -1}
-                    className="flex min-h-7 w-full items-center gap-2 rounded-control px-2 py-1 text-left text-label pointer-coarse:min-h-10 outline-none hover:bg-control-hover focus-visible:bg-control-hover focus-visible:shadow-focus disabled:opacity-50 aria-selected:bg-control"
-                    onClick={() => {
-                      if (!item.selected)
-                        (worktreeView ? props.onSelectWorktree : props.onSelectBranch)(item.value);
-                    }}
-                  >
-                    <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="grid min-w-0 flex-1 gap-0.5">
-                      <span className="truncate">{item.title}</span>
-                      {item.description ? (
-                        <span className="truncate font-mono text-caption text-muted-foreground">
-                          {item.description}
-                        </span>
-                      ) : null}
+                  <Icon
+                    aria-hidden="true"
+                    className={`size-3.5 shrink-0 ${item.selected ? "text-foreground" : "text-muted-foreground"}`}
+                  />
+                  <span className="grid min-w-0 flex-1">
+                    <span
+                      className={`truncate ${item.selected ? "font-medium text-foreground" : "text-foreground"}`}
+                    >
+                      {item.title}
                     </span>
-                    {item.badge ? (
-                      <span className="shrink-0 rounded border border-separator px-1 py-0 text-caption text-muted-foreground">
-                        {item.badge}
+                    {item.description ? (
+                      <span className="truncate font-mono text-meta text-subtle-foreground">
+                        {item.description}
                       </span>
                     ) : null}
-                    {item.selected ? (
-                      <Check
-                        aria-label={labels.current}
-                        className="size-3 shrink-0 text-foreground"
-                      />
-                    ) : null}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-          <div className="mt-auto shrink-0 border-t border-separator p-1">
-            <Button
-              aria-label={worktreeView ? labels.createWorktree : labels.createBranch}
-              variant="ghost"
-              size="embedded"
-              disabled={props.pending || (worktreeView && props.worktrees === undefined)}
-              className="min-h-7 w-full justify-start gap-2 rounded-control px-2 py-1 text-label text-foreground pointer-coarse:min-h-10"
-              onClick={() => {
-                props.onCreate(view, query.trim());
-              }}
-            >
-              <Plus aria-hidden="true" className="size-3.5" />
-              <span>{worktreeView ? labels.createWorktree : labels.createBranch}</span>
-            </Button>
+                  </span>
+                  {item.badge ? (
+                    <span className="shrink-0 text-meta text-subtle-foreground">{item.badge}</span>
+                  ) : null}
+                  {item.selected ? (
+                    <Check
+                      aria-label={labels.current}
+                      className="size-3.5 shrink-0 text-foreground"
+                    />
+                  ) : null}
+                </button>
+              ))
+            )}
           </div>
-        </Tabs.Content>
-      </Tabs.Root>
-    </>
+        )}
+        <div className="mt-auto shrink-0 border-t border-separator p-1.5">
+          <Button
+            aria-label={worktreeView ? labels.createWorktree : labels.createBranch}
+            variant="ghost"
+            size="embedded"
+            disabled={props.pending || (worktreeView && props.worktrees === undefined)}
+            className="min-h-8 w-full justify-start gap-2 rounded-control px-2 py-1 text-label text-muted-foreground hover:text-foreground pointer-coarse:min-h-10"
+            onClick={() => {
+              props.onCreate(view, trimmedQuery);
+            }}
+          >
+            <Plus aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="min-w-0 truncate">
+              {worktreeView ? labels.createWorktree : labels.createBranch}
+            </span>
+            {trimmedQuery !== "" ? (
+              <span className="ml-auto max-w-28 shrink-0 truncate font-mono text-meta text-subtle-foreground">
+                {trimmedQuery}
+              </span>
+            ) : null}
+          </Button>
+        </div>
+      </Tabs.Content>
+    </Tabs.Root>
   );
 }

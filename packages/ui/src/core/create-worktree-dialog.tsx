@@ -92,21 +92,18 @@ export function CreateWorktreeDialog({
           <DialogHeader>
             <div className="flex items-center gap-2">
               {context?.location ? (
-                <FolderGit2
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                />
+                <FolderGit2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               ) : (
-                <GitBranch aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                <GitBranch aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               )}
-              <DialogTitle id="create-worktree-title" className="text-body-small font-medium">
+              <DialogTitle id="create-worktree-title" className="text-body-small font-semibold">
                 {labels.title}
               </DialogTitle>
             </div>
             <DialogDescription className="text-label">{labels.description}</DialogDescription>
           </DialogHeader>
           <label
-            className="grid gap-1 text-label font-medium text-foreground"
+            className="grid gap-1.5 text-label font-medium text-foreground"
             htmlFor="create-worktree-branch"
           >
             {labels.branch}
@@ -126,23 +123,23 @@ export function CreateWorktreeDialog({
               spellCheck={false}
               value={branch}
               variant="outline"
-              className="h-7 text-label sm:h-7 pointer-coarse:h-9"
+              className="h-8 font-mono text-label sm:h-8 pointer-coarse:h-10"
             />
           </label>
           {context ? (
-            <dl className="grid min-w-0 gap-2 rounded-control border border-separator bg-control px-2.5 py-2 text-caption">
+            <dl className="grid min-w-0 gap-2 rounded-control border border-separator bg-control px-3 py-2.5 text-caption">
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <dt className="shrink-0 text-muted-foreground">{context.branchLabel}</dt>
                 <dd
-                  className="flex min-w-0 items-center gap-1.5 font-medium"
+                  className="flex min-w-0 items-center gap-1.5 font-mono font-medium text-foreground"
                   title={context.branch}
                 >
-                  <GitBranch aria-hidden="true" className="size-3 shrink-0" />
+                  <GitBranch aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
                   <span className="truncate">{context.branch}</span>
                 </dd>
               </div>
               {context.location ? (
-                <div className="grid min-w-0 gap-1">
+                <div className="grid min-w-0 gap-1 border-t border-separator pt-2">
                   <dt className="text-muted-foreground">{context.locationLabel}</dt>
                   <dd className="break-all font-mono text-meta text-foreground">
                     {formatDisplayPath(context.location)}

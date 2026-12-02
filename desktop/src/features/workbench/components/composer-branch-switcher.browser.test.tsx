@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { ComposerBranchSwitcher } from "./composer-branch-switcher.js";
@@ -48,3 +49,76 @@ it("shows branch options and creates a branch when no workspace client is provid
     .not.toBeInTheDocument();
   await expect.element(screen.getByText("切换 worktree")).not.toBeInTheDocument();
 });
+
+it.each([
+  { theme: "light", width: 360 },
+  { theme: "dark", width: 1280 },
+] as const)(
+  "分支弹窗在明暗主题与宽窄屏下无溢出，支持 Escape 先清搜索且带出新建预览（%o）",
+  async ({ theme, width }) => {
+    await i18n.changeLanguage("zh-CN");
+    await page.viewport(width, 720);
+    const previous = document.documentElement.dataset["theme"];
+    document.documentElement.dataset["theme"] = theme;
+    document.documentElement.style.colorScheme = theme;
+    try {
+      const screen = await render(
+        <I18nextProvider i18n={i18n}>
+          <div className="flex h-[560px] items-end bg-content p-4">
+            <ComposerBranchSwitcher
+              creatingBranch={undefined}
+              switchingBranch={undefined}
+              gitStatus={{
+                baseBranches: ["main"],
+                branch: "main",
+                branches: ["main", "feat/ui-polish"],
+                repositoryMode: "root",
+                snapshot: "a".repeat(64),
+                staged: [],
+                unstaged: [],
+              }}
+              workspace={{
+                projectId: "codexly",
+                rootPath: "/workspace/Codexly",
+                select: vi.fn(),
+                client: {
+                  listProjectWorktrees: vi.fn(() =>
+                    Promise.resolve({
+                      worktrees: [{ branch: "main", current: true, path: "/workspace/Codexly" }],
+                    }),
+                  ),
+                  getProjectGitStatus: vi.fn(),
+                  createTaskWorktree: vi.fn(),
+                } as never,
+              }}
+              onBranchChange={vi.fn()}
+              onBranchCreate={vi.fn(() => Promise.resolve(true))}
+            />
+          </div>
+        </I18nextProvider>,
+      );
+
+      await screen.getByRole("button", { name: "切换分支，当前分支 main" }).click();
+      const dialog = screen.getByRole("dialog", { name: "选择工作树或分支" });
+      await expect.element(dialog).toBeVisible();
+      expect(dialog.element().scrollWidth).toBeLessThanOrEqual(dialog.element().clientWidth);
+
+      const selectedOption = dialog.getByRole("option", { name: "main", exact: true }).element();
+      expect(getComputedStyle(selectedOption).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+
+      const search = dialog.getByRole("searchbox", { name: "搜索分支…" });
+      await userEvent.click(search);
+      await userEvent.type(search, "feat/new-branch");
+      await expect.element(dialog.getByText("feat/new-branch", { exact: true })).toBeVisible();
+
+      // 首次按 Escape 仅清空搜索框，保持分支浮层打开。
+      await userEvent.keyboard("{Escape}");
+      expect((search.element() as HTMLInputElement).value).toBe("");
+      await expect.element(dialog).toBeVisible();
+    } finally {
+      if (previous === undefined) delete document.documentElement.dataset["theme"];
+      else document.documentElement.dataset["theme"] = previous;
+      document.documentElement.style.removeProperty("color-scheme");
+    }
+  },
+);

@@ -1,0 +1,78 @@
+/* 分支与工作树切换浮层：极简克制风格（单层外框、无嵌套边框、轻盈层次），随懒加载模块按需加载。 */
+
+@keyframes git-picker-enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.git-picker-popover {
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 10px;
+  background-color: var(--ui-color-raised);
+  box-shadow: var(--ui-shadow-floating);
+  animation: git-picker-enter var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+/* 顶部极简双标签：单细底线指示当前视图，零嵌套卡片边框。 */
+.git-picker-tab {
+  position: relative;
+  color: var(--ui-color-text-muted);
+  transition: color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.git-picker-tab:hover {
+  color: var(--ui-color-text);
+}
+
+.git-picker-tab[data-state="active"] {
+  color: var(--ui-color-text);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.git-picker-tab[data-state="active"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 10px;
+  bottom: 0;
+  height: 1.5px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--ui-color-text);
+}
+
+/* 无框内联搜索行：隐藏原生搜索清除按钮，聚焦时不产生额外外框堆叠。 */
+.git-picker-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* 列表条目：柔和悬停与选中底色，克制留白。 */
+.git-picker-option {
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.git-picker-option:hover:not(:disabled) {
+  background-color: var(--ui-color-control-hover);
+}
+
+.git-picker-option[aria-selected="true"] {
+  background-color: var(--ui-color-control);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .git-picker-popover {
+    animation: none;
+  }
+
+  .git-picker-tab,
+  .git-picker-option {
+    transition: none;
+  }
+}

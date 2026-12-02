@@ -92,7 +92,17 @@ export function ComposerGitMenu({
             side="top"
             sideOffset={6}
             collisionPadding={8}
-            className="z-50 flex max-h-[min(26rem,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-surface bg-raised text-foreground shadow-floating outline-none"
+            className="git-picker-popover z-50 flex max-h-[min(22rem,var(--radix-popover-content-available-height))] w-68 max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-foreground outline-none"
+            onEscapeKeyDown={(event) => {
+              // 搜索框有输入内容时优先清空筛选，不直接关闭分支浮层。
+              if (
+                event.target instanceof HTMLInputElement &&
+                event.target.type === "search" &&
+                event.target.value !== ""
+              ) {
+                event.preventDefault();
+              }
+            }}
             onCloseAutoFocus={(event) => {
               // 创建表单接管焦点；同步标记避免卸载后的浮层把焦点抢回入口。
               if (openingDialog.current) event.preventDefault();
