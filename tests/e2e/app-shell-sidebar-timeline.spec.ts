@@ -1,8 +1,8 @@
 import { expect, tasks, test } from "./fixtures/app-shell.js";
 import { installedAcpCodex } from "./fixtures/acp-defaults.js";
 
-test("左栏只显示已启用且已连接的 Agent 历史 @cross-browser", async ({ page }) => {
-  const engine = "acp-history-test";
+test("左栏只按 Agent 启用设置显示历史 @cross-browser", async ({ page }) => {
+  const engine = "acp-antigravity-acp";
   let enabled = true;
   let connection: "signed-out" | "unavailable" | "connected" = "signed-out";
   let inspections = 0;
@@ -58,12 +58,12 @@ test("左栏只显示已启用且已连接的 Agent 历史 @cross-browser", asyn
     container.getByRole("link", { name: new RegExp(acpTask.title) });
 
   await expect(projectHistory.getByRole("link", { name: availableTask.title })).toBeVisible();
-  await expect(taskLink(projectHistory)).toHaveCount(0);
-  await expect(taskLink(pinned)).toHaveCount(0);
+  await expect(taskLink(projectHistory).first()).toBeVisible();
+  await expect(taskLink(pinned)).toBeVisible();
   await sidebar.getByRole("button", { name: "切换为时间线", exact: true }).click();
   await expect(timeline.getByRole("link", { name: new RegExp(availableTask.title) })).toBeVisible();
-  await expect(taskLink(timeline)).toHaveCount(0);
-  await expect(timeline.getByRole("button", { name: /更早/u })).toHaveCount(0);
+  await expect(taskLink(timeline)).toBeVisible();
+  await expect(timeline.getByRole("button", { name: /更早/u })).toBeVisible();
 
   connection = "connected";
   await page.reload();
@@ -75,16 +75,22 @@ test("左栏只显示已启用且已连接的 Agent 历史 @cross-browser", asyn
   connection = "unavailable";
   await page.reload();
   await expect(projectHistory.getByRole("link", { name: availableTask.title })).toBeVisible();
-  await expect(taskLink(projectHistory)).toHaveCount(0);
-  await expect(taskLink(pinned)).toHaveCount(0);
+  await expect(taskLink(projectHistory).first()).toBeVisible();
+  await expect(taskLink(pinned)).toBeVisible();
+
+  // 左栏使用已加载的任务和启用设置，打开页面或切换视图无需探测身份。
+  expect(inspections).toBe(0);
 
   enabled = false;
   connection = "connected";
-  const beforeDisabled = inspections;
   await page.reload();
   await expect(projectHistory.getByRole("link", { name: availableTask.title })).toBeVisible();
   await expect(taskLink(projectHistory)).toHaveCount(0);
-  expect(inspections).toBe(beforeDisabled);
+  await expect(taskLink(pinned)).toHaveCount(0);
+  await sidebar.getByRole("button", { name: "切换为时间线", exact: true }).click();
+  await expect(timeline.getByRole("link", { name: new RegExp(availableTask.title) })).toBeVisible();
+  await expect(taskLink(timeline)).toHaveCount(0);
+  await expect(timeline.getByRole("button", { name: /更早/u })).toHaveCount(0);
 });
 
 test("左栏保留其他项目的任务并隐藏加载失败提示", async ({ page }) => {

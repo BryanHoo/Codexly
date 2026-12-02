@@ -15,16 +15,15 @@ const labels = { title: "任务时间线", loading: "加载中", empty: "暂无�
 describe("共享侧栏任务时间线", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("连接状态变化后立即更新可见历史和计数，沿用已加载任务", async () => {
+  it("仅按 Agent 启用设置更新任务历史和计数，沿用已加载任务", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const engine = "acp-history-test";
+    const engine = "acp-antigravity-acp";
     const profileKey = ["acp-agent-profile", engine];
     const profile: AcpAgentProfile = {
       engine, protocolVersion: 1, authMethods: [], authStatus: { kind: "account", label: "Test" },
     };
-    const getAcpAgent = vi.fn(async () => profile);
     const task: AgentTask = {
-      id: "today", projectId: "a", engine, title: "已连接任务", pinned: false,
+      id: "today", projectId: "a", engine, title: "Antigravity 任务", pinned: false,
       updatedAt: new Date().toISOString(),
     };
     const recent = vi.fn(async () => ({
@@ -36,7 +35,7 @@ describe("共享侧栏任务时间线", () => {
       recentQueryFn: recent,
     }];
     function Timeline() {
-      const visibleEngines = useSidebarTaskEngines({ getAcpAgent });
+      const visibleEngines = useSidebarTaskEngines();
       return <SidebarTaskTimeline labels={labels} queries={queries} visibleEngines={visibleEngines}
         renderTask={(item) => <a href={`#${item.id}`}>{item.title}</a>} />;
     }
@@ -50,13 +49,20 @@ describe("共享侧栏任务时间线", () => {
     const earlier = screen.getByRole("button", { name: /更早/u });
     await expect.element(link).toBeVisible();
     await expect.element(earlier).toHaveTextContent("更早1");
-    client.setQueryData(profileKey, null);
-    await expect.element(link).not.toBeInTheDocument();
-    await expect.element(earlier).not.toBeInTheDocument();
+    // 模拟共享身份缓存从已登录变为查询失败，历史任务与计数应保持可见。
     client.setQueryData(profileKey, profile);
+    await expect(client.fetchQuery({
+      queryKey: profileKey,
+      queryFn: async () => { throw new Error("Agent unavailable"); },
+    })).rejects.toThrow("Agent unavailable");
     await expect.element(link).toBeVisible();
+    await expect.element(earlier).toHaveTextContent("更早1");
     await screen.rerender(view([]));
     await expect.element(link).not.toBeInTheDocument();
+    await expect.element(earlier).not.toBeInTheDocument();
+    await screen.rerender(view([engine]));
+    await expect.element(link).toBeVisible();
+    await expect.element(earlier).toHaveTextContent("更早1");
     expect(recent).toHaveBeenCalledOnce();
     client.clear();
   });

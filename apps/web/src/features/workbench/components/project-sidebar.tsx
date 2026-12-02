@@ -25,7 +25,6 @@ import {
   cacheRemovedProjectTask,
   cachePinnedProjectTask,
   cacheRenamedProjectTask,
-  codexlyClient,
   taskArchiveMutationOptions,
   taskPinMutationOptions,
   taskRenameMutationOptions,
@@ -129,7 +128,7 @@ export function ProjectSidebar({
   const normalizedQuery = "";
   const taskSearch = { error: null, isPending: false };
   const pinnedTaskQuery = usePinnedProjectTasks();
-  const visibleEngines = useSidebarTaskEngines(codexlyClient);
+  const visibleEngines = useSidebarTaskEngines();
   // 在分组和固定任务截取前过滤，保留查询缓存和原始任务分页。
   const tasksByProjectId = useMemo(
     () => groupTasksByProjectId(tasks.filter((task) => visibleEngines.has(taskEngine(task)))),
