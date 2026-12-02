@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.55.0] - 2026-12-01
+## [0.55.1] - 2026-12-02
 
 ### 新增
 
@@ -19,7 +19,13 @@
 ### 修复
 
 - 保留智能体提供的原生补丁，减少大文件差异展示的开销，并修复引导消息回执的身份关联。
-- 修复部分 Codex 历史使用自定义 API 时无法搜索的问题，并更新 Web 静态文件服务的生产依赖。
+- 修复部分 Codex 历史使用自定义 API 时无法搜索的问题，并更新 Web 静态文件服务的依赖。修复 WebSocket 服务的内存耗尽漏洞。
+
+## [0.55.0] - 2026-12-01
+
+### 发布说明
+
+- 此版本因发布校验失败未公开，相关更新已合并至 `0.55.1`。
 
 ## [0.54.0] - 2026-11-30
 
@@ -1136,7 +1142,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.55.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.55.1...HEAD
+[0.55.1]: https://github.com/BryanHoo/Codexly/compare/v0.54.0...v0.55.1
 [0.55.0]: https://github.com/BryanHoo/Codexly/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0
 [0.54.0-beta.2]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0-beta.2
