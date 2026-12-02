@@ -321,24 +321,6 @@ a {
   font-size: var(--ui-font-size-body-small) !important;
 }
 
-/* 文件引用直接使用消息主色，并把目标行作为弱化的同组信息展示。 */
-.markdown-file-reference {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: calc(var(--ui-space-unit) * 1.25);
-  color: var(--ui-color-accent);
-  font-weight: 600;
-  line-height: inherit;
-  vertical-align: -0.08em;
-  white-space: nowrap;
-}
-
-.markdown-file-reference__line {
-  color: var(--ui-color-accent-strong);
-  font-weight: 500;
-}
-
 /* 列表使用悬挂项目符号，换行后与正文起点对齐，接近官方消息的阅读节奏。 */
 [data-streamdown="unordered-list"],
 [data-streamdown="ordered-list"] {

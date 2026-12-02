@@ -181,6 +181,18 @@ export type ToolOutputProps = HTMLAttributes<HTMLDivElement> & {
   errorText: string | undefined;
   output: unknown;
 };
+function commandLog(output: unknown): string | null {
+  if (output === null || typeof output !== "object" || Array.isArray(output)) return null;
+  const { output: text, exit_code: exitCode } = output as Record<string, unknown>;
+  // 仅识别 Antigravity 的完整日志包装。含其他字段的结果继续显示 JSON，保留工具元数据。
+  return typeof text === "string" &&
+    typeof exitCode === "number" &&
+    Number.isInteger(exitCode) &&
+    Object.keys(output).length === 2
+    ? `exit_code: ${String(exitCode)}\n\n${text}`
+    : null;
+}
+
 export function ToolOutput({ errorText, output, ...props }: ToolOutputProps) {
   const { t } = useAgentTranslation();
   if (output === undefined && errorText === undefined) return null;
@@ -191,6 +203,7 @@ export function ToolOutput({ errorText, output, ...props }: ToolOutputProps) {
         ? output
         : renderAcpToolContent(output)
       : null;
+  const log = errorText === undefined ? commandLog(output) : null;
   return (
     <div {...props}>
       <span className="mb-1 block text-label">
@@ -199,11 +212,11 @@ export function ToolOutput({ errorText, output, ...props }: ToolOutputProps) {
       {content ?? (
         <CodeBlock
           size="sm"
-          data-language="json"
+          data-language={log === null ? "json" : "text"}
           variant={errorText === undefined ? "default" : "destructive"}
         >
           <CodeBlockContent wrap className="max-h-96">
-            {errorText ?? formatJson(output)}
+            {errorText ?? log ?? formatJson(output)}
           </CodeBlockContent>
         </CodeBlock>
       )}

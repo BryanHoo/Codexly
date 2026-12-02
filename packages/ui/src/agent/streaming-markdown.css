@@ -61,6 +61,35 @@
   font-size: var(--ui-font-size-body-small);
   letter-spacing: 0;
 }
+
+/* 文件名继承引用的交互颜色。长目录和行号在窄屏内换行，避免把正文撑出中栏。 */
+.markdown-typography .markdown-file-reference {
+  display: inline-block;
+  max-inline-size: 100%;
+  height: auto;
+  padding: 0 0.15em;
+  color: var(--ui-color-accent);
+  font-weight: 600;
+  line-height: inherit;
+  text-align: start;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.markdown-file-reference [data-streamdown="inline-code"] {
+  background: transparent !important;
+  padding: 0 !important;
+  color: inherit !important;
+}
+
+.markdown-file-reference__line {
+  display: inline-block;
+  margin-inline-start: 0.35em;
+  color: var(--ui-color-accent-strong);
+  font-weight: 500;
+  white-space: nowrap;
+}
 .markdown-typography pre {
   overflow-x: auto;
   line-height: 1.65;

@@ -14,6 +14,11 @@ export function getToolTitle(item: ToolItem): string {
   const input = record(item.input);
   const scalar = (key: string) =>
     typeof input[key] === "string" ? input[key].slice(0, 240).replace(/\s+/gu, " ").trim() : "";
+  // Antigravity 用整条命令作为标题，简短说明放在参数中，完整命令仍可在详情查看。
+  if (item.name === input["CommandLine"]) {
+    const summary = scalar("toolSummary");
+    if (summary) return summary;
+  }
   const pathScalar = (key: string) => formatDisplayPath(scalar(key));
   const detail =
     scalar("description") ||

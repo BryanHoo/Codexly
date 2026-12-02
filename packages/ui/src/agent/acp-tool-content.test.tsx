@@ -6,6 +6,15 @@ const render = (output: unknown, errorText?: string) =>
   renderToStaticMarkup(<ToolOutput output={output} errorText={errorText} />);
 const content = (block: unknown) => ({ type: "content", content: block });
 
+it("Antigravity 命令日志保留实际换行和退出码，其他结构化结果继续展示原始字段", () => {
+  const output = { output: "Command output:\r\n  <log>\r\nlast line", exit_code: 0 };
+  const html = render(output);
+  expect(html).toContain('data-language="text"');
+  expect(html).toContain("Command output:\r\n  &lt;log&gt;\r\nlast line");
+  expect(html).toContain("exit_code: 0");
+  expect(render({ ...output, extra: true })).toContain('data-language="json"');
+});
+
 it("直接展示 ACP 文本及嵌入文本资源，保留空白并转义 HTML", () => {
   const html = render([
     content({ type: "text", text: "第一行\n  <script>第二行</script>" }),

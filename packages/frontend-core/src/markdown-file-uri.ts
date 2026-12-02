@@ -1,4 +1,8 @@
 const FILE_URI_PREFIX = "/__codexly_file_uri__/";
+const LINE_FRAGMENT = /^#L(\d+)(?:-L?\d+)?$/iu;
+const PATH_WITH_LINE = /^([^?#]+\.[a-z\d]+)(#L\d+(?:-L?\d+)?)$/iu;
+const SCHEME = /^[a-z][a-z\d+.-]*:/iu;
+const DRIVE_PATH = /^[a-z]:\//iu;
 
 interface MarkdownNode {
   type?: string;
@@ -11,34 +15,54 @@ function localPath(path: string): string | null {
   return path.replace(/^\/([a-z]:\/)/iu, "$1");
 }
 
+function referencePath(value: string): string | null {
+  if (value.startsWith("/") || DRIVE_PATH.test(value)) {
+    return localPath(value.startsWith("/") ? value : "/" + value);
+  }
+  // 相对路径由当前任务的工作目录处理，不能成为浏览器导航或系统协议调用。
+  return /^[/\\]|[\p{Cc}]/u.test(value) || SCHEME.test(value) ? null : value;
+}
+
 export function getMarkdownFileUriReference(href: string) {
   if (!href.startsWith(FILE_URI_PREFIX)) return null;
   const match = /^(\d+)?\/(.+)$/u.exec(href.slice(FILE_URI_PREFIX.length));
   if (!match?.[2]) return null;
   try {
-    const value = decodeURIComponent(match[2]);
-    const path = localPath(/^[a-z]:\//iu.test(value) ? "/" + value : value);
+    const path = referencePath(decodeURIComponent(match[2]));
     return path === null ? null : { path, lineNumber: match[1] ?? null };
   } catch {
     return null;
   }
 }
 
-/** 在 Markdown URL 清洗前，只将本机文件链接转换为应用内文件引用。 */
+function toFileReference(href: string): string | null {
+  let value: string;
+  let fragment: string;
+  if (/^file:\/\/(?:localhost)?\/(?!\/)/iu.test(href)) {
+    const url = new URL(href);
+    value = decodeURIComponent(url.pathname);
+    if (url.hostname || localPath(value) === null) return null;
+    fragment = url.hash;
+  } else {
+    const match = PATH_WITH_LINE.exec(href);
+    if (!match?.[1] || !match[2]) return null;
+    value = decodeURIComponent(match[1]);
+    if (referencePath(value) === null) return null;
+    fragment = match[2];
+  }
+  const line = LINE_FRAGMENT.exec(fragment)?.[1] ?? "";
+  return FILE_URI_PREFIX + line + "/" + encodeURIComponent(value);
+}
+
+/** 在 URL 清洗前保留本地 file URI 和文件路径的行号片段。 */
 export function markdownFileUriRemarkPlugin() {
   return (tree: MarkdownNode, file: { value: unknown }) => {
-    if (!/file:\/\//iu.test(String(file.value))) return;
+    if (!/file:\/\/|#L\d/iu.test(String(file.value))) return;
     const visit = (node: MarkdownNode) => {
       const href = node.url;
-      if (node.type === "link" && href && /^file:\/\/(?:localhost)?\/(?!\/)/iu.test(href)) {
+      if (node.type === "link" && href) {
         try {
-          const url = new URL(href);
-          const value = decodeURIComponent(url.pathname);
-          // URL 在 Windows 盘符前保留斜杠。引用交给现有工作区打开流程校验和定位。
-          if (!url.hostname && localPath(value) !== null) {
-            const line = /^#L(\d+)(?:-L?\d+)?$/iu.exec(url.hash)?.[1] ?? "";
-            node.url = FILE_URI_PREFIX + line + "/" + encodeURIComponent(value);
-          }
+          node.url = toFileReference(href) ?? href;
         } catch {
           // 无效 URL 沿用原有的 URL 清洗逻辑。
         }

@@ -1,10 +1,39 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { MessageResponse as WebResponse } from "../../../apps/web/src/shared/components/agent/message-response.js";
 import { MessageResponse as DesktopResponse } from "../../src/shared/components/agent/message-response.js";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
+import "../../src/shared/styles/globals.css";
 
 for (const [name, Response] of [["Web", WebResponse], ["桌面", DesktopResponse]] as const) {
+  it(`${name} 窄屏的 Antigravity 文件名继承链接色并且可以打开`, async () => {
+    const label = "apps/web/.../workbench-shell-layout.tsx";
+    const path = "/workspace/apps/web/src/features/workbench/components/workbench-shell-layout.tsx";
+    const onOpenFileReference = vi.fn();
+    const buffer = new AppendOnlyTextBuffer("### 改动说明\n\n- [`" + label + "`](file://");
+    const message = (mode: "streaming" | "static") => (
+      <div style={{ width: 240 }}>
+        <Response textSource={buffer.getSnapshot()} mode={mode} onOpenFileReference={onOpenFileReference} />
+      </div>
+    );
+    const screen = await render(message("streaming"));
+    buffer.append(path + "#L12-L18) 和 [相对路径](src/main.ts#L24)");
+    await screen.rerender(message("streaming"));
+    const file = screen.getByRole("button", { name: label + " (line 12)" });
+    await expect.element(file).toBeVisible();
+
+    await screen.rerender(message("static"));
+    await expect.element(file).toBeVisible();
+    const element = file.element();
+    const code = element.querySelector("code");
+    expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
+    expect(code && getComputedStyle(code).color).toBe(getComputedStyle(element).color);
+    await file.click();
+    expect(onOpenFileReference).toHaveBeenLastCalledWith({ path, lineNumber: 12 });
+
+    await screen.getByRole("button", { name: "相对路径 (line 24)" }).click();
+    expect(onOpenFileReference).toHaveBeenLastCalledWith({ path: "src/main.ts", lineNumber: 24 });
+  });
   it(`${name} 长段落流式追加时不把首字单独渲染成一段`, async () => {
     const buffer = new AppendOnlyTextBuffer("我");
     const screen = await render(<Response textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);

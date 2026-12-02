@@ -52,6 +52,19 @@ it("shows an operation's description or concrete target while retaining the tool
   );
 });
 
+it("显示 Antigravity 命令摘要，避免长命令把操作目的挤出标题", () => {
+  const command = "pnpm exec prettier " + "packages/ui/src/agent/component.tsx ".repeat(12);
+  expect(
+    getToolTitle({
+      id: "acp:tool:call_1",
+      name: command.trim(),
+      type: "tool",
+      status: "completed",
+      input: { CommandLine: command.trim(), toolSummary: "验证共享组件" },
+    }),
+  ).toBe("验证共享组件");
+});
+
 it("marks embedded Claude output as part of the parent rather than a standalone task", () => {
   expect(
     getEmbeddedSubagentReference({
