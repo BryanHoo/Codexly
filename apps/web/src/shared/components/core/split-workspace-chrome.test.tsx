@@ -43,8 +43,14 @@ describe("分屏外层面板", () => {
         </SidebarTaskAnchor>
       </>,
     );
-    expect(markup).toBe(
-      '<a href="/original">原任务</a><a href="/focused" aria-current="page" data-status="active">聚焦任务</a>',
-    );
+    // 分别检查两个链接的选中状态，允许任务行增加样式属性。
+    const originalLink = /<a\b[^>]*>原任务<\/a>/u.exec(markup)?.[0];
+    const focusedLink = /<a\b[^>]*>聚焦任务<\/a>/u.exec(markup)?.[0];
+    expect(originalLink).toContain('href="/original"');
+    expect(originalLink).not.toContain("aria-current=");
+    expect(originalLink).not.toContain("data-status=");
+    expect(focusedLink).toContain('href="/focused"');
+    expect(focusedLink).toContain('aria-current="page"');
+    expect(focusedLink).toContain('data-status="active"');
   });
 });

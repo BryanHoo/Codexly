@@ -314,28 +314,6 @@ button.agent-process-header:hover {
   box-shadow: var(--ui-shadow-focus);
 }
 
-/* 运行状态胶囊的柔和呼吸指示点，仅在运行中呈现并遵守系统动态减弱偏好。 */
-.agent-live-dot {
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: var(--ui-radius-pill);
-  background: var(--ui-color-task-running);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-color-task-running) 45%, transparent);
-  animation: agent-live-pulse 1.8s ease-in-out infinite;
-}
-@keyframes agent-live-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-color-task-running) 45%, transparent);
-  }
-  50% {
-    opacity: 0.65;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-color-task-running) 0%, transparent);
-  }
-}
-
 /* 待审批卡片增加清晰的左侧状态引导线与微阴影，已处理卡片自然退居次级层次。 */
 .agent-confirmation {
   position: relative;
@@ -360,7 +338,6 @@ button.agent-process-header:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .agent-operation-detail-dialog,
-  .agent-live-dot,
   .agent-confirmation,
   .agent-pressable {
     animation: none;

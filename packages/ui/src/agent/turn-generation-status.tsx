@@ -8,6 +8,7 @@ import {
 } from "@codexly/frontend-core/turn-processing-time";
 
 import { AgentEngineIcon } from "../core/agent-engine-icon.js";
+import { Shimmer } from "./shimmer.js";
 import { subscribeTurnProcessingClock } from "./turn-processing-clock.js";
 import { TurnOutputRateLabel, useTurnProcessingTime } from "./use-turn-processing-time.js";
 
@@ -88,16 +89,15 @@ export function TurnGenerationStatus({
   if (!isRunning) return null;
 
   const duration = totalSeconds === null ? null : formatTurnProcessingDuration(totalSeconds);
-  // 状态项以输入框为基准整体居中，胶囊本身单层承载状态项并保持子节点结构契约。
+  // 状态项以输入框为基准整体居中，保留无框轻量排版，仅对生成中文案叠加柔和扫光。
   return (
     <div
-      className="mx-auto mb-2 flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-pill border border-separator bg-panel px-3 py-1 text-xs leading-5 text-muted-foreground shadow-sm tabular-nums"
+      className="mb-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-2 text-xs leading-5 text-muted-foreground tabular-nums"
       data-turn-generation-status=""
     >
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-foreground">
-        <span aria-hidden="true" className="agent-live-dot" />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <AgentEngineIcon engine={engine} />
-        {generatingLabel}
+        <Shimmer as="span">{generatingLabel}</Shimmer>
       </span>
       {duration === null ? null : (
         <span className="whitespace-nowrap">

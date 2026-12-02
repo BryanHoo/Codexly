@@ -345,10 +345,11 @@ describe("task timeline submission", () => {
 
     expect(markup).toContain('<select aria-label="选择新聊天项目"');
     expect(markup).toContain('<option value="temporary">聊天</option>');
-    expect(markup).toContain(">Codexly<");
+    expect(markup).toContain('<option value="codexly" selected="">Codexly</option>');
     expect(markup).toContain("我们应该在");
     expect(markup).toContain("中做些什么？");
     expect(markup).toContain("lucide-message-square-code");
+    expect(markup).toContain("lucide-chevron-down");
     expect(markup).toContain("size-12");
     expect(markup).toContain("text-xl");
     expect(markup).toContain("mt-5");
@@ -365,7 +366,6 @@ describe("task timeline submission", () => {
     expect(markup).not.toContain("size-20");
     expect(markup).not.toContain("text-3xl");
     expect(markup).not.toContain("text-4xl");
-    expect(markup).not.toContain("lucide-chevron-down");
     expect(markup).not.toContain('aria-label="切换新聊天项目，当前 Codexly"');
   });
 
