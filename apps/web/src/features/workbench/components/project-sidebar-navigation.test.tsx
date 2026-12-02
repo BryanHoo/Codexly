@@ -1,3 +1,4 @@
+import { SidebarTaskPagination } from "@codexly/ui/core/sidebar-task-pagination";
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { changeAppLanguage } from "../../../i18n/i18n.js";
@@ -5,7 +6,6 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { requestNextProjectTaskPage } from "../../projects/project-context.js";
 import {
   deriveProjectSidebarConnectionState,
-  getProjectTaskPaginationControl,
   getProjectSidebarConnectionStatus,
   groupTasksByProjectId,
   ProjectPickerButton,
@@ -95,52 +95,37 @@ describe("Project task pagination", () => {
     await expect(requestNextProjectTaskPage(new Map(), "missing-project")).resolves.toBeUndefined();
   });
 
-  it("separates local expansion, remote loading, retry, and collapse actions", () => {
-    expect(
-      getProjectTaskPaginationControl({
-        error: null,
-        hasHiddenLoadedTasks: false,
-        hasNextPage: true,
-        isExpanded: false,
-        isFetchingNextPage: false,
-      }),
-    ).toEqual({ action: "expand-and-load", disabled: false, label: "显示更多" });
-    expect(
-      getProjectTaskPaginationControl({
-        error: null,
-        hasHiddenLoadedTasks: true,
-        hasNextPage: true,
-        isExpanded: false,
-        isFetchingNextPage: false,
-      }),
-    ).toEqual({ action: "expand-and-load", disabled: false, label: "显示更多" });
-    expect(
-      getProjectTaskPaginationControl({
-        error: null,
-        hasHiddenLoadedTasks: false,
-        hasNextPage: true,
-        isExpanded: true,
-        isFetchingNextPage: true,
-      }),
-    ).toEqual({ action: "load", disabled: true, label: "正在加载更多" });
-    expect(
-      getProjectTaskPaginationControl({
-        error: new Error("network"),
-        hasHiddenLoadedTasks: false,
-        hasNextPage: true,
-        isExpanded: true,
-        isFetchingNextPage: false,
-      }),
-    ).toEqual({ action: "load", disabled: false, label: "重试加载更多" });
-    expect(
-      getProjectTaskPaginationControl({
-        error: null,
-        hasHiddenLoadedTasks: true,
-        hasNextPage: false,
-        isExpanded: true,
-        isFetchingNextPage: false,
-      }),
-    ).toEqual({ action: "collapse", disabled: false, label: "收起" });
+  it("keeps collapse available during loading and retry", () => {
+    const props = {
+      expanded: true,
+      fetchNextPage: vi.fn(() => Promise.resolve()),
+      hasExtraTasks: false,
+      hasNextPage: true,
+      labels: { less: "收起", loading: "正在加载更多", more: "显示更多", retry: "重试加载更多" },
+      scopeId: "project-1",
+      setExpandedScopes: vi.fn(),
+    };
+    const loading = renderToStaticMarkup(
+      <SidebarTaskPagination {...props} page={{ error: null, isFetchingNextPage: true }} />,
+    );
+    const retry = renderToStaticMarkup(
+      <SidebarTaskPagination
+        {...props}
+        page={{ error: new Error("network"), isFetchingNextPage: false }}
+      />,
+    );
+    const lastPage = renderToStaticMarkup(
+      <SidebarTaskPagination {...props} hasExtraTasks hasNextPage={false} />,
+    );
+
+    expect(loading).toContain("收起");
+    expect(loading).toContain("正在加载更多");
+    expect(loading.match(/disabled=""/gu)).toHaveLength(1);
+    expect(retry).toContain("收起");
+    expect(retry).toContain("重试加载更多");
+    expect(retry).not.toContain('disabled=""');
+    expect(lastPage).toContain("收起");
+    expect(lastPage).not.toContain("显示更多");
   });
 });
 

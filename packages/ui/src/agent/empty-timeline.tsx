@@ -1,15 +1,18 @@
 import {
+  Bookmark,
   BookOpen,
   Bug,
+  CalendarDays,
   ChevronDown,
   Compass,
   FlaskConical,
   GitPullRequestDraft,
-  ListChecks,
+  Lightbulb,
   MessageSquareCode,
-  Sparkles,
+  PencilLine,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useSavedPrompts } from "../core/saved-prompts-store.js";
 import { Suggestion, Suggestions } from "./suggestion.js";
 
 export type EmptyTimelineProjectOption = Readonly<{
@@ -17,8 +20,7 @@ export type EmptyTimelineProjectOption = Readonly<{
   name: string;
 }>;
 
-export type EmptyTimelineSuggestionKind =
-  "architecture" | "debug" | "explain" | "plan" | "refactor" | "review" | "test";
+export type EmptyTimelineSuggestionKind = keyof typeof suggestionIcons;
 
 export type EmptyTimelineSuggestion = Readonly<{
   id: string;
@@ -35,15 +37,31 @@ export type EmptyTimelineLabels = Readonly<{
   suggestions: string;
 }>;
 
-const suggestionIcons: Record<EmptyTimelineSuggestionKind, ReactNode> = {
+const suggestionIcons = {
   architecture: <Compass className="size-3.5" aria-hidden="true" />,
+  brainstorm: <Lightbulb className="size-3.5" aria-hidden="true" />,
   debug: <Bug className="size-3.5" aria-hidden="true" />,
   explain: <BookOpen className="size-3.5" aria-hidden="true" />,
-  plan: <ListChecks className="size-3.5" aria-hidden="true" />,
-  refactor: <Sparkles className="size-3.5" aria-hidden="true" />,
+  plan: <CalendarDays className="size-3.5" aria-hidden="true" />,
   review: <GitPullRequestDraft className="size-3.5" aria-hidden="true" />,
+  saved: <Bookmark className="size-3.5 text-brand" aria-hidden="true" />,
   test: <FlaskConical className="size-3.5" aria-hidden="true" />,
-};
+  write: <PencilLine className="size-3.5" aria-hidden="true" />,
+} satisfies Record<string, ReactNode>;
+
+const chatSuggestionKinds = ["write", "explain", "brainstorm", "plan"] as const;
+
+/** 两端共用普通聊天的建议顺序与图标，按应用当前语言读取按钮和预填内容。 */
+export function resolveChatSuggestions(
+  translate: (key: string) => string,
+): readonly EmptyTimelineSuggestion[] {
+  return chatSuggestionKinds.map((kind) => ({
+    id: kind,
+    kind,
+    label: translate(`timeline.emptySuggestions.temporary.${kind}Label`),
+    prompt: translate(`timeline.emptySuggestions.temporary.${kind}Prompt`),
+  }));
+}
 
 export type EmptyTimelineProps = Readonly<{
   labels: EmptyTimelineLabels;
@@ -51,25 +69,93 @@ export type EmptyTimelineProps = Readonly<{
   onSelectSuggestion?: ((prompt: string) => void) | undefined;
   options: readonly EmptyTimelineProjectOption[];
   selectedOptionId: string;
+  showProjectPrompts?: boolean;
   suggestions?: readonly EmptyTimelineSuggestion[];
 }>;
 
-/** Web、移动端与桌面端共用的新建任务空态：项目范围切换与 AI Elements 快捷建议芯片。 */
+type TimelineSuggestionsProps = Readonly<{
+  label: string;
+  onSelect: (prompt: string) => void;
+  suggestions: readonly EmptyTimelineSuggestion[];
+}>;
+
+const projectSuggestionLimit = 4;
+
+function ProjectTimelineSuggestions({
+  projectId,
+  suggestions,
+  ...props
+}: TimelineSuggestionsProps & { projectId: string }) {
+  const savedPrompts = useSavedPrompts();
+  const projectSuggestions: EmptyTimelineSuggestion[] = [];
+  // 只取当前项目的提示词，沿用存储顺序。填满四个位置后立即结束扫描。
+  for (const prompt of savedPrompts) {
+    if (prompt.projectId !== projectId) continue;
+    projectSuggestions.push({
+      id: `saved-prompt:${prompt.id}`,
+      kind: "saved",
+      label: prompt.name,
+      prompt: prompt.content,
+    });
+    if (projectSuggestions.length === projectSuggestionLimit) break;
+  }
+  projectSuggestions.push(
+    ...suggestions.slice(0, projectSuggestionLimit - projectSuggestions.length),
+  );
+  return <TimelineSuggestions {...props} compact suggestions={projectSuggestions} />;
+}
+
+function TimelineSuggestions({
+  compact = false,
+  label,
+  onSelect,
+  suggestions,
+}: TimelineSuggestionsProps & { compact?: boolean }) {
+  return (
+    <Suggestions
+      // 保持四项单行等宽。窄屏只滚动建议区，内边距为键盘焦点环留出空间。
+      className={
+        compact
+          ? "mt-3 w-max flex-nowrap justify-start gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:thin]"
+          : "mt-6 max-w-xl"
+      }
+      label={label}
+    >
+      {suggestions.map((item) => (
+        <Suggestion
+          compact={compact}
+          icon={item.kind === undefined ? undefined : suggestionIcons[item.kind]}
+          key={item.id}
+          label={item.label}
+          onClick={onSelect}
+          suggestion={item.prompt}
+          title={compact ? item.label : undefined}
+        />
+      ))}
+    </Suggestions>
+  );
+}
+
+/** Web、移动端与桌面端共用项目范围切换与新建会话建议。 */
 export function EmptyTimeline({
   labels,
   onProjectChange,
   onSelectSuggestion,
   options,
   selectedOptionId,
+  showProjectPrompts = false,
   suggestions = [],
 }: EmptyTimelineProps) {
   const selectedName = options.find((option) => option.id === selectedOptionId)?.name ?? "";
-  const showSuggestions = onSelectSuggestion !== undefined && suggestions.length > 0;
+  const suggestionProps =
+    onSelectSuggestion === undefined
+      ? undefined
+      : { label: labels.suggestions, onSelect: onSelectSuggestion, suggestions };
 
   return (
     <section
       aria-label={labels.conversation}
-      className="grid min-h-0 flex-1 place-items-center px-4 py-6 sm:px-6"
+      className="grid min-h-0 min-w-0 flex-1 grid-cols-1 place-items-center px-4 py-6 sm:px-6"
     >
       <div className="flex w-full max-w-2xl flex-col items-center text-center">
         <div
@@ -112,19 +198,12 @@ export function EmptyTimeline({
           </span>
           <span>{labels.emptyAfter}</span>
         </h2>
-        {showSuggestions ? (
-          <Suggestions className="mt-6 max-w-xl" label={labels.suggestions}>
-            {suggestions.map((item) => (
-              <Suggestion
-                icon={item.kind === undefined ? undefined : suggestionIcons[item.kind]}
-                key={item.id}
-                label={item.label}
-                onClick={onSelectSuggestion}
-                suggestion={item.prompt}
-              />
-            ))}
-          </Suggestions>
-        ) : null}
+        {suggestionProps &&
+          (showProjectPrompts ? (
+            <ProjectTimelineSuggestions {...suggestionProps} projectId={selectedOptionId} />
+          ) : suggestions.length > 0 ? (
+            <TimelineSuggestions {...suggestionProps} />
+          ) : null)}
       </div>
     </section>
   );

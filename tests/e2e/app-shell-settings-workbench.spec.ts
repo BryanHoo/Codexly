@@ -4,6 +4,7 @@ import {
   expect,
   taskSnapshot,
   taskSnapshotResponse,
+  tasks as fixtureTasks,
   test,
 } from "./fixtures/app-shell.js";
 import {
@@ -286,6 +287,59 @@ test("opens message images in a preview dialog @cross-browser", async ({ context
   await expect(imagePreview).toHaveCount(0);
 });
 
+for (const width of [390, 1280]) {
+  test.describe(`project sidebar at ${String(width)}px`, () => {
+    test.use({ hasTouch: width === 390, viewport: { width, height: 844 } });
+    test("collapses the project to five tasks while more pages are available @cross-browser", async ({
+      page,
+    }) => {
+      await page.routeWebSocket("**/v1/projects/codexly/events?*", () => undefined);
+      await page.route("**/v1/projects/codexly/tasks?*", async (route) => {
+        if (new URL(route.request().url()).searchParams.get("cursor") !== "5") {
+          await route.fallback();
+          return;
+        }
+        // 第二页仍有下一页，防止「收起」只能在分页耗尽时出现。
+        await route.fulfill({ json: { data: fixtureTasks.slice(5, 7), nextCursor: "7" } });
+      });
+      await page.goto("/p/codexly/t/task-1");
+      if (width === 390) {
+        await page.getByRole("button", { name: "展开项目侧栏", exact: true }).tap();
+      }
+
+      const group = page.getByRole("button", { name: "切换项目 Codexly" }).locator("xpath=../..");
+      const tasks = group.getByRole("link");
+      const showMore = group.getByRole("button", { name: "显示更多", exact: true });
+      await expect(tasks).toHaveCount(5);
+      if (width === 390) await showMore.tap();
+      else await showMore.click();
+      await expect(tasks).toHaveCount(7);
+      await expect(showMore).toBeEnabled();
+      const collapse = group.getByRole("button", { name: "收起", exact: true });
+      await expect(collapse).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(collapse).toHaveCSS("height", "24px");
+      await expect(showMore).toHaveCSS("height", "24px");
+      await expect(collapse).not.toBeFocused();
+      if (width === 390) {
+        await collapse.tap();
+        await expect(showMore).not.toBeFocused();
+      } else {
+        // 先用 Tab 进入键盘导航模式，再定位按钮，兼容浏览器各自的默认 Tab 顺序。
+        await page.keyboard.press("Tab");
+        await collapse.focus();
+        await page.keyboard.press("Enter");
+        await expect(showMore).toBeFocused();
+        await expect(showMore.and(page.locator(":focus-visible"))).toHaveCSS(
+          "outline-width",
+          "1px",
+        );
+      }
+      await expect(tasks).toHaveCount(5);
+      await expect(showMore).toBeInViewport();
+    });
+  });
+}
+
 test("keeps Projects fixed and manages task actions from the compact tree", async ({ page }) => {
   await page.goto("/p/codexly/t/task-1");
 
@@ -315,16 +369,8 @@ test("keeps Projects fixed and manages task actions from the compact tree", asyn
 
   await expect(projectGroup.getByRole("link")).toHaveCount(5);
   const showMoreButton = projectGroup.getByRole("button", { name: "显示更多" });
-  const showMoreBox = await showMoreButton.boundingBox();
-  const taskListBox = await showMoreButton.locator("xpath=..").boundingBox();
-  expect(showMoreBox).not.toBeNull();
-  expect(taskListBox).not.toBeNull();
-  if (showMoreBox === null || taskListBox === null) {
-    throw new Error("项目任务展开按钮缺失");
-  }
-  expect
-    .soft(Math.abs(showMoreBox.x + showMoreBox.width - (taskListBox.x + taskListBox.width)))
-    .toBeLessThanOrEqual(1);
+  // 折叠时的入口随文字收紧，避免空白区域变成整行按钮。
+  expect(await showMoreButton.evaluate((button) => button.clientWidth)).toBeLessThan(100);
   await showMoreButton.click();
   await expect(projectGroup.getByRole("link")).toHaveCount(7);
 

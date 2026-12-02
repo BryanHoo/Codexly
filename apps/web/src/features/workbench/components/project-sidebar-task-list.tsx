@@ -1,4 +1,5 @@
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
+import { SidebarTaskPagination } from "@codexly/ui/core/sidebar-task-pagination";
 import {
   SidebarTaskViewHeader,
   useSidebarTaskView,
@@ -33,7 +34,6 @@ import {
   writeTemporaryTasksExpanded,
 } from "../project-sidebar-preferences.js";
 import { ProjectActions, ProjectPickerButton } from "./project-sidebar-actions.js";
-import { getProjectTaskPaginationControl } from "./project-sidebar-state.js";
 import { ActiveTaskLink, TaskLink } from "./project-sidebar-task-row.js";
 import { TemporaryTasksHeading } from "./temporary-tasks-heading.js";
 import type { ArchivedTaskScope } from "./archived-tasks-dialog.js";
@@ -170,13 +170,13 @@ export function ProjectSidebarTaskList({
   const temporaryTaskState = projectTaskStates.get(TEMPORARY_TASK_SCOPE_ID);
   const showAllTemporaryTasks = expandedTaskProjects.has(TEMPORARY_TASK_SCOPE_ID);
   const temporaryTaskPreview = getProjectTaskPreview(temporaryTasks, showAllTemporaryTasks);
-  const temporaryPaginationControl = getProjectTaskPaginationControl({
-    error: temporaryTaskState?.error ?? null,
-    hasHiddenLoadedTasks: temporaryTasks.length > PROJECT_TASK_PREVIEW_LIMIT,
-    hasNextPage: normalizedQuery.length === 0 ? (temporaryTaskState?.hasNextPage ?? false) : false,
-    isExpanded: showAllTemporaryTasks,
-    isFetchingNextPage: temporaryTaskState?.isFetchingNextPage ?? false,
-  });
+  const canLoadMore = normalizedQuery.length === 0;
+  const paginationLabels = {
+    more: t("sidebar.expand"),
+    less: t("sidebar.collapse"),
+    loading: t("sidebar.expandLoading"),
+    retry: t("sidebar.expandRetry"),
+  };
   return (
     <>
       {/* 限制项目区的固有宽度，长 Task 标题不能把右侧操作按钮推出 Sidebar。 */}
@@ -274,42 +274,16 @@ export function ProjectSidebarTaskList({
                         {t("sidebar.taskLoading")}
                       </p>
                     ) : null}
-                    {temporaryPaginationControl === null ? null : (
-                      <Button
-                        variant="ghost"
-                        aria-expanded={showAllTemporaryTasks}
-                        className="flex h-7 w-full items-center rounded-control px-2 text-left text-meta font-medium text-subtle-foreground transition-colors hover:bg-control-hover hover:text-foreground"
-                        contentAlign="start"
-                        disabled={temporaryPaginationControl.disabled}
-                        onClick={() => {
-                          if (
-                            temporaryPaginationControl.action === "expand" ||
-                            temporaryPaginationControl.action === "expand-and-load"
-                          ) {
-                            setExpandedTaskProjects((current) =>
-                              new Set(current).add(TEMPORARY_TASK_SCOPE_ID),
-                            );
-                          } else if (temporaryPaginationControl.action === "collapse") {
-                            setExpandedTaskProjects((current) => {
-                              const next = new Set(current);
-                              next.delete(TEMPORARY_TASK_SCOPE_ID);
-                              return next;
-                            });
-                          }
-                          if (
-                            temporaryPaginationControl.action === "expand-and-load" ||
-                            temporaryPaginationControl.action === "load"
-                          ) {
-                            void fetchNextProjectTaskPage(TEMPORARY_TASK_SCOPE_ID).catch(
-                              () => undefined,
-                            );
-                          }
-                        }}
-                        type="button"
-                      >
-                        {temporaryPaginationControl.label}
-                      </Button>
-                    )}
+                    <SidebarTaskPagination
+                      expanded={showAllTemporaryTasks}
+                      fetchNextPage={fetchNextProjectTaskPage}
+                      hasExtraTasks={temporaryTasks.length > PROJECT_TASK_PREVIEW_LIMIT}
+                      hasNextPage={canLoadMore && temporaryTaskState?.hasNextPage === true}
+                      labels={paginationLabels}
+                      page={temporaryTaskState}
+                      scopeId={TEMPORARY_TASK_SCOPE_ID}
+                      setExpandedScopes={setExpandedTaskProjects}
+                    />
                     {temporaryTasks.length === 0 &&
                     normalizedQuery.length === 0 &&
                     temporaryTaskState?.isPending !== true &&
@@ -335,14 +309,6 @@ export function ProjectSidebarTaskList({
                 const showAllTasks = expandedTaskProjects.has(project.id);
                 const taskPreview = getProjectTaskPreview(projectTasks, showAllTasks);
                 const projectTaskState = projectTaskStates.get(project.id);
-                const taskPaginationControl = getProjectTaskPaginationControl({
-                  error: projectTaskState?.error ?? null,
-                  hasHiddenLoadedTasks: projectTasks.length > PROJECT_TASK_PREVIEW_LIMIT,
-                  hasNextPage:
-                    normalizedQuery.length === 0 ? (projectTaskState?.hasNextPage ?? false) : false,
-                  isExpanded: showAllTasks,
-                  isFetchingNextPage: projectTaskState?.isFetchingNextPage ?? false,
-                });
 
                 return (
                   <div
@@ -425,42 +391,16 @@ export function ProjectSidebarTaskList({
                             {t("sidebar.taskLoading")}
                           </p>
                         ) : null}
-                        {taskPaginationControl === null ? null : (
-                          <Button
-                            variant="ghost"
-                            aria-expanded={showAllTasks}
-                            className="flex h-7 w-full items-center rounded-control px-2 text-left text-meta font-medium text-subtle-foreground transition-colors hover:bg-control-hover hover:text-foreground"
-                            contentAlign="start"
-                            disabled={taskPaginationControl.disabled}
-                            onClick={() => {
-                              if (
-                                taskPaginationControl.action === "expand" ||
-                                taskPaginationControl.action === "expand-and-load"
-                              ) {
-                                setExpandedTaskProjects((current) =>
-                                  new Set(current).add(project.id),
-                                );
-                              } else if (taskPaginationControl.action === "collapse") {
-                                setExpandedTaskProjects((current) => {
-                                  const next = new Set(current);
-                                  next.delete(project.id);
-                                  return next;
-                                });
-                              }
-
-                              if (
-                                taskPaginationControl.action === "expand-and-load" ||
-                                taskPaginationControl.action === "load"
-                              ) {
-                                // 下一页错误由对应 Project Query 持有，现有 Task 始终保持可见。
-                                void fetchNextProjectTaskPage(project.id).catch(() => undefined);
-                              }
-                            }}
-                            type="button"
-                          >
-                            {taskPaginationControl.label}
-                          </Button>
-                        )}
+                        <SidebarTaskPagination
+                          expanded={showAllTasks}
+                          fetchNextPage={fetchNextProjectTaskPage}
+                          hasExtraTasks={projectTasks.length > PROJECT_TASK_PREVIEW_LIMIT}
+                          hasNextPage={canLoadMore && projectTaskState?.hasNextPage === true}
+                          labels={paginationLabels}
+                          page={projectTaskState}
+                          scopeId={project.id}
+                          setExpandedScopes={setExpandedTaskProjects}
+                        />
                         {projectTasks.length === 0 &&
                         normalizedQuery.length === 0 &&
                         projectTaskState?.isPending !== true &&

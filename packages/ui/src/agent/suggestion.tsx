@@ -27,16 +27,18 @@ export function Suggestions({ children, className, label, ...props }: Suggestion
 
 export type SuggestionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> &
   Readonly<{
+    compact?: boolean;
     icon?: ReactNode;
     label?: string;
     onClick?: (suggestion: string) => void;
     suggestion: string;
   }>;
 
-/** 对齐 shadcn/ui AI Elements Suggestion：轻描边胶囊芯片，点击回传完整提示词但不自动发送。 */
+/** 默认使用胶囊样式，项目快捷建议使用等宽的小圆角按钮。点击仅回传完整提示词。 */
 export function Suggestion({
   children,
   className,
+  compact = false,
   icon,
   label,
   onClick,
@@ -47,7 +49,10 @@ export function Suggestion({
   return (
     <Button
       className={cn(
-        "agent-suggestion h-auto min-h-8 max-w-full rounded-pill border border-separator bg-panel px-3 py-1.5 text-label font-medium text-muted-foreground shadow-sm hover:border-separator-strong hover:bg-control-hover hover:text-foreground",
+        "agent-suggestion border border-separator bg-panel text-label font-medium text-muted-foreground hover:border-separator-strong hover:bg-control-hover hover:text-foreground",
+        compact
+          ? "h-7 min-h-7 w-28 justify-start rounded-control px-2 py-0 text-left"
+          : "h-auto min-h-8 max-w-full rounded-pill px-3 py-1.5 shadow-sm",
         className,
       )}
       data-slot="suggestion"

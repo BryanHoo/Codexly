@@ -1,3 +1,5 @@
+import { chatSuggestions } from "@codexly/frontend-core/locales/en/chat-suggestions";
+
 export const conversation = {
   questionnaire: {
     previous: "Previous question",
@@ -317,19 +319,7 @@ export const conversation = {
         testPrompt:
           "Identify fragile edge cases in the recent changes and add targeted automated tests.",
       },
-      temporary: {
-        explainLabel: "Explain code",
-        explainPrompt:
-          "Walk through the design intent, execution flow, and edge cases of this code: ",
-        refactorLabel: "Refactor & optimize",
-        refactorPrompt:
-          "Review the snippet below and suggest clarity, structure, or performance improvements: ",
-        planLabel: "Draft technical plan",
-        planPrompt: "Help me draft a concise, actionable implementation plan for the following: ",
-        testLabel: "Generate test cases",
-        testPrompt:
-          "Design unit and edge-case tests covering the happy path and failure modes for: ",
-      },
+      temporary: chatSuggestions,
     },
     expandProcess: "Expand process",
     fileChange:

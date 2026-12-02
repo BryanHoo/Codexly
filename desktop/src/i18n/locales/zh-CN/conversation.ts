@@ -1,3 +1,5 @@
+import { chatSuggestions } from "@codexly/frontend-core/locales/zh-CN/chat-suggestions";
+
 export const conversation = {
   liveReviewer: {
     applied: "审核方已更新，将用于当前回合后续步骤；已有审批与沙箱权限不变",
@@ -305,16 +307,7 @@ export const conversation = {
         testLabel: "补充测试用例",
         testPrompt: "请分析当前近期改动的薄弱边界，并补充高价值的自动化测试。",
       },
-      temporary: {
-        explainLabel: "解释代码逻辑",
-        explainPrompt: "请帮我逐步解释这段代码的设计意图、执行流程和边界情况：",
-        refactorLabel: "重构与性能优化",
-        refactorPrompt: "请审阅下面的代码，给出可读性、结构或性能方面的重构建议：",
-        planLabel: "撰写技术方案",
-        planPrompt: "请帮我起草一份简洁、可落地的技术实现方案，背景如下：",
-        testLabel: "生成测试用例",
-        testPrompt: "请围绕核心路径和异常边界为下面这段逻辑设计测试用例：",
-      },
+      temporary: chatSuggestions,
     },
     expandProcess: "展开执行过程",
     fileChange: "{{operation}} {{name}}，新增 {{additions}} 行，删除 {{removals}} 行，打开 Diff",

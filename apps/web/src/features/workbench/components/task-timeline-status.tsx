@@ -3,6 +3,7 @@ import type { AgentFileChange } from "../../diff/file-change.js";
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";
 import {
   EmptyTimeline as SharedEmptyTimeline,
+  resolveChatSuggestions,
   type EmptyTimelineSuggestion,
 } from "@codexly/ui/agent/empty-timeline";
 import { Subagent as SharedSubagent } from "@codexly/ui/agent/subagent";
@@ -52,34 +53,7 @@ export { ToolDuration, formatToolDuration } from "@codexly/ui/agent/tool-duratio
 
 function resolveEmptySuggestions(isTemporary: boolean): readonly EmptyTimelineSuggestion[] {
   if (isTemporary) {
-    return [
-      {
-        id: "explain",
-        kind: "explain",
-        label: i18n.t("timeline.emptySuggestions.temporary.explainLabel", { ns: "conversation" }),
-        prompt: i18n.t("timeline.emptySuggestions.temporary.explainPrompt", { ns: "conversation" }),
-      },
-      {
-        id: "refactor",
-        kind: "refactor",
-        label: i18n.t("timeline.emptySuggestions.temporary.refactorLabel", { ns: "conversation" }),
-        prompt: i18n.t("timeline.emptySuggestions.temporary.refactorPrompt", {
-          ns: "conversation",
-        }),
-      },
-      {
-        id: "plan",
-        kind: "plan",
-        label: i18n.t("timeline.emptySuggestions.temporary.planLabel", { ns: "conversation" }),
-        prompt: i18n.t("timeline.emptySuggestions.temporary.planPrompt", { ns: "conversation" }),
-      },
-      {
-        id: "test",
-        kind: "test",
-        label: i18n.t("timeline.emptySuggestions.temporary.testLabel", { ns: "conversation" }),
-        prompt: i18n.t("timeline.emptySuggestions.temporary.testPrompt", { ns: "conversation" }),
-      },
-    ];
+    return resolveChatSuggestions((key) => i18n.t(key, { ns: "conversation" }));
   }
   return [
     {
@@ -143,6 +117,7 @@ export function EmptyTimeline({
         ...projects.map((project) => ({ id: project.id, name: project.name })),
       ]}
       selectedOptionId={projectId}
+      showProjectPrompts={!isTemporary}
       suggestions={resolveEmptySuggestions(isTemporary)}
     />
   );

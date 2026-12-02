@@ -1,21 +1,11 @@
 import type { AgentEventConnectionState } from "@codexly/client";
 import type { AgentTask } from "@codexly/protocol";
 
-import { i18n } from "../../../i18n/i18n.js";
-
 type ProjectSidebarConnectionInput = Readonly<{
   hasActiveTask: boolean;
   projectDataFailed: boolean;
   projectDataPending: boolean;
   taskConnectionState: AgentEventConnectionState;
-}>;
-
-type ProjectTaskPaginationControlInput = Readonly<{
-  error: Error | null;
-  hasHiddenLoadedTasks: boolean;
-  hasNextPage: boolean;
-  isExpanded: boolean;
-  isFetchingNextPage: boolean;
 }>;
 
 export function groupTasksByProjectId(
@@ -31,52 +21,6 @@ export function groupTasksByProjectId(
     }
   }
   return tasksByProjectId;
-}
-
-export function getProjectTaskPaginationControl({
-  error,
-  hasHiddenLoadedTasks,
-  hasNextPage,
-  isExpanded,
-  isFetchingNextPage,
-}: ProjectTaskPaginationControlInput) {
-  if (!isExpanded) {
-    // 新建 Task 可能让本地列表超过首屏上限，但不能因此跳过服务端下一页。
-    if (hasNextPage) {
-      return {
-        action: "expand-and-load",
-        disabled: false,
-        label: i18n.t("sidebar.expand", { ns: "workbench" }),
-      } as const;
-    }
-    return hasHiddenLoadedTasks
-      ? ({
-          action: "expand",
-          disabled: false,
-          label: i18n.t("sidebar.expand", { ns: "workbench" }),
-        } as const)
-      : null;
-  }
-
-  if (hasNextPage) {
-    return {
-      action: "load",
-      disabled: isFetchingNextPage,
-      label: isFetchingNextPage
-        ? i18n.t("sidebar.expandLoading", { ns: "workbench" })
-        : error === null
-          ? i18n.t("sidebar.expand", { ns: "workbench" })
-          : i18n.t("sidebar.expandRetry", { ns: "workbench" }),
-    } as const;
-  }
-
-  return hasHiddenLoadedTasks
-    ? ({
-        action: "collapse",
-        disabled: false,
-        label: i18n.t("sidebar.collapse", { ns: "workbench" }),
-      } as const)
-    : null;
 }
 
 export function deriveProjectSidebarConnectionState({

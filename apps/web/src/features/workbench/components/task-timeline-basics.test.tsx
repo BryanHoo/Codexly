@@ -83,7 +83,10 @@ describe("task timeline basics", () => {
       />,
     );
     expect(temporaryMarkup).toContain('data-slot="suggestions"');
-    expect(temporaryMarkup).toContain("解释代码逻辑");
+    expect(temporaryMarkup).toContain("帮我写条消息");
+    expect(temporaryMarkup).toContain("解释一个概念");
+    expect(temporaryMarkup).toContain("一起想点子");
+    expect(temporaryMarkup).toContain("安排周末");
   });
 
   it("renders a file change with its full path tooltip", () => {
