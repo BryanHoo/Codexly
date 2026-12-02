@@ -268,13 +268,16 @@
 }
 button.agent-process-header {
   cursor: pointer;
+  border-radius: var(--ui-radius-control) var(--ui-radius-control) 0 0;
   transition:
     background-color 160ms ease,
-    color 160ms ease;
+    color 160ms ease,
+    padding-inline 160ms ease;
 }
 button.agent-process-header:hover {
   background: var(--ui-color-control-hover);
   color: var(--ui-color-text);
+  padding-inline: 0.375rem;
 }
 
 /* 触屏不依赖 hover；按钮始终可操作，只轻微改变表面而不缩放消息布局。 */
@@ -289,17 +292,83 @@ button.agent-process-header:hover {
   background-color: var(--ui-color-raised);
   border-radius: calc(var(--ui-radius-surface) + 2px);
 }
-[data-slot="code-block-header"] {
-  padding-bottom: 0.25rem;
-}
 [data-slot="bubble-content"] {
   border: 1px solid var(--ui-color-separator);
+  border-radius: 14px;
+}
+
+.agent-pressable {
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 120ms ease;
+}
+.agent-pressable:active,
+.agent-suggestion:active {
+  transform: scale(0.96);
+}
+.agent-sticky-prompt {
+  backdrop-filter: blur(8px);
+}
+[data-prompt-input][data-drag-active="true"] {
+  box-shadow: var(--ui-shadow-focus);
+}
+
+/* 运行状态胶囊的柔和呼吸指示点，仅在运行中呈现并遵守系统动态减弱偏好。 */
+.agent-live-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-color-task-running);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-color-task-running) 45%, transparent);
+  animation: agent-live-pulse 1.8s ease-in-out infinite;
+}
+@keyframes agent-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-color-task-running) 45%, transparent);
+  }
+  50% {
+    opacity: 0.65;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-color-task-running) 0%, transparent);
+  }
+}
+
+/* 待审批卡片增加清晰的左侧状态引导线与微阴影，已处理卡片自然退居次级层次。 */
+.agent-confirmation {
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.agent-confirmation:is([data-state="approval-requested"], [data-state="approval-submitting"]) {
+  border-color: var(--ui-color-separator-strong);
+  box-shadow:
+    inset 3px 0 0 var(--ui-color-warning),
+    var(--ui-shadow-control);
+}
+
+@media (pointer: coarse) {
+  .agent-suggestion {
+    min-height: 2.25rem;
+    padding-inline: 0.875rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-operation-detail-dialog {
+  .agent-operation-detail-dialog,
+  .agent-live-dot,
+  .agent-confirmation,
+  .agent-pressable {
     animation: none;
     transition: none;
+  }
+  .agent-pressable:active,
+  .agent-suggestion:active {
+    transform: none;
   }
   .agent-trace-content[data-state],
   .agent-trace-line[data-status="running"] [data-slot="trace-title"] {

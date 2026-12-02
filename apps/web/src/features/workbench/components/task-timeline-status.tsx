@@ -1,6 +1,10 @@
 import type { ComponentType, ReactNode } from "react";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";
+import {
+  EmptyTimeline as SharedEmptyTimeline,
+  type EmptyTimelineSuggestion,
+} from "@codexly/ui/agent/empty-timeline";
 import { Subagent as SharedSubagent } from "@codexly/ui/agent/subagent";
 import { withAgentLocale } from "../../../shared/components/agent/with-agent-locale.js";
 import { TraceStatusIcon } from "@codexly/ui/core/trace-status";
@@ -18,7 +22,7 @@ import {
   type Project,
 } from "@codexly/protocol";
 import { writeClipboardText } from "@codexly/frontend-core/clipboard";
-import { ChevronRight, Copy, GitFork, MessageSquareCode } from "lucide-react";
+import { ChevronRight, GitFork } from "lucide-react";
 import { useRef, useState } from "react";
 import { v4 as createUuid } from "uuid";
 
@@ -29,7 +33,11 @@ import {
   notifyActionSuccess,
 } from "../../notifications/action-notifications.js";
 
-import { MessageAction, MessageActions } from "../../../shared/components/agent/message.js";
+import {
+  MessageAction,
+  MessageActions,
+  MessageCopyAction,
+} from "../../../shared/components/agent/message.js";
 import type { TaskStatus } from "../../../shared/components/agent/task.js";
 import type { ToolState } from "../../../shared/components/agent/tool.js";
 import type { ForkTaskAction } from "./task-timeline-contracts.js";
@@ -42,67 +50,101 @@ import {
 
 export { ToolDuration, formatToolDuration } from "@codexly/ui/agent/tool-duration";
 
+function resolveEmptySuggestions(isTemporary: boolean): readonly EmptyTimelineSuggestion[] {
+  if (isTemporary) {
+    return [
+      {
+        id: "explain",
+        kind: "explain",
+        label: i18n.t("timeline.emptySuggestions.temporary.explainLabel", { ns: "conversation" }),
+        prompt: i18n.t("timeline.emptySuggestions.temporary.explainPrompt", { ns: "conversation" }),
+      },
+      {
+        id: "refactor",
+        kind: "refactor",
+        label: i18n.t("timeline.emptySuggestions.temporary.refactorLabel", { ns: "conversation" }),
+        prompt: i18n.t("timeline.emptySuggestions.temporary.refactorPrompt", {
+          ns: "conversation",
+        }),
+      },
+      {
+        id: "plan",
+        kind: "plan",
+        label: i18n.t("timeline.emptySuggestions.temporary.planLabel", { ns: "conversation" }),
+        prompt: i18n.t("timeline.emptySuggestions.temporary.planPrompt", { ns: "conversation" }),
+      },
+      {
+        id: "test",
+        kind: "test",
+        label: i18n.t("timeline.emptySuggestions.temporary.testLabel", { ns: "conversation" }),
+        prompt: i18n.t("timeline.emptySuggestions.temporary.testPrompt", { ns: "conversation" }),
+      },
+    ];
+  }
+  return [
+    {
+      id: "architecture",
+      kind: "architecture",
+      label: i18n.t("timeline.emptySuggestions.project.architectureLabel", { ns: "conversation" }),
+      prompt: i18n.t("timeline.emptySuggestions.project.architecturePrompt", {
+        ns: "conversation",
+      }),
+    },
+    {
+      id: "review",
+      kind: "review",
+      label: i18n.t("timeline.emptySuggestions.project.reviewLabel", { ns: "conversation" }),
+      prompt: i18n.t("timeline.emptySuggestions.project.reviewPrompt", { ns: "conversation" }),
+    },
+    {
+      id: "debug",
+      kind: "debug",
+      label: i18n.t("timeline.emptySuggestions.project.debugLabel", { ns: "conversation" }),
+      prompt: i18n.t("timeline.emptySuggestions.project.debugPrompt", { ns: "conversation" }),
+    },
+    {
+      id: "test",
+      kind: "test",
+      label: i18n.t("timeline.emptySuggestions.project.testLabel", { ns: "conversation" }),
+      prompt: i18n.t("timeline.emptySuggestions.project.testPrompt", { ns: "conversation" }),
+    },
+  ];
+}
+
 export function EmptyTimeline({
   onProjectChange,
+  onSelectSuggestion,
   projectId,
   projects,
   scopeName,
 }: Readonly<{
   onProjectChange: (projectId: string) => void;
+  onSelectSuggestion?: ((prompt: string) => void) | undefined;
   projectId: string;
   projects: readonly Project[];
   scopeName?: string;
 }>) {
   const temporaryName = scopeName ?? i18n.t("shell.temporaryTask", { ns: "workbench" });
-  const selectedProjectName =
-    projectId === TEMPORARY_TASK_SCOPE_ID
-      ? temporaryName
-      : (projects.find((project) => project.id === projectId)?.name ?? "");
+  const isTemporary = projectId === TEMPORARY_TASK_SCOPE_ID;
 
   return (
-    <section
-      className="grid min-h-0 flex-1 place-items-center px-6"
-      aria-label={i18n.t("timeline.conversation", { ns: "conversation" })}
-    >
-      <div className="w-full max-w-xl text-center">
-        <MessageSquareCode
-          aria-hidden="true"
-          className="mx-auto size-12 text-muted-foreground/55"
-          strokeWidth={1.35}
-        />
-        <h2 className="mt-5 flex flex-wrap items-center justify-center text-balance text-xl font-normal leading-tight text-foreground">
-          {i18n.t("timeline.emptyBefore", { ns: "conversation" })}
-          <span className="group relative mx-1 inline-block max-w-full rounded-control focus-within:bg-control-hover">
-            {/* 三段标题由父级居中对齐；透明原生选择器覆盖名称，保留完整交互。 */}
-            <span
-              aria-hidden="true"
-              className="block max-w-full truncate whitespace-pre font-sans font-normal text-foreground underline decoration-current/35 underline-offset-4 transition-colors group-hover:decoration-current"
-            >
-              {selectedProjectName}
-            </span>
-            <select
-              aria-label={i18n.t("timeline.selectProject", { ns: "conversation" })}
-              className="absolute inset-0 size-full min-w-0 cursor-pointer appearance-none opacity-0 outline-none"
-              onChange={(event) => {
-                const nextProjectId = event.currentTarget.value;
-                if (nextProjectId !== projectId) {
-                  onProjectChange(nextProjectId);
-                }
-              }}
-              value={projectId}
-            >
-              <option value={TEMPORARY_TASK_SCOPE_ID}>{temporaryName}</option>
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </span>
-          {i18n.t("timeline.emptyAfter", { ns: "conversation" })}
-        </h2>
-      </div>
-    </section>
+    <SharedEmptyTimeline
+      labels={{
+        conversation: i18n.t("timeline.conversation", { ns: "conversation" }),
+        emptyAfter: i18n.t("timeline.emptyAfter", { ns: "conversation" }),
+        emptyBefore: i18n.t("timeline.emptyBefore", { ns: "conversation" }),
+        selectProject: i18n.t("timeline.selectProject", { ns: "conversation" }),
+        suggestions: i18n.t("timeline.emptySuggestionsLabel", { ns: "conversation" }),
+      }}
+      onProjectChange={onProjectChange}
+      onSelectSuggestion={onSelectSuggestion}
+      options={[
+        { id: TEMPORARY_TASK_SCOPE_ID, name: temporaryName },
+        ...projects.map((project) => ({ id: project.id, name: project.name })),
+      ]}
+      selectedOptionId={projectId}
+      suggestions={resolveEmptySuggestions(isTemporary)}
+    />
   );
 }
 
@@ -314,8 +356,10 @@ export function MessageMetadata({
         // 只在明确点击时访问 Clipboard，避免渲染阶段触发浏览器权限请求。
         await writeClipboardText(text);
         notifyActionSuccess();
+        return true;
       } catch (error) {
         notifyActionError(error);
+        return false;
       }
     });
 
@@ -340,15 +384,11 @@ export function MessageMetadata({
 
   return (
     <MessageActions className="mt-2 text-label text-muted-foreground">
-      <MessageAction
-        label={i18n.t("timeline.copyMessage", { ns: "conversation" })}
-        onClick={() => {
-          void copyMessage();
-        }}
-        tooltip={i18n.t("timeline.copyMessage", { ns: "conversation" })}
-      >
-        <Copy className="size-3.5" aria-hidden="true" />
-      </MessageAction>
+      <MessageCopyAction
+        copiedLabel={i18n.t("timeline.copied", { ns: "conversation" })}
+        copyLabel={i18n.t("timeline.copyMessage", { ns: "conversation" })}
+        onCopy={copyMessage}
+      />
       {lastTurnId === undefined || onForkTask === undefined ? null : (
         <MessageAction
           disabled={forkPending}

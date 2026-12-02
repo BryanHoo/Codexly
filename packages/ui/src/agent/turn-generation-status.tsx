@@ -88,13 +88,14 @@ export function TurnGenerationStatus({
   if (!isRunning) return null;
 
   const duration = totalSeconds === null ? null : formatTurnProcessingDuration(totalSeconds);
-  // 状态项以输入框为基准整体居中，窄屏换行时每行也保持居中。
+  // 状态项以输入框为基准整体居中，胶囊本身单层承载状态项并保持子节点结构契约。
   return (
     <div
-      className="mb-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-2 text-xs leading-5 text-muted-foreground tabular-nums"
+      className="mx-auto mb-2 flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-pill border border-separator bg-panel px-3 py-1 text-xs leading-5 text-muted-foreground shadow-sm tabular-nums"
       data-turn-generation-status=""
     >
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-foreground">
+        <span aria-hidden="true" className="agent-live-dot" />
         <AgentEngineIcon engine={engine} />
         {generatingLabel}
       </span>

@@ -4,12 +4,14 @@ import { forwardRef, type ComponentPropsWithoutRef } from "react";
 export const SidebarTaskAnchor = forwardRef<
   HTMLAnchorElement,
   ComponentPropsWithoutRef<"a"> & { taskActive: boolean }
->(function SidebarTaskAnchor({ taskActive, ...props }, ref) {
+>(function SidebarTaskAnchor({ className, taskActive, ...props }, ref) {
   return (
     <a
       {...props}
+      className={className === undefined ? "relative" : `relative ${className}`}
       ref={ref}
       aria-current={taskActive ? "page" : undefined}
+      data-sidebar-task-row=""
       data-status={taskActive ? "active" : undefined}
     />
   );

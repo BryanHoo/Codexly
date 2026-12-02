@@ -242,6 +242,9 @@ export function WorkbenchShellLayout({
                 <>
                   <TaskTimeline
                     onProjectChange={handleNewTaskProjectChange}
+                    onSelectSuggestion={(prompt) => {
+                      composerRef.current?.insertFollowup(prompt);
+                    }}
                     projectId={projectId}
                     projects={projects}
                     pendingPrompt={newChatSubmission.pendingPrompt}

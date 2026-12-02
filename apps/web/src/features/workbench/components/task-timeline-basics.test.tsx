@@ -57,6 +57,35 @@ describe("task timeline basics", () => {
     expect(markup).toContain('<option value="codexly">Codexly</option>');
   });
 
+  it("renders localized quick-start suggestions for new project and temporary chats", () => {
+    const projectMarkup = renderToStaticMarkup(
+      <TaskTimeline
+        onProjectChange={vi.fn()}
+        onSelectSuggestion={vi.fn()}
+        projectId="codexly"
+        projects={[
+          { createdAt: "2026-07-22T06:00:00.000Z", id: "codexly", name: "Codexly", roots: [] },
+        ]}
+      />,
+    );
+    expect(projectMarkup).toContain('data-slot="suggestions"');
+    expect(projectMarkup).toContain("理解项目架构");
+    expect(projectMarkup).toContain("审查未提交变更");
+
+    const temporaryMarkup = renderToStaticMarkup(
+      <TaskTimeline
+        onProjectChange={vi.fn()}
+        onSelectSuggestion={vi.fn()}
+        projectId="temporary"
+        projects={[]}
+        scopeName="临时任务"
+        temporary
+      />,
+    );
+    expect(temporaryMarkup).toContain('data-slot="suggestions"');
+    expect(temporaryMarkup).toContain("解释代码逻辑");
+  });
+
   it("renders a file change with its full path tooltip", () => {
     const markup = renderToStaticMarkup(
       <FileChangeButton

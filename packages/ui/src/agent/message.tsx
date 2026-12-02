@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -101,13 +101,79 @@ export function MessageAction({
         <Button
           variant="ghost"
           aria-label={accessibleLabel}
-          className={`grid size-7 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-control-hover hover:text-foreground ${className}`}
+          className={`agent-pressable grid size-7 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-control-hover hover:text-foreground ${className}`}
           type={type}
           {...props}
         />
       </TooltipTrigger>
       {tooltip === undefined ? null : <TooltipContent>{tooltip}</TooltipContent>}
     </Tooltip>
+  );
+}
+
+export type MessageCopyActionProps = Omit<MessageActionProps, "children" | "onClick" | "onCopy"> &
+  Readonly<{
+    copiedLabel: string;
+    copyLabel: string;
+    onCopy: () => Promise<boolean | undefined> | boolean | undefined;
+    timeout?: number;
+  }>;
+
+/** 两端共用的消息复制按钮：复制成功后原地短暂切换为完成对勾，给出清晰空间反馈。 */
+export function MessageCopyAction({
+  className = "",
+  copiedLabel,
+  copyLabel,
+  onCopy,
+  timeout = 2_000,
+  ...props
+}: MessageCopyActionProps) {
+  const [copied, setCopied] = useState(false);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (resetTimerRef.current !== null) {
+        clearTimeout(resetTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const handleClick = async () => {
+    const result = await onCopy();
+    if (result === false) {
+      return;
+    }
+    setCopied(true);
+    if (resetTimerRef.current !== null) {
+      clearTimeout(resetTimerRef.current);
+    }
+    resetTimerRef.current = setTimeout(() => {
+      setCopied(false);
+    }, timeout);
+  };
+
+  const activeLabel = copied ? copiedLabel : copyLabel;
+  return (
+    <MessageAction
+      {...props}
+      className={cn(copied && "text-task-completed hover:text-task-completed", className)}
+      data-copied={copied ? "true" : "false"}
+      label={activeLabel}
+      onClick={() => {
+        void handleClick();
+      }}
+      tooltip={activeLabel}
+    >
+      <span className="agent-submit-icon" key={copied ? "copied" : "copy"}>
+        {copied ? (
+          <Check className="size-3.5" aria-hidden="true" />
+        ) : (
+          <Copy className="size-3.5" aria-hidden="true" />
+        )}
+      </span>
+    </MessageAction>
   );
 }
 

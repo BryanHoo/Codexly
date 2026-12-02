@@ -342,7 +342,7 @@ export function PromptInput({
       <form
         {...props}
         ref={formRef}
-        className={`overflow-visible rounded-surface border border-transparent bg-raised shadow-floating transition-[border-color,box-shadow] data-[drag-active=true]:border-brand focus-within:border-brand focus-within:shadow-focus ${className}`}
+        className={`overflow-visible rounded-surface border border-separator bg-raised shadow-floating transition-[border-color,box-shadow] hover:border-separator-strong data-[drag-active=true]:border-brand focus-within:border-brand focus-within:shadow-focus ${className}`}
         data-prompt-input=""
         onPasteCapture={(event) => {
           onPasteCapture?.(event);

@@ -168,7 +168,7 @@ export function ConversationStickyPrompt({
             variant="outline"
             size="embedded"
             onClick={reveal}
-            className="pointer-events-auto ml-auto flex w-fit max-w-full min-w-0 items-start gap-3 rounded-surface px-3 py-2 text-left whitespace-normal shadow-floating hover:bg-panel"
+            className="agent-sticky-prompt pointer-events-auto ml-auto flex w-fit max-w-full min-w-0 items-start gap-2.5 rounded-surface border-separator-strong bg-panel px-3 py-2 text-left whitespace-normal shadow-floating hover:bg-panel"
           >
             <span
               data-conversation-sticky-text=""

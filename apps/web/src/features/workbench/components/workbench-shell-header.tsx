@@ -92,7 +92,7 @@ export function WorkbenchShellHeader({
               <span className="truncate">{title}</span>
               <Pencil
                 aria-hidden="true"
-                className="size-3 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                className="workbench-rename-icon size-3 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
               />
             </Button>
           )}

@@ -225,6 +225,9 @@ export function WorkbenchShellLayout({
             <>
               <TaskTimeline
                 onProjectChange={handleNewTaskProjectChange}
+                onSelectSuggestion={(prompt) => {
+                  composerRef.current?.insertFollowup(prompt);
+                }}
                 projectId={projectId}
                 projects={projects}
                 {...(temporary ? { scopeName: t("shell.temporaryTask"), temporary: true as const } : {})}

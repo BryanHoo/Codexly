@@ -4,9 +4,11 @@
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--ui-color-separator-strong);
-  border-radius: var(--ui-radius-surface);
+  border-radius: calc(var(--ui-radius-surface) + 2px);
   background: var(--ui-color-panel);
   color: var(--ui-color-text);
+  box-shadow: var(--ui-shadow-control);
+  transition: border-color 160ms ease;
 }
 .agent-file-diff-card .agent-file-diff-header {
   display: flex;
@@ -19,6 +21,13 @@
   border-radius: 0;
   color: var(--ui-color-text-muted);
   font-size: var(--ui-font-size-label);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.agent-file-diff-card .agent-file-diff-header:hover {
+  background: var(--ui-color-control-hover);
+  color: var(--ui-color-text);
 }
 .agent-file-diff-location {
   display: flex;

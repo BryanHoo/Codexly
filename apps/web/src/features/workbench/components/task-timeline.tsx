@@ -59,12 +59,14 @@ type TaskTimelineProps = TaskTimelineCommonProps &
   Readonly<
     | {
         onProjectChange: (projectId: string) => void;
+        onSelectSuggestion?: (prompt: string) => void;
         projectId: string;
         projects: readonly Project[];
         taskId?: undefined;
       }
     | {
         onProjectChange: (projectId: string) => void;
+        onSelectSuggestion?: (prompt: string) => void;
         projectId: string;
         projects: readonly Project[];
         scopeName: string;
@@ -143,6 +145,7 @@ export function TaskTimeline(props: TaskTimelineProps) {
     return (
       <EmptyTimeline
         onProjectChange={props.onProjectChange}
+        onSelectSuggestion={props.onSelectSuggestion}
         projectId={props.projectId}
         projects={props.projects}
         {...("temporary" in props ? { scopeName: props.scopeName } : {})}

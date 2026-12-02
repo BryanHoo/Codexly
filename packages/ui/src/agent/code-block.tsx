@@ -170,7 +170,8 @@ export function CodeBlockCopyButton({
     <Button
       variant="ghost"
       aria-label={copied ? labels.copied : labels.copy}
-      className={`grid size-7 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-control-hover hover:text-foreground ${className}`}
+      className={`agent-pressable grid size-7 shrink-0 place-items-center rounded-control transition-colors hover:bg-control-hover ${copied ? "text-task-completed hover:text-task-completed" : "text-muted-foreground hover:text-foreground"} ${className}`}
+      data-copied={copied ? "true" : "false"}
       onClick={(event) => {
         onClick?.(event);
         if (!event.defaultPrevented) {
@@ -180,12 +181,15 @@ export function CodeBlockCopyButton({
       type="button"
       {...props}
     >
-      {children ??
-        (copied ? (
-          <Check className="size-3.5" aria-hidden="true" />
-        ) : (
-          <Copy className="size-3.5" aria-hidden="true" />
-        ))}
+      {children ?? (
+        <span className="agent-submit-icon" key={copied ? "copied" : "copy"}>
+          {copied ? (
+            <Check className="size-3.5" aria-hidden="true" />
+          ) : (
+            <Copy className="size-3.5" aria-hidden="true" />
+          )}
+        </span>
+      )}
     </Button>
   );
 }

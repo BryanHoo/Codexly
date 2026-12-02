@@ -56,7 +56,7 @@ export function Confirmation({
         size="sm"
         role="region"
         aria-label={t("agentComponents.approvalRequest", { title })}
-        className={`flex-col items-stretch gap-1.5 px-2.5 py-2 ${className}`}
+        className={`agent-confirmation flex-col items-stretch gap-1.5 px-3 py-2.5 ${className}`}
         data-approval-id={approval.id}
         data-state={state}
         {...props}
@@ -72,12 +72,17 @@ export function ConfirmationTitle({
   className = "",
   ...props
 }: HTMLAttributes<HTMLHeadingElement>) {
+  const state = useContext(ConfirmationContext);
+  const pending = state === "approval-requested" || state === "approval-submitting";
   return (
     <ItemTitle
       className={`flex items-center gap-1.5 text-label font-medium text-foreground ${className}`}
       {...props}
     >
-      <ShieldQuestion className="size-3.5 text-muted-foreground" aria-hidden="true" />
+      <ShieldQuestion
+        className={`size-3.5 shrink-0 ${pending ? "text-warning" : "text-muted-foreground"}`}
+        aria-hidden="true"
+      />
       {children}
     </ItemTitle>
   );
@@ -86,7 +91,7 @@ export function ConfirmationTitle({
 export function ConfirmationRequest({ className = "", ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={`mt-1.5 break-words rounded-control bg-raised px-2 py-1.5 text-label text-foreground ${className}`}
+      className={`mt-1.5 break-words rounded-control border border-separator bg-raised px-2.5 py-1.5 text-label text-foreground ${className}`}
       {...props}
     />
   );
@@ -105,7 +110,7 @@ export function ConfirmationAccepted({
       className={`mt-2 flex items-center gap-1.5 text-label text-muted-foreground ${className}`}
       {...props}
     >
-      <Check className="size-3.5" aria-hidden="true" />
+      <Check className="size-3.5 shrink-0 text-task-completed" aria-hidden="true" />
       {children ?? t("agentComponents.approvalAccepted")}
     </div>
   );
@@ -124,7 +129,7 @@ export function ConfirmationRejected({
       className={`mt-2 flex items-center gap-1.5 text-label text-muted-foreground ${className}`}
       {...props}
     >
-      <CircleX className="size-3.5" aria-hidden="true" />
+      <CircleX className="size-3.5 shrink-0 text-danger" aria-hidden="true" />
       {children ?? t("agentComponents.approvalRejected")}
     </div>
   );

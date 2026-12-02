@@ -396,7 +396,7 @@ export function PromptInputSubmit({
 
   return (
     <InputGroupButton
-      className={className}
+      className={`agent-pressable ${className}`}
       size="icon-compact"
       type={type}
       variant="inverse"

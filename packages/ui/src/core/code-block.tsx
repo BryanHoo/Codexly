@@ -27,7 +27,7 @@ export function CodeBlockHeader({ className, ...props }: ComponentProps<"div">) 
     <div
       data-slot="code-block-header"
       className={cn(
-        "flex min-w-0 shrink-0 items-center gap-2 px-3 pt-2 text-muted-foreground",
+        "flex min-w-0 shrink-0 items-center gap-2 border-b border-separator bg-control px-3 py-1.5 text-muted-foreground",
         className,
       )}
       {...props}

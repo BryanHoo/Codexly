@@ -60,7 +60,11 @@ type AttachmentProps = HTMLAttributes<HTMLDivElement> & {
 export function Attachment({ className = "", data, onRemove, ...props }: AttachmentProps) {
   return (
     <AttachmentContext.Provider value={{ data, ...(onRemove === undefined ? {} : { onRemove }) }}>
-      <AttachmentRoot size="xs" className={`max-w-56 bg-control ${className}`} {...props} />
+      <AttachmentRoot
+        size="xs"
+        className={`max-w-56 border border-separator bg-control ${className}`}
+        {...props}
+      />
     </AttachmentContext.Provider>
   );
 }
@@ -69,7 +73,7 @@ export function AttachmentPreview({ className = "", ...props }: HTMLAttributes<H
   const { data } = useAttachment();
   return (
     <AttachmentMedia
-      className={`grid size-7 shrink-0 place-items-center overflow-hidden rounded-control bg-raised ${className}`}
+      className={`grid size-7 shrink-0 place-items-center overflow-hidden rounded-control bg-raised ring-1 ring-separator ${className}`}
       data-attachment-preview={data.mediaType.startsWith("image/") ? "image" : "file"}
       {...props}
     >

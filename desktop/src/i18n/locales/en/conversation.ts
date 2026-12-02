@@ -293,6 +293,36 @@ export const conversation = {
     openAttachment: "Open attachment {{name}}",
     emptyAfter: "?",
     emptyBefore: "What should we do in",
+    emptySuggestionsLabel: "Quick start",
+    emptySuggestions: {
+      project: {
+        architectureLabel: "Explore architecture",
+        architecturePrompt:
+          "Summarize this project's directory layout, core modules, and main data flow.",
+        reviewLabel: "Review uncommitted changes",
+        reviewPrompt:
+          "Review my uncommitted repository changes and highlight potential bugs or improvements.",
+        debugLabel: "Investigate a bug",
+        debugPrompt:
+          "Help me diagnose and fix an issue in this project. Here are the symptoms and logs: ",
+        testLabel: "Add test coverage",
+        testPrompt:
+          "Identify fragile edge cases in the recent changes and add targeted automated tests.",
+      },
+      temporary: {
+        explainLabel: "Explain code",
+        explainPrompt:
+          "Walk through the design intent, execution flow, and edge cases of this code: ",
+        refactorLabel: "Refactor & optimize",
+        refactorPrompt:
+          "Review the snippet below and suggest clarity, structure, or performance improvements: ",
+        planLabel: "Draft technical plan",
+        planPrompt: "Help me draft a concise, actionable implementation plan for the following: ",
+        testLabel: "Generate test cases",
+        testPrompt:
+          "Design unit and edge-case tests covering the happy path and failure modes for: ",
+      },
+    },
     expandProcess: "Expand process",
     fileChange:
       "{{operation}} {{name}}, {{additions}} additions, {{removals}} deletions, open Diff",
