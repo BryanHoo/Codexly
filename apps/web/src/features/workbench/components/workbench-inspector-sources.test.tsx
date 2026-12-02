@@ -1,11 +1,9 @@
-import type { AgentMcpServer } from "@codexly/protocol";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   WorkbenchInspector,
   renderInspectorMarkup,
   gitStatus,
-  readyMcpServer,
 } from "./workbench-inspector.test-support.js";
 
 describe("WorkbenchInspector sources", () => {
@@ -78,97 +76,6 @@ describe("WorkbenchInspector sources", () => {
     expect(markup).toContain('aria-label="查看子代理 前端分析 的输出"');
   });
 
-  it("renders enabled MCP servers without the removed environment module", () => {
-    const markup = renderInspectorMarkup(
-      <WorkbenchInspector
-        backgroundTerminals={[
-          {
-            command: "pnpm check",
-            cwd: "/workspace/Codexly",
-            id: "terminal-1",
-            itemId: "command-1",
-          },
-        ]}
-        gitStatus={gitStatus}
-        mcpServers={[
-          readyMcpServer,
-          { ...readyMcpServer, displayName: "Chrome DevTools", name: "chrome-devtools" },
-          { ...readyMcpServer, displayName: "Remote Context", name: "remote-context" },
-        ]}
-        projectName="Codexly"
-        projectPath="/workspace/Codexly"
-        skills={[
-          {
-            description: "Review security-sensitive changes",
-            displayName: "安全审查",
-            id: "skill-security",
-            name: "review-security",
-            scope: "repo",
-          },
-        ]}
-        task={{
-          turns: [
-            {
-              completedAt: "2026-07-30T10:01:00.000Z",
-              error: null,
-              id: "turn-1",
-              items: [
-                {
-                  attachments: [
-                    {
-                      id: "attachment-1",
-                      kind: "image",
-                      mediaType: "image/png",
-                      name: "layout.png",
-                      size: 1024,
-                    },
-                  ],
-                  id: "message-1",
-                  role: "user",
-                  skills: [{ name: "review-security" }, { name: "review-security" }],
-                  text: "检查布局",
-                  type: "message",
-                },
-              ],
-              startedAt: "2026-07-30T10:00:00.000Z",
-              status: "completed",
-            },
-          ],
-        }}
-        tab="context"
-        taskId="task-1"
-      />,
-    );
-
-    expect(markup).toContain('aria-label="MCP"');
-    expect(markup).toContain("Fast Context");
-    expect(markup).toContain("Chrome DevTools");
-    expect(markup).toContain("Remote Context");
-    expect(markup).toContain("已连接");
-    expect(markup).toContain("2 个工具");
-    expect(markup).not.toContain("OAuth");
-    expect(markup).not.toContain("认证状态未知");
-    expect(markup).not.toContain("版本 1.2.0");
-    expect(markup).toContain('aria-label="刷新状态"');
-    expect(markup).not.toContain("gpt-5.6-sol");
-    expect(markup).not.toContain("自动审批");
-    expect(markup).not.toContain("工作区可写");
-    expect(markup).not.toContain("思考量");
-    expect(markup).not.toContain("沙盒");
-    expect(markup).not.toContain("分支");
-    expect(markup).not.toContain("项目目录");
-    expect(markup).toContain("安全审查");
-    expect(markup).toContain('aria-description="Review security-sensitive changes"');
-    expect(markup).toMatch(/data-inspector-source-row=""><div class="[^"]*transition-colors/u);
-    expect(markup).toMatch(/data-inspector-source-row=""><div class="[^"]*hover:bg-control-hover/u);
-    expect(markup.match(/lucide-sparkles/gu)).toHaveLength(1);
-    expect(markup).toContain("layout.png");
-    expect(markup).not.toContain("This Mac");
-    expect(markup).not.toContain("项目 Agent 组件");
-    expect(markup).not.toContain("Web Design");
-    expect(markup).not.toContain("添加来源");
-  });
-
   it("limits context sources to five rows and hides an empty source module", () => {
     const skills = Array.from({ length: 6 }, (_, index) => ({
       description: `Skill description ${String(index + 1)}`,
@@ -221,32 +128,6 @@ describe("WorkbenchInspector sources", () => {
     expect(markup).not.toContain("Skill 6");
     expect(markup).toContain(">显示更多</button>");
     expect(emptyMarkup).not.toContain('aria-label="来源"');
-  });
-
-  it("limits MCP servers to five compact summary rows", () => {
-    const servers = Array.from({ length: 6 }, (_, index) => ({
-      ...readyMcpServer,
-      name: `mcp-tool-${String(index + 1)}`,
-      displayName: `MCP Tool ${String(index + 1)}`,
-    }));
-    const markup = renderInspectorMarkup(
-      <WorkbenchInspector
-        mcpServers={servers}
-        projectName="Codexly"
-        projectPath="/workspace/Codexly"
-        tab="context"
-        taskId="task-1"
-      />,
-    );
-
-    expect(markup.match(/data-mcp-server-row=/gu)).toHaveLength(5);
-    expect(markup).toContain('aria-label="mcp-tool-1"');
-    expect(markup).not.toContain("search_code");
-    expect(markup).not.toContain("read_file");
-    expect(markup).toContain("transition-colors");
-    expect(markup).toContain("hover:bg-control-hover");
-    expect(markup).not.toContain('aria-label="mcp-tool-6"');
-    expect(markup).toContain(">显示更多</button>");
   });
 
   it("positions source tooltips above their rows", () => {
@@ -318,82 +199,5 @@ describe("WorkbenchInspector sources", () => {
     expect(markup).toContain('data-message-attachment="pdf"');
     expect(markup).not.toContain(" download=");
     expect(markup).not.toContain('aria-label="下载附件');
-  });
-
-  it("hides the whole MCP module when no server data is available", () => {
-    const renderState = (mcpServers: readonly AgentMcpServer[]) =>
-      renderInspectorMarkup(
-        <WorkbenchInspector
-          backgroundTerminals={[
-            {
-              command: "pnpm check",
-              cwd: "/workspace/Codexly",
-              id: "terminal-1",
-              itemId: "command-1",
-            },
-          ]}
-          projectName="Codexly"
-          projectPath="/workspace/Codexly"
-          tab="context"
-          taskId="task-1"
-          mcpServers={mcpServers}
-        />,
-      );
-
-    const failedMarkup = renderState([
-      { displayName: "Docs", name: "docs", status: "failed", toolCount: 0 },
-    ]);
-    expect(failedMarkup).toContain("启动失败");
-    expect(failedMarkup).toContain("0 个工具");
-    expect(failedMarkup).not.toContain("查看错误日志");
-    expect(renderState([])).not.toContain('aria-label="MCP"');
-  });
-
-  it("shows the MCP HTTP origin in connection details", () => {
-    const markup = renderInspectorMarkup(
-      <WorkbenchInspector
-        mcpServers={[
-          {
-            displayName: "Docs",
-            httpOrigin: "https://mcp.example.com",
-            name: "docs",
-            status: "connected",
-            toolCount: 2,
-          },
-        ]}
-        projectName="Codexly"
-        projectPath="/workspace/Codexly"
-        tab="context"
-        taskId="task-1"
-      />,
-    );
-    expect(markup).toContain("https://mcp.example.com");
-  });
-
-  it("renders every Codex 0.152 MCP connection status", () => {
-    const statuses = [
-      ["notStarted", "未启动"],
-      ["starting", "正在启动"],
-      ["connected", "已连接"],
-      ["authenticationRequired", "需要认证"],
-      ["failed", "启动失败"],
-      ["cancelled", "已取消"],
-      ["disabled", "已禁用"],
-      ["unknown", "状态未知"],
-    ] as const;
-
-    for (const [status, label] of statuses) {
-      const markup = renderInspectorMarkup(
-        <WorkbenchInspector
-          mcpServers={[{ displayName: status, name: status, status, toolCount: 0 }]}
-          projectName="Codexly"
-          projectPath="/workspace/Codexly"
-          tab="context"
-          taskId="task-1"
-        />,
-      );
-      expect(markup).toContain(`data-mcp-status="${status}"`);
-      expect(markup).toContain(label);
-    }
   });
 });

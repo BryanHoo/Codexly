@@ -1,11 +1,8 @@
-import type { AgentThreadMemory } from "@codexly/protocol";
 import type { HistoryCompressionResult } from "@codexly/protocol";
 import type { MutationOptions, ReadOptions } from "@/platform/native-client-types.js";
 import type {
   AgentGlobalSettings,
   AgentGlobalSettingsResponse,
-  AgentMcpServerPage,
-  ReloadAgentMcpServersRequest,
   AgentModelPage,
   AgentProjectDefaults,
   AgentProjectDefaultsResponse,
@@ -21,11 +18,6 @@ import { TauriApplicationPreferencesClient } from "./application-preferences-cli
 import type { MemorySettings, MemorySettingsUpdate } from "@/protocol/index.js";
 
 export class TauriCatalogClient extends TauriApplicationPreferencesClient {
-  public async readThreadMemory(projectId: string, taskId: string, options: ReadOptions = {}): Promise<AgentThreadMemory> {
-    return this.callCancellable("read_thread_memory", { projectId, taskId }, options.signal);
-  }
-
-
   public async compressHistory(): Promise<HistoryCompressionResult> {
     return this.call("compress_history");
   }
@@ -110,25 +102,5 @@ export class TauriCatalogClient extends TauriApplicationPreferencesClient {
 
   public async listSkills(projectId: string, _options: ReadOptions = {}): Promise<AgentSkillPage> {
     return this.call("list_skills", { forceReload: false, projectId });
-  }
-
-  public async listMcpServers(
-    projectId: string,
-    taskId: string,
-    _options: ReadOptions = {},
-  ): Promise<AgentMcpServerPage> {
-    return this.call("list_mcp_servers", { projectId, taskId });
-  }
-
-  public async retryMcpServers(
-    projectId: string,
-    taskId: string,
-    options: MutationOptions & ReloadAgentMcpServersRequest = {},
-  ): Promise<AgentMcpServerPage> {
-    return this.call("retry_mcp_servers", {
-      projectId,
-      taskId,
-      ...(options.action ? { action: options.action } : {}),
-    });
   }
 }

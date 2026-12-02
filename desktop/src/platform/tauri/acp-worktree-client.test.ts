@@ -30,16 +30,10 @@ it.each(["codex", "claude"] as const)(
     expect(connectEvents).not.toHaveBeenCalled();
   },
 );
-it("旧工作树请求保持原参数，ACP 失败不回退或重试", async () => {
-  const invoke = vi.fn().mockResolvedValue({ task: { id: "legacy" } });
-  const client = new Client({ invoke: invoke as InvokeImplementation });
-  client.mode = "legacy";
+it("工作树创建只提交一次，失败直接返回", async () => {
+  const invoke = vi.fn().mockRejectedValue(new Error("创建失败"));
+  const client = new TauriSidebarClient({ invoke: invoke as InvokeImplementation });
   const input = { rootPath: "/repo", worktreePath: "/tree" };
-  await client.startWorktreeTask("p", input);
-  expect(invoke).toHaveBeenCalledExactlyOnceWith("start_worktree_task", { projectId: "p", input });
-  invoke.mockClear();
-  invoke.mockRejectedValue(new Error("创建失败"));
-  client.mode = "acp";
   await expect(client.startWorktreeTask("p", input)).rejects.toThrow("创建失败");
-  expect(invoke).toHaveBeenCalledOnce();
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("start_worktree_task", { projectId: "p", input, agentRuntime: "acp" });
 });

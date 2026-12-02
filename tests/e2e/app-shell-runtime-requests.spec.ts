@@ -306,78 +306,21 @@ test("loads ACP session history in the Timeline @smoke", async ({ page }) => {
   await expect(page.getByText("ACP 历史回复", { exact: true })).toBeVisible();
 });
 
-test("shows MCP connection states and manually retries the current task", async ({ page }) => {
-  let retries = 0;
-  await page.route("**/v1/projects/codexly/tasks/task-1/mcp-servers", async (route) => {
-    await route.fulfill({
-      contentType: "application/json",
-      json: {
-        data: [
-          {
-            displayName: "Docs",
-            name: "docs",
-            status: "failed",
-            toolCount: 0,
-          },
-          {
-            displayName: "Context7",
-            name: "context7",
-            status: "connected",
-            toolCount: 2,
-          },
-        ],
-      },
-    });
-  });
-  await page.route("**/v1/projects/codexly/tasks/task-1/mcp-servers/retry", async (route) => {
-    retries += 1;
-    await route.fulfill({
-      contentType: "application/json",
-      json: {
-        data: [
-          {
-            displayName: "Docs",
-            name: "docs",
-            status: "starting",
-            toolCount: 0,
-          },
-        ],
-      },
-    });
-  });
-
-  await page.goto("/p/codexly/t/task-1");
-  await page.getByRole("button", { name: "上下文", exact: true }).click();
-  const mcp = page.getByRole("region", { name: "MCP" });
-  const reloadIcon = mcp.getByRole("button", { name: "刷新状态" }).locator("svg");
-  await expect
-    .poll(() => reloadIcon.evaluate((icon) => icon.getBoundingClientRect().width))
-    .toBeLessThanOrEqual(16);
-  await expect(mcp.getByText("启动失败", { exact: false })).toBeVisible();
-  await expect(mcp.getByText("已连接", { exact: false })).toBeVisible();
-  await expect(mcp.getByText("Provider-only MCP description", { exact: true })).toHaveCount(0);
-  await expect(mcp.getByRole("button", { name: "查看错误日志" })).toHaveCount(0);
-  await mcp.getByRole("button", { name: "刷新状态" }).click();
-  await expect.poll(() => retries).toBe(1);
-  await expect(mcp.getByText("正在启动", { exact: false })).toBeVisible();
-});
-
-test("hides the MCP module when the request fails before data is available", async ({ page }) => {
-  await page.route("**/v1/projects/codexly/tasks/task-1/mcp-servers", async (route) => {
-    await route.fulfill({
-      contentType: "application/json",
-      json: {
-        code: "PROVIDER_ERROR",
-        message: "mcpServerStatus/list failed: MCP server `docs` executable was not found",
-        retryable: true,
-      },
-      status: 502,
-    });
+test("opens context without requesting the retired runtime endpoints", async ({ page }) => {
+  const retiredRequests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/(mcp-servers|background-terminals|memory)(?:\/|$)/u.test(path)) {
+      retiredRequests.push(path);
+    }
   });
   await page.goto("/p/codexly/t/task-1");
   await page.getByRole("button", { name: "上下文", exact: true }).click();
-  await expect(page.getByRole("region", { name: "MCP" })).toHaveCount(0);
-  await expect(
-    page.getByText("mcpServerStatus/list failed: MCP server `docs` executable was not found"),
-  ).toHaveCount(0);
+  const inspector = page.getByRole("complementary", { name: "运行环境" });
+  await expect(inspector.getByRole("tab", { name: "上下文" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(inspector.getByRole("region", { name: "MCP", exact: true })).toHaveCount(0);
+  expect(retiredRequests).toEqual([]);
 });

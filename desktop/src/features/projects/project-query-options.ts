@@ -1,4 +1,3 @@
-import { legacyMcpQuery, legacyMcpReload } from "@codexly/frontend-core/legacy-mcp-query";
 import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 import { engineModelsQuery, engineSettingsQuery, engineSettingsMutation } from "@codexly/frontend-core/engine-settings-query";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
@@ -20,8 +19,6 @@ import {
   type NativeModelsClient,
   type NativeSettingsClient,
   type NativeSkillsClient,
-  type NativeMcpServersClient,
-  type NativeMcpServersMutationClient,
   type NativeGitStatusClient,
   type NativeGitHistoryClient,
   type NativeGitCommitReviewClient,
@@ -158,15 +155,6 @@ export function skillsQueryOptions(
     queryFn: ({ signal }) => client.listSkills(projectId, { signal }),
     queryKey: ["projects", projectId, "skills"] as const,
   });
-}
-
-export function mcpServersQueryOptions(projectId: string, taskId: string | undefined,
-  client: NativeMcpServersClient = nativeClient, enabled = true, runtime: "pending" | "legacy" | "acp" = "legacy") {
-  return queryOptions(legacyMcpQuery(projectId, taskId, client, enabled, runtime));
-}
-export function mcpServersReloadMutationOptions(projectId: string, taskId: string | undefined,
-  client: NativeMcpServersMutationClient = nativeClient, runtime: "pending" | "legacy" | "acp" = "legacy") {
-  return mutationOptions(legacyMcpReload(projectId, taskId, client, runtime));
 }
 
 export function projectDefaultsQueryOptions(

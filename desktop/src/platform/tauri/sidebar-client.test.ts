@@ -107,9 +107,6 @@ describe("TauriSidebarClient", () => {
 
   it("routes task and turn lifecycle mutations through Tauri", async () => {
     const invoke = vi.fn(async (command: string) => {
-      if (command === "start_task") {
-        return { task: { id: "thread-a" } };
-      }
       if (command === "start_turn") {
         return { checkpoint: { sequence: 2, sessionId: "runtime-a" }, taskId: "thread-a" };
       }
@@ -128,38 +125,36 @@ describe("TauriSidebarClient", () => {
       sandboxMode: "workspace-write",
     } as const;
 
-    await client.startTask("project-a", { idempotencyKey: "create-a" });
     await client.startTurn("project-a", "thread-a", input, options, { idempotencyKey: "turn-a" });
     await client.steerTurn("project-a", "thread-a", "turn-a", input, { idempotencyKey: "steer-a" });
     await client.interruptTurn("project-a", "thread-a", "turn-a");
     await expect(client.releaseTaskSubscription("project-a", "thread-a")).resolves.toBeUndefined();
     await expect(client.retainTaskSubscription("project-a", "thread-a")).resolves.toBeUndefined();
 
-    expect(invoke).toHaveBeenNthCalledWith(1, "start_task", { projectId: "project-a", idempotencyKey: "create-a" });
-    expect(invoke).toHaveBeenNthCalledWith(2, "start_turn", {
+    expect(invoke).toHaveBeenNthCalledWith(1, "start_turn", {
       idempotencyKey: "turn-a",
       input,
       options,
       projectId: "project-a",
       taskId: "thread-a",
     });
-    expect(invoke).toHaveBeenNthCalledWith(3, "steer_turn", {
+    expect(invoke).toHaveBeenNthCalledWith(2, "steer_turn", {
       idempotencyKey: "steer-a",
       input,
       projectId: "project-a",
       taskId: "thread-a",
       turnId: "turn-a",
     });
-    expect(invoke).toHaveBeenNthCalledWith(4, "interrupt_turn", {
+    expect(invoke).toHaveBeenNthCalledWith(3, "interrupt_turn", {
       projectId: "project-a",
       taskId: "thread-a",
       turnId: "turn-a",
     });
-    expect(invoke).toHaveBeenNthCalledWith(5, "release_task_subscription", {
+    expect(invoke).toHaveBeenNthCalledWith(4, "release_task_subscription", {
       projectId: "project-a",
       taskId: "thread-a",
     });
-    expect(invoke).toHaveBeenNthCalledWith(6, "retain_task_subscription", {
+    expect(invoke).toHaveBeenNthCalledWith(5, "retain_task_subscription", {
       projectId: "project-a",
       taskId: "thread-a",
     });
@@ -394,8 +389,6 @@ describe("TauriSidebarClient", () => {
     await client.updateTaskSettings("project-a", "thread-a", settings);
     await client.updateTaskGoal("project-a", "thread-a", { status: "paused" });
     await client.clearTaskGoal("project-a", "thread-a");
-    await client.listBackgroundTerminals("project-a", "thread-a");
-    await client.terminateBackgroundTerminal("project-a", "thread-a", "42");
 
     expect(invoke).toHaveBeenNthCalledWith(1, "compact_task", {
       projectId: "project-a",
@@ -424,21 +417,12 @@ describe("TauriSidebarClient", () => {
       projectId: "project-a",
       taskId: "thread-a",
     });
-    expect(invoke).toHaveBeenNthCalledWith(7, "list_background_terminals", {
-      projectId: "project-a",
-      taskId: "thread-a",
-    });
-    expect(invoke).toHaveBeenNthCalledWith(8, "terminate_background_terminal", {
-      projectId: "project-a",
-      taskId: "thread-a",
-      terminalId: "42",
-    });
     await expect(client.getCapabilities()).resolves.toMatchObject({
       goals: { clear: true, read: true, update: true },
     });
   });
 
-  it("routes catalogs, settings, authentication, skills, and MCP through Tauri", async () => {
+  it("routes catalogs, settings, authentication and skills through Tauri", async () => {
     const invoke = vi.fn(async () => ({}));
     const client = new TauriSidebarClient({
       ensureRuntime: vi.fn(async () => undefined),
@@ -471,8 +455,6 @@ describe("TauriSidebarClient", () => {
     await client.getGlobalSettings();
     await client.updateGlobalSettings(settings);
     await client.listSkills("project-a");
-    await client.listMcpServers("project-a", "thread-a");
-    await client.retryMcpServers("project-a", "thread-a");
 
     expect(invoke.mock.calls).toEqual([
       ["list_models"],
@@ -484,8 +466,6 @@ describe("TauriSidebarClient", () => {
       ["get_global_settings"],
       ["update_global_settings", { settings }],
       ["list_skills", { forceReload: false, projectId: "project-a" }],
-      ["list_mcp_servers", { projectId: "project-a", taskId: "thread-a" }],
-      ["retry_mcp_servers", { projectId: "project-a", taskId: "thread-a" }],
     ]);
   });
 

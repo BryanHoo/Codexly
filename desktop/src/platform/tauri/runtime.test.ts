@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let channelHandler: ((event: unknown) => void) | undefined;
-const invoke = vi.fn(async (command: string) => ({
-  lastSeq: command === "start_runtime" ? 2 : 1,
-  provider: command === "start_runtime" ? "codex" : null,
-  status: command === "start_runtime" ? "ready" : "idle",
-}));
+const invoke = vi.fn(async (_command: string) => ({ lastSeq: 1, provider: null as string | null, status: "idle" }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   Channel: class {

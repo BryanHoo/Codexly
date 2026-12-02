@@ -5,7 +5,6 @@ import {
   renderInspectorMarkupAsync,
   gitStatus,
   lightweightGitStatus,
-  readyMcpServer,
   readInspectorTabLabels,
 } from "./workbench-inspector.test-support.js";
 import { WorkbenchInspectorTabs } from "./workbench-inspector-tabs.js";
@@ -292,69 +291,14 @@ describe("WorkbenchInspector tabs", () => {
 
   it("renders temporary task context directly without tabs or Project sources", () => {
     const markup = renderInspectorMarkup(
-      <WorkbenchInspector
-        contextOnly
-        mcpServers={[readyMcpServer]}
-        projectName="临时任务"
-        projectPath=""
-      />,
+      <WorkbenchInspector contextOnly projectName="临时任务" projectPath="" />,
     );
 
     expect(markup).not.toContain('role="tablist"');
     expect(markup).not.toContain('role="tab"');
     expect(markup).not.toContain("项目目录");
-    expect(markup).toContain('aria-label="MCP"');
-    expect(markup).toContain("fast-context");
-    expect(markup).not.toContain("Semantic repository search");
+    expect(markup).not.toContain('aria-label="MCP"');
     expect(markup).not.toContain('aria-label="来源"');
-  });
-
-  it("renders per-server MCP loading and ready states without provider descriptions", () => {
-    const markup = renderInspectorMarkup(
-      <WorkbenchInspector
-        contextOnly
-        mcpServers={[
-          {
-            ...readyMcpServer,
-            displayName: "context7",
-            name: "context7",
-            status: "starting",
-            toolCount: 0,
-          },
-          readyMcpServer,
-        ]}
-        projectName="临时任务"
-        projectPath=""
-      />,
-    );
-
-    expect(markup).toContain("context7");
-    expect(markup).toContain("正在启动");
-    expect(markup).toContain("fast-context");
-    expect(markup).toContain("已连接");
-    expect(markup).not.toContain("Semantic repository search");
-  });
-
-  it("keeps the user-controlled project tab selected while terminals are running", () => {
-    const markup = renderInspectorMarkup(
-      <WorkbenchInspector
-        backgroundTerminals={[
-          {
-            command: "pnpm dev",
-            cwd: "/workspace/Codexly",
-            id: "terminal-1",
-            itemId: "command-1",
-          },
-        ]}
-        projectName="Codexly"
-        projectPath="/workspace/Codexly"
-      />,
-    );
-
-    expect(markup).toContain('aria-selected="true"');
-    expect(markup).toContain(">项目</span></button>");
-    expect(markup).not.toContain('aria-label="运行中的终端"');
-    expect(markup).not.toContain("pnpm dev");
   });
 
   it("renders the uncommitted change summary in project and removes it from context", () => {

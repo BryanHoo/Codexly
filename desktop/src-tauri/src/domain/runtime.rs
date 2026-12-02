@@ -17,44 +17,6 @@ pub enum RuntimeStatus {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum CodexRuntimeAvailabilityStatus {
-    Compatible,
-    Missing,
-    Incompatible,
-    Failed,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CodexRuntimeAvailability {
-    pub status: CodexRuntimeAvailabilityStatus,
-    pub required_version: &'static str,
-    pub detected_version: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum CodexRuntimeInstallPhase {
-    Preparing,
-    Downloading,
-    Installing,
-    Ready,
-    Failed,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CodexRuntimeInstallProgress {
-    pub current_version: Option<String>,
-    pub downloaded_bytes: u64,
-    pub phase: CodexRuntimeInstallPhase,
-    pub sequence: u64,
-    pub target_version: &'static str,
-    pub total_bytes: Option<u64>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct RuntimeSnapshot {
     pub schema_version: u16,
     pub status: RuntimeStatus,
@@ -214,10 +176,7 @@ pub enum AppEvent {
 mod tests {
     use serde_json::json;
 
-    use super::{
-        AppEvent, CodexRuntimeAvailability, CodexRuntimeAvailabilityStatus,
-        CodexRuntimeInstallPhase, CodexRuntimeInstallProgress, RuntimeStatus,
-    };
+    use super::{AppEvent, RuntimeStatus};
 
     #[test]
     fn runtime_event_should_match_frontend_contract() {
@@ -253,48 +212,6 @@ mod tests {
             json!({
                 "type": "agentEvent",
                 "data": {"event": {"sequence": 8, "type": "message.delta"}}
-            })
-        );
-    }
-
-    #[test]
-    fn codex_runtime_availability_should_expose_recovery_details() {
-        let availability = CodexRuntimeAvailability {
-            detected_version: Some("0.150.0".to_owned()),
-            required_version: "0.163.0",
-            status: CodexRuntimeAvailabilityStatus::Incompatible,
-        };
-
-        assert_eq!(
-            serde_json::to_value(availability).unwrap(),
-            json!({
-                "detectedVersion": "0.150.0",
-                "requiredVersion": "0.163.0",
-                "status": "incompatible"
-            })
-        );
-    }
-
-    #[test]
-    fn codex_runtime_install_progress_should_match_frontend_contract() {
-        let progress = CodexRuntimeInstallProgress {
-            current_version: Some("0.150.0".to_owned()),
-            downloaded_bytes: 42,
-            phase: CodexRuntimeInstallPhase::Downloading,
-            sequence: 3,
-            target_version: "0.163.0",
-            total_bytes: Some(100),
-        };
-
-        assert_eq!(
-            serde_json::to_value(progress).unwrap(),
-            json!({
-                "currentVersion": "0.150.0",
-                "downloadedBytes": 42,
-                "phase": "downloading",
-                "sequence": 3,
-                "targetVersion": "0.163.0",
-                "totalBytes": 100
             })
         );
     }

@@ -108,7 +108,7 @@ test("renders the AI workbench landmarks with an enabled composer", async ({ pag
   await expect(page.getByText("工作台界面已按统一的 项目 Agent 组件 结构重新组织。")).toBeVisible();
 });
 
-test("renders task-readable MCP servers and sources in inspector", async ({ page }) => {
+test("renders task sources in the context inspector", async ({ page }) => {
   const contextSkills = Array.from({ length: 6 }, (_, index) => ({
     description: `Skill description ${String(index + 1)}`,
     displayName: `Skill ${String(index + 1)}`,
@@ -144,42 +144,13 @@ test("renders task-readable MCP servers and sources in inspector", async ({ page
       },
     });
   });
-  await page.route("**/v1/projects/codexly/tasks/task-1/mcp-servers", async (route) => {
-    await route.fulfill({
-      contentType: "application/json",
-      json: {
-        data: Array.from({ length: 6 }, (_, index) => ({
-          displayName: `MCP Tool ${String(index + 1)}`,
-          name: `mcp-tool-${String(index + 1)}`,
-          status: "connected",
-          toolCount: 2,
-        })),
-      },
-    });
-  });
   await page.goto("/p/codexly/t/task-1");
   await page.getByRole("button", { name: "展开上下文面板" }).click();
 
   const inspector = page.getByRole("complementary", { name: "运行环境" });
   await inspector.getByRole("tab", { name: "上下文" }).click();
-  const mcp = inspector.getByRole("region", { name: "MCP" });
   const sources = inspector.getByRole("region", { name: "来源" });
 
-  await expect(mcp.getByText("MCP Tool 5", { exact: true })).toBeVisible();
-  await expect(mcp.getByText("MCP Tool 6", { exact: true })).toHaveCount(0);
-  const firstMcpRow = mcp.getByLabel("mcp-tool-1");
-  const restingMcpBackground = await firstMcpRow.evaluate(
-    (element) => getComputedStyle(element).backgroundColor,
-  );
-  await firstMcpRow.hover();
-  await expect(firstMcpRow.getByText("已连接", { exact: true })).toBeVisible();
-  await expect(firstMcpRow.getByText("2 个工具", { exact: true })).toBeVisible();
-  await expect(mcp.getByText("search_code", { exact: true })).toHaveCount(0);
-  await expect
-    .poll(() => firstMcpRow.evaluate((element) => getComputedStyle(element).backgroundColor))
-    .not.toBe(restingMcpBackground);
-  await mcp.getByRole("button", { name: "显示更多" }).click();
-  await expect(mcp.getByText("MCP Tool 6", { exact: true })).toBeVisible();
   await expect(inspector.getByRole("region", { name: "环境" })).toHaveCount(0);
   await expect(inspector.getByText("gpt-5.6-sol", { exact: true })).toHaveCount(0);
   await expect(inspector.getByText("工作区可写", { exact: true })).toHaveCount(0);

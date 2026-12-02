@@ -9,7 +9,6 @@ import {
   createTurnStartedEvent,
   createMessageDeltaEvent,
   createFileChangeCompletedEvent,
-  createMcpServerStatusUpdatedEvent,
   createProjectGitMetadataChangedEvent,
   createClientHarness,
   createTaskNotifier,
@@ -357,19 +356,6 @@ describe("project runtime events", () => {
     expect(onProjectGitMetadataChanged).toHaveBeenCalledWith("project-1", "/workspace/project-1");
     expect(manager.getTaskActivity()).toBe(activityBeforeEvent);
     expect(taskNotifier.notify).not.toHaveBeenCalled();
-    manager.dispose();
-  });
-
-  it("reports MCP status changes for only the event task", () => {
-    const harness = createClientHarness();
-    const onMcpServerStatusChanged = vi.fn();
-    const manager = createProjectRuntimeManager(harness.client, { onMcpServerStatusChanged });
-    manager.observeSnapshot(createSnapshotResponse("task-1"));
-
-    harness.emit(createMcpServerStatusUpdatedEvent("task-1", 1));
-
-    expect(onMcpServerStatusChanged).toHaveBeenCalledOnce();
-    expect(onMcpServerStatusChanged).toHaveBeenCalledWith("project-1", "task-1");
     manager.dispose();
   });
 

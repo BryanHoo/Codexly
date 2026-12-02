@@ -1,5 +1,4 @@
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
-import type { AgentMcpServer } from "@codexly/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -73,13 +72,6 @@ export const nestedGitStatus = {
     },
   ],
 };
-
-export const readyMcpServer = {
-  displayName: "Fast Context",
-  name: "fast-context",
-  status: "connected",
-  toolCount: 2,
-} as const satisfies AgentMcpServer;
 
 export function readInspectorTabLabels(markup: string): string[] {
   return [...markup.matchAll(/role="tab"[^>]*>.*?<span[^>]*>([^<]+)<\/span><\/button>/gsu)].map(

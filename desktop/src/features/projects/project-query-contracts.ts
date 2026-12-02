@@ -56,16 +56,10 @@ export type NativeRuntimeClient = Pick<
   NativeClient,
   "readTask" | "releaseTaskSubscription" | "retainTaskSubscription" | "subscribeEvents"
 >;
-export type NativeBackgroundTerminalClient = Pick<
-  NativeClient,
-  "listBackgroundTerminals" | "terminateBackgroundTerminal"
->;
 export type NativeCapabilitiesClient = Pick<NativeClient, "getCapabilities">;
 export type NativeModelsClient = Pick<NativeClient, "listModels">;
 export type NativeAppUpdateClient = Pick<NativeClient, "getAppInfo" | "installAppUpdate">;
 export type NativeDiagnosticsClient = Pick<NativeClient, "exportDiagnostics">;
-export type NativeMcpServersClient = Pick<NativeClient, "listMcpServers">;
-export type NativeMcpServersMutationClient = Pick<NativeClient, "retryMcpServers">;
 export type NativeSkillsClient = Pick<NativeClient, "listSkills">;
 export type NativeSettingsClient = Pick<
   NativeClient,
@@ -102,7 +96,6 @@ export type NativeMutationClient = Pick<
   | "reorderProjects"
   | "submitReview"
   | "startQueuedSubmission"
-  | "startTask"
   | "startTurn"
   | "submitPrompt"
   | "steerTurn"
@@ -113,7 +106,6 @@ export type NativeMutationClient = Pick<
 export type NativePendingRequestClient = Pick<NativeClient, "resolvePendingRequest">;
 export type NativeWorkbenchClient = Partial<Pick<NativeClient, "cancelAcpBackground">> & Pick<NativeClient, "subscribeAcpPlans" | "readAcpPlanHistory" | "listAcpPlans" | "readAcpPlan" | "saveAcpPlan" | "runAcpPlan" | "deleteAcpPlan" | "stageAcpPlanAttachment"> & NativeReadClient &
   NativeScheduledTaskClient &
-  NativeBackgroundTerminalClient &
   NativeGitStatusClient &
   NativeGitHistoryClient &
   NativeGitCommitReviewClient &
@@ -129,8 +121,6 @@ export type NativeWorkbenchClient = Partial<Pick<NativeClient, "cancelAcpBackgro
   NativeModelsClient &
   NativeAppUpdateClient &
   NativeDiagnosticsClient &
-  NativeMcpServersClient &
-  NativeMcpServersMutationClient &
   NativeSkillsClient &
   NativeSettingsClient &
   NativeSourceFileClient;

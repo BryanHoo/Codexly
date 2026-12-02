@@ -25,7 +25,6 @@ export function WorkbenchShellInspector({
   const pane = useContext(SplitPaneContext);
   const inspector = useSplitInspector();
   const {
-    backgroundTerminals,
     client,
     closeInspector,
     expandedFileTreePaths,
@@ -33,8 +32,6 @@ export function WorkbenchShellInspector({
     inspectorOpen,
     inspectorTab,
     inspectorTask,
-    mcpServersQuery,
-    mcpServersReloadMutation,
     openProjectFileDiff,
     openFileReview,
     openProjectFile,
@@ -83,9 +80,6 @@ export function WorkbenchShellInspector({
   const content = (
     <WorkbenchInspector
       {...(cancelBackground ? { onCancelAcpBackground: cancelBackground } : {})}
-      backgroundTerminals={backgroundTerminals.terminals}
-      backgroundTerminalsError={backgroundTerminals.error}
-      backgroundTerminalsPending={backgroundTerminals.isPending}
       contextOnly={temporary}
       expandedFileTreePaths={expandedFileTreePaths}
       gitStatusError={gitStatusQuery.error}
@@ -95,17 +89,6 @@ export function WorkbenchShellInspector({
       gitStatusPending={gitStatusQuery.isPending}
       gitStatusRefreshing={gitStatusQuery.isFetching}
       gitClient={client}
-      legacyContext={context.capabilities !== undefined && context.capabilities.runtime !== "acp"}
-      mcpServers={mcpServersQuery.data?.data ?? []}
-      mcpStatusSource={mcpServersQuery.data?.statusSource}
-      mcpObservedAt={mcpServersQuery.data?.observedAt}
-      mcpServersRetryAvailable={
-        taskId !== undefined &&
-        context.capabilities !== undefined &&
-        context.capabilities.runtime !== "acp"
-      }
-      mcpServersRefreshing={mcpServersQuery.isFetching && !mcpServersQuery.isPending}
-      mcpServersRetrying={mcpServersReloadMutation.isPending}
       key={`${projectId}:${taskId ?? "draft"}`}
       onClose={closeInspector}
       onOpenLoadedDiff={openProjectFileDiff}
@@ -133,9 +116,7 @@ export function WorkbenchShellInspector({
           ? Promise.resolve()
           : client.updateTaskGoal(projectId, taskId, { status }).then(() => undefined)
       }
-      onReloadMcpServers={(action) => {
-        mcpServersReloadMutation.mutate(action);
-      }}
+
       onOpenFileDiff={openProjectFileDiff}
       onOpenProjectPath={(appId, path) => {
         projectPathOpenMutation.reset();
@@ -171,7 +152,6 @@ export function WorkbenchShellInspector({
         setInspectorOpen(true);
       }}
       onReviewChanges={openFileReview}
-      onTerminateBackgroundTerminal={backgroundTerminals.terminateTerminal}
       onTabChange={setInspectorTab}
       onOpenSubagent={(selection) => {
         if (taskId !== undefined) {
@@ -189,7 +169,6 @@ export function WorkbenchShellInspector({
       subagents={subagents}
       tab={inspectorTab}
       {...(runtime.store === undefined ? {} : { taskStore: runtime.store })}
-      terminatingTerminalId={backgroundTerminals.terminatingTerminalId}
       {...(inspectorTask === undefined ? {} : { task: inspectorTask })}
       {...(taskId === undefined ? {} : { taskId })}
       {...(gitStatusQuery.data === undefined ? {} : { gitStatus: gitStatusQuery.data })}

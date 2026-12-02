@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 
-use super::{error::AppError, state::AppState, task_workspace, workspace_commands::project_root};
+use super::{error::AppError, state::AppState, workspace_commands::project_root};
 use crate::infrastructure::workspace;
 
 async fn start_acp(
@@ -77,16 +77,10 @@ pub async fn start_worktree_task(
     if agent_runtime.as_deref().is_some_and(|value| value != "acp") {
         return Err(json!(AppError::Acp("Invalid task runtime".into())));
     }
-    let use_acp = agent_runtime.is_some();
     let engine = input.engine.as_deref().unwrap_or("codex");
-    let digest = Sha256::digest(
-        format!(
-            "{project_id}\0{}\0{engine}{}",
-            input.worktree_path,
-            if use_acp { "\0acp" } else { "" }
-        )
-        .as_bytes(),
-    );
+    // 保留已发布 ACP 创建键，升级前后重试同一工作树时复用原任务。
+    let digest =
+        Sha256::digest(format!("{project_id}\0{}\0{engine}\0acp", input.worktree_path).as_bytes());
     let key: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     let acp_key = key.clone();
     let creation_project = project_id.clone();
@@ -95,26 +89,10 @@ pub async fn start_worktree_task(
         .run(&project_id, &key, async move {
             let state = app.state::<AppState>();
             let project_id = creation_project;
-            let response = if use_acp {
-                let directory = crate::infrastructure::app_data::directory(&app)
-                    .map_err(|_| AppError::FilesystemRequestFailed)?;
-                let catalog = crate::infrastructure::local_catalog::LocalCatalog::at(&directory)?;
-                start_acp(&directory, &catalog, &project_id, &input, &acp_key).await?
-            } else {
-                let (root, _) = project_root(&app, &project_id, &input.root_path).await?;
-                // 验证目标确为该仓库的工作树，禁止客户端将任意目录绑定到项目。
-                let worktree = workspace::switch_worktree(&root, None, &input.worktree_path)
-                    .await
-                    .map_err(AppError::from)?;
-                // 与普通任务复用本地目录创建：首次发送才启动所选引擎，Claude 不触碰 Codex。
-                task_workspace::start_task_for_engine(
-                    &app,
-                    project_id.clone(),
-                    input.engine.as_deref().unwrap_or("codex"),
-                    Some(std::path::Path::new(&worktree.path)),
-                )
-                .await?
-            };
+            let directory = crate::infrastructure::app_data::directory(&app)
+                .map_err(|_| AppError::FilesystemRequestFailed)?;
+            let catalog = crate::infrastructure::local_catalog::LocalCatalog::at(&directory)?;
+            let response = start_acp(&directory, &catalog, &project_id, &input, &acp_key).await?;
             state
                 .remember_task_metadata(
                     &project_id,

@@ -1,4 +1,3 @@
-import { legacyMcpQuery, legacyMcpReload } from "@codexly/frontend-core/legacy-mcp-query";
 import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 import {
   engineModelsQuery,
@@ -24,8 +23,6 @@ import {
   type CodexlyModelsClient,
   type CodexlySettingsClient,
   type CodexlySkillsClient,
-  type CodexlyMcpServersClient,
-  type CodexlyMcpServersMutationClient,
   type CodexlyGitStatusClient,
   type CodexlyGitHistoryClient,
   type CodexlyGitCommitReviewClient,
@@ -177,24 +174,6 @@ export function skillsQueryOptions(
     queryFn: ({ signal }) => client.listSkills(projectId, { signal }),
     queryKey: ["projects", projectId, "skills"] as const,
   });
-}
-
-export function mcpServersQueryOptions(
-  projectId: string,
-  taskId: string | undefined,
-  client: CodexlyMcpServersClient = codexlyClient,
-  enabled = true,
-  runtime: "pending" | "legacy" | "acp" = "legacy",
-) {
-  return queryOptions(legacyMcpQuery(projectId, taskId, client, enabled, runtime));
-}
-export function mcpServersReloadMutationOptions(
-  projectId: string,
-  taskId: string | undefined,
-  client: CodexlyMcpServersMutationClient = codexlyClient,
-  runtime: "pending" | "legacy" | "acp" = "legacy",
-) {
-  return mutationOptions(legacyMcpReload(projectId, taskId, client, runtime));
 }
 
 export function projectDefaultsQueryOptions(

@@ -37,8 +37,6 @@ import { resolveProjectRootFromSelections } from "../../projects/project-root-se
 import {
   appInfoQueryOptions,
   appUpdateMutationOptions,
-  mcpServersQueryOptions,
-  mcpServersReloadMutationOptions,
   modelsQueryOptions,
   projectDefaultsMutationOptions,
   projectDefaultsQueryOptions,
@@ -47,7 +45,6 @@ import {
   skillsQueryOptions,
   taskRenameMutationOptions,
 } from "../../projects/project-queries.js";
-import { useBackgroundTerminals } from "../hooks/use-background-terminals.js";
 import { useProjectGitStatusRouteRefresh } from "../hooks/use-project-git-status-route-refresh.js";
 import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
 import { getProjectFileManagerApp } from "./project-open-menu.js";
@@ -55,7 +52,6 @@ import { collectSubagents, type SubagentSelection } from "./subagent.js";
 import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
 import type { InspectorDocument } from "./workbench-inspector-documents.js";
 import {
-  deriveWorkbenchInspectorActivation,
   deriveWorkbenchInspectorContextActivation,
   getDefaultWorkbenchInspectorTab,
   type WorkbenchInspectorContextArtifactState,
@@ -152,14 +148,6 @@ export function useWorkbenchShellRuntime({
     recordInternalWarning("git_status_query_failed", gitStatusQuery.error, { projectId });
     if (isGitUnavailableError(gitStatusQuery.error)) notifyActionError(gitStatusQuery.error);
   }, [gitStatusQuery.error, projectId]);
-  const inspectorActivation = deriveWorkbenchInspectorActivation({
-    contextOnly: temporary,
-    fileOpen: false,
-    gitStatus: gitStatusQuery.data,
-    inspectorOpen: inspectorOpen && !workspaceOnly && paneActive,
-    requestedTab: inspectorTab,
-    taskId,
-  });
   const appInfoQuery = useQuery(appInfoQueryOptions(client));
   const appUpdateMutation = useMutation(appUpdateMutationOptions(client));
   const engines = useSelectedEngines();
@@ -170,18 +158,6 @@ export function useWorkbenchShellRuntime({
   const legacyConfiguration = applicationRuntime === "legacy";
   const modelsQuery = useQuery({ ...modelsQueryOptions(client, codexEnabled ? "codex" : "claude"), enabled: engineEnabled && legacyConfiguration });
   const providerConnectionQuery = useQuery({ ...providerConnectionQueryOptions(), enabled: codexEnabled && legacyConfiguration });
-  const mcpServersQuery = useQuery(
-    mcpServersQueryOptions(projectId, taskId, client, inspectorActivation.context, applicationRuntime),
-  );
-  const mcpServersReloadMutation = useMutation({
-    ...mcpServersReloadMutationOptions(projectId, taskId, client, applicationRuntime),
-    onSuccess(response) {
-      queryClient.setQueryData(
-        ["projects", projectId, "tasks", taskId ?? null, "mcp-servers"],
-        response,
-      );
-    },
-  });
   const projectOpenCapabilitiesQuery = useQuery(projectOpenCapabilitiesQueryOptions(client));
   const projectPathOpenMutation = useMutation({
     // 外部应用已经提供明确的成功反馈，仅保留失败 toast。
@@ -245,16 +221,6 @@ export function useWorkbenchShellRuntime({
     [taskLaunchState],
   );
   const projectTaskState = projectTaskStates.get(projectId);
-  const isTaskRunning =
-    runtime.metadata?.status === "running" || startingSnapshot?.status === "running";
-  const backgroundTerminals = useBackgroundTerminals(
-    client,
-    projectId,
-    taskId,
-    isTaskRunning,
-    inspectorActivation.context,
-
-    applicationRuntime,  );
   const fileTreeScope = `${projectId}:${selectedRootPath ?? "temporary"}`;
   const [fileTreeExpansion, setFileTreeExpansion] = useState(() => ({
     paths: new Set<string>(),
@@ -373,7 +339,6 @@ export function useWorkbenchShellRuntime({
     activeTaskRenameLockRef,
     appInfoQuery,
     appUpdateMutation,
-    backgroundTerminals,
     beginNewChatSubmission,
     capabilities,
     client,
@@ -392,8 +357,6 @@ export function useWorkbenchShellRuntime({
     inspectorWidth,
     isPending,
     markTaskRunning,
-    mcpServersQuery,
-    mcpServersReloadMutation,
     modelsQuery,
     navigate,
     newChatSubmissionStartedAt,

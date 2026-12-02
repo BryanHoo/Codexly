@@ -13,7 +13,6 @@ import {
 } from "./fixtures.js";
 
 // WebView 夹具只提供关于页使用的版本显示样本。
-const FIXTURE_AGENT_VERSION = "0.166.0";
 
 type CommandMock = Readonly<{
   mockResolvedValue: (value: unknown) => Promise<void>;
@@ -209,13 +208,6 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
         initialize_app_storage: {
           "codeagent.language-preference": JSON.stringify({ language: "zh-CN", version: 1 }),
         },
-        inspect_codex_runtime: {
-          detectedVersion: FIXTURE_AGENT_VERSION,
-          requiredVersion: FIXTURE_AGENT_VERSION,
-          status: "compatible",
-        },
-        list_background_terminals: { data: [] },
-        list_mcp_servers: { data: [] },
         list_models: modelPage,
         list_project_files: { entries: [], path: null },
         list_projects: { data: projects, nextCursor: null },
@@ -229,7 +221,6 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
         resolve_pending_request: {
           request: { ...approvalRequest, status: "resolved" },
         },
-        start_runtime: { lastSeq: 0, provider: "codex", status: "ready" },
         sync_desktop_pet: null,
         update_queued_submission: { queuedSubmission },
       },

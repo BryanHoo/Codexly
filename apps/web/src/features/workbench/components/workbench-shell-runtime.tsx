@@ -25,8 +25,6 @@ import {
 } from "../../projects/project-context.js";
 import { resolveProjectRootFromSelections } from "../../projects/project-root-selection.js";
 import {
-  mcpServersQueryOptions,
-  mcpServersReloadMutationOptions,
   modelsQueryOptions,
   projectDefaultsMutationOptions,
   projectDefaultsQueryOptions,
@@ -36,7 +34,6 @@ import {
   skillsQueryOptions,
   taskRenameMutationOptions,
 } from "../../projects/project-queries.js";
-import { useBackgroundTerminals } from "../hooks/use-background-terminals.js";
 import { useWorkbenchAppUpdates } from "../hooks/use-workbench-app-updates.js";
 import { openProjectPath } from "../open-project-path.js";
 import { useProjectGitStatusRefresh } from "../hooks/use-project-git-status-refresh.js";
@@ -175,18 +172,6 @@ export function useWorkbenchShellRuntime({
     ...providerConnectionQueryOptions(),
     enabled: codexEnabled && legacyConfiguration,
   });
-  const mcpServersQuery = useQuery(
-    mcpServersQueryOptions(projectId, taskId, client, inspectorActivation.context, runtimeKind),
-  );
-  const mcpServersReloadMutation = useMutation({
-    ...mcpServersReloadMutationOptions(projectId, taskId, client, runtimeKind),
-    onSuccess(response) {
-      queryClient.setQueryData(
-        ["projects", projectId, "tasks", taskId ?? null, "mcp-servers"],
-        response,
-      );
-    },
-  });
   const projectOpenCapabilitiesQuery = useQuery(
     // 聊天同样支持打开宿主工作目录，沿用按作用域缓存的应用探测。
     projectOpenCapabilitiesQueryOptions(projectId, client),
@@ -274,17 +259,6 @@ export function useWorkbenchShellRuntime({
     projectDataPending: isPending || projectTaskState?.isPending === true,
     taskConnectionState: runtime.connectionState,
   });
-  const isTaskRunning =
-    runtime.metadata?.status === "running" || startingSnapshot?.status === "running";
-  const backgroundTerminals = useBackgroundTerminals(
-    client,
-    projectId,
-    taskId,
-    isTaskRunning,
-    inspectorActivation.context,
-
-    runtimeKind,
-  );
   const fileTreeScope = `${projectId}:${selectedRootPath ?? "temporary"}`;
   const [fileTreeExpansion, setFileTreeExpansion] = useState(() => ({
     paths: new Set<string>(),
@@ -408,7 +382,6 @@ export function useWorkbenchShellRuntime({
     appInfoQuery,
     appUpdateMutation,
     appUpdateProgressQuery,
-    backgroundTerminals,
     beginNewChatSubmission,
     capabilities,
     client,
@@ -429,8 +402,6 @@ export function useWorkbenchShellRuntime({
     inspectorWidth,
     isPending,
     markTaskRunning,
-    mcpServersQuery,
-    mcpServersReloadMutation,
     modelsQuery,
     navigate,
     newChatSubmissionStartedAt,

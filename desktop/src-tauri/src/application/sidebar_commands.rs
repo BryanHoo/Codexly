@@ -3,9 +3,9 @@ use crate::infrastructure::local_catalog::{
     sidebar::{map_project, map_task},
 };
 use serde_json::json;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
-use super::{error::AppError, state::AppState, task_workspace};
+use super::{error::AppError, state::AppState};
 use crate::domain::sidebar::{
     AgentTaskMutationResponse, AgentTaskPage, ListTasksInput, ProjectMutationResponse, ProjectPage,
     RemoveProjectResponse,
@@ -111,41 +111,6 @@ pub async fn list_tasks(
                         .iter()
                         .map(|task| (task.id.as_str(), task.title.as_str())),
                 )
-                .await;
-            Ok(response)
-        })
-        .await
-}
-
-#[tauri::command(rename_all = "camelCase")]
-pub async fn start_task(
-    app: AppHandle,
-    project_id: String,
-    idempotency_key: String,
-    engine: Option<String>,
-    workspace_path: Option<String>,
-    state: State<'_, AppState>,
-) -> super::task_creation::CreationResult {
-    let creation_project = project_id.clone();
-    state
-        .task_creations
-        .run(&project_id, &idempotency_key, async move {
-            let state = app.state::<AppState>();
-            let response = task_workspace::start_task_for_engine(
-                &app,
-                creation_project.clone(),
-                engine.as_deref().unwrap_or("codex"),
-                workspace_path.as_deref().map(std::path::Path::new),
-            )
-            .await?;
-            state
-                .remember_task_metadata(
-                    &creation_project,
-                    [(response.task.id.as_str(), response.task.title.as_str())],
-                )
-                .await;
-            state
-                .publish_catalog_task_change(&app, &creation_project, &response.task.id, None)
                 .await;
             Ok(response)
         })

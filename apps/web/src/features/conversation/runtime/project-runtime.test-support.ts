@@ -148,24 +148,6 @@ export function createFileChangeCompletedEvent(taskId: string, sequence: number)
   };
 }
 
-export function createMcpServerStatusUpdatedEvent(taskId: string, sequence: number): AgentEvent {
-  return {
-    payload: {
-      error: null,
-      failureReason: null,
-      name: "context7",
-      status: "ready",
-    },
-    provider: "codex",
-    sequence,
-    sessionId: "runtime-1",
-    taskId,
-    timestamp: "2026-07-28T00:00:01.000Z",
-    type: "mcp_server.status_updated",
-    version: 2,
-  };
-}
-
 type ClientHarness = Readonly<{
   client: Readonly<{
     readTask: Mock<CodexlyRuntimeClient["readTask"]>;

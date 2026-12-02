@@ -53,9 +53,6 @@ export class ProjectRuntimeManager {
   readonly #idleTimeoutMs: number;
   readonly #maxEventHistoryBytes: number;
   readonly #maxEventHistoryEvents: number;
-  readonly #onMcpServerStatusChanged: NonNullable<
-    ProjectRuntimeManagerOptions["onMcpServerStatusChanged"]
-  >;
   readonly #onProjectGitActivity: NonNullable<ProjectRuntimeManagerOptions["onProjectGitActivity"]>;
   readonly #onProjectGitMetadataChanged: NonNullable<
     ProjectRuntimeManagerOptions["onProjectGitMetadataChanged"]
@@ -85,7 +82,6 @@ export class ProjectRuntimeManager {
     this.#idleTimeoutMs = options.idleTimeoutMs ?? PROJECT_RUNTIME_IDLE_TIMEOUT_MS;
     this.#maxEventHistoryBytes = options.maxEventHistoryBytes ?? MAX_PROJECT_EVENT_HISTORY_BYTES;
     this.#maxEventHistoryEvents = options.maxEventHistoryEvents ?? MAX_PROJECT_EVENT_HISTORY_EVENTS;
-    this.#onMcpServerStatusChanged = options.onMcpServerStatusChanged ?? (() => undefined);
     this.#onProjectGitActivity = options.onProjectGitActivity ?? (() => undefined);
     this.#onProjectGitMetadataChanged = options.onProjectGitMetadataChanged ?? (() => undefined);
     this.#onQueueChanged = options.onQueueChanged ?? (() => undefined);
@@ -340,8 +336,6 @@ export class ProjectRuntimeManager {
           } else if (event.type === "task.removed") {
             this.#onTaskRemoved(eventProjectId, event.taskId);
             this.forgetTask(eventProjectId, event.taskId);
-          } else if (event.type === "mcp_server.status_updated") {
-            this.#onMcpServerStatusChanged(eventProjectId, event.taskId);
           } else if (event.type === "turn.started") {
             this.#onProjectGitActivity(eventProjectId, event.taskId, "turn_started");
           } else if (

@@ -85,13 +85,6 @@ export function ProjectProvider({
             ?.pages.flatMap((page) => page.data)
             .find((task) => task.id === taskId)?.workspacePath,
       }),
-      onMcpServerStatusChanged(projectId, taskId) {
-        // 官方通知只携带启动状态，重新读取清单以补齐工具数、认证和版本元数据。
-        void queryClient.invalidateQueries({
-          exact: true,
-          queryKey: ["projects", projectId, "tasks", taskId, "mcp-servers"],
-        });
-      },
       onQueueChanged(projectId, taskId) {
         void invalidateTaskQueue(queryClient, projectId, taskId);
       },

@@ -1,11 +1,8 @@
 import { AcpTurnOutcome } from "@codexly/ui/core/acp-turn-outcome";
 import { AcpBackgroundSection } from "@codexly/ui/core/acp-activity";
 import type { AcpBackgroundTarget } from "@codexly/protocol";
-import type { AgentMcpServerPage, ReloadAgentMcpServersRequest } from "@codexly/protocol";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import type {
-  AgentBackgroundTerminal,
-  AgentMcpServer,
   AgentSkill,
   AgentTaskSnapshot,
   ProjectFileSearchEntry,
@@ -14,11 +11,6 @@ import type {
   ProjectOpenAppId,
   ProjectGitCommit,
 } from "@codexly/protocol";
-import {
-  ThreadMemorySection,
-  threadMemoryLabels,
-  type ThreadMemoryClient,
-} from "@codexly/ui/core/thread-memory-section";
 import { RefreshCw } from "lucide-react";
 import { lazy, Suspense, useMemo } from "react";
 import { Tabs } from "radix-ui";
@@ -32,11 +24,7 @@ import {
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
 import type { SubagentContextEntry, SubagentSelection } from "./subagent.js";
-import {
-  BackgroundTerminalSection,
-  McpServerSection,
-  SubagentSection,
-} from "./workbench-inspector-sections.js";
+import { SubagentSection } from "./workbench-inspector-sections.js";
 import { InspectorSources } from "./workbench-inspector-sources.js";
 import { PlanSection } from "./workbench-inspector-plan.js";
 import { deriveInspectorGitChangeState } from "./workbench-inspector-git-status.js";
@@ -71,11 +59,7 @@ const LazyWorkbenchInspectorChanges = lazy(async () => {
 });
 type WorkbenchInspectorProps = Readonly<{
   onCancelAcpBackground?: (target: AcpBackgroundTarget) => Promise<unknown>;
-  backgroundTerminals?: readonly AgentBackgroundTerminal[];
-  backgroundTerminalsError?: Error | null;
-  backgroundTerminalsPending?: boolean;
   contextOnly?: boolean;
-  legacyContext?: boolean;
   expandedFileTreePaths?: Set<string>;
   documents?: readonly InspectorDocument[];
   gitStatus?: ProjectGitStatus;
@@ -85,13 +69,7 @@ type WorkbenchInspectorProps = Readonly<{
   gitStatusError?: Error | null;
   gitStatusPending?: boolean;
   gitStatusRefreshing?: boolean;
-  gitClient?: CodexlyWorkbenchClient & ThreadMemoryClient;
-  mcpServers?: readonly AgentMcpServer[];
-  mcpStatusSource?: AgentMcpServerPage["statusSource"];
-  mcpObservedAt?: string | null | undefined;
-  mcpServersRetryAvailable?: boolean;
-  mcpServersRefreshing?: boolean;
-  mcpServersRetrying?: boolean;
+  gitClient?: CodexlyWorkbenchClient;
   onFileTreeExpandedChange?: (expandedPaths: Set<string>) => void;
   onClearGoal?: () => Promise<void>;
   onGoalStatusChange?: (status: "active" | "paused") => Promise<void>;
@@ -101,7 +79,6 @@ type WorkbenchInspectorProps = Readonly<{
   onOpenProjectFile?: (path: string, change?: AgentFileChange) => void;
   onReferenceProjectPath?: (entry: ProjectFileSearchEntry) => void;
   onOpenSubagent?: (selection: SubagentSelection) => void;
-  onReloadMcpServers?: (action?: ReloadAgentMcpServersRequest["action"]) => void;
   onRefreshGitStatus?: () => void;
   onRefreshProject?: () => unknown;
   onCommitChanges?: () => void;
@@ -110,7 +87,6 @@ type WorkbenchInspectorProps = Readonly<{
   onCloseDocument?: (id: string) => void;
   onOpenLoadedDiff?: (change: AgentFileChange) => void;
   onOpenCommit?: (commit: ProjectGitCommit, repository?: string) => void;
-  onTerminateBackgroundTerminal?: (terminalId: string) => Promise<void>;
   onTabChange?: (tab: WorkbenchInspectorTab) => void;
   projectName: string;
   projectId?: string;
@@ -127,18 +103,13 @@ type WorkbenchInspectorProps = Readonly<{
     Partial<Pick<AgentTaskSnapshot, "goal" | "plan" | "contextUsage">>;
   taskId?: string;
   taskStore?: TaskStore;
-  terminatingTerminalId?: string | null;
 }>;
 
 export type { WorkbenchInspectorTab } from "./workbench-inspector-tabs.js";
 
 export function WorkbenchInspector({
   onCancelAcpBackground,
-  backgroundTerminals = [],
-  backgroundTerminalsError = null,
-  backgroundTerminalsPending = false,
   contextOnly = false,
-  legacyContext = true,
   expandedFileTreePaths = emptyExpandedFileTreePaths,
   documents = [],
   gitStatus,
@@ -149,12 +120,6 @@ export function WorkbenchInspector({
   gitStatusPending = false,
   gitStatusRefreshing = false,
   gitClient,
-  mcpServers = [],
-  mcpStatusSource,
-  mcpObservedAt,
-  mcpServersRetryAvailable = true,
-  mcpServersRefreshing = false,
-  mcpServersRetrying = false,
   onFileTreeExpandedChange = () => undefined,
   onClearGoal = () => Promise.resolve(),
   onGoalStatusChange = () => Promise.resolve(),
@@ -164,7 +129,6 @@ export function WorkbenchInspector({
   onOpenProjectFile = () => undefined,
   onReferenceProjectPath = () => undefined,
   onOpenSubagent = () => undefined,
-  onReloadMcpServers = () => undefined,
   onRefreshGitStatus = () => undefined,
   onRefreshProject = () => undefined,
   onCommitChanges = () => undefined,
@@ -173,7 +137,6 @@ export function WorkbenchInspector({
   onCloseDocument = () => undefined,
   onOpenLoadedDiff = () => undefined,
   onOpenCommit = () => undefined,
-  onTerminateBackgroundTerminal = () => Promise.resolve(),
   onTabChange = () => undefined,
   projectId,
   projectName,
@@ -189,7 +152,6 @@ export function WorkbenchInspector({
   task,
   taskId,
   taskStore,
-  terminatingTerminalId = null,
 }: WorkbenchInspectorProps) {
   useTranslation("conversation");
   const staticTabs = getAvailableWorkbenchInspectorTabs(taskId, gitStatus, { contextOnly });
@@ -218,7 +180,7 @@ export function WorkbenchInspector({
   const projectRootName = projectPath.split(/[\\/]/u).filter(Boolean).at(-1) ?? projectName;
   const contextContent = (
     <div className="h-full space-y-5 overflow-y-auto p-2.5">
-      {!legacyContext && taskStore && projectId && taskId ? (
+      {taskStore && projectId && taskId ? (
         <AcpTurnOutcome
           source={taskStore}
           projectId={projectId}
@@ -226,7 +188,7 @@ export function WorkbenchInspector({
           language={i18n.language}
         />
       ) : null}
-      {!legacyContext && taskStore && projectId && taskId ? (
+      {taskStore && projectId && taskId ? (
         <AcpBackgroundSection
           key={`${projectId}:${taskId}`}
           source={taskStore}
@@ -236,47 +198,12 @@ export function WorkbenchInspector({
           {...(onCancelAcpBackground ? { onCancel: onCancelAcpBackground } : {})}
         />
       ) : null}
-      {legacyContext &&
-      activeTab === "context" &&
-      projectId !== undefined &&
-      taskId !== undefined ? (
-        <ThreadMemorySection
-          client={gitClient ?? codexlyClient}
-          projectId={projectId}
-          taskId={taskId}
-          revision={`${task?.turns.at(-1)?.id ?? ""}:${task?.turns.at(-1)?.status ?? ""}`}
-          labels={threadMemoryLabels[i18n.language.startsWith("zh") ? "zh" : "en"]}
-        />
-      ) : null}
       {task?.goal === null || task?.goal === undefined ? null : (
         <GoalSection goal={task.goal} onClear={onClearGoal} onStatusChange={onGoalStatusChange} />
       )}
       {taskStore === undefined ? null : <RuntimeWarningsSection store={taskStore} />}
-      {legacyContext &&
-      (backgroundTerminals.length > 0 ||
-        backgroundTerminalsPending ||
-        backgroundTerminalsError !== null) ? (
-        <BackgroundTerminalSection
-          error={backgroundTerminalsError}
-          isPending={backgroundTerminalsPending}
-          onTerminate={onTerminateBackgroundTerminal}
-          terminals={backgroundTerminals}
-          terminatingTerminalId={terminatingTerminalId}
-        />
-      ) : null}
       {subagents.length > 0 ? (
         <SubagentSection onOpenSubagent={onOpenSubagent} subagents={subagents} />
-      ) : null}
-      {legacyContext ? (
-        <McpServerSection
-          canRetry={mcpServersRetryAvailable}
-          isRefreshing={mcpServersRefreshing}
-          isRetrying={mcpServersRetrying}
-          onRetry={onReloadMcpServers}
-          servers={mcpServers}
-          statusSource={mcpStatusSource}
-          observedAt={mcpObservedAt}
-        />
       ) : null}
       <InspectorSources
         onOpenAttachment={onOpenTaskAttachment}

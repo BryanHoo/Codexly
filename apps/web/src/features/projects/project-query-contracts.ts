@@ -64,18 +64,12 @@ export type CodexlyRuntimeClient = Pick<
   CodexlyClient,
   "readTask" | "subscribeEvents" | "unsubscribeTask"
 >;
-export type CodexlyBackgroundTerminalClient = Pick<
-  CodexlyClient,
-  "listBackgroundTerminals" | "terminateBackgroundTerminal"
->;
 export type CodexlyCapabilitiesClient = Pick<CodexlyClient, "getCapabilities">;
 export type CodexlyModelsClient = Pick<CodexlyClient, "listModels">;
 export type CodexlyAppUpdateClient = Pick<
   CodexlyClient,
   "getAppInfo" | "getAppUpdateProgress" | "installAppUpdate"
 >;
-export type CodexlyMcpServersClient = Pick<CodexlyClient, "listMcpServers">;
-export type CodexlyMcpServersMutationClient = Pick<CodexlyClient, "retryMcpServers">;
 export type CodexlySkillsClient = Pick<CodexlyClient, "listSkills">;
 export type CodexlySettingsClient = Pick<
   CodexlyClient,
@@ -170,7 +164,6 @@ export type CodexlyWorkbenchClient = Partial<Pick<CodexlyClient, "cancelAcpBackg
   > &
   Pick<CodexlyClient, "listTaskCatalog" | "queryCompletedTasks"> &
   CodexlyReadClient &
-  CodexlyBackgroundTerminalClient &
   CodexlyGitStatusClient &
   CodexlyGitHistoryClient &
   CodexlyGitCommitReviewClient &
@@ -185,8 +178,6 @@ export type CodexlyWorkbenchClient = Partial<Pick<CodexlyClient, "cancelAcpBackg
   CodexlyCapabilitiesClient &
   CodexlyModelsClient &
   CodexlyAppUpdateClient &
-  CodexlyMcpServersClient &
-  CodexlyMcpServersMutationClient &
   CodexlySkillsClient &
   CodexlySettingsClient &
   CodexlyScheduledTaskClient &

@@ -65,7 +65,6 @@ permissions = [
   "allow-list-tasks",
   "allow-search-tasks",
   "allow-search-task-occurrences",
-  "allow-start-task",
 
   "allow-resolve-pending-request",
 

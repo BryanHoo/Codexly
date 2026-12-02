@@ -24,6 +24,7 @@ it("creates and starts a worktree task without adding or switching projects", as
   expect(invoke).toHaveBeenNthCalledWith(2, "start_worktree_task", {
     projectId: "project",
     input: { rootPath: "/repo", worktreePath: "/repo-topic" },
+    agentRuntime: "acp",
   });
 });
 
@@ -35,5 +36,5 @@ it("starts Claude worktree tasks without initializing a Codex runtime", async ()
   const input = { rootPath: "/repo", worktreePath: "/repo/.worktree/topic", engine: "claude" as const };
   await expect(client.startWorktreeTask("project", input)).resolves.toMatchObject({ task: { provider: "claude" } });
   expect(ensureRuntime).not.toHaveBeenCalled();
-  expect(invoke).toHaveBeenCalledWith("start_worktree_task", { projectId: "project", input });
+  expect(invoke).toHaveBeenCalledWith("start_worktree_task", { projectId: "project", input, agentRuntime: "acp" });
 });

@@ -21,7 +21,7 @@ void test('native file previews and terminal creation use application ownership'
 void test('worktree task creation uses the engine-independent task catalog', async () => {
   const source = await readFile(new URL('../src-tauri/src/application/worktree_task_commands.rs', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /codex_connection\(|codex::/);
-  assert.match(source, /task_workspace::start_task_for_engine/);
+  assert.match(source, /acp_task_creation::create_with_workspace/);
 });
 
 void test("scheduled tasks must not fall back to the retired vendor executor", async () => {

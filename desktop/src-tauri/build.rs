@@ -86,7 +86,6 @@ fn main() {
         "list_tasks",
         "search_tasks",
         "search_task_occurrences",
-        "start_task",
         "resolve_pending_request",
         "list_project_files",
         "search_project_files",

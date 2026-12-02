@@ -1,7 +1,4 @@
 import { SettingsDialog } from "@codexly/ui/core/settings-dialog";
-import type { AcpAuthClient } from "@codexly/ui/core/acp-auth-settings";
-import { EngineSettingsGate } from "./engine-settings-gate.js";
-import { settingsSectionEngine } from "@codexly/frontend-core/settings-navigation";
 import { SettingsSaveFeedbackProvider } from "@codexly/ui/core/settings-save-status";
 import { Search, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
@@ -22,14 +19,12 @@ import {
 
 export function SettingsPageFrame({
   agentRuntime = "legacy",
-  acpClient,
   activeSection,
   accessMode = "local",
   children,
   onBack,
   onSectionChange,
 }: Readonly<{
-  acpClient?: Partial<Pick<AcpAuthClient, "getAcpAgent">>;
   agentRuntime?: "pending" | "legacy" | "acp";
   activeSection: SettingsSectionId;
   accessMode?: "local" | "lan";
@@ -41,7 +36,6 @@ export function SettingsPageFrame({
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLElement>(null);
-  const engine = settingsSectionEngine(activeSection);
   const query = search.trim().toLocaleLowerCase();
   const matches = settingsSections
     .filter(({ id }) => id !== "global-instructions" || agentRuntime === "acp")
@@ -160,18 +154,7 @@ export function SettingsPageFrame({
                   activeSection === "acp" ? "h-full min-h-0 w-full" : "mx-auto w-full max-w-content"
                 }
               >
-                {engine ? (
-                  <EngineSettingsGate
-                    key={engine}
-                    engine={engine}
-                    runtime={agentRuntime}
-                    {...(acpClient ? { acpClient } : {})}
-                  >
-                    {children}
-                  </EngineSettingsGate>
-                ) : (
-                  children
-                )}
+                {children}
               </div>
             </main>
           </div>

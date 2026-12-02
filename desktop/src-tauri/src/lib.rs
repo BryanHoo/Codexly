@@ -49,7 +49,7 @@ use application::{
     search_commands::{search_task_occurrences, search_tasks},
     sidebar_commands::{
         add_project, list_projects, list_tasks, pin_task, remove_project, rename_project,
-        rename_task, reorder_projects, resolve_pending_request, start_task,
+        rename_task, reorder_projects, resolve_pending_request,
     },
     sidebar_directory_commands::{create_project_directory, list_project_directories},
     state::AppState,
@@ -266,7 +266,6 @@ pub fn run() {
             list_tasks,
             search_tasks,
             search_task_occurrences,
-            start_task,
             resolve_pending_request,
             list_project_files,
             search_project_files,

@@ -5,9 +5,6 @@ import {
   type CodexlyGitCommitReviewClient,
   type CodexlyGitStatusClient,
   type CodexlyFileTreeClient,
-  type CodexlyMcpServersClient,
-  mcpServersQueryOptions,
-  mcpServersReloadMutationOptions,
   projectGitHistoryInfiniteQueryOptions,
   projectGitCommitFileDiffQueryOptions,
   projectGitCommitFilesInfiniteQueryOptions,
@@ -398,61 +395,5 @@ describe("project Git queries", () => {
     expect(listProjectFiles.mock.calls[0]?.[1]).toBe(rootPath);
     expect(listProjectFiles.mock.calls[0]?.[2]).toBe("src");
     expect(listProjectFiles.mock.calls[0]?.[3]?.signal).toBeInstanceOf(AbortSignal);
-  });
-
-  it("loads readable MCP servers with a task-scoped query key", async () => {
-    const server = {
-      displayName: "Fast Context",
-      name: "fast-context",
-      status: "connected" as const,
-      toolCount: 2,
-    };
-    const listMcpServers = vi.fn<CodexlyMcpServersClient["listMcpServers"]>(() =>
-      Promise.resolve({ data: [server] }),
-    );
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const options = mcpServersQueryOptions("codexly", "task-1", { listMcpServers });
-
-    await expect(queryClient.fetchQuery(options)).resolves.toEqual({
-      data: [server],
-    });
-    expect(options.queryKey).toEqual(["projects", "codexly", "tasks", "task-1", "mcp-servers"]);
-    expect(options.refetchInterval).toBeUndefined();
-    expect(listMcpServers.mock.calls[0]?.[0]).toBe("codexly");
-    expect(listMcpServers.mock.calls[0]?.[1]).toBe("task-1");
-    expect(listMcpServers.mock.calls[0]?.[2]?.signal).toBeInstanceOf(AbortSignal);
-  });
-
-  it("reloads MCP servers through a task-scoped serialized mutation", async () => {
-    const response = {
-      data: [
-        {
-          displayName: "fast-context",
-          name: "fast-context",
-          status: "starting" as const,
-          toolCount: 0,
-        },
-      ],
-    };
-    const retryMcpServers = vi.fn(() => Promise.resolve(response));
-    const queryClient = new QueryClient();
-    const options = mcpServersReloadMutationOptions("codexly", "task-1", {
-      retryMcpServers,
-    });
-
-    await expect(
-      queryClient.getMutationCache().build(queryClient, options).execute(undefined),
-    ).resolves.toEqual(response);
-    expect(retryMcpServers).toHaveBeenCalledWith("codexly", "task-1");
-    expect(options.scope).toEqual({ id: "task-mcp:codexly:task-1" });
-  });
-
-  it("disables the MCP query when no task is selected", () => {
-    const listMcpServers = vi.fn<CodexlyMcpServersClient["listMcpServers"]>();
-    const options = mcpServersQueryOptions("codexly", undefined, { listMcpServers });
-
-    expect(options.enabled).toBe(false);
-    expect(options.queryKey).toEqual(["projects", "codexly", "tasks", null, "mcp-servers"]);
-    expect(listMcpServers).not.toHaveBeenCalled();
   });
 });

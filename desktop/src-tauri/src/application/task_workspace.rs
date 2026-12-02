@@ -1,102 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use super::error::AppError;
-use crate::{
-    domain::sidebar::AgentTaskMutationResponse,
-    infrastructure::{temporary_workspace, workspace},
-};
+use crate::infrastructure::{temporary_workspace, workspace};
 
 pub(crate) const TEMPORARY_PROJECT_ID: &str = "temporary";
-
-pub(crate) async fn start_task_for_engine(
-    app: &AppHandle,
-    project_id: String,
-    engine: &str,
-    workspace_path: Option<&Path>,
-) -> Result<AgentTaskMutationResponse, AppError> {
-    if !matches!(engine, "codex" | "claude") {
-        return Err(AppError::Claude("Unknown engine".into()));
-    }
-    use crate::infrastructure::local_catalog::{LocalCatalog, sidebar::map_task};
-    use serde_json::json;
-    // 所有任务创建入口共用项目/worktree 授权，客户端不能指定任意目录。
-    let workspace_path = if let Some(path) = workspace_path {
-        let path = path.to_str().ok_or(AppError::FilesystemRequestFailed)?;
-        Some(
-            super::workspace_commands::project_root(app, &project_id, path)
-                .await?
-                .0,
-        )
-    } else {
-        None
-    };
-    let app_data = app_data_dir(app)?;
-    let catalog = LocalCatalog::at(&app_data)?;
-    let id = format!("task-{}", uuid::Uuid::new_v4());
-    let temporary = project_id == TEMPORARY_PROJECT_ID;
-    let cwd = if temporary {
-        let staging = temporary_workspace::create(&app_data)
-            .await
-            .map_err(|_| AppError::FilesystemRequestFailed)?;
-        match temporary_workspace::bind_task(&app_data, &staging, &id).await {
-            Ok(path) => path,
-            Err(_) => {
-                let _ = temporary_workspace::remove(&app_data, &staging).await;
-                return Err(AppError::FilesystemRequestFailed);
-            }
-        }
-    } else if let Some(path) = workspace_path {
-        // 只覆盖 cwd，任务仍保存到原项目；创建时尚不启动执行引擎。
-        path
-    } else {
-        let project = catalog
-            .call("project.read", json!({"id":project_id}))
-            .await?;
-        PathBuf::from(
-            project["path"]
-                .as_str()
-                .ok_or(AppError::FilesystemRequestFailed)?,
-        )
-    };
-    let task = json!({"id":id,"projectId":if temporary {None}else{Some(&project_id)},"title":"","cwd":cwd,
-        "provider":engine,"sessionId":null,"updatedAt":jiff::Timestamp::now().as_millisecond() as f64/1000.0,"pinned":false,"archived":false,"status":"notLoaded"});
-    // 先保存应用任务，首次发送再创建执行会话；创建目录不需要模型目录或 Codex 连接。
-    if let Err(error) = catalog.call("task.put", task.clone()).await {
-        if temporary {
-            let _ = temporary_workspace::remove(&app_data, &cwd).await;
-        }
-        return Err(error.into());
-    }
-    if temporary {
-        allow_attachment_assets(app, &project_id, &id).await?;
-    }
-    Ok(AgentTaskMutationResponse {
-        task: map_task(&task)?,
-    })
-}
-
-pub(crate) async fn allow_attachment_assets(
-    app: &AppHandle,
-    project_id: &str,
-    task_id: &str,
-) -> Result<(), AppError> {
-    if let Some(root) = crate::infrastructure::temporary_task_storage::root(
-        &app_data_dir(app)?,
-        project_id,
-        task_id,
-    )
-    .await
-    .map_err(|_| AppError::FilesystemRequestFailed)?
-    {
-        // 仅开放已登记任务的附件目录，不扩大到用户选择的整个文件夹。
-        app.asset_protocol_scope()
-            .allow_directory(root.join("attachments"), true)
-            .map_err(|_| AppError::FilesystemRequestFailed)?;
-    }
-    Ok(())
-}
 
 pub(crate) async fn remove_deleted_workspace(
     app: &AppHandle,

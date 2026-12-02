@@ -182,7 +182,6 @@ export function GlobalSettingsPage<
   return (
     <SettingsPageFrame
       agentRuntime={agentRuntime}
-      acpClient={client}
       activeSection={activeSection}
       accessMode={accessMode}
       onBack={close}

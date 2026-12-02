@@ -14,7 +14,6 @@ import {
 import type {
   AddAgentQueuedSubmissionResponse,
   AddProjectResponse,
-  AgentBackgroundTerminalPage,
   AgentPromptInput,
   AgentQueuedSubmissionSnapshot,
   AgentTaskPage,
@@ -36,7 +35,6 @@ import type {
   RenameProjectResponse,
   ReorderProjectsResponse,
   MoveAgentQueuedSubmissionResponse,
-  StartAgentTaskResponse,
   StartAgentTurnResponse,
   StartAgentQueuedSubmissionResponse,
   SteerAgentTurnResponse,
@@ -45,7 +43,6 @@ import type {
   ScheduledTaskPage,
   ScheduledTaskSchedule,
   ScheduledTaskPreview,
-  TerminateAgentBackgroundTerminalResponse,
   UpdateAgentGoalRequest,
   UpdateAgentGoalResponse,
 } from "@/protocol/index.js";
@@ -203,15 +200,6 @@ export class TauriSidebarClient extends TauriTaskManagementClient {
     projectIds: readonly string[],
   ): Promise<ReorderProjectsResponse> {
     return this.call("reorder_projects", { projectIds: [...projectIds] });
-  }
-
-  public async startTask(
-    projectId: string,
-    options: Readonly<{ idempotencyKey: string }>,
-  ): Promise<StartAgentTaskResponse> {
-    const response = await this.call<StartAgentTaskResponse>("start_task", { projectId, idempotencyKey: options.idempotencyKey });
-    this.taskProjects.set(response.task.id, projectId);
-    return response;
   }
 
   public async listQueuedSubmissions(
@@ -387,23 +375,6 @@ export class TauriSidebarClient extends TauriTaskManagementClient {
     taskId: string,
   ): Promise<ClearAgentGoalResponse> {
     return this.call("clear_task_goal", { projectId, taskId });
-  }
-
-  public async listBackgroundTerminals(
-    projectId: string,
-    taskId: string,
-    _options: ReadOptions = {},
-  ): Promise<AgentBackgroundTerminalPage> {
-    return this.call("list_background_terminals", { projectId, taskId });
-  }
-
-  public async terminateBackgroundTerminal(
-    projectId: string,
-    taskId: string,
-    terminalId: string,
-    _options: MutationOptions = {},
-  ): Promise<TerminateAgentBackgroundTerminalResponse> {
-    return this.call("terminate_background_terminal", { projectId, taskId, terminalId });
   }
 
   public async compactTask(

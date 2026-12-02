@@ -5,11 +5,6 @@ export * from "./task-activity.js";
 export * from "./scheduled-task.js";
 export * from "./diagnostics.js";
 export * from "./personalization.js";
-export type {
-  CodexRuntimeAvailability,
-  CodexRuntimeAvailabilityStatus,
-  CodexRuntimeInstallProgress,
-} from "./codex-runtime.js";
 export {
   AppInfoResponseSchema,
   AppUpdateStatusSchema,

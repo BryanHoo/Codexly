@@ -26,7 +26,7 @@ describe("WorkbenchInspector temporary context", () => {
 
     expect(markup).toContain('role="tab"');
     expect(markup).toContain(i18n.t("inspector.emptyContext", { ns: "conversation" }));
-    expect(markup).not.toContain(i18n.t("inspector.terminals", { ns: "conversation" }));
+    expect(markup).not.toContain("运行中的终端");
   });
 });
 
