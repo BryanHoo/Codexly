@@ -1,11 +1,11 @@
-import type { AgentTask, AgentTaskCatalog } from "@codexly/protocol";
+import type { AgentEngine, AgentTask, AgentTaskCatalog } from "@codexly/protocol";
 import type { AgentProvider } from "./agent-provider.js";
 
 /** 完整搜索源和置顶目录共用分页规则，不把不完整结果伪装成完整目录。 */
 export async function listTaskCatalog(
   provider: Pick<AgentProvider, "listTasks">,
   scopeId: string,
-  options: Readonly<{ pinned?: true }> = {},
+  options: Readonly<{ pinned?: true; providers?: readonly AgentEngine[] }> = {},
 ): Promise<AgentTaskCatalog> {
   const tasks = new Map<string, AgentTask>();
   const cursors = new Set<string>();
@@ -14,6 +14,7 @@ export async function listTaskCatalog(
     if (cursors.size >= 1000) throw new Error("Task catalog pagination exceeds the page limit");
     const page = await provider.listTasks({
       limit: 100,
+      ...(options.providers === undefined ? {} : { providers: options.providers }),
       ...(options.pinned === true ? { pinnedOnly: true } : {}),
       ...(cursor === undefined ? {} : { cursor }),
     });

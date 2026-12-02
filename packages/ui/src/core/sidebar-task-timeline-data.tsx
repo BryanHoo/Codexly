@@ -61,7 +61,12 @@ export function useSidebarTimelineCatalog(
         ? []
         : [
             {
-              queryKey: [...query.queryKey.slice(0, 3), "timeline-recent", since],
+              queryKey: [
+                ...query.queryKey.slice(0, 3),
+                "timeline-recent",
+                since,
+                ...query.queryKey.slice(4),
+              ],
               queryFn: ({ signal }: { signal: AbortSignal }) => load({ signal, since }),
               enabled: !useFullCatalog,
             },

@@ -333,7 +333,7 @@ export function removeProjectTaskFromInfiniteData(
 async function listAllProjectTasks(
   projectId: string,
   client: Pick<NativeClient, "listTasks">,
-  options: Readonly<{ pinned?: true }>,
+  options: Readonly<{ engines?: string; pinned?: true }>,
   signal?: AbortSignal,
 ): Promise<readonly AgentTask[]> {
   const taskById = new Map<string, AgentTask>();
@@ -369,24 +369,27 @@ export function listPinnedProjectTasks(
   projectId: string,
   client: Pick<NativeClient, "listTasks">,
   signal?: AbortSignal,
+  engines?: string,
 ) {
-  return listAllProjectTasks(projectId, client, { pinned: true }, signal);
+  return listAllProjectTasks(projectId, client, { pinned: true, ...(engines === undefined ? {} : { engines }) }, signal);
 }
 
 /** 时间线仅读取任务元数据，沿用原生分页和取消信号，不加载聊天正文。 */
-export function listProjectTasksForTimeline(projectId: string, client: Pick<NativeClient, "listTasks">, signal?: AbortSignal) {
-  return listAllProjectTasks(projectId, client, {}, signal);
+export function listProjectTasksForTimeline(projectId: string, client: Pick<NativeClient, "listTasks">, signal?: AbortSignal, engines?: string) {
+  return listAllProjectTasks(projectId, client, engines === undefined ? {} : { engines }, signal);
 }
 
 export function projectPinnedTasksQueryOptions(
   projectId: string,
   client: Pick<NativeClient, "listTasks"> = nativeClient,
+  engines?: string,
 ) {
   // 注入的 client 不参与项目任务缓存身份，避免破坏既有前缀失效与直接写缓存逻辑。
   // oxlint-disable-next-line @tanstack/query/exhaustive-deps
   return queryOptions({
-    queryFn: ({ signal }) => listPinnedProjectTasks(projectId, client, signal),
-    queryKey: ["projects", projectId, "tasks", PROJECT_PINNED_TASKS_KEY] as const,
+    gcTime: 30_000,
+    queryFn: ({ signal }) => listPinnedProjectTasks(projectId, client, signal, engines),
+    queryKey: ["projects", projectId, "tasks", PROJECT_PINNED_TASKS_KEY, ...(engines === undefined ? [] : ["engines", engines])] as const,
   });
 }
 

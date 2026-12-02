@@ -7,6 +7,7 @@ export function isCatalogListQuery(key: readonly unknown[]): boolean {
     key[2] === "tasks" &&
     (key.length === 3 ||
       key[3] === "pinned" ||
+      key[3] === "sidebar-filtered" ||
       key[3] === "search-source" ||
       key[3] === "timeline-recent")
   );

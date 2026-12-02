@@ -1,11 +1,15 @@
 import { listTaskCatalog } from "@codexly/core";
-import { AgentTaskCatalogSchema, TaskCatalogQuerySchema } from "@codexly/protocol";
+import {
+  AgentTaskCatalogSchema,
+  TaskCatalogQuerySchema,
+  type AgentEngine,
+} from "@codexly/protocol";
 import type { FastifyInstance } from "fastify";
 import type { ServerRouteContext } from "./context.js";
 import { ErrorResponseSchema, ProjectParamsSchema } from "./schemas.js";
 
 export function registerTaskCatalogRoutes(app: FastifyInstance, context: ServerRouteContext) {
-  app.get<{ Params: { projectId: string }; Querystring: { pinned?: true } }>(
+  app.get<{ Params: { projectId: string }; Querystring: { engines?: string; pinned?: true } }>(
     "/v1/projects/:projectId/tasks/catalog",
     {
       schema: {
@@ -18,7 +22,11 @@ export function registerTaskCatalogRoutes(app: FastifyInstance, context: ServerR
       const project = await context.getProjectContext(request.params.projectId);
       if (project === undefined)
         return reply.code(404).send({ code: "PROJECT_NOT_FOUND", message: "Project not found" });
-      return listTaskCatalog(project.provider, project.scope.id, request.query);
+      const { engines, ...options } = request.query;
+      return listTaskCatalog(project.provider, project.scope.id, {
+        ...options,
+        ...(engines === undefined ? {} : { providers: engines.split(",") as AgentEngine[] }),
+      });
     },
   );
 }

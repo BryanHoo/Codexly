@@ -1,4 +1,8 @@
-import { AgentAttachmentKindSchema, HostFileKindSchema } from "@codexly/protocol";
+import {
+  AgentAttachmentKindSchema,
+  HostFileKindSchema,
+  TaskSearchQuerySchema,
+} from "@codexly/protocol";
 
 export const ProjectParamsSchema = {
   additionalProperties: false,
@@ -113,6 +117,7 @@ export const TaskPageQuerySchema = {
   properties: {
     archived: { const: true, type: "boolean" },
     completed: { const: true, type: "boolean" },
+    engines: TaskSearchQuerySchema.properties.engines,
     cursor: { minLength: 1, type: "string" },
     limit: { maximum: 100, minimum: 1, type: "integer" },
     pinned: { const: true, type: "boolean" },

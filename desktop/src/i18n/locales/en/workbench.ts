@@ -398,6 +398,8 @@ export const workbench = {
   archivedTasks: archivedTasksEnglish,
   sidebar: { timeline: sidebarTimelineEnglish,
     addProject: "Add project",
+    allAgents: "All Agents",
+    filterByAgent: "Filter by Agent",
     agentNavigation: "Agent navigation",
     archive: "Archive",
     archived: "Archived",

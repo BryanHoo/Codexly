@@ -1,3 +1,4 @@
+import { taskEngine, type AgentTask } from "@codexly/protocol";
 import type { Route } from "@playwright/test";
 import type { AcpAgentProfile } from "@codexly/protocol";
 import { installedAcpCodex } from "./acp-defaults.js";
@@ -236,17 +237,20 @@ export async function handleAppShellCoreRoute(
       sandboxMode: state.globalSettings.sandboxMode,
     });
     body = { task };
-  } else if (url.pathname === "/v1/temporary/tasks/catalog") {
-    body = {
-      data: state.temporaryTasks.filter(
-        (task) => url.searchParams.get("pinned") !== "true" || task.pinned,
-      ),
-    };
-  } else if (url.pathname === "/v1/temporary/tasks") {
-    const visibleTemporaryTasks =
-      url.searchParams.get("pinned") === "true"
-        ? state.temporaryTasks.filter((task) => task.pinned)
-        : state.temporaryTasks;
+  } else if (
+    url.pathname === "/v1/temporary/tasks/catalog" ||
+    url.pathname === "/v1/temporary/tasks"
+  ) {
+    const engines = url.searchParams.get("engines")?.split(",");
+    const visibleTemporaryTasks = state.temporaryTasks.filter(
+      (task) =>
+        (engines === undefined || engines.includes(taskEngine(task as AgentTask))) &&
+        (url.searchParams.get("pinned") !== "true" || task.pinned),
+    );
+    if (url.pathname.endsWith("/catalog")) {
+      await route.fulfill({ json: { data: visibleTemporaryTasks } });
+      return true;
+    }
     const pageLimit = Number(url.searchParams.get("limit") ?? "5");
     const pageOffset = Number(url.searchParams.get("cursor") ?? "0");
     const nextOffset = pageOffset + pageLimit;

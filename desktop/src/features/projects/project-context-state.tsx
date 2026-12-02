@@ -212,12 +212,14 @@ export function useCompletedTasks(projectId: string | null) {
   } as const;
 }
 
-export function usePinnedProjectTasks() {
+export function usePinnedProjectTasks(engines?: string) {
   const { client, projects } = useProjectData();
   const taskScopeIds = [TEMPORARY_TASK_SCOPE_ID, ...projects.map((project) => project.id)];
   // 各 Project 并行读取原生固定列表，单个 Project 内由 Query 顺序追踪全部 Cursor。
   const pinnedQueries = useQueries({
-    queries: taskScopeIds.map((projectId) => projectPinnedTasksQueryOptions(projectId, client)),
+    queries: (engines === "" ? [] : taskScopeIds).map((projectId) =>
+      projectPinnedTasksQueryOptions(projectId, client, engines),
+    ),
   });
 
   return {

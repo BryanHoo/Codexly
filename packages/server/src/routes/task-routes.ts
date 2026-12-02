@@ -1,3 +1,4 @@
+import type { AgentEngine } from "@codexly/protocol";
 import {
   AgentBackgroundTerminalPageSchema,
   AgentMcpServerPageSchema,
@@ -59,6 +60,7 @@ export const registerTaskRoutes: FastifyPluginCallback<ServerRouteContext> = (
       archived?: true;
       completed?: true;
       cursor?: string;
+      engines?: string;
       limit?: number;
       pinned?: true;
       searchTerm?: string;
@@ -81,6 +83,10 @@ export const registerTaskRoutes: FastifyPluginCallback<ServerRouteContext> = (
         ...(request.query.archived === true ? { archived: true as const } : {}),
         ...(request.query.completed === true ? { completed: true as const } : {}),
         ...(request.query.cursor === undefined ? {} : { cursor: request.query.cursor }),
+        // 将筛选送到目录查询，游标只反映匹配的任务。
+        ...(request.query.engines === undefined
+          ? {}
+          : { providers: request.query.engines.split(",") as AgentEngine[] }),
         ...(request.query.limit === undefined ? {} : { limit: request.query.limit }),
         ...(request.query.pinned === true ? { pinnedOnly: true as const } : {}),
         ...(request.query.searchTerm === undefined ? {} : { searchTerm: request.query.searchTerm }),

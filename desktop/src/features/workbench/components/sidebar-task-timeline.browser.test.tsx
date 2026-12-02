@@ -1,5 +1,7 @@
 import { SidebarTaskTimeline } from "@codexly/ui/core/sidebar-task-timeline";
+import { SidebarTaskAgentFilter } from "@codexly/ui/core/sidebar-task-view-toggle";
 import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
+import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import type { AcpAgentProfile, AgentEngine, AgentTask } from "@codexly/protocol";
 import { upsertSidebarTaskCatalog } from "@codexly/ui/core/sidebar-task-catalog-cache";
@@ -35,20 +37,33 @@ describe("共享侧栏任务时间线", () => {
       recentQueryFn: recent,
     }];
     function Timeline() {
-      const visibleEngines = useSidebarTaskEngines();
-      return <SidebarTaskTimeline labels={labels} queries={queries} visibleEngines={visibleEngines}
-        renderTask={(item) => <a href={`#${item.id}`}>{item.title}</a>} />;
+      const filter = useSidebarTaskEngines();
+      return (
+        <TooltipProvider>
+          <SidebarTaskAgentFilter filter={filter} labels={{ filter: "按 Agent 筛选", allAgents: "全部 Agent" }} />
+          <SidebarTaskTimeline labels={labels} queries={queries} visibleEngines={filter.visibleEngines}
+            renderTask={(item) => <a href={`#${item.id}`}>{item.title}</a>} />
+        </TooltipProvider>
+      );
     }
     const view = (engines: readonly AgentEngine[]) => (
       <QueryClientProvider client={client}>
         <SelectedEnginesContext value={engines}><Timeline /></SelectedEnginesContext>
       </QueryClientProvider>
     );
-    const screen = await render(view([engine]));
+    const screen = await render(view([engine, "codex"]));
+    const filter = screen.getByRole("button", { name: /按 Agent 筛选/u });
     const link = screen.getByRole("link", { name: task.title });
     const earlier = screen.getByRole("button", { name: /更早/u });
     await expect.element(link).toBeVisible();
     await expect.element(earlier).toHaveTextContent("更早1");
+    filter.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.getByRole("menuitemradio", { name: "Codex" }).click();
+    await expect.element(link).not.toBeInTheDocument();
+    await expect.element(earlier).not.toBeInTheDocument();
+    await filter.click();
+    await screen.getByRole("menuitemradio", { name: "antigravity" }).click();
     // 模拟共享身份缓存从已登录变为查询失败，历史任务与计数应保持可见。
     client.setQueryData(profileKey, profile);
     await expect(client.fetchQuery({
@@ -57,12 +72,14 @@ describe("共享侧栏任务时间线", () => {
     })).rejects.toThrow("Agent unavailable");
     await expect.element(link).toBeVisible();
     await expect.element(earlier).toHaveTextContent("更早1");
-    await screen.rerender(view([]));
+    await screen.rerender(view(["codex"]));
     await expect.element(link).not.toBeInTheDocument();
     await expect.element(earlier).not.toBeInTheDocument();
-    await screen.rerender(view([engine]));
+    await screen.rerender(view([engine, "codex"]));
     await expect.element(link).toBeVisible();
     await expect.element(earlier).toHaveTextContent("更早1");
+    await filter.click();
+    await expect.element(screen.getByRole("menuitemradio", { name: "全部 Agent" })).toHaveAttribute("aria-checked", "true");
     expect(recent).toHaveBeenCalledOnce();
     client.clear();
   });

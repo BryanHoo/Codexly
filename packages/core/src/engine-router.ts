@@ -159,6 +159,7 @@ export class EngineProjectRouter implements AgentProvider {
       projectId: this.scope.kind === "temporary" ? null : this.scope.id,
       ...(input.archived ? { archived: true } : {}),
       ...(input.completed ? { completed: true } : {}),
+      ...(input.providers === undefined ? {} : { providers: input.providers }),
       ...(input.pinnedOnly ? { pinned: true } : {}),
       ...(input.cursor ? { cursor: input.cursor } : {}),
       ...(input.limit ? { limit: input.limit } : {}),

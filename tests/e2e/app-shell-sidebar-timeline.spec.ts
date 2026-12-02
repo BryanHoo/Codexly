@@ -1,7 +1,8 @@
+import { taskEngine, type AgentTask } from "@codexly/protocol";
 import { expect, tasks, test } from "./fixtures/app-shell.js";
 import { installedAcpCodex } from "./fixtures/acp-defaults.js";
 
-test("左栏只按 Agent 启用设置显示历史 @cross-browser", async ({ page }) => {
+test("左栏按启用的 Agent 筛选项目任务与时间线 @cross-browser", async ({ page }) => {
   const engine = "acp-antigravity-acp";
   let enabled = true;
   let connection: "signed-out" | "unavailable" | "connected" = "signed-out";
@@ -34,20 +35,27 @@ test("左栏只按 Agent 启用设置显示历史 @cross-browser", async ({ page
   const [pinnedTask, projectTask] = tasks;
   if (!pinnedTask || !projectTask) throw new Error("Missing sidebar task fixtures");
   const availableTask = { ...projectTask, updatedAt: new Date().toISOString() };
-  const acpTask = { ...pinnedTask, engine, updatedAt: new Date().toISOString() };
+  const acpTask: AgentTask = { ...pinnedTask, engine, updatedAt: new Date().toISOString() };
   const olderAcpTask = { ...acpTask, id: "older-acp", updatedAt: "2025-01-01T00:00:00Z" };
-  await page.route("**/v1/projects/*/tasks?*", (route) =>
-    route.fulfill({
+  const fixtures = [acpTask, availableTask, olderAcpTask];
+  const readPage = (url: URL, items: readonly AgentTask[]) => {
+    const engines = url.searchParams.get("engines")?.split(",");
+    return items.filter((task) => engines === undefined || engines.includes(taskEngine(task)));
+  };
+  await page.route("**/v1/projects/*/tasks?*", (route) => {
+    const url = new URL(route.request().url());
+    return route.fulfill({
       json: {
-        data: new URL(route.request().url()).pathname.includes("/codexly/")
-          ? [acpTask, availableTask, olderAcpTask]
-          : [],
+        data: readPage(
+          url,
+          fixtures.filter((task) => task.projectId === url.pathname.split("/")[3]),
+        ),
         nextCursor: null,
       },
-    }),
-  );
+    });
+  });
   await page.route("**/v1/projects/codexly/tasks/catalog?*", (route) =>
-    route.fulfill({ json: { data: [acpTask] } }),
+    route.fulfill({ json: { data: readPage(new URL(route.request().url()), [acpTask]) } }),
   );
   await page.goto("/p/codexly");
   const sidebar = page.getByRole("complementary", { name: "项目侧栏" });
@@ -60,7 +68,20 @@ test("左栏只按 Agent 启用设置显示历史 @cross-browser", async ({ page
   await expect(projectHistory.getByRole("link", { name: availableTask.title })).toBeVisible();
   await expect(taskLink(projectHistory).first()).toBeVisible();
   await expect(taskLink(pinned)).toBeVisible();
-  await sidebar.getByRole("button", { name: "切换为时间线", exact: true }).click();
+  const timelineToggle = sidebar.getByRole("button", { name: "切换为时间线", exact: true });
+  await expect(timelineToggle).toHaveCSS("opacity", "1");
+  const filter = sidebar.getByRole("button", { name: /按 Agent 筛选/u });
+  await filter.click();
+  await page.getByRole("menuitemradio", { name: /Antigravity/iu }).click();
+  await expect(taskLink(projectHistory).first()).toBeVisible();
+  await expect(projectHistory.getByRole("link", { name: availableTask.title })).toHaveCount(0);
+  await timelineToggle.click();
+  await expect(taskLink(timeline)).toBeVisible();
+  await expect(timeline.getByRole("link", { name: new RegExp(availableTask.title) })).toHaveCount(
+    0,
+  );
+  await filter.click();
+  await page.getByRole("menuitemradio", { name: "全部 Agent" }).click();
   await expect(timeline.getByRole("link", { name: new RegExp(availableTask.title) })).toBeVisible();
   await expect(taskLink(timeline)).toBeVisible();
   await expect(timeline.getByRole("button", { name: /更早/u })).toBeVisible();
@@ -87,10 +108,78 @@ test("左栏只按 Agent 启用设置显示历史 @cross-browser", async ({ page
   await expect(projectHistory.getByRole("link", { name: availableTask.title })).toBeVisible();
   await expect(taskLink(projectHistory)).toHaveCount(0);
   await expect(taskLink(pinned)).toHaveCount(0);
+  await filter.click();
+  await expect(page.getByRole("menuitemradio", { name: /Antigravity/iu })).toHaveCount(0);
+  await expect(page.getByRole("menuitemradio", { name: "Codex" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await sidebar.getByRole("button", { name: "切换为时间线", exact: true }).click();
   await expect(timeline.getByRole("link", { name: new RegExp(availableTask.title) })).toBeVisible();
   await expect(taskLink(timeline)).toHaveCount(0);
   await expect(timeline.getByRole("button", { name: /更早/u })).toHaveCount(0);
+});
+
+test("按 Agent 分页时，空项目隐藏显示更多，非空项目先显示五条", async ({ page }) => {
+  const engine = "acp-antigravity-acp";
+  await page.route(/\/v1\/acp\/registry(?:\?.*)?$/u, (route) =>
+    route.fulfill({ json: { agents: [installedAcpCodex, { ...installedAcpCodex, engine }] } }),
+  );
+  const now = new Date().toISOString();
+  const matching: AgentTask[] = Array.from({ length: 6 }, (_, index) => ({
+    id: `filtered-${String(index)}`,
+    projectId: "codexly",
+    engine,
+    pinned: false,
+    title: `匹配任务 ${String(index + 1)}`,
+    updatedAt: now,
+  }));
+  const others: AgentTask[] = Array.from({ length: 6 }, (_, index) => ({
+    id: `other-${String(index)}`,
+    projectId: "superwork",
+    engine: "codex",
+    pinned: false,
+    title: `其他任务 ${String(index + 1)}`,
+    updatedAt: now,
+  }));
+  await page.route("**/v1/projects/*/tasks?*", (route) => {
+    const url = new URL(route.request().url());
+    const engines = url.searchParams.get("engines")?.split(",");
+    const offset = Number(url.searchParams.get("cursor") ?? "0");
+    const limit = Number(url.searchParams.get("limit") ?? "5");
+    const data = [...matching, ...others].filter(
+      (task) =>
+        task.projectId === url.pathname.split("/")[3] &&
+        (engines === undefined || engines.includes(taskEngine(task))),
+    );
+    return route.fulfill({
+      json: {
+        data: data.slice(offset, offset + limit),
+        nextCursor: offset + limit < data.length ? String(offset + limit) : null,
+      },
+    });
+  });
+  await page.goto("/p/codexly");
+  const history = page.getByTestId("project-tree-scroll");
+  await history.getByRole("button", { name: "切换项目 superwork", exact: true }).click();
+  await expect(history.getByRole("button", { name: "显示更多", exact: true })).toHaveCount(2);
+  await page.getByRole("button", { name: "按 Agent 筛选", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "antigravity", exact: true }).click();
+  await expect(history.getByText("暂无任务", { exact: true })).toBeVisible();
+  await expect(history.getByRole("link", { name: /其他任务/u })).toHaveCount(0);
+  await expect(history.getByRole("link", { name: /匹配任务/u })).toHaveCount(5);
+  const more = history.getByRole("button", { name: "显示更多", exact: true });
+  await expect(more).toHaveCount(1);
+  const next = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return (
+      url.pathname === "/v1/projects/codexly/tasks" &&
+      url.searchParams.get("engines") === engine &&
+      url.searchParams.get("cursor") === "5"
+    );
+  });
+  await more.click();
+  await next;
+  await expect(history.getByRole("link", { name: /匹配任务/u })).toHaveCount(6);
+  await expect(more).toHaveCount(0);
 });
 
 test("左栏保留其他项目的任务并隐藏加载失败提示", async ({ page }) => {
@@ -205,18 +294,29 @@ test("时间线复用置顶与归档操作并立即更新列表", async ({ page 
   await expect(timeline.getByRole("link", { name: new RegExp(title) })).toHaveCount(0);
 });
 
-test("移动端切换时间线后导航任务自动收起侧栏", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/p/codexly");
-  await page.getByRole("button", { name: "展开项目侧栏", exact: true }).click();
-  const sidebar = page.getByRole("complementary", { name: "项目侧栏" });
-  await sidebar.getByRole("button", { name: "切换为时间线", exact: true }).click();
-  const toggle = sidebar.getByRole("button", { name: "切换为项目分组", exact: true });
-  await expect(toggle).toBeVisible();
-  const bounds = await toggle.boundingBox();
-  expect((bounds?.x ?? 391) + (bounds?.width ?? 0)).toBeLessThanOrEqual(390);
-  await sidebar.getByTestId("sidebar-task-timeline").getByRole("button", { name: /更早/ }).click();
-  await sidebar.getByTestId("sidebar-task-timeline").getByRole("link").first().click();
-  await expect(sidebar).not.toBeVisible();
-  await expect(page).toHaveURL(/\/p\/[^/]+\/t\/[^/]+$/u);
+test.describe("移动端侧栏", () => {
+  test.use({ hasTouch: true });
+
+  test("移动端筛选并切换时间线后，导航任务自动收起侧栏", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/p/codexly");
+    await page.getByRole("button", { name: "展开项目侧栏", exact: true }).click();
+    const sidebar = page.getByRole("complementary", { name: "项目侧栏" });
+    await sidebar.getByRole("button", { name: "按 Agent 筛选", exact: true }).tap();
+    await expect(page.getByRole("menuitemradio", { name: "全部 Agent" })).toBeVisible();
+    await page.getByRole("menuitemradio", { name: "Codex", exact: true }).tap();
+    await expect(sidebar.getByRole("button", { name: "按 Agent 筛选 · Codex" })).toBeVisible();
+    await sidebar.getByRole("button", { name: "切换为时间线", exact: true }).click();
+    const toggle = sidebar.getByRole("button", { name: "切换为项目分组", exact: true });
+    await expect(toggle).toBeVisible();
+    const bounds = await toggle.boundingBox();
+    expect((bounds?.x ?? 391) + (bounds?.width ?? 0)).toBeLessThanOrEqual(390);
+    await sidebar
+      .getByTestId("sidebar-task-timeline")
+      .getByRole("button", { name: /更早/ })
+      .click();
+    await sidebar.getByTestId("sidebar-task-timeline").getByRole("link").first().click();
+    await expect(sidebar).not.toBeVisible();
+    await expect(page).toHaveURL(/\/p\/[^/]+\/t\/[^/]+$/u);
+  });
 });

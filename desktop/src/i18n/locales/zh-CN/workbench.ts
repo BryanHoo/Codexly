@@ -394,6 +394,8 @@ export const workbench = {
   sidebar: {
     timeline: sidebarTimelineChinese,
     addProject: "添加项目",
+    allAgents: "全部 Agent",
+    filterByAgent: "按 Agent 筛选",
     agentNavigation: "Agent 导航",
     archive: "归档",
     archived: "已归档",

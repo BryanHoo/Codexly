@@ -94,6 +94,7 @@ export type AgentAttachmentUploadInput = Readonly<{
 }>;
 
 export type ListTasksOptions = Readonly<{
+  engines?: string;
   archived?: true;
   completed?: true;
   cursor?: string;

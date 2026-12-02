@@ -1,8 +1,9 @@
 import { Type, type Static } from "@sinclair/typebox";
+import { TaskSearchQuerySchema } from "./global-search.js";
 import { AgentTaskSchema } from "./agent-attachments.js";
 
 export const TaskCatalogQuerySchema = Type.Object(
-  { pinned: Type.Optional(Type.Literal(true)) },
+  { engines: TaskSearchQuerySchema.properties.engines, pinned: Type.Optional(Type.Literal(true)) },
   { additionalProperties: false },
 );
 export const AgentTaskCatalogSchema = Type.Object(

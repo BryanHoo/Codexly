@@ -3,12 +3,7 @@ import { useSplitWorkspaceActions } from "@codexly/ui/core/split-workspace";
 import { hasKeyboardBlockingDialog } from "@codexly/ui/core/keyboard-dialog-guard";
 import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigation";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  taskEngine,
-  TEMPORARY_TASK_SCOPE_ID,
-  type AgentTask,
-  type Project,
-} from "@codexly/protocol";
+import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -84,7 +79,6 @@ export function ProjectSidebar({
     reorderProjects,
     removeProject,
     renameProject,
-    setExpandedProjectTaskIds,
   } = useProjectActions();
   const { isProjectActionPending, isProjectOrderPending, isProjectAddPending, taskActivity } =
     useProjectActivity();
@@ -127,18 +121,10 @@ export function ProjectSidebar({
   });
   const normalizedQuery = "";
   const taskSearch = { error: null, isPending: false };
-  const pinnedTaskQuery = usePinnedProjectTasks();
-  const visibleEngines = useSidebarTaskEngines();
-  // 在分组和固定任务截取前过滤，保留查询缓存和原始任务分页。
-  const tasksByProjectId = useMemo(
-    () => groupTasksByProjectId(tasks.filter((task) => visibleEngines.has(taskEngine(task)))),
-    [tasks, visibleEngines],
-  );
-  const pinnedTasks = useMemo(
-    () =>
-      getPinnedTasks(pinnedTaskQuery.tasks.filter((task) => visibleEngines.has(taskEngine(task)))),
-    [pinnedTaskQuery.tasks, visibleEngines],
-  );
+  const agentFilter = useSidebarTaskEngines();
+  const pinnedTaskQuery = usePinnedProjectTasks(agentFilter.enginesQuery);
+  const tasksByProjectId = useMemo(() => groupTasksByProjectId(tasks), [tasks]);
+  const pinnedTasks = useMemo(() => getPinnedTasks(pinnedTaskQuery.tasks), [pinnedTaskQuery.tasks]);
   const taskActionPending =
     pinMutation.isPending ||
     renameMutation.isPending ||
@@ -194,10 +180,6 @@ export function ProjectSidebar({
       setExpandedProjects(nextExpandedProjectIds);
     }
   }, [projects]);
-  useEffect(() => {
-    // 任务列表请求跟随可见文件夹；当前路由 Project 由 ProjectProvider 单独保持激活。
-    setExpandedProjectTaskIds(expandedProjects);
-  }, [expandedProjects, setExpandedProjectTaskIds]);
 
   useEffect(() => {
     const openSearch = (event: KeyboardEvent) => {
@@ -415,7 +397,8 @@ export function ProjectSidebar({
         {...(taskId === undefined ? {} : { taskId })}
         taskSearch={taskSearch}
         tasksByProjectId={tasksByProjectId}
-        visibleEngines={visibleEngines}
+        agentFilter={agentFilter}
+        taskPageClient={client}
         toggleProject={toggleProject}
       />
 

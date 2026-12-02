@@ -1,4 +1,3 @@
-import { taskEngine } from "@codexly/protocol";
 import { useSidebarTaskEngines } from "@codexly/ui/core/sidebar-task-visibility";
 import { useSplitWorkspaceActions } from "@codexly/ui/core/split-workspace";
 import { useSidebarDraftNavigation } from "@codexly/ui/core/split-draft-navigation";
@@ -103,7 +102,6 @@ export function ProjectSidebar({
     reorderProjects,
     removeProject,
     renameProject,
-    setExpandedProjectTaskIds,
   } = useProjectActions();
   const { isProjectActionPending, isProjectOrderPending, isProjectAddPending, taskActivity } =
     useProjectActivity();
@@ -145,16 +143,15 @@ export function ProjectSidebar({
   });
   const normalizedQuery = "";
   const taskSearch = { error: null, isPending: false };
-  const pinnedTaskQuery = usePinnedProjectTasks();
-  const visibleEngines = useSidebarTaskEngines();
-  // 在分组和固定任务截取前过滤，保留查询缓存和原始任务分页。
+  const agentFilter = useSidebarTaskEngines();
+  const pinnedTaskQuery = usePinnedProjectTasks(agentFilter.enginesQuery);
   const tasksByProjectId = useMemo(
-    () => groupTasksByProjectId(tasks.filter((task) => visibleEngines.has(taskEngine(task)))),
-    [tasks, visibleEngines],
+    () => groupTasksByProjectId(tasks),
+    [tasks],
   );
   const pinnedTasks = useMemo(
-    () => getPinnedTasks(pinnedTaskQuery.tasks.filter((task) => visibleEngines.has(taskEngine(task)))),
-    [pinnedTaskQuery.tasks, visibleEngines],
+    () => getPinnedTasks(pinnedTaskQuery.tasks),
+    [pinnedTaskQuery.tasks],
   );
   const taskActionPending =
     pinMutation.isPending ||
@@ -213,10 +210,7 @@ export function ProjectSidebar({
       setExpandedProjects(nextExpandedProjectIds);
     }
   }, [projects]);
-  useEffect(() => {
-    // 任务列表请求跟随可见文件夹；当前路由 Project 由 ProjectProvider 单独保持激活。
-    setExpandedProjectTaskIds(expandedProjects);
-  }, [expandedProjects, setExpandedProjectTaskIds]);
+
   const updateExpandedProjects = useCallback(
     (update: (current: ReadonlySet<string>) => ReadonlySet<string>) => {
       const nextExpandedProjectIds = update(expandedProjectsRef.current);
@@ -414,7 +408,8 @@ export function ProjectSidebar({
         {...(taskId === undefined ? {} : { taskId })}
         taskSearch={taskSearch}
         tasksByProjectId={tasksByProjectId}
-        visibleEngines={visibleEngines}
+        agentFilter={agentFilter}
+        taskPageClient={client}
         toggleProject={toggleProject}
       />
 

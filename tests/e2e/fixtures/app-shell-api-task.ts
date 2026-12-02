@@ -1,3 +1,4 @@
+import { taskEngine, type AgentTask } from "@codexly/protocol";
 import type { Route } from "@playwright/test";
 import { taskSnapshot, taskSnapshotResponse } from "./app-shell-data.js";
 import { isRequestRecord, parseRequestRecord } from "./app-shell-request.js";
@@ -216,19 +217,24 @@ export async function handleAppShellTaskRoute(
   } else if (url.pathname.endsWith("/background-terminals")) {
     body = { data: [], nextCursor: null };
   } else if (url.pathname.startsWith("/v1/projects/") && url.pathname.endsWith("/tasks/catalog")) {
+    const engines = url.searchParams.get("engines")?.split(",");
     const projectId = url.pathname.split("/")[3];
     body = {
       data: state.routedTasks.filter(
         (task) =>
           task.projectId === projectId &&
+          (engines === undefined || engines.includes(taskEngine(task as AgentTask))) &&
           (url.searchParams.get("pinned") !== "true" || task.pinned),
       ),
     };
   } else if (url.pathname.startsWith("/v1/projects/") && url.pathname.endsWith("/tasks")) {
+    const engines = url.searchParams.get("engines")?.split(",");
     const projectId = url.pathname.split("/")[3];
     const projectTasks = state.routedTasks.filter(
       (task) =>
-        task.projectId === projectId && (url.searchParams.get("pinned") !== "true" || task.pinned),
+        task.projectId === projectId &&
+        (engines === undefined || engines.includes(taskEngine(task as AgentTask))) &&
+        (url.searchParams.get("pinned") !== "true" || task.pinned),
     );
     const pageLimit = Number(url.searchParams.get("limit") ?? "5");
     const pageOffset = Number(url.searchParams.get("cursor") ?? "0");

@@ -29,6 +29,7 @@ describe("TauriSidebarClient", () => {
     await client.listTasks("project-a", {
       archived: true,
       cursor: "cursor-a",
+      engines: "codex,acp-antigravity-acp",
       limit: 20,
       pinned: true,
       searchTerm: "fix",
@@ -45,6 +46,7 @@ describe("TauriSidebarClient", () => {
         limit: 20,
         pinned: true,
         projectId: "project-a",
+        providers: ["codex", "acp-antigravity-acp"],
         searchTerm: "fix",
       },
     });

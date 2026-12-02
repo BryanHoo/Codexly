@@ -103,6 +103,7 @@ pub struct ListTasksInput {
     pub limit: Option<u32>,
     pub pinned: Option<bool>,
     pub project_id: String,
+    pub providers: Option<Vec<String>>,
     pub search_term: Option<String>,
 }
 

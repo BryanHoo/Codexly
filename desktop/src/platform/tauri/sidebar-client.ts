@@ -134,6 +134,7 @@ export class TauriSidebarClient extends TauriTaskManagementClient {
         ...(options.archived === true ? { archived: true } : {}),
         ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
         ...(options.limit === undefined ? {} : { limit: options.limit }),
+        ...(options.engines === undefined ? {} : { providers: options.engines.split(",") }),
         ...(options.pinned === true ? { pinned: true } : {}),
         projectId,
         ...(options.searchTerm === undefined ? {} : { searchTerm: options.searchTerm }),

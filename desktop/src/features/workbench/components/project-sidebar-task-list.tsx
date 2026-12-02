@@ -1,11 +1,12 @@
+import { SidebarFilteredTaskPages, type SidebarTaskPageClient } from "@codexly/ui/core/sidebar-filtered-task-pages";
+import type { SidebarTaskEngineFilter } from "@codexly/ui/core/sidebar-task-visibility";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { SidebarTaskPagination } from "@codexly/ui/core/sidebar-task-pagination";
-import { SidebarTaskViewHeader, useSidebarTaskView } from "@codexly/ui/core/sidebar-task-view-toggle";
+import { SidebarTaskAgentFilter, SidebarTaskViewHeader, useSidebarTaskView } from "@codexly/ui/core/sidebar-task-view-toggle";
 import { getSidebarActiveTasks } from "@codexly/frontend-core/sidebar-task-shortcuts";
 import { SidebarTaskShortcuts } from "@codexly/ui/core/sidebar-task-shortcuts";
 import { getProjectTaskStatuses } from "@codexly/frontend-core/project-task-status";
 import { ProjectStatusIndicator } from "@codexly/ui/core/project-status-indicator";
-import type { AgentEngine } from "@codexly/protocol";
 import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@/protocol/index.js";
 import { Folder, Plus } from "lucide-react";
 import { lazy, Suspense, useMemo, useState, type Dispatch, type SetStateAction } from "react";
@@ -68,7 +69,8 @@ type ProjectSidebarTaskListProps = Readonly<{
   taskId?: string;
   taskSearch: Readonly<{ error: Error | null; isPending: boolean }>;
   tasksByProjectId: ReadonlyMap<string, readonly AgentTask[]>;
-  visibleEngines?: ReadonlySet<AgentEngine>;
+  agentFilter?: SidebarTaskEngineFilter;
+  taskPageClient?: SidebarTaskPageClient;
   toggleProject: (projectId: string) => void;
 }>;
 
@@ -104,7 +106,8 @@ export function ProjectSidebarTaskList({
   taskId,
   taskSearch,
   tasksByProjectId,
-  visibleEngines,
+  agentFilter,
+  taskPageClient,
   toggleProject,
 }: ProjectSidebarTaskListProps) {
   const { t } = useTranslation("workbench");
@@ -137,17 +140,63 @@ export function ProjectSidebarTaskList({
       {...(showProjectName ? { projectName: projectNameFor(task.projectId) } : {})} task={task} />;
   };
   const projectStatuses = useMemo(() => getProjectTaskStatuses(taskActivity), [taskActivity]);
-  const temporaryTasks = tasksByProjectId.get(TEMPORARY_TASK_SCOPE_ID) ?? EMPTY_PROJECT_TASKS;
-  const temporaryTaskState = projectTaskStates.get(TEMPORARY_TASK_SCOPE_ID);
-  const showAllTemporaryTasks = expandedTaskProjects.has(TEMPORARY_TASK_SCOPE_ID);
-  const temporaryTaskPreview = getProjectTaskPreview(temporaryTasks, showAllTemporaryTasks);
-  const canLoadMore = normalizedQuery.length === 0;
+  const engines = agentFilter?.enginesQuery;
   const paginationLabels = {
     more: t("sidebar.expand"),
     less: t("sidebar.collapse"),
     loading: t("sidebar.expandLoading"),
     retry: t("sidebar.expandRetry"),
   };
+  const renderTaskBranch = (scopeId: string) => {
+    const showAll = expandedTaskProjects.has(scopeId);
+    const renderPage = (
+      tasks: readonly AgentTask[],
+      page: ProjectTaskListState | undefined,
+      fetchNextPage: (scopeId: string) => Promise<void>,
+    ) => {
+      const preview = getProjectTaskPreview(tasks, showAll);
+      const emptyLabel = normalizedQuery.length > 0
+        ? "sidebar.noMatchingTasks"
+        : scopeId === TEMPORARY_TASK_SCOPE_ID ? "sidebar.noTemporaryTasks" : "sidebar.noTasks";
+
+      return (
+        <>
+          {preview.tasks.map((task) => renderTask(task))}
+          {page?.isPending === true ? (
+            <p className="px-2 py-1.5 text-meta text-subtle-foreground">{t("sidebar.taskLoading")}</p>
+          ) : null}
+          <SidebarTaskPagination
+            expanded={showAll}
+            fetchNextPage={fetchNextPage}
+            hasExtraTasks={tasks.length > PROJECT_TASK_PREVIEW_LIMIT}
+            hasNextPage={normalizedQuery.length === 0 && page?.hasNextPage === true}
+            labels={paginationLabels}
+            page={page}
+            scopeId={scopeId}
+            setExpandedScopes={setExpandedTaskProjects}
+          />
+          {tasks.length === 0 &&
+          page?.isPending !== true &&
+          page?.error == null &&
+          (normalizedQuery.length === 0 || (!taskSearch.isPending && taskSearch.error === null)) ? (
+            <p className="px-2 py-1.5 text-meta text-subtle-foreground">{t(emptyLabel)}</p>
+          ) : null}
+        </>
+      );
+    };
+
+    // 项目与临时聊天共用服务端筛选分页，只在分支展开时读取。
+    return taskPageClient !== undefined && engines !== undefined ? (
+      <SidebarFilteredTaskPages client={taskPageClient} engines={engines} scopeId={scopeId}>
+        {({ tasks, page, fetchNextPage }) => renderPage(tasks, page, fetchNextPage)}
+      </SidebarFilteredTaskPages>
+    ) : renderPage(
+      tasksByProjectId.get(scopeId) ?? EMPTY_PROJECT_TASKS,
+      projectTaskStates.get(scopeId),
+      fetchNextProjectTaskPage,
+    );
+  };
+
   return (
     <>
       {/* 限制项目区的固有宽度，长 Task 标题不能把右侧操作按钮推出 Sidebar。 */}
@@ -173,6 +222,20 @@ export function ProjectSidebarTaskList({
           <SidebarTaskViewHeader title={taskView === "timeline" ? t("sidebar.timeline.title") : t("sidebar.projects")}
             view={taskView} onChange={setTaskView}
             labels={{ timeline: t("sidebar.timeline.showTimeline"), projects: t("sidebar.timeline.showProjects") }}>
+            {agentFilter === undefined ? null : (
+              <SidebarTaskAgentFilter
+                filter={{
+                  ...agentFilter,
+                  setSelectedEngine: (engine) => {
+                    if (engine !== agentFilter.selectedEngine) {
+                      setExpandedTaskProjects((current) => current.size ? new Set() : current);
+                      agentFilter.setSelectedEngine(engine);
+                    }
+                  },
+                }}
+                labels={{ filter: t("sidebar.filterByAgent"), allAgents: t("sidebar.allAgents") }}
+              />
+            )}
             <ProjectPickerButton disabled={isProjectAddPending} onOpen={onOpenProjectPicker} />
           </SidebarTaskViewHeader>
 
@@ -193,7 +256,7 @@ export function ProjectSidebarTaskList({
 
           {taskView === "timeline" ? <Suspense fallback={<p className="px-2 py-1.5 text-meta text-subtle-foreground">{t("sidebar.taskLoading")}</p>}>
               <ProjectSidebarTimeline
-                visibleEngines={visibleEngines}
+                engines={engines}
                 storage={preferenceStorage}
                 renderTask={task => renderTask(task, true)}
               />
@@ -217,47 +280,12 @@ export function ProjectSidebarTaskList({
               />
               {temporaryTasksExpanded ? (
                 <div className="min-w-0 space-y-0.5 pl-5" id="temporary-tasks-content">
-                  {temporaryTaskPreview.tasks.map(task => renderTask(task))}
-                  {temporaryTaskState?.isPending === true ? (
-                    <p className="px-2 py-1.5 text-meta text-subtle-foreground">
-                      {t("sidebar.taskLoading")}
-                    </p>
-                  ) : null}
-                  <SidebarTaskPagination
-                    expanded={showAllTemporaryTasks}
-                    fetchNextPage={fetchNextProjectTaskPage}
-                    hasExtraTasks={temporaryTasks.length > PROJECT_TASK_PREVIEW_LIMIT}
-                    hasNextPage={canLoadMore && temporaryTaskState?.hasNextPage === true}
-                    labels={paginationLabels}
-                    page={temporaryTaskState}
-                    scopeId={TEMPORARY_TASK_SCOPE_ID}
-                    setExpandedScopes={setExpandedTaskProjects}
-                  />
-                  {temporaryTasks.length === 0 &&
-                  normalizedQuery.length === 0 &&
-                    temporaryTaskState?.isPending !== true &&
-                    temporaryTaskState?.error == null ? (
-                    <p className="px-2 py-1.5 text-meta text-subtle-foreground">
-                      {t("sidebar.noTemporaryTasks")}
-                    </p>
-                  ) : null}
-                  {temporaryTasks.length === 0 &&
-                  normalizedQuery.length > 0 &&
-                  !taskSearch.isPending &&
-                  taskSearch.error === null ? (
-                    <p className="px-2 py-1.5 text-meta text-subtle-foreground">
-                      {t("sidebar.noMatchingTasks")}
-                    </p>
-                  ) : null}
+                  {renderTaskBranch(TEMPORARY_TASK_SCOPE_ID)}
                 </div>
               ) : null}
             </section>
             {orderedProjects.map((project) => {
-              const projectTasks = tasksByProjectId.get(project.id) ?? EMPTY_PROJECT_TASKS;
               const expanded = expandedProjects.has(project.id);
-              const showAllTasks = expandedTaskProjects.has(project.id);
-              const taskPreview = getProjectTaskPreview(projectTasks, showAllTasks);
-              const projectTaskState = projectTaskStates.get(project.id);
 
               return (
                 <div
@@ -331,39 +359,7 @@ export function ProjectSidebarTaskList({
 
                   {expanded ? (
                     <div className="mt-0.5 min-w-0 space-y-0.5 pl-5">
-                      {taskPreview.tasks.map(task => renderTask(task))}
-                      {/* 只在所属文件夹内反馈加载，避免请求状态改变整棵目录树的位置。 */}
-                      {projectTaskState?.isPending === true ? (
-                        <p className="px-2 py-1.5 text-meta text-subtle-foreground">
-                          {t("sidebar.taskLoading")}
-                        </p>
-                      ) : null}
-                      <SidebarTaskPagination
-                        expanded={showAllTasks}
-                        fetchNextPage={fetchNextProjectTaskPage}
-                        hasExtraTasks={projectTasks.length > PROJECT_TASK_PREVIEW_LIMIT}
-                        hasNextPage={canLoadMore && projectTaskState?.hasNextPage === true}
-                        labels={paginationLabels}
-                        page={projectTaskState}
-                        scopeId={project.id}
-                        setExpandedScopes={setExpandedTaskProjects}
-                      />
-                      {projectTasks.length === 0 &&
-                      normalizedQuery.length === 0 &&
-                        projectTaskState?.isPending !== true &&
-                        projectTaskState?.error == null ? (
-                        <p className="px-2 py-1.5 text-meta text-subtle-foreground">
-                          {t("sidebar.noTasks")}
-                        </p>
-                      ) : null}
-                      {projectTasks.length === 0 &&
-                      normalizedQuery.length > 0 &&
-                      !taskSearch.isPending &&
-                      taskSearch.error === null ? (
-                        <p className="px-2 py-1.5 text-meta text-subtle-foreground">
-                          {t("sidebar.noMatchingTasks")}
-                        </p>
-                      ) : null}
+                      {renderTaskBranch(project.id)}
                     </div>
                   ) : null}
                 </div>

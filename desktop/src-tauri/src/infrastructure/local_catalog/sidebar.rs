@@ -61,7 +61,19 @@ impl LocalCatalog {
         } else {
             Some(input.project_id)
         };
-        let page=self.call("task.list",json!({"projectId":project,"archived":input.archived,"cursor":input.cursor,"limit":input.limit,"pinned":input.pinned,"searchTerm":input.search_term})).await?;
+        let mut query = json!({
+            "projectId": project,
+            "archived": input.archived,
+            "cursor": input.cursor,
+            "limit": input.limit,
+            "pinned": input.pinned,
+            "searchTerm": input.search_term,
+        });
+        // 复用目录的 SQL 过滤，让游标只指向同一组 Agent 的任务。
+        if let Some(providers) = input.providers {
+            query["providers"] = json!(providers);
+        }
+        let page = self.call("task.list", query).await?;
         Ok(AgentTaskPage {
             data: page["data"]
                 .as_array()

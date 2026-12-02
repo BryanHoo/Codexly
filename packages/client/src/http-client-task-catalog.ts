@@ -63,7 +63,7 @@ export class TaskCatalogHttpClient extends TaskGoalHttpClient {
   }
   public listTaskCatalog(
     projectId: string,
-    input: Readonly<{ pinned?: true }> = {},
+    input: Readonly<{ engines?: string; pinned?: true }> = {},
     options: ReadOptions = {},
   ): Promise<AgentTaskCatalog> {
     return this.read(

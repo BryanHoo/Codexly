@@ -306,7 +306,7 @@ export function removeProjectTaskFromInfiniteData(
 async function readProjectTaskCatalog(
   projectId: string,
   client: Pick<CodexlyClient, "listTaskCatalog">,
-  options: Readonly<{ pinned?: true }>,
+  options: Readonly<{ engines?: string; pinned?: true }>,
   signal?: AbortSignal,
 ): Promise<readonly AgentTask[]> {
   // 完整性和去重由 Node 保证，浏览器仅消费目录并保留查询取消语义。
@@ -321,25 +321,45 @@ export function listProjectTasksForSearch(
   projectId: string,
   client: Pick<CodexlyClient, "listTaskCatalog">,
   signal?: AbortSignal,
+  engines?: string,
 ) {
-  return readProjectTaskCatalog(projectId, client, {}, signal);
+  return readProjectTaskCatalog(
+    projectId,
+    client,
+    engines === undefined ? {} : { engines },
+    signal,
+  );
 }
 
 export function listPinnedProjectTasks(
   projectId: string,
   client: Pick<CodexlyClient, "listTaskCatalog">,
   signal?: AbortSignal,
+  engines?: string,
 ) {
-  return readProjectTaskCatalog(projectId, client, { pinned: true }, signal);
+  return readProjectTaskCatalog(
+    projectId,
+    client,
+    { pinned: true, ...(engines === undefined ? {} : { engines }) },
+    signal,
+  );
 }
 
 export function projectPinnedTasksQueryOptions(
   projectId: string,
   client: Pick<CodexlyClient, "listTaskCatalog"> = codexlyClient,
+  engines?: string,
 ) {
   return queryOptions({
-    queryFn: ({ signal }) => listPinnedProjectTasks(projectId, client, signal),
-    queryKey: ["projects", projectId, "tasks", PROJECT_PINNED_TASKS_KEY] as const,
+    gcTime: 30_000,
+    queryFn: ({ signal }) => listPinnedProjectTasks(projectId, client, signal, engines),
+    queryKey: [
+      "projects",
+      projectId,
+      "tasks",
+      PROJECT_PINNED_TASKS_KEY,
+      ...(engines === undefined ? [] : ["engines", engines]),
+    ] as const,
   });
 }
 

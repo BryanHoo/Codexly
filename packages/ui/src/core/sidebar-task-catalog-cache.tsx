@@ -33,9 +33,17 @@ export function invalidateSidebarTimelineRecent(
   client: CatalogCacheClient,
   projectId: string,
 ): void {
-  const queryKey = ["projects", projectId, "tasks", "timeline-recent"];
-  void client.cancelQueries({ exact: false, queryKey });
-  void client.invalidateQueries({ exact: false, queryKey });
+  // 变更任务后刷新对应的筛选列表，不改写服务端的分页边界。
+  for (const suffix of [
+    ["timeline-recent"],
+    ["sidebar-filtered"],
+    ["search-source", "engines"],
+    ["pinned", "engines"],
+  ]) {
+    const queryKey = ["projects", projectId, "tasks", ...suffix];
+    void client.cancelQueries({ exact: false, queryKey });
+    void client.invalidateQueries({ exact: false, queryKey });
+  }
 }
 
 export function upsertSidebarTaskCatalog(client: CatalogCacheClient, task: AgentTask): void {

@@ -111,6 +111,7 @@ export type AgentRuntimeDefaultSettings = Readonly<{
 export type { AgentTaskScope } from "./agent-task-scope.js";
 
 export type ListAgentTasksInput = Readonly<{
+  providers?: readonly AgentEngine[];
   archived?: true;
   completed?: true;
   cursor?: string;
