@@ -3,6 +3,26 @@ import { resolve } from "node:path";
 import { directoryPatch } from "./codefree-session.js";
 import { CodefreeOutput, promptPart } from "./codefree-turn.js";
 
+it("原生 MCP 标题空白或为 Tool 时保留原生工具名", async () => {
+  const notify = vi.fn(() => Promise.resolve());
+  const output = new CodefreeOutput(notify, resolve("work"));
+  for (const title of ["", "Tool", "查询工作项"]) {
+    await output.part({
+      id: title,
+      messageID: "m",
+      type: "tool",
+      callID: "c",
+      tool: "____workitems_simple_search",
+      state: { status: "completed", title },
+    });
+    expect(notify).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        title: title === "查询工作项" ? title : "workitems_simple_search",
+      }),
+    );
+  }
+});
+
 it("附加目录授权可撤销，保留原有拒绝规则", () => {
   const cwd = resolve("work"),
     extra = resolve("extra");

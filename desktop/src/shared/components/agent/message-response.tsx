@@ -1,5 +1,5 @@
 import { projectDocumentLinkRemarkPlugin } from "@codexly/frontend-core/project-document-link";
-import { getMarkdownFileUriReference, markdownFileUriRemarkPlugin } from "@codexly/frontend-core/markdown-file-uri";
+import { assistantMarkdownFileRemarkPlugin, getMarkdownFileUriReference, markdownFileUriRemarkPlugin } from "@codexly/frontend-core/markdown-file-uri";
 import { ProjectDocumentLinksContext, useProjectDocumentLink } from "@codexly/ui/core/project-document-links";
 import { deferredMermaid as mermaid } from "@codexly/ui/agent/deferred-mermaid";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -21,11 +21,8 @@ import {
   type ReactElement,
 } from "react";
 import {
-  Block,
   defaultRemarkPlugins,
   Streamdown,
-  StreamdownContext,
-  type BlockProps,
   type Components,
 } from "streamdown";
 
@@ -39,7 +36,7 @@ import {
 import { useTranslation } from "../../../i18n/i18n.js";
 import { MessageMarkdownImageAttachment } from "../../../features/workbench/components/message-image-attachment.js";
 import { CodeComments } from "./code-comments.js";
-import type { MessageFileReference, MessageFileReferenceOpenMode } from "./message.js";
+import { useMessageRole, type MessageFileReference, type MessageFileReferenceOpenMode } from "./message.js";
 import {
   IncrementalMessageResponseProcessor,
   RELATIVE_FILE_REFERENCE_PREFIX,
@@ -47,7 +44,7 @@ import {
 } from "./message-response-processing.js";
 import type { TextSnapshot } from "../../lib/append-only-text.js";
 import { unparsedStrongRemarkPlugin } from "./markdown-strong-plugin.js";
-import { StreamingMarkdown, useStreamingMarkdownTree } from "@codexly/ui/agent/streaming-markdown";
+import { InteractiveMessageBlock, StreamingMarkdown, useStreamingMarkdownTree } from "@codexly/ui/agent/streaming-markdown";
 import { openMarkdownLink } from "./markdown-link-navigation.js";
 
 type MarkdownLinkProps = ComponentProps<"a"> & {
@@ -58,6 +55,7 @@ type FileReferenceMetadata = Readonly<{
   lineNumber: string | null;
   path: string;
   prompt: boolean;
+  lookup?: true;
 }>;
 
 interface MarkdownNode {
@@ -82,6 +80,8 @@ function FileReferenceContextMenu({
   reference: MessageFileReference;
 }>) {
   const { t } = useTranslation("workbench");
+  // 缩写需要打开时才能确定宿主路径，避免复制未经解析的目标。
+  if (reference.lookup) return children;
   return (
     <ContextMenu modal={false}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
@@ -326,6 +326,7 @@ function MarkdownLink({
       const reference = {
         lineNumber: fileReference.lineNumber === null ? null : Number(fileReference.lineNumber),
         path: fileReference.path,
+        ...(fileReference.lookup ? { lookup: true as const } : {}),
       };
       return (
         <FileReferenceContextMenu onOpen={onOpenFileReference} reference={reference}>
@@ -384,20 +385,6 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown> & {
   promptFileReferences?: boolean;
 };
 
-function InteractiveMessageBlock(props: BlockProps) {
-  const streamdownContext = useContext(StreamdownContext);
-  const interactiveContext = useMemo(
-    () => ({ ...streamdownContext, isAnimating: false }),
-    [streamdownContext],
-  );
-
-  // 文本仍由外层 Streamdown 执行动画，块内控件不能因此失去点击能力。
-  return (
-    <StreamdownContext.Provider value={interactiveContext}>
-      <Block {...props} />
-    </StreamdownContext.Provider>
-  );
-}
 
 const STREAMING_ANIMATION = {
   animation: "fadeIn",
@@ -420,6 +407,12 @@ function MessageResponseContent({
   ...props
 }: MessageResponseProps) {
   const documentLinks = useContext(ProjectDocumentLinksContext);
+  const role = useMessageRole();
+  const fileRemarkPlugin = documentLinks
+    ? projectDocumentLinkRemarkPlugin
+    : role === "assistant" && onOpenFileReference
+      ? assistantMarkdownFileRemarkPlugin
+      : markdownFileUriRemarkPlugin;
   const responseProcessor = useMemo(() => new IncrementalMessageResponseProcessor(), []);
   const parsedResponse = responseProcessor.process(textSource ?? children ?? "");
   const streaming = props.mode !== "static" && props.isAnimating !== false;
@@ -435,13 +428,13 @@ function MessageResponseContent({
       // Streamdown 收到自定义插件后不再注入默认 GFM；必须显式保留表格等标准扩展。
       ...Object.values(defaultRemarkPlugins),
       assistantDirectiveRemarkPlugin,
-      documentLinks ? projectDocumentLinkRemarkPlugin : markdownFileUriRemarkPlugin,
+      fileRemarkPlugin,
       unparsedStrongRemarkPlugin,
       rawMarkupRemarkPlugin,
       ...(promptFileReferences ? [promptFileReferenceRemarkPlugin] : []),
       ...(remarkPlugins ?? []),
     ],
-    [documentLinks, promptFileReferences, remarkPlugins],
+    [fileRemarkPlugin, promptFileReferences, remarkPlugins],
   );
 
   return (

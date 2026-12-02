@@ -19,6 +19,8 @@
 - ACP 的 `diff --git` 头可能携带绝对路径。单文件补丁已有相邻 `---` / `+++` 文件头时，从 Unified Diff 头解析，兼容 macOS、Windows、空格路径和历史缓存。双端时间线隐藏重复的 `Editing files` 工具行，文件差异继续按回合状态呈现。浏览器回归须使用 ACP 原始绝对路径头并断言实际增删正文。
 - ACP 新生成的补丁用零行范围表示空原文，正文空行须保留增删前缀。读取旧版 ACP 新建文件或修改空文件的记录时，修复首个新增行前多出的无前缀空行，保留记录中的新增正文。
 - 流式 Markdown 的延迟预览只能独立保留已结束的段落，不能把“我”等未结束前缀渲染成额外段落。共享 `streaming-prefix.test.ts` 与跨端 `desktop/tests/browser/stream-prefix.browser.test.tsx` 覆盖长段落追加、最终解析和权威正文替换。
+- 助手正文中的行内文件名复用聊天文件引用。点击缩写路径才查询当前工作区，优先选择根目录精确路径，其次选择唯一后缀或聊天工具、差异能唯一确认的候选。代码块、显式链接和普通代码标识保持自己的 Markdown 语义。见 [查找规则回归](../../../../packages/frontend-core/src/project-file-reference.test.ts) 和 [双端渲染回归](../../../../desktop/tests/browser/stream-prefix.browser.test.tsx)。
+- CodeFree O 旧历史通过原生工具调用 ID 对齐，补回缺失的工具名和修改补丁，并保留本地消息、回合状态及原始工具输出。见 [共享 ACP 回放回归](../../../../packages/provider-acp/src/replay.test.ts)。
 
 - [ ] 不导入具体 Web / 桌面应用、Client、Core、Provider、Server 或根 CLI，传输与原生副作用由平台适配器承接。
 - [ ] 文档、分屏、草稿与任务选择保持两端一致；修改共享规则时检查全部消费者。

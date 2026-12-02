@@ -18,6 +18,8 @@ import {
   matchesAntigravityReplay,
   restoreAntigravityMessageBoundaries,
 } from "./antigravity-history-messages.js";
+import { restoreCodefreeToolDetails } from "./codefree-history-tools.js";
+export type AcpSelectiveRepair = "message-boundaries" | "tool-details";
 
 const ALIGNMENT_WINDOW = 8;
 type UserMessage = Extract<AgentItem, { type: "message" }>;
@@ -94,7 +96,7 @@ export class AcpReplay {
   constructor(
     history: AcpHistory,
     readonly taskId: string,
-    private readonly mode?: "message-boundaries",
+    private readonly mode?: AcpSelectiveRepair,
   ) {
     const stream = new TransformStream<SessionUpdate, SessionUpdate>(undefined, undefined, {
       highWaterMark: 1,
@@ -147,11 +149,20 @@ export class AcpReplay {
           if (entry.done) throw new Error("任务分支历史缺失");
           yield entry.value;
         }
-        if (mode === "message-boundaries") {
+        if (mode) {
           for await (const { turn } of replay.#turns(reader, undefined, userAttachments)) {
             // 修复缓存时以本地历史为主，原生回放漏掉的回合和工具明细仍完整保留。
+            const nativeItems =
+              mode === "tool-details"
+                ? new Map(turn.items.map((item) => [item.id, item]))
+                : undefined;
             const matches = ({ entry }: (typeof candidates)[number]) =>
-              !entry.turn.acpBackground && matchesAntigravityReplay(entry.turn, turn);
+              !entry.turn.acpBackground &&
+              (nativeItems
+                ? entry.turn.items.some(
+                    (item) => item.type === "tool" && nativeItems.get(item.id)?.type === "tool",
+                  )
+                : matchesAntigravityReplay(entry.turn, turn));
             await fill(1);
             const first = candidates[0];
             if (!first) continue;
@@ -161,7 +172,12 @@ export class AcpReplay {
             for (const { entry } of candidates.splice(0, found)) yield entry;
             const local = candidates.shift()?.entry;
             if (local)
-              yield { ...local, turn: restoreAntigravityMessageBoundaries(local.turn, turn) };
+              yield {
+                ...local,
+                turn: nativeItems
+                  ? restoreCodefreeToolDetails(local.turn, nativeItems)
+                  : restoreAntigravityMessageBoundaries(local.turn, turn),
+              };
           }
           while (await fill(1)) {
             const local = candidates.shift();
@@ -443,7 +459,7 @@ export class AcpReplay {
       `acp:history:${id}`,
       () => undefined,
       false,
-      this.mode === "message-boundaries" ? undefined : () => this.#attachments,
+      this.mode ? undefined : () => this.#attachments,
     );
   }
   #finishTurn(): ReplayTurn | undefined {

@@ -65,6 +65,19 @@ it("显示 Antigravity 命令摘要，避免长命令把操作目的挤出标题
   ).toBe("验证共享组件");
 });
 
+it("CodeFree O 已将路径或命令作为标题时避免重复", () => {
+  const tool = { id: "acp:tool:call", type: "tool", status: "completed" } as const;
+  expect(getToolTitle({ ...tool, name: "pnpm test", input: { command: "pnpm test" } })).toBe(
+    "pnpm test",
+  );
+  expect(
+    getToolTitle({ ...tool, name: "src/app.ts", input: { filePath: "/workspace/src/app.ts" } }),
+  ).toBe("src/app.ts");
+  expect(
+    getToolTitle({ ...tool, name: "Read", input: { filePath: "/workspace/src/app.ts" } }),
+  ).toBe("Read · /workspace/src/app.ts");
+});
+
 it("marks embedded Claude output as part of the parent rather than a standalone task", () => {
   expect(
     getEmbeddedSubagentReference({

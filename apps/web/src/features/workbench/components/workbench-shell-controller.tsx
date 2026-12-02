@@ -15,12 +15,7 @@ import {
 } from "@codexly/protocol";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { classifyProjectFileReference } from "../project-file-reference.js";
-import { openProjectFileInNewWindow } from "../project-file-popup.js";
 
-import type {
-  MessageFileReference,
-  MessageFileReferenceOpenMode,
-} from "../../../shared/components/agent/message.js";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import {
@@ -40,6 +35,7 @@ import {
   taskLaunchQueryKey,
   type TaskLaunchState,
 } from "./workbench-task-launch.js";
+import { useMessageFileReference } from "./use-message-file-reference.js";
 import type { useWorkbenchShellRuntime } from "./workbench-shell-runtime.js";
 import { inspectorOverlayQuery, sidebarOverlayQuery } from "./workbench-panel-layout.js";
 
@@ -85,7 +81,6 @@ export function useWorkbenchShellController(
     providerConnectionQuery,
     projectPathOpenLockRef,
     projectPathOpenMutationRef,
-    projectOpenCapabilitiesQuery,
     queryClient,
     renameMutation,
     runtime,
@@ -128,54 +123,7 @@ export function useWorkbenchShellController(
     },
     [client, gitStatusQuery.data, projectId, queryClient, selectedRootPath, openInspectorDocument],
   );
-  const openMessageFileReference = useCallback(
-    (reference: MessageFileReference, mode?: MessageFileReferenceOpenMode) => {
-      const openSystemDefault = (path: string) => {
-        const mutation = projectPathOpenMutationRef.current;
-        mutation.reset();
-        void projectPathOpenLockRef.current
-          .run(() => mutation.mutateAsync({ appId: "system-default", path }))
-          .catch(() => undefined);
-      };
-      if (mode === "containing-folder") {
-        const fileManager = projectOpenCapabilitiesQuery.data?.apps.find(
-          (app) => app.kind === "file-manager",
-        );
-        if (fileManager !== undefined) {
-          const mutation = projectPathOpenMutationRef.current;
-          mutation.reset();
-          void projectPathOpenLockRef.current
-            .run(() => mutation.mutateAsync({ appId: fileManager.id, path: reference.path }))
-            .catch(() => undefined);
-        }
-        return;
-      }
-      if (mode === "popup") {
-        openProjectFileInNewWindow({
-          onOpenSystemDefault: openSystemDefault,
-          projectId,
-          reference,
-          ...(selectedRootPath === undefined ? {} : { rootPath: selectedRootPath }),
-        });
-        return;
-      }
-      const kind = classifyProjectFileReference(reference.path);
-      if (mode === "system-default" || kind === "system") {
-        openSystemDefault(reference.path);
-        return;
-      }
-
-      openInspectorDocument({ id: fileDocumentId(kind, reference.path), kind, reference });
-    },
-    [
-      projectId,
-      projectPathOpenLockRef,
-      projectPathOpenMutationRef,
-      projectOpenCapabilitiesQuery.data,
-      selectedRootPath,
-      openInspectorDocument,
-    ],
-  );
+  const openMessageFileReference = useMessageFileReference(shell, projectId, taskId);
   const openProjectFile = useCallback(
     (path: string, change?: AgentFileChange) => {
       const kind = classifyProjectFileReference(path);

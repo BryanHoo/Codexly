@@ -3,12 +3,12 @@ import { RequestError } from "@agentclientprotocol/sdk";
 import type { LocalTask, LocalCatalogStore } from "@codexly/core";
 import type { AcpConnection } from "./connection.js";
 import type { AcpHistory } from "./history.js";
-import { AcpReplay } from "./replay.js";
+import { AcpReplay, type AcpSelectiveRepair } from "./replay.js";
 import type { AcpStoredSettings } from "./settings-store.js";
 import type { AcpSessionInitialization } from "./session-initialization.js";
 import { applyAcpConfig } from "./configuration.js";
 
-export type AcpRepair = boolean | "message-boundaries";
+export type AcpRepair = boolean | AcpSelectiveRepair;
 export type AcpSessionInitializer = (
   connection: AcpConnection,
   sessionId: string,
@@ -112,7 +112,7 @@ export async function loadAcpSession(
     source.needsDefaults.delete(task.id);
   };
   const bound = source.sessions.get(task.id);
-  if (bound && source.repairHistory === "message-boundaries") return connection;
+  if (bound && typeof source.repairHistory === "string") return connection;
   const evicted = await source.history.cache.wasEvicted(task.id);
   if (bound && !source.repairHistory && !evicted) {
     // 目录回执失败时先确认已落盘的初始化意图，再发布同一绑定；禁止创建替代会话。
@@ -145,7 +145,7 @@ export async function loadAcpSession(
         const replay = new AcpReplay(
           source.history,
           task.id,
-          source.repairHistory === "message-boundaries" ? source.repairHistory : undefined,
+          typeof source.repairHistory === "string" ? source.repairHistory : undefined,
         );
         source.replays.set(sessionId, replay);
         try {

@@ -28,6 +28,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../core/tooltip.js";
 export type MessageFileReference = Readonly<{
   lineNumber: number | null;
   path: string;
+  lookup?: true;
 }>;
 
 export type MessageFileReferenceOpenMode = "containing-folder" | "popup" | "system-default";

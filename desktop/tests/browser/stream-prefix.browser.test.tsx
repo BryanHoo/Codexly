@@ -6,6 +6,19 @@ import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import "../../src/shared/styles/globals.css";
 
 for (const [name, Response] of [["Web", WebResponse], ["桌面", DesktopResponse]] as const) {
+  it(`${name} 将 CodeFree O 回复中的文件代码片段变成引用`, async () => {
+    const onOpenFileReference = vi.fn();
+    const text = "1. `src/api/subject.js:12`：调用 `getSubject`\n2. `library/index.vue` 和 `library.data.js`，继续访问 `/gdp/subject-collection/library`。\n\n```js\nconst path = 'data.json';\n```";
+    const buffer = new AppendOnlyTextBuffer(text);
+    const screen = await render(
+      <Response textSource={buffer.getSnapshot()} mode="static" onOpenFileReference={onOpenFileReference} />,
+    );
+    expect(screen.container.querySelectorAll("[data-file-reference]")).toHaveLength(3);
+    await screen.getByRole("button", { name: /subject\.js/ }).click();
+    expect(onOpenFileReference).toHaveBeenLastCalledWith({ path: "src/api/subject.js", lineNumber: 12, lookup: true });
+    await screen.getByRole("button", { name: "library/index.vue" }).click();
+    expect(onOpenFileReference).toHaveBeenLastCalledWith({ path: "library/index.vue", lineNumber: null, lookup: true });
+  });
   it(`${name} 窄屏的 Antigravity 文件名继承链接色并且可以打开`, async () => {
     const label = "apps/web/.../workbench-shell-layout.tsx";
     const path = "/workspace/apps/web/src/features/workbench/components/workbench-shell-layout.tsx";

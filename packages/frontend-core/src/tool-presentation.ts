@@ -20,20 +20,30 @@ export function getToolTitle(item: ToolItem): string {
     if (summary) return summary;
   }
   const pathScalar = (key: string) => formatDisplayPath(scalar(key));
+  const command = scalar("command");
+  const file = pathScalar("filePath");
+  // CodeFree O 原生标题通常已使用命令或相对路径，详情仍保留完整原始参数。
+  const title = item.name.slice(0, 250);
+  if (
+    item.name === input["command"] ||
+    (file && (file === item.name || file.replaceAll("\\", "/").endsWith("/" + item.name)))
+  )
+    return title;
   const detail =
     scalar("description") ||
     (item.name === "Grep"
       ? [scalar("pattern"), pathScalar("path")].filter(Boolean).join(" · ")
       : "") ||
     pathScalar("file_path") ||
+    file ||
     pathScalar("notebook_path") ||
-    scalar("command") ||
+    command ||
     scalar("pattern") ||
     scalar("query") ||
     scalar("url") ||
     pathScalar("path") ||
     scalar("skill");
-  return (detail ? `${item.name} · ${detail}` : item.name).slice(0, 250);
+  return detail && detail !== item.name ? `${item.name} · ${detail}`.slice(0, 250) : title;
 }
 
 export function getEmbeddedSubagentReference(

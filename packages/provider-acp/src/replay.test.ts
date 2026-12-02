@@ -7,6 +7,78 @@ import { addAcpGlobalInstructions } from "./global-instructions.js";
 import { AcpReplay } from "./replay.js";
 import type { AgentTurn } from "@codexly/protocol";
 
+it("CodeFree O 回放通过工具 ID 补回原生标题和差异，保留原回合及其输出", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "acp-codefree-tool-repair-"));
+  try {
+    const history = new AcpHistory(directory);
+    const user = { id: "local-user", type: "message", role: "user", text: "原始问题" } as const;
+    const edit = {
+      id: "acp:tool:edit",
+      type: "tool",
+      status: "completed",
+      name: "app.ts",
+      output: "Edit applied successfully.",
+    } as const;
+    const mcp = {
+      id: "acp:tool:mcp",
+      type: "tool",
+      status: "completed",
+      name: "Tool",
+      output: "原始输出",
+    } as const;
+    const turn: AgentTurn = {
+      id: "local",
+      status: "interrupted",
+      startedAt: null,
+      completedAt: null,
+      error: null,
+      items: [user, edit, mcp],
+    };
+    const localOnly = { ...turn, id: "local-only", items: [user] };
+    await history.replace("task", [localOnly, turn]);
+    const replay = new AcpReplay(history, "task", "tool-details");
+    await replay.update({
+      sessionUpdate: "user_message_chunk",
+      content: { type: "text", text: "原生回放中不同的提示词" },
+    });
+    await replay.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "edit",
+      title: "app.ts",
+      status: "completed",
+      content: [{ type: "diff", path: "/workspace/app.ts", oldText: "旧\n", newText: "新\n" }],
+    });
+    await replay.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "mcp",
+      title: "workitems_simple_search",
+      status: "completed",
+    });
+    await replay.complete();
+    const { turns } = await history.read("task");
+    expect(turns).toMatchObject([
+      localOnly,
+      {
+        ...turn,
+        items: [
+          user,
+          edit,
+          {
+            id: "acp:tool:edit:files",
+            type: "file_change",
+            changes: [{ path: "/workspace/app.ts" }],
+          },
+          { ...mcp, name: "workitems_simple_search" },
+        ],
+      },
+    ]);
+    const files = turns[1]?.items[2];
+    expect(files?.type === "file_change" && files.changes[0]?.diff).toContain("-旧\n+新");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 it("Antigravity 旧记录通过原生回放拆分正文并保留本地工具明细", async () => {
   const directory = await mkdtemp(join(tmpdir(), "acp-replay-legacy-antigravity-"));
   try {

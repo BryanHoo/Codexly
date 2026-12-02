@@ -1,10 +1,30 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { ToolOutput } from "./tool.js";
+import { ToolInvocationContent } from "./tool-invocation-content.js";
 
 const render = (output: unknown, errorText?: string) =>
   renderToStaticMarkup(<ToolOutput output={output} errorText={errorText} />);
 const content = (block: unknown) => ({ type: "content", content: block });
+
+it("CodeFree O 命令详情保留 ANSI 颜色并按普通文本转义", () => {
+  const html = renderToStaticMarkup(
+    <ToolInvocationContent
+      item={{
+        id: "acp:tool:call",
+        input: { command: "pnpm test" },
+        output: "\u001b[31mFAIL <test>\u001b[0m",
+      }}
+      failed={false}
+      labels={{ loading: "加载", error: "失败" }}
+      attachmentUrl={() => ""}
+      Attachment={() => null}
+    />,
+  );
+  expect(html).toContain('data-slot="terminal-content"');
+  expect(html).toMatch(/color:rgb\([\d, ]+\)">FAIL &lt;test&gt;/u);
+  expect(html).not.toContain("\u001b");
+});
 
 it("Antigravity 命令日志保留实际换行和退出码，其他结构化结果继续展示原始字段", () => {
   const output = { output: "Command output:\r\n  <log>\r\nlast line", exit_code: 0 };

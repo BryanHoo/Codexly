@@ -3,6 +3,14 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { readSourceAttachment } from "../core/message-source-attachment.js";
 import { useAgentTranslation } from "./locale.js";
 import { ToolInput, ToolOutput } from "./tool.js";
+import {
+  Terminal,
+  TerminalActions,
+  TerminalContent,
+  TerminalCopyButton,
+  TerminalHeader,
+  TerminalTitle,
+} from "./terminal.js";
 
 // 详情只自动读取较小的单段正文，长日志继续通过原有附件入口查看。
 const MAX_INLINE_TOOL_ATTACHMENT_BYTES = 256 * 1024;
@@ -30,6 +38,12 @@ export function ToolInvocationContent({
   attachmentUrl,
   Attachment,
 }: AttachmentActions & { item: ToolPayload; failed: boolean; labels: LoadingLabels }) {
+  const command =
+    item.id.includes("acp:tool:") &&
+    item.input !== null &&
+    typeof item.input === "object" &&
+    "command" in item.input &&
+    typeof item.input.command === "string";
   const fields: Record<Field, AgentMessageAttachment[]> = { input: [], output: [] };
   const otherFiles: AgentMessageAttachment[] = [];
   for (const attachment of item.outputAttachments ?? []) {
@@ -60,6 +74,7 @@ export function ToolInvocationContent({
           url={url}
           field={field}
           failed={failed}
+          command={command}
           preview={value === "…" ? undefined : value}
           labels={labels}
           fallback={renderAttachment(file)}
@@ -71,6 +86,7 @@ export function ToolInvocationContent({
         <ToolField
           field={field}
           failed={failed}
+          command={command}
           value={attachments.length > 0 && value === "…" ? undefined : value}
         />
         {attachments.map(renderAttachment)}
@@ -87,9 +103,36 @@ export function ToolInvocationContent({
   );
 }
 
-function ToolField({ field, value, failed }: { field: Field; value: unknown; failed: boolean }) {
+function ToolField({
+  field,
+  value,
+  failed,
+  command,
+}: {
+  field: Field;
+  value: unknown;
+  failed: boolean;
+  command: boolean;
+}) {
+  const { t } = useAgentTranslation();
   if (value === undefined) return null;
   if (field === "input") return <ToolInput input={value} />;
+  // 命令字符串沿用终端的 ANSI 和复制逻辑，附件加载后也走同一入口。
+  if (command && typeof value === "string") {
+    return (
+      <Terminal autoScroll={false} output={value}>
+        <TerminalHeader>
+          <TerminalTitle>
+            {t(failed ? "agentComponents.toolError" : "agentComponents.toolResult")}
+          </TerminalTitle>
+          <TerminalActions>
+            <TerminalCopyButton />
+          </TerminalActions>
+        </TerminalHeader>
+        <TerminalContent />
+      </Terminal>
+    );
+  }
   return (
     <ToolOutput
       errorText={
@@ -104,6 +147,7 @@ function StoredToolField({
   url,
   field,
   failed,
+  command,
   preview,
   labels,
   fallback,
@@ -111,6 +155,7 @@ function StoredToolField({
   url: string;
   field: Field;
   failed: boolean;
+  command: boolean;
   preview: unknown;
   labels: LoadingLabels;
   fallback: ReactNode;
@@ -144,7 +189,7 @@ function StoredToolField({
   }, [url]);
 
   if (result && result !== "error") {
-    return <ToolField field={field} failed={failed} value={result.value} />;
+    return <ToolField field={field} failed={failed} command={command} value={result.value} />;
   }
   const label = field === "input" ? "toolInput" : failed ? "toolError" : "toolResult";
   return (
@@ -152,7 +197,7 @@ function StoredToolField({
       {preview === undefined ? (
         <span className="mb-1 block text-label">{t(`agentComponents.${label}`)}</span>
       ) : (
-        <ToolField field={field} failed={failed} value={preview} />
+        <ToolField field={field} failed={failed} command={command} value={preview} />
       )}
       {result === "error" ? (
         <>

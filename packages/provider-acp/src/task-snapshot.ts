@@ -13,6 +13,7 @@ import type { AcpEventProjection } from "./event-projection.js";
 import type { AcpSubagentBackground } from "./subagent-background.js";
 import { persistAcpTaskPreview } from "./task-preview.js";
 import { hasMergedAntigravityMessage } from "./antigravity-history-messages.js";
+import { hasMissingCodefreeToolDetails } from "./codefree-history-tools.js";
 import type { AcpRepair } from "./session-loading.js";
 import { withPublicToolTitles } from "./public-tool-title.js";
 
@@ -90,6 +91,15 @@ export async function readAcpTaskSnapshot(
       // 旧缓存缺少分段。原生会话暂不可回放时，仍展示最后一次已保存的正文。
       input.signal?.throwIfAborted();
       const repaired = await load("message-boundaries").catch(() => false);
+      if (repaired) page = await source.history.read(task.id);
+    } else if (
+      task.provider === "acp-codefree-o" &&
+      task.status === "idle" &&
+      page.turns.some(hasMissingCodefreeToolDetails)
+    ) {
+      // 原生工具 ID 可用时补回标题和编辑差异，原生连接不可用时保留缓存。
+      input.signal?.throwIfAborted();
+      const repaired = await load("tool-details").catch(() => false);
       if (repaired) page = await source.history.read(task.id);
     } else if (
       page.turns.length === 0 ||

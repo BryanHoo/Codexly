@@ -3,10 +3,13 @@ const LINE_FRAGMENT = /^#L(\d+)(?:-L?\d+)?$/iu;
 const PATH_WITH_LINE = /^([^?#]+\.[a-z\d]+)(#L\d+(?:-L?\d+)?)$/iu;
 const SCHEME = /^[a-z][a-z\d+.-]*:/iu;
 const DRIVE_PATH = /^[a-z]:\//iu;
+const INLINE_FILE =
+  /^((?:[a-z]:)?[\p{L}\p{N}._/\\@-]+\.(?:[cm]?[jt]sx?|vue|svelte|html?|css|scss|less|jsonc?|ya?ml|toml|mdx?|txt|xml|svg|py|rs|go|java|kt|c|cpp|h|hpp|sh|sql|lock|png|jpe?g|webp|gif|pdf))(?::([1-9]\d*)(?::\d+)?|#L([1-9]\d*)(?:-L?\d+)?)?$/iu;
 
 interface MarkdownNode {
   type?: string;
   url?: string;
+  value?: string;
   children?: MarkdownNode[];
 }
 
@@ -25,11 +28,13 @@ function referencePath(value: string): string | null {
 
 export function getMarkdownFileUriReference(href: string) {
   if (!href.startsWith(FILE_URI_PREFIX)) return null;
-  const match = /^(\d+)?\/(.+)$/u.exec(href.slice(FILE_URI_PREFIX.length));
-  if (!match?.[2]) return null;
+  const match = /^(?:(search)\/)?(\d+)?\/(.+)$/u.exec(href.slice(FILE_URI_PREFIX.length));
+  if (!match?.[3]) return null;
   try {
-    const path = referencePath(decodeURIComponent(match[2]));
-    return path === null ? null : { path, lineNumber: match[1] ?? null };
+    const path = referencePath(decodeURIComponent(match[3]));
+    return path === null
+      ? null
+      : { path, lineNumber: match[2] ?? null, ...(match[1] ? { lookup: true as const } : {}) };
   } catch {
     return null;
   }
@@ -55,9 +60,10 @@ function toFileReference(href: string): string | null {
 }
 
 /** 在 URL 清洗前保留本地 file URI 和文件路径的行号片段。 */
-export function markdownFileUriRemarkPlugin() {
+export function markdownFileUriRemarkPlugin(inlineFiles = false) {
   return (tree: MarkdownNode, file: { value: unknown }) => {
-    if (!/file:\/\/|#L\d/iu.test(String(file.value))) return;
+    const source = String(file.value);
+    if (!/file:\/\/|#L\d/iu.test(source) && !(inlineFiles && source.includes("\x60"))) return;
     const visit = (node: MarkdownNode) => {
       const href = node.url;
       if (node.type === "link" && href) {
@@ -66,9 +72,40 @@ export function markdownFileUriRemarkPlugin() {
         } catch {
           // 无效 URL 沿用原有的 URL 清洗逻辑。
         }
+        return;
       }
-      node.children?.forEach(visit);
+      if (node.type === "linkReference" || !node.children) return;
+      for (const [index, child] of node.children.entries()) {
+        // 只认完整的行内文件名，已成链接的代码片段、代码块和普通标识符保留 Markdown 语义。
+        const match =
+          inlineFiles && child.type === "inlineCode" && child.value
+            ? INLINE_FILE.exec(child.value)
+            : null;
+        const value = match?.[1];
+        const candidate =
+          value && /^[a-z]:[\\/]/iu.test(value) ? value.replaceAll("\\", "/") : value;
+        if (!candidate || !match || referencePath(candidate) === null) {
+          visit(child);
+          continue;
+        }
+        const relative = !candidate.startsWith("/") && !DRIVE_PATH.test(candidate);
+        const lookup = relative && !/^\.\.?\//u.test(candidate) ? "search/" : "";
+        node.children[index] = {
+          type: "link",
+          url:
+            FILE_URI_PREFIX +
+            lookup +
+            (match[2] ?? match[3] ?? "") +
+            "/" +
+            encodeURIComponent(candidate),
+          children: [child],
+        };
+      }
     };
     visit(tree);
   };
+}
+
+export function assistantMarkdownFileRemarkPlugin() {
+  return markdownFileUriRemarkPlugin(true);
 }

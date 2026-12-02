@@ -77,6 +77,21 @@ export function StreamingMarkdown({
   );
 }
 
+export function InteractiveMessageBlock(props: BlockProps) {
+  const streamdownContext = useContext(StreamdownContext);
+  const interactiveContext = useMemo(
+    () => ({ ...streamdownContext, isAnimating: false }),
+    [streamdownContext],
+  );
+
+  // 文本仍由外层 Streamdown 执行动画，块内控件不能因此失去点击能力。
+  return (
+    <StreamdownContext.Provider value={interactiveContext}>
+      <Block {...props} />
+    </StreamdownContext.Provider>
+  );
+}
+
 function TreeBridge(props: BlockProps) {
   const { tree, fast, parseIncomplete } = useContext(TreeContext);
   // 固定外壳保持挂载身份，但 static 正文必须关闭不完整语法修复，保留静态 Markdown 语义。

@@ -27,6 +27,7 @@ interface NativePart {
     title?: string;
     output?: string;
     error?: string;
+    metadata?: CodefreeFileState["metadata"] & { mcpToolName?: string };
   };
 }
 export interface NativeMessage {
@@ -117,6 +118,9 @@ export class CodefreeOutput {
       const file = state.input?.["filePath"] ?? state.input?.["path"];
       const change = codefreeFileChange(part.tool, state, this.cwd);
       const text = state.output ?? state.error;
+      const title = state.title?.trim();
+      // MCP 原生记录可能只有空标题。优先使用其公布的工具名，避免时间线丢失调用身份。
+      const name = state.metadata?.mcpToolName?.trim() ?? part.tool.replace(/^_+/u, "");
       const call: acp.ToolCall = {
         kind: kind[part.tool] ?? "other",
         ...(typeof file === "string" ? { locations: [{ path: resolve(this.cwd, file) }] } : {}),
@@ -126,7 +130,7 @@ export class CodefreeOutput {
             ? { content: [{ type: "content" as const, content: { type: "text" as const, text } }] }
             : {}),
         toolCallId: part.callID,
-        title: state.title ?? part.tool,
+        title: title && title !== "Tool" ? title : name || part.tool,
         status,
         rawInput: state.input,
         rawOutput: state.output ?? state.error,
