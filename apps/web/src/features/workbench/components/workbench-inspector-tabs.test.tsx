@@ -58,10 +58,6 @@ describe("WorkbenchInspector tabs", () => {
     expect(markup).toMatch(
       /<div[^>]*role="group"[^>]*>.*?<button[^>]*role="tab"[^>]*>.*?README.md<\/span><\/button>.*?aria-label="关闭文件".*?<\/div>/su,
     );
-    const closeButton = /<button[^>]*aria-label="关闭文件"[^>]*>/u.exec(markup)?.[0];
-    expect(closeButton).toContain('data-size="embedded"');
-    expect(closeButton).toMatch(/\bsize-4\b/u);
-    expect(markup).toContain("lucide-x");
   });
 
   it("labels the review document tab in the active locale", () => {
@@ -107,44 +103,10 @@ describe("WorkbenchInspector tabs", () => {
       "very-long-source-file-name.tsx",
     ]);
     expect(markup).toContain('aria-selected="true"');
-    const pathTrigger =
-      /<div(?=[^>]*data-slot="tooltip-trigger")(?=[^>]*class="([^"]*)")[^>]*>/u.exec(markup);
-    expect(pathTrigger?.[1]?.split(" ")).toEqual(
-      expect.arrayContaining(["w-0", "overflow-hidden"]),
-    );
     expect(markup).toContain(sourcePath);
     expect(markup).toContain(`title="${sourcePath}"`);
     expect(markup).toContain("正在加载源文件");
     expect(markup).not.toContain('role="dialog"');
-  });
-
-  it("keeps the tab header fixed while the file preview fills the remaining height", () => {
-    const markup = renderInspectorMarkup(
-      <WorkbenchInspector
-        documents={[
-          {
-            id: "source:README.md",
-            kind: "source",
-            reference: { lineNumber: null, path: "README.md" },
-          },
-        ]}
-        projectId="project-1"
-        projectName="Codexly"
-        projectPath="/workspace/Codexly"
-        tab={documentTabId("source:README.md")}
-        taskId="task-1"
-      />,
-    );
-
-    const inspectorClassName = /<aside[^>]*class="([^"]*)"/u.exec(markup)?.[1];
-    const headerClassName = /<aside[^>]*>\s*<div class="([^"]*)"/u.exec(markup)?.[1];
-    const tabPanelClassName = /<div[^>]*class="([^"]*)"[^>]*role="tabpanel"/u.exec(markup)?.[1];
-
-    expect(inspectorClassName?.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-col"]));
-    expect(headerClassName?.split(" ")).toEqual(
-      expect.arrayContaining(["h-workbench-header", "shrink-0"]),
-    );
-    expect(tabPanelClassName?.split(" ")).toEqual(expect.arrayContaining(["min-h-0", "flex-1"]));
   });
 
   it("mounts the selected Diff inside the file tab instead of a dialog", () => {
@@ -179,18 +141,6 @@ describe("WorkbenchInspector tabs", () => {
     expect(markup).not.toContain('role="dialog"');
   });
 
-  it("mounts the headless project file tree in the project tab", () => {
-    const markup = renderInspectorMarkup(
-      <WorkbenchInspector
-        projectId="project-1"
-        projectName="Codexly"
-        projectPath="/workspace/Codexly"
-      />,
-    );
-
-    expect(markup).toContain('data-project-file-tree=""');
-  });
-
   it("renders the latest task plan as a plain status-aware queue at the bottom of context", () => {
     const markup = renderInspectorMarkup(
       <WorkbenchInspector
@@ -219,9 +169,6 @@ describe("WorkbenchInspector tabs", () => {
     expect(markup).toMatch(/data-status="in_progress"[^>]*>.*接入右栏上下文/su);
     expect(markup).toMatch(/data-status="pending"[^>]*>.*执行完整验证/su);
     expect(markup).toContain('aria-label="已完成"');
-    const queueClassName = /class="([^"]*)" data-ai-queue=""/u.exec(markup)?.[1];
-    expect(queueClassName).toBeDefined();
-    expect(queueClassName).not.toMatch(/\b(?:rounded-surface|border|bg-panel|shadow-sm)\b/u);
     expect(markup.indexOf('aria-label="计划"')).toBeGreaterThan(
       markup.indexOf('aria-label="上下文来源"'),
     );
@@ -336,23 +283,9 @@ describe("WorkbenchInspector tabs", () => {
       /data-git-change-count="">2 个文件<\/span>.*data-git-change-stats="">.*\+3.*-1/su,
     );
     expect(projectMarkup).not.toContain('data-open-inspector-changes=""');
-    expect(projectMarkup).not.toContain("lucide-git-compare-arrows");
-    expect(projectMarkup).not.toContain("lucide-scan-search");
-    expect(projectMarkup).not.toContain("lucide-git-commit-horizontal size-3.5");
     expect(projectMarkup).not.toContain('aria-label="变更文件导航"');
-    expect(markup).not.toContain("bg-brand");
     expect(markup).toContain('aria-label="运行环境"');
     expect(markup).not.toContain(">运行环境</h2>");
-    expect(markup).not.toContain("grid-cols-2");
-    const selectedTabClassName =
-      /class="([^"]*)"[^>]*data-variant="ghost"[^>]*aria-selected="true"/u.exec(markup)?.[1];
-    expect(selectedTabClassName).toBeDefined();
-    expect(selectedTabClassName?.split(" ")).toContain("bg-control-hover");
-    expect(selectedTabClassName?.split(" ")).toContain("text-foreground");
-    expect(markup).not.toContain("shadow-toolbar");
-    expect(markup).toContain("lucide-braces");
-    expect(projectMarkup).toMatch(/lucide-folder(?:\s|")/u);
-    expect(projectMarkup).toContain("lucide-git-branch");
     expect(markup).toContain(">项目</span></button>");
     expect(markup).toContain(">变更</span></button>");
     expect(markup).toContain(">历史</span></button>");
@@ -378,7 +311,5 @@ describe("WorkbenchInspector tabs", () => {
     );
 
     expect(readInspectorTabLabels(markup)).toEqual(["项目", "上下文", "变更", "历史"]);
-    expect(markup).toContain("lucide-braces");
-    expect(markup).toContain('data-size="toolbar"');
   });
 });

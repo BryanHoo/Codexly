@@ -2,7 +2,6 @@ import type { AgentItem } from "@codexly/protocol";
 import { taskSnapshotRoute, expect, taskSnapshot, test } from "./fixtures/app-shell.js";
 
 test.use({
-  video: { mode: "on", size: { width: 1280, height: 800 } },
   viewport: { width: 1280, height: 800 },
 });
 
@@ -14,7 +13,7 @@ for (const { reduced, width, theme } of [
 ] as const) {
   test(`Trace 逐步执行、状态图标与减弱动态效果 (${String(reduced)}, ${String(width)}px, ${theme}) @cross-browser`, async ({
     page,
-  }, testInfo) => {
+  }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.addInitScript((theme) => {
       localStorage.setItem("codexly.theme-preference", JSON.stringify({ theme, version: 1 }));
@@ -143,8 +142,6 @@ for (const { reduced, width, theme } of [
         },
       );
     };
-    // 仅测试录屏用间隔模拟真实执行耗时；生产界面从不人工延迟已到达的数据。
-    if (!reduced) await page.waitForTimeout(850);
     const command: AgentItem = {
       id: "trace-command",
       type: "command",
@@ -168,7 +165,6 @@ for (const { reduced, width, theme } of [
       )
       .toBe(reduced ? 0 : 1);
     await expect(thinking.getByRole("button")).toHaveAttribute("aria-expanded", "false");
-    if (!reduced) await page.waitForTimeout(850);
     await emitItem(
       {
         ...command,
@@ -207,8 +203,6 @@ for (const { reduced, width, theme } of [
     await expect(page.locator('[data-slot="terminal-content"]')).toContainText(
       "packages/ui/src/core/trace.tsx",
     );
-    if (!reduced) await page.waitForTimeout(850);
-    await page.screenshot({ path: testInfo.outputPath("operation-detail.png") });
     await page.getByRole("button", { name: "关闭", exact: true }).click();
     await expect(detail).toBeHidden();
     await expect(commandButton).toBeFocused();
@@ -220,7 +214,6 @@ for (const { reduced, width, theme } of [
     };
     await emitItem(checks, "item.started");
     await expect(page.getByRole("button", { name: /pnpm test/ })).toBeVisible();
-    if (!reduced) await page.waitForTimeout(850);
     await emitItem({ ...checks, status: "completed", output: "42 tests passed" }, "item.completed");
     const operationViewport = page.locator("[data-operation-viewport]");
     // 超过五行后，批量工具事件只能改变内部滚动高度，不能推动整页。
@@ -283,7 +276,6 @@ for (const { reduced, width, theme } of [
       )
       .toBeLessThanOrEqual(1);
     await expect.poll(measureOuter).toEqual(outerBefore);
-    await page.screenshot({ path: testInfo.outputPath("activity-window.png") });
     // 稳定组身份使手动收起在随后事件到达时仍然有效。
     const operationTrigger = page.locator("[data-operation-group] > button");
     await operationTrigger.click();
@@ -336,8 +328,6 @@ for (const { reduced, width, theme } of [
       },
     );
     await expect(page.getByRole("button", { name: "停止", exact: true })).toBeHidden();
-    if (!reduced) await page.waitForTimeout(1000);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    await page.screenshot({ path: testInfo.outputPath("trace-result.png") });
   });
 }

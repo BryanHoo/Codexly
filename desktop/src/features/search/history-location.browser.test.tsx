@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AgentTaskSnapshotResponse } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { i18n } from "../../i18n/i18n.js";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
@@ -64,12 +63,12 @@ function historyPage(): AgentTaskSnapshotResponse {
 describe("history search location", () => {
   it("reads only the cursor page and scrolls to a highlighted assistant message", async () => {
     await i18n.changeLanguage("zh-CN");
-    readTask.mockResolvedValue(historyPage());
-    // 模拟历史分页响应超过 vi.waitFor 默认的一秒，确保定位断言等待真实数据就绪。
-    readTask.mockImplementationOnce(async () => {
-      await new Promise<void>((resolve) => setTimeout(resolve, 1_200));
-      return historyPage();
+    // 在观察到加载状态后才交付分页数据，确保异步定位覆盖不依赖机器速度。
+    let resolvePage!: (page: AgentTaskSnapshotResponse) => void;
+    const pendingPage = new Promise<AgentTaskSnapshotResponse>((resolve) => {
+      resolvePage = resolve;
     });
+    readTask.mockReturnValueOnce(pendingPage);
     const location = {
       projectId: "project",
       taskId: "task",
@@ -92,6 +91,8 @@ describe("history search location", () => {
       </QueryClientProvider>,
     );
     await expect.element(screen.getByRole("button", { name: "返回最新消息" })).toBeVisible();
+    await expect.element(screen.getByRole("status")).toBeVisible();
+    resolvePage(historyPage());
     // 这是异步查询、虚拟列表定位和高亮的功能校验，沿用浏览器用例的五秒就绪预算。
     await vi.waitFor(
       () => {
@@ -109,13 +110,6 @@ describe("history search location", () => {
     const marked = document.querySelector<HTMLElement>('[data-search-match="true"]')!;
     expect(getComputedStyle(marked).outlineStyle).toBe("none");
     expect(getComputedStyle(marked).boxShadow).not.toBe("none");
-    await page.screenshot({ path: "../../../test-results/search-history-light.png" });
-    document.documentElement.dataset["theme"] = "dark";
-    try {
-      await page.screenshot({ path: "../../../test-results/search-history-dark.png" });
-    } finally {
-      delete document.documentElement.dataset["theme"];
-    }
     expect(readTask).toHaveBeenCalledTimes(1);
     expect(readTask).toHaveBeenCalledWith("project", "task", {
       cursor: "inclusive-turn-2",

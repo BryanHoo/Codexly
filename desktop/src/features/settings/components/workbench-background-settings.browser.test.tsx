@@ -81,7 +81,6 @@ describe("wallpaper settings", () => {
     const slider = screen.getByRole("slider").first();
     await expect.element(slider).toBeEnabled();
     expect(native.listWorkbenchBackgrounds).not.toHaveBeenCalled();
-    await page.screenshot({ path: "../../../../test-results/background-bing-summary.png" });
     (slider.element() as HTMLElement).focus();
     await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ overlayOpacity: 63 }));
@@ -100,7 +99,6 @@ describe("wallpaper settings", () => {
     await screen.getByRole("button", { name: "自定义工作台背景", exact: true }).click();
     expect(screen.getByRole("slider").all()).toHaveLength(2);
     await expect.element(screen.getByRole("button", { name: "选择图片", exact: true })).toBeVisible();
-    await page.screenshot({ path: "../../../../test-results/background-custom-summary.png" });
     await screen.getByRole("button", { name: "选择图片", exact: true }).click();
     const picker = screen.getByRole("dialog", { name: "选择图片", exact: true });
     await expect.element(picker).toBeVisible();
@@ -123,7 +121,6 @@ describe("wallpaper settings", () => {
           main.scrollTo(0, 0);
           expect(main.scrollWidth).toBeLessThanOrEqual(main.clientWidth);
           expect(main.getBoundingClientRect().height).toBeLessThanOrEqual(height - 64);
-          await page.screenshot({ path: `../../../../test-results/wallpaper-${theme}-${width}.png` });
           expect(document.querySelector<HTMLImageElement>(".wallpaper-thumbnail img")!.naturalWidth).toBeGreaterThan(0);
         }
       }
@@ -153,7 +150,6 @@ describe("wallpaper settings", () => {
       main.scrollTo(0, 0);
       expect(main.scrollWidth).toBeLessThanOrEqual(main.clientWidth);
       await expect.element(screen.getByRole("checkbox", { name: "Update daily" })).toBeVisible();
-      await page.screenshot({ path: "../../../../test-results/wallpaper-en-1280.png" });
     } finally { await i18n.changeLanguage("zh-CN"); await page.viewport(1440, 900); }
   });
 });

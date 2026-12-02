@@ -1,8 +1,9 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { installInactiveSnapshotMemoryLimit } from "./snapshot-memory.js";
+import { installInactiveSnapshotMemoryLimit } from "@codexly/frontend-core/snapshot-memory";
 
+// Web 和桌面安装同一个缓存限制器，在此用真实 QueryClient 验证快照淘汰与观察者生命周期。
 describe("installInactiveSnapshotMemoryLimit", () => {
   let queryClient: QueryClient;
   let uninstall: () => void;

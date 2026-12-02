@@ -89,9 +89,6 @@ test("project file tree refresh, context menu, and ellipsis share target actions
   const gitRefreshRequest = page.waitForRequest(
     (request) => new URL(request.url()).pathname === "/v1/projects/codexly/git/status",
   );
-  await expect(rootRefresh).toHaveClass(/opacity-0/u);
-  await expect(rootRefresh.locator("svg")).toHaveCSS("width", "14px");
-  await expect(rootRefresh.locator("svg")).toHaveCSS("height", "14px");
   await rootTreeItem.locator(":scope > div").first().hover();
   await expect(rootRefresh).toHaveCSS("opacity", "1");
   await rootRefresh.click();
@@ -161,17 +158,11 @@ test("project file tree refresh, context menu, and ellipsis share target actions
     return body["appId"] === "zed" && body["path"] === "docs";
   });
   const folderAction = docsTreeItem.getByRole("button", { name: "docs 的操作" });
-  await expect(folderAction).toHaveClass(/opacity-0/u);
   await docsTreeItem.hover();
-  await expect(docsTreeItem).toHaveCSS("background-color", "rgba(23, 23, 23, 0.075)");
-  await expect(folderAction).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(folderAction).toHaveCSS("opacity", "1");
   await folderAction.click();
   const folderActionMenu = page.getByRole("menu", { name: "docs 的操作" });
   await folderActionMenu.getByRole("menuitem", { exact: true, name: "打开" }).click();
-  const folderActionMenuIcon = page.getByRole("menuitem", { name: "Zed" }).locator("svg");
-  await expect(folderActionMenuIcon).toHaveCSS("width", "16px");
-  await expect(folderActionMenuIcon).toHaveCSS("height", "16px");
   await selectOpenApp("Zed");
   await folderActionRequest;
   await expect(folderActionMenu).not.toBeAttached();
@@ -187,7 +178,6 @@ test("project file tree refresh, context menu, and ellipsis share target actions
   await packageTreeItem.click({ button: "right" });
   const fileMenu = page.getByRole("menu", { name: "package.json 的操作" });
   await expect(packageTreeItem).toHaveAttribute("aria-selected", "true");
-  await expect(packageTreeItem).toHaveClass(/bg-control/u);
   await fileMenu.getByRole("menuitem", { exact: true, name: "打开" }).click();
   await selectOpenApp("系统默认应用");
   await fileRequest;

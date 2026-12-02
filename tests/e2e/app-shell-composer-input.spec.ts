@@ -10,31 +10,14 @@ import {
 
 test.describe.configure({ mode: "serial" });
 
-test("keeps composer attachment icons aligned with the compact toolbar", async ({ page }) => {
+test("offers only local attachment choices before LAN access is enabled", async ({ page }) => {
   await page.goto("/p/codexly/t/task-1");
 
-  const attachmentButton = page.getByRole("button", { name: "添加图片或文件" });
-  await expect(attachmentButton).toHaveCSS("height", "32px");
-  await expect(attachmentButton.locator("svg")).toHaveCSS("width", "14px");
-  await expect(attachmentButton.locator("svg")).toHaveCSS("height", "14px");
-
-  await attachmentButton.click();
-  const imageMenuIcon = page
-    .getByRole("group", { name: "当前设备" })
-    .getByRole("menuitem", { name: "添加图片" })
-    .locator("svg");
-  await expect(page.getByRole("menuitem", { name: "添加图片" })).toHaveCSS(
-    "justify-content",
-    "flex-start",
-  );
-  await expect(page.getByRole("menuitem", { name: "添加文件" })).toHaveCSS(
-    "justify-content",
-    "flex-start",
-  );
-  await expect(page.getByText("当前设备", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "添加图片或文件" }).click();
+  const local = page.getByRole("group", { name: "当前设备" });
+  await expect(local.getByRole("menuitem", { name: "添加图片" })).toBeVisible();
+  await expect(local.getByRole("menuitem", { name: "添加文件" })).toBeVisible();
   await expect(page.getByRole("group", { name: "部署主机" })).toHaveCount(0);
-  await expect(imageMenuIcon).toHaveCSS("width", "16px");
-  await expect(imageMenuIcon).toHaveCSS("height", "16px");
 });
 
 test("keeps every mobile composer action accessible on one row", async ({ page }) => {

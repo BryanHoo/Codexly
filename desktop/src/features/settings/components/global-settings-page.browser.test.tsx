@@ -259,9 +259,6 @@ describe("GlobalSettingsPage", () => {
       .element(screen.getByRole("button", { name: "辅助生成", exact: true }))
       .toBeVisible();
     await screen.getByRole("searchbox", { name: "搜索设置" }).fill("");
-    await page.viewport(1440, 1100);
-    await page.screenshot({ path: "../../../../test-results/settings-personalization-commit.png" });
-    await page.viewport(1440, 900);
   });
   it("saves raw ACP permissions and boolean preferences independently of legacy settings", async () => {
     const { screen, onSave, setConfig } = await renderSettings();
@@ -305,15 +302,10 @@ describe("GlobalSettingsPage", () => {
     ] as const) {
       await page.viewport(width, height);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-      await page.screenshot({ path: `../../../../test-results/settings-page-agent-${width}.png` });
     }
-    document.documentElement.dataset.theme = "dark";
-    await page.screenshot({ path: "../../../../test-results/settings-page-agent-dark.png" });
-    document.documentElement.dataset.theme = "light";
     await i18n.changeLanguage("en");
     await page.viewport(1280, 720);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(1280);
-    await page.screenshot({ path: "../../../../test-results/settings-page-agent-en.png" });
     await i18n.changeLanguage("zh-CN");
   });
   it("keeps general preferences and follow-up controls in General", async () => {
@@ -360,19 +352,10 @@ describe("GlobalSettingsPage", () => {
       expect(bounds.width).toBeGreaterThan(width / 2);
       expect(bounds.height).toBeLessThan(height);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-      await page.screenshot({ path: `../../../../test-results/settings-page-${width}.png` });
     }
-    await screen.getByRole("button", { name: "常规", exact: true }).click();
-    document.documentElement.dataset.theme = "dark";
-    await page.screenshot({ path: "../../../../test-results/settings-page-dark.png" });
-    document.documentElement.dataset.theme = "light";
-    await page.viewport(1440, 900);
-    await screen.getByRole("button", { name: "常规", exact: true }).click();
-    await page.screenshot({ path: "../../../../test-results/settings-page-general.png" });
     await i18n.changeLanguage("en");
     await page.viewport(1280, 720);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(1280);
-    await page.screenshot({ path: "../../../../test-results/settings-page-general-en.png" });
     await i18n.changeLanguage("zh-CN");
     await page.viewport(1440, 900);
   });

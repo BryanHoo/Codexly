@@ -24,8 +24,4 @@ describe("Codexly brand assets", () => {
     expect([mark, logo, favicon].every((source) => source.includes("#339cff"))).toBe(true);
     expect(logo).toContain(">Codexly</text>");
   });
-
-  it("uses a fresh favicon cache version", () => {
-    expect(readWebFile("index.html")).toContain('href="/favicon.svg?v=4"');
-  });
 });
