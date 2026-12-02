@@ -142,8 +142,6 @@ describe("CodexlyClient settings and app routes", () => {
   it("reads application versions and installs a validated update", async () => {
     const available = {
       appVersion: "1.3.0",
-      codexVersion: "0.163.0",
-      claudeVersion: "2.1.300",
       latestVersion: "1.4.0",
       releaseNotes: "### 新增\n\n- 添加在线更新。",
       status: "available" as const,
@@ -151,22 +149,20 @@ describe("CodexlyClient settings and app routes", () => {
     };
     const installed = {
       appVersion: available.appVersion,
-      codexVersion: available.codexVersion,
-      claudeVersion: available.claudeVersion,
       latestVersion: available.latestVersion,
       releaseNotes: null,
       status: "restart-required" as const,
       updateAvailable: false as const,
     };
+    const legacyVersions = { codexVersion: "0.163.0", claudeVersion: null };
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(jsonResponse(available))
+      .mockResolvedValueOnce(jsonResponse({ ...available, ...legacyVersions }))
       .mockResolvedValueOnce(jsonResponse({ progress: { percent: 30, phase: "downloading" } }))
-      .mockResolvedValueOnce(jsonResponse(installed));
+      .mockResolvedValueOnce(jsonResponse({ ...installed, ...legacyVersions }));
     const client = new CodexlyClient({ fetch: fetchMock });
 
     await expect(client.getAppInfo()).resolves.toEqual(available);
-    fetchMock.mockResolvedValueOnce(jsonResponse(available));
     await expect(client.getAppUpdateProgress()).resolves.toEqual({
       progress: { percent: 30, phase: "downloading" },
     });
@@ -187,6 +183,7 @@ describe("CodexlyClient settings and app routes", () => {
       "app-update-key",
     );
     const signal = new AbortController().signal;
+    fetchMock.mockResolvedValueOnce(jsonResponse(available));
     await expect(client.getAppInfo({ refresh: true, signal })).resolves.toEqual(available);
     expect(fetchMock.mock.calls[3]?.[0]).toBe("/v1/app-info?refresh=true");
     expect(fetchMock.mock.calls[3]?.[1]?.signal).toBeDefined();
@@ -196,8 +193,6 @@ describe("CodexlyClient settings and app routes", () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       jsonResponse({
         appVersion: "1.3.0",
-        codexVersion: "0.163.0",
-        claudeVersion: "2.1.300",
         latestVersion: "latest",
         releaseNotes: null,
         status: "available",

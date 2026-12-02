@@ -191,7 +191,6 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
         get_app_info: {
           appVersion: "0.1.0",
           changelogUrl: "https://github.com/BryanHoo/Codexly/blob/main/desktop/CHANGELOG.md",
-          codexVersion: FIXTURE_AGENT_VERSION,
           latestVersion: null,
           releaseNotes: "## [0.1.0] - 2026-08-31",
           releaseNotesVersion: "0.1.0",

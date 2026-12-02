@@ -59,8 +59,6 @@ export interface AppUpdateService {
 
 export interface CreateAppUpdateServiceOptions {
   appVersion: string;
-  codexVersion: string;
-  claudeVersion?: string | null;
   fetchChangelog?: (version: string) => Promise<string>;
   fetchLatestVersion?: () => Promise<string>;
   runNpmInstall?: (
@@ -439,8 +437,6 @@ export function createAppUpdateService(options: CreateAppUpdateServiceOptions): 
       publishProgress({ percent: 100, phase: "completed" });
       return {
         appVersion: options.appVersion,
-        codexVersion: options.codexVersion,
-        claudeVersion: options.claudeVersion ?? null,
         latestVersion,
         releaseNotes: null,
         status: "restart-required",
@@ -457,8 +453,6 @@ export function createAppUpdateService(options: CreateAppUpdateServiceOptions): 
       } catch {
         return {
           appVersion: options.appVersion,
-          codexVersion: options.codexVersion,
-          claudeVersion: options.claudeVersion ?? null,
           latestVersion: null,
           releaseNotes: null,
           status: "check-failed",
@@ -468,8 +462,6 @@ export function createAppUpdateService(options: CreateAppUpdateServiceOptions): 
       if (installedVersion === latestVersion) {
         return {
           appVersion: options.appVersion,
-          codexVersion: options.codexVersion,
-          claudeVersion: options.claudeVersion ?? null,
           latestVersion,
           releaseNotes: null,
           status: "restart-required",
@@ -488,8 +480,6 @@ export function createAppUpdateService(options: CreateAppUpdateServiceOptions): 
       }
       return {
         appVersion: options.appVersion,
-        codexVersion: options.codexVersion,
-        claudeVersion: options.claudeVersion ?? null,
         latestVersion,
         releaseNotes,
         status: updateAvailable ? "available" : "current",

@@ -259,9 +259,6 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
       lifecycle.push("provider.create");
       return runtimeProvider;
     }),
-    readEngineVersions: vi.fn(() =>
-      Promise.resolve({ codexVersion: "0.166.0", claudeVersion: "2.1.316" }),
-    ),
     generateLanPairingCode: vi.fn(() => "fixed-test-pairing-code"),
     listLanAccessUrls: vi.fn((port: number) => [`http://192.168.1.20:${String(port)}`]),
     createServer: vi.fn(() => {

@@ -1,7 +1,6 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { AppInfoResponseSchema } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { runCli } from "./cli-command.js";
 import { createHarness } from "./cli-command.test-support.js";
@@ -40,14 +39,9 @@ describe("runCli startup", () => {
       const appInfo = await vi
         .mocked(harness.dependencies.createServer)
         .mock.calls[0]?.[0].readAppInfo?.();
-      expect(appInfo).toMatchObject({
-        codexVersion: "0.166.0",
-        claudeVersion: "2.1.316",
-        status: "check-failed",
-      });
-      expect(appInfo?.codexVersion).toMatch(
-        new RegExp(AppInfoResponseSchema.properties.codexVersion.pattern ?? "(?!)"),
-      );
+      expect(appInfo).toMatchObject({ appVersion: "1.2.3", status: "check-failed" });
+      expect(appInfo).not.toHaveProperty("codexVersion");
+      expect(appInfo).not.toHaveProperty("claudeVersion");
       expect(
         vi.mocked(harness.dependencies.createServer).mock.calls[0]?.[0].preloadModelCatalog,
       ).not.toBe(true);

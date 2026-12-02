@@ -79,7 +79,6 @@ const server = await createCodexlyServer({
   readAppInfo: () =>
     Promise.resolve({
       appVersion: "1.3.0",
-      codexVersion: "0.166.0",
       latestVersion: null,
       releaseNotes: null,
       status: "current",

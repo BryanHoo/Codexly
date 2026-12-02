@@ -13,10 +13,8 @@ import {
   AgentMutationErrorSchema,
   AgentProviderConnectionMutationResponseSchema,
   AgentProviderConnectionStatusSchema,
-  AppInfoResponseSchema,
   AppUpdateProgressResponseSchema,
   HealthResponseSchema,
-  InstallAppUpdateResponseSchema,
   ConfigureCustomProviderResponseSchema,
   StartOfficialProviderLoginResponseSchema,
   WorkbenchPetCatalogResponseSchema,
@@ -48,6 +46,12 @@ import {
 import type { Static, TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { v4 as createUuid } from "uuid";
+
+import {
+  CompatibleAppInfoResponseSchema,
+  CompatibleInstallAppUpdateResponseSchema,
+  discardLegacyAppInfoFields,
+} from "./app-update-response.js";
 
 import {
   startAgentEventSubscription,
@@ -199,7 +203,9 @@ export class CodexlyTransport {
 
   public async getAppInfo(options: ReadOptions & AppInfoQuery = {}): Promise<AppInfoResponse> {
     const path = appendQuery("/v1/app-info", { refresh: options.refresh });
-    return this.read(path, AppInfoResponseSchema, options);
+    return discardLegacyAppInfoFields(
+      await this.read(path, CompatibleAppInfoResponseSchema, options),
+    );
   }
 
   public async getAppUpdateProgress(options: ReadOptions = {}): Promise<AppUpdateProgressResponse> {
@@ -210,14 +216,15 @@ export class CodexlyTransport {
     version: string,
     options: MutationOptions = {},
   ): Promise<InstallAppUpdateResponse> {
-    return this.mutation(
+    const response = await this.mutation(
       "/v1/app-update",
       { version },
-      InstallAppUpdateResponseSchema,
+      CompatibleInstallAppUpdateResponseSchema,
       options,
       "POST",
       APP_UPDATE_REQUEST_TIMEOUT_MS,
     );
+    return discardLegacyAppInfoFields(response);
   }
 
   public async getAccessStatus(options: ReadOptions = {}): Promise<AccessStatusResponse> {

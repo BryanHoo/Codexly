@@ -12,7 +12,6 @@ import "../../../shared/styles/globals.css";
 const appInfo = {
   appVersion: "0.1.0",
   changelogUrl: "https://github.com/BryanHoo/Codexly/blob/main/CHANGELOG.md",
-  codexVersion: "0.163.0",
   latestVersion: null,
   releaseNotes: "## [0.1.0] - 2026-08-31",
   releaseNotesVersion: "0.1.0",

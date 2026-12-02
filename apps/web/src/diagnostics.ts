@@ -59,11 +59,11 @@ export const recordFrontendDiagnostic = (input: FrontendErrorDiagnostic): void =
   browserDiagnostics.record(input);
 };
 
-type DiagnosticVersions = Pick<AppInfoResponse, "appVersion" | "codexVersion" | "claudeVersion">;
+type DiagnosticAppInfo = Pick<AppInfoResponse, "appVersion">;
 
 export async function exportDiagnostics(
   client: Pick<CodexlyClient, "getDiagnostics" | "saveDiagnostics" | "diagnosticsDownloadUrl">,
-  appInfo?: DiagnosticVersions,
+  appInfo?: DiagnosticAppInfo,
 ): Promise<string> {
   const server = await client.getDiagnostics();
   const exportedAt = new Date().toISOString();
@@ -74,8 +74,6 @@ export async function exportDiagnostics(
         exportedAt,
         manifest: {
           appVersion: appInfo?.appVersion ?? null,
-          codexVersion: appInfo?.codexVersion ?? null,
-          claudeVersion: appInfo?.claudeVersion ?? null,
           platform: "web",
         },
         browser: {

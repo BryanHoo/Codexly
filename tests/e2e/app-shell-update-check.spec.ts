@@ -13,7 +13,6 @@ for (const width of [480, 1440]) {
       await route.fulfill({
         json: {
           appVersion: "1.3.0",
-          codexVersion: "0.164.0",
           latestVersion: available ? "1.4.0" : null,
           releaseNotes: null,
           status: available ? "available" : "current",

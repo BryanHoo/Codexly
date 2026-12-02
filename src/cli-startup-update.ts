@@ -17,11 +17,7 @@ export function createStartupAppUpdateOperations(appVersion: string): {
   check: () => Promise<StartupAppUpdateCheck>;
   install: (version: string, onProgress?: (progress: AppUpdateProgress) => void) => Promise<void>;
 } {
-  const service = createAppUpdateService({
-    appVersion,
-    // 启动前 Codex 尚未运行，此服务只消费版本检查和安装结果。
-    codexVersion: "not-started",
-  });
+  const service = createAppUpdateService({ appVersion });
   return {
     check: async () => {
       const lifecycleManifest = process.env["npm_package_json"];

@@ -59,7 +59,7 @@ it("downloads one integrated ZIP without buffering its body in the browser", asy
       }),
     ),
   };
-  const name = await exportDiagnostics(client, { appVersion: "0.41.0", codexVersion: "0.163.0" });
+  const name = await exportDiagnostics(client, { appVersion: "0.41.0" });
   expect(name).toBe("codexly-diagnostics-web-1.zip");
   expect(anchor.href).toBe("/v1/diagnostics/downloads/download-id");
   expect(anchor.click).toHaveBeenCalledOnce();
@@ -67,9 +67,12 @@ it("downloads one integrated ZIP without buffering its body in the browser", asy
   if (!input) throw new Error("No application diagnostics prepared");
   expect(JSON.parse(input.application)).toMatchObject({
     version: 1,
-    manifest: { appVersion: "0.41.0", codexVersion: "0.163.0" },
     server: { logs: [] },
     browser: { userAgent: "Test browser" },
+  });
+  expect(JSON.parse(input.application)).toHaveProperty("manifest", {
+    appVersion: "0.41.0",
+    platform: "web",
   });
   expect(anchor.remove).toHaveBeenCalledOnce();
   client.getDiagnostics.mockRejectedValueOnce(new Error("offline"));

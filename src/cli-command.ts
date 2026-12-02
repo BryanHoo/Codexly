@@ -15,7 +15,7 @@ import type {
   WorkbenchPetProvider,
 } from "@codexly/core";
 import type { AppUpdateProgress } from "@codexly/protocol";
-import { readAcpEngineVersions, inspectOfficialAcpAgents } from "@codexly/provider-acp";
+import { inspectOfficialAcpAgents } from "@codexly/provider-acp";
 import {
   createCliAcpRuntime,
   type CliAcpRuntime,
@@ -70,7 +70,6 @@ export interface CliDependencies extends CliDoctorDependencies {
   }) => CliManagedProjectRepository;
   createPetProvider: (input: CreateLocalWorkbenchPetProviderOptions) => WorkbenchPetProvider;
   createAcpRuntime: (input: CreateCliAcpRuntimeInput) => CliAcpRuntime | Promise<CliAcpRuntime>;
-  readEngineVersions: typeof readAcpEngineVersions;
   createServer: (input: CreateServerInput) => Promise<CliManagedServer>;
   generateLanPairingCode: () => string;
   listLanAccessUrls: (port: number) => readonly string[];
@@ -109,7 +108,6 @@ const defaultDependencies: CliDependencies = {
       legacyDirectories: legacyStorageDirectories(defaultCodexHome()),
     }),
   createAcpRuntime: createCliAcpRuntime,
-  readEngineVersions: readAcpEngineVersions,
   createServer: async (input) => {
     const server = await createCodexlyServer({
       ...input,
@@ -217,10 +215,8 @@ export async function runStart(
     });
     const provider = runtime;
     const petProvider = dependencies.createPetProvider({ assetHome: defaultCodexHome() });
-    const versions = await dependencies.readEngineVersions(environment);
     const appUpdateService = createAppUpdateService({
       appVersion: dependencies.appVersion,
-      ...versions,
     });
     server = await dependencies.createServer({
       // 托管运行复用已有日志目的地，HTTP 与 Provider 诊断也进入脱敏且有上限的后台日志。

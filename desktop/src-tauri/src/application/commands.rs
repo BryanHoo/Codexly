@@ -35,8 +35,6 @@ pub async fn get_app_info(app: AppHandle) -> Result<Value, AppError> {
     Ok(json!({
         "appVersion": app_version,
         "changelogUrl": CHANGELOG_URL,
-        "codexVersion": "0.0.0",
-        "claudeVersion": null,
         "latestVersion": update.latest_version,
         "releaseNotes": update.release_notes,
         "releaseNotesVersion": update.release_notes_version,

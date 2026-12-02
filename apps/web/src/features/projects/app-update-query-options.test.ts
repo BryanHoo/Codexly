@@ -9,7 +9,6 @@ describe("application update query options", () => {
     const queryClient = new QueryClient();
     const available: AppInfoResponse = {
       appVersion: "0.40.0",
-      codexVersion: "0.163.0",
       latestVersion: "0.41.0",
       releaseNotes: null,
       status: "available",
