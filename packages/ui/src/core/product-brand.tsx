@@ -12,6 +12,36 @@ export function useProductName(preference: ProductNamePreference) {
   return useSyncExternalStore(preference.subscribe, preference.getSnapshot, getDefaultProductName);
 }
 
+export function ProductStartup({
+  language,
+  name = DEFAULT_PRODUCT_NAME,
+}: Readonly<{ language: string; name?: string }>) {
+  return (
+    <main className="fixed inset-0 grid place-items-center bg-window px-6 text-foreground">
+      <div
+        aria-label={language.startsWith("zh") ? "正在启动…" : "Starting up…"}
+        className="flex min-w-0 max-w-full items-center gap-3"
+        role="status"
+      >
+        <img
+          alt=""
+          className="size-10 shrink-0"
+          height="40"
+          src="/brand/codexly-mark.svg"
+          width="40"
+        />
+        <span
+          className="min-w-0 truncate text-xl font-semibold tracking-tight"
+          dir="auto"
+          title={name}
+        >
+          {name}
+        </span>
+      </div>
+    </main>
+  );
+}
+
 export function ProductBrand({ preference }: Readonly<{ preference: ProductNamePreference }>) {
   const name = useProductName(preference);
   return (

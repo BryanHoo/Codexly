@@ -45,11 +45,13 @@ for (const width of [390, 1280]) {
       }),
     );
     const refreshes: (string | null)[] = [];
+    let delayedCatalog: Promise<undefined> | undefined;
     let enabled = true;
     let installed = true;
-    await page.route(/\/v1\/acp\/registry(?:\?.*)?$/u, (route) => {
+    await page.route(/\/v1\/acp\/registry(?:\?.*)?$/u, async (route) => {
       const params = new URL(route.request().url()).searchParams;
       const agent = { ...installedAcpCodex, enabled, installed };
+      await delayedCatalog;
       if (params.get("cached") === "true") {
         return route.fulfill({
           json: { agents: refreshes.length > 1 ? [agent] : [] },
@@ -83,7 +85,24 @@ for (const width of [390, 1280]) {
       ),
     ).toEqual({ engines: ["codex"], complete: true });
 
+    // 同时延迟快照和当前目录，在工作区挂载前检查用户实际看见的页面。
+    await page.evaluate(() => {
+      localStorage.setItem("codexly:product-name:v1", "研发工作台");
+    });
+    const catalogResponse = Promise.withResolvers<undefined>();
+    delayedCatalog = catalogResponse.promise;
+    const catalogRequested = page.waitForRequest(/\/v1\/acp\/registry(?:\?.*)?$/u);
     await page.reload();
+    await catalogRequested;
+    try {
+      const startup = page.getByRole("status", { name: "正在启动…" });
+      await expect(startup).toContainText("研发工作台");
+      await expect(startup.locator('img[src="/brand/codexly-mark.svg"]')).toBeVisible();
+      await expect(page.getByRole("main", { name: "正在查找 AI 助手" })).toHaveCount(0);
+    } finally {
+      catalogResponse.resolve(undefined);
+      delayedCatalog = undefined;
+    }
     await expect(editor).toBeVisible();
     await expect.poll(() => refreshes).toEqual([null, "true", null]);
     await expect(page.getByRole("main", { name: "正在查找 AI 助手" })).toHaveCount(0);

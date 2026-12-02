@@ -1,7 +1,9 @@
 import { ArrowRight, KeyRound, RotateCw } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
+import { ProductStartup, useProductName } from "@codexly/ui/core/product-brand";
 
-import { useTranslation } from "../../i18n/i18n.js";
+import { getCurrentLanguage, useTranslation } from "../../i18n/i18n.js";
+import { productNamePreference } from "../settings/product-name-preference.js";
 import { Button } from "../../shared/components/core/button.js";
 import { Input } from "../../shared/components/core/input.js";
 import type { AccessError } from "./access-context.js";
@@ -20,6 +22,7 @@ export function PairingGate({
   pairing: boolean;
 }>) {
   const { t } = useTranslation("common");
+  const name = useProductName(productNamePreference);
   const [code, setCode] = useState("");
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
@@ -29,6 +32,8 @@ export function PairingGate({
       void onPair(value);
     }
   };
+
+  if (loading) return <ProductStartup language={getCurrentLanguage()} name={name} />;
 
   return (
     <main className="access-gate grid h-full min-h-0 place-items-center overflow-y-auto bg-window px-5 py-10 text-foreground">
@@ -43,11 +48,7 @@ export function PairingGate({
           />
         </h1>
 
-        {loading ? (
-          <p className="text-body-small text-muted-foreground" role="status">
-            {t("access.checking")}
-          </p>
-        ) : error === "load" ? (
+        {error === "load" ? (
           <div className="space-y-4" role="alert">
             <p className="text-body-small text-danger">{t("access.loadError")}</p>
             <Button onClick={onRetry} size="lg" type="button" variant="secondary">

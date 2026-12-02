@@ -30,6 +30,7 @@ import { browserSetupStorage, useSelectedEngines, type SetupStorage } from "./en
 import { Button } from "./button.js";
 import { AcpOnboarding } from "./acp-onboarding.js";
 import { AcpSetupSettingsContext } from "./acp-composer-settings.js";
+import { ProductStartup } from "./product-brand.js";
 
 const discoveryToastId = "acp-discovery";
 
@@ -182,13 +183,19 @@ function LegacyAcpEngineSetupGate({
   );
 }
 
+type AcpEngineSetupProps = Parameters<typeof LegacyAcpEngineSetupGate>[0] & {
+  client: Partial<AcpCatalogClient>;
+  startupFallback?: ReactNode;
+};
+
 /** 首次进入等待可用目录，之后用同一份目录缓存即时同步设置和工作区。 */
 function CatalogSetup({
   children,
   client,
   language,
   storage = browserSetupStorage,
-}: Parameters<typeof LegacyAcpEngineSetupGate>[0] & { client: Partial<AcpCatalogClient> }) {
+  startupFallback,
+}: AcpEngineSetupProps) {
   const privateStorage = useMemo(() => createAcpEngineSetupStorage(storage), [storage]);
   const [previouslyCompleted] = useState(
     () => readEngineSetup(privateStorage.getItem(ENGINE_SETUP_KEY))?.complete === true,
@@ -231,7 +238,15 @@ function CatalogSetup({
   const workspaceAvailable =
     engines.length > 0 || (previouslyCompleted && query.isError && catalog === undefined);
   const waiting = !entered && !workspaceAvailable;
-  const progress = useAcpCatalogProgress(client, waiting && query.isFetching);
+  // 宿主快照确认没有可用 Agent，且本端从未完成配置时，才提前展现首次扫描引导。
+  // 已完成过配置或缺少快照时，等待本次目录确认。用户主动重试时继续显示扫描进度。
+  const needsCatalogResult =
+    (query.isPending && !query.isFetched && (previouslyCompleted || !savedCatalog.isSuccess)) ||
+    (query.isError && savedCatalog.isLoading);
+  const progress = useAcpCatalogProgress(
+    client,
+    waiting && !needsCatalogResult && query.isFetching,
+  );
   const zh = language.startsWith("zh");
   const retry = useCallback(() => {
     refreshing.current = true;
@@ -262,6 +277,9 @@ function CatalogSetup({
       };
     }
   }, [waiting, query.isFetching, query.isError, query.data, retry, zh]);
+  if (waiting && needsCatalogResult) {
+    return startupFallback ?? <ProductStartup language={language} />;
+  }
   if (waiting)
     return (
       <AcpOnboarding
@@ -289,9 +307,7 @@ function CatalogSetup({
     </EngineSelectionProvider>
   );
 }
-export function AcpEngineSetupGate(
-  props: Parameters<typeof LegacyAcpEngineSetupGate>[0] & { client: Partial<AcpCatalogClient> },
-) {
+export function AcpEngineSetupGate(props: AcpEngineSetupProps) {
   return props.client.getAcpAgentCatalog ? (
     <CatalogSetup {...props} />
   ) : (

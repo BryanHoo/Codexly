@@ -1,9 +1,10 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AgentCapabilities } from "@codexly/protocol";
+import type { ProductNamePreference } from "@codexly/frontend-core/product-name-preference";
 import type { AcpEngineSetupClient } from "./acp-engine-setup-gate.js";
-import { LoadingSkeleton } from "./loading-skeleton.js";
 import { Button } from "./button.js";
+import { ProductStartup, useProductName } from "./product-brand.js";
 
 const AcpSetup = lazy(() =>
   import("./acp-engine-setup-gate.js").then((module) => ({ default: module.AcpEngineSetupGate })),
@@ -17,20 +18,22 @@ export function AgentRuntimeSetupGate({
   client,
   children,
   language,
+  brandPreference,
 }: Readonly<{
   client: SetupClient;
   children: ReactNode;
   language: string;
+  brandPreference: ProductNamePreference;
 }>) {
+  const name = useProductName(brandPreference);
   const capabilities = useQuery({
     queryKey: ["capabilities"],
     queryFn: ({ signal }) => client.getCapabilities({ signal }),
     retry: false,
   });
   const chinese = language.startsWith("zh");
-  const loading = (
-    <LoadingSkeleton variant="settings" label={chinese ? "正在读取运行时…" : "Loading runtime…"} />
-  );
+  // 宿主能力、懒加载和目录判定共用同一等待画面，不增加最短展示时间。
+  const loading = <ProductStartup language={language} name={name} />;
   if (capabilities.isError)
     return (
       <div role="alert">
@@ -41,7 +44,7 @@ export function AgentRuntimeSetupGate({
   if (!capabilities.data) return loading;
   return (
     <Suspense fallback={loading}>
-      <AcpSetup client={client} language={language}>
+      <AcpSetup client={client} language={language} startupFallback={loading}>
         {children}
       </AcpSetup>
     </Suspense>

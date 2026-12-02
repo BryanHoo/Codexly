@@ -160,22 +160,10 @@ for (const width of [390, 1280])
   });
 it("检测到的其他 Agent 自动进入工作区，未启动账号或模型探测", async () => {
   const { AcpEngineSetupGate } = await import("@codexly/ui/core/acp-engine-setup-gate");
+  const pending = Promise.withResolvers<AcpAgentCatalogPage>();
   const getAcpAgent = vi.fn(() => Promise.reject(new Error("不应启动")));
   const client = {
-    getAcpAgentCatalog: () =>
-      Promise.resolve({
-        agents: [
-          {
-            engine: "acp-gemini" as const,
-            name: "Gemini",
-            description: "",
-            installed: true,
-            enabled: true,
-            detected: true,
-            environmentKeys: [],
-          },
-        ],
-      }),
+    getAcpAgentCatalog: vi.fn(() => pending.promise),
     getAcpAgent,
     getAcpDefaults: () => Promise.reject(new Error("不应创建会话")),
     authenticateAcpAgent: () => Promise.resolve({}),
@@ -187,6 +175,23 @@ it("检测到的其他 Agent 自动进入工作区，未启动账号或模型探
       </AcpEngineSetupGate>
     </QueryClientProvider>,
   );
+  // 全新客户端没有本地完成标记，只有宿主目录才能确认已配置的 Agent。
+  await expect.poll(() => client.getAcpAgentCatalog.mock.calls.length).toBe(1);
+  await expect.element(screen.getByRole("status", { name: "正在启动…" })).toHaveTextContent("Codexly");
+  await expect.element(screen.getByRole("heading", { name: "正在查找 AI 助手" })).not.toBeInTheDocument();
+  pending.resolve({
+    agents: [
+      {
+        engine: "acp-gemini",
+        name: "Gemini",
+        description: "",
+        installed: true,
+        enabled: true,
+        detected: true,
+        environmentKeys: [],
+      },
+    ],
+  });
   await expect.element(screen.getByText("工作区已就绪")).toBeVisible();
   expect(getAcpAgent).not.toHaveBeenCalled();
   await screen.unmount();
@@ -214,7 +219,10 @@ for (const width of [390, 1280])
     const { AcpEngineSetupGate } = await import("@codexly/ui/core/acp-engine-setup-gate");
     const pending = Promise.withResolvers<AcpAgentCatalogPage>();
     const client = {
-      getAcpAgentCatalog: vi.fn((_options?: { signal?: AbortSignal }) => pending.promise),
+      getAcpAgentCatalog: vi.fn((options?: { cached?: boolean; signal?: AbortSignal }) =>
+        options?.cached ? Promise.resolve({ agents: [] }) : pending.promise,
+      ),
+      getAcpConfigCache: () => Promise.resolve(null),
       getAcpAgentCatalogProgress: vi.fn(async (): Promise<AcpAgentCatalogProgress> => ({
         discovery: { checked: 3, total: 5 },
         operations: [{
@@ -240,7 +248,8 @@ for (const width of [390, 1280])
     await expect.element(screen.getByText("正在下载并安装依赖")).toBeVisible();
     await screen.getByRole("button", { name: "在后台继续" }).click();
     await screen.getByRole("button", { name: "工作区操作 0" }).click();
-    expect(client.getAcpAgentCatalog.mock.calls[0]?.[0]?.signal?.aborted).toBe(false);
+    const discovery = client.getAcpAgentCatalog.mock.calls.find(([options]) => !options?.cached);
+    expect(discovery?.[0]?.signal?.aborted).toBe(false);
     pending.resolve({
       agents: [
         {
@@ -258,7 +267,7 @@ for (const width of [390, 1280])
       .element(screen.getByRole("status", { name: "可用 Agent" }))
       .toHaveTextContent("acp-opencode");
     await expect.element(screen.getByRole("button", { name: "工作区操作 1" })).toBeVisible();
-    expect(client.getAcpAgentCatalog).toHaveBeenCalledOnce();
+    expect(client.getAcpAgentCatalog.mock.calls.filter(([options]) => !options?.cached)).toHaveLength(1);
     expect(client.getAcpAgent).not.toHaveBeenCalled();
     await screen.unmount();
   });
