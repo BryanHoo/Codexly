@@ -42,7 +42,7 @@ export function SettingsDropdown({
         data-slot="select-trigger"
         aria-label={label}
         className={cn(
-          "flex h-8 w-full min-w-0 max-w-[22rem] items-center justify-between gap-2 rounded-control border border-separator-strong bg-control px-3 text-body-small outline-none hover:bg-control-hover focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-8 w-full min-w-0 max-w-[22rem] cursor-pointer items-center justify-between gap-2 rounded-control border border-separator-strong bg-panel px-3 text-body-small shadow-sm outline-none transition-colors hover:bg-control-hover focus-visible:border-brand focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
         {...triggerProps}
@@ -53,7 +53,7 @@ export function SettingsDropdown({
             (value || label)}
         </Select.Value>
         <Select.Icon className="shrink-0 text-muted-foreground" aria-hidden="true">
-          <ChevronDown className="size-4 opacity-50" />
+          <ChevronDown className="size-3.5 opacity-70" />
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
@@ -65,12 +65,12 @@ export function SettingsDropdown({
           alignItemWithTrigger={false}
           className="z-50 w-(--anchor-width) max-w-(--available-width)"
         >
-          <Select.Popup className="max-h-(--available-height) overflow-y-auto overscroll-contain rounded-control border border-separator bg-raised p-1 text-foreground shadow-panel outline-none">
+          <Select.Popup className="max-h-(--available-height) overflow-y-auto overscroll-contain rounded-surface border border-separator-strong bg-raised p-1 text-foreground shadow-panel outline-none">
             <Select.List>
               {groups.map((group) => (
                 <Select.Group key={group ?? "default"}>
                   {group ? (
-                    <Select.GroupLabel className="px-2 py-1.5 text-label text-muted-foreground">
+                    <Select.GroupLabel className="px-2 py-1.5 text-meta font-medium text-subtle-foreground">
                       {group}
                     </Select.GroupLabel>
                   ) : null}
@@ -82,10 +82,10 @@ export function SettingsDropdown({
                         label={option.label}
                         value={`value:${option.value}`}
                         disabled={option.disabled ?? false}
-                        className="relative cursor-default rounded-control py-1.5 pl-2 pr-8 text-label outline-none select-none data-highlighted:bg-control-hover data-disabled:opacity-50"
+                        className="relative cursor-default rounded-control py-1.5 pl-2.5 pr-8 text-label outline-none select-none transition-colors data-highlighted:bg-control-hover data-disabled:opacity-50"
                       >
                         <Select.ItemText className="wrap-anywhere">{option.label}</Select.ItemText>
-                        <Select.ItemIndicator className="absolute inset-e-2 top-1/2 -translate-y-1/2 text-muted-foreground">
+                        <Select.ItemIndicator className="absolute inset-e-2 top-1/2 -translate-y-1/2 text-brand">
                           <Check className="size-3.5" aria-hidden="true" />
                         </Select.ItemIndicator>
                       </Select.Item>

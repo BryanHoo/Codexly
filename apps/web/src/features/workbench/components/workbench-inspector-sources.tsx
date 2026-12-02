@@ -83,7 +83,7 @@ function collectInspectorSources(
 }
 
 const interactiveSourceClassName =
-  "flex h-auto min-h-10 w-full items-center justify-start gap-2 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-control-hover";
+  "flex h-auto min-h-10 w-full items-center justify-start gap-2.5 rounded-control px-2 py-1.5 text-left transition-colors hover:bg-control-hover";
 
 function InspectorSourceContent({ source }: Readonly<{ source: InspectorSource }>) {
   const icon =
@@ -94,7 +94,7 @@ function InspectorSourceContent({ source }: Readonly<{ source: InspectorSource }
     );
   return (
     <>
-      <span className="shrink-0 text-muted-foreground">{icon}</span>
+      <span className="inspector-source-icon text-muted-foreground">{icon}</span>
       <div className="min-w-0">
         <p className="truncate text-label font-medium text-foreground" title={source.name}>
           {source.name}
@@ -210,6 +210,7 @@ export function InspectorSources({
 
   return (
     <InspectorSection
+      action={<span className="inspector-count-pill">{sources.length}</span>}
       icon={<Files className="size-3.5" />}
       title={i18n.t("inspector.source", { ns: "conversation" })}
     >

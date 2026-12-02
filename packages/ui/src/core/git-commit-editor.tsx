@@ -56,9 +56,9 @@ export function GitCommitEditor({
             aria-label={t("commit.generateMessage")}
           >
             {generating ? (
-              <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+              <LoaderCircle className="size-3.5 animate-spin text-brand" aria-hidden="true" />
             ) : (
-              <Sparkles className="size-3.5" aria-hidden="true" />
+              <Sparkles className="size-3.5 text-brand" aria-hidden="true" />
             )}
             {generating ? t("commit.generatingMessage") : t("commit.generateMessage")}
           </Button>
@@ -67,7 +67,7 @@ export function GitCommitEditor({
       <textarea
         id="commit-message"
         aria-label={t("commit.commitMessage")}
-        className="block min-h-12 w-full resize-none rounded-control border border-separator-strong bg-panel px-2 py-1.5 text-label leading-5 outline-none focus-visible:shadow-focus"
+        className="inspector-commit-textarea block min-h-14 w-full resize-none px-2.5 py-2 text-label leading-5 text-foreground outline-none placeholder:text-muted-foreground focus-visible:shadow-focus"
         rows={2}
         maxLength={10_000}
         disabled={disabled}

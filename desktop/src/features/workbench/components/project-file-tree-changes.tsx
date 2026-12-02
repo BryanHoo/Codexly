@@ -73,7 +73,7 @@ export function ProjectFileTreeChangeIndicator({
         path: formatDisplayPath(path),
         removals: stats.removals,
       })}
-      className="ml-auto flex shrink-0 items-center gap-1 pl-2 text-meta group-hover/file-tree-node:invisible group-focus-within/file-tree-node:invisible"
+      className="ml-auto flex shrink-0 items-center gap-1 pl-2 text-meta tabular-nums group-hover/file-tree-node:invisible group-focus-within/file-tree-node:invisible"
     >
       <span className="font-medium text-diff-added">+{stats.additions}</span>
       <span className="font-medium text-diff-removed">-{stats.removals}</span>

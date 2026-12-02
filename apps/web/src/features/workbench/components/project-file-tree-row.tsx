@@ -149,7 +149,7 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Headless Tree 通过 itemProps 注入完整 treeitem 键盘与 ARIA 属性。
     <div
       {...itemProps}
-      className={`group/file-tree-node flex h-7 w-full items-center gap-1 rounded-control pr-1.5 text-left transition-colors hover:bg-control-hover focus-visible:shadow-focus focus-visible:outline-none ${item.isSelected() ? "bg-control" : ""}`}
+      className={`inspector-tree-row group/file-tree-node flex h-7 w-full items-center gap-1 rounded-control pr-1.5 text-left transition-colors hover:bg-control-hover focus-visible:shadow-focus focus-visible:outline-none ${item.isSelected() ? "bg-control" : ""}`}
       onContextMenu={(event) => {
         itemProps.onContextMenu?.(event);
         onSelect(item.getId());
@@ -193,7 +193,7 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
           ) : (
             <ChevronRight
               aria-hidden="true"
-              className={`size-3.5 transition-transform ${isExpanded ? "rotate-90" : ""}`}
+              className={`inspector-tree-chevron size-3.5 ${isExpanded ? "rotate-90" : ""}`}
             />
           )}
         </Button>
@@ -210,7 +210,7 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
         <File aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       )}
       <span
-        className="min-w-0 flex-1 truncate"
+        className={`min-w-0 flex-1 truncate ${data.kind === "root" ? "font-medium" : ""}`}
         title={formatDisplayPath(data.kind === "entry" ? data.path : name)}
       >
         {name}

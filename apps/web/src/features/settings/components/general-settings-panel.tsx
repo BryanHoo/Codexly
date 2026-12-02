@@ -119,7 +119,7 @@ export function GeneralSettingsPanel({
             description={t("general.themeDescription")}
           >
             <div
-              className="grid w-40 grid-cols-3 rounded-control bg-control p-0.5"
+              className="settings-segmented grid w-40 grid-cols-3 rounded-control p-0.5"
               role="group"
               aria-label={t("appearance.colorMode")}
             >
@@ -129,7 +129,7 @@ export function GeneralSettingsPanel({
                     <Button
                       aria-label={t(`appearance.${aria}`)}
                       aria-pressed={theme === value}
-                      className={`h-7 min-w-0 px-2 ${theme === value ? "bg-raised text-foreground shadow-control" : "text-muted-foreground"}`}
+                      className="settings-segmented-item h-7 min-w-0 px-2 text-muted-foreground"
                       variant="ghost"
                       type="button"
                       onClick={() => {
@@ -192,7 +192,7 @@ export function GeneralSettingsPanel({
             description={t("general.followUpDescription")}
           >
             <div
-              className="grid w-40 grid-cols-2 rounded-control bg-control p-0.5"
+              className="settings-segmented grid w-40 grid-cols-2 rounded-control p-0.5"
               role="group"
               aria-label={t("fields.followUpMessages")}
             >
@@ -200,7 +200,7 @@ export function GeneralSettingsPanel({
                 <Button
                   key={value}
                   aria-pressed={settings.followUpBehavior === value}
-                  className={`h-7 px-3 text-body-small ${settings.followUpBehavior === value ? "bg-raised text-foreground shadow-control" : "text-muted-foreground"}`}
+                  className="settings-segmented-item h-7 px-3 text-body-small text-muted-foreground"
                   variant="ghost"
                   type="button"
                   onClick={() => {

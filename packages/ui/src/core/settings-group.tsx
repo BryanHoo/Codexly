@@ -1,3 +1,4 @@
+import "./settings.css";
 import { useId, type ReactNode } from "react";
 import { cn } from "../lib/utils.js";
 
@@ -18,7 +19,7 @@ export function SettingsActions({
 /** 设置模块统一外观；ACP 与常规设置共享同一张卡片和字段分隔样式。 */
 export function SettingsCard({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <div className="divide-y divide-separator rounded-surface border border-separator bg-panel px-4">
+    <div className="settings-card divide-y divide-separator overflow-hidden border border-separator bg-panel px-4">
       {children}
     </div>
   );
@@ -35,13 +36,13 @@ export function SettingsGroup({
   headingAccessory?: ReactNode;
 }>) {
   const id = useId();
-  const headingSpacing = description === undefined ? "mb-2" : "mb-1";
+  const headingSpacing = description === undefined ? "mb-2.5" : "mb-1";
   const hasAccessory = headingAccessory !== undefined && headingAccessory !== null;
   const heading = (
     <h2
       id={id}
       className={cn(
-        "min-w-0 wrap-anywhere text-body font-semibold",
+        "min-w-0 wrap-anywhere text-body font-semibold text-foreground",
         !hasAccessory && headingSpacing,
       )}
     >
@@ -59,7 +60,7 @@ export function SettingsGroup({
         heading
       )}
       {description === undefined ? null : (
-        <p className="mb-3 text-body-small text-muted-foreground">{description}</p>
+        <p className="mb-3 text-label leading-relaxed text-muted-foreground">{description}</p>
       )}
       <SettingsCard>{children}</SettingsCard>
     </section>

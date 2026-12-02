@@ -169,6 +169,8 @@ function AcpBackgroundItem({
           );
         }
       : undefined;
+  const dotState =
+    status === "error" ? "error" : work.paused || status === "requested" ? "warning" : "active";
   return (
     <li className="group flex min-w-0 items-center gap-2 rounded-control px-2 py-1.5 transition-colors hover:bg-control-hover focus-within:bg-control-hover">
       <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
@@ -177,16 +179,19 @@ function AcpBackgroundItem({
           {label}
         </p>
         <p
-          className={`text-caption leading-4 ${status === "error" ? "text-diff-removed" : "text-muted-foreground"}`}
+          className={`flex min-w-0 items-center gap-1.5 text-caption leading-4 ${status === "error" ? "text-diff-removed" : "text-muted-foreground"}`}
           {...(status === "ready" ? {} : { role: "status" })}
         >
-          {work.label ? (
-            <>
-              <span>{kinds[kind]}</span>
-              <span aria-hidden="true"> · </span>
-            </>
-          ) : null}
-          <span>{stateLabel}</span>
+          <span aria-hidden="true" className="inspector-status-dot" data-state={dotState} />
+          <span className="min-w-0 truncate">
+            {work.label ? (
+              <>
+                <span>{kinds[kind]}</span>
+                <span aria-hidden="true"> · </span>
+              </>
+            ) : null}
+            <span>{stateLabel}</span>
+          </span>
         </p>
       </div>
       {stop ? (
@@ -196,6 +201,7 @@ function AcpBackgroundItem({
               type="button"
               size="icon-compact"
               variant="ghost"
+              className="text-muted-foreground hover:text-danger"
               aria-label={stopLabel}
               disabled={waiting}
               onClick={stop}

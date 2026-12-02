@@ -1,0 +1,179 @@
+/* 右栏 Git 变更与历史模块专属样式，随懒加载 Git 面板按需加载，零首屏体积成本。 */
+
+.inspector-git-toolbar {
+  background-color: color-mix(in srgb, var(--ui-color-control) 36%, transparent);
+}
+
+.inspector-git-search {
+  border: 1px solid var(--ui-color-separator);
+  border-radius: var(--ui-radius-control);
+  background-color: var(--ui-color-panel);
+  box-shadow: var(--ui-shadow-control);
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-git-search:hover {
+  border-color: var(--ui-color-separator-strong);
+}
+
+.inspector-git-search:focus-within {
+  border-color: var(--ui-color-accent);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+.inspector-git-footer {
+  background-color: color-mix(in srgb, var(--ui-color-control) 28%, transparent);
+}
+
+.inspector-commit-textarea {
+  border: 1px solid var(--ui-color-separator-strong);
+  border-radius: var(--ui-radius-control);
+  background-color: var(--ui-color-panel);
+  box-shadow: var(--ui-shadow-control);
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-commit-textarea:hover:not(:disabled) {
+  border-color: var(--ui-color-text-subtle);
+}
+
+.inspector-commit-textarea:focus-visible {
+  border-color: var(--ui-color-accent);
+}
+
+.inspector-change-row {
+  transition: background-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-change-discard {
+  opacity: 0;
+  transition:
+    opacity var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-change-row:hover .inspector-change-discard,
+.inspector-change-row:focus-within .inspector-change-discard {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .inspector-change-discard {
+    opacity: 1;
+  }
+}
+
+.inspector-change-badge {
+  display: inline-flex;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: var(--ui-font-weight-semibold);
+  line-height: 1;
+  background-color: var(--ui-color-control);
+}
+
+.inspector-change-badge[data-kind="create"] {
+  background-color: color-mix(in srgb, var(--ui-color-diff-added) 14%, transparent);
+  color: var(--ui-color-diff-added);
+}
+
+.inspector-change-badge[data-kind="delete"] {
+  background-color: color-mix(in srgb, var(--ui-color-danger) 14%, transparent);
+  color: var(--ui-color-danger);
+}
+
+.inspector-change-badge[data-kind="update"] {
+  background-color: color-mix(in srgb, var(--ui-color-warning) 14%, transparent);
+  color: var(--ui-color-warning);
+}
+
+.inspector-remote-pill {
+  border: 1px solid var(--ui-color-separator);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    border-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-remote-pill-brand {
+  border: 1px solid color-mix(in srgb, var(--ui-color-accent) 24%, transparent);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    border-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+/* Git 历史时间线与提交卡片。 */
+.inspector-history-branch {
+  border-bottom: 1px solid var(--ui-color-separator);
+  background-color: color-mix(in srgb, var(--ui-color-control) 32%, transparent);
+}
+
+.inspector-commit-item {
+  border-radius: var(--ui-radius-control);
+  transition: background-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-commit-item:hover {
+  background-color: var(--ui-color-control-hover);
+}
+
+.inspector-commit-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ui-radius-pill);
+  border: 1.5px solid var(--ui-color-text-muted);
+  background-color: var(--ui-color-panel);
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    transform var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-commit-dot[data-unpushed="true"] {
+  border-color: var(--ui-color-accent);
+  background-color: var(--ui-color-accent);
+}
+
+.inspector-commit-row:hover .inspector-commit-dot {
+  border-color: var(--ui-color-accent);
+  transform: scale(1.15);
+}
+
+.inspector-sha-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  background-color: var(--ui-color-control);
+  padding: 0 0.25rem;
+  font-size: 11px;
+  line-height: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inspector-git-search,
+  .inspector-commit-textarea,
+  .inspector-change-row,
+  .inspector-change-discard,
+  .inspector-remote-pill,
+  .inspector-remote-pill-brand,
+  .inspector-commit-item,
+  .inspector-commit-dot {
+    transition: none;
+  }
+
+  .inspector-commit-row:hover .inspector-commit-dot {
+    transform: none;
+  }
+}

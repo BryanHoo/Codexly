@@ -78,12 +78,12 @@ export function SettingsField({
       : "grid-cols-[minmax(0,1fr)_minmax(10rem,16rem)]";
   return (
     <div
-      className={`grid min-h-14 ${columns} gap-4 py-3 ${alignStart ? "items-start" : "items-center"}`}
+      className={`settings-field-row grid min-h-14 ${columns} gap-4 py-3 ${alignStart ? "items-start" : "items-center"}`}
     >
       <div className={`min-w-0 ${alignStart ? "pt-2" : ""}`}>
         <span className="block text-body-small font-medium text-foreground">{label}</span>
         {description === undefined ? null : (
-          <p className="mt-0.5 text-label text-muted-foreground">{description}</p>
+          <p className="mt-0.5 text-label leading-relaxed text-muted-foreground">{description}</p>
         )}
       </div>
       <div className="flex min-w-0 justify-end">{children}</div>
@@ -179,7 +179,7 @@ export function SettingsSelect(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <div className="relative w-40 max-w-full">
       <PromptInputSelect
-        className="h-8 w-full max-w-none !border !border-separator-strong !bg-control px-2.5 pr-8 text-body-small text-foreground"
+        className="h-8 w-full max-w-none cursor-pointer !border !border-separator-strong !bg-panel px-2.5 pr-8 text-body-small text-foreground shadow-sm transition-colors hover:!bg-control-hover focus-visible:!border-brand focus-visible:shadow-focus"
         {...props}
       />
       <ChevronDown

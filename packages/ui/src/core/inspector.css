@@ -1,0 +1,190 @@
+/* 右栏核心模块共享交互与层级样式：Web（桌面/移动）与桌面端共用，保持紧凑与零额外布局位移。 */
+
+.inspector-header {
+  box-shadow: inset 0 -1px 0 0 var(--ui-color-separator);
+}
+
+.inspector-tab {
+  position: relative;
+  color: var(--ui-color-text-muted);
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-tab svg {
+  color: var(--ui-color-text-muted);
+  transition: color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-tab:hover {
+  color: var(--ui-color-text);
+}
+
+.inspector-tab:hover svg,
+.inspector-tab[aria-selected="true"] svg {
+  color: var(--ui-color-text);
+}
+
+.inspector-tab[aria-selected="true"] {
+  font-weight: var(--ui-font-weight-medium);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-color-separator),
+    var(--ui-shadow-control);
+}
+
+.inspector-tab-close {
+  color: var(--ui-color-text-muted);
+  transition:
+    opacity var(--ui-motion-fast) var(--ui-ease-standard),
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-tab-close:hover {
+  background-color: var(--ui-color-control-active);
+  color: var(--ui-color-text);
+}
+
+@media (hover: hover) {
+  .inspector-tab-group:not(:hover):not(:focus-within):not(:has([aria-selected="true"]))
+    .inspector-tab-close {
+    opacity: 0.55;
+  }
+}
+
+/* 上下文分组之间以柔和细分割线建立清晰节奏，不增加嵌套卡片占用窄栏宽度。 */
+.inspector-section + .inspector-section {
+  border-top: 1px solid var(--ui-color-separator);
+  padding-top: 0.875rem;
+}
+
+.inspector-section-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-color-text-muted);
+}
+
+/* 右栏紧凑卡片与提示条（目标、异常中止、告警详情）。 */
+.inspector-card {
+  border: 1px solid var(--ui-color-separator);
+  border-radius: var(--ui-radius-control);
+  background-color: color-mix(in srgb, var(--ui-color-control) 52%, transparent);
+}
+
+.inspector-callout {
+  border: 1px solid color-mix(in srgb, var(--ui-color-warning) 28%, var(--ui-color-separator));
+  border-inline-start: 2.5px solid var(--ui-color-warning);
+  border-radius: var(--ui-radius-control);
+  background-color: color-mix(in srgb, var(--ui-color-warning) 7%, transparent);
+}
+
+.inspector-banner-error {
+  border: 1px solid color-mix(in srgb, var(--ui-color-danger) 24%, var(--ui-color-separator));
+  background-color: color-mix(in srgb, var(--ui-color-danger) 6%, var(--ui-color-control));
+}
+
+.inspector-warning-item {
+  border: 1px solid transparent;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    border-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.inspector-warning-item:hover {
+  background-color: var(--ui-color-control-hover);
+}
+
+.inspector-warning-item[open] {
+  border-color: var(--ui-color-separator);
+  background-color: color-mix(in srgb, var(--ui-color-control) 70%, transparent);
+}
+
+.inspector-source-icon {
+  display: inline-flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: var(--ui-radius-control);
+  background-color: var(--ui-color-panel);
+}
+
+.inspector-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--ui-color-control);
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.inspector-status-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--ui-color-text-muted);
+}
+
+.inspector-status-dot[data-state="active"] {
+  background-color: var(--ui-color-accent);
+}
+
+.inspector-status-dot[data-state="warning"] {
+  background-color: var(--ui-color-warning);
+}
+
+.inspector-status-dot[data-state="error"] {
+  background-color: var(--ui-color-danger);
+}
+
+.inspector-status-dot[data-state="success"] {
+  background-color: var(--ui-color-diff-added);
+}
+
+/* 项目文件树行选中态：轻盈内描边与左侧圆角指示条，滚动虚拟化零抖动。 */
+.inspector-tree-row {
+  position: relative;
+}
+
+.inspector-tree-row[aria-selected="true"] {
+  background-color: var(--ui-color-control);
+  box-shadow: inset 0 0 0 1px var(--ui-color-separator);
+}
+
+.inspector-tree-row[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 2px;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--ui-color-accent);
+  pointer-events: none;
+}
+
+.inspector-tree-chevron {
+  transition: transform var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inspector-tab,
+  .inspector-tab svg,
+  .inspector-tab-close,
+  .inspector-warning-item,
+  .inspector-tree-chevron {
+    transition: none;
+  }
+}

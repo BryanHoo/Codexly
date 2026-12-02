@@ -91,7 +91,9 @@ export function GlobalSettingsAbout({
       ) : (
         <>
           <SettingsField label={t("about.codexlyVersion")}>
-            <span className="font-mono text-body-small text-foreground">{appInfo.appVersion}</span>
+            <span className="settings-badge font-mono font-medium text-foreground tabular-nums">
+              {appInfo.appVersion}
+            </span>
           </SettingsField>
           <SettingsField label={t("about.github")}>
             <Button asChild className="justify-self-start" size="sm" variant="link">

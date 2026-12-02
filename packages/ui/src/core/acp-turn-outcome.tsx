@@ -75,11 +75,11 @@ export const AcpTurnOutcome = memo(function AcpTurnOutcome({
   return (
     <InspectorSection
       title={t.title}
-      icon={<CircleAlert aria-hidden="true" className="size-3.5" />}
+      icon={<CircleAlert aria-hidden="true" className="size-3.5 text-warning" />}
     >
-      <p className="break-words py-1.5 pr-2 pl-5.5 text-label leading-5 text-foreground">
-        {t[reason]}
-      </p>
+      <div className="inspector-callout px-2.5 py-2">
+        <p className="break-words text-label leading-5 text-foreground">{t[reason]}</p>
+      </div>
     </InspectorSection>
   );
 });

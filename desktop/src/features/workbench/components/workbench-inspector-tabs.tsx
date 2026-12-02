@@ -77,12 +77,12 @@ export function WorkbenchInspectorTabs({
                     role: "group",
                   }
                 : {})}
-              className="relative flex shrink-0 items-center"
+              className="inspector-tab-group relative flex shrink-0 items-center"
               key={value}
             >
               <Tabs.Trigger asChild value={value}>
                 <Button
-                  className={`rounded-control ${isClosableDocument ? "pr-6" : ""} ${
+                  className={`inspector-tab rounded-control ${isClosableDocument ? "pr-6" : ""} ${
                     activeTab === value ? "bg-control-hover text-foreground" : ""
                   }`}
                   onClick={() => {
@@ -111,7 +111,7 @@ export function WorkbenchInspectorTabs({
                   <TooltipTrigger asChild>
                     <Button
                       aria-label={i18n.t("inspector.closeFile", { ns: "conversation" })}
-                      className="absolute right-1 size-4"
+                      className="inspector-tab-close absolute right-1 size-4 rounded-sm"
                       onClick={() => {
                         onCloseDocument(document.id);
                       }}
@@ -166,7 +166,7 @@ export function WorkbenchInspectorHeader({
   onTabChange: (tab: WorkbenchInspectorTab) => void;
 }>) {
   return (
-    <div className="flex h-workbench-header w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden px-1.5">
+    <div className="inspector-header flex h-workbench-header w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden px-2">
       <WorkbenchInspectorTabs
         activeTab={activeTab}
         availableTabs={availableTabs}

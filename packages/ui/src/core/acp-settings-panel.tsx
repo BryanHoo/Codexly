@@ -181,15 +181,17 @@ export function AcpSettingsPanel({
       <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden lg:grid-rows-1 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside
           aria-label="Agent"
-          className="flex min-h-0 min-w-0 flex-col overflow-hidden border-b border-separator border-l border-l-separator-strong bg-window p-3 lg:border-b-0 lg:border-r lg:py-4"
+          className="flex min-h-0 min-w-0 flex-col overflow-hidden border-b border-separator bg-window p-3 lg:border-b-0 lg:border-r lg:py-4"
         >
           <div className="mb-3 flex shrink-0 items-center justify-between px-2.5">
-            <h2 className="text-label font-medium text-muted-foreground">Agent</h2>
-            <span className="text-label tabular-nums text-subtle-foreground">{agents.length}</span>
+            <h2 className="text-meta font-medium text-subtle-foreground">Agent</h2>
+            <span className="settings-badge font-medium tabular-nums text-subtle-foreground">
+              {agents.length}
+            </span>
           </div>
           <nav
             aria-label={chinese ? "选择 Agent" : "Choose agent"}
-            className="flex min-h-0 gap-1 overflow-x-auto overscroll-contain lg:flex-1 lg:flex-col lg:overflow-y-auto"
+            className="settings-nav-scroll flex min-h-0 gap-1 overflow-x-auto overscroll-contain lg:flex-1 lg:flex-col lg:overflow-y-auto"
           >
             {agents.map((agent, index) => {
               const connection = connections[index];
@@ -199,20 +201,22 @@ export function AcpSettingsPanel({
                 !managed &&
                 (snapshot?.engines ?? enabled)?.length === 1 &&
                 (snapshot?.engines ?? enabled)?.includes(agent.engine);
+              const isSelected = engine === agent.engine;
               return (
                 <div
                   key={agent.engine}
-                  className={`group/agent min-w-48 shrink-0 rounded-control transition-colors lg:min-w-0 ${engine === agent.engine ? "bg-control-hover" : "hover:bg-control-hover/60"}`}
+                  data-active={isSelected ? "true" : undefined}
+                  className={`settings-agent-row group/agent min-w-48 shrink-0 rounded-control lg:min-w-0 ${isSelected ? "" : "hover:bg-control-hover"}`}
                 >
                   <div className="flex items-center gap-1 pr-2">
                     <Button
                       type="button"
                       variant="ghost"
-                      aria-current={engine === agent.engine ? "page" : undefined}
+                      aria-current={isSelected ? "page" : undefined}
                       disabled={maintaining}
-                      className={`h-10 min-w-0 flex-1 justify-start gap-2 px-2.5 bg-transparent hover:bg-transparent ${engine === agent.engine ? "text-foreground" : "text-muted-foreground"}`}
+                      className={`h-10 min-w-0 flex-1 justify-start gap-2.5 px-3 bg-transparent hover:bg-transparent ${isSelected ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                       onClick={() => {
-                        if (engine !== agent.engine)
+                        if (!isSelected)
                           navigate(() => {
                             setEngine(agent.engine);
                           });
@@ -295,12 +299,12 @@ export function AcpSettingsPanel({
           </nav>
           {managed ? (
             // 添加入口独立于滚动列表，Agent 较多时也能在栏底直接操作。
-            <div className="mt-2 shrink-0 border-t border-separator pt-2 lg:mt-3">
+            <div className="mt-2 shrink-0 border-t border-separator pt-2.5 lg:mt-3">
               <Button
                 type="button"
-                variant="ghost"
-                contentAlign="start"
-                className="w-full gap-2 px-2.5 font-medium"
+                variant="outline"
+                contentAlign="center"
+                className="w-full gap-2 px-2.5 font-medium shadow-sm"
                 ref={addButton}
                 disabled={maintaining}
                 onClick={() => {
@@ -320,11 +324,11 @@ export function AcpSettingsPanel({
             className="flex min-h-0 min-w-0 flex-col overflow-hidden"
             aria-label={chinese ? `${name} 配置` : `${name} settings`}
           >
-            <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 border-b border-separator px-4 py-3 sm:gap-x-3 sm:px-6">
+            <header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 border-b border-separator bg-panel px-4 py-3 sm:gap-x-3 sm:px-6">
               <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2.5">
                 <span
                   aria-hidden="true"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-control border border-separator bg-control/50 [&>svg]:size-6"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-surface border border-separator bg-raised shadow-sm [&>svg]:size-5"
                 >
                   <AgentEngineIcon engine={engine} />
                 </span>
@@ -435,7 +439,7 @@ function AgentVersion({
   return version ? (
     <span
       title={`v${version}`}
-      className="col-start-2 row-start-1 max-w-20 truncate text-label tabular-nums text-subtle-foreground sm:max-w-32"
+      className="settings-badge col-start-2 row-start-1 max-w-24 truncate font-mono tabular-nums text-subtle-foreground sm:max-w-36"
     >
       v{version}
     </span>

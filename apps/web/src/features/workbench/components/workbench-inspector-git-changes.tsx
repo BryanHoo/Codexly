@@ -27,19 +27,22 @@ export function InspectorGitChangesSection({
           })}
         </span>
         {changeStats === undefined ? null : (
-          <div className="flex items-center gap-1.5 text-caption" data-git-change-stats="">
+          <div
+            className="flex items-center gap-1.5 text-caption tabular-nums"
+            data-git-change-stats=""
+          >
             <span className="font-medium text-diff-added">+{changeStats.additions}</span>
             <span className="font-medium text-diff-removed">-{changeStats.removals}</span>
           </div>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-1">
         <Button
           aria-label={i18n.t("inspector.reviewChanges", {
             count: changeCount,
             ns: "conversation",
           })}
-          className="h-6 px-1.5 text-caption font-medium"
+          className="h-6 border border-separator px-2 text-caption font-medium"
           onClick={onReviewChanges}
           size="toolbar"
           type="button"
@@ -52,7 +55,7 @@ export function InspectorGitChangesSection({
             count: changeCount,
             ns: "conversation",
           })}
-          className="h-6 px-1.5 text-caption font-medium"
+          className="h-6 border border-separator px-2 text-caption font-medium"
           id="workbench-commit-changes"
           onClick={onCommitChanges}
           size="toolbar"

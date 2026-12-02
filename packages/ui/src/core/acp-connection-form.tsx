@@ -131,7 +131,7 @@ export function AcpConnectionForm({
   const apiKeyMethod = draft.methodId === "api-key";
   const busy = status === "saving";
   const field =
-    "grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(8rem,1fr)_minmax(0,22rem)] sm:items-center sm:gap-6";
+    "settings-field-row grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(8rem,1fr)_minmax(0,22rem)] sm:items-center sm:gap-6";
   const configured = profile.connection?.hasCredentials;
   return (
     <form

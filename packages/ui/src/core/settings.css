@@ -1,0 +1,177 @@
+/* 设置面板专属交互样式，随设置弹窗按需加载，不增加主工作台首屏样式体积。 */
+
+.settings-card {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--ui-radius-surface);
+  box-shadow: var(--ui-shadow-control);
+}
+
+/* 设置字段行：利用伪元素绘制铺满卡片宽度的柔和悬停层，不改变字段行自身几何边界。 */
+.settings-field-row {
+  position: relative;
+}
+
+.settings-field-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 -1rem;
+  z-index: -1;
+  background-color: transparent;
+  pointer-events: none;
+  transition: background-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.settings-field-row:hover::before {
+  background-color: color-mix(in srgb, var(--ui-color-control) 65%, transparent);
+}
+
+/* 左侧分组导航项：激活态呈现细腻实体卡片与左侧圆角指示条。 */
+.settings-nav-item {
+  position: relative;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.settings-nav-item[aria-current="page"] {
+  background-color: var(--ui-color-panel);
+  color: var(--ui-color-text);
+  font-weight: var(--ui-font-weight-medium);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-color-separator),
+    var(--ui-shadow-control);
+}
+
+.settings-nav-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 2px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-color-accent);
+  pointer-events: none;
+}
+
+.settings-nav-scroll {
+  scrollbar-width: none;
+}
+
+.settings-nav-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* 设置搜索框：与侧栏底色形成清晰实体层差，悬停与聚焦反馈明确。 */
+.settings-search-box {
+  border: 1px solid var(--ui-color-separator);
+  background-color: var(--ui-color-panel);
+  box-shadow: var(--ui-shadow-control);
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.settings-search-box:hover {
+  border-color: var(--ui-color-separator-strong);
+}
+
+.settings-search-box:focus-within {
+  border-color: var(--ui-color-accent);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+/* 分段控制器：清晰容器描边与实体激活块，浅色纯白和暗色炭灰均一眼可辨。 */
+.settings-segmented {
+  border: 1px solid var(--ui-color-separator);
+  background-color: var(--ui-color-control);
+}
+
+.settings-segmented-item {
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.settings-segmented-item[aria-pressed="true"] {
+  background-color: var(--ui-color-panel);
+  color: var(--ui-color-text);
+  font-weight: var(--ui-font-weight-medium);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-color-separator),
+    var(--ui-shadow-control);
+}
+
+/* ACP 列表选中行：在整行绘制柔和层次与左侧指示条，内部选择按钮保持透明。 */
+.settings-agent-row {
+  position: relative;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.settings-agent-row[data-active="true"] {
+  background-color: var(--ui-color-control-hover);
+  box-shadow: inset 0 0 0 1px var(--ui-color-separator);
+}
+
+.settings-agent-row[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 2px;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-color-accent);
+  pointer-events: none;
+}
+
+/* 状态与版本微胶囊：统一紧凑高度与等宽数字对齐。 */
+.settings-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--ui-color-control);
+  padding: 0.125rem 0.5rem;
+  font-size: var(--ui-font-size-meta);
+  line-height: 1.25rem;
+}
+
+.settings-status-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--ui-radius-pill);
+  background: currentColor;
+}
+
+.settings-status-badge[data-connected="true"] {
+  border-color: color-mix(in srgb, var(--ui-color-accent) 26%, transparent);
+  background-color: var(--ui-color-accent-soft);
+  color: var(--ui-color-accent);
+}
+
+.settings-prompt-item {
+  transition: background-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.settings-prompt-item:hover {
+  background-color: color-mix(in srgb, var(--ui-color-control) 65%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-field-row,
+  .settings-nav-item,
+  .settings-search-box,
+  .settings-segmented-item,
+  .settings-agent-row,
+  .settings-prompt-item {
+    transition: none;
+  }
+}

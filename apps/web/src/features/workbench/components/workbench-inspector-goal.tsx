@@ -101,13 +101,27 @@ export function GoalSection({
       icon={<Target className="size-3.5" />}
       title={i18n.t("inspector.goal", { ns: "conversation" })}
     >
-      <div className="space-y-2 px-2 py-1">
+      <div className="inspector-card space-y-2 px-2.5 py-2">
         <p className="whitespace-pre-wrap break-words text-label leading-5 text-foreground">
           {goal.objective}
         </p>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-brand" />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption tabular-nums text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="inspector-status-dot"
+              data-state={
+                goal.status === "active"
+                  ? "active"
+                  : goal.status === "blocked" ||
+                      goal.status === "usage_limited" ||
+                      goal.status === "budget_limited"
+                    ? "warning"
+                    : goal.status === "complete"
+                      ? "success"
+                      : "muted"
+              }
+            />
             {statusLabel}
           </span>
           <span className="inline-flex items-center gap-1">

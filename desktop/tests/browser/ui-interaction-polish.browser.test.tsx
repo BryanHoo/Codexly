@@ -5,6 +5,14 @@ import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
 import { Confirmation, ConfirmationActions, ConfirmationTitle } from "@codexly/ui/agent/confirmation";
 import { Message, MessageActions, MessageContent, MessageCopyAction } from "@codexly/ui/agent/message";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
+import { GitCommitWorkspace } from "@codexly/ui/core/git-commit-workspace";
+import { CommitChangesTreeSection } from "@codexly/ui/core/git-changes-tree";
+import { SettingsPageFrame as WebSettingsFrame } from "../../../apps/web/src/features/settings/components/settings-page-frame.js";
+import { SettingsPageFrame as DesktopSettingsFrame } from "../../src/features/settings/components/settings-page-frame.js";
+import { WorkbenchInspector as WebInspector } from "../../../apps/web/src/features/workbench/components/workbench-inspector.js";
+import { WorkbenchInspector as DesktopInspector } from "../../src/features/workbench/components/workbench-inspector.js";
+import { changeAppLanguage as changeWebLanguage } from "../../../apps/web/src/i18n/i18n.js";
+import { changeAppLanguage as changeDesktopLanguage } from "../../src/i18n/i18n.js";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -119,3 +127,174 @@ test("Confirmation 待审批卡片呈现左侧状态引导线", async () => {
   const region = screen.container.querySelector<HTMLElement>(".agent-confirmation")!;
   expect(getComputedStyle(region).boxShadow).toContain("inset");
 });
+
+test.each([
+  ["web", WebSettingsFrame, 390],
+  ["web", WebSettingsFrame, 1280],
+  ["desktop", DesktopSettingsFrame, 390],
+  ["desktop", DesktopSettingsFrame, 1280],
+] as const)(
+  "%s 设置面板搜索按 Escape 优先清空搜索而不关闭弹窗且无横向溢出（%spx）",
+  async (_platform, Frame, width) => {
+    await Promise.all([changeWebLanguage("zh-CN"), changeDesktopLanguage("zh-CN")]);
+    await page.viewport(width, 720);
+    const onBack = vi.fn();
+    const screen = await render(
+      <TooltipProvider>
+        <Frame activeSection="appearance" onBack={onBack} onSectionChange={vi.fn()}>
+          <p>设置内容</p>
+        </Frame>
+      </TooltipProvider>,
+    );
+
+    const search = screen.getByRole("searchbox", { name: "搜索设置" });
+    await userEvent.click(search);
+    await userEvent.type(search, "不存在的设置项");
+    await expect.element(screen.getByRole("status")).toBeVisible();
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+
+    await userEvent.keyboard("{Escape}");
+    expect((search.element() as HTMLInputElement).value).toBe("");
+    expect(onBack).not.toHaveBeenCalled();
+
+    const activeNav = screen.getByRole("button", { name: "常规" }).element();
+    expect(activeNav.getAttribute("aria-current")).toBe("page");
+    expect(getComputedStyle(activeNav).boxShadow).toContain("inset");
+  },
+);
+
+test.each([
+  { theme: "light", width: 260 },
+  { theme: "dark", width: 360 },
+] as const)(
+  "右栏 Git 变更模块支持筛选清除、状态色标且窄栏无横向溢出（%o）",
+  async ({ theme, width }) => {
+    const previous = document.documentElement.dataset["theme"];
+    document.documentElement.dataset["theme"] = theme;
+    const changes = [
+      { path: "src/app.ts", kind: "update" as const, diff: "", stats: { additions: 3, removals: 1 } },
+      { path: "src/new.ts", kind: "create" as const, diff: "", stats: { additions: 12, removals: 0 } },
+    ];
+    try {
+      const screen = await render(
+        <TooltipProvider>
+          <div style={{ width, height: 640 }} className="bg-panel">
+            <GitCommitWorkspace
+              gitStatus={{
+                baseBranches: ["main"],
+                branch: "feat/inspector-polish",
+                branches: ["feat/inspector-polish", "main"],
+                repositoryMode: "root",
+                snapshot: "snap-1",
+                staged: [],
+                unstaged: changes,
+              }}
+              language="zh-CN"
+              onCommit={() => Promise.resolve()}
+              onGenerateMessage={() => Promise.resolve("feat: polish inspector")}
+              onPush={() => Promise.resolve()}
+              onViewModeChange={vi.fn()}
+              viewMode="list"
+              t={(key) => key}
+              renderChanges={(selected, onChange, disabled, search) => {
+                const filtered = search
+                  ? changes.filter((item) => item.path.includes(search))
+                  : changes;
+                return (
+                  <CommitChangesTreeSection
+                    changes={filtered}
+                    disabled={disabled}
+                    label="变更"
+                    onOpenFileDiff={vi.fn()}
+                    onSelectedPathsChange={onChange}
+                    selectedPaths={selected}
+                    statsAvailable
+                    viewMode="list"
+                  />
+                );
+              }}
+            />
+          </div>
+        </TooltipProvider>,
+      );
+
+      const search = screen.getByRole("textbox", { name: "commit.searchFiles" });
+      await userEvent.click(search);
+      await userEvent.type(search, "new.ts");
+      await expect.element(screen.getByRole("button", { name: "清除筛选" })).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      expect((search.element() as HTMLInputElement).value).toBe("");
+
+      const badges = screen.container.querySelectorAll<HTMLElement>(".inspector-change-badge");
+      expect(badges.length).toBe(2);
+      expect(
+        [...badges]
+          .map((el) => el.dataset["kind"] ?? "")
+          .toSorted((a, b) => a.localeCompare(b)),
+      ).toEqual(["create", "update"]);
+
+      const panel = screen.container.querySelector<HTMLElement>('[data-slot="commit-changes-panel"]')!;
+      expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+    } finally {
+      if (previous === undefined) delete document.documentElement.dataset["theme"];
+      else document.documentElement.dataset["theme"] = previous;
+    }
+  },
+);
+
+test.each([
+  ["web", WebInspector, "light", 280],
+  ["desktop", DesktopInspector, "dark", 340],
+] as const)(
+  "%s 右栏上下文与标签栏在 %s 主题 %spx 下层次清晰且无横向溢出",
+  async (_platform, Inspector, theme, width) => {
+    await Promise.all([changeWebLanguage("zh-CN"), changeDesktopLanguage("zh-CN")]);
+    const previous = document.documentElement.dataset["theme"];
+    document.documentElement.dataset["theme"] = theme;
+    try {
+      const screen = await render(
+        <TooltipProvider>
+          <div style={{ width, height: 640 }} className="flex">
+            <Inspector
+              projectId="p1"
+              projectName="Codexly"
+              projectPath="/workspace/Codexly"
+              projectRootId="root"
+              tab="context"
+              taskId="t1"
+              task={{
+                goal: {
+                  createdAt: "2026-12-01T00:00:00Z",
+                  objective: "优化右栏所有模块的视觉层次与交互细节",
+                  status: "active",
+                  timeUsedSeconds: 75,
+                  tokenBudget: 10_000,
+                  tokensUsed: 2_400,
+                  updatedAt: "2026-12-01T00:01:15Z",
+                },
+                plan: {
+                  explanation: "统一双端右栏共享样式。",
+                  steps: [
+                    { status: "completed", text: "梳理右栏模块" },
+                    { status: "in_progress", text: "验证明暗主题与窄栏布局" },
+                  ],
+                },
+                turns: [],
+              }}
+            />
+          </div>
+        </TooltipProvider>,
+      );
+
+      await expect.element(screen.getByText("1/2", { exact: true })).toBeVisible();
+      const activeTab = screen.getByRole("tab", { name: "上下文" }).element();
+      expect(getComputedStyle(activeTab).boxShadow).toContain("inset");
+
+      const aside = screen.container.querySelector<HTMLElement>("aside.workbench-inspector")!;
+      expect(aside.scrollWidth).toBeLessThanOrEqual(aside.clientWidth);
+    } finally {
+      if (previous === undefined) delete document.documentElement.dataset["theme"];
+      else document.documentElement.dataset["theme"] = previous;
+    }
+  },
+);

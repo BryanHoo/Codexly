@@ -179,7 +179,7 @@ export function WorkbenchInspector({
   );
   const projectRootName = projectPath.split(/[\\/]/u).filter(Boolean).at(-1) ?? projectName;
   const contextContent = (
-    <div className="h-full space-y-5 overflow-y-auto p-2.5">
+    <div className="h-full space-y-4 overflow-y-auto p-3">
       {taskStore && projectId && taskId ? (
         <AcpTurnOutcome
           source={taskStore}
@@ -256,7 +256,7 @@ export function WorkbenchInspector({
               <div className="flex h-full min-h-0 flex-col">
                 <div className="flex min-h-0 flex-1 flex-col">
                   {isGitProject && gitStatusError !== null ? (
-                    <div className="mx-2.5 mb-2 flex items-center gap-2 rounded-control bg-control px-2 py-2">
+                    <div className="inspector-banner-error mx-2.5 mt-2 mb-1 flex items-center gap-2 rounded-control px-2.5 py-2">
                       <div className="min-w-0 flex-1">
                         <p className="text-label text-diff-removed">
                           {i18n.t("inspector.gitChangesRetrying", { ns: "conversation" })}

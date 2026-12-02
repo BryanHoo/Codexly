@@ -1,5 +1,6 @@
 import type { ProjectGitCommit } from "@codexly/protocol";
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { GitBranch } from "lucide-react";
 import { useMemo } from "react";
 
 import { i18n, useTranslation } from "../../../i18n/i18n.js";
@@ -42,9 +43,10 @@ export function GitHistoryPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-slot="git-history-panel">
-      <div className="shrink-0 px-3 pb-2 pt-1">
+      <div className="inspector-history-branch flex shrink-0 items-center gap-1.5 px-3 py-2">
+        <GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <p
-          className="truncate text-caption text-muted-foreground"
+          className="min-w-0 truncate text-caption font-medium text-muted-foreground"
           title={displayBranch ?? undefined}
         >
           {displayBranch === null

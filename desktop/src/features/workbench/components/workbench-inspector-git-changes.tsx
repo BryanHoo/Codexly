@@ -36,14 +36,14 @@ export function InspectorGitChangesSection({
           )}
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         <Button
           aria-haspopup="dialog"
           disabled={changeCount === 0}
           onClick={onReviewChanges}
           size="toolbar"
           type="button"
-          className="bg-control/50 px-2 text-caption font-medium"
+          className="h-6 border border-separator bg-control px-2 text-caption font-medium hover:bg-control-hover"
           variant="ghost"
         >
           {i18n.t("timeline.review", { ns: "conversation" })}
@@ -57,7 +57,7 @@ export function InspectorGitChangesSection({
           onClick={onCommitChanges}
           size="toolbar"
           type="button"
-          className="bg-control/50 px-2 text-caption font-medium"
+          className="h-6 border border-separator bg-control px-2 text-caption font-medium hover:bg-control-hover"
           variant="ghost"
         >
           {i18n.t("inspector.commit", { ns: "conversation" })}

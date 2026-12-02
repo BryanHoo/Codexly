@@ -321,11 +321,13 @@ function ConnectionStatus({
     <span
       role="status"
       aria-label={chinese ? "连接状态" : "Connection status"}
+      data-connected={connected ? "true" : "false"}
       title={details || undefined}
-      className={`shrink-0 whitespace-nowrap text-meta font-medium ${
+      className={`settings-badge settings-status-badge shrink-0 whitespace-nowrap font-medium ${
         connected ? "text-brand" : "text-muted-foreground"
       }`}
     >
+      <span aria-hidden="true" className="settings-status-dot" />
       {label}
     </span>
   );

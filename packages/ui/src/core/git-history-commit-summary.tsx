@@ -1,5 +1,6 @@
 import type { ProjectGitCommit } from "@codexly/frontend-core/git-workspace-contract";
 import { cn } from "../lib/utils.js";
+import "./inspector-git.css";
 
 export function GitCommitSummary({
   commit,
@@ -27,7 +28,7 @@ export function GitCommitSummary({
         </span>
         {commit.unpushed === true ? (
           <span
-            className="shrink-0 rounded-sm bg-brand/10 px-1.5 py-0.5 text-meta font-medium text-brand"
+            className="inspector-remote-pill-brand shrink-0 rounded-pill bg-brand/10 px-1.5 py-0.5 text-meta font-medium text-brand"
             data-slot="git-unpushed-badge"
           >
             {unpushedLabel}
@@ -36,11 +37,11 @@ export function GitCommitSummary({
       </span>
       <span
         className={cn(
-          "flex min-w-0 items-center gap-1.5 text-muted-foreground",
-          compact ? "text-meta" : "mt-0.5 text-caption",
+          "mt-1 flex min-w-0 items-center gap-1.5 tabular-nums text-muted-foreground",
+          compact ? "text-meta" : "text-caption",
         )}
       >
-        <code className="shrink-0">{commit.sha.slice(0, compact ? 7 : 12)}</code>
+        <code className="inspector-sha-pill shrink-0">{commit.sha.slice(0, compact ? 7 : 12)}</code>
         <span aria-hidden="true">·</span>
         <span className="truncate" title={commit.authorEmail}>
           {commit.authorName}

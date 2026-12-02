@@ -60,14 +60,21 @@ export function SettingsPageFrame({
             aria-label={t("title")}
             className="settings-page grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[var(--ui-layout-settings-sidebar-width)_minmax(0,1fr)] sm:grid-rows-1 overflow-hidden bg-window text-foreground"
           >
-            <aside className="flex min-h-0 min-w-0 flex-col bg-control px-3 py-4">
-              <div className="mb-6 flex h-9 shrink-0 items-center gap-2 rounded-control bg-control px-2.5 focus-within:shadow-focus">
-                <Search aria-hidden="true" className="text-subtle-foreground" />
+            <aside className="flex min-h-0 min-w-0 flex-col border-b border-separator bg-control px-3 py-3.5 sm:border-r sm:border-b-0 sm:py-4">
+              <div className="settings-search-box mb-4 flex h-9 shrink-0 items-center gap-2 rounded-control px-2.5 sm:mb-5">
+                <Search aria-hidden="true" className="size-3.5 text-subtle-foreground" />
                 <input
                   aria-label={t("search.label")}
                   className="min-w-0 flex-1 bg-transparent text-body-small !outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:appearance-none"
                   onChange={(event) => {
                     setSearch(event.currentTarget.value);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && search !== "") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setSearch("");
+                    }
                   }}
                   placeholder={t("search.placeholder")}
                   ref={searchRef}
@@ -97,7 +104,7 @@ export function SettingsPageFrame({
               </div>
               <nav
                 aria-label={t("navigationLabel")}
-                className="flex min-h-0 gap-4 overflow-x-auto sm:block sm:space-y-6 sm:overflow-y-auto overscroll-contain"
+                className="settings-nav-scroll flex min-h-0 gap-4 overflow-x-auto overscroll-contain sm:block sm:space-y-5 sm:overflow-y-auto"
               >
                 {sectionGroups.map((group) => {
                   const sections = matches.filter(({ id }) =>
@@ -106,35 +113,48 @@ export function SettingsPageFrame({
                   if (sections.length === 0) return null;
                   return (
                     <div key={group.id} role="group" aria-label={t(`groups.${group.id}`)}>
-                      <p className="mb-2 px-2.5 text-label text-subtle-foreground">
+                      <p className="mb-1.5 px-2.5 text-meta font-medium text-subtle-foreground">
                         {t(`groups.${group.id}`)}
                       </p>
-                      <div className="flex gap-1 sm:block sm:space-y-1">
-                        {sections.map(({ icon: Icon, id }) => (
-                          <Button
-                            aria-current={activeSection === id ? "page" : undefined}
-                            contentAlign="start"
-                            className={`h-9 sm:w-full justify-start gap-2.5 px-2.5 text-body-small ${activeSection === id ? "bg-control-hover text-foreground" : "text-muted-foreground"}`}
-                            key={id}
-                            onClick={() => {
-                              requestNavigation(() => {
-                                onSectionChange(id);
-                              });
-                              contentRef.current?.scrollTo({ top: 0 });
-                            }}
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Icon aria-hidden="true" />
-                            <span className="min-w-0 truncate">{t(`sections.${id}`)}</span>
-                          </Button>
-                        ))}
+                      <div className="flex gap-1 sm:block sm:space-y-0.5">
+                        {sections.map(({ icon: Icon, id }) => {
+                          const active = activeSection === id;
+                          return (
+                            <Button
+                              aria-current={active ? "page" : undefined}
+                              contentAlign="start"
+                              className={`settings-nav-item h-9 justify-start gap-2.5 px-2.5 text-body-small sm:w-full ${active ? "text-foreground" : "text-muted-foreground"}`}
+                              key={id}
+                              onClick={() => {
+                                requestNavigation(() => {
+                                  onSectionChange(id);
+                                });
+                                contentRef.current?.scrollTo({ top: 0 });
+                              }}
+                              type="button"
+                              variant="ghost"
+                            >
+                              <Icon
+                                aria-hidden="true"
+                                className={
+                                  active
+                                    ? "size-4 text-foreground"
+                                    : "size-4 text-subtle-foreground"
+                                }
+                              />
+                              <span className="min-w-0 truncate">{t(`sections.${id}`)}</span>
+                            </Button>
+                          );
+                        })}
                       </div>
                     </div>
                   );
                 })}
                 {matches.length === 0 ? (
-                  <p className="px-2.5 text-body-small text-muted-foreground" role="status">
+                  <p
+                    className="px-2.5 py-4 text-center text-body-small text-muted-foreground"
+                    role="status"
+                  >
                     {t("search.empty")}
                   </p>
                 ) : null}
@@ -145,7 +165,7 @@ export function SettingsPageFrame({
               className={
                 activeSection === "acp"
                   ? "min-h-0 min-w-0 overflow-hidden"
-                  : "min-h-0 min-w-0 overflow-y-auto px-5 py-6 sm:px-10 sm:py-12"
+                  : "min-h-0 min-w-0 overflow-y-auto px-5 py-6 sm:px-10 sm:py-9"
               }
               ref={contentRef}
             >

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { List, ListTree, LoaderCircle, Ellipsis, Undo2 } from "lucide-react";
+import { List, ListTree, LoaderCircle, Ellipsis, Search, Undo2, X } from "lucide-react";
+import "./inspector-git.css";
 import { useSelectedEngines } from "./engine-selection.js";
 import {
   applyGeneratedCommitMessage,
@@ -300,27 +301,34 @@ export function GitCommitWorkspace({
         <>
           <div className="max-h-[25%] shrink-0 space-y-2 overflow-y-auto px-3 py-2">
             <div className="flex items-center gap-1">
-              <p className="min-w-0 flex-1 text-caption font-semibold">
+              <p className="min-w-0 flex-1 text-caption font-semibold tabular-nums">
                 {t("commit.selectedFiles", {
                   selected: draft.selectedPaths.size,
                   total: totalChanges ?? entries.length,
                 })}
               </p>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                type="button"
-                aria-label={t(viewMode === "tree" ? "diff.showFileList" : "diff.showFileTree")}
-                onClick={() => {
-                  onViewModeChange(viewMode === "tree" ? "list" : "tree");
-                }}
-              >
-                {viewMode === "tree" ? (
-                  <List className="size-3.5" />
-                ) : (
-                  <ListTree className="size-3.5" />
-                )}
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    type="button"
+                    aria-label={t(viewMode === "tree" ? "diff.showFileList" : "diff.showFileTree")}
+                    onClick={() => {
+                      onViewModeChange(viewMode === "tree" ? "list" : "tree");
+                    }}
+                  >
+                    {viewMode === "tree" ? (
+                      <List className="size-3.5" aria-hidden="true" />
+                    ) : (
+                      <ListTree className="size-3.5" aria-hidden="true" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {t(viewMode === "tree" ? "diff.showFileList" : "diff.showFileTree")}
+                </TooltipContent>
+              </Tooltip>
               {onDiscard ? (
                 <DropdownMenu>
                   <Tooltip>
@@ -369,15 +377,39 @@ export function GitCommitWorkspace({
                 </DropdownMenu>
               ) : null}
             </div>
-            <input
-              aria-label={t("commit.searchFiles")}
-              placeholder={t("commit.searchFiles")}
-              className="h-8 w-full rounded-control border border-separator bg-panel px-2 text-label outline-none focus-visible:shadow-focus"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.currentTarget.value);
-              }}
-            />
+            <div className="inspector-git-search flex h-8 items-center gap-1.5 px-2">
+              <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <input
+                aria-label={t("commit.searchFiles")}
+                placeholder={t("commit.searchFiles")}
+                className="min-w-0 flex-1 bg-transparent text-label text-foreground outline-none placeholder:text-muted-foreground"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && search !== "") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setSearch("");
+                  }
+                }}
+              />
+              {search !== "" ? (
+                <Button
+                  size="embedded"
+                  variant="ghost"
+                  type="button"
+                  className="size-5 rounded-sm text-muted-foreground hover:text-foreground"
+                  aria-label={language.startsWith("zh") ? "清除筛选" : "Clear filter"}
+                  onClick={() => {
+                    setSearch("");
+                  }}
+                >
+                  <X className="size-3" aria-hidden="true" />
+                </Button>
+              ) : null}
+            </div>
             {entries.some((entry) => entry.staged && entry.unstaged) ? (
               <p className="text-caption text-muted-foreground">{t("commit.partialStaged")}</p>
             ) : null}
@@ -417,7 +449,7 @@ export function GitCommitWorkspace({
             </div>
           ) : null}
           <section
-            className="max-h-[60%] min-h-0 shrink space-y-2 overflow-y-auto border-t border-separator px-3 py-2"
+            className="inspector-git-footer max-h-[60%] min-h-0 shrink space-y-2 overflow-y-auto border-t border-separator px-3 py-2.5"
             data-slot="git-commit-footer"
           >
             <GitCommitEditor

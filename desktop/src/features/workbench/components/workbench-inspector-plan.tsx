@@ -12,8 +12,16 @@ import {
 import { InspectorSection } from "./workbench-inspector-sections.js";
 
 export function PlanSection({ plan }: Readonly<{ plan: AgentPlan }>) {
+  const completedCount = plan.steps.filter((step) => step.status === "completed").length;
   return (
     <InspectorSection
+      action={
+        plan.steps.length > 0 ? (
+          <span className="inspector-count-pill">
+            {completedCount}/{plan.steps.length}
+          </span>
+        ) : null
+      }
       icon={<ListTodo className="size-3.5" />}
       title={i18n.t("inspector.plan", { ns: "conversation" })}
     >

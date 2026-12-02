@@ -3,7 +3,7 @@ import { GitCommitSummary } from "@codexly/ui/core/git-history-commit-summary";
 import { writeClipboardText } from "@codexly/frontend-core/clipboard";
 import type { ProjectGitCommit, ProjectGitHistoryPage } from "@/protocol/index.js";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Copy, GitCommitHorizontal, LoaderCircle } from "lucide-react";
+import { Copy, LoaderCircle } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
 import { i18n, useTranslation } from "../../../i18n/i18n.js";
@@ -97,23 +97,29 @@ function GitCommitListItem({
       <ContextMenuTrigger asChild>
         <li
           className={cn(
-            "relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)]",
-            compact ? "gap-x-1.5 px-3 py-1.5" : "gap-x-2.5 px-4 py-2.5",
+            "inspector-commit-row relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)]",
+            compact ? "gap-x-1 px-2 py-0.5" : "gap-x-2 px-3 py-1",
           )}
         >
           <div className="relative flex w-4 justify-center" aria-hidden="true">
             {!isLast ? (
-              <span className="absolute bottom-[-0.625rem] top-3 w-px bg-separator-strong" />
+              <span className="absolute bottom-[-0.5rem] top-4 w-px bg-separator-strong" />
             ) : null}
-            <GitCommitHorizontal className="relative mt-0.5 size-3.5 text-brand" />
+            <span
+              className="inspector-commit-dot relative mt-2.5"
+              data-unpushed={"unpushed" in commit && commit.unpushed === true ? "true" : undefined}
+            />
           </div>
           {onSelectCommit === undefined ? (
-            <div className="min-w-0">
+            <div className={cn("min-w-0", compact ? "px-1.5 py-1.5" : "px-2 py-2")}>
               <GitCommitSummary commit={commit} compact={compact} dateFormatter={dateFormatter} unpushedLabel={i18n.t("gitHistory.unpushed", { ns: "conversation" })} />
             </div>
           ) : (
             <Button
-              className="h-auto min-w-0 justify-start rounded-none p-0 text-left"
+              className={cn(
+                "inspector-commit-item h-auto min-w-0 justify-start text-left",
+                compact ? "px-2 py-1.5" : "px-2.5 py-2",
+              )}
               contentAlign="start"
               onClick={() => {
                 onSelectCommit(commit);

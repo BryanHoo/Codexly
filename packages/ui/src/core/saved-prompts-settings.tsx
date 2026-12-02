@@ -130,61 +130,68 @@ export function SavedPromptsSettings({
         </Button>
       </div>
       {filtered.length ? (
-        <ul className="divide-y divide-separator overflow-hidden rounded-surface border border-separator bg-panel">
-          {filtered.map((prompt) => (
-            <li key={prompt.id} className="group flex flex-wrap items-start gap-3 p-4">
-              <div className="min-w-0 flex-1 basis-48 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="break-words text-body-small font-medium">{prompt.name}</span>
+        <ul className="settings-card divide-y divide-separator overflow-hidden border border-separator bg-panel">
+          {filtered.map((prompt) => {
+            const scopeName = prompt.projectId
+              ? (projectNames.get(prompt.projectId) ?? copy.unavailable)
+              : copy.global;
+            return (
+              <li
+                key={prompt.id}
+                className="settings-prompt-item group flex flex-wrap items-start gap-3 p-4"
+              >
+                <div className="min-w-0 flex-1 basis-48 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="break-words text-body-small font-medium text-foreground">
+                      {prompt.name}
+                    </span>
+                    <span
+                      className="settings-badge max-w-44 truncate text-muted-foreground"
+                      title={scopeName}
+                    >
+                      {scopeName}
+                    </span>
+                  </div>
+                  <p className="line-clamp-2 whitespace-pre-wrap break-words text-body-small leading-relaxed text-muted-foreground">
+                    {prompt.content}
+                  </p>
                 </div>
-                <p
-                  className="truncate text-label text-subtle-foreground"
-                  title={
-                    prompt.projectId
-                      ? (projectNames.get(prompt.projectId) ?? copy.unavailable)
-                      : copy.global
-                  }
-                >
-                  {prompt.projectId
-                    ? (projectNames.get(prompt.projectId) ?? copy.unavailable)
-                    : copy.global}
-                </p>
-                <p className="line-clamp-2 whitespace-pre-wrap break-words text-body-small leading-relaxed text-muted-foreground">
-                  {prompt.content}
-                </p>
-              </div>
-              <div className="flex shrink-0 gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`${copy.edit}${prompt.name}`}
-                  onClick={() => {
-                    openEditor(prompt);
-                  }}
-                >
-                  <Pencil aria-hidden="true" />
-                  {copy.edit}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`${copy.remove}${prompt.name}`}
-                  onClick={() => {
-                    setDeleting(prompt);
-                  }}
-                >
-                  <Trash2 aria-hidden="true" />
-                  {copy.remove}
-                </Button>
-              </div>
-            </li>
-          ))}
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`${copy.edit}${prompt.name}`}
+                    onClick={() => {
+                      openEditor(prompt);
+                    }}
+                  >
+                    <Pencil aria-hidden="true" />
+                    {copy.edit}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="hover:text-danger"
+                    aria-label={`${copy.remove}${prompt.name}`}
+                    onClick={() => {
+                      setDeleting(prompt);
+                    }}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    {copy.remove}
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <div className="flex flex-col items-center gap-3 rounded-surface border border-dashed border-separator-strong px-5 py-12 text-center">
-          <Bookmark aria-hidden="true" className="size-7 text-subtle-foreground" />
+        <div className="flex flex-col items-center gap-3 rounded-surface border border-dashed border-separator-strong bg-panel px-5 py-12 text-center">
+          <div className="grid size-11 place-items-center rounded-surface border border-separator bg-raised text-subtle-foreground shadow-sm">
+            <Bookmark aria-hidden="true" className="size-5" />
+          </div>
           <h2 className="text-body font-medium">{prompts.length ? copy.noMatch : copy.empty}</h2>
           <p className="max-w-sm text-body-small leading-relaxed text-muted-foreground">
             {prompts.length ? copy.noMatchDescription : copy.emptyDescription}
@@ -192,7 +199,8 @@ export function SavedPromptsSettings({
           {search || scope !== "all" ? (
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
+              size="sm"
               onClick={() => {
                 setSearch("");
                 setScope("all");

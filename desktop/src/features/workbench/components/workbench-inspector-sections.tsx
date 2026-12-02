@@ -20,16 +20,18 @@ export function SubagentSection({
 }>) {
   return (
     <InspectorSection
-      icon={<Bot className="size-3.5" />}
-      title={i18n.t("inspector.subagents", { ns: "conversation" })}
-    >
-      <section aria-label={i18n.t("inspector.subagents", { ns: "conversation" })}>
-        <p className="mb-1 px-2 text-caption text-muted-foreground">
+      action={
+        <span className="inspector-count-pill">
           {i18n.t("inspector.subagentCount", {
             count: subagents.length,
             ns: "conversation",
           })}
-        </p>
+        </span>
+      }
+      icon={<Bot className="size-3.5" />}
+      title={i18n.t("inspector.subagents", { ns: "conversation" })}
+    >
+      <section aria-label={i18n.t("inspector.subagents", { ns: "conversation" })}>
         <div className="space-y-1">
           {subagents.map((subagent) => {
             const metadata = [
@@ -45,7 +47,7 @@ export function SubagentSection({
                   nickname: subagent.nickname,
                   ns: "conversation",
                 })}
-                className="w-full rounded-control px-2 text-left transition-colors hover:bg-control-hover focus-visible:shadow-focus focus-visible:outline-none"
+                className="inspector-card h-auto w-full flex-col items-stretch justify-start gap-0 px-2.5 py-0.5 text-left transition-colors hover:bg-control-hover focus-visible:shadow-focus focus-visible:outline-none"
                 key={subagent.taskId}
                 onClick={(event) => {
                   // Safari 点击按钮不会自动聚焦；打开前明确记录入口，关闭弹窗后可恢复焦点。
@@ -62,7 +64,7 @@ export function SubagentSection({
                   <TaskTrigger title={subagent.nickname} />
                 </Task>
                 {metadata.length === 0 ? null : (
-                  <p className="line-clamp-2 break-words pb-2 text-caption text-muted-foreground">
+                  <p className="line-clamp-2 break-words pb-1.5 text-caption text-muted-foreground">
                     {metadata.join(" · ")}
                   </p>
                 )}

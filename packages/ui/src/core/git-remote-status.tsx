@@ -140,7 +140,7 @@ export function GitRemoteStatus({
     remote?.remote && remote.targetBranch ? `${remote.remote}/${remote.targetBranch}` : null;
   return (
     <section
-      className="h-[72px] shrink-0 overflow-hidden border-b border-separator px-3 py-1.5"
+      className="inspector-git-toolbar h-[72px] shrink-0 overflow-hidden border-b border-separator px-3 py-1.5"
       data-slot="git-remote-status"
       aria-label={t("commit.remoteStatus")}
     >
@@ -217,7 +217,7 @@ export function GitRemoteStatus({
                 {ahead > 0 ? (
                   onOpenHistory ? (
                     <button
-                      className="inline-flex h-6 min-w-0 max-w-full touch-manipulation items-center gap-1.5 rounded-control bg-brand/10 px-1.5 text-brand-strong outline-none hover:bg-brand/15 focus-visible:shadow-focus"
+                      className="inspector-remote-pill-brand inline-flex h-6 min-w-0 max-w-full touch-manipulation items-center gap-1.5 rounded-control bg-brand/10 px-2 text-brand-strong outline-none hover:bg-brand/15 focus-visible:shadow-focus"
                       type="button"
                       data-slot="git-open-unpushed-history"
                       aria-label={t("commit.ahead", { count: ahead })}
@@ -231,7 +231,7 @@ export function GitRemoteStatus({
                     </button>
                   ) : (
                     <span
-                      className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-brand/10 px-1.5 text-brand-strong"
+                      className="inspector-remote-pill-brand inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-brand/10 px-2 text-brand-strong"
                       title={t("commit.ahead", { count: ahead })}
                     >
                       <ArrowUp className="size-3.5 shrink-0" aria-hidden="true" />
@@ -243,7 +243,7 @@ export function GitRemoteStatus({
                 ) : null}
                 {behind > 0 ? (
                   <span
-                    className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-control px-1.5 text-muted-foreground"
+                    className="inspector-remote-pill inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-control px-2 text-muted-foreground"
                     title={t("commit.behind", { count: behind })}
                   >
                     <ArrowDown className="size-3.5 shrink-0" aria-hidden="true" />
@@ -254,7 +254,7 @@ export function GitRemoteStatus({
                 ) : null}
               </>
             ) : !hasNotice ? (
-              <span className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-control px-1.5 text-muted-foreground">
+              <span className="inspector-remote-pill inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-control px-2 text-muted-foreground">
                 {view.summaryKey === "commit.synced" ||
                 view.summaryKey === "commit.pushedToRemote" ? (
                   <Check className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -223,9 +223,7 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
                   }}
                 />
                 <h3 className="text-label font-semibold">{row.label}</h3>
-                <span className="ml-auto text-caption text-muted-foreground">
-                  {row.paths.length}
-                </span>
+                <span className="inspector-count-pill ml-auto">{row.paths.length}</span>
               </div>
             );
           }
@@ -254,7 +252,7 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
               tabIndex={0}
               data-row-index={item.index}
               style={style}
-              className="group flex cursor-pointer items-center gap-1.5 pr-3 font-mono text-label hover:bg-control-hover focus-visible:shadow-focus"
+              className="inspector-change-row group flex cursor-pointer items-center gap-1.5 pr-3 font-mono text-label hover:bg-control-hover focus-visible:shadow-focus"
               onClick={open}
               onKeyDown={(event) => {
                 if (event.target !== event.currentTarget) return;
@@ -276,7 +274,10 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
               {folder ? (
                 <ChevronRight
                   aria-hidden="true"
-                  className={cn("size-3.5 shrink-0", expanded && "rotate-90")}
+                  className={cn(
+                    "inspector-tree-chevron size-3.5 shrink-0 text-muted-foreground",
+                    expanded && "rotate-90",
+                  )}
                 />
               ) : (
                 <Checkbox
@@ -295,12 +296,13 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
                 aria-hidden="true"
                 className={cn(
                   "size-3.5 shrink-0",
-                  !folder &&
-                    (kind === "create"
+                  folder
+                    ? "text-brand"
+                    : kind === "create"
                       ? "text-diff-added"
                       : kind === "delete"
                         ? "text-danger"
-                        : "text-warning"),
+                        : "text-warning",
                 )}
               />
               <span className="min-w-0 flex-1 truncate" title={formatDisplayPath(path)}>
@@ -308,7 +310,7 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
               </span>
               {!folder && statsAvailable && row.change.stats !== undefined && (
                 <span
-                  className="flex shrink-0 gap-1 text-meta"
+                  className="flex shrink-0 gap-1 text-meta tabular-nums"
                   aria-label={`+${String(row.change.stats.additions)} -${String(row.change.stats.removals)}`}
                 >
                   <span className="text-diff-added">+{row.change.stats.additions}</span>
@@ -324,7 +326,7 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
                       type="button"
                       disabled={disabled}
                       aria-label={`${discardLabel}: ${formatDisplayPath(path)}`}
-                      className="size-8 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-danger [@media(hover:none)]:opacity-100"
+                      className="inspector-change-discard size-7 shrink-0 text-muted-foreground hover:text-danger"
                       onClick={(event) => {
                         event.stopPropagation();
                         onDiscardPath(path);
@@ -337,7 +339,7 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
                 </Tooltip>
               ) : null}
               {!folder && (
-                <span className="text-meta text-muted-foreground">
+                <span className="inspector-change-badge" data-kind={kind}>
                   {kind === "create" ? "A" : kind === "delete" ? "D" : "M"}
                 </span>
               )}

@@ -28,7 +28,7 @@ export function WorkbenchInspectorIncrementalList<T>({
       ))}
       {expanded || items.length <= initialVisibleItemCount ? null : (
         <Button
-          className="w-full"
+          className="mt-1 w-full text-caption text-muted-foreground hover:text-foreground"
           onClick={() => {
             // 长列表只在用户明确请求后挂载，保持上下文首屏紧凑。
             setExpanded(true);
