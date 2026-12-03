@@ -399,7 +399,7 @@ test("stores new-chat text and attachments independently between projects", asyn
 
   const projectSelect = page.getByRole("combobox", { name: "选择新聊天项目" });
   await expect(projectSelect).toBeVisible();
-  const projectSelectLabel = projectSelect.locator("xpath=preceding-sibling::*[1]");
+  const projectSelectLabel = projectSelect.locator("xpath=../span[1]");
   // 可见名称表达可切换状态，透明原生选择器只负责交互。
   await expect(projectSelect).toHaveCSS("appearance", "none");
   await expect(projectSelect).toHaveCSS("opacity", "0");
@@ -449,8 +449,8 @@ test("sizes and vertically aligns the empty-chat project selector", async ({ pag
   const projectSelect = page.getByRole("combobox", { name: "选择新聊天项目" });
   await expect(projectSelect).toBeVisible();
   const geometry = await projectSelect.evaluate((select) => {
-    const label = select.previousElementSibling;
     const wrapper = select.parentElement;
+    const label = wrapper?.querySelector(":scope > span");
     const heading = wrapper?.parentElement;
     if (
       !(label instanceof HTMLElement) ||
@@ -469,6 +469,7 @@ test("sizes and vertically aligns the empty-chat project selector", async ({ pag
       labelLineHeight: labelStyle.lineHeight,
       labelVisibility: labelStyle.visibility,
       labelWidth: labelBounds.width,
+      wrapperWidth: wrapper.getBoundingClientRect().width,
       selectOpacity: getComputedStyle(select).opacity,
       selectWidth: select.getBoundingClientRect().width,
     };
@@ -476,7 +477,8 @@ test("sizes and vertically aligns the empty-chat project selector", async ({ pag
 
   expect(geometry.headingDisplay).toBe("flex");
   expect(geometry.headingAlignItems).toBe("center");
-  expect(Math.abs(geometry.selectWidth - geometry.labelWidth)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geometry.selectWidth - geometry.wrapperWidth)).toBeLessThanOrEqual(1);
+  expect(geometry.selectWidth).toBeGreaterThan(geometry.labelWidth);
   expect(geometry.labelVisibility).toBe("visible");
   expect(geometry.selectOpacity).toBe("0");
   expect(geometry.labelLineHeight).toBe(geometry.headingLineHeight);

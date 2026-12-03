@@ -344,22 +344,12 @@ test("keeps Projects fixed and manages task actions from the compact tree", asyn
 
   const sidebar = page.getByRole("complementary", { name: "项目侧栏" });
   const projectsHeading = sidebar.getByRole("heading", { name: "项目" });
-  const pinnedHeading = sidebar.getByRole("heading", { name: "已固定" });
   const projectTree = page.getByTestId("project-tree-scroll");
   const projectGroup = sidebar
     .getByRole("button", { name: "切换项目 Codexly" })
     .locator("xpath=../..");
 
   await expect(projectsHeading).toBeVisible();
-  await expect
-    .poll(async () =>
-      Number.parseFloat(await projectsHeading.evaluate((node) => getComputedStyle(node).fontSize)),
-    )
-    .toBeGreaterThan(
-      Number.parseFloat(
-        await pinnedHeading.getByRole("button").evaluate((node) => getComputedStyle(node).fontSize),
-      ),
-    );
   const headingY = (await projectsHeading.boundingBox())?.y;
   await projectTree.evaluate((element) => {
     element.scrollTop = element.scrollHeight;

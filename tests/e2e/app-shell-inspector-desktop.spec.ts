@@ -142,13 +142,16 @@ test("uses material hierarchy instead of strong workbench borders", async ({ pag
     // 将布局断言绑定到语义 Token，避免 Toolbar 尺寸调整后测试保留旧字面值。
     const workbenchHeaderProbe = document.createElement("div");
     workbenchHeaderProbe.style.height = "var(--ui-layout-workbench-header-height)";
+    workbenchHeaderProbe.style.borderTopColor = "var(--ui-color-separator)";
     document.body.append(workbenchHeaderProbe);
     const workbenchHeaderHeight = getComputedStyle(workbenchHeaderProbe).height;
+    const separatorColor = getComputedStyle(workbenchHeaderProbe).borderTopColor;
     workbenchHeaderProbe.remove();
 
     return {
       composerBorder: composerStyles.borderTopWidth,
       composerBorderColor: composerStyles.borderTopColor,
+      separatorColor,
       composerBottomPadding: Number.parseFloat(composerRegionStyles.paddingBottom),
       composerShadow: composerStyles.boxShadow,
       inspectorBorder: inspectorStyles.borderLeftWidth,
@@ -170,11 +173,13 @@ test("uses material hierarchy instead of strong workbench borders", async ({ pag
   expect(presentation.sidebarBorder).toBe("0px");
   expect(presentation.inspectorBorder).toBe("0px");
   expect(presentation.composerBorder).toBe("1px");
-  expect(presentation.composerBorderColor).toBe("rgba(0, 0, 0, 0)");
+  expect(presentation.composerBorderColor).toBe(presentation.separatorColor);
   expect(presentation.sidebarShadow).toContain("1px 0px 0px 0px");
   expect(presentation.inspectorShadow).toContain("-1px 0px 0px 0px");
   expect(presentation.sidebarToolbarShadow).toBe("none");
-  expect(presentation.inspectorToolbarShadow).toBe("none");
+  expect(presentation.inspectorToolbarShadow).toBe(
+    `${presentation.separatorColor} 0px -1px 0px 0px inset`,
+  );
   expect(presentation.toolbarShadow).toContain("0px 1px 0px 0px");
   expect(presentation.composerShadow).not.toBe("none");
   expect(presentation.sidebarColor).toBe(presentation.timelineColor);
