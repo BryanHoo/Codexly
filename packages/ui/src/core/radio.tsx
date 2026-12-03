@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import "./sidebar-dialogs.css";
 
 export function Radio(props: Omit<ComponentProps<"input">, "type" | "className">) {
   return (

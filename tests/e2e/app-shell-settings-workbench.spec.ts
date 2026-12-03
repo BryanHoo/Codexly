@@ -266,7 +266,13 @@ for (const width of [390, 1280]) {
     }) => {
       await page.routeWebSocket("**/v1/projects/codexly/events?*", () => undefined);
       await page.route("**/v1/projects/codexly/tasks?*", async (route) => {
-        if (new URL(route.request().url()).searchParams.get("cursor") !== "5") {
+        const cursor = new URL(route.request().url()).searchParams.get("cursor");
+        if (cursor === "7") {
+          const data = fixtureTasks.slice(6, 7).map((task) => ({ ...task, id: "last-page-task" }));
+          await route.fulfill({ json: { data, nextCursor: null } });
+          return;
+        }
+        if (cursor !== "5") {
           await route.fallback();
           return;
         }
@@ -281,20 +287,34 @@ for (const width of [390, 1280]) {
       const group = page.getByRole("button", { name: "切换项目 Codexly" }).locator("xpath=../..");
       const tasks = group.getByRole("link");
       const showMore = group.getByRole("button", { name: "显示更多", exact: true });
+      const collapse = group.getByRole("button", { name: "收起", exact: true });
+      const actions = collapse.or(showMore).first().locator("..");
+      const activateAt = async (fraction: number) => {
+        // 点击按钮文案以外的位置，按整行坐标验证实际命中区域。
+        const position = await actions.evaluate((row, fraction) => {
+          return { x: Math.floor(row.clientWidth * fraction), y: row.clientHeight / 2 };
+        }, fraction);
+        if (width === 390) await actions.tap({ position });
+        else await actions.click({ position });
+      };
+
       await expect(tasks).toHaveCount(5);
-      if (width === 390) await showMore.tap();
-      else await showMore.click();
+      await activateAt(0.9);
       await expect(tasks).toHaveCount(7);
       await expect(showMore).toBeEnabled();
-      const collapse = group.getByRole("button", { name: "收起", exact: true });
+      await expect(collapse).toHaveCSS("justify-content", "flex-start");
+      await expect(showMore).toHaveCSS("justify-content", "flex-end");
       await expect(collapse).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(collapse).toHaveCSS("height", "24px");
       await expect(showMore).toHaveCSS("height", "24px");
       await expect(collapse).not.toBeFocused();
       if (width === 390) {
-        await collapse.tap();
+        await activateAt(0.48);
         await expect(showMore).not.toBeFocused();
       } else {
+        await activateAt(0.52);
+        await expect(tasks).toHaveCount(8);
+        await expect(showMore).toHaveCount(0);
         // 先用 Tab 进入键盘导航模式，再定位按钮，兼容浏览器各自的默认 Tab 顺序。
         await page.keyboard.press("Tab");
         await collapse.focus();
@@ -307,6 +327,14 @@ for (const width of [390, 1280]) {
       }
       await expect(tasks).toHaveCount(5);
       await expect(showMore).toBeInViewport();
+      if (width === 1280) {
+        await activateAt(0.9);
+        await expect(tasks).toHaveCount(8);
+        await expect(showMore).toHaveCount(0);
+        // 最后一页只剩「收起」，点右侧空白也能收起。
+        await activateAt(0.9);
+        await expect(tasks).toHaveCount(5);
+      }
     });
   });
 }
@@ -340,8 +368,6 @@ test("keeps Projects fixed and manages task actions from the compact tree", asyn
 
   await expect(projectGroup.getByRole("link")).toHaveCount(5);
   const showMoreButton = projectGroup.getByRole("button", { name: "显示更多" });
-  // 折叠时的入口随文字收紧，避免空白区域变成整行按钮。
-  expect(await showMoreButton.evaluate((button) => button.clientWidth)).toBeLessThan(100);
   await showMoreButton.click();
   await expect(projectGroup.getByRole("link")).toHaveCount(7);
 

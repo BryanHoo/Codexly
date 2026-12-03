@@ -39,7 +39,7 @@ export function TaskRenameDialog({
         closeLabel={labels.close}
         closeDisabled={isPending}
         aria-labelledby={titleId}
-        className="max-w-96 p-4"
+        className="max-w-96 p-5"
         onOpenAutoFocus={(event) => {
           const input = inputRef.current;
           if (!input) return;
@@ -62,6 +62,7 @@ export function TaskRenameDialog({
           </DialogHeader>
           <Input
             aria-label={labels.name}
+            className="h-9"
             ref={inputRef}
             disabled={isPending}
             maxLength={200}
@@ -70,11 +71,11 @@ export function TaskRenameDialog({
             }}
             value={title}
           />
-          <DialogFooter>
-            <Button disabled={isPending} onClick={onClose} type="button" variant="ghost">
+          <DialogFooter className="pt-1">
+            <Button disabled={isPending} onClick={onClose} size="sm" type="button" variant="ghost">
               {labels.cancel}
             </Button>
-            <Button disabled={isPending || !normalized} type="submit">
+            <Button disabled={isPending || !normalized} size="sm" type="submit">
               {labels.save}
             </Button>
           </DialogFooter>

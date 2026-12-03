@@ -108,10 +108,7 @@ test("左栏按启用的 Agent 筛选项目任务与时间线 @cross-browser", a
   await expect(projectHistory.getByRole("link", { name: availableTask.title })).toBeVisible();
   await expect(taskLink(projectHistory)).toHaveCount(0);
   await expect(taskLink(pinned)).toHaveCount(0);
-  await filter.click();
-  await expect(page.getByRole("menuitemradio", { name: /Antigravity/iu })).toHaveCount(0);
-  await expect(page.getByRole("menuitemradio", { name: "Codex" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(filter).toHaveCount(0);
   await sidebar.getByRole("button", { name: "切换为时间线", exact: true }).click();
   await expect(timeline.getByRole("link", { name: new RegExp(availableTask.title) })).toBeVisible();
   await expect(taskLink(timeline)).toHaveCount(0);
@@ -298,6 +295,16 @@ test.describe("移动端侧栏", () => {
   test.use({ hasTouch: true });
 
   test("移动端筛选并切换时间线后，导航任务自动收起侧栏", async ({ page }) => {
+    await page.route(/\/v1\/acp\/registry(?:\?.*)?$/u, (route) =>
+      route.fulfill({
+        json: {
+          agents: [
+            installedAcpCodex,
+            { ...installedAcpCodex, engine: "acp-antigravity-acp", name: "Antigravity" },
+          ],
+        },
+      }),
+    );
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/p/codexly");
     await page.getByRole("button", { name: "展开项目侧栏", exact: true }).click();

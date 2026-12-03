@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { Button } from "./button.js";
 
 const paginationButtonClassName =
-  "gap-1 px-1.5 text-meta font-medium hover:bg-transparent focus-visible:shadow-none focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-focus";
+  "gap-1 px-1.5 text-meta font-medium text-subtle-foreground hover:bg-transparent hover:text-foreground focus-visible:shadow-none focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-focus";
 
 type SidebarTaskPaginationProps = Readonly<{
   scopeId: string;
@@ -37,7 +37,8 @@ export function SidebarTaskPagination({
   const Icon = expanded ? ChevronUp : ChevronDown;
 
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    // 等宽网格列直接由按钮填满：单项覆盖整行，双项在中线相接。
+    <div className="grid min-w-0 grid-flow-col auto-cols-fr">
       <Button
         aria-expanded={expanded}
         className={paginationButtonClassName}
@@ -66,12 +67,11 @@ export function SidebarTaskPagination({
         variant="ghost"
       >
         <Icon aria-hidden="true" className="size-3" />
-        {expanded ? labels.less : labels.more}
+        <span className="truncate">{expanded ? labels.less : labels.more}</span>
       </Button>
       {expanded && hasNextPage ? (
         <Button
-          className={`${paginationButtonClassName} min-w-0 shrink`}
-          contentAlign="start"
+          className={`${paginationButtonClassName} justify-end`}
           disabled={loading}
           onClick={loadMore}
           size="toolbar"

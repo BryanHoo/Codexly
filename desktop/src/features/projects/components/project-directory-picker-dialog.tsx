@@ -298,7 +298,7 @@ export function ProjectDirectoryPickerDialog({
           if (isAdding) event.preventDefault();
         }}
       >
-        <DialogHeader className="px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
+        <DialogHeader className="px-4 py-3.5 sm:px-5 sm:py-4">
           <DialogTitle id="project-directory-picker-title">{t(mode === "parent" ? "newProject.selectParent" : "projectPicker.title")}</DialogTitle>
           {hostLabel ? <p className="break-words text-caption text-muted-foreground [overflow-wrap:anywhere]">{hostLabel}</p> : null}
           <DialogDescription className="sr-only">
@@ -376,7 +376,7 @@ export function ProjectDirectoryPickerDialog({
           )}
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-separator bg-raised px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+        <div className="sidebar-dialog-band flex flex-col gap-3 border-t border-separator px-4 py-3 sm:flex-row sm:items-center sm:px-5">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <p aria-live="polite" className="text-caption text-muted-foreground">

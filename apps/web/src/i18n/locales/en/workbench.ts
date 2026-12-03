@@ -30,6 +30,7 @@ export const workbench = {
   },
   actions: {
     cancel: "Cancel",
+    clear: "Clear",
     close: "Close",
     retry: "Retry",
     save: "Save",

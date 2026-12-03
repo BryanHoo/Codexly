@@ -39,7 +39,7 @@ export function ProjectRemoveDialog({
         closeLabel={t("actions.close")}
         closeDisabled={isPending}
         aria-labelledby="project-remove-title"
-        className="max-w-96 p-4"
+        className="max-w-96 p-5"
         onEscapeKeyDown={(event) => {
           if (isPending) event.preventDefault();
         }}
@@ -53,17 +53,17 @@ export function ProjectRemoveDialog({
             {t("projectDialog.removeDescription", { name: project.name })}
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter>
-          <Button
-            className="h-8 rounded-control px-3 text-body-small text-muted-foreground hover:bg-control-hover hover:text-foreground"
-            disabled={isPending}
-            onClick={onClose}
-            type="button"
-            variant="ghost"
-          >
+        <DialogFooter className="pt-1">
+          <Button disabled={isPending} onClick={onClose} size="sm" type="button" variant="ghost">
             {t("actions.cancel")}
           </Button>
-          <Button disabled={isPending} onClick={onRemove} type="button" variant="destructive">
+          <Button
+            disabled={isPending}
+            onClick={onRemove}
+            size="sm"
+            type="button"
+            variant="destructive"
+          >
             {t("projectDialog.delete")}
           </Button>
         </DialogFooter>

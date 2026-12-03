@@ -1,0 +1,117 @@
+/* 左栏弹窗共享样式（按需懒加载，不增加工作台首屏体积）。 */
+
+/* 弹窗内次级功能带（底栏、工具栏）：在深浅色主题下均与 --ui-color-dialog 保持和谐层次。 */
+.sidebar-dialog-band {
+  background-color: color-mix(in srgb, var(--ui-color-control) 36%, transparent);
+}
+
+/* 全局搜索命令面板外壳：保持 12px 圆角与单像素细分隔边，背景继承 --ui-color-dialog。 */
+.search-dialog-shell {
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 12px;
+  box-shadow: var(--ui-shadow-floating);
+}
+
+/* 全局搜索分类下划线标签，与分支切换器保持一致的极简交互语言。 */
+.search-category-tab {
+  position: relative;
+  height: 2rem;
+  padding-inline: 0.625rem;
+  font-size: var(--ui-font-size-caption);
+  font-weight: 500;
+  color: var(--ui-color-text-muted);
+  border-radius: 0;
+  transition: color 120ms ease;
+}
+
+.search-category-tab:hover {
+  color: var(--ui-color-text);
+  background-color: transparent;
+}
+
+.search-category-tab[aria-pressed="true"] {
+  color: var(--ui-color-text);
+  font-weight: 600;
+}
+
+.search-category-tab[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.5rem;
+  bottom: -1px;
+  height: 1.5px;
+  border-radius: 9999px;
+  background-color: var(--ui-color-text);
+}
+
+/* 全局搜索结果行：无边框干净高亮，选中态使用柔和 control-active，去掉嵌套图标方框。 */
+.search-result-item {
+  border-radius: 8px;
+  transition: background-color 120ms ease;
+}
+
+.search-result-item:hover {
+  background-color: var(--ui-color-control-hover);
+}
+
+.search-result-item[aria-selected="true"] {
+  background-color: var(--ui-color-control-active);
+}
+
+/* 归档任务列表行与搜索栏：清晰发丝线分隔与悬停底纹。 */
+.archived-task-row {
+  transition: background-color 120ms ease;
+}
+
+.archived-task-row:hover {
+  background-color: color-mix(in srgb, var(--ui-color-control-hover) 72%, transparent);
+}
+
+/* 键盘快捷键分组卡片与实体键帽质感。 */
+.shortcuts-section {
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--ui-color-control) 34%, transparent);
+}
+
+.shortcuts-kbd {
+  border: 1px solid var(--ui-color-separator-strong);
+  border-radius: 6px;
+  background-color: var(--ui-color-raised);
+  box-shadow:
+    inset 0 -1px 0 var(--ui-color-separator-strong),
+    0 1px 1px rgb(0 0 0 / 0.04);
+}
+
+/* 更新日志弹窗的圆角进度条，统一深浅色轨道与强调填充。 */
+.app-update-progress {
+  appearance: none;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--ui-color-control);
+}
+
+.app-update-progress::-webkit-progress-bar {
+  border-radius: 9999px;
+  background-color: var(--ui-color-control);
+}
+
+.app-update-progress::-webkit-progress-value {
+  border-radius: 9999px;
+  background-color: var(--ui-color-accent);
+  transition: width 160ms ease;
+}
+
+.app-update-progress::-moz-progress-bar {
+  border-radius: 9999px;
+  background-color: var(--ui-color-accent);
+}
+
+/* 新建项目与目录选择器中的路径预览槽，提升等宽路径的可扫描性。 */
+.sidebar-path-preview {
+  border: 1px solid var(--ui-color-separator);
+  border-radius: var(--ui-radius-control);
+  background-color: color-mix(in srgb, var(--ui-color-control) 44%, transparent);
+  padding: 0.45rem 0.65rem;
+}

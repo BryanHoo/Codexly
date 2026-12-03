@@ -15,7 +15,7 @@ import { SidebarTaskShortcuts } from "@codexly/ui/core/sidebar-task-shortcuts";
 import { getProjectTaskStatuses } from "@codexly/frontend-core/project-task-status";
 import { ProjectStatusIndicator } from "@codexly/ui/core/project-status-indicator";
 import { TEMPORARY_TASK_SCOPE_ID, type AgentTask, type Project } from "@codexly/protocol";
-import { Folder, Plus } from "lucide-react";
+import { Folder, FolderOpen, Plus } from "lucide-react";
 import { lazy, Suspense, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -361,7 +361,9 @@ export function ProjectSidebarTaskList({
                         className={`flex h-8 min-w-0 flex-1 touch-pan-y select-none items-center gap-2 rounded-control px-2 text-body-small font-medium transition-colors hover:bg-control-hover hover:text-foreground ${
                           reorderingProjectId === project.id
                             ? "cursor-grabbing bg-control-active text-foreground shadow-sm"
-                            : "cursor-grab text-muted-foreground"
+                            : expanded
+                              ? "cursor-grab text-foreground"
+                              : "cursor-grab text-muted-foreground"
                         }`}
                         contentAlign="start"
                         onClick={() => {
@@ -370,7 +372,14 @@ export function ProjectSidebarTaskList({
                         type="button"
                         {...getProjectReorderProps(project.id)}
                       >
-                        <Folder className="size-4 shrink-0" aria-hidden="true" />
+                        {expanded ? (
+                          <FolderOpen
+                            className="size-4 shrink-0 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Folder className="size-4 shrink-0" aria-hidden="true" />
+                        )}
                         <span className="truncate">{project.name}</span>
                       </Button>
                       {expanded ? null : (

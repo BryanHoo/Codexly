@@ -42,7 +42,7 @@ export function ProjectRenameDialog({
     >
       <DialogContent closeLabel={t("actions.close")} closeDisabled={isPending}
         aria-labelledby="project-rename-title"
-        className="max-w-96 p-4"
+        className="max-w-96 p-5"
         onEscapeKeyDown={(event) => {
           if (isPending) event.preventDefault();
         }}
@@ -66,6 +66,7 @@ export function ProjectRenameDialog({
           <Input
             aria-label={t("projectDialog.name")}
             autoFocus
+            className="h-9"
             disabled={isPending}
             maxLength={200}
             onChange={(event) => {
@@ -73,12 +74,13 @@ export function ProjectRenameDialog({
             }}
             value={name}
           />
-          <DialogFooter>
-            <Button disabled={isPending} onClick={onClose} type="button" variant="ghost">
+          <DialogFooter className="pt-1">
+            <Button disabled={isPending} onClick={onClose} size="sm" type="button" variant="ghost">
               {t("actions.cancel")}
             </Button>
             <Button
               disabled={isPending || normalizedName.length === 0 || normalizedName === initialName}
+              size="sm"
               type="submit"
             >
               {t("actions.save")}

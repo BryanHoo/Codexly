@@ -48,7 +48,7 @@ export function TaskDeleteConfirmationDialog({
         closeLabel={t("actions.close")}
         closeDisabled={isPending}
         aria-labelledby="task-delete-confirmation-title"
-        className="max-w-96 p-4"
+        className="max-w-96 p-5"
         onEscapeKeyDown={(event) => {
           if (isPending) event.preventDefault();
         }}
@@ -63,11 +63,17 @@ export function TaskDeleteConfirmationDialog({
           </DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <DialogFooter>
-          <Button disabled={isPending} onClick={onClose} type="button" variant="ghost">
+        <DialogFooter className="pt-1">
+          <Button disabled={isPending} onClick={onClose} size="sm" type="button" variant="ghost">
             {t("actions.cancel")}
           </Button>
-          <Button disabled={isPending} onClick={onConfirm} type="button" variant="destructive">
+          <Button
+            disabled={isPending}
+            onClick={onConfirm}
+            size="sm"
+            type="button"
+            variant="destructive"
+          >
             {confirmLabel}
           </Button>
         </DialogFooter>

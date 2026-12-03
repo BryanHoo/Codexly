@@ -7,6 +7,7 @@ import {
   getShortcutDisplayKeys,
   WORKBENCH_SHORTCUTS,
 } from "@codexly/frontend-core/keyboard-shortcuts";
+import "./sidebar-dialogs.css";
 
 // 功能内快捷键由各自组件处理，此处只展示说明，避免抢占输入。
 const contextualShortcuts = [
@@ -27,7 +28,7 @@ function ShortcutKeys({ keys, mac }: Readonly<{ keys: readonly string[]; mac: bo
     <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
       {keys.map((key) => (
         <kbd
-          className="grid h-6 min-w-6 place-items-center rounded-md border border-separator-strong bg-control px-1.5 font-mono text-caption font-medium text-foreground shadow-sm"
+          className="shortcuts-kbd grid h-6 min-w-6 place-items-center px-1.5 font-mono text-caption font-medium text-foreground"
           key={key}
         >
           {key.replace("Mod", mac ? "⌘" : "Ctrl").replace("Alt", mac ? "⌥" : "Alt")}
@@ -79,11 +80,10 @@ export function KeyboardShortcutsDialog({
             {columns.map((sections, column) => (
               <div className="flex min-w-0 flex-col gap-3" key={column}>
                 {sections.map((section) => (
-                  <section
-                    className="min-w-0 rounded-lg border border-separator bg-control/30 px-4 py-3"
-                    key={section}
-                  >
-                    <h2 className="text-body-small font-semibold">{labels.sections[section]}</h2>
+                  <section className="shortcuts-section min-w-0 px-4 py-3" key={section}>
+                    <h2 className="text-body-small font-semibold text-foreground">
+                      {labels.sections[section]}
+                    </h2>
                     {section !== "general" && section !== "view" ? (
                       <p className="mt-1 text-caption leading-relaxed text-muted-foreground">
                         {labels.sectionDescriptions[section]}
@@ -128,7 +128,7 @@ export function KeyboardShortcutsDialog({
             ))}
           </div>
         </div>
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-separator px-5 py-3 text-caption text-muted-foreground">
+        <div className="sidebar-dialog-band flex shrink-0 items-center justify-end gap-2 border-t border-separator px-5 py-3 text-caption text-muted-foreground">
           <ShortcutKeys keys={["Esc"]} mac={mac} />
           <span>{labels.close}</span>
         </div>

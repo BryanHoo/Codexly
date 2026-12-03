@@ -14,6 +14,7 @@ import {
   writeSidebarTimelineCollapsedGroups,
 } from "@codexly/frontend-core/sidebar-task-view";
 import { Button } from "./button.js";
+import "./sidebar.css";
 import {
   useSidebarTimelineCatalog,
   type SidebarTimelineQuery,
@@ -138,7 +139,7 @@ export function SidebarTaskTimeline({
           contentAlign="start"
           type="button"
           aria-expanded={!collapsedGroups.has(row.group)}
-          className="h-8 w-full gap-2 rounded-control bg-control-active/50 px-2 text-body-small font-semibold text-foreground hover:bg-control-hover"
+          className="sidebar-timeline-heading h-8 w-full gap-2 rounded-control px-2 text-body-small font-semibold text-foreground"
           onClick={() => {
             const next = new Set(collapsedGroups);
             if (next.has(row.group)) next.delete(row.group);
@@ -148,15 +149,15 @@ export function SidebarTaskTimeline({
           }}
         >
           {collapsedGroups.has(row.group) ? (
-            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ChevronRight className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
           ) : (
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ChevronDown className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
           )}
           <span className="truncate" data-timeline-group-title>
             {labels.groups[row.group]}
           </span>
           <span
-            className="ml-auto min-w-5 shrink-0 rounded bg-sidebar/80 px-1 text-center text-caption font-medium tabular-nums text-muted-foreground"
+            className="ml-auto min-w-5 shrink-0 px-1 text-right text-caption font-medium tabular-nums text-subtle-foreground"
             data-timeline-group-count
           >
             {row.group === "earlier" && catalog.earlierCount === null ? "…" : row.count}

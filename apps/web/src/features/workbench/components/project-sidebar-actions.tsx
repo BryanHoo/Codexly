@@ -29,6 +29,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/components/core/dropdown-menu.js";
 import {
@@ -65,6 +66,7 @@ export function ProjectPickerButton({
           <DropdownMenuTrigger asChild>
             <Button
               aria-label={t("sidebar.addProject")}
+              className="text-muted-foreground hover:text-foreground"
               disabled={disabled}
               size="icon-sm"
               type="button"
@@ -76,13 +78,13 @@ export function ProjectPickerButton({
         </TooltipTrigger>
         <TooltipContent>{t("sidebar.addProject")}</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuItem
           onSelect={() => {
             onOpen("existing");
           }}
         >
-          <FolderOpen aria-hidden="true" />
+          <FolderOpen aria-hidden="true" className="size-3.5" />
           {t("newProject.existing")}
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -90,7 +92,7 @@ export function ProjectPickerButton({
             onOpen("create");
           }}
         >
-          <FolderPlus aria-hidden="true" />
+          <FolderPlus aria-hidden="true" className="size-3.5" />
           {t("newProject.title")}
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -185,6 +187,7 @@ export function ProjectActionMenu({
         <Archive className="size-3.5" aria-hidden="true" />
         {t("sidebar.archived")}
       </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <DropdownMenuItem
         className={`${projectActionClassName} text-danger`}
         disabled={isPending}

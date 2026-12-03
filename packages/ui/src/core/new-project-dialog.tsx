@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "./dialog.js";
 import { Input } from "./input.js";
+import "./sidebar-dialogs.css";
 
 export type NewProjectLabels = Readonly<
   Record<
@@ -200,7 +201,7 @@ export function NewProjectDialog({
       <DialogContent
         closeLabel={labels.close}
         closeDisabled={busy}
-        className="max-w-lg gap-5"
+        className="max-w-lg gap-4 p-5"
         onEscapeKeyDown={(event) => {
           if (busy) event.preventDefault();
         }}
@@ -215,25 +216,25 @@ export function NewProjectDialog({
           </DialogDescription>
         </DialogHeader>
         <form
-          className="flex min-w-0 flex-col gap-5"
+          className="flex min-w-0 flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <div className="flex min-w-0 flex-col gap-2">
-            <span className="text-body-small font-medium" id={`${id}-parent`}>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-caption font-medium text-muted-foreground" id={`${id}-parent`}>
               {labels.parent}
             </span>
             <div className="flex min-w-0 items-center gap-2">
               <p
                 aria-labelledby={`${id}-parent`}
-                className="min-w-0 flex-1 break-words font-mono text-body-small [overflow-wrap:anywhere]"
+                className="sidebar-path-preview min-w-0 flex-1 break-words font-mono text-caption text-foreground [overflow-wrap:anywhere]"
               >
                 {loading ? labels.loading : formatDisplayPath(parent) || "—"}
               </p>
               <Button
-                className="h-11 shrink-0 sm:h-9"
+                className="h-10 shrink-0 sm:h-9"
                 disabled={busy || loading || target?.created}
                 onClick={() => {
                   setChoosing(true);
@@ -241,13 +242,16 @@ export function NewProjectDialog({
                 type="button"
                 variant="outline"
               >
-                <FolderOpen aria-hidden="true" />
+                <FolderOpen aria-hidden="true" className="size-3.5" />
                 {labels.choose}
               </Button>
             </div>
           </div>
-          <div className="flex flex-col gap-2">
-            <label className="text-body-small font-medium" htmlFor={`${id}-name`}>
+          <div className="flex flex-col gap-1.5">
+            <label
+              className="text-caption font-medium text-muted-foreground"
+              htmlFor={`${id}-name`}
+            >
               {labels.name}
             </label>
             <Input
@@ -256,7 +260,7 @@ export function NewProjectDialog({
               autoCapitalize="none"
               spellCheck={false}
               id={`${id}-name`}
-              className="h-11 text-base sm:h-9"
+              className="h-10 text-body-small sm:h-9"
               disabled={busy || target?.created}
               value={name}
               maxLength={255}
@@ -274,9 +278,9 @@ export function NewProjectDialog({
               </p>
             ) : null}
           </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <span className="text-caption text-muted-foreground">{labels.path}</span>
-            <p className="break-words font-mono text-body-small [overflow-wrap:anywhere]">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-caption font-medium text-muted-foreground">{labels.path}</span>
+            <p className="sidebar-path-preview break-words font-mono text-caption text-muted-foreground [overflow-wrap:anywhere]">
               {formatDisplayPath(target?.path ?? path) || "—"}
             </p>
           </div>

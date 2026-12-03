@@ -30,6 +30,7 @@ export const workbench = {
   },
   actions: {
     cancel: "取消",
+    clear: "清空",
     close: "关闭",
     retry: "重试",
     save: "保存",

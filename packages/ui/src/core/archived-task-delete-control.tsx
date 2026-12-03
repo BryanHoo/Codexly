@@ -6,6 +6,7 @@ import {
 } from "@codexly/frontend-core/archived-task-deletion";
 import { Button } from "./button.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select.js";
+import "./sidebar-dialogs.css";
 
 type DeleteRange = "all" | "1" | "3" | "6" | "12";
 

@@ -30,6 +30,7 @@ export function ProjectSidebarHeader({ children, onClose, onSearch }: ProjectSid
           <Button
             aria-keyshortcuts="Meta+F Control+F"
             aria-label={t("globalSearch.title")}
+            className="text-muted-foreground hover:text-foreground"
             onClick={onSearch}
             size="icon-sm"
             type="button"
@@ -45,7 +46,7 @@ export function ProjectSidebarHeader({ children, onClose, onSearch }: ProjectSid
         <TooltipTrigger asChild>
           <Button
             aria-label={t("sidebar.close")}
-            className="min-workbench:hidden"
+            className="text-muted-foreground hover:text-foreground min-workbench:hidden"
             onClick={onClose}
             size="icon-sm"
             type="button"

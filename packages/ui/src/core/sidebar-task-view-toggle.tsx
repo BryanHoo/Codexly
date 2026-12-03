@@ -45,6 +45,7 @@ export function SidebarTaskViewToggle({
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
+          className="text-muted-foreground hover:text-foreground"
           variant="ghost"
           size="icon-sm"
           type="button"
@@ -72,6 +73,9 @@ export function SidebarTaskAgentFilter({
   filter: SidebarTaskEngineFilter;
   labels: Readonly<{ filter: string; allAgents: string }>;
 }>) {
+  // 启用的 Agent 不足两个时没有可切换的筛选项，直接省去菜单入口。
+  if (enabledEngines.size < 2) return null;
+
   const label =
     selectedEngine === null
       ? labels.filter
@@ -83,7 +87,11 @@ export function SidebarTaskAgentFilter({
           <DropdownMenuTrigger asChild>
             <Button
               aria-label={label}
-              className={selectedEngine === null ? undefined : "bg-control-active text-brand"}
+              className={
+                selectedEngine === null
+                  ? "text-muted-foreground hover:text-foreground"
+                  : "bg-control-active text-brand"
+              }
               size="icon-sm"
               type="button"
               variant="ghost"
@@ -110,7 +118,7 @@ export function SidebarTaskAgentFilter({
             <Funnel className="size-3.5" aria-hidden="true" />
             {labels.allAgents}
           </DropdownMenuRadioItem>
-          {enabledEngines.size > 0 ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuSeparator />
           {[...enabledEngines].map((engine) => (
             <DropdownMenuRadioItem
               indicator="check"
@@ -139,7 +147,7 @@ export function SidebarTaskViewHeader({
 }: Parameters<typeof SidebarTaskViewToggle>[0] & Readonly<{ title: string; children: ReactNode }>) {
   return (
     <div className="flex h-8 min-w-0 w-full shrink-0 items-center justify-between pl-2">
-      <h2 className="text-body-small font-semibold text-foreground" id="projects-title">
+      <h2 className="text-caption font-semibold text-muted-foreground" id="projects-title">
         {title}
       </h2>
       <div className="flex shrink-0 items-center gap-0.5">

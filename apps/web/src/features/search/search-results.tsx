@@ -43,12 +43,10 @@ export function SearchResults({
         const group = rows.filter((row) => row.kind === kind);
         if (group.length === 0) return null;
         return (
-          <div aria-label={t(`globalSearch.${kind}`)} className="pb-1" key={kind} role="group">
-            <p className="flex items-center gap-2 px-3 pb-1.5 pt-3 text-caption font-medium text-muted-foreground">
+          <div aria-label={t(`globalSearch.${kind}`)} className="pb-1.5" key={kind} role="group">
+            <p className="flex items-center justify-between px-2.5 pb-1 pt-2.5 text-caption font-medium text-subtle-foreground">
               <span>{t(`globalSearch.${kind}`)}</span>
-              <span className="rounded-pill bg-control px-1.5 py-0.5 tabular-nums">
-                {group.length}
-              </span>
+              <span className="tabular-nums">{group.length}</span>
             </p>
             {group.map((row) => {
               const index = rows.indexOf(row);
@@ -56,7 +54,7 @@ export function SearchResults({
               return (
                 <button
                   aria-selected={selectedId === row.id}
-                  className="group flex w-full cursor-pointer items-start gap-3 rounded-surface border border-transparent px-3 py-2.5 text-left text-body-small outline-none transition-[background-color,border-color] hover:bg-control focus-visible:shadow-focus aria-selected:border-separator-strong aria-selected:bg-control"
+                  className="search-result-item group flex w-full cursor-pointer items-start gap-2.5 px-2.5 py-2 text-left text-body-small outline-none focus-visible:shadow-focus"
                   id={`global-search-option-${String(index)}`}
                   key={row.id}
                   onClick={() => {
@@ -69,9 +67,10 @@ export function SearchResults({
                   tabIndex={-1}
                   type="button"
                 >
-                  <span className="grid size-7 shrink-0 place-items-center rounded-control bg-control text-muted-foreground shadow-sm transition-colors group-aria-selected:bg-raised group-aria-selected:text-brand">
-                    <Icon aria-hidden="true" className="size-3.5" />
-                  </span>
+                  <Icon
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-subtle-foreground transition-colors group-aria-selected:text-foreground"
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-foreground">
                       <SearchHighlight query={query} text={row.title} />
@@ -80,14 +79,14 @@ export function SearchResults({
                       {row.subtitle}
                     </span>
                     {row.snippet ? (
-                      <span className="mt-1 line-clamp-2 block text-muted-foreground">
+                      <span className="mt-0.5 line-clamp-2 block text-caption text-muted-foreground">
                         <SearchHighlight query={query} text={row.snippet} />
                       </span>
                     ) : null}
                   </span>
                   <CornerDownLeft
                     aria-hidden="true"
-                    className="mt-1 size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-aria-selected:opacity-100"
+                    className="mt-0.5 size-3.5 shrink-0 text-subtle-foreground opacity-0 transition-opacity group-aria-selected:opacity-100"
                   />
                 </button>
               );

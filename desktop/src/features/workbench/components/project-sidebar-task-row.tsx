@@ -30,6 +30,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/components/core/dropdown-menu.js";
 import { formatTaskAge } from "../../projects/project-data.js";
@@ -301,6 +302,7 @@ export function TaskActionMenu({
         className={taskActionClassName}
         labels={{ export: t("sidebar.exportConversation"), exporting: t("sidebar.exportingConversation"), succeeded: t("sidebar.conversationExported"), failed: t("sidebar.conversationExportFailed"), tooLarge: t("sidebar.conversationExportTooLarge") }}
       />
+      <DropdownMenuSeparator />
       <DropdownMenuItem className={taskActionClassName} disabled={isPending} onSelect={onArchive}>
         <Archive className="size-3.5" aria-hidden="true" />
         {t("sidebar.archive")}

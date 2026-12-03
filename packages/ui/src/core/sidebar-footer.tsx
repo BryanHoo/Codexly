@@ -5,13 +5,14 @@ import { SidebarPageToggleProvider } from "./sidebar-page-toggle.js";
 import { Button } from "./button.js";
 import { attachFooterPortal } from "./sidebar-footer-portal.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
+import "./sidebar.css";
 
 export type SidebarFooterLabels = Readonly<
   Record<"settings" | "help" | "version" | "update" | "guide" | "shortcuts", string>
 >;
 
 const panelClassName =
-  "z-50 flex max-h-[min(22.5rem,var(--radix-popover-content-available-height))] flex-col overflow-hidden border bg-raised text-foreground shadow-floating outline-none";
+  "sidebar-popover-panel z-50 flex max-h-[min(22.5rem,var(--radix-popover-content-available-height))] flex-col overflow-hidden text-foreground outline-none";
 
 function Hint({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
   return (
@@ -46,7 +47,7 @@ export function SidebarFooter({
 }>) {
   return (
     <footer
-      className="workbench-status-bar w-full gap-1 text-muted-foreground"
+      className="workbench-status-bar sidebar-footer-bar w-full gap-1 text-muted-foreground"
       data-slot="sidebar-footer"
     >
       <div className="flex shrink-0 items-center gap-0.5">
@@ -84,15 +85,20 @@ export function SidebarFooter({
               side="top"
               sideOffset={10}
               collisionPadding={8}
-              className={`${panelClassName} w-max max-w-[calc(100vw-1rem)] rounded-surface border-separator-strong p-1.5`}
+              className={`${panelClassName} w-max max-w-[calc(100vw-1rem)] p-1`}
             >
-              <Button asChild variant="ghost" contentAlign="start">
+              <Button
+                asChild
+                className="h-8 px-2.5 text-body-small"
+                variant="ghost"
+                contentAlign="start"
+              >
                 <a
                   href="https://github.com/BryanHoo/Codexly/blob/main/docs/usage.md"
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <BookOpen aria-hidden="true" />
+                  <BookOpen aria-hidden="true" className="size-3.5 text-muted-foreground" />
                   {labels.guide}
                 </a>
               </Button>
@@ -100,11 +106,12 @@ export function SidebarFooter({
                 <Popover.Close asChild>
                   <Button
                     id="keyboard-shortcuts-trigger"
+                    className="h-8 px-2.5 text-body-small"
                     variant="ghost"
                     contentAlign="start"
                     onClick={onShortcuts}
                   >
-                    <Keyboard aria-hidden="true" />
+                    <Keyboard aria-hidden="true" className="size-3.5 text-muted-foreground" />
                     {labels.shortcuts}
                   </Button>
                 </Popover.Close>
@@ -119,7 +126,7 @@ export function SidebarFooter({
           <Button
             aria-label={status ? `${labels.version}，${status}` : labels.version}
             id="global-settings-about-trigger"
-            className="px-1.5 font-mono text-caption tabular-nums"
+            className="px-1.5 font-mono text-caption tabular-nums text-subtle-foreground hover:text-foreground"
             size="sm"
             variant="ghost"
             onClick={onAbout}
@@ -132,7 +139,7 @@ export function SidebarFooter({
             <Button
               aria-label={labels.update}
               id="app-update-trigger"
-              className="gap-1 px-1.5 text-warning"
+              className="sidebar-update-trigger gap-1 rounded-control px-1.5 text-caption font-medium text-warning"
               size="sm"
               variant="ghost"
               onClick={onUpdate}

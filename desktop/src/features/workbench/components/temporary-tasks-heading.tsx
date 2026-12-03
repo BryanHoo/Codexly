@@ -33,14 +33,14 @@ export function TemporaryTasksHeading({
       <Button
         aria-controls="temporary-tasks-content"
         aria-expanded={expanded}
-        className="h-8 min-w-0 flex-1 gap-2 rounded-control px-2 text-body-small font-medium"
+        className={`h-8 min-w-0 flex-1 gap-2 rounded-control px-2 text-body-small font-medium ${expanded ? "text-foreground" : "text-muted-foreground"}`}
         contentAlign="start"
         id="temporary-tasks-title"
         onClick={onToggle}
         type="button"
         variant="ghost"
       >
-        <MessageSquareText className="size-4 shrink-0" aria-hidden="true" />
+        <MessageSquareText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="truncate">{temporaryTasksName}</span>
       </Button>
       <Tooltip>

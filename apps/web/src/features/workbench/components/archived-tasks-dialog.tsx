@@ -3,7 +3,7 @@ import type { DeleteArchivedTasksRequest } from "@codexly/protocol";
 import { ArchivedTaskDeleteControl } from "@codexly/ui/core/archived-task-delete-control";
 import type { AgentTask, AgentTaskPage, Project } from "@codexly/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArchiveRestore, ChevronLeft, ChevronRight, Search, Trash2 } from "lucide-react";
+import { ArchiveRestore, ChevronLeft, ChevronRight, Search, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -79,12 +79,15 @@ export function ArchivedTaskListView({
       {t("archivedTasks.empty")}
     </p>
   ) : (
-    <ul className="min-h-0 overflow-y-auto">
+    <ul className="min-h-0 divide-y divide-separator overflow-y-auto">
       {page?.data.map((task) => (
-        <li className="flex min-h-14 min-w-0 items-center gap-3 px-4 py-2" key={task.id}>
+        <li
+          className="archived-task-row flex min-h-14 min-w-0 items-center gap-2 px-4 py-2 sm:px-5"
+          key={task.id}
+        >
           <div className="min-w-0 flex-1">
             <p className="truncate text-body-small font-medium text-foreground">{task.title}</p>
-            <p className="text-caption text-muted-foreground">
+            <p className="mt-0.5 text-caption tabular-nums text-subtle-foreground">
               {t("archivedTasks.updatedAt", {
                 date: new Date(task.updatedAt).toLocaleString(),
               })}
@@ -94,6 +97,7 @@ export function ArchivedTaskListView({
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("archivedTasks.restoreTask", { task: task.title })}
+                className="text-muted-foreground hover:text-foreground"
                 disabled={mutationPending}
                 onClick={() => {
                   onRestore(task);
@@ -102,7 +106,7 @@ export function ArchivedTaskListView({
                 type="button"
                 variant="ghost"
               >
-                <ArchiveRestore aria-hidden="true" />
+                <ArchiveRestore aria-hidden="true" className="size-3.5" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>{t("archivedTasks.restore")}</TooltipContent>
@@ -111,6 +115,7 @@ export function ArchivedTaskListView({
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("archivedTasks.deleteTask", { task: task.title })}
+                className="text-muted-foreground hover:text-danger"
                 disabled={mutationPending}
                 onClick={() => {
                   onDelete(task);
@@ -119,7 +124,7 @@ export function ArchivedTaskListView({
                 type="button"
                 variant="ghost"
               >
-                <Trash2 aria-hidden="true" />
+                <Trash2 aria-hidden="true" className="size-3.5" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>{t("archivedTasks.delete")}</TooltipContent>
@@ -133,7 +138,7 @@ export function ArchivedTaskListView({
     <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto]">
       {content}
       {/* 底栏保持单行；窄屏空间不足时仅在底栏内横向滚动，避免分页换行或控件重叠。 */}
-      <div className="flex min-h-12 min-w-0 items-center justify-between gap-3 overflow-x-auto px-4 py-2">
+      <div className="sidebar-dialog-band flex min-h-12 min-w-0 items-center justify-between gap-3 overflow-x-auto border-t border-separator px-4 py-2 sm:px-5">
         <ArchivedTaskDeleteControl
           disabled={mutationPending || isPending || error !== null}
           labels={{
@@ -165,7 +170,7 @@ export function ArchivedTaskListView({
             </TooltipTrigger>
             <TooltipContent>{t("archivedTasks.previous")}</TooltipContent>
           </Tooltip>
-          <span className="min-w-10 text-center text-caption text-muted-foreground sm:min-w-16">
+          <span className="min-w-10 text-center text-caption tabular-nums text-muted-foreground sm:min-w-16">
             {t("archivedTasks.page", { page: pageNumber })}
           </span>
           <Tooltip>
@@ -305,23 +310,35 @@ export function ArchivedTasksDialog({
           closeDisabled={mutationPending}
           closeLabel={t("actions.close")}
         >
-          <DialogHeader className="px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
+          <DialogHeader className="border-b border-separator px-4 py-3.5 sm:px-5 sm:py-4">
             <DialogTitle>{t("archivedTasks.title", { project: project.name })}</DialogTitle>
           </DialogHeader>
-          <div className="relative px-4 pb-3 sm:px-5">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-7 top-2.5 size-4 text-muted-foreground sm:left-8"
-            />
+          <div className="flex h-10 items-center gap-2 border-b border-separator px-4 sm:px-5">
+            <Search aria-hidden="true" className="size-3.5 shrink-0 text-subtle-foreground" />
             <Input
               aria-label={t("archivedTasks.search")}
-              className="h-9 w-full pl-8"
+              className="h-full border-0 bg-transparent p-0 text-body-small focus-visible:shadow-none"
               onChange={(event) => {
                 setQuery(event.currentTarget.value);
               }}
               placeholder={t("archivedTasks.search")}
               value={query}
+              variant="embedded"
             />
+            {query.length > 0 ? (
+              <Button
+                aria-label={t("actions.clear")}
+                className="size-6 shrink-0 text-subtle-foreground hover:text-foreground"
+                onClick={() => {
+                  setQuery("");
+                }}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <X aria-hidden="true" className="size-3.5" />
+              </Button>
+            ) : null}
           </div>
           <ArchivedTaskListView
             error={tasksQuery.error}

@@ -58,8 +58,9 @@ const GlobalSearchDialog = lazy(() =>
   })),
 );
 const primaryActionClassName =
-  "flex h-8 w-full items-center gap-2.5 rounded-control px-2.5 text-body-small font-medium text-foreground transition-colors hover:bg-control-hover";
-const primaryActionIconClassName = "size-4 shrink-0 text-muted-foreground";
+  "flex h-8 w-full items-center gap-2.5 rounded-control px-2.5 text-body-small font-medium text-foreground transition-colors hover:bg-control-hover group";
+const primaryActionIconClassName =
+  "size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground";
 export function ProjectSidebar({
   appInfo,
   appUpdate,

@@ -18,6 +18,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/components/core/dropdown-menu.js";
 import { formatTaskAge } from "../../projects/project-data.js";
@@ -295,11 +296,9 @@ export function TaskActionMenu({
           tooLarge: t("sidebar.conversationExportTooLarge"),
         }}
       />
-      <DropdownMenuItem
-        className={`${taskActionClassName} text-danger`}
-        disabled={isPending}
-        onSelect={onArchive}
-      >
+      <DropdownMenuSeparator />
+      {/* 归档为可恢复操作，与永久删除区分语义层级，和桌面端保持一致。 */}
+      <DropdownMenuItem className={taskActionClassName} disabled={isPending} onSelect={onArchive}>
         <Archive className="size-3.5" aria-hidden="true" />
         {t("sidebar.archive")}
       </DropdownMenuItem>

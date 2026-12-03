@@ -1,0 +1,41 @@
+/* 左栏共享精简样式：控制标签芯片、时间线标题、底栏发丝线与非模态浮层表面。 */
+
+/* 固定列表与时间线中的项目名称胶囊：柔和描边与淡底色，避免喧宾夺主。 */
+.sidebar-task-badge {
+  border: 1px solid var(--ui-color-separator);
+  background-color: color-mix(in srgb, var(--ui-color-control) 52%, transparent);
+}
+
+/* 左栏时间线吸顶分组标题：保持非透明柔和底色与清晰层次，满足滚动覆盖与对比度。 */
+.sidebar-timeline-heading {
+  background-color: color-mix(in srgb, var(--ui-color-control) 72%, var(--ui-color-sidebar));
+}
+
+.sidebar-timeline-heading:hover {
+  background-color: var(--ui-color-control-hover);
+}
+
+/* 左栏底栏顶部细分隔线，不改变 workbench-status-bar 的固定 36px 高度。 */
+.sidebar-footer-bar {
+  box-sizing: border-box;
+  border-top: 1px solid var(--ui-color-separator);
+}
+
+/* 左栏非模态浮层（帮助菜单、固定/运行全部列表）：单像素细边框与柔和阴影，避免厚重框线。 */
+.sidebar-popover-panel {
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 10px;
+  background-color: var(--ui-color-raised);
+  box-shadow: var(--ui-shadow-floating);
+}
+
+/* 存在可用版本更新时的底栏升级触发器：低饱和暖色底纹提示而不刺眼。 */
+.sidebar-update-trigger {
+  color: var(--ui-color-warning);
+  background-color: color-mix(in srgb, var(--ui-color-warning) 10%, transparent);
+}
+
+.sidebar-update-trigger:hover {
+  color: var(--ui-color-warning);
+  background-color: color-mix(in srgb, var(--ui-color-warning) 16%, transparent);
+}

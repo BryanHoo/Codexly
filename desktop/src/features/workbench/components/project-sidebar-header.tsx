@@ -26,6 +26,7 @@ export function ProjectSidebarHeader({
           <Button
             aria-label={t("sidebar.search")}
             aria-keyshortcuts="Meta+F Control+F"
+            className="text-muted-foreground hover:text-foreground"
             id="project-sidebar-search-trigger"
             onClick={onSearch}
             size="icon-sm"
@@ -41,7 +42,7 @@ export function ProjectSidebarHeader({
         <TooltipTrigger asChild>
           <Button
             aria-label={t("sidebar.close")}
-            className="min-workbench:hidden"
+            className="text-muted-foreground hover:text-foreground min-workbench:hidden"
             onClick={onClose}
             size="icon-sm"
             type="button"

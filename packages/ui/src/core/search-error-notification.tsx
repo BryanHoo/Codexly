@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { toast } from "./notifications.js";
+import "./sidebar-dialogs.css";
 
 export function useSearchErrorNotification(
   message: string | null,

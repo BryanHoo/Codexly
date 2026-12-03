@@ -147,12 +147,18 @@ export function SidebarShortcutGroup<T>({
               }}
               aria-expanded={expanded && limit > 0}
               aria-controls={`${id}-preview`}
-              className="h-7 w-full justify-start gap-1 px-1 text-meta font-semibold text-muted-foreground"
+              className="h-7 w-full justify-start gap-1 px-1 text-caption font-semibold text-muted-foreground hover:text-foreground"
             >
               {expanded && limit > 0 ? (
-                <ChevronDown aria-hidden="true" className="size-3" />
+                <ChevronDown
+                  aria-hidden="true"
+                  className="size-3 shrink-0 text-subtle-foreground"
+                />
               ) : (
-                <ChevronRight aria-hidden="true" className="size-3" />
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-3 shrink-0 text-subtle-foreground"
+                />
               )}
               <span className="truncate">{title}</span>
             </Button>
@@ -174,7 +180,7 @@ export function SidebarShortcutGroup<T>({
               type="button"
               aria-label={`${title}：${showAll}`}
               aria-haspopup="dialog"
-              className="h-7 shrink-0 gap-1 px-1 text-caption text-subtle-foreground"
+              className="h-7 shrink-0 gap-1 px-1.5 text-caption tabular-nums text-subtle-foreground hover:text-foreground"
             >
               {summary}
             </Button>
@@ -191,7 +197,7 @@ export function SidebarShortcutGroup<T>({
               onClick={() => {
                 changeOpen(true);
               }}
-              className="h-6 w-full justify-start px-2 text-caption text-subtle-foreground"
+              className="h-6 w-full justify-start px-2 text-caption text-subtle-foreground hover:text-foreground"
             >
               {showAll}
             </Button>
@@ -207,13 +213,15 @@ export function SidebarShortcutGroup<T>({
             collisionPadding={8}
             aria-label={`${title}：${showAll}`}
             onCloseAutoFocus={restoreFocus}
-            className="z-50 flex max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-16px)] min-w-0 flex-col overflow-hidden rounded-surface border border-separator-strong bg-raised p-2 text-foreground shadow-floating outline-none"
+            className="sidebar-popover-panel z-50 flex max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-16px)] min-w-0 flex-col overflow-hidden text-foreground outline-none"
           >
-            <h3 className="shrink-0 px-2 pb-2 text-body-small font-semibold">
-              {title}{" "}
-              <span className="text-caption font-normal text-subtle-foreground">{summary}</span>
+            <h3 className="flex shrink-0 items-center justify-between gap-2 border-b border-separator px-3 py-2 text-body-small font-semibold">
+              <span className="truncate">{title}</span>
+              <span className="shrink-0 text-caption font-normal tabular-nums text-subtle-foreground">
+                {summary}
+              </span>
             </h3>
-            {list()}
+            <div className="min-h-0 p-1.5">{list()}</div>
           </Popover.Content>
         </Popover.Portal>
       ) : null}
@@ -224,13 +232,15 @@ export function SidebarShortcutGroup<T>({
             aria-describedby={undefined}
             onCloseAutoFocus={restoreFocus}
           >
-            <DrawerHeader>
-              <DrawerTitle>
-                {title}{" "}
-                <span className="text-caption font-normal text-subtle-foreground">{summary}</span>
+            <DrawerHeader className="border-b border-separator pb-3">
+              <DrawerTitle className="flex items-center gap-2">
+                <span>{title}</span>
+                <span className="text-caption font-normal tabular-nums text-subtle-foreground">
+                  {summary}
+                </span>
               </DrawerTitle>
             </DrawerHeader>
-            {open ? <div className="min-h-0 px-2">{list()}</div> : null}
+            {open ? <div className="min-h-0 p-2">{list()}</div> : null}
           </DrawerContent>
         </Drawer>
       ) : null}

@@ -216,90 +216,88 @@ function GlobalSearchDialogContent({
         <DialogContent
           closeLabel={t("globalSearch.close")}
           aria-describedby={undefined}
-          className="top-[12%] max-w-[46rem] -translate-y-0 gap-0 overflow-hidden border border-separator-strong p-0 shadow-floating"
+          className="search-dialog-shell top-[12%] max-w-[44rem] -translate-y-0 gap-0 overflow-hidden p-0"
           onCloseAutoFocus={visibility.onCloseAutoFocus}
           onOpenAutoFocus={visibility.onOpenAutoFocus}
         >
           <DialogTitle className="sr-only">{t("globalSearch.title")}</DialogTitle>
-          <div className="flex items-center gap-2 border-b border-separator px-4 pb-3 pr-16 pt-4">
-            <div className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-surface border border-separator-strong bg-control px-3 transition-[background-color,border-color,box-shadow] focus-within:border-brand focus-within:bg-panel focus-within:shadow-focus">
-              <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              <Input
-                aria-activedescendant={
-                  historyTask === null && selected !== undefined
-                    ? `global-search-option-${String(selectedIndex)}`
-                    : undefined
+          <div className="flex h-14 items-center gap-2.5 border-b border-separator pl-4 pr-14">
+            <Search aria-hidden="true" className="size-4 shrink-0 text-subtle-foreground" />
+            <Input
+              aria-activedescendant={
+                historyTask === null && selected !== undefined
+                  ? `global-search-option-${String(selectedIndex)}`
+                  : undefined
+              }
+              aria-autocomplete="list"
+              aria-controls="global-search-results"
+              aria-expanded={historyTask === null}
+              aria-label={t("globalSearch.title")}
+              autoComplete="off"
+              className="h-9 rounded-control appearance-none border-0 bg-transparent p-0 text-body focus-visible:shadow-none"
+              data-global-search-input
+              maxLength={1024}
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+                resetPages();
+              }}
+              onCompositionEnd={() => {
+                setComposing(false);
+              }}
+              onCompositionStart={() => {
+                setComposing(true);
+              }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || composing) return;
+                if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+                  event.preventDefault();
+                  event.currentTarget.select();
+                  return;
                 }
-                aria-autocomplete="list"
-                aria-controls="global-search-results"
-                aria-expanded={historyTask === null}
-                aria-label={t("globalSearch.title")}
-                autoComplete="off"
-                className="h-full rounded-control appearance-none border-0 bg-transparent p-0 text-body focus-visible:shadow-none"
-                data-global-search-input
-                maxLength={1024}
-                onChange={(event) => {
-                  setQuery(event.currentTarget.value);
+                if (historyTask !== null || rows.length === 0) return;
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  const offset = event.key === "ArrowDown" ? 1 : rows.length - 1;
+                  const nextRow = rows[(selectedIndex + offset) % rows.length];
+                  if (nextRow !== undefined) setSelectedId(nextRow.id);
+                } else if (event.key === "Enter" && selected !== undefined) {
+                  event.preventDefault();
+                  void activate(selected);
+                }
+              }}
+              placeholder={t("globalSearch.placeholder")}
+              ref={inputRef}
+              role="combobox"
+              spellCheck={false}
+              value={query}
+              variant="embedded"
+            />
+            {query.length > 0 ? (
+              <Button
+                aria-label={t("globalSearch.clear")}
+                className="shrink-0 text-subtle-foreground hover:text-foreground"
+                onClick={() => {
+                  setQuery("");
                   resetPages();
+                  inputRef.current?.focus();
                 }}
-                onCompositionEnd={() => {
-                  setComposing(false);
-                }}
-                onCompositionStart={() => {
-                  setComposing(true);
-                }}
-                onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing || composing) return;
-                  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
-                    event.preventDefault();
-                    event.currentTarget.select();
-                    return;
-                  }
-                  if (historyTask !== null || rows.length === 0) return;
-                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                    event.preventDefault();
-                    const offset = event.key === "ArrowDown" ? 1 : rows.length - 1;
-                    const nextRow = rows[(selectedIndex + offset) % rows.length];
-                    if (nextRow !== undefined) setSelectedId(nextRow.id);
-                  } else if (event.key === "Enter" && selected !== undefined) {
-                    event.preventDefault();
-                    void activate(selected);
-                  }
-                }}
-                placeholder={t("globalSearch.placeholder")}
-                ref={inputRef}
-                role="combobox"
-                spellCheck={false}
-                value={query}
-                variant="embedded"
-              />
-              {query.length > 0 ? (
-                <Button
-                  aria-label={t("globalSearch.clear")}
-                  className="text-muted-foreground"
-                  onClick={() => {
-                    setQuery("");
-                    resetPages();
-                    inputRef.current?.focus();
-                  }}
-                  size="icon-sm"
-                  variant="ghost"
-                >
-                  <CircleX className="size-3.5" />
-                </Button>
-              ) : null}
-            </div>
+                size="icon-sm"
+                variant="ghost"
+              >
+                <CircleX className="size-3.5" />
+              </Button>
+            ) : null}
           </div>
-          <div className="flex items-center gap-3 border-b border-separator px-4 py-2.5">
+          <div className="flex items-center gap-2 border-b border-separator px-3">
             <div
               aria-label={t("globalSearch.categories")}
-              className="grid grid-cols-4 rounded-control bg-control p-0.5"
+              className="flex items-center gap-0.5"
               role="group"
             >
               {(["all", "tasks", "history", "files"] as const).map((kind) => (
                 <Button
                   aria-pressed={category === kind}
-                  className={`h-7 px-3 ${category === kind ? "bg-raised text-foreground shadow-control" : "text-muted-foreground"}`}
+                  className="search-category-tab"
                   key={kind}
                   onClick={() => {
                     setCategory(kind);
@@ -312,7 +310,7 @@ function GlobalSearchDialogContent({
                 </Button>
               ))}
             </div>
-            <label className="ml-auto flex cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-caption text-muted-foreground transition-colors hover:bg-control hover:text-foreground">
+            <label className="ml-auto flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1 text-caption text-muted-foreground transition-colors hover:text-foreground">
               <Checkbox
                 checked={archived}
                 onCheckedChange={(checked) => {
@@ -408,7 +406,7 @@ function GlobalSearchDialogContent({
             </div>
           )}
           {historyTask === null ? (
-            <div className="flex min-h-11 items-center justify-between border-t border-separator bg-control/40 px-4 py-2 text-caption text-muted-foreground">
+            <div className="sidebar-dialog-band flex min-h-10 items-center justify-between border-t border-separator px-4 py-1.5 text-caption tabular-nums text-subtle-foreground">
               <p>{t("globalSearch.resultCount", { count: rows.length })}</p>
               <span className="ml-auto mr-3">{t("globalSearch.keyboard")}</span>
               {selected?.kind === "history" && selected.task !== undefined ? (

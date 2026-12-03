@@ -70,7 +70,7 @@ export function FilesystemPickerToolbar({
   const hiddenAction = includeHidden ? labels.hideHidden : labels.showHidden;
 
   return (
-    <div className="flex min-h-10 items-center gap-2 border-y border-separator bg-panel px-3 sm:px-4">
+    <div className="sidebar-dialog-band flex min-h-11 items-center gap-1.5 border-y border-separator px-3 sm:px-4">
       {roots.length < 2 ? null : (
         <Select
           disabled={disabled}

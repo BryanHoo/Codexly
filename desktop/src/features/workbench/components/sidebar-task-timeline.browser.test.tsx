@@ -73,6 +73,7 @@ describe("共享侧栏任务时间线", () => {
     await expect.element(link).toBeVisible();
     await expect.element(earlier).toHaveTextContent("更早1");
     await screen.rerender(view(["codex"]));
+    await expect.element(filter).not.toBeInTheDocument();
     await expect.element(link).not.toBeInTheDocument();
     await expect.element(earlier).not.toBeInTheDocument();
     await screen.rerender(view([engine, "codex"]));

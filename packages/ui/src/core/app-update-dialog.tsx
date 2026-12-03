@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "./button.js";
 import { Dialog, DialogContent, DialogTitle } from "./dialog.js";
+import "./sidebar-dialogs.css";
 
 type AppUpdateDialogLabels = Readonly<
   Record<"title" | "close" | "update" | "updating" | "completed" | "failed" | "progress", string>
@@ -68,7 +69,7 @@ export function AppUpdateDialog({
         closeDisabled={updating}
         aria-describedby={undefined}
         aria-labelledby={titleId}
-        className={`grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden p-0 ${modal ? "max-h-[min(80dvh,40rem)] max-w-2xl" : "max-h-[min(65dvh,32rem)] max-w-lg border border-separator-strong"}`}
+        className={`grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 ${modal ? "max-h-[min(80dvh,40rem)] max-w-2xl" : "max-h-[min(65dvh,32rem)] max-w-lg border border-separator shadow-floating"}`}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           document
@@ -76,7 +77,7 @@ export function AppUpdateDialog({
             ?.focus();
         }}
       >
-        <header className="flex items-center gap-3 px-5 pt-5">
+        <header className="flex items-center gap-3 px-5 py-4 pr-12">
           <DialogTitle className="min-w-0 flex-1" id={titleId}>
             {labels.title}
           </DialogTitle>
@@ -84,11 +85,11 @@ export function AppUpdateDialog({
         <div className="min-h-0 overflow-y-auto border-t border-separator px-5 py-4">
           {children}
         </div>
-        <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-separator px-5 py-3">
+        <footer className="sidebar-dialog-band flex flex-wrap items-center justify-end gap-3 border-t border-separator px-5 py-3">
           {updating && progress !== null ? (
             <progress
               aria-label={labels.progress}
-              className="h-1.5 min-w-20 flex-1"
+              className="app-update-progress min-w-20 flex-1"
               max={100}
               value={progress}
             />
