@@ -48,6 +48,16 @@ export const registerEventRoutes: FastifyPluginCallback<ServerRouteContext> = (
         return;
       }
       const eventStream = context.eventStream;
+      const logTransport = (event: string, diagnosticCode: string, eventSequence?: number) => {
+        request.log.warn({
+          component: "event_stream",
+          event,
+          diagnosticCode,
+          projectId: request.params.projectId,
+          afterSequence: request.query.afterSequence,
+          eventSequence,
+        });
+      };
       context.transportMetrics.activeClients += 1;
       let cleanedUp = false;
       let flushScheduled = false;
@@ -66,18 +76,24 @@ export const registerEventRoutes: FastifyPluginCallback<ServerRouteContext> = (
         sessionExpiresAt === undefined || sessionExpiresAt === null
           ? () => undefined
           : scheduleSessionExpiry(socket, sessionExpiresAt);
-      const cleanup = websocketLifecycle.track(socket, () => {
-        cleanedUp = true;
-        clearTimeout(writeTimeout);
-        pendingEvents = [];
-        liveEvents.length = 0;
-        liveBytes = 0;
-        untrackQueue();
-        cancelSessionExpiry();
-        cancelInvalidation();
-        unsubscribe();
-        context.transportMetrics.activeClients -= 1;
-      });
+      const cleanup = websocketLifecycle.track(
+        socket,
+        () => {
+          cleanedUp = true;
+          clearTimeout(writeTimeout);
+          pendingEvents = [];
+          liveEvents.length = 0;
+          liveBytes = 0;
+          untrackQueue();
+          cancelSessionExpiry();
+          cancelInvalidation();
+          unsubscribe();
+          context.transportMetrics.activeClients -= 1;
+        },
+        (reason) => {
+          logTransport("agent_stream_disconnected", reason);
+        },
+      );
       cancelInvalidation =
         accessService?.onInvalidated(request.cookies[ACCESS_SESSION_COOKIE], () => {
           cleanup();
@@ -88,6 +104,7 @@ export const registerEventRoutes: FastifyPluginCallback<ServerRouteContext> = (
         eventStream.noteBackpressure();
       };
       const noteSlowClient = () => {
+        logTransport("agent_stream_disconnected", "backpressure");
         context.transportMetrics.slowClientDisconnects += 1;
         cleanup();
       };
@@ -104,6 +121,7 @@ export const registerEventRoutes: FastifyPluginCallback<ServerRouteContext> = (
         clearTimeout(writeTimeout);
         if (cleanedUp) return;
         if (error != null) {
+          logTransport("agent_stream_disconnected", "frame_write_failed");
           cleanup();
           socket.terminate();
           return;
@@ -168,6 +186,7 @@ export const registerEventRoutes: FastifyPluginCallback<ServerRouteContext> = (
       };
       const replay = eventStream.replayAfter(request.query.afterSequence);
       if (replay.type === "resync") {
+        logTransport("agent_stream_resync_required", replay.reason, replay.latestSequence);
         const sent = send({
           latestSequence: replay.latestSequence,
           reason: replay.reason,

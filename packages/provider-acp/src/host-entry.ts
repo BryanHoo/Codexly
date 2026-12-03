@@ -58,6 +58,7 @@ export async function runAcpHost(
       finish(host.endInput() ? 0 : 1);
     };
     const failed = () => {
+      process.stderr.write("ACP_HOST_STDIN_FAILED\n");
       finish(1);
     };
     const abort = () => {

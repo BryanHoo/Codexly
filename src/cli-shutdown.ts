@@ -1,7 +1,7 @@
 export function createProcessShutdownSignal(): { cleanup: () => void; signal: AbortSignal } {
   const controller = new AbortController();
-  const abort = (): void => {
-    controller.abort();
+  const abort = (signal: NodeJS.Signals): void => {
+    controller.abort(signal);
   };
   process.once("SIGINT", abort);
   process.once("SIGTERM", abort);

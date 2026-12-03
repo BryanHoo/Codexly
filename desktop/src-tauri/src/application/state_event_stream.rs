@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::domain::runtime::AppEvent;
+use crate::infrastructure::diagnostics::{self, DiagnosticLevel};
 
 const IN_FLIGHT_BYTES: usize = 1_048_576;
 const CONTROL_BYTES: usize = 131_072;
@@ -220,6 +221,16 @@ impl StreamState {
                 }
                 self.needs_resync = false;
                 self.resync_in_flight = true;
+                diagnostics::record(
+                    DiagnosticLevel::Warn,
+                    "webview_event_stream_resync_required",
+                    None,
+                    [(
+                        "droppedEvents".to_owned(),
+                        serde_json::json!(self.metrics.dropped_events),
+                    )]
+                    .into(),
+                );
                 self.send(reset, generation, true);
                 continue;
             }
@@ -268,6 +279,10 @@ impl StreamState {
             .as_ref()
             .is_none_or(|channel| channel.send(InvokeResponseBody::Json(json)).is_err())
         {
+            diagnostics::record_error(
+                "webview_event_stream_delivery_failed",
+                "Tauri event channel rejected delivery",
+            );
             self.channel = None;
             self.queue.clear();
             self.metrics.queued_bytes = 0;

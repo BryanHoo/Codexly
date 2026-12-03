@@ -2,7 +2,11 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { Readable, Writable } from "node:stream";
 import { ndJsonStream } from "@agentclientprotocol/sdk";
 import { AcpConnection, type AcpClientCallbacks } from "./connection.js";
-import type { AcpAgentLaunchOptions } from "./agent-launcher.js";
+import {
+  recordAcpProcessDiagnostic,
+  type AcpAgentLaunchOptions,
+  type AcpProcessDiagnostic,
+} from "./agent-launcher.js";
 
 export interface AcpProcessCommand {
   command: string;
@@ -19,6 +23,7 @@ export class AcpProcess {
     readonly connection: AcpConnection,
     readonly child: ChildProcessWithoutNullStreams,
     readonly exited: Promise<void>,
+    private readonly cleanup: () => Promise<void>,
   ) {
     // 显式 close 调用仍返回清理错误；自动关闭分支接管拒绝，防止异常退出触发未处理 Promise。
     void connection.closed.then(() => this.close()).catch(() => undefined);
@@ -39,6 +44,7 @@ export class AcpProcess {
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
+    const observe = observeAcpProcess(child, options);
     let startupError: Error | undefined;
     const exited = new Promise<void>((resolve) => {
       child.once("error", (error) => {
@@ -87,9 +93,11 @@ export class AcpProcess {
       const connection = options.signal
         ? await Promise.race([connecting, cancelled.promise])
         : await connecting;
-      return new AcpProcess(connection, child, exited);
+      observe.ready();
+      return new AcpProcess(connection, child, exited, () => observe.cleanup(exited));
     } catch (error) {
-      await terminateAcpProcess(child, exited);
+      if (!options.signal?.aborted) observe.startFailed();
+      await observe.cleanup(exited).catch(() => undefined);
       throw startupError ?? error;
     } finally {
       options.signal?.removeEventListener("abort", stop);
@@ -103,10 +111,56 @@ export class AcpProcess {
   close(): Promise<void> {
     if (!this.#closing) {
       this.connection.close();
-      this.#closing = terminateAcpProcess(this.child, this.exited);
+      this.#closing = this.cleanup();
     }
     return this.#closing;
   }
+}
+
+/** Node 的 exit 提供实际状态，close 仍用于等待已启动的管道全部回收。 */
+export function observeAcpProcess(
+  child: ChildProcessWithoutNullStreams,
+  options: AcpAgentLaunchOptions,
+) {
+  let phase: AcpProcessDiagnostic["phase"] = "starting";
+  const report = (fields: Omit<AcpProcessDiagnostic, "pid" | "phase">) => {
+    recordAcpProcessDiagnostic(options, { ...fields, pid: child.pid, phase });
+  };
+  child.once("exit", (exitCode, signal) => {
+    report({ event: "acp_agent_process_exited", exitCode, signal });
+  });
+  child.on("error", (error: NodeJS.ErrnoException) => {
+    const systemCode = error.code;
+    report({
+      event: "acp_agent_process_error",
+      ...(systemCode && /^(?:E[A-Z0-9_]{1,31}|UNKNOWN)$/.test(systemCode) ? { systemCode } : {}),
+    });
+  });
+  child.stdout.once("end", () => {
+    if (phase !== "cleanup") report({ event: "acp_agent_stream_ended", stream: "stdout" });
+  });
+  for (const stream of ["stdin", "stdout", "stderr"] as const) {
+    child[stream].on("error", () => {
+      if (phase !== "cleanup") report({ event: "acp_agent_stream_error", stream });
+    });
+  }
+  return {
+    ready() {
+      phase = "running";
+    },
+    startFailed() {
+      report({ event: "acp_agent_start_failed" });
+    },
+    async cleanup(exited: Promise<void>) {
+      phase = "cleanup";
+      try {
+        await terminateAcpProcess(child, exited);
+      } catch (error) {
+        report({ event: "acp_agent_cleanup_failed" });
+        throw error;
+      }
+    },
+  };
 }
 
 /** 关闭使用有界等待并等待 close 排空管道；SIGTERM 无响应时强制回收，重复关闭复用同一 Promise。 */

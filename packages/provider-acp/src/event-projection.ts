@@ -33,6 +33,7 @@ type CompactionUpdate = Extract<
 
 /** 仅映射 ACP 更新；正文按条目追加，不在每个 token 复制完整历史或写入存储。 */
 export class AcpEventProjection {
+  lastUpdateAt: number | undefined;
   pendingSteer: Promise<void> | undefined;
   pendingMedia: Promise<void> | undefined;
   readonly content = new AcpTurnContent();
@@ -103,6 +104,7 @@ export class AcpEventProjection {
   /** 在 ACP 通知顺序内保存媒体，后续正文及回合完成事件才能看到同一份引用。 */
   ingest(update: SessionUpdate, subagent?: AcpSubagentItem): void | Promise<void> {
     if (!this.running) return;
+    this.lastUpdateAt = performance.now();
     const kind = update.sessionUpdate;
     const block =
       kind === "agent_message_chunk" ||

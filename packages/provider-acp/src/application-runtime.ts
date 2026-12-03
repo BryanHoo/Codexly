@@ -9,6 +9,7 @@ import {
 } from "@codexly/core";
 import type { AgentEngine } from "@codexly/protocol";
 import { AcpRuntime, type AcpAgentLauncher } from "./runtime.js";
+import type { AcpRuntimeDiagnostic } from "./agent-launcher.js";
 import { acpCapabilities } from "./provider-discovery.js";
 import { acpModels } from "./session-options.js";
 import { migrateAcpSettings } from "./migration.js";
@@ -30,8 +31,9 @@ export class AcpApplicationRuntime extends AcpRuntime implements AgentRuntimePro
     launch?: AcpAgentLauncher,
     legacySource?: AcpLegacySettingsSource,
     environment?: NodeJS.ProcessEnv,
+    onDiagnostic?: (entry: AcpRuntimeDiagnostic) => void,
   ) {
-    super(directory, store, launch, legacySource, readPreferences, environment);
+    super(directory, store, launch, legacySource, readPreferences, environment, onDiagnostic);
   }
   get acpAgents() {
     return this.agents;

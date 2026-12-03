@@ -10,7 +10,7 @@
 
 ## Get started
 
-0.56.2 adds agent filters to the task sidebar and improves the branch and worktree picker. [0.56.2 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.56.2)
+0.57.0 brings ACP scheduled plans and their run history into one workspace and shows saved messages while an ACP session resumes. [0.57.0 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.57.0)
 
 1. Download the package for your system and architecture; follow [installation](docs/installation.en.md).
 2. In **Settings → ACP**, install an agent from the catalog (Codex, Claude, Google Antigravity, CodeFree O, OpenCode) or select a locally discovered agent, sign in or connect a custom API, and turn it on.

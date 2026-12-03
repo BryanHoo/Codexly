@@ -106,7 +106,9 @@ Ordinary chat and project conversations share the header's host-application menu
 
 Open **Scheduled tasks** from the sidebar footer to search, filter (All / Active / Inactive), create, and edit ACP scheduled plans in a split workspace. Plan creation and editing reuse the workbench composer and raw ACP agent options, with support for attachments, recurrence rules, and upcoming run previews (calendar expansion uses UTC+8). You can also click **Run now** to trigger an immediate run without shifting the recurring cursor, and open generated tasks from the run history.
 
-The host must remain awake with the desktop app or Web server running. An unknown execution outcome (`unknown`) pauses further runs and editing: inspect the linked conversation in run history before deciding whether to delete and recreate the plan.
+The host must remain awake with the desktop app or Web server running. An unknown execution outcome (`unknown`) pauses further runs and changes to the plan. If the run history links to a conversation, open it to check the outcome.
+
+Existing ACP scheduled plans remain available after upgrading. Recreate legacy non-ACP schedules in this workspace. Their previous run history stays outside the new plans.
 
 ## Agent and application settings
 

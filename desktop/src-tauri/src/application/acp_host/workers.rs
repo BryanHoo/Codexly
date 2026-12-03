@@ -126,14 +126,35 @@ pub(super) async fn fail_active_turns(
             .unwrap_or_else(|e| e.into_inner()),
     );
     // 先发布所有失败事实，再尝试持久化；一个慢数据库不能阻止其余会话离开运行态。
-    for (task, (_, turn, engine)) in &active {
+    for (task, (project, turn, engine)) in &active {
+        crate::infrastructure::diagnostics::record(
+            crate::infrastructure::diagnostics::DiagnosticLevel::Error,
+            "acp_host_turn_interrupted",
+            None,
+            [
+                ("projectId".to_owned(), json!(project)),
+                ("taskId".to_owned(), json!(task)),
+                ("turnId".to_owned(), json!(turn)),
+                ("provider".to_owned(), json!(engine)),
+            ]
+            .into(),
+        );
         app.state::<AppState>().publish_acp_event(None,
             json!({"type":"provider.error","provider":engine,"taskId":task,"turnId":turn,"payload":{"message":"Agent host connection closed","willRetry":false}}), || {}).await;
     }
     for task in active.keys() {
-        let _ = catalog
+        if catalog
             .call("task.patch", json!({"id":task,"status":"failed"}))
-            .await;
+            .await
+            .is_err()
+        {
+            crate::infrastructure::diagnostics::record(
+                crate::infrastructure::diagnostics::DiagnosticLevel::Error,
+                "acp_host_turn_failure_persist_failed",
+                None,
+                [("taskId".to_owned(), json!(task))].into(),
+            );
+        }
     }
 }
 
@@ -149,7 +170,46 @@ fn diagnostic_code(bytes: &[u8]) -> &'static str {
         (b"SyntaxError", "SyntaxError"),
         (b"TypeError", "TypeError"),
         (b"ReferenceError", "ReferenceError"),
-        (b"Claude host transport:", "transport_failure"),
+        (b"ACP_HOST_START_FAILED", "ACP_HOST_START_FAILED"),
+        (b"ACP_HOST_STDIN_FAILED", "ACP_HOST_STDIN_FAILED"),
+        (b"ACP_HOST_TRUNCATED_INPUT", "ACP_HOST_TRUNCATED_INPUT"),
+        (b"ACP_HOST_CATALOG_TIMEOUT", "ACP_HOST_CATALOG_TIMEOUT"),
+        (b"ACP_HOST_CLEANUP_FAILED", "ACP_HOST_CLEANUP_FAILED"),
+        (
+            b"ACP_HOST_TRANSPORT_STDOUT_DRAIN_TIMED_OUT",
+            "stdout_drain_timeout",
+        ),
+        (
+            b"ACP_HOST_TRANSPORT_STDOUT_QUEUE_BUDGET_EXCEEDED",
+            "stdout_queue_budget",
+        ),
+        (
+            b"ACP_HOST_TRANSPORT_STDOUT_WRITE_FAILED",
+            "stdout_write_failed",
+        ),
+        (b"ACP_HOST_TRANSPORT_STDOUT_CLOSED", "stdout_closed"),
+        (
+            b"ACP_HOST_TRANSPORT_STDOUT_FRAME_ENCODING_FAILED",
+            "stdout_encoding_failed",
+        ),
+        (
+            b"ACP_HOST_TRANSPORT_INPUT_FRAME_BUDGET_EXCEEDED",
+            "stdin_frame_budget",
+        ),
+        (
+            b"ACP_HOST_TRANSPORT_INVALID_INPUT_FRAME",
+            "stdin_invalid_frame",
+        ),
+        (
+            b"ACP_HOST_TRANSPORT_STORAGE_LOCK_RESPONSE_TIMEOUT",
+            "storage_lock_timeout",
+        ),
+        (
+            b"ACP_HOST_TRANSPORT_RESPONSE_DISPATCH_FAILED",
+            "response_dispatch_failed",
+        ),
+        (b"ACP_QUEUE_DISPATCH_FAILED", "ACP_QUEUE_DISPATCH_FAILED"),
+        (b"ACP_TASK_RELEASE_FAILED", "ACP_TASK_RELEASE_FAILED"),
     ] {
         if bytes.windows(pattern.len()).any(|part| part == pattern) {
             return code;
@@ -161,8 +221,15 @@ fn diagnostic_code(bytes: &[u8]) -> &'static str {
 pub(super) async fn stderr_loop<R: AsyncRead + Unpin>(mut reader: R, tail: StderrTail) {
     let mut buffer = [0u8; 2048];
     loop {
-        let Ok(count) = reader.read(&mut buffer).await else {
-            return;
+        let count = match reader.read(&mut buffer).await {
+            Ok(count) => count,
+            Err(error) => {
+                crate::infrastructure::diagnostics::record_error(
+                    "acp_host_stderr_read_failed",
+                    error.kind(),
+                );
+                return;
+            }
         };
         if count == 0 {
             return;

@@ -26,6 +26,7 @@ pub(super) fn record_task_event(event: &AgentEvent, project_id: &str, connection
         ("projectId".to_owned(), json!(project_id)),
         ("taskId".to_owned(), value["taskId"].clone()),
         ("turnId".to_owned(), value["turnId"].clone()),
+        ("provider".to_owned(), value["provider"].clone()),
         ("eventSequence".to_owned(), value["sequence"].clone()),
         ("connectionSeq".to_owned(), json!(connection_seq)),
     ]);
@@ -48,9 +49,14 @@ pub(super) fn record_task_event(event: &AgentEvent, project_id: &str, connection
     } else {
         let turn = &payload["turn"];
         context.insert("status".to_owned(), turn["status"].clone());
+        if let Some(reason) = turn.get("stopReason") {
+            context.insert("stopReason".to_owned(), reason.clone());
+        }
         (
             if turn["status"] == "failed" {
                 DiagnosticLevel::Error
+            } else if turn["status"] == "interrupted" && turn["stopReason"] != "cancelled" {
+                DiagnosticLevel::Warn
             } else {
                 DiagnosticLevel::Info
             },

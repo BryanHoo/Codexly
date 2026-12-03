@@ -21,6 +21,17 @@ const LOG_FIELDS = [
   "taskId",
   "turnId",
   "durationMs",
+  "provider",
+  "pid",
+  "exitCode",
+  "signal",
+  "stream",
+  "status",
+  "stopReason",
+  "retryable",
+  "waitingForUser",
+  "eventSequence",
+  "afterSequence",
 ] as const;
 
 export class DiagnosticLogBuffer {
@@ -116,7 +127,7 @@ export function createDiagnosticLogger(
         stream: {
           write(message: string) {
             diagnosticLogs.write(message);
-            // 默认仅缓存供诊断导出，避免运行日志刷屏；显式配置时仍写入托管后台日志。
+            // Web CLI 将已结构化的运行日志交给有界日志文件，其他入口可仅缓存。
             options.logDestination?.write(message);
           },
         },

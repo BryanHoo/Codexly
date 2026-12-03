@@ -17,6 +17,7 @@ import {
 } from "@codexly/core";
 import type { AgentEngine, Project } from "@codexly/protocol";
 import type { AcpAgentHandle, AcpAgentLaunchOptions, AcpAgentLauncher } from "./agent-launcher.js";
+import type { AcpRuntimeDiagnostic } from "./agent-launcher.js";
 export type { AcpAgentHandle, AcpAgentLauncher } from "./agent-launcher.js";
 import { AcpAgentCatalog } from "./agent-catalog.js";
 import { launchCatalogAgent } from "./codefree-adapter.js";
@@ -78,6 +79,7 @@ export class AcpRuntime {
     legacySource?: AcpLegacySettingsSource,
     readPreferences: () => Promise<unknown> = () => Promise.resolve(undefined),
     environment: NodeJS.ProcessEnv = process.env,
+    private readonly onDiagnostic?: (entry: AcpRuntimeDiagnostic) => void,
   ) {
     const snapshot = { ...environment };
     this.catalog = new AcpAgentCatalog(
@@ -114,7 +116,14 @@ export class AcpRuntime {
               cwd: scope.rootPath,
             },
             callbacks,
-            launchOptions,
+            {
+              ...launchOptions,
+              ...(onDiagnostic && {
+                onDiagnostic: (entry) => {
+                  onDiagnostic({ ...entry, provider: engine, projectId: scope.id });
+                },
+              }),
+            },
           );
         // 设置登录与状态探测各自管理授权 stderr，普通项目连接只接受已登录状态。
         return engine === CODEFREE_ENGINE && !options?.onStderrLine
@@ -365,6 +374,7 @@ export class AcpRuntime {
       history: this.#history,
       initialization: this.#initialization,
       handles,
+      onDiagnostic: this.onDiagnostic,
     };
     const create = (engine: AgentEngine, nativeCodexRouting = false) =>
       createProjectAcpProvider(this, scope, engine, source, nativeCodexRouting);

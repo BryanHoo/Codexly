@@ -191,6 +191,7 @@ export async function createCodexlyServer(
         }
         const context = createProjectRuntimeContext({
           attachmentStore,
+          logger: app.log,
           ...(options.eventBufferSize === undefined
             ? {}
             : { eventBufferSize: options.eventBufferSize }),

@@ -43,8 +43,8 @@ export class AcpHost {
     legacySource?: AcpLegacySettingsSource,
     readPreferences?: () => Promise<unknown>,
   ) {
-    this.#output = new HostOutput(output, () => {
-      void this.close().catch(() => undefined);
+    this.#output = new HostOutput(output, (reason) => {
+      this.#fail(reason);
     });
     const store: LocalCatalogStore = {
       catalog: <K extends keyof CatalogOperations>(
@@ -52,7 +52,17 @@ export class AcpHost {
         payload: CatalogOperations[K][0],
       ) => this.#catalog(operation, payload) as Promise<CatalogOperations[K][1]>,
     };
-    this.runtime = new AcpRuntime(directory, store, launch, legacySource, readPreferences);
+    this.runtime = new AcpRuntime(
+      directory,
+      store,
+      launch,
+      legacySource,
+      readPreferences,
+      undefined,
+      (diagnostic) => {
+        this.#output.send({ diagnostic });
+      },
+    );
     this.queue = new AcpQueue(
       directory,
       async (project, task, input) => {
@@ -70,7 +80,9 @@ export class AcpHost {
   }
   endInput(): boolean {
     this.#buffer += this.#decoder.end();
-    return this.#buffer.length === 0;
+    if (!this.#buffer.length) return true;
+    process.stderr.write("ACP_HOST_TRUNCATED_INPUT\n");
+    return false;
   }
   async #catalog(operation: string, payload: unknown): Promise<unknown> {
     if (this.#closed || this.#native.size >= 64) throw new Error("ACP host catalog unavailable");
@@ -79,8 +91,10 @@ export class AcpHost {
     this.#native.set(id, deferred);
     const timer = setTimeout(() => {
       deferred.reject(new Error("ACP host catalog timeout"));
+      process.stderr.write("ACP_HOST_CATALOG_TIMEOUT\n");
       // 写锁回执丢失后不能保持原 PID 接收新写入；结束宿主，让下一进程核实死亡后接管。
-      if (operation === "acp.storage.claim" || operation === "acp.storage.release") this.#fail();
+      if (operation === "acp.storage.claim" || operation === "acp.storage.release")
+        this.#fail("storage lock response timeout");
     }, 30_000);
     try {
       if (!this.#output.send({ catalogId: id, operation, payload }))
@@ -125,17 +139,18 @@ export class AcpHost {
       const line = this.#buffer.slice(0, newline);
       this.#buffer = this.#buffer.slice(newline + 1);
       if (Buffer.byteLength(line) > 8 * 1024 * 1024) {
-        this.#fail();
+        this.#fail("input frame budget exceeded");
         return;
       }
       try {
         this.#accept(hostRecord(JSON.parse(line)));
       } catch {
-        this.#fail();
+        this.#fail("invalid input frame");
         return;
       }
     }
-    if (Buffer.byteLength(this.#buffer) > 8 * 1024 * 1024) this.#fail();
+    if (Buffer.byteLength(this.#buffer) > 8 * 1024 * 1024)
+      this.#fail("input frame budget exceeded");
   }
   #accept(message: Record<string, unknown>): void {
     if (typeof message["catalogId"] === "number") {
@@ -207,11 +222,16 @@ export class AcpHost {
         this.#requests.delete(id);
       })
       .catch(() => {
-        this.#fail();
+        this.#fail("response dispatch failed");
       });
   }
-  #fail(): void {
-    void this.close().catch(() => undefined);
+  #fail(reason: string): void {
+    if (this.#closed) return;
+    // stdout 本身可能不可用，此处只写宿主生成的固定原因码。
+    process.stderr.write(`ACP_HOST_TRANSPORT_${reason.toUpperCase().replaceAll(" ", "_")}\n`);
+    void this.close().catch(() => {
+      process.stderr.write("ACP_HOST_CLEANUP_FAILED\n");
+    });
   }
   close(): Promise<void> {
     if (this.#closing) return this.#closing;

@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { AcpAuthenticationRequiredError } from "@codexly/core";
 import { fetchDirect } from "@codexly/core/direct-fetch";
 import type { AcpAgentLaunchOptions } from "./agent-launcher.js";
-import { terminateAcpProcess, type AcpProcessCommand } from "./process.js";
+import { observeAcpProcess, type AcpProcessCommand } from "./process.js";
 
 /** 环回服务仅由当前宿主持有；随机密码不经过命令行，HTTP 不使用用户的出站代理。 */
 export async function startCodefreeServer(
@@ -35,6 +35,7 @@ export async function startCodefreeServer(
       stdio: ["pipe", "pipe", "pipe"],
     },
   );
+  const observe = observeAcpProcess(child, options);
   const ready = Promise.withResolvers<string>();
   const life = new AbortController();
   const exited = new Promise<void>((resolve) =>
@@ -55,7 +56,7 @@ export async function startCodefreeServer(
   let closing: Promise<void> | undefined;
   const close = () => {
     life.abort();
-    return (closing ??= terminateAcpProcess(child, exited));
+    return (closing ??= observe.cleanup(exited));
   };
   const deadline = AbortSignal.timeout(options.handshakeTimeoutMs ?? 30_000);
   const startup = AbortSignal.any([
@@ -96,7 +97,10 @@ export async function startCodefreeServer(
       (await (await request(path, cwd, body, signal)).json()) as T;
     const health = await json<{ version: string }>("/global/health", spec.cwd, undefined, startup);
     const server = { request, json, version: health.version, close, exited, signal: life.signal };
-    if (variant === "opencode") return server;
+    if (variant === "opencode") {
+      observe.ready();
+      return server;
+    }
     interface Status {
       authenticated: boolean;
       login?: { state: string; authUrl?: string };
@@ -111,9 +115,12 @@ export async function startCodefreeServer(
       }
     }
     if (!auth.authenticated) throw new AcpAuthenticationRequiredError();
+    observe.ready();
     return server;
   } catch (error) {
-    await close();
+    if (!options.signal?.aborted && !(error instanceof AcpAuthenticationRequiredError))
+      observe.startFailed();
+    await close().catch(() => undefined);
     throw error;
   } finally {
     startup.removeEventListener("abort", abort);

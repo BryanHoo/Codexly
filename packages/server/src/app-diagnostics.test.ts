@@ -2,6 +2,34 @@ import { expect, it, vi } from "vitest";
 import { createCodexlyServer } from "./app.js";
 import { closeCallbacks, createProvider, createServerOptions } from "./app-all.test-support.js";
 
+it("exports terminal ACP errors with correlation fields but no output or private error text", async () => {
+  const { provider, emitEvent } = createProvider();
+  const app = await createCodexlyServer(createServerOptions(provider, { loggerEnabled: true }));
+  closeCallbacks.push(() => app.close());
+  expect((await app.inject("/v1/projects/codexly/tasks")).statusCode).toBe(200);
+  emitEvent({
+    type: "provider.error",
+    provider: "acp-codefree-o",
+    taskId: "task-1",
+    turnId: "turn-1",
+    payload: { code: "internal_error", message: "private agent error", willRetry: false },
+  });
+  const response = await app.inject("/v1/diagnostics");
+  expect(
+    response.json<{ logs: string[] }>().logs.map((line): unknown => JSON.parse(line)),
+  ).toContainEqual(
+    expect.objectContaining({
+      event: "agent_provider_error",
+      projectId: "codexly",
+      taskId: "task-1",
+      turnId: "turn-1",
+      provider: "acp-codefree-o",
+      errorCode: "internal_error",
+    }),
+  );
+  expect(response.body).not.toContain("private agent error");
+});
+
 it("exports sanitized recent logs and runtime metadata without querying version services", async () => {
   const readAppInfo = vi.fn(() => Promise.reject(new Error("offline")));
   const output: string[] = [];

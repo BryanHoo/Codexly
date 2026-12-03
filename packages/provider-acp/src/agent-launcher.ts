@@ -15,6 +15,48 @@ export interface AcpAgentLaunchOptions {
   signal?: AbortSignal;
   handshakeTimeoutMs?: number;
   onStderrLine?: (line: string) => void;
+  onDiagnostic?: (entry: AcpProcessDiagnostic) => void;
+}
+
+export interface AcpProcessDiagnostic {
+  event:
+    | "acp_agent_process_exited"
+    | "acp_agent_process_error"
+    | "acp_agent_stream_ended"
+    | "acp_agent_stream_error"
+    | "acp_agent_start_failed"
+    | "acp_agent_cleanup_failed";
+  phase: "starting" | "running" | "cleanup";
+  pid?: number | undefined;
+  exitCode?: number | null;
+  signal?: NodeJS.Signals | null;
+  systemCode?: string;
+  stream?: "stdin" | "stdout" | "stderr";
+}
+
+export interface AcpTurnDiagnostic {
+  event: "acp_prompt_output_stalled" | "acp_prompt_failed" | "acp_prompt_connection_lost";
+  phase: "running";
+  taskId: string;
+  turnId: string;
+  durationMs: number;
+  waitingForUser?: number;
+}
+
+export type AcpRuntimeDiagnostic = (AcpProcessDiagnostic | AcpTurnDiagnostic) & {
+  provider: AgentEngine;
+  projectId: string;
+};
+
+export function recordAcpProcessDiagnostic(
+  options: AcpAgentLaunchOptions,
+  entry: AcpProcessDiagnostic,
+): void {
+  try {
+    options.onDiagnostic?.(entry);
+  } catch {
+    // 诊断输出失败不能改变 Agent 的退出和清理流程。
+  }
 }
 export type AcpAgentLauncher = (
   engine: AgentEngine,

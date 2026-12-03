@@ -14,6 +14,11 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+use crate::infrastructure::{
+    acp_runtime::valid_agent_engine,
+    diagnostics::{self, DiagnosticLevel},
+};
+
 pub(super) const MAX_FRAME: usize = 8 * 1024 * 1024;
 pub(super) const QUEUE_BYTES: usize = 16 * 1024 * 1024;
 pub(super) const LANES: usize = 8;
@@ -80,16 +85,35 @@ impl Transport {
     }
 
     pub fn fail(&self, reason: &'static str) {
+        self.stop(reason, DiagnosticLevel::Error);
+    }
+
+    pub fn close(&self, reason: &'static str) {
+        self.stop(reason, DiagnosticLevel::Info);
+    }
+
+    fn stop(&self, reason: &'static str, level: DiagnosticLevel) {
         // 先持有登记锁再取消，确保并发新请求不会落入 drain 之后的空隙。
         let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
         if self.stopped.is_cancelled() {
             return;
         }
         self.stopped.cancel();
+        let pending_count = pending.len();
         for (_, sender) in pending.drain() {
             let _ = sender.send(Err(reason.to_owned()));
         }
-        crate::infrastructure::diagnostics::record_error("acp_host_transport_failed", reason);
+        drop(pending);
+        diagnostics::record(
+            level,
+            if matches!(level, DiagnosticLevel::Error) {
+                "acp_host_transport_failed"
+            } else {
+                "acp_host_transport_closed"
+            },
+            Some(reason.to_owned()),
+            [("pendingRequests".to_owned(), json!(pending_count))].into(),
+        );
     }
 
     pub fn respond(&self, mut message: Value) {
@@ -112,15 +136,14 @@ impl Transport {
         // 先计算有限长度并取得字节许可，再分配序列化缓冲，避免排队者在队列外各留一份大帧。
         let mut length = FrameLength(1);
         serde_json::to_writer(&mut length, message)
-            .map_err(|_| "Claude frame exceeds transport budget")?;
+            .map_err(|_| "ACP frame exceeds transport budget")?;
         let operation = async {
             let budget = Arc::clone(&self.write_budget)
                 .acquire_many_owned(length.0 as u32)
                 .await
                 .map_err(|_| "ACP host closed")?;
             let mut bytes = Vec::with_capacity(length.0);
-            serde_json::to_writer(&mut bytes, message)
-                .map_err(|_| "Claude frame encoding failed")?;
+            serde_json::to_writer(&mut bytes, message).map_err(|_| "ACP frame encoding failed")?;
             bytes.push(b'\n');
             let (written, received) = oneshot::channel();
             self.writer
@@ -246,12 +269,103 @@ pub(super) async fn writer_loop<W: AsyncWrite + Unpin>(
             _ = transport.stopped.cancelled() => return,
             result = timeout_at(frame.deadline, writer.write_all(&frame.bytes)) => result,
         };
-        if !matches!(result, Ok(Ok(()))) {
-            transport.fail("ACP host pipe write failed or timed out");
-            return;
+        match result {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => {
+                transport.fail("ACP host stdin write failed");
+                return;
+            }
+            Err(_) => {
+                transport.fail("ACP host stdin write deadline exceeded");
+                return;
+            }
         }
         let _ = frame.written.send(());
     }
+}
+
+fn record_agent_diagnostic(value: &Value) -> Result<(), &'static str> {
+    // 宿主事件通道只接收已知诊断类型与结构化字段。正文、错误原文和路径均没有入口。
+    let event = match value["event"].as_str() {
+        Some("acp_agent_process_exited") => "acp_agent_process_exited",
+        Some("acp_agent_process_error") => "acp_agent_process_error",
+        Some("acp_agent_stream_ended") => "acp_agent_stream_ended",
+        Some("acp_agent_stream_error") => "acp_agent_stream_error",
+        Some("acp_agent_start_failed") => "acp_agent_start_failed",
+        Some("acp_agent_cleanup_failed") => "acp_agent_cleanup_failed",
+        Some("acp_prompt_output_stalled") => "acp_prompt_output_stalled",
+        Some("acp_prompt_connection_lost") => "acp_prompt_connection_lost",
+        Some("acp_prompt_failed") => "acp_prompt_failed",
+        _ => return Err("ACP host invalid diagnostic event"),
+    };
+    let phase = value["phase"]
+        .as_str()
+        .filter(|phase| matches!(*phase, "starting" | "running" | "cleanup"))
+        .ok_or("ACP host invalid diagnostic phase")?;
+    let level = match (event, phase) {
+        ("acp_agent_process_exited", "cleanup") => DiagnosticLevel::Info,
+        ("acp_agent_stream_ended" | "acp_prompt_output_stalled", _) => DiagnosticLevel::Warn,
+        _ => DiagnosticLevel::Error,
+    };
+    let mut context = [("phase".to_owned(), json!(phase))]
+        .into_iter()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    for field in ["pid", "exitCode", "durationMs", "waitingForUser"] {
+        if let Some(number) = value[field].as_i64() {
+            // 诊断层会把以 Id 结尾的业务标识做匿名化，进程号单独保留。
+            let key = if field == "pid" {
+                "processNumber"
+            } else {
+                field
+            };
+            context.insert(key.to_owned(), json!(number));
+        }
+    }
+    for (field, valid) in [
+        ("provider", valid_agent_engine as fn(&str) -> bool),
+        ("stream", |value| {
+            matches!(value, "stdin" | "stdout" | "stderr")
+        }),
+        ("signal", |value| {
+            value.starts_with("SIG")
+                && value.len() <= 16
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+        }),
+        ("systemCode", |value| {
+            value.len() <= 32
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        }),
+        ("projectId", |value| value.len() <= 1024),
+        ("taskId", |value| value.len() <= 1024),
+        ("turnId", |value| value.len() <= 1024),
+    ] {
+        if let Some(text) = value[field].as_str().filter(|text| valid(text)) {
+            context.insert(field.to_owned(), json!(text));
+        }
+    }
+    diagnostics::record(level, event, None, context);
+    Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn reader_persists_agent_exit_diagnostic_without_exposing_payload() {
+    let capture = diagnostics::test_support::Capture::start();
+    let (transport, _writer) = Transport::new();
+    let (catalog, _receiver) = mpsc::channel(1);
+    let data = b"{\"diagnostic\":{\"event\":\"acp_agent_process_exited\",\"phase\":\"running\",\"provider\":\"acp-codefree-o\",\"exitCode\":23,\"message\":\"private raw output\"}}\n";
+    reader_loop(data.as_slice(), transport, catalog, vec![]).await;
+    let records = capture.take();
+    assert!(records.iter().any(|record| {
+        record["event"] == "acp_agent_process_exited"
+            && record["context"]["exitCode"] == 23
+            && record["context"]["provider"] == "acp-codefree-o"
+    }));
+    assert!(!format!("{records:?}").contains("private raw output"));
 }
 
 fn reserve_frame(
@@ -318,7 +432,11 @@ pub(super) async fn reader_loop<R: AsyncRead + Unpin>(
             }
             let message: Value =
                 serde_json::from_slice(&line).map_err(|_| "ACP host invalid stdout JSON")?;
-            if message["catalogId"].as_u64().is_some() {
+            if let Some(diagnostic) = message.get("diagnostic") {
+                if let Err(reason) = record_agent_diagnostic(diagnostic) {
+                    diagnostics::record_error("acp_host_diagnostic_rejected", reason);
+                }
+            } else if message["catalogId"].as_u64().is_some() {
                 catalog
                     .try_send(reserve_frame(message, size, &transport)?)
                     .map_err(|_| "ACP host inbound catalog queue unavailable")?;
@@ -356,8 +474,8 @@ pub(super) async fn reader_loop<R: AsyncRead + Unpin>(
                         }
                         let engine = event["provider"]
                             .as_str()
-                            .filter(|value| matches!(*value, "codex" | "claude"))
-                            .unwrap_or("claude");
+                            .filter(|value| valid_agent_engine(value))
+                            .unwrap_or("acp-unknown");
                         active.insert(
                             task.to_owned(),
                             (project.to_owned(), turn.to_owned(), engine.to_owned()),

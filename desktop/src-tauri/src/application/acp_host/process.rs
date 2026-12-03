@@ -1,6 +1,8 @@
 use std::time::Duration;
 use tokio::process::{Child, Command};
 
+use crate::infrastructure::diagnostics::{self, DiagnosticLevel};
+
 /// 宿主崩溃或停止读取时，仍能回收其 SDK/工具后代；正常关闭先让 EOF 触发 SDK close。
 pub(super) struct ProcessGuard {
     #[cfg(unix)]
@@ -29,17 +31,16 @@ impl ProcessGuard {
     }
 
     pub fn attach(mut self, child: &Child) -> Result<Self, &'static str> {
-        let pid = child.id().ok_or("Claude host process unavailable")?;
+        let pid = child.id().ok_or("ACP host process unavailable")?;
         #[cfg(unix)]
         {
-            self.pid =
-                Some(i32::try_from(pid).map_err(|_| "Claude host process identity invalid")?);
+            self.pid = Some(i32::try_from(pid).map_err(|_| "ACP host process identity invalid")?);
         }
         #[cfg(windows)]
         {
             self.job = Some(
                 windows_process_platform::TerminalJob::assign(pid)
-                    .map_err(|_| "Claude host process job unavailable")?,
+                    .map_err(|_| "ACP host process job unavailable")?,
             );
         }
         Ok(self)
@@ -78,10 +79,28 @@ impl ProcessGuard {
 
     pub async fn shutdown(&self, child: &mut Child) {
         // writer 已释放 stdin；先给运行时一个清理后台查询的机会，再兜底回收整个进程树。
-        let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
+        let exit = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
         self.terminate();
         let _ = child.start_kill();
         let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
+        // 只记录清理前观察到的退出状态，避免把清理发出的 SIGKILL 当成宿主断线原因。
+        match exit {
+            Ok(Ok(status)) => diagnostics::record(
+                if status.success() {
+                    DiagnosticLevel::Info
+                } else {
+                    DiagnosticLevel::Error
+                },
+                "acp_host_process_exited",
+                Some(status.to_string()),
+                Default::default(),
+            ),
+            Ok(Err(error)) => diagnostics::record_error("acp_host_process_wait_failed", error),
+            Err(_) => diagnostics::record_error(
+                "acp_host_process_shutdown_timed_out",
+                "ACP host did not exit before forced cleanup",
+            ),
+        }
     }
 }
 
@@ -96,6 +115,28 @@ mod tests {
     use super::*;
     use std::process::Stdio;
     use tokio::io::{AsyncBufReadExt, BufReader};
+
+    #[tokio::test]
+    async fn shutdown_records_original_host_exit_before_cleanup() {
+        use crate::infrastructure::diagnostics::test_support::Capture;
+
+        let capture = Capture::start();
+        for (script, expected) in [
+            ("exit 7", "exit status: 7"),
+            ("kill -KILL $$", "signal: 9 (SIGKILL)"),
+        ] {
+            let mut command = Command::new("sh");
+            command.args(["-c", script]).kill_on_drop(true);
+            let guard = ProcessGuard::configure(&mut command).unwrap();
+            let mut child = command.spawn().unwrap();
+            let guard = guard.attach(&child).unwrap();
+            guard.shutdown(&mut child).await;
+
+            assert!(capture.take().iter().any(|record| {
+                record["event"] == "acp_host_process_exited" && record["message"] == expected
+            }));
+        }
+    }
 
     #[tokio::test]
     async fn native_lifetime_should_close_connected_agents_without_polling() {

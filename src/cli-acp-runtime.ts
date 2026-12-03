@@ -5,6 +5,7 @@ import {
   importAcpLegacyGlobalInstructions,
   readAcpLegacyApplicationSettings,
   type AcpAgentLauncher,
+  type AcpRuntimeDiagnostic,
 } from "@codexly/provider-acp";
 import type { CliManagedStateRepository } from "./cli-state-repository.js";
 
@@ -16,6 +17,7 @@ export interface CreateCliAcpRuntimeInput {
   store: CliManagedStateRepository & LocalCatalogStore;
   environment: NodeJS.ProcessEnv;
   launch?: AcpAgentLauncher;
+  onDiagnostic?: (entry: AcpRuntimeDiagnostic) => void;
 }
 
 /** CLI 与桌面共用同一 ACP 实现；旧应用文件和 SQLite 偏好只读导入，不启动旧执行端口。 */
@@ -43,5 +45,6 @@ export async function createCliAcpRuntime(input: CreateCliAcpRuntimeInput): Prom
         : source;
     },
     input.environment,
+    input.onDiagnostic,
   );
 }

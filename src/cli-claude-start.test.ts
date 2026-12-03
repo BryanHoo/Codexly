@@ -29,8 +29,10 @@ it("真实 CLI / HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude �
   });
   const peer = createPersistentAgentPeer();
   let codexOnline = false;
-  const launch = vi.fn<typeof peer.launch>((...args) => {
-    if (args[0] === "codex" && !codexOnline) return Promise.reject(new Error("Codex unavailable"));
+  let claudeRestore: PromiseWithResolvers<undefined> | undefined;
+  const launch = vi.fn<typeof peer.launch>(async (...args) => {
+    if (args[0] === "codex" && !codexOnline) throw new Error("Codex unavailable");
+    if (args[0] === "claude" && claudeRestore) await claudeRestore.promise;
     return peer.launch(...args);
   });
   let address: string | undefined;
@@ -143,6 +145,9 @@ it("真实 CLI / HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude �
     address = undefined;
     codexOnline = false;
     launch.mockClear();
+    peer.loaded.length = 0;
+    // 首屏与本地搜索必须在原生会话恢复前完成，启动后台恢复本身符合当前 ACP 契约。
+    claudeRestore = Promise.withResolvers<undefined>();
     running = start();
     await vi.waitFor(() => {
       expect(address).toBeDefined();
@@ -151,20 +156,33 @@ it("真实 CLI / HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude �
       snapshot: {
         runtime: "acp",
         engine: "claude",
+        writeAccess: "checking",
         turns: [expect.objectContaining({ status: "completed" })],
       },
     });
-    expect(launch).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(launch.mock.calls.map(([engine]) => engine)).toEqual(["claude"]);
+    });
     expect(
       await request("/v1/search/tasks?query=hello&kind=history&archived=false&engines=claude"),
     ).toMatchObject({ data: [{ task: { engine: "claude" } }] });
-    expect(launch).not.toHaveBeenCalled();
+    expect(launch.mock.calls.map(([engine]) => engine)).toEqual(["claude"]);
     expect(
       await request(
         "/v1/search/tasks?query=hello&kind=history&archived=false&engines=codex,claude",
       ),
     ).toMatchObject({ data: [{ task: { engine: "claude" } }], unavailableEngines: ["codex"] });
+    expect(peer.loaded).toEqual([]);
+    claudeRestore.resolve(undefined);
+    const binding = await store.catalog("task.read", { id: created.task.id });
+    await vi.waitFor(
+      () => {
+        expect(peer.loaded).toEqual([binding?.sessionId]);
+      },
+      { timeout: 10_000 },
+    );
   } finally {
+    claudeRestore?.resolve(undefined);
     await running.stop();
   }
 });

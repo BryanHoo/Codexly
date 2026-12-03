@@ -53,7 +53,7 @@ Relative links in file previews open from the current file's directory, making p
 
 ## Quick start
 
-**0.56.2** lets you filter sidebar tasks by agent, use saved project prompts in new chats, and open files referenced by the assistant. [0.56.2 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.56.2)
+**0.57.0** brings the same ACP scheduled plan workspace to Web and Desktop and shows saved messages while an ACP session resumes. [0.57.0 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.57.0)
 
 ### Desktop
 

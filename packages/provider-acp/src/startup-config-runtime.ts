@@ -9,7 +9,7 @@ import type {
   AgentEngine,
 } from "@codexly/protocol";
 import type { AcpAgentCatalog } from "./agent-catalog.js";
-import type { AcpAgentHandle, AcpAgentLauncher } from "./agent-launcher.js";
+import type { AcpAgentHandle, AcpAgentLauncher, AcpRuntimeDiagnostic } from "./agent-launcher.js";
 import type { AcpClientCallbacks, AcpConnection } from "./connection.js";
 import type { AcpSettingsStore, AcpStoredSettings } from "./settings-store.js";
 import type { AcpStorageLeases } from "./storage-lease.js";
@@ -288,6 +288,7 @@ export function createProjectAcpProvider(
     history: AcpHistory;
     initialization: AcpSessionInitialization;
     handles: Set<AcpAgentHandle>;
+    onDiagnostic: ((entry: AcpRuntimeDiagnostic) => void) | undefined;
   },
   nativeCodexRouting = false,
 ) {
@@ -309,5 +310,7 @@ export function createProjectAcpProvider(
       : initializeStartupAwareSession(source.cache, runtime.settings, engine),
     source.initialization,
     () => source.cache.foreground(engine),
+    source.onDiagnostic &&
+      ((entry) => source.onDiagnostic?.({ ...entry, provider: engine, projectId: scope.id })),
   );
 }

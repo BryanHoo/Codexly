@@ -1,5 +1,6 @@
 import { runDoctor, type CliDoctorDependencies } from "./cli-doctor.js";
 import type { ManagedStartContext } from "./autostart/runtime.js";
+import { createLog } from "./autostart/log.js";
 import {
   appStorageDirectory,
   defaultCodexHome,
@@ -15,7 +16,7 @@ import type {
   WorkbenchPetProvider,
 } from "@codexly/core";
 import type { AppUpdateProgress } from "@codexly/protocol";
-import { inspectOfficialAcpAgents } from "@codexly/provider-acp";
+import { inspectOfficialAcpAgents, type AcpRuntimeDiagnostic } from "@codexly/provider-acp";
 import {
   createCliAcpRuntime,
   type CliAcpRuntime,
@@ -55,6 +56,8 @@ import {
 interface CliManagedServer {
   close: () => Promise<void>;
   listen: (options: { host: string; port: number }) => Promise<string>;
+  recordAcpDiagnostic?: (entry: AcpRuntimeDiagnostic) => void;
+  logLifecycle?: (entry: { event: string; signal?: string; phase?: string }) => void;
 }
 
 interface CliManagedProjectRepository extends ProjectRepository {
@@ -115,6 +118,23 @@ const defaultDependencies: CliDependencies = {
     return {
       close: () => server.close(),
       listen: (options) => server.listen(options),
+      recordAcpDiagnostic: (entry) => {
+        const level =
+          entry.phase === "cleanup" && entry.event === "acp_agent_process_exited"
+            ? "info"
+            : entry.event === "acp_agent_stream_ended" ||
+                entry.event === "acp_prompt_output_stalled"
+              ? "warn"
+              : "error";
+        server.log[level]({ component: "acp", ...entry });
+      },
+      logLifecycle: (entry) => {
+        server.log[entry.event.endsWith("_failed") ? "error" : "info"]({
+          component: "application",
+          pid: process.pid,
+          ...entry,
+        });
+      },
     };
   },
   generateLanPairingCode,
@@ -187,6 +207,8 @@ export async function runStart(
   let runtime: CliAcpRuntime | undefined;
   let server: CliManagedServer | undefined;
   let stateRepository: CliManagedStateRepository | undefined;
+  let journal: Awaited<ReturnType<typeof createLog>> | undefined;
+  const writeLog = managed?.background ? output.plain : (line: string) => journal?.write(line);
 
   try {
     // 启动位置不参与内部运行：多个 Web 实例共用应用数据目录，由端口和业务事务处理并发。
@@ -212,6 +234,7 @@ export async function runStart(
       applicationDirectory,
       store: stateRepository,
       environment,
+      onDiagnostic: (entry) => server?.recordAcpDiagnostic?.(entry),
     });
     const provider = runtime;
     const petProvider = dependencies.createPetProvider({ assetHome: defaultCodexHome() });
@@ -220,7 +243,7 @@ export async function runStart(
     });
     server = await dependencies.createServer({
       // 托管运行复用已有日志目的地，HTTP 与 Provider 诊断也进入脱敏且有上限的后台日志。
-      ...(managed?.background ? { logDestination: { write: output.plain } } : {}),
+      logDestination: { write: writeLog },
       ...(access === undefined ? {} : { access }),
       ...(allowedHosts === undefined ? {} : { allowedHosts }),
       projectRepository,
@@ -244,6 +267,17 @@ export async function runStart(
     });
     const host = options.lan === true ? "0.0.0.0" : "127.0.0.1";
     const activePort = await listenOnAvailablePort(server, host, port);
+    if (!managed?.background && server.logLifecycle) {
+      try {
+        // 以实际监听端口命名，允许同机多个 Web 实例各自轮转。
+        journal = await createLog(
+          join(applicationDirectory, "logs", `web-${String(activePort)}.log`),
+        );
+      } catch {
+        output.warning("无法写入 Web 诊断日志，运行期间仍可导出诊断。");
+      }
+    }
+    server.logLifecycle?.({ event: "web_app_started" });
     if (activePort !== port) {
       output.warning(`端口 ${String(port)} 已被占用，已自动切换到端口 ${String(activePort)}。`);
     }
@@ -288,21 +322,38 @@ export async function runStart(
 
     // ACP 进程故障由所属会话交付；Web 服务保持可用，让用户修复认证或重新连接。
     await waitForAbort(shutdownSignal);
+    const reason: unknown = shutdownSignal.reason;
+    server.logLifecycle?.({
+      event: "web_app_stopping",
+      ...(reason === "SIGINT" || reason === "SIGTERM" ? { signal: reason } : {}),
+    });
     return 0;
   } finally {
     // 每层 finally 都保证后续资源被回收，避免单个关闭错误遗留长驻进程。
-    try {
-      await server?.close();
-    } finally {
+    const closePhase = async (phase: string, resource?: { close(): Promise<void> }) => {
       try {
-        await runtime?.close();
+        await resource?.close();
+      } catch (error) {
+        server?.logLifecycle?.({ event: "web_app_cleanup_failed", phase });
+        throw error;
+      }
+    };
+    try {
+      try {
+        await closePhase("server", server);
       } finally {
         try {
-          await stateRepository?.close();
+          await closePhase("acp", runtime);
         } finally {
-          ownedShutdown?.cleanup();
+          await closePhase("storage", stateRepository);
         }
       }
+      if (shutdownSignal.aborted) server?.logLifecycle?.({ event: "web_app_stopped" });
+    } finally {
+      ownedShutdown?.cleanup();
+      await journal?.flush().catch(() => {
+        output.warning("Web 诊断日志写入失败。");
+      });
     }
   }
 }

@@ -10,7 +10,7 @@
 
 ## 开始使用
 
-0.56.2 支持按智能体筛选侧栏任务，并改进了分支与工作树选择。 [0.56.2 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.56.2)
+0.57.0 将 ACP 定时计划、运行历史及对应聊天集中在同一个工作区，打开历史会话时会先显示已保存的对话。 [0.57.0 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.57.0)
 
 1. 下载对应系统和架构的安装包，按[安装指南](docs/installation.md)打开应用。
 2. 在「设置 → ACP」从添加目录安装智能体（Codex、Claude、Google Antigravity、CodeFree O、OpenCode）或选择自动发现的本机智能体，完成登录或自定义 API 连接后启用。

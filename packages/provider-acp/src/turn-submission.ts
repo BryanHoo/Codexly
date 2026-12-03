@@ -6,6 +6,9 @@ import type { AcpEventProjection } from "./event-projection.js";
 import { AgentTurnNotSubmittedError, type AgentProviderTurnInput } from "@codexly/core";
 import { createAcpPrompt } from "./turn-input.js";
 import { AcpModelUnavailableError } from "./model-refresh.js";
+import type { AcpTurnDiagnostic } from "./agent-launcher.js";
+
+const OUTPUT_STALL_MS = 120_000;
 
 export function prepareAcpPrompt(
   agent: AcpConnection,
@@ -68,14 +71,50 @@ export async function sendAcpPrompt(
   sessionId: string,
   prompt: ContentBlock[],
   projection: AcpEventProjection,
-  submissionKey?: string,
+  onDiagnostic?: (entry: AcpTurnDiagnostic) => void,
+  waitingForUser?: () => boolean,
 ) {
-  // v1 不提供远端幂等或接受回执；去重由应用持久提交记录负责。
-  void submissionKey;
-  const result = await agent.prompt({ sessionId, prompt }).then(
-    (value) => ({ value }),
-    (error: unknown) => ({ error }),
-  );
+  const started = performance.now();
+  const report = (event: AcpTurnDiagnostic["event"], durationMs: number) => {
+    try {
+      onDiagnostic?.({
+        event,
+        phase: "running",
+        taskId: projection.taskId,
+        turnId: projection.turnId,
+        durationMs: Math.round(durationMs),
+        ...(event === "acp_prompt_output_stalled" && {
+          waitingForUser: Number(waitingForUser?.() ?? false),
+        }),
+      });
+    } catch {
+      // 诊断写入失败不应改变在途回合或原始错误。
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const checkOutput = () => {
+    const silentFor = performance.now() - (projection.lastUpdateAt ?? started);
+    if (silentFor >= OUTPUT_STALL_MS) report("acp_prompt_output_stalled", silentFor);
+    else timer = setTimeout(checkOutput, Math.ceil(OUTPUT_STALL_MS - silentFor)).unref();
+  };
+  // 每轮只观察一次持续静默。长工具执行和等待审批也可能静默，仍保留原有执行与取消语义。
+  if (onDiagnostic) timer = setTimeout(checkOutput, OUTPUT_STALL_MS).unref();
+  const result = await agent
+    .prompt({ sessionId, prompt })
+    .then(
+      (value) => ({ value }),
+      (error: unknown) => {
+        if (onDiagnostic)
+          report(
+            agent.transport.signal.aborted ? "acp_prompt_connection_lost" : "acp_prompt_failed",
+            performance.now() - started,
+          );
+        return { error };
+      },
+    )
+    .finally(() => {
+      clearTimeout(timer);
+    });
   // 原回合的终态可以先于引导回执到达，持久化前先投影已受理的用户消息。
   await projection.pendingSteer?.catch(() => undefined);
   return "value" in result

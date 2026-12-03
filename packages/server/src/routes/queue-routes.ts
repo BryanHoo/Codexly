@@ -17,6 +17,7 @@ import {
 } from "@codexly/protocol";
 import type { FastifyPluginCallback } from "fastify";
 
+import { errorDiagnostics } from "../error-diagnostics.js";
 import { TaskQueueBlockedError, TaskQueueItemNotFoundError } from "../persistent-task-queue.js";
 import { MutationHttpError, type ServerRouteContext } from "./context.js";
 import {
@@ -111,7 +112,12 @@ export const registerQueueRoutes: FastifyPluginCallback<ServerRouteContext> = (
           // 入队可能晚于回合终态事件；沿同一任务锁补查空闲状态，禁止自动 steer。
           // 投递失败不撤销持久化入队；同一个幂等键重放时也不能消费下一条消息。
           await taskQueue.startNext(runtime).catch((error: unknown) => {
-            request.log.error({ err: error }, "Failed to dispatch queued submission");
+            request.log.error({
+              ...errorDiagnostics(error),
+              event: "acp_queue_dispatch_failed",
+              projectId: request.params.projectId,
+              taskId: request.params.taskId,
+            });
           });
           return submission;
         },

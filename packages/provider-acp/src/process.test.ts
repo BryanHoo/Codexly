@@ -150,6 +150,41 @@ writeFileSync("worker-pid",String(worker.pid));
       AcpProcess.start({ command: process.execPath, args: [f.path], cwd: f.root }),
     ).rejects.toThrow();
   });
+  it("记录已输出正文的 Agent 意外退出，且不收录正文和 stderr", async () => {
+    const f = await script(
+      agentSource.replace(
+        'return {stopReason:"end_turn"};',
+        'process.stderr.write("private-agent-output"); setTimeout(() => process.exit(23), 20); await new Promise(() => {});',
+      ),
+    );
+    const diagnostics: unknown[] = [];
+    const updates: string[] = [];
+    const agent = await AcpProcess.start(
+      { command: process.execPath, args: [f.path], cwd: f.root },
+      {
+        onUpdate: ({ update }) => {
+          updates.push(update.sessionUpdate);
+        },
+      },
+      {
+        onDiagnostic: (entry: unknown) => {
+          diagnostics.push(entry);
+        },
+      },
+    );
+    running.push(agent);
+    const { sessionId } = await agent.connection.newSession({ cwd: f.root, mcpServers: [] });
+    await expect(agent.connection.prompt({ sessionId, prompt: [] })).rejects.toThrow();
+    await agent.exited;
+    expect(updates).toContain("agent_message_chunk");
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        event: "acp_agent_process_exited",
+        exitCode: 23,
+      }),
+    );
+    expect(JSON.stringify(diagnostics)).not.toMatch(/private-agent-output|真实 stdio/);
+  });
   it.skipIf(process.platform === "win32")("关闭时同时回收 agent 创建的子进程", async () => {
     const f = await script(
       `import {spawn} from "node:child_process"; import {writeFileSync} from "node:fs";

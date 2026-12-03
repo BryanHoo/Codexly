@@ -1,6 +1,7 @@
 export { AcpConnection, type AcpClientCallbacks } from "./connection.js";
 export { bindAcpTask, migrateAcpSettings } from "./migration.js";
 export { AcpProcess, type AcpProcessCommand } from "./process.js";
+export type { AcpRuntimeDiagnostic } from "./agent-launcher.js";
 export { AcpEventProjection } from "./event-projection.js";
 export { AcpHistory } from "./history.js";
 export { AcpStorageLeases } from "./storage-lease.js";

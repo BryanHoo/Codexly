@@ -12,12 +12,13 @@ mod workers;
 
 use crate::application::{error::AppError, state::AppState};
 use crate::infrastructure::acp_runtime::AcpRuntimePaths;
+use crate::infrastructure::diagnostics::{self, DiagnosticLevel};
 use crate::infrastructure::local_catalog::LocalCatalog;
 use serde_json::{Value, json};
 use std::{process::Stdio, sync::Arc, time::Duration};
 use tauri::AppHandle;
 use tokio::{
-    process::{Child, Command},
+    process::Command,
     sync::{Mutex, mpsc},
     task::JoinSet,
     time::{Instant, timeout_at},
@@ -64,7 +65,6 @@ pub struct AcpHostManager {
     acp_runtime: crate::infrastructure::acp_runtime::AcpRuntimeManager,
 }
 struct AcpHost {
-    child: Arc<Mutex<Child>>,
     transport: Arc<Transport>,
     finished: CancellationToken,
 }
@@ -113,18 +113,9 @@ impl AcpHostManager {
         let operation = async {
             let host = {
                 let mut current = self.host.lock().await;
-                let alive = if let Some(host) = current.as_ref() {
-                    !host.transport.stopped.is_cancelled()
-                        && host
-                            .child
-                            .lock()
-                            .await
-                            .try_wait()
-                            .map_err(failure)?
-                            .is_none()
-                } else {
-                    false
-                };
+                let alive = current
+                    .as_ref()
+                    .is_some_and(|host| !host.transport.stopped.is_cancelled());
                 if !alive {
                     if let Some(old) = current.take() {
                         old.close().await;
@@ -147,10 +138,30 @@ impl AcpHostManager {
                 .await
                 .map_err(failure)
         };
-        match timeout_at(deadline, operation).await {
+        let result = match timeout_at(deadline, operation).await {
             Ok(result) => result,
             Err(_) => Err(failure("ACP host request timed out")),
+        };
+        if let Err(error) = &result {
+            // 方法名来自原生调用点。请求参数和宿主返回的任意错误文本不写入日志。
+            let reason = match error {
+                AppError::Acp(message) if message == "ACP host request timed out" => "timeout",
+                AppError::Acp(message) if message == "ACP host disconnected" => "disconnected",
+                AppError::Acp(message) if message.starts_with("ACP_HOST_") => "host_rejected",
+                _ => "request_failed",
+            };
+            diagnostics::record(
+                DiagnosticLevel::Warn,
+                "acp_host_request_failed",
+                None,
+                [
+                    ("method".to_owned(), json!(method)),
+                    ("code".to_owned(), json!(reason)),
+                ]
+                .into(),
+            );
         }
+        result
     }
 
     pub async fn close(&self) {
@@ -191,7 +202,6 @@ impl AcpHost {
             .stderr
             .take()
             .ok_or_else(|| failure("ACP host stderr unavailable"))?;
-        let child = Arc::new(Mutex::new(child));
         let (transport, writes) = Transport::new();
         let (catalog_sender, catalog_receiver) = mpsc::channel(64);
         let mut tasks = JoinSet::new();
@@ -206,7 +216,7 @@ impl AcpHost {
             Arc::clone(&transport),
         ));
         let tail: workers::StderrTail = Arc::default();
-        tasks.spawn(workers::stderr_loop(stderr, Arc::clone(&tail)));
+        let mut stderr_task = tokio::spawn(workers::stderr_loop(stderr, Arc::clone(&tail)));
         let mut lanes = Vec::with_capacity(LANES);
         for _ in 0..LANES {
             let (sender, receiver) = mpsc::channel(64);
@@ -225,7 +235,6 @@ impl AcpHost {
         ));
         let finished = CancellationToken::new();
         let host = Self {
-            child: Arc::clone(&child),
             transport: Arc::clone(&transport),
             finished: finished.clone(),
         };
@@ -235,11 +244,36 @@ impl AcpHost {
             tokio::select! {
                 biased;
                 _ = transport.stopped.cancelled() => {},
-                _ = tasks.join_next() => transport.fail("ACP host worker stopped"),
+                result = child.wait() => {
+                    if result.is_ok() {
+                        // 通常 EOF 会紧接退出到达。给 reader 一个短窗口投递已写出的最后一帧，
+                        // 即使孙进程继承管道不产生 EOF，也要结束失效宿主。
+                        let _ = tokio::time::timeout(
+                            Duration::from_millis(500), transport.stopped.cancelled()
+                        ).await;
+                        transport.fail("ACP host process exited");
+                    } else {
+                        transport.fail("ACP host process wait failed");
+                    }
+                },
+                worker = tasks.join_next() => {
+                    transport.fail(if worker.is_some_and(|result| result.is_err()) {
+                        "ACP host worker crashed"
+                    } else {
+                        "ACP host worker stopped"
+                    });
+                },
             }
             tasks.abort_all();
             while tasks.join_next().await.is_some() {}
-            process_guard.shutdown(&mut *child.lock().await).await;
+            process_guard.shutdown(&mut child).await;
+            // 进程退出码和 stderr 的最后一批诊断可能先后到达，排空后再取尾部摘要。
+            if tokio::time::timeout(Duration::from_secs(1), &mut stderr_task)
+                .await
+                .is_err()
+            {
+                stderr_task.abort();
+            }
             let diagnostic = tail
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -272,14 +306,14 @@ impl AcpHost {
     }
 
     async fn close(&self) {
-        self.transport.fail("ACP host closed");
+        self.transport.close("ACP host closed");
         self.finished.cancelled().await;
     }
 }
 
 impl Drop for AcpHost {
     fn drop(&mut self) {
-        self.transport.fail("ACP host released");
+        self.transport.close("ACP host released");
     }
 }
 

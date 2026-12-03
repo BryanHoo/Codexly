@@ -40,7 +40,7 @@ import { persistAcpTurn } from "./turn-persistence.js";
 import { AcpHistoryUse } from "./history-use.js";
 import { AcpSubagentBackground } from "./subagent-background.js";
 import { AcpProviderConnection } from "./provider-connection.js";
-/** 同一实现接入任意 ACP agent；应用任务管理与 agent 的原生会话身份保持分离。 */
+import type { AcpTurnDiagnostic } from "./agent-launcher.js";
 export class AcpAgentProvider implements AgentExecutionAdapter {
   readonly #listeners = new Map<AgentProviderEventListener, boolean>();
   readonly #ephemeral = new Map<string, LocalTask>();
@@ -73,6 +73,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     readonly initializeSession?: AcpSessionInitializer,
     readonly initialization?: AcpSessionInitialization,
     readonly beginForeground?: () => () => void,
+    readonly onDiagnostic?: (entry: AcpTurnDiagnostic) => void,
   ) {
     this.#historyUse = new AcpHistoryUse(history);
     this.#background = new AcpSubagentBackground(history, this.#emit, (id) =>
@@ -295,7 +296,8 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
           sessionId,
           prompt,
           projection,
-          originalInput.submissionKey,
+          this.onDiagnostic,
+          () => this.#permissions.list(id).length > 0 || this.#elicitations.list(id).length > 0,
         ).then((final) => this.#commitTurn(id, projection, final, prompt));
         this.#settlements.add(settlement);
         this.#taskSettlements.set(id, settlement);
@@ -338,7 +340,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     );
     const commit = async () => {
       const stored = await persist();
-      // 终态会同步唤醒队列；同一事件循环内先释放占用，再公布持久化后的正文。
+      // 终态会同步唤醒队列，先释放占用再公布已持久化的正文。
       this.#failedCommits.delete(id);
       this.#active.delete(id);
       projection.publishCompletion(stored);
@@ -451,7 +453,6 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     });
   }
   interruptTurn(id: string, turnId: string): Promise<void> {
-    // 中断与新输入串行，防止旧取消通知落到后来回合。
     return this.#serial(id, async () => {
       await this.#task(id);
       const session = this.#link.sessions.get(id);

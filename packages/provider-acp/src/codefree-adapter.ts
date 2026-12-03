@@ -40,7 +40,12 @@ export async function startCodefreeAdapter(
   options: AcpAgentLaunchOptions = {},
 ) {
   const initial = await startCodefreeServer(spec, options);
-  const shared = new CodefreeBackends(initial, (signal) => startCodefreeServer(spec, { signal }));
+  const shared = new CodefreeBackends(initial, (signal) =>
+    startCodefreeServer(spec, {
+      signal,
+      ...(options.onDiagnostic && { onDiagnostic: options.onDiagnostic }),
+    }),
+  );
   const outgoing = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
   const incoming = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
   interface Session {
@@ -109,7 +114,13 @@ export async function startCodefreeAdapter(
           : undefined;
       const cwd = source?.directory ?? (await realpath(params.cwd));
       if (mcpServers?.length) {
-        backend = await startCodefreeServer({ ...spec, cwd }, { signal: shared.signal });
+        backend = await startCodefreeServer(
+          { ...spec, cwd },
+          {
+            signal: shared.signal,
+            ...(options.onDiagnostic && { onDiagnostic: options.onDiagnostic }),
+          },
+        );
         privateServers.add(backend);
         shared.signal.throwIfAborted();
         await attachMcp(backend, cwd, mcpServers);
