@@ -140,6 +140,8 @@ export async function mockAppShellApi(
     });
   };
   await page.route("**/v1/**", handleApiRoute);
+  // 通用夹具模拟旧版能力，定时任务订阅也须留在夹具内，避免发往只提供 ACP 计划的测试服务。
+  await page.routeWebSocket("**/v1/scheduled-tasks/events", () => undefined);
   // temporary 契约即使解除通用 mock 也必须保持测试内隔离。
   await page.route("**/v1/temporary/**", handleApiRoute);
   await mockAcpDefaults(page);
