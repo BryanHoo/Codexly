@@ -6,7 +6,7 @@
 
 [Product overview](../README.en.md) · [Download desktop](https://github.com/BryanHoo/Codexly/releases) · [简体中文](README.md)
 
-![Codexly desktop workspace](../docs/images/codexly-preview.png)
+![Codexly desktop workspace](../docs/images/codexly-preview.webp)
 
 ## Get started
 

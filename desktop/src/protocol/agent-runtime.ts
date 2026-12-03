@@ -1,6 +1,6 @@
 import { Type, type Static, type TSchema } from "@sinclair/typebox";
 
-import { AgentThreadConfigurationSchema, AcpSessionStateSchema } from "@codexly/protocol";
+import { AgentThreadConfigurationSchema, AcpSessionStateSchema, TaskWriteAccessSchema } from "@codexly/protocol";
 import { AgentTaskSchema, type AgentTask } from "./agent-attachments.js";
 import { DateTimeSchema, ProjectSchema, type Project } from "./project-files.js";
 import { ActivePendingRequestSchema } from "./pending-request.js";
@@ -56,7 +56,7 @@ export const LegacyAgentTaskSnapshotSchema = Type.Object(
     pinned: Type.Boolean(),
     projectId: Type.String({ minLength: 1 }),
     workspacePath: Type.Optional(Type.String({ minLength: 1 })),
-    writeAccess: Type.Optional(Type.Union([Type.Literal("writable"), Type.Literal("external")])),
+    writeAccess: Type.Optional(TaskWriteAccessSchema),
     settings: AgentTaskSettingsSchema,
     // 仅原生读取快照携带；新建任务的乐观快照没有权威线程配置。
     threadConfiguration: Type.Optional(AgentThreadConfigurationSchema),

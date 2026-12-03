@@ -28,7 +28,7 @@ import type { ProjectTodoRecord } from "../project-todo-store.js";
 export type CommandAvailability = Readonly<{ available: boolean; reason?: string }>;
 
 export type WorkbenchComposerViewProps = Readonly<{
-  writeAccess?: "checking" | "writable" | "external" | undefined;
+  writeAccess?: TaskRuntimeView["writeAccess"];
   acp?: Pick<
     NonNullable<WorkbenchComposerProps["acp"]>,
     | "configOptions"

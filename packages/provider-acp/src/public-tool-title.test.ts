@@ -71,7 +71,7 @@ it("重新打开 CodeFree O 时返回含旧空标题工具的合法历史，不�
       archived: false,
       status: "idle",
     },
-    { checkWriteAccess: true },
+    {},
     {
       engine,
       history,

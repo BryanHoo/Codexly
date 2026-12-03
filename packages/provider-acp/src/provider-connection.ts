@@ -18,7 +18,6 @@ export class AcpProviderConnection {
   #closed = false;
   #previews = 0;
   #warmedByPreview = false;
-  #warming = false;
   #nextModelRefresh = 0;
 
   constructor(
@@ -40,19 +39,6 @@ export class AcpProviderConnection {
   sessionState(taskId: string) {
     const session = this.sessions.get(taskId);
     return session ? this.#instance?.readSessionState(session) : undefined;
-  }
-
-  /** 每个项目连接只执行一次后台恢复。调用方复用任务锁，发送可接用暖会话。 */
-  async warm(taskId: string, restore: () => Promise<unknown>): Promise<void> {
-    if (this.#closed || this.#warming || this.sessions.has(taskId)) return;
-    this.#warming = true;
-    try {
-      await restore();
-    } catch {
-      // 恢复失败仍可查看缓存，下次发送走正常恢复与错误反馈。
-    } finally {
-      this.#warming = false;
-    }
   }
 
   async preview<T>(run: (connection: AcpConnection) => Promise<T>): Promise<T> {
@@ -175,7 +161,6 @@ export class AcpProviderConnection {
       nativeAcpModelRefresh.has(agent) ||
       now < this.#nextModelRefresh ||
       this.#previews > 0 ||
-      this.#warming ||
       !this.isIdle() ||
       !agent.canRestoreSessions ||
       agent.hasBackgroundWork() ||

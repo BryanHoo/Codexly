@@ -130,6 +130,9 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
     ) : null;
   const editingIndex = props.queuedPrompts.findIndex((prompt) => prompt.status === "editing");
   const sendLabel = i18n.language.startsWith("zh") ? "发送" : "Send";
+  const writeAccessMessage = t(
+    props.writeAccess === "unavailable" ? "composer.writeAccessUnavailable" : "composer.threadBusy",
+  );
   const submitButton = (
     <PromptInputSubmit
       aria-label={
@@ -172,7 +175,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
     </PromptInputSubmit>
   );
   return (
-    <ComposerInteractionBoundary access={props.writeAccess} message={t("composer.threadBusy")}>
+    <ComposerInteractionBoundary access={props.writeAccess} message={writeAccessMessage}>
       <SplitComposer
         collapsible={props.footerVisible}
         label={t("composer.landmark")}
@@ -478,10 +481,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                 ) : null}
               </>
             </ComposerConfigurationToolbar>
-            <ComposerWriteAccessNotice
-              access={props.writeAccess}
-              message={t("composer.threadBusy")}
-            />
+            <ComposerWriteAccessNotice access={props.writeAccess} message={writeAccessMessage} />
           </PromptInput>
         </div>
       </SplitComposer>

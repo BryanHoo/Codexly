@@ -3,6 +3,7 @@ import { readdir, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentCapabilities } from "@agentclientprotocol/sdk/unstable";
 import * as acp from "@agentclientprotocol/sdk/unstable";
+import { readTaskWithCheckpoint } from "@codexly/core";
 import { fixture, input } from "./provider.test-support.js";
 
 const engine = "acp-test";
@@ -107,7 +108,7 @@ it("本地已有完整历史时用 resume 恢复原会话，不重放历史", as
   expect(await f.history.read(task.id)).toEqual(saved);
 });
 
-it("打开 Antigravity 已有聊天时先返回历史，并在发送前恢复原生会话", async () => {
+it("打开 ACP 已有聊天时先返回历史，发送复用后台恢复的会话", async () => {
   const f = await fixture("acp-antigravity-acp", undefined, undefined, {
     capabilities: { loadSession: true, sessionCapabilities: { resume: {} } },
   });
@@ -118,7 +119,7 @@ it("打开 Antigravity 已有聊天时先返回历史，并在发送前恢复原
   const resume = Promise.withResolvers<Record<string, never>>();
   f.resumed.mockImplementationOnce(() => resume.promise);
   try {
-    const snapshot = await provider.readTask(task.id, { checkWriteAccess: true });
+    const snapshot = await provider.readTask(task.id, { checkWriteAccess: "background" });
     expect(snapshot.turns).toHaveLength(1);
     await expect.poll(() => f.resumed.mock.calls.length).toBe(1);
     const sent = provider.startConfiguredTurn(task.id, input);
@@ -129,6 +130,86 @@ it("打开 Antigravity 已有聊天时先返回历史，并在发送前恢复原
     expect(f.loaded).not.toHaveBeenCalled();
   } finally {
     resume.resolve({});
+  }
+});
+
+it.each([
+  ["codex", "resume", "writable"],
+  ["codex", "external", "external"],
+  ["codex", "snapshot-retry", "writable"],
+  ["claude", "resume", "writable"],
+  ["claude", "failure", "unavailable"],
+  ["acp-antigravity-acp", "resume", "writable"],
+  ["acp-codefree-o", "load", "writable"],
+  ["acp-test", "unsupported", "unavailable"],
+] as const)("先返回 %s 的 ACP 正文，再公布写入权（%s）", async (engine, outcome, access) => {
+  const f = await fixture(engine, undefined, undefined, {
+    capabilities:
+      outcome === "unsupported"
+        ? {}
+        : outcome === "load"
+          ? { loadSession: true }
+          : { sessionCapabilities: { resume: {} } },
+  });
+  const task = await f.provider.startTask();
+  await f.provider.startConfiguredTurn(task.id, input);
+  await expect.poll(() => f.provider.hasPendingTurn(task.id)).toBe(false);
+  const provider = await f.restart();
+  const restore = Promise.withResolvers<Record<string, never>>();
+  const native = outcome === "load" ? f.loaded : f.resumed;
+  native.mockImplementationOnce(() => restore.promise);
+  const readSavedHistory = f.history.read.bind(f.history);
+  const historyRead = vi.spyOn(f.history, "read");
+  const onEvent = vi.fn();
+  const unsubscribe = provider.subscribeEvents(onEvent);
+  try {
+    const readOptions = { checkWriteAccess: "background" } as const;
+    if (outcome === "snapshot-retry") {
+      historyRead.mockImplementationOnce(async (...args) => {
+        provider.publishTaskTitle(task.id, "读取期间变更的标题");
+        return readSavedHistory(...args);
+      });
+    }
+    const snapshot =
+      outcome === "snapshot-retry"
+        ? (
+            await readTaskWithCheckpoint(provider, task.id, readOptions, () => 0, {
+              timeoutMs: 750,
+            })
+          )?.snapshot
+        : await provider.readTask(task.id, readOptions);
+    expect(snapshot).toMatchObject({ writeAccess: "checking", turns: [{ status: "completed" }] });
+    if (outcome !== "unsupported") {
+      await expect.poll(() => native.mock.calls.length).toBe(1);
+      expect(onEvent).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: "acp.write_access.updated" }),
+      );
+    }
+    if (outcome === "external") {
+      restore.reject(
+        new acp.RequestError(-32600, "busy", {
+          reason: "thread_active_writer",
+          threadId: "native",
+        }),
+      );
+    } else if (outcome === "failure") restore.reject(new Error("restore failed"));
+    else restore.resolve({});
+    await vi.waitFor(() => {
+      expect(onEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          taskId: task.id,
+          type: "acp.write_access.updated",
+          payload: { access },
+        }),
+      );
+    });
+    expect(historyRead).toHaveBeenCalledTimes(outcome === "snapshot-retry" ? 2 : 1);
+    expect(f.created).toHaveBeenCalledOnce();
+    if (outcome === "unsupported" || outcome === "load") expect(f.resumed).not.toHaveBeenCalled();
+    if (outcome !== "load") expect(f.loaded).not.toHaveBeenCalled();
+  } finally {
+    restore.resolve({});
+    unsubscribe();
   }
 });
 

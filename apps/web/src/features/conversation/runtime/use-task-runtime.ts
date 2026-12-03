@@ -21,7 +21,7 @@ const taskStoreRegistry = createTaskStoreRegistry({ maxRetainedStores: 20 });
 const emptyTaskStore = createTaskStore({ projectId: "", taskId: "" });
 
 export type TaskRuntimeView = Readonly<{
-  writeAccess?: "checking" | "writable" | "external" | undefined;
+  writeAccess?: AgentTaskSnapshotResponse["snapshot"]["writeAccess"];
   activeTurnId: string | undefined;
   connectionState: "closed" | "connected" | "connecting" | "reconnecting";
   error: Error | null;

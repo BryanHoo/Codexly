@@ -11,6 +11,7 @@
 - [ ] 引擎通过 ACP 按需启动；启动 Web 服务时仅装配共享运行时。清理服务、Worker 与子进程时保持可重复关闭。
 - [ ] Web 更新的版本元数据优先查询 npm 官方源，镜像仅在官方不可达时兜底，不能用镜像探测速度判定版本新旧。包体和依赖下载仍按速度选源并保留切源、备份与回滚；回归入口为 `src/app-update-registry.test.ts`。
 - [ ] 依赖仅声明在实际使用的 Workspace 包；Bun 用于编译桌面宿主，包管理器沿用 pnpm。
+- [ ] npm 包保留 Web 原始资源及 Brotli、gzip 副本。Vite 清单仅供构建阶段的体积检查读取，由 `pnpm package:check` 校验发布内容。
 - [ ] 使用仓库相对路径和明确的中文边界注释，不提交本机配置或未脱敏日志。
 - [ ] 日常测试允许 `CHANGELOG.md` 的 `Unreleased` 保留开发记录；发布说明只提取指定版本，继续校验版本标题、日期和非空正文。Web 与桌面联合版本校验由 `tools/joint-release.mjs` 执行，回归入口为 `tests/release-notes.test.ts` 和 `pnpm test:release`。
 - [ ] Web 与桌面预发行共享版本号，npm 使用 `beta` 标签，GitHub 标为预发行版。以官方 Registry 的目标版本、对应的 `latest` 或 `beta` 标签与可下载 tarball 校验为准，同时核对公开 GitHub 安装包和更新清单。等待处理期间保留原版本和 Git 标签，详见[联合发布](../../../../docs/releasing.md)。

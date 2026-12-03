@@ -75,6 +75,7 @@ export type TaskEventMetadata = Pick<
   | "contextUsage"
   | "threadConfiguration"
   | "acpSession"
+  | "writeAccess"
 >;
 
 /** 只声明 reducer 实际读写的 Store 端口，Zustand、IPC 和网络由平台持有。 */

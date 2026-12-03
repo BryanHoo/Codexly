@@ -15,7 +15,6 @@ import {
   type AgentProviderTurnInput,
   type StartAgentTaskOptions,
   type ReadAgentTaskInput,
-  type AgentProviderTaskSnapshot,
   type ResolvePendingRequestInput,
   type AgentProviderEventSubscriptionOptions,
 } from "@codexly/core";
@@ -186,7 +185,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     if (this.#closed) throw new Error("ACP Provider 已关闭");
     return startAcpLocalTask(this.engine, this.scope, options, this.store, this.#ephemeral);
   }
-  readTask(id: string, input: ReadAgentTaskInput = {}): Promise<AgentProviderTaskSnapshot> {
+  readTask(id: string, input: ReadAgentTaskInput = {}) {
     return this.#serial(id, async () => {
       input.signal?.throwIfAborted();
       const task = await this.#task(id);
@@ -196,9 +195,9 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
         history: this.history,
         store: this.store,
         onPreviewRestored: this.publishTaskTitle.bind(this, id),
-        load: (repairHistory) => this.#load(task, false, repairHistory),
-        warm: () =>
-          this.#link.warm(id, () => this.#serial(id, async () => this.#load(await this.#task(id)))),
+        load: (repairHistory, current = task) => this.#load(current, false, repairHistory),
+        restore: (run) => this.#serial(id, async () => run(await this.#task(id))),
+        emit: this.#emit,
         active: () => this.#active.get(id),
         background: this.#background,
         needsReplay: async () =>

@@ -137,12 +137,12 @@ it("其他会话的占用错误不能被吞掉", async () => {
   );
 });
 
-it("Claude 已有缓存时不因 Codex 写入权检查启动 Agent", async () => {
+it("仅读取已保存的 ACP 历史不启动 Agent", async () => {
   const f = fixture();
   f.read.mockResolvedValue({ turns: [turn], cursor: null });
   const snapshot = await readAcpTaskSnapshot(
     { ...task, provider: "claude" },
-    { checkWriteAccess: true },
+    {},
     { ...f.source, engine: "claude" },
   );
   expect(snapshot.turns).toEqual([turn]);

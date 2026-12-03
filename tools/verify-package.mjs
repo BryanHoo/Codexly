@@ -98,6 +98,7 @@ try {
   const files = new Set(manifest.files.map(({ path }) => path));
   const requiredFiles = [
     "CHANGELOG.md",
+    "docs/images/codexly-preview.webp",
     "docs/web-autostart.md",
     "docs/web-autostart.zh-CN.md",
     "dist/cli.js",
@@ -107,9 +108,12 @@ try {
     "dist/sqlite-state-worker.js",
     "dist/scheduled-task-recurrence-worker.js",
     "dist/web/index.html",
+    "dist/web/index.html.br",
+    "dist/web/index.html.gz",
   ];
   const missingFiles = requiredFiles.filter((path) => !files.has(path));
   const sourceMapFiles = [...files].filter((path) => path.endsWith(".map"));
+  const webBuildMetadataFiles = [...files].filter((path) => path.startsWith("dist/web/.vite/"));
 
   if (missingFiles.length > 0) {
     throw new Error(`Package is missing required files: ${missingFiles.join(", ")}`);
@@ -117,6 +121,12 @@ try {
 
   if (sourceMapFiles.length > 0) {
     throw new Error(`Package must not include source maps: ${sourceMapFiles.join(", ")}`);
+  }
+
+  if (webBuildMetadataFiles.length > 0) {
+    throw new Error(
+      `Package must not include Web build metadata: ${webBuildMetadataFiles.join(", ")}`,
+    );
   }
 
   // 读取 tarball 内最终 package.json，防止 npm 客户端收到 pnpm 专用协议。

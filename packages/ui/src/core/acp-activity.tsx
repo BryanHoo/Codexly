@@ -12,7 +12,7 @@ import { Button } from "./button.js";
 import { InspectorSection } from "./inspector-section.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 import type { AcpSessionSource } from "@codexly/frontend-core/acp-session-binding";
-import type { AcpBackgroundTarget, AcpSessionState } from "@codexly/protocol";
+import type { AcpBackgroundTarget, AcpSessionState, AgentTaskSnapshot } from "@codexly/protocol";
 
 type Work = NonNullable<AcpSessionState["background"]>[number];
 
@@ -50,7 +50,10 @@ export const AcpActivity = memo(function AcpActivity({
 });
 
 type BackgroundSource = Omit<AcpSessionSource, "getState"> & {
-  getState(): ReturnType<AcpSessionSource["getState"]> & { writeAccess?: string };
+  getState(): ReturnType<AcpSessionSource["getState"]> & {
+    writeAccess?: string;
+    snapshotMetadata: Pick<AgentTaskSnapshot, "acpSession" | "writeAccess"> | null;
+  };
 };
 
 /** 右栏只订阅当前任务的后台清单，不读取历史正文或启动额外会话请求。 */
@@ -75,20 +78,26 @@ export function AcpBackgroundSection({
     () => current()?.snapshotMetadata?.acpSession?.background,
     [current],
   );
-  const readAccess = useCallback(() => current()?.writeAccess, [current]);
+  const canWrite = useCallback(() => {
+    const state = current();
+    if (!state) return false;
+    const snapshotAccess = state.snapshotMetadata?.writeAccess;
+    return (
+      (state.writeAccess === undefined || state.writeAccess === "writable") &&
+      (snapshotAccess === undefined || snapshotAccess === "writable")
+    );
+  }, [current]);
   const background = useSyncExternalStore(source.subscribe, readBackground, readBackground);
-  const access = useSyncExternalStore(source.subscribe, readAccess, readAccess);
+  const writable = useSyncExternalStore(source.subscribe, canWrite, canWrite);
   const cancel = useCallback(
     (target: AcpBackgroundTarget) => {
-      const state = current();
-      if (!state || (state.writeAccess !== undefined && state.writeAccess !== "writable"))
-        return Promise.reject(new Error("当前任务不可写入"));
+      if (!canWrite()) return Promise.reject(new Error("当前任务不可写入"));
       return onCancel?.(target) ?? Promise.reject(new Error("后台停止端口不可用"));
     },
-    [current, onCancel],
+    [canWrite, onCancel],
   );
   if (!background?.length) return null;
-  const canCancel = onCancel && (access === undefined || access === "writable");
+  const canCancel = onCancel && writable;
   const zh = language.startsWith("zh");
   const title = zh ? "后台任务" : "Background tasks";
   return (

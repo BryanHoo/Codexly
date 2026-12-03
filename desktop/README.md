@@ -6,7 +6,7 @@
 
 [产品首页](../README.md) · [下载桌面版](https://github.com/BryanHoo/Codexly/releases) · [English](README.en.md)
 
-![Codexly 桌面工作台](../docs/images/codexly-preview.png)
+![Codexly 桌面工作台](../docs/images/codexly-preview.webp)
 
 ## 开始使用
 

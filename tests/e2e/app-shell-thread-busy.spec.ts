@@ -1,4 +1,65 @@
+import type { WebSocketRoute } from "@playwright/test";
 import { expect, taskSnapshot, taskSnapshotRoute, test } from "./fixtures/app-shell.js";
+
+for (const access of ["writable", "external", "unavailable"] as const) {
+  test(`已保存的正文先于写入权结果显示（${access}） @cross-browser`, async ({ page }) => {
+    const engine = access === "external" ? "codex" : "claude";
+    let socket: WebSocketRoute | undefined;
+    await page.routeWebSocket("**/v1/projects/codexly/events?*", (route) => {
+      socket = route;
+      route.send(
+        JSON.stringify({
+          type: "connection.ready",
+          version: 3,
+          sessionId: "e2e-session",
+          latestSequence: 0,
+        }),
+      );
+    });
+    await page.route(taskSnapshotRoute("task-1"), (route) =>
+      route.fulfill({
+        json: {
+          checkpoint: { sequence: 0, sessionId: "e2e-session" },
+          snapshot: {
+            ...taskSnapshot,
+            engine,
+            runtime: "acp",
+            settings: undefined,
+            writeAccess: "checking",
+          },
+        },
+      }),
+    );
+    await page.goto("/p/codexly/t/task-1");
+    const answer = page.locator('[data-role="assistant"]').first();
+    const editor = page.getByRole("textbox", { name: "任务输入", includeHidden: true });
+    await expect(answer).toBeVisible();
+    await expect(editor).toBeDisabled();
+    await expect.poll(() => socket !== undefined).toBe(true);
+    socket?.send(
+      JSON.stringify({
+        type: "events.batch",
+        version: 3,
+        events: [
+          {
+            type: "acp.write_access.updated",
+            version: 2,
+            sequence: 1,
+            sessionId: "e2e-session",
+            timestamp: "2026-12-03T00:00:00.000Z",
+            taskId: "task-1",
+            provider: engine,
+            payload: { access },
+          },
+        ],
+      }),
+    );
+    await expect(page.locator(`[data-composer-write-access="${access}"]`)).toBeVisible();
+    if (access === "writable") await expect(editor).toBeEnabled();
+    else await expect(editor).toBeDisabled();
+    await expect(answer).toBeVisible();
+  });
+}
 
 for (const { width, theme } of [390, 1280].flatMap((width) =>
   ["light", "dark"].map((theme) => ({ width, theme })),

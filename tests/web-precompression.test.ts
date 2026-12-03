@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +24,8 @@ describe("Web 构建产物预压缩", () => {
     writeFileSync(join(root, "index.html"), htmlBody);
     writeFileSync(join(root, "index.js"), javascriptBody);
     writeFileSync(join(root, "logo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    mkdirSync(join(root, ".vite"));
+    writeFileSync(join(root, ".vite/manifest.json"), "{}");
 
     const result = spawnSync(process.execPath, [precompressorPath, root], { encoding: "utf8" });
 
@@ -38,6 +40,9 @@ describe("Web 构建产物预压缩", () => {
     expect(gunzipSync(readFileSync(join(root, "index.js.gz"))).toString()).toBe(javascriptBody);
     expect(() => readFileSync(join(root, "logo.png.br"))).toThrow();
     expect(() => readFileSync(join(root, "logo.png.gz"))).toThrow();
+    expect(readFileSync(join(root, ".vite/manifest.json"), "utf8")).toBe("{}");
+    expect(() => readFileSync(join(root, ".vite/manifest.json.br"))).toThrow();
+    expect(() => readFileSync(join(root, ".vite/manifest.json.gz"))).toThrow();
   });
 
   it("由 Web build 脚本在 Vite 构建后执行", () => {

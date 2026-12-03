@@ -411,7 +411,7 @@ export async function dispatchAcpHost(
         id,
         {
           signal,
-          checkWriteAccess: typeof params["cursor"] !== "string",
+          checkWriteAccess: typeof params["cursor"] !== "string" && "background",
           ...(typeof params["cursor"] === "string" ? { cursor: params["cursor"] } : {}),
           ...(typeof params["summary"] === "boolean" ? { summary: params["summary"] } : {}),
         },

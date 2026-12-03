@@ -2,6 +2,7 @@ import { Type, type Static, type TProperties, type TSchema } from "@sinclair/typ
 
 import { ClaudePermissionModeSchema } from "./agent-engine.js";
 import { AcpSessionUpdatedEventSchema } from "./acp-session.js";
+import { TaskWriteAccessResultSchema } from "./agent-runtime.js";
 import { EventCheckpointSchema } from "./event-checkpoint.js";
 export { EventCheckpointSchema, type EventCheckpoint } from "./event-checkpoint.js";
 import {
@@ -150,6 +151,11 @@ export const AcpBackgroundUpdatedEventSchema = createEventSchema({
   type: Type.Literal("acp.background.updated"),
 });
 
+export const AcpWriteAccessUpdatedEventSchema = createEventSchema({
+  payload: Type.Object({ access: TaskWriteAccessResultSchema }, { additionalProperties: false }),
+  type: Type.Literal("acp.write_access.updated"),
+});
+
 export const TurnCompletedEventSchema = createEventSchema({
   payload: Type.Object({ turn: AgentTurnSchema }, { additionalProperties: false }),
   turnId: Type.String({ minLength: 1 }),
@@ -208,6 +214,7 @@ export const PendingRequestExpiredEventSchema = createPendingRequestEventSchema(
 export const AgentEventSchema = Type.Union([
   AcpSessionUpdatedEventSchema,
   AcpBackgroundUpdatedEventSchema,
+  AcpWriteAccessUpdatedEventSchema,
   TurnStartedEventSchema,
   MessageDeltaEventSchema,
   CompactionSummaryDeltaEventSchema,

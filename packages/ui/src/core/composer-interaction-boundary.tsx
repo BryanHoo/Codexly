@@ -39,7 +39,7 @@ export function ComposerInteractionBoundary({
       >
         {children}
       </fieldset>
-      {access === "external" ? (
+      {access === "external" || access === "unavailable" ? (
         <span className="sr-only" role="status" data-composer-write-announcement="">
           {message}
         </span>
@@ -56,7 +56,7 @@ export function ComposerWriteAccessNotice({
   access?: "checking" | "writable" | "external" | "unavailable" | undefined;
   message: string;
 }>) {
-  if (access !== "external") return null;
+  if (access !== "external" && access !== "unavailable") return null;
   return (
     <div
       aria-hidden="true"

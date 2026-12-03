@@ -1,4 +1,5 @@
 import { Type, type Static, type TObject, type TProperties, type TSchema } from "@sinclair/typebox";
+import { AcpWriteAccessUpdatedEventSchema } from "@codexly/protocol";
 import { ClaudePermissionModeSchema, AcpSessionUpdatedEventSchema, AcpBackgroundUpdatedEventSchema, CompactionSummaryDeltaEventSchema, UsageUpdatedEventSchema as SharedUsageUpdatedEventSchema } from "@codexly/protocol";
 import {
   AgentEventEnvelopeProperties,
@@ -212,6 +213,7 @@ export const PendingRequestExpiredEventSchema = createPendingRequestEventSchema(
 );
 
 export const AgentEventSchema = Type.Union([
+  extendSharedEventSchema(AcpWriteAccessUpdatedEventSchema),
   extendSharedEventSchema(AcpSessionUpdatedEventSchema),
   extendSharedEventSchema(AcpBackgroundUpdatedEventSchema),
   extendSharedEventSchema(CompactionSummaryDeltaEventSchema),

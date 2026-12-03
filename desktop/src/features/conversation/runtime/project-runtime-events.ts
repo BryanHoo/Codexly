@@ -172,7 +172,8 @@ export class ProjectEventRuntime {
       .then(() => {
         const state = store.getState();
         if (this.#targets.get(store) !== target || state.writeAccess !== "checking") return;
-        state.setWriteAccess(state.snapshotMetadata?.writeAccess === "external" ? "external" : "writable");
+        // ACP 的视图登记不持有原生写锁，写入权由快照及后续事件决定。
+        state.setWriteAccess("writable");
       }).catch((reason: unknown) => {
         const state = store.getState();
         if (this.#targets.get(store) !== target || state.writeAccess === "external") return;

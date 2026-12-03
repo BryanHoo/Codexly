@@ -133,6 +133,7 @@ export const workbench = {
     noModels: "暂无可用模型",
     openProjectFolder: "在系统文件夹中打开",
     operationFailed: "操作失败，请重试",
+    writeAccessUnavailable: "暂时无法确认会话写入权，请重新打开此任务重试。",
     threadBusy: "此任务正在其他应用中编辑，暂时无法发送消息。历史仅显示已同步内容。",
     placeholder: "告诉 Codexly 你想完成什么",
     planMode: "计划",

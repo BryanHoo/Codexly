@@ -31,6 +31,7 @@
   },
   "files": [
     "dist",
+    "!dist/web/.vite/**",
     "README.md",
     "README.zh-CN.md",
     "docs/git-workflow.md",
@@ -54,7 +55,7 @@
     "docs/document-workspace.md",
     "docs/conversation-performance.md",
     "docs/scheduled-task-idempotency.md",
-    "docs/images/codexly-preview.png"
+    "docs/images/codexly-preview.webp"
   ],
   "publishConfig": {
     "access": "public"

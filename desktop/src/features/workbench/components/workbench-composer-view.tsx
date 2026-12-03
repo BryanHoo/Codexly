@@ -473,7 +473,8 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                 ) : null}
               </>
             </ComposerConfigurationToolbar>
-            <ComposerWriteAccessNotice access={props.writeAccess} message={t("composer.threadBusy")} />
+            <ComposerWriteAccessNotice access={props.writeAccess}
+              message={t(props.writeAccess === "unavailable" ? "composer.writeAccessUnavailable" : "composer.threadBusy")} />
           </PromptInput>
         </div>
       </SplitComposer>

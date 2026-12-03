@@ -149,15 +149,16 @@ export type StartAgentTaskOptions = Readonly<{
 }>;
 
 export type ReadAgentTaskInput = Readonly<{
-  // 首屏需要确认写入权；历史续页不重复恢复会话。
-  checkWriteAccess?: boolean;
+  // ACP 首屏可先返回已保存的正文，再在后台恢复会话并发布写入状态。
+  checkWriteAccess?: boolean | "background";
   cursor?: string;
   summary?: boolean;
   signal?: AbortSignal;
   // 仅用于同次快照读取：复用不受实时事件影响的准备结果，并同步交付已补齐增量的投影。
   snapshotRead?: Readonly<{
     prepare<T>(key: string, read: () => Promise<T>): Promise<T>;
-    capture(snapshot: AgentProviderTaskSnapshot): void;
+    // false 表示本次快照因结构变化未被采用，调用方将重新读取。
+    capture(snapshot: AgentProviderTaskSnapshot): boolean;
   }>;
 }>;
 

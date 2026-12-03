@@ -86,16 +86,17 @@ export async function readTaskWithCheckpoint<Checkpoint>(
         },
         capture(snapshot) {
           check();
-          if (!accepting || captured || structureBefore !== structuralRevision) return;
+          if (!accepting || captured || structureBefore !== structuralRevision) return false;
           // ACP 通知携带完整会话状态。快照已同步包含最新状态时，可同时覆盖冷加载期间的这些通知。
           if (
             acpUpdates.latestState !== undefined &&
             (snapshot.runtime !== "acp" ||
               !isDeepStrictEqual(snapshot.acpSession, acpUpdates.latestState))
           )
-            return;
+            return false;
           // Provider 保证当前正文覆盖层与此调用同步；不能在此与 checkpoint 之间 await。
           captured = { snapshot, checkpoint: captureCheckpoint(snapshot) };
+          return true;
         },
       };
       let snapshot: AgentProviderTaskSnapshot | undefined;

@@ -15,13 +15,11 @@
     "@codexly/ui": "workspace:*",
     "@headless-tree/core": "catalog:",
     "@headless-tree/react": "catalog:",
-    "@pierre/diffs": "catalog:",
     "@streamdown/mermaid": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-virtual": "catalog:",
     "anser": "catalog:",
-    "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "date-fns": "catalog:",
     "i18next": "catalog:",
@@ -33,7 +31,6 @@
     "react-datepicker": "catalog:",
     "react-dom": "catalog:",
     "react-i18next": "catalog:",
-    "shiki": "catalog:",
     "streamdown": "catalog:",
     "tailwind-merge": "catalog:",
     "tw-animate-css": "catalog:",
@@ -41,10 +38,12 @@
     "zustand": "catalog:"
   },
   "devDependencies": {
+    "@pierre/diffs": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "shiki": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:"
   }

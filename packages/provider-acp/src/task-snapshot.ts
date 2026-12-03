@@ -1,6 +1,7 @@
 import { RequestError } from "@agentclientprotocol/sdk";
 import {
   localTaskMetadata,
+  type AgentProviderEventListener,
   type LocalCatalogStore,
   type LocalTask,
   type ReadAgentTaskInput,
@@ -17,6 +18,14 @@ import { hasMissingCodefreeToolDetails } from "./codefree-history-tools.js";
 import type { AcpRepair } from "./session-loading.js";
 import { withPublicToolTitles } from "./public-tool-title.js";
 
+function isExternalAcpWriter(task: LocalTask, error: unknown): boolean {
+  // thread_active_writer 是 Codex ACP Agent 的错误数据，其他 Agent 的异常沿用通用错误状态。
+  if (task.provider !== "codex" || !(error instanceof RequestError) || error.code !== -32600)
+    return false;
+  const data = error.data as { reason?: unknown; threadId?: unknown } | null;
+  return data?.reason === "thread_active_writer" && data.threadId === task.sessionId;
+}
+
 /** 异步历史准备完成后同步读取活动投影并捕获边界，不在正文与 checkpoint 之间 await。 */
 export async function readAcpTaskSnapshot(
   task: LocalTask,
@@ -26,8 +35,9 @@ export async function readAcpTaskSnapshot(
     history: AcpHistory;
     store?: LocalCatalogStore;
     onPreviewRestored?(title: string): void;
-    load(repairHistory?: AcpRepair): Promise<unknown>;
-    warm?(): Promise<void>;
+    load(repairHistory?: AcpRepair, current?: LocalTask): Promise<unknown>;
+    restore?(action: (current: LocalTask) => Promise<void>): Promise<void>;
+    emit?: AgentProviderEventListener;
     active(): AcpEventProjection | undefined;
     background?: AcpSubagentBackground;
     needsReplay?(): Promise<boolean>;
@@ -38,25 +48,17 @@ export async function readAcpTaskSnapshot(
 ): Promise<AgentProviderTaskSnapshot> {
   const previous = source.active();
   const previousBackground = source.background?.revision;
-  let external = false;
+  const checkInBackground = input.checkWriteAccess === "background";
+  const checkSynchronously = input.checkWriteAccess === true;
+  let writeAccess: AgentProviderTaskSnapshot["writeAccess"] =
+    checkInBackground || checkSynchronously ? "writable" : undefined;
   const load = async (repairHistory: AcpRepair = false) => {
     try {
       await source.load(repairHistory);
       return true;
     } catch (error) {
-      const data =
-        error instanceof RequestError
-          ? (error.data as { reason?: unknown; threadId?: unknown } | null)
-          : null;
       // 仅匹配当前会话的 ACP 占用错误，继续展示最后一次提交的本地历史。
-      if (
-        task.provider !== "codex" ||
-        !(error instanceof RequestError) ||
-        error.code !== -32600 ||
-        data?.reason !== "thread_active_writer" ||
-        data.threadId !== task.sessionId
-      )
-        throw error;
+      if (!isExternalAcpWriter(task, error)) throw error;
       return false;
     }
   };
@@ -81,7 +83,8 @@ export async function readAcpTaskSnapshot(
       // 只通过原会话补齐历史。流尚未完整时保留最近一次成功保存的本地快照。
       input.signal?.throwIfAborted();
       const recovered = await load(true).catch(() => undefined);
-      external = recovered === false;
+      if (recovered === false) writeAccess = "external";
+      if (recovered === undefined && checkInBackground) writeAccess = "unavailable";
       if (recovered) page = await source.history.read(task.id);
     } else if (
       task.provider === "acp-antigravity-acp" &&
@@ -92,6 +95,7 @@ export async function readAcpTaskSnapshot(
       input.signal?.throwIfAborted();
       const repaired = await load("message-boundaries").catch(() => false);
       if (repaired) page = await source.history.read(task.id);
+      else if (checkInBackground) writeAccess = "checking";
     } else if (
       task.provider === "acp-codefree-o" &&
       task.status === "idle" &&
@@ -101,12 +105,12 @@ export async function readAcpTaskSnapshot(
       input.signal?.throwIfAborted();
       const repaired = await load("tool-details").catch(() => false);
       if (repaired) page = await source.history.read(task.id);
-    } else if (
-      page.turns.length === 0 ||
-      (task.provider === "codex" && input.checkWriteAccess === true)
-    ) {
-      external = !(await load());
-      if (!external) page = await source.history.read(task.id);
+      else if (checkInBackground) writeAccess = "checking";
+    } else if (checkInBackground && page.turns.length > 0) {
+      writeAccess = "checking";
+    } else if (page.turns.length === 0 || checkSynchronously) {
+      if (await load()) page = await source.history.read(task.id);
+      else writeAccess = "external";
     }
   }
   // 只在打开缺少标题的历史会话时补齐目录，分页和侧栏刷新无需读取聊天正文。
@@ -139,11 +143,7 @@ export async function readAcpTaskSnapshot(
     : page.turns;
   const snapshot: AgentProviderTaskSnapshot = {
     runtime: "acp",
-    ...(external
-      ? { writeAccess: "external" as const }
-      : input.checkWriteAccess && task.provider === "codex"
-        ? { writeAccess: "writable" as const }
-        : {}),
+    ...(writeAccess ? { writeAccess } : {}),
     ...(sessionState ? { acpSession: sessionState } : {}),
     ...localTaskMetadata(task),
     engine: source.engine,
@@ -157,17 +157,28 @@ export async function readAcpTaskSnapshot(
     plan: projection?.plan ?? null,
     pendingRequests: source.pending(),
   };
-  input.snapshotRead?.capture(snapshot);
-  // 只为实际打开的 Antigravity 历史会话预热。先捕获缓存快照，
-  // 原生恢复由任务锁在快照返回后执行，失败时仍可正常打开历史和重新发送。
-  if (
-    task.provider === "acp-antigravity-acp" &&
-    input.checkWriteAccess === true &&
-    !input.cursor &&
-    task.sessionId &&
-    task.status === "idle" &&
-    page.turns.length > 0
-  )
-    void source.warm?.();
+  // 重试要先拿到新的正文边界，不能排在本次未被采用的快照所启动的恢复之后。
+  if (input.snapshotRead?.capture(snapshot) === false) return snapshot;
+  if (writeAccess === "checking") {
+    // 恢复与发送、退订共用任务锁；权限结果是快照检查点之后的轻量事件。
+    const publish = (access: "writable" | "external" | "unavailable") => {
+      if (!input.signal?.aborted)
+        source.emit?.({ type: "acp.write_access.updated", taskId: task.id, payload: { access } });
+    };
+    void source
+      .restore?.(async (current) => {
+        input.signal?.throwIfAborted();
+        try {
+          await source.load(false, current);
+        } catch (error) {
+          publish(isExternalAcpWriter(current, error) ? "external" : "unavailable");
+          return;
+        }
+        publish("writable");
+      })
+      .catch(() => {
+        publish("unavailable");
+      });
+  }
   return snapshot;
 }

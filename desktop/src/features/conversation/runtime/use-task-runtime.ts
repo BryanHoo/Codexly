@@ -59,6 +59,7 @@ export function useTaskRuntime(
   const connectionState = useStore(subscribedStore, (state) => state.connectionState);
   const runtimeError = useStore(subscribedStore, (state) => state.error);
   const storedWriteAccess = useStore(subscribedStore, (state) => state.writeAccess);
+  const snapshotWriteAccess = useStore(subscribedStore, (state) => state.snapshotMetadata?.writeAccess);
   const metadata = useStore(subscribedStore, useShallow(selectTaskRuntimeMetadata));
   const itemStructureRevision = useStore(subscribedStore, (state) => state.itemStructureRevision);
   const turnsNextCursor = useStore(subscribedStore, (state) => state.turnsNextCursor);
@@ -171,11 +172,15 @@ export function useTaskRuntime(
   const taskQueryError = taskQueryState.scope === taskScope ? taskQueryState.error : null;
   const taskQueryPending =
     taskId !== undefined && (taskQueryState.scope !== taskScope || taskQueryState.isPending);
-  const writeAccess = taskQueryPending ? "checking" : storedWriteAccess;
+  const writeAccess = taskQueryPending
+    ? "checking"
+    : storedWriteAccess === "writable"
+      ? snapshotWriteAccess ?? storedWriteAccess
+      : storedWriteAccess;
   const error =
     activeRuntime === undefined || !hasHydratedSnapshot
       ? taskQueryError
-      : connectionState === "closed" || writeAccess === "unavailable"
+      : connectionState === "closed" || storedWriteAccess === "unavailable"
         ? runtimeError
         : null;
   const readSnapshot = useCallback(

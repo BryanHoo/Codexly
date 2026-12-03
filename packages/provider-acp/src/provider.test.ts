@@ -217,7 +217,7 @@ it("原生命令保留名称和参数，分块回答进入订阅流与历史", a
 it("历史读取结束时同步交付最新快照给 checkpoint 捕获器", async () => {
   const f = await fixture("codex");
   const task = await f.provider.startTask();
-  const capture = vi.fn();
+  const capture = vi.fn(() => true);
   const snapshot = await f.provider.readTask(task.id, {
     snapshotRead: { prepare: (_key, read) => read(), capture },
   });

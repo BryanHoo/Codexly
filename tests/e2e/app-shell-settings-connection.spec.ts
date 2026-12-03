@@ -181,7 +181,7 @@ test("applies and restores a custom workbench background", async ({ page }) => {
   await page
     .getByRole("dialog", { name: "选择图片", exact: true })
     .locator('input[type="file"]')
-    .setInputFiles("docs/images/codexly-preview.png");
+    .setInputFiles("docs/images/codexly-preview.webp");
   await page
     .getByRole("dialog", { name: "选择图片", exact: true })
     .getByRole("button", { name: "完成", exact: true })
@@ -292,7 +292,7 @@ test("applies and restores a custom workbench background", async ({ page }) => {
   await page
     .getByRole("dialog", { name: "选择图片", exact: true })
     .locator('input[type="file"]')
-    .setInputFiles("docs/images/codexly-preview.png");
+    .setInputFiles("docs/images/codexly-preview.webp");
   await page
     .getByRole("dialog", { name: "选择图片", exact: true })
     .getByRole("button", { name: "完成", exact: true })

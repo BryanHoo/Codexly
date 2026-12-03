@@ -60,6 +60,8 @@ export {
   type NavigableAgentTaskResponse,
   type ResyncRequired,
 } from "./agent-event.js";
+export { AcpWriteAccessUpdatedEventSchema } from "./agent-event.js";
+export { TaskWriteAccessSchema } from "./agent-runtime.js";
 export * from "./server-metrics.js";
 export {
   AgentActivityItemSchema,

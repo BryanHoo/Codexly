@@ -17,7 +17,7 @@ Codexly brings AI conversations, coding tasks, project files, changes, and Git i
 
 Projects and ACP agent processes run on the computer hosting Codexly. Your phone needs no coding environment. Model requests and relevant context are still sent to the model service you configure.
 
-![Codexly workspace showing projects, the task composer, and project files](docs/images/codexly-preview.png)
+![Codexly workspace showing the project sidebar, new chat, and task composer](docs/images/codexly-preview.webp)
 
 ## Choose how to use it
 

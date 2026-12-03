@@ -22,6 +22,16 @@ import {
 export const TEMPORARY_TASK_SCOPE_ID = "temporary";
 export const TEMPORARY_TASK_API_PATH = "/v1/temporary";
 
+export const TaskWriteAccessResultSchema = Type.Union([
+  Type.Literal("writable"),
+  Type.Literal("external"),
+  Type.Literal("unavailable"),
+]);
+export const TaskWriteAccessSchema = Type.Union([
+  Type.Literal("checking"),
+  ...TaskWriteAccessResultSchema.anyOf,
+]);
+
 export * from "./pending-request.js";
 
 export const AgentPlanStepStatusSchema = Type.Union([
@@ -70,7 +80,7 @@ export const LegacyAgentTaskSnapshotSchema = Type.Object(
     turnsNextCursor: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
     updatedAt: DateTimeSchema,
     workspacePath: Type.Optional(ProjectRootPathSchema),
-    writeAccess: Type.Optional(Type.Union([Type.Literal("writable"), Type.Literal("external")])),
+    writeAccess: Type.Optional(TaskWriteAccessSchema),
   },
   { additionalProperties: false },
 );

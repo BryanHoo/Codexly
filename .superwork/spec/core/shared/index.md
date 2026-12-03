@@ -74,10 +74,10 @@
 - Web 与桌面先读取宿主的 Agent 设置快照，再后台检查当前 Agent。快照随启动命令、凭据版本及设置身份校验，只公开连接摘要与 ACP 默认选项。刷新失败保留已展示的数据，登录或更新改变身份时清除旧数据。Antigravity 的后备认证与配置读取共用同一辅助会话。见 [快照回归](../../../../packages/provider-acp/src/settings-snapshot.test.ts) 和 [双端页面回归](../../../../desktop/tests/browser/acp-auth-settings.browser.test.tsx)。
 - 参考 [Agent 使用说明](../../../../docs/agent-engines.md)；回归入口为 `agent-catalog.test.ts`、`agent-installer.test.ts`、`runtime.test.ts`、`app-acp.test.ts` 与 `desktop/tests/browser/acp-catalog.browser.test.tsx`。
 
-## 外部客户端占用的 Codex 历史
+## ACP 历史快照与会话恢复
 
-- Codex Agent 返回精确匹配当前会话的 `RequestError(-32600)` 和 `data.reason=thread_active_writer` 时，快照携带 `writeAccess=external`。占用期间保留已有的 ACP 历史快照，等待占用解除后由原 Agent 恢复或重放。
-- 首屏通过 `checkWriteAccess` 确认写入权，旧页使用绑定任务及版本的 ACP 游标。两端保留草稿、禁用输入并说明已同步历史的范围，重新打开后重新确认。
-- 回归入口为 `packages/provider-acp/src/task-snapshot-ownership.test.ts`，覆盖热缓存、冷缓存、续页、外部占用解除及缓存损坏；正文来自 ACP 重放或应用已保存的快照。
+- Web 与桌面先交付可直接使用的 ACP 历史快照和事件检查点，写入权初始为 `checking`。后台恢复与发送、退订共用任务锁，结果通过 `acp.write_access.updated` 交付。历史缺失或需要修复时通过原 Agent 恢复，旧页继续使用绑定任务及版本的 ACP 游标。
+- 根据 Agent 声明的能力选择 `session/resume` 或 `session/load`。无法恢复的会话保持可读。Codex ACP Agent 仅在 `RequestError(-32600)` 附带 `data.reason=thread_active_writer` 且线程标识匹配当前会话时报告外部占用。确认写入权前锁定输入和发送，外部占用或恢复失败时保留正文与草稿，重新打开时再次确认。
+- 回归入口为 [适配器恢复](../../../../packages/provider-acp/src/provider-lifecycle.test.ts)、[快照写入权](../../../../packages/provider-acp/src/task-snapshot-ownership.test.ts) 和 [浏览器写入权](../../../../tests/e2e/app-shell-thread-busy.spec.ts)。
 
 - 输入占用遮罩必须限定在编辑框的边框内，居中显示提示，不覆盖项目底栏、阴影或外部留白；沿用明暗主题的浮层底色与控件灰度。外层仍负责禁用和 Portal 事件拦截，无障碍状态提示放在 inert 之外。布局回归核对四边与编辑框一致，覆盖宽窄屏及明暗主题。

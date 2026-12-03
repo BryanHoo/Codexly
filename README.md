@@ -17,7 +17,7 @@ Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作
 
 项目文件与 ACP 智能体在运行 Codexly 的电脑上处理；手机无需安装编程环境。使用模型时，相关请求与上下文仍会发送给你配置的模型服务。
 
-![Codexly 工作台：项目列表、任务输入与项目文件面板](docs/images/codexly-preview.png)
+![Codexly 工作台的项目列表、新聊天页面和任务输入框](docs/images/codexly-preview.webp)
 
 ## 选择你的使用方式
 

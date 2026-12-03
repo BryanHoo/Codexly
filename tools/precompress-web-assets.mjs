@@ -23,6 +23,8 @@ async function collectCompressibleFiles(root) {
   const entries = await readdir(root, { withFileTypes: true });
   for (const entry of entries) {
     const path = join(root, entry.name);
+    // Vite 清单只供构建检查读取，无需生成发布用的压缩副本。
+    if (entry.isDirectory() && entry.name === ".vite") continue;
     if (entry.isDirectory()) {
       files.push(...(await collectCompressibleFiles(path)));
     } else if (entry.isFile() && COMPRESSIBLE_EXTENSIONS.has(extname(entry.name))) {

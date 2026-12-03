@@ -152,7 +152,7 @@ export function deriveComposerState(
 
 export function deriveComposerInputAvailability(
   state: ComposerState,
-  writeAccess?: "checking" | "writable" | "external",
+  writeAccess?: TaskRuntimeView["writeAccess"],
 ): Readonly<{
   attachmentsDisabled: boolean;
   draftInputDisabled: boolean;

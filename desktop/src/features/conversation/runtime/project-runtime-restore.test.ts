@@ -71,6 +71,49 @@ it("synchronizes a generated title to the running shortcut and visible task with
 });
 
 describe("ProjectRuntimeManager task activity restoration", () => {
+  it.each(["writable", "external", "unavailable"] as const)(
+    "keeps the host write-access result independent of the view lease (%s)",
+    async (access) => {
+      const engine = access === "external" ? "codex" : "claude";
+      const legacy = createSnapshot("project-1", "task-1");
+      const { settings: _settings, ...saved } = legacy.snapshot;
+      const response: AgentTaskSnapshotResponse = {
+        ...legacy,
+        snapshot: { ...saved, runtime: "acp", engine, writeAccess: "checking" },
+      };
+      const lease = deferred();
+      let onEvent: SubscribeAgentEventsOptions["onEvent"] = () => undefined;
+      const client: NativeRuntimeClient = {
+        readTask: vi.fn(async () => response),
+        retainTaskSubscription: vi.fn(() => lease.promise),
+        releaseTaskSubscription: vi.fn(async () => undefined),
+        subscribeEvents: vi.fn((options) => {
+          onEvent = options.onEvent;
+          return () => undefined;
+        }),
+      };
+      const runtime = createProjectRuntimeManager(client);
+      const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
+      const detach = runtime.attachTaskStore(response, store, async () => response);
+      try {
+        expect(store.getState().snapshotMetadata?.writeAccess).toBe("checking");
+        onEvent({
+          provider: engine, sessionId: "session-1", sequence: 5, version: 2,
+          timestamp: "2026-12-03T00:00:00.000Z", taskId: "task-1",
+          type: "acp.write_access.updated", payload: { access },
+        });
+        lease.resolve();
+        await vi.waitFor(() => expect(store.getState().writeAccess).toBe("writable"));
+        expect(store.getState().snapshotMetadata?.writeAccess).toBe(access);
+        expect(client.readTask).not.toHaveBeenCalled();
+      } finally {
+        lease.resolve();
+        detach();
+        runtime.dispose();
+      }
+    },
+  );
+
   it.each(["recover", "recover-last", "external", "exhaust", "detach", "dispose"] as const)("bounds cold ownership retries and respects task lifetime (%s)", async (outcome) => {
     vi.useFakeTimers();
     const response = createSnapshot("project-1", "task-1");
