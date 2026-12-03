@@ -59,8 +59,8 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
         ),
         trailingControls: draft.trailingControls,
         isBusy: draft.isBusy,
-        submit: (input, key) =>
-          draft.submit(input, key, async (delivery) => {
+        submit: (input) =>
+          draft.submit(input, undefined, async (delivery) => {
             const read = props.client.readTask;
             if (!read) throw new Error("ACP 任务读取端口不可用");
             const result = await props.client.submitTask(

@@ -203,7 +203,7 @@
   }
 }
 
-/* 标题栏控件与消息正文避开浮动按钮，工作区网格和输入框保持全宽。 */
+/* 标题栏控件、文档工具栏/保存栏与消息正文统一避开右侧悬浮按钮，工作区网格和背景分隔线保持通栏全宽。 */
 .workbench-shell:has(> .workbench-inspector-rail) > main,
 .workbench-shell:has(> .workbench-inspector-rail)
   > .split-workspace

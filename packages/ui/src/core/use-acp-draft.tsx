@@ -34,8 +34,8 @@ const pendingView: AcpDraftView = {
   preview: undefined,
   isPending: true,
   isSaving: false,
+  isSubmitting: false,
   hasSubmission: false,
-  canChangeAgent: false,
   canSubmit: false,
   error: null,
 };
@@ -76,17 +76,27 @@ export function useAcpDraft({
   const catalog = useAcpPreviewCatalog();
   const queryCache = useContext(QueryClientContext);
   const cached = catalog[engine];
-  const storageKey = `codexly:acp-draft:v1:${JSON.stringify([projectId, draftId ?? "draft"])}`;
+  const legacyKey = `codexly:acp-draft:v1:${JSON.stringify([projectId, draftId ?? "draft"])}`;
+  const identity = JSON.stringify([engine, workspace]);
+  const scopedKey = `codexly:acp-draft:v1:${JSON.stringify([projectId, draftId ?? "draft", engine, workspace])}`;
   const scope = useMemo(
     () => ({ binding: undefined as ReturnType<typeof bindAcpDraft> | undefined }),
-    [projectId, engine, workspace, storageKey, enabled, allowDefaultSubmit, planConfig],
+    [scopedKey, enabled, allowDefaultSubmit, planConfig],
   );
   const [state, setState] = useState<{ scope: object; view: AcpDraftView }>();
   useEffect(() => {
     if (!enabled) return;
+    // 旧记录仍由原 Agent 和工作目录重试。其他 Agent 的保存和清理使用自己的键。
+    const legacy = planConfig ? null : storage.read(legacyKey);
+    const ownsLegacy =
+      legacy !== null &&
+      typeof legacy === "object" &&
+      "identity" in legacy &&
+      legacy.identity === identity;
+    const storageKey = ownsLegacy ? legacyKey : scopedKey;
     const binding = bindAcpDraft({
-      identity: JSON.stringify([engine, workspace]),
-      restored: planConfig ? undefined : storage.read(storageKey),
+      identity,
+      restored: planConfig ? undefined : ownsLegacy ? legacy : storage.read(scopedKey),
       ...(planConfig?.engine === engine ? { initialValues: planConfig.values } : {}),
       allowDefaultSubmit,
       useOverrides: true,
@@ -125,10 +135,10 @@ export function useAcpDraft({
     };
   }, [
     scope,
-    projectId,
     engine,
-    workspace,
-    storageKey,
+    identity,
+    legacyKey,
+    scopedKey,
     enabled,
     allowDefaultSubmit,
     queryCache,
@@ -142,7 +152,7 @@ export function useAcpDraft({
   const submit = useCallback(
     <T,>(
       request: unknown,
-      key: string,
+      key: string | undefined,
       execute: (delivery: AcpDraftDelivery) => Promise<T>,
     ): Promise<T> => {
       if (!scope.binding) return Promise.reject(new Error("ACP 草稿配置尚不可用于发送"));
@@ -150,8 +160,8 @@ export function useAcpDraft({
     },
     [scope],
   );
-  const releaseForAgentChange = useCallback(
-    () => scope.binding?.releaseForAgentChange() ?? false,
+  const isSubmittingNow = useCallback(
+    () => scope.binding?.getSnapshot().isSubmitting === true,
     [scope],
   );
   const reload = useCallback(() => scope.binding?.reload() ?? Promise.resolve(false), [scope]);
@@ -174,7 +184,7 @@ export function useAcpDraft({
     preview,
     setConfig,
     submit,
-    releaseForAgentChange,
+    isSubmittingNow,
     reload,
   };
 }

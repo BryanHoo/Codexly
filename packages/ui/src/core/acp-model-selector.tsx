@@ -69,6 +69,7 @@ export type AcpModelSelectorProps = Readonly<{
   engines?: readonly AgentEngine[];
   options: readonly AcpConfigOption[];
   disabled: boolean;
+  currentDisabled?: boolean;
   loadingCurrent?: boolean;
   error: Error | null;
   language?: string;
@@ -226,10 +227,11 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
   const loading =
     tab !== "favorites" &&
     (target === engine ? props.loadingCurrent === true : targetOptions === undefined && !failure);
-  // 草稿正在读取当前 Agent 时，只锁住该 Agent。其他标签的结果可以立即选中。
+  // 当前 Agent 的配置状态只作用于自己的模型行，包括收藏里的模型。
   const selectionDisabled = (entryEngine: AgentEngine) =>
     (locked === true && entryEngine !== engine) ||
-    (disabled && (!props.loadingCurrent || entryEngine === engine));
+    (disabled && !props.loadingCurrent) ||
+    (entryEngine === engine && (props.currentDisabled === true || disabled));
   const label =
     props.label ?? `${engineName(engine)} / ${selected ?? (zh ? "选择模型" : "Select model")}`;
   return (

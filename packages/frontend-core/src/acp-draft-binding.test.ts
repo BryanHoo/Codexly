@@ -198,7 +198,7 @@ it("失败后重挂载复用原请求身份，配置改变后通过新键转交�
   });
   binding.dispose();
 });
-it("模型不可用时允许草稿换 Agent，回执未知时保留原提交", async () => {
+it("首发失败后保留原提交身份，并在请求结束时释放发送占用", async () => {
   const f = fixture();
   let binding = f.create();
   await vi.waitFor(() => {
@@ -214,17 +214,17 @@ it("模型不可用时允许草稿换 Agent，回执未知时保留原提交", a
   await vi.waitFor(() => {
     expect(binding.getSnapshot().isPending).toBe(false);
   });
-  expect(binding.getSnapshot().canChangeAgent).toBe(true);
-
-  await expect(
-    binding.submit(request, "retry", () => Promise.reject(new Error("回执未知"))),
-  ).rejects.toThrow("回执未知");
-  expect(binding.releaseForAgentChange()).toBe(false);
-  await expect(binding.submit(request, "retry", () => Promise.reject(unavailable))).rejects.toBe(
-    unavailable,
+  const pending = Promise.withResolvers<never>();
+  const send = vi.fn(() => pending.promise);
+  const retry = binding.submit(request, "retry", send);
+  expect(binding.getSnapshot().isSubmitting).toBe(true);
+  expect(send).toHaveBeenCalledWith(
+    expect.objectContaining({ key: "first", creationKey: "first" }),
   );
-  expect(binding.releaseForAgentChange()).toBe(true);
-  expect(f.save).toHaveBeenLastCalledWith(undefined);
+  const failure = expect(retry).rejects.toThrow("回执未知");
+  pending.reject(new Error("回执未知"));
+  await failure;
+  expect(binding.getSnapshot()).toMatchObject({ isSubmitting: false, hasSubmission: true });
   binding.dispose();
 });
 it("保存失败不发送，卸载取消预览并丢弃迟到配置", async () => {

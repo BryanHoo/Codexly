@@ -178,6 +178,10 @@
   min-height: 0;
   overflow: hidden;
 }
+/* 整个文档容器（含页眉底色、编辑保存栏、代码高亮行与滚动条）整体避让右侧悬浮图标栏，避免背景渲染在图标下方。 */
+.document-workspace-document {
+  margin-inline-end: var(--workbench-inspector-clearance, 0px);
+}
 .document-workspace-body[data-direction="right"] {
   grid-template-columns: minmax(0, var(--document-split-ratio, 50%)) minmax(0, 1fr);
 }

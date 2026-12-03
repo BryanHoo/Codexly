@@ -77,7 +77,8 @@ export function useAcpDraftComposer(
   const modelOptions = draft.preview.configOptions;
   const disabled = draft.isPending || draft.isSaving || engines.length === 0;
   const selectEngine = (next: AgentEngine, model?: { id: string; value: string }) => {
-    if (!engines.includes(next) || !draft.releaseForAgentChange()) return;
+    // 正在发送的请求占用当前输入框，发送结束后各 Agent 独立保留自己的重试身份。
+    if (!engines.includes(next) || draft.isSubmittingNow()) return;
     if (!input.planConfig) saveAcpDraftEngine(browserSetupStorage, scope, next);
     setSelection({
       scope,
@@ -134,9 +135,9 @@ export function useAcpDraftComposer(
               )
             : modelOptions
         }
-        disabled={disabled}
+        disabled={draft.isSubmitting}
+        currentDisabled={disabled}
         engines={engines}
-        locked={draft.hasSubmission && !draft.canChangeAgent}
         catalog={draft.catalog}
         selectDefaultEngine={selectEngine}
         onSelect={(next, id, value) => {

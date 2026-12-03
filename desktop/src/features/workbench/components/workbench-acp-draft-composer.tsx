@@ -46,8 +46,8 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
         trailingControls: draft.trailingControls,
         isBusy: draft.isBusy,
         queueClient,
-        submit: (input, key) =>
-          draft.submit(input, key, async (delivery) => {
+        submit: (input) =>
+          draft.submit(input, undefined, async (delivery) => {
             const create = props.client.createAcpTask,
               send = props.client.startConfiguredAcpPrompt,
               read = props.client.getAcpTask;

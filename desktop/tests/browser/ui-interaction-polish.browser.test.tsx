@@ -5,8 +5,13 @@ import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
 import { Confirmation, ConfirmationActions, ConfirmationTitle } from "@codexly/ui/agent/confirmation";
 import { Message, MessageActions, MessageContent, MessageCopyAction } from "@codexly/ui/agent/message";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
+import { WorkbenchInspectorRail } from "@codexly/ui/core/workbench-inspector-rail";
+import { Button } from "@codexly/ui/core/button";
 import { GitCommitWorkspace } from "@codexly/ui/core/git-commit-workspace";
 import { CommitChangesTreeSection } from "@codexly/ui/core/git-changes-tree";
+import { Copy, Eye, MoreHorizontal } from "lucide-react";
+import { useRef } from "react";
+import "@codexly/ui/core/document-workspace.css";
 import { SettingsPageFrame as WebSettingsFrame } from "../../../apps/web/src/features/settings/components/settings-page-frame.js";
 import { SettingsPageFrame as DesktopSettingsFrame } from "../../src/features/settings/components/settings-page-frame.js";
 import { WorkbenchInspector as WebInspector } from "../../../apps/web/src/features/workbench/components/workbench-inspector.js";
@@ -294,6 +299,148 @@ test.each([
     } finally {
       if (previous === undefined) delete document.documentElement.dataset["theme"];
       else document.documentElement.dataset["theme"] = previous;
+    }
+  },
+);
+
+function rectsOverlap(a: DOMRect, b: DOMRect) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+test.each([
+  { theme: "light", width: 1280 },
+  { theme: "dark", width: 900 },
+  { theme: "light", width: 360 },
+] as const)(
+  "右栏收起工具条在 %o 视口下与标题栏、文档操作及保存按钮零重叠",
+  async ({ theme, width }) => {
+    await page.viewport(width, 640);
+    const previousTheme = document.documentElement.dataset["theme"];
+    const previousScheme = document.documentElement.style.colorScheme;
+    document.documentElement.dataset["theme"] = theme;
+    document.documentElement.style.colorScheme = theme;
+    const onOpen = vi.fn();
+    const onSelectTab = vi.fn();
+
+    function Harness() {
+      const shellRef = useRef<HTMLDivElement>(null);
+      return (
+        <TooltipProvider>
+          <div
+            ref={shellRef}
+            className="workbench-shell h-[600px] w-full overflow-hidden bg-window"
+            data-embedded="false"
+            data-inspector-open="false"
+            data-sidebar-open="false"
+          >
+            <main className="flex min-h-0 min-w-0 flex-col bg-content">
+              <header className="workbench-pane-header flex h-workbench-header shrink-0 items-center justify-between gap-2 bg-content px-3 shadow-toolbar">
+                <span className="truncate text-body-small font-semibold">README.md</span>
+                <Button size="sm" type="button" variant="outline">
+                  Visual Studio Code
+                </Button>
+              </header>
+              <div className="document-workspace">
+                <div className="document-workspace-toolbar border-b border-separator">
+                  <div className="document-workspace-tabs">
+                    <span className="document-workspace-tab px-2 text-caption" data-active="true">
+                      README.md
+                    </span>
+                  </div>
+                  <div className="document-workspace-actions">
+                    <button aria-label="更多文档操作" type="button">
+                      <MoreHorizontal aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <div className="document-workspace-body" data-direction="single">
+                  <div className="document-workspace-document">
+                    <div
+                      className="flex min-h-toolbar items-center justify-end gap-1 border-b border-separator bg-raised px-3 py-1.5 sm:px-4"
+                      data-slot="code-block-header"
+                    >
+                      <Button aria-label="预览" size="icon-sm" type="button" variant="ghost">
+                        <Eye className="size-3.5" aria-hidden="true" />
+                      </Button>
+                      <Button aria-label="复制文件路径" size="icon-sm" type="button" variant="ghost">
+                        <Copy className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                    <div
+                      className="flex items-center justify-end border-b border-separator bg-content px-2 py-1.5"
+                      data-text-editor-toolbar=""
+                    >
+                      <Button className="px-4" size="sm" type="button">
+                        保存
+                      </Button>
+                    </div>
+                    <div className="min-h-0 flex-1 bg-content">
+                      <div className="h-7 bg-control px-3 py-1 text-caption text-muted-foreground">
+                        active line
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </main>
+            <WorkbenchInspectorRail
+              expandLabel="展开上下文面板"
+              getTabLabel={(tab) => ({ project: "项目", context: "上下文", changes: "变更", history: "历史" })[tab]}
+              label="运行环境"
+              onOpen={onOpen}
+              onSelectTab={onSelectTab}
+              shellRef={shellRef}
+              tabs={["project", "context", "changes", "history"]}
+            />
+          </div>
+        </TooltipProvider>
+      );
+    }
+
+    try {
+      const screen = await render(<Harness />);
+      const rail = screen.getByRole("group", { name: "运行环境" }).element();
+      const header = screen.container.querySelector<HTMLElement>(".workbench-pane-header")!;
+      const documentContainer = screen.container.querySelector<HTMLElement>(
+        ".document-workspace-document",
+      )!;
+      const railRect = rail.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      const documentRect = documentContainer.getBoundingClientRect();
+      const targets = [
+        screen.getByRole("button", { name: "Visual Studio Code" }).element(),
+        screen.getByRole("button", { name: "更多文档操作" }).element(),
+        screen.getByRole("button", { name: "预览" }).element(),
+        screen.getByRole("button", { name: "复制文件路径" }).element(),
+        screen.getByRole("button", { name: "保存" }).element(),
+      ];
+
+      for (const target of targets) {
+        const rect = target.getBoundingClientRect();
+        expect(rectsOverlap(railRect, rect)).toBe(false);
+        expect(rect.right).toBeLessThanOrEqual(railRect.left);
+      }
+
+      // 悬浮右栏保持透明无框，整个文档容器（含背景、保存栏与编辑行）整体避让右栏区域。
+      expect({
+        documentClearsRail:
+          !rectsOverlap(railRect, documentRect) && documentRect.right <= railRect.left,
+        fullWidthHeader: Math.round(headerRect.width) === width,
+        floatingRail: getComputedStyle(rail).position === "absolute",
+      }).toEqual({
+        documentClearsRail: true,
+        fullWidthHeader: true,
+        floatingRail: true,
+      });
+
+      await userEvent.click(screen.getByRole("button", { name: "变更" }));
+      expect(onOpen).toHaveBeenCalledOnce();
+      expect(onSelectTab).toHaveBeenCalledWith("changes");
+    } finally {
+      if (previousTheme === undefined) delete document.documentElement.dataset["theme"];
+      else document.documentElement.dataset["theme"] = previousTheme;
+      document.documentElement.style.colorScheme = previousScheme;
+      await page.viewport(1440, 900);
     }
   },
 );
