@@ -1,5 +1,6 @@
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
 import { useAcpDraftComposer } from "@codexly/ui/core/acp-draft-composer";
+import { readSubmittedAcpSnapshot } from "@codexly/frontend-core/task-snapshot";
 import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
 import { WorkbenchComposerBase } from "./workbench-composer-base.js";
 import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
@@ -59,11 +60,12 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
         ),
         trailingControls: draft.trailingControls,
         isBusy: draft.isBusy,
-        submit: (input) =>
-          draft.submit(input, undefined, async (delivery) => {
-            const read = props.client.readTask;
-            if (!read) throw new Error("ACP 任务读取端口不可用");
-            const result = await props.client.submitTask(
+        submit: async (input) => {
+          const read = props.client.readTask;
+          if (!read) throw new Error("ACP 任务读取端口不可用");
+          // 收到回执即结束草稿提交。用户在读取快照期间切换聊天时，旧草稿也已清理。
+          const result = await draft.submit(input, undefined, (delivery) =>
+            props.client.submitTask(
               props.projectId,
               {
                 type: "acp-prompt",
@@ -81,18 +83,13 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
                 ...(delivery.recoveryKey ? { recoveryKey: delivery.recoveryKey } : {}),
               },
               { idempotencyKey: delivery.key },
-            );
-            // 正文与 checkpoint 必须来自同一次读取；失败保留原提交身份以安全重试。
-            const response = await read.call(props.client, props.projectId, result.taskId);
-            const snapshot = response.snapshot;
-            if (
-              snapshot.runtime !== "acp" ||
-              snapshot.id !== result.taskId ||
-              snapshot.projectId !== props.projectId
-            )
-              throw new Error("ACP 任务快照归属不匹配");
-            return { ...result, acpSnapshot: { ...response, snapshot } };
-          }),
+            ),
+          );
+          const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, result.taskId, () =>
+            read.call(props.client, props.projectId, result.taskId),
+          );
+          return acpSnapshot ? { ...result, acpSnapshot } : result;
+        },
       }}
     />
   );

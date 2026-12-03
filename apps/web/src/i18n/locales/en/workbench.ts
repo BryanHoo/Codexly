@@ -453,6 +453,7 @@ export const workbench = {
     taskInput: "Task awaiting your answer",
     taskApproval: "Task awaiting approval",
     taskComplete: "AI response completed",
+    taskSubmissionFailed: "Message submission failed",
     taskIncomplete: "AI response incomplete",
     taskLoading: "Loading tasks",
     taskRunning: "Task running",

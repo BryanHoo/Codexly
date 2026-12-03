@@ -190,7 +190,7 @@ describe("createComposerSubmission", () => {
     rejectSubmission?.(new Error("request failed"));
     await expect(result).resolves.toBe(false);
     expect(onSubmissionFailed).toHaveBeenCalledOnce();
-    expect(restoreComposerInput).toHaveBeenCalledWith(promptContent, []);
+    expect(restoreComposerInput).toHaveBeenCalledWith(promptContent, [], true);
   });
 
   it("captures a scheduled prompt without starting a task", async () => {

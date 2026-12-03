@@ -1,4 +1,5 @@
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
+import { readSubmittedAcpSnapshot } from "@codexly/frontend-core/task-snapshot";
 import { AcpActivity } from "@codexly/ui/core/acp-activity";
 import { useMemo } from "react";
 import { useAcpSessionConfigOptions } from "@codexly/ui/core/use-acp-session";
@@ -92,13 +93,13 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     controls: continuation.controls,
     configurationIntent: session.overrides,
     ...(continuation.target ? { confirmContinuation: continuation.confirm } : {}),
-    submit: (input: AgentPromptInput, key: string) => {
+    submit: async (input: AgentPromptInput, key: string) => {
       const target = continuation.target;
-      if (target)
-        return continuation.submit(input, key, async (delivery) => {
-          const read = props.client.readTask;
-          if (!read) throw new Error("ACP 任务读取端口不可用");
-          const result = await props.client.submitTask(
+      if (target) {
+        const read = props.client.readTask;
+        if (!read) throw new Error("ACP 任务读取端口不可用");
+        const result = await continuation.submit(input, key, (delivery) =>
+          props.client.submitTask(
             props.projectId,
             {
               type: "acp-prompt",
@@ -111,16 +112,13 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
               ...(delivery.recoveryKey ? { recoveryKey: delivery.recoveryKey } : {}),
             },
             { idempotencyKey: delivery.key },
-          );
-          const acpSnapshot = await read.call(props.client, props.projectId, result.taskId);
-          if (
-            acpSnapshot.snapshot.runtime !== "acp" ||
-            acpSnapshot.snapshot.id !== result.taskId ||
-            acpSnapshot.snapshot.projectId !== props.projectId
-          )
-            throw new Error("ACP 接续任务快照归属不匹配");
-          return { ...result, acpSnapshot };
-        });
+          ),
+        );
+        const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, result.taskId, () =>
+          read.call(props.client, props.projectId, result.taskId),
+        );
+        return acpSnapshot ? { ...result, acpSnapshot } : result;
+      }
       return session.runConfigured((overrides) =>
         props.client.submitTask(
           props.projectId,

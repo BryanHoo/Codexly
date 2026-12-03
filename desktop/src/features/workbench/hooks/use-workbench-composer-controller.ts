@@ -1,5 +1,5 @@
 import type { AgentAttachment, AgentTask } from "@/protocol/index.js";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
@@ -31,7 +31,10 @@ export function useWorkbenchComposerController(
     turnId: string;
   }>();
   const routeScopeRef = useRef(routeScope);
-  routeScopeRef.current = routeScope;
+  useLayoutEffect(() => {
+    routeScopeRef.current = routeScope;
+    return () => { routeScopeRef.current = ""; };
+  }, [routeScope]);
 
   const startTaskAttempt = useRef<IdempotencyAttempt | undefined>(undefined);
   const startTurnAttempt = useRef<IdempotencyAttempt | undefined>(undefined);

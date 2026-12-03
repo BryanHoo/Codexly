@@ -50,6 +50,7 @@ import {
 } from "./prompt-history.js";
 import type { ComposerMode, WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import { useComposerInputReset } from "./use-composer-input-reset.js";
+import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
 type ComposerSessionOptions = Readonly<{
   acp?: WorkbenchComposerProps["acp"];
   engineCommands?: WorkbenchComposerProps["engineCommands"];
@@ -132,7 +133,7 @@ export function useComposerSession({
     useState<Readonly<{ mode: ComposerMode; scope: string }>>();
   const composerController = useWorkbenchComposerController(routeScope, onSubmissionStateChange);
   const {
-    isSubmitting,
+    isSubmitting: localSubmitting,
     mutationError,
     pendingTaskState,
     reset: resetController,
@@ -162,6 +163,7 @@ export function useComposerSession({
       ? submittedTurnId
       : undefined);
   const activeTaskId = taskId ?? pendingTask?.id;
+  const isSubmitting = useTaskPromptPending(projectId, activeTaskId) || localSubmitting;
   const { canInterrupt, canSubmit, canSteer } = deriveComposerActions(
     capabilities,
     activeTaskId !== undefined,
@@ -382,7 +384,6 @@ export function useComposerSession({
     setPromptContent,
     skillEditorRef,
   });
-
   useLayoutEffect(() => {
     if (
       !shouldRestoreComposerBinding(
@@ -421,7 +422,6 @@ export function useComposerSession({
     // 路由相关请求结果不能写入刚激活的其他聊天。
     resetController(composerScopeChanged);
   }, [composerDraftBinding, composerScope, resetController, routeScope]);
-
   return {
     activeCommandIndex,
     activeCommandItemId,

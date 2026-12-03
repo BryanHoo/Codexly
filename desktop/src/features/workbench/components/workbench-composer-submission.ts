@@ -1,3 +1,4 @@
+import { beginTaskPrompt, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
 import type {
   AgentGlobalSettings,
   AgentMessageAttachment,
@@ -14,6 +15,7 @@ import { v4 as createUuid } from "uuid";
 import { NativeCommandError } from "../../../platform/tauri/native-client.js";
 import type { PromptInputMessage } from "../../../shared/components/agent/prompt-input.js";
 import type { NativeMutationClient } from "../../projects/project-queries.js";
+import { notifyActionError } from "../../notifications/action-notifications.js";
 import type { AcceptedSteerPrompt } from "../composer-queue-state.js";
 import {
   resolveComposerSubmitAction,
@@ -34,7 +36,6 @@ import {
   type ComposerMode,
   type WorkbenchComposerProps,
 } from "./workbench-composer-contracts.js";
-
 type ComposerSubmissionOptions = Readonly<{
   acp?: WorkbenchComposerProps["acp"];
   activeUserMessageIds: readonly string[];
@@ -44,7 +45,7 @@ type ComposerSubmissionOptions = Readonly<{
   canSteer: boolean;
   canSubmit: boolean;
   clearComposerInput: () => void;
-  restoreComposerInput?: (content: PromptSkillContent, files: PromptInputMessage["files"]) => void;
+  restoreComposerInput?: (content: PromptSkillContent, files: PromptInputMessage["files"], visible?: boolean) => void;
   client: NativeMutationClient;
   controller: ReturnType<typeof useWorkbenchComposerController>;
   followUpBehavior: AgentGlobalSettings["followUpBehavior"];
@@ -73,7 +74,6 @@ type ComposerSubmissionOptions = Readonly<{
   t: (key: string) => string;
   turnControlsDisabled: boolean;
 }>;
-
 export function toPromptSubmissionError(
   error: unknown,
   t: (key: string) => string,
@@ -90,7 +90,6 @@ export function toPromptSubmissionError(
   }
   return error instanceof Error ? error : new Error(t("composer.operationFailed"));
 }
-
 type AttachmentModalityInput = Readonly<{
   kind: string;
   mediaType: string;
@@ -117,7 +116,6 @@ export function findUnsupportedInputModality(
   }
   return undefined;
 }
-
 export function createComposerSubmission({
   acp,
   activeUserMessageIds,
@@ -227,11 +225,13 @@ export function createComposerSubmission({
     ) {
       return false;
     }
-
     const continuation = acp?.confirmContinuation;
     if (continuation && (action !== "start" || !(await continuation()) || !isCurrentScope(requestScope)))
       return false;
 
+    const tracked = action === "start" && !captureMode && activeTaskId !== undefined;
+    const submission = tracked ? beginTaskPrompt(taskPromptScope(projectId, activeTaskId)) : undefined;
+    if (tracked && submission === undefined) return false;
     // 排队项由调用方关闭置底请求，只有用户当前发出的即时消息改变阅读位置。
     if (
       !continuation &&
@@ -247,9 +247,14 @@ export function createComposerSubmission({
     setMutationError(null);
     const clearedForStart = action === "start" && !captureMode && options.clearInputOnSuccess !== false;
     if (clearedForStart && isCurrentScope(requestScope)) clearComposerInput();
-    const rejectPreview = () => {
-      onSubmissionFailed?.();
-      if (clearedForStart) restoreComposerInput?.(livePromptContent, message.files);
+    const rejectPreview = (error: Error) => {
+      const visible = isCurrentScope(requestScope);
+      if (visible) onSubmissionFailed?.();
+      if (clearedForStart) restoreComposerInput?.(livePromptContent, message.files, visible);
+      submission?.finish(error);
+      // 当前输入框已有通用通知入口。离开任务后的失败由提交回调直接通知。
+      if (visible) setMutationError(error);
+      else if (!captureMode) notifyActionError(error);
     };
     let input: AgentPromptInput;
     let messageAttachments: readonly AgentMessageAttachment[];
@@ -263,8 +268,8 @@ export function createComposerSubmission({
             }
             const pendingUpload = attachmentUploadPromises.current.get(browserAttachment.id);
             if (pendingUpload !== undefined) return pendingUpload;
-            const idempotencyKey = uploadAttempts.current.get(browserAttachment.id) ?? createUuid();
-            uploadAttempts.current.set(browserAttachment.id, idempotencyKey);
+            const idempotencyKey = submission?.uploadKey(browserAttachment.id, createUuid) ?? uploadAttempts.current.get(browserAttachment.id) ?? createUuid();
+            if (!submission) uploadAttempts.current.set(browserAttachment.id, idempotencyKey);
             const uploadPromise = client
               .uploadAttachment(
                 projectId,
@@ -299,16 +304,12 @@ export function createComposerSubmission({
         type: "prompt",
       };
     } catch (error) {
-      if (isCurrentScope(requestScope)) {
-        if (action === "start") rejectPreview();
-        setMutationError(
-          error instanceof Error ? error : new Error(t("composer.attachmentUploadFailed")),
-        );
-        setIsSubmitting(false);
-      }
+      const failure = error instanceof Error ? error : new Error(t("composer.attachmentUploadFailed"));
+      if (action === "start") rejectPreview(failure);
+      else if (isCurrentScope(requestScope)) setMutationError(failure);
+      if (isCurrentScope(requestScope)) setIsSubmitting(false);
       return false;
     }
-
     // ACP 直接发送原生会话配置；旧路径等待完整设置，不能补造权限。
     const turnOptions = acp || activeSettings === undefined ? undefined : createComposerTurnOptions(
       activeSettings,
@@ -408,16 +409,16 @@ export function createComposerSubmission({
         }
       }
     }
-    const turnAttempt = resolveIdempotencyAttempt(
-      startTurnAttempt.current,
-      JSON.stringify({ input, options: turnOptions, acpConfig: acp?.configurationIntent }),
-    );
-    startTurnAttempt.current = turnAttempt;
+    const fingerprint = JSON.stringify({ taskId: activeTaskId, input, options: turnOptions, acpConfig: acp?.configurationIntent });
+    const turnAttempt = submission
+      ? submission.resolveAttempt((previous) => resolveIdempotencyAttempt(previous, fingerprint))
+      : resolveIdempotencyAttempt(startTurnAttempt.current, fingerprint);
+    if (!submission && isCurrentScope(requestScope)) startTurnAttempt.current = turnAttempt;
     const taskAttempt =
       activeTaskId === undefined
         ? resolveIdempotencyAttempt(startTaskAttempt.current, JSON.stringify([projectId, workspacePath, turnOptions?.engineOptions?.engine]))
         : undefined;
-    startTaskAttempt.current = taskAttempt;
+    if (isCurrentScope(requestScope)) startTaskAttempt.current = taskAttempt;
     try {
       const result: Awaited<ReturnType<NonNullable<WorkbenchComposerProps["acp"]>["submit"]>> | undefined = acp ? await acp.submit(input, turnAttempt.key) : turnOptions === undefined ? undefined : await startPromptTurn(client, {
         idempotencyKeys: {
@@ -439,6 +440,7 @@ export function createComposerSubmission({
         turnOptions,
         ...(activeTaskId === undefined && workspacePath ? { workspacePath } : {}),
       });
+      submission?.finish();
       if (result === undefined) return false;
       if (isCurrentScope(requestScope)) {
         if (turnOptions?.goalMode === true) {
@@ -448,7 +450,7 @@ export function createComposerSubmission({
         if (!continuation) setSubmittedTurnState({ scope: requestScope, turnId: result.turn.id });
       }
       // Mutation 返回后立即上报本次提交，Timeline 不等待 Provider Snapshot 落盘。
-      if (!continuation) onTurnStarted?.(result.turn, input, messageAttachments);
+      if (!continuation && isCurrentScope(requestScope)) onTurnStarted?.(result.turn, input, messageAttachments);
       if (isCurrentScope(requestScope)) {
         startTurnAttempt.current = undefined;
         uploadedAttachments.current.clear();
@@ -470,10 +472,7 @@ export function createComposerSubmission({
       }
       return true;
     } catch (error) {
-      if (isCurrentScope(requestScope)) {
-        rejectPreview();
-        setMutationError(toPromptSubmissionError(error, t));
-      }
+      rejectPreview(toPromptSubmissionError(error, t));
       return false;
     } finally {
       if (isCurrentScope(requestScope)) {

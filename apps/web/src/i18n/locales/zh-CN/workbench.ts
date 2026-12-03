@@ -446,6 +446,7 @@ export const workbench = {
     taskInput: "任务有待回答的问题",
     taskApproval: "任务等待审批",
     taskComplete: "AI 回复已完成",
+    taskSubmissionFailed: "消息发送失败",
     taskIncomplete: "AI 回复未完成",
     taskLoading: "正在加载任务",
     taskRunning: "任务运行中",

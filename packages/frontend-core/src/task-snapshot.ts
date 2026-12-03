@@ -1,6 +1,22 @@
 import type { AgentTurn } from "@codexly/protocol";
 import { retainSnapshotTurnItems } from "./message-identity.js";
 
+export async function readSubmittedAcpSnapshot<
+  Response extends { snapshot: { runtime?: string; id: string; projectId: string } },
+>(projectId: string, taskId: string, read: () => Promise<Response>): Promise<Response | undefined> {
+  try {
+    const response = await read();
+    const { snapshot } = response;
+    // 只有归属匹配时才交接完整快照，正文与事件检查点必须来自同一次读取。
+    if (snapshot.runtime === "acp" && snapshot.id === taskId && snapshot.projectId === projectId) {
+      return response;
+    }
+  } catch {
+    // 首轮已有提交回执。快照读取失败时，由目标任务页按正常流程加载历史。
+  }
+  return undefined;
+}
+
 interface SnapshotTurns<Turn> {
   turns: readonly Turn[];
   turnsNextCursor: string | null;

@@ -26,7 +26,7 @@ vi.mock("../../../apps/web/src/features/access/access-context.js", async (origin
 }));
 
 it.each(["web", "native"] as const)(
-  "%s 新建草稿协商原始配置并恢复失败的首次发送",
+  "%s 新建草稿可重试未提交的发送，已确认的发送可在快照读取失败时打开任务",
   async (platform) => {
     await changeAppLanguage("zh-CN");
     await i18n.changeLanguage("zh-CN");
@@ -87,10 +87,8 @@ it.each(["web", "native"] as const)(
         turnsNextCursor: null,
       },
     };
-    const read = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("快照暂时不可用"))
-      .mockResolvedValue(handoff);
+    const firstSnapshot = Promise.withResolvers<typeof handoff>();
+    const read = vi.fn().mockReturnValueOnce(firstSnapshot.promise).mockResolvedValue(handoff);
     const created = vi.fn(async () => task);
     const legacy = vi.fn();
     const started = vi.fn();
@@ -151,7 +149,7 @@ it.each(["web", "native"] as const)(
     };
     const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const warming = warmAcpPreviews(query, ["claude"], preview);
-    const screen = await render(
+    const renderComposer = () => render(
       <QueryClientProvider client={query}>
         <TooltipProvider>
           <SelectedEnginesContext value={["claude"]}>
@@ -172,8 +170,9 @@ it.each(["web", "native"] as const)(
         </TooltipProvider>
       </QueryClientProvider>,
     );
+    let screen = await renderComposer();
     // 预览仍未返回时就提交正文，验证两端会立即请求真实会话并使用宿主默认值。
-    const editor = screen.getByRole("textbox");
+    let editor = screen.getByRole("textbox");
     await expect.element(editor, { timeout: 15_000 }).toBeVisible();
     await expect.poll(() => preview.mock.calls.length).toBe(1);
     expect(created).not.toHaveBeenCalled();
@@ -202,10 +201,18 @@ it.each(["web", "native"] as const)(
       .element(screen.getByRole("button", { name: "原始开关", exact: true }))
       .toHaveTextContent("开启");
     await editor.fill("/goal 检查文档");
-    await expect(ref.current?.submitCurrent()).resolves.toBe(false);
-    expect(started).not.toHaveBeenCalled();
-    await expect(ref.current?.submitCurrent()).resolves.toBe(true);
-    expect(submit).toHaveBeenCalledTimes(3);
+    const submission = ref.current?.submitCurrent();
+    await expect.poll(() => read.mock.calls.length).toBe(1);
+    // 快照仍在途时，切换聊天也不会留下一个已完成却还能重试的草稿身份。
+    const draftKey = `codexly:acp-draft:v1:${JSON.stringify([projectId, "draft", "claude", "/work"])}`;
+    expect(sessionStorage.getItem(draftKey)).toBeNull();
+    firstSnapshot.reject(new Error("快照暂时不可用"));
+    await expect(submission).resolves.toBe(true);
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(started).toHaveBeenCalledOnce();
+    expect(started.mock.calls[0]?.[6]).toBeUndefined();
+    await expect.element(editor).toHaveValue("");
+    expect(read).toHaveBeenCalledOnce();
     const firstKey =
       platform === "web" ? submit.mock.calls[0]?.[2]?.idempotencyKey : submit.mock.calls[0]?.[3];
     const nextKey =
@@ -231,14 +238,13 @@ it.each(["web", "native"] as const)(
           ]
         : [projectId, "task-new", input, nextKey, undefined, firstKey, undefined, { raw: true }];
     expect(submit.mock.calls[1]).toEqual(expected);
-    expect(submit.mock.calls[2]).toEqual(expected);
     const creationArgs = [
       projectId,
       "claude",
       { idempotencyKey: firstKey, workspacePath: "/work" },
     ];
     expect(created.mock.calls).toEqual(
-      platform === "native" ? [creationArgs, creationArgs, creationArgs] : [],
+      platform === "native" ? [creationArgs, creationArgs] : [],
     );
     expect(started.mock.calls[0]?.slice(0, 5)).toEqual([
       task,
@@ -247,10 +253,26 @@ it.each(["web", "native"] as const)(
       undefined,
       [],
     ]);
-    expect(started.mock.calls[0]?.[5]).toEqual(
-      platform === "web" ? { sessionId: "s", sequence: 0 } : { sessionId: "s", sequence: 7 },
+    // 下一份正文必须使用新的首发身份，不能转交刚刚已经完成的请求。
+    await screen.unmount();
+    screen = await renderComposer();
+    editor = screen.getByRole("textbox");
+    await editor.fill("新的消息");
+    await expect(ref.current?.submitCurrent()).resolves.toBe(true);
+    const nextSubmission = submit.mock.calls[2];
+    const newRecoveryKey =
+      platform === "web" ? nextSubmission?.[1]?.recoveryKey : nextSubmission?.[5];
+    const newKey = platform === "web" ? nextSubmission?.[2]?.idempotencyKey : nextSubmission?.[3];
+    expect(newRecoveryKey).toBeUndefined();
+    expect(typeof newKey).toBe("string");
+    expect(newKey).not.toBe(nextKey);
+    expect(created.mock.calls[2]).toEqual(
+      platform === "native" ? [projectId, "claude", { idempotencyKey: newKey, workspacePath: "/work" }] : undefined,
     );
-    expect(started.mock.calls[0]?.[6]).toEqual(handoff);
+    expect(started.mock.calls[1]?.[5]).toEqual(
+      platform === "web" ? { sessionId: "s", sequence: 0 } : handoff.checkpoint,
+    );
+    expect(started.mock.calls[1]?.[6]).toEqual(handoff);
     expect(read).toHaveBeenCalledTimes(2);
     expect(read).toHaveBeenLastCalledWith(projectId, "task-new");
     expect(legacy).not.toHaveBeenCalled();

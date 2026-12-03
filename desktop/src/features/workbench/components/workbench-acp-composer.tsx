@@ -1,4 +1,5 @@
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
+import { readSubmittedAcpSnapshot } from "@codexly/frontend-core/task-snapshot";
 import { AcpActivity } from "@codexly/ui/core/acp-activity";
 import { useMemo } from "react";
 import { useAcpSessionConfigOptions } from "@codexly/ui/core/use-acp-session";
@@ -87,24 +88,38 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     configurationIntent: session.overrides,
     ...(continuation.target ? { confirmContinuation: continuation.confirm } : {}),
     queueClient,
-    submit: (input, key) => {
+    submit: async (input, key) => {
       const target = continuation.target;
-      if (target) return continuation.submit(input, key, async (delivery) => {
+      if (target) {
         const create = props.client.createAcpTask;
         const send = props.client.startConfiguredAcpPrompt;
         const read = props.client.getAcpTask;
         if (!create || !send || !read) throw new Error("ACP 接续任务端口不可用");
-        const createdTask = await create.call(props.client, props.projectId, target, {
-          idempotencyKey: delivery.creationKey,
-          continuationSourceTaskId: props.taskId,
+        const result = await continuation.submit(input, key, async (delivery) => {
+          const createdTask = await create.call(props.client, props.projectId, target, {
+            idempotencyKey: delivery.creationKey,
+            continuationSourceTaskId: props.taskId,
+          });
+          const turn = await send.call(
+            props.client,
+            props.projectId,
+            createdTask.id,
+            input,
+            delivery.key,
+            delivery.overrides ? undefined : (delivery.values ?? {}),
+            delivery.recoveryKey,
+            props.taskId,
+            delivery.overrides ? (delivery.values ?? {}) : undefined,
+          );
+          return { createdTask, turn };
         });
-        const turn = await send.call(props.client, props.projectId, createdTask.id, input, delivery.key, delivery.overrides ? undefined : (delivery.values ?? {}), delivery.recoveryKey, props.taskId, delivery.overrides ? (delivery.values ?? {}) : undefined);
-        const acpSnapshot = await read.call(props.client, props.projectId, createdTask.id);
-        if (acpSnapshot.snapshot.runtime !== "acp" || acpSnapshot.snapshot.id !== createdTask.id || acpSnapshot.snapshot.projectId !== props.projectId)
-          throw new Error("ACP 接续任务快照归属不匹配");
-        return { createdTask, turn, checkpoint: acpSnapshot.checkpoint, acpSnapshot };
-      });
-      return       session.runConfigured(async (overrides) => {
+        const taskId = result.createdTask.id;
+        const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, taskId, () =>
+          read.call(props.client, props.projectId, taskId),
+        );
+        return acpSnapshot ? { ...result, checkpoint: acpSnapshot.checkpoint, acpSnapshot } : result;
+      }
+      return session.runConfigured(async (overrides) => {
         const send = props.client.startConfiguredAcpPrompt;
         if (!send) throw new Error("ACP 发送端口不可用");
         // 此分支只处理已有任务；原生回合响应沿用真实身份，不合成事件 checkpoint。

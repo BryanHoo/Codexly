@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
 import { useAcpDraftComposer } from "@codexly/ui/core/acp-draft-composer";
+import { readSubmittedAcpSnapshot } from "@codexly/frontend-core/task-snapshot";
 import { createAcpComposerQueueClient } from "../../../platform/tauri/acp-composer-client.js";
 import { getCurrentLanguage, useTranslation } from "../../../i18n/i18n.js";
 import { WorkbenchComposerBase } from "./workbench-composer-base.js";
@@ -46,12 +47,13 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
         trailingControls: draft.trailingControls,
         isBusy: draft.isBusy,
         queueClient,
-        submit: (input) =>
-          draft.submit(input, undefined, async (delivery) => {
-            const create = props.client.createAcpTask,
-              send = props.client.startConfiguredAcpPrompt,
-              read = props.client.getAcpTask;
-            if (!create || !send || !read) throw new Error("ACP 新建任务端口不可用");
+        submit: async (input) => {
+          const create = props.client.createAcpTask,
+            send = props.client.startConfiguredAcpPrompt,
+            read = props.client.getAcpTask;
+          if (!create || !send || !read) throw new Error("ACP 新建任务端口不可用");
+          // 收到回执即结束草稿提交。读取快照期间切换聊天时，旧草稿也已清理。
+          const result = await draft.submit(input, undefined, async (delivery) => {
             // 创建意图与 prompt 请求身份分离；配置变化不能分配第二个应用任务。
             const task = await create.call(props.client, props.projectId, draft.engine, {
               idempotencyKey: delivery.creationKey,
@@ -70,16 +72,14 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
               undefined,
               delivery.overrides && delivery.values && Object.keys(delivery.values).length ? delivery.values : undefined,
             );
-            // 交接实际读取边界内的正文，不能仅用新的 checkpoint 配对较早的回合响应。
-            const acpSnapshot = await read.call(props.client, props.projectId, task.id);
-            if (
-              acpSnapshot.snapshot.runtime !== "acp" ||
-              acpSnapshot.snapshot.id !== task.id ||
-              acpSnapshot.snapshot.projectId !== props.projectId
-            )
-              throw new Error("ACP 任务快照归属不匹配");
-            return { createdTask: task, turn, checkpoint: acpSnapshot.checkpoint, acpSnapshot };
-          }),
+            return { createdTask: task, turn };
+          });
+          const taskId = result.createdTask.id;
+          const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, taskId, () =>
+            read.call(props.client, props.projectId, taskId),
+          );
+          return acpSnapshot ? { ...result, checkpoint: acpSnapshot.checkpoint, acpSnapshot } : result;
+        },
         interrupt: (taskId, turnId) => {
           const cancel = props.client.interruptAcpTurn;
           if (!cancel) return Promise.reject(new Error("ACP 取消端口不可用"));

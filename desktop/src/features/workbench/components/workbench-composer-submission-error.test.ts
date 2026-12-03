@@ -215,7 +215,7 @@ describe("createComposerSubmission", () => {
     rejectSubmission(new Error("native failure"));
     await expect(result).resolves.toBe(false);
     expect(onSubmissionFailed).toHaveBeenCalledOnce();
-    expect(restoreComposerInput).toHaveBeenCalledWith(content, []);
+    expect(restoreComposerInput).toHaveBeenCalledWith(content, [], true);
   });
 
   it("passes Unicode Goal input to native validation without UTF-16 rejection", async () => {

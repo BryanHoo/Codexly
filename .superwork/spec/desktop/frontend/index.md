@@ -12,6 +12,8 @@
 - [ ] 状态栏图标显示开关默认开启，原生配置即时生效并跨重启保留；隐藏仅控制图标，不改变关闭窗口后最小化到托盘的行为。回归入口为 `tray-settings-field.browser.test.tsx` 与 Rust `tray_settings` 测试。
 - [ ] 关于页的检查更新按钮必须保持固定位置，版本状态、检查中文案和安装入口变化不能让连续点击落到安装按钮；布局回归需加载真实样式，并按原坐标再次点击。验证入口为 `global-settings-about.browser.test.tsx`，覆盖窄窗口及 Chromium / WebKit。
 - [ ] 共享组件变更同时检查 Web 调用者；桌面私有能力与 macOS 最低版本遵循 [能力参考](../../../../desktop/docs/codexly-capability-matrix.md)。
+- [ ] 桌面与 Web 的 ACP 新聊天和跨 Agent 接续在收到提交回执时清理草稿的提交身份。此后只交接归属匹配的会话快照，读取失败时打开已提交的任务，由任务页面加载历史。回归入口为 [双端草稿浏览器测试](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx)。
+- [ ] 桌面与 Web 的已有任务按项目和任务 ID 保存发送状态。切换后收到失败时恢复原任务草稿，保留已写入的新内容。发送失败时立即通过通用通知组件显示错误详情，任务切换后也可收到通知。左栏任务项使用错误状态图标。重试相同正文和附件时复用原提交键与上传键。回归入口为 [切换任务发送测试](../../../../desktop/tests/browser/acp-task-switch-submission.browser.test.tsx)。
 - [ ] 流式消息保持有界增量更新，文档 / 分屏工作区核对焦点、滚动、键盘和拖拽行为。参照 [文档工作区](../../../../docs/document-workspace.md)。
 - [ ] 快捷键帮助区分全局命令与功能内按键，并标注编辑器、输入框和项目标题等生效场景；新增条目同步中英文，长列表须支持窗口内滚动。回归入口为 `workbench-shortcuts.browser.test.tsx`，同时验证共享帮助菜单随文字长度自适应。
 - [ ] 源文件与测试文件遵守桌面 500 行限制，由 `source:lines` 检查。

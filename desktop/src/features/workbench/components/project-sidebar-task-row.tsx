@@ -1,3 +1,4 @@
+import { taskPromptScope, useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission";
 import { ConversationExportMenuItem } from "@codexly/ui/core/conversation-export-menu-item";
 import { SidebarActiveTaskRow } from "@codexly/ui/core/sidebar-active-task-row";
 import type { SidebarActiveTask } from "@codexly/frontend-core/sidebar-task-shortcuts";
@@ -82,6 +83,7 @@ export function TaskLink({
   const { t } = useTranslation("workbench");
   const workspace = useSplitWorkspace();
   const pane = { projectId: task.projectId, taskId: task.id };
+  const submissionError = useTaskPromptSubmission(taskPromptScope(task.projectId, task.id))?.error;
   if (workspace !== null && workspace.panes.length > 0)
     active = workspace.activeKey === splitPaneKey(pane);
   const taskRoute = getTaskRoute(task.projectId, task.id);
@@ -113,6 +115,7 @@ export function TaskLink({
         <SidebarTaskLabel engine={taskEngine(task)} projectName={projectName} title={task.title} />
         <TaskStatusIndicator
           attention={attention}
+          submissionFailed={submissionError !== undefined}
           isAwaitingApproval={isAwaitingApproval}
           isRunning={isRunning}
           updatedAt={task.updatedAt}
@@ -157,6 +160,7 @@ type TaskStatusIndicatorProps = Readonly<{
   isAwaitingApproval: boolean;
   isRunning: boolean;
   updatedAt: string;
+  submissionFailed?: boolean;
 }>;
 
 type TaskStatusPresentation = Readonly<{
@@ -170,6 +174,7 @@ export function TaskStatusIndicator({
   isAwaitingApproval,
   isRunning,
   updatedAt,
+  submissionFailed = false,
 }: TaskStatusIndicatorProps) {
   const { t } = useTranslation("workbench");
   // 审批等待会暂停正在运行的 Turn，因此必须优先于普通运行态展示。
@@ -198,10 +203,10 @@ export function TaskStatusIndicator({
       label: t("sidebar.taskComplete"),
       tone: "text-task-completed",
     };
-  } else if (attention === "failed") {
+  } else if (submissionFailed || attention === "failed") {
     presentation = {
       icon: <CircleX aria-hidden="true" className="size-3.5" strokeWidth={2} />,
-      label: t("sidebar.taskIncomplete"),
+      label: t(submissionFailed ? "sidebar.taskSubmissionFailed" : "sidebar.taskIncomplete"),
       tone: "text-task-failed",
     };
   } else {
