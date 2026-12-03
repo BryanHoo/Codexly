@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExternalLink, History, Paperclip, Play, Settings2, SlidersHorizontal } from "lucide-react";
 import type { AcpScheduledConfigView, ScheduledTask } from "@codexly/protocol";
 import { Button } from "./button.js";
 import { AcpScheduledConfigDialog } from "./acp-scheduled-config-dialog.js";
@@ -54,16 +55,11 @@ export function AcpScheduledTask({
     value === null ? "—" : new Date(value).toLocaleString(language);
   return (
     <section className="scheduled-task-editor">
-      <div
-        className="scheduled-task-editor__toolbar"
-        style={{ height: "auto", minHeight: 64, flexWrap: "wrap", gap: 8, padding: "12px 16px" }}
-      >
-        <h2 style={{ minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" }}>{task.name}</h2>
-        <div
-          className="scheduled-task-editor__actions"
-          style={{ flexWrap: "wrap", maxWidth: "100%" }}
-        >
+      <div className="scheduled-task-editor__toolbar">
+        <h2 className="scheduled-task-editor__title">{task.name}</h2>
+        <div className="scheduled-task-editor__actions">
           <Button
+            size="sm"
             disabled={!canEdit || running || query.isFetching}
             variant="outline"
             onClick={() => {
@@ -78,10 +74,12 @@ export function AcpScheduledTask({
               });
             }}
           >
+            <Settings2 aria-hidden="true" />
             {labels.configure}
           </Button>
           {onEnabledChange ? (
             <Button
+              size="sm"
               variant="outline"
               disabled={running || (!task.enabled && (!canEdit || !view.config))}
               onClick={() => {
@@ -92,6 +90,7 @@ export function AcpScheduledTask({
             </Button>
           ) : null}
           <Button
+            size="sm"
             disabled={!canEdit || !view.config || running}
             onClick={() => {
               if (runBusy.current) return;
@@ -107,15 +106,17 @@ export function AcpScheduledTask({
                 });
             }}
           >
+            <Play aria-hidden="true" />
             {labels.run}
           </Button>
         </div>
       </div>
-      <div className="scheduled-task-editor__body space-y-4">
+      <div className="scheduled-task-editor__body">
         {query.error ? (
-          <div role="alert">
+          <div role="alert" className="scheduled-task-banner scheduled-task-banner--danger">
             <p>{query.error.message}</p>
             <Button
+              size="sm"
               variant="ghost"
               onClick={() => {
                 void query.refetch();
@@ -125,39 +126,76 @@ export function AcpScheduledTask({
             </Button>
           </div>
         ) : null}
-        {view && !canEdit ? <p role="status">{labels.blocked}</p> : null}
-        {view && !view.config ? <p>{labels.first}</p> : null}
-        <p>{task.projectName}</p>
-        <p>
-          {labels.next}: {format(task.nextRunAtUnixMs)}
-        </p>
-        <p className="whitespace-pre-wrap break-words">{task.prompt.text}</p>
-        {attachments.map((attachment) => (
-          <p key={attachment.id}>{attachment.name}</p>
-        ))}
-        <h3>{labels.history}</h3>
-        {task.runs.length === 0 ? (
-          <p>{labels.none}</p>
-        ) : (
-          task.runs.map((run) => (
-            <div className="scheduled-task-run" key={run.id} data-status={run.status}>
-              <time>{format(run.startedAtUnixMs)}</time>
-              <span>{labels[run.status]}</span>
-              {run.error ? <p className="text-danger">{run.error}</p> : null}
-              {run.taskId ? (
-                <Button
-                  disabled={openingRun}
-                  variant="ghost"
-                  onClick={() => {
-                    if (run.taskId) onOpenRun(task.projectId, run.taskId);
-                  }}
-                >
-                  {labels.open}
-                </Button>
-              ) : null}
+        {view && !canEdit ? (
+          <p role="status" className="scheduled-task-banner scheduled-task-banner--warning">
+            {labels.blocked}
+          </p>
+        ) : null}
+        {view && !view.config ? <p className="scheduled-task-banner">{labels.first}</p> : null}
+        <div className="scheduled-task-prompt-card">
+          <p className="whitespace-pre-wrap break-words">{task.prompt.text}</p>
+          {attachments.length > 0 ? (
+            <div className="scheduled-task-attachment-list">
+              {attachments.map((attachment) => (
+                <span className="scheduled-task-attachment-chip" key={attachment.id}>
+                  <Paperclip className="size-3" aria-hidden="true" />
+                  {attachment.name}
+                </span>
+              ))}
             </div>
-          ))
-        )}
+          ) : null}
+        </div>
+        <section className="scheduled-task-section">
+          <h3>
+            <SlidersHorizontal aria-hidden="true" />
+            {labels.agent}
+          </h3>
+          <div className="scheduled-task-fields">
+            <div className="scheduled-task-info">
+              <span>{task.projectName}</span>
+              <span>
+                {labels.next}: {format(task.nextRunAtUnixMs)}
+              </span>
+            </div>
+          </div>
+        </section>
+        <div className="scheduled-task-runs">
+          <h3>
+            <History aria-hidden="true" />
+            {labels.history}
+            <span>{task.runs.length}</span>
+          </h3>
+          {task.runs.length === 0 ? (
+            <p>{labels.none}</p>
+          ) : (
+            <div className="scheduled-task-runs__list">
+              {task.runs.map((run) => (
+                <div className="scheduled-task-run" key={run.id} data-status={run.status}>
+                  <span className="scheduled-task-run__status">{labels[run.status]}</span>
+                  <time>{format(run.startedAtUnixMs)}</time>
+                  {run.taskId ? (
+                    <Button
+                      size="sm"
+                      disabled={openingRun}
+                      variant="ghost"
+                      onClick={() => {
+                        if (run.taskId) onOpenRun(task.projectId, run.taskId);
+                      }}
+                    >
+                      <ExternalLink aria-hidden="true" />
+                      {labels.open}
+                    </Button>
+                  ) : null}
+                  {run.error ? (
+                    <p className="acp-plan-run-error whitespace-pre-wrap break-words">
+                      {run.error}
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       {editing ? (
         <AcpScheduledConfigDialog

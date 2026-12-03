@@ -48,15 +48,22 @@ function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="space-y-1">
-      <div className="text-label">{label}</div>
-      {description ? <p className="text-body-small text-muted-foreground">{description}</p> : null}
+    <div className="space-y-1.5">
+      <div className="text-label font-medium text-foreground">{label}</div>
+      {description ? (
+        <p className="text-caption leading-relaxed text-muted-foreground">{description}</p>
+      ) : null}
       {children}
     </div>
   );
 }
 function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className="h-9 w-full rounded-md border bg-control px-2 text-label" />;
+  return (
+    <select
+      {...props}
+      className="h-9 w-full cursor-pointer rounded-lg border border-separator bg-panel px-2.5 text-label text-foreground shadow-[var(--ui-shadow-control)] outline-none transition-[border-color,box-shadow] hover:border-separator-strong focus-visible:border-accent focus-visible:shadow-[var(--ui-shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50"
+    />
+  );
 }
 
 /** 预览只作用于草稿；保存携带打开时的版本，不能覆盖其他页面刚提交的配置。 */
@@ -191,7 +198,7 @@ export function AcpScheduledConfigDialog({
               {initial.config ? labels.configure : labels.first}
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-[60vh] space-y-4 overflow-auto">
+          <div className="max-h-[60vh] space-y-4 overflow-auto pr-1">
             <Field label={labels.agent}>
               <Select
                 aria-label={labels.agent}

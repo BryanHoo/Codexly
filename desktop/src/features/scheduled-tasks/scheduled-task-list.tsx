@@ -1,13 +1,13 @@
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
+import { ScheduledTaskSearchInput } from "@codexly/ui/core/scheduled-task-search-input";
 import type { ScheduledTask } from "@/protocol/index.js";
 import "../../i18n/scheduled-recurrence.js";
-import { CalendarClock, CircleAlert, Clock3, Plus, Search } from "lucide-react";
+import { CalendarClock, CircleAlert, Clock3, Plus } from "lucide-react";
 import { ScheduledTaskMenu } from "./scheduled-task-menu.js";
 import { useMemo, useState } from "react";
 
 import { useTranslation } from "../../i18n/i18n.js";
 import { Button } from "../../shared/components/core/button.js";
-import { Input } from "../../shared/components/core/input.js";
 import { formatScheduledTime, scheduleToDraft, scheduledTaskEnded } from "./scheduled-task-schedule.js";
 
 function statusTone(task: ScheduledTask): "failed" | "paused" | "running" | "scheduled" {
@@ -71,16 +71,12 @@ export function ScheduledTaskList({
           </button>
         ))}
       </div>
-      <div className="scheduled-task-search">
-        <Search aria-hidden="true" />
-        <Input
-          aria-label={t("scheduledTasks.search")}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-          placeholder={t("scheduledTasks.search")}
-          type="search"
-          value={query}
-        />
-      </div>
+      <ScheduledTaskSearchInput
+        clearLabel={t("actions.clear")}
+        label={t("scheduledTasks.search")}
+        onChange={setQuery}
+        value={query}
+      />
       <div className="scheduled-task-list__items">
         {loading && tasks.length === 0 ? (
           <LoadingSkeleton label={t("scheduledTasks.loading")} />

@@ -11,11 +11,11 @@ import {
   type ReactNode,
 } from "react";
 import { v4 as createUuid } from "uuid";
-import { CalendarClock, Plus, Search } from "lucide-react";
+import { Archive, ArrowLeft, CalendarClock, Plus, RefreshCw } from "lucide-react";
 import { agentEngineName, TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
-import { Input } from "./input.js";
 import { LoadingSkeleton } from "./loading-skeleton.js";
 import { AcpPlanListRow } from "./acp-plan-list-row.js";
+import { ScheduledTaskSearchInput } from "./scheduled-task-search-input.js";
 import type { AcpPlanEditorHandle } from "./acp-plan-editor.js";
 import "./acp-plan-workspace.css";
 import type { AcpPlanPage, AcpPlanView } from "@codexly/protocol/acp-plan-api";
@@ -230,11 +230,13 @@ export function AcpPlanWorkspace({
       <div className="acp-plan-legacy">
         <div className="scheduled-task-editor__toolbar">
           <Button
+            size="sm"
             variant="outline"
             onClick={() => {
               setOld(false);
             }}
           >
+            <ArrowLeft aria-hidden="true" />
             {l.back}
           </Button>
         </div>
@@ -279,21 +281,18 @@ export function AcpPlanWorkspace({
             </button>
           ))}
         </div>
-        <div className="scheduled-task-search">
-          <Search aria-hidden="true" />
-          <Input
-            type="search"
-            aria-label={l.search}
-            placeholder={l.search}
-            value={search}
-            onChange={(event) => {
-              setSearch(event.currentTarget.value);
-            }}
-          />
-        </div>
+        <ScheduledTaskSearchInput
+          clearLabel={l.clear}
+          label={l.search}
+          onChange={setSearch}
+          value={search}
+        />
         <div className="scheduled-task-list__items">
           {listError ? (
-            <p role="alert" className="break-words px-2 text-destructive">
+            <p
+              role="alert"
+              className="scheduled-task-banner scheduled-task-banner--danger break-words"
+            >
               {listError}
             </p>
           ) : null}
@@ -333,7 +332,9 @@ export function AcpPlanWorkspace({
           ))}
           {page.nextCursor ? (
             <Button
+              size="sm"
               variant="ghost"
+              className="acp-plan-list-more"
               disabled={pending}
               onClick={() => {
                 if (page.nextCursor) void load(page.nextCursor);
@@ -352,6 +353,7 @@ export function AcpPlanWorkspace({
               void load();
             }}
           >
+            <RefreshCw className={listPending ? "animate-spin" : undefined} aria-hidden="true" />
             {l.refresh}
           </Button>
           {children ? (
@@ -367,6 +369,7 @@ export function AcpPlanWorkspace({
                 });
               }}
             >
+              <Archive aria-hidden="true" />
               {l.old}
             </Button>
           ) : null}

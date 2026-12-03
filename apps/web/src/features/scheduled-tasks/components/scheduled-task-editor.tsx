@@ -320,38 +320,42 @@ function LegacyScheduledTaskEditor(props: EditorProps) {
               {props.task.runs.length === 0 ? (
                 <p>{t("scheduledTasks.noRuns")}</p>
               ) : (
-                props.task.runs.toReversed().map((run) => (
-                  <div className="scheduled-task-run" data-status={run.status} key={run.id}>
-                    <span>{t(`scheduledTasks.${run.status}`)}</span>
-                    <time>{formatScheduledTime(run.startedAtUnixMs, i18n.resolvedLanguage)}</time>
-                    {run.status === "unknown" || run.status === "cleanup_pending" ? (
-                      <span className="scheduled-task-run__error">
-                        {t(
-                          run.status === "unknown"
-                            ? "scheduledTasks.unknownHint"
-                            : "scheduledTasks.cleanupHint",
-                        )}
+                <div className="scheduled-task-runs__list">
+                  {props.task.runs.toReversed().map((run) => (
+                    <div className="scheduled-task-run" data-status={run.status} key={run.id}>
+                      <span className="scheduled-task-run__status">
+                        {t(`scheduledTasks.${run.status}`)}
                       </span>
-                    ) : null}
-                    {run.taskId === null ? (
-                      <span className="scheduled-task-run__error">{run.error}</span>
-                    ) : (
-                      <Button
-                        aria-label={run.taskId}
-                        disabled={props.openingRun}
-                        onClick={() => {
-                          if (props.task !== undefined && run.taskId !== null) {
-                            props.onOpenRun(props.task.projectId, run.taskId);
-                          }
-                        }}
-                        size="icon-sm"
-                        variant="ghost"
-                      >
-                        <ExternalLink aria-hidden="true" />
-                      </Button>
-                    )}
-                  </div>
-                ))
+                      <time>{formatScheduledTime(run.startedAtUnixMs, i18n.resolvedLanguage)}</time>
+                      {run.status === "unknown" || run.status === "cleanup_pending" ? (
+                        <span className="scheduled-task-run__error">
+                          {t(
+                            run.status === "unknown"
+                              ? "scheduledTasks.unknownHint"
+                              : "scheduledTasks.cleanupHint",
+                          )}
+                        </span>
+                      ) : null}
+                      {run.taskId === null ? (
+                        <span className="scheduled-task-run__error">{run.error}</span>
+                      ) : (
+                        <Button
+                          aria-label={run.taskId}
+                          disabled={props.openingRun}
+                          onClick={() => {
+                            if (props.task !== undefined && run.taskId !== null) {
+                              props.onOpenRun(props.task.projectId, run.taskId);
+                            }
+                          }}
+                          size="icon-sm"
+                          variant="ghost"
+                        >
+                          <ExternalLink aria-hidden="true" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </>

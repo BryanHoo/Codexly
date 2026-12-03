@@ -212,13 +212,13 @@ function LegacyScheduledTaskEditor(props: EditorProps) {
         <>
           <div className="scheduled-task-runs">
             <h3><History aria-hidden="true" />{t("scheduledTasks.lastRun")}<span>{props.task.runs.length}</span></h3>
-            {props.task.runs.length === 0 ? <p>{t("scheduledTasks.noRuns")}</p> : props.task.runs.toReversed().map((run) => (
+            {props.task.runs.length === 0 ? <p>{t("scheduledTasks.noRuns")}</p> : <div className="scheduled-task-runs__list">{props.task.runs.toReversed().map((run) => (
               <div className="scheduled-task-run" data-status={run.status} key={run.id}>
-                <span>{t(`scheduledTasks.${run.status}`)}</span>
+                <span className="scheduled-task-run__status">{t(`scheduledTasks.${run.status}`)}</span>
                 <time>{formatScheduledTime(run.startedAtUnixMs, i18n.resolvedLanguage)}</time>
                 {run.taskId === null ? <span className="scheduled-task-run__error">{run.error}</span> : <Button aria-label={run.taskId} disabled={props.openingRun} onClick={() => props.onOpenRun(props.task!.projectId, run.taskId!)} size="icon-sm" variant="ghost"><ExternalLink aria-hidden="true" /></Button>}
               </div>
-            ))}
+            ))}</div>}
           </div>
         </>
       )}

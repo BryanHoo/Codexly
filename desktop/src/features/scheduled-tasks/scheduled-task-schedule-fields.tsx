@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { lazy, memo, Suspense, useMemo, useState } from "react";
 import "../../i18n/scheduled-recurrence.js";
 import { useTranslation } from "../../i18n/i18n.js";
@@ -68,7 +69,7 @@ export const ScheduledTaskScheduleFields = memo(function ScheduledTaskScheduleFi
       <label><span>{t("scheduledTasks.timeOfDay")}</span><Input step={60} type="time" value={schedule.time}
         onChange={(event) => patch({ time: event.currentTarget.value })} /></label>
       {schedule.preset !== "custom" ? <button className="scheduled-task-range-toggle" type="button" aria-expanded={rangeExpanded}
-        onClick={() => setRangeExpanded(!rangeExpanded)}>{t("scheduledTasks.rangeSettings")}</button> : null}
+        onClick={() => setRangeExpanded(!rangeExpanded)}>{t("scheduledTasks.rangeSettings")}<ChevronDown aria-hidden="true" /></button> : null}
       {schedule.preset === "custom" || rangeExpanded ? <>
       <ScheduleDateField label={t("scheduledTasks.startDate")} value={schedule.startDate} onChange={(startDate) => patch({ startDate })} />
       <label><span>{t("scheduledTasks.end")}</span><select value={schedule.endMode}

@@ -67,6 +67,7 @@
       "default": "./src/agent/code-token-cache.ts"
     },
     "./core/document-workspace.css": "./src/core/document-workspace.css",
+    "./core/scheduled-tasks.css": "./src/core/scheduled-tasks.css",
     "./agent/*": {
       "types": "./src/agent/*.tsx",
       "default": "./src/agent/*.tsx"

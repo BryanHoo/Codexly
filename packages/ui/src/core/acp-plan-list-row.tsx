@@ -6,6 +6,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./dropdown-menu.js";
 import type { PlanLabels } from "./acp-plan-contract.js";
@@ -72,11 +73,12 @@ export function AcpPlanListRow({
             <Ellipsis aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="scheduled-task-menu">
+        <DropdownMenuContent align="end" sideOffset={4} className="scheduled-task-menu">
           <DropdownMenuItem onSelect={onHistory}>
             <History aria-hidden="true" />
             {labels.history}
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem className="text-danger" onSelect={onRemove}>
             <Trash2 aria-hidden="true" />
             {labels.remove}

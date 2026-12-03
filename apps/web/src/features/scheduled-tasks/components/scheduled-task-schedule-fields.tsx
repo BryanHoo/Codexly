@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { lazy, memo, Suspense, useMemo, useState } from "react";
 import "../../../i18n/scheduled-recurrence.js";
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -192,6 +193,7 @@ export const ScheduledTaskScheduleFields = memo(function ScheduledTaskScheduleFi
               }}
             >
               {t("scheduledTasks.rangeSettings")}
+              <ChevronDown aria-hidden="true" />
             </button>
           ) : null}
           {schedule.preset === "custom" || rangeExpanded ? (

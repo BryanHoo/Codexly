@@ -163,3 +163,52 @@ for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
   await screen.unmount();
  });
 }
+
+it("搜索支持行内清空与 Escape 重置，双栏头部对齐且明暗主题和窄屏布局完整",async()=>{
+ const h=fixture();
+ const future=Date.now()+86_400_000;
+ const defA={name:"每日代码巡检",projectId:"p",engine:"claude",values:{flag:false},enabled:true,prompt:{type:"prompt",text:"检查最近 24 小时的代码提交并生成风险摘要。",skills:[],attachments:[]},schedule:{type:"rrule",rrule:"RRULE:FREQ=WEEKLY;WKST=MO;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=30;BYSECOND=0",startAtUnixMs:future}};
+ const defB={...defA,name:"依赖安全审计",enabled:false,schedule:{type:"once",atUnixMs:future}};
+ const viewA={source:"web",scheduleId:"plan-a",revision:2,definition:defA,state:{revision:4,definitionRevision:2,nextRunAt:future},canEdit:true,resources:[]};
+ h.client.listAcpPlans.mockResolvedValue({data:[{...viewA,...defA,nextRunAt:future,stateRevision:4,scheduledRevision:2},{...viewA,scheduleId:"plan-b",...defB,nextRunAt:null,stateRevision:1,scheduledRevision:1}],nextCursor:null} as never);
+ h.client.readAcpPlan.mockResolvedValue(viewA as never);
+ h.client.previewScheduledTask.mockResolvedValue({dates:[future,future+86_400_000,future+172_800_000,future+259_200_000]});
+ h.client.readAcpPlanHistory.mockResolvedValue({projectId:"p",data:[{runId:"r1",status:"started",taskId:"t1",claimedAt:Date.now()-3600_000,definitionRevision:2,error:null},{runId:"r2",status:"failed",taskId:null,claimedAt:Date.now()-7200_000,definitionRevision:1,error:"网络连接超时，请检查代理配置"}]} as never);
+ const screen=await render(<div style={{display:"flex",height:"100vh",width:"100vw"}}><QueryClientProvider client={new QueryClient()}><ComposerProviders><Native {...{context:h.context,projectId:"p",temporary:false} as never}/></ComposerProviders></QueryClientProvider></div>);
+ try{
+  await page.viewport(1280,860);
+  document.documentElement.dataset["theme"]="light";
+  document.documentElement.style.colorScheme="light";
+  const search=screen.getByRole("searchbox",{name:"搜索定时任务",exact:true});
+  await search.fill("审计");
+  await expect.element(screen.getByRole("button",{name:"依赖安全审计",exact:true})).toBeVisible();
+  await expect.element(screen.getByRole("button",{name:"每日代码巡检",exact:true})).not.toBeInTheDocument();
+  await screen.getByRole("button",{name:"清空搜索",exact:true}).click();
+  await expect.element(search).toHaveValue("");
+  await expect.element(screen.getByRole("button",{name:"每日代码巡检",exact:true})).toBeVisible();
+  await search.fill("巡检");
+  search.element().dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+  await expect.element(search).toHaveValue("");
+  await screen.getByRole("button",{name:"每日代码巡检",exact:true}).click();
+  await expect.element(screen.getByRole("textbox",{name:"计划名称",exact:true})).toHaveValue("每日代码巡检");
+  await expect.element(screen.getByText("已启动",{exact:true})).toBeVisible();
+  await expect.element(screen.getByText("启动失败",{exact:true})).toBeVisible();
+  const listHeader=document.querySelector<HTMLElement>(".scheduled-task-list__header")!.getBoundingClientRect();
+  const editorToolbar=document.querySelector<HTMLElement>(".scheduled-task-editor__toolbar")!.getBoundingClientRect();
+  expect(Math.round(listHeader.height)).toBe(56);
+  expect(Math.round(editorToolbar.height)).toBe(56);
+  await screen.getByRole("combobox",{name:"重复规则",exact:true}).selectOptions("once");
+  await screen.getByRole("textbox",{name:"触发时间",exact:true}).click();
+  await expect.element(screen.getByRole("dialog")).toBeVisible();
+  const toolbarZ=Number(getComputedStyle(document.querySelector<HTMLElement>(".scheduled-task-editor__toolbar")!).zIndex)||0;
+  const popperZ=Number(getComputedStyle(document.querySelector<HTMLElement>(".react-datepicker-popper")!).zIndex)||0;
+  expect(popperZ).toBeGreaterThan(toolbarZ);
+  await page.viewport(390,844);
+  const editorEl=document.querySelector<HTMLElement>(".scheduled-task-editor")!;
+  await expect.poll(()=>editorEl.scrollWidth-editorEl.clientWidth).toBeLessThanOrEqual(1);
+ } finally {
+  document.documentElement.dataset["theme"]="light";
+  document.documentElement.style.colorScheme="light";
+  await screen.unmount();
+ }
+});

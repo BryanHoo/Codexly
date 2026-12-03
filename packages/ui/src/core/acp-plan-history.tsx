@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AcpPlanHistory as History } from "@codexly/protocol/acp-plan-api";
 import type { AcpPlanUiClient, PlanLabels } from "./acp-plan-contract.js";
 import { Button } from "./button.js";
-import { History as HistoryIcon } from "lucide-react";
+import { ExternalLink, History as HistoryIcon, RefreshCw } from "lucide-react";
 export type OpenAcpPlanTask = (
   projectId: string,
   taskId: string,
@@ -108,56 +108,71 @@ export function AcpPlanHistory({
         void load();
       }}
     >
+      <RefreshCw className={loading ? "animate-spin" : undefined} aria-hidden="true" />
       {l.refreshHistory}
     </Button>
   );
   const content = (
     <div className="scheduled-task-runs">
-      <h3>
-        <HistoryIcon aria-hidden="true" />
-        {l.history}
-        {history ? <span>{history.data.length}</span> : null}
-      </h3>
-      {onClose ? null : refresh}
-      {loading ? <p role="status">{l.loading}</p> : null}
+      <div className="scheduled-task-runs__header">
+        <h3>
+          <HistoryIcon aria-hidden="true" />
+          {l.history}
+          {history ? <span>{history.data.length}</span> : null}
+        </h3>
+        {onClose ? null : refresh}
+      </div>
+      {loading ? (
+        <p role="status" className="scheduled-task-banner">
+          {l.loading}
+        </p>
+      ) : null}
       {error ? (
-        <p role="alert" className="break-words text-destructive">
+        <p role="alert" className="scheduled-task-banner scheduled-task-banner--danger break-words">
           {error}
         </p>
       ) : null}
       {history && !history.data.length ? <p>{l.noRuns}</p> : null}
-      <ol>
-        {history?.data.map((run) => (
-          <li key={run.runId} className="scheduled-task-run acp-plan-run" data-status={run.status}>
-            <span className="font-medium">{l[run.status]}</span>
-            <time className="min-w-0 break-words text-caption">
-              {new Date(run.claimedAt).toLocaleString(language)} · {l.definitionRevision}{" "}
-              {run.definitionRevision}
-            </time>
-            {run.taskId ? (
-              <Button
-                variant="ghost"
-                disabled={opening}
-                onClick={() => {
-                  if (run.taskId) void open(run.taskId);
-                }}
-              >
-                {l.openTask}
-              </Button>
-            ) : null}
-            {run.error ? (
-              <p className="acp-plan-run-error whitespace-pre-wrap break-words">{run.error}</p>
-            ) : null}
-          </li>
-        ))}
-      </ol>
+      {history && history.data.length > 0 ? (
+        <ol className="scheduled-task-runs__list">
+          {history.data.map((run) => (
+            <li
+              key={run.runId}
+              className="scheduled-task-run acp-plan-run"
+              data-status={run.status}
+            >
+              <span className="scheduled-task-run__status">{l[run.status]}</span>
+              <time className="min-w-0 break-words text-caption">
+                {new Date(run.claimedAt).toLocaleString(language)} · {l.definitionRevision}{" "}
+                {run.definitionRevision}
+              </time>
+              {run.taskId ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={opening}
+                  onClick={() => {
+                    if (run.taskId) void open(run.taskId);
+                  }}
+                >
+                  <ExternalLink aria-hidden="true" />
+                  {l.openTask}
+                </Button>
+              ) : null}
+              {run.error ? (
+                <p className="acp-plan-run-error whitespace-pre-wrap break-words">{run.error}</p>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : null}
     </div>
   );
   if (!onClose) return content;
   return (
     <section className="scheduled-task-editor" aria-label={l.history}>
       <div className="scheduled-task-editor__toolbar">
-        <h2 className="min-w-0 break-words text-body-small font-semibold">{name}</h2>
+        <h2 className="scheduled-task-editor__title">{name}</h2>
         <div className="scheduled-task-editor__actions">
           {refresh}
           <Button size="sm" variant="outline" onClick={onClose}>

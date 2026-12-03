@@ -1,0 +1,1168 @@
+@import "./scheduled-task-calendar.css";
+
+/* 定时任务双栏工作区共享样式：统一 Web 与桌面端的表面层级、对齐节律和交互反馈，按需随定时任务路由加载。 */
+.scheduled-tasks {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: clamp(276px, 28%, 360px) minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--ui-color-content);
+}
+
+.scheduled-task-editor,
+.scheduled-task-list {
+  min-width: 0;
+}
+
+/* 左侧任务列表栏：使用柔和低饱和侧栏表面与 1px 发丝线分隔，与右栏编辑区拉开主次。 */
+.scheduled-task-list {
+  display: grid;
+  min-height: 0;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  border-right: 1px solid var(--ui-color-separator);
+  background: color-mix(in srgb, var(--ui-color-control) 42%, var(--ui-color-sidebar));
+}
+
+/* 左右顶栏统一 56px 视觉高度，避免双栏顶部错位。 */
+.scheduled-task-list__header {
+  display: flex;
+  height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  gap: 10px;
+}
+
+.scheduled-task-list__header > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.scheduled-task-list__header h2 {
+  color: var(--ui-color-text);
+  font-size: var(--ui-font-size-body-small);
+  font-weight: var(--ui-font-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.scheduled-task-list__header span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-color-control);
+  color: var(--ui-color-text-subtle);
+  font-size: 11px;
+  font-weight: var(--ui-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 状态分段筛选：沿用设置页分段控件层级，选中态在暗色主题使用 raised 表面确保清晰对比。 */
+.scheduled-task-filters {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  margin: 0 16px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 9px;
+  background: var(--ui-color-control);
+}
+
+.scheduled-task-filters button {
+  flex: 1;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
+  font-weight: var(--ui-font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-filters button:hover:not([aria-pressed="true"]) {
+  color: var(--ui-color-text);
+}
+
+.scheduled-task-filters button[aria-pressed="true"] {
+  color: var(--ui-color-text);
+  background: var(--ui-color-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-color-separator),
+    var(--ui-shadow-control);
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.scheduled-task-filters button:focus-visible,
+.scheduled-task-row__content:focus-visible {
+  outline: 2px solid var(--ui-color-accent);
+  outline-offset: -2px;
+}
+
+/* 列表搜索框：带悬停描边、聚焦光环与行内清空按钮，隐藏浏览器原生重复清空图标。 */
+.scheduled-task-search {
+  position: relative;
+  margin: 10px 16px 12px;
+}
+
+.scheduled-task-search > svg {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  color: var(--ui-color-text-subtle);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.scheduled-task-search input {
+  height: 34px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 9px;
+  padding-left: 30px;
+  padding-right: 30px;
+  background: var(--ui-color-panel);
+  box-shadow: var(--ui-shadow-control);
+  font-size: var(--ui-font-size-label);
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard),
+    background-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-search input:hover {
+  border-color: var(--ui-color-separator-strong);
+}
+
+.scheduled-task-search input:focus-visible {
+  border-color: var(--ui-color-accent);
+  background: var(--ui-color-content);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+.scheduled-task-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.scheduled-task-search__clear {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--ui-color-text-subtle);
+  transform: translateY(-50%);
+  cursor: pointer;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-search__clear:hover {
+  background: var(--ui-color-control-hover);
+  color: var(--ui-color-text);
+}
+
+.scheduled-task-search__clear svg {
+  width: 13px;
+  height: 13px;
+}
+
+.scheduled-task-list__items {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 10px 14px;
+  scrollbar-gutter: stable;
+}
+
+.scheduled-task-list__empty,
+.scheduled-task-welcome {
+  display: grid;
+  min-height: 180px;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--ui-color-text-subtle);
+  font-size: var(--ui-font-size-body-small);
+  text-align: center;
+}
+
+.scheduled-task-list__empty {
+  padding: 24px 16px;
+}
+
+.scheduled-task-list__empty svg {
+  width: 22px;
+  height: 22px;
+  margin: auto;
+  opacity: 0.65;
+}
+
+/* 左侧任务卡片：紧凑清晰的 3 行信息层次，激活态使用浮起卡片与左侧圆角主题指示条。 */
+.scheduled-task-row {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: 74px;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  margin-bottom: 4px;
+  color: var(--ui-color-text);
+  text-align: left;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-row:hover {
+  background: var(--ui-color-control-hover);
+}
+
+.scheduled-task-row[data-active="true"] {
+  border-color: var(--ui-color-separator-strong);
+  background: var(--ui-color-raised);
+  box-shadow: var(--ui-shadow-control);
+}
+
+.scheduled-task-row[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 2px;
+  top: 10px;
+  bottom: 10px;
+  width: 2.5px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-color-accent);
+  pointer-events: none;
+}
+
+.scheduled-task-row__rail {
+  width: 7px;
+  height: 7px;
+  margin-left: 12px;
+  margin-top: 17px;
+  border-radius: 50%;
+  color: var(--ui-color-task-running);
+  background: currentColor;
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.scheduled-task-row[data-tone="failed"] .scheduled-task-row__rail {
+  color: var(--ui-color-task-failed);
+}
+
+.scheduled-task-row[data-tone="paused"] .scheduled-task-row__rail {
+  color: var(--ui-color-text-subtle);
+  box-shadow: none;
+  opacity: 0.65;
+}
+
+.scheduled-task-row[data-tone="running"] .scheduled-task-row__rail {
+  color: var(--ui-color-warning);
+}
+
+.scheduled-task-row__content {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  gap: 2px;
+  padding: 10px 8px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scheduled-task-row__content strong,
+.scheduled-task-row__content > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scheduled-task-row__content strong {
+  font-size: var(--ui-font-size-body-small);
+  font-weight: var(--ui-font-weight-medium);
+  line-height: 1.38;
+}
+
+.scheduled-task-row[data-active="true"] .scheduled-task-row__content strong {
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.scheduled-task-row__content > span {
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
+  line-height: 1.38;
+}
+
+.scheduled-task-row__time {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  color: var(--ui-color-text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduled-task-row[data-tone="failed"] .scheduled-task-row__time {
+  color: var(--ui-color-danger);
+}
+
+.scheduled-task-row__time svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.scheduled-task-row__menu {
+  align-self: center;
+  margin-right: 8px;
+  opacity: 0;
+  transition: opacity var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-row:hover .scheduled-task-row__menu,
+.scheduled-task-row:focus-within .scheduled-task-row__menu,
+.scheduled-task-row__menu[data-state="open"] {
+  opacity: 1;
+}
+
+/* 保持紧凑菜单宽度（<= 132px），避免列表操作浮层过宽遮挡任务项。 */
+.scheduled-task-menu {
+  min-width: 112px;
+  width: max-content;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 10px;
+  box-shadow: var(--ui-shadow-floating);
+}
+
+.scheduled-task-menu svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 右侧编辑工作区与吸顶工具栏。 */
+.scheduled-task-editor {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0 36px;
+  scrollbar-gutter: stable;
+}
+
+.scheduled-task-editor fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.scheduled-task-editor__toolbar {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  display: flex;
+  min-height: 56px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  border-bottom: 1px solid var(--ui-color-separator);
+  padding: 8px 28px;
+  background: color-mix(in srgb, var(--ui-color-content) 90%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.scheduled-task-editor__title {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ui-color-text);
+  font-size: var(--ui-font-size-body-small);
+  font-weight: var(--ui-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.scheduled-task-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 状态胶囊：以柔和底色与语义圆点清晰呈现启停状态。 */
+.scheduled-task-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-color-control);
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.scheduled-task-status > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-color-text-subtle);
+}
+
+.scheduled-task-status[data-enabled="true"] {
+  border-color: color-mix(in srgb, var(--ui-color-accent) 26%, transparent);
+  background: var(--ui-color-accent-soft);
+  color: var(--ui-color-accent-strong);
+}
+
+.scheduled-task-status[data-enabled="true"] > span {
+  background: var(--ui-color-accent);
+}
+
+.scheduled-task-editor__body {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 24px 28px 0;
+}
+
+/* 只读阻断/错误横幅：统一柔和圆角提示条，不打断表单阅读流。 */
+.scheduled-task-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 10px;
+  background: var(--ui-color-control);
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-label);
+  line-height: 1.55;
+}
+
+.scheduled-task-banner--warning {
+  border-color: color-mix(in srgb, var(--ui-color-warning) 28%, var(--ui-color-separator));
+  background: color-mix(in srgb, var(--ui-color-warning) 10%, var(--ui-color-panel));
+  color: var(--ui-color-text);
+}
+
+.scheduled-task-banner--danger {
+  border-color: color-mix(in srgb, var(--ui-color-danger) 28%, var(--ui-color-separator));
+  background: color-mix(in srgb, var(--ui-color-danger) 9%, var(--ui-color-panel));
+  color: var(--ui-color-danger);
+}
+
+/* 任务标题输入：保留 1px 可见边框契约，搭配面板底色与微阴影凸显标题入口。 */
+.scheduled-task-title {
+  display: block;
+}
+
+.scheduled-task-title input {
+  height: 44px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 10px;
+  padding: 0 14px;
+  background: var(--ui-color-panel);
+  box-shadow: var(--ui-shadow-control);
+  font-size: 16px;
+  font-weight: var(--ui-font-weight-semibold);
+  letter-spacing: -0.01em;
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard),
+    background-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-title input:hover:not(:disabled) {
+  border-color: var(--ui-color-separator-strong);
+}
+
+.scheduled-task-title input::placeholder {
+  color: var(--ui-color-text-subtle);
+  font-size: var(--ui-font-size-body-small);
+  font-weight: normal;
+  opacity: 1;
+}
+
+.scheduled-task-title input:focus-visible {
+  border-color: var(--ui-color-accent);
+  background: var(--ui-color-content);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+.scheduled-task-prompt {
+  padding-top: 20px;
+  border-bottom: 0;
+}
+
+/* 去除复用工作台输入框的外层水平留白与窄宽限制，与标题和配置卡片左右严丝合缝对齐。 */
+.scheduled-task-prompt section {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.scheduled-task-prompt section > div {
+  max-width: none;
+}
+
+.scheduled-task-section {
+  margin-top: 24px;
+}
+
+.scheduled-task-prompt > h3,
+.scheduled-task-section h3,
+.scheduled-task-runs h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
+  font-weight: var(--ui-font-weight-semibold);
+  letter-spacing: 0.01em;
+}
+
+.scheduled-task-section h3 > svg,
+.scheduled-task-runs h3 > svg {
+  width: 14px;
+  height: 14px;
+  opacity: 0.85;
+}
+
+.scheduled-task-section h3 > span,
+.scheduled-task-runs h3 > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-color-control);
+  color: var(--ui-color-text-subtle);
+  font-size: 11px;
+  font-weight: var(--ui-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduled-task-runs__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.scheduled-task-runs__header h3 {
+  margin-bottom: 0;
+}
+
+/* 设置级分组表单卡片：紧凑 50px 行高、发丝分隔线与清晰的右对齐值列。 */
+.scheduled-task-fields {
+  display: grid;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 12px;
+  padding: 0 16px;
+  background: var(--ui-color-panel);
+  box-shadow: var(--ui-shadow-control);
+}
+
+.scheduled-task-fields > label,
+.scheduled-task-field {
+  display: grid;
+  min-width: 0;
+  min-height: 50px;
+  grid-template-columns: minmax(90px, 1fr) minmax(160px, auto);
+  align-items: center;
+  gap: 16px;
+}
+
+.scheduled-task-fields > :not(:first-child) {
+  border-top: 1px solid var(--ui-color-separator);
+}
+
+.scheduled-task-fields > label > span,
+.scheduled-task-field > span {
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-label);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.scheduled-task-fields input,
+.scheduled-task-fields select {
+  width: 100%;
+  height: 34px;
+  text-align: right;
+  text-align-last: right;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-control);
+  padding: 0 10px;
+  color: var(--ui-color-text);
+  background: transparent;
+  font-size: var(--ui-font-size-body-small);
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-fields input:focus-visible,
+.scheduled-task-fields select:focus-visible {
+  border-color: var(--ui-color-accent);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+/* 控件按内容收窄，长项目名限制宽度。 */
+.scheduled-task-fields select {
+  width: auto;
+  max-width: 210px;
+  min-width: 0;
+  justify-self: end;
+  text-overflow: ellipsis;
+}
+
+/* 悬停仅通过光标提示可操作性，保持时间控件透明背景不变以满足交互契约。 */
+.scheduled-task-fields select:not(:disabled),
+.scheduled-task-fields input[type="time"]:not(:disabled) {
+  cursor: pointer;
+}
+
+.scheduled-task-fields input[type="time"] {
+  width: 104px;
+  justify-self: end;
+}
+
+.scheduled-task-fields__wide {
+  grid-column: 1 / -1;
+}
+
+.scheduled-task-info {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-label);
+}
+
+.scheduled-task-info > span:first-child {
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.scheduled-task-info > :last-child {
+  color: var(--ui-color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 重复周期多选矩阵：柔和底色、微缩放按压反馈与主题色高亮选中态。 */
+.scheduled-task-field--choices {
+  padding-block: 12px;
+}
+
+.scheduled-task-choices {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.scheduled-task-month-days {
+  display: grid;
+  grid-template-columns: repeat(7, 32px);
+  justify-content: end;
+  gap: 4px;
+}
+
+.scheduled-task-choices button,
+.scheduled-task-month-days button {
+  min-width: 32px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 7px;
+  background: var(--ui-color-control);
+  font-size: var(--ui-font-size-caption);
+  font-weight: var(--ui-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-color-text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard),
+    transform 80ms var(--ui-ease-standard);
+}
+
+.scheduled-task-choices button:hover:not([aria-pressed="true"]),
+.scheduled-task-month-days button:hover:not([aria-pressed="true"]) {
+  border-color: var(--ui-color-separator-strong);
+  background: var(--ui-color-control-hover);
+  color: var(--ui-color-text);
+}
+
+.scheduled-task-choices button:active,
+.scheduled-task-month-days button:active {
+  transform: scale(0.96);
+}
+
+.scheduled-task-choices button[aria-pressed="true"],
+.scheduled-task-month-days button[aria-pressed="true"] {
+  background: var(--ui-color-accent);
+  color: var(--ui-color-accent-foreground, #ffffff);
+  border-color: var(--ui-color-accent);
+}
+
+.scheduled-task-choices button:focus-visible,
+.scheduled-task-month-days button:focus-visible {
+  outline: 2px solid var(--ui-color-accent);
+  outline-offset: 2px;
+}
+
+.scheduled-task-month-days__last {
+  grid-column: span 4;
+}
+
+.scheduled-task-inline-controls {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+}
+
+.scheduled-task-inline-controls input,
+.scheduled-task-fields input[type="number"] {
+  width: 80px;
+  justify-self: end;
+}
+
+.scheduled-task-hint {
+  padding-block: 10px;
+  color: var(--ui-color-text-subtle);
+  font-size: var(--ui-font-size-caption);
+  line-height: 1.65;
+}
+
+.scheduled-task-range-toggle {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
+  font-weight: var(--ui-font-weight-medium);
+  cursor: pointer;
+  transition: color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-range-toggle:hover {
+  color: var(--ui-color-text);
+}
+
+.scheduled-task-range-toggle svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-range-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.scheduled-task-range-toggle:focus-visible {
+  outline: 2px solid var(--ui-color-accent);
+  outline-offset: -2px;
+}
+
+/* 执行时间预览卡片：圆角轻卡片取代旧左粗边框，保留固定结果区高度以杜绝异步加载跳动。 */
+.scheduled-task-preview {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-color-control) 50%, var(--ui-color-panel));
+  font-size: var(--ui-font-size-label);
+}
+
+.scheduled-task-preview__summary {
+  color: var(--ui-color-text);
+  font-weight: var(--ui-font-weight-medium);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.scheduled-task-preview__meta {
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
+  line-height: 1.65;
+}
+
+.scheduled-task-preview h4 {
+  margin-top: 10px;
+  color: var(--ui-color-text-subtle);
+  font-size: var(--ui-font-size-caption);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.scheduled-task-preview ol {
+  margin-top: 6px;
+  display: grid;
+  gap: 5px;
+  list-style: none;
+  padding: 0;
+  color: var(--ui-color-text);
+  font-size: var(--ui-font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduled-task-preview li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scheduled-task-preview li::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--ui-color-accent) 75%, transparent);
+}
+
+/* 加载、错误和执行列表共用固定空间，防止预览收缩触发滚动锚定和整页跳动。 */
+.scheduled-task-preview__results {
+  height: 7rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.scheduled-task-preview__results[data-expanded="true"] {
+  height: 10rem;
+}
+
+.scheduled-task-preview button {
+  margin-top: 8px;
+  color: var(--ui-color-accent);
+  font-size: var(--ui-font-size-caption);
+  font-weight: var(--ui-font-weight-medium);
+  cursor: pointer;
+}
+
+.scheduled-task-preview button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.scheduled-task-preview button:focus-visible {
+  outline: 2px solid var(--ui-color-accent);
+  outline-offset: 2px;
+}
+
+.scheduled-task-error {
+  margin-top: 8px;
+  color: var(--ui-color-danger);
+  font-size: var(--ui-font-size-label);
+}
+
+.scheduled-task-next-run {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 0 4px;
+  color: var(--ui-color-text-subtle);
+  font-size: var(--ui-font-size-caption);
+}
+
+.scheduled-task-next-run > span {
+  color: var(--ui-color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 历史只读投影的提示词卡片。 */
+.scheduled-task-prompt-card {
+  padding: 14px 16px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 12px;
+  background: var(--ui-color-panel);
+  box-shadow: var(--ui-shadow-control);
+  color: var(--ui-color-text);
+  font-size: var(--ui-font-size-body-small);
+  line-height: 1.65;
+}
+
+.scheduled-task-attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-color-separator);
+}
+
+.scheduled-task-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 7px;
+  background: var(--ui-color-control);
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
+}
+
+/* 运行记录区：统一圆角卡片容器与语义状态微胶囊。 */
+.scheduled-task-runs {
+  padding-top: 26px;
+}
+
+.scheduled-task-runs > p {
+  padding: 20px;
+  border: 1px dashed var(--ui-color-separator-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-color-control) 25%, transparent);
+  color: var(--ui-color-text-subtle);
+  font-size: var(--ui-font-size-body-small);
+  text-align: center;
+}
+
+.scheduled-task-runs__list {
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 12px;
+  background: var(--ui-color-panel);
+  box-shadow: var(--ui-shadow-control);
+  overflow: hidden;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.scheduled-task-run {
+  display: grid;
+  min-height: 48px;
+  grid-template-columns: auto minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 10px 14px;
+  margin: 0;
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-label);
+  transition: background-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-run + .scheduled-task-run {
+  border-top: 1px solid var(--ui-color-separator);
+}
+
+.scheduled-task-run:hover {
+  background: color-mix(in srgb, var(--ui-color-control) 50%, transparent);
+}
+
+.scheduled-task-run > time {
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-color-text-muted);
+}
+
+/* 运行状态微胶囊：按状态赋予柔和语义底色与高对比文字。 */
+.scheduled-task-run__status,
+.scheduled-task-run > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-color-control);
+  color: var(--ui-color-text-muted);
+  font-size: 11px;
+  font-weight: var(--ui-font-weight-medium);
+  white-space: nowrap;
+}
+
+.scheduled-task-run[data-status="started"] > .scheduled-task-run__status,
+.scheduled-task-run[data-status="started"] > span:first-child {
+  background: color-mix(in srgb, var(--ui-color-task-completed) 14%, transparent);
+  color: var(--ui-color-task-completed);
+}
+
+.scheduled-task-run[data-status="running"] > .scheduled-task-run__status,
+.scheduled-task-run[data-status="running"] > span:first-child,
+.scheduled-task-run[data-status="claimed"] > .scheduled-task-run__status,
+.scheduled-task-run[data-status="claimed"] > span:first-child {
+  background: color-mix(in srgb, var(--ui-color-warning) 14%, transparent);
+  color: var(--ui-color-warning);
+}
+
+.scheduled-task-run[data-status="unknown"] > .scheduled-task-run__status,
+.scheduled-task-run[data-status="unknown"] > span:first-child,
+.scheduled-task-run[data-status="cleanup_pending"] > .scheduled-task-run__status,
+.scheduled-task-run[data-status="cleanup_pending"] > span:first-child {
+  background: color-mix(in srgb, var(--ui-color-warning) 14%, transparent);
+  color: var(--ui-color-warning);
+}
+
+.scheduled-task-run[data-status="failed"] > .scheduled-task-run__status,
+.scheduled-task-run[data-status="failed"] > span:first-child {
+  background: color-mix(in srgb, var(--ui-color-danger) 12%, transparent);
+  color: var(--ui-color-danger);
+}
+
+.scheduled-task-run__error {
+  color: var(--ui-color-danger);
+  font-size: var(--ui-font-size-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 欢迎空态：柔和图标容器与克制排版层次，去除厚重边框卡片感。 */
+.scheduled-task-welcome {
+  padding: 36px 28px;
+}
+
+.scheduled-task-welcome > svg {
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  color: var(--ui-color-text-muted);
+  background: var(--ui-color-control);
+}
+
+.scheduled-task-welcome h2 {
+  color: var(--ui-color-text);
+  font-size: 18px;
+  font-weight: var(--ui-font-weight-semibold);
+  letter-spacing: -0.015em;
+}
+
+.scheduled-task-welcome p {
+  max-width: 320px;
+  margin: 2px 0 8px;
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-body-small);
+  line-height: 1.65;
+}
+
+.scheduled-task-welcome > span {
+  font-size: var(--ui-font-size-caption);
+}
+
+/* 窄屏切换上下布局，列表和编辑区分别滚动，避免挤压编辑控件。 */
+@media (max-width: 1000px) {
+  .scheduled-tasks {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 32%) minmax(0, 1fr);
+  }
+
+  .scheduled-task-list {
+    max-height: 260px;
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-color-separator);
+  }
+
+  .scheduled-task-list__header {
+    height: 52px;
+  }
+
+  .scheduled-task-editor__toolbar {
+    padding: 8px 16px;
+  }
+
+  .scheduled-task-editor__body {
+    padding: 18px 16px 0;
+  }
+
+  .scheduled-task-fields > label,
+  .scheduled-task-field {
+    grid-template-columns: minmax(70px, 1fr) minmax(0, 1.5fr);
+    gap: 8px;
+  }
+
+  .scheduled-task-info {
+    flex-wrap: wrap;
+    padding: 10px 0;
+    gap: 8px;
+  }
+
+  .scheduled-task-run {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .scheduled-task-row__menu {
+    opacity: 1;
+  }
+}
+
+/* 小屏多选独占一行，七列日期不会挤出编辑面板。 */
+@media (max-width: 600px) {
+  .scheduled-task-fields .scheduled-task-field--choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scheduled-task-choices {
+    justify-content: flex-start;
+  }
+
+  .scheduled-task-month-days {
+    grid-template-columns: repeat(7, minmax(24px, 32px));
+    justify-content: start;
+  }
+}
+
+@media (hover: none) {
+  .scheduled-task-row__menu {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scheduled-task-filters button,
+  .scheduled-task-search input,
+  .scheduled-task-search__clear,
+  .scheduled-task-row,
+  .scheduled-task-row__menu,
+  .scheduled-task-title input,
+  .scheduled-task-fields input,
+  .scheduled-task-fields select,
+  .scheduled-task-choices button,
+  .scheduled-task-month-days button,
+  .scheduled-task-range-toggle,
+  .scheduled-task-range-toggle svg,
+  .scheduled-task-run,
+  .scheduled-task-calendar .react-datepicker__day,
+  .scheduled-task-date-time-picker__calendar .react-datepicker__day {
+    transition: none;
+  }
+}

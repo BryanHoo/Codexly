@@ -1,0 +1,366 @@
+/* 定时任务日期时间选择器共享样式：统一 Web 与桌面端日历浮层明暗层级、间距与交互反馈。 */
+.scheduled-task-date-time-field {
+  width: min(100%, 240px);
+  justify-self: end;
+  min-width: 0;
+  height: 34px;
+}
+
+.scheduled-task-date-picker,
+.scheduled-task-date-picker .react-datepicker__input-container,
+.scheduled-task-date-time-picker,
+.scheduled-task-date-time-picker .react-datepicker__input-container {
+  display: block;
+  width: 100%;
+  height: 34px;
+}
+
+/* 日历图标固定贴齐右侧 10px，避免与右对齐的日期文本重叠。 */
+.scheduled-task-date-picker .react-datepicker__input-container .react-datepicker__calendar-icon,
+.scheduled-task-date-time-picker
+  .react-datepicker__input-container
+  .react-datepicker__calendar-icon {
+  top: 50%;
+  right: 10px;
+  left: auto;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  color: var(--ui-color-text-subtle);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-date-picker:hover .react-datepicker__calendar-icon,
+.scheduled-task-date-time-picker:hover .react-datepicker__calendar-icon {
+  color: var(--ui-color-text-muted);
+}
+
+.scheduled-task-date-picker .react-datepicker__view-calendar-icon input,
+.scheduled-task-date-time-picker .react-datepicker__view-calendar-icon input {
+  text-align: right;
+  text-align-last: right;
+  padding-right: 38px;
+  padding-left: 10px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* 提高选择器优先级，确保按需加载 react-datepicker.css 后弹层仍位于吸顶工具栏之上。 */
+.react-datepicker-popper.scheduled-task-calendar-popper,
+.react-datepicker-popper.scheduled-task-date-time-picker__popper {
+  z-index: 40;
+  padding-top: 6px;
+}
+
+/* 日历弹层采用最高浮层表面色，避免暗色主题下页头比主体更暗的层级倒置。 */
+.react-datepicker.scheduled-task-calendar,
+.react-datepicker.scheduled-task-date-time-picker__calendar {
+  width: 292px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 12px;
+  color: var(--ui-color-text);
+  background: var(--ui-color-dialog);
+  box-shadow: var(--ui-shadow-panel);
+  font-family: inherit;
+  font-size: var(--ui-font-size-label);
+  overflow: hidden;
+}
+
+.scheduled-task-calendar .react-datepicker__header,
+.scheduled-task-date-time-picker__calendar .react-datepicker__header {
+  border-radius: 0;
+  border-bottom: 1px solid var(--ui-color-separator);
+  padding: 12px 12px 10px;
+  background: transparent;
+}
+
+.scheduled-task-calendar .react-datepicker__current-month,
+.scheduled-task-calendar .react-datepicker__day-name,
+.scheduled-task-calendar .react-datepicker__day,
+.scheduled-task-calendar .react-datepicker__month-text,
+.scheduled-task-date-time-picker__calendar .react-datepicker__current-month,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day-name,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day,
+.scheduled-task-date-time-picker__calendar .react-datepicker__month-text {
+  color: var(--ui-color-text);
+}
+
+.scheduled-task-calendar .react-datepicker__current-month,
+.scheduled-task-date-time-picker__calendar .react-datepicker__current-month {
+  height: 24px;
+  font-size: var(--ui-font-size-body-small);
+  font-weight: var(--ui-font-weight-semibold);
+  line-height: 24px;
+  letter-spacing: -0.01em;
+}
+
+.scheduled-task-calendar .react-datepicker__header__dropdown,
+.scheduled-task-date-time-picker__calendar .react-datepicker__header__dropdown {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.scheduled-task-calendar .react-datepicker__month-dropdown-container--select,
+.scheduled-task-calendar .react-datepicker__year-dropdown-container--select,
+.scheduled-task-date-time-picker__calendar .react-datepicker__month-dropdown-container--select,
+.scheduled-task-date-time-picker__calendar .react-datepicker__year-dropdown-container--select {
+  margin: 0;
+}
+
+.scheduled-task-calendar .react-datepicker__month-select,
+.scheduled-task-calendar .react-datepicker__year-select,
+.scheduled-task-date-time-picker__calendar .react-datepicker__month-select,
+.scheduled-task-date-time-picker__calendar .react-datepicker__year-select {
+  height: 28px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 7px;
+  padding: 0 8px;
+  color: var(--ui-color-text);
+  background: var(--ui-color-control);
+  font: inherit;
+  font-weight: var(--ui-font-weight-medium);
+  cursor: pointer;
+  outline: none;
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    background-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-calendar .react-datepicker__month-select:hover,
+.scheduled-task-calendar .react-datepicker__year-select:hover,
+.scheduled-task-date-time-picker__calendar .react-datepicker__month-select:hover,
+.scheduled-task-date-time-picker__calendar .react-datepicker__year-select:hover {
+  border-color: var(--ui-color-separator-strong);
+  background: var(--ui-color-control-hover);
+}
+
+.scheduled-task-calendar .react-datepicker__month-select:focus-visible,
+.scheduled-task-calendar .react-datepicker__year-select:focus-visible,
+.scheduled-task-date-time-picker__calendar .react-datepicker__month-select:focus-visible,
+.scheduled-task-date-time-picker__calendar .react-datepicker__year-select:focus-visible {
+  border-color: var(--ui-color-accent);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+.scheduled-task-calendar .react-datepicker__month-container,
+.scheduled-task-date-time-picker__calendar .react-datepicker__month-container {
+  float: none;
+  width: 100%;
+}
+
+.scheduled-task-calendar .react-datepicker__month,
+.scheduled-task-date-time-picker__calendar .react-datepicker__month {
+  margin: 8px 12px 10px;
+}
+
+.scheduled-task-calendar .react-datepicker__day-names,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day-names {
+  margin-top: 8px;
+}
+
+.scheduled-task-calendar .react-datepicker__day-name,
+.scheduled-task-calendar .react-datepicker__day,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day-name,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day {
+  width: 34px;
+  height: 32px;
+  border-radius: 7px;
+  margin: 1px;
+  line-height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduled-task-calendar .react-datepicker__day,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day {
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-standard),
+    color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-calendar .react-datepicker__day-name,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day-name {
+  color: var(--ui-color-text-subtle);
+  font-size: var(--ui-font-size-caption);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.scheduled-task-calendar .react-datepicker__day:hover,
+.scheduled-task-calendar .react-datepicker__month-text:hover,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day:hover,
+.scheduled-task-date-time-picker__calendar .react-datepicker__month-text:hover {
+  background: var(--ui-color-control-hover) !important;
+}
+
+/* 选中日期在悬停时保持一致的主题色背景，避免视觉闪烁并满足交互测试契约。 */
+.scheduled-task-calendar .react-datepicker__day--selected,
+.scheduled-task-calendar .react-datepicker__day--selected:hover,
+.scheduled-task-calendar .react-datepicker__day--keyboard-selected,
+.scheduled-task-calendar .react-datepicker__day--keyboard-selected:hover,
+.scheduled-task-calendar .react-datepicker__month-text--selected,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day--selected,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day--selected:hover,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day--keyboard-selected,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day--keyboard-selected:hover,
+.scheduled-task-date-time-picker__calendar .react-datepicker__month-text--selected {
+  color: #ffffff !important;
+  background: var(--ui-color-accent) !important;
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.scheduled-task-calendar .react-datepicker__day--today:not(.react-datepicker__day--selected),
+.scheduled-task-date-time-picker__calendar
+  .react-datepicker__day--today:not(.react-datepicker__day--selected) {
+  color: var(--ui-color-accent-strong);
+  background: var(--ui-color-accent-soft);
+  font-weight: var(--ui-font-weight-semibold);
+}
+
+.scheduled-task-calendar .react-datepicker__day--outside-month,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day--outside-month {
+  color: var(--ui-color-text-subtle);
+  opacity: 0.48;
+}
+
+.scheduled-task-calendar .react-datepicker__day--disabled,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day--disabled {
+  color: var(--ui-color-text-subtle);
+  opacity: 0.38;
+}
+
+.scheduled-task-calendar .react-datepicker__day--disabled:hover,
+.scheduled-task-date-time-picker__calendar .react-datepicker__day--disabled:hover {
+  background: transparent !important;
+}
+
+.scheduled-task-calendar .react-datepicker__navigation,
+.scheduled-task-date-time-picker__calendar .react-datepicker__navigation {
+  top: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  transition: background-color var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-calendar .react-datepicker__navigation:hover,
+.scheduled-task-date-time-picker__calendar .react-datepicker__navigation:hover {
+  background: var(--ui-color-control-hover);
+}
+
+.scheduled-task-calendar .react-datepicker__navigation--previous,
+.scheduled-task-date-time-picker__calendar .react-datepicker__navigation--previous {
+  left: 9px;
+}
+
+.scheduled-task-calendar .react-datepicker__navigation--next,
+.scheduled-task-date-time-picker__calendar .react-datepicker__navigation--next {
+  right: 9px;
+}
+
+.scheduled-task-calendar .react-datepicker__navigation-icon::before,
+.scheduled-task-date-time-picker__calendar .react-datepicker__navigation-icon::before {
+  border-color: var(--ui-color-text-muted);
+}
+
+.scheduled-task-calendar .react-datepicker__input-time-container,
+.scheduled-task-date-time-picker__calendar .react-datepicker__input-time-container {
+  display: flex;
+  clear: both;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--ui-color-separator);
+  margin: 0;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--ui-color-control) 55%, transparent);
+}
+
+.scheduled-task-calendar .react-datepicker-time__caption,
+.scheduled-task-calendar .react-datepicker-time__input-container,
+.scheduled-task-date-time-picker__calendar .react-datepicker-time__caption,
+.scheduled-task-date-time-picker__calendar .react-datepicker-time__input-container {
+  float: none;
+  margin: 0;
+}
+
+.scheduled-task-calendar .react-datepicker-time__caption,
+.scheduled-task-date-time-picker__calendar .react-datepicker-time__caption {
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
+  font-weight: var(--ui-font-weight-medium);
+}
+
+.scheduled-task-calendar .react-datepicker-time__input-container,
+.scheduled-task-calendar .react-datepicker-time__input,
+.scheduled-task-date-time-picker__calendar .react-datepicker-time__input-container,
+.scheduled-task-date-time-picker__calendar .react-datepicker-time__input {
+  display: block;
+}
+
+.scheduled-task-calendar
+  .react-datepicker__input-time-container
+  .react-datepicker-time__input-container
+  .react-datepicker-time__input
+  input,
+.scheduled-task-date-time-picker__calendar
+  .react-datepicker__input-time-container
+  .react-datepicker-time__input-container
+  .react-datepicker-time__input
+  input {
+  width: 112px;
+  height: 30px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: 7px;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--ui-color-text);
+  background: var(--ui-color-panel);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  outline: none;
+  /* 继承应用当前主题配色，避免在暗色主题下回退为系统浅色白底输入框。 */
+  color-scheme: inherit;
+  transition:
+    border-color var(--ui-motion-fast) var(--ui-ease-standard),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+}
+
+.scheduled-task-calendar
+  .react-datepicker__input-time-container
+  .react-datepicker-time__input-container
+  .react-datepicker-time__input
+  input:focus,
+.scheduled-task-date-time-picker__calendar
+  .react-datepicker__input-time-container
+  .react-datepicker-time__input-container
+  .react-datepicker-time__input
+  input:focus {
+  border-color: var(--ui-color-accent);
+  box-shadow: var(--ui-shadow-focus);
+}
+
+/* 原生时间控件在 WebKit 中有独立内部盒，显式右对齐以保持各行数值对齐。 */
+.scheduled-task-fields input::-webkit-date-and-time-value,
+.scheduled-task-calendar input::-webkit-date-and-time-value,
+.scheduled-task-date-time-picker__calendar input::-webkit-date-and-time-value {
+  text-align: right;
+}
+
+.scheduled-task-fields input::-webkit-datetime-edit,
+.scheduled-task-calendar input::-webkit-datetime-edit,
+.scheduled-task-date-time-picker__calendar input::-webkit-datetime-edit {
+  display: block;
+  flex: 1;
+  text-align: right;
+}
+
+.scheduled-task-fields input::-webkit-datetime-edit-fields-wrapper,
+.scheduled-task-calendar input::-webkit-datetime-edit-fields-wrapper,
+.scheduled-task-date-time-picker__calendar input::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
+  text-align: right;
+}

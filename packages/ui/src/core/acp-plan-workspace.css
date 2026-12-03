@@ -1,7 +1,7 @@
-/* 复用历史定时任务的列表、编辑器和主题样式，补齐 ACP 表单和运行记录的布局。 */
+/* 复用共享定时任务样式，补齐 ACP 私有计划工作区的底部操作栏、运行记录与窄屏高度比例。 */
 .scheduled-tasks.acp-plan-workspace {
   min-width: 0;
-  grid-template-columns: clamp(280px, 29%, 380px) minmax(0, 1fr);
+  grid-template-columns: clamp(276px, 28%, 360px) minmax(0, 1fr);
 }
 
 .acp-plan-workspace .scheduled-task-list {
@@ -11,25 +11,32 @@
 .acp-plan-list-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 4px;
-  padding: 4px 12px;
+  padding: 8px 10px;
   border-top: 1px solid var(--ui-color-separator);
+  background: color-mix(in srgb, var(--ui-color-control) 28%, transparent);
+}
+
+.acp-plan-list-actions button {
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
+}
+
+.acp-plan-list-actions button:hover:not(:disabled) {
+  color: var(--ui-color-text);
+}
+
+.acp-plan-list-more {
+  width: 100%;
+  margin-top: 4px;
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-font-size-caption);
 }
 
 .acp-plan-workspace .scheduled-task-editor {
   min-width: 0;
-}
-
-.acp-plan-workspace .scheduled-task-editor__toolbar {
-  height: auto;
-  min-height: 64px;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-block: 8px;
-}
-
-.acp-plan-workspace .scheduled-task-editor__actions {
-  flex-wrap: wrap;
 }
 
 .acp-plan-workspace .acp-plan-fields > label {
@@ -41,13 +48,19 @@
 }
 
 .acp-plan-workspace .acp-plan-run {
-  grid-template-columns: minmax(68px, auto) minmax(0, 1fr) auto;
-  padding-block: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 10px 14px;
 }
 
+/* 独立运行记录错误块：全宽柔和警示背景，便于阅读长报错信息。 */
 .acp-plan-run-error {
   grid-column: 1 / -1;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ui-color-danger) 8%, transparent);
   color: var(--ui-color-danger);
+  font-size: var(--ui-font-size-caption);
+  line-height: 1.55;
 }
 
 .acp-plan-legacy {
@@ -72,7 +85,7 @@
   }
 
   .acp-plan-workspace .scheduled-task-list__header {
-    height: 56px;
+    height: 52px;
   }
 
   .acp-plan-workspace .scheduled-task-editor__toolbar {

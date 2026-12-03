@@ -9,7 +9,7 @@ import {
   type ComponentProps,
 } from "react";
 import { TEMPORARY_TASK_SCOPE_ID, type ScheduledTaskSchedule } from "@codexly/protocol";
-import { CalendarClock, Play, Save, SlidersHorizontal } from "lucide-react";
+import { CalendarClock, Play, RotateCw, Save, SlidersHorizontal } from "lucide-react";
 import type { AcpPlanView, RunAcpPlan } from "@codexly/protocol/acp-plan-api";
 import { AcpPlanEditorSession } from "@codexly/frontend-core/acp-plan-editor";
 import { Button } from "./button.js";
@@ -314,6 +314,7 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
                   else void reload();
                 }}
               >
+                <RotateCw aria-hidden="true" />
                 {l.reload}
               </Button>
             ) : null}
@@ -333,7 +334,11 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
           </div>
         </div>
         <div className="scheduled-task-editor__body">
-          {blocked ? <p role="status">{l.blocked}</p> : null}
+          {blocked ? (
+            <p role="status" className="scheduled-task-banner scheduled-task-banner--warning">
+              {l.blocked}
+            </p>
+          ) : null}
           <label className="scheduled-task-title">
             <Input
               aria-label={l.name}
@@ -422,7 +427,11 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
                   if (value) patch({ schedule: value });
                 }}
               />
-              {!validSchedule ? <p role="alert">{l.invalidSchedule}</p> : null}
+              {!validSchedule ? (
+                <p role="alert" className="scheduled-task-error">
+                  {l.invalidSchedule}
+                </p>
+              ) : null}
             </section>
           </fieldset>
           {props.runHistory}
