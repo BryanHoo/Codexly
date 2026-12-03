@@ -16,8 +16,6 @@ pub enum AppError {
     #[error("Scheduled task configuration changed; reload before saving")]
     ScheduledTaskConfigConflict,
     #[error("{0}")]
-    Claude(String),
-    #[error("{0}")]
     Acp(String),
     #[error(transparent)]
     LocalCatalog(#[from] crate::infrastructure::local_catalog::CatalogError),
@@ -82,7 +80,6 @@ impl Serialize for AppError {
             Self::AcpModelUnavailable => Some(("ACP_MODEL_UNAVAILABLE", self.to_string())),
             Self::ScheduledTaskConfigConflict => Some(("IDEMPOTENCY_CONFLICT", self.to_string())),
             Self::Acp(message) => Some(("ACP_REQUEST_FAILED", message.clone())),
-            Self::Claude(message) => Some(("CLAUDE_ERROR", message.clone())),
             Self::GoalInput(error) => Some((error.code(), error.to_string())),
             Self::QueueRecoveryCapacityExceeded => {
                 Some(("IDEMPOTENCY_CAPACITY_EXCEEDED", self.to_string()))

@@ -9,8 +9,62 @@ import {
   SettingsField,
   SettingsSelect,
 } from "../../src/features/settings/components/global-settings-fields.js";
-import type { AcpDefaults, AgentEngine } from "@codexly/protocol";
+import type { AcpAgentCatalogPage, AcpDefaults, AgentEngine } from "@codexly/protocol";
 import "../../src/shared/styles/globals.css";
+
+it("添加 Agent 时 Claude 图标在明暗主题下跟随名称颜色", async () => {
+  const catalog: AcpAgentCatalogPage = {
+    agents: [
+      {
+        engine: "codex",
+        name: "Codex",
+        description: "",
+        installed: true,
+        enabled: true,
+        detected: true,
+        environmentKeys: [],
+      },
+      {
+        engine: "claude",
+        name: "Claude Agent",
+        description: "",
+        installed: false,
+        enabled: false,
+        detected: false,
+        environmentKeys: [],
+      },
+    ],
+  };
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AcpSettingsPanel
+        client={{
+          getAcpAgentCatalog: async () => catalog,
+          installAcpAgent: vi.fn(),
+          configureAcpAgent: vi.fn(),
+          getAcpDefaults: vi.fn(),
+          setAcpDefaultConfig: vi.fn(),
+        }}
+        language="zh-CN"
+        Field={SettingsField}
+        Select={SettingsSelect}
+      />
+    </QueryClientProvider>,
+  );
+  await screen.getByRole("button", { name: "添加 Agent", exact: true }).click();
+  const name = page.getByRole("dialog").getByRole("heading", { name: "Claude Agent" });
+  await expect.element(name).toBeVisible();
+  const icon = name.element().querySelector("svg path")!;
+  try {
+    // 弹窗挂载在 Portal 中，由根节点主题决定图标和名称的实际颜色。
+    for (const theme of ["light", "dark"]) {
+      document.documentElement.dataset.theme = theme;
+      expect(getComputedStyle(icon).fill).toBe(getComputedStyle(name.element()).color);
+    }
+  } finally {
+    delete document.documentElement.dataset.theme;
+  }
+});
 
 it("只读取选中 Agent，失焦保存完成后才切换", async () => {
   let complete!: (value: AcpDefaults) => void;

@@ -115,10 +115,11 @@ export function AgentEngineIcon({ engine }: Readonly<{ engine: AgentEngine | und
       </svg>
     );
   }
+  // 品牌图标继承所在控件的前景色，随明暗主题和交互状态一起变化。
   return (
     <svg
       aria-label={label}
-      className={`size-3.5 shrink-0 ${engine === "claude" ? "text-[#c15f3c] dark:text-[#d97757]" : ""}`}
+      className="size-3.5 shrink-0"
       fill="currentColor"
       fillRule="evenodd"
       focusable="false"

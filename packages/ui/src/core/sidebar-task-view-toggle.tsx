@@ -1,5 +1,5 @@
 import { agentEngineName } from "@codexly/protocol";
-import { Clock3, FolderTree, Funnel } from "lucide-react";
+import { FolderTree, Funnel, List } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import {
   readSidebarTaskView,
@@ -18,6 +18,9 @@ import {
 } from "./dropdown-menu.js";
 import type { SidebarTaskEngineFilter } from "./sidebar-task-visibility.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
+
+// 列表、文件树和漏斗的轮廓更接近画布边缘，缩小 SVG 以匹配「＋」的视觉尺寸。
+const sidebarHeaderIconSize = "size-2.75";
 
 export function useSidebarTaskView(storage: Parameters<typeof readSidebarTaskView>[0]) {
   const [view, setView] = useState(() => readSidebarTaskView(storage));
@@ -51,9 +54,9 @@ export function SidebarTaskViewToggle({
           }}
         >
           {view === "projects" ? (
-            <Clock3 className="size-3.5 stroke-[1.5]" aria-hidden="true" />
+            <List className={sidebarHeaderIconSize} aria-hidden="true" />
           ) : (
-            <FolderTree className="size-3.5 stroke-[1.5]" aria-hidden="true" />
+            <FolderTree className={sidebarHeaderIconSize} aria-hidden="true" />
           )}
         </Button>
       </TooltipTrigger>
@@ -85,7 +88,7 @@ export function SidebarTaskAgentFilter({
               type="button"
               variant="ghost"
             >
-              <Funnel className="size-3.5" aria-hidden="true" />
+              <Funnel className={sidebarHeaderIconSize} aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
