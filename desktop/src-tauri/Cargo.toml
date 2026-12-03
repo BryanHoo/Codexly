@@ -1,6 +1,6 @@
 [package]
 name = "codeagent"
-version = "0.56.1"
+version = "0.56.2"
 description = "Codexly desktop runtime"
 edition = "2024"
 rust-version = "1.97"
@@ -70,7 +70,7 @@ desktop-pet-platform = { path = "native/desktop-pet-platform", version = "=0.1.0
 atomicwrites = "0.4.4"
 tauri-winrt-notification = "=0.8.1"
 windows-process-platform = { path = "native/windows-process-platform", version = "=0.1.0" }
-winreg = "0.56.1"
+winreg = "0.56.0"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 notify-rust = "=4.19.0"
