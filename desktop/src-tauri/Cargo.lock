@@ -690,7 +690,7 @@ dependencies = [
 
 [[package]]
 name = "codeagent"
-version = "0.56.0"
+version = "0.56.1"
 dependencies = [
  "atomicwrites",
  "base64 0.23.1",
@@ -735,7 +735,7 @@ dependencies = [
  "toml 1.1.6+spec-1.1.0",
  "uuid",
  "windows-process-platform",
- "winreg 0.56.0",
+ "winreg 0.56.1",
  "zip",
 ]
 
@@ -6590,7 +6590,7 @@ dependencies = [
 
 [[package]]
 name = "winreg"
-version = "0.56.0"
+version = "0.56.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [

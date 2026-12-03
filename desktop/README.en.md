@@ -10,7 +10,7 @@
 
 ## Get started
 
-0.56.0 adds agent filters to the task sidebar and improves the branch and worktree picker. [0.56.0 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.56.0)
+0.56.1 adds agent filters to the task sidebar and improves the branch and worktree picker. [0.56.1 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.56.1)
 
 1. Download the package for your system and architecture; follow [installation](docs/installation.en.md).
 2. In **Settings → ACP**, install an agent from the catalog (Codex, Claude, Google Antigravity, CodeFree O, OpenCode) or select a locally discovered agent, sign in or connect a custom API, and turn it on.
