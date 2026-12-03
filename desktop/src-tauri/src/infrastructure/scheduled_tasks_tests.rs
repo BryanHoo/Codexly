@@ -1,21 +1,9 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use jiff::{Timestamp, tz::TimeZone};
 
 use serde_json::json;
 
-use super::scheduled_tasks::{
-    MAX_SCHEDULED_TASK_RUNS, read_scheduled_tasks, resolve_schedule_runs,
-    validate_and_resolve_next_run, write_scheduled_tasks,
-};
-use crate::domain::{
-    conversation::{AgentPromptInput, AgentTurnOptions},
-    scheduled_task::{
-        ScheduledTask, ScheduledTaskRun, ScheduledTaskRunStatus, ScheduledTaskSchedule,
-    },
-};
-
-static TEST_ID: AtomicU64 = AtomicU64::new(1);
+use super::scheduled_tasks::{resolve_schedule_runs, validate_and_resolve_next_run};
+use crate::domain::scheduled_task::ScheduledTaskSchedule;
 
 #[test]
 #[ignore = "run with --release --ignored --nocapture to measure recurrence seeking"]
@@ -217,42 +205,6 @@ fn recurring_schedule() -> ScheduledTaskSchedule {
     }
 }
 
-fn task_with_runs(run_count: usize) -> ScheduledTask {
-    ScheduledTask {
-        created_at_unix_ms: 1_700_000_000_000,
-        enabled: true,
-        id: "scheduled-a".to_owned(),
-        last_run_at_unix_ms: None,
-        last_run_status: None,
-        name: "Daily check".to_owned(),
-        next_run_at_unix_ms: Some(1_709_971_200_000),
-        project_id: "project-a".to_owned(),
-        project_name: "Project A".to_owned(),
-        prompt: AgentPromptInput {
-            attachments: Vec::new(),
-            skills: Vec::new(),
-            text: "Inspect the repository".to_owned(),
-        },
-        runs: (0..run_count)
-            .map(|index| ScheduledTaskRun {
-                error: None,
-                finished_at_unix_ms: Some(1_700_000_000_100 + index as i64),
-                id: format!("run-{index}"),
-                started_at_unix_ms: 1_700_000_000_000 + index as i64,
-                status: ScheduledTaskRunStatus::Started,
-                task_id: Some(format!("task-{index}")),
-            })
-            .collect(),
-        schedule: recurring_schedule(),
-        turn_options: AgentTurnOptions {
-            engine_options: None,
-            approval_policy: json!("never"),
-            ..AgentTurnOptions::default()
-        },
-        updated_at_unix_ms: 1_700_000_000_000,
-    }
-}
-
 #[test]
 fn scheduled_tasks_rrule_should_run_at_the_same_hour_each_day() {
     let first_run = validate_and_resolve_next_run(&recurring_schedule(), 1_709_971_199_000)
@@ -306,30 +258,4 @@ fn scheduled_task_schedule_should_use_frontend_camel_case_fields() {
 
     assert_eq!(serde_json::to_value(once_schedule).unwrap(), once);
     assert_eq!(serde_json::to_value(recurring_schedule).unwrap(), recurring);
-}
-
-#[tokio::test]
-async fn scheduled_tasks_should_restore_atomically_with_bounded_runs() {
-    let root = std::env::temp_dir().join(format!(
-        "codeagent-scheduled-tasks-{}-{}",
-        std::process::id(),
-        TEST_ID.fetch_add(1, Ordering::Relaxed)
-    ));
-    let task = task_with_runs(MAX_SCHEDULED_TASK_RUNS + 5);
-
-    write_scheduled_tasks(&root, &[task])
-        .await
-        .expect("scheduled tasks should persist");
-    let restored = read_scheduled_tasks(&root)
-        .await
-        .expect("scheduled tasks should restore");
-
-    assert_eq!(restored.len(), 1);
-    assert_eq!(restored[0].runs.len(), MAX_SCHEDULED_TASK_RUNS);
-    assert_eq!(restored[0].runs[0].id, "run-5");
-    assert_eq!(restored[0].runs.last().unwrap().id, "run-24");
-
-    tokio::fs::remove_dir_all(root)
-        .await
-        .expect("test directory should clean up");
 }

@@ -45,9 +45,12 @@ export function isAsyncQuestionMessage(item: ProcessMessage): boolean {
   return item.type === "message" && item.role === "assistant" && (item.questions?.length ?? 0) > 0;
 }
 
-/** ACP 工具属于执行过程，包含旧投影和迟到事件中排在答复后面的工具。 */
-export function isAcpToolProcessItem(item: Pick<AgentItem, "id" | "type">): boolean {
-  return item.type === "tool" && item.id.startsWith("acp:tool:");
+/** ACP 推理摘要和工具始终属于执行过程，实时顺序与历史顺序不一致时也按条目身份归组。 */
+export function isAcpTurnProcessItem(item: Pick<AgentItem, "id" | "type">): boolean {
+  return (
+    (item.type === "reasoning" && item.id.startsWith("acp:message:thought:")) ||
+    (item.type === "tool" && item.id.startsWith("acp:tool:"))
+  );
 }
 
 /** 完成态折叠与历史过程分页共用分类，避免展开后遗漏异步问题。 */

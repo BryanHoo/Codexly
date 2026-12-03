@@ -346,12 +346,11 @@ export async function createCodexlyServer(
     repository: options.queueRepository ?? createMemoryTaskQueueRepository(),
     resolveProviderInput: resolveProviderTurnInput,
   });
-  const { scheduledTaskAttachmentManager, scheduledTaskService } = await createScheduledTasks(
-    options,
-    attachmentStore,
-    getProjectContext,
-    { listModels, resolveProviderTurnInput, capabilities },
-  );
+  const scheduledTasks = await createScheduledTasks(options, attachmentStore, getProjectContext, {
+    listModels,
+    resolveProviderTurnInput,
+    capabilities,
+  });
   const activeGitMutations = new Set<string>();
   const taskStartRecoveries = new Map<string, TaskStartRecovery>();
   const idempotencyCacheSize = options.idempotencyCacheSize ?? DEFAULT_IDEMPOTENCY_CACHE_SIZE;
@@ -361,7 +360,7 @@ export async function createCodexlyServer(
     ...(options.access === undefined ? {} : { access: options.access }),
     ...(options.allowedHosts === undefined ? {} : { allowedHosts: options.allowedHosts }),
     releaseResources: async () => {
-      await scheduledTaskService.close();
+      await scheduledTasks?.scheduledTaskService.close();
       await projectRuntimeIdleReaper.close();
       await Promise.all(
         [...projectContexts.keys()].map((projectId) => releaseProjectContext(projectId)),
@@ -441,11 +440,10 @@ export async function createCodexlyServer(
     resolveProjectDirectory: selectProjectDirectory,
     resolveHostAttachment: options.resolveHostAttachment ?? resolveHostAttachment,
     readScheduledTaskAttachment: async (projectId, attachmentId) =>
-      scheduledTaskAttachmentManager === undefined
+      scheduledTasks?.scheduledTaskAttachmentManager === undefined
         ? undefined
-        : scheduledTaskAttachmentManager.read(projectId, attachmentId),
+        : scheduledTasks.scheduledTaskAttachmentManager.read(projectId, attachmentId),
     settingsRepository: options.settingsRepository,
-    scheduledTaskService,
     taskFromSnapshot,
     taskQueue,
     taskStartRecoveries,
@@ -467,7 +465,10 @@ export async function createCodexlyServer(
   await app.register(registerProviderConnectionRoutes, routeContext);
   await app.register(registerPetRoutes, routeContext);
   await app.register(registerProjectRoutes, routeContext);
-  await app.register(registerScheduledTaskRoutes, routeContext);
+  await app.register(registerScheduledTaskRoutes, {
+    ...routeContext,
+    scheduledTaskService: scheduledTasks?.scheduledTaskService,
+  });
   await app.register(registerTaskRoutes, routeContext);
   await app.register(registerSearchRoutes, routeContext);
   await app.register(registerTurnRoutes, routeContext);

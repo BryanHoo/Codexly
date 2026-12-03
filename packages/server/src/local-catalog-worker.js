@@ -10,7 +10,6 @@ import { createAcpPlanCompletionOperations } from "./acp-plan-completion-worker.
 import { createAcpPlanIndexOperations } from "./acp-plan-index-worker.js";
 import { createAcpPlanStateOperations } from "./acp-plan-state-worker.js";
 import { createAcpScheduledPlanOperations } from "./acp-scheduled-plan-worker.js";
-import { createAcpScheduledConfigOperations } from "./acp-scheduled-config-worker.js";
 import { createSavedPromptOperations } from "./saved-prompts-worker.js";
 import { createHash } from "node:crypto";
 import schema from "../../protocol/src/local-catalog-schema.json" with { type: "json" };
@@ -114,7 +113,6 @@ export function createLocalCatalogOperations(db) {
     ...createAcpTaskTitleOperations(db),
     ...createApplicationPreferencesOperations(db),
     ...createSavedPromptOperations(db),
-    ...createAcpScheduledConfigOperations(db),
     ...createAcpScheduledPlanOperations(db),
     ...createAcpPlanStateOperations(db),
     ...createAcpPlanIndexOperations(db),

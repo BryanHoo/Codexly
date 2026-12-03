@@ -64,6 +64,15 @@ test("ACP 定时任务恢复双栏，窄屏可使用已启用的 Agent 保存计
       },
     });
   });
+  const oldPlanRequests: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/v1/scheduled-tasks") oldPlanRequests.push(pathname);
+  });
+  page.on("websocket", (socket) => {
+    const { pathname } = new URL(socket.url());
+    if (pathname === "/v1/scheduled-tasks/events") oldPlanRequests.push(pathname);
+  });
   await page.goto("/p/codexly/scheduled");
   await page.getByRole("button", { name: "新建计划", exact: true }).click();
   const list = page.locator(".acp-plan-workspace .scheduled-task-list");
@@ -95,6 +104,10 @@ test("ACP 定时任务恢复双栏，窄屏可使用已启用的 Agent 保存计
   await expect
     .poll(() => run)
     .toMatchObject({ expectedRevision: 1, expectedStateRevision: 1, runId: expect.any(String) });
+  await expect(page.getByRole("button", { name: "原有计划与运行记录", exact: true })).toHaveCount(
+    0,
+  );
+  expect(oldPlanRequests).toEqual([]);
 });
 
 test("preserves custom recurrence on rename and refreshes an automatic run", async ({ page }) => {

@@ -16,8 +16,20 @@ vi.mock("./components/scheduled-task-editor.js", () => ({ ScheduledTaskEditor: (
 vi.mock("./components/scheduled-task-list.js", () => ({ ScheduledTaskList: () => null }));
 
 describe("scheduled task automatic refresh", () => {
+  it("waits for runtime capabilities before choosing the plan list", () => {
+    const context = { t: () => "", client: {} } as unknown as ComponentProps<
+      typeof ScheduledTasksContainer
+    >["context"];
+    useQuery.mockClear();
+    renderToStaticMarkup(
+      <ScheduledTasksContainer context={context} projectId="temporary" temporary />,
+    );
+    expect(useQuery).not.toHaveBeenCalled();
+  });
+
   it("uses the shared query without a second polling timer", () => {
     const context = {
+      capabilities: {},
       modelsQuery: {},
       skillsQuery: {},
       t: () => "",

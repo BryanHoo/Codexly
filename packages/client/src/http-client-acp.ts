@@ -8,8 +8,6 @@ import {
   AcpAgentCatalogPageSchema,
   AcpAgentCatalogProgressSchema,
   type AcpAgentRegistration,
-  AcpScheduledConfigViewSchema,
-  type SetAcpScheduledConfig,
   type AcpAuthCredentials,
   type AcpConfigPreviewRequest,
   AcpAgentProfileSchema,
@@ -74,26 +72,6 @@ export class AcpHttpClient extends AsyncQuestionHttpClient {
       "/v1/acp/registry/configuration",
       input,
       AcpAgentCatalogPageSchema,
-      options,
-      "PUT",
-    );
-  }
-  getAcpScheduledConfig(taskId: string, options: ReadOptions = {}) {
-    return this.read(
-      `/v1/scheduled-tasks/${encodeURIComponent(taskId)}/acp-config`,
-      AcpScheduledConfigViewSchema,
-      options,
-    );
-  }
-  setAcpScheduledConfig(
-    taskId: string,
-    input: SetAcpScheduledConfig,
-    options: MutationOptions = {},
-  ) {
-    return this.mutation(
-      `/v1/scheduled-tasks/${encodeURIComponent(taskId)}/acp-config`,
-      input,
-      AcpScheduledConfigViewSchema,
       options,
       "PUT",
     );

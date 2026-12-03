@@ -6,7 +6,6 @@ import type { AcpPlanHistory, AcpPlanRunSummary } from "@codexly/protocol/acp-pl
 import type { AcpScheduledPlanDefinition } from "@codexly/protocol/acp-scheduled-plan";
 import type {
   AgentMessageAttachment,
-  AcpConfigValues,
   AgentEngine,
   SavedPromptsRequest,
   SharedSavedPrompt,
@@ -45,17 +44,12 @@ export interface LocalTaskQuery {
   limit?: number;
 }
 
-/** 与旧计划分离的 ACP 配置；来源区分 Web / 桌面各自的旧计划身份。 */
-export interface AcpScheduledConfigKey {
+/** 来源区分 Web 与桌面各自的 ACP 定时计划。 */
+export interface AcpScheduledPlanKey {
   source: "web" | "desktop";
   scheduleId: string;
 }
-export interface AcpScheduledConfig extends AcpScheduledConfigKey {
-  engine: AgentEngine;
-  values: AcpConfigValues;
-  revision: number;
-}
-export interface AcpScheduledPlan extends AcpScheduledConfigKey {
+export interface AcpScheduledPlan extends AcpScheduledPlanKey {
   definition: AcpScheduledPlanDefinition;
   revision: number;
 }
@@ -88,7 +82,7 @@ export interface AcpPlanRunReference {
 }
 export interface AcpPlanMetadata
   extends
-    AcpScheduledConfigKey,
+    AcpScheduledPlanKey,
     Pick<AcpScheduledPlanDefinition, "name" | "projectId" | "engine" | "enabled" | "schedule"> {
   revision: number;
   stateRevision: number | null;
@@ -100,7 +94,7 @@ export interface AcpPlanResourceScope {
   scheduleId: string;
   projectId: string;
 }
-export interface AcpPlanCompletion extends AcpScheduledConfigKey {
+export interface AcpPlanCompletion extends AcpScheduledPlanKey {
   runId: string;
   projectId: string;
   status: "started" | "failed";
@@ -144,9 +138,9 @@ export interface CatalogOperations {
     { baseline: ApplicationPreferences; changes: ApplicationPreferencesPatch },
     ApplicationPreferences,
   ];
-  "acp.plan.history": [AcpScheduledConfigKey, AcpPlanHistory | null];
-  "acp.plan.summary": [AcpScheduledConfigKey & { runId: string }, AcpPlanRunSummary | null];
-  "acp.plan.view": [AcpScheduledConfigKey, AcpPlanView | null];
+  "acp.plan.history": [AcpScheduledPlanKey, AcpPlanHistory | null];
+  "acp.plan.summary": [AcpScheduledPlanKey & { runId: string }, AcpPlanRunSummary | null];
+  "acp.plan.view": [AcpScheduledPlanKey, AcpPlanView | null];
   "acp.plan.commit": [
     CatalogOperations["acp.plan.save"][0] & {
       expectedStateRevision: number;
@@ -160,7 +154,7 @@ export interface CatalogOperations {
     { data: AcpPlanRunReference[]; nextCursor: string | null },
   ];
   "acp.plan.nextDue": [{ source: "web" | "desktop"; after: number }, number | null];
-  "acp.plan.completion.read": [AcpScheduledConfigKey & { runId: string }, AcpPlanCompletion | null];
+  "acp.plan.completion.read": [AcpScheduledPlanKey & { runId: string }, AcpPlanCompletion | null];
   "acp.plan.completion.put": [AcpPlanCompletion, AcpPlanCompletion | null];
   "acp.resource.begin": [
     AcpPlanResourceKey & { attachment: AgentMessageAttachment },
@@ -172,7 +166,7 @@ export interface CatalogOperations {
   "acp.resource.abort": [AcpPlanResourceKey, boolean];
   "acp.resource.list": [AcpPlanResourceScope & { expectedRevision: number }, AcpPlanResource[]];
   "acp.plan.save": [
-    AcpScheduledConfigKey & {
+    AcpScheduledPlanKey & {
       definition: AcpScheduledPlanDefinition;
       expectedRevision: number;
       resources: readonly string[];
@@ -187,9 +181,9 @@ export interface CatalogOperations {
     { after?: AcpPlanDueCursor; source: "web" | "desktop"; now: number; limit: number },
     AcpPlanMetadata[],
   ];
-  "acp.plan.readState": [AcpScheduledConfigKey, AcpPlanState | null];
+  "acp.plan.readState": [AcpScheduledPlanKey, AcpPlanState | null];
   "acp.plan.arm": [
-    AcpScheduledConfigKey & {
+    AcpScheduledPlanKey & {
       expectedRevision: number;
       expectedStateRevision: number;
       nextRunAt: number | null;
@@ -197,7 +191,7 @@ export interface CatalogOperations {
     AcpPlanState | null,
   ];
   "acp.plan.claim": [
-    AcpScheduledConfigKey & {
+    AcpScheduledPlanKey & {
       expectedRevision: number;
       expectedStateRevision: number;
       nextRunAt: number | null;
@@ -207,9 +201,9 @@ export interface CatalogOperations {
     },
     AcpPlanRun | null,
   ];
-  "acp.plan.readRun": [AcpScheduledConfigKey & { runId: string }, AcpPlanRun | null];
+  "acp.plan.readRun": [AcpScheduledPlanKey & { runId: string }, AcpPlanRun | null];
   "acp.plan.finish": [
-    AcpScheduledConfigKey & {
+    AcpScheduledPlanKey & {
       runId: string;
       expectedStatus: "claimed" | "unknown";
       status: "unknown" | "started" | "failed";
@@ -218,22 +212,12 @@ export interface CatalogOperations {
     },
     AcpPlanRun | null,
   ];
-  "acp.plan.read": [AcpScheduledConfigKey, AcpScheduledPlan | null];
+  "acp.plan.read": [AcpScheduledPlanKey, AcpScheduledPlan | null];
   "acp.plan.set": [
-    AcpScheduledConfigKey & { definition: AcpScheduledPlanDefinition; expectedRevision: number },
+    AcpScheduledPlanKey & { definition: AcpScheduledPlanDefinition; expectedRevision: number },
     AcpScheduledPlan | null,
   ];
-  "acp.plan.delete": [AcpScheduledConfigKey & { expectedRevision: number }, boolean];
-  "acp.schedule.read": [AcpScheduledConfigKey, AcpScheduledConfig | null];
-  "acp.schedule.set": [
-    AcpScheduledConfigKey & {
-      engine: AgentEngine;
-      values: AcpConfigValues;
-      expectedRevision: number;
-    },
-    AcpScheduledConfig | null,
-  ];
-  "acp.schedule.delete": [AcpScheduledConfigKey & { expectedRevision: number }, boolean];
+  "acp.plan.delete": [AcpScheduledPlanKey & { expectedRevision: number }, boolean];
   "prompts.sync": [SavedPromptsRequest, SharedSavedPrompt[]];
   "project.list": [undefined, LocalProject[]];
   "project.put": [LocalProject, LocalProject];

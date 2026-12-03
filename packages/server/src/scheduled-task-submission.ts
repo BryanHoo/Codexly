@@ -3,14 +3,7 @@ import {
   type TaskSubmissionRecord,
   type TaskSubmissionRepository,
 } from "@codexly/core";
-import type {
-  AcpConfigValues,
-  AgentEngine,
-  AgentTurn,
-  ScheduledTask,
-  ScheduledTaskRun,
-  SubmitTaskRequest,
-} from "@codexly/protocol";
+import type { ScheduledTask, ScheduledTaskRun, SubmitTaskRequest } from "@codexly/protocol";
 import type { AttachmentStore } from "./attachment-store.js";
 import type { ScheduledTaskAttachmentManager } from "./scheduled-task-attachments.js";
 import type { CreateCodexlyServerOptions } from "./server-options.js";
@@ -26,9 +19,6 @@ export function createScheduledSubmission(
   getProjectContext: ProjectContextResolver,
   listModels: ServerRouteContext["listModels"],
   resolveInput: ServerRouteContext["resolveProviderTurnInput"],
-  readAcpConfig?: (
-    scheduleId: string,
-  ) => Promise<{ engine: AgentEngine; values: AcpConfigValues } | null>,
 ) {
   // 已确认启动但数据库临时不可写时保留结果，重试只能落库与清理。
   const pendingResults = new Map<string, TaskSubmissionRecord>();
@@ -67,32 +57,20 @@ export function createScheduledSubmission(
       }
       const context = await getProjectContext(scheduled.projectId);
       if (context === undefined) throw new Error("Scheduled task project was not found");
-      const config = await readAcpConfig?.(scheduled.id);
-      if (readAcpConfig !== undefined && !config)
-        throw new Error("Scheduled ACP configuration requires explicit migration");
-      const input: SubmitTaskRequest = config
-        ? {
-            type: "acp-prompt",
-            engine: config.engine,
-            initialConfig: config.values,
-            input: scheduled.prompt,
-          }
-        : { type: "prompt", input: scheduled.prompt, options: scheduled.turnOptions };
+      const input: SubmitTaskRequest = {
+        type: "prompt",
+        input: scheduled.prompt,
+        options: scheduled.turnOptions,
+      };
       const fingerprint = fingerprintPayload(input);
       createdTask = previous?.task;
       let prepared: Awaited<ReturnType<typeof resolveInput>> | undefined;
       const result = await submitTask(repository, scheduled.projectId, key, fingerprint, input, {
         validate: async () => {
-          if (config) {
-            if (!context.provider.startConfiguredTurn)
-              throw new Error("Scheduled ACP prompt is unavailable");
-          } else {
-            // 旧运行时继续校验原选项；ACP 不读取旧模型或猜测旧权限的含义。
-            assertValidProjectDefaults(
-              await listModels(scheduled.turnOptions.engineOptions?.engine ?? "codex"),
-              scheduled.turnOptions,
-            );
-          }
+          assertValidProjectDefaults(
+            await listModels(scheduled.turnOptions.engineOptions?.engine ?? "codex"),
+            scheduled.turnOptions,
+          );
           // 附件恢复先于创建 Task，损坏的持久内容不会生成孤儿任务。
           restored =
             manager === undefined
@@ -101,17 +79,16 @@ export function createScheduledSubmission(
         },
         createTask: async () => {
           createdTask = await context.provider.startTask({
-            engine: config?.engine ?? scheduled.turnOptions.engineOptions?.engine ?? "codex",
+            engine: scheduled.turnOptions.engineOptions?.engine ?? "codex",
           });
           return createdTask;
         },
         prepare: async (taskId) => {
-          if (!config)
-            await settingsRepository.writeTaskSettings(
-              scheduled.projectId,
-              taskId,
-              scheduled.turnOptions,
-            );
+          await settingsRepository.writeTaskSettings(
+            scheduled.projectId,
+            taskId,
+            scheduled.turnOptions,
+          );
           if (restored === undefined) throw new Error("Scheduled attachments are unavailable");
           prepared = await resolveInput(
             scheduled.projectId,
@@ -124,22 +101,11 @@ export function createScheduledSubmission(
         execute: async (taskId) => {
           if (prepared === undefined) throw new Error("Scheduled input is unavailable");
           const checkpoint = context.eventStream.checkpoint;
-          let turn: AgentTurn;
-          if (config) {
-            if (!context.provider.startConfiguredTurn)
-              throw new Error("Scheduled ACP prompt is unavailable");
-            turn = await context.provider.startConfiguredTurn(
-              taskId,
-              prepared.providerInput,
-              config.values,
-            );
-          } else {
-            turn = await context.provider.startTurn(
-              taskId,
-              prepared.providerInput,
-              scheduled.turnOptions,
-            );
-          }
+          const turn = await context.provider.startTurn(
+            taskId,
+            prepared.providerInput,
+            scheduled.turnOptions,
+          );
           const result = {
             taskId,
             turn,

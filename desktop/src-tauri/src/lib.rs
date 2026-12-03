@@ -40,12 +40,7 @@ use application::{
     pet_commands::{download_workbench_pet, list_workbench_pets},
     project_file_window_commands::open_project_file_window,
     project_pdf_commands::get_project_pdf_file,
-    scheduled_task_commands::{
-        create_scheduled_task, delete_scheduled_task, list_scheduled_tasks, preview_scheduled_task,
-        read_acp_scheduled_config, run_scheduled_task_now, set_acp_scheduled_config,
-        set_scheduled_task_enabled, update_scheduled_task,
-    },
-    scheduled_task_runtime::ScheduledTaskRuntime,
+    scheduled_task_commands::preview_scheduled_task,
     search_commands::{search_task_occurrences, search_tasks},
     sidebar_commands::{
         add_project, list_projects, list_tasks, pin_task, remove_project, rename_project,
@@ -120,7 +115,6 @@ pub fn run() {
         .manage(AppStorageRuntime::default())
         .manage(DesktopPetRuntime::default())
         .manage(NotificationRuntime::default())
-        .manage(ScheduledTaskRuntime::default())
         .manage(application::acp_plan_runtime::AcpPlanRuntime::default())
         .manage(MainWindowLifecycle::default())
         .manage(application::terminal_lifecycle::TerminalLifecycle::default())
@@ -149,8 +143,6 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 application::terminal_lifecycle::bind_window(app.handle(), &window);
             }
-            app.state::<ScheduledTaskRuntime>()
-                .start(app.handle().clone());
             tauri::async_runtime::block_on(
                 app.state::<application::acp_plan_runtime::AcpPlanRuntime>()
                     .start(app.handle().clone()),
@@ -254,15 +246,7 @@ pub fn run() {
             list_project_directories,
             create_project_directory,
             list_completed_tasks,
-            list_scheduled_tasks,
-            read_acp_scheduled_config,
-            set_acp_scheduled_config,
             preview_scheduled_task,
-            create_scheduled_task,
-            update_scheduled_task,
-            delete_scheduled_task,
-            set_scheduled_task_enabled,
-            run_scheduled_task_now,
             list_tasks,
             search_tasks,
             search_task_occurrences,

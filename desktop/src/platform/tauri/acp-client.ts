@@ -15,8 +15,6 @@ import type {
   AcpProviderConfig,
   AcpProviderPage,
   AgentEngine,
-  AcpScheduledConfigView,
-  SetAcpScheduledConfig,
 } from "@codexly/protocol";
 import type { MutationOptions, ReadOptions } from "@/platform/native-client-types.js";
 import { TauriAcpTaskClient } from "./acp-task-client.js";
@@ -60,19 +58,6 @@ export class TauriAcpClient extends TauriAcpTaskClient {
     options: MutationOptions = {},
   ): Promise<AcpAgentCatalogPage> {
     return this.writeAcp(registration.engine, "agents.configure", { registration }, options);
-  }
-  getAcpScheduledConfig(
-    taskId: string,
-    options: ReadOptions = {},
-  ): Promise<AcpScheduledConfigView> {
-    return this.call("read_acp_scheduled_config", { taskId }, options.signal);
-  }
-  setAcpScheduledConfig(
-    taskId: string,
-    input: SetAcpScheduledConfig,
-    options: MutationOptions = {},
-  ): Promise<AcpScheduledConfigView> {
-    return this.call("set_acp_scheduled_config", { taskId, input }, options.signal);
   }
   getAcpConfigCache(engine: AgentEngine, options: ReadOptions = {}): Promise<AcpConfigPreview | null> {
     return this.callCancellable("acp_agent_request", { engine, method: "settings.cache.read", params: {} }, options.signal);

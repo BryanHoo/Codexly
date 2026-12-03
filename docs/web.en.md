@@ -99,7 +99,7 @@ Stable installations and in-app updates use the `latest` channel.
 
 ## Updates and uninstall
 
-After upgrading from 0.53.0 or earlier, check your agent connections in **Settings → ACP**. Review the ACP configuration for existing plans in **Scheduled tasks** before running them.
+After upgrading from 0.53.0 or earlier, check your agent connections in **Settings → ACP**. Scheduled tasks use ACP plans. Legacy schedules and their run history are no longer imported.
 
 Click the sidebar version when an update appears to read notes and install it, or check **Settings → About**. Manual checks query again, preferring the official registry and falling back to a mirror; mirrors may lag. Global installations can also update with:
 

@@ -40,31 +40,6 @@ export const AcpConfigValuesSchema = Type.Record(
   Type.Union([Text, Type.Boolean()]),
 );
 
-const Revision = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
-export const AcpScheduledConfigSchema = Type.Object(
-  { engine: AgentEngineSchema, values: AcpConfigValuesSchema, revision: Revision },
-  { additionalProperties: false },
-);
-export const AcpScheduledConfigViewSchema = Type.Object(
-  {
-    projectId: Type.String({ minLength: 1, maxLength: 128 }),
-    canEdit: Type.Boolean(),
-    config: Type.Union([AcpScheduledConfigSchema, Type.Null()]),
-  },
-  { additionalProperties: false },
-);
-export const SetAcpScheduledConfigSchema = Type.Object(
-  {
-    projectId: Type.String({ minLength: 1, maxLength: 128 }),
-    engine: AgentEngineSchema,
-    values: AcpConfigValuesSchema,
-    expectedRevision: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
-    confirmMigration: Type.Optional(Type.Boolean()),
-  },
-  { additionalProperties: false },
-);
-export type AcpScheduledConfigView = Static<typeof AcpScheduledConfigViewSchema>;
-export type SetAcpScheduledConfig = Static<typeof SetAcpScheduledConfigSchema>;
 export const AcpDefaultsRequestSchema = Type.Object(
   { values: AcpConfigValuesSchema },
   { additionalProperties: false },

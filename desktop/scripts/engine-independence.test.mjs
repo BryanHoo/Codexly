@@ -24,7 +24,12 @@ void test('worktree task creation uses the engine-independent task catalog', asy
   assert.match(source, /acp_task_creation::create_with_workspace/);
 });
 
-void test("scheduled tasks must not fall back to the retired vendor executor", async () => {
-  const source = await readFile(new URL("../src-tauri/src/application/scheduled_task_runner.rs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /start_legacy_scheduled_task_turn/);
+void test("desktop registers the ACP plan runtime and calendar preview", async () => {
+  const source = await readFile(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  const acl = await readFile(new URL("../src-tauri/permissions/window-command-sets.toml", import.meta.url), "utf8");
+  assert.match(source, /AcpPlanRuntime::default/);
+  assert.match(source, /preview_scheduled_task/);
+  assert.match(acl, /allow-preview-scheduled-task/);
+  assert.doesNotMatch(source, /ScheduledTaskRuntime|list_scheduled_tasks|set_acp_scheduled_config/);
+  assert.doesNotMatch(acl, /allow-list-scheduled-tasks|allow-set-acp-scheduled-config/);
 });

@@ -155,12 +155,6 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         "acp.plan.read" | "acp.plan.set" | "acp.plan.delete" => {
             super::acp_scheduled_plans::execute(db, op, p)
         }
-        "acp.schedule.read"
-        | "acp.schedule.set"
-        | "acp.schedule.delete"
-        | "acp.schedule.retire"
-        | "acp.schedule.retirements"
-        | "acp.schedule.finalize" => super::acp_scheduled_configs::execute(db, op, p),
         "acp.submission.inspect"
         | "acp.submission.prepare"
         | "acp.submission.read"

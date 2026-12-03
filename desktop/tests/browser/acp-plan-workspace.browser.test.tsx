@@ -81,7 +81,7 @@ for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
 }
 
 for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
-it(`${name} 新草稿关闭有保护，窄屏无水平溢出，原有计划入口仍可展开`,async()=>{
+it(`${name} 新草稿关闭有保护，窄屏无水平溢出，且不再提供旧计划入口`,async()=>{
  await page.viewport(390,844);const h=fixture();
  const screen=await render(<QueryClientProvider client={new QueryClient()}><ComposerProviders><Container {...{context:h.context,projectId:"p",temporary:false} as never}/></ComposerProviders></QueryClientProvider>);
  await screen.getByRole("button",{name:"新建计划",exact:true}).click();await screen.getByRole("textbox",{name:"计划名称",exact:true}).fill("未保存");
@@ -91,7 +91,8 @@ it(`${name} 新草稿关闭有保护，窄屏无水平溢出，原有计划入�
  await screen.getByRole("button",{name:"取消",exact:true}).click();await expect.element(screen.getByRole("heading",{name:"放弃未保存的修改？"})).toBeVisible();
  await screen.getByRole("button",{name:"继续编辑",exact:true}).click();await expect.element(screen.getByRole("textbox",{name:"计划名称",exact:true})).toHaveValue("未保存");
  await screen.getByRole("button",{name:"取消",exact:true}).click();await screen.getByRole("button",{name:"放弃修改",exact:true}).click();
- await screen.getByRole("button",{name:"原有计划与运行记录",exact:true}).click();await expect.poll(()=>h.client.listScheduledTasks.mock.calls.length).toBeGreaterThan(0);
+ await expect.element(screen.getByRole("button",{name:"原有计划与运行记录",exact:true})).not.toBeInTheDocument();
+ expect(h.client.listScheduledTasks).not.toHaveBeenCalled();
  await screen.unmount();
 });
 

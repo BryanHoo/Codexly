@@ -1,37 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { CodexlyClient, CodexlyResponseError } from "./http-client.js";
 
-it("计划 ACP 配置使用独立端点，保留归属、修订号、确认和布尔值", async () => {
-  const view = {
-    projectId: "p",
-    canEdit: true,
-    config: { engine: "claude", values: { mode: false }, revision: 1 },
-  };
-  const fetch = vi.fn<typeof globalThis.fetch>(() =>
-    Promise.resolve(new Response(JSON.stringify(view))),
-  );
-  const client = new CodexlyClient({ baseUrl: "https://example.test", fetch });
-  const input = {
-    projectId: "p",
-    engine: "claude" as const,
-    values: { mode: false },
-    expectedRevision: 0,
-    confirmMigration: true,
-  };
-  expect(await client.getAcpScheduledConfig("plan/id")).toEqual(view);
-  expect(await client.setAcpScheduledConfig("plan/id", input, { idempotencyKey: "once" })).toEqual(
-    view,
-  );
-  expect(fetch.mock.calls[0]?.[0]).toBe(
-    "https://example.test/v1/scheduled-tasks/plan%2Fid/acp-config",
-  );
-  expect(fetch.mock.calls[1]?.[1]).toMatchObject({
-    method: "PUT",
-    body: JSON.stringify(input),
-    headers: { "idempotency-key": "once" },
-  });
-});
-
 it("单项默认配置通过 PATCH 发送原始 ID 和 false", async () => {
   const result = {
     configOptions: [],

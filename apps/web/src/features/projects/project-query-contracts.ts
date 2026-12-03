@@ -134,8 +134,6 @@ export type CodexlyMutationClient = Pick<
 export type CodexlyPendingRequestClient = Pick<CodexlyClient, "resolvePendingRequest">;
 export type CodexlyScheduledTaskClient = Pick<
   CodexlyClient,
-  | "getAcpScheduledConfig"
-  | "setAcpScheduledConfig"
   | "previewAcpConfig"
   | "createScheduledTask"
   | "deleteScheduledTask"

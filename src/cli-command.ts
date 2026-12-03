@@ -232,8 +232,6 @@ export async function runStart(
       readAppInfo: appUpdateService.read,
       readAppUpdateProgress: appUpdateService.readProgress,
       queueRepository: stateRepository,
-      scheduledTaskAttachmentRepository: stateRepository,
-      scheduledTaskRepository: stateRepository,
       submissionRepository: stateRepository,
       asyncQuestionRepository: stateRepository,
       projectTodoRepository: stateRepository,

@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { v4 as createUuid } from "uuid";
-import { Archive, ArrowLeft, CalendarClock, Plus, RefreshCw } from "lucide-react";
+import { CalendarClock, Plus, RefreshCw } from "lucide-react";
 import { agentEngineName, TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { LoadingSkeleton } from "./loading-skeleton.js";
 import { AcpPlanListRow } from "./acp-plan-list-row.js";
@@ -53,9 +53,7 @@ interface Props {
   preview: ComponentProps<AcpPlanScheduleField>["preview"];
   renderPrompt: (props: AcpPlanPromptProps) => ReactNode;
   onOpenTask: OpenAcpPlanTask;
-  children?: ReactNode;
 }
-/** 新私有计划与旧计划分开读取；显式打开历史入口才挂载旧查询，不为新列表读取全部正文。 */
 export function AcpPlanWorkspace({
   client,
   projectId,
@@ -65,7 +63,6 @@ export function AcpPlanWorkspace({
   preview,
   renderPrompt,
   onOpenTask,
-  children,
 }: Props) {
   const l = language?.startsWith("en") ? planLabels.en : planLabels["zh-CN"];
   const [page, setPage] = useState<AcpPlanPage>({ data: [], nextCursor: null });
@@ -75,7 +72,6 @@ export function AcpPlanWorkspace({
   const [listError, setListError] = useState("");
   const [editor, setEditor] = useState<{ id: string; view?: AcpPlanView }>();
   const [removing, setRemoving] = useState<AcpPlanPage["data"][number]>();
-  const [old, setOld] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const editorHandle = useRef<AcpPlanEditorHandle>(null);
@@ -212,7 +208,7 @@ export function AcpPlanWorkspace({
           .toLocaleLowerCase()
           .includes(term)),
   );
-  // 列表切换、查看历史和旧计划入口统一交给右栏处理草稿取舍。
+  // 列表切换和查看历史统一交给右栏处理草稿取舍。
   const leaveEditor = (next: () => void) => {
     if (editorHandle.current) editorHandle.current.leave(next);
     else next();
@@ -225,26 +221,6 @@ export function AcpPlanWorkspace({
   };
 
   const selectedView = editor?.view;
-  if (old && children) {
-    return (
-      <div className="acp-plan-legacy">
-        <div className="scheduled-task-editor__toolbar">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setOld(false);
-            }}
-          >
-            <ArrowLeft aria-hidden="true" />
-            {l.back}
-          </Button>
-        </div>
-        {children}
-      </div>
-    );
-  }
-
   return (
     <section className="scheduled-tasks acp-plan-workspace" aria-label={l.title}>
       <aside className="scheduled-task-list">
@@ -356,23 +332,6 @@ export function AcpPlanWorkspace({
             <RefreshCw className={listPending ? "animate-spin" : undefined} aria-hidden="true" />
             {l.refresh}
           </Button>
-          {children ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={operationPending}
-              onClick={() => {
-                leaveEditor(() => {
-                  setEditor(undefined);
-                  setHistory(undefined);
-                  setOld(true);
-                });
-              }}
-            >
-              <Archive aria-hidden="true" />
-              {l.old}
-            </Button>
-          ) : null}
         </div>
       </aside>
       <Suspense

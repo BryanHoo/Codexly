@@ -13,7 +13,7 @@ import {
 } from "@codexly/protocol";
 import type { FastifyPluginCallback } from "fastify";
 
-import { ScheduledTaskServiceError } from "../scheduled-task-service.js";
+import { type ScheduledTaskService, ScheduledTaskServiceError } from "../scheduled-task-service.js";
 import { MutationHttpError, type ServerRouteContext } from "./context.js";
 import { Type } from "@sinclair/typebox";
 import { registerScheduledTaskEvents } from "./scheduled-task-events.js";
@@ -35,12 +35,35 @@ function mapError(error: unknown): never {
   throw new MutationHttpError("INVALID_REQUEST", error.message, error.code === "busy" ? 409 : 400);
 }
 
-export const registerScheduledTaskRoutes: FastifyPluginCallback<ServerRouteContext> = (
-  app,
-  context,
-  done,
-) => {
-  registerScheduledTaskEvents(app, context);
+export const registerScheduledTaskRoutes: FastifyPluginCallback<
+  ServerRouteContext & { scheduledTaskService: ScheduledTaskService | undefined }
+> = (app, context, done) => {
+  app.post<{ Body: ScheduledTaskPreviewRequest }>(
+    "/v1/scheduled-tasks/preview",
+    {
+      schema: {
+        body: ScheduledTaskPreviewRequestSchema,
+        response: { 200: ScheduledTaskPreviewSchema, 400: AgentMutationErrorSchema },
+      },
+    },
+    async (request) => {
+      try {
+        return { dates: await previewScheduledTask(request.body.schedule, Date.now()) };
+      } catch (error) {
+        throw new MutationHttpError(
+          "INVALID_REQUEST",
+          error instanceof Error ? error.message : String(error),
+          400,
+        );
+      }
+    },
+  );
+  const { scheduledTaskService } = context;
+  if (scheduledTaskService === undefined) {
+    done();
+    return;
+  }
+  registerScheduledTaskEvents(app, context, scheduledTaskService);
   // 在保存与附件持久化前按选中引擎校验，避免错误计划直到触发时才失败。
   const validateOptions = async (input: ScheduledTaskInput) => {
     const engine = input.turnOptions.engineOptions?.engine ?? "codex";
@@ -71,32 +94,12 @@ export const registerScheduledTaskRoutes: FastifyPluginCallback<ServerRouteConte
   const withTasks = async <T extends object>(result: T) => ({
     ...result,
     // mutation 响应统一携带服务端排序后的最终列表，避免浏览器复制调度排序规则。
-    tasks: { data: await context.scheduledTaskService.list() },
+    tasks: { data: await scheduledTaskService.list() },
   });
-  app.post<{ Body: ScheduledTaskPreviewRequest }>(
-    "/v1/scheduled-tasks/preview",
-    {
-      schema: {
-        body: ScheduledTaskPreviewRequestSchema,
-        response: { 200: ScheduledTaskPreviewSchema, 400: AgentMutationErrorSchema },
-      },
-    },
-    async (request) => {
-      try {
-        return { dates: await previewScheduledTask(request.body.schedule, Date.now()) };
-      } catch (error) {
-        throw new MutationHttpError(
-          "INVALID_REQUEST",
-          error instanceof Error ? error.message : String(error),
-          400,
-        );
-      }
-    },
-  );
   app.get(
     "/v1/scheduled-tasks",
     { schema: { response: { 200: ScheduledTaskPageSchema } } },
-    async () => ({ data: await context.scheduledTaskService.list() }),
+    async () => ({ data: await scheduledTaskService.list() }),
   );
   app.post<{ Body: ScheduledTaskInput; Headers: MutationHeaders }>(
     "/v1/scheduled-tasks",
@@ -114,7 +117,7 @@ export const registerScheduledTaskRoutes: FastifyPluginCallback<ServerRouteConte
         request.body,
         async () => {
           await validateOptions(request.body);
-          return withTasks({ task: await context.scheduledTaskService.create(request.body) });
+          return withTasks({ task: await scheduledTaskService.create(request.body) });
         },
       );
       return reply.code(201).send(result);
@@ -138,7 +141,7 @@ export const registerScheduledTaskRoutes: FastifyPluginCallback<ServerRouteConte
         async () => {
           await validateOptions(request.body);
           return withTasks({
-            task: await context.scheduledTaskService.update(request.params.taskId, request.body),
+            task: await scheduledTaskService.update(request.params.taskId, request.body),
           });
         },
       ),
@@ -158,7 +161,7 @@ export const registerScheduledTaskRoutes: FastifyPluginCallback<ServerRouteConte
         request.headers["idempotency-key"],
         {},
         async () => {
-          await context.scheduledTaskService.delete(request.params.taskId);
+          await scheduledTaskService.delete(request.params.taskId);
           return withTasks({ status: "deleted" as const, taskId: request.params.taskId });
         },
       ),
@@ -184,7 +187,7 @@ export const registerScheduledTaskRoutes: FastifyPluginCallback<ServerRouteConte
         request.body,
         async () =>
           withTasks({
-            task: await context.scheduledTaskService.setEnabled(
+            task: await scheduledTaskService.setEnabled(
               request.params.taskId,
               request.body.enabled,
             ),
@@ -205,8 +208,7 @@ export const registerScheduledTaskRoutes: FastifyPluginCallback<ServerRouteConte
         ["run-scheduled-task", request.params.taskId],
         request.headers["idempotency-key"],
         {},
-        async () =>
-          withTasks({ task: await context.scheduledTaskService.runNow(request.params.taskId) }),
+        async () => withTasks({ task: await scheduledTaskService.runNow(request.params.taskId) }),
       ),
   );
   done();

@@ -29,7 +29,6 @@ async fn acp_journal_should_keep_released_catalog_schema_and_old_sql_writes_usab
     store.call("app.preferences.patch",json!({"baseline":settings["global"],"changes":{"defaultAgent":"claude","defaultModel":"raw/acp/model".repeat(1000)}})).await.unwrap();
     store.call("app.preferences.patch",json!({"baseline":settings["global"],"changes":{"defaultAgent":"codex","defaultModel":null}})).await.unwrap();
     // 私有计划配置已写入后，旧目录读取和不带列名的 SQL 写入也必须继续工作。
-    store.call("acp.schedule.set", json!({"source":"desktop","scheduleId":"legacy-plan","engine":"claude","values":{"agent-defined-mode":true,"model":"native-model"},"expectedRevision":0})).await.unwrap();
     drop(store);
     let acp_settings = root.path().join("engines/acp/settings");
     std::fs::create_dir_all(&acp_settings).unwrap();

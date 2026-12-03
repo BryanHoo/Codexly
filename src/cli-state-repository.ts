@@ -7,8 +7,6 @@ import type {
   TaskSubmissionRepository,
   ProjectTodoRepository,
   ProjectProjectionStore,
-  ScheduledTaskAttachmentRepository,
-  ScheduledTaskRepository,
 } from "@codexly/core";
 import type { SqliteDatabaseDiagnostics } from "@codexly/server";
 
@@ -21,10 +19,7 @@ export interface CliManagedStateRepository
     AgentQueueRepository,
     TaskSubmissionRepository,
     AsyncQuestionRepository,
-    LocalCatalogStore,
-    ProjectTodoRepository,
-    ScheduledTaskAttachmentRepository,
-    ScheduledTaskRepository {
+    ProjectTodoRepository {
   close: () => Promise<void>;
   diagnose: () => Promise<SqliteDatabaseDiagnostics>;
 }

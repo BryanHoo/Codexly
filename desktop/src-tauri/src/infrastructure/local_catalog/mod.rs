@@ -31,10 +31,6 @@ pub(crate) mod application_preferences;
 #[cfg(test)]
 mod application_preferences_tests;
 pub(crate) use acp_plan_validation::valid as valid_plan_definition;
-mod acp_schedule_retirements;
-#[cfg(test)]
-mod acp_scheduled_config_tests;
-mod acp_scheduled_configs;
 #[cfg(test)]
 mod acp_scheduled_plan_tests;
 mod acp_scheduled_plans;
@@ -150,7 +146,6 @@ impl LocalCatalog {
             acp_task_titles::initialize(&db)?;
             acp_storage_locks::initialize(&db)?;
             acp_submissions::initialize(&mut db)?;
-            acp_scheduled_configs::initialize(&db)?;
             acp_scheduled_plans::initialize(&db)?;
             acp_plan_completion::initialize(&db)?;
             acp_plan_resources::initialize(&db)?;

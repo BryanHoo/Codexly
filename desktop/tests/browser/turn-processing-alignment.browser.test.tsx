@@ -141,3 +141,56 @@ for (const [platform, Timer] of [["web", WebTimer], ["desktop", DesktopTimer]] a
     }
   });
 }
+
+it.each(["web", "desktop"])("%s 将晚到的 ACP 推理摘要折叠到已完成的执行过程", async (platform) => {
+  await Promise.all([webLanguage("zh-CN"), nativeLanguage("zh-CN")]);
+  const timestamp = "2026-12-03T07:05:39Z";
+  const identity = { projectId: "project", taskId: "task" };
+  const reply = {
+    id: "acp:message:assistant:reply", type: "message", role: "assistant", text: "修复已完成。",
+  } as const;
+  const reasoning = {
+    id: "acp:message:thought:late", type: "reasoning", content: "", summary: "检查重复的测试", text: "检查重复的测试",
+  } as const;
+  const turn = {
+    id: "turn", status: "running" as const, startedAt: timestamp, completedAt: null, error: null,
+    items: [reply],
+  };
+  const response = {
+    checkpoint: { sessionId: "session", sequence: 0 },
+    snapshot: {
+      id: "task", projectId: "project", title: "Task", pinned: false, status: "running" as const,
+      updatedAt: timestamp, pendingRequests: [], turnsNextCursor: null, contextUsage: null, goal: null,
+      plan: null, runtime: "acp" as const, engine: "codex" as const, turns: [turn],
+    },
+  };
+  const web = createWebStore(identity, response);
+  const desktop = createDesktopStore(identity, response);
+  const store = platform === "web" ? web : desktop;
+  const actions = { onOpenFileDiff: () => {}, onOpenSourceFile: () => {}, onReviewFileChanges: () => {}, onResolvePendingRequest: async () => {} };
+  const screen = await render(<TooltipProvider><div style={{ width: 390, height: 600 }}>
+    {platform === "web" ? <WebTimeline connected store={web} {...actions} /> : <DesktopTimeline connected store={desktop} {...actions} />}
+  </div></TooltipProvider>);
+  const envelope = {
+    version: 2, provider: "codex", sessionId: "session", taskId: "task", turnId: turn.id, timestamp,
+  } as const;
+  const summary = screen.getByRole("button", { name: /检查重复的测试/u });
+  const finalReply = screen.getByText("修复已完成。", { exact: true });
+  store.getState().applyEvents([{
+    ...envelope, sequence: 1, type: "item.completed", itemId: reasoning.id, payload: { item: reasoning },
+  }]);
+  // 导出记录按推理、答复排列，实时界面已按收到的顺序展示两条内容。
+  store.getState().applyEvents([{
+    ...envelope, sequence: 2, type: "turn.completed",
+    payload: { turn: { ...turn, status: "completed", completedAt: timestamp, items: [reasoning, reply] } },
+  }]);
+  await expect.element(finalReply).toBeVisible();
+  await expect.element(summary, { timeout: 1500 }).not.toBeInTheDocument();
+  const expand = screen.getByRole("button", { name: "展开执行过程" });
+  await expect.element(expand, { timeout: 1500 }).toBeVisible();
+  await expand.click();
+  await expect.element(summary).toBeVisible();
+  await screen.getByRole("button", { name: "收起执行过程" }).click();
+  await expect.element(summary).not.toBeInTheDocument();
+  await screen.unmount();
+});

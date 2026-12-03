@@ -41,7 +41,9 @@ export function ProjectProviderView({
 }: ProjectProviderViewProps) {
   return (
     <>
-      <ScheduledTaskSyncObserver client={client} />
+      {data.capabilities && data.capabilities.runtime !== "acp" ? (
+        <ScheduledTaskSyncObserver client={client} />
+      ) : null}
       <ProjectTaskQuery
         client={client}
         onRemove={onRemoveTaskQuery}

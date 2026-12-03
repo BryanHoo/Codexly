@@ -1,44 +1,22 @@
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
-
 use jiff::{
     Timestamp,
     tz::{Offset, TimeZone},
 };
 use rrule::{RRule, RRuleSet, Unvalidated};
-use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use tokio::fs;
 
-use crate::domain::scheduled_task::{ScheduledTask, ScheduledTaskSchedule};
+use crate::domain::scheduled_task::ScheduledTaskSchedule;
 
 #[path = "scheduled_task_seek.rs"]
 mod seek;
 
-pub const MAX_SCHEDULED_TASK_RUNS: usize = 20;
 pub(super) const EAST_EIGHT_OFFSET: Offset = Offset::constant(8);
 const MIN_RECURRENCE_MILLIS: i64 = 60_000;
-const STORAGE_SCHEMA_VERSION: u32 = 1;
 
 #[derive(Debug, Error)]
 pub enum ScheduledTaskStoreError {
-    #[error("invalid scheduled task data")]
-    InvalidData,
     #[error("invalid scheduled task schedule")]
     InvalidSchedule,
-    #[error(transparent)]
-    Io(#[from] io::Error),
-    #[error(transparent)]
-    Json(#[from] serde_json::Error),
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct StoredScheduledTasks {
-    schema_version: u32,
-    tasks: Vec<ScheduledTask>,
 }
 
 #[cfg(test)]
@@ -127,56 +105,4 @@ fn parse_rrule(start_at_unix_ms: i64, rrule: &str) -> Result<RRuleSet, Scheduled
 
 fn timestamp(value: i64) -> Result<Timestamp, ScheduledTaskStoreError> {
     Timestamp::from_millisecond(value).map_err(|_| ScheduledTaskStoreError::InvalidSchedule)
-}
-
-pub async fn read_scheduled_tasks(
-    app_data: &Path,
-) -> Result<Vec<ScheduledTask>, ScheduledTaskStoreError> {
-    let bytes = match fs::read(storage_path(app_data)).await {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error.into()),
-    };
-    let stored: StoredScheduledTasks = serde_json::from_slice(&bytes)?;
-    if stored.schema_version != STORAGE_SCHEMA_VERSION
-        || stored.tasks.iter().any(|task| !task.is_valid())
-    {
-        return Err(ScheduledTaskStoreError::InvalidData);
-    }
-    for task in &stored.tasks {
-        if !matches!(task.schedule, ScheduledTaskSchedule::Once { .. }) {
-            let _ = resolve_schedule_runs(
-                &task.schedule,
-                task.created_at_unix_ms.saturating_sub(1),
-                1,
-            )?;
-        }
-    }
-    Ok(stored.tasks)
-}
-
-pub async fn write_scheduled_tasks(
-    app_data: &Path,
-    tasks: &[ScheduledTask],
-) -> Result<(), ScheduledTaskStoreError> {
-    if tasks.iter().any(|task| !task.is_valid()) {
-        return Err(ScheduledTaskStoreError::InvalidData);
-    }
-    let mut bounded_tasks = tasks.to_vec();
-    for task in &mut bounded_tasks {
-        if task.runs.len() > MAX_SCHEDULED_TASK_RUNS {
-            task.runs.drain(..task.runs.len() - MAX_SCHEDULED_TASK_RUNS);
-        }
-    }
-    let target = storage_path(app_data);
-    let bytes = serde_json::to_vec(&StoredScheduledTasks {
-        schema_version: STORAGE_SCHEMA_VERSION,
-        tasks: bounded_tasks,
-    })?;
-    super::atomic_file::write_bytes(&target, bytes).await?;
-    Ok(())
-}
-
-fn storage_path(app_data: &Path) -> PathBuf {
-    app_data.join("scheduled-tasks").join("v1.json")
 }

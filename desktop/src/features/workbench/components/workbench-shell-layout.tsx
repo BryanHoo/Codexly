@@ -214,7 +214,6 @@ export function WorkbenchShellLayout({
               <LazyScheduledTasksContainer
                 context={context}
                 projectId={projectId}
-                temporary={temporary}
               />
             </Suspense>
           ) : loadFailure !== undefined ? (

@@ -1,5 +1,3 @@
-import { AcpScheduledTask } from "@codexly/ui/core/acp-scheduled-task";
-import type { AcpScheduledConfigClient } from "@codexly/ui/core/acp-scheduled-config-contract";
 import { buildProjectAttachmentUrl } from "@codexly/client";
 import {
   TEMPORARY_TASK_SCOPE_ID,
@@ -39,8 +37,6 @@ import { useSchedulePreview, type PreviewSchedule } from "../use-schedule-previe
 
 type EditorProps = Readonly<{
   composerProps: WorkbenchComposerProps;
-  acpClient?: AcpScheduledConfigClient;
-  onEnabledChange?: (id: string, enabled: boolean) => void;
   onOpenRun: (projectId: string, taskId: string) => void;
   openingRun?: boolean;
   onProjectChange: (projectId: string) => void;
@@ -83,27 +79,6 @@ function promptDraft(
 }
 
 export function ScheduledTaskEditor(props: EditorProps) {
-  const { i18n } = useTranslation("workbench");
-  // ACP 模式完全隔离旧版 Composer，避免读取或回写旧引擎设置。
-  if (props.composerProps.capabilities?.runtime === "acp") {
-    if (!props.task || !props.acpClient) return null;
-    return (
-      <AcpScheduledTask
-        client={props.acpClient}
-        attachments={props.task.messageAttachments}
-        task={props.task}
-        language={i18n.resolvedLanguage}
-        onOpenRun={props.onOpenRun}
-        onRunNow={props.onRunNow}
-        openingRun={props.openingRun}
-        onEnabledChange={props.onEnabledChange}
-      />
-    );
-  }
-  return <LegacyScheduledTaskEditor {...props} />;
-}
-
-function LegacyScheduledTaskEditor(props: EditorProps) {
   const { i18n, t } = useTranslation("workbench");
   const composerRef = useRef<WorkbenchComposerHandle>(null);
   const [name, setName] = useState(props.task?.name ?? "");

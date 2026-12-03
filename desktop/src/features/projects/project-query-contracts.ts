@@ -127,16 +127,8 @@ export type NativeWorkbenchClient = Partial<Pick<NativeClient, "cancelAcpBackgro
 export type NativeSnapshotClient = Pick<NativeClient, "readTask">;
 export type NativeScheduledTaskClient = Pick<
   NativeClient,
-  | "getAcpScheduledConfig"
-  | "setAcpScheduledConfig"
   | "previewAcpConfig"
-  | "createScheduledTask"
-  | "deleteScheduledTask"
-  | "listScheduledTasks"
   | "previewScheduledTask"
-  | "runScheduledTaskNow"
-  | "setScheduledTaskEnabled"
-  | "updateScheduledTask"
 >;
 
 export { PROJECT_TASK_PAGE_SIZE, ARCHIVED_TASK_PAGE_SIZE, PROJECT_PINNED_TASKS_KEY, TASK_BOARD_COMPLETED_TASKS_QUERY_KEY, TASK_SNAPSHOT_GC_TIME_MS, taskQueueQueryKey } from "@codexly/frontend-core";

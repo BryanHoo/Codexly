@@ -1,12 +1,10 @@
 import { fixture } from "./acp-plan-executor.test-support.js";
-import { AttachmentStore } from "./attachment-store.js";
-import { createScheduledTasks } from "./scheduled-task-assembly.js";
 import Database from "better-sqlite3";
 import { join } from "node:path";
 import { AgentTurnNotSubmittedError } from "@codexly/core";
 import { expect, it, vi } from "vitest";
 import definition from "../../../tests/fixtures/acp-scheduled-plan-definition.json" with { type: "json" };
-import { createServerOptions, project } from "./app-all.test-support.js";
+import { project } from "./app-all.test-support.js";
 import { createAcpPlanExecutor, acpPlanSubmissionKey } from "./acp-plan-executor.js";
 it("新计划只通过 ACP 配置启动，重复恢复不再创建或发送", async () => {
   const s = await fixture();
@@ -155,32 +153,6 @@ it("创建任务结果落盘失败保留已知任务引用，恢复不重复创�
     expect(s.configured).not.toHaveBeenCalled();
   } finally {
     db.close();
-  }
-});
-
-it("服务装配提供调用式执行入口，不自动执行私有新计划", async () => {
-  const s = await fixture();
-  const assembly = await createScheduledTasks(
-    createServerOptions(s.h.provider, {
-      localCatalogStore: s.store,
-      submissionRepository: s.store,
-      scheduledTaskRepository: s.store,
-    }),
-    new AttachmentStore(),
-    s.getProjectContext,
-    {
-      capabilities: await s.h.provider.getCapabilities(),
-      listModels: () => Promise.reject(new Error("ACP execution must not read legacy models")),
-      resolveProviderTurnInput: s.resolveInput,
-    },
-  );
-  try {
-    expect(s.configured).not.toHaveBeenCalled();
-    if (!assembly.acpPlanExecutor) throw new Error("Missing ACP plan executor");
-    expect((await assembly.acpPlanExecutor("plan", "run"))?.status).toBe("started");
-    expect(s.configured).toHaveBeenCalledOnce();
-  } finally {
-    await assembly.scheduledTaskService.close();
   }
 });
 

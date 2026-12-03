@@ -23,7 +23,6 @@ import type {
   CompactAgentTaskResponse,
   ClearAgentGoalResponse,
   DeleteAgentQueuedSubmissionResponse,
-  DeleteScheduledTaskResponse,
   ForkAgentTaskRequest,
   ForkAgentTaskResponse,
   InterruptAgentTurnResponse,
@@ -38,9 +37,6 @@ import type {
   StartAgentTurnResponse,
   StartAgentQueuedSubmissionResponse,
   SteerAgentTurnResponse,
-  ScheduledTaskInput,
-  ScheduledTaskMutationResponse,
-  ScheduledTaskPage,
   ScheduledTaskSchedule,
   ScheduledTaskPreview,
   UpdateAgentGoalRequest,
@@ -85,43 +81,11 @@ export class TauriSidebarClient extends TauriTaskManagementClient {
     return this.call("list_projects");
   }
 
-  public async listScheduledTasks(): Promise<ScheduledTaskPage> {
-    return this.invokeCommand("list_scheduled_tasks");
-  }
-
   public async previewScheduledTask(schedule: ScheduledTaskSchedule): Promise<ScheduledTaskPreview> {
     // Schema 校验按需加载，预览能力不增加工作台首屏的协议检查开销。
     const { parseScheduledTaskPreview } = await import("./scheduled-task-response.js");
     const result = await this.invokeCommand<unknown>("preview_scheduled_task", { schedule });
     return parseScheduledTaskPreview(result);
-  }
-
-  public async createScheduledTask(
-    input: ScheduledTaskInput,
-  ): Promise<ScheduledTaskMutationResponse> {
-    return this.invokeCommand("create_scheduled_task", { input });
-  }
-
-  public async updateScheduledTask(
-    taskId: string,
-    input: ScheduledTaskInput,
-  ): Promise<ScheduledTaskMutationResponse> {
-    return this.invokeCommand("update_scheduled_task", { input, taskId });
-  }
-
-  public async deleteScheduledTask(taskId: string): Promise<DeleteScheduledTaskResponse> {
-    return this.invokeCommand("delete_scheduled_task", { taskId });
-  }
-
-  public async setScheduledTaskEnabled(
-    taskId: string,
-    enabled: boolean,
-  ): Promise<ScheduledTaskMutationResponse> {
-    return this.invokeCommand("set_scheduled_task_enabled", { enabled, taskId });
-  }
-
-  public async runScheduledTaskNow(taskId: string): Promise<ScheduledTaskMutationResponse> {
-    return this.invokeCommand("run_scheduled_task_now", { taskId });
   }
 
   public async listTasks(

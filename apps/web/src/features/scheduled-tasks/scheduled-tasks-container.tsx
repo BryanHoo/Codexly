@@ -1,5 +1,6 @@
 import { AcpPlanPromptComposer } from "./acp-plan-prompt-composer.js";
 import { AcpPlanWorkspace } from "@codexly/ui/core/acp-plan-workspace";
+import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { AcpPlanScheduleFieldAdapter } from "./acp-plan-schedule-field.js";
 import { useTranslation } from "../../i18n/i18n.js";
 import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
@@ -164,10 +165,6 @@ function ExistingScheduledTasksContainer({
       {creating || selectedTask !== undefined ? (
         <ScheduledTaskEditor
           key={selectedTask?.id ?? `new:${projectId}`}
-          acpClient={context.client}
-          onEnabledChange={(taskId, enabled) => {
-            enabledMutation.mutate({ enabled, taskId });
-          }}
           composerProps={composerProps}
           openingRun={openRunMutation.isPending}
           onOpenRun={(runProjectId, taskId) => {
@@ -198,7 +195,7 @@ function ExistingScheduledTasksContainer({
   );
 }
 
-// ACP 使用共享私有计划工作区；旧计划保留原容器，非 ACP 不改变原入口。
+// ACP 计划使用双端共享工作区。
 export function ScheduledTasksContainer(
   props: Parameters<typeof ExistingScheduledTasksContainer>[0],
 ) {
@@ -209,7 +206,9 @@ export function ScheduledTasksContainer(
     (schedule: ScheduledTaskSchedule) => client.previewScheduledTask(schedule),
     [client],
   );
-  if (props.context.capabilities?.runtime !== "acp")
+  if (!props.context.capabilities)
+    return <LoadingSkeleton label={props.context.t("scheduledTasks.loading")} />;
+  if (props.context.capabilities.runtime !== "acp")
     return <ExistingScheduledTasksContainer {...props} />;
   return (
     <AcpPlanWorkspace
@@ -243,8 +242,6 @@ export function ScheduledTasksContainer(
             : { params: { projectId: runProjectId, taskId }, to: "/p/$projectId/t/$taskId" },
         );
       }}
-    >
-      <ExistingScheduledTasksContainer {...props} />
-    </AcpPlanWorkspace>
+    />
   );
 }
