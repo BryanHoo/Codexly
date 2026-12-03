@@ -24,7 +24,11 @@ export async function refreshScheduledTaskLists(
       typeof queryKey[1] === "string" &&
       projects.has(queryKey[1]) &&
       queryKey[2] === "tasks" &&
-      (queryKey.length === 3 || queryKey[3] === "pinned" || queryKey[3] === "search-source"),
+      (queryKey.length === 3 ||
+        queryKey[3] === "pinned" ||
+        queryKey[3] === "search-source" ||
+        queryKey[3] === "sidebar-filtered" ||
+        queryKey[3] === "timeline-recent"),
   });
 }
 

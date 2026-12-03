@@ -10,7 +10,7 @@ Add a disk folder as a project, or create a temporary task without project conte
 
 Pin, archive, restore, or permanently delete tasks. Permanent deletion also removes the underlying agent session when the agent supports `session/delete`. Deleting the current task opens a new chat in the same pane and preserves other panes. Sidebar shortcuts help you move between projects and show unread completions, pending approvals, and running tasks. Use the task board to review work centrally. Search can find projects, tasks, messages, and files; history search coverage depends on the enabled ACP agents.
 
-The task sidebar shows history for enabled agents. When you enable CodeFree O, Codexly imports discoverable native sessions from the host computer in the background. Open them from their project's task list.
+The task sidebar shows history for enabled agents. In the project or timeline view, use the agent filter to select an agent, then choose **Show more** to load the next page of matching tasks. When you enable CodeFree O, Codexly imports discoverable native sessions from the host computer in the background. Open them from their project's task list.
 
 In the archive list, choose all archived tasks, tasks last updated more than 1, 3, 6, or 12 months ago, or tasks updated before a custom date. The cutoff uses midnight in your device's local calendar and excludes the cutoff date itself; the confirmation shows the exact date. Cleanup covers all archived tasks regardless of the current search. Check the scope and export conversations as needed before permanent deletion.
 
@@ -21,6 +21,8 @@ Switch the sidebar between projects and a timeline grouped by Today, Yesterday, 
 Read notifications and resolved requests remove their corresponding system alerts. Reading an alert does not approve an action or answer a question; other unread alerts for the same task remain. Notification history has automatic retention limits and prioritizes unread items, so use task history for the full record.
 
 ## Conversations, forking, continuation, and queues
+
+In a new chat, select a quick-start suggestion to fill the composer. In project chats, saved prompts for that project appear first.
 
 Choose a model and the permission, reasoning, and session options published by the connected ACP agent. Attach files or images, reference project files with `@`, and trigger saved prompts or agent-published native slash commands with `/` (saved prompts also trigger with `#`). New tasks let you pick an enabled agent (Codex is preferred by default when enabled); existing tasks stay bound to their original agent.
 

@@ -53,7 +53,7 @@ Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作
 
 ## 快速开始
 
-**0.55.1 正式版**提供 ACP 智能体首次配置引导，并在启用 CodeFree O 后自动导入可发现的原生会话。 [0.55.1 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.55.1)
+**0.56.0 正式版**支持按智能体筛选侧栏任务，在新聊天中使用项目常用提示词，并直接打开助手引用的文件。 [0.56.0 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.56.0)
 
 ### 桌面端
 

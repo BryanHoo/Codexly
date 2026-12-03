@@ -47,7 +47,7 @@ export function TaskDeleteConfirmationDialog({
       <DialogContent
         closeLabel={t("actions.close")}
         closeDisabled={isPending}
-        className="max-w-96 p-5"
+        className="max-w-96 p-4"
         onEscapeKeyDown={(event) => {
           if (isPending) event.preventDefault();
         }}

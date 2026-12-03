@@ -3,10 +3,7 @@ import type { AgentTask, Project, ProjectPage } from "@codexly/protocol";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { i18n } from "../../i18n/i18n.js";
-import {
-  invalidateSidebarTimelineRecent,
-  patchSidebarTaskCatalog,
-} from "@codexly/ui/core/sidebar-task-catalog-cache";
+import { patchSidebarTaskCatalog } from "@codexly/ui/core/sidebar-task-catalog-cache";
 import {
   PROJECT_PINNED_TASKS_KEY,
   PROJECT_TASK_SEARCH_SOURCE_KEY,
@@ -26,7 +23,9 @@ export function invalidateTaskQueue(queryClient: QueryClient, projectId: string,
   });
 }
 
-export function flattenProjectTaskPages(currentData: ProjectTaskInfiniteData | undefined) {
+export function flattenProjectTaskPages(
+  currentData: Pick<ProjectTaskInfiniteData, "pages"> | undefined,
+) {
   const taskById = new Map<string, AgentTask>();
 
   for (const page of currentData?.pages ?? []) {
@@ -147,7 +146,9 @@ export function cacheRenamedProjectTask(
   task: AgentTask,
   taskCatalog: readonly AgentTask[],
 ): void {
-  invalidateSidebarTimelineRecent(queryClient, task.projectId);
+  patchSidebarTaskCatalog(queryClient, task.projectId, (tasks) =>
+    tasks.map((current) => (current.id === task.id ? task : current)),
+  );
   // 返回完整权威目录时先撤销旧读取，避免迟到响应恢复旧标题。
   void queryClient.cancelQueries({
     exact: true,
@@ -393,7 +394,10 @@ export async function removeArchivedProjectTaskAndRefill(
   );
 
   // 归档会改变服务端 Cursor 边界，重新校准活动页才能稳定补足最近 5 项。
-  await queryClient.invalidateQueries({ exact: true, queryKey: projectTaskQueryKey });
+  await Promise.all([
+    queryClient.invalidateQueries({ exact: true, queryKey: projectTaskQueryKey }),
+    queryClient.invalidateQueries({ queryKey: [...projectTaskQueryKey, "sidebar-filtered"] }),
+  ]);
 }
 
 export function cacheRemovedProjectTask(
@@ -428,6 +432,7 @@ export function cacheUnarchivedProjectTask(
   });
 
   // 恢复会改变完整目录，不能由单个 Task 推断置顶与搜索排序。
+  void queryClient.invalidateQueries({ queryKey: [...projectTaskQueryKey, "sidebar-filtered"] });
   queryClient.removeQueries({
     exact: true,
     queryKey: [...projectTaskQueryKey, PROJECT_PINNED_TASKS_KEY],

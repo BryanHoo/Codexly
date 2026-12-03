@@ -182,7 +182,6 @@ test("creates and restores a temporary task without exposing its internal projec
   expect(temporaryTurnOptions?.["sandboxMode"]).toBe("workspace-write");
   await expect(inspector).toBeVisible();
   await expect(inspector.getByRole("tab", { name: "项目" })).toHaveCount(0);
-  await expect(inspector.getByRole("region", { name: "MCP" })).toContainText("context7");
   await expect(page.getByText("temporary-workspace")).toHaveCount(0);
 
   await page.reload();

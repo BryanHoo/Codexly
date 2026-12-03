@@ -53,7 +53,7 @@ Relative links in file previews open from the current file's directory, making p
 
 ## Quick start
 
-**0.55.1** guides you through initial ACP agent setup and imports discoverable native sessions when you enable CodeFree O. [0.55.1 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.55.1)
+**0.56.0** lets you filter sidebar tasks by agent, use saved project prompts in new chats, and open files referenced by the assistant. [0.56.0 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.56.0)
 
 ### Desktop
 

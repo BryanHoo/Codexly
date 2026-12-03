@@ -30,7 +30,10 @@ export function patchTaskTitleCaches(
         (key[0] === "projects" &&
           key[1] === projectId &&
           key[2] === "tasks" &&
-          (key.length === 3 || key[3] === "pinned" || key[3] === "search-source")) ||
+          (key.length === 3 ||
+            key[3] === "pinned" ||
+            key[3] === "search-source" ||
+            key[3] === "sidebar-filtered")) ||
         (key[0] === "task-board" && key[1] === "completed"),
     },
     (current) => {

@@ -93,7 +93,6 @@ test("MessageCopyAction 复制成功后短暂切换为对勾并更新无障碍�
             copiedLabel="已复制"
             copyLabel="复制消息"
             onCopy={onCopy}
-            timeout={120}
           />
         </MessageActions>
       </Message>

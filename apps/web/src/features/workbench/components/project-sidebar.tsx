@@ -80,6 +80,7 @@ export function ProjectSidebar({
     reorderProjects,
     removeProject,
     renameProject,
+    setExpandedProjectTaskIds,
   } = useProjectActions();
   const { isProjectActionPending, isProjectOrderPending, isProjectAddPending, taskActivity } =
     useProjectActivity();
@@ -181,6 +182,10 @@ export function ProjectSidebar({
       setExpandedProjects(nextExpandedProjectIds);
     }
   }, [projects]);
+  useEffect(() => {
+    // 展开的项目继续监听任务列表，切换页面后仍可接收定时任务等目录更新。
+    setExpandedProjectTaskIds(expandedProjects);
+  }, [expandedProjects, setExpandedProjectTaskIds]);
 
   useEffect(() => {
     const openSearch = (event: KeyboardEvent) => {

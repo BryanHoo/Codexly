@@ -3,8 +3,7 @@ import { isWindowsHostPath, joinHostPath } from "./host-path.js";
 
 export type ProjectFileReferenceKind = "image" | "source" | "pdf" | "system";
 type ChatFileHint =
-  | { type: "file_change"; changes: readonly { path: string }[] }
-  | { type: "tool"; input?: unknown };
+  { type: "file_change"; changes: readonly { path: string }[] } | { type: "tool"; input?: unknown };
 
 /** 点击缩写引用后复用宿主索引。优先选择根目录精确路径，其他候选必须为唯一的完整路径后缀。 */
 export async function resolveChatFilePath(

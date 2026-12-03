@@ -48,7 +48,7 @@ export function TaskDeleteConfirmationDialog({
         closeLabel={t("actions.close")}
         closeDisabled={isPending}
         aria-labelledby="task-delete-confirmation-title"
-        className="max-w-96 p-5"
+        className="max-w-96 p-4"
         onEscapeKeyDown={(event) => {
           if (isPending) event.preventDefault();
         }}

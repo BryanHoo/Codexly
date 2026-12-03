@@ -4,9 +4,22 @@
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-03
+
+### 新增
+
+- 侧栏的项目与时间线视图可按智能体筛选任务，并分批加载更多历史。
+- 新建聊天提供快捷开始建议，项目聊天优先展示该项目的常用提示词。
+- 助手回复中的文件引用可直接打开文件，支持跳转到引用的行。
+
 ### 改进
 
-- Web 和桌面端的「关于」页只显示 Codexly 版本，应用信息与更新响应移除 Codex 和 Claude 版本字段。
+- 优化分支与工作树选择、全局搜索和设置界面，「关于」页统一显示 Codexly 版本。
+- 调整工作台「上下文」面板，集中查看任务目标、后台活动、子代理与执行计划。
+
+### 修复
+
+- 恢复 CodeFree O 历史会话中的工具详情，并修复 Antigravity 工具记录的展示。
 
 ## [0.55.1] - 2026-12-02
 
@@ -1146,7 +1159,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.55.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.56.0...HEAD
+[0.56.0]: https://github.com/BryanHoo/Codexly/compare/v0.55.1...v0.56.0
 [0.55.1]: https://github.com/BryanHoo/Codexly/compare/v0.54.0...v0.55.1
 [0.55.0]: https://github.com/BryanHoo/Codexly/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/BryanHoo/Codexly/compare/v0.53.0...v0.54.0

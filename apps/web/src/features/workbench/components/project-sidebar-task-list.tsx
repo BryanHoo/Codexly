@@ -219,8 +219,11 @@ export function ProjectSidebarTaskList({
       );
     };
 
-    // 项目与临时聊天共用服务端筛选分页，只在分支展开时读取。
-    return taskPageClient !== undefined && engines !== undefined ? (
+    // 默认页由项目数据提供。选定单个 Agent 时才挂载独立分页。
+    return taskPageClient !== undefined &&
+      engines !== undefined &&
+      agentFilter?.selectedEngine != null &&
+      agentFilter.enabledEngines.size > 1 ? (
       <SidebarFilteredTaskPages client={taskPageClient} engines={engines} scopeId={scopeId}>
         {({ tasks, page, fetchNextPage }) => renderPage(tasks, page, fetchNextPage)}
       </SidebarFilteredTaskPages>

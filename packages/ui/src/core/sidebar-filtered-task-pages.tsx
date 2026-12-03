@@ -6,10 +6,40 @@ import { useMemo, type ReactNode } from "react";
 export type SidebarTaskPageClient = Readonly<{
   listTasks: (
     projectId: string,
-    options: { engines: string; limit: number; cursor?: string },
+    options: { engines?: string; limit: number; cursor?: string },
     request: { signal: AbortSignal },
   ) => Promise<AgentTaskPage>;
 }>;
+
+export const sidebarFilteredTaskQueryKey = (scopeId: string) =>
+  ["projects", scopeId, "tasks", "sidebar-filtered"] as const;
+
+export function sidebarFilteredTaskQueryOptions(
+  client: SidebarTaskPageClient,
+  engines: string | undefined,
+  scopeId: string,
+) {
+  return {
+    ...projectTasksInfiniteQueryOptions(scopeId, (cursor, signal) =>
+      client.listTasks(
+        scopeId,
+        {
+          ...(engines === undefined ? {} : { engines }),
+          limit: PROJECT_TASK_PAGE_SIZE,
+          ...(cursor === undefined ? {} : { cursor }),
+        },
+        { signal },
+      ),
+    ),
+    // 每组 Agent 有独立的缓存和游标，切换时不会读到旧筛选的任务。
+    queryKey:
+      engines === undefined
+        ? (["projects", scopeId, "tasks"] as const)
+        : ([...sidebarFilteredTaskQueryKey(scopeId), engines] as const),
+    enabled: engines !== "",
+    gcTime: 30_000,
+  };
+}
 
 export function SidebarFilteredTaskPages({
   client,
@@ -31,19 +61,7 @@ export function SidebarFilteredTaskPages({
     fetchNextPage: () => Promise<void>;
   }) => ReactNode;
 }>) {
-  const query = useInfiniteQuery({
-    ...projectTasksInfiniteQueryOptions(scopeId, (cursor, signal) =>
-      client.listTasks(
-        scopeId,
-        { engines, limit: PROJECT_TASK_PAGE_SIZE, ...(cursor === undefined ? {} : { cursor }) },
-        { signal },
-      ),
-    ),
-    // 每组 Agent 有独立的缓存和游标，切换时不会读到旧筛选的任务。
-    queryKey: ["projects", scopeId, "tasks", "sidebar-filtered", engines],
-    enabled: engines.length > 0,
-    gcTime: 30_000,
-  });
+  const query = useInfiniteQuery(sidebarFilteredTaskQueryOptions(client, engines, scopeId));
   const tasks = useMemo(() => {
     const unique = new Map<string, AgentTask>();
     for (const page of query.data?.pages ?? []) {

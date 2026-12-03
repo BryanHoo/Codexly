@@ -98,6 +98,9 @@ export function ProjectProvider({
                 queryKey: ["projects", projectId, "tasks"],
               }),
               queryClient.invalidateQueries({
+                queryKey: ["projects", projectId, "tasks", "sidebar-filtered"],
+              }),
+              queryClient.invalidateQueries({
                 queryKey: ["global-search"],
                 refetchType: "none",
               }),

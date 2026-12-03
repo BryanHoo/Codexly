@@ -120,7 +120,7 @@ Skip the first command if startup was never configured. Uninstalling preserves p
 
 ## Troubleshooting
 
-The server keeps the terminal quiet by default. In a desktop or mobile browser, use **Settings → About** to download a diagnostic ZIP. Its `application.json` includes application and agent versions, browser information, recent errors, and server diagnostics. The manifest identifies the ACP runtime.
+The server keeps the terminal quiet by default. In a desktop or mobile browser, use **Settings → About** to download a diagnostic ZIP. Its `application.json` includes the Codexly version, browser information, recent errors, and server diagnostics.
 
 App log buffers are held in memory: restarting the server or refreshing the browser clears its respective buffer, so export soon after a problem. Server logs retain at most 2 MiB / 2,000 entries; browser errors retain at most 100 entries. Downloads are bound to the current paired session, can be claimed once, and expire after five minutes. Export again after expiration or failure. See the [diagnostic guide (中文)](../desktop/docs/diagnostics.md) for contents and analysis.
 

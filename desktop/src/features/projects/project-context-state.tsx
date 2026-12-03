@@ -2,9 +2,10 @@ import {
   TEMPORARY_TASK_SCOPE_ID,
   type AgentCapabilities,
   type AgentTask,
-  type AgentTaskPage,
   type Project,
 } from "@/protocol/index.js";
+import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
+import { sidebarFilteredTaskQueryOptions } from "@codexly/ui/core/sidebar-filtered-task-pages";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo } from "react";
 import type { ProjectRuntimeManager } from "../conversation/runtime/project-runtime.js";
@@ -13,9 +14,7 @@ import {
   completedTasksInfiniteQueryOptions,
   flattenProjectTaskPages,
   projectPinnedTasksQueryOptions,
-  projectTasksInfiniteQueryOptions,
   type NativeWorkbenchClient,
-  type ProjectTaskInfiniteData,
 } from "./project-queries.js";
 
 const emptyTasks: readonly AgentTask[] = [];
@@ -107,13 +106,10 @@ export type ProjectTaskQueryProps = Readonly<{
 }>;
 
 export function ProjectTaskQuery({ client, onRemove, onUpdate, projectId }: ProjectTaskQueryProps) {
-  const query = useInfiniteQuery<
-    AgentTaskPage,
-    Error,
-    ProjectTaskInfiniteData,
-    readonly ["projects", string, "tasks"],
-    string | undefined
-  >(projectTasksInfiniteQueryOptions(projectId, client));
+  const selectedEngines = useSelectedEngines();
+  const engines = useMemo(() => selectedEngines?.slice().sort().join(","), [selectedEngines]);
+  // 默认页只读取已启用的 Agent，侧栏复用此结果。
+  const query = useInfiniteQuery(sidebarFilteredTaskQueryOptions(client, engines, projectId));
   const tasks = useMemo(() => flattenProjectTaskPages(query.data), [query.data]);
 
   useEffect(() => {
@@ -123,11 +119,12 @@ export function ProjectTaskQuery({ client, onRemove, onUpdate, projectId }: Proj
         error: query.error,
         hasNextPage: query.hasNextPage,
         isFetchingNextPage: query.isFetchingNextPage,
-        isPending: query.isPending,
+        isPending: engines !== "" && query.isPending,
       },
       tasks,
     });
   }, [
+    engines,
     onUpdate,
     projectId,
     query.error,

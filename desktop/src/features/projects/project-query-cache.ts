@@ -22,7 +22,9 @@ export function invalidateTaskQueue(queryClient: QueryClient, projectId: string,
   });
 }
 
-export function flattenProjectTaskPages(currentData: ProjectTaskInfiniteData | undefined) {
+export function flattenProjectTaskPages(
+  currentData: Pick<ProjectTaskInfiniteData, "pages"> | undefined,
+) {
   const taskById = new Map<string, AgentTask>();
 
   for (const page of currentData?.pages ?? []) {
@@ -410,7 +412,10 @@ export async function removeArchivedProjectTaskAndRefill(
   void queryClient.invalidateQueries({ queryKey: ["global-search"], refetchType: "none" });
 
   // 归档会改变服务端 Cursor 边界，重新校准活动页才能稳定补足最近 5 项。
-  await queryClient.invalidateQueries({ exact: true, queryKey: projectTaskQueryKey });
+  await Promise.all([
+    queryClient.invalidateQueries({ exact: true, queryKey: projectTaskQueryKey }),
+    queryClient.invalidateQueries({ queryKey: [...projectTaskQueryKey, "sidebar-filtered"] }),
+  ]);
 }
 
 export function reorderProjectPage(

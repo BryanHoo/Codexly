@@ -45,12 +45,12 @@ mod operations;
 #[cfg(test)]
 mod preview_tests;
 
-#[cfg(test)]
-mod sidebar_tests;
 mod previews;
 #[cfg(test)]
 mod rollback_tests;
 mod saved_prompts;
+#[cfg(test)]
+mod sidebar_tests;
 
 #[cfg(test)]
 mod acp_submission_tests;
