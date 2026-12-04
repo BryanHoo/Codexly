@@ -130,7 +130,7 @@ describe("agent Markdown components", () => {
   });
 
   it("uses the patched DOMPurify release for untrusted Agent Markdown", () => {
-    expect(resolveStreamdownDompurifyVersion()).toBe("3.4.17");
+    expect(resolveStreamdownDompurifyVersion()).toBe("3.5.1");
   });
 
   it.each(["static", "streaming"] as const)(

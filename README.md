@@ -53,7 +53,7 @@ Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作
 
 ## 快速开始
 
-**0.57.1 正式版**统一了 Web 和桌面的 ACP 定时计划工作区，打开历史会话时会先显示已保存的对话。 [0.57.1 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.57.1)
+**0.57.2 正式版**统一了 Web 和桌面的 ACP 定时计划工作区，打开历史会话时会先显示已保存的对话。 [0.57.2 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.57.2)
 
 ### 桌面端
 

@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.57.1] - 2026-12-04
+## [0.57.2] - 2026-12-04
 
 ### 改进
 
@@ -23,11 +23,17 @@
 
 - 旧版非 ACP 定时任务需要在「定时任务」中重新创建，旧运行记录不会迁入 ACP 计划。
 
+## [0.57.1] - 2026-12-04
+
+### 发布说明
+
+- 此版本因依赖版本测试失败取消发布，相关更新已合并至 `0.57.2`。
+
 ## [0.57.0] - 2026-12-03
 
 ### 发布说明
 
-- 此版本因依赖安全审计未通过而未公开，相关更新已合并至 `0.57.1`。
+- 此版本因依赖安全审计未通过而未公开，相关更新已合并至 `0.57.2`。
 
 ## [0.56.2] - 2026-12-03
 
@@ -1196,7 +1202,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.57.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.57.2...HEAD
+[0.57.2]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.2
 [0.57.1]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.1
 [0.57.0]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.0
 [0.56.2]: https://github.com/BryanHoo/Codexly/compare/v0.55.1...v0.56.2
