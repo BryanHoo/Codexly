@@ -4,22 +4,30 @@
 
 ## [Unreleased]
 
-## [0.57.0] - 2026-12-03
+## [0.57.1] - 2026-12-04
 
 ### 改进
 
 - Web 和桌面统一使用 ACP 定时计划工作区，可搜索、筛选、编辑计划并打开运行记录关联的聊天。
 - 打开 ACP 历史会话时先显示已保存的对话，再在后台恢复会话并更新输入框状态。
 - 缩减 npm 发布包体积，加快下载。
+- 改进两端的 ACP 诊断记录，Web 服务还会在主机上按端口保留轮转日志。
 
 ### 修复
 
 - 发送失败时可在原任务中恢复未发送内容，切换任务或智能体时保留对应草稿。
 - 修复工作台右栏展开时对话内容的布局问题。
+- 更新 Web 和桌面共用的 DOMPurify，修复图表渲染依赖中的安全问题。
 
 ### 升级说明
 
 - 旧版非 ACP 定时任务需要在「定时任务」中重新创建，旧运行记录不会迁入 ACP 计划。
+
+## [0.57.0] - 2026-12-03
+
+### 发布说明
+
+- 此版本因依赖安全审计未通过而未公开，相关更新已合并至 `0.57.1`。
 
 ## [0.56.2] - 2026-12-03
 
@@ -1188,7 +1196,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.57.1...HEAD
+[0.57.1]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.1
 [0.57.0]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.0
 [0.56.2]: https://github.com/BryanHoo/Codexly/compare/v0.55.1...v0.56.2
 [0.56.1]: https://github.com/BryanHoo/Codexly/compare/v0.56.0...v0.56.1

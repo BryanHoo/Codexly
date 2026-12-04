@@ -99,7 +99,7 @@ Stable installations and in-app updates use the `latest` channel.
 
 ## Updates and uninstall
 
-After upgrading from 0.53.0 or earlier, check your agent connections in **Settings → ACP**. After upgrading to 0.57.0, recreate any legacy non-ACP schedules you still need under **Scheduled tasks** in the sidebar footer. [Scheduled work guide](usage.en.md#scheduled-work)
+After upgrading from 0.53.0 or earlier, check your agent connections in **Settings → ACP**. After upgrading to 0.57.1, recreate any legacy non-ACP schedules you still need under **Scheduled tasks** in the sidebar footer. [Scheduled work guide](usage.en.md#scheduled-work)
 
 Click the sidebar version when an update appears to read notes and install it, or check **Settings → About**. Manual checks query again, preferring the official registry and falling back to a mirror; mirrors may lag. Global installations can also update with:
 
