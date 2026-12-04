@@ -205,7 +205,7 @@ export function useComposerSession({
   );
   const attachmentCount = attachments.length;
   const { attachmentsDisabled, draftInputDisabled, turnControlsDisabled } =
-    deriveComposerInputAvailability(state, runtime?.writeAccess !== undefined && runtime.writeAccess !== "writable");
+    deriveComposerInputAvailability(state, runtime?.writeAccess);
   const fileSearch = useProjectFileSearch(
     client,
     projectId,

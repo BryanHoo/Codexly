@@ -129,6 +129,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
       />
     ) : null;
   const editingIndex = props.queuedPrompts.findIndex((prompt) => prompt.status === "editing");
+  const queueActionsDisabled = props.isSubmitting || props.writeAccess === "checking";
   const sendLabel = i18n.language.startsWith("zh") ? "发送" : "Send";
   const writeAccessMessage = t(
     props.writeAccess === "unavailable" ? "composer.writeAccessUnavailable" : "composer.threadBusy",
@@ -254,7 +255,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                           <TooltipTrigger asChild>
                             <Button
                               aria-label={t("composer.moveQueuedUp", { summary })}
-                              disabled={props.isSubmitting || blockedByEdit || index === 0}
+                              disabled={queueActionsDisabled || blockedByEdit || index === 0}
                               onClick={() => {
                                 props.moveQueuedPrompt(queuedPrompt.id, -1);
                               }}
@@ -272,7 +273,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                             <Button
                               aria-label={t("composer.moveQueuedDown", { summary })}
                               disabled={
-                                props.isSubmitting ||
+                                queueActionsDisabled ||
                                 index === props.queuedPrompts.length - 1 ||
                                 blockedByEdit
                               }
@@ -292,7 +293,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                           <TooltipTrigger asChild>
                             <Button
                               aria-label={t("composer.editQueued", { summary })}
-                              disabled={props.isSubmitting || editingIndex >= 0}
+                              disabled={queueActionsDisabled || editingIndex >= 0}
                               onClick={() => {
                                 props.editQueuedPrompt(queuedPrompt);
                               }}
@@ -311,7 +312,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                               aria-label={t("composer.steerNow", { summary })}
                               className="hover:text-brand"
                               disabled={
-                                props.isSubmitting ||
+                                queueActionsDisabled ||
                                 blockedByEdit ||
                                 props.taskId === undefined ||
                                 (props.activeTurnId === undefined
@@ -335,7 +336,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                             <Button
                               aria-label={t("composer.cancelQueued", { summary })}
                               className="hover:text-danger"
-                              disabled={props.isSubmitting}
+                              disabled={queueActionsDisabled}
                               onClick={() => {
                                 props.removeQueuedPrompt(queuedPrompt.id);
                               }}

@@ -115,13 +115,14 @@ test.each([390, 1280, 1920])("locks the whole composer while preserving the draf
   const screen = await render(view("checking"));
   await expect.element(screen.getByRole("textbox")).toBeInTheDocument();
   const coldEditor = screen.getByRole("textbox").element() as HTMLTextAreaElement;
-  expect(coldEditor.disabled).toBe(true);
-  expect(coldEditor.closest("[inert]")).not.toBeNull();
+  expect(coldEditor.disabled).toBe(false);
+  await expect.element(screen.getByText("正在连接智能体")).toBeVisible();
+  await screen.getByRole("textbox").fill("保留未发送草稿");
+  await expect(composerRef.current!.submitCurrent()).resolves.toBe(false);
   await screen.rerender(view("writable"));
-  await screen.getByRole("textbox").click();
   expect(document.activeElement).toBe(coldEditor);
   expect(coldEditor.disabled).toBe(false);
-  await screen.getByRole("textbox").fill("保留未发送草稿");
+  expect(document.querySelector("[data-composer-model] [role=status]")).toBeNull();
   const editor = coldEditor;
   expect(editor.value).toContain("保留未发送草稿");
   await screen.rerender(view("external"));

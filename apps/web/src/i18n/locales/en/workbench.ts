@@ -58,6 +58,7 @@ export const workbench = {
     generating: "Generating",
     generationToolCalls_one: "{{count}} tool call",
     generationToolCalls_other: "{{count}} tool calls",
+    connectingAgent: "Connecting to agent",
     writeAccessUnavailable: "Could not confirm write access. Reopen this task to try again.",
     threadBusy:
       "This task is being edited in another app. Sending is temporarily disabled. History shows previously synced messages.",

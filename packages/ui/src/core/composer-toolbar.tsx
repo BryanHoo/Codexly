@@ -1,5 +1,5 @@
 import * as Popover from "radix-ui/popover";
-import { SlidersHorizontal } from "lucide-react";
+import { LoaderCircle, SlidersHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "./button.js";
@@ -13,6 +13,19 @@ type ToolbarItem = Readonly<{
   trailing?: boolean;
   pinned?: boolean;
 }>;
+
+export function ComposerAgentLoading({ label }: Readonly<{ label: string }>) {
+  return (
+    <span
+      className="flex h-8 min-w-0 items-center gap-1.5 px-2 text-caption text-muted-foreground"
+      role="status"
+      title={label}
+    >
+      <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 motion-safe:animate-spin" />
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
 
 /** 两端共用自适应工具栏；items 保留原始显示顺序，priority 仅决定收起先后。 */
 export function ComposerToolbar({

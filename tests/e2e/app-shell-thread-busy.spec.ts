@@ -4,6 +4,11 @@ import { expect, taskSnapshot, taskSnapshotRoute, test } from "./fixtures/app-sh
 for (const access of ["writable", "external", "unavailable"] as const) {
   test(`已保存的正文先于写入权结果显示（${access}） @cross-browser`, async ({ page }) => {
     const engine = access === "external" ? "codex" : "claude";
+    let submissions = 0;
+    await page.route("**/v1/projects/codexly/submissions", (route) => {
+      submissions += 1;
+      return route.abort();
+    });
     let socket: WebSocketRoute | undefined;
     await page.routeWebSocket("**/v1/projects/codexly/events?*", (route) => {
       socket = route;
@@ -34,7 +39,13 @@ for (const access of ["writable", "external", "unavailable"] as const) {
     const answer = page.locator('[data-role="assistant"]').first();
     const editor = page.getByRole("textbox", { name: "任务输入", includeHidden: true });
     await expect(answer).toBeVisible();
-    await expect(editor).toBeDisabled();
+    const agentStatus = page.locator("[data-composer-model]").getByRole("status");
+    await expect(agentStatus).toHaveText("正在连接智能体");
+    await expect(editor).toBeEditable();
+    await editor.fill("恢复期间写下的草稿");
+    await editor.press("Enter");
+    await expect(editor).toHaveValue("恢复期间写下的草稿");
+    expect(submissions).toBe(0);
     await expect.poll(() => socket !== undefined).toBe(true);
     socket?.send(
       JSON.stringify({
@@ -55,7 +66,9 @@ for (const access of ["writable", "external", "unavailable"] as const) {
       }),
     );
     await expect(page.locator(`[data-composer-write-access="${access}"]`)).toBeVisible();
-    if (access === "writable") await expect(editor).toBeEnabled();
+    await expect(agentStatus).toHaveCount(0);
+    await expect(editor).toHaveValue("恢复期间写下的草稿");
+    if (access === "writable") await expect(editor).toBeFocused();
     else await expect(editor).toBeDisabled();
     await expect(answer).toBeVisible();
   });

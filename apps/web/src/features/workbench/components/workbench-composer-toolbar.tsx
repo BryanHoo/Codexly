@@ -1,4 +1,4 @@
-import { ComposerToolbar } from "@codexly/ui/core/composer-toolbar";
+import { ComposerAgentLoading, ComposerToolbar } from "@codexly/ui/core/composer-toolbar";
 import type { ReactNode } from "react";
 import { ComposerModelSelector } from "./composer-model-selector.js";
 import { ComposerApprovalControls } from "./workbench-composer-approval-controls.js";
@@ -183,23 +183,27 @@ export function ComposerConfigurationToolbar({
   children: ReactNode;
 }>) {
   const { t } = useTranslation(["workbench", "settings"]);
-  if (props.acp)
+  const checking = props.writeAccess === "checking";
+  const acp = checking ? undefined : props.acp;
+  if (checking || acp)
     return (
       <ComposerToolbar
         moreLabel={t("composer.moreSettings")}
         title={t("composer.settingsTitle")}
         leading={leading}
-        model={props.acp.controls}
+        model={
+          checking ? <ComposerAgentLoading label={t("composer.connectingAgent")} /> : acp?.controls
+        }
         items={[
-          ...(props.acp.leadingControls
-            ? [{ id: "acp-config", label: "", control: props.acp.leadingControls, priority: 10 }]
+          ...(acp?.leadingControls
+            ? [{ id: "acp-config", label: "", control: acp.leadingControls, priority: 10 }]
             : []),
-          ...(props.acp.trailingControls
+          ...(acp?.trailingControls
             ? [
                 {
                   id: "acp-reasoning",
                   label: t("composer.reasonEffortSelect"),
-                  control: props.acp.trailingControls,
+                  control: acp.trailingControls,
                   pinned: true,
                   trailing: true,
                 },

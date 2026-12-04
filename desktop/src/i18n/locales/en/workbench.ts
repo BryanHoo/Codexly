@@ -137,6 +137,7 @@ export const workbench = {
     noModels: "No models available",
     openProjectFolder: "Open in system file manager",
     operationFailed: "Operation failed. Please retry.",
+    connectingAgent: "Connecting to agent",
     writeAccessUnavailable: "Could not confirm write access. Reopen this task to try again.",
     threadBusy: "This task is being edited in another app. Sending is temporarily disabled. History shows previously synced messages.",
     placeholder: "Tell Codexly what you want to accomplish",

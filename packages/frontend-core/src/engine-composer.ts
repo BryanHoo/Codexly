@@ -3,8 +3,24 @@ import type {
   AgentModel,
   ClaudePermissionMode,
   AgentTaskSettings,
+  AgentTaskSnapshot,
   ClaudeSettings,
 } from "@codexly/protocol";
+
+export function deriveComposerInputAvailability(
+  state: "failed" | "idle" | "reconnecting" | "running" | "submitting",
+  writeAccess?: AgentTaskSnapshot["writeAccess"],
+) {
+  // 恢复期间草稿与附件仍是本地编辑，保留当前焦点和 IME 上下文。
+  const draftInputDisabled =
+    state === "submitting" || writeAccess === "external" || writeAccess === "unavailable";
+  return {
+    attachmentsDisabled: draftInputDisabled,
+    draftInputDisabled,
+    turnControlsDisabled:
+      draftInputDisabled || writeAccess === "checking" || state === "reconnecting",
+  };
+}
 
 export function resolveComposerEngine(
   taskId: string | undefined,

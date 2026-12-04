@@ -144,18 +144,7 @@ export function deriveComposerState(
   return input.mutationFailed === true ? "failed" : "idle";
 }
 
-export function deriveComposerInputAvailability(state: ComposerState, writeBlocked = false): Readonly<{
-  attachmentsDisabled: boolean;
-  draftInputDisabled: boolean;
-  turnControlsDisabled: boolean;
-}> {
-  return {
-    // 草稿与附件都是本地输入，实时连接恢复期间不能禁用，否则浏览器会终止原生 IME 上下文。
-    attachmentsDisabled: writeBlocked || state === "submitting",
-    draftInputDisabled: writeBlocked || state === "submitting",
-    turnControlsDisabled: writeBlocked || state === "reconnecting" || state === "submitting",
-  };
-}
+export { deriveComposerInputAvailability } from "@codexly/frontend-core/engine-composer";
 
 export function resolveActiveTurnId(
   snapshot:
