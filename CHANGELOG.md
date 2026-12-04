@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.58.0] - 2026-12-04
+## [0.58.1] - 2026-12-04
 
 ### 新增
 
@@ -20,6 +20,12 @@
 
 - Windows 上 ACP 运行时文件被短暂占用时，安装和更新会自动重试。
 - 隐藏 Antigravity 的账号额度入口，停止发起对应的额度查询。
+
+## [0.58.0] - 2026-12-04
+
+### 发布说明
+
+- 此版本因桌面浏览器测试夹具缺少原生资产接口取消发布，相关更新已合并至 `0.58.1`。
 
 ## [0.57.2] - 2026-12-04
 
@@ -1219,7 +1225,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.58.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...HEAD
+[0.58.1]: https://github.com/BryanHoo/Codexly/compare/v0.57.2...v0.58.1
 [0.58.0]: https://github.com/BryanHoo/Codexly/compare/v0.57.2...v0.58.0
 [0.57.2]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.2
 [0.57.1]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.1

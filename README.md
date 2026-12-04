@@ -53,7 +53,7 @@ Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作
 
 ## 快速开始
 
-**0.58.0 正式版**支持在 Web 和桌面预览草稿中的图片、文本和 PDF，恢复历史会话时也可继续编辑草稿。 [0.58.0 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.58.0)
+**0.58.1 正式版**支持在 Web 和桌面预览草稿中的图片、文本和 PDF，恢复历史会话时也可继续编辑草稿。 [0.58.1 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.58.1)
 
 ### 桌面端
 

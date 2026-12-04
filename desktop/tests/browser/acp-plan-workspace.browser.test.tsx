@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { clearMocks, mockConvertFileSrc } from "@tauri-apps/api/mocks";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { ComposerDraftProvider as WebDraft } from "../../../apps/web/src/features/workbench/composer-draft-context.js";
 import { ComposerDraftProvider as NativeDraft } from "../../src/features/workbench/composer-draft-context.js";
@@ -7,7 +8,7 @@ import { ProjectDraftProvider } from "../../src/features/workbench/project-draft
 import "../../src/shared/styles/workbench.css";
 import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import {StrictMode} from "react";
-import {beforeEach,expect,it,vi} from "vitest";
+import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {page} from "vitest/browser";
 import {render} from "vitest-browser-react";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
@@ -117,7 +118,10 @@ for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
   await screen.unmount();
  });
 }
+afterEach(clearMocks);
 it("附件先上传和暂存，保存只携带私有资源引用，提交期间不允许编辑",async()=>{
+ // 浏览器运行器没有原生资产协议，补齐暂存附件重新渲染时使用的 Tauri 接口。
+ mockConvertFileSrc("linux");
  const h=fixture();const attachment={id:"uploaded",kind:"file",name:"说明.txt",mediaType:"text/plain",size:5};
  h.client.uploadAttachment=vi.fn(async()=>({attachment}));h.client.stageAcpPlanAttachment.mockResolvedValue({token:"token",attachment:{...attachment,id:"private"},digest:"a".repeat(64),written:5,boundRevision:null} as never);
  const screen=await render(<QueryClientProvider client={new QueryClient()}><Toaster /><ComposerProviders><Native {...{context:h.context,projectId:"p",temporary:false} as never}/></ComposerProviders></QueryClientProvider>);

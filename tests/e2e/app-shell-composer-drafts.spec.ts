@@ -146,19 +146,18 @@ test("keeps the composer input mounted when switching task routes", async ({ pag
   await snapshotRequested;
 
   const nextPrompt = page.getByRole("textbox", { name: "任务输入" });
-  // 等待目标快照时暂时禁止写入，避免把上一任务的草稿提交到新任务。
-  await expect(nextPrompt).toBeDisabled();
-  await expect(nextPrompt).toHaveValue("");
-  releaseSnapshot();
+  // 等待目标快照时使用目标任务自己的草稿，直到连接就绪前保持发送禁用。
   await expect(nextPrompt).toBeEditable();
   await expect(nextPrompt).toHaveValue("");
+  await nextPrompt.fill("只属于 Task B 的草稿");
+  await expect(page.getByRole("button", { exact: true, name: "提交" })).toBeDisabled();
+  releaseSnapshot();
+  await expect(nextPrompt).toHaveValue("只属于 Task B 的草稿");
   await expect
     .poll(() =>
       nextPrompt.evaluate((editor) => Reflect.get(globalThis, "__testComposerEditor") === editor),
     )
     .toBe(true);
-  await nextPrompt.fill("只属于 Task B 的草稿");
-  await expect(nextPrompt).toHaveValue("只属于 Task B 的草稿");
 });
 
 test("keeps the workbench shell mounted between a task and a new task route", async ({ page }) => {

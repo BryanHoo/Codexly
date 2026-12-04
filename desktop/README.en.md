@@ -10,7 +10,7 @@
 
 ## Get started
 
-0.58.0 lets you preview images, text files, and PDFs before sending and keep editing drafts while a past session reconnects. [0.58.0 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.58.0)
+0.58.1 lets you preview images, text files, and PDFs before sending and keep editing drafts while a past session reconnects. [0.58.1 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.58.1)
 
 1. Download the package for your system and architecture; follow [installation](docs/installation.en.md).
 2. In **Settings → ACP**, install an agent from the catalog (Codex, Claude, Google Antigravity, CodeFree O, OpenCode) or select a locally discovered agent, sign in or connect a custom API, and turn it on.
