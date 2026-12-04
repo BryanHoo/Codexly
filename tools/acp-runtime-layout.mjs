@@ -1,8 +1,22 @@
 import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { lstat, readFile, readdir, readlink, realpath } from "node:fs/promises";
+import { lstat, readFile, readdir, readlink, realpath, rename } from "node:fs/promises";
 import { join, relative, resolve, isAbsolute, dirname } from "node:path";
+import { setTimeout } from "node:timers/promises";
+
+export async function renameRuntimePath(source, destination) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(source, destination);
+      return;
+    } catch (error) {
+      // Windows 上刚编译或执行的宿主可能仍被短暂占用。只重试可能来自占用的错误，保持原子重命名。
+      if (attempt === 8 || !["EBUSY", "EPERM", "EACCES"].includes(error.code)) throw error;
+      await setTimeout((attempt + 1) * 100);
+    }
+  }
+}
 
 function localPath(value) {
   if (

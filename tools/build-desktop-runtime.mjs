@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acpBuildTarget } from "./acp-build-target.mjs";
-import { runtimeInventory, verifyAcpRuntime } from "./acp-runtime-layout.mjs";
+import { renameRuntimePath, runtimeInventory, verifyAcpRuntime } from "./acp-runtime-layout.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const target = acpBuildTarget(
@@ -28,7 +28,7 @@ try {
   });
   if (built.status !== 0) throw built.error ?? new Error("ACP runtime build failed");
   const manifest = await verifyAcpRuntime(stage, target);
-  await rename(join(stage, manifest.host.path), temporarySidecar);
+  await renameRuntimePath(join(stage, manifest.host.path), temporarySidecar);
   // 自建 Bun 宿主必须作为 Tauri sidecar 签名；原厂程序保留原布局和签名，不复制第二份宿主。
   manifest.host.placement = "sidecar";
   manifest.files = (await runtimeInventory(stage)).filter(
@@ -37,15 +37,15 @@ try {
   await writeFile(join(stage, "manifest.json"), JSON.stringify(manifest) + "\n");
   await verifyAcpRuntime(stage, target, temporarySidecar);
   if (target.platform !== "win32") await chmod(temporarySidecar, 0o755);
-  await rename(temporarySidecar, sidecar);
-  await rm(join(resources, "runtime"), { recursive: true, force: true });
-  await rename(stage, join(resources, "runtime"));
+  await renameRuntimePath(temporarySidecar, sidecar);
+  await rm(join(resources, "runtime"), { recursive: true, force: true, maxRetries: 8 });
+  await renameRuntimePath(stage, join(resources, "runtime"));
   // 从落盘清单取版本，避免关于页或日志误读旧 SDK 的包元数据。
   const published = JSON.parse(await readFile(join(resources, "runtime/manifest.json"), "utf8"));
   console.log(
     `Bundled ACP runtime: ${target.platform}/${target.arch}, host protocol ${published.host.protocolVersion}, agents installed on demand`,
   );
 } finally {
-  await rm(stage, { recursive: true, force: true });
+  await rm(stage, { recursive: true, force: true, maxRetries: 8 });
   await rm(temporarySidecar, { force: true });
 }

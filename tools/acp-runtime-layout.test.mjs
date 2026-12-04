@@ -1,9 +1,48 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, symlink, rm } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, mkdir, readdir, writeFile, symlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { acpBuildTarget } from "./acp-build-target.mjs";
 import { runtimeInventory, verifyAcpRuntime } from "./acp-runtime-layout.mjs";
+
+test("ACP 运行时构建可在短暂文件占用解除后发布已校验的产物", async () => {
+  const root = await mkdtemp(join(tmpdir(), "acp-runtime-publish-"));
+  try {
+    const destination = join(root, "runtime");
+    const preload = join(root, "rename-once.mjs");
+    // 只在构建进程的第一次发布操作注入 EPERM，其余操作继续使用真实文件系统。
+    await writeFile(
+      preload,
+      `import fs from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+const rename = fs.rename;
+fs.rename = async () => {
+  fs.rename = rename;
+  syncBuiltinESMExports();
+  throw Object.assign(new Error("simulated runtime file lock"), { code: "EPERM" });
+};
+syncBuiltinESMExports();
+`,
+    );
+    const script = fileURLToPath(new URL("./build-acp-runtime.mjs", import.meta.url));
+    const built = spawnSync(
+      process.execPath,
+      ["--import", pathToFileURL(preload).href, script, destination],
+      { encoding: "utf8", timeout: 60_000 },
+    );
+    assert.equal(built.status, 0, built.error?.message ?? built.stderr);
+    const target = acpBuildTarget(
+      process.env.CODEXLY_ACP_TARGET ?? process.env.TAURI_ENV_TARGET_TRIPLE,
+    );
+    await verifyAcpRuntime(destination, target);
+    assert.deepEqual((await readdir(root)).sort(), ["rename-once.mjs", "runtime"]);
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 8 });
+  }
+});
 
 test(
   "inventory preserves internal relative links and rejects escaping links",

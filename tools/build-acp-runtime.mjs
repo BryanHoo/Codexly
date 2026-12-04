@@ -1,11 +1,12 @@
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdir, writeFile, rm, rename, lstat, copyFile } from "node:fs/promises";
+import { mkdir, writeFile, rm, lstat, copyFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acpBuildTarget } from "./acp-build-target.mjs";
 import {
+  renameRuntimePath,
   runtimeInventory,
   sha256,
   verifyAcpRuntime,
@@ -55,7 +56,7 @@ try {
   };
   await writeFile(join(stage, "manifest.json"), JSON.stringify(manifest) + "\n");
   await verifyAcpRuntime(stage, target);
-  await rename(stage, destination);
+  await renameRuntimePath(stage, destination);
 } finally {
-  await rm(stage, { recursive: true, force: true });
+  await rm(stage, { recursive: true, force: true, maxRetries: 8 });
 }
