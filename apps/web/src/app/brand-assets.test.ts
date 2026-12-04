@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-const readWebFile = (path: string) =>
-  readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+const readRepoFile = (path: string) =>
+  readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8");
 
 const extractBrandSymbol = (source: string) => {
   const symbol = /<g id="codexly-symbol"[^>]*>([\s\S]*?)<\/g>/u.exec(source)?.[1];
@@ -12,16 +12,32 @@ const extractBrandSymbol = (source: string) => {
 };
 
 describe("Codexly brand assets", () => {
-  it("reuses one terminal prompt symbol across the logo, mark, and favicon", () => {
-    const mark = readWebFile("public/brand/codexly-mark.svg");
-    const logo = readWebFile("public/brand/codexly-logo.svg");
-    const favicon = readWebFile("public/favicon.svg");
-    const symbols = [mark, logo, favicon].map(extractBrandSymbol);
+  it("reuses one AI prompt spark symbol across web and desktop logo, mark, and favicon", () => {
+    const webMark = readRepoFile("apps/web/public/brand/codexly-mark.svg");
+    const webLogo = readRepoFile("apps/web/public/brand/codexly-logo.svg");
+    const webFavicon = readRepoFile("apps/web/public/favicon.svg");
+    const desktopMark = readRepoFile("desktop/public/brand/codexly-mark.svg");
+    const desktopLogo = readRepoFile("desktop/public/brand/codexly-logo.svg");
+    const desktopFavicon = readRepoFile("desktop/public/favicon.svg");
+    const trayIcon = readRepoFile("desktop/src-tauri/icons/tray-icon.svg");
+
+    const symbols = [webMark, webLogo, webFavicon, desktopMark, desktopLogo, desktopFavicon].map(
+      extractBrandSymbol,
+    );
 
     expect(new Set(symbols).size).toBe(1);
-    expect(symbols[0]?.match(/<path\b/gu)).toHaveLength(2);
+    expect(symbols[0]?.match(/<path\b/gu)).toHaveLength(4);
     expect(symbols[0]).not.toContain("<rect");
-    expect([mark, logo, favicon].every((source) => source.includes("#339cff"))).toBe(true);
-    expect(logo).toContain(">Codexly</text>");
+    expect(
+      [webMark, webLogo, webFavicon, desktopMark, desktopLogo, desktopFavicon].every((source) =>
+        source.includes("#339cff"),
+      ),
+    ).toBe(true);
+    expect(webLogo).toContain(">Codexly</text>");
+    expect(desktopMark).toBe(webMark);
+    expect(desktopLogo).toBe(webLogo);
+    expect(desktopFavicon).toBe(webFavicon);
+    expect(trayIcon).toContain('fill="#000000"');
+    expect(trayIcon.match(/<path\b/gu)).toHaveLength(2);
   });
 });
