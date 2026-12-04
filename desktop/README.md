@@ -10,7 +10,7 @@
 
 ## 开始使用
 
-0.57.2 将 ACP 定时计划、运行历史及对应聊天集中在同一个工作区，打开历史会话时会先显示已保存的对话。 [0.57.2 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.57.2)
+0.58.0 支持发送前预览草稿中的图片、文本和 PDF，也可在历史会话恢复期间继续编辑草稿。 [0.58.0 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.58.0)
 
 1. 下载对应系统和架构的安装包，按[安装指南](docs/installation.md)打开应用。
 2. 在「设置 → ACP」从添加目录安装智能体（Codex、Claude、Google Antigravity、CodeFree O、OpenCode）或选择自动发现的本机智能体，完成登录或自定义 API 连接后启用。

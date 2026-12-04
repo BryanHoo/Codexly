@@ -53,7 +53,7 @@ Relative links in file previews open from the current file's directory, making p
 
 ## Quick start
 
-**0.57.2** brings the same ACP scheduled plan workspace to Web and Desktop and shows saved messages while an ACP session resumes. [0.57.2 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.57.2)
+**0.58.0** lets you preview images, text files, and PDFs in drafts on Web and Desktop and keep editing while a past session reconnects. [0.58.0 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.58.0)
 
 ### Desktop
 

@@ -28,13 +28,15 @@ Choose a model and the permission, reasoning, and session options published by t
 
 In a computer browser or desktop, drop files or images onto the center area of the intended task pane to attach them there. Other panes are unaffected, and nothing is sent automatically. Desktop accepts files from the system file manager; browsers use files from the current device. On mobile, use the attachment picker or supported paste actions. If import fails, check the reported file type or size before retrying.
 
+Select an attachment in the composer to preview images, UTF-8 text, or PDFs before sending. If your browser or system cannot preview a file, use the available open or download action. You can keep editing the draft while an ACP session reconnects. Send when the connection is ready and the Send button is available.
+
 The composer grows with its content up to half the current viewport height. After entering nonempty text, select **Optimize prompt with AI** beside Send to rewrite it into the composer without sending. Choose a default agent, model, and optional instructions in **Settings → AI generation** (which also customizes Git commit and task title prompts); leave instructions empty to use the built-in rules. Optimization uses that configuration independently of the current conversation agent. Review the result before sending. Failure preserves your text, and late results cannot overwrite a draft edited during generation or another task's draft.
 
 Open the menu beside Send to save the text as a project todo or a saved prompt without sending a message. Saved prompts default to the current project in project conversations and to global scope in ordinary chat; you can select any project instead. Todos use the current project.
 
 Save a title and instructions in **Settings → Saved prompts**, choosing global or project scope. Type `/` or `#` in chat to select a prompt by title: it inserts at the cursor, preserves existing text, and does not send automatically. Project prompts override global prompts with the same title. Prompts are stored with shared host data and work across Web, mobile browsers, and desktop on the same host. Existing local prompts migrate automatically; refocusing a window refreshes changes made in another client. When space is limited, composer options such as model selection move into a menu.
 
-Check session context usage beneath the composer. Signed-in agents that support account quota (such as Codex, Claude, and CodeFree O) display a quota gauge icon next to Context; switching to a custom API or API key hides the quota entry.
+Check session context usage beneath the composer. Signed-in agents that support account quota (such as Codex, Claude, and CodeFree O) display a quota gauge icon next to Context. Switching to a custom API or API key hides the quota entry. Codexly hides the quota control for Antigravity.
 
 Follow streaming replies, turn generation status and live output rate, commands, tools, plans, and file changes. Respond to approvals and interactive questions above the composer, or queue follow-ups persistently (reorder, withdraw for editing, or cancel before execution). Live steering is disabled by default and only enabled when an adapter explicitly advertises a safe steering extension.
 

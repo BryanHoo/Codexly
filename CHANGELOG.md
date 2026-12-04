@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-04
+
+### 新增
+
+- Web 和桌面可在发送前点击草稿附件预览图片、文本和 PDF。
+- 恢复历史会话时可继续编辑草稿，发送按钮会显示连接状态。
+
+### 改进
+
+- 更新 Web 与桌面的 Codexly 标识和应用图标。
+- 浏览任务目录和已完成任务时直接读取本地目录。ACP 项目运行时达到上限时会提示稍后重试。
+
+### 修复
+
+- Windows 上 ACP 运行时文件被短暂占用时，安装和更新会自动重试。
+- 隐藏 Antigravity 的账号额度入口，停止发起对应的额度查询。
+
 ## [0.57.2] - 2026-12-04
 
 ### 改进
@@ -1202,7 +1219,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.57.2...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/BryanHoo/Codexly/compare/v0.57.2...v0.58.0
 [0.57.2]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.2
 [0.57.1]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.1
 [0.57.0]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.0
