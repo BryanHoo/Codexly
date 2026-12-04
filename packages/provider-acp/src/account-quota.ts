@@ -257,6 +257,9 @@ export async function readNativeQuota(
 }
 
 export function nativeQuotaReader(engine: AgentEngine, catalog: AcpAgentCatalog, cwd: string) {
+  // Antigravity ACP 不提供账号额度，直接返回以跳过设置连接和扩展探测。
+  if (engine === "acp-antigravity-acp")
+    return () => Promise.resolve(unavailableQuota("UNSUPPORTED"));
   if (
     !["claude", "codex", "acp-github-copilot-cli", "acp-opencode", "acp-opencode-v2"].includes(
       engine,

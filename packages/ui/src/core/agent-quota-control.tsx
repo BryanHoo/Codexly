@@ -86,14 +86,7 @@ function QuotaDetails({
         {zh ? "正在读取额度…" : "Loading quota…"}
       </span>
     );
-  const reason =
-    engine === "acp-antigravity-acp" && quota.reason === "UNSUPPORTED"
-      ? zh
-        ? "当前 ACP 版本未提供额度，请在 Antigravity 客户端查看。"
-        : "This ACP version does not expose quota. Check in the Antigravity client."
-      : quota.reason
-        ? reasons[quota.reason]?.[zh ? 0 : 1]
-        : undefined;
+  const reason = quota.reason ? reasons[quota.reason]?.[zh ? 0 : 1] : undefined;
   const defaultRows = [
     { label: zh ? "5 小时" : "5 hours", remaining: quota.fiveHour },
     { label: zh ? "7 天" : "7 days", remaining: quota.sevenDay },
@@ -149,13 +142,13 @@ export function AgentQuotaControl({
   language: string;
   engine: AgentEngine;
 }) {
+  if (engine === "acp-antigravity-acp" || !client.getAcpAgent || !client.getAgentQuota) return null;
   const zh = language.startsWith("zh");
   const name =
     (
       {
         codex: "Codex",
         claude: "Claude",
-        "acp-antigravity-acp": "Antigravity",
         "acp-codefree-o": "CodeFree O",
         "acp-github-copilot-cli": "GitHub Copilot",
       } as Record<string, string>
@@ -184,7 +177,6 @@ export function AgentQuotaControl({
       </Popover.Portal>
     </Popover.Root>
   );
-  if (!client.getAcpAgent || !client.getAgentQuota) return null;
   return (
     <AcpProfileGate engine={engine} client={client} visible={canShowAcpQuota}>
       {control}

@@ -1025,3 +1025,24 @@ it.each([true, false])("第三方额度仅使用握手声明的读取能力（%s
     await f.dispose();
   }
 });
+
+it("Antigravity 额度请求直接返回不支持，无需启动 Agent", async () => {
+  const f = await fixture(undefined, true);
+  const runtime = new AcpRuntime(
+    f.root,
+    withStorageCatalog({ catalog: () => Promise.reject(new Error("额度查询不访问目录")) }),
+    f.launch,
+  );
+  try {
+    expect(await runtime.agents["acp-antigravity-acp"]?.readQuota()).toEqual({
+      fiveHour: null,
+      sevenDay: null,
+      meters: [],
+      reason: "UNSUPPORTED",
+    });
+    expect(f.launch).not.toHaveBeenCalled();
+  } finally {
+    await runtime.close();
+    await f.dispose();
+  }
+});

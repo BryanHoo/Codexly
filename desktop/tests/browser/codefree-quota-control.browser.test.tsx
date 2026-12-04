@@ -114,6 +114,30 @@ it.each(["codex", "claude", "acp-opencode"] as const)(
   },
 );
 
+it("Antigravity 已登录时也隐藏额度入口", async () => {
+  const engine = "acp-antigravity-acp";
+  const query = new QueryClient();
+  const profile: AcpAgentProfile = {
+    engine,
+    protocolVersion: 1,
+    authMethods: [],
+    authStatus: { kind: "account", label: "Antigravity" },
+  };
+  query.setQueryData(["acp-agent-profile", engine], profile);
+  const client = {
+    getAcpAgent: vi.fn(async () => profile),
+    getAgentQuota: vi.fn(async () => ({ fiveHour: null, sevenDay: null, reason: "UNSUPPORTED" })),
+  };
+  const screen = await render(
+    <QueryClientProvider client={query}>
+      <AgentQuotaControl client={client} engine={engine} language="zh-CN" />
+    </QueryClientProvider>,
+  );
+  await expect.element(screen.getByRole("button", { name: /剩余额度$/u })).not.toBeInTheDocument();
+  await screen.unmount();
+  query.clear();
+});
+
 it("额度查询中切换界面语言时沿用原请求", async () => {
   const query = new QueryClient();
   const engine = "acp-codefree-o";
