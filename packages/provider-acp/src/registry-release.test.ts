@@ -80,19 +80,33 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
           const codex = join(root, "codex");
           const claude = join(root, "claude");
           await Promise.all([mkdir(codex), mkdir(claude)]);
-          handle = await AcpProcess.start({
-            ...installed,
-            cwd: root,
-            env: {
-              ...installed.env,
-              CODEX_HOME: codex,
-              CLAUDE_CONFIG_DIR: claude,
-              XDG_CONFIG_HOME: join(root, "config"),
-              XDG_DATA_HOME: join(root, "data"),
-              XDG_STATE_HOME: join(root, "state"),
-              XDG_CACHE_HOME: join(root, "cache"),
+          const isCopilot = agent.id === "github-copilot-cli";
+          handle = await AcpProcess.start(
+            {
+              ...installed,
+              cwd: root,
+              env: {
+                ...installed.env,
+                CODEX_HOME: codex,
+                CLAUDE_CONFIG_DIR: claude,
+                XDG_CONFIG_HOME: join(root, "config"),
+                XDG_DATA_HOME: join(root, "data"),
+                XDG_STATE_HOME: join(root, "state"),
+                XDG_CACHE_HOME: join(root, "cache"),
+                // 隔离本机配置和缓存，并锁定本次从目录安装的 CLI 版本。
+                ...(isCopilot
+                  ? {
+                      COPILOT_HOME: join(root, "copilot"),
+                      COPILOT_CACHE_HOME: join(root, "copilot-cache"),
+                      COPILOT_AUTO_UPDATE: "false",
+                    }
+                  : {}),
+              },
             },
-          });
+            {},
+            // Windows CI 上 Copilot 冷启动曾耗尽默认 30 秒，发布测试单独给出有界等待。
+            isCopilot ? { handshakeTimeoutMs: 60_000 } : {},
+          );
           expect(handle.connection.initialization.protocolVersion).toBe(1);
           expect(handle.connection.initialization.agentInfo?.name).toBeTruthy();
           // 基础 v1 Agent 可以省略可选能力；第三方握手只校验稳定版本与身份。
