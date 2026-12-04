@@ -1,6 +1,8 @@
 import { Buffer } from "node:buffer";
 import type { Route } from "@playwright/test";
 import {
+  chooseBrowserAttachment,
+  chooseHostAttachment,
   taskSnapshotRoute,
   enableLanAccess,
   expect,
@@ -31,6 +33,55 @@ function createPdf(): Buffer {
   pdf += `xref\n0 6\n0000000000 65535 f \n${offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${String(xref)}\n%%EOF\n`;
   return Buffer.from(pdf);
 }
+
+test("previews device and host PDFs before submitting the draft", async ({ page }) => {
+  const blockedFrames: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("frame-src")) blockedFrames.push(message.text());
+  });
+  await enableLanAccess(page);
+  await page.route("**/v1/projects/codexly/attachments/file/host", (route) =>
+    route.fulfill({
+      status: 201,
+      json: {
+        attachment: {
+          id: "draft-host-pdf",
+          kind: "file",
+          mediaType: "application/pdf",
+          name: "specification.pdf",
+          size: createPdf().length,
+        },
+      },
+    }),
+  );
+  let hostReads = 0;
+  await page.route("**/v1/projects/codexly/attachments/draft-host-pdf", (route) => {
+    hostReads += 1;
+    return route.fulfill({ body: createPdf(), contentType: "application/pdf" });
+  });
+
+  await page.goto("/p/codexly/t/task-1");
+  await chooseBrowserAttachment(page, "file", {
+    buffer: createPdf(),
+    mimeType: "application/pdf",
+    name: "local-draft.pdf",
+  });
+  await page.getByRole("button", { name: "打开附件 local-draft.pdf" }).click();
+  const local = page.getByRole("dialog", { name: "local-draft.pdf" });
+  await expect(local.locator("iframe")).toHaveAttribute("src", /^blob:/u);
+  await expect
+    .poll(() => page.frames().some((frame) => frame.url().startsWith("blob:")))
+    .toBe(true);
+  expect(blockedFrames).toEqual([]);
+  await local.getByRole("button", { name: "关闭 PDF 预览" }).click();
+
+  await chooseHostAttachment(page, "file", "specification.pdf");
+  expect(hostReads).toBe(0);
+  await page.getByRole("button", { name: "打开附件 specification.pdf" }).click();
+  const host = page.getByRole("dialog", { name: "specification.pdf" });
+  await expect(host.locator("iframe")).toHaveAttribute("src", /\/attachments\/draft-host-pdf$/u);
+  await expect.poll(() => hostReads).toBe(1);
+});
 
 test("previews generated chat PDFs, attachments and file-tree PDFs", async ({ page }) => {
   await enableLanAccess(page);

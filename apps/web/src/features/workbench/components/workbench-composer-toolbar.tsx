@@ -1,4 +1,6 @@
 import { ComposerAgentLoading, ComposerToolbar } from "@codexly/ui/core/composer-toolbar";
+import { ComposerAttachments as SharedComposerAttachments } from "@codexly/ui/agent/composer-attachments";
+import { buildProjectAttachmentUrl } from "@codexly/client";
 import type { ReactNode } from "react";
 import { ComposerModelSelector } from "./composer-model-selector.js";
 import { ComposerApprovalControls } from "./workbench-composer-approval-controls.js";
@@ -19,18 +21,7 @@ import type { PromptCommandAction } from "./prompt-command.js";
 import type { ComposerMode } from "./workbench-composer-contracts.js";
 
 import { useTranslation } from "../../../i18n/i18n.js";
-import {
-  Attachment,
-  AttachmentInfo,
-  AttachmentPreview,
-  AttachmentRemove,
-  Attachments,
-} from "../../../shared/components/agent/attachments.js";
-import {
-  PromptInputButton,
-  PromptInputHeader,
-  usePromptInputAttachments,
-} from "../../../shared/components/agent/prompt-input.js";
+import { PromptInputButton } from "../../../shared/components/agent/prompt-input.js";
 import {
   Tooltip,
   TooltipContent,
@@ -145,30 +136,13 @@ export function ComposerFastModeButton({
   );
 }
 
-export function ComposerAttachments() {
-  const { t } = useTranslation("workbench");
-  const attachments = usePromptInputAttachments();
-  if (attachments.files.length === 0) {
-    return null;
-  }
+export function ComposerAttachments({ projectId }: Readonly<{ projectId: string }>) {
+  const { t } = useTranslation(["workbench", "conversation", "common"]);
   return (
-    <PromptInputHeader>
-      <Attachments aria-label={t("composer.addedAttachments")}>
-        {attachments.files.map((attachment) => (
-          <Attachment
-            data={attachment}
-            key={attachment.id}
-            onRemove={() => {
-              attachments.remove(attachment.id);
-            }}
-          >
-            <AttachmentPreview />
-            <AttachmentInfo />
-            <AttachmentRemove disabled={attachments.disabled} />
-          </Attachment>
-        ))}
-      </Attachments>
-    </PromptInputHeader>
+    <SharedComposerAttachments
+      getHostUrl={(id) => buildProjectAttachmentUrl("", projectId, id)}
+      t={(key, values) => t(key, values ?? {})}
+    />
   );
 }
 

@@ -28,6 +28,7 @@ export async function readSourceAttachment(url: string, signal: AbortSignal): Pr
 }
 
 export type MessageSourceAttachmentProps = Readonly<{
+  fallback?: ReactNode;
   name: string;
   triggerChildren: ReactNode;
   triggerClassName: string;
@@ -44,6 +45,7 @@ export type MessageSourceAttachmentProps = Readonly<{
 }>;
 
 export function MessageSourceAttachment({
+  fallback,
   name,
   triggerChildren,
   triggerClassName,
@@ -88,12 +90,13 @@ export function MessageSourceAttachment({
               </DialogTitle>
             </header>
             <div
-              className={`grid min-h-0 place-items-center text-body-small ${
+              className={`flex min-h-0 flex-col items-center justify-center gap-2 text-body-small ${
                 sourceQuery.error === null ? "text-muted-foreground" : "text-danger"
               }`}
               role={sourceQuery.error === null ? "status" : "alert"}
             >
               {sourceQuery.error === null ? labels.loading : labels.error}
+              {sourceQuery.error !== null ? fallback : null}
             </div>
           </section>
         ) : (

@@ -379,7 +379,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             onSubmit={props.onSubmit}
             pastedTextFileName={PASTED_TEXT_ATTACHMENT_NAME}
           >
-            <ComposerAttachments />
+            <ComposerAttachments projectId={props.projectId} />
             <PromptInputBody>
               <input name="message" type="hidden" value={props.promptSubmissionText} />
               <PromptSkillEditor
