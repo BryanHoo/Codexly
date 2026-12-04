@@ -1,3 +1,4 @@
+import { AcpProjectCapacityError } from "@codexly/protocol";
 import { AcpQueue } from "./queue.js";
 import { AcpTaskSubscriptions } from "./task-subscriptions.js";
 import { StringDecoder } from "node:string_decoder";
@@ -191,6 +192,10 @@ export class AcpHost {
         },
         (error: unknown) => {
           const method = message["method"];
+          if (error instanceof AcpProjectCapacityError) {
+            this.#output.send({ id, error: error.code });
+            return;
+          }
           if (error instanceof AcpAuthenticationRequiredError && method === "settings.preview") {
             this.#output.send({ id, error: "ACP_AUTH_REQUIRED" });
             return;

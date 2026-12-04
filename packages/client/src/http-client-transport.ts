@@ -27,7 +27,6 @@ import {
   type AgentGlobalSettings,
   type AgentGlobalSettingsResponse,
   type AgentModelPage,
-  type AgentMutationError,
   type AgentProviderConnectionMutationResponse,
   type AgentProviderConnectionStatus,
   type AppInfoResponse,
@@ -59,11 +58,7 @@ import {
   type WebSocketFactory,
 } from "./event-client.js";
 
-import {
-  CodexlyHttpError,
-  CodexlyMutationError,
-  CodexlyResponseError,
-} from "./http-client-errors.js";
+import { CodexlyResponseError, readHttpError } from "./http-client-errors.js";
 export {
   CodexlyHttpError,
   CodexlyMutationError,
@@ -186,6 +181,7 @@ export class CodexlyTransport {
   protected readonly requestTimeouts: CodexlyRequestTimeouts;
   protected readonly webSocketFactory: WebSocketFactory;
   protected readonly unauthorizedListeners = new Set<UnauthorizedListener>();
+  #projectCapacityListener: (() => void) | undefined;
 
   public constructor(options: CodexlyClientOptions = {}) {
     this.baseUrl = options.baseUrl?.replace(/\/$/u, "") ?? "";
@@ -259,6 +255,10 @@ export class CodexlyTransport {
   public subscribeUnauthorized(listener: UnauthorizedListener): () => void {
     this.unauthorizedListeners.add(listener);
     return () => this.unauthorizedListeners.delete(listener);
+  }
+
+  public setProjectCapacityListener(listener: () => void): void {
+    this.#projectCapacityListener = listener;
   }
 
   public async getCapabilities(options: ReadOptions = {}): Promise<AgentCapabilities> {
@@ -439,47 +439,7 @@ export class CodexlyTransport {
           }
         }
       }
-      if (errorSchema !== undefined) {
-        let errorBody: unknown;
-        try {
-          errorBody = await response.json();
-        } catch (error) {
-          throw new CodexlyResponseError("Codexly error response is not valid JSON", {
-            cause: error,
-          });
-        }
-        // Mutation 错误也必须通过 Protocol Schema 后才能进入页面状态。
-        if (!Value.Check(errorSchema, errorBody)) {
-          throw new CodexlyResponseError(
-            "Codexly error response does not match the protocol schema",
-          );
-        }
-        throw new CodexlyMutationError(
-          response.status,
-          response.statusText,
-          errorBody as AgentMutationError,
-        );
-      }
-      try {
-        const errorBody: unknown = await response.json();
-        // 读取也可能返回暂时繁忙等结构化错误，校验后保留错误码和可重试标记。
-        if (Value.Check(AgentMutationErrorSchema, errorBody)) {
-          throw new CodexlyMutationError(response.status, response.statusText, errorBody);
-        }
-        if (
-          typeof errorBody === "object" &&
-          errorBody !== null &&
-          "message" in errorBody &&
-          typeof errorBody.message === "string" &&
-          errorBody.message.length > 0
-        ) {
-          throw new CodexlyHttpError(response.status, response.statusText, errorBody.message);
-        }
-      } catch (error) {
-        if (error instanceof CodexlyHttpError) throw error;
-        // 无结构错误响应继续使用 HTTP 状态 fallback。
-      }
-      throw new CodexlyHttpError(response.status, response.statusText);
+      throw await readHttpError(response, errorSchema, this.#projectCapacityListener);
     }
 
     let body: unknown;

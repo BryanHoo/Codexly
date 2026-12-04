@@ -47,6 +47,8 @@ Node 使用 [os.homedir()](https://nodejs.org/api/os.html#oshomedir)，桌面端
 - **后台辅助会话隔离**：提交信息、自动标题和提示词优化在发送前登记原生后台会话身份，聊天目录与 ACP 历史导入均自动排除后台会话。
 - **归档、恢复与永久删除**：归档和恢复直接更新应用目录；永久删除已绑定任务时，先核对 Agent 是否公布 `sessionCapabilities.delete`，调用 `session/delete` 成功或确认会话不存在后，再清理应用历史、附件与任务记录。
 
+Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite。Web 的全局活动接口 `GET /v1/tasks/activity` 读取当前服务的活动快照。上述查询都无需创建项目运行时。执行操作达到 ACP 项目运行时容量时会显示通用提醒，Web 客户端同时收到可重试的 `503 ACP_PROJECT_CAPACITY`。
+
 ## ACP 定时计划存储
 
 新 ACP 定时计划使用独立表组，按来源（`web` / `desktop`）和计划 ID 隔离：

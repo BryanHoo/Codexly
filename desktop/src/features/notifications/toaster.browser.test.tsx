@@ -5,9 +5,28 @@ import { Toaster } from "@codexly/ui/core/toaster";
 import { toast } from "@codexly/ui/core/notifications";
 import { SettingsSaveFeedbackProvider, SettingsSaveStatus } from "@codexly/ui/core/settings-save-status";
 import { useState } from "react";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { invoke } from "../../platform/tauri/native-invoke.js";
 import "../../shared/styles/globals.css";
 
 afterEach(() => toast.dismiss());
+
+it("桌面 IPC 的并发容量错误共用一条通用通知", async () => {
+  mockIPC(() => Promise.reject({ code: "ACP_REQUEST_FAILED", message: "ACP_PROJECT_CAPACITY" }));
+  try {
+    await render(<Toaster />);
+    const requests = [invoke("acp_task_request"), invoke("acp_task_request")];
+    const results = await Promise.allSettled(requests);
+    expect(results).toMatchObject([
+      { status: "rejected", reason: { code: "ACP_PROJECT_CAPACITY" } },
+      { status: "rejected", reason: { code: "ACP_PROJECT_CAPACITY" } },
+    ]);
+    await expect.element(page.getByText(/ACP 项目运行时已达上限/u)).toBeVisible();
+    expect(document.querySelectorAll('[data-slot="toast"]')).toHaveLength(1);
+  } finally {
+    clearMocks();
+  }
+});
 
 it("官方 Toast 在底部堆叠，宽窄屏均不溢出并支持展开与独立关闭", async () => {
   await render(<Toaster containerAriaLabel="通知" closeButtonAriaLabel="关闭通知" />);

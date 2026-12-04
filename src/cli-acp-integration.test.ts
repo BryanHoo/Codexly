@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { AgentTaskSnapshotResponse } from "@codexly/protocol";
+import type { AgentTaskPage, AgentTaskSnapshotResponse } from "@codexly/protocol";
 import { createCliAcpRuntime } from "./cli-acp-runtime.js";
 import { AcpApplicationRuntime } from "@codexly/provider-acp";
 import { createPersistentAgentPeer } from "../packages/provider-acp/test/persistent-agent.test-support.js";
@@ -20,6 +20,87 @@ import {
 
 // SQLite Worker 与实际磁盘提交在并发测试中可能超过 vi.waitFor 默认的一秒。
 const historySettlement = { timeout: 5_000, interval: 50 };
+
+it("轮询 16 个项目和临时工作区的任务目录不会创建 ACP 项目运行时", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "acp-project-capacity-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const { launch } = createPersistentAgentPeer();
+  const runtime = new AcpApplicationRuntime(
+    directory,
+    store,
+    () => Promise.resolve(undefined),
+    launch,
+  );
+  const projectRepository = new LocalProjectRepository(store, store);
+  const forProject = vi.spyOn(runtime, "forProject");
+  const forTemporary = vi.spyOn(runtime, "forTemporary");
+  let app: Awaited<ReturnType<typeof createCodexlyServer>> | undefined;
+  try {
+    app = await createCodexlyServer({
+      ...createServerOptions(createProvider().provider),
+      provider: runtime,
+      projectRepository,
+      localCatalogStore: store,
+      settingsRepository: store,
+    });
+    const projectIds: string[] = [];
+    for (let index = 0; index < 16; index += 1) {
+      const path = join(directory, `project-${String(index)}`);
+      await mkdir(path);
+      const project = await projectRepository.register({
+        idempotencyKey: `project-${String(index)}`,
+        name: `project-${String(index)}`,
+        roots: [{ path }],
+      });
+      projectIds.push(project.id);
+    }
+    for (const scope of ["temporary", ...projectIds.map((id) => `projects/${id}`)]) {
+      const response = await app.inject(`/v1/${scope}/tasks?limit=25`);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toEqual({ data: [], nextCursor: null });
+    }
+    expect(forProject).not.toHaveBeenCalled();
+    expect(forTemporary).not.toHaveBeenCalled();
+
+    // 装满执行运行时后，目录依然可读，新执行请求得到可重试的容量状态。
+    for (let index = 0; index < 128; index += 1) {
+      runtime.forScope({
+        id: `runtime-${String(index)}`,
+        kind: "project",
+        rootPath: directory,
+        runtimeWorkspaceRoots: [directory],
+      });
+    }
+    const taskPath = `/v1/projects/${String(projectIds[0])}/tasks`;
+    const server = app;
+    const createTask = () =>
+      server.inject({
+        method: "POST",
+        url: taskPath,
+        headers: { "idempotency-key": "after-capacity" },
+        payload: { engine: "claude" },
+      });
+    const capacity = await createTask();
+    expect(capacity.statusCode, capacity.body).toBe(503);
+    expect(capacity.json()).toMatchObject({ code: "ACP_PROJECT_CAPACITY", retryable: true });
+    expect((await app.inject(taskPath)).statusCode).toBe(200);
+    expect((await app.inject(taskPath + "/catalog")).statusCode).toBe(200);
+    const activity = await app.inject("/v1/tasks/activity");
+    expect(activity.statusCode).toBe(200);
+    expect(activity.json()).toEqual({ data: [] });
+    expect((await app.inject("/v1/projects/missing/tasks")).statusCode).toBe(404);
+    await runtime.releaseProject("runtime-0");
+    const created = await createTask();
+    expect(created.statusCode, created.body).toBe(201);
+    expect((await createTask()).json()).toEqual(created.json());
+    expect((await app.inject(taskPath)).json<AgentTaskPage>().data).toHaveLength(1);
+  } finally {
+    await app?.close();
+    await runtime.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 it("启动历史同步无需打开 ACP 设置即可导入并读取 CodeFree O 原生会话", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codefree-startup-history-"));

@@ -1,3 +1,4 @@
+import { AcpProjectCapacityError } from "@codexly/protocol";
 import { extname, relative, sep } from "node:path";
 import { isIP } from "node:net";
 import { domainToASCII } from "node:url";
@@ -212,6 +213,10 @@ export async function configureServerDelivery(
     limits: { fields: 0, files: 1, fileSize: MAX_AGENT_FILE_BYTES, parts: 1 },
   });
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof AcpProjectCapacityError) {
+      recordRequestError(request, error.code, error);
+      return reply.code(503).send({ code: error.code, message: error.message, retryable: true });
+    }
     if (error instanceof MutationHttpError || error instanceof TaskSnapshotBusyError) {
       recordRequestError(request, error.code, error);
       return reply.code(error.statusCode).send({

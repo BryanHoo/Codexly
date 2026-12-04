@@ -1,5 +1,6 @@
 import type { AgentEngine, AgentTask, AgentTaskCatalog } from "@codexly/protocol";
 import type { AgentProvider } from "./agent-provider.js";
+export { listLocalTasks } from "./engine-router.js";
 
 /** 完整搜索源和置顶目录共用分页规则，不把不完整结果伪装成完整目录。 */
 export async function listTaskCatalog(

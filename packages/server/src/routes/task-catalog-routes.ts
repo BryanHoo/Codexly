@@ -1,3 +1,4 @@
+import { resolveProjectTaskReader } from "../task-scope.js";
 import { listTaskCatalog } from "@codexly/core";
 import {
   AgentTaskCatalogSchema,
@@ -19,11 +20,11 @@ export function registerTaskCatalogRoutes(app: FastifyInstance, context: ServerR
       },
     },
     async (request, reply) => {
-      const project = await context.getProjectContext(request.params.projectId);
-      if (project === undefined)
+      const reader = await resolveProjectTaskReader(context, request.params.projectId);
+      if (reader === undefined)
         return reply.code(404).send({ code: "PROJECT_NOT_FOUND", message: "Project not found" });
       const { engines, ...options } = request.query;
-      return listTaskCatalog(project.provider, project.scope.id, {
+      return listTaskCatalog(reader, request.params.projectId, {
         ...options,
         ...(engines === undefined ? {} : { providers: engines.split(",") as AgentEngine[] }),
       });

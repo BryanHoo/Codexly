@@ -1,3 +1,4 @@
+import { AcpProjectCapacityError } from "@codexly/protocol";
 import type { SaveAgentInstructions } from "@codexly/protocol/application-preferences";
 import { nativeInstructionsPlan, replaceNativeInstructions } from "./native-global-instructions.js";
 import { createHash } from "node:crypto";
@@ -43,6 +44,9 @@ import { createAcpStartupConfig, createProjectAcpProvider } from "./startup-conf
 import type { AcpStartupConfig } from "./startup-config.js";
 import type { AcpSettingsSnapshots } from "./settings-snapshot.js";
 import { isCodexGatewayResumeMismatch } from "./codex-session-routing.js";
+
+const MAX_PROJECT_RUNTIMES = 128;
+
 interface Entry {
   scope: AgentTaskScope;
   router: EngineProjectRouter;
@@ -367,7 +371,8 @@ export class AcpRuntime {
         throw new Error("项目根已改变，请先释放旧运行时");
       return current.router;
     }
-    if (this.#entries.size >= 16) throw new Error("ACP 项目运行时达到容量限制");
+    // 目录查询不进入此表，项目额度只用于实际需要 ACP 装配的调用。
+    if (this.#entries.size >= MAX_PROJECT_RUNTIMES) throw new AcpProjectCapacityError();
     const handles = new Set<AcpAgentHandle>();
     const source = {
       cache: this.#startupConfig,

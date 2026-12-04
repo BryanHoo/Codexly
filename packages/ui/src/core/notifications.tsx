@@ -1,3 +1,4 @@
+import { ACP_PROJECT_CAPACITY_MESSAGE } from "@codexly/protocol";
 import { Toast } from "@base-ui/react/toast";
 
 type ToastType = "success" | "error" | "warning" | "info";
@@ -40,3 +41,13 @@ export const toast = Object.assign(toastManager, {
   info: (title: string, options?: ToastOptions) => notify("info", title, options),
   dismiss: toastManager.close,
 });
+
+let lastProjectCapacityNoticeAt = -Infinity;
+
+export function notifyAcpProjectCapacity(): void {
+  const now = performance.now();
+  // 同一窗口的并发读取和自动重试共用通知间隔。
+  if (now - lastProjectCapacityNoticeAt < 5000) return;
+  lastProjectCapacityNoticeAt = now;
+  toast.warning(ACP_PROJECT_CAPACITY_MESSAGE);
+}

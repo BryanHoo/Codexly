@@ -1,3 +1,4 @@
+import { resolveProjectTaskReader } from "../task-scope.js";
 import { CompletedTasksQueryError, queryCompletedTasks } from "@codexly/core";
 import {
   CompletedTasksPageSchema,
@@ -28,10 +29,10 @@ export function registerCompletedTaskQueryRoutes(
     async (request, reply) => {
       try {
         return await queryCompletedTasks(async (id) => {
-          const project = await context.getProjectContext(id);
-          if (project === undefined)
+          const reader = await resolveProjectTaskReader(context, id);
+          if (reader === undefined)
             throw new MutationHttpError("PROJECT_NOT_FOUND", "Project not found", 404);
-          return project.provider;
+          return reader;
         }, request.body);
       } catch (error) {
         if (error instanceof CompletedTasksQueryError)

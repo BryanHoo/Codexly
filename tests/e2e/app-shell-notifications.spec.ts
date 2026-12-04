@@ -45,3 +45,18 @@ for (const width of [1280, 320]) {
     await expect(page).toHaveURL(/\/p\/codexly\/t\/input-design$/u);
   });
 }
+
+test("ACP 项目容量不足通过通用通知显示", async ({ page }) => {
+  await page.route("**/v1/projects/codexly/tasks/task-1?**", (route) =>
+    route.fulfill({
+      status: 503,
+      json: {
+        code: "ACP_PROJECT_CAPACITY",
+        message: "Project runtime full",
+        retryable: true,
+      },
+    }),
+  );
+  await page.goto("/p/codexly/t/task-1");
+  await expect(page.getByText(/ACP 项目运行时已达上限/u)).toHaveCount(1);
+});

@@ -1,4 +1,10 @@
-import type { AgentMutationError } from "@codexly/protocol";
+import {
+  ACP_PROJECT_CAPACITY,
+  AgentMutationErrorSchema,
+  type AgentMutationError,
+} from "@codexly/protocol";
+import type { TSchema } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 
 export class CodexlyHttpError extends Error {
   public readonly status: number;
@@ -27,4 +33,42 @@ export class CodexlyResponseError extends Error {
     super(message, options);
     this.name = "CodexlyResponseError";
   }
+}
+
+export async function readHttpError(
+  response: Response,
+  schema: TSchema | undefined,
+  onProjectCapacity: (() => void) | undefined,
+): Promise<CodexlyHttpError | CodexlyResponseError> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (cause) {
+    return schema === undefined
+      ? new CodexlyHttpError(response.status, response.statusText)
+      : new CodexlyResponseError("Codexly error response is not valid JSON", { cause });
+  }
+  // 修改操作要求严格的错误协议；读取兼容只返回 message 的旧接口。
+  if (schema !== undefined && !Value.Check(schema, body))
+    return new CodexlyResponseError("Codexly error response does not match the protocol schema");
+  if (schema !== undefined || Value.Check(AgentMutationErrorSchema, body)) {
+    const error = body as AgentMutationError;
+    if (error.code === ACP_PROJECT_CAPACITY) {
+      try {
+        onProjectCapacity?.();
+      } catch {
+        // 通知异常不能覆盖 HTTP 请求原有的失败语义。
+      }
+    }
+    return new CodexlyMutationError(response.status, response.statusText, error);
+  }
+  const message =
+    typeof body === "object" &&
+    body !== null &&
+    "message" in body &&
+    typeof body.message === "string" &&
+    body.message.length > 0
+      ? body.message
+      : undefined;
+  return new CodexlyHttpError(response.status, response.statusText, message);
 }

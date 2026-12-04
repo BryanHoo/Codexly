@@ -52,6 +52,7 @@ async function fixture() {
     });
   }
   return {
+    host,
     root,
     tasks,
     frames,
@@ -170,6 +171,26 @@ it("原生删除失败保留绑定、历史及订阅，不能只删除应用记�
     expect(await f.request("task.release", { taskId, leaseId: "view" })).not.toHaveProperty(
       "error",
     );
+  } finally {
+    await f.close();
+  }
+});
+
+it("桌面宿主同样保留 128 个项目运行时并返回可识别的容量错误", async () => {
+  const f = await fixture();
+  try {
+    for (let index = 0; index < 128; index += 1) {
+      f.host.runtime.forScope({
+        id: `runtime-${String(index)}`,
+        kind: "project",
+        rootPath: f.root,
+        runtimeWorkspaceRoots: [f.root],
+      });
+    }
+    const result = await f.request("task.start", { engine: "claude" });
+    expect(result).toMatchObject({ error: "ACP_PROJECT_CAPACITY" });
+    expect(f.tasks.size).toBe(0);
+    expect(f.launch).not.toHaveBeenCalled();
   } finally {
     await f.close();
   }

@@ -314,7 +314,9 @@ async fn request_with_input(
             Err(AppError::Acp(message))
                 if matches!(
                     message.as_str(),
-                    "ACP_HOST_PROMPT_NOT_SUBMITTED" | "ACP_MODEL_UNAVAILABLE"
+                    "ACP_HOST_PROMPT_NOT_SUBMITTED"
+                        | "ACP_MODEL_UNAVAILABLE"
+                        | "ACP_PROJECT_CAPACITY"
                 ) =>
             {
                 if let Some((identity, _)) = &submission {

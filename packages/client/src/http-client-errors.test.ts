@@ -145,3 +145,18 @@ it("exposes retryable snapshot busy errors through the read client", async () =>
     retryable: true,
   });
 });
+
+it("notifies on project capacity errors for reads and writes without swallowing the typed error", async () => {
+  const error = { code: "ACP_PROJECT_CAPACITY", message: "Project runtime full", retryable: true };
+  const client = new CodexlyClient({
+    fetch: vi
+      .fn<typeof fetch>()
+      .mockImplementation(() => Promise.resolve(jsonResponse(error, { status: 503 }))),
+  });
+  const listener = vi.fn();
+  client.setProjectCapacityListener(listener);
+
+  await expect(client.readTask("codexly", "task-1")).rejects.toMatchObject(error);
+  await expect(client.startTask("codexly")).rejects.toMatchObject(error);
+  expect(listener).toHaveBeenCalledTimes(2);
+});

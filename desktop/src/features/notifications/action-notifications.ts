@@ -1,6 +1,7 @@
+import { ACP_PROJECT_CAPACITY } from "@codexly/protocol";
 import { isForkHistoryDeletionError } from "@codexly/frontend-core/task-deletion-error";
 import { MutationCache } from "@tanstack/react-query";
-import { toast } from "@codexly/ui/core/notifications";
+import { notifyAcpProjectCapacity, toast } from "@codexly/ui/core/notifications";
 
 import { i18n } from "../../i18n/i18n.js";
 import { recordInternalWarning } from "./internal-diagnostics.js";
@@ -69,6 +70,10 @@ export function actionErrorMessage(error: unknown): string {
 }
 
 export function notifyActionError(error: unknown): void {
+  if (error instanceof Error && "code" in error && error.code === ACP_PROJECT_CAPACITY) {
+    notifyAcpProjectCapacity();
+    return;
+  }
   toast.error(actionErrorMessage(error));
 }
 

@@ -472,3 +472,9 @@ export { AgentThreadMemorySchema, type AgentThreadMemory } from "./thread-memory
 export * from "./saved-prompts.js";
 export * from "./prompt-optimization.js";
 export * from "./acp.js";
+
+export {
+  ACP_PROJECT_CAPACITY,
+  ACP_PROJECT_CAPACITY_MESSAGE,
+  AcpProjectCapacityError,
+} from "./task-common.js";

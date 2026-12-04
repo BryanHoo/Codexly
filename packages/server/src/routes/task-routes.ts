@@ -24,6 +24,7 @@ import {
 } from "@codexly/protocol";
 import { listTaskCatalog } from "@codexly/core";
 import type { FastifyPluginCallback } from "fastify";
+import { resolveProjectTaskReader } from "../task-scope.js";
 import { registerTaskSnapshotRoute } from "./task-snapshot-route.js";
 import { unsubscribeIdleTask } from "../task-execution-lifecycle.js";
 import { MutationHttpError, toMcpProviderHttpError, type ServerRouteContext } from "./context.js";
@@ -51,7 +52,6 @@ export const registerTaskRoutes: FastifyPluginCallback<ServerRouteContext> = (
   context,
   done,
 ) => {
-  const contextForActivity = context;
   const { getProjectContext, runIdempotent, taskFromSnapshot } = context;
 
   app.get<{
@@ -75,8 +75,8 @@ export const registerTaskRoutes: FastifyPluginCallback<ServerRouteContext> = (
       },
     },
     async (request, reply) => {
-      const context = await getProjectContext(request.params.projectId);
-      if (context === undefined) {
+      const reader = await resolveProjectTaskReader(context, request.params.projectId);
+      if (reader === undefined) {
         return reply.code(404).send({ code: "PROJECT_NOT_FOUND", message: "Project not found" });
       }
       const input = {
@@ -91,9 +91,9 @@ export const registerTaskRoutes: FastifyPluginCallback<ServerRouteContext> = (
         ...(request.query.pinned === true ? { pinnedOnly: true as const } : {}),
         ...(request.query.searchTerm === undefined ? {} : { searchTerm: request.query.searchTerm }),
       };
-      const page = await context.provider.listTasks(input);
+      const page = await reader.listTasks(input);
       // 仅补标题元数据，不从分页列表猜测运行状态。
-      contextForActivity.workbenchChanges.taskActivities.remember(page.data);
+      context.workbenchChanges.taskActivities.remember(page.data);
       return page;
     },
   );

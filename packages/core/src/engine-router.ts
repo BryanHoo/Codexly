@@ -28,6 +28,24 @@ export function localTaskMetadata(task: LocalTask): AgentTask {
   };
 }
 
+export async function listLocalTasks(
+  store: LocalCatalogStore,
+  projectId: string | null,
+  input: ListAgentTasksInput = {},
+) {
+  const page = await store.catalog("task.list", {
+    projectId,
+    ...(input.archived ? { archived: true } : {}),
+    ...(input.completed ? { completed: true } : {}),
+    ...(input.providers === undefined ? {} : { providers: input.providers }),
+    ...(input.pinnedOnly ? { pinned: true } : {}),
+    ...(input.cursor ? { cursor: input.cursor } : {}),
+    ...(input.limit ? { limit: input.limit } : {}),
+    ...(input.searchTerm ? { searchTerm: input.searchTerm } : {}),
+  });
+  return { ...page, data: page.data.map(localTaskMetadata) };
+}
+
 /** 应用身份负责路由，适配器只执行自己拥有的任务；全局当前选择不能影响历史任务。 */
 export class EngineProjectRouter implements AgentProvider {
   readonly #ephemeral = new Map<string, AgentEngine>();
@@ -154,18 +172,12 @@ export class EngineProjectRouter implements AgentProvider {
       : undefined;
   }
 
-  async listTasks(input: ListAgentTasksInput = {}) {
-    const page = await this.store.catalog("task.list", {
-      projectId: this.scope.kind === "temporary" ? null : this.scope.id,
-      ...(input.archived ? { archived: true } : {}),
-      ...(input.completed ? { completed: true } : {}),
-      ...(input.providers === undefined ? {} : { providers: input.providers }),
-      ...(input.pinnedOnly ? { pinned: true } : {}),
-      ...(input.cursor ? { cursor: input.cursor } : {}),
-      ...(input.limit ? { limit: input.limit } : {}),
-      ...(input.searchTerm ? { searchTerm: input.searchTerm } : {}),
-    });
-    return { ...page, data: page.data.map(localTaskMetadata) };
+  listTasks(input?: ListAgentTasksInput) {
+    return listLocalTasks(
+      this.store,
+      this.scope.kind === "temporary" ? null : this.scope.id,
+      input,
+    );
   }
 
   subscribeEvents(
