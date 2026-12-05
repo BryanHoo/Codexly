@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { getToolTitle, getEmbeddedSubagentReference } from "./tool-presentation.js";
+import {
+  getAcpTaskSubagentOperation,
+  getEmbeddedSubagentReference,
+  getToolTitle,
+} from "./tool-presentation.js";
 
 it("formats tool path titles while preserving commands and input", () => {
   const input = { file_path: String.raw`\\?\C:\repo\file.ts` };
@@ -97,4 +101,59 @@ it("marks embedded Claude output as part of the parent rather than a standalone 
       output: { agents: [] },
     }),
   ).toBeUndefined();
+});
+
+it("识别 Antigravity 子代理委派并保留父任务引用", () => {
+  const tool = { id: "acp:tool:call_1", status: "running" as const };
+  expect(
+    getAcpTaskSubagentOperation(
+      {
+        ...tool,
+        name: "Run invoke_subagent",
+        input: { Role: "构建研究员", TypeName: "research", Prompt: "检查缓存依赖。" },
+      },
+      "parent",
+    ),
+  ).toEqual({
+    name: "agent/spawn",
+    prompt: "检查缓存依赖。",
+    agents: [
+      {
+        taskId: tool.id,
+        nickname: "构建研究员",
+        status: "running",
+        embedded: { parentTaskId: "parent", itemId: tool.id },
+      },
+    ],
+  });
+  expect(
+    getAcpTaskSubagentOperation(
+      { ...tool, name: "Running invoke_subagent", input: {}, status: "failed" },
+      "parent",
+    )?.agents[0],
+  ).toMatchObject({ nickname: "Running invoke_subagent", status: "failed" });
+  expect(
+    getAcpTaskSubagentOperation(
+      {
+        ...tool,
+        name: "Run start_subagent?",
+        input: {
+          Subagents: [
+            { Role: "构建研究员", Prompt: "检查缓存依赖。" },
+            { Role: "测试研究员", Prompt: "检查测试依赖。" },
+          ],
+        },
+      },
+      "parent",
+    ),
+  ).toMatchObject({
+    prompt: "构建研究员\n检查缓存依赖。\n\n测试研究员\n检查测试依赖。",
+    agents: [{ nickname: "构建研究员、测试研究员" }],
+  });
+  expect(
+    getAcpTaskSubagentOperation(
+      { ...tool, name: "Run manage_subagents", input: { Action: "list" } },
+      "parent",
+    ),
+  ).toBeNull();
 });
