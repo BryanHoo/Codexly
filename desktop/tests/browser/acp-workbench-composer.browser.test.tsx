@@ -1,7 +1,7 @@
 import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { createRef } from "react";
 import { expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
@@ -16,7 +16,7 @@ import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { createTaskStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
 import { createResponse } from "../../../apps/web/src/features/conversation/runtime/task-store.test-support.js";
 import { selectTaskRuntimeMetadata } from "@codexly/frontend-core/task-view-selectors";
-import type { AcpConfigOption, AcpSessionState } from "@codexly/protocol";
+import type { AcpConfigOption, AcpSessionState, AgentEngine } from "@codexly/protocol";
 import "../../src/shared/styles/globals.css";
 import "../../src/shared/styles/workbench.css";
 
@@ -29,6 +29,7 @@ async function renderComposer(
   fromCapability: boolean,
   continuation = false,
   historyRead?: Promise<AcpSessionState>,
+  engine: AgentEngine = "codex",
 ) {
   await changeAppLanguage("zh-CN");
   const initial: AcpSessionState = {
@@ -71,7 +72,7 @@ async function renderComposer(
   const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
   const response = historyRead
     ? createResponse({ engine: "acp-codefree-o" })
-    : createResponse({ acpSession: initial });
+    : createResponse({ acpSession: initial, engine });
   const { settings: _legacySettings, ...snapshot } = response.snapshot;
   store.getState().hydrate({ ...response, snapshot: { ...snapshot, runtime: "acp" } });
   const configChanges = new Map<string, string>();
@@ -193,6 +194,41 @@ async function renderComposer(
   );
   return { screen, query, ref, props, store, config, submit, profile, legacySettings, initial };
 }
+
+it.each([
+  { engine: "acp-antigravity-acp", name: "plan", query: "计划", hint: "任务说明（可选）" },
+  { engine: "claude", name: "compact", query: "压缩", hint: "摘要重点（可选）" },
+  { engine: "acp-codefree-o", name: "review", query: "审查", hint: "提交、分支或 PR（可选）", input: { hint: "$ARGUMENTS" } },
+  { engine: "acp-opencode", name: "review", query: "审查", hint: "提交、分支或 PR（可选）" },
+] as const)("$engine 实时公告命令后可用中文搜索并通过 Enter 原样提交参数", async (command) => {
+  const { engine, name, query: search, hint } = command;
+  const announced = { name, description: name, ...("input" in command ? { input: command.input } : {}) };
+  const { screen, query, store, initial, submit } = await renderComposer(
+    false, false, undefined, engine,
+  );
+  const editor = screen.getByRole("textbox");
+  await expect.element(editor).toBeVisible();
+  store.getState().applyEvents([{
+    version: 2, provider: engine, projectId: "project-1", taskId: "task-1",
+    sessionId: "session-1", sequence: 100, timestamp: "2026-11-26T00:00:00.000Z",
+    type: "acp.session.updated",
+    payload: { state: { ...initial, availableCommands: [announced] } },
+  }]);
+  await editor.fill(`/${search}`);
+  const item = screen.getByRole("option", { name: new RegExp(`/${name}`) });
+  await expect.element(item).toHaveTextContent(hint);
+  await userEvent.keyboard("{Enter}");
+  const commandText = `/${name} `;
+  await expect.element(editor).toHaveValue(commandText);
+  await userEvent.keyboard("feature/docs #验收");
+  await expect.element(item).not.toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(submit.mock.calls[0]?.[1]).toMatchObject({
+    input: { text: `${commandText}feature/docs #验收` },
+  }));
+  await screen.unmount();
+  query.clear();
+});
 
 it("CodeFree O 冷打开历史时读取会话模型，模型与审批策略均在发送前保存", async () => {
   const history = Promise.withResolvers<AcpSessionState>();

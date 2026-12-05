@@ -46,7 +46,8 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
     availableCommands: [],
   };
   const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
-  const response = createResponse({ acpSession: initial });
+  const engine = fromCapability ? "codex" : "acp-antigravity-acp";
+  const response = createResponse({ acpSession: initial, engine });
   const { settings: _legacySettings, ...snapshot } = response.snapshot;
   store.getState().hydrate({ ...response, snapshot: { ...snapshot, runtime: "acp" } });
   const config = vi.fn();
@@ -94,7 +95,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
     composerRef: ref,
     capabilities: {
       ...(fromCapability ? { runtime: "acp" as const } : {}),
-      provider: "codex",
+      provider: engine,
       feedback: { upload: false },
       goals: { clear: false, read: false, update: false },
       skills: { list: false, use: false },
@@ -157,7 +158,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   // 仅更新任务 store，模拟 Agent 在输入框挂载后推送清单；属性中的快照保持原值。
   const updateCommands = (sequence: number, availableCommands: AcpSessionState["availableCommands"]) =>
     store.getState().applyEvents([{
-      version: 2, provider: "codex", projectId: "project-1", taskId: "task-1",
+      version: 2, provider: engine, projectId: "project-1", taskId: "task-1",
       sessionId: "session-1", sequence, timestamp: "2026-11-26T00:00:00.000Z",
       type: "acp.session.updated", payload: { state: { ...initial, availableCommands } },
     }]);
@@ -165,6 +166,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   updateCommands(100, [{ name: "plan", description: "Agent 计划" }]);
   const plan = screen.getByRole("option", { name: /\/plan/ });
   await expect.element(plan).toBeVisible();
+  await expect.element(plan).toHaveTextContent(fromCapability ? "开启计划模式" : "任务说明（可选）");
   updateCommands(101, []);
   await expect.element(plan).not.toBeInTheDocument();
   await editor.fill("未发送的草稿");

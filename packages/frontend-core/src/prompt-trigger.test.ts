@@ -3,8 +3,13 @@ import { resolvePromptCommandTrigger } from "./prompt-trigger.js";
 
 describe("prompt command trigger", () => {
   it("ACP 命令开始输入参数后关闭菜单，保留带空格的常用提示词搜索", () => {
-    const commands = [{ name: "goal" }, { name: "review-branch" }];
-    for (const draft of ["/goal 完成 #目标", "  /review-branch feature/docs", "/goal\t暂停"]) {
+    const commands = [{ name: "goal" }, { name: "review-branch" }, { name: "Check" }];
+    for (const draft of [
+      "/goal 完成 #目标",
+      "  /review-branch feature/docs",
+      "/goal\t暂停",
+      "/Check #文件",
+    ]) {
       expect(resolvePromptCommandTrigger(draft, draft.length, commands)).toBeNull();
     }
     expect(resolvePromptCommandTrigger("/Code Review", 12, commands)?.query).toBe("Code Review");

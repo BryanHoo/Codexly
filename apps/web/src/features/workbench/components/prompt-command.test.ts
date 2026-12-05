@@ -262,5 +262,5 @@ it("Codex 菜单复用协作模式和任务标题入口，并补全原生审查�
     getPromptCommandItems({ ...options, acp: { ...acp, engine: "claude" } }).map(
       ({ label }) => label,
     ),
-  ).toEqual(acpCommands.map(({ name }) => `/${name}`));
+  ).toEqual(acpCommands.filter(({ name }) => name !== "rename").map(({ name }) => `/${name}`));
 });
