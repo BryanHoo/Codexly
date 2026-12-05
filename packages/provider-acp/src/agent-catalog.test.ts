@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { AcpAgentCatalog } from "./agent-catalog.js";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 const directories: string[] = [];
@@ -528,6 +528,8 @@ test("更新保留启用状态和私有环境，失败时保留原运行时", as
   await catalog.install("codex");
   const installed = (await catalog.list(false)).agents.find((a) => a.engine === "codex");
   const first = await catalog.command("codex", true);
+  const oldHost = join(dirname(first.command), "codex-code-mode-host");
+  await writeFile(oldHost, "旧进程按需启动的辅助程序");
   await expect(catalog.update("codex")).rejects.toThrow("offline");
   expect(await catalog.command("codex", true)).toEqual(first);
   expect(await readFile(first.command, "utf8")).toBe("1");
@@ -552,9 +554,103 @@ test("更新保留启用状态和私有环境，失败时保留原运行时", as
   expect(row?.environmentKeys).toContain("CODEX_PATH");
   if (!row?.command) throw new Error("更新后缺少运行时路径");
   expect(await readFile(row.command, "utf8")).toBe("3");
+  // 已启动的进程仍按旧路径查找配套工具。新连接改用新版本时，旧路径必须继续可读。
+  expect(await readFile(oldHost, "utf8")).toBe("旧进程按需启动的辅助程序");
   await catalog.update("codex");
   expect(version).toBe(3);
+  await catalog.remove("codex");
+  await expect(readFile(oldHost)).rejects.toMatchObject({ code: "ENOENT" });
 });
+
+test.each(["legacy", "revision", "missing"])(
+  "升级后修复 %s 托管 Codex 并保留注册配置",
+  async (layout) => {
+    const { path } = await fixture();
+    const runtime = join(path, "runtimes", "codex");
+    const revision = "revision-12345678-1234-1234-1234-123456789abc";
+    const oldRoot = layout === "legacy" ? runtime : join(runtime, revision);
+    const adapter = "node_modules/@agentclientprotocol/codex-acp";
+    const platform = `${process.platform}-${process.arch}`;
+    const executable = process.platform === "win32" ? ".exe" : "";
+    const target = process.arch === "arm64" ? "aarch64" : "x86_64";
+    const triple =
+      process.platform === "darwin"
+        ? `${target}-apple-darwin`
+        : process.platform === "win32"
+          ? `${target}-pc-windows-msvc`
+          : `${target}-unknown-linux-musl`;
+    const createRuntime = async (root: string, withHost: boolean) => {
+      const openai = join(root, "node_modules", "@openai");
+      const cli = join(openai, "codex");
+      const native = join(openai, `codex-${platform}`);
+      const bin = join(native, "vendor", triple, "bin");
+      const entry = join(root, adapter, "dist", "index.js");
+      await Promise.all(
+        [bin, cli, dirname(entry)].map((directory) => mkdir(directory, { recursive: true })),
+      );
+      await Promise.all([
+        writeFile(entry, ""),
+        writeFile(join(root, adapter, "package.json"), JSON.stringify({ version: "2.12.1" })),
+        writeFile(join(native, "package.json"), "{}"),
+        writeFile(join(cli, "package.json"), JSON.stringify({ version: "0.172.0" })),
+        writeFile(join(bin, `codex${executable}`), "", { mode: 0o700 }),
+        ...(withHost
+          ? [writeFile(join(bin, `codex-code-mode-host${executable}`), "", { mode: 0o700 })]
+          : []),
+      ]);
+      return entry;
+    };
+    const oldEntry =
+      layout === "missing"
+        ? join(oldRoot, adapter, "dist", "index.js")
+        : await createRuntime(oldRoot, false);
+    const original = {
+      engine: "codex",
+      name: "我的 Codex",
+      command: process.execPath,
+      args: [oldEntry, "--custom"],
+      env: { CODEX_HOME: path },
+      enabled: true,
+      ...(layout !== "legacy" ? { managed: { version: "2.12.1", revision } } : {}),
+    };
+    const record = join(path, "codex.json");
+    await writeFile(record, JSON.stringify(original));
+    const install = vi.fn(async (_agent: unknown, directory: string) => ({
+      command: process.execPath,
+      args: [await createRuntime(directory, true), "--default"],
+    }));
+    const catalog = new AcpAgentCatalog(path, { install });
+    install.mockRejectedValueOnce(new Error("offline"));
+    await expect(catalog.command("codex")).rejects.toThrow("offline");
+    expect(JSON.parse(await readFile(record, "utf8"))).toEqual(original);
+    install.mockImplementationOnce(async (_agent, directory) => ({
+      command: process.execPath,
+      args: [await createRuntime(directory, false)],
+    }));
+    await expect(catalog.command("codex")).rejects.toThrow("Code Mode");
+    expect(JSON.parse(await readFile(record, "utf8"))).toEqual(original);
+
+    const [command, concurrent] = await Promise.all([
+      catalog.command("codex"),
+      catalog.command("codex"),
+    ]);
+    expect(command).toEqual(concurrent);
+    expect(command.args[0]).not.toBe(original.args[0]);
+    expect(command.args[1]).toBe("--custom");
+    expect(command.env).toEqual(original.env);
+    expect(install).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        version: "2.12.1",
+        distribution: { npx: { package: "@agentclientprotocol/codex-acp@2.12.1" } },
+      }),
+      expect.any(String),
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
+    expect(await new AcpAgentCatalog(path, { install }).command("codex")).toEqual(command);
+    expect(install).toHaveBeenCalledTimes(3);
+  },
+);
 
 test("移除清理私有运行时但不删除本机命令，重新检测不会恢复已移除的 Agent", async () => {
   const { path } = await fixture();
