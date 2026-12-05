@@ -26,8 +26,7 @@ export type ComposerCommandMenuTranslationKey =
   | "composer.reviewBaseBranchGroup"
   | "composer.savedPromptGroup"
   | "composer.commandGroup"
-  | "composer.commandNoMatch"
-  | "composer.commandLimitHint";
+  | "composer.commandNoMatch";
 
 // 只约束菜单实际消费的字段，避免共享 UI 依赖整份工作台状态或平台命令类型。
 export type ComposerCommandMenuProps<Command extends MenuCommand> = Readonly<{
@@ -122,6 +121,7 @@ export function ComposerCommandMenu<Command extends MenuCommand>({
                   {props.filteredCommands.map((command, index) => {
                     if ((command.action === "saved-prompt") !== saved) return null;
                     const availability = props.getCommandAvailability(command);
+                    const description = availability.reason ?? command.description;
                     return (
                       <PromptInputCommandItem
                         active={index === props.activeCommandIndex}
@@ -135,15 +135,30 @@ export function ComposerCommandMenu<Command extends MenuCommand>({
                       >
                         <CommandIcon action={command.action} />
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="font-medium">{command.label}</span>
-                          {command.argumentHint && availability.available ? (
-                            <span className="truncate text-caption text-muted-foreground">
-                              {command.argumentHint}
+                          <span className="flex min-w-0 items-baseline gap-2">
+                            <span
+                              className="max-w-full shrink-0 truncate font-medium"
+                              title={command.label}
+                            >
+                              {command.label}
+                            </span>
+                            {command.argumentHint && availability.available ? (
+                              <span
+                                className="truncate text-caption text-muted-foreground"
+                                title={command.argumentHint}
+                              >
+                                {command.argumentHint}
+                              </span>
+                            ) : null}
+                          </span>
+                          {description ? (
+                            <span
+                              className="truncate text-caption text-muted-foreground"
+                              title={description}
+                            >
+                              {description}
                             </span>
                           ) : null}
-                          <span className="truncate text-caption text-muted-foreground">
-                            {availability.reason ?? command.description}
-                          </span>
                         </span>
                       </PromptInputCommandItem>
                     );
@@ -182,11 +197,6 @@ export function ComposerCommandMenu<Command extends MenuCommand>({
           </>
         )}
       </PromptInputCommandList>
-      {props.reviewMenuMode === null ? (
-        <p className="border-t border-separator px-3 py-2 text-caption text-muted-foreground">
-          {t("composer.commandLimitHint")}
-        </p>
-      ) : null}
     </PromptInputCommand>
   );
 }

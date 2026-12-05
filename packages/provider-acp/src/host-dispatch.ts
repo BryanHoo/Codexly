@@ -10,7 +10,6 @@ import { ApplicationGenerationRequestSchema } from "@codexly/protocol/applicatio
 import { ApplicationPreferencesSchema } from "@codexly/protocol/application-preferences";
 import {
   AcpConfigValuesSchema,
-  AcpBackgroundTargetSchema,
   AcpAgentRegistrationSchema,
   AcpAuthenticateRequestSchema,
   AcpAuthElicitationRequestSchema,
@@ -36,6 +35,7 @@ import {
   type AgentProvider,
   type AgentProviderTaskSnapshot,
 } from "@codexly/core";
+import { dispatchAcpSession } from "./host-session.js";
 import type { AcpRuntime } from "./runtime.js";
 import { CODEFREE_ENGINE } from "./codefree-authorization.js";
 import { dispatchSettingsCache } from "./startup-config-runtime.js";
@@ -263,6 +263,8 @@ export async function dispatchAcpHost(
     return provider.startTask({ engine: params["engine"] });
   }
   const id = text(params, "taskId");
+  if (method.startsWith("session."))
+    return dispatchAcpSession(provider, id, method, params, signal);
   switch (method) {
     case "task.retain":
     case "task.release": {
@@ -458,27 +460,6 @@ export async function dispatchAcpHost(
       if (Object.keys(params).some((key) => key !== "taskId"))
         throw new Error("Invalid task delete");
       return provider.deleteTask(id);
-    case "session.config.read":
-      return provider.readSessionConfiguration?.(id);
-    case "session.state.read":
-      if (!provider.readSessionState) throw new Error("Unsupported ACP session state");
-      signal.throwIfAborted();
-      return provider.readSessionState(id);
-    case "session.background.cancel": {
-      const target = params["target"];
-      if (!Value.Check(AcpBackgroundTargetSchema, target))
-        throw new Error("Invalid ACP background target");
-      if (!provider.cancelBackground) throw new Error("ACP background cancellation is unavailable");
-      await provider.cancelBackground(id, target);
-      return {};
-    }
-    case "session.config.write": {
-      const value = params["value"];
-      if (typeof value !== "boolean" && typeof value !== "string")
-        throw new Error("Invalid config value");
-      if (!provider.setSessionConfiguration) throw new Error("Unsupported session config");
-      return provider.setSessionConfiguration(id, text(params, "configId"), value);
-    }
     case "turn.interrupt":
       return provider.interruptTurn(id, text(params, "turnId"));
     case "turn.steer": {

@@ -35,6 +35,7 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
       fastModeAvailable={false}
       settings={undefined}
       acp={{
+        engine: draft.engine,
         availableCommands: draft.preview.availableCommands ?? [],
         configOptions: draft.preview.configOptions,
         ...(capture

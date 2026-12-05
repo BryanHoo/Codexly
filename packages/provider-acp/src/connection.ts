@@ -3,6 +3,7 @@ import { ACP_V1_MODE_OPTION, projectAcpConfig, projectAcpModes } from "./session
 import type { AcpBackgroundTarget, AcpConfigOption } from "@codexly/protocol";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { AcpAuthStatusTracker } from "./auth-status.js";
+import { airGoalClientMeta } from "./goal.js";
 import { AcpSessionMetadataStore, type AcpSessionMetadata } from "./session-metadata.js";
 import { AcpRequestElicitation, registerAcpElicitation } from "./request-elicitation.js";
 
@@ -18,7 +19,6 @@ import type { AcpClientCallbacks } from "./connection-callbacks.js";
 export type { AcpClientCallbacks } from "./connection-callbacks.js";
 
 const SESSION_CAPACITY = 64;
-
 /** 通过 ACP 稳定接口及 Agent 主动公布的扩展通信。 */
 export class AcpConnection {
   readonly #activePrompts = new Map<string, ActivePrompt>();
@@ -49,7 +49,6 @@ export class AcpConnection {
   ) {
     this.supportsSteering = AcpSessionMetadataStore.supportsSteering(initialization);
     const release = () => {
-      // SDK 关闭连接时会拒绝所有尚未完成的 prompt 请求。
       for (const cancellation of this.#cancellations.values()) cancellation.finish();
     };
     void transport.closed.then(release, release);
@@ -135,6 +134,7 @@ export class AcpConnection {
             ...(callbacks.onUpdate ? { notices: {}, compaction: {}, cursors: {} } : {}),
           },
           ...(callbacks.supportsSubagents ? { subagents: {} } : {}),
+          ...(callbacks.supportsGoals ? { _meta: airGoalClientMeta } : {}),
           ...(callbacks.requestElicitation || requestElicitation
             ? { elicitation: { form: {}, url: {} } }
             : {}),

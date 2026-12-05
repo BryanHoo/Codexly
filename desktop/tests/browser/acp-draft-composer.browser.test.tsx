@@ -7,6 +7,8 @@ import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { WorkbenchComposer as WebComposer } from "../../../apps/web/src/features/workbench/components/workbench-composer.js";
 import { WorkbenchComposer as NativeComposer } from "../../src/features/workbench/components/workbench-composer.js";
+import { GoalSection as WebGoal } from "../../../apps/web/src/features/workbench/components/workbench-inspector-goal.js";
+import { GoalSection as NativeGoal } from "../../src/features/workbench/components/workbench-inspector-goal.js";
 import { ComposerDraftProvider as WebDraft } from "../../../apps/web/src/features/workbench/composer-draft-context.js";
 import { ComposerDraftProvider as NativeDraft } from "../../src/features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/project-todo-context.js";
@@ -35,8 +37,30 @@ it.each(["web", "native"] as const)(
     const pendingPreview = Promise.withResolvers<AcpConfigPreview>();
     const initial: AcpConfigPreview = {
       values: { raw: false },
-      configOptions: [{ id: "raw", name: "原始开关", type: "boolean", currentValue: false }],
-      availableCommands: [{ name: "goal", description: "Agent 目标", input: { hint: "目标内容" } }],
+      configOptions: [
+        { id: "raw", name: "原始开关", type: "boolean", currentValue: false },
+        {
+          id: "collaboration_mode",
+          name: "Collaboration mode",
+          type: "select",
+          currentValue: "default",
+          options: [
+            { value: "default", name: "Default" },
+            { value: "plan", name: "Plan" },
+          ],
+        },
+      ],
+      availableCommands: [
+        { name: "plan", description: "Turn plan mode on." },
+        { name: "rename", description: "Rename the current session." },
+        { name: "$ship", description: "Release checklist" },
+        { name: "goal", description: "Set a goal", input: { hint: "objective" } },
+        {
+          name: "review-branch",
+          description: "Review changes relative to a base branch.",
+          input: { hint: "branch name" },
+        },
+      ],
     };
     const preview = vi.fn(() => pendingPreview.promise);
     const turn = {
@@ -53,7 +77,7 @@ it.each(["web", "native"] as const)(
       title: "新任务",
       pinned: false,
       updatedAt: "2026-11-10T00:00:00Z",
-      engine: "claude",
+      engine: "codex",
     };
     const submit = vi
       .fn()
@@ -110,7 +134,7 @@ it.each(["web", "native"] as const)(
       composerRef: ref,
       capabilities: {
         runtime: "acp",
-        provider: "claude",
+        provider: "codex",
         feedback: { upload: false },
         goals: { clear: false, read: false, update: false },
         skills: { list: false, use: false },
@@ -148,11 +172,11 @@ it.each(["web", "native"] as const)(
       },
     };
     const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const warming = warmAcpPreviews(query, ["claude"], preview);
+    const warming = warmAcpPreviews(query, ["codex"], preview);
     const renderComposer = () => render(
       <QueryClientProvider client={query}>
         <TooltipProvider>
-          <SelectedEnginesContext value={["claude"]}>
+          <SelectedEnginesContext value={["codex"]}>
             {platform === "web" ? (
               <ProjectTodoProvider>
                 <WebDraft>
@@ -179,7 +203,8 @@ it.each(["web", "native"] as const)(
     await expect(ref.current?.submitCurrent()).resolves.toBe(false);
     expect(submit).toHaveBeenCalledTimes(1);
     const coldSubmission = submit.mock.calls[0];
-    const coldConfig = platform === "web" ? coldSubmission?.[1]?.initialConfig : coldSubmission?.[4];
+    const coldConfig =
+      platform === "web" ? coldSubmission?.[1]?.initialConfig : coldSubmission?.[4];
     expect(coldConfig).toBe(platform === "web" ? null : undefined);
     await expect.element(editor).toHaveValue("首次输入");
     pendingPreview.resolve(initial);
@@ -189,25 +214,37 @@ it.each(["web", "native"] as const)(
       .element(screen.getByRole("button", { name: "原始开关", exact: true }))
       .toHaveTextContent("关闭");
     await editor.fill("/");
-    const goal = screen.getByRole("option", { name: /\/goal/ });
-    await expect.element(goal).toBeVisible();
-    await expect.element(goal).toHaveTextContent("目标内容");
+    await expect
+      .element(screen.getByRole("option", { name: /\/plan|\/rename/ }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("button", { name: "协作模式", exact: true }))
+      .toBeVisible();
+    await editor.fill("/ship");
+    await expect.element(screen.getByRole("option", { name: /\$ship/ })).toBeVisible();
     await userEvent.keyboard("{Enter}");
-    await expect.element(editor).toHaveValue("/goal ");
+    await expect.element(editor).toHaveValue("$ship ");
+    await editor.fill("/review-b");
+    const review = screen.getByRole("option", { name: /\/review-branch/ });
+    await expect.element(review).toBeVisible();
+    await expect.element(review).toHaveTextContent("基准分支名");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(editor).toHaveValue("/review-branch ");
     await editor.fill("首次输入");
     await screen.getByRole("button", { name: "原始开关", exact: true }).click();
     await screen.getByRole("menuitemradio", { name: "开启", exact: true }).click();
     await expect
       .element(screen.getByRole("button", { name: "原始开关", exact: true }))
       .toHaveTextContent("开启");
-    await editor.fill("/goal 检查文档");
-    const submission = ref.current?.submitCurrent();
+    await editor.fill("/review-branch feature/docs");
+    await expect.element(screen.getByRole("listbox")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
     await expect.poll(() => read.mock.calls.length).toBe(1);
     // 快照仍在途时，切换聊天也不会留下一个已完成却还能重试的草稿身份。
-    const draftKey = `codexly:acp-draft:v1:${JSON.stringify([projectId, "draft", "claude", "/work"])}`;
+    const draftKey = `codexly:acp-draft:v1:${JSON.stringify([projectId, "draft", "codex", "/work"])}`;
     expect(sessionStorage.getItem(draftKey)).toBeNull();
     firstSnapshot.reject(new Error("快照暂时不可用"));
-    await expect(submission).resolves.toBe(true);
+    await expect.poll(() => started.mock.calls.length).toBe(1);
     expect(submit).toHaveBeenCalledTimes(2);
     expect(started).toHaveBeenCalledOnce();
     expect(started.mock.calls[0]?.[6]).toBeUndefined();
@@ -220,14 +257,19 @@ it.each(["web", "native"] as const)(
     expect(typeof firstKey).toBe("string");
     expect(typeof nextKey).toBe("string");
     expect(nextKey).not.toBe(firstKey);
-    const input = { type: "prompt", text: "/goal 检查文档", attachments: [], skills: [] };
+    const input = {
+      type: "prompt",
+      text: "/review-branch feature/docs",
+      attachments: [],
+      skills: [],
+    };
     const expected =
       platform === "web"
         ? [
             projectId,
             {
               type: "acp-prompt",
-              engine: "claude",
+              engine: "codex",
               workspacePath: "/work",
               initialConfig: null,
               configOverrides: { raw: true },
@@ -238,14 +280,8 @@ it.each(["web", "native"] as const)(
           ]
         : [projectId, "task-new", input, nextKey, undefined, firstKey, undefined, { raw: true }];
     expect(submit.mock.calls[1]).toEqual(expected);
-    const creationArgs = [
-      projectId,
-      "claude",
-      { idempotencyKey: firstKey, workspacePath: "/work" },
-    ];
-    expect(created.mock.calls).toEqual(
-      platform === "native" ? [creationArgs, creationArgs] : [],
-    );
+    const creationArgs = [projectId, "codex", { idempotencyKey: firstKey, workspacePath: "/work" }];
+    expect(created.mock.calls).toEqual(platform === "native" ? [creationArgs, creationArgs] : []);
     expect(started.mock.calls[0]?.slice(0, 5)).toEqual([
       task,
       expect.objectContaining({ id: "turn-new" }),
@@ -257,9 +293,13 @@ it.each(["web", "native"] as const)(
     await screen.unmount();
     screen = await renderComposer();
     editor = screen.getByRole("textbox");
-    await editor.fill("新的消息");
-    await expect(ref.current?.submitCurrent()).resolves.toBe(true);
+    await editor.fill("/goal 检查 #目标");
+    await expect.element(screen.getByRole("listbox")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => started.mock.calls.length).toBe(2);
     const nextSubmission = submit.mock.calls[2];
+    expect(platform === "web" ? nextSubmission?.[1]?.input : nextSubmission?.[2])
+      .toMatchObject({ text: "/goal 检查 #目标" });
     const newRecoveryKey =
       platform === "web" ? nextSubmission?.[1]?.recoveryKey : nextSubmission?.[5];
     const newKey = platform === "web" ? nextSubmission?.[2]?.idempotencyKey : nextSubmission?.[3];
@@ -267,7 +307,9 @@ it.each(["web", "native"] as const)(
     expect(typeof newKey).toBe("string");
     expect(newKey).not.toBe(nextKey);
     expect(created.mock.calls[2]).toEqual(
-      platform === "native" ? [projectId, "claude", { idempotencyKey: newKey, workspacePath: "/work" }] : undefined,
+      platform === "native"
+        ? [projectId, "codex", { idempotencyKey: newKey, workspacePath: "/work" }]
+        : undefined,
     );
     expect(started.mock.calls[1]?.[5]).toEqual(
       platform === "web" ? { sessionId: "s", sequence: 0 } : handoff.checkpoint,
@@ -281,3 +323,34 @@ it.each(["web", "native"] as const)(
     query.clear();
   },
 );
+
+it.each([WebGoal, NativeGoal])("右栏目标使用会话声明的暂停、恢复和清除操作", async (GoalSection) => {
+  await changeAppLanguage("zh-CN");
+  await i18n.changeLanguage("zh-CN");
+  const goal = {
+    objective: "整理 ACP 命令",
+    status: "active" as const,
+    createdAt: "2026-12-05T00:00:00Z",
+    updatedAt: "2026-12-05T00:00:00Z",
+    tokensUsed: 12,
+    tokenBudget: 100,
+    timeUsedSeconds: 3,
+  };
+  const onStatusChange = vi.fn(async (_status: string) => {});
+  const onClear = vi.fn(async () => {});
+  const view = (status: "active" | "paused") => (
+    <TooltipProvider>
+      <GoalSection goal={{ ...goal, status }} actions={["pause", "resume", "clear"]} onStatusChange={onStatusChange} onClear={onClear} />
+    </TooltipProvider>
+  );
+  const panel = await render(view("active"));
+  await expect.element(panel.getByText(goal.objective)).toBeVisible();
+  await panel.getByRole("button", { name: "暂停目标" }).click();
+  expect(onStatusChange).toHaveBeenLastCalledWith("paused");
+  await panel.rerender(view("paused"));
+  await expect.element(panel.getByText("已暂停", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "恢复目标" }).click();
+  expect(onStatusChange).toHaveBeenLastCalledWith("active");
+  await panel.getByRole("button", { name: "清除目标" }).click();
+  expect(onClear).toHaveBeenCalledOnce();
+});

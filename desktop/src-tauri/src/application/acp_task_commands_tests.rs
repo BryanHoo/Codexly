@@ -70,6 +70,26 @@ fn configured_prompt_should_require_identity_and_reject_legacy_options() {
     assert!(super::validate_request("prompt.start", &missing).is_err());
 }
 use serde_json::json;
+
+#[test]
+fn goal_control_accepts_only_owned_task_identity_and_supported_action() {
+    for action in ["pause", "resume", "clear"] {
+        assert!(
+            super::validate_request(
+                "session.goal.control",
+                &json!({"taskId":"t","action":action})
+            )
+            .is_ok()
+        );
+    }
+    for params in [
+        json!({"taskId":"t","action":"set"}),
+        json!({"taskId":"t","action":"pause","sessionId":"other"}),
+        json!({"taskId":"","action":"pause"}),
+    ] {
+        assert!(super::validate_request("session.goal.control", &params).is_err());
+    }
+}
 #[test]
 fn task_request_should_reject_raw_paths_and_unknown_methods() {
     assert!(super::validate_request("close", &json!({"taskId":"t"})).is_err());

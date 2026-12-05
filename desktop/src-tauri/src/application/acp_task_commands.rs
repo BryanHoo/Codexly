@@ -27,6 +27,7 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
             | "session.state.read"
             | "session.config.write"
             | "session.background.cancel"
+            | "session.goal.control"
             | "turn.start"
             | "prompt.start"
             | "turn.interrupt"
@@ -44,6 +45,14 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
         return Err(AppError::Acp("Invalid ACP task request".into()));
     }
     super::acp_task_management::validate(method, params)?;
+    if method == "session.goal.control"
+        && (!matches!(
+            params["action"].as_str(),
+            Some("pause" | "resume" | "clear")
+        ) || !params.as_object().is_some_and(|value| value.len() == 2))
+    {
+        return Err(AppError::Acp("Invalid ACP goal action".into()));
+    }
     // 单项停止只接受会话内的实体标识，实际控制能力由共享宿主再次核验。
     if method == "session.background.cancel" {
         let target = &params["target"];

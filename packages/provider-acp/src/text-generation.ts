@@ -1,5 +1,9 @@
-import type { AgentProviderEventListener } from "@codexly/core";
-import type { AgentTurn } from "@codexly/protocol";
+import type {
+  AgentProvider,
+  AgentProviderEventListener,
+  AgentProviderTurnInput,
+} from "@codexly/core";
+import type { AgentTurn, AgentTurnOptions } from "@codexly/protocol";
 
 interface GenerationSession {
   create(): Promise<{ id: string }>;
@@ -59,4 +63,37 @@ export async function generateAcpText(
     unsubscribe();
     await source.release(task.id);
   }
+}
+
+export function generateProviderText(
+  provider: Pick<AgentProvider, "startTask" | "subscribeEvents" | "interruptTurn">,
+  text: string,
+  model: string | undefined,
+  signal: AbortSignal,
+  start: (
+    id: string,
+    input: AgentProviderTurnInput,
+    options: Partial<AgentTurnOptions>,
+    abort: AbortSignal,
+  ) => Promise<AgentTurn>,
+  release: GenerationSession["release"],
+): Promise<string> {
+  return generateAcpText(
+    {
+      create: () => provider.startTask({ ephemeral: true }),
+      subscribe: (listener) => provider.subscribeEvents(listener, { includeEphemeral: true }),
+      start: (id, prompt, selected, abort) =>
+        start(
+          id,
+          { text: prompt, files: [], images: [], skills: [], textAttachments: [] },
+          selected ? { model: selected } : {},
+          abort,
+        ),
+      interrupt: (id, turnId) => provider.interruptTurn(id, turnId),
+      release,
+    },
+    text,
+    model,
+    signal,
+  );
 }

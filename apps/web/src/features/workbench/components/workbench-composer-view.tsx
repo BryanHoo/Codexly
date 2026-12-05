@@ -397,7 +397,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                   if (isPromptInputComposing(event.nativeEvent)) {
                     return;
                   }
-                  if (props.commandMenuOpen || props.fileMenuOpen) {
+                  if ((props.commandMenuOpen || props.fileMenuOpen) && props.menuItemCount > 0) {
                     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                       event.preventDefault();
                       props.setActiveCommandIndex((currentIndex) =>

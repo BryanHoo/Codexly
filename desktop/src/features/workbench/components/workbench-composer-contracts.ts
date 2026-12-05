@@ -25,7 +25,7 @@ import type {
   ProjectRoot,
 } from "@/protocol/index.js";
 import type { Ref, ReactNode } from "react";
-import type { AcpAvailableCommand, AgentCommand } from "@codexly/protocol";
+import type { AcpAvailableCommand, AgentCommand, AgentEngine } from "@codexly/protocol";
 
 import { buildNativeAssetUrl } from "../../../platform/native-asset-url.js";
 import type {
@@ -72,6 +72,7 @@ export type WorkbenchComposerHandle = Readonly<{
 
 export type WorkbenchComposerProps = Readonly<{
   acp?: Readonly<{
+    engine?: AgentEngine;
     availableCommands?: readonly AcpAvailableCommand[];
     configOptions?: readonly AcpConfigOption[];
     controls: ReactNode;

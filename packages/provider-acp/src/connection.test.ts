@@ -3,6 +3,8 @@ import { testPrompt } from "./acp-v1-peer.test-support.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { AcpConnection } from "./connection.js";
+import { acpGoalControls, requestAcpGoal } from "./goal.js";
+import type { AgentProviderEventListener } from "@codexly/core";
 import { previewAcpConfig } from "./config-preview.js";
 
 const cleanup: (() => void)[] = [];
@@ -75,6 +77,96 @@ async function connect(
   });
   return connection;
 }
+
+it("协商 Codex 目标能力并只采用当前会话确认的暂停、恢复和清除状态", async () => {
+  const f = fixture();
+  const snapshot = (status: string) => ({
+    objective: "修复命令发送",
+    status,
+    createdAt: 1_763_000_000_000,
+    updatedAt: 1_763_000_001_000,
+    tokenBudget: 100,
+    tokensUsed: 12,
+    timeUsedSeconds: 3,
+  });
+  const meta = (goal: unknown) => ({ jetbrains: { air: { goal } } });
+  f.initialize.mockReturnValue({
+    protocolVersion: acp.PROTOCOL_VERSION,
+    _meta: meta({
+      version: 1,
+      controlMethod: "_session/goal",
+      actions: ["pause", "resume", "clear"],
+    }),
+  });
+  f.create.mockImplementation(async ({ client }) => {
+    await client.notify(acp.methods.client.session.update, {
+      sessionId: "native-session",
+      update: { sessionUpdate: "session_info_update", _meta: meta(snapshot("active")) },
+    });
+    return { sessionId: "native-session", configOptions: [] };
+  });
+  const controls = vi.fn<(params: { sessionId: string; action: string }) => void>();
+  const resumeReply = Promise.withResolvers<undefined>();
+  f.app.onRequest(
+    "_session/goal",
+    (value) => value as { sessionId: string; action: string },
+    async ({ client, params }) => {
+      controls(params);
+      const goal =
+        params.action === "clear"
+          ? null
+          : snapshot(params.action === "pause" ? "paused" : "active");
+      await client.notify(acp.methods.client.session.update, {
+        sessionId: params.sessionId,
+        update: { sessionUpdate: "session_info_update", _meta: meta(goal) },
+      });
+      if (params.action === "resume") await resumeReply.promise;
+      return {};
+    },
+  );
+  let listener: AgentProviderEventListener | undefined;
+  const connection = await connect(f, {
+    supportsGoals: true,
+    onSessionState: (sessionId, state) => {
+      if (sessionId === "native-session")
+        listener?.({ type: "acp.session.updated", taskId: "task", payload: { state } });
+    },
+  });
+  expect(f.initialize.mock.calls[0]?.[0].params.clientCapabilities?._meta).toEqual({
+    jetbrains: { air: { version: 1, capabilities: [] } },
+  });
+  await connection.newSession({ cwd: "/work", mcpServers: [] });
+  expect(connection.readSessionState("native-session")).toMatchObject({
+    goal: { status: "active", createdAt: new Date(snapshot("active").createdAt).toISOString() },
+    goalActions: ["pause", "resume", "clear"],
+  });
+  await expect(requestAcpGoal(connection, "other-session", "pause")).rejects.toThrow(
+    "未声明此会话",
+  );
+  await expect(requestAcpGoal(connection, "native-session", "pause")).resolves.toMatchObject({
+    status: "paused",
+  });
+  const goalControls = acpGoalControls(
+    () => Promise.resolve({ agent: connection, sessionId: "native-session" }),
+    () => Promise.resolve(connection.readSessionState("native-session")),
+    (onEvent) => {
+      listener = onEvent;
+      return () => {
+        listener = undefined;
+      };
+    },
+  );
+  // 恢复 RPC 仍在等待自主回合，右栏收到 ACP 的确认状态后可以继续操作。
+  await expect(goalControls.updateGoal("task", { status: "active" })).resolves.toMatchObject({
+    status: "active",
+  });
+  await expect(goalControls.clearGoal("task")).resolves.toBeUndefined();
+  expect(connection.readSessionState("native-session").goal).toBeNull();
+  resumeReply.resolve(undefined);
+  expect(controls.mock.calls.map(([params]) => params)).toEqual(
+    ["pause", "resume", "clear"].map((action) => ({ sessionId: "native-session", action })),
+  );
+});
 
 it("仅声明已实现的客户端能力，启用标准布尔配置但不声明终端认证", async () => {
   const f = fixture();

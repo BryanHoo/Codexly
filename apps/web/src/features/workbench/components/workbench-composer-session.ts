@@ -195,7 +195,6 @@ export function useComposerSession({
     selectedModel,
     activeSettings?.reasoningEffort ?? "",
   );
-  const contextUsage = runtime?.metadata?.contextUsage;
   const promptHistoryEntries = useMemo(
     () =>
       runtime?.store === undefined
@@ -215,7 +214,7 @@ export function useComposerSession({
   const { filteredCommands, filteredSkills } = usePromptSuggestions(
     getPromptCommandItems({
       projectToolsEnabled,
-      acpCommands: acp ? (acp.availableCommands ?? []) : undefined,
+      acp,
       engineCommands,
     }),
     capabilities?.skills.use === true ? skills : [],
@@ -335,10 +334,7 @@ export function useComposerSession({
     (nextContent: PromptSkillContent, serializedText: string, cursorOffset: number) => {
       setPromptContent(nextContent);
       setPromptHistoryIndex(null);
-      composerDraftBinding.update((current) => ({
-        ...current,
-        content: nextContent,
-      }));
+      composerDraftBinding.update((current) => ({ ...current, content: nextContent }));
       const nextFileMention = resolvePromptFileMention(serializedText, cursorOffset);
       if (
         codexEnabled &&
@@ -347,32 +343,36 @@ export function useComposerSession({
         isPromptTextRange(nextContent, nextFileMention)
       ) {
         setActiveCommandIndex(0);
-        setCommandMenuOpen(false);
-        setCommandQuery("");
-        setCommandSlashCommand(undefined);
-        setReviewMenuMode(null);
+        closeCommandMenu();
         setFileMenuOpen(true);
         setFileMention(nextFileMention);
         setFileQuery(nextFileMention.query);
         return;
       }
       closeFileMenu();
-      const slashCommand = resolvePromptCommandTrigger(serializedText, cursorOffset);
+      const slashCommand = resolvePromptCommandTrigger(
+        serializedText,
+        cursorOffset,
+        acp?.availableCommands,
+      );
       if (slashCommand === null || !isPromptTextRange(nextContent, slashCommand)) {
-        setCommandMenuOpen(false);
-        setReviewMenuMode(null);
-        setCommandQuery("");
-        setCommandSlashCommand(undefined);
+        closeCommandMenu();
         return;
       }
-      // `/` 展示全部命令，`#` 仅展示标题匹配的常用提示词；共用解析器保证两端行为一致。
       setActiveCommandIndex(0);
       setCommandMenuOpen(true);
       setReviewMenuMode(null);
       setCommandQuery(slashCommand.query);
       setCommandSlashCommand(slashCommand);
     },
-    [closeFileMenu, composerDraftBinding, codexEnabled, projectToolsEnabled],
+    [
+      acp?.availableCommands,
+      closeCommandMenu,
+      closeFileMenu,
+      composerDraftBinding,
+      codexEnabled,
+      projectToolsEnabled,
+    ],
   );
   const { clearComposerInput, restoreComposerInput } = useComposerInputReset({
     binding: composerDraftBinding,
@@ -447,7 +447,7 @@ export function useComposerSession({
     composerController,
     composerScope,
     connectionState: runtime?.connectionState ?? "connected",
-    contextUsage,
+    contextUsage: runtime?.metadata?.contextUsage,
     draftInputDisabled,
     filteredCommands,
     filteredSkills,

@@ -2,6 +2,7 @@ import type { AgentTaskSnapshotResponse as NativeSnapshotResponse, AgentTurn as 
 import type {
   AcpConfigValues,
   AcpBackgroundTarget,
+  AcpGoalAction,
   AcpConfigOption,
   AcpSessionState,
   AgentPromptInput,
@@ -59,6 +60,9 @@ export class TauriAcpTaskClient extends TauriWorkspaceClient {
   }
   cancelAcpBackground(projectId: string, taskId: string, target: AcpBackgroundTarget): Promise<unknown> {
     return this.mutateAcpTask(projectId, "session.background.cancel", { taskId, target }, {});
+  }
+  controlAcpGoal(projectId: string, taskId: string, action: AcpGoalAction): Promise<unknown> {
+    return this.mutateAcpTask(projectId, "session.goal.control", { taskId, action }, {});
   }
   getAcpSessionState(
     projectId: string,

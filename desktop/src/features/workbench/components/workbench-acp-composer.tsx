@@ -62,6 +62,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
   const changeConfig = continuation.target ? continuation.setConfig : session.setConfig;
   const acp: NonNullable<WorkbenchComposerProps["acp"]> = {
     // 接续发送归属目标 Agent，命令也必须出自目标草稿的协商结果。
+    engine: controlConfiguration.engine,
     configOptions: controlConfiguration.options,
     availableCommands: (continuation.target ? continuation.preview : session.session)?.availableCommands ?? [],
     isBusy: continuation.target ? continuation.busy : session.isPending || session.isSaving || session.error !== null,

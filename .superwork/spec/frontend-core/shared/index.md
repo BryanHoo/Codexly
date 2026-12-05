@@ -80,8 +80,11 @@
 
 ## ACP 斜杠命令
 
-- 输入框使用当前 Agent 会话上报的完整命令清单，空清单清除旧建议。新草稿及跨 Agent 接续读取应用启动缓存中的命令。项目初始化沿用应用入口，Agent 公布同名命令时选择原生命令。
-- 保留 Agent 发布的命令名称、描述和参数提示。选择命令后按普通 `session/prompt` 提交原始文本与附件，输出沿用现有聊天增量、会话配置和结构化事件。回归入口为 [双端草稿浏览器测试](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx)、[共享连接测试](../../../../packages/provider-acp/src/connection.test.ts) 和 [编译宿主测试](../../../../tools/acp-host.test.mjs)。协议依据为 [ACP v1 Slash Commands](https://agentclientprotocol.com/protocol/v1/slash-commands)。
+- 输入框以当前 Agent 会话上报的命令清单为来源，空清单清除旧建议。新草稿及跨 Agent 接续读取应用启动缓存中对应 Agent 的命令。项目初始化沿用应用入口，Agent 公布同名命令时选择原生命令。
+- Codex 菜单隐藏只修改 Agent 会话标题的 `/rename`。当前配置提供计划模式时，菜单复用协作模式控件并隐藏 `/plan`。中文界面翻译已知命令的菜单文案，技能补全使用 `$技能名`。实现见 [共享命令菜单](../../../../packages/frontend-core/src/acp-command-items.ts)，命令语义见 [Codex ACP](https://github.com/agentclientprotocol/codex-acp/blob/v2.8.0/src/CodexCommands.ts) 和 [Codex 技能](https://learn.chatgpt.com/docs/build-skills)。
+- 原生命令名称和参数按普通 `session/prompt` 与附件一同提交，输出沿用现有聊天增量、会话配置和结构化事件。回归入口为 [双端草稿浏览器测试](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx)、[共享连接测试](../../../../packages/provider-acp/src/connection.test.ts) 和 [编译宿主测试](../../../../tools/acp-host.test.mjs)。协议依据为 [ACP v1 Slash Commands](https://agentclientprotocol.com/protocol/v1/slash-commands)。
+- 草稿以已公告的 ACP 命令开头时，命令名后的空白结束补全。参数中的 `#` 与路径保留在原文中。候选为空时 Enter 继续使用普通提交行为。
+- Codex 目标随会话推送到右栏上下文，`null` 清除目标。右栏按 Agent 声明显示暂停、恢复和清除操作，状态以 Agent 公告为准。恢复可跨越后台回合，收到确认的状态公告即可结束按钮等待。协议依据见 [Codex ACP 目标扩展](https://github.com/agentclientprotocol/codex-acp/blob/v2.8.0/docs/air-extensions.md#goal)。
 
 ## 对话 JSON 导出
 

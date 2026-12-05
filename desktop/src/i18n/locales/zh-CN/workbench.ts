@@ -79,7 +79,6 @@ export const workbench = {
     draftList: "{{project}}的待办",
     editingDraft: "编辑待办",
     enableFastMode: "开启快速模式",
-    commandLimitHint: "最多显示 12 项，继续输入可精准匹配",
     savedPromptGroup: "常用提示词",
     commandGroup: "命令",
     commandInput: "输入命令",

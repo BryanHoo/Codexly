@@ -1,8 +1,8 @@
-import type { AcpAvailableCommand, AgentCommand } from "@codexly/protocol";
+import type { AcpAvailableCommand, AcpConfigOption, AgentCommand, AgentEngine } from "@codexly/protocol";
 import { createAcpCommandItems } from "@codexly/frontend-core/acp-command-items";
 import type { AgentCapabilities, AgentSkill } from "@/protocol/index.js";
 
-import { i18n } from "../../../i18n/i18n.js";
+import { getCurrentLanguage, i18n } from "../../../i18n/i18n.js";
 
 export type PromptCommandAction = "saved-prompt" | "native" | "compact" | "fork" | "goal" | "initialize" | "plan" | "review";
 
@@ -20,8 +20,16 @@ export type PromptCommandItem = Readonly<{
 export function getPromptCommandItems({
   projectToolsEnabled = true,
   engineCommands,
-  acpCommands,
-}: Readonly<{ projectToolsEnabled?: boolean; engineCommands?: readonly AgentCommand[]; acpCommands?: readonly AcpAvailableCommand[] }> = {}): readonly PromptCommandItem[] {
+  acp,
+}: Readonly<{
+  projectToolsEnabled?: boolean;
+  engineCommands?: readonly AgentCommand[];
+  acp?: Readonly<{
+    availableCommands?: readonly AcpAvailableCommand[];
+    engine?: AgentEngine;
+    configOptions?: readonly AcpConfigOption[];
+  }> | undefined;
+}> = {}): readonly PromptCommandItem[] {
   const translate = (key: string) => i18n.t(key, { ns: "workbench" });
   const initialize: PromptCommandItem = {
     action: "initialize",
@@ -30,8 +38,9 @@ export function getPromptCommandItems({
     keywords: ["init", "initialize", "初始化", "AGENTS.md"],
     label: translate("promptCommand.initialize.label"),
   };
-  if (acpCommands !== undefined) {
-    const commands = createAcpCommandItems(acpCommands);
+  if (acp) {
+    const acpCommands = acp.availableCommands ?? [];
+    const commands = createAcpCommandItems(acpCommands, acp.engine, acp.configOptions, getCurrentLanguage());
     // 项目初始化复用应用已有入口；会话公布同名命令时，交给 Agent 原生执行。
     return projectToolsEnabled &&
       !acpCommands.some(({ name }) => ["init", "initialize"].includes(name.toLowerCase()))

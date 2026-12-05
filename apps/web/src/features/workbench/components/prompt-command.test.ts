@@ -200,19 +200,67 @@ it("ACP 命令由原始列表完整驱动，保留同名命令且不走旧应用
     input: { hint: "原始参数" },
   }));
   const commands = getPromptCommandItems({
-    acpCommands: raw,
+    acp: { availableCommands: raw },
     projectToolsEnabled: false,
     engineCommands: [{ name: "old", description: "旧命令", argumentHint: "" }],
   });
   expect(commands.map((item) => [item.action, item.command, item.label, item.description])).toEqual(
     raw.map((item) => ["native", item.name, `/${item.name}`, item.description]),
   );
-  expect(getPromptCommandItems({ acpCommands: [], projectToolsEnabled: false })).toEqual([]);
+  expect(
+    getPromptCommandItems({ acp: { availableCommands: [] }, projectToolsEnabled: false }),
+  ).toEqual([]);
 });
 
 it("ACP 项目保留初始化入口，Agent 公布同名命令时由 Agent 执行", () => {
-  expect(getPromptCommandItems({ acpCommands: [] })).toMatchObject([{ action: "initialize" }]);
+  expect(getPromptCommandItems({ acp: { availableCommands: [] } })).toMatchObject([
+    { action: "initialize" },
+  ]);
   expect(
-    getPromptCommandItems({ acpCommands: [{ name: "init", description: "原生初始化" }] }),
+    getPromptCommandItems({
+      acp: { availableCommands: [{ name: "init", description: "原生初始化" }] },
+    }),
   ).toMatchObject([{ action: "native", command: "init" }]);
+});
+
+it("Codex 菜单复用协作模式和任务标题入口，并补全原生审查与 Skill 语法", () => {
+  const acpCommands = [
+    { name: "plan", description: "Turn plan mode on." },
+    { name: "rename", description: "Rename the current session." },
+    { name: "review-branch", description: "Review a base branch.", input: { hint: "branch name" } },
+    { name: "$ship", description: "Release checklist" },
+    { name: "vendor-command", description: "Extension" },
+  ];
+  const acp = {
+    availableCommands: acpCommands,
+    engine: "codex" as const,
+    configOptions: [
+      {
+        id: "collaboration_mode",
+        type: "select" as const,
+        name: "Collaboration mode",
+        currentValue: "default",
+        options: [
+          { value: "default", name: "Default" },
+          { value: "plan", name: "Plan" },
+        ],
+      },
+    ],
+  };
+  const options = { acp, projectToolsEnabled: false };
+  expect(getPromptCommandItems(options)).toMatchObject([
+    { action: "native", command: "review-branch", label: "/review-branch" },
+    { action: "native", command: "$ship", label: "$ship", content: "$ship" },
+    { action: "native", command: "vendor-command", description: "Extension" },
+  ]);
+  expect(
+    getPromptCommandItems({ ...options, acp: { ...acp, configOptions: [] } }).map(
+      ({ command }) => command,
+    ),
+  ).toEqual(["plan", "review-branch", "$ship", "vendor-command"]);
+  expect(
+    getPromptCommandItems({ ...options, acp: { ...acp, engine: "claude" } }).map(
+      ({ label }) => label,
+    ),
+  ).toEqual(acpCommands.map(({ name }) => `/${name}`));
 });

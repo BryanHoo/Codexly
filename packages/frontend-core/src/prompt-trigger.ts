@@ -9,9 +9,13 @@ export type PromptCommandTrigger = Readonly<{
 export function resolvePromptCommandTrigger(
   draft: string,
   cursorPosition: number,
+  commands?: readonly { name: string }[],
 ): PromptCommandTrigger | null {
   if (cursorPosition < 0 || cursorPosition > draft.length) return null;
   const before = draft.slice(0, cursorPosition);
+  // 首个词是已公告的 ACP 命令时，后续内容都是参数，即使含有 # 或路径。
+  const invocation = commands?.length && /^\s*\/([^\s/]+)\s/u.exec(before);
+  if (invocation && commands.some(({ name }) => name === invocation[1]?.toLowerCase())) return null;
   const start = Math.max(before.lastIndexOf("/"), before.lastIndexOf("#"));
   const preceding = before[start - 1];
   if (start < 0 || (preceding !== undefined && !/\s/u.test(preceding))) return null;

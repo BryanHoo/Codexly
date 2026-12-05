@@ -118,10 +118,7 @@ export function createTaskEventReducer<
     changedItemStores: Set<Store>,
   ): Partial<State> {
     const snapshotMetadata = state.snapshotMetadata;
-    if (snapshotMetadata === null) {
-      return {};
-    }
-
+    if (snapshotMetadata === null) return {};
     const checkpoint = { sequence: event.sequence, sessionId: event.sessionId };
     switch (event.type) {
       case "acp.write_access.updated":
@@ -133,7 +130,11 @@ export function createTaskEventReducer<
         // 设置与命令采用 agent 的完整权威状态，只更新元数据，不读取消息或重建历史。
         return {
           checkpoint,
-          snapshotMetadata: { ...snapshotMetadata, acpSession: event.payload.state },
+          snapshotMetadata: {
+            ...snapshotMetadata,
+            acpSession: event.payload.state,
+            ...(event.payload.state.goal === undefined ? {} : { goal: event.payload.state.goal }),
+          },
         };
       case "project.git_metadata_changed":
         return {};

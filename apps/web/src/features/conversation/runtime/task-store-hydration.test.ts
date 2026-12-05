@@ -163,6 +163,20 @@ describe("task store hydration", () => {
 
     store.getState().applyEvents([{ ...eventEnvelope(12), payload: {}, type: "goal.cleared" }]);
     expect(store.getState().reconstructSnapshot()?.goal).toBeNull();
+
+    const updateAcpGoal = (sequence: number, nextGoal: typeof goal | null) => {
+      store.getState().applyEvents([
+        {
+          ...eventEnvelope(sequence),
+          type: "acp.session.updated",
+          payload: { state: { configOptions: [], availableCommands: [], goal: nextGoal } },
+        },
+      ]);
+    };
+    updateAcpGoal(13, goal);
+    expect(store.getState().reconstructSnapshot()?.goal).toEqual(goal);
+    updateAcpGoal(14, null);
+    expect(store.getState().reconstructSnapshot()?.goal).toBeNull();
   });
 
   it("applies streamed plan, reasoning sections, tool progress, file changes, and turn diff", () => {

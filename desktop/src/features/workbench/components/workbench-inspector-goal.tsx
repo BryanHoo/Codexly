@@ -1,5 +1,6 @@
 import { toast } from "@codexly/ui/core/notifications";
 import type { AgentGoal } from "@/protocol/index.js";
+import type { AcpGoalAction } from "@codexly/protocol";
 import { Clock3, Pause, Play, Target, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -26,10 +27,12 @@ function formatGoalDuration(seconds: number): string {
 
 export function GoalSection({
   goal,
+  actions,
   onClear,
   onStatusChange,
 }: Readonly<{
   goal: AgentGoal;
+  actions?: readonly AcpGoalAction[] | undefined;
   onClear: () => Promise<void>;
   onStatusChange: (status: "active" | "paused") => Promise<void>;
 }>) {
@@ -77,6 +80,7 @@ export function GoalSection({
               <TooltipContent>{toggleLabel}</TooltipContent>
             </Tooltip>
           ) : null}
+          {actions === undefined || actions.includes("clear") ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -93,6 +97,7 @@ export function GoalSection({
             </TooltipTrigger>
             <TooltipContent>{i18n.t("inspector.goalClear", { ns: "conversation" })}</TooltipContent>
           </Tooltip>
+          ) : null}
         </div>
       }
       icon={<Target className="size-3.5" />}

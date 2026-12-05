@@ -217,7 +217,7 @@ export function useComposerSession({
 
   const { filteredCommands, filteredSkills } = usePromptSuggestions(
     getPromptCommandItems({ projectToolsEnabled, ...(engineCommands === undefined ? {} : { engineCommands }),
-      ...(acp ? { acpCommands: acp.availableCommands ?? [] } : {}),
+      acp,
     }),
     capabilities?.skills.use === true ? skills : [],
     commandQuery,
@@ -356,7 +356,7 @@ export function useComposerSession({
         return;
       }
       closeFileMenu();
-      const slashCommand = resolvePromptCommandTrigger(serializedText, cursorOffset);
+      const slashCommand = resolvePromptCommandTrigger(serializedText, cursorOffset, acp?.availableCommands);
       if (slashCommand === null || !isPromptTextRange(nextContent, slashCommand)) {
         setCommandMenuOpen(false);
         setReviewMenuMode(null);
@@ -371,7 +371,7 @@ export function useComposerSession({
       setCommandQuery(slashCommand.query);
       setCommandSlashCommand(slashCommand);
     },
-    [closeFileMenu, composerDraftBinding, projectToolsEnabled],
+    [acp?.availableCommands, closeFileMenu, composerDraftBinding, projectToolsEnabled],
   );
   const { clearComposerInput, restoreComposerInput } = useComposerInputReset({
     binding: composerDraftBinding, handleAttachmentsChange,

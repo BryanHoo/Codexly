@@ -153,7 +153,7 @@ export async function readAcpTaskSnapshot(
     turns: turns.map(withPublicToolTitles),
     turnsNextCursor: page.cursor,
     contextUsage: source.contextUsage(),
-    goal: null,
+    goal: sessionState?.goal ?? null,
     plan: projection?.plan ?? null,
     pendingRequests: source.pending(),
   };

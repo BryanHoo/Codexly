@@ -1,0 +1,55 @@
+import type { AgentProvider } from "@codexly/core";
+import { AcpBackgroundTargetSchema, AcpGoalActionSchema } from "@codexly/protocol";
+import { Value } from "@sinclair/typebox/value";
+
+/** 桌面宿主复用 Provider 会话端口，任务归属已由当前项目路由核验。 */
+export async function dispatchAcpSession(
+  provider: AgentProvider,
+  id: string,
+  method: string,
+  params: Record<string, unknown>,
+  signal: AbortSignal,
+) {
+  switch (method) {
+    case "session.config.read":
+      return provider.readSessionConfiguration?.(id);
+    case "session.state.read":
+      if (!provider.readSessionState) throw new Error("Unsupported ACP session state");
+      signal.throwIfAborted();
+      return provider.readSessionState(id);
+    case "session.background.cancel": {
+      const target = params["target"];
+      if (!Value.Check(AcpBackgroundTargetSchema, target))
+        throw new Error("Invalid ACP background target");
+      if (!provider.cancelBackground) throw new Error("ACP background cancellation is unavailable");
+      await provider.cancelBackground(id, target);
+      return {};
+    }
+    case "session.goal.control": {
+      const action = params["action"];
+      if (Object.keys(params).length !== 2 || !Value.Check(AcpGoalActionSchema, action))
+        throw new Error("Invalid ACP goal action");
+      if (action === "clear") {
+        await provider.clearGoal(id);
+        return { cleared: true };
+      }
+      return {
+        goal: await provider.updateGoal(id, { status: action === "pause" ? "paused" : "active" }),
+      };
+    }
+    case "session.config.write": {
+      const value = params["value"];
+      const configId = params["configId"];
+      if (
+        typeof configId !== "string" ||
+        !configId ||
+        (typeof value !== "boolean" && typeof value !== "string")
+      )
+        throw new Error("Invalid config value");
+      if (!provider.setSessionConfiguration) throw new Error("Unsupported session config");
+      return provider.setSessionConfiguration(id, configId, value);
+    }
+    default:
+      throw new Error("Unsupported ACP session request");
+  }
+}

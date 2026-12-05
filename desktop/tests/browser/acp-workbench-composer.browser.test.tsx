@@ -1,6 +1,7 @@
 import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { createRef } from "react";
 import { expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
@@ -235,11 +236,27 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
       type: "acp.session.updated", payload: { state: { ...initial, availableCommands } },
     }]);
   await editor.fill("/");
-  updateCommands(100, [{ name: "plan", description: "Agent 计划" }]);
-  const plan = screen.getByRole("option", { name: /\/plan/ });
-  await expect.element(plan).toBeVisible();
+  const help = "选择一个基准分支，审查当前工作区相对于该分支的所有改动和潜在影响";
+  updateCommands(100, [
+    { name: "review-base", description: help, input: { hint: "基准分支名" } },
+  ]);
+  const review = screen.getByRole("option", { name: /\/review-base/ });
+  await expect.element(review).toBeVisible();
+  for (const width of [360, 1440]) {
+    await page.viewport(width, 900);
+    const name = screen.getByText("/review-base", { exact: true }).element();
+    const hint = screen.getByText("基准分支名", { exact: true }).element();
+    const description = screen.getByText(help, { exact: true }).element();
+    expect(hint.getBoundingClientRect().top).toBeLessThan(name.getBoundingClientRect().bottom);
+    expect(description.getBoundingClientRect().height).toBeLessThanOrEqual(
+      Number.parseFloat(getComputedStyle(description).lineHeight) + 1,
+    );
+  }
+  await expect
+    .element(screen.getByText("最多显示 12 项，继续输入可精准匹配"))
+    .not.toBeInTheDocument();
   updateCommands(101, []);
-  await expect.element(plan).not.toBeInTheDocument();
+  await expect.element(review).not.toBeInTheDocument();
   await editor.fill("未发送的草稿");
   const node = editor.element();
   const reasoning = screen.getByRole("button", { name: "推理强度", exact: true });

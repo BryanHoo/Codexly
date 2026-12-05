@@ -81,7 +81,6 @@ export const workbench = {
     editingQueued: "编辑中",
     disableFastMode: "关闭快速模式",
     enableFastMode: "开启快速模式",
-    commandLimitHint: "最多显示 12 项，继续输入可精准匹配",
     savedPromptGroup: "常用提示词",
     commandGroup: "命令",
     commandInput: "输入命令",

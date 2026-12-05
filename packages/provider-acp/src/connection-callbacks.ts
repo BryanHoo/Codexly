@@ -5,6 +5,7 @@ export interface AcpClientCallbacks {
   /** 更新直接增量交付；上层按 sessionId 路由，禁止在这里重建整个历史。 */
   onUpdate?(notification: acp.SessionNotification, historical: boolean): void | Promise<void>;
   supportsSubagents?: boolean;
+  supportsGoals?: boolean;
   supportsRequestElicitation?: boolean;
   subagentRoot?(sessionId: string): string | undefined;
   resetSubagentWork?(rootSessionId: string): void;

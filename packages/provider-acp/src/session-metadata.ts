@@ -7,6 +7,7 @@ import type {
 import type { AcpConfigOption, AgentContextUsage } from "@codexly/protocol";
 import type { AcpSessionState } from "@codexly/protocol";
 import { acpContextUsage } from "./context-usage.js";
+import { airGoal, negotiatedGoalActions, projectAcpGoal } from "./goal.js";
 
 export type AcpSessionMetadata = AcpSessionState;
 type ApprovalPolicy = "ask" | "never";
@@ -44,9 +45,11 @@ export class AcpSessionMetadataStore {
   readonly #commandWaiters = new Map<string, () => void>();
   #bytes = 0;
   #antigravity = false;
+  goalActions: ReturnType<typeof negotiatedGoalActions> = [];
 
   setAgent(initialization: InitializeResponse): void {
     this.#antigravity = initialization.agentInfo?.name === "Antigravity ACP Server";
+    this.goalActions = negotiatedGoalActions(initialization._meta);
   }
 
   canAutoApprove(sessionId: string): boolean {
@@ -159,11 +162,13 @@ export class AcpSessionMetadataStore {
     }
     if (update.sessionUpdate === "session_info_update") {
       const { updatedAt } = update;
-      if (updatedAt === undefined) return undefined;
+      const goal = this.goalActions.length ? projectAcpGoal(airGoal(update._meta)) : undefined;
+      if (updatedAt === undefined && goal === undefined) return undefined;
       // 会话通知只同步活动时间，应用标题由自身生成和用户手动保存。
       return this.#write(sessionId, {
         ...this.read(sessionId),
-        updatedAt: updatedAt === null ? null : updatedAt.slice(0, 16384),
+        ...(updatedAt === undefined ? {} : { updatedAt: updatedAt?.slice(0, 16384) ?? null }),
+        ...(goal === undefined ? {} : { goal, goalActions: this.goalActions }),
       });
     }
     if (update.sessionUpdate !== "available_commands_update") return undefined;

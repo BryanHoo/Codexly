@@ -1,3 +1,4 @@
+import type { InspectorTask } from "@codexly/frontend-core/task-view-selectors";
 import { AcpTurnOutcome } from "@codexly/ui/core/acp-turn-outcome";
 import { AcpBackgroundSection } from "@codexly/ui/core/acp-activity";
 import type { AcpBackgroundTarget } from "@codexly/protocol";
@@ -109,7 +110,7 @@ type WorkbenchInspectorProps = Readonly<{
   subagents?: readonly SubagentContextEntry[];
   tab?: WorkbenchInspectorTab;
   task?: Pick<AgentTaskSnapshot, "turns"> &
-    Partial<Pick<AgentTaskSnapshot, "goal" | "plan" | "contextUsage">>;
+    Partial<Pick<InspectorTask, "goal" | "plan" | "contextUsage" | "goalActions">>;
   taskId?: string;
   taskStore?: TaskStore;
 }>;
@@ -202,7 +203,7 @@ export function WorkbenchInspector({
           {...(onCancelAcpBackground ? { onCancel: onCancelAcpBackground } : {})} />
       ) : null}
       {task?.goal === null || task?.goal === undefined ? null : (
-        <GoalSection goal={task.goal} onClear={onClearGoal} onStatusChange={onGoalStatusChange} />
+        <GoalSection goal={task.goal} actions={task.goalActions} onClear={onClearGoal} onStatusChange={onGoalStatusChange} />
       )}
       {taskStore === undefined ? null : (
         <Suspense fallback={null}>

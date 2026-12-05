@@ -91,7 +91,9 @@ export function createComposerCommands({
       const range = commandSlashCommand;
       if (!range) return;
       // 只替换光标前的触发符和标题片段，保留前后正文以及 Skill、文件引用；插入不提交任务。
-      const text = command.action === "saved-prompt" ? command.content ?? "" : `/${command.command ?? ""} `;
+      const text = command.action === "saved-prompt"
+          ? (command.content ?? "")
+          : `${command.content ?? `/${command.command ?? ""}`} `;
       const cursor = range.start + text.length;
       const [before] = splitPromptSkillContent(content, range.start);
       const [, after] = splitPromptSkillContent(content, range.end);

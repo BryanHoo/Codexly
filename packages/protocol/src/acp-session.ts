@@ -1,6 +1,14 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { AcpAvailableCommandSchema, AcpConfigOptionSchema } from "./acp-service.js";
 import { AgentEventEnvelopeProperties } from "./event-common.js";
+import { AgentGoalSchema } from "./agent-goal.js";
+
+export const AcpGoalActionSchema = Type.Union([
+  Type.Literal("pause"),
+  Type.Literal("resume"),
+  Type.Literal("clear"),
+]);
+export type AcpGoalAction = Static<typeof AcpGoalActionSchema>;
 
 const Text = Type.String({ maxLength: 16384 });
 export const AcpBackgroundTargetSchema = Type.Object(
@@ -41,6 +49,8 @@ export const AcpSessionStateSchema = Type.Object(
     ),
     background: Type.Optional(Type.Array(AcpBackgroundWorkSchema, { maxItems: 128 })),
     canSteer: Type.Optional(Type.Boolean()),
+    goal: Type.Optional(Type.Union([AgentGoalSchema, Type.Null()])),
+    goalActions: Type.Optional(Type.Array(AcpGoalActionSchema, { maxItems: 3 })),
     promptReceipt: Type.Optional(Type.Object({ turnId: Text, messageId: Text })),
   },
   { additionalProperties: false },

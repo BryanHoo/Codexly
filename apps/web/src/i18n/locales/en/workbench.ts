@@ -82,7 +82,6 @@ export const workbench = {
     editingQueued: "Editing",
     disableFastMode: "Disable fast mode",
     enableFastMode: "Enable fast mode",
-    commandLimitHint: "Showing up to 12 items. Keep typing to narrow results.",
     savedPromptGroup: "Saved prompts",
     commandGroup: "Commands",
     commandInput: "Command input",

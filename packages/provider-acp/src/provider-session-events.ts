@@ -147,7 +147,8 @@ export function acpSessionCallbacks({
     if (!link().detached.has(event.taskId) && !ephemeral.has(event.taskId)) emit(event);
   };
   const backgroundFor = (taskId: string, root: string) =>
-    !ephemeral.has(taskId) && link().subagents.hasChildren(root)
+    !ephemeral.has(taskId) &&
+    (link().subagents.hasChildren(root) || link().sessionState(taskId)?.goal?.status === "active")
       ? background.ensure(taskId)
       : undefined;
   const owner = (sessionId: string) => {
@@ -166,8 +167,20 @@ export function acpSessionCallbacks({
   };
   return {
     supportsSubagents: true,
+    supportsGoals: engine === "codex",
     onSessionState: (sessionId, state) => {
-      publishAcpSessionState(link(), sessionId, state, emit);
+      const connection = link();
+      publishAcpSessionState(connection, sessionId, state, emit);
+      const taskId = taskForAcpSession(connection.sessions, sessionId);
+      if (
+        taskId &&
+        state.goal !== undefined &&
+        state.goal?.status !== "active" &&
+        !connection.subagents.hasWork(sessionId)
+      ) {
+        // 目标的自主续行可能跨越前台回合，目标退出运行态后提交其后台记录。
+        void background.flush(taskId).catch(() => undefined);
+      }
     },
     onUpdate: async (notification, historical) => {
       const { sessions, subagents } = link();

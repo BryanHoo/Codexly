@@ -1,5 +1,5 @@
 import { toast } from "@codexly/ui/core/notifications";
-import type { AgentGoal } from "@codexly/protocol";
+import type { AcpGoalAction, AgentGoal } from "@codexly/protocol";
 import { Clock3, Pause, Play, Target, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -26,10 +26,12 @@ function formatGoalDuration(seconds: number): string {
 
 export function GoalSection({
   goal,
+  actions,
   onClear,
   onStatusChange,
 }: Readonly<{
   goal: AgentGoal;
+  actions?: readonly AcpGoalAction[] | undefined;
   onClear: () => Promise<void>;
   onStatusChange: (status: "active" | "paused") => Promise<void>;
 }>) {
@@ -39,7 +41,8 @@ export function GoalSection({
   const toggleStatus = goal.status === "active" ? "paused" : "active";
   // Codex 将 blocked 视为可由用户恢复的暂停态，恢复后重新进入自动续行。
   const canToggleStatus =
-    goal.status === "active" || goal.status === "paused" || goal.status === "blocked";
+    (goal.status === "active" || goal.status === "paused" || goal.status === "blocked") &&
+    (actions === undefined || actions.includes(toggleStatus === "paused" ? "pause" : "resume"));
   const toggleLabel = i18n.t(
     goal.status === "active" ? "inspector.goalPause" : "inspector.goalResume",
     { ns: "conversation" },
@@ -80,22 +83,26 @@ export function GoalSection({
               <TooltipContent>{toggleLabel}</TooltipContent>
             </Tooltip>
           ) : null}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                aria-label={i18n.t("inspector.goalClear", { ns: "conversation" })}
-                className="hover:text-danger"
-                disabled={pendingAction !== null}
-                onClick={() => void runAction("clear", onClear)}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <Trash2 aria-hidden="true" className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{i18n.t("inspector.goalClear", { ns: "conversation" })}</TooltipContent>
-          </Tooltip>
+          {actions === undefined || actions.includes("clear") ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  aria-label={i18n.t("inspector.goalClear", { ns: "conversation" })}
+                  className="hover:text-danger"
+                  disabled={pendingAction !== null}
+                  onClick={() => void runAction("clear", onClear)}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Trash2 aria-hidden="true" className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {i18n.t("inspector.goalClear", { ns: "conversation" })}
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
         </div>
       }
       icon={<Target className="size-3.5" />}

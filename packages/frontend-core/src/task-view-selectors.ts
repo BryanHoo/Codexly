@@ -1,4 +1,4 @@
-import type { AgentItem, AgentTaskSnapshot, AgentTurn } from "@codexly/protocol";
+import type { AcpGoalAction, AgentItem, AgentTaskSnapshot, AgentTurn } from "@codexly/protocol";
 
 // 仅声明两端投影所需的结构，不依赖平台 Store、React 或 Zustand。
 type ViewItem = Readonly<{ type: string; role?: string }>;
@@ -20,7 +20,10 @@ export type InspectorTask<TItem extends ViewItem = AgentItem> = Pick<
   AgentTaskSnapshot,
   "goal" | "plan" | "contextUsage"
 > &
-  Readonly<{ turns: (Omit<AgentTurn, "items"> & { items: TItem[] })[] }>;
+  Readonly<{
+    turns: (Omit<AgentTurn, "items"> & { items: TItem[] })[];
+    goalActions?: readonly AcpGoalAction[];
+  }>;
 
 export type TaskRuntimeMetadata = Pick<
   AgentTaskSnapshot,
@@ -61,6 +64,8 @@ export function selectTaskRuntimeMetadata(
 }
 
 // Item 保留调用端类型，兼容桌面原生扩展；子会话公告也参与右栏投影。
+const noGoalActions: readonly AcpGoalAction[] = [];
+
 export function createInspectorTaskSelector<TItem extends ViewItem = AgentItem>() {
   let revision = -1;
   let itemStores: TaskViewStoreState<TItem>["itemStoresByKey"] | undefined;
@@ -69,6 +74,12 @@ export function createInspectorTaskSelector<TItem extends ViewItem = AgentItem>(
   return (state: TaskViewStoreState<TItem>): InspectorTask<TItem> | undefined => {
     const metadata = state.snapshotMetadata;
     if (metadata === null) return undefined;
+    const goalActions =
+      metadata.runtime === "acp"
+        ? metadata.writeAccess && metadata.writeAccess !== "writable"
+          ? noGoalActions
+          : (metadata.acpSession?.goalActions ?? noGoalActions)
+        : undefined;
     if (revision !== state.itemStructureRevision || itemStores !== state.itemStoresByKey) {
       revision = state.itemStructureRevision;
       itemStores = state.itemStoresByKey;
@@ -96,6 +107,7 @@ export function createInspectorTaskSelector<TItem extends ViewItem = AgentItem>(
     if (
       previous?.turns === turns &&
       previous.goal === metadata.goal &&
+      previous.goalActions === goalActions &&
       previous.plan === metadata.plan &&
       previous.contextUsage === metadata.contextUsage
     ) {
@@ -103,6 +115,7 @@ export function createInspectorTaskSelector<TItem extends ViewItem = AgentItem>(
     }
     previous = {
       goal: metadata.goal,
+      ...(goalActions === undefined ? {} : { goalActions }),
       plan: metadata.plan,
       contextUsage: metadata.contextUsage,
       turns,

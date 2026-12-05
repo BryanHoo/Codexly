@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import type { AcpBackgroundTarget, AcpConfigOption } from "@codexly/protocol";
 import { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import { randomUUID } from "node:crypto";
 import type * as acp from "@agentclientprotocol/sdk/unstable";
@@ -18,6 +17,7 @@ import {
   type ResolvePendingRequestInput,
   type AgentProviderEventSubscriptionOptions,
 } from "@codexly/core";
+import type { AcpBackgroundTarget, AcpConfigOption } from "@codexly/protocol";
 import type { AcpConfigValues, AgentEngine, AgentTurnOptions, AgentTurn } from "@codexly/protocol";
 import type { AcpConnection, AcpClientCallbacks } from "./connection.js";
 import type { AcpHistory } from "./history.js";
@@ -34,7 +34,8 @@ import { prepareAcpPrompt, sendAcpPrompt } from "./turn-submission.js";
 import { steerAcpTurn } from "./steering.js";
 import { withTaskContinuation } from "./task-continuation.js";
 import { startAcpLocalTask } from "./task-creation.js";
-import { generateAcpText } from "./text-generation.js";
+import { generateProviderText } from "./text-generation.js";
+import { acpGoalControls } from "./goal.js";
 import type { AcpSessionMetadata } from "./session-metadata.js";
 import { persistAcpTurn } from "./turn-persistence.js";
 import { AcpHistoryUse } from "./history-use.js";
@@ -182,8 +183,8 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     this.#link.detached.delete(task.id);
     return connection;
   }
-  async startTask(options: StartAgentTaskOptions = {}) {
-    if (this.#closed) throw new Error("ACP Provider 已关闭");
+  startTask(options: StartAgentTaskOptions = {}) {
+    if (this.#closed) return Promise.reject(new Error("ACP Provider 已关闭"));
     return startAcpLocalTask(this.engine, this.scope, options, this.store, this.#ephemeral);
   }
   readTask(id: string, input: ReadAgentTaskInput = {}) {
@@ -340,7 +341,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     );
     const commit = async () => {
       const stored = await persist();
-      // 终态会同步唤醒队列，先释放占用再公布已持久化的正文。
+      // 先释放活跃回合再公布持久化终态，订阅者会同步唤醒队列。
       this.#failedCommits.delete(id);
       this.#active.delete(id);
       projection.publishCompletion(stored);
@@ -353,26 +354,16 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     }
   }
   generateText(text: string, model: string | undefined, signal: AbortSignal): Promise<string> {
-    return generateAcpText(
-      {
-        create: () => this.startTask({ ephemeral: true }),
-        subscribe: (listener) => this.subscribeEvents(listener, { includeEphemeral: true }),
-        start: (id, prompt, selected, abort) =>
-          this.#startTurn(
-            id,
-            { text: prompt, files: [], images: [], skills: [], textAttachments: [] },
-            selected ? { model: selected } : {},
-            abort,
-          ),
-        interrupt: (id, turn) => this.interruptTurn(id, turn),
-        release: async (id) => {
-          await this.#taskSettlements.get(id);
-          if (!this.#closed) await this.unsubscribeTask(id);
-        },
-      },
+    return generateProviderText(
+      this,
       text,
       model,
       signal,
+      this.#startTurn.bind(this),
+      async (id) => {
+        await this.#taskSettlements.get(id);
+        if (!this.#closed) await this.unsubscribeTask(id);
+      },
     );
   }
   forkTask(id: string, lastTurnId?: string, lastItemId?: string, idempotencyKey?: string) {
@@ -398,27 +389,33 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
   cancelBackground(id: string, target: AcpBackgroundTarget): Promise<void> {
     return this.#task(id).then(() => this.#link.cancelBackground(id, target));
   }
-  async readSessionState(id: string): Promise<AcpSessionMetadata> {
+  readSessionState(id: string): Promise<AcpSessionMetadata> {
     return this.#serial(id, async () => {
-      const agent = await this.#load(await this.#task(id));
-      const session = this.#link.sessions.get(id);
-      if (!session) throw new Error("ACP 会话绑定缺失");
-      return agent.readSessionState(session);
+      const { agent, sessionId } = await this.#loadBoundSession(id);
+      return agent.readSessionState(sessionId);
     });
   }
   readSessionConfiguration(id: string): Promise<AcpConfigOption[]> {
     return this.readSessionState(id).then((state) => state.configOptions);
   }
-  async setSessionConfiguration(
-    id: string,
-    configId: string,
-    value: string | boolean,
-  ): Promise<AcpConfigOption[]> {
+  readonly #goals = acpGoalControls(
+    (id) => this.#serial(id, () => this.#loadBoundSession(id)),
+    this.readSessionState.bind(this),
+    (listener) => this.subscribeEvents(listener),
+  );
+  readonly readGoal = this.#goals.readGoal;
+  readonly updateGoal = this.#goals.updateGoal;
+  readonly clearGoal = this.#goals.clearGoal;
+  async #loadBoundSession(id: string) {
+    const task = await this.#task(id);
+    const agent = await this.#load(task);
+    const sessionId = this.#link.sessions.get(id);
+    if (!sessionId) throw new Error("ACP 会话绑定缺失");
+    return { task, agent, sessionId };
+  }
+  async setSessionConfiguration(id: string, configId: string, value: string | boolean) {
     return this.#serial(id, async () => {
-      const task = await this.#task(id);
-      const agent = await this.#load(task);
-      const session = this.#link.sessions.get(id);
-      if (!session) throw new Error("ACP 会话绑定缺失");
+      const { task, agent, sessionId: session } = await this.#loadBoundSession(id);
       const current = agent.readSessionState(session).configOptions;
       const options = await applyAcpConfig(agent, session, current, { [configId]: value });
       if (!this.#ephemeral.has(id))
