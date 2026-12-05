@@ -162,4 +162,6 @@ it.each([
     await screen.unmount();
     query.clear();
   },
+  // Both sends and the return navigation cross the WebKit automation bridge.
+  30_000,
 );

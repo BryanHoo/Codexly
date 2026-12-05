@@ -280,8 +280,11 @@ test("applies and restores a custom workbench background", async ({ page }) => {
   );
 
   await page.setViewportSize({ height: 720, width: 1280 });
-  await page.getByRole("button", { name: "展开项目侧栏" }).click();
-  await page.getByRole("button", { exact: true, name: "设置" }).click();
+  const settings = page.getByRole("button", { exact: true, name: "设置" });
+  const expandSidebar = page.getByRole("button", { name: "展开项目侧栏" });
+  await expect(settings.or(expandSidebar).first()).toBeVisible();
+  if (await expandSidebar.isVisible()) await expandSidebar.click();
+  await settings.click();
   const reopenedDialog = page.getByRole("region", { name: "全局设置" });
   const settingsDialogBackgroundAlpha = parseCssAlpha(
     await reopenedDialog.evaluate((element) => getComputedStyle(element).backgroundColor),

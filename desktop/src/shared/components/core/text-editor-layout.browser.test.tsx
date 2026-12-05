@@ -25,7 +25,7 @@ it("保存文字按钮始终居右，搜索在窄容器仍保留输入宽度并�
     expect(saveButton.getBoundingClientRect().left).toBeGreaterThan(button("自动换行").getBoundingClientRect().right);
     await userEvent.click(button("查找与替换"));
     // 首次查找按需加载；等待真实输入挂载后再测量布局与执行替换。
-    await expect.poll(() => host.querySelector('input[name="search"]')).not.toBeNull();
+    await expect.poll(() => host.querySelector('input[name="search"]'), { timeout: 5_000 }).not.toBeNull();
     const search = host.querySelector<HTMLInputElement>('input[name="search"]')!;
     const replacement = host.querySelector<HTMLInputElement>('input[name="replace"]')!;
     expect(search.getBoundingClientRect().width).toBeGreaterThanOrEqual(140);

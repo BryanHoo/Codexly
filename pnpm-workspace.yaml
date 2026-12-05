@@ -133,6 +133,7 @@ overrides:
   "@hono/node-server@>=2.0.0 <2.1.6": 2.1.6
   # 只升级静态交付的文件匹配链，修复 ignore 模式放大漏洞并保留旧工具的 glob API。
   "@fastify/static>glob": 14.0.6
+  "minimatch@>=11.0.6 <11.0.10": 11.0.10
   # Fastify 与 Web 服务直连的 WebSocket 共用修复 CVE-2026-140009 的版本。
   "ws@>=8.0.0 <8.23.0": 8.23.0
   # 所有 Node 类型依赖统一到当前 Node 24 运行时。

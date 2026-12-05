@@ -51,7 +51,8 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     const emptyChange = { ...change, diff: platform.name === "web" ? "" : "--- a/profile.js\n+++ b/profile.js\n", stats: { additions: 0, removals: 0 } };
     const base = { version: 2 as const, provider: "codex", sessionId: "session", taskId: "task", turnId: "turn", timestamp: time };
     store.getState().applyEvents([{ ...base, sequence: 1, type: "item.completed", itemId: "file", payload: { item: { ...file, status: "completed", changes: [emptyChange] } } }]);
-    const screen = await render(<TooltipProvider>{element}</TooltipProvider>);
+    // 工作台提供固定的可滚动视口，阅读留白不能参与视口自身的高度计算。
+    const screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
     expect(document.querySelector('[data-file-diff-card]')).toBeNull();
     expect(document.querySelector('.file-diff-renderer')).toBeNull();
     store.getState().applyEvents([{ ...base, sequence: 2, type: "item.completed", itemId: "file", payload: { item: { ...file, status: "completed" } } }]);
