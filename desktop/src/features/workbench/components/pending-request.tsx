@@ -13,6 +13,7 @@ import {
   ConfirmationTitle,
   type ConfirmationState,
 } from "../../../shared/components/agent/confirmation.js";
+import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import {
@@ -321,9 +322,15 @@ export function PendingRequestCard(props: PendingRequestCardProps) {
 }
 
 function AcpApprovalRequestCard(props: PendingRequestCardProps & { request: Extract<PendingRequest, { type: "tool_approval" }> }) {
-  const { t } = useTranslation("workbench");
+  const { t } = useTranslation(["workbench", "conversation"]);
   return <AcpPermissionRequest {...props} labels={{
     title: t("pending.toolApproval", { tool: props.request.toolName }),
     expired: t("pending.expired"), waiting: t("pending.previousPending"),
-  }} onError={notifyActionError} onSuccess={notifyActionSuccess} />;
+    plan: t("timeline.plan", { ns: "conversation" }),
+    planReview: {
+      title: t("pending.planReview.title"),
+      implement: t("pending.planReview.implement"),
+      revise: t("pending.planReview.revise"),
+    },
+  }} PlanMarkdown={LazyMessageResponse} onError={notifyActionError} onSuccess={notifyActionSuccess} />;
 }

@@ -187,9 +187,10 @@ export function Questionnaire({
           </div>
         </div>
       ) : null}
+      {/* 滚动区边缘为控件留出焦点环空间，滚动定位时也保留这段间距。 */}
       <div
         className={cn(
-          "min-h-0 flex-auto overflow-y-auto overscroll-contain pr-0.5",
+          "min-h-0 flex-auto overflow-y-auto overscroll-contain p-1 scroll-p-1",
           (title ?? description) && "mt-1.5",
         )}
       >

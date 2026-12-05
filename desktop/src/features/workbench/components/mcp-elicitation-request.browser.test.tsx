@@ -153,6 +153,55 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   });
 });
 
+it("在窄屏完整显示异步问答最后一题的输入框和焦点环", async () => {
+  await i18n.changeLanguage("zh-CN");
+  await page.viewport(390, 560);
+  const { url: _url, ...identity } = urlRequest;
+  const field = {
+    type: "string",
+    required: false,
+    description: null,
+    defaultValue: null,
+    format: null,
+    maxLength: null,
+    minLength: null,
+  } as const;
+  const request = {
+    ...identity,
+    acp: true,
+    serverName: "Codex",
+    message: "Codex needs your input to continue.",
+    mode: "form",
+    fields: [
+      { ...field, id: "question_0", title: "下一步做什么？" },
+      { ...field, id: "question_0_note", title: "Additional answer or note" },
+    ],
+  } satisfies PendingRequest;
+  const screen = await render(
+    <TestProviders>
+      <McpElicitationRequestCard request={request} interactive onResolve={vi.fn()} />
+    </TestProviders>,
+  );
+
+  await screen.getByRole("button", { name: "下一题" }).click();
+  const note = screen.getByRole("textbox", { name: "Additional answer or note" });
+  await note.fill("补充说明");
+  await expect.element(note).toHaveFocus();
+  const input = note.element();
+  const scrollArea = input.closest("fieldset")?.parentElement;
+  if (!scrollArea) throw new Error("Missing questionnaire scroll area");
+  const bounds = input.getBoundingClientRect();
+  const clip = scrollArea.getBoundingClientRect();
+  // 焦点环向外扩展 3px，仅检查输入框节点可见无法发现边缘被裁切。
+  const clearance = Math.min(
+    bounds.top - clip.top,
+    bounds.left - clip.left,
+    clip.right - bounds.right,
+    clip.bottom - bounds.bottom,
+  );
+  expect(clearance).toBeGreaterThanOrEqual(3);
+});
+
 it("CodeFree O 在通用待回答卡片中逐题显示选项，并保留自定义答案", async () => {
   await i18n.changeLanguage("zh-CN");
   await page.viewport(390, 720);

@@ -1,8 +1,10 @@
 import { expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import type { PendingRequest } from "@codexly/protocol";
 import { PendingRequestCard as WebCard } from "../../../apps/web/src/features/workbench/components/pending-request.js";
 import { PendingRequestCard as DesktopCard } from "../../src/features/workbench/components/pending-request.js";
+import { i18n } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
 
 vi.mock("../../../apps/web/src/features/notifications/action-notifications.js", () => ({
@@ -25,7 +27,7 @@ const request: Extract<PendingRequest, { type: "tool_approval" }> = {
   createdAt: "2026-11-10T00:00:00Z",
   expiresAt: null,
   toolName: "检查文件",
-  input: { path: "src/index.ts" },
+  input: { path: "src/index.ts", plan: "普通工具参数" },
   reason: null,
   availableDecisions: ["allow", "deny"],
   acpOptions: [
@@ -43,6 +45,7 @@ for (const [platform, Card] of [
   it(`${platform}：原样呈现所有 ACP 选项，同类选择保留精确 optionId 和独立幂等键`, async () => {
     const onResolve = vi.fn().mockRejectedValue(new Error("offline"));
     const screen = await render(<Card request={request} interactive onResolve={onResolve} />);
+    await expect.element(screen.getByText(/"path": "src\/index.ts"/u)).toBeVisible();
     for (const option of request.acpOptions!)
       await expect
         .element(screen.getByRole("button", { name: option.name, exact: true }))
@@ -74,6 +77,67 @@ for (const [platform, Card] of [
     await expect.element(first).toBeEnabled();
     expect(onResolve.mock.calls[4]![1]).toEqual({ decision: "deny", optionId: "reject-b" });
     await screen.unmount();
+  });
+  it(`${platform}：计划审批跟随界面语言，长正文可滚动并保留原始审批动作`, async () => {
+    await i18n.changeLanguage("zh-CN");
+    await page.viewport(390, 720);
+    const planRequest = {
+      ...request,
+      itemId: "acp:tool:plan-review:plan-1",
+      toolName: "Implement this plan?",
+      input: {
+        plan: [
+          "# 桌面迁移方案",
+          "",
+          "## 实施顺序",
+          "",
+          ...Array.from({ length: 24 }, (_, index) => `${index + 1}. 验证迁移步骤 ${index + 1}`),
+          "",
+          "[参考文档](https://example.com/plan)",
+        ].join("\n"),
+      },
+      acpOptions: [
+        { optionId: "implement_plan", name: "Yes, implement this plan", kind: "allow_once" },
+        {
+          optionId: "revise_plan",
+          name: "No, and tell Codex what to do differently",
+          kind: "reject_once",
+        },
+      ],
+    } satisfies PendingRequest;
+    const onResolve = vi.fn().mockResolvedValue(undefined);
+    const screen = await render(<Card request={planRequest} interactive onResolve={onResolve} />);
+    await expect.element(screen.getByRole("button", { name: "实施此计划" }), { timeout: 2500 })
+      .toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "要求 Codex 修改计划" })).toBeEnabled();
+    await expect.element(screen.getByText("计划审批", { exact: true })).toBeVisible();
+    const heading = screen.getByRole("heading", { name: "桌面迁移方案" });
+    await expect.element(heading).toBeVisible();
+    const preview = screen.getByRole("region", { name: /^(计划|Plan)$/u }).element();
+    expect(preview.scrollHeight).toBeGreaterThan(preview.clientHeight);
+    expect(getComputedStyle(preview).overflowY).toBe("auto");
+    await expect.element(screen.getByRole("listitem").last()).toHaveTextContent("验证迁移步骤 24");
+    await screen.getByRole("button", { name: "参考文档" }).click();
+    await expect.element(screen.getByRole("link", { name: /example\.com\/plan/u }))
+      .toHaveAttribute("href", "https://example.com/plan");
+
+    await i18n.changeLanguage("en");
+    const toggle = screen.getByRole("button", { name: "Plan", exact: true });
+    const approve = screen.getByRole("button", { name: "Yes, implement this plan" });
+    const reject = screen.getByRole("button", { name: "No, and tell Codex what to do differently" });
+    await expect.element(screen.getByText("Plan approval", { exact: true })).toBeVisible();
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect.element(approve).toBeVisible();
+    expect(approve.element().getBoundingClientRect().bottom).toBeLessThan(window.innerHeight);
+    await toggle.click();
+    await expect.element(heading).not.toBeInTheDocument();
+    await expect.element(reject).toBeEnabled();
+    await approve.click();
+    expect(onResolve).toHaveBeenCalledWith(
+      planRequest,
+      { decision: "allow", optionId: "implement_plan" },
+      expect.any(String),
+    );
   });
   it(`${platform}：队列、过期与提交中的请求不允许再次授权`, async () => {
     let resolve!: () => void;

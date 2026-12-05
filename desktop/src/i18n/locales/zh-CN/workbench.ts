@@ -239,6 +239,11 @@ export const workbench = {
     deny: "拒绝",
     expired: "请求已过期",
     toolApproval: "工具审批",
+    planReview: {
+      title: "计划审批",
+      implement: "实施此计划",
+      revise: "要求 Codex 修改计划",
+    },
     fileChangeApproval: "文件变更审批",
     fileChangeFallback: "待确认文件变更",
     inputRequired: "需要你的输入",

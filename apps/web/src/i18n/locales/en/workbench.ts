@@ -252,6 +252,11 @@ export const workbench = {
     deny: "Deny",
     expired: "Request expired",
     toolApproval: "Tool approval",
+    planReview: {
+      title: "Plan approval",
+      implement: "Yes, implement this plan",
+      revise: "No, and tell Codex what to do differently",
+    },
     fileChangeApproval: "File change approval",
     fileChangeFallback: "File change awaiting confirmation",
     inputRequired: "Your input is required",
