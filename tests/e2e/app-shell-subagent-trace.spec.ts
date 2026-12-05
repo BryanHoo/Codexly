@@ -1,6 +1,61 @@
 import { acpSubagentItemPrefix, type AgentItem } from "@codexly/protocol";
 import { expect, taskSnapshot, taskSnapshotRoute, test } from "./fixtures/app-shell.js";
 
+test("CodeFree 委派结果可以从右栏打开 @cross-browser", async ({ page }) => {
+  const { settings: _settings, ...acpTaskSnapshot } = taskSnapshot;
+  const items: AgentItem[] = [
+    { id: "user", type: "message", role: "user", text: "检查构建缓存" },
+    {
+      id: "acp:tool:delegate",
+      type: "tool",
+      name: "查找构建缓存键",
+      status: "completed",
+      input: {
+        description: "构建缓存研究",
+        prompt: "查找缓存键定义。",
+        subagent_type: "explore",
+      },
+      output: "缓存键来自提交 SHA。",
+    },
+    { id: "answer", type: "message", role: "assistant", text: "已完成检查。" },
+  ];
+  await page.route(taskSnapshotRoute("task-1"), (route) =>
+    route.fulfill({
+      json: {
+        checkpoint: { sequence: 0, sessionId: "codefree-session" },
+        snapshot: {
+          ...acpTaskSnapshot,
+          runtime: "acp",
+          engine: "acp-codefree-o",
+          turns: [
+            {
+              id: "turn",
+              status: "completed",
+              startedAt: null,
+              completedAt: null,
+              error: null,
+              items,
+            },
+          ],
+        },
+      },
+    }),
+  );
+
+  await page.goto("/p/codexly/t/task-1");
+  await expect(page.getByText("已完成检查。", { exact: true })).toBeVisible();
+  const inspectorToggle = page.getByRole("button", { name: "展开上下文面板", exact: true });
+  if (await inspectorToggle.isVisible()) await inspectorToggle.click();
+  await page.getByRole("tab", { name: "上下文", exact: true }).click();
+  const trigger = page.getByRole("button", { name: "查看子代理 构建缓存研究 的输出", exact: true });
+  await trigger.click();
+  const dialog = page.locator("[data-subagent-output-dialog]");
+  await expect(dialog.getByText("查找缓存键定义。", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("缓存键来自提交 SHA。", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
+
 for (const width of [390, 1280]) {
   for (const embedded of [false, true]) {
     test(`子代理展示任务、状态与${embedded ? "嵌套执行记录" : "独立线程结果"} ${String(width)}px @cross-browser`, async ({

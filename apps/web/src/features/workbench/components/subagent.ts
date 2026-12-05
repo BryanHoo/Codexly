@@ -1,5 +1,6 @@
 import { getAcpSubagentStatus } from "@codexly/frontend-core/acp-subagent-presentation";
 import {
+  getAcpTaskSubagentOperation,
   getEmbeddedSubagentReference,
   type EmbeddedSubagentReference,
 } from "@codexly/frontend-core/tool-presentation";
@@ -21,6 +22,7 @@ export type SubagentOperation = Readonly<{
 }>;
 
 export type SubagentOperationAgent = Readonly<{
+  embedded?: EmbeddedSubagentReference;
   message?: string;
   nickname?: string;
   status: AgentItemStatus;
@@ -79,9 +81,10 @@ function isAgentItemStatus(value: unknown): value is AgentItemStatus {
 
 export function parseSubagentOperation(
   item: Extract<AgentItem, { type: "tool" }>,
+  parentTaskId?: string,
 ): SubagentOperation | null {
   if (!subagentOperationNames.has(item.name as SubagentOperationName)) {
-    return null;
+    return parentTaskId === undefined ? null : getAcpTaskSubagentOperation(item, parentTaskId);
   }
   const input = isStructuredRecord(item.input) ? item.input : {};
   const output = isStructuredRecord(item.output) ? item.output : {};
@@ -145,7 +148,7 @@ export function collectSubagents(
       if (item.type !== "tool") {
         continue;
       }
-      const operation = parseSubagentOperation(item);
+      const operation = parseSubagentOperation(item, parentTaskId);
       if (operation === null) {
         continue;
       }
@@ -155,8 +158,9 @@ export function collectSubagents(
         }
         continue;
       }
-      const embedded = getEmbeddedSubagentReference(item);
+      const embeddedReference = getEmbeddedSubagentReference(item);
       for (const agent of operation.agents) {
+        const embedded = agent.embedded ?? embeddedReference;
         const existingEntry = entriesByTaskId.get(agent.taskId);
         // 后续 wait/resume 只刷新状态，不丢失 spawn 阶段提供的任务元数据。
         entriesByTaskId.set(agent.taskId, {

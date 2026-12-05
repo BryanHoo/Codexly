@@ -18,6 +18,92 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
   convertFileSrc: (path: string, protocol: string) => `http://${protocol}.localhost/${path}`,
 }));
 
+test("从右栏查看历史 CodeFree 委派与取消结果", async () => {
+  const taskId = "parent";
+  const store = createTaskStore(
+    { projectId: "project", taskId },
+    {
+      checkpoint: { sequence: 0, sessionId: "session" },
+      snapshot: {
+        id: taskId,
+        projectId: "project",
+        engine: "acp-codefree-o",
+        title: "CodeFree",
+        pinned: false,
+        status: "idle",
+        pendingRequests: [],
+        updatedAt: "2026-12-05T04:26:23Z",
+        contextUsage: null,
+        goal: null,
+        plan: null,
+        turnsNextCursor: null,
+        turns: [
+          {
+            id: "turn",
+            status: "completed",
+            startedAt: null,
+            completedAt: null,
+            error: null,
+            items: [
+              {
+                id: "acp:tool:delegate",
+                type: "tool",
+                name: "task",
+                status: "failed",
+                input: {
+                  description: "评估前端与 Rust 接口规模",
+                  prompt: "统计桌面端接口。",
+                  subagent_type: "explore",
+                },
+                output: "Task cancelled",
+              },
+              {
+                id: "acp:tool:read",
+                type: "tool",
+                name: "read",
+                status: "completed",
+                input: { filePath: "src/index.ts" },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  );
+  runtimeMock.mockReturnValue({
+    error: null,
+    isPending: false,
+    metadata: store.getState().snapshotMetadata,
+    store,
+    hasOlderHistory: false,
+  });
+  function Harness() {
+    const [selection, setSelection] = useState<SubagentSelection | null>(null);
+    const inspectorTask = useInspectorTask(store, true, undefined);
+    return (
+      <>
+        <SubagentSection
+          subagents={collectSubagents(inspectorTask, taskId)}
+          onOpenSubagent={setSelection}
+        />
+        <SubagentOutputDialog
+          projectId="project"
+          projectRuntime={{} as ProjectRuntimeManager}
+          onClose={() => setSelection(null)}
+          selection={selection}
+        />
+      </>
+    );
+  }
+  const screen = await render(<Harness />);
+  await expect.element(screen.getByRole("button", { name: /评估前端与 Rust 接口规模/u })).toBeVisible();
+  expect(screen.getByRole("button", { name: /read/u }).query()).toBeNull();
+  await screen.getByRole("button", { name: /评估前端与 Rust 接口规模/u }).click();
+  await expect.element(screen.getByText("统计桌面端接口。", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Task cancelled", { exact: true })).toBeVisible();
+  expect(runtimeMock.mock.calls.at(-1)?.[1]).toBe(taskId);
+});
+
 test.each(["独立", "内嵌", "ACP"] as const)(
   "%s 子代理复用右栏弹窗，增量输出跟随且上滚可暂停",
   async (kind) => {

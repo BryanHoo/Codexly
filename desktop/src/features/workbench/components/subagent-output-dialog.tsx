@@ -146,11 +146,11 @@ function EmbeddedContent({
   projectId: string;
   taskId: string;
 }) {
-  // 只订阅当前父条目，Claude 内嵌输出继续使用现有事件链路，不创建子任务请求。
+  // 内嵌执行记录与委派工具结果都从父任务的目标条目增量更新。
   useStore(itemStore, (state) => state.revision);
   const item = itemStore.read();
   if (item.type !== "tool") return null;
-  const operation = parseSubagentOperation(item);
+  const operation = parseSubagentOperation(item, taskId);
   if (!operation) return null;
   return (
     <SubagentContent

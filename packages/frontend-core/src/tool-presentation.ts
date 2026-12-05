@@ -57,6 +57,32 @@ export function getEmbeddedSubagentReference(
     : undefined;
 }
 
+export function getAcpTaskSubagentOperation(
+  item: Pick<ToolItem, "id" | "input" | "status">,
+  parentTaskId: string,
+) {
+  if (!item.id.startsWith("acp:tool:")) return null;
+  const input = record(item.input);
+  const kind = input["subagent_type"];
+  const prompt = input["prompt"];
+  const description = input["description"];
+  // CodeFree O 的展示标题可能随工具更新变化，使用原生委派参数识别历史和实时条目。
+  if (typeof kind !== "string" || !kind.trim() || typeof prompt !== "string") return null;
+  return {
+    name: "agent/spawn" as const,
+    prompt,
+    agents: [
+      {
+        taskId: item.id,
+        nickname: typeof description === "string" && description.trim() ? description.trim() : kind,
+        status: item.status,
+        // 工具条目属于父任务，弹窗复用该条目的实时更新和原始输出。
+        embedded: { parentTaskId, itemId: item.id },
+      },
+    ],
+  };
+}
+
 export function getEmbeddedSubagentTurn(value: unknown): AgentTurn | undefined {
   const item = value as AgentItem | undefined;
   if (item?.type !== "tool" || !getEmbeddedSubagentReference(item)) return undefined;
