@@ -57,24 +57,59 @@ export function getEmbeddedSubagentReference(
     : undefined;
 }
 
+function antigravitySubagentDetails(name: string, input: Record<string, unknown>) {
+  // 旧版 ACP 记录可能只保留启动标题。新版参数有单次和批量两种形状，批量共用一条启动回执。
+  if (!/^(?:(?:Run|Running) )?(?:invoke|start)_subagent\??$/u.test(name)) return;
+  const batch: unknown = input["Subagents"];
+  const launches = (Array.isArray(batch) ? batch : [input]).flatMap((value: unknown) => {
+    const entry = record(value);
+    const role = entry["Role"];
+    const type = entry["TypeName"];
+    const prompt = entry["Prompt"];
+    const nickname =
+      (typeof role === "string" && role.trim()) || (typeof type === "string" && type.trim()) || "";
+    return nickname || typeof prompt === "string"
+      ? [{ nickname: nickname || name, prompt: typeof prompt === "string" ? prompt : "" }]
+      : [];
+  });
+  return {
+    nickname: launches.map((launch) => launch.nickname).join("、") || name,
+    prompt:
+      launches.length > 1
+        ? launches.map((launch) => `${launch.nickname}\n${launch.prompt}`).join("\n\n")
+        : launches[0]?.prompt,
+  };
+}
+
 export function getAcpTaskSubagentOperation(
-  item: Pick<ToolItem, "id" | "input" | "status">,
+  item: Pick<ToolItem, "id" | "name" | "input" | "status">,
   parentTaskId: string,
 ) {
   if (!item.id.startsWith("acp:tool:")) return null;
   const input = record(item.input);
-  const kind = input["subagent_type"];
-  const prompt = input["prompt"];
-  const description = input["description"];
-  // CodeFree O 的展示标题可能随工具更新变化，使用原生委派参数识别历史和实时条目。
-  if (typeof kind !== "string" || !kind.trim() || typeof prompt !== "string") return null;
+  let details = antigravitySubagentDetails(item.name, input);
+  if (!details) {
+    // OpenCode 2.x 的 subagent 用 agent 指定角色，旧版 OpenCode 和 CodeFree O 使用 subagent_type。
+    const kind =
+      item.name === "subagent"
+        ? (input["agent"] ?? input["subagent_type"])
+        : input["subagent_type"];
+    const prompt = input["prompt"];
+    const description = input["description"];
+    // CodeFree O 的展示标题可能随工具更新变化，使用原生委派参数识别历史和实时条目。
+    if (typeof kind !== "string" || !kind.trim() || typeof prompt !== "string") return null;
+    details = {
+      nickname: typeof description === "string" && description.trim() ? description.trim() : kind,
+      prompt,
+    };
+  }
   return {
     name: "agent/spawn" as const,
-    prompt,
+    ...(details.prompt === undefined ? {} : { prompt: details.prompt }),
     agents: [
       {
         taskId: item.id,
-        nickname: typeof description === "string" && description.trim() ? description.trim() : kind,
+        nickname: details.nickname,
         status: item.status,
         // 工具条目属于父任务，弹窗复用该条目的实时更新和原始输出。
         embedded: { parentTaskId, itemId: item.id },

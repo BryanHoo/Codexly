@@ -18,7 +18,34 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
   convertFileSrc: (path: string, protocol: string) => `http://${protocol}.localhost/${path}`,
 }));
 
-test("从右栏查看历史 CodeFree 委派与取消结果", async () => {
+test.each([
+  {
+    engine: "acp-codefree-o",
+    name: "task",
+    title: "评估前端与 Rust 接口规模",
+    input: {
+      description: "评估前端与 Rust 接口规模",
+      prompt: "统计桌面端接口。",
+      subagent_type: "explore",
+    },
+  },
+  {
+    engine: "acp-antigravity-acp",
+    name: "Running invoke_subagent",
+    title: "Running invoke_subagent",
+    input: {},
+  },
+  {
+    engine: "acp-opencode",
+    name: "subagent",
+    title: "查找缓存键定义",
+    input: {
+      agent: "explore",
+      description: "查找缓存键定义",
+      prompt: "检查构建缓存。",
+    },
+  },
+] as const)("从右栏查看历史 $engine 委派与取消结果", async ({ engine, input, name, title }) => {
   const taskId = "parent";
   const store = createTaskStore(
     { projectId: "project", taskId },
@@ -27,8 +54,8 @@ test("从右栏查看历史 CodeFree 委派与取消结果", async () => {
       snapshot: {
         id: taskId,
         projectId: "project",
-        engine: "acp-codefree-o",
-        title: "CodeFree",
+        engine,
+        title: "研究会话",
         pinned: false,
         status: "idle",
         pendingRequests: [],
@@ -48,13 +75,9 @@ test("从右栏查看历史 CodeFree 委派与取消结果", async () => {
               {
                 id: "acp:tool:delegate",
                 type: "tool",
-                name: "task",
+                name,
                 status: "failed",
-                input: {
-                  description: "评估前端与 Rust 接口规模",
-                  prompt: "统计桌面端接口。",
-                  subagent_type: "explore",
-                },
+                input,
                 output: "Task cancelled",
               },
               {
@@ -96,18 +119,21 @@ test("从右栏查看历史 CodeFree 委派与取消结果", async () => {
     );
   }
   const screen = await render(<Harness />);
-  await expect.element(screen.getByRole("button", { name: /评估前端与 Rust 接口规模/u })).toBeVisible();
+  const trigger = screen.getByRole("button", { name: new RegExp(title, "u") });
+  await expect.element(trigger).toBeVisible();
   expect(screen.getByRole("button", { name: /read/u }).query()).toBeNull();
-  await screen.getByRole("button", { name: /评估前端与 Rust 接口规模/u }).click();
-  await expect.element(screen.getByText("统计桌面端接口。", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("Task cancelled", { exact: true })).toBeVisible();
+  await trigger.click();
+  const dialog = screen.getByRole("dialog");
+  const details = "prompt" in input ? input.prompt : title;
+  await expect.element(dialog.getByText(details, { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText("Task cancelled", { exact: true })).toBeVisible();
   expect(runtimeMock.mock.calls.at(-1)?.[1]).toBe(taskId);
 });
 
-test.each(["独立", "内嵌", "ACP"] as const)(
+test.each(["独立", "内嵌", "codex", "claude"] as const)(
   "%s 子代理复用右栏弹窗，增量输出跟随且上滚可暂停",
   async (kind) => {
-    const acp = kind === "ACP";
+    const acp = kind === "codex" || kind === "claude";
     const embedded = kind === "内嵌";
     const prefix = acpSubagentItemPrefix("child");
     const acpAnnouncement: AgentItem = {
@@ -175,6 +201,7 @@ test.each(["独立", "内嵌", "ACP"] as const)(
         snapshot: {
           id: taskId,
           projectId: "project",
+          ...(acp ? { engine: kind } : {}),
           title: "研究员",
           pinned: false,
           status: "running",

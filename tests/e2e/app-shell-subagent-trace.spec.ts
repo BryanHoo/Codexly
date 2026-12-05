@@ -1,60 +1,86 @@
 import { acpSubagentItemPrefix, type AgentItem } from "@codexly/protocol";
 import { expect, taskSnapshot, taskSnapshotRoute, test } from "./fixtures/app-shell.js";
 
-test("CodeFree 委派结果可以从右栏打开 @cross-browser", async ({ page }) => {
-  const { settings: _settings, ...acpTaskSnapshot } = taskSnapshot;
-  const items: AgentItem[] = [
-    { id: "user", type: "message", role: "user", text: "检查构建缓存" },
-    {
-      id: "acp:tool:delegate",
-      type: "tool",
-      name: "查找构建缓存键",
-      status: "completed",
-      input: {
-        description: "构建缓存研究",
-        prompt: "查找缓存键定义。",
-        subagent_type: "explore",
+for (const { provider, engine, name, input, output, result } of [
+  {
+    provider: "CodeFree",
+    engine: "acp-codefree-o",
+    name: "查找构建缓存键",
+    input: { description: "构建缓存研究", prompt: "查找缓存键定义。", subagent_type: "explore" },
+    output: "缓存键来自提交 SHA。",
+    result: "缓存键来自提交 SHA。",
+  },
+  {
+    provider: "Antigravity",
+    engine: "acp-antigravity-acp",
+    name: "Run invoke_subagent",
+    input: { Role: "构建缓存研究", Prompt: "查找缓存键定义。", TypeName: "research" },
+    output: "缓存键来自提交 SHA。",
+    result: "缓存键来自提交 SHA。",
+  },
+  {
+    provider: "OpenCode",
+    engine: "acp-opencode",
+    name: "subagent",
+    input: { agent: "explore", description: "构建缓存研究", prompt: "查找缓存键定义。" },
+    output: { metadata: { sessionID: "ses_opencode_child", status: "running" } },
+    result: /ses_opencode_child/u,
+  },
+] as const) {
+  test(`${provider} 委派结果可以从右栏打开 @cross-browser`, async ({ page }) => {
+    const { settings: _settings, ...acpTaskSnapshot } = taskSnapshot;
+    const items: AgentItem[] = [
+      { id: "user", type: "message", role: "user", text: "检查构建缓存" },
+      {
+        id: "acp:tool:delegate",
+        type: "tool",
+        name,
+        status: "completed",
+        input,
+        output,
       },
-      output: "缓存键来自提交 SHA。",
-    },
-    { id: "answer", type: "message", role: "assistant", text: "已完成检查。" },
-  ];
-  await page.route(taskSnapshotRoute("task-1"), (route) =>
-    route.fulfill({
-      json: {
-        checkpoint: { sequence: 0, sessionId: "codefree-session" },
-        snapshot: {
-          ...acpTaskSnapshot,
-          runtime: "acp",
-          engine: "acp-codefree-o",
-          turns: [
-            {
-              id: "turn",
-              status: "completed",
-              startedAt: null,
-              completedAt: null,
-              error: null,
-              items,
-            },
-          ],
+      { id: "answer", type: "message", role: "assistant", text: "已完成检查。" },
+    ];
+    await page.route(taskSnapshotRoute("task-1"), (route) =>
+      route.fulfill({
+        json: {
+          checkpoint: { sequence: 0, sessionId: "delegation-session" },
+          snapshot: {
+            ...acpTaskSnapshot,
+            runtime: "acp",
+            engine,
+            turns: [
+              {
+                id: "turn",
+                status: "completed",
+                startedAt: null,
+                completedAt: null,
+                error: null,
+                items,
+              },
+            ],
+          },
         },
-      },
-    }),
-  );
+      }),
+    );
 
-  await page.goto("/p/codexly/t/task-1");
-  await expect(page.getByText("已完成检查。", { exact: true })).toBeVisible();
-  const inspectorToggle = page.getByRole("button", { name: "展开上下文面板", exact: true });
-  if (await inspectorToggle.isVisible()) await inspectorToggle.click();
-  await page.getByRole("tab", { name: "上下文", exact: true }).click();
-  const trigger = page.getByRole("button", { name: "查看子代理 构建缓存研究 的输出", exact: true });
-  await trigger.click();
-  const dialog = page.locator("[data-subagent-output-dialog]");
-  await expect(dialog.getByText("查找缓存键定义。", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("缓存键来自提交 SHA。", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(trigger).toBeFocused();
-});
+    await page.goto("/p/codexly/t/task-1");
+    await expect(page.getByText("已完成检查。", { exact: true })).toBeVisible();
+    const inspectorToggle = page.getByRole("button", { name: "展开上下文面板", exact: true });
+    if (await inspectorToggle.isVisible()) await inspectorToggle.click();
+    await page.getByRole("tab", { name: "上下文", exact: true }).click();
+    const trigger = page.getByRole("button", {
+      name: "查看子代理 构建缓存研究 的输出",
+      exact: true,
+    });
+    await trigger.click();
+    const dialog = page.locator("[data-subagent-output-dialog]");
+    await expect(dialog.getByText("查找缓存键定义。", { exact: true })).toBeVisible();
+    await expect(dialog.getByText(result, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  });
+}
 
 for (const width of [390, 1280]) {
   for (const embedded of [false, true]) {
@@ -249,8 +275,11 @@ for (const width of [390, 1280]) {
   }
 }
 
-for (const width of [390, 1280]) {
-  test(`ACP 子会话在右栏打开且隐藏内部启动回执 ${String(width)}px @cross-browser`, async ({
+for (const [width, engine] of [
+  [390, "codex"],
+  [1280, "claude"],
+] as const) {
+  test(`${engine} ACP 子会话在右栏打开且隐藏内部启动回执 ${String(width)}px @cross-browser`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -332,6 +361,7 @@ for (const width of [390, 1280]) {
           snapshot: {
             ...acpTaskSnapshot,
             runtime: "acp",
+            engine,
             turns: [
               turn,
               {

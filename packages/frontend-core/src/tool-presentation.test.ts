@@ -157,3 +157,23 @@ it("识别 Antigravity 子代理委派并保留父任务引用", () => {
     ),
   ).toBeNull();
 });
+
+it("识别 OpenCode 2.x 的 subagent 工具并忽略同参数的普通工具", () => {
+  const tool = {
+    id: "acp:tool:call_1",
+    status: "running" as const,
+    input: { agent: "explore", description: "构建缓存研究", prompt: "查找缓存键定义。" },
+  };
+  expect(getAcpTaskSubagentOperation({ ...tool, name: "subagent" }, "parent")).toMatchObject({
+    prompt: tool.input.prompt,
+    agents: [
+      {
+        taskId: tool.id,
+        nickname: tool.input.description,
+        status: "running",
+        embedded: { parentTaskId: "parent", itemId: tool.id },
+      },
+    ],
+  });
+  expect(getAcpTaskSubagentOperation({ ...tool, name: "read" }, "parent")).toBeNull();
+});
