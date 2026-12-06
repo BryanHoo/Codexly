@@ -53,7 +53,7 @@ Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作
 
 ## 快速开始
 
-**0.59.2 正式版**支持在 Web 和桌面审批 Codex 计划，并从侧栏任务菜单或任务看板复制 Agent 会话 ID。 [0.59.2 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.59.2)
+**0.59.3 正式版**支持在 Web 和桌面审批 Codex 计划，并从侧栏任务菜单或任务看板复制 Agent 会话 ID。 [0.59.3 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.59.3)
 
 ### 桌面端
 

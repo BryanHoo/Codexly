@@ -10,7 +10,7 @@
 
 ## 开始使用
 
-0.59.2 修复对话卡在生成状态的问题，支持在聊天中审批 Codex 计划，并从任务菜单或任务看板复制 Agent 会话 ID。 [0.59.2 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.59.2)
+0.59.3 修复对话卡在生成状态的问题，支持在聊天中审批 Codex 计划，并从任务菜单或任务看板复制 Agent 会话 ID。 [0.59.3 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.59.3)
 
 1. 下载对应系统和架构的安装包，按[安装指南](docs/installation.md)打开应用。
 2. 在「设置 → ACP」从添加目录安装智能体（Codex、Claude、Google Antigravity、CodeFree O、OpenCode）或选择自动发现的本机智能体，完成登录或自定义 API 连接后启用。

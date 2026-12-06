@@ -53,7 +53,7 @@ Relative links in file previews open from the current file's directory, making p
 
 ## Quick start
 
-**0.59.2** lets you approve Codex plans and copy Agent session IDs from the sidebar task menu or task board on Web and Desktop. [0.59.2 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.59.2)
+**0.59.3** lets you approve Codex plans and copy Agent session IDs from the sidebar task menu or task board on Web and Desktop. [0.59.3 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.59.3)
 
 ### Desktop
 

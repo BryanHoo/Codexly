@@ -1,7 +1,7 @@
 import "../../src/shared/styles/globals.css";
 import { Activity, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { ConversationList } from "@codexly/ui/agent/conversation";
 import { FileDiffCard } from "@codexly/ui/agent/file-diff-card";
@@ -104,6 +104,7 @@ it.each(
 it.each(["focus", "visibilitychange"])(
   "%s 恢复时维持跟随位置，同时保留主动上滚的阅读位置",
   async (type) => {
+    using _visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     await using _rendered2 = await render(
       <div style={{ height: 500, width: 900 }}>
         <ConversationList
@@ -122,10 +123,10 @@ it.each(["focus", "visibilitychange"])(
     await expect.poll(gap).toBeLessThan(2);
     // 模拟后台 WebView 恢复了旧 scrollTop，但没有新的尺寸或 DOM 变更。
     viewport.scrollTop -= 150;
-    await frames();
+    expect(gap()).toBeCloseTo(150, 0);
     const resume = () => (type === "focus" ? window : document).dispatchEvent(new Event(type));
     resume();
-    await expect.poll(gap).toBeLessThan(2);
+    expect(gap()).toBeLessThan(2);
     viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -300, bubbles: true }));
     viewport.scrollTop -= 300;
     await frames();
