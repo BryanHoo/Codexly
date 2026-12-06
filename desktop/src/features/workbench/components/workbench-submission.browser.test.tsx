@@ -2,7 +2,7 @@ import type { AgentTaskSnapshot, AgentTurn } from "@/protocol/index.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRef } from "react";
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 import { useStore } from "zustand";
 
@@ -30,10 +30,7 @@ const settings = {
   approvalsReviewer: "user", sandboxMode: "workspace-write",
 } as const;
 
-// 用例覆盖多轮真实点击、输入与逐帧采样，为 CI WebKit 冷启动预留总预算；帧位移断言保持独立。
-test.each([1280, 1920].flatMap((width) =>
-  ["before-events", "before-user", "after-user", "assistant-before-user"].map((responseOrder) => ({ width, responseOrder })),
-))("满屏历史通过真实 Composer 再次发送时不闪烁 ($width / $responseOrder)", { timeout: 60_000 }, async ({ width, responseOrder }) => {
+async function prepareWorkbench(width: number, writeAccess: "checking" | "writable" = "writable") {
   await page.viewport(width, 720);
   await i18n.changeLanguage("zh-CN");
   const snapshot: AgentTaskSnapshot = {
@@ -59,7 +56,7 @@ test.each([1280, 1920].flatMap((width) =>
     checkpoint: { sequence: 0, sessionId: "session" }, snapshot,
   });
   store.getState().setConnectionState("connected");
-  store.getState().setWriteAccess("writable");
+  store.getState().setWriteAccess(writeAccess);
   const nextTurn: AgentTurn = {
     id: "next", status: "running", startedAt: new Date().toISOString(),
     completedAt: null, error: null, items: [],
@@ -104,9 +101,36 @@ test.each([1280, 1920].flatMap((width) =>
     </div>;
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  await using screen = await render(<QueryClientProvider client={queryClient}><TooltipProvider>
+  const view = <QueryClientProvider client={queryClient}><TooltipProvider>
     <ProjectDraftProvider><ComposerDraftProvider><Harness /></ComposerDraftProvider></ProjectDraftProvider>
-  </TooltipProvider></QueryClientProvider>);
+  </TooltipProvider></QueryClientProvider>;
+  return { view, store, snapshot, nextTurn, startTurn, resolveStart: () => resolveStart() };
+}
+
+test("连接智能体期间可以向上滚动查看历史", async () => {
+  const { view, startTurn } = await prepareWorkbench(1280, "checking");
+  await using screen = await render(view);
+  await expect.element(screen.getByText("正在连接智能体")).toBeVisible();
+  await screen.getByRole("textbox").fill("连接期间的草稿");
+  await userEvent.keyboard("{Enter}");
+  expect(startTurn).not.toHaveBeenCalled();
+
+  const viewport = screen.getByRole("region", { name: "会话内容" }).element() as HTMLElement;
+  await expect.poll(() => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight).toBeLessThan(1);
+  expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight * 2);
+  const bottom = viewport.scrollTop;
+  viewport.focus();
+  await userEvent.keyboard("{PageUp}");
+  await expect.poll(() => viewport.scrollTop, { timeout: 2_000 }).toBeLessThan(bottom - 100);
+  await expect.element(screen.getByText("正在连接智能体")).toBeVisible();
+});
+
+// 用例覆盖多轮真实点击、输入与逐帧采样，为 CI WebKit 冷启动预留总预算；帧位移断言保持独立。
+test.each([1280, 1920].flatMap((width) =>
+  ["before-events", "before-user", "after-user", "assistant-before-user"].map((responseOrder) => ({ width, responseOrder })),
+))("满屏历史通过真实 Composer 再次发送时不闪烁 ($width / $responseOrder)", { timeout: 60_000 }, async ({ width, responseOrder }) => {
+  const { view, store, snapshot, nextTurn, startTurn, resolveStart } = await prepareWorkbench(width);
+  await using screen = await render(view);
   const editor = screen.getByRole("textbox");
   await editor.fill("继续回答");
   const container = screen.getByRole("region", { name: "会话内容" }).element();

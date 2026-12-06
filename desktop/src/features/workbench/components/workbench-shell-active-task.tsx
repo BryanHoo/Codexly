@@ -200,7 +200,8 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   return (
     <MessageEditProvider onEdit={writeBlocked ? null : editMessage}>
     <MessageFollowupProvider onSelect={writeBlocked ? null : selectFollowup}>
-      <div className="flex min-h-0 flex-1 flex-col" inert={writeBlocked}>
+      {/* 连接期间仍可滚动和查看历史，写入权限由各操作入口单独检查。 */}
+      <div className="flex min-h-0 flex-1 flex-col">
       <AsyncQuestionProvider
         enabled={!writeBlocked && runtime.connectionState === "connected"}
         key={taskScope}
@@ -209,8 +210,8 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
       >
         <TaskTimeline
           pendingRequestsExternal
-          onBuildPlan={() => composerRef.current?.buildPlan() ?? Promise.resolve(false)}
-          {...(capabilities?.tasks.fork === true ? { onForkTask: forkTask } : {})}
+          {...(writeBlocked ? {} : { onBuildPlan: () => composerRef.current?.buildPlan() ?? Promise.resolve(false) })}
+          {...(!writeBlocked && capabilities?.tasks.fork === true ? { onForkTask: forkTask } : {})}
           // Timeline 已携带 Diff 或受控文件引用，普通与临时 Task 共用同一套查看入口。
           onOpenFileDiff={onOpenFileDiff}
           onOpenSourceFile={onOpenSourceFile}
@@ -230,8 +231,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
           {...(startingSnapshot === undefined ? {} : { startingSnapshot })}
         />
         <PendingRequestDock key={`requests:${taskScope}`} store={runtime.store}
-          connected={!writeBlocked && runtime.connectionState === "connected"
-            && (runtime.writeAccess === undefined || runtime.writeAccess === "writable")}
+          connected={!writeBlocked && runtime.connectionState === "connected"}
           onResolve={resolvePendingRequest} />
         <AsyncQuestionDock taskStore={runtime.store} />
       </AsyncQuestionProvider>
