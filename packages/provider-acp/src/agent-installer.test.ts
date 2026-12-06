@@ -10,6 +10,7 @@ import { Writable } from "node:stream";
 import { promisify } from "node:util";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 import { installRegistryAgent, type RegistryAgent } from "./agent-installer.js";
+import * as executable from "./agent-executable.js";
 import { AcpHost } from "./host.js";
 import type { AcpAgentInstallationStage } from "@codexly/protocol";
 
@@ -193,50 +194,70 @@ it.each(["success", "failure", "timeout"] as const)(
   },
 );
 
-it("桌面宿主只在安装与更新时回传安装器生成的脱敏 npm 诊断", async () => {
-  const { directory, install } = await npmFixture("both-fail");
-  const failure: unknown = await install().catch((error: unknown) => error);
-  const summary = "npm 安装 @test/agent@1.0.0 失败（已尝试官方源和国内镜像，E403）";
-  expect(failure).toMatchObject({ message: summary });
-  const replies: unknown[] = [];
-  const host = new AcpHost(
-    directory,
-    new Writable({
-      write(chunk: Buffer, _encoding, callback) {
-        replies.push(JSON.parse(chunk.toString()));
-        callback();
-      },
-    }),
-  );
-  try {
-    // 将真实安装错误交给宿主，验证响应帧只包含脱敏文案。
-    vi.spyOn(host.runtime.catalog, "install").mockRejectedValue(failure);
-    vi.spyOn(host.runtime.catalog, "update")
-      .mockRejectedValueOnce(failure)
-      .mockRejectedValueOnce(new Error(`${summary} private-token`));
-    vi.spyOn(host.runtime.catalog, "remove").mockRejectedValue(failure);
-    for (const [id, method] of ["install", "update", "update", "remove"].entries()) {
-      host.receive(
-        Buffer.from(
-          `${JSON.stringify({ id, method: `agents.${method}`, params: { engine: "codex" } })}\n`,
+it.each(["npm-failed", "missing-node", "missing-npm"] as const)(
+  "桌面宿主回传安装器生成的诊断：%s",
+  async (scenario) => {
+    const { directory, install } = await npmFixture("both-fail");
+    if (scenario !== "npm-failed") {
+      vi.spyOn(executable, "findAgentExecutable").mockImplementation((name) =>
+        Promise.resolve(
+          scenario === "missing-npm" && name === "node" ? process.execPath : undefined,
         ),
       );
     }
-    await vi.waitFor(() => {
-      expect(replies).toHaveLength(4);
-    });
-    expect(replies).toEqual(
-      expect.arrayContaining([
-        { id: 0, error: summary },
-        { id: 1, error: summary },
-        { id: 2, error: "ACP_HOST_REQUEST_FAILED" },
-        { id: 3, error: "ACP_HOST_REQUEST_FAILED" },
-      ]),
+    const failure: unknown = await install().catch((error: unknown) => error);
+    const summary = {
+      "npm-failed":
+        "npm 安装 @test/agent@1.0.0 失败（已尝试官方源和国内镜像）：安装源拒绝访问（E403）",
+      "missing-node": "ACP_NODE_NOT_FOUND",
+      "missing-npm": "ACP_NPM_NOT_FOUND",
+    }[scenario];
+    expect(failure).toMatchObject({ message: summary });
+    const replies: unknown[] = [];
+    const host = new AcpHost(
+      directory,
+      new Writable({
+        write(chunk: Buffer, _encoding, callback) {
+          replies.push(JSON.parse(chunk.toString()));
+          callback();
+        },
+      }),
     );
-  } finally {
-    await host.close();
-  }
-});
+    try {
+      // 将真实安装错误交给宿主，验证响应帧只包含脱敏文案。
+      vi.spyOn(host.runtime.catalog, "install").mockRejectedValue(failure);
+      vi.spyOn(host.runtime.catalog, "update")
+        .mockRejectedValueOnce(failure)
+        .mockRejectedValueOnce(
+          Object.assign(new Error(`${summary} private-token`), { code: "ENOSPC" }),
+        );
+      vi.spyOn(host.runtime.catalog, "remove").mockRejectedValue(failure);
+      for (const [id, method] of ["install", "update", "update", "remove"].entries()) {
+        host.receive(
+          Buffer.from(
+            `${JSON.stringify({ id, method: `agents.${method}`, params: { engine: "codex" } })}\n`,
+          ),
+        );
+      }
+      await vi.waitFor(() => {
+        expect(replies).toHaveLength(4);
+      });
+      expect(replies).toEqual(
+        expect.arrayContaining([
+          { id: 0, error: `ACP_AGENT_INSTALL_FAILED:${summary}` },
+          { id: 1, error: `ACP_AGENT_INSTALL_FAILED:${summary}` },
+          {
+            id: 2,
+            error: "ACP_AGENT_INSTALL_FAILED:检查或安装 Agent 更新失败：磁盘空间不足（ENOSPC）",
+          },
+          { id: 3, error: "ACP_HOST_REQUEST_FAILED" },
+        ]),
+      );
+    } finally {
+      await host.close();
+    }
+  },
+);
 
 it.each(["../evilx", "/outside", "C:/evilx", "a\\evilxx"])(
   "拒绝 ZIP 路径逃逸：%s，并清理暂存目录",
@@ -356,7 +377,7 @@ it("原生下载停滞后中止传输并清理暂存目录", async () => {
     return Promise.resolve(new Response(new ReadableStream<Uint8Array>()));
   });
   const stalled = installRegistryAgent(agent, join(directory, "stalled"));
-  const aborted = expect(stalled).rejects.toMatchObject({ name: "TimeoutError" });
+  const aborted = expect(stalled).rejects.toThrow("安装包下载超时");
   await started.promise;
   await vi.advanceTimersByTimeAsync(30_000);
   await aborted;
@@ -366,6 +387,21 @@ it("校验失败不发布安装目录", async () => {
   const { directory, agent } = await fixture("0".repeat(64));
   await expect(installRegistryAgent(agent, join(directory, "runtime"))).rejects.toThrow("校验失败");
   await expect(stat(join(directory, "runtime"))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("下载失败显示网络原因，且不公开下载地址或原始错误", async () => {
+  const { directory, agent } = await fixture();
+  vi.stubGlobal("fetch", () =>
+    Promise.reject(
+      new TypeError("fetch failed", {
+        cause: Object.assign(new Error("private-url"), { code: "ENOTFOUND" }),
+      }),
+    ),
+  );
+  await expect(installRegistryAgent(agent, join(directory, "runtime"))).rejects.toMatchObject({
+    message: "下载安装包失败：无法解析服务器地址（ENOTFOUND）",
+  });
+  expect(await readdir(directory)).toEqual([]);
 });
 it("拒绝逃逸安装目录的可执行入口", async () => {
   const { directory, agent } = await fixture(undefined, "../outside");

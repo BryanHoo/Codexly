@@ -1,9 +1,10 @@
-import { AcpProjectCapacityError } from "@codexly/protocol";
+import { ACP_AGENT_INSTALL_FAILED, AcpProjectCapacityError } from "@codexly/protocol";
 import { AcpQueue } from "./queue.js";
 import { AcpTaskSubscriptions } from "./task-subscriptions.js";
 import { StringDecoder } from "node:string_decoder";
 import type { Writable } from "node:stream";
 import {
+  AcpAgentInstallError,
   AcpAuthenticationRequiredError,
   AgentModelUnavailableError,
   AgentTurnNotSubmittedError,
@@ -16,7 +17,6 @@ import {
 import { AcpRuntime, type AcpAgentLauncher } from "./runtime.js";
 import { dispatchAcpHost, hostRecord, ACP_HOST_RESPONSE_SENT } from "./host-dispatch.js";
 import type { AcpLegacySettingsSource } from "./settings-store.js";
-import { NpmAgentInstallError } from "./agent-installer.js";
 
 /** 桌面只负责启动和转发此宿主；双引擎协议与事件投影共用 Web 的 ACP 实现。 */
 export class AcpHost {
@@ -204,12 +204,20 @@ export class AcpHost {
             this.#output.send({ id, error: "ACP_MODEL_UNAVAILABLE" });
             return;
           }
-          // 安装和更新只回传安装器生成的脱敏文案，原始异常及其 cause 不进入 IPC。
+          // 目录读取、安装和更新都返回具体阶段与安全诊断，原始异常及 cause 留在宿主。
           if (
-            (method === "agents.install" || method === "agents.update") &&
-            error instanceof NpmAgentInstallError
+            method === "agents.list" ||
+            method === "agents.install" ||
+            method === "agents.update"
           ) {
-            this.#output.send({ id, error: error.message });
+            const operation =
+              method === "agents.list"
+                ? "读取 ACP Agent 目录失败"
+                : method === "agents.update"
+                  ? "检查或安装 Agent 更新失败"
+                  : "ACP 宿主未能完成 Agent 安装";
+            const detail = AcpAgentInstallError.from(error, operation);
+            this.#output.send({ id, error: `${ACP_AGENT_INSTALL_FAILED}:${detail.message}` });
             return;
           }
           // 只发布应用类型确认的未提交状态，不能根据 agent 错误正文推断重试安全性。

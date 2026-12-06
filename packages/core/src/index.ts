@@ -84,6 +84,7 @@ export {
 } from "./application-generation.js";
 export type { TaskTitleGenerator } from "./agent-provider.js";
 export {
+  AcpAgentInstallError,
   AcpAuthenticationRequiredError,
   type AcpAgentSettingsService,
   type AcpAgentServices,

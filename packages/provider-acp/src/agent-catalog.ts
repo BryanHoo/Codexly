@@ -1,3 +1,4 @@
+import { AcpAgentInstallError } from "@codexly/core";
 import { findAgentExecutable, type AgentCommand } from "./agent-executable.js";
 import { lstat, readFile, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
@@ -26,7 +27,6 @@ import {
 } from "./managed-codex-runtime.js";
 import { AcpAgentRecords, registered, type Installation } from "./agent-catalog-record.js";
 import { readDevReplay, replayCatalog, replayEngine } from "./dev-replay.js";
-
 interface Dependencies {
   find(name: string): Promise<string | undefined>;
   connected?(engine: AgentEngine): Promise<boolean>;
@@ -85,7 +85,7 @@ export class AcpAgentCatalog {
       const file = await lstat(path).catch((error: unknown) => {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       });
-      if (file && !file.isDirectory()) throw new Error("Agent 私有运行时目录无效");
+      if (file && !file.isDirectory()) throw new AcpAgentInstallError("Agent 私有运行时目录无效");
     }
   }
   #managed(record: Installation, entry: RegistryAgent): boolean {
@@ -144,7 +144,6 @@ export class AcpAgentCatalog {
     return !(await isManagedCodexComplete(directory, entry));
   }
   async #discover(): Promise<void> {
-    // 仅扫描精选项，安装串行执行；显式刷新可重新检测。
     this.#checked = 0;
     try {
       for (const [engine, entry] of agents.registry) {
@@ -177,8 +176,8 @@ export class AcpAgentCatalog {
             }
           }
           await this.#enableDiscovered(engine, entry.name);
-        } catch {
-          this.#errors.set(engine, "自动配置失败，请手动安装或配置后重试");
+        } catch (error) {
+          this.#errors.set(engine, AcpAgentInstallError.from(error, "自动准备 Agent 失败").message);
         }
       }
     } finally {
@@ -265,12 +264,13 @@ export class AcpAgentCatalog {
     action: AcpAgentOperation["action"],
     work: (report: (progress: AcpAgentInstallationStage) => void) => Promise<void>,
   ): Promise<void> {
-    if (this.#controller.signal.aborted) return Promise.reject(new Error("ACP Agent 目录已关闭"));
+    if (this.#controller.signal.aborted)
+      return Promise.reject(new AcpAgentInstallError("ACP Agent 目录已关闭"));
     const existing = this.#pending.get(engine);
     if (existing) {
       if (action === "automatic" || action === this.#operations.get(engine)?.action)
         return existing;
-      return Promise.reject(new Error("Agent 正在执行其他操作，请稍后重试"));
+      return Promise.reject(new AcpAgentInstallError("Agent 正在执行其他操作，请稍后重试"));
     }
     const report = (progress: AcpAgentInstallationStage) => {
       this.#operations.set(engine, { engine, name, action, progress });
@@ -298,7 +298,7 @@ export class AcpAgentCatalog {
     action: "automatic" | "install" | "update" | "repair",
   ): Promise<void> {
     const entry = agents.registry.get(engine);
-    if (!entry) return Promise.reject(new Error("仅支持安装或更新精选 Agent"));
+    if (!entry) return Promise.reject(new AcpAgentInstallError("仅支持安装或更新精选 Agent"));
     return this.#operate(
       engine,
       entry.name,
@@ -324,7 +324,7 @@ export class AcpAgentCatalog {
               }
             } else if (action === "update") {
               if (!record || !this.#managed(record, entry))
-                throw new Error("此 Agent 由本机管理，请通过原安装方式更新");
+                throw new AcpAgentInstallError("此 Agent 由本机管理，请通过原安装方式更新");
               report({ stage: "checking" });
               // 持安装锁重读本地版本，另一宿主已更新时只检查目录，不重复下载。
               const installedVersion = await this.#installedVersion(record, entry);
@@ -353,7 +353,7 @@ export class AcpAgentCatalog {
               isManagedCodexEntry(directory, executable) &&
               !(await isManagedCodexComplete(directory, executable))
             )
-              throw new Error("托管 Codex 安装缺少 CLI 或 Code Mode 辅助程序，请重试");
+              throw new AcpAgentInstallError("托管 Codex 缺少 CLI 或 Code Mode 辅助程序");
             report({ stage: "publishing" });
             // 旧进程（含另一宿主启动的进程）仍可能按旧路径加载辅助程序。
             // shortcut: 旧版本在移除 Agent 时统一清理，能跨宿主确认版本已空闲后再提前回收。

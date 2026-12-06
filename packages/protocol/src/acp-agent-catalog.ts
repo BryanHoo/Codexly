@@ -1,6 +1,10 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { AgentEngineSchema, type AgentEngine } from "./agent-engine.js";
 
+export const ACP_NODE_NOT_FOUND = "ACP_NODE_NOT_FOUND";
+export const ACP_NPM_NOT_FOUND = "ACP_NPM_NOT_FOUND";
+export const ACP_AGENT_INSTALL_FAILED = "ACP_AGENT_INSTALL_FAILED";
+
 /** Web、桌面和共享宿主使用同一份精选名单与展示顺序。 */
 export const CURATED_ACP_ENGINES = [
   "codex",

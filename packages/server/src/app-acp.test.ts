@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { AcpAgentServices } from "@codexly/core";
+import { AcpAgentInstallError, type AcpAgentServices } from "@codexly/core";
 import type { AcpAuthElicitationRequest, AcpAuthElicitationResponse } from "@codexly/protocol";
 import { createCodexlyServer } from "./app.js";
 import { createProvider, createServerOptions, closeCallbacks } from "./app-all.test-support.js";
@@ -417,6 +417,29 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
       ).statusCode,
     ).toBe(200);
   expect(install).toHaveBeenCalledExactlyOnceWith("acp-gemini");
+  install
+    .mockRejectedValueOnce(
+      new AcpAgentInstallError("ACP_NODE_NOT_FOUND", {
+        cause: new Error("private installation detail"),
+      }),
+    )
+    .mockRejectedValueOnce(
+      Object.assign(new Error("private installation detail"), { code: "ENOSPC" }),
+    );
+  for (const [idempotencyKey, message] of [
+    ["missing-node", "ACP_NODE_NOT_FOUND"],
+    ["full-disk", "ACP 宿主未能完成安装操作：磁盘空间不足（ENOSPC）"],
+  ] as const) {
+    const failure = await app.inject({
+      method: "POST",
+      url: "/v1/acp/registry/install",
+      payload: { engine: "codex" },
+      headers: { "idempotency-key": idempotencyKey },
+    });
+    expect(failure.statusCode).toBe(422);
+    expect(failure.json()).toMatchObject({ code: "ACP_AGENT_INSTALL_FAILED", message });
+    expect(failure.body).not.toContain("private installation detail");
+  }
   const progress = await app.inject({ method: "GET", url: "/v1/acp/registry/progress" });
   expect(progress.statusCode).toBe(200);
   expect(progress.json()).toMatchObject({

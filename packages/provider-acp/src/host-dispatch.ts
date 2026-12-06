@@ -29,6 +29,7 @@ import {
   SearchOccurrencesQuerySchema,
 } from "@codexly/protocol";
 import {
+  AcpAgentInstallError,
   readTaskWithCheckpoint,
   generateApplicationText,
   AgentTurnNotSubmittedError,
@@ -111,7 +112,10 @@ export async function dispatchAcpHost(
     if (method === "agents.install") await runtime.catalog.install(engine);
     else if (method === "agents.update") await runtime.catalog.update(engine);
     else await runtime.catalog.remove(engine);
-    return runtime.catalog.list(false);
+    return runtime.catalog.list(false).catch((error: unknown) => {
+      if (method === "agents.remove") throw error;
+      throw AcpAgentInstallError.from(error, "安装操作已完成，但刷新 Agent 目录失败");
+    });
   }
   if (method === "agents.configure") {
     if (!Value.Check(AcpAgentRegistrationSchema, params["registration"]))

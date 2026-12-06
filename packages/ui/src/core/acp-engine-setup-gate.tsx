@@ -1,6 +1,10 @@
 import { toast } from "./notifications.js";
 import { useQuery } from "@tanstack/react-query";
-import type { AcpCatalogClient } from "./acp-catalog-settings.js";
+import {
+  acpCatalogDiagnosticMessage,
+  acpCatalogErrorMessage,
+  type AcpCatalogClient,
+} from "./acp-catalog-settings.js";
 import { useAcpCatalogProgress } from "./acp-catalog-progress.js";
 import {
   lazy,
@@ -248,6 +252,13 @@ function CatalogSetup({
     waiting && !needsCatalogResult && query.isFetching,
   );
   const zh = language.startsWith("zh");
+  const catalogError = query.isError
+    ? acpCatalogErrorMessage(
+        query.error,
+        zh,
+        zh ? "未能读取本机助手列表。" : "Couldn’t load the local assistant list.",
+      )
+    : undefined;
   const retry = useCallback(() => {
     refreshing.current = true;
     void query.refetch({ cancelRefetch: false }).finally(() => {
@@ -267,16 +278,23 @@ function CatalogSetup({
       toast.warning(zh ? "部分 Agent 准备失败" : "Some agents could not be prepared", {
         id: discoveryToastId,
         duration: 0,
-        description: zh
-          ? "可重新检测，或到设置 → ACP 检查连接。"
-          : "Scan again or check the connection in Settings → ACP.",
+        description:
+          catalogError ??
+          query.data?.agents
+            .flatMap((agent) =>
+              agent.error
+                ? [`${agent.name} — ${acpCatalogDiagnosticMessage(agent.error, zh)}`]
+                : [],
+            )
+            .join("\n") ??
+          "",
         action: { label: zh ? "重新检测" : "Scan again", onClick: retry },
       });
       return () => {
         toast.dismiss(discoveryToastId);
       };
     }
-  }, [waiting, query.isFetching, query.isError, query.data, retry, zh]);
+  }, [waiting, query.isFetching, query.isError, query.data, catalogError, retry, zh]);
   if (waiting && needsCatalogResult) {
     return startupFallback ?? <ProductStartup language={language} />;
   }
@@ -285,7 +303,7 @@ function CatalogSetup({
       <AcpOnboarding
         zh={zh}
         pending={query.isPending || query.isFetching}
-        failed={query.isError}
+        error={catalogError}
         agents={catalog?.agents ?? []}
         progress={progress}
         client={client}

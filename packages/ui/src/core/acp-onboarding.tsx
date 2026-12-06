@@ -18,7 +18,7 @@ const messages = {
 export function AcpOnboarding({
   zh,
   pending,
-  failed,
+  error,
   agents,
   progress,
   client,
@@ -28,7 +28,7 @@ export function AcpOnboarding({
 }: Readonly<{
   zh: boolean;
   pending: boolean;
-  failed: boolean;
+  error: string | undefined;
   agents: AcpAgentCatalogPage["agents"];
   progress: AcpAgentCatalogProgress | undefined;
   client: Partial<AcpCatalogClient>;
@@ -41,7 +41,7 @@ export function AcpOnboarding({
   const installed = agents.filter((agent) => agent.installed);
   const scan = progress?.discovery;
   const operation = progress?.operations.find(({ action }) => action === "automatic");
-  const phase = pending ? "scanning" : failed ? "failed" : installed.length ? "connect" : "install";
+  const phase = pending ? "scanning" : error ? "failed" : installed.length ? "connect" : "install";
   const title = messages[phase][zh ? 0 : 1];
   // 检测中的自动下载由宿主继续，按钮只切换到工作区。
   const continueLabel = pending
@@ -117,9 +117,12 @@ export function AcpOnboarding({
             </div>
           ) : phase === "failed" ? (
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-separator-strong bg-panel p-4 shadow-control sm:p-5">
-              <p className="flex items-center gap-2.5 text-body-small text-muted-foreground">
+              <p
+                role="alert"
+                className="flex min-w-0 items-center gap-2.5 text-body-small text-muted-foreground"
+              >
                 <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
-                {zh ? "未能读取本机助手列表。" : "Couldn’t load the local assistant list."}
+                <span className="min-w-0 wrap-anywhere">{error}</span>
               </p>
               <Button type="button" variant="outline" onClick={onRetry}>
                 <RefreshCw aria-hidden="true" />

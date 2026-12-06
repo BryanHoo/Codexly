@@ -36,6 +36,7 @@
 
 - Web 和桌面共用 `AcpAgentCatalogProgress`。手动更新从 `checking` 开始，宿主持安装锁比较官方目录和已安装版本，仅在发现更高版本时进入安装。更新操作返回保存后的目录快照，界面从其中读取已安装版本。
 - `downloading` 仅在知道真实字节总量时提供 `total`，界面据此计算百分比。npm 与 uv 的依赖安装使用 `installing` 并显示不定量进度。回归覆盖 `agent-catalog.test.ts` 和 `acp-catalog.browser.test.tsx`。
+- 目录读取、安装和更新失败通过 `ACP_AGENT_INSTALL_FAILED` 传递操作阶段和可公开的诊断信息。桌面沿用字符串错误帧，Web 沿用 HTTP 错误体。共用界面显示失败阶段、依赖缺失、系统错误、网络或安装源状态等已知原因。异常堆栈、文件路径和子进程原始输出留在宿主。回归覆盖 `agent-installer.test.ts`、`app-acp.test.ts` 和 `acp-agent-picker.browser.test.tsx`。
 
 ## ACP 原生用户交互
 

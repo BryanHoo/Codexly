@@ -43,9 +43,8 @@ describe("Tauri native request cancellation", () => {
       projectId: "p", method: "command-output.read", requestId: expect.any(String),
       params: { taskId: "task", outputId: "output", cursor: 42 },
     }));
-    const rejection = expect(request).rejects.toMatchObject({ name: "AbortError" });
     controller.abort();
-    await rejection;
+    await expect(request).rejects.toMatchObject({ name: "AbortError" });
     expect(invoke).toHaveBeenLastCalledWith("cancel_native_request", {
       requestId: invoke.mock.calls[0]?.[1]?.["requestId"],
     });

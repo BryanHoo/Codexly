@@ -1,3 +1,4 @@
+import { AcpAgentInstallError } from "@codexly/core";
 import { fetchDirect } from "@codexly/core/direct-fetch";
 import type { ReadableStream } from "node:stream/web";
 import { Type } from "@sinclair/typebox";
@@ -51,8 +52,12 @@ export async function findRegistryUpdate(
   const response = await fetchDirect(REGISTRY_URL, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     redirect: "error",
+  }).catch((error: unknown) => {
+    throw AcpAgentInstallError.from(error, "获取 ACP 更新目录失败");
   });
-  if (!response.ok || !response.body) throw new Error("无法检查 ACP Agent 更新");
+  if (!response.ok)
+    throw new AcpAgentInstallError(`获取 ACP 更新目录失败（HTTP ${String(response.status)}）`);
+  if (!response.body) throw new AcpAgentInstallError("服务器未返回 ACP 更新目录");
   // 仅在手动更新时下载目录元数据，并限制解压后的响应大小。
   const reader = (response.body as ReadableStream<Uint8Array>).getReader();
   const chunks: Uint8Array[] = [];
@@ -62,18 +67,21 @@ export async function findRegistryUpdate(
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_REGISTRY_BYTES) throw new Error("ACP Agent 目录超出大小限制");
+      if (size > MAX_REGISTRY_BYTES) throw new AcpAgentInstallError("ACP Agent 目录超出大小限制");
       chunks.push(value);
     }
+  } catch (error) {
+    throw AcpAgentInstallError.from(error, "读取 ACP 更新目录失败");
   } finally {
     await reader.cancel().catch(() => undefined);
   }
   const data: unknown = JSON.parse(Buffer.concat(chunks, size).toString("utf8"));
-  if (!Value.Check(RegistryIndex, data)) throw new Error("ACP Agent 目录格式无效");
+  if (!Value.Check(RegistryIndex, data)) throw new AcpAgentInstallError("ACP Agent 目录格式无效");
   const candidate = data.agents.find(
     (item) => item && typeof item === "object" && "id" in item && item.id === bundled.id,
   );
-  if (!Value.Check(CatalogEntry, candidate)) throw new Error("官方目录中缺少可用的 Agent 版本");
+  if (!Value.Check(CatalogEntry, candidate))
+    throw new AcpAgentInstallError("官方目录中缺少可用的 Agent 版本");
   const { version, distribution } = candidate;
   // 日期版本可能带前导零，按数字比较各段，避免误将旧版本写回。
   if (installedVersion && versions.compare(version, installedVersion) <= 0) return;
@@ -83,6 +91,6 @@ export async function findRegistryUpdate(
     (uvx && !uvx.package.endsWith(`@${version}`) && !uvx.package.endsWith(`==${version}`)) ||
     (!npx && !uvx && !Object.keys(binary ?? {}).length)
   )
-    throw new Error("官方目录中的 Agent 安装包版本无效");
+    throw new AcpAgentInstallError("官方目录中的 Agent 安装包版本无效");
   return { ...bundled, version, distribution };
 }

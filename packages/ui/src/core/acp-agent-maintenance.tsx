@@ -2,7 +2,7 @@ import { useRef, useState, type RefObject } from "react";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { v4 as uuid } from "uuid";
 import type { AcpAgentCatalogPage } from "@codexly/protocol";
-import type { AcpCatalogClient } from "./acp-catalog-settings.js";
+import { acpCatalogErrorMessage, type AcpCatalogClient } from "./acp-catalog-settings.js";
 import { AcpStage, useAcpCatalogProgress } from "./acp-catalog-progress.js";
 import { Button } from "./button.js";
 import {
@@ -65,14 +65,18 @@ export function AcpAgentMaintenance({
         onChanged(result, next === "remove");
         return true;
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (next === "remove") {
           toast.error(zh ? "移除失败，请重试" : "Removal failed. Try again.");
         } else {
           toast.error(
-            zh
-              ? "检查或安装更新失败，请重试"
-              : "Could not check for or install the update. Try again.",
+            acpCatalogErrorMessage(
+              error,
+              zh,
+              zh
+                ? "ACP 宿主未能检查或安装更新。"
+                : "The ACP host could not check for or install the update.",
+            ),
           );
         }
         return false;

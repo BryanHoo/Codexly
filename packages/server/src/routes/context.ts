@@ -1,4 +1,5 @@
-import type { AgentEngine } from "@codexly/protocol";
+import { ACP_AGENT_INSTALL_FAILED, type AgentEngine } from "@codexly/protocol";
+import { AcpAgentInstallError } from "@codexly/core";
 import type { CreateProjectFileRequest, CreateProjectFileResponse } from "@codexly/protocol";
 import type {
   AsyncQuestionRepository,
@@ -84,6 +85,14 @@ export class MutationHttpError extends Error {
     super(message);
     this.name = "MutationHttpError";
   }
+}
+
+export function throwAcpInstallHttpError(
+  error: unknown,
+  operation = "ACP 宿主未能完成安装操作",
+): never {
+  const detail = AcpAgentInstallError.from(error, operation);
+  throw new MutationHttpError(ACP_AGENT_INSTALL_FAILED, detail.message, 422);
 }
 
 export function toMcpProviderHttpError(error: unknown): MutationHttpError {

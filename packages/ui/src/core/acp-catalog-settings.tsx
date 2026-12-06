@@ -4,6 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateAcpPreviews } from "./acp-preview-cache.js";
 import { v4 as uuid } from "uuid";
 import {
+  ACP_AGENT_INSTALL_FAILED,
+  ACP_NODE_NOT_FOUND,
+  ACP_NPM_NOT_FOUND,
   CURATED_ACP_ENGINES,
   type AcpAgentCatalogPage,
   type AcpAgentRegistration,
@@ -38,6 +41,45 @@ export interface AcpCatalogClient extends AcpCatalogProgressReader {
   ): Promise<AcpAgentCatalogPage>;
 }
 const key = ["acp-agent-catalog"] as const;
+const nativeInstallErrorPrefix = `${ACP_AGENT_INSTALL_FAILED}:`;
+
+export function acpCatalogErrorMessage(error: unknown, zh: boolean, fallback: string): string {
+  if (!(error instanceof Error)) return fallback;
+  if (error.name === "TimeoutError" || error.message === "ACP host request timed out")
+    return zh ? "等待 ACP 宿主响应超时。" : "The ACP host did not respond in time.";
+  if (error instanceof TypeError || error.message === "ACP host disconnected")
+    return zh ? "与 ACP 宿主的连接中断。" : "The connection to the ACP host was lost.";
+  if (error.name === "CodexlyResponseError")
+    return zh ? "ACP 宿主返回了无效响应。" : "The ACP host returned an invalid response.";
+  const code = "code" in error ? error.code : undefined;
+  // IPC 复用字符串错误帧，只展示安装器明确标记的诊断。
+  const detail =
+    code === ACP_AGENT_INSTALL_FAILED
+      ? error.message
+      : code === "ACP_REQUEST_FAILED" && error.message.startsWith(nativeInstallErrorPrefix)
+        ? error.message.slice(nativeInstallErrorPrefix.length)
+        : "";
+  if (detail) return acpCatalogDiagnosticMessage(detail, zh);
+  if ("status" in error && typeof error.status === "number")
+    return `${fallback}（HTTP ${String(error.status)}）`;
+  return fallback;
+}
+
+export function acpCatalogDiagnosticMessage(detail: string, zh: boolean): string {
+  switch (detail) {
+    case ACP_NODE_NOT_FOUND:
+      return zh
+        ? "未找到 Node.js。请在运行 Codexly 的电脑上安装 Node.js（含 npm），重启 Codexly 后重试。"
+        : "Node.js was not found. Install Node.js (with npm) on the computer running Codexly, then restart Codexly and try again.";
+    case ACP_NPM_NOT_FOUND:
+      return zh
+        ? "已找到 Node.js，但未找到 npm。请安装 npm，重启 Codexly 后重试。"
+        : "Node.js was found, but npm is missing. Install npm, then restart Codexly and try again.";
+    default:
+      return detail;
+  }
+}
+
 /** 添加弹窗独立于原有配置面板；安装成功后只更新目录并选择新增 Agent。 */
 export function AcpAgentPicker({
   client,
@@ -95,8 +137,14 @@ export function AcpAgentPicker({
         onAdded(engine);
         return true;
       })
-      .catch(() => {
-        setError(zh ? "安装失败，请重试" : "Installation failed. Try again.");
+      .catch((cause: unknown) => {
+        setError(
+          acpCatalogErrorMessage(
+            cause,
+            zh,
+            zh ? "ACP 宿主未能完成安装。" : "The ACP host could not complete the installation.",
+          ),
+        );
         return false;
       })
       .finally(() => {
@@ -109,11 +157,11 @@ export function AcpAgentPicker({
   return (
     <section className="flex min-h-0 flex-col gap-4">
       <SettingsSaveStatus
-        status={error ? "error" : "idle"}
+        status={error && !inline ? "error" : "idle"}
         labels={{
           saving: zh ? "正在保存…" : "Saving…",
           saved: zh ? "已保存" : "Saved",
-          saveError: zh ? "保存失败" : "Save failed",
+          saveError: error ?? "",
           retry: zh ? "重试" : "Retry",
         }}
         onRetry={() => {
@@ -123,6 +171,13 @@ export function AcpAgentPicker({
       />
       {query.isError ? (
         <SettingsActions>
+          <p role="alert" className="min-w-0 wrap-anywhere text-body-small text-danger">
+            {acpCatalogErrorMessage(
+              query.error,
+              zh,
+              zh ? "无法读取助手目录。" : "Could not load the assistant catalog.",
+            )}
+          </p>
           <Button
             variant="ghost"
             onClick={() => {
@@ -165,7 +220,7 @@ export function AcpAgentPicker({
         />
       )}
       {error && inline ? (
-        <p role="alert" className="px-3 text-body-small text-danger">
+        <p role="alert" className="wrap-anywhere px-3 text-body-small text-danger">
           {error}
         </p>
       ) : null}

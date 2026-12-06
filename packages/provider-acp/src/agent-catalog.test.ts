@@ -497,7 +497,7 @@ test("并行更新合并检查，目录不可达时保留安装", async () => {
 
   const failed = expect(
     Promise.all([catalog.update("codex"), catalog.update("codex")]),
-  ).rejects.toThrow("无法检查 ACP Agent 更新");
+  ).rejects.toThrow("获取 ACP 更新目录失败（HTTP 503）");
   await entered.promise;
   expect(catalog.progress().operations).toMatchObject([
     { engine: "codex", action: "update", progress: { stage: "checking" } },
