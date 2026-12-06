@@ -12,6 +12,8 @@
 - [ ] 状态栏图标显示开关默认开启，原生配置即时生效并跨重启保留；隐藏仅控制图标，不改变关闭窗口后最小化到托盘的行为。回归入口为 `tray-settings-field.browser.test.tsx` 与 Rust `tray_settings` 测试。
 - [ ] 关于页的检查更新按钮必须保持固定位置，版本状态、检查中文案和安装入口变化不能让连续点击落到安装按钮；布局回归需加载真实样式，并按原坐标再次点击。验证入口为 `global-settings-about.browser.test.tsx`，覆盖窄窗口及 Chromium / WebKit。
 - [ ] 共享组件变更同时检查 Web 调用者；桌面私有能力与 macOS 最低版本遵循 [能力参考](../../../../desktop/docs/codexly-capability-matrix.md)。
+- [ ] 两端的 ACP 待回答卡片在排队或发送期间仍可关闭。关闭按 ACP 请求 ID 写入本地存储，之后通过原请求取消。若回答已在途，等其失败后再取消。取消回传失败、切换任务、刷新和重启后，已关闭的问题仍保持隐藏，也不再占据待回答队首。共享任务状态在收到过期事件或恢复含过期问卷的快照时移除问卷。回归见 [桌面浏览器测试](../../../../desktop/src/features/workbench/components/mcp-elicitation-request.browser.test.tsx) 和 [Web 工作流测试](../../../../tests/e2e/app-shell-runtime-requests.spec.ts)。
+- [ ] 两端手动关闭 ACP 会话通知后保存其摘要。同一任务中来源、严重级别和内容一致的通知在重连或重启后仍隐藏。回归见 [桌面会话通知测试](../../../../desktop/src/features/workbench/components/task-timeline-context-compaction.browser.test.tsx) 和 [Web 工作流测试](../../../../tests/e2e/app-shell-runtime-requests.spec.ts)。
 - [ ] 桌面与 Web 的 ACP 新聊天和跨 Agent 接续在收到提交回执时清理草稿的提交身份。此后只交接归属匹配的会话快照，读取失败时打开已提交的任务，由任务页面加载历史。回归入口为 [双端草稿浏览器测试](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx)。
 - [ ] 桌面与 Web 的已有任务按项目和任务 ID 保存发送状态。切换后收到失败时恢复原任务草稿，保留已写入的新内容。发送失败时立即通过通用通知组件显示错误详情，任务切换后也可收到通知。左栏任务项使用错误状态图标。重试相同正文和附件时复用原提交键与上传键。回归入口为 [切换任务发送测试](../../../../desktop/tests/browser/acp-task-switch-submission.browser.test.tsx)。
 - [ ] 流式消息保持有界增量更新，文档 / 分屏工作区核对焦点、滚动、键盘和拖拽行为。参照 [文档工作区](../../../../docs/document-workspace.md)。

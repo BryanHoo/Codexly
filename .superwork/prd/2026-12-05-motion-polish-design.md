@@ -27,11 +27,11 @@
 
 ## Approaches Considered
 
-| 方案 | 说明 | 性能与包体 | 覆盖度 | 结论 |
-| --- | --- | --- | --- | --- |
-| A. 引入 Framer Motion / Motion | JS 弹簧物理引擎驱动组件布局动画 | 新增 ~35–50 KiB gzip，触碰首屏/工作台预算，增加 React 调度开销 | 高 | 不采用 |
-| B. 纯 CSS 共享动效令牌 + 合成层关键帧 + 少量原生 WAAPI 精调 | 在 `packages/ui/src/core/` 定义统一动效令牌与 `motion.css`，所有浮层/微交互/流式柔入全部在浏览器合成层（`transform`/`opacity`）执行，0 新增第三方依赖 | ~1–1.5 KiB gzip CSS，0 JS 运行时增长，60–120fps 合成线程执行 | 覆盖 Web/移动/桌面三端 | **推荐** |
-| C. 仅微调聊天组件 | 只改 `streaming-markdown.css` 和 `agent-ui.css` | 极小 | 遗漏全部菜单、弹窗、开关、侧栏与设置 | 不足 |
+| 方案                                                        | 说明                                                                                                                                                  | 性能与包体                                                     | 覆盖度                               | 结论     |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------ | -------- |
+| A. 引入 Framer Motion / Motion                              | JS 弹簧物理引擎驱动组件布局动画                                                                                                                       | 新增 ~35–50 KiB gzip，触碰首屏/工作台预算，增加 React 调度开销 | 高                                   | 不采用   |
+| B. 纯 CSS 共享动效令牌 + 合成层关键帧 + 少量原生 WAAPI 精调 | 在 `packages/ui/src/core/` 定义统一动效令牌与 `motion.css`，所有浮层/微交互/流式柔入全部在浏览器合成层（`transform`/`opacity`）执行，0 新增第三方依赖 | ~1–1.5 KiB gzip CSS，0 JS 运行时增长，60–120fps 合成线程执行   | 覆盖 Web/移动/桌面三端               | **推荐** |
+| C. 仅微调聊天组件                                           | 只改 `streaming-markdown.css` 和 `agent-ui.css`                                                                                                       | 极小                                                           | 遗漏全部菜单、弹窗、开关、侧栏与设置 | 不足     |
 
 ## Recommended Architecture & Motion Language
 
@@ -40,6 +40,7 @@
 ### 1. 统一动效令牌（`packages/ui/src/core/theme-tokens.css`）
 
 将动效时长与缓动曲线收口到两端共享的 `theme-tokens.css`：
+
 - `--ui-motion-instant: 90ms`（Tooltip、微状态切换）
 - `--ui-motion-fast: 140ms`（按钮、菜单项、悬停操作、退场动画）
 - `--ui-motion-normal: 200ms`（浮层入场、侧栏抽屉、消息柔入、设置切换）
@@ -52,6 +53,7 @@
 ### 2. 共享动效样式表（`packages/ui/src/core/motion.css`，导出为 `@codexly/ui/core/motion.css`）
 
 由 `apps/web/src/shared/styles/globals.css` 与 `desktop/src/shared/styles/globals.css` 统一导入，提供：
+
 - **Radix 全系浮层方向感知入退场**：统一匹配 `[data-radix-popper-content-wrapper] > [data-state][data-side]` 以及 `[data-slot="select-content"]`、`[data-slot="dropdown-menu-content"]`、`[data-slot="context-menu-content"]`、`[data-slot="hover-card-content"]`，以触发点为 `transform-origin`，按 `data-side`（top/bottom/left/right）执行 `3px` 轻量位移 + `scale(0.97)` + `opacity` 的 `150ms var(--ui-ease-out)` 入场与 `110ms var(--ui-ease-in)` 退场。一次覆盖模型选择器、Git/分支浮层、分屏菜单、帮助菜单、右键菜单、下拉菜单、来源预览与上下文 HoverCard。
 - **Base UI 浮层升级**：
   - `DialogSurface` / `DialogOverlay`：入场 `200ms var(--ui-ease-out)`（`scale(0.97) translateY(4px)` -> 原位），退场 `130ms var(--ui-ease-in)`，遮罩纯 `opacity` 过渡（不使用全屏 `backdrop-filter` 避免低端 GPU 掉帧）。

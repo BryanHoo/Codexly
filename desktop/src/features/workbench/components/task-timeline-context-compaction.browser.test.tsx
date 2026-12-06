@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 
 test.each([undefined, "running", "completed"] as const)(
@@ -68,6 +69,16 @@ test.each([undefined, "running", "completed"] as const)(
 
 test("shows ACP notices and expands streamed compaction summaries in a narrow conversation", async () => {
   await i18n.changeLanguage("zh-CN");
+  const preferences: Record<string, string> = {};
+  const initializePreferences = () => initializeAppStorage({
+    readLegacyBackgrounds: async () => [],
+    invoke: async (command, args) => {
+      if (command === "update_app_preferences") Object.assign(preferences, args?.["updates"]);
+      return { ...preferences };
+    },
+  });
+  resetAppStorageForTest();
+  await initializePreferences();
   const turn = {
     id: "turn",
     status: "running" as const,
@@ -87,11 +98,12 @@ test("shows ACP notices and expands streamed compaction summaries in a narrow co
         reasoningEffort: "high", sandboxMode: "workspace-write" },
     },
   });
-  const view = await render(<TooltipProvider><div style={{ height: 600, width: 390 }}>
+  const timeline = <TooltipProvider><div style={{ height: 600, width: 390 }}>
     <TaskStoreTimeline connected store={store}
       onOpenFileDiff={() => undefined} onOpenSourceFile={() => undefined}
       onReviewFileChanges={() => undefined} onResolvePendingRequest={() => Promise.resolve()} />
-  </div></TooltipProvider>);
+  </div></TooltipProvider>;
+  const view = await render(timeline);
   const envelope = {
     version: 2 as const, provider: "codex", sessionId: checkpoint.sessionId,
     taskId: "task", timestamp: "2026-10-29T00:00:02Z",
@@ -137,4 +149,20 @@ test("shows ACP notices and expands streamed compaction summaries in a narrow co
   await expect.element(view.getByText("最终摘要")).toBeVisible();
   await view.getByRole("button", { name: "收起执行过程" }).click();
   await expect.element(compaction).not.toBeInTheDocument();
+
+  await view.unmount();
+  resetAppStorageForTest();
+  await initializePreferences();
+  const warning = {
+    ...envelope, sequence: 6, type: "task.notice" as const,
+    payload: { code: "acp_notice" as const, level: "info" as const, severity: "error" as const,
+      message: "Agent 提示", description: "<strong>以纯文本显示</strong>" },
+  };
+  store.getState().applyEvents([warning, {
+    ...warning, sequence: 7, payload: { ...warning.payload, message: "另一条 Agent 提示" },
+  }]);
+  const restored = await render(timeline);
+  await expect.element(restored.getByText("另一条 Agent 提示", { exact: true })).toBeVisible();
+  await expect.element(restored.getByText("Agent 提示", { exact: true })).not.toBeInTheDocument();
+  resetAppStorageForTest();
 });

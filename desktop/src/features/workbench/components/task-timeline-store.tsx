@@ -1,3 +1,4 @@
+import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
 import { isHiddenFromRootTimeline } from "@codexly/frontend-core/acp-subagent-presentation";
 import { isVisibleElicitationStatus } from "@codexly/ui/core/elicitation-request";
@@ -36,7 +37,7 @@ import {
 } from "./task-timeline-navigation.js";
 import { RunningReplyStatus } from "./task-timeline-running.js";
 import { PendingPromptDisplay, type PendingPrompt } from "./pending-prompt.js";
-import { getTimelineNotices, StoreTaskInfoNotices } from "./task-timeline-notices.js";
+import { acpNoticeDismissals, getTimelineNotices, StoreTaskInfoNotices } from "./task-timeline-notices.js";
 export { getTimelineNotices } from "./task-timeline-notices.js";
 import {
   StoredUserMessage,
@@ -222,12 +223,13 @@ export function StorePendingRequestList({
   ) => Promise<void>;
   store: TaskStore;
 }>) {
+  const hasDismissed = acpQuestionDismissals.useHasDismissed();
   const pendingRequestIds = useStore(store, (state) => state.pendingRequestIds);
   const pendingRequestsById = useStore(store, (state) => state.pendingRequestsById);
   const latestTurnId = useStore(store, (state) => state.turnIds.at(-1));
   const visiblePendingRequests = pendingRequestIds.flatMap((requestId) => {
     const request = pendingRequestsById[requestId];
-    return request === undefined ||
+    return request === undefined || hasDismissed(request) ||
       (request.status === "resolved" && request.type !== "plugin_install_suggestion" &&
         !isVisibleElicitationStatus(request, latestTurnId))
       ? []
@@ -301,11 +303,15 @@ export function TaskStoreTimeline({
   }, [engine, groupTurns, itemStructureRevision, store, turnIds]);
   const displayIndexByTurnId = useMemo(() => new Map(turnGroups.flatMap((group, index) =>
     group.turnIds.map((id) => [id, index] as const))), [turnGroups]);
+  const hasDismissed = acpQuestionDismissals.useHasDismissed();
   const pendingRequestIds = useStore(store, (state) => state.pendingRequestIds);
   const pendingRequestsById = useStore(store, (state) => state.pendingRequestsById);
   const notices = useStore(store, (state) => state.notices);
   const hasVisiblePendingRequest = !pendingRequestsExternal && pendingRequestIds.some(
-    (requestId) => pendingRequestsById[requestId]?.status !== "resolved",
+    (requestId) => {
+      const request = pendingRequestsById[requestId];
+      return request !== undefined && request.status !== "resolved" && !hasDismissed(request);
+    },
   );
   const navigationItems = useCallback(() => {
     // 仅传入索引工厂，关闭目录时不遍历消息；结构或回合顺序变化后才重新生成。
@@ -336,7 +342,8 @@ export function TaskStoreTimeline({
   const showPendingSubmission =
     submissionStartedAt !== undefined && submissionHandoffState !== undefined;
   const showPendingFooter = showPendingSubmission && submissionHandoffState === "footer";
-  const timelineNotices = getTimelineNotices(notices);
+  const visibleNotices = acpNoticeDismissals.useVisibleNotices(projectId, notices);
+  const timelineNotices = useMemo(() => getTimelineNotices(visibleNotices), [visibleNotices]);
   const hasNotices = timelineNotices.length > 0;
   const rows = useMemo(
     () => describeTimelineTurnRows(
@@ -403,7 +410,7 @@ export function TaskStoreTimeline({
         ? {
             footer: (
               <>
-                {hasNotices ? <StoreTaskInfoNotices notices={timelineNotices} /> : null}
+                {hasNotices ? <StoreTaskInfoNotices notices={timelineNotices} projectId={projectId} /> : null}
                 {hasVisiblePendingRequest ? (
                   <StorePendingRequestList
                     connected={connected}

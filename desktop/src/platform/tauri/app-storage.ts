@@ -149,6 +149,13 @@ export const appPreferenceStorage = {
   },
 };
 
+export async function persistAppPreference(key: string, value: string): Promise<void> {
+  // 等待原生写入队列接受更新；正常退出时同一队列会先完成落盘。
+  if (!initialized) throw new Error("App storage is unavailable");
+  await nativeInvoke("update_app_preferences", { updates: { [key]: value } });
+  values.set(key, value);
+}
+
 export async function initializeAppStorage(
   options: InitializeAppStorageOptions = {},
 ): Promise<void> {

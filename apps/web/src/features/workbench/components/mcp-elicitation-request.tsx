@@ -1,4 +1,5 @@
 import type { McpElicitationResolution, PendingRequest } from "@codexly/protocol";
+import { createAcpQuestionDismissals } from "@codexly/ui/core/acp-question-dismissals";
 import { ElicitationRequestCard } from "@codexly/ui/core/elicitation-request";
 import { useRef } from "react";
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -17,6 +18,13 @@ function openExternalUrl(url: string): void {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
+export const acpQuestionDismissals = createAcpQuestionDismissals(
+  (key) => window.localStorage.getItem(key),
+  (key, value) => {
+    window.localStorage.setItem(key, value);
+  },
+);
+
 const LocalizedCard = /* @__PURE__ */ withAgentLocale(ElicitationRequestCard);
 
 export function McpElicitationRequestCard({
@@ -31,6 +39,8 @@ export function McpElicitationRequestCard({
   const { t } = useTranslation("workbench");
   const { t: qt } = useTranslation("conversation");
   const attempt = useRef<PendingRequestResolutionAttempt>(undefined);
+  const hasDismissed = acpQuestionDismissals.useHasDismissed();
+  if (hasDismissed(request)) return null;
   const title = request.acp
     ? t("pending.acpElicitation", { server: request.serverName })
     : t(request.mode === "form" ? "pending.mcpForm" : "pending.mcpRequest", {
@@ -43,6 +53,9 @@ export function McpElicitationRequestCard({
       request={request}
       openUrl={openExternalUrl}
       onError={notifyActionError}
+      {...(request.acp && request.mode === "form"
+        ? { onDismiss: () => acpQuestionDismissals.dismiss(request.requestId) }
+        : {})}
       onResolve={async (answer) => {
         const resolution: McpElicitationResolution =
           answer.action === "accept"

@@ -138,6 +138,23 @@ export function retainPendingRequest<Request extends { requestId: string; status
   request: Request,
 ): RequestState<Request> {
   const exists = state.pendingRequestsById[request.requestId] !== undefined;
+  // ACP 问卷回合结束后无法作答。实时事件和快照统一移除这些卡片。
+  if (
+    request.status === "expired" &&
+    "type" in request &&
+    request.type === "mcp_elicitation" &&
+    "mode" in request &&
+    request.mode === "form" &&
+    "acp" in request &&
+    request.acp === true
+  ) {
+    if (!exists) return state;
+    const { [request.requestId]: _expired, ...pendingRequestsById } = state.pendingRequestsById;
+    return {
+      pendingRequestIds: state.pendingRequestIds.filter((id) => id !== request.requestId),
+      pendingRequestsById,
+    };
+  }
   let pendingRequestIds = state.pendingRequestIds;
   if (request.status !== "pending") {
     // 按终态到达时间重排；未结束的请求不参与容量淘汰。

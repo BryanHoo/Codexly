@@ -42,6 +42,25 @@ describe("shared task state", () => {
     ]);
   });
 
+  it("drops expired ACP questionnaires from events and snapshots", () => {
+    const expired = {
+      requestId: "question",
+      type: "mcp_elicitation",
+      mode: "form",
+      acp: true,
+      status: "expired",
+    };
+    const approval = { requestId: "approval", type: "tool_approval", status: "expired" };
+    const state = retainPendingRequest(
+      { pendingRequestIds: [], pendingRequestsById: {} },
+      approval,
+    );
+    const pending = retainPendingRequest(state, { ...expired, status: "pending" });
+
+    expect(retainPendingRequest(pending, expired)).toEqual(state);
+    expect(retainPendingRequest(state, expired)).toBe(state);
+  });
+
   it("evicts idle stores by byte budget without evicting active consumers", () => {
     const onEvict = vi.fn();
     const registry = createTaskStoreRegistry({

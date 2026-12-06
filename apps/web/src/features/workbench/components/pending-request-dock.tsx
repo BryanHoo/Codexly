@@ -1,5 +1,7 @@
+import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { isVisibleElicitationStatus } from "@codexly/ui/core/elicitation-request";
 import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { TaskStore } from "../../conversation/runtime/task-store.js";
 import type { PendingRequestResolveHandler } from "./pending-request-resolution.js";
 import { StorePendingRequestList } from "./task-timeline-pending-requests.js";
@@ -26,15 +28,22 @@ function PendingRequestDockContent({
   connected: boolean;
   onResolve: PendingRequestResolveHandler;
 }>) {
-  const visible = useStore(store, (state) =>
-    state.pendingRequestIds.some((id) => {
-      const request = state.pendingRequestsById[id];
-      return (
-        request !== undefined &&
-        (request.status !== "resolved" || isVisibleElicitationStatus(request, state.turnIds.at(-1)))
-      );
-    }),
+  const hasDismissed = acpQuestionDismissals.useHasDismissed();
+  const [ids, byId, latestTurnId] = useStore(
+    store,
+    useShallow(
+      (state) =>
+        [state.pendingRequestIds, state.pendingRequestsById, state.turnIds.at(-1)] as const,
+    ),
   );
+  const visible = ids.some((id) => {
+    const request = byId[id];
+    return (
+      request !== undefined &&
+      !hasDismissed(request) &&
+      (request.status !== "resolved" || isVisibleElicitationStatus(request, latestTurnId))
+    );
+  });
   if (!visible) return null;
   return (
     <div

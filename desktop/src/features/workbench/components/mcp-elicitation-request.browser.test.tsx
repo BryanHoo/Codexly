@@ -8,6 +8,7 @@ import "../../../shared/styles/globals.css";
 import "../../../shared/styles/official-plugins.css";
 import "../../../shared/styles/workbench.css";
 import { openExternalUrl } from "../../../platform/tauri/external-url.js";
+import { initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { McpElicitationRequestCard } from "./mcp-elicitation-request.js";
 import { PluginInstallSuggestionCard } from "./plugin-install-suggestion-card.js";
@@ -120,6 +121,18 @@ describe("MCP URL elicitation", () => {
 it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   await i18n.changeLanguage("zh-CN");
   await page.viewport(390, 720);
+  const preferences: Record<string, string> = {};
+  const initializePreferences = () => initializeAppStorage({
+    readLegacyBackgrounds: async () => [],
+    invoke: async (command, args) => {
+      if (command === "update_app_preferences") {
+        Object.assign(preferences, args?.["updates"]);
+      }
+      return { ...preferences };
+    },
+  });
+  resetAppStorageForTest();
+  await initializePreferences();
   const { url: _url, ...identity } = urlRequest;
   const request = {
     ...identity,
@@ -133,7 +146,10 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
       description: null, defaultValue: null, format: null, maxLength: null, minLength: null,
     }],
   } satisfies PendingRequest;
-  const onResolve = vi.fn().mockResolvedValue(undefined);
+  let rejectAnswer: ((error: Error) => void) | undefined;
+  const onResolve = vi.fn().mockImplementationOnce(() =>
+    new Promise<void>((_, reject) => { rejectAnswer = reject; }),
+  ).mockRejectedValueOnce(new Error("cancel failed"));
   const screen = await render(
     <TestProviders>
       <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
@@ -151,6 +167,27 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
       request, { action: "accept", content: { question_0: "昨晚的任务" } }, expect.any(String),
     );
   });
+  const close = screen.getByRole("button", { name: "关闭问题" });
+  await expect.element(close).toBeEnabled();
+  await close.click();
+  await expect.element(screen.getByRole("region", { name: "待回答问题" })).not.toBeInTheDocument();
+  expect(onResolve).toHaveBeenCalledOnce();
+  rejectAnswer?.(new Error("answer failed"));
+  await vi.waitFor(() => {
+    expect(onResolve).toHaveBeenLastCalledWith(request, { action: "cancel" }, expect.any(String));
+  });
+  await screen.unmount();
+  resetAppStorageForTest();
+  await initializePreferences();
+  const restored = await render(
+    <TestProviders>
+      <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
+      <McpElicitationRequestCard request={{ ...request, requestId: "new-question" }} interactive onResolve={onResolve} />
+    </TestProviders>,
+  );
+  await expect.element(restored.getByRole("region", { name: "待回答问题" })).toBeVisible();
+  expect(onResolve).toHaveBeenCalledTimes(2);
+  resetAppStorageForTest();
 });
 
 it("在窄屏完整显示异步问答最后一题的输入框和焦点环", async () => {

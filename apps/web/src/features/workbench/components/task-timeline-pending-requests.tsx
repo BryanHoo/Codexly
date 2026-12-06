@@ -1,3 +1,4 @@
+import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { isVisibleElicitationStatus } from "@codexly/ui/core/elicitation-request";
 import type { PendingRequest } from "@codexly/protocol";
 import { useStore } from "zustand";
@@ -17,12 +18,14 @@ export function StorePendingRequestList({
   ) => Promise<void>;
   store: TaskStore;
 }>) {
+  const hasDismissed = acpQuestionDismissals.useHasDismissed();
   const pendingRequestIds = useStore(store, (state) => state.pendingRequestIds);
   const pendingRequestsById = useStore(store, (state) => state.pendingRequestsById);
   const latestTurnId = useStore(store, (state) => state.turnIds.at(-1));
   const visiblePendingRequests = pendingRequestIds.flatMap((requestId) => {
     const request = pendingRequestsById[requestId];
     return request === undefined ||
+      hasDismissed(request) ||
       (request.status === "resolved" && !isVisibleElicitationStatus(request, latestTurnId))
       ? []
       : [request];

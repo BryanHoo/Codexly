@@ -1,3 +1,4 @@
+import type { WebSocketRoute } from "@playwright/test";
 import {
   taskSnapshotRoute,
   expect,
@@ -228,6 +229,142 @@ test("sends a Codex ACP custom answer from the original question card @cross-bro
   });
   // 实际会话收到解析事件后移除卡片；这里拦截 HTTP，验证回传与提交锁。
   await expect(card.getByRole("button", { name: "发送回答" })).toBeDisabled();
+});
+
+test("closes queued ACP questions and removes expired questions @cross-browser", async ({
+  page,
+}) => {
+  const sockets: WebSocketRoute[] = [];
+  const sessionId = "e2e-session";
+  await page.routeWebSocket("**/v1/projects/codexly/events?*", (socket) => {
+    sockets.push(socket);
+    socket.send(
+      JSON.stringify({ type: "connection.ready", version: 3, sessionId, latestSequence: 0 }),
+    );
+  });
+  const request = {
+    acp: true,
+    codexAsyncQuestion: true,
+    createdAt: "2026-11-25T00:00:00.000Z",
+    expiresAt: null,
+    fields: [
+      {
+        id: "question_0",
+        title: "继续吗？",
+        type: "string",
+        description: null,
+        defaultValue: null,
+        required: false,
+        format: null,
+        minLength: null,
+        maxLength: null,
+      },
+    ],
+    itemId: "acp:elicitation:question-1",
+    message: "继续吗？",
+    mode: "form",
+    projectId: "codexly",
+    requestId: "question-1",
+    serverName: "Codex",
+    status: "pending",
+    taskId: "task-1",
+    turnId: "turn-1",
+    type: "mcp_elicitation",
+  };
+  const queued = { ...request, requestId: "question-2", itemId: "acp:elicitation:question-2" };
+  let pendingRequests = [request, queued];
+  await page.route(taskSnapshotRoute(request.taskId), (route) =>
+    route.fulfill({
+      json: {
+        ...taskSnapshotResponse,
+        checkpoint: { sessionId, sequence: 0 },
+        snapshot: { ...taskSnapshot, pendingRequests, status: "running" },
+      },
+    }),
+  );
+  const cancelRoute = "**/v1/projects/codexly/tasks/task-1/pending-requests/question-2/resolve";
+  await page.route(cancelRoute, (route) => route.abort());
+  await page.goto("/p/codexly/t/task-1");
+  const dock = page.locator('[data-slot="pending-request-dock"]');
+  const cards = dock.getByRole("region", { name: "待回答问题" });
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(1).getByRole("textbox")).toBeDisabled();
+  const cancelled = page.waitForRequest(cancelRoute);
+  await cards.nth(1).getByRole("button", { name: "关闭问题" }).click();
+  expect((await cancelled).postDataJSON()).toMatchObject({ resolution: { action: "cancel" } });
+  await expect(cards).toHaveCount(1);
+  pendingRequests = [queued, request];
+  await page.goto("/p/codexly/t/task-2");
+  await expect(page.getByRole("main", { name: "任务时间线" })).toBeVisible();
+  await page.goto("/p/codexly/t/task-1");
+  await expect(cards).toHaveCount(1);
+  await page.reload();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.getByRole("textbox")).toBeEnabled();
+  await expect.poll(() => sockets.length).toBeGreaterThan(0);
+
+  const event = {
+    version: 2,
+    provider: "acp",
+    sessionId,
+    taskId: request.taskId,
+    turnId: request.turnId,
+    timestamp: "2026-11-25T00:01:00.000Z",
+  };
+  const expired = {
+    ...event,
+    sequence: 2,
+    itemId: request.itemId,
+    type: "pending_request.expired",
+    payload: { request: { ...request, status: "expired" } },
+  };
+  const resolved = {
+    ...event,
+    sequence: 1,
+    itemId: queued.itemId,
+    type: "pending_request.resolved",
+    payload: { request: { ...queued, status: "resolved" } },
+  };
+  for (const socket of sockets)
+    socket.send(JSON.stringify({ type: "events.batch", version: 3, events: [resolved, expired] }));
+  await expect(dock).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "任务输入" })).toBeVisible();
+
+  const warning = {
+    version: event.version,
+    provider: event.provider,
+    sessionId,
+    taskId: request.taskId,
+    timestamp: event.timestamp,
+    sequence: 3,
+    type: "task.notice",
+    payload: {
+      code: "acp_notice",
+      level: "info",
+      severity: "warning",
+      message: "Code Mode is unavailable because failed to spawn code-mode host",
+    },
+  };
+  const publish = (events: readonly unknown[]) =>
+    sockets.at(-1)?.send(JSON.stringify({ type: "events.batch", version: 3, events }));
+  publish([warning]);
+  const notice = page.getByText(warning.payload.message, { exact: true });
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "关闭会话通知" }).click();
+  await expect(notice).toHaveCount(0);
+  const socketCount = sockets.length;
+  await page.reload();
+  await expect.poll(() => sockets.length).toBeGreaterThan(socketCount);
+  await expect(page.getByRole("textbox", { name: "任务输入" })).toBeVisible();
+  const other = "Another ACP warning";
+  publish([
+    resolved,
+    expired,
+    warning,
+    { ...warning, sequence: 4, payload: { ...warning.payload, message: other } },
+  ]);
+  await expect(page.getByText(other, { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });
 
 test("shows CodeFree O choices in the shared question card @cross-browser", async ({ page }) => {

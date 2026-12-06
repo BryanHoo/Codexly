@@ -4,7 +4,7 @@ import {
   type PendingRequest,
 } from "@codexly/protocol";
 import { ExternalLink, Send } from "lucide-react";
-import { useRef, useState } from "react";
+import { Activity, useRef, useState } from "react";
 import {
   Confirmation,
   ConfirmationAction,
@@ -36,6 +36,7 @@ export type ElicitationAnswer =
 
 type Props = Readonly<{
   interactive: boolean;
+  onDismiss?: () => Promise<void>;
   onResolve: (answer: ElicitationAnswer) => Promise<void>;
   onError: (error: unknown) => void;
   openUrl: (url: string) => void | Promise<void>;
@@ -60,13 +61,21 @@ type Props = Readonly<{
   }>;
 }>;
 
-function useResolution({ interactive, onResolve, onError, request }: Props) {
+function useResolution({ interactive, onDismiss, onResolve, onError, request }: Props) {
   const [submitting, setSubmitting] = useState(false);
+  const [closed, setClosed] = useState(false);
   const locked = useRef(false);
+  const closeRequested = useRef(false);
+  const savingDismissal = useRef(false);
   const opened = useRef(false);
   const canSubmit = interactive && request.status === "pending" && !submitting;
   const resolve = async (answer: ElicitationAnswer, open?: () => void | Promise<void>) => {
-    if (!canSubmit || locked.current) return;
+    if (
+      request.status !== "pending" ||
+      locked.current ||
+      (!interactive && !(answer.action === "cancel" && closeRequested.current))
+    )
+      return;
     locked.current = true;
     setSubmitting(true);
     try {
@@ -79,10 +88,42 @@ function useResolution({ interactive, onResolve, onError, request }: Props) {
     } catch (error) {
       locked.current = false;
       setSubmitting(false);
+      if (closeRequested.current) {
+        // 等在途回答结束再决定是否取消，避免并发提交两种回执。
+        if (answer.action !== "cancel") {
+          await resolve({ action: "cancel" });
+          return;
+        }
+        if (onDismiss === undefined) {
+          closeRequested.current = false;
+          setClosed(false);
+        }
+      }
       onError(error);
     }
   };
-  return { canSubmit, resolve, submitting };
+  const close = () => {
+    if (onDismiss !== undefined) {
+      if (savingDismissal.current || closeRequested.current) return;
+      savingDismissal.current = true;
+      // 先确认关闭记录已交给本地存储；ACP 回传失败也不能恢复用户已移除的卡片。
+      void onDismiss().then(
+        () => {
+          closeRequested.current = true;
+          void resolve({ action: "cancel" });
+        },
+        (error: unknown) => {
+          savingDismissal.current = false;
+          onError(error);
+        },
+      );
+      return;
+    }
+    closeRequested.current = true;
+    setClosed(true);
+    void resolve({ action: "cancel" });
+  };
+  return { canSubmit, close, closed, resolve, submitting };
 }
 
 function confirmationState(request: Request, submitting: boolean): ConfirmationState {
@@ -125,10 +166,11 @@ function updateFormAnswer(
 
 function FormCard(props: Props & { request: FormRequest }) {
   const { request, interactive, labels, questionnaireLabels, asyncQuestionLabels } = props;
-  const { canSubmit, resolve, submitting } = useResolution(props);
+  const { canSubmit, close, closed, resolve, submitting } = useResolution(props);
   const [content, setContent] = useState(() =>
     initialFormContent(request.fields, request.acp === true),
   );
+  if (closed) return null;
   const sessionQuestion = request.acp === true;
   const fieldsById = new Map(request.fields.map((field) => [field.id, field]));
   const notes = new Map<string, Extract<McpElicitationField, { type: "string" }>>();
@@ -267,8 +309,7 @@ function FormCard(props: Props & { request: FormRequest }) {
         sessionQuestion
           ? {
               label: asyncQuestionLabels.close,
-              disabled: !canSubmit,
-              onClick: () => void resolve({ action: "cancel" }),
+              onClick: close,
             }
           : undefined
       }
@@ -413,7 +454,7 @@ function AsyncQuestionCard(
     questions: NonNullable<ReturnType<typeof readCodexAsyncQuestions>>;
   },
 ) {
-  const { canSubmit, resolve, submitting } = useResolution(props);
+  const { canSubmit, close, closed, resolve, submitting } = useResolution(props);
   const feedback =
     props.request.status === "expired"
       ? props.labels.expired
@@ -421,16 +462,18 @@ function AsyncQuestionCard(
         ? undefined
         : props.labels.inactive;
   return (
-    <CodexAsyncQuestionnaire
-      questions={props.questions}
-      labels={props.asyncQuestionLabels}
-      navigation={props.questionnaireLabels}
-      disabled={!canSubmit}
-      submitting={submitting}
-      feedback={feedback}
-      onSubmit={(content) => void resolve({ action: "accept", content })}
-      onClose={() => void resolve({ action: "cancel" })}
-    />
+    <Activity mode={closed ? "hidden" : "visible"}>
+      <CodexAsyncQuestionnaire
+        questions={props.questions}
+        labels={props.asyncQuestionLabels}
+        navigation={props.questionnaireLabels}
+        disabled={!canSubmit}
+        submitting={submitting}
+        feedback={feedback}
+        onSubmit={(content) => void resolve({ action: "accept", content })}
+        onClose={close}
+      />
+    </Activity>
   );
 }
 

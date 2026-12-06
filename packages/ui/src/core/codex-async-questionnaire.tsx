@@ -105,7 +105,7 @@ export function CodexAsyncQuestionnaire({
       label={labels.pending}
       collapse={labels.collapse}
       expand={labels.expand}
-      close={{ label: labels.close, disabled: disabled || submitting, onClick: onClose }}
+      close={{ label: labels.close, onClick: onClose }}
     >
       <Questionnaire
         labels={navigation}
