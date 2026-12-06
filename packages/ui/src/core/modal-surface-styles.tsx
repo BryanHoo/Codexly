@@ -1,11 +1,11 @@
 import { cn } from "../lib/utils.js";
 
 export const dialogSurfaceClass =
-  "fixed left-1/2 top-1/2 z-50 grid min-w-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-xl border border-separator-strong bg-dialog p-6 text-foreground shadow-panel outline-none motion-safe:transition-[scale,opacity] motion-safe:duration-150 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0";
+  "fixed left-1/2 top-1/2 z-50 grid min-w-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-auto rounded-xl border border-separator-strong bg-dialog p-6 text-foreground shadow-panel outline-none";
 
 export function drawerSurfaceClass(direction: "right" | "left" | "up" | "down") {
   return cn(
-    "pointer-events-auto fixed z-50 flex min-h-0 min-w-0 flex-col overflow-hidden bg-raised text-foreground shadow-panel outline-none [transform:translate3d(var(--drawer-swipe-movement-x,0px),calc(var(--drawer-swipe-movement-y,0px)+var(--drawer-snap-point-offset,0px)),0)] motion-safe:transition-[transform,translate] motion-safe:duration-180 data-swiping:transition-none",
+    "pointer-events-auto fixed z-50 flex min-h-0 min-w-0 flex-col overflow-hidden bg-raised text-foreground shadow-panel outline-none [transform:translate3d(var(--drawer-swipe-movement-x,0px),calc(var(--drawer-swipe-movement-y,0px)+var(--drawer-snap-point-offset,0px)),0)]",
     direction === "right" &&
       "inset-y-0 right-0 h-dvh w-full rounded-l-xl border-l border-separator data-starting-style:translate-x-full data-ending-style:translate-x-full sm:max-w-[32rem]",
     direction === "left" &&

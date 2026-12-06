@@ -8,7 +8,7 @@
   background: var(--ui-color-panel);
   color: var(--ui-color-text);
   box-shadow: var(--ui-shadow-control);
-  transition: border-color 160ms ease;
+  transition: border-color var(--ui-motion-fast) var(--ui-ease-out);
 }
 .agent-file-diff-card .agent-file-diff-header {
   display: flex;
@@ -22,8 +22,8 @@
   color: var(--ui-color-text-muted);
   font-size: var(--ui-font-size-label);
   transition:
-    background-color 160ms ease,
-    color 160ms ease;
+    background-color var(--ui-motion-fast) var(--ui-ease-out),
+    color var(--ui-motion-fast) var(--ui-ease-out);
 }
 .agent-file-diff-card .agent-file-diff-header:hover {
   background: var(--ui-color-control-hover);
@@ -66,7 +66,7 @@
   color: var(--ui-color-text-subtle);
 }
 .agent-file-diff-chevron {
-  transition: transform 150ms ease;
+  transition: transform var(--ui-motion-fast) var(--ui-ease-out);
 }
 .agent-file-diff-header[data-state="closed"] .agent-file-diff-chevron {
   transform: rotate(-90deg);
@@ -108,6 +108,7 @@
 }
 .agent-file-diff-card[data-status="running"] .agent-file-diff-status-dot {
   background: var(--ui-color-task-running);
+  animation: ui-engine-breathe 1.8s ease-in-out infinite;
 }
 .agent-file-diff-card:is([data-status="pending"], [data-status="interrupted"])
   .agent-file-diff-status-dot {
@@ -128,8 +129,13 @@
   font-size: inherit;
 }
 @media (prefers-reduced-motion: reduce) {
+  .agent-file-diff-card,
+  .agent-file-diff-card .agent-file-diff-header,
   .agent-file-diff-chevron {
     transition: none;
+  }
+  .agent-file-diff-card[data-status="running"] .agent-file-diff-status-dot {
+    animation: none;
   }
 }
 

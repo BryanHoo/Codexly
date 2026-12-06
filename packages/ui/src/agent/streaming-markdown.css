@@ -184,12 +184,26 @@
 
 [data-streaming-text-reveal] {
   /* 新文字立即可读；只改变透明度，不改变排版、不逐字排队，也不依赖第三方关键帧。 */
-  animation: agent-text-reveal 180ms ease-out both;
+  animation: agent-text-reveal 220ms var(--ui-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+[data-streaming-animating="true"] [data-streaming-code-line] {
+  /* 实时流式代码新行轻量显现，首帧立即可读；已挂载的旧行键稳定不重播。 */
+  animation: agent-code-line-reveal 200ms var(--ui-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 @keyframes agent-text-reveal {
   from {
-    opacity: 0.4;
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes agent-code-line-reveal {
+  from {
+    opacity: 0.28;
   }
   to {
     opacity: 1;
@@ -198,7 +212,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-sd-animate],
-  [data-streaming-text-reveal] {
+  [data-streaming-text-reveal],
+  [data-streaming-animating="true"] [data-streaming-code-line] {
     animation: none;
   }
 }

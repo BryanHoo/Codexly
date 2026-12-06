@@ -30,6 +30,7 @@
     "./core/toaster.css": "./src/core/toaster.css",
     "./core/workbench-status-bar.css": "./src/core/workbench-status-bar.css",
     "./core/focus.css": "./src/core/focus.css",
+    "./core/motion.css": "./src/core/motion.css",
     "./agent/code-block-content": {
       "types": "./src/agent/code-block-content.tsx",
       "default": "./src/agent/code-block-content.tsx"

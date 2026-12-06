@@ -57,6 +57,16 @@
     0 1px 4px light-dark(rgb(23 23 23 / 0.07), rgb(0 0 0 / 0.3));
   --ui-shadow-focus: 0 0 0 3px light-dark(rgb(0 106 255 / 0.2), rgb(51 156 255 / 0.25));
   --ui-shadow-timeline-node: 0 0 0 3px var(--ui-color-content);
+
+  /* 三端共享动效节奏与物理缓动曲线：短促克制、指数减速落位，微弹性仅用于极小控件。 */
+  --ui-motion-instant: 90ms;
+  --ui-motion-fast: 140ms;
+  --ui-motion-normal: 200ms;
+  --ui-motion-slow: 260ms;
+  --ui-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ui-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ui-ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
 }
 
 /* 显式覆盖前景语义，避免运行环境仅将 color-scheme 应用于原生控件和局部属性。 */

@@ -14,7 +14,7 @@ export function DrawerOverlay({
       data-slot="drawer-overlay"
       className={(state) =>
         cn(
-          "fixed inset-0 isolate z-50 bg-scrim opacity-[calc(1-var(--drawer-swipe-progress,0))] motion-safe:transition-opacity motion-safe:duration-180 data-starting-style:opacity-0 data-ending-style:opacity-0 data-swiping:transition-none",
+          "fixed inset-0 isolate z-50 bg-scrim opacity-[calc(1-var(--drawer-swipe-progress,0))]",
           typeof className === "function" ? className(state) : className,
         )
       }

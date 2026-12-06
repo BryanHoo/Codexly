@@ -27,7 +27,7 @@ type PromptInputSectionProps = HTMLAttributes<HTMLDivElement>;
 export function PromptInputCommand({ className = "", ...props }: PromptInputSectionProps) {
   return (
     <div
-      className={`overflow-hidden rounded-surface border border-separator-strong bg-raised shadow-floating ${className}`}
+      className={`agent-command-surface overflow-hidden rounded-surface border border-separator-strong bg-raised shadow-floating ${className}`}
       data-prompt-input-command=""
       role="listbox"
       {...props}
@@ -87,7 +87,7 @@ export function PromptInputCommandItem({
     <InputGroupButton
       variant="ghost"
       aria-selected={selected}
-      className={`flex h-auto min-h-8 w-full items-center gap-2 whitespace-normal rounded-control px-2 py-2 text-left text-body-small text-foreground transition-colors hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${active ? "bg-control-active" : ""} ${className}`}
+      className={`flex h-auto min-h-8 w-full items-center gap-2 whitespace-normal rounded-control px-2 py-2 text-left text-body-small text-foreground transition-colors duration-(--ui-motion-fast) ease-(--ui-ease-out) motion-reduce:transition-none hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${active ? "bg-control-active" : ""} ${className}`}
       data-active={active || undefined}
       onMouseDown={(event) => {
         // 保留输入框焦点，避免鼠标选择命令时丢失光标上下文。
@@ -321,7 +321,7 @@ function AttachmentMenu({
         {children ?? <Plus aria-hidden="true" className="size-3.5" />}
       </PromptInputButton>
       <div
-        className="absolute bottom-9 left-0 z-50 min-w-40 rounded-control border border-separator-strong bg-raised p-1 shadow-floating"
+        className="agent-command-surface absolute bottom-9 left-0 z-50 min-w-40 rounded-control border border-separator-strong bg-raised p-1 shadow-floating"
         data-floating-surface
         hidden={!open}
         role="menu"
@@ -375,7 +375,7 @@ type PromptInputSelectProps = SelectHTMLAttributes<HTMLSelectElement>;
 export function PromptInputSelect({ className = "", ...props }: PromptInputSelectProps) {
   return (
     <select
-      className={`h-7 w-auto max-w-40 appearance-none rounded-control border-0 bg-transparent px-1.5 text-label text-muted-foreground outline-none [field-sizing:content] hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+      className={`h-7 w-auto max-w-40 appearance-none rounded-control border-0 bg-transparent px-1.5 text-label text-muted-foreground outline-none transition-colors duration-(--ui-motion-fast) ease-(--ui-ease-out) motion-reduce:transition-none [field-sizing:content] hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
       {...props}
     />
   );

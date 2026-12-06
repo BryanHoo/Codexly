@@ -95,7 +95,7 @@ function TooltipContent({
         <TooltipPrimitive.Popup
           className={(state) =>
             cn(
-              "z-50 w-fit max-w-[min(20rem,calc(100vw-1rem))] origin-(--transform-origin) whitespace-normal wrap-anywhere rounded-control bg-foreground px-2 py-1 text-meta text-raised shadow-floating motion-safe:transition-[transform,opacity] motion-safe:duration-100 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-instant:transition-none",
+              "z-50 w-fit max-w-[min(20rem,calc(100vw-1rem))] origin-(--transform-origin) whitespace-normal wrap-anywhere rounded-control bg-foreground px-2 py-1 text-meta text-raised shadow-floating motion-safe:transition-[transform,opacity] motion-safe:duration-[110ms] motion-safe:ease-(--ui-ease-out) data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-instant:transition-none",
               typeof className === "function" ? className(state) : className,
             )
           }

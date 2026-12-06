@@ -116,8 +116,8 @@ function TimelineSuggestions({
       // 保持四项单行等宽。窄屏只滚动建议区，内边距为键盘焦点环留出空间。
       className={
         compact
-          ? "mt-3 w-max flex-nowrap justify-start gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:thin]"
-          : "mt-6 max-w-xl"
+          ? "agent-welcome-suggestions mt-3 w-max flex-nowrap justify-start gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:thin]"
+          : "agent-welcome-suggestions mt-6 max-w-xl"
       }
       label={label}
     >
@@ -159,12 +159,12 @@ export function EmptyTimeline({
     >
       <div className="flex w-full max-w-2xl flex-col items-center text-center">
         <div
-          className="grid size-12 place-items-center rounded-surface border border-separator bg-raised text-muted-foreground shadow-sm"
+          className="agent-welcome-emblem grid size-12 place-items-center rounded-surface border border-separator bg-raised text-muted-foreground shadow-sm"
           data-slot="empty-timeline-emblem"
         >
           <MessageSquareCode aria-hidden="true" className="size-6" strokeWidth={1.6} />
         </div>
-        <h2 className="mt-5 flex flex-wrap items-center justify-center gap-y-1 text-balance text-xl font-medium leading-tight text-foreground">
+        <h2 className="agent-welcome-title mt-5 flex flex-wrap items-center justify-center gap-y-1 text-balance text-xl font-medium leading-tight text-foreground">
           <span>{labels.emptyBefore}</span>
           <span className="group relative mx-1 inline-flex max-w-full items-center gap-0.5 rounded-control px-1.5 py-0.5 transition-colors hover:bg-control-hover focus-within:bg-control-hover focus-within:shadow-focus">
             {/* 三段标题由父级居中对齐；透明原生选择器覆盖名称，保留完整键盘与无障碍交互。 */}

@@ -4,11 +4,11 @@
 @import "@codexly/ui/core/toaster.css";
 @import "@codexly/ui/core/workbench-status-bar.css";
 @import "tailwindcss" source("../../");
-@import "tw-animate-css";
 @import "streamdown/styles.css";
 @import "@codexly/ui/agent/streaming-markdown.css";
 @import "@codexly/ui/agent/agent-ui.css";
 @import "@codexly/ui/core/focus.css";
+@import "@codexly/ui/core/motion.css";
 @import "./touch-controls.css";
 /* 构建时扫描工作区共享控件中的 Tailwind 类。 */
 @source "../../../../../packages/ui/src";
@@ -59,9 +59,6 @@
   --ui-radius-control: 6px;
   --ui-radius-surface: 8px;
   --ui-radius-pill: 9999px;
-  --ui-motion-fast: 120ms;
-  --ui-motion-normal: 180ms;
-  --ui-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ui-layout-toolbar-height: 2.75rem;
   --ui-layout-workbench-header-height: calc(
     var(--ui-layout-toolbar-height) + var(--ui-space-unit) * 2

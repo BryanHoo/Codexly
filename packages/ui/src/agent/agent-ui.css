@@ -183,9 +183,8 @@
   min-height: 1.75rem;
   padding: 0.125rem 0.375rem;
   margin-inline-start: -0.375rem;
-  transition:
-    background-color 160ms ease,
-    color 160ms ease;
+  transition: var(--ui-motion-fast) var(--ui-ease-out);
+  transition-property: background-color, color;
 }
 .agent-trace-trigger:hover {
   background-color: var(--ui-color-control-hover);
@@ -269,10 +268,8 @@
 button.agent-process-header {
   cursor: pointer;
   border-radius: var(--ui-radius-control) var(--ui-radius-control) 0 0;
-  transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    padding-inline 160ms ease;
+  transition: var(--ui-motion-fast) var(--ui-ease-out);
+  transition-property: background-color, color, padding-inline;
 }
 button.agent-process-header:hover {
   background: var(--ui-color-control-hover);
@@ -283,10 +280,8 @@ button.agent-process-header:hover {
 /* 触屏不依赖 hover；按钮始终可操作，只轻微改变表面而不缩放消息布局。 */
 [data-slot="message-footer"] [data-slot="button"],
 [data-slot="input-group-button"] {
-  transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    opacity 160ms ease;
+  transition: var(--ui-motion-fast) var(--ui-ease-out);
+  transition-property: background-color, color, opacity;
 }
 [data-slot="code-block"] {
   background-color: var(--ui-color-raised);
@@ -298,10 +293,8 @@ button.agent-process-header:hover {
 }
 
 .agent-pressable {
-  transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    transform 120ms ease;
+  transition: var(--ui-motion-fast) var(--ui-ease-out);
+  transition-property: background-color, color, transform;
 }
 .agent-pressable:active,
 .agent-suggestion:active {
@@ -309,6 +302,40 @@ button.agent-process-header:hover {
 }
 .agent-sticky-prompt {
   backdrop-filter: blur(8px);
+  animation: ui-surface-drop 180ms var(--ui-ease-out) both;
+  transition: var(--ui-motion-fast) var(--ui-ease-out);
+  transition-property: border-color, box-shadow;
+}
+.agent-sticky-prompt-icon {
+  transition: transform var(--ui-motion-fast) var(--ui-ease-out);
+}
+.agent-sticky-prompt:hover .agent-sticky-prompt-icon {
+  transform: translateY(-1px);
+}
+/* 生成状态行、命令浮层与空会话欢迎区复用合成层上浮入场，不干扰流式排版。 */
+.agent-generation-status,
+.agent-command-surface:not([hidden]),
+.agent-welcome-emblem,
+.agent-welcome-title,
+.agent-welcome-suggestions {
+  animation: ui-surface-rise 180ms var(--ui-ease-out) both;
+}
+.agent-command-surface:not([hidden]) {
+  animation-duration: 140ms;
+}
+.agent-welcome-emblem,
+.agent-welcome-title,
+.agent-welcome-suggestions {
+  animation-duration: 220ms;
+}
+.agent-welcome-title {
+  animation-delay: 40ms;
+}
+.agent-welcome-suggestions {
+  animation-delay: 75ms;
+}
+.agent-engine-pulse {
+  animation: ui-engine-breathe 2s ease-in-out infinite;
 }
 [data-prompt-input][data-drag-active="true"] {
   box-shadow: var(--ui-shadow-focus);
@@ -318,9 +345,8 @@ button.agent-process-header:hover {
 .agent-confirmation {
   position: relative;
   overflow: hidden;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
+  transition: var(--ui-motion-fast) var(--ui-ease-out);
+  transition-property: border-color, box-shadow;
 }
 .agent-confirmation:is([data-state="approval-requested"], [data-state="approval-submitting"]) {
   border-color: var(--ui-color-separator-strong);
@@ -336,34 +362,6 @@ button.agent-process-header:hover {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .agent-operation-detail-dialog,
-  .agent-confirmation,
-  .agent-pressable {
-    animation: none;
-    transition: none;
-  }
-  .agent-pressable:active,
-  .agent-suggestion:active {
-    transform: none;
-  }
-  .agent-trace-content[data-state],
-  .agent-trace-line[data-status="running"] [data-slot="trace-title"] {
-    animation: none;
-  }
-  .agent-trace-line[data-status="running"] [data-slot="trace-title"] {
-    color: var(--ui-color-text-muted);
-    background: none;
-  }
-  .agent-trace-trigger,
-  button.agent-process-header,
-  [data-slot="trace-icon"],
-  [data-slot="input-group-button"],
-  [data-slot="message-footer"] [data-slot="button"] {
-    transition: none;
-  }
-}
-
 [data-prompt-input] {
   /* 两端共用零偏移双层阴影：外层均匀扩散、内层勾勒轮廓，并在底部 12px 留白内淡出。
      仅覆盖输入框自身的浮层阴影，聚焦时仍由 shadow-focus 提供清晰的状态反馈。 */
@@ -373,9 +371,9 @@ button.agent-process-header:hover {
   border-radius: calc(var(--ui-radius-surface) + 4px);
 }
 [data-slot="attachment"] {
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease;
+  animation: agent-chip-enter 160ms var(--ui-ease-out) both;
+  transition: var(--ui-motion-fast) var(--ui-ease-out);
+  transition-property: border-color, background-color;
 }
 [data-slot="attachment"]:hover {
   border-color: var(--ui-color-separator-strong);
@@ -389,7 +387,7 @@ button.agent-process-header:hover {
 }
 [data-slot="message-footer"] {
   opacity: 0.8;
-  transition: opacity 160ms ease;
+  transition: opacity var(--ui-motion-fast) var(--ui-ease-out);
 }
 [data-slot="message"]:hover [data-slot="message-footer"],
 [data-slot="message"]:focus-within [data-slot="message-footer"] {
@@ -402,7 +400,7 @@ button.agent-process-header:hover {
 }
 .agent-submit-icon {
   display: inline-flex;
-  animation: agent-control-enter 160ms ease-out;
+  animation: agent-control-enter 200ms var(--ui-ease-spring);
 }
 @keyframes agent-control-enter {
   from {
@@ -414,11 +412,52 @@ button.agent-process-header:hover {
     transform: scale(1);
   }
 }
+@keyframes agent-chip-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .agent-operation-detail-dialog,
+  .agent-confirmation,
+  .agent-pressable,
+  .agent-sticky-prompt,
+  .agent-sticky-prompt-icon,
+  [data-slot="attachment"] {
+    animation: none;
+    transition: none;
+  }
+  .agent-pressable:active,
+  .agent-suggestion:active,
+  .agent-sticky-prompt:hover .agent-sticky-prompt-icon {
+    transform: none;
+  }
+  .agent-trace-content[data-state],
+  .agent-trace-line[data-status="running"] [data-slot="trace-title"],
+  .agent-generation-status,
+  .agent-engine-pulse,
+  .agent-welcome-emblem,
+  .agent-welcome-title,
+  .agent-welcome-suggestions,
+  .agent-command-surface:not([hidden]),
   .agent-submit-icon {
     animation: none;
   }
-  [data-slot="message-footer"] {
+  .agent-trace-line[data-status="running"] [data-slot="trace-title"] {
+    color: var(--ui-color-text-muted);
+    background: none;
+  }
+  .agent-trace-trigger,
+  button.agent-process-header,
+  [data-slot="trace-icon"],
+  [data-slot="input-group-button"],
+  [data-slot="message-footer"],
+  [data-slot="message-footer"] [data-slot="button"] {
     transition: none;
   }
 }

@@ -176,7 +176,10 @@ export function ConversationStickyPrompt({
             >
               {prompt.text}
             </span>
-            <ArrowUp aria-hidden="true" className="mt-0.5 size-3.5 text-muted-foreground" />
+            <ArrowUp
+              aria-hidden="true"
+              className="agent-sticky-prompt-icon mt-0.5 size-3.5 text-muted-foreground"
+            />
           </Button>
         </div>
       </div>

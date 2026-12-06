@@ -27,7 +27,7 @@ function TraceLine({
       data-slot="trace-line"
       data-status={status}
       className={cn(
-        "agent-trace-line flex w-fit max-w-full min-w-0 items-center gap-2 text-body-small text-muted-foreground transition-colors in-[a,button]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:text-danger data-[status=error]:in-[a:hover,button:hover]:text-danger data-[status=pending]:opacity-60",
+        "agent-trace-line flex w-fit max-w-full min-w-0 items-center gap-2 text-body-small text-muted-foreground transition-colors duration-(--ui-motion-fast) ease-(--ui-ease-out) motion-reduce:transition-none in-[a,button]:cursor-pointer in-[a:hover,button:hover]:text-foreground data-[status=error]:text-danger data-[status=error]:in-[a:hover,button:hover]:text-danger data-[status=pending]:opacity-60",
         className,
       )}
       {...props}
@@ -91,13 +91,13 @@ function TraceCollapsibleTrigger({
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
       className={cn(
-        "agent-trace-trigger group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-control text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-brand/50 has-[[data-status=error]]:text-danger",
+        "agent-trace-trigger group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-control text-left text-muted-foreground transition-colors duration-(--ui-motion-fast) ease-(--ui-ease-out) outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-brand/50 motion-reduce:transition-none has-[[data-status=error]]:text-danger",
         className,
       )}
       {...props}
     >
       {children}
-      <TraceIcon className="text-subtle-foreground transition-transform duration-200 group-aria-expanded/trace-collapsible-trigger:rotate-90">
+      <TraceIcon className="text-subtle-foreground transition-transform duration-200 ease-(--ui-ease-out) group-aria-expanded/trace-collapsible-trigger:rotate-90 motion-reduce:transition-none">
         <ChevronRightIcon aria-hidden="true" />
       </TraceIcon>
     </CollapsibleTrigger>

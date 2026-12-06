@@ -215,6 +215,8 @@ const CodeLines = memo(function CodeLines({
 
 function StreamingCode({ block }: { block: Extract<MarkdownBlock, { kind: "code" }> }) {
   const { controls, lineNumbers } = useContext(StreamdownContext);
+  // 仅在实时流式输出期间激活代码行入场，静态历史零动画且不穿透外层 memo。
+  const animate = useContext(AnimationContext);
   const config = typeof controls === "boolean" ? controls : (controls.code ?? true);
   const copy = typeof config === "boolean" ? config : config.copy !== false;
   const download = typeof config === "boolean" ? config : config.download !== false;
@@ -229,7 +231,11 @@ function StreamingCode({ block }: { block: Extract<MarkdownBlock, { kind: "code"
           ) : null}
         </div>
       </div>
-      <div data-streamdown="code-block-body" className="overflow-x-auto">
+      <div
+        data-streamdown="code-block-body"
+        data-streaming-animating={animate ? "true" : undefined}
+        className="overflow-x-auto"
+      >
         <pre>
           <code className="[counter-reset:line] whitespace-pre">
             <CodeLines tree={block.lines} numbers={lineNumbers} />

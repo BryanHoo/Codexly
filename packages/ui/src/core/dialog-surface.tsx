@@ -14,7 +14,7 @@ export function DialogOverlay({
       data-slot="dialog-overlay"
       className={(state) =>
         cn(
-          "fixed inset-0 isolate z-50 bg-scrim motion-safe:transition-opacity motion-safe:duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0",
+          "fixed inset-0 isolate z-50 bg-scrim",
           typeof className === "function" ? className(state) : className,
         )
       }

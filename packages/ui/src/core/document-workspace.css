@@ -50,8 +50,9 @@
   border-radius: 6px;
   color: var(--ui-color-text-muted);
   transition:
-    background-color 140ms ease,
-    color 140ms ease;
+    background-color var(--ui-motion-fast) var(--ui-ease-out),
+    color var(--ui-motion-fast) var(--ui-ease-out),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-out);
 }
 .document-workspace-tab:hover {
   color: var(--ui-color-text);
@@ -92,6 +93,7 @@
   background: var(--ui-color-accent);
   content: "";
   pointer-events: none;
+  animation: ui-indicator-grow 140ms var(--ui-ease-out) both;
 }
 .document-workspace-tab[data-drop="before"]::after {
   left: 0;
@@ -143,6 +145,9 @@
   height: 24px;
   border-radius: 5px;
   color: var(--ui-color-text-muted);
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-out),
+    color var(--ui-motion-fast) var(--ui-ease-out);
 }
 .document-workspace-actions > button:disabled {
   opacity: 0.45;
@@ -199,6 +204,7 @@
   z-index: 8;
   touch-action: none;
   user-select: none;
+  transition: background-color var(--ui-motion-fast) var(--ui-ease-out);
 }
 .document-workspace-body[data-direction="right"] > .document-workspace-resizer {
   top: 0;
@@ -233,5 +239,15 @@
   .document-workspace-tab {
     max-width: 190px;
     height: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .document-workspace-tab,
+  .document-workspace-actions > button,
+  .document-workspace-resizer {
+    transition: none;
+  }
+  .document-workspace-tab[data-drop]::after {
+    animation: none;
   }
 }

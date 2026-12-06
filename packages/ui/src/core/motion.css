@@ -1,0 +1,218 @@
+/* Web、移动浏览器与桌面端共享的合成层动效系统：仅操作 transform 与 opacity，0 运行时开销。 */
+
+/* 全系 Radix 浮层（Popover、DropdownMenu、ContextMenu、HoverCard、Select）：
+ * 以触发锚点为变换原点，按展开方向执行轻量位移与微缩放，保持 Linear / macOS 原生利落手感。 */
+[data-radix-popper-content-wrapper] > [data-side][data-state] {
+  --ui-px: 0px;
+  --ui-py: 0px;
+  transform-origin: var(--radix-popper-transform-origin, center);
+}
+
+[data-radix-popper-content-wrapper] > [data-side="top"][data-state] {
+  --ui-py: 4px;
+}
+
+[data-radix-popper-content-wrapper] > [data-side="bottom"][data-state] {
+  --ui-py: -4px;
+}
+
+[data-radix-popper-content-wrapper] > [data-side="left"][data-state] {
+  --ui-px: 4px;
+}
+
+[data-radix-popper-content-wrapper] > [data-side="right"][data-state] {
+  --ui-px: -4px;
+}
+
+:is(
+  [data-radix-popper-content-wrapper] > [data-side],
+  [data-slot="select-content"]
+)[data-state="open"] {
+  animation: ui-popover-in 150ms var(--ui-ease-out) both;
+}
+
+:is(
+  [data-radix-popper-content-wrapper] > [data-side],
+  [data-slot="select-content"]
+)[data-state="closed"] {
+  animation: ui-popover-out 110ms var(--ui-ease-in) both;
+}
+
+@keyframes ui-popover-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--ui-px, 0px), var(--ui-py, -2px), 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-popover-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(calc(var(--ui-px, 0px) * 0.5), calc(var(--ui-py, -2px) * 0.5), 0)
+      scale(0.975);
+  }
+}
+
+/* 勾选与微状态确认的轻弹入场。 */
+[data-slot="checkbox-indicator"]:is([data-state="checked"], [data-state="indeterminate"]) {
+  animation: ui-check-pop 160ms var(--ui-ease-spring) both;
+}
+
+@keyframes ui-check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 轻量浮出层（斜杠命令面板、附件菜单、生成状态行等）共用上浮淡入。 */
+@keyframes ui-surface-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 顶部吸顶元素（吸顶问题摘要）轻柔下滑显现。 */
+@keyframes ui-surface-drop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 侧栏与设置导航的左侧激活指示条纵向伸展。 */
+@keyframes ui-indicator-grow {
+  from {
+    opacity: 0;
+    transform: scaleY(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+/* 遮罩淡入（移动端侧栏/右栏抽屉）。 */
+@keyframes ui-scrim-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 生成中引擎图标与运行状态点的克制呼吸反馈，完全在合成层执行。 */
+@keyframes ui-engine-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+/* Base UI 模态弹窗与抽屉统一合成层入退场，避免重复生成任意值工具类。 */
+[data-slot="dialog-overlay"],
+[data-slot="drawer-overlay"] {
+  transition: opacity 200ms var(--ui-ease-out);
+}
+[data-slot="drawer-overlay"] {
+  transition-duration: 240ms;
+}
+:is([data-slot="dialog-overlay"], [data-slot="drawer-overlay"]):is(
+  [data-starting-style],
+  [data-ending-style]
+) {
+  opacity: 0;
+}
+[data-slot="dialog-overlay"][data-ending-style] {
+  transition: opacity 130ms var(--ui-ease-in);
+}
+[data-slot="drawer-overlay"][data-ending-style] {
+  transition-duration: 180ms;
+}
+
+[data-slot="dialog-content"] {
+  transition: 200ms var(--ui-ease-out);
+  transition-property: transform, scale, opacity;
+}
+[data-slot="dialog-content"][data-starting-style] {
+  opacity: 0;
+  scale: 0.97;
+  transform: translateY(6px);
+}
+[data-slot="dialog-content"][data-ending-style] {
+  opacity: 0;
+  scale: 0.97;
+  transform: translateY(4px);
+  transition-duration: 130ms;
+  transition-timing-function: var(--ui-ease-in);
+}
+
+[data-slot="drawer-popup"] {
+  transition: 240ms var(--ui-ease-out);
+  transition-property: transform, translate;
+}
+[data-slot="drawer-popup"][data-ending-style] {
+  transition-duration: 180ms;
+  transition-timing-function: var(--ui-ease-in);
+}
+:is([data-slot="drawer-overlay"], [data-slot="drawer-popup"])[data-swiping] {
+  transition: none;
+}
+
+/* 高频按钮与勾选控件共用轻量触感过渡，统一在单一媒体查询里降级。 */
+[data-slot="button"],
+[data-slot="checkbox"] {
+  transition: var(--ui-motion-fast) var(--ui-ease-out);
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+}
+
+/* 减弱动态效果时彻底关闭所有共享动效，保证可访问性与自动化测试一致性。 */
+@media (prefers-reduced-motion: reduce) {
+  [data-radix-popper-content-wrapper] > [data-side][data-state],
+  [data-slot="select-content"][data-state],
+  [data-slot="checkbox-indicator"][data-state] {
+    animation: none !important;
+  }
+
+  [data-slot="dialog-overlay"],
+  [data-slot="dialog-content"],
+  [data-slot="drawer-overlay"],
+  [data-slot="drawer-popup"],
+  [data-slot="button"],
+  [data-slot="checkbox"] {
+    transition: none !important;
+  }
+
+  [data-slot="button"]:active,
+  [data-slot="checkbox"]:active {
+    scale: 1 !important;
+    transform: none !important;
+  }
+}

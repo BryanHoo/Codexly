@@ -92,11 +92,16 @@ export function TurnGenerationStatus({
   // 状态项以输入框为基准整体居中，保留无框轻量排版，仅对生成中文案叠加柔和扫光。
   return (
     <div
-      className="mb-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-2 text-xs leading-5 text-muted-foreground tabular-nums"
+      className="agent-generation-status mb-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-2 text-xs leading-5 text-muted-foreground tabular-nums"
       data-turn-generation-status=""
     >
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-        <AgentEngineIcon engine={engine} />
+        <span
+          className="agent-engine-pulse inline-flex shrink-0"
+          data-slot="generation-engine-icon"
+        >
+          <AgentEngineIcon engine={engine} />
+        </span>
         <Shimmer as="span">{generatingLabel}</Shimmer>
       </span>
       {duration === null ? null : (

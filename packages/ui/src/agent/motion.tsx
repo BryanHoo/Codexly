@@ -56,18 +56,23 @@ function createMotionScope() {
       )
         return;
       // 同批步骤立即可读，不以阶梯延迟隐藏新内容，也不为动画维护额外帧调度。
-      const animation = node.animate(
-        [
-          { opacity: 0.4, transform: `translateY(${kind === "trace" ? "4" : "6"}px)` },
-          { opacity: 1, transform: "translateY(0)" },
-        ],
-        {
-          duration: 180,
-          easing: "cubic-bezier(.16,1,.3,1)",
-          fill: "backwards",
-          id: "agent-entry",
-        },
-      );
+      // 消息气泡与执行步骤采用区分度克制的指数减速曲线，保持零延迟且首帧可见。
+      const keyframes =
+        kind === "message"
+          ? [
+              { opacity: 0.25, transform: "translateY(7px) scale(0.994)" },
+              { opacity: 1, transform: "translateY(0) scale(1)" },
+            ]
+          : [
+              { opacity: 0.3, transform: "translateY(5px)" },
+              { opacity: 1, transform: "translateY(0)" },
+            ];
+      const animation = node.animate(keyframes, {
+        duration: kind === "message" ? 220 : 180,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        fill: "backwards",
+        id: "agent-entry",
+      });
       active.add(animation);
       animation.onfinish = animation.oncancel = () => {
         active.delete(animation);

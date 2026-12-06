@@ -19,7 +19,7 @@
   z-index: -1;
   background-color: transparent;
   pointer-events: none;
-  transition: background-color var(--ui-motion-fast) var(--ui-ease-standard);
+  transition: background-color var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .settings-field-row:hover::before {
@@ -30,9 +30,9 @@
 .settings-nav-item {
   position: relative;
   transition:
-    background-color var(--ui-motion-fast) var(--ui-ease-standard),
-    color var(--ui-motion-fast) var(--ui-ease-standard),
-    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+    background-color var(--ui-motion-fast) var(--ui-ease-out),
+    color var(--ui-motion-fast) var(--ui-ease-out),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .settings-nav-item[aria-current="page"] {
@@ -54,6 +54,7 @@
   border-radius: var(--ui-radius-pill);
   background: var(--ui-color-accent);
   pointer-events: none;
+  animation: ui-indicator-grow 180ms var(--ui-ease-out) both;
 }
 
 .settings-nav-scroll {
@@ -70,8 +71,8 @@
   background-color: var(--ui-color-panel);
   box-shadow: var(--ui-shadow-control);
   transition:
-    border-color var(--ui-motion-fast) var(--ui-ease-standard),
-    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+    border-color var(--ui-motion-fast) var(--ui-ease-out),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .settings-search-box:hover {
@@ -91,9 +92,9 @@
 
 .settings-segmented-item {
   transition:
-    background-color var(--ui-motion-fast) var(--ui-ease-standard),
-    color var(--ui-motion-fast) var(--ui-ease-standard),
-    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+    background-color var(--ui-motion-fast) var(--ui-ease-out),
+    color var(--ui-motion-fast) var(--ui-ease-out),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .settings-segmented-item[aria-pressed="true"] {
@@ -109,8 +110,8 @@
 .settings-agent-row {
   position: relative;
   transition:
-    background-color var(--ui-motion-fast) var(--ui-ease-standard),
-    box-shadow var(--ui-motion-fast) var(--ui-ease-standard);
+    background-color var(--ui-motion-fast) var(--ui-ease-out),
+    box-shadow var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .settings-agent-row[data-active="true"] {
@@ -128,6 +129,7 @@
   border-radius: var(--ui-radius-pill);
   background: var(--ui-color-accent);
   pointer-events: none;
+  animation: ui-indicator-grow 180ms var(--ui-ease-out) both;
 }
 
 /* 状态与版本微胶囊：统一紧凑高度与等宽数字对齐。 */
@@ -158,20 +160,43 @@
 }
 
 .settings-prompt-item {
-  transition: background-color var(--ui-motion-fast) var(--ui-ease-standard);
+  transition: background-color var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .settings-prompt-item:hover {
   background-color: color-mix(in srgb, var(--ui-color-control) 65%, transparent);
 }
 
+/* 设置下拉弹层随设置面板按需加载，不占用主工作台首屏 CSS 预算。 */
+[data-slot="settings-select-popup"] {
+  transition: 150ms var(--ui-ease-out);
+  transition-property: transform, opacity;
+}
+[data-slot="settings-select-popup"][data-starting-style] {
+  opacity: 0;
+  transform: translateY(-3px) scale(0.97);
+}
+[data-slot="settings-select-popup"][data-ending-style] {
+  opacity: 0;
+  transform: translateY(-2px) scale(0.975);
+  transition-duration: 110ms;
+  transition-timing-function: var(--ui-ease-in);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .settings-field-row,
+  .settings-field-row::before,
   .settings-nav-item,
   .settings-search-box,
   .settings-segmented-item,
   .settings-agent-row,
-  .settings-prompt-item {
+  .settings-prompt-item,
+  [data-slot="settings-select-popup"] {
     transition: none;
+  }
+
+  .settings-nav-item[aria-current="page"]::before,
+  .settings-agent-row[data-active="true"]::before {
+    animation: none;
   }
 }

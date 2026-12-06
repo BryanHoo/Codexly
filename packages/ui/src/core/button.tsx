@@ -4,8 +4,11 @@ import type { ComponentProps } from "react";
 
 import { cn } from "../lib/utils.js";
 
+// 仅用于独立交互按钮的克制按压缩放；embedded 与 link 保持静止以免引起行内布局晃动。
+const pressScale = "active:scale-[0.975]";
+
 const buttonVariants = cva(
-  "inline-flex shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-control text-body-small outline-none transition-colors active:brightness-90 focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-control text-body-small outline-none active:brightness-90 focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     defaultVariants: {
       contentAlign: "center",
@@ -33,17 +36,15 @@ const buttonVariants = cva(
         "icon-lg": "inline-grid size-10 place-items-center px-0",
       },
       variant: {
-        default: "bg-brand font-medium text-white hover:bg-brand-strong",
-        destructive: "bg-danger font-medium text-white hover:opacity-90",
+        default: `bg-brand font-medium text-white hover:bg-brand-strong ${pressScale}`,
+        destructive: `bg-danger font-medium text-white hover:opacity-90 ${pressScale}`,
         embedded:
           "rounded-none bg-transparent text-inherit hover:bg-transparent hover:text-inherit focus-visible:shadow-none",
-        ghost: "bg-transparent text-muted-foreground hover:bg-control-hover hover:text-foreground",
-        inverse:
-          "rounded-pill bg-foreground text-raised hover:bg-brand-strong disabled:bg-control-active disabled:text-muted-foreground",
+        ghost: `bg-transparent text-muted-foreground hover:bg-control-hover hover:text-foreground ${pressScale}`,
+        inverse: `rounded-pill bg-foreground text-raised hover:bg-brand-strong disabled:bg-control-active disabled:text-muted-foreground ${pressScale}`,
         link: "h-auto px-0 text-brand underline-offset-4 hover:text-brand-strong hover:underline [&_svg:not([class*='size-'])]:size-3.5",
-        outline:
-          "border border-separator-strong bg-panel text-foreground hover:bg-control-hover hover:text-foreground",
-        secondary: "bg-raised text-foreground shadow-sm hover:bg-control-hover",
+        outline: `border border-separator-strong bg-panel text-foreground hover:bg-control-hover hover:text-foreground ${pressScale}`,
+        secondary: `bg-raised text-foreground shadow-sm hover:bg-control-hover ${pressScale}`,
       },
     },
   },

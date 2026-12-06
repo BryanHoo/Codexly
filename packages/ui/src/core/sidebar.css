@@ -9,6 +9,9 @@
 /* 左栏时间线吸顶分组标题：保持非透明柔和底色与清晰层次，满足滚动覆盖与对比度。 */
 .sidebar-timeline-heading {
   background-color: color-mix(in srgb, var(--ui-color-control) 72%, var(--ui-color-sidebar));
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-out),
+    color var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .sidebar-timeline-heading:hover {
@@ -33,9 +36,19 @@
 .sidebar-update-trigger {
   color: var(--ui-color-warning);
   background-color: color-mix(in srgb, var(--ui-color-warning) 10%, transparent);
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-out),
+    color var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .sidebar-update-trigger:hover {
   color: var(--ui-color-warning);
   background-color: color-mix(in srgb, var(--ui-color-warning) 16%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-timeline-heading,
+  .sidebar-update-trigger {
+    transition: none;
+  }
 }

@@ -1,3 +1,4 @@
+import "./settings.css";
 import { Select } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -42,7 +43,7 @@ export function SettingsDropdown({
         data-slot="select-trigger"
         aria-label={label}
         className={cn(
-          "flex h-8 w-full min-w-0 max-w-[22rem] cursor-pointer items-center justify-between gap-2 rounded-control border border-separator-strong bg-panel px-3 text-body-small shadow-sm outline-none transition-colors hover:bg-control-hover focus-visible:border-brand focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50",
+          "group flex h-8 w-full min-w-0 max-w-[22rem] cursor-pointer items-center justify-between gap-2 rounded-control border border-separator-strong bg-panel px-3 text-body-small shadow-sm outline-none transition-colors hover:bg-control-hover focus-visible:border-brand focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
         {...triggerProps}
@@ -53,7 +54,7 @@ export function SettingsDropdown({
             (value || label)}
         </Select.Value>
         <Select.Icon className="shrink-0 text-muted-foreground" aria-hidden="true">
-          <ChevronDown className="size-3.5 opacity-70" />
+          <ChevronDown className="size-3.5 opacity-70 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-(--ui-ease-out) group-data-[popup-open]:rotate-180" />
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
@@ -65,7 +66,10 @@ export function SettingsDropdown({
           alignItemWithTrigger={false}
           className="z-50 w-(--anchor-width) max-w-(--available-width)"
         >
-          <Select.Popup className="max-h-(--available-height) overflow-y-auto overscroll-contain rounded-surface border border-separator-strong bg-raised p-1 text-foreground shadow-panel outline-none">
+          <Select.Popup
+            data-slot="settings-select-popup"
+            className="max-h-(--available-height) origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-surface border border-separator-strong bg-raised p-1 text-foreground shadow-panel outline-none"
+          >
             <Select.List>
               {groups.map((group) => (
                 <Select.Group key={group ?? "default"}>

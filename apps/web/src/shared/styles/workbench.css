@@ -77,7 +77,7 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
   position: relative;
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--inspector-width);
-  transition: grid-template-columns var(--ui-motion-normal) var(--ui-ease-standard);
+  transition: grid-template-columns 220ms var(--ui-ease-out);
 }
 
 .workbench-shell[data-sidebar-open="true"] {
@@ -219,13 +219,16 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
   width: 1px;
   background: transparent;
   content: "";
-  transition: background-color var(--ui-motion-fast) var(--ui-ease-standard);
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease-out),
+    transform var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .workbench-panel-resizer:hover::after,
 .workbench-panel-resizer:focus-visible::after,
 .workbench-panel-resizer:active::after {
   background: var(--ui-color-accent);
+  transform: scaleX(2);
 }
 
 .workbench-panel-resizer--sidebar {
@@ -250,7 +253,7 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
   max-height: 50dvh;
   overflow-y: auto;
   transform: translateY(-50%);
-  transition: right var(--ui-motion-normal) var(--ui-ease-standard);
+  transition: right 220ms var(--ui-ease-out);
   scrollbar-width: none;
 }
 
@@ -267,9 +270,9 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
   opacity: 0.34;
   transform-origin: right center;
   transition:
-    width var(--ui-motion-fast) var(--ui-ease-standard),
-    height var(--ui-motion-fast) var(--ui-ease-standard),
-    opacity var(--ui-motion-fast) var(--ui-ease-standard);
+    width var(--ui-motion-fast) var(--ui-ease-out),
+    height var(--ui-motion-fast) var(--ui-ease-out),
+    opacity var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 [data-timeline-navigation-item][aria-current="location"] .task-timeline-navigation-marker {
@@ -303,6 +306,7 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
 .task-actions {
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .group:hover > .task-actions,
@@ -408,7 +412,7 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
     width: min(var(--ui-layout-inspector-width), calc(100vw - calc(var(--ui-space-unit) * 8)));
     transform: translateX(100%);
     box-shadow: var(--ui-shadow-panel);
-    transition: transform var(--ui-motion-normal) var(--ui-ease-standard);
+    transition: transform 240ms var(--ui-ease-out);
   }
 
   .workbench-shell[data-inspector-open="true"] > .workbench-inspector {
@@ -422,6 +426,7 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
     display: block;
     border: 0;
     background: var(--ui-color-scrim);
+    animation: ui-scrim-fade 180ms var(--ui-ease-out) both;
   }
 
   .workbench-panel-resizer--inspector {
@@ -445,7 +450,7 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
     width: min(var(--ui-layout-sidebar-width), calc(100vw - calc(var(--ui-space-unit) * 8)));
     transform: translateX(-100%);
     box-shadow: var(--ui-shadow-panel);
-    transition: transform var(--ui-motion-normal) var(--ui-ease-standard);
+    transition: transform 240ms var(--ui-ease-out);
   }
 
   .workbench-shell[data-sidebar-open="true"] > .workbench-sidebar {
@@ -459,6 +464,7 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
     display: block;
     border: 0;
     background: var(--ui-color-scrim);
+    animation: ui-scrim-fade 180ms var(--ui-ease-out) both;
   }
 
   .workbench-panel-resizer--sidebar {
@@ -470,7 +476,15 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
   .workbench-shell,
   .workbench-sidebar,
   .workbench-inspector,
-  .task-timeline-navigation {
+  .workbench-panel-resizer::after,
+  .task-actions,
+  .task-timeline-navigation,
+  .task-timeline-navigation-marker {
     transition: none;
+  }
+
+  .workbench-shell[data-inspector-open="true"] > .workbench-inspector-scrim,
+  .workbench-shell[data-sidebar-open="true"] > .workbench-sidebar-scrim {
+    animation: none;
   }
 }
