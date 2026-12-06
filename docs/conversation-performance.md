@@ -130,3 +130,36 @@ Browsers and devices connected to the same Web server synchronize project todos 
 Web 事件批次限制数量与 UTF-8 字节数，并对慢客户端施加发送缓冲限制。不可发送的超大事件会触发客户端读取快照恢复状态。搜索连接关闭后取消后续扫描与在途 RPC；历史附件在有界后台工作线程中落盘，每个任务的通知保持顺序。
 
 Web event batches are bounded by both count and UTF-8 size, with send-buffer limits for slow clients. An oversized event triggers snapshot recovery on the client. Closing a search connection cancels subsequent scans and pending RPC reads. History attachments are persisted by a bounded worker pool while preserving notification order within each task.
+
+## 开发态 Replay 与浏览器基准
+
+在仓库根目录构建并启动 Web Replay。终端会输出本机访问地址，服务使用独立的临时数据目录。
+
+```sh
+pnpm build
+node tools/replay-dev.mjs web
+```
+
+持续修改 Web UI 时，可以同时运行 `pnpm dev` 并打开 `http://127.0.0.1:5173/p/replay`。Vite 将 API 请求转发到 Replay 服务的默认端口 3210。桌面使用 `node tools/replay-dev.mjs desktop`，在界面里添加启动器显示的项目目录。
+
+新建任务，选择 `replay-dev / showcase`，输入任意文本并发送。点击「允许一次」继续回放。剧本使用 ACP v1 发送思考、计划、审批、六份文件差异和 120 行流式代码。展开执行过程并打开「预览示例命令」可检查 640 行日志。命令为模拟数据，整个回合在本机运行，无需凭据或付费模型。两个开发启动入口退出时会清理各自的临时目录。
+
+Replay 在命令运行期间分批输出日志。展开命令详情时，界面补读该工具已收到的日志，并按游标等待后续增量。关闭详情会取消前端读取。Web 随请求断开取消服务端等待，桌面沿用原生取消命令释放宿主等待。原始日志走独立接口，项目事件只携带工具状态和日志标识。回合落盘后，历史详情复用任务附件读取。
+
+### 同机比较两个构建
+
+在两个工作区分别执行 `pnpm build`。两侧使用同一版本的 Replay 剧本和基准启动器。从当前工作区运行以下命令，默认每次测量三组。
+
+```sh
+pnpm exec playwright install chromium
+node tests/performance/replay-ab.mjs noise /path/to/A .artifacts/replay-aa.json
+node tests/performance/replay-ab.mjs ab /path/to/A /path/to/B .artifacts/replay-aa.json .artifacts/replay-ab.json
+```
+
+每组按 A-B-B-A 顺序运行，单次测量新建 Chromium 上下文和服务端数据。A/A 将四次都指向基线构建。脚本对同组相邻的两对 B−A 差值取平均，取 A/A 各组绝对值最大者作为每个指标的噪声门槛。仅当每组的 Commit 或 Render 次数增长均超过各自门槛时，A/B 返回非零。更换机器、浏览器或基线构建后重新校准。
+
+报告保存每次样本、各组差值和门槛。测量覆盖发送到出现审批、批准到流式回复完成、打开历史详情到完整日志可见。每个样本另用一轮回放验证实时输出只在详情展开时请求，收起后停止读取，项目事件流无日志正文。Render 计数来自 React 19 已提交的组件工作，跳过复用的子树。带探针耗时用于同条件诊断。
+
+### ACP 适配器的实时日志契约
+
+工具开始时在 `kind: "execute"` 的 `tool_call` 上设置 `_meta["codexly.dev/commandOutput"] = true`。日志使用同一会话、同一工具 ID 的 `tool_call_update`，只携带 `_meta["codexly.dev/commandOutputDelta"]` 字符串。完成或失败状态在独立更新中发送。每条流最多保留 128 KiB 的 UTF-8 正文，超过上限显示截断提示。沿用标准工具输出字段的适配器仍可通过原详情入口展示其结果。

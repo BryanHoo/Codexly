@@ -5,6 +5,7 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { getToolTitle } from "@codexly/frontend-core/tool-presentation";
 import { resolveTimelineActivityStatus } from "@codexly/frontend-core/turn-process";
 import { buildNativeTaskAttachmentUrl } from "@/platform/native-asset-url.js";
+import { nativeClient } from "../../projects/project-query-contracts.js";
 import type { AgentItem, AgentTurn } from "@/protocol/index.js";
 import { FileText } from "lucide-react";
 
@@ -293,6 +294,7 @@ export function TimelineItemContent({
           />
         );
       }
+      const outputId = item.liveOutputId;
       const hasErrorOutput =
         item.status === "failed" || item.status === "declined" || item.status === "interrupted";
       return (
@@ -315,6 +317,10 @@ export function TimelineItemContent({
                 loading: i18n.t("projectDialog.loadingSource", { ns: "workbench" }),
                 error: i18n.t("projectDialog.loadSourceError", { ns: "workbench" }),
               }}
+              {...(outputId && {
+                readLiveOutput: (cursor: number, signal: AbortSignal) =>
+                  nativeClient.readAcpCommandOutput(projectId, taskId, outputId, cursor, signal),
+              })}
               attachmentUrl={(attachment) => buildNativeTaskAttachmentUrl(projectId, taskId, attachment.id)}
               Attachment={MessageFileAttachment}
             />

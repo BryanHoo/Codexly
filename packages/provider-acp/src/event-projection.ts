@@ -15,6 +15,7 @@ import {
 } from "@codexly/protocol";
 import type { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import { projectAcpFileChanges } from "./file-changes.js";
+import { commandOutputDelta, type AcpTurnCommandOutput } from "./command-output.js";
 import { AcpTurnContent } from "./turn-content.js";
 import { acpContextUsage } from "./context-usage.js";
 import { withPublicToolTitle, withPublicToolTitles } from "./public-tool-title.js";
@@ -33,6 +34,7 @@ type CompactionUpdate = Extract<
 
 /** 仅映射 ACP 更新；正文按条目追加，不在每个 token 复制完整历史或写入存储。 */
 export class AcpEventProjection {
+  commandOutput?: AcpTurnCommandOutput;
   lastUpdateAt: number | undefined;
   pendingSteer: Promise<void> | undefined;
   pendingMedia: Promise<void> | undefined;
@@ -160,6 +162,16 @@ export class AcpEventProjection {
   update(update: SessionUpdate, subagent?: AcpSubagentItem, media?: MediaReferences) {
     if (this.#status !== "running") throw new Error("ACP 回合已经结束");
     const scope = subagent?.id ?? "";
+    if (
+      update.sessionUpdate === "tool_call_update" &&
+      Object.hasOwn(update._meta ?? {}, commandOutputDelta)
+    ) {
+      this.commandOutput?.append(
+        `${scope}acp:tool:${update.toolCallId}`,
+        update._meta?.[commandOutputDelta],
+      );
+      return;
+    }
     if (subagent && !this.#items.has(scope)) this.announceSubagent(subagent);
     switch (update.sessionUpdate) {
       case "compaction_update":
@@ -327,6 +339,8 @@ export class AcpEventProjection {
           : update.status === "completed" || update.status === "failed"
             ? update.status
             : "pending";
+    const completed = status === "completed" || status === "failed" || status === "interrupted";
+    const stream = this.commandOutput?.tool(id, update, completed, this.content);
     const item: AgentItem = {
       id,
       type: "tool",
@@ -341,14 +355,14 @@ export class AcpEventProjection {
       ...(update.rawInput !== undefined
         ? { input: this.content.tool(id, "input", update.rawInput, old?.input) }
         : {}),
-      ...(update.rawOutput !== undefined
-        ? { output: this.content.tool(id, "output", update.rawOutput, old?.output) }
-        : update.content !== undefined
-          ? { output: this.content.tool(id, "output", update.content, old?.output) }
-          : {}),
+      ...(stream ??
+        (update.rawOutput !== undefined
+          ? { output: this.content.tool(id, "output", update.rawOutput, old?.output) }
+          : update.content !== undefined
+            ? { output: this.content.tool(id, "output", update.content, old?.output) }
+            : {})),
     };
     this.#items.set(id, item);
-    const completed = status === "completed" || status === "failed" || status === "interrupted";
     this.#emitItem(completed ? "item.completed" : "item.started", item);
     if (completed) this.#finished.add(id);
 
@@ -448,8 +462,12 @@ export class AcpEventProjection {
               status: status === "interrupted" ? ("interrupted" as const) : ("failed" as const),
             }
           : item;
-      this.#items.set(id, final);
-      this.#emitItem("item.completed", final);
+      const settled =
+        final.type === "tool" && final.liveOutputId
+          ? { ...final, ...this.commandOutput?.finish(id, this.content) }
+          : final;
+      this.#items.set(id, settled);
+      this.#emitItem("item.completed", settled);
       this.#finished.add(id);
     }
     const turn = this.snapshot();

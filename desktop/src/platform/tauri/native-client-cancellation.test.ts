@@ -29,6 +29,28 @@ describe("Tauri native request cancellation", () => {
     });
   });
 
+  it("cancels the scoped command-output read when its detail closes", async () => {
+    const invoke = vi.fn((command: string, _args?: Record<string, unknown>) =>
+      command === "acp_task_request" ? new Promise(() => undefined) : Promise.resolve({}),
+    );
+    const client = new TauriSidebarClient({
+      ensureRuntime: () => Promise.resolve(),
+      invoke: invoke as InvokeImplementation,
+    });
+    const controller = new AbortController();
+    const request = client.readAcpCommandOutput("p", "task", "output", 42, controller.signal);
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("acp_task_request", {
+      projectId: "p", method: "command-output.read", requestId: expect.any(String),
+      params: { taskId: "task", outputId: "output", cursor: 42 },
+    }));
+    const rejection = expect(request).rejects.toMatchObject({ name: "AbortError" });
+    controller.abort();
+    await rejection;
+    expect(invoke).toHaveBeenLastCalledWith("cancel_native_request", {
+      requestId: invoke.mock.calls[0]?.[1]?.["requestId"],
+    });
+  });
+
   it("adds native request ids to cancellable task and directory reads", async () => {
     const invoke = vi.fn(async (command: string, _args?: Record<string, unknown>) =>
       command === "list_tasks" || command === "list_completed_tasks"

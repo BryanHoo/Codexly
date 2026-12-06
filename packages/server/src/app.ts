@@ -61,6 +61,7 @@ import { registerProjectRoutes } from "./routes/project-routes.js";
 import { registerProviderConnectionRoutes } from "./routes/provider-connection-routes.js";
 import { registerPetRoutes } from "./routes/pet-routes.js";
 import { registerRuntimeRoutes } from "./routes/runtime-routes.js";
+import { registerCommandOutputRoutes } from "./routes/command-output-routes.js";
 import { registerTaskRoutes } from "./routes/task-routes.js";
 import { registerSearchRoutes } from "./routes/search-routes.js";
 import { registerTurnRoutes } from "./routes/turn-routes.js";
@@ -470,6 +471,8 @@ export async function createCodexlyServer(
     ...routeContext,
     scheduledTaskService: scheduledTasks?.scheduledTaskService,
   });
+  if (options.provider.commandOutput)
+    registerCommandOutputRoutes(app, options.provider.commandOutput);
   await app.register(registerTaskRoutes, routeContext);
   await app.register(registerSearchRoutes, routeContext);
   await app.register(registerTurnRoutes, routeContext);

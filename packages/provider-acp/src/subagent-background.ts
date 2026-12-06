@@ -2,6 +2,7 @@ import type { AgentTurn } from "@codexly/protocol";
 import { randomUUID } from "node:crypto";
 import type { AgentProviderEventListener } from "@codexly/core";
 import { AcpEventProjection } from "./event-projection.js";
+import type { AcpTurnCommandOutput } from "./command-output.js";
 import type { AcpHistory } from "./history.js";
 import { prepareAcpHistoryCommit } from "./turn-persistence.js";
 
@@ -17,6 +18,7 @@ export class AcpSubagentBackground {
     }
   >();
   revision = 0;
+  commandOutput?: (id: string) => AcpTurnCommandOutput;
 
   constructor(
     readonly history: AcpHistory,
@@ -24,12 +26,17 @@ export class AcpSubagentBackground {
     readonly foregroundSettlement: (taskId: string) => Promise<void> | undefined,
   ) {}
 
+  bindCommandOutput(projection: AcpEventProjection) {
+    if (this.commandOutput) projection.commandOutput = this.commandOutput(projection.taskId);
+  }
+
   ensure(taskId: string): AcpEventProjection {
     const previous = this.#active.get(taskId);
     if (previous) return previous;
     const projection = new AcpEventProjection(taskId, randomUUID(), this.emit, true, () =>
       this.history.cache.content(taskId),
     );
+    this.bindCommandOutput(projection);
     this.#active.set(taskId, projection);
     this.emit({
       type: "acp.background.updated",
@@ -68,7 +75,13 @@ export class AcpSubagentBackground {
       if (!projection) return;
       // 新前台回合可能在子会话落盘期间开始，先等已接收的媒体进入同一个后台段。
       while (projection.pendingMedia) await projection.pendingMedia;
-      const turn = { ...this.#snapshot(projection), completedAt: new Date().toISOString() };
+      const snapshot = this.#snapshot(projection);
+      const items = snapshot.items.map((item) =>
+        item.type === "tool"
+          ? { ...item, ...projection.commandOutput?.finish(item.id, projection.content) }
+          : item,
+      );
+      const turn = { ...snapshot, items, completedAt: new Date().toISOString() };
       const write = prepareAcpHistoryCommit(
         () => projection.content.materialize(turn, this.history.cache.content(taskId), taskId),
         (stored) => this.history.append(taskId, stored),

@@ -18,6 +18,7 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
             | "task.retain"
             | "task.release"
             | "attachment.export"
+            | "command-output.read"
             | "task.fork"
             | "task.pin"
             | "task.rename"
@@ -216,7 +217,11 @@ async fn request_with_input(
     validate_request(&method, &params)?;
     let cancellable = matches!(
         method.as_str(),
-        "task.read" | "session.config.read" | "session.state.read" | "queue.list"
+        "task.read"
+            | "session.config.read"
+            | "session.state.read"
+            | "queue.list"
+            | "command-output.read"
     );
     if request_id
         .as_ref()

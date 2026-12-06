@@ -44,7 +44,7 @@ import { createAcpStartupConfig, createProjectAcpProvider } from "./startup-conf
 import type { AcpStartupConfig } from "./startup-config.js";
 import type { AcpSettingsSnapshots } from "./settings-snapshot.js";
 import { isCodexGatewayResumeMismatch } from "./codex-session-routing.js";
-
+import { AcpCommandOutputHub } from "./command-output.js";
 const MAX_PROJECT_RUNTIMES = 128;
 
 interface Entry {
@@ -57,6 +57,7 @@ interface Entry {
 }
 /** Web 和桌面宿主共用项目装配与资源生命周期；全局配置 API 由后续交付接入。 */
 export class AcpRuntime {
+  readonly commandOutput = new AcpCommandOutputHub();
   readonly search: CatalogSearchService;
   readonly settings: AcpSettingsStore;
   readonly agents: Readonly<Record<AgentEngine, AcpAgentService>> & {
@@ -417,6 +418,8 @@ export class AcpRuntime {
             await scheduler.prepare(task, input);
           };
           provider.subscribeEvents((event) => {
+            if (event.type === "task.removed" && event.payload.reason === "deleted")
+              this.commandOutput.release(scope.id, event.taskId);
             scheduler.receive(event);
           });
           target[key] = provider;
@@ -466,7 +469,9 @@ export class AcpRuntime {
         "ACP 项目释放失败",
       );
     await this.#history.cache.prune();
-    if (this.#entries.get(id) === entry) this.#entries.delete(id);
+    if (this.#entries.get(id) !== entry) return;
+    this.commandOutput.release(id);
+    this.#entries.delete(id);
   }
   async close(catalogDisconnected = false): Promise<void> {
     this.#closed = true;
@@ -482,6 +487,7 @@ export class AcpRuntime {
         .filter(([key]) => isAgentEngine(key))
         .map(([, service]) => (service as AcpAgentService).close()),
     ]);
+    this.commandOutput.release();
     await Promise.allSettled(this.#generations);
     await Promise.allSettled(this.#searches.keys());
     const errors = results.filter((result) => result.status === "rejected");

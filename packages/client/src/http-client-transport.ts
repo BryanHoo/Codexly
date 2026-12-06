@@ -130,6 +130,10 @@ export function taskPath(projectId: string, taskId: string): string {
   return `${projectPath(projectId)}/tasks/${encodeURIComponent(taskId)}`;
 }
 
+export function buildCommandOutputUrl(projectId: string, taskId: string, id: string): string {
+  return `${taskPath(projectId, taskId)}/command-output/${encodeURIComponent(id)}`;
+}
+
 export function buildTaskAttachmentUrl(
   baseUrl: string,
   projectId: string,

@@ -4,7 +4,7 @@ import { AcpCompactionRow } from "@codexly/ui/agent/acp-session-updates";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { getToolTitle } from "@codexly/frontend-core/tool-presentation";
 import { resolveTimelineActivityStatus } from "@codexly/frontend-core/turn-process";
-import { buildTaskAttachmentUrl } from "@codexly/client";
+import { buildCommandOutputUrl, buildTaskAttachmentUrl } from "@codexly/client";
 import type { TextSnapshot } from "@codexly/frontend-core/append-only-text";
 import {
   getReasoningBodyProps,
@@ -336,9 +336,10 @@ export function TimelineItemContent({
                 loading: i18n.t("projectDialog.loadingSource", { ns: "workbench" }),
                 error: i18n.t("projectDialog.loadSourceError", { ns: "workbench" }),
               }}
-              attachmentUrl={(attachment) =>
-                buildTaskAttachmentUrl("", projectId, taskId, attachment.id)
-              }
+              attachmentUrl={(a) => buildTaskAttachmentUrl("", projectId, taskId, a.id)}
+              {...(item.liveOutputId && {
+                liveOutputUrl: buildCommandOutputUrl(projectId, taskId, item.liveOutputId),
+              })}
               Attachment={MessageFileAttachment}
             />
           </ToolContent>

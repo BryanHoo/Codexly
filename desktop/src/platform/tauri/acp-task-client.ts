@@ -64,6 +64,15 @@ export class TauriAcpTaskClient extends TauriWorkspaceClient {
   controlAcpGoal(projectId: string, taskId: string, action: AcpGoalAction): Promise<unknown> {
     return this.mutateAcpTask(projectId, "session.goal.control", { taskId, action }, {});
   }
+  readAcpCommandOutput(
+    projectId: string, taskId: string, outputId: string, cursor: number, signal: AbortSignal,
+  ): Promise<unknown> {
+    return this.callCancellable(
+      "acp_task_request",
+      { projectId, method: "command-output.read", params: { taskId, outputId, cursor } },
+      signal,
+    );
+  }
   getAcpSessionState(
     projectId: string,
     taskId: string,

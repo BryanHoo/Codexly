@@ -107,7 +107,13 @@ export class AcpTurnContent {
     return this.text(id, value, thought);
   }
 
-  tool(id: string, field: "input" | "output", value: unknown, previous: unknown): unknown {
+  tool(
+    id: string,
+    field: "input" | "output",
+    value: unknown,
+    previous: unknown,
+    storeOnly = false,
+  ): unknown {
     const fields = this.#extras.get(id);
     const old = fields?.get(field);
     if (old) {
@@ -118,13 +124,13 @@ export class AcpTurnContent {
     if (previous !== undefined) this.#tool -= Buffer.byteLength(JSON.stringify(previous));
     const json = JSON.stringify(value);
     const bytes = Buffer.byteLength(json);
-    if (bytes <= TOOL_FIELD_INLINE && this.#tool + bytes <= TOOL_INLINE) {
+    if (!storeOnly && bytes <= TOOL_FIELD_INLINE && this.#tool + bytes <= TOOL_INLINE) {
       this.#tool += bytes;
       return value;
     }
     const body = typeof value === "string" ? value : json;
     this.#retain(id, field, body).structured = typeof value !== "string";
-    const preview = this.#tool + 1_600 <= TOOL_INLINE ? prefix(body, 256) : "";
+    const preview = !storeOnly && this.#tool + 1_600 <= TOOL_INLINE ? prefix(body, 256) : "";
     const label = preview ? preview + "\n…" : "…";
     this.#tool += Buffer.byteLength(JSON.stringify(label));
     return label;
@@ -216,9 +222,14 @@ export class AcpTurnContent {
     storage: HistoricalTaskAttachments,
     taskId: string,
   ): Promise<AgentTurn> {
-    if (!this.#extras.size) return turn;
+    if (!this.#extras.size && !turn.items.some((item) => item.type === "tool" && item.liveOutputId))
+      return turn;
     const items: AgentItem[] = [];
-    for (const item of turn.items) {
+    for (const original of turn.items) {
+      const item =
+        original.type === "tool" && original.liveOutputId
+          ? (({ liveOutputId: _id, ...rest }) => rest)(original)
+          : original;
       const fields = this.#extras.get(item.id);
       if (!fields || (item.type !== "message" && item.type !== "tool")) {
         items.push(item);

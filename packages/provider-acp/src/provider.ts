@@ -42,6 +42,7 @@ import { AcpHistoryUse } from "./history-use.js";
 import { AcpSubagentBackground } from "./subagent-background.js";
 import { AcpProviderConnection } from "./provider-connection.js";
 import type { AcpTurnDiagnostic } from "./agent-launcher.js";
+import type { AcpCommandOutputHub } from "./command-output.js";
 export class AcpAgentProvider implements AgentExecutionAdapter {
   readonly #listeners = new Map<AgentProviderEventListener, boolean>();
   readonly #ephemeral = new Map<string, LocalTask>();
@@ -75,11 +76,13 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     readonly initialization?: AcpSessionInitialization,
     readonly beginForeground?: () => () => void,
     readonly onDiagnostic?: (entry: AcpTurnDiagnostic) => void,
+    commandOutput?: AcpCommandOutputHub,
   ) {
     this.#historyUse = new AcpHistoryUse(history);
     this.#background = new AcpSubagentBackground(history, this.#emit, (id) =>
       this.#taskSettlements.get(id),
     );
+    if (commandOutput) this.#background.commandOutput = (id) => commandOutput.forTask(scope.id, id);
     this.attachments = new HistoricalTaskAttachments(join(history.directory, "task-attachments"));
     this.#permissions = new AcpPermissions(scope.id, this.#emit);
     this.#elicitations = new AcpElicitations(scope.id, this.#emit);
@@ -268,8 +271,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
           task,
           this.#ephemeral.has(id) ? undefined : this.initialization,
         );
-        const updatedAt = Math.floor(Date.now() / 1000);
-        await this.#patch(id, { status: "active", updatedAt });
+        await this.#patch(id, { status: "active", updatedAt: Math.floor(Date.now() / 1000) });
         signal?.throwIfAborted();
         if (!this.#ephemeral.has(id)) await this.prepareTaskTitle?.(task, originalInput);
         if (this.engine === "codex" && !this.#ephemeral.has(id))
@@ -283,6 +285,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
           this.#ephemeral.has(id) ? undefined : () => this.history.cache.content(id),
           startedAt,
         );
+        this.#background.bindCommandOutput(projection);
         this.#active.set(id, projection);
         projection.userMessage(`acp:message:user:${randomUUID()}`, originalInput.text, attachments);
         const turn = projection.snapshot();

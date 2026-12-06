@@ -373,6 +373,15 @@ export type AgentModelCatalogFallback =
 // Runtime 负责全局资源和订阅，Project Adapter 只暴露已校验的项目作用域能力。
 export interface AgentRuntimeProvider {
   readonly acpAgents?: AcpAgentServices;
+  readonly commandOutput?: {
+    read(
+      projectId: string,
+      taskId: string,
+      id: string,
+      cursor: number,
+      signal: AbortSignal,
+    ): Promise<{ text: string; cursor: number; done: boolean } | undefined>;
+  };
   getAgentInstructionsTargets?(): Promise<AgentInstructionsTargets>;
   saveAgentInstructions?(input: SaveAgentInstructions): Promise<ApplicationPreferences>;
   /** 通用 ACP 临时文本生成；交付层负责授权，Core 负责偏好和结果校验。 */

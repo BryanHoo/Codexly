@@ -6,6 +6,10 @@ mod migration;
 
 /// 所有持久业务数据共用用户主目录；不随 Codex 配置、安装位置或当前工作目录变化。
 pub fn directory<R: Runtime>(app: &AppHandle<R>) -> io::Result<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(path) = replay_directory()? {
+        return Ok(path);
+    }
     app.path()
         .home_dir()
         .map(|home| home.join(".codexly"))
@@ -13,6 +17,11 @@ pub fn directory<R: Runtime>(app: &AppHandle<R>) -> io::Result<PathBuf> {
 }
 
 pub fn initialize<R: Runtime>(app: &AppHandle<R>) -> io::Result<()> {
+    #[cfg(debug_assertions)]
+    if let Some(path) = replay_directory()? {
+        // 回放工作区从空目录开始，不能导入当前账号的旧任务或助手配置。
+        return std::fs::create_dir_all(path);
+    }
     let home = app.path().home_dir().map_err(io::Error::other)?;
     let codex_home = std::env::var_os("CODEX_HOME")
         .filter(|value| !value.is_empty())
@@ -23,4 +32,19 @@ pub fn initialize<R: Runtime>(app: &AppHandle<R>) -> io::Result<()> {
         app.path().app_data_dir().map_err(io::Error::other)?,
     ];
     migration::prepare(&directory(app)?, &sources)
+}
+
+#[cfg(debug_assertions)]
+fn replay_directory() -> io::Result<Option<PathBuf>> {
+    let Some(value) = std::env::var_os("CODEXLY_DEV_REPLAY_DATA") else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(value);
+    if !path.is_absolute() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Replay 数据目录必须使用绝对路径",
+        ));
+    }
+    Ok(Some(path))
 }

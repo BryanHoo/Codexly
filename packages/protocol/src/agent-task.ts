@@ -29,6 +29,7 @@ export const AgentToolItemSchema = Type.Object(
   {
     id: Type.String({ minLength: 1 }),
     input: Type.Optional(Type.Unknown()),
+    liveOutputId: Type.Optional(Type.String({ pattern: "^[0-9a-f-]{36}$" })),
     name: Type.String({ minLength: 1 }),
     output: Type.Optional(Type.Unknown()),
     outputAttachments: Type.Optional(Type.Array(AgentMessageAttachmentSchema, { maxItems: 128 })),

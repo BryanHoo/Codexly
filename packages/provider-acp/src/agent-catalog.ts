@@ -25,6 +25,7 @@ import {
   isManagedCodexEntry,
 } from "./managed-codex-runtime.js";
 import { AcpAgentRecords, registered, type Installation } from "./agent-catalog-record.js";
+import { readDevReplay, replayCatalog, replayEngine } from "./dev-replay.js";
 
 interface Dependencies {
   find(name: string): Promise<string | undefined>;
@@ -48,12 +49,14 @@ export class AcpAgentCatalog {
   readonly #controller = new AbortController();
   readonly #dependencies: Dependencies;
   readonly #records: AcpAgentRecords;
+  readonly #replay: AgentCommand | undefined;
   constructor(
     readonly directory: string,
     dependencies: Partial<Dependencies> = {},
     readonly leases?: AcpStorageLeases,
     private readonly environment: NodeJS.ProcessEnv = process.env,
   ) {
+    this.#replay = readDevReplay(environment);
     this.#records = new AcpAgentRecords(directory, this.#controller.signal, leases);
     this.#dependencies = {
       find: async (name) => findAgentExecutable(name, await this.launchEnvironment()),
@@ -198,6 +201,7 @@ export class AcpAgentCatalog {
     });
   }
   async refresh(): Promise<AcpAgentCatalogPage> {
+    if (this.#replay) return this.list(false);
     const current = this.#discovery;
     // 同时到达的刷新合用一次扫描，进度计数不能被第二个扫描覆盖。
     await current?.catch(() => undefined);
@@ -209,6 +213,7 @@ export class AcpAgentCatalog {
     return this.list();
   }
   async list(discover = true): Promise<AcpAgentCatalogPage> {
+    if (this.#replay) return replayCatalog;
     if (discover) await (this.#discovery ??= this.#discover());
     const files = await readdir(this.directory).catch((error: unknown) => {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -437,6 +442,10 @@ export class AcpAgentCatalog {
     await Promise.allSettled([this.#discovery, ...this.#pending.values()]);
   }
   async command(engine: AgentEngine, allowDisabled = false): Promise<AgentCommand> {
+    if (this.#replay) {
+      if (engine === replayEngine) return this.#replay;
+      throw new Error("Replay 开发宿主只运行本地剧本");
+    }
     let record = registered(await this.#records.read(engine));
     if (
       engine === "codex" &&

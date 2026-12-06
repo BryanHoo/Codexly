@@ -31,6 +31,8 @@ import {
 } from "./model-refresh.js";
 
 /** 启动快照共用宿主设置身份，独立探测进程仅在私有工作区运行。 */
+import type { AcpCommandOutputHub } from "./command-output.js";
+
 interface StartupRuntime {
   directory: string;
   catalog: AcpAgentCatalog;
@@ -280,7 +282,9 @@ function startupAwareAcpConnector(
 }
 
 export function createProjectAcpProvider(
-  runtime: Pick<StartupRuntime, "launch" | "settings" | "store">,
+  runtime: Pick<StartupRuntime, "launch" | "settings" | "store"> & {
+    commandOutput: AcpCommandOutputHub;
+  },
   scope: AgentTaskScope,
   engine: AgentEngine,
   source: {
@@ -312,5 +316,6 @@ export function createProjectAcpProvider(
     () => source.cache.foreground(engine),
     source.onDiagnostic &&
       ((entry) => source.onDiagnostic?.({ ...entry, provider: engine, projectId: scope.id })),
+    runtime.commandOutput,
   );
 }

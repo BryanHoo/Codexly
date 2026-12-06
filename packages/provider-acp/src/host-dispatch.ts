@@ -222,6 +222,18 @@ export async function dispatchAcpHost(
     }
   }
   if (!Value.Check(Scope, message["scope"])) throw new Error("Invalid host scope");
+  if (method === "command-output.read") {
+    const cursor = params["cursor"];
+    if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < 0)
+      throw new Error("Invalid command output cursor");
+    return runtime.commandOutput.read(
+      message["scope"].id,
+      text(params, "taskId"),
+      text(params, "outputId"),
+      cursor,
+      signal,
+    );
+  }
   if (method === "attachment.export") {
     const id = text(params, "taskId"),
       scope = message["scope"];

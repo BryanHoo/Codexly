@@ -1,6 +1,7 @@
 import type { AgentMessageAttachment } from "@codexly/protocol";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { readSourceAttachment } from "../core/message-source-attachment.js";
+import { LiveCommandOutput, type ReadLiveCommandOutput } from "./live-command-output.js";
 import { useAgentTranslation } from "./locale.js";
 import { ToolInput, ToolOutput } from "./tool.js";
 import {
@@ -20,6 +21,7 @@ type Field = "input" | "output";
 type ToolPayload = Readonly<{
   id: string;
   input?: unknown;
+  liveOutputId?: string;
   output?: unknown;
   outputAttachments?: readonly AgentMessageAttachment[];
 }>;
@@ -37,7 +39,15 @@ export function ToolInvocationContent({
   labels,
   attachmentUrl,
   Attachment,
-}: AttachmentActions & { item: ToolPayload; failed: boolean; labels: LoadingLabels }) {
+  liveOutputUrl,
+  readLiveOutput,
+}: AttachmentActions & {
+  item: ToolPayload;
+  failed: boolean;
+  labels: LoadingLabels;
+  liveOutputUrl?: string;
+  readLiveOutput?: ReadLiveCommandOutput;
+}) {
   const command =
     item.id.includes("acp:tool:") &&
     item.input !== null &&
@@ -97,7 +107,20 @@ export function ToolInvocationContent({
   return (
     <>
       {renderField("input")}
-      {renderField("output")}
+      {liveOutputUrl || readLiveOutput ? (
+        <LiveCommandOutput
+          key={liveOutputUrl ?? item.liveOutputId}
+          url={liveOutputUrl}
+          read={readLiveOutput}
+          loading={labels.loading}
+          error={labels.error}
+          render={(text, streaming) => (
+            <ToolField field="output" value={text} failed={failed} command streaming={streaming} />
+          )}
+        />
+      ) : (
+        renderField("output")
+      )}
       {otherFiles.map(renderAttachment)}
     </>
   );
@@ -108,11 +131,13 @@ function ToolField({
   value,
   failed,
   command,
+  streaming = false,
 }: {
   field: Field;
   value: unknown;
   failed: boolean;
   command: boolean;
+  streaming?: boolean;
 }) {
   const { t } = useAgentTranslation();
   if (value === undefined) return null;
@@ -120,7 +145,7 @@ function ToolField({
   // 命令字符串沿用终端的 ANSI 和复制逻辑，附件加载后也走同一入口。
   if (command && typeof value === "string") {
     return (
-      <Terminal autoScroll={false} output={value}>
+      <Terminal autoScroll={false} isStreaming={streaming} output={value}>
         <TerminalHeader>
           <TerminalTitle>
             {t(failed ? "agentComponents.toolError" : "agentComponents.toolResult")}
