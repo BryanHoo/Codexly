@@ -11,6 +11,10 @@ pnpm check
 
 在仓库根目录安装一次即可为 Web 与桌面端建立依赖；桌面端检查在 `desktop/` 运行 `pnpm check`。
 
+日常开发可运行 `pnpm check:changed`。它以 `origin/main` 与当前分支的合并基点为基准，并纳入暂存、未暂存和未跟踪文件。没有 `origin/main` 时以 `HEAD` 为基准。可用 `pnpm check:changed <ref>` 指定基准，或加 `--dry-run` 查看选择结果。
+
+增量检查包含受影响项目和下游的类型检查、变更源码的 lint、同目录同名前缀的单元测试，以及 Knip 的未引用文件检查。桌面 Rust 变更会触发 `cargo check`。修改自动标题、提交说明或提示词优化时，可运行 `pnpm eval:prompts`，模型评测步骤见 [Prompt 离线评测](evals/README.md)。
+
 提交前必须通过 `pnpm check`。涉及浏览器工作流时，另行运行：
 
 ```bash

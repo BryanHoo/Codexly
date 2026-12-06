@@ -1,0 +1,44 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "include": ["files"],
+  // 这些历史路径在启用检查前已经存在，保留基线以便新出现的孤立文件能使检查失败。
+  "ignoreFiles": [
+    "tools/extract-release-notes.d.mts",
+    "tools/project-language-plugin.d.mts",
+    "apps/web/src/features/conversation/runtime/task-store-identity.ts",
+    "apps/web/src/features/conversation/runtime/task-store-timing.ts",
+    "apps/web/src/i18n/settings-provider.ts",
+    "desktop/src/features/workbench/components/commit-change-tree-model.ts",
+    "desktop/src/features/workbench/components/create-branch-dialog.tsx",
+    "desktop/src/features/workbench/components/create-worktree-dialog.tsx",
+    "desktop/src/i18n/settings-personalization.ts",
+    "desktop/src/i18n/settings-provider.ts",
+    "desktop/src/shared/components/agent/code-highlighter.ts",
+    "desktop/src/shared/components/agent/code-token-cache.ts",
+    "desktop/src/shared/components/agent/shimmer.tsx",
+    "desktop/src/shared/components/agent/streaming-markdown.tsx",
+    "desktop/src/shared/components/agent/terminal-ansi.ts",
+    "desktop/src/shared/components/core/collapsible.tsx",
+    "desktop/src/shared/components/core/input-group.tsx",
+    "desktop/src/shared/components/core/sheet.tsx",
+    "desktop/src/shared/components/core/textarea.tsx",
+    "desktop/src/shared/lib/chunked-text.ts",
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "evals/*.test.ts",
+        "tools/generate-acp-plan-schema.ts",
+        "tools/generate-application-preferences-schema.ts",
+        "vitest.performance.config.ts",
+      ],
+    },
+    "desktop": {
+      "entry": [
+        "benchmarks/source-open/main.tsx",
+        "benchmarks/terminal/*.spec.ts",
+        "tests/webview/*.spec.ts",
+      ],
+    },
+  },
+}

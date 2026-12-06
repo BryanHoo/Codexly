@@ -14,7 +14,13 @@
     "tsBuildInfoFile": ".cache/types/root.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "tools/**/*.ts", "*.config.ts", "packages/provider-acp/test/**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "tools/**/*.ts",
+    "evals/**/*.ts",
+    "*.config.ts",
+    "packages/provider-acp/test/**/*.ts"
+  ],
   "references": [
     {
       "path": "./packages/provider-acp"

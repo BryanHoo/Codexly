@@ -102,6 +102,7 @@ catalog:
   undici: 8.12.3
   smol-toml: 1.9.1
   cmdk: 1.1.1
+  knip: 6.51.1
 
 catalogMode: strict
 cleanupUnusedCatalogs: true

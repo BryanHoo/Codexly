@@ -87,7 +87,9 @@
     "prepublishOnly": "pnpm run check",
     "build:desktop-runtime": "node tools/build-desktop-runtime.mjs",
     "build:acp-host": "node tools/build-acp-host.mjs",
-    "test:acp-host": "node tools/test-acp-host.mjs"
+    "test:acp-host": "node tools/test-acp-host.mjs",
+    "check:changed": "node tools/check-changed.mjs",
+    "eval:prompts": "vitest run evals/ --maxWorkers 1"
   },
   "dependencies": {
     "better-sqlite3": "catalog:"
@@ -98,6 +100,7 @@
     "@types/ws": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "dependency-cruiser": "catalog:",
+    "knip": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "prettier": "catalog:",
