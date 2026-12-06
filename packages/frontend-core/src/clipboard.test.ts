@@ -51,6 +51,26 @@ function setupSelectionCopy(result = true) {
   return { textarea, selection, range, focus, execCommand, append };
 }
 
+it("Windows WebKit 的异步写入可能静默失败，读取 ID 后使用选区复制", async () => {
+  const write = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", {
+    clipboard: { write },
+    platform: "Win32",
+    userAgent: "Mozilla/5.0 AppleWebKit/605.1.15 Version/27.2 Safari/605.1.15",
+  });
+  vi.stubGlobal(
+    "ClipboardItem",
+    vi.fn(function () {
+      return {};
+    }),
+  );
+  const { textarea, execCommand } = setupSelectionCopy();
+  await writeDeferredClipboardText(Promise.resolve("native-session-id"));
+  expect(write).not.toHaveBeenCalled();
+  expect(execCommand).toHaveBeenCalledExactlyOnceWith("copy");
+  expect(textarea.value).toBe("native-session-id");
+});
+
 describe("writeClipboardText", () => {
   it("优先使用现代接口且保留原始文本，不创建临时元素", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);

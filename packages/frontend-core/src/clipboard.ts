@@ -62,12 +62,25 @@ export async function writeClipboardText(text: string): Promise<void> {
 }
 
 export async function writeDeferredClipboardText(text: Promise<string>): Promise<void> {
-  const { clipboard } = navigator as { clipboard?: Clipboard };
+  const { clipboard, platform, userAgent } = navigator as {
+    clipboard?: Clipboard;
+    platform: string;
+    userAgent: string;
+  };
+  // shortcut: Windows WebKit 27.2 异步写入可能静默失败，升级后确认实际可读回再移除兼容分支。
+  if (
+    platform === "Win32" &&
+    /\bVersion\/[\d.]+ Safari\//u.test(userAgent) &&
+    !/\b(?:Chrome|Chromium)\//u.test(userAgent)
+  ) {
+    copyWithSelection(await text);
+    return;
+  }
   if (typeof clipboard?.write === "function" && typeof ClipboardItem === "function") {
     // 写入可能在浏览器订阅数据之前被拒绝，保留原文本 Promise 作为错误来源。
     void text.catch(() => undefined);
     try {
-      // 点击期间发起写入，以纯文本交付异步结果，兼容 Windows WebKit 的纯文本剪贴板。
+      // 点击期间发起写入，以纯文本交付异步结果，保留浏览器要求的用户手势。
       await clipboard.write([new ClipboardItem({ "text/plain": text })]);
       return;
     } catch {
