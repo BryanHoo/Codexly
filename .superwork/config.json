@@ -59,6 +59,7 @@
     "specs": ".superwork/spec"
   },
   "verification": [
+    "pnpm check:changed",
     "pnpm test",
     "pnpm format:check",
     "pnpm lint",

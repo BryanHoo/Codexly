@@ -18,6 +18,7 @@
 
 | 范围                  | 命令                                                             | 事实来源                                                           |
 | --------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 增量验证              | `pnpm check:changed`                                             | [贡献指南](../../../CONTRIBUTING.md)、`tools/check-changed.mjs`    |
 | TypeScript 单元与集成 | `pnpm test`                                                      | `vitest.config.ts` 覆盖 apps、packages、src 与 tests 根层用例      |
 | 类型与边界            | `pnpm typecheck`、`pnpm lint:architecture`                       | `tsconfig.json`、`dependency-cruiser.config.cjs`                   |
 | 格式与静态检查        | `pnpm format:check`、`pnpm lint`                                 | 根 `package.json`；桌面由自身检查覆盖                              |
