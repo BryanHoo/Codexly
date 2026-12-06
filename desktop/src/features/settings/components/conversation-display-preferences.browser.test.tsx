@@ -1,5 +1,6 @@
 import { createConversationDisplayPreferenceStore } from "@codexly/frontend-core/conversation-display-preferences";
 import "../../../shared/styles/globals.css";
+import "../../../shared/styles/workbench.css";
 import { useRef } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";

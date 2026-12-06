@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { observeResize } from "./observe-resize.js";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   getSidebarShortcutLayout,
   readSidebarShortcutExpanded,
@@ -42,7 +43,7 @@ export function SidebarTaskShortcuts<T extends PinnedIdentity>({
   const [expanded, setExpanded] = useState(() => readSidebarShortcutExpanded(storage));
   const [availableHeight, setAvailableHeight] = useState(720);
   const [mobile, setMobile] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const parent = containerRef.current?.parentElement;
     if (!parent) return;
     // 观察任务导航区本身，而非视口；顶部入口、系统缩放和窗口调整都遵守共同预算。
@@ -50,11 +51,7 @@ export function SidebarTaskShortcuts<T extends PinnedIdentity>({
       setAvailableHeight(parent.clientHeight);
     };
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(parent);
-    return () => {
-      observer.disconnect();
-    };
+    return observeResize(parent, measure);
   }, []);
   useEffect(() => {
     if (!mobileEnabled) return;

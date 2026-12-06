@@ -16,6 +16,7 @@ import { ProjectTodoProvider } from "../../../apps/web/src/features/workbench/pr
 import { ProjectDraftProvider } from "../../src/features/workbench/project-draft-context.js";
 import { changeAppLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { i18n } from "../../src/i18n/i18n.js";
+import "../../src/shared/styles/globals.css";
 
 vi.mock("../../../apps/web/src/features/access/access-context.js", async (original) => ({
   ...(await original()),

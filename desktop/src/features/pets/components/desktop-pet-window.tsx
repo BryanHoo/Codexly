@@ -1,3 +1,4 @@
+import { observeResize } from "@codexly/ui/core/observe-resize";
 import type {
   DesktopPetDragStrategy,
   DesktopPetState,
@@ -226,14 +227,10 @@ export function DesktopPetWindow() {
     }
     const bubble = bubbleRef.current;
     if (bubble === null) return;
-    const observer = new ResizeObserver(([entry]) => {
+    return observeResize(bubble, ([entry]) => {
       if (entry === undefined) return;
       updateLayout(entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height);
     });
-    observer.observe(bubble);
-    return () => {
-      observer.disconnect();
-    };
   }, [pet, state]);
 
   const handleReady = useCallback(() => {

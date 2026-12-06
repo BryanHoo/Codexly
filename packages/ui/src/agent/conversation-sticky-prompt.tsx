@@ -1,3 +1,4 @@
+import { observeResize } from "../core/observe-resize.js";
 import {
   createContext,
   useContext,
@@ -129,15 +130,17 @@ export function ConversationStickyPrompt({
     };
     const unsubscribe = registry.subscribe(schedule);
     viewport.addEventListener("scroll", schedule, { passive: true });
-    const resize = new ResizeObserver(schedule);
-    resize.observe(viewport);
     const content = viewport.querySelector("[data-conversation-content]");
-    if (content) resize.observe(content);
+    const stopObserving = observeResize(content ? [viewport, content] : viewport, () => {
+      // 尺寸回调已在绘制前执行，接管当前测量并取消滚动排入的下一帧任务。
+      cancelAnimationFrame(frame);
+      sync();
+    });
     sync();
     return () => {
       cancelAnimationFrame(frame);
       unsubscribe();
-      resize.disconnect();
+      stopObserving();
       textChanges.disconnect();
       viewport.removeEventListener("scroll", schedule);
     };

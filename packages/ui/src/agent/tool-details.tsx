@@ -1,3 +1,4 @@
+import { observeResize } from "../core/observe-resize.js";
 import { ChevronRightIcon } from "lucide-react";
 import {
   createContext,
@@ -114,13 +115,8 @@ function ToolDetailsViewport({
       viewport.scrollTop = syncedMaxTop.current;
       previousTop.current = viewport.scrollTop;
     };
-    const observer = new ResizeObserver(sync);
-    observer.observe(content);
-    observer.observe(viewport);
     sync();
-    return () => {
-      observer.disconnect();
-    };
+    return observeResize([content, viewport], sync);
   }, [followOutput, viewportRef]);
 
   const pause = () => {

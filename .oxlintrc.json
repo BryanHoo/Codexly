@@ -89,11 +89,18 @@
     {
       "files": ["apps/web/src/**/*.{ts,tsx}", "packages/ui/src/**/*.{ts,tsx}"],
       "rules": {
+        "codexly/no-raw-resize-observer": "error",
         "codexly/no-native-title-tooltip": "error",
         "codexly/no-sparkles-icon": "error",
         "codexly/max-settings-description-length": "error",
         "codexly/no-atomic-style-overrides": "error",
         "codexly/no-outset-state-indicators": "error"
+      }
+    },
+    {
+      "files": ["packages/ui/src/core/observe-resize.ts"],
+      "rules": {
+        "codexly/no-raw-resize-observer": "off"
       }
     },
     {

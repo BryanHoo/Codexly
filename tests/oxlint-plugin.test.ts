@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 
 const plugin = resolve("tools/oxlint-plugin/index.mjs");
 const rules = {
+  "no-raw-resize-observer": "new ResizeObserver(() => {});",
   "no-native-title-tooltip": '<button title="Copy">Copy</button>',
   "no-sparkles-icon": 'import { Sparkles as Icon } from "lucide-react"; <Icon />',
   "max-settings-description-length": `<SettingsRow description="${"长".repeat(81)}" />`,
@@ -57,6 +58,8 @@ it.each([
     "no-native-title-tooltip",
     'import { Button as Action } from "@codexly/ui/core/button"; <Action title="Copy" />',
   ],
+  ["no-raw-resize-observer", "new window.ResizeObserver(() => {});"],
+  ["no-raw-resize-observer", 'new globalThis["ResizeObserver"](() => {});'],
   ["no-sparkles-icon", 'import * as icons from "lucide-react"; <icons.Sparkles />'],
   [
     "max-settings-description-length",
@@ -84,6 +87,10 @@ it.each([
 
 it.each([
   ["no-native-title-tooltip", '<><iframe title="Document" /><SettingsRow title="Name" /></>'],
+  [
+    "no-raw-resize-observer",
+    'let observer: ResizeObserver; typeof ResizeObserver !== "undefined";',
+  ],
   ["no-sparkles-icon", 'import { GitCommit } from "lucide-react"; <GitCommit />'],
   ["max-settings-description-length", `<SettingsRow description="${"短".repeat(80)}" />`],
   [

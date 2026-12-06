@@ -1,3 +1,4 @@
+import { observeResize } from "@codexly/ui/core/observe-resize";
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import type { WebglAddon } from "@xterm/addon-webgl";
@@ -29,7 +30,7 @@ class Emulator implements TerminalEmulator {
   private readonly callbacks: EmulatorCallbacks;
   private webgl: WebglAddon | undefined;
   private host: HTMLElement | undefined;
-  private observer: ResizeObserver | undefined;
+  private stopObserving: (() => void) | undefined;
   private frame: number | undefined;
   private webglRelease: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
@@ -75,13 +76,12 @@ class Emulator implements TerminalEmulator {
     this.host = host;
     if (this.terminal.element === undefined) this.terminal.open(host);
     else host.append(this.terminal.element);
-    this.observer = new ResizeObserver(() => this.scheduleFit());
-    this.observer.observe(host);
+    this.stopObserving = observeResize(host, () => this.scheduleFit());
     this.visibility();
   }
 
   detach(): void {
-    this.observer?.disconnect(); this.observer = undefined;
+    this.stopObserving?.(); this.stopObserving = undefined;
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
     // Let the next tab acquire xterm's shared glyph atlas before its last owner releases it.

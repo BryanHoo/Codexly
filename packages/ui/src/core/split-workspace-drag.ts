@@ -1,3 +1,4 @@
+import { observeResize } from "./observe-resize.js";
 import { useCallback, useLayoutEffect, useRef, type DOMAttributes, type RefObject } from "react";
 import type { SplitLayout } from "@codexly/frontend-core/split-layout";
 
@@ -126,11 +127,10 @@ export function useSplitWorkspaceDrag(
       finish();
     };
     // 侧栏开合等容器变化不一定触发 window.resize，同样必须使缓存坐标失效。
-    const observer = new ResizeObserver(() => {
+    const stopObserving = observeResize(container, () => {
       const rect = container.getBoundingClientRect();
       if (rect.width !== containerRect.width || rect.height !== containerRect.height) finish();
     });
-    observer.observe(container);
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -168,7 +168,7 @@ export function useSplitWorkspaceDrag(
       preview: undefined,
       previewLabel: undefined,
       dispose: () => {
-        observer.disconnect();
+        stopObserving();
         window.removeEventListener("blur", cancel);
         window.removeEventListener("resize", cancel);
         window.removeEventListener("scroll", cancel, true);

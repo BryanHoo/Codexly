@@ -1,3 +1,4 @@
+import { observeResize } from "../core/observe-resize.js";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { useMessageScroller } from "../core/message-scroller.js";
 import { useConversationPromptRegistry } from "./conversation-sticky-prompt.js";
@@ -71,13 +72,11 @@ export function ConversationReadingSpace({
     };
     const unsubscribe = registry.subscribe(schedule);
     sync();
-    const resize = new ResizeObserver(sync);
-    resize.observe(viewport);
-    resize.observe(content);
+    const stopObserving = observeResize([viewport, content], sync);
     return () => {
       cancelAnimationFrame(frame);
       unsubscribe();
-      resize.disconnect();
+      stopObserving();
       submitAction.current = () => undefined;
     };
   }, [registry, viewportRef, scrollToEnd]);

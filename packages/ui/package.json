@@ -22,6 +22,7 @@
       "default": "./src/agent/streaming-markdown.tsx"
     },
     "./agent/streaming-markdown.css": "./src/agent/streaming-markdown.css",
+    "./core/observe-resize": "./src/core/observe-resize.ts",
     "./core/*": {
       "types": "./src/core/*.tsx",
       "default": "./src/core/*.tsx"

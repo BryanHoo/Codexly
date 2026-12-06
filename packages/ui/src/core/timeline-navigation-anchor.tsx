@@ -1,3 +1,4 @@
+import { observeResize } from "./observe-resize.js";
 import type { TaskTimelineNavigationItem } from "@codexly/frontend-core/timeline-navigation";
 import { useEffect, useState, type RefObject } from "react";
 
@@ -53,7 +54,7 @@ export function useCurrentNavigationAnchor(
       );
     };
     const scheduleUpdate = () => {
-      // 同帧合并滚动、内容变更和尺寸通知，避免取消并重排已有任务。
+      // 同帧合并滚动和内容变更，避免取消并重排已有任务。
       frame ??= requestAnimationFrame(updateCurrentAnchor);
     };
     const mutationObserver = new MutationObserver((records) => {
@@ -77,16 +78,18 @@ export function useCurrentNavigationAnchor(
       attributeFilter: ["data-conversation-anchor"],
     });
     container.addEventListener("scroll", scheduleUpdate, { passive: true });
-    const resizeObserver = new ResizeObserver(scheduleUpdate);
-    resizeObserver.observe(container);
     // 内容与视口分开观察；视口固定时，图片和异步正文仍可能改变阅读线附近的位置。
     const content = container.querySelector('[data-slot="message-scroller-content"]');
-    if (content !== null) resizeObserver.observe(content);
+    const stopObserving = observeResize(content ? [container, content] : container, () => {
+      // 尺寸变化后的目录高亮随布局在同一帧提交。
+      if (frame !== null) cancelAnimationFrame(frame);
+      updateCurrentAnchor();
+    });
     scheduleUpdate();
     return () => {
       container.removeEventListener("scroll", scheduleUpdate);
       mutationObserver.disconnect();
-      resizeObserver.disconnect();
+      stopObserving();
       if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [items, scrollContainerRef]);

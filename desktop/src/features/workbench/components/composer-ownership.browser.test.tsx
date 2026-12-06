@@ -51,6 +51,11 @@ test.each([640, 960].flatMap((width) => [false, true].flatMap((multiple) =>
   document.documentElement.style.colorScheme = theme;
   const footer = document.createElement("div");
   document.body.append(footer);
+  const resizeLoop = vi.fn();
+  const reportResizeLoop = (event: ErrorEvent) => {
+    if (event.message.includes("ResizeObserver loop")) resizeLoop(event.message);
+  };
+  window.addEventListener("error", reportResizeLoop);
   const queryClient = new QueryClient();
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
   try {
@@ -93,7 +98,9 @@ test.each([640, 960].flatMap((width) => [false, true].flatMap((multiple) =>
     const expandedHeight = clip.getBoundingClientRect().height;
     if (multiple) await page.getByRole("button", { name: "收起输入框" }).click();
     expect(clip.getBoundingClientRect().height).toBe(multiple ? 0 : expandedHeight);
+    expect(resizeLoop).not.toHaveBeenCalled();
   } finally {
+    window.removeEventListener("error", reportResizeLoop);
     document.documentElement.style.colorScheme = previousScheme;
     footer.remove();
     queryClient.clear();

@@ -1,3 +1,4 @@
+import { observeResize } from "@codexly/ui/core/observe-resize";
 import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
 import {
   TEMPORARY_TASK_SCOPE_ID,
@@ -115,12 +116,7 @@ export function WorkbenchPetLayerView({
       setPositionReady(true);
     };
     updateBounds();
-    const observer = new ResizeObserver(updateBounds);
-    observer.observe(boundary);
-    observer.observe(positioner);
-    return () => {
-      observer.disconnect();
-    };
+    return observeResize([boundary, positioner], updateBounds);
   }, [pet.assetId]);
 
   useEffect(

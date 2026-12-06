@@ -1,3 +1,4 @@
+import { observeResize } from "./observe-resize.js";
 import { createElement, lazy, Suspense } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { EditorView, Panel } from "@codemirror/view";
@@ -23,7 +24,7 @@ export function createTextEditorSearchPanel(view: EditorView): Panel {
     };
   };
   let root: Root | undefined;
-  let resize: ResizeObserver | undefined;
+  let stopObserving: (() => void) | undefined;
   let query = getSearchQuery(view.state);
   return {
     dom,
@@ -31,10 +32,9 @@ export function createTextEditorSearchPanel(view: EditorView): Panel {
     mount() {
       // 旧版 macOS WebView 没有容器查询，仅在该环境监听面板尺寸；跨断点才改变属性。
       if (!CSS.supports("container-type", "inline-size")) {
-        resize = new ResizeObserver(([entry]) => {
+        stopObserving = observeResize(dom, ([entry]) => {
           if (entry) dom.toggleAttribute("data-compact", entry.contentRect.width <= 560);
         });
-        resize.observe(dom);
       }
       root = createRoot(dom);
       root.render(
@@ -53,7 +53,7 @@ export function createTextEditorSearchPanel(view: EditorView): Panel {
       for (const listener of listeners) listener();
     },
     destroy() {
-      resize?.disconnect();
+      stopObserving?.();
       listeners.clear();
       // 编辑视图可能在父组件布局清理中销毁，延后释放独立根，避免嵌套卸载 React。
       const mounted = root;

@@ -1,3 +1,4 @@
+import { observeResize } from "../core/observe-resize.js";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useMessageScroller } from "../core/message-scroller.js";
 
@@ -129,10 +130,8 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
     viewport.addEventListener("touchmove", onTouchMove, { passive: true });
     viewport.addEventListener("keydown", onKeyDown);
     viewport.addEventListener("pointerdown", onPointerDown);
-    const resize = new ResizeObserver(syncLayout);
-    resize.observe(content);
     // 输入框收起/展开或软键盘改变视口时也同步锚点，避免只等正文尺寸回调留下旧阅读位置。
-    resize.observe(viewport);
+    const stopObserving = observeResize([content, viewport], syncLayout);
     const mutations = new MutationObserver((records) => {
       // 流式正文会修改回合内部，只有容器直接增删子节点才使回合索引失效。
       if (turnRows !== undefined && records.some((record) => record.target === content)) {
@@ -158,7 +157,7 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
       }
       reading.current = { following, anchor, top };
       cancelAnimationFrame(frame);
-      resize.disconnect();
+      stopObserving();
       mutations.disconnect();
       viewport.removeEventListener("scroll", onScroll);
       viewport.removeEventListener("wheel", onWheel);

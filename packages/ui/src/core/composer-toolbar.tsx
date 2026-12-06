@@ -1,3 +1,4 @@
+import { observeResize } from "./observe-resize.js";
 import * as Popover from "radix-ui/popover";
 import { LoaderCircle, SlidersHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -96,12 +97,7 @@ export function ComposerToolbar({
     };
     measure();
     // 监听容器及控件尺寸即可响应分栏拖动、语言/模型标签变化，无轮询或全局 resize 监听。
-    const observer = new ResizeObserver(measure);
-    for (const element of [root, leadingElement, actionsElement, ...slots])
-      observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
+    return observeResize([root, leadingElement, actionsElement, ...slots], measure);
   }, [itemKeys]);
 
   const hiddenItems = items.filter((item) => hiddenIds.includes(item.id));

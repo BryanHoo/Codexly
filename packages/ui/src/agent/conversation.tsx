@@ -1,3 +1,4 @@
+import { observeResize } from "../core/observe-resize.js";
 import { TooltipLabel } from "../core/tooltip.js";
 import { AgentMotionProvider } from "./motion.js";
 import { useConversationLayout } from "./conversation-anchor.js";
@@ -10,7 +11,6 @@ import {
   createContext,
   useContext,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -175,18 +175,14 @@ export function ConversationItems<T>({
       contentRef.current?.closest<HTMLDivElement>('[data-slot="message-scroller-viewport"]') ??
       null;
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = containerRef.current;
     if (!viewport || !hasNavigation) return;
     const sync = () => {
       setScrollbarWidth(Math.max(0, viewport.offsetWidth - viewport.clientWidth));
     };
-    const observer = new ResizeObserver(sync);
-    observer.observe(viewport);
     sync();
-    return () => {
-      observer.disconnect();
-    };
+    return observeResize(viewport, sync);
     // 导航工厂可以随父级更新；观察器只跟随入口的有无，避免每次更新反复退订与订阅。
   }, [hasNavigation]);
   const navigate = useCallback(

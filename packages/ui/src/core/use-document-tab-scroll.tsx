@@ -1,3 +1,4 @@
+import { observeResize } from "./observe-resize.js";
 import { useCallback, useEffect, useLayoutEffect, type RefObject } from "react";
 import type { WorkspaceDocument } from "@codexly/frontend-core/document-workspace";
 
@@ -35,15 +36,14 @@ export function useDocumentTabScroll(
     };
     list.addEventListener("wheel", onWheel, { passive: false });
     let width = list.clientWidth;
-    const observer = new ResizeObserver(() => {
+    const stopObserving = observeResize(list, () => {
       if (list.clientWidth === width) return;
       width = list.clientWidth;
       reveal();
     });
-    observer.observe(list);
     return () => {
       list.removeEventListener("wheel", onWheel);
-      observer.disconnect();
+      stopObserving();
     };
   }, [enabled, ref, reveal]);
   return reveal;

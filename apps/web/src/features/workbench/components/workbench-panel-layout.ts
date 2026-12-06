@@ -1,3 +1,4 @@
+import { observeResize } from "@codexly/ui/core/observe-resize";
 import { sidebarOverlayQuery } from "@codexly/frontend-core/workbench-panel-breakpoints";
 import { useWorkbenchInspectorVisibility } from "@codexly/ui/core/split-inspector";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
@@ -65,11 +66,7 @@ export function useWorkbenchPanelLayout({
       setShellWidth(shell.getBoundingClientRect().width);
     };
     syncShellWidth();
-    const observer = new ResizeObserver(syncShellWidth);
-    observer.observe(shell);
-    return () => {
-      observer.disconnect();
-    };
+    return observeResize(shell, syncShellWidth);
   }, []);
 
   useLayoutEffect(() => {

@@ -1,3 +1,4 @@
+import { observeResize } from "./observe-resize.js";
 import { useEffect, useLayoutEffect, useMemo, type RefObject } from "react";
 
 interface Position {
@@ -55,19 +56,27 @@ export function useDocumentScroll(
         left: target.scrollLeft,
       });
     };
+    const observed = new Set<Element>();
+    const stopObserving: (() => void)[] = [];
     const stop = () => {
       mutations.disconnect();
-      resize.disconnect();
+      for (const unsubscribe of stopObserving) unsubscribe();
+      stopObserving.length = 0;
+      observed.clear();
       root.removeEventListener("load", restore, true);
     };
     const restore = () => {
+      const added: Element[] = [];
       for (const [key, position] of pending) {
         const target = locate(position.path);
         if (!target || target.tagName !== position.tag || target.className !== position.className)
           continue;
         // 只观察需要恢复的容器及内容；异步 Markdown、高亮和图片加载后再尝试，不轮询整份文件。
-        resize.observe(target);
-        if (target.firstElementChild) resize.observe(target.firstElementChild);
+        for (const element of [target, target.firstElementChild]) {
+          if (!element || observed.has(element)) continue;
+          observed.add(element);
+          added.push(element);
+        }
         target.scrollTop = position.top;
         target.scrollLeft = position.left;
         if (
@@ -77,9 +86,9 @@ export function useDocumentScroll(
           pending.delete(key);
       }
       if (!pending.size) stop();
+      else if (added.length) stopObserving.push(observeResize(added, restore));
     };
     const mutations = new MutationObserver(restore);
-    const resize = new ResizeObserver(restore);
     const cancel = () => {
       // 用户主动滚动或操作后以新阅读意图为准，不让迟到的内容加载把视图拉回旧位置。
       pending.clear();

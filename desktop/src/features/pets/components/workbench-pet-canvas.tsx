@@ -1,3 +1,4 @@
+import { observeResize } from "@codexly/ui/core/observe-resize";
 import { buildNativeAssetUrl } from "@/platform/native-asset-url.js";
 import type { WorkbenchPetDescriptor } from "@/protocol/index.js";
 import { useEffect, useRef, useState } from "react";
@@ -90,16 +91,15 @@ export function WorkbenchPetCanvas({
     controller.play(animationName);
 
     // 尺寸只在 ResizeObserver 通知时读取，动画帧本身不会触发布局测量。
-    const observer = new ResizeObserver(() => {
+    const stopObserving = observeResize(canvas, () => {
       draw(currentFrame);
     });
-    observer.observe(canvas);
     const handleVisibility = () => {
       controller.setVisible(document.visibilityState === "visible");
     };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
-      observer.disconnect();
+      stopObserving();
       document.removeEventListener("visibilitychange", handleVisibility);
       controller.dispose();
     };

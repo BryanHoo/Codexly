@@ -1,3 +1,4 @@
+import { observeResize } from "../core/observe-resize.js";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Trace,
@@ -51,13 +52,8 @@ export function OperationGroupViewport({
       previousTarget = target;
     };
     // 详情展开及流式输出只影响内部布局；RO 合并同帧变更，不逐 token 更新 React。
-    const resize = new ResizeObserver(sync);
-    resize.observe(content);
-    resize.observe(viewport);
     sync();
-    return () => {
-      resize.disconnect();
-    };
+    return observeResize([content, viewport], sync);
   }, []);
 
   const pause = () => {

@@ -3,6 +3,7 @@ import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import baseline from "./baseline.json" with { type: "json" };
+import { noRawResizeObserver } from "./no-raw-resize-observer.mjs";
 import { testingRules } from "./testing.mjs";
 import { uiRules } from "./ui.mjs";
 
@@ -11,7 +12,11 @@ const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
 export default {
   meta: { name: "codexly" },
   rules: Object.fromEntries(
-    Object.entries({ ...uiRules, ...testingRules }).map(([name, rule]) => [
+    Object.entries({
+      ...uiRules,
+      ...testingRules,
+      "no-raw-resize-observer": noRawResizeObserver,
+    }).map(([name, rule]) => [
       name,
       {
         create(context) {

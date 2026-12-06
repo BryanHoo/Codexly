@@ -1,3 +1,4 @@
+import { observeResize } from "@codexly/ui/core/observe-resize";
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronDown, LoaderCircle, Plus, Square, TerminalSquare } from "lucide-react";
@@ -71,9 +72,8 @@ export function TerminalPanel({
     const footer = main.querySelector<HTMLElement>("[data-terminal-footer]");
     const header = main.querySelector("header");
     const measure = () => setAvailable(main.clientHeight - (footer?.offsetHeight ?? 0) - (header?.offsetHeight ?? 0));
-    const observer = new ResizeObserver(measure);
-    observer.observe(main); if (footer !== null) observer.observe(footer); measure();
-    return () => observer.disconnect();
+    measure();
+    return observeResize(footer ? [main, footer] : main, measure);
   }, []);
   const drag = useRef<{ y: number; height: number; current: number } | null>(null);
   const selected = state.terminals.find((terminal) => terminal.terminalId === state.selectedId);

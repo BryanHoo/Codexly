@@ -1,3 +1,4 @@
+import { observeResize } from "./observe-resize.js";
 import { LoaderCircle, Maximize, Scan, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -26,13 +27,9 @@ export function ImagePreviewContent({ alt, labels, src }: ImagePreviewProps) {
     const viewport = viewportRef.current;
     if (!viewport) return;
     // 侧栏、窗口或屏幕方向改变时重新适配；观察未变换的容器，避免缩放触发循环。
-    const observer = new ResizeObserver(() => {
+    return observeResize(viewport, () => {
       void transformRef.current?.resetTransform(0);
     });
-    observer.observe(viewport);
-    return () => {
-      observer.disconnect();
-    };
   }, []);
 
   const actualSize = () => {
