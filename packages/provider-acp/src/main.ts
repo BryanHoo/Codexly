@@ -1,3 +1,4 @@
+import { createHostOutputStream } from "@codexly/core";
 import { runAcpHost } from "./host-entry.js";
 
 const args = process.argv.slice(2);
@@ -11,7 +12,7 @@ try {
   try {
     process.exitCode = await runAcpHost(args, {
       input: process.stdin,
-      output: process.stdout,
+      output: createHostOutputStream(1),
       signal: controller.signal,
     });
   } finally {

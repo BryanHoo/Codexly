@@ -114,6 +114,32 @@ describe("Tauri runtime recovery", () => {
     expect(invoke).toHaveBeenCalledWith("acknowledge_runtime_events", { streamId: 1, deliveryIds: [1] });
   });
 
+  it("订阅器抛错后仍确认当前包并继续分发回合断连事件", async () => {
+    const runtime = await import("./runtime.js");
+    await runtime.connectAcpEvents();
+    invoke.mockClear();
+    const unsubscribe = runtime.subscribeAgentEvents({
+      afterSequence: 0,
+      onEvent() {
+        throw new Error("事件消费失败");
+      },
+    });
+    const onEvent = vi.fn();
+    runtime.subscribeAgentEvents({ afterSequence: 0, onEvent });
+    const delta = { sequence: 1, type: "message.delta" };
+    const disconnected = { sequence: 2, type: "provider.error", payload: { willRetry: false } };
+
+    expect(() => channelHandler?.({ type: "agentEvent", data: { event: delta } })).not.toThrow();
+    unsubscribe();
+    channelHandler?.({ type: "agentEvent", data: { event: disconnected } });
+    expect(onEvent).toHaveBeenLastCalledWith(disconnected);
+    await Promise.resolve();
+    expect(invoke).toHaveBeenCalledWith("acknowledge_runtime_events", {
+      streamId: 1,
+      deliveryIds: [1, 2],
+    });
+  });
+
   it("records native enqueue latency at the channel callback", async () => {
     vi.stubGlobal("window", { location: { search: "?performance-profile=1" } });
     const runtime = await import("./runtime.js");

@@ -16,4 +16,5 @@
 
 - 启动失败时，按时间查看 `warn` 和 `error`，检查程序退出或握手失败的记录。Agent 的安装或认证状态见「设置 → ACP」。
 - 聊天失败时，结合故障时间、项目和任务标识查找 ACP 进程退出、回合失败或连接断开的记录。Web 和移动端可同时核对主机日志与浏览器导出的快照。
+- 如果桌面聊天长时间停在「生成中」，在日志中查找 `acp_host_stderr_tail` 下的 `stdout_drain_timeout` 和 `acp_host_turn_interrupted`。若宿主已记录失败但界面仍在等待，也可查找 `runtime_event_consume_failed`。
 - 分享前检查归档中的账户标识、文件路径和错误消息。安全问题使用仓库的私密报告渠道。[安全报告](../../SECURITY.md)

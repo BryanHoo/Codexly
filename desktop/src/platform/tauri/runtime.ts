@@ -6,6 +6,7 @@ import {
 } from "@/shared/performance/performance-metrics.js";
 
 import { invoke } from "./native-invoke.js";
+import { recordFrontendDiagnostic } from "./diagnostics.js";
 import { RuntimeEventHistory, type ReplayGap } from "./runtime-event-history.js";
 import { createRuntimeEventAcknowledger, type RuntimeDelivery } from "./runtime-event-ack.js";
 
@@ -91,8 +92,20 @@ export function connectAcpEvents(): Promise<RuntimeSnapshot> {
         // 在订阅者处理前取样，测量原生入队至 WebView 回调的传输延迟。
         applicationPerformanceMetrics.recordEnqueueToWebView(event.enqueuedAtUnixMs, Date.now());
       }
-      consume(event);
-      acknowledge(event);
+      try {
+        consume(event);
+      } catch {
+        // Tauri 在回调正常返回后推进消息索引。消费失败仍须释放额度，后续断连终态才能到达。
+        recordFrontendDiagnostic({
+          context: {},
+          errorMessage: null,
+          event: "runtime_event_consume_failed",
+          level: "warn",
+          stack: null,
+        });
+      } finally {
+        acknowledge(event);
+      }
     });
     return invoke<RuntimeSnapshot>("connect_runtime", { onEvent: channel });
   })().catch((error: unknown) => {

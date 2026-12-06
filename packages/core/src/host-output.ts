@@ -1,7 +1,7 @@
 import { write } from "node:fs";
 import { Writable } from "node:stream";
 
-/** Bun 的 Windows stdout 同步写会阻塞事件循环，异步 fd 写入保留背压和退出截止时间。 */
+/** 绕开 Bun 的 stdout 特殊实现，使用标准 Writable 统计待写字节并通知写入完成。 */
 export function createHostOutputStream(fd: number): Writable {
   return new Writable({
     write(chunk: Buffer, _encoding, callback) {
@@ -10,7 +10,8 @@ export function createHostOutputStream(fd: number): Writable {
         write(fd, chunk, offset, chunk.length - offset, null, (error, bytes) => {
           // Linux nonblocking pipes report temporary backpressure as EAGAIN.
           if (error?.code === "EAGAIN" || error?.code === "EWOULDBLOCK") {
-            setTimeout(next, 5);
+            // 宿主判定输出不可恢复并完成清理后，重试计时器不能阻止进程退出。
+            setTimeout(next, 5).unref();
             return;
           }
           if (error) {
@@ -43,7 +44,7 @@ interface Frame {
 export class HostOutput {
   readonly #queue: Frame[] = [];
   #bytes = 0;
-  #blocked = false;
+  #blocked?: Frame;
   #closed = false;
   #scheduled = false;
   #timer?: ReturnType<typeof setTimeout>;
@@ -54,11 +55,6 @@ export class HostOutput {
     readonly budget = HOST_OUTPUT_BUDGET,
     readonly stallTimeout = 45_000,
   ) {
-    output.on("drain", () => {
-      this.#blocked = false;
-      clearTimeout(this.#timer);
-      this.#flush();
-    });
     output.on("error", () => {
       this.#fail("stdout write failed");
     });
@@ -164,8 +160,17 @@ export class HostOutput {
       let frame: Frame | undefined;
       while ((frame = this.#queue.shift())) {
         this.#bytes -= frame.bytes;
-        if (!this.output.write(frame.text)) {
-          this.#blocked = true;
+        const writtenFrame = frame;
+        // 写入回调确认该帧和此前的帧均已写完。只解除对应帧的背压，避免迟到回调唤醒后续帧。
+        const accepted = this.output.write(frame.text, (error) => {
+          if (error) this.#fail("stdout write failed");
+          if (this.#blocked !== writtenFrame || this.#closed) return;
+          this.#blocked = undefined;
+          clearTimeout(this.#timer);
+          this.#flush();
+        });
+        if (!accepted) {
+          this.#blocked = writtenFrame;
           this.#timer = setTimeout(() => {
             this.#fail("stdout drain timed out");
           }, this.stallTimeout);

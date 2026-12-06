@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.59.0] - 2026-12-06
+## [0.59.1] - 2026-12-06
 
 ### 新增
 
@@ -18,8 +18,15 @@
 
 ### 修复
 
+- 修复桌面端 ACP 输出停滞后，回复和工具进度不可见、对话一直显示生成中且无法停止的问题。
 - 会话重连期间仍可查看已加载的历史，关闭的异步问题不会在重连后重新出现。
 - 修复关闭上下文预览后弹窗重新打开、创建项目文件时输入框失焦，以及部分浏览器无法复制文本的问题。
+
+## [0.59.0] - 2026-12-06
+
+### 发布说明
+
+- 此版本因桌面聊天的输出和停止问题取消发布，相关更新已合并至 `0.59.1`。
 
 ## [0.58.1] - 2026-12-04
 
@@ -1242,7 +1249,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.59.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.59.1...HEAD
+[0.59.1]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...v0.59.1
 [0.59.0]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...v0.59.0
 [0.58.1]: https://github.com/BryanHoo/Codexly/compare/v0.57.2...v0.58.1
 [0.58.0]: https://github.com/BryanHoo/Codexly/compare/v0.57.2...v0.58.0
