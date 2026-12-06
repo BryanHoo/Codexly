@@ -4,9 +4,22 @@
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-06
+
+### 新增
+
+- 在聊天中审批 Codex 提交的计划，可确认实施或要求修改，并在右栏「上下文」中暂停、恢复或清除 Codex 目标。
+- 从侧栏任务菜单和任务看板复制 Agent 原生会话 ID，便于查找对应的会话历史。
+- 查看 CodeFree O 委派结果，识别更多智能体的子代理委派。
+
+### 改进
+
+- 改进 ACP 命令补全与中文提示，并在安装或更新 Agent 失败时显示失败阶段和已知原因。
+
 ### 修复
 
-- Web 和桌面的任务菜单与看板可复制 Agent 原生会话 ID，用于查找对应的会话历史。
+- 会话重连期间仍可查看已加载的历史，关闭的异步问题不会在重连后重新出现。
+- 修复关闭上下文预览后弹窗重新打开、创建项目文件时输入框失焦，以及部分浏览器无法复制文本的问题。
 
 ## [0.58.1] - 2026-12-04
 
@@ -1229,7 +1242,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.59.0...HEAD
+[0.59.0]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...v0.59.0
 [0.58.1]: https://github.com/BryanHoo/Codexly/compare/v0.57.2...v0.58.1
 [0.58.0]: https://github.com/BryanHoo/Codexly/compare/v0.57.2...v0.58.0
 [0.57.2]: https://github.com/BryanHoo/Codexly/compare/v0.56.2...v0.57.2

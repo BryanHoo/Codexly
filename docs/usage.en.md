@@ -12,6 +12,8 @@ Pin, archive, restore, or permanently delete tasks. Permanent deletion also remo
 
 The task sidebar shows history for enabled agents. In the project or timeline view, use the agent filter to select an agent, then choose **Show more** to load the next page of matching tasks. When you enable CodeFree O, Codexly imports discoverable native sessions from the host computer in the background. Open them from their project's task list.
 
+To look up an agent's native session, open **More actions → Copy Agent session ID** on a sidebar task or click the **ID** on its task board card. You can copy the ID once the task has established a session.
+
 In the archive list, choose all archived tasks, tasks last updated more than 1, 3, 6, or 12 months ago, or tasks updated before a custom date. The cutoff uses midnight in your device's local calendar and excludes the cutoff date itself; the confirmation shows the exact date. Cleanup covers all archived tasks regardless of the current search. Check the scope and export conversations as needed before permanent deletion.
 
 Open a sidebar task's **More actions → Export conversation** to save JSON with task information, all historical turns, messages, execution items, and attachment metadata. Earlier history is fetched automatically. Web and mobile browsers download to the current device; the desktop app opens a native save dialog. Attachment binaries are excluded, and exports are limited to 64 MiB. Running tasks include content available while reading; the file is intended for inspection and processing and cannot be imported to restore a conversation.
@@ -41,6 +43,8 @@ Check session context usage beneath the composer. Signed-in agents that support 
 Follow streaming replies, turn generation status and live output rate, commands, tools, plans, and file changes. Respond to approvals and interactive questions above the composer, or queue follow-ups persistently (reorder, withdraw for editing, or cancel before execution). Live steering is disabled by default and only enabled when an adapter explicitly advertises a safe steering extension.
 
 Approvals, questionnaires, and authentication prompts appear above the composer. Switch between questions, select options or enter a custom answer, then submit the current form. Asynchronous questions may leave the task running; answering or closing one affects only that question. Questions from completed turns move into the expandable execution history.
+
+When Codex requests plan approval, review the plan in the **Plan approval** card above the composer and choose one of the approval actions. When Codex reports a session goal, open **Context** in the right inspector to see the goal and any available actions to pause, resume, or clear it.
 
 **Fork a task**: use the fork action on any completed, non-background assistant reply to branch a new task from that point (uses native ACP `session/fork` when supported, or falls back to continuation context).
 

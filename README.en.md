@@ -53,7 +53,7 @@ Relative links in file previews open from the current file's directory, making p
 
 ## Quick start
 
-**0.58.1** lets you preview images, text files, and PDFs in drafts on Web and Desktop and keep editing while a past session reconnects. [0.58.1 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.58.1)
+**0.59.0** lets you approve Codex plans and copy Agent session IDs from the sidebar task menu or task board on Web and Desktop. [0.59.0 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.59.0)
 
 ### Desktop
 
