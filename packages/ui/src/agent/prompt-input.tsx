@@ -1,8 +1,8 @@
+import { useStableCallback } from "../core/use-stable-callback.js";
 import { useRevealSplitComposer } from "../core/split-composer.js";
 import { usePromptInputDrop, type NativeAttachmentDrop } from "./prompt-input-drop.js";
 import { InputGroup } from "../core/input-group.js";
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -126,146 +126,131 @@ export function PromptInput({
   filesRef.current = files;
   controlledRef.current = attachments !== undefined;
 
-  const updateFiles = useCallback(
-    (update: (current: readonly PromptInputAttachment[]) => readonly PromptInputAttachment[]) => {
-      if (attachments !== undefined) {
-        const next = update(filesRef.current);
-        filesRef.current = next;
-        onAttachmentsChange?.(next);
-        return;
+  const updateFiles = (
+    update: (current: readonly PromptInputAttachment[]) => readonly PromptInputAttachment[],
+  ) => {
+    if (attachments !== undefined) {
+      const next = update(filesRef.current);
+      filesRef.current = next;
+      onAttachmentsChange?.(next);
+      return;
+    }
+    setInternalFiles((current) => [...update(current)]);
+  };
+
+  const addFiles = (
+    incoming: readonly (File | PromptInputAttachment)[],
+    allowGeneratedText = false,
+  ) => {
+    updateFiles((current) => {
+      if (disabled) {
+        return current;
       }
-      setInternalFiles((current) => [...update(current)]);
-    },
-    [attachments, onAttachmentsChange],
-  );
+      const accepted: PromptInputAttachment[] = [];
+      let imageCount = current.filter((file) => file.kind === "image").length;
+      let imageBytes = current.reduce(
+        (total, file) => total + (file.kind === "image" ? file.size : 0),
+        0,
+      );
+      let fileBytes = current.reduce(
+        (total, file) => total + (file.kind === "image" ? 0 : file.size),
+        0,
+      );
 
-  const addFiles = useCallback(
-    (incoming: readonly (File | PromptInputAttachment)[], allowGeneratedText = false) => {
-      updateFiles((current) => {
-        if (disabled) {
-          return current;
+      // 逐个校验后再占用容量，避免一个非法文件挤掉后续合法文件。
+      for (const candidate of incoming) {
+        const native = "source" in candidate ? candidate : undefined;
+        if (native !== undefined && current.some((item) => item.id === native.id)) continue;
+        const file =
+          native === undefined
+            ? (candidate as File)
+            : { name: native.name, type: native.mediaType, size: native.size };
+        const kind =
+          native?.kind ??
+          (allowGeneratedText ? "text" : acceptsFile(file, imageAccept) ? "image" : "file");
+        /* 原生导入与浏览器文件共用同一容量和类型校验。 */
+        const acceptedByType =
+          kind === "text" ||
+          (kind === "image" ? acceptsFile(file, imageAccept) : acceptsFile(file, fileAccept));
+        if (!acceptedByType) {
+          onError?.({
+            code: "invalid_file_type",
+            message: t("agentComponents.invalidFileType", { name: file.name }),
+          });
+          continue;
         }
-        const accepted: PromptInputAttachment[] = [];
-        let imageCount = current.filter((file) => file.kind === "image").length;
-        let imageBytes = current.reduce(
-          (total, file) => total + (file.kind === "image" ? file.size : 0),
-          0,
-        );
-        let fileBytes = current.reduce(
-          (total, file) => total + (file.kind === "image" ? 0 : file.size),
-          0,
-        );
-
-        // 逐个校验后再占用容量，避免一个非法文件挤掉后续合法文件。
-        for (const candidate of incoming) {
-          const native = "source" in candidate ? candidate : undefined;
-          if (native !== undefined && current.some((item) => item.id === native.id)) continue;
-          const file =
-            native === undefined
-              ? (candidate as File)
-              : { name: native.name, type: native.mediaType, size: native.size };
-          const kind =
-            native?.kind ??
-            (allowGeneratedText ? "text" : acceptsFile(file, imageAccept) ? "image" : "file");
-          /* 原生导入与浏览器文件共用同一容量和类型校验。 */
-          const acceptedByType =
-            kind === "text" ||
-            (kind === "image" ? acceptsFile(file, imageAccept) : acceptsFile(file, fileAccept));
-          if (!acceptedByType) {
-            onError?.({
-              code: "invalid_file_type",
-              message: t("agentComponents.invalidFileType", { name: file.name }),
-            });
-            continue;
-          }
-          if (kind !== "image" && file.size > (kind === "text" ? maxTextSize : maxFileSize)) {
-            onError?.({
-              code: "file_too_large",
-              message: t("agentComponents.fileTooLarge", { name: file.name }),
-            });
-            continue;
-          }
-          if (kind === "image" && file.size > maxImageSize) {
-            onError?.({
-              code: "file_too_large",
-              message: t("agentComponents.fileTooLarge", { name: file.name }),
-            });
-            continue;
-          }
-          if (kind === "image" && imageCount >= maxImages) {
-            onError?.({
-              code: "too_many_images",
-              message: t("agentComponents.tooManyImages", { count: maxImages }),
-            });
-            continue;
-          }
-          if (kind === "image" && imageBytes + file.size > maxImageTotalSize) {
-            onError?.({
-              code: "total_size_exceeded",
-              message: t("agentComponents.totalImageSizeExceeded"),
-            });
-            continue;
-          }
-          if (kind !== "image" && fileBytes + file.size > maxFileTotalSize) {
-            onError?.({
-              code: "total_size_exceeded",
-              message: t("agentComponents.totalAttachmentSizeExceeded"),
-            });
-            continue;
-          }
-          accepted.push(
-            native ?? {
-              ...(kind === "image" ? { detail: "auto" as const } : {}),
-              file: candidate as File,
-              id: createUuid(),
-              kind,
-              mediaType: file.type,
-              name: file.name,
-              previewUrl: URL.createObjectURL(candidate as File),
-              size: file.size,
-              source: "browser",
-            },
-          );
-          if (kind === "image") {
-            imageCount += 1;
-            imageBytes += file.size;
-          } else {
-            fileBytes += file.size;
-          }
-          if (!multiple) {
-            break;
-          }
+        if (kind !== "image" && file.size > (kind === "text" ? maxTextSize : maxFileSize)) {
+          onError?.({
+            code: "file_too_large",
+            message: t("agentComponents.fileTooLarge", { name: file.name }),
+          });
+          continue;
         }
-        return [...current, ...accepted];
-      });
-    },
-    [
-      disabled,
-      fileAccept,
-      imageAccept,
-      maxFileSize,
-      maxTextSize,
-      maxFileTotalSize,
-      maxImageSize,
-      maxImages,
-      maxImageTotalSize,
-      multiple,
-      onError,
-      t,
-      updateFiles,
-    ],
-  );
+        if (kind === "image" && file.size > maxImageSize) {
+          onError?.({
+            code: "file_too_large",
+            message: t("agentComponents.fileTooLarge", { name: file.name }),
+          });
+          continue;
+        }
+        if (kind === "image" && imageCount >= maxImages) {
+          onError?.({
+            code: "too_many_images",
+            message: t("agentComponents.tooManyImages", { count: maxImages }),
+          });
+          continue;
+        }
+        if (kind === "image" && imageBytes + file.size > maxImageTotalSize) {
+          onError?.({
+            code: "total_size_exceeded",
+            message: t("agentComponents.totalImageSizeExceeded"),
+          });
+          continue;
+        }
+        if (kind !== "image" && fileBytes + file.size > maxFileTotalSize) {
+          onError?.({
+            code: "total_size_exceeded",
+            message: t("agentComponents.totalAttachmentSizeExceeded"),
+          });
+          continue;
+        }
+        accepted.push(
+          native ?? {
+            ...(kind === "image" ? { detail: "auto" as const } : {}),
+            file: candidate as File,
+            id: createUuid(),
+            kind,
+            mediaType: file.type,
+            name: file.name,
+            previewUrl: URL.createObjectURL(candidate as File),
+            size: file.size,
+            source: "browser",
+          },
+        );
+        if (kind === "image") {
+          imageCount += 1;
+          imageBytes += file.size;
+        } else {
+          fileBytes += file.size;
+        }
+        if (!multiple) {
+          break;
+        }
+      }
+      return [...current, ...accepted];
+    });
+  };
 
-  const clear = useCallback(() => {
+  const clear = useStableCallback(() => {
     updateFiles((current) => {
       current.forEach(revokePreview);
       return [];
     });
-  }, [updateFiles]);
+  });
 
-  const openFilePicker = useCallback((kind: PromptInputAttachmentKind) => {
+  const openFilePicker = useStableCallback((kind: PromptInputAttachmentKind) => {
     (kind === "image" ? imageInputRef : fileInputRef).current?.click();
-  }, []);
+  });
 
   useLayoutEffect(() => {
     if (previousResetKeyRef.current === resetKey) {
@@ -278,18 +263,15 @@ export function PromptInput({
     }
   }, [attachments, clear, resetKey]);
 
-  const remove = useCallback(
-    (id: string) => {
-      updateFiles((current) => {
-        const removed = current.find((file) => file.id === id);
-        if (removed !== undefined) {
-          revokePreview(removed);
-        }
-        return current.filter((file) => file.id !== id);
-      });
-    },
-    [updateFiles],
-  );
+  const remove = useStableCallback((id: string) => {
+    updateFiles((current) => {
+      const removed = current.find((file) => file.id === id);
+      if (removed !== undefined) {
+        revokePreview(removed);
+      }
+      return current.filter((file) => file.id !== id);
+    });
+  });
 
   useEffect(
     () => () => {

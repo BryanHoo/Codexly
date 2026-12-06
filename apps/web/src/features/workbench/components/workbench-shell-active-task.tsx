@@ -1,3 +1,4 @@
+import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { MessageEditProvider } from "@codexly/ui/core/message-edit";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
 import { PendingRequestDock } from "./pending-request-dock.js";
@@ -18,7 +19,7 @@ import type {
   ProjectRoot,
 } from "@codexly/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { memo, useCallback, useEffect, useState, type RefObject } from "react";
+import { memo, useEffect, useState, type RefObject } from "react";
 
 import type { MessageFileReference } from "../../../shared/components/agent/message.js";
 import {
@@ -182,13 +183,11 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
     onTaskStarted(response.task);
   };
 
-  const selectFollowup = useCallback(
-    (prompt: string) => composerRef.current?.insertFollowup(prompt),
-    [composerRef],
+  const selectFollowup = useStableCallback((prompt: string) =>
+    composerRef.current?.insertFollowup(prompt),
   );
-  const editMessage = useCallback(
-    (message: EditableUserMessage) => composerRef.current?.editMessage(message),
-    [composerRef],
+  const editMessage = useStableCallback((message: EditableUserMessage) =>
+    composerRef.current?.editMessage(message),
   );
   return (
     <MessageEditProvider onEdit={editMessage}>

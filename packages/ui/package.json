@@ -23,6 +23,7 @@
     },
     "./agent/streaming-markdown.css": "./src/agent/streaming-markdown.css",
     "./core/observe-resize": "./src/core/observe-resize.ts",
+    "./core/use-stable-callback": "./src/core/use-stable-callback.ts",
     "./core/*": {
       "types": "./src/core/*.tsx",
       "default": "./src/core/*.tsx"

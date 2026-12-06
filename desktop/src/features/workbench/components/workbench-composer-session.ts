@@ -1,3 +1,4 @@
+import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { resolvePromptCommandTrigger, type PromptCommandTrigger } from "@codexly/frontend-core/prompt-trigger";
 import { usePromptSuggestions } from "@codexly/ui/core/saved-prompts-store";
 import type {
@@ -9,7 +10,7 @@ import type {
   ProjectGitStatus,
   ProjectFileSearchEntry,
 } from "@/protocol/index.js";
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
 import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
@@ -236,92 +237,77 @@ export function useComposerSession({
     (!commandMenuOpen && !fileMenuOpen) || menuItemCount === 0
       ? undefined
       : `${commandMenuId}-item-${String(activeCommandIndex)}`;
-  const handleAttachmentsChange = useCallback(
-    (files: readonly PromptInputAttachment[]) => {
-      setAttachments(files);
-      composerDraftBinding.update((current) => ({
-        ...current,
-        attachments: files,
-      }));
-    },
-    [composerDraftBinding],
-  );
-  const closeCommandMenu = useCallback(() => {
+  const handleAttachmentsChange = (files: readonly PromptInputAttachment[]) => {
+    setAttachments(files);
+    composerDraftBinding.update((current) => ({
+      ...current,
+      attachments: files,
+    }));
+  };
+  const closeCommandMenu = () => {
     setCommandMenuOpen(false);
     setCommandQuery("");
     setCommandSlashCommand(undefined);
     setReviewMenuMode(null);
-  }, []);
-  const closeFileMenu = useCallback(() => {
+  };
+  const closeFileMenu = () => {
     setFileMenuOpen(false);
     setFileMention(undefined);
     setFileQuery("");
-  }, []);
-  const replacePromptContent = useCallback(
-    (nextContent: PromptSkillContent, cursorOffset?: number) => {
-      setPromptContent(nextContent);
-      composerDraftBinding.update((current) => ({
-        ...current,
-        content: nextContent,
-      }));
-      // 程序化命令直接同步编辑 DOM，避免受控回写破坏 IME 组合缓冲。
-      skillEditorRef.current?.replace(nextContent, cursorOffset);
-    },
-    [composerDraftBinding],
-  );
-  const navigatePromptHistory = useCallback(
-    (direction: PromptHistoryDirection) => {
-      const nextIndex = resolvePromptHistoryIndex(
-        promptHistoryIndex,
-        direction,
-        promptHistoryEntries.length,
-      );
-      if (nextIndex === null && promptHistoryIndex === null) {
-        return false;
-      }
-      if (promptHistoryIndex === null) {
-        // 首次进入历史时保留未提交草稿，向下越过最新记录时原样恢复。
-        promptHistoryDraftRef.current = skillEditorRef.current?.getContent() ?? promptContent;
-      }
-      const nextContent =
-        nextIndex === null ? promptHistoryDraftRef.current : promptHistoryEntries[nextIndex];
-      if (nextContent === undefined) {
-        return false;
-      }
-      setPromptHistoryIndex(nextIndex);
-      replacePromptContent(nextContent, serializePromptSkillContent(nextContent).length);
-      return true;
-    },
-    [promptContent, promptHistoryEntries, promptHistoryIndex, replacePromptContent],
-  );
-  const selectFileReference = useCallback(
-    (file: ProjectFileSearchEntry) => {
-      if (fileMention === undefined) {
-        return;
-      }
-      const currentContent = skillEditorRef.current?.getContent() ?? promptContent;
-      const nextContent = insertPromptFileReference(currentContent, fileMention, file);
-      const cursorPosition = fileMention.start + fileReferencePlainText(file).length;
-      replacePromptContent(nextContent, cursorPosition);
-      closeFileMenu();
-      skillEditorRef.current?.focus(cursorPosition);
-    },
-    [closeFileMenu, fileMention, promptContent, replacePromptContent],
-  );
-  const referenceProjectPath = useCallback(
-    (file: ProjectFileSearchEntry) => {
-      const currentContent = skillEditorRef.current?.getContent() ?? promptContent;
-      const nextContent = appendPromptFileReference(currentContent, file);
-      const cursorPosition = serializePromptSkillContent(nextContent).length;
-      closeCommandMenu();
-      closeFileMenu();
-      setPromptHistoryIndex(null);
-      replacePromptContent(nextContent, cursorPosition);
-      skillEditorRef.current?.focus(cursorPosition);
-    },
-    [closeCommandMenu, closeFileMenu, promptContent, replacePromptContent],
-  );
-  const selectActiveFileReference = useCallback(() => {
+  };
+  const replacePromptContent = (nextContent: PromptSkillContent, cursorOffset?: number) => {
+    setPromptContent(nextContent);
+    composerDraftBinding.update((current) => ({
+      ...current,
+      content: nextContent,
+    }));
+    // 程序化命令直接同步编辑 DOM，避免受控回写破坏 IME 组合缓冲。
+    skillEditorRef.current?.replace(nextContent, cursorOffset);
+  };
+  const navigatePromptHistory = (direction: PromptHistoryDirection) => {
+    const nextIndex = resolvePromptHistoryIndex(
+      promptHistoryIndex,
+      direction,
+      promptHistoryEntries.length,
+    );
+    if (nextIndex === null && promptHistoryIndex === null) {
+      return false;
+    }
+    if (promptHistoryIndex === null) {
+      // 首次进入历史时保留未提交草稿，向下越过最新记录时原样恢复。
+      promptHistoryDraftRef.current = skillEditorRef.current?.getContent() ?? promptContent;
+    }
+    const nextContent =
+      nextIndex === null ? promptHistoryDraftRef.current : promptHistoryEntries[nextIndex];
+    if (nextContent === undefined) {
+      return false;
+    }
+    setPromptHistoryIndex(nextIndex);
+    replacePromptContent(nextContent, serializePromptSkillContent(nextContent).length);
+    return true;
+  };
+  const selectFileReference = (file: ProjectFileSearchEntry) => {
+    if (fileMention === undefined) {
+      return;
+    }
+    const currentContent = skillEditorRef.current?.getContent() ?? promptContent;
+    const nextContent = insertPromptFileReference(currentContent, fileMention, file);
+    const cursorPosition = fileMention.start + fileReferencePlainText(file).length;
+    replacePromptContent(nextContent, cursorPosition);
+    closeFileMenu();
+    skillEditorRef.current?.focus(cursorPosition);
+  };
+  const referenceProjectPath = (file: ProjectFileSearchEntry) => {
+    const currentContent = skillEditorRef.current?.getContent() ?? promptContent;
+    const nextContent = appendPromptFileReference(currentContent, file);
+    const cursorPosition = serializePromptSkillContent(nextContent).length;
+    closeCommandMenu();
+    closeFileMenu();
+    setPromptHistoryIndex(null);
+    replacePromptContent(nextContent, cursorPosition);
+    skillEditorRef.current?.focus(cursorPosition);
+  };
+  const selectActiveFileReference = () => {
     if (!fileMenuOpen) {
       return false;
     }
@@ -330,49 +316,46 @@ export function useComposerSession({
       selectFileReference(file);
     }
     return true;
-  }, [activeCommandIndex, fileMenuOpen, fileSearchResults, selectFileReference]);
-  const handlePromptChange = useCallback(
-    (nextContent: PromptSkillContent, serializedText: string, cursorOffset: number) => {
-      setPromptContent(nextContent);
-      setPromptHistoryIndex(null);
-      composerDraftBinding.update((current) => ({
-        ...current,
-        content: nextContent,
-      }));
-      const nextFileMention = resolvePromptFileMention(serializedText, cursorOffset);
-      if (
-        projectToolsEnabled &&
-        nextFileMention !== null &&
-        isPromptTextRange(nextContent, nextFileMention)
-      ) {
-        setActiveCommandIndex(0);
-        setCommandMenuOpen(false);
-        setCommandQuery("");
-        setCommandSlashCommand(undefined);
-        setReviewMenuMode(null);
-        setFileMenuOpen(true);
-        setFileMention(nextFileMention);
-        setFileQuery(nextFileMention.query);
-        return;
-      }
-      closeFileMenu();
-      const slashCommand = resolvePromptCommandTrigger(serializedText, cursorOffset, acp?.availableCommands);
-      if (slashCommand === null || !isPromptTextRange(nextContent, slashCommand)) {
-        setCommandMenuOpen(false);
-        setReviewMenuMode(null);
-        setCommandQuery("");
-        setCommandSlashCommand(undefined);
-        return;
-      }
-      // `/` 展示全部命令，`#` 仅展示标题匹配的常用提示词；共用解析器保证两端行为一致。
+  };
+  const handlePromptChange = (nextContent: PromptSkillContent, serializedText: string, cursorOffset: number) => {
+    setPromptContent(nextContent);
+    setPromptHistoryIndex(null);
+    composerDraftBinding.update((current) => ({
+      ...current,
+      content: nextContent,
+    }));
+    const nextFileMention = resolvePromptFileMention(serializedText, cursorOffset);
+    if (
+      projectToolsEnabled &&
+      nextFileMention !== null &&
+      isPromptTextRange(nextContent, nextFileMention)
+    ) {
       setActiveCommandIndex(0);
-      setCommandMenuOpen(true);
+      setCommandMenuOpen(false);
+      setCommandQuery("");
+      setCommandSlashCommand(undefined);
       setReviewMenuMode(null);
-      setCommandQuery(slashCommand.query);
-      setCommandSlashCommand(slashCommand);
-    },
-    [acp?.availableCommands, closeFileMenu, composerDraftBinding, projectToolsEnabled],
-  );
+      setFileMenuOpen(true);
+      setFileMention(nextFileMention);
+      setFileQuery(nextFileMention.query);
+      return;
+    }
+    closeFileMenu();
+    const slashCommand = resolvePromptCommandTrigger(serializedText, cursorOffset, acp?.availableCommands);
+    if (slashCommand === null || !isPromptTextRange(nextContent, slashCommand)) {
+      setCommandMenuOpen(false);
+      setReviewMenuMode(null);
+      setCommandQuery("");
+      setCommandSlashCommand(undefined);
+      return;
+    }
+    // `/` 展示全部命令，`#` 仅展示标题匹配的常用提示词；共用解析器保证两端行为一致。
+    setActiveCommandIndex(0);
+    setCommandMenuOpen(true);
+    setReviewMenuMode(null);
+    setCommandQuery(slashCommand.query);
+    setCommandSlashCommand(slashCommand);
+  };
   const { clearComposerInput, restoreComposerInput } = useComposerInputReset({
     binding: composerDraftBinding, handleAttachmentsChange,
     historyDraftRef: promptHistoryDraftRef,
@@ -435,8 +418,8 @@ export function useComposerSession({
     canSubmit,
     clearComposerInput,
     restoreComposerInput,
-    closeCommandMenu,
-    closeFileMenu,
+    closeCommandMenu: useStableCallback(closeCommandMenu),
+    closeFileMenu: useStableCallback(closeFileMenu),
     commandMenuId,
     commandMenuOpen,
     commandSlashCommand,
@@ -455,12 +438,12 @@ export function useComposerSession({
     fileSearchPending: fileSearch.isPending,
     fileSearchResults,
     handleAttachmentsChange,
-    handlePromptChange,
+    handlePromptChange: useStableCallback(handlePromptChange),
     isSubmitting,
     isCurrentSubmissionTarget,
     menuItemCount,
     mutationError,
-    navigatePromptHistory,
+    navigatePromptHistory: useStableCallback(navigatePromptHistory),
     pendingTask,
     composerMode,
     promptContent,
@@ -472,7 +455,7 @@ export function useComposerSession({
     selectedModel,
     selectedReasoningEffort,
     selectActiveFileReference,
-    selectFileReference,
+    selectFileReference: useStableCallback(selectFileReference),
     setActiveCommandIndex,
     setAttachmentPickerKind,
     setAttachments,

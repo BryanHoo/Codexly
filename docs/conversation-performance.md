@@ -30,6 +30,10 @@ Conversation rows stay in the DOM and use browser content visibility instead of 
 
 共享列表复用已提交且位置、键、行显示状态均一致的元素。尾部追加只重建新增和显示状态变化的行，前插历史会按新位置重算回合编号。分页状态、页脚通知、发送信号与导航宽度更新复用已有行，正文增量由目标 Item Store 发布。阅读锚点在回合节点增删或换序后更新索引，滚动捕获对索引做二分定位。行元素复用和索引只覆盖当前会话，活跃正文与订阅的驻留规模取决于实际挂载内容。
 
+长驻聊天视图和输入框在向子组件、Context 或 Effect 暴露需要稳定引用的事件回调时，使用共享 [`useStableCallback`](../packages/ui/src/core/use-stable-callback.ts)。对外函数只持有一个 ref，提交时替换实现，避免 V8 的共享闭包作用域把旧渲染串联起来。渲染期间调用的函数应从模块级工厂按需创建，只捕获所需输入。发送与失败恢复使用发起操作时的草稿绑定，跨过 `await` 后仍指向原会话。
+
+Long-lived chat views and composers use the shared [`useStableCallback`](../packages/ui/src/core/use-stable-callback.ts) for event handlers that need stable identity across child, context, or Effect boundaries. The wrapper holds a single ref and replaces its implementation at commit, avoiding V8 closure chains that retain old renders. Functions called during render come from module-level factories that capture only their inputs. Submission and failure recovery keep the draft binding from the start of the operation across `await`.
+
 容量目标由根 `tests/performance-budgets.json` 的 `activeConversation` 统一描述，作为验收输入规模，**不是产品硬限制，也不是已证明的设备内存容量**：
 
 | 场景       | 目标规模                                 | 验证范围                                                                                                                                     |
