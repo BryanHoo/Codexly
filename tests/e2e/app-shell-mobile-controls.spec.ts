@@ -24,6 +24,7 @@ test("keeps mobile split submit accessible and sidebar actions compact @cross-br
 });
 
 test("anchors approval and sandbox menus to mobile triggers @cross-browser", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/p/codexly/t/task-1");
   await page.getByRole("button", { name: "更多配置", exact: true }).tap();
   const config = page.getByRole("dialog", { name: "输入配置", exact: true });

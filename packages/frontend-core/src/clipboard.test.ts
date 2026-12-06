@@ -1,7 +1,25 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { writeClipboardText } from "./clipboard.js";
+import { writeClipboardText, writeDeferredClipboardText } from "./clipboard.js";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("在文本就绪前发起剪贴板写入，并以纯文本交付异步结果", async () => {
+  const { promise, resolve } = Promise.withResolvers<string>();
+  const ClipboardItem = vi.fn(function (data: Record<string, Promise<string>>) {
+    return { data };
+  });
+  const write = vi.fn(async (items: { data: Record<string, Promise<string>> }[]) => {
+    expect(await items[0]?.data["text/plain"]).toBe("会话 ID");
+  });
+  vi.stubGlobal("ClipboardItem", ClipboardItem);
+  vi.stubGlobal("navigator", { clipboard: { write } });
+
+  const copied = writeDeferredClipboardText(promise);
+  expect(write).toHaveBeenCalledOnce();
+  expect(ClipboardItem).toHaveBeenCalledExactlyOnceWith({ "text/plain": promise });
+  resolve("会话 ID");
+  await expect(copied).resolves.toBeUndefined();
+});
 
 function setupSelectionCopy(result = true) {
   const textarea = {

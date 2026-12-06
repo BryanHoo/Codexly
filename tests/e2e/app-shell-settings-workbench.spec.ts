@@ -302,8 +302,9 @@ for (const width of [390, 1280]) {
       await activateAt(0.9);
       await expect(tasks).toHaveCount(7);
       await expect(showMore).toBeEnabled();
-      await expect(collapse).toHaveCSS("justify-content", "flex-start");
-      await expect(showMore).toHaveCSS("justify-content", "flex-end");
+      // 新版 Chromium 将 Flex 对齐方向序列化为 flow-start / flow-end。
+      await expect(collapse).toHaveCSS("justify-content", /^(?:flex-|flow-)?start$/u);
+      await expect(showMore).toHaveCSS("justify-content", /^(?:flex-|flow-)?end$/u);
       await expect(collapse).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(collapse).toHaveCSS("height", "24px");
       await expect(showMore).toHaveCSS("height", "24px");

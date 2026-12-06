@@ -18,12 +18,13 @@ test("自动保存期间保持内容位置、滚动和组件节点稳定", async
   const control = region.getByRole("combobox", { name: "审批", exact: true });
   await expect(control).toBeVisible();
   const node = await panel.elementHandle();
+  await control.click();
+  await page.getByRole("option", { name: /^(never|从不)$/iu }).click();
+  // 点击下拉控件可能先滚动面板。记录失焦保存开始前的实际位置。
   const before = await panel.boundingBox();
   const scrollBefore = await scroll.evaluate((element) => element.scrollTop);
   try {
-    await control.click();
-    await page.getByRole("option", { name: /^(never|从不)$/iu }).click();
-    await panel.getByRole("heading").click();
+    await region.getByRole("heading", { name: "Codex", exact: true }).click();
     await expect(
       page.locator('[data-slot="toast"]').filter({ hasText: "正在保存…" }),
     ).toBeVisible();

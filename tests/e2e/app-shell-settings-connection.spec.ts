@@ -323,7 +323,7 @@ test("edits global defaults on a page without overriding task settings", async (
   await expect(page).toHaveURL(workbenchUrl);
   await expect(dialog.getByRole("button", { name: "常规" })).toHaveCSS(
     "justify-content",
-    "flex-start",
+    /^(?:flex-|flow-)?start$/u,
   );
 
   await dialog.getByRole("button", { name: "常规" }).click();

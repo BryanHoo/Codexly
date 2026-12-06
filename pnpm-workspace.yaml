@@ -25,7 +25,7 @@ catalog:
   "@fastify/websocket": 11.3.0
   "@headless-tree/core": 1.7.0
   "@headless-tree/react": 1.7.0
-  "@playwright/test": 1.62.1
+  "@playwright/test": 1.65.2
   "@sinclair/typebox": 0.34.52
   "@streamdown/mermaid": 1.0.2
   "@tailwindcss/vite": 4.3.3

@@ -97,7 +97,8 @@ function InspectorSourceContent({ source }: Readonly<{ source: InspectorSource }
     <>
       <span className="inspector-source-icon text-muted-foreground">{icon}</span>
       <div className="min-w-0">
-        <TooltipLabel tip={source.name}>
+        {/* 有描述的 Skill 使用整行提示，避免名称提示覆盖描述。 */}
+        <TooltipLabel tip={source.tooltip === undefined ? source.name : undefined}>
           <p className="truncate text-label font-medium text-foreground">{source.name}</p>
         </TooltipLabel>
         <p className="truncate text-caption text-muted-foreground">{source.detail}</p>
