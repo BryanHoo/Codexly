@@ -44,7 +44,7 @@ interface Frame {
 export class HostOutput {
   readonly #queue: Frame[] = [];
   #bytes = 0;
-  #blocked?: Frame;
+  #blocked: Frame | undefined;
   #closed = false;
   #scheduled = false;
   #timer?: ReturnType<typeof setTimeout>;
