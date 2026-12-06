@@ -30,6 +30,7 @@
         "evals/*.test.ts",
         "tools/generate-acp-plan-schema.ts",
         "tools/generate-application-preferences-schema.ts",
+        "tools/replay-dev.mjs",
         "vitest.performance.config.ts",
       ],
     },

@@ -171,15 +171,30 @@ export function ContextTrigger({
 
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const previewDismissed = useRef(false);
+  const allowPreview = () => {
+    previewDismissed.current = false;
+  };
   return (
-    <HoverCard open={open} onOpenChange={setOpen} openDelay={200} closeDelay={150}>
-      <HoverCardTrigger asChild>
+    <HoverCard
+      open={open}
+      onOpenChange={(nextOpen) => {
+        // 点击或 Escape 关闭后，忽略悬停或聚焦已安排的延迟打开。
+        if (!nextOpen || !previewDismissed.current) setOpen(nextOpen);
+      }}
+      openDelay={200}
+      closeDelay={150}
+    >
+      <HoverCardTrigger asChild onFocus={allowPreview} onPointerEnter={allowPreview}>
         <Button
           {...props}
           ref={triggerRef}
           onClick={(event) => {
             onClick?.(event);
-            if (!event.defaultPrevented) setOpen((current) => !current);
+            if (!event.defaultPrevented) {
+              previewDismissed.current = open;
+              setOpen(!open);
+            }
           }}
           aria-expanded={open}
           aria-label={usage.accessibleLabel}
@@ -202,6 +217,9 @@ export function ContextTrigger({
         aria-label={usage.accessibleLabel}
         className="p-2"
         side="top"
+        onEscapeKeyDown={() => {
+          previewDismissed.current = true;
+        }}
         onPointerDownOutside={(event) => {
           // 点击触发按钮由 onClick 统一切换，避免先外部关闭再切换导致浮层重新打开。
           const target = event.detail.originalEvent.target;

@@ -34,19 +34,19 @@ export function ProjectFileCreationMenuItems({
   );
 }
 
-// 菜单与 Dialog 的关闭/打开可能交错；创建时由 Dialog 独占焦点，避免菜单抢回三点按钮。
+// 菜单卸载后再打开 Dialog，确保 WebKit 在菜单释放焦点后聚焦名称输入框。
 export function useProjectFileCreationMenuFocus() {
-  const creating = useRef(false);
+  const pendingCreation = useRef<(() => void) | null>(null);
   return {
     prepareCreation: (action: () => void) => () => {
-      creating.current = true;
-      action();
+      pendingCreation.current = action;
     },
     onCloseAutoFocus: (event: Event) => {
-      if (creating.current) {
-        event.preventDefault();
-        creating.current = false;
-      }
+      const action = pendingCreation.current;
+      if (action === null) return;
+      event.preventDefault();
+      pendingCreation.current = null;
+      action();
     },
   };
 }

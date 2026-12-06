@@ -241,15 +241,21 @@ test("uploads images and files selected from the browser device in LAN mode @cro
 
   const imageAttachment = page.getByRole("button", { name: "查看图片 visitor.png" });
   await imageAttachment.click({ button: "right" });
-  const imageDownloadPromise = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "下载文件" }).click();
-  expect((await imageDownloadPromise).suggestedFilename()).toBe("visitor.png");
+  const imageMenu = page.getByRole("menu", { name: "visitor.png 的操作" });
+  const [imageDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    imageMenu.getByRole("menuitem", { name: "下载文件" }).click(),
+  ]);
+  expect(imageDownload.suggestedFilename()).toBe("visitor.png");
 
   const fileAttachment = page.getByRole("button", { exact: true, name: "visitor.pdf" });
   await fileAttachment.click({ button: "right" });
-  const fileDownloadPromise = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "下载文件" }).click();
-  expect((await fileDownloadPromise).suggestedFilename()).toBe("visitor.pdf");
+  const fileMenu = page.getByRole("menu", { name: "visitor.pdf 的操作" });
+  const [fileDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    fileMenu.getByRole("menuitem", { name: "下载文件" }).click(),
+  ]);
+  expect(fileDownload.suggestedFilename()).toBe("visitor.pdf");
 });
 
 test("submits host attachments, approval policy, model, and reasoning effort through the real client contract", async ({

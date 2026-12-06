@@ -6,6 +6,9 @@ import {
   test,
 } from "./fixtures/app-shell.js";
 
+// 测试会读写同一个系统剪贴板，同一浏览器的这些用例需要顺序运行。
+test.describe.configure({ mode: "default" });
+
 const originalText = "# Clipboard regression\n\n**original Markdown**\n\n  keep whitespace\n";
 
 for (const clipboardMode of ["available", "unavailable"]) {
