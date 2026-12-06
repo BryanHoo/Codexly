@@ -11,6 +11,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { FileTreeActions } from "../../../shared/components/agent/file-tree.js";
 import { Button } from "../../../shared/components/core/button.js";
 import {
+  TooltipLabel,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -217,12 +218,11 @@ export const ProjectFileTreeRow = memo(function ProjectFileTreeRow({
       ) : (
         <File aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       )}
-      <span
-        className={`min-w-0 flex-1 truncate ${data.kind === "root" ? "font-medium" : ""}`}
-        title={formatDisplayPath(data.kind === "entry" ? data.path : name)}
-      >
-        {name}
-      </span>
+      <TooltipLabel tip={formatDisplayPath(data.kind === "entry" ? data.path : name)}>
+        <span className={`min-w-0 flex-1 truncate ${data.kind === "root" ? "font-medium" : ""}`}>
+          {name}
+        </span>
+      </TooltipLabel>
       {data.kind === "entry" && changeStats !== undefined ? (
         <ProjectFileTreeChangeIndicator path={data.path} stats={changeStats} />
       ) : null}

@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react";
 
@@ -13,30 +14,31 @@ function TaskBubble({
 }>) {
   const { t } = useTranslation("workbench");
   return (
-    <button
-      aria-label={t("pet.openTask", {
-        name: activity.taskName,
-        status: t(`pet.status.${activity.status}`),
-      })}
-      className="workbench-pet-bubble-button"
-      onClick={() => {
-        onTaskSelect(activity.projectId, activity.taskId);
-      }}
-      title={formatDisplayPath(activity.rootPath)}
-      type="button"
-    >
-      {activity.status === "waiting" ? (
-        <CircleAlert aria-hidden="true" className="desktop-pet-bubble-icon text-warning" />
-      ) : activity.status === "completed" ? (
-        <CircleCheck aria-hidden="true" className="desktop-pet-bubble-icon text-task-completed" />
-      ) : (
-        <LoaderCircle
-          aria-hidden="true"
-          className="desktop-pet-bubble-icon text-brand motion-safe:animate-spin"
-        />
-      )}
-      <span>{activity.taskName}</span>
-    </button>
+    <TooltipLabel tip={formatDisplayPath(activity.rootPath)}>
+      <button
+        aria-label={t("pet.openTask", {
+          name: activity.taskName,
+          status: t(`pet.status.${activity.status}`),
+        })}
+        className="workbench-pet-bubble-button"
+        onClick={() => {
+          onTaskSelect(activity.projectId, activity.taskId);
+        }}
+        type="button"
+      >
+        {activity.status === "waiting" ? (
+          <CircleAlert aria-hidden="true" className="desktop-pet-bubble-icon text-warning" />
+        ) : activity.status === "completed" ? (
+          <CircleCheck aria-hidden="true" className="desktop-pet-bubble-icon text-task-completed" />
+        ) : (
+          <LoaderCircle
+            aria-hidden="true"
+            className="desktop-pet-bubble-icon text-brand motion-safe:animate-spin"
+          />
+        )}
+        <span>{activity.taskName}</span>
+      </button>
+    </TooltipLabel>
   );
 }
 
@@ -58,7 +60,10 @@ export function WorkbenchPetBubbles({
       <ol aria-label={t("pet.activeTasks")} className="workbench-pet-bubble-list">
         {/* 保持任务活动的投影顺序，状态变化不再重排可见气泡。 */}
         {tasks.map((activity) => (
-          <li className="workbench-pet-bubble-item" key={`${activity.projectId}:${activity.taskId}`}>
+          <li
+            className="workbench-pet-bubble-item"
+            key={`${activity.projectId}:${activity.taskId}`}
+          >
             <TaskBubble activity={activity} onTaskSelect={onTaskSelect} />
           </li>
         ))}

@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import type { AgentModel, AgentTaskSettings } from "@/protocol/index.js";
 import { ChevronDown } from "lucide-react";
 
@@ -18,7 +19,10 @@ type ComposerModelSelectorProps = Readonly<{
   disabled: boolean;
   models: readonly AgentModel[];
   modelsPending: boolean;
-  onSettingsChange: (settings: AgentTaskSettings, field: keyof AgentTaskSettings) => Promise<void> | void;
+  onSettingsChange: (
+    settings: AgentTaskSettings,
+    field: keyof AgentTaskSettings,
+  ) => Promise<void> | void;
   selectedModel: AgentModel | undefined;
   selectedReasoningEffort: string | undefined;
 }>;
@@ -122,65 +126,69 @@ export function ComposerModelSelector({
 
   return (
     <>
-      {control !== "reasoning" ? <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <ComposerModelSelectorTrigger
-            accessibleLabel={t("composer.modelSelectCurrent", { model: modelLabel })}
-            disabled={selectorDisabled}
-            label={modelLabel}
-            slot="composer-model-selector"
-          />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          aria-label={t("composer.modelSelect")}
-          className="w-40 max-w-[calc(100vw-1rem)]"
-          side="top"
-        >
-          <DropdownMenuRadioGroup
-            onValueChange={selectModel}
-            {...(selectedModel === undefined ? {} : { value: selectedModel.id })}
+      {control !== "reasoning" ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <ComposerModelSelectorTrigger
+              accessibleLabel={t("composer.modelSelectCurrent", { model: modelLabel })}
+              disabled={selectorDisabled}
+              label={modelLabel}
+              slot="composer-model-selector"
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            aria-label={t("composer.modelSelect")}
+            className="w-40 max-w-[calc(100vw-1rem)]"
+            side="top"
           >
-            {models.map((model) => (
-              <DropdownMenuRadioItem indicator="check" key={model.id} value={model.id}>
-                <span className="min-w-0 truncate" title={model.displayName}>
-                  {model.displayName}
-                </span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu> : null}
+            <DropdownMenuRadioGroup
+              onValueChange={selectModel}
+              {...(selectedModel === undefined ? {} : { value: selectedModel.id })}
+            >
+              {models.map((model) => (
+                <DropdownMenuRadioItem indicator="check" key={model.id} value={model.id}>
+                  <TooltipLabel tip={model.displayName}>
+                    <span className="min-w-0 truncate">{model.displayName}</span>
+                  </TooltipLabel>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       {/* 未声明推理能力时不显示空菜单，模型仍可正常发送。 */}
-      {control !== "model" && selectedModel?.supportedReasoningEfforts.length ? <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <ComposerModelSelectorTrigger
-            accessibleLabel={t("composer.reasonEffortSelectCurrent", { effort: effortLabel })}
-            disabled={selectorDisabled || selectedReasoningEffort === undefined}
-            label={effortLabel}
-            slot="composer-reasoning-selector"
-          />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          aria-label={t("composer.reasonEffortSelect")}
-          className="w-28 min-w-0 max-w-[calc(100vw-1rem)]"
-          side="top"
-        >
-          <DropdownMenuRadioGroup
-            onValueChange={selectReasoningEffort}
-            {...(selectedReasoningEffort === undefined ? {} : { value: selectedReasoningEffort })}
+      {control !== "model" && selectedModel?.supportedReasoningEfforts.length ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <ComposerModelSelectorTrigger
+              accessibleLabel={t("composer.reasonEffortSelectCurrent", { effort: effortLabel })}
+              disabled={selectorDisabled || selectedReasoningEffort === undefined}
+              label={effortLabel}
+              slot="composer-reasoning-selector"
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            aria-label={t("composer.reasonEffortSelect")}
+            className="w-28 min-w-0 max-w-[calc(100vw-1rem)]"
+            side="top"
           >
-            {selectedModel.supportedReasoningEfforts.map((option) => (
-              <DropdownMenuRadioItem indicator="check" key={option.id} value={option.id}>
-                <span className="min-w-0 truncate">
-                  {t(`settings:effort.${option.id}`, { defaultValue: option.id })}
-                </span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu> : null}
+            <DropdownMenuRadioGroup
+              onValueChange={selectReasoningEffort}
+              {...(selectedReasoningEffort === undefined ? {} : { value: selectedReasoningEffort })}
+            >
+              {selectedModel.supportedReasoningEfforts.map((option) => (
+                <DropdownMenuRadioItem indicator="check" key={option.id} value={option.id}>
+                  <span className="min-w-0 truncate">
+                    {t(`settings:effort.${option.id}`, { defaultValue: option.id })}
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </>
   );
 }

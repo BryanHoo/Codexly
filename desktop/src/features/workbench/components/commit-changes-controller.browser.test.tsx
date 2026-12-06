@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import type { CommitProjectChangesResponse, ProjectGitStatus } from "@/protocol/index.js";
 import { nativeClient } from "../../projects/project-queries.js";
 import { i18n } from "../../../i18n/i18n.js";
@@ -57,7 +57,7 @@ it("提交期间提前到达的元数据不触发远端检查，结束后直接�
         gitStatus={status.data} onOpenFileDiff={() => undefined} />
     </div></TooltipProvider>;
   }
-  const screen = await render(<QueryClientProvider client={queryClient}><Harness /></QueryClientProvider>);
+  await using screen = await render(<QueryClientProvider client={queryClient}><Harness /></QueryClientProvider>);
   try {
     await expect.element(screen.getByText("已同步", { exact: true })).toBeVisible();
     await screen.getByRole("textbox", { name: "提交信息", exact: true }).fill("fix(git): 验证提交后刷新");

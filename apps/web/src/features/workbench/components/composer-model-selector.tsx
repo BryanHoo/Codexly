@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import type { AgentModel, AgentTaskSettings } from "@codexly/protocol";
 import { CompactSelectorTrigger } from "@codexly/ui/core/compact-selector";
 
@@ -141,9 +142,9 @@ export function ComposerModelSelector({
             >
               {models.map((model) => (
                 <DropdownMenuRadioItem indicator="check" key={model.id} value={model.id}>
-                  <span className="min-w-0 truncate" title={model.displayName}>
-                    {model.displayName}
-                  </span>
+                  <TooltipLabel tip={model.displayName}>
+                    <span className="min-w-0 truncate">{model.displayName}</span>
+                  </TooltipLabel>
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

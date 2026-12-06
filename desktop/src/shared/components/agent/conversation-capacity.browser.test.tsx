@@ -1,6 +1,6 @@
 import { ConversationList } from "@codexly/ui/agent/conversation";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import budgets from "../../../../../tests/performance-budgets.json";
 
 it("千回合仅重建变化的行，保留全部 DOM 与跨回合选择", async () => {
@@ -25,7 +25,7 @@ it("千回合仅重建变化的行，保留全部 DOM 与跨回合选择", async
       />
     </div>
   );
-  const screen = await render(view(0));
+  await using screen = await render(view(0));
   const rows = screen.container.querySelectorAll('[data-conversation-row="turn"]');
   expect(rows).toHaveLength(items.length);
   const first = rows[0]!;

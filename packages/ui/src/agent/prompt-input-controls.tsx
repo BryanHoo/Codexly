@@ -1,3 +1,4 @@
+import { TooltipLabel } from "../core/tooltip.js";
 import { InputGroupAddon, InputGroupButton, InputGroupTextarea } from "../core/input-group.js";
 import type { AcpConfigOption } from "@codexly/protocol";
 import { ArrowUp, FilePlus2, ImagePlus, LoaderCircle, Plus, Square } from "lucide-react";
@@ -306,20 +307,21 @@ function AttachmentMenu({
 
   return (
     <div className="relative" ref={menuRef}>
-      <PromptInputButton
-        {...props}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={accessibleLabel}
-        disabled={disabled}
-        onClick={(event) => {
-          onClick?.(event);
-          if (!event.defaultPrevented) setOpen((current) => !current);
-        }}
-        title={accessibleLabel}
-      >
-        {children ?? <Plus aria-hidden="true" className="size-3.5" />}
-      </PromptInputButton>
+      <TooltipLabel tip={accessibleLabel}>
+        <PromptInputButton
+          {...props}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          aria-label={accessibleLabel}
+          disabled={disabled}
+          onClick={(event) => {
+            onClick?.(event);
+            if (!event.defaultPrevented) setOpen((current) => !current);
+          }}
+        >
+          {children ?? <Plus aria-hidden="true" className="size-3.5" />}
+        </PromptInputButton>
+      </TooltipLabel>
       <div
         className="agent-command-surface absolute bottom-9 left-0 z-50 min-w-40 rounded-control border border-separator-strong bg-raised p-1 shadow-floating"
         data-floating-surface

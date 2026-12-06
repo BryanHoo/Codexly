@@ -11,7 +11,6 @@ import { nativeClient } from "../../src/features/projects/project-queries.js";
 import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
-
 async function fixture(
   platform: "web" | "desktop",
   language: "zh-CN" | "en" = "zh-CN",
@@ -426,7 +425,8 @@ for (const platform of ["web", "desktop"] as const) {
       expect(f.client.getAcpDefaults).not.toHaveBeenCalled();
       await f.screen.getByRole("button", { name: "在浏览器中登录", exact: true }).click();
       const status = f.screen.getByRole("status", { name: "连接状态", exact: true });
-      await expect.element(status).toHaveAttribute("title", "ChatGPT Pro · user@example.com");
+      await status.hover();
+      await expect.element(page.getByRole("tooltip")).toHaveTextContent("ChatGPT Pro · user@example.com");
       await expect.element(status).toHaveTextContent(/^已连接$/u);
       expect(f.client.authenticateAcpAgent).toHaveBeenCalledTimes(2);
       await expect

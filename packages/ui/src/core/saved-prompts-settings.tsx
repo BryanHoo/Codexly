@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { SettingsActions } from "./settings-group.js";
 import { toast } from "./notifications.js";
 import { Bookmark, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -145,12 +146,11 @@ export function SavedPromptsSettings({
                     <span className="break-words text-body-small font-medium text-foreground">
                       {prompt.name}
                     </span>
-                    <span
-                      className="settings-badge max-w-44 truncate text-muted-foreground"
-                      title={scopeName}
-                    >
-                      {scopeName}
-                    </span>
+                    <TooltipLabel tip={scopeName}>
+                      <span className="settings-badge max-w-44 truncate text-muted-foreground">
+                        {scopeName}
+                      </span>
+                    </TooltipLabel>
                   </div>
                   <p className="line-clamp-2 whitespace-pre-wrap break-words text-body-small leading-relaxed text-muted-foreground">
                     {prompt.content}

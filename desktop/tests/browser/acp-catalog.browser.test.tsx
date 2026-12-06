@@ -4,7 +4,7 @@ import { Toaster, toast } from "@codexly/ui/core/toaster";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AcpSettingsPanel } from "@codexly/ui/core/acp-settings-panel";
 import {
@@ -85,7 +85,7 @@ for (const width of [390, 1280])
       getAcpDefaults: vi.fn().mockRejectedValue(new Error("Authentication required")),
       setAcpDefaultConfig: () => Promise.reject(new Error("unused")),
     };
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <SettingsSaveFeedbackProvider>
           <AcpSettingsPanel
@@ -168,7 +168,7 @@ it("检测到的其他 Agent 自动进入工作区，未启动账号或模型探
     getAcpDefaults: () => Promise.reject(new Error("不应创建会话")),
     authenticateAcpAgent: () => Promise.resolve({}),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <AcpEngineSetupGate client={client} language="zh-CN">
         <p>工作区已就绪</p>
@@ -234,7 +234,7 @@ for (const width of [390, 1280])
       getAcpDefaults: () => Promise.reject(new Error("不应创建会话")),
       authenticateAcpAgent: () => Promise.resolve({}),
     };
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <Toaster />
         <AcpEngineSetupGate client={client} language="zh-CN">
@@ -283,7 +283,7 @@ it("首次检测失败可重试，空目录可进入工作区", async () => {
     getAcpDefaults: () => Promise.reject(new Error("不应创建会话")),
     authenticateAcpAgent: () => Promise.resolve({}),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <Toaster />
       <AcpEngineSetupGate client={client} language="zh-CN">
@@ -339,7 +339,7 @@ it("已安装 Agent 显示更新进度，确认后才从目录移除", async () 
     getAcpDefaults: async () => ({ configOptions: [], defaults: {}, unmappedLegacy: [], invalidDefaults: [] }),
     setAcpDefaultConfig: () => Promise.reject(new Error("unused")),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <SettingsSaveFeedbackProvider>
         <TooltipProvider>
@@ -428,7 +428,7 @@ it("目录模式保留左右配置布局，添加按钮固定在 Agent 栏底部
       Promise.resolve({ configOptions: [], defaults: {}, unmappedLegacy: [], invalidDefaults: [] }),
     setAcpDefaultConfig: () => Promise.reject(new Error("unused")),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <SettingsSaveFeedbackProvider>
         <div style={{ height: 600 }}>
@@ -471,7 +471,7 @@ it("添加列表仅展示指定五个 Agent，并按产品顺序排列", async (
     ["acp-antigravity-acp", "Google Antigravity"], ["claude", "Claude"], ["codex", "Codex"],
   ].map(([engine, name]) => ({ engine: engine as AgentEngine, name: name!, description: "",
     installed: false, enabled: false, detected: false, environmentKeys: [] }));
-  const screen = await render(<QueryClientProvider client={new QueryClient()}>
+  await using screen = await render(<QueryClientProvider client={new QueryClient()}>
     <SettingsSaveFeedbackProvider><AcpAgentPicker language="zh-CN" client={{
       getAcpAgentCatalog: async () => ({ agents }),
     }} onAdded={() => {}} onPendingChange={() => {}} /></SettingsSaveFeedbackProvider>

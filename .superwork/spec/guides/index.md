@@ -31,6 +31,12 @@
 
 根 `pnpm check` 不包含桌面检查及额外浏览器套件，按变更范围补充。桌面 `test` 默认监听，自动化验证使用 `test:run`。
 
+## UI 与测试静态约束
+
+Web、桌面和共享 UI 使用同一套 [Oxlint 规则](../../../tools/oxlint-plugin/index.mjs)。控件提示使用共享 Tooltip，嵌入内容的无障碍名称可以使用原生 `title`。图标应表达具体操作。设置说明按英文 200 字符、中文 80 字计量，混合文案按比例计算。共享原子组件通过公开属性管理尺寸、圆角、内边距和焦点样式，焦点环绘制在组件内部。
+
+测试等待具体状态或事件，时间逻辑使用假时钟。隔离用例上一行写明工单及原因。浏览器组件测试通过 [render-component](../../../desktop/tests/browser/render-component.ts) 获取渲染资源，并在测试作用域内使用 `await using`。历史问题按文件、源码片段和出现次数登记在 [基线](../../../tools/oxlint-plugin/baseline.json)，修正后删除对应记录。
+
 ## 长期事实来源
 
 - [ACP 智能体能力与配置](../../../docs/agent-engines.md)、[三端能力参考](../../../desktop/docs/codexly-capability-matrix.md)。

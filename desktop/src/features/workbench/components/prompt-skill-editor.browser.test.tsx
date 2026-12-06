@@ -1,6 +1,6 @@
 import type { AgentSkill, ProjectFileSearchEntry } from "@/protocol/index.js";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { PromptInput } from "../../../shared/components/agent/prompt-input.js";
 import { PromptSkillEditor, type PromptSkillEditorHandle } from "./prompt-skill-editor.js";
@@ -19,7 +19,7 @@ const file = {
 it("用纯文本编辑 skill 和文件引用，并同步提交内容", async () => {
   const ref = createRef<PromptSkillEditorHandle>();
   const onChange = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <PromptSkillEditor
       content={[{ skill, type: "skill" }, { text: " ", type: "text" }, { file, type: "file" }]}
       onChange={onChange}
@@ -58,7 +58,7 @@ it.each([
 ])("选择引用后删除一半再发送：$initial", async ({ initial, partial, select }) => {
   const ref = createRef<PromptSkillEditorHandle>();
   const submitted = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <PromptInput onSubmit={(message) => {
       submitted({ message, snapshot: toPromptSkillSubmission(ref.current!.getContent()) });
     }}>

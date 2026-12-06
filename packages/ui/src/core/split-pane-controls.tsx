@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { useContext } from "react";
 import { GripVertical, Maximize2, X } from "lucide-react";
 import { Button } from "./button.js";
@@ -23,45 +24,48 @@ export function SplitPaneControls({
   if (!pane?.multiple || workspace === null) return null;
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="split-workspace-drag-handle touch-none"
-        data-split-drag-handle=""
-        data-split-dragging-label={draggingLabel}
-        data-split-drop-label={dropLabel}
-        aria-label={dragLabel}
-        aria-description={dragHint}
-        aria-pressed={false}
-        title={dragHint}
-      >
-        <GripVertical aria-hidden="true" className="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={soloLabel}
-        title={soloLabel}
-        onClick={() => {
-          workspace.solo(pane.pane);
-        }}
-      >
-        <Maximize2 aria-hidden="true" className="size-3.5" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={closeLabel}
-        title={closeLabel}
-        onClick={() => {
-          workspace.close(pane.pane);
-        }}
-      >
-        <X aria-hidden="true" className="size-3.5" />
-      </Button>
+      <TooltipLabel tip={dragHint}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="split-workspace-drag-handle touch-none"
+          data-split-drag-handle=""
+          data-split-dragging-label={draggingLabel}
+          data-split-drop-label={dropLabel}
+          aria-label={dragLabel}
+          aria-description={dragHint}
+          aria-pressed={false}
+        >
+          <GripVertical aria-hidden="true" className="size-3.5" />
+        </Button>
+      </TooltipLabel>
+      <TooltipLabel tip={soloLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={soloLabel}
+          onClick={() => {
+            workspace.solo(pane.pane);
+          }}
+        >
+          <Maximize2 aria-hidden="true" className="size-3.5" />
+        </Button>
+      </TooltipLabel>
+      <TooltipLabel tip={closeLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={closeLabel}
+          onClick={() => {
+            workspace.close(pane.pane);
+          }}
+        >
+          <X aria-hidden="true" className="size-3.5" />
+        </Button>
+      </TooltipLabel>
     </>
   );
 }

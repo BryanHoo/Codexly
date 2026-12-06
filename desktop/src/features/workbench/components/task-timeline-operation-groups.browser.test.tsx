@@ -1,6 +1,6 @@
 import type { AgentEvent, AgentItem } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { createStore } from "zustand/vanilla";
 
 import { i18n } from "../../../i18n/i18n.js";
@@ -32,7 +32,7 @@ describe("TimelineOperationGroupDisclosure", () => {
         </OperationGroup>
       ) : terminal;
     };
-    const screen = await render(view(initial));
+    await using screen = await render(view(initial));
     if (inDialog) await screen.getByRole("button", { name: /滚动测试/ }).click();
     const hostSelector = inDialog ? "[data-operation-detail-body]" : '[data-slot="terminal-content"]';
     await expect.poll(() => document.querySelector(hostSelector)).not.toBeNull();
@@ -74,7 +74,7 @@ describe("TimelineOperationGroupDisclosure", () => {
         </OperationGroup>
       </div>
     );
-    const screen = await render(view(true));
+    await using screen = await render(view(true));
     expect(screen.getByRole("dialog").query()).toBeNull();
     const viewport = screen.container.querySelector<HTMLElement>("[data-operation-viewport]")!;
     viewport.scrollTop = 0;
@@ -119,7 +119,7 @@ describe("TimelineOperationGroupDisclosure", () => {
         </TimelineOperationGroupDisclosure>
       </div>
     );
-    const screen = await render(view(1));
+    await using screen = await render(view(1));
     const group = screen.container.querySelector<HTMLElement>("[data-operation-group]");
     expect(group).not.toBeNull();
     const trigger = group!.querySelector<HTMLButtonElement>(":scope > button")!;
@@ -168,7 +168,7 @@ describe("TimelineOperationGroupDisclosure", () => {
     const itemStoresByKey = new Map(items.map((item) => [item.id, createTaskItemStore(item)]));
     const store = createStore(() => ({ itemStoresByKey })) as unknown as TaskStore;
     const onOpenSourceFile = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <div style={{ width }}>
         <span className="text-muted-foreground" data-testid="neutral-color">默认灰色</span>
         <StoredAssistantTimelineItems
@@ -252,7 +252,7 @@ describe("TimelineOperationGroupDisclosure", () => {
     const store = {
       getState: () => ({ itemStoresByKey }),
     } as unknown as TaskStore;
-    const screen = await render(
+    await using screen = await render(
       <TimelineOperationGroupDisclosure
         collapseAfterItemKey={followingMessage.id}
         itemKeys={operationItems.map((item) => item.id)}

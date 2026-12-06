@@ -1,5 +1,13 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
-import { Children, createContext, useContext, type ReactElement, type RefAttributes } from "react";
+import { Slot } from "radix-ui/slot";
+import {
+  Children,
+  createContext,
+  useContext,
+  type ReactElement,
+  type HTMLAttributes,
+  type RefAttributes,
+} from "react";
 
 import { cn } from "../lib/utils.js";
 
@@ -114,4 +122,21 @@ function TooltipContent({
   );
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger };
+type TooltipLabelProps = HTMLAttributes<HTMLElement> &
+  RefAttributes<HTMLButtonElement> & {
+    children: ReactElement;
+    tip?: string | null | undefined;
+  };
+
+function TooltipLabel({ children, tip, ...props }: TooltipLabelProps) {
+  // 触发器复用原节点。外层菜单以 asChild 传入的事件与 ref 也传到同一节点。
+  if (!tip) return <Slot {...props}>{children}</Slot>;
+  return (
+    <Tooltip>
+      <TooltipPrimitive.Trigger {...props} render={children} />
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+export { Tooltip, TooltipContent, TooltipLabel, TooltipProvider, TooltipTrigger };

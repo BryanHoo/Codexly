@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import {
   ComposerSubmitActions,
   ComposerPromptProjectsContext,
@@ -18,7 +18,7 @@ test.each([false, true])("完整范围列表允许项目与聊天改选其他项
     { id: "a", name: "项目甲" },
     { id: "b", name: "项目乙" },
   ];
-  const screen = await render(
+  await using screen = await render(
     <ComposerPromptProjectsContext value={projects}>
       <ComposerSubmitActions
         language="zh-CN"
@@ -66,7 +66,7 @@ test.each([false, true])(
         <button type="button">发送</button>
       </ComposerSubmitActions>
     );
-    const screen = await render(view("project-a", switchProject ? "原项目" : "project-a"));
+    await using screen = await render(view("project-a", switchProject ? "原项目" : "project-a"));
     await screen.getByRole("button", { name: "更多发送操作" }).click();
     await screen.getByRole("menuitem", { name: "保存为常用提示词" }).click();
     await screen.getByRole("textbox", { name: "标题", exact: true }).fill("我的提示词");

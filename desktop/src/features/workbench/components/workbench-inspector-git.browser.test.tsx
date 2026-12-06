@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import type { ProjectGitStatus } from "@/protocol/index.js";
 import { i18n } from "../../../i18n/i18n.js";
@@ -88,7 +88,7 @@ it.for([
         </QueryClientProvider>
       );
     }
-    const screen = await render(<Harness />);
+    await using screen = await render(<Harness />);
     const reviewButton = screen.getByRole("button", { name: "审核", exact: true });
     await expect.element(screen.getByText("1 个文件", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("未提交变更", { exact: true })).not.toBeInTheDocument();
@@ -154,7 +154,7 @@ it("仅有分页 numstat 元数据时，项目汇总与文件树直接显示增�
     unstaged: [{ ...status.unstaged[0]!, stats: { additions: 7, removals: 3 } }],
   };
   const queryClient = new QueryClient();
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <div style={{ height: 640, width: 360, display: "flex" }}>
@@ -182,7 +182,7 @@ it.for(["none", "children"] as const)("非 Git 项目隐藏提示、重试和 Gi
   await i18n.changeLanguage("zh-CN");
   vi.spyOn(nativeClient, "listProjectFiles").mockResolvedValue({ entries: [], path: null });
   const queryClient = new QueryClient();
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WorkbenchInspector

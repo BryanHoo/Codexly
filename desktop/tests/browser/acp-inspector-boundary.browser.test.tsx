@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { WorkbenchInspector as WebInspector } from "../../../apps/web/src/features/workbench/components/workbench-inspector.js";
@@ -31,7 +31,7 @@ it.each(["Web", "Native"] as const)("%s：后台任务在右栏上下文随会�
   const Inspector = platform === "Web" ? WebInspector : NativeInspector;
   const cancel = vi.fn(async () => ({}));
   const cache = new QueryClient();
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={cache}><TooltipProvider>
       <Inspector contextOnly projectId="project-1" taskId="task-1"
         projectName="项目" projectPath="/workspace" projectRootId="root"
@@ -98,7 +98,7 @@ it.each([["Web", "light", 260], ["Native", "dark", 360]] as const)(
     );
     document.documentElement.dataset.theme = theme;
     try {
-      const screen = await render(wrap("task-1"));
+      await using screen = await render(wrap("task-1"));
       const details = screen.getByRole("region", { name: "回合详情" });
       const planRegion = screen.getByRole("region", { name: "计划", exact: true });
       await expect.element(planRegion).toBeVisible();

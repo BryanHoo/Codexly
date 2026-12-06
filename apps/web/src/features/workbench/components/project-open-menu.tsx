@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { ProjectOpenAppIcon } from "@codexly/ui/core/project-open-app-icon";
 import {
   ProjectRemoteRepositoryMenuItem,
@@ -88,23 +89,24 @@ export function ProjectQuickOpenMenu({
   return (
     <DropdownMenu modal={false}>
       <ButtonGroup className={`shrink-0 ${className}`}>
-        <Button
-          aria-label={openButtonLabel}
-          className="max-w-28 rounded-r-none border-r-0 max-workbench:px-0"
-          disabled={selectedApp === undefined || isPending}
-          onClick={() => {
-            if (selectedApp !== undefined) {
-              onSelect(selectedApp.id);
-            }
-          }}
-          size="toolbar"
-          title={openButtonLabel}
-          type="button"
-          variant="outline"
-        >
-          <ProjectOpenAppIcon app={selectedApp} size={14} />
-          <span className="hidden truncate sm:inline">{compactOpenButtonLabel}</span>
-        </Button>
+        <TooltipLabel tip={openButtonLabel}>
+          <Button
+            aria-label={openButtonLabel}
+            className="max-w-28 rounded-r-none border-r-0 max-workbench:px-0"
+            disabled={selectedApp === undefined || isPending}
+            onClick={() => {
+              if (selectedApp !== undefined) {
+                onSelect(selectedApp.id);
+              }
+            }}
+            size="toolbar"
+            type="button"
+            variant="outline"
+          >
+            <ProjectOpenAppIcon app={selectedApp} size={14} />
+            <span className="hidden truncate sm:inline">{compactOpenButtonLabel}</span>
+          </Button>
+        </TooltipLabel>
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={t("openMenu.choose")}

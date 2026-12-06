@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import type { AgentTurn } from "@codexly/protocol";
 import { Subagent } from "@codexly/ui/agent/subagent";
 import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
@@ -46,7 +46,7 @@ for (const width of [390, 1280]) {
         </OperationDetailsProvider>
       );
     }
-    const screen = await render(<Harness />);
+    await using screen = await render(<Harness />);
     await screen.getByRole("button", { name: /跟随输出/ }).click();
     await expect.element(screen.getByRole("dialog")).toBeVisible();
     const dialog = screen.getByRole("dialog").element();
@@ -133,7 +133,7 @@ for (const width of [390, 1280]) {
         </AgentLocaleProvider>
       );
     }
-    const screen = await render(<Harness />);
+    await using screen = await render(<Harness />);
     expect(document.querySelector("[data-subagent-details]")).toBeNull();
     const trigger = screen.getByRole("button", { name: /检查缓存/ });
     await trigger.click();
@@ -158,7 +158,7 @@ for (const width of [390, 1280]) {
 }
 
 test("桌面嵌套思考只投影公开摘要，不展示原始推理正文", async () => {
-  const screen = await render(
+  await using screen = await render(
     <OperationDetailsProvider closeLabel="关闭">
       <SubagentToolItem
         item={{

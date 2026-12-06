@@ -1,6 +1,6 @@
 import { StrictMode, useState, type ReactNode, type SelectHTMLAttributes } from "react";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { AcpConfigOptions } from "@codexly/ui/core/acp-config-options";
 import { useAcpSession, type AcpSessionClient } from "@codexly/ui/core/use-acp-session";
 import type { AcpSessionSource } from "@codexly/frontend-core/acp-session-binding";
@@ -105,7 +105,7 @@ for (const [platform, createStore] of [
           }),
       ),
     };
-    const screen = await render(
+    await using screen = await render(
       <StrictMode>
         <Harness source={store} client={client} />
       </StrictMode>,
@@ -153,7 +153,7 @@ it("切换任务中止旧请求，迟到响应和卸载后写入不能污染新�
     }),
     setAcpSessionConfig: vi.fn(),
   };
-  const screen = await render(<Harness client={client} />);
+  await using screen = await render(<Harness client={client} />);
   await screen.rerender(<Harness client={client} taskId="other" />);
   expect(signals[0]?.aborted).toBe(true);
   pending[1]!({ configOptions: [], availableCommands: [{ name: "new", description: "新命令" }] });
@@ -185,7 +185,7 @@ for (const platform of ["web", "desktop"] as const) {
             ensureRuntime,
             connectEvents: () => Promise.resolve(),
           });
-    const screen = await render(<Harness client={client} />);
+    await using screen = await render(<Harness client={client} />);
     const checkbox = screen.getByRole("checkbox", { name: "Agent 思考" });
     await expect.element(checkbox).not.toBeChecked();
     await checkbox.click();

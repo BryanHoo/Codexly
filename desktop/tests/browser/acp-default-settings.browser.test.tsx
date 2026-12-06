@@ -1,6 +1,6 @@
 import { page } from "vitest/browser";
 import { beforeEach, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import type { AcpDefaults, AcpConfigPreviewRequest } from "@codexly/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AgentSettingsPanel as WebPanel } from "../../../apps/web/src/features/settings/components/agent-settings-panel.js";
@@ -92,7 +92,7 @@ for (const [platform, Panel] of [
       unmappedLegacy: ["loadProjectSettings"],
       invalidDefaults: ["internal-key"],
     });
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <Panel client={client} />
       </QueryClientProvider>,
@@ -118,7 +118,7 @@ for (const [platform, Panel] of [
   it(`${platform}：保存失败保留草稿，重试复用提交身份`, async () => {
     const client = clientFixture();
     client.setAcpDefaultConfig.mockRejectedValueOnce(new Error("offline"));
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <Panel client={client} />
       </QueryClientProvider>,
@@ -156,7 +156,7 @@ for (const [platform, Panel] of [
       ...defaults,
       configOptions: [{ ...option, currentValue: "" }],
     }));
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <Panel client={client} />
       </QueryClientProvider>,
@@ -177,7 +177,7 @@ for (const [platform, Panel] of [
   });
   it(`${platform}：只读渲染不自动保存`, async () => {
     const client = clientFixture();
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <Panel client={client} />
       </QueryClientProvider>,

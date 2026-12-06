@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import type { NativeArchivedTaskClient } from "../../projects/project-queries.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -31,7 +31,7 @@ test("confirms a fixed range and deletes only older archived tasks through the n
       }),
     unarchiveTask: vi.fn<NativeArchivedTaskClient["unarchiveTask"]>(),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >

@@ -257,7 +257,7 @@ info`,
     );
 
     expect(markup).toContain('data-prompt-file-reference="src/main.tsx"');
-    expect(markup).toContain('title="src/main.tsx"');
+    expect(markup).toContain('aria-label="@src/main.tsx"');
     expect(markup).toContain("main.tsx");
     expect(markup).toContain("@src/raw.ts");
     expect(markup.match(/data-prompt-file-reference=/gu)).toHaveLength(1);
@@ -296,7 +296,9 @@ info`,
       </Message>,
     );
 
-    expect(markup).toContain('title="/home/taoye/下载/AI领航·智见未来/后续工作交接.pptx"');
+    expect(markup).toContain(
+      'aria-description="/home/taoye/下载/AI领航·智见未来/后续工作交接.pptx"',
+    );
     expect(markup).not.toContain("%E4%B8%8B%E8%BD%BD");
   });
 
@@ -311,7 +313,7 @@ info`,
       </Message>,
     );
 
-    expect(markup).toContain('title="/home/taoye/下载/AI 领航/后续 工作交接.pptx"');
+    expect(markup).toContain('aria-description="/home/taoye/下载/AI 领航/后续 工作交接.pptx"');
     expect(markup).toContain('data-file-reference="true"');
   });
 
@@ -328,7 +330,7 @@ info`,
       </Message>,
     );
 
-    expect(markup).toContain('title="/home/taoye/100%完成/后续工作交接.pptx"');
+    expect(markup).toContain('aria-description="/home/taoye/100%完成/后续工作交接.pptx"');
     expect(markup).not.toContain("%E5%90%8E%E7%BB%AD");
   });
 
@@ -351,9 +353,9 @@ info`,
     expect(markup).toContain("(line 24)");
     expect(markup).toContain("(line 3)");
     expect(markup.match(/data-file-reference="true"/g)).toHaveLength(3);
-    expect(markup).toContain('title="C:/workspace/Codexly/src/app.ts"');
-    expect(markup).toContain('title="C:/workspace/Codexly/src/server.ts"');
-    expect(markup).toContain('title="//server/share/share.ts"');
+    expect(markup).toContain('aria-description="C:/workspace/Codexly/src/app.ts"');
+    expect(markup).toContain('aria-description="C:/workspace/Codexly/src/server.ts"');
+    expect(markup).toContain('aria-description="//server/share/share.ts"');
     expect(markup).not.toContain('href="C:/workspace/Codexly/src/app.ts:12"');
   });
 
@@ -370,7 +372,7 @@ info`,
 
     expect(markup).toContain('data-slot="context-menu-trigger"');
     expect(markup).toContain("(line 8)");
-    expect(markup).toContain('title="docs/guide.md"');
+    expect(markup).toContain('aria-description="docs/guide.md"');
   });
 
   it("extracts code review directives into a dedicated comments summary", () => {

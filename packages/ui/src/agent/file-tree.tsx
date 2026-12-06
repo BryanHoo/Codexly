@@ -1,3 +1,4 @@
+import { TooltipLabel } from "../core/tooltip.js";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../core/collapsible.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { ChevronRight, File, Folder, FolderOpen } from "lucide-react";
@@ -188,7 +189,9 @@ export function FileTreeFolder({
               <Folder aria-hidden="true" className="size-3.5 text-brand" />
             )}
           </FileTreeIcon>
-          <FileTreeName title={name}>{name}</FileTreeName>
+          <TooltipLabel tip={name}>
+            <FileTreeName>{name}</FileTreeName>
+          </TooltipLabel>
         </Button>
         {trailing}
       </div>
@@ -246,7 +249,9 @@ export function FileTreeFile({
           <FileTreeIcon>
             {icon ?? <File aria-hidden="true" className="size-3.5 text-muted-foreground" />}
           </FileTreeIcon>
-          <FileTreeName title={formatDisplayPath(path)}>{name}</FileTreeName>
+          <TooltipLabel tip={formatDisplayPath(path)}>
+            <FileTreeName>{name}</FileTreeName>
+          </TooltipLabel>
         </>
       )}
       {trailing}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
 import { MessageResponse } from "./message-response.js";
@@ -8,7 +8,7 @@ const source = "- **持续对话： **使用 `query()` 配合 [Streaming Input](
 
 describe("MessageResponse bold boundaries", () => {
   it.each(["static", "streaming"] as const)("renders Chinese labels in %s mode", async (mode) => {
-    const screen = await render(<MessageResponse mode={mode}>{source}</MessageResponse>);
+    await using screen = await render(<MessageResponse mode={mode}>{source}</MessageResponse>);
     // 共享修复将紧邻中文的标点移到粗体外，正文与标点仍完整保留。
     await expect.poll(() => Array.from(screen.container.querySelectorAll('[data-streamdown="strong"]'), (node) => node.textContent)).toEqual(["持续对话：", "精确恢复"]);
     expect(screen.container.textContent).toContain("精确恢复：记录原生");
@@ -21,7 +21,7 @@ describe("MessageResponse bold boundaries", () => {
 
   it("repairs labels arriving across streaming snapshots", async () => {
     const buffer = new AppendOnlyTextBuffer("- **持续对话：");
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
     for (const chunk of [" ", "*", "*", "使用 `query()`"]) {
       buffer.append(chunk);
       await screen.rerender(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
@@ -34,7 +34,7 @@ describe("MessageResponse bold boundaries", () => {
 
   it.each(["static", "streaming"] as const)("repairs punctuation-adjacent Chinese text in %s mode", async (mode) => {
     const buffer = new AppendOnlyTextBuffer("结论： **本地实现。");
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode={mode} />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode={mode} />);
     buffer.append("**准确说。");
     await screen.rerender(<MessageResponse textSource={buffer.getSnapshot()} mode={mode} />);
     expect(screen.container.querySelector('[data-streamdown="strong"]')?.textContent).toBe("本地实现");
@@ -42,14 +42,14 @@ describe("MessageResponse bold boundaries", () => {
   });
 
   it("preserves code and escaped literal markers", async () => {
-    const screen = await render(<MessageResponse mode="static">{"`**持续对话： **`\n\n```text\n**持续对话： **\n```\n\n\\*\\*持续对话： \\*\\*"}</MessageResponse>);
+    await using screen = await render(<MessageResponse mode="static">{"`**持续对话： **`\n\n```text\n**持续对话： **\n```\n\n\\*\\*持续对话： \\*\\*"}</MessageResponse>);
     expect(screen.container.querySelector('[data-streamdown="strong"]')).toBeNull();
     expect(screen.container.querySelector("code")?.textContent).toBe("**持续对话： **");
   });
 
   it.each(["static", "streaming"] as const)("renders bold text spanning inline code in %s mode", async (mode) => {
     const buffer = new AppendOnlyTextBuffer("**0.164.0 支持 `feedback/save`。");
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode={mode} />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode={mode} />);
     for (const chunk of ["*", "*", "之前我把本地检出的版本误当成了 0.164.0。指令已核对。"]) {
       buffer.append(chunk);
       await screen.rerender(<MessageResponse textSource={buffer.getSnapshot()} mode={mode} />);

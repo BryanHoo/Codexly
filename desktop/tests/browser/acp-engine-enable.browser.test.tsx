@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EngineSelectionProvider } from "@codexly/ui/core/engine-selection-provider";
 import {
@@ -67,7 +67,7 @@ for (const [platform, client] of [
     const descriptor = Object.getOwnPropertyDescriptor(client, "getAcpAgentCatalog");
     if (platform === "desktop")
       Object.defineProperty(client, "getAcpAgentCatalog", { value: undefined, configurable: true });
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={query}>
         <EngineSelectionProvider engines={["codex"]} storage={storage}>
           {platform === "web" ? (

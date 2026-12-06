@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { GitCommitSummary } from "@codexly/ui/core/git-history-commit-summary";
 import { writeClipboardText } from "@codexly/frontend-core/clipboard";
@@ -112,7 +113,12 @@ function GitCommitListItem({
           </div>
           {onSelectCommit === undefined ? (
             <div className={cn("min-w-0", compact ? "px-1.5 py-1.5" : "px-2 py-2")}>
-              <GitCommitSummary commit={commit} compact={compact} dateFormatter={dateFormatter} unpushedLabel={i18n.t("gitHistory.unpushed", { ns: "conversation" })} />
+              <GitCommitSummary
+                commit={commit}
+                compact={compact}
+                dateFormatter={dateFormatter}
+                unpushedLabel={i18n.t("gitHistory.unpushed", { ns: "conversation" })}
+              />
             </div>
           ) : (
             <Button
@@ -127,7 +133,12 @@ function GitCommitListItem({
               type="button"
               variant="ghost"
             >
-              <GitCommitSummary commit={commit} compact={compact} dateFormatter={dateFormatter} unpushedLabel={i18n.t("gitHistory.unpushed", { ns: "conversation" })} />
+              <GitCommitSummary
+                commit={commit}
+                compact={compact}
+                dateFormatter={dateFormatter}
+                unpushedLabel={i18n.t("gitHistory.unpushed", { ns: "conversation" })}
+              />
             </Button>
           )}
         </li>
@@ -161,7 +172,10 @@ export function GitHistoryContent({
       role="tabpanel"
     >
       {query.isPending ? (
-        <LoadingSkeleton className="px-5 py-3" label={i18n.t("gitHistory.loading", { ns: "conversation" })} />
+        <LoadingSkeleton
+          className="px-5 py-3"
+          label={i18n.t("gitHistory.loading", { ns: "conversation" })}
+        />
       ) : query.error !== null ? (
         <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-5 text-center">
           <p className="text-body-small text-danger">
@@ -287,14 +301,13 @@ export function GitHistoryList({
   return (
     <div className={cn("flex h-full min-h-0 flex-col", !active && "hidden")} hidden={!active}>
       <div className="shrink-0 px-4 py-2">
-        <p
-          className="truncate text-caption text-muted-foreground"
-          title={displayBranch ?? undefined}
-        >
-          {displayBranch === null
-            ? i18n.t("gitHistory.branchLoading", { ns: "conversation" })
-            : i18n.t("gitHistory.branch", { branch: displayBranch, ns: "conversation" })}
-        </p>
+        <TooltipLabel tip={displayBranch ?? undefined}>
+          <p className="truncate text-caption text-muted-foreground">
+            {displayBranch === null
+              ? i18n.t("gitHistory.branchLoading", { ns: "conversation" })
+              : i18n.t("gitHistory.branch", { branch: displayBranch, ns: "conversation" })}
+          </p>
+        </TooltipLabel>
       </div>
       <div className="min-h-0 flex-1">{content}</div>
     </div>

@@ -1,6 +1,6 @@
 import type { AgentItem } from "@/protocol/index.js";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { TimelineItemContent } from "./task-timeline-items.js";
 
@@ -9,7 +9,7 @@ it("正文已有 $skill 时不再重复展示元数据标记", async () => {
     id: "user-1", role: "user", type: "message", text: "请用 $review 检查",
     skills: [{ name: "review" }],
   } satisfies AgentItem;
-  const screen = await render(
+  await using screen = await render(
     <TimelineItemContent
       isLastTurnItem={false}
       item={item}

@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "../../../shared/components/core/select.js";
 import {
+  TooltipLabel,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -215,14 +216,16 @@ function TaskCard({
             {unviewed ? t("taskBoard.newCompleted") : statusLabel}
           </span>
         </span>
-        <span className="task-board-card-title" title={title}>
-          {title}
-        </span>
+        <TooltipLabel tip={title}>
+          <span className="task-board-card-title">{title}</span>
+        </TooltipLabel>
         <span className="task-board-card-footer">
-          <span className="task-board-card-project" title={projectName}>
-            <FolderClosed aria-hidden="true" />
-            <span>{projectName}</span>
-          </span>
+          <TooltipLabel tip={projectName}>
+            <span className="task-board-card-project">
+              <FolderClosed aria-hidden="true" />
+              <span>{projectName}</span>
+            </span>
+          </TooltipLabel>
           <span className="task-board-card-facts">
             {pinned ? <Pin aria-label={t("taskBoard.pinned")} /> : null}
             {runningFor === undefined ? null : (

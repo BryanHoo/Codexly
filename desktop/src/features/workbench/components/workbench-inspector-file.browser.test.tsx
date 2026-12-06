@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Tabs } from "radix-ui";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -67,7 +67,7 @@ it("标签溢出时隐藏滚动条，并在点击后露出左右相邻标签", a
     );
   }
 
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const tabList = screen.getByRole("tablist").element();
   expect(tabList.scrollWidth).toBeGreaterThan(tabList.clientWidth);
   expect(getComputedStyle(tabList).scrollbarWidth).toBe("none");
@@ -152,7 +152,7 @@ it("文件预览从独立标签打开 Diff，关闭 Diff 后保留原文件", as
     );
   }
 
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   // 等全文编辑器挂载，再点击文件标题栏，避免加载期间标题栏换位导致 WebKit 点空。
   await expect.element(screen.getByRole("textbox", { name: change.path })).toBeVisible();
   await screen.getByRole("button", { name: "查看 Diff" }).click();

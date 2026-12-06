@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { Toaster } from "@codexly/ui/core/toaster";
@@ -86,7 +86,7 @@ for (const [platform, SettingsPage, width] of [
         </TooltipProvider>
       );
     }
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <SettingsHarness />
       </QueryClientProvider>,

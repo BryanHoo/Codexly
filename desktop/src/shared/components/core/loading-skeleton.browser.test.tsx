@@ -1,7 +1,7 @@
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { afterEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import "../../styles/globals.css";
 
 afterEach(async () => {
@@ -14,7 +14,7 @@ for (const width of [320, 1440]) {
     it(`${width}px / ${theme}: 所有布局可见、无横向溢出且不抢占键盘焦点`, async () => {
       await page.viewport(width, 900);
       document.documentElement.style.colorScheme = theme;
-      const screen = await render(
+      await using screen = await render(
         <div style={{ width: "100%" }}>
           <button type="button">保持焦点</button>
           {(["list", "conversation", "settings", "cards", "workspace", "code"] as const).map((variant) => (

@@ -1,7 +1,7 @@
 import type { ProjectDirectoryListing } from "@/protocol/index.js";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { Button } from "../../../shared/components/core/button.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -54,7 +54,7 @@ describe("FilesystemPickerToolbar", () => {
     [String.raw`\\?\UNC\server\share`, String.raw`\\server\share`],
   ])("displays a normal path and navigates using the original path: %s", async (path, displayed) => {
     const navigate = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <TooltipProvider>
         <FilesystemPickerToolbar
           disabled={false}
@@ -76,7 +76,7 @@ describe("FilesystemPickerToolbar", () => {
   });
 
   it("切换磁盘加载期间保留磁盘选择器", async () => {
-    const screen = await render(<FilesystemPickerToolbarHarness />);
+    await using screen = await render(<FilesystemPickerToolbarHarness />);
     await expect.element(screen.getByRole("combobox", { name: "磁盘" })).toBeVisible();
 
     await screen.getByRole("button", { name: "切换磁盘" }).click();

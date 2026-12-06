@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { ComposerBranchSwitcher } from "./composer-branch-switcher.js";
 import "../../../shared/styles/globals.css";
@@ -9,7 +9,7 @@ it("shows branch options and creates a branch when no workspace client is provid
   await i18n.changeLanguage("zh-CN");
   const change = vi.fn();
   const createBranch = vi.fn(async () => true);
-  const screen = await render(
+  await using screen = await render(
     <I18nextProvider i18n={i18n}>
       <ComposerBranchSwitcher
         creatingBranch={undefined}
@@ -62,7 +62,7 @@ it.each([
     document.documentElement.dataset["theme"] = theme;
     document.documentElement.style.colorScheme = theme;
     try {
-      const screen = await render(
+      await using screen = await render(
         <I18nextProvider i18n={i18n}>
           <div className="flex h-[560px] items-end bg-content p-4">
             <ComposerBranchSwitcher

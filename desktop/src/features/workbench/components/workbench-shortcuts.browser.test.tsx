@@ -3,7 +3,7 @@ import { sidebarFooterChinese } from "@codexly/frontend-core/sidebar-footer-labe
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -27,7 +27,7 @@ describe("WorkbenchShortcuts", () => {
   it("runs common actions once and ignores shortcuts while a modal is open", async () => {
     const onNewTask = vi.fn();
     const onToggleSidebar = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <WorkbenchShortcuts
         onNewTask={onNewTask}
         onOpenSettings={vi.fn()}
@@ -75,7 +75,7 @@ describe("KeyboardShortcutsDialog", () => {
       return <KeyboardShortcutsDialog onOpenChange={setOpen} open={open} />;
     }
 
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <Harness />
@@ -104,7 +104,7 @@ describe("帮助菜单尺寸", () => {
   it("按文字收缩，并让较长的英文标签自然扩展", async () => {
     const widths: number[] = [];
     for (const shortcuts of ["键盘快捷键", "Keyboard shortcuts"]) {
-      const screen = await render(
+      await using screen = await render(
         <TooltipProvider>
           <SidebarFooter
             labels={{ ...sidebarFooterChinese, shortcuts }}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { ContextMenu, ContextMenuTrigger } from "@codexly/ui/core/context-menu";
 import { DropdownMenu, DropdownMenuTrigger } from "@codexly/ui/core/dropdown-menu";
@@ -34,7 +34,7 @@ describe.each(["web", "desktop"] as const)("%s 聊天快捷打开", (platform) =
       projectPathOpenLockRef: { current: { run: (action: () => Promise<unknown>) => action() } },
       t: (key: string) => key,
     };
-    const screen = await render(<TooltipProvider>{platform === "web" ? (
+    await using screen = await render(<TooltipProvider>{platform === "web" ? (
       <WebHeader board={false} scheduled={false} temporary projectId="temporary" taskId="chat-a" context={context as unknown as Parameters<typeof WebHeader>[0]["context"]} />
     ) : (
       <DesktopHeader utilityView={false} temporary taskWriteBlocked={false} viewTitle="聊天" projectId="temporary" taskId="chat-a" context={context as unknown as Parameters<typeof DesktopHeader>[0]["context"]} />
@@ -72,7 +72,7 @@ describe.each([
         type: "file" as const,
       },
     };
-    const screen = await render(
+    await using screen = await render(
       entry === "context" ? (
         <ContextMenu>
           <ContextMenuTrigger asChild><button type="button">文件菜单</button></ContextMenuTrigger>

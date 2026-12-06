@@ -2,7 +2,7 @@ import type { AcpConfigOption } from "@codexly/protocol";
 import { AcpModelSelector } from "@codexly/ui/core/acp-model-selector";
 import { expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import "../../src/shared/styles/globals.css";
 
 const storageKey = "codexly:acp-model-favorites:v1";
@@ -27,7 +27,7 @@ it("历史收藏下架后仍可取消收藏，提交待确认期间仍显示其�
   );
   try {
     const select = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <AcpModelSelector
         engine="codex"
         engines={["codex", "claude"]}
@@ -64,7 +64,7 @@ it("重新打开时优先显示当前模型所在的收藏，取消收藏后回�
   const previous = localStorage.getItem(storageKey);
   localStorage.removeItem(storageKey);
   try {
-    const screen = await render(
+    await using screen = await render(
       <AcpModelSelector
         engine="codex"
         options={options}

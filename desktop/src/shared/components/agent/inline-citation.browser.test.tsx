@@ -2,7 +2,7 @@ import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import { InlineCitation } from "@codexly/ui/agent/inline-citation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { MessageResponse } from "./message-response.js";
 import { Message } from "./message.js";
 import "../../styles/globals.css";
@@ -18,7 +18,7 @@ afterEach(async () => {
 describe("来源引用交互", () => {
   it("用户链接直接打开系统浏览器，不展开来源卡片", async () => {
     const url = "https://github.com/ones20250/Openwrt-AX6600";
-    const screen = await render(
+    await using screen = await render(
       <Message from="user">
         <MessageResponse mode="static" promptFileReferences>{`请查看 ${url}`}</MessageResponse>
       </Message>,
@@ -33,7 +33,7 @@ describe("来源引用交互", () => {
   });
 
   it("悬停预览，点击外部关闭，键盘聚焦与 Escape 可操作", async () => {
-    const screen = await render(<>
+    await using screen = await render(<>
       <span style={{ fontSize: "20px", lineHeight: "32px" }}>
         <InlineCitation href="https://www.example.com/guide" newTabLabel="在新窗口中打开">
           官方文档
@@ -77,7 +77,7 @@ describe("来源引用交互", () => {
   it("窄屏点击展开长来源，链接走桌面系统浏览器", async () => {
     await page.viewport(390, 720);
     const url = `https://example.com/${"very-long-source-".repeat(30)}`;
-    const screen = await render(
+    await using screen = await render(
       <MessageResponse mode="static">{`来源 [使用指南](${url})`}</MessageResponse>,
     );
     const trigger = screen.getByRole("button", { name: "使用指南" });
@@ -94,7 +94,7 @@ describe("来源引用交互", () => {
 
   it("链接跨分片闭合后显示引用，继续输出和结束时保留历史节点", async () => {
     const buffer = new AppendOnlyTextBuffer("首段正文\n\n参见 [官方文档](https://");
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
     const first = screen.container.querySelector("p");
     expect(screen.container.querySelector("[data-inline-citation]")).toBeNull();
     buffer.append("www.example.com/guide)");
@@ -114,7 +114,7 @@ describe("来源引用交互", () => {
   });
 
   it("没有标题时回退域名，保留图片链接的可见内容", async () => {
-    const screen = await render(<>
+    await using screen = await render(<>
       <InlineCitation href="https://example.com" newTabLabel="在新窗口中打开" />
       <InlineCitation href="https://example.org" newTabLabel="在新窗口中打开">
         <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="图片来源" />

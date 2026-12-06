@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { useQuery } from "@tanstack/react-query";
 import { FileCode2 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -110,9 +111,11 @@ export function MessageSourceAttachment({
               <CodeBlockTitle className="min-w-0 flex-1">
                 <FileCode2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                 <DialogTitle asChild>
-                  <h2 className="truncate text-body-small font-semibold" id={titleId} title={name}>
-                    <CodeBlockFilename>{name}</CodeBlockFilename>
-                  </h2>
+                  <TooltipLabel tip={name}>
+                    <h2 className="truncate text-body-small font-semibold" id={titleId}>
+                      <CodeBlockFilename>{name}</CodeBlockFilename>
+                    </h2>
+                  </TooltipLabel>
                 </DialogTitle>
               </CodeBlockTitle>
               <CodeBlockActions className="pr-12">

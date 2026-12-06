@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRef } from "react";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { useStore } from "zustand";
 
 import { i18n } from "../../../i18n/i18n.js";
@@ -104,7 +104,7 @@ test.each([1280, 1920].flatMap((width) =>
     </div>;
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const screen = await render(<QueryClientProvider client={queryClient}><TooltipProvider>
+  await using screen = await render(<QueryClientProvider client={queryClient}><TooltipProvider>
     <ProjectDraftProvider><ComposerDraftProvider><Harness /></ComposerDraftProvider></ProjectDraftProvider>
   </TooltipProvider></QueryClientProvider>);
   const editor = screen.getByRole("textbox");

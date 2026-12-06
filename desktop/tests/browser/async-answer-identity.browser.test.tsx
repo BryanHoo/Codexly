@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { createTaskStore as createWebStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
 import { TaskStoreTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
@@ -38,7 +38,7 @@ for (const platform of ["web", "desktop"] as const) {
     const store = platform === "web"
       ? createWebStore({ projectId: "project", taskId: "task" }, response)
       : createDesktopStore({ projectId: "project", taskId: "task" }, response);
-    const screen = await render(<TooltipProvider><div style={{ height: 650, width: "100%" }}>
+    await using screen = await render(<TooltipProvider><div style={{ height: 650, width: "100%" }}>
       {platform === "web"
         ? <WebTimeline {...props} store={store as ReturnType<typeof createWebStore>} />
         : <DesktopTimeline {...props} store={store as ReturnType<typeof createDesktopStore>} />}

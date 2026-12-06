@@ -1,3 +1,4 @@
+import { TooltipLabel } from "../core/tooltip.js";
 import {
   Children,
   isValidElement,
@@ -50,9 +51,11 @@ export function InlineCitation({
   const hostname = role === "user" ? null : sourceHostname(href);
   if (hostname === null || containsImage(children)) {
     return (
-      <a {...props} href={href} title={title} rel="noopener noreferrer" target="_blank">
-        {children}
-      </a>
+      <TooltipLabel tip={title}>
+        <a {...props} href={href} rel="noopener noreferrer" target="_blank">
+          {children}
+        </a>
+      </TooltipLabel>
     );
   }
 

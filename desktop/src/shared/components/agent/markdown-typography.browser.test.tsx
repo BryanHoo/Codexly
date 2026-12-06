@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../styles/globals.css";
 import { markdownTypographyClassName } from "./markdown-typography.js";
 
 describe("shared timeline and task window typography", () => {
   it("keeps headings, quotes, code and oversized images within their layout", async () => {
-    const screen = await render(
+    await using screen = await render(
       <div className={markdownTypographyClassName} style={{ width: 160 }}>
         <h1>Title</h1>
         <h2>Section</h2>

@@ -7,8 +7,8 @@ describe("文件卡片打开动作", () => {
     const onOpen = vi.fn();
     const path = String.raw`\\?\D:\reports\report.pptx`;
     const card = MessageFileCitation({ path, openLabel: "Open", onOpen });
-    expect(card.props.title).toBe(String.raw`Open: D:\reports\report.pptx`);
-    card.props.onClick?.({} as MouseEvent<HTMLButtonElement>);
+    expect(card.props.tip).toBe(String.raw`Open: D:\reports\report.pptx`);
+    card.props.children.props.onClick?.({} as MouseEvent<HTMLButtonElement>);
     expect(onOpen).toHaveBeenCalledExactlyOnceWith({ path, lineNumber: null }, "system-default");
   });
 
@@ -16,7 +16,7 @@ describe("文件卡片打开动作", () => {
     const onOpen = vi.fn();
     const path = String.raw`D:\正式汇报\报告.pptx`;
     const card = MessageFileCitation({ path, openLabel: "系统默认应用", onOpen });
-    card.props.onClick?.({} as MouseEvent<HTMLButtonElement>);
+    card.props.children.props.onClick?.({} as MouseEvent<HTMLButtonElement>);
     expect(onOpen).toHaveBeenCalledExactlyOnceWith({ path, lineNumber: null }, "system-default");
   });
 
@@ -26,8 +26,10 @@ describe("文件卡片打开动作", () => {
       openLabel: "系统默认应用",
       onOpen: null,
     });
-    expect(card.props.disabled).toBe(true);
-    expect(() => card.props.onClick?.({} as MouseEvent<HTMLButtonElement>)).not.toThrow();
+    expect(card.props.children.props.disabled).toBe(true);
+    expect(() =>
+      card.props.children.props.onClick?.({} as MouseEvent<HTMLButtonElement>),
+    ).not.toThrow();
   });
 
   it("将右键菜单触发器的事件透传到文件按钮", () => {
@@ -38,6 +40,6 @@ describe("文件卡片打开动作", () => {
       onOpen: vi.fn(),
       onContextMenu,
     });
-    expect(card.props.onContextMenu).toBe(onContextMenu);
+    expect(card.props.children.props.onContextMenu).toBe(onContextMenu);
   });
 });

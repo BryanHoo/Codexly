@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AcpComposerLeading } from "@codexly/ui/core/acp-model-selector";
 import {
@@ -35,7 +35,7 @@ it("API Key 登录时聊天与设置均隐藏快速模式，即使 Agent 公布�
     })),
     setAcpDefaultConfig: vi.fn(),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={query}>
       <AcpComposerLeading
         options={[fast]}
@@ -140,7 +140,7 @@ it.each(cases)("$name：聊天与设置共用快速模式可见性", async ({ pr
     setAcpDefaultConfig: vi.fn(),
   };
   const change = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={query}>
       <AcpComposerLeading
         engine={profile.engine}

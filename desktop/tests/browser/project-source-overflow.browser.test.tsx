@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { ProjectSourcePanel as DesktopPanel } from "../../src/features/workbench/components/project-source-panel.js";
 import { ProjectSourcePanel as WebPanel } from "../../../apps/web/src/features/workbench/components/project-source-panel.js";
 import { TooltipProvider } from "../../src/shared/components/core/tooltip.js";
@@ -33,7 +33,7 @@ describe.each([
       }),
     } as unknown as Parameters<typeof Panel>[0]["client"];
     const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={cache}>
         <TooltipProvider>
           <div

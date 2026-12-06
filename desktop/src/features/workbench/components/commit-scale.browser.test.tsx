@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { useState } from "react";
 import type { ProjectGitStatus } from "@/protocol/index.js";
 import { CommitChangesTreeSection } from "./commit-changes-tree.js";
@@ -16,7 +16,7 @@ it.for(["tree", "list"] as const)("万级文件仅挂载可见行，滚动到底
       <CommitChangesTreeSection viewMode={viewMode} changes={changes} label="Changes" onOpenFileDiff={open} onSelectedPathsChange={setSelected} selectedPaths={selected} />
     </div>;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   expect(document.querySelectorAll('[role="treeitem"]').length).toBeLessThan(80);
   const scroll = document.querySelector<HTMLElement>('[data-slot="commit-changes-scroll"]');
   expect(scroll).not.toBeNull();
@@ -33,7 +33,7 @@ it("打开提交面板不请求整仓 Diff", async () => {
   const queryClient = new QueryClient();
   const status: ProjectGitStatus = { branch: "main", baseBranches: [], branches: [], repositoryMode: "root", snapshot: "test", stats: { additions: 7, removals: 3 }, staged: [], unstaged: [{ path: "file.txt", kind: "update", diff: "", stats: { additions: 7, removals: 3 } }] };
   const getProjectGitStatus = vi.spyOn(nativeClient, "getProjectGitStatus").mockResolvedValue(status);
-  const screen = await render(<QueryClientProvider client={queryClient}><TooltipProvider><div style={{ height: 500, width: 400 }}>
+  await using screen = await render(<QueryClientProvider client={queryClient}><TooltipProvider><div style={{ height: 500, width: 400 }}>
     <CommitChangesController client={nativeClient} gitStatus={status} onOpenFileDiff={vi.fn()} projectId="p" rootPath="/repo" />
   </div></TooltipProvider></QueryClientProvider>);
   await expect.element(screen.getByRole("treeitem", { name: "file.txt", exact: true })).toBeVisible();

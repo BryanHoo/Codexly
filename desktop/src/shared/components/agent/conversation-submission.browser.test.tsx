@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { ConversationList } from "./conversation.js";
 import "../../styles/globals.css";
@@ -39,7 +39,7 @@ it("尾部在测量交付后更新时不被上一帧尺寸回滚", async () => {
       style={{ height: 480, overflowY: "auto" }}
     />;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   await expect.element(screen.getByRole("region")).toBeInTheDocument();
   const container = screen.getByRole("region").element();
   await expect.element(screen.getByText("pending", { exact: true })).toBeVisible();
@@ -82,7 +82,7 @@ it("仅尾部占位变化时在布局观察后保持真实高度与置底", asyn
       style={{ height: 480, overflowY: "auto" }}
     />;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   await expect.element(screen.getByRole("region")).toBeInTheDocument();
   const container = screen.getByRole("region").element();
   await expect.poll(() => container.scrollHeight - container.scrollTop - container.clientHeight).toBeLessThan(1);
@@ -132,7 +132,7 @@ it("发送新消息时历史位置不反向跳动且待处理尾部保持挂载"
       />
     );
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   await expect.element(screen.getByRole("region")).toBeInTheDocument();
   const container = screen.getByRole("region").element();
   await new Promise((resolve) => setTimeout(resolve, 250));

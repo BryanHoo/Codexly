@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { Button } from "./button.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./dialog.js";
 import { TaskRenameDialog } from "../../../features/workbench/components/task-rename-dialog.js";
@@ -21,7 +21,7 @@ for (const width of [375, 960]) {
   ] as const) {
     test(`删除弹窗标题与关闭图标垂直居中对齐，${platform} ${width}`, async () => {
       await page.viewport(width, 800);
-      const screen = await render(
+      await using screen = await render(
         <DeleteDialog
           isPending={false}
           onClose={vi.fn()}
@@ -57,7 +57,7 @@ for (const width of [375, 960]) {
     await page.viewport(width, 800);
     await i18n.changeLanguage("zh-CN");
     const rename = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <TaskRenameDialog
         initialTitle="提交所有更改到远程仓库"
         isPending={false}
@@ -122,7 +122,7 @@ for (const width of [375, 960]) {
         </Dialog>
       );
     }
-    const screen = await render(<Harness />);
+    await using screen = await render(<Harness />);
     const trigger = screen.getByRole("button", { name: "打开测试弹窗" });
     await trigger.click();
     const close = screen.getByRole("button", { name: "关闭", exact: true });
@@ -153,7 +153,7 @@ for (const width of [375, 960]) {
 
   test(`归档标题不再拉伸或压窄关闭按钮，窗口宽度 ${width}`, async () => {
     await page.viewport(width, 400);
-    const screen = await render(
+    await using screen = await render(
       <Dialog open>
         <DialogContent closeLabel="关闭" aria-describedby={undefined}>
           <DialogHeader>
@@ -198,7 +198,7 @@ test("提交保护覆盖 Escape 和遮罩；嵌套只关闭顶层且恢复各自
       </Dialog>
     );
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const trigger = screen.getByRole("button", { name: "打开父弹窗" });
   await trigger.click();
   await userEvent.keyboard("{Escape}");
@@ -230,7 +230,7 @@ test("通用弹窗即使漏传关闭文案也默认提供关闭按钮", async ()
       </Dialog>
     );
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const close = screen.getByRole("button", { name: "Close", exact: true });
   await expect.element(close).toBeVisible();
   await close.click();

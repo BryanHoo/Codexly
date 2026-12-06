@@ -1,7 +1,7 @@
 import type { PendingRequest } from "@/protocol/index.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import "../../../shared/styles/globals.css";
@@ -56,7 +56,7 @@ describe("MCP URL elicitation", () => {
         }),
     );
     const onResolve = vi.fn().mockResolvedValue(undefined);
-    const screen = await render(
+    await using screen = await render(
       <TestProviders>
         <McpElicitationRequestCard
           interactive
@@ -84,7 +84,7 @@ describe("MCP URL elicitation", () => {
     await i18n.changeLanguage("zh-CN");
     vi.mocked(openExternalUrl).mockRejectedValueOnce(new Error("open failed"));
     const onResolve = vi.fn().mockResolvedValue(undefined);
-    const screen = await render(
+    await using screen = await render(
       <TestProviders>
         <McpElicitationRequestCard
           interactive
@@ -103,7 +103,7 @@ describe("MCP URL elicitation", () => {
 
   it("disables navigation for non-Web URL protocols", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <TestProviders>
         <McpElicitationRequestCard
           interactive
@@ -150,7 +150,7 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   const onResolve = vi.fn().mockImplementationOnce(() =>
     new Promise<void>((_, reject) => { rejectAnswer = reject; }),
   ).mockRejectedValueOnce(new Error("cancel failed"));
-  const screen = await render(
+  await using screen = await render(
     <TestProviders>
       <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
     </TestProviders>,
@@ -179,7 +179,7 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   await screen.unmount();
   resetAppStorageForTest();
   await initializePreferences();
-  const restored = await render(
+  await using restored = await render(
     <TestProviders>
       <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
       <McpElicitationRequestCard request={{ ...request, requestId: "new-question" }} interactive onResolve={onResolve} />
@@ -214,7 +214,7 @@ it("在窄屏完整显示异步问答最后一题的输入框和焦点环", asyn
       { ...field, id: "question_0_note", title: "Additional answer or note" },
     ],
   } satisfies PendingRequest;
-  const screen = await render(
+  await using screen = await render(
     <TestProviders>
       <McpElicitationRequestCard request={request} interactive onResolve={vi.fn()} />
     </TestProviders>,
@@ -268,7 +268,7 @@ it("CodeFree O 在通用待回答卡片中逐题显示选项，并保留自定�
     ],
   } satisfies PendingRequest;
   const onResolve = vi.fn().mockResolvedValue(undefined);
-  const screen = await render(
+  await using screen = await render(
     <TestProviders>
       <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
     </TestProviders>,
@@ -314,7 +314,7 @@ describe("plugin install suggestion", () => {
       turnId: "turn-1",
       type: "plugin_install_suggestion",
     } as const satisfies PendingRequest;
-    const screen = await render(
+    await using screen = await render(
       <TestProviders>
         <PluginInstallSuggestionCard interactive onResolve={onResolve} request={request} />
       </TestProviders>,
@@ -338,8 +338,9 @@ describe("plugin install suggestion", () => {
         expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);
       }
     });
-    await page.screenshot({ path: "../../../../test-results/plugin-install-suggestion.png" });
     await screen.getByRole("button", { name: "关闭" }).click();
+    // 抽屉退出期间仍会隔离底层内容，等其卸载后再打开卡片菜单。
+    await expect.element(screen.getByRole("dialog", { name: "GitHub" })).not.toBeInTheDocument();
     await screen.getByRole("button", { name: "更多操作" }).click();
     await screen.getByRole("menuitem", { name: "不再推荐" }).click();
     await vi.waitFor(() => {
@@ -375,7 +376,7 @@ describe("plugin install suggestion", () => {
       turnId: "turn-1",
       type: "plugin_install_suggestion",
     } as const satisfies PendingRequest;
-    const screen = await render(
+    await using screen = await render(
       <TestProviders>
         <PluginInstallSuggestionCard interactive onResolve={onResolve} request={request} />
       </TestProviders>,

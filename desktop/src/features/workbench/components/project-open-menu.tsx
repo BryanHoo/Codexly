@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { ProjectOpenAppIcon } from "@codexly/ui/core/project-open-app-icon";
 import { ProjectRemoteRepositoryMenuItem, type RemoteRepositoryTarget } from "./project-remote-repository-menu-item.js";
 import { getProjectFileCreationMessages } from "@codexly/ui/core/project-file-creation-labels";
@@ -82,23 +83,24 @@ export function ProjectQuickOpenMenu({
   return (
     <DropdownMenu modal={false}>
       <ButtonGroup className={`shrink-0 ${className}`}>
-        <Button
-          aria-label={openButtonLabel}
-          className="max-w-28 rounded-r-none border-r-0 max-workbench:min-w-11 max-workbench:px-0"
-          disabled={selectedApp === undefined || isPending}
-          onClick={() => {
-            if (selectedApp !== undefined) {
-              onSelect(selectedApp.id);
-            }
-          }}
-          size="toolbar"
-          title={openButtonLabel}
-          type="button"
-          variant="outline"
-        >
-          <ProjectOpenAppIcon app={selectedApp} size={14} />
-          <span className="hidden truncate sm:inline">{compactOpenButtonLabel}</span>
-        </Button>
+        <TooltipLabel tip={openButtonLabel}>
+          <Button
+            aria-label={openButtonLabel}
+            className="max-w-28 rounded-r-none border-r-0 max-workbench:min-w-11 max-workbench:px-0"
+            disabled={selectedApp === undefined || isPending}
+            onClick={() => {
+              if (selectedApp !== undefined) {
+                onSelect(selectedApp.id);
+              }
+            }}
+            size="toolbar"
+            type="button"
+            variant="outline"
+          >
+            <ProjectOpenAppIcon app={selectedApp} size={14} />
+            <span className="hidden truncate sm:inline">{compactOpenButtonLabel}</span>
+          </Button>
+        </TooltipLabel>
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={t("openMenu.choose")}
@@ -113,7 +115,7 @@ export function ProjectQuickOpenMenu({
         </DropdownMenuTrigger>
       </ButtonGroup>
       <DropdownMenuContent align="end" aria-label={t("openMenu.choose")} className="w-52">
-        {remote && (<ProjectRemoteRepositoryMenuItem target={remote} variant="dropdown" />)}
+        {remote && <ProjectRemoteRepositoryMenuItem target={remote} variant="dropdown" />}
         {directoryApps.map((app) => {
           return (
             <DropdownMenuItem
@@ -169,8 +171,22 @@ export function ProjectOpenContextMenuItems({
   const targetName = getProjectTargetName(target.path);
   const reference = target.reference;
   return (
-    <ContextMenuContent aria-label={ariaLabel} onCloseAutoFocus={creationFocus.onCloseAutoFocus} className="w-52">
-      {target.type === "directory" && onCreateFile !== undefined && onCreateDirectory !== undefined ? <ProjectFileCreationMenuItems variant="context" disabled={isPending} labels={getProjectFileCreationMessages(i18n.resolvedLanguage, "")} onCreateFile={creationFocus.prepareCreation(onCreateFile)} onCreateDirectory={creationFocus.prepareCreation(onCreateDirectory)} /> : null}
+    <ContextMenuContent
+      aria-label={ariaLabel}
+      onCloseAutoFocus={creationFocus.onCloseAutoFocus}
+      className="w-52"
+    >
+      {target.type === "directory" &&
+      onCreateFile !== undefined &&
+      onCreateDirectory !== undefined ? (
+        <ProjectFileCreationMenuItems
+          variant="context"
+          disabled={isPending}
+          labels={getProjectFileCreationMessages(i18n.resolvedLanguage, "")}
+          onCreateFile={creationFocus.prepareCreation(onCreateFile)}
+          onCreateDirectory={creationFocus.prepareCreation(onCreateDirectory)}
+        />
+      ) : null}
       <ContextMenuItem
         onSelect={() => {
           copyProjectTargetText(targetName);
@@ -219,7 +235,7 @@ export function ProjectOpenContextMenuItems({
           })}
         </ContextMenuSubContent>
       </ContextMenuSub>
-      {remote && (<ProjectRemoteRepositoryMenuItem target={remote} variant="context" />)}
+      {remote && <ProjectRemoteRepositoryMenuItem target={remote} variant="context" />}
       {target.type === "file" && onOpenInNewWindow !== undefined ? (
         <ContextMenuItem onSelect={onOpenInNewWindow}>
           <ExternalLink aria-hidden="true" className="size-4 text-muted-foreground" />

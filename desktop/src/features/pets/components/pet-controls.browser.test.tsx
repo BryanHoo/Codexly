@@ -1,6 +1,6 @@
 import type { WorkbenchPetDescriptor } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { page, userEvent } from "vitest/browser";
 import { useState } from "react";
 import "../../../shared/styles/globals.css";
@@ -54,7 +54,7 @@ function PetSettingsHarness() {
 describe("桌面宠物控件", () => {
   it("关闭时保留选择，键盘开启并显示清晰状态，菜单使用宠物名称", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(<I18nextProvider i18n={i18n}><PetSettingsHarness /></I18nextProvider>);
+    await using screen = await render(<I18nextProvider i18n={i18n}><PetSettingsHarness /></I18nextProvider>);
     await expect.element(screen.getByRole("button", { name: "宠物", exact: true })).toBeVisible();
     await screen.getByRole("radio", { name: /Cat/ }).click();
     await expect.element(screen.getByRole("radio", { name: /Cat/ })).toBeChecked();
@@ -83,7 +83,7 @@ describe("桌面宠物控件", () => {
 
   it("加载失败且目录为空时仍能关闭已启用的宠物", async () => {
     const onEnabledChange = vi.fn();
-    const screen = await render(<I18nextProvider i18n={i18n}><GlobalSettingsPetsView
+    await using screen = await render(<I18nextProvider i18n={i18n}><GlobalSettingsPetsView
       error={new Error("offline")} isLoading={false} pets={[]} settings={{ enabled: true, selectedPetId: "codex" }}
       onEnabledChange={onEnabledChange} onPetSelect={() => undefined} onRefresh={() => undefined} />
     </I18nextProvider>);
@@ -93,7 +93,7 @@ describe("桌面宠物控件", () => {
 
   it("按输入顺序自然排列任务气泡", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <WorkbenchPetBubbles onTaskSelect={() => undefined} tasks={tasks} />
       </I18nextProvider>,
@@ -111,7 +111,7 @@ describe("桌面宠物控件", () => {
   it("通过明显的开关直接关闭宠物", async () => {
     await i18n.changeLanguage("zh-CN");
     const onEnabledChange = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <GlobalSettingsPetsView
           error={null}

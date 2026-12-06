@@ -1,6 +1,6 @@
 import "../../styles/globals.css";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { ConversationList } from "./conversation.js";
 
@@ -18,7 +18,7 @@ function getTimelineItemCount(turnIndex: number): number {
 it("测量 207 轮动态高度会话的跳转窗口", async () => {
   const items = Array.from({ length: 207 }, (_, index) => `turn-${String(index)}`);
   const startedAt = performance.now();
-  const screen = await render(
+  await using screen = await render(
     <ConversationList
       conversationId="task-performance-207"
       getItemKey={(turnId) => turnId}

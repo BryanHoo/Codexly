@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { useCallback, useSyncExternalStore, type RefObject } from "react";
 import { redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
@@ -147,17 +148,18 @@ export function TextEditorStatus({ session, labels, viewRef }: Props) {
       className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-separator bg-raised px-2 py-1 text-label text-muted-foreground"
       data-text-editor-status=""
     >
-      <span
-        className={`inline-flex items-center gap-1 ${status === "failed" || status === "conflicted" ? "text-danger" : ""}`}
-        role="status"
-        title={labels.saveHint}
-      >
-        <Icon
-          aria-hidden="true"
-          className={`size-3 ${status === "saving" ? "motion-safe:animate-spin" : ""}`}
-        />
-        {stateLabel}
-      </span>
+      <TooltipLabel tip={labels.saveHint}>
+        <span
+          className={`inline-flex items-center gap-1 ${status === "failed" || status === "conflicted" ? "text-danger" : ""}`}
+          role="status"
+        >
+          <Icon
+            aria-hidden="true"
+            className={`size-3 ${status === "saving" ? "motion-safe:animate-spin" : ""}`}
+          />
+          {stateLabel}
+        </span>
+      </TooltipLabel>
       <span className="flex-1" />
       <TextEditorAction
         label={labels.goToLine}

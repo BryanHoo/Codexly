@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { AgentTaskSnapshotResponse, AgentItem } from "@/protocol/index.js";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
@@ -40,7 +40,7 @@ test.each([false, true])("folds async question history and reopens it (paginated
       ...turn, ...(paginated ? { processCursor: "question-process" } : {}),
     })) },
   });
-  const screen = await render(<TooltipProvider><div style={{ height: 600, width: 800 }}>
+  await using screen = await render(<TooltipProvider><div style={{ height: 600, width: 800 }}>
     <TaskStoreTimeline connected store={store}
       onOpenFileDiff={() => undefined} onOpenSourceFile={() => undefined}
       onReviewFileChanges={() => undefined} onResolvePendingRequest={() => Promise.resolve()} />

@@ -59,7 +59,7 @@ export function SettingsDropdown({
       </Select.Trigger>
       <Select.Portal>
         {/* 与设置遮罩同层但后挂载，首次外点只能命中下拉自己的透明遮罩。 */}
-        <Select.Backdrop className="fixed inset-0 z-50" />
+        <Select.Backdrop data-slot="settings-select-backdrop" className="fixed inset-0 z-50" />
         <Select.Positioner
           align="start"
           sideOffset={4}

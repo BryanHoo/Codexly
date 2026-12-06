@@ -4,7 +4,7 @@ import type { AcpDraftDelivery } from "@codexly/frontend-core/acp-draft-binding"
 import { useAcpDraftComposer } from "@codexly/ui/core/acp-draft-composer";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import "../../src/shared/styles/globals.css";
 
@@ -88,7 +88,7 @@ it("CodeFree O 首发回执未知时仍可切换 Antigravity，并可切回原 A
   );
   const deliveries: AcpDraftDelivery[] = [];
   try {
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={cache}>
         <SelectedEnginesContext value={engines}>
           <Draft onRetry={(delivery) => deliveries.push(delivery)} />

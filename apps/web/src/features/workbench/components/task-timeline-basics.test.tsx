@@ -98,7 +98,7 @@ describe("task timeline basics", () => {
     );
 
     // 两端共享文件轨迹只显示文件名，通过完整路径提示区分不同目录下的同名文件。
-    expect(markup).toContain('title="src/example.ts"');
+    expect(markup).toContain('aria-description="src/example.ts"');
     expect(markup).toContain("example.ts");
   });
 

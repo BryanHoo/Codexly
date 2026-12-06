@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 const resolveActivity = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("../../../platform/tauri/task-activity-client.js", () => ({ resolveAsyncQuestionActivities: resolveActivity }));
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { AsyncQuestionProvider } from "./async-question-session.js";
 import { AsyncQuestionDock } from "./async-question-dock.js";
 import { questionItem, questionTask } from "./async-question-test-fixtures.js";
@@ -13,7 +13,7 @@ import "../../../shared/styles/workbench.css";
 test("switches groups and preserves answers while collapsed, then removes accepted groups", async () => {
   const submit = vi.fn(async () => true);
   const store = questionTask([questionItem("first", "第一组"), questionItem("second", "第二组")]);
-  const screen = await render(<TooltipProvider>
+  await using screen = await render(<TooltipProvider>
     <AsyncQuestionProvider enabled submit={submit}><AsyncQuestionDock taskStore={store} /></AsyncQuestionProvider>
   </TooltipProvider>);
   await expect.element(screen.getByText("第一组", { exact: true })).toBeVisible();
@@ -40,7 +40,7 @@ test("dismisses unanswered groups without submitting and keeps remaining questio
     { ...questionItem("first", "第一组"), questions: [{ title: "第一组", options: null }] },
     questionItem("second", "第二组"),
   ]);
-  const screen = await render(<TooltipProvider>
+  await using screen = await render(<TooltipProvider>
     <AsyncQuestionProvider enabled={false} submit={submit}><AsyncQuestionDock taskStore={store} /></AsyncQuestionProvider>
   </TooltipProvider>);
   await expect.element(screen.getByRole("textbox")).toHaveValue("");
@@ -66,7 +66,7 @@ test.each([{ width: 1280, height: 720 }, { width: 1920, height: 1080 }])(
   const store = questionTask([{ ...questionItem("first"), questions: Array.from({ length: 16 }, (_, index) => ({
     title: `确认事项 ${index + 1}`, options: ["当前文件", "整个项目"],
   })) }]);
-  const screen = await render(<TooltipProvider>
+  await using screen = await render(<TooltipProvider>
     <div data-testid="center" style={{ display: "flex", flexDirection: "column", width: width - 560, height: height - 100 }}>
       <div data-testid="timeline" style={{ flex: 1, overflow: "auto", minHeight: 0 }}>
         <div style={{ height: 2400 }}>执行记录</div>
@@ -101,14 +101,14 @@ test("keeps dismissed questions hidden after leaving and reopening the task", as
       <AsyncQuestionDock taskStore={questionTask([questionItem("same-id", "重新打开的问题")])} />
     </AsyncQuestionProvider>
   </TooltipProvider>;
-  const first = await render(view(scope));
+  await using first = await render(view(scope));
   await first.getByRole("button", { name: /关闭问题|Dismiss questions/u }).click();
   await first.unmount();
-  const other = await render(view(`${scope}-other`));
+  await using other = await render(view(`${scope}-other`));
   await expect.element(other.getByText("重新打开的问题", { exact: true })).toBeVisible();
   await other.unmount();
   resolveActivity.mockClear();
-  const reopened = await render(view(scope));
+  await using reopened = await render(view(scope));
   await expect.element(reopened.getByRole("region", { name: /待回答问题|Pending questions/u })).not.toBeInTheDocument();
   expect(submit).not.toHaveBeenCalled();
   await expect.poll(() => resolveActivity.mock.calls).toEqual([["project", JSON.parse(scope)[1], ["same-id"]]]);
@@ -117,7 +117,7 @@ test("keeps dismissed questions hidden after leaving and reopening the task", as
 test("keeps a question dismissed when an in-flight answer finishes", async () => {
   let finish!: (accepted: boolean) => void;
   const submit = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve; }));
-  const screen = await render(<TooltipProvider>
+  await using screen = await render(<TooltipProvider>
     <AsyncQuestionProvider enabled submit={submit}>
       <AsyncQuestionDock taskStore={questionTask([questionItem("sending")])} />
     </AsyncQuestionProvider>
@@ -136,10 +136,10 @@ test.each(["answer", "dismiss"] as const)("%s 后历史恢复更换原生 ID 也
       <AsyncQuestionDock taskStore={questionTask([questionItem(id, "选择范围")])} />
     </AsyncQuestionProvider>
   </TooltipProvider>;
-  const original = await render(view("live-id"));
+  await using original = await render(view("live-id"));
   await original.getByRole("button", { name: action === "answer" ? /发送回答|Send answers/u : /关闭问题|Dismiss questions/u }).click();
   await expect.element(original.getByRole("region", { name: /待回答问题|Pending questions/u })).not.toBeInTheDocument();
   await original.unmount();
-  const restored = await render(view("history-id"));
+  await using restored = await render(view("history-id"));
   await expect.element(restored.getByRole("region", { name: /待回答问题|Pending questions/u })).not.toBeInTheDocument();
 });

@@ -1,7 +1,7 @@
 import { Toaster } from "@codexly/ui/core/toaster";
 import type { AppInfoResponse } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -25,7 +25,7 @@ describe("SidebarSettingsButton", () => {
     const onOpen = vi.fn();
     const onOpenShortcuts = vi.fn();
     const onUpdate = vi.fn().mockResolvedValue(undefined);
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <Toaster />
@@ -59,7 +59,7 @@ describe("SidebarSettingsButton", () => {
 
   it("does not show the update hint when the app is current", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <SidebarSettingsButton

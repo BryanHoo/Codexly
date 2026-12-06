@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   ProjectQuickOpenMenu as WebQuick,
@@ -80,7 +80,7 @@ describe.each([
           type: "directory" as const,
         },
       };
-      const screen = await render(
+      await using screen = await render(
         <QueryClientProvider client={cache}>
           {entry === "quick" ? (
             <Quick {...props} isDetecting={false} />
@@ -132,7 +132,7 @@ describe.each([
       });
       mocks.pushProjectCommits.mockClear();
       mocks.pushProjectCommits.mockResolvedValue({ remoteState: { remote: null, remotes: [] } });
-      const screen = await render(
+      await using screen = await render(
         <QueryClientProvider client={cache}>
           <DropdownMenu open>
             <DropdownItems

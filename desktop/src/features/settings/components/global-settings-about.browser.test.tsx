@@ -1,7 +1,7 @@
 import { Toaster } from "@codexly/ui/core/toaster";
 import type { AppInfoResponse } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { useState } from "react";
 import { page } from "vitest/browser";
 
@@ -34,7 +34,7 @@ describe("GlobalSettingsAbout", () => {
         onUpdate={onUpdate}
       /></I18nextProvider>;
     }
-    const screen = await render(<Harness />);
+    await using screen = await render(<Harness />);
     const check = screen.getByRole("button", { name: "检查更新" });
     const before = check.element().getBoundingClientRect();
     const row = screen.getByText("软件更新", { exact: true }).element().parentElement!.parentElement!;
@@ -54,7 +54,7 @@ describe("GlobalSettingsAbout", () => {
   it("shows a GitHub connection error and allows retry", async () => {
     await i18n.changeLanguage("zh-CN");
     const onRetry = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <Toaster />
         <GlobalSettingsAbout
@@ -75,7 +75,7 @@ describe("GlobalSettingsAbout", () => {
 
   it("keeps release notes available and links to the project changelog", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <GlobalSettingsAbout
           activeSection="about"
@@ -120,7 +120,7 @@ describe("GlobalSettingsAbout", () => {
         await new Promise(() => undefined);
       },
     );
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <GlobalSettingsAbout
           activeSection="about"
@@ -152,7 +152,7 @@ describe("GlobalSettingsAbout", () => {
       fileName: "codexly-diagnostics.zip",
       status: "saved" as const,
     }));
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <GlobalSettingsAbout
           activeSection="about"
@@ -172,7 +172,7 @@ describe("GlobalSettingsAbout", () => {
 
   it("keeps diagnostic export available when version information fails", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <GlobalSettingsAbout
           activeSection="about"

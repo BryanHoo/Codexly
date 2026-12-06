@@ -3,7 +3,7 @@ import type { AgentModel } from "@/protocol/index.js";
 import {
   Bookmark,
   Bot,
-  Sparkles,
+  GitBranch,
   ChevronDown,
   Info,
   FileText,
@@ -27,7 +27,7 @@ export const settingsSections: readonly Readonly<{
   { icon: Settings, id: "appearance" },
   { icon: Bookmark, id: "prompts" },
   { icon: PawPrint, id: "pets" },
-  { icon: Sparkles, id: "git" },
+  { icon: GitBranch, id: "git" },
   { icon: Bot, id: "acp" },
   { icon: FileText, id: "global-instructions" },
   { icon: Info, id: "about" },

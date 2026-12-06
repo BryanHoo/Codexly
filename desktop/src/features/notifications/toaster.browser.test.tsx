@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../tests/browser/render-component.js";
 import { Toaster } from "@codexly/ui/core/toaster";
 import { toast } from "@codexly/ui/core/notifications";
 import { SettingsSaveFeedbackProvider, SettingsSaveStatus } from "@codexly/ui/core/settings-save-status";
@@ -14,7 +14,7 @@ afterEach(() => toast.dismiss());
 it("桌面 IPC 的并发容量错误共用一条通用通知", async () => {
   mockIPC(() => Promise.reject({ code: "ACP_REQUEST_FAILED", message: "ACP_PROJECT_CAPACITY" }));
   try {
-    await render(<Toaster />);
+    await using _rendered1 = await render(<Toaster />);
     const requests = [invoke("acp_task_request"), invoke("acp_task_request")];
     const results = await Promise.allSettled(requests);
     expect(results).toMatchObject([
@@ -29,7 +29,7 @@ it("桌面 IPC 的并发容量错误共用一条通用通知", async () => {
 });
 
 it("官方 Toast 在底部堆叠，宽窄屏均不溢出并支持展开与独立关闭", async () => {
-  await render(<Toaster containerAriaLabel="通知" closeButtonAriaLabel="关闭通知" />);
+  await using _rendered2 = await render(<Toaster containerAriaLabel="通知" closeButtonAriaLabel="关闭通知" />);
   for (const width of [1280, 320]) {
     await page.viewport(width, 800);
     for (const message of ["服务请求失败：401 Unauthorized", "正在重新连接本地服务…", "服务配置已保存"]) toast.info(message, { duration: 0 });
@@ -55,7 +55,7 @@ it("官方 Toast 在底部堆叠，宽窄屏均不溢出并支持展开与独立
 it("同一业务 ID 更新原通知，长文本可换行且原生操作按钮只执行一次", async () => {
   await page.viewport(320, 800);
   const retry = vi.fn();
-  await render(<Toaster />);
+  await using _rendered3 = await render(<Toaster />);
   toast.info("保存中…", { id: "save", duration: 0 });
   toast.error("保存失败" + "很长的错误内容".repeat(20), { id: "save", duration: 0, action: { label: "重试", onClick: retry } });
   await expect.poll(() => document.querySelectorAll('[data-slot="toast"]').length).toBe(1);
@@ -79,7 +79,7 @@ it("设置输入过程中暂缓保存结果，失焦后仅通过通用通知反�
       <SettingsSaveStatus status={status} labels={{ saving: "保存中…", saved: "已保存", saveError: "保存失败，请重试", retry: "重试" }} onRetry={retry} />
     </SettingsSaveFeedbackProvider>;
   }
-  const screen = await render(<><Toaster /><Settings /></>);
+  await using screen = await render(<><Toaster /><Settings /></>);
   await screen.getByRole("textbox", { name: "测试输入" }).fill("连续编辑");
   await expect.element(screen.getByRole("button", { name: "模拟失败" })).toHaveAttribute("data-save-state", "saved");
   await expect.poll(() => document.querySelectorAll('[data-slot="toast"]').length).toBe(0);
@@ -98,7 +98,7 @@ it("设置输入过程中暂缓保存结果，失焦后仅通过通用通知反�
 it("失败通知关闭后，返回保护仍重新提供重试入口", async () => {
   const back = vi.fn();
   const retry = vi.fn();
-  await render(<><Toaster /><SettingsSaveFeedbackProvider onBack={back}>
+  await using _rendered4 = await render(<><Toaster /><SettingsSaveFeedbackProvider onBack={back}>
     {(requestBack) => <>
       <button type="button" onClick={requestBack}>返回</button>
       <SettingsSaveStatus status="error" labels={{ saving: "保存中…", saved: "已保存", saveError: "保存失败，请重试", retry: "重试" }} onRetry={retry} />

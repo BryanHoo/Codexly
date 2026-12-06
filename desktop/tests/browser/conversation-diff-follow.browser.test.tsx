@@ -2,7 +2,7 @@ import "../../src/shared/styles/globals.css";
 import { Activity, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { ConversationList } from "@codexly/ui/agent/conversation";
 import { FileDiffCard } from "@codexly/ui/agent/file-diff-card";
 
@@ -55,7 +55,7 @@ it.each(
       </Activity>
     );
   }
-  await render(<View />);
+  await using _rendered1 = await render(<View />);
   const viewport = document.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!;
   const gap = () => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
   await expect.poll(gap).toBeLessThan(2);
@@ -104,7 +104,7 @@ it.each(
 it.each(["focus", "visibilitychange"])(
   "%s 恢复时维持跟随位置，同时保留主动上滚的阅读位置",
   async (type) => {
-    await render(
+    await using _rendered2 = await render(
       <div style={{ height: 500, width: 900 }}>
         <ConversationList
           conversationId="resume"

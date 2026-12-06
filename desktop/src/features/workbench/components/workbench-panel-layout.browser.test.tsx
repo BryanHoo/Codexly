@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { useWorkbenchPanelLayout } from "./workbench-panel-layout.js";
@@ -17,7 +17,7 @@ it("右栏默认收起，手动开关和会话切换遵循默认展开偏好", a
       <button onClick={() => setTask("b")}>切换任务</button>
     </>;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   try {
     await expect.element(screen.getByText("收起", { exact: true })).toBeVisible();
     await screen.getByRole("button", { name: "切换右栏" }).click();

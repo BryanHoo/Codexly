@@ -5,7 +5,7 @@ import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { Toaster } from "@codexly/ui/core/toaster";
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { WorkbenchComposer as WebComposer, type WorkbenchComposerProps as WebProps } from "../../../apps/web/src/features/workbench/components/workbench-composer.js";
 import { WorkbenchComposer as DesktopComposer, type WorkbenchComposerProps as DesktopProps } from "../../src/features/workbench/components/workbench-composer.js";
 import { TaskLink as DesktopTaskLink } from "../../src/features/workbench/components/project-sidebar-task-row.js";
@@ -108,7 +108,7 @@ it.each([
         </TooltipProvider>
       </QueryClientProvider>
     );
-    const screen = await render(view(old.id, newChat));
+    await using screen = await render(view(old.id, newChat));
     const editor = screen.getByRole("textbox");
     const sendButton = screen.getByRole("button", { name: "提交", exact: true });
     const attachFile = () => {

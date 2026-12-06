@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { KeyboardShortcutsDialog } from "@codexly/ui/core/keyboard-shortcuts-dialog";
 import { keyboardShortcutChinese, keyboardShortcutEnglish } from "@codexly/frontend-core/keyboard-shortcut-labels";
 import { SplitWorkspaceShortcuts } from "@codexly/ui/core/split-workspace-actions";
@@ -23,7 +23,7 @@ for (const platform of ["desktop", "web"] as const) {
           const [open, setOpen] = useState(true);
           return <KeyboardShortcutsDialog open={open} onOpenChange={setOpen} labels={labels} platform={platform} />;
         }
-        const screen = await render(<Harness />);
+        await using screen = await render(<Harness />);
         await expect.element(screen.getByRole("dialog")).toBeVisible();
         const dialog = screen.getByRole("dialog").element();
         await expect.poll(() => getComputedStyle(dialog).opacity).toBe("1");
@@ -62,7 +62,7 @@ test("一次按键分屏，旧方向组合及弹窗内不修改工作区", async
   const split = vi.fn();
   const workspace = { enabled: true, panes: [pane], activeKey: splitPaneKey(pane), split };
   // 快捷键边界只读取上述字段，其他动作保持独立。
-  await render(<SplitWorkspaceShortcuts workspace={workspace as Parameters<typeof SplitWorkspaceShortcuts>[0]["workspace"]} />);
+  await using _rendered1 = await render(<SplitWorkspaceShortcuts workspace={workspace as Parameters<typeof SplitWorkspaceShortcuts>[0]["workspace"]} />);
   const mac = /mac/i.test(navigator.platform);
   const press = (overrides: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent("keydown", { key: ")", code: "Digit0", metaKey: mac, ctrlKey: !mac, shiftKey: true, bubbles: true, cancelable: true, ...overrides });
@@ -73,7 +73,7 @@ test("一次按键分屏，旧方向组合及弹窗内不修改工作区", async
   expect(split).toHaveBeenCalledWith(pane, "right");
   split.mockClear();
   expect(press({ code: "ArrowRight", key: "ArrowRight", altKey: true, metaKey: false, ctrlKey: false })).toBe(false);
-  const screen = await render(<KeyboardShortcutsDialog open onOpenChange={vi.fn()} labels={keyboardShortcutChinese} />);
+  await using screen = await render(<KeyboardShortcutsDialog open onOpenChange={vi.fn()} labels={keyboardShortcutChinese} />);
   await expect.element(screen.getByRole("dialog")).toBeVisible();
   expect(press()).toBe(false);
   expect(split).not.toHaveBeenCalled();

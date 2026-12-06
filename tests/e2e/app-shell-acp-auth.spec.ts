@@ -161,7 +161,8 @@ for (const width of [390, 1280]) {
       ]);
     // 认证问卷和重试必须使用与原请求相同的事务身份。
     expect(auth[0]?.body).toHaveProperty("attemptId", auth[0]?.requestKey);
-    await expect(status).toHaveAttribute("title", /ChatGPT Pro · user@example\.com/u);
+    await status.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(/ChatGPT Pro · user@example\.com/u);
     await expect(status).toHaveText("已连接");
     await settings.getByRole("combobox", { name: "连接方式", exact: true }).click();
     await page.getByRole("option", { name: "自定义 API", exact: true }).click();

@@ -1,7 +1,7 @@
-import { createRef } from "react";
+import { createRef, useEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { Button } from "./button.js";
 import {
@@ -27,7 +27,7 @@ for (const [platform, components] of [
     const onFocus = vi.fn();
     const onChildFocus = vi.fn();
     const onOpenChange = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <TooltipProvider delayDuration={0}>
         <Tooltip onOpenChange={onOpenChange}>
           <TooltipTrigger asChild onFocus={onFocus}>
@@ -61,7 +61,7 @@ for (const [platform, components] of [
 
   it(`${platform}: tooltip content stays open while hovered`, async () => {
     const { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } = components;
-    const screen = await render(
+    await using screen = await render(
       <TooltipProvider delayDuration={0}>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -82,7 +82,7 @@ for (const [platform, components] of [
 
   it(`${platform}: a local delay override preserves instant switching within the provider`, async () => {
     const { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } = components;
-    const screen = await render(
+    await using screen = await render(
       <TooltipProvider delayDuration={60_000} skipDelayDuration={60_000}>
         <Tooltip delayDuration={0}>
           <TooltipTrigger>First action</TooltipTrigger>
@@ -106,7 +106,7 @@ for (const [platform, components] of [
     const ref = createRef<HTMLButtonElement>();
     const onClick = vi.fn();
     const onTriggerClick = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <TooltipProvider delay={0}>
         <Tooltip>
           <TooltipTrigger asChild onClick={onTriggerClick}>
@@ -138,7 +138,7 @@ for (const [platform, components] of [
   it(`${platform}: a span wrapper can show a hint for a disabled button`, async () => {
     const { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } = components;
     const onClick = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <TooltipProvider delay={0}>
         <Tooltip>
           <TooltipTrigger render={<span className="inline-flex" data-testid="disabled-wrapper" />}>
@@ -159,7 +159,7 @@ for (const [platform, components] of [
   it(`${platform}: composing a Radix menu keeps actions and restored focus working`, async () => {
     const { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } = components;
     const onSelect = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <TooltipProvider delay={0}>
         <DropdownMenu>
           <Tooltip>
@@ -192,7 +192,7 @@ for (const [platform, components] of [
     it(`${platform}: long hints escape clipping and stay within a ${width}px viewport`, async () => {
       await page.viewport(width, 800);
       const { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } = components;
-      const screen = await render(
+      await using screen = await render(
         <TooltipProvider delay={0}>
           <div
             data-testid="clipped"
@@ -222,3 +222,30 @@ for (const [platform, components] of [
     });
   }
 }
+
+it("keeps the mounted component scoped to await using", async () => {
+  const disposed = vi.fn();
+  function Probe() {
+    useEffect(() => disposed, []);
+    return <div data-testid="render-disposal">Mounted</div>;
+  }
+  {
+    await using screen = await render(<Probe />);
+    await expect.element(screen.getByTestId("render-disposal")).toBeVisible();
+  }
+  expect(disposed).toHaveBeenCalledOnce();
+  await expect.element(page.getByTestId("render-disposal")).not.toBeInTheDocument();
+});
+
+it("keeps the shared keyboard focus indicator inside a clipped toolbar", async () => {
+  await using screen = await render(
+    <div className="overflow-hidden">
+      <Button type="button">Clipped toolbar action</Button>
+    </div>,
+  );
+  const button = screen.getByRole("button", { name: "Clipped toolbar action" });
+  await userEvent.keyboard("{Tab}");
+  (button.element() as HTMLElement).focus();
+  await expect.element(button).toHaveFocus();
+  expect(getComputedStyle(button.element()).boxShadow).toContain("inset");
+});

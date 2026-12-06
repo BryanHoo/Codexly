@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, Sparkles } from "lucide-react";
+import { LoaderCircle, PencilLine } from "lucide-react";
 import { Button } from "./button.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 
@@ -96,7 +96,7 @@ export function PromptOptimizationButton(
           {pending ? (
             <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
           ) : (
-            <Sparkles aria-hidden="true" className="size-4" />
+            <PencilLine aria-hidden="true" className="size-4" />
           )}
         </Button>
       </TooltipTrigger>

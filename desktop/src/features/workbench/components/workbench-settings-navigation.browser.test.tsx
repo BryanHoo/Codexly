@@ -2,7 +2,7 @@ import { SettingsDialog } from "@codexly/ui/core/settings-dialog";
 import "../../../shared/styles/globals.css";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { terminalStore } from "../../terminal/terminal-store.js";
 import { TerminalWorkbench } from "../../terminal/components/terminal-workbench.js";
@@ -87,7 +87,7 @@ function newTaskShortcut() {
 
 describe("workbench settings navigation", () => {
   it("preserves the visible workbench behind settings and blocks its shortcuts", async () => {
-    const screen = await render(<WorkbenchShell projectId="settings-navigation" taskId="task-1" />);
+    await using screen = await render(<WorkbenchShell projectId="settings-navigation" taskId="task-1" />);
     await expect.poll(() => initializeTerminalLayout.mock.calls.length).toBe(1);
     await screen.getByRole("textbox", { name: "Draft" }).fill("Unsent draft");
     terminalStore.update("settings-navigation", { visible: true });

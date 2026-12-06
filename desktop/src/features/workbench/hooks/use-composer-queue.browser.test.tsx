@@ -2,7 +2,7 @@ import type { AgentQueuedSubmission } from "@/protocol/index.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRef } from "react";
 import { expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import type { NativeMutationClient } from "../../projects/project-queries.js";
 import { useComposerQueue } from "./use-composer-queue.js";
@@ -45,7 +45,7 @@ test("queue add retries preserve identity and successful later submissions get a
       skillEditorRef: { current: null }, skills: [], taskId: "task-a" });
     return <button onClick={() => void queue.saveQueuedSubmission(input).catch(onError)}>排队</button>;
   }
-  const screen = await render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
+  await using screen = await render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
   await screen.getByRole("button", { name: "排队", exact: true }).click();
   await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
   await screen.getByRole("button", { name: "排队", exact: true }).click();
@@ -68,7 +68,7 @@ test("idle cleanup refreshes the queue without inventing a new turn", async () =
     return queue.queuedPrompts.map((prompt)=><button key={prompt.id}
       onClick={()=>void queue.sendQueuedPrompt(prompt, async()=>false).catch(onError)}>清理已发送消息</button>);
   }
-  const screen = await render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
+  await using screen = await render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
   await screen.getByRole("button", {name:"清理已发送消息"}).click();
   await vi.waitFor(()=>expect(startQueuedSubmission).toHaveBeenCalledOnce());
   await vi.waitFor(()=>expect(listQueuedSubmissions).toHaveBeenCalledTimes(2));
@@ -88,7 +88,7 @@ test("refreshes the running queue without a second frontend delete", async () =>
     return queue.queuedPrompts.map((prompt) => <button key={prompt.id}
       onClick={() => void queue.sendQueuedPrompt(prompt, submit)}>追加排队消息</button>);
   }
-  const screen = await render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
+  await using screen = await render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
   await screen.getByRole("button", {name:"追加排队消息"}).click();
   await vi.waitFor(() => expect(listQueuedSubmissions).toHaveBeenCalledTimes(2));
   expect(submit).toHaveBeenCalledWith(expect.anything(), [], expect.objectContaining({queuedPromptId:"queue-a"}));
@@ -112,7 +112,7 @@ test("reuses the queue start key after a lost response", async () => {
     return queue.queuedPrompts.map((prompt) => <button key={prompt.id}
       onClick={() => void queue.sendQueuedPrompt(prompt, async () => false).catch(onError)}>启动排队消息</button>);
   }
-  const screen = await render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
+  await using screen = await render(<QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>);
   await screen.getByRole("button", {name:"启动排队消息"}).click();
   await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
   await screen.getByRole("button", {name:"启动排队消息"}).click();
@@ -157,7 +157,7 @@ test.each(["moved", "unchanged", "failed"])("sends a move intent and refreshes s
       </button>
     ));
   }
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}><Harness /></QueryClientProvider>,
   );
   await screen.getByRole("button", { name: "移动排队消息" }).click();
@@ -229,7 +229,7 @@ test.each([false, true])("withdraws the queued message for editing (ACP: %s)", a
     ))}</>;
   }
 
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <Harness />
     </QueryClientProvider>,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 
 import { i18n } from "../../../i18n/i18n.js";
@@ -10,7 +10,7 @@ describe("reasoning summary tool", () => {
     await i18n.changeLanguage("zh-CN");
     const summary = "## **检查** [文件](https://example.com)\n\n详情内容";
     const buffer = new AppendOnlyTextBuffer(summary);
-    const screen = await render(
+    await using screen = await render(
       <div style={{ width: 440 }}>
         <TimelineItemContent
           isLastTurnItem={false}

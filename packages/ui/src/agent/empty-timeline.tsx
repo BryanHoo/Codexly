@@ -1,3 +1,4 @@
+import { TooltipLabel } from "../core/tooltip.js";
 import {
   Bookmark,
   BookOpen,
@@ -122,15 +123,15 @@ function TimelineSuggestions({
       label={label}
     >
       {suggestions.map((item) => (
-        <Suggestion
-          compact={compact}
-          icon={item.kind === undefined ? undefined : suggestionIcons[item.kind]}
-          key={item.id}
-          label={item.label}
-          onClick={onSelect}
-          suggestion={item.prompt}
-          title={compact ? item.label : undefined}
-        />
+        <TooltipLabel key={item.id} tip={compact ? item.label : undefined}>
+          <Suggestion
+            compact={compact}
+            icon={item.kind === undefined ? undefined : suggestionIcons[item.kind]}
+            label={item.label}
+            onClick={onSelect}
+            suggestion={item.prompt}
+          />
+        </TooltipLabel>
       ))}
     </Suggestions>
   );

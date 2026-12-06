@@ -1,6 +1,6 @@
 import { afterEach,beforeEach,expect,it,vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient,QueryClientProvider } from "@tanstack/react-query";
 import { GlobalSettingsPage as WebPage } from "../../../apps/web/src/features/settings/components/global-settings-page.js";
 import { GlobalSettingsPage as NativePage } from "../../src/features/settings/components/global-settings-page.js";
@@ -34,7 +34,7 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
     const onClose = vi.fn();
     const client={getAcpDefaults,getEngineProfile:vi.fn(()=>{throw new Error("旧模型不得被调用");})} as unknown as SettingsClient;
     const cache=new QueryClient({defaultOptions:{queries:{retry:false}}});
-    const screen=await render(<QueryClientProvider client={cache}><SelectedEnginesContext value={["codex","claude"]}><TooltipProvider>
+    await using screen=await render(<QueryClientProvider client={cache}><SelectedEnginesContext value={["codex","claude"]}><TooltipProvider>
       <div style={{height:"100dvh"}}><Page client={client} agentRuntime="acp" initialSection="git" apps={[]} error={null} isPending={false}
         models={[]} settings={preferences} onClose={onClose} onRetry={()=>undefined} onSave={onSave}/></div>
     </TooltipProvider></SelectedEnginesContext></QueryClientProvider>);
@@ -43,9 +43,9 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
     const model = screen.getByRole("combobox", { name: "默认模型", exact: true });
     await model.click();
     await expect.element(page.getByRole("listbox")).toBeVisible();
-    const backdrop = page.elementLocator(document.querySelector('[data-slot="dialog-overlay"]')!);
-    // 在弹窗外的真实坐标点击，让浏览器决定哪一层接收指针事件。
-    await backdrop.click({ force: true, position: { x: 2, y: 2 } });
+    // 点击实际接收指针事件的下拉遮罩，坐标位于两种布局的设置弹窗外。
+    const backdrop = page.elementLocator(document.querySelector('[data-slot="settings-select-backdrop"]')!);
+    await backdrop.click({ position: { x: 12, y: 4 } });
     expect(onClose).not.toHaveBeenCalled();
     await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
     await expect.element(model).toHaveFocus();
@@ -70,7 +70,7 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
     vi.spyOn(nativeClient,"getAcpDefaults").mockImplementation(getAcpDefaults as never);
     const onSave=vi.fn(async()=>undefined),saved={...preferences,defaultAgent:"claude" as const,defaultModel:"retained/raw"};
     const client={getAcpDefaults} as unknown as SettingsClient;
-    const screen=await render(<QueryClientProvider client={new QueryClient()}><SelectedEnginesContext value={["codex"]}><TooltipProvider>
+    await using screen=await render(<QueryClientProvider client={new QueryClient()}><SelectedEnginesContext value={["codex"]}><TooltipProvider>
       <div style={{height:"100dvh"}}><Page client={client} agentRuntime="acp" initialSection="git" apps={[]} error={null} isPending={false}
         models={[]} settings={saved} onClose={()=>undefined} onRetry={()=>undefined} onSave={onSave}/></div>
     </TooltipProvider></SelectedEnginesContext></QueryClientProvider>);
@@ -87,7 +87,7 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
     vi.spyOn(nativeClient,"getAcpDefaults").mockImplementation(getAcpDefaults as never);
     const onSave=vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
     const client={getAcpDefaults} as unknown as SettingsClient;
-    const screen=await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><div style={{height:"100dvh"}}><Toaster/>
+    await using screen=await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><div style={{height:"100dvh"}}><Toaster/>
       <Page client={client} agentRuntime="acp" initialSection="git" apps={[]} error={null} isPending={false} models={[]}
         settings={preferences} onSave={onSave} onRetry={()=>undefined} onClose={()=>undefined}/>
     </div></TooltipProvider></QueryClientProvider>);
@@ -119,7 +119,7 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
       projectOpenCapabilitiesQuery:{data:{apps:[]},isPending:false,error:null},
       appInfoQuery:{error:null,isPending:false},appUpdateMutation:{isPending:false},appUpdateProgressQuery:{},
       access:{},queryClient:new QueryClient(),setGlobalSettingsSection:vi.fn(),fastModeAvailable:false};
-    const screen=await render(<QueryClientProvider client={context.queryClient}><TooltipProvider><div style={{height:"100dvh"}}>
+    await using screen=await render(<QueryClientProvider client={context.queryClient}><TooltipProvider><div style={{height:"100dvh"}}>
       <Container context={context as never} projectToolsEnabled={false}/>
     </div></TooltipProvider></QueryClientProvider>);
     await expect.element(screen.getByRole("textbox",{name:"任务标题提示词",exact:true})).toBeVisible();
@@ -139,7 +139,7 @@ it("共享设置 hook 在 ACP 保存前取消旧读取，仅写独立缓存且�
     return <><button onClick={()=>void state.globalSettingsMutation.mutateAsync({baseline:preferences,settings:{...preferences,taskTitlePrompt:"新值"}})}>保存</button>
       <output>{state.globalSettingsQuery.data?.settings.taskTitlePrompt}</output></>;
   }
-  const screen=await render(<QueryClientProvider client={cache}><Harness/></QueryClientProvider>);
+  await using screen=await render(<QueryClientProvider client={cache}><Harness/></QueryClientProvider>);
   await expect.poll(()=>client.getApplicationPreferences.mock.calls.length).toBe(1);
   await screen.getByRole("button",{name:"保存",exact:true}).click();
   await expect.element(screen.getByRole("status")).toHaveTextContent("新值");
@@ -153,13 +153,13 @@ it("Web：旧偏好省略 defaultAgent 时仍可首次保存，不丢失草稿�
   const {defaultAgent:_agent,...settings}=legacySettings([]);
   const onSave=vi.fn(async()=>undefined);
   const client={} as SettingsClient;
-  const warm=await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><div style={{height:"100dvh"}}>
+  await using warm=await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><div style={{height:"100dvh"}}>
     <WebPage client={client} initialSection="git" apps={[]} settings={legacySettings([])} models={[]} error={null} isPending={false}
       onSave={async()=>undefined} onClose={()=>undefined} onRetry={()=>undefined}/>
   </div></TooltipProvider></QueryClientProvider>);
   await expect.element(warm.getByRole("textbox",{name:"任务标题提示词",exact:true})).toBeVisible();
   await warm.unmount();
-  await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><div style={{height:"100dvh"}}>
+  await using _rendered1 = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><div style={{height:"100dvh"}}>
     <WebPage client={client} initialSection="git" apps={[]} settings={settings} models={[]} error={null} isPending={false}
       onSave={onSave} onClose={()=>undefined} onRetry={()=>undefined}/>
   </div></TooltipProvider></QueryClientProvider>);

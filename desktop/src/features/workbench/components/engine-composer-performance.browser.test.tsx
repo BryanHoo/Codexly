@@ -5,7 +5,7 @@ import { useEngineComposerState } from "@codexly/ui/core/engine-composer-state";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { useCallback, useEffect, useState } from "react";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 /** 模拟旧引擎设置事件，验证桌面草稿缓存的失效行为。 */
 function useEngineProfileInvalidation(): void {
@@ -64,7 +64,7 @@ it("keeps Codex ready and restores cached Claude controls across new drafts", as
       </>
     );
   }
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={client}>
       <SelectedEnginesContext value={["codex", "claude"]}>
         <Harness />
@@ -100,7 +100,7 @@ it("invalidates cached engine profiles when settings change while no composer is
       </button>
     );
   }
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={client}>
       <Settings />
     </QueryClientProvider>,
@@ -128,7 +128,7 @@ it("discards an older discovery response after settings change", async () => {
       </button>
     );
   }
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={client}>
       <Settings />
     </QueryClientProvider>,

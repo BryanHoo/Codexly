@@ -1,3 +1,4 @@
+import { TooltipLabel } from "../core/tooltip.js";
 import { AgentMotionProvider } from "./motion.js";
 import { useConversationLayout } from "./conversation-anchor.js";
 import { ConversationReadingSpace } from "./conversation-reading-space.js";
@@ -294,15 +295,16 @@ export function ConversationScrollButton({
 }: React.ComponentProps<typeof MessageScrollerButton> & { label: string }) {
   const followAction = useContext(FollowActionContext);
   return (
-    <MessageScrollerButton
-      aria-label={label}
-      title={label}
-      onClick={(event) => {
-        onClick?.(event);
-        if (!event.defaultPrevented) followAction?.current();
-      }}
-      className="rounded-pill shadow-floating"
-      {...props}
-    />
+    <TooltipLabel tip={label}>
+      <MessageScrollerButton
+        aria-label={label}
+        onClick={(event) => {
+          onClick?.(event);
+          if (!event.defaultPrevented) followAction?.current();
+        }}
+        className="rounded-pill shadow-floating"
+        {...props}
+      />
+    </TooltipLabel>
   );
 }

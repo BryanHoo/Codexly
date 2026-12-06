@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { userEvent } from "vitest/browser";
 import { useDocumentWorkspace } from "@codexly/ui/core/use-document-workspace";
 import { WorkbenchDocumentWorkspace as DesktopWorkspace } from "../../src/features/workbench/components/workbench-document-workspace.js";
@@ -45,7 +45,7 @@ describe.each([["桌面", DesktopWorkspace], ["Web", WebWorkspace]] as const)("%
       const context = { client, documentWorkspace: workspace, selectedRootPath: root, openProjectFile, removeInspectorDocument: workspace.close, openFileDiff: vi.fn() } as unknown as Parameters<typeof Workspace>[0]["context"];
       return <Workspace context={context} enabled projectId="project"><p>聊天正文</p></Workspace>;
     }
-    const screen = await render(<QueryClientProvider client={cache}><TooltipProvider><div style={{ height: 700, width: 960 }}><Harness /></div></TooltipProvider></QueryClientProvider>);
+    await using screen = await render(<QueryClientProvider client={cache}><TooltipProvider><div style={{ height: 700, width: 960 }}><Harness /></div></TooltipProvider></QueryClientProvider>);
     // 桌面偏好来自原生存储，直接操作真实预览按钮，不依赖浏览器 localStorage 模拟原生偏好。
     if (_ === "桌面") {
       await userEvent.click(screen.getByRole("button", { name: /预览 Markdown|Preview Markdown/ }));

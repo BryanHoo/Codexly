@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { useRef } from "react";
 import { Ellipsis, Info, RefreshCw, Settings2, Upload } from "lucide-react";
 import { Button } from "./button.js";
@@ -31,17 +32,18 @@ export function GitRemoteMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          ref={trigger}
-          size="icon-toolbar"
-          variant="ghost"
-          type="button"
-          data-slot="git-remote-more"
-          aria-label={t("commit.moreRemoteActions")}
-          title={t("commit.moreRemoteActions")}
-        >
-          <Ellipsis className="size-4" aria-hidden="true" />
-        </Button>
+        <TooltipLabel tip={t("commit.moreRemoteActions")}>
+          <Button
+            ref={trigger}
+            size="icon-toolbar"
+            variant="ghost"
+            type="button"
+            data-slot="git-remote-more"
+            aria-label={t("commit.moreRemoteActions")}
+          >
+            <Ellipsis className="size-4" aria-hidden="true" />
+          </Button>
+        </TooltipLabel>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

@@ -1,7 +1,7 @@
 import { Toaster } from "@codexly/ui/core/toaster";
 import { beforeEach, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { page, userEvent } from "vitest/browser";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ScheduledTasksContainer as Web } from "../../../apps/web/src/features/scheduled-tasks/scheduled-tasks-container.js";
 import { ScheduledTasksContainer as Native } from "../../src/features/scheduled-tasks/scheduled-tasks-container.js";
@@ -65,7 +65,7 @@ for (const [name, Container] of [
 ] as const) {
   it(`${name} 历史按需读取且区分启动阶段，窄屏能打开原任务并缓存快照`, async () => {
     const h = fixture();
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={h.cache}>
         <Toaster />
         <Container {...({ context: h.context, projectId: "p", temporary: false } as never)} />
@@ -104,7 +104,7 @@ for (const [name, Container] of [
     const h = fixture();
     h.client.readNavigableTask.mockResolvedValue({ task: null } as never);
     h.client.listTasks.mockResolvedValue({ data: [{ id: "task/id" }], nextCursor: null } as never);
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={h.cache}>
         <Toaster />
         <Container {...({ context: h.context, projectId: "p", temporary: false } as never)} />
@@ -151,7 +151,7 @@ for (const [name, Container] of [
         stop();
       };
     });
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={h.cache}>
         <Toaster />
         <Container {...({ context: h.context, projectId: "p", temporary: false } as never)} />
@@ -196,7 +196,7 @@ for (const [name, Container] of [
             resolveTask = resolve;
           }),
       );
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={h.cache}>
         <Toaster />
         <Container {...({ context: h.context, projectId: "p", temporary: false } as never)} />
@@ -206,12 +206,18 @@ for (const [name, Container] of [
     await screen.getByRole("menuitem", { name: "运行记录", exact: true }).click();
     await screen.getByRole("button", { name: "打开任务", exact: true }).click();
     await screen.getByRole("button", { name: "关闭", exact: true }).click();
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
     resolveTask(
       (name === "Web"
         ? { task: { id: "task/id", projectId: "p" } }
         : { id: "task/id", projectId: "p" }) as never,
     );
-    await screen.getByRole("button", { name: "任务操作 · 巡检", exact: true }).click();
+    // 从键盘重新打开菜单，直接验证关闭弹窗后任务操作仍可访问。
+    const actions = screen.getByRole("button", { name: "任务操作 · 巡检", exact: true });
+    (actions.element() as HTMLButtonElement).focus();
+    await expect.element(actions).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(actions).toHaveAttribute("aria-expanded", "true");
     await screen.getByRole("menuitem", { name: "运行记录", exact: true }).click();
     await expect.element(screen.getByText("待确认", { exact: true })).toBeVisible();
     expect(h.navigate).not.toHaveBeenCalled();

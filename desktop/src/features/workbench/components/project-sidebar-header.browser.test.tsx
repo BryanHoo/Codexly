@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import {
@@ -33,7 +33,7 @@ function Harness() {
 describe("ProjectSidebarHeader", () => {
   it("opens a search dialog by click and primary+F without replacing the brand", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <Harness />

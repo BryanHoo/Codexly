@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 
 import { EmptyTimeline as WebEmptyTimeline } from "../../../../../apps/web/src/features/workbench/components/task-timeline-status.js";
@@ -36,7 +36,7 @@ describe.each([
     await page.viewport(320, 720);
 
     const onSelectSuggestion = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <Timeline
         onProjectChange={vi.fn()}
         onSelectSuggestion={onSelectSuggestion}
@@ -50,7 +50,8 @@ describe.each([
     expect(buttons.all()).toHaveLength(4);
     const saved = buttons.nth(0);
     await expect.element(saved).toHaveAccessibleName(longTitle);
-    await expect.element(saved).toHaveAttribute("title", longTitle);
+    await saved.hover();
+    await expect.element(screen.getByRole("tooltip")).toHaveTextContent(longTitle);
     await expect.element(buttons.nth(1)).toHaveAccessibleName(/理解项目架构|Explore architecture/u);
     const labelElement = saved.getByText(longTitle).element();
     const savedElement = saved.element();
@@ -75,7 +76,7 @@ describe.each([
 
   it("uses the first four project prompts and refreshes the shortcuts when a prompt is removed", async () => {
     for (let index = 1; index <= 5; index++) savePrompt(`项目提示词 ${index}`, "codexly");
-    const screen = await render(
+    await using screen = await render(
       <Timeline
         onProjectChange={vi.fn()}
         onSelectSuggestion={vi.fn()}
@@ -103,7 +104,7 @@ describe("empty task timeline", () => {
     await i18n.changeLanguage("en");
     try {
       const onSelectSuggestion = vi.fn();
-      const screen = await render(
+      await using screen = await render(
         <EmptyTimeline
           onProjectChange={vi.fn()}
           onSelectSuggestion={onSelectSuggestion}
@@ -124,7 +125,7 @@ describe("empty task timeline", () => {
 
   it("offers project switching from the temporary chat", async () => {
     const onProjectChange = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <EmptyTimeline
         onProjectChange={onProjectChange}
         projectId="temporary"
@@ -143,7 +144,7 @@ describe("empty task timeline", () => {
 
   it("offers the temporary chat from a project draft", async () => {
     const onProjectChange = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <EmptyTimeline onProjectChange={onProjectChange} projectId="codexly" projects={projects} />,
     );
 

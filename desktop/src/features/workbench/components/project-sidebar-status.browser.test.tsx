@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { ProjectStatusIndicator } from "@codexly/ui/core/project-status-indicator";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
@@ -78,7 +78,7 @@ describe("collapsed project status", () => {
   });
   it("shares the rightmost action slot and restores hover actions without layout shift", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(view());
+    await using screen = await render(view());
     const status = screen.getByTestId("project-tree-scroll").getByRole("status", { name: "AI 回复已完成", includeHidden: true });
     const create = screen.getByRole("button", { name: "在 Codexly 中新建任务", exact: true });
     await expect.element(status).toBeVisible();
@@ -96,7 +96,7 @@ describe("collapsed project status", () => {
   });
 
   it("hides the project summary when keyboard focus needs the action slot", async () => {
-    const screen = await render(view());
+    await using screen = await render(view());
     const status = screen.getByTestId("project-tree-scroll").getByRole("status", { name: "AI 回复已完成", includeHidden: true });
     screen.getByRole("button", { name: "在 Codexly 中新建任务", exact: true }).element().focus();
     await expect.element(status).not.toBeVisible();
@@ -105,7 +105,7 @@ describe("collapsed project status", () => {
   it("keeps the desktop summary visible in a narrow desktop window", async () => {
     await page.viewport(390, 844);
     try {
-      const screen = await render(view());
+      await using screen = await render(view());
       await expect.element(screen.getByTestId("project-tree-scroll").getByRole("status", { name: "AI 回复已完成", includeHidden: true })).toBeVisible();
     } finally {
       await page.viewport(1440, 900);
@@ -115,7 +115,7 @@ describe("collapsed project status", () => {
   it("hides the shared summary on a mobile width for web", async () => {
     await page.viewport(390, 844);
     try {
-      await render(<ProjectStatusIndicator hideOnMobile status="completed"
+      await using _rendered1 = await render(<ProjectStatusIndicator hideOnMobile status="completed"
         labels={{ completed: "Complete", approval: "Approval", running: "Running" }} />);
       await expect.element(document.querySelector(".project-status") as HTMLElement).not.toBeVisible();
     } finally {
@@ -133,7 +133,7 @@ it("shows the historical task's ACP icon when only Codex is enabled", async () =
     title: "历史任务",
     updatedAt: project.createdAt,
   };
-  const screen = await render(
+  await using screen = await render(
     <SelectedEnginesContext value={["codex"]}>{view(true, [task])}</SelectedEnginesContext>,
   );
   const row = screen.getByTestId("project-tree-scroll").getByRole("link", { name: /历史任务/u });

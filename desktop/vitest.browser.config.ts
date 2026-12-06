@@ -6,7 +6,23 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "reject-unmocked-api-websockets",
+      configureServer(server) {
+        server.httpServer?.on("upgrade", (request, socket) => {
+          // 组件浏览器测试没有 API 宿主。及时结束握手，避免 WebKit 占住连接并卡住下一个测试页。
+          if (request.url?.startsWith("/v1/")) {
+            socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+          }
+        });
+      },
+    },
+  ],
+  // WebKit 测试实例需要将 await using 降级为 try/finally。
+  oxc: { target: "es2023" },
   optimizeDeps: {
     // 提前打包共享 Tooltip 和懒加载面板，避免中途重新优化依赖、重载页面并重复加载 React。
     include: [

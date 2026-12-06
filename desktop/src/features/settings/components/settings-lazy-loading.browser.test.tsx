@@ -1,7 +1,7 @@
 import "../../../shared/styles/globals.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { GlobalSettingsPage } from "./global-settings-page.js";
@@ -27,7 +27,7 @@ describe("settings lazy loading", () => {
     queryClient.setQueryData(["temporary-workspace-settings"], {
       rootPath: "/Users/example/Documents/CodeAgent/Temporary tasks",
     });
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <GlobalSettingsPage

@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
 import { GitBranch, MessageCircle } from "lucide-react";
@@ -63,19 +64,20 @@ export function MessageAssistantDirective({
         {children}
       </span>
     ) : (
-      <Button
-        variant="outline"
-        size="sm"
-        className="my-1 h-auto max-w-full whitespace-normal py-1.5 text-left"
-        data-codex-followup="true"
-        title={label}
-        onClick={() => {
-          selectFollowup(directive.prompt);
-        }}
-        type="button"
-      >
-        {content}
-      </Button>
+      <TooltipLabel tip={label}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="my-1 h-auto max-w-full whitespace-normal py-1.5 text-left"
+          data-codex-followup="true"
+          onClick={() => {
+            selectFollowup(directive.prompt);
+          }}
+          type="button"
+        >
+          {content}
+        </Button>
+      </TooltipLabel>
     );
   }
   const content = (
@@ -90,24 +92,23 @@ export function MessageAssistantDirective({
   const className =
     "my-1 inline-flex max-w-full items-center gap-1.5 rounded-control border border-separator px-2 py-1 text-label text-muted-foreground align-middle";
   return directive.kind === "git-create-pr" && directive.url !== undefined ? (
-    <a
-      className={`${className} text-brand hover:bg-control-hover`}
-      data-codex-git-receipt={directive.kind}
-      href={directive.url}
-      title={formatDisplayPath(directive.cwd)}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(event) => onNavigate?.(event, directive.url ?? "")}
-    >
-      {content}
-    </a>
+    <TooltipLabel tip={formatDisplayPath(directive.cwd)}>
+      <a
+        className={`${className} text-brand hover:bg-control-hover`}
+        data-codex-git-receipt={directive.kind}
+        href={directive.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(event) => onNavigate?.(event, directive.url ?? "")}
+      >
+        {content}
+      </a>
+    </TooltipLabel>
   ) : (
-    <span
-      className={className}
-      data-codex-git-receipt={directive.kind}
-      title={formatDisplayPath(directive.cwd)}
-    >
-      {content}
-    </span>
+    <TooltipLabel tip={formatDisplayPath(directive.cwd)}>
+      <span className={className} data-codex-git-receipt={directive.kind}>
+        {content}
+      </span>
+    </TooltipLabel>
   );
 }

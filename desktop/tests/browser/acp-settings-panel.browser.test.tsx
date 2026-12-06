@@ -1,7 +1,7 @@
 import { EngineSelectionProvider } from "@codexly/ui/core/engine-selection-provider";
 import { page } from "vitest/browser";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AcpSettingsPanel } from "@codexly/ui/core/acp-settings-panel";
 import { SettingsSaveFeedbackProvider } from "@codexly/ui/core/settings-save-status";
@@ -35,7 +35,7 @@ it("添加 Agent 时 Claude 图标在明暗主题下跟随名称颜色", async (
       },
     ],
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <AcpSettingsPanel
         client={{
@@ -101,7 +101,7 @@ it("只读取选中 Agent，失焦保存完成后才切换", async () => {
         }),
     ),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <SettingsSaveFeedbackProvider>
         <AcpSettingsPanel
@@ -185,7 +185,7 @@ for (const width of [390, 1280])
         })),
         setAcpDefaultConfig: vi.fn(),
       };
-      const screen = await render(
+      await using screen = await render(
         <div className="p-5">
           <QueryClientProvider client={new QueryClient()}>
             <AcpSettingsPanel
@@ -251,7 +251,7 @@ it("保存失败时保留当前 Agent，重试成功后允许切换", async () =
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue({ ...defaults, configOptions: [] }),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <SettingsSaveFeedbackProvider>
         <AcpSettingsPanel
@@ -293,7 +293,7 @@ it("Agent 开关直接更新启用选择，独立于栏目选择且保留已有�
     })),
     setAcpDefaultConfig: vi.fn(),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <EngineSelectionProvider
         engines={["codex", "claude"]}

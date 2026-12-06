@@ -1,7 +1,7 @@
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
 import { buildTaskAttachmentUrl } from "@codexly/client";
 import type { AgentMessageAttachment, AgentSkill, AgentTurn } from "@codexly/protocol";
-import { Files, Paperclip, Sparkles } from "lucide-react";
+import { Files, Paperclip, Wrench } from "lucide-react";
 import { useMemo } from "react";
 
 import { i18n } from "../../../i18n/i18n.js";
@@ -10,6 +10,7 @@ import { MessageImageAttachment } from "./message-image-attachment.js";
 import { MessageSourceAttachment } from "./message-source-attachment.js";
 import { Button } from "../../../shared/components/core/button.js";
 import {
+  TooltipLabel,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -88,7 +89,7 @@ const interactiveSourceClassName =
 function InspectorSourceContent({ source }: Readonly<{ source: InspectorSource }>) {
   const icon =
     source.kind === "skill" ? (
-      <Sparkles aria-hidden="true" className="size-3.5 text-brand" />
+      <Wrench aria-hidden="true" className="size-3.5 text-brand" />
     ) : (
       <Paperclip aria-hidden="true" className="size-3.5" />
     );
@@ -96,9 +97,9 @@ function InspectorSourceContent({ source }: Readonly<{ source: InspectorSource }
     <>
       <span className="inspector-source-icon text-muted-foreground">{icon}</span>
       <div className="min-w-0">
-        <p className="truncate text-label font-medium text-foreground" title={source.name}>
-          {source.name}
-        </p>
+        <TooltipLabel tip={source.name}>
+          <p className="truncate text-label font-medium text-foreground">{source.name}</p>
+        </TooltipLabel>
         <p className="truncate text-caption text-muted-foreground">{source.detail}</p>
       </div>
     </>

@@ -55,7 +55,7 @@
   --ui-shadow-floating:
     0 8px 24px light-dark(rgb(23 23 23 / 0.1), rgb(0 0 0 / 0.4)),
     0 1px 4px light-dark(rgb(23 23 23 / 0.07), rgb(0 0 0 / 0.3));
-  --ui-shadow-focus: 0 0 0 3px light-dark(rgb(0 106 255 / 0.2), rgb(51 156 255 / 0.25));
+  --ui-shadow-focus: inset 0 0 0 3px light-dark(rgb(0 106 255 / 0.2), rgb(51 156 255 / 0.25));
   --ui-shadow-timeline-node: 0 0 0 3px var(--ui-color-content);
 
   /* 三端共享动效节奏与物理缓动曲线：短促克制、指数减速落位，微弹性仅用于极小控件。 */

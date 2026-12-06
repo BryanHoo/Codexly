@@ -1,11 +1,4 @@
-import {
-  FileCode2,
-  FileDiff,
-  Files,
-  GitCommitHorizontal,
-  PanelRightClose,
-  X,
-} from "lucide-react";
+import { FileCode2, FileDiff, Files, GitCommitHorizontal, PanelRightClose, X } from "lucide-react";
 import { workbenchInspectorTabIcons as tabIcons } from "@codexly/ui/core/workbench-inspector-rail";
 import { Tabs } from "radix-ui";
 import { useEffect, useRef } from "react";
@@ -14,6 +7,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { documentTabId, type InspectorDocument } from "./workbench-inspector-documents.js";
 import { Button } from "../../../shared/components/core/button.js";
 import {
+  TooltipLabel,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -81,15 +75,8 @@ export function WorkbenchInspectorTabs({
               key={value}
             >
               <Tabs.Trigger asChild value={value}>
-                <Button
-                  className={`inspector-tab rounded-control ${isClosableDocument ? "pr-6" : ""} ${
-                    activeTab === value ? "bg-control-hover text-foreground" : ""
-                  }`}
-                  onClick={() => {
-                    onTabChange(value);
-                  }}
-                  ref={activeTab === value ? activeTriggerRef : undefined}
-                  title={
+                <TooltipLabel
+                  tip={
                     document === undefined
                       ? undefined
                       : document.kind === "review" || document.kind === "commit"
@@ -98,13 +85,23 @@ export function WorkbenchInspectorTabs({
                           ? document.change.path
                           : document.reference.path
                   }
-                  size="toolbar"
-                  type="button"
-                  variant="ghost"
                 >
-                  <Icon aria-hidden="true" />
-                  <span className="max-w-36 truncate">{label}</span>
-                </Button>
+                  <Button
+                    className={`inspector-tab rounded-control ${isClosableDocument ? "pr-6" : ""} ${
+                      activeTab === value ? "bg-control-hover text-foreground" : ""
+                    }`}
+                    onClick={() => {
+                      onTabChange(value);
+                    }}
+                    ref={activeTab === value ? activeTriggerRef : undefined}
+                    size="toolbar"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Icon aria-hidden="true" />
+                    <span className="max-w-36 truncate">{label}</span>
+                  </Button>
+                </TooltipLabel>
               </Tabs.Trigger>
               {isClosableDocument ? (
                 <Tooltip>
@@ -141,7 +138,14 @@ function InspectorCloseButton({ onClose }: Readonly<{ onClose: (() => void) | un
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button aria-label={label} data-workbench-inspector-close="" onClick={onClose} size="icon-sm" type="button" variant="ghost">
+        <Button
+          aria-label={label}
+          data-workbench-inspector-close=""
+          onClick={onClose}
+          size="icon-sm"
+          type="button"
+          variant="ghost"
+        >
           <PanelRightClose aria-hidden="true" />
         </Button>
       </TooltipTrigger>

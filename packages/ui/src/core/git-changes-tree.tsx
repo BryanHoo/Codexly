@@ -3,7 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, FileMinus2, FilePenLine, FilePlus2, Folder, Undo2 } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "./button.js";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 import { Checkbox } from "./checkbox.js";
 import { cn } from "../lib/utils.js";
 type FileNavigationViewMode = "tree" | "list";
@@ -305,9 +305,9 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
                         : "text-warning",
                 )}
               />
-              <span className="min-w-0 flex-1 truncate" title={formatDisplayPath(path)}>
-                {formatDisplayPath(row.name)}
-              </span>
+              <TooltipLabel tip={formatDisplayPath(path)}>
+                <span className="min-w-0 flex-1 truncate">{formatDisplayPath(row.name)}</span>
+              </TooltipLabel>
               {!folder && statsAvailable && row.change.stats !== undefined && (
                 <span
                   className="flex shrink-0 gap-1 text-meta tabular-nums"

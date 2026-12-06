@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { ImagePreview as WebImagePreview } from "../../../../../apps/web/src/shared/components/core/image-preview.js";
 import { changeAppLanguage } from "../../../i18n/i18n.js";
@@ -35,7 +35,7 @@ test.each([
   ["web-mobile", WebImagePreview, 320],
 ] as const)("%s 支持滚轮、拖动、双击、双指缩放和容器复位", async (name, Preview, width) => {
   await page.viewport(width, 700);
-  const screen = await render(
+  await using screen = await render(
     <TooltipProvider>
       <div style={{ width, height: 480 }}>
         <Preview alt="fixture" src={imageUrl} />
@@ -120,7 +120,7 @@ test("图片加载失败后切换资源可以恢复，切换图片和容器尺�
       </div>
     </TooltipProvider>
   );
-  const screen = await render(fixture("data:image/png;base64,invalid"));
+  await using screen = await render(fixture("data:image/png;base64,invalid"));
   await expect.element(screen.getByRole("alert")).toHaveTextContent("图片无法预览");
   await screen.rerender(fixture(imageUrl));
   await expect.element(screen.getByRole("button", { name: "放大图片" })).toBeEnabled();

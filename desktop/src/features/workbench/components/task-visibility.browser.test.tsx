@@ -1,6 +1,6 @@
 import { Activity, StrictMode } from "react";
 import { expect, test } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { subscribeTaskNotificationsRead } from "@codexly/frontend-core/task-notification-read";
 import { useTaskVisibility } from "@codexly/ui/core/use-task-visibility";
 import { createProjectRuntimeManager, type ProjectRuntimeManager } from "../../conversation/runtime/project-runtime.js";
@@ -27,7 +27,7 @@ test("分屏可见时无需点击即已读，Activity 隐藏后新通知保持�
     reads.length = 0;
     runtime.reconcileTaskActivities(tasks, runtime.getTaskActivity());
   };
-  const screen = await render(view(true));
+  await using screen = await render(view(true));
   try {
     // 两个窗口均已显示；右窗从未点击或获得键盘焦点。
     publish([activity("left", "completed"), activity("right", "completed")]);

@@ -1,4 +1,5 @@
-import { Bug, GitBranch, Sparkles } from "lucide-react";
+import { TooltipLabel } from "./tooltip.js";
+import { Bug, GitBranch, Wrench } from "lucide-react";
 
 import type { AgentReviewTarget, AgentSkill } from "@codexly/protocol";
 import type { ComponentType } from "react";
@@ -136,28 +137,25 @@ export function ComposerCommandMenu<Command extends MenuCommand>({
                         <CommandIcon action={command.action} />
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="flex min-w-0 items-baseline gap-2">
-                            <span
-                              className="max-w-full shrink-0 truncate font-medium"
-                              title={command.label}
-                            >
-                              {command.label}
-                            </span>
-                            {command.argumentHint && availability.available ? (
-                              <span
-                                className="truncate text-caption text-muted-foreground"
-                                title={command.argumentHint}
-                              >
-                                {command.argumentHint}
+                            <TooltipLabel tip={command.label}>
+                              <span className="max-w-full shrink-0 truncate font-medium">
+                                {command.label}
                               </span>
+                            </TooltipLabel>
+                            {command.argumentHint && availability.available ? (
+                              <TooltipLabel tip={command.argumentHint}>
+                                <span className="truncate text-caption text-muted-foreground">
+                                  {command.argumentHint}
+                                </span>
+                              </TooltipLabel>
                             ) : null}
                           </span>
                           {description ? (
-                            <span
-                              className="truncate text-caption text-muted-foreground"
-                              title={description}
-                            >
-                              {description}
-                            </span>
+                            <TooltipLabel tip={description}>
+                              <span className="truncate text-caption text-muted-foreground">
+                                {description}
+                              </span>
+                            </TooltipLabel>
                           ) : null}
                         </span>
                       </PromptInputCommandItem>
@@ -179,7 +177,7 @@ export function ComposerCommandMenu<Command extends MenuCommand>({
                         props.onSelectSkill(skill);
                       }}
                     >
-                      <Sparkles aria-hidden="true" className="size-4 shrink-0 text-brand" />
+                      <Wrench aria-hidden="true" className="size-4 shrink-0 text-brand" />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="font-medium text-brand">{skill.displayName}</span>
                         <span className="block max-w-full truncate text-caption text-muted-foreground">

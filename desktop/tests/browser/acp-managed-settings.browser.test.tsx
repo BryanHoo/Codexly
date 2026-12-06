@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { GlobalSettingsPage as WebPage } from "../../../apps/web/src/features/settings/components/global-settings-page.js";
 import { GlobalSettingsPage as NativePage } from "../../src/features/settings/components/global-settings-page.js";
@@ -66,7 +66,7 @@ for (const [platform, Page] of [
       },
     } as unknown as SettingsClient;
     const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={cache}>
         <TooltipProvider>
           <Page

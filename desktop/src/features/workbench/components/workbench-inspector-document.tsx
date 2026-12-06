@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { FileDiff, LoaderCircle } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
@@ -81,27 +82,28 @@ function SourceDocument({
   const change = document.change;
   const headerActions =
     change === undefined || loadDiff === undefined ? null : (
-      <Button
-        aria-label={t("projectDialog.showDiff")}
-        disabled={pending}
-        onClick={() => {
-          setPending(true);
-          void loadDiff(change)
-            .then(onOpenDiff)
-            .catch(notifyActionError)
-            .finally(() => setPending(false));
-        }}
-        size="icon-sm"
-        title={t("projectDialog.showDiff")}
-        type="button"
-        variant="ghost"
-      >
-        {pending ? (
-          <LoaderCircle className="size-3.5 animate-spin" />
-        ) : (
-          <FileDiff className="size-3.5" />
-        )}
-      </Button>
+      <TooltipLabel tip={t("projectDialog.showDiff")}>
+        <Button
+          aria-label={t("projectDialog.showDiff")}
+          disabled={pending}
+          onClick={() => {
+            setPending(true);
+            void loadDiff(change)
+              .then(onOpenDiff)
+              .catch(notifyActionError)
+              .finally(() => setPending(false));
+          }}
+          size="icon-sm"
+          type="button"
+          variant="ghost"
+        >
+          {pending ? (
+            <LoaderCircle className="size-3.5 animate-spin" />
+          ) : (
+            <FileDiff className="size-3.5" />
+          )}
+        </Button>
+      </TooltipLabel>
     );
   return (
     <Suspense fallback={null}>
@@ -119,28 +121,24 @@ function SourceDocument({
   );
 }
 
-export function WorkbenchInspectorDocument(props: Readonly<{
-  client: NativeWorkbenchClient;
-  document: InspectorDocument;
-  loadDiff?: ((change: AgentFileChange) => Promise<AgentFileChange>) | undefined;
-  onClose: () => void;
-  onOpenDiff: (change: AgentFileChange) => void;
-  onOpenProjectFile?: ((path: string) => void) | undefined;
-  projectId: string;
-  rootPath?: string | undefined;
-  taskId?: string | undefined;
-}>) {
+export function WorkbenchInspectorDocument(
+  props: Readonly<{
+    client: NativeWorkbenchClient;
+    document: InspectorDocument;
+    loadDiff?: ((change: AgentFileChange) => Promise<AgentFileChange>) | undefined;
+    onClose: () => void;
+    onOpenDiff: (change: AgentFileChange) => void;
+    onOpenProjectFile?: ((path: string) => void) | undefined;
+    projectId: string;
+    rootPath?: string | undefined;
+    taskId?: string | undefined;
+  }>,
+) {
   const { client, document, loadDiff, onClose, projectId, rootPath: selectedRootPath } = props;
   const rootPath = document.rootPath ?? selectedRootPath;
   if (document.kind === "diff") return <FileDiffPanel change={document.change} />;
   if (document.kind === "review")
-    return (
-      <ReviewDocument
-        document={document}
-        loadDiff={loadDiff}
-        onClose={onClose}
-      />
-    );
+    return <ReviewDocument document={document} loadDiff={loadDiff} onClose={onClose} />;
   if (document.kind === "commit")
     return (
       <Suspense fallback={null}>
@@ -154,7 +152,5 @@ export function WorkbenchInspectorDocument(props: Readonly<{
         />
       </Suspense>
     );
-  return (
-    <SourceDocument {...props} document={document} rootPath={rootPath} />
-  );
+  return <SourceDocument {...props} document={document} rootPath={rootPath} />;
 }

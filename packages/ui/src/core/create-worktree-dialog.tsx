@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { FolderGit2, GitBranch, LoaderCircle } from "lucide-react";
 import { useRef, useState } from "react";
@@ -130,13 +131,15 @@ export function CreateWorktreeDialog({
             <dl className="grid min-w-0 gap-2 rounded-control border border-separator bg-control px-3 py-2.5 text-caption">
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <dt className="shrink-0 text-muted-foreground">{context.branchLabel}</dt>
-                <dd
-                  className="flex min-w-0 items-center gap-1.5 font-mono font-medium text-foreground"
-                  title={context.branch}
-                >
-                  <GitBranch aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{context.branch}</span>
-                </dd>
+                <TooltipLabel tip={context.branch}>
+                  <dd className="flex min-w-0 items-center gap-1.5 font-mono font-medium text-foreground">
+                    <GitBranch
+                      aria-hidden="true"
+                      className="size-3 shrink-0 text-muted-foreground"
+                    />
+                    <span className="truncate">{context.branch}</span>
+                  </dd>
+                </TooltipLabel>
               </div>
               {context.location ? (
                 <div className="grid min-w-0 gap-1 border-t border-separator pt-2">

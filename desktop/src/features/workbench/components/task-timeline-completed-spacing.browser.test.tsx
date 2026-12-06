@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
@@ -34,7 +34,7 @@ it.each([false, true])("完成回合不累积空条目间距（由运行态完�
       }],
     },
   });
-  const screen = await render(<TooltipProvider><div style={{ height: 700, width: 800 }}>
+  await using screen = await render(<TooltipProvider><div style={{ height: 700, width: 800 }}>
     <TaskStoreTimeline connected store={store}
       onOpenFileDiff={() => undefined} onOpenSourceFile={() => undefined}
       onReviewFileChanges={() => undefined} onResolvePendingRequest={async () => undefined} />

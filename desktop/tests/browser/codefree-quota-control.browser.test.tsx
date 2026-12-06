@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { WorkbenchComposerFooter as WebFooter } from "../../../apps/web/src/features/workbench/components/workbench-composer-footer.js";
 import { WorkbenchComposerFooter as DesktopFooter } from "../../src/features/workbench/components/workbench-composer-footer.js";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { userEvent } from "vitest/browser";
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -39,7 +39,7 @@ it.each(["web", "desktop"] as const)(
       },
     };
     const common = { rootControls: null, controls: null, collapsed: false };
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={query}>
         {platform === "web" ? (
           <WebFooter {...common} props={footerProps as ComponentProps<typeof WebFooter>["props"]} />
@@ -87,7 +87,7 @@ it.each(["codex", "claude", "acp-opencode"] as const)(
       getAcpAgent: vi.fn(async () => profile),
       getAgentQuota: vi.fn(async () => ({ fiveHour: 40, sevenDay: 60, reason: null })),
     };
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={query}>
         <AgentQuotaControl client={client} engine={engine} language="zh-CN" />
       </QueryClientProvider>,
@@ -128,7 +128,7 @@ it("Antigravity 已登录时也隐藏额度入口", async () => {
     getAcpAgent: vi.fn(async () => profile),
     getAgentQuota: vi.fn(async () => ({ fiveHour: null, sevenDay: null, reason: "UNSUPPORTED" })),
   };
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={query}>
       <AgentQuotaControl client={client} engine={engine} language="zh-CN" />
     </QueryClientProvider>,
@@ -158,7 +158,7 @@ it("额度查询中切换界面语言时沿用原请求", async () => {
       <AgentQuotaControl client={client} engine={engine} language={language} />
     </QueryClientProvider>
   );
-  const screen = await render(control("zh-CN"));
+  await using screen = await render(control("zh-CN"));
   await screen.getByRole("button", { name: "CodeFree O 剩余额度" }).click();
   await expect.poll(() => client.getAgentQuota.mock.calls.length).toBe(1);
   const signal = client.getAgentQuota.mock.calls[0]?.[1].signal;

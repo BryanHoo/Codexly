@@ -1,7 +1,7 @@
 import { AcpActivity } from "@codexly/ui/core/acp-activity";
 import type { AcpSessionState } from "@codexly/protocol";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import "../../src/shared/styles/globals.css";
 
 it("回执不展示发送提示，后台工作由上下文区域展示", async () => {
@@ -10,7 +10,7 @@ it("回执不展示发送提示，后台工作由上下文区域展示", async (
     promptReceipt: { turnId: "turn", messageId: "agent-message" },
     background: [{ kind: "terminal", id: "tests", label: "pnpm test", cancellable: true }],
   };
-  const screen = await render(<AcpActivity language="zh-CN" session={session} turnId="turn" />);
+  await using screen = await render(<AcpActivity language="zh-CN" session={session} turnId="turn" />);
   await expect.element(screen.getByText("消息已发送")).not.toBeInTheDocument();
   await expect.element(screen.getByText("pnpm test")).not.toBeInTheDocument();
   await screen.rerender(<AcpActivity language="zh-CN" session={{ ...session, foreground: "requires_action" }} turnId="turn" />);
@@ -21,7 +21,7 @@ it("没有活动回合时也不显示输入框上方的任务运行标签", asyn
   const session: AcpSessionState = {
     availableCommands: [], configOptions: [], foreground: "running",
   };
-  const screen = await render(<AcpActivity language="zh-CN" session={session} />);
+  await using screen = await render(<AcpActivity language="zh-CN" session={session} />);
   await expect.element(screen.getByText("任务正在运行")).not.toBeInTheDocument();
   await screen.rerender(<AcpActivity language="zh-CN" session={session} taskFailed />);
   await expect.element(screen.getByText("任务正在运行")).not.toBeInTheDocument();
@@ -52,7 +52,7 @@ it.each([
   const accepted = Promise.withResolvers<unknown>();
   const cancel = vi.fn().mockRejectedValueOnce(new Error("unavailable")).mockImplementationOnce(() => accepted.promise);
   document.documentElement.dataset.theme = theme;
-  const screen = await render(
+  await using screen = await render(
     <TooltipProvider>
       <div style={{ width }} className="space-y-5 bg-panel p-2.5">
         <InspectorSection title="计划" icon={<ListTodo className="size-3.5" />}>

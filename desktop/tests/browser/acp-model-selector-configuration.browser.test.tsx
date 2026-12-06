@@ -2,7 +2,7 @@ import { AcpComposerLeading } from "@codexly/ui/core/acp-model-selector";
 import type { AcpConfigOption } from "@codexly/protocol";
 import { expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import "../../src/shared/styles/globals.css";
 
 it("配置直接使用公共下拉，隐藏说明并随界面语言切换，原始值保持不变", async () => {
@@ -39,7 +39,7 @@ it("配置直接使用公共下拉，隐藏说明并随界面语言切换，原�
       description: "1.5x speed, increased usage",
     },
   ];
-  const screen = await render(
+  await using screen = await render(
     <AcpComposerLeading
       options={controls}
       disabled={false}

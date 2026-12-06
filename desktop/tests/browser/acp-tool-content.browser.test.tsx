@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { ToolOutput as WebOutput } from "../../../apps/web/src/shared/components/agent/tool.js";
 import { ToolOutput as DesktopOutput } from "../../src/shared/components/agent/tool.js";
 import "../../src/shared/styles/globals.css";
@@ -10,7 +10,7 @@ for (const [platform, Output] of [["Web", WebOutput], ["Desktop", DesktopOutput]
     async (theme, width) => {
       document.documentElement.dataset.theme = theme;
       const uri = `https://example.com/${"long-path/".repeat(30)}`;
-      const screen = await render(
+      await using screen = await render(
         <div data-acp-content-test style={{ width }}>
           <Output errorText={undefined} output={[
             { type: "content", content: { type: "text", text: "第一行\n  第二行" } },

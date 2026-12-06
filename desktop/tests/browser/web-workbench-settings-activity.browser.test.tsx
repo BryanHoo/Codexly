@@ -3,7 +3,7 @@ import "../../src/shared/styles/globals.css";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 
 import { WorkbenchShell } from "../../../apps/web/src/features/workbench/components/workbench-shell.js";
 
@@ -88,7 +88,7 @@ beforeEach(() => {
 describe("Web 设置的工作台模态边界", () => {
   it.each([1440, 390])("在 %s 宽度保留工作台状态和后台输出", async (width) => {
     await page.viewport(width, 900);
-    const screen = await render(<WorkbenchShell projectId="settings-activity" taskId="task-1" />);
+    await using screen = await render(<WorkbenchShell projectId="settings-activity" taskId="task-1" />);
     await screen.getByRole("textbox", { name: "草稿" }).fill("未发送草稿");
     const timeline = screen.getByTestId("timeline").element();
     timeline.scrollTop = 240;

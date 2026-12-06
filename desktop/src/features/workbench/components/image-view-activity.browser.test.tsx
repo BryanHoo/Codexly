@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { TimelineItemContent } from "./task-timeline-items.js";
 import "../../../shared/styles/globals.css";
@@ -10,7 +10,7 @@ test.each([
   "./screenshots/image.webp",
 ])("点击查看图片活动中的路径打开图片预览：%s", async (path) => {
   const onOpenSourceFile = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <TimelineItemContent
       isLastTurnItem={false}
       item={{ id: "view-image", type: "activity", label: "查看图片", detail: path, status: "completed" }}
@@ -37,7 +37,7 @@ test.each([
 });
 
 test("普通活动详情不转换成图片打开按钮", async () => {
-  const screen = await render(
+  await using screen = await render(
     <TimelineItemContent
       isLastTurnItem={false}
       item={{ id: "activity", type: "activity", label: "等待", detail: "100ms", status: "completed" }}

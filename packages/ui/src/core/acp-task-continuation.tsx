@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { agentEngineName, type AgentEngine } from "@codexly/protocol";
 import { AcpModelSelector, type AcpModelSelectorProps } from "./acp-model-selector.js";
@@ -96,15 +97,11 @@ export function useAcpTaskContinuation(
           }}
         />
         {target && draft.error ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            title={draft.error.message}
-            onClick={() => void draft.reload()}
-          >
-            {zh ? "重试配置" : "Retry configuration"}
-          </Button>
+          <TooltipLabel tip={draft.error.message}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => void draft.reload()}>
+              {zh ? "重试配置" : "Retry configuration"}
+            </Button>
+          </TooltipLabel>
         ) : null}
         <Dialog
           open={open && target !== undefined}

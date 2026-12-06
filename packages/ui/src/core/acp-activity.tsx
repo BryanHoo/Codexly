@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "./button.js";
 import { InspectorSection } from "./inspector-section.js";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 import type { AcpSessionSource } from "@codexly/frontend-core/acp-session-binding";
 import type { AcpBackgroundTarget, AcpSessionState, AgentTaskSnapshot } from "@codexly/protocol";
 
@@ -184,9 +184,9 @@ function AcpBackgroundItem({
     <li className="group flex min-w-0 items-center gap-2 rounded-control px-2 py-1.5 transition-colors hover:bg-control-hover focus-within:bg-control-hover">
       <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-label font-medium leading-5 text-foreground" title={label}>
-          {label}
-        </p>
+        <TooltipLabel tip={label}>
+          <p className="truncate text-label font-medium leading-5 text-foreground">{label}</p>
+        </TooltipLabel>
         <p
           className={`flex min-w-0 items-center gap-1.5 text-caption leading-4 ${status === "error" ? "text-diff-removed" : "text-muted-foreground"}`}
           {...(status === "ready" ? {} : { role: "status" })}

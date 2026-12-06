@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../tests/browser/render-component.js";
 import { page } from "vitest/browser";
 
 import "../../shared/styles/globals.css";
@@ -12,7 +12,7 @@ import { defaultScheduleDraft } from "./scheduled-task-schedule.js";
 describe("ScheduledTaskDateTimePicker", () => {
   it("opens only from the date control and closes the icon without reopening", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(<I18nextProvider i18n={i18n}>
+    await using screen = await render(<I18nextProvider i18n={i18n}>
       <div className="scheduled-task-fields" style={{ width: 760 }}>
         <ScheduledTaskScheduleFields schedule={defaultScheduleDraft()} onChange={vi.fn()} />
       </div>
@@ -36,7 +36,7 @@ describe("ScheduledTaskDateTimePicker", () => {
 
   it("keeps the calendar icon outside the formatted value", async () => {
     await i18n.changeLanguage("en");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <ScheduledTaskDateTimePicker
           minimum="2029-01-01T00:00"
@@ -63,7 +63,7 @@ describe("ScheduledTaskDateTimePicker", () => {
   it("accepts an arbitrary minute instead of a fixed interval", async () => {
     await i18n.changeLanguage("en");
     const onChange = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <ScheduledTaskDateTimePicker
           minimum="2029-01-01T00:00"
@@ -82,7 +82,7 @@ describe("ScheduledTaskDateTimePicker", () => {
 
   it("keeps the selected background while hovering the selected day", async () => {
     await i18n.changeLanguage("en");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <ScheduledTaskDateTimePicker
           minimum="2029-01-01T00:00"
@@ -103,7 +103,7 @@ describe("ScheduledTaskDateTimePicker", () => {
 
   it("switches the visible date format to Chinese with the app language", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <ScheduledTaskDateTimePicker
           minimum="2029-01-01T00:00"

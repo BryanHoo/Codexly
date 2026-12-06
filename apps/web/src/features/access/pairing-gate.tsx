@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { ArrowRight, KeyRound, RotateCw } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { ProductStartup, useProductName } from "@codexly/ui/core/product-brand";
@@ -82,16 +83,17 @@ export function PairingGate({
                 value={code}
                 variant="embedded"
               />
-              <Button
-                aria-label={t("access.pair")}
-                className="mr-1"
-                disabled={pairing || code.trim().length === 0}
-                title={t("access.pair")}
-                type="submit"
-                size="icon-compact"
-              >
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Button>
+              <TooltipLabel tip={t("access.pair")}>
+                <Button
+                  aria-label={t("access.pair")}
+                  className="mr-1"
+                  disabled={pairing || code.trim().length === 0}
+                  type="submit"
+                  size="icon-compact"
+                >
+                  <ArrowRight aria-hidden="true" className="size-4" />
+                </Button>
+              </TooltipLabel>
             </div>
             {pairing ? (
               <p className="text-meta text-muted-foreground" role="status">

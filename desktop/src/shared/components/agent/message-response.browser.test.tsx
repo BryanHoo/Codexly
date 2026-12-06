@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { MessageResponse } from "./message-response.js";
@@ -8,7 +8,7 @@ import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
 describe("MessageResponse file reference menu", () => {
   it("separates a bold title from a continuing numbered list while streaming", async () => {
     const buffer = new AppendOnlyTextBuffer("**优先处理**\n\n1. 第一项\n\n**功能与性能问题**\n4");
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
     buffer.append(". 第四项");
     await screen.rerender(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
     await expect.element(screen.getByText("第四项", { exact: true })).toBeInTheDocument();
@@ -19,7 +19,7 @@ describe("MessageResponse file reference menu", () => {
 
   it("reveals appended plain text without remounting the incremental paragraph", async () => {
     const buffer = new AppendOnlyTextBuffer("Initial words");
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
     const paragraph = screen.container.querySelector("p");
     const firstText = screen.container.querySelector("[data-streaming-text-reveal]");
     expect(firstText?.textContent).toBe("Initial words");
@@ -40,7 +40,7 @@ describe("MessageResponse file reference menu", () => {
   });
 
   it("animates parsed Markdown without retaining word wrappers after settling", async () => {
-    const screen = await render(
+    await using screen = await render(
       <MessageResponse mode="streaming" isAnimating>{"A **formatted** reply"}</MessageResponse>,
     );
     expect(screen.container.querySelector("[data-sd-animate]")).not.toBeNull();
@@ -54,7 +54,7 @@ describe("MessageResponse file reference menu", () => {
 
   it("previews oversized complex blocks and fully parses the same snapshot when streaming ends", async () => {
     const buffer = new AppendOnlyTextBuffer("Stable paragraph\n\n- **first**\n");
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
     const stable = screen.container.querySelector("p");
     buffer.append("- **next** list item\n".repeat(1_000));
     const snapshot = buffer.getSnapshot();
@@ -82,7 +82,7 @@ describe("MessageResponse file reference menu", () => {
     const paragraph = vi.fn(({ children }: { children?: React.ReactNode }) => <p>{children}</p>);
     const components = { p: paragraph };
     const buffer = new AppendOnlyTextBuffer(Array.from({ length: 64 }, (_, i) => `Paragraph ${i}\n\n`).join(""));
-    const screen = await render(<MessageResponse components={components} textSource={buffer.getSnapshot()} mode="streaming" />);
+    await using screen = await render(<MessageResponse components={components} textSource={buffer.getSnapshot()} mode="streaming" />);
     const first = screen.container.querySelector("p");
     paragraph.mockClear();
     buffer.append("New paragraph\n\n");
@@ -94,7 +94,7 @@ describe("MessageResponse file reference menu", () => {
 
   it("appends plain text pages and restores Markdown when syntax arrives", async () => {
     const buffer = new AppendOnlyTextBuffer("ordinary text ".repeat(400));
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
     const firstPage = screen.container.querySelector("p > span");
     buffer.append("latest words");
     await screen.rerender(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
@@ -107,7 +107,7 @@ describe("MessageResponse file reference menu", () => {
 
   it("streams code lines without remounting history and reconciles a closing fence", async () => {
     const buffer = new AppendOnlyTextBuffer("```ts\n" + "const value = `template`;\n".repeat(64));
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
     const firstLine = screen.container.querySelector("[data-streaming-code-line]");
     expect(firstLine).not.toBeNull();
     buffer.append("const last = 2;\n");
@@ -125,7 +125,7 @@ describe("MessageResponse file reference menu", () => {
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     try {
       const buffer = new AppendOnlyTextBuffer("```ts\nconst first = 1;");
-      const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
+      await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
       buffer.append("\nconst second = 2;");
       await screen.rerender(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
       await screen.getByRole("button", { name: "Copy code" }).click();
@@ -140,7 +140,7 @@ describe("MessageResponse file reference menu", () => {
 
   it("renders chunk updates and authoritative replacements", async () => {
     const buffer = new AppendOnlyTextBuffer("First paragraph\n\n");
-    const screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
+    await using screen = await render(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
     await expect.element(screen.getByText("First paragraph")).toBeVisible();
     buffer.append("[main.ts](/workspace/src/main.ts:12)");
     await screen.rerender(<MessageResponse textSource={buffer.getSnapshot()} mode="streaming" />);
@@ -158,7 +158,7 @@ describe("MessageResponse file reference menu", () => {
     ["file:///workspace/src/main%20file.ts#L12", "/workspace/src/main file.ts"],
   ])("opens the containing folder from a streaming reference %s", async (href, path) => {
     const onOpenFileReference = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <MessageResponse mode="streaming" onOpenFileReference={onOpenFileReference}>
         {"[main.ts](" + href + ")"}
       </MessageResponse>,
@@ -183,7 +183,7 @@ describe("MessageResponse file reference menu", () => {
     const onOpenFileReference = vi.fn();
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     try {
-      const screen = await render(
+      await using screen = await render(
         <MessageResponse mode="streaming" onOpenFileReference={onOpenFileReference}>
           {"[main.ts](C:\\workspace\\src\\main.ts:12)"}
         </MessageResponse>,

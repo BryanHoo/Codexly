@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { page, userEvent } from "vitest/browser";
 import { ProjectDocumentLinksContext } from "@codexly/ui/core/project-document-links";
 import { MessageResponse as DesktopResponse } from "../../src/shared/components/agent/message-response.js";
@@ -10,7 +10,7 @@ describe.each([["桌面", DesktopResponse], ["Web", WebResponse]] as const)("%s 
   it.each([360, 960])("以当前文件目录打开链接并保留显示文字（%s px）", async (width) => {
     await page.viewport(width, 800);
     const openFile = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <ProjectDocumentLinksContext.Provider value={{ sourcePath: "/repo/docs/README.md", openFile }}>
         <div className="file-markdown">
           <Response mode="static">{"[平台契约](./guide.md)\n\n[图片](../assets/a%20b.png)\n\n[表格](./data.xlsx)\n\n[绝对路径](/repo/LICENSE)\n\n[文件 URI](file:///repo/hello.txt)"}</Response>

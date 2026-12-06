@@ -1,6 +1,6 @@
 import * as Popover from "radix-ui/popover";
 import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import { EmptyTimeline } from "@codexly/ui/agent/empty-timeline";
 import { PromptInputCommand, PromptInputCommandItem } from "@codexly/ui/agent/prompt-input";
@@ -21,7 +21,7 @@ import "../../src/shared/styles/globals.css";
 
 describe("共享动效令牌与全系浮层转场", () => {
   it("在根节点提供统一的动效时长与物理缓动令牌", async () => {
-    await render(<div />);
+    await using _rendered1 = await render(<div />);
     const style = getComputedStyle(document.documentElement);
     expect(style.getPropertyValue("--ui-motion-instant").trim()).not.toBe("");
     expect(style.getPropertyValue("--ui-motion-fast").trim()).not.toBe("");
@@ -33,7 +33,7 @@ describe("共享动效令牌与全系浮层转场", () => {
   });
 
   it("Radix DropdownMenu、HoverCard 与 Popover 浮层具备统一方向感知入场动画", async () => {
-    const screen = await render(
+    await using screen = await render(
       <div className="p-8">
         <DropdownMenu modal={false} open>
           <DropdownMenuTrigger asChild>
@@ -74,7 +74,7 @@ describe("共享动效令牌与全系浮层转场", () => {
   });
 
   it("Base UI SettingsDropdown 弹层具备过渡动效并尊重减弱动态效果", async () => {
-    const screen = await render(
+    await using screen = await render(
       <div className="p-8">
         <SettingsDropdown
           label="模式"
@@ -107,7 +107,7 @@ describe("共享动效令牌与全系浮层转场", () => {
 describe("聊天流式输出与会话时间线动效", () => {
   it("流式代码块在实时输出时为代码行启用淡入动画，静态历史零动画", async () => {
     const buffer = new AppendOnlyTextBuffer("```ts\nconst a = 1;\nconst b = 2;");
-    const screen = await render(
+    await using screen = await render(
       <MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />,
     );
     const codeBody = screen.container.querySelector<HTMLElement>(
@@ -145,7 +145,7 @@ describe("聊天流式输出与会话时间线动效", () => {
       subscribe: () => () => undefined,
       getState: () => mockState,
     };
-    const screen = await render(
+    await using screen = await render(
       <div>
         <TurnGenerationStatus
           store={mockStore}
@@ -190,7 +190,7 @@ describe("聊天流式输出与会话时间线动效", () => {
 
 describe("高频控件触感与微交互", () => {
   it("Button、Switch、Checkbox 与命令面板具备统一触感过渡与合成层入场", async () => {
-    const screen = await render(
+    await using screen = await render(
       <div className="flex flex-col gap-3 p-4">
         <Button>主操作</Button>
         <Button variant="link">文字链接</Button>

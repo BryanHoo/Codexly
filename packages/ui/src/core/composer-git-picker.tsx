@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { Check, FolderGit2, GitBranch, LoaderCircle, Plus, Search, X } from "lucide-react";
 import * as Tabs from "radix-ui/tabs";
@@ -85,17 +86,20 @@ export function ComposerGitPicker(props: PickerProps) {
           className="flex h-9 shrink-0 items-stretch border-b border-separator px-1.5"
         >
           {(["branch", "worktree"] as const).map((kind) => (
-            <Tabs.Trigger
+            <TooltipLabel
               key={kind}
-              value={kind}
-              title={kind === "worktree" ? labels.worktreeHint : labels.branchHint}
-              className="git-picker-tab flex flex-1 items-center justify-center gap-1.5 px-2 text-caption outline-none focus-visible:shadow-focus"
+              tip={kind === "worktree" ? labels.worktreeHint : labels.branchHint}
             >
-              <span>{kind === "worktree" ? labels.worktrees : labels.branches}</span>
-              <span className="text-meta tabular-nums text-subtle-foreground">
-                {kind === "worktree" ? (props.worktrees?.length ?? "–") : props.branches.length}
-              </span>
-            </Tabs.Trigger>
+              <Tabs.Trigger
+                value={kind}
+                className="git-picker-tab flex flex-1 items-center justify-center gap-1.5 px-2 text-caption outline-none focus-visible:shadow-focus"
+              >
+                <span>{kind === "worktree" ? labels.worktrees : labels.branches}</span>
+                <span className="text-meta tabular-nums text-subtle-foreground">
+                  {kind === "worktree" ? (props.worktrees?.length ?? "–") : props.branches.length}
+                </span>
+              </Tabs.Trigger>
+            </TooltipLabel>
           ))}
         </Tabs.List>
       ) : null}
@@ -204,50 +208,52 @@ export function ComposerGitPicker(props: PickerProps) {
               </p>
             ) : (
               items.map((item, index) => (
-                <button
-                  key={item.value}
-                  role="option"
-                  aria-selected={item.selected}
-                  aria-label={item.title}
-                  aria-description={
-                    [item.badge, item.fullPath].filter(Boolean).join(" · ") || undefined
-                  }
-                  type="button"
-                  disabled={item.disabled}
-                  title={formatDisplayPath(item.fullPath) ?? item.title}
-                  tabIndex={index === tabStop ? 0 : -1}
-                  className="git-picker-option flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-left text-label pointer-coarse:min-h-10 outline-none focus-visible:bg-control-hover focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-45"
-                  onClick={() => {
-                    if (!item.selected)
-                      (worktreeView ? props.onSelectWorktree : props.onSelectBranch)(item.value);
-                  }}
-                >
-                  <Icon
-                    aria-hidden="true"
-                    className={`size-3.5 shrink-0 ${item.selected ? "text-foreground" : "text-muted-foreground"}`}
-                  />
-                  <span className="grid min-w-0 flex-1">
-                    <span
-                      className={`truncate ${item.selected ? "font-medium text-foreground" : "text-foreground"}`}
-                    >
-                      {item.title}
+                <TooltipLabel key={item.value} tip={formatDisplayPath(item.fullPath) ?? item.title}>
+                  <button
+                    role="option"
+                    aria-selected={item.selected}
+                    aria-label={item.title}
+                    aria-description={
+                      [item.badge, item.fullPath].filter(Boolean).join(" · ") || undefined
+                    }
+                    type="button"
+                    disabled={item.disabled}
+                    tabIndex={index === tabStop ? 0 : -1}
+                    className="git-picker-option flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-left text-label pointer-coarse:min-h-10 outline-none focus-visible:bg-control-hover focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-45"
+                    onClick={() => {
+                      if (!item.selected)
+                        (worktreeView ? props.onSelectWorktree : props.onSelectBranch)(item.value);
+                    }}
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className={`size-3.5 shrink-0 ${item.selected ? "text-foreground" : "text-muted-foreground"}`}
+                    />
+                    <span className="grid min-w-0 flex-1">
+                      <span
+                        className={`truncate ${item.selected ? "font-medium text-foreground" : "text-foreground"}`}
+                      >
+                        {item.title}
+                      </span>
+                      {item.description ? (
+                        <span className="truncate font-mono text-meta text-subtle-foreground">
+                          {item.description}
+                        </span>
+                      ) : null}
                     </span>
-                    {item.description ? (
-                      <span className="truncate font-mono text-meta text-subtle-foreground">
-                        {item.description}
+                    {item.badge ? (
+                      <span className="shrink-0 text-meta text-subtle-foreground">
+                        {item.badge}
                       </span>
                     ) : null}
-                  </span>
-                  {item.badge ? (
-                    <span className="shrink-0 text-meta text-subtle-foreground">{item.badge}</span>
-                  ) : null}
-                  {item.selected ? (
-                    <Check
-                      aria-label={labels.current}
-                      className="size-3.5 shrink-0 text-foreground"
-                    />
-                  ) : null}
-                </button>
+                    {item.selected ? (
+                      <Check
+                        aria-label={labels.current}
+                        className="size-3.5 shrink-0 text-foreground"
+                      />
+                    ) : null}
+                  </button>
+                </TooltipLabel>
               ))
             )}
           </div>

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import type { PendingRequest } from "@codexly/protocol";
 import { PendingRequestCard as WebCard } from "../../../apps/web/src/features/workbench/components/pending-request.js";
 import { PendingRequestCard as DesktopCard } from "../../src/features/workbench/components/pending-request.js";
@@ -44,7 +44,7 @@ for (const [platform, Card] of [
 ] as const) {
   it(`${platform}：原样呈现所有 ACP 选项，同类选择保留精确 optionId 和独立幂等键`, async () => {
     const onResolve = vi.fn().mockRejectedValue(new Error("offline"));
-    const screen = await render(<Card request={request} interactive onResolve={onResolve} />);
+    await using screen = await render(<Card request={request} interactive onResolve={onResolve} />);
     await expect.element(screen.getByText(/"path": "src\/index.ts"/u)).toBeVisible();
     for (const option of request.acpOptions!)
       await expect
@@ -106,7 +106,7 @@ for (const [platform, Card] of [
       ],
     } satisfies PendingRequest;
     const onResolve = vi.fn().mockResolvedValue(undefined);
-    const screen = await render(<Card request={planRequest} interactive onResolve={onResolve} />);
+    await using screen = await render(<Card request={planRequest} interactive onResolve={onResolve} />);
     await expect.element(screen.getByRole("button", { name: "实施此计划" }), { timeout: 2500 })
       .toBeVisible();
     await expect.element(screen.getByRole("button", { name: "要求 Codex 修改计划" })).toBeEnabled();
@@ -147,7 +147,7 @@ for (const [platform, Card] of [
           resolve = done;
         }),
     );
-    const screen = await render(
+    await using screen = await render(
       <Card request={request} interactive={false} onResolve={onResolve} />,
     );
     const button = screen.getByRole("button", { name: "始终允许此操作", exact: true });

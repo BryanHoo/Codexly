@@ -20,7 +20,7 @@ import { changeAppLanguage as changeWebLanguage } from "../../../apps/web/src/i1
 import { changeAppLanguage as changeDesktopLanguage } from "../../src/i18n/i18n.js";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 
 test.each([
   { theme: "light", width: 360 },
@@ -36,7 +36,7 @@ test.each([
     const onProjectChange = vi.fn();
     const onSelectSuggestion = vi.fn();
     try {
-      const screen = await render(
+      await using screen = await render(
         <div className="flex h-[680px] w-full flex-col bg-content">
           <EmptyTimeline
             labels={{
@@ -89,7 +89,7 @@ test.each([
 test("MessageCopyAction 复制成功后短暂切换为对勾并更新无障碍名称，失败保持原态", async () => {
   let allowSuccess = false;
   const onCopy = vi.fn(() => Promise.resolve(allowSuccess));
-  const screen = await render(
+  await using screen = await render(
     <TooltipProvider>
       <Message from="assistant">
         <MessageContent>答复正文</MessageContent>
@@ -119,7 +119,7 @@ test("MessageCopyAction 复制成功后短暂切换为对勾并更新无障碍�
 });
 
 test("Confirmation 待审批卡片呈现左侧状态引导线", async () => {
-  const screen = await render(
+  await using screen = await render(
     <AgentLocaleProvider translate={(key) => key}>
       <Confirmation approval={{ id: "approval-1" }} state="approval-requested">
         <ConfirmationTitle>执行测试命令</ConfirmationTitle>
@@ -143,7 +143,7 @@ test.each([
     await Promise.all([changeWebLanguage("zh-CN"), changeDesktopLanguage("zh-CN")]);
     await page.viewport(width, 720);
     const onBack = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <TooltipProvider>
         <Frame activeSection="appearance" onBack={onBack} onSectionChange={vi.fn()}>
           <p>设置内容</p>
@@ -180,7 +180,7 @@ test.each([
       { path: "src/new.ts", kind: "create" as const, diff: "", stats: { additions: 12, removals: 0 } },
     ];
     try {
-      const screen = await render(
+      await using screen = await render(
         <TooltipProvider>
           <div style={{ width, height: 640 }} className="bg-panel">
             <GitCommitWorkspace
@@ -256,7 +256,7 @@ test.each([
     const previous = document.documentElement.dataset["theme"];
     document.documentElement.dataset["theme"] = theme;
     try {
-      const screen = await render(
+      await using screen = await render(
         <TooltipProvider>
           <div style={{ width, height: 640 }} className="flex">
             <Inspector
@@ -398,7 +398,7 @@ test.each([
     }
 
     try {
-      const screen = await render(<Harness />);
+      await using screen = await render(<Harness />);
       const rail = screen.getByRole("group", { name: "运行环境" }).element();
       const header = screen.container.querySelector<HTMLElement>(".workbench-pane-header")!;
       const documentContainer = screen.container.querySelector<HTMLElement>(

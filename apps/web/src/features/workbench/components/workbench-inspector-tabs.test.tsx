@@ -104,7 +104,6 @@ describe("WorkbenchInspector tabs", () => {
     ]);
     expect(markup).toContain('aria-selected="true"');
     expect(markup).toContain(sourcePath);
-    expect(markup).toContain(`title="${sourcePath}"`);
     expect(markup).toContain("正在加载源文件");
     expect(markup).not.toContain('role="dialog"');
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import { MessageResponse as DesktopResponse } from "../../src/shared/components/agent/message-response.js";
 import { MessageResponse as WebResponse } from "../../../apps/web/src/shared/components/agent/message-response.js";
@@ -20,7 +20,7 @@ describe.each([
 ] as const)("%s Mermaid 实际渲染", (_, Response) => {
   it.each([375, 960])("图表直接展示，工具栏同排且不挤占画布（%s px）", async (width) => {
     await page.viewport(width, 800);
-    const screen = await render(
+    await using screen = await render(
       <Response mode="static">{`\`\`\`mermaid\n${diagram}\n\`\`\``}</Response>,
     );
     await expect
@@ -62,7 +62,7 @@ describe.each([
   });
 
   it("将截图中的中文流程图渲染成 SVG", async () => {
-    const screen = await render(
+    await using screen = await render(
       <Response mode="static">{`\`\`\`mermaid\n${diagram}\n\`\`\``}</Response>,
     );
     await expect
@@ -78,7 +78,7 @@ describe.each([
 
   it("流式围栏闭合和回合结束后保留图表", async () => {
     const buffer = new AppendOnlyTextBuffer("```mermaid\nflowchart LR\nA[开始] --> B[完成]");
-    const screen = await render(<Response mode="streaming" textSource={buffer.getSnapshot()} />);
+    await using screen = await render(<Response mode="streaming" textSource={buffer.getSnapshot()} />);
     buffer.append("\n```\n");
     await screen.rerender(<Response mode="streaming" textSource={buffer.getSnapshot()} />);
     await expect

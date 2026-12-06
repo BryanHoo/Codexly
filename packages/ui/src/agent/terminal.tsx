@@ -1,3 +1,4 @@
+import { TooltipLabel } from "../core/tooltip.js";
 import Anser from "anser";
 import { writeClipboardText } from "@codexly/frontend-core/clipboard";
 import { Check, Copy, Terminal as TerminalIcon } from "lucide-react";
@@ -201,29 +202,30 @@ export function TerminalCopyButton({
   };
 
   return (
-    <Button
-      size="icon-sm"
-      variant="ghost"
-      aria-label={copied ? t("agentComponents.copiedOutput") : t("agentComponents.copyOutput")}
-      className={`text-muted-foreground hover:bg-control-hover hover:text-foreground ${className}`}
-      data-slot="terminal-copy-button"
-      onClick={(event) => {
-        onClick?.(event);
-        if (!event.defaultPrevented) {
-          void copyOutput();
-        }
-      }}
-      title={copied ? t("agentComponents.copied") : t("agentComponents.copyOutput")}
-      type="button"
-      {...props}
-    >
-      {children ??
-        (copied ? (
-          <Check className="size-3.5" aria-hidden="true" />
-        ) : (
-          <Copy className="size-3.5" aria-hidden="true" />
-        ))}
-    </Button>
+    <TooltipLabel tip={copied ? t("agentComponents.copied") : t("agentComponents.copyOutput")}>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={copied ? t("agentComponents.copiedOutput") : t("agentComponents.copyOutput")}
+        className={`text-muted-foreground hover:bg-control-hover hover:text-foreground ${className}`}
+        data-slot="terminal-copy-button"
+        onClick={(event) => {
+          onClick?.(event);
+          if (!event.defaultPrevented) {
+            void copyOutput();
+          }
+        }}
+        type="button"
+        {...props}
+      >
+        {children ??
+          (copied ? (
+            <Check className="size-3.5" aria-hidden="true" />
+          ) : (
+            <Copy className="size-3.5" aria-hidden="true" />
+          ))}
+      </Button>
+    </TooltipLabel>
   );
 }
 

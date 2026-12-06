@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { CommitChangesPanel } from "./commit-changes-panel.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { i18n } from "../../../i18n/i18n.js";
@@ -9,7 +9,7 @@ import "../../../shared/styles/globals.css";
 it("软键盘压缩视口后，提交区域仍位于面板内且可滚动到主操作", async () => {
   await i18n.changeLanguage("zh-CN");
   await page.viewport(390, 300);
-  const screen = await render(
+  await using screen = await render(
     <div style={{ height: 300, width: 390, display: "flex", flexDirection: "column" }}>
       <TooltipProvider>
         <CommitChangesPanel

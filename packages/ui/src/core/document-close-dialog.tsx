@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { useRef, useSyncExternalStore } from "react";
 import type { DocumentEditorRegistry } from "./document-editor-registry.js";
 import { Button } from "./button.js";
@@ -65,9 +66,9 @@ export function DocumentCloseDialog({
         </DialogHeader>
         <ul className="max-h-40 overflow-auto text-body-small">
           {request.entries.map(({ id, binding }) => (
-            <li key={id} className="truncate py-1" title={binding.path}>
-              {binding.path}
-            </li>
+            <TooltipLabel key={id} tip={binding.path}>
+              <li className="truncate py-1">{binding.path}</li>
+            </TooltipLabel>
           ))}
         </ul>
         <DialogFooter>

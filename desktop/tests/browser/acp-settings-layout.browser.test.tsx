@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AcpSettingsPanel } from "@codexly/ui/core/acp-settings-panel";
 import { SettingsPageFrame as WebFrame } from "../../../apps/web/src/features/settings/components/settings-page-frame.js";
@@ -50,7 +50,7 @@ for (const [platform, Frame, Field, Select] of [
         })),
         setAcpDefaultConfig: vi.fn(),
       };
-      const screen = await render(
+      await using screen = await render(
         <QueryClientProvider client={new QueryClient()}>
           <Frame activeSection="acp" onBack={vi.fn()} onSectionChange={vi.fn()}>
             <AcpSettingsPanel
@@ -108,7 +108,7 @@ for (const [platform, Frame, Field, Select] of [
       getAcpDefaults: vi.fn(() => new Promise<never>(() => {})),
       setAcpDefaultConfig: vi.fn(),
     };
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <Frame activeSection="acp" onBack={vi.fn()} onSectionChange={vi.fn()}>
           <AcpSettingsPanel

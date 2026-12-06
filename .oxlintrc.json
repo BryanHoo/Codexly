@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["unicorn"],
+  "jsPlugins": [{ "name": "codexly", "specifier": "./tools/oxlint-plugin/index.mjs" }],
   "categories": {
     "correctness": "off"
   },
@@ -85,6 +86,24 @@
     "valid-typeof": "error"
   },
   "overrides": [
+    {
+      "files": ["apps/web/src/**/*.{ts,tsx}", "packages/ui/src/**/*.{ts,tsx}"],
+      "rules": {
+        "codexly/no-native-title-tooltip": "error",
+        "codexly/no-sparkles-icon": "error",
+        "codexly/max-settings-description-length": "error",
+        "codexly/no-atomic-style-overrides": "error",
+        "codexly/no-outset-state-indicators": "error"
+      }
+    },
+    {
+      "files": ["**/*.{test,spec}.{js,mjs,cjs,ts,tsx}"],
+      "rules": {
+        "codexly/no-test-waits": "error",
+        "codexly/no-untracked-skip": "error",
+        "codexly/require-disposable-render": "error"
+      }
+    },
     {
       "files": ["**/*.{js,mjs,cjs,ts,tsx}"],
       "rules": {

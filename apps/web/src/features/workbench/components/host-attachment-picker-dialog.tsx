@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { buildProjectAttachmentUrl } from "@codexly/client";
 import type { HostFileKind, HostFileListing } from "@codexly/protocol";
@@ -364,13 +365,11 @@ export function HostAttachmentPickerDialog({
 
         <div className="flex flex-col gap-3 border-t border-separator bg-raised px-4 py-3 sm:flex-row sm:items-center sm:px-5">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <p
-              aria-live="polite"
-              className="truncate font-mono text-caption text-foreground"
-              title={formatDisplayPath(selectedPath)}
-            >
-              {formatDisplayPath(selectedPath) ?? t("hostAttachmentPicker.noSelection")}
-            </p>
+            <TooltipLabel tip={formatDisplayPath(selectedPath)}>
+              <p aria-live="polite" className="truncate font-mono text-caption text-foreground">
+                {formatDisplayPath(selectedPath) ?? t("hostAttachmentPicker.noSelection")}
+              </p>
+            </TooltipLabel>
           </div>
           <DialogFooter className="w-full flex-col-reverse sm:w-auto sm:flex-row">
             <Button

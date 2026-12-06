@@ -7,6 +7,7 @@ import { i18n } from "../../../i18n/i18n.js";
 import { documentTabId, type InspectorDocument } from "./workbench-inspector-documents.js";
 import { Button } from "../../../shared/components/core/button.js";
 import {
+  TooltipLabel,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -74,15 +75,8 @@ export function WorkbenchInspectorTabs({
               key={value}
             >
               <Tabs.Trigger asChild value={value}>
-                <Button
-                  className={`inspector-tab rounded-control ${isClosableDocument ? "pr-6" : ""} ${
-                    activeTab === value ? "bg-control-hover text-foreground" : ""
-                  }`}
-                  onClick={() => {
-                    onTabChange(value);
-                  }}
-                  ref={activeTab === value ? activeTriggerRef : undefined}
-                  title={
+                <TooltipLabel
+                  tip={
                     document === undefined
                       ? undefined
                       : document.kind === "review" || document.kind === "commit"
@@ -91,13 +85,23 @@ export function WorkbenchInspectorTabs({
                           ? document.change.path
                           : document.reference.path
                   }
-                  size="toolbar"
-                  type="button"
-                  variant="ghost"
                 >
-                  <Icon aria-hidden="true" />
-                  <span className="max-w-36 truncate">{label}</span>
-                </Button>
+                  <Button
+                    className={`inspector-tab rounded-control ${isClosableDocument ? "pr-6" : ""} ${
+                      activeTab === value ? "bg-control-hover text-foreground" : ""
+                    }`}
+                    onClick={() => {
+                      onTabChange(value);
+                    }}
+                    ref={activeTab === value ? activeTriggerRef : undefined}
+                    size="toolbar"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Icon aria-hidden="true" />
+                    <span className="max-w-36 truncate">{label}</span>
+                  </Button>
+                </TooltipLabel>
               </Tabs.Trigger>
               {isClosableDocument ? (
                 <Tooltip>

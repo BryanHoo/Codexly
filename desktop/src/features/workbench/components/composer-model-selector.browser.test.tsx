@@ -1,7 +1,7 @@
 import type { AgentModel, AgentTaskSettings } from "@/protocol/index.js";
 import { useState } from "react";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { ComposerModelSelector } from "./composer-model-selector.js";
@@ -54,7 +54,7 @@ function SelectorHarness() {
 
 it("selects model and reasoning effort from separate dropdowns", async () => {
   await i18n.changeLanguage("zh-CN");
-  const screen = await render(<SelectorHarness />);
+  await using screen = await render(<SelectorHarness />);
   const modelTrigger = screen.getByRole("button", { name: "选择模型：Model A" });
   const effortTrigger = screen.getByRole("button", { name: "选择思考量：高" });
   await expect.element(modelTrigger).toBeVisible();

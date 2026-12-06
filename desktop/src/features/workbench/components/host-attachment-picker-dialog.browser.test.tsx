@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
@@ -30,7 +30,7 @@ describe("HostAttachmentPickerDialog", () => {
       importHostAttachment: vi.fn(),
       listHostFiles: vi.fn(async () => listing),
     };
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <HostAttachmentPickerDialog

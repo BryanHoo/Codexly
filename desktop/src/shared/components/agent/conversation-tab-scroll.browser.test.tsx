@@ -2,7 +2,7 @@ import "../../styles/globals.css";
 import { useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { ConversationList } from "@codexly/ui/agent/conversation";
 import { DocumentWorkspace } from "@codexly/ui/core/document-workspace";
 import { useDocumentWorkspace } from "@codexly/ui/core/use-document-workspace";
@@ -56,7 +56,7 @@ describe("聊天标签阅读位置", () => {
           </div>
         );
       }
-      const screen = await render(<View />);
+      await using screen = await render(<View />);
       const viewport = document.querySelector<HTMLElement>(
         '[data-slot="message-scroller-viewport"]',
       )!;

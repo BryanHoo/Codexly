@@ -343,14 +343,16 @@ test("clears transient realtime errors after the WebSocket reconnects @cross-bro
     });
   });
 
+  const recoverySnapshot = page.waitForResponse(
+    (response) => taskSnapshotRoute("task-1")(new URL(response.url())) && response.status() === 503,
+  );
   await page.goto("/p/codexly/t/task-1");
   await expect(page.getByText("工作台界面已按统一的 项目 Agent 组件 结构重新组织。")).toBeVisible();
   await expect.poll(() => page.evaluate(() => WebSocket.name)).toBe("ReconnectingWebSocket");
   await expect
     .poll(() => page.evaluate(() => sessionStorage.getItem("__testWebSocketFailed")))
     .toBe("true");
-  await expect.poll(() => snapshotRequestCount).toBeGreaterThanOrEqual(2);
-  await page.waitForTimeout(50);
+  expect(await (await recoverySnapshot).finished()).toBeNull();
 
   // Snapshot 刷新失败属于非阻塞恢复错误，已渲染 Timeline 不能被替换。
   await expect(page.getByRole("alert", { name: "会话内容" })).toHaveCount(0);

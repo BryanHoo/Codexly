@@ -8,7 +8,7 @@ import {
 } from "@codexly/ui/core/split-workspace";
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 const original = { projectId: "project", taskId: "original" };
 const worktreePath = "/workspace/project/.worktree/topic";
@@ -41,7 +41,7 @@ it.each([
 ])("uses platform navigation after submitting a single worktree draft (%o)", async ({ desktop, width }) => {
   await page.viewport(width, 900);
   const navigate = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <SplitWorkspaceProvider current={original} routeKey="original" desktop={desktop}>
       <SplitWorkspaceGrid
         label="Workspace"
@@ -68,7 +68,7 @@ function AddNeighbor() {
 it.each([false, true])("submits a worktree draft inside its split pane (desktop=%s)", async (desktop) => {
   await page.viewport(1440, 900);
   const navigate = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <SplitWorkspaceProvider current={original} routeKey="original" desktop={desktop}>
       <AddNeighbor />
       <SplitWorkspaceGrid

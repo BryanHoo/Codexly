@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { projectDocumentLinkRemarkPlugin } from "@codexly/frontend-core/project-document-link";
 import {
   assistantMarkdownFileRemarkPlugin,
@@ -295,6 +296,7 @@ function MarkdownLink({ children, className = "", href, node, ...props }: Markdo
 
   const fileReference = getFileReferenceMetadata(href);
   if (fileReference !== null) {
+    const displayPath = formatDisplayPath(fileReference.path);
     if (fileReference.prompt) {
       const classNames = `${promptReferenceTokenClassName} relative top-0.5 select-none ${className}`;
       const content = (
@@ -303,51 +305,48 @@ function MarkdownLink({ children, className = "", href, node, ...props }: Markdo
           <span className="truncate">{children}</span>
         </>
       );
-
       if (onOpenFileReference !== null) {
         const reference = { lineNumber: null, path: fileReference.path };
         return (
           <FileReferenceContextMenu onOpen={onOpenFileReference} reference={reference}>
-            <Button
-              variant="embedded"
-              aria-label={`@${formatDisplayPath(fileReference.path)}`}
-              className={`${classNames} cursor-pointer hover:bg-control-hover`}
-              data-prompt-file-reference={fileReference.path}
-              onClick={() => {
-                onOpenFileReference(reference);
-              }}
-              size="embedded"
-              title={formatDisplayPath(fileReference.path)}
-              type="button"
-            >
-              {content}
-            </Button>
+            <TooltipLabel tip={displayPath}>
+              <Button
+                variant="embedded"
+                aria-label={`@${displayPath}`}
+                className={`${classNames} cursor-pointer hover:bg-control-hover`}
+                data-prompt-file-reference={fileReference.path}
+                onClick={() => {
+                  onOpenFileReference(reference);
+                }}
+                size="embedded"
+                type="button"
+              >
+                {content}
+              </Button>
+            </TooltipLabel>
           </FileReferenceContextMenu>
         );
       }
-
       return (
-        <span
-          className={classNames}
-          data-prompt-file-reference={fileReference.path}
-          title={formatDisplayPath(fileReference.path)}
-        >
-          {content}
-        </span>
+        <TooltipLabel tip={displayPath}>
+          <span
+            className={classNames}
+            aria-description={displayPath}
+            data-prompt-file-reference={fileReference.path}
+          >
+            {content}
+          </span>
+        </TooltipLabel>
       );
     }
-
     const content = (
       <>
         <span>{typeof children === "string" ? formatDisplayPath(children) : children}</span>
         {fileReference.lineNumber === null ? null : (
-          <span className="markdown-file-reference__line">
-            {`(line ${fileReference.lineNumber})`}
-          </span>
+          <span className="markdown-file-reference__line">{`(line ${fileReference.lineNumber})`}</span>
         )}
       </>
     );
-
     if (onOpenFileReference !== null) {
       const reference = {
         lineNumber: fileReference.lineNumber === null ? null : Number(fileReference.lineNumber),
@@ -356,33 +355,35 @@ function MarkdownLink({ children, className = "", href, node, ...props }: Markdo
       };
       return (
         <FileReferenceContextMenu onOpen={onOpenFileReference} reference={reference}>
-          <Button
-            variant="ghost"
-            className={`markdown-file-reference cursor-pointer text-brand underline decoration-transparent underline-offset-2 transition-colors hover:text-brand-strong hover:decoration-current ${className}`}
-            data-file-reference="true"
-            onClick={() => {
-              onOpenFileReference(reference);
-            }}
-            title={formatDisplayPath(fileReference.path)}
-            type="button"
-          >
-            {content}
-          </Button>
+          <TooltipLabel tip={displayPath}>
+            <Button
+              variant="ghost"
+              className={`markdown-file-reference cursor-pointer text-brand underline decoration-transparent underline-offset-2 transition-colors hover:text-brand-strong hover:decoration-current ${className}`}
+              aria-description={displayPath}
+              data-file-reference="true"
+              onClick={() => {
+                onOpenFileReference(reference);
+              }}
+              type="button"
+            >
+              {content}
+            </Button>
+          </TooltipLabel>
         </FileReferenceContextMenu>
       );
     }
-
     return (
-      <span
-        className={`markdown-file-reference text-brand ${className}`}
-        data-file-reference="true"
-        title={formatDisplayPath(fileReference.path)}
-      >
-        {content}
-      </span>
+      <TooltipLabel tip={displayPath}>
+        <span
+          className={`markdown-file-reference text-brand ${className}`}
+          aria-description={displayPath}
+          data-file-reference="true"
+        >
+          {content}
+        </span>
+      </TooltipLabel>
     );
   }
-
   return (
     <InlineCitation
       newTabLabel={t("openMenu.openInNewWindow")}

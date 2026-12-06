@@ -1,6 +1,6 @@
 import type { PendingRequest, ProjectGitStatus } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -75,7 +75,7 @@ describe("关键操作组件", () => {
   it("展示终端输入上下文并提交审批决定", async () => {
     await i18n.changeLanguage("zh-CN");
     const onResolve = vi.fn().mockResolvedValue(undefined);
-    const screen = await render(
+    await using screen = await render(
       <TestProviders>
         <PendingRequestCard interactive onResolve={onResolve} request={terminalInputRequest} />
       </TestProviders>,
@@ -95,7 +95,7 @@ describe("关键操作组件", () => {
   it("默认聚焦批准操作并提交用户选择的权限范围", async () => {
     await i18n.changeLanguage("zh-CN");
     const onResolve = vi.fn().mockResolvedValue(undefined);
-    const screen = await render(
+    await using screen = await render(
       <TestProviders>
         <PermissionApprovalRequestCard
           interactive
@@ -120,7 +120,7 @@ describe("关键操作组件", () => {
   it("通过真实表单提交所选 Git 文件和提交信息", async () => {
     await i18n.changeLanguage("zh-CN");
     const onCommit = vi.fn().mockResolvedValue(undefined);
-    const screen = await render(
+    await using screen = await render(
       <TestProviders>
         <CommitChangesPanel
           gitStatus={gitStatus}

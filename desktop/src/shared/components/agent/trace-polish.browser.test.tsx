@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { Tool, ToolBody, ToolHeader } from "./tool.js";
 import "../../styles/globals.css";
 
 it("使用状态图标并保留可访问状态，标题不重复显示完成前缀", async () => {
-  const screen = await render(
+  await using screen = await render(
     <Tool>
       <ToolHeader state="output-available" title="检查工作区" />
     </Tool>,
@@ -17,7 +17,7 @@ it("使用状态图标并保留可访问状态，标题不重复显示完成前�
 });
 
 it("收起详情保留退出过渡，结束后卸载输出", async () => {
-  const screen = await render(
+  await using screen = await render(
     <>
       {/* 延长测试内的退出动画并手动结束，避免繁忙 WebKit 错过短暂过渡窗口。 */}
       <style>{'.agent-trace-content[data-state="closed"] { animation-duration: 60s !important; }'}</style>
@@ -49,7 +49,7 @@ it("收起详情保留退出过渡，结束后卸载输出", async () => {
 });
 
 it("连续执行步骤保持紧凑行高和一致的图标基线", async () => {
-  const screen = await render(
+  await using screen = await render(
     <Tool>
       <ToolHeader state="input-available" title="一个持续运行的命令" />
     </Tool>,
@@ -77,7 +77,7 @@ it("思考过程随流式状态展开和收起，用户手动选择优先", asyn
       </>
     );
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   await expect.element(screen.getByText("完整思考摘要", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "结束思考", exact: true }).click();
   await expect.poll(() => screen.getByText("完整思考摘要", { exact: true }).query()).toBeNull();

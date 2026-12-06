@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { buildNativeAssetUrl } from "@/platform/native-asset-url.js";
 import { type HostFileKind, type HostFileListing } from "@/protocol/index.js";
@@ -61,61 +62,63 @@ function HostFileNodes({
 }: HostFileNodesProps) {
   const { t } = useTranslation("workbench");
   // 通用文件作为路径引用交给 Codex 工具读取，图片入口只展示原生支持的格式。
-  return entries.filter((entry) => isVisibleHostEntry(entry, kind)).map((entry) => {
-    if (entry.type === "file") {
-      return <FileTreeFile key={entry.path} name={entry.name} path={entry.path} />;
-    }
-    const state = directoryStates.get(entry.path);
-    const isExpanded = expandedPaths.has(entry.path);
-    return (
-      <FileTreeFolder
-        key={entry.path}
-        name={entry.name}
-        path={entry.path}
-        trailing={
-          isExpanded && state?.isFetching === true ? (
-            <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-          ) : undefined
-        }
-      >
-        {!isExpanded ? null : state?.error !== null && state?.error !== undefined ? (
-          <div className="flex min-h-9 items-center justify-between gap-2 px-2 py-1">
-            <p className="min-w-0 text-caption text-danger" role="alert">
-              {t("hostAttachmentPicker.loadBranchError")}
+  return entries
+    .filter((entry) => isVisibleHostEntry(entry, kind))
+    .map((entry) => {
+      if (entry.type === "file") {
+        return <FileTreeFile key={entry.path} name={entry.name} path={entry.path} />;
+      }
+      const state = directoryStates.get(entry.path);
+      const isExpanded = expandedPaths.has(entry.path);
+      return (
+        <FileTreeFolder
+          key={entry.path}
+          name={entry.name}
+          path={entry.path}
+          trailing={
+            isExpanded && state?.isFetching === true ? (
+              <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+            ) : undefined
+          }
+        >
+          {!isExpanded ? null : state?.error !== null && state?.error !== undefined ? (
+            <div className="flex min-h-9 items-center justify-between gap-2 px-2 py-1">
+              <p className="min-w-0 text-caption text-danger" role="alert">
+                {t("hostAttachmentPicker.loadBranchError")}
+              </p>
+              <Button
+                className="shrink-0"
+                onClick={() => {
+                  onRetry(entry.path);
+                }}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <RotateCcw aria-hidden="true" data-icon="inline-start" />
+                {t("actions.retry")}
+              </Button>
+            </div>
+          ) : state?.data === undefined ? (
+            <p className="px-2 py-1.5 text-caption text-muted-foreground" role="status">
+              {t("hostAttachmentPicker.loadingBranch")}
             </p>
-            <Button
-              className="shrink-0"
-              onClick={() => {
-                onRetry(entry.path);
-              }}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              <RotateCcw aria-hidden="true" data-icon="inline-start" />
-              {t("actions.retry")}
-            </Button>
-          </div>
-        ) : state?.data === undefined ? (
-          <p className="px-2 py-1.5 text-caption text-muted-foreground" role="status">
-            {t("hostAttachmentPicker.loadingBranch")}
-          </p>
-        ) : !state.data.entries.some((entry) => isVisibleHostEntry(entry, kind)) ? (
-          <p className="px-2 py-1.5 text-caption text-muted-foreground">
-            {t("hostAttachmentPicker.empty")}
-          </p>
-        ) : (
-          <HostFileNodes
-            directoryStates={directoryStates}
-            entries={state.data.entries}
-            expandedPaths={expandedPaths}
-            kind={kind}
-            onRetry={onRetry}
-          />
-        )}
-      </FileTreeFolder>
-    );
-  });
+          ) : !state.data.entries.some((entry) => isVisibleHostEntry(entry, kind)) ? (
+            <p className="px-2 py-1.5 text-caption text-muted-foreground">
+              {t("hostAttachmentPicker.empty")}
+            </p>
+          ) : (
+            <HostFileNodes
+              directoryStates={directoryStates}
+              entries={state.data.entries}
+              expandedPaths={expandedPaths}
+              kind={kind}
+              onRetry={onRetry}
+            />
+          )}
+        </FileTreeFolder>
+      );
+    });
 }
 
 type HostFileTreeProps = Readonly<{
@@ -278,8 +281,7 @@ export function HostAttachmentPickerDialog({
       onAdd({
         attachment: importedAttachment,
         ...importedAttachment,
-        previewUrl:
-          kind === "image" ? buildNativeAssetUrl(response.attachment.id) : "",
+        previewUrl: kind === "image" ? buildNativeAssetUrl(response.attachment.id) : "",
         source: "host",
       });
       importAttemptRef.current = undefined;
@@ -299,7 +301,9 @@ export function HostAttachmentPickerDialog({
       }}
       open
     >
-      <DialogContent closeLabel={t("actions.close")} closeDisabled={isImporting}
+      <DialogContent
+        closeLabel={t("actions.close")}
+        closeDisabled={isImporting}
         aria-labelledby="host-attachment-picker-title"
         className="grid h-[min(84dvh,42rem)] max-w-2xl grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0"
         onEscapeKeyDown={(event) => {
@@ -391,13 +395,11 @@ export function HostAttachmentPickerDialog({
 
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-separator bg-raised px-5 py-3">
           <div className="min-w-0 max-w-80">
-            <p
-              aria-live="polite"
-              className="truncate font-mono text-caption text-foreground"
-              title={formatDisplayPath(selectedPath)}
-            >
-              {formatDisplayPath(selectedPath) ?? t("hostAttachmentPicker.noSelection")}
-            </p>
+            <TooltipLabel tip={formatDisplayPath(selectedPath)}>
+              <p aria-live="polite" className="truncate font-mono text-caption text-foreground">
+                {formatDisplayPath(selectedPath) ?? t("hostAttachmentPicker.noSelection")}
+              </p>
+            </TooltipLabel>
           </div>
           <DialogFooter className="shrink-0 flex-row">
             <Button

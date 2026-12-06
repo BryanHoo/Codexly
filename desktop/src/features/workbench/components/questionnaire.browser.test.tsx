@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { Questionnaire } from "@codexly/ui/core/questionnaire";
 import { QuestionnaireChoice } from "@codexly/ui/core/questionnaire-choice";
 import "../../../shared/styles/globals.css";
@@ -19,7 +19,7 @@ test("逐题导航保留答案，阻止无效步骤和重复提交，并聚焦�
         { id: "detail", title: "补充要求", content: <input aria-label="补充要求" required minLength={3} value={text} onChange={e => setText(e.target.value)} /> },
       ]} />;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   await expect.element(screen.getByRole("button", {name:"下一题"})).toBeDisabled();
   await screen.getByRole("radio", {name:"全部文件"}).click();
   await screen.getByRole("button", {name:"下一题"}).click();
@@ -49,7 +49,7 @@ test("用户输入问卷保留多选与自定义答案，密码字段遮蔽并�
       options: [{ label: "源码", description: "检查实现" }, { label: "测试", description: "检查用例" }] },
     { id: "token", header: "令牌", prompt: "输入访问令牌", type: "short_text", isOther: false, isSecret: true, options: [] },
   ] };
-  const screen = await render(<PendingRequestCard request={request} interactive onResolve={onResolve} />);
+  await using screen = await render(<PendingRequestCard request={request} interactive onResolve={onResolve} />);
   await screen.getByRole("checkbox", {name:/源码/u}).click();
   await screen.getByRole("checkbox", {name:/测试/u}).click();
   await screen.getByRole("textbox").fill("文档");
@@ -75,7 +75,7 @@ test("MCP 分步表单保留数值边界和多选约束，取消按钮不触发�
     {id:"count",title:"副本数",description:null,type:"integer",required:true,minimum:1,maximum:3,defaultValue:null},
     {id:"checks",title:"选择检查项",description:null,type:"multi_select",required:true,minimum:2,maximum:2,defaultValue:[],options:[{label:"构建",value:"build"},{label:"测试",value:"test"}]},
   ]};
-  const screen = await render(<McpElicitationRequestCard request={request} interactive onResolve={onResolve} />);
+  await using screen = await render(<McpElicitationRequestCard request={request} interactive onResolve={onResolve} />);
   await screen.getByRole("spinbutton", {name:"副本数"}).fill("5");
   await screen.getByRole("button", {name:/下一题|Next question/u}).click();
   await expect.element(screen.getByRole("spinbutton", {name:"副本数"})).toBeVisible();
@@ -99,7 +99,7 @@ test("输入框上方的请求区保持审批顺序，断线时锁定回答", as
   const store = questionTask([]);
   store.setState({pendingRequestIds:[first.requestId,second.requestId],pendingRequestsById:{[first.requestId]:first,[second.requestId]:second}});
   const onResolve = vi.fn().mockResolvedValue(undefined);
-  const screen = await render(<PendingRequestDock store={store} connected onResolve={onResolve} />);
+  await using screen = await render(<PendingRequestDock store={store} connected onResolve={onResolve} />);
   const radios = screen.getByRole("radio");
   await expect.element(radios.nth(0)).toBeEnabled();
   await expect.element(radios.nth(1)).toBeDisabled();
@@ -113,7 +113,7 @@ test.each([true, false])("MCP 保留空字符串选项及无字段表单的确�
   const request: Extract<PendingRequest, {type:"mcp_elicitation";mode:"form"}> = {...identity,type:"mcp_elicitation",mode:"form",serverName:"deploy",message:"确认配置",fields:hasField ? [
     {id:"suffix",type:"select",title:"部署后缀",required:true,description:null,defaultValue:null,options:[{label:"不设置后缀",value:""},{label:"测试后缀",value:"test"}]},
   ]:[]};
-  const screen = await render(<McpElicitationRequestCard request={request} interactive onResolve={onResolve} />);
+  await using screen = await render(<McpElicitationRequestCard request={request} interactive onResolve={onResolve} />);
   if (hasField) await screen.getByRole("combobox", {name:"部署后缀"}).selectOptions("0");
   await screen.getByRole("button", {name:/提交回答|Submit answers/u}).click();
   expect(onResolve.mock.calls[0]?.[1]).toEqual({action:"accept",content:hasField?{suffix:""}:{}});

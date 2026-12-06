@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { createTaskStore } from "../../../features/conversation/runtime/task-store.js";
 import { TaskStoreTimeline } from "../../../features/workbench/components/task-timeline-store.js";
 import { TooltipProvider } from "../core/tooltip.js";
@@ -63,7 +63,7 @@ it.each([false, true])("历史不重播且仅新步骤入场（减少动态效�
       },
     },
   );
-  const screen = await render(
+  await using screen = await render(
     <StrictMode>
       <TooltipProvider>
         <div style={{ height: 500, width: 600 }}>

@@ -1,6 +1,6 @@
 import { Toaster } from "@codexly/ui/core/toaster";
 import { expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { TimelineItemContent } from "./task-timeline-items.js";
 import { AsyncQuestions } from "./async-questions.js";
 import { AsyncQuestionProvider } from "./async-question-session.js";
@@ -16,7 +16,7 @@ const item = { id: "question-a", type: "message", role: "assistant", text: "fall
 
 test("does not allow answering while disconnected", async () => {
   const submit = vi.fn(async () => true);
-  const screen = await render(<AsyncQuestionProvider enabled={false} submit={submit}>
+  await using screen = await render(<AsyncQuestionProvider enabled={false} submit={submit}>
     <AsyncQuestions item={item} />
   </AsyncQuestionProvider>);
   await expect.element(screen.getByRole("radio", { name: "当前文件", exact: true })).toBeDisabled();
@@ -25,7 +25,7 @@ test("does not allow answering while disconnected", async () => {
 
 test("keeps rejected answers for retry and submits ordinary text only once", async () => {
   const submit = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  const screen = await render(<Toaster><AsyncQuestionProvider enabled submit={submit}>
+  await using screen = await render(<Toaster><AsyncQuestionProvider enabled submit={submit}>
     <AsyncQuestions item={item} />
   </AsyncQuestionProvider></Toaster>);
   const send = screen.getByRole("button", { name: i18n.t("asyncQuestions.send", { ns: "conversation" }) });
@@ -54,7 +54,7 @@ test("retains drafts after virtual unmount and requires every free-text answer",
       ] }} /> : null}
     </AsyncQuestionProvider>;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const send = screen.getByRole("button", { name: /发送回答|Send answers/u });
   expect(submit).not.toHaveBeenCalled();
   await screen.getByRole("radio", { name: "整个项目", exact: true }).click();
@@ -71,7 +71,7 @@ test("retains drafts after virtual unmount and requires every free-text answer",
 });
 
 test("keeps long question content within a desktop timeline column", async () => {
-  const screen = await render(<div style={{ width: 480, padding: 16 }}>
+  await using screen = await render(<div style={{ width: 480, padding: 16 }}>
     <AsyncQuestionProvider enabled submit={async () => true}>
       <AsyncQuestions item={{ ...item, questions: [
         { title: "选择接入范围", options: ["仅当前项目", "所有桌面端项目"] },
@@ -88,7 +88,7 @@ test("keeps long question content within a desktop timeline column", async () =>
 });
 
 test("keeps timeline questions read-only without duplicate form controls", async () => {
-  const screen = await render(<TimelineItemContent
+  await using screen = await render(<TimelineItemContent
     isLastTurnItem={false}
     item={{ id: "question-a", type: "message", role: "assistant", text: "fallback text",
       questions: [{ title: "选择范围", options: ["当前文件", "整个项目"] }] }}

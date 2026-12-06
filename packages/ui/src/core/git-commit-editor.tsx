@@ -1,4 +1,4 @@
-import { LoaderCircle, Sparkles } from "lucide-react";
+import { LoaderCircle, GitCommitHorizontal } from "lucide-react";
 import type { CommitDraft } from "@codexly/frontend-core/git-commit-draft";
 import { Button } from "./button.js";
 
@@ -58,7 +58,7 @@ export function GitCommitEditor({
             {generating ? (
               <LoaderCircle className="size-3.5 animate-spin text-brand" aria-hidden="true" />
             ) : (
-              <Sparkles className="size-3.5 text-brand" aria-hidden="true" />
+              <GitCommitHorizontal className="size-3.5 text-brand" aria-hidden="true" />
             )}
             {generating ? t("commit.generatingMessage") : t("commit.generateMessage")}
           </Button>

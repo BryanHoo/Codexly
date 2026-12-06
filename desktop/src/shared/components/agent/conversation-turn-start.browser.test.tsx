@@ -2,7 +2,7 @@ import "../../styles/globals.css";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { ConversationList } from "./conversation.js";
 import { Message, MessageContent } from "./message.js";
 
@@ -12,7 +12,7 @@ const frames = async () => {
 };
 
 it("用户消息顶部裁切 1px 即吸顶，不等待整条消息离屏", async () => {
-  const screen = await render(<ConversationList stickyPromptEnabled conversationId="partial-prompt" items={[1, 2]}
+  await using screen = await render(<ConversationList stickyPromptEnabled conversationId="partial-prompt" items={[1, 2]}
     getItemKey={(id) => id} renderItem={(id) => <>
       <Message from="user" data-question={id}><MessageContent>{`问题 ${id}：${"很长的背景说明。".repeat(80)}`}</MessageContent></Message>
       <div style={{ height: 900 }}>回复</div>
@@ -54,7 +54,7 @@ it("发送后新问题靠顶，短回复向下展开，长回复保留四分之�
         <div data-answer={id} style={{ height: id === items.at(-1) && signal > 0 ? replyHeight : 900 }}>回复</div>
       </>} style={{ height: 600 }} />;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const viewport = screen.getByRole("region").element() as HTMLElement;
   const offset = (id: number) => viewport.querySelector<HTMLElement>(`[data-question="${id}"]`)!.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
   await frames();
@@ -105,7 +105,7 @@ it("等待新用户节点及 pending 接管时不把历史问题当作新一轮"
       footer={pending ? <><Message from="user" data-question="pending"><MessageContent>新问题</MessageContent></Message><div style={{ height: 48 }}>正在处理</div></> : undefined}
       style={{ height: 600 }} />;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const viewport = screen.getByRole("region").element();
   await frames();
   const before = viewport.scrollTop;

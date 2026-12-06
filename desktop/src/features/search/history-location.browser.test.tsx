@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AgentTaskSnapshotResponse } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../tests/browser/render-component.js";
 import { i18n } from "../../i18n/i18n.js";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
 import { HistoryTaskTimeline } from "./history-task-timeline.js";
@@ -79,7 +79,7 @@ describe("history search location", () => {
       snippet: "中文关键词需要高亮",
       snippetMatchRange: { start: 0, end: 5 },
     };
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
@@ -131,7 +131,7 @@ describe("history search location", () => {
       snippet: "中文关键词需要高亮",
       snippetMatchRange: { start: 0, end: 5 },
     };
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >

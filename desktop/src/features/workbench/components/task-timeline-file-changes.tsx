@@ -49,7 +49,7 @@ export function FileChangeButton({
         ? `${operationLabel} · ${i18n.t("timeline.fileOperation.binary", { ns: "conversation" })}`
         : operationLabel}
       removals={removals}
-      title={change.acp?.oldPath ? `${change.acp.oldPath} → ${change.path}` : change.path}
+      tooltip={change.acp?.oldPath ? `${change.acp.oldPath} → ${change.path}` : change.path}
     />
   );
 }
@@ -103,14 +103,35 @@ const TimelineFileDiff = memo(function TimelineFileDiff({ change, status, onOpen
 }>) {
   const stats = getFileChangeStats(change);
   const unavailable = i18n.t("diff.previewUnavailable", { ns: "workbench" });
-  return <Suspense fallback={null}><FileDiffCard path={change.path} additions={stats.additions} removals={stats.removals}
-    status={status} statusLabel={i18n.t(`timeline.fileDiffStatus.${status}`, { ns: "conversation" })}
-    openLabel={i18n.t("timeline.fileDiffOpen", { ns: "conversation" })}
-    onOpen={() => { onOpen(change); }}>
-    <Suspense fallback={<div className="min-h-12 px-3 py-2 text-body-small text-muted-foreground" role="status">{i18n.t("timeline.fileDiffLoading", { ns: "conversation" })}</div>}>
-      {change.diff.trim() ? <InlinePatchPreview change={change} /> : <div className="px-3 py-2 text-body-small text-muted-foreground">{unavailable}</div>}
+  return (
+    <Suspense fallback={null}>
+      <FileDiffCard
+        path={change.path}
+        additions={stats.additions}
+        removals={stats.removals}
+        status={status}
+        statusLabel={i18n.t(`timeline.fileDiffStatus.${status}`, { ns: "conversation" })}
+        openLabel={i18n.t("timeline.fileDiffOpen", { ns: "conversation" })}
+        onOpen={() => {
+          onOpen(change);
+        }}
+      >
+        <Suspense
+          fallback={
+            <div className="min-h-12 px-3 py-2 text-body-small text-muted-foreground" role="status">
+              {i18n.t("timeline.fileDiffLoading", { ns: "conversation" })}
+            </div>
+          }
+        >
+          {change.diff.trim() ? (
+            <InlinePatchPreview change={change} />
+          ) : (
+            <div className="px-3 py-2 text-body-small text-muted-foreground">{unavailable}</div>
+          )}
+        </Suspense>
+      </FileDiffCard>
     </Suspense>
-  </FileDiffCard></Suspense>;
+  );
 });
 
 export function TimelineFileChangePresentation({ item, turnStatus, onOpen, children }: Readonly<{
@@ -124,11 +145,28 @@ export function TimelineFileChangePresentation({ item, turnStatus, onOpen, child
   if (item.status === "completed" && item.changes.length > 0 && item.changes.every(isEmptyFileUpdate)) return null;
   if (!independent) return children;
   // 中断时没有完成事件的文件修改不能继续标为运行；已应用修改仍保留真实状态。
-  const status = turnStatus !== "running" && (item.status === "pending" || item.status === "running") ? "interrupted" : item.status;
-  return <div className="min-w-0 space-y-2" data-independent-file-diffs="">
-    {item.changes.length === 0 ? <div className="text-body-small text-muted-foreground" role="status">{i18n.t(`timeline.fileDiffStatus.${status}`, { ns: "conversation" })}</div> : null}
-    {item.changes.filter(change => isVisibleProjectPath(change.path) && (item.status !== "completed" || !isEmptyFileUpdate(change))).map(change => <TimelineFileDiff key={change.path} change={change} status={status} onOpen={onOpen} />)}
-  </div>;
+  const status =
+    turnStatus !== "running" && (item.status === "pending" || item.status === "running")
+      ? "interrupted"
+      : item.status;
+  return (
+    <div className="min-w-0 space-y-2" data-independent-file-diffs="">
+      {item.changes.length === 0 ? (
+        <div className="text-body-small text-muted-foreground" role="status">
+          {i18n.t(`timeline.fileDiffStatus.${status}`, { ns: "conversation" })}
+        </div>
+      ) : null}
+      {item.changes
+        .filter(
+          (change) =>
+            isVisibleProjectPath(change.path) &&
+            (item.status !== "completed" || !isEmptyFileUpdate(change)),
+        )
+        .map((change) => (
+          <TimelineFileDiff key={change.path} change={change} status={status} onOpen={onOpen} />
+        ))}
+    </div>
+  );
 }
 
 export function LegacyTimelineFileChange({ item, onOpenFileDiff, turnStatus }: Readonly<{

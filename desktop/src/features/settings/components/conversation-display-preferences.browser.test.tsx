@@ -2,7 +2,7 @@ import { createConversationDisplayPreferenceStore } from "@codexly/frontend-core
 import "../../../shared/styles/globals.css";
 import { useRef } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
 import { appPreferenceStorage } from "../../../platform/tauri/app-storage.js";
@@ -33,7 +33,7 @@ function Harness() {
 }
 
 it("默认关闭，独立切换后立即更新已挂载会话，并写入桌面偏好存储", async () => {
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const viewport = screen.getByRole("region").element();
   const sticky = () => viewport.querySelector("[data-conversation-sticky-prompt]");
   const navigation = () => screen.container.querySelector("[data-timeline-navigation]");
@@ -62,7 +62,7 @@ it("新安装的差异开关默认开启，手动关闭后重新读取仍保持�
   let value: string | null = null;
   const storage = { getItem: () => value, setItem: (_key: string, next: string) => { value = next; } };
   const store = createConversationDisplayPreferenceStore(storage, "test:diff-default");
-  const screen = await render(<ConversationDisplaySwitch store={store} preference="independentFileDiffs" label="独立显示文件差异" />);
+  await using screen = await render(<ConversationDisplaySwitch store={store} preference="independentFileDiffs" label="独立显示文件差异" />);
   const toggle = screen.getByRole("switch", { name: "独立显示文件差异", exact: true });
   await expect.element(toggle).toHaveAttribute("aria-checked", "true");
   await toggle.click();

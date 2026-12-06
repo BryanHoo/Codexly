@@ -3,7 +3,7 @@ import "../../styles/globals.css";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { ConversationList } from "./conversation.js";
 
@@ -48,7 +48,7 @@ describe("Conversation visual anchor", () => {
         />
       );
     }
-    const screen = await render(<NavigationHarness />);
+    await using screen = await render(<NavigationHarness />);
     await settleConversationScroll();
     // 模拟 WebKit 原生 scroll 事件尚未送达时，异步尾部内容已经触发同步测量。
     navigateToHistory();
@@ -96,7 +96,7 @@ describe("Conversation visual anchor", () => {
         />
       );
     }
-    const screen = await render(<TaskSwitchHarness />);
+    await using screen = await render(<TaskSwitchHarness />);
     let container = screen.getByRole("region").element();
     await settleConversationScroll();
 
@@ -122,7 +122,7 @@ describe("Conversation visual anchor", () => {
 
   it("保留全部已加载回合并通过浏览器跳过屏外绘制", async () => {
     const items = Array.from({ length: 207 }, (_, index) => `turn-${String(index)}`);
-    const screen = await render(
+    await using screen = await render(
       <ConversationList
         conversationId="task-loaded-history"
         getItemKey={(turnId) => turnId}
@@ -149,7 +149,7 @@ describe("Conversation visual anchor", () => {
 
   it("视口上方的 Turn 恢复真实高度后保持当前 Turn 位置", async () => {
     const items = Array.from({ length: 20 }, (_, index) => `turn-${String(index)}`);
-    const screen = await render(
+    await using screen = await render(
       <ConversationList
         conversationId="task-with-long-history"
         getItemKey={(turnId) => turnId}
@@ -210,7 +210,7 @@ describe("Conversation visual anchor", () => {
         />
       );
     }
-    const screen = await render(<AppendHarness />);
+    await using screen = await render(<AppendHarness />);
     const container = screen.getByRole("region").element();
     await nextFrames();
 
@@ -254,7 +254,7 @@ describe("Conversation visual anchor", () => {
         />
       );
     }
-    const screen = await render(<StreamingHarness />);
+    await using screen = await render(<StreamingHarness />);
     const container = screen.getByRole("region").element();
     await settleConversationScroll();
 
@@ -292,7 +292,7 @@ describe("Conversation visual anchor", () => {
         />
       );
     }
-    const screen = await render(<PrependHarness />);
+    await using screen = await render(<PrependHarness />);
     const container = screen.getByRole("region").element();
     await settleConversationScroll();
     container.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -120 }));
@@ -318,7 +318,7 @@ describe("Conversation visual anchor", () => {
   });
 
   it("向上滚动后允许用户离开底部", async () => {
-    const screen = await render(
+    await using screen = await render(
       <ConversationList
         conversationId="task-user-scroll"
         getItemKey={(turnId) => turnId}
@@ -355,7 +355,7 @@ it("拖动滚动条暂停跟随，点击回到底部后恢复流式跟随", asyn
     return <ConversationList conversationId="scrollbar-follow" items={items} getItemKey={item => item}
       renderItem={item => <div style={{height: 120}}>{item}</div>} style={{height:320}} />;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   await settleConversationScroll();
   const viewport = screen.getByRole("region").element();
   viewport.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true}));

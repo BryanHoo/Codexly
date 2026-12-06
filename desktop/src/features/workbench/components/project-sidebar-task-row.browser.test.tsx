@@ -1,7 +1,7 @@
 import type { AgentTask } from "@/protocol/index.js";
 import type { ComponentProps, ComponentType } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
@@ -55,7 +55,7 @@ describe("TaskActionMenu", () => {
       <DropdownMenuTrigger>任务菜单</DropdownMenuTrigger>
       <TaskActionMenu onExport={onExport} isPending={false} onArchive={vi.fn()} onDelete={vi.fn()} onPin={vi.fn()} onRename={vi.fn()} task={task} />
     </DropdownMenu>;
-    const screen = await render(view("first"));
+    await using screen = await render(view("first"));
     await screen.getByRole("menuitem", { name: "导出对话记录", exact: true }).click();
     await expect.element(screen.getByRole("menuitem", { name: "正在导出…" })).toHaveAttribute("aria-disabled", "true");
     await screen.rerender(view("second"));
@@ -79,7 +79,7 @@ describe("TaskActionMenu", () => {
           onPin={vi.fn()} onRename={vi.fn()} task={task} />
       </DropdownMenu>
     </TaskInteractionContext>;
-    const screen = await render(view(null));
+    await using screen = await render(view(null));
     await screen.rerender(view(JSON.stringify([task.projectId, task.id])));
     for (const item of document.querySelectorAll('[role="menuitem"]')) {
       expect(item.getAttribute("aria-disabled")).toBe("true");
@@ -93,7 +93,7 @@ describe("TaskActionMenu", () => {
       sessionId: "native-diagnostic-456",
     });
     const write = vi.mocked(copyText).mockResolvedValue();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <DropdownMenu defaultOpen>
           <DropdownMenuTrigger>打开任务菜单</DropdownMenuTrigger>
@@ -120,7 +120,7 @@ describe("TaskActionMenu", () => {
 
   it("使归档与普通菜单项保持同色", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <DropdownMenu defaultOpen>
           <DropdownMenuTrigger>打开任务菜单</DropdownMenuTrigger>
@@ -159,7 +159,7 @@ describe("TaskLink", () => {
       ...task,
       title: "推送GitHub打包，发布 GitHub Draft 版本到 Release",
     };
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <div data-testid="task-clip-boundary" style={{ overflow: "hidden", width: 288 }}>
           <TaskLink
@@ -237,7 +237,7 @@ describe("TaskStatusIndicator", () => {
     toneClass,
   }) => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TaskStatusIndicator
           attention={attention}

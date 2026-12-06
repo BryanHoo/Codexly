@@ -2,7 +2,7 @@ import { Toaster } from "@codexly/ui/core/toaster";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { page } from "vitest/browser";
 import { afterEach, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { ProjectCreateDialog } from "./project-create-dialog.js";
@@ -18,7 +18,7 @@ it("keeps the folder name when returning from the parent picker and requires exp
   };
   const onAdd = vi.fn(async () => true);
   const onClose = vi.fn();
-  const screen = await render(<I18nextProvider i18n={i18n}><QueryClientProvider client={new QueryClient()}><TooltipProvider>
+  await using screen = await render(<I18nextProvider i18n={i18n}><QueryClientProvider client={new QueryClient()}><TooltipProvider>
     <Toaster />
     <ProjectCreateDialog client={client} onAdd={onAdd} onClose={onClose} />
   </TooltipProvider></QueryClientProvider></I18nextProvider>);

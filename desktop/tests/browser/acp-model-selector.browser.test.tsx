@@ -11,7 +11,7 @@ import { ComposerToolbar } from "@codexly/ui/core/composer-toolbar";
 import { useAcpDraftComposer } from "@codexly/ui/core/acp-draft-composer";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import type { AcpConfigOption, AcpConfigPreviewRequest, AgentEngine } from "@codexly/protocol";
 import "../../src/shared/styles/globals.css";
 const options: AcpConfigOption[] = [
@@ -68,7 +68,7 @@ const client = {
 };
 it("CodeFree O 模型未返回时仍可选择其他 Agent 的模型", async () => {
   const resolve = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <AcpModelSelector
       engine="acp-codefree-o"
       engines={["acp-codefree-o", "codex"]}
@@ -106,7 +106,7 @@ it("重开模型浮层并切回 CodeFree O 时跨工作区复用启动读取", a
     </QueryClientProvider>
   );
   await warmAcpPreviews(cache, ["codex", "acp-codefree-o"], previewAcpConfig);
-  const screen = await render(view("/work/a"));
+  await using screen = await render(view("/work/a"));
   const browse = async () => {
     await screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }).click();
     await screen.getByRole("tab", { name: "codefree-o", exact: true }).click();
@@ -136,7 +136,7 @@ it("合并 Agent 与模型入口，保留原始模型值并支持搜索和收藏
   localStorage.removeItem("codexly:acp-model-favorites:v1");
   const cache = new QueryClient();
   await warmAcpPreviews(cache, ["codex", "claude"], (engine) => client.previewAcpConfig("temporary", engine, { values: {} }));
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={cache}>
     <SelectedEnginesContext value={["codex", "claude"]}>
       <Draft />
@@ -168,7 +168,7 @@ it("合并 Agent 与模型入口，保留原始模型值并支持搜索和收藏
 it("历史会话锁定 Agent，搜索支持键盘选取，配置入口打开 ACP 设置", async () => {
   const onSelect = vi.fn();
   const openSettings = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <AcpComposerSettingsContext value={openSettings}>
       <AcpModelSelector
         engine="codex"
@@ -205,7 +205,7 @@ it.each([
 ])("$width px $theme 工具栏思考在发送左侧，模型列表保持视口边界", async ({ width, theme }) => {
   document.documentElement.dataset.theme = theme;
   await page.viewport(width, 800);
-  const screen = await render(
+  await using screen = await render(
     <AcpComposerSettingsContext value={vi.fn()}>
       <div className="bg-content p-3 text-foreground" style={{ marginTop: 400 }}>
         <ComposerToolbar
@@ -282,7 +282,7 @@ it("浏览其他 Agent 仅按需读取，关闭浮层取消请求并忽略迟到
     });
   });
   const select = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <AcpModelSelector
       engine="codex"
       engines={["codex", "claude"]}
@@ -332,7 +332,7 @@ it("切换缓存中的 Agent 后仍可提交，项目切换隔离选择", async 
       <ScopedDraft projectId={projectId} />
     </SelectedEnginesContext></QueryClientProvider>
   );
-  const screen = await render(renderDraft("pending-scope-a"));
+  await using screen = await render(renderDraft("pending-scope-a"));
   await expect.element(screen.getByTestId("busy")).toHaveTextContent("false");
   await screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }).click();
   await screen.getByRole("tab", { name: "Claude", exact: true }).click();
@@ -373,7 +373,7 @@ it.each([360, 1280])("%s px 配置工具栏保持紧凑且收起后仍可选择"
     },
     { id: "web-search", name: "Web search", type: "boolean", currentValue: false },
   ];
-  const screen = await render(
+  await using screen = await render(
     <div className="bg-content p-3 text-foreground" style={{ marginTop: 400 }}>
       <ComposerToolbar
         leading={

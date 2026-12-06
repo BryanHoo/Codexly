@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { MessageResponse as WebResponse } from "../../../apps/web/src/shared/components/agent/message-response.js";
 import { MessageResponse as DesktopResponse } from "../../src/shared/components/agent/message-response.js";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
@@ -10,7 +10,7 @@ for (const [name, Response] of [["Web", WebResponse], ["桌面", DesktopResponse
     const onOpenFileReference = vi.fn();
     const text = "1. `src/api/subject.js:12`：调用 `getSubject`\n2. `library/index.vue` 和 `library.data.js`，继续访问 `/gdp/subject-collection/library`。\n\n```js\nconst path = 'data.json';\n```";
     const buffer = new AppendOnlyTextBuffer(text);
-    const screen = await render(
+    await using screen = await render(
       <Response textSource={buffer.getSnapshot()} mode="static" onOpenFileReference={onOpenFileReference} />,
     );
     expect(screen.container.querySelectorAll("[data-file-reference]")).toHaveLength(3);
@@ -29,7 +29,7 @@ for (const [name, Response] of [["Web", WebResponse], ["桌面", DesktopResponse
         <Response textSource={buffer.getSnapshot()} mode={mode} onOpenFileReference={onOpenFileReference} />
       </div>
     );
-    const screen = await render(message("streaming"));
+    await using screen = await render(message("streaming"));
     buffer.append(path + "#L12-L18) 和 [相对路径](src/main.ts#L24)");
     await screen.rerender(message("streaming"));
     const file = screen.getByRole("button", { name: label + " (line 12)" });
@@ -49,7 +49,7 @@ for (const [name, Response] of [["Web", WebResponse], ["桌面", DesktopResponse
   });
   it(`${name} 长段落流式追加时不把首字单独渲染成一段`, async () => {
     const buffer = new AppendOnlyTextBuffer("我");
-    const screen = await render(<Response textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
+    await using screen = await render(<Response textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
     buffer.append("已定位问题，**补丁格式需要保留上下文**。".repeat(500));
     await screen.rerender(<Response textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
     expect([...screen.container.querySelectorAll("p")].some((p) => p.textContent === "我")).toBe(false);
@@ -63,7 +63,7 @@ for (const [name, Response] of [["Web", WebResponse], ["桌面", DesktopResponse
   });
   it(`${name} 单字前缀在最终回复替换后不残留`, async () => {
     const buffer = new AppendOnlyTextBuffer("我");
-    const screen = await render(<Response textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
+    await using screen = await render(<Response textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
     buffer.append("先检查问题。\n\n");
     await screen.rerender(<Response textSource={buffer.getSnapshot()} mode="streaming" isAnimating />);
     const final = new AppendOnlyTextBuffer("已定位并复现，是 **Web 端处理 diff 的缺陷**。\n\n解释正文。");

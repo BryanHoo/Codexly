@@ -24,7 +24,7 @@ import { Button } from "./button.js";
 import { GitRemoteConfigDialog } from "./git-remote-config-dialog.js";
 import { GitRemoteDialog, type GitRemoteDialogKind } from "./git-remote-dialog.js";
 import { GitRemoteMenu } from "./git-remote-menu.js";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 import type { GitWorkspaceTranslate } from "./git-commit-editor.js";
 
 type RemoteRequest = Omit<PushProjectCommitsRequest, "expectedSnapshot">;
@@ -147,21 +147,19 @@ export function GitRemoteStatus({
       <div className="flex h-7 min-w-0 items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span
-            className="min-w-0 truncate text-caption font-medium"
-            title={branch ?? t("commit.detachedHead")}
-          >
-            {branch ?? t("commit.detachedHead")}
-          </span>
+          <TooltipLabel tip={branch ?? t("commit.detachedHead")}>
+            <span className="min-w-0 truncate text-caption font-medium">
+              {branch ?? t("commit.detachedHead")}
+            </span>
+          </TooltipLabel>
           {target ? (
             <>
               <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span
-                className="min-w-0 max-w-[45%] truncate text-caption text-muted-foreground"
-                title={target}
-              >
-                {target}
-              </span>
+              <TooltipLabel tip={target}>
+                <span className="min-w-0 max-w-[45%] truncate text-caption text-muted-foreground">
+                  {target}
+                </span>
+              </TooltipLabel>
             </>
           ) : null}
         </div>
@@ -216,41 +214,46 @@ export function GitRemoteStatus({
               <>
                 {ahead > 0 ? (
                   onOpenHistory ? (
-                    <button
-                      className="inspector-remote-pill-brand inline-flex h-6 min-w-0 max-w-full touch-manipulation items-center gap-1.5 rounded-control bg-brand/10 px-2 text-brand-strong outline-none hover:bg-brand/15 focus-visible:shadow-focus"
-                      type="button"
-                      data-slot="git-open-unpushed-history"
-                      aria-label={t("commit.ahead", { count: ahead })}
-                      title={t("commit.ahead", { count: ahead })}
-                      onClick={onOpenHistory}
-                    >
-                      <ArrowUp className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 truncate">
-                        {t(compactCounts ? "commit.aheadShort" : "commit.ahead", { count: ahead })}
-                      </span>
-                    </button>
+                    <TooltipLabel tip={t("commit.ahead", { count: ahead })}>
+                      <button
+                        className="inspector-remote-pill-brand inline-flex h-6 min-w-0 max-w-full touch-manipulation items-center gap-1.5 rounded-control bg-brand/10 px-2 text-brand-strong outline-none hover:bg-brand/15 focus-visible:shadow-focus"
+                        type="button"
+                        data-slot="git-open-unpushed-history"
+                        aria-label={t("commit.ahead", { count: ahead })}
+                        onClick={onOpenHistory}
+                      >
+                        <ArrowUp className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 truncate">
+                          {t(compactCounts ? "commit.aheadShort" : "commit.ahead", {
+                            count: ahead,
+                          })}
+                        </span>
+                      </button>
+                    </TooltipLabel>
                   ) : (
-                    <span
-                      className="inspector-remote-pill-brand inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-brand/10 px-2 text-brand-strong"
-                      title={t("commit.ahead", { count: ahead })}
-                    >
-                      <ArrowUp className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">
-                        {t(compactCounts ? "commit.aheadShort" : "commit.ahead", { count: ahead })}
+                    <TooltipLabel tip={t("commit.ahead", { count: ahead })}>
+                      <span className="inspector-remote-pill-brand inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-brand/10 px-2 text-brand-strong">
+                        <ArrowUp className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {t(compactCounts ? "commit.aheadShort" : "commit.ahead", {
+                            count: ahead,
+                          })}
+                        </span>
                       </span>
-                    </span>
+                    </TooltipLabel>
                   )
                 ) : null}
                 {behind > 0 ? (
-                  <span
-                    className="inspector-remote-pill inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-control px-2 text-muted-foreground"
-                    title={t("commit.behind", { count: behind })}
-                  >
-                    <ArrowDown className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {t(compactCounts ? "commit.behindShort" : "commit.behind", { count: behind })}
+                  <TooltipLabel tip={t("commit.behind", { count: behind })}>
+                    <span className="inspector-remote-pill inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control bg-control px-2 text-muted-foreground">
+                      <ArrowDown className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {t(compactCounts ? "commit.behindShort" : "commit.behind", {
+                          count: behind,
+                        })}
+                      </span>
                     </span>
-                  </span>
+                  </TooltipLabel>
                 ) : null}
               </>
             ) : !hasNotice ? (
@@ -284,12 +287,11 @@ export function GitRemoteStatus({
                   </button>
                 </div>
               ) : primary.disabledReason ? (
-                <p
-                  className="min-w-0 truncate text-muted-foreground"
-                  title={t(primary.disabledReason)}
-                >
-                  {t(primary.disabledReason)}
-                </p>
+                <TooltipLabel tip={t(primary.disabledReason)}>
+                  <p className="min-w-0 truncate text-muted-foreground">
+                    {t(primary.disabledReason)}
+                  </p>
+                </TooltipLabel>
               ) : view.hintKey ? (
                 <div className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
                   <p className="min-w-0 flex-1 truncate">{t("commit.externalGitRequired")}</p>
@@ -309,39 +311,40 @@ export function GitRemoteStatus({
           ) : null}
         </div>
         {primary.action ? (
-          <Button
-            ref={primaryTrigger}
-            size="toolbar"
-            variant={emphasizedAction ? "default" : "outline"}
-            className={emphasizedAction ? "text-[color:light-dark(#ffffff,#181818)]" : undefined}
-            type="button"
-            data-slot="git-remote-primary"
-            aria-label={primaryLabel}
-            title={primaryLabel}
-            disabled={
-              busy ||
-              initialInspection ||
-              !!primary.disabledReason ||
-              (primary.action !== "push" && !onAction)
-            }
-            onClick={() => {
-              const action = primary.action;
-              if (action === "push") onPush();
-              else if (action === "configure" || action === "publish" || action === "branch")
-                openDialog(action);
-              else if (action) void operate({ action });
-            }}
-          >
-            {primaryPending || initialInspection ? (
-              <LoaderCircle
-                className="size-3.5 animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
-            ) : primary.action === "push" || primary.action === "publish" ? (
-              <Upload className="size-3.5" aria-hidden="true" />
-            ) : null}
-            {visiblePrimaryLabel}
-          </Button>
+          <TooltipLabel tip={primaryLabel}>
+            <Button
+              ref={primaryTrigger}
+              size="toolbar"
+              variant={emphasizedAction ? "default" : "outline"}
+              className={emphasizedAction ? "text-[color:light-dark(#ffffff,#181818)]" : undefined}
+              type="button"
+              data-slot="git-remote-primary"
+              aria-label={primaryLabel}
+              disabled={
+                busy ||
+                initialInspection ||
+                !!primary.disabledReason ||
+                (primary.action !== "push" && !onAction)
+              }
+              onClick={() => {
+                const action = primary.action;
+                if (action === "push") onPush();
+                else if (action === "configure" || action === "publish" || action === "branch")
+                  openDialog(action);
+                else if (action) void operate({ action });
+              }}
+            >
+              {primaryPending || initialInspection ? (
+                <LoaderCircle
+                  className="size-3.5 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              ) : primary.action === "push" || primary.action === "publish" ? (
+                <Upload className="size-3.5" aria-hidden="true" />
+              ) : null}
+              {visiblePrimaryLabel}
+            </Button>
+          </TooltipLabel>
         ) : null}
       </div>
       {dialog?.kind === "configure" ? (

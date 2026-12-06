@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import type { BlockProps } from "streamdown";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import { MessageResponse } from "./message-response.js";
@@ -29,7 +29,7 @@ describe("共享流式正文性能与动效", () => {
     const buffer = new AppendOnlyTextBuffer(
       Array.from({ length: 128 }, (_, index) => `**完成段落 ${index}**\n\n`).join("") + "尾部",
     );
-    const screen = await render(
+    await using screen = await render(
       <MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />,
     );
     const first = screen.container.querySelector("p");
@@ -48,7 +48,7 @@ describe("共享流式正文性能与动效", () => {
 
   it("每次追加只为新文字启动淡入并保留段落身份", async () => {
     const buffer = new AppendOnlyTextBuffer("第一批文字");
-    const screen = await render(
+    await using screen = await render(
       <MessageResponse textSource={buffer.getSnapshot()} mode="streaming" isAnimating />,
     );
     const paragraph = screen.container.querySelector("p");
@@ -81,7 +81,7 @@ describe("共享流式正文性能与动效", () => {
 
   it("静态模式优先于残留的运行标记，不为历史正文创建入场包装", async () => {
     const buffer = new AppendOnlyTextBuffer("已完成的历史正文");
-    const screen = await render(
+    await using screen = await render(
       <MessageResponse textSource={buffer.getSnapshot()} mode="static" isAnimating />,
     );
     expect(screen.container.textContent).toContain("已完成的历史正文");
@@ -103,7 +103,7 @@ function Entries({ ids }: { ids: string[] }) {
 
 describe("共享入场动画生命周期", () => {
   it("同批新增步骤立即可读，不按顺序等待入场", async () => {
-    const screen = await render(<Entries ids={[]} />);
+    await using screen = await render(<Entries ids={[]} />);
     await screen.rerender(<Entries ids={["步骤一", "步骤二", "步骤三"]} />);
     const animations = screen.container.getAnimations({ subtree: true });
     expect(animations).toHaveLength(3);
@@ -116,7 +116,7 @@ describe("共享入场动画生命周期", () => {
 
   it("隐藏页面取消入场，后台追加和恢复可见不补播", async () => {
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-    const screen = await render(<Entries ids={["历史"]} />);
+    await using screen = await render(<Entries ids={["历史"]} />);
     expect(screen.container.getAnimations({ subtree: true })).toHaveLength(0);
     await screen.rerender(<Entries ids={["历史", "前台新增"]} />);
     const animation = screen.container.getAnimations({ subtree: true })[0]!;

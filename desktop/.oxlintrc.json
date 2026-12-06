@@ -5,7 +5,8 @@
     {
       "name": "@tanstack/query",
       "specifier": "@tanstack/eslint-plugin-query"
-    }
+    },
+    { "name": "codexly", "specifier": "../tools/oxlint-plugin/index.mjs" }
   ],
   "categories": {
     "correctness": "error"
@@ -28,13 +29,26 @@
     "@tanstack/query/no-rest-destructuring": "error",
     "typescript/no-floating-promises": "error"
   },
-  "ignorePatterns": [
-    "**/dist/**",
-    "**/node_modules/**",
-    "src-tauri/gen/**",
-    "src-tauri/target/**"
-  ],
+  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "src-tauri/gen/**", "src-tauri/target/**"],
   "overrides": [
+    {
+      "files": ["src/**/*.{ts,tsx}"],
+      "rules": {
+        "codexly/no-native-title-tooltip": "error",
+        "codexly/no-sparkles-icon": "error",
+        "codexly/max-settings-description-length": "error",
+        "codexly/no-atomic-style-overrides": "error",
+        "codexly/no-outset-state-indicators": "error"
+      }
+    },
+    {
+      "files": ["**/*.{test,spec}.{js,mjs,cjs,ts,tsx}"],
+      "rules": {
+        "codexly/no-test-waits": "error",
+        "codexly/no-untracked-skip": "error",
+        "codexly/require-disposable-render": "error"
+      }
+    },
     {
       "files": ["**/*.{js,mjs,cjs,ts,tsx}"],
       "rules": {

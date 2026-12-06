@@ -1,7 +1,7 @@
 import { Toaster } from "@codexly/ui/core/toaster";
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { CommitChangesPanel as DesktopPanel } from "../../src/features/workbench/components/commit-changes-panel.js";
 import { CommitChangesPanel as WebPanel } from "../../../apps/web/src/features/workbench/components/commit-changes-panel.js";
 import { i18n as desktopI18n } from "../../src/i18n/i18n.js";
@@ -12,7 +12,7 @@ for (const [name, Panel] of [["desktop", DesktopPanel], ["web", WebPanel]] as co
  it(`${name}: confirms the fixed selected paths, supports cancel and preserves failures for retry`, async () => {
   await desktopI18n.changeLanguage("zh-CN"); await webI18n.changeLanguage("zh-CN");
   const discard = vi.fn().mockRejectedValueOnce(new Error("工作区已变化")).mockResolvedValue(undefined);
-  const screen = await render(<div style={{width:360,height:650}}><TooltipProvider><Toaster /><Panel draftScope={`discard-${name}`} gitStatus={{repositoryMode:"root",branch:"main",branches:[],baseBranches:[],snapshot:"a".repeat(64),staged:[],unstaged:[{path:"a.txt",kind:"update",diff:"",stats:{additions:0,removals:0}},{path:"b.txt",kind:"create",diff:"",stats:{additions:0,removals:0}}]}} onDiscard={discard} onCommit={vi.fn()} onPush={vi.fn()} onGenerateMessage={vi.fn()} onOpenFileDiff={vi.fn()} /></TooltipProvider></div>);
+  await using screen = await render(<div style={{width:360,height:650}}><TooltipProvider><Toaster /><Panel draftScope={`discard-${name}`} gitStatus={{repositoryMode:"root",branch:"main",branches:[],baseBranches:[],snapshot:"a".repeat(64),staged:[],unstaged:[{path:"a.txt",kind:"update",diff:"",stats:{additions:0,removals:0}},{path:"b.txt",kind:"create",diff:"",stats:{additions:0,removals:0}}]}} onDiscard={discard} onCommit={vi.fn()} onPush={vi.fn()} onGenerateMessage={vi.fn()} onOpenFileDiff={vi.fn()} /></TooltipProvider></div>);
   await expect.element(screen.getByRole("button",{name:"丢弃所选变更",exact:true})).not.toBeInTheDocument();
   await screen.getByRole("button",{name:"更多变更操作",exact:true}).click();
   await expect.element(screen.getByText("已选择 2 个文件",{exact:true})).toBeVisible();
@@ -34,7 +34,7 @@ for (const [name, Panel] of [["desktop", DesktopPanel], ["web", WebPanel]] as co
  it(`${name}: row discard confirms only that file without opening its diff`, async () => {
   await desktopI18n.changeLanguage("zh-CN"); await webI18n.changeLanguage("zh-CN");
   const discard = vi.fn().mockResolvedValue(undefined); const open = vi.fn();
-  const screen = await render(<div style={{width:360,height:650}}><TooltipProvider><Panel draftScope={`discard-row-${name}`} gitStatus={{repositoryMode:"root",branch:"main",branches:[],baseBranches:[],snapshot:"a".repeat(64),staged:[],unstaged:[{path:"a.txt",kind:"update",diff:"",stats:{additions:0,removals:0}},{path:"b.txt",kind:"create",diff:"",stats:{additions:0,removals:0}}]}} onDiscard={discard} onCommit={vi.fn()} onPush={vi.fn()} onGenerateMessage={vi.fn()} onOpenFileDiff={open} /></TooltipProvider></div>);
+  await using screen = await render(<div style={{width:360,height:650}}><TooltipProvider><Panel draftScope={`discard-row-${name}`} gitStatus={{repositoryMode:"root",branch:"main",branches:[],baseBranches:[],snapshot:"a".repeat(64),staged:[],unstaged:[{path:"a.txt",kind:"update",diff:"",stats:{additions:0,removals:0}},{path:"b.txt",kind:"create",diff:"",stats:{additions:0,removals:0}}]}} onDiscard={discard} onCommit={vi.fn()} onPush={vi.fn()} onGenerateMessage={vi.fn()} onOpenFileDiff={open} /></TooltipProvider></div>);
   const action = screen.getByRole("button",{name:"丢弃变更: a.txt",exact:true});
   action.element().focus();
   await page.screenshot({path:`../../test-results/discard-row-${name}.png`});

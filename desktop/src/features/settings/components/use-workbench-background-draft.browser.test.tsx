@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { useWorkbenchBackgroundDraft } from "./use-workbench-background-draft.js";
 import { DEFAULT_WORKBENCH_BACKGROUND } from "../workbench-background-preference.js";
 
@@ -23,7 +23,7 @@ describe("wallpaper persistence", () => {
   it("persists deleting the last image and keeps adjustments made during deletion", async () => {
     let finish!: () => void;
     storage.updateNativeCustomBackgrounds.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
-    const screen = await render(<Harness />);
+    await using screen = await render(<Harness />);
     await expect.element(screen.getByRole("button", { name: "delete" })).toBeEnabled();
     await screen.getByRole("button", { name: "delete" }).click();
     await screen.getByRole("button", { name: "adjust" }).click();

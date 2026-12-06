@@ -3,7 +3,7 @@ import { LoaderCircle, SlidersHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "./button.js";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
+import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 
 type ToolbarItem = Readonly<{
   id: string;
@@ -16,14 +16,15 @@ type ToolbarItem = Readonly<{
 
 export function ComposerAgentLoading({ label }: Readonly<{ label: string }>) {
   return (
-    <span
-      className="flex h-8 min-w-0 items-center gap-1.5 px-2 text-caption text-muted-foreground"
-      role="status"
-      title={label}
-    >
-      <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 motion-safe:animate-spin" />
-      <span className="truncate">{label}</span>
-    </span>
+    <TooltipLabel tip={label}>
+      <span
+        className="flex h-8 min-w-0 items-center gap-1.5 px-2 text-caption text-muted-foreground"
+        role="status"
+      >
+        <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 motion-safe:animate-spin" />
+        <span className="truncate">{label}</span>
+      </span>
+    </TooltipLabel>
   );
 }
 

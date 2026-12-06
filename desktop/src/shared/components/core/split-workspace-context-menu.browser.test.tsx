@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react";
 import { flushSync } from "react-dom";
 import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { userEvent } from "vitest/browser";
 import { DocumentWorkspace } from "@codexly/ui/core/document-workspace";
 import { useDocumentWorkspace } from "@codexly/ui/core/use-document-workspace";
@@ -54,7 +54,7 @@ describe("中栏右键菜单范围", () => {
           </div>
         );
       }
-      const screen = await render(
+      await using screen = await render(
         <SplitWorkspaceProvider
           current={{ projectId: "project", taskId: "task" }}
           routeKey="menu"

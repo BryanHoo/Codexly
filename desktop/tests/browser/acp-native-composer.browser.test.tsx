@@ -1,6 +1,6 @@
 import { createRef } from "react";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { WorkbenchComposer } from "../../src/features/workbench/components/workbench-composer.js";
@@ -142,7 +142,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
     },
   };
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const screen = await render(
+  await using screen = await render(
     <QueryClientProvider client={query}>
       <TooltipProvider>
         <ProjectDraftProvider>

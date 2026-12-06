@@ -1,3 +1,4 @@
+import { TooltipLabel } from "../core/tooltip.js";
 import "./file-diff-card.css";
 import { ChevronDown, FilePenLine } from "lucide-react";
 import { memo, type ReactNode } from "react";
@@ -38,31 +39,32 @@ export const FileDiffCard = memo(function FileDiffCard({
       data-status={status}
     >
       <CollapsibleTrigger asChild>
-        <Button
-          variant="ghost"
-          size="embedded"
-          type="button"
-          className="agent-file-diff-header"
-          aria-label={displayPath}
-          title={displayPath}
-        >
-          <FilePenLine className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="agent-file-diff-location">
-            <span className="agent-file-diff-name" data-file-diff-name="">
-              {name}
+        <TooltipLabel tip={displayPath}>
+          <Button
+            variant="ghost"
+            size="embedded"
+            type="button"
+            className="agent-file-diff-header"
+            aria-label={displayPath}
+          >
+            <FilePenLine className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="agent-file-diff-location">
+              <span className="agent-file-diff-name" data-file-diff-name="">
+                {name}
+              </span>
+              {directory ? <span className="agent-file-diff-directory">{directory}</span> : null}
             </span>
-            {directory ? <span className="agent-file-diff-directory">{directory}</span> : null}
-          </span>
-          <span className="agent-file-diff-stats">
-            <span className="text-diff-added" data-zero={additions === 0}>
-              +{additions}
+            <span className="agent-file-diff-stats">
+              <span className="text-diff-added" data-zero={additions === 0}>
+                +{additions}
+              </span>
+              <span className="text-diff-removed" data-zero={removals === 0}>
+                −{removals}
+              </span>
             </span>
-            <span className="text-diff-removed" data-zero={removals === 0}>
-              −{removals}
-            </span>
-          </span>
-          <ChevronDown className="agent-file-diff-chevron size-3.5" aria-hidden="true" />
-        </Button>
+            <ChevronDown className="agent-file-diff-chevron size-3.5" aria-hidden="true" />
+          </Button>
+        </TooltipLabel>
       </CollapsibleTrigger>
       <CollapsibleContent>
         {/* 限制正文而非整卡高度，长补丁内部滚动，标题和状态入口始终可见。 */}

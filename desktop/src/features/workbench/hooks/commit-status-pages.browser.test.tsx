@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import type { ProjectGitStatus } from "@/protocol/index.js";
 import { useCommitStatusPages } from "./use-commit-status-pages.js";
 
@@ -13,7 +13,7 @@ it("按需追加同快照页面，过期游标的新首页替换旧列表", asyn
     const { status, loadMore } = useCommitStatusPages({ getProjectGitStatus }, "p", "/repo", null, initial);
     return <><output>{status.staged.map((change) => change.path).join(",")}</output><button onClick={() => void loadMore()}>加载</button></>;
   }
-  const screen = await render(<QueryClientProvider client={queryClient}><Harness /></QueryClientProvider>);
+  await using screen = await render(<QueryClientProvider client={queryClient}><Harness /></QueryClientProvider>);
   expect(getProjectGitStatus).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "加载" }).click();
   await expect.element(screen.getByText("first,second", { exact: true })).toBeVisible();

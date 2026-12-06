@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../tests/browser/render-component.js";
 import { StrictMode } from "react";
 import { page } from "vitest/browser";
 import { i18n } from "../../i18n/i18n.js";
@@ -26,7 +26,7 @@ describe("project terminal panel", () => {
         <TerminalFooter><TerminalStatusTrigger /></TerminalFooter>
       </TerminalWorkbench>
     </div></TooltipProvider>;
-    const screen = await render(workbench("task-a"));
+    await using screen = await render(workbench("task-a"));
     await screen.getByRole("button", { name: "终端 0", exact: true }).click();
     await expect.element(screen.getByRole("region", { name: "项目终端" })).toBeVisible();
 
@@ -44,7 +44,7 @@ describe("project terminal panel", () => {
         <TerminalFooter><TerminalStatusTrigger /></TerminalFooter>
       </TerminalWorkbench>
     </div></TooltipProvider></StrictMode>;
-    const screen = await render(workbench("shortcut-a"));
+    await using screen = await render(workbench("shortcut-a"));
     const editor = screen.getByRole("textbox", { name: "Composer" }).element() as HTMLTextAreaElement;
     editor.focus();
     const key = (extra: KeyboardEventInit = {}) => new KeyboardEvent("keydown", { key: "j", bubbles: true, cancelable: true, metaKey: /mac/i.test(navigator.platform), ctrlKey: !/mac/i.test(navigator.platform), ...extra });
@@ -82,7 +82,7 @@ describe("project terminal panel", () => {
   it.each([[1280, 720], [1440, 900], [1920, 1080], [900, 500]])("keeps desktop bands separate at %i x %i", async (width, height) => {
     await i18n.changeLanguage("zh-CN");
     await page.viewport(width, height);
-    const screen = await render(<TooltipProvider><div style={{ height: height - 32, width: width - 32, display: "flex" }}>
+    await using screen = await render(<TooltipProvider><div style={{ height: height - 32, width: width - 32, display: "flex" }}>
       <TerminalWorkbench enabled projectId={`geometry-${width}`} rootId="r" label="工作区">
         <header style={{ height: 48, flexShrink: 0 }}>CodeAgent</header>
         <div style={{ flex: 1, minHeight: 0 }} /><textarea aria-label="Composer" style={{ height: 80, flexShrink: 0 }} />
@@ -105,7 +105,7 @@ describe("project terminal panel", () => {
   });
   it("keeps composer controls together above the terminal and preserves tabs while hidden", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(<TooltipProvider><div className="bg-window" data-testid="workbench-background" style={{ height: 700, width: 1000, display: "flex" }}>
+    await using screen = await render(<TooltipProvider><div className="bg-window" data-testid="workbench-background" style={{ height: 700, width: 1000, display: "flex" }}>
       <TerminalWorkbench enabled projectId="browser-project" rootId="r" label="工作区">
         <div className="min-h-0 flex-1">CodeAgent</div>
         <textarea aria-label="Composer" style={{ height: 80, flexShrink: 0 }} />

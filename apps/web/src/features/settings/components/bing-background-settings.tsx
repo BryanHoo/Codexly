@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Download, LoaderCircle, Maximize2, RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -57,7 +58,9 @@ function BingWallpaperTile({
       </button>
       <div className="wallpaper-tile-footer">
         <div className="min-w-0">
-          <p title={name}>{name}</p>
+          <TooltipLabel tip={name}>
+            <p>{name}</p>
+          </TooltipLabel>
           <time dateTime={image.day}>{image.day}</time>
         </div>
         <div className="flex shrink-0">

@@ -2,7 +2,7 @@ import "../../styles/globals.css";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { ConversationList } from "./conversation.js";
 import { Message, MessageContent } from "./message.js";
 
@@ -29,7 +29,7 @@ it("阅读留白随输入框显隐和流式增长保持可视区四分之一", a
       />
     );
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const viewport = screen.getByRole("region").element() as HTMLElement;
   const answer = viewport.querySelector<HTMLElement>("[data-answer]")!;
   const gap = () => viewport.getBoundingClientRect().bottom - answer.getBoundingClientRect().bottom;
@@ -43,7 +43,7 @@ it("阅读留白随输入框显隐和流式增长保持可视区四分之一", a
 });
 
 it("阅读留白不使短回复产生多余滚动", async () => {
-  const screen = await render(
+  await using screen = await render(
     <ConversationList stickyPromptEnabled
       conversationId="short-reading-space"
       items={["turn"]}
@@ -60,7 +60,7 @@ it("阅读留白不使短回复产生多余滚动", async () => {
 
 it("吸顶只展示滚动位置上方最近的问题并限制为两行，点击可回看原文", async () => {
   const items = ["第一条问题", "第二条问题：" + "很长的用户输入，".repeat(100), "第三条问题"];
-  const screen = await render(
+  await using screen = await render(
     <ConversationList stickyPromptEnabled
       conversationId="sticky-question"
       items={items}
@@ -122,7 +122,7 @@ it("吸顶在历史阅读中保持原问题，追加与 prepend 不抢走位置"
         <div data-answer={id} style={{ height: 900 }}>回复 {id}</div>
       </>} style={{ height: 600 }} />;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const viewport = screen.getByRole("region").element();
   const sticky = () => viewport.querySelector("[data-conversation-sticky-prompt]")?.textContent;
   await expect.poll(sticky).toContain("问题 3");
@@ -156,7 +156,7 @@ it("切换会话后重新绑定阅读留白和吸顶，不保留旧问题", asyn
         <div data-answer="" style={{ height: 900 }}>回复</div>
       </>} style={{ height: 600 }} />;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const sticky = () => screen.getByRole("region").element().querySelector("[data-conversation-sticky-prompt]")?.textContent;
   await expect.poll(sticky).toContain("旧会话");
   flushSync(switchTask);
@@ -183,7 +183,7 @@ it("吸顶支持仅附件的用户消息及原消息的后续正文更新", asyn
         <div style={{ height: 900 }}>回复</div>
       </>} style={{ height: 600 }} />;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const sticky = () => screen.getByRole("region").element().querySelector("[data-conversation-sticky-prompt]")?.textContent;
   await expect.poll(sticky).toContain("项目说明.pdf");
   flushSync(update);

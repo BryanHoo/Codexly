@@ -4,7 +4,7 @@ import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18
 import { changeAppLanguage as desktopLanguage } from "../../src/i18n/i18n.js";
 import { beforeEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { SidebarScheduledTasksLink as WebScheduled } from "../../../apps/web/src/features/workbench/components/sidebar-scheduled-tasks-link.js";
 import { SidebarScheduledTasksLink as DesktopScheduled } from "../../src/features/workbench/components/sidebar-scheduled-tasks-link.js";
@@ -29,7 +29,7 @@ for (const [platform, Scheduled] of [["Web", WebScheduled], ["桌面", DesktopSc
     const route = createRoute({ getParentRoute: () => root, path: "$" });
     const router = createRouter({ routeTree: root.addChildren([route]), history: createMemoryHistory({ initialEntries: [origin] }) });
     await router.load();
-    const screen = await render(<RouterProvider router={router} />);
+    await using screen = await render(<RouterProvider router={router} />);
     const scheduled = screen.getByRole("link", { name: "定时任务", exact: true });
     try {
       await scheduled.click();
@@ -58,7 +58,7 @@ for (const [platform, Scheduled] of [["Web", WebScheduled], ["桌面", DesktopSc
     const initial = "/p/project-1/scheduled";
     const router = createRouter({ routeTree: root.addChildren([route]), history: createMemoryHistory({ initialEntries: [initial] }) });
     await router.load();
-    const screen = await render(<RouterProvider router={router} />);
+    await using screen = await render(<RouterProvider router={router} />);
     try {
       await screen.getByRole("link", { name: "定时任务", exact: true }).click();
       await expect.poll(() => router.state.location.pathname).toBe("/p/project-1");

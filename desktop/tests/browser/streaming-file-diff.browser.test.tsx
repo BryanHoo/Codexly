@@ -1,7 +1,7 @@
 import { PatchDiffViewer as SharedPatchDiffViewer } from "@codexly/ui/agent/patch-diff-viewer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
 import { createTaskStore as createWebStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
@@ -35,7 +35,7 @@ const platforms = [
 ];
 afterEach(() => { delete document.documentElement.dataset.theme; webPreferences.set("independentFileDiffs", false); desktopPreferences.set("independentFileDiffs", false); });
 it("完整差异预览保留默认的分隔行密度", async () => {
-  const screen = await render(<SharedPatchDiffViewer path="profile.js" patch={diff} preloadLanguage />);
+  await using screen = await render(<SharedPatchDiffViewer path="profile.js" patch={diff} preloadLanguage />);
   const root = () => document.querySelector('.file-diff-renderer')?.shadowRoot;
   await expect.poll(() => root()?.querySelectorAll('[data-separator="line-info-basic"]').length ?? 0, { timeout: 10000 }).toBeGreaterThanOrEqual(2);
   expect(root()!.querySelector('[data-separator="line-info-basic"]')!.getBoundingClientRect().height).toBe(32);
@@ -52,7 +52,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     const base = { version: 2 as const, provider: "codex", sessionId: "session", taskId: "task", turnId: "turn", timestamp: time };
     store.getState().applyEvents([{ ...base, sequence: 1, type: "item.completed", itemId: "file", payload: { item: { ...file, status: "completed", changes: [emptyChange] } } }]);
     // 工作台提供固定的可滚动视口，阅读留白不能参与视口自身的高度计算。
-    const screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
+    await using screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
     expect(document.querySelector('[data-file-diff-card]')).toBeNull();
     expect(document.querySelector('.file-diff-renderer')).toBeNull();
     store.getState().applyEvents([{ ...base, sequence: 2, type: "item.completed", itemId: "file", payload: { item: { ...file, status: "completed" } } }]);
@@ -60,7 +60,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await screen.unmount();
     // 卡片的“打开文件差异”复用此面板；核对标签页不会留下空白或再报解析失败。
     const panel = platform.name === "web" ? <WebFileDiffPanel change={emptyChange} /> : <DesktopFileDiffPanel change={emptyChange} />;
-    const preview = await render(<TooltipProvider><div style={{ height: 600 }}>{panel}</div></TooltipProvider>);
+    await using preview = await render(<TooltipProvider><div style={{ height: 600 }}>{panel}</div></TooltipProvider>);
     await expect.element(preview.getByText("本次操作没有文本差异", { exact: true })).toBeVisible();
     expect(document.querySelector('.file-diff-renderer')).toBeNull();
     await preview.unmount();
@@ -69,7 +69,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
   it("向下滚动到尾部后，继续跟随批量到达的文件差异", async () => {
     platform.preferences.set("independentFileDiffs", true);
     const { store, element } = platform.create();
-    const screen = await render(<TooltipProvider><div style={{ height: 360 }}>{element}</div></TooltipProvider>);
+    await using screen = await render(<TooltipProvider><div style={{ height: 360 }}>{element}</div></TooltipProvider>);
     const viewport = document.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!;
     const bottomGap = () => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
     const ready = () => document.querySelector('.file-diff-renderer')?.shadowRoot?.textContent ?? '';
@@ -102,7 +102,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await i18n.changeLanguage("zh-CN");
     platform.preferences.set("independentFileDiffs", true);
     const { store, element } = platform.create(true);
-    const screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
+    await using screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
     expect(document.querySelector('[data-file-diff-card]')).toBeNull();
     await screen.getByRole('button', { name: '展开执行过程', exact: true }).click();
     await expect.poll(() => document.querySelector('[data-file-diff-card]')).not.toBeNull();
@@ -119,7 +119,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await i18n.changeLanguage("zh-CN");
     await page.viewport(width, 900);
     const { store, element } = platform.create();
-    const screen = await render(<TooltipProvider><ConversationDisplaySwitch store={platform.preferences} preference="independentFileDiffs" label="独立显示文件差异" /><div style={{ width: "100%", height: 600 }}>{element}</div></TooltipProvider>);
+    await using screen = await render(<TooltipProvider><ConversationDisplaySwitch store={platform.preferences} preference="independentFileDiffs" label="独立显示文件差异" /><div style={{ width: "100%", height: 600 }}>{element}</div></TooltipProvider>);
     expect(document.querySelector('[data-file-diff-card]')).toBeNull();
     await screen.getByRole("switch", { name: "独立显示文件差异" }).click();
     const card = () => document.querySelector<HTMLElement>('[data-file-diff-card]');

@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { changeAppLanguage } from "../../../i18n/i18n.js";
@@ -13,7 +13,7 @@ beforeEach(async () => {
 });
 
 test("图片弹窗支持放大、缩小、复位，重新打开时恢复完整图片", async () => {
-  const screen = await render(
+  await using screen = await render(
     <TooltipProvider>
       <MessageImageAttachment name="preview.png" url={imageUrl} />
     </TooltipProvider>,

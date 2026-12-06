@@ -1,0 +1,1121 @@
+{
+  "apps/web/src/app/routes/root-route.tsx": {
+    "no-atomic-style-overrides": {
+      "5891a1a8cbfbf241": 1
+    }
+  },
+  "apps/web/src/features/access/pairing-gate.tsx": {
+    "no-atomic-style-overrides": {
+      "1c001b8dd86c2ac8": 1
+    }
+  },
+  "apps/web/src/features/projects/components/filesystem-picker-toolbar.tsx": {
+    "no-atomic-style-overrides": {
+      "38a839667f9d0219": 1,
+      "a42aab73c4cfab37": 1
+    }
+  },
+  "apps/web/src/features/projects/components/project-directory-picker-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "b02d0bc725606ca3": 2
+    }
+  },
+  "apps/web/src/features/search/global-search-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "c176841680456738": 1
+    }
+  },
+  "apps/web/src/features/settings/components/general-settings-panel.tsx": {
+    "no-atomic-style-overrides": {
+      "bda29152bc9d2554": 1,
+      "e707fbf0fe8b0175": 1
+    }
+  },
+  "apps/web/src/features/settings/components/global-settings-access.tsx": {
+    "no-atomic-style-overrides": {
+      "452885fcf2dc0b86": 1
+    }
+  },
+  "apps/web/src/features/settings/components/settings-page-frame.tsx": {
+    "no-atomic-style-overrides": {
+      "b79ae0321f04d1fc": 1,
+      "d892ae229cdbd45f": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/archived-tasks-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "0c333e9830b6d65a": 2,
+      "95832f4611c90aff": 1,
+      "b7fbde54533c0a86": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/git-history-list.tsx": {
+    "no-atomic-style-overrides": {
+      "08c6aae7c855bf56": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/host-attachment-picker-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "b02d0bc725606ca3": 2
+    }
+  },
+  "apps/web/src/features/workbench/components/message-image-attachment.tsx": {
+    "no-atomic-style-overrides": {
+      "d344c91f69a0bc01": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/project-file-tree-row.tsx": {
+    "no-atomic-style-overrides": {
+      "044cdbb137818157": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/project-open-dropdown-menu.tsx": {
+    "no-atomic-style-overrides": {
+      "5ac3734fc33d685b": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/project-open-menu.tsx": {
+    "no-atomic-style-overrides": {
+      "40f1eb1cc3961e89": 1,
+      "57e716c583c24a62": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/project-rename-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "32bb756ef5656186": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/project-sidebar-actions.tsx": {
+    "no-atomic-style-overrides": {
+      "dac7cf85c2954e08": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/project-sidebar-task-list.tsx": {
+    "no-atomic-style-overrides": {
+      "294babd59fd35c87": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/project-sidebar-task-row.tsx": {
+    "no-atomic-style-overrides": {
+      "fcc844f86149db56": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/project-todo-controls.tsx": {
+    "no-atomic-style-overrides": {
+      "5241dee693ff2a3f": 1,
+      "a696e8994fa01c25": 1,
+      "d59af1a02ec5b7c7": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/temporary-tasks-heading.tsx": {
+    "no-atomic-style-overrides": {
+      "c66105f66280d8b7": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/workbench-composer-view.tsx": {
+    "no-atomic-style-overrides": {
+      "a361a10384c7c467": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/workbench-inspector-file-tree.tsx": {
+    "no-atomic-style-overrides": {
+      "a1b27fedb0785f7c": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/workbench-inspector-git-changes.tsx": {
+    "no-atomic-style-overrides": {
+      "5eb7e30de0fd64b4": 2
+    }
+  },
+  "apps/web/src/features/workbench/components/workbench-inspector-sections.tsx": {
+    "no-atomic-style-overrides": {
+      "54e9fb09359965b9": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/workbench-inspector-sources.tsx": {
+    "no-atomic-style-overrides": {
+      "00d7d3d30922ce8c": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/workbench-inspector-tabs.tsx": {
+    "no-atomic-style-overrides": {
+      "5914dd68f5438573": 1,
+      "6d9789e9101f2164": 1
+    }
+  },
+  "apps/web/src/features/workbench/components/workbench-shell-header.tsx": {
+    "no-atomic-style-overrides": {
+      "9fac06310e04fb07": 1
+    }
+  },
+  "apps/web/src/features/workbench/text-editor-navigation.test.ts": {
+    "no-test-waits": {
+      "628d5ff0a7494840": 1,
+      "e82264e76904691f": 3
+    }
+  },
+  "desktop/benchmarks/source-open.spec.ts": {
+    "no-test-waits": {
+      "3b38e068840dafba": 1,
+      "ba6842213df606a9": 1,
+      "baa919eca0cdba4c": 1
+    }
+  },
+  "desktop/benchmarks/terminal/terminal-native.spec.ts": {
+    "no-test-waits": {
+      "14a90578d1d976e4": 1,
+      "50cc738932f6f949": 1,
+      "9bc3c0d029c17b10": 1,
+      "a94017bb0a71c2fa": 1,
+      "cdf6372cb0cf2071": 1,
+      "d4ea31bcc370d797": 1,
+      "db23ade942b6d159": 1
+    }
+  },
+  "desktop/scripts/windows-update-installer.test.mjs": {
+    "no-test-waits": {
+      "340cb12c19ecf1e8": 1
+    }
+  },
+  "desktop/src/app/routes/root-route.tsx": {
+    "no-atomic-style-overrides": {
+      "5891a1a8cbfbf241": 1
+    }
+  },
+  "desktop/src/features/projects/components/filesystem-picker-toolbar.tsx": {
+    "no-atomic-style-overrides": {
+      "38a839667f9d0219": 1,
+      "a42aab73c4cfab37": 1
+    }
+  },
+  "desktop/src/features/projects/components/project-directory-picker-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "b02d0bc725606ca3": 2
+    }
+  },
+  "desktop/src/features/scheduled-tasks/use-schedule-preview.browser.test.tsx": {
+    "no-test-waits": {
+      "e05808f8d6a3c016": 2
+    }
+  },
+  "desktop/src/features/search/global-search-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "c176841680456738": 1
+    }
+  },
+  "desktop/src/features/search/global-search.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/src/features/settings/components/general-settings-panel.tsx": {
+    "no-atomic-style-overrides": {
+      "bda29152bc9d2554": 1,
+      "e707fbf0fe8b0175": 1
+    }
+  },
+  "desktop/src/features/settings/components/global-settings-page.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/src/features/settings/components/global-settings-page.tsx": {
+    "no-atomic-style-overrides": {
+      "6c563c5a69a2ab44": 1
+    }
+  },
+  "desktop/src/features/settings/components/settings-page-frame.tsx": {
+    "no-atomic-style-overrides": {
+      "b79ae0321f04d1fc": 1,
+      "d892ae229cdbd45f": 1
+    }
+  },
+  "desktop/src/features/settings/components/temporary-workspace-settings-field.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/src/features/settings/components/temporary-workspace-settings-field.tsx": {
+    "no-atomic-style-overrides": {
+      "77a79ad25d582db3": 1
+    }
+  },
+  "desktop/src/features/settings/components/tray-settings-field.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/src/features/settings/components/workbench-background-settings.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/src/features/terminal/components/terminal-panel.tsx": {
+    "no-atomic-style-overrides": {
+      "6460e4f1f38d4123": 1
+    }
+  },
+  "desktop/src/features/terminal/components/terminal-status-trigger.tsx": {
+    "no-atomic-style-overrides": {
+      "80c47987a1271ca3": 1
+    }
+  },
+  "desktop/src/features/terminal/terminal-closing.test.ts": {
+    "no-test-waits": {
+      "e82264e76904691f": 1
+    }
+  },
+  "desktop/src/features/terminal/terminal-emulator.browser.test.tsx": {
+    "no-test-waits": {
+      "e82264e76904691f": 1,
+      "e92937cf20955527": 1,
+      "f280ba904c959d33": 1
+    }
+  },
+  "desktop/src/features/workbench/components/archived-tasks-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "0c333e9830b6d65a": 2,
+      "95832f4611c90aff": 1,
+      "b7fbde54533c0a86": 1
+    }
+  },
+  "desktop/src/features/workbench/components/composer-model-selector.tsx": {
+    "no-atomic-style-overrides": {
+      "3b3cfa71a8b603ad": 1
+    }
+  },
+  "desktop/src/features/workbench/components/composer-ownership.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 2
+    }
+  },
+  "desktop/src/features/workbench/components/engine-composer-performance.browser.test.tsx": {
+    "no-test-waits": {
+      "00c8a513396c3f82": 1
+    }
+  },
+  "desktop/src/features/workbench/components/git-commit-review.tsx": {
+    "no-atomic-style-overrides": {
+      "19fd45464e1ff6d7": 1
+    }
+  },
+  "desktop/src/features/workbench/components/git-history-list.tsx": {
+    "no-atomic-style-overrides": {
+      "08c6aae7c855bf56": 1,
+      "490325ac26c7a218": 1
+    }
+  },
+  "desktop/src/features/workbench/components/host-attachment-picker-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "18700140d0f13776": 2
+    }
+  },
+  "desktop/src/features/workbench/components/message-image-attachment.tsx": {
+    "no-atomic-style-overrides": {
+      "5d552a889a9071eb": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-draft-controls.tsx": {
+    "no-atomic-style-overrides": {
+      "5241dee693ff2a3f": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-draft-list-content.tsx": {
+    "no-atomic-style-overrides": {
+      "a696e8994fa01c25": 1,
+      "d59af1a02ec5b7c7": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-file-creation.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-file-tree-row.tsx": {
+    "no-atomic-style-overrides": {
+      "044cdbb137818157": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-open-dropdown-menu.tsx": {
+    "no-atomic-style-overrides": {
+      "33d8d5e205989627": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-open-menu.tsx": {
+    "no-atomic-style-overrides": {
+      "40f1eb1cc3961e89": 1,
+      "5f8e2027fde28536": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-rename-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "32bb756ef5656186": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-sidebar-actions.tsx": {
+    "no-atomic-style-overrides": {
+      "dac7cf85c2954e08": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-sidebar-task-list.tsx": {
+    "no-atomic-style-overrides": {
+      "09ade80bd09b26de": 1
+    }
+  },
+  "desktop/src/features/workbench/components/project-sidebar-task-row.tsx": {
+    "no-atomic-style-overrides": {
+      "fcc844f86149db56": 1
+    }
+  },
+  "desktop/src/features/workbench/components/task-timeline-capacity.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/src/features/workbench/components/task-timeline-navigation.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 2,
+      "4fc56c94838fc658": 2
+    }
+  },
+  "desktop/src/features/workbench/components/temporary-tasks-heading.tsx": {
+    "no-atomic-style-overrides": {
+      "c66105f66280d8b7": 1
+    }
+  },
+  "desktop/src/features/workbench/components/workbench-composer-view.tsx": {
+    "no-atomic-style-overrides": {
+      "a361a10384c7c467": 1
+    }
+  },
+  "desktop/src/features/workbench/components/workbench-inspector-file-tree.tsx": {
+    "no-atomic-style-overrides": {
+      "a533fcf4ef68a57c": 1
+    }
+  },
+  "desktop/src/features/workbench/components/workbench-inspector-git-changes.tsx": {
+    "no-atomic-style-overrides": {
+      "870a85b2c50cc823": 2
+    }
+  },
+  "desktop/src/features/workbench/components/workbench-inspector-sections.tsx": {
+    "no-atomic-style-overrides": {
+      "54e9fb09359965b9": 1
+    }
+  },
+  "desktop/src/features/workbench/components/workbench-inspector-sources.tsx": {
+    "no-atomic-style-overrides": {
+      "00d7d3d30922ce8c": 1
+    }
+  },
+  "desktop/src/features/workbench/components/workbench-inspector-tabs.tsx": {
+    "no-atomic-style-overrides": {
+      "5914dd68f5438573": 1,
+      "6d9789e9101f2164": 1
+    }
+  },
+  "desktop/src/features/workbench/components/workbench-project-file-tree.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/src/features/workbench/components/workbench-shell-header.tsx": {
+    "no-atomic-style-overrides": {
+      "9fac06310e04fb07": 1
+    }
+  },
+  "desktop/src/features/workbench/components/workbench-submission.browser.test.tsx": {
+    "no-test-waits": {
+      "10057386c11b51a3": 1,
+      "1115687d40aa0924": 1,
+      "1130b2f6630044cd": 1,
+      "1a66b9e5a0bb8ab6": 1,
+      "4e4c9068d46b8793": 11,
+      "cf5d6134e051a86d": 1,
+      "e82264e76904691f": 1
+    }
+  },
+  "desktop/src/features/workbench/hooks/use-composer-queue.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1
+    }
+  },
+  "desktop/src/features/workbench/hooks/use-workbench-composer-controller.browser.test.tsx": {
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/platform/tauri/native-client-cancellation.test.ts": {
+    "no-test-waits": {
+      "8fdf60b57362402a": 1
+    }
+  },
+  "desktop/src/shared/components/agent/code-comments.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/src/shared/components/agent/conversation-focus.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1
+    }
+  },
+  "desktop/src/shared/components/agent/conversation-performance.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1
+    }
+  },
+  "desktop/src/shared/components/agent/conversation-submission.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1,
+      "4e4c9068d46b8793": 4,
+      "e05808f8d6a3c016": 1
+    }
+  },
+  "desktop/src/shared/components/agent/conversation-tab-scroll.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1
+    }
+  },
+  "desktop/src/shared/components/agent/conversation-turn-start.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1
+    }
+  },
+  "desktop/src/shared/components/agent/conversation.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1,
+      "4e4c9068d46b8793": 1,
+      "d1936b743a13d7f1": 1
+    }
+  },
+  "desktop/src/shared/components/agent/inline-citation.browser.test.tsx": {
+    "no-test-waits": {
+      "6ba413ac77e4f314": 2
+    }
+  },
+  "desktop/src/shared/components/agent/streaming-interaction.browser.test.tsx": {
+    "no-test-waits": {
+      "39dfb5e3c6cfbbb8": 1,
+      "4890818df22a7e31": 1
+    }
+  },
+  "desktop/src/shared/components/agent/trace-entry.browser.test.tsx": {
+    "no-test-waits": {
+      "f07d2b727003ef7b": 1
+    }
+  },
+  "desktop/src/shared/components/core/document-scroll-restoration.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 2
+    }
+  },
+  "desktop/src/shared/components/core/document-task-navigation.browser.test.tsx": {
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/document-workspace-scroll.browser.test.tsx": {
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/document-workspace-tabs.browser.test.tsx": {
+    "no-test-waits": {
+      "e82264e76904691f": 3
+    },
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/document-workspace.browser.test.tsx": {
+    "no-test-waits": {
+      "e82264e76904691f": 2
+    },
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/file-theme.browser.test.tsx": {
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/project-file-mutation.browser.test.tsx": {
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/resizable-handle.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1
+    },
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/split-workspace-drag.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1
+    },
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/text-editor-layout.browser.test.tsx": {
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/text-editor-manual-save.browser.test.tsx": {
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/text-editor-recovery.browser.test.tsx": {
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/src/shared/components/core/text-editor-workbench.browser.test.tsx": {
+    "require-disposable-render": {
+      "5d51aefc36a28aa6": 1
+    }
+  },
+  "desktop/tests/browser/acp-auth-settings.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/tests/browser/acp-draft-composer.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/tests/browser/acp-engine-setup.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/tests/browser/acp-workbench-composer.browser.test.tsx": {
+    "require-disposable-render": {
+      "887270d0cbc560af": 1
+    }
+  },
+  "desktop/tests/browser/conversation-diff-follow.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1
+    }
+  },
+  "desktop/tests/browser/project-source-overflow.browser.test.tsx": {
+    "no-test-waits": {
+      "1130b2f6630044cd": 1,
+      "4fc56c94838fc658": 1
+    }
+  },
+  "desktop/tests/webview/linux-autostart.spec.ts": {
+    "no-untracked-skip": {
+      "048eb28ff6863259": 1
+    }
+  },
+  "desktop/tests/webview/performance.spec.ts": {
+    "no-test-waits": {
+      "52a2c96f643a7d6f": 1
+    }
+  },
+  "desktop/tests/webview/terminal-ui.spec.ts": {
+    "no-test-waits": {
+      "129e9a5c97b5e0cd": 1,
+      "331964507bd0cd06": 1
+    }
+  },
+  "desktop/tests/webview/windows-autostart.spec.ts": {
+    "no-untracked-skip": {
+      "048eb28ff6863259": 1
+    }
+  },
+  "packages/core/src/task-snapshot-checkpoint.test.ts": {
+    "no-test-waits": {
+      "29aedda8cbfae49f": 1
+    }
+  },
+  "packages/provider-acp/src/account-quota.test.ts": {
+    "no-untracked-skip": {
+      "09012b646d3441f5": 1
+    }
+  },
+  "packages/provider-acp/src/agent-catalog.test.ts": {
+    "no-untracked-skip": {
+      "989907f3ecb784a4": 2
+    }
+  },
+  "packages/provider-acp/src/codefree-adapter.test.ts": {
+    "no-untracked-skip": {
+      "09012b646d3441f5": 2
+    }
+  },
+  "packages/provider-acp/src/connection.test.ts": {
+    "no-test-waits": {
+      "a5f00b93fe5c2bd1": 1
+    }
+  },
+  "packages/provider-acp/src/history.test.ts": {
+    "no-test-waits": {
+      "a0403eee611351ab": 1
+    }
+  },
+  "packages/provider-acp/src/host-entry.test.ts": {
+    "no-test-waits": {
+      "eb4574afab61eb98": 1
+    }
+  },
+  "packages/provider-acp/src/official-agents.test.ts": {
+    "no-untracked-skip": {
+      "845404ff7ae1cbef": 1
+    }
+  },
+  "packages/provider-acp/src/process.test.ts": {
+    "no-untracked-skip": {
+      "09012b646d3441f5": 2
+    }
+  },
+  "packages/provider-acp/src/provider-cancellation.test.ts": {
+    "no-test-waits": {
+      "f95529c445328dd6": 1
+    }
+  },
+  "packages/provider-acp/src/provider.test.ts": {
+    "no-test-waits": {
+      "a5f00b93fe5c2bd1": 2
+    }
+  },
+  "packages/provider-acp/src/registry-release.test.ts": {
+    "no-untracked-skip": {
+      "09012b646d3441f5": 1,
+      "845404ff7ae1cbef": 1
+    }
+  },
+  "packages/provider-acp/src/replay.test.ts": {
+    "no-test-waits": {
+      "e47dc0bb63c8ddce": 1
+    }
+  },
+  "packages/provider-acp/src/turn-persistence.test.ts": {
+    "no-test-waits": {
+      "e2f77c288cb0af29": 1
+    }
+  },
+  "packages/server/src/acp-authentication.test.ts": {
+    "no-test-waits": {
+      "f95529c445328dd6": 1
+    }
+  },
+  "packages/server/src/acp-plan-scheduler-loop.test.ts": {
+    "no-test-waits": {
+      "29aedda8cbfae49f": 1,
+      "80cdbf2b08383a7c": 1
+    }
+  },
+  "packages/server/src/acp-preview.test.ts": {
+    "no-test-waits": {
+      "a5f00b93fe5c2bd1": 2
+    }
+  },
+  "packages/server/src/app-acp-plans.test.ts": {
+    "no-test-waits": {
+      "48f69b9089b90d21": 1
+    }
+  },
+  "packages/server/src/app-event-heartbeat.test.ts": {
+    "no-test-waits": {
+      "55482659f3a0540c": 4,
+      "ba2b93153276d641": 1,
+      "e6aad59c73204863": 1
+    }
+  },
+  "packages/server/src/app-events.test.ts": {
+    "no-test-waits": {
+      "5e13543401a77509": 1
+    }
+  },
+  "packages/server/src/app-runtime.test.ts": {
+    "no-test-waits": {
+      "03ebc2769b8916f5": 1
+    }
+  },
+  "packages/server/src/app-scheduled-task-preview.test.ts": {
+    "no-test-waits": {
+      "f280ba904c959d33": 1
+    }
+  },
+  "packages/server/src/app-session-revocation.test.ts": {
+    "no-test-waits": {
+      "f95529c445328dd6": 1
+    }
+  },
+  "packages/server/src/app-storage-migration.test.ts": {
+    "no-test-waits": {
+      "efa95046dbf4e8f8": 1
+    }
+  },
+  "packages/server/src/app-task-runtime.test.ts": {
+    "no-test-waits": {
+      "f95529c445328dd6": 1
+    }
+  },
+  "packages/server/src/git-command-concurrency.test.ts": {
+    "no-test-waits": {
+      "e2863d28298c40bb": 1
+    }
+  },
+  "packages/server/src/git-commit-process.test.ts": {
+    "no-test-waits": {
+      "f95529c445328dd6": 1
+    }
+  },
+  "packages/server/src/git-working-tree-concurrency.test.ts": {
+    "no-test-waits": {
+      "366dee0fad50b585": 2,
+      "48c13a7a9960bb76": 1,
+      "80cdbf2b08383a7c": 1
+    }
+  },
+  "packages/server/src/git-worktree.test.ts": {
+    "no-untracked-skip": {
+      "09012b646d3441f5": 1
+    }
+  },
+  "packages/server/src/performance.performance.test.ts": {
+    "no-test-waits": {
+      "80cdbf2b08383a7c": 1,
+      "9b1ff41d02e7dde9": 1,
+      "cb9f37dc6f7c3ff7": 1,
+      "ec71ab251b2f86d7": 1
+    },
+    "no-untracked-skip": {
+      "09012b646d3441f5": 1
+    }
+  },
+  "packages/server/src/persistent-task-queue.test.ts": {
+    "no-test-waits": {
+      "a5f00b93fe5c2bd1": 1
+    }
+  },
+  "packages/server/src/project-file-mutations.test.ts": {
+    "no-untracked-skip": {
+      "c757df4ac005f262": 1
+    }
+  },
+  "packages/server/src/project-open.test.ts": {
+    "no-untracked-skip": {
+      "c757df4ac005f262": 1
+    }
+  },
+  "packages/server/src/project-source-file.test.ts": {
+    "no-test-waits": {
+      "110ad321ccaaf1ca": 1
+    }
+  },
+  "packages/server/src/project-text-file.test.ts": {
+    "no-untracked-skip": {
+      "c757df4ac005f262": 1
+    }
+  },
+  "packages/server/src/server-runtime.test.ts": {
+    "no-test-waits": {
+      "f95529c445328dd6": 3
+    }
+  },
+  "packages/server/src/sqlite-state-lifecycle.test.ts": {
+    "no-test-waits": {
+      "6cc933352971a5f2": 1
+    }
+  },
+  "packages/ui/src/agent/code-block.tsx": {
+    "no-atomic-style-overrides": {
+      "e53fd9a9ecdc0585": 1
+    }
+  },
+  "packages/ui/src/agent/conversation-sticky-prompt.tsx": {
+    "no-atomic-style-overrides": {
+      "eca85f125123bbba": 1
+    }
+  },
+  "packages/ui/src/agent/file-tree.tsx": {
+    "no-atomic-style-overrides": {
+      "044cdbb137818157": 1,
+      "d064ea6f725dd783": 1
+    }
+  },
+  "packages/ui/src/agent/inline-citation.tsx": {
+    "no-atomic-style-overrides": {
+      "5b294091d28cdc33": 1
+    }
+  },
+  "packages/ui/src/agent/message.tsx": {
+    "no-atomic-style-overrides": {
+      "0b8b97f618d3fa8c": 2,
+      "1adffdcb5c809e12": 1
+    }
+  },
+  "packages/ui/src/agent/suggestion.tsx": {
+    "no-atomic-style-overrides": {
+      "379e6e6d4ed04297": 1
+    }
+  },
+  "packages/ui/src/core/acp-catalog-settings.tsx": {
+    "no-atomic-style-overrides": {
+      "b189ef2fa406d4b4": 1
+    }
+  },
+  "packages/ui/src/core/acp-model-selector.tsx": {
+    "no-atomic-style-overrides": {
+      "1b08b97f9104c7e8": 1,
+      "eaedb13ceb9098bf": 1
+    }
+  },
+  "packages/ui/src/core/acp-onboarding.tsx": {
+    "no-atomic-style-overrides": {
+      "5f65da9b45c56c38": 1
+    }
+  },
+  "packages/ui/src/core/acp-settings-panel.tsx": {
+    "no-atomic-style-overrides": {
+      "0178451eeb376363": 1,
+      "6007751695438e2a": 1
+    }
+  },
+  "packages/ui/src/core/api-connection-fields.tsx": {
+    "no-atomic-style-overrides": {
+      "19095703dc1cee6e": 1,
+      "226ccf33e84b2f70": 1
+    }
+  },
+  "packages/ui/src/core/archived-task-delete-control.tsx": {
+    "no-atomic-style-overrides": {
+      "3043d5bf73cc840a": 1
+    }
+  },
+  "packages/ui/src/core/compact-selector.tsx": {
+    "no-atomic-style-overrides": {
+      "3b3cfa71a8b603ad": 1
+    }
+  },
+  "packages/ui/src/core/composer-branch-switcher.tsx": {
+    "no-atomic-style-overrides": {
+      "60a3e99cc2ad313c": 1
+    }
+  },
+  "packages/ui/src/core/composer-git-picker.tsx": {
+    "no-atomic-style-overrides": {
+      "194b697dff2df8d2": 1,
+      "b5c6230ac47a4d8d": 1
+    }
+  },
+  "packages/ui/src/core/composer-submit-actions.tsx": {
+    "no-atomic-style-overrides": {
+      "6b555750dd34b433": 1
+    }
+  },
+  "packages/ui/src/core/composer-toolbar.tsx": {
+    "no-atomic-style-overrides": {
+      "99b6f48b5719f68c": 1
+    }
+  },
+  "packages/ui/src/core/create-worktree-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "12a798549d0e27f4": 1,
+      "545101aaf57f8728": 2
+    }
+  },
+  "packages/ui/src/core/elicitation-request.tsx": {
+    "no-atomic-style-overrides": {
+      "0f0ffbe0104d9951": 1
+    }
+  },
+  "packages/ui/src/core/engine-setup-gate.tsx": {
+    "no-atomic-style-overrides": {
+      "406cb52169ea1e18": 1
+    }
+  },
+  "packages/ui/src/core/git-changes-actions.tsx": {
+    "no-atomic-style-overrides": {
+      "b963594096380b56": 1,
+      "f04533f9bdabcaee": 1
+    }
+  },
+  "packages/ui/src/core/git-changes-tree.tsx": {
+    "no-atomic-style-overrides": {
+      "5a71715d5f147175": 1
+    }
+  },
+  "packages/ui/src/core/git-commit-workspace.tsx": {
+    "no-atomic-style-overrides": {
+      "51b3f0a754c2cebe": 1
+    }
+  },
+  "packages/ui/src/core/mcp-questionnaire-field.tsx": {
+    "no-atomic-style-overrides": {
+      "0f0ffbe0104d9951": 1
+    }
+  },
+  "packages/ui/src/core/message-assistant-directive.tsx": {
+    "no-atomic-style-overrides": {
+      "7ec1f60f93f5d9bf": 1
+    }
+  },
+  "packages/ui/src/core/message-file-citation.tsx": {
+    "no-atomic-style-overrides": {
+      "879926b2e5cae85f": 1
+    }
+  },
+  "packages/ui/src/core/model-context-window-input.tsx": {
+    "no-atomic-style-overrides": {
+      "6ea43e5361d90efc": 1
+    }
+  },
+  "packages/ui/src/core/new-project-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "6ba98431daef58be": 2,
+      "c7802c123a99a483": 1,
+      "ca770036ffef3103": 1
+    }
+  },
+  "packages/ui/src/core/product-name-input.tsx": {
+    "no-atomic-style-overrides": {
+      "b76d86e93267aa3c": 1
+    }
+  },
+  "packages/ui/src/core/prompt-optimization-button.tsx": {
+    "no-atomic-style-overrides": {
+      "f31ad64957fced23": 1
+    }
+  },
+  "packages/ui/src/core/saved-prompt-editor.tsx": {
+    "no-atomic-style-overrides": {
+      "a3027e4cc169ec41": 1
+    }
+  },
+  "packages/ui/src/core/saved-prompts-settings.tsx": {
+    "no-atomic-style-overrides": {
+      "22a727bb89709644": 1
+    }
+  },
+  "packages/ui/src/core/sidebar-footer.tsx": {
+    "no-atomic-style-overrides": {
+      "76b9a4652be55803": 1,
+      "e07b0f281b9b0b9b": 2,
+      "ff63624a1a5f1d44": 1
+    }
+  },
+  "packages/ui/src/core/sidebar-shortcut-group.tsx": {
+    "no-atomic-style-overrides": {
+      "3e075e9f7dad36f9": 1,
+      "6bd84821f4d128a6": 1,
+      "ceb4fd6efa35bbb8": 1
+    }
+  },
+  "packages/ui/src/core/sidebar-task-pagination.tsx": {
+    "no-atomic-style-overrides": {
+      "ecba6e44440fa1c3": 1
+    }
+  },
+  "packages/ui/src/core/sidebar-task-timeline.tsx": {
+    "no-atomic-style-overrides": {
+      "47c4b2de98bb8eb0": 1
+    }
+  },
+  "packages/ui/src/core/split-layout-menu.tsx": {
+    "no-atomic-style-overrides": {
+      "c0f7959985da10cf": 1
+    }
+  },
+  "packages/ui/src/core/task-rename-dialog.tsx": {
+    "no-atomic-style-overrides": {
+      "32bb756ef5656186": 1
+    }
+  },
+  "packages/ui/src/core/timeline-navigation.tsx": {
+    "no-atomic-style-overrides": {
+      "7dffb2049ca9b3fa": 1
+    }
+  },
+  "packages/ui/src/core/user-input-questionnaire.tsx": {
+    "no-atomic-style-overrides": {
+      "0f0ffbe0104d9951": 1
+    }
+  },
+  "src/acp-real-history.test.ts": {
+    "no-untracked-skip": {
+      "09012b646d3441f5": 1
+    }
+  },
+  "src/acp-search.test.ts": {
+    "no-test-waits": {
+      "6df2a714daa80e1c": 1,
+      "f9f7ae2c51130908": 1
+    }
+  },
+  "src/autostart/config-windows.test.ts": {
+    "no-untracked-skip": {
+      "c757df4ac005f262": 2
+    }
+  },
+  "src/autostart/platform-files.test.ts": {
+    "no-untracked-skip": {
+      "09012b646d3441f5": 2
+    }
+  },
+  "src/autostart/windows-hidden.test.ts": {
+    "no-test-waits": {
+      "331964507bd0cd06": 1
+    },
+    "no-untracked-skip": {
+      "c757df4ac005f262": 1
+    }
+  },
+  "src/cli-acp-integration.test.ts": {
+    "no-test-waits": {
+      "2221ca8f7212198f": 1,
+      "76fe151f5ae9f06c": 1
+    }
+  },
+  "tests/e2e/app-shell-composer-actions.spec.ts": {
+    "no-test-waits": {
+      "9a16f629b833ec14": 1,
+      "c7c7028f4dc132ff": 1
+    }
+  },
+  "tests/e2e/app-shell-document-workspace.spec.ts": {
+    "no-test-waits": {
+      "d569aae4eefe9caa": 1
+    }
+  },
+  "tests/e2e/app-shell-runtime-requests.spec.ts": {
+    "no-test-waits": {
+      "ae9dff560ed8c9c0": 1,
+      "e92937cf20955527": 1
+    }
+  },
+  "tests/e2e/app-shell-trace-motion.spec.ts": {
+    "no-test-waits": {
+      "fb9e93a0f8220216": 1
+    }
+  },
+  "tests/performance/task-timeline.browser.spec.ts": {
+    "no-test-waits": {
+      "15aa61a5edc34752": 1,
+      "4a45a6b683146c6d": 1,
+      "5fb1c91f6c19b195": 1,
+      "63b7d9beb1bb8015": 1,
+      "7c6a8079ccbc360c": 1,
+      "99ae131ef9704648": 1,
+      "a9ab34825dfd6465": 1
+    }
+  },
+  "tools/acp-host.test.mjs": {
+    "no-test-waits": {
+      "91147a0ad6043406": 2
+    }
+  }
+}

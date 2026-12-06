@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { useProjectGitStatusRouteRefresh } from "./use-project-git-status-route-refresh.js";
 
@@ -16,7 +16,7 @@ function Harness({ isPending, refetch, routeScope }: HarnessProps) {
 
 test("switching away from and back to a task refreshes the project Git status", async () => {
   const refetch = vi.fn(async () => undefined);
-  const screen = await render(
+  await using screen = await render(
     <Harness isPending refetch={refetch} routeScope="project-a:task-a:/repo" />,
   );
 

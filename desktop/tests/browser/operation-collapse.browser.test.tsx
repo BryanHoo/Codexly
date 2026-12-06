@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { createTaskItemStore as webItem, type TaskStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
 import { createTaskItemStore as nativeItem } from "../../src/features/conversation/runtime/task-store.js";
 import { TimelineOperationGroupDisclosure as WebGroup } from "../../../apps/web/src/features/workbench/components/task-timeline-operation-groups.js";
@@ -22,7 +22,7 @@ for (const [platform, Group, createItem, process] of [
     const stores = new Map(items.map(item => [item.id, createItem(item)]));
     const store = { getState: () => ({ itemStoresByKey: stores }) } as unknown as TaskStore;
     const Disclosure = Group as typeof WebGroup;
-    const screen = await render(<Disclosure store={store} itemKeys={["tool"]} collapseAfterItemKey="reply"><div>原始工具过程</div></Disclosure>);
+    await using screen = await render(<Disclosure store={store} itemKeys={["tool"]} collapseAfterItemKey="reply"><div>原始工具过程</div></Disclosure>);
     try {
       const trigger = screen.getByRole("button");
       await expect.element(trigger).toHaveAttribute("aria-expanded", "true");

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { CommitChangesPanel as DesktopPanel } from "./commit-changes-panel.js";
 import { CommitChangesPanel as WebPanel } from "../../../../../apps/web/src/features/workbench/components/commit-changes-panel.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -35,7 +35,7 @@ for (const [platform, Panel] of [["desktop", DesktopPanel], ["web", WebPanel]] a
         /></div> : null}
       </TooltipProvider>;
     }
-    const screen = await render(<Harness />);
+    await using screen = await render(<Harness />);
     const message = screen.getByRole("textbox", { name: "提交信息", exact: true });
     const submitted = "fix(git): 清除已提交信息";
     await message.fill(submitted);

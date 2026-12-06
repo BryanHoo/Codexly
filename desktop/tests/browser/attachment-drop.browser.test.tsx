@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { NativeAttachmentDrop, NativeAttachmentDropEvent, PromptInputAttachment } from "@codexly/ui/agent/prompt-input";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { PromptInput, usePromptInputAttachments } from "@codexly/ui/agent/prompt-input";
 
 function Files() {
@@ -25,7 +25,7 @@ function drop(target: Element, name = "test.png", type = "image/png") {
   return event.defaultPrevented;
 }
 it("routes a message-area drop only to its pane and ignores the sidebar", async () => {
-  const screen = await render(<><Pane id="first" /><Pane id="second" /><aside data-testid="sidebar" /></>);
+  await using screen = await render(<><Pane id="first" /><Pane id="second" /><aside data-testid="sidebar" /></>);
   expect(drop(screen.getByTestId("second-messages").element())).toBe(true);
   await expect.element(screen.getByTestId("second").element().querySelector("output")!).toHaveTextContent("test.png");
   expect(screen.getByTestId("first").element().querySelector("output")!.textContent).toBe("");
@@ -34,7 +34,7 @@ it("routes a message-area drop only to its pane and ignores the sidebar", async 
   expect(screen.getByTestId("second").element().querySelector("output")!.textContent).toBe("test.png");
 });
 it("preserves text drops and blocks disabled file drops", async () => {
-  const screen = await render(<Pane id="disabled" disabled />);
+  await using screen = await render(<Pane id="disabled" disabled />);
   const target = screen.getByTestId("disabled-messages").element();
   expect(drop(target)).toBe(true);
   expect(target.parentElement!.querySelector("output")!.textContent).toBe("");
@@ -67,7 +67,7 @@ it("serializes native imports, keeps current controlled files and skips failed p
       </PromptInput>
     </section>;
   }
-  const screen = await render(<Controlled />);
+  await using screen = await render(<Controlled />);
   const rect = screen.getByTestId("native-target").element().getBoundingClientRect();
   const event = { type: "drop" as const, x: rect.x + 5, y: rect.y + 5, paths: ["one", "bad", "two", "two", "three"] };
   receive(event);
@@ -93,7 +93,7 @@ it("discards late native imports after scope changes and unregisters pending lis
       <PromptInput globalDrop multiple resetKey={scope} nativeDrop={nativeDrop}><Files /></PromptInput>
     </section>;
   }
-  const screen = await render(<Changing />);
+  await using screen = await render(<Changing />);
   const rect = screen.getByTestId("change").element().getBoundingClientRect();
   receive({ type: "drop", x: rect.x + 2, y: rect.y + 2, paths: ["late"] });
   await expect.poll(() => typeof finish).toBe("function");

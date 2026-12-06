@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "../../../shared/components/core/select.js";
 import {
+  TooltipLabel,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -228,14 +229,16 @@ function TaskCard({
             {unviewed ? t("taskBoard.newCompleted") : statusLabel}
           </span>
         </span>
-        <span className="task-board-card-title" title={title}>
-          {title}
-        </span>
+        <TooltipLabel tip={title}>
+          <span className="task-board-card-title">{title}</span>
+        </TooltipLabel>
         <span className="task-board-card-footer">
-          <span className="task-board-card-project" title={projectName}>
-            <FolderClosed aria-hidden="true" />
-            <span>{projectName}</span>
-          </span>
+          <TooltipLabel tip={projectName}>
+            <span className="task-board-card-project">
+              <FolderClosed aria-hidden="true" />
+              <span>{projectName}</span>
+            </span>
+          </TooltipLabel>
           <span className="task-board-card-facts">
             {pinned ? <Pin aria-label={t("taskBoard.pinned")} /> : null}
             {attachmentCount > 0 ? (
@@ -270,16 +273,17 @@ function CompletedLoadError({ onRetry }: Readonly<{ onRetry: () => void }>) {
       <div className="task-board-column-error" role="alert">
         <CircleAlert aria-hidden="true" />
         <span>{t("taskBoard.completedLoadError")}</span>
-        <Button
-          aria-label={t("taskBoard.retryCompleted")}
-          onClick={onRetry}
-          size="icon-toolbar"
-          title={t("taskBoard.retryCompleted")}
-          type="button"
-          variant="ghost"
-        >
-          <RotateCcw aria-hidden="true" />
-        </Button>
+        <TooltipLabel tip={t("taskBoard.retryCompleted")}>
+          <Button
+            aria-label={t("taskBoard.retryCompleted")}
+            onClick={onRetry}
+            size="icon-toolbar"
+            type="button"
+            variant="ghost"
+          >
+            <RotateCcw aria-hidden="true" />
+          </Button>
+        </TooltipLabel>
       </div>
     </div>
   );
@@ -444,7 +448,9 @@ export function TaskBoard({
         <TaskBoardColumn
           count={visibleCompleted.length}
           emptyLabel={t(isCompletedPending ? "taskBoard.loading" : "taskBoard.emptyCompleted")}
-          emptyState={completedError ? <CompletedLoadError onRetry={onRetryCompleted} /> : undefined}
+          emptyState={
+            completedError ? <CompletedLoadError onRetry={onRetryCompleted} /> : undefined
+          }
           icon={<CheckCircle2 className="size-3.5" />}
           label={t("taskBoard.completed")}
           onScroll={(event) => {

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { Message, MessageContent } from "../../../shared/components/agent/message.js";
 import { PendingPromptDisplay } from "./pending-prompt.js";
@@ -9,7 +9,7 @@ import "../../../shared/styles/globals.css";
 test.each([1280, 720])("首条待提交消息保持正式气泡样式 (%s px)", async (width) => {
   await page.viewport(width, 720);
   const text = `首条消息\n${"long-message".repeat(60)}`;
-  const screen = await render(
+  await using screen = await render(
     <div style={{ width: "100%", maxWidth: 720 }}>
       <div data-testid="pending">
         <PendingPromptDisplay prompt={{ files: [], skills: [], text }} startedAt={new Date().toISOString()} />

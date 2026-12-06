@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { useId, useState } from "react";
 import { Eye, EyeOff, LoaderCircle, Server } from "lucide-react";
 import { Button } from "./button.js";
@@ -96,25 +97,26 @@ export function ApiConnectionFields({
                 onApiKeyChange(event.currentTarget.value);
               }}
             />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={visibilityLabel}
-              title={visibilityLabel}
-              aria-pressed={keyVisible}
-              disabled={disabled}
-              className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
-              onClick={() => {
-                setKeyVisible((visible) => !visible);
-              }}
-            >
-              {keyVisible ? (
-                <EyeOff aria-hidden="true" className="size-4" />
-              ) : (
-                <Eye aria-hidden="true" className="size-4" />
-              )}
-            </Button>
+            <TooltipLabel tip={visibilityLabel}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={visibilityLabel}
+                aria-pressed={keyVisible}
+                disabled={disabled}
+                className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
+                onClick={() => {
+                  setKeyVisible((visible) => !visible);
+                }}
+              >
+                {keyVisible ? (
+                  <EyeOff aria-hidden="true" className="size-4" />
+                ) : (
+                  <Eye aria-hidden="true" className="size-4" />
+                )}
+              </Button>
+            </TooltipLabel>
           </div>
         </div>
       </div>

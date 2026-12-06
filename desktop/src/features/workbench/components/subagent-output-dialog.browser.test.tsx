@@ -1,7 +1,7 @@
 import { acpSubagentItemPrefix, type AgentItem } from "@codexly/protocol";
 import { useState } from "react";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { userEvent } from "vitest/browser";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
 import type { ProjectRuntimeManager } from "../../conversation/runtime/project-runtime.js";
@@ -118,7 +118,7 @@ test.each([
       </>
     );
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const trigger = screen.getByRole("button", { name: new RegExp(title, "u") });
   await expect.element(trigger).toBeVisible();
   expect(screen.getByRole("button", { name: /read/u }).query()).toBeNull();
@@ -283,7 +283,7 @@ test.each(["独立", "内嵌", "codex", "claude"] as const)(
         </>
       );
     }
-    const screen = await render(<Harness />);
+    await using screen = await render(<Harness />);
     const trigger = screen.getByRole("button", {
       name: acp ? /研究员/ : "打开右栏子代理",
     });

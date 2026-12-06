@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { UserInputQuestionnaire } from "@codexly/ui/core/user-input-questionnaire";
 import { AcpPermissionRequest } from "@codexly/ui/core/acp-permission-request";
@@ -43,7 +44,9 @@ type PendingRequestCardProps = Readonly<{
 
 type ApprovalRequest = Extract<
   PendingRequest,
-  { type: "command_approval" | "file_change_approval" | "terminal_input_approval" | "tool_approval" }
+  {
+    type: "command_approval" | "file_change_approval" | "terminal_input_approval" | "tool_approval";
+  }
 >;
 type CommandApprovalRequest = Extract<PendingRequest, { type: "command_approval" }>;
 type UserInputRequest = Extract<PendingRequest, { type: "user_input" }>;
@@ -132,9 +135,9 @@ function ApprovalRequestCard({
             <span className="shrink-0">
               {t("pending.terminalSession", { processId: request.processId })}
             </span>
-            <span className="min-w-0 truncate" title={formatDisplayPath(request.cwd)}>
-              {formatDisplayPath(request.cwd)}
-            </span>
+            <TooltipLabel tip={formatDisplayPath(request.cwd)}>
+              <span className="min-w-0 truncate">{formatDisplayPath(request.cwd)}</span>
+            </TooltipLabel>
           </div>
         ) : null}
         <pre className="whitespace-pre-wrap font-mono text-meta">{detail}</pre>
@@ -230,7 +233,12 @@ function UserInputRequestCard({
       if (!canSubmit) return;
       setSubmitting(true);
       const mappedAnswers = Object.fromEntries(
-        request.questions.map((question) => [question.id, question.type === "choice" && question.multiSelect ? multipleAnswers[question.id] ?? [] : [(answers[question.id] ?? "").trim()]]),
+        request.questions.map((question) => [
+          question.id,
+          question.type === "choice" && question.multiSelect
+            ? (multipleAnswers[question.id] ?? [])
+            : [(answers[question.id] ?? "").trim()],
+        ]),
       );
       const resolution = { answers: mappedAnswers };
       const nextAttempt = resolvePendingRequestAttempt(attempt, resolution);
@@ -252,18 +260,33 @@ function UserInputRequestCard({
     );
   }
 
-  return <UserInputQuestionnaire
-    questions={request.questions} answers={answers} multipleAnswers={multipleAnswers}
-    onAnswerChange={(id, value) => setAnswers(current => ({ ...current, [id]: value }))}
-    onMultipleChange={(id, value) => setMultipleAnswers(current => ({ ...current, [id]: value }))}
-    disabled={!interactive} submitting={submitting} onSubmit={() => { void submit(); }}
-    title={t("pending.inputRequired")} submitLabel={t("pending.submitAnswers")}
-    collapse={qt("asyncQuestions.collapse")} expand={qt("asyncQuestions.expand")}
-    otherLabel={header => t("pending.otherAnswer", { header })}
-    feedback={!interactive ? t("pending.previousPending") : undefined}
-    labels={{ previous: qt("questionnaire.previous"), next: qt("questionnaire.next"),
-      progress: (current, total) => qt("questionnaire.progress", { current, total }) }}
-  />;
+  return (
+    <UserInputQuestionnaire
+      questions={request.questions}
+      answers={answers}
+      multipleAnswers={multipleAnswers}
+      onAnswerChange={(id, value) => setAnswers((current) => ({ ...current, [id]: value }))}
+      onMultipleChange={(id, value) =>
+        setMultipleAnswers((current) => ({ ...current, [id]: value }))
+      }
+      disabled={!interactive}
+      submitting={submitting}
+      onSubmit={() => {
+        void submit();
+      }}
+      title={t("pending.inputRequired")}
+      submitLabel={t("pending.submitAnswers")}
+      collapse={qt("asyncQuestions.collapse")}
+      expand={qt("asyncQuestions.expand")}
+      otherLabel={(header) => t("pending.otherAnswer", { header })}
+      feedback={!interactive ? t("pending.previousPending") : undefined}
+      labels={{
+        previous: qt("questionnaire.previous"),
+        next: qt("questionnaire.next"),
+        progress: (current, total) => qt("questionnaire.progress", { current, total }),
+      }}
+    />
+  );
 }
 
 export function PendingRequestCard(props: PendingRequestCardProps) {
@@ -323,14 +346,23 @@ export function PendingRequestCard(props: PendingRequestCardProps) {
 
 function AcpApprovalRequestCard(props: PendingRequestCardProps & { request: Extract<PendingRequest, { type: "tool_approval" }> }) {
   const { t } = useTranslation(["workbench", "conversation"]);
-  return <AcpPermissionRequest {...props} labels={{
-    title: t("pending.toolApproval", { tool: props.request.toolName }),
-    expired: t("pending.expired"), waiting: t("pending.previousPending"),
-    plan: t("timeline.plan", { ns: "conversation" }),
-    planReview: {
-      title: t("pending.planReview.title"),
-      implement: t("pending.planReview.implement"),
-      revise: t("pending.planReview.revise"),
-    },
-  }} PlanMarkdown={LazyMessageResponse} onError={notifyActionError} onSuccess={notifyActionSuccess} />;
+  return (
+    <AcpPermissionRequest
+      {...props}
+      labels={{
+        title: t("pending.toolApproval", { tool: props.request.toolName }),
+        expired: t("pending.expired"),
+        waiting: t("pending.previousPending"),
+        plan: t("timeline.plan", { ns: "conversation" }),
+        planReview: {
+          title: t("pending.planReview.title"),
+          implement: t("pending.planReview.implement"),
+          revise: t("pending.planReview.revise"),
+        },
+      }}
+      PlanMarkdown={LazyMessageResponse}
+      onError={notifyActionError}
+      onSuccess={notifyActionSuccess}
+    />
+  );
 }

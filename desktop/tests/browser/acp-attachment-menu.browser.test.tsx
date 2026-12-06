@@ -1,7 +1,7 @@
 import type { AcpConfigOption } from "@codexly/protocol";
 import { PromptInput, PromptInputActionAddAttachments } from "@codexly/ui/agent/prompt-input";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 
 it("仅按所选模型的明确否定隐藏附件入口", async () => {
   const onSelect = vi.fn();
@@ -49,7 +49,7 @@ it("仅按所选模型的明确否定隐藏附件入口", async () => {
       </PromptInput>
     );
   };
-  const screen = await render(view("unknown"));
+  await using screen = await render(view("unknown"));
   const image = screen.getByRole("menuitem", { name: "agentComponents.addImage", exact: true });
   const file = screen.getByRole("menuitem", { name: "agentComponents.addFile", exact: true });
   await screen.getByRole("button", { name: "agentComponents.addImageOrFile", exact: true }).click();

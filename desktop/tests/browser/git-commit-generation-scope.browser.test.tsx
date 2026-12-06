@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { CommitChangesPanel as WebPanel } from "../../../apps/web/src/features/workbench/components/commit-changes-panel.js";
 import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { CommitChangesPanel as DesktopPanel } from "../../src/features/workbench/components/commit-changes-panel.js";
@@ -20,7 +20,7 @@ it.each([
     );
     const snapshot = "a".repeat(64);
     const onGenerateMessage = vi.fn().mockResolvedValue("fix(git): 更新文件");
-    const screen = await render(
+    await using screen = await render(
       <div style={{ height: 600, width }}>
         <TooltipProvider>
           <Panel

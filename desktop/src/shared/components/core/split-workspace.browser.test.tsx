@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { useLayoutEffect } from "react";
 import { flushSync } from "react-dom";
 import { measureSplitWorkspaceFocus } from "./split-workspace-focus.fixture";
@@ -63,7 +63,7 @@ describe("split workspace mount identity", () => {
           </div>
         );
       }
-      const screen = await render(
+      await using screen = await render(
         <SplitWorkspaceProvider current={original} routeKey="adaptive" desktop={desktop}>
           <LayoutView />
         </SplitWorkspaceProvider>,
@@ -119,7 +119,7 @@ describe("split workspace mount identity", () => {
     expect(result.draft).toBe("保留未发送草稿");
   });
   it("keeps the input mounted across single-task routes and when adding or closing neighbors", async () => {
-    const screen = await render(<View current={original} />);
+    await using screen = await render(<View current={original} />);
     const editor = screen.getByRole("textbox", { name: "Draft original" }).element();
     await screen.rerender(<View current={next} />);
     expect(screen.getByRole("textbox", { name: "Draft next" }).element()).toBe(editor);

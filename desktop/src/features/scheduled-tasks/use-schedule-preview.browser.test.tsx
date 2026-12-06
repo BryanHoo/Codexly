@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../tests/browser/render-component.js";
 import type { ScheduledTaskPreview, ScheduledTaskSchedule } from "@/protocol/index.js";
 import { useSchedulePreview, type PreviewSchedule } from "./use-schedule-preview.js";
 
@@ -22,7 +22,7 @@ it("keeps a single request in flight and discards outdated results", async () =>
   let resolveFirst: (response: ScheduledTaskPreview) => void = () => undefined;
   const first = new Promise<ScheduledTaskPreview>((resolve) => { resolveFirst = resolve; });
   const preview = vi.fn<PreviewSchedule>().mockReturnValueOnce(first).mockResolvedValue({ dates: [222] });
-  const screen = await render(<Harness preview={preview} />);
+  await using screen = await render(<Harness preview={preview} />);
   await expect.poll(() => preview.mock.calls.length).toBe(1);
   await screen.getByRole("button", { name: "weekly" }).click();
   await screen.getByRole("button", { name: "monthly" }).click();
@@ -38,7 +38,7 @@ it("keeps a single request in flight and discards outdated results", async () =>
 
 it("allows retry after a failed preview and releases requests on unmount", async () => {
   const preview = vi.fn<PreviewSchedule>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ dates: [333] });
-  const screen = await render(<Harness preview={preview} />);
+  await using screen = await render(<Harness preview={preview} />);
   await expect.poll(() => preview.mock.calls.length).toBe(1);
   await expect.element(screen.getByRole("button", { name: "save" })).toBeDisabled();
   await screen.getByRole("button", { name: "retry" }).click();

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { page } from "vitest/browser";
 
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
@@ -44,7 +44,7 @@ describe("streaming workbench interaction", () => {
   afterEach(async () => { await page.viewport(1440, 900); });
   it.each([1280, 1920])("keeps controls clickable while a code line grows at desktop width %s", async (width) => {
     await page.viewport(width, 720);
-    const screen = await render(<StreamingInteraction width={width} />);
+    await using screen = await render(<StreamingInteraction width={width} />);
     await screen.getByRole("button", { name: "Start output" }).click();
     const count = () => Number(screen.container.querySelector("[data-stream-count]")?.getAttribute("data-stream-count"));
     await expect.poll(count).toBeGreaterThan(10);

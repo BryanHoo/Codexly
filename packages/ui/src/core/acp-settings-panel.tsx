@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./dialog.js";
 import { toast } from "./notifications.js";
@@ -232,22 +233,8 @@ export function AcpSettingsPanel({
                         {agent.name}
                       </span>
                     </Button>
-                    <Switch
-                      aria-label={chinese ? `启用 ${agent.name}` : `Enable ${agent.name}`}
-                      checked={
-                        managed
-                          ? (agent.enabled ?? false)
-                          : ((snapshot?.engines ?? enabled)?.includes(agent.engine) ?? true)
-                      }
-                      disabled={
-                        (!activation && !managed) ||
-                        maintaining ||
-                        updating !== undefined ||
-                        snapshot?.states[agent.engine]?.phase === "preparing" ||
-                        connectionRequired ||
-                        !!lastLegacy
-                      }
-                      title={
+                    <TooltipLabel
+                      tip={
                         connectionRequired
                           ? chinese
                             ? "请先登录账号或连接自定义 API"
@@ -258,34 +245,51 @@ export function AcpSettingsPanel({
                               : "Keep at least one agent enabled"
                             : undefined
                       }
-                      onCheckedChange={(checked) => {
-                        navigate(() => {
-                          if (managed) {
-                            void configureEnabled(agent.engine, checked).catch(() => {
-                              toast.error(chinese ? "更新失败" : "Could not update");
-                            });
-                            return;
-                          }
-                          if (!activation) return;
-                          if (!checked) {
-                            activation.disable(agent.engine);
-                            return;
-                          }
-                          void activation
-                            .enable(agent.engine, async (report) => {
-                              report(chinese ? "正在检查智能体…" : "Checking agent…");
-                              if (!client.getAcpAgent) throw new Error("ACP unavailable");
-                              const profile = await client.getAcpAgent(agent.engine);
-                              if (profile.engine !== agent.engine)
-                                throw new Error("ACP engine mismatch");
-                              cache.setQueryData(["acp-agent-profile", agent.engine], profile);
-                            })
-                            .catch(() => {
-                              /* 准备失败由共享状态显示，开关保持关闭。 */
-                            });
-                        });
-                      }}
-                    />
+                    >
+                      <Switch
+                        aria-label={chinese ? `启用 ${agent.name}` : `Enable ${agent.name}`}
+                        checked={
+                          managed
+                            ? (agent.enabled ?? false)
+                            : ((snapshot?.engines ?? enabled)?.includes(agent.engine) ?? true)
+                        }
+                        disabled={
+                          (!activation && !managed) ||
+                          maintaining ||
+                          updating !== undefined ||
+                          snapshot?.states[agent.engine]?.phase === "preparing" ||
+                          connectionRequired ||
+                          !!lastLegacy
+                        }
+                        onCheckedChange={(checked) => {
+                          navigate(() => {
+                            if (managed) {
+                              void configureEnabled(agent.engine, checked).catch(() => {
+                                toast.error(chinese ? "更新失败" : "Could not update");
+                              });
+                              return;
+                            }
+                            if (!activation) return;
+                            if (!checked) {
+                              activation.disable(agent.engine);
+                              return;
+                            }
+                            void activation
+                              .enable(agent.engine, async (report) => {
+                                report(chinese ? "正在检查智能体…" : "Checking agent…");
+                                if (!client.getAcpAgent) throw new Error("ACP unavailable");
+                                const profile = await client.getAcpAgent(agent.engine);
+                                if (profile.engine !== agent.engine)
+                                  throw new Error("ACP engine mismatch");
+                                cache.setQueryData(["acp-agent-profile", agent.engine], profile);
+                              })
+                              .catch(() => {
+                                /* 准备失败由共享状态显示，开关保持关闭。 */
+                              });
+                          });
+                        }}
+                      />
+                    </TooltipLabel>
                   </div>
                   {snapshot?.states[agent.engine]?.phase === "failed" &&
                   (snapshot.engines.includes(agent.engine) || engine !== agent.engine) ? (
@@ -437,12 +441,11 @@ function AgentVersion({
   });
   const version = installedVersion ?? data?.agentInfo?.version;
   return version ? (
-    <span
-      title={`v${version}`}
-      className="settings-badge col-start-2 row-start-1 max-w-24 truncate font-mono tabular-nums text-subtle-foreground sm:max-w-36"
-    >
-      v{version}
-    </span>
+    <TooltipLabel tip={`v${version}`}>
+      <span className="settings-badge col-start-2 row-start-1 max-w-24 truncate font-mono tabular-nums text-subtle-foreground sm:max-w-36">
+        v{version}
+      </span>
+    </TooltipLabel>
   ) : null;
 }
 

@@ -1,6 +1,6 @@
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { TurnGenerationStatus } from "@codexly/ui/agent/turn-generation-status";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { createTaskStore as createWebStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
@@ -28,7 +28,7 @@ it.each(["web", "desktop"])("%s 在窄屏任务整个运行过程中显示速率
   const desktop = createDesktopStore(identity, response);
   const store = platform === "web" ? web : desktop;
   store.getState().turnOutputRates.current = new TurnOutputRates();
-  const screen = await render(<TooltipProvider><div style={{ width: 360, height: 450 }}>
+  await using screen = await render(<TooltipProvider><div style={{ width: 360, height: 450 }}>
     {platform === "web" ? <WebTimeline connected store={web} {...actions} /> : <DesktopTimeline connected store={desktop} {...actions} />}
     <div data-test-queue>待发送的引导消息</div>
     <section data-test-questions>待回答的问题</section>
@@ -100,7 +100,7 @@ it.each(["web", "desktop"])("%s 在窄屏任务整个运行过程中显示速率
 
 for (const [platform, Timer] of [["web", WebTimer], ["desktop", DesktopTimer]] as const) {
   it(`${platform} 执行过程标题只显示耗时`, async () => {
-    const screen = await render(<Timer status="running" startedAt={null} completedAt={null} />);
+    await using screen = await render(<Timer status="running" startedAt={null} completedAt={null} />);
     const timer = screen.container.querySelector<HTMLElement>("[data-turn-processing-time]");
     expect(timer?.textContent).not.toContain("t/s");
     expect(timer?.querySelector("time")).toBeNull();
@@ -109,7 +109,7 @@ for (const [platform, Timer] of [["web", WebTimer], ["desktop", DesktopTimer]] a
   it(`${platform} 显示持续计时和完成耗时，不把折叠动作当作标题`, async () => {
     await Promise.all([webLanguage("zh-CN"), nativeLanguage("zh-CN")]);
     const start = new Date(Date.now() - 3000).toISOString();
-    const screen = await render(<Timer status="running" startedAt={start} completedAt={null} onToggle={() => undefined} />);
+    await using screen = await render(<Timer status="running" startedAt={start} completedAt={null} onToggle={() => undefined} />);
     const timer = screen.container.querySelector<HTMLElement>("[data-turn-processing-time]")!;
     const first = timer.querySelector("time")!.textContent;
     await expect.poll(() => timer.querySelector("time")!.textContent).not.toBe(first);
@@ -124,7 +124,7 @@ for (const [platform, Timer] of [["web", WebTimer], ["desktop", DesktopTimer]] a
     await screen.unmount();
   });
   it.each([360, 1280])(`${platform} 计时栏在 %ipx 宽度下垂直居中`, async (width) => {
-    const screen = await render(
+    await using screen = await render(
       <div style={{ width }}>
         <Timer status="completed" startedAt="2026-11-06T00:00:00Z"
           completedAt="2026-11-06T00:03:58Z" onToggle={() => undefined} />
@@ -168,7 +168,7 @@ it.each(["web", "desktop"])("%s 将晚到的 ACP 推理摘要折叠到已完成�
   const desktop = createDesktopStore(identity, response);
   const store = platform === "web" ? web : desktop;
   const actions = { onOpenFileDiff: () => {}, onOpenSourceFile: () => {}, onReviewFileChanges: () => {}, onResolvePendingRequest: async () => {} };
-  const screen = await render(<TooltipProvider><div style={{ width: 390, height: 600 }}>
+  await using screen = await render(<TooltipProvider><div style={{ width: 390, height: 600 }}>
     {platform === "web" ? <WebTimeline connected store={web} {...actions} /> : <DesktopTimeline connected store={desktop} {...actions} />}
   </div></TooltipProvider>);
   const envelope = {

@@ -7,7 +7,7 @@ import type { AcpAgentProfile, AgentEngine, AgentTask } from "@codexly/protocol"
 import { upsertSidebarTaskCatalog } from "@codexly/ui/core/sidebar-task-catalog-cache";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { userEvent } from "vitest/browser";
 import "../../../shared/styles/globals.css";
 
@@ -51,7 +51,7 @@ describe("共享侧栏任务时间线", () => {
         <SelectedEnginesContext value={engines}><Timeline /></SelectedEnginesContext>
       </QueryClientProvider>
     );
-    const screen = await render(view([engine, "codex"]));
+    await using screen = await render(view([engine, "codex"]));
     const filter = screen.getByRole("button", { name: /按 Agent 筛选/u });
     const link = screen.getByRole("link", { name: task.title });
     const earlier = screen.getByRole("button", { name: /更早/u });
@@ -92,7 +92,7 @@ describe("共享侧栏任务时间线", () => {
       id: `${day}-${index}`, projectId: "a", title: `任务 ${day}-${index}`, pinned: false,
       updatedAt: new Date(new Date(now.getFullYear(), now.getMonth(), now.getDate() - day, 12).getTime() - index * 1000).toISOString(),
     })));
-    const screen = await render(<QueryClientProvider client={client}><div style={{ width: 280, height: 160, display: "flex", flexDirection: "column" }}>
+    await using screen = await render(<QueryClientProvider client={client}><div style={{ width: 280, height: 160, display: "flex", flexDirection: "column" }}>
       <SidebarTaskTimeline labels={labels} queries={[{ queryKey: ["sticky-test"], queryFn: async () => tasks }]}
         renderTask={task => <a className="block h-8" href={`#${task.id}`}>{task.title}</a>} />
     </div></QueryClientProvider>);
@@ -125,7 +125,7 @@ describe("共享侧栏任务时间线", () => {
     const oldTask = { ...todayTask, id: "old", title: "较早任务", updatedAt: "2020-01-01T00:00:00Z" };
     const full = vi.fn().mockResolvedValue([todayTask, oldTask]);
     const recent = vi.fn().mockResolvedValue({ tasks: [todayTask], hasEarlier: true, earlierCount: null });
-    const screen = await render(<QueryClientProvider client={client}><div style={{ height: 320, display: "flex", flexDirection: "column" }}>
+    await using screen = await render(<QueryClientProvider client={client}><div style={{ height: 320, display: "flex", flexDirection: "column" }}>
       <SidebarTaskTimeline labels={labels} queries={[{ queryKey: ["projects", "a", "tasks", "search-source"], queryFn: full, recentQueryFn: recent }]}
         renderTask={task => <a href={`#${task.id}`}>{task.title}</a>} />
     </div></QueryClientProvider>);
@@ -158,7 +158,7 @@ describe("共享侧栏任务时间线", () => {
     const recentA = task("近期 A", "a"), recentB = task("近期 B", "b");
     const oldA = task("历史 A", "a", "2020-01-01T00:00:00Z"), oldB = task("历史 B", "b", "2020-01-01T00:00:00Z");
     const loadB = vi.fn().mockRejectedValueOnce(Error("offline")).mockResolvedValue([recentB, oldB]);
-    const screen = await render(<QueryClientProvider client={client}><SidebarTaskTimeline labels={labels}
+    await using screen = await render(<QueryClientProvider client={client}><SidebarTaskTimeline labels={labels}
       queries={[
         { queryKey: ["projects", "a", "tasks", "search-source"], queryFn: async () => [recentA, oldA], recentQueryFn: async () => ({ tasks: [recentA], hasEarlier: true, earlierCount: null }) },
         { queryKey: ["projects", "b", "tasks", "search-source"], queryFn: loadB, recentQueryFn: async () => ({ tasks: [recentB], hasEarlier: true, earlierCount: null }) },
@@ -191,7 +191,7 @@ describe("共享侧栏任务时间线", () => {
       <SidebarTaskTimeline key={key} storage={storage} labels={labels} queries={queries}
         renderTask={task => <a className="block h-8" href={`#${task.id}`}>{task.title}</a>} />
     </div></QueryClientProvider>;
-    const screen = await render(view("first"));
+    await using screen = await render(view("first"));
     const today = screen.getByRole("button", { name: "今天 1", exact: true });
     await expect.element(today).toHaveAttribute("aria-expanded", "true");
     const button = today.element();
@@ -222,7 +222,7 @@ describe("共享侧栏任务时间线", () => {
     // 此用例验证同一分组的虚拟化和折叠，正午锚点保证倒序 2000 秒不会跨入昨天。
     const taskTime = new Date(2026, 9, 31, 12).getTime();
     const tasks = Array.from({ length: 2_000 }, (_, index) => ({ id: String(index), projectId: "a", title: `任务 ${index}`, pinned: false, updatedAt: new Date(taskTime - index * 1000).toISOString() }));
-    const screen = await render(<QueryClientProvider client={client}><div style={{ height: 320, display: "flex", flexDirection: "column" }}>
+    await using screen = await render(<QueryClientProvider client={client}><div style={{ height: 320, display: "flex", flexDirection: "column" }}>
       <SidebarTaskTimeline labels={labels} queries={[{ queryKey: ["timeline-test"], queryFn: async () => tasks }]}
         renderTask={task => <a className="block h-8" href={`#task-${task.id}`}>{task.title}</a>} />
     </div></QueryClientProvider>);
@@ -255,7 +255,7 @@ describe("共享侧栏任务时间线", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const recovered = { id: "b", projectId: "b", title: "恢复任务", pinned: false, updatedAt: new Date().toISOString() };
     const load = vi.fn().mockRejectedValueOnce(Error("offline")).mockResolvedValue([recovered]);
-    const screen = await render(<QueryClientProvider client={client}>
+    await using screen = await render(<QueryClientProvider client={client}>
       <SidebarTaskTimeline labels={labels} queries={[
         { queryKey: ["ok"], queryFn: async () => [{ id: "a", projectId: "a", title: "成功任务", pinned: false, updatedAt: new Date().toISOString() }] },
         { queryKey: ["failed"], queryFn: load },

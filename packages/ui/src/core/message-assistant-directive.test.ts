@@ -16,8 +16,8 @@ describe("后续建议按钮", () => {
       directive: { kind: "followup", prompt: '为报告添加 "Q3" 图表' },
       children: "添加图表",
       label: "填入输入框",
-    }) as ReactElement<ComponentProps<typeof Button>>;
-    element.props.onClick?.(
+    }) as ReactElement<{ children: ReactElement<ComponentProps<typeof Button>> }>;
+    element.props.children.props.onClick?.(
       {} as Parameters<NonNullable<ComponentProps<typeof Button>["onClick"]>>[0],
     );
     expect(selectFollowup).toHaveBeenCalledExactlyOnceWith('为报告添加 "Q3" 图表');

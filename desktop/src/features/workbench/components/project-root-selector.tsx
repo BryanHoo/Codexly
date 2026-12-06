@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import type { ProjectRoot } from "@/protocol/index.js";
 import { FolderKanban } from "lucide-react";
@@ -31,15 +32,17 @@ export function ProjectRootSelector({
 
   return (
     <Select onValueChange={onChange} value={value}>
-      <SelectTrigger
-        aria-label={t("shell.selectProjectRoot")}
-        className="min-w-0 max-w-28 shrink border-0 bg-transparent shadow-none hover:bg-control-hover sm:max-w-40"
-        size="toolbar"
-        title={formatDisplayPath(selectedRoot.path)}
-      >
-        <FolderKanban aria-hidden="true" />
-        <SelectValue>{rootName(selectedRoot.path)}</SelectValue>
-      </SelectTrigger>
+      <TooltipLabel tip={formatDisplayPath(selectedRoot.path)}>
+        <SelectTrigger
+          aria-description={formatDisplayPath(selectedRoot.path)}
+          aria-label={t("shell.selectProjectRoot")}
+          className="min-w-0 max-w-28 shrink border-0 bg-transparent shadow-none hover:bg-control-hover sm:max-w-40"
+          size="toolbar"
+        >
+          <FolderKanban aria-hidden="true" />
+          <SelectValue>{rootName(selectedRoot.path)}</SelectValue>
+        </SelectTrigger>
+      </TooltipLabel>
       <SelectContent position="popper">
         {roots.map((root, index) => (
           <SelectItem key={root.id} textValue={formatDisplayPath(root.path)} value={root.id}>

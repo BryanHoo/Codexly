@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { PdfPreview } from "@codexly/ui/core/pdf-preview";
 import { i18n } from "../../../i18n/i18n.js";
@@ -20,7 +20,7 @@ afterEach(() => {
 it("聊天 PDF 仅在点击后挂载原生预览，关闭后释放 iframe", async () => {
   Object.defineProperty(navigator, "pdfViewerEnabled", { configurable: true, value: true });
   await i18n.changeLanguage("zh-CN");
-  const screen = await render(
+  await using screen = await render(
     <MessageFileAttachment
       attachment={{
         id: "/tmp/report.pdf",
@@ -51,7 +51,7 @@ it("PDF 文件预览保留任务目录，避免调用源码和图片读取", asy
     openProject: vi.fn(),
   } as unknown as NativeSourceFileClient;
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  await render(
+  await using _rendered1 = await render(
     <QueryClientProvider client={cache}>
       <TooltipProvider>
         <ProjectSourcePanel
@@ -78,7 +78,7 @@ it("PDF 文件预览保留任务目录，避免调用源码和图片读取", asy
 it("不支持内嵌 PDF 时保留明确提示和打开动作", async () => {
   Object.defineProperty(navigator, "pdfViewerEnabled", { configurable: true, value: false });
   const onOpen = vi.fn();
-  const screen = await render(
+  await using screen = await render(
     <PdfPreview name="报告.pdf" src={src} labels={labels} onOpen={onOpen} />,
   );
   await expect.element(screen.getByRole("status")).toHaveTextContent(labels.unavailable);

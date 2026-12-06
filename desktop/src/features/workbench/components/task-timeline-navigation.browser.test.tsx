@@ -4,7 +4,7 @@ import "../../../shared/styles/workbench.css";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { MessageAction } from "../../../shared/components/agent/message.js";
@@ -64,7 +64,7 @@ describe.each([
           </TooltipProvider>
         );
       }
-      const screen = await render(<Harness />);
+      await using screen = await render(<Harness />);
       const anchor = screen.getByRole("navigation").getByRole("button").first();
       await expect.element(anchor).toBeVisible();
       const copy = screen.getByRole("button", { name: "复制消息" });
@@ -116,7 +116,7 @@ describe.each([
           </TooltipProvider>
         );
       }
-      const screen = await render(<Harness />);
+      await using screen = await render(<Harness />);
       expect(getItems).not.toHaveBeenCalled();
       conversationDisplayPreferences.set("navigation", true);
       await expect.element(screen.getByRole("navigation")).toBeVisible();
@@ -172,7 +172,7 @@ describe.each([
           </div>
         );
       }
-      const screen = await render(<Harness />);
+      await using screen = await render(<Harness />);
       await expect.element(screen.getByTestId("current-anchor")).toHaveTextContent("anchor-5");
       // 等待 WebKit 的首次尺寸通知完成，再隔离增量正文的测量成本。
       await new Promise<void>((resolve) =>
@@ -233,7 +233,7 @@ it("正文尺寸变化与锚点增删后仍按当前布局定位", async () => {
       </div>
     );
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   await expect.element(screen.getByTestId("current-anchor")).toHaveTextContent("dynamic-5");
   viewport!.scrollTop = 200;
   await expect.element(screen.getByTestId("current-anchor")).toHaveTextContent("dynamic-15");

@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import * as Popover from "radix-ui/popover";
 import { LayoutTemplate, Scan } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -204,32 +205,35 @@ export function SplitLayoutMenu({ labels }: Readonly<{ labels: LayoutMenuLabels 
                 </div>
                 <div className="grid grid-cols-3 gap-1 pb-1">
                   {presets.map((preset) => (
-                    <Button
+                    <TooltipLabel
                       key={preset}
-                      role="menuitem"
-                      variant="ghost"
-                      size="embedded"
-                      type="button"
-                      aria-label={`${labels[count === 2 ? "twoPanes" : count === 3 ? "threePanes" : "fourPanes"]} · ${labels[preset]}`}
-                      className="rounded-control flex-col gap-1 px-1 py-2 text-label hover:text-brand focus-visible:bg-control-hover focus-visible:text-brand"
-                      title={preset === "auto" ? labels.autoHint : undefined}
-                      onClick={() => {
-                        selected.current = true;
-                        clearTimer();
-                        // Portal 内菜单不属于中栏 DOM，必须由入口向上找到实际工作区并仅测量一次。
-                        const bounds = triggerRef.current
-                          ?.closest(".split-workspace")
-                          ?.getBoundingClientRect();
-                        actions.applyPreset(count, preset, {
-                          width: bounds?.width ?? 0,
-                          height: bounds?.height ?? 0,
-                        });
-                        setOpen(false);
-                      }}
+                      tip={preset === "auto" ? labels.autoHint : undefined}
                     >
-                      <LayoutPreview count={count} preset={preset} />
-                      <span>{labels[preset]}</span>
-                    </Button>
+                      <Button
+                        role="menuitem"
+                        variant="ghost"
+                        size="embedded"
+                        type="button"
+                        aria-label={`${labels[count === 2 ? "twoPanes" : count === 3 ? "threePanes" : "fourPanes"]} · ${labels[preset]}`}
+                        className="rounded-control flex-col gap-1 px-1 py-2 text-label hover:text-brand focus-visible:bg-control-hover focus-visible:text-brand"
+                        onClick={() => {
+                          selected.current = true;
+                          clearTimer();
+                          // Portal 内菜单不属于中栏 DOM，必须由入口向上找到实际工作区并仅测量一次。
+                          const bounds = triggerRef.current
+                            ?.closest(".split-workspace")
+                            ?.getBoundingClientRect();
+                          actions.applyPreset(count, preset, {
+                            width: bounds?.width ?? 0,
+                            height: bounds?.height ?? 0,
+                          });
+                          setOpen(false);
+                        }}
+                      >
+                        <LayoutPreview count={count} preset={preset} />
+                        <span>{labels[preset]}</span>
+                      </Button>
+                    </TooltipLabel>
                   ))}
                 </div>
               </div>

@@ -1,6 +1,6 @@
 import { Toaster } from "@codexly/ui/core/toaster";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import type { SavedPromptsRequest, SharedSavedPrompt } from "@codexly/protocol";
 import { SavedPromptsSettings } from "@codexly/ui/core/saved-prompts-settings";
 import { configureSavedPrompts } from "@codexly/ui/core/saved-prompts-store";
@@ -19,7 +19,7 @@ it("迁移失败保留本地副本，重试后共用远端数据并在重新聚�
     return prompts;
   });
   configureSavedPrompts(request);
-  const screen = await render(<Toaster><SavedPromptsSettings language="zh-CN" /></Toaster>);
+  await using screen = await render(<Toaster><SavedPromptsSettings language="zh-CN" /></Toaster>);
   await expect.element(screen.getByRole("alert")).toHaveTextContent("提示词同步失败");
   expect(localStorage.getItem(SAVED_PROMPTS_STORAGE_KEY)).not.toBeNull();
   await expect.element(screen.getByText("旧提示词", { exact: true })).toBeVisible();

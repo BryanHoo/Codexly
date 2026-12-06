@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { useState } from "react";
 import * as DesktopDrawer from "./drawer.js";
 import * as WebDrawer from "../../../../../apps/web/src/shared/components/core/drawer.js";
@@ -16,7 +16,7 @@ for (const [platform, components] of [["Web", WebDrawer], ["桌面", DesktopDraw
     for (const width of [375, 960]) {
       test(`${platform} ${direction} 抽屉 ${width}px：正文滚动、焦点圈定、关闭恢复`, async () => {
         await page.viewport(width, 700);
-        const screen = await render(<>
+        await using screen = await render(<>
           <Button>背景操作</Button>
           <Drawer swipeDirection={direction}>
             <DrawerTrigger render={<Button />}>打开抽屉</DrawerTrigger>
@@ -78,7 +78,7 @@ test("Drawer 中的 Dialog 只关闭顶层，提交锁可取消抽屉关闭", as
       </DrawerContent>
     </Drawer>;
   }
-  const screen = await render(<Harness />);
+  await using screen = await render(<Harness />);
   const trigger = screen.getByRole("button", { name: "打开详情" });
   await trigger.click();
   await userEvent.keyboard("{Escape}");
@@ -100,7 +100,7 @@ test("Drawer 的实际拖动通过原生 swipe 关闭并恢复入口焦点", asy
   const { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } = DesktopDrawer;
   const changed = vi.fn();
   await page.viewport(960, 700);
-  const screen = await render(<Drawer showSwipeHandle onOpenChange={(open, details) => changed(open, details.reason)}>
+  await using screen = await render(<Drawer showSwipeHandle onOpenChange={(open, details) => changed(open, details.reason)}>
     <DrawerTrigger render={<Button />}>打开可滑动抽屉</DrawerTrigger>
     <DrawerContent closeLabel="关闭滑动抽屉" aria-describedby={undefined}>
       <DrawerHeader data-testid="swipe-header"><DrawerTitle>滑动详情</DrawerTitle></DrawerHeader>

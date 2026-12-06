@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import type { AgentEngine } from "@codexly/protocol";
 import { AgentEngineIcon } from "./agent-engine-icon.js";
 
@@ -14,16 +15,15 @@ export function SidebarTaskLabel({ engine, projectName, title }: SidebarTaskLabe
       <AgentEngineIcon engine={engine} />
       {/* 项目标签最多占 72px，窄栏按行宽收缩并直接裁切文字，悬停时可查看完整名称。 */}
       {projectName !== undefined && (
-        <span
-          className="sidebar-task-badge max-w-[min(72px,30%)] shrink-0 overflow-hidden text-clip whitespace-nowrap rounded px-1 text-caption font-normal text-subtle-foreground"
-          title={projectName}
-        >
-          {projectName}
-        </span>
+        <TooltipLabel tip={projectName}>
+          <span className="sidebar-task-badge max-w-[min(72px,30%)] shrink-0 overflow-hidden text-clip whitespace-nowrap rounded px-1 text-caption font-normal text-subtle-foreground">
+            {projectName}
+          </span>
+        </TooltipLabel>
       )}
-      <span className="min-w-0 flex-1 truncate" title={title}>
-        {title}
-      </span>
+      <TooltipLabel tip={title}>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+      </TooltipLabel>
     </span>
   );
 }

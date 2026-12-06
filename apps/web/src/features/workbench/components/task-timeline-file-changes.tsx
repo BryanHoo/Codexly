@@ -110,7 +110,7 @@ export function FileChangeButton({
           : operationLabel
       }
       removals={removals}
-      title={change.acp?.oldPath ? `${change.acp.oldPath} → ${change.path}` : change.path}
+      tooltip={change.acp?.oldPath ? `${change.acp.oldPath} → ${change.path}` : change.path}
     />
   );
   if (download === null || change.kind === "delete") return button;

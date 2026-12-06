@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { projectRemoveMutationOptions } from "../../projects/project-query-options.js";
 import { createSavedPromptStore } from "@codexly/frontend-core/saved-prompts";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { SavedPromptsSettings } from "@codexly/ui/core/saved-prompts-settings";
 import { savedPromptsStore } from "@codexly/ui/core/saved-prompts-store";
 import { SAVED_PROMPTS_STORAGE_KEY } from "@codexly/frontend-core/saved-prompts";
@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 
 it("通过管理页新增、查询、编辑并确认删除提示词", async () => {
-  const screen = await render(<SavedPromptsSettings language="zh-CN" />);
+  await using screen = await render(<SavedPromptsSettings language="zh-CN" />);
   await screen.getByRole("button", { name: "新建提示词", exact: true }).click();
   await expect.element(screen.getByRole("textbox", { name: "快捷词", exact: true })).not.toBeInTheDocument();
   await screen.getByRole("textbox", { name: "标题", exact: true }).fill("代码检查");
@@ -37,7 +37,7 @@ it("通过管理页新增、查询、编辑并确认删除提示词", async () =
 
 it("拒绝重复标题并在关闭未保存编辑时确认", async () => {
   savedPromptsStore.save({ name: "已有", content: "内容" });
-  const screen = await render(<SavedPromptsSettings language="zh-CN" />);
+  await using screen = await render(<SavedPromptsSettings language="zh-CN" />);
   await screen.getByRole("button", { name: "新建提示词", exact: true }).click();
   await screen.getByRole("textbox", { name: "标题", exact: true }).fill("已有");
   await screen.getByRole("textbox", { name: "提示词内容", exact: true }).fill("未保存内容");
@@ -54,7 +54,7 @@ it("按项目保存、筛选并调整提示词范围，默认仍为全局", asyn
   await page.viewport(390, 844);
   savedPromptsStore.save({ name: "全局检查", content: "全局正文" });
   const projects = [{ id: "a", name: "项目 A" }, { id: "b", name: "项目 B" }];
-  const screen = await render(<SavedPromptsSettings language="zh-CN" projects={projects} />);
+  await using screen = await render(<SavedPromptsSettings language="zh-CN" projects={projects} />);
   await screen.getByRole("button", { name: "新建提示词", exact: true }).click();
   await expect.element(screen.getByRole("combobox", { name: "可用范围" })).toHaveTextContent("全局");
   await screen.getByRole("textbox", { name: "标题", exact: true }).fill("项目检查");
@@ -104,7 +104,7 @@ it("桌面端删除项目失败时保留提示词，成功后持久化清理该�
 
 it("项目列表失效时保留原范围并阻止误存为全局", async () => {
   savedPromptsStore.save({ name: "失效项目", content: "正文", projectId: "missing" });
-  const screen = await render(<SavedPromptsSettings language="zh-CN" projectsUnavailable />);
+  await using screen = await render(<SavedPromptsSettings language="zh-CN" projectsUnavailable />);
   await screen.getByRole("button", { name: "编辑失效项目" }).click();
   await expect.element(screen.getByRole("combobox", { name: "可用范围" })).toHaveTextContent("项目不可用");
   await screen.getByRole("button", { name: "保存", exact: true }).click();

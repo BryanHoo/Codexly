@@ -22,7 +22,12 @@ import {
 } from "react";
 
 import { Button } from "../../shared/components/core/button.js";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/components/core/tooltip.js";
+import {
+  TooltipLabel,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../../shared/components/core/tooltip.js";
 import { useTranslation } from "../../i18n/i18n.js";
 import type { AgentFileChange } from "./file-change.js";
 import { getFileName } from "./file-change.js";
@@ -150,19 +155,16 @@ export function FileReviewWorkspace({
       <header className="flex min-h-toolbar min-w-0 items-center gap-2 px-3 shadow-toolbar sm:px-4">
         <FileCode2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <h2
-            className="truncate text-body-small font-semibold"
-            id={titleId}
-            title={formatDisplayPath(change.path)}
-          >
-            {fileName}
-          </h2>
-          <p
-            className="truncate text-caption text-muted-foreground"
-            title={formatDisplayPath(change.path)}
-          >
-            {formatDisplayPath(change.path)}
-          </p>
+          <TooltipLabel tip={formatDisplayPath(change.path)}>
+            <h2 className="truncate text-body-small font-semibold" id={titleId}>
+              {fileName}
+            </h2>
+          </TooltipLabel>
+          <TooltipLabel tip={formatDisplayPath(change.path)}>
+            <p className="truncate text-caption text-muted-foreground">
+              {formatDisplayPath(change.path)}
+            </p>
+          </TooltipLabel>
         </div>
         <span className="shrink-0 text-label text-muted-foreground">
           {currentIndex + 1} / {changes.length}

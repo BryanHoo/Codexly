@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { GitCommitSummary } from "@codexly/ui/core/git-history-commit-summary";
 import type { ProjectGitCommit, ProjectGitHistoryPage } from "@codexly/protocol";
@@ -300,14 +301,13 @@ export function GitHistoryList({
   return (
     <div className={cn("flex h-full min-h-0 flex-col", !active && "hidden")} hidden={!active}>
       <div className="shrink-0 px-4 py-2">
-        <p
-          className="truncate text-caption text-muted-foreground"
-          title={displayBranch ?? undefined}
-        >
-          {displayBranch === null
-            ? i18n.t("gitHistory.branchLoading", { ns: "conversation" })
-            : i18n.t("gitHistory.branch", { branch: displayBranch, ns: "conversation" })}
-        </p>
+        <TooltipLabel tip={displayBranch ?? undefined}>
+          <p className="truncate text-caption text-muted-foreground">
+            {displayBranch === null
+              ? i18n.t("gitHistory.branchLoading", { ns: "conversation" })
+              : i18n.t("gitHistory.branch", { branch: displayBranch, ns: "conversation" })}
+          </p>
+        </TooltipLabel>
       </div>
       <div className="min-h-0 flex-1">{content}</div>
     </div>

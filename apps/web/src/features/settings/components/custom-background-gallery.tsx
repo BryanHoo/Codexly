@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { toast } from "@codexly/ui/core/notifications";
 import { Check, Maximize2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
@@ -52,7 +53,9 @@ function CustomWallpaperTile({
         ) : null}
       </button>
       <div className="wallpaper-tile-footer">
-        <p title={image.name}>{image.name}</p>
+        <TooltipLabel tip={image.name}>
+          <p>{image.name}</p>
+        </TooltipLabel>
         <div className="flex shrink-0">
           <WallpaperAction label={t("wallpaper.view", { name: image.name })} onClick={onPreview}>
             <Maximize2 aria-hidden="true" />

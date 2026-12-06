@@ -1,7 +1,7 @@
 import type { AgentModel, AgentTaskSettings } from "@/protocol/index.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
 import { ComposerDraftProvider } from "../composer-draft-context.js";
@@ -61,7 +61,7 @@ test("restores thread model and effort into the next submission, preserving manu
   const view = (currentRuntime: TaskRuntimeView) => <QueryClientProvider client={queryClient}>
     <ComposerDraftProvider><Harness currentRuntime={currentRuntime} onSend={onSend} /></ComposerDraftProvider>
   </QueryClientProvider>;
-  const screen = await render(view(runtime("thread-model", "high")));
+  await using screen = await render(view(runtime("thread-model", "high")));
   await expect.element(screen.getByText("thread-model:high", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "发送" }).click();
   expect(onSend).toHaveBeenLastCalledWith({ ...settings, model: "thread-model", reasoningEffort: "high" });
@@ -80,7 +80,7 @@ test.each([
   ["thread-model", "unsupported", "thread-model:medium"],
   ["unavailable-model", "high", "default-model:high"],
 ] as const)("validates restored model availability and effort (%s, %s)", async (model, effort, expected) => {
-  const screen = await render(<QueryClientProvider client={new QueryClient()}>
+  await using screen = await render(<QueryClientProvider client={new QueryClient()}>
     <ComposerDraftProvider><Harness currentRuntime={runtime(model, effort)} onSend={vi.fn()} /></ComposerDraftProvider>
   </QueryClientProvider>);
   await expect.element(screen.getByText(expected, { exact: true })).toBeVisible();

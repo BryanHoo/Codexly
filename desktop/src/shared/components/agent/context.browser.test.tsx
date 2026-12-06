@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { Context, ContextTrigger } from "./context.js";
 import "../../styles/globals.css";
 
 it("上下文用量支持再次点击关闭，并保留外部点击关闭行为", async () => {
-  const screen = await render(<>
+  await using screen = await render(<>
     <Context maxTokens={1000} usedTokens={130}>
       <ContextTrigger data-testid="usage" />
     </Context>

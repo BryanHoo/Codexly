@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 
 import { ComposerAttachments as WebAttachments } from "../../../apps/web/src/features/workbench/components/workbench-composer-toolbar.js";
 import { changeAppLanguage as changeWebLanguage } from "../../../apps/web/src/i18n/i18n.js";
@@ -20,7 +20,7 @@ it.each([
     await Promise.all([changeWebLanguage("zh-CN"), changeDesktopLanguage("zh-CN")]);
     await page.viewport(width, 800);
     const submit = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <PromptInput fileAccept="" imageAccept=".png" multiple onSubmit={submit}>
           <Attachments projectId="project-1" />

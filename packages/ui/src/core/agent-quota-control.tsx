@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Gauge } from "lucide-react";
 import { canShowAcpQuota } from "@codexly/frontend-core/acp-config-visibility";
@@ -157,9 +158,11 @@ export function AgentQuotaControl({
   const control = (
     <Popover.Root key={engine}>
       <Popover.Trigger asChild>
-        <Button type="button" size="icon-toolbar" variant="ghost" aria-label={title} title={title}>
-          <Gauge className="size-4.5" aria-hidden="true" />
-        </Button>
+        <TooltipLabel tip={title}>
+          <Button type="button" size="icon-toolbar" variant="ghost" aria-label={title}>
+            <Gauge className="size-4.5" aria-hidden="true" />
+          </Button>
+        </TooltipLabel>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

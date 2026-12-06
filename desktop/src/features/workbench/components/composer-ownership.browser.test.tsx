@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRef } from "react";
 import { expect, test, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { ComposerDraftProvider } from "../composer-draft-context.js";
 import { ProjectDraftProvider } from "../project-draft-context.js";
 import { WorkbenchComposer, type WorkbenchComposerHandle, type WorkbenchComposerProps } from "./workbench-composer.js";
@@ -54,7 +54,7 @@ test.each([640, 960].flatMap((width) => [false, true].flatMap((multiple) =>
   const queryClient = new QueryClient();
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
   try {
-    const screen = await render(<QueryClientProvider client={queryClient}>
+    await using screen = await render(<QueryClientProvider client={queryClient}>
       <TooltipProvider><ProjectDraftProvider><ComposerDraftProvider>
         <SplitPaneContext value={{ pane: { projectId: "temporary", taskId: "task-a" }, active: true,
           multiple, sidebarOpen: false, toggleSidebar: () => undefined }}>
@@ -112,7 +112,7 @@ test.each([390, 1280, 1920])("locks the whole composer while preserving the draf
       runtime={{ connectionState: "connected", error: null, writeAccess } as TaskRuntimeView} />
     </ComposerDraftProvider></ProjectDraftProvider></TooltipProvider>
   </QueryClientProvider>;
-  const screen = await render(view("checking"));
+  await using screen = await render(view("checking"));
   await expect.element(screen.getByRole("textbox")).toBeInTheDocument();
   const coldEditor = screen.getByRole("textbox").element() as HTMLTextAreaElement;
   expect(coldEditor.disabled).toBe(false);
@@ -160,7 +160,7 @@ test.each([390, 1280, 1920])("locks the whole composer while preserving the draf
 test("preserves immediate text selection after choosing a skill", async () => {
   await i18n.changeLanguage("zh-CN");
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
-  const screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
+  await using screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
     <ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props}
       capabilities={{ provider: "codex", feedback: { upload: false },
         goals: { clear: false, read: false, update: false }, skills: { list: true, use: true },
@@ -185,7 +185,7 @@ test.each([["keyboard", "/"], ["pointer", "/"], ["keyboard", "#"], ["pointer", "
   const saved = savedPromptsStore.save({ name: "测试插入", content: "检查实现。\n补充测试。" });
   const submitted = vi.fn(async () => undefined);
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), submitted);
-  const screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
+  await using screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
     <div style={{ paddingTop: 300 }}><ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props} /></ComposerDraftProvider></ProjectDraftProvider></div>
   </TooltipProvider></QueryClientProvider>);
   try {
@@ -215,7 +215,7 @@ test("bounds the default slash menu and matches entries outside its initial subs
   await i18n.changeLanguage("zh-CN");
   const prompts = Array.from({ length: 30 }, (_, index) => savedPromptsStore.save({ name: `有界测试 ${index}`, content: "测试内容" }));
   const props = createComposerProps(createRef<WorkbenchComposerHandle>(), vi.fn(async () => undefined));
-  const screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
+  await using screen = await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>
     <div style={{ paddingTop: 420 }}><ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props} /></ComposerDraftProvider></ProjectDraftProvider></div>
   </TooltipProvider></QueryClientProvider>);
   try {
@@ -245,7 +245,7 @@ test("切换项目后使用各自提示词，临时会话恢复全局版本", as
   const view = (projectId: string) => <QueryClientProvider client={client}><TooltipProvider>
     <div style={{ paddingTop: 420 }}><ProjectDraftProvider><ComposerDraftProvider><WorkbenchComposer {...props} projectId={projectId} /></ComposerDraftProvider></ProjectDraftProvider></div>
   </TooltipProvider></QueryClientProvider>;
-  const screen = await render(view("scope-a"));
+  await using screen = await render(view("scope-a"));
   try {
     for (const [projectId, name, content] of [["scope-a", "范围检查", "A 内容"], ["scope-b", "范围检查", "B 内容"], ["temporary", "范围检查", "全局内容"]]) {
       await screen.rerender(view(projectId!));
@@ -273,7 +273,7 @@ test("keeps a long model name and actions inside a narrow desktop composer", asy
       </div>
     </ComposerDraftProvider></ProjectDraftProvider></TooltipProvider>
   </QueryClientProvider>;
-  const screen = await render(view(360));
+  await using screen = await render(view(360));
   const input = screen.getByRole("textbox").element() as HTMLTextAreaElement;
   const toolbar = input.closest("form")!.querySelector<HTMLElement>(".composer-toolbar")!;
   for (const width of [280, 360, 480, 640, 960]) {

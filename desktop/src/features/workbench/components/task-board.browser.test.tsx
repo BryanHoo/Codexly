@@ -1,7 +1,7 @@
 import type { AgentTask, Project } from "@/protocol/index.js";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/task-board.css";
@@ -130,7 +130,7 @@ describe("TaskBoard", () => {
     const onLoadMoreCompleted = vi.fn(async () => undefined);
     const onOpenDraft = vi.fn();
     const onOpenTask = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <div className="flex h-[360px]">
           <TaskBoardHarness
@@ -175,7 +175,7 @@ describe("TaskBoard", () => {
   it("完成任务加载失败时保留看板并在完成列提供重试", async () => {
     await i18n.changeLanguage("zh-CN");
     const onRetryCompleted = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <div className="flex h-[360px]">
           <TaskBoardHarness
@@ -203,7 +203,7 @@ describe("TaskBoard", () => {
       sessionId: "native-running-task",
     });
     const write = vi.mocked(copyText).mockResolvedValue();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <div className="flex h-[360px] w-[1280px]">
           <TaskBoardHarness
@@ -243,7 +243,7 @@ describe("TaskBoard", () => {
 
   it("突出显示未查看的新完成任务并保持旧完成任务为普通样式", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <div className="flex h-[360px] w-[1280px]" style={{ colorScheme: "light" }}>
           <TaskBoardHarness
@@ -277,7 +277,7 @@ describe("TaskBoard", () => {
 
   it("以留白分隔灰色任务池并仅在列头使用状态底色", async () => {
     await i18n.changeLanguage("zh-CN");
-    await render(
+    await using _rendered1 = await render(
       <I18nextProvider i18n={i18n}>
         <div className="flex h-[720px] w-[1280px]" style={{ colorScheme: "light" }}>
           <TaskBoardHarness

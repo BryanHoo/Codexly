@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
 import { TaskEventTarget } from "../../conversation/runtime/project-runtime-recovery.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -36,7 +36,7 @@ it("flushes a batched preamble before showing a command in the live timeline", a
     },
   });
   const target = new TaskEventTarget(store, async () => undefined, () => undefined);
-  const screen = await render(<StrictMode><TooltipProvider><div style={{height: 600, width: 800}}><TaskStoreTimeline connected store={store} onOpenFileDiff={() => undefined} onOpenSourceFile={() => undefined} onReviewFileChanges={() => undefined} onResolvePendingRequest={async () => undefined} /></div></TooltipProvider></StrictMode>);
+  await using screen = await render(<StrictMode><TooltipProvider><div style={{height: 600, width: 800}}><TaskStoreTimeline connected store={store} onOpenFileDiff={() => undefined} onOpenSourceFile={() => undefined} onReviewFileChanges={() => undefined} onResolvePendingRequest={async () => undefined} /></div></TooltipProvider></StrictMode>);
   const base = { version: 2 as const, provider: "codex", sessionId: "session", taskId: "task", turnId: "turn", timestamp: "2026-10-27T00:00:02Z" };
   try {
     // 先显示首字，再连续交付尾部、完成和命令事件，验证文字转为静态后仍能完整展示。
@@ -82,7 +82,7 @@ it("分屏保持挂载时，新消息首字仍触发快照同步且迟到快照�
   const detachRight = runtime.attachTaskStore(right, rightStore, async () => undefined);
   runtime.viewTask("project", "left-task");
   const actions = { onOpenFileDiff: () => undefined, onOpenSourceFile: () => undefined, onReviewFileChanges: () => undefined, onResolvePendingRequest: async () => undefined };
-  const screen = await render(<StrictMode><TooltipProvider><div style={{ display: "flex", height: 600, width: 1200 }}>
+  await using screen = await render(<StrictMode><TooltipProvider><div style={{ display: "flex", height: 600, width: 1200 }}>
     <section aria-label="左侧分屏" style={{ display: "flex", width: 600 }}><TaskStoreTimeline connected store={leftStore} {...actions} /></section>
     <section aria-label="右侧分屏" style={{ display: "flex", width: 600 }}><TaskStoreTimeline connected store={rightStore} {...actions} /></section>
   </div></TooltipProvider></StrictMode>);

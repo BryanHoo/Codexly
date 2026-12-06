@@ -20,7 +20,13 @@ import { useDocumentTabDrag } from "./use-document-tab-drag.js";
 import { DocumentTabMenuItems } from "./document-tab-menu.js";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./context-menu.js";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./dropdown-menu.js";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip.js";
+import {
+  TooltipLabel,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "./tooltip.js";
 
 const icons = {
   source: FileCode2,
@@ -48,13 +54,14 @@ function DirtyIndicator({
     () => false,
   );
   return dirty ? (
-    <span
-      className="size-1.5 shrink-0 rounded-full bg-current"
-      data-document-dirty=""
-      role="img"
-      aria-label={english ? "Unsaved changes" : "未保存更改"}
-      title={english ? "Unsaved changes" : "未保存更改"}
-    />
+    <TooltipLabel tip={english ? "Unsaved changes" : "未保存更改"}>
+      <span
+        className="size-1.5 shrink-0 rounded-full bg-current"
+        data-document-dirty=""
+        role="img"
+        aria-label={english ? "Unsaved changes" : "未保存更改"}
+      />
+    </TooltipLabel>
   ) : null;
 }
 
@@ -276,38 +283,42 @@ export function DocumentWorkspaceTabs<T extends WorkspaceDocument>({
                     }
                   }}
                 >
-                  <button
-                    type="button"
-                    role="tab"
-                    id={`${id}-tab-${String(index)}`}
-                    aria-controls={`${id}-${tabId === null ? "chat" : "document"}`}
-                    aria-selected={active}
-                    tabIndex={active ? 0 : -1}
-                    title={`${presentation?.detail ?? title}${pinned ? ` · ${copy.pinned}` : ""}`}
-                    onClick={() => {
-                      if (active) reveal();
-                      void workspace.select(tabId);
-                    }}
+                  <TooltipLabel
+                    tip={`${presentation?.detail ?? title}${pinned ? ` · ${copy.pinned}` : ""}`}
                   >
-                    <Icon aria-hidden="true" />
-                    <span>{title}</span>
-                    {tabId === null ? null : (
-                      <DirtyIndicator registry={workspace.editors} id={tabId} english={english} />
-                    )}
-                  </button>
-                  {tabId === null ? null : (
                     <button
                       type="button"
-                      className="document-workspace-tab-close"
-                      aria-label={`${pinned ? copy.unpin : copy.close} ${title}`}
-                      title={`${pinned ? copy.unpin : copy.close} ${title}`}
+                      role="tab"
+                      id={`${id}-tab-${String(index)}`}
+                      aria-controls={`${id}-${tabId === null ? "chat" : "document"}`}
+                      aria-selected={active}
+                      tabIndex={active ? 0 : -1}
                       onClick={() => {
-                        if (pinned) void workspace.pin(tabId, false);
-                        else close([tabId]);
+                        if (active) reveal();
+                        void workspace.select(tabId);
                       }}
                     >
-                      {pinned ? <Pin aria-hidden="true" /> : <X aria-hidden="true" />}
+                      <Icon aria-hidden="true" />
+                      <span>{title}</span>
+                      {tabId === null ? null : (
+                        <DirtyIndicator registry={workspace.editors} id={tabId} english={english} />
+                      )}
                     </button>
+                  </TooltipLabel>
+                  {tabId === null ? null : (
+                    <TooltipLabel tip={`${pinned ? copy.unpin : copy.close} ${title}`}>
+                      <button
+                        type="button"
+                        className="document-workspace-tab-close"
+                        aria-label={`${pinned ? copy.unpin : copy.close} ${title}`}
+                        onClick={() => {
+                          if (pinned) void workspace.pin(tabId, false);
+                          else close([tabId]);
+                        }}
+                      >
+                        {pinned ? <Pin aria-hidden="true" /> : <X aria-hidden="true" />}
+                      </button>
+                    </TooltipLabel>
                   )}
                 </div>
               );
@@ -359,9 +370,11 @@ export function DocumentWorkspaceTabs<T extends WorkspaceDocument>({
           ) : null}
           <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
             <DropdownMenuTrigger asChild>
-              <button type="button" aria-label={copy.more} title={copy.more}>
-                <MoreHorizontal aria-hidden="true" />
-              </button>
+              <TooltipLabel tip={copy.more}>
+                <button type="button" aria-label={copy.more}>
+                  <MoreHorizontal aria-hidden="true" />
+                </button>
+              </TooltipLabel>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {moreOpen ? (

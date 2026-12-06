@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import {
   DEFAULT_PRODUCT_NAME,
   type ProductNamePreference,
@@ -30,13 +31,11 @@ export function ProductStartup({
           src="/brand/codexly-mark.svg"
           width="40"
         />
-        <span
-          className="min-w-0 truncate text-xl font-semibold tracking-tight"
-          dir="auto"
-          title={name}
-        >
-          {name}
-        </span>
+        <TooltipLabel tip={name}>
+          <span className="min-w-0 truncate text-xl font-semibold tracking-tight" dir="auto">
+            {name}
+          </span>
+        </TooltipLabel>
       </div>
     </main>
   );
@@ -64,9 +63,11 @@ export function ProductBrand({ preference }: Readonly<{ preference: ProductNameP
             width="28"
           />
           {/* 长名称在侧栏内省略，完整名称仍可通过悬停和辅助技术读取。 */}
-          <span className="min-w-0 truncate text-body font-semibold" dir="auto" title={name}>
-            {name}
-          </span>
+          <TooltipLabel tip={name}>
+            <span className="min-w-0 truncate text-body font-semibold" dir="auto">
+              {name}
+            </span>
+          </TooltipLabel>
         </>
       )}
     </div>

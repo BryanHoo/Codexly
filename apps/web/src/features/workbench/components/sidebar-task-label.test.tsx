@@ -26,8 +26,8 @@ describe("SidebarTaskLabel", () => {
         </SelectedEnginesContext>,
       );
       expect(markup).toContain(`aria-label="${agentEngineName(engine)}"`);
-      expect(markup).toContain('title="项目名称"');
-      expect(markup).toContain('title="任务标题"');
+      expect(markup).toContain(">项目名称</span>");
+      expect(markup).toContain(">任务标题</span>");
     }
   });
 
@@ -40,7 +40,7 @@ describe("SidebarTaskLabel", () => {
     expect(markup).toContain('height="14"');
     expect(markup).toContain("size-3.5 shrink-0");
     expect(markup).toContain("gap-1.5");
-    expect(markup.indexOf("<svg")).toBeLessThan(markup.indexOf('title="任务标题"'));
+    expect(markup.indexOf("<svg")).toBeLessThan(markup.indexOf(">任务标题</span>"));
     expect(markup).toContain("min-w-0 flex-1 truncate");
     expect(markup).not.toContain("<img");
   });
@@ -49,8 +49,8 @@ describe("SidebarTaskLabel", () => {
     const markup = renderLabel(
       <SidebarTaskLabel engine="claude" projectName="项目名称" title="任务标题" />,
     );
-    expect(markup.indexOf("<svg")).toBeLessThan(markup.indexOf('title="项目名称"'));
-    expect(markup.indexOf('title="项目名称"')).toBeLessThan(markup.indexOf('title="任务标题"'));
+    expect(markup.indexOf("<svg")).toBeLessThan(markup.indexOf(">项目名称</span>"));
+    expect(markup.indexOf(">项目名称</span>")).toBeLessThan(markup.indexOf(">任务标题</span>"));
     expect(markup).toContain("max-w-[min(72px,30%)]");
   });
 

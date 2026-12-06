@@ -1,3 +1,4 @@
+import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { ImagePlus, ImageOff, LoaderCircle } from "lucide-react";
 import { useState } from "react";
@@ -45,7 +46,9 @@ export function CustomBackgroundPreview({
     <>
       <Thumbnail source={source} />
       <div className="background-summary-text">
-        <p title={image?.name}>{image?.name ?? t("wallpaper.addFavorite")}</p>
+        <TooltipLabel tip={image?.name}>
+          <p>{image?.name ?? t("wallpaper.addFavorite")}</p>
+        </TooltipLabel>
         <span>{t(image ? "wallpaper.customSelected" : "wallpaper.customFormats")}</span>
       </div>
     </>

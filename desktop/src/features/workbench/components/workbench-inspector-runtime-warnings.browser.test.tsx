@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -31,7 +31,7 @@ test("context lists runtime warnings and expands their details", async () => {
     },
   ]);
 
-  const screen = await render(<TooltipProvider><div style={{ height: 640, width: 360 }}>
+  await using screen = await render(<TooltipProvider><div style={{ height: 640, width: 360 }}>
     <WorkbenchInspector
       contextOnly projectName="Project" projectPath="/project" projectRootId="root"
       taskId="task" taskStore={store}

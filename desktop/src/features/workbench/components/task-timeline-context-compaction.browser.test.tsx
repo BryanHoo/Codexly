@@ -1,6 +1,6 @@
 import type { AgentItem, AgentTaskSnapshotResponse } from "@/protocol/index.js";
 import { expect, test } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
@@ -39,7 +39,7 @@ test.each([undefined, "running", "completed"] as const)(
         ...turn, status: "running", completedAt: null, items: [activity],
       })) },
     } : response);
-    const screen = await render(<TooltipProvider><div style={{ height: 600, width: 800 }}>
+    await using screen = await render(<TooltipProvider><div style={{ height: 600, width: 800 }}>
       <TaskStoreTimeline connected store={store}
         onOpenFileDiff={() => undefined} onOpenSourceFile={() => undefined}
         onReviewFileChanges={() => undefined} onResolvePendingRequest={() => Promise.resolve()} />
@@ -103,7 +103,7 @@ test("shows ACP notices and expands streamed compaction summaries in a narrow co
       onOpenFileDiff={() => undefined} onOpenSourceFile={() => undefined}
       onReviewFileChanges={() => undefined} onResolvePendingRequest={() => Promise.resolve()} />
   </div></TooltipProvider>;
-  const view = await render(timeline);
+  await using view = await render(timeline);
   const envelope = {
     version: 2 as const, provider: "codex", sessionId: checkpoint.sessionId,
     taskId: "task", timestamp: "2026-10-29T00:00:02Z",
@@ -161,7 +161,7 @@ test("shows ACP notices and expands streamed compaction summaries in a narrow co
   store.getState().applyEvents([warning, {
     ...warning, sequence: 7, payload: { ...warning.payload, message: "另一条 Agent 提示" },
   }]);
-  const restored = await render(timeline);
+  await using restored = await render(timeline);
   await expect.element(restored.getByText("另一条 Agent 提示", { exact: true })).toBeVisible();
   await expect.element(restored.getByText("Agent 提示", { exact: true })).not.toBeInTheDocument();
   resetAppStorageForTest();

@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { SettingsGroup } from "./settings-group.js";
 import { useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -318,17 +319,18 @@ function ConnectionStatus({
     .filter(Boolean)
     .join(" · ");
   return (
-    <span
-      role="status"
-      aria-label={chinese ? "连接状态" : "Connection status"}
-      data-connected={connected ? "true" : "false"}
-      title={details || undefined}
-      className={`settings-badge settings-status-badge shrink-0 whitespace-nowrap font-medium ${
-        connected ? "text-brand" : "text-muted-foreground"
-      }`}
-    >
-      <span aria-hidden="true" className="settings-status-dot" />
-      {label}
-    </span>
+    <TooltipLabel tip={details || undefined}>
+      <span
+        role="status"
+        aria-label={chinese ? "连接状态" : "Connection status"}
+        data-connected={connected ? "true" : "false"}
+        className={`settings-badge settings-status-badge shrink-0 whitespace-nowrap font-medium ${
+          connected ? "text-brand" : "text-muted-foreground"
+        }`}
+      >
+        <span aria-hidden="true" className="settings-status-dot" />
+        {label}
+      </span>
+    </TooltipLabel>
   );
 }

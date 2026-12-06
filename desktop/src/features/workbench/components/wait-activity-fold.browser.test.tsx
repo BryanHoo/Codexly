@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { createStore } from "zustand/vanilla";
 
 import { i18n } from "../../../i18n/i18n.js";
@@ -47,7 +47,7 @@ const platforms = [
 for (const platform of platforms) {
   test.each([320, 960])(`${platform.name}：%spx 下等待随命令折叠并可重新展开`, async (width) => {
     const { itemStoresByKey, element } = await platform.create();
-    const screen = await render(<div style={{ width }}>{element}</div>);
+    await using screen = await render(<div style={{ width }}>{element}</div>);
     const waits = screen.getByText("等待", { exact: true });
     await expect.element(waits.first()).toBeVisible();
     expect(screen.container.querySelectorAll("[data-operation-group]")).toHaveLength(1);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { CommitChangesPanel } from "./commit-changes-panel.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { i18n } from "../../../i18n/i18n.js";
@@ -32,7 +32,7 @@ function SelectionWorkspace() {
 
 it("打开默认全选，刷新保留取消，重新打开恢复全选和草稿且没有审查提示", async () => {
   await i18n.changeLanguage("zh-CN");
-  const screen = await render(<SelectionWorkspace />);
+  await using screen = await render(<SelectionWorkspace />);
   const staged = screen.getByRole("checkbox", { name: "变更: a.ts", exact: true });
   const unstaged = screen.getByRole("checkbox", { name: "变更: b.ts", exact: true });
   const message = screen.getByRole("textbox", { name: "提交信息", exact: true });

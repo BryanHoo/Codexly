@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
@@ -85,7 +85,7 @@ for (const platform of platforms) {
       )!;
       // read 是历史助手正文与文件变更聚合的实际入口；计数直接约束重复工作，而非仅比较 DOM。
       const readHistory = vi.spyOn(historyItemStore, "read");
-      const screen = await render(
+      await using screen = await render(
         <StrictMode>
           <TooltipProvider>
             <div style={{ height: 600, width: 800 }}>{element}</div>

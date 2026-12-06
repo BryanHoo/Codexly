@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../../shared/styles/globals.css";
 import "../../../shared/styles/workbench.css";
@@ -39,7 +39,7 @@ describe("project draft controls", () => {
     await i18n.changeLanguage("zh-CN");
     const onDelete = vi.fn();
     const onRestore = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <ProjectDraftList
@@ -89,7 +89,7 @@ describe("project draft controls", () => {
   it("asks before replacing non-empty composer input", async () => {
     await i18n.changeLanguage("zh-CN");
     const onRestore = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <ProjectDraftList
@@ -120,7 +120,7 @@ describe("project draft controls", () => {
   it("exposes an explicit save action", async () => {
     await i18n.changeLanguage("zh-CN");
     const onSave = vi.fn();
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <ComposerDraftSaveButton disabled={false} editing={true} onSave={onSave} />
@@ -136,7 +136,7 @@ describe("project draft controls", () => {
 
   it("labels a new saved item as a todo", async () => {
     await i18n.changeLanguage("zh-CN");
-    const screen = await render(
+    await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TooltipProvider>
           <ComposerDraftSaveButton disabled={false} editing={false} onSave={vi.fn()} />

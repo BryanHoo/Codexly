@@ -1,6 +1,6 @@
 import { acpSubagentItemPrefix, type AgentItem } from "@codexly/protocol";
 import { expect, it } from "vitest";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { TaskSnapshotTimeline as WebTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline.js";
 import { TaskSnapshotTimeline as DesktopTimeline } from "../../src/features/workbench/components/task-timeline.js";
 import "../../src/shared/styles/globals.css";
@@ -52,7 +52,7 @@ const snapshot = {
 it.each([["Web", WebTimeline], ["桌面", DesktopTimeline]] as const)(
   "%s 主时间线仅展示根会话",
   async (_platform, Timeline) => {
-    const screen = await render(
+    await using screen = await render(
       <div style={{ height: 540 }}>
         <Timeline snapshot={snapshot} />
       </div>,

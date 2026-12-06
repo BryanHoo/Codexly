@@ -2,7 +2,7 @@ import "../../../shared/styles/globals.css";
 import { describe, expect, it, vi } from "vitest";
 import { Activity, useState } from "react";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "../../../../tests/browser/render-component.js";
 import { SidebarIconLink } from "@codexly/ui/core/sidebar-icon-link";
 import { SidebarFooter } from "@codexly/ui/core/sidebar-footer";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -15,7 +15,7 @@ const labels = {
 describe("独立底栏入口", () => {
   it("设置、帮助、版本、更新独立点击，底栏空白无操作", async () => {
     const onSettings = vi.fn(), onAbout = vi.fn(), onUpdate = vi.fn();
-    const screen = await render(<TooltipProvider><SidebarFooter labels={labels} version="1.0.0" updateAvailable
+    await using screen = await render(<TooltipProvider><SidebarFooter labels={labels} version="1.0.0" updateAvailable
       onSettings={onSettings} onAbout={onAbout} onUpdate={onUpdate} /></TooltipProvider>);
     await screen.getByTestId("sidebar-footer-spacer").click();
     expect(onSettings).not.toHaveBeenCalled();
@@ -48,7 +48,7 @@ it.each([360, 1280])("%ipx 工作台进入设置时帮助随 Activity 隐藏，�
       </Activity>
     </TooltipProvider>;
   }
-  const screen = await render(<Shell />);
+  await using screen = await render(<Shell />);
   expect(screen.getByRole("button", { name: /通知/ }).query()).toBeNull();
   await screen.getByRole("button", { name: "帮助", exact: true }).click();
   // 模拟设置快捷键等不经过底栏外部点击的入口，确保隐藏本身能覆盖 Portal。
@@ -72,7 +72,7 @@ it.each([360, 1280])("%ipx 工作台进入设置时帮助随 Activity 隐藏，�
 
 it.each([320, 1280])("%ipx 底栏入口在设置右侧排列且没有通知按钮", async (width) => {
   await page.viewport(width, 800);
-  const screen = await render(<TooltipProvider><div style={{ width: 280 }}><SidebarFooter labels={labels} version="1.0.0" onSettings={vi.fn()} onAbout={vi.fn()}>
+  await using screen = await render(<TooltipProvider><div style={{ width: 280 }}><SidebarFooter labels={labels} version="1.0.0" onSettings={vi.fn()} onAbout={vi.fn()}>
     <SidebarIconLink label="定时任务"><a href="#scheduled">定</a></SidebarIconLink>
   </SidebarFooter></div></TooltipProvider>);
   const settings = screen.getByRole("button", { name: "设置", exact: true }).element().getBoundingClientRect();

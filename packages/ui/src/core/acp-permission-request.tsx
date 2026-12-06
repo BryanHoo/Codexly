@@ -1,3 +1,4 @@
+import { TooltipLabel } from "./tooltip.js";
 import { acpSubagentItemPrefix, type PendingRequest } from "@codexly/protocol";
 import { FileText } from "lucide-react";
 import { useEffect, useMemo, useState, type ComponentType } from "react";
@@ -133,12 +134,11 @@ export function AcpPermissionRequest({
     >
       <ConfirmationTitle>{planReview?.title ?? labels.title}</ConfirmationTitle>
       {request.acpSubagent ? (
-        <p
-          className="break-words px-3 text-label text-muted-foreground"
-          title={request.acpSubagent.sessionId}
-        >
-          {request.acpSubagent.title ?? request.acpSubagent.sessionId}
-        </p>
+        <TooltipLabel tip={request.acpSubagent.sessionId}>
+          <p className="break-words px-3 text-label text-muted-foreground">
+            {request.acpSubagent.title ?? request.acpSubagent.sessionId}
+          </p>
+        </TooltipLabel>
       ) : null}
       <ConfirmationRequest>
         {plan === undefined ? (

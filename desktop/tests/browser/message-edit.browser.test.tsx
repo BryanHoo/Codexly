@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRef } from "react";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { render } from "./render-component.js";
 import { MessageEditProvider, MessageEditAction } from "@codexly/ui/core/message-edit";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { WorkbenchComposerBase as WebComposer } from "../../../apps/web/src/features/workbench/components/workbench-composer-base.js";
@@ -65,7 +65,7 @@ for (const platform of ["web", "desktop"] as const) {
       </div>
       {platform === "web" ? <WebComposer {...props} /> : <DesktopComposer {...props} />}
     </MessageEditProvider>;
-    const screen = await render(<QueryClientProvider client={queryClient}><TooltipProvider>
+    await using screen = await render(<QueryClientProvider client={queryClient}><TooltipProvider>
       {platform === "web" ? <ProjectTodoProvider><WebDrafts>{content}</WebDrafts></ProjectTodoProvider>
         : <ProjectDraftProvider><DesktopDrafts>{content}</DesktopDrafts></ProjectDraftProvider>}
     </TooltipProvider></QueryClientProvider>);
@@ -95,7 +95,7 @@ for (const platform of ["web", "desktop"] as const) {
 test("只读入口隐藏编辑，分屏动作仅交给所属会话", async () => {
   const first = vi.fn();
   const second = vi.fn();
-  const screen = await render(<TooltipProvider>
+  await using screen = await render(<TooltipProvider>
     <MessageEditAction message={original} label="只读编辑" />
     <MessageEditProvider onEdit={first}><MessageEditAction message={original} label="编辑第一屏" /></MessageEditProvider>
     <MessageEditProvider onEdit={second}><MessageEditAction message={original} label="编辑第二屏" /></MessageEditProvider>
