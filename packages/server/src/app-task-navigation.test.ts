@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, expect, test } from "vitest";
 import { createCodexlyServer } from "./app.js";
 import { createProvider, createServerOptions } from "./app-all.test-support.js";
+import { createWorkspace, openRepository } from "./sqlite-state-repository.test-support.js";
 
 const { provider, isTaskArchived, listTasks, readTask } = createProvider();
 let app: Awaited<ReturnType<typeof createCodexlyServer>>;
@@ -58,4 +59,46 @@ test("normalizes an unavailable historical provider task", async () => {
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual({ task: null });
   expect(listTasks).not.toHaveBeenCalled();
+});
+
+test("reads the current native session binding only for the owning task scope", async () => {
+  const store = await openRepository(await createWorkspace());
+  const server = await createCodexlyServer({
+    ...createServerOptions(provider),
+    localCatalogStore: store,
+  });
+  try {
+    const taskId = "local-task";
+    await store.catalog("task.put", {
+      id: taskId,
+      provider: "codex",
+      projectId: null,
+      cwd: "/workspace",
+      sessionId: null,
+      title: "历史任务",
+      status: "idle",
+      archived: false,
+      pinned: false,
+      updatedAt: 1,
+    });
+    const read = () => server.inject({ url: `/v1/temporary/tasks/${taskId}/session-id` });
+    expect((await read()).json()).toEqual({ sessionId: null });
+    await store.catalog("task.patch", { id: taskId, sessionId: "native-session" });
+    expect((await read()).json()).toEqual({ sessionId: "native-session" });
+    await store.catalog("acp.session.rebind", {
+      id: taskId,
+      expectedSessionId: "native-session",
+      sessionId: "replacement",
+    });
+    expect((await read()).json()).toEqual({ sessionId: "replacement" });
+    const otherScope = await server.inject({
+      url: `/v1/projects/codexly/tasks/${taskId}/session-id`,
+    });
+    expect(otherScope.statusCode).toBe(404);
+    expect(otherScope.json()).toMatchObject({ code: "TASK_NOT_FOUND" });
+    expect(readTask).not.toHaveBeenCalled();
+    expect(listTasks).not.toHaveBeenCalled();
+  } finally {
+    await server.close();
+  }
 });

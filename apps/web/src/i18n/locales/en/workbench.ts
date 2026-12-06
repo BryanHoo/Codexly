@@ -298,7 +298,6 @@ export const workbench = {
     pdfOpen: "Open PDF",
     pdfUnavailable: "Inline PDF preview is unavailable. Open the file to view it.",
     closePdfPreview: "Close PDF preview",
-
     closeImagePreview: "Close image preview",
     closeSource: "Close source file",
     delete: "Remove",
@@ -399,6 +398,9 @@ export const workbench = {
   },
   archivedTasks: archivedTasksEnglish,
   sidebar: {
+    copyTaskSessionId: "Copy Agent session ID",
+    taskSessionIdUnavailable: "This task does not have an Agent session yet.",
+    copyTaskSessionIdFailed: "Could not copy the Agent session ID. Try again.",
     timeline: sidebarTimelineEnglish,
     addProject: "Add project",
     allAgents: "All Agents",
@@ -472,8 +474,7 @@ export const workbench = {
     approval: "Awaiting approval",
     completed: "Completed",
     completedLoadError: "Failed to load completed tasks",
-    copyTaskId: "Copy task ID: {{id}}",
-    copyTaskIdHint: "Copy task ID",
+    copyTaskSessionId: "Copy Agent session ID for task {{id}}",
     emptyApproval: "No tasks awaiting approval",
     emptyCompleted: "No completed tasks",
     emptyRunning: "No running tasks",

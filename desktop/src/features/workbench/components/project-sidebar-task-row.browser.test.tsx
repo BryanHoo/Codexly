@@ -18,6 +18,9 @@ import {
 } from "./project-sidebar-task-row.js";
 import { TaskInteractionContext } from "../task-interaction-context.js";
 import { toast } from "@codexly/ui/core/notifications";
+import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
+
+vi.mock("../../../platform/tauri/clipboard.js", { spy: true });
 
 vi.mock("@tanstack/react-router", () => ({
   createLink: (Component: ComponentType<ComponentProps<"a"> & { taskActive: boolean }>) =>
@@ -84,9 +87,12 @@ describe("TaskActionMenu", () => {
     await screen.rerender(view(JSON.stringify([task.projectId, "another-task"])));
     expect(document.querySelector('[role="menuitem"][aria-disabled="true"]')).toBeNull();
   });
-  it("copies the current task ID", async () => {
+  it("copies the native session ID of the selected task", async () => {
     await i18n.changeLanguage("zh-CN");
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const read = vi.mocked(readTaskSessionId).mockResolvedValue({
+      sessionId: "native-diagnostic-456",
+    });
+    const write = vi.mocked(copyText).mockResolvedValue();
     const screen = await render(
       <I18nextProvider i18n={i18n}>
         <DropdownMenu defaultOpen>
@@ -103,10 +109,13 @@ describe("TaskActionMenu", () => {
       </I18nextProvider>,
     );
 
-    const copyItem = screen.getByRole("menuitem", { name: "复制任务 ID" });
+    const copyItem = screen.getByRole("menuitem", { name: "复制 Agent 会话 ID" });
     await copyItem.click();
 
-    expect(writeText).toHaveBeenCalledWith(task.id);
+    expect(read).toHaveBeenCalledExactlyOnceWith(task.projectId, task.id);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith("native-diagnostic-456"));
+    write.mockRestore();
+    read.mockRestore();
   });
 
   it("使归档与普通菜单项保持同色", async () => {

@@ -14,6 +14,7 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
     if !matches!(
         method,
         "task.read"
+            | "task.session_id.read"
             | "task.retain"
             | "task.release"
             | "attachment.export"
@@ -45,6 +46,9 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
         return Err(AppError::Acp("Invalid ACP task request".into()));
     }
     super::acp_task_management::validate(method, params)?;
+    if method == "task.session_id.read" && !params.as_object().is_some_and(|p| p.len() == 1) {
+        return Err(AppError::Acp("Invalid task session ID request".into()));
+    }
     if method == "session.goal.control"
         && (!matches!(
             params["action"].as_str(),
@@ -231,6 +235,11 @@ async fn request_with_input(
             .ok_or(AppError::FilesystemRequestFailed)?
             .to_owned();
         let owned_task = catalog.owned_task(&project_id, &task_id).await?;
+        if method == "task.session_id.read" {
+            // 前端只能按应用任务身份读取所属目录中的当前绑定，无需打开 ACP 宿主。
+            let session_id = owned_task["sessionId"].as_str().filter(|id| !id.is_empty());
+            return Ok(json!({"sessionId":session_id}));
+        }
         let submission = if matches!(method.as_str(), "prompt.start" | "turn.steer") {
             let (mut identity, bytes) =
                 super::acp_prompt_submission::identity(&project_id, &params)?;

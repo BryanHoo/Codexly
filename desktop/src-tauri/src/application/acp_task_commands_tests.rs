@@ -101,6 +101,14 @@ fn task_request_should_reject_raw_paths_and_unknown_methods() {
         .is_err()
     );
     assert!(super::validate_request("task.read", &json!({"taskId":"t"})).is_ok());
+    assert!(super::validate_request("task.session_id.read", &json!({"taskId":"t"})).is_ok());
+    assert!(
+        super::validate_request(
+            "task.session_id.read",
+            &json!({"taskId":"t","sessionId":"unowned"})
+        )
+        .is_err()
+    );
     assert!(super::validate_request("session.state.read", &json!({"taskId":"t"})).is_ok());
 }
 #[test]

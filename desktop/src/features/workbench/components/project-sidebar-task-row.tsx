@@ -1,3 +1,5 @@
+import "../../../i18n/task-session-id.js";
+import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
 import { taskPromptScope, useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission";
 import { ConversationExportMenuItem } from "@codexly/ui/core/conversation-export-menu-item";
 import { SidebarActiveTaskRow } from "@codexly/ui/core/sidebar-active-task-row";
@@ -7,7 +9,6 @@ import { getSplitAction, useSplitWorkspace } from "@codexly/ui/core/split-worksp
 import { splitPaneKey } from "@codexly/frontend-core/split-workspace";
 import { PanelsTopLeft } from "lucide-react";
 import { SidebarTaskLabel } from "@codexly/ui/core/sidebar-task-label";
-import { writeClipboardText } from "@codexly/frontend-core/clipboard";
 import { taskEngine } from "@codexly/protocol";
 import { TEMPORARY_TASK_SCOPE_ID, type AgentTask } from "@/protocol/index.js";
 import {
@@ -34,6 +35,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/components/core/dropdown-menu.js";
+import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
 import { formatTaskAge } from "../../projects/project-data.js";
 import type { TaskAttention } from "../../conversation/runtime/task-activity.js";
 import { useTaskInteractionBlocked } from "../task-interaction-context.js";
@@ -246,11 +248,6 @@ type TaskActionMenuProps = Readonly<{
 
 const taskActionClassName = "h-8 w-full text-left text-foreground";
 
-function copyTaskId(taskId: string): void {
-  // 复制失败不阻塞菜单关闭，用户可重新打开菜单重试。
-  void writeClipboardText(taskId).catch(() => undefined);
-}
-
 export function TaskActionMenu({
   isPending: actionPending,
   onArchive,
@@ -293,12 +290,19 @@ export function TaskActionMenu({
       <DropdownMenuItem
         className={taskActionClassName}
         disabled={isPending}
-        onSelect={() => {
-          copyTaskId(task.id);
-        }}
+        onSelect={() =>
+          copyTaskSessionId(
+            readTaskSessionId(task.projectId, task.id),
+            {
+              unavailable: t("sidebar.taskSessionIdUnavailable"),
+              failed: t("sidebar.copyTaskSessionIdFailed"),
+            },
+            (text) => text.then(copyText),
+          )
+        }
       >
         <Copy className="size-3.5" aria-hidden="true" />
-        {t("sidebar.copyTaskId")}
+        {t("sidebar.copyTaskSessionId")}
       </DropdownMenuItem>
       <ConversationExportMenuItem
         taskKey={JSON.stringify([task.projectId, task.id])}

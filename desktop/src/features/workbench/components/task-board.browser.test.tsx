@@ -12,6 +12,9 @@ import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import type { ProjectDraftRecord } from "../project-draft-store.js";
 import type { TaskBoardTask } from "../task-board-state.js";
 import { TaskBoard } from "./task-board.js";
+import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
+
+vi.mock("../../../platform/tauri/clipboard.js", { spy: true });
 
 const runningTask: AgentTask = {
   id: "running-task",
@@ -196,7 +199,10 @@ describe("TaskBoard", () => {
   it("用等高单行卡片展示真实任务元数据", async () => {
     await i18n.changeLanguage("zh-CN");
     const onOpenTask = vi.fn();
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const read = vi.mocked(readTaskSessionId).mockResolvedValue({
+      sessionId: "native-running-task",
+    });
+    const write = vi.mocked(copyText).mockResolvedValue();
     const screen = await render(
       <I18nextProvider i18n={i18n}>
         <div className="flex h-[360px] w-[1280px]">
@@ -222,8 +228,11 @@ describe("TaskBoard", () => {
     await screen.getByRole("button", { name: "打开任务：实现任务看板" }).hover();
     await expect.element(screen.getByRole("tooltip")).toHaveTextContent("实现任务看板");
 
-    await screen.getByRole("button", { name: "复制任务 ID：running-task" }).click();
-    expect(writeText).toHaveBeenCalledWith("running-task");
+    await screen.getByRole("button", { name: "复制任务 running-task 的 Agent 会话 ID" }).click();
+    expect(read).toHaveBeenCalledExactlyOnceWith(runningTask.projectId, runningTask.id);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith("native-running-task"));
+    write.mockRestore();
+    read.mockRestore();
     expect(onOpenTask).not.toHaveBeenCalled();
 
     const cards = Array.from(document.querySelectorAll<HTMLElement>(".task-board-card"));

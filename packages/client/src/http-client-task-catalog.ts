@@ -1,5 +1,6 @@
 import {
   AgentTaskCatalogSchema,
+  AgentTaskSessionIdResponseSchema,
   CompletedTasksPageSchema,
   NavigableAgentTaskResponseSchema,
   UpdateTaskSettingsAndDefaultsResponseSchema,
@@ -20,6 +21,14 @@ import {
 import { TaskGoalHttpClient } from "./http-client-task-goals.js";
 
 export class TaskCatalogHttpClient extends TaskGoalHttpClient {
+  public readTaskSessionId(projectId: string, taskId: string) {
+    return this.read(
+      `${taskPath(projectId, taskId)}/session-id`,
+      AgentTaskSessionIdResponseSchema,
+      {},
+    );
+  }
+
   public readNavigableTask(
     projectId: string,
     taskId: string,

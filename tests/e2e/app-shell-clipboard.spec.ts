@@ -8,6 +8,36 @@ import {
 
 const originalText = "# Clipboard regression\n\n**original Markdown**\n\n  keep whitespace\n";
 
+for (const clipboardMode of ["available", "unavailable"]) {
+  test(`copies the native Agent session ID when Clipboard API is ${clipboardMode} @cross-browser`, async ({
+    page,
+    browserName,
+  }) => {
+    if (clipboardMode === "unavailable") {
+      await page.addInitScript(() =>
+        Object.defineProperty(navigator, "clipboard", { value: undefined }),
+      );
+    }
+    const sessionId = `native-session-${browserName}-${clipboardMode}`;
+    await page.route("**/v1/projects/codexly/tasks/input-design/session-id", (route) =>
+      route.fulfill({ json: { sessionId } }),
+    );
+    await page.goto("/p/codexly/t/task-1");
+    await page.getByRole("link", { name: "优化输入框交互" }).hover();
+    await page.getByRole("button", { name: "打开 优化输入框交互 的操作菜单" }).click();
+    await page.getByRole("menuitem", { name: "复制 Agent 会话 ID" }).click();
+    // 用真实粘贴事件验证剪贴板，避免 Firefox / WebKit 的读权限弹窗。
+    const input = page.getByRole("textbox", { name: "任务输入" });
+    await expect
+      .poll(async () => {
+        await input.fill("");
+        await page.keyboard.press("ControlOrMeta+v");
+        return input.textContent();
+      })
+      .toBe(sessionId);
+  });
+}
+
 for (const mode of ["unavailable", "denied"] as const) {
   test(`copies original messages when Clipboard API is ${mode} @cross-browser`, async ({
     page,

@@ -1,4 +1,6 @@
-import { writeClipboardText } from "@codexly/frontend-core/clipboard";
+import "../../../i18n/task-session-id.js";
+import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
+import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
 import type { AgentTask, Project } from "@/protocol/index.js";
 import {
   Activity,
@@ -150,6 +152,7 @@ function TaskCard({
   id,
   onOpen,
   pinned = false,
+  projectId,
   projectName,
   statusLabel,
   title,
@@ -162,6 +165,7 @@ function TaskCard({
   id: string;
   onOpen: () => void;
   pinned?: boolean;
+  projectId: string;
   projectName: string;
   statusLabel: string;
   title: string;
@@ -193,21 +197,32 @@ function TaskCard({
           <TooltipContent className="break-words">{title}</TooltipContent>
         </Tooltip>
         <span className="task-board-card-topline">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                aria-label={t("taskBoard.copyTaskId", { id })}
-                className="task-board-card-id"
-                onClick={() => {
-                  void writeClipboardText(id).catch(() => undefined);
-                }}
-                type="button"
-              >
-                ID: {id}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{t("taskBoard.copyTaskIdHint")}</TooltipContent>
-          </Tooltip>
+          {tone === "draft" ? (
+            <span className="task-board-card-id">ID: {id}</span>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  aria-label={t("taskBoard.copyTaskSessionId", { id })}
+                  className="task-board-card-id"
+                  onClick={() =>
+                    copyTaskSessionId(
+                      readTaskSessionId(projectId, id),
+                      {
+                        unavailable: t("sidebar.taskSessionIdUnavailable"),
+                        failed: t("sidebar.copyTaskSessionIdFailed"),
+                      },
+                      (text) => text.then(copyText),
+                    )
+                  }
+                  type="button"
+                >
+                  ID: {id}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{t("sidebar.copyTaskSessionId")}</TooltipContent>
+            </Tooltip>
+          )}
           <span className="task-board-card-status">
             <span aria-hidden="true" className="task-board-card-status-dot" />
             {unviewed ? t("taskBoard.newCompleted") : statusLabel}
@@ -365,6 +380,7 @@ export function TaskBoard({
               <TaskCard
                 attachmentCount={draft.draft.attachments.length}
                 id={draft.id}
+                projectId={projectId}
                 key={`${projectId}:${draft.id}`}
                 onOpen={() => onOpenDraft(item)}
                 projectName={projectNames.get(projectId) ?? projectId}
@@ -386,6 +402,7 @@ export function TaskBoard({
           {visibleRunning.map((task) => (
             <TaskCard
               id={task.id}
+              projectId={task.projectId}
               key={`${task.projectId}:${task.id}`}
               onOpen={() => onOpenTask(task)}
               projectName={projectNames.get(task.projectId) ?? task.projectId}
@@ -413,6 +430,7 @@ export function TaskBoard({
           {visibleApproval.map((task) => (
             <TaskCard
               id={task.id}
+              projectId={task.projectId}
               key={`${task.projectId}:${task.id}`}
               onOpen={() => onOpenTask(task)}
               projectName={projectNames.get(task.projectId) ?? task.projectId}
@@ -449,6 +467,7 @@ export function TaskBoard({
           {visibleCompleted.map((task) => (
             <TaskCard
               id={task.id}
+              projectId={task.projectId}
               key={`${task.projectId}:${task.id}`}
               onOpen={() => onOpenTask(task)}
               pinned={task.pinned}

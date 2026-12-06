@@ -60,3 +60,20 @@ export async function writeClipboardText(text: string): Promise<void> {
   }
   copyWithSelection(text);
 }
+
+export async function writeDeferredClipboardText(text: Promise<string>): Promise<void> {
+  const { clipboard } = navigator as { clipboard?: Clipboard };
+  if (typeof clipboard?.write === "function" && typeof ClipboardItem === "function") {
+    const blob = text.then((value) => new Blob([value], { type: "text/plain" }));
+    // 写入可能在浏览器订阅数据之前被拒绝，保留原文本 Promise 作为错误来源。
+    void blob.catch(() => undefined);
+    try {
+      // WebKit 要求在点击期间发起写入，异步读取的文本通过 ClipboardItem 交付。
+      await clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      return;
+    } catch {
+      // 受限 WebView 和权限不足时沿用普通文本的复制路径。
+    }
+  }
+  await writeClipboardText(await text);
+}

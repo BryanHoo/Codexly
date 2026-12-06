@@ -24,6 +24,10 @@
 - 模型预览和全局默认配置使用的临时 ACP 会话，在创建后按引擎和原生会话 ID 登记为后台会话。目录发现沿用这份登记，即使 Agent 在关闭会话后仍列出该 ID。
 - Web 和桌面共用旧版 CodeFree O 空会话筛选规则。打开目录时只读核对原生消息是否存在。仅隐藏仍使用原生默认标题、没有消息、也没有本地预览或管理状态的导入任务。核验结果可随原生记录变化更新，原生会话和本地任务记录都保留。[共享目录 SQL](../../../../packages/protocol/src/local-catalog-schema.json)
 
+## 复制 Agent 会话 ID
+
+- 侧栏任务菜单和任务看板在点击复制时，按项目和应用任务 ID 从本地目录读取当前的 ACP 原生会话 ID。Web 使用任务的 `GET …/session-id`，桌面使用 `task.session_id.read`。响应为 `{ sessionId: string | null }`。空绑定提示会话尚未建立，剪贴板保留原内容。读取只访问目录。
+
 ## 应用版本与 ACP Agent 版本
 
 - 「关于」、应用信息与软件更新只使用 Codexly 版本。ACP Agent 的安装版本由 Agent 目录提供，Web 启动和应用更新检查无需读取该目录。Web 客户端接收旧版应用信息或安装响应时丢弃附带的 Codex 和 Claude 版本字段。

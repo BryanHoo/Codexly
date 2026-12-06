@@ -21,3 +21,8 @@ export const AgentTaskBaseSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
+export const AgentTaskSessionIdResponseSchema = Type.Object(
+  { sessionId: Type.Union([Type.String({ minLength: 1 }), Type.Null()]) },
+  { additionalProperties: false },
+);

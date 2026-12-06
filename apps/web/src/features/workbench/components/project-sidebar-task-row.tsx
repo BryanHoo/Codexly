@@ -1,3 +1,4 @@
+import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
 import { taskPromptScope, useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission";
 import { ConversationExportMenuItem } from "@codexly/ui/core/conversation-export-menu-item";
 import { SidebarActiveTaskRow } from "@codexly/ui/core/sidebar-active-task-row";
@@ -8,7 +9,17 @@ import { splitPaneKey } from "@codexly/frontend-core/split-workspace";
 import { PanelsTopLeft } from "lucide-react";
 import { SidebarTaskLabel } from "@codexly/ui/core/sidebar-task-label";
 import { taskEngine, TEMPORARY_TASK_SCOPE_ID, type AgentTask } from "@codexly/protocol";
-import { Archive, CircleCheck, CircleX, Clock3, Ellipsis, Pencil, Pin, Trash2 } from "lucide-react";
+import {
+  Archive,
+  CircleCheck,
+  CircleX,
+  Clock3,
+  Copy,
+  Ellipsis,
+  Pencil,
+  Pin,
+  Trash2,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { createLink } from "@tanstack/react-router";
 const TaskRouteLink = createLink(SidebarTaskAnchor);
@@ -22,6 +33,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/components/core/dropdown-menu.js";
+import { codexlyClient } from "../../projects/project-query-contracts.js";
 import { formatTaskAge } from "../../projects/project-data.js";
 import type { TaskAttention } from "../../conversation/runtime/task-activity.js";
 
@@ -287,6 +299,19 @@ export function TaskActionMenu({
       <DropdownMenuItem className={taskActionClassName} disabled={isPending} onSelect={onRename}>
         <Pencil className="size-3.5" aria-hidden="true" />
         {t("sidebar.rename")}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        className={taskActionClassName}
+        disabled={isPending}
+        onSelect={() => {
+          copyTaskSessionId(codexlyClient.readTaskSessionId(task.projectId, task.id), {
+            unavailable: t("sidebar.taskSessionIdUnavailable"),
+            failed: t("sidebar.copyTaskSessionIdFailed"),
+          });
+        }}
+      >
+        <Copy className="size-3.5" aria-hidden="true" />
+        {t("sidebar.copyTaskSessionId")}
       </DropdownMenuItem>
       <ConversationExportMenuItem
         taskKey={JSON.stringify([task.projectId, task.id])}
