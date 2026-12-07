@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.60.0] - 2026-12-07
+## [0.60.1] - 2026-12-07
 
 ### 新增
 
@@ -20,6 +20,12 @@
 
 - 修复桌面端排队消息的附件读取失败，以及重复发送相同内容时新消息可能被去重的问题。
 - 修复 Windows 上 Agent 安装和更新遇到的目录权限及文件占用问题，并更新桌面端的 `serde_json` 依赖以修复安全问题。
+
+## [0.60.0] - 2026-12-07
+
+### 发布说明
+
+- 此版本因桌面 WebKit 常用提示词校验失败取消发布，相关更新已合并至 `0.60.1`。
 
 ## [0.59.4] - 2026-12-07
 
@@ -1284,7 +1290,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.60.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.60.1...HEAD
+[0.60.1]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...v0.60.1
 [0.60.0]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...v0.60.0
 [0.59.4]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...v0.59.4
 [0.59.3]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...v0.59.3

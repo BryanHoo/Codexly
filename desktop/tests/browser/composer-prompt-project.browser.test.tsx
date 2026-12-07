@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
 import { render } from "./render-component.js";
 import {
   ComposerSubmitActions,
@@ -36,10 +37,13 @@ test.each([false, true])("完整范围列表允许项目与聊天改选其他项
   await screen.getByRole("menuitem", { name: "保存为常用提示词" }).click();
   const scope = screen.getByRole("combobox", { name: "可用范围" });
   await expect.element(scope).toHaveTextContent(chat ? "全局" : "项目甲");
-  await scope.click();
+  scope.element().focus();
+  await userEvent.keyboard("{ArrowDown}");
   await expect.element(screen.getByRole("option", { name: "全局", exact: true })).toBeVisible();
   await expect.element(screen.getByRole("option", { name: "项目甲", exact: true })).toBeVisible();
-  await screen.getByRole("option", { name: "项目乙", exact: true }).click();
+  await expect.element(screen.getByRole("option", { name: "项目乙", exact: true })).toBeVisible();
+  await userEvent.keyboard("{End}{Enter}");
+  await expect.element(scope).toHaveTextContent("项目乙");
   await screen.getByRole("textbox", { name: "标题", exact: true }).fill("跨项目提示词");
   await expect
     .element(screen.getByRole("textbox", { name: "提示词内容", exact: true }))
@@ -69,18 +73,18 @@ test.each([false, true])(
     await using screen = await render(view("project-a", switchProject ? "原项目" : "project-a"));
     await screen.getByRole("button", { name: "更多发送操作" }).click();
     await screen.getByRole("menuitem", { name: "保存为常用提示词" }).click();
-    await screen.getByRole("textbox", { name: "标题", exact: true }).fill("我的提示词");
-    await screen.getByRole("textbox", { name: "提示词内容", exact: true }).fill("已编辑正文");
+    const title = screen.getByRole("textbox", { name: "标题", exact: true });
+    const content = screen.getByRole("textbox", { name: "提示词内容", exact: true });
+    await expect.element(title).toHaveFocus();
+    await title.fill("我的提示词");
+    await content.fill("已编辑正文");
+    await expect.element(screen.getByText(/^5 \/ \d+$/)).toBeVisible();
     await screen.rerender(view(switchProject ? "project-b" : "project-a", "已加载项目名称"));
     await expect
       .element(screen.getByRole("combobox", { name: "可用范围" }))
       .toHaveTextContent(switchProject ? "原项目" : "已加载项目名称");
-    await expect
-      .element(screen.getByRole("textbox", { name: "提示词内容", exact: true }))
-      .toHaveValue("已编辑正文");
-    await expect
-      .element(screen.getByRole("textbox", { name: "标题", exact: true }))
-      .toHaveValue("我的提示词");
+    await expect.element(content).toHaveValue("已编辑正文");
+    await expect.element(title).toHaveValue("我的提示词");
     await screen.getByRole("button", { name: "保存", exact: true }).click();
     await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
     await expect.poll(() => savedPromptsStore.getSnapshot()[0]).toMatchObject({
