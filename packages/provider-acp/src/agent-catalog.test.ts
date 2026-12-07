@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { AcpAgentCatalog } from "./agent-catalog.js";
-import { CodefreeCli } from "./codefree-cli.js";
+import { agentBinaryTarget, type RegistryAgent } from "./agent-installer.js";
+import { NativeAgentCli } from "./agent-native-cli.js";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 const directories: string[] = [];
 afterEach(async () => {
@@ -16,7 +17,7 @@ afterEach(async () => {
 async function fixture(found: string[] = [], readyForAutoEnable?: () => Promise<boolean>) {
   const path = await mkdtemp(join(tmpdir(), "acp-catalog-"));
   directories.push(path);
-  const install = vi.fn(() =>
+  const install = vi.fn((_agent: RegistryAgent) =>
     Promise.resolve({ command: "/runtime/node", args: ["/agent/index.js"] }),
   );
   const catalog = new AcpAgentCatalog(path, {
@@ -168,6 +169,120 @@ test("发现 Antigravity 时只使用官方 agy acp", async () => {
   });
   expect(install).not.toHaveBeenCalled();
 });
+const antigravityRelease = {
+  version: "1.5.25",
+  url: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.25-fixture/cli.tar.gz",
+  sha512: "a".repeat(128),
+};
+test("更新提醒批量检查已安装 Agent，复用官方目录且跳过同版", async () => {
+  const { catalog, install } = await fixture();
+  await catalog.install("codex");
+  await catalog.install("claude");
+  await catalog.install("acp-codefree-o");
+  await catalog.install("acp-antigravity-acp");
+  await catalog.install("acp-opencode");
+  const fetch = vi.fn((url: string) => {
+    if (url.includes("registry.npmjs.org"))
+      return Promise.resolve(Response.json({ version: "1.12.0" }));
+    if (url.includes("/manifests/")) return Promise.resolve(Response.json(antigravityRelease));
+    return Promise.resolve(
+      Response.json({
+        version: snapshot.version,
+        agents: snapshot.agents.map((agent) =>
+          agent.id === "codex-acp"
+            ? {
+                ...agent,
+                version: "99.0.0",
+                distribution: { npx: { package: "@zed-industries/codex-acp@99.0.0" } },
+              }
+            : agent,
+        ),
+      }),
+    );
+  });
+  vi.stubGlobal("fetch", fetch);
+  await catalog.list(false);
+  expect(fetch).not.toHaveBeenCalled();
+  const page = await catalog.list(false, true);
+  expect(page.agents).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ engine: "codex", updateVersion: "99.0.0" }),
+      expect.objectContaining({ engine: "acp-codefree-o", updateVersion: "1.12.0" }),
+      expect.objectContaining({ engine: "acp-antigravity-acp", updateVersion: "1.5.25" }),
+    ]),
+  );
+  expect(page.agents.find((agent) => agent.engine === "claude")).not.toHaveProperty(
+    "updateVersion",
+  );
+  expect(page.agents.find((agent) => agent.engine === "acp-opencode")).not.toHaveProperty(
+    "updateVersion",
+  );
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(install).toHaveBeenCalledTimes(5);
+});
+test("本机 Antigravity 显示实际版本，查询官方清单后调用原生更新", async () => {
+  const { catalog, path, install } = await fixture();
+  const engine = "acp-antigravity-acp";
+  const command = join(path, "agy.exe");
+  let version = "1.5.24";
+  vi.spyOn(NativeAgentCli.prototype, "version").mockImplementation(() => Promise.resolve(version));
+  const upgrade = vi.spyOn(NativeAgentCli.prototype, "upgrade").mockImplementation(() => {
+    version = antigravityRelease.version;
+    return Promise.resolve();
+  });
+  const fetch = vi.fn(() => Promise.resolve(Response.json(antigravityRelease)));
+  vi.stubGlobal("fetch", fetch);
+  await catalog.configure({ engine, name: "Antigravity", command, args: ["acp"], enabled: false });
+  const row = async () =>
+    (await catalog.list(false)).agents.find((agent) => agent.engine === engine);
+  expect(await row()).toMatchObject({ command, canUpdate: true, installedVersion: "1.5.24" });
+  expect(fetch).not.toHaveBeenCalled();
+  await catalog.update(engine);
+  expect(await row()).toMatchObject({ command, installedVersion: "1.5.25", enabled: false });
+  expect(upgrade).toHaveBeenCalledWith(expect.objectContaining({ command }), "1.5.25", ["update"]);
+  expect(fetch).toHaveBeenCalledWith(
+    expect.stringMatching(/^https:\/\/antigravity-cli-auto-updater-[^/]+\/manifests\/.+\.json$/),
+    expect.anything(),
+  );
+  await catalog.update(engine);
+  expect(upgrade).toHaveBeenCalledOnce();
+  expect(install).not.toHaveBeenCalled();
+});
+test("托管 Antigravity 按官方清单安装并在清单无效时保留现有版本", async () => {
+  const { catalog, install, path } = await fixture();
+  const engine = "acp-antigravity-acp";
+  install.mockResolvedValue({ command: join(path, "agy.exe"), args: ["acp"] });
+  await catalog.install(engine);
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ ...antigravityRelease, sha512: "invalid" }))
+    .mockResolvedValueOnce(Response.json(antigravityRelease));
+  vi.stubGlobal("fetch", fetch);
+  await expect(catalog.update(engine)).rejects.toThrow("发布清单");
+  expect(install).toHaveBeenCalledOnce();
+  await catalog.update(engine);
+  expect(install).toHaveBeenLastCalledWith(
+    expect.objectContaining({ version: antigravityRelease.version }),
+    expect.any(String),
+    expect.any(AbortSignal),
+    expect.any(Function),
+  );
+  const release = install.mock.lastCall?.[0];
+  expect(release?.distribution.binary?.[agentBinaryTarget()]).toMatchObject({
+    archive: antigravityRelease.url,
+    sha512: antigravityRelease.sha512,
+    args: ["acp"],
+  });
+  expect((await catalog.list(false)).agents.find((agent) => agent.engine === engine)).toMatchObject(
+    { installedVersion: antigravityRelease.version },
+  );
+  // CLI 在后台原地更新时，目录读取和更新判断都使用实际的二进制版本。
+  vi.spyOn(NativeAgentCli.prototype, "version").mockResolvedValue("1.6.0");
+  fetch.mockResolvedValueOnce(Response.json(antigravityRelease));
+  await catalog.update(engine);
+  expect(install).toHaveBeenCalledTimes(2);
+  expect(await catalog.runtimeVersion(engine)).toBe("1.6.0");
+});
 test("旧 Antigravity 注册只启动 agy 并在发现后保存新命令", async () => {
   const engine = "acp-antigravity-acp";
   const { catalog, path } = await fixture(["agy", "agy_acp_server"]);
@@ -194,7 +309,7 @@ test("旧 Antigravity 注册只启动 agy 并在发现后保存新命令", async
 });
 test("只有旧 Antigravity 可执行文件时提示更新，禁止启动旧适配器", async () => {
   const engine = "acp-antigravity-acp";
-  const { catalog } = await fixture(["agy_acp_server"]);
+  const { catalog, install, path } = await fixture(["agy_acp_server"]);
   expect((await catalog.list()).agents.find((entry) => entry.engine === engine)?.installed).toBe(
     false,
   );
@@ -206,6 +321,16 @@ test("只有旧 Antigravity 可执行文件时提示更新，禁止启动旧适�
     enabled: false,
   });
   await expect(catalog.command(engine, true)).rejects.toThrow("更新 Antigravity");
+  install.mockResolvedValue({ command: join(path, "agy.exe"), args: ["acp"] });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(Response.json(antigravityRelease))),
+  );
+  await catalog.update(engine);
+  expect(await catalog.command(engine, true)).toMatchObject({
+    command: join(path, "agy.exe"),
+    args: ["acp"],
+  });
 });
 test("内置 CodeFree O 自动通过本机 CLI 启动无界面服务", async () => {
   const { catalog, install } = await fixture(["codefree-o"]);
@@ -241,8 +366,8 @@ test("本机 CodeFree O 检测并调用原生升级，重新读取实际版本",
   const engine = "acp-codefree-o";
   const command = join(path, "codefree-o.exe");
   let version = "1.11.2";
-  vi.spyOn(CodefreeCli.prototype, "version").mockImplementation(() => Promise.resolve(version));
-  const upgrade = vi.spyOn(CodefreeCli.prototype, "upgrade").mockImplementation((_, target) => {
+  vi.spyOn(NativeAgentCli.prototype, "version").mockImplementation(() => Promise.resolve(version));
+  const upgrade = vi.spyOn(NativeAgentCli.prototype, "upgrade").mockImplementation((_, target) => {
     version = target;
     return Promise.resolve();
   });
@@ -255,7 +380,10 @@ test("本机 CodeFree O 检测并调用原生升级，重新读取实际版本",
   expect(fetch).not.toHaveBeenCalled();
   await catalog.update(engine);
   expect(await row()).toMatchObject({ command, canUpdate: true, installedVersion: "1.12.0" });
-  expect(upgrade).toHaveBeenCalledWith(expect.objectContaining({ command }), "1.12.0");
+  expect(upgrade).toHaveBeenCalledWith(expect.objectContaining({ command }), "1.12.0", [
+    "upgrade",
+    "1.12.0",
+  ]);
   await catalog.update(engine);
   expect(upgrade).toHaveBeenCalledOnce();
   expect(install).not.toHaveBeenCalled();

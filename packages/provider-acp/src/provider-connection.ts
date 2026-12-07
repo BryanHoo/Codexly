@@ -170,7 +170,7 @@ export class AcpProviderConnection {
       this.subagents.hasWork() ||
       [...this.sessions.values()].some((id) => agent.isAwaitingCancellation(id))
     )
-      throw new Error("CodeFree O 已更新，请等待当前任务结束后重试");
+      throw new Error("Agent 已更新，请等待当前任务结束后重试");
     // 旧进程仍报告启动时的版本。先释放连接，下一次加载沿用存储中的原生会话 ID。
     this.#clear();
     agent.close();

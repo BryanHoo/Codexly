@@ -44,11 +44,7 @@ export function isStableAgentVersion(value: unknown): value is string {
   return typeof value === "string" && STABLE_VERSION.test(value);
 }
 
-export async function findRegistryUpdate(
-  bundled: RegistryAgent,
-  installedVersion: string | undefined,
-  signal: AbortSignal,
-): Promise<RegistryAgent | undefined> {
+export async function readAcpUpdateRegistry(signal: AbortSignal): Promise<unknown[]> {
   const response = await fetchDirect(REGISTRY_URL, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     redirect: "error",
@@ -58,7 +54,7 @@ export async function findRegistryUpdate(
   if (!response.ok)
     throw new AcpAgentInstallError(`获取 ACP 更新目录失败（HTTP ${String(response.status)}）`);
   if (!response.body) throw new AcpAgentInstallError("服务器未返回 ACP 更新目录");
-  // 仅在手动更新时下载目录元数据，并限制解压后的响应大小。
+  // 更新检查只读取目录元数据，并限制解压后的响应大小。
   const reader = (response.body as ReadableStream<Uint8Array>).getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -77,7 +73,15 @@ export async function findRegistryUpdate(
   }
   const data: unknown = JSON.parse(Buffer.concat(chunks, size).toString("utf8"));
   if (!Value.Check(RegistryIndex, data)) throw new AcpAgentInstallError("ACP Agent 目录格式无效");
-  const candidate = data.agents.find(
+  return data.agents;
+}
+
+export function findRegistryUpdate(
+  bundled: RegistryAgent,
+  installedVersion: string | undefined,
+  agents: unknown[],
+): RegistryAgent | undefined {
+  const candidate = agents.find(
     (item) => item && typeof item === "object" && "id" in item && item.id === bundled.id,
   );
   if (!Value.Check(CatalogEntry, candidate))

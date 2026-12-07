@@ -102,9 +102,11 @@ export async function dispatchAcpHost(
   const params = hostRecord(message["params"] ?? {}),
     method = text(message, "method");
   if (method === "agents.list")
-    return params["refresh"] === true
-      ? runtime.catalog.refresh()
-      : runtime.catalog.list(params["cached"] !== true);
+    return params["checkUpdates"] === true
+      ? runtime.catalog.list(false, true)
+      : params["refresh"] === true
+        ? runtime.catalog.refresh()
+        : runtime.catalog.list(params["cached"] !== true);
   if (method === "agents.progress") return runtime.catalog.progress();
   if (method === "agents.install" || method === "agents.update" || method === "agents.remove") {
     if (!Value.Check(AgentEngineSchema, params["engine"])) throw new Error("Invalid engine");

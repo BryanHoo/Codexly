@@ -1,6 +1,6 @@
 import { AcpAgentInstallError } from "@codexly/core";
 import { findAgentExecutable, type AgentCommand } from "./agent-executable.js";
-import { lstat, readdir, realpath, rename, rm, stat } from "node:fs/promises";
+import { lstat, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -27,7 +27,8 @@ import {
 } from "./managed-codex-runtime.js";
 import { AcpAgentRecords, registered, type Installation } from "./agent-catalog-record.js";
 import { readDevReplay, replayCatalog, replayEngine } from "./dev-replay.js";
-import { CodefreeCli, isNativeCodefree } from "./codefree-cli.js";
+import { NativeAgentCli, codefreeUpgradeCommand } from "./agent-native-cli.js";
+import { withAgentUpdateStatus } from "./agent-update-status.js";
 interface Dependencies {
   find(name: string): Promise<string | undefined>;
   connected?(engine: AgentEngine): Promise<boolean>;
@@ -51,7 +52,7 @@ export class AcpAgentCatalog {
   readonly #dependencies: Dependencies;
   readonly #records: AcpAgentRecords;
   readonly #replay: AgentCommand | undefined;
-  readonly #codefree = new CodefreeCli(() => this.launchEnvironment(), this.#controller.signal);
+  readonly #cli = new NativeAgentCli(() => this.launchEnvironment(), this.#controller.signal);
   constructor(
     readonly directory: string,
     dependencies: Partial<Dependencies> = {},
@@ -59,7 +60,7 @@ export class AcpAgentCatalog {
     private readonly environment: NodeJS.ProcessEnv = process.env,
   ) {
     this.#replay = readDevReplay(environment);
-    this.#records = new AcpAgentRecords(directory, this.#controller.signal, leases);
+    this.#records = new AcpAgentRecords(directory, this.#controller.signal, this.#cli, leases);
     this.#dependencies = {
       find: async (name) => findAgentExecutable(name, await this.launchEnvironment()),
       install: async (agent, path, signal, report) =>
@@ -173,7 +174,7 @@ export class AcpAgentCatalog {
     }
     return this.list();
   }
-  async list(discover = true): Promise<AcpAgentCatalogPage> {
+  async list(discover = true, checkUpdates = false): Promise<AcpAgentCatalogPage> {
     if (this.#replay) return replayCatalog;
     if (discover) await (this.#discovery ??= this.#discover());
     const files = await readdir(this.directory).catch((error: unknown) => {
@@ -190,21 +191,22 @@ export class AcpAgentCatalog {
         !entries.has(file.slice(0, -5) as AgentEngine)
       )
         entries.set(file.slice(0, -5) as AgentEngine, { name: file.slice(0, -5), description: "" });
-    return {
+    const page = {
       agents: await Promise.all(
         [...entries].map(async ([engine, entry]) => {
           const stored = await this.#records.read(engine);
           if (stored && "removed" in stored && !agents.registry.has(engine)) return undefined;
           const record = registered(stored);
           const distribution = agents.registry.get(engine);
-          const managed = record && distribution && this.#records.isManaged(record, distribution);
-          const native =
-            distribution === agents.codefreeAgent && record && isNativeCodefree(record);
-          const canUpdate = managed === true || native === true;
-          const installedVersion = managed
-            ? await this.#records.installedVersion(record, distribution)
-            : native
-              ? await this.#codefree.version(record).catch(() => undefined)
+          const canUpdate =
+            record &&
+            distribution &&
+            (this.#records.isManaged(record, distribution) ||
+              this.#records.supportsNativeUpdate(record) ||
+              agents.isLegacyAntigravity(record));
+          const installedVersion =
+            record && distribution
+              ? await this.#records.installedVersion(record, distribution).catch(() => undefined)
               : undefined;
           const error = this.#errors.get(engine);
           return {
@@ -224,6 +226,7 @@ export class AcpAgentCatalog {
         }),
       ).then((rows) => rows.filter((row) => row !== undefined)),
     };
+    return checkUpdates ? withAgentUpdateStatus(page, this.#controller.signal) : page;
   }
   #operate(
     engine: AgentEngine,
@@ -260,12 +263,11 @@ export class AcpAgentCatalog {
   update(engine: AgentEngine): Promise<void> {
     return this.#install(engine, "update");
   }
-  async codefreeVersion(): Promise<string | undefined> {
-    const record = registered(await this.#records.read("acp-codefree-o"));
-    if (record && this.#records.isManaged(record, agents.codefreeAgent))
-      return this.#records.installedVersion(record, agents.codefreeAgent);
-    if (record && isNativeCodefree(record))
-      return this.#codefree.version(record).catch(() => undefined);
+  async runtimeVersion(engine: AgentEngine): Promise<string | undefined> {
+    const record = registered(await this.#records.read(engine));
+    const entry = agents.registry.get(engine);
+    if (record && entry)
+      return this.#records.installedVersion(record, entry).catch(() => undefined);
   }
   #install(
     engine: AgentEngine,
@@ -299,16 +301,15 @@ export class AcpAgentCatalog {
             } else if (action === "update") {
               if (!record)
                 throw new AcpAgentInstallError("此 Agent 由本机管理，请通过原安装方式更新");
-              const managed = this.#records.isManaged(record, entry);
-              if (!managed && (entry !== agents.codefreeAgent || !isNativeCodefree(record)))
+              const legacy = agents.isLegacyAntigravity(record);
+              const managed = legacy || this.#records.isManaged(record, entry);
+              if (!managed && !this.#records.supportsNativeUpdate(record))
                 throw new AcpAgentInstallError("此 Agent 由本机管理，请通过原安装方式更新");
               report({ stage: "checking" });
               // 持安装锁重读本地版本，另一宿主已更新时只检查目录，不重复下载。
-              const installedVersion = managed
-                ? await this.#records.installedVersion(record, entry)
-                : await this.#codefree.version(record).catch((error: unknown) => {
-                    throw AcpAgentInstallError.from(error, "读取本机 CodeFree O 版本失败");
-                  });
+              const installedVersion = legacy
+                ? undefined
+                : await this.#records.installedVersion(record, entry);
               const update = await agents.findAgentUpdate(
                 entry,
                 installedVersion,
@@ -317,8 +318,15 @@ export class AcpAgentCatalog {
               if (!update) return;
               if (!managed) {
                 report({ stage: "installing" });
-                const command = await this.#codefreeUpgradeCommand(record);
-                await this.#codefree.upgrade({ ...record, command }, update.version);
+                const codefree = entry === agents.codefreeAgent;
+                const command = codefree
+                  ? await codefreeUpgradeCommand(record, (name) => this.#dependencies.find(name))
+                  : record.command;
+                await this.#cli.upgrade(
+                  { ...record, command },
+                  update.version,
+                  codefree ? ["upgrade", update.version] : ["update"],
+                );
                 return command === record.command ? undefined : { ...record, command };
               }
               release = update;
@@ -368,15 +376,6 @@ export class AcpAgentCatalog {
         );
       },
     );
-  }
-  async #codefreeUpgradeCommand(record: Installation): Promise<string> {
-    // 旧记录可能保存了包管理器的版本目录。只有 PATH 入口指向同一个文件时才切回稳定入口。
-    const candidate = await this.#dependencies.find("codefree-o");
-    if (candidate && isNativeCodefree({ ...record, command: candidate })) {
-      const active = await realpath(record.command).catch(() => undefined);
-      if (active && active === (await realpath(candidate).catch(() => undefined))) return candidate;
-    }
-    return record.command;
   }
   remove(engine: AgentEngine): Promise<void> {
     return this.#operate(

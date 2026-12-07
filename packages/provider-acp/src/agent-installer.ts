@@ -42,6 +42,15 @@ export interface RegistryAgent {
     binary?: Record<string, Binary>;
   };
 }
+export function agentBinaryTarget(): string {
+  const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
+  const os = process.platform === "win32" ? "windows" : process.platform;
+  const musl =
+    process.platform === "linux" &&
+    !(process.report.getReport() as { header: { glibcVersionRuntime?: string } }).header
+      .glibcVersionRuntime;
+  return `${os}-${arch}${musl ? "-musl" : ""}`;
+}
 /** 安装到应用私有目录，成功后原子发布；不改变全局 npm/Python 环境。 */
 export async function installRegistryAgent(
   agent: RegistryAgent,
@@ -198,13 +207,7 @@ export async function installRegistryAgent(
         ...(spec.env ? { env: spec.env } : {}),
       };
     } else {
-      const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
-      const os = process.platform === "win32" ? "windows" : process.platform;
-      const musl =
-        process.platform === "linux" &&
-        !(process.report.getReport() as { header: { glibcVersionRuntime?: string } }).header
-          .glibcVersionRuntime;
-      const spec = agent.distribution.binary?.[`${os}-${arch}${musl ? "-musl" : ""}`];
+      const spec = agent.distribution.binary?.[agentBinaryTarget()];
       if (!spec)
         throw new AcpAgentInstallError("此 Agent 没有当前系统的安装包，请配置本机 ACP 命令");
       phase = "安装包下载地址无效";

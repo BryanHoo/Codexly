@@ -18,6 +18,8 @@ Web 与桌面共用内置的 **CodeFree O** 条目。检测到本机 CLI 时自�
 
 首次引导会显示检测数量和正在准备的 Agent。检测结束后可以在引导页安装或连接助手。ACP 设置中没有已安装的助手时，也会直接显示可安装的列表。点击已安装 Agent 的更新按钮后，宿主检查发布版本，发现更高版本时才升级，完成后立即显示新版本。CodeFree O 查询官方 npm 发布版本，本机 CLI 通过 `codefree-o upgrade` 升级，托管安装继续使用 Codexly 的安装目录。如果发送被版本要求拒绝，会话通知会显示 CodeFree O 返回的提示。升级后再次发送会使用新版本继续原会话。下载总量可知时显示百分比，通过 npm 或 uv 安装依赖时显示当前阶段。确认移除后仍可手动安装该 Agent，会话历史、本机 CLI 和共享 uv 缓存会保留。
 
+Google Antigravity 显示宿主当前运行的 CLI 版本。检查更新时读取 Google 对应平台的发布清单，本机安装通过 `agy update` 升级，Codexly 托管安装会校验下载内容再切换到新版本。
+
 目录采用 [ACP Registry](https://github.com/agentclientprotocol/registry/blob/main/FORMAT.md) 的内置快照，支持 npm、uv 与当前平台二进制分发：npm 类型需要本机已安装 Node.js / npm，Python 类型需要 `uv`，二进制类型不要求 Node.js。托管安装写入 `~/.codexly/engines/acp/agents/runtimes/` 私有修订目录或 uv 缓存，不修改全局安装。凭据由 Agent 自行管理，安装 Agent 不等同于完成登录。
 
 Agent 程序、认证和原生配置均位于服务电脑。手机或其他电脑通过 Web 访问时，检测和运行的都是服务电脑环境。现有 Codex / Claude 任务身份保持不变，其他 Agent 使用独立 `acp-*` 标识，任务创建后不可直接改投另一个 Agent（如需切换请使用下文的跨智能体接续或新建任务）。

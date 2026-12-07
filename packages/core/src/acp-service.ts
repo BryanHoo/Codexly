@@ -114,7 +114,7 @@ export interface AcpAgentSettingsService {
 }
 export interface AcpAgentCatalogService {
   refresh?(): Promise<AcpAgentCatalogPage>;
-  list(discover?: boolean): Promise<AcpAgentCatalogPage>;
+  list(discover?: boolean, checkUpdates?: boolean): Promise<AcpAgentCatalogPage>;
   progress?(): AcpAgentCatalogProgress;
   update?(engine: AgentEngine): Promise<void>;
   remove?(engine: AgentEngine): Promise<void>;

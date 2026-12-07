@@ -187,12 +187,14 @@ it("Agent 目录刷新传递宿主发现标记，并保持安装幂等请求", a
   const client = new CodexlyClient({ baseUrl: "https://example.test", fetch });
   await client.getAcpAgentCatalog({ refresh: true });
   await client.installAcpAgent("acp-gemini", { idempotencyKey: "install-once" });
+  await client.getAcpAgentCatalog({ checkUpdates: true });
   expect(fetch.mock.calls[0]?.[0]).toBe("https://example.test/v1/acp/registry?refresh=true");
   expect(fetch.mock.calls[1]?.[1]).toMatchObject({
     method: "POST",
     body: JSON.stringify({ engine: "acp-gemini" }),
     headers: { "idempotency-key": "install-once" },
   });
+  expect(fetch.mock.calls[2]?.[0]).toBe("https://example.test/v1/acp/registry?checkUpdates=true");
 });
 
 it("Agent 目录进度独立读取，更新和移除各自持有幂等键", async () => {

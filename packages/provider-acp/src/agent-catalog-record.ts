@@ -4,7 +4,7 @@ import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { RegistryAgent } from "./agent-installer.js";
 import { isStableAgentVersion } from "./agent-registry-update.js";
-import { isNativeCodefree } from "./codefree-cli.js";
+import { isNativeAntigravity, isNativeCodefree, type NativeAgentCli } from "./agent-native-cli.js";
 import { Value } from "@sinclair/typebox/value";
 import type { AcpStorageLeases } from "./storage-lease.js";
 import { AcpAgentRegistrationSchema, isAgentEngine, type AgentEngine } from "@codexly/protocol";
@@ -45,6 +45,7 @@ export class AcpAgentRecords {
   constructor(
     readonly directory: string,
     private readonly signal: AbortSignal,
+    private readonly cli: NativeAgentCli,
     private readonly leases?: AcpStorageLeases,
   ) {}
   runtime(engine: AgentEngine): string {
@@ -71,7 +72,23 @@ export class AcpAgentRecords {
       record.args[4] === "--"
     );
   }
+  supportsNativeUpdate(record: Installation): boolean {
+    if (record.engine === "acp-antigravity-acp") return isNativeAntigravity(record);
+    return record.engine === "acp-codefree-o" && isNativeCodefree(record);
+  }
   async installedVersion(record: Installation, entry: RegistryAgent): Promise<string | undefined> {
+    const managed = this.isManaged(record, entry);
+    // agy 可能已自行更新原入口，实际版本优先于托管登记的安装版本。
+    if (
+      this.supportsNativeUpdate(record) &&
+      (!managed || record.engine === "acp-antigravity-acp")
+    ) {
+      const version = await this.cli.version(record).catch((error: unknown) => {
+        if (!managed) throw AcpAgentInstallError.from(error, `读取本机 ${entry.name} 版本失败`);
+      });
+      if (version !== undefined) return version;
+    }
+    if (!managed) return;
     if (record.managed) return record.managed.version;
     // 旧版托管安装没有版本字段；优先读取已固定的包版本，避免迁移时重装同一版本。
     if (entry.distribution.uvx) {

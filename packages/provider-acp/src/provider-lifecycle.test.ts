@@ -8,16 +8,21 @@ import { fixture, input } from "./provider.test-support.js";
 
 const engine = "acp-test";
 
-it("已打开的 CodeFree O 任务升级后使用新连接续聊原会话", async () => {
-  const management = { agentInfo: { name: "CodeFree O", version: "1.11.2" } };
-  const f = await fixture("acp-codefree-o", undefined, undefined, management);
+it.each([
+  ["acp-codefree-o", "1.11.2", "1.12.0"],
+  ["acp-antigravity-acp", "1.5.24", "1.5.25"],
+] as const)("已打开的 %s 任务升级后使用新连接续聊原会话", async (engine, version, upgraded) => {
+  const management: { agentInfo: { name: string; version: string } } = {
+    agentInfo: { name: engine, version },
+  };
+  const f = await fixture(engine, undefined, undefined, management);
   const task = await f.provider.startTask();
   await f.provider.startConfiguredTurn(task.id, input);
   await vi.waitFor(() => {
     expect(f.provider.hasPendingTurn(task.id)).toBe(false);
   });
-  f.provider.readRuntimeVersion = () => Promise.resolve("1.12.0");
-  management.agentInfo = { ...management.agentInfo, version: "1.12.0" };
+  f.provider.readRuntimeVersion = () => Promise.resolve(upgraded);
+  management.agentInfo = { name: engine, version: upgraded };
   await f.provider.startConfiguredTurn(task.id, input);
   await vi.waitFor(() => {
     expect(f.provider.hasPendingTurn(task.id)).toBe(false);

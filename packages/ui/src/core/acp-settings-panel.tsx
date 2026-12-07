@@ -82,6 +82,28 @@ export function AcpSettingsPanel({
   });
   const engine = agents.some((agent) => agent.engine === selection) ? selection : agents[0]?.engine;
   const selected = catalog.data?.agents.find((agent) => agent.engine === engine && agent.installed);
+  // 独立查询版本元数据，目录和设置表单先交付。安装版本变化后自然丢弃旧的提醒结果。
+  const installedVersions = catalog.data?.agents
+    .filter((agent) => agent.canUpdate && agent.installedVersion)
+    .map((agent) => [agent.engine, agent.installedVersion]);
+  const updates = useQuery({
+    queryKey: ["acp-agent-updates", installedVersions],
+    enabled: managed && !!client.updateAcpAgent && !!installedVersions?.length,
+    queryFn: ({ signal }) =>
+      client.getAcpAgentCatalog?.({ signal, checkUpdates: true }) ??
+      Promise.reject(new Error("ACP unavailable")),
+    staleTime: 5 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const updateVersion =
+    selected?.canUpdate && selected.installedVersion && client.updateAcpAgent
+      ? updates.data?.agents.find(
+          (agent) =>
+            agent.engine === selected.engine &&
+            agent.installedVersion === selected.installedVersion,
+        )?.updateVersion
+      : undefined;
 
   const navigate = useSettingsNavigation();
   const enabled = useSelectedEngines();
@@ -338,12 +360,15 @@ export function AcpSettingsPanel({
                 </span>
                 <h2 className="min-w-0 wrap-anywhere text-body font-semibold">{name}</h2>
               </div>
-              <AgentVersion engine={engine} installedVersion={selected?.installedVersion} />
+              {updateVersion ? null : (
+                <AgentVersion engine={engine} installedVersion={selected?.installedVersion} />
+              )}
               {selected &&
               (client.removeAcpAgent || (selected.canUpdate && client.updateAcpAgent)) ? (
                 <AcpAgentMaintenance
                   key={`maintenance:${engine}`}
                   agent={selected}
+                  updateVersion={updateVersion}
                   client={client}
                   zh={chinese}
                   disabled={updating !== undefined}

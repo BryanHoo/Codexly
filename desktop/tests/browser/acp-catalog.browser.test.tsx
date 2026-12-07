@@ -1,3 +1,5 @@
+/// <reference lib="esnext.disposable" />
+
 import type { AgentEngine } from "@codexly/protocol";
 import { useState } from "react";
 import { Toaster, toast } from "@codexly/ui/core/toaster";
@@ -314,6 +316,7 @@ it("已安装 Agent 显示更新进度，确认后才从目录移除", async () 
     }],
   };
   const pendingUpdate = Promise.withResolvers<AcpAgentCatalogPage>();
+  const checked = Promise.withResolvers<AcpAgentCatalogPage>();
   const updated: AcpAgentCatalogPage = {
     agents: data.agents.map((agent) => ({ ...agent, installedVersion: "1.2.4" })),
   };
@@ -325,7 +328,8 @@ it("已安装 Agent 显示更新进度，确认后才从目录移除", async () 
     .mockImplementationOnce(() => pendingUpdate.promise);
   const removeAcpAgent = vi.fn(async () => ({ agents: [] }));
   const client = {
-    getAcpAgentCatalog: async () => data,
+    getAcpAgentCatalog: (options?: { checkUpdates?: boolean }) =>
+      options?.checkUpdates ? checked.promise : Promise.resolve(data),
     getAcpAgentCatalogProgress: vi.fn(async (): Promise<AcpAgentCatalogProgress> => ({
       operations: [{
         engine: "codex", name: "Codex", action: "update", progress: updateProgress,
@@ -371,6 +375,21 @@ it("已安装 Agent 显示更新进度，确认后才从目录移除", async () 
   );
   await update.hover();
   await expect.element(page.getByRole("tooltip", { name: "更新 Agent" })).toBeVisible();
+  const reminder = () => page.getByRole("button", { name: "更新 Agent" }).getByTestId("acp-update-available");
+  await expect.element(reminder()).not.toBeInTheDocument();
+  checked.resolve({ agents: data.agents.map((agent) => ({ ...agent, updateVersion: "1.2.4" })) });
+  await expect.element(reminder()).toBeVisible();
+  expect(update.element().contains(version.element())).toBe(true);
+  expect(reminder().element().getBoundingClientRect().left).toBeGreaterThanOrEqual(
+    version.element().getBoundingClientRect().right,
+  );
+  await expect
+    .element(update)
+    .toHaveAttribute("aria-description", "当前 v1.2.3，可更新至 v1.2.4");
+  await update.hover();
+  await expect
+    .element(page.getByRole("tooltip", { name: "当前 v1.2.3，可更新至 v1.2.4" }))
+    .toBeVisible();
   await update.click();
   await expect.element(screen.getByText("正在检查更新", { exact: true })).toBeVisible();
   updateProgress = { stage: "installing" };
@@ -382,6 +401,7 @@ it("已安装 Agent 显示更新进度，确认后才从目录移除", async () 
   await expect.element(screen.getByRole("button", { name: "移除 Agent" })).toBeDisabled();
   pendingUpdate.resolve(updated);
   await expect.element(screen.getByText("v1.2.4", { exact: true })).toBeVisible();
+  await expect.element(reminder()).not.toBeInTheDocument();
   await update.click();
   await expect.element(screen.getByText("Agent 已是最新版本", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "移除 Agent" }).click();

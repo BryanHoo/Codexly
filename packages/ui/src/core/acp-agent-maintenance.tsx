@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { ArrowUp, RefreshCw, Trash2 } from "lucide-react";
 import { v4 as uuid } from "uuid";
 import type { AcpAgentCatalogPage } from "@codexly/protocol";
 import { acpCatalogErrorMessage, type AcpCatalogClient } from "./acp-catalog-settings.js";
@@ -19,6 +19,7 @@ import { toast } from "./notifications.js";
 
 export function AcpAgentMaintenance({
   agent,
+  updateVersion,
   client,
   zh,
   disabled,
@@ -28,6 +29,7 @@ export function AcpAgentMaintenance({
   fallbackFocus,
 }: Readonly<{
   agent: AcpAgentCatalogPage["agents"][number];
+  updateVersion?: string | undefined;
   client: Partial<AcpCatalogClient>;
   zh: boolean;
   disabled: boolean;
@@ -89,10 +91,23 @@ export function AcpAgentMaintenance({
   };
   const close = zh ? "关闭" : "Close";
   const updateLabel = zh ? "更新 Agent" : "Update agent";
+  const version = agent.installedVersion;
+  const updateNotice =
+    version && updateVersion
+      ? zh
+        ? `当前 v${version}，可更新至 v${updateVersion}`
+        : `Current v${version}. Update to v${updateVersion} available.`
+      : undefined;
   const removeLabel = zh ? "移除 Agent" : "Remove agent";
   return (
     <>
-      <div className="col-start-3 row-start-1 flex shrink-0 items-center gap-0.5">
+      <div
+        className={
+          updateNotice
+            ? "col-span-2 col-start-2 row-start-1 flex items-center justify-self-end gap-0.5"
+            : "col-start-3 row-start-1 flex items-center gap-0.5"
+        }
+      >
         <SettingsSaveStatus
           status="idle"
           labels={{ saving: "", saved: "", saveError: "", retry: "" }}
@@ -108,8 +123,10 @@ export function AcpAgentMaintenance({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-compact"
+                size={updateNotice ? "embedded" : "icon-compact"}
+                className={updateNotice ? "settings-badge settings-version-update" : undefined}
                 aria-label={updateLabel}
+                aria-description={updateNotice}
                 aria-busy={action === "update"}
                 disabled={disabled || !!action}
                 onClick={() => {
@@ -118,13 +135,32 @@ export function AcpAgentMaintenance({
                   });
                 }}
               >
-                <RefreshCw
-                  className={action === "update" ? "size-4 motion-safe:animate-spin" : "size-4"}
-                  aria-hidden="true"
-                />
+                {updateNotice ? (
+                  <>
+                    <span className="max-w-24 truncate font-mono tabular-nums sm:max-w-36">
+                      v{version}
+                    </span>
+                    <span
+                      className="grid size-4 shrink-0 place-items-center rounded-full bg-warning/15 text-warning"
+                      data-testid="acp-update-available"
+                      aria-hidden="true"
+                    >
+                      {action === "update" ? (
+                        <RefreshCw className="size-3 motion-safe:animate-spin" />
+                      ) : (
+                        <ArrowUp className="size-3" strokeWidth={2.5} />
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <RefreshCw
+                    className={action === "update" ? "size-4 motion-safe:animate-spin" : "size-4"}
+                    aria-hidden="true"
+                  />
+                )}
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{updateLabel}</TooltipContent>
+            <TooltipContent>{updateNotice ?? updateLabel}</TooltipContent>
           </Tooltip>
         ) : null}
         {client.removeAcpAgent ? (

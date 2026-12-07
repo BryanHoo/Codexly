@@ -145,6 +145,17 @@
   line-height: 1.25rem;
 }
 
+.settings-badge.settings-version-update {
+  border-color: color-mix(in srgb, var(--ui-color-warning) 28%, var(--ui-color-separator));
+  background-color: color-mix(in srgb, var(--ui-color-warning) 8%, var(--ui-color-control));
+  color: var(--ui-color-foreground);
+}
+
+.settings-badge.settings-version-update:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--ui-color-warning) 44%, var(--ui-color-separator));
+  background-color: color-mix(in srgb, var(--ui-color-warning) 14%, var(--ui-color-control));
+}
+
 .settings-status-dot {
   width: 6px;
   height: 6px;

@@ -318,7 +318,7 @@ export function createProjectAcpProvider(
       ((entry) => source.onDiagnostic?.({ ...entry, provider: engine, projectId: scope.id })),
     runtime.commandOutput,
   );
-  if (engine === CODEFREE_ENGINE)
-    provider.readRuntimeVersion = () => runtime.catalog.codefreeVersion();
+  if (engine === CODEFREE_ENGINE || engine === "acp-antigravity-acp")
+    provider.readRuntimeVersion = () => runtime.catalog.runtimeVersion(engine);
   return provider;
 }

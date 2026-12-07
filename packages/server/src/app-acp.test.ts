@@ -371,6 +371,18 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
     update = vi.fn(() => Promise.resolve()),
     remove = vi.fn(() => Promise.resolve()),
     configure = vi.fn(() => Promise.resolve());
+  const checkedPage = {
+    agents: page.agents.map((agent) => ({
+      ...agent,
+      installed: true,
+      canUpdate: true,
+      installedVersion: "1.0.0",
+      updateVersion: "1.1.0",
+    })),
+  };
+  const list = vi.fn((_discover?: boolean, checkUpdates?: boolean) =>
+    Promise.resolve(checkUpdates ? checkedPage : page),
+  );
   const service = {
     inspect: () => Promise.resolve(profile),
     readDefaults: () => Promise.resolve(defaults),
@@ -384,7 +396,7 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
       codex: service,
       claude: service,
       catalog: {
-        list: () => Promise.resolve(page),
+        list,
         install,
         configure,
         update,
@@ -405,6 +417,10 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
   });
   closeCallbacks.push(() => app.close());
   expect((await app.inject({ method: "GET", url: "/v1/acp/registry" })).json()).toEqual(page);
+  expect(
+    (await app.inject({ method: "GET", url: "/v1/acp/registry?checkUpdates=true" })).json(),
+  ).toEqual(checkedPage);
+  expect(list).toHaveBeenLastCalledWith(false, true);
   for (let i = 0; i < 2; i++)
     expect(
       (

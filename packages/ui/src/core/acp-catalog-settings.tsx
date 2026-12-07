@@ -31,6 +31,7 @@ export interface AcpCatalogClient extends AcpCatalogProgressReader {
     signal?: AbortSignal;
     refresh?: boolean;
     cached?: boolean;
+    checkUpdates?: boolean;
   }): Promise<AcpAgentCatalogPage>;
   installAcpAgent: CatalogMutation;
   updateAcpAgent: CatalogMutation;

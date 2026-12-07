@@ -99,6 +99,7 @@ export const AcpAgentCatalogPageSchema = Type.Object(
           description: Type.String(),
           version: Type.Optional(Type.String()),
           installedVersion: Type.Optional(Type.String()),
+          updateVersion: Type.Optional(Type.String()),
           canUpdate: Type.Optional(Type.Boolean()),
           installed: Type.Boolean(),
           enabled: Type.Boolean(),

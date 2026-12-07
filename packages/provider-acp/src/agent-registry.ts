@@ -6,8 +6,12 @@ import {
 import { basename } from "node:path";
 import { AcpAgentInstallError, NPM_REGISTRIES } from "@codexly/core";
 import { fetchDirect } from "@codexly/core/direct-fetch";
-import type { RegistryAgent } from "./agent-installer.js";
-import { findRegistryUpdate, isStableAgentVersion } from "./agent-registry-update.js";
+import { agentBinaryTarget, type RegistryAgent } from "./agent-installer.js";
+import {
+  findRegistryUpdate,
+  isStableAgentVersion,
+  readAcpUpdateRegistry,
+} from "./agent-registry-update.js";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 
 // 首次安装使用已验证的版本，手动更新查询发布方的 npm latest 标签。
@@ -119,6 +123,7 @@ export async function findAgentUpdate(
   entry: RegistryAgent,
   installedVersion: string | undefined,
   signal: AbortSignal,
+  readRegistry = () => readAcpUpdateRegistry(signal),
 ): Promise<RegistryAgent | undefined> {
   if (entry === codefreeAgent) {
     try {
@@ -135,13 +140,65 @@ export async function findAgentUpdate(
       throw AcpAgentInstallError.from(error, "检查 CodeFree O 更新失败");
     }
   }
-  if (entry.id !== "antigravity-acp") return findRegistryUpdate(entry, installedVersion, signal);
-  // Antigravity 采用 Google CLI 发布清单，ACP Registry 的同名条目仍指向旧运行时。
+  if (entry.id !== "antigravity-acp")
+    return findRegistryUpdate(entry, installedVersion, await readRegistry());
+  try {
+    const release = await fetchAntigravityRelease(entry, signal);
+    if (
+      !installedVersion ||
+      release.version.localeCompare(installedVersion, "en", { numeric: true }) > 0
+    )
+      return release;
+  } catch (error) {
+    throw AcpAgentInstallError.from(error, "读取 Antigravity 发布清单失败");
+  }
+}
+
+async function fetchAntigravityRelease(
+  entry: RegistryAgent,
+  signal: AbortSignal,
+): Promise<RegistryAgent> {
+  const target = agentBinaryTarget();
+  const binary = entry.distribution.binary?.[target];
+  if (!binary) throw new AcpAgentInstallError("Antigravity 没有当前系统的安装包");
+  // 与 Google 的 CLI 安装器使用相同的按平台清单，沿用已知的 ACP 入口和 SHA-512 校验。
+  const platform = target
+    .replace("x86_64", "amd64")
+    .replace("aarch64", "arm64")
+    .replaceAll("-", "_");
+  const response = await fetchDirect(
+    `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${platform}.json`,
+    { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]), redirect: "error" },
+  );
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AcpAgentInstallError(
+      `读取 Antigravity 发布清单失败（HTTP ${String(response.status)}）`,
+    );
+  }
+  const manifest = (await response.json()) as {
+    version?: unknown;
+    url?: unknown;
+    sha512?: unknown;
+  } | null;
+  const archive = typeof manifest?.url === "string" ? URL.parse(manifest.url) : null;
   if (
-    !installedVersion ||
-    entry.version.localeCompare(installedVersion, "en", { numeric: true }) > 0
+    !isStableAgentVersion(manifest?.version) ||
+    archive?.origin !== "https://storage.googleapis.com" ||
+    !archive.pathname.startsWith(`/antigravity-public/antigravity-cli/${manifest.version}-`) ||
+    archive.username ||
+    archive.password ||
+    typeof manifest.sha512 !== "string" ||
+    !/^[0-9a-f]{128}$/i.test(manifest.sha512)
   )
-    return entry;
+    throw new AcpAgentInstallError("Antigravity 发布清单格式无效");
+  return {
+    ...entry,
+    version: manifest.version,
+    distribution: {
+      binary: { [target]: { ...binary, archive: archive.href, sha512: manifest.sha512 } },
+    },
+  };
 }
 
 async function codefreeLatestVersion(signal: AbortSignal): Promise<string> {
