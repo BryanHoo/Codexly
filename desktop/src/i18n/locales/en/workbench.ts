@@ -64,6 +64,7 @@ export const workbench = {
     attachmentCount_one: "{{count}} attachment",
     attachmentCount_other: "{{count}} attachments",
     attachmentReadFailed: "Unable to read attachment",
+    submissionOutcomeUnknown: "The last message may have arrived. Sending again creates a new one.",
     attachmentUploadFailed: "Unable to upload attachment",
     modelAudioInputUnsupported: "The selected model does not support audio input",
     modelImageInputUnsupported: "The selected model does not support image input",

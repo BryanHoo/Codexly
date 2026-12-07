@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { AcpConfigPreview } from "@codexly/protocol";
-import type { AcpDraftDelivery } from "@codexly/frontend-core/acp-draft-binding";
+import type { AcpConfigPreview, AcpConfigValues } from "@codexly/protocol";
 import { useAcpDraftComposer } from "@codexly/ui/core/acp-draft-composer";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { expect, it } from "vitest";
@@ -14,7 +13,7 @@ const projectId = "draft-agent-isolation";
 const legacyKey = `codexly:acp-draft:v1:${JSON.stringify([projectId, "draft"])}`;
 const request = { text: "保留草稿" };
 
-function Draft({ onRetry }: { onRetry: (delivery: AcpDraftDelivery) => void }) {
+function Draft({ onRetry }: { onRetry: (overrides: AcpConfigValues) => void }) {
   const draft = useAcpDraftComposer({
     projectId,
     workspace,
@@ -32,8 +31,8 @@ function Draft({ onRetry }: { onRetry: (delivery: AcpDraftDelivery) => void }) {
         disabled={draft.isBusy}
         onClick={() => {
           void draft
-            .submit(request, undefined, (delivery) => {
-              onRetry(delivery);
+            .submit((overrides) => {
+              onRetry(overrides);
               return Promise.reject(new Error("测试重试"));
             })
             .catch(() => undefined);
@@ -60,7 +59,7 @@ function preview(name: string, value: string): AcpConfigPreview {
   };
 }
 
-it("CodeFree O 首发回执未知时仍可切换 Antigravity，并可切回原 Agent 重试", async () => {
+it("旧的首发记录不影响切换 Agent 和继续发送", async () => {
   const cache = new QueryClient();
   await warmAcpPreviews(cache, engines, async (engine) =>
     engine === engines[0] ? preview("GLM-5.3", "glm") : preview("Gemini 4 Neon", "neon"),
@@ -86,7 +85,7 @@ it("CodeFree O 首发回执未知时仍可切换 Antigravity，并可切回原 A
       },
     }),
   );
-  const deliveries: AcpDraftDelivery[] = [];
+  const deliveries: AcpConfigValues[] = [];
   try {
     await using screen = await render(
       <QueryClientProvider client={cache}>
@@ -104,38 +103,21 @@ it("CodeFree O 首发回执未知时仍可切换 Antigravity，并可切回原 A
     await expect.element(screen.getByRole("status")).toHaveTextContent('{"model":"neon"}');
     const retry = screen.getByRole("button", { name: "重试发送" });
     await retry.click();
-    await expect
-      .poll(() => deliveries[0])
-      .toMatchObject({
-        key: expect.any(String),
-        creationKey: expect.any(String),
-        overrides: true,
-        values: { model: "neon" },
-      });
-    const antigravity = deliveries[0];
-    expect(antigravity?.key).toBe(antigravity?.creationKey);
-    expect(antigravity?.key).not.toBe("codefree-first");
+    await expect.poll(() => deliveries[0]).toEqual({ model: "neon" });
 
     await screen.getByRole("button", { name: "antigravity / Gemini 4 Neon" }).click();
     await screen.getByRole("tab", { name: "codefree-o", exact: true }).click();
     await screen.getByRole("option", { name: "GLM-5.3" }).click();
     await expect.element(codefree).toBeVisible();
     await retry.click();
-    await expect
-      .poll(() => deliveries[1])
-      .toEqual({
-        key: "codefree-first",
-        creationKey: "codefree-first",
-        overrides: true,
-        values: { model: "glm", permission: true },
-      });
+    await expect.poll(() => deliveries[1]).toEqual({ model: "glm" });
     await codefree.click();
     await screen.getByRole("tab", { name: "antigravity", exact: true }).click();
     await screen.getByRole("option", { name: "Gemini 4 Neon" }).click();
     await retry.click();
-    await expect.poll(() => deliveries[2]).toEqual(antigravity);
+    await expect.poll(() => deliveries[2]).toEqual({ model: "neon" });
   } finally {
-    sessionStorage.clear();
+    sessionStorage.removeItem(legacyKey);
     cache.clear();
   }
 });

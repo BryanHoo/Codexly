@@ -51,7 +51,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   const { settings: _legacySettings, ...snapshot } = response.snapshot;
   store.getState().hydrate({ ...response, snapshot: { ...snapshot, runtime: "acp" } });
   const config = vi.fn();
-  const submit = vi.fn(() =>
+  const submit = vi.fn((..._args: unknown[]) =>
     Promise.resolve({
       id: "new-turn",
       status: "running",
@@ -198,11 +198,15 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   await expect.element(screen.getByRole("button", { name: / \/ 模型二$/ })).toBeVisible();
   expect(editor.element()).toBe(node);
   await expect.element(editor).toHaveValue("未发送的草稿");
-  submit.mockRejectedValueOnce(new Error("暂时断开"));
+  submit.mockRejectedValueOnce(Object.assign(new Error("回执未知"), { code: "SUBMISSION_OUTCOME_UNKNOWN" }));
   await expect(ref.current?.submitCurrent()).resolves.toBe(false);
   await expect.element(editor).toHaveValue("未发送的草稿");
   await expect(ref.current?.submitCurrent()).resolves.toBe(true);
-  expect(submit.mock.calls[0]).toEqual(submit.mock.calls[1]);
+  const firstKey = submit.mock.calls[0]?.at(3);
+  const nextKey = submit.mock.calls[1]?.at(3);
+  expect(nextKey).toEqual(expect.any(String));
+  expect(nextKey).not.toBe(firstKey);
+  expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0]?.with(3, nextKey));
   expect(submit).toHaveBeenCalledWith(
     "project-1",
     "task-1",

@@ -92,27 +92,24 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
       />
     ),
     controls: continuation.controls,
-    configurationIntent: session.overrides,
     ...(continuation.target ? { confirmContinuation: continuation.confirm } : {}),
     submit: async (input: AgentPromptInput, key: string) => {
       const target = continuation.target;
       if (target) {
         const read = props.client.readTask;
         if (!read) throw new Error("ACP 任务读取端口不可用");
-        const result = await continuation.submit(input, key, (delivery) =>
+        const result = await continuation.submit((overrides) =>
           props.client.submitTask(
             props.projectId,
             {
               type: "acp-prompt",
               engine: target,
               input,
-              ...(delivery.overrides
-                ? { initialConfig: null, configOverrides: delivery.values ?? {} }
-                : { initialConfig: delivery.values ?? {} }),
+              initialConfig: null,
+              configOverrides: overrides,
               continuationSourceTaskId: props.taskId,
-              ...(delivery.recoveryKey ? { recoveryKey: delivery.recoveryKey } : {}),
             },
-            { idempotencyKey: delivery.key },
+            { idempotencyKey: key },
           ),
         );
         const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, result.taskId, () =>

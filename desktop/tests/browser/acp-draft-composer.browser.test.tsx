@@ -28,7 +28,7 @@ vi.mock("../../../apps/web/src/features/access/access-context.js", async (origin
 }));
 
 it.each(["web", "native"] as const)(
-  "%s 新建草稿可重试未提交的发送，已确认的发送可在快照读取失败时打开任务",
+  "%s 新建草稿回执未知后可重新发送，已确认的发送可在快照读取失败时打开任务",
   async (platform) => {
     await changeAppLanguage("zh-CN");
     await i18n.changeLanguage("zh-CN");
@@ -81,7 +81,7 @@ it.each(["web", "native"] as const)(
     };
     const submit = vi
       .fn()
-      .mockRejectedValueOnce(new Error("配置暂时不可用"))
+      .mockRejectedValueOnce(Object.assign(new Error("回执未知"), { code: "SUBMISSION_OUTCOME_UNKNOWN" }))
       .mockResolvedValue(
         platform === "web"
           ? {
@@ -236,8 +236,8 @@ it.each(["web", "native"] as const)(
     await expect
       .element(screen.getByRole("button", { name: "原始开关", exact: true }))
       .toHaveTextContent("开启");
-    await editor.fill("/review-branch feature/docs");
-    await expect.element(screen.getByRole("listbox")).not.toBeInTheDocument();
+    await expect.element(editor).toHaveValue("首次输入");
+    await editor.click();
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => read.mock.calls.length).toBe(1);
     // 快照仍在途时，切换聊天也不会留下一个已完成却还能重试的草稿身份。
@@ -259,7 +259,7 @@ it.each(["web", "native"] as const)(
     expect(nextKey).not.toBe(firstKey);
     const input = {
       type: "prompt",
-      text: "/review-branch feature/docs",
+      text: "首次输入",
       attachments: [],
       skills: [],
     };
@@ -273,15 +273,18 @@ it.each(["web", "native"] as const)(
               workspacePath: "/work",
               initialConfig: null,
               configOverrides: { raw: true },
-              recoveryKey: firstKey,
               input,
             },
             { idempotencyKey: nextKey },
           ]
-        : [projectId, "task-new", input, nextKey, undefined, firstKey, undefined, { raw: true }];
+        : [projectId, "task-new", input, nextKey, undefined, undefined, undefined, { raw: true }];
     expect(submit.mock.calls[1]).toEqual(expected);
     const creationArgs = [projectId, "codex", { idempotencyKey: firstKey, workspacePath: "/work" }];
-    expect(created.mock.calls).toEqual(platform === "native" ? [creationArgs, creationArgs] : []);
+    expect(created.mock.calls).toEqual(
+      platform === "native"
+        ? [creationArgs, [projectId, "codex", { idempotencyKey: nextKey, workspacePath: "/work" }]]
+        : [],
+    );
     expect(started.mock.calls[0]?.slice(0, 5)).toEqual([
       task,
       expect.objectContaining({ id: "turn-new" }),

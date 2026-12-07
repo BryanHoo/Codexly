@@ -63,6 +63,7 @@ export const workbench = {
     attachmentCount_one: "{{count}} 个附件",
     attachmentCount_other: "{{count}} 个附件",
     attachmentReadFailed: "附件读取失败",
+    submissionOutcomeUnknown: "上一条消息可能已送达。再次发送会提交一条新消息。",
     attachmentUploadFailed: "附件上传失败",
     modelAudioInputUnsupported: "所选模型不支持音频输入",
     modelImageInputUnsupported: "所选模型不支持图片输入",

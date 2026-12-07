@@ -158,6 +158,25 @@ describe("createComposerSubmission", () => {
     );
     expect(h.submitTask).not.toHaveBeenCalled();
   });
+  it("ACP 回执未知后在同一会话重发相同正文使用新键", async () => {
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(
+        Object.assign(new Error("结果未知"), { code: "SUBMISSION_OUTCOME_UNKNOWN" }),
+      )
+      .mockResolvedValueOnce({ taskId: "task-retry", turn, checkpoint });
+    const message = { files: [], text: "继续" };
+    const h = createHarness({
+      taskId: "task-retry",
+      activeTaskId: "task-retry",
+      promptContent: createPromptSkillContent(message.text),
+      acp: { controls: null, isBusy: false, submit: send },
+    });
+    expect(await h.submit(message)).toBe(false);
+    expect(await h.submit(message)).toBe(true);
+    expect(send.mock.calls[1]?.[0]).toEqual(send.mock.calls[0]?.[0]);
+    expect(send.mock.calls[1]?.[1]).not.toBe(send.mock.calls[0]?.[1]);
+  });
   it("clears an immediate prompt before the server responds and restores it on rejection", async () => {
     let rejectSubmission: ((error: Error) => void) | undefined;
     const submitTask = vi.fn(

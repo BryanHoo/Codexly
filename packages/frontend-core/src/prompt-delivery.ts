@@ -1,6 +1,15 @@
 import type { AgentTurn } from "@codexly/protocol";
 import { ACP_STEERING_MESSAGE_ID_PREFIX } from "@codexly/protocol/acp-capabilities";
 
+export function isSubmissionOutcomeUnknown(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "SUBMISSION_OUTCOME_UNKNOWN"
+  );
+}
+
 /** 已知回合的权威终态优先于本地占位，缺少助手输出也不能继续计时。 */
 export function hasPromptTurnFinished(turnStatus: AgentTurn["status"] | undefined): boolean {
   return turnStatus !== undefined && turnStatus !== "running";

@@ -1,5 +1,5 @@
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
-import type { AcpConfigOption, AcpConfigValues } from "@codexly/protocol";
+import type { AcpConfigOption } from "@codexly/protocol";
 import type {
   AcpComposerClient,
   AcpComposerQueueClient,
@@ -82,7 +82,6 @@ export type WorkbenchComposerProps = Readonly<{
     isBusy: boolean;
     capture?: (input: AgentPromptInput, attachments: readonly AgentMessageAttachment[]) => Promise<void>;
     captureConfigChanged?: boolean;
-    configurationIntent?: AcpConfigValues | undefined;
     confirmContinuation?: () => Promise<boolean>;
     queueClient: AcpComposerQueueClient;
     submit: (

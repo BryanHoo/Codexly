@@ -145,7 +145,8 @@
 - CodeFree O 新草稿并行读取原生模型目录和完整 ACP 配置。会话预热失败时继续读取并保留模型目录，用户仍可选择模型。重试成功后按原始模型 ID 校验并应用，校验完成后允许发送。原生目录不可用时复用完整预览。回归见 `desktop/tests/browser/acp-draft-composer.browser.test.tsx`。
 - CodeFree O 未登录或在 ACP 握手时请求重新授权，草稿提示从「配置 Agent」登录后重试。预热进程只向 UI 返回固定错误码，授权地址和输入继续由专用登录流程处理。
 - 模型选择器与新草稿共用按 Agent、项目和工作目录隔离的前端预览缓存。重复打开、切换标签或重新挂载草稿可在有效期内复用查询结果。更新连接、默认设置或 Agent 安装记录后，使对应 Agent 的预览失效。草稿恢复和显式配置变更携带的选项由宿主实时校验。
-- 新聊天按所选 Agent 的全局配置初始化权限、计划模式、模型和思考量。发送前的临时选择作用于当前草稿，只有已开始提交的草稿持久化完整配置和幂等身份，以便重启后安全恢复。历史任务展示 Agent 恢复确认的任务配置，命令和前台状态更新期间仍接收配置保存结果。回归入口为 `acp-draft-binding.test.ts`、`acp-session-state.test.ts` 和 `provider-lifecycle.test.ts`。
+- 新聊天按所选 Agent 的全局配置初始化权限、计划模式、模型和思考量。发送前的临时选择作用于当前草稿。历史任务展示 Agent 恢复确认的任务配置，命令和前台状态更新期间仍接收配置保存结果。回归入口为 `acp-draft-binding.test.ts`、`acp-session-state.test.ts` 和 `provider-lifecycle.test.ts`。
+- 两端的 ACP 输入框按主动发送动作分配提交键。新聊天和接续在同一次发送内共用创建任务与首发的键。收到提交结果未知提示后，用户可以原样发送，新的请求使用独立的键。旧版草稿提交记录不会参与新发送。回归见 `desktop/tests/browser/acp-draft-composer.browser.test.tsx`。
 - 模型、分组和思考量消费 Agent 返回的原始配置与值；不硬编码模型目录。收藏按 Agent、配置项 ID 与模型值区分，只持久化有界展示元数据，不保存认证信息或改写默认设置。收藏在同源分屏与窗口间同步。
 - 浮层底部“配置 Agent”通过轻量共享上下文打开所属工作台的“设置 → ACP”。普通聊天与分屏窗格共用外层工作台的设置导航，关闭设置后保留未发送的草稿。上下文模块保持独立，模型列表与 cmdk 按需加载。
 - 回归入口：`desktop/tests/browser/acp-model-selector.browser.test.tsx` 覆盖 Chromium / WebKit、明暗主题、360px / 1280px、收藏、搜索、键盘、历史锁定、取消和设置回调；`tests/e2e/app-shell-acp-draft.spec.ts` 覆盖会话窗格打开 ACP 设置与关闭后保留草稿。`acp-draft-composer`、`acp-workbench-composer`、`acp-native-composer` 浏览器测试继续覆盖两端真实输入框发送与互斥。

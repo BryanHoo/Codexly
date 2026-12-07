@@ -1,3 +1,4 @@
+import { isSubmissionOutcomeUnknown } from "@codexly/frontend-core/prompt-delivery";
 import { beginTaskPrompt, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
 import type {
   AgentGlobalSettings,
@@ -11,7 +12,6 @@ import type {
 import type { RefObject } from "react";
 import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import { v4 as createUuid } from "uuid";
-
 import { NativeCommandError } from "../../../platform/tauri/native-client.js";
 import type { PromptInputMessage } from "../../../shared/components/agent/prompt-input.js";
 import type { NativeMutationClient } from "../../projects/project-queries.js";
@@ -74,11 +74,8 @@ type ComposerSubmissionOptions = Readonly<{
   t: (key: string) => string;
   turnControlsDisabled: boolean;
 }>;
-export function toPromptSubmissionError(
-  error: unknown,
-  t: (key: string) => string,
-): Error {
-  // 仅按原生错误码选择展示文案，业务校验统一由 Rust 执行。
+export function toPromptSubmissionError(error: unknown, t: (key: string) => string): Error {
+  if (isSubmissionOutcomeUnknown(error)) return new Error(t("composer.submissionOutcomeUnknown"));
   if (error instanceof NativeCommandError) {
     const key = ({
       CODEX_THREAD_BUSY: "composer.threadBusy",
@@ -357,11 +354,12 @@ export function createComposerSubmission({
       if (activeTaskId === undefined || activeTurnId === undefined) {
         return false;
       }
+      const retainSteerKey = !acp || options.queuedPromptId !== undefined;
       const steerAttempt = resolveIdempotencyAttempt(
-        steerTurnAttempt.current,
-        JSON.stringify({ input, taskId: activeTaskId, turnId: activeTurnId, queuedPromptId: options.queuedPromptId }),
+        retainSteerKey ? steerTurnAttempt.current : undefined,
+        retainSteerKey ? JSON.stringify({ input, taskId: activeTaskId, turnId: activeTurnId, queuedPromptId: options.queuedPromptId }) : "",
       );
-      steerTurnAttempt.current = steerAttempt;
+      if (retainSteerKey) steerTurnAttempt.current = steerAttempt;
       try {
         const response = await steerPromptTurn(
           client,
@@ -393,14 +391,16 @@ export function createComposerSubmission({
           clearComposerInput();
         }
         if (isCurrentScopeAfterSteer) {
-          steerTurnAttempt.current = undefined;
+          if (retainSteerKey) steerTurnAttempt.current = undefined;
           uploadedAttachments.current.clear();
           uploadAttempts.current.clear();
         }
         return true;
       } catch (error) {
         if (isCurrentScope(requestScope)) {
-          setMutationError(error instanceof Error ? error : new Error("Prompt steering failed"));
+          setMutationError(options.queuedPromptId === undefined
+            ? toPromptSubmissionError(error, t)
+            : error instanceof Error ? error : new Error("Prompt steering failed"));
         }
         return false;
       } finally {
@@ -409,13 +409,14 @@ export function createComposerSubmission({
         }
       }
     }
-    const fingerprint = JSON.stringify({ taskId: activeTaskId, input, options: turnOptions, acpConfig: acp?.configurationIntent });
-    const turnAttempt = submission
+    const fingerprint = acp ? "" : JSON.stringify({ taskId: activeTaskId, input, options: turnOptions });
+    // ACP 主动发送每次取新键，同一次发送的创建任务与首发共用该键。
+    const turnAttempt = acp ? { key: createUuid(), fingerprint } : submission
       ? submission.resolveAttempt((previous) => resolveIdempotencyAttempt(previous, fingerprint))
       : resolveIdempotencyAttempt(startTurnAttempt.current, fingerprint);
-    if (!submission && isCurrentScope(requestScope)) startTurnAttempt.current = turnAttempt;
+    if (!acp && !submission && isCurrentScope(requestScope)) startTurnAttempt.current = turnAttempt;
     const taskAttempt =
-      activeTaskId === undefined
+      !acp && activeTaskId === undefined
         ? resolveIdempotencyAttempt(startTaskAttempt.current, JSON.stringify([projectId, workspacePath, turnOptions?.engineOptions?.engine]))
         : undefined;
     if (isCurrentScope(requestScope)) startTaskAttempt.current = taskAttempt;

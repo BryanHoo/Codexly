@@ -48,16 +48,16 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
         trailingControls: draft.trailingControls,
         isBusy: draft.isBusy,
         queueClient,
-        submit: async (input) => {
+        submit: async (input, key) => {
           const create = props.client.createAcpTask,
             send = props.client.startConfiguredAcpPrompt,
             read = props.client.getAcpTask;
           if (!create || !send || !read) throw new Error("ACP 新建任务端口不可用");
-          // 收到回执即结束草稿提交。读取快照期间切换聊天时，旧草稿也已清理。
-          const result = await draft.submit(input, undefined, async (delivery) => {
-            // 创建意图与 prompt 请求身份分离；配置变化不能分配第二个应用任务。
+          // 回执到达即释放草稿的发送锁，快照只用于接管显示。
+          const result = await draft.submit(async (overrides) => {
+            // 创建任务和首发沿用本次发送的键，两个端口各自记录结果。
             const task = await create.call(props.client, props.projectId, draft.engine, {
-              idempotencyKey: delivery.creationKey,
+              idempotencyKey: key,
               ...(props.projectId !== "temporary" && props.projectPath
                 ? { workspacePath: props.projectPath }
                 : {}),
@@ -67,11 +67,11 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
               props.projectId,
               task.id,
               input,
-              delivery.key,
-              delivery.overrides ? undefined : (delivery.values ?? undefined),
-              delivery.recoveryKey,
+              key,
               undefined,
-              delivery.overrides && delivery.values && Object.keys(delivery.values).length ? delivery.values : undefined,
+              undefined,
+              undefined,
+              Object.keys(overrides).length ? overrides : undefined,
             );
             return { createdTask: task, turn };
           });

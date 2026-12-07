@@ -1,3 +1,4 @@
+import { isSubmissionOutcomeUnknown } from "@codexly/frontend-core/prompt-delivery";
 import { beginTaskPrompt, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
 import type {
   AgentGlobalSettings,
@@ -329,11 +330,12 @@ export function createComposerSubmission({
       if (activeTaskId === undefined || activeTurnId === undefined) {
         return false;
       }
+      const retainSteerKey = !acp;
       const steerAttempt = resolveIdempotencyAttempt(
-        steerTurnAttempt.current,
-        JSON.stringify({ input, taskId: activeTaskId, turnId: activeTurnId }),
+        retainSteerKey ? steerTurnAttempt.current : undefined,
+        retainSteerKey ? JSON.stringify({ input, taskId: activeTaskId, turnId: activeTurnId }) : "",
       );
-      steerTurnAttempt.current = steerAttempt;
+      if (retainSteerKey) steerTurnAttempt.current = steerAttempt;
       try {
         await steerPromptTurn(
           client,
@@ -360,14 +362,20 @@ export function createComposerSubmission({
           if (options.clearInputOnSuccess !== false) {
             clearComposerInput();
           }
-          steerTurnAttempt.current = undefined;
+          if (retainSteerKey) steerTurnAttempt.current = undefined;
           uploadedAttachments.current.clear();
           uploadAttempts.current.clear();
         }
         return true;
       } catch (error) {
         if (isCurrentScope(requestScope)) {
-          setMutationError(error instanceof Error ? error : new Error("Prompt steering failed"));
+          setMutationError(
+            isSubmissionOutcomeUnknown(error)
+              ? new Error(t("composer.submissionOutcomeUnknown"))
+              : error instanceof Error
+                ? error
+                : new Error("Prompt steering failed"),
+          );
         }
         return false;
       } finally {
@@ -377,16 +385,16 @@ export function createComposerSubmission({
       }
     }
 
-    const fingerprint = JSON.stringify({
-      taskId: activeTaskId,
-      input,
-      options: turnOptions,
-      acpConfig: acp?.configurationIntent,
-    });
-    const turnAttempt = submission
-      ? submission.resolveAttempt((previous) => resolveIdempotencyAttempt(previous, fingerprint))
-      : resolveIdempotencyAttempt(startTurnAttempt.current, fingerprint);
-    if (!submission && isCurrentScope(requestScope)) startTurnAttempt.current = turnAttempt;
+    const fingerprint = acp
+      ? ""
+      : JSON.stringify({ taskId: activeTaskId, input, options: turnOptions });
+    // ACP 主动发送每次取新键，同一次发送的创建任务与首发共用该键。
+    const turnAttempt = acp
+      ? { key: createUuid(), fingerprint }
+      : submission
+        ? submission.resolveAttempt((previous) => resolveIdempotencyAttempt(previous, fingerprint))
+        : resolveIdempotencyAttempt(startTurnAttempt.current, fingerprint);
+    if (!acp && !submission && isCurrentScope(requestScope)) startTurnAttempt.current = turnAttempt;
     try {
       const result:
         Awaited<ReturnType<NonNullable<WorkbenchComposerProps["acp"]>["submit"]>> | undefined = acp
@@ -441,7 +449,13 @@ export function createComposerSubmission({
       }
       return true;
     } catch (error) {
-      rejectPreview(error instanceof Error ? error : new Error("Prompt submission failed"));
+      rejectPreview(
+        isSubmissionOutcomeUnknown(error)
+          ? new Error(t("composer.submissionOutcomeUnknown"))
+          : error instanceof Error
+            ? error
+            : new Error("Prompt submission failed"),
+      );
       return false;
     } finally {
       if (isCurrentScope(requestScope)) {

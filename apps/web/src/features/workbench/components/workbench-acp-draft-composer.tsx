@@ -61,29 +61,22 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
         ),
         trailingControls: draft.trailingControls,
         isBusy: draft.isBusy,
-        submit: async (input) => {
+        submit: async (input, key) => {
           const read = props.client.readTask;
           if (!read) throw new Error("ACP 任务读取端口不可用");
-          // 收到回执即结束草稿提交。用户在读取快照期间切换聊天时，旧草稿也已清理。
-          const result = await draft.submit(input, undefined, (delivery) =>
+          // 回执到达即释放草稿的发送锁，快照只用于接管显示。
+          const result = await draft.submit((overrides) =>
             props.client.submitTask(
               props.projectId,
               {
                 type: "acp-prompt",
                 engine: draft.engine,
                 input,
-                ...(delivery.overrides
-                  ? {
-                      initialConfig: null,
-                      ...(delivery.values && Object.keys(delivery.values).length
-                        ? { configOverrides: delivery.values }
-                        : {}),
-                    }
-                  : { initialConfig: delivery.values }),
+                initialConfig: null,
+                ...(Object.keys(overrides).length ? { configOverrides: overrides } : {}),
                 ...(workspacePath === undefined ? {} : { workspacePath }),
-                ...(delivery.recoveryKey ? { recoveryKey: delivery.recoveryKey } : {}),
               },
-              { idempotencyKey: delivery.key },
+              { idempotencyKey: key },
             ),
           );
           const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, result.taskId, () =>

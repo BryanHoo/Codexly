@@ -61,7 +61,7 @@ export function useAcpTaskContinuation(
   }, [draft.error, draft.isPending, draft.isSaving, draft.setConfig, target, targetEngine, taskId]);
 
   const selectTarget = (next: AgentEngine, model?: { id: string; value: string }) => {
-    if (input.disabled || draft.isSaving || draft.hasSubmission) return;
+    if (input.disabled || draft.isSaving) return;
     select(next === engine ? undefined : { taskId, engine: next, ...(model ? { model } : {}) });
     if (next === engine && model) input.onSelect(next, model.id, model.value);
   };
@@ -88,7 +88,7 @@ export function useAcpTaskContinuation(
         <AcpModelSelector
           {...input}
           engines={preview ? engines : [engine]}
-          disabled={input.disabled || draft.isSaving || draft.hasSubmission}
+          disabled={input.disabled || draft.isSaving}
           label={target && (zh ? `接续到 ${targetName}` : `Continue with ${targetName}`)}
           catalog={draft.catalog}
           selectDefaultEngine={selectTarget}

@@ -12,7 +12,6 @@ import { splitWorkspaceEnglish } from "@codexly/frontend-core/split-workspace-la
 import { newProject } from "./new-project.js";
 import { scheduledTasks } from "./scheduled-tasks.js";
 import { globalSearch } from "./global-search.js";
-
 export const workbench = {
   sidebarFooter: sidebarFooterEnglish,
   engine: engineEnglish,
@@ -73,6 +72,7 @@ export const workbench = {
     attachmentCount_one: "{{count}} attachment",
     attachmentCount_other: "{{count}} attachments",
     attachmentReadFailed: "Unable to read attachment",
+    submissionOutcomeUnknown: "The last message may have arrived. Sending again creates a new one.",
     attachmentUploadFailed: "Unable to upload attachment",
     baseBranchReview: "Review against a base branch",
     buildPlanPrompt: "Start implementing the plan above.",

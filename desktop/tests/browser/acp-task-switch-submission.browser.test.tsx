@@ -156,8 +156,9 @@ it.each([
     expect(editor.element().closest("form")?.textContent).not.toContain("旧任务发送失败");
     expect(notification.elements()).toHaveLength(1);
     await expect(ref.current?.submitCurrent()).resolves.toBe(true);
-    expect(send.mock.calls[2]).toEqual(send.mock.calls[0]);
-    // 重试原附件继续复用上传键，避免附件 ID 改变后绕开原回合的幂等检查。
+    expect(send.mock.calls[2]?.[0]).toBe(send.mock.calls[0]?.[0]);
+    expect(send.mock.calls[2]?.[1]).not.toBe(send.mock.calls[0]?.[1]);
+    // 新的消息提交继续复用草稿已上传的附件。
     expect(upload.mock.calls[2]?.[2].idempotencyKey).toBe(upload.mock.calls[0]?.[2].idempotencyKey);
     await expect.element(errorIcon).not.toBeInTheDocument();
     await screen.unmount();

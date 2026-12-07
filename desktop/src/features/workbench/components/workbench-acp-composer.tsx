@@ -86,7 +86,6 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
       />
     ),
     controls: continuation.controls,
-    configurationIntent: session.overrides,
     ...(continuation.target ? { confirmContinuation: continuation.confirm } : {}),
     queueClient,
     submit: async (input, key) => {
@@ -96,9 +95,9 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
         const send = props.client.startConfiguredAcpPrompt;
         const read = props.client.getAcpTask;
         if (!create || !send || !read) throw new Error("ACP 接续任务端口不可用");
-        const result = await continuation.submit(input, key, async (delivery) => {
+        const result = await continuation.submit(async (overrides) => {
           const createdTask = await create.call(props.client, props.projectId, target, {
-            idempotencyKey: delivery.creationKey,
+            idempotencyKey: key,
             continuationSourceTaskId: props.taskId,
           });
           const turn = await send.call(
@@ -106,11 +105,11 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
             props.projectId,
             createdTask.id,
             input,
-            delivery.key,
-            delivery.overrides ? undefined : (delivery.values ?? {}),
-            delivery.recoveryKey,
+            key,
+            undefined,
+            undefined,
             props.taskId,
-            delivery.overrides ? (delivery.values ?? {}) : undefined,
+            overrides,
           );
           return { createdTask, turn };
         });
