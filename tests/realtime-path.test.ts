@@ -102,7 +102,10 @@ it.each(["codex", "claude"] as const)(
           },
         });
         expect(prompt.statusCode, prompt.body).toBe(201);
-        await expect.poll(() => events.some(({ type }) => type === "turn.completed")).toBe(true);
+        // ACP 子进程与真实 WebSocket 都需要调度，给并行运行的 CI 留出完成事件的等待时间。
+        await expect
+          .poll(() => events.some(({ type }) => type === "turn.completed"), { timeout: 5_000 })
+          .toBe(true);
         expect(socketError).toBeUndefined();
         expect(events.some(({ type }) => type === "turn.started")).toBe(true);
         expect(
