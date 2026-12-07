@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { applicationPreferencesFromLegacy, type LocalCatalogStore } from "@codexly/core";
 import { legacyGlobalInstructions } from "@codexly/protocol/application-preferences";
+import { readNativeInstructionsForImport } from "./native-global-instructions.js";
 
 async function readLegacyInstructions(path: string): Promise<string | undefined> {
   try {
@@ -48,7 +49,8 @@ export async function importAcpLegacyGlobalInstructions(
     const directory =
       (configuredDirectory === "" ? undefined : configuredDirectory) ??
       join(home, source.directory);
-    const content = await readLegacyInstructions(join(directory, source.file));
+    const original = await readLegacyInstructions(join(directory, source.file));
+    const content = original === undefined ? undefined : readNativeInstructionsForImport(original);
     if (!content?.trim()) continue;
     const baseline = saved ?? applicationPreferencesFromLegacy(await readPreferences());
     await store.catalog("app.preferences.importInstructions", { baseline, content });

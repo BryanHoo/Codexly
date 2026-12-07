@@ -36,6 +36,41 @@ async fn read_legacy_instructions(path: &Path, max_bytes: u64) -> Result<String,
     Ok(content)
 }
 
+fn instructions_for_import<'a>(content: &'a str, rules: &Value) -> Result<&'a str, AppError> {
+    let start = rules["blockStart"]
+        .as_str()
+        .ok_or(AppError::FilesystemRequestFailed)?;
+    let end = rules["blockEnd"]
+        .as_str()
+        .ok_or(AppError::FilesystemRequestFailed)?;
+    let source = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let mut offset = 0;
+    // 与共享 ACP 写入层一致，仅识别独占一行的标记，且只能出现一对。
+    let mut markers = source.split_inclusive('\n').filter_map(|line| {
+        let line_start = offset;
+        offset += line.len();
+        let text = line
+            .strip_suffix("\r\n")
+            .or_else(|| line.strip_suffix('\n'))
+            .unwrap_or(line);
+        (text == start || text == end).then_some((text, line_start, offset))
+    });
+    let Some((first, _, body_start)) = markers.next() else {
+        return Ok(content);
+    };
+    let Some((last, body_end, _)) = markers.next() else {
+        return Err(AppError::FilesystemRequestFailed);
+    };
+    if first != start || last != end || markers.next().is_some() {
+        return Err(AppError::FilesystemRequestFailed);
+    }
+    let body = &source[body_start..body_end];
+    Ok(body
+        .strip_suffix("\r\n")
+        .or_else(|| body.strip_suffix('\n'))
+        .unwrap_or(body))
+}
+
 async fn import_legacy_instructions(
     directory: &Path,
     home: &Path,
@@ -62,6 +97,7 @@ async fn import_legacy_instructions(
         };
         let folder = get_directory(field("env")?).unwrap_or(home.join(field("directory")?));
         let content = read_legacy_instructions(&folder.join(field("file")?), max_bytes).await?;
+        let content = instructions_for_import(&content, rules)?;
         if content.trim().is_empty() {
             continue;
         }

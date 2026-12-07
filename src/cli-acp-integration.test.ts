@@ -459,12 +459,20 @@ it.each(["codex", "claude"] as const)(
   },
 );
 
-it.each(["override", "codex", "claude"] as const)("Web 启动只迁移优先来源 %s", async (source) => {
+const instructionSources = ["override", "codex", "claude", "managed"] as const;
+
+it.each(instructionSources)("Web 启动只迁移优先来源 %s", async (source) => {
   const directory = await mkdtemp(join(tmpdir(), "cli-acp-instructions-"));
   const codex = join(directory, "codex-home");
   const claude = join(directory, "claude-home");
   await Promise.all([mkdir(codex), mkdir(claude)]);
-  const codexBody = "# Codex 旧指令\r\n  " + "保留".repeat(5000);
+  const managed = "Codexly 指令\r\n";
+  const codexBody =
+    source === "managed"
+      ? "# 用户指令\r\n\r\n<!-- codexly:global-instructions:start -->\r\n" +
+        managed +
+        "\r\n<!-- codexly:global-instructions:end -->\r\n用户追加的指令"
+      : "# Codex 旧指令\r\n  " + "保留".repeat(5000);
   const override = "Codex 临时覆盖\n";
   const claudeBody = "Claude 旧指令\n";
   const codexFile = join(codex, "AGENTS.md");
@@ -500,7 +508,7 @@ it.each(["override", "codex", "claude"] as const)("Web 启动只迁移优先来�
     const migrated = await store.catalog("app.preferences.read", {});
     expect(migrated?.taskTitlePrompt).toBe("保留现有偏好");
     expect(migrated?.followUpBehavior).toBe("steer");
-    const expected = { override, codex: codexBody, claude: claudeBody }[source];
+    const expected = { override, codex: codexBody, claude: claudeBody, managed }[source];
     expect(migrated?.globalInstructions).toBe(expected);
     expect(await readFile(codexFile, "utf8")).toBe(source === "claude" ? "  \n" : codexBody);
     expect(await readFile(claudeFile, "utf8")).toBe(claudeBody);
@@ -509,7 +517,10 @@ it.each(["override", "codex", "claude"] as const)("Web 启动只迁移优先来�
     await (await start()).close();
     expect((await store.catalog("app.preferences.read", {}))?.globalInstructions).toBe(expected);
 
-    await store.catalog("app.preferences.patch", { baseline, changes: { globalInstructions: "" } });
+    await store.catalog("app.preferences.patch", {
+      baseline,
+      changes: { globalInstructions: "" },
+    });
     await (await start()).close();
     expect((await store.catalog("app.preferences.read", {}))?.globalInstructions).toBe("");
   } finally {

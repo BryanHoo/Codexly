@@ -83,6 +83,8 @@ export function AcpGlobalInstructionsSettings({
   const [failedOperation, setFailedOperation] = useState(false);
   const saveButton = useRef<HTMLButtonElement>(null);
   const value = draft ?? content ?? "";
+  const clearing = !value.trim();
+  const files = clearing ? targets?.files.filter((file) => file.exists) : targets?.files;
   const unavailable =
     content === undefined ||
     failed ||
@@ -143,8 +145,8 @@ export function AcpGlobalInstructionsSettings({
         label={label}
         description={
           chinese
-            ? "确认保存后，已启用且支持同步的 Agent 会从各自的全局指令文件加载这段内容。保存会覆盖这些文件的原有内容。"
-            : "After confirmation, enabled agents with file sync support load these instructions from their own global files. Saving replaces the contents of those files."
+            ? "保存后，已启用且支持同步的 Agent 会加载 Codexly 管理的区块。文件中自行编写的指令会保留。"
+            : "Enabled agents with file sync load the Codexly-managed block. Your own instructions in those files are preserved."
         }
         disabled={unavailable || saving}
         value={value}
@@ -205,22 +207,36 @@ export function AcpGlobalInstructionsSettings({
               {chinese ? "确认保存全局指令" : "Confirm global instructions"}
             </DialogTitle>
             <DialogDescription>
-              {chinese
-                ? "确认后将覆盖下列已有文件，并创建缺失的文件。"
-                : "Confirm to replace the existing files below and create any missing files."}
+              {clearing
+                ? chinese
+                  ? "确认后仅移除下列文件中的 Codexly 区块。"
+                  : "Confirm to remove only the Codexly-managed blocks from the files below."
+                : chinese
+                  ? "确认后同步下列文件中的 Codexly 区块，缺失的文件会创建。"
+                  : "Confirm to sync the Codexly-managed blocks below. Missing files will be created."}
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 space-y-3 overflow-y-auto">
             {loading ? (
               <p role="status">{chinese ? "正在检查指令文件…" : "Checking instruction files…"}</p>
             ) : null}
-            {targets?.files.length ? (
+            {files?.length ? (
               <ul className="space-y-2 text-body-small">
-                {targets.files.map((file) => (
+                {files.map((file) => (
                   <li key={file.path}>
                     <p className="font-medium">
                       {file.agents.join("、")} ·{" "}
-                      {file.exists ? (chinese ? "覆盖" : "Replace") : chinese ? "创建" : "Create"}
+                      {clearing
+                        ? chinese
+                          ? "移除区块（如有）"
+                          : "Remove block if present"
+                        : file.exists
+                          ? chinese
+                            ? "同步区块"
+                            : "Sync block"
+                          : chinese
+                            ? "创建文件"
+                            : "Create file"}
                     </p>
                     <code className="wrap-anywhere text-label text-muted-foreground">
                       {file.path}

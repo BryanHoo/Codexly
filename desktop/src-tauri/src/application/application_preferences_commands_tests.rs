@@ -136,6 +136,36 @@ async fn application_preferences_startup_should_import_legacy_instructions_once_
 }
 
 #[tokio::test]
+async fn application_preferences_startup_should_import_only_the_managed_block() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let codex = home.path().join(".codex");
+    tokio::fs::create_dir_all(&codex).await.unwrap();
+    tokio::fs::write(
+        codex.join("AGENTS.md"),
+        concat!(
+            "\u{feff}# 用户指令\r\n\r\n",
+            "<!-- codexly:global-instructions:start -->\r\n",
+            "Codexly 指令\r\n\r\n",
+            "<!-- codexly:global-instructions:end -->\r\n",
+            "用户追加的指令",
+        ),
+    )
+    .await
+    .unwrap();
+
+    import_legacy_instructions(directory.path(), home.path(), |_| None)
+        .await
+        .unwrap();
+    assert_eq!(
+        deliver(directory.path(), json!({"type":"read"}))
+            .await
+            .unwrap()["globalInstructions"],
+        "Codexly 指令\r\n"
+    );
+}
+
+#[tokio::test]
 async fn application_preferences_startup_should_select_codex_before_claude() {
     let directory = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();

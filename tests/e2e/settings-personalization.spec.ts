@@ -34,7 +34,7 @@ test("设置控件沿卡片右边缘对齐并保持参考页面间距", async ({
   }
 });
 
-test("搜索全局指令并确认覆盖目标文件 @smoke", async ({ page }) => {
+test("搜索全局指令并确认同步托管区块 @smoke", async ({ page }) => {
   await mockAcpWorkspace(page);
   const preferences = {
     defaultAgent: "codex",
@@ -86,6 +86,7 @@ test("搜索全局指令并确认覆盖目标文件 @smoke", async ({ page }) =>
   await save.click();
   const confirmation = page.getByRole("dialog", { name: "确认保存全局指令" });
   await expect(confirmation.getByText("/runtime/AGENTS.md", { exact: true })).toBeVisible();
+  await expect(confirmation.getByText("Codex · 同步区块", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(confirmation).toHaveCount(0);
   await expect(editor).toHaveValue(content);

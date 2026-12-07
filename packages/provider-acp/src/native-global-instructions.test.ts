@@ -1,4 +1,14 @@
-import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -7,6 +17,9 @@ import { AcpRuntime } from "./runtime.js";
 import { withStorageCatalog } from "./storage-catalog.test-support.js";
 
 vi.mock("node:os", { spy: true });
+
+const start = "<!-- codexly:global-instructions:start -->";
+const end = "<!-- codexly:global-instructions:end -->";
 
 it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下确认并同步原生指令", async (mode) => {
   const root = await mkdtemp(join(tmpdir(), "acp-instructions-"));
@@ -118,22 +131,28 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
     );
     expect(await readFile(target, "utf8")).toBe("旧内容");
     if (codefreeExists) expect(await readFile(codefreeFile, "utf8")).toBe("CodeFree O 旧内容");
-    await writeFile(target, "外部程序更新");
+    const userInstructions = "\uFEFF# 用户指令\r\n外部程序更新  ";
+    await writeFile(target, userInstructions);
     await expect(
       runtime.saveAgentInstructions({ content: "当前指令", version: first.version }),
     ).rejects.toThrow("重新确认");
-    expect(await readFile(target, "utf8")).toBe("外部程序更新");
+    expect(await readFile(target, "utf8")).toBe(userInstructions);
     const next = await runtime.getAgentInstructionsTargets();
     expect(
       await runtime.saveAgentInstructions({ content: "当前指令", version: next.version }),
     ).toMatchObject({ globalInstructions: "当前指令" });
-    expect(await readFile(join(codex, "AGENTS.md"), "utf8")).toBe("当前指令");
-    expect(await readFile(claudeFile, "utf8")).toBe("当前指令");
-    expect(await readFile(antigravityFile, "utf8")).toBe("当前指令");
-    expect(await readFile(codefreeFile, "utf8")).toBe("当前指令");
-    expect(await readFile(openCodeFile, "utf8")).toBe("当前指令");
+    const block = [start, "当前指令", end, ""].join("\n");
+    const codexBlock = [start, "当前指令", end, ""].join("\r\n");
+    const codexContent = userInstructions + "\r\n\r\n" + codexBlock;
+    expect(await readFile(codexFile, "utf8")).toBe(codexContent);
+    expect(await readFile(claudeFile, "utf8")).toBe(block);
+    expect(await readFile(antigravityFile, "utf8")).toBe(block);
+    const codefreePrefix = codefreeExists ? "CodeFree O 旧内容\n\n" : "";
+    expect(await readFile(codefreeFile, "utf8")).toBe(codefreePrefix + block);
+    expect(await readFile(openCodeFile, "utf8")).toBe(block);
 
     const failure = await runtime.getAgentInstructionsTargets();
+    const patch = catalog.getMockImplementation();
     catalog.mockImplementation((operation) =>
       operation === "app.preferences.read"
         ? Promise.resolve(saved)
@@ -142,11 +161,50 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
     await expect(
       runtime.saveAgentInstructions({ content: "", version: failure.version }),
     ).rejects.toThrow("数据库失败");
-    expect(await readFile(target, "utf8")).toBe("当前指令");
-    expect(await readFile(claudeFile, "utf8")).toBe("当前指令");
-    expect(await readFile(antigravityFile, "utf8")).toBe("当前指令");
-    expect(await readFile(codefreeFile, "utf8")).toBe("当前指令");
-    expect(await readFile(openCodeFile, "utf8")).toBe("当前指令");
+    expect(await readFile(target, "utf8")).toBe(codexContent);
+    expect(await readFile(claudeFile, "utf8")).toBe(block);
+    expect(await readFile(antigravityFile, "utf8")).toBe(block);
+    expect(await readFile(codefreeFile, "utf8")).toBe(codefreePrefix + block);
+    expect(await readFile(openCodeFile, "utf8")).toBe(block);
+    if (!patch) throw new Error("缺少偏好写入实现");
+    catalog.mockImplementation(patch);
+
+    const override = join(codex, "AGENTS.override.md");
+    const suffix = "用户追加的指令\r\n";
+    await writeFile(target, codexContent + suffix);
+    await writeFile(override, "用户维护的覆盖指令");
+    const update = await runtime.getAgentInstructionsTargets();
+    await runtime.saveAgentInstructions({ content: "新版指令\n第二行", version: update.version });
+    expect(await readFile(codexFile, "utf8")).toBe(
+      userInstructions + "\r\n\r\n" + [start, "新版指令", "第二行", end, ""].join("\r\n") + suffix,
+    );
+    const clear = await runtime.getAgentInstructionsTargets();
+    await runtime.saveAgentInstructions({ content: "", version: clear.version });
+    const cleared = userInstructions + "\r\n" + suffix;
+    expect(await readFile(target, "utf8")).toBe(cleared);
+    expect(await readFile(override, "utf8")).toBe("用户维护的覆盖指令");
+    expect(await readFile(claudeFile, "utf8")).toBe("");
+    expect(await readFile(codefreeFile, "utf8")).toBe(codefreeExists ? "CodeFree O 旧内容" : "");
+    expect((await readdir(codex)).sort()).toEqual(["AGENTS.md", "AGENTS.override.md"]);
+
+    await rm(claude, { recursive: true });
+    const before = await stat(target, { bigint: true });
+    const clearAgain = await runtime.getAgentInstructionsTargets();
+    await runtime.saveAgentInstructions({ content: " \n", version: clearAgain.version });
+    await expect(stat(claude)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await stat(target, { bigint: true })).toMatchObject({
+      ino: before.ino,
+      mtimeNs: before.mtimeNs,
+    });
+
+    // 孤立标记无法证明托管区块的边界，整批同步应保留原文件。
+    await writeFile(override, [start, "用户维护的覆盖指令"].join("\n"));
+    const malformed = await runtime.getAgentInstructionsTargets();
+    await expect(
+      runtime.saveAgentInstructions({ content: "", version: malformed.version }),
+    ).rejects.toThrow("标记不完整或重复");
+    expect(await readFile(override, "utf8")).toBe([start, "用户维护的覆盖指令"].join("\n"));
+    expect(await readFile(target, "utf8")).toBe(cleared);
   } finally {
     home.mockRestore();
     await runtime.close();

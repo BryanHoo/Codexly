@@ -13,6 +13,8 @@
     "pet": { "enabled": false, "selectedPetId": null }
   },
   "legacyInstructions": {
+    "blockStart": "<!-- codexly:global-instructions:start -->",
+    "blockEnd": "<!-- codexly:global-instructions:end -->",
     "maxFileBytes": 262144,
     "maxLength": 65536,
     "sources": [

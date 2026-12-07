@@ -86,6 +86,7 @@ for (const [platform, SettingsPage, width] of [
         </TooltipProvider>
       );
     }
+    // oxlint-disable-next-line typescript/await-thenable -- 测试的 lint 类型环境缺少 ESNext.Disposable，渲染器在运行时提供异步释放。
     await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <SettingsHarness />
@@ -139,7 +140,7 @@ for (const [platform, SettingsPage, width] of [
       expect(Math.abs((confirmRect?.right ?? 0) - (footer?.getBoundingClientRect().right ?? 0))).toBeLessThan(2);
       await retry.click();
       await expect.element(dialog.getByText("/fixture/codex/AGENTS.md", { exact: true })).toBeVisible();
-      await expect.element(dialog.getByText("Codex · 覆盖")).toBeVisible();
+      await expect.element(dialog.getByText("Codex · 同步区块")).toBeVisible();
       await dialog.getByRole("button", { name: "取消" }).click();
       expect(saveAgentInstructions).not.toHaveBeenCalled();
       await save.click();
@@ -156,6 +157,7 @@ for (const [platform, SettingsPage, width] of [
       await expect.element(editor).toHaveValue("使用中文");
       await editor.fill("");
       await save.click();
+      await expect.element(dialog.getByText("Codex · 移除区块（如有）")).toBeVisible();
       await confirm.click();
       await expect.poll(() => saveAgentInstructions.mock.calls[1]?.[0]).toEqual({
         content: "", version: targets.version,

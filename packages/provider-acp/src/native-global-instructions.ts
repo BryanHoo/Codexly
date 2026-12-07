@@ -15,7 +15,10 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { AgentEngine } from "@codexly/protocol";
-import type { AgentInstructionsTargets } from "@codexly/protocol/application-preferences";
+import {
+  legacyGlobalInstructions,
+  type AgentInstructionsTargets,
+} from "@codexly/protocol/application-preferences";
 import type { AcpAgentCatalog } from "./agent-catalog.js";
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
@@ -77,7 +80,7 @@ async function agentPaths(engine: AgentEngine, env: NodeJS.ProcessEnv): Promise<
       if (!isAbsolute(directory)) return [];
       const base = join(directory, "AGENTS.md");
       const override = join(directory, "AGENTS.override.md");
-      // 清空覆盖文件会激活普通文件，两份现有规则都须纳入确认清单。
+      // 覆盖文件为空时 Codex 会读取普通文件，两份文件都应同步。
       try {
         await lstat(override);
         return [base, override];
@@ -172,22 +175,84 @@ export async function nativeInstructionsPlan(
   };
 }
 
+const { blockStart, blockEnd } = legacyGlobalInstructions;
+const blockMarker = new RegExp("(?<=^|\\n)(" + blockStart + "|" + blockEnd + ")(\\r?\\n|$)", "gu");
+const utf8Bom = Buffer.from([0xef, 0xbb, 0xbf]);
+
+function managedBlock(source: string) {
+  const [start, end, extra] = source.matchAll(blockMarker);
+  if (!start) return undefined;
+  if (start[1] !== blockStart || end?.[1] !== blockEnd || extra)
+    throw new Error("Codexly 全局指令区块的标记不完整或重复");
+  return { start, end };
+}
+
+export function readNativeInstructionsForImport(content: string): string {
+  const source = content.startsWith("\uFEFF") ? content.slice(1) : content;
+  const block = managedBlock(source);
+  if (!block) return content;
+  const { start, end } = block;
+  // 去掉写入时为结束标记添加的一个换行，保留指令正文原有的结尾。
+  return source.slice(start.index + start[0].length, end.index).replace(/\r?\n$/u, "");
+}
+
+function updateManagedBlock(original: Buffer, content: string): Buffer {
+  // 用单字节视图定位标记，直接拼接原始字节以保留区块外的换行、BOM 和正文。
+  const bomLength = original.subarray(0, utf8Bom.length).equals(utf8Bom) ? utf8Bom.length : 0;
+  const source = original.subarray(bomLength).toString("latin1");
+  const block = managedBlock(source);
+  if (!block && !content) return original;
+  const newline = block?.start[2] ?? (source[source.indexOf("\n") - 1] === "\r" ? "\r\n" : "\n");
+  const separator = newline + newline;
+  const startIndex = block?.start.index ?? source.length;
+  // 首次追加的两个换行属于托管区块，清空时一并移除，恢复用户文件原来的结尾。
+  const hasSeparator =
+    startIndex >= separator.length && source.startsWith(separator, startIndex - separator.length);
+  const prefixEnd = block && hasSeparator ? startIndex - separator.length : startIndex;
+  const suffixStart = block ? block.end.index + block.end[0].length : source.length;
+  const leading = (block ? hasSeparator : source.length > 0) ? separator : "";
+  // 用户可能紧接结束标记追加正文。清空时保留必要的换行，避免把两段正文拼成一行。
+  const joinsUserLines =
+    prefixEnd > 0 &&
+    suffixStart < source.length &&
+    source[prefixEnd - 1] !== "\n" &&
+    !source.startsWith("\n", suffixStart) &&
+    !source.startsWith("\r\n", suffixStart);
+  const replacement = content
+    ? leading + [blockStart, content.replace(/\r\n?|\n/gu, newline), blockEnd, ""].join(newline)
+    : joinsUserLines
+      ? newline
+      : "";
+  return Buffer.concat([
+    original.subarray(0, bomLength + prefixEnd),
+    Buffer.from(replacement),
+    original.subarray(bomLength + suffixStart),
+  ]);
+}
+
 export async function replaceNativeInstructions<T>(
   targets: FileTarget[],
   content: string,
   persist: () => Promise<T>,
 ): Promise<T> {
-  const prepared: { target: FileTarget; directory: string; applied: boolean; written?: string }[] =
-    [];
+  const body = content.trim() ? content : "";
+  if (body.replace(/\r\n?/gu, "\n").match(blockMarker))
+    throw new Error("全局指令正文包含 Codexly 保留的区块标记");
+  const prepared: { target: FileTarget; directory?: string; applied: boolean; written?: string }[] =
+    targets.map((target) => ({ target, applied: false }));
   let committed = false;
   try {
     // 先在目标所在磁盘准备新文件和回滚副本，全部就绪后才替换原文件。
-    for (const target of targets) {
-      await mkdir(dirname(target.path), { recursive: true, mode: 0o700 });
+    for (const entry of prepared) {
+      const { target } = entry;
       if ((await canonicalPath(target.path)) !== target.path)
         throw new Error("全局指令文件位置已变化，请重新确认");
+      const original = target.exists ? await readFile(target.path) : Buffer.alloc(0);
+      const updated = updateManagedBlock(original, body);
+      if (updated.equals(original)) continue;
+      await mkdir(dirname(target.path), { recursive: true, mode: 0o700 });
       const directory = await mkdtemp(join(dirname(target.path), ".codexly-instructions-"));
-      prepared.push({ target, directory, applied: false });
+      entry.directory = directory;
       let mode = 0o600;
       if (target.exists) {
         mode = (await stat(target.path)).mode & 0o777;
@@ -196,7 +261,7 @@ export async function replaceNativeInstructions<T>(
       const file = await open(join(directory, "new"), "wx", mode);
       try {
         await file.chmod(mode);
-        await file.writeFile(content, "utf8");
+        await file.writeFile(updated);
         await file.sync();
       } finally {
         await file.close();
@@ -209,6 +274,7 @@ export async function replaceNativeInstructions<T>(
         (await fileRevision(target.path)) !== target.revision
       )
         throw new Error("全局指令文件已变化，请重新确认");
+      if (!directory) continue;
       await rename(join(directory, "new"), target.path);
       entry.applied = true;
       entry.written = await fileRevision(target.path);
@@ -219,7 +285,7 @@ export async function replaceNativeInstructions<T>(
   } catch (error) {
     const failures: unknown[] = [];
     for (const entry of prepared.reverse()) {
-      if (!entry.applied) continue;
+      if (!entry.applied || !entry.directory) continue;
       try {
         if ((await fileRevision(entry.target.path)) !== entry.written)
           throw new Error("全局指令文件已被其他程序修改", { cause: error });
@@ -236,9 +302,11 @@ export async function replaceNativeInstructions<T>(
     throw error;
   } finally {
     await Promise.allSettled(
-      prepared
-        .filter(({ applied }) => committed || !applied)
-        .map(({ directory }) => rm(directory, { recursive: true, force: true })),
+      prepared.flatMap(({ applied, directory }) =>
+        directory && (committed || !applied)
+          ? [rm(directory, { recursive: true, force: true })]
+          : [],
+      ),
     );
   }
 }
