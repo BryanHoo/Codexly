@@ -1,5 +1,4 @@
 import { beforeEach, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
 import { render } from "./render-component.js";
 import {
   ComposerSubmitActions,
@@ -35,16 +34,24 @@ test.each([false, true])("完整范围列表允许项目与聊天改选其他项
   );
   await screen.getByRole("button", { name: "更多发送操作" }).click();
   await screen.getByRole("menuitem", { name: "保存为常用提示词" }).click();
+  const title = screen.getByRole("textbox", { name: "标题", exact: true });
+  await expect.element(title).toHaveFocus();
+  await title.fill("跨项目提示词");
+  await expect.element(title).toHaveValue("跨项目提示词");
   const scope = screen.getByRole("combobox", { name: "可用范围" });
   await expect.element(scope).toHaveTextContent(chat ? "全局" : "项目甲");
-  scope.element().focus();
-  await userEvent.keyboard("{ArrowDown}");
+  await scope.click();
+  await expect.element(scope).toHaveAttribute("aria-expanded", "true");
   await expect.element(screen.getByRole("option", { name: "全局", exact: true })).toBeVisible();
   await expect.element(screen.getByRole("option", { name: "项目甲", exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("option", { name: "项目乙", exact: true })).toBeVisible();
-  await userEvent.keyboard("{End}{Enter}");
+  const option = screen.getByRole("option", { name: "项目乙", exact: true });
+  const list = screen.getByRole("listbox");
+  await expect.element(option).toBeVisible();
+  await expect
+    .poll(() => getComputedStyle(list.element().closest("[data-slot=settings-select-popup]")!).opacity)
+    .toBe("1");
+  await option.click();
   await expect.element(scope).toHaveTextContent("项目乙");
-  await screen.getByRole("textbox", { name: "标题", exact: true }).fill("跨项目提示词");
   await expect
     .element(screen.getByRole("textbox", { name: "提示词内容", exact: true }))
     .toHaveValue("保持原始内容");

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRef } from "react";
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "./render-component.js";
 import { MessageEditProvider, MessageEditAction } from "@codexly/ui/core/message-edit";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
@@ -74,8 +74,11 @@ for (const platform of ["web", "desktop"] as const) {
     expect(edit.all()).toHaveLength(1);
     // 复制与编辑共用工具栏，编辑只出现在用户正文，不出现在助手回复。
     expect(edit.element().previousElementSibling?.getAttribute("aria-label")).toMatch(/复制/);
-    await edit.click();
     const editor = screen.getByRole("textbox");
+    await expect.element(editor).toHaveValue("当前草稿");
+    edit.element().focus();
+    await expect.element(edit).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
     await expect.element(editor).toHaveValue(original.text);
     await expect.element(editor).toHaveFocus();
     expect(capture).not.toHaveBeenCalled();
@@ -85,7 +88,8 @@ for (const platform of ["web", "desktop"] as const) {
     await expect.element(screen.getByText(original.text)).toBeVisible();
     expect(snapshot.turns[0].items[0]).toBe(original);
     expect(original.text).toBe("旧消息第一行\n第二行");
-    await edit.click();
+    edit.element().focus();
+    await userEvent.keyboard("{Enter}");
     await expect.element(editor).toHaveValue(original.text);
     await screen.unmount();
     queryClient.clear();

@@ -181,7 +181,16 @@ describe("MessageResponse file reference menu", () => {
 
   it("copies the absolute path from a file reference", async () => {
     const onOpenFileReference = vi.fn();
-    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    let copiedText: string | undefined;
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockImplementation(async (text) => {
+      copiedText = text;
+    });
+    const copySelection = vi.spyOn(document, "execCommand").mockImplementation((command) => {
+      const field = document.activeElement;
+      if (command !== "copy" || !(field instanceof HTMLTextAreaElement)) return false;
+      copiedText = field.value.slice(field.selectionStart, field.selectionEnd);
+      return true;
+    });
     try {
       await using screen = await render(
         <MessageResponse mode="streaming" onOpenFileReference={onOpenFileReference}>
@@ -196,9 +205,10 @@ describe("MessageResponse file reference menu", () => {
       await expect.element(action).toBeVisible();
       await action.click();
 
-      expect(writeText).toHaveBeenCalledWith("C:/workspace/src/main.ts");
+      await expect.poll(() => copiedText).toBe("C:/workspace/src/main.ts");
       expect(onOpenFileReference).not.toHaveBeenCalled();
     } finally {
+      copySelection.mockRestore();
       writeText.mockRestore();
     }
   });
