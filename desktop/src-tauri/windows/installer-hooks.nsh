@@ -123,7 +123,7 @@ Function ${prefix}CodexlyStopInstalledRuntimes
   Pop $0
   ${If} $CodexlyRuntimeCleanupFailed <> 0
     SetErrorLevel 1
-    Abort "Unable to stop the installed runtime. Close Codexly and retry the update."
+    Abort "Unable to stop the installed runtime. Close CodeAgent and retry the update."
   ${EndIf}
 FunctionEnd
 !macroend
@@ -155,7 +155,7 @@ Function CodexlyBeforeInstallerUI
       Sleep 250
       IntOp $1 $1 - 1
     ${Loop}
-    MessageBox MB_OK|MB_ICONSTOP "Codexly is still running. Close it and retry the update." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "CodeAgent is still running. Close it and retry the update." /SD IDOK
     SetErrorLevel 1
     Abort
     updater_exited:

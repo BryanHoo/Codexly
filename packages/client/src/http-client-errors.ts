@@ -10,7 +10,7 @@ export class CodexlyHttpError extends Error {
   public readonly status: number;
 
   public constructor(status: number, statusText: string, message?: string) {
-    super(message ?? `Codexly request failed with ${String(status)} ${statusText}`.trim());
+    super(message ?? `CodeAgent request failed with ${String(status)} ${statusText}`.trim());
     this.name = "CodexlyHttpError";
     this.status = status;
   }
@@ -46,11 +46,11 @@ export async function readHttpError(
   } catch (cause) {
     return schema === undefined
       ? new CodexlyHttpError(response.status, response.statusText)
-      : new CodexlyResponseError("Codexly error response is not valid JSON", { cause });
+      : new CodexlyResponseError("CodeAgent error response is not valid JSON", { cause });
   }
   // 修改操作要求严格的错误协议；读取兼容只返回 message 的旧接口。
   if (schema !== undefined && !Value.Check(schema, body))
-    return new CodexlyResponseError("Codexly error response does not match the protocol schema");
+    return new CodexlyResponseError("CodeAgent error response does not match the protocol schema");
   if (schema !== undefined || Value.Check(AgentMutationErrorSchema, body)) {
     const error = body as AgentMutationError;
     if (error.code === ACP_PROJECT_CAPACITY) {

@@ -1,7 +1,7 @@
 # Installation, Updates, and Uninstall
 
 1. Download the release artifact for your platform from [Releases](https://github.com/BryanHoo/Codexly/releases).
-2. Follow the platform-specific steps below to install and launch Codexly.
+2. Follow the platform-specific steps below to install and launch CodeAgent.
 3. Open **Settings → ACP** to install or configure an agent, then add a project. The installer includes the ACP host. [First task](../../docs/user/getting-started.en.md)
 
 This guide covers desktop installation. For computer and mobile browsers, see [Web and mobile](../../docs/user/web.en.md).
@@ -22,12 +22,12 @@ Download only from this repository's [Releases](https://github.com/BryanHoo/Code
 
 Windows offers an NSIS installer and a portable ZIP. Choose the installer for automatic updates, run the downloaded `setup.exe`, and follow the prompts. Uninstall it through Windows Settings > Apps. To update a portable build, close the app and replace the complete extracted directory with the new version.
 
-For the portable build, rename the ZIP to `Codexly.zip` and open PowerShell in the download directory. Unblock the archive before extracting it completely; keep `codexly.exe`, its sibling `acp-host.exe`, and the `runtime` directory together:
+For the portable build, rename the ZIP to `CodeAgent.zip` and open PowerShell in the download directory. Unblock the archive before extracting it completely; keep `CodeAgent.exe`, its sibling `acp-host.exe`, and the `runtime` directory together:
 
 ```powershell
-Unblock-File -Path ".\Codexly.zip"
-Expand-Archive -Path ".\Codexly.zip" -DestinationPath ".\Codexly"
-Start-Process -FilePath ".\Codexly\codexly.exe"
+Unblock-File -Path ".\CodeAgent.zip"
+Expand-Archive -Path ".\CodeAgent.zip" -DestinationPath ".\CodeAgent"
+Start-Process -FilePath ".\CodeAgent\CodeAgent.exe"
 ```
 
 `Unblock-File` removes only this file's download marker. If SmartScreen still blocks it, verify the app name and download source in the system prompt, then select **More info > Run anyway**. Do not disable SmartScreen globally.
@@ -35,8 +35,8 @@ Start-Process -FilePath ".\Codexly\codexly.exe"
 To uninstall the portable build, close the app and delete the complete extracted directory:
 
 ```powershell
-Stop-Process -Name "codexly" -Force -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force ".\Codexly"
+Stop-Process -Name "CodeAgent" -Force -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force ".\CodeAgent"
 ```
 
 To also remove settings, attachments, and caches, run the following commands. This cannot be undone:
@@ -48,40 +48,40 @@ Remove-Item -Recurse -Force "$env:LOCALAPPDATA\com.codexly.desktop" -ErrorAction
 
 ### Ubuntu 24.04+
 
-The DEB package is recommended. After downloading it, rename the file to `Codexly.deb`:
+The DEB package is recommended. After downloading it, rename the file to `CodeAgent.deb`:
 
 ```bash
-chmod 0644 "./Codexly.deb"
-sudo apt install "./Codexly.deb"
+chmod 0644 "./CodeAgent.deb"
+sudo apt install "./CodeAgent.deb"
 codexly
 ```
 
 Uninstall the DEB package with:
 
 ```bash
-sudo apt purge codexly
+sudo apt purge code-agent
 ```
 
-For the AppImage, rename the file to `Codexly.AppImage`, install FUSE 2, and grant execute permission:
+For the AppImage, rename the file to `CodeAgent.AppImage`, install FUSE 2, and grant execute permission:
 
 ```bash
 sudo apt update
 sudo apt install libfuse2t64
-chmod +x "./Codexly.AppImage"
-"./Codexly.AppImage"
+chmod +x "./CodeAgent.AppImage"
+"./CodeAgent.AppImage"
 ```
 
 If FUSE cannot be installed, use extract-and-run mode:
 
 ```bash
-"./Codexly.AppImage" --appimage-extract-and-run
+"./CodeAgent.AppImage" --appimage-extract-and-run
 ```
 
 An AppImage does not need installation. To uninstall it, close the app and delete the file:
 
 ```bash
 pkill -x codexly
-rm -f "./Codexly.AppImage"
+rm -f "./CodeAgent.AppImage"
 ```
 
 To also remove settings, attachments, and caches from their default locations, run the following commands. This cannot be undone. If `XDG_DATA_HOME` or `XDG_CACHE_HOME` is customized, remove `com.codexly.desktop` from those directories instead:
@@ -93,22 +93,22 @@ rm -rf "$HOME/.cache/com.codexly.desktop"
 
 ### macOS
 
-Choose the Apple Silicon or Intel package for macOS 14.5+. See [build support](./macos-build-profiles.md). After downloading it, rename the file to `Codexly.dmg`:
+Choose the Apple Silicon or Intel package for macOS 14.5+. See [build support](./macos-build-profiles.md). After downloading it, rename the file to `CodeAgent.dmg`:
 
 ```bash
-hdiutil attach "./Codexly.dmg"
-sudo ditto "/Volumes/Codexly/Codexly.app" "/Applications/Codexly.app"
-hdiutil detach "/Volumes/Codexly"
-open "/Applications/Codexly.app"
+hdiutil attach "./CodeAgent.dmg"
+sudo ditto "/Volumes/CodeAgent/CodeAgent.app" "/Applications/CodeAgent.app"
+hdiutil detach "/Volumes/CodeAgent"
+open "/Applications/CodeAgent.app"
 ```
 
-New packages do not require removing the quarantine marker. For an older package blocked by Gatekeeper, verify its source and choose Open Anyway in System Settings > Privacy & Security, or upgrade to a new release. If the mounted volume is not named `Codexly`, replace `/Volumes/Codexly` with the volume name shown in Finder.
+New packages do not require removing the quarantine marker. For an older package blocked by Gatekeeper, verify its source and choose Open Anyway in System Settings > Privacy & Security, or upgrade to a new release. If the mounted volume is not named `CodeAgent`, replace `/Volumes/CodeAgent` with the volume name shown in Finder.
 
 Uninstall the app with:
 
 ```bash
-pkill -x Codexly
-sudo rm -rf "/Applications/Codexly.app"
+pkill -x codexly
+sudo rm -rf "/Applications/CodeAgent.app"
 ```
 
 To also remove settings, attachments, and caches, run the following commands. This cannot be undone:
@@ -122,9 +122,11 @@ rm -rf "$HOME/Library/Caches/com.codexly.desktop"
 
 The system-directory cleanup above removes desktop logs, caches, and legacy data. Projects, tasks, attachments, and history projections live in the current user's `~/.codexly` (`%USERPROFILE%\.codexly` on Windows), shared with Web on the same host. Uninstalling does not delete it.
 
-Delete that directory manually only if you intend to clear data for all local Codexly clients, after quitting desktop, stopping every Web server, and making a backup. Project folders and each ACP agent's native configuration and session directories (such as Codex, Claude, CodeFree O, or OpenCode) are separate and are not removed with it. See [FAQ (中文)](../../docs/user/faq.md) for backup and data locations.
+Delete that directory manually only if you intend to clear data for all local CodeAgent clients, after quitting desktop, stopping every Web server, and making a backup. Project folders and each ACP agent's native configuration and session directories (such as Codex, Claude, CodeFree O, or OpenCode) are separate and are not removed with it. See [FAQ (中文)](../../docs/user/faq.md) for backup and data locations.
 
 ## Updates
+
+On Windows, when upgrading from the previous brand, uninstall the old app in Windows Settings and keep its app data, then install CodeAgent. On macOS, install CodeAgent from the DMG, then move the old app to the Trash. If you used launch at login on either platform, enable it again in the new app.
 
 Starting with 0.44.1, the Windows installer stops leftover agent runtimes in the current installation directory before updating or uninstalling, preventing file locks from blocking installation. Save your work and finish running tasks before updating. If an older version stalls during an in-app update, quit the app, download the new installer from official Releases, and run it again.
 

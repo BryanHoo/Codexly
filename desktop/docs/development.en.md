@@ -10,8 +10,8 @@ Requirements:
 - The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform
 
 ```bash
-git clone https://github.com/BryanHoo/Codexly.git
-cd Codexly
+git clone https://github.com/BryanHoo/Codexly.git CodeAgent
+cd CodeAgent
 pnpm install --frozen-lockfile
 cd desktop
 pnpm tauri dev

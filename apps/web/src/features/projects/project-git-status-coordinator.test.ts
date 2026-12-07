@@ -376,7 +376,7 @@ describe("ProjectGitStatusCoordinator", () => {
     expect(
       queryClient.getQueryState(["projects", "project-1", rootPath, "git-status"]),
     ).toMatchObject({ data: undefined, status: "error", fetchStatus: "idle" });
-    expect(warn).toHaveBeenCalledWith("Codexly internal warning", {
+    expect(warn).toHaveBeenCalledWith("CodeAgent internal warning", {
       diagnosticCode: "git_status_poll_failed",
       errorMessage: "Git unavailable",
       projectId: "project-1",

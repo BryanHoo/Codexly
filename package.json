@@ -27,6 +27,7 @@
     "pnpm": ">=11.0.0"
   },
   "bin": {
+    "codeagent": "dist/cli.js",
     "codexly": "dist/cli.js"
   },
   "files": [
@@ -39,7 +40,7 @@
     "LICENSE",
     "docs/README.md",
     "docs/user",
-    "docs/images/codexly-preview.webp"
+    "docs/images/codeagent-preview.webp"
   ],
   "publishConfig": {
     "access": "public"

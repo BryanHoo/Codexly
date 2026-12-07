@@ -145,8 +145,8 @@ export function AcpGlobalInstructionsSettings({
         label={label}
         description={
           chinese
-            ? "保存后，已启用且支持同步的 Agent 会加载 Codexly 管理的区块。文件中自行编写的指令会保留。"
-            : "Enabled agents with file sync load the Codexly-managed block. Your own instructions in those files are preserved."
+            ? "保存后，已启用且支持同步的 Agent 会加载 CodeAgent 管理的区块。文件中自行编写的指令会保留。"
+            : "Enabled agents with file sync load the CodeAgent-managed block. Your own instructions in those files are preserved."
         }
         disabled={unavailable || saving}
         value={value}
@@ -209,11 +209,11 @@ export function AcpGlobalInstructionsSettings({
             <DialogDescription>
               {clearing
                 ? chinese
-                  ? "确认后仅移除下列文件中的 Codexly 区块。"
-                  : "Confirm to remove only the Codexly-managed blocks from the files below."
+                  ? "确认后仅移除下列文件中的 CodeAgent 区块。"
+                  : "Confirm to remove only the CodeAgent-managed blocks from the files below."
                 : chinese
-                  ? "确认后同步下列文件中的 Codexly 区块，缺失的文件会创建。"
-                  : "Confirm to sync the Codexly-managed blocks below. Missing files will be created."}
+                  ? "确认后同步下列文件中的 CodeAgent 区块，缺失的文件会创建。"
+                  : "Confirm to sync the CodeAgent-managed blocks below. Missing files will be created."}
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 space-y-3 overflow-y-auto">
@@ -248,7 +248,7 @@ export function AcpGlobalInstructionsSettings({
               <p className="text-body-small">
                 {chinese
                   ? "当前没有可同步的文件，本次只保存应用内的指令。"
-                  : "There are no files to sync. This will save the instructions in Codexly."}
+                  : "There are no files to sync. This will save the instructions in CodeAgent."}
               </p>
             ) : null}
             {targets?.unsupported.length ? (

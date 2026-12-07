@@ -70,8 +70,14 @@ export function AcpOnboarding({
       <div className="mx-auto grid min-h-full w-full max-w-5xl content-center items-center gap-x-16 gap-y-7 px-6 py-10 sm:px-12 sm:py-14 md:grid-cols-[minmax(0,1fr)_minmax(0,1.14fr)] md:gap-y-5">
         <header className="space-y-4 md:space-y-6">
           <div className="flex items-center gap-2.5">
-            <img alt="" src="/brand/codexly-mark.svg" width="30" height="30" className="size-7.5" />
-            <span className="text-base font-semibold tracking-tight">Codexly</span>
+            <img
+              alt=""
+              src="/brand/codeagent-mark.svg"
+              width="30"
+              height="30"
+              className="size-7.5"
+            />
+            <span className="text-base font-semibold tracking-tight">CodeAgent</span>
           </div>
           <div aria-live="polite" className="space-y-2.5">
             <h1

@@ -27,11 +27,11 @@ pub enum AppError {
     QueueRecoveryCapacityExceeded,
     #[error(transparent)]
     Terminal(#[from] crate::domain::project_terminal::TerminalError),
-    #[error("failed to check for a Codexly update")]
+    #[error("failed to check for a CodeAgent update")]
     AppUpdateCheckFailed,
-    #[error("the selected Codexly update is no longer available")]
+    #[error("the selected CodeAgent update is no longer available")]
     AppUpdateUnavailable,
-    #[error("failed to install the Codexly update")]
+    #[error("failed to install the CodeAgent update")]
     AppUpdateInstallFailed,
     #[error("Codex request failed")]
     CodexRequestFailed,
@@ -39,6 +39,8 @@ pub enum AppError {
     RequestCancelled,
     #[error("filesystem request failed")]
     FilesystemRequestFailed,
+    #[error("Project file was not found")]
+    ProjectFileNotFound,
     #[error("A file or directory with that name already exists")]
     ProjectFileConflict,
     #[error("file does not exist or cannot be accessed")]
@@ -96,6 +98,7 @@ impl Serialize for AppError {
             Self::ScheduledTaskNotFound => Some(("SCHEDULED_TASK_NOT_FOUND", self.to_string())),
             Self::ScheduledTaskBusy => Some(("SCHEDULED_TASK_BUSY", self.to_string())),
             Self::ProjectFileConflict => Some(("PROJECT_FILE_CONFLICT", self.to_string())),
+            Self::ProjectFileNotFound => Some(("PROJECT_FILE_NOT_FOUND", self.to_string())),
             Self::Workspace(error) => Some((error.code(), error.to_string())),
             _ => None,
         };
@@ -145,7 +148,7 @@ mod tests {
             value,
             json!({
                 "code": "GIT_NOT_FOUND",
-                "message": "Git was not found; install Git and restart Codexly"
+                "message": "Git was not found; install Git and restart CodeAgent"
             })
         );
     }

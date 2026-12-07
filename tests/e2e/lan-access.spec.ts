@@ -15,7 +15,7 @@ test("pairs real browsers, persists the cookie, and invalidates it on logout @cr
   page.on("websocket", (socket) => sockets.push(socket.url()));
 
   await page.goto("/p/codexly/t/task-realtime");
-  await expect(page.getByRole("region", { name: "Codexly" })).toContainText("连接可信局域网会话");
+  await expect(page.getByRole("region", { name: "CodeAgent" })).toContainText("连接可信局域网会话");
   expect(businessRequests).toEqual([]);
   expect(sockets).toEqual([]);
 
@@ -70,7 +70,7 @@ test("pairs real browsers, persists the cookie, and invalidates it on logout @cr
   try {
     const otherPage = await otherContext.newPage();
     await otherPage.goto("/");
-    await expect(otherPage.getByRole("region", { name: "Codexly" })).toContainText(
+    await expect(otherPage.getByRole("region", { name: "CodeAgent" })).toContainText(
       "连接可信局域网会话",
     );
   } finally {
@@ -82,6 +82,6 @@ test("pairs real browsers, persists the cookie, and invalidates it on logout @cr
   await dialog.getByRole("button", { name: "局域网访问" }).click();
   await dialog.getByRole("button", { name: "退出局域网访问" }).click();
 
-  await expect(page.getByRole("region", { name: "Codexly" })).toContainText("连接可信局域网会话");
+  await expect(page.getByRole("region", { name: "CodeAgent" })).toContainText("连接可信局域网会话");
   await expect(page.getByRole("button", { name: "切换项目 Codexly" })).toHaveCount(0);
 });

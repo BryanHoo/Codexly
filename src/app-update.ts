@@ -226,13 +226,13 @@ async function findCurrentPackageRoot(): Promise<string> {
     }
     candidate = dirname(candidate);
   }
-  throw new Error("Unable to locate the installed Codexly package");
+  throw new Error("Unable to locate the installed CodeAgent package");
 }
 
 function resolveGlobalNpmPrefix(currentPackageRoot: string): string {
   const nodeModulesDirectory = dirname(dirname(currentPackageRoot));
   if (basename(nodeModulesDirectory) !== "node_modules") {
-    throw new Error("Codexly is not installed as a global npm package");
+    throw new Error("CodeAgent is not installed as a global npm package");
   }
   const parent = dirname(nodeModulesDirectory);
   return basename(parent) === "lib" ? dirname(parent) : parent;
@@ -287,7 +287,7 @@ export async function installGlobalPackageSafely(
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "codexly-update-"));
   const controller = new AbortController();
   const abort = (): void => {
-    controller.abort(new Error("Codexly update interrupted"));
+    controller.abort(new Error("CodeAgent update interrupted"));
   };
   let backupArchive: string | undefined;
   let elevated = false;
@@ -330,7 +330,7 @@ export async function installGlobalPackageSafely(
         const rollbackMessage =
           rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
         throw new Error(
-          `Codexly update failed: ${updateMessage}; rollback failed: ${rollbackMessage}`,
+          `CodeAgent update failed: ${updateMessage}; rollback failed: ${rollbackMessage}`,
           {
             cause: rollbackError,
           },
@@ -373,7 +373,7 @@ export function createAppUpdateService(options: CreateAppUpdateServiceOptions): 
       if (error instanceof UnpublishedPackageError && options.appVersion === INITIAL_APP_VERSION) {
         return options.appVersion;
       }
-      throw new AppUpdateError("UPDATE_CHECK_FAILED", "Failed to check for Codexly updates");
+      throw new AppUpdateError("UPDATE_CHECK_FAILED", "Failed to check for CodeAgent updates");
     }
   };
 
@@ -431,7 +431,7 @@ export function createAppUpdateService(options: CreateAppUpdateServiceOptions): 
         // 检查后出现新发布时直接安装最新版本，避免旧页面请求因版本推进而失败。
         await runNpmInstall(latestVersion, publishProgress);
       } catch {
-        throw new AppUpdateError("UPDATE_INSTALL_FAILED", "Failed to install the Codexly update");
+        throw new AppUpdateError("UPDATE_INSTALL_FAILED", "Failed to install the CodeAgent update");
       }
       installedVersion = latestVersion;
       publishProgress({ percent: 100, phase: "completed" });

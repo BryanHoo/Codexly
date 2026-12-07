@@ -11,13 +11,13 @@ const extractBrandSymbol = (source: string) => {
   return symbol?.replace(/\s+/gu, " ").trim();
 };
 
-describe("Codexly brand assets", () => {
+describe("CodeAgent brand assets", () => {
   it("reuses one AI prompt spark symbol across web and desktop logo, mark, and favicon", () => {
-    const webMark = readRepoFile("apps/web/public/brand/codexly-mark.svg");
-    const webLogo = readRepoFile("apps/web/public/brand/codexly-logo.svg");
+    const webMark = readRepoFile("apps/web/public/brand/codeagent-mark.svg");
+    const webLogo = readRepoFile("apps/web/public/brand/codeagent-logo.svg");
     const webFavicon = readRepoFile("apps/web/public/favicon.svg");
-    const desktopMark = readRepoFile("desktop/public/brand/codexly-mark.svg");
-    const desktopLogo = readRepoFile("desktop/public/brand/codexly-logo.svg");
+    const desktopMark = readRepoFile("desktop/public/brand/codeagent-mark.svg");
+    const desktopLogo = readRepoFile("desktop/public/brand/codeagent-logo.svg");
     const desktopFavicon = readRepoFile("desktop/public/favicon.svg");
     const trayIcon = readRepoFile("desktop/src-tauri/icons/tray-icon.svg");
 
@@ -33,7 +33,7 @@ describe("Codexly brand assets", () => {
         source.includes("#339cff"),
       ),
     ).toBe(true);
-    expect(webLogo).toContain(">Codexly</text>");
+    expect(webLogo).toContain(">CodeAgent</text>");
     expect(desktopMark).toBe(webMark);
     expect(desktopLogo).toBe(webLogo);
     expect(desktopFavicon).toBe(webFavicon);

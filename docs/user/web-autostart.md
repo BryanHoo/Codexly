@@ -4,7 +4,7 @@
 
 For the desktop app, use **Settings → General → Launch at login**. This guide manages the Web server used by computer and mobile browsers; agents execute on its host.
 
-The Web npm package provides `codexly autostart` to run Codexly after the current user logs in. Both local and LAN modes keep the browser closed. Managed startup skips the initial update check and interactive prompts and uses the installed version.
+The Web npm package provides `codeagent autostart` to run CodeAgent after the current user logs in. Both local and LAN modes keep the browser closed. Managed startup skips the initial update check and interactive prompts and uses the installed version.
 
 ## Configure and manage
 
@@ -12,15 +12,15 @@ Install Node.js 24+ and a stable global npm package:
 
 ```bash
 npm install --global @bryanhu/codexly@latest
-codexly autostart enable
+codeagent autostart enable
 ```
 
 The default is loopback access, starting from port 3210, on the next login. To enable LAN access and start immediately:
 
 ```bash
-codexly autostart enable --lan --port 3210 --now
-codexly autostart status
-codexly autostart credentials
+codeagent autostart enable --lan --port 3210 --now
+codeagent autostart status
+codeagent autostart credentials
 ```
 
 `enable` accepts `--lan`, `--port`, `--lan-password`, `--session-ttl`, `--allowed-host`, and `--workspace`. Paths are saved as absolute paths; hosts and workspaces can be repeated. `--now` replaces the running managed instance and waits up to 120 seconds for readiness. After a timeout, use `status` and `logs` to inspect the service.
@@ -28,10 +28,10 @@ codexly autostart credentials
 Each system user has one managed login entry. Repeating `enable` replaces startup settings with the supplied arguments and applicable `CODEXLY_*` environment defaults. An existing LAN password is reused when LAN remains enabled and no replacement password is supplied. Running `enable` without `--lan` switches back to local mode. Without `--now`, changes take effect on restart or the next login; `status` reports pending changes.
 
 ```bash
-codexly autostart logs         # Last 64 KiB of the bounded service log
-codexly autostart restart      # Restart and wait for readiness
-codexly autostart disable      # Stop and unregister the managed service
-codexly autostart repair --now # Refresh Node/CLI/PATH, preserve settings, restart
+codeagent autostart logs         # Last 64 KiB of the bounded service log
+codeagent autostart restart      # Restart and wait for readiness
+codeagent autostart disable      # Stop and unregister the managed service
+codeagent autostart repair --now # Refresh Node/CLI/PATH, preserve settings, restart
 ```
 
 Occupied ports are skipped as in normal startup. Use the actual URLs reported by `status`, which recomputes current LAN addresses. The LAN listener can start before Wi-Fi acquires an address. Login startup does not wake a sleeping computer.
@@ -39,7 +39,7 @@ Occupied ports are skipped as in normal startup. Use the actual URLs reported by
 To suppress browser opening for a foreground session:
 
 ```bash
-codexly start --no-open
+codeagent start --no-open
 ```
 
 ## Credentials and environment
@@ -77,7 +77,7 @@ Uses a current-user logon trigger, `InteractiveToken`, and least privilege. No W
 
 The CLI uses built-in PowerShell, Task Scheduler, Windows Script Host (JScript), and `icacls`. Policies that prohibit user tasks produce an error without automatic elevation. Inspect the named task's history and last result in Task Scheduler; `status` also reports numeric task state and last result.
 
-Login startup runs silently without opening a browser or a visible command window. The task uses a GUI script host to start Node with its console hidden, waits for Node to exit, and returns its exit code so failure retries still work. Logs remain available through `autostart logs`; stop the service with `autostart disable`. Existing registrations need `codexly autostart repair --now` after updating to apply the silent launcher.
+Login startup runs silently without opening a browser or a visible command window. The task uses a GUI script host to start Node with its console hidden, waits for Node to exit, and returns its exit code so failure retries still work. Logs remain available through `autostart logs`; stop the service with `autostart disable`. Existing registrations need `codeagent autostart repair --now` after updating to apply the silent launcher.
 
 ### Ubuntu
 
@@ -95,7 +95,7 @@ Failure restarts wait 30 seconds and are limited to five starts in five minutes.
 
 ### Updates and recovery
 
-An npm update in the same global directory preserves the CLI entry path. After changing Node versions with nvm/fnm/Homebrew or moving the installation, run the new global `codexly autostart repair --now`. Temporary `npx` caches and project-local installations cannot register startup.
+An npm update in the same global directory preserves the CLI entry path. After changing Node versions with nvm/fnm/Homebrew or moving the installation, run the new global `codeagent autostart repair --now`. Temporary `npx` caches and project-local installations cannot register startup.
 
 Start diagnostics with `status` and `logs`. Repair a malformed `config.json`, or disable, back up and remove the file, then enable again. Failed registration attempts restore the previous configuration and enabled entry; failed rollback reports both errors so the native service state can be inspected.
 

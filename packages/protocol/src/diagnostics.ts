@@ -35,7 +35,7 @@ export const SaveDiagnosticsResponseSchema = Type.Object(
     downloadId: Type.String({
       pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     }),
-    fileName: Type.String({ pattern: "^codexly-diagnostics-web-[0-9]+\\.zip$" }),
+    fileName: Type.String({ pattern: "^(?:CodeAgent|codexly)-diagnostics-web-[0-9]+\\.zip$" }),
   },
   { additionalProperties: false },
 );

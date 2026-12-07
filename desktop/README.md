@@ -1,12 +1,12 @@
-<p align="center"><img src="./public/brand/codexly-mark.svg" alt="Codexly" width="88" /></p>
+<p align="center"><img src="./public/brand/codeagent-mark.svg" alt="CodeAgent" width="88" /></p>
 
-<h1 align="center">Codexly 桌面版</h1>
+<h1 align="center">CodeAgent 桌面版</h1>
 
 <p align="center">基于 ACP 的本地 AI 编程工作台，支持桌面、Web 和手机浏览器。</p>
 
 [产品首页](../README.md) · [下载桌面版](https://github.com/BryanHoo/Codexly/releases) · [English](README.en.md)
 
-![Codexly 桌面工作台](../docs/images/codexly-preview.webp)
+![CodeAgent 桌面工作台](../docs/images/codeagent-preview.webp)
 
 ## 开始使用
 

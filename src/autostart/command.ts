@@ -29,7 +29,7 @@ import {
 } from "./runtime.js";
 import { readLogTail } from "./log.js";
 
-export const AUTOSTART_HELP = `Usage: codexly autostart <command> [options]
+export const AUTOSTART_HELP = `Usage: codeagent autostart <command> [options]
 
 Manage Web startup after the current user logs in. Never opens a browser.
 Requires a stable global npm installation and Node.js 24+.
@@ -71,7 +71,7 @@ export interface AutostartCommandContext {
 
 export async function validateGlobalInstallation(runtime: ConfigRuntime): Promise<void> {
   const instruction =
-    "请先执行 npm install --global @bryanhu/codexly@latest，再使用全局 codexly 配置自启动";
+    "请先执行 npm install --global @bryanhu/codexly@latest，再使用全局 codeagent 配置自启动";
   if (Number(process.versions.node.split(".")[0]) < 24)
     throw new Error("自启动需要 Node.js 24 或更高版本");
   if (/(?:^|[/\\])(?:_npx|_pnpx|dlx)(?:[/\\]|$)/u.test(runtime.cli)) throw new Error(instruction);

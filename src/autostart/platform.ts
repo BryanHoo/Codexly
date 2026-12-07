@@ -82,7 +82,7 @@ function systemdQuote(text: string): string {
 export function renderSystemdUnit(config: AutostartConfig, path: string): string {
   const target = config.linuxTarget ?? "default.target";
   return `[Unit]
-Description=Codexly Web (user login)
+Description=CodeAgent Web (user login)
 StartLimitIntervalSec=300
 StartLimitBurst=5
 ${target === "graphical-session.target" ? "PartOf=graphical-session.target\n" : ""}
@@ -126,7 +126,7 @@ export function renderWindowsTask(config: AutostartConfig, path: string, sid: st
   const host = join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "wscript.exe");
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-<RegistrationInfo><Description>Codexly Web — current user login</Description></RegistrationInfo>
+<RegistrationInfo><Description>CodeAgent Web — current user login</Description></RegistrationInfo>
 <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(sid)}</UserId></LogonTrigger></Triggers>
 <Principals><Principal id="CurrentUser"><UserId>${xml(sid)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>false</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable><Enabled>true</Enabled><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>7</Priority><RestartOnFailure><Interval>PT1M</Interval><Count>5</Count></RestartOnFailure></Settings>

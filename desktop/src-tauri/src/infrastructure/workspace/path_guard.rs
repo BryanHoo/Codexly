@@ -32,7 +32,7 @@ pub enum WorkspaceError {
     InvalidBranch,
     #[error("current branch has no upstream")]
     NoUpstream,
-    #[error("Git was not found; install Git and restart Codexly")]
+    #[error("Git was not found; install Git and restart CodeAgent")]
     GitNotFound,
     #[error("{0}")]
     GitLocalChangesOverwritten(String),

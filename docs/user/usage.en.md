@@ -2,7 +2,7 @@
 
 [User guide](README.md) · [All docs](../README.md) · [简体中文](usage.md) · [Getting started](getting-started.en.md)
 
-This guide covers desktop, computer browsers, and mobile browsers. Files, Git operations, and ACP agents run on the computer hosting Codexly. Desktop adds a native project terminal, global shortcuts, system notifications, and tray integration.
+This guide covers desktop, computer browsers, and mobile browsers. Files, Git operations, and ACP agents run on the computer hosting CodeAgent. Desktop adds a native project terminal, global shortcuts, system notifications, and tray integration.
 
 ## Projects and tasks
 
@@ -10,7 +10,7 @@ Add a disk folder as a project, or create a temporary task without project conte
 
 Pin, archive, restore, or permanently delete tasks. Permanent deletion also removes the underlying agent session when the agent supports `session/delete`. Deleting the current task opens a new chat in the same pane and preserves other panes. Sidebar shortcuts help you move between projects and show unread completions, pending approvals, and running tasks. Use the task board to review work centrally. Search can find projects, tasks, messages, and files; history search coverage depends on the enabled ACP agents.
 
-The task sidebar shows history for enabled agents. In the project or timeline view, use the agent filter to select an agent, then choose **Show more** to load the next page of matching tasks. When you enable CodeFree O, Codexly imports discoverable native sessions from the host computer in the background. Open them from their project's task list.
+The task sidebar shows history for enabled agents. In the project or timeline view, use the agent filter to select an agent, then choose **Show more** to load the next page of matching tasks. When you enable CodeFree O, CodeAgent imports discoverable native sessions from the host computer in the background. Open them from their project's task list.
 
 To look up an agent's native session, open **More actions → Copy Agent session ID** on a sidebar task or click the **ID** on its task board card. You can copy the ID once the task has established a session.
 
@@ -38,7 +38,7 @@ Open the menu beside Send to save the text as a project todo or a saved prompt w
 
 Save a title and instructions in **Settings → Saved prompts**, choosing global or project scope. Type `/` or `#` in chat to select a prompt by title: it inserts at the cursor, preserves existing text, and does not send automatically. Project prompts override global prompts with the same title. Prompts are stored with shared host data and work across Web, mobile browsers, and desktop on the same host. Existing local prompts migrate automatically; refocusing a window refreshes changes made in another client. When space is limited, composer options such as model selection move into a menu.
 
-Check session context usage beneath the composer. Signed-in agents that support account quota (such as Codex, Claude, and CodeFree O) display a quota gauge icon next to Context. Switching to a custom API or API key hides the quota entry. Codexly hides the quota control for Antigravity.
+Check session context usage beneath the composer. Signed-in agents that support account quota (such as Codex, Claude, and CodeFree O) display a quota gauge icon next to Context. Switching to a custom API or API key hides the quota entry. CodeAgent hides the quota control for Antigravity.
 
 Follow streaming replies, turn generation status and live output rate, commands, tools, plans, and file changes. Respond to approvals and interactive questions above the composer, or queue follow-ups persistently (reorder, withdraw for editing, or cancel before execution). Live steering is disabled by default and only enabled when an adapter explicitly advertises a safe steering extension.
 

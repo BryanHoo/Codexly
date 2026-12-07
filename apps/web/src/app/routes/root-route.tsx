@@ -68,10 +68,10 @@ export function BrandLink() {
   return (
     <Link className="inline-flex items-center" to="/">
       <img
-        alt="Codexly"
+        alt="CodeAgent"
         className="h-7 w-auto"
         height="28"
-        src="/brand/codexly-logo.svg"
+        src="/brand/codeagent-logo.svg"
         width="116"
       />
     </Link>

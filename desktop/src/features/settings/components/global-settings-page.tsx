@@ -45,6 +45,7 @@ import {
   CommitSettingsPanel,
 } from "./settings-section-loaders.js";
 import { applyBrowserSettingsChanges } from "./browser-settings-apply.js";
+import { productNamePreference } from "../product-name-preference.js";
 import { SettingsPageFrame } from "./settings-page-frame.js";
 export { resolveGlobalSettingsModel } from "./global-settings-model.js";
 
@@ -116,8 +117,15 @@ export function GlobalSettingsPage<
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const mounted = useRef(true);
   const closing = useRef(false);
-  const browserDraft = useRef({ theme, language, notificationsEnabled });
+  const [initialProductName] = useState(productNamePreference.getSnapshot);
+  const browserDraft = useRef({
+    theme,
+    language,
+    notificationsEnabled,
+    productName: initialProductName,
+  });
   const browserSave = useSettingsAutosave<typeof browserDraft.current>(async (next) => {
+    await productNamePreference.set(next.productName);
     await applyBrowserSettingsChanges(next);
   });
   const updateBrowser = (patch: Partial<typeof browserDraft.current>) => {
@@ -358,6 +366,10 @@ export function GlobalSettingsPage<
                 }
                 language={language}
                 notificationsEnabled={notificationsEnabled}
+                onProductNameChange={(productName) => {
+                  if (productName !== browserDraft.current.productName)
+                    updateBrowser({ productName });
+                }}
                 onDefaultOpenAppChange={(defaultOpenAppId) => {
                   updateDraft((current) => ({ ...current, defaultOpenAppId }));
                 }}

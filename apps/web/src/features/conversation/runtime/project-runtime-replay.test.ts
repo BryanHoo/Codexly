@@ -53,7 +53,7 @@ describe("project runtime replay", () => {
                 id: "tool-read-file",
                 input: { path: "package.json" },
                 name: "read_file",
-                output: { content: "Codexly" },
+                output: { content: "CodeAgent" },
                 status: "completed",
                 type: "tool",
               },
@@ -250,7 +250,7 @@ describe("project runtime replay", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(harness.client.readTask).toHaveBeenCalledTimes(1);
     expect(harness.client.subscribeEvents).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith("Codexly internal warning", {
+    expect(warn).toHaveBeenCalledWith("CodeAgent internal warning", {
       diagnosticCode: "snapshot_recovery_failed",
       errorMessage: "Snapshot recovery failed",
     });

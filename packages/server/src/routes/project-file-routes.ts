@@ -278,7 +278,7 @@ export function registerProjectFileRoutes(app: FastifyInstance, context: ServerR
         response: {
           200: ProjectSourceFileSchema,
           400: ErrorResponseSchema,
-          404: ErrorResponseSchema,
+          404: { anyOf: [AgentMutationErrorSchema, ErrorResponseSchema] },
         },
       },
     },
@@ -293,11 +293,13 @@ export function registerProjectFileRoutes(app: FastifyInstance, context: ServerR
       if (root === undefined) return;
       try {
         return await readSourceFile(root.path, request.query.path, request.query.cursor ?? 0);
-      } catch {
-        // 路径不可读、文件不存在和二进制内容统一隐藏为不可预览。
+      } catch (error) {
+        // 只对文件系统确认不存在的条目给出定位提示，仍隐藏原始路径和系统错误。
+        const missing = error instanceof Error && "code" in error && error.code === "ENOENT";
         return reply.code(404).send({
-          code: "SOURCE_FILE_NOT_FOUND",
-          message: "Source file is unavailable",
+          code: missing ? "PROJECT_FILE_NOT_FOUND" : "SOURCE_FILE_NOT_FOUND",
+          message: missing ? "Project file was not found" : "Source file is unavailable",
+          ...(missing ? { retryable: false } : {}),
         });
       }
     },

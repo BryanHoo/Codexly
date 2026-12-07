@@ -450,13 +450,13 @@ export class CodexlyTransport {
     try {
       body = await response.json();
     } catch (error) {
-      throw new CodexlyResponseError("Codexly response is not valid JSON", { cause: error });
+      throw new CodexlyResponseError("CodeAgent response is not valid JSON", { cause: error });
     }
     // 正文读取同样可能等待传输；整个读取期间保留组合信号，取消后不交付旧正文。
     signal.throwIfAborted();
     // 只有通过 Protocol Schema 的 unknown 响应才能进入 React Query 与页面状态。
     if (!Value.Check(schema, body)) {
-      throw new CodexlyResponseError("Codexly response does not match the protocol schema");
+      throw new CodexlyResponseError("CodeAgent response does not match the protocol schema");
     }
     return body;
   }

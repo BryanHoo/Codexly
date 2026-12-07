@@ -44,6 +44,7 @@ export function GeneralSettingsPanel({
   onFollowUpChange,
   onDefaultOpenAppChange,
   onLanguageChange,
+  onProductNameChange,
   onNotificationsChange,
   onThemeChange,
 }: Readonly<{
@@ -56,6 +57,7 @@ export function GeneralSettingsPanel({
   onFollowUpChange: (behavior: AgentGlobalSettings["followUpBehavior"]) => void;
   onDefaultOpenAppChange: (appId: AgentGlobalSettings["defaultOpenAppId"]) => void;
   onLanguageChange: (language: SupportedLanguage) => void;
+  onProductNameChange: (name: string) => void;
   onNotificationsChange: (enabled: boolean) => void;
   onThemeChange: (theme: ThemePreference) => void;
 }>) {
@@ -67,7 +69,11 @@ export function GeneralSettingsPanel({
       <div className="space-y-6">
         <SettingsGroup title={t("general.preferences")}>
           <SettingsField label={t("fields.productName")}>
-            <ProductNameInput label={t("fields.productName")} preference={productNamePreference} />
+            <ProductNameInput
+              label={t("fields.productName")}
+              preference={productNamePreference}
+              onSave={onProductNameChange}
+            />
           </SettingsField>
           <AutostartSettingsField />
           <TraySettingsField />

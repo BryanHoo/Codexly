@@ -5,7 +5,7 @@ mod encoding;
 mod infrastructure;
 
 // 原生出站 HTTP 与 Web 服务端保持相同的产品标识。
-pub(crate) const HTTP_USER_AGENT: &str = "Codexly";
+pub(crate) const HTTP_USER_AGENT: &str = "CodeAgent";
 
 use tauri::Manager;
 
@@ -113,6 +113,7 @@ pub fn run() {
         )
         .manage(AppState::default())
         .manage(AppStorageRuntime::default())
+        .manage(application::product_name::ProductName::default())
         .manage(DesktopPetRuntime::default())
         .manage(NotificationRuntime::default())
         .manage(application::acp_plan_runtime::AcpPlanRuntime::default())
@@ -292,7 +293,7 @@ pub fn run() {
     let app = match result {
         Ok(app) => app,
         Err(error) => {
-            eprintln!("failed to build Codexly: {error}");
+            eprintln!("failed to build CodeAgent: {error}");
             return;
         }
     };

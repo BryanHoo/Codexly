@@ -113,7 +113,7 @@ export async function collectConversationExport(
   );
   // 只使用固定前缀和时间戳，兼容 Windows 文件名规则，也不暴露标题中的路径或私密信息。
   return {
-    fileName: `codexly-conversation-${exportedAt.toISOString().replaceAll(/[:.]/gu, "-")}.json`,
+    fileName: `CodeAgent-conversation-${exportedAt.toISOString().replaceAll(/[:.]/gu, "-")}.json`,
     content,
   };
 }

@@ -235,8 +235,38 @@ pub async fn read_project_source_file(
     let relative = task_workspace::relative_preview_path(&root, &path)?;
     let response = workspace::read_source_file(&root, &relative, cursor)
         .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
+        .map_err(source_preview_error)?;
     serde_json::to_value(response).map_err(|_| AppError::FilesystemRequestFailed)
+}
+
+fn source_preview_error(error: workspace::WorkspaceError) -> AppError {
+    // 只向预览传回明确的文件缺失状态，其余错误继续使用脱敏后的通用提示。
+    match error {
+        workspace::WorkspaceError::Io(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            AppError::ProjectFileNotFound
+        }
+        _ => AppError::FilesystemRequestFailed,
+    }
+}
+
+#[cfg(test)]
+mod source_preview_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn source_preview_distinguishes_missing_files_from_invalid_text() {
+        let root = tempfile::tempdir().unwrap();
+        let missing = workspace::read_source_file(root.path(), "missing.sql", None)
+            .await
+            .map_err(source_preview_error);
+        assert!(matches!(missing, Err(AppError::ProjectFileNotFound)));
+
+        std::fs::write(root.path().join("invalid.sql"), [0xff]).unwrap();
+        let invalid = workspace::read_source_file(root.path(), "invalid.sql", None)
+            .await
+            .map_err(source_preview_error);
+        assert!(matches!(invalid, Err(AppError::FilesystemRequestFailed)));
+    }
 }
 
 #[tauri::command(rename_all = "camelCase")]

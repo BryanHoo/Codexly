@@ -6,12 +6,12 @@ it("prepares a ZIP using the authenticated transport and builds only controlled 
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValue(
-      new Response(JSON.stringify({ downloadId, fileName: "codexly-diagnostics-web-1.zip" })),
+      new Response(JSON.stringify({ downloadId, fileName: "CodeAgent-diagnostics-web-1.zip" })),
     );
   const client = new CodexlyClient({ fetch, baseUrl: "http://localhost:3210" });
   expect(await client.saveDiagnostics({ application: "{}" })).toEqual({
     downloadId,
-    fileName: "codexly-diagnostics-web-1.zip",
+    fileName: "CodeAgent-diagnostics-web-1.zip",
   });
   expect(fetch.mock.calls[0]).toMatchObject([
     "http://localhost:3210/v1/diagnostics/archive",

@@ -8,7 +8,7 @@ const keys = [
   "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
   "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run",
 ];
-const names = ["Codexly", "codeagent"];
+const names = ["CodeAgent", "codeagent"];
 type Entry = { key: string; name: string; kind: string; value: string | number[] };
 let original: Entry[] | undefined;
 

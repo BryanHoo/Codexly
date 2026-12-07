@@ -38,7 +38,7 @@ export const common = {
     gitCommandFailed: "Git failed. Check repository status and retry. See diagnostic logs.",
     gitInvalidBranch: "The branch name is invalid. Change it and try again.",
     gitLocalChangesOverwritten: "Switching would overwrite local changes. Commit or stash them, then retry.",
-    gitNotFound: "Git was not found. Install Git and restart Codexly.",
+    gitNotFound: "Git was not found. Install Git and restart CodeAgent.",
     gitSnapshotChanged: "Files changed. Refresh Git status and retry.",
     gitStatusTooLarge: "Git data exceeds the limit. Reduce the scope or ignore generated files.",
     fileOpenTargetUnavailable: "The file does not exist or cannot be accessed. Check whether it was moved or deleted, and check access permissions.",
@@ -50,7 +50,7 @@ export const common = {
     workbenchLoad: {
       startup: {
         title: "Couldn't load the workbench",
-        description: "Try again. If the problem persists, restart Codexly.",
+        description: "Try again. If the problem persists, restart CodeAgent.",
       },
       tasks: {
         title: "Couldn't load project tasks",

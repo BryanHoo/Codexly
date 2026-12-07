@@ -22,6 +22,7 @@ import { changeAppLanguage, getCurrentLanguage, useTranslation } from "../../../
 import "../../../i18n/settings-personalization.js";
 import { Button } from "../../../shared/components/core/button.js";
 import { setThemePreference } from "../theme-preference.js";
+import { productNamePreference } from "../product-name-preference.js";
 import {
   getNotificationPreference,
   setNotificationPreference,
@@ -96,8 +97,15 @@ export function GlobalSettingsPage<
   const changed = useRef(false);
   const closing = useRef(false);
   const mounted = useRef(true);
-  const browserDraft = useRef({ theme, language, notificationsEnabled });
+  const [initialProductName] = useState(productNamePreference.getSnapshot);
+  const browserDraft = useRef({
+    theme,
+    language,
+    notificationsEnabled,
+    productName: initialProductName,
+  });
   const browserSave = useSettingsAutosave<typeof browserDraft.current>(async (next) => {
+    await productNamePreference.set(next.productName);
     if (readInitialTheme() !== next.theme) setThemePreference(next.theme);
     if (getNotificationPreference() !== next.notificationsEnabled)
       setNotificationPreference(next.notificationsEnabled);
@@ -332,6 +340,9 @@ export function GlobalSettingsPage<
             theme={theme}
             language={language}
             notificationsEnabled={notificationsEnabled}
+            onProductNameChange={(productName) => {
+              if (productName !== browserDraft.current.productName) updateBrowser({ productName });
+            }}
             onDefaultOpenAppChange={(defaultOpenAppId) => {
               update((current) => ({ ...current, defaultOpenAppId }));
             }}

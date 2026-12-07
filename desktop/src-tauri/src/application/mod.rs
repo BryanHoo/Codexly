@@ -42,6 +42,7 @@ pub mod open_commands;
 pub mod pending_resolution;
 mod pet_assets;
 pub mod pet_commands;
+pub(crate) mod product_name;
 pub mod project_file_window_commands;
 pub mod project_pdf_commands;
 pub mod prompt_submission;

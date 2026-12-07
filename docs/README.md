@@ -1,8 +1,8 @@
-# Codexly 文档
+# CodeAgent 文档
 
 [产品首页](../README.md) · [English README](../README.en.md) · [下载桌面版](https://github.com/BryanHoo/Codexly/releases) · [更新日志](../CHANGELOG.md)
 
-## 使用 Codexly
+## 使用 CodeAgent
 
 第一次使用请从 **[用户指南与目录](./user/README.md)** 开始，了解桌面、Web 与移动端的协作方式、使用前提和完整功能入口。
 

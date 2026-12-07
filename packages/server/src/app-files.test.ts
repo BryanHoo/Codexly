@@ -126,6 +126,28 @@ describe("server project files", () => {
     expect(readProjectSourceFile).toHaveBeenCalledTimes(2);
   });
 
+  it("returns a distinct source preview error for a missing file", async () => {
+    const { provider } = createProvider();
+    const readProjectSourceFile = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error("Private path"), { code: "ENOENT" }))
+      .mockRejectedValueOnce(new TypeError("Source file is not valid UTF-8 text"));
+    const app = await createCodexlyServer(createServerOptions(provider, { readProjectSourceFile }));
+    closeCallbacks.push(() => app.close());
+    const url = `/v1/projects/codexly/files/source?path=migration.sql&rootPath=${encodedProjectRootPath}`;
+
+    const missing = await app.inject({ method: "GET", url });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toEqual({
+      code: "PROJECT_FILE_NOT_FOUND",
+      message: "Project file was not found",
+      retryable: false,
+    });
+    const unsupported = await app.inject({ method: "GET", url });
+    expect(unsupported.statusCode).toBe(404);
+    expect(unsupported.json()).toMatchObject({ code: "SOURCE_FILE_NOT_FOUND" });
+  });
+
   it("serves verified Project image previews without MIME sniffing", async () => {
     const { provider } = createProvider();
     const imageContent = Buffer.from([0x89, 0x50, 0x4e, 0x47]);

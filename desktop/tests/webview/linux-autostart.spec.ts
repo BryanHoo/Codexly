@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { browser, expect } from "@wdio/globals";
 import { connectMockProvider, installWebviewMocks, passthroughNativeCommands, releaseApplicationStartup } from "./mock-runtime.js";
 
-const entryPath = join(homedir(), ".config", "autostart", "Codexly.desktop");
+const entryPath = join(homedir(), ".config", "autostart", "CodeAgent.desktop");
 let backupDirectory: string | undefined;
 let captured = false;
 

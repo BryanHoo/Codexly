@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="./apps/web/public/brand/codexly-mark.svg" alt="Codexly" width="88" />
+  <img src="./apps/web/public/brand/codeagent-mark.svg" alt="CodeAgent" width="88" />
 </p>
 
-<h1 align="center">Codexly</h1>
+<h1 align="center">CodeAgent</h1>
 
 <p align="center">A local AI coding workspace powered by ACP, across desktop, Web, and mobile browsers.</p>
 
@@ -13,11 +13,11 @@
   <a href="./README.md">简体中文</a>
 </p>
 
-Codexly brings AI conversations, coding tasks, project files, changes, and Git into one workspace. Work on your computer, or follow progress, answer questions, and continue tasks from a phone or tablet on the same trusted network.
+CodeAgent brings AI conversations, coding tasks, project files, changes, and Git into one workspace. Work on your computer, or follow progress, answer questions, and continue tasks from a phone or tablet on the same trusted network.
 
-Projects and ACP agent processes run on the computer hosting Codexly. Your phone needs no coding environment. Model requests and relevant context are still sent to the model service you configure.
+Projects and ACP agent processes run on the computer hosting CodeAgent. Your phone needs no coding environment. Model requests and relevant context are still sent to the model service you configure.
 
-![Codexly workspace showing the project sidebar, new chat, and task composer](docs/images/codexly-preview.webp)
+![CodeAgent workspace showing the project sidebar, new chat, and task composer](docs/images/codeagent-preview.webp)
 
 ## Choose how to use it
 
@@ -68,7 +68,7 @@ For Windows portable builds, extract the entire ZIP and keep the executable, `ac
 On a computer with **Node.js 24+**, run:
 
 ```bash
-npx --package @bryanhu/codexly@latest codexly start
+npx --package @bryanhu/codexly@latest codeagent start
 ```
 
 The browser opens automatically. Otherwise, use the address printed in the terminal, normally `http://127.0.0.1:3210`. Keep the terminal running; press `Ctrl+C` to stop. Complete agent setup on first use, then add a project.
@@ -77,7 +77,7 @@ For regular use, install globally:
 
 ```bash
 npm install --global @bryanhu/codexly@latest
-codexly
+codeagent
 ```
 
 See the [Web guide](docs/user/web.en.md) for options, background startup, and updates.
@@ -87,7 +87,7 @@ See the [Web guide](docs/user/web.en.md) for options, background startup, and up
 On the computer hosting your projects, run:
 
 ```bash
-npx --package @bryanhu/codexly@latest codexly start --lan
+npx --package @bryanhu/codexly@latest codeagent start --lan
 ```
 
 Connect your phone or tablet to the same trusted LAN. Open the printed LAN address in its browser and enter the access password. Files, Git credentials, and agent settings belong to the host computer, which must remain awake with the service running.
@@ -101,7 +101,7 @@ Open **Settings → ACP → Add Agent** to install Codex, Claude, Google Antigra
 ## Documentation and help
 
 - [Documentation index](docs/README.md): user guides, architecture internals, and operations runbooks.
-- [User guide (中文)](docs/user/README.md): how Codexly works, prerequisites, and full user index.
+- [User guide (中文)](docs/user/README.md): how CodeAgent works, prerequisites, and full user index.
 - [First task](docs/user/getting-started.en.md): connect an agent and start working.
 - [Workspace guide](docs/user/usage.en.md): conversations, panes, files, Git, forking, continuation, and schedules.
 - [Web guide](docs/user/web.en.md): startup, mobile connections, and updates.

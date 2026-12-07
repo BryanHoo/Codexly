@@ -11,8 +11,12 @@ import {
   type TextEditorNavigation,
 } from "@codexly/frontend-core/text-editor-navigation";
 import { registerTextEditorCloseGuard } from "../../../platform/tauri/text-editor-close-guard.js";
-import type { TextFileEditorLabels } from "@codexly/frontend-core/text-file-editor";
+import {
+  isProjectFileNotFound,
+  type TextFileEditorLabels,
+} from "@codexly/frontend-core/text-file-editor";
 import { useInlineTextFile } from "@codexly/ui/core/inline-text-file";
+import { ProjectSourceError } from "@codexly/ui/core/project-source-error";
 import { TextEditorNotice } from "@codexly/ui/core/text-editor-notice";
 import { toast } from "@codexly/ui/core/notifications";
 import { useQueryClient } from "@tanstack/react-query";
@@ -117,19 +121,17 @@ export function ProjectSourcePanel({
     checkRevision: (signal) => client.readProjectTextFileRevision(projectId, rootPath, reference.path, { signal }),
     save: (input) => client.saveProjectTextFile(projectId, rootPath, input),
     notify: (result) => {
+      // 加载问题由只读预览结果统一提示，避免尚未读取内容就承诺可查看。
+      if (result === "load-error" || result === "capacity") return;
       const labels = t("textEditor", { returnObjects: true }) as TextFileEditorLabels;
       const message =
         result === "saved"
           ? labels.saved
           : result === "conflict"
             ? labels.conflict
-            : result === "load-error"
-              ? labels.loadError
-              : result === "input-limit"
-                ? labels.inputLimit
-                : result === "capacity"
-                  ? labels.capacity
-                  : labels.saveError;
+            : result === "input-limit"
+              ? labels.inputLimit
+              : labels.saveError;
       // 仅显示文件名，与提示使用同一段文字，只有宽度不足时才换行，长文件名也不会撑破提示。
       const text = `${getFileName(reference.path)} ${message}`;
       if (result === "saved") toast.success(text);
@@ -218,6 +220,7 @@ export function ProjectSourcePanel({
   const firstSourcePage = sourcePages?.[0];
   const lastSourcePage = sourcePages?.at(-1);
   const sourcePath = editor.path ?? firstSourcePage?.path ?? reference.path;
+  const fileNotFound = isProjectFileNotFound(sourceQuery.error);
   const fileName = getFileName(sourcePath);
   const runAfterConfirm = editor.runAfterConfirm;
   const documentLinks = useMemo(() => ({
@@ -308,8 +311,8 @@ export function ProjectSourcePanel({
       {editor.conflictElement}
       <TextEditorNotice
         key={sourcePath}
-        kind={editor.noticeKind}
-        labels={t("textEditor", { returnObjects: true }) as TextFileEditorLabels}
+        kind={usePagedSource && firstSourcePage === undefined ? null : editor.noticeKind}
+        labels={editorLabels}
         onRetryEdit={editor.retryEdit}
         onRetrySave={editor.retrySave}
         onDismiss={editor.dismissNotice}
@@ -406,12 +409,11 @@ export function ProjectSourcePanel({
       ) : !editor.ready && firstSourcePage === undefined && sourceQuery.error !== null ? (
         <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
           <SourceHeader {...headerProps} actions={headerActions} />
-          <div
-            className="grid min-h-48 place-items-center text-body-small text-danger"
-            role="alert"
-          >
-            {t("projectDialog.loadSourceError")}
-          </div>
+          <ProjectSourceError
+            message={fileNotFound ? editorLabels.fileNotFound : t("projectDialog.loadSourceError")}
+            retryLabel={t("actions.retry", { ns: "common" })}
+            {...(fileNotFound ? {} : { onRetry: () => void sourceQuery.refetch() })}
+          />
         </div>
       ) : showRenderedMarkdown ? (
         <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] bg-content">

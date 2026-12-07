@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img">
-  <title>Codexly</title>
+  <title>CodeAgent</title>
   <defs>
     <clipPath id="codexly-clip">
       <path d="M19 0H45C58.8 0 64 5.2 64 19V45C64 58.8 58.8 64 45 64H19C5.2 64 0 58.8 0 45V19C0 5.2 5.2 0 19 0Z" />

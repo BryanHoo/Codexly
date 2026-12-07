@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="./apps/web/public/brand/codexly-mark.svg" alt="Codexly" width="88" />
+  <img src="./apps/web/public/brand/codeagent-mark.svg" alt="CodeAgent" width="88" />
 </p>
 
-<h1 align="center">Codexly</h1>
+<h1 align="center">CodeAgent</h1>
 
 <p align="center">基于 ACP 的本地 AI 编程工作台，支持桌面、Web 和手机浏览器。</p>
 
@@ -13,11 +13,11 @@
   <a href="./README.en.md">English</a>
 </p>
 
-Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作集中在一个工作台。你可以在电脑上持续开发，也可以从同一可信局域网中的手机或平板查看进度、回答问题和继续任务。
+CodeAgent 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作集中在一个工作台。你可以在电脑上持续开发，也可以从同一可信局域网中的手机或平板查看进度、回答问题和继续任务。
 
-项目文件与 ACP 智能体在运行 Codexly 的电脑上处理；手机无需安装编程环境。使用模型时，相关请求与上下文仍会发送给你配置的模型服务。
+项目文件与 ACP 智能体在运行 CodeAgent 的电脑上处理；手机无需安装编程环境。使用模型时，相关请求与上下文仍会发送给你配置的模型服务。
 
-![Codexly 工作台的项目列表、新聊天页面和任务输入框](docs/images/codexly-preview.webp)
+![CodeAgent 工作台的项目列表、新聊天页面和任务输入框](docs/images/codeagent-preview.webp)
 
 ## 选择你的使用方式
 
@@ -68,7 +68,7 @@ Windows 便携版请完整解压 ZIP，保留程序、`acp-host.exe` 和 `runtim
 在安装了 **Node.js 24+** 的电脑上运行：
 
 ```bash
-npx --package @bryanhu/codexly@latest codexly start
+npx --package @bryanhu/codexly@latest codeagent start
 ```
 
 浏览器会自动打开。若未打开，请使用终端显示的地址，默认是 `http://127.0.0.1:3210`。保持终端运行，按 `Ctrl+C` 停止服务。首次使用时完成智能体连接，再添加项目。
@@ -77,7 +77,7 @@ npx --package @bryanhu/codexly@latest codexly start
 
 ```bash
 npm install --global @bryanhu/codexly@latest
-codexly
+codeagent
 ```
 
 更多启动参数、后台自启动和更新方法见 [Web 使用指南](docs/user/web.md)。
@@ -87,7 +87,7 @@ codexly
 在提供项目的电脑上启动局域网服务：
 
 ```bash
-npx --package @bryanhu/codexly@latest codexly start --lan
+npx --package @bryanhu/codexly@latest codeagent start --lan
 ```
 
 让手机或平板与电脑连接同一可信局域网，在浏览器中打开终端显示的局域网地址并输入访问密码。项目、Git 身份和智能体配置均来自这台电脑；使用期间电脑须保持开机、唤醒且服务运行。

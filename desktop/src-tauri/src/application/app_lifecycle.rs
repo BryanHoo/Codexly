@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 #[cfg(target_os = "macos")]
-use tauri::menu::{MenuItem, MenuItemKind};
+use tauri::menu::{AboutMetadata, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{
     AppHandle, Emitter as _, Manager as _, RunEvent, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, WindowEvent,
@@ -64,10 +64,7 @@ fn close_request_action(window_label: &str) -> CloseRequestAction {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn configure_macos_quit_menu(app: &AppHandle) -> tauri::Result<()> {
-    let Some(menu) = app.menu() else {
-        return Ok(());
-    };
-    let Some(MenuItemKind::Submenu(application_menu)) = menu.items()?.into_iter().next() else {
+    let Some(application_menu) = macos_app_menu(app)? else {
         return Ok(());
     };
     let application_items = application_menu.items()?;
@@ -80,11 +77,63 @@ pub(crate) fn configure_macos_quit_menu(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(
         app,
         QUIT_APP_MENU_ID,
-        "退出 Codexly",
+        format!(
+            "退出 {}",
+            super::product_name::current(app).replace('&', "&&")
+        ),
         true,
         Some("CmdOrCtrl+Q"),
     )?;
     application_menu.append(&quit)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_app_menu(app: &AppHandle) -> tauri::Result<Option<Submenu<tauri::Wry>>> {
+    let Some(menu) = app.menu() else {
+        return Ok(None);
+    };
+    Ok(match menu.items()?.into_iter().next() {
+        Some(MenuItemKind::Submenu(menu)) => Some(menu),
+        _ => None,
+    })
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn update_macos_app_menu(app: &AppHandle, name: &str) -> tauri::Result<()> {
+    let Some(menu) = macos_app_menu(app)? else {
+        return Ok(());
+    };
+    let label = name.replace('&', "&&");
+    menu.set_text(&label)?;
+    if let Some(MenuItemKind::MenuItem(quit)) = menu.get(QUIT_APP_MENU_ID) {
+        quit.set_text(format!("退出 {label}"))?;
+    }
+    // 保留原系统菜单的角色、快捷键和顺序；关于窗口的名称来自菜单元数据。
+    let items = menu.items()?;
+    if let Some(MenuItemKind::Predefined(hide)) = items.get(4) {
+        hide.set_text(format!("Hide {label}"))?;
+    }
+    if matches!(items.first(), Some(MenuItemKind::Predefined(_))) {
+        let about = PredefinedMenuItem::about(
+            app,
+            Some(&format!("About {label}")),
+            Some(AboutMetadata {
+                name: Some(name.to_owned()),
+                version: Some(app.package_info().version.to_string()),
+                copyright: app.config().bundle.copyright.clone(),
+                authors: app
+                    .config()
+                    .bundle
+                    .publisher
+                    .clone()
+                    .map(|publisher| vec![publisher]),
+                ..Default::default()
+            }),
+        )?;
+        menu.remove_at(0)?;
+        menu.insert(&about, 0)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn handle_window_event(window: &Window, event: &WindowEvent) {
@@ -257,6 +306,7 @@ fn create_main_window(app: &AppHandle, route: Option<String>) -> tauri::Result<W
     if let Some(route) = route {
         config.url = WebviewUrl::App(route.into());
     }
+    config.title = super::product_name::current(app);
     let window = WebviewWindowBuilder::from_config(app, &config)?.build()?;
     super::terminal_lifecycle::bind_window(app, &window);
     Ok(window)

@@ -35,13 +35,13 @@ describe("prompt skill editor model", () => {
       <PromptSkillEditor
         content={[]}
         onChange={() => undefined}
-        placeholder="告诉 Codexly 你想完成什么"
+        placeholder="告诉 CodeAgent 你想完成什么"
         skills={[securitySkill, documentationSkill]}
         scope="project-1:new"
       />,
     );
 
-    expect(markup).toContain('placeholder="告诉 Codexly 你想完成什么"');
+    expect(markup).toContain('placeholder="告诉 CodeAgent 你想完成什么"');
     expect(markup).toContain("placeholder:text-muted-foreground/60");
     expect(markup).toContain("<textarea");
   });

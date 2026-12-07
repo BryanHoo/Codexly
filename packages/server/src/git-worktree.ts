@@ -131,7 +131,7 @@ async function resolveAvailableWorktreePath(mainWorktreeRoot: string, branch: st
   });
   // 容器内的忽略规则也忽略自身，无须改动项目已跟踪文件，主检出保持干净。
   if (ignored.trimEnd().split(/\r?\n/u).at(-1) !== "*") {
-    await appendFile(ignorePath, "\n# Codexly：忽略本地任务工作树及此文件。\n*\n");
+    await appendFile(ignorePath, "\n# CodeAgent：忽略本地任务工作树及此文件。\n*\n");
   }
   const basePath = join(container, worktreeDirectorySlug(branch));
   for (let suffix = 1; suffix <= MAX_PROJECT_WORKTREES; suffix += 1) {

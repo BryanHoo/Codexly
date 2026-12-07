@@ -13,7 +13,11 @@ import { createFallbackSettings } from "./global-settings-model.js";
 import { getNotificationPreference } from "../notification-preference.js";
 import { nativeClient } from "../../projects/project-queries.js";
 import { ProductBrand } from "../../workbench/components/project-sidebar-header.js";
-import { appPreferenceStorage } from "../../../platform/tauri/app-storage.js";
+import {
+  appPreferenceStorage,
+  initializeAppStorage,
+  resetAppStorageForTest,
+} from "../../../platform/tauri/app-storage.js";
 import "../../../shared/styles/globals.css";
 
 vi.mock("@/platform/tauri/autostart-client.js", () => ({
@@ -35,10 +39,30 @@ const models = [
 
 afterEach(() => vi.restoreAllMocks());
 
-it("产品名称失焦后更新桌面品牌，清空后恢复默认名称", async () => {
+it("产品名称保存成功后通知，失败时保留草稿并允许重试", async ({ onTestFinished }) => {
+  onTestFinished(resetAppStorageForTest);
+  const writeName = vi
+    .fn<(updates: unknown) => Promise<void>>()
+    .mockRejectedValueOnce(new Error("写入失败"))
+    .mockResolvedValue(undefined);
+  await initializeAppStorage({
+    invoke: async (command, args) => {
+      const updates = args?.["updates"];
+      if (
+        command === "update_app_preferences" &&
+        typeof updates === "object" &&
+        updates !== null &&
+        "codeagent:product-name:v1" in updates
+      ) {
+        await writeName(updates);
+      }
+      return {};
+    },
+    readLegacyBackgrounds: async () => [],
+  });
   await renderSettings();
   const name = page.getByRole("textbox", { name: "产品名称", exact: true });
-  await expect.element(name).toHaveValue("Codexly");
+  await expect.element(name).toHaveValue("CodeAgent");
   await expect.element(name).toHaveAttribute("data-slot", "input");
   const nameBounds = name.element().getBoundingClientRect();
   const languageBounds = page
@@ -48,16 +72,28 @@ it("产品名称失焦后更新桌面品牌，清空后恢复默认名称", asyn
   expect(nameBounds.left).toBeCloseTo(languageBounds.left);
   expect(nameBounds.right).toBeCloseTo(languageBounds.right);
   expect(page.getByRole("button", { name: "保存", exact: true }).all()).toHaveLength(0);
-  await name.fill(" 我的工作台 ✨ ");
-  expect(appPreferenceStorage.getItem("codeagent:product-name:v1")).not.toBe("我的工作台 ✨");
-  await userEvent.keyboard("{Tab}");
-  await expect.element(page.getByText("我的工作台 ✨", { exact: true })).toBeInTheDocument();
-  await expect.element(name).toHaveValue("我的工作台 ✨");
-  expect(appPreferenceStorage.getItem("codeagent:product-name:v1")).toBe("我的工作台 ✨");
+  await name.fill(" Codexly ");
+  expect(appPreferenceStorage.getItem("codeagent:product-name:v1")).not.toBe("Codexly");
+  await userEvent.keyboard("{Enter}");
+  const saved = page.getByText("已保存", { exact: true });
+  await expect.element(page.getByText("保存失败，请重试", { exact: true })).toBeVisible();
+  expect(saved.all()).toHaveLength(0);
+  await expect.element(name).toHaveValue("Codexly");
+  expect(document.querySelector('img[alt="CodeAgent"]')).not.toBeNull();
+  await page
+    .getByRole("dialog", { name: "保存失败，请重试" })
+    .getByRole("button", { name: "重试", exact: true })
+    .click();
+  await expect.element(saved).toBeVisible();
+  await expect.element(page.getByText("Codexly", { exact: true })).toBeInTheDocument();
+  await expect.element(name).toHaveValue("Codexly");
+  expect(appPreferenceStorage.getItem("codeagent:product-name:v1")).toBe("Codexly");
+  expect(writeName).toHaveBeenNthCalledWith(2, { "codeagent:product-name:v1": "Codexly" });
   await name.fill("");
   await userEvent.keyboard("{Tab}");
-  await expect.element(name).toHaveValue("Codexly");
-  expect(document.querySelector('img[alt="Codexly"]')).not.toBeNull();
+  await expect.element(name).toHaveValue("CodeAgent");
+  await expect.poll(() => appPreferenceStorage.getItem("codeagent:product-name:v1")).toBe("CodeAgent");
+  expect(document.querySelector('img[alt="CodeAgent"]')).not.toBeNull();
 });
 
 const acpDefaults: AcpDefaults = {

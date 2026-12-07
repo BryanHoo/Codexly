@@ -1,11 +1,19 @@
-import type { ProductNamePreference } from "@codexly/frontend-core/product-name-preference";
+import {
+  normalizeProductName,
+  type ProductNamePreference,
+} from "@codexly/frontend-core/product-name-preference";
 import { useState } from "react";
 import { Input } from "./input.js";
 
 export function ProductNameInput({
   label,
   preference,
-}: Readonly<{ label: string; preference: ProductNamePreference }>) {
+  onSave,
+}: Readonly<{
+  label: string;
+  preference: ProductNamePreference;
+  onSave: (name: string) => void;
+}>) {
   const [draft, setDraft] = useState(preference.getSnapshot);
 
   return (
@@ -15,11 +23,20 @@ export function ProductNameInput({
       className="h-8 w-40 max-w-full bg-control sm:h-8"
       dir="auto"
       onBlur={(event) => {
-        // 离开输入框时才写入偏好，并把去除空白或回退后的名称同步回输入框。
-        setDraft(preference.set(event.currentTarget.value));
+        // 失焦只提交规范化后的名称，保存状态由设置页统一反馈。
+        const name = normalizeProductName(event.currentTarget.value);
+        setDraft(name);
+        onSave(name);
       }}
       onChange={(event) => {
         setDraft(event.currentTarget.value);
+      }}
+      onKeyDown={(event) => {
+        // 中文输入法确认候选词时保留焦点，普通回车沿用失焦保存。
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
       }}
       type="text"
       value={draft}

@@ -59,7 +59,7 @@ describe("release verification", () => {
 
       expect(readme).toContain(installationPath);
       expect(readme).toContain("https://github.com/BryanHoo/Codexly/releases");
-      expect(readme).toContain("npx --package @bryanhu/codexly@latest codexly start");
+      expect(readme).toContain("npx --package @bryanhu/codexly@latest codeagent start");
     }
   });
 

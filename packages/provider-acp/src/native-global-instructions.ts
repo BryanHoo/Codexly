@@ -183,7 +183,7 @@ function managedBlock(source: string) {
   const [start, end, extra] = source.matchAll(blockMarker);
   if (!start) return undefined;
   if (start[1] !== blockStart || end?.[1] !== blockEnd || extra)
-    throw new Error("Codexly 全局指令区块的标记不完整或重复");
+    throw new Error("CodeAgent 全局指令区块的标记不完整或重复");
   return { start, end };
 }
 
@@ -237,7 +237,7 @@ export async function replaceNativeInstructions<T>(
 ): Promise<T> {
   const body = content.trim() ? content : "";
   if (body.replace(/\r\n?/gu, "\n").match(blockMarker))
-    throw new Error("全局指令正文包含 Codexly 保留的区块标记");
+    throw new Error("全局指令正文包含 CodeAgent 保留的区块标记");
   const prepared: { target: FileTarget; directory?: string; applied: boolean; written?: string }[] =
     targets.map((target) => ({ target, applied: false }));
   let committed = false;

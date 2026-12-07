@@ -271,7 +271,7 @@ describe("GlobalSettingsPage", () => {
     expect(markup).not.toContain('aria-label="默认打开方式"');
   });
 
-  it("shows the Codexly version and available update without agent version rows", async () => {
+  it("shows the CodeAgent version and available update without agent version rows", async () => {
     const appInfo: AppInfoResponse = {
       appVersion: "1.3.0",
       latestVersion: "1.4.0",
@@ -292,7 +292,7 @@ describe("GlobalSettingsPage", () => {
     );
 
     expect(markup).toContain("关于");
-    expect(markup).toContain("Codexly 版本");
+    expect(markup).toContain("CodeAgent 版本");
     expect(markup).toContain("1.3.0");
     expect(markup).not.toContain("Codex 版本");
     expect(markup).not.toContain("Claude 版本");
@@ -334,7 +334,7 @@ describe("GlobalSettingsPage", () => {
       />,
     );
 
-    expect(markup).toContain("Codexly 版本");
+    expect(markup).toContain("CodeAgent 版本");
     expect(markup).not.toContain("加载全局设置失败");
   });
 
@@ -395,7 +395,7 @@ describe("GlobalSettingsPage", () => {
     expect(updating).toContain("正在下载更新包");
     expect(updating).toContain('role="progressbar"');
     expect(updating).toContain('aria-valuenow="30"');
-    expect(restartRequired).toContain("更新完成，重启 Codexly 后生效");
+    expect(restartRequired).toContain("更新完成，重启 CodeAgent 后生效");
     expect(checkFailed).not.toContain("无法检查更新");
     expect(checkFailed).toContain("检查更新");
   });

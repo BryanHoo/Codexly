@@ -186,13 +186,13 @@ void test("Windows releases should publish portable and updater NSIS artifacts",
     /- name: Package Windows portable runtime\s+if: matrix\.portable[\s\S]*?(?=\n      - name:)/,
   )?.[0];
   assert.ok(portablePackage, "portable releases must package the application and its runtimes");
-  assert.ok(portablePackage.includes("Copy-Item desktop/src-tauri/target/release/codexly.exe $portableRoot"));
+  assert.ok(portablePackage.includes("Copy-Item desktop/src-tauri/target/release/codexly.exe (Join-Path $portableRoot 'CodeAgent.exe')"));
   assert.ok(!portablePackage.includes("claude-host"));
   assert.ok(portablePackage.includes("Copy-Item desktop/src-tauri/resources/runtime (Join-Path $portableRoot 'runtime') -Recurse"));
   assert.ok(portablePackage.includes('Compress-Archive -Path "$portableRoot/*"'));
-  assert.match(workflow, /- name: Preserve Windows portable archive\s+if: matrix\.portable[\s\S]*?name: windows-x64-portable[\s\S]*?path: \$\{\{ runner\.temp \}\}\/Codexly_\*_x64_portable\.zip/);
+  assert.match(workflow, /- name: Preserve Windows portable archive\s+if: matrix\.portable[\s\S]*?name: windows-x64-portable[\s\S]*?path: \$\{\{ runner\.temp \}\}\/CodeAgent_\*_x64_portable\.zip/);
   assert.match(workflow, /- name: Download Windows portable archive[\s\S]*?name: windows-x64-portable/);
-  assert.match(workflow, /- name: Upload complete Windows portable archive\s+run: gh release upload[^\n]*\/portable\/Codexly_\*_x64_portable\.zip --clobber/);
+  assert.match(workflow, /- name: Upload complete Windows portable archive\s+run: gh release upload[^\n]*\/portable\/CodeAgent_\*_x64_portable\.zip --clobber/);
   assert.match(workflow, /releaseAssetNamePattern: "\[name\]_\[version\]_\[arch\]_portable\[ext\]"/);
   assert.match(
     workflow,

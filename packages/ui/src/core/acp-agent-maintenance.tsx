@@ -214,7 +214,7 @@ export function AcpAgentMaintenance({
               <DialogDescription>
                 {zh
                   ? "已保存的会话和本机安装的程序不会被删除。"
-                  : "Saved conversations and programs installed outside Codexly will not be deleted."}
+                  : "Saved conversations and programs installed outside CodeAgent will not be deleted."}
               </DialogDescription>
             </DialogHeader>
             {action === "remove" ? (

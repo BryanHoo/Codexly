@@ -72,14 +72,14 @@ describe("autostart global installation validation", () => {
     await mkdir(dirname(localCli), { recursive: true });
     await writeFile(localCli, "");
     f.runtime.cli = localCli;
-    await expect(validateGlobalInstallation(f.runtime)).rejects.toThrow("使用全局 codexly");
+    await expect(validateGlobalInstallation(f.runtime)).rejects.toThrow("使用全局 codeagent");
   });
 
   it("rejects temporary npx installations before invoking npm", async () => {
     const f = await fixture();
     f.runtime.cli = join(f.root, "_npx", "cache", "dist", "cli.js");
     vi.mocked(execute).mockClear();
-    await expect(validateGlobalInstallation(f.runtime)).rejects.toThrow("使用全局 codexly");
+    await expect(validateGlobalInstallation(f.runtime)).rejects.toThrow("使用全局 codeagent");
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -95,6 +95,6 @@ describe("autostart global installation validation", () => {
       join(f.packageRoot, "package.json"),
       JSON.stringify({ name: "another-package" }),
     );
-    await expect(validateGlobalInstallation(f.runtime)).rejects.toThrow("使用全局 codexly");
+    await expect(validateGlobalInstallation(f.runtime)).rejects.toThrow("使用全局 codeagent");
   });
 });

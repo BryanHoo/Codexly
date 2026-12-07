@@ -1,6 +1,6 @@
-# Codexly 联合发布
+# CodeAgent 联合发布
 
-根目录统一管理 Codexly Web 与 `desktop/` Tauri 应用的 pnpm workspace 和锁文件；桌面端保留自己的 `package.json` 与 Rust 工程。两边使用同一个版本号与 Git 标签。推送标签后，同一流水线发布 npm 包和桌面安装包，并创建一个 GitHub Release。桌面包内置目标平台运行时；Windows 便携版发布完整 ZIP，macOS 最低支持 14.5，不再发布 Legacy。
+根目录统一管理 CodeAgent Web 与 `desktop/` Tauri 应用的 pnpm workspace 和锁文件；桌面端保留自己的 `package.json` 与 Rust 工程。两边使用同一个版本号与 Git 标签。推送标签后，同一流水线发布 npm 包和桌面安装包，并创建一个 GitHub Release。桌面包内置目标平台运行时；Windows 便携版发布完整 ZIP，macOS 最低支持 14.5，不再发布 Legacy。
 
 ## 发布环境
 
@@ -47,7 +47,7 @@ git push origin main
 git push origin "v${RELEASE_VERSION}"
 ```
 
-工作流先验证统一版本与根目录联合日志，并运行 Web E2E、桌面质量和真实 WebView 门禁；全部通过后按 Windows、Ubuntu、macOS 矩阵构建签名桌面更新产物到草稿 Release，随后发布 npm 包，最后公开联合 Release。GitHub Release 页面标题统一为 `Codexly v<版本号>`；正文只提取根目录对应版本的合并更新内容，不再添加产品或版本标题，首行保留桌面更新检查所需的隐藏标记 `<!-- codeagent-version: <版本号> -->`。桌面应用离线日志也内置根目录同一文件。桌面发行物以 Codexly 命名。内部 Workspace 包仍保持私有。
+工作流先验证统一版本与根目录联合日志，并运行 Web E2E、桌面质量和真实 WebView 门禁；全部通过后按 Windows、Ubuntu、macOS 矩阵构建签名桌面更新产物到草稿 Release，随后发布 npm 包，最后公开联合 Release。GitHub Release 页面标题统一为 `CodeAgent v<版本号>`；正文只提取根目录对应版本的合并更新内容，不再添加产品或版本标题，首行保留桌面更新检查所需的隐藏标记 `<!-- codeagent-version: <版本号> -->`。桌面应用离线日志也内置根目录同一文件。桌面发行物以 CodeAgent 命名。内部 Workspace 包仍保持私有。
 
 Web E2E 与普通 CI 的 E2E、质量任务均使用 30 分钟任务上限：E2E 包含浏览器及系统依赖安装、构建和测试，质量任务还须容纳 Linux 的完整覆盖率检查，避免冷环境安装与两轮测试耗尽时间。覆盖率阈值和性能预算保持独立校验。
 

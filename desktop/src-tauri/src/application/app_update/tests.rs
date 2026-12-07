@@ -1,7 +1,7 @@
 use super::{AppUpdate, confirm_release_with_manifest, resolve_release_response_for_channel};
 
 #[tokio::test]
-async fn release_client_uses_codexly_user_agent() {
+async fn release_client_uses_codeagent_user_agent() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -30,7 +30,7 @@ async fn release_client_uses_codexly_user_agent() {
             .await
             .unwrap()
             .to_ascii_lowercase()
-            .contains("user-agent: codexly\r\n")
+            .contains("user-agent: codeagent\r\n")
     );
 }
 

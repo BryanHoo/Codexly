@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const APP_ICON_SOURCE = new URL("../src-tauri/icons/macos-app-icon.svg", import.meta.url);
-const BRAND_MARK_SOURCE = new URL("../public/brand/codexly-mark.svg", import.meta.url);
+const BRAND_MARK_SOURCE = new URL("../public/brand/codeagent-mark.svg", import.meta.url);
 
 const extractSymbol = (source) =>
   /<g id="codexly-symbol"[^>]*>([\s\S]*?)<\/g>/u.exec(source)?.[1]?.replace(/\s+/gu, " ").trim();

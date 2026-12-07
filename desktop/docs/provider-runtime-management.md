@@ -4,7 +4,7 @@
 
 桌面安装包仅内置共享 ACP 宿主（`acp-host`）。应用首次启动会发现本机已安装的官方 ACP Registry 智能体，用户也可在「设置 → ACP → 添加 Agent」中按需安装 Codex、Claude、Google Antigravity、CodeFree O、OpenCode 等智能体。npm 类型的智能体安装需要本机已安装 Node.js / npm，Python 类型需要 `uv`，二进制类型不要求 Node.js。具体架构见[ACP 智能体与运行时架构](../../docs/internals/agent-engines.md)。
 
-应用仅在实际使用时按需启动目标智能体。项目、任务、应用偏好与托管 ACP 运行时保存在 Codexly 应用数据目录（`~/.codexly`）；各智能体自身的原生凭据与会话目录由对应适配器消费（例如 Codex 支持 `CODEX_HOME`，Claude 支持 `CLAUDE_CONFIG_DIR`，CodeFree O 使用 `~/.codefree-o` 等）。
+应用仅在实际使用时按需启动目标智能体。项目、任务、应用偏好与托管 ACP 运行时保存在 CodeAgent 应用数据目录（`~/.codexly`）；各智能体自身的原生凭据与会话目录由对应适配器消费（例如 Codex 支持 `CODEX_HOME`，Claude 支持 `CLAUDE_CONFIG_DIR`，CodeFree O 使用 `~/.codefree-o` 等）。
 
 ## 构建与目录
 
@@ -21,7 +21,7 @@ desktop/src-tauri/
     └── acp-host-<target>[.exe]
 ```
 
-ACP 宿主由 Tauri `externalBin` 分发，参与桌面应用签名及 macOS 公证。Windows 便携 ZIP 包含 `codexly.exe`、`acp-host.exe` 和 `runtime/`，需完整解压使用。
+ACP 宿主由 Tauri `externalBin` 分发，参与桌面应用签名及 macOS 公证。Windows 便携 ZIP 包含 `CodeAgent.exe`、`acp-host.exe` 和 `runtime/`，需完整解压使用。
 
 ## 启动、故障与性能
 

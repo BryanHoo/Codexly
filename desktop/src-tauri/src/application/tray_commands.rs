@@ -40,9 +40,10 @@ pub(crate) fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     super::app_lifecycle::configure_macos_quit_menu(app)?;
 
-    let menu = build_tray_menu(app, &[])?;
+    let name = super::product_name::current(app);
+    let menu = build_tray_menu(app, &name, &[])?;
     let mut tray = TrayIconBuilder::with_id(TRAY_ICON_ID)
-        .tooltip("Codexly")
+        .tooltip(name)
         .menu(&menu)
         .show_menu_on_left_click(tray_show_menu_on_left_click())
         .on_menu_event(|app, event| match tray_menu_action(event.id().as_ref()) {
@@ -85,7 +86,16 @@ pub(super) fn render_tray_task_activities(
     app: &AppHandle,
     activities: &[TaskActivitySnapshot],
 ) -> Result<(), AppError> {
-    render_tray_state(app, &tray_tasks_from_activities(activities))
+    let tasks = tray_tasks_from_activities(activities);
+    let app = app.clone();
+    // 执行时读取当前名称，已经排队的任务状态不会把托盘改回旧名称。
+    app.clone()
+        .run_on_main_thread(move || {
+            if let Err(error) = render_tray_state(&app, &tasks) {
+                crate::infrastructure::diagnostics::record_error("tray_render_failed", error);
+            }
+        })
+        .map_err(|_| AppError::TrayOperationFailed)
 }
 
 pub(super) fn tray_tasks_from_activities(activities: &[TaskActivitySnapshot]) -> Vec<TrayTask> {
@@ -111,12 +121,13 @@ fn render_tray_state(app: &AppHandle, tasks: &[TrayTask]) -> Result<(), AppError
         .tray_by_id(TRAY_ICON_ID)
         .ok_or(AppError::TrayOperationFailed)?;
     let title = tray_title(tasks.len());
-    let tooltip = tray_tooltip(tasks.len());
+    let name = super::product_name::current(app);
+    let tooltip = tray_tooltip(&name, tasks.len());
     tray.set_title(title.as_deref())
         .map_err(|_| AppError::TrayOperationFailed)?;
     tray.set_tooltip(Some(tooltip))
         .map_err(|_| AppError::TrayOperationFailed)?;
-    let menu = build_tray_menu(app, tasks).map_err(|_| AppError::TrayOperationFailed)?;
+    let menu = build_tray_menu(app, &name, tasks).map_err(|_| AppError::TrayOperationFailed)?;
     tray.set_menu(Some(menu))
         .map_err(|_| AppError::TrayOperationFailed)
 }
@@ -134,17 +145,28 @@ pub(super) const fn tray_show_menu_on_left_click() -> bool {
     true
 }
 
-pub(super) fn tray_tooltip(task_count: usize) -> String {
+pub(super) fn tray_tooltip(name: &str, task_count: usize) -> String {
     if task_count == 0 {
-        "Codexly".to_owned()
+        name.to_owned()
     } else {
-        format!("Codexly · {task_count} 个任务进行中")
+        format!("{name} · {task_count} 个任务进行中")
     }
 }
 
-fn build_tray_menu(app: &AppHandle, tasks: &[TrayTask]) -> tauri::Result<Menu<tauri::Wry>> {
+fn build_tray_menu(
+    app: &AppHandle,
+    name: &str,
+    tasks: &[TrayTask],
+) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
-    let show_main = MenuItem::with_id(app, SHOW_MAIN_MENU_ID, "打开 Codexly", true, None::<&str>)?;
+    let name = name.replace('&', "&&");
+    let show_main = MenuItem::with_id(
+        app,
+        SHOW_MAIN_MENU_ID,
+        format!("打开 {name}"),
+        true,
+        None::<&str>,
+    )?;
     menu.append(&show_main)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     let heading = MenuItem::with_id(
@@ -177,7 +199,13 @@ fn build_tray_menu(app: &AppHandle, tasks: &[TrayTask]) -> tauri::Result<Menu<ta
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    let quit_app = MenuItem::with_id(app, QUIT_APP_MENU_ID, "退出 Codexly", true, None::<&str>)?;
+    let quit_app = MenuItem::with_id(
+        app,
+        QUIT_APP_MENU_ID,
+        format!("退出 {name}"),
+        true,
+        None::<&str>,
+    )?;
     menu.append(&quit_app)?;
     Ok(menu)
 }

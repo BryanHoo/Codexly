@@ -11,7 +11,7 @@ Web 服务运行在保存项目的电脑上，电脑、手机和平板通过浏�
 无需全局安装即可试用：
 
 ```bash
-npx --package @bryanhu/codexly@latest codexly start
+npx --package @bryanhu/codexly@latest codeagent start
 ```
 
 默认打开 `http://127.0.0.1:3210`；端口占用时自动递增，以终端输出为准。保持终端运行，按 `Ctrl+C` 停止。首次使用按[连接指南](getting-started.md)配置 ACP 智能体。
@@ -20,20 +20,20 @@ npx --package @bryanhu/codexly@latest codexly start
 
 ```bash
 npm install --global @bryanhu/codexly@latest
-codexly
+codeagent
 ```
 
-`codexly` 等同于 `codexly start`。不希望自动打开浏览器时运行 `codexly start --no-open`。
+`codeagent` 等同于 `codeagent start`。不希望自动打开浏览器时运行 `codeagent start --no-open`。
 
 ## 移动端与局域网访问
 
-1. 在主机启动局域网模式；全局安装后使用 `codexly start --lan`，临时使用运行下方命令。
+1. 在主机启动局域网模式；全局安装后使用 `codeagent start --lan`，临时使用运行下方命令。
 2. 将手机或平板连接同一可信局域网，在浏览器中打开终端显示的局域网地址。
 3. 输入终端显示的访问密码。不要在手机上使用 `127.0.0.1`，它指向手机自身。
 4. 选择主机上的项目，查看任务、发送消息、处理审批或打开文件和变更。
 
 ```bash
-npx --package @bryanhu/codexly@latest codexly start --lan
+npx --package @bryanhu/codexly@latest codeagent start --lan
 ```
 
 `--lan` 监听网络接口且不自动打开主机浏览器。主机须保持开机、唤醒并运行服务；关闭服务或主机休眠后，手机无法继续操作。检查防火墙是否允许对应端口，访客 Wi-Fi 或客户端隔离可能阻止设备互访。
@@ -56,7 +56,7 @@ npx --package @bryanhu/codexly@latest codexly start --lan
 | `--workspace <绝对路径>` | 限制项目选择根目录，可重复指定                                       |
 | `--allowed-host <域名>`  | 允许准确的代理域名，可重复指定                                       |
 
-含 Shell 特殊字符的密码需要正确加引号。用 `codexly start --help` 查看完整帮助。
+含 Shell 特殊字符的密码需要正确加引号。用 `codeagent start --help` 查看完整帮助。
 
 多个实例会跳过占用端口。临时任务使用用户主目录或首个显式指定的 `--workspace` 根目录。
 
@@ -65,24 +65,24 @@ npx --package @bryanhu/codexly@latest codexly start --lan
 需要稳定的全局 npm 安装，临时 `npx` 安装不能登记系统登录项。支持 macOS、Windows，以及提供 systemd 用户管理器的 Ubuntu。
 
 ```bash
-codexly autostart enable
-codexly autostart status
+codeagent autostart enable
+codeagent autostart status
 ```
 
 本机和 LAN 自启动都不自动打开浏览器。需要局域网后台运行并立即启动时：
 
 ```bash
-codexly autostart enable --lan --now
-codexly autostart credentials
+codeagent autostart enable --lan --now
+codeagent autostart credentials
 ```
 
 `status` 查看实际地址与状态，`credentials` 显式显示保存的局域网密码。常用维护命令：
 
 ```bash
-codexly autostart logs
-codexly autostart restart
-codexly autostart disable
-codexly autostart repair --now
+codeagent autostart logs
+codeagent autostart restart
+codeagent autostart disable
+codeagent autostart repair --now
 ```
 
 `enable` 更新同一个登录项；不加 `--now` 时，修改在重启或下次登录生效。更换 Node.js 或全局 npm 目录后使用 `repair --now`；卸载前先 `disable`。登录项不读取 Shell profile，终端临时设置的 API Key 和环境变量不会自动带入。完整说明见 [Web 登录自启动](web-autostart.zh-CN.md)。桌面应用使用「设置 → 常规 → 开机启动」，无需此 CLI。
@@ -92,7 +92,7 @@ codexly autostart repair --now
 在安装了 Node.js 24+ 的服务电脑上运行以下命令，启动当前 Beta。使用手机或平板时，在命令末尾加 `--lan`，再访问终端显示的地址。
 
 ```bash
-npx --package @bryanhu/codexly@beta codexly start
+npx --package @bryanhu/codexly@beta codeagent start
 ```
 
 正式版本通过 `@latest` 安装，应用的内置更新也使用正式版渠道。
@@ -112,7 +112,7 @@ npm install --global @bryanhu/codexly@latest
 卸载全局 npm 包：
 
 ```bash
-codexly autostart disable
+codeagent autostart disable
 npm uninstall --global @bryanhu/codexly
 ```
 
@@ -120,16 +120,16 @@ npm uninstall --global @bryanhu/codexly
 
 ## 排查问题
 
-服务默认保持终端安静。电脑和手机浏览器在「设置 → 关于」可下载诊断 ZIP。`application.json` 包含 Codexly 版本、浏览器环境、近期异常及服务端诊断。
+服务默认保持终端安静。电脑和手机浏览器在「设置 → 关于」可下载诊断 ZIP。`application.json` 包含 CodeAgent 版本、浏览器环境、近期异常及服务端诊断。
 
 应用日志保存在内存中，服务端重启或浏览器刷新后分别清空，建议出现问题后尽快导出。服务端最多保留 2 MiB / 2,000 条日志，浏览器最多保留 100 条异常。下载标识绑定当前配对会话，仅可领取一次，5 分钟后失效；过期或失败时重新导出。内容与排查方法见[诊断指南](../../desktop/docs/diagnostics.md)。
 
 查看启动终端错误，确认实际地址、端口、Node.js 版本和网络，再运行：
 
 ```bash
-codexly --version
-codexly doctor
-codexly start --help
+codeagent --version
+codeagent doctor
+codeagent start --help
 ```
 
 `doctor` 检查 Node.js、已启用的 ACP 智能体握手和 SQLite。[常见问题](faq.md)

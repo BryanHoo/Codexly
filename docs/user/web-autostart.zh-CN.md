@@ -4,7 +4,7 @@
 
 桌面应用请使用「设置 → 常规 → 开机启动」；本指南的后台 Web 服务可供电脑和移动浏览器访问，智能体运行于该服务所在主机。
 
-此功能由 Web npm 包的 CLI 提供，用于当前用户登录系统后运行 Codexly。配置入口是 `codexly autostart`，本机和 LAN 模式均不打开浏览器。后台启动跳过启动前更新检查和终端询问，直接使用已安装版本。
+此功能由 Web npm 包的 CLI 提供，用于当前用户登录系统后运行 CodeAgent。配置入口是 `codeagent autostart`，本机和 LAN 模式均不打开浏览器。后台启动跳过启动前更新检查和终端询问，直接使用已安装版本。
 
 ## 配置与使用
 
@@ -12,15 +12,15 @@
 
 ```bash
 npm install --global @bryanhu/codexly@latest
-codexly autostart enable
+codeagent autostart enable
 ```
 
 默认监听 `127.0.0.1`，起始端口为 3210，下次登录生效。配置 LAN 模式并立即启动：
 
 ```bash
-codexly autostart enable --lan --port 3210 --now
-codexly autostart status
-codexly autostart credentials
+codeagent autostart enable --lan --port 3210 --now
+codeagent autostart status
+codeagent autostart credentials
 ```
 
 `enable` 接受普通启动的 `--lan`、`--port`、`--lan-password`、`--session-ttl`、`--allowed-host`、`--workspace`。目录参数会保存为绝对路径，`--allowed-host` 和 `--workspace` 可重复。`--now` 会停止旧托管实例并使用新配置启动，最多等待 120 秒检查就绪状态；超时后可用 `status` 和 `logs` 继续检查。
@@ -28,10 +28,10 @@ codexly autostart credentials
 每个系统用户管理一个登录项。再次执行 `enable` 会以本次参数及适用的 `CODEXLY_*` 环境默认值替换启动设置；只有已有的 LAN 密码会在仍启用 LAN 且未提供新密码时复用。例如 `enable --lan` 后执行 `enable` 会切换为本机模式。未指定 `--now` 时，已经运行的实例继续使用原配置；`status` 会提示存在未应用的修改。
 
 ```bash
-codexly autostart logs         # 最近最多 64 KiB 的后台日志
-codexly autostart restart      # 重启并等待就绪
-codexly autostart disable      # 停止托管实例并移除登录项
-codexly autostart repair --now # 保留启动设置，刷新 Node/CLI/PATH 并重启
+codeagent autostart logs         # 最近最多 64 KiB 的后台日志
+codeagent autostart restart      # 重启并等待就绪
+codeagent autostart disable      # 停止托管实例并移除登录项
+codeagent autostart repair --now # 保留启动设置，刷新 Node/CLI/PATH 并重启
 ```
 
 端口占用沿用普通启动的自动递增规则，实际端口和当前局域网地址以 `status` 为准。LAN 服务无需等到 Wi-Fi 获得地址才监听。机器休眠时服务不能处理请求；登录启动不等于唤醒机器。
@@ -39,7 +39,7 @@ codexly autostart repair --now # 保留启动设置，刷新 Node/CLI/PATH 并�
 普通前台模式可以单独关闭浏览器自动打开：
 
 ```bash
-codexly start --no-open
+codeagent start --no-open
 ```
 
 ## 凭据与环境
@@ -77,7 +77,7 @@ macOS 系统设置可能显示或允许禁用相关后台项目；被禁用后�
 
 CLI 使用 Windows 自带的 PowerShell、Task Scheduler、Windows Script Host（JScript）和 `icacls`。企业策略禁止创建用户任务时命令会明确失败，不自动提升权限。需要更多系统诊断时，在任务计划程序中查看 `Codexly Web <SID>` 的历史和最后运行结果；`status` 也显示任务状态和结果数字。
 
-登录后静默后台启动，不打开浏览器或可见的命令行窗口。计划任务通过图形脚本宿主以隐藏控制台方式启动 Node，等待其退出并回传退出码，保留异常重试能力。日志通过 `autostart logs` 查看，停止服务使用 `autostart disable`。已有登录项在更新后需要执行 `codexly autostart repair --now`，才能应用静默启动器。
+登录后静默后台启动，不打开浏览器或可见的命令行窗口。计划任务通过图形脚本宿主以隐藏控制台方式启动 Node，等待其退出并回传退出码，保留异常重试能力。日志通过 `autostart logs` 查看，停止服务使用 `autostart disable`。已有登录项在更新后需要执行 `codeagent autostart repair --now`，才能应用静默启动器。
 
 ### Ubuntu
 
@@ -95,7 +95,7 @@ loginctl show-user "$USER" --property=Linger
 
 ### 更新与失败恢复
 
-npm 包在原全局目录升级后继续使用同一 CLI 入口。切换 nvm/fnm/Homebrew 的 Node 版本或移动全局安装目录后，先确认新的全局 `codexly` 可运行，再执行 `autostart repair --now`。`npx`、临时缓存和项目内安装不能登记自启动。
+npm 包在原全局目录升级后继续使用同一 CLI 入口。切换 nvm/fnm/Homebrew 的 Node 版本或移动全局安装目录后，先确认新的全局 `codeagent` 可运行，再执行 `autostart repair --now`。`npx`、临时缓存和项目内安装不能登记自启动。
 
 启动失败首先运行 `status` 和 `logs`。配置损坏时应修复 `config.json`；也可以先 `disable`，备份并移除该文件后重新 `enable`。注册失败会尝试恢复之前的配置和已启用的登录项；回滚也失败时，会同时报告两项错误，需检查系统任务实际状态。
 

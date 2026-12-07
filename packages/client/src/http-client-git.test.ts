@@ -26,7 +26,7 @@ describe("CodexlyClient Git routes", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ ...response, pushStatus: "not_requested" }));
     await expect(
       client.pushProjectCommits("project one", projectRootPath, request),
-    ).rejects.toThrow("Codexly response does not match the protocol schema");
+    ).rejects.toThrow("CodeAgent response does not match the protocol schema");
   });
   it("reads and validates a project's staged and unstaged Git changes", async () => {
     const gitStatus = {
@@ -62,7 +62,7 @@ describe("CodexlyClient Git routes", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ staged: [], unstaged: [] }));
     await expect(
       client.getProjectGitStatus("project one", { rootPath: projectRootPath }),
-    ).rejects.toThrow("Codexly response does not match the protocol schema");
+    ).rejects.toThrow("CodeAgent response does not match the protocol schema");
   });
 
   it("reads and validates a paginated project Git history tab", async () => {
@@ -100,7 +100,7 @@ describe("CodexlyClient Git routes", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ ...historyPage, commits: [{}] }));
     await expect(
       client.getProjectGitHistory("project one", { rootPath: projectRootPath }),
-    ).rejects.toThrow("Codexly response does not match the protocol schema");
+    ).rejects.toThrow("CodeAgent response does not match the protocol schema");
   });
 
   it("reads and validates paginated commit files and one bounded diff", async () => {
@@ -142,7 +142,7 @@ describe("CodexlyClient Git routes", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ files: [{ path: "src/index.ts" }] }));
     await expect(
       client.getProjectGitCommitFiles("project one", { rootPath: projectRootPath, sha }),
-    ).rejects.toThrow("Codexly response does not match the protocol schema");
+    ).rejects.toThrow("CodeAgent response does not match the protocol schema");
   });
 
   it("switches a project branch with a validated idempotent mutation", async () => {
@@ -175,7 +175,7 @@ describe("CodexlyClient Git routes", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ branch: "main" }));
     await expect(
       client.switchProjectBranch("project one", projectRootPath, request),
-    ).rejects.toThrow("Codexly response does not match the protocol schema");
+    ).rejects.toThrow("CodeAgent response does not match the protocol schema");
   });
 
   it("creates a project branch with a validated idempotent mutation", async () => {
@@ -208,7 +208,7 @@ describe("CodexlyClient Git routes", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ branch: "feat/new-branch" }));
     await expect(
       client.createProjectBranch("project one", projectRootPath, request),
-    ).rejects.toThrow("Codexly response does not match the protocol schema");
+    ).rejects.toThrow("CodeAgent response does not match the protocol schema");
   });
 
   it("lists, creates, and switches project worktrees through validated routes", async () => {
@@ -298,7 +298,7 @@ describe("CodexlyClient Git routes", () => {
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ worktrees: [{ path: "relative/path" }] }));
     await expect(client.listProjectWorktrees("project one", projectRootPath)).rejects.toThrow(
-      "Codexly response does not match the protocol schema",
+      "CodeAgent response does not match the protocol schema",
     );
   });
 
@@ -445,7 +445,7 @@ describe("CodexlyClient Git routes", () => {
       jsonResponse({ entries: [{ path: "/absolute.ts", type: "file" }], path: null }),
     );
     await expect(client.listProjectFiles("project one", projectRootPath, null)).rejects.toThrow(
-      "Codexly response does not match the protocol schema",
+      "CodeAgent response does not match the protocol schema",
     );
   });
 
@@ -490,7 +490,7 @@ describe("CodexlyClient Git routes", () => {
     );
     await expect(
       client.searchProjectFiles("project one", projectRootPath, "outside", "search-1"),
-    ).rejects.toThrow("Codexly response does not match the protocol schema");
+    ).rejects.toThrow("CodeAgent response does not match the protocol schema");
   });
 });
 

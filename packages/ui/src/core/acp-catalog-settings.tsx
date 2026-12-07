@@ -70,12 +70,12 @@ export function acpCatalogDiagnosticMessage(detail: string, zh: boolean): string
   switch (detail) {
     case ACP_NODE_NOT_FOUND:
       return zh
-        ? "未找到 Node.js。请在运行 Codexly 的电脑上安装 Node.js（含 npm），重启 Codexly 后重试。"
-        : "Node.js was not found. Install Node.js (with npm) on the computer running Codexly, then restart Codexly and try again.";
+        ? "未找到 Node.js。请在运行 CodeAgent 的电脑上安装 Node.js（含 npm），重启 CodeAgent 后重试。"
+        : "Node.js was not found. Install Node.js (with npm) on the computer running CodeAgent, then restart CodeAgent and try again.";
     case ACP_NPM_NOT_FOUND:
       return zh
-        ? "已找到 Node.js，但未找到 npm。请安装 npm，重启 Codexly 后重试。"
-        : "Node.js was found, but npm is missing. Install npm, then restart Codexly and try again.";
+        ? "已找到 Node.js，但未找到 npm。请安装 npm，重启 CodeAgent 后重试。"
+        : "Node.js was found, but npm is missing. Install npm, then restart CodeAgent and try again.";
     default:
       return detail;
   }

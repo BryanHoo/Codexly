@@ -22,9 +22,22 @@ pub async fn initialize_app_storage(
     legacy_preferences: BTreeMap<String, String>,
     legacy_backgrounds: Vec<CustomBackgroundInput>,
 ) -> Result<BTreeMap<String, String>, AppError> {
-    app_storage::initialize_storage(&app_data_dir(&app)?, legacy_preferences, legacy_backgrounds)
-        .await
-        .map_err(|_| AppError::FilesystemRequestFailed)
+    let preferences = app_storage::initialize_storage(
+        &app_data_dir(&app)?,
+        legacy_preferences,
+        legacy_backgrounds,
+    )
+    .await
+    .map_err(|_| AppError::FilesystemRequestFailed)?;
+    super::product_name::apply(
+        &app,
+        preferences
+            .get(super::product_name::KEY)
+            .map(String::as_str),
+        true,
+    )
+    .await;
+    Ok(preferences)
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -41,7 +54,18 @@ pub async fn update_app_preferences(
         .and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok())
         .filter(|value| value["version"] == 1)
         .and_then(|value| value["enabled"].as_bool());
+    let product_name = updates.get(super::product_name::KEY).cloned();
+    let presentation = app.state::<super::product_name::ProductName>();
+    // 只串行名称偏好，确保原生菜单和写入队列按同一顺序接收更改。
+    let _product_name_update = if product_name.is_some() {
+        Some(presentation.update.lock().await)
+    } else {
+        None
+    };
     runtime.enqueue(app_data_dir(&app)?, updates).await?;
+    if let Some(name) = product_name {
+        super::product_name::apply(&app, name.as_deref(), false).await;
+    }
     if let Some(enabled) = notifications_enabled {
         // 与通知登记使用同一锁；偏好落盘前也拒绝迟到的旧事件，重新开启可立即接收新通知。
         app.state::<super::notification_commands::NotificationRuntime>()

@@ -89,7 +89,7 @@ describe("GlobalSettingsAbout", () => {
       </I18nextProvider>,
     );
 
-    expect(screen.getByRole("link", { name: /BryanHoo\/Codexly/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute(
       "href",
       appInfo.repositoryUrl,
     );
@@ -149,7 +149,7 @@ describe("GlobalSettingsAbout", () => {
   it("exports a diagnostic archive from the about panel", async () => {
     await i18n.changeLanguage("zh-CN");
     const onExportDiagnostics = vi.fn(async () => ({
-      fileName: "codexly-diagnostics.zip",
+      fileName: "CodeAgent-diagnostics.zip",
       status: "saved" as const,
     }));
     await using screen = await render(

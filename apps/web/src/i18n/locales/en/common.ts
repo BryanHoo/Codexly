@@ -23,7 +23,7 @@ export const common = {
     loadError: "Unable to check access",
     pair: "Pair",
     pairing: "Pairing",
-    pairingDescription: "Enter the access password configured or shown when Codexly started.",
+    pairingDescription: "Enter the access password configured or shown when CodeAgent started.",
     pairingError: "Unable to pair. Check the access password and try again",
     pairingTitle: "Connect to a trusted LAN session",
   },
@@ -49,7 +49,7 @@ export const common = {
     workbenchLoad: {
       startup: {
         title: "Couldn't load the workbench",
-        description: "Make sure the Codexly server is running, then try again.",
+        description: "Make sure the CodeAgent server is running, then try again.",
       },
       tasks: {
         title: "Couldn't load project tasks",

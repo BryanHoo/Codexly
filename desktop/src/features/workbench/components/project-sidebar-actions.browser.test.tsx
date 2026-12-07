@@ -39,7 +39,7 @@ describe("SidebarSettingsButton", () => {
       </I18nextProvider>,
     );
 
-    const aboutButton = screen.getByRole("button", { name: /Codexly v0\.1\.0/ });
+    const aboutButton = screen.getByRole("button", { name: /CodeAgent v0\.1\.0/ });
     await expect.element(aboutButton).toHaveTextContent("v0.1.0");
     await screen.getByRole("button", { name: "升级", exact: true }).click();
     expect(onOpen).not.toHaveBeenCalled();

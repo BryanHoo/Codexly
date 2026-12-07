@@ -35,11 +35,13 @@ const cliResult = spawnSync(process.execPath, ["dist/cli.js", "--help"], {
 const packageManifest = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 );
-if (packageManifest.bin?.["codexly"] !== "dist/cli.js") {
-  throw new Error(`Unexpected codexly bin path: ${packageManifest.bin?.["codexly"]}`);
+for (const command of ["codeagent", "codexly"]) {
+  if (packageManifest.bin?.[command] !== "dist/cli.js") {
+    throw new Error(`Unexpected ${command} bin path: ${packageManifest.bin?.[command]}`);
+  }
 }
 
-if (cliResult.status !== 0 || !cliResult.stdout.includes("Usage: codexly [command] [options]")) {
+if (cliResult.status !== 0 || !cliResult.stdout.includes("Usage: codeagent [command] [options]")) {
   process.stderr.write(cliResult.stderr);
   throw new Error("Built CLI is not executable");
 }
@@ -98,7 +100,7 @@ try {
   const files = new Set(manifest.files.map(({ path }) => path));
   const requiredFiles = [
     "CHANGELOG.md",
-    "docs/images/codexly-preview.webp",
+    "docs/images/codeagent-preview.webp",
     "docs/user/README.md",
     "docs/user/web-autostart.md",
     "docs/user/web-autostart.zh-CN.md",

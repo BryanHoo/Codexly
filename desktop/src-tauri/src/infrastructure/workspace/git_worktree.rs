@@ -170,7 +170,7 @@ async fn available_worktree_path(repo: &Path, branch: &str) -> Result<PathBuf, W
             .append(true)
             .open(ignore_path)
             .await?;
-        file.write_all("\n# Codexly：忽略本地任务工作树及此文件。\n*\n".as_bytes())
+        file.write_all("\n# CodeAgent：忽略本地任务工作树及此文件。\n*\n".as_bytes())
             .await?;
     }
     let base_path = container.join(worktree_slug(branch));

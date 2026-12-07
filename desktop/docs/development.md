@@ -10,8 +10,8 @@
 - Linux 自启动回归还需要 `desktop-file-utils` 和 `libglib2.0-bin`，使用真实 `desktop-file-validate` 和 `gio launch` 检查启动文件及路径转义。
 
 ```bash
-git clone https://github.com/BryanHoo/Codexly.git
-cd Codexly
+git clone https://github.com/BryanHoo/Codexly.git CodeAgent
+cd CodeAgent
 pnpm install --frozen-lockfile
 cd desktop
 pnpm tauri dev

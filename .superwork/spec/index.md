@@ -1,4 +1,4 @@
-# Codexly 工程规范
+# CodeAgent 工程规范
 
 本目录记录当前项目的长期约束；需求背景保存在 [prd](../prd/index.md)，具体实施记录保存在 [plans](../plans/index.md)。项目事实与可执行验证入口见 [config.json](../config.json)。
 

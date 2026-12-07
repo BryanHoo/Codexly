@@ -16,8 +16,8 @@ fn running_task() -> TrayTask {
 fn tray_count_is_rendered_next_to_the_icon_and_in_the_tooltip() {
     assert_eq!(tray_title(0).as_deref(), Some(""));
     assert_eq!(tray_title(2).as_deref(), Some(" 2"));
-    assert_eq!(tray_tooltip(0), "Codexly");
-    assert_eq!(tray_tooltip(2), "Codexly · 2 个任务进行中");
+    assert_eq!(tray_tooltip("研发工作台", 0), "研发工作台");
+    assert_eq!(tray_tooltip("研发工作台", 2), "研发工作台 · 2 个任务进行中");
 }
 
 #[test]

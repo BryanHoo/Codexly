@@ -1,8 +1,10 @@
-export const DEFAULT_PRODUCT_NAME = "Codexly";
+export const DEFAULT_PRODUCT_NAME = "CodeAgent";
 
-type ProductNameStorage = Pick<Storage, "getItem" | "setItem">;
+type ProductNameStorage = Pick<Storage, "getItem"> & {
+  setItem: (key: string, value: string) => void | Promise<void>;
+};
 
-function normalizeProductName(value: string): string {
+export function normalizeProductName(value: string): string {
   return value.trim() || DEFAULT_PRODUCT_NAME;
 }
 
@@ -30,15 +32,12 @@ export function createProductNamePreference(storage: ProductNameStorage, key: st
         listeners.delete(listener);
       };
     },
-    set(value: string) {
+    async set(value: string) {
       const next = normalizeProductName(value);
       if (next === getSnapshot()) return next;
+      // 等待平台接收保存，失败由设置页保留草稿并提供重试。
+      await storage.setItem(key, next);
       name = next;
-      try {
-        storage.setItem(key, next);
-      } catch {
-        // 浏览器存储不可用时，当前页面仍同步更新名称。
-      }
       listeners.forEach((listener) => {
         listener();
       });

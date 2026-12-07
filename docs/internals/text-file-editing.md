@@ -14,6 +14,8 @@
 
 JS/TS/JSX/TSX、JSON、Markdown、Python、Rust、HTML、CSS、YAML、SQL、XML 按需加载语法；其他文本仍可编辑。不提供 LSP、自动格式化、编码转换或富文本编辑。
 
+编辑器加载失败后，等只读预览取得正文再提示可查看和复制。预览确认文件缺失时，两端通过 `PROJECT_FILE_NOT_FOUND` 提示检查路径或切换工作区。无法读取的文件仍走通用失败提示或局域网下载入口。见[双端浏览器回归](../../desktop/src/features/workbench/components/project-source-errors.browser.test.tsx)。
+
 ## 查找与编辑
 
 - 工具栏左侧集中撤销、重做、查找与换行，右侧固定显示文字“保存”主按钮；未修改或保存中禁用。图标命令统一使用共享 Tooltip，悬停和键盘焦点提供名称与适用的快捷键，禁用按钮也能查看说明。

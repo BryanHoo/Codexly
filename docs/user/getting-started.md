@@ -1,4 +1,4 @@
-# 首次使用 Codexly
+# 首次使用 CodeAgent
 
 [用户指南](README.md) · [全部文档](../README.md) · [English](getting-started.en.md)
 
@@ -11,15 +11,15 @@
 - **手机和平板**：在电脑上使用下方命令并加上 `--lan`，再用移动浏览器访问终端显示的局域网地址、输入密码。完整步骤见 [Web 与移动端](web.md)。
 
 ```bash
-npx --package @bryanhu/codexly@latest codexly start
+npx --package @bryanhu/codexly@latest codeagent start
 ```
 
-Web 和桌面端首次打开时会显示 Agent 检测进度。Codexly 会自动启用新发现且已有账号登录或自定义 API 连接的 Agent。可以在引导页直接安装助手，或连接已安装的助手。选择「稍后设置」后，如果下次打开时仍没有启用的助手，应用会再次显示引导。
+Web 和桌面端首次打开时会显示 Agent 检测进度。CodeAgent 会自动启用新发现且已有账号登录或自定义 API 连接的 Agent。可以在引导页直接安装助手，或连接已安装的助手。选择「稍后设置」后，如果下次打开时仍没有启用的助手，应用会再次显示引导。
 
 ## 连接 ACP 智能体
 
 1. 打开「设置 → ACP → 添加 Agent」，从内置添加目录安装所需智能体（Codex、Claude、Google Antigravity、CodeFree O、OpenCode），或直接选择已自动发现的本机智能体。
-2. 在右侧详情中按智能体公布的方式完成账号登录，或配置自定义 API。使用本机凭据的智能体从运行 Codexly 的电脑读取配置。
+2. 在右侧详情中按智能体公布的方式完成账号登录，或配置自定义 API。使用本机凭据的智能体从运行 CodeAgent 的电脑读取配置。
 3. 连接确认后，打开左侧列表中该智能体的启用开关，并按需调整「会话默认配置」中的模型、思考强度与权限。桌面端使用本机环境，Web 和移动浏览器使用服务主机环境。[连接与使用 ACP 智能体](agents.md)
 
 ## 创建第一个任务

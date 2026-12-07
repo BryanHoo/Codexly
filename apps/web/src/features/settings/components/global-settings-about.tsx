@@ -103,7 +103,7 @@ export function GlobalSettingsAbout({
                 target="_blank"
               >
                 <GitFork aria-hidden="true" data-icon="inline-start" />
-                BryanHoo/Codexly
+                GitHub
               </a>
             </Button>
           </SettingsField>
