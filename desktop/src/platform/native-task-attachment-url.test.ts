@@ -6,12 +6,16 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { buildNativeTaskAttachmentUrl } from "./native-asset-url.js";
 
 describe("native task attachment URL", () => {
-  it("routes stable history identities through the scoped download protocol", () => {
-    const url = new URL(buildNativeTaskAttachmentUrl("项目 空格", "task-1", "history-abc"));
+  it.each([
+    "history-abc",
+    `queue-8b02a7fd-904c-4c27-9fde-71099074afdf-history-${"a".repeat(64)}`,
+  ])("routes ACP attachment %s through the scoped download protocol", (attachmentId) => {
+    const url = new URL(buildNativeTaskAttachmentUrl("项目 空格", "task-1", attachmentId));
     expect(url.protocol).toBe("task-attachment:");
     expect(url.searchParams.get("projectId")).toBe("项目 空格");
     expect(url.searchParams.get("taskId")).toBe("task-1");
-    expect(url.searchParams.get("attachmentId")).toBe("history-abc");
+    expect(url.searchParams.get("attachmentId")).toBe(attachmentId);
+    expect(url.searchParams.get("acp")).toBe("1");
   });
   it("preserves native Codex paths and optimistic blob previews", () => {
     expect(buildNativeTaskAttachmentUrl("p", "t", "/tmp/image.png")).toBe(
@@ -19,9 +23,4 @@ describe("native task attachment URL", () => {
     );
     expect(buildNativeTaskAttachmentUrl("p", "t", "blob:preview")).toBe("blob:preview");
   });
-});
-
-it("ACP 历史附件显式选择 ACP 授权读取，不落入旧宿主", () => {
-  const url = new URL(buildNativeTaskAttachmentUrl("p", "t", "history-a", "acp"));
-  expect(url.searchParams.get("acp")).toBe("1");
 });
