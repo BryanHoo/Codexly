@@ -10,7 +10,7 @@
 
 ## 开始使用
 
-0.60.3 支持自定义工作台名称和 Logo、查看 Agent 更新提醒，以及跨任务粘贴消息附件。 [0.60.3 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.60.3)
+0.60.4 支持自定义工作台名称和 Logo、查看 Agent 更新提醒，以及跨任务粘贴消息附件。 [0.60.4 安装包与更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.60.4)
 
 1. 下载对应系统和架构的安装包，按[安装指南](docs/installation.md)打开应用。
 2. 在「设置 → ACP」从添加目录安装智能体（Codex、Claude、Google Antigravity、CodeFree O、OpenCode）或选择自动发现的本机智能体，完成登录或自定义 API 连接后启用。
