@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures/app-shell.js";
 import { installedAcpCodex, mockAcpWorkspace } from "./fixtures/acp-defaults.js";
 
 for (const width of [390, 1280]) {
-  test(`新建 ACP 草稿跳过旧模型查询，刷新后保留配置与首发身份 ${String(width)}px @cross-browser`, async ({
+  test(`新建 ACP 草稿跳过旧模型查询，刷新后保留文本并分配新提交键 ${String(width)}px @cross-browser`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -87,15 +87,20 @@ for (const width of [390, 1280]) {
     await expect(editor).toHaveAttribute("data-serialized-value", "保留首发草稿");
     await page.getByRole("button", { name: "提交", exact: true }).click();
     await expect.poll(() => submissions.length).toBe(2);
-    expect(submissions[1]).toEqual(submissions[0]);
-    expect(submissions[0]?.input).toMatchObject({
+    const [first, retried] = submissions;
+    expect(first?.key).toBeTruthy();
+    expect(retried?.key).toBeTruthy();
+    expect(retried?.key).not.toBe(first?.key);
+    expect(first?.input).toMatchObject({
       type: "acp-prompt",
       engine: "codex",
       initialConfig: null,
       configOverrides: { raw: true },
       workspacePath: "/workspace/Codexly",
     });
-    expect(submissions[0]?.input).not.toHaveProperty("options");
+    expect(first?.input).not.toHaveProperty("options");
+    expect(retried?.input).not.toHaveProperty("configOverrides");
+    expect({ ...retried?.input, configOverrides: { raw: true } }).toEqual(first?.input);
     await expect.poll(() => cacheRequests.filter((method) => method === "GET")).toHaveLength(2);
     await expect.poll(() => cacheRequests.filter((method) => method === "POST")).toHaveLength(2);
     expect(legacyModels).toEqual([]);

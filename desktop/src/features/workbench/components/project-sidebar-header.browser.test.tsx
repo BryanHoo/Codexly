@@ -1,3 +1,4 @@
+import { DEFAULT_PRODUCT_NAME } from "@codexly/frontend-core/product-name-preference";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -40,12 +41,13 @@ describe("ProjectSidebarHeader", () => {
         </TooltipProvider>
       </I18nextProvider>,
     );
+    const brand = screen.getByRole("img", { name: DEFAULT_PRODUCT_NAME, exact: true }).element();
     const trigger = screen.getByRole("button", { name: /搜索/ });
     await trigger.click();
     await expect
       .element(screen.getByRole("dialog", { name: "聚合搜索" }))
       .toBeVisible();
-    expect(document.querySelector('img[alt="Codexly"]')).not.toBeNull();
+    expect(brand).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await expect
       .element(screen.getByRole("dialog", { name: "聚合搜索" }))

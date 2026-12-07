@@ -72,6 +72,21 @@ it("Windows WebKit 的异步写入可能静默失败，读取 ID 后使用选区
 });
 
 describe("writeClipboardText", () => {
+  it("Windows WebKit 直接把包含附件的消息文本写入系统剪贴板", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", {
+      clipboard: { writeText },
+      platform: "Win32",
+      userAgent: "Mozilla/5.0 AppleWebKit/605.1.15 Version/27.2 Safari/605.1.15",
+    });
+    const { textarea, execCommand } = setupSelectionCopy();
+    const message = "Codexly message v1\n{}";
+    await writeClipboardText(message);
+    expect(execCommand).toHaveBeenCalledExactlyOnceWith("copy");
+    expect(textarea.value).toBe(message);
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
   it("优先使用现代接口且保留原始文本，不创建临时元素", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });

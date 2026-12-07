@@ -154,7 +154,12 @@ export async function installRegistryAgent(
           }
           // 首次 npm 安装可能已写入锁文件或部分依赖，切源前清空本次修订，保留 npm 缓存。
           phase = "清理 npm 安装文件失败";
-          await rm(destination, { recursive: true, force: true, maxRetries: 3 });
+          // Windows 的 npm 安装脚本退出后，原生依赖目录的句柄可能稍晚释放。
+          await rm(destination, {
+            recursive: true,
+            force: true,
+            maxRetries: process.platform === "win32" ? 12 : 3,
+          });
           created = false;
           await mkdir(destination, { mode: 0o700 });
           created = true;

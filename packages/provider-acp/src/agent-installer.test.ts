@@ -118,8 +118,8 @@ async function npmFixture(
   const now = performance.now.bind(performance);
   const clock = outcome === "timeout" ? vi.spyOn(performance, "now") : undefined;
   const probe = vi.fn((url: string) => {
-    // 保留真实子进程计时，只把探测结束时的剩余安装预算缩短为约两秒。
-    clock?.mockImplementation(() => now() + 298_000);
+    // 保留真实子进程计时，并给 Windows 上的后备子进程留出启动时间。
+    clock?.mockImplementation(() => now() + 292_000);
     return Promise.resolve(new Response(null, { status: url.startsWith(mirror) ? 200 : 404 }));
   });
   vi.stubGlobal("fetch", probe);
@@ -147,7 +147,7 @@ if (outcome !== "success" && registry === ${JSON.stringify(mirror)}) {
   fs.writeFileSync(path.join(stage, "package-lock.json"), "stale");
   if (outcome === "timeout") {
     process.on("SIGTERM", () => {});
-    setTimeout(() => process.exit(1), 2400);
+    setTimeout(() => process.exit(1), 10000);
     return;
   }
   console.error("npm error code ETIMEDOUT");

@@ -45,7 +45,7 @@ test.each([false, true])("完整范围列表允许项目与聊天改选其他项
     .element(screen.getByRole("textbox", { name: "提示词内容", exact: true }))
     .toHaveValue("保持原始内容");
   await screen.getByRole("button", { name: "保存", exact: true }).click();
-  expect(savedPromptsStore.getSnapshot()[0]).toMatchObject({
+  await expect.poll(() => savedPromptsStore.getSnapshot()[0]).toMatchObject({
     projectId: "b",
     content: "保持原始内容",
   });
@@ -78,8 +78,12 @@ test.each([false, true])(
     await expect
       .element(screen.getByRole("textbox", { name: "提示词内容", exact: true }))
       .toHaveValue("已编辑正文");
+    await expect
+      .element(screen.getByRole("textbox", { name: "标题", exact: true }))
+      .toHaveValue("我的提示词");
     await screen.getByRole("button", { name: "保存", exact: true }).click();
-    expect(savedPromptsStore.getSnapshot()[0]).toMatchObject({
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    await expect.poll(() => savedPromptsStore.getSnapshot()[0]).toMatchObject({
       projectId: "project-a",
       name: "我的提示词",
       content: "已编辑正文",

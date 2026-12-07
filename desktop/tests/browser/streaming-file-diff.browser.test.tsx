@@ -53,9 +53,11 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     store.getState().applyEvents([{ ...base, sequence: 1, type: "item.completed", itemId: "file", payload: { item: { ...file, status: "completed", changes: [emptyChange] } } }]);
     // 工作台提供固定的可滚动视口，阅读留白不能参与视口自身的高度计算。
     await using screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
+    await expect.element(screen.getByText("修改文件", { exact: true })).toBeVisible();
     expect(document.querySelector('[data-file-diff-card]')).toBeNull();
     expect(document.querySelector('.file-diff-renderer')).toBeNull();
     store.getState().applyEvents([{ ...base, sequence: 2, type: "item.completed", itemId: "file", payload: { item: { ...file, status: "completed" } } }]);
+    await expect.poll(() => document.querySelector("[data-file-diff-card]")).not.toBeNull();
     await expect.poll(() => document.querySelector('.file-diff-renderer')?.shadowRoot?.textContent ?? '', { timeout: 10000 }).toContain('newValue');
     await screen.unmount();
     // 卡片的“打开文件差异”复用此面板；核对标签页不会留下空白或再报解析失败。

@@ -35,6 +35,7 @@ import type { ProjectTodoItem } from "../project-todo-context.js";
 import { getProjectTodoSummary } from "../project-todo-summary.js";
 import type { TaskBoardTask } from "../task-board-state.js";
 import { formatTaskBoardElapsed } from "../task-board-time.js";
+import "../../../shared/styles/task-board.css";
 
 type TaskBoardProps = Readonly<{
   approval: readonly TaskBoardTask[];
