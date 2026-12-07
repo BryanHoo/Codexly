@@ -99,7 +99,7 @@
 - 连接配置标题最右侧以主题化小标识显示「已连接」等状态。账号名称、邮箱和 API 类型保留在状态提示中。未报告认证状态时显示未知。
 - 首次检测最多等待 5.5 秒的原生通知。常规 Agent 未报告状态时保留未知。登录成功后重新探测，刷新仅重建专用设置连接。
 - Google Antigravity 未报告原生身份时，通过设置连接发起有时限的 `session/new` 校验现有凭据。成功即允许启用，认证错误 `-32000` 显示未登录，其他错误沿用检测失败。探测会话登记为后台会话后释放，全程只进行会话协商。见 [共享适配器回归](../../../../packages/provider-acp/src/agent-service.test.ts) 和 [Antigravity ACP 认证](https://antigravity.google/docs/ide/extensions/acp/)。
-- CodeFree O 原生进程负责自动打开授权页。Web 与桌面通过所有 Agent 共用的连接表单和认证问卷提供同一次授权的备用链接及授权码输入。自动回调和手动提交并发时保留原进程，登录结果以 ACP 握手确认。取消或离开设置即终止本次授权，完成后刷新账号状态。回归入口为 `acp-codefree-sign-in.browser.test.tsx` 和 `codefree-authorization.test.ts`。
+- CodeFree O 登录接口提供授权链接，Web 和桌面共用的 ACP 宿主在用户发起的每次登录中打开一次默认浏览器。系统浏览器启动失败时，连接表单仍提供同一次授权的备用链接及授权码输入。自动回调和手动提交并发时保留原进程，登录结果以 ACP 握手确认。取消或离开设置即终止本次授权，完成后刷新账号状态。回归入口为 `acp-codefree-sign-in.browser.test.tsx` 和 `codefree-authorization.test.ts`。
 - 应用覆盖仍优先于 CLI 全局配置，表单不单独显示配置来源；原生账号身份与自定义 API 分开读取，不得以账号摘要或适配器默认端点覆盖实际生效的地址。秘密仅留宿主，API Key 表单留空保留已有凭据，填写后通过认证请求体传递给适配器，不能进入查询缓存。
 - ACP 页面移除“指令与扩展”及重复说明，使用项目主题和紧凑主从布局。回归包含原生 account / api_key / gateway、外部登出后刷新、登录后重读，以及明暗主题和 390px / 1280px 截图。
 

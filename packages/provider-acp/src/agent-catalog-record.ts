@@ -1,7 +1,10 @@
 import { AcpAgentInstallError } from "@codexly/core";
 import { randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
+import type { RegistryAgent } from "./agent-installer.js";
+import { isStableAgentVersion } from "./agent-registry-update.js";
+import { isNativeCodefree } from "./codefree-cli.js";
 import { Value } from "@sinclair/typebox/value";
 import type { AcpStorageLeases } from "./storage-lease.js";
 import { AcpAgentRegistrationSchema, isAgentEngine, type AgentEngine } from "@codexly/protocol";
@@ -44,6 +47,46 @@ export class AcpAgentRecords {
     private readonly signal: AbortSignal,
     private readonly leases?: AcpStorageLeases,
   ) {}
+  runtime(engine: AgentEngine): string {
+    return join(this.directory, "runtimes", engine);
+  }
+  isManaged(record: Installation, entry: RegistryAgent): boolean {
+    if (record.managed) return true;
+    // 旧记录没有来源字段，只有应用目录内的入口或已知 uv 启动签名可作为托管安装更新。
+    const native = entry.id === "codefree-o" && isNativeCodefree(record);
+    const path = entry.distribution.npx && !native ? record.args[0] : record.command;
+    if (path && isAbsolute(path)) {
+      const child = relative(this.runtime(record.engine), path);
+      if (child && !isAbsolute(child) && child !== ".." && !child.startsWith(`..${sep}`))
+        return true;
+    }
+    const packageName = entry.distribution.uvx?.package.split(/@|==/, 1)[0];
+    return (
+      !!packageName &&
+      /^uv(?:\.exe)?$/i.test(basename(record.command)) &&
+      record.args[0] === "tool" &&
+      record.args[1] === "run" &&
+      record.args[2] === "--from" &&
+      record.args[3]?.startsWith(`${packageName}==`) === true &&
+      record.args[4] === "--"
+    );
+  }
+  async installedVersion(record: Installation, entry: RegistryAgent): Promise<string | undefined> {
+    if (record.managed) return record.managed.version;
+    // 旧版托管安装没有版本字段；优先读取已固定的包版本，避免迁移时重装同一版本。
+    if (entry.distribution.uvx) {
+      const version = record.args[3]?.split("==")[1];
+      return isStableAgentVersion(version) ? version : undefined;
+    }
+    const npm = entry.distribution.npx;
+    if (!npm) return undefined;
+    const name = npm.package.slice(0, npm.package.lastIndexOf("@"));
+    const file = join(this.runtime(record.engine), "node_modules", name, "package.json");
+    const version = await readFile(file, "utf8")
+      .then((value) => (JSON.parse(value) as { version?: unknown }).version)
+      .catch(() => undefined);
+    return isStableAgentVersion(version) ? version : undefined;
+  }
   async read(engine: AgentEngine): Promise<CatalogRecord | undefined> {
     if (!isAgentEngine(engine)) throw new Error("ACP Agent 标识无效");
     try {

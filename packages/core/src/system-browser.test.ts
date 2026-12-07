@@ -6,11 +6,12 @@ describe("openSystemBrowser", () => {
   it("uses the native browser command on Windows", async () => {
     const launch = vi.fn(() => Promise.resolve());
 
-    await openSystemBrowser("http://127.0.0.1:3210", { launch, platform: "win32" });
+    const url = "https://example.test/oauth?state=fixture&response_type=code";
+    await openSystemBrowser(url, { launch, platform: "win32" });
 
     expect(launch).toHaveBeenCalledWith({
-      args: ["/c", "start", "", "http://127.0.0.1:3210"],
-      executable: "cmd.exe",
+      args: ["url.dll,FileProtocolHandler", url],
+      executable: "rundll32.exe",
     });
   });
 

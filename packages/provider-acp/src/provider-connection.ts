@@ -23,7 +23,7 @@ export class AcpProviderConnection {
   constructor(
     private readonly connect: (callbacks: AcpClientCallbacks) => Promise<AcpConnection>,
     private readonly callbacks: AcpClientCallbacks,
-    private readonly isIdle: () => boolean,
+    private readonly isIdle: (currentOperations?: number) => boolean,
     private readonly onClear: () => void,
   ) {}
 
@@ -151,6 +151,29 @@ export class AcpProviderConnection {
   submitTurn<T>(signal?: AbortSignal) {
     return (operation: Parameters<typeof submitAcpTurn<T>>[0]): Promise<T> =>
       submitAcpTurn(operation, (agent) => !signal?.aborted && this.#refreshModel(agent));
+  }
+
+  getForTurn(readVersion?: () => Promise<string | undefined>): Promise<AcpConnection> {
+    return readVersion ? this.#refreshRuntime(readVersion).then(() => this.get()) : this.get();
+  }
+
+  async #refreshRuntime(readVersion: () => Promise<string | undefined>): Promise<void> {
+    const agent = this.#instance;
+    const current = agent?.initialization.agentInfo?.version;
+    if (!agent || !current) return;
+    const version = await readVersion();
+    if (!version || version === current || this.#instance !== agent) return;
+    if (
+      !this.isIdle(1) ||
+      this.#previews > 0 ||
+      agent.hasBackgroundWork() ||
+      this.subagents.hasWork() ||
+      [...this.sessions.values()].some((id) => agent.isAwaitingCancellation(id))
+    )
+      throw new Error("CodeFree O 已更新，请等待当前任务结束后重试");
+    // 旧进程仍报告启动时的版本。先释放连接，下一次加载沿用存储中的原生会话 ID。
+    this.#clear();
+    agent.close();
   }
 
   #refreshModel(agent: AcpConnection): boolean {

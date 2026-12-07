@@ -282,7 +282,7 @@ function startupAwareAcpConnector(
 }
 
 export function createProjectAcpProvider(
-  runtime: Pick<StartupRuntime, "launch" | "settings" | "store"> & {
+  runtime: Pick<StartupRuntime, "launch" | "settings" | "store" | "catalog"> & {
     commandOutput: AcpCommandOutputHub;
   },
   scope: AgentTaskScope,
@@ -296,7 +296,7 @@ export function createProjectAcpProvider(
   },
   nativeCodexRouting = false,
 ) {
-  return new AcpAgentProvider(
+  const provider = new AcpAgentProvider(
     engine,
     scope,
     runtime.store,
@@ -318,4 +318,7 @@ export function createProjectAcpProvider(
       ((entry) => source.onDiagnostic?.({ ...entry, provider: engine, projectId: scope.id })),
     runtime.commandOutput,
   );
+  if (engine === CODEFREE_ENGINE)
+    provider.readRuntimeVersion = () => runtime.catalog.codefreeVersion();
+  return provider;
 }

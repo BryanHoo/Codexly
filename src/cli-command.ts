@@ -9,11 +9,12 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type {
-  LocalCatalogStore,
-  ProjectProjectionStore,
-  ProjectRepository,
-  WorkbenchPetProvider,
+import {
+  openSystemBrowser,
+  type LocalCatalogStore,
+  type ProjectProjectionStore,
+  type ProjectRepository,
+  type WorkbenchPetProvider,
 } from "@codexly/core";
 import type { AppUpdateProgress } from "@codexly/protocol";
 import { inspectOfficialAcpAgents, type AcpRuntimeDiagnostic } from "@codexly/provider-acp";
@@ -45,7 +46,6 @@ import {
   STARTUP_UPDATE_APPLIED_ENV,
   type StartupAppUpdateCheck,
 } from "./cli-startup-update.js";
-import { openSystemBrowser } from "./system-browser.js";
 import { createTerminalOutput, type TerminalOutput } from "./terminal-output.js";
 import {
   generateLanPairingCode,

@@ -15,7 +15,8 @@ function browserCommands(url: string, platform: NodeJS.Platform): readonly Brows
     return [{ args: [url], executable: "open" }];
   }
   if (platform === "win32") {
-    return [{ args: ["/c", "start", "", url], executable: "cmd.exe" }];
+    // OAuth URL 的 & 等字符应随同一个参数交给系统，不经过命令解释器。
+    return [{ args: ["url.dll,FileProtocolHandler", url], executable: "rundll32.exe" }];
   }
   return [
     { args: [url], executable: "xdg-open" },
@@ -30,6 +31,7 @@ function launchBrowserCommand(command: BrowserCommand): Promise<void> {
       detached: true,
       shell: false,
       stdio: "ignore",
+      windowsHide: true,
     });
     let settled = false;
     let confirmationTimer: ReturnType<typeof setTimeout> | undefined;

@@ -61,6 +61,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
   readonly #elicitations: AcpElicitations;
   readonly attachments: HistoricalTaskAttachments;
   readonly #management: AcpTaskManagement;
+  readRuntimeVersion?: () => Promise<string | undefined>;
   prepareTaskTitle?: (task: LocalTask, input: AgentProviderTurnInput) => Promise<void>;
   publishTaskTitle(id: string, title: string): void {
     this.#emit({ type: "task.metadata_changed", taskId: id, payload: { title } });
@@ -99,7 +100,8 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
         permissions: this.#permissions,
         elicitations: this.#elicitations,
       }),
-      () => this.#operations.size === 0 && this.#active.size === 0,
+      (currentOperations = 0) =>
+        this.#operations.size === currentOperations && this.#active.size === 0,
       () => {
         this.#needsDefaults.clear();
         this.#elicitations.clear();
@@ -213,9 +215,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
       });
     });
   }
-  startTurn(id: string, input: AgentProviderTurnInput, options: AgentTurnOptions) {
-    return this.#startTurn(id, input, options);
-  }
+  startTurn: AgentExecutionAdapter["startTurn"] = this.#startTurn.bind(this);
   #startTurn(
     id: string,
     originalInput: AgentProviderTurnInput,
@@ -234,7 +234,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
         if (this.#active.has(id))
           throw new AgentTurnNotSubmittedError("任务已有运行中或待持久化回合");
         const task = await this.#task(id);
-        const agent = await this.#link.get();
+        const agent = await this.#link.getForTurn(this.readRuntimeVersion);
         const bound = this.#link.sessions.get(id);
         if (bound) agent.assertSessionReady(bound);
         const { prompt, attachments } = await withTaskContinuation(

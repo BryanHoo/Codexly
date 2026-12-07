@@ -4,7 +4,7 @@ import { get } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AcpAgentProfile } from "@codexly/protocol";
-import { AcpAuthenticationRequiredError } from "@codexly/core";
+import { AcpAuthenticationRequiredError, openSystemBrowser } from "@codexly/core";
 import type { AcpAgentHandle, AcpAgentLaunchOptions, AcpAgentLauncher } from "./agent-launcher.js";
 import type { AcpElicitations } from "./elicitation.js";
 
@@ -188,6 +188,8 @@ export async function authorizeCodefree(
       const authorization = parseCodefreeAuthorization(line);
       if (!authorization) return;
       offered = true;
+      // serve 只发布链接，由宿主打开一次。图形环境不可用时仍可手动打开并提交授权码。
+      void openSystemBrowser(authorization.url).catch(() => undefined);
       void (async () => {
         const opening = elicitations.request(
           CODEFREE_ENGINE,
@@ -203,7 +205,7 @@ export async function authorizeCodefree(
           },
           lifetime,
         );
-        // 厂商进程已尝试打开浏览器，发布已打开状态并立即准备授权码表单。
+        // 发布备用链接并立即准备授权码表单，浏览器启动与表单提交可以并行。
         const pendingUrl = elicitations.list(CODEFREE_ENGINE).find(({ mode }) => mode === "url");
         if (!pendingUrl) return;
         elicitations.resolve({ ...pendingUrl, resolution: { action: "accept", content: {} } });

@@ -9,7 +9,11 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { answerCodefreeQuestion, type CodefreeQuestion } from "./codefree-interaction.js";
-import type { CodefreeServer } from "./codefree-server.js";
+import {
+  CodefreePromptError,
+  codefreeErrorMessage,
+  type CodefreeServer,
+} from "./codefree-server.js";
 import { codefreeFileChange, type CodefreeFileState } from "./codefree-file-changes.js";
 
 interface NativePart {
@@ -444,7 +448,9 @@ export async function runCodefreeTurn(
       }
       if (type === "session.error") {
         if (isCancelled()) return { stopReason: "cancelled" as const };
-        throw new Error(p.error?.data?.message ?? p.error?.name ?? "CodeFree O 执行失败");
+        const message = codefreeErrorMessage(p.error);
+        if (message) throw new CodefreePromptError(message);
+        throw new Error(p.error?.name ?? "CodeFree O 执行失败");
       }
       if (
         type === "session.idle" ||
@@ -468,6 +474,14 @@ export async function runCodefreeTurn(
     if (turn.admitted && !server.signal.aborted)
       await server.json(path + "/abort", cwd, {}).catch(() => undefined);
     if (isCancelled()) return { stopReason: "cancelled" as const };
+    if (error instanceof CodefreePromptError) {
+      if (notices)
+        await notify({ sessionUpdate: "notice", severity: "error", title: error.message }).catch(
+          () => undefined,
+        );
+      // 显式传递 ACP 错误消息，避免 SDK 将原生提示折叠为 Internal error。
+      throw new acp.RequestError(-32603, error.message);
+    }
     throw error;
   } finally {
     stream.abort();

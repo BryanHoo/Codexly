@@ -4,18 +4,21 @@ import {
   type AgentEngine,
 } from "@codexly/protocol";
 import { basename } from "node:path";
+import { AcpAgentInstallError, NPM_REGISTRIES } from "@codexly/core";
+import { fetchDirect } from "@codexly/core/direct-fetch";
 import type { RegistryAgent } from "./agent-installer.js";
-import { findRegistryUpdate } from "./agent-registry-update.js";
+import { findRegistryUpdate, isStableAgentVersion } from "./agent-registry-update.js";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 
-// CodeFree O 由 Codexly 补充到内置目录，固定为已验证无界面服务接口的 npm 版本。
+// 首次安装使用已验证的版本，手动更新查询发布方的 npm latest 标签。
+const codefreePackage = "@srdcloud/codefree-o";
 export const codefreeAgent: RegistryAgent & { description: string } = {
   id: "codefree-o",
   name: "CodeFree O",
   version: "1.11.2",
   description: "CodeFree O coding agent",
   distribution: {
-    npx: { package: "@srdcloud/codefree-o@1.11.2", args: ["serve"] },
+    npx: { package: `${codefreePackage}@1.11.2`, args: ["serve"] },
   },
 };
 
@@ -117,12 +120,53 @@ export async function findAgentUpdate(
   installedVersion: string | undefined,
   signal: AbortSignal,
 ): Promise<RegistryAgent | undefined> {
-  if (entry !== codefreeAgent && entry.id !== "antigravity-acp")
-    return findRegistryUpdate(entry, installedVersion, signal);
+  if (entry === codefreeAgent) {
+    try {
+      // 官方源优先，避免同步较慢的镜像把强制升级误判为已是最新版。
+      const version = await codefreeLatestVersion(signal);
+      if (installedVersion && version.localeCompare(installedVersion, "en", { numeric: true }) <= 0)
+        return;
+      return {
+        ...entry,
+        version,
+        distribution: { npx: { package: `${codefreePackage}@${version}`, args: ["serve"] } },
+      };
+    } catch (error) {
+      throw AcpAgentInstallError.from(error, "检查 CodeFree O 更新失败");
+    }
+  }
+  if (entry.id !== "antigravity-acp") return findRegistryUpdate(entry, installedVersion, signal);
   // Antigravity 采用 Google CLI 发布清单，ACP Registry 的同名条目仍指向旧运行时。
   if (
     !installedVersion ||
     entry.version.localeCompare(installedVersion, "en", { numeric: true }) > 0
   )
     return entry;
+}
+
+async function codefreeLatestVersion(signal: AbortSignal): Promise<string> {
+  const [official, mirror] = NPM_REGISTRIES;
+  const read = async (registry: string) => {
+    const response = await fetchDirect(
+      `${registry}/${codefreePackage.replace("/", "%2f")}/latest`,
+      {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+        redirect: "error",
+      },
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new AcpAgentInstallError(
+        `读取 CodeFree O 发布版本失败（HTTP ${String(response.status)}）`,
+      );
+    }
+    const data: unknown = await response.json();
+    if (data && typeof data === "object" && "version" in data && isStableAgentVersion(data.version))
+      return data.version;
+    throw new AcpAgentInstallError("CodeFree O 发布版本无效");
+  };
+  return read(official).catch(() => {
+    signal.throwIfAborted();
+    return read(mirror);
+  });
 }

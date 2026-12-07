@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, expect, vi } from "vitest";
@@ -28,6 +28,80 @@ it("事件增量和最终快照只投影一次", async () => {
   await output.part({ ...part, text: "你好" });
   await output.part({ ...part, text: "你好" });
   expect(chunks).toEqual(["你", "好"]);
+});
+
+it.each(["http", "sse"])("CodeFree O 的 %s 升级错误贯穿 ACP 回合和会话通知", async (source) => {
+  const cwd = await mkdtemp(join(tmpdir(), "codefree-upgrade-error-"));
+  const message = "当前版本过低，请升级 CodeFree O 后重试";
+  const script = join(cwd, "serve.cjs");
+  await writeFile(
+    script,
+    `
+const message = ${JSON.stringify(message)};
+const error = ${JSON.stringify(source)} === "sse"
+  ? { name: "APIError", data: { message: "Upgrade Required", responseBody: JSON.stringify({ error: { message } }) } }
+  : { error: { message } };
+const responses = {
+  "/global/health": { version: "1.11.2" },
+  "/codefree/auth/status": { authenticated: true },
+  "/config/providers": { providers: [], default: {} },
+  "/agent": [],
+  "/session": { id: "ses_test" },
+  "/command": [],
+  "/mcp": {},
+  "/session/ses_test/abort": true,
+};
+const server = require("node:http").createServer((req, res) => {
+  const path = new URL(req.url, "http://localhost").pathname;
+  if (path === "/event") {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write("data:" + JSON.stringify({ type: "server.connected", properties: {} }) + "\\n\\n");
+    if (${JSON.stringify(source)} === "sse") {
+      res.end("data:" + JSON.stringify({ type: "session.error", properties: { sessionID: "ses_test", error } }) + "\\n\\n");
+    }
+    return;
+  }
+  if (path === "/session/ses_test/prompt_async") {
+    if (${JSON.stringify(source)} === "http") res.writeHead(426, { "content-type": "application/json" }).end(JSON.stringify(error));
+    else res.writeHead(204).end();
+    return;
+  }
+  if (!(path in responses)) return res.writeHead(404).end();
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify(responses[path]));
+});
+server.listen(0, "127.0.0.1", () => console.log("server listening on http://127.0.0.1:" + server.address().port));
+`,
+  );
+  const updates: acp.SessionUpdate[] = [];
+  try {
+    const handle = await launchCatalogAgent(
+      "acp-codefree-o",
+      { command: process.execPath, args: [script, "serve"], cwd },
+      {
+        onUpdate: ({ update }) => {
+          updates.push(update);
+        },
+      },
+    );
+    try {
+      const { sessionId } = await handle.connection.newSession({ cwd, mcpServers: [] });
+      await expect(
+        handle.connection.prompt({ sessionId, prompt: [{ type: "text", text: "test" }] }),
+      ).rejects.toThrow(message);
+      expect(updates).toContainEqual(
+        expect.objectContaining({
+          sessionUpdate: "notice",
+          severity: "error",
+          title: message,
+        }),
+      );
+    } finally {
+      await handle.close();
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
 });
 
 // 真实账号检查按需启用，普通测试和发布构建均不访问企业模型。

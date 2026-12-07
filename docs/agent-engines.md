@@ -12,11 +12,11 @@ Web（含移动端）与桌面应用统一通过共享 ACP v1 运行时执行智
 
 Web 与桌面共用内置的 **CodeFree O** 条目。检测到本机 CLI 时自动添加；尚未安装时，在「设置 → ACP → 添加 Agent」中选择 CodeFree O 点击「安装」。macOS、Windows 和 Linux 使用同一个固定版本的官方 npm 包（`@srdcloud/codefree-o`），由发布方的安装程序选择 x64 或 ARM64 二进制。凭据和模型配置由 CodeFree O 管理。
 
-在「设置 → ACP → CodeFree O」点击「登录」时，CodeFree O 会在运行智能体的电脑上打开授权页，也可点击设置中的「打开授权页」（例如从另一台设备通过 Web 访问时）。授权通常会自动回调本地 `127.0.0.1`，仍在等待时可将授权码粘贴回设置。CodeFree O 确认后刷新登录状态。
+在「设置 → ACP → CodeFree O」点击「在浏览器中登录」时，Codexly 会在运行智能体的电脑上自动打开授权页。也可点击设置中的「重新打开授权页」，例如从另一台设备通过 Web 访问时。授权通常会自动回调本地 `127.0.0.1`，仍在等待时可将授权码粘贴回设置。CodeFree O 确认后刷新登录状态。
 
 进入「设置 → ACP → 添加 Agent」，搜索并点击「安装」即可安装精选目录中的 Agent（Codex、Claude、Google Antigravity、CodeFree O、OpenCode）。安装完成后 Agent 默认关闭，完成账号登录或连接自定义 API 后，可在左侧列表中打开启用开关。安装或更新失败时，页面显示失败阶段和已知原因（例如缺少依赖或下载失败），可处理后重试。
 
-首次引导会显示检测数量和正在准备的 Agent。检测结束后可以在引导页安装或连接助手。ACP 设置中没有已安装的助手时，也会直接显示可安装的列表。在已安装的托管 Agent 上点击更新时，应用查询官方 ACP 目录（CodeFree O 严格跟随 Codexly 固定版本），发现更高版本时才下载安装，完成后立即显示新版本。下载总量可知时显示百分比，通过 npm 或 uv 安装依赖时显示当前阶段。确认移除后仍可手动安装该 Agent，会话历史、本机 CLI 和共享 uv 缓存会保留。
+首次引导会显示检测数量和正在准备的 Agent。检测结束后可以在引导页安装或连接助手。ACP 设置中没有已安装的助手时，也会直接显示可安装的列表。点击已安装 Agent 的更新按钮后，宿主检查发布版本，发现更高版本时才升级，完成后立即显示新版本。CodeFree O 查询官方 npm 发布版本，本机 CLI 通过 `codefree-o upgrade` 升级，托管安装继续使用 Codexly 的安装目录。如果发送被版本要求拒绝，会话通知会显示 CodeFree O 返回的提示。升级后再次发送会使用新版本继续原会话。下载总量可知时显示百分比，通过 npm 或 uv 安装依赖时显示当前阶段。确认移除后仍可手动安装该 Agent，会话历史、本机 CLI 和共享 uv 缓存会保留。
 
 目录采用 [ACP Registry](https://github.com/agentclientprotocol/registry/blob/main/FORMAT.md) 的内置快照，支持 npm、uv 与当前平台二进制分发：npm 类型需要本机已安装 Node.js / npm，Python 类型需要 `uv`，二进制类型不要求 Node.js。托管安装写入 `~/.codexly/engines/acp/agents/runtimes/` 私有修订目录或 uv 缓存，不修改全局安装。凭据由 Agent 自行管理，安装 Agent 不等同于完成登录。
 

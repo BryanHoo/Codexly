@@ -1,11 +1,77 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
+import type { ReadableStream } from "node:stream/web";
 import { setTimeout as sleep } from "node:timers/promises";
 import { AcpAuthenticationRequiredError } from "@codexly/core";
 import { fetchDirect } from "@codexly/core/direct-fetch";
 import type { AcpAgentLaunchOptions } from "./agent-launcher.js";
 import { observeAcpProcess, type AcpProcessCommand } from "./process.js";
+
+const MAX_ERROR_BYTES = 8_192;
+
+export class CodefreePromptError extends Error {}
+
+function errorFields(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+}
+
+export function codefreeErrorMessage(error: unknown): string | undefined {
+  const fields = errorFields(error);
+  const native = errorFields(fields?.["data"]);
+  const responseBody = native?.["responseBody"];
+  let response: Record<string, unknown> | undefined;
+  if (typeof responseBody === "string" && responseBody.length <= MAX_ERROR_BYTES) {
+    // 模型服务的提示可能位于 APIError.data.responseBody，外层 message 仅包含 HTTP 状态。
+    try {
+      response = errorFields(JSON.parse(responseBody));
+    } catch {
+      // 任意原始响应正文可能含诊断信息，仅提取结构化错误消息。
+    }
+  }
+  for (const value of [
+    errorFields(response?.["error"])?.["message"],
+    response?.["message"],
+    native?.["message"],
+    errorFields(fields?.["error"])?.["message"],
+    fields?.["message"],
+    fields?.["error"],
+    error,
+  ]) {
+    if (typeof value === "string" && value.trim()) return value.trim().slice(0, MAX_ERROR_BYTES);
+  }
+}
+
+async function readPromptError(response: Response): Promise<string | undefined> {
+  const contentType = response.headers.get("content-type") ?? "";
+  const json = contentType.includes("json");
+  if (
+    !response.body ||
+    (!json && !(response.status === 426 && contentType.startsWith("text/plain")))
+  )
+    return;
+  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_ERROR_BYTES) return;
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    // 只提取原生错误消息。结构化诊断的其他字段不进入会话或通知。
+    return codefreeErrorMessage(json ? (JSON.parse(text) as unknown) : text);
+  } catch {
+    return;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
 
 /** 环回服务仅由当前宿主持有；随机密码不经过命令行，HTTP 不使用用户的出站代理。 */
 export async function startCodefreeServer(
@@ -87,7 +153,15 @@ export async function startCodefreeServer(
         signal: AbortSignal.any([life.signal, signal]),
       });
       if (!response.ok) {
-        await response.body?.cancel();
+        if (
+          variant === "codefree" &&
+          method === "POST" &&
+          /^\/session\/[^/]+\/(?:prompt_async|command)$/.test(url.pathname)
+        ) {
+          const message = await readPromptError(response);
+          if (message) throw new CodefreePromptError(message);
+        }
+        await response.body?.cancel().catch(() => undefined);
         if (method === "DELETE" && response.status === 404) return response;
         throw new Error(`CodeFree O ${url.pathname} 返回 HTTP ${String(response.status)}`);
       }

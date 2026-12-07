@@ -2,13 +2,20 @@ import { createServer } from "node:http";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import type * as Core from "@codexly/core";
 import {
   parseCodefreeAuthorization,
   forwardCodefreeAuthorization,
 } from "./codefree-authorization.js";
 import { AcpRuntime } from "./runtime.js";
 import { withStorageCatalog } from "./storage-catalog.test-support.js";
+
+const openBrowser = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>());
+vi.mock("@codexly/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof Core>()),
+  openSystemBrowser: openBrowser,
+}));
 
 function authorization(state: string): string {
   return `https://www.srdcloud.cn/login/oauth/authorize?${new URLSearchParams({
@@ -202,6 +209,9 @@ it("仅转交授权码至厂商本次登录公布的环回端口", async () => {
 it.each(["browser", "code", "browser-then-code", "cancel"] as const)(
   "设置发起 CodeFree O 登录并处理 %s",
   async (route) => {
+    openBrowser.mockReset();
+    if (route === "code") openBrowser.mockRejectedValue(new Error("No desktop browser"));
+    else openBrowser.mockResolvedValue(undefined);
     const root = await mkdtemp(join(tmpdir(), "acp-codefree-oauth-"));
     const peer = join(root, "peer.mjs");
     const runtime = new AcpRuntime(
@@ -280,6 +290,7 @@ api.listen(0,"127.0.0.1",()=>console.log("server listening on http://127.0.0.1:"
       ).toEqual([]);
       const question = requests().find(({ mode }) => mode === "url");
       if (question?.mode !== "url") throw new Error("Missing URL request");
+      expect(openBrowser).toHaveBeenCalledExactlyOnceWith(question.url);
       if (route === "cancel") {
         controller.abort();
         await expect(login).rejects.toThrow();
@@ -307,6 +318,7 @@ api.listen(0,"127.0.0.1",()=>console.log("server listening on http://127.0.0.1:"
         });
       }
       await expect(login).resolves.toEqual({});
+      expect(openBrowser).toHaveBeenCalledOnce();
       expect(requests()).toEqual([]);
       expect((await service.inspect()).authStatus?.kind).toBe("account");
       await runtime.catalog.configure(registration);

@@ -3,10 +3,12 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { AcpAgentCatalog } from "./agent-catalog.js";
+import { CodefreeCli } from "./codefree-cli.js";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 const directories: string[] = [];
 afterEach(async () => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   await Promise.all(
     directories.splice(0).map((path) => rm(path, { recursive: true, force: true })),
   );
@@ -234,7 +236,31 @@ test("旧 CodeFree O 安装记录自动使用新适配器", async () => {
     args: ["serve"],
   });
 });
-test("未安装的 CodeFree O 按需安装固定版本，更新使用内置版本", async () => {
+test("本机 CodeFree O 检测并调用原生升级，重新读取实际版本", async () => {
+  const { catalog, path, install } = await fixture();
+  const engine = "acp-codefree-o";
+  const command = join(path, "codefree-o.exe");
+  let version = "1.11.2";
+  vi.spyOn(CodefreeCli.prototype, "version").mockImplementation(() => Promise.resolve(version));
+  const upgrade = vi.spyOn(CodefreeCli.prototype, "upgrade").mockImplementation((_, target) => {
+    version = target;
+    return Promise.resolve();
+  });
+  await catalog.configure({ engine, name: "CodeFree O", command, args: ["serve"], enabled: false });
+  const fetch = vi.fn(() => Promise.resolve(Response.json({ version: "1.12.0" })));
+  vi.stubGlobal("fetch", fetch);
+  const row = async () =>
+    (await catalog.list(false)).agents.find((agent) => agent.engine === engine);
+  expect(await row()).toMatchObject({ canUpdate: true, installedVersion: "1.11.2" });
+  expect(fetch).not.toHaveBeenCalled();
+  await catalog.update(engine);
+  expect(await row()).toMatchObject({ command, canUpdate: true, installedVersion: "1.12.0" });
+  expect(upgrade).toHaveBeenCalledWith(expect.objectContaining({ command }), "1.12.0");
+  await catalog.update(engine);
+  expect(upgrade).toHaveBeenCalledOnce();
+  expect(install).not.toHaveBeenCalled();
+});
+test("未安装的 CodeFree O 按需安装固定版本，更新检查官方 npm 发布版本", async () => {
   const { catalog, install } = await fixture();
   const engine = "acp-codefree-o";
   expect((await catalog.list()).agents.find((agent) => agent.engine === engine)).toMatchObject({
@@ -250,11 +276,20 @@ test("未安装的 CodeFree O 按需安装固定版本，更新使用内置版�
     expect.any(AbortSignal),
     expect.any(Function),
   );
-  const fetch = vi.fn();
+  const fetch = vi.fn(() => Promise.resolve(Response.json({ version: "1.12.0" })));
   vi.stubGlobal("fetch", fetch);
   await catalog.update(engine);
-  expect(install).toHaveBeenCalledTimes(1);
-  expect(fetch).not.toHaveBeenCalled();
+  expect(install).toHaveBeenCalledTimes(2);
+  expect(install).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      distribution: { npx: { package: "@srdcloud/codefree-o@1.12.0", args: ["serve"] } },
+    }),
+    expect.any(String),
+    expect.any(AbortSignal),
+    expect.any(Function),
+  );
+  await catalog.update(engine);
+  expect(install).toHaveBeenCalledTimes(2);
 });
 test.each([
   ["codex", "CODEX_PATH"],

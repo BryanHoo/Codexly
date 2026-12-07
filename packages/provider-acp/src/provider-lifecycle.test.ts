@@ -8,6 +8,25 @@ import { fixture, input } from "./provider.test-support.js";
 
 const engine = "acp-test";
 
+it("已打开的 CodeFree O 任务升级后使用新连接续聊原会话", async () => {
+  const management = { agentInfo: { name: "CodeFree O", version: "1.11.2" } };
+  const f = await fixture("acp-codefree-o", undefined, undefined, management);
+  const task = await f.provider.startTask();
+  await f.provider.startConfiguredTurn(task.id, input);
+  await vi.waitFor(() => {
+    expect(f.provider.hasPendingTurn(task.id)).toBe(false);
+  });
+  f.provider.readRuntimeVersion = () => Promise.resolve("1.12.0");
+  management.agentInfo = { ...management.agentInfo, version: "1.12.0" };
+  await f.provider.startConfiguredTurn(task.id, input);
+  await vi.waitFor(() => {
+    expect(f.provider.hasPendingTurn(task.id)).toBe(false);
+  });
+  expect(f.connected).toHaveBeenCalledTimes(2);
+  expect(f.created).toHaveBeenCalledOnce();
+  expect(f.resumed.mock.calls[0]?.[0].params.sessionId).toBe("native");
+});
+
 it.each(["reopen", "restart"] as const)("历史任务 %s 后保留审核和快速模式选择", async (action) => {
   const f = await fixture(engine, undefined, undefined, {
     capabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {}, list: {} } },
