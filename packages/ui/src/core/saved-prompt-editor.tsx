@@ -1,5 +1,5 @@
 import { SettingsActions } from "./settings-group.js";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type RefObject } from "react";
 import {
   savedPromptLimits,
   validateSavedPrompt,
@@ -23,12 +23,14 @@ export default function SavedPromptEditor({
   initialDraft,
   promptId,
   projects = noProjects,
+  returnFocus,
   onClose,
 }: Readonly<{
   language: string;
   initialDraft: SavedPromptDraft;
   promptId?: string | undefined;
   projects?: readonly PromptProject[] | undefined;
+  returnFocus?: RefObject<HTMLElement | null>;
   onClose: () => void;
 }>) {
   const copy = savedPromptsCopy(language);
@@ -95,6 +97,7 @@ export default function SavedPromptEditor({
           closeLabel={copy.close}
           className="max-w-xl"
           closeDisabled={pending}
+          finalFocus={returnFocus}
           onInteractOutside={(event) => {
             event.preventDefault();
           }}

@@ -1,7 +1,7 @@
 {
   "name": "codeagent",
   "private": true,
-  "version": "0.60.2",
+  "version": "0.60.3",
   "description": "A local-first desktop client for coding agents",
   "type": "module",
   "packageManager": "pnpm@11.22.0",

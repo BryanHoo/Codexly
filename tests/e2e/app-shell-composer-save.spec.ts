@@ -46,6 +46,7 @@ for (const scope of ["project", "chat"] as const) {
             page.getByRole("menuitem", { name: "保存为待办", exact: true }),
           ).toBeVisible();
         await page.getByRole("menuitem", { name: "保存为常用提示词" }).click();
+        await expect(page.getByRole("textbox", { name: "标题", exact: true })).toBeFocused();
         await expect(page.getByRole("textbox", { name: "提示词内容", exact: true })).toHaveValue(
           content,
         );
@@ -105,11 +106,14 @@ for (const width of [1280, 390]) {
     });
     await page.goto("/p/codexly/t/task-1");
     const prompt = page.getByRole("textbox", { name: "任务输入" });
+    const moreActions = page.getByRole("button", { name: "更多发送操作" });
     await prompt.fill("稍后处理这个任务");
-    await page.getByRole("button", { name: "更多发送操作" }).click();
+    await moreActions.click();
     await page.getByRole("menuitem", { name: "保存为待办", exact: true }).click();
     await expect(prompt).toHaveAttribute("data-serialized-value", "");
+    await expect(moreActions).toBeFocused();
     await prompt.fill("现在发送这个任务");
+    await expect(prompt).toHaveAttribute("data-serialized-value", "现在发送这个任务");
     const submission = page.waitForRequest(
       (request) => request.method() === "POST" && request.url().endsWith("/submissions"),
     );

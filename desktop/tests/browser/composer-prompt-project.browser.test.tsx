@@ -56,6 +56,7 @@ test.each([false, true])("完整范围列表允许项目与聊天改选其他项
     .element(screen.getByRole("textbox", { name: "提示词内容", exact: true }))
     .toHaveValue("保持原始内容");
   await screen.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.element(screen.getByRole("button", { name: "更多发送操作" })).toHaveFocus();
   await expect.poll(() => savedPromptsStore.getSnapshot()[0]).toMatchObject({
     projectId: "b",
     content: "保持原始内容",

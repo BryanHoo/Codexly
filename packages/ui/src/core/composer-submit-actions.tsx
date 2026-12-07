@@ -1,5 +1,5 @@
 import { ChevronDown, BookmarkPlus, FilePlus2 } from "lucide-react";
-import { createContext, lazy, Suspense, useContext, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useContext, useRef, useState, type ReactNode } from "react";
 import { Button } from "./button.js";
 import type { PromptProject } from "./saved-prompt-editor.js";
 import {
@@ -10,6 +10,7 @@ import {
 } from "./dropdown-menu.js";
 
 const SavedPromptEditor = lazy(() => import("./saved-prompt-editor.js"));
+type PromptDraft = { content: string; project: PromptProject | undefined };
 
 /** 宿主提供已加载的完整项目列表，所有输入框复用，不为弹窗重复请求。 */
 export const ComposerPromptProjectsContext = createContext<readonly PromptProject[] | undefined>(
@@ -44,7 +45,9 @@ export function ComposerSubmitActions({
 }>) {
   const zh = language.startsWith("zh");
   const projects = useContext(ComposerPromptProjectsContext);
-  const [prompt, setPrompt] = useState<{ content: string; project: PromptProject | undefined }>();
+  const [prompt, setPrompt] = useState<PromptDraft>();
+  const promptToOpen = useRef<PromptDraft>(undefined);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   // 范围固定在点击时的项目；同一项目的名称加载或重命名后，及时更新显示文本。
   const promptProject = prompt?.project
     ? (projects?.find((item) => item.id === prompt.project?.id) ??
@@ -64,6 +67,7 @@ export function ComposerSubmitActions({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={menuTrigger}
               type="button"
               variant="ghost"
               disabled={disabled}
@@ -73,7 +77,19 @@ export function ComposerSubmitActions({
               <ChevronDown aria-hidden="true" className="size-2.5" strokeWidth={1.75} />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="end" sideOffset={6}>
+          <DropdownMenuContent
+            side="top"
+            align="end"
+            sideOffset={6}
+            onCloseAutoFocus={(event) => {
+              const draft = promptToOpen.current;
+              if (draft === undefined) return;
+              // 菜单释放焦点后再打开编辑器，避免 WebKit 把焦点抢回发送菜单。
+              event.preventDefault();
+              promptToOpen.current = undefined;
+              setPrompt(draft);
+            }}
+          >
             {onSaveTodo ? (
               <DropdownMenuItem disabled={todoDisabled} onSelect={onSaveTodo}>
                 <FilePlus2 aria-hidden="true" className="size-3.5" />
@@ -85,7 +101,7 @@ export function ComposerSubmitActions({
               onSelect={() => {
                 // 保存点击瞬间的原始正文，保留换行与空白；附件仍留在聊天草稿中。
                 // 与正文一起固定点击时的项目，避免弹窗期间切换会话导致范围错绑。
-                setPrompt({ content, project });
+                promptToOpen.current = { content, project };
               }}
             >
               <BookmarkPlus aria-hidden="true" className="size-3.5" />
@@ -104,6 +120,7 @@ export function ComposerSubmitActions({
               ...(prompt.project ? { projectId: prompt.project.id } : {}),
             }}
             projects={projects ?? (promptProject ? [promptProject] : undefined)}
+            returnFocus={menuTrigger}
             onClose={() => {
               setPrompt(undefined);
             }}
