@@ -1,14 +1,13 @@
 import { fetchDirect } from "@codexly/core/direct-fetch";
-import { renameStorageFile } from "@codexly/core/task-attachments";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { createWriteStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { chmod, mkdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { dirname, join, resolve, relative, isAbsolute } from "node:path";
-import { randomUUID, createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import { AcpAgentInstallError, selectRegistryOrder } from "@codexly/core";
 import { findAgentExecutable, type AgentCommand } from "./agent-executable.js";
 import {
@@ -51,7 +50,7 @@ export function agentBinaryTarget(): string {
       .glibcVersionRuntime;
   return `${os}-${arch}${musl ? "-musl" : ""}`;
 }
-/** 安装到应用私有目录，成功后原子发布；不改变全局 npm/Python 环境。 */
+/** 安装到尚未登记的独立修订目录，由目录记录原子发布。 */
 export async function installRegistryAgent(
   agent: RegistryAgent,
   destination: string,
@@ -73,11 +72,12 @@ export async function installRegistryAgent(
       maxBuffer: 4 * 1024 * 1024,
       windowsHide: true,
     });
-  const stage = `${destination}.stage-${randomUUID()}`;
-  let phase = "创建安装暂存目录失败";
-  let failed = false;
+  let phase = "创建 Agent 安装目录失败";
+  let created = false;
   try {
-    await mkdir(stage, { recursive: true, mode: 0o700 });
+    await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
+    await mkdir(destination, { mode: 0o700 });
+    created = true;
     phase = "检查安装依赖和安装包配置失败";
     let result: AgentCommand;
     const npm = agent.distribution.npx;
@@ -127,7 +127,7 @@ export async function installRegistryAgent(
               "--fetch-retries=0",
               "--fetch-timeout=30000",
               "--prefix",
-              stage,
+              destination,
               "--no-audit",
               "--no-fund",
               "--omit=dev",
@@ -152,24 +152,25 @@ export async function installRegistryAgent(
               `npm 安装 ${npm.package} 失败（已尝试官方源和国内镜像）`,
             );
           }
-          // 首次 npm 安装可能已写入锁文件或部分依赖，切源前清空暂存目录，保留 npm 缓存。
-          phase = "清理 npm 安装暂存文件失败";
-          await rm(stage, { recursive: true, force: true });
-          await mkdir(stage, { mode: 0o700 });
+          // 首次 npm 安装可能已写入锁文件或部分依赖，切源前清空本次修订，保留 npm 缓存。
+          phase = "清理 npm 安装文件失败";
+          await rm(destination, { recursive: true, force: true, maxRetries: 3 });
+          created = false;
+          await mkdir(destination, { mode: 0o700 });
+          created = true;
         }
       }
       phase = "读取已安装的 npm 包信息失败";
       const manifest = JSON.parse(
-        await readFile(join(stage, "node_modules", name, "package.json"), "utf8"),
+        await readFile(join(destination, "node_modules", name, "package.json"), "utf8"),
       ) as { bin?: string | Record<string, string> };
       const entry =
         typeof manifest.bin === "string" ? manifest.bin : Object.values(manifest.bin ?? {})[0];
       if (!entry || isAbsolute(entry) || entry.split(/[\\/]/).includes(".."))
         throw new AcpAgentInstallError("Agent 缺少有效的可执行入口");
-      const relativeEntry = join("node_modules", name, entry);
-      if (!(await stat(join(stage, relativeEntry))).isFile())
+      const installedEntry = join(destination, "node_modules", name, entry);
+      if (!(await stat(installedEntry)).isFile())
         throw new AcpAgentInstallError("Agent 安装包缺少可执行入口");
-      const installedEntry = join(destination, relativeEntry);
       // CodeFree O 的 npm 包在各平台均以 .exe 文件发布原生入口，需要由宿主直接启动。
       const native = /\.exe$/i.test(entry);
       result = {
@@ -213,17 +214,21 @@ export async function installRegistryAgent(
       phase = "安装包下载地址无效";
       const url = new URL(spec.archive);
       if (url.protocol !== "https:") throw new AcpAgentInstallError("Agent 下载地址必须使用 HTTPS");
-      const archive = join(stage, "download.archive");
-      await downloadAgentArchive(url, archive, spec, signal, report);
-      phase = "解压或写入安装包失败";
-      const command = resolve(stage, spec.cmd);
-      if (relative(stage, command).startsWith("..") || isAbsolute(relative(stage, command)))
+      const command = resolve(destination, spec.cmd);
+      const entry = relative(destination, command);
+      if (entry.startsWith("..") || isAbsolute(entry))
         throw new AcpAgentInstallError("Agent 入口超出安装目录");
-      if (/\.zip$/i.test(url.pathname)) {
+      phase = "解压或写入安装包失败";
+      const zip = /\.zip$/i.test(url.pathname);
+      const tar = /\.(tar\.gz|tgz|tar\.bz2|tbz2)$/i.test(url.pathname);
+      const archive = zip || tar ? join(destination, "download.archive") : command;
+      if (!zip && !tar) await mkdir(dirname(command), { recursive: true });
+      await downloadAgentArchive(url, archive, spec, signal, report);
+      if (zip) {
         report?.({ stage: "extracting" });
-        await extractAgentZip(archive, stage, signal);
+        await extractAgentZip(archive, destination, signal);
         await rm(archive);
-      } else if (/\.(tar\.gz|tgz|tar\.bz2|tbz2)$/i.test(url.pathname)) {
+      } else if (tar) {
         report?.({ stage: "extracting" });
         const { stdout } = await run("tar", ["-tf", archive]);
         if (
@@ -247,11 +252,8 @@ export async function installRegistryAgent(
             .some((line) => !/^[-d]/.test(line))
         )
           throw new AcpAgentInstallError("Agent 压缩包包含链接或特殊文件");
-        await run("tar", ["-xf", archive, "-C", stage]);
+        await run("tar", ["-xf", archive, "-C", destination]);
         await rm(archive);
-      } else {
-        await mkdir(dirname(command), { recursive: true });
-        await rename(archive, command);
       }
       phase = "检查安装包的 ACP 可执行入口失败";
       if (!(await stat(command)).isFile())
@@ -259,27 +261,18 @@ export async function installRegistryAgent(
       phase = "设置 ACP 文件执行权限失败";
       await chmod(command, 0o700);
       result = {
-        command: resolve(destination, spec.cmd),
+        command,
         args: spec.args ?? [],
         ...(spec.env ? { env: spec.env } : {}),
       };
     }
-    phase = "写入 Agent 安装目录失败";
-    report?.({ stage: "publishing" });
-    await mkdir(dirname(destination), { recursive: true });
     signal?.throwIfAborted();
-    await rm(destination, { recursive: true, force: true });
-    // Windows 上扫描器可能短暂占用新写入的可执行文件，沿用有界重试完成原子发布。
-    await renameStorageFile(stage, destination);
     return result;
   } catch (error) {
-    failed = true;
+    // 仅清理本次创建的修订，并保留原始安装错误。
+    if (created)
+      await rm(destination, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
     throw AcpAgentInstallError.from(error, phase);
-  } finally {
-    await rm(stage, { recursive: true, force: true }).catch((error: unknown) => {
-      // 清理异常不能遮盖触发回滚的安装原因。
-      if (!failed) throw AcpAgentInstallError.from(error, "清理安装暂存目录失败");
-    });
   }
 }
 

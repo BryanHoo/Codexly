@@ -66,23 +66,32 @@ async function zipBytes(name = "bin/agent", mode = 0o100755) {
   return Buffer.concat(chunks);
 }
 
-it("Windows 暂时占用 Agent 暂存目录时重试原子发布", async () => {
+it("Windows 持续占用 Agent 文件时无需重命名运行时目录", async () => {
   vi.stubGlobal("process", { ...process, platform: "win32" });
   const { directory, agent, bytes } = await fixture();
   const destination = join(directory, "runtime");
   const { rename: realRename } = await vi.importActual<typeof Fs>("node:fs/promises");
-  let publishAttempts = 0;
-  // 模拟写入已经完成，但 Windows 在第一次重命名目录时仍持有句柄。
   vi.mocked(rename).mockImplementation(async (source, target) => {
-    if (target === destination && ++publishAttempts === 1) {
-      throw Object.assign(new Error("暂存目录被占用"), { code: "EPERM" });
+    if (target === destination) {
+      throw Object.assign(new Error("运行时文件被占用"), { code: "EPERM" });
     }
     await realRename(source, target);
   });
   const result = await installRegistryAgent(agent, destination);
-  expect(publishAttempts).toBe(2);
+  expect(rename).not.toHaveBeenCalledWith(expect.anything(), destination);
   expect(await readFile(result.command, "utf8")).toBe(bytes);
   expect(await readdir(directory)).toEqual(["runtime"]);
+});
+
+it("保留已经存在的运行时目录", async () => {
+  const { directory, agent } = await fixture();
+  const destination = join(directory, "runtime");
+  await mkdir(destination);
+  const existing = join(destination, "existing");
+  await writeFile(existing, "keep");
+
+  await expect(installRegistryAgent(agent, destination)).rejects.toThrow("EEXIST");
+  expect(await readFile(existing, "utf8")).toBe("keep");
 });
 
 it("ZIP 安装不依赖系统 tar 或 unzip，并保留嵌套入口、参数和环境", async () => {
@@ -438,5 +447,5 @@ it.each([false, true])("只在响应大小和下载字节同口径时提供总�
     received: bytes.length,
     ...(encoded ? {} : { total: bytes.length }),
   });
-  expect(updates.slice(-2)).toEqual([{ stage: "verifying" }, { stage: "publishing" }]);
+  expect(updates.at(-1)).toEqual({ stage: "verifying" });
 });
