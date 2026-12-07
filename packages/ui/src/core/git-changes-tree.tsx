@@ -1,7 +1,14 @@
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, FileMinus2, FilePenLine, FilePlus2, Folder, Undo2 } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Button } from "./button.js";
 import { TooltipLabel, Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 import { Checkbox } from "./checkbox.js";
@@ -15,7 +22,7 @@ import {
 
 type Row<Change extends CommitChange> = Readonly<{ key: string; label: string; depth: number }> &
   (
-    | Readonly<{ kind: "section"; paths: readonly string[] }>
+    | Readonly<{ kind: "section"; paths: readonly string[]; primary: boolean }>
     | Readonly<{ kind: "folder"; path: string; name: string }>
     | Readonly<{ kind: "file"; change: Change; name: string }>
   );
@@ -55,6 +62,8 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
   statsAvailable = false,
   onDiscardPath,
   discardLabel = "Discard changes",
+  primarySectionAction,
+  emptyMessage,
 }: Readonly<{
   changes: readonly Change[];
   disabled?: boolean;
@@ -68,17 +77,22 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
   statsAvailable?: boolean;
   onDiscardPath?: ((path: string) => void) | undefined;
   discardLabel?: string;
+  primarySectionAction?: ReactNode;
+  emptyMessage?: string | undefined;
 }>) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const focusRequest = useRef<number | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const hasPrimarySectionAction = primarySectionAction != null;
   const sections = useMemo(
     () =>
       [
-        { changes, label },
-        { changes: secondaryChanges, label: secondaryLabel },
+        { changes, label, primary: true },
+        { changes: secondaryChanges, label: secondaryLabel, primary: false },
       ]
-        .filter((section) => section.changes.length > 0)
+        .filter(
+          (section) => section.changes.length > 0 || (section.primary && hasPrimarySectionAction),
+        )
         .map((section) => ({
           ...section,
           paths: section.changes.map((change) => change.path),
@@ -89,7 +103,7 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
               ? section.changes.toSorted((a, b) => a.path.localeCompare(b.path, "en"))
               : [],
         })),
-    [changes, label, secondaryChanges, secondaryLabel, viewMode],
+    [changes, hasPrimarySectionAction, label, secondaryChanges, secondaryLabel, viewMode],
   );
   const rows = useMemo(() => {
     const result: Row<Change>[] = [];
@@ -100,6 +114,7 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
         depth: 0,
         kind: "section",
         paths: section.paths,
+        primary: section.primary,
       });
       if (viewMode === "tree")
         appendRows(result, section.nodes, section.byPath, section.label, collapsed);
@@ -212,7 +227,7 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
                   checked={
                     count === 0 ? false : count === row.paths.length ? true : "indeterminate"
                   }
-                  disabled={disabled}
+                  disabled={disabled || row.paths.length === 0}
                   onCheckedChange={(checked) => {
                     const next = new Set(selectedPaths);
                     for (const path of row.paths) {
@@ -222,8 +237,9 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
                     onSelectedPathsChange(next);
                   }}
                 />
-                <h3 className="text-label font-semibold">{row.label}</h3>
-                <span className="inspector-count-pill ml-auto">{row.paths.length}</span>
+                <h3 className="mr-auto text-label font-semibold">{row.label}</h3>
+                {row.primary ? primarySectionAction : null}
+                <span className="inspector-count-pill">{row.paths.length}</span>
               </div>
             );
           }
@@ -347,6 +363,9 @@ export function CommitChangesTreeSection<Change extends CommitChange>({
           );
         })}
       </div>
+      {emptyMessage ? (
+        <p className="p-3 text-caption text-muted-foreground">{emptyMessage}</p>
+      ) : null}
     </div>
   );
 }

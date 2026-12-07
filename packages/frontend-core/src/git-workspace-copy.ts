@@ -4,6 +4,8 @@ export const gitWorkspaceChinese = {
   checkConnectionShort: "检查连接",
   branchShort: "新建分支",
   refreshShort: "刷新",
+  refreshChanges: "刷新变更",
+  refreshingChanges: "正在刷新变更",
   detailsShort: "详情",
   remoteInfo: "远端信息",
   pushDestination: "推送目标",
@@ -52,6 +54,9 @@ export const gitWorkspaceChinese = {
   commitFailed: "提交未完成",
   commitFailedHelp: "提交信息和文件选择已保留。请检查详情并重试提交。",
   generateFailed: "AI 生成未完成",
+  generateSnapshotChanged: "Git 变更已更新，请刷新后重新生成",
+  generateSnapshotChangedHelp:
+    "生成时工作区变更与列表不一致。请点击「刷新变更」，确认勾选文件后再次生成。当前提交信息已保留。",
   generateFailedHelp: "当前提交信息已保留，请稍后重新生成。",
   statusFailed: "暂时无法读取 Git 状态",
   statusFailedHelp: "请检查项目目录是否可用，然后刷新状态。",
@@ -118,6 +123,8 @@ export const gitWorkspaceEnglish = {
   checkConnectionShort: "Check connection",
   branchShort: "New branch",
   refreshShort: "Refresh",
+  refreshChanges: "Refresh changes",
+  refreshingChanges: "Refreshing changes",
   detailsShort: "Details",
   remoteInfo: "Remote information",
   pushDestination: "Push destination",
@@ -169,6 +176,9 @@ export const gitWorkspaceEnglish = {
   commitFailedHelp:
     "Your message and file selection are preserved. Check the details and retry the commit.",
   generateFailed: "AI generation incomplete",
+  generateSnapshotChanged: "Git changes changed. Refresh before generating again.",
+  generateSnapshotChangedHelp:
+    "The working tree no longer matches the list. Click Refresh changes, review the selected files, and generate again. Your message is preserved.",
   generateFailedHelp: "Your current message is preserved. Try generating again shortly.",
   statusFailed: "Could not read Git status",
   statusFailedHelp: "Check that the project directory is available, then refresh the status.",

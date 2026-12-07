@@ -1,4 +1,5 @@
 import { TurnGenerationStatus } from "@codexly/ui/agent/turn-generation-status";
+import { buildTaskAttachmentUrl } from "@codexly/client";
 import {
   ComposerInteractionBoundary,
   ComposerWriteAccessNotice,
@@ -360,6 +361,9 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             attachments={props.attachments}
             aria-busy={props.state === "submitting" || props.state === "reconnecting"}
             className="relative w-full"
+            copiedAttachmentUrl={(projectId, taskId, id) =>
+              buildTaskAttachmentUrl("", projectId, taskId, id)
+            }
             data-state={props.state}
             disabled={props.attachmentsDisabled}
             fileAccept={AGENT_FILE_ACCEPT}
@@ -372,7 +376,11 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             maxImages={MAX_AGENT_IMAGES}
             maxImageTotalSize={MAX_AGENT_IMAGE_TOTAL_BYTES}
             multiple
+            resetKey={props.composerScope}
             onAttachmentsChange={props.onAttachmentsChange}
+            onCopiedAttachmentError={() => {
+              props.onViewError(new Error(t("composer.attachmentReadFailed")));
+            }}
             onError={(error) => {
               props.onViewError(new Error(error.message));
             }}

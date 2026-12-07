@@ -1,5 +1,5 @@
 import type { GitActionLabels, GitCommitAction } from "@codexly/frontend-core/project-git-actions";
-import { ChevronDown, GitCommitHorizontal, LoaderCircle } from "lucide-react";
+import { ChevronDown, GitCommitHorizontal, LoaderCircle, RefreshCw } from "lucide-react";
 import { Button } from "./button.js";
 import { ButtonGroup } from "./button-group.js";
 import {
@@ -9,6 +9,45 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "./dropdown-menu.js";
+import type { GitWorkspaceTranslate } from "./git-commit-editor.js";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
+
+export function GitChangesRefresh({
+  pending,
+  disabled,
+  onRefresh,
+  t,
+}: Readonly<{
+  pending: boolean;
+  disabled: boolean;
+  onRefresh: () => Promise<boolean>;
+  t: GitWorkspaceTranslate;
+}>) {
+  const label = t(pending ? "commit.refreshingChanges" : "commit.refreshChanges");
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          type="button"
+          disabled={disabled || pending}
+          aria-label={label}
+          aria-busy={pending}
+          onClick={() => {
+            void onRefresh();
+          }}
+        >
+          <RefreshCw
+            className={pending ? "size-3.5 motion-safe:animate-spin" : "size-3.5"}
+            aria-hidden="true"
+          />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** 底部只承载提交动作；独立推送与远端进度统一由顶部远端区域展示。 */
 export function GitChangesActions({

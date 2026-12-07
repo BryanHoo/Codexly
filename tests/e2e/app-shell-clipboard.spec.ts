@@ -11,6 +11,74 @@ test.describe.configure({ mode: "default" });
 
 const originalText = "# Clipboard regression\n\n**original Markdown**\n\n  keep whitespace\n";
 
+test("pastes copied user text, image and file into another task @cross-browser", async ({
+  page,
+}) => {
+  const image = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/o9sAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const file = Buffer.from("attachment body");
+  const attachments = [
+    {
+      id: "history-image",
+      kind: "image",
+      mediaType: "image/png",
+      name: "diagram.png",
+      size: image.length,
+    },
+    {
+      id: "history-file",
+      kind: "file",
+      mediaType: "text/plain",
+      name: "notes.txt",
+      size: file.length,
+    },
+  ];
+  for (const [index, attachment] of attachments.entries()) {
+    await page.route(`**/tasks/task-1/attachments/${attachment.id}`, (route) =>
+      route.fulfill({ contentType: attachment.mediaType, body: index === 0 ? image : file }),
+    );
+  }
+  await page.route(taskSnapshotRoute("task-1"), (route) =>
+    route.fulfill({
+      json: {
+        ...taskSnapshotResponse,
+        snapshot: {
+          ...taskSnapshot,
+          turns: [
+            {
+              ...taskSnapshot.turns[0],
+              items: [
+                {
+                  attachments,
+                  id: "clipboard-user",
+                  role: "user",
+                  text: originalText,
+                  type: "message",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto("/p/codexly/t/task-1");
+  await page.getByRole("button", { name: "复制消息", exact: true }).click();
+  await expect(page.getByRole("button", { name: "已复制", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "优化输入框交互" }).click();
+  const input = page.getByRole("textbox", { name: "任务输入" });
+  await input.click();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(input).toHaveValue(originalText);
+  await expect(input).toHaveAttribute("data-serialized-value", originalText);
+  const composer = page.locator("[data-prompt-input]");
+  await expect(composer.getByRole("button", { name: "查看图片 diagram.png" })).toBeVisible();
+  await composer.getByRole("button", { name: "打开附件 notes.txt" }).click();
+  await expect(page.getByRole("dialog").getByText(file.toString())).toBeVisible();
+});
+
 for (const clipboardMode of ["available", "unavailable"]) {
   test(`copies the native Agent session ID when Clipboard API is ${clipboardMode} @cross-browser`, async ({
     page,

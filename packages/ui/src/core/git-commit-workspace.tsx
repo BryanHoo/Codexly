@@ -28,14 +28,12 @@ import {
 } from "./dropdown-menu.js";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 import { Button } from "./button.js";
-import { GitChangesActions } from "./git-changes-actions.js";
+import { GitChangesActions, GitChangesRefresh } from "./git-changes-actions.js";
 import { GitCommitEditor, type GitWorkspaceTranslate } from "./git-commit-editor.js";
 import { useGitCommitDraft } from "./use-git-commit-draft.js";
 
 // 丢弃弹窗只在用户打开时加载，避免增加工作台及编辑器常驻包体。
 const GitDiscardDialog = lazy(() => import("./git-discard-dialog.js"));
-const MAX_COMMIT_MESSAGE_FILES = 500;
-
 export function collectCommitFileEntries(
   status: Pick<ProjectGitStatus, "staged" | "unstaged">,
 ): readonly CommitFileEntry[] {
@@ -68,6 +66,7 @@ export type GitCommitWorkspaceProps = Readonly<{
   onCommit: (request: CommitProjectChangesRequest) => Promise<void>;
   onPush: () => Promise<void>;
   onGenerateMessage: (request: GenerateCommitMessageRequest) => Promise<string>;
+  onRefreshStatus?: (() => Promise<ProjectGitStatus>) | undefined;
   result?: Readonly<{
     commitSha: string;
     pushStatus: "not_requested" | "pushed" | "failed" | "not_configured";
@@ -89,7 +88,8 @@ export type GitCommitWorkspaceProps = Readonly<{
     onChange: (paths: Set<string>) => void,
     disabled: boolean,
     search: string,
-    onDiscardPaths?: (paths: readonly string[]) => void,
+    onDiscardPaths: ((paths: readonly string[]) => void) | undefined,
+    primarySectionAction: ReactNode,
   ) => ReactNode;
 }>;
 
@@ -111,6 +111,7 @@ export function GitCommitWorkspace({
   onCommit,
   onPush,
   onGenerateMessage,
+  onRefreshStatus,
   result = null,
   pushResult = null,
   remoteResult,
@@ -134,9 +135,10 @@ export function GitCommitWorkspace({
   const [search, setSearch] = useState("");
   const [operationError, setOperationError] = useState<{
     message: string;
-    operation: "commit" | "generate" | NonNullable<PushProjectCommitsRequest["action"]>;
+    operation: "commit" | "generate" | "status" | NonNullable<PushProjectCommitsRequest["action"]>;
   } | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [refreshingChanges, setRefreshingChanges] = useState(false);
   const [commitAction, setCommitAction] = useState<CommitProjectChangesRequest["action"]>("commit");
   const busy = useRef(false);
   const generation = useRef(0);
@@ -146,7 +148,15 @@ export function GitCommitWorkspace({
     },
     [],
   );
-  const gitBusy = isCommitting || isPushing || discardRequest !== null;
+  const gitBusy = isCommitting || isPushing || refreshingChanges || discardRequest !== null;
+  const refreshAction = onRefreshStatus ? (
+    <GitChangesRefresh
+      disabled={gitBusy || generating || isGenerating}
+      pending={refreshingChanges}
+      onRefresh={() => runGit(onRefreshStatus, "status")}
+      t={t}
+    />
+  ) : null;
   const hasChanges = (totalChanges ?? entries.length) > 0;
   const pushError = pushResult?.pushError ?? result?.pushError ?? null;
   const receipt = useGitOperationReceipt(
@@ -166,7 +176,6 @@ export function GitCommitWorkspace({
     remoteResult?.remoteState?.head,
   );
   const pushStatus = pushResult?.pushStatus ?? result?.pushStatus ?? receipt?.pushStatus ?? null;
-  const labels = createGitActionLabels((key) => t(key));
   const canCommit =
     remoteResult?.remoteState?.operation !== "merge" &&
     (remoteResult?.remoteState?.conflicts.length ?? 0) === 0 &&
@@ -174,12 +183,13 @@ export function GitCommitWorkspace({
     draft.selectedPaths.size > 0 &&
     draft.message.trim() !== "";
   const runGit = async (
-    operation: () => Promise<void>,
-    action: "commit" | NonNullable<PushProjectCommitsRequest["action"]> = "push",
+    operation: () => Promise<unknown>,
+    action: "commit" | "status" | NonNullable<PushProjectCommitsRequest["action"]> = "push",
   ) => {
     if (busy.current) return false;
     busy.current = true;
     setOperationError(null);
+    if (action === "status") setRefreshingChanges(true);
     try {
       await operation();
       return true;
@@ -191,21 +201,22 @@ export function GitCommitWorkspace({
       return false;
     } finally {
       busy.current = false;
+      if (action === "status") setRefreshingChanges(false);
     }
   };
   const generate = async () => {
-    if (generating || isGenerating) return;
+    if (generating || isGenerating || busy.current) return;
     const requested = draft;
     const request = ++generation.current;
-    // 按草稿中的勾选顺序收集前 500 个路径，生成范围只在本次请求中生效。
-    const paths: string[] = [];
-    for (const path of requested.selectedPaths) {
-      paths.push(path);
-      if (paths.length === MAX_COMMIT_MESSAGE_FILES) break;
-    }
     setGenerating(true);
     setOperationError(null);
     try {
+      // 按勾选顺序读取前 500 项，提交仍使用完整的勾选范围。
+      const paths: string[] = [];
+      for (const path of requested.selectedPaths) {
+        paths.push(path);
+        if (paths.length === 500) break;
+      }
       const message = await onGenerateMessage({
         // 单 Claude 用户的 Git 辅助请求同样走 Claude，不能隐式唤醒 Codex。
         ...(selectedEngines?.length === 1 && selectedEngines[0] === "claude"
@@ -297,86 +308,93 @@ export function GitCommitWorkspace({
           />
         </Suspense>
       ) : null}
+      <div className="flex shrink-0 items-center gap-1 px-3 pt-2">
+        <p className="min-w-0 flex-1 text-caption font-semibold tabular-nums">
+          {hasChanges
+            ? t("commit.selectedFiles", {
+                selected: draft.selectedPaths.size,
+                total: totalChanges ?? entries.length,
+              })
+            : t("commit.changes")}
+        </p>
+        {hasChanges ? null : refreshAction}
+        {hasChanges ? (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  type="button"
+                  aria-label={t(viewMode === "tree" ? "diff.showFileList" : "diff.showFileTree")}
+                  onClick={() => {
+                    onViewModeChange(viewMode === "tree" ? "list" : "tree");
+                  }}
+                >
+                  {viewMode === "tree" ? (
+                    <List className="size-3.5" aria-hidden="true" />
+                  ) : (
+                    <ListTree className="size-3.5" aria-hidden="true" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {t(viewMode === "tree" ? "diff.showFileList" : "diff.showFileTree")}
+              </TooltipContent>
+            </Tooltip>
+            {onDiscard ? (
+              <DropdownMenu>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        type="button"
+                        disabled={gitBusy}
+                        aria-label={
+                          language.startsWith("zh") ? "更多变更操作" : "More change actions"
+                        }
+                      >
+                        <Ellipsis className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {language.startsWith("zh") ? "更多变更操作" : "More change actions"}
+                  </TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>
+                    {language.startsWith("zh")
+                      ? `已选择 ${String(draft.selectedPaths.size)} 个文件`
+                      : `${String(draft.selectedPaths.size)} files selected`}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-danger"
+                    disabled={
+                      gitBusy || draft.selectedPaths.size === 0 || draft.selectedPaths.size > 500
+                    }
+                    onSelect={() => {
+                      setDiscardRequest({
+                        paths: [...draft.selectedPaths],
+                        expectedSnapshot: gitStatus.snapshot,
+                      });
+                    }}
+                  >
+                    <Undo2 className="size-3.5" aria-hidden="true" />
+                    {language.startsWith("zh") ? "丢弃所选变更" : "Discard selected changes"}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+          </>
+        ) : null}
+      </div>
       {hasChanges ? (
         <>
           <div className="max-h-[25%] shrink-0 space-y-2 overflow-y-auto px-3 py-2">
-            <div className="flex items-center gap-1">
-              <p className="min-w-0 flex-1 text-caption font-semibold tabular-nums">
-                {t("commit.selectedFiles", {
-                  selected: draft.selectedPaths.size,
-                  total: totalChanges ?? entries.length,
-                })}
-              </p>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    type="button"
-                    aria-label={t(viewMode === "tree" ? "diff.showFileList" : "diff.showFileTree")}
-                    onClick={() => {
-                      onViewModeChange(viewMode === "tree" ? "list" : "tree");
-                    }}
-                  >
-                    {viewMode === "tree" ? (
-                      <List className="size-3.5" aria-hidden="true" />
-                    ) : (
-                      <ListTree className="size-3.5" aria-hidden="true" />
-                    )}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {t(viewMode === "tree" ? "diff.showFileList" : "diff.showFileTree")}
-                </TooltipContent>
-              </Tooltip>
-              {onDiscard ? (
-                <DropdownMenu>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          type="button"
-                          disabled={gitBusy}
-                          aria-label={
-                            language.startsWith("zh") ? "更多变更操作" : "More change actions"
-                          }
-                        >
-                          <Ellipsis className="size-3.5" aria-hidden="true" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {language.startsWith("zh") ? "更多变更操作" : "More change actions"}
-                    </TooltipContent>
-                  </Tooltip>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>
-                      {language.startsWith("zh")
-                        ? `已选择 ${String(draft.selectedPaths.size)} 个文件`
-                        : `${String(draft.selectedPaths.size)} files selected`}
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      className="text-danger"
-                      disabled={
-                        gitBusy || draft.selectedPaths.size === 0 || draft.selectedPaths.size > 500
-                      }
-                      onSelect={() => {
-                        setDiscardRequest({
-                          paths: [...draft.selectedPaths],
-                          expectedSnapshot: gitStatus.snapshot,
-                        });
-                      }}
-                    >
-                      <Undo2 className="size-3.5" aria-hidden="true" />
-                      {language.startsWith("zh") ? "丢弃所选变更" : "Discard selected changes"}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
-            </div>
             <div className="inspector-git-search flex h-8 items-center gap-1.5 px-2">
               <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <input
@@ -431,6 +449,7 @@ export function GitCommitWorkspace({
                     setDiscardRequest({ paths: [...paths], expectedSnapshot: gitStatus.snapshot });
                   }
                 : undefined,
+              refreshAction,
             )}
           </div>
           {!complete ? (
@@ -468,7 +487,7 @@ export function GitCommitWorkspace({
               canCommit={canCommit}
               isPending={isCommitting}
               disabled={gitBusy}
-              labels={labels}
+              labels={createGitActionLabels((key) => t(key))}
               onCommit={(action) => {
                 void commit(action);
               }}

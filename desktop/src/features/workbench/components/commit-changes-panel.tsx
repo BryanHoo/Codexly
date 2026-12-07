@@ -2,7 +2,7 @@ import type { DiscardProjectChangesRequest } from "@codexly/protocol";
 import type { GitFailureKind } from "@codexly/frontend-core/git-recovery";
 import type { PushProjectCommitsRequest } from "@codexly/protocol";
 import { useMemo } from "react";
-import { GitCommitWorkspace } from "@codexly/ui/core/git-commit-workspace";
+import { GitCommitWorkspace, type GitCommitWorkspaceProps } from "@codexly/ui/core/git-commit-workspace";
 import type { CommitProjectChangesRequest, CommitProjectChangesResponse, PushProjectCommitsResponse, GenerateCommitMessageRequest, ProjectGitStatus } from "@/protocol/index.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import type { AgentFileChange } from "../../diff/file-change.js";
@@ -22,6 +22,7 @@ type CommitChangesPanelProps = Readonly<{
   remoteResult?: PushProjectCommitsResponse | undefined; isInspectingRemote?: boolean;
   onCommit: (request: CommitProjectChangesRequest) => Promise<void>;
   onGenerateMessage: (request: GenerateCommitMessageRequest) => Promise<string>;
+  onRefreshStatus?: GitCommitWorkspaceProps["onRefreshStatus"];
   onOpenFileDiff: (change: AgentFileChange) => void;
   onOpenHistory?: (() => void) | undefined;
   result?: CommitProjectChangesResponse | null; pushResult?: PushProjectCommitsResponse | null;
@@ -38,9 +39,10 @@ export function CommitChangesPanel(props: CommitChangesPanelProps) {
     return [...byPath.values()];
   }, [gitStatus]);
   const scope = JSON.stringify([props.draftScope ?? "repository", gitStatus.branch]);
-  return <GitCommitWorkspace key={scope} {...props} language={i18n.resolvedLanguage ?? i18n.language} draftScope={scope} t={(key, values) => t(key, values ?? {})} viewMode={fileViewMode} onViewModeChange={setFileViewMode} totalChanges={gitStatus.totalChanges} complete={!gitStatus.nextCursor} renderChanges={(selected, onChange, disabled, search, onDiscardPaths) => {
+  return <GitCommitWorkspace key={scope} {...props} language={i18n.resolvedLanguage ?? i18n.language} draftScope={scope} t={(key, values) => t(key, values ?? {})} viewMode={fileViewMode} onViewModeChange={setFileViewMode} totalChanges={gitStatus.totalChanges} complete={!gitStatus.nextCursor} renderChanges={(selected, onChange, disabled, search, onDiscardPaths, primarySectionAction) => {
     const filtered = search ? changes.filter((change) => change.path.toLowerCase().includes(search.toLowerCase())) : changes;
-    if (search && filtered.length === 0) return <p className="p-3 text-caption text-muted-foreground">{t("commit.noMatchingFiles")}</p>;
-    return <CommitChangesTreeSection changes={filtered} onDiscardPath={onDiscardPaths ? path => { onDiscardPaths([path]); } : undefined} discardLabel={i18n.language.startsWith("zh") ? "丢弃变更" : "Discard changes"} statsAvailable={gitStatus.stats !== undefined} label={t("commit.changes")} disabled={disabled} onOpenFileDiff={onOpenFileDiff} onSelectedPathsChange={onChange} selectedPaths={selected} viewMode={fileViewMode} />;
+    return <CommitChangesTreeSection changes={filtered} primarySectionAction={primarySectionAction}
+      emptyMessage={search && filtered.length === 0 ? t("commit.noMatchingFiles") : undefined}
+      onDiscardPath={onDiscardPaths ? path => { onDiscardPaths([path]); } : undefined} discardLabel={i18n.language.startsWith("zh") ? "丢弃变更" : "Discard changes"} statsAvailable={gitStatus.stats !== undefined} label={t("commit.changes")} disabled={disabled} onOpenFileDiff={onOpenFileDiff} onSelectedPathsChange={onChange} selectedPaths={selected} viewMode={fileViewMode} />;
   }} />;
 }

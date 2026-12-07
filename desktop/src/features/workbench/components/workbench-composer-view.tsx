@@ -1,4 +1,5 @@
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
+import { buildAuthorizedTaskAttachmentUrl } from "../../../platform/native-asset-url.js";
 import { TurnGenerationStatus } from "@codexly/ui/agent/turn-generation-status";
 import { ComposerWriteAccessNotice } from "@codexly/ui/core/composer-interaction-boundary";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -353,6 +354,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             attachments={props.attachments}
             aria-busy={props.state === "submitting" || props.state === "reconnecting"}
             className="relative w-full"
+            copiedAttachmentUrl={buildAuthorizedTaskAttachmentUrl}
             data-state={props.state}
             disabled={props.attachmentsDisabled}
             fileAccept={AGENT_FILE_ACCEPT}
@@ -370,6 +372,9 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             maxTextSize={MAX_AGENT_TEXT_BYTES}
             multiple
             onAttachmentsChange={props.onAttachmentsChange}
+            onCopiedAttachmentError={() => {
+              props.onViewError(new Error(t("composer.attachmentReadFailed")));
+            }}
             onError={(error) => {
               props.onViewError(new Error(error.message));
             }}

@@ -4,6 +4,7 @@ import type { AcpConfigOption } from "@codexly/protocol";
 import { ArrowUp, FilePlus2, ImagePlus, LoaderCircle, Plus, Square } from "lucide-react";
 import {
   forwardRef,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -19,6 +20,7 @@ import { useAgentTranslation } from "./locale.js";
 import {
   isPromptInputComposing,
   isPromptInputNewlineShortcut,
+  PromptInputAttachmentsContext,
   usePromptInputAttachments,
 } from "./prompt-input-context.js";
 import type { PromptInputAttachmentKind } from "./prompt-input-context.js";
@@ -395,6 +397,7 @@ export function PromptInputSubmit({
   ...props
 }: PromptInputSubmitProps) {
   const pending = status === "reconnecting" || status === "submitting";
+  const attachments = useContext(PromptInputAttachmentsContext);
 
   return (
     <InputGroupButton
@@ -403,6 +406,9 @@ export function PromptInputSubmit({
       type={type}
       variant="inverse"
       {...props}
+      disabled={
+        props.disabled === true || (type === "submit" && attachments?.restoringAttachments === true)
+      }
     >
       <span className="agent-submit-icon" key={status}>
         {children ??

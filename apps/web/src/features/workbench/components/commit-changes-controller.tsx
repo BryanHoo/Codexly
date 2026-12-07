@@ -28,6 +28,7 @@ import { notifyActionSuccess } from "../../notifications/action-notifications.js
 import {
   projectCommitChangesMutationOptions,
   projectCommitMessageMutationOptions,
+  projectGitStatusQueryOptions,
 } from "../../projects/project-queries.js";
 import { CommitChangesPanel } from "./commit-changes-panel.js";
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -223,6 +224,12 @@ export function CommitChangesController({
         const response = await messageMutation.mutateAsync(request);
         return response.message;
       }}
+      onRefreshStatus={() =>
+        queryClient.fetchQuery({
+          ...projectGitStatusQueryOptions(projectId, rootPath, client),
+          staleTime: 0,
+        })
+      }
       onOpenFileDiff={onOpenFileDiff}
       result={result}
     />

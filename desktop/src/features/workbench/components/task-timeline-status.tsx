@@ -275,6 +275,7 @@ export function TurnProcessingTime({
 
 export function MessageMetadata({
   editAction,
+  getCopyText,
   lastTurnId,
   lastItemId,
   modeLabel,
@@ -282,6 +283,7 @@ export function MessageMetadata({
   text,
 }: Readonly<{
   editAction?: ReactNode;
+  getCopyText?: () => string;
   lastTurnId?: string;
   lastItemId?: string;
   modeLabel?: string;
@@ -295,8 +297,8 @@ export function MessageMetadata({
   const copyMessage = () =>
     messageActionLockRef.current.run(async () => {
       try {
-        // 仅在点击时复制原始 Markdown，不进行格式转换或增加渲染成本。
-        await copyText(text);
+        // 仅在点击时生成剪贴板内容，避免渲染历史消息时序列化附件。
+        await copyText(getCopyText?.() ?? text);
         notifyActionSuccess();
         return true;
       } catch (error) {

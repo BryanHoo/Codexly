@@ -2,7 +2,10 @@ import type { DiscardProjectChangesRequest } from "@codexly/protocol";
 import type { GitFailureKind } from "@codexly/frontend-core/git-recovery";
 import type { PushProjectCommitsRequest } from "@codexly/protocol";
 import { useMemo } from "react";
-import { GitCommitWorkspace } from "@codexly/ui/core/git-commit-workspace";
+import {
+  GitCommitWorkspace,
+  type GitCommitWorkspaceProps,
+} from "@codexly/ui/core/git-commit-workspace";
 import type {
   CommitProjectChangesRequest,
   CommitProjectChangesResponse,
@@ -35,6 +38,7 @@ type CommitChangesPanelProps = Readonly<{
   isInspectingRemote?: boolean;
   onCommit: (request: CommitProjectChangesRequest) => Promise<void>;
   onGenerateMessage: (request: GenerateCommitMessageRequest) => Promise<string>;
+  onRefreshStatus?: GitCommitWorkspaceProps["onRefreshStatus"];
   onOpenFileDiff: (change: AgentFileChange) => void;
   onOpenHistory?: (() => void) | undefined;
   result?: CommitProjectChangesResponse | null;
@@ -62,14 +66,17 @@ export function CommitChangesPanel(props: CommitChangesPanelProps) {
       t={(key, values) => t(key, values ?? {})}
       viewMode={fileViewMode}
       onViewModeChange={setFileViewMode}
-      renderChanges={(selected, onChange, disabled, search, onDiscardPaths) => {
+      renderChanges={(
+        selected,
+        onChange,
+        disabled,
+        search,
+        onDiscardPaths,
+        primarySectionAction,
+      ) => {
         const filtered = search
           ? changes.filter((change) => change.path.toLowerCase().includes(search.toLowerCase()))
           : changes;
-        if (search && filtered.length === 0)
-          return (
-            <p className="p-3 text-caption text-muted-foreground">{t("commit.noMatchingFiles")}</p>
-          );
         return (
           <div
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
@@ -77,6 +84,10 @@ export function CommitChangesPanel(props: CommitChangesPanelProps) {
           >
             <CommitChangesTreeSection
               changes={filtered}
+              primarySectionAction={primarySectionAction}
+              emptyMessage={
+                search && filtered.length === 0 ? t("commit.noMatchingFiles") : undefined
+              }
               onDiscardPath={
                 onDiscardPaths
                   ? (path) => {

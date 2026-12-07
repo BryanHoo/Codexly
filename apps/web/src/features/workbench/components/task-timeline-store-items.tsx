@@ -1,4 +1,5 @@
 import { isHiddenFromRootTimeline } from "@codexly/frontend-core/acp-subagent-presentation";
+import { encodeMessageClipboard } from "@codexly/frontend-core/message-clipboard";
 import { MessageEditAction } from "@codexly/ui/core/message-edit";
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import { useStore } from "zustand";
@@ -58,7 +59,7 @@ export function useTaskItem(itemStore: TaskItemStore): AgentItem {
 }
 
 export function getUserMessageCopyText(item: Extract<AgentItem, { type: "message" }>): string {
-  // 附件只用于消息展示，复制时仅保留可编辑的 Skill 引用与用户正文。
+  // Skill 引用作为正文一起粘贴，由目标任务按可用技能重新识别。
   return [...(item.skills ?? []).map((skill) => `$${skill.name}`), item.text]
     .filter((part) => part.length > 0)
     .join("\n");
@@ -196,6 +197,14 @@ export function StoredUserMessageValue({
               label={i18n.t("timeline.editMessage", { ns: "conversation" })}
             />
           ) : null
+        }
+        getCopyText={() =>
+          encodeMessageClipboard({
+            projectId,
+            taskId,
+            text: copiedText,
+            attachments: item.type === "message" ? (item.attachments ?? []) : [],
+          })
         }
         text={copiedText}
       />

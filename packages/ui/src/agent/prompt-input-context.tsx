@@ -53,6 +53,7 @@ export type PromptInputAttachmentsContextValue = Readonly<{
   files: readonly PromptInputAttachment[];
   openFilePicker: (kind: PromptInputAttachmentKind) => void;
   remove: (id: string) => void;
+  restoringAttachments: boolean;
 }>;
 
 export const PromptInputAttachmentsContext = createContext<

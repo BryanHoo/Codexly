@@ -1,4 +1,8 @@
 import { useStableCallback } from "../core/use-stable-callback.js";
+import {
+  decodeMessageClipboard,
+  readCopiedAttachments,
+} from "@codexly/frontend-core/message-clipboard";
 import { useRevealSplitComposer } from "../core/split-composer.js";
 import { usePromptInputDrop, type NativeAttachmentDrop } from "./prompt-input-drop.js";
 import { InputGroup } from "../core/input-group.js";
@@ -16,6 +20,7 @@ import { useAgentTranslation } from "./locale.js";
 
 import {
   PromptInputAttachmentsContext,
+  type BrowserPromptInputAttachment,
   type PromptInputAttachment,
   type PromptInputAttachmentKind,
   type PromptInputAttachmentsContextValue,
@@ -30,6 +35,8 @@ type PromptInputProps = Omit<FormHTMLAttributes<HTMLFormElement>, "onError" | "o
   globalDrop?: boolean;
   nativeDrop?: NativeAttachmentDrop | undefined;
   onDropError?: (error: Error) => void;
+  copiedAttachmentUrl?: (projectId: string, taskId: string, attachmentId: string) => string;
+  onCopiedAttachmentError?: () => void;
   imageAccept?: string;
   maxFileTotalSize?: number;
   maxFileSize?: number;
@@ -90,12 +97,14 @@ export function PromptInput({
   attachments,
   children,
   className = "",
+  copiedAttachmentUrl,
   disabled = false,
   fileAccept,
   globalDrop = false,
   imageAccept,
   nativeDrop,
   onDropError,
+  onCopiedAttachmentError,
   largePasteCharacterThreshold = Number.POSITIVE_INFINITY,
   maxFileTotalSize = Number.POSITIVE_INFINITY,
   maxFileSize = Number.POSITIVE_INFINITY,
@@ -117,6 +126,8 @@ export function PromptInput({
   const formRef = useRef<HTMLFormElement>(null);
   const reveal = useRevealSplitComposer();
   const [internalFiles, setInternalFiles] = useState<PromptInputAttachment[]>([]);
+  const [restoringAttachments, setRestoringAttachments] = useState(false);
+  const attachmentRestoreRef = useRef<AbortController | null>(null);
   const files = attachments ?? internalFiles;
   const filesRef = useRef(files);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -139,8 +150,9 @@ export function PromptInput({
   };
 
   const addFiles = (
-    incoming: readonly (File | PromptInputAttachment)[],
-    allowGeneratedText = false,
+    incoming: readonly (
+      File | PromptInputAttachment | Pick<BrowserPromptInputAttachment, "file" | "kind">
+    )[],
   ) => {
     updateFiles((current) => {
       if (disabled) {
@@ -159,15 +171,19 @@ export function PromptInput({
 
       // 逐个校验后再占用容量，避免一个非法文件挤掉后续合法文件。
       for (const candidate of incoming) {
-        const native = "source" in candidate ? candidate : undefined;
-        if (native !== undefined && current.some((item) => item.id === native.id)) continue;
-        const file =
-          native === undefined
-            ? (candidate as File)
-            : { name: native.name, type: native.mediaType, size: native.size };
-        const kind =
-          native?.kind ??
-          (allowGeneratedText ? "text" : acceptsFile(file, imageAccept) ? "image" : "file");
+        const entry =
+          candidate instanceof File
+            ? {
+                file: candidate,
+                kind: acceptsFile(candidate, imageAccept) ? ("image" as const) : ("file" as const),
+              }
+            : candidate;
+        const imported = "source" in entry;
+        if (imported && current.some((item) => item.id === entry.id)) continue;
+        const file = imported
+          ? { name: entry.name, type: entry.mediaType, size: entry.size }
+          : entry.file;
+        const { kind } = entry;
         /* 原生导入与浏览器文件共用同一容量和类型校验。 */
         const acceptedByType =
           kind === "text" ||
@@ -215,17 +231,19 @@ export function PromptInput({
           continue;
         }
         accepted.push(
-          native ?? {
-            ...(kind === "image" ? { detail: "auto" as const } : {}),
-            file: candidate as File,
-            id: createUuid(),
-            kind,
-            mediaType: file.type,
-            name: file.name,
-            previewUrl: URL.createObjectURL(candidate as File),
-            size: file.size,
-            source: "browser",
-          },
+          imported
+            ? entry
+            : {
+                ...(kind === "image" ? { detail: "auto" as const } : {}),
+                file: entry.file,
+                id: createUuid(),
+                kind,
+                mediaType: file.type,
+                name: file.name,
+                previewUrl: URL.createObjectURL(entry.file),
+                size: file.size,
+                source: "browser",
+              },
         );
         if (kind === "image") {
           imageCount += 1;
@@ -240,6 +258,15 @@ export function PromptInput({
       return [...current, ...accepted];
     });
   };
+
+  const addRestoredFiles = useStableCallback(addFiles);
+  useLayoutEffect(() => {
+    setRestoringAttachments(false);
+    return () => {
+      attachmentRestoreRef.current?.abort();
+      attachmentRestoreRef.current = null;
+    };
+  }, [disabled, resetKey]);
 
   const clear = useStableCallback(() => {
     updateFiles((current) => {
@@ -306,8 +333,9 @@ export function PromptInput({
       files,
       openFilePicker,
       remove,
+      restoringAttachments,
     }),
-    [clear, disabled, files, openFilePicker, remove],
+    [clear, disabled, files, openFilePicker, remove, restoringAttachments],
   );
 
   const handleFileSelection = (input: HTMLInputElement) => {
@@ -324,6 +352,7 @@ export function PromptInput({
       <form
         {...props}
         ref={formRef}
+        aria-busy={restoringAttachments || props["aria-busy"]}
         className={`overflow-visible rounded-surface border border-separator bg-raised shadow-floating transition-[border-color,box-shadow] duration-200 ease-(--ui-ease-out) motion-reduce:transition-none hover:border-separator-strong data-[drag-active=true]:border-brand focus-within:border-brand focus-within:shadow-focus ${className}`}
         data-prompt-input=""
         onPasteCapture={(event) => {
@@ -331,15 +360,53 @@ export function PromptInput({
           if (disabled || event.defaultPrevented || event.clipboardData.files.length > 0) {
             return;
           }
+          const text = event.clipboardData.getData("text/plain");
+          if (copiedAttachmentUrl !== undefined && event.target instanceof HTMLTextAreaElement) {
+            const message = decodeMessageClipboard(text);
+            if (message !== undefined) {
+              event.preventDefault();
+              if (
+                attachmentRestoreRef.current !== null ||
+                event.target.disabled ||
+                event.target.readOnly
+              )
+                return;
+              const controller = new AbortController();
+              attachmentRestoreRef.current = controller;
+              setRestoringAttachments(true);
+              // 先把原文插入光标处。附件读取期间锁住提交，换任务时取消读取和迟到回填。
+              const input = event.target;
+              if (message.text !== "") {
+                input.setRangeText(message.text, input.selectionStart, input.selectionEnd, "end");
+                input.dispatchEvent(
+                  new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }),
+                );
+              }
+              void readCopiedAttachments(message, copiedAttachmentUrl, controller.signal)
+                .then((files) => {
+                  if (!controller.signal.aborted) addRestoredFiles(files);
+                })
+                .catch(() => {
+                  if (!controller.signal.aborted) onCopiedAttachmentError?.();
+                })
+                .finally(() => {
+                  if (attachmentRestoreRef.current === controller) {
+                    attachmentRestoreRef.current = null;
+                    setRestoringAttachments(false);
+                  }
+                });
+              return;
+            }
+          }
           const pastedTextFile = createPastedTextFile(
-            event.clipboardData.getData("text/plain"),
+            text,
             largePasteCharacterThreshold,
             pastedTextFileName,
           );
           if (pastedTextFile !== undefined) {
             // capture 阶段先阻止编辑器写入全文，再交给统一附件约束处理。
             event.preventDefault();
-            addFiles([pastedTextFile], true);
+            addFiles([{ file: pastedTextFile, kind: "text" }]);
           }
         }}
         onPaste={(event) => {
@@ -356,6 +423,7 @@ export function PromptInput({
         }}
         onSubmit={(event) => {
           event.preventDefault();
+          if (attachmentRestoreRef.current !== null) return;
           const formData = new FormData(event.currentTarget);
           const value = formData.get("message");
           onSubmit?.({ files, text: typeof value === "string" ? value : "" }, event);

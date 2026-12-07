@@ -1,7 +1,8 @@
 import { expect, parseRequestRecord, projectGitStatus, test } from "./fixtures/app-shell.js";
 
 test("reviews selected files, preserves AI drafts and recovers a failed push", async ({ page }) => {
-  const snapshot = "c".repeat(64);
+  const initialSnapshot = "c".repeat(64);
+  const snapshot = "b".repeat(64);
   const generatedMessage = "feat(git): 生成选中文件提交\n\n- 添加提交正文";
   const additionalChanges = Array.from({ length: 16 }, (_, index) => ({
     diff: `+export const generated${String(index + 1)} = true;`,
@@ -10,13 +11,13 @@ test("reviews selected files, preserves AI drafts and recovers a failed push", a
   }));
   let status = {
     ...projectGitStatus,
-    snapshot,
+    snapshot: initialSnapshot,
     unstaged: [...projectGitStatus.unstaged, ...additionalChanges],
   };
   let head = "f".repeat(40);
   let pushed = false;
   const remoteRequests: Record<string, unknown>[] = [];
-  let messageRequest: Record<string, unknown> | undefined;
+  const messageRequests: Record<string, unknown>[] = [];
   let commitRequest: Record<string, unknown> | undefined;
   let commitIdempotencyKey: string | undefined;
   const remoteState = () => ({
@@ -35,7 +36,21 @@ test("reviews selected files, preserves AI drafts and recovers a failed push", a
     await route.fulfill({ contentType: "application/json", json: status });
   });
   await page.route("**/v1/projects/codexly/git/commit-message?*", async (route) => {
-    messageRequest = parseRequestRecord(route.request().postData());
+    const request = parseRequestRecord(route.request().postData());
+    messageRequests.push(request);
+    if (request["expectedSnapshot"] === initialSnapshot) {
+      // 面板打开后选中的文件再次编辑，Git 状态码和所选路径仍然相同。
+      status = { ...status, snapshot };
+      await route.fulfill({
+        status: 409,
+        json: {
+          code: "GIT_STATUS_CHANGED",
+          message: "Git changes changed before the request completed",
+          retryable: false,
+        },
+      });
+      return;
+    }
     await route.fulfill({
       contentType: "application/json",
       json: { message: generatedMessage, snapshot },
@@ -111,6 +126,34 @@ test("reviews selected files, preserves AI drafts and recovers a failed push", a
   await expect(all).toBeChecked();
   await all.uncheck();
   await tree.getByRole("checkbox", { name: "变更: package.json", exact: true }).check();
+  await message.fill("保留当前提交草稿");
+  await generate.click();
+  await expect(
+    page.locator('[data-slot="toast-title"]').getByText("Git 变更已更新，请刷新后重新生成"),
+  ).toBeVisible();
+  await expect(message).toHaveValue("保留当前提交草稿");
+  expect(messageRequests).toEqual([{ expectedSnapshot: initialSnapshot, paths: ["package.json"] }]);
+  await panel.getByRole("button", { name: "查看详情", exact: true }).click();
+  const generationError = page.locator('[data-slot="dialog-content"]').filter({
+    has: page.getByRole("heading", { name: "Git 变更已更新，请刷新后重新生成" }),
+  });
+  await expect(generationError).toContainText("点击「刷新变更」");
+  await expect(generationError).toContainText("Git changes changed before the request completed");
+  await generationError.locator('[data-slot="dialog-close"]').click();
+  const changesRow = tree.getByRole("treeitem").filter({
+    has: page.getByRole("checkbox", { name: "变更", exact: true }),
+  });
+  const refresh = changesRow.getByRole("button", { name: "刷新变更", exact: true });
+  await expect(refresh).toBeVisible();
+  await expect(refresh).toHaveText("");
+  await refresh.hover();
+  await expect(page.getByRole("tooltip", { name: "刷新变更" })).toBeVisible();
+  await refresh.click();
+  await expect(refresh).toBeEnabled();
+  await expect(
+    tree.getByRole("checkbox", { name: "变更: package.json", exact: true }),
+  ).toBeChecked();
+  await expect(message).toHaveValue("保留当前提交草稿");
   await generate.click();
   await expect(message).toHaveValue("feat(git): 生成选中文件提交\n\n- 添加提交正文");
   await expect(panel.getByRole("textbox", { name: "详细描述", exact: true })).toHaveCount(0);
@@ -148,7 +191,11 @@ test("reviews selected files, preserves AI drafts and recovers a failed push", a
   // 弹窗同时提供页脚和右上角关闭按钮，明确使用公共 Dialog 的标准关闭入口。
   await failureDetails.locator('[data-slot="dialog-close"]').click();
   await expect(message).toHaveValue("");
-  expect(messageRequest).toEqual({ expectedSnapshot: snapshot, paths: ["package.json"] });
+  expect(messageRequests).toEqual([
+    { expectedSnapshot: initialSnapshot, paths: ["package.json"] },
+    { expectedSnapshot: snapshot, paths: ["package.json"] },
+    { expectedSnapshot: snapshot, paths: ["package.json"] },
+  ]);
   expect(commitRequest).toEqual({
     action: "commit_and_push",
     expectedSnapshot: snapshot,

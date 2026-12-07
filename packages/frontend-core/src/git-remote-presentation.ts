@@ -40,14 +40,20 @@ export function deriveGitRemotePresentation(input: Input): Presentation {
     input.actionError || input.pushError
       ? classifyGitFailure(input.actionError ?? input.pushError)
       : (input.savedFailureKind ?? "unknown");
+  const generationConflict = failedOperation === "generate" && kind === "state_changed";
   const failure: GitRemoteFailure | null =
     failed || input.actionError
       ? {
           kind,
           remote: !local,
-          titleKey: local ? `commit.${failedOperation}Failed` : `commit.failure_${kind}`,
-          helpKey:
-            local && kind === "unknown"
+          titleKey: generationConflict
+            ? "commit.generateSnapshotChanged"
+            : local
+              ? `commit.${failedOperation}Failed`
+              : `commit.failure_${kind}`,
+          helpKey: generationConflict
+            ? "commit.generateSnapshotChangedHelp"
+            : local && kind === "unknown"
               ? `commit.${failedOperation}FailedHelp`
               : `commit.fix_${kind}`,
         }
@@ -70,7 +76,7 @@ export function deriveGitRemotePresentation(input: Input): Presentation {
       primary: primary("inspect", "commit.refreshGitStatus"),
       summaryKey: "commit.mergePending",
       hintKey: "commit.mergeExternalHelp",
-      failure: null,
+      failure: local ? failure : null,
     };
   if (!input.branch) return result(null, "commit.push", "commit.detachedHead");
   if (remote?.remotes.length === 0)

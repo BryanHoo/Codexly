@@ -164,7 +164,7 @@ describe("task timeline process", () => {
     expect(markup).not.toContain("SKILL.md");
   });
 
-  it("excludes image and file attachments when copying a user message", () => {
+  it("preserves the text and skill references in a user message with attachments", () => {
     const copiedText = getUserMessageCopyText({
       attachments: [
         {

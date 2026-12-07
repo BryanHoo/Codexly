@@ -151,10 +151,16 @@
 
 - Web 完整发送回归：`tests/e2e/app-shell-message-edit.spec.ts` 在 Chromium / Firefox / WebKit 验证宽窄屏点击、真实提交请求、新条目追加及旧消息和回复保留。
 
+## 跨任务复制用户消息
+
+- 含附件的用户消息将正文和来源任务附件引用写入系统剪贴板。目标任务输入框粘贴时按来源权限读取文件并走正常附件校验。读取期间暂停提交，切换任务时取消读取。复制纯文本消息沿用原有剪贴板格式。
+- Web 回归覆盖正文、图片和文件正文，桌面浏览器回归覆盖原生复制桥接和仅含附件的消息。[Web 剪贴板测试](../../../../tests/e2e/app-shell-clipboard.spec.ts) [桌面剪贴板测试](../../../../desktop/tests/browser/message-clipboard.browser.test.tsx)
+
 ## Git 提交草稿清理
 
 - Web 与桌面共用 `use-git-commit-draft.tsx` 和 `git-commit-workspace.tsx`。本地提交成功后同步清空内存引用与持久草稿中的提交信息、生成撤销内容及本次文件选择，再更新 React 状态；不能仅依赖下一次渲染或 250ms 防抖保存。
 - 提交响应晚于面板卸载时仍必须清理原仓库、工作树和分支的草稿，避免重新打开恢复已提交信息。请求失败保留草稿；普通关闭、刷新与重新打开继续保留未提交信息。
+- AI 生成遇到 Git 快照过期时，提示用户刷新变更并复核勾选范围后重新生成。刷新图标位于「变更」分组的文件数左侧，提示为「刷新变更」，空工作树也提供入口。详情保留原始错误，刷新读取当前工作树并保留现有提交信息。[Web 提交流程回归](../../../../tests/e2e/app-shell-commit-mutation.spec.ts)
 - 回归入口：`desktop/src/features/workbench/components/commit-draft-cleanup.browser.test.tsx` 驱动两端真实面板，在 Chromium / WebKit 覆盖面板存活、等待中关闭及请求失败；`commit-selection.browser.test.tsx` 保护普通关闭恢复与刷新选择。
 
 ## 中断结果正文恢复

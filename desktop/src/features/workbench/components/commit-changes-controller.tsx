@@ -16,6 +16,7 @@ import { recordInternalWarning } from "../../notifications/internal-diagnostics.
 import {
   projectCommitChangesMutationOptions,
   projectCommitMessageMutationOptions,
+  projectGitStatusQueryOptions,
 } from "../../projects/project-queries.js";
 import { CommitChangesPanel } from "./commit-changes-panel.js";
 import { useCommitStatusPages } from "../hooks/use-commit-status-pages.js";
@@ -173,6 +174,9 @@ export function CommitChangesController({
         const response = await messageMutation.mutateAsync(request);
         return response.message;
       }}
+      onRefreshStatus={() =>
+        queryClient.fetchQuery({ ...projectGitStatusQueryOptions(projectId, rootPath, client), staleTime: 0 })
+      }
       isDiffLoading={loadingDiff}
       isLoadingMore={pages.loading}
       onLoadMore={() => { void pages.loadMore(); }}

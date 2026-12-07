@@ -308,6 +308,7 @@ export function TurnProcessingTime({
 
 export function MessageMetadata({
   editAction,
+  getCopyText,
   lastTurnId,
   lastItemId,
   modeLabel,
@@ -315,6 +316,7 @@ export function MessageMetadata({
   text,
 }: Readonly<{
   editAction?: ReactNode;
+  getCopyText?: () => string;
   lastTurnId?: string;
   lastItemId?: string;
   modeLabel?: string;
@@ -329,7 +331,7 @@ export function MessageMetadata({
     messageActionLockRef.current.run(async () => {
       try {
         // 只在明确点击时访问 Clipboard，避免渲染阶段触发浏览器权限请求。
-        await writeClipboardText(text);
+        await writeClipboardText(getCopyText?.() ?? text);
         notifyActionSuccess();
         return true;
       } catch (error) {
