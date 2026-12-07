@@ -67,6 +67,15 @@ export function acpCatalogErrorMessage(error: unknown, zh: boolean, fallback: st
 }
 
 export function acpCatalogDiagnosticMessage(detail: string, zh: boolean): string {
+  const fileError = /（(EPERM|EACCES|EBUSY)）(?:；|$)/u.exec(detail)?.[1];
+  if (fileError === "EBUSY")
+    return zh
+      ? `${detail}。请关闭运行 CodeAgent 的设备上可能占用这些文件的程序，然后重试。`
+      : "Another process is using files needed by the Agent (EBUSY). Close programs that may be using those files on the computer running CodeAgent, then retry.";
+  if (fileError)
+    return zh
+      ? `${detail}。请在运行 CodeAgent 的设备上关闭可能占用安装文件的程序，检查安全软件的拦截记录，并确认运行 CodeAgent 的账号有权写入 Agent 安装目录，然后重试。`
+      : `The system blocked access to files needed by the Agent (${fileError}). Close programs that may be using those files, review your security software's block history, and check that the account running CodeAgent can write to the Agent install folder. Then retry.`;
   switch (detail) {
     case ACP_NODE_NOT_FOUND:
       return zh

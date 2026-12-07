@@ -17,6 +17,20 @@ it.each([
   ],
   [false, "en", "ACP_AGENT_INSTALL_FAILED", "ACP_NPM_NOT_FOUND", "npm is missing"],
   [
+    false,
+    "zh-CN",
+    "ACP_REQUEST_FAILED",
+    "ACP_AGENT_INSTALL_FAILED:写入 Agent 安装目录失败：操作被系统拒绝（EPERM）",
+    "检查安全软件的拦截记录",
+  ],
+  [
+    false,
+    "en",
+    "ACP_AGENT_INSTALL_FAILED",
+    "创建 Agent 安装目录失败：权限不足（EACCES）",
+    "check that the account running CodeAgent can write to the Agent install folder",
+  ],
+  [
     true,
     "zh-CN",
     "ACP_AGENT_INSTALL_FAILED",

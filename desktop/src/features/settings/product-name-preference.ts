@@ -2,6 +2,6 @@ import { createProductNamePreference } from "@codexly/frontend-core/product-name
 import { appPreferenceStorage, persistAppPreference } from "../../platform/tauri/app-storage.js";
 
 export const productNamePreference = createProductNamePreference(
-  { getItem: appPreferenceStorage.getItem, setItem: persistAppPreference },
+  { getItem: (key) => appPreferenceStorage.getItem(key), setItem: persistAppPreference },
   "codeagent:product-name:v1",
 );

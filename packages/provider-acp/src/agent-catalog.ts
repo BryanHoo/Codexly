@@ -335,13 +335,13 @@ export class AcpAgentCatalog {
             // 每次安装使用新目录；更新失败或记录尚未发布时，旧路径仍然可用。
             const revision = `revision-${randomUUID()}`;
             const directory = join(this.#records.runtime(engine), revision);
-            staged = directory;
             const command = await this.#dependencies.install(
               release,
               directory,
               this.#controller.signal,
               report,
             );
+            staged = directory;
             const executable = command.args[0];
             if (
               engine === "codex" &&
@@ -371,7 +371,7 @@ export class AcpAgentCatalog {
             };
           },
           async () => {
-            if (staged) await rm(staged, { recursive: true, force: true });
+            if (staged) await rm(staged, { recursive: true, force: true, maxRetries: 3 });
           },
         );
       },
