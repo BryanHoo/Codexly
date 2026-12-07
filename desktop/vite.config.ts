@@ -82,5 +82,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Windows 的冷启动模块转换也计入首个用例耗时。
+    ...(process.platform === "win32" ? { maxWorkers: 2, testTimeout: 15_000 } : {}),
   },
 });

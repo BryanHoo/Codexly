@@ -41,6 +41,7 @@ import type { ProjectDraftItem } from "../project-draft-context.js";
 import { getProjectDraftSummary } from "../project-draft-summary.js";
 import type { TaskBoardTask } from "../task-board-state.js";
 import { formatTaskBoardElapsed } from "../task-board-time.js";
+import "../../../shared/styles/task-board.css";
 
 type TaskBoardProps = Readonly<{
   completed: readonly AgentTask[];

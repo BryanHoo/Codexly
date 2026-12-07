@@ -39,10 +39,25 @@ function copyWithSelection(text: string): void {
   }
 }
 
+function isWindowsWebKit(browser: { platform?: string; userAgent?: string } | undefined): boolean {
+  const userAgent = browser?.userAgent ?? "";
+  return (
+    browser?.platform === "Win32" &&
+    /\bVersion\/[\d.]+ Safari\//u.test(userAgent) &&
+    !/\b(?:Chrome|Chromium)\//u.test(userAgent)
+  );
+}
+
 export async function writeClipboardText(text: string): Promise<void> {
   // DOM 类型将这些接口声明为必填，但非安全上下文或受限 WebView 实际可能不提供。
   const browserNavigator = globalThis.navigator as
-    { clipboard?: Partial<Pick<Clipboard, "writeText">> } | undefined;
+    | { clipboard?: Partial<Pick<Clipboard, "writeText">>; platform?: string; userAgent?: string }
+    | undefined;
+  // Windows WebKit 可能报告写入成功，但系统粘贴仍读到上一条内容。
+  if (isWindowsWebKit(browserNavigator)) {
+    copyWithSelection(text);
+    return;
+  }
   const clipboard = browserNavigator?.clipboard;
   if (typeof clipboard?.writeText === "function") {
     try {
@@ -62,17 +77,9 @@ export async function writeClipboardText(text: string): Promise<void> {
 }
 
 export async function writeDeferredClipboardText(text: Promise<string>): Promise<void> {
-  const { clipboard, platform, userAgent } = navigator as {
-    clipboard?: Clipboard;
-    platform: string;
-    userAgent: string;
-  };
+  const { clipboard } = navigator as { clipboard?: Clipboard };
   // shortcut: Windows WebKit 27.2 异步写入可能静默失败，升级后确认实际可读回再移除兼容分支。
-  if (
-    platform === "Win32" &&
-    /\bVersion\/[\d.]+ Safari\//u.test(userAgent) &&
-    !/\b(?:Chrome|Chromium)\//u.test(userAgent)
-  ) {
+  if (isWindowsWebKit(navigator)) {
     copyWithSelection(await text);
     return;
   }
