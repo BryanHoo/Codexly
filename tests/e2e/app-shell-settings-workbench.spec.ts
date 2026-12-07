@@ -261,7 +261,7 @@ test("opens message images in a preview dialog @cross-browser", async ({ context
 for (const width of [390, 1280]) {
   test.describe(`project sidebar at ${String(width)}px`, () => {
     test.use({ hasTouch: width === 390, viewport: { width, height: 844 } });
-    test("collapses the project to five tasks while more pages are available @cross-browser", async ({
+    test("keeps pagination on the left and collapse on the right @cross-browser", async ({
       page,
     }) => {
       await page.routeWebSocket("**/v1/projects/codexly/events?*", () => undefined);
@@ -287,6 +287,7 @@ for (const width of [390, 1280]) {
       const group = page.getByRole("button", { name: "切换项目 Codexly" }).locator("xpath=../..");
       const tasks = group.getByRole("link");
       const showMore = group.getByRole("button", { name: "显示更多", exact: true });
+      const exhausted = group.getByRole("button", { name: "没有更多", exact: true });
       const collapse = group.getByRole("button", { name: "收起", exact: true });
       const actions = collapse.or(showMore).first().locator("..");
       const activateAt = async (fraction: number) => {
@@ -299,23 +300,25 @@ for (const width of [390, 1280]) {
       };
 
       await expect(tasks).toHaveCount(5);
-      await activateAt(0.9);
+      await activateAt(0.48);
       await expect(tasks).toHaveCount(7);
       await expect(showMore).toBeEnabled();
       // 新版 Chromium 将 Flex 对齐方向序列化为 flow-start / flow-end。
-      await expect(collapse).toHaveCSS("justify-content", /^(?:flex-|flow-)?start$/u);
-      await expect(showMore).toHaveCSS("justify-content", /^(?:flex-|flow-)?end$/u);
+      await expect(showMore).toHaveCSS("justify-content", /^(?:flex-|flow-)?start$/u);
+      await expect(collapse).toHaveCSS("justify-content", /^(?:flex-|flow-)?end$/u);
       await expect(collapse).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(collapse).toHaveCSS("height", "24px");
       await expect(showMore).toHaveCSS("height", "24px");
       await expect(collapse).not.toBeFocused();
+      await activateAt(0.48);
+      await expect(tasks).toHaveCount(8);
+      await expect(exhausted).toBeDisabled();
+      await activateAt(0.48);
+      await expect(tasks).toHaveCount(8);
       if (width === 390) {
-        await activateAt(0.48);
+        await activateAt(0.52);
         await expect(showMore).not.toBeFocused();
       } else {
-        await activateAt(0.52);
-        await expect(tasks).toHaveCount(8);
-        await expect(showMore).toHaveCount(0);
         // 先用 Tab 进入键盘导航模式，再定位按钮，兼容浏览器各自的默认 Tab 顺序。
         await page.keyboard.press("Tab");
         await collapse.focus();
@@ -328,14 +331,11 @@ for (const width of [390, 1280]) {
       }
       await expect(tasks).toHaveCount(5);
       await expect(showMore).toBeInViewport();
-      if (width === 1280) {
-        await activateAt(0.9);
-        await expect(tasks).toHaveCount(8);
-        await expect(showMore).toHaveCount(0);
-        // 最后一页只剩「收起」，点右侧空白也能收起。
-        await activateAt(0.9);
-        await expect(tasks).toHaveCount(5);
-      }
+      await activateAt(0.48);
+      await expect(tasks).toHaveCount(8);
+      await expect(exhausted).toBeDisabled();
+      await activateAt(0.9);
+      await expect(tasks).toHaveCount(5);
     });
   });
 }

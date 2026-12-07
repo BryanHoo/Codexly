@@ -1,6 +1,9 @@
 import { archivedTasksChinese } from "@codexly/frontend-core/archived-task-labels";
 import { sidebarFooterChinese } from "@codexly/frontend-core/sidebar-footer-labels";
-import { sidebarTimelineChinese } from "@codexly/frontend-core/sidebar-task-view";
+import {
+  sidebarPaginationChinese,
+  sidebarTimelineChinese,
+} from "@codexly/frontend-core/sidebar-task-view";
 import { composerLabelsChinese } from "@codexly/frontend-core/composer-labels";
 import { engineChinese } from "@codexly/frontend-core/engine-labels";
 import { gitCommit } from "./git-commit.js";
@@ -404,7 +407,6 @@ export const workbench = {
     archived: "已归档",
     close: "关闭项目侧栏",
     closeSearch: "关闭任务搜索",
-    collapse: "收起",
     connection: {
       connecting: "正在连接",
       offline: "离线",
@@ -427,9 +429,7 @@ export const workbench = {
     errorProjectOrder: "无法保存项目排序",
     errorRenameTask: "无法重命名任务",
     errorSearchTasks: "无法搜索任务",
-    expand: "显示更多",
-    expandLoading: "正在加载更多",
-    expandRetry: "重试加载更多",
+    ...sidebarPaginationChinese,
     newTask: "新建任务",
     landmark: "项目侧栏",
     noMatchingTasks: "未找到匹配任务",

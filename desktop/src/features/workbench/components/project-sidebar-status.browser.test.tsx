@@ -1,4 +1,4 @@
-import type { ComponentProps, ComponentType } from "react";
+import { useState, type ComponentProps, type ComponentType } from "react";
 import type { AgentTask } from "@codexly/protocol";
 import { page, userEvent } from "vitest/browser";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,8 +48,12 @@ const taskActivity = recordNativeTaskActivity(new Map(), {
   requiresApproval: false,
 });
 
-function view(expanded = false, tasks: readonly AgentTask[] = []) {
-  const props: ComponentProps<typeof ProjectSidebarTaskList> = {
+type TaskListProps = ComponentProps<typeof ProjectSidebarTaskList>;
+
+function view(expanded = false, tasks: readonly AgentTask[] = [],
+  pagination?: Pick<TaskListProps, "expandedTaskProjects" | "setExpandedTaskProjects">,
+) {
+  const props: TaskListProps = {
     archiveTask: vi.fn(), deleteTask: vi.fn(),
     expandedProjects: new Set(expanded ? [project.id] : []),
     expandedTaskProjects: new Set(), fetchNextProjectTaskPage: vi.fn(),
@@ -65,9 +69,34 @@ function view(expanded = false, tasks: readonly AgentTask[] = []) {
     setExpandedTaskProjects: vi.fn(), setRenamingTask: vi.fn(), taskActionPending: false,
     taskActivity, taskSearch: { error: null, isPending: false },
     tasksByProjectId: new Map([[project.id, tasks]]), toggleProject: vi.fn(),
+    ...pagination,
   };
   return <TooltipProvider><div style={{ width: 280 }}><ProjectSidebarTaskList {...props} /></div></TooltipProvider>;
 }
+
+it("keeps the exhausted pagination label left of collapse", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const tasks: AgentTask[] = Array.from({ length: 6 }, (_, index) => ({
+    id: `task-${String(index)}`, pinned: false, projectId: project.id,
+    title: `任务 ${String(index + 1)}`, updatedAt: project.createdAt,
+  }));
+  function Sidebar() {
+    const [expandedTaskProjects, setExpandedTaskProjects] = useState<ReadonlySet<string>>(new Set());
+    return view(true, tasks, { expandedTaskProjects, setExpandedTaskProjects });
+  }
+  await using screen = await render(<Sidebar />);
+  const history = screen.getByTestId("project-tree-scroll");
+  const more = history.getByRole("button", { name: "显示更多", exact: true });
+  const left = more.element().getBoundingClientRect().left;
+  await more.click();
+  const exhausted = history.getByRole("button", { name: "没有更多", exact: true });
+  const collapse = history.getByRole("button", { name: "收起", exact: true });
+  await expect.element(exhausted).toBeDisabled();
+  expect(exhausted.element().getBoundingClientRect().left).toBe(left);
+  expect(collapse.element().getBoundingClientRect().left).toBeGreaterThan(left);
+  await collapse.click();
+  await expect.element(more).toBeVisible();
+});
 
 describe("collapsed project status", () => {
   // 完成任务也会出现在顶部快捷列表；将项目状态断言限定在项目树，避免匹配两个同名状态。

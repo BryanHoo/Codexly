@@ -95,13 +95,19 @@ describe("Project task pagination", () => {
     await expect(requestNextProjectTaskPage(new Map(), "missing-project")).resolves.toBeUndefined();
   });
 
-  it("keeps collapse available during loading and retry", () => {
+  it("renders the pagination state before the collapse action", () => {
     const props = {
       expanded: true,
       fetchNextPage: vi.fn(() => Promise.resolve()),
       hasExtraTasks: false,
       hasNextPage: true,
-      labels: { less: "收起", loading: "正在加载更多", more: "显示更多", retry: "重试加载更多" },
+      labels: {
+        exhausted: "没有更多",
+        less: "收起",
+        loading: "正在加载更多",
+        more: "显示更多",
+        retry: "重试加载更多",
+      },
       scopeId: "project-1",
       setExpandedScopes: vi.fn(),
     };
@@ -118,13 +124,12 @@ describe("Project task pagination", () => {
       <SidebarTaskPagination {...props} hasExtraTasks hasNextPage={false} />,
     );
 
-    expect(loading).toContain("收起");
-    expect(loading).toContain("正在加载更多");
-    expect(loading.match(/disabled=""/gu)).toHaveLength(1);
-    expect(retry).toContain("收起");
-    expect(retry).toContain("重试加载更多");
-    expect(retry).not.toContain('disabled=""');
-    expect(lastPage).toContain("收起");
+    expect(loading).toMatch(/正在加载更多.*收起/u);
+    expect(loading.match(/aria-disabled="true"/gu)).toHaveLength(1);
+    expect(retry).toMatch(/重试加载更多.*收起/u);
+    expect(retry).not.toContain('aria-disabled="true"');
+    expect(lastPage).toMatch(/没有更多.*收起/u);
+    expect(lastPage.match(/aria-disabled="true"/gu)).toHaveLength(1);
     expect(lastPage).not.toContain("显示更多");
   });
 });

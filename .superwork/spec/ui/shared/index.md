@@ -69,6 +69,7 @@
 
 ## 侧栏任务状态
 
+- Web、移动浏览器和桌面的任务分页共用左右两列。左列固定显示「显示更多」和分页状态，末页原位显示不可操作的「没有更多」。展开后才出现右列「收起」，键盘收起后焦点回到左列。回归覆盖[跨浏览器点击与键盘](../../../../tests/e2e/app-shell-settings-workbench.spec.ts)和[桌面入口](../../../../desktop/src/features/workbench/components/project-sidebar-status.browser.test.tsx)。
 - Web、移动浏览器和桌面的任务行根据任务保存的 Agent 身份显示图标，单 Agent 配置、停用历史任务的 Agent 或 Agent 列表加载期间也保留图标。活动事件尚未提供身份时使用等宽占位，身份到达后原位显示。
 - Web、移动浏览器和桌面的「运行中」快捷列表只收录正在执行、等待审批或等待输入的任务。后台回合的完成与失败提醒显示在任务原有位置，前台已查看的结果在切换任务或设置后仍保持已读。
 - 实时事件和后续活动摘要按任务与终态事件水位确认同一结果。历史详情刷新不得重新创建已读终态，迟到的已读确认也不得消费下一回合的新结果。回归覆盖两端的 `project-runtime-activity-sync.test.ts` 和桌面的 `task-visibility.browser.test.tsx`。

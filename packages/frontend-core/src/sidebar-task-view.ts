@@ -8,6 +8,21 @@ type PreferenceStorage = Readonly<{
 const preferenceKey = "codexly:sidebar:task-view:v1";
 const collapsedGroupsKey = "codexly:sidebar:timeline-collapsed-groups:v1";
 
+export const sidebarPaginationChinese = {
+  collapse: "收起",
+  expand: "显示更多",
+  expandExhausted: "没有更多",
+  expandLoading: "正在加载更多",
+  expandRetry: "重试加载更多",
+};
+export const sidebarPaginationEnglish = {
+  collapse: "Show less",
+  expand: "Show more",
+  expandExhausted: "No more",
+  expandLoading: "Loading more",
+  expandRetry: "Retry loading more",
+};
+
 export const sidebarTimelineChinese = {
   title: "任务时间线",
   showTimeline: "切换为时间线",

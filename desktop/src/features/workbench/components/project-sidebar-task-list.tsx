@@ -142,6 +142,7 @@ export function ProjectSidebarTaskList({
   const projectStatuses = useMemo(() => getProjectTaskStatuses(taskActivity), [taskActivity]);
   const engines = agentFilter?.enginesQuery;
   const paginationLabels = {
+    exhausted: t("sidebar.expandExhausted"),
     more: t("sidebar.expand"),
     less: t("sidebar.collapse"),
     loading: t("sidebar.expandLoading"),

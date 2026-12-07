@@ -1,6 +1,9 @@
 import { archivedTasksEnglish } from "@codexly/frontend-core/archived-task-labels";
 import { sidebarFooterEnglish } from "@codexly/frontend-core/sidebar-footer-labels";
-import { sidebarTimelineEnglish } from "@codexly/frontend-core/sidebar-task-view";
+import {
+  sidebarPaginationEnglish,
+  sidebarTimelineEnglish,
+} from "@codexly/frontend-core/sidebar-task-view";
 import { composerLabelsEnglish } from "@codexly/frontend-core/composer-labels";
 import { engineEnglish } from "@codexly/frontend-core/engine-labels";
 import { gitCommit } from "./git-commit.js";
@@ -410,7 +413,6 @@ export const workbench = {
     archived: "Archived",
     close: "Close project sidebar",
     closeSearch: "Close task search",
-    collapse: "Show less",
     connection: {
       connecting: "Connecting",
       offline: "Offline",
@@ -433,9 +435,7 @@ export const workbench = {
     errorProjectOrder: "Unable to save project order",
     errorRenameTask: "Unable to rename task",
     errorSearchTasks: "Unable to search tasks",
-    expand: "Show more",
-    expandLoading: "Loading more",
-    expandRetry: "Retry loading more",
+    ...sidebarPaginationEnglish,
     newTask: "New task",
     landmark: "Project sidebar",
     noMatchingTasks: "No matching tasks",
