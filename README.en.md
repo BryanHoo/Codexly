@@ -53,7 +53,7 @@ Relative links in file previews open from the current file's directory, making p
 
 ## Quick start
 
-**0.59.4** lets you approve Codex plans and copy Agent session IDs from the sidebar task menu or task board on Web and Desktop. [0.59.4 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.59.4)
+**0.60.0** lets you customize the workspace name and logo, see agent update notices, and paste messages with attachments across tasks. Use `codexly` to start the Web app from the command line. [0.60.0 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.60.0)
 
 ### Desktop
 

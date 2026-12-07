@@ -32,6 +32,8 @@ In a computer browser or desktop, drop files or images onto the center area of t
 
 Select an attachment in the composer to preview images, UTF-8 text, or PDFs before sending. If your browser or system cannot preview a file, use the available open or download action. You can keep editing the draft while an ACP session reconnects. Send when the connection is ready and the Send button is available.
 
+Use **Copy message** to copy a chat message with its attachments. Paste it into another task's composer and review the draft and attachments before sending.
+
 The composer grows with its content up to half the current viewport height. After entering nonempty text, select **Optimize prompt with AI** beside Send to rewrite it into the composer without sending. Choose a default agent, model, and optional instructions in **Settings → AI generation** (which also customizes Git commit and task title prompts); leave instructions empty to use the built-in rules. Optimization uses that configuration independently of the current conversation agent. Review the result before sending. Failure preserves your text, and late results cannot overwrite a draft edited during generation or another task's draft.
 
 Open the menu beside Send to save the text as a project todo or a saved prompt without sending a message. Saved prompts default to the current project in project conversations and to global scope in ordinary chat; you can select any project instead. Todos use the current project.
@@ -98,6 +100,8 @@ Relative links in file previews resolve from the current file's directory, inclu
 
 Review changes, select files, and commit locally or commit and push. Push existing commits independently. A failed push preserves the local commit; resolve the connection or authentication problem and retry pushing.
 
+After editing files in another tool, use the refresh button in the Changes panel to reload Git changes.
+
 Choose **Open remote repository** from the project quick-open, root context menu, or root actions menu. The entry appears only for Git project roots and is disabled without a browsable remote. Web opens a new tab; desktop uses the system browser.
 
 Use the restore icon at the end of a file row to discard that file; touch devices always show the icon. For a batch, select files and choose **Discard selected changes** from the list's more menu (⋯). Review the fixed file list before confirming. This restores staged and unstaged content and deletes selected new files; it cannot be undone. Other files and the commit draft remain. If the snapshot changes, cancel and review again. See the [Git guide](git-workflow.md).
@@ -123,6 +127,8 @@ Settings are organized into three groups:
 - **Shared**: General (appearance, language, background, editor, notifications, plus desktop autostart, tray icon, and temporary workspace folder), Saved prompts, Workbench pet, and AI generation (default agent, model, and custom prompts for Git commits, task titles, and prompt optimization).
 - **Agents**: ACP (install, update, remove, authenticate, custom API routing, enable switch, and session defaults) and Global instructions (preview and sync native global instruction files such as `AGENTS.md` and `CLAUDE.md` for enabled agents).
 - **Application**: LAN access (Web LAN mode only, to log out of the current pairing) and About (versions, update checks, and diagnostic ZIP export).
+
+Under **Settings → General**, you can change the **Product name** and **Brand logo**. Upload a PNG, JPEG, or WebP up to 2 MB. Remove the custom logo to restore the default icon.
 
 On desktop, toggle **Settings → General → Show status bar icon** to control the system status bar or tray icon. It is visible by default, changes immediately, and remembers your choice after restart. Hiding it keeps the app running and preserves minimizing to the tray when closing the window; fully quit the app to stop background work. Web and mobile browsers do not offer this setting.
 

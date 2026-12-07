@@ -4,7 +4,7 @@
 
 ## 桌面、Web、移动端是什么关系？
 
-桌面版是 macOS、Windows 和 Ubuntu 上的独立应用，内置共享 ACP 宿主；Web 版通过 npm 启动本地服务。移动端是 Web 的小屏浏览器界面，不是独立安装包。桌面应用不自动开启局域网服务，需要手机访问时另行启动 `codeagent start --lan`。
+桌面版是 macOS、Windows 和 Ubuntu 上的独立应用，内置共享 ACP 宿主；Web 版通过 npm 启动本地服务。移动端是 Web 的小屏浏览器界面，不是独立安装包。桌面应用不自动开启局域网服务，需要手机访问时另行启动 `codexly start --lan`。
 
 ## 可以只启用一个 ACP 智能体吗？
 
@@ -36,7 +36,7 @@
 
 确保使用 `--lan` 启动，手机与主机在同一可信局域网，并使用终端输出的局域网地址，而不是 `127.0.0.1`。检查主机是否休眠、服务是否仍运行、端口是否被防火墙阻止，以及 Wi-Fi 是否启用设备隔离。端口占用会自动递增，请以实际输出为准。
 
-服务重启后需要重新登录；普通 LAN 启动的随机密码会改变，自启动服务保存的密码可用 `codeagent autostart credentials` 查看。不要为解决访问问题将服务直接暴露到公网。
+服务重启后需要重新登录；普通 LAN 启动的随机密码会改变，自启动服务保存的密码可用 `codexly autostart credentials` 查看。不要为解决访问问题将服务直接暴露到公网。
 
 ## 关闭窗口后任务和计划还会运行吗？
 
@@ -66,10 +66,10 @@ Windows 安装版若在旧版应用内更新时停滞，先保存工作、结束
 
 ## 如何诊断 ACP 连接？
 
-在终端运行 `codeagent doctor`。它依次检查 Node.js 24+、所有已安装且启用的 ACP 智能体握手和应用 SQLite 状态。握手仅初始化协议，随后关闭连接。
+在终端运行 `codexly doctor`。它依次检查 Node.js 24+、所有已安装且启用的 ACP 智能体握手和应用 SQLite 状态。握手仅初始化协议，随后关闭连接。
 
 ## 怎样反馈问题？
 
-请提供应用版本、系统及架构、桌面 / 电脑 Web / 移动浏览器、ACP 智能体及其版本、复现步骤与脱敏错误。各端均可在「设置 → 关于」导出整合诊断 ZIP，包含可用的应用诊断文件和 `manifest.json`。Web 终端只保留启动提示和错误，不再持续输出运行日志；必要时运行 `codeagent doctor`。详见 [Web 诊断](web.md#排查问题)、[诊断指南](../../desktop/docs/diagnostics.md)和[桌面崩溃诊断](../operations/desktop-crash-diagnostics.md)。分享前检查整个 ZIP，仅提交必要的脱敏片段。
+请提供应用版本、系统及架构、桌面 / 电脑 Web / 移动浏览器、ACP 智能体及其版本、复现步骤与脱敏错误。各端均可在「设置 → 关于」导出整合诊断 ZIP，包含可用的应用诊断文件和 `manifest.json`。Web 终端只保留启动提示和错误，不再持续输出运行日志；必要时运行 `codexly doctor`。详见 [Web 诊断](web.md#排查问题)、[诊断指南](../../desktop/docs/diagnostics.md)和[桌面崩溃诊断](../operations/desktop-crash-diagnostics.md)。分享前检查整个 ZIP，仅提交必要的脱敏片段。
 
 普通问题提交到 [Issues](https://github.com/BryanHoo/Codexly/issues)；漏洞请按[安全策略](../../SECURITY.md)私密报告。

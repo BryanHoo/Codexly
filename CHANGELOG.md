@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-07
+
+### 新增
+
+- Web 和桌面端可在「设置 → 常规」自定义工作台名称和品牌 Logo。Web 命令行入口改为 `codexly`，原 `codeagent` 命令仍可使用。
+- ACP 设置会提示已安装 Agent 的可用更新，支持在 Codexly 中登录和升级 CodeFree O，以及升级 Google Antigravity。
+- Web 和桌面端可将聊天消息连同附件复制到另一任务的输入框，并在 Git 变更面板手动刷新文件列表。
+
+### 改进
+
+- 账号额度面板在数据可用时显示各窗口的刷新时间，全局指令同步会保留 Agent 原生文件中由用户维护的内容。
+
+### 修复
+
+- 修复桌面端排队消息的附件读取失败，以及重复发送相同内容时新消息可能被去重的问题。
+- 修复 Windows 上 Agent 安装和更新遇到的目录权限及文件占用问题，并更新桌面端的 `serde_json` 依赖以修复安全问题。
+
 ## [0.59.4] - 2026-12-07
 
 ### 新增
@@ -1267,7 +1284,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.60.0...HEAD
+[0.60.0]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...v0.60.0
 [0.59.4]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...v0.59.4
 [0.59.3]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...v0.59.3
 [0.59.2]: https://github.com/BryanHoo/Codexly/compare/v0.58.1...v0.59.2

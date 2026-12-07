@@ -10,7 +10,7 @@
 
 ## Get started
 
-0.59.4 fixes conversations that get stuck while generating. It also lets you approve Codex plans in chat and copy Agent session IDs from the task menu or task board. [0.59.4 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.59.4)
+0.60.0 lets you customize the workspace name and logo, see agent update notices, and paste messages with attachments across tasks. [0.60.0 installers and release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.60.0)
 
 1. Download the package for your system and architecture; follow [installation](docs/installation.en.md).
 2. In **Settings → ACP**, install an agent from the catalog (Codex, Claude, Google Antigravity, CodeFree O, OpenCode) or select a locally discovered agent, sign in or connect a custom API, and turn it on.

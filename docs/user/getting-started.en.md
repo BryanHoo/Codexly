@@ -11,7 +11,7 @@ Choose a client, connect an ACP agent, and start your first task in a local proj
 - **Phone or tablet**: add `--lan` to the command on your computer, then open the printed LAN address on your mobile device and enter the password. See [Web and mobile](web.en.md).
 
 ```bash
-npx --package @bryanhu/codexly@latest codeagent start
+npx --package @bryanhu/codexly@latest codexly start
 ```
 
 Web and desktop show agent scan progress on first launch. Codexly automatically enables newly discovered agents with an existing account sign-in or custom API connection. Install an assistant or connect an existing one from the setup screen. If you select **Set up later**, setup appears again the next time you open the app with no assistants enabled.

@@ -11,7 +11,7 @@
 - **手机和平板**：在电脑上使用下方命令并加上 `--lan`，再用移动浏览器访问终端显示的局域网地址、输入密码。完整步骤见 [Web 与移动端](web.md)。
 
 ```bash
-npx --package @bryanhu/codexly@latest codeagent start
+npx --package @bryanhu/codexly@latest codexly start
 ```
 
 Web 和桌面端首次打开时会显示 Agent 检测进度。Codexly 会自动启用新发现且已有账号登录或自定义 API 连接的 Agent。可以在引导页直接安装助手，或连接已安装的助手。选择「稍后设置」后，如果下次打开时仍没有启用的助手，应用会再次显示引导。
