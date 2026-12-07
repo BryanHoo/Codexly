@@ -42,8 +42,11 @@ Web、移动浏览器与桌面宿主共用 `codefree-o` 适配器。宿主拉起
 第三方 ACP v1 Agent 可在初始化响应的 `agentCapabilities._meta["codexly/account-quota"]` 声明数值 `1`，接入 Codexly 只读额度查询。宿主随后以空参数调用 `_codexly/account/quota`，无需创建会话。响应字段如下：
 
 - `fiveHour`、`sevenDay`：剩余百分比或 `null`。
+- 可选的 `fiveHourResetAt`、`sevenDayResetAt` 分别携带对应窗口的刷新时间。
 - `reason`：原因代码或 `null`。
-- `meters`（可选数组）：扩展其他周期，每项包含 `label`、`remaining` 和可选布尔值 `unlimited`。
+- 可选的 `meters` 数组扩展其他周期，每项包含 `label`、`remaining`，并可提供布尔值 `unlimited` 和刷新时间 `resetAt`。
+
+刷新字段接受带时区的 ISO 8601 时间或 `YYYY-MM-DD` 日期。Web 和桌面的额度弹层按本地时区显示时间，仅有日期时保留原日历日。供应商未提供刷新信息时省略该字段。
 
 内置支持 Codex、Claude、CodeFree O（5 小时与周窗口）、OpenCode（按版本与账号返回 Go 窗口及预算）与 GitHub Copilot CLI（月度配额）。切换到自定义 API、API Key 或网关时隐藏入口与已打开面板。Antigravity 官方 `agy acp` 当前仅通过 `usage_update` 上报上下文占用，不公布账号剩余额度（[Google Antigravity ACP 文档](https://antigravity.google/docs/cli/acp/)）。
 

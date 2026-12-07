@@ -516,7 +516,14 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
 });
 
 it("底栏查询只读取 CodeFree O 账号额度，空值和零剩余额度可区分", async () => {
-  const view = { sevenDay: null, fiveHour: 0, reason: null };
+  const resetAt = "2027-01-15T08:00:00.000Z";
+  const view = {
+    sevenDay: null,
+    fiveHour: 0,
+    fiveHourResetAt: resetAt,
+    meters: [{ label: "monthly", remaining: 50, resetAt }],
+    reason: null,
+  };
   const readQuota = vi.fn(() => Promise.resolve(view));
   const service = {
     readQuota,

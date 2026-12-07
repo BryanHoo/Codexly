@@ -1,6 +1,21 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { expect, it } from "vitest";
 import { runCodefreeTurn } from "./codefree-turn.js";
+import { quotaView } from "./codefree-quota.js";
+
+it("读取 CodeFree O 双窗口各自的刷新时间，保留 0% 剩余额度", () => {
+  expect(
+    quotaView({
+      fiveHour: { usagePercent: 25, resetAt: "2027-01-15T14:00:00+08:00" },
+      sevenDay: { usagePercent: 100, resetAt: "2027-01-16T10:00:00.123+08:00" },
+    }),
+  ).toMatchObject({
+    fiveHour: 75,
+    fiveHourResetAt: "2027-01-15T06:00:00.000Z",
+    sevenDay: 0,
+    sevenDayResetAt: "2027-01-16T02:00:00.123Z",
+  });
+});
 
 it.each([true, false])("按协商能力转发当前会话的额度通知（%s）", async (notices) => {
   const sessionId = "ses_current";
@@ -72,8 +87,12 @@ it.each([true, false])("按协商能力转发当前会话的额度通知（%s）
 
 it.each([
   [
-    { quotaStatus: "ACTIVE", sevenDay: { usagePercent: 17.5 }, fiveHour: { usagePercent: 0 } },
-    "周额度剩余 82.5%",
+    {
+      quotaStatus: "ACTIVE",
+      sevenDay: { usagePercent: 17.5, resetAt: "2027-01-16T10:00:00+08:00" },
+      fiveHour: { usagePercent: 0 },
+    },
+    "周额度剩余 82.5% · 刷新时间 2027-01-16 02:00:00 UTC",
   ],
   [
     { quotaStatus: "BYPASSED", statusReason: "OUTSIDE_GRAY_SCOPE", sevenDay: null, fiveHour: null },

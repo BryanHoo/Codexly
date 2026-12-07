@@ -13,6 +13,10 @@
 
 事实来源：[本地目录与任务](../../../../docs/internals/local-catalog.md)、[跨层契约](../../guides/cross-layer-thinking-guide.md)。
 
+## ACP 账号额度刷新时间
+
+- 标准窗口的 `fiveHourResetAt`、`sevenDayResetAt` 和扩展窗口的 `meters[].resetAt` 均为可选字段。按窗口透传供应商公布的带时区时间或日期，日期保留原精度。字段定义和第三方接入方式见 [账号额度扩展协议](../../../../docs/internals/agent-engines.md#账号额度扩展协议)。
+
 ## 侧栏任务按 Agent 分页
 
 - Web 项目和临时任务的分页及目录接口接受可选的 `engines` 参数，格式与全局搜索相同。桌面 `list_tasks` 接收对应的 `providers` 数组。两端在目录查询中先按 Agent 筛选，再生成分页游标。

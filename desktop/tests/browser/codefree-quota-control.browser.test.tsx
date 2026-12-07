@@ -1,3 +1,5 @@
+/// <reference lib="esnext.disposable" />
+
 import type { ComponentProps } from "react";
 import { WorkbenchComposerFooter as WebFooter } from "../../../apps/web/src/features/workbench/components/workbench-composer-footer.js";
 import { WorkbenchComposerFooter as DesktopFooter } from "../../src/features/workbench/components/workbench-composer-footer.js";
@@ -11,9 +13,16 @@ import type { AcpAgentProfile, CodefreeQuotaView } from "@codexly/protocol";
 it.each(["web", "desktop"] as const)(
   "%s 在上下文左侧打开额度，并在重新打开时刷新",
   async (platform) => {
+    const resetAt = "2027-01-15T08:00:00.000Z";
     const getAgentQuota = vi
       .fn<() => Promise<CodefreeQuotaView>>()
-      .mockResolvedValueOnce({ fiveHour: 0, sevenDay: 82.5, reason: null })
+      .mockResolvedValueOnce({
+        fiveHour: 0,
+        sevenDay: 82.5,
+        sevenDayResetAt: resetAt,
+        meters: [{ label: "monthly", remaining: 60, resetAt: "2027-02-01" }],
+        reason: null,
+      })
       .mockResolvedValueOnce({ fiveHour: null, sevenDay: null, reason: "OUTSIDE_GRAY_SCOPE" });
     const query = new QueryClient();
     const getAcpAgent = async (): Promise<AcpAgentProfile> => ({
@@ -65,9 +74,14 @@ it.each(["web", "desktop"] as const)(
     await expect
       .element(screen.getByRole("progressbar", { name: "7 天" }))
       .toHaveAttribute("aria-valuenow", "82.5");
+    const times = screen.getByText(/^刷新时间 /u);
+    await expect.element(times.nth(0)).toHaveAttribute("datetime", resetAt);
+    await expect.element(times.nth(1)).toHaveTextContent("刷新时间 2027-02-01");
+    await expect.element(times.nth(2)).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await trigger.click();
     await expect.element(screen.getByText("当前账号未纳入额度灰度范围")).toBeVisible();
+    await expect.element(times.first()).not.toBeInTheDocument();
     expect(getAgentQuota).toHaveBeenCalledTimes(2);
   },
 );

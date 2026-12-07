@@ -8,6 +8,7 @@ import { basename } from "node:path";
 import type { AgentEngine, AgentQuotaView } from "@codexly/protocol";
 import { findAgentExecutable, type AgentCommand } from "./agent-executable.js";
 import { terminateAcpProcess } from "./process.js";
+import { quotaResetTime } from "./quota-reset-time.js";
 
 const record = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -27,19 +28,33 @@ export function projectQuota(engine: AgentEngine, value: unknown): AgentQuotaVie
   if (engine === "acp-opencode" || engine === "acp-opencode-v2") {
     const info = record(data["data"] ?? value);
     const go = record(info["go"]);
-    const meters = Object.entries(go)
+    const meters: NonNullable<AgentQuotaView["meters"]> = Object.entries(go)
       .filter(([k]) => ["rolling", "weekly", "monthly"].includes(k))
-      .map(([label, meter]) => ({ label, remaining: remaining(record(meter)["percent"]) }));
+      .map(([label, source]) => {
+        const meter = record(source);
+        const resetAt = quotaResetTime(meter["resetsAt"]);
+        return {
+          label,
+          remaining: remaining(meter["percent"]),
+          ...(resetAt && { resetAt }),
+        };
+      });
     if (Array.isArray(info["budgets"]))
       for (const budget of info["budgets"].slice(0, 32)) {
-        const { id, spent, limit } = record(budget);
+        const { id, spent, limit, resetsAt } = record(budget);
         if (
           typeof id === "string" &&
           typeof spent === "number" &&
           typeof limit === "number" &&
           limit > 0
-        )
-          meters.push({ label: id.slice(0, 128), remaining: remaining((100 * spent) / limit) });
+        ) {
+          const resetAt = quotaResetTime(resetsAt);
+          meters.push({
+            label: id.slice(0, 128),
+            remaining: remaining((100 * spent) / limit),
+            ...(resetAt && { resetAt }),
+          });
+        }
       }
     return {
       ...unavailableQuota("NO_ACCOUNT_LIMITS"),
@@ -50,23 +65,80 @@ export function projectQuota(engine: AgentEngine, value: unknown): AgentQuotaVie
   if (engine === "claude") {
     if (data["rate_limits_available"] !== true) return unavailableQuota("NO_ACCOUNT_LIMITS");
     const limits = record(data["rate_limits"]);
+    const fiveHour = record(limits["five_hour"]);
+    const sevenDay = record(limits["seven_day"]);
+    const fiveHourResetAt = quotaResetTime(fiveHour["resets_at"]);
+    const sevenDayResetAt = quotaResetTime(sevenDay["resets_at"]);
+    const meters: NonNullable<AgentQuotaView["meters"]> = [];
+    const modelScoped = limits["model_scoped"];
+    // Claude 的模型和 OAuth 应用限额是独立窗口，各自使用原生刷新时间。
+    const addMeter = (label: string, meter: Record<string, unknown>) => {
+      const value = remaining(meter["utilization"]);
+      const resetAt = quotaResetTime(meter["resets_at"]);
+      if (value !== null && resetAt)
+        meters.push({ label: label.slice(0, 128), remaining: value, resetAt });
+    };
+    for (const label of ["seven_day_oauth_apps", "seven_day_opus", "seven_day_sonnet"]) {
+      addMeter(label, record(limits[label]));
+    }
+    if (Array.isArray(modelScoped)) {
+      for (const source of modelScoped.slice(0, 32)) {
+        const meter = record(source);
+        const label = meter["display_name"];
+        if (typeof label === "string" && label.trim()) addMeter(label, meter);
+      }
+    }
     return {
-      fiveHour: remaining(record(limits["five_hour"])["utilization"]),
-      sevenDay: remaining(record(limits["seven_day"])["utilization"]),
+      fiveHour: remaining(fiveHour["utilization"]),
+      sevenDay: remaining(sevenDay["utilization"]),
+      ...(fiveHourResetAt && { fiveHourResetAt }),
+      ...(sevenDayResetAt && { sevenDayResetAt }),
+      ...(meters.length > 0 && { meters }),
       reason: null,
     };
   }
   if (engine === "codex") {
     const result: AgentQuotaView = { fiveHour: null, sevenDay: null, reason: null };
-    const limits = record(record(data["rateLimitsByLimitId"])["codex"] ?? data["rateLimits"]);
-    for (const source of [limits["primary"], limits["secondary"]]) {
-      const window = record(source);
-      const minutes = window["windowDurationMins"];
-      const value = remaining(window["usedPercent"]);
-      if (minutes === 300) result.fiveHour = value;
-      else if (minutes === 10080) result.sevenDay = value;
-      else if (typeof minutes === "number" && minutes > 0)
-        (result.meters ??= []).push({ label: String(minutes) + " min", remaining: value });
+    const byId = record(data["rateLimitsByLimitId"]);
+    const main = record(byId["codex"] ?? data["rateLimits"]);
+    const appendWindows = (limits: Record<string, unknown>, bucket?: string) => {
+      for (const source of [limits["primary"], limits["secondary"]]) {
+        const window = record(source);
+        const minutes = window["windowDurationMins"];
+        if (typeof minutes !== "number" || !Number.isFinite(minutes) || minutes <= 0) continue;
+        const value = remaining(window["usedPercent"]);
+        const resetAt = quotaResetTime(window["resetsAt"], "seconds");
+        if (bucket === undefined && minutes === 300) {
+          result.fiveHour = value;
+          if (resetAt) result.fiveHourResetAt = resetAt;
+          else delete result.fiveHourResetAt;
+        } else if (bucket === undefined && minutes === 10080) {
+          result.sevenDay = value;
+          if (resetAt) result.sevenDayResetAt = resetAt;
+          else delete result.sevenDayResetAt;
+        } else if (bucket === undefined || (value !== null && resetAt)) {
+          const duration =
+            minutes === 300 ? "5h" : minutes === 10080 ? "7d" : String(minutes) + " min";
+          const label =
+            bucket === undefined
+              ? duration
+              : bucket.slice(0, 125 - duration.length) + " · " + duration;
+          (result.meters ??= []).push({
+            label,
+            remaining: value,
+            ...(resetAt && { resetAt }),
+          });
+        }
+      }
+    };
+    appendWindows(main);
+    // 兼容单桶响应。主额度已按标准周期展示，独立桶保留原生名称并显示各自的周期。
+    for (const [id, source] of Object.entries(byId)
+      .filter(([id]) => id !== "codex" && id !== main["limitId"])
+      .slice(0, 31)) {
+      const limits = record(source);
+      const name = limits["limitName"];
+      appendWindows(limits, typeof name === "string" && name.trim() ? name : id);
     }
     return result;
   }
@@ -74,11 +146,13 @@ export function projectQuota(engine: AgentEngine, value: unknown): AgentQuotaVie
     .slice(0, 32)
     .map(([label, item]) => {
       const quota = record(item);
+      const resetAt = quotaResetTime(quota["resetDate"]);
       return {
         label: label.slice(0, 128),
         remaining:
           quota["entitlementRequests"] === -1 ? null : percent(quota["remainingPercentage"]),
         unlimited: quota["entitlementRequests"] === -1,
+        ...(resetAt && { resetAt }),
       };
     });
   return {

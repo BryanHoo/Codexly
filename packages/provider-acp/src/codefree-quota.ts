@@ -1,12 +1,13 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import type { CodefreeQuotaView } from "@codexly/protocol";
+import { quotaResetTime } from "./quota-reset-time.js";
 
 interface WindowUsage {
   period: "5H" | "7D";
   used?: number;
   limit?: number;
   usagePercent?: number;
-  resetAt?: number;
+  resetAt?: number | string;
 }
 export interface CodefreeQuotaFields {
   notification?: WindowUsage & { eventId: string };
@@ -16,23 +17,32 @@ export interface CodefreeQuotaFields {
   periodDetails?: WindowUsage[];
   used?: number;
   limit?: number;
-  resetAt?: number;
+  resetAt?: NonNullable<WindowUsage["resetAt"]>;
 }
 
 const labels = { "5H": "5 小时", "7D": "周" };
 const valid = (value?: number): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 
+// 原生通知可能使用 Unix 秒或毫秒，额度快照则使用带时区的 ISO 时间。
+function codefreeResetTime(value: unknown) {
+  return quotaResetTime(
+    value,
+    typeof value === "number" && value < 1e11 ? "seconds" : "milliseconds",
+  );
+}
+
+function formatResetTime(iso: string) {
+  return iso.length === 10 ? iso : iso.replace("T", " ").slice(0, 19) + " UTC";
+}
+
 function describe(window: WindowUsage) {
   const fields = [];
   if (valid(window.usagePercent)) fields.push(`已用 ${String(window.usagePercent)}%`);
   if (valid(window.used)) fields.push(`已用 ${window.used.toLocaleString("zh-CN")} token`);
   if (valid(window.limit)) fields.push(`上限 ${window.limit.toLocaleString("zh-CN")} token`);
-  if (valid(window.resetAt) && window.resetAt > 0) {
-    const date = new Date(window.resetAt < 1e11 ? window.resetAt * 1000 : window.resetAt);
-    if (Number.isFinite(date.getTime()))
-      fields.push(`重置时间 ${date.toISOString().replace("T", " ").slice(0, 19)} UTC`);
-  }
+  const resetAt = codefreeResetTime(window.resetAt);
+  if (resetAt) fields.push(`重置时间 ${formatResetTime(resetAt)}`);
   return [labels[window.period] + "额度", ...fields].join(" · ");
 }
 
@@ -74,6 +84,7 @@ export function codefreeQuotaNotice(
 
 interface QuotaMeter {
   usagePercent?: number;
+  resetAt?: WindowUsage["resetAt"] | null;
 }
 export interface CodefreeQuotaSnapshot {
   quotaStatus?: string;
@@ -90,9 +101,13 @@ export function quotaView(snapshot: CodefreeQuotaSnapshot): CodefreeQuotaView {
       ? Math.min(100, Math.max(0, 100 - used))
       : null;
   };
+  const fiveHourResetAt = codefreeResetTime(snapshot.fiveHour?.resetAt);
+  const sevenDayResetAt = codefreeResetTime(snapshot.sevenDay?.resetAt);
   return {
     fiveHour: remaining(snapshot.fiveHour),
     sevenDay: remaining(snapshot.sevenDay),
+    ...(fiveHourResetAt && { fiveHourResetAt }),
+    ...(sevenDayResetAt && { sevenDayResetAt }),
     reason: typeof snapshot.statusReason === "string" ? snapshot.statusReason : null,
   };
 }
@@ -106,13 +121,14 @@ export function quotaSummary(snapshot: CodefreeQuotaSnapshot) {
   const reason = snapshot.statusReason;
   const lines: string[] = reason ? [reasons[reason] ?? reason] : [];
   const view = quotaView(snapshot);
-  for (const [label, remaining] of [
-    ["周", view.sevenDay],
-    ["5 小时", view.fiveHour],
+  for (const [label, remaining, resetAt] of [
+    ["周", view.sevenDay, view.sevenDayResetAt],
+    ["5 小时", view.fiveHour, view.fiveHourResetAt],
   ] as const) {
-    if (remaining !== null) {
-      lines.push(`${label}额度剩余 ${remaining.toLocaleString("zh-CN")}%`);
-    } else if (!reason) lines.push(`${label}额度暂无数据`);
+    if (remaining === null && reason && !resetAt) continue;
+    const summary = remaining === null ? "暂无数据" : `剩余 ${remaining.toLocaleString("zh-CN")}%`;
+    const reset = resetAt ? ` · 刷新时间 ${formatResetTime(resetAt)}` : "";
+    lines.push(`${label}额度${summary}${reset}`);
   }
   return lines.join("\n");
 }

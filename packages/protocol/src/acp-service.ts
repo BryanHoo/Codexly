@@ -2,6 +2,7 @@ import { Type, type Static } from "@sinclair/typebox";
 import { McpElicitationPendingRequestSchema } from "./pending-request.js";
 import { McpElicitationResolutionSchema } from "./mcp-elicitation.js";
 import { AgentEngineSchema } from "./agent-engine.js";
+import { DateTimeSchema } from "./project-entity.js";
 import { ProjectRootPathSchema } from "./project-root.js";
 export * from "./acp-providers.js";
 
@@ -187,15 +188,22 @@ export const AcpSessionConfigRequestSchema = Type.Object(
 /** 草稿值独立于全局默认设置；本次改动单独提交以处理模型依赖变化。 */
 // 百分比为账号窗口的剩余额度；原生窗口缺失时保留 null。
 const quotaPercent = Type.Union([Type.Number({ minimum: 0, maximum: 100 }), Type.Null()]);
+// 供应商可能只公布刷新日期。保留日期精度，避免显示推测的时刻。
+const quotaReset = Type.Optional(
+  Type.Union([DateTimeSchema, Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" })]),
+);
 export const AgentQuotaViewSchema = Type.Object(
   {
     fiveHour: quotaPercent,
+    fiveHourResetAt: quotaReset,
     sevenDay: quotaPercent,
+    sevenDayResetAt: quotaReset,
     meters: Type.Optional(
       Type.Array(
         Type.Object({
           label: Type.String({ maxLength: 128 }),
           remaining: quotaPercent,
+          resetAt: quotaReset,
           unlimited: Type.Optional(Type.Boolean()),
         }),
         { maxItems: 64 },

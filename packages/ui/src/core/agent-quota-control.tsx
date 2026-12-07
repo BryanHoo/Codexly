@@ -89,13 +89,13 @@ function QuotaDetails({
     );
   const reason = quota.reason ? reasons[quota.reason]?.[zh ? 0 : 1] : undefined;
   const defaultRows = [
-    { label: zh ? "5 小时" : "5 hours", remaining: quota.fiveHour },
-    { label: zh ? "7 天" : "7 days", remaining: quota.sevenDay },
+    { label: zh ? "5 小时" : "5 hours", remaining: quota.fiveHour, resetAt: quota.fiveHourResetAt },
+    { label: zh ? "7 天" : "7 days", remaining: quota.sevenDay, resetAt: quota.sevenDayResetAt },
   ];
   const rows =
     quota.meters === undefined
       ? defaultRows
-      : [...defaultRows.filter((row) => row.remaining !== null), ...quota.meters];
+      : [...defaultRows.filter((row) => row.remaining !== null || row.resetAt), ...quota.meters];
   const meterLabels: Record<string, string> = {
     rolling: zh ? "5 小时" : "5 hours",
     weekly: zh ? "7 天" : "7 days",
@@ -103,13 +103,29 @@ function QuotaDetails({
     premium_interactions: zh ? "月度高级请求" : "Monthly premium interactions",
     chat: zh ? "月度聊天" : "Monthly chat",
     completions: zh ? "月度补全" : "Monthly completions",
+    seven_day_oauth_apps: zh ? "OAuth 应用周额度" : "Weekly OAuth apps",
+    seven_day_opus: zh ? "Opus 周额度" : "Weekly Opus",
+    seven_day_sonnet: zh ? "Sonnet 周额度" : "Weekly Sonnet",
   };
+  const locale = zh ? "zh-CN" : "en-US";
+  let resetFormatter: Intl.DateTimeFormat | undefined;
   return (
     <>
       {rows.map((row) => {
-        const { label, remaining: value } = row;
-        const unlimited = "unlimited" in row && row.unlimited === true;
+        const { label, remaining: value, resetAt } = row;
+        const unlimited = "unlimited" in row && row.unlimited;
         const displayLabel = meterLabels[label] ?? label;
+        // 仅有日期时保留原日历日，精确时间按使用者本地时区显示。
+        const timestamp = resetAt ? Date.parse(resetAt) : NaN;
+        const resetLabel =
+          resetAt && Number.isFinite(timestamp)
+            ? resetAt.length === 10
+              ? resetAt
+              : (resetFormatter ??= new Intl.DateTimeFormat(locale, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })).format(timestamp)
+            : undefined;
         return (
           <div key={label} className="space-y-1">
             <div className="flex justify-between gap-3 text-label">
@@ -123,10 +139,16 @@ function QuotaDetails({
                     ? zh
                       ? "暂无数据"
                       : "Unavailable"
-                    : value.toLocaleString(zh ? "zh-CN" : "en-US") + "%"}
+                    : value.toLocaleString(locale) + "%"}
               </span>
             </div>
             {value === null ? null : <Progress value={value} aria-label={displayLabel} />}
+            {resetLabel ? (
+              <time dateTime={resetAt} className="block text-caption text-muted-foreground">
+                {zh ? "刷新时间 " : "Resets "}
+                {resetLabel}
+              </time>
+            ) : null}
           </div>
         );
       })}
@@ -172,7 +194,7 @@ export function AgentQuotaControl({
           collisionPadding={8}
           aria-label={title}
           data-floating-surface=""
-          className="z-50 w-64 max-w-[calc(100vw-1rem)] space-y-2 rounded-surface border border-separator bg-panel p-3 text-foreground shadow-floating"
+          className="z-50 max-h-[var(--radix-popover-content-available-height)] w-64 max-w-[calc(100vw-1rem)] space-y-2 overflow-y-auto rounded-surface border border-separator bg-panel p-3 text-foreground shadow-floating"
         >
           <div className="text-body-small font-medium">{title}</div>
           <QuotaDetails engine={engine} client={client} zh={zh} />
