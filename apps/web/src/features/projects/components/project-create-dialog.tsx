@@ -14,7 +14,7 @@ interface Props {
 export function ProjectCreateDialog({ client, onAdd, onClose }: Props) {
   const { t } = useTranslation("workbench");
   const hostLabel = t("newProject.host", {
-    host: typeof location === "undefined" ? "CodeAgent" : location.host,
+    host: typeof location === "undefined" ? "Codexly" : location.host,
   });
   return (
     <NewProjectDialog

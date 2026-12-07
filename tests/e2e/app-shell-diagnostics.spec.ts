@@ -53,7 +53,7 @@ for (const mobile of [false, true]) {
     );
     await button.click();
     const download = await waiting;
-    expect(download.suggestedFilename()).toMatch(/^CodeAgent-diagnostics-web-.*\.zip$/u);
+    expect(download.suggestedFilename()).toMatch(/^codexly-diagnostics-web-.*\.zip$/u);
     const file = await download.path();
     const zip = await readFile(file);
     expect(zip.subarray(0, 4).toString("hex")).toBe("504b0304");

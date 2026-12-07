@@ -47,7 +47,7 @@ pub async fn open_project_file_window(app: AppHandle, route: String) -> Result<(
         format!("project-file-{sequence}"),
         WebviewUrl::App(route.into()),
     )
-    .title("CodeAgent")
+    .title("Codexly")
     .inner_size(1100.0, 800.0)
     .resizable(true)
     .center()

@@ -169,7 +169,7 @@ fn diagnostic_archive_contains_only_allowlisted_artifacts() {
         .unwrap()
         .read_to_string(&mut readme)
         .unwrap();
-    assert!(readme.starts_with("CodeAgent diagnostics archive"));
+    assert!(readme.starts_with("Codexly diagnostics archive"));
     let mut contents = String::new();
     archive
         .by_name("manifest.json")

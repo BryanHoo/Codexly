@@ -60,8 +60,8 @@ describe("Release native terminal measurements", () => {
     });
     await releaseApplicationStartup();
     await connectMockProvider("sk-webview-test");
-    await $('[aria-label="切换项目 CodeAgent"]').moveTo();
-    await $("aria/在 CodeAgent 中新建任务").click();
+    await $('[aria-label="切换项目 Codexly"]').moveTo();
+    await $("aria/在 Codexly 中新建任务").click();
     await $("aria/终端 0").waitForExist();
     const { appPid } = await nativeMetrics();
     if (process.platform === "win32") {

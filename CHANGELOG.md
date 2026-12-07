@@ -55,7 +55,7 @@
 
 ### 改进
 
-- 更新 Web 与桌面的 CodeAgent 标识和应用图标。
+- 更新 Web 与桌面的 Codexly 标识和应用图标。
 - 浏览任务目录和已完成任务时直接读取本地目录。ACP 项目运行时达到上限时会提示稍后重试。
 
 ### 修复
@@ -110,7 +110,7 @@
 
 ### 改进
 
-- 优化分支与工作树选择、全局搜索和设置界面，「关于」页统一显示 CodeAgent 版本。
+- 优化分支与工作树选择、全局搜索和设置界面，「关于」页统一显示 Codexly 版本。
 - 调整工作台「上下文」面板，集中查看任务目标、后台活动、子代理与执行计划。
 
 ### 修复
@@ -1335,22 +1335,22 @@
 [0.3.0]: https://github.com/BryanHoo/Codexly/releases/tag/v0.3.0
 [0.2.0]: https://github.com/BryanHoo/Codexly/releases/tag/v0.2.0
 [0.1.0]: https://github.com/BryanHoo/Codexly/releases/tag/v0.1.0
-[Desktop 0.2.5]: https://github.com/BryanHoo/CodeAgent/compare/v0.2.4...v0.2.5
-[Desktop 0.2.4]: https://github.com/BryanHoo/CodeAgent/compare/v0.2.3...v0.2.4
-[Desktop 0.2.3]: https://github.com/BryanHoo/CodeAgent/compare/v0.2.2...v0.2.3
-[Desktop 0.2.2]: https://github.com/BryanHoo/CodeAgent/compare/v0.2.1...v0.2.2
-[Desktop 0.2.1]: https://github.com/BryanHoo/CodeAgent/compare/v0.2.0...v0.2.1
-[Desktop 0.2.0]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.12...v0.2.0
-[Desktop 0.1.12]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.10...v0.1.12
-[Desktop 0.1.11]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.10...v0.1.11
-[Desktop 0.1.10]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.9...v0.1.10
-[Desktop 0.1.9]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.8...v0.1.9
-[Desktop 0.1.8]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.7...v0.1.8
-[Desktop 0.1.7]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.6...v0.1.7
-[Desktop 0.1.6]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.5...v0.1.6
-[Desktop 0.1.5]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.4...v0.1.5
-[Desktop 0.1.4]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.3...v0.1.4
-[Desktop 0.1.3]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.2...v0.1.3
-[Desktop 0.1.2]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.1...v0.1.2
-[Desktop 0.1.1]: https://github.com/BryanHoo/CodeAgent/compare/v0.1.0...v0.1.1
-[Desktop 0.1.0]: https://github.com/BryanHoo/CodeAgent/releases/tag/v0.1.0
+[Desktop 0.2.5]: https://github.com/BryanHoo/Codexly/compare/v0.2.4...v0.2.5
+[Desktop 0.2.4]: https://github.com/BryanHoo/Codexly/compare/v0.2.3...v0.2.4
+[Desktop 0.2.3]: https://github.com/BryanHoo/Codexly/compare/v0.2.2...v0.2.3
+[Desktop 0.2.2]: https://github.com/BryanHoo/Codexly/compare/v0.2.1...v0.2.2
+[Desktop 0.2.1]: https://github.com/BryanHoo/Codexly/compare/v0.2.0...v0.2.1
+[Desktop 0.2.0]: https://github.com/BryanHoo/Codexly/compare/v0.1.12...v0.2.0
+[Desktop 0.1.12]: https://github.com/BryanHoo/Codexly/compare/v0.1.10...v0.1.12
+[Desktop 0.1.11]: https://github.com/BryanHoo/Codexly/compare/v0.1.10...v0.1.11
+[Desktop 0.1.10]: https://github.com/BryanHoo/Codexly/compare/v0.1.9...v0.1.10
+[Desktop 0.1.9]: https://github.com/BryanHoo/Codexly/compare/v0.1.8...v0.1.9
+[Desktop 0.1.8]: https://github.com/BryanHoo/Codexly/compare/v0.1.7...v0.1.8
+[Desktop 0.1.7]: https://github.com/BryanHoo/Codexly/compare/v0.1.6...v0.1.7
+[Desktop 0.1.6]: https://github.com/BryanHoo/Codexly/compare/v0.1.5...v0.1.6
+[Desktop 0.1.5]: https://github.com/BryanHoo/Codexly/compare/v0.1.4...v0.1.5
+[Desktop 0.1.4]: https://github.com/BryanHoo/Codexly/compare/v0.1.3...v0.1.4
+[Desktop 0.1.3]: https://github.com/BryanHoo/Codexly/compare/v0.1.2...v0.1.3
+[Desktop 0.1.2]: https://github.com/BryanHoo/Codexly/compare/v0.1.1...v0.1.2
+[Desktop 0.1.1]: https://github.com/BryanHoo/Codexly/compare/v0.1.0...v0.1.1
+[Desktop 0.1.0]: https://github.com/BryanHoo/Codexly/releases/tag/v0.1.0

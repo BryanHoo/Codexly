@@ -82,10 +82,10 @@ describe("runCli shutdown and help", () => {
     await expect(runCli(["doctor", "--codex-bin"], invalidHarness.options)).resolves.toBe(1);
 
     const help = helpHarness.stdout.join("");
-    expect(help).toContain("Usage: codeagent [command] [options]");
+    expect(help).toContain("Usage: codexly [command] [options]");
     expect(help).toContain("start    Start the ACP-powered Web server and open the browser.");
     expect(help).toContain("doctor   Check Node.js, ACP agents and the local database.");
-    expect(help).toContain("version  Print the installed CodeAgent version.");
+    expect(help).toContain("version  Print the installed Codexly version.");
     expect(help).toContain("--port <port>");
     expect(help).toContain("--lan");
     expect(help).toContain("--lan-password <password>");
@@ -97,7 +97,7 @@ describe("runCli shutdown and help", () => {
     expect(help).toContain("Defaults to 3210.");
     expect(help).toContain("Automatically increases the port when it is occupied.");
     expect(help).toContain("Requires --lan.");
-    expect(help).toContain("Running codeagent without a command is equivalent to codeagent start.");
+    expect(help).toContain("Running codexly without a command is equivalent to codexly start.");
     expect(unknownHarness.stderr.join("")).toContain("未知命令: unknown");
     expect(invalidHarness.stderr.join("")).toContain("未知选项: --codex-bin");
   });
@@ -105,15 +105,15 @@ describe("runCli shutdown and help", () => {
   it("supports conventional global version and command-specific help without starting", async () => {
     const versionHarness = createHarness();
     await expect(runCli(["--version"], versionHarness.options)).resolves.toBe(0);
-    expect(versionHarness.stdout.join("")).toBe("CodeAgent 1.2.3\n");
+    expect(versionHarness.stdout.join("")).toBe("Codexly 1.2.3\n");
     const shortVersionHarness = createHarness();
     await expect(runCli(["-V"], shortVersionHarness.options)).resolves.toBe(0);
-    expect(shortVersionHarness.stdout.join("")).toBe("CodeAgent 1.2.3\n");
+    expect(shortVersionHarness.stdout.join("")).toBe("Codexly 1.2.3\n");
 
     for (const [args, usage, option] of [
-      [["start", "--help"], "Usage: codeagent start [options]", "--port <port>"],
-      [["doctor", "-h"], "Usage: codeagent doctor [options]", "ACP agents"],
-      [["version", "--help"], "Usage: codeagent version", "--version"],
+      [["start", "--help"], "Usage: codexly start [options]", "--port <port>"],
+      [["doctor", "-h"], "Usage: codexly doctor [options]", "ACP agents"],
+      [["version", "--help"], "Usage: codexly version", "--version"],
     ] as const) {
       const harness = createHarness();
       await expect(runCli(args, harness.options)).resolves.toBe(0);

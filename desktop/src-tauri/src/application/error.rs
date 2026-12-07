@@ -27,11 +27,11 @@ pub enum AppError {
     QueueRecoveryCapacityExceeded,
     #[error(transparent)]
     Terminal(#[from] crate::domain::project_terminal::TerminalError),
-    #[error("failed to check for a CodeAgent update")]
+    #[error("failed to check for a Codexly update")]
     AppUpdateCheckFailed,
-    #[error("the selected CodeAgent update is no longer available")]
+    #[error("the selected Codexly update is no longer available")]
     AppUpdateUnavailable,
-    #[error("failed to install the CodeAgent update")]
+    #[error("failed to install the Codexly update")]
     AppUpdateInstallFailed,
     #[error("Codex request failed")]
     CodexRequestFailed,
@@ -148,7 +148,7 @@ mod tests {
             value,
             json!({
                 "code": "GIT_NOT_FOUND",
-                "message": "Git was not found; install Git and restart CodeAgent"
+                "message": "Git was not found; install Git and restart Codexly"
             })
         );
     }

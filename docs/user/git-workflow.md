@@ -1,6 +1,6 @@
 # Git 提交与远端同步
 
-本指南适用于 CodeAgent Web（含移动端）与桌面端。在工作台 Git 面板选择项目根目录和当前分支后，可保存变更、配置远端、发布分支、获取或拉取更新，以及推送已有提交。项目根目录必须是 Git 仓库；普通子目录不会借用父目录的仓库。
+本指南适用于 Codexly Web（含移动端）与桌面端。在工作台 Git 面板选择项目根目录和当前分支后，可保存变更、配置远端、发布分支、获取或拉取更新，以及推送已有提交。项目根目录必须是 Git 仓库；普通子目录不会借用父目录的仓库。
 
 ## 选择操作
 
@@ -36,7 +36,7 @@
 
 远端包含新提交时先「获取远端更新」，再「拉取更新」。拉取要求先提交当前变更，并且只允许快进更新，不创建合并或冲突。本地与远端历史分叉，或存在未完成的 Git 操作时，请在外部 Git 工具处理，然后回到应用「刷新状态」。本软件不提供冲突编辑、标记解决、完成或取消合并。分支保护拒绝推送时可创建功能分支，再发布并到远端发起 Pull Request。
 
-「检查远端状态」只读取 Git 主机上的本地配置与已有远端引用，界面显示本地检查时间；点击「获取远端更新」才访问网络并更新引用。提交后的状态检查会等待 Git 写操作完成再执行；提前到达的新状态不会触发竞争检查，通常无需手动重试。推送前读取当前分支的最新提交，再绑定该 HEAD 和分支执行；新增工作区修改不阻塞推送，执行期间 HEAD 或分支变化则停止并提示刷新确认后重试。只读检查可在工作区快照过期后刷新状态。Git 操作发生在运行 CodeAgent 的电脑上；Web 从其他设备访问时也使用服务端电脑的 Git 身份和远端认证配置。
+「检查远端状态」只读取 Git 主机上的本地配置与已有远端引用，界面显示本地检查时间；点击「获取远端更新」才访问网络并更新引用。提交后的状态检查会等待 Git 写操作完成再执行；提前到达的新状态不会触发竞争检查，通常无需手动重试。推送前读取当前分支的最新提交，再绑定该 HEAD 和分支执行；新增工作区修改不阻塞推送，执行期间 HEAD 或分支变化则停止并提示刷新确认后重试。只读检查可在工作区快照过期后刷新状态。Git 操作发生在运行 Codexly 的电脑上；Web 从其他设备访问时也使用服务端电脑的 Git 身份和远端认证配置。
 
 ## Commit and remote synchronization
 
@@ -76,4 +76,4 @@ Selecting a worktree from an existing conversation opens a new draft in that dir
 
 New checkouts live at `<main-project>/.worktree/<branch-slug>`, including when creation starts from a linked worktree. Slashes in branch names become hyphens; occupied paths receive `-2`, `-3`, and so on. A local `.worktree/.gitignore` excludes the container contents without changing tracked project files. Existing tasks keep their saved paths. Dependencies and ignored environment files are not copied automatically.
 
-CodeAgent creates and validates the checkout with Git and passes its path to the selected ACP agent as the session working directory. [Git worktree documentation](https://git-scm.com/docs/git-worktree)
+Codexly creates and validates the checkout with Git and passes its path to the selected ACP agent as the session working directory. [Git worktree documentation](https://git-scm.com/docs/git-worktree)

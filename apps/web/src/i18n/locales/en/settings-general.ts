@@ -17,7 +17,7 @@ export const generalSettings = {
   approvalDescription: "Choose how requests for additional permissions are approved.",
   sandboxDescription: "Limit file access. Full access allows changes outside the workspace.",
   openAppDescription: "The preferred application for opening project files and folders.",
-  languageDescription: "The language used in the CodeAgent interface.",
+  languageDescription: "The language used in the Codexly interface.",
   themeDescription: "Choose a light or dark appearance, or follow your system.",
   followUpDescription:
     "Queue new messages while a task runs, or steer the current task immediately.",

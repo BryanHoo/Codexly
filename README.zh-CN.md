@@ -1,4 +1,4 @@
-# CodeAgent
+# Codexly
 
 中文说明已设为 GitHub 默认首页，请阅读 [中文 README](README.md)。
 

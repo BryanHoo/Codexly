@@ -7,7 +7,7 @@ const terminalInputRequest = {
   approvalId: "approval-stdin-a",
   availableDecisions: ["allow", "deny"],
   createdAt: "2026-08-31T08:00:00.000Z",
-  cwd: "/workspace/CodeAgent",
+  cwd: "/workspace/Codexly",
   expiresAt: null,
   itemId: "command-a",
   processId: "42",

@@ -19,8 +19,8 @@ describe("ProductBrand", () => {
   it("renders the complete brand logo asset", () => {
     const markup = renderToStaticMarkup(<ProductBrand />);
 
-    expect(markup).toContain('src="/brand/codeagent-logo.svg"');
-    expect(markup).toContain('alt="CodeAgent"');
+    expect(markup).toContain('src="/brand/codexly-logo.svg"');
+    expect(markup).toContain('alt="Codexly"');
     expect(markup).not.toContain(">CA<");
   });
 });
@@ -238,9 +238,9 @@ describe("SidebarSettingsButton", () => {
           />
         </TooltipProvider>,
       );
-      expect(markup).toContain(`CodeAgent v1.3.0，终端连接状态：${label}`);
+      expect(markup).toContain(`Codexly v1.3.0，终端连接状态：${label}`);
       expect(markup).toContain("v1.3.0");
-      expect(markup).toContain(`aria-label="关于，CodeAgent v1.3.0，终端连接状态：${label}"`);
+      expect(markup).toContain(`aria-label="关于，Codexly v1.3.0，终端连接状态：${label}"`);
       expect(markup).not.toContain("href=");
     }
   });
@@ -266,9 +266,9 @@ describe("SidebarSettingsButton", () => {
             />
           </TooltipProvider>,
         );
-        expect(markup).toContain(`CodeAgent v1.3.0，Terminal connection status: ${label}`);
+        expect(markup).toContain(`Codexly v1.3.0，Terminal connection status: ${label}`);
         expect(markup).toContain(
-          `aria-label="About CodeAgent v1.3.0，Terminal connection status: ${label}"`,
+          `aria-label="About Codexly v1.3.0，Terminal connection status: ${label}"`,
         );
       }
     } finally {

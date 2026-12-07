@@ -54,7 +54,7 @@ describe("terminal emulator rendering", () => {
 
   it("parses while detached without rendering and preserves the buffer on reattach", async () => {
     const { terminal, emulator, host } = await setup();
-    await new Promise<void>((resolve) => emulator.write(new TextEncoder().encode("CodeAgent terminal\r\n\x1b[31mRED\x1b[0m UTF-8: 中文\r\n"), resolve));
+    await new Promise<void>((resolve) => emulator.write(new TextEncoder().encode("Codexly terminal\r\n\x1b[31mRED\x1b[0m UTF-8: 中文\r\n"), resolve));
     await vi.waitFor(() => expect(terminal.cols).toBeGreaterThan(80));
     const render = vi.fn();
     const subscription = terminal.onRender(render);

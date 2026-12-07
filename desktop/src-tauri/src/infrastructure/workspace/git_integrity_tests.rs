@@ -24,7 +24,7 @@ impl Repository {
         ));
         fs::create_dir(&root).unwrap();
         git(&root, &["init", "-b", "main"]);
-        git(&root, &["config", "user.name", "CodeAgent Test"]);
+        git(&root, &["config", "user.name", "Codexly Test"]);
         git(&root, &["config", "user.email", "test@example.com"]);
         fs::write(root.join("old.txt"), "baseline\n").unwrap();
         git(&root, &["add", "."]);

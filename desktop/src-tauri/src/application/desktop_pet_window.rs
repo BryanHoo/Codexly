@@ -402,7 +402,7 @@ fn overlay_window_builder<'a>(
         DESKTOP_PET_LABEL,
         WebviewUrl::App("index.html?window=desktop-pet".into()),
     )
-    .title("CodeAgent Pet")
+    .title("Codexly Pet")
     .inner_size(PET_WINDOW_SIZE_LOGICAL, PET_WINDOW_SIZE_LOGICAL)
     .resizable(false)
     .maximizable(false)

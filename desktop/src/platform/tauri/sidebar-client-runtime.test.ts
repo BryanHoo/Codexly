@@ -57,11 +57,11 @@ describe("TauriSidebarClient runtime metadata", () => {
   it("reads application and verified Codex versions from Rust", async () => {
     const appInfo = {
       appVersion: "0.1.0",
-      changelogUrl: "https://github.com/BryanHoo/CodeAgent/blob/main/CHANGELOG.md",
+      changelogUrl: "https://github.com/BryanHoo/Codexly/blob/main/CHANGELOG.md",
       latestVersion: null,
       releaseNotes: "## [0.1.0] - 2026-08-31",
       releaseNotesVersion: "0.1.0",
-      repositoryUrl: "https://github.com/BryanHoo/CodeAgent",
+      repositoryUrl: "https://github.com/BryanHoo/Codexly",
       status: "current" as const,
       updateAvailable: false,
     };

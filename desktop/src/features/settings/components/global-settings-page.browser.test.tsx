@@ -62,7 +62,7 @@ it("产品名称保存成功后通知，失败时保留草稿并允许重试", a
   });
   await renderSettings();
   const name = page.getByRole("textbox", { name: "产品名称", exact: true });
-  await expect.element(name).toHaveValue("CodeAgent");
+  await expect.element(name).toHaveValue("Codexly");
   await expect.element(name).toHaveAttribute("data-slot", "input");
   const nameBounds = name.element().getBoundingClientRect();
   const languageBounds = page
@@ -72,28 +72,28 @@ it("产品名称保存成功后通知，失败时保留草稿并允许重试", a
   expect(nameBounds.left).toBeCloseTo(languageBounds.left);
   expect(nameBounds.right).toBeCloseTo(languageBounds.right);
   expect(page.getByRole("button", { name: "保存", exact: true }).all()).toHaveLength(0);
-  await name.fill(" Codexly ");
-  expect(appPreferenceStorage.getItem("codeagent:product-name:v1")).not.toBe("Codexly");
+  await name.fill(" CodeAgent ");
+  expect(appPreferenceStorage.getItem("codeagent:product-name:v1")).not.toBe("CodeAgent");
   await userEvent.keyboard("{Enter}");
   const saved = page.getByText("已保存", { exact: true });
   await expect.element(page.getByText("保存失败，请重试", { exact: true })).toBeVisible();
   expect(saved.all()).toHaveLength(0);
-  await expect.element(name).toHaveValue("Codexly");
-  expect(document.querySelector('img[alt="CodeAgent"]')).not.toBeNull();
+  await expect.element(name).toHaveValue("CodeAgent");
+  expect(document.querySelector('img[alt="Codexly"]')).not.toBeNull();
   await page
     .getByRole("dialog", { name: "保存失败，请重试" })
     .getByRole("button", { name: "重试", exact: true })
     .click();
   await expect.element(saved).toBeVisible();
-  await expect.element(page.getByText("Codexly", { exact: true })).toBeInTheDocument();
-  await expect.element(name).toHaveValue("Codexly");
-  expect(appPreferenceStorage.getItem("codeagent:product-name:v1")).toBe("Codexly");
-  expect(writeName).toHaveBeenNthCalledWith(2, { "codeagent:product-name:v1": "Codexly" });
+  await expect.element(page.getByText("CodeAgent", { exact: true })).toBeInTheDocument();
+  await expect.element(name).toHaveValue("CodeAgent");
+  expect(appPreferenceStorage.getItem("codeagent:product-name:v1")).toBe("CodeAgent");
+  expect(writeName).toHaveBeenNthCalledWith(2, { "codeagent:product-name:v1": "CodeAgent" });
   await name.fill("");
   await userEvent.keyboard("{Tab}");
-  await expect.element(name).toHaveValue("CodeAgent");
-  await expect.poll(() => appPreferenceStorage.getItem("codeagent:product-name:v1")).toBe("CodeAgent");
-  expect(document.querySelector('img[alt="CodeAgent"]')).not.toBeNull();
+  await expect.element(name).toHaveValue("Codexly");
+  await expect.poll(() => appPreferenceStorage.getItem("codeagent:product-name:v1")).toBe("Codexly");
+  expect(document.querySelector('img[alt="Codexly"]')).not.toBeNull();
 });
 
 const acpDefaults: AcpDefaults = {
@@ -189,7 +189,7 @@ async function renderSettings(
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
   });
   queryClient.setQueryData(["temporary-workspace-settings"], {
-    rootPath: "/Users/example/Documents/CodeAgent/Temporary tasks",
+    rootPath: "/Users/example/Documents/Codexly/Temporary tasks",
   });
   queryClient.setQueryData(["personalization", "instructions"], {
     content: "现有说明",

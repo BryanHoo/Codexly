@@ -22,7 +22,7 @@ describe("project terminal panel", () => {
     await i18n.changeLanguage("zh-CN");
     const workbench = (taskId: string) => <TooltipProvider><div style={{ height: 700, width: 1000, display: "flex" }}>
       <TerminalWorkbench enabled projectId="task-switch-project" rootId="r" taskId={taskId} label="工作区">
-        <div style={{ flex: 1, minHeight: 0 }}>CodeAgent</div>
+        <div style={{ flex: 1, minHeight: 0 }}>Codexly</div>
         <TerminalFooter><TerminalStatusTrigger /></TerminalFooter>
       </TerminalWorkbench>
     </div></TooltipProvider>;
@@ -40,7 +40,7 @@ describe("project terminal panel", () => {
     await i18n.changeLanguage("zh-CN");
     const workbench = (projectId: string) => <StrictMode><TooltipProvider><div style={{ height: 700, width: 1000, display: "flex" }}>
       <TerminalWorkbench enabled projectId={projectId} rootId="r" label="工作区">
-        <div style={{ flex: 1, minHeight: 0 }}>CodeAgent</div><textarea aria-label="Composer" style={{ height: 80, flexShrink: 0 }} />
+        <div style={{ flex: 1, minHeight: 0 }}>Codexly</div><textarea aria-label="Composer" style={{ height: 80, flexShrink: 0 }} />
         <TerminalFooter><TerminalStatusTrigger /></TerminalFooter>
       </TerminalWorkbench>
     </div></TooltipProvider></StrictMode>;
@@ -84,7 +84,7 @@ describe("project terminal panel", () => {
     await page.viewport(width, height);
     await using screen = await render(<TooltipProvider><div style={{ height: height - 32, width: width - 32, display: "flex" }}>
       <TerminalWorkbench enabled projectId={`geometry-${width}`} rootId="r" label="工作区">
-        <header style={{ height: 48, flexShrink: 0 }}>CodeAgent</header>
+        <header style={{ height: 48, flexShrink: 0 }}>Codexly</header>
         <div style={{ flex: 1, minHeight: 0 }} /><textarea aria-label="Composer" style={{ height: 80, flexShrink: 0 }} />
         <TerminalFooter><TerminalStatusTrigger /></TerminalFooter>
       </TerminalWorkbench>
@@ -107,7 +107,7 @@ describe("project terminal panel", () => {
     await i18n.changeLanguage("zh-CN");
     await using screen = await render(<TooltipProvider><div className="bg-window" data-testid="workbench-background" style={{ height: 700, width: 1000, display: "flex" }}>
       <TerminalWorkbench enabled projectId="browser-project" rootId="r" label="工作区">
-        <div className="min-h-0 flex-1">CodeAgent</div>
+        <div className="min-h-0 flex-1">Codexly</div>
         <textarea aria-label="Composer" style={{ height: 80, flexShrink: 0 }} />
         <TerminalFooter><div className="flex h-9 items-center"><button type="button">待办 0</button><TerminalStatusTrigger /></div></TerminalFooter>
       </TerminalWorkbench>

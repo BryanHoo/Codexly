@@ -85,7 +85,7 @@ describe("runCli updates", () => {
       expect.any(Function),
     );
     expect(harness.dependencies.createStateRepository).not.toHaveBeenCalled();
-    expect(harness.stdout.join("")).toContain("CodeAgent 已更新到 1.3.0");
+    expect(harness.stdout.join("")).toContain("Codexly 已更新到 1.3.0");
     expect(harness.stdout.join("")).toContain("[██████░░░░░░░░░░░░░░] 30% 正在下载更新包");
     expect(harness.stdout.join("")).toContain("[████████████████░░░░] 80% 正在安装新版本");
   });
@@ -117,7 +117,7 @@ describe("runCli updates", () => {
     await vi.waitFor(() => {
       expect(harness.serverListen).toHaveBeenCalledOnce();
     });
-    expect(harness.stderr.join("")).toContain("无法检查 CodeAgent 更新");
+    expect(harness.stderr.join("")).toContain("无法检查 Codexly 更新");
     expect(harness.dependencies.confirmAppUpdate).not.toHaveBeenCalled();
 
     controller.abort();

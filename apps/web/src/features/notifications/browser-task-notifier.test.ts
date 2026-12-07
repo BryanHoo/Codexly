@@ -285,7 +285,7 @@ describe("browser task notifier", () => {
     harness.notifier.notify("project-1", createTurnCompletedEvent(status), "完善通知功能");
 
     expect(harness.api.show).toHaveBeenCalledWith(
-      "CodeAgent · 完善通知功能",
+      "Codexly · 完善通知功能",
       expect.objectContaining({ body, tag: "project-1:task-1:turn-1:terminal" }),
     );
   });
@@ -302,7 +302,7 @@ describe("browser task notifier", () => {
     harness.notifier.notify("project / 1", createPendingRequestEvent(type), "实现审批流程");
 
     expect(harness.api.show).toHaveBeenCalledWith(
-      "CodeAgent · 实现审批流程",
+      "Codexly · 实现审批流程",
       expect.objectContaining({ body, tag: "project / 1:task / 1:request-1:request" }),
     );
     harness.click();
@@ -335,7 +335,7 @@ describe("browser task notifier", () => {
 
     expect(harness.api.show).toHaveBeenCalledOnce();
     expect(harness.api.show).toHaveBeenCalledWith(
-      "CodeAgent · 完善通知功能",
+      "Codexly · 完善通知功能",
       expect.objectContaining({ body: "Task 运行失败：模型服务不可用" }),
     );
   });
@@ -392,7 +392,7 @@ it("异步问题发送一次待回答系统通知并支持点击导航", () => {
   harness.notifier.notify("project-1", event, "异步任务");
   expect(harness.api.show).toHaveBeenCalledOnce();
   expect(harness.api.show).toHaveBeenCalledWith(
-    "CodeAgent · 异步任务",
+    "Codexly · 异步任务",
     expect.objectContaining({ body: "Task 有待回答的问题，请处理" }),
   );
   harness.click();

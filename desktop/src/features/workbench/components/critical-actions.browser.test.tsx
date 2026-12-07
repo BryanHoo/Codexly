@@ -10,7 +10,7 @@ import { PermissionApprovalRequestCard } from "./permission-approval-request.js"
 
 const permissionRequest = {
   createdAt: "2026-08-30T01:00:00.000Z",
-  cwd: "/workspace/CodeAgent",
+  cwd: "/workspace/Codexly",
   environmentId: "local",
   expiresAt: null,
   itemId: "permission-item-1",
@@ -18,8 +18,8 @@ const permissionRequest = {
     fileSystem: {
       entries: [],
       globScanMaxDepth: null,
-      read: ["/workspace/CodeAgent"],
-      write: ["/workspace/CodeAgent/src"],
+      read: ["/workspace/Codexly"],
+      write: ["/workspace/Codexly/src"],
     },
     network: { enabled: true },
   },
@@ -49,7 +49,7 @@ const terminalInputRequest = {
   approvalId: "approval-stdin-a",
   availableDecisions: ["allow", "deny"],
   createdAt: "2026-08-31T08:00:00.000Z",
-  cwd: "/workspace/CodeAgent",
+  cwd: "/workspace/Codexly",
   expiresAt: null,
   itemId: "command-a",
   processId: "42",
@@ -83,7 +83,7 @@ describe("关键操作组件", () => {
 
     await expect.element(screen.getByText("终端输入审批")).toBeVisible();
     await expect.element(screen.getByText("会话 42")).toBeVisible();
-    await expect.element(screen.getByText("/workspace/CodeAgent")).toBeVisible();
+    await expect.element(screen.getByText("/workspace/Codexly")).toBeVisible();
     await expect.element(screen.getByText("yes")).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "允许" })).toHaveFocus();
     await screen.getByRole("button", { name: "拒绝" }).click();

@@ -25,7 +25,7 @@ describe("settings lazy loading", () => {
       defaultOptions: { queries: { staleTime: Infinity, retry: false } },
     });
     queryClient.setQueryData(["temporary-workspace-settings"], {
-      rootPath: "/Users/example/Documents/CodeAgent/Temporary tasks",
+      rootPath: "/Users/example/Documents/Codexly/Temporary tasks",
     });
     await using screen = await render(
       <QueryClientProvider client={queryClient}>

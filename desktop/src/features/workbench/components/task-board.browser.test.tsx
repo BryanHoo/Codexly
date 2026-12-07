@@ -49,7 +49,7 @@ const projects: readonly Project[] = [
   {
     createdAt: "2026-09-01T07:00:00.000Z",
     id: "project-a",
-    name: "CodeAgent",
+    name: "Codexly",
     roots: [{ id: "root-a", path: "/code-agent" }],
   },
   {
@@ -217,7 +217,7 @@ describe("TaskBoard", () => {
     );
 
     await expect.element(screen.getByText("ID: running-task")).toBeVisible();
-    await expect.element(screen.getByText("CodeAgent", { exact: true }).first()).toBeVisible();
+    await expect.element(screen.getByText("Codexly", { exact: true }).first()).toBeVisible();
     await expect.element(screen.getByText("运行中", { exact: true }).last()).toBeVisible();
     await expect.element(screen.getByText("已运行 5m", { exact: true })).toBeVisible();
     expect(document.querySelector(".task-board-column[data-tone='running'] .lucide-activity")).not.toBeNull();

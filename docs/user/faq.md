@@ -20,7 +20,7 @@
 
 ## 文件和对话保存在哪里？会上传吗？
 
-项目文件位于运行 CodeAgent 的电脑上。应用数据统一保存在当前系统用户的 `~/.codexly`（Windows 为 `%USERPROFILE%\.codexly`），托管 ACP 运行时、注册记录、历史正文缓存和默认设置位于 `~/.codexly/engines/acp`。各智能体的原生凭据与会话目录由其自行维护（例如 Codex 默认 `~/.codex`、Claude 默认 `~/.claude`、CodeFree O 默认 `~/.codefree-o`，部分支持通过 `CODEX_HOME`、`CLAUDE_CONFIG_DIR` 等环境变量改写）。
+项目文件位于运行 Codexly 的电脑上。应用数据统一保存在当前系统用户的 `~/.codexly`（Windows 为 `%USERPROFILE%\.codexly`），托管 ACP 运行时、注册记录、历史正文缓存和默认设置位于 `~/.codexly/engines/acp`。各智能体的原生凭据与会话目录由其自行维护（例如 Codex 默认 `~/.codex`、Claude 默认 `~/.claude`、CodeFree O 默认 `~/.codefree-o`，部分支持通过 `CODEX_HOME`、`CLAUDE_CONFIG_DIR` 等环境变量改写）。
 
 “本地工作台”指应用存储与执行位置，不表示离线模型。任务相关请求和上下文仍会发送到所连智能体配置的模型服务。
 
@@ -62,7 +62,7 @@ Windows 安装版若在旧版应用内更新时停滞，先保存工作、结束
 
 ## 卸载会删除项目和历史吗？
 
-移除桌面应用或 npm 包不会自动删除项目，也不会清空共享的 `~/.codexly`。删除应用数据会影响同机其他 CodeAgent 使用端。清理前先备份并停用 Web 登录自启动；系统日志与缓存位置见[桌面安装指南](../../desktop/docs/installation.md)。
+移除桌面应用或 npm 包不会自动删除项目，也不会清空共享的 `~/.codexly`。删除应用数据会影响同机其他 Codexly 使用端。清理前先备份并停用 Web 登录自启动；系统日志与缓存位置见[桌面安装指南](../../desktop/docs/installation.md)。
 
 ## 如何诊断 ACP 连接？
 

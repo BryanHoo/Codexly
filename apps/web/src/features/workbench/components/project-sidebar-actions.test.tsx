@@ -141,7 +141,7 @@ describe("Project folder actions", () => {
 
     expect(renameMarkup).toContain("不会修改磁盘上的文件夹名称");
     expect(removeMarkup).toContain("磁盘上的文件夹和文件会保留");
-    expect(removeMarkup).toContain("CodeAgent 任务记录");
+    expect(removeMarkup).toContain("Codexly 任务记录");
   });
 });
 

@@ -123,7 +123,7 @@ export function startAgentEventSubscription(
   };
 
   const reportConnectionError = (cause?: unknown) => {
-    options.onError?.(new CodexlyEventError("CodeAgent event connection failed", { cause }));
+    options.onError?.(new CodexlyEventError("Codexly event connection failed", { cause }));
   };
 
   const canReconnect = () => active && allowReconnect;
@@ -164,7 +164,7 @@ export function startAgentEventSubscription(
         return;
       }
       if (typeof event.data !== "string") {
-        failProtocol("CodeAgent event frame must be text");
+        failProtocol("Codexly event frame must be text");
         return;
       }
       // 浏览器 WebSocket 无接收背压；解析前限制完整帧，避免巨帧继续扩张 JS 堆与验证开销。
@@ -178,11 +178,11 @@ export function startAgentEventSubscription(
       try {
         frame = JSON.parse(event.data) as unknown;
       } catch (error) {
-        failProtocol("CodeAgent event frame is not valid JSON", error);
+        failProtocol("Codexly event frame is not valid JSON", error);
         return;
       }
       if (!Value.Check(EventStreamMessageSchema, frame)) {
-        failProtocol("CodeAgent event frame does not match the protocol schema");
+        failProtocol("Codexly event frame does not match the protocol schema");
         return;
       }
       // Agent Event Schema 不含 Transform，Check 成功后直接使用已验证数据，避免二次深遍历。
@@ -206,7 +206,7 @@ export function startAgentEventSubscription(
         return;
       }
       if (readySequence === undefined) {
-        failProtocol("CodeAgent event arrived before connection.ready");
+        failProtocol("Codexly event arrived before connection.ready");
         return;
       }
       for (const agentEvent of message.events) {
@@ -269,8 +269,8 @@ export function startAgentEventSubscription(
         options.onError?.(
           new CodexlyEventError(
             event.code === 1008
-              ? "CodeAgent event access is unavailable; sign in again or reopen an available project"
-              : "CodeAgent event connection was rejected by the protocol",
+              ? "Codexly event access is unavailable; sign in again or reopen an available project"
+              : "Codexly event connection was rejected by the protocol",
             { closeCode: event.code },
           ),
         );

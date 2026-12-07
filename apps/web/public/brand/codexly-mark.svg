@@ -1,19 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 64" role="img">
-  <title>CodeAgent</title>
-  <style>
-    .logo-text {
-      fill: #111111;
-      font-family: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text",
-        "Helvetica Neue", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-      font-size: 30px;
-      font-weight: 650;
-      letter-spacing: 0;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      .logo-text { fill: #ffffff; }
-    }
-  </style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
+  <title>Codexly</title>
   <defs>
     <clipPath id="codexly-clip">
       <path d="M19 0H45C58.8 0 64 5.2 64 19V45C64 58.8 58.8 64 45 64H19C5.2 64 0 58.8 0 45V19C0 5.2 5.2 0 19 0Z" />
@@ -66,7 +52,7 @@
       stroke-width="1.5"
     />
   </g>
-  <!-- 与独立 mark、favicon 共用完全一致的智核终端几何（>✦）。 -->
+  <!-- 智核终端几何（>✦）：钛白命令行提示符搭配电光蓝四芒星智核，清晰表达 AI 编程工作台。 -->
   <g id="codexly-symbol" aria-hidden="true">
     <path
       d="M14.4 18.8C13.5 17.7 14.3 16 15.8 16H20.6C21.5 16 22.3 16.4 22.9 17.1L33 29.8C33.7 30.6 33.7 31.8 33 32.6L22.9 45.3C22.3 46 21.5 46.4 20.6 46.4H15.8C14.3 46.4 13.5 44.7 14.4 43.6L24 31.2Z"
@@ -93,5 +79,4 @@
       fill-opacity="0.72"
     />
   </g>
-  <text class="logo-text" x="78" y="32" dominant-baseline="central">CodeAgent</text>
 </svg>

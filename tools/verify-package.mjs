@@ -41,7 +41,7 @@ for (const command of ["codeagent", "codexly"]) {
   }
 }
 
-if (cliResult.status !== 0 || !cliResult.stdout.includes("Usage: codeagent [command] [options]")) {
+if (cliResult.status !== 0 || !cliResult.stdout.includes("Usage: codexly [command] [options]")) {
   process.stderr.write(cliResult.stderr);
   throw new Error("Built CLI is not executable");
 }
@@ -100,7 +100,7 @@ try {
   const files = new Set(manifest.files.map(({ path }) => path));
   const requiredFiles = [
     "CHANGELOG.md",
-    "docs/images/codeagent-preview.webp",
+    "docs/images/codexly-preview.webp",
     "docs/user/README.md",
     "docs/user/web-autostart.md",
     "docs/user/web-autostart.zh-CN.md",

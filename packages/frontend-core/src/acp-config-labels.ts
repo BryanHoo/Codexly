@@ -111,8 +111,8 @@ export function acpConfigField(option: AcpConfigOption, engine?: AgentEngine, la
       return {
         label: chinese ? "工具审批" : "Tool approvals",
         description: chinese
-          ? "决定 CodeAgent 是逐次询问，还是自动批准 Antigravity 发来的工具请求。"
-          : "Choose whether CodeAgent asks you or automatically approves tool requests from Antigravity.",
+          ? "决定 Codexly 是逐次询问，还是自动批准 Antigravity 发来的工具请求。"
+          : "Choose whether Codexly asks you or automatically approves tool requests from Antigravity.",
       };
     }
   }

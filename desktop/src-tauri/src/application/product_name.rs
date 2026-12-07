@@ -3,7 +3,7 @@ use std::sync::RwLock;
 use tauri::{AppHandle, Manager};
 
 pub(super) const KEY: &str = "codeagent:product-name:v1";
-const DEFAULT_NAME: &str = "CodeAgent";
+const DEFAULT_NAME: &str = "Codexly";
 
 #[derive(Default)]
 pub(crate) struct ProductName {
@@ -80,9 +80,9 @@ mod tests {
     #[test]
     fn stale_window_initialization_keeps_the_saved_name() {
         let name = ProductName::default();
-        assert!(name.set(Some(" Codexly "), true));
+        assert!(name.set(Some(" CodeAgent "), true));
         assert!(name.set(Some("Studio & Lab"), false));
-        assert!(!name.set(Some("Codexly"), true));
+        assert!(!name.set(Some("CodeAgent"), true));
         assert_eq!(name.value.read().unwrap().as_deref(), Some("Studio & Lab"));
         assert!(name.set(None, false));
         assert_eq!(name.value.read().unwrap().as_deref(), Some(DEFAULT_NAME));

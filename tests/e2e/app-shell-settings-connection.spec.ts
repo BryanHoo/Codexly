@@ -181,7 +181,7 @@ test("applies and restores a custom workbench background", async ({ page }) => {
   await page
     .getByRole("dialog", { name: "选择图片", exact: true })
     .locator('input[type="file"]')
-    .setInputFiles("docs/images/codeagent-preview.webp");
+    .setInputFiles("docs/images/codexly-preview.webp");
   await page
     .getByRole("dialog", { name: "选择图片", exact: true })
     .getByRole("button", { name: "完成", exact: true })
@@ -295,7 +295,7 @@ test("applies and restores a custom workbench background", async ({ page }) => {
   await page
     .getByRole("dialog", { name: "选择图片", exact: true })
     .locator('input[type="file"]')
-    .setInputFiles("docs/images/codeagent-preview.webp");
+    .setInputFiles("docs/images/codexly-preview.webp");
   await page
     .getByRole("dialog", { name: "选择图片", exact: true })
     .getByRole("button", { name: "完成", exact: true })
@@ -533,8 +533,6 @@ test("opens update notes from the sidebar and installs an available update from 
 
   await expect.poll(() => updateRequest).toEqual({ version: "1.4.0" });
   await expect(
-    page
-      .locator('[data-slot="toast-title"]')
-      .filter({ hasText: "更新完成，重启 CodeAgent 后生效" }),
+    page.locator('[data-slot="toast-title"]').filter({ hasText: "更新完成，重启 Codexly 后生效" }),
   ).toBeVisible();
 });

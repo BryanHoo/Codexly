@@ -97,7 +97,7 @@ for (const width of [390, 1280]) {
     try {
       const startup = page.getByRole("status", { name: "正在启动…" });
       await expect(startup).toContainText("研发工作台");
-      await expect(startup.locator('img[src="/brand/codeagent-mark.svg"]')).toBeVisible();
+      await expect(startup.locator('img[src="/brand/codexly-mark.svg"]')).toBeVisible();
       await expect(page.getByRole("main", { name: "正在查找 AI 助手" })).toHaveCount(0);
     } finally {
       catalogResponse.resolve(undefined);

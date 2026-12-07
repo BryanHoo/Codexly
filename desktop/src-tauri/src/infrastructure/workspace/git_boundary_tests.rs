@@ -23,7 +23,7 @@ async fn chinese_parent_and_repository_paths_should_preserve_git_changes() {
     let root = fixture.0.join("中文父目录 含空格").join("中文项目");
     fs::create_dir_all(&root).unwrap();
     git(&root, &["init", "-b", "主分支"]);
-    git(&root, &["config", "user.name", "CodeAgent Test"]);
+    git(&root, &["config", "user.name", "Codexly Test"]);
     git(&root, &["config", "user.email", "test@example.com"]);
     fs::write(root.join("已跟踪文件.txt"), "初始内容\n").unwrap();
     git(&root, &["add", "."]);

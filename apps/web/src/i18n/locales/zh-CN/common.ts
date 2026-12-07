@@ -23,7 +23,7 @@ export const common = {
     loadError: "无法验证访问权限",
     pair: "配对",
     pairing: "正在配对",
-    pairingDescription: "输入 CodeAgent 启动时设置或显示的访问密码。",
+    pairingDescription: "输入 Codexly 启动时设置或显示的访问密码。",
     pairingError: "无法完成配对，请检查访问密码后重试",
     pairingTitle: "连接可信局域网会话",
   },
@@ -49,7 +49,7 @@ export const common = {
     workbenchLoad: {
       startup: {
         title: "工作台加载失败",
-        description: "请确认 CodeAgent 服务正在运行，然后重试。",
+        description: "请确认 Codexly 服务正在运行，然后重试。",
       },
       tasks: {
         title: "项目任务列表加载失败",

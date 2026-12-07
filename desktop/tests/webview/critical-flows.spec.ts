@@ -58,7 +58,7 @@ describe("桌面原生 WebView 关键流程", () => {
   it("在 ACP 设置保存自定义 API 后返回工作台", async () => {
     await connectMockProvider("sk-webview-test");
 
-    await expect($('[aria-label="切换项目 CodeAgent"]')).toBeDisplayed();
+    await expect($('[aria-label="切换项目 Codexly"]')).toBeDisplayed();
   });
 
   it("接收流式消息并将运行中输入加入队列", async () => {

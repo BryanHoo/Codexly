@@ -30,7 +30,7 @@ pub async fn export_diagnostics(
     state: State<'_, AppState>,
 ) -> Result<ExportDiagnosticsResponse, AppError> {
     let file_name = format!(
-        "CodeAgent-diagnostics-{}.zip",
+        "codexly-diagnostics-{}.zip",
         OffsetDateTime::now_utc().unix_timestamp()
     );
     let (sender, receiver) = oneshot::channel();
@@ -95,7 +95,7 @@ pub async fn export_diagnostics(
     let exported_name = destination
         .file_name()
         .and_then(|name| name.to_str())
-        .unwrap_or("CodeAgent-diagnostics.zip")
+        .unwrap_or("codexly-diagnostics.zip")
         .to_owned();
     Ok(ExportDiagnosticsResponse::Saved {
         file_name: exported_name,

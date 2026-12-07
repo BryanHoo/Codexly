@@ -2,8 +2,8 @@ export const projects = [
   {
     createdAt: "2026-08-30T01:00:00.000Z",
     id: "codeagent",
-    name: "CodeAgent",
-    roots: [{ id: "root-codeagent", path: "/workspace/CodeAgent" }],
+    name: "Codexly",
+    roots: [{ id: "root-codeagent", path: "/workspace/Codexly" }],
   },
   {
     createdAt: "2026-08-30T01:10:00.000Z",
@@ -208,7 +208,7 @@ export const approvalTaskResponse = {
         completedAt: null,
         error: null,
         id: "turn-approval",
-        items: [{ command: "pnpm test:webview", cwd: "/workspace/CodeAgent", id: "command-1", outputOmitted: { bytes: 0, lines: 0 }, status: "running", type: "command" }],
+        items: [{ command: "pnpm test:webview", cwd: "/workspace/Codexly", id: "command-1", outputOmitted: { bytes: 0, lines: 0 }, status: "running", type: "command" }],
         startedAt: "2026-08-30T02:00:00.000Z",
         status: "running",
       },
@@ -227,7 +227,7 @@ export const gitTaskResponse = {
         id: "turn-git",
         items: [
           { id: "user-git", role: "user", text: "更新入口", type: "message" },
-          { changes: [{ ...gitStatus.unstaged[0], path: "/workspace/CodeAgent/src/main.tsx" }], id: "change-git", status: "completed", type: "file_change" },
+          { changes: [{ ...gitStatus.unstaged[0], path: "/workspace/Codexly/src/main.tsx" }], id: "change-git", status: "completed", type: "file_change" },
         ],
         startedAt: "2026-08-30T01:55:00.000Z",
         status: "completed",
@@ -272,7 +272,7 @@ function createLongTaskItem(turnIndex: number, itemIndex: number, itemCount: num
   }
   return {
     command: `command-${String(itemIndex)}`,
-    cwd: "/workspace/CodeAgent",
+    cwd: "/workspace/Codexly",
     exitCode: 0,
     id: itemId,
     output: longColdTurnText,

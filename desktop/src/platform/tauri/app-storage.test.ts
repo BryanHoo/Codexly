@@ -10,7 +10,7 @@ import {
 describe("native app storage", () => {
   beforeEach(() => resetAppStorageForTest());
 
-  it("migrates CodeAgent localStorage values and clears them after native persistence", async () => {
+  it("migrates Codexly localStorage values and clears them after native persistence", async () => {
     const legacy = new Map([
       ["codeagent.theme-preference", "dark"],
       ["unrelated", "keep"],

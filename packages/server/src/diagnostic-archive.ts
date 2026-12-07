@@ -59,7 +59,7 @@ export function registerDiagnosticArchiveRoutes(app: FastifyInstance): void {
       retained++;
       let directory: string;
       try {
-        directory = await mkdtemp(join(tmpdir(), "CodeAgent-diagnostics-"));
+        directory = await mkdtemp(join(tmpdir(), "codexly-diagnostics-"));
       } catch {
         retained--;
         return reply.code(500).send({ message: "Diagnostic export failed" });
@@ -94,7 +94,7 @@ export function registerDiagnosticArchiveRoutes(app: FastifyInstance): void {
           return await reply.code(499).send();
         }
         const downloadId = randomUUID();
-        const fileName = `CodeAgent-diagnostics-web-${String(Date.now())}.zip`;
+        const fileName = `codexly-diagnostics-web-${String(Date.now())}.zip`;
         const timer = setTimeout(() => {
           files.delete(downloadId);
           void cleanup(directory).catch(() => undefined);

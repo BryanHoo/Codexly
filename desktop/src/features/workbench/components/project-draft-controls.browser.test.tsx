@@ -47,14 +47,14 @@ describe("project draft controls", () => {
             drafts={drafts}
             onDelete={onDelete}
             onRestore={onRestore}
-            projectName="CodeAgent"
+            projectName="Codexly"
           />
         </TooltipProvider>
       </I18nextProvider>,
     );
 
     await screen.getByRole("button", { name: "待办 2" }).click();
-    await expect.element(screen.getByText("CodeAgent的待办")).toBeVisible();
+    await expect.element(screen.getByText("Codexly的待办")).toBeVisible();
     await expect.element(screen.getByText("修复登录状态恢复")).toBeVisible();
     await expect.element(screen.getByText("有未保存修改")).toBeVisible();
     expect(screen.getByRole("button", { name: "待办 2" }).element().querySelector("svg")).toBeNull();
@@ -97,7 +97,7 @@ describe("project draft controls", () => {
             drafts={drafts}
             onDelete={vi.fn()}
             onRestore={onRestore}
-            projectName="CodeAgent"
+            projectName="Codexly"
           />
         </TooltipProvider>
       </I18nextProvider>,

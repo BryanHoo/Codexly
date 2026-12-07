@@ -28,7 +28,7 @@ it.each([
     "en",
     "ACP_AGENT_INSTALL_FAILED",
     "创建 Agent 安装目录失败：权限不足（EACCES）",
-    "check that the account running CodeAgent can write to the Agent install folder",
+    "check that the account running Codexly can write to the Agent install folder",
   ],
   [
     true,

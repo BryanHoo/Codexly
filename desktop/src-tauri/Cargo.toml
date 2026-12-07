@@ -1,7 +1,7 @@
 [package]
 name = "codeagent"
 version = "0.59.4"
-description = "CodeAgent desktop runtime"
+description = "Codexly desktop runtime"
 edition = "2024"
 rust-version = "1.97"
 publish = false

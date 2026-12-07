@@ -51,11 +51,11 @@ describe("runCli startup", () => {
     }
     await expect(run).resolves.toBe(0);
   });
-  it("prints the CodeAgent version", async () => {
+  it("prints the Codexly version", async () => {
     const harness = createHarness();
 
     await expect(runCli(["version"], harness.options)).resolves.toBe(0);
-    expect(harness.stdout.join("")).toBe("CodeAgent 1.2.3\n");
+    expect(harness.stdout.join("")).toBe("Codexly 1.2.3\n");
     expect(harness.stderr).toEqual([]);
   });
 
@@ -143,7 +143,7 @@ describe("runCli startup", () => {
     );
     expect(harness.serverListen).toHaveBeenCalledWith({ host: "127.0.0.1", port: 3210 });
     expect(harness.dependencies.openBrowser).toHaveBeenCalledWith("http://127.0.0.1:3210");
-    expect(harness.stdout.join("")).toContain("[成功] CodeAgent 已启动");
+    expect(harness.stdout.join("")).toContain("[成功] Codexly 已启动");
     expect(harness.stdout.join("")).toContain("访问地址: http://127.0.0.1:3210");
 
     controller.abort();

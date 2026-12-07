@@ -45,7 +45,7 @@ describe("app update registry selection", () => {
 
     await expect(service.read()).resolves.toMatchObject({ latestVersion: "1.4.0" });
     expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch.mock.calls[0]?.[1]?.headers).toMatchObject({ "user-agent": "CodeAgent" });
+    expect(fetch.mock.calls[0]?.[1]?.headers).toMatchObject({ "user-agent": "Codexly" });
   });
 
   it("keeps an advertised update installable when the mirror wins the next probe", async () => {
@@ -124,7 +124,7 @@ describe("app update registry selection", () => {
         `${mirror}/-/package/%40bryanhu%2Fcodexly/dist-tags`,
       ]);
       for (const [, init] of fetch.mock.calls) {
-        expect(init?.headers).toMatchObject({ "user-agent": "CodeAgent" });
+        expect(init?.headers).toMatchObject({ "user-agent": "Codexly" });
       }
     },
   );

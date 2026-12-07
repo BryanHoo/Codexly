@@ -155,7 +155,7 @@ describe("原生 WebView 性能基线", () => {
     const startupToInteractiveMs = await measureStartupToInteractive();
 
     await connectMockProvider();
-    await expect($("aria/切换项目 CodeAgent")).toBeDisplayed();
+    await expect($("aria/切换项目 Codexly")).toBeDisplayed();
 
     await mocks.readTask.mockResolvedValue(streamTaskResponse);
     const task = await $('//a[.//span[normalize-space(.)="验证流式消息"]]');

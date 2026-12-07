@@ -1,4 +1,4 @@
-# Get started with CodeAgent
+# Get started with Codexly
 
 [User guide](README.md) · [All docs](../README.md) · [简体中文](getting-started.md)
 
@@ -14,12 +14,12 @@ Choose a client, connect an ACP agent, and start your first task in a local proj
 npx --package @bryanhu/codexly@latest codeagent start
 ```
 
-Web and desktop show agent scan progress on first launch. CodeAgent automatically enables newly discovered agents with an existing account sign-in or custom API connection. Install an assistant or connect an existing one from the setup screen. If you select **Set up later**, setup appears again the next time you open the app with no assistants enabled.
+Web and desktop show agent scan progress on first launch. Codexly automatically enables newly discovered agents with an existing account sign-in or custom API connection. Install an assistant or connect an existing one from the setup screen. If you select **Set up later**, setup appears again the next time you open the app with no assistants enabled.
 
 ## Connect an agent
 
 1. Open **Settings → ACP → Add Agent** to install an agent from the curated catalog (Codex, Claude, Google Antigravity, CodeFree O, OpenCode), or select a locally discovered agent.
-2. In the agent details pane, sign in using an authentication method published by the agent or connect a custom API. Agents relying on local credentials read them from the computer hosting CodeAgent.
+2. In the agent details pane, sign in using an authentication method published by the agent or connect a custom API. Agents relying on local credentials read them from the computer hosting Codexly.
 3. Once connected, toggle the agent on in the left list and adjust its model, reasoning, and permission options under **Session defaults**. Desktop uses the local computer; Web and mobile use the Web host's environment. [ACP agents (中文)](agents.md)
 
 ## Start a task

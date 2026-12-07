@@ -106,7 +106,7 @@ it("Antigravity 区分执行模式和工具审批，保留两个配置的原始�
   expect(markup).toContain('aria-label="执行模式"');
   expect(markup).toContain('aria-label="工具审批"');
   expect(markup).toContain("决定 Antigravity 如何规划、编辑和执行命令。");
-  expect(markup).toContain("决定 CodeAgent 是逐次询问，还是自动批准 Antigravity 发来的工具请求。");
+  expect(markup).toContain("决定 Codexly 是逐次询问，还是自动批准 Antigravity 发来的工具请求。");
   expect(markup).toContain('value="accept-edits" selected="">自动接受编辑</option>');
   expect(markup).toContain('value="never" selected="">无需审批</option>');
 });

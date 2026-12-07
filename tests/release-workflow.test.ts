@@ -59,7 +59,7 @@ describe("release verification", () => {
 
       expect(readme).toContain(installationPath);
       expect(readme).toContain("https://github.com/BryanHoo/Codexly/releases");
-      expect(readme).toContain("npx --package @bryanhu/codexly@latest codeagent start");
+      expect(readme).toContain("npx --package @bryanhu/codexly@latest codexly start");
     }
   });
 
@@ -102,7 +102,7 @@ describe("release verification", () => {
     expect(workflow).toContain("chromium firefox webkit");
     expect(workflow).toContain("os: [ubuntu-latest, windows-latest]");
     expect(workflow).not.toContain("CODEAGENT_RELEASE_TOKEN");
-    expect(workflow).not.toContain("BryanHoo/CodeAgent");
+    expect(workflow).not.toContain("BryanHoo/Codexly");
     expect(workflow).not.toContain("mirror-desktop-updater");
   });
 

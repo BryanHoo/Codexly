@@ -63,21 +63,21 @@ describe("WorkbenchPetLayer", () => {
           tasks={[
             {
               projectId: "project-1",
-              rootPath: "/workspace/CodeAgent",
+              rootPath: "/workspace/Codexly",
               status: "waiting",
               taskId: "task-1",
               taskName: "修复宠物任务气泡",
             },
             {
               projectId: "project-1",
-              rootPath: "/workspace/CodeAgent",
+              rootPath: "/workspace/Codexly",
               status: "running",
               taskId: "task-2",
               taskName: "完善堆叠交互",
             },
             {
               projectId: "project-1",
-              rootPath: "/workspace/CodeAgent",
+              rootPath: "/workspace/Codexly",
               status: "completed",
               taskId: "task-3",
               taskName: "完成后台构建",
@@ -93,7 +93,7 @@ describe("WorkbenchPetLayer", () => {
     expect(markup).toContain("修复宠物任务气泡");
     expect(markup).toContain("完善堆叠交互");
     expect(markup).toContain("完成后台构建");
-    expect(markup).not.toContain(">CodeAgent<");
+    expect(markup).not.toContain(">Codexly<");
     expect(markup.match(/workbench-pet-bubble-item/g)).toHaveLength(3);
     expect(markup.match(/<button/g)).toHaveLength(3);
     expect(markup).toContain('aria-label="打开任务 修复宠物任务气泡，任务等待处理"');

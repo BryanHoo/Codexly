@@ -59,7 +59,7 @@ async fn git_reads_should_map_repository_state_and_history() {
     let root = std::env::temp_dir().join(format!("codeagent-git-{unique}"));
     fs::create_dir_all(&root).unwrap();
     run(&root, &["init", "-b", "main"]);
-    run(&root, &["config", "user.name", "CodeAgent Test"]);
+    run(&root, &["config", "user.name", "Codexly Test"]);
     run(&root, &["config", "user.email", "test@example.com"]);
     fs::write(root.join("tracked.txt"), "first\n").unwrap();
     run(&root, &["add", "tracked.txt"]);
@@ -98,7 +98,7 @@ async fn git_mutations_should_reject_stale_snapshots_and_commit_selected_paths()
     let root = std::env::temp_dir().join(format!("codeagent-git-write-{unique}"));
     fs::create_dir_all(&root).unwrap();
     run(&root, &["init", "-b", "main"]);
-    run(&root, &["config", "user.name", "CodeAgent Test"]);
+    run(&root, &["config", "user.name", "Codexly Test"]);
     run(&root, &["config", "user.email", "test@example.com"]);
     fs::write(root.join("tracked.txt"), "first\n").unwrap();
     run(&root, &["add", "tracked.txt"]);
@@ -143,7 +143,7 @@ async fn commit_message_context_should_only_include_selected_changes() {
     let root = std::env::temp_dir().join(format!("codeagent-git-message-{unique}"));
     fs::create_dir_all(&root).unwrap();
     run(&root, &["init", "-b", "main"]);
-    run(&root, &["config", "user.name", "CodeAgent Test"]);
+    run(&root, &["config", "user.name", "Codexly Test"]);
     run(&root, &["config", "user.email", "test@example.com"]);
     fs::write(root.join("selected.txt"), "before\n").unwrap();
     fs::write(root.join("ignored.txt"), "before\n").unwrap();
@@ -458,7 +458,7 @@ pub(super) fn create_repository(prefix: &str) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!("{prefix}-{unique}"));
     fs::create_dir_all(&root).unwrap();
     run(&root, &["init", "-b", "main"]);
-    run(&root, &["config", "user.name", "CodeAgent Test"]);
+    run(&root, &["config", "user.name", "Codexly Test"]);
     run(&root, &["config", "user.email", "test@example.com"]);
     root
 }

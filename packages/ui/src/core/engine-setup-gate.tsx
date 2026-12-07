@@ -176,10 +176,10 @@ export function EngineSetupGate({
       <div className="m-auto w-full max-w-[30rem] space-y-8">
         <header className="space-y-5 text-center">
           <div className="mx-auto grid size-12 place-items-center rounded-surface border border-separator bg-panel shadow-control">
-            <img src="/brand/codeagent-mark.svg" alt="" className="size-8" />
+            <img src="/brand/codexly-mark.svg" alt="" className="size-8" />
           </div>
           <div className="space-y-2">
-            <p className="text-body-small font-medium text-muted-foreground">CodeAgent</p>
+            <p className="text-body-small font-medium text-muted-foreground">Codexly</p>
             <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           </div>
         </header>

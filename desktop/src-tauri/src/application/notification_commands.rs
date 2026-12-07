@@ -249,7 +249,7 @@ fn reduce_task_notification(
         .map(str::to_owned),
         body,
         route: tray_task_route(project_id, event.task_id()?).ok()?,
-        title: format!("CodeAgent · {normalized_task_name}"),
+        title: format!("Codexly · {normalized_task_name}"),
     })
 }
 
@@ -344,7 +344,7 @@ mod tests {
                 identity: None,
                 body: "Task 已完成".to_owned(),
                 route: "p/project-1/t/task-1".to_owned(),
-                title: "CodeAgent · 修复底层通知".to_owned(),
+                title: "Codexly · 修复底层通知".to_owned(),
             })
         );
 

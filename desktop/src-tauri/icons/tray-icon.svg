@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
-  <title>CodeAgent status icon</title>
+  <title>Codexly status icon</title>
   <!-- 模板图使用黑色与透明像素定义形状，macOS 会按状态栏外观统一着色。 -->
   <g fill="#000000" transform="translate(32 32) scale(1.16) translate(-32 -32)">
     <path d="M14.4 18.8C13.5 17.7 14.3 16 15.8 16H20.6C21.5 16 22.3 16.4 22.9 17.1L33 29.8C33.7 30.6 33.7 31.8 33 32.6L22.9 45.3C22.3 46 21.5 46.4 20.6 46.4H15.8C14.3 46.4 13.5 44.7 14.4 43.6L24 31.2Z" />

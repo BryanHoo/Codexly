@@ -1,12 +1,12 @@
-<p align="center"><img src="./public/brand/codeagent-mark.svg" alt="CodeAgent" width="88" /></p>
+<p align="center"><img src="./public/brand/codexly-mark.svg" alt="Codexly" width="88" /></p>
 
-<h1 align="center">CodeAgent Desktop</h1>
+<h1 align="center">Codexly Desktop</h1>
 
 <p align="center">A local AI coding workspace powered by ACP.</p>
 
 [Product overview](../README.en.md) · [Download desktop](https://github.com/BryanHoo/Codexly/releases) · [简体中文](README.md)
 
-![CodeAgent desktop workspace](../docs/images/codeagent-preview.webp)
+![Codexly desktop workspace](../docs/images/codexly-preview.webp)
 
 ## Get started
 

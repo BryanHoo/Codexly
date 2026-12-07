@@ -10,7 +10,7 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 // 为既有 30 MiB 轮转日志预留应急日志和 Windows 退出记录空间。
 const MAX_EXPORTED_LOG_BYTES: u64 = 32 * 1024 * 1024;
-const README: &str = "CodeAgent diagnostics archive\n\nContains sanitized JSONL logs, runtime metrics, and version metadata.\nReview the archive before sharing it with a developer.\n";
+const README: &str = "Codexly diagnostics archive\n\nContains sanitized JSONL logs, runtime metrics, and version metadata.\nReview the archive before sharing it with a developer.\n";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DiagnosticArchiveSummary {
@@ -148,6 +148,6 @@ fn temporary_archive_path(destination: &Path) -> PathBuf {
     let file_name = destination
         .file_name()
         .and_then(|name| name.to_str())
-        .unwrap_or("CodeAgent-diagnostics.zip");
+        .unwrap_or("codexly-diagnostics.zip");
     destination.with_file_name(format!(".{file_name}.{}.partial", std::process::id()))
 }

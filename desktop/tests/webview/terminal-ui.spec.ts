@@ -93,9 +93,9 @@ describe("project terminal native UI", () => {
     });
     await releaseApplicationStartup();
     await connectMockProvider("sk-webview-test");
-    await $('[aria-label="切换项目 CodeAgent"]').waitForDisplayed();
-    await $('[aria-label="切换项目 CodeAgent"]').moveTo();
-    await $("aria/在 CodeAgent 中新建任务").click();
+    await $('[aria-label="切换项目 Codexly"]').waitForDisplayed();
+    await $('[aria-label="切换项目 Codexly"]').moveTo();
+    await $("aria/在 Codexly 中新建任务").click();
   });
 
   it("lazily creates a real PTY, accepts UI paste and retains it while hidden", async () => {

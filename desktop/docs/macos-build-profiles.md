@@ -24,7 +24,7 @@ macOS release 设置 `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=false`，规避
 
 ## 发布与更新
 
-Release matrix 只构建两个 Modern 架构，统一使用 `latest.json`。不再发布 Legacy 更新清单。旧版 Legacy 用户需升级到受支持的系统后，安装新版 `CodeAgent.app`；应用标识和本地数据目录相同。实际签名、公证与更新验收使用 CI 密钥，本地构建不代替签名验收。
+Release matrix 只构建两个 Modern 架构，统一使用 `latest.json`。不再发布 Legacy 更新清单。旧版 Legacy 用户需升级到受支持的系统后，安装新版 `Codexly.app`；应用标识和本地数据目录相同。实际签名、公证与更新验收使用 CI 密钥，本地构建不代替签名验收。
 
 ## 验证
 

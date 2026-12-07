@@ -32,7 +32,7 @@ describe("TauriWorkspaceClient", () => {
     await client.openProject("temporary", undefined, {
       appId: "explorer",
       fallbackToExistingAncestor: true,
-      path: "C:\\CodeAgent\\temporary-workspaces\\task-a",
+      path: "C:\\Codexly\\temporary-workspaces\\task-a",
       taskId: "task-a",
     });
 
@@ -44,7 +44,7 @@ describe("TauriWorkspaceClient", () => {
           input: {
             appId: "explorer",
             fallbackToExistingAncestor: true,
-            path: "C:\\CodeAgent\\temporary-workspaces\\task-a",
+            path: "C:\\Codexly\\temporary-workspaces\\task-a",
             taskId: "task-a",
           },
           projectId: "temporary",

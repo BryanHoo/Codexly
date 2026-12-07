@@ -180,18 +180,18 @@ export async function runStart(
   if (!managed?.background && process.env[STARTUP_UPDATE_APPLIED_ENV] !== "1") {
     const update = await dependencies.checkAppUpdate();
     if (update.status === "check-failed") {
-      output.warning("无法检查 CodeAgent 更新，将继续启动当前版本。");
+      output.warning("无法检查 Codexly 更新，将继续启动当前版本。");
     } else if (update.status === "available" && update.latestVersion !== null) {
       const shouldUpdate = await dependencies.confirmAppUpdate(
         dependencies.appVersion,
         update.latestVersion,
       );
       if (shouldUpdate) {
-        output.info(`正在更新 CodeAgent 到 ${update.latestVersion}...`);
+        output.info(`正在更新 Codexly 到 ${update.latestVersion}...`);
         await dependencies.installAppUpdate(update.latestVersion, (progress) => {
           output.info(formatTerminalAppUpdateProgress(progress));
         });
-        output.success(`CodeAgent 已更新到 ${update.latestVersion}，正在重新启动。`);
+        output.success(`Codexly 已更新到 ${update.latestVersion}，正在重新启动。`);
         return await dependencies.restartAfterUpdate(["start", ...args]);
       }
       output.info("已跳过更新，继续启动当前版本。");
@@ -282,7 +282,7 @@ export async function runStart(
       output.warning(`端口 ${String(port)} 已被占用，已自动切换到端口 ${String(activePort)}。`);
     }
     await managed?.onReady({ host, port: activePort });
-    output.success("CodeAgent 已启动");
+    output.success("Codexly 已启动");
 
     if (access !== undefined) {
       const urls = dependencies.listLanAccessUrls(activePort);
@@ -304,8 +304,8 @@ export async function runStart(
       );
       output.info(
         options.lanPassword === undefined
-          ? "重启 CodeAgent 后，当前配对码和所有局域网会话将失效。"
-          : "重启 CodeAgent 后，所有局域网会话将失效；固定访问密码保持有效。",
+          ? "重启 Codexly 后，当前配对码和所有局域网会话将失效。"
+          : "重启 Codexly 后，所有局域网会话将失效；固定访问密码保持有效。",
       );
     } else {
       output.info(`访问地址: http://127.0.0.1:${String(activePort)}`);
@@ -397,7 +397,7 @@ export async function runCli(
     }
     if (command === "version" || command === "--version" || command === "-V") {
       if (args.length > 0) throw new Error(`未知选项: ${args[0] ?? "<empty>"}`);
-      output.plain(`CodeAgent ${dependencies.appVersion}\n`);
+      output.plain(`Codexly ${dependencies.appVersion}\n`);
       return 0;
     }
     if (command === "doctor") {

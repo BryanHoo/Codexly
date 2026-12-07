@@ -28,7 +28,7 @@ export function ProductStartup({
           alt=""
           className="size-10 shrink-0"
           height="40"
-          src="/brand/codeagent-mark.svg"
+          src="/brand/codexly-mark.svg"
           width="40"
         />
         <TooltipLabel tip={name}>
@@ -50,7 +50,7 @@ export function ProductBrand({ preference }: Readonly<{ preference: ProductNameP
           alt={name}
           className="h-7 w-auto max-w-full"
           height="28"
-          src="/brand/codeagent-logo.svg"
+          src="/brand/codexly-logo.svg"
           width="116"
         />
       ) : (
@@ -59,7 +59,7 @@ export function ProductBrand({ preference }: Readonly<{ preference: ProductNameP
             alt=""
             className="size-7 shrink-0"
             height="28"
-            src="/brand/codeagent-mark.svg"
+            src="/brand/codexly-mark.svg"
             width="28"
           />
           {/* 长名称在侧栏内省略，完整名称仍可通过悬停和辅助技术读取。 */}

@@ -3,7 +3,7 @@
 面向用户的安装、更新与卸载步骤见[安装指南](./installation.md)，本页面向维护发布的开发者。源码环境准备见[开发指南](./development.md)。
 
 发布所需凭据由维护者通过仓库 Secrets 管理，本地配置不进入版本控制。
-自动更新产物使用独立的 Tauri updater 私钥签名，产物仅应从合仓后的 CodeAgent GitHub Releases 获取。
+自动更新产物使用独立的 Tauri updater 私钥签名，产物仅应从合仓后的 Codexly GitHub Releases 获取。
 
 ## 支持矩阵
 
@@ -14,7 +14,7 @@
 | macOS Modern | Apple Silicon、Intel x86_64 | app、DMG              | macOS 14.5+                              |
 
 Windows 同时发布两种产物：按 `tauri build --no-bundle --no-sign` 构建主程序，再与共享 ACP
-宿主及完整 `runtime` 目录一起压缩为 `CodeAgent_<version>_x64_portable.zip`；NSIS 安装器作为
+宿主及完整 `runtime` 目录一起压缩为 `Codexly_<version>_x64_portable.zip`；NSIS 安装器作为
 Tauri updater 的 Windows 更新目标。两者都不包含 Authenticode 代码签名；NSIS updater
 artifact 仍必须通过 Tauri updater 私钥签名。portable ZIP 不参与自动更新，不发布无法独立
 运行的裸 EXE；仍使用系统 WebView2 Runtime，应用数据写入系统应用数据目录。
@@ -36,7 +36,7 @@ sudo apt install libfuse2t64
 如果无法安装 FUSE，可使用 AppImage 的解压运行模式，但每次启动都会产生额外解压开销：
 
 ```bash
-chmod +x CodeAgent.AppImage
+chmod +x Codexly.AppImage
 ./Codexly.AppImage --appimage-extract-and-run
 ```
 
@@ -64,7 +64,7 @@ ACP 宿主构建完整性校验和原生系统实机回归，不应引导用户�
 
 ## ACP 宿主完整性
 
-CodeAgent 桌面发布包内置目标平台的共享 ACP 宿主（`acp-host`）。
+Codexly 桌面发布包内置目标平台的共享 ACP 宿主（`acp-host`）。
 
 - 构建使用工作区锁定的 Bun 将 `packages/provider-acp/src/main.ts` 编译为目标架构单文件 sidecar，并仅随包附带 `manifest.json` 与许可（`ACP-SDK-LICENSE`、`BUN-LICENSE.md`），通过 SHA-256 摘要校验布局完整性。
 - ACP 宿主作为 Tauri `externalBin` sidecar 参与签名及公证。

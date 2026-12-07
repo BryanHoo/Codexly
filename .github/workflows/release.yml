@@ -295,7 +295,7 @@ jobs:
           projectPath: desktop
           tauriScript: pnpm tauri
           tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: CodeAgent ${{ inputs.tag || github.ref_name }}
+          releaseName: Codexly ${{ inputs.tag || github.ref_name }}
           releaseDraft: true
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
           uploadUpdaterJson: ${{ matrix.uploadUpdaterArtifacts }}
@@ -316,17 +316,17 @@ jobs:
           $version = (Get-Content package.json | ConvertFrom-Json).version
           $portableRoot = Join-Path $env:RUNNER_TEMP 'codexly-portable'
           New-Item -ItemType Directory -Path $portableRoot -Force | Out-Null
-          Copy-Item desktop/src-tauri/target/release/codexly.exe (Join-Path $portableRoot 'CodeAgent.exe')
+          Copy-Item desktop/src-tauri/target/release/codexly.exe $portableRoot
           Copy-Item desktop/src-tauri/binaries/acp-host-x86_64-pc-windows-msvc.exe (Join-Path $portableRoot 'acp-host.exe')
           Copy-Item desktop/src-tauri/resources/runtime (Join-Path $portableRoot 'runtime') -Recurse
-          $archive = Join-Path $env:RUNNER_TEMP "CodeAgent_${version}_x64_portable.zip"
+          $archive = Join-Path $env:RUNNER_TEMP "Codexly_${version}_x64_portable.zip"
           Compress-Archive -Path "$portableRoot/*" -DestinationPath $archive -CompressionLevel Optimal
       - name: Preserve Windows portable archive
         if: matrix.portable
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64-portable
-          path: ${{ runner.temp }}/CodeAgent_*_x64_portable.zip
+          path: ${{ runner.temp }}/Codexly_*_x64_portable.zip
       - name: Verify macOS signed and notarized app
         if: runner.os == 'macOS'
         shell: bash
@@ -335,7 +335,7 @@ jobs:
         run: |
           # 验证实际产物；票据或 Gatekeeper 校验失败时，联合 Release 必须保持草稿。
           bundle_root="desktop/src-tauri/target"
-          app_path="${bundle_root}/${MACOS_TARGET}/release/bundle/macos/CodeAgent.app"
+          app_path="${bundle_root}/${MACOS_TARGET}/release/bundle/macos/Codexly.app"
           codesign --verify --deep --strict --verbose=2 "${app_path}"
           xcrun stapler validate "${app_path}"
           spctl --assess --type execute --verbose=4 "${app_path}"
@@ -365,10 +365,10 @@ jobs:
           name: windows-x64-portable
           path: ${{ runner.temp }}/portable
       - name: Upload complete Windows portable archive
-        run: gh release upload "${RELEASE_TAG}" "${RUNNER_TEMP}"/portable/CodeAgent_*_x64_portable.zip --clobber
+        run: gh release upload "${RELEASE_TAG}" "${RUNNER_TEMP}"/portable/Codexly_*_x64_portable.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Publish draft release
-        run: gh release edit "${RELEASE_TAG}" --notes-file "${RELEASE_NOTES_PATH}" --title "CodeAgent ${RELEASE_TAG}" --draft=false
+        run: gh release edit "${RELEASE_TAG}" --notes-file "${RELEASE_NOTES_PATH}" --title "Codexly ${RELEASE_TAG}" --draft=false
         env:
           GH_TOKEN: ${{ github.token }}

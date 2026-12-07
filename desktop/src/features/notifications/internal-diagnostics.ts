@@ -27,6 +27,6 @@ export function recordInternalWarning(
     level: "warn",
     stack: error instanceof Error ? (error.stack ?? null) : null,
   });
-  if (import.meta.env.DEV) console.warn("CodeAgent internal warning", { diagnosticCode, ...context });
+  if (import.meta.env.DEV) console.warn("Codexly internal warning", { diagnosticCode, ...context });
 }
 import { recordFrontendDiagnostic } from "../../platform/tauri/diagnostics.js";

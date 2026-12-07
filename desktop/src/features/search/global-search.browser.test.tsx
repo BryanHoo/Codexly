@@ -33,7 +33,7 @@ const occurrence = {
 const projects = [
   {
     id: "p",
-    name: "CodeAgent",
+    name: "Codexly",
     createdAt: "2026-09-15T00:00:00Z",
     roots: [{ id: "r", path: "/project" }],
   },
@@ -319,10 +319,10 @@ describe("global search dialog", () => {
     await vi.waitFor(() => expect(oldSignal?.aborted).toBe(true));
     releaseOld!();
     await expect
-      .element(screen.getByRole("option", { name: "新任务 CodeAgent", exact: true }).first())
+      .element(screen.getByRole("option", { name: "新任务 Codexly", exact: true }).first())
       .toBeVisible();
     expect(
-      screen.getByRole("option", { name: "旧任务 CodeAgent", exact: true }).query(),
+      screen.getByRole("option", { name: "旧任务 Codexly", exact: true }).query(),
     ).toBeNull();
   });
 });

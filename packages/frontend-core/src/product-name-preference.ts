@@ -1,4 +1,4 @@
-export const DEFAULT_PRODUCT_NAME = "CodeAgent";
+export const DEFAULT_PRODUCT_NAME = "Codexly";
 
 type ProductNameStorage = Pick<Storage, "getItem"> & {
   setItem: (key: string, value: string) => void | Promise<void>;

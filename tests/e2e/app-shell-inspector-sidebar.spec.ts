@@ -204,7 +204,7 @@ test("restores search focus and opens primary sidebar destinations", async ({ pa
   const taskBoard = sidebar.getByRole("link", { name: "任务看板" });
   const searchButton = sidebar.getByRole("button", { name: "全局搜索" });
   const search = page.getByRole("combobox", { name: "全局搜索" });
-  const productBrand = sidebar.getByRole("img", { name: "CodeAgent" });
+  const productBrand = sidebar.getByRole("img", { name: "Codexly" });
   await expect(productBrand).toBeVisible();
   await expect(searchButton).toBeVisible();
   await expect(search).toHaveCount(0);
@@ -238,10 +238,10 @@ test("uses the brand logo across the sidebar and favicon", async ({ page }) => {
   await page.goto("/p/codexly");
 
   const sidebar = page.getByRole("complementary", { name: "项目侧栏" });
-  const productBrand = sidebar.getByRole("img", { name: "CodeAgent" });
+  const productBrand = sidebar.getByRole("img", { name: "Codexly" });
 
   await expect(productBrand).toBeVisible();
-  await expect(productBrand).toHaveAttribute("src", "/brand/codeagent-logo.svg");
+  await expect(productBrand).toHaveAttribute("src", "/brand/codexly-logo.svg");
   await expect(sidebar.getByText("CA", { exact: true })).toHaveCount(0);
   const favicon = page.locator('link[rel="icon"]');
   await expect(favicon).toHaveAttribute("href", /^\/favicon\.svg(?:\?|$)/u);

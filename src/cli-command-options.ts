@@ -9,13 +9,13 @@ export interface ParsedCommandOptions {
   workspaceRoots?: string[];
 }
 
-export const CLI_HELP = `Usage: codeagent [command] [options]
+export const CLI_HELP = `Usage: codexly [command] [options]
 
 Commands:
   autostart Manage Web startup after user login (enable/status/logs/restart/disable/repair).
   start    Start the ACP-powered Web server and open the browser.
   doctor   Check Node.js, ACP agents and the local database.
-  version  Print the installed CodeAgent version.
+  version  Print the installed Codexly version.
 
 Start options:
   --no-open                  Do not open the browser.
@@ -33,24 +33,24 @@ Start options:
 
 Global options:
   -h, --help                 Display all commands, options, and usage details.
-  -V, --version              Print the installed CodeAgent version.
+  -V, --version              Print the installed Codexly version.
 
 Examples:
-  codeagent
-  codeagent start --port 4567
-  codeagent start --lan --lan-password 'Strong-Lan_Pass9!'
-  codeagent start --allowed-host code.example.com
-  codeagent start --lan --session-ttl 12h
-  codeagent start --workspace /workspace
-  codeagent doctor
-  codeagent --version
+  codexly
+  codexly start --port 4567
+  codexly start --lan --lan-password 'Strong-Lan_Pass9!'
+  codexly start --allowed-host code.example.com
+  codexly start --lan --session-ttl 12h
+  codexly start --workspace /workspace
+  codexly doctor
+  codexly --version
 
-Running codeagent without a command is equivalent to codeagent start.
-Run codeagent <command> --help for command-specific options.
+Running codexly without a command is equivalent to codexly start.
+Run codexly <command> --help for command-specific options.
 `;
 
 export const CLI_COMMAND_HELP: Readonly<Record<string, string>> = {
-  start: `Usage: codeagent start [options]
+  start: `Usage: codexly start [options]
 
 Start the ACP-powered Web server and open the browser.
 
@@ -64,16 +64,16 @@ Options:
   --workspace <path>         Restrict projects to this absolute root; may be repeated.
   -h, --help                 Display help for start.
 `,
-  doctor: `Usage: codeagent doctor [options]
+  doctor: `Usage: codexly doctor [options]
 
 Check Node.js, ACP agents and the local database.
 
 Options:
   -h, --help                 Display help for doctor.
 `,
-  version: `Usage: codeagent version
+  version: `Usage: codexly version
 
-Print the installed CodeAgent version. You can also run codeagent --version.
+Print the installed Codexly version. You can also run codexly --version.
 `,
 };
 

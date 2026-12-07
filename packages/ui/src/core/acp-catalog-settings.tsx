@@ -70,21 +70,21 @@ export function acpCatalogDiagnosticMessage(detail: string, zh: boolean): string
   const fileError = /（(EPERM|EACCES|EBUSY)）(?:；|$)/u.exec(detail)?.[1];
   if (fileError === "EBUSY")
     return zh
-      ? `${detail}。请关闭运行 CodeAgent 的设备上可能占用这些文件的程序，然后重试。`
-      : "Another process is using files needed by the Agent (EBUSY). Close programs that may be using those files on the computer running CodeAgent, then retry.";
+      ? `${detail}。请关闭运行 Codexly 的设备上可能占用这些文件的程序，然后重试。`
+      : "Another process is using files needed by the Agent (EBUSY). Close programs that may be using those files on the computer running Codexly, then retry.";
   if (fileError)
     return zh
-      ? `${detail}。请在运行 CodeAgent 的设备上关闭可能占用安装文件的程序，检查安全软件的拦截记录，并确认运行 CodeAgent 的账号有权写入 Agent 安装目录，然后重试。`
-      : `The system blocked access to files needed by the Agent (${fileError}). Close programs that may be using those files, review your security software's block history, and check that the account running CodeAgent can write to the Agent install folder. Then retry.`;
+      ? `${detail}。请在运行 Codexly 的设备上关闭可能占用安装文件的程序，检查安全软件的拦截记录，并确认运行 Codexly 的账号有权写入 Agent 安装目录，然后重试。`
+      : `The system blocked access to files needed by the Agent (${fileError}). Close programs that may be using those files, review your security software's block history, and check that the account running Codexly can write to the Agent install folder. Then retry.`;
   switch (detail) {
     case ACP_NODE_NOT_FOUND:
       return zh
-        ? "未找到 Node.js。请在运行 CodeAgent 的电脑上安装 Node.js（含 npm），重启 CodeAgent 后重试。"
-        : "Node.js was not found. Install Node.js (with npm) on the computer running CodeAgent, then restart CodeAgent and try again.";
+        ? "未找到 Node.js。请在运行 Codexly 的电脑上安装 Node.js（含 npm），重启 Codexly 后重试。"
+        : "Node.js was not found. Install Node.js (with npm) on the computer running Codexly, then restart Codexly and try again.";
     case ACP_NPM_NOT_FOUND:
       return zh
-        ? "已找到 Node.js，但未找到 npm。请安装 npm，重启 CodeAgent 后重试。"
-        : "Node.js was found, but npm is missing. Install npm, then restart CodeAgent and try again.";
+        ? "已找到 Node.js，但未找到 npm。请安装 npm，重启 Codexly 后重试。"
+        : "Node.js was found, but npm is missing. Install npm, then restart Codexly and try again.";
     default:
       return detail;
   }

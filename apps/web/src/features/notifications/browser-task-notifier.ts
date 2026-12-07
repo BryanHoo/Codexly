@@ -254,7 +254,7 @@ class BrowserTaskNotifier implements TaskNotifier {
 
     try {
       const normalizedTaskTitle = taskTitle.trim() || "Task";
-      const notification = this.#api.show(`CodeAgent · ${normalizedTaskTitle}`, {
+      const notification = this.#api.show(`Codexly · ${normalizedTaskTitle}`, {
         body: taskNotification.body,
         data: { projectId, taskId: event.taskId },
         tag: taskNotification.tag,

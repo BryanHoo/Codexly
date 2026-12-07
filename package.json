@@ -40,7 +40,7 @@
     "LICENSE",
     "docs/README.md",
     "docs/user",
-    "docs/images/codeagent-preview.webp"
+    "docs/images/codexly-preview.webp"
   ],
   "publishConfig": {
     "access": "public"

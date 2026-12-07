@@ -47,7 +47,7 @@ for (const mobile of [false, true]) {
     const waiting = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: "导出对话记录", exact: true }).click();
     const download = await waiting;
-    expect(download.suggestedFilename()).toMatch(/^CodeAgent-conversation-.*\.json$/u);
+    expect(download.suggestedFilename()).toMatch(/^codexly-conversation-.*\.json$/u);
     const archive: unknown = JSON.parse(await readFile(await download.path(), "utf8"));
     expect(archive).toMatchObject({
       format: "codexly-conversation",

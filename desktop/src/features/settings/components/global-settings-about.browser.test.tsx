@@ -149,7 +149,7 @@ describe("GlobalSettingsAbout", () => {
   it("exports a diagnostic archive from the about panel", async () => {
     await i18n.changeLanguage("zh-CN");
     const onExportDiagnostics = vi.fn(async () => ({
-      fileName: "CodeAgent-diagnostics.zip",
+      fileName: "codexly-diagnostics.zip",
       status: "saved" as const,
     }));
     await using screen = await render(

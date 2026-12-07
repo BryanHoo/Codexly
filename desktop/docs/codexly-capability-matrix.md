@@ -28,7 +28,7 @@
 
 ## ACP 智能体能力
 
-CodeAgent 统一基于 ACP v1 运行，不再区分旧版原生 Codex / Claude 双引擎：
+Codexly 统一基于 ACP v1 运行，不再区分旧版原生 Codex / Claude 双引擎：
 
 - **可接入智能体**：设置添加目录开放 Codex、Claude、Google Antigravity、CodeFree O、OpenCode 五个精选智能体，并自动发现本机已安装的官方 ACP Registry 智能体。
 - **统一支持能力**：任务执行、历史恢复与 256 MiB 正文缓存、审批与交互问卷、中断、持久排队、从已完成回复创建任务分支（`tasks.fork: true`）、跨智能体接续、子代理独立会话、原生命令建议、配置选项、账号额度、辅助文本生成（提交说明 / 自动标题 / 提示词优化）、全局搜索、原生全局指令同步与 ACP 定时计划。
