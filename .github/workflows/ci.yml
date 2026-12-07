@@ -66,7 +66,7 @@ jobs:
           test_files=(
             packages/server/src/project-directory-browser.test.ts
             apps/web/src/features/projects/components/project-directory-picker-dialog.test.tsx
-            src/system-browser.test.ts
+            packages/core/src/system-browser.test.ts
             packages/server/src/project-open.test.ts
             packages/provider-acp/src/connection-v1.test.ts
           )

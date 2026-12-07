@@ -8,8 +8,8 @@ export const projects = [
   {
     createdAt: "2026-08-30T01:10:00.000Z",
     id: "codexly",
-    name: "Codexly",
-    roots: [{ id: "root-codexly", path: "/workspace/Codexly" }],
+    name: "示例项目",
+    roots: [{ id: "root-codexly", path: "/workspace/example" }],
   },
 ] as const;
 

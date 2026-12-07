@@ -137,9 +137,10 @@ describe("桌面原生 WebView 关键流程", () => {
   });
 
   it("在项目和任务之间切换且保持正确选中项", async () => {
-    await $('[aria-label="切换项目 Codexly"]').click();
+    const otherProject = await $('[aria-label="切换项目 示例项目"]');
+    await otherProject.click();
     await openTask("切换另一项目", taskResponse("other-task"));
-    await expect($('[aria-label="切换项目 Codexly"]')).toHaveAttribute("aria-expanded", "true");
+    await expect(otherProject).toHaveAttribute("aria-expanded", "true");
   });
 
   it("完成 ACP 工具审批并传递原始选项", async () => {
