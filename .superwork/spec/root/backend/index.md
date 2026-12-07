@@ -14,8 +14,8 @@
 - [ ] npm 包保留 Web 原始资源及 Brotli、gzip 副本。Vite 清单仅供构建阶段的体积检查读取，由 `pnpm package:check` 校验发布内容。
 - [ ] 使用仓库相对路径和明确的中文边界注释，不提交本机配置或未脱敏日志。
 - [ ] 日常测试允许 `CHANGELOG.md` 的 `Unreleased` 保留开发记录；发布说明只提取指定版本，继续校验版本标题、日期和非空正文。Web 与桌面联合版本校验由 `tools/joint-release.mjs` 执行，回归入口为 `tests/release-notes.test.ts` 和 `pnpm test:release`。
-- [ ] Web 与桌面预发行共享版本号，npm 使用 `beta` 标签，GitHub 标为预发行版。以官方 Registry 的目标版本、对应的 `latest` 或 `beta` 标签与可下载 tarball 校验为准，同时核对公开 GitHub 安装包和更新清单。等待处理期间保留原版本和 Git 标签，详见[联合发布](../../../../docs/releasing.md)。
+- [ ] Web 与桌面预发行共享版本号，npm 使用 `beta` 标签，GitHub 标为预发行版。以官方 Registry 的目标版本、对应的 `latest` 或 `beta` 标签与可下载 tarball 校验为准，同时核对公开 GitHub 安装包和更新清单。等待处理期间保留原版本和 Git 标签，详见[联合发布](../../../../docs/operations/releasing.md)。
 - [ ] 执行 `pnpm test`、`pnpm typecheck` 与相关 tools 用例；发布内容检查依次运行 `pnpm build`、`pnpm bundle:check`、`pnpm package:check`。完整门槛为 `pnpm check`。
-- [ ] 桌面浏览器 CI 仅允许对无失败断言且有有效报告的单一连接中断重启进程一次；其他失败不得自动恢复。完整重跑成功才能放行，恢复成功也上传两次日志与报告。入口为 `desktop/scripts/run-browser-ci.mjs`，进程级回归为同目录 `run-browser-ci.test.mjs`，排障见[联合发布](../../../../docs/releasing.md)。
+- [ ] 桌面浏览器 CI 仅允许对无失败断言且有有效报告的单一连接中断重启进程一次；其他失败不得自动恢复。完整重跑成功才能放行，恢复成功也上传两次日志与报告。入口为 `desktop/scripts/run-browser-ci.mjs`，进程级回归为同目录 `run-browser-ci.test.mjs`，排障见[联合发布](../../../../docs/operations/releasing.md)。
 
-相关规范：[跨层契约](../../guides/cross-layer-thinking-guide.md)、[联合发布](../../../../docs/releasing.md)。
+相关规范：[跨层契约](../../guides/cross-layer-thinking-guide.md)、[联合发布](../../../../docs/operations/releasing.md)。

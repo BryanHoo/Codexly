@@ -1,0 +1,84 @@
+# ACP 智能体与运行时架构
+
+面向维护者，记录共享 ACP v1 运行时的发现与托管边界、握手探测、CodeFree O 适配、账号额度扩展、存储租约与缓存回收、能力声明和验证入口。面向最终用户的安装与操作步骤见[连接与使用 ACP 智能体](../user/agents.md)。
+
+Web（含移动端）与桌面应用共用同一套 ACP v1 运行时。应用自有目录维护项目与任务身份，原厂会话 ID 只用于执行、续聊、重放与分支；新建任务可选择任一已启用智能体（已启用 Codex 时默认优先），任务创建后绑定该智能体，旧有 Codex / Claude 任务身份保持不变，其余智能体使用独立 `acp-*` 标识。
+
+## 目录快照、托管运行时与探测
+
+- **精选与官方目录**：本机检测与添加目录覆盖五个精选 Agent（Codex、Claude、Google Antigravity、CodeFree O、OpenCode），同时支持自动发现本机已安装的官方 ACP Registry 智能体。内置目录基于 [ACP Registry](https://github.com/agentclientprotocol/registry/blob/main/FORMAT.md) 快照，覆盖 npm（需本机 Node.js / npm）、uv（需 `uv`）与平台二进制三种分发形式。
+- **私有托管路径**：托管安装写入 `~/.codexly/engines/acp/agents/runtimes/` 私有修订目录或 uv 缓存，不改写全局安装。确认移除只清理托管副本，保留历史记录、本机 CLI 与共享 uv 缓存。
+- **按需启动与独立故障域**：应用只为需要执行任务的智能体启动进程；各 Agent 独立启动与诊断，单个连接不可用不阻塞其他 Agent。
+- **Google Antigravity 探测**：官方 `agy acp` 初始化握手在未登录时仍可能返回成功，应用通过有时限的临时后台会话探测登录状态与账号层级（`account` / `external`），完成后立即释放探测会话。
+- **CodeFree O 分发与升级**：macOS、Windows、Linux 共用固定版本的官方 npm 包 `@srdcloud/codefree-o`，由发布方安装脚本选择 x64 或 ARM64 二进制；本机 CLI 通过 `codefree-o upgrade` 升级，托管安装留在 Codexly 私有目录。
+- **Antigravity 升级**：读取对应平台发布清单；本机安装调用 `agy update`，托管安装校验下载内容后再切换版本。
+
+## 配置快照与会话初始化
+
+- **能力驱动设置页**：设置页按 ACP 握手返回的认证方式与配置选项渲染，不按厂商名硬编码能力。自定义 API 供应商配置仅在 Agent 声明对应协议时开放（OpenAI Responses、OpenAI Chat Completions、Anthropic Messages、AWS Bedrock 等），未声明时不伪造连接成功。
+- **冷启动缓存**：脱敏后的启动配置预览（按模型隔离选项）与设置快照按凭据/配置摘要绑定持久化到 `~/.codexly/engines/acp/`，冷启动可直接渲染界面并携带显式配置发起首轮请求，避免实时握手阻塞。
+- **默认配置与原厂文件隔离**：默认配置保存在应用 ACP 设置目录，只影响后续新建会话；已有会话选项来自 `session/new`、`session/resume` 与配置更新响应，仅返回 `modes` 的 v1 Agent 继续走共享会话设置。普通默认值不回写原厂配置；原生全局指令只在「设置 → 全局指令」经用户预览确认后原子写入对应文件（如 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`~/.config/opencode/AGENTS.md` 等）。
+- **首轮冻结配置意图**：首次会话初始化先落盘冻结的配置意图，再绑定原厂会话并应用默认值。配置应用或目录写入失败后，重启沿原会话恢复，不创建替代会话，也不受另一端修改全局默认值影响；初始化完成后移除日志中的配置快照。
+- **模型、推理与附件能力扩展**：可用模型和推理档位直接消费 ACP 的 `model` 与 `thought_level`（或对应推理选项），不再维护独立模型枚举表。适配器可在模型选项的 `_meta["codexly.dev/attachmentCapabilities"]` 上报 `image` / `file` 布尔值，两端只在对应字段显式为 `false` 时隐藏入口。
+
+## CodeFree O 适配器约束
+
+Web、移动浏览器与桌面宿主共用 `codefree-o` 适配器。宿主拉起本机 `codefree-o serve`，通过带随机凭据的环回 HTTP 通信并将原生事件转换为 ACP 更新。普通会话复用连接；携带客户端指定 MCP 服务的会话使用独立进程，会话关闭时释放。
+
+审批策略在 CodeFree O 原生权限规则之后生效：逐次审批展示待审批请求；「自动批准待审批操作」与「无需审批」为每项待审批请求授予一次许可；拒绝模式直接拒绝。文件、网络与进程隔离由 CLI 及宿主环境负责。
+
+| 能力       | 实现约束                                                                                                               |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 会话       | 新建、按工作目录分页列出、加载重放、恢复、完整分支、关闭和删除；关闭保留原生历史                                       |
+| 模型与模式 | 通过原生 `/config/providers` 与 `/agent` 获取模型、模式与推理档位，支持冷启动选模和登录重试                            |
+| 消息与工具 | 支持文本、图片、嵌入资源和资源链接，流式转发回答、推理、工具状态、文件位置和编辑差异；支持取消回合、工具审批和交互提问 |
+| 会话更新   | 转发计划、标题、上下文用量和额度提醒，通过 `/command` 公布原生命令，支持 `/compact`                                    |
+| 会话环境   | 协议层接受附加工作目录、stdio MCP 和 HTTP MCP；文件与终端工具由运行 CLI 的主机执行                                     |
+
+音频输入、SSE 类型 MCP、指定消息位置的分支和 OpenCode 私有实验扩展不在该适配器公布范围内。协议依据见 [ACP 能力协商](https://agentclientprotocol.com/protocol/initialization) 与 [OpenCode ACP](https://opencode.ai/docs/acp/)。
+
+## 账号额度扩展协议
+
+第三方 ACP v1 Agent 可在初始化响应的 `agentCapabilities._meta["codexly/account-quota"]` 声明数值 `1`，接入 Codexly 只读额度查询。宿主随后以空参数调用 `_codexly/account/quota`，无需创建会话。响应字段如下：
+
+- `fiveHour`、`sevenDay`：剩余百分比或 `null`。
+- `reason`：原因代码或 `null`。
+- `meters`（可选数组）：扩展其他周期，每项包含 `label`、`remaining` 和可选布尔值 `unlimited`。
+
+内置支持 Codex、Claude、CodeFree O（5 小时与周窗口）、OpenCode（按版本与账号返回 Go 窗口及预算）与 GitHub Copilot CLI（月度配额）。切换到自定义 API、API Key 或网关时隐藏入口与已打开面板。Antigravity 官方 `agy acp` 当前仅通过 `usage_update` 上报上下文占用，不公布账号剩余额度（[Google Antigravity ACP 文档](https://antigravity.google/docs/cli/acp/)）。
+
+## 历史重放、跨进程租约与缓存淘汰
+
+- **任务分支与跨智能体接续**：仅允许从已完成的非后台助手回复派生分支；目标 Agent 支持原生 `session/fork`（含游标）时直接派生，否则降级为首次发消息时注入分支前缀与接续上下文。跨智能体接续把短对话内联为 `接续记录.md`，长对话发送 `接续摘录.md` 并附完整 Markdown 附件，与其他文件共享 50 MiB 额度；项目接续沿用原工作目录，桌面临时接续使用独立临时目录。
+- **子代理会话**：支持 ACP v1 `subagents`，按原生子会话路由并收拢到右栏上下文与详情弹窗。
+- **目录与重放边界**：项目、任务侧栏与已缓存历史直接读本地目录，不启动模型。原厂历史通过 `session/list` 发现，不解析厂商私有文件；打开未缓存旧任务通过 `session/load` 重放，不重新发送旧问题。历史按有界页读取（每页最多 20 回合 / 4 MiB）；重放只有在位置和正文指纹同时匹配时才复用已有回合、消息身份与附件。冷历史搜索使用独立受限连接（最多 4 并发），支持取消并回收迟到连接。
+- **跨进程租约（`AcpStorageLeases`）**：Web 与桌面共用 SQLite 租约协议，领取与释放按 owner 校验，只在确认原进程退出后回收死进程锁；超时或未知状态直接失败，防止并发覆盖历史。
+- **256 MiB 正文缓存目标**：同机 Web 与桌面共享 256 MiB 可淘汰正文缓存目标，只淘汰握手确认支持 `loadSession` 的闲置会话，按最近访问回收。能力未知的旧记录、仅支持 `session/resume` 或不可重放的历史保守保留；已打开、运行中及读取/导出中的会话受租约保护，可短暂超额并在释放后回收。
+- **附件与代际边界**：`session/load` 逐回合处理并等待写盘背压，成功响应作为回放边界；重建最多保留当前和一个旧代际，过期游标显式提示刷新。新生成的回答续文和工具详情计入缓存预算；用户上传附件、旧版混合仓储附件、不可重放历史与原厂会话目录不计入可淘汰目标，永久删除任务时按归属清理。
+
+## 共享能力声明边界
+
+`packages/protocol/src/acp-capabilities.ts` 维护当前共享能力开关：
+
+- `tasks.fork: true`：启用从已完成回复创建任务分支。
+- `turns.steer: false`：运行中引导默认关闭，仅在适配器显式协商安全引导扩展时启用。
+- `skills`、`goals`、`turns.review`、`turns.compact`、`feedback.upload`：不公布旧执行器专属入口；单个 Agent 如通过原生命令提供 `/compact`，走聊天斜杠命令入口。
+- 旧版扩展中心（Skills / 插件市场）与内置网络代理配置已移除，出站请求统一直连。
+
+完整协议接入矩阵见[ACP 协议接入覆盖](./acp-integration-audit.md)。
+
+## 桌面宿主分发
+
+`pnpm build:desktop-runtime` 只构建共享 Bun 宿主及许可文件，不再随安装包打包具体智能体。宿主作为 Tauri `externalBin`（`binaries/acp-host-<target>[.exe]`）参与签名与公证；各智能体按本机发现或设置页按需安装。
+
+Windows 便携版必须保持主程序、`acp-host.exe` 与 `runtime` 目录同级完整；macOS 最低支持 14.5（Apple Silicon / Intel）。详细资源布局见[桌面 ACP 宿主分发](../../desktop/docs/provider-runtime-management.md)。
+
+## 验证入口
+
+- `CODEXLY_CODEFREE_LIVE=1 pnpm exec vitest run packages/provider-acp/src/codefree-adapter.test.ts`：用本机已登录的 CodeFree O 验证发送、命令、压缩、历史与 MCP（会消耗额度）。
+- `pnpm test:acp-host`：编译真实 ACP 宿主并验证传输、配置、目录与事件协议。
+- `pnpm build:desktop-runtime` 后执行 `node --test tools/desktop-runtime-bundle.test.mjs`：校验目标资源、sidecar 单份布局与本机程序版本。
+- `CODEXLY_REAL_RUNTIME_TEST=1 pnpm exec vitest run packages/provider-acp/src/official-agents.test.ts`：在隔离环境验证官方 adapter 握手。
+- `CODEXLY_REAL_ACCOUNT_TEST=1 pnpm exec vitest run src/acp-real-history.test.ts`：用真实账号验证首发与重启续聊（会消耗额度）。
+
+本机验证不替代 Windows、Ubuntu、最低 macOS 版本及签名安装包的真机验收。

@@ -1,12 +1,12 @@
 # Get started with Codexly
 
-[Documentation](README.md) · [简体中文](getting-started.md)
+[User guide](README.md) · [All docs](../README.md) · [简体中文](getting-started.md)
 
 Choose a client, connect an ACP agent, and start your first task in a local project.
 
 ## Choose a client
 
-- **Desktop**: download from [Releases](https://github.com/BryanHoo/Codexly/releases) and follow [installation](../desktop/docs/installation.en.md). The package includes the shared ACP host; installing npm-distributed agents still requires Node.js / npm on the host computer.
+- **Desktop**: download from [Releases](https://github.com/BryanHoo/Codexly/releases) and follow [installation](../../desktop/docs/installation.en.md). The package includes the shared ACP host; installing npm-distributed agents still requires Node.js / npm on the host computer.
 - **Computer browser**: install Node.js 24+, run the command below, and open the printed local address.
 - **Phone or tablet**: add `--lan` to the command on your computer, then open the printed LAN address on your mobile device and enter the password. See [Web and mobile](web.en.md).
 
@@ -20,7 +20,7 @@ Web and desktop show agent scan progress on first launch. Codexly automatically 
 
 1. Open **Settings → ACP → Add Agent** to install an agent from the curated catalog (Codex, Claude, Google Antigravity, CodeFree O, OpenCode), or select a locally discovered agent.
 2. In the agent details pane, sign in using an authentication method published by the agent or connect a custom API. Agents relying on local credentials read them from the computer hosting Codexly.
-3. Once connected, toggle the agent on in the left list and adjust its model, reasoning, and permission options under **Session defaults**. Desktop uses the local computer; Web and mobile use the Web host's environment. [Agent reference (中文)](agent-engines.md)
+3. Once connected, toggle the agent on in the left list and adjust its model, reasoning, and permission options under **Session defaults**. Desktop uses the local computer; Web and mobile use the Web host's environment. [ACP agents (中文)](agents.md)
 
 ## Start a task
 
@@ -37,4 +37,4 @@ Use **New task** for a conversation without a project. Existing tasks keep their
 - [Workspace guide](usage.en.md): queues, forking and continuation, panes, files, inspector rail, and schedules.
 - [Git workflow](git-workflow.md): branches, worktrees, commits, and pushes; includes English instructions.
 - [FAQ (中文)](faq.md): connections, shared data, and updates.
-- [Agent reference (中文)](agent-engines.md): catalog installation, native configuration, permissions, quota, and capability boundaries.
+- [ACP agents (中文)](agents.md): catalog installation, authentication, models, quota, and capability boundaries.

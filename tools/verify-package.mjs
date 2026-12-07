@@ -99,8 +99,9 @@ try {
   const requiredFiles = [
     "CHANGELOG.md",
     "docs/images/codexly-preview.webp",
-    "docs/web-autostart.md",
-    "docs/web-autostart.zh-CN.md",
+    "docs/user/README.md",
+    "docs/user/web-autostart.md",
+    "docs/user/web-autostart.zh-CN.md",
     "dist/cli.js",
     "dist/providers/acp/index.js",
     "dist/historical-attachment-worker.js",

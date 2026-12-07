@@ -8,10 +8,10 @@
 ## 长期契约
 
 - 公开请求、响应、Agent Event 与 checkpoint 定义在 `packages/protocol/src`；协议变化同时检查 HTTP 客户端、服务端、桌面 `protocol` 与原生应用命令。
-- 项目和任务目录由应用管理，任务 ID 与 provider session ID 分开，既有任务的引擎绑定保持稳定。仅启动需要执行任务的 ACP 智能体。见 [引擎参考](../../../docs/agent-engines.md)。
-- 两端业务数据共用 `~/.codexly`，目录 Schema 和迁移契约见 `packages/protocol/src/local-catalog-schema.json`、`app-storage-migration.json` 及 [本地目录与任务](../../../docs/local-catalog.md)。不得从 Codex 配置目录或 Tauri 应用目录派生新业务存储。
-- 事件更新保持序列、重连与 checkpoint 一致；流式正文增量不应触发全量历史重建、额外轮询或重复持久化。详见 [会话加载与性能](../../../docs/conversation-performance.md)。
-- Git 写操作、幂等键和目录权限遵循 [Git 工作流](../../../docs/git-workflow.md)；文件条件保存遵循 [文本编辑契约](../../../docs/text-file-editing.md)。
+- 项目和任务目录由应用管理，任务 ID 与 provider session ID 分开，既有任务的引擎绑定保持稳定。仅启动需要执行任务的 ACP 智能体。见 [引擎参考](../../../docs/internals/agent-engines.md)。
+- 两端业务数据共用 `~/.codexly`，目录 Schema 和迁移契约见 `packages/protocol/src/local-catalog-schema.json`、`app-storage-migration.json` 及 [本地目录与任务](../../../docs/internals/local-catalog.md)。不得从 Codex 配置目录或 Tauri 应用目录派生新业务存储。
+- 事件更新保持序列、重连与 checkpoint 一致；流式正文增量不应触发全量历史重建、额外轮询或重复持久化。详见 [会话加载与性能](../../../docs/internals/conversation-performance.md)。
+- Git 写操作、幂等键和目录权限遵循 [Git 工作流](../../../docs/user/git-workflow.md)；文件条件保存遵循 [文本编辑契约](../../../docs/internals/text-file-editing.md)。
 
 ## 检查项
 

@@ -7,7 +7,7 @@
 ## 契约与检查项
 
 - [ ] Tauri 命令、事件、前端 `platform/tauri` 与 `protocol` 的请求 / 响应保持一致；权限随能力配置维护，不让界面绕过路径或操作校验。
-- [ ] 同机应用数据位于 `~/.codexly`，遵循共享 Protocol 的目录 Schema、迁移和用量 SQL；参照 [本地目录与任务](../../../../docs/local-catalog.md)。
+- [ ] 同机应用数据位于 `~/.codexly`，遵循共享 Protocol 的目录 Schema、迁移和用量 SQL；参照 [本地目录与任务](../../../../docs/internals/local-catalog.md)。
 - [ ] 各 Agent 使用共享 TypeScript ACP 适配器的 stdio 宿主，配置、身份和能力由各连接维护。资源布局见 [运行时分发](../../../../desktop/docs/provider-runtime-management.md)。
 - [ ] 共享宿主的实时事件经 Tauri Channel 发布时，按原生任务创建规则校验 `provider` 并保留合法引擎 ID，包括第三方 `acp-*`。缺省或无效值沿用 Claude 回退。回归入口为 `state_catalog.rs` 的原生事件身份测试。
 - [ ] 文件、进程、终端与生命周期操作保持有界，取消和退出释放资源；遵守 Cargo 的 `unsafe_code = "forbid"` 与平台条件编译。
@@ -36,7 +36,7 @@
 - 桌面故障必须同时考虑 Rust、前端、WebView 和引擎进程；panic hook 不能代替 Windows 原生进程观察。Windows 以独立进程阻塞等待宿主退出，保留原始退出码；观察器未附着、整个进程树被终止或断电时不承诺最终事件。
 - 非 JSON stderr 必须保留脱敏限量样本与丢弃计数；引擎退出时排空 stderr，记录真实退出码/Unix 信号。EOF 清理可能先于进程结束，不能用立即 kill 覆盖故障码。
 - 应急文件绕过普通 logger，容量有界；panic 路径不能等待 logger 或重入其锁。任务打开记录关联身份与结果，不逐 token 记录正文。WebView 页面重载不能累计监听，窗口销毁释放 COM 资源。
-- 原生故障文件自动进入既有诊断导出，保持大小限制；不能自动上传原始 dump 或声称可以完整脱敏任意业务错误文本。运维依据与 Windows 故障注入步骤见 [桌面崩溃诊断](../../../../docs/desktop-crash-diagnostics.md)。
+- 原生故障文件自动进入既有诊断导出，保持大小限制；不能自动上传原始 dump 或声称可以完整脱敏任意业务错误文本。运维依据与 Windows 故障注入步骤见 [桌面崩溃诊断](../../../../docs/operations/desktop-crash-diagnostics.md)。
 - 验证覆盖独立子进程无析构退出后的持久化、轮转、stderr 脱敏限量、退出状态和 ZIP 内容；Windows 交叉编译通过不等于真机故障注入通过。
 
 ## ACP 分发与 macOS 支持

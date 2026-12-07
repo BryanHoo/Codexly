@@ -1,6 +1,6 @@
 # Web 登录自启动
 
-[文档导航](README.md) · [Web 与移动端](web.md) · [English](web-autostart.md)
+[用户指南](README.md) · [全部文档](../README.md) · [Web 与移动端](web.md) · [English](web-autostart.md)
 
 桌面应用请使用「设置 → 常规 → 开机启动」；本指南的后台 Web 服务可供电脑和移动浏览器访问，智能体运行于该服务所在主机。
 

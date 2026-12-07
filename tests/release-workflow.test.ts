@@ -76,7 +76,12 @@ describe("release verification", () => {
 
   it("documents npm installation and updates without overriding the default registry", () => {
     // 安装入口在两种语言的首页，详细更新步骤在各自 Web 指南中；兼容页无需重复。
-    for (const documentPath of ["README.md", "README.en.md", "docs/web.md", "docs/web.en.md"]) {
+    for (const documentPath of [
+      "README.md",
+      "README.en.md",
+      "docs/user/web.md",
+      "docs/user/web.en.md",
+    ]) {
       const readme = readFileSync(documentPath, "utf8");
 
       expect(readme).not.toContain("--prefer-offline");

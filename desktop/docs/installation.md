@@ -2,9 +2,9 @@
 
 1. 从 [Releases](https://github.com/BryanHoo/Codexly/releases) 下载适合当前平台的发布包。
 2. 按照下方对应平台的步骤安装并启动 Codexly。
-3. 在「设置 → ACP」安装或配置智能体，然后添加项目。安装包内置 ACP 宿主。[首次任务](../../docs/getting-started.md)
+3. 在「设置 → ACP」安装或配置智能体，然后添加项目。安装包内置 ACP 宿主。[首次任务](../../docs/user/getting-started.md)
 
-本文仅介绍桌面安装。电脑浏览器与手机访问请阅读 [Web 与移动端指南](../../docs/web.md)。
+本文仅介绍桌面安装。电脑浏览器与手机访问请阅读 [Web 与移动端指南](../../docs/user/web.md)。
 
 历史 macOS 版本及 Windows、Ubuntu 安装包可能显示来源或安全提示，请按下方对应平台说明安装。支持平台如下：
 
@@ -124,7 +124,7 @@ rm -rf "$HOME/Library/Caches/com.codexly.desktop"
 
 上述系统目录清理主要移除桌面平台日志、缓存及旧版数据；项目、任务、附件与历史投影统一保存在当前系统用户的 `~/.codexly`（Windows 为 `%USERPROFILE%\.codexly`）。它与同机 Web 共用，卸载应用不会自动删除。
 
-只有希望同时清空所有同机 Codexly 使用端的数据时，才在退出桌面、停止全部 Web 服务并备份后手动删除该目录。项目文件夹以及各 ACP 智能体自身的原生配置与会话目录（如 Codex、Claude、CodeFree O、OpenCode 等）独立存在，不因删除该目录而一并清理。详见[数据与备份](../../docs/faq.md)。
+只有希望同时清空所有同机 Codexly 使用端的数据时，才在退出桌面、停止全部 Web 服务并备份后手动删除该目录。项目文件夹以及各 ACP 智能体自身的原生配置与会话目录（如 Codex、Claude、CodeFree O、OpenCode 等）独立存在，不因删除该目录而一并清理。详见[数据与备份](../../docs/user/faq.md)。
 
 ## 更新
 

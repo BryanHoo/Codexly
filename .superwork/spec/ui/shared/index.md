@@ -5,7 +5,7 @@
 - 两端工具结果共用 `agent/tool.tsx` 与 `agent/acp-tool-content.tsx`。只识别 ACP content 包装中的文本、嵌入文本资源和资源链接；保留顺序与空白，React 转义正文。未知、混合、无效或超过 128 块的结果整体回退原有 JSON，不能悄悄丢掉 diff、终端或未来类型。
 - 链接仅允许无凭据的 HTTP(S) 用户主动导航，本地和自定义 URI 保留文字；不能在渲染期间自动读取资源、加载媒体或发起 RPC。错误与原始 React 元素沿用原有展示优先级，不解析 JSON 字符串猜测协议结构。
 - 工具字段保存为历史文本附件时，共享详情在展开后通过父任务的授权附件入口读取单段、至多 256 KiB 的参数与结果。内联恢复保留 ACP 结构化结果的展示规则，折叠时取消读取。较大、多段或读取失败的正文保留下载入口。回归覆盖 Web 子代理详情和桌面子代理弹窗。
-- 回归入口：`packages/ui/src/agent/acp-tool-content.test.tsx` 与 `desktop/tests/browser/acp-tool-content.browser.test.tsx`，覆盖两端包装、Chromium/WebKit、窄宽屏、明暗主题、长路径、焦点及未知格式回退。完整能力边界见 [ACP 接入核对](../../../../docs/acp-integration-audit.md)。
+- 回归入口：`packages/ui/src/agent/acp-tool-content.test.tsx` 与 `desktop/tests/browser/acp-tool-content.browser.test.tsx`，覆盖两端包装、Chromium/WebKit、窄宽屏、明暗主题、长路径、焦点及未知格式回退。完整能力边界见 [ACP 接入核对](../../../../docs/internals/acp-integration-audit.md)。
 
 ## 位置与职责
 
@@ -22,14 +22,14 @@
 - [ ] Codex 已完成的空更新不显示聊天文件卡片或最终变更汇总，不覆盖同文件的真实补丁；右栏仅在当前快照的正文已加载后排除确认无内容的更新，项目树同步移除变更标记，轻量摘要空串不代表无变化。已打开的空 Diff 标签显示“本次操作没有文本差异”。新建/删除空文件、二进制、权限、重命名及截断正文仍保留，不借用当前 Git 内容冒充历史操作。两端复用 `file-change-visibility.ts`，回归入口为共享规则、两端文件汇总/右栏单测与跨端 `streaming-file-diff.browser.test.tsx`。
 - [ ] Git 提交信息的 AI 生成按当前选中顺序发送前 500 个路径，保留完整勾选状态供提交等操作使用。Web、移动浏览器与桌面共用此入口，回归见 `git-commit-generation-scope.browser.test.tsx`。
 - [ ] 交互变更同步检查 Web / 移动与桌面，核对焦点、滚动、触控、键盘及流式追加行为。
-- [ ] 仅有聊天时隐藏标签栏；存在文档标签时聊天始终首位且可见；常规批量关闭保留固定项，显式关闭固定文件也不能关闭聊天。批量关闭经过单次保存保护，失败整批保留；拖动仅在放下时提交顺序，不逐帧刷新 React。交互约定与验证见 [文档工作区](../../../../docs/document-workspace.md)。
+- [ ] 仅有聊天时隐藏标签栏；存在文档标签时聊天始终首位且可见；常规批量关闭保留固定项，显式关闭固定文件也不能关闭聊天。批量关闭经过单次保存保护，失败整批保留；拖动仅在放下时提交顺序，不逐帧刷新 React。交互约定与验证见 [文档工作区](../../../../docs/internals/document-workspace.md)。
 - [ ] 工作台左栏和中栏底栏共用高度与纵向留白，保持底边及内容中心线对齐；桌面底栏通过 Portal 移出文档容器时，单独保留输入框阴影的绘制空间。
 - [ ] 仅启用 Codex 或 Claude 时，两端中栏输入框不挂载引擎选择器，直接跳过选择记忆的读写与切换推导；历史会话和已保存计划保留原引擎。仅 Codex 时不监听、刷新或探测 Claude 配置，仅 Claude 时仍加载发送所需的模型和权限。回归入口为 Web 的 `engine-composer-activation.test.tsx`、`scheduled-engine-composer.test.tsx` 及桌面 `engine-composer-performance.browser.test.tsx`。
 - [ ] 执行 `pnpm exec vitest run packages/ui/src`、`pnpm typecheck`、`pnpm lint:architecture`；布局 / 交互变化运行根 `pnpm test:e2e` 与 `pnpm --dir desktop test:browser`。
 - [ ] 快捷键帮助共用弹窗与中英文文案，平台只选择实际支持的命令。分屏统一使用 Alt（macOS 为 Option）+Shift+方向键，匹配与显示共用 Frontend Core 定义，不抢占浏览器原有 Cmd/Ctrl+Alt+方向键。Web 回归为 `app-shell-keyboard-shortcuts.spec.ts`。
 - [ ] 性能变更补充根性能套件及两端构建预算；根 Vitest 不替代浏览器布局验证。
 
-复用示例见 [代码复用边界](../../guides/code-reuse-thinking-guide.md)，行为依据见 [文档工作区](../../../../docs/document-workspace.md)。
+复用示例见 [代码复用边界](../../guides/code-reuse-thinking-guide.md)，行为依据见 [文档工作区](../../../../docs/internals/document-workspace.md)。
 
 ## 输入框上方的交互问卷
 
@@ -48,7 +48,7 @@
 - 会话贴底时收到向下惯性滚动，仍应跟随下一批输出。主动上滚暂停跟随，手动回到底部后在滚动事件中恢复。双端 `streaming-file-diff.browser.test.tsx` 用批量文件差异事件验证底部位置及预览正文。
 - 新增布局回归需加载真实 CSS，并将滚动动作定位到 `message-scroller-viewport` 的 region；log 是消息内容而非滚动容器。覆盖主动提交、阅读历史、prepend、回合内锚点与 Chromium/WebKit。
 - 聊天尾部常态预留实际 viewport 高度的 1/4；主动发送时等待新用户节点，再按新问题到末行的真实高度补足尾部空间，让新问题距顶约 12px、旧对话完全移出屏幕。短回复向下展开并维持问题位置，长回复消耗额外空间后恢复基础留白；pending 到正式消息的接管、输入框显隐、分屏与软键盘变化同步更新，手动阅读历史不被后台输出拉走。用户问题顶部只要被裁切即吸顶（包括仅 1px），只保留滚动位置上方最近一条，两行省略并可点击回看；回看原文保留顶部间距，避免小数像素反复触发摘要，新问题进入顶部留白时隐藏旧摘要。浮层位于 log 外、viewport 内，使用零高 sticky，保持正文布局及原生滚轮/触控；只注册用户节点、二分定位并观察当前摘要来源，留白只测量新问题及内容末行，禁止逐 token 重扫历史或更新 React 滚动状态。回归入口为桌面 `conversation-turn-start.browser.test.tsx`、`conversation-focus.browser.test.tsx`、`conversation-submission.browser.test.tsx`、`workbench-submission.browser.test.tsx` 与 Web `app-shell-conversation-focus.spec.ts`，覆盖顶部部分裁切、正文/附件、prepend、任务切换、窗口恢复高度、分屏输入框显隐及四种提交响应顺序。
-- 详情折叠卸载、增量 Markdown、按需高亮与字节缓存继续保留；附件共享类型包含桌面图像 detail 字段，不因 UI 收敛丢失平台协议元数据。参考 [会话性能](../../../../docs/conversation-performance.md)。
+- 详情折叠卸载、增量 Markdown、按需高亮与字节缓存继续保留；附件共享类型包含桌面图像 detail 字段，不因 UI 收敛丢失平台协议元数据。参考 [会话性能](../../../../docs/internals/conversation-performance.md)。
 - 操作详情中的终端与整段正文共用唯一滚动容器，初次打开和底部追加自动跟随；用户上滚暂停，主动回到底部后恢复。独立终端仍使用自己的日志滚动容器。监听使用原生被动事件并在卸载时释放，不逐帧更新 React。回归入口为 Web `app-shell-terminal.spec.ts` 与桌面 `task-timeline-operation-groups.browser.test.tsx`，同时覆盖 Chromium / WebKit 的两种展示方式。
 - 上下文用量的 HoverCard 保留悬停预览与点击切换；触发按钮不作为浮层的外部点击目标，避免先关闭再打开。真正的外部点击仍关闭浮层。回归入口为桌面 `context.browser.test.tsx` 与三浏览器 Web `app-shell-mobile-controls.spec.ts`。
 

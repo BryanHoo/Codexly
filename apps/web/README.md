@@ -4,4 +4,4 @@ Codexly 的 Web 与移动浏览器前端单页应用（Vite 8 + React 19），�
 
 界面与状态逻辑复用 `@codexly/frontend-core` 和 `@codexly/ui`，网络通信统一经 `@codexly/client` 访问本地或局域网服务，并在 `--lan` 模式下提供配对认证门禁。
 
-日常启动、局域网移动访问与打包预算见 [Web 使用指南](../../docs/web.md) 与根目录 `package.json` 脚本（`pnpm dev`、`pnpm build`、`pnpm bundle:check`）。
+日常启动、局域网移动访问与打包预算见 [Web 使用指南](../../docs/user/web.md) 与根目录 `package.json` 脚本（`pnpm dev`、`pnpm build`、`pnpm bundle:check`）。

@@ -56,7 +56,7 @@ macOS 构建生成 Tauri updater artifact、`.sig` 和 `latest.json`，不再发
 
 1. 仅在根目录 `CHANGELOG.md` 添加两端合并的新版本日志，共用功能写一次，并将 `desktop/package.json`、Tauri 配置、Cargo 包版本及 lock 与根目录版本对齐。
 2. 在 `desktop/` 执行 `pnpm version:check`和 `pnpm check`。
-3. 按根目录 [联合发布指南](../../docs/releasing.md)推送统一版本标签；桌面端不另推标签。
+3. 按根目录 [联合发布指南](../../docs/operations/releasing.md)推送统一版本标签；桌面端不另推标签。
 4. 核对同一 Release 中桌面安装包、`latest.json` 和签名。
 
 安装时的系统提示和历史版本处理见[安装指南](./installation.md)。正式发布必须通过产物验证、
@@ -86,4 +86,4 @@ Codexly 桌面发布包内置目标平台的共享 ACP 宿主（`acp-host`）。
 
 ## 预发布打包测试
 
-桌面应用版本、Cargo lock 和 Web 使用相同的 Beta 版本，流程见[联合发布指南](../../docs/releasing.md#beta-发布)。在 GitHub 预发行页面下载对应平台的安装包进行试用。该页面的 `latest.json` 用于验证本次签名更新产物，应用内正式更新通过 GitHub Latest Release 获取。
+桌面应用版本、Cargo lock 和 Web 使用相同的 Beta 版本，流程见[联合发布指南](../../docs/operations/releasing.md#beta-发布)。在 GitHub 预发行页面下载对应平台的安装包进行试用。该页面的 `latest.json` 用于验证本次签名更新产物，应用内正式更新通过 GitHub Latest Release 获取。

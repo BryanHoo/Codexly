@@ -2,7 +2,7 @@
 
 ## 使用策略
 
-桌面安装包仅内置共享 ACP 宿主（`acp-host`）。应用首次启动会发现本机已安装的官方 ACP Registry 智能体，用户也可在「设置 → ACP → 添加 Agent」中按需安装 Codex、Claude、Google Antigravity、CodeFree O、OpenCode 等智能体。npm 类型的智能体安装需要本机已安装 Node.js / npm，Python 类型需要 `uv`，二进制类型不要求 Node.js。具体入口见[ACP 智能体与连接](../../docs/agent-engines.md)。
+桌面安装包仅内置共享 ACP 宿主（`acp-host`）。应用首次启动会发现本机已安装的官方 ACP Registry 智能体，用户也可在「设置 → ACP → 添加 Agent」中按需安装 Codex、Claude、Google Antigravity、CodeFree O、OpenCode 等智能体。npm 类型的智能体安装需要本机已安装 Node.js / npm，Python 类型需要 `uv`，二进制类型不要求 Node.js。具体架构见[ACP 智能体与运行时架构](../../docs/internals/agent-engines.md)。
 
 应用仅在实际使用时按需启动目标智能体。项目、任务、应用偏好与托管 ACP 运行时保存在 Codexly 应用数据目录（`~/.codexly`）；各智能体自身的原生凭据与会话目录由对应适配器消费（例如 Codex 支持 `CODEX_HOME`，Claude 支持 `CLAUDE_CONFIG_DIR`，CodeFree O 使用 `~/.codefree-o` 等）。
 
@@ -40,4 +40,4 @@ node --test tools/desktop-runtime-bundle.test.mjs
 cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib acp_runtime --locked
 ```
 
-宿主测试验证真实编译产物的传输、目录、附件、设置导入和队列重启；真实账号首发和续聊有独立的显式启用测试。布局测试校验当前平台的实际产物与打包内容；跨平台构建与真实启动仍须通过联合发布的质量及原生 WebView 门禁。完整步骤见[联合发布指南](../../docs/releasing.md)。
+宿主测试验证真实编译产物的传输、目录、附件、设置导入和队列重启；真实账号首发和续聊有独立的显式启用测试。布局测试校验当前平台的实际产物与打包内容；跨平台构建与真实启动仍须通过联合发布的质量及原生 WebView 门禁。完整步骤见[联合发布指南](../../docs/operations/releasing.md)。

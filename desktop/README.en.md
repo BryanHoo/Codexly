@@ -34,19 +34,19 @@ Optimize a nonempty text draft with AI using **Settings → AI generation**, the
 
 Toggle **Show status bar icon** in **Settings → General** to show or hide the system tray icon immediately. The choice persists after restart. Hiding it keeps the app running and preserves the behavior of minimizing to the tray when the window closes.
 
-Open up to four task panes with independent drafts and queues. Files, Git, and the terminal follow the focused task. Discard changes to one file or a selected batch after confirmation, keeping other changes and the commit draft. See [first use](../docs/getting-started.en.md) and the [workspace guide](../docs/usage.en.md).
+Open up to four task panes with independent drafts and queues. Files, Git, and the terminal follow the focused task. Discard changes to one file or a selected batch after confirmation, keeping other changes and the commit draft. See [first use](../docs/user/getting-started.en.md) and the [workspace guide](../docs/user/usage.en.md).
 
 Drop files or images from your system file manager onto the intended task pane. Attachments belong to that pane and are not sent automatically. Switching between chat and document tabs preserves reading positions. Mermaid diagrams render on demand, without loading diagram support for ordinary conversations.
 
 Switch the sidebar between projects and a timeline, or open the notification center for unread alerts. Tasks visible in foreground panes automatically mark their notifications as read; background tasks keep unread alerts. Reorder, pin, or bulk-close center file tabs and compare files with chat horizontally or vertically. Settings includes global or project saved prompts, inserted by title with `/` or `#` (`/` also suggests agent-published native commands); saved prompts are shared with Web and mobile browsers on the same host and refresh when a window regains focus.
 
-Create files and folders in the project tree. The text editor provides search and replace, manual saving, unsaved markers, and disk conflict comparison. Closing files or switching projects offers Save, Don't save, or Cancel. Switching tasks in the same project returns to chat while keeping tabs and drafts. See the [workspace guide](../docs/usage.en.md#files-and-previews).
+Create files and folders in the project tree. The text editor provides search and replace, manual saving, unsaved markers, and disk conflict comparison. Closing files or switching projects offers Save, Don't save, or Cancel. Switching tasks in the same project returns to chat while keeping tabs and drafts. See the [workspace guide](../docs/user/usage.en.md#files-and-previews).
 
 Marking notifications as read or resolving their requests removes the corresponding system alerts. Reading a notification does not approve an action or answer a question.
 
 Use `⌘/Ctrl+Shift+7/8/9/0` (left, up, down, right) to split tasks and **Help → Keyboard shortcuts** to view available shortcuts. Export a diagnostic ZIP from **Settings → About** when troubleshooting.
 
-Desktop and Web under the same OS user on the same computer share projects, tasks, schedules, saved prompts, and history projections in `~/.codexly`. Mobile access needs a separate Web server with LAN enabled; the desktop app does not host it. See [Web and mobile](../docs/web.en.md).
+Desktop and Web under the same OS user on the same computer share projects, tasks, schedules, saved prompts, and history projections in `~/.codexly`. Mobile access needs a separate Web server with LAN enabled; the desktop app does not host it. See [Web and mobile](../docs/user/web.en.md).
 
 Relative links in file previews open from the current file's directory, making project documents easier to follow. Choose **Open remote repository** from the project quick-open or root directory menu to visit its repository in a browser; the action is disabled when no browsable remote is available.
 
@@ -54,7 +54,7 @@ Relative links in file previews open from the current file's directory, making p
 
 - [Installation, updates, and uninstall](docs/installation.en.md)
 - [Documentation index](../docs/README.md)
-- [FAQ (中文)](../docs/faq.md) · [Diagnostics (中文)](docs/diagnostics.md) · [Crash diagnostics (中文)](../docs/desktop-crash-diagnostics.md)
+- [FAQ (中文)](../docs/user/faq.md) · [Diagnostics (中文)](docs/diagnostics.md) · [Crash diagnostics (中文)](../docs/operations/desktop-crash-diagnostics.md)
 - [Development and builds](docs/development.en.md) · [ACP host distribution (中文)](docs/provider-runtime-management.md)
 - [Client and ACP capabilities (中文)](docs/codexly-capability-matrix.md)
 - [Changelog](../CHANGELOG.md) · [Issues](https://github.com/BryanHoo/Codexly/issues)

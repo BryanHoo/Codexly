@@ -7,7 +7,7 @@
 - Web 与移动浏览器使用 `apps/web`，通过 `packages/client` 连接 `packages/server`；智能体运行在提供服务的电脑上。
 - 桌面端使用 `desktop/src` 与 `desktop/src-tauri`，通过 Tauri 原生链路执行，支持 macOS、Windows、Ubuntu。
 - 两端共用 `packages/protocol`、`packages/frontend-core`、`packages/ui`，通过 `packages/provider-acp` 连接 Agent。桌面通过独立 `acp-host` 接入共享运行时。
-- 以低运行占用、低传输延迟、低渲染延迟为设计约束；性能事实见 [会话加载与性能](../../docs/conversation-performance.md)。
+- 以低运行占用、低传输延迟、低渲染延迟为设计约束；性能事实见 [会话加载与性能](../../docs/internals/conversation-performance.md)。
 
 ## 包与层
 

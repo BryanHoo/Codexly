@@ -1,8 +1,8 @@
 # 三端与 ACP 能力参考
 
-[文档导航](../../docs/README.md) · [工作台使用](../../docs/usage.md) · [ACP 智能体配置](../../docs/agent-engines.md)
+[文档导航](../../docs/README.md) · [工作台使用](../../docs/user/usage.md) · [ACP 智能体配置](../../docs/user/agents.md)
 
-本文维护当前 ACP-only 产品边界。版本变化见[更新日志](../../CHANGELOG.md)，协议细节见[ACP Agent 与连接参考](../../docs/agent-engines.md)和[ACP 协议接入覆盖](../../docs/acp-integration-audit.md)。
+本文维护当前 ACP-only 产品边界。版本变化见[更新日志](../../CHANGELOG.md)，协议细节见[ACP 智能体与运行时架构](../../docs/internals/agent-engines.md)和[ACP 协议接入覆盖](../../docs/internals/acp-integration-audit.md)。
 
 ## 使用端
 
@@ -47,8 +47,8 @@ Codexly 统一基于 ACP v1 运行，不再区分旧版原生 Codex / Claude 双
 
 历史和执行过程分别分页，文件预览、搜索、工具结果与事件队列使用有界资源预算；共用 UI 按需挂载与渲染，不为多端另建轮询同步。性能边界及测量方法以对应专项文档和测试为准，不将单个平台的测试结果视为所有平台认证。
 
-- [会话加载与性能](../../docs/conversation-performance.md)
-- [搜索契约与预算](../../docs/global-search.md)
+- [会话加载与性能](../../docs/internals/conversation-performance.md)
+- [搜索契约与预算](../../docs/internals/global-search.md)
 - [ACP 宿主分发与布局验证](provider-runtime-management.md)
 - [桌面开发与检查命令](development.md)
-- [联合发布与跨平台验收](../../docs/releasing.md)
+- [联合发布与跨平台验收](../../docs/operations/releasing.md)

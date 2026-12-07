@@ -45,7 +45,7 @@ Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作
 
 文件与图片可拖入目标任务分屏作为附件，各分屏独立接收；切换聊天与文档标签时保留阅读位置。桌面端另支持按需展示 Mermaid 图表与集成项目终端。
 
-两端统一通过共享 ACP 运行时执行，支持原会话历史恢复与从已完成回复创建任务分支。可用入口以当前实现的 ACP 能力及智能体返回选项为准；运行中引导仅在适配器显式声明扩展时启用，不再提供旧版扩展中心、网络代理配置、Skills 面板及其他旧引擎专属接口。详见[智能体能力边界](docs/agent-engines.md)。
+两端统一通过共享 ACP 运行时执行，支持原会话历史恢复与从已完成回复创建任务分支。可用入口以当前实现的 ACP 能力及智能体返回选项为准；运行中引导仅在适配器显式声明扩展时启用，不再提供旧版扩展中心、网络代理配置、Skills 面板及其他旧引擎专属接口。详见[连接与使用 ACP 智能体](docs/user/agents.md#当前功能边界)。
 
 文件差异默认在流式回复中按文件独立展开，回合完成后收入执行过程；可在「设置 → 常规 → 编辑器 → 独立显示文件差异」关闭，恢复回合末尾的汇总入口。
 
@@ -80,7 +80,7 @@ npm install --global @bryanhu/codexly@latest
 codexly
 ```
 
-更多启动参数、后台自启动和更新方法见 [Web 使用指南](docs/web.md)。
+更多启动参数、后台自启动和更新方法见 [Web 使用指南](docs/user/web.md)。
 
 ### 移动端
 
@@ -92,18 +92,19 @@ npx --package @bryanhu/codexly@latest codexly start --lan
 
 让手机或平板与电脑连接同一可信局域网，在浏览器中打开终端显示的局域网地址并输入访问密码。项目、Git 身份和智能体配置均来自这台电脑；使用期间电脑须保持开机、唤醒且服务运行。
 
-局域网模式使用 HTTP，仅用于可信网络，不要直接暴露到公网。桌面应用本身不提供手机连接入口；需要移动访问时启动 Web 服务。详见[移动端与局域网访问](docs/web.md#移动端与局域网访问)。
+局域网模式使用 HTTP，仅用于可信网络，不要直接暴露到公网。桌面应用本身不提供手机连接入口；需要移动访问时启动 Web 服务。详见[移动端与局域网访问](docs/user/web.md#移动端与局域网访问)。
 
 ## 连接 ACP 智能体
 
-进入「设置 → ACP → 添加 Agent」安装 Codex、Claude、Google Antigravity、CodeFree O 或 OpenCode，也可启用自动发现的本机官方 ACP 智能体。认证方式、自定义 API 路由、模型和会话选项由所连智能体提供。桌面端使用本机环境，Web 与手机浏览器使用服务主机环境。[连接与能力参考](docs/agent-engines.md)
+进入「设置 → ACP → 添加 Agent」安装 Codex、Claude、Google Antigravity、CodeFree O 或 OpenCode，也可启用自动发现的本机官方 ACP 智能体。认证方式、自定义 API 路由、模型和会话选项由所连智能体提供。桌面端使用本机环境，Web 与手机浏览器使用服务主机环境。[连接与使用 ACP 智能体](docs/user/agents.md)
 
 ## 文档与帮助
 
-- [文档导航](docs/README.md)：按安装、日常使用、配置与排障查找说明。
-- [首次使用](docs/getting-started.md)：连接智能体并完成第一个任务。
-- [工作台使用](docs/usage.md)：对话、分屏、文件、Git、任务分支、接续与定时任务。
-- [常见问题](docs/faq.md)：数据保存、跨端使用、连接与更新。
+- [文档导航](docs/README.md)：用户指南、架构约束与运维发布总索引。
+- [用户指南](docs/user/README.md)：产品工作方式、使用前提与完整用户目录。
+- [首次使用](docs/user/getting-started.md)：连接智能体并完成第一个任务。
+- [工作台使用](docs/user/usage.md)：对话、分屏、文件、Git、任务分支、接续与定时任务。
+- [常见问题](docs/user/faq.md)：数据保存、跨端使用、连接与更新。
 - 在「设置 → 关于」导出应用诊断 ZIP。[诊断指南](desktop/docs/diagnostics.md)
 - [更新日志](CHANGELOG.md) · [问题反馈](https://github.com/BryanHoo/Codexly/issues) · [安全策略](SECURITY.md)
 - [参与贡献](CONTRIBUTING.md)：源码开发、验证与发布入口。

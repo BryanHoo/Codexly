@@ -18,7 +18,7 @@
 - [ ] 两端手动关闭 ACP 会话通知后保存其摘要。同一任务中来源、严重级别和内容一致的通知在重连或重启后仍隐藏。回归见 [桌面会话通知测试](../../../../desktop/src/features/workbench/components/task-timeline-context-compaction.browser.test.tsx) 和 [Web 工作流测试](../../../../tests/e2e/app-shell-runtime-requests.spec.ts)。
 - [ ] 桌面与 Web 的 ACP 新聊天和跨 Agent 接续在收到提交回执时清理草稿的提交身份。此后只交接归属匹配的会话快照，读取失败时打开已提交的任务，由任务页面加载历史。回归入口为 [双端草稿浏览器测试](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx)。
 - [ ] 桌面与 Web 的已有任务按项目和任务 ID 保存发送状态。切换后收到失败时恢复原任务草稿，保留已写入的新内容。发送失败时立即通过通用通知组件显示错误详情，任务切换后也可收到通知。左栏任务项使用错误状态图标。重试相同正文和附件时复用原提交键与上传键。回归入口为 [切换任务发送测试](../../../../desktop/tests/browser/acp-task-switch-submission.browser.test.tsx)。
-- [ ] 流式消息保持有界增量更新，文档 / 分屏工作区核对焦点、滚动、键盘和拖拽行为。参照 [文档工作区](../../../../docs/document-workspace.md)。
+- [ ] 流式消息保持有界增量更新，文档 / 分屏工作区核对焦点、滚动、键盘和拖拽行为。参照 [文档工作区](../../../../docs/internals/document-workspace.md)。
 - [ ] 快捷键帮助区分全局命令与功能内按键，并标注编辑器、输入框和项目标题等生效场景；新增条目同步中英文，长列表须支持窗口内滚动。回归入口为 `workbench-shortcuts.browser.test.tsx`，同时验证共享帮助菜单随文字长度自适应。
 - [ ] 源文件与测试文件遵守桌面 500 行限制，由 `source:lines` 检查。
 - [ ] 自动化使用 `pnpm --dir desktop test:run`；布局与焦点使用 `pnpm --dir desktop test:browser`，覆盖 Chromium / WebKit。

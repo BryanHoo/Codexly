@@ -1,6 +1,6 @@
 # 常见问题
 
-[文档导航](README.md) · [首次使用](getting-started.md) · [Web 与移动端](web.md)
+[用户指南](README.md) · [全部文档](../README.md) · [首次使用](getting-started.md) · [Web 与移动端](web.md)
 
 ## 桌面、Web、移动端是什么关系？
 
@@ -16,7 +16,7 @@
 
 ## 为什么模型或思考强度没有显示？
 
-先确认当前智能体已完成连接并启用，且连接地址、认证与模型权限有效。模型列表、思考强度档位与权限选项均以当前 ACP 会话公布的配置选项为准。详见[ACP 智能体与连接参考](agent-engines.md#模型思考强度与上下文窗口)。
+先确认当前智能体已完成连接并启用，且连接地址、认证与模型权限有效。模型列表、思考强度档位与权限选项均以当前 ACP 会话公布的配置选项为准。详见[连接与使用 ACP 智能体](agents.md#模型思考强度与审批)。
 
 ## 文件和对话保存在哪里？会上传吗？
 
@@ -58,11 +58,11 @@
 
 Windows 便携版必须关闭应用并用新版 ZIP 的完整解压目录替换旧目录，保留主程序、`acp-host.exe` 和 `runtime`。只换 EXE 会造成资源缺失或版本不匹配。macOS 最低支持 14.5，不再提供 Legacy 安装包或更新渠道。
 
-Windows 安装版若在旧版应用内更新时停滞，先保存工作、结束运行中的任务并退出应用，再从官方 Releases 下载新版安装包重试。0.44.1 起安装器会清理当前安装目录内占用文件的残留运行时。详见[桌面更新说明](../desktop/docs/installation.md#更新)。
+Windows 安装版若在旧版应用内更新时停滞，先保存工作、结束运行中的任务并退出应用，再从官方 Releases 下载新版安装包重试。0.44.1 起安装器会清理当前安装目录内占用文件的残留运行时。详见[桌面更新说明](../../desktop/docs/installation.md#更新)。
 
 ## 卸载会删除项目和历史吗？
 
-移除桌面应用或 npm 包不会自动删除项目，也不会清空共享的 `~/.codexly`。删除应用数据会影响同机其他 Codexly 使用端。清理前先备份并停用 Web 登录自启动；系统日志与缓存位置见[桌面安装指南](../desktop/docs/installation.md)。
+移除桌面应用或 npm 包不会自动删除项目，也不会清空共享的 `~/.codexly`。删除应用数据会影响同机其他 Codexly 使用端。清理前先备份并停用 Web 登录自启动；系统日志与缓存位置见[桌面安装指南](../../desktop/docs/installation.md)。
 
 ## 如何诊断 ACP 连接？
 
@@ -70,6 +70,6 @@ Windows 安装版若在旧版应用内更新时停滞，先保存工作、结束
 
 ## 怎样反馈问题？
 
-请提供应用版本、系统及架构、桌面 / 电脑 Web / 移动浏览器、ACP 智能体及其版本、复现步骤与脱敏错误。各端均可在「设置 → 关于」导出整合诊断 ZIP，包含可用的应用诊断文件和 `manifest.json`。Web 终端只保留启动提示和错误，不再持续输出运行日志；必要时运行 `codexly doctor`。详见 [Web 诊断](web.md#排查问题)、[诊断指南](../desktop/docs/diagnostics.md)和[桌面崩溃诊断](desktop-crash-diagnostics.md)。分享前检查整个 ZIP，仅提交必要的脱敏片段。
+请提供应用版本、系统及架构、桌面 / 电脑 Web / 移动浏览器、ACP 智能体及其版本、复现步骤与脱敏错误。各端均可在「设置 → 关于」导出整合诊断 ZIP，包含可用的应用诊断文件和 `manifest.json`。Web 终端只保留启动提示和错误，不再持续输出运行日志；必要时运行 `codexly doctor`。详见 [Web 诊断](web.md#排查问题)、[诊断指南](../../desktop/docs/diagnostics.md)和[桌面崩溃诊断](../operations/desktop-crash-diagnostics.md)。分享前检查整个 ZIP，仅提交必要的脱敏片段。
 
-普通问题提交到 [Issues](https://github.com/BryanHoo/Codexly/issues)；漏洞请按[安全策略](../SECURITY.md)私密报告。
+普通问题提交到 [Issues](https://github.com/BryanHoo/Codexly/issues)；漏洞请按[安全策略](../../SECURITY.md)私密报告。

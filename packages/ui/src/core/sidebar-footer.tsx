@@ -94,7 +94,7 @@ export function SidebarFooter({
                 contentAlign="start"
               >
                 <a
-                  href="https://github.com/BryanHoo/Codexly/blob/main/docs/usage.md"
+                  href="https://github.com/BryanHoo/Codexly/blob/main/docs/user/usage.md"
                   target="_blank"
                   rel="noreferrer"
                 >

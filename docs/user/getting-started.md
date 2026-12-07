@@ -1,12 +1,12 @@
 # 首次使用 Codexly
 
-[文档导航](README.md) · [English](getting-started.en.md)
+[用户指南](README.md) · [全部文档](../README.md) · [English](getting-started.en.md)
 
 目标：选择使用端，连接 ACP 智能体，用本机项目完成第一个任务。
 
 ## 选择使用端
 
-- **桌面应用**：从 [Releases](https://github.com/BryanHoo/Codexly/releases) 下载安装包，按[安装指南](../desktop/docs/installation.md)打开。安装包内置共享 ACP 宿主；安装 npm 类型的智能体时仍需本机已安装 Node.js / npm。
+- **桌面应用**：从 [Releases](https://github.com/BryanHoo/Codexly/releases) 下载安装包，按[安装指南](../../desktop/docs/installation.md)打开。安装包内置共享 ACP 宿主；安装 npm 类型的智能体时仍需本机已安装 Node.js / npm。
 - **电脑浏览器**：安装 Node.js 24+，运行下方命令，打开终端显示的本机地址。
 - **手机和平板**：在电脑上使用下方命令并加上 `--lan`，再用移动浏览器访问终端显示的局域网地址、输入密码。完整步骤见 [Web 与移动端](web.md)。
 
@@ -20,7 +20,7 @@ Web 和桌面端首次打开时会显示 Agent 检测进度。Codexly 会自动�
 
 1. 打开「设置 → ACP → 添加 Agent」，从内置添加目录安装所需智能体（Codex、Claude、Google Antigravity、CodeFree O、OpenCode），或直接选择已自动发现的本机智能体。
 2. 在右侧详情中按智能体公布的方式完成账号登录，或配置自定义 API。使用本机凭据的智能体从运行 Codexly 的电脑读取配置。
-3. 连接确认后，打开左侧列表中该智能体的启用开关，并按需调整「会话默认配置」中的模型、思考强度与权限。桌面端使用本机环境，Web 和移动浏览器使用服务主机环境。[ACP 连接参考](agent-engines.md)
+3. 连接确认后，打开左侧列表中该智能体的启用开关，并按需调整「会话默认配置」中的模型、思考强度与权限。桌面端使用本机环境，Web 和移动浏览器使用服务主机环境。[连接与使用 ACP 智能体](agents.md)
 
 ## 创建第一个任务
 
@@ -37,4 +37,4 @@ Web 和桌面端首次打开时会显示 Agent 检测进度。Codexly 会自动�
 - [工作台使用](usage.md)：消息队列、分支与接续、分屏、文件编辑、右栏检查器与定时任务。
 - [Git 操作](git-workflow.md)：分支、worktree、提交与推送。
 - [常见问题](faq.md)：连接失败、数据共享与更新。
-- [ACP 智能体技术参考](agent-engines.md)：目录安装、原生配置、权限、额度与能力边界。
+- [连接与使用 ACP 智能体](agents.md)：目录安装、登录认证、模型与额度、分支与功能范围。

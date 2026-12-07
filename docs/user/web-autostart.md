@@ -1,6 +1,6 @@
 # Web startup at login
 
-[Documentation](README.md) · [Web and mobile](web.en.md) · [简体中文](web-autostart.zh-CN.md)
+[User guide](README.md) · [All docs](../README.md) · [Web and mobile](web.en.md) · [简体中文](web-autostart.zh-CN.md)
 
 For the desktop app, use **Settings → General → Launch at login**. This guide manages the Web server used by computer and mobile browsers; agents execute on its host.
 

@@ -58,4 +58,4 @@ CODEXLY_REGISTRY_RELEASE_TEST=1 pnpm exec vitest run packages/provider-acp/src/a
 CODEXLY_CODEFREE_LIVE=1 pnpm exec vitest run packages/provider-acp/src/codefree-adapter.test.ts
 ```
 
-真实运行与目录发布测试默认关闭，显式传入对应环境变量启用（其中真实账号/CodeFree O 测试会消耗模型额度）。更多使用与架构边界见[ACP Agent 与连接参考](../../docs/agent-engines.md)与[ACP 协议接入覆盖](../../docs/acp-integration-audit.md)。
+真实运行与目录发布测试默认关闭，显式传入对应环境变量启用（其中真实账号/CodeFree O 测试会消耗模型额度）。更多架构约束与协议边界见[ACP 智能体与运行时架构](../../docs/internals/agent-engines.md)与[ACP 协议接入覆盖](../../docs/internals/acp-integration-audit.md)。

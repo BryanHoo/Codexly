@@ -24,11 +24,11 @@
 
 - [ ] 不导入具体 Web / 桌面应用、Client、Core、Provider、Server 或根 CLI，传输与原生副作用由平台适配器承接。
 - [ ] 文档、分屏、草稿与任务选择保持两端一致；修改共享规则时检查全部消费者。
-- [ ] 文本编辑遵循 [文本编辑契约](../../../../docs/text-file-editing.md)：粘贴内容须在进入文本树前统一为文件的 LF / CRLF，不能仅依赖 `lineSeparator`；保存失败后保留草稿，明确二次确认放弃才解除该草稿的关闭保护。共享 `text-editor-recovery.browser.test.tsx` 覆盖两种换行方向与确认恢复。
+- [ ] 文本编辑遵循 [文本编辑契约](../../../../docs/internals/text-file-editing.md)：粘贴内容须在进入文本树前统一为文件的 LF / CRLF，不能仅依赖 `lineSeparator`；保存失败后保留草稿，明确二次确认放弃才解除该草稿的关闭保护。共享 `text-editor-recovery.browser.test.tsx` 覆盖两种换行方向与确认恢复。
 - [ ] 沿用增量文本、字节 LRU 与批量事件调度，避免逐 token 重扫历史或无界缓存。
 - [ ] 执行 `pnpm exec vitest run packages/frontend-core/src`、`pnpm typecheck`、`pnpm lint:architecture`；渲染状态变化补充两端交互验证与 `pnpm test:performance`。
 
-相关契约：[文档工作区](../../../../docs/document-workspace.md)、[会话加载与性能](../../../../docs/conversation-performance.md)、[复用边界](../../guides/code-reuse-thinking-guide.md)。
+相关契约：[文档工作区](../../../../docs/internals/document-workspace.md)、[会话加载与性能](../../../../docs/internals/conversation-performance.md)、[复用边界](../../guides/code-reuse-thinking-guide.md)。
 
 ## 分屏自适应与数量变化
 
@@ -42,7 +42,7 @@
 - 相同条目键的权威替换可能改变角色、阶段和过程分类，事件 reducer 必须更新所属回合的键数组引用，以唤醒该回合订阅；文本 Delta 保持键数组引用不变。不能通过忽略本回合变化换取历史渲染隔离。
 - 回归入口：共享 `timeline-turn-groups.test.ts` 覆盖引用复用、续跑、补页、删除与重分组；桌面 `task-timeline-structure.browser.test.tsx` 同时驱动 Web 和桌面真实 Store，在 Chromium / WebKit、Codex / Claude 下断言无关历史正文零重复读取，以及同键权威阶段更新仍正确折叠。
 - 共享会话列表保留全部已加载正文，不使用回合虚拟滚动。`content-visibility` 只跳过屏外渲染，不释放 DOM、组件或订阅；分页也不限制累计驻留。两端稳定回合渲染工厂，共享列表只保留当前一版行元素，分页状态、页脚和导航变化不得重复构造历史；导航尺寸观察器按入口有无订阅，不跟随回调身份反复重建。
-- 容量输入与回收条件见 [会话性能](../../../../docs/conversation-performance.md) 及 `tests/performance-budgets.json` 的 `activeConversation`。`conversation-capacity.browser.test.tsx` 覆盖千回合工厂计数与真实选择；`task-timeline-capacity.browser.test.tsx` 同时驱动两端四分屏，关闭后根/Item Store 的 UI 订阅归零，反复开关不累积，其他分屏和后台执行保持独立。DOM 移除与退订不能替代 GC 后堆快照验收。
+- 容量输入与回收条件见 [会话性能](../../../../docs/internals/conversation-performance.md) 及 `tests/performance-budgets.json` 的 `activeConversation`。`conversation-capacity.browser.test.tsx` 覆盖千回合工厂计数与真实选择；`task-timeline-capacity.browser.test.tsx` 同时驱动两端四分屏，关闭后根/Item Store 的 UI 订阅归零，反复开关不累积，其他分屏和后台执行保持独立。DOM 移除与退订不能替代 GC 后堆快照验收。
 
 ## 查看图片与等待的操作归组
 
@@ -93,7 +93,7 @@
 - 完整历史归并、去重与 JSON 序列化在按需创建的共用 Worker 内执行；逐页请求并等待处理，成功或失败均终止 Worker。长字符串按固定窗口转义，输入和输出均累计 UTF-8 字节预算，禁止为校验大小生成整页/整份字符串和编码缓冲。输出使用 Blob 分片，Web 直接下载；桌面在 Worker 释放后异步读取正文交给原生保存接口，原生 IPC 仍有整份字符串开销。64 MiB 是文件限制，不承诺进程内存上限。
 - JSON 保留 `format: codexly-conversation`、`version: 1`、`exportedAt`、`task` 与 `turns`。各端条目变体原样保留，附件只含元数据，不加入内部游标、授权下载 URL、设置或附件二进制；运行中任务不承诺原子快照，也不提供导入恢复。
 - 菜单互斥状态跨关闭重开共用，结束即释放；导出模块按需加载。Web 下载后延迟释放 Blob URL，桌面专用命令只写入原生保存窗口选择的路径，取消返回正常空结果，不授予通用文件写权限。
-- 验证：`conversation-export.test.ts`、Web 的 `app-shell-conversation-export.spec.ts`（三引擎宽窄屏）、桌面的 `project-sidebar-task-row.browser.test.tsx` 与 `conversation_export_commands` Rust 测试。操作说明见 [工作台使用](../../../../docs/usage.md)。
+- 验证：`conversation-export.test.ts`、Web 的 `app-shell-conversation-export.spec.ts`（三引擎宽窄屏）、桌面的 `project-sidebar-task-row.browser.test.tsx` 与 `conversation_export_commands` Rust 测试。操作说明见 [工作台使用](../../../../docs/user/usage.md)。
 
 ## 常用提示词契约
 

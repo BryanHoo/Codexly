@@ -45,7 +45,7 @@ Desktop supports Windows 10/11 x64, Ubuntu 24.04+ x64, and macOS 14.5+ on Apple 
 
 Drop files and images onto a task pane to attach them to that pane independently. Switching between chat and document tabs preserves reading positions. Desktop also renders Mermaid diagrams on demand and provides an integrated project terminal.
 
-Web and desktop execute through the shared ACP runtime, supporting native session restoration and task forking from completed replies. Available actions follow the implemented ACP capabilities and agent-published options; live steering is only enabled when an adapter advertises an explicit extension. Legacy Extension Center, network proxy settings, Skills pickers, and engine-specific legacy actions are no longer provided. See [capability boundaries](docs/agent-engines.md).
+Web and desktop execute through the shared ACP runtime, supporting native session restoration and task forking from completed replies. Available actions follow the implemented ACP capabilities and agent-published options; live steering is only enabled when an adapter advertises an explicit extension. Legacy Extension Center, network proxy settings, Skills pickers, and engine-specific legacy actions are no longer provided. See [capability boundaries (中文)](docs/user/agents.md#当前功能边界).
 
 File diffs expand as individual cards during streaming and move into execution history when the turn ends. Disable **Settings → General → Editor → Show file diffs separately** to restore the end-of-turn summary.
 
@@ -80,7 +80,7 @@ npm install --global @bryanhu/codexly@latest
 codexly
 ```
 
-See the [Web guide](docs/web.en.md) for options, background startup, and updates.
+See the [Web guide](docs/user/web.en.md) for options, background startup, and updates.
 
 ### Mobile
 
@@ -92,19 +92,20 @@ npx --package @bryanhu/codexly@latest codexly start --lan
 
 Connect your phone or tablet to the same trusted LAN. Open the printed LAN address in its browser and enter the access password. Files, Git credentials, and agent settings belong to the host computer, which must remain awake with the service running.
 
-LAN mode uses HTTP: use it only on trusted networks and never expose it directly to the internet. The desktop app does not host mobile connections; start the Web server for mobile access. See [mobile and LAN access](docs/web.en.md#mobile-and-lan-access).
+LAN mode uses HTTP: use it only on trusted networks and never expose it directly to the internet. The desktop app does not host mobile connections; start the Web server for mobile access. See [mobile and LAN access](docs/user/web.en.md#mobile-and-lan-access).
 
 ## Connect an ACP agent
 
-Open **Settings → ACP → Add Agent** to install Codex, Claude, Google Antigravity, CodeFree O, or OpenCode, or enable an automatically discovered official ACP Registry agent. The connected agent provides authentication, custom API routing, models, and session options. Desktop uses the local environment; browsers use the Web host. [Agent connection reference (中文)](docs/agent-engines.md)
+Open **Settings → ACP → Add Agent** to install Codex, Claude, Google Antigravity, CodeFree O, or OpenCode, or enable an automatically discovered official ACP Registry agent. The connected agent provides authentication, custom API routing, models, and session options. Desktop uses the local environment; browsers use the Web host. [ACP agents guide (中文)](docs/user/agents.md)
 
 ## Documentation and help
 
-- [Documentation index](docs/README.md): installation, usage, configuration, and troubleshooting.
-- [First task](docs/getting-started.en.md): connect an agent and start working.
-- [Workspace guide](docs/usage.en.md): conversations, panes, files, Git, forking, continuation, and schedules.
-- [Web guide](docs/web.en.md): startup, mobile connections, and updates.
-- [FAQ (中文)](docs/faq.md): storage, cross-client use, connections, and updates.
+- [Documentation index](docs/README.md): user guides, architecture internals, and operations runbooks.
+- [User guide (中文)](docs/user/README.md): how Codexly works, prerequisites, and full user index.
+- [First task](docs/user/getting-started.en.md): connect an agent and start working.
+- [Workspace guide](docs/user/usage.en.md): conversations, panes, files, Git, forking, continuation, and schedules.
+- [Web guide](docs/user/web.en.md): startup, mobile connections, and updates.
+- [FAQ (中文)](docs/user/faq.md): storage, cross-client use, connections, and updates.
 - Export an integrated diagnostic ZIP from **Settings → About** on every client. Review its contents before sharing; see the [diagnostic guide (中文)](desktop/docs/diagnostics.md).
 - [Changelog](CHANGELOG.md) · [Issues](https://github.com/BryanHoo/Codexly/issues) · [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md): development, verification, and releases.

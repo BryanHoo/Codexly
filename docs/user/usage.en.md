@@ -1,6 +1,6 @@
 # Use the workspace
 
-[Documentation](README.md) · [简体中文](usage.md) · [Getting started](getting-started.en.md)
+[User guide](README.md) · [All docs](../README.md) · [简体中文](usage.md) · [Getting started](getting-started.en.md)
 
 This guide covers desktop, computer browsers, and mobile browsers. Files, Git operations, and ACP agents run on the computer hosting Codexly. Desktop adds a native project terminal, global shortcuts, system notifications, and tray integration.
 
@@ -126,10 +126,10 @@ Settings are organized into three groups:
 
 On desktop, toggle **Settings → General → Show status bar icon** to control the system status bar or tray icon. It is visible by default, changes immediately, and remembers your choice after restart. Hiding it keeps the app running and preserves minimizing to the tray when closing the window; fully quit the app to stop background work. Web and mobile browsers do not offer this setting.
 
-New sessions use the defaults in **Settings → ACP**. Selecting a model or approval policy in an existing task saves the choice immediately for that session. Available models and reasoning levels depend on the agent. [ACP agent reference (中文)](agent-engines.md)
+New sessions use the defaults in **Settings → ACP**. Selecting a model or approval policy in an existing task saves the choice immediately for that session. Available models and reasoning levels depend on the agent. [ACP agents (中文)](agents.md)
 
 ## Data across clients
 
 Desktop and Web under the same OS user on the same computer share projects, tasks, schedules, saved prompts, and history projections in `~/.codexly`. Mobile reads the Web host's data. Another computer does not automatically synchronize these directories. Shared storage does not imply simultaneous control of the same running agent session.
 
-Browsers connected to one Web server synchronize project todos and asynchronous questions, refreshing after reconnection or returning to the page. Drafts and pane preferences are not guaranteed to synchronize across devices. See the [storage reference (中文)](local-catalog.md).
+Browsers connected to one Web server synchronize project todos and asynchronous questions, refreshing after reconnection or returning to the page. Drafts and pane preferences are not guaranteed to synchronize across devices. See [FAQ (中文)](faq.md) for backup and migration.
