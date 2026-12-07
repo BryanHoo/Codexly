@@ -96,6 +96,21 @@ it("产品名称保存成功后通知，失败时保留草稿并允许重试", a
   expect(document.querySelector('img[alt="Codexly"]')).not.toBeNull();
 });
 
+it("工作台 Logo 通过桌面偏好保存并可移除", async ({ onTestFinished }) => {
+  onTestFinished(resetAppStorageForTest);
+  const invoke = vi.fn(async () => ({}));
+  await initializeAppStorage({ invoke, readLegacyBackgrounds: async () => [] });
+  await renderSettings();
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  const blob = await (await fetch(canvas.toDataURL())).blob();
+  await page.elementLocator(document.querySelector('input[aria-label="上传 Logo"]')!).upload(new File([blob], "logo.png", { type: "image/png" }));
+  await expect.element(page.getByRole("button", { name: "移除 Logo" })).toBeVisible();
+  expect(invoke).toHaveBeenCalledWith("update_app_preferences", { updates: { "codeagent:product-logo:v1": expect.stringMatching(/^data:image\/png;base64,/u) } });
+  await page.getByRole("button", { name: "移除 Logo" }).click();
+  await expect.element(page.getByRole("button", { name: "移除 Logo" })).not.toBeInTheDocument();
+});
+
 const acpDefaults: AcpDefaults = {
   defaults: {},
   invalidDefaults: [],

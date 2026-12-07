@@ -131,6 +131,12 @@ export const settings = {
     update: "更新失败，请重试",
     updateCheck: "无法检查更新",
   },
+  productLogo: {
+    description: "支持 PNG、JPEG 和 WebP，最大 2 MB。",
+    upload: "上传 Logo",
+    remove: "移除 Logo",
+    invalid: "无法读取此图片，请选择 2 MB 以内的 PNG、JPEG 或 WebP 文件。",
+  },
   fields: {
     approvalPolicy: "审批",
     commitMessagePrompt: "提交提示词",
@@ -140,6 +146,7 @@ export const settings = {
     commitModel: "提交模型",
     defaultOpenWith: "默认打开方式",
     productName: "产品名称",
+    productLogo: "品牌 Logo",
     fastMode: "快速模式",
     followUpMessages: "跟进消息",
     model: "模型",

@@ -1,6 +1,7 @@
 import { Switch } from "@codexly/ui/core/switch";
+import { ProductLogoInput } from "@codexly/ui/core/product-logo-input";
 import { ProductNameInput } from "@codexly/ui/core/product-name-input";
-import { productNamePreference } from "../product-name-preference.js";
+import { productLogoPreference, productNamePreference } from "../product-name-preference.js";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import { ConversationDisplaySwitch } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../conversation-display-preferences.js";
@@ -71,6 +72,20 @@ export function GeneralSettingsPanel({
               label={t("fields.productName")}
               preference={productNamePreference}
               onSave={onProductNameChange}
+            />
+          </SettingsField>
+          <SettingsField label={t("fields.productLogo")} description={t("productLogo.description")}>
+            <ProductLogoInput
+              preference={productLogoPreference}
+              labels={{
+                upload: t("productLogo.upload"),
+                remove: t("productLogo.remove"),
+                invalid: t("productLogo.invalid"),
+                saving: t("actions.saving"),
+                saved: t("actions.saved"),
+                saveError: t("errors.save"),
+                retry: t("common:actions.retry"),
+              }}
             />
           </SettingsField>
           {apps.some((app) => app.kind !== "system-default") ? (

@@ -84,6 +84,12 @@ export const settings = {
     updateCheck: "Unable to check for updates",
     githubConnection: "Unable to connect to GitHub",
   },
+  productLogo: {
+    description: "PNG, JPEG, or WebP up to 2 MB.",
+    upload: "Upload logo",
+    remove: "Remove logo",
+    invalid: "Could not read this image. Choose a PNG, JPEG, or WebP file up to 2 MB.",
+  },
   fields: {
     approvalPolicy: "Approval policy",
     commitMessagePrompt: "Commit message prompt",
@@ -93,6 +99,7 @@ export const settings = {
     commitModel: "Commit model",
     defaultOpenWith: "Default open with",
     productName: "Product name",
+    productLogo: "Brand logo",
     fastMode: "Fast mode",
     followUpMessages: "Follow-up messages",
     model: "Model",

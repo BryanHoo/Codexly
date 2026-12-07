@@ -1,11 +1,18 @@
+import { createProductLogoPreference } from "@codexly/frontend-core/product-logo-preference";
 import { createProductNamePreference } from "@codexly/frontend-core/product-name-preference";
 
-export const productNamePreference = createProductNamePreference(
-  {
-    getItem: (key) => window.localStorage.getItem(key),
-    setItem: (key, value) => {
-      window.localStorage.setItem(key, value);
-    },
+const storage = {
+  getItem: (key: string) => window.localStorage.getItem(key),
+  setItem: (key: string, value: string) => {
+    window.localStorage.setItem(key, value);
   },
+};
+
+export const productNamePreference = createProductNamePreference(
+  storage,
   "codexly:product-name:v1",
+);
+export const productLogoPreference = createProductLogoPreference(
+  storage,
+  "codexly:product-logo:v1",
 );

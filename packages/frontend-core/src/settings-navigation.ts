@@ -58,6 +58,7 @@ export const settingsSectionSearchKeys: Record<SettingsSectionId, readonly strin
   ],
   appearance: [
     "fields.productName",
+    "fields.productLogo",
     "appearance.colorMode",
     "appearance.language",
     "appearance.notifications",

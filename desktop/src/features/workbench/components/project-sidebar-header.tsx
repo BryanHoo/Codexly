@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ProductBrand as SharedProductBrand } from "@codexly/ui/core/product-brand";
-import { productNamePreference } from "../../settings/product-name-preference.js";
+import { productLogoPreference, productNamePreference } from "../../settings/product-name-preference.js";
 import { PanelLeftClose, Search } from "lucide-react";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
@@ -58,5 +58,7 @@ export function ProjectSidebarHeader({
 }
 
 export function ProductBrand() {
-  return <SharedProductBrand preference={productNamePreference} />;
+  return (
+    <SharedProductBrand preference={productNamePreference} logoPreference={productLogoPreference} />
+  );
 }
