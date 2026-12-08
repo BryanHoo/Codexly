@@ -71,16 +71,14 @@ export function createLocalCatalogOperations(db) {
   const listProjects = () =>
     db.prepare("SELECT * FROM managed_projects ORDER BY position, id").all().map(project);
   const putProject = db.transaction((p) => {
-    db.prepare(
-      `INSERT INTO managed_projects VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position)+1,0) FROM managed_projects))
-      ON CONFLICT(id) DO UPDATE SET name=excluded.name, path=excluded.path`,
-    ).run(p.id, p.name, p.path, p.createdAt);
+    // 共享 SQL 在插入时分配首位，保留已有项目的排序值。
+    db.prepare(schema.putProjectSql).run(p.id, p.name, p.path, p.createdAt);
     // 旧设置、队列、附件仍以 projects 外键关联；同事务更新兼容视图，避免两份身份分叉。
     db.prepare(
       `INSERT INTO projects (id,name,created_at,sort_order,kind)
-      VALUES (?,?,?,(SELECT COALESCE(MAX(sort_order)+1,0) FROM projects),'user')
+      SELECT id,name,created_at,position,'user' FROM managed_projects WHERE id=?
       ON CONFLICT(id) DO UPDATE SET name=excluded.name`,
-    ).run(p.id, p.name, p.createdAt);
+    ).run(p.id);
     db.prepare("DELETE FROM project_roots WHERE project_id=?").run(p.id);
     db.prepare("INSERT INTO project_roots (project_id,position,root_id,path) VALUES (?,0,?,?)").run(
       p.id,

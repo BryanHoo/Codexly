@@ -1,4 +1,4 @@
-import type { AgentTask, AgentTaskPage } from "@/protocol/index.js";
+import type { AgentTask, AgentTaskPage, Project } from "@/protocol/index.js";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +6,27 @@ import {
   cacheCompletedProjectTask,
   cacheCreatedProjectTask,
   refreshStartedProjectTask,
+  upsertProjectInPage,
 } from "./project-query-cache.js";
+
+it("shows a newly added project first and refreshes existing projects in place", () => {
+  const first: Project = {
+    id: "first",
+    name: "First",
+    createdAt: "2026-09-02T00:00:00Z",
+    roots: [{ id: "first-root", path: "/first" }],
+  };
+  const newest = {
+    ...first,
+    id: "newest",
+    name: "Newest",
+    roots: [{ id: "newest-root", path: "/newest" }],
+  };
+  const page = upsertProjectInPage({ data: [first], nextCursor: null }, newest);
+  expect(page.data).toEqual([newest, first]);
+  const refreshed = { ...first, name: "Renamed" };
+  expect(upsertProjectInPage(page, refreshed).data).toEqual([newest, refreshed]);
+});
 
 const existingTask: AgentTask = {
   id: "task-existing",

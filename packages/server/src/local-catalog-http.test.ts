@@ -1,9 +1,52 @@
 import { expect, it, vi } from "vitest";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { AddProjectResponse, ProjectPage } from "@codexly/protocol";
 import { AcpApplicationRuntime } from "@codexly/provider-acp";
 import { createCodexlyServer } from "./app.js";
 import { LocalProjectRepository } from "./local-project-repository.js";
 import { createServerOptions } from "./app-options.test-support.js";
+import { createProvider } from "./app-provider.test-support.js";
 import { createWorkspace, openRepository } from "./sqlite-state-repository.test-support.js";
+
+it("adds new projects before the existing order and preserves the order on reload", async () => {
+  const root = await createWorkspace();
+  const store = await openRepository(root);
+  const projectRepository = new LocalProjectRepository(store, store);
+  const { provider } = createProvider();
+  const app = await createCodexlyServer(createServerOptions(provider, { projectRepository }));
+  const add = async (path: string, key: string) => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/projects",
+      payload: { roots: [{ path }] },
+      headers: { "idempotency-key": key },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<AddProjectResponse>();
+  };
+  try {
+    const firstPath = join(root, "first");
+    const secondPath = join(root, "second");
+    const newestPath = join(root, "newest");
+    await Promise.all([firstPath, secondPath, newestPath].map((path) => mkdir(path)));
+    const { project: first } = await add(firstPath, "first");
+    const { project: second } = await add(secondPath, "second");
+    await projectRepository.reorder([first.id, second.id]);
+    const { project: newest, projects } = await add(newestPath, "newest");
+
+    const expectedOrder = [newest.id, first.id, second.id];
+    expect(projects.data.map(({ id }) => id)).toEqual(expectedOrder);
+    const repeated = await add(firstPath, "first-again");
+    expect(repeated.project.id).toBe(first.id);
+    expect(repeated.projects.data.map(({ id }) => id)).toEqual(expectedOrder);
+    const reloaded = await app.inject({ method: "GET", url: "/v1/projects" });
+    expect(reloaded.statusCode, reloaded.body).toBe(200);
+    expect(reloaded.json<ProjectPage>().data.map(({ id }) => id)).toEqual(expectedOrder);
+  } finally {
+    await app.close();
+  }
+});
 
 it("serves the complete sidebar lifecycle while the execution engine is unavailable", async () => {
   const root = await createWorkspace(),

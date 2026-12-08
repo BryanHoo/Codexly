@@ -34,6 +34,7 @@ import {
   reorderProjectPage,
   refreshStartedProjectTask,
   updateTaskTitleInProjectListCaches,
+  upsertProjectInPage,
 } from "./project-queries.js";
 import type { ProjectProviderProps } from "./project-provider-types.js";
 import { ProjectProviderView } from "./project-provider-view.js";
@@ -277,23 +278,9 @@ export function ProjectProvider({
         try {
           const response = await client.addProject(rootPaths);
           // 注册响应已包含完整 Project，直接写入精确缓存，避免重取当前 Task 等无关查询。
-          queryClient.setQueryData<ProjectPage>(["projects"], (currentPage) => {
-            if (currentPage === undefined) {
-              return { data: [response.project], nextCursor: null };
-            }
-            const existingProjectIndex = currentPage.data.findIndex(
-              (project) => project.id === response.project.id,
-            );
-            if (existingProjectIndex < 0) {
-              return { ...currentPage, data: [...currentPage.data, response.project] };
-            }
-            return {
-              ...currentPage,
-              data: currentPage.data.map((project, index) =>
-                index === existingProjectIndex ? response.project : project,
-              ),
-            };
-          });
+          queryClient.setQueryData<ProjectPage>(["projects"], (currentPage) =>
+            upsertProjectInPage(currentPage, response.project),
+          );
           notifyActionSuccess();
           return response.project;
         } catch (error) {
