@@ -322,11 +322,11 @@ fn platform_command(app_id: &str, path: &Path) -> Result<Command, WorkspaceError
             } else {
                 path.parent().ok_or(WorkspaceError::InvalidPath)?
             };
-            // The app owns a hidden console; CMD needs its own interactive console.
+            // CMD 使用独立交互控制台，并要求本地工作目录采用普通盘符路径。
             command
                 .creation_flags(CREATE_NEW_CONSOLE)
                 .args(["/D", "/K"])
-                .current_dir(directory);
+                .current_dir(dunce::simplified(directory));
         }
         _ => {
             command.arg(path);
