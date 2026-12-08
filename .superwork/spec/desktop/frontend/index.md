@@ -12,7 +12,7 @@
 - [ ] Tauri Channel 的消费回调即使遇到订阅器异常也须返回并确认当前包，避免后续索引与回合终态一直排队。回归入口为 `desktop/src/platform/tauri/runtime.test.ts`。
 - [ ] 状态栏图标显示开关默认开启，原生配置即时生效并跨重启保留；隐藏仅控制图标，不改变关闭窗口后最小化到托盘的行为。回归入口为 `tray-settings-field.browser.test.tsx` 与 Rust `tray_settings` 测试。
 - [ ] 关于页的检查更新按钮必须保持固定位置，版本状态、检查中文案和安装入口变化不能让连续点击落到安装按钮；布局回归需加载真实样式，并按原坐标再次点击。验证入口为 `global-settings-about.browser.test.tsx`，覆盖窄窗口及 Chromium / WebKit。
-- [ ] 共享组件变更同时检查 Web 调用者；桌面私有能力与 macOS 最低版本遵循 [能力参考](../../../../desktop/docs/codexly-capability-matrix.md)。
+- [ ] 共享组件变更同时检查 Web 调用者；桌面私有能力与 macOS 最低版本遵循 [ACP 运行时架构](../../../../docs/internals/agent-engines.md) 与 [联合发布](../../../../docs/operations/releasing.md)。
 - [ ] 等待智能体连接或会话写入权不可用时，历史消息仍可滚动和查看。发送、分支与提交回答等操作在各自入口检查写入权限。回归见 [桌面会话测试](../../../../desktop/src/features/workbench/components/workbench-submission.browser.test.tsx)。
 - [ ] 两端的 ACP 待回答卡片在排队或发送期间仍可关闭。关闭按 ACP 请求 ID 写入本地存储，之后通过原请求取消。若回答已在途，等其失败后再取消。取消回传失败、切换任务、刷新和重启后，已关闭的问题仍保持隐藏，也不再占据待回答队首。共享任务状态在收到过期事件或恢复含过期问卷的快照时移除问卷。回归见 [桌面浏览器测试](../../../../desktop/src/features/workbench/components/mcp-elicitation-request.browser.test.tsx) 和 [Web 工作流测试](../../../../tests/e2e/app-shell-runtime-requests.spec.ts)。
 - [ ] 两端手动关闭 ACP 会话通知后保存其摘要。同一任务中来源、严重级别和内容一致的通知在重连或重启后仍隐藏。回归见 [桌面会话通知测试](../../../../desktop/src/features/workbench/components/task-timeline-context-compaction.browser.test.tsx) 和 [Web 工作流测试](../../../../tests/e2e/app-shell-runtime-requests.spec.ts)。
@@ -28,7 +28,7 @@
 - [ ] 原生 WebView 测试及模拟运行时从根工作区已安装的 `@openai/codex/package.json` 读取版本，与运行时打包脚本共用来源，避免升级后留下独立硬编码预期。
 - [ ] `pnpm --dir desktop check:web` 覆盖静态检查、类型、测试、Tauri 约束、Modern 构建和包体预算；完整桌面门槛是 `pnpm --dir desktop check`。
 
-开发入口见 [桌面开发](../../../../desktop/docs/development.md)。
+开发入口见 [贡献指南（桌面端开发与构建）](../../../../CONTRIBUTING.md#桌面端开发与构建)。
 
 ## 正文来源引用
 

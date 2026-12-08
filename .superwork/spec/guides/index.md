@@ -40,8 +40,8 @@ Web、桌面和共享 UI 使用同一套 [Oxlint 规则](../../../tools/oxlint-p
 
 ## 长期事实来源
 
-- [ACP 智能体与运行时架构](../../../docs/internals/agent-engines.md)、[三端能力参考](../../../desktop/docs/codexly-capability-matrix.md)。
+- [ACP 智能体与运行时架构](../../../docs/internals/agent-engines.md)、[ACP 协议接入覆盖](../../../docs/internals/acp-integration-audit.md)。
 - [本地目录与任务](../../../docs/internals/local-catalog.md)、[会话加载与性能](../../../docs/internals/conversation-performance.md)。
-- [贡献指南](../../../CONTRIBUTING.md)、[文档导航](../../../docs/README.md)、[桌面开发](../../../desktop/docs/development.md)。
+- [贡献指南](../../../CONTRIBUTING.md)、[文档导航](../../../docs/README.md)。
 
 关键逻辑和执行边界使用清晰的中文注释。规范应链接真实实现与契约；新增需求的验收条件进入 `prd/`，执行结果进入 `plans/`。

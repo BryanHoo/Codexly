@@ -1,6 +1,6 @@
 # Web and mobile guide
 
-[User guide](README.md) · [All docs](../README.md) · [简体中文](web.md) · [Desktop installation](../../desktop/docs/installation.en.md)
+[User guide](README.md) · [All docs](../README.md) · [简体中文](web.md) · [Desktop installation](./installation.en.md)
 
 The Web server runs on the computer holding your projects. Computers, phones, and tablets access it through browsers. The desktop app runs independently; start a Web server for mobile access to the same host.
 
@@ -122,7 +122,7 @@ Skip the first command if startup was never configured. Uninstalling preserves p
 
 The server keeps the terminal quiet by default. In a desktop or mobile browser, use **Settings → About** to download a diagnostic ZIP. Its `application.json` includes the Codexly version, browser information, recent errors, and server diagnostics.
 
-App log buffers are held in memory: restarting the server or refreshing the browser clears its respective buffer, so export soon after a problem. Server logs retain at most 2 MiB / 2,000 entries; browser errors retain at most 100 entries. Downloads are bound to the current paired session, can be claimed once, and expire after five minutes. Export again after expiration or failure. See the [diagnostic guide (中文)](../../desktop/docs/diagnostics.md) for contents and analysis.
+App log buffers are held in memory: restarting the server or refreshing the browser clears its respective buffer, so export soon after a problem. Server logs retain at most 2 MiB / 2,000 entries; browser errors retain at most 100 entries. Downloads are bound to the current paired session, can be claimed once, and expire after five minutes. Export again after expiration or failure. See [FAQ & diagnostics (中文)](./faq.md#怎样反馈问题) for contents and log locations.
 
 Check terminal errors, the actual URL and port, Node.js version, and network first:
 

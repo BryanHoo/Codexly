@@ -28,7 +28,7 @@
 - 回归入口：`packages/server/src/diagnostics.test.ts`、`packages/server/src/app-diagnostics.test.ts` 与 `packages/client/src/http-client-diagnostics.test.ts`。
 - `POST /v1/diagnostics/archive` 将有界应用快照写入私有临时 ZIP，清单标明 ACP 运行时。下载标识绑定创建者且只能领取一次。
 - `GET /v1/diagnostics/downloads/:downloadId` 复用全局配对认证，随机标识绑定创建会话、一次领取、5 分钟失效，响应禁止缓存。生成中、待领取及传输中的归档合计最多 2 份；通过流传输，完成、断连、到期、生成失败及关闭时清理临时文件。POST 正文正常结束也会关闭请求流，不能把它误认为响应连接断开。
-- 受控下载与真实 HTTP 回归入口：`packages/server/src/diagnostic-archive.test.ts`；两端诊断导出见 [诊断文档](../../../../desktop/docs/diagnostics.md)。
+- 受控下载与真实 HTTP 回归入口：`packages/server/src/diagnostic-archive.test.ts`；两端诊断导出见 [常见问题与诊断导出](../../../../docs/user/faq.md#怎样反馈问题) 与 [桌面崩溃诊断](../../../../docs/operations/desktop-crash-diagnostics.md)。
 
 ## Web 升级与静态入口缓存
 

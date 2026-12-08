@@ -23,7 +23,7 @@ Codexly 是一个本地 AI 编程工作台，统一通过 ACP v1 连接本机上
 
 ## 快速上手
 
-1. **选择入口**：下载[桌面安装包](../../desktop/docs/installation.md)，或在安装了 Node.js 24+ 的电脑上运行 `npx --package @bryanhu/codexly@latest codexly start`。
+1. **选择入口**：下载[桌面安装包](./installation.md)，或在安装了 Node.js 24+ 的电脑上运行 `npx --package @bryanhu/codexly@latest codexly start`。
 2. **连接智能体**：打开「设置 → ACP → 添加 Agent」安装或启用本机智能体，完成账号登录或自定义 API 配置，再打开左侧启用开关。
 3. **开始第一个任务**：添加本地项目文件夹、新建任务，选好智能体和模型后发送需求。详细步骤见[首次使用](./getting-started.md)。
 4. **按需连接手机**：在主机运行 `codexly start --lan`，手机连同一可信局域网后打开终端显示的地址并输入密码。详见[Web 与移动端](./web.md)。
@@ -35,7 +35,7 @@ Codexly 是一个本地 AI 编程工作台，统一通过 ACP v1 连接本机上
 ### 安装与入门
 
 - [首次使用](./getting-started.md)（[English](./getting-started.en.md)）— 选择使用端、连接第一个智能体并完成首个任务。
-- [桌面安装、更新与卸载](../../desktop/docs/installation.md)（[English](../../desktop/docs/installation.en.md)）— macOS、Windows、Ubuntu 安装包与便携版说明。
+- [桌面安装、更新与卸载](./installation.md)（[English](./installation.en.md)）— macOS、Windows、Ubuntu 安装包与便携版说明。
 - [常见问题](./faq.md) — 三端关系、本地数据位置、备份迁移、手机连不上、更新与卸载。
 
 ### 日常使用
@@ -51,5 +51,5 @@ Codexly 是一个本地 AI 编程工作台，统一通过 ACP v1 连接本机上
 
 ### 排查与支持
 
-- [诊断日志排查](../../desktop/docs/diagnostics.md) — 在「设置 → 关于」导出诊断 ZIP 及常见故障检查项。
+- [诊断日志与反馈](./faq.md#怎样反馈问题) — 在「设置 → 关于」导出诊断 ZIP、运行 `codexly doctor` 及排查日志位置。
 - [问题反馈](https://github.com/BryanHoo/Codexly/issues) · [安全漏洞私密报告](../../SECURITY.md)

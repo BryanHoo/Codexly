@@ -6,7 +6,7 @@ Choose a client, connect an ACP agent, and start your first task in a local proj
 
 ## Choose a client
 
-- **Desktop**: download from [Releases](https://github.com/BryanHoo/Codexly/releases) and follow [installation](../../desktop/docs/installation.en.md). The package includes the shared ACP host; installing npm-distributed agents still requires Node.js / npm on the host computer.
+- **Desktop**: download from [Releases](https://github.com/BryanHoo/Codexly/releases) and follow [installation](./installation.en.md). The package includes the shared ACP host; installing npm-distributed agents still requires Node.js / npm on the host computer.
 - **Computer browser**: install Node.js 24+, run the command below, and open the printed local address.
 - **Phone or tablet**: add `--lan` to the command on your computer, then open the printed LAN address on your mobile device and enter the password. See [Web and mobile](web.en.md).
 

@@ -2,17 +2,17 @@
 
 1. Download the release artifact for your platform from [Releases](https://github.com/BryanHoo/Codexly/releases).
 2. Follow the platform-specific steps below to install and launch Codexly.
-3. Open **Settings → ACP** to install or configure an agent, then add a project. The installer includes the ACP host. [First task](../../docs/user/getting-started.en.md)
+3. Open **Settings → ACP** to install or configure an agent, then add a project. The installer includes the ACP host. [First task](./getting-started.en.md)
 
-This guide covers desktop installation. For computer and mobile browsers, see [Web and mobile](../../docs/user/web.en.md).
+This guide covers desktop installation. For computer and mobile browsers, see [Web and mobile](./web.en.md).
 
 Older macOS releases and Windows or Ubuntu packages may display source or security warnings. Follow the instructions for your platform below. Supported platforms are:
 
-| Platform             | Architecture                | Package                        |
-| -------------------- | --------------------------- | ------------------------------ |
-| Windows 10/11        | x86_64                      | NSIS installer, portable ZIP   |
-| Ubuntu 24.04+        | x86_64                      | DEB, AppImage                  |
-| macOS 14.5+ (Modern) | Apple Silicon, Intel x86_64 | app, DMG                       |
+| Platform             | Architecture                | Package                      |
+| -------------------- | --------------------------- | ---------------------------- |
+| Windows 10/11        | x86_64                      | NSIS installer, portable ZIP |
+| Ubuntu 24.04+        | x86_64                      | DEB, AppImage                |
+| macOS 14.5+ (Modern) | Apple Silicon, Intel x86_64 | app, DMG                     |
 
 ## Install, Permissions, and Uninstall
 
@@ -93,7 +93,7 @@ rm -rf "$HOME/.cache/com.codexly.desktop"
 
 ### macOS
 
-Choose the Apple Silicon or Intel package for macOS 14.5+. See [build support](./macos-build-profiles.md). After downloading it, rename the file to `Codexly.dmg`:
+Choose the Apple Silicon or Intel package for macOS 14.5+. After downloading it, rename the file to `Codexly.dmg`:
 
 ```bash
 hdiutil attach "./Codexly.dmg"
@@ -122,7 +122,7 @@ rm -rf "$HOME/Library/Caches/com.codexly.desktop"
 
 The system-directory cleanup above removes desktop logs, caches, and legacy data. Projects, tasks, attachments, and history projections live in the current user's `~/.codexly` (`%USERPROFILE%\.codexly` on Windows), shared with Web on the same host. Uninstalling does not delete it.
 
-Delete that directory manually only if you intend to clear data for all local Codexly clients, after quitting desktop, stopping every Web server, and making a backup. Project folders and each ACP agent's native configuration and session directories (such as Codex, Claude, CodeFree O, or OpenCode) are separate and are not removed with it. See [FAQ (中文)](../../docs/user/faq.md) for backup and data locations.
+Delete that directory manually only if you intend to clear data for all local Codexly clients, after quitting desktop, stopping every Web server, and making a backup. Project folders and each ACP agent's native configuration and session directories (such as Codex, Claude, CodeFree O, or OpenCode) are separate and are not removed with it. See [FAQ (中文)](./faq.md) for backup and data locations.
 
 ## Updates
 
@@ -134,4 +134,4 @@ Installed builds check for updates through the app. Portable Windows builds requ
 
 An updater signature verifies the update artifact; it is separate from operating-system code signing and macOS notarization. Download only from [official Releases](https://github.com/BryanHoo/Codexly/releases).
 
-[Back to README](../README.en.md) · [中文](./installation.md)
+[Product overview](../../README.en.md) · [中文](./installation.md)

@@ -12,16 +12,16 @@ Windows、macOS、Ubuntu 共用脱敏 JSONL 日志和诊断 ZIP。Windows 额外
 
 ## 排查事件
 
-| 事件                                                                      | 含义                                                                                     |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `previous_session_unclean`                                                | 上次运行标记未清除，携带 `previousSession`；可能是崩溃、强制结束或断电，不能单独判定原因 |
-| `host_observer_attached`                                                  | Windows 外部观察进程已取得宿主句柄；没有此事件时不能假设观察器已就绪                     |
-| `host_process_exited`                                                     | 宿主实际退出码；与该 session 的 `app_stopped` 对照判断是否正常关闭                       |
-| `host_observer_failed` / `host_observer_start_failed`                     | 观察器未能工作，保留 OS 错误信息                                                         |
-| `webview_process_failed`                                                  | WebView2 原生失败种类、可用时的原因与退出码；浏览器崩溃、渲染器崩溃或无响应均可能触发    |
-| `rust_panic`                                                              | Rust panic 信息与最多 8192 字符的脱敏回溯，优先查看应急文件                              |
-| `acp_host_stderr_tail`                                                    | ACP 宿主结束时记录的有界 stderr 摘要。                                                   |
-| `task_subscription_retain_started` / `task_subscription_retain_completed` | 打开任务的关联身份与结果；开始无完成可帮助缩小退出前的执行范围                           |
+| 事件                                                                      | 含义                                                                                                                                                                     |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `previous_session_unclean`                                                | 上次运行标记未清除，携带 `previousSession`；可能是崩溃、强制结束或断电，不能单独判定原因                                                                                 |
+| `host_observer_attached`                                                  | Windows 外部观察进程已取得宿主句柄；没有此事件时不能假设观察器已就绪                                                                                                     |
+| `host_process_exited`                                                     | 宿主实际退出码；与该 session 的 `app_stopped` 对照判断是否正常关闭                                                                                                       |
+| `host_observer_failed` / `host_observer_start_failed`                     | 观察器未能工作，保留 OS 错误信息                                                                                                                                         |
+| `webview_process_failed`                                                  | WebView2 原生失败种类、可用时的原因与退出码；浏览器崩溃、渲染器崩溃或无响应均可能触发                                                                                    |
+| `rust_panic`                                                              | Rust panic 信息与最多 8192 字符的脱敏回溯，优先查看应急文件                                                                                                              |
+| `acp_host_stderr_tail`                                                    | ACP 宿主结束时记录的有界 stderr 摘要；桌面聊天长时间停在「生成中」时重点排查其下的 `stdout_drain_timeout`、`acp_host_turn_interrupted` 或 `runtime_event_consume_failed` |
+| `task_subscription_retain_started` / `task_subscription_retain_completed` | 打开任务的关联身份与结果；开始无完成可帮助缩小退出前的执行范围                                                                                                           |
 
 `app_started` 包含应用、系统、架构与 WebView 版本。任务身份使用现有 session 脱敏规则，错误文本使用现有凭据和路径清理规则。日志不会逐 token 记录正文。非结构化错误样本也必须在分享前检查，通用文本脱敏无法识别所有业务敏感内容。
 

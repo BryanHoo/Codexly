@@ -8,14 +8,14 @@
 
 - [ ] Tauri 命令、事件、前端 `platform/tauri` 与 `protocol` 的请求 / 响应保持一致；权限随能力配置维护，不让界面绕过路径或操作校验。
 - [ ] 同机应用数据位于 `~/.codexly`，遵循共享 Protocol 的目录 Schema、迁移和用量 SQL；参照 [本地目录与任务](../../../../docs/internals/local-catalog.md)。
-- [ ] 各 Agent 使用共享 TypeScript ACP 适配器的 stdio 宿主，配置、身份和能力由各连接维护。资源布局见 [运行时分发](../../../../desktop/docs/provider-runtime-management.md)。
+- [ ] 各 Agent 使用共享 TypeScript ACP 适配器的 stdio 宿主，配置、身份和能力由各连接维护。资源布局见 [ACP 宿主分发](../../../../docs/internals/agent-engines.md#桌面宿主分发)。
 - [ ] 共享宿主的实时事件经 Tauri Channel 发布时，按原生任务创建规则校验 `provider` 并保留合法引擎 ID，包括第三方 `acp-*`。缺省或无效值沿用 Claude 回退。回归入口为 `state_catalog.rs` 的原生事件身份测试。
 - [ ] 文件、进程、终端与生命周期操作保持有界，取消和退出释放资源；遵守 Cargo 的 `unsafe_code = "forbid"` 与平台条件编译。
 - [ ] Windows 超过 20,000 条暂存与未暂存变更时，Git 行数统计按两侧顺序读取，避免同一 index/blob 的并发磁盘争用；保留每个命令 30 秒超时，小清单与其他平台仍并行。用 `performance_baseline_large_git_status_pages` 的 10k/50k/100k 清单验证，不能通过放宽超时掩盖回归。
 - [ ] 执行 `pnpm --dir desktop check:rust`：格式检查、Clippy、全特性测试及 Release 性能基线；平台专属功能在 macOS / Windows / Ubuntu 对应环境验证。
 - [ ] 协议、ACL 和打包变化同时执行 `pnpm --dir desktop check:web` 中的 Tauri 约束检查；完整门槛 `pnpm --dir desktop check` 还包含版本与供应链检查。
 
-构建环境与本地打包命令以 [桌面开发](../../../../desktop/docs/development.md) 为准。
+构建环境与本地打包命令以 [贡献指南（桌面端开发与构建）](../../../../CONTRIBUTING.md#桌面端开发与构建) 为准。
 
 ## 运行中会话的快照边界
 

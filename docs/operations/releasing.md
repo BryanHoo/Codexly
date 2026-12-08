@@ -2,6 +2,16 @@
 
 根目录统一管理 Codexly Web 与 `desktop/` Tauri 应用的 pnpm workspace 和锁文件；桌面端保留自己的 `package.json` 与 Rust 工程。两边使用同一个版本号与 Git 标签。推送标签后，同一流水线发布 npm 包和桌面安装包，并创建一个 GitHub Release。桌面包内置目标平台运行时；Windows 便携版发布完整 ZIP，macOS 最低支持 14.5，不再发布 Legacy。
 
+## 桌面平台产物矩阵
+
+| 平台         | 目标                        | 包格式              | 最低基线                                 |
+| ------------ | --------------------------- | ------------------- | ---------------------------------------- |
+| Windows      | x86_64                      | ZIP（免安装）、NSIS | Windows 10/11，使用系统 WebView2 Runtime |
+| Ubuntu       | x86_64                      | DEB、AppImage       | Ubuntu 24.04 LTS+                        |
+| macOS Modern | Apple Silicon、Intel x86_64 | app、DMG            | macOS 14.5+                              |
+
+Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux.conf.json` 和 `desktop/src-tauri/tauri.macos.conf.json`。Windows 便携 ZIP 使用 `--no-bundle --no-sign` 构建后打包主程序、`acp-host.exe` 与完整 `runtime/` 目录，不参与自动更新；NSIS、Ubuntu 与 macOS 构建生成 Tauri updater 签名产物与 `latest.json`（不再发布 Legacy 清单）。
+
 ## 发布环境
 
 发布环境与权限由维护者管理，凭据只在仓库受控环境中配置，本地配置不进入版本控制。桌面更新清单与签名产物只发布在本仓库；旧应用不会通过旧仓更新到新包。新桌面包使用 `com.codexly.desktop`，与旧应用的数据目录相互独立。
@@ -22,7 +32,7 @@
 先检查自上次标签以来的实际变更，按兼容性决定版本：仅修复、依赖维护或文档更新升补丁号；新增兼容功能升次版本号；不兼容变更才升主版本号。当前处于 `0.x` 阶段，仍按实际影响判断，不能每次发布都升主版本号。Web 与桌面始终共用同一版本；其中一端新增功能也会提升联合版本的次版本号。
 
 1. 将根目录 `package.json` 与 `desktop/package.json`、`desktop/src-tauri/tauri.conf.json`、`desktop/src-tauri/Cargo.toml` 和 Cargo lock 中的 `codeagent` 包更新为同一递增版本号。Cargo 文件只修改 `codeagent` 的应用版本。
-2. 仅在根目录 `CHANGELOG.md` 将两端的 `Unreleased` 内容合并到对应版本，并填写发布日期；若 `Unreleased` 为空，仍须核对上次正式标签以来的提交。共用功能写一次，平台专属变化注明适用端，不再维护桌面端独立日志。更新底部版本对比链接及 `Unreleased` 的起始标签，同步核对 `README.md`（中文首页）、`README.en.md`、`desktop/README.md` 和 `desktop/README.en.md` 的用户功能与安装说明；历史测试报告保留实际验证时的版本号。
+2. 仅在根目录 `CHANGELOG.md` 将两端的 `Unreleased` 内容合并到对应版本，并填写发布日期；若 `Unreleased` 为空，仍须核对上次正式标签以来的提交。共用功能写一次，平台专属变化注明适用端，不再维护桌面端独立日志。更新底部版本对比链接及 `Unreleased` 的起始标签，同步核对 `README.md` 与 `README.en.md` 的用户安装和入口说明；历史测试报告保留实际验证时的版本号。
 3. 运行发布校验（包含 共享 ACP 宿主与实际桌面运行时布局）：
 
 ```bash

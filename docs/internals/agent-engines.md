@@ -72,15 +72,26 @@ Web、移动浏览器与桌面宿主共用 `codefree-o` 适配器。宿主拉起
 
 ## 桌面宿主分发
 
-`pnpm build:desktop-runtime` 只构建共享 Bun 宿主及许可文件，不再随安装包打包具体智能体。宿主作为 Tauri `externalBin`（`binaries/acp-host-<target>[.exe]`）参与签名与公证；各智能体按本机发现或设置页按需安装。
+`pnpm build:desktop-runtime` 根据 Tauri 目标（`CODEXLY_ACP_TARGET` 或 `TAURI_ENV_TARGET_TRIPLE`）用工作区锁定的 Bun 编译共享宿主及许可文件，不再随安装包打包具体智能体。宿主作为 Tauri `externalBin` 参与签名与公证，通过 SHA-256 校验布局完整性后原子发布：
 
-Windows 便携版必须保持主程序、`acp-host.exe` 与 `runtime` 目录同级完整；macOS 最低支持 14.5（Apple Silicon / Intel）。详细资源布局见[桌面 ACP 宿主分发](../../desktop/docs/provider-runtime-management.md)。
+```text
+desktop/src-tauri/
+├── resources/runtime/
+│   ├── manifest.json
+│   └── licenses/
+│       ├── ACP-SDK-LICENSE
+│       └── BUN-LICENSE.md
+└── binaries/
+    └── acp-host-<target>[.exe]
+```
+
+Windows 便携版必须保持主程序、`acp-host.exe` 与 `runtime/` 目录同级完整；macOS 最低支持 14.5（Apple Silicon / Intel）。各智能体由本机发现或在「设置 → ACP」按需安装到 `~/.codexly/engines/acp/`。
 
 ## 验证入口
 
 - `CODEXLY_CODEFREE_LIVE=1 pnpm exec vitest run packages/provider-acp/src/codefree-adapter.test.ts`：用本机已登录的 CodeFree O 验证发送、命令、压缩、历史与 MCP（会消耗额度）。
 - `pnpm test:acp-host`：编译真实 ACP 宿主并验证传输、配置、目录与事件协议。
-- `pnpm build:desktop-runtime` 后执行 `node --test tools/desktop-runtime-bundle.test.mjs`：校验目标资源、sidecar 单份布局与本机程序版本。
+- `pnpm build:desktop-runtime` 后执行 `node --test tools/desktop-runtime-bundle.test.mjs` 与 `cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib acp_runtime --locked`：校验目标资源、sidecar 单份布局与原生宿主接线。
 - `CODEXLY_REAL_RUNTIME_TEST=1 pnpm exec vitest run packages/provider-acp/src/official-agents.test.ts`：在隔离环境验证官方 adapter 握手。
 - `CODEXLY_REAL_ACCOUNT_TEST=1 pnpm exec vitest run src/acp-real-history.test.ts`：用真实账号验证首发与重启续聊（会消耗额度）。
 

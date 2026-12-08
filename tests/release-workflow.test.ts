@@ -50,10 +50,10 @@ describe("release verification", () => {
   });
 
   it("offers desktop downloads and web startup in both user-facing READMEs", () => {
-    // 中文首页与英文正文分别校验对应安装指南，旧中文文件只保留兼容导航。
+    // 中文首页与英文正文分别校验对应安装指南与 Web 启动命令。
     for (const [readmePath, installationPath] of [
-      ["README.md", "desktop/docs/installation.md"],
-      ["README.en.md", "desktop/docs/installation.en.md"],
+      ["README.md", "docs/user/installation.md"],
+      ["README.en.md", "docs/user/installation.en.md"],
     ] as const) {
       const readme = readFileSync(readmePath, "utf8");
 
@@ -63,13 +63,10 @@ describe("release verification", () => {
     }
   });
 
-  it("keeps the legacy Chinese README linked to the canonical language pages", () => {
-    const legacyReadme = readFileSync("README.zh-CN.md", "utf8");
+  it("keeps the Chinese and English READMEs mutually linked", () => {
     const chineseReadme = readFileSync("README.md", "utf8");
     const englishReadme = readFileSync("README.en.md", "utf8");
 
-    expect(legacyReadme).toMatch(/\[[^\]]+\]\(README\.md\)/u);
-    expect(legacyReadme).toMatch(/\[[^\]]+\]\(README\.en\.md\)/u);
     expect(chineseReadme).toContain('href="./README.en.md"');
     expect(englishReadme).toContain('href="./README.md"');
   });

@@ -34,7 +34,6 @@
     "dist",
     "!dist/web/.vite/**",
     "README.md",
-    "README.zh-CN.md",
     "README.en.md",
     "CHANGELOG.md",
     "LICENSE",
