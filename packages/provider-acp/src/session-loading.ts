@@ -7,6 +7,7 @@ import { AcpReplay, type AcpSelectiveRepair } from "./replay.js";
 import type { AcpStoredSettings } from "./settings-store.js";
 import type { AcpSessionInitialization } from "./session-initialization.js";
 import { applyAcpConfig } from "./configuration.js";
+import { abortStartup } from "./abort-startup.js";
 
 export type AcpRepair = boolean | AcpSelectiveRepair;
 export type AcpSessionInitializer = (
@@ -15,9 +16,11 @@ export type AcpSessionInitializer = (
   options: AcpConfigOption[],
   saved?: AcpStoredSettings,
   modelOverrides?: AcpConfigValues,
+  signal?: AbortSignal,
 ) => Promise<AcpConfigOption[]>;
 
 interface Loader {
+  signal?: AbortSignal;
   sessions: Map<string, string>;
   needsDefaults: Set<string>;
   replays: Map<string, AcpReplay>;
@@ -106,6 +109,7 @@ export async function loadAcpSession(
       connection.readSessionState(sessionId).configOptions,
       record?.settings,
       source.modelOverrides,
+      source.signal,
     );
     if (initialized) await connection.cacheSessionConfiguration(sessionId, initialized);
     await journal?.complete(task, sessionId);
@@ -122,7 +126,25 @@ export async function loadAcpSession(
     return connection;
   }
   if (task.sessionId === null) {
-    const session = await connection.newSession({ cwd: task.cwd, mcpServers: [] });
+    source.signal?.throwIfAborted();
+    const opening = connection.newSession({ cwd: task.cwd, mcpServers: [] });
+    let session;
+    try {
+      session = await abortStartup(opening, source.signal);
+    } catch (error) {
+      if (source.signal?.aborted) {
+        const engine = task.provider;
+        if (!isAgentEngine(engine)) throw error;
+        // 取消后迟到的原生会话不再绑定，也不能被目录扫描导入成另一条聊天。
+        void opening
+          .then(async ({ sessionId }) => {
+            await source.store.catalog("acp.session.background", { engine, sessionId });
+            await connection.closeSession(sessionId);
+          })
+          .catch(() => undefined);
+      }
+      throw error;
+    }
     source.sessions.set(task.id, session.sessionId);
     source.needsDefaults.add(task.id);
     await journal?.prepare(task, session.sessionId);
@@ -140,7 +162,7 @@ export async function loadAcpSession(
         (await source.history.hasCompleteHistory(task.id));
       // 只支持 resume 的 Agent 仍可续聊。本地正文继续保留，只有显式修复才必须重放。
       if (complete || (!source.repairHistory && !evicted && !connection.canReplaySessions))
-        await connection.resumeSession(request);
+        await connection.resumeSession(request, false, source.signal);
       else {
         const replay = new AcpReplay(
           source.history,
@@ -149,7 +171,7 @@ export async function loadAcpSession(
         );
         source.replays.set(sessionId, replay);
         try {
-          await connection.resumeSession(request, true);
+          await connection.resumeSession(request, true, source.signal);
           await replay.complete();
         } catch (error) {
           await replay.abort(error).catch(() => undefined);
@@ -191,6 +213,7 @@ export async function loadAcpSession(
         connection.readSessionState(sessionId).configOptions,
         pending.configuration,
         [],
+        source.signal,
       );
     } else await rememberConfiguration(sessionId);
     // 恢复和落盘成功后再发布暖绑定，失败重试仍需经过完整恢复流程。

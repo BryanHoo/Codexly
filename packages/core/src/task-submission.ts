@@ -51,6 +51,7 @@ export class TaskSubmissionError extends Error {
 export type TaskSubmissionPorts = Readonly<{
   validate: () => Promise<void>;
   createTask: () => Promise<AgentTask>;
+  onTaskCreated?: (task: AgentTask) => void;
   prepare: (taskId: string) => Promise<readonly string[]>;
   execute: (taskId: string) => Promise<Omit<SubmitTaskResponse, "createdTask">>;
   complete: (result: SubmitTaskResponse, attachmentIds: readonly string[]) => Promise<void>;
@@ -128,6 +129,7 @@ export async function submitTask(
         throw error;
       });
       await save({ fingerprint, stage: "ready", task });
+      ports.onTaskCreated?.(task);
     }
     const task = record?.task;
     const taskId = input.taskId ?? task?.id;

@@ -1,3 +1,4 @@
+import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
 import { readSubmittedAcpSnapshot } from "@codexly/frontend-core/task-snapshot";
 import { AcpActivity } from "@codexly/ui/core/acp-activity";
@@ -93,7 +94,8 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     ),
     controls: continuation.controls,
     ...(continuation.target ? { confirmContinuation: continuation.confirm } : {}),
-    submit: async (input: AgentPromptInput, key: string) => {
+    stop: props.client.stopAcpSubmission?.bind(props.client, props.projectId),
+    submit: async (input: AgentPromptInput, key: string, stop?: AcpPromptStopAttempt) => {
       const target = continuation.target;
       if (target) {
         const read = props.client.readTask;
@@ -112,6 +114,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
             { idempotencyKey: key },
           ),
         );
+        stop?.signal.throwIfAborted();
         const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, result.taskId, () =>
           read.call(props.client, props.projectId, result.taskId),
         );

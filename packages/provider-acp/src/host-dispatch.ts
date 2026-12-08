@@ -36,7 +36,7 @@ import {
   type AgentProvider,
   type AgentProviderTaskSnapshot,
 } from "@codexly/core";
-import { dispatchAcpSession } from "./host-session.js";
+import { dispatchAcpSession, stopHostAcpPrompt } from "./host-session.js";
 import type { AcpRuntime } from "./runtime.js";
 import { CODEFREE_ENGINE } from "./codefree-authorization.js";
 import { dispatchSettingsCache } from "./startup-config-runtime.js";
@@ -276,6 +276,7 @@ export async function dispatchAcpHost(
   const scope = message["scope"],
     provider = runtime.forScope(scope);
   subscribe(provider, scope);
+  if (method === "prompt.stop") return stopHostAcpPrompt(provider, params);
   if (method === "task.start") {
     if (!Value.Check(AgentEngineSchema, params["engine"])) throw new Error("Invalid engine");
     return provider.startTask({ engine: params["engine"] });

@@ -8,7 +8,7 @@ import type { FastifyPluginCallback, FastifySchema, FastifySchemaCompiler } from
 import { Type, type TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import { executeTaskSubmission } from "../task-submission-service.js";
-import type { ServerRouteContext } from "./context.js";
+import { MutationHttpError, type ServerRouteContext } from "./context.js";
 
 // 联合类型不能让 AJV 在尝试其他分支时删除字段；保持原始输入再进行严格校验。
 const validatorCompiler: FastifySchemaCompiler<FastifySchema> =
@@ -21,6 +21,27 @@ export const registerSubmissionRoutes: FastifyPluginCallback<ServerRouteContext>
   context,
   done,
 ) => {
+  app.post<{ Params: { projectId: string; key: string } }>(
+    "/v1/projects/:projectId/submissions/:key/stop",
+    {
+      schema: {
+        params: Type.Object({
+          projectId: Type.String({ minLength: 1 }),
+          key: Type.String({ minLength: 1, maxLength: 128, pattern: "\\S" }),
+        }),
+        response: { 200: Type.Object({}) },
+      },
+    },
+    async (request) => {
+      const { projectId, key } = request.params;
+      const project = await context.getProjectContext(projectId);
+      if (!project) throw new MutationHttpError("PROJECT_NOT_FOUND", "Project not found", 404);
+      if (!project.provider.stopSubmission)
+        throw new MutationHttpError("PROVIDER_ERROR", "ACP stop is unavailable", 503);
+      await project.provider.stopSubmission(key);
+      return {};
+    },
+  );
   app.post<{
     Body: SubmitTaskRequest;
     Params: { projectId: string };

@@ -1,3 +1,4 @@
+import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
 import type { AcpConfigOption } from "@codexly/protocol";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
@@ -89,9 +90,11 @@ export type WorkbenchComposerProps = Readonly<{
     ) => Promise<void>;
     captureConfigChanged?: boolean;
     confirmContinuation?: () => Promise<boolean>;
+    stop?: ((key: string) => Promise<unknown>) | undefined;
     submit: (
       input: AgentPromptInput,
       key: string,
+      stop?: AcpPromptStopAttempt,
     ) => Promise<SubmitTaskResponse & { acpSnapshot?: AgentTaskSnapshotResponse }>;
   }>;
   engineControls?: ReactNode;
@@ -106,6 +109,7 @@ export type WorkbenchComposerProps = Readonly<{
     ) => Promise<{ text: string }>;
   } & Partial<AcpSessionClient & AcpDraftClient> &
     Partial<Pick<CodexlyClient, "readTask">> &
+    Partial<Pick<CodexlyClient, "stopAcpSubmission">> &
     CodexlyMutationClient &
     Pick<
       CodexlyGitMutationClient,

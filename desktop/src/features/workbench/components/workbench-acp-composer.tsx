@@ -88,7 +88,8 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     controls: continuation.controls,
     ...(continuation.target ? { confirmContinuation: continuation.confirm } : {}),
     queueClient,
-    submit: async (input, key) => {
+    stop: props.client.stopAcpSubmission?.bind(props.client, props.projectId),
+    submit: async (input, key, stop) => {
       const target = continuation.target;
       if (target) {
         const create = props.client.createAcpTask;
@@ -100,6 +101,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
             idempotencyKey: key,
             continuationSourceTaskId: props.taskId,
           });
+          stop?.signal.throwIfAborted();
           const turn = await send.call(
             props.client,
             props.projectId,
@@ -114,6 +116,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
           return { createdTask, turn };
         });
         const taskId = result.createdTask.id;
+        stop?.signal.throwIfAborted();
         const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, taskId, () =>
           read.call(props.client, props.projectId, taskId),
         );

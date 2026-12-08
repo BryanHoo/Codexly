@@ -1,3 +1,4 @@
+import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
 import type { AcpConfigOption } from "@codexly/protocol";
 import type {
@@ -84,9 +85,11 @@ export type WorkbenchComposerProps = Readonly<{
     captureConfigChanged?: boolean;
     confirmContinuation?: () => Promise<boolean>;
     queueClient: AcpComposerQueueClient;
+    stop?: ((key: string) => Promise<unknown>) | undefined;
     submit: (
       input: AgentPromptInput,
       key: string,
+      stop?: AcpPromptStopAttempt,
     ) => Promise<{
       turn: AgentTurn;
       createdTask?: AgentTask;

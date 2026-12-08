@@ -33,6 +33,13 @@ export type AcpNativePromptInput = Omit<AgentPromptInput, "attachments"> & {
   attachments: readonly AgentMessageAttachment[];
 };
 export class TauriAcpTaskClient extends TauriWorkspaceClient {
+  stopAcpSubmission(projectId: string, key: string): Promise<unknown> {
+    return this.call("acp_task_request", {
+      projectId,
+      method: "prompt.stop",
+      params: { idempotencyKey: key },
+    });
+  }
   startConfiguredAcpPrompt(
     projectId: string,
     taskId: string,

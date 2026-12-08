@@ -11,6 +11,16 @@ fn has_prompt_input(method: &str, params: &Value) -> bool {
 }
 
 fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
+    if method == "prompt.stop" {
+        if params.as_object().is_some_and(|value| value.len() == 1)
+            && params["idempotencyKey"]
+                .as_str()
+                .is_some_and(|key| !key.trim().is_empty() && key.len() <= 128)
+        {
+            return Ok(());
+        }
+        return Err(AppError::Acp("Invalid ACP submission identity".into()));
+    }
     if !matches!(
         method,
         "task.read"
@@ -235,6 +245,38 @@ async fn request_with_input(
     let operation = async {
         let directory = app_data::directory(&app).map_err(|_| AppError::FilesystemRequestFailed)?;
         let catalog = LocalCatalog::at(&directory)?;
+        let scope = async {
+            let root = if project_id == "temporary" {
+                let root = temporary_workspace_settings::read_root(&directory)
+                    .await
+                    .map_err(|_| AppError::FilesystemRequestFailed)?;
+                tokio::fs::create_dir_all(&root)
+                    .await
+                    .map_err(|_| AppError::FilesystemRequestFailed)?;
+                root
+            } else {
+                let project = catalog
+                    .call("project.read", json!({"id":project_id}))
+                    .await?;
+                project["path"]
+                    .as_str()
+                    .filter(|path| !path.is_empty())
+                    .ok_or(AppError::FilesystemRequestFailed)?
+                    .into()
+            };
+            let root = root.to_string_lossy();
+            Ok::<_, AppError>(
+                json!({"id":project_id,"kind":if project_id=="temporary" {"temporary"} else {"project"},
+                "rootPath":root,"runtimeWorkspaceRoots":[root]}),
+            )
+        };
+        if method == "prompt.stop" {
+            return state
+                .acp
+                .host
+                .request(&app, &method, Some(scope.await?), params)
+                .await;
+        }
         let task_id = params["taskId"]
             .as_str()
             .ok_or(AppError::FilesystemRequestFailed)?
@@ -269,27 +311,7 @@ async fn request_with_input(
         } else {
             None
         };
-        let root = if project_id == "temporary" {
-            let root = temporary_workspace_settings::read_root(&directory)
-                .await
-                .map_err(|_| AppError::FilesystemRequestFailed)?;
-            tokio::fs::create_dir_all(&root)
-                .await
-                .map_err(|_| AppError::FilesystemRequestFailed)?;
-            root
-        } else {
-            let project = catalog
-                .call("project.read", json!({"id":project_id}))
-                .await?;
-            project["path"]
-                .as_str()
-                .filter(|path| !path.is_empty())
-                .ok_or(AppError::FilesystemRequestFailed)?
-                .into()
-        };
-        let root = root.to_string_lossy();
-        let scope = json!({"id":project_id,"kind":if project_id=="temporary" {"temporary"} else {"project"},
-        "rootPath":root,"runtimeWorkspaceRoots":[root]});
+        let scope = scope.await?;
         // 队列与立即发送共用附件授权，不能让排队接口绕过上传和历史引用校验。
         if has_prompt_input(&method, &params) {
             let (mut input, references) = super::acp_input::prepare(

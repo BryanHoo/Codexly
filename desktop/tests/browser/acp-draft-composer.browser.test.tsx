@@ -79,9 +79,10 @@ it.each(["web", "native"] as const)(
       updatedAt: "2026-11-10T00:00:00Z",
       engine: "codex",
     };
+    const blockedLaunch = Promise.withResolvers<never>();
     const submit = vi
       .fn()
-      .mockRejectedValueOnce(Object.assign(new Error("回执未知"), { code: "SUBMISSION_OUTCOME_UNKNOWN" }))
+      .mockReturnValueOnce(blockedLaunch.promise)
       .mockResolvedValue(
         platform === "web"
           ? {
@@ -116,11 +117,14 @@ it.each(["web", "native"] as const)(
     const created = vi.fn(async () => task);
     const legacy = vi.fn();
     const started = vi.fn();
+    const taskCreated = vi.fn();
+    const stop = vi.fn(() => Promise.resolve({}));
     const ref = createRef<{ submitCurrent(): Promise<boolean> }>();
     const client = {
       previewAcpConfig: preview,
       submitTask: submit,
       startConfiguredAcpPrompt: submit,
+      stopAcpSubmission: stop,
       createAcpTask: created,
       readTask: read,
       getAcpTask: read,
@@ -154,6 +158,7 @@ it.each(["web", "native"] as const)(
       onOpenProjectPath: vi.fn(),
       onProjectRootChange: vi.fn(),
       onTaskStarted: started,
+      onTaskCreated: taskCreated,
       projectId,
       projectName: "项目",
       projectPath: "/work",
@@ -200,7 +205,23 @@ it.each(["web", "native"] as const)(
     await expect.element(editor, { timeout: 15_000 }).toBeVisible();
     await expect.poll(() => preview.mock.calls.length).toBe(1);
     expect(created).not.toHaveBeenCalled();
-    await expect(ref.current?.submitCurrent()).resolves.toBe(false);
+    const pending = ref.current?.submitCurrent();
+    try {
+      await expect.poll(() => submit.mock.calls.length).toBe(1);
+      expect(taskCreated.mock.calls).toEqual(platform === "native" ? [[task]] : []);
+      expect(started).not.toHaveBeenCalled();
+      await screen.getByRole("button", { name: "停止", exact: true }).click();
+      const call = submit.mock.calls[0];
+      expect(stop).toHaveBeenCalledExactlyOnceWith(
+        projectId,
+        platform === "web" ? call?.[2]?.idempotencyKey : call?.[3],
+      );
+      await expect(pending).resolves.toBe(false);
+      await expect.element(screen.getByRole("button", { name: "停止", exact: true })).not.toBeInTheDocument();
+    } finally {
+      blockedLaunch.reject(Object.assign(new Error("回执未知"), { code: "SUBMISSION_OUTCOME_UNKNOWN" }));
+      await expect(pending).resolves.toBe(false);
+    }
     expect(submit).toHaveBeenCalledTimes(1);
     const coldSubmission = submit.mock.calls[0];
     const coldConfig =

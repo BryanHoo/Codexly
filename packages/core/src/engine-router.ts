@@ -12,6 +12,10 @@ import type {
 import type { LocalCatalogStore, LocalTask } from "./local-catalog.js";
 import { AgentTurnNotSubmittedError } from "./agent-provider.js";
 
+function stopRequested(signal: AbortSignal): boolean {
+  return signal.aborted;
+}
+
 export type AgentExecutionAdapter = Partial<AgentProvider> &
   Pick<AgentProvider, "startTask" | "readTask" | "startTurn" | "subscribeEvents">;
 
@@ -48,6 +52,36 @@ export async function listLocalTasks(
 
 /** 应用身份负责路由，适配器只执行自己拥有的任务；全局当前选择不能影响历史任务。 */
 export class EngineProjectRouter implements AgentProvider {
+  readonly #submissions = new Map<
+    string,
+    {
+      controller: AbortController;
+      taskId?: string;
+      turnId?: string;
+      expires?: number;
+    }
+  >();
+
+  #submission(key: string) {
+    const now = Date.now();
+    for (const [id, entry] of this.#submissions) {
+      if (entry.expires !== undefined && entry.expires <= now) this.#submissions.delete(id);
+    }
+    let entry = this.#submissions.get(key);
+    if (!entry) {
+      if (this.#submissions.size >= 1024) throw new Error("ACP 提交数量达到上限");
+      entry = { controller: new AbortController(), expires: now + 60_000 };
+      this.#submissions.set(key, entry);
+    }
+    return entry;
+  }
+
+  async stopSubmission(key: string): Promise<void> {
+    const entry = this.#submission(key);
+    // 停止请求可能先到。保留短期记录，让随后抵达的同一次发送直接结束。
+    entry.controller.abort();
+    if (entry.taskId && entry.turnId) await this.interruptTurn(entry.taskId, entry.turnId);
+  }
   readonly #ephemeral = new Map<string, AgentEngine>();
   readonly #listeners = new Map<AgentProviderEventListener, boolean>();
   readonly #taskAdapters = new Map<string, Promise<AgentExecutionAdapter>>();
@@ -280,13 +314,32 @@ export class EngineProjectRouter implements AgentProvider {
     input: Parameters<AgentProvider["startTurn"]>[1],
     initialConfig?: AcpConfigValues,
   ) {
-    const execute = await this.#method(taskId, "startConfiguredTurn").catch((cause: unknown) => {
-      // 路由和端口解析失败发生在 prompt 前；进入执行端后的错误不能在这里重分类。
-      throw new AgentTurnNotSubmittedError("ACP 任务执行端口不可用", { cause });
-    });
-    return initialConfig === undefined
-      ? execute(taskId, input)
-      : execute(taskId, input, initialConfig);
+    const entry =
+      input.submissionKey === undefined ? undefined : this.#submission(input.submissionKey);
+    if (entry?.controller.signal.aborted) throw new AgentTurnNotSubmittedError("ACP 提交已取消");
+    if (entry && entry.expires === undefined)
+      throw new AgentTurnNotSubmittedError("ACP 提交正在进行");
+    if (entry) {
+      entry.taskId = taskId;
+      delete entry.expires;
+    }
+    try {
+      const execute = await this.#method(taskId, "startConfiguredTurn").catch((cause: unknown) => {
+        // 路由和端口解析失败发生在 prompt 前。
+        throw new AgentTurnNotSubmittedError("ACP 任务执行端口不可用", { cause });
+      });
+      if (!entry)
+        return initialConfig === undefined
+          ? await execute(taskId, input)
+          : await execute(taskId, input, initialConfig);
+      if (entry.controller.signal.aborted) throw new AgentTurnNotSubmittedError("ACP 提交已取消");
+      const turn = await execute(taskId, input, initialConfig, entry.controller.signal);
+      entry.turnId = turn.id;
+      if (stopRequested(entry.controller.signal)) await this.interruptTurn(taskId, turn.id);
+      return turn;
+    } finally {
+      if (entry) entry.expires = Date.now() + 60_000;
+    }
   }
   async stopSession(taskId: string, backgroundTaskId?: string) {
     return (await this.#method(taskId, "stopSession"))(taskId, backgroundTaskId);
@@ -298,16 +351,23 @@ export class EngineProjectRouter implements AgentProvider {
     return (await this.#method(args[0].taskId, "resolvePendingRequest"))(...args);
   }
   async archiveTask(...args: Parameters<AgentProvider["archiveTask"]>) {
+    this.#assertTaskNotStarting(args[0]);
     return (await this.#method(args[0], "archiveTask"))(...args);
   }
   async unarchiveTask(...args: Parameters<AgentProvider["unarchiveTask"]>) {
     return (await this.#method(args[0], "unarchiveTask"))(...args);
   }
   async deleteTask(...args: Parameters<AgentProvider["deleteTask"]>) {
+    this.#assertTaskNotStarting(args[0]);
     await (
       await this.#method(args[0], "deleteTask")
     )(...args);
     this.#taskAdapters.delete(args[0]);
+  }
+  #assertTaskNotStarting(taskId: string): void {
+    for (const entry of this.#submissions.values()) {
+      if (entry.taskId === taskId && entry.expires === undefined) throw new Error("任务正在启动");
+    }
   }
   async renameTask(...args: Parameters<AgentProvider["renameTask"]>) {
     return (await this.#method(args[0], "renameTask"))(...args);

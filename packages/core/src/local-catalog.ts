@@ -234,7 +234,7 @@ export interface CatalogOperations {
     Partial<Omit<LocalTask, "provider" | "projectId" | "preview">> & { id: string },
     LocalTask,
   ];
-  "task.remove": [{ id: string }, boolean];
+  "task.remove": [{ id: string; hideNativeSession?: true }, boolean];
   "task.list": [LocalTaskQuery, { data: LocalTask[]; nextCursor: string | null }];
   "migration.done": [undefined, boolean];
   "migration.import": [

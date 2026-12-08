@@ -33,6 +33,7 @@ export type AcpComposerClient = Pick<
   | "cancelAcpBackground"
   | "setAcpSessionConfig"
   | "startConfiguredAcpPrompt"
+  | "stopAcpSubmission"
   | "interruptAcpTurn"
   | "listAcpQueuedSubmissions"
   | "addAcpQueuedSubmission"

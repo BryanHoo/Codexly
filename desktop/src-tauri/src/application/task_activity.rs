@@ -136,6 +136,13 @@ impl TaskActivityState {
                 removed
             }
             Some("turn.completed") => {
+                if event_text(event, "/payload/turn/stopReason") == Some("cancelled") {
+                    let Some(index) = self.activity_index(project_id, task_id) else {
+                        return false;
+                    };
+                    self.activities.remove(index);
+                    return true;
+                }
                 let failed = event
                     .as_json()
                     .and_then(|event| event.pointer("/payload/turn/status"))

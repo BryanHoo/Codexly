@@ -53,3 +53,17 @@ export async function dispatchAcpSession(
       throw new Error("Unsupported ACP session request");
   }
 }
+
+export async function stopHostAcpPrompt(provider: AgentProvider, params: Record<string, unknown>) {
+  const key = params["idempotencyKey"];
+  if (
+    typeof key !== "string" ||
+    key.length > 128 ||
+    !key.trim() ||
+    Object.keys(params).length !== 1
+  )
+    throw new Error("Invalid ACP submission identity");
+  if (!provider.stopSubmission) throw new Error("ACP stop is unavailable");
+  await provider.stopSubmission(key);
+  return {};
+}

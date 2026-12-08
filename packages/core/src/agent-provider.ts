@@ -340,7 +340,9 @@ export interface AgentProvider {
     taskId: string,
     input: AgentProviderTurnInput,
     initialConfig?: AcpConfigValues,
+    signal?: AbortSignal,
   ): Promise<AgentTurn>;
+  stopSubmission?(key: string): Promise<void>;
   startTask(options?: StartAgentTaskOptions): Promise<AgentTask>;
   startTurn(
     taskId: string,

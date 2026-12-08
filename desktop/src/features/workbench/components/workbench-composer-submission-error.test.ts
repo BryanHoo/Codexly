@@ -1,10 +1,9 @@
+import { findUnsupportedInputModality, toPromptSubmissionError } from "./workbench-composer-submission-errors.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { NativeCommandError } from "../../../platform/tauri/native-client.js";
 import {
   createComposerSubmission,
-  findUnsupportedInputModality,
-  toPromptSubmissionError,
 } from "./workbench-composer-submission.js";
 
 const activeSettings = {

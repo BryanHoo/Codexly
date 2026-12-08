@@ -83,6 +83,7 @@ function mapTaskNotification(projectId: string, event: AgentEvent): TaskNotifica
     };
   switch (event.type) {
     case "turn.completed": {
+      if (event.payload.turn.stopReason === "cancelled") return undefined;
       const body =
         event.payload.turn.status === "completed"
           ? i18n.t("notification.completed", { ns: "conversation" })

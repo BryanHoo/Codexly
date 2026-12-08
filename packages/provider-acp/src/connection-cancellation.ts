@@ -3,7 +3,7 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 const CANCEL_GRACE_MS = 5_000;
 
 export interface ActivePrompt {
-  abandoned: PromiseWithResolvers<never>;
+  abandoned: PromiseWithResolvers<{ stopReason: "cancelled" }>;
   foregroundActive: boolean;
 }
 
@@ -14,7 +14,7 @@ export interface PendingCancellation {
   finish(): void;
 }
 
-/** 原始取消响应未到达前，保留会话隔离和回合结果未知的语义。 */
+/** 本地回合可先结束，原始请求收敛前继续隔离该会话。 */
 export function cancelAcpPrompt(
   sessionId: string,
   cancellations: Map<string, PendingCancellation>,
@@ -26,13 +26,13 @@ export function cancelAcpPrompt(
   if (existing) return existing.write;
   if (!activePrompts.has(sessionId)) return Promise.resolve();
   const finished = Promise.withResolvers<undefined>();
-  // 超时只结算目标回合为结果未知；原通知与响应收敛前禁止在同一会话发送新 prompt。
+  // 本地按用户意图结算中断，不能因此在旧 Agent 仍可能运行时重用同一会话。
   const timeout = () => {
     if (cancellation.timedOut) return;
     cancellation.timedOut = true;
     clearTimeout(timer);
     const active = activePrompts.get(sessionId);
-    if (active) active.abandoned.reject(new Error("Agent 未确认取消，回合结果未知"));
+    active?.abandoned.resolve({ stopReason: "cancelled" });
     finished.resolve(undefined);
     onTimeout();
   };
@@ -57,4 +57,27 @@ export function cancelAcpPrompt(
     finished.promise,
   ]);
   return cancellation.write;
+}
+
+/** 已经消失的会话无需再次清理。后台删除使用有限的传输等待。 */
+export async function removeAcpSession(
+  transport: acp.ClientConnection,
+  sessionId: string,
+  action: "close" | "delete",
+): Promise<void> {
+  try {
+    if (action === "close")
+      await transport.agent.request(acp.methods.agent.session.close, { sessionId });
+    else
+      await transport.agent.request(
+        acp.methods.agent.session.delete,
+        { sessionId },
+        {
+          cancellationSignal: AbortSignal.timeout(CANCEL_GRACE_MS),
+          stopWaitingOnCancel: true,
+        },
+      );
+  } catch (error) {
+    if (!(error instanceof acp.RequestError) || error.code !== -32002) throw error;
+  }
 }

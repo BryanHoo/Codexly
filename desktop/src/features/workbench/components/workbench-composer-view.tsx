@@ -158,14 +158,15 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
               : t("composer.submit"))
       }
       disabled={
-        props.turnControlsDisabled ||
+        props.stoppingAcpPrompt === true ||
+        (!props.pendingAcpStop && props.turnControlsDisabled) ||
         props.submitAction === "blocked" ||
         (props.submitAction === "start" &&
           ((!props.captureMode && !props.canSubmit) ||
             (props.acp ? props.acp.isBusy : props.selectedModel === undefined ||
             props.selectedReasoningEffort === undefined))) ||
         (props.submitAction === "interrupt" &&
-          (!props.canInterrupt || props.activeTurnId === undefined))
+          !props.pendingAcpStop && (!props.canInterrupt || props.activeTurnId === undefined))
       }
       className={
         props.captureMode || props.submitAction === "interrupt"
@@ -173,7 +174,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
           : composerSubmitButtonClassName
       }
       onClick={props.submitAction === "interrupt" ? props.onInterrupt : undefined}
-      status={props.state === "running" && props.hasComposerInput ? "idle" : props.state}
+      status={props.pendingAcpStop ? "running" : props.state === "running" && props.hasComposerInput ? "idle" : props.state}
       type={props.submitAction === "interrupt" ? "button" : "submit"}
     >
       {props.captureMode ? (
@@ -211,7 +212,8 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
           />
         )}
         interruptible={
-          props.canInterrupt && !props.turnControlsDisabled && props.activeTurnId !== undefined
+          (props.pendingAcpStop === true && !props.stoppingAcpPrompt) ||
+          (props.canInterrupt && !props.turnControlsDisabled && props.activeTurnId !== undefined)
         }
       >
         {/* 底栏移出文档裁剪区时，保留 12px 留白供共享输入框的均衡阴影自然淡出。 */}

@@ -1,3 +1,4 @@
+import type { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import { isSubmissionOutcomeUnknown } from "@codexly/frontend-core/prompt-delivery";
 import { beginTaskPrompt, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
 import type {
@@ -72,6 +73,7 @@ type ComposerSubmissionOptions = Readonly<{
   workspacePath?: string | undefined;
   promptContent: PromptSkillContent;
   routeScope: string;
+  beginAcpStop?: ReturnType<typeof useAcpPromptStop>["begin"];
   saveQueuedSubmission: (input: AgentPromptInput, clientUserMessageId: string) => Promise<boolean>;
   selectedModel: AgentModel | undefined;
   selectedReasoningEffort: string | undefined;
@@ -110,6 +112,7 @@ export function createComposerSubmission({
   onSteerAccepted,
   projectId,
   workspacePath,
+  beginAcpStop,
   promptContent,
   routeScope,
   saveQueuedSubmission,
@@ -230,10 +233,20 @@ export function createComposerSubmission({
       if (visible) setMutationError(error);
       else if (!captureMode) notifyActionError(error);
     };
+    const acpKey = acp && action === "start" && !captureMode ? createUuid() : undefined;
+    const stop = acpKey === undefined ? undefined : beginAcpStop?.(acpKey);
+    const finishStopped = () => {
+      if (!stop?.signal.aborted) return false;
+      submission?.finish();
+      if (isCurrentScope(requestScope)) onSubmissionFailed?.();
+      if (clearedForStart)
+        restoreComposerInput?.(livePromptContent, message.files, isCurrentScope(requestScope));
+      return true;
+    };
     let input: AgentPromptInput;
     let messageAttachments: readonly AgentMessageAttachment[];
     try {
-      messageAttachments = await Promise.all(
+      const uploads = Promise.all(
         message.files.map((attachment) =>
           resolvePromptAttachment(attachment, async (browserAttachment) => {
             const uploaded = uploadedAttachments.current.get(browserAttachment.id);
@@ -261,6 +274,7 @@ export function createComposerSubmission({
           }),
         ),
       );
+      messageAttachments = await (stop?.wait(uploads) ?? uploads);
       input = {
         attachments: messageAttachments.map((attachment) => ({ id: attachment.id })),
         skills: skills.map((skill) => ({ id: skill.id, name: skill.name })),
@@ -268,6 +282,11 @@ export function createComposerSubmission({
         type: "prompt",
       };
     } catch (error) {
+      stop?.finish();
+      if (finishStopped()) {
+        if (isCurrentScope(requestScope)) setIsSubmitting(false);
+        return false;
+      }
       const failure =
         error instanceof Error ? error : new Error(t("composer.attachmentUploadFailed"));
       if (action === "start") rejectPreview(failure);
@@ -390,7 +409,7 @@ export function createComposerSubmission({
       : JSON.stringify({ taskId: activeTaskId, input, options: turnOptions });
     // ACP 主动发送每次取新键，同一次发送的创建任务与首发共用该键。
     const turnAttempt = acp
-      ? { key: createUuid(), fingerprint }
+      ? { key: acpKey ?? createUuid(), fingerprint }
       : submission
         ? submission.resolveAttempt((previous) => resolveIdempotencyAttempt(previous, fingerprint))
         : resolveIdempotencyAttempt(startTurnAttempt.current, fingerprint);
@@ -398,7 +417,9 @@ export function createComposerSubmission({
     try {
       const result:
         Awaited<ReturnType<NonNullable<WorkbenchComposerProps["acp"]>["submit"]>> | undefined = acp
-        ? await acp.submit(input, turnAttempt.key)
+        ? await (stop
+            ? stop.wait(acp.submit(input, turnAttempt.key, stop))
+            : acp.submit(input, turnAttempt.key))
         : turnOptions === undefined
           ? undefined
           : await startPromptTurn(client, {
@@ -449,6 +470,7 @@ export function createComposerSubmission({
       }
       return true;
     } catch (error) {
+      if (finishStopped()) return false;
       rejectPreview(
         isSubmissionOutcomeUnknown(error)
           ? new Error(t("composer.submissionOutcomeUnknown"))
@@ -458,13 +480,11 @@ export function createComposerSubmission({
       );
       return false;
     } finally {
-      if (isCurrentScope(requestScope)) {
-        setIsSubmitting(false);
-      }
+      stop?.finish();
+      if (isCurrentScope(requestScope)) setIsSubmitting(false);
     }
   };
-
-  const submitPrompt = (
+  return (
     message: PromptInputMessage,
     promptSkills?: readonly AgentSkill[],
     options: Readonly<{
@@ -477,5 +497,4 @@ export function createComposerSubmission({
     composerActionLock
       .run(() => performPromptSubmission(message, promptSkills, options))
       .then((submitted) => submitted ?? false);
-  return submitPrompt;
 }

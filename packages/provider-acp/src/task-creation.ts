@@ -85,3 +85,18 @@ export async function startAcpLocalTask(
   else await store.catalog("task.put", task);
   return localTaskMetadata(task);
 }
+
+export async function patchAcpLocalTask(
+  store: LocalCatalogStore,
+  ephemeral: Map<string, LocalTask>,
+  id: string,
+  patch: Partial<LocalTask>,
+): Promise<void> {
+  const task = ephemeral.get(id);
+  if (task) ephemeral.set(id, { ...task, ...patch });
+  else await store.catalog("task.patch", { ...patch, id });
+}
+
+export function idleAcpTask(): Pick<LocalTask, "status" | "updatedAt"> {
+  return { status: "idle", updatedAt: Math.floor(Date.now() / 1000) };
+}

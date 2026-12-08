@@ -37,10 +37,11 @@ async function fixture(repository?: TaskSubmissionRepository) {
   const h = createProvider(),
     settings = createSettingsRepository();
   const startConfiguredTurn = vi.fn(() => Promise.resolve(turn));
+  const stopSubmission = vi.fn(() => Promise.resolve());
   const readTaskMetadata = vi.fn<(id: string) => Promise<AgentTask | undefined>>();
   const app = await createCodexlyServer(
     createServerOptions(
-      { ...h.provider, startConfiguredTurn, readTaskMetadata },
+      { ...h.provider, startConfiguredTurn, readTaskMetadata, stopSubmission },
       {
         settingsRepository: settings.repository,
         ...(repository ? { submissionRepository: repository } : {}),
@@ -48,8 +49,21 @@ async function fixture(repository?: TaskSubmissionRepository) {
     ),
   );
   closeCallbacks.push(() => app.close());
-  return { ...h, ...settings, startConfiguredTurn, readTaskMetadata, app };
+  return { ...h, ...settings, startConfiguredTurn, readTaskMetadata, stopSubmission, app };
 }
+
+it("按项目和提交键停止，可先于首发请求完成", async () => {
+  const h = await fixture();
+  const response = await h.app.inject({
+    method: "POST",
+    url: `${request.url}/${request.headers["idempotency-key"]}/stop`,
+    headers: request.headers,
+    payload: {},
+  });
+  expect(response.statusCode, response.body).toBe(200);
+  expect(h.stopSubmission).toHaveBeenCalledExactlyOnceWith(request.headers["idempotency-key"]);
+  expect(h.startConfiguredTurn).not.toHaveBeenCalled();
+});
 
 it("ACP 创建明确未执行时允许原键重试，不遗留 creating 占用", async () => {
   const h = await fixture();
@@ -128,6 +142,49 @@ it("ACP 新任务按请求引擎创建，重复提交保留应用任务身份", 
   expect(h.startTask).toHaveBeenCalledExactlyOnceWith({ engine: "claude" });
   expect(h.startConfiguredTurn).toHaveBeenCalledOnce();
   expect(h.writeTaskSettings).not.toHaveBeenCalled();
+});
+
+it("ACP 首发在 Agent 启动阻塞时发布任务目录变更，重放提交不重复发布", async () => {
+  const h = await fixture();
+  await h.app.ready();
+  const changes: unknown[] = [];
+  const socket = await h.app.injectWS(
+    "/v1/workbench/events",
+    { headers: { host: "127.0.0.1:3210", origin: "http://127.0.0.1:3210" } },
+    {
+      onInit(socket) {
+        socket.on("message", (data: { toString(): string }) =>
+          changes.push(JSON.parse(data.toString())),
+        );
+      },
+    },
+  );
+  const launch = Promise.withResolvers<typeof turn>();
+  h.startConfiguredTurn.mockReturnValue(launch.promise);
+  const submission = {
+    ...request,
+    payload: { type: "acp-prompt", engine: "codex", input: request.payload.input },
+  };
+  const pending = Promise.resolve(h.app.inject(submission));
+  try {
+    await vi.waitFor(() => {
+      expect(h.startConfiguredTurn).toHaveBeenCalledOnce();
+      expect(changes).toContainEqual({ type: "project-tasks.changed", projectId: "codexly" });
+    });
+    launch.resolve(turn);
+    const response = await pending;
+    expect(response.statusCode, response.body).toBe(201);
+    expect(response.json()).toMatchObject({ taskId: "task-1", createdTask: { id: "task-1" } });
+    expect((await h.app.inject(submission)).json()).toEqual(response.json());
+    expect(changes).toEqual([
+      { type: "workbench.ready" },
+      { type: "project-tasks.changed", projectId: "codexly" },
+    ]);
+  } finally {
+    launch.resolve(turn);
+    socket.terminate();
+    await pending;
+  }
 });
 
 it("ACP 未授权附件和跨引擎续聊在执行前拒绝", async () => {

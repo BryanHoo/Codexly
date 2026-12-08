@@ -46,6 +46,8 @@ export type WorkbenchComposerViewProps = Readonly<{
   attachmentsDisabled: boolean;
   baseBranches: readonly string[];
   canInterrupt: boolean;
+  pendingAcpStop?: boolean;
+  stoppingAcpPrompt?: boolean;
   canSteer: boolean;
   canSubmit: boolean;
   captureMode?: boolean;

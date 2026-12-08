@@ -4,7 +4,6 @@ import {
   ComposerInteractionBoundary,
   ComposerWriteAccessNotice,
 } from "@codexly/ui/core/composer-interaction-boundary";
-import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import {
   ComposerSubmitActions,
   composerSubmitButtonClassName,
@@ -19,7 +18,7 @@ import {
   MAX_AGENT_IMAGE_BYTES,
   MAX_AGENT_IMAGE_TOTAL_BYTES,
 } from "@codexly/protocol";
-import { ArrowDown, ArrowUp, Folder, LoaderCircle, Pencil, SendHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowUp, LoaderCircle, Pencil, SendHorizontal, X } from "lucide-react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import {
@@ -47,7 +46,7 @@ import { ComposerCaptureSubmitIcon } from "./composer-capture-submit-icon.js";
 import { shouldNavigatePromptHistory } from "./prompt-history.js";
 import { serializePromptSkillContent } from "./prompt-skill-content.js";
 import { PromptSkillEditor } from "./prompt-skill-editor.js";
-import { ProjectRootSelector } from "./project-root-selector.js";
+import { ComposerProjectRootControls } from "./composer-project-root-controls.js";
 import { ComposerCommandMenu } from "./workbench-composer-command-menu.js";
 import { ComposerFileMenu } from "@codexly/ui/core/workbench-composer-file-menu";
 import { ComposerAttachments, ComposerConfigurationToolbar } from "./workbench-composer-toolbar.js";
@@ -55,66 +54,6 @@ import {
   resolveQueuedPromptSummary,
   type WorkbenchComposerViewProps,
 } from "./workbench-composer-view-contracts.js";
-export function ComposerProjectPathButton({
-  disabled,
-  onOpen,
-  projectPath,
-}: Readonly<{ disabled: boolean; onOpen: () => void; projectPath: string }>) {
-  const { t } = useTranslation("workbench");
-  const label = t("composer.openProjectFolder");
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          aria-label={label}
-          className="h-6 w-fit min-w-0 max-w-full shrink gap-1 rounded-control px-1 text-caption text-muted-foreground hover:bg-control-hover hover:text-foreground"
-          contentAlign="start"
-          disabled={disabled}
-          onClick={onOpen}
-          type="button"
-          variant="ghost"
-        >
-          <Folder aria-hidden="true" className="size-3 shrink-0" />
-          <span className="truncate">{formatDisplayPath(projectPath)}</span>
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-export function ComposerProjectRootControls({
-  onOpen,
-  onRootChange,
-  projectPath,
-  projectPathOpenAvailable = true,
-  projectPathOpenDisabled,
-  roots,
-  selectedRootId,
-}: Readonly<{
-  onOpen: () => void;
-  onRootChange: (rootId: string) => void;
-  projectPath: string;
-  projectPathOpenAvailable?: boolean;
-  projectPathOpenDisabled: boolean;
-  roots: WorkbenchComposerViewProps["projectRoots"];
-  selectedRootId: string;
-}>) {
-  return (
-    <div className="flex min-w-0 flex-1 items-center gap-1" data-composer-project-root-controls="">
-      <ProjectRootSelector onChange={onRootChange} roots={roots} value={selectedRootId} />
-      {projectPathOpenAvailable ? (
-        <div className="min-w-0 flex-1">
-          <ComposerProjectPathButton
-            disabled={projectPathOpenDisabled}
-            onOpen={onOpen}
-            projectPath={projectPath}
-          />
-        </div>
-      ) : null}
-    </div>
-  );
-}
 export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
   const { t, i18n } = useTranslation(["workbench", "settings"]);
   const generationRuntime = props.generationRuntime;
@@ -149,7 +88,8 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                 : t("composer.submit")
       }
       disabled={
-        props.turnControlsDisabled ||
+        props.acpStop?.stopping === true ||
+        (!props.acpStop?.pending && props.turnControlsDisabled) ||
         props.submitAction === "blocked" ||
         (props.submitAction === "start" &&
           ((!props.captureMode && !props.canSubmit) ||
@@ -158,6 +98,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
               : props.selectedModel === undefined ||
                 props.selectedReasoningEffort === undefined))) ||
         (props.submitAction === "interrupt" &&
+          !props.acpStop?.pending &&
           (!props.canInterrupt || props.activeTurnId === undefined))
       }
       className={
@@ -166,7 +107,13 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
           : composerSubmitButtonClassName
       }
       onClick={props.submitAction === "interrupt" ? props.onInterrupt : undefined}
-      status={props.state === "running" && props.hasComposerInput ? "idle" : props.state}
+      status={
+        props.acpStop?.pending
+          ? "running"
+          : props.state === "running" && props.hasComposerInput
+            ? "idle"
+            : props.state
+      }
       type={props.submitAction === "interrupt" ? "button" : "submit"}
     >
       {props.captureMode ? (
@@ -186,7 +133,8 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
         stopLabel={t("composer.stop")}
         onInterrupt={props.onInterrupt}
         interruptible={
-          props.canInterrupt && !props.turnControlsDisabled && props.activeTurnId !== undefined
+          (props.acpStop?.pending === true && !props.acpStop.stopping) ||
+          (props.canInterrupt && !props.turnControlsDisabled && props.activeTurnId !== undefined)
         }
         notice={
           <>

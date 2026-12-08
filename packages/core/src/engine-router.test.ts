@@ -90,6 +90,24 @@ describe("application task engine routing", () => {
     },
   );
 
+  it("停止可以先于提交到达，且不会中断同一任务的另一条消息", async () => {
+    const { router, codex } = setup();
+    const configured = vi.fn(() => Promise.resolve({ id: "turn-active" }));
+    const interrupt = vi.fn(() => Promise.resolve());
+    Object.assign(codex, { startConfiguredTurn: configured, interruptTurn: interrupt });
+    const input = { text: "继续", files: [], images: [], skills: [], textAttachments: [] };
+    await router.stopSubmission("cancelled");
+    await expect(
+      router.startConfiguredTurn("codex", { ...input, submissionKey: "cancelled" }),
+    ).rejects.toThrow("已取消");
+    expect(configured).not.toHaveBeenCalled();
+    await router.startConfiguredTurn("codex", { ...input, submissionKey: "active" });
+    await router.stopSubmission("cancelled");
+    expect(interrupt).not.toHaveBeenCalled();
+    await router.stopSubmission("active");
+    expect(interrupt).toHaveBeenCalledExactlyOnceWith("codex", "turn-active");
+  });
+
   it.each(["codex", "claude"])(
     "reads %s archive state by application identity without loading the engine",
     async (id) => {

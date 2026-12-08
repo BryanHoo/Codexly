@@ -1,3 +1,4 @@
+import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
 import "../../../i18n/task-session-id.js";
 import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
 import { taskPromptScope, useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission";
@@ -137,6 +138,7 @@ export function TaskLink({
         </DropdownMenuTrigger>
         <TaskActionMenu
           isPending={isActionPending}
+          isRunning={isRunning || isAwaitingApproval}
           onExport={onExport === undefined ? undefined : () => onExport(task)}
           onArchive={() => {
             onArchive(task);
@@ -237,6 +239,7 @@ export function TaskStatusIndicator({
 }
 
 type TaskActionMenuProps = Readonly<{
+  isRunning?: boolean;
   isPending: boolean;
   onArchive: () => void;
   onDelete: () => void;
@@ -250,6 +253,7 @@ const taskActionClassName = "h-8 w-full text-left text-foreground";
 
 export function TaskActionMenu({
   isPending: actionPending,
+  isRunning,
   onArchive,
   onDelete,
   onExport,
@@ -259,6 +263,8 @@ export function TaskActionMenu({
 }: TaskActionMenuProps) {
   const { t } = useTranslation("workbench");
   const isPending = useTaskInteractionBlocked(task.projectId, task.id) || actionPending;
+  const submitting = useTaskPromptPending(task.projectId, task.id);
+  const managementDisabled = isPending || isRunning === true || submitting;
   const workspace = useSplitWorkspace();
   const pane = { projectId: task.projectId, taskId: task.id };
   const splitAction = getSplitAction(workspace, pane);
@@ -312,13 +318,13 @@ export function TaskActionMenu({
         labels={{ export: t("sidebar.exportConversation"), exporting: t("sidebar.exportingConversation"), succeeded: t("sidebar.conversationExported"), failed: t("sidebar.conversationExportFailed"), tooLarge: t("sidebar.conversationExportTooLarge") }}
       />
       <DropdownMenuSeparator />
-      <DropdownMenuItem className={taskActionClassName} disabled={isPending} onSelect={onArchive}>
+      <DropdownMenuItem className={taskActionClassName} disabled={managementDisabled} onSelect={onArchive}>
         <Archive className="size-3.5" aria-hidden="true" />
         {t("sidebar.archive")}
       </DropdownMenuItem>
       <DropdownMenuItem
         className={`${taskActionClassName} text-danger`}
-        disabled={isPending}
+        disabled={managementDisabled}
         onSelect={onDelete}
       >
         <Trash2 className="size-3.5" aria-hidden="true" />

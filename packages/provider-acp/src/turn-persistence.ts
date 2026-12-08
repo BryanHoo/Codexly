@@ -1,3 +1,4 @@
+import type { AgentProviderEventListener } from "@codexly/core";
 import { setTimeout } from "node:timers/promises";
 import type { AgentTurn } from "@codexly/protocol";
 import type { ContentBlock } from "@agentclientprotocol/sdk";
@@ -84,5 +85,43 @@ export function prepareAcpHistoryCommit(
     } catch (error) {
       throw new Error(acpHistoryWriteMessage(error), { cause: error });
     }
+  };
+}
+
+export async function settleAcpTurn(
+  history: AcpHistory,
+  projection: AcpEventProjection,
+  final: AgentTurn,
+  prompt: ContentBlock[],
+  ephemeral: boolean,
+  idle: () => Promise<void>,
+  failed: Map<string, () => Promise<void>>,
+  active: Map<string, AcpEventProjection>,
+): Promise<void> {
+  if (ephemeral) {
+    projection.publishCompletion(final);
+    return;
+  }
+  const id = projection.taskId;
+  const persist = persistAcpTurn(history, projection, final, prompt, idle);
+  const commit = async () => {
+    const stored = await persist();
+    // 持久化完成后先释放运行态，再允许订阅者处理队列。
+    failed.delete(id);
+    active.delete(id);
+    projection.publishCompletion(stored);
+  };
+  try {
+    await commit();
+  } catch (error) {
+    failed.set(id, commit);
+    projection.storageFailed(error instanceof Error ? error.message : "暂不能保存对话。");
+  }
+}
+
+export function publishAcpTurnPreparation(taskId: string, emit: AgentProviderEventListener) {
+  emit({ type: "task.status_updated", taskId, payload: { status: "running" } });
+  return () => {
+    emit({ type: "task.status_updated", taskId, payload: { status: "idle" } });
   };
 }

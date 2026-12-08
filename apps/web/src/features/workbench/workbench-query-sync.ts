@@ -38,8 +38,18 @@ export function installWorkbenchQuerySync(
     const predicate = ({ queryKey: key }: Query) => {
       const questions = key[0] === "async-questions";
       const todos = key[0] === "projects" && key[2] === "todos";
-      if (change.type === "workbench.ready") return questions || todos;
+      // 目录通知只刷新列表，任务详情继续通过自己的快照和事件增量更新。
+      const taskCatalog =
+        key[0] === "projects" &&
+        key[2] === "tasks" &&
+        (key.length === 3 ||
+          key[3] === "sidebar-filtered" ||
+          key[3] === "search-source" ||
+          key[3] === "timeline-recent");
+      if (change.type === "workbench.ready") return questions || todos || taskCatalog;
       if (change.type === "project-todos.changed") return todos && key[1] === change.projectId;
+      if (change.type === "project-tasks.changed")
+        return taskCatalog && key[1] === change.projectId;
       return questions && key[1] === change.projectId && key[2] === change.taskId;
     };
     if (change.type !== "workbench.ready" && target.visibilityState === "visible") {

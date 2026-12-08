@@ -171,6 +171,7 @@ export function initializeStartupAwareSession(
     options: AcpConfigOption[],
     frozen?: AcpStoredSettings,
     modelOverrides?: AcpConfigValues,
+    signal?: AbortSignal,
   ) => {
     let applied = frozen ?? (await settings.read(engine));
     const modelId = options.find(isAcpModelOption)?.id ?? "model";
@@ -181,7 +182,7 @@ export function initializeStartupAwareSession(
       const model = saved.values[modelId];
       if (saved.configured && typeof model === "string" && model !== previousModel) {
         if (nativeAcpModelRefresh.has(connection))
-          options = await refreshAcpOptions(connection, sessionId, modelId, model, options);
+          options = await refreshAcpOptions(connection, sessionId, modelId, model, options, signal);
         // 首发失败留下的冻结配置只替换已下架的模型，其余设置继续沿用同一任务的记录。
         if (!hasAcpModel(options, modelId, previousModel) && hasAcpModel(options, modelId, model))
           applied = { ...frozen, values: { ...frozen.values, [modelId]: model } };
@@ -195,6 +196,7 @@ export function initializeStartupAwareSession(
       undefined,
       false,
       modelOverrides,
+      signal,
     );
     void bindings
       .get(connection)

@@ -6,15 +6,13 @@ import { AcpAuthStatusTracker } from "./auth-status.js";
 import { airGoalClientMeta } from "./goal.js";
 import { AcpSessionMetadataStore, type AcpSessionMetadata } from "./session-metadata.js";
 import { AcpRequestElicitation, registerAcpElicitation } from "./request-elicitation.js";
-
 import { AcpForkCursors } from "./fork-cursors.js";
-
 import {
   cancelAcpPrompt,
+  removeAcpSession,
   type ActivePrompt,
   type PendingCancellation,
 } from "./connection-cancellation.js";
-
 import type { AcpClientCallbacks } from "./connection-callbacks.js";
 export type { AcpClientCallbacks } from "./connection-callbacks.js";
 
@@ -184,7 +182,6 @@ export class AcpConnection {
       clearTimeout(timeout);
     }
   }
-
   get closed(): Promise<void> {
     return this.transport.closed;
   }
@@ -295,6 +292,7 @@ export class AcpConnection {
   async resumeSession(
     request: acp.ResumeSessionRequest,
     replay = false,
+    signal?: AbortSignal,
   ): Promise<
     Omit<acp.ResumeSessionResponse, "configOptions"> & { configOptions: AcpConfigOption[] }
   > {
@@ -315,9 +313,12 @@ export class AcpConnection {
     try {
       // v1 的 load 响应即回放边界；resume 仅在明确声明且无需正文时使用。
       const params = { ...request, mcpServers: request.mcpServers ?? [] };
+      const options = signal
+        ? { cancellationSignal: signal, stopWaitingOnCancel: true }
+        : undefined;
       const result = load
-        ? await this.transport.agent.request(acp.methods.agent.session.load, params)
-        : await this.transport.agent.request(acp.methods.agent.session.resume, params);
+        ? await this.transport.agent.request(acp.methods.agent.session.load, params, options)
+        : await this.transport.agent.request(acp.methods.agent.session.resume, params, options);
       this.replaying.delete(sessionId);
       await this.drainUpdates();
 
@@ -358,7 +359,7 @@ export class AcpConnection {
     if (!this.#sessions.has(id)) throw new Error("ACP 会话尚未加载");
     if (this.#activePrompts.has(id)) throw new Error("会话已有输入进行中");
     const active: ActivePrompt = {
-      abandoned: Promise.withResolvers<never>(),
+      abandoned: Promise.withResolvers<{ stopReason: "cancelled" }>(),
       foregroundActive: true,
     };
     this.#activePrompts.set(id, active);
@@ -404,10 +405,15 @@ export class AcpConnection {
     sessionId: string,
     configId: string,
     value: string | boolean,
+    signal?: AbortSignal,
   ): Promise<
     Omit<acp.SetSessionConfigOptionResponse, "configOptions"> & { configOptions: AcpConfigOption[] }
   > {
     this.assertSessionReady(sessionId);
+    signal?.throwIfAborted();
+    const requestOptions = signal
+      ? { cancellationSignal: signal, stopWaitingOnCancel: true }
+      : undefined;
     if (!this.#sessions.has(sessionId)) throw new Error("ACP 会话尚未加载");
     if (configId === AcpSessionMetadataStore.antigravityApprovalOption) {
       await this.updateConfiguration(sessionId, { approval: value });
@@ -418,10 +424,11 @@ export class AcpConnection {
       typeof value === "string" &&
       this.metadata.v1ModeOptions(sessionId, value)
     ) {
-      const result = await this.transport.agent.request(acp.methods.agent.session.setMode, {
-        sessionId,
-        modeId: value,
-      });
+      const result = await this.transport.agent.request(
+        acp.methods.agent.session.setMode,
+        { sessionId, modeId: value },
+        requestOptions,
+      );
       const options = this.metadata.v1ModeOptions(sessionId, value);
       if (options) await this.updateConfiguration(sessionId, options);
       await this.drainUpdates();
@@ -434,6 +441,7 @@ export class AcpConnection {
     const result = await this.transport.agent.request(
       acp.methods.agent.session.setConfigOption,
       request,
+      requestOptions,
     );
     const configOptions = projectAcpConfig(result.configOptions);
     await this.updateConfiguration(sessionId, configOptions, false);
@@ -447,11 +455,7 @@ export class AcpConnection {
       // 未实现 close 的 v1 Agent 继续计入连接容量，直到整个连接回收。
       return;
     }
-    try {
-      await this.transport.agent.request(acp.methods.agent.session.close, { sessionId });
-    } catch (error) {
-      if (!(error instanceof acp.RequestError) || error.code !== -32002) throw error;
-    }
+    await removeAcpSession(this.transport, sessionId, "close");
     await this.drainUpdates();
     this.forgetSession(sessionId);
   }
@@ -460,11 +464,7 @@ export class AcpConnection {
     this.assertSessionReady(sessionId);
     if (!this.initialization.agentCapabilities?.sessionCapabilities?.delete)
       throw new Error("ACP agent 不支持原生会话删除");
-    try {
-      await this.transport.agent.request(acp.methods.agent.session.delete, { sessionId });
-    } catch (error) {
-      if (!(error instanceof acp.RequestError) || error.code !== -32002) throw error;
-    }
+    await removeAcpSession(this.transport, sessionId, "delete");
     this.forgetSession(sessionId);
   }
 

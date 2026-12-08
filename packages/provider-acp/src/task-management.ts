@@ -58,8 +58,9 @@ export class AcpTaskManagement {
     return task;
   }
   async archiveTask(id: string): Promise<void> {
-    await this.readTask(id);
+    const task = await this.readTask(id);
     this.#idle(id);
+    if (task.status === "active") throw new Error("任务仍在运行");
     await this.store.catalog("task.patch", { id, archived: true, status: "idle" });
     this.emit({ type: "task.removed", taskId: id, payload: { reason: "archived" } });
   }
@@ -73,10 +74,12 @@ export class AcpTaskManagement {
   async deleteTask(id: string): Promise<void> {
     const task = await this.readTask(id);
     this.#idle(id);
-    await this.deleteNative(task);
-    await this.clear(id);
-    await this.store.catalog("task.remove", { id });
+    if (task.status === "active") throw new Error("任务仍在运行");
+    // 删除事务同时登记原生会话，防止清理失败或 Agent 不支持删除时重新导入。
+    await this.store.catalog("task.remove", { id, hideNativeSession: true });
     this.emit({ type: "task.removed", taskId: id, payload: { reason: "deleted" } });
+    await this.clear(id);
+    void this.deleteNative(task).catch(() => undefined);
   }
 }
 

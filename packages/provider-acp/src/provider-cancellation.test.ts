@@ -3,7 +3,36 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 import { fixture, input } from "./provider.test-support.js";
 import { AcpConnection } from "./connection.js";
 
-it("取消超时只结束目标回合，其他回合仍可完成，稍后恢复原会话", async () => {
+it("首发等待 Agent 创建会话时可停止，迟到会话不能发出已取消的消息", async () => {
+  const sent = vi.fn(() => Promise.resolve({ stopReason: "end_turn" as const }));
+  const f = await fixture("codex", sent);
+  const opening = Promise.withResolvers<acp.NewSessionResponse>();
+  f.created.mockReturnValueOnce(opening.promise);
+  const task = await f.provider.startTask();
+  const controller = new AbortController();
+  const pending = f.provider.startConfiguredTurn(task.id, input, undefined, controller.signal);
+  const rejected = expect(pending).rejects.toThrow();
+  await vi.waitFor(() => {
+    expect(f.created).toHaveBeenCalledOnce();
+  });
+  controller.abort();
+  await rejected;
+  expect((await f.provider.readTask(task.id)).turns).toEqual([]);
+  opening.resolve({ sessionId: "late-session", configOptions: [] });
+  await vi.waitFor(() => {
+    expect(f.catalog).toHaveBeenCalledWith("acp.session.background", {
+      engine: "codex",
+      sessionId: "late-session",
+    });
+  });
+  expect(f.tasks.get(task.id)?.sessionId).toBeNull();
+  await f.provider.startConfiguredTurn(task.id, input);
+  await vi.waitFor(() => {
+    expect(sent).toHaveBeenCalledOnce();
+  });
+});
+
+it("取消超时静默中断目标回合，其他回合仍可完成，稍后恢复原会话", async () => {
   const recycleAbandoned = vi.spyOn(AcpConnection.prototype, "recycleAbandoned");
   const received = vi.fn();
   const waiting = Promise.withResolvers<{ stopReason: "end_turn" | "cancelled" }>();
@@ -30,8 +59,7 @@ it("取消超时只结束目标回合，其他回合仍可完成，稍后恢复�
     await vi.waitFor(
       async () => {
         const { turns } = await f.history.read(first.id);
-        expect(turns[0]).toMatchObject({ id: turn.id, status: "failed" });
-        expect(turns[0]?.error).toContain("结果未知");
+        expect(turns[0]).toMatchObject({ id: turn.id, status: "interrupted", error: null });
       },
       { timeout: 6500 },
     );
@@ -53,7 +81,7 @@ it("取消超时只结束目标回合，其他回合仍可完成，稍后恢复�
       expect(recycleAbandoned).toHaveReturnedWith(true);
     });
     await f.provider.startConfiguredTurn(first.id, input);
-    expect(f.loaded).toHaveBeenCalledOnce();
+    expect(f.resumed).toHaveBeenCalledOnce();
     await vi.waitFor(() => {
       expect(attempts).toBe(3);
     });

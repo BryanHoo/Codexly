@@ -1,3 +1,7 @@
+import {
+  ComposerProjectPathButton,
+  ComposerProjectRootControls,
+} from "./composer-project-root-controls.js";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -7,10 +11,6 @@ import {
   resolveComposerGitSwitchTargets,
 } from "./composer-branch-switcher.js";
 import { ComposerApprovalControls } from "./workbench-composer-approval-controls.js";
-import {
-  ComposerProjectRootControls,
-  ComposerProjectPathButton,
-} from "./workbench-composer-view.js";
 import { resolveQueuedPromptSummary } from "./workbench-composer-view-contracts.js";
 import {
   ComposerFastModeButton,

@@ -1,3 +1,4 @@
+import type { WebSocketRoute } from "@playwright/test";
 import { expect, test, taskSnapshotRoute } from "./fixtures/app-shell.js";
 import { mockAcpWorkspace } from "./fixtures/acp-defaults.js";
 
@@ -40,7 +41,7 @@ for (const width of [390, 1280]) {
     const task = {
       id: "acp-new",
       projectId: "codexly",
-      title: "ACP 新会话",
+      title: "新聊天",
       engine: "codex",
       pinned: false,
       updatedAt: "2026-11-10T00:00:00Z",
@@ -92,21 +93,49 @@ for (const width of [390, 1280]) {
     });
     await page.route("**/tasks/acp-new/acp/session", (route) => route.fulfill({ json: session }));
     const submissions: Record<string, unknown>[] = [];
-    await page.route("**/v1/projects/codexly/submissions", (route) => {
+    const workbench = Promise.withResolvers<WebSocketRoute>();
+    const agentReady = Promise.withResolvers<undefined>();
+    await page.routeWebSocket("**/v1/workbench/events", (socket) => {
+      socket.send(JSON.stringify({ type: "workbench.ready" }));
+      workbench.resolve(socket);
+    });
+    await page.route("**/v1/projects/codexly/tasks?*", (route) =>
+      route.fulfill({ json: { data: submissions.length === 0 ? [] : [task], nextCursor: null } }),
+    );
+    await page.route("**/v1/projects/codexly/submissions", async (route) => {
       submissions.push(route.request().postDataJSON() as Record<string, unknown>);
+      const first = submissions.length === 1;
+      if (first) {
+        const socket = await workbench.promise;
+        socket.send(JSON.stringify({ type: "project-tasks.changed", projectId: task.projectId }));
+        await agentReady.promise;
+      }
       return route.fulfill({
         status: 201,
         json: {
           taskId: task.id,
           checkpoint: { sequence: 0, sessionId: checkpoint.sessionId },
-          turn: { ...turn, id: submissions.length === 1 ? "first" : "second" },
-          ...(submissions.length === 1 ? { createdTask: task } : {}),
+          turn: { ...turn, id: first ? "first" : "second" },
+          ...(first ? { createdTask: task } : {}),
         },
       });
     });
     await page.goto("/p/codexly");
     await page.getByRole("textbox", { name: "任务输入" }).fill("开始 ACP 任务");
     await page.getByRole("button", { name: "提交", exact: true }).click();
+    try {
+      if (width < 600) await page.getByRole("button", { name: "展开项目侧栏" }).click();
+      const sidebar = page.getByRole("complementary", { name: "项目侧栏" });
+      const row = sidebar
+        .getByTestId("project-tree-scroll")
+        .locator('a[href="/p/codexly/t/acp-new"]');
+      await expect(row.getByText("新聊天", { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/\/p\/codexly$/u);
+      expect(reads).toBe(0);
+      if (width < 600) await sidebar.getByRole("button", { name: "关闭项目侧栏" }).click();
+    } finally {
+      agentReady.resolve(undefined);
+    }
     await expect(page).toHaveURL(/\/p\/codexly\/t\/acp-new/u);
     await expect(page.getByText("权威首屏已收到的正文", { exact: true })).toBeVisible();
     expect(reads).toBeGreaterThanOrEqual(1);

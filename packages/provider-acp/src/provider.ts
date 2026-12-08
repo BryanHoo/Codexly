@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import { randomUUID } from "node:crypto";
-import type * as acp from "@agentclientprotocol/sdk/unstable";
 import { createAcpTaskManagement, type AcpTaskManagement } from "./task-management.js";
 import * as taskSnapshot from "./task-snapshot.js";
 import {
@@ -29,20 +28,21 @@ import { AcpEventProjection } from "./event-projection.js";
 import { AcpPermissions } from "./permissions.js";
 import { AcpElicitations } from "./elicitation.js";
 import { acpCapabilities, discoverAcpModels } from "./provider-discovery.js";
-import { applyAcpConfig, configureAcpTurn } from "./configuration.js";
+import { applyAcpConfig, applyAcpInitialConfig, configureAcpTurn } from "./configuration.js";
 import { prepareAcpPrompt, sendAcpPrompt } from "./turn-submission.js";
 import { steerAcpTurn } from "./steering.js";
 import { withTaskContinuation } from "./task-continuation.js";
-import { startAcpLocalTask } from "./task-creation.js";
+import { idleAcpTask, patchAcpLocalTask, startAcpLocalTask } from "./task-creation.js";
 import { generateProviderText } from "./text-generation.js";
 import { acpGoalControls } from "./goal.js";
 import type { AcpSessionMetadata } from "./session-metadata.js";
-import { persistAcpTurn } from "./turn-persistence.js";
+import { publishAcpTurnPreparation, settleAcpTurn } from "./turn-persistence.js";
 import { AcpHistoryUse } from "./history-use.js";
 import { AcpSubagentBackground } from "./subagent-background.js";
 import { AcpProviderConnection } from "./provider-connection.js";
 import type { AcpTurnDiagnostic } from "./agent-launcher.js";
 import type { AcpCommandOutputHub } from "./command-output.js";
+import { abortStartup } from "./abort-startup.js";
 export class AcpAgentProvider implements AgentExecutionAdapter {
   readonly #listeners = new Map<AgentProviderEventListener, boolean>();
   readonly #ephemeral = new Map<string, LocalTask>();
@@ -137,14 +137,6 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
   async #task(id: string): Promise<LocalTask> {
     return this.#ephemeral.get(id) ?? this.#management.readTask(id);
   }
-  async #patch(id: string, patch: Partial<LocalTask>): Promise<void> {
-    const task = this.#ephemeral.get(id);
-    if (task) {
-      this.#ephemeral.set(id, { ...task, ...patch });
-      return;
-    }
-    await this.store.catalog("task.patch", { ...patch, id });
-  }
   #serial<T>(id: string, action: () => Promise<T>): Promise<T> {
     if (this.#closed) return Promise.reject(new Error("ACP Provider 已关闭"));
     const operation = (this.#operations.get(id) ?? Promise.resolve())
@@ -165,8 +157,10 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     task: LocalTask,
     explicitConfig: boolean | AcpConfigValues = false,
     repairHistory: AcpRepair = false,
+    signal?: AbortSignal,
   ) {
     const connection = await loadAcpSession(task, explicitConfig === true, {
+      ...(signal === undefined ? {} : { signal }),
       ...(typeof explicitConfig === "object" ? { modelOverrides: explicitConfig } : {}),
       sessions: this.#link.sessions,
       needsDefaults: this.#needsDefaults,
@@ -177,8 +171,11 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
       ...(this.initialization ? { initialization: this.initialization } : {}),
       ...(this.initializeSession ? { initialize: this.initializeSession } : {}),
       agent: () =>
-        this.#historyUse.connect(task.id, () => this.#link.get(), this.#ephemeral.has(task.id)),
-      patch: (patch) => this.#patch(task.id, patch),
+        abortStartup(
+          this.#historyUse.connect(task.id, () => this.#link.get(), this.#ephemeral.has(task.id)),
+          signal,
+        ),
+      patch: (patch) => patchAcpLocalTask(this.store, this.#ephemeral, task.id, patch),
       store: this.store,
       updated: (connection, session) => {
         const state = connection.readSessionState(session);
@@ -226,15 +223,19 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
   ): Promise<AgentTurn> {
     const releaseStartup = this.beginForeground?.();
     const submit = this.#link.submitTurn<AgentTurn>(signal);
+    let clearPreparation: (() => void) | undefined;
     return submit((submitted, onRollback) =>
       this.#serial(id, async () => {
+        signal?.throwIfAborted();
         // 上次回答若因真正的存储故障滞留，用户继续发送时只先补写历史。
         const recover = this.#failedCommits.get(id);
         if (recover) await recover();
         if (this.#active.has(id))
           throw new AgentTurnNotSubmittedError("任务已有运行中或待持久化回合");
         const task = await this.#task(id);
-        const agent = await this.#link.getForTurn(this.readRuntimeVersion);
+        if (task.archived) throw new AgentTurnNotSubmittedError("请先取消归档再继续聊天");
+        if (signal) clearPreparation = publishAcpTurnPreparation(id, this.#emit);
+        const agent = await abortStartup(this.#link.getForTurn(this.readRuntimeVersion), signal);
         const bound = this.#link.sessions.get(id);
         if (bound) agent.assertSessionReady(bound);
         const { prompt, attachments } = await withTaskContinuation(
@@ -247,21 +248,26 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
             attachments: await this.attachments.prepare(id, input),
           }),
         );
-        await this.#load(task, initialConfig !== undefined || originalInput.acpConfigOverrides);
+        await this.#load(
+          task,
+          initialConfig !== undefined || originalInput.acpConfigOverrides,
+          false,
+          signal,
+        );
         const sessionId = this.#link.sessions.get(id);
         if (!sessionId) throw new Error("ACP 会话绑定缺失");
+        const ephemeral = this.#ephemeral.has(id);
+        const initialization = ephemeral ? undefined : this.initialization;
         if (initialConfig !== undefined) {
           if (await this.history.hasTurns(id))
             throw new AgentTurnNotSubmittedError("任务已有历史，请使用现有会话继续聊天");
-          // 配置和 prompt 共用任务串行锁；配置失败仍属于明确未发送，可沿用原提交身份重试。
-          await applyAcpConfig(
+          await applyAcpInitialConfig(
             agent,
-            sessionId,
-            agent.readSessionState(sessionId).configOptions,
+            { ...task, sessionId },
             initialConfig,
+            initialization,
+            signal,
           );
-          if (!this.#ephemeral.has(id))
-            await this.initialization?.complete({ ...task, sessionId }, sessionId);
           this.#needsDefaults.delete(id);
         }
         await configureAcpTurn(
@@ -269,31 +275,37 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
           sessionId,
           { ...options, overrides: originalInput.acpConfigOverrides },
           task,
-          this.#ephemeral.has(id) ? undefined : this.initialization,
+          initialization,
+          signal,
         );
-        await this.#patch(id, { status: "active", updatedAt: Math.floor(Date.now() / 1000) });
         signal?.throwIfAborted();
-        if (!this.#ephemeral.has(id)) await this.prepareTaskTitle?.(task, originalInput);
-        if (this.engine === "codex" && !this.#ephemeral.has(id))
-          await this.initialization?.markFirstPrompt({ ...task, sessionId }, sessionId);
+        if (!ephemeral) await this.prepareTaskTitle?.(task, originalInput);
+        if (this.engine === "codex")
+          await initialization?.markFirstPrompt({ ...task, sessionId }, sessionId);
         await this.#background.flush(id);
+        signal?.throwIfAborted();
+        await patchAcpLocalTask(this.store, this.#ephemeral, id, {
+          status: "active",
+          updatedAt: Math.floor(Date.now() / 1000),
+        });
+        if (signal?.aborted) {
+          await patchAcpLocalTask(this.store, this.#ephemeral, id, { status: "idle" });
+          signal.throwIfAborted();
+        }
         const projection = new AcpEventProjection(
           id,
           randomUUID(),
           this.#emit,
           true,
-          this.#ephemeral.has(id) ? undefined : () => this.history.cache.content(id),
+          ephemeral ? undefined : () => this.history.cache.content(id),
           startedAt,
         );
         this.#background.bindCommandOutput(projection);
         this.#active.set(id, projection);
         projection.userMessage(`acp:message:user:${randomUUID()}`, originalInput.text, attachments);
         const turn = projection.snapshot();
+        clearPreparation = undefined;
         this.#emit({ type: "turn.started", taskId: id, turnId: turn.id, payload: { turn } });
-        if (signal?.aborted) {
-          this.#active.delete(id);
-          signal.throwIfAborted();
-        }
         submitted();
         const settlement = sendAcpPrompt(
           agent,
@@ -302,7 +314,20 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
           projection,
           this.onDiagnostic,
           () => this.#permissions.list(id).length > 0 || this.#elicitations.list(id).length > 0,
-        ).then((final) => this.#commitTurn(id, projection, final, prompt));
+        ).then((final) => {
+          this.#permissions.finishTurn(id, final.id);
+          this.#elicitations.finishTurn(id, final.id);
+          return settleAcpTurn(
+            this.history,
+            projection,
+            final,
+            prompt,
+            ephemeral,
+            () => patchAcpLocalTask(this.store, this.#ephemeral, id, idleAcpTask()),
+            this.#failedCommits,
+            this.#active,
+          );
+        });
         this.#settlements.add(settlement);
         this.#taskSettlements.set(id, settlement);
         void settlement.finally(() => {
@@ -312,7 +337,10 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
         });
         return turn;
       }),
-    ).finally(releaseStartup);
+    ).finally(() => {
+      clearPreparation?.();
+      releaseStartup?.();
+    });
   }
   steerTurn(id: string, turnId: string, input: AgentProviderTurnInput): Promise<void> {
     return this.#serial(id, () =>
@@ -326,35 +354,6 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
         this.attachments,
       ),
     );
-  }
-  async #commitTurn(
-    id: string,
-    projection: AcpEventProjection,
-    final: AgentTurn,
-    prompt: acp.ContentBlock[],
-  ): Promise<void> {
-    this.#permissions.finishTurn(id, final.id);
-    this.#elicitations.finishTurn(id, final.id);
-    if (this.#ephemeral.has(id)) {
-      projection.publishCompletion(final);
-      return;
-    }
-    const persist = persistAcpTurn(this.history, projection, final, prompt, () =>
-      this.#patch(id, { status: "idle", updatedAt: Math.floor(Date.now() / 1000) }),
-    );
-    const commit = async () => {
-      const stored = await persist();
-      // 先释放活跃回合再公布持久化终态，订阅者会同步唤醒队列。
-      this.#failedCommits.delete(id);
-      this.#active.delete(id);
-      projection.publishCompletion(stored);
-    };
-    try {
-      await commit();
-    } catch (error) {
-      this.#failedCommits.set(id, commit);
-      projection.storageFailed(error instanceof Error ? error.message : "暂不能保存对话。");
-    }
   }
   generateText(text: string, model: string | undefined, signal: AbortSignal): Promise<string> {
     return generateProviderText(
@@ -469,9 +468,10 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     id: string,
     input: AgentProviderTurnInput,
     initialConfig?: AcpConfigValues,
+    signal?: AbortSignal,
   ): Promise<AgentTurn> {
-    await this.#taskSettlements.get(id);
-    return this.#startTurn(id, input, {}, undefined, initialConfig);
+    await abortStartup(this.#taskSettlements.get(id) ?? Promise.resolve(), signal);
+    return this.#startTurn(id, input, {}, signal, initialConfig);
   }
   async readTaskAttachment(id: string, attachmentId: string) {
     await this.#task(id);

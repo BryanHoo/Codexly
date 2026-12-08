@@ -164,6 +164,11 @@ export async function executeTaskSubmission(
               ...(workspacePath === undefined ? {} : { workspacePath }),
             })
           : runtime.provider.startTask(),
+      onTaskCreated: () => {
+        // 目录和幂等记录已落盘，侧栏可在 ACP 初始化前读取同一任务。
+        if (input.type === "acp-prompt")
+          context.workbenchChanges.publish({ type: "project-tasks.changed", projectId });
+      },
       prepare: async (taskId) => {
         // 新任务或失败恢复直到这里才拿到 ID，也必须覆盖设置和附件准备阶段。
         release ??= await retainTaskExecution(runtime, taskId);

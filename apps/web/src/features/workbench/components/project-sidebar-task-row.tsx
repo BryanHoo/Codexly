@@ -1,3 +1,4 @@
+import { useTaskPromptPending } from "@codexly/ui/core/task-prompt-submission";
 import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
 import { taskPromptScope, useTaskPromptSubmission } from "@codexly/ui/core/task-prompt-submission";
 import { ConversationExportMenuItem } from "@codexly/ui/core/conversation-export-menu-item";
@@ -149,6 +150,7 @@ export function TaskLink({
         </DropdownMenuTrigger>
         <TaskActionMenu
           isPending={isActionPending}
+          isRunning={isRunning || isAwaitingApproval}
           onExport={onExport === undefined ? undefined : () => onExport(task)}
           onArchive={() => {
             onArchive(task);
@@ -251,6 +253,7 @@ export function TaskStatusIndicator({
 }
 
 type TaskActionMenuProps = Readonly<{
+  isRunning?: boolean;
   isPending: boolean;
   onArchive: () => void;
   onDelete: () => void;
@@ -264,6 +267,7 @@ const taskActionClassName = "h-8 w-full text-left text-foreground";
 
 export function TaskActionMenu({
   isPending,
+  isRunning,
   onArchive,
   onDelete,
   onExport,
@@ -272,6 +276,8 @@ export function TaskActionMenu({
   task,
 }: TaskActionMenuProps) {
   const { t } = useTranslation("workbench");
+  const submitting = useTaskPromptPending(task.projectId, task.id);
+  const managementDisabled = isPending || isRunning === true || submitting;
   const workspace = useSplitWorkspace();
   const pane = { projectId: task.projectId, taskId: task.id };
   const splitAction = getSplitAction(workspace, pane);
@@ -328,13 +334,17 @@ export function TaskActionMenu({
       />
       <DropdownMenuSeparator />
       {/* 归档为可恢复操作，与永久删除区分语义层级，和桌面端保持一致。 */}
-      <DropdownMenuItem className={taskActionClassName} disabled={isPending} onSelect={onArchive}>
+      <DropdownMenuItem
+        className={taskActionClassName}
+        disabled={managementDisabled}
+        onSelect={onArchive}
+      >
         <Archive className="size-3.5" aria-hidden="true" />
         {t("sidebar.archive")}
       </DropdownMenuItem>
       <DropdownMenuItem
         className={`${taskActionClassName} text-danger`}
-        disabled={isPending}
+        disabled={managementDisabled}
         onSelect={onDelete}
       >
         <Trash2 className="size-3.5" aria-hidden="true" />

@@ -18,14 +18,29 @@ export async function configureAcpTurn(
   },
   task: LocalTask,
   initialization?: AcpSessionInitialization,
+  signal?: AbortSignal,
 ): Promise<void> {
   let current = connection.readSessionState(sessionId).configOptions;
   // 真实会话应用宿主默认值后，显式选项在本次发送的任务锁内生效。
   if (options.overrides)
-    current = await applyAcpConfig(connection, sessionId, current, options.overrides);
+    current = await applyAcpConfig(
+      connection,
+      sessionId,
+      current,
+      options.overrides,
+      undefined,
+      signal,
+    );
   if (options.model) {
     const modelId = current.find(isAcpModelOption)?.id ?? "model";
-    current = await refreshAcpOptions(connection, sessionId, modelId, options.model, current);
+    current = await refreshAcpOptions(
+      connection,
+      sessionId,
+      modelId,
+      options.model,
+      current,
+      signal,
+    );
   }
   const selected = migrateAcpSettings(
     {
@@ -37,7 +52,14 @@ export async function configureAcpTurn(
   if (options.model && selected.unmapped.includes("model"))
     throw new AcpModelUnavailableError(connection);
   if (selected.unmapped.length) throw new Error("ACP agent 未提供选定的思考配置");
-  const confirmed = await applyAcpConfig(connection, sessionId, current, selected.values);
+  const confirmed = await applyAcpConfig(
+    connection,
+    sessionId,
+    current,
+    selected.values,
+    undefined,
+    signal,
+  );
   await initialization?.saveConfiguration({ ...task, sessionId }, sessionId, confirmed);
 }
 
@@ -48,15 +70,17 @@ export async function applyAcpConfig(
   initial: AcpConfigOption[],
   values: AcpConfigValues,
   invalid?: string[],
+  signal?: AbortSignal,
 ): Promise<AcpConfigOption[]> {
   let options = initial;
   const pending = new Map(Object.entries(values));
   const modelId = options.find(isAcpModelOption)?.id ?? "model";
   const model = pending.get(modelId);
   if (!invalid && typeof model === "string") {
-    options = await refreshAcpOptions(connection, sessionId, modelId, model, options);
+    options = await refreshAcpOptions(connection, sessionId, modelId, model, options, signal);
   }
   while (pending.size) {
+    signal?.throwIfAborted();
     // 模型优先；其余遵循 agent 的声明顺序，不依赖 HTTP 对象键顺序。
     const option =
       options.find((item) => item.category === "model" && pending.has(item.id)) ??
@@ -85,7 +109,7 @@ export async function applyAcpConfig(
     }
     pending.delete(option.id);
     if (option.currentValue === value) continue;
-    options = (await connection.setConfigOption(sessionId, option.id, value)).configOptions;
+    options = (await connection.setConfigOption(sessionId, option.id, value, signal)).configOptions;
   }
   return options;
 }
@@ -99,6 +123,7 @@ export async function prepareAcpDefaults(
   requested?: AcpConfigValues,
   inspect = false,
   modelOverrides?: AcpConfigValues,
+  signal?: AbortSignal,
 ) {
   let options = initial;
   // 已被原生配置覆盖的应用副本仅供恢复留档，不能重新覆盖 agent 当前值。
@@ -108,7 +133,14 @@ export async function prepareAcpDefaults(
     const model = options.find((option) => option.category === "model");
     const value = model ? mapped.values[model.id] : undefined;
     if (model && value !== undefined)
-      options = await applyAcpConfig(connection, sessionId, options, { [model.id]: value });
+      options = await applyAcpConfig(
+        connection,
+        sessionId,
+        options,
+        { [model.id]: value },
+        undefined,
+        signal,
+      );
   }
   const migration = legacy ? migrateAcpSettings(legacy, options) : undefined;
   const defaults =
@@ -124,6 +156,27 @@ export async function prepareAcpDefaults(
     // 用户本次明确选择的模型优先，仍按顺序应用原有模式和其他默认值。
     typeof override === "string" ? { ...defaults, [modelId]: override } : defaults,
     inspect ? invalidDefaults : undefined,
+    signal,
   );
   return { configOptions, defaults, migration, invalidDefaults };
+}
+
+/** 首发显式配置与初始化日志使用同一个已绑定原生会话。 */
+export async function applyAcpInitialConfig(
+  agent: AcpConnection,
+  task: LocalTask & { sessionId: string },
+  values: AcpConfigValues,
+  initialization?: AcpSessionInitialization,
+  signal?: AbortSignal,
+): Promise<void> {
+  const { sessionId } = task;
+  await applyAcpConfig(
+    agent,
+    sessionId,
+    agent.readSessionState(sessionId).configOptions,
+    values,
+    undefined,
+    signal,
+  );
+  await initialization?.complete(task, sessionId);
 }

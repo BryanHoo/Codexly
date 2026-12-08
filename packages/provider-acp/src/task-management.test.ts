@@ -51,10 +51,8 @@ it("本地归档、重命名和置顶不启动 agent，删除须先确认原生�
   await expect(management.deleteTask("task")).rejects.toThrow("运行");
   busy = false;
   native.mockRejectedValueOnce(new Error("断线"));
-  await expect(management.deleteTask("task")).rejects.toThrow("断线");
-  expect(task).not.toBeNull();
-  expect(clear).not.toHaveBeenCalled();
   await management.deleteTask("task");
   expect(task).toBeNull();
   expect(clear).toHaveBeenCalledWith("task");
+  expect(native).toHaveBeenCalledOnce();
 });

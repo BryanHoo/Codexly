@@ -188,6 +188,13 @@ fn reduce_task_notification(
             if remove_failed_turn(state, &turn_key) {
                 return None;
             }
+            if event_json
+                .pointer("/payload/turn/stopReason")
+                .and_then(serde_json::Value::as_str)
+                == Some("cancelled")
+            {
+                return None;
+            }
             match (
                 language,
                 event_json.pointer("/payload/turn/status")?.as_str()?,

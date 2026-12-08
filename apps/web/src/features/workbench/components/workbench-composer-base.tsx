@@ -1,3 +1,4 @@
+import { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import * as draft from "./workbench-composer-followup.js";
 import { useEffect, useImperativeHandle, useState } from "react";
 import { useAccess } from "../../access/access-context.js";
@@ -8,11 +9,7 @@ import { useComposerSettingsUpdate } from "./workbench-composer-settings.js";
 import { useComposerMenuDismissal } from "./workbench-composer-menus.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
-import {
-  interruptPromptTurn,
-  resolveComposerSubmitAction,
-  resolveIdempotencyAttempt,
-} from "../composer-state.js";
+import { interruptPromptTurn, resolveIdempotencyAttempt } from "../composer-state.js";
 import { isPromptSkillContentEmpty } from "./prompt-skill-editor.js";
 import { useWorkbenchBranchSwitch } from "../hooks/use-workbench-branch-switch.js";
 import { useComposerQueue } from "../hooks/use-composer-queue.js";
@@ -206,7 +203,9 @@ export function WorkbenchComposerBase({
       setMutationError(composerQueue.queueError);
     }
   }, [composerQueue.queueError, setMutationError]);
+  const promptStop = useAcpPromptStop(routeScope, acp?.stop, setMutationError);
   const submitPrompt = createComposerSubmission({
+    beginAcpStop: promptStop.begin,
     ...(acp ? { acp } : {}),
     activeUserMessageIds:
       runtime?.store === undefined
@@ -281,6 +280,7 @@ export function WorkbenchComposerBase({
     taskId,
   });
   const interruptTurn = async () => {
+    if (promptStop.pending) return promptStop.stop();
     const requestScope = routeScope;
     if (
       !canInterrupt ||
@@ -333,10 +333,8 @@ export function WorkbenchComposerBase({
     uploadAttempts,
     uploadedAttachments,
   });
-  const submitAction =
-    composerQueue.editingId === undefined
-      ? resolveComposerSubmitAction(state, hasComposerInput, followUpBehavior, canSteer)
-      : "queue";
+  const { editingId } = composerQueue;
+  const submitAction = draft.composerAction(editingId, session, hasComposerInput, followUpBehavior);
   const composerView = (
     <WorkbenchComposerView
       {...(acp ? { acp } : {})}
@@ -358,6 +356,7 @@ export function WorkbenchComposerBase({
       attachments={attachments}
       attachmentsDisabled={attachmentsDisabled}
       baseBranches={baseBranches}
+      acpStop={promptStop}
       canInterrupt={canInterrupt}
       canSteer={canSteer}
       canSubmit={canSubmit}
@@ -472,7 +471,7 @@ export function WorkbenchComposerBase({
       steerQueuedPrompt={(queuedPrompt) => {
         void composerQueue.sendQueuedPrompt(queuedPrompt).catch(setMutationError);
       }}
-      submitAction={submitAction}
+      submitAction={promptStop.pending ? "interrupt" : submitAction}
       switchingBranch={branchMutation.switchingBranch}
       taskId={taskId}
       turnControlsDisabled={turnControlsDisabled}

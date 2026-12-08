@@ -1,3 +1,4 @@
+import { resolveComposerSubmitAction } from "../composer-state.js";
 import type { ComposerDraft } from "../composer-draft-context.js";
 import { createElement } from "react";
 import { PromptOptimizationButton } from "@codexly/ui/core/prompt-optimization-button";
@@ -89,4 +90,15 @@ export function optimizeButton(
     },
     onError: session.setMutationError,
   });
+}
+
+export function composerAction(
+  editingId: string | undefined,
+  { state, canSteer }: Pick<ReturnType<typeof useComposerSession>, "state" | "canSteer">,
+  hasInput: boolean,
+  behavior: Parameters<typeof resolveComposerSubmitAction>[2],
+) {
+  return editingId === undefined
+    ? resolveComposerSubmitAction(state, hasInput, behavior, canSteer)
+    : "queue";
 }

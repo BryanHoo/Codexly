@@ -184,6 +184,10 @@ export class TaskActivityIndex {
         requests.clear();
         break;
       case "turn.completed":
+        if (event.payload.turn.stopReason === "cancelled") {
+          this.#updateActiveCount(projectId, previous?.snapshot);
+          return this.#records.delete(key);
+        }
         asyncPending = false;
         status = event.payload.turn.status === "completed" ? "completed" : "failed";
         requests.clear();

@@ -274,14 +274,28 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             Ok(result)
         }
         "task.remove" => {
-            if read(db, "managed_tasks", string(p, "id")?)?["status"] == "active" {
+            let transaction = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(db_error)?;
+            let id = string(p, "id")?;
+            let task = read(&transaction, "managed_tasks", id)?;
+            if task["status"] == "active" {
                 return Err(CatalogError::TaskRunning);
             }
-            Ok(json!(
-                db.execute("DELETE FROM managed_tasks WHERE id=?", [string(p, "id")?])
-                    .map_err(db_error)?
-                    > 0
-            ))
+            if p["hideNativeSession"] == true
+                && let Some(session_id) = task["sessionId"].as_str()
+            {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO acp_background_sessions(engine, session_id) VALUES (?, ?)",
+                    params![string(&task, "provider")?, session_id],
+                ).map_err(db_error)?;
+            }
+            let removed = transaction
+                .execute("DELETE FROM managed_tasks WHERE id=?", [id])
+                .map_err(db_error)?
+                > 0;
+            transaction.commit().map_err(db_error)?;
+            Ok(json!(removed))
         }
         "task.list" => list_tasks(db, p),
         "migration.done" => Ok(json!(
@@ -399,7 +413,7 @@ fn patch_task(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
         return Err(CatalogError::InvalidMessage);
     }
     assert_immutable_binding(&next, p)?;
-    if next["provider"] == "claude" && next["status"] == "active" && p["archived"] == true {
+    if next["status"] == "active" && p["archived"] == true {
         return Err(CatalogError::TaskRunning);
     }
     for key in [

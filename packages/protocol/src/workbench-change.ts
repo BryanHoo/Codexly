@@ -6,6 +6,13 @@ export const WorkbenchChangeSchema = Type.Union([
   Type.Object({ type: Type.Literal("workbench.ready") }, { additionalProperties: false }),
   Type.Object(
     {
+      type: Type.Literal("project-tasks.changed"),
+      projectId: Type.String({ minLength: 1 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
       type: Type.Literal("project-todos.changed"),
       projectId: Type.String({ minLength: 1 }),
     },

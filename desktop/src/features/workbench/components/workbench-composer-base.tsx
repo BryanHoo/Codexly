@@ -1,3 +1,4 @@
+import { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import { createNativeAttachmentDrop } from "../../../platform/tauri/attachment-drop.js";
 import { createComposerDraftActions, createComposerOptimizationButton } from "./workbench-composer-followup.js";
 import type { AgentTaskSettings } from "@/protocol/index.js";
@@ -219,7 +220,9 @@ export function WorkbenchComposerBase({
       setMutationError(composerQueue.queueError);
     }
   }, [composerQueue.queueError, setMutationError]);
+  const promptStop = useAcpPromptStop(routeScope, acp?.stop, setMutationError);
   const submitPrompt = createComposerSubmission({
+    beginAcpStop: promptStop.begin,
     ...(acp ? {acp} : {}),
     activeUserMessageIds:
       runtime?.store === undefined
@@ -325,6 +328,7 @@ export function WorkbenchComposerBase({
     taskId,
   });
   const interruptTurn = async () => {
+    if (promptStop.pending) return promptStop.stop();
     const requestScope = routeScope;
     if (
       !canInterrupt ||
@@ -355,7 +359,7 @@ export function WorkbenchComposerBase({
       }
     });
   };
-  const submitAction = resolveComposerSubmitAction(state, hasComposerInput, followUpBehavior, canSteer);
+  const submitAction = promptStop.pending ? "interrupt" : resolveComposerSubmitAction(state, hasComposerInput, followUpBehavior, canSteer);
   const nativeDrop = useMemo(() => createNativeAttachmentDrop(client, projectId), [client, projectId]);
   const composerView = (
     <WorkbenchComposerView
@@ -371,6 +375,8 @@ export function WorkbenchComposerBase({
       attachments={attachments}
       attachmentsDisabled={attachmentsDisabled}
       baseBranches={baseBranches}
+      pendingAcpStop={promptStop.pending}
+      stoppingAcpPrompt={promptStop.stopping}
       canInterrupt={canInterrupt}
       canSteer={canSteer}
       canSubmit={canSubmit}

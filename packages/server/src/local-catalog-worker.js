@@ -181,6 +181,8 @@ export function createLocalCatalogOperations(db) {
     "task.patch": ({ id, ...patch }) => {
       const current = readTask(id);
       if (!current) throw new Error("Task not found");
+      if (patch.archived === true && current.status === "active")
+        throw new Error("Cannot archive a running task");
       assertImmutableBinding(current, patch);
       if (patch.title !== undefined) {
         if (!patch.title.trim()) throw new Error("Task title is required");
@@ -205,9 +207,11 @@ export function createLocalCatalogOperations(db) {
       );
       return next;
     },
-    "task.remove": db.transaction(({ id }) => {
+    "task.remove": db.transaction(({ id, hideNativeSession }) => {
       const task = readTask(id);
       if (task?.status === "active") throw new Error("Cannot delete a running task");
+      if (hideNativeSession === true && task?.sessionId)
+        db.prepare(schema.acpMarkBackgroundSql).run(task.provider, task.sessionId);
       const removed = Boolean(db.prepare("DELETE FROM managed_tasks WHERE id=?").run(id).changes);
       if (removed)
         for (const table of ["task_settings", "task_queue", "async_questions"])

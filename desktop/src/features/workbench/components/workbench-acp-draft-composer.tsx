@@ -48,34 +48,42 @@ export function WorkbenchAcpDraftComposer(props: WorkbenchComposerProps) {
         trailingControls: draft.trailingControls,
         isBusy: draft.isBusy,
         queueClient,
-        submit: async (input, key) => {
+        stop: props.client.stopAcpSubmission?.bind(props.client, props.projectId),
+        submit: async (input, key, stop) => {
           const create = props.client.createAcpTask,
             send = props.client.startConfiguredAcpPrompt,
             read = props.client.getAcpTask;
           if (!create || !send || !read) throw new Error("ACP 新建任务端口不可用");
           // 回执到达即释放草稿的发送锁，快照只用于接管显示。
-          const result = await draft.submit(async (overrides) => {
-            // 创建任务和首发沿用本次发送的键，两个端口各自记录结果。
-            const task = await create.call(props.client, props.projectId, draft.engine, {
-              idempotencyKey: key,
-              ...(props.projectId !== "temporary" && props.projectPath
-                ? { workspacePath: props.projectPath }
-                : {}),
-            });
-            const turn = await send.call(
-              props.client,
-              props.projectId,
-              task.id,
-              input,
-              key,
-              undefined,
-              undefined,
-              undefined,
-              Object.keys(overrides).length ? overrides : undefined,
-            );
-            return { createdTask: task, turn };
+          const result = await draft.submit((overrides) => {
+            const operation = (async () => {
+              // 创建任务和首发沿用本次发送的键，两个端口各自记录结果。
+              const task = await create.call(props.client, props.projectId, draft.engine, {
+                idempotencyKey: key,
+                ...(props.projectId !== "temporary" && props.projectPath
+                  ? { workspacePath: props.projectPath }
+                  : {}),
+              });
+              // 目录落库后即可展示新聊天，原生会话稍后绑定到这个任务。
+              props.onTaskCreated?.(task);
+              stop?.signal.throwIfAborted();
+              const turn = await send.call(
+                props.client,
+                props.projectId,
+                task.id,
+                input,
+                key,
+                undefined,
+                undefined,
+                undefined,
+                Object.keys(overrides).length ? overrides : undefined,
+              );
+              return { createdTask: task, turn };
+            })();
+            return stop?.wait(operation) ?? operation;
           });
           const taskId = result.createdTask.id;
+          stop?.signal.throwIfAborted();
           const acpSnapshot = await readSubmittedAcpSnapshot(props.projectId, taskId, () =>
             read.call(props.client, props.projectId, taskId),
           );

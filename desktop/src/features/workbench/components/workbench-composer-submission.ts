@@ -1,4 +1,4 @@
-import { isSubmissionOutcomeUnknown } from "@codexly/frontend-core/prompt-delivery";
+import type { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import { beginTaskPrompt, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
 import type {
   AgentGlobalSettings,
@@ -12,7 +12,7 @@ import type {
 import type { RefObject } from "react";
 import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import { v4 as createUuid } from "uuid";
-import { NativeCommandError } from "../../../platform/tauri/native-client.js";
+import { findUnsupportedInputModality, toPromptSubmissionError } from "./workbench-composer-submission-errors.js";
 import type { PromptInputMessage } from "../../../shared/components/agent/prompt-input.js";
 import type { NativeMutationClient } from "../../projects/project-queries.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
@@ -65,6 +65,7 @@ type ComposerSubmissionOptions = Readonly<{
   workspacePath?: string | undefined;
   promptContent: PromptSkillContent;
   routeScope: string;
+  beginAcpStop?: ReturnType<typeof useAcpPromptStop>["begin"];
   saveQueuedSubmission: (input: AgentPromptInput) => Promise<boolean>;
   selectedModel: AgentModel | undefined;
   selectedReasoningEffort: string | undefined;
@@ -74,45 +75,6 @@ type ComposerSubmissionOptions = Readonly<{
   t: (key: string) => string;
   turnControlsDisabled: boolean;
 }>;
-export function toPromptSubmissionError(error: unknown, t: (key: string) => string): Error {
-  if (isSubmissionOutcomeUnknown(error)) return new Error(t("composer.submissionOutcomeUnknown"));
-  if (error instanceof NativeCommandError) {
-    const key = ({
-      CODEX_THREAD_BUSY: "composer.threadBusy",
-      GOAL_OBJECTIVE_REQUIRED: "composer.goalObjectiveRequired",
-      GOAL_OBJECTIVE_TOO_LONG: "composer.goalObjectiveTooLong",
-      GOAL_STRUCTURED_INPUT_UNSUPPORTED: "composer.goalStructuredInputUnsupported",
-    } as Readonly<Record<string, string>>)[error.code];
-    if (key !== undefined) return new NativeCommandError(error.code, t(key), error.rpcCode);
-  }
-  return error instanceof Error ? error : new Error(t("composer.operationFailed"));
-}
-type AttachmentModalityInput = Readonly<{
-  kind: string;
-  mediaType: string;
-  name: string;
-}>;
-
-export function findUnsupportedInputModality(
-  attachments: readonly AttachmentModalityInput[],
-  inputModalities: AgentModel["inputModalities"],
-): "audio" | "image" | undefined {
-  // 自定义 /models 目录允许省略输入能力，缺省表示未知，交由供应商校验。
-  // 只有明确声明的能力列表才用于拦截，避免发送前抛出异常且没有任何界面反馈。
-  if (inputModalities === undefined) return undefined;
-  for (const attachment of attachments) {
-    if (attachment.kind === "image" && !inputModalities.includes("image")) {
-      return "image";
-    }
-    const isAudio =
-      attachment.mediaType.startsWith("audio/") ||
-      /\.(?:m4a|mp3|ogg|wav|webm)$/iu.test(attachment.name);
-    if (isAudio && !inputModalities.includes("audio")) {
-      return "audio";
-    }
-  }
-  return undefined;
-}
 export function createComposerSubmission({
   acp,
   activeUserMessageIds,
@@ -140,6 +102,7 @@ export function createComposerSubmission({
   onSteerAccepted,
   projectId,
   workspacePath,
+  beginAcpStop,
   promptContent,
   routeScope,
   saveQueuedSubmission,
@@ -253,10 +216,21 @@ export function createComposerSubmission({
       if (visible) setMutationError(error);
       else if (!captureMode) notifyActionError(error);
     };
+    const acpKey = acp && action === "start" && !captureMode ? createUuid() : undefined;
+    const stop = acpKey === undefined ? undefined : beginAcpStop?.(acpKey);
+    const finishStopped = () => {
+      if (!stop?.signal.aborted) return false;
+      submission?.finish();
+      if (isCurrentScope(requestScope)) onSubmissionFailed?.();
+      if (clearedForStart) restoreComposerInput?.(
+        livePromptContent, message.files, isCurrentScope(requestScope),
+      );
+      return true;
+    };
     let input: AgentPromptInput;
     let messageAttachments: readonly AgentMessageAttachment[];
     try {
-      messageAttachments = await Promise.all(
+      const uploads = Promise.all(
         message.files.map((attachment) =>
           resolvePromptAttachment(attachment, async (browserAttachment) => {
             const uploaded = uploadedAttachments.current.get(browserAttachment.id);
@@ -294,6 +268,7 @@ export function createComposerSubmission({
           }),
         ),
       );
+      messageAttachments = await (stop?.wait(uploads) ?? uploads);
       input = {
         attachments: [...messageAttachments],
         skills: skills.map((skill) => ({ id: skill.id, name: skill.name })),
@@ -301,6 +276,11 @@ export function createComposerSubmission({
         type: "prompt",
       };
     } catch (error) {
+      stop?.finish();
+      if (finishStopped()) {
+        if (isCurrentScope(requestScope)) setIsSubmitting(false);
+        return false;
+      }
       const failure = error instanceof Error ? error : new Error(t("composer.attachmentUploadFailed"));
       if (action === "start") rejectPreview(failure);
       else if (isCurrentScope(requestScope)) setMutationError(failure);
@@ -411,7 +391,7 @@ export function createComposerSubmission({
     }
     const fingerprint = acp ? "" : JSON.stringify({ taskId: activeTaskId, input, options: turnOptions });
     // ACP 主动发送每次取新键，同一次发送的创建任务与首发共用该键。
-    const turnAttempt = acp ? { key: createUuid(), fingerprint } : submission
+    const turnAttempt = acp ? { key: acpKey ?? createUuid(), fingerprint } : submission
       ? submission.resolveAttempt((previous) => resolveIdempotencyAttempt(previous, fingerprint))
       : resolveIdempotencyAttempt(startTurnAttempt.current, fingerprint);
     if (!acp && !submission && isCurrentScope(requestScope)) startTurnAttempt.current = turnAttempt;
@@ -421,7 +401,7 @@ export function createComposerSubmission({
         : undefined;
     if (isCurrentScope(requestScope)) startTaskAttempt.current = taskAttempt;
     try {
-      const result: Awaited<ReturnType<NonNullable<WorkbenchComposerProps["acp"]>["submit"]>> | undefined = acp ? await acp.submit(input, turnAttempt.key) : turnOptions === undefined ? undefined : await startPromptTurn(client, {
+      const result: Awaited<ReturnType<NonNullable<WorkbenchComposerProps["acp"]>["submit"]>> | undefined = acp ? await (stop ? stop.wait(acp.submit(input, turnAttempt.key, stop)) : acp.submit(input, turnAttempt.key)) : turnOptions === undefined ? undefined : await startPromptTurn(client, {
         idempotencyKeys: {
           ...(taskAttempt === undefined ? {} : { startTask: taskAttempt.key }),
           startTurn: turnAttempt.key,
@@ -473,9 +453,11 @@ export function createComposerSubmission({
       }
       return true;
     } catch (error) {
+      if (finishStopped()) return false;
       rejectPreview(toPromptSubmissionError(error, t));
       return false;
     } finally {
+      stop?.finish();
       if (isCurrentScope(requestScope)) {
         setIsSubmitting(false);
       }

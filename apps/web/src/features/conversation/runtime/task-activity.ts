@@ -301,11 +301,12 @@ export function reduceTaskActivityEvent(
       break;
     case "turn.completed":
       // `failed` 与 `interrupted` 都是未完成终态，必须保留到用户进入 Task 或新 Turn 开始。
-      attention = isViewed
-        ? null
-        : event.payload.turn.status === "failed" || event.payload.turn.status === "interrupted"
-          ? "failed"
-          : "completed";
+      attention =
+        isViewed || event.payload.turn.stopReason === "cancelled"
+          ? null
+          : event.payload.turn.status === "failed" || event.payload.turn.status === "interrupted"
+            ? "failed"
+            : "completed";
       isRunning = false;
       pendingApprovalRequestIds = new Set();
       break;
