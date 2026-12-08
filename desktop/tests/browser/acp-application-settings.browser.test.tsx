@@ -85,22 +85,27 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
     if(platform==="Native") await page.viewport(960,844);
     const getAcpDefaults=vi.fn(async()=>defaults);
     vi.spyOn(nativeClient,"getAcpDefaults").mockImplementation(getAcpDefaults as never);
-    const onSave=vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
+    const firstSave = Promise.withResolvers<void>();
+    const onSave = vi.fn()
+      .mockImplementationOnce(() => firstSave.promise)
+      .mockResolvedValue(undefined);
     const client={getAcpDefaults} as unknown as SettingsClient;
     await using screen=await render(<QueryClientProvider client={new QueryClient()}><TooltipProvider><div style={{height:"100dvh"}}><Toaster/>
       <Page client={client} agentRuntime="acp" initialSection="git" apps={[]} error={null} isPending={false} models={[]}
         settings={preferences} onSave={onSave} onRetry={()=>undefined} onClose={()=>undefined}/>
     </div></TooltipProvider></QueryClientProvider>);
+    const search = page.getByRole("searchbox", { name: "搜索设置" });
+    await expect.element(search).toHaveFocus();
     const prompt = screen.getByRole("textbox", { name: "任务标题提示词", exact: true });
     await prompt.fill("新的标题指令");
-    const retry = page.getByRole("button",{name:"重试",exact:true});
-    // 先让防抖保存失败，再失焦，覆盖重复提交的时间窗口。
+    // 等待防抖请求开始，再完成焦点切换和失败回执，避免弹窗初次聚焦与通知争抢时序。
     await expect.poll(()=>onSave.mock.calls.length).toBe(1);
-    await expect(onSave.mock.results[0]?.value).rejects.toThrow("offline");
-    // 搜索框是弹窗恢复焦点的入口，失焦后应在此处收到保存失败通知。
-    const search = page.getByRole("searchbox", { name: "搜索设置" });
     search.element().focus();
     await expect.element(search).toHaveFocus();
+    firstSave.reject(new Error("offline"));
+    const retry = page
+      .getByRole("dialog", { name: "保存失败，请重试" })
+      .getByRole("button", { name: "重试", exact: true });
     await expect.element(retry).toBeVisible();
     expect(onSave).toHaveBeenCalledOnce();
     await retry.click();
