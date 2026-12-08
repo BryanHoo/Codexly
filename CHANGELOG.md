@@ -4,9 +4,22 @@
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-08
+
+### 新增
+
+- Web 和桌面端发送首条消息后会立即在侧栏显示新任务，并支持在智能体启动或连接期间点击停止。
+- 文件、图片与项目文件夹选择器显示最后修改日期和时间。
+
+### 改进
+
+- 首次安装或重新安装托管的 ACP 智能体时，自动查找当前稳定版，npm 分发包会显示下载进度。
+- 新添加的项目出现在侧栏项目列表顶部，已有项目保留原顺序。
+
 ### 修复
 
-- Web 和桌面端的文件、图片与项目文件夹选择器显示最后修改日期和时间。
+- 修复切换任务后侧栏标题或运行状态未更新，以及 ACP 设置保存失败后退回搜索框时看不到重试提示的问题。
+- 修复 Windows 桌面端从项目打开命令提示符时的工作目录，以及 Windows 上 Web 工作台保存文本文件后的修订标记。
 
 ## [0.60.4] - 2026-12-08
 
@@ -1312,7 +1325,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.60.4...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...HEAD
+[0.61.0]: https://github.com/BryanHoo/Codexly/compare/v0.60.4...v0.61.0
 [0.60.4]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...v0.60.4
 [0.60.3]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...v0.60.3
 [0.60.2]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...v0.60.2

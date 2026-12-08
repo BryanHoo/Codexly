@@ -6,7 +6,7 @@ This guide covers desktop, computer browsers, and mobile browsers. Files, Git op
 
 ## Projects and tasks
 
-Add a disk folder as a project, or create a temporary task without project context. Git tools require a repository at the project root; ordinary subdirectories do not borrow a parent repository.
+Add a disk folder as a project, or create a temporary task without project context. New projects appear at the top of the sidebar's project list. Git tools require a repository at the project root; ordinary subdirectories do not borrow a parent repository.
 
 Pin, archive, restore, or permanently delete tasks. Permanent deletion also removes the underlying agent session when the agent supports `session/delete`. Deleting the current task opens a new chat in the same pane and preserves other panes. Sidebar shortcuts help you move between projects and show unread completions, pending approvals, and running tasks. Use the task board to review work centrally. Search can find projects, tasks, messages, and files; history search coverage depends on the enabled ACP agents.
 
@@ -32,6 +32,8 @@ In a computer browser or desktop, drop files or images onto the center area of t
 
 Select an attachment in the composer to preview images, UTF-8 text, or PDFs before sending. If your browser or system cannot preview a file, use the available open or download action. You can keep editing the draft while an ACP session reconnects. Send when the connection is ready and the Send button is available.
 
+When you browse host files, images, or project folders in Codexly, the picker shows their last modified time in your device's local time zone.
+
 Use **Copy message** to copy a chat message with its attachments. Paste it into another task's composer and review the draft and attachments before sending.
 
 The composer grows with its content up to half the current viewport height. After entering nonempty text, select **Optimize prompt with AI** beside Send to rewrite it into the composer without sending. Choose a default agent, model, and optional instructions in **Settings → AI generation** (which also customizes Git commit and task title prompts); leave instructions empty to use the built-in rules. Optimization uses that configuration independently of the current conversation agent. Review the result before sending. Failure preserves your text, and late results cannot overwrite a draft edited during generation or another task's draft.
@@ -43,6 +45,8 @@ Save a title and instructions in **Settings → Saved prompts**, choosing global
 Check session context usage beneath the composer. Signed-in agents that support account quota (such as Codex, Claude, and CodeFree O) display a quota gauge icon next to Context. Switching to a custom API or API key hides the quota entry. Codexly hides the quota control for Antigravity.
 
 Follow streaming replies, turn generation status and live output rate, commands, tools, plans, and file changes. Respond to approvals and interactive questions above the composer, or queue follow-ups persistently (reorder, withdraw for editing, or cancel before execution). Live steering is disabled by default and only enabled when an adapter explicitly advertises a safe steering extension.
+
+The task appears in the sidebar as soon as you send its first message. Select the stop button beside the composer to cancel even while the agent is starting or connecting.
 
 Approvals, questionnaires, and authentication prompts appear above the composer. Switch between questions, select options or enter a custom answer, then submit the current form. Asynchronous questions may leave the task running; answering or closing one affects only that question. Questions from completed turns move into the expandable execution history.
 
