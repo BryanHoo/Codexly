@@ -1,4 +1,7 @@
+use std::fs::{self, DirEntry, FileType};
+use std::io;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use crate::domain::sidebar::{
     FilesystemRoot, HostFileEntry, HostFileListing, ProjectDirectoryEntry, ProjectDirectoryListing,
@@ -10,32 +13,16 @@ pub async fn list_project_directories(
     include_hidden: bool,
 ) -> Result<ProjectDirectoryListing, std::io::Error> {
     let requested = requested_path.map_or_else(|| default_path.to_path_buf(), PathBuf::from);
-    let path = tokio::fs::canonicalize(requested).await?;
-    let metadata = tokio::fs::metadata(&path).await?;
-    if !metadata.is_dir() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "path is not a directory",
-        ));
-    }
-
-    let mut reader = tokio::fs::read_dir(&path).await?;
-    let mut entries = Vec::new();
-    while let Some(entry) = reader.next_entry().await? {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Ok(file_type) = entry.file_type().await else {
-            // Windows 磁盘根目录可能包含无法读取属性的系统项，单项失败不能中断整个目录列表。
-            continue;
-        };
-        if (!include_hidden && name.starts_with('.')) || !file_type.is_dir() {
-            continue;
-        }
-        entries.push(ProjectDirectoryEntry {
-            name,
-            // 父目录已经规范化，直接拼接 DirEntry 路径可避免 Windows junction 再次解析失败。
-            path: entry.path().to_string_lossy().into_owned(),
-        });
-    }
+    let (path, mut entries) =
+        read_picker_entries(requested, include_hidden, |entry, name, kind| {
+            kind.is_dir().then(|| ProjectDirectoryEntry {
+                modified_at_ms: modified_at_ms(entry),
+                name,
+                // 父目录已经规范化，直接拼接 DirEntry 路径可避免 Windows junction 再次解析失败。
+                path: entry.path().to_string_lossy().into_owned(),
+            })
+        })
+        .await?;
     entries.sort_unstable_by(|left, right| {
         left.name
             .to_lowercase()
@@ -67,33 +54,22 @@ pub async fn list_host_files(
         ));
     }
     let requested = requested_path.map_or_else(|| default_path.to_path_buf(), PathBuf::from);
-    let path = tokio::fs::canonicalize(requested).await?;
-    if !tokio::fs::metadata(&path).await?.is_dir() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "path is not a directory",
-        ));
-    }
-    let mut reader = tokio::fs::read_dir(&path).await?;
-    let mut entries = Vec::new();
-    while let Some(entry) = reader.next_entry().await? {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let Ok(file_type) = entry.file_type().await else {
-            continue;
-        };
-        if file_type.is_symlink() || (!include_hidden && name.starts_with('.')) {
-            continue;
-        }
-        let is_directory = file_type.is_dir();
-        if !is_directory && (kind == "image") != is_image_path(&entry.path()) {
-            continue;
-        }
-        entries.push(HostFileEntry {
-            name,
-            path: entry.path().to_string_lossy().into_owned(),
-            kind: if is_directory { "directory" } else { "file" },
-        });
-    }
+    let images_only = kind == "image";
+    let (path, mut entries) =
+        read_picker_entries(requested, include_hidden, move |entry, name, file_type| {
+            let path = entry.path();
+            let is_directory = file_type.is_dir();
+            if file_type.is_symlink() || (!is_directory && images_only != is_image_path(&path)) {
+                return None;
+            }
+            Some(HostFileEntry {
+                modified_at_ms: modified_at_ms(entry),
+                name,
+                path: path.to_string_lossy().into_owned(),
+                kind: if is_directory { "directory" } else { "file" },
+            })
+        })
+        .await?;
     entries.sort_unstable_by(|left, right| {
         left.kind
             .cmp(right.kind)
@@ -108,6 +84,53 @@ pub async fn list_host_files(
         path: path.to_string_lossy().into_owned(),
         roots: filesystem_roots(),
     })
+}
+
+async fn read_picker_entries<T: Send + 'static>(
+    requested: PathBuf,
+    include_hidden: bool,
+    map_entry: impl Fn(&DirEntry, String, FileType) -> Option<T> + Send + 'static,
+) -> io::Result<(PathBuf, Vec<T>)> {
+    // 一次调度完成枚举和属性读取，避免大目录逐条切换到阻塞线程。
+    tokio::task::spawn_blocking(move || {
+        let path = fs::canonicalize(requested)?;
+        if !fs::metadata(&path)?.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "path is not a directory",
+            ));
+        }
+        let mut entries = Vec::new();
+        for entry in fs::read_dir(&path)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !include_hidden && name.starts_with('.') {
+                continue;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                // Windows 磁盘根目录可能包含无法读取属性的系统项。
+                continue;
+            };
+            entries.extend(map_entry(&entry, name, file_type));
+        }
+        Ok((path, entries))
+    })
+    .await
+    .map_err(io::Error::other)?
+}
+
+fn modified_at_ms(entry: &DirEntry) -> Option<i64> {
+    // DirEntry 元数据不跟随符号链接。单项时间不可用时保留条目。
+    let metadata = entry.metadata().ok()?;
+    if metadata.is_symlink() {
+        return None;
+    }
+    match metadata.modified().ok()?.duration_since(UNIX_EPOCH) {
+        Ok(duration) => i64::try_from(duration.as_millis()).ok(),
+        Err(error) => i64::try_from(error.duration().as_millis())
+            .ok()
+            .map(|ms| -ms),
+    }
 }
 
 fn is_image_path(path: &Path) -> bool {
@@ -146,7 +169,7 @@ fn filesystem_roots() -> Vec<FilesystemRoot> {
 mod tests {
     use std::{fs, time::SystemTime};
 
-    use super::list_project_directories;
+    use super::{list_host_files, list_project_directories};
 
     #[tokio::test]
     async fn directory_listing_should_filter_hidden_and_non_directories() {
@@ -184,5 +207,48 @@ mod tests {
         assert!(!listing.roots.is_empty());
 
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn picker_listings_serialize_modification_times() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("project")).unwrap();
+        fs::write(root.path().join("notes.txt"), b"").unwrap();
+        fs::write(root.path().join("screen.png"), b"").unwrap();
+
+        let project = list_project_directories(root.path(), None, false)
+            .await
+            .unwrap();
+        let files = list_host_files(root.path(), None, "file", false)
+            .await
+            .unwrap();
+        let images = list_host_files(root.path(), None, "image", false)
+            .await
+            .unwrap();
+        for (listing, names) in [
+            (serde_json::to_value(project).unwrap(), &["project"][..]),
+            (
+                serde_json::to_value(files).unwrap(),
+                &["project", "notes.txt"][..],
+            ),
+            (
+                serde_json::to_value(images).unwrap(),
+                &["project", "screen.png"][..],
+            ),
+        ] {
+            let entries = listing["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), names.len());
+            for (entry, name) in entries.iter().zip(names) {
+                let expected = fs::metadata(root.path().join(name))
+                    .unwrap()
+                    .modified()
+                    .unwrap()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .unwrap()
+                    .as_millis();
+                assert_eq!(entry["name"].as_str(), Some(*name));
+                assert_eq!(entry["modifiedAtMs"].as_u64(), Some(expected as u64));
+            }
+        }
     }
 }

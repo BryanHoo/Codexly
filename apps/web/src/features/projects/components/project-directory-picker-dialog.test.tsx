@@ -73,7 +73,13 @@ describe("ProjectDirectoryPickerDialog", () => {
     const states: readonly ProjectDirectoryState[] = [
       {
         data: {
-          entries: [{ name: "src", path: "/workspace/Codexly/packages/src" }],
+          entries: [
+            {
+              modifiedAtMs: Date.parse("2025-01-02T03:04:00Z"),
+              name: "src",
+              path: "/workspace/Codexly/packages/src",
+            },
+          ],
           parentPath: "/workspace/Codexly",
           path: "/workspace/Codexly/packages",
           roots: [],
@@ -111,6 +117,7 @@ describe("ProjectDirectoryPickerDialog", () => {
     expect(markup).toContain('role="tree"');
     expect(markup).toContain("packages");
     expect(markup).toContain("src");
+    expect(markup).toContain('dateTime="2025-01-02T03:04:00.000Z"');
     expect(markup).toContain('aria-label="选择 packages"');
     expect(markup).toContain('data-state="checked"');
     expect(markup).toContain("无法读取此文件夹");

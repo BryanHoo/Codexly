@@ -5,7 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import type { ProjectDirectoryListing } from "@codexly/protocol";
 
-import { classifyFilesystemEntries } from "./filesystem-entry-type.js";
+import { classifyFilesystemEntries, withFilesystemModifiedTime } from "./filesystem-entry-type.js";
 import { listFilesystemRoots } from "./filesystem-roots.js";
 
 export type ProjectDirectoryBrowserErrorReason = "directory-unavailable" | "invalid-directory";
@@ -139,11 +139,13 @@ export async function readProjectDirectory(
       path,
       children.filter((child) => options.includeHidden === true || !child.name.startsWith(".")),
     );
-    entries = classifiedChildren
-      .filter(({ type }) => type === "directory")
-      .map(({ entry }) => entry)
-      .sort(compareDirectories)
-      .map((child) => ({ name: child.name, path: join(path, child.name) }));
+    entries = await withFilesystemModifiedTime(
+      classifiedChildren
+        .filter(({ type }) => type === "directory")
+        .map(({ entry }) => entry)
+        .sort(compareDirectories)
+        .map((child) => ({ name: child.name, path: join(path, child.name) })),
+    );
   } catch (error) {
     throw toDirectoryError(error);
   }

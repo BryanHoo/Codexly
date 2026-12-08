@@ -68,6 +68,7 @@ function ProjectDirectoryNodes({
     return (
       <FileTreeFolder
         key={entry.path}
+        modifiedAtMs={entry.modifiedAtMs}
         name={entry.name}
         path={entry.path}
         selectionControl={

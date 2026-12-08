@@ -1,6 +1,9 @@
 import type { AgentRuntimeProvider } from "@codexly/core";
 import type { Project } from "@codexly/protocol";
 import { Buffer } from "node:buffer";
+import { mkdtemp, mkdir, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { createCodexlyServer } from "./app.js";
@@ -17,6 +20,34 @@ import {
 } from "./app-all.test-support.js";
 
 describe("server project management", () => {
+  it("returns filesystem modification times for project, file and image pickers", async () => {
+    const root = await mkdtemp(join(tmpdir(), "codexly-picker-"));
+    closeCallbacks.push(() => rm(root, { recursive: true, force: true }));
+    const directory = join(root, "project");
+    const file = join(root, "notes.txt");
+    const image = join(root, "screen.png");
+    await Promise.all([mkdir(directory), writeFile(file, ""), writeFile(image, "")]);
+    const modifiedAt = new Date("2025-01-02T03:04:00Z");
+    await Promise.all([directory, file, image].map((path) => utimes(path, modifiedAt, modifiedAt)));
+
+    const { provider } = createProvider();
+    const app = await createCodexlyServer(createServerOptions(provider));
+    closeCallbacks.push(() => app.close());
+    for (const [url, names] of [
+      ["/v1/project-directories", ["project"]],
+      ["/v1/host-files?kind=file", ["project", "notes.txt"]],
+      ["/v1/host-files?kind=image", ["project", "screen.png"]],
+    ] as const) {
+      const query = new URL(url, "http://localhost");
+      query.searchParams.set("path", root);
+      const response = await app.inject({ method: "GET", url: query.pathname + query.search });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        entries: names.map((name) => ({ name, modifiedAtMs: modifiedAt.getTime() })),
+      });
+    }
+  });
+
   it("browses host directories and adds the explicitly selected project", async () => {
     const { provider } = createProvider();
     const selectedPath = "/Users/bryan/Develop/Codexly";

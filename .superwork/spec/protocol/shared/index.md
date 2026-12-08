@@ -77,6 +77,11 @@
 - 创建响应直接更新父目录缓存，等待 Headless Tree 子项刷新完成后再展开目录；不能在 loading 期间调用 expand，因为会被忽略。保留其他目录展开状态，不轮询或重载整树。
 - 回归入口：`packages/server/src/project-file-creation.test.ts`、`app-file-creation.test.ts`，Rust `workspace::file_creation`，桌面 `project-file-creation.browser.test.tsx`，Web `tests/e2e/app-shell-file-creation.spec.ts`。覆盖独占创建、越界、中文名、根/子目录菜单、提交互斥、错误恢复，以及三浏览器与真实触屏。
 
+## 选择器条目的修改时间
+
+- Web 和桌面的文件、图片及项目文件夹列表通过可选字段 `modifiedAtMs` 传递宿主文件系统的最后修改时间，单位为 Unix 毫秒。属性无法读取时保留条目并省略字段。
+- 两端的共享文件树按查看设备的本地时区显示 `YYYY-MM-DD HH:mm`，月、日、小时和分钟补齐为两位，时间列右对齐。回归覆盖 [HTTP 响应](../../../../packages/server/src/app-projects.test.ts)、[原生序列化](../../../../desktop/src-tauri/src/infrastructure/filesystem.rs) 和 [桌面浏览器渲染](../../../../desktop/src/features/workbench/components/host-attachment-picker-dialog.browser.test.tsx)。
+
 ## 已移除的统计契约
 
 - 设置不再提供用量统计；HTTP `/v1/usage`、原生 `get_token_usage` 和目录 `usage.*` 操作均已移除，两种引擎不再采集统计。旧数据库统计表不主动清理，避免破坏已有用户数据。

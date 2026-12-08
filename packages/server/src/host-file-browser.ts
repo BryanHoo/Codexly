@@ -6,7 +6,7 @@ import type { Readable } from "node:stream";
 
 import type { AgentAttachmentMediaType, HostFileKind, HostFileListing } from "@codexly/protocol";
 
-import { classifyFilesystemEntries } from "./filesystem-entry-type.js";
+import { classifyFilesystemEntries, withFilesystemModifiedTime } from "./filesystem-entry-type.js";
 import { listFilesystemRoots } from "./filesystem-roots.js";
 
 const IMAGE_MEDIA_TYPES = new Map<string, AgentAttachmentMediaType>([
@@ -141,6 +141,7 @@ export async function readHostFileDirectory(
         return [];
       })
       .sort(compareEntries);
+    entries = await withFilesystemModifiedTime(entries);
   } catch (error) {
     throw toHostFileError(error);
   }

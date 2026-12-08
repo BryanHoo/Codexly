@@ -66,13 +66,21 @@ function HostFileNodes({
     .filter((entry) => isVisibleHostEntry(entry, kind))
     .map((entry) => {
       if (entry.type === "file") {
-        return <FileTreeFile key={entry.path} name={entry.name} path={entry.path} />;
+        return (
+          <FileTreeFile
+            key={entry.path}
+            modifiedAtMs={entry.modifiedAtMs}
+            name={entry.name}
+            path={entry.path}
+          />
+        );
       }
       const state = directoryStates.get(entry.path);
       const isExpanded = expandedPaths.has(entry.path);
       return (
         <FileTreeFolder
           key={entry.path}
+          modifiedAtMs={entry.modifiedAtMs}
           name={entry.name}
           path={entry.path}
           trailing={

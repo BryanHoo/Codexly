@@ -44,6 +44,8 @@ pub struct FilesystemRoot {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ProjectDirectoryEntry {
+    #[serde(rename = "modifiedAtMs", skip_serializing_if = "Option::is_none")]
+    pub modified_at_ms: Option<i64>,
     pub name: String,
     pub path: String,
 }
@@ -59,6 +61,8 @@ pub struct ProjectDirectoryListing {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct HostFileEntry {
+    #[serde(rename = "modifiedAtMs", skip_serializing_if = "Option::is_none")]
+    pub modified_at_ms: Option<i64>,
     pub name: String,
     pub path: String,
     #[serde(rename = "type")]

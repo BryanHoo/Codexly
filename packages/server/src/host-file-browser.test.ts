@@ -43,7 +43,7 @@ describe("host file browser", () => {
 
     await expect(
       readHostFileDirectory("image", undefined, { filesystemRoots, homePath }),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       entries: [
         { name: "Alpha", path: join(homePath, "Alpha"), type: "directory" },
         { name: "zeta", path: join(homePath, "zeta"), type: "directory" },

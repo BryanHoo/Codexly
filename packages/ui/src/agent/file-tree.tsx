@@ -99,8 +99,32 @@ export function FileTreeName({ className = "", ...props }: FileTreeNameProps) {
   return <span className={`min-w-0 flex-1 truncate ${className}`} {...props} />;
 }
 
+function formatTwoDigits(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function FileTreeModifiedTime({ timestamp }: { timestamp: number }) {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return null;
+  // 用本地时间的固定宽度字段，让不同日期的数字和分隔符纵向对齐。
+  const year = String(date.getFullYear()).padStart(4, "0");
+  const month = formatTwoDigits(date.getMonth() + 1);
+  const day = formatTwoDigits(date.getDate());
+  const hour = formatTwoDigits(date.getHours());
+  const minute = formatTwoDigits(date.getMinutes());
+  return (
+    <time
+      className="max-w-[50%] shrink-0 text-right text-caption text-muted-foreground tabular-nums"
+      dateTime={date.toISOString()}
+    >
+      {`${year}-${month}-${day} ${hour}:${minute}`}
+    </time>
+  );
+}
+
 export type FileTreeFolderProps = HTMLAttributes<HTMLDivElement> &
   Readonly<{
+    modifiedAtMs?: number | undefined;
     name: string;
     path: string;
     selectionControl?: ReactNode;
@@ -110,6 +134,7 @@ export type FileTreeFolderProps = HTMLAttributes<HTMLDivElement> &
 export function FileTreeFolder({
   children,
   className = "",
+  modifiedAtMs,
   name,
   path,
   selectionControl,
@@ -194,6 +219,7 @@ export function FileTreeFolder({
           </TooltipLabel>
         </Button>
         {trailing}
+        {modifiedAtMs === undefined ? null : <FileTreeModifiedTime timestamp={modifiedAtMs} />}
       </div>
       <CollapsibleContent className="ml-3 border-l border-separator pl-1" role="group">
         {children}
@@ -205,6 +231,7 @@ export function FileTreeFolder({
 export type FileTreeFileProps = HTMLAttributes<HTMLDivElement> &
   Readonly<{
     icon?: ReactNode;
+    modifiedAtMs?: number | undefined;
     name: string;
     path: string;
     trailing?: ReactNode;
@@ -214,6 +241,7 @@ export function FileTreeFile({
   children,
   className = "",
   icon,
+  modifiedAtMs,
   name,
   path,
   trailing,
@@ -255,6 +283,7 @@ export function FileTreeFile({
         </>
       )}
       {trailing}
+      {modifiedAtMs === undefined ? null : <FileTreeModifiedTime timestamp={modifiedAtMs} />}
     </div>
   );
 }

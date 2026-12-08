@@ -1,6 +1,7 @@
 import type { Dirent } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import pLimit from "p-limit";
 
 export type FilesystemEntryType = "directory" | "file" | "other" | "symbolic-link";
 
@@ -44,5 +45,23 @@ export async function classifyFilesystemEntries(
       entry,
       type: await classifyFilesystemEntry(join(directoryPath, entry.name), entry),
     })),
+  );
+}
+
+const limitPickerMetadataReads = pLimit(8);
+
+export function withFilesystemModifiedTime<Entry extends { path: string }>(
+  entries: readonly Entry[],
+): Promise<(Entry & { modifiedAtMs?: number })[]> {
+  // 只读取已通过筛选的条目。条目被删除、替换成链接或无法读取属性时，仍可返回原列表。
+  return Promise.all(
+    entries.map((entry) =>
+      limitPickerMetadataReads(async () => {
+        const metadata = await lstat(entry.path).catch(() => undefined);
+        return metadata === undefined || metadata.isSymbolicLink()
+          ? entry
+          : { ...entry, modifiedAtMs: Math.trunc(metadata.mtimeMs) };
+      }),
+    ),
   );
 }

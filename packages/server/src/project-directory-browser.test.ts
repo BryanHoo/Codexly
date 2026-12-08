@@ -69,7 +69,9 @@ describe("project directory browser", () => {
       symlink(outsidePath, join(homePath, "linked-directory"), "junction"),
     ]);
 
-    await expect(readProjectDirectory(undefined, { filesystemRoots, homePath })).resolves.toEqual({
+    await expect(
+      readProjectDirectory(undefined, { filesystemRoots, homePath }),
+    ).resolves.toMatchObject({
       entries: [
         { name: "Alpha", path: join(homePath, "Alpha") },
         { name: "zeta", path: join(homePath, "zeta") },
@@ -80,7 +82,7 @@ describe("project directory browser", () => {
     });
     await expect(
       readProjectDirectory(undefined, { filesystemRoots, homePath, includeHidden: true }),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       entries: [
         { name: ".hidden", path: join(homePath, ".hidden") },
         { name: "Alpha", path: join(homePath, "Alpha") },

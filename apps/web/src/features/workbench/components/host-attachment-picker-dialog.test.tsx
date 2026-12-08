@@ -46,7 +46,12 @@ describe("HostAttachmentPickerDialog", () => {
       {
         data: {
           entries: [
-            { name: "nested.png", path: "/Users/bryan/Pictures/design/nested.png", type: "file" },
+            {
+              modifiedAtMs: Date.parse("2025-01-02T03:04:00Z"),
+              name: "nested.png",
+              path: "/Users/bryan/Pictures/design/nested.png",
+              type: "file",
+            },
           ],
           parentPath: "/Users/bryan/Pictures",
           path: "/Users/bryan/Pictures/design",
@@ -68,7 +73,12 @@ describe("HostAttachmentPickerDialog", () => {
         expandedPaths={new Set(["/Users/bryan/Pictures/design", "/Users/bryan/Pictures/private"])}
         listing={{
           entries: [
-            { name: "design", path: "/Users/bryan/Pictures/design", type: "directory" },
+            {
+              modifiedAtMs: Date.parse("2025-01-01T03:04:00Z"),
+              name: "design",
+              path: "/Users/bryan/Pictures/design",
+              type: "directory",
+            },
             { name: "private", path: "/Users/bryan/Pictures/private", type: "directory" },
             { name: "screen.png", path: "/Users/bryan/Pictures/screen.png", type: "file" },
           ],
@@ -86,6 +96,9 @@ describe("HostAttachmentPickerDialog", () => {
     expect(markup).toContain('role="tree"');
     expect(markup).toContain("screen.png");
     expect(markup).toContain("nested.png");
+    expect(markup).toContain('dateTime="2025-01-01T03:04:00.000Z"');
+    expect(markup).toContain('dateTime="2025-01-02T03:04:00.000Z"');
+    expect(markup.match(/<time\b/gu)).toHaveLength(2);
     expect(markup).toContain("无法读取此文件夹");
     expect(markup).toContain("重试");
   });

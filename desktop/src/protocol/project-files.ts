@@ -99,6 +99,7 @@ export type ProjectDirectoryQuery = Readonly<Static<typeof ProjectDirectoryQuery
 
 export const ProjectDirectoryEntrySchema = Type.Object(
   {
+    modifiedAtMs: Type.Optional(Type.Integer()),
     name: Type.String({ minLength: 1 }),
     path: ProjectDirectoryPathSchema,
   },
@@ -146,6 +147,7 @@ export type HostFileQuery = Readonly<Static<typeof HostFileQuerySchema>>;
 
 export const HostFileEntrySchema = Type.Object(
   {
+    modifiedAtMs: Type.Optional(Type.Integer()),
     name: Type.String({ minLength: 1 }),
     path: ProjectDirectoryPathSchema,
     type: Type.Union([Type.Literal("directory"), Type.Literal("file")]),
