@@ -695,6 +695,7 @@ dependencies = [
  "atomicwrites",
  "base64 0.23.1",
  "desktop-pet-platform",
+ "dunce",
  "filedescriptor",
  "futures-util",
  "ignore",

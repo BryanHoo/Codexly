@@ -76,6 +76,18 @@ fn command_prompt_for_a_file_should_use_its_parent_directory() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("README.md");
     std::fs::write(&file, "test").unwrap();
-    let command = platform_command("command-prompt", &file).unwrap();
-    assert_eq!(command.as_std().get_current_dir(), Some(directory.path()));
+    let canonical = file.canonicalize().unwrap();
+    let command = platform_command("command-prompt", &canonical).unwrap();
+    let working_directory = command.as_std().get_current_dir().unwrap();
+    // 普通盘符路径可被 CMD 接受，且仍指向文件的真实父目录。
+    assert!(
+        !working_directory
+            .as_os_str()
+            .as_encoded_bytes()
+            .starts_with(br"\\?\")
+    );
+    assert_eq!(
+        working_directory.canonicalize().unwrap(),
+        canonical.parent().unwrap()
+    );
 }

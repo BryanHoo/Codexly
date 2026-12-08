@@ -172,10 +172,16 @@ export async function saveProjectTextFile(
       const temporary = join(dirname(target), `.codexly-edit-${randomUUID()}.tmp`);
       const handle = await open(temporary, "wx", 0o600);
       try {
-        await handle.writeFile(bytes);
-        await handle.chmod(original.mode & 0o777);
-        await handle.sync();
-        const submitted = await handle.stat({ bigint: true });
+        let submitted: BigIntStats;
+        try {
+          await handle.writeFile(bytes);
+          await handle.chmod(original.mode & 0o777);
+          await handle.sync();
+          submitted = await handle.stat({ bigint: true });
+        } finally {
+          // Windows 关闭写入句柄时仍可能更新 ctime，须在生成保存回执之前关闭。
+          await handle.close();
+        }
         await resolveTarget(root, input.path);
         const latest = await snapshot(target);
         if (
@@ -186,22 +192,21 @@ export async function saveProjectTextFile(
           throw conflict();
         // 同目录原子替换，不先截断原文件；失败时原内容仍然可用。
         await rename(temporary, target);
-        // 回执仅绑定本次写入：重命名后检查句柄与目标身份，迟到的外部替换不得标为已缓存。
-        const written = await handle.stat({ bigint: true }).catch(() => null);
+        // 目标仍须与本次提交的文件身份和写入时间一致，外部改写或替换时省略修订标记。
         // 原子保存已经成功，附加缓存信息失败不能把成功写入误报为保存失败。
         const current = await lstat(target, { bigint: true }).catch(() => null);
         return {
           version: versionOf(bytes),
-          ...(written !== null &&
-          current !== null &&
-          written.size === submitted.size &&
-          written.mtimeNs === submitted.mtimeNs &&
-          revisionOf(written) === revisionOf(current)
-            ? { revision: revisionOf(written) }
+          ...(current?.isFile() &&
+          current.dev === submitted.dev &&
+          current.ino === submitted.ino &&
+          current.birthtimeNs === submitted.birthtimeNs &&
+          current.size === submitted.size &&
+          current.mtimeNs === submitted.mtimeNs
+            ? { revision: revisionOf(current) }
             : {}),
         };
       } finally {
-        await handle.close();
         await unlink(temporary).catch((error: unknown) => {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         });

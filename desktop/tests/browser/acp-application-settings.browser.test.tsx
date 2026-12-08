@@ -91,12 +91,14 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
       <Page client={client} agentRuntime="acp" initialSection="git" apps={[]} error={null} isPending={false} models={[]}
         settings={preferences} onSave={onSave} onRetry={()=>undefined} onClose={()=>undefined}/>
     </div></TooltipProvider></QueryClientProvider>);
-    await screen.getByRole("textbox",{name:"任务标题提示词",exact:true}).fill("新的标题指令");
+    const prompt = screen.getByRole("textbox", { name: "任务标题提示词", exact: true });
+    await prompt.fill("新的标题指令");
     const retry = page.getByRole("button",{name:"重试",exact:true});
     // 先让防抖保存失败，再失焦，覆盖重复提交的时间窗口。
     await expect.poll(()=>onSave.mock.calls.length).toBe(1);
     await expect(onSave.mock.results[0]?.value).rejects.toThrow("offline");
-    await screen.getByRole("heading",{name:"辅助生成",exact:true}).click();
+    // 显式触发失焦，避免 WebKit 点击不可聚焦元素时的焦点事件差异。
+    prompt.element().blur();
     await expect.element(retry).toBeVisible();
     expect(onSave).toHaveBeenCalledOnce();
     await retry.click();
