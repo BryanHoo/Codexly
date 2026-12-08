@@ -104,6 +104,7 @@ for (const width of [390, 1280])
     await screen.getByRole("button", { name: "安装 Google Antigravity", exact: true }).click();
     await expect.element(screen.getByRole("progressbar", { name: "正在下载安装包" }))
       .toHaveAttribute("aria-valuenow", "50");
+    await expect.element(screen.getByText("50%", { exact: true })).toBeVisible();
     installation.resolve();
     await expect
       .element(screen.getByRole("button", { name: "Google Antigravity", exact: true }))
@@ -248,11 +249,15 @@ it("已安装 Agent 显示更新进度，确认后才从目录移除", async () 
   await update.click();
   await expect.element(screen.getByText("正在检查更新", { exact: true })).toBeVisible();
   updateProgress = { stage: "installing" };
-  await expect.element(screen.getByRole("progressbar", { name: "正在下载并安装依赖" }))
-    .not.toHaveAttribute("aria-valuenow");
+  await expect.element(screen.getByText("正在下载并安装依赖", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("progressbar")).not.toBeInTheDocument();
+  updateProgress = { stage: "downloading", received: 4096 };
+  await expect.element(screen.getByText("4 KiB", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("progressbar")).not.toBeInTheDocument();
   updateProgress = { stage: "downloading", received: 25, total: 100 };
   await expect.element(screen.getByRole("progressbar", { name: "正在下载安装包" }))
     .toHaveAttribute("aria-valuenow", "25");
+  await expect.element(screen.getByText("25%", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "移除 Agent" })).toBeDisabled();
   pendingUpdate.resolve(updated);
   await expect.element(screen.getByText("v1.2.4", { exact: true })).toBeVisible();

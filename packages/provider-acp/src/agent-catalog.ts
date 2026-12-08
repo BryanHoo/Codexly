@@ -330,7 +330,10 @@ export class AcpAgentCatalog {
                 return command === record.command ? undefined : { ...record, command };
               }
               release = update;
-            } else if (record) return;
+            } else {
+              if (record) return;
+              release = await agents.resolveAgentRelease(entry, this.#controller.signal);
+            }
             await this.#checkRuntimeParent(engine);
             // 每次安装使用新目录；更新失败或记录尚未发布时，旧路径仍然可用。
             const revision = `revision-${randomUUID()}`;

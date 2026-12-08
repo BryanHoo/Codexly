@@ -5,7 +5,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { chmod, mkdir, readFile, realpath, rm, stat } from "node:fs/promises";
+import { chmod, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, relative, isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 import { AcpAgentInstallError, selectRegistryOrder } from "@codexly/core";
@@ -16,6 +16,7 @@ import {
   type AcpAgentInstallationStage,
 } from "@codexly/protocol";
 import { extractAgentZip } from "./agent-zip.js";
+import { npmDownloadObserver, reportNpmDownload } from "./npm-download-progress.js";
 const execute = promisify(execFile);
 const INSTALL_TIMEOUT_MS = 300_000;
 const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
@@ -109,6 +110,7 @@ export async function installRegistryAgent(
         signal,
         `/${name.replace("/", "%2f")}/${version}`,
       );
+      const observer = join(destination, "npm-download-progress.cjs");
       for (const [index, registry] of registries.entries()) {
         signal?.throwIfAborted();
         const remaining = Math.ceil(deadline - performance.now());
@@ -117,9 +119,14 @@ export async function installRegistryAgent(
         const attemptsLeft = registries.length - index;
         const timeout = Math.max(1, Math.floor(remaining / attemptsLeft));
         try {
-          await run(
+          if (report) {
+            report({ stage: "installing" });
+            await writeFile(observer, npmDownloadObserver, { flag: "wx", mode: 0o600 });
+          }
+          const running = run(
             node,
             [
+              ...(report ? ["--require", observer] : []),
               cli,
               "install",
               `--registry=${registry}`,
@@ -138,6 +145,8 @@ export async function installRegistryAgent(
             // 到点直接结束 npm，避免进程继续处理或忽略 SIGTERM，耗掉下一次尝试的预算。
             "SIGKILL",
           );
+          if (report && running.child.stdout) reportNpmDownload(running.child.stdout, report);
+          await running;
           break;
         } catch (error) {
           signal?.throwIfAborted();
@@ -166,6 +175,7 @@ export async function installRegistryAgent(
         }
       }
       phase = "读取已安装的 npm 包信息失败";
+      if (report) await rm(observer, { force: true });
       const manifest = JSON.parse(
         await readFile(join(destination, "node_modules", name, "package.json"), "utf8"),
       ) as { bin?: string | Record<string, string> };

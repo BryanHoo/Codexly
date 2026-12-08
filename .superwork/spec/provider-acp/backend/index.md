@@ -6,6 +6,8 @@ Web CLI 通过 [运行时装配入口](../../../../src/cli-acp-runtime.ts) 使�
 
 - [ ] Web 与桌面共用 ACP v1 会话、历史、队列和 Agent 配置逻辑。可选能力以握手结果为准，提交结果未知时保留原提交记录。参见 [ACP 存储与恢复约束](../../core/shared/index.md#acp-生产存储与恢复)。
 - [ ] 改动共享接口时核对 Web CLI 和桌面宿主。改动宿主请求或响应时同步核对 Rust 客户端的参数校验、请求身份和错误语义。
+- [ ] 首次托管安装和卸载后重装在安装时解析稳定版。Codex、Claude 和 OpenCode 读取 ACP 官方目录，CodeFree O 读取 npm `latest`，Antigravity 读取 Google 的平台发布清单。版本查询失败时返回安装错误，用户可重试。回归入口为 `agent-catalog.test.ts`。
+- [ ] 托管 npm 安装和更新提供当前下载包的实际字节进度。Web 与桌面在已知响应总大小时显示百分比，未知时显示已下载字节数，其他阶段显示状态文字。回归入口为 `agent-installer.test.ts` 和 `acp-catalog.browser.test.tsx`。
 - [ ] CodeFree O 手动更新以官方 npm 发布版本为准。本机安装使用原生 CLI 升级并核验原入口的版本，托管安装原子发布新运行时。已打开的任务在下次发送时使用新版本恢复原会话。发送失败的原生提示通过 ACP 会话通知和回合错误转发。回归入口为 `agent-catalog.test.ts`、`provider-lifecycle.test.ts` 和 `codefree-adapter.test.ts`。
 - [ ] Antigravity 显示实际 CLI 版本。从 Google 的平台发布清单检查更新，本机安装调用 `agy update`，托管安装用发布清单的 SHA-512 校验并原子发布。升级后复用原会话 ID。回归入口为 `agent-catalog.test.ts` 和 `provider-lifecycle.test.ts`。
 - [ ] 在仓库根目录执行 `pnpm exec vitest run packages/provider-acp/src`。涉及宿主传输或打包时，执行 `pnpm test:acp-host`。涉及 Rust 桥接时，执行 `pnpm --dir desktop check:rust`。

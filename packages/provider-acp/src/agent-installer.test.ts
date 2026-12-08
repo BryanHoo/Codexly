@@ -4,6 +4,7 @@ import type * as Fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { createHash } from "node:crypto";
+import { createServer, type ServerResponse } from "node:http";
 import { ZipFile } from "yazl";
 import { execFile } from "node:child_process";
 import { Writable } from "node:stream";
@@ -110,6 +111,7 @@ it("ZIP 安装不依赖系统 tar 或 unzip，并保留嵌套入口、参数和�
 async function npmFixture(
   outcome: "success" | "failure" | "timeout" | "both-fail",
   entry = "index.js",
+  downloadUrl?: string,
 ) {
   const { directory, agent } = await fixture();
   const mirror = "https://registry.npmmirror.com";
@@ -159,21 +161,66 @@ if (outcome === "both-fail") {
   console.error("https://proxy-user:private-token@example.test /private/npm-cache");
   process.exit(1);
 }
+async function install() {
+const downloadUrl = ${JSON.stringify(downloadUrl)};
+if (downloadUrl) await new Promise((resolve, reject) => {
+  require("node:http").get(downloadUrl, (response) => {
+    response.on("end", resolve).on("error", reject).resume();
+  }).on("error", reject);
+});
 const pkg = path.join(stage, "node_modules", "@test", "agent");
 fs.mkdirSync(pkg, { recursive: true });
 const entry = ${JSON.stringify(entry)};
 fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ bin: { agent: entry } }));
 fs.writeFileSync(path.join(pkg, entry), "", { mode: 0o700 });
+}
+install().catch(() => process.exitCode = 1);
 `,
     { mode: 0o700 },
   );
-  const install = () =>
-    installRegistryAgent(agent, join(directory, "runtime"), {
-      ...process.env,
-      PATH: [directory, dirname(process.execPath), process.env["PATH"]].join(delimiter),
-    });
+  const install = (report?: (progress: AcpAgentInstallationStage) => void) =>
+    installRegistryAgent(
+      agent,
+      join(directory, "runtime"),
+      {
+        ...process.env,
+        PATH: [directory, dirname(process.execPath), process.env["PATH"]].join(delimiter),
+      },
+      undefined,
+      report,
+    );
   return { directory, install, probe, attempts, official, mirror };
 }
+
+it.each([true, false])("npm 在下载未结束时报告真实字节，已知总量：%s", async (known) => {
+  const requested = Promise.withResolvers<ServerResponse>();
+  await using server = createServer((_request, response) => {
+    if (known) response.setHeader("content-length", "100");
+    response.write(Buffer.alloc(50));
+    requested.resolve(response);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("下载测试端口未绑定");
+  const url = `http://127.0.0.1:${String(address.port)}/agent.tgz`;
+  const { install } = await npmFixture("success", undefined, url);
+  const report = vi.fn<(progress: AcpAgentInstallationStage) => void>();
+  const installed = install(report);
+  const response = await Promise.race([
+    requested.promise,
+    installed.then(() => {
+      throw new Error("安装未发起下载");
+    }),
+  ]);
+  try {
+    const expected = { stage: "downloading", received: 50, ...(known ? { total: 100 } : {}) };
+    await expect.poll(() => report.mock.lastCall?.[0]).toEqual(expected);
+  } finally {
+    response.end(Buffer.alloc(50));
+    await installed;
+  }
+  expect(report.mock.lastCall?.[0]).toEqual({ stage: "installing" });
+});
 
 it("npm 包的原生 exe 入口直接运行，保留 ACP 参数", async () => {
   const { directory, install } = await npmFixture("success", "codefree-o.exe");
@@ -187,7 +234,7 @@ it.each(["success", "failure", "timeout"] as const)(
   "npm 优先使用较快的源，失败或子进程超时后清理暂存并切源：%s",
   async (outcome) => {
     const { directory, install, probe, attempts, official, mirror } = await npmFixture(outcome);
-    const result = await install();
+    const result = await install(vi.fn());
     expect(probe.mock.calls.map(([url]) => url)).toEqual([
       `${official}/@test%2fagent/1.0.0`,
       `${mirror}/@test%2fagent/1.0.0`,

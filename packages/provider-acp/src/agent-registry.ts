@@ -14,7 +14,7 @@ import {
 } from "./agent-registry-update.js";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 
-// 首次安装使用已验证的版本，手动更新查询发布方的 npm latest 标签。
+// 内置条目提供目录和分发信息，安装与更新查询发布方的 npm latest 标签。
 const codefreePackage = "@srdcloud/codefree-o";
 export const codefreeAgent: RegistryAgent & { description: string } = {
   id: "codefree-o",
@@ -117,6 +117,16 @@ export async function resolveNativeAntigravity(
   if (!command || !/^agy(?:\.exe)?$/iu.test(basename(command)))
     throw new Error("请在 ACP 设置中更新 Antigravity，或安装官方 agy CLI");
   return { command, args: ["acp"], ...(record.env ? { env: record.env } : {}) };
+}
+
+export async function resolveAgentRelease(
+  entry: RegistryAgent,
+  signal: AbortSignal,
+): Promise<RegistryAgent> {
+  // 首次安装和卸载后重装共用更新源，每次解析本次安装的具体版本。
+  const release = await findAgentUpdate(entry, undefined, signal);
+  if (!release) throw new AcpAgentInstallError("未找到可安装的 Agent 版本");
+  return release;
 }
 
 export async function findAgentUpdate(
