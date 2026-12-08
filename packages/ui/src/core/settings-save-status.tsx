@@ -136,14 +136,23 @@ export function SettingsSaveStatus(props: Feedback) {
 }
 function isEditingText() {
   const element = document.activeElement;
+  // 设置弹窗会把焦点恢复到搜索框，搜索不会修改表单草稿。
   return (
     element instanceof HTMLElement &&
     (element.isContentEditable ||
       element instanceof HTMLTextAreaElement ||
       (element instanceof HTMLInputElement &&
-        !["button", "submit", "reset", "checkbox", "radio", "range", "color", "file"].includes(
-          element.type,
-        )))
+        ![
+          "button",
+          "submit",
+          "reset",
+          "checkbox",
+          "radio",
+          "range",
+          "color",
+          "file",
+          "search",
+        ].includes(element.type)))
   );
 }
 
@@ -159,11 +168,6 @@ function SaveStatusView({ status, labels, onRetry }: Feedback) {
     };
     const input = () => {
       if (!isEditingText()) return;
-      if (
-        document.activeElement instanceof HTMLInputElement &&
-        document.activeElement.type === "search"
-      )
-        return;
       // 开始新一轮输入立即撤下旧回执；保存仍照常进行，结果留到编辑器失焦后再通知。
       toast.dismiss("settings-save");
       deferred.current = true;

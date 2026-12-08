@@ -360,7 +360,7 @@ test("从 AI 回复复制任务并定位到所选消息 @cross-browser", async (
   const copyMessageButton = latestReply.getByRole("button", { name: "复制消息" });
   await expect(copyMessageButton).toBeVisible();
   await expect(latestReply.getByRole("button", { name: "复制任务" })).toBeVisible();
-  await copyMessageButton.hover();
+  await copyMessageButton.focus();
   await expect(page.getByRole("tooltip")).toHaveText("复制消息");
 
   await latestReply.getByRole("button", { name: "复制任务" }).click();

@@ -118,6 +118,30 @@ test("downloads, renders, moves, and restores the workbench pet", async ({ page 
 test("opens a temporary task from its pet bubble without entering a Project route", async ({
   page,
 }) => {
+  let publishActivity: (() => void) | undefined;
+  let taskCompletedInBackground = false;
+  await page.routeWebSocket("**/v1/workbench/events", (socket) => {
+    publishActivity = () => {
+      socket.send(JSON.stringify({ type: "task-activity.changed" }));
+    };
+  });
+  await page.route("**/v1/tasks/activity", (route) =>
+    route.fulfill({
+      json: {
+        data: taskCompletedInBackground
+          ? [
+              {
+                projectId: "temporary",
+                requiresApproval: false,
+                status: "completed",
+                taskId: "temporary-task-1",
+                taskName: "临时任务会话",
+              },
+            ]
+          : [],
+      },
+    }),
+  );
   const invalidProjectRequests: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
@@ -139,6 +163,10 @@ test("opens a temporary task from its pet bubble without entering a Project rout
   await expect(page).toHaveURL(/\/temporary\/t\/temporary-task-1$/u);
   await page.locator('a[href="/p/codexly/t/task-1"]').first().click();
   await expect(page).toHaveURL(/\/p\/codexly\/t\/task-1$/u);
+  // 提交夹具会立即完成首个回合，此处单独发布离开临时任务后收到的后台完成提醒。
+  await expect.poll(() => publishActivity).toBeDefined();
+  taskCompletedInBackground = true;
+  publishActivity?.();
   await page.evaluate(() => {
     const routes: string[] = [];
     Object.defineProperty(window, "__petRoutes", { value: routes });

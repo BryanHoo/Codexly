@@ -97,8 +97,10 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
     // 先让防抖保存失败，再失焦，覆盖重复提交的时间窗口。
     await expect.poll(()=>onSave.mock.calls.length).toBe(1);
     await expect(onSave.mock.results[0]?.value).rejects.toThrow("offline");
-    // 把焦点留在设置弹窗内，避免焦点保护将它恢复到正在编辑的提示词。
-    page.getByRole("dialog").element().focus();
+    // 搜索框是弹窗恢复焦点的入口，失焦后应在此处收到保存失败通知。
+    const search = page.getByRole("searchbox", { name: "搜索设置" });
+    search.element().focus();
+    await expect.element(search).toHaveFocus();
     await expect.element(retry).toBeVisible();
     expect(onSave).toHaveBeenCalledOnce();
     await retry.click();
