@@ -48,7 +48,7 @@ export function upsertProjectInPage(
   }
   const projectIndex = currentPage.data.findIndex((candidate) => candidate.id === project.id);
   if (projectIndex < 0) {
-    return { ...currentPage, data: [...currentPage.data, project] };
+    return { ...currentPage, data: [project, ...currentPage.data] };
   }
   return {
     ...currentPage,

@@ -10,7 +10,10 @@ import {
 } from "./dropdown-menu.js";
 
 const SavedPromptEditor = lazy(() => import("./saved-prompt-editor.js"));
-type PromptDraft = { content: string; project: PromptProject | undefined };
+interface PromptDraft {
+  content: string;
+  project: PromptProject | undefined;
+}
 
 /** 宿主提供已加载的完整项目列表，所有输入框复用，不为弹窗重复请求。 */
 export const ComposerPromptProjectsContext = createContext<readonly PromptProject[] | undefined>(

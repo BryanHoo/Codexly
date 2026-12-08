@@ -152,6 +152,67 @@ test("opens a completed file change diff while the turn is still running", async
   await expect(page.getByRole("dialog", { name: "live.ts" })).toHaveCount(0);
 });
 
+test("syncs a background title from workbench activity to both sidebar lists", async ({ page }) => {
+  let title = "新聊天";
+  let notifyActivityChange: (() => void) | undefined;
+  await page.routeWebSocket("**/v1/workbench/events", (socket) => {
+    notifyActivityChange = () => {
+      socket.send(JSON.stringify({ type: "task-activity.changed" }));
+    };
+  });
+  await page.route("**/v1/tasks/activity", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            projectId: "codexly",
+            taskId: "markdown",
+            taskName: title,
+            status: "running",
+            requiresApproval: false,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/v1/projects/codexly/tasks?*", (route) =>
+    route.fulfill({
+      json: {
+        data: tasks
+          .filter((task) => task.projectId === "codexly")
+          .slice(0, 5)
+          .map((task) => (task.id === "markdown" ? { ...task, title: "新聊天" } : task)),
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route(taskSnapshotRoute("markdown"), (route) =>
+    route.fulfill({
+      json: {
+        ...taskSnapshotResponse,
+        snapshot: { ...taskSnapshot, id: "markdown", title: "新聊天", status: "running" },
+      },
+    }),
+  );
+  await page.goto("/p/codexly/t/markdown");
+  const sidebar = page.getByRole("complementary", { name: "项目侧栏" });
+  const href = 'a[href="/p/codexly/t/markdown"]';
+  const projectList = sidebar.getByTestId("project-tree-scroll");
+  const projectTask = projectList.locator(href);
+  const activeTask = sidebar.getByRole("region", { name: "运行中", exact: true }).locator(href);
+  await expect(projectTask).toContainText("新聊天");
+  await expect(activeTask).toContainText("新聊天");
+
+  await projectList.locator('a[href="/p/codexly/t/task-1"]').click();
+  await expect(page).toHaveURL(/\/p\/codexly\/t\/task-1$/u);
+  await expect.poll(() => typeof notifyActivityChange).toBe("function");
+  title = "后台生成的正式标题";
+  notifyActivityChange?.();
+
+  await expect(activeTask).toContainText(title);
+  await expect(projectTask).toContainText(title);
+});
+
 test("updates a running background task title and preserves blocking status", async ({ page }) => {
   let backgroundSnapshotReadCount = 0;
   const approvalRequest = {

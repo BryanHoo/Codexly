@@ -29,9 +29,22 @@ fn projects(db: &Connection) -> Result<Value, CatalogError> {
     Ok(json!(values))
 }
 fn put_project(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
-    db.execute("INSERT INTO managed_projects VALUES (?,?,?,?,(SELECT COALESCE(MAX(position)+1,0) FROM managed_projects)) ON CONFLICT(id) DO UPDATE SET name=excluded.name,path=excluded.path",
-        params![string(p,"id")?,string(p,"name")?,string(p,"path")?,string(p,"createdAt")?]).map_err(db_error)?;
-    read(db, "managed_projects", string(p, "id")?)
+    let id = string(p, "id")?;
+    let schema: Value = serde_json::from_str(include_str!(
+        "../../../../../packages/protocol/src/local-catalog-schema.json"
+    ))
+    .map_err(|_| CatalogError::InvalidMessage)?;
+    db.execute(
+        string(&schema, "putProjectSql")?,
+        params![
+            id,
+            string(p, "name")?,
+            string(p, "path")?,
+            string(p, "createdAt")?
+        ],
+    )
+    .map_err(db_error)?;
+    read(db, "managed_projects", id)
 }
 fn put_task(db: &Connection, t: &Value) -> Result<Value, CatalogError> {
     assert_immutable_binding(&read(db, "managed_tasks", string(t, "id")?)?, t)?;

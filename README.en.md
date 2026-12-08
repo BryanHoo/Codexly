@@ -53,7 +53,7 @@ Relative links in file previews open from the current file's directory, making p
 
 ## Quick start
 
-**0.60.3** lets you customize the workspace name and logo, see agent update notices, and paste messages with attachments across tasks. Use `codexly` to start the Web app from the command line. [0.60.3 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.60.3)
+**0.60.4** lets you customize the workspace name and logo, see agent update notices, and paste messages with attachments across tasks. Use `codexly` to start the Web app from the command line. [0.60.4 release notes](https://github.com/BryanHoo/Codexly/releases/tag/v0.60.4)
 
 ### Desktop
 
