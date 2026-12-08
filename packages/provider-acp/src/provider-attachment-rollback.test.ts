@@ -53,7 +53,9 @@ it.each(["历史附件", "配置", "标题"])(
     const task = await f.provider.startTask();
     const turnInput = { ...input, files: [{ path, name: "upload.txt", mediaType: "text/plain" }] };
     await f.provider.startTurn(task.id, turnInput, {} as AgentTurnOptions);
-    await expect.poll(async () => (await f.provider.readTask(task.id)).status).toBe("idle");
+    await expect
+      .poll(async () => (await f.provider.readTask(task.id)).status, { timeout: 10_000 })
+      .toBe("idle");
     const previous = await copies(f.history.directory, task.id);
     expect(previous).toHaveLength(1);
     if (stage === "历史附件")

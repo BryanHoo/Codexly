@@ -76,14 +76,13 @@ it("产品名称保存成功后通知，失败时保留草稿并允许重试", a
   expect(appPreferenceStorage.getItem("codeagent:product-name:v1")).not.toBe("CodeAgent");
   await userEvent.keyboard("{Enter}");
   const saved = page.getByText("已保存", { exact: true });
-  await expect.element(page.getByText("保存失败，请重试", { exact: true })).toBeVisible();
+  const failure = page.getByRole("dialog", { name: "保存失败，请重试" });
+  // 进入通知后暂停自动关闭，给 WebKit 留出完成布局和重试交互的时间。
+  await failure.hover();
   expect(saved.all()).toHaveLength(0);
   await expect.element(name).toHaveValue("CodeAgent");
   expect(document.querySelector('img[alt="Codexly"]')).not.toBeNull();
-  await page
-    .getByRole("dialog", { name: "保存失败，请重试" })
-    .getByRole("button", { name: "重试", exact: true })
-    .click();
+  await failure.getByRole("button", { name: "重试", exact: true }).click();
   await expect.element(saved).toBeVisible();
   await expect.element(page.getByText("CodeAgent", { exact: true })).toBeInTheDocument();
   await expect.element(name).toHaveValue("CodeAgent");

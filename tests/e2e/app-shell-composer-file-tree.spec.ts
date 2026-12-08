@@ -103,14 +103,17 @@ test("project file tree refresh, context menu, and ellipsis share target actions
   await expect(rootMenu.getByRole("menuitem", { name: "删除" })).toHaveCount(0);
   await rootMenu.getByRole("menuitem", { name: "复制名称" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Codexly");
+  await expect(rootMenu).not.toBeAttached();
   await rootTreeItem.click({ button: "right" });
   await rootMenu.getByRole("menuitem", { name: "复制相对路径" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(".");
+  await expect(rootMenu).not.toBeAttached();
   await rootTreeItem.click({ button: "right" });
   await rootMenu.getByRole("menuitem", { name: "复制绝对路径" }).click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("/workspace/Codexly");
+  await expect(rootMenu).not.toBeAttached();
   await rootTreeItem.click({ button: "right" });
   await rootMenu.getByRole("menuitem", { exact: true, name: "打开" }).click();
   await selectOpenApp("Finder");
@@ -138,11 +141,13 @@ test("project file tree refresh, context menu, and ellipsis share target actions
   await expect(docsTreeItem).toHaveAttribute("aria-selected", "true");
   await folderMenu.getByRole("menuitem", { name: "复制相对路径" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("docs");
+  await expect(folderMenu).not.toBeAttached();
   await docsTreeItem.click({ button: "right" });
   await folderMenu.getByRole("menuitem", { name: "复制绝对路径" }).click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("/workspace/Codexly/docs");
+  await expect(folderMenu).not.toBeAttached();
   await docsTreeItem.click({ button: "right" });
   await folderMenu.getByRole("menuitem", { exact: true, name: "打开" }).click();
   await expect(page.getByRole("menuitem", { name: "系统默认应用" })).toHaveCount(0);

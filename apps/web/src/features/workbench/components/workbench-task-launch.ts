@@ -42,7 +42,11 @@ export function createTaskLaunchSnapshot(taskLaunchState: TaskLaunchState): Agen
           plan: null,
           pendingRequests: [],
           settings: taskLaunchState.settings,
-          status: "running",
+          status:
+            taskLaunchState.turn.status === "completed" ||
+            taskLaunchState.turn.status === "interrupted"
+              ? "idle"
+              : taskLaunchState.turn.status,
           turns: [taskLaunchState.turn],
           turnsNextCursor: null,
         },

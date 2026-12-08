@@ -226,9 +226,8 @@ export function useWorkbenchShellController(
           { checkpoint: launchState.checkpoint, snapshot: createTaskLaunchSnapshot(launchState) },
         );
       }
-      if (startedTurn !== undefined) {
-        // 首轮 Turn 已确认运行，导航前写入 Sidebar 活动态，Review 不需要伪造用户消息。
-        markTaskRunning(projectId, startedTask.id);
+      if (startedTurn?.status === "running") {
+        markTaskRunning(startedTask.projectId, startedTask.id);
       }
       // 缓存和运行状态始终接收结果；用户已经切走时，迟到响应不能抢回页面。
       if (!isCurrentView()) return;

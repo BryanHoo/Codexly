@@ -1,10 +1,35 @@
-import type { AgentProviderEventListener } from "@codexly/core";
+import type { AgentProviderEventListener, LocalCatalogStore, LocalTask } from "@codexly/core";
 import { setTimeout } from "node:timers/promises";
 import type { AgentTurn } from "@codexly/protocol";
 import type { ContentBlock } from "@agentclientprotocol/sdk";
 import type { AcpEventProjection } from "./event-projection.js";
 import { contentText } from "./message-projection.js";
 import type { AcpHistory } from "./history.js";
+import type { AcpSessionInitialization } from "./session-initialization.js";
+import { patchAcpLocalTask } from "./task-creation.js";
+
+export async function activateAcpTurn(
+  store: LocalCatalogStore,
+  ephemeral: Map<string, LocalTask>,
+  task: LocalTask & { sessionId: string },
+  initialization?: AcpSessionInitialization,
+  signal?: AbortSignal,
+): Promise<void> {
+  signal?.throwIfAborted();
+  await patchAcpLocalTask(store, ephemeral, task.id, {
+    status: "active",
+    updatedAt: Math.floor(Date.now() / 1000),
+  });
+  try {
+    signal?.throwIfAborted();
+    // 先确认运行状态已落盘，再关闭空会话恢复窗口，随后才向 Agent 发送首发。
+    if (task.provider === "codex") await initialization?.markFirstPrompt(task, task.sessionId);
+    signal?.throwIfAborted();
+  } catch (error) {
+    await patchAcpLocalTask(store, ephemeral, task.id, { status: "idle" });
+    throw error;
+  }
+}
 
 export function persistAcpTurn(
   history: AcpHistory,

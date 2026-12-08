@@ -48,7 +48,8 @@ for (const width of [1440, 390]) {
     const content = workspace.locator(".cm-content");
     await content.click();
     await content.press("ControlOrMeta+End");
-    await page.keyboard.type("草稿");
+    // 一次插入中文草稿，避免 WebKit 逐字模拟输入时的光标顺序影响导航断言。
+    await page.keyboard.insertText("草稿");
     if (width < 760) await page.getByRole("button", { name: "展开项目侧栏" }).click();
     await page.getByRole("link", { name: /优化输入框交互/u }).click();
     await expect(page).toHaveURL(/\/p\/codexly\/t\/input-design$/u);

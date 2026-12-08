@@ -13,6 +13,7 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "acp-management-"));
   const tasks = new Map<string, LocalTask>();
   const frames: Record<string, unknown>[] = [];
+  const removals = vi.fn();
   const launch = vi.fn<AcpAgentLauncher>(() => Promise.reject(new Error("agent 不可用")));
   const storage = storageCatalog();
   const output = new Writable({
@@ -27,7 +28,10 @@ async function fixture() {
           const task = op === "task.put" ? input : { ...tasks.get(input.id), ...input };
           tasks.set(task.id, task);
           result = task;
-        } else if (op === "task.remove") result = tasks.delete(input.id);
+        } else if (op === "task.remove") {
+          removals(frame["payload"]);
+          result = tasks.delete(input.id);
+        }
         queueMicrotask(() => {
           host.receive(
             Buffer.from(`${JSON.stringify({ catalogId: frame["catalogId"], result })}\n`),
@@ -57,6 +61,7 @@ async function fixture() {
     tasks,
     frames,
     launch,
+    removals,
     request,
     close: async () => {
       await host.close();
@@ -142,7 +147,7 @@ it("管理参数拒绝越权、未知字段、错误类型和超长标题，拒�
   }
 });
 
-it("原生删除失败保留绑定、历史及订阅，不能只删除应用记录冒充成功", async () => {
+it("原生清理失败时，宿主仍移除应用任务并登记隐藏原生会话", async () => {
   const f = await fixture();
   try {
     const started = await f.request("task.start", { engine: "claude" });
@@ -159,18 +164,16 @@ it("原生删除失败保留绑定、历史及订阅，不能只删除应用记�
       error: null,
       items: [{ id: "reply", type: "message", role: "assistant", text: "原始历史" }],
     });
-    await f.request("task.retain", { taskId, leaseId: "view" });
-    expect(await f.request("task.delete", { taskId })).toHaveProperty("error");
-    expect(f.tasks.get(taskId)?.sessionId).toBe("原生历史");
-    expect((await history.read(taskId)).turns[0]?.items[0]).toMatchObject({ text: "原始历史" });
+    expect(await f.request("task.delete", { taskId })).not.toHaveProperty("error");
+    expect(f.removals).toHaveBeenCalledExactlyOnceWith({ id: taskId, hideNativeSession: true });
+    expect(f.tasks.has(taskId)).toBe(false);
+    expect((await history.read(taskId)).turns).toEqual([]);
     expect(
       f.frames.some(
         (frame) => (frame["event"] as { type?: string } | undefined)?.type === "task.removed",
       ),
-    ).toBe(false);
-    expect(await f.request("task.release", { taskId, leaseId: "view" })).not.toHaveProperty(
-      "error",
-    );
+    ).toBe(true);
+    expect(f.launch).toHaveBeenCalled();
   } finally {
     await f.close();
   }

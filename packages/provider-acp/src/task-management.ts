@@ -15,7 +15,7 @@ import type { AcpSubagentBackground } from "./subagent-background.js";
 import { publishAcpSessionState } from "./provider-session-events.js";
 import { forkAcpTask, type ForkDependencies, type ForkPoint } from "./task-fork.js";
 import type { AgentEngine } from "@codexly/protocol";
-/** 应用元数据归应用管理；只有明确确认 ACP 原生删除后，才移除目录及展示投影。调用方持有任务串行锁。 */
+/** 应用目录删除时登记原生会话，原生清理在后台执行。调用方持有任务串行锁。 */
 export class AcpTaskManagement {
   constructor(
     readonly engine: AgentEngine,

@@ -97,8 +97,8 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
     // 先让防抖保存失败，再失焦，覆盖重复提交的时间窗口。
     await expect.poll(()=>onSave.mock.calls.length).toBe(1);
     await expect(onSave.mock.results[0]?.value).rejects.toThrow("offline");
-    // 显式触发失焦，避免 WebKit 点击不可聚焦元素时的焦点事件差异。
-    prompt.element().blur();
+    // 把焦点留在设置弹窗内，避免焦点保护将它恢复到正在编辑的提示词。
+    page.getByRole("dialog").element().focus();
     await expect.element(retry).toBeVisible();
     expect(onSave).toHaveBeenCalledOnce();
     await retry.click();

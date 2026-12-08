@@ -85,7 +85,7 @@ export function mergeSubmittedPromptIntoSnapshot<T extends RuntimeTaskSnapshot>(
   if (turnIndex < 0) {
     return {
       ...snapshot,
-      status: "running",
+      status: mergedTurn.status === "running" ? "running" : snapshot.status,
       turns: [...snapshot.turns, mergedTurn],
     };
   }

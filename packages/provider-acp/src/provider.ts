@@ -36,7 +36,7 @@ import { idleAcpTask, patchAcpLocalTask, startAcpLocalTask } from "./task-creati
 import { generateProviderText } from "./text-generation.js";
 import { acpGoalControls } from "./goal.js";
 import type { AcpSessionMetadata } from "./session-metadata.js";
-import { publishAcpTurnPreparation, settleAcpTurn } from "./turn-persistence.js";
+import { activateAcpTurn, publishAcpTurnPreparation, settleAcpTurn } from "./turn-persistence.js";
 import { AcpHistoryUse } from "./history-use.js";
 import { AcpSubagentBackground } from "./subagent-background.js";
 import { AcpProviderConnection } from "./provider-connection.js";
@@ -280,18 +280,14 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
         );
         signal?.throwIfAborted();
         if (!ephemeral) await this.prepareTaskTitle?.(task, originalInput);
-        if (this.engine === "codex")
-          await initialization?.markFirstPrompt({ ...task, sessionId }, sessionId);
         await this.#background.flush(id);
-        signal?.throwIfAborted();
-        await patchAcpLocalTask(this.store, this.#ephemeral, id, {
-          status: "active",
-          updatedAt: Math.floor(Date.now() / 1000),
-        });
-        if (signal?.aborted) {
-          await patchAcpLocalTask(this.store, this.#ephemeral, id, { status: "idle" });
-          signal.throwIfAborted();
-        }
+        await activateAcpTurn(
+          this.store,
+          this.#ephemeral,
+          { ...task, sessionId },
+          initialization,
+          signal,
+        );
         const projection = new AcpEventProjection(
           id,
           randomUUID(),

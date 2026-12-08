@@ -6,6 +6,27 @@ import { AcpHistory } from "./history.js";
 import { AcpReplay } from "./replay.js";
 import { fixture, input } from "./provider.test-support.js";
 
+it("首发标记写入失败时恢复任务空闲，允许原会话重试", async () => {
+  const prompt = vi.fn(() => Promise.resolve({ stopReason: "end_turn" as const }));
+  const f = await fixture("codex", prompt, undefined, { persistConfiguration: true });
+  const initialization = f.provider.initialization;
+  if (!initialization) throw new Error("缺少初始化记录");
+  vi.spyOn(initialization, "markFirstPrompt").mockRejectedValueOnce(new Error("首发标记写入失败"));
+  const task = await f.provider.startTask();
+
+  await expect(f.provider.startConfiguredTurn(task.id, input)).rejects.toThrow("首发标记写入失败");
+  expect(f.tasks.get(task.id)).toMatchObject({ sessionId: "native", status: "idle" });
+  expect(prompt).not.toHaveBeenCalled();
+
+  const completed = Promise.withResolvers<AgentTurn>();
+  f.provider.subscribeEvents((event) => {
+    if (event.type === "turn.completed") completed.resolve(event.payload.turn);
+  });
+  await f.provider.startConfiguredTurn(task.id, input);
+  await expect(completed.promise).resolves.toMatchObject({ status: "completed" });
+  expect(f.created).toHaveBeenCalledOnce();
+});
+
 it("聊天媒体在实时更新中仅发送引用，重启及冷回放后可读取原始字节", async () => {
   const image =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lVUAAAAASUVORK5CYII=";

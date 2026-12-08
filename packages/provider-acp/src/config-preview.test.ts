@@ -82,7 +82,7 @@ it("模型切换丢弃旧依赖值并返回可交付首发的完整当前值", a
     { configId: "model", value: "b" },
   );
   expect(result.values).toEqual({ model: "b" });
-  expect(connection.setConfigOption).toHaveBeenCalledExactlyOnceWith("p", "model", "b");
+  expect(connection.setConfigOption).toHaveBeenCalledExactlyOnceWith("p", "model", "b", undefined);
 });
 it("预览支持宿主提供的临时会话释放回调", async () => {
   const release = vi.fn(() => Promise.resolve());
