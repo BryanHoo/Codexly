@@ -185,6 +185,10 @@ export class ProjectRuntimeManager {
         this.#taskActivityCheckpoints.set(key, checkpoint);
       }
       this.#rememberTaskTitle({ id: task.taskId, projectId: task.projectId, title: task.taskName });
+      // 切走后可能只收到全局活动摘要，已确认的标题也要同步到项目列表。
+      if (task.taskName !== previous?.taskName && task.taskName !== task.taskId && task.taskName !== "新聊天") {
+        this.#onTaskTitleChanged(task.projectId, task.taskId, task.taskName);
+      }
       const singleton: TaskActivityMap = previous === undefined ? new Map() : new Map([[key, previous]]);
       const updated = recordNativeTaskActivity(singleton, task);
       const terminal = task.status === "completed" || task.status === "failed";

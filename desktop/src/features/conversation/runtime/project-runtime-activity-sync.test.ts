@@ -4,6 +4,35 @@ import type { NativeRuntimeClient } from "../../projects/project-queries.js";
 import { createProjectRuntimeManager } from "./project-runtime.js";
 import { getTaskActivity } from "./task-activity.js";
 
+test("publishes a generated title received through activity sync after switching tasks", () => {
+  const readTask = vi.fn();
+  const onTaskTitleChanged = vi.fn();
+  const runtime = createProjectRuntimeManager({ readTask } as unknown as NativeRuntimeClient, {
+    onTaskTitleChanged,
+  });
+  const task = {
+    projectId: "p",
+    taskId: "background",
+    taskName: "新聊天",
+    status: "running" as const,
+    requiresApproval: false,
+  };
+  try {
+    runtime.viewTask(task.projectId, task.taskId);
+    runtime.reconcileTaskActivities([task], runtime.getTaskActivity());
+    runtime.viewTask("other-project", "other-task");
+    const titled = { ...task, taskName: "后台生成的标题" };
+    runtime.reconcileTaskActivities([titled], runtime.getTaskActivity());
+    runtime.reconcileTaskActivities([titled], runtime.getTaskActivity());
+
+    expect(runtime.getTaskActivity().get("p\u0000background")?.taskName).toBe(titled.taskName);
+    expect(onTaskTitleChanged).toHaveBeenCalledExactlyOnceWith("p", "background", titled.taskName);
+    expect(readTask).not.toHaveBeenCalled();
+  } finally {
+    runtime.dispose();
+  }
+});
+
 test("reconciles unopened native tasks and preserves newer local changes without reading history", () => {
   const readTask = vi.fn();
   const runtime = createProjectRuntimeManager({ readTask } as unknown as NativeRuntimeClient);

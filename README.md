@@ -53,7 +53,7 @@ Codexly 将 AI 对话、编程任务、项目文件、代码变更与 Git 操作
 
 ## 快速开始
 
-**0.60.3 正式版**支持自定义工作台名称和 Logo、查看 Agent 更新提醒，以及跨任务粘贴消息附件。Web 命令行入口为 `codexly`。 [0.60.3 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.60.3)
+**0.60.4 正式版**支持自定义工作台名称和 Logo、查看 Agent 更新提醒，以及跨任务粘贴消息附件。Web 命令行入口为 `codexly`。 [0.60.4 更新日志](https://github.com/BryanHoo/Codexly/releases/tag/v0.60.4)
 
 ### 桌面端
 

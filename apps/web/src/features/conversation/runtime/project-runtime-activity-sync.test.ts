@@ -4,6 +4,35 @@ import { createProjectRuntimeManager } from "./project-runtime.js";
 import { getTaskActivity } from "./task-activity.js";
 import type { CodexlyRuntimeClient } from "../../projects/project-queries.js";
 
+test("publishes a generated title received through activity sync after switching tasks", () => {
+  const readTask = vi.fn();
+  const onTaskTitleChanged = vi.fn();
+  const runtime = createProjectRuntimeManager({ readTask } as unknown as CodexlyRuntimeClient, {
+    onTaskTitleChanged,
+  });
+  const task = {
+    projectId: "p",
+    taskId: "background",
+    taskName: "新聊天",
+    status: "running" as const,
+    requiresApproval: false,
+  };
+  try {
+    runtime.viewTask(task.projectId, task.taskId);
+    runtime.reconcileTaskActivities([task], runtime.getTaskActivity());
+    runtime.viewTask("other-project", "other-task");
+    const titled = { ...task, taskName: "后台生成的标题" };
+    runtime.reconcileTaskActivities([titled], runtime.getTaskActivity());
+    runtime.reconcileTaskActivities([titled], runtime.getTaskActivity());
+
+    expect(runtime.getTaskActivity().get("p\u0000background")?.taskName).toBe(titled.taskName);
+    expect(onTaskTitleChanged).toHaveBeenCalledExactlyOnceWith("p", "background", titled.taskName);
+    expect(readTask).not.toHaveBeenCalled();
+  } finally {
+    runtime.dispose();
+  }
+});
+
 test("restores unopened tasks without reading histories and rejects a late snapshot after a local update", () => {
   const readTask = vi.fn();
   const manager = createProjectRuntimeManager({ readTask } as unknown as CodexlyRuntimeClient);
