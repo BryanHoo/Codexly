@@ -2,7 +2,7 @@ import { Progress as Primitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "../lib/utils.js";
 export function Progress({ value, className, ...props }: ComponentProps<typeof Primitive.Root>) {
-  const percentage = Math.min(100, Math.max(0, value ?? 0));
+  const percentage = value == null ? undefined : Math.min(100, Math.max(0, value));
   return (
     <Primitive.Root
       data-slot="progress"
@@ -11,8 +11,13 @@ export function Progress({ value, className, ...props }: ComponentProps<typeof P
       {...props}
     >
       <Primitive.Indicator
-        className="size-full bg-brand transition-transform motion-reduce:transition-none"
-        style={{ transform: `translateX(-${String(100 - percentage)}%)` }}
+        data-slot="progress-indicator"
+        className="size-full bg-brand transition-transform data-[state=indeterminate]:w-1/3 motion-reduce:transition-none"
+        style={
+          percentage === undefined
+            ? undefined
+            : { transform: `translateX(-${String(100 - percentage)}%)` }
+        }
       />
     </Primitive.Root>
   );

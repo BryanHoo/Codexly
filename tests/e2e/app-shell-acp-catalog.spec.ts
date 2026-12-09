@@ -5,6 +5,7 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
+  await page.clock.install();
   const openCode: AcpAgentCatalogPage["agents"][number] = {
     engine: "acp-opencode",
     name: "OpenCode",
@@ -16,7 +17,11 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
     environmentKeys: [],
   };
   const release = Promise.withResolvers<undefined>();
-  let progress: AcpAgentCatalogProgress = { operations: [] };
+  let download: AcpAgentCatalogProgress["operations"][number]["progress"] = {
+    stage: "downloading",
+    received: 0,
+  };
+  let installing = false;
   let removalCount = 0;
   await page.route("**/v1/capabilities", (route) =>
     route.fulfill({
@@ -34,21 +39,24 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
   await page.route(/\/v1\/acp\/registry(?:\?.*)?$/u, (route) =>
     route.fulfill({ json: { agents: [openCode] } }),
   );
-  await page.route("**/v1/acp/registry/progress", (route) => route.fulfill({ json: progress }));
+  await page.route("**/v1/acp/registry/progress", (route) => {
+    const operations: AcpAgentCatalogProgress["operations"] = installing
+      ? [
+          {
+            engine: openCode.engine,
+            name: openCode.name,
+            action: "install",
+            progress: download,
+          },
+        ]
+      : [];
+    return route.fulfill({ json: { operations } });
+  });
   await page.route("**/v1/acp/registry/install", async (route) => {
     // 安装请求保持进行中，确保百分比确实通过独立进度接口更新。
-    progress = {
-      operations: [
-        {
-          engine: openCode.engine,
-          name: openCode.name,
-          action: "install",
-          progress: { stage: "downloading", received: 30, total: 100 },
-        },
-      ],
-    };
+    installing = true;
     await release.promise;
-    progress = { operations: [] };
+    installing = false;
     await route.fulfill({
       json: {
         agents: [{ ...openCode, installed: true, enabled: false, command: "/bin/opencode" }],
@@ -63,10 +71,16 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
   await expect(page.getByRole("heading", { name: "添加 AI 助手" })).toBeVisible();
   await page.getByRole("button", { name: "安装 OpenCode", exact: true }).click();
   try {
-    await expect(page.getByRole("progressbar", { name: "正在下载安装包" })).toHaveAttribute(
-      "aria-valuenow",
-      "30",
-    );
+    const bar = page.getByRole("progressbar", { name: "正在下载安装包" });
+    await expect(bar).toHaveAttribute("aria-valuetext", /^约 \d+%$/u);
+    const estimate = Number(await bar.getAttribute("aria-valuenow"));
+    await page.clock.runFor(1_000);
+    await expect
+      .poll(async () => Number(await bar.getAttribute("aria-valuenow")))
+      .toBeGreaterThan(estimate);
+    download = { stage: "downloading", received: 30, total: 100 };
+    await expect(bar).toHaveAttribute("aria-valuenow", "30");
+    await expect(bar).not.toHaveAttribute("aria-valuetext", /^约 /u);
   } finally {
     release.resolve(undefined);
   }

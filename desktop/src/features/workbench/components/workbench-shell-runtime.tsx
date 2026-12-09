@@ -1,3 +1,4 @@
+import { useDesktopAppInfo } from "../../projects/app-update-query-options.js";
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
 import { useApplicationSettings } from "@codexly/ui/core/use-application-settings";
 import { useTaskVisibility } from "@codexly/ui/core/use-task-visibility";
@@ -35,7 +36,6 @@ import {
 } from "../../projects/project-context.js";
 import { resolveProjectRootFromSelections } from "../../projects/project-root-selection.js";
 import {
-  appInfoQueryOptions,
   appUpdateMutationOptions,
   modelsQueryOptions,
   projectDefaultsMutationOptions,
@@ -148,7 +148,7 @@ export function useWorkbenchShellRuntime({
     recordInternalWarning("git_status_query_failed", gitStatusQuery.error, { projectId });
     if (isGitUnavailableError(gitStatusQuery.error)) notifyActionError(gitStatusQuery.error);
   }, [gitStatusQuery.error, projectId]);
-  const appInfoQuery = useQuery(appInfoQueryOptions(client));
+  const appInfoQuery = useDesktopAppInfo(client);
   const appUpdateMutation = useMutation(appUpdateMutationOptions(client));
   const engines = useSelectedEngines();
   const codexEnabled = engines?.includes("codex") ?? true;

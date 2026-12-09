@@ -3,6 +3,7 @@ import type { MutationOptions, ReadOptions } from "@/platform/native-client-type
 import type {
   AgentCapabilities,
   AppInfoResponse,
+  AutomaticUpdate,
   AppUpdateInstallProgress,
   HealthResponse,
   EventStreamMetricsResponse,
@@ -88,8 +89,12 @@ export class TauriRuntimeClient extends TauriCatalogClient {
     return this.call("upload_feedback", { input, projectId, taskId });
   }
 
-  public async getAppInfo(_options: ReadOptions = {}): Promise<AppInfoResponse> {
-    return this.invokeCommand("get_app_info");
+  public async getAppInfo(options: ReadOptions & Readonly<{ refresh?: boolean }> = {}): Promise<AppInfoResponse> {
+    return this.invokeCommand("get_app_info", options.refresh ? { refresh: true } : undefined, options.signal);
+  }
+
+  public async setAutomaticAppUpdate(mode: AutomaticUpdate): Promise<void> {
+    return this.invokeCommand("set_automatic_app_update", { mode });
   }
 
   public async installAppUpdate(

@@ -60,7 +60,7 @@ export function WorkbenchSettingsPage({
           ...(agentRuntime === "legacy" ? [modelsQuery.refetch()] : []),
           ...(projectToolsEnabled ? [projectOpenCapabilitiesQuery.refetch()] : []),
         ])}
-        onRetryAppInfo={() => appInfoQuery.refetch()}
+        onRetryAppInfo={appInfoQuery.checkForUpdates}
         onExportDiagnostics={() => client.exportDiagnostics()}
         onSave={(settings, baseline = settings, idempotencyKey) => globalSettingsMutation.mutateAsync({settings,baseline,...(idempotencyKey === undefined ? {} : {idempotencyKey})}).then(() => undefined)}
         onUpdate={(version, onProgress) => appUpdateMutation.mutateAsync({ onProgress, version })}

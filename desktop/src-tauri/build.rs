@@ -50,6 +50,7 @@ fn main() {
         "cancel_native_request",
         "get_app_info",
         "install_app_update",
+        "set_automatic_app_update",
         "get_runtime_performance_metrics",
         "get_task_activities",
         "acknowledge_task_activity",

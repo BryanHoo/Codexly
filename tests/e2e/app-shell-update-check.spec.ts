@@ -33,7 +33,7 @@ for (const width of [480, 1440]) {
     const before = await check.boundingBox();
     if (before === null) throw new Error("检查更新按钮缺少布局边界");
     const row = await settings
-      .getByText("软件更新", { exact: true })
+      .getByText("已是最新版本", { exact: true })
       .locator("../..")
       .boundingBox();
     if (row === null) throw new Error("软件更新行缺少布局边界");

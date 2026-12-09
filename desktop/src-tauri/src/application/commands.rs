@@ -1,10 +1,11 @@
 use serde_json::{Value, json};
 use tauri::{AppHandle, State, ipc::Channel};
 
-use super::app_update::{
-    AppUpdateInstallProgress, CHANGELOG_URL, REPOSITORY_URL, check_for_update, install_update,
-};
 use super::state::performance_metrics::RuntimePerformanceMetricsSnapshot;
+use super::{
+    app_update::AppUpdateInstallProgress,
+    app_update_runtime::{self, AutomaticUpdate},
+};
 use super::{error::AppError, state::AppState};
 use crate::domain::runtime::RuntimeSnapshot;
 
@@ -29,19 +30,19 @@ pub async fn acknowledge_runtime_events(
 }
 
 #[tauri::command]
-pub async fn get_app_info(app: AppHandle) -> Result<Value, AppError> {
-    let app_version = env!("CARGO_PKG_VERSION");
-    let update = check_for_update(app_version, &app).await;
-    Ok(json!({
-        "appVersion": app_version,
-        "changelogUrl": CHANGELOG_URL,
-        "latestVersion": update.latest_version,
-        "releaseNotes": update.release_notes,
-        "releaseNotesVersion": update.release_notes_version,
-        "repositoryUrl": REPOSITORY_URL,
-        "status": update.status,
-        "updateAvailable": update.update_available,
-    }))
+pub async fn get_app_info(app: AppHandle, refresh: Option<bool>) -> Result<Value, AppError> {
+    if refresh == Some(true) {
+        app_update_runtime::check(&app, true).await;
+    }
+    Ok(app_update_runtime::snapshot(&app).await)
+}
+
+#[tauri::command]
+pub async fn set_automatic_app_update(
+    app: AppHandle,
+    mode: AutomaticUpdate,
+) -> Result<(), AppError> {
+    app_update_runtime::set_mode(&app, mode).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -50,7 +51,7 @@ pub async fn install_app_update(
     version: String,
     on_progress: Channel<AppUpdateInstallProgress>,
 ) -> Result<(), AppError> {
-    install_update(&app, &version, on_progress).await
+    app_update_runtime::install(&app, &version, on_progress).await
 }
 
 #[tauri::command]

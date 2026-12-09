@@ -308,7 +308,10 @@ describe("GlobalSettingsPage", () => {
     expect(markup).not.toContain('class="flex min-w-0 flex-col items-start gap-2 py-2"');
     expect(markup).toContain("https://github.com/BryanHoo/Codexly");
     expect(markup).toContain('target="_blank"');
-    expect(markup).toContain("justify-self-start");
+    expect(markup).toContain("下载来源");
+    expect(markup).toContain("npm");
+    expect(markup).toContain("联系我们");
+    expect(markup).toContain("https://github.com/BryanHoo/Codexly/issues/new/choose");
     expect(markup).toContain('<section id="settings-panel-about">');
   });
 
@@ -396,7 +399,7 @@ describe("GlobalSettingsPage", () => {
     expect(updating).toContain('role="progressbar"');
     expect(updating).toContain('aria-valuenow="30"');
     expect(restartRequired).toContain("更新完成，重启 Codexly 后生效");
-    expect(checkFailed).not.toContain("无法检查更新");
+    expect(checkFailed).toContain("无法检查更新");
     expect(checkFailed).toContain("检查更新");
   });
 

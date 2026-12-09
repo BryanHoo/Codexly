@@ -1,23 +1,30 @@
+import { openExternalUrl } from "../../../platform/tauri/external-url.js";
+import { SettingsAbout } from "@codexly/ui/core/settings-about";
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { SettingsUpdateActions } from "@codexly/ui/core/settings-update-actions";
 import type {
   AppInfoResponse,
   AppUpdateInstallProgress,
+  AutomaticUpdate,
   ExportDiagnosticsResponse,
 } from "@/protocol/index.js";
-import { BookOpen, Download, FileArchive, GitFork, LoaderCircle, RefreshCw } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { BookOpen, Download, FileArchive, LoaderCircle, RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { cn } from "../../../shared/lib/utils.js";
+import { appInfoQueryKey } from "../../projects/app-update-query-options.js";
+import { nativeClient } from "../../projects/project-query-contracts.js";
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
 import {
   notifyActionError,
   notifyActionSuccess,
 } from "../../notifications/action-notifications.js";
 import { AppReleaseNotesDialog } from "./app-release-notes-dialog.js";
-import { SettingsField, SettingsPanel, type SettingsSectionId } from "./global-settings-fields.js";
+import { SettingsField, SettingsSelect, type SettingsSectionId } from "./global-settings-fields.js";
+
+const automaticModes = ["download", "notify", "off"] as const;
 
 export function GlobalSettingsAbout({
   activeSection,
@@ -39,7 +46,9 @@ export function GlobalSettingsAbout({
     onProgress: (progress: AppUpdateInstallProgress) => void,
   ) => Promise<void>;
 }>) {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
+  const queryClient = useQueryClient();
+  const [savingMode, setSavingMode] = useState<AutomaticUpdate>();
   const checkLockRef = useRef(createAsyncActionLock());
   const [isChecking, setIsChecking] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
@@ -50,22 +59,104 @@ export function GlobalSettingsAbout({
   const [updateProgress, setUpdateProgress] = useState<AppUpdateInstallProgress | null>(null);
   const updatePercentage = calculateUpdatePercentage(updateProgress);
   const updateCheckError =
-    appInfo?.status === "connection-failed" ? t("errors.githubConnection")
-      : appInfo?.status === "check-failed" ? t("errors.updateCheck")
-      : null;
+    appInfo?.status === "connection-failed"
+      ? t("errors.githubConnection")
+      : appInfo?.status === "check-failed"
+        ? t("errors.updateCheck")
+        : null;
   useErrorNotification(isChecking ? null : updateCheckError);
   const checkForUpdates = () =>
     checkLockRef.current.run(async () => {
       setIsChecking(true);
       try {
         await onRetry();
+      } catch (error) {
+        notifyActionError(error);
       } finally {
         setIsChecking(false);
       }
     });
 
+  if (activeSection !== "about") return null;
+  const mode = savingMode ?? appInfo?.automaticUpdate;
+  const version = appInfo?.latestVersion;
+  const status = appInfo?.status;
+  const canInstall = appInfo?.canInstallUpdate !== false;
+  const showUpdateAction =
+    version != null &&
+    (status === "available" || status === "ready" || status === "download-failed" || isUpdating);
+  const statusLabel =
+    updateCheckError ??
+    (status === "available"
+      ? t("about.available", { version })
+      : status === "ready"
+        ? t("about.ready", { version })
+        : status === "download-failed"
+          ? t("about.downloadFailed")
+          : status === "downloading"
+            ? t("about.backgroundDownloading", { version })
+            : status === "unchecked"
+              ? t("about.unchecked")
+              : t("about.current"));
+  const checkedAt = appInfo?.checkedAt;
+
   return (
-    <SettingsPanel activeSection={activeSection} id="about" title={t("sections.about")}>
+    <SettingsAbout
+      title={t("sections.about")}
+      description={t("about.description")}
+      productDescription={t("about.productDescription")}
+      version={
+        appInfo
+          ? [`${t("about.codeagentVersion")} ${appInfo.appVersion}`, appInfo.system]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined
+      }
+      updateTitle={t("about.update")}
+      contactTitle={t("about.contact")}
+      issueTitle={t("about.issueTitle")}
+      issueDescription={t("about.issueDescription")}
+      issueAction={t("about.issueAction")}
+      onOpenLink={(event, href) => {
+        event.preventDefault();
+        void openExternalUrl(href).catch(notifyActionError);
+      }}
+      diagnostics={
+        <SettingsField label={t("about.diagnostics")}>
+          <Button
+            className="justify-self-start"
+            disabled={isExporting}
+            onClick={() => {
+              void exportLockRef.current.run(async () => {
+                setIsExporting(true);
+                try {
+                  const result = await onExportDiagnostics();
+                  if (result.status === "saved") {
+                    notifyActionSuccess(
+                      t("about.diagnosticsExported", { fileName: result.fileName }),
+                    );
+                  }
+                } catch (exportError) {
+                  notifyActionError(exportError);
+                } finally {
+                  setIsExporting(false);
+                }
+              });
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {isExporting ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" />
+            ) : (
+              <FileArchive aria-hidden="true" data-icon="inline-start" />
+            )}
+            {isExporting ? t("about.exportingDiagnostics") : t("about.exportDiagnostics")}
+          </Button>
+        </SettingsField>
+      }
+    >
       {isPending ? (
         <p className="py-5 text-body-small text-muted-foreground" role="status">
           {t("about.loading")}
@@ -73,35 +164,37 @@ export function GlobalSettingsAbout({
       ) : error !== null || appInfo === undefined ? (
         <div className="flex items-center justify-between gap-3 py-4" role="alert">
           <p className="text-body-small text-danger">{t("errors.appInfo")}</p>
-          <Button onClick={() => void onRetry()} size="sm" type="button" variant="ghost">
+          <Button
+            disabled={isChecking}
+            onClick={() => void checkForUpdates()}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
             <RefreshCw aria-hidden="true" data-icon="inline-start" />
             {t("about.retry")}
           </Button>
         </div>
       ) : (
         <>
-          <SettingsField label={t("about.codeagentVersion")}>
-            <span className="settings-badge font-mono font-medium text-foreground tabular-nums">
-              {appInfo.appVersion}
-            </span>
-          </SettingsField>
-          <SettingsField label={t("about.github")}>
-            <Button asChild className="justify-self-start" size="sm" variant="link">
-              <a
-                href={appInfo.repositoryUrl}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <GitFork aria-hidden="true" data-icon="inline-start" />
-                GitHub
-              </a>
-            </Button>
-          </SettingsField>
-          <SettingsField alignStart expandControl label={t("about.update")}>
+          <SettingsField
+            wideControl
+            label={isChecking ? t("about.checking") : statusLabel}
+            {...(checkedAt == null
+              ? {}
+              : {
+                  description: t("about.lastCheck", {
+                    time: new Intl.DateTimeFormat(i18n.language, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }).format(checkedAt * 1000),
+                  }),
+                })}
+          >
             <SettingsUpdateActions
               checkAction={
                 <Button
-                  disabled={isChecking}
+                  disabled={isChecking || status === "downloading"}
                   onClick={() => void checkForUpdates()}
                   size="sm"
                   type="button"
@@ -131,18 +224,28 @@ export function GlobalSettingsAbout({
                 <BookOpen aria-hidden="true" data-icon="inline-start" />
                 {t("about.releaseNotes")}
               </Button>
-              {appInfo.status === "available" && appInfo.latestVersion !== null ? (
+              {showUpdateAction && !canInstall ? (
+                <Button
+                  onClick={() =>
+                    void openExternalUrl(`${appInfo.repositoryUrl}/releases/latest`).catch(
+                      notifyActionError,
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                >
+                  <Download aria-hidden="true" data-icon="inline-start" />
+                  {t("about.downloadRelease")}
+                </Button>
+              ) : showUpdateAction ? (
                 <Button
                   disabled={isUpdating}
                   onClick={() => {
-                    const version = appInfo.latestVersion;
-                    if (version === null) return;
                     void updateLockRef.current.run(async () => {
                       setIsUpdating(true);
                       setUpdateProgress(null);
                       try {
                         await onUpdate(version, setUpdateProgress);
-                        notifyActionSuccess(t("about.updated"));
                       } catch (error) {
                         notifyActionError(error);
                       } finally {
@@ -166,22 +269,11 @@ export function GlobalSettingsAbout({
                     ? updatePercentage === null
                       ? t("about.updating")
                       : t("about.downloading", { percentage: updatePercentage })
-                    : t("about.updateTo", { version: appInfo.latestVersion })}
+                    : status === "ready"
+                      ? t("about.restartToInstall")
+                      : t("about.updateTo", { version })}
                 </Button>
               ) : null}
-              {updateCheckError ? null : <p
-                className={cn(
-                  "shrink-0 text-body-small",
-                  appInfo.status === "available"
-                    ? "text-warning"
-                    : "text-muted-foreground",
-                )}
-                role="status"
-              >
-                {appInfo.status === "available" && appInfo.latestVersion !== null
-                  ? t("about.available", { version: appInfo.latestVersion })
-                  : t("about.current")}
-              </p>}
             </SettingsUpdateActions>
           </SettingsField>
           <AppReleaseNotesDialog
@@ -195,40 +287,52 @@ export function GlobalSettingsAbout({
           />
         </>
       )}
-      <SettingsField label={t("about.diagnostics")}>
-        <Button
-          className="justify-self-start"
-          disabled={isExporting}
-          onClick={() => {
-            void exportLockRef.current.run(async () => {
-              setIsExporting(true);
-              try {
-                const result = await onExportDiagnostics();
-                if (result.status === "saved") {
-                  notifyActionSuccess(
-                    t("about.diagnosticsExported", { fileName: result.fileName }),
-                  );
-                }
-              } catch (exportError) {
-                notifyActionError(exportError);
-              } finally {
-                setIsExporting(false);
-              }
-            });
-          }}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          {isExporting ? (
-            <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" />
-          ) : (
-            <FileArchive aria-hidden="true" data-icon="inline-start" />
+      {mode !== undefined ? (
+        <SettingsField
+          wideControl
+          label={t("about.automaticUpdate")}
+          description={t(
+            canInstall ? "about.automaticDescription" : "about.externalInstallDescription",
           )}
-          {isExporting ? t("about.exportingDiagnostics") : t("about.exportDiagnostics")}
-        </Button>
+        >
+          <SettingsSelect
+            wide
+            aria-label={t("about.automaticUpdate")}
+            disabled={savingMode !== undefined}
+            value={canInstall || mode !== "download" ? mode : "notify"}
+            onChange={(event) => {
+              const next = automaticModes.find((value) => value === event.currentTarget.value);
+              if (next === undefined) return;
+              setSavingMode(next);
+              void nativeClient
+                .setAutomaticAppUpdate(next)
+                .then(() => {
+                  queryClient.setQueryData<AppInfoResponse>(appInfoQueryKey, (info) =>
+                    info ? { ...info, automaticUpdate: next } : info,
+                  );
+                })
+                .catch(notifyActionError)
+                .finally(() => setSavingMode(undefined));
+            }}
+          >
+            {automaticModes
+              .filter((value) => canInstall || value !== "download")
+              .map((value) => (
+                <option key={value} value={value}>
+                  {t(`about.automaticModes.${value}`)}
+                </option>
+              ))}
+          </SettingsSelect>
+        </SettingsField>
+      ) : null}
+      <SettingsField
+        wideControl
+        label={t("about.source")}
+        description={t("about.sourceDescription")}
+      >
+        <span className="settings-badge">{t("about.sourceName")}</span>
       </SettingsField>
-    </SettingsPanel>
+    </SettingsAbout>
   );
 }
 
@@ -240,8 +344,5 @@ function calculateUpdatePercentage(progress: AppUpdateInstallProgress | null): n
   ) {
     return null;
   }
-  return Math.min(
-    100,
-    Math.round((progress.downloadedBytes / progress.totalBytes) * 100),
-  );
+  return Math.min(100, Math.round((progress.downloadedBytes / progress.totalBytes) * 100));
 }

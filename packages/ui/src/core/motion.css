@@ -61,6 +61,21 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="progress-indicator"][data-state="indeterminate"] {
+    animation: ui-progress-slide 1.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes ui-progress-slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(200%);
+  }
+}
+
 /* 勾选与微状态确认的轻弹入场。 */
 [data-slot="checkbox-indicator"]:is([data-state="checked"], [data-state="indeterminate"]) {
   animation: ui-check-pop 160ms var(--ui-ease-spring) both;

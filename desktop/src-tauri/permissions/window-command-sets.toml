@@ -34,6 +34,7 @@ permissions = [
   "allow-cancel-native-request",
   "allow-get-app-info",
   "allow-install-app-update",
+  "allow-set-automatic-app-update",
   "allow-get-runtime-performance-metrics",
   # 导出只能写入原生保存窗口选中的路径，不提供任意文件写入命令。
   "allow-save-conversation-export",

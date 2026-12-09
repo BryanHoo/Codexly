@@ -10,6 +10,7 @@ export {
   AppUpdateStatusSchema,
   type AppInfoResponse,
   type AppUpdateInstallProgress,
+  type AutomaticUpdate,
   type AppUpdateStatus,
 } from "./app-update.js";
 export {

@@ -160,12 +160,12 @@ for (const width of [390, 1280])
     await screen.unmount();
   });
 
-it("已安装 Agent 显示更新进度，确认后才从目录移除", async () => {
+it("已安装 Antigravity 显示更新进度，确认后才从目录移除", async () => {
   await page.viewport(390, 900);
   const data: AcpAgentCatalogPage = {
     agents: [{
-      engine: "codex", name: "Codex", description: "", installed: true, enabled: true,
-      detected: true, command: "/bin/codex", environmentKeys: [], canUpdate: true,
+      engine: "acp-antigravity-acp", name: "Antigravity", description: "", installed: true, enabled: true,
+      detected: true, command: "/bin/agy", environmentKeys: [], canUpdate: true,
       installedVersion: "1.2.3",
     }],
   };
@@ -186,14 +186,14 @@ it("已安装 Agent 显示更新进度，确认后才从目录移除", async () 
       options?.checkUpdates ? checked.promise : Promise.resolve(data),
     getAcpAgentCatalogProgress: vi.fn(async (): Promise<AcpAgentCatalogProgress> => ({
       operations: [{
-        engine: "codex", name: "Codex", action: "update", progress: updateProgress,
+        engine: "acp-antigravity-acp", name: "Antigravity", action: "update", progress: updateProgress,
       }],
     })),
     installAcpAgent: async () => data,
     configureAcpAgent: async () => data,
     updateAcpAgent,
     removeAcpAgent,
-    getAcpAgent: async () => ({ engine: "codex" as const, protocolVersion: 2, authMethods: [] }),
+    getAcpAgent: async () => ({ engine: "acp-antigravity-acp" as const, protocolVersion: 2, authMethods: [] }),
     getAcpDefaults: async () => ({ configOptions: [], defaults: {}, unmappedLegacy: [], invalidDefaults: [] }),
     setAcpDefaultConfig: () => Promise.reject(new Error("unused")),
   };
@@ -247,27 +247,35 @@ it("已安装 Agent 显示更新进度，确认后才从目录移除", async () 
   await update.click();
   await expect.element(screen.getByText("正在检查更新", { exact: true })).toBeVisible();
   updateProgress = { stage: "installing" };
-  await expect.element(screen.getByText("正在下载并安装依赖", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("progressbar")).not.toBeInTheDocument();
-  updateProgress = { stage: "downloading", received: 4096 };
-  await expect.element(screen.getByText("4 KiB", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("progressbar")).not.toBeInTheDocument();
+  const installing = screen.getByRole("progressbar", { name: "正在下载并安装依赖" });
+  await expect.element(installing).toBeVisible();
+  expect(installing.element().getAttribute("aria-valuetext")).toMatch(/^约 \d+%$/u);
+  await expect.element(screen.getByText(/^约 \d+%$/u)).toBeVisible();
+  updateProgress = { stage: "downloading", received: 0 };
+  const downloading = screen.getByRole("progressbar", { name: "正在下载安装包" });
+  await expect.element(downloading).toBeVisible();
+  expect(downloading.element().getAttribute("aria-valuetext")).toMatch(/^约 \d+%$/u);
+  updateProgress = { stage: "downloading", received: 512 };
+  await expect.element(screen.getByText("512 B", { exact: true })).toBeVisible();
+  await expect.element(downloading).toBeVisible();
+  expect(downloading.element().hasAttribute("aria-valuenow")).toBe(false);
+  await expect.element(screen.getByText(/^约 \d+%$/u)).not.toBeInTheDocument();
   updateProgress = { stage: "downloading", received: 25, total: 100 };
-  await expect.element(screen.getByRole("progressbar", { name: "正在下载安装包" }))
-    .toHaveAttribute("aria-valuenow", "25");
+  await expect.element(downloading).toHaveAttribute("aria-valuenow", "25");
   await expect.element(screen.getByText("25%", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "移除 Agent" })).toBeDisabled();
   pendingUpdate.resolve(updated);
   await expect.element(screen.getByText("v1.2.4", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("progressbar")).not.toBeInTheDocument();
   await expect.element(reminder()).not.toBeInTheDocument();
   await update.click();
   await expect.element(screen.getByText("Agent 已是最新版本", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "移除 Agent" }).click();
-  const dialog = page.getByRole("dialog", { name: "移除 Codex？" });
+  const dialog = page.getByRole("dialog", { name: "移除 Antigravity？" });
   await expect.element(dialog).toBeVisible();
   expect(removeAcpAgent).not.toHaveBeenCalled();
   await dialog.getByRole("button", { name: "移除", exact: true }).click();
-  await expect.element(screen.getByRole("button", { name: "Codex", exact: true })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Antigravity", exact: true })).not.toBeInTheDocument();
   expect(updateAcpAgent).toHaveBeenCalledTimes(2);
   expect(removeAcpAgent).toHaveBeenCalledOnce();
   await screen.unmount();

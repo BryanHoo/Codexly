@@ -1,3 +1,4 @@
+import { useDesktopAppInfo } from "../../features/projects/app-update-query-options.js";
 import { useApplicationSettings } from "@codexly/ui/core/use-application-settings";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
 import { createRoute, useNavigate } from "@tanstack/react-router";
@@ -6,7 +7,6 @@ import { Activity, lazy, Suspense, useEffect, useState } from "react";
 
 import { useProjectActions, useProjectData } from "../../features/projects/project-context.js";
 import {
-  appInfoQueryOptions,
   appUpdateMutationOptions,
   modelsQueryOptions,
   capabilitiesQueryOptions,
@@ -40,7 +40,7 @@ function IndexPage() {
   const { client, error, isPending, projects } = useProjectData();
   const { retry } = useProjectActions();
   const navigate = useNavigate();
-  const appInfoQuery = useQuery(appInfoQueryOptions(client));
+  const appInfoQuery = useDesktopAppInfo(client);
   const appUpdateMutation = useMutation(appUpdateMutationOptions(client));
   const engines = useSelectedEngines();
   const capabilitiesQuery = useQuery(capabilitiesQueryOptions(client));
@@ -148,7 +148,7 @@ function IndexPage() {
               });
             }}
             onRetry={() => Promise.all([capabilitiesQuery.refetch(), ...(agentRuntime === "pending" ? [] : [globalSettingsQuery.refetch()]), ...(agentRuntime === "legacy" ? [modelsQuery.refetch()] : [])])}
-            onRetryAppInfo={() => appInfoQuery.refetch()}
+            onRetryAppInfo={appInfoQuery.checkForUpdates}
             onExportDiagnostics={() => client.exportDiagnostics()}
             onSave={(settings, baseline = settings, idempotencyKey) =>
               globalSettingsMutation.mutateAsync({settings,baseline,...(idempotencyKey === undefined ? {} : {idempotencyKey})}).then(() => undefined)

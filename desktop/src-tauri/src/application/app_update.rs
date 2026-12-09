@@ -5,6 +5,7 @@ use reqwest::{Client, Response, header, redirect::Policy};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, ipc::Channel};
+use tauri_plugin_updater::Update;
 use tauri_plugin_updater::UpdaterExt;
 
 use super::error::AppError;
@@ -103,7 +104,12 @@ pub(super) async fn check_for_update(current_version: &str, app: &AppHandle) -> 
     }
 
     // API 资产列表可能暂时为空；仅在此时用当前渠道的清单核实版本和可安装平台。
-    let updater = match app.updater_builder().no_proxy().build() {
+    let updater = match app
+        .updater_builder()
+        .no_proxy()
+        .timeout(REQUEST_TIMEOUT)
+        .build()
+    {
         Ok(updater) => updater,
         Err(_) => return failed_update(current_version),
     };
@@ -117,14 +123,15 @@ pub(super) async fn check_for_update(current_version: &str, app: &AppHandle) -> 
     }
 }
 
-pub(super) async fn install_update(
+pub(super) async fn download_update(
     app: &AppHandle,
     expected_version: &str,
-    on_progress: Channel<AppUpdateInstallProgress>,
-) -> Result<(), AppError> {
+    on_progress: Option<Channel<AppUpdateInstallProgress>>,
+) -> Result<(Update, Vec<u8>), AppError> {
     let updater = app
         .updater_builder()
         .no_proxy()
+        .timeout(REQUEST_TIMEOUT)
         .build()
         .map_err(|_| AppError::AppUpdateCheckFailed)?;
     let update = updater
@@ -135,23 +142,28 @@ pub(super) async fn install_update(
         .ok_or(AppError::AppUpdateUnavailable)?;
     let mut downloaded_bytes = 0_u64;
     let mut sequence = 0_u64;
-    update
-        .download_and_install(
+    // 清单与大安装包使用不同的超时，避免慢速下载反过来拖住版本检查。
+    let mut update = update;
+    update.timeout = Some(Duration::from_secs(15 * 60));
+    let bytes = update
+        .download(
             move |chunk_bytes, total_bytes| {
-                downloaded_bytes = downloaded_bytes.saturating_add(chunk_bytes as u64);
-                sequence = sequence.saturating_add(1);
-                // 设置页关闭不应中断安装，因此只忽略失效 Channel 的发送错误。
-                let _ = on_progress.send(AppUpdateInstallProgress {
-                    downloaded_bytes,
-                    sequence,
-                    total_bytes,
-                });
+                if let Some(channel) = &on_progress {
+                    downloaded_bytes = downloaded_bytes.saturating_add(chunk_bytes as u64);
+                    sequence = sequence.saturating_add(1);
+                    // 关闭设置页后仍可完成下载，失效的进度订阅无需中断更新。
+                    let _ = channel.send(AppUpdateInstallProgress {
+                        downloaded_bytes,
+                        sequence,
+                        total_bytes,
+                    });
+                }
             },
             || {},
         )
         .await
         .map_err(|_| AppError::AppUpdateInstallFailed)?;
-    app.restart();
+    Ok((update, bytes))
 }
 
 fn http_client() -> Result<&'static Client, UpdateCheckError> {
@@ -296,7 +308,7 @@ fn confirm_release_with_manifest(
     }
 }
 
-fn current_update(current_version: &str, latest_version: Option<String>) -> AppUpdate {
+pub(super) fn current_update(current_version: &str, latest_version: Option<String>) -> AppUpdate {
     AppUpdate {
         latest_version,
         release_notes: local_release_notes(current_version),
@@ -340,3 +352,13 @@ fn truncate_notes(notes: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn app_update_policy_only_installs_staged_update_for_confirmed_exit() {
+    use super::app_update_runtime::AutomaticUpdate;
+    assert!(AutomaticUpdate::Download.installs_on_exit(0, false));
+    assert!(!AutomaticUpdate::Notify.installs_on_exit(0, false));
+    assert!(!AutomaticUpdate::Off.installs_on_exit(0, false));
+    assert!(AutomaticUpdate::Off.installs_on_exit(0, true));
+    assert!(!AutomaticUpdate::Download.installs_on_exit(1, false));
+}

@@ -183,7 +183,7 @@ pub(crate) fn handle_run_event(app: &AppHandle, event: RunEvent) {
                 .await
             {
                 Ok(()) => {
-                    finish_storage_exit(&app, code);
+                    finish_storage_exit(&app, code, true);
                 }
                 Err(error) => {
                     crate::infrastructure::diagnostics::record_error(
@@ -198,11 +198,20 @@ pub(crate) fn handle_run_event(app: &AppHandle, event: RunEvent) {
     }
 }
 
-pub(super) fn finish_storage_exit(app: &AppHandle, code: i32) {
-    app.state::<MainWindowLifecycle>()
-        .storage_exit_ready
-        .store(true, Ordering::Release);
-    app.exit(code);
+pub(super) fn finish_storage_exit(app: &AppHandle, code: i32, storage_saved: bool) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Windows 安装器可能直接结束进程，因此等终端、ACP 和存储清理完成后再交给安装器。
+        let restart = storage_saved && super::app_update_runtime::install_on_exit(&app, code).await;
+        app.state::<MainWindowLifecycle>()
+            .storage_exit_ready
+            .store(true, Ordering::Release);
+        if restart {
+            app.request_restart();
+        } else {
+            app.exit(code);
+        }
+    });
 }
 
 pub(super) fn retry_storage_exit(app: &AppHandle, code: i32) {
@@ -213,11 +222,15 @@ pub(super) fn retry_storage_exit(app: &AppHandle, code: i32) {
 }
 
 pub(super) fn cancel_storage_exit(app: &AppHandle) {
-    app.state::<MainWindowLifecycle>()
-        .storage_exit_pending
-        .store(false, Ordering::Release);
-    super::terminal_lifecycle::resume_after_cancelled_exit(app);
-    super::app_close::reset_close_confirmation(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        super::app_update_runtime::cancel_restart(&app).await;
+        app.state::<MainWindowLifecycle>()
+            .storage_exit_pending
+            .store(false, Ordering::Release);
+        super::terminal_lifecycle::resume_after_cancelled_exit(&app);
+        super::app_close::reset_close_confirmation(&app);
+    });
 }
 
 fn should_keep_background_runtime_alive(exit_code: Option<i32>) -> bool {

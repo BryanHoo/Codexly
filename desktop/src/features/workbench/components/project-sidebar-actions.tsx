@@ -199,7 +199,10 @@ export function SidebarSettingsButton({
         updateAvailable={updateAvailable}
         onSettings={() => { onOpen("appearance"); }}
         onAbout={() => { onOpen("about"); }}
-        onUpdate={() => { if (appInfo?.latestVersion) setUpdateInfo(appInfo); }}
+        onUpdate={() => {
+          if (appInfo?.canInstallUpdate === false) onOpen("about");
+          else if (appInfo?.latestVersion) setUpdateInfo(appInfo);
+        }}
         onShortcuts={onOpenShortcuts}
       >
         {children}
@@ -212,9 +215,9 @@ export function SidebarSettingsButton({
             labels={{
               title: settingsT("about.releaseNotesTitle", { version: updateInfo.latestVersion }),
               close: settingsT("actions.closeReleaseNotes"),
-              update: settingsT("about.updateNow"),
+              update: settingsT(updateInfo.status === "ready" ? "about.restartToInstall" : "about.updateNow"),
               updating: settingsT("about.updating"),
-              completed: settingsT("about.updated"),
+              completed: settingsT("about.installRequested"),
               failed: settingsT("errors.update"),
               progress: settingsT("about.updateProgress"),
             }}

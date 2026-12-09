@@ -25,7 +25,7 @@ use application::{
     },
     commands::{
         acknowledge_runtime_events, cancel_native_request, connect_runtime, get_app_info,
-        get_runtime_performance_metrics, install_app_update,
+        get_runtime_performance_metrics, install_app_update, set_automatic_app_update,
     },
     conversation_export_commands::save_conversation_export,
     desktop_pet_commands::{
@@ -141,6 +141,7 @@ pub fn run() {
             }
             application::notification_delivery::initialize(app.handle());
             setup_tray(app.handle())?;
+            application::app_update_runtime::initialize(app.handle())?;
             if let Some(window) = app.get_webview_window("main") {
                 application::terminal_lifecycle::bind_window(app.handle(), &window);
             }
@@ -215,6 +216,7 @@ pub fn run() {
             cancel_native_request,
             get_app_info,
             install_app_update,
+            set_automatic_app_update,
             get_runtime_performance_metrics,
             record_frontend_diagnostic,
             export_diagnostics,

@@ -1,3 +1,4 @@
+import { SettingsAbout } from "@codexly/ui/core/settings-about";
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { SettingsUpdateActions } from "@codexly/ui/core/settings-update-actions";
 import {
@@ -5,15 +6,14 @@ import {
   notifyActionSuccess,
 } from "../../notifications/action-notifications.js";
 import type { AppInfoResponse, AppUpdateProgress } from "@codexly/protocol";
-import { BookOpen, Download, FileArchive, GitFork, LoaderCircle, RefreshCw } from "lucide-react";
+import { BookOpen, Download, FileArchive, LoaderCircle, RefreshCw } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
-import { cn } from "../../../shared/lib/utils.js";
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
 import { AppReleaseNotesDialog } from "./app-release-notes-dialog.js";
-import { SettingsField, SettingsPanel, type SettingsSectionId } from "./global-settings-fields.js";
+import { SettingsField, type SettingsSectionId } from "./global-settings-fields.js";
 
 const APP_UPDATE_PROGRESS_TRANSLATION_KEYS = {
   "backing-up": "about.progress.backingUp",
@@ -51,9 +51,8 @@ export function GlobalSettingsAbout({
   const updateLockRef = useRef(createAsyncActionLock());
   const checkLockRef = useRef(createAsyncActionLock());
   const [isChecking, setIsChecking] = useState(false);
-  useErrorNotification(
-    !isChecking && appInfo?.status === "check-failed" ? t("errors.updateCheck") : null,
-  );
+  const updateCheckError = appInfo?.status === "check-failed" ? t("errors.updateCheck") : null;
+  useErrorNotification(isChecking ? null : updateCheckError);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const updating = isUpdating || isUpdatePending === true;
@@ -74,8 +73,50 @@ export function GlobalSettingsAbout({
       }
     });
 
+  if (activeSection !== "about") return null;
   return (
-    <SettingsPanel activeSection={activeSection} id="about" title={t("sections.about")}>
+    <SettingsAbout
+      title={t("sections.about")}
+      description={t("about.description")}
+      productDescription={t("about.productDescription")}
+      version={appInfo ? `${t("about.codexlyVersion")} ${appInfo.appVersion}` : undefined}
+      updateTitle={t("about.update")}
+      contactTitle={t("about.contact")}
+      issueTitle={t("about.issueTitle")}
+      issueDescription={t("about.issueDescription")}
+      issueAction={t("about.issueAction")}
+      diagnostics={
+        <SettingsField label={t("about.diagnostics")}>
+          <Button
+            className="justify-self-start"
+            disabled={isExporting}
+            onClick={() => {
+              void exportLockRef.current.run(async () => {
+                setIsExporting(true);
+                try {
+                  const fileName = await onExportDiagnostics();
+                  notifyActionSuccess(t("about.diagnosticsExported", { fileName }));
+                } catch {
+                  notifyActionError(t("about.diagnosticsExportFailed"));
+                } finally {
+                  setIsExporting(false);
+                }
+              });
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {isExporting ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" />
+            ) : (
+              <FileArchive aria-hidden="true" data-icon="inline-start" />
+            )}
+            {isExporting ? t("about.exportingDiagnostics") : t("about.exportDiagnostics")}
+          </Button>
+        </SettingsField>
+      }
+    >
       {isPending ? (
         <p className="py-5 text-body-small text-muted-foreground" role="status">
           {t("about.loading")}
@@ -90,24 +131,18 @@ export function GlobalSettingsAbout({
         </div>
       ) : (
         <>
-          <SettingsField label={t("about.codexlyVersion")}>
-            <span className="settings-badge font-mono font-medium text-foreground tabular-nums">
-              {appInfo.appVersion}
-            </span>
-          </SettingsField>
-          <SettingsField label={t("about.github")}>
-            <Button asChild className="justify-self-start" size="sm" variant="link">
-              <a
-                href="https://github.com/BryanHoo/Codexly"
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <GitFork aria-hidden="true" data-icon="inline-start" />
-                GitHub
-              </a>
-            </Button>
-          </SettingsField>
-          <SettingsField alignStart expandControl label={t("about.update")}>
+          <SettingsField
+            alignStart
+            expandControl
+            label={
+              updateCheckError ??
+              (appInfo.status === "available" && appInfo.latestVersion !== null
+                ? t("about.available", { version: appInfo.latestVersion })
+                : appInfo.status === "restart-required"
+                  ? t("about.restartRequired")
+                  : t("about.current"))
+            }
+          >
             <div className="w-full min-w-0 max-w-full">
               <SettingsUpdateActions
                 checkAction={
@@ -131,6 +166,18 @@ export function GlobalSettingsAbout({
                   </Button>
                 }
               >
+                {appInfo.status !== "available" ? (
+                  <Button asChild size="sm" variant="outline">
+                    <a
+                      href="https://github.com/BryanHoo/Codexly/blob/main/CHANGELOG.md"
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <BookOpen aria-hidden="true" data-icon="inline-start" />
+                      {t("about.releaseNotes")}
+                    </a>
+                  </Button>
+                ) : null}
                 {appInfo.status === "available" && appInfo.latestVersion !== null ? (
                   <>
                     <Button
@@ -179,21 +226,6 @@ export function GlobalSettingsAbout({
                     </Button>
                   </>
                 ) : null}
-                {appInfo.status === "check-failed" ? null : (
-                  <p
-                    className={cn(
-                      "shrink-0 text-body-small",
-                      appInfo.status === "available" ? "text-warning" : "text-muted-foreground",
-                    )}
-                    role="status"
-                  >
-                    {appInfo.status === "available" && appInfo.latestVersion !== null
-                      ? t("about.available", { version: appInfo.latestVersion })
-                      : appInfo.status === "restart-required"
-                        ? t("about.restartRequired")
-                        : t("about.current")}
-                  </p>
-                )}
               </SettingsUpdateActions>
               {!updating || updateProgress === undefined ? null : (
                 <div aria-live="polite" className="mt-3 grid w-full min-w-0 gap-1.5">
@@ -232,36 +264,9 @@ export function GlobalSettingsAbout({
           )}
         </>
       )}
-      {/* 导出独立于版本查询，检查失败或加载期间也可以用于排错。 */}
-      <SettingsField label={t("about.diagnostics")}>
-        <Button
-          className="justify-self-start"
-          disabled={isExporting}
-          onClick={() => {
-            void exportLockRef.current.run(async () => {
-              setIsExporting(true);
-              try {
-                const fileName = await onExportDiagnostics();
-                notifyActionSuccess(t("about.diagnosticsExported", { fileName }));
-              } catch {
-                notifyActionError(t("about.diagnosticsExportFailed"));
-              } finally {
-                setIsExporting(false);
-              }
-            });
-          }}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          {isExporting ? (
-            <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" />
-          ) : (
-            <FileArchive aria-hidden="true" data-icon="inline-start" />
-          )}
-          {isExporting ? t("about.exportingDiagnostics") : t("about.exportDiagnostics")}
-        </Button>
+      <SettingsField label={t("about.source")}>
+        <span className="settings-badge">{t("about.sourceName")}</span>
       </SettingsField>
-    </SettingsPanel>
+    </SettingsAbout>
   );
 }

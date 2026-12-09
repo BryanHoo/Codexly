@@ -23,6 +23,7 @@ pub(crate) mod app_storage_runtime;
 #[cfg(test)]
 mod app_storage_runtime_tests;
 mod app_update;
+pub(crate) mod app_update_runtime;
 mod application_generation;
 pub mod application_preferences_commands;
 pub mod attachment_commands;

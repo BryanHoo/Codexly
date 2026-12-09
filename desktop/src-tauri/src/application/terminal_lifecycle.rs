@@ -105,6 +105,7 @@ pub(crate) fn request_exit(app: &AppHandle, code: i32) -> bool {
         if matches!(result, Ok(Ok(()))) {
             app.exit(code);
         } else {
+            super::app_update_runtime::cancel_restart(&app).await;
             app.state::<TerminalLifecycle>()
                 .exiting
                 .store(false, Ordering::Release);

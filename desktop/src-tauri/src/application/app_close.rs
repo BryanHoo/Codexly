@@ -84,7 +84,7 @@ pub(super) fn request_storage_exit_recovery(app: &AppHandle, code: i32) {
     dialog.show_with_result(move |result| match storage_exit_choice(result) {
         StorageExitChoice::Retry => super::app_lifecycle::retry_storage_exit(&app, code),
         // 只有明确选择不保存时才绕过落盘屏障，关闭弹窗绝不能隐式丢弃草稿。
-        StorageExitChoice::Discard => super::app_lifecycle::finish_storage_exit(&app, code),
+        StorageExitChoice::Discard => super::app_lifecycle::finish_storage_exit(&app, code, false),
         StorageExitChoice::Cancel => super::app_lifecycle::cancel_storage_exit(&app),
     });
 }
