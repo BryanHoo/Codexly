@@ -108,7 +108,7 @@ it("重开模型浮层并切回 CodeFree O 时跨工作区复用启动读取", a
   await warmAcpPreviews(cache, ["codex", "acp-codefree-o"], previewAcpConfig);
   await using screen = await render(view("/work/a"));
   const browse = async () => {
-    await screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }).click();
+    await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
     await screen.getByRole("tab", { name: "codefree-o", exact: true }).click();
     await expect.element(screen.getByRole("option", { name: /6.1 Sol/ })).toBeVisible();
     await userEvent.keyboard("{Escape}");
@@ -144,22 +144,21 @@ it("合并 Agent 与模型入口，保留原始模型值并支持搜索和收藏
     </QueryClientProvider>,
   );
   await expect
-    .element(screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }))
+    .element(screen.getByRole("button", { name: "6.1 Sol", exact: true }))
     .toBeVisible();
-  await screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }).click();
+  await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
   expect(document.querySelector("[cmdk-group-heading]")).toBeNull();
   await screen.getByRole("button", { name: "收藏 5.6 Luna", exact: true }).click();
   await screen.getByRole("tab", { name: "收藏", exact: true }).click();
   await expect.element(screen.getByRole("option", { name: /5.6 Luna/ })).toBeVisible();
   await screen.getByRole("option", { name: /5.6 Luna/ }).click();
-  await expect
-    .element(screen.getByRole("button", { name: "Codex / 5.6 Luna", exact: true }))
-    .toBeVisible();
-  await screen.getByRole("button", { name: "Codex / 5.6 Luna", exact: true }).click();
+  const selectedModel = screen.getByRole("button", { name: "5.6 Luna", exact: true });
+  await expect.element(selectedModel.getByText("5.6 Luna", { exact: true })).toBeVisible();
+  await selectedModel.click();
   await screen.getByRole("tab", { name: "Claude", exact: true }).click();
   await screen.getByRole("option", { name: /Opus/ }).click();
   await expect
-    .element(screen.getByRole("button", { name: "Claude / Opus", exact: true }))
+    .element(screen.getByRole("button", { name: "Opus", exact: true }))
     .toBeVisible();
   await screen.unmount();
   cache.clear();
@@ -181,7 +180,7 @@ it("历史会话锁定 Agent，搜索支持键盘选取，配置入口打开 ACP
       />
     </AcpComposerSettingsContext>,
   );
-  await screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }).click();
+  await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
   await expect
     .element(screen.getByRole("tab", { name: "Claude", exact: true }))
     .not.toBeInTheDocument();
@@ -192,7 +191,7 @@ it("历史会话锁定 Agent，搜索支持键盘选取，配置入口打开 ACP
     .not.toBeInTheDocument();
   await userEvent.keyboard("{ArrowDown}{Enter}");
   expect(onSelect).toHaveBeenCalledWith("codex", "model", "luna");
-  await screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }).click();
+  await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
   await screen.getByRole("button", { name: "配置 Agent", exact: true }).click();
   expect(openSettings).toHaveBeenCalledOnce();
   await screen.unmount();
@@ -253,9 +252,9 @@ it.each([
   expect(thinking.element().getBoundingClientRect().right).toBeLessThanOrEqual(
     document.querySelector("[data-composer-actions]")!.getBoundingClientRect().left,
   );
-  expect(document.querySelector("[data-composer-model]")?.textContent).toContain("Codex / 6.1 Sol");
+  expect(document.querySelector("[data-composer-model]")?.textContent).toContain("6.1 Sol");
   await expect.element(thinking).toBeVisible();
-  const trigger = screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true });
+  const trigger = screen.getByRole("button", { name: "6.1 Sol", exact: true });
   await userEvent.hover(screen.getByRole("button", { name: "发送", exact: true }));
   expect(getComputedStyle(trigger.element()).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   await userEvent.hover(trigger);
@@ -294,7 +293,7 @@ it("浏览其他 Agent 仅按需读取，关闭浮层取消请求并忽略迟到
     />,
   );
   expect(loadOptions).not.toHaveBeenCalled();
-  await screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }).click();
+  await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
   await screen.getByRole("tab", { name: "Claude", exact: true }).click();
   await expect.poll(() => loadOptions.mock.calls.length).toBe(1);
   expect(select).not.toHaveBeenCalled();
@@ -302,7 +301,7 @@ it("浏览其他 Agent 仅按需读取，关闭浮层取消请求并忽略迟到
   expect(signal?.aborted).toBe(true);
   finish(options);
   await expect
-    .element(screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }))
+    .element(screen.getByRole("button", { name: "6.1 Sol", exact: true }))
     .toBeVisible();
   expect(select).not.toHaveBeenCalled();
   await screen.unmount();
@@ -334,14 +333,14 @@ it("切换缓存中的 Agent 后仍可提交，项目切换隔离选择", async 
   );
   await using screen = await render(renderDraft("pending-scope-a"));
   await expect.element(screen.getByTestId("busy")).toHaveTextContent("false");
-  await screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }).click();
+  await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
   await screen.getByRole("tab", { name: "Claude", exact: true }).click();
   await screen.getByRole("option", { name: /6.1 Sol/ }).click();
   await expect.element(screen.getByTestId("busy")).toHaveTextContent("false");
   await screen.rerender(renderDraft("pending-scope-b"));
   await expect.element(screen.getByTestId("busy")).toHaveTextContent("false");
   await expect
-    .element(screen.getByRole("button", { name: "Codex / 6.1 Sol", exact: true }))
+    .element(screen.getByRole("button", { name: "6.1 Sol", exact: true }))
     .toBeVisible();
   await screen.unmount();
   cache.clear();

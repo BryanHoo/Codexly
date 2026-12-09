@@ -1,5 +1,3 @@
-/// <reference lib="esnext.disposable" />
-
 import type { ComponentProps } from "react";
 import { WorkbenchComposerFooter as WebFooter } from "../../../apps/web/src/features/workbench/components/workbench-composer-footer.js";
 import { WorkbenchComposerFooter as DesktopFooter } from "../../src/features/workbench/components/workbench-composer-footer.js";

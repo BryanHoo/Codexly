@@ -57,7 +57,6 @@ it("从空变更列表刷新本地文件，并显示刷新进度", async () => {
     );
   }
   try {
-    // oxlint-disable-next-line typescript/await-thenable -- 渲染器在运行时提供异步释放。
     await using screen = await render(
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>

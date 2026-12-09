@@ -1,3 +1,6 @@
+/// <reference lib="esnext.disposable" />
+
+// 单独 lint 浏览器测试文件时，应用的 tsconfig 不一定生效，由渲染器声明异步释放所需的类型。
 import { render as renderReact } from "vitest-browser-react";
 
 // Oxc 的降级助手在旧 WebKit 上使用全局注册的同名符号。

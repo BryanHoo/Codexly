@@ -40,7 +40,7 @@ it("历史收藏下架后仍可取消收藏，提交待确认期间仍显示其�
         onSelect={select}
       />,
     );
-    await screen.getByRole("button", { name: "Codex / Sol" }).click();
+    await screen.getByRole("button", { name: "Sol", exact: true }).click();
     await screen.getByRole("tab", { name: "Claude" }).click();
     await expect.element(screen.getByRole("option", { name: "Sol" })).toHaveAttribute(
       "aria-disabled",
@@ -73,7 +73,7 @@ it("重新打开时优先显示当前模型所在的收藏，取消收藏后回�
         onSelect={vi.fn()}
       />,
     );
-    const trigger = screen.getByRole("button", { name: "Codex / Sol" });
+    const trigger = screen.getByRole("button", { name: "Sol", exact: true });
     const agent = screen.getByRole("tab", { name: "Codex" });
     const favorites = screen.getByRole("tab", { name: "收藏" });
     await trigger.click();

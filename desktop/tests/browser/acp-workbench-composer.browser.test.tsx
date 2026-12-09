@@ -235,16 +235,16 @@ it("CodeFree O 冷打开历史时读取会话模型，模型与审批策略均�
   const { screen, query, ref, config, submit, initial } = await renderComposer(
     false, false, history.promise,
   );
-  await expect.element(screen.getByRole("button", { name: / \/ 模型一$/ })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "模型一", exact: true })).not.toBeInTheDocument();
   const configOptions = initial.configOptions.map((option): AcpConfigOption =>
     option.type === "select" && option.id === "native-model"
       ? { ...option, currentValue: "two" }
       : option,
   );
   history.resolve({ ...initial, configOptions });
-  await screen.getByRole("button", { name: / \/ 模型二$/ }).click();
+  await screen.getByRole("button", { name: "模型二", exact: true }).click();
   await screen.getByRole("option", { name: /模型一/ }).click();
-  await expect.element(screen.getByRole("button", { name: / \/ 模型一$/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "模型一", exact: true })).toBeVisible();
   expect(config).toHaveBeenCalledWith("project-1", "task-1", "native-model", "one", expect.anything());
   const approval = screen.getByRole("button", { name: "审批策略", exact: true });
   await approval.click();
@@ -253,7 +253,7 @@ it("CodeFree O 冷打开历史时读取会话模型，模型与审批策略均�
   expect(config).toHaveBeenCalledWith("project-1", "task-1", "approval_policy", "auto", expect.anything());
   await expect(ref.current?.submitCurrent()).resolves.toBe(true);
   expect(submit.mock.calls[0]?.[1]).not.toHaveProperty("configOverrides");
-  await expect.element(screen.getByRole("button", { name: / \/ 模型一$/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "模型一", exact: true })).toBeVisible();
   await expect.element(approval).toHaveTextContent("自动批准待审批操作");
   await screen.unmount();
   query.clear();
@@ -312,14 +312,14 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   await expect
     .element(screen.getByRole("button", { name: "原生布尔", exact: true }))
     .toHaveTextContent("关闭");
-  await screen.getByRole("button", { name: / \/ 模型一$/ }).click();
+  await screen.getByRole("button", { name: "模型一", exact: true }).click();
   await expect.element(screen.getByRole("tab", { name: "收藏", exact: true })).toBeVisible();
   await expect
     .element(screen.getByRole("tab", { name: "Claude", exact: true }))
     .not.toBeInTheDocument();
   await screen.getByRole("option", { name: /模型二/ }).click();
   expect(config).not.toHaveBeenCalled();
-  await expect.element(screen.getByRole("button", { name: / \/ 模型二$/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "模型二", exact: true })).toBeVisible();
   expect(editor.element()).toBe(node);
   await expect.element(editor).toHaveValue("未发送的草稿");
   await expect(ref.current?.submitCurrent()).resolves.toBe(true);
@@ -343,7 +343,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
 it("跨 Agent 发送需确认，取消保留草稿，确认打开新任务", async () => {
   const { screen, query, ref, props, config, submit } = await renderComposer(false, true);
   const editor = screen.getByRole("textbox");
-  await screen.getByRole("button", { name: / \/ 模型一$/ }).click();
+  await screen.getByRole("button", { name: "模型一", exact: true }).click();
   await screen.getByRole("tab", { name: "Claude", exact: true }).click();
   await screen.getByRole("option", { name: /Sonnet/ }).click();
   await expect.element(screen.getByRole("button", { name: "接续到 Claude", exact: true })).toBeVisible();

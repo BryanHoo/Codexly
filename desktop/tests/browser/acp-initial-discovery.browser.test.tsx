@@ -1,5 +1,3 @@
-/// <reference lib="esnext.disposable" />
-
 import { DEFAULT_PRODUCT_NAME } from "@codexly/frontend-core/product-name-preference";
 import type { AcpAgentCatalogPage, AcpAgentCatalogProgress } from "@codexly/protocol";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";

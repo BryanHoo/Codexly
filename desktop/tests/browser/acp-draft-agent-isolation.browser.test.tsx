@@ -94,7 +94,7 @@ it("旧的首发记录不影响切换 Agent 和继续发送", async () => {
         </SelectedEnginesContext>
       </QueryClientProvider>,
     );
-    const codefree = screen.getByRole("button", { name: "codefree-o / GLM-5.3" });
+    const codefree = screen.getByRole("button", { name: "GLM-5.3", exact: true });
     await codefree.click();
     await screen.getByRole("tab", { name: "antigravity", exact: true }).click();
     const model = screen.getByRole("option", { name: "Gemini 4 Neon" });
@@ -105,7 +105,7 @@ it("旧的首发记录不影响切换 Agent 和继续发送", async () => {
     await retry.click();
     await expect.poll(() => deliveries[0]).toEqual({ model: "neon" });
 
-    await screen.getByRole("button", { name: "antigravity / Gemini 4 Neon" }).click();
+    await screen.getByRole("button", { name: "Gemini 4 Neon", exact: true }).click();
     await screen.getByRole("tab", { name: "codefree-o", exact: true }).click();
     await screen.getByRole("option", { name: "GLM-5.3" }).click();
     await expect.element(codefree).toBeVisible();

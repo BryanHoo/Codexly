@@ -86,7 +86,6 @@ for (const [platform, SettingsPage, width] of [
         </TooltipProvider>
       );
     }
-    // oxlint-disable-next-line typescript/await-thenable -- 测试的 lint 类型环境缺少 ESNext.Disposable，渲染器在运行时提供异步释放。
     await using screen = await render(
       <QueryClientProvider client={new QueryClient()}>
         <SettingsHarness />

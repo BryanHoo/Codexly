@@ -66,7 +66,6 @@ test("桌面复制仅含附件的用户消息，通过来源任务读取后粘�
   const fetchAttachment = vi.spyOn(globalThis, "fetch").mockReturnValue(response.promise);
   const submit = vi.fn();
   try {
-    // oxlint-disable-next-line typescript/await-thenable -- 测试的 lint 类型环境缺少 ESNext.Disposable，渲染器在运行时提供异步释放。
     await using screen = await render(
       <TooltipProvider>
         <div style={{ height: 300 }}>

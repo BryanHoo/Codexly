@@ -1,5 +1,3 @@
-/// <reference lib="esnext.disposable" />
-
 import type { AgentEngine } from "@codexly/protocol";
 import { Toaster, toast } from "@codexly/ui/core/toaster";
 import { afterEach, expect, it, vi } from "vitest";

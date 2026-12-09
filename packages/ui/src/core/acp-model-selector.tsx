@@ -154,8 +154,9 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
   const model = options.find(
     (option): option is SelectOption => isModel(option) && option.type === "select",
   );
-  const selected =
-    choices(model).find((item) => item.value === model?.currentValue)?.name ?? model?.currentValue;
+  const defaultModelName = zh ? "默认" : "Default";
+  const selected = choices(model).find((item) => item.value === model?.currentValue);
+  const selectedName = selected ? selected.name || defaultModelName : model?.currentValue;
   const target = tab === "favorites" ? engine : (tab as AgentEngine);
   const targetOptions =
     target === engine
@@ -192,7 +193,7 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
             engine: target,
             optionId: targetModel.id,
             value: item.value,
-            name: item.name || (zh ? "默认" : "Default"),
+            name: item.name || defaultModelName,
             group: item.group,
           }))
         : [];
@@ -233,7 +234,7 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
     (disabled && !props.loadingCurrent) ||
     (entryEngine === engine && (props.currentDisabled === true || disabled));
   const label =
-    props.label ?? `${engineName(engine)} / ${selected ?? (zh ? "选择模型" : "Select model")}`;
+    props.label ?? selectedName ?? `${engineName(engine)} / ${zh ? "选择模型" : "Select model"}`;
   return (
     <Popover.Root
       open={open}

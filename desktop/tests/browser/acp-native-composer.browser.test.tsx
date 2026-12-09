@@ -188,14 +188,14 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   await expect
     .element(screen.getByRole("button", { name: "原生布尔", exact: true }))
     .toHaveTextContent("关闭");
-  await screen.getByRole("button", { name: / \/ 模型一$/ }).click();
+  await screen.getByRole("button", { name: "模型一", exact: true }).click();
   await expect.element(screen.getByRole("tab", { name: "收藏", exact: true })).toBeVisible();
   await expect
     .element(screen.getByRole("tab", { name: "Claude", exact: true }))
     .not.toBeInTheDocument();
   await screen.getByRole("option", { name: /模型二/ }).click();
   expect(config).not.toHaveBeenCalled();
-  await expect.element(screen.getByRole("button", { name: / \/ 模型二$/ })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "模型二", exact: true })).toBeVisible();
   expect(editor.element()).toBe(node);
   await expect.element(editor).toHaveValue("未发送的草稿");
   submit.mockRejectedValueOnce(Object.assign(new Error("回执未知"), { code: "SUBMISSION_OUTCOME_UNKNOWN" }));
@@ -228,7 +228,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   expect(legacy).not.toHaveBeenCalled();
   expect(profile).not.toHaveBeenCalled();
   expect(legacySettings).not.toHaveBeenCalled();
-  await screen.getByRole("button", { name: / \/ 模型二$/ }).click();
+  await screen.getByRole("button", { name: "模型二", exact: true }).click();
   await screen.rerender(
     <QueryClientProvider client={query}>
       <TooltipProvider>
