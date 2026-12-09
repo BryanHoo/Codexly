@@ -5,7 +5,7 @@ import {
 } from "@codexly/frontend-core/sidebar-task-view";
 import { composerLabelsEnglish } from "@codexly/frontend-core/composer-labels";
 import { engineEnglish } from "@codexly/frontend-core/engine-labels";
-import { textFileEditorEnglish } from "@codexly/frontend-core/text-file-editor";
+import { projectSourceEnglish, textFileEditorEnglish } from "@codexly/frontend-core/text-file-editor";
 import { splitWorkspaceEnglish } from "@codexly/frontend-core/split-workspace-labels";
 import { gitCommit } from "./git-commit.js";
 import { newProject } from "./new-project.js";
@@ -311,10 +311,7 @@ export const workbench = {
     closeSource: "Close source file",
     delete: "Remove",
     loadImageError: "Unable to load image",
-    loadMoreSourceError: "Unable to load more content",
-    loadSourceError: "Unable to load source file",
-    loadingMoreSource: "Loading more content",
-    loadingSource: "Loading source file",
+    ...projectSourceEnglish,
     name: "Project name",
     previewMarkdown: "Preview Markdown",
     remove: "Remove project",

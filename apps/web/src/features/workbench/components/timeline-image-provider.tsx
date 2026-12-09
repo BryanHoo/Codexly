@@ -1,6 +1,15 @@
+import {
+  getMobileWorkspace,
+  getServerMobileWorkspace,
+  subscribeMobileWorkspace,
+} from "@codexly/frontend-core/workbench-panel-breakpoints";
+import { QueryClientContext } from "@tanstack/react-query";
 import { buildProjectImageFileUrl } from "@codexly/client";
-import { MessageImageProvider } from "@codexly/ui/core/message-markdown-image";
-import { useCallback, useContext, type ReactNode } from "react";
+import {
+  MessageFilePreviewContext,
+  MessageImageProvider,
+} from "@codexly/ui/core/message-markdown-image";
+import { useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import {
   ProjectDataContext,
   ProjectRootSelectionContext,
@@ -18,7 +27,9 @@ export function TimelineImageProvider({
   projectId: string;
   rootPath: string | undefined;
 }) {
-  const projects = useContext(ProjectDataContext)?.projects;
+  const projectData = useContext(ProjectDataContext);
+  const queryClient = useContext(QueryClientContext);
+  const { client, projects } = projectData ?? {};
   const rootSelections = useContext(ProjectRootSelectionContext)?.selectedRootIds;
   // 普通任务不携带 workspacePath，沿用所属项目的根选择；worktree 明确绑定的目录始终优先。
   const project =
@@ -31,5 +42,27 @@ export function TimelineImageProvider({
     (path: string) => buildProjectImageFileUrl("", projectId, path, imageRootPath),
     [projectId, imageRootPath],
   );
-  return <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>;
+  const mobile = useSyncExternalStore(
+    subscribeMobileWorkspace,
+    getMobileWorkspace,
+    getServerMobileWorkspace,
+  );
+  // 与文档工作区采用同一移动端判断，直接沿用文件链接的点击处理。
+  const previewSource = useMemo<React.ContextType<typeof MessageFilePreviewContext>>(
+    () =>
+      mobile || client === undefined || queryClient === undefined
+        ? null
+        : {
+            projectId,
+            rootPath: imageRootPath,
+            read: (path, cursor, signal) =>
+              client.readProjectSourceFile(projectId, imageRootPath, path, cursor, { signal }),
+          },
+    [mobile, client, queryClient, projectId, imageRootPath],
+  );
+  return (
+    <MessageFilePreviewContext.Provider value={previewSource}>
+      <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>
+    </MessageFilePreviewContext.Provider>
+  );
 }

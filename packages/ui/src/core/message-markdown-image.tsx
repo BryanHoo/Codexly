@@ -1,3 +1,4 @@
+import type { ProjectSourceFile } from "@codexly/protocol";
 import {
   createContext,
   useContext,
@@ -106,3 +107,16 @@ function ResolvedImage({
   // 加载中或读取失败的占位不提供入口；预览包装由两端注入，共享层不依赖平台业务。
   return renderPreview && typeof url === "string" ? renderPreview(image, url, alt ?? "") : image;
 }
+
+export type FilePreviewSource = Readonly<{
+  projectId: string;
+  rootPath: string | undefined;
+  taskId?: string;
+  read: (
+    path: string,
+    cursor: number | undefined,
+    signal: AbortSignal,
+  ) => Promise<ProjectSourceFile>;
+}>;
+
+export const MessageFilePreviewContext = createContext<FilePreviewSource | null>(null);

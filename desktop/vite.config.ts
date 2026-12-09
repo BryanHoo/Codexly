@@ -54,6 +54,18 @@ export default defineConfig({
   build: {
     outDir: "dist",
     manifest: true,
+    modulePreload: {
+      resolveDependencies: (filename, deps, { hostType }) => {
+        if (hostType === "html") return deps;
+        // 应用入口已加载共享运行时，异步模块继续通过 ESM 复用这些依赖。
+        const bootstrapChunk = /^assets\/(?:rolldown-runtime|react-runtime|native-invoke)-/u;
+        // 悬停后只预加载源码视图，浮窗其余依赖由模块加载器读取。
+        const isPreview = filename.startsWith("assets/message-file-preview-panel-");
+        return deps.filter((dep) => isPreview
+          ? dep.startsWith("assets/code-block-") || dep.endsWith(".css")
+          : !bootstrapChunk.test(dep));
+      },
+    },
     chunkSizeWarningLimit: 512,
     rolldownOptions: {
       output: {

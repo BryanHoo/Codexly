@@ -5,7 +5,7 @@ import {
 } from "@codexly/frontend-core/sidebar-task-view";
 import { composerLabelsChinese } from "@codexly/frontend-core/composer-labels";
 import { engineChinese } from "@codexly/frontend-core/engine-labels";
-import { textFileEditorChinese } from "@codexly/frontend-core/text-file-editor";
+import { projectSourceChinese, textFileEditorChinese } from "@codexly/frontend-core/text-file-editor";
 import { splitWorkspaceChinese } from "@codexly/frontend-core/split-workspace-labels";
 import { gitCommit } from "./git-commit.js";
 import { newProject } from "@codexly/frontend-core/locales/zh-CN/new-project";
@@ -307,10 +307,7 @@ export const workbench = {
     closeSource: "关闭源文件",
     delete: "删除",
     loadImageError: "无法加载图片",
-    loadMoreSourceError: "加载更多内容失败",
-    loadSourceError: "无法加载源文件",
-    loadingMoreSource: "正在加载更多内容",
-    loadingSource: "正在加载源文件",
+    ...projectSourceChinese,
     name: "项目名称",
     previewMarkdown: "预览 Markdown",
     remove: "移除项目",

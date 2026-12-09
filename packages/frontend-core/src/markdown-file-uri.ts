@@ -109,3 +109,65 @@ export function markdownFileUriRemarkPlugin(inlineFiles = false) {
 export function assistantMarkdownFileRemarkPlugin() {
   return markdownFileUriRemarkPlugin(true);
 }
+
+// Agent 输出使用“绝对路径:行号”表达文件定位；渲染时拆出行号，避免把路径暴露给用户。
+const LOCAL_FILE_REFERENCE_PATTERN =
+  /^(?<path>(?:\/|[a-z]:[\\/]|\\\\).+?\.[a-z0-9]+?)(?::(?<line>\d+)(?::\d+)?)?$/i;
+type FileReferenceMetadata = Readonly<{
+  lineNumber: string | null;
+  path: string;
+  prompt: boolean;
+  lookup?: true;
+}>;
+
+function decodeMarkdownFileReference(href: string): string {
+  try {
+    // Markdown href 遵循 URL 编码规则；预览前只解码一次，避免 Client 再次编码百分号。
+    return decodeURIComponent(href);
+  } catch {
+    return href;
+  }
+}
+export function getFileReferenceMetadata(
+  href: string | undefined,
+  promptPrefix: string,
+  relativePrefix: string,
+  uncPrefix: string,
+): FileReferenceMetadata | null {
+  if (href === undefined) {
+    return null;
+  }
+  const fileUriReference = getMarkdownFileUriReference(href);
+  if (fileUriReference !== null) return { ...fileUriReference, prompt: false };
+  const decodedHref = decodeMarkdownFileReference(href);
+  if (decodedHref.startsWith(promptPrefix)) {
+    return {
+      lineNumber: null,
+      path: decodedHref.slice(promptPrefix.length),
+      prompt: true,
+    };
+  }
+  const match = LOCAL_FILE_REFERENCE_PATTERN.exec(decodedHref);
+  const matchedGroups = match?.groups;
+  if (matchedGroups === undefined) {
+    return null;
+  }
+
+  const matchedPath = matchedGroups["path"];
+  const filePath = matchedPath?.startsWith(uncPrefix)
+    ? `//${matchedPath.slice(uncPrefix.length)}`
+    : matchedPath?.startsWith(relativePrefix)
+      ? matchedPath.slice(relativePrefix.length)
+      : matchedPath?.match(/^\/[a-z]:[\\/]/i)
+        ? matchedPath.slice(1)
+        : matchedPath;
+  if (filePath === undefined) {
+    return null;
+  }
+
+  return {
+    lineNumber: matchedGroups["line"] ?? null,
+    path: filePath,
+    prompt: false,
+  };
+}

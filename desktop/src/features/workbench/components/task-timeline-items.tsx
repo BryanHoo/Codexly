@@ -152,6 +152,7 @@ export function TimelineItemContent({
               {...(textSource === undefined ? {} : { textSource })}
               onOpenFileReference={onOpenSourceFile}
               promptFileReferences={item.role === "user"}
+              previewFileReferences={item.role === "assistant" && turnStatus !== "running"}
             >
               {item.text}
             </LazyMessageResponse>

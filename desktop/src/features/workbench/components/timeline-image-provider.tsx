@@ -1,6 +1,6 @@
 import { QueryClientContext } from "@tanstack/react-query";
-import { MessageImageProvider } from "@codexly/ui/core/message-markdown-image";
-import { useCallback, useContext, type ReactNode } from "react";
+import { MessageFilePreviewContext, MessageImageProvider } from "@codexly/ui/core/message-markdown-image";
+import { useCallback, useContext, useMemo, type ReactNode } from "react";
 import { ProjectDataContext } from "../../projects/project-context-state.js";
 
 export function TimelineImageProvider({ children, projectId, taskId, rootPath }: {
@@ -22,5 +22,18 @@ export function TimelineImageProvider({ children, projectId, taskId, rootPath }:
       retry: false,
     });
   }, [client, queryClient, projectId, taskId, rootPath]);
-  return <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>;
+  const previewSource = useMemo<React.ContextType<typeof MessageFilePreviewContext>>(
+    () => client === undefined || queryClient === undefined ? null : {
+      projectId,
+      taskId,
+      rootPath,
+      read: (path, cursor, signal) => client.readProjectSourceFile(projectId, rootPath, path, cursor, { taskId, signal }),
+    },
+    [client, queryClient, projectId, taskId, rootPath],
+  );
+  return (
+    <MessageFilePreviewContext.Provider value={previewSource}>
+      <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>
+    </MessageFilePreviewContext.Provider>
+  );
 }

@@ -76,6 +76,20 @@ export const textFileEditorEnglish: TextFileEditorLabels = {
   keepEditing: "Keep editing",
 };
 
+export const projectSourceChinese = {
+  loadMoreSourceError: "加载更多内容失败",
+  loadSourceError: "无法加载源文件",
+  loadingMoreSource: "正在加载更多内容",
+  loadingSource: "正在加载源文件",
+};
+
+export const projectSourceEnglish = {
+  loadMoreSourceError: "Unable to load more content",
+  loadSourceError: "Unable to load source file",
+  loadingMoreSource: "Loading more content",
+  loadingSource: "Loading source file",
+};
+
 export function isProjectFileNotFound(error: unknown): boolean {
   return (
     typeof error === "object" &&

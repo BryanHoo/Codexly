@@ -1,3 +1,8 @@
+import {
+  getMobileWorkspace,
+  getServerMobileWorkspace,
+  subscribeMobileWorkspace,
+} from "@codexly/frontend-core/workbench-panel-breakpoints";
 import { splitPaneKey } from "@codexly/frontend-core/split-workspace";
 import { subscribeTaskChatNavigation } from "@codexly/frontend-core/split-task-navigation";
 import { SplitPaneContext } from "./split-workspace.js";
@@ -53,16 +58,6 @@ function ClosePrompt({
   ) : null;
 }
 
-const mobileQuery = "(max-width: 760px), (hover: none) and (pointer: coarse)";
-function subscribeMobile(listener: () => void) {
-  const query = window.matchMedia(mobileQuery);
-  query.addEventListener("change", listener);
-  return () => {
-    query.removeEventListener("change", listener);
-  };
-}
-const getMobile = () => window.matchMedia(mobileQuery).matches;
-const getServerMobile = () => false;
 export function DocumentWorkspace<T extends WorkspaceDocument>({
   children,
   workspace,
@@ -89,7 +84,11 @@ export function DocumentWorkspace<T extends WorkspaceDocument>({
     if (taskKey === undefined || !hasDocuments) return;
     return subscribeTaskChatNavigation(taskKey, revealChat);
   }, [taskKey, hasDocuments]);
-  const mobile = useSyncExternalStore(subscribeMobile, getMobile, getServerMobile);
+  const mobile = useSyncExternalStore(
+    subscribeMobileWorkspace,
+    getMobileWorkspace,
+    getServerMobileWorkspace,
+  );
   const id = useId();
   const tabsRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);

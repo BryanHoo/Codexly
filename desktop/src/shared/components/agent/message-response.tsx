@@ -1,6 +1,7 @@
+import { MessageFilePreview } from "@codexly/ui/core/message-file-preview";
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { projectDocumentLinkRemarkPlugin } from "@codexly/frontend-core/project-document-link";
-import { assistantMarkdownFileRemarkPlugin, getMarkdownFileUriReference, markdownFileUriRemarkPlugin } from "@codexly/frontend-core/markdown-file-uri";
+import { assistantMarkdownFileRemarkPlugin, getFileReferenceMetadata, markdownFileUriRemarkPlugin } from "@codexly/frontend-core/markdown-file-uri";
 import { ProjectDocumentLinksContext, useProjectDocumentLink } from "@codexly/ui/core/project-document-links";
 import { deferredMermaid as mermaid } from "@codexly/ui/agent/deferred-mermaid";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -52,13 +53,6 @@ type MarkdownLinkProps = ComponentProps<"a"> & {
   node?: unknown;
 };
 
-type FileReferenceMetadata = Readonly<{
-  lineNumber: string | null;
-  path: string;
-  prompt: boolean;
-  lookup?: true;
-}>;
-
 interface MarkdownNode {
   children?: MarkdownNode[];
   lang?: string;
@@ -67,9 +61,10 @@ interface MarkdownNode {
   value?: string;
 }
 
-const MessageFileReferenceContext = createContext<
-  ((reference: MessageFileReference, mode?: MessageFileReferenceOpenMode) => void) | null
->(null);
+const MessageFileReferenceContext = createContext<{
+  openFile: NonNullable<MessageResponseProps["onOpenFileReference"]>;
+  preview: boolean;
+} | null>(null);
 
 function FileReferenceContextMenu({
   children,
@@ -117,9 +112,6 @@ function FileReferenceContextMenu({
   );
 }
 
-// Agent 输出使用“绝对路径:行号”表达文件定位；渲染时拆出行号，避免把路径暴露给用户。
-const LOCAL_FILE_REFERENCE_PATTERN =
-  /^(?<path>(?:\/|[a-z]:[\\/]|\\\\).+?\.[a-z0-9]+?)(?::(?<line>\d+)(?::\d+)?)?$/i;
 const PROMPT_FILE_REFERENCE_PREFIX = "/__codeagent_prompt_reference__/";
 const PROMPT_FILE_REFERENCE_PATTERN =
   /(^|\s)@(?<path>[^\s,!?;:，。！？；：、()[\]{}"'`]+)(?=$|\s|[,!?;:，。！？；：、()[\]{}"'`])/gu;
@@ -131,56 +123,6 @@ const MESSAGE_RESPONSE_CONTROLS = {
 
 // 与 Web 共用懒加载图表插件，仅在出现 Mermaid 时加载渲染引擎。
 const MESSAGE_RESPONSE_PLUGINS = { mermaid } as const;
-
-function decodeMarkdownFileReference(href: string): string {
-  try {
-    // Markdown href 遵循 URL 编码规则；预览前只解码一次，避免 Client 再次编码百分号。
-    return decodeURIComponent(href);
-  } catch {
-    return href;
-  }
-}
-
-function getFileReferenceMetadata(href: string | undefined): FileReferenceMetadata | null {
-  if (href === undefined) {
-    return null;
-  }
-  const fileUriReference = getMarkdownFileUriReference(href);
-  if (fileUriReference !== null) return { ...fileUriReference, prompt: false };
-
-  const decodedHref = decodeMarkdownFileReference(href);
-  if (decodedHref.startsWith(PROMPT_FILE_REFERENCE_PREFIX)) {
-    return {
-      lineNumber: null,
-      path: decodedHref.slice(PROMPT_FILE_REFERENCE_PREFIX.length),
-      prompt: true,
-    };
-  }
-
-  const match = LOCAL_FILE_REFERENCE_PATTERN.exec(decodedHref);
-  const matchedGroups = match?.groups;
-  if (matchedGroups === undefined) {
-    return null;
-  }
-
-  const matchedPath = matchedGroups["path"];
-  const filePath = matchedPath?.startsWith(UNC_FILE_REFERENCE_PREFIX)
-    ? `//${matchedPath.slice(UNC_FILE_REFERENCE_PREFIX.length)}`
-    : matchedPath?.startsWith(RELATIVE_FILE_REFERENCE_PREFIX)
-      ? matchedPath.slice(RELATIVE_FILE_REFERENCE_PREFIX.length)
-      : matchedPath?.match(/^\/[a-z]:[\\/]/i)
-        ? matchedPath.slice(1)
-        : matchedPath;
-  if (filePath === undefined) {
-    return null;
-  }
-
-  return {
-    lineNumber: matchedGroups["line"] ?? null,
-    path: filePath,
-    prompt: false,
-  };
-}
 
 function splitPromptFileReferenceText(value: string): MarkdownNode[] {
   const nodes: MarkdownNode[] = [];
@@ -257,9 +199,10 @@ function MarkdownLink({
 }: MarkdownLinkProps) {
   // Streamdown 注入的语法树节点不能透传给原生元素。
   void node;
-  const onOpenFileReference = useContext(MessageFileReferenceContext);
+  const fileActions = useContext(MessageFileReferenceContext);
+  const onOpenFileReference = fileActions?.openFile ?? null;
   const documentLink = useProjectDocumentLink(href, children, { ...props, className: `font-medium text-brand underline underline-offset-2 ${className}`, onClick });
-  const { t } = useTranslation("workbench");
+  const { t, i18n } = useTranslation("workbench");
   if (documentLink !== null) return documentLink;
   const directiveLink = renderAssistantDirectiveLink(href, children,
     (key) => t(`assistantDirectives.${key}`, { ns: "common" }), openMarkdownLink);
@@ -283,7 +226,7 @@ function MarkdownLink({
     );
   }
 
-  const fileReference = getFileReferenceMetadata(href);
+  const fileReference = getFileReferenceMetadata(href, PROMPT_FILE_REFERENCE_PREFIX, RELATIVE_FILE_REFERENCE_PREFIX, UNC_FILE_REFERENCE_PREFIX);
   if (fileReference !== null) {
     const displayPath = formatDisplayPath(fileReference.path);
     if (fileReference.prompt) {
@@ -344,18 +287,9 @@ function MarkdownLink({
       };
       return (
         <FileReferenceContextMenu onOpen={onOpenFileReference} reference={reference}>
-          <TooltipLabel tip={displayPath}>
-            <Button
-              variant="ghost"
-              className={`markdown-file-reference cursor-pointer text-brand underline decoration-transparent underline-offset-2 transition-colors hover:text-brand-strong hover:decoration-current ${className}`}
-              aria-description={displayPath}
-              data-file-reference="true"
-              onClick={() => onOpenFileReference(reference)}
-              type="button"
-            >
-              {content}
-            </Button>
-          </TooltipLabel>
+          <MessageFilePreview className={className} enabled={fileActions?.preview === true} reference={reference} onOpen={onOpenFileReference} language={i18n.resolvedLanguage}>
+            {content}
+          </MessageFilePreview>
         </FileReferenceContextMenu>
       );
     }
@@ -399,6 +333,7 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown> & {
     mode?: MessageFileReferenceOpenMode,
   ) => void;
   promptFileReferences?: boolean;
+  previewFileReferences?: boolean;
 };
 
 
@@ -417,6 +352,7 @@ function MessageResponseContent({
   onOpenFileReference,
   parseMarkdownIntoBlocksFn,
   promptFileReferences = false,
+  previewFileReferences = false,
   remarkPlugins,
   resolveImage,
   textSource,
@@ -434,6 +370,7 @@ function MessageResponseContent({
   const streaming = props.mode !== "static" && props.isAnimating !== false;
   // 时间线结束时会切到 static；快照正文仍复用分块树，避免退回全文解析和另一套正文结构。
   const enabled = textSource !== undefined && parseMarkdownIntoBlocksFn === undefined;
+  const fileActions = useMemo(() => onOpenFileReference ? { openFile: onOpenFileReference, preview: previewFileReferences && !streaming && role === "assistant" } : null, [onOpenFileReference, previewFileReferences, streaming, role]);
   const blockTree = useStreamingMarkdownTree(parsedResponse, streaming, enabled);
   const markdownComponents: Components = useMemo(
     () => ({ ...components, a: MarkdownLink, img: components?.img ?? MessageMarkdownImageAttachment }),
@@ -455,7 +392,7 @@ function MessageResponseContent({
 
   return (
     <MessageImageProvider resolveImage={resolveImage}>
-    <MessageFileReferenceContext.Provider value={onOpenFileReference ?? null}>
+    <MessageFileReferenceContext.Provider value={fileActions}>
       <StreamingMarkdown
         {...(streaming && !enabled && props.isAnimating ? { animated: STREAMING_ANIMATION } : {})}
         enabled={enabled}
@@ -487,7 +424,8 @@ export const MessageResponse = memo(
     previousProps.mode === nextProps.mode &&
     previousProps.onOpenFileReference === nextProps.onOpenFileReference &&
     previousProps.resolveImage === nextProps.resolveImage &&
-    previousProps.promptFileReferences === nextProps.promptFileReferences,
+    previousProps.promptFileReferences === nextProps.promptFileReferences &&
+    previousProps.previewFileReferences === nextProps.previewFileReferences,
 );
 
 MessageResponse.displayName = "MessageResponse";

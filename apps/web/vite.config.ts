@@ -38,6 +38,8 @@ export default defineConfig({
     chunkSizeWarningLimit: 700,
     // dist/web 仅包含前端产物；构建前清理旧哈希文件，避免预压缩阶段重复处理历史资源。
     emptyOutDir: true,
+    // 现有浏览器最低版本均原生支持 modulepreload，保留预加载并省去兼容脚本。
+    modulePreload: { polyfill: false },
     manifest: true,
     outDir: "../../dist/web",
     rolldownOptions: {

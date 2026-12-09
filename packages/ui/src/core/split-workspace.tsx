@@ -1,3 +1,8 @@
+import {
+  getMobileWorkspace,
+  getServerMobileWorkspace,
+  subscribeMobileWorkspace,
+} from "@codexly/frontend-core/workbench-panel-breakpoints";
 import { useGuardedTaskNavigation } from "./split-document-navigation.js";
 import { remapSplitPaneMounts } from "./split-workspace-mounts.js";
 import {
@@ -54,16 +59,6 @@ import {
 } from "./split-workspace-actions.js";
 import { SplitWorkspaceResizers, splitPaneStyle } from "./split-workspace-resizers.js";
 import { useSplitWorkspaceDrag } from "./split-workspace-drag.js";
-const mobileQuery = "(max-width: 760px), (hover: none) and (pointer: coarse)";
-function subscribeMobile(listener: () => void) {
-  const query = window.matchMedia(mobileQuery);
-  query.addEventListener("change", listener);
-  return () => {
-    query.removeEventListener("change", listener);
-  };
-}
-const getMobile = () => window.matchMedia(mobileQuery).matches;
-const getServerMobile = () => false;
 type WorkspaceState = Readonly<{
   enabled: boolean;
   panes: readonly SplitPaneIdentity[];
@@ -108,7 +103,11 @@ export function SplitWorkspaceProvider({
   routeKey: string;
   desktop?: boolean;
 }>) {
-  const mobile = useSyncExternalStore(subscribeMobile, getMobile, getServerMobile);
+  const mobile = useSyncExternalStore(
+    subscribeMobileWorkspace,
+    getMobileWorkspace,
+    getServerMobileWorkspace,
+  );
   const enabled = desktop || !mobile;
   const [selection, setSelection] = useState<SplitWorkspaceSelection>(() => ({
     routeKey,

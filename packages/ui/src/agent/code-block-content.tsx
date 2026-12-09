@@ -119,14 +119,18 @@ export function CodeBlockContent({
     overscan: CODE_LINE_OVERSCAN,
   });
 
+  const targetLine = highlightedLine !== null && highlightedLine > 0 ? highlightedLine : null;
+  const targetAvailable = targetLine !== null && targetLine <= layout.lineCount;
   useEffect(() => {
-    if (highlightedLine === null || highlightedLine < 1) return;
-    if (highlightedLine > layout.lineCount) {
-      onHighlightedLineUnavailable?.();
-      return;
+    if (targetLine !== null && !targetAvailable) onHighlightedLineUnavailable?.();
+  }, [targetLine, targetAvailable, layout.lineCount, onHighlightedLineUnavailable]);
+
+  useEffect(() => {
+    // 找到目标行后只定位一次，用户浏览后续分页时保留当前位置。
+    if (targetAvailable) {
+      virtualizer.scrollToIndex(targetLine - 1, { align: "center", behavior: "auto" });
     }
-    virtualizer.scrollToIndex(highlightedLine - 1, { align: "center", behavior: "auto" });
-  }, [highlightedLine, layout.lineCount, onHighlightedLineUnavailable, virtualizer]);
+  }, [targetAvailable, targetLine, virtualizer]);
 
   return (
     <div
