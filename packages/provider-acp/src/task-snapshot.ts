@@ -52,6 +52,7 @@ export async function readAcpTaskSnapshot(
   const checkSynchronously = input.checkWriteAccess === true;
   let writeAccess: AgentProviderTaskSnapshot["writeAccess"] =
     checkInBackground || checkSynchronously ? "writable" : undefined;
+  let backgroundRepair: AcpRepair = false;
   const loadSession = (repairHistory: AcpRepair, current: LocalTask) => {
     // 后台恢复也持有任务锁，给 CodeFree 单独设时限，避免阻塞归档和删除。
     let signal = input.signal;
@@ -88,7 +89,23 @@ export async function readAcpTaskSnapshot(
   if (page === null) page = await source.history.read(task.id);
   else if (!input.cursor && !previous && task.sessionId) {
     const recover = await source.needsReplay?.();
-    if (recover) {
+    const codefree = task.provider === "acp-codefree-o";
+    const repairTools =
+      !recover &&
+      codefree &&
+      task.status === "idle" &&
+      page.turns.some(hasMissingCodefreeToolDetails);
+    if (
+      codefree &&
+      checkInBackground &&
+      input.summary === true &&
+      page.turns.length > 0 &&
+      (recover || repairTools)
+    ) {
+      // 切换任务先交付已保存的正文，将 CodeFree 全量回放移出首屏请求。
+      backgroundRepair = recover ? true : "tool-details";
+      writeAccess = "checking";
+    } else if (recover) {
       // 只通过原会话补齐历史。流尚未完整时保留最近一次成功保存的本地快照。
       input.signal?.throwIfAborted();
       const recovered = await load(true).catch(() => undefined);
@@ -105,11 +122,7 @@ export async function readAcpTaskSnapshot(
       const repaired = await load("message-boundaries").catch(() => false);
       if (repaired) page = await source.history.read(task.id);
       else if (checkInBackground) writeAccess = "checking";
-    } else if (
-      task.provider === "acp-codefree-o" &&
-      task.status === "idle" &&
-      page.turns.some(hasMissingCodefreeToolDetails)
-    ) {
+    } else if (repairTools) {
       // 原生工具 ID 可用时补回标题和编辑差异，原生连接不可用时保留缓存。
       input.signal?.throwIfAborted();
       const repaired = await load("tool-details").catch(() => false);
@@ -178,7 +191,18 @@ export async function readAcpTaskSnapshot(
       .restore?.(async (current) => {
         input.signal?.throwIfAborted();
         try {
-          await loadSession(false, current);
+          const repair =
+            current.sessionId === task.sessionId && current.status === "idle" && !source.active()
+              ? backgroundRepair
+              : false;
+          try {
+            await loadSession(repair, current);
+          } catch (error) {
+            // 旧工具详情是可选修复，回放失败后仍可尝试恢复原会话的写入权。
+            if (repair !== "tool-details") throw error;
+            input.signal?.throwIfAborted();
+            await loadSession(false, current);
+          }
         } catch (error) {
           publish(isExternalAcpWriter(current, error) ? "external" : "unavailable");
           return;

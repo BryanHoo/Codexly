@@ -3,10 +3,96 @@ import { readdir, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentCapabilities } from "@agentclientprotocol/sdk/unstable";
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import { readTaskWithCheckpoint } from "@codexly/core";
+import { readTaskWithCheckpoint, type AgentProviderEventListener } from "@codexly/core";
 import { fixture, input } from "./provider.test-support.js";
 
 const engine = "acp-test";
+
+it.each(["旧工具详情", "未完整的历史", "工具详情回放失败"] as const)(
+  "CodeFree 切回有缓存的任务时先返回正文（%s）",
+  async (kind) => {
+    const f = await fixture("acp-codefree-o");
+    const task = await f.provider.startTask();
+    const row = f.tasks.get(task.id);
+    if (!row) throw new Error("测试任务缺失");
+    f.tasks.set(task.id, { ...row, title: "CodeFree 历史", sessionId: "native" });
+    await f.history.append(
+      task.id,
+      {
+        id: "cached",
+        status: "completed",
+        startedAt: null,
+        completedAt: null,
+        error: null,
+        items: [
+          { id: "answer", type: "message", role: "assistant", text: "已保存的聊天正文" },
+          { id: "acp:tool:legacy", type: "tool", name: "Tool", status: "completed" },
+        ],
+      },
+      undefined,
+      undefined,
+      kind === "未完整的历史",
+    );
+    const replay = Promise.withResolvers<Record<string, never>>();
+    const entered = Promise.withResolvers<"replay">();
+    f.loaded.mockImplementationOnce(async ({ params, client }) => {
+      entered.resolve("replay");
+      await replay.promise;
+      if (kind === "工具详情回放失败") throw new Error("原生工具回放暂不可用");
+      await client.notify(acp.methods.client.session.update, {
+        sessionId: params.sessionId,
+        update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "旧问题" } },
+      });
+      await client.notify(acp.methods.client.session.update, {
+        sessionId: params.sessionId,
+        update: {
+          sessionUpdate: "tool_call",
+          toolCallId: "legacy",
+          title: "读取文件",
+          status: "completed",
+        },
+      });
+      return {};
+    });
+    const event = vi.fn<AgentProviderEventListener>();
+    const unsubscribe = f.provider.subscribeEvents(event);
+    const first = readTaskWithCheckpoint(
+      f.provider,
+      task.id,
+      { checkWriteAccess: "background", summary: true },
+      () => 1,
+    );
+    try {
+      const snapshot = await Promise.race([first, entered.promise]);
+      expect(snapshot).toMatchObject({
+        snapshot: {
+          writeAccess: "checking",
+          turns: [{ id: "cached", items: [{ text: "已保存的聊天正文" }, { name: "Tool" }] }],
+        },
+        checkpoint: 1,
+      });
+      await entered.promise;
+      replay.resolve({});
+      await expect
+        .poll(() =>
+          event.mock.calls.some(
+            ([value]) =>
+              value.type === "acp.write_access.updated" && value.payload.access === "writable",
+          ),
+        )
+        .toBe(true);
+      const repaired = kind !== "工具详情回放失败";
+      expect((await f.history.read(task.id)).turns[0]?.items).toContainEqual(
+        expect.objectContaining({ id: "acp:tool:legacy", name: repaired ? "读取文件" : "Tool" }),
+      );
+      expect(f.resumed).toHaveBeenCalledTimes(repaired ? 0 : 1);
+    } finally {
+      replay.resolve({});
+      await first.catch(() => undefined);
+      unsubscribe();
+    }
+  },
+);
 
 it("CodeFree 首发配置失败后，切回空会话仍能读取历史并使用原会话重试", async () => {
   const initialize = vi.fn().mockRejectedValue(new Error("ACP 模型已下架"));

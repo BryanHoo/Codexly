@@ -10,6 +10,7 @@ Web CLI 通过 [运行时装配入口](../../../../src/cli-acp-runtime.ts) 使�
 - [ ] 托管 npm 安装和更新提供当前下载包的实际字节进度。Web 与桌面在已知总大小时显示真实百分比，仅有已下载字节数时显示下载大小和滑动进度条。下载或安装阶段没有字节数据时显示明确标为估算的百分比，实际数据可用后立即切换。其他阶段显示状态文字。回归入口为 `agent-installer.test.ts` 和 `acp-catalog.browser.test.tsx`。
 - [ ] CodeFree O 手动更新以官方 npm 发布版本为准。本机安装使用原生 CLI 升级并核验原入口的版本，托管安装原子发布新运行时。已打开的任务在下次发送时使用新版本恢复原会话。发送失败的原生提示通过 ACP 会话通知和回合错误转发。回归入口为 `agent-catalog.test.ts`、`provider-lifecycle.test.ts` 和 `codefree-adapter.test.ts`。
 - [ ] CodeFree O 恢复历史时沿用原会话 ID，挂起的首发默认配置在发送时处理。历史请求取消或超时后释放任务锁，允许归档和删除。回归入口为 `provider-lifecycle.test.ts`。
+- [ ] 切换到已有本地历史的 CodeFree O 任务时，首屏摘要先交付已保存的正文和检查点。补齐不完整历史及旧工具详情的原生回放在后台执行，缺少本地正文时继续从原会话恢复。回归入口为 `provider-lifecycle.test.ts`。
 - [ ] CodeFree O 收到原生停止确认后结束事件流，并保存已投影的中断回合。已受理回合持续静默时核对原生会话状态，只有确认空闲才按中断收尾。回归入口为 `codefree-turn-status.test.ts`。
 - [ ] Antigravity 显示实际 CLI 版本。从 Google 的平台发布清单检查更新，本机安装调用 `agy update`，托管安装用发布清单的 SHA-512 校验并原子发布。升级后复用原会话 ID。回归入口为 `agent-catalog.test.ts` 和 `provider-lifecycle.test.ts`。
 - [ ] 在仓库根目录执行 `pnpm exec vitest run packages/provider-acp/src`。涉及宿主传输或打包时，执行 `pnpm test:acp-host`。涉及 Rust 桥接时，执行 `pnpm --dir desktop check:rust`。
