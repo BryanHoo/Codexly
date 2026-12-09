@@ -17,6 +17,8 @@ export const conversation = {
     failed: "Answers were not sent. Please retry.", dismiss: "Dismiss questions",
   },
   agentComponents: {
+    chooseHostDirectory: "Choose a host folder",
+    addDirectory: "Add folder",
     addFile: "Add file",
     addImage: "Add image",
     addImageOrFile: "Add image or file",

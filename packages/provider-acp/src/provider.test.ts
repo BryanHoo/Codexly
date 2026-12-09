@@ -736,3 +736,70 @@ it("ACP URL 同意只回传 action，只有匹配的通知才确认外部完成"
     continueTurn.resolve(undefined);
   }
 });
+
+it.each([true, false])("目录链接始终发送，额外工作区能力为 %s 时按握手声明", async (supported) => {
+  const f = await fixture("claude", undefined, undefined, {
+    persistConfiguration: true,
+    capabilities: {
+      loadSession: true,
+      sessionCapabilities: {
+        resume: {},
+        close: {},
+        ...(supported ? { additionalDirectories: {} } : {}),
+      },
+    },
+  });
+  const task = await f.provider.startTask();
+  const cwd = f.tasks.get(task.id)?.cwd;
+  if (!cwd) throw new Error("缺少任务工作目录");
+  const path = join(cwd, "..", "extra");
+  await f.provider.startTurn(
+    task.id,
+    { ...input, directories: [{ path, name: "extra" }] },
+    {} as AgentTurnOptions,
+  );
+  await expect.poll(async () => (await f.provider.readTask(task.id)).status).toBe("idle");
+  expect(f.created.mock.calls[0]?.[0].params.additionalDirectories).toEqual(
+    supported ? [path] : undefined,
+  );
+  await f.provider.unsubscribeTask(task.id);
+  await f.provider.startTurn(task.id, input, {} as AgentTurnOptions);
+  expect(f.resumed.mock.calls[0]?.[0].params.additionalDirectories).toEqual(
+    supported ? [path] : undefined,
+  );
+});
+
+it("空闲会话新增外部目录时恢复同一会话并补充完整目录列表", async () => {
+  const f = await fixture("claude", undefined, undefined, {
+    persistConfiguration: true,
+    capabilities: { sessionCapabilities: { resume: {}, additionalDirectories: {} } },
+  });
+  const task = await f.provider.startTask();
+  const cwd = f.tasks.get(task.id)?.cwd;
+  if (!cwd) throw new Error("缺少任务工作目录");
+  const first = join(cwd, "..", "extra-one");
+  const second = join(cwd, "..", "extra-two");
+  await f.provider.startTurn(
+    task.id,
+    { ...input, directories: [{ path: first, name: "one" }] },
+    {} as AgentTurnOptions,
+  );
+  await expect.poll(async () => (await f.provider.readTask(task.id)).status).toBe("idle");
+  await f.provider.startTurn(
+    task.id,
+    {
+      ...input,
+      directories: [
+        { path: second, name: "two" },
+        { path: cwd, name: "cwd" },
+      ],
+    },
+    {} as AgentTurnOptions,
+  );
+  expect(f.created).toHaveBeenCalledTimes(1);
+  expect(f.resumed.mock.calls[0]?.[0].params).toMatchObject({
+    sessionId: "native",
+    cwd,
+    additionalDirectories: [first, second],
+  });
+});

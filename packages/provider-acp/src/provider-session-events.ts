@@ -107,9 +107,9 @@ export async function routeAcpUpdate(
 
 export function publishAcpSessionState(
   link: AcpProviderConnection,
+  emit: AgentProviderEventListener,
   sessionId: string,
   state: AcpSessionMetadata,
-  emit: AgentProviderEventListener,
 ): void {
   const task = taskForAcpSession(link.sessions, sessionId);
   if (task && !link.detached.has(task))
@@ -170,7 +170,7 @@ export function acpSessionCallbacks({
     supportsGoals: engine === "codex",
     onSessionState: (sessionId, state) => {
       const connection = link();
-      publishAcpSessionState(connection, sessionId, state, emit);
+      publishAcpSessionState(connection, emit, sessionId, state);
       const taskId = taskForAcpSession(connection.sessions, sessionId);
       if (
         taskId &&

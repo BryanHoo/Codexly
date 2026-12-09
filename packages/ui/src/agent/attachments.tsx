@@ -6,7 +6,7 @@ import {
   AttachmentDescription,
   AttachmentAction as RemoveButton,
 } from "../core/attachment.js";
-import { FileText, X } from "lucide-react";
+import { FileText, Folder, X } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -20,7 +20,7 @@ import { useAgentTranslation } from "./locale.js";
 export type AttachmentData = Readonly<{
   detail?: "auto" | "low" | "high" | "original";
   id: string;
-  kind: "file" | "image" | "text";
+  kind: "directory" | "file" | "image" | "text";
   mediaType: string;
   name: string;
   previewUrl: string;
@@ -74,7 +74,13 @@ export function AttachmentPreview({ className = "", ...props }: HTMLAttributes<H
   return (
     <AttachmentMedia
       className={`grid size-7 shrink-0 place-items-center overflow-hidden rounded-control bg-raised ring-1 ring-separator ${className}`}
-      data-attachment-preview={data.mediaType.startsWith("image/") ? "image" : "file"}
+      data-attachment-preview={
+        data.kind === "directory"
+          ? "directory"
+          : data.mediaType.startsWith("image/")
+            ? "image"
+            : "file"
+      }
       {...props}
     >
       {data.mediaType.startsWith("image/") ? (
@@ -85,6 +91,8 @@ export function AttachmentPreview({ className = "", ...props }: HTMLAttributes<H
           src={data.previewUrl}
           width={28}
         />
+      ) : data.kind === "directory" ? (
+        <Folder className="size-4 text-muted-foreground" aria-hidden="true" />
       ) : (
         <FileText className="size-4 text-muted-foreground" aria-hidden="true" />
       )}
@@ -103,7 +111,7 @@ export function AttachmentInfo({ className = "", ...props }: HTMLAttributes<HTML
   return (
     <AttachmentContent className={className} {...props}>
       <AttachmentTitle>{data.name}</AttachmentTitle>
-      <AttachmentDescription>{size}</AttachmentDescription>
+      {data.kind !== "directory" && <AttachmentDescription>{size}</AttachmentDescription>}
     </AttachmentContent>
   );
 }

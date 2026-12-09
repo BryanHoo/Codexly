@@ -41,6 +41,7 @@ export type StoredAttachmentStream = Readonly<{
 }>;
 
 export type ResolvedAttachment =
+  | Readonly<{ kind: "directory"; name: string; path: string; size: number }>
   | Readonly<{
       kind: "file";
       mediaType: AgentAttachmentMediaType;

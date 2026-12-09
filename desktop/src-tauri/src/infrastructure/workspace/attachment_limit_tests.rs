@@ -1,6 +1,6 @@
 use std::{fs, time::SystemTime};
 
-use super::{MAX_FILE_BYTES, import_attachment};
+use super::{MAX_FILE_BYTES, import_attachment, store_attachment, validate_attachment};
 
 #[tokio::test]
 async fn oversized_host_file_should_report_the_attachment_limit() {
@@ -21,5 +21,30 @@ async fn oversized_host_file_should_report_the_attachment_limit() {
         .expect_err("oversized files should be rejected before reading");
 
     assert_eq!(error.code(), "ATTACHMENT_TOO_LARGE");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn attachment_cache_should_validate_project_scope_and_image_content() {
+    let unique = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("codeagent-attachments-{unique}"));
+    let png = b"\x89PNG\r\n\x1a\ncontent";
+    let response = store_attachment(&root, "project-a", "image", "test.png", png)
+        .await
+        .unwrap();
+    assert_eq!(response.attachment.media_type, "image/png");
+    assert!(
+        validate_attachment(&root, "project-a", &response.attachment.id)
+            .await
+            .is_ok()
+    );
+    assert!(
+        validate_attachment(&root, "project-b", &response.attachment.id)
+            .await
+            .is_err()
+    );
     fs::remove_dir_all(root).unwrap();
 }

@@ -18,8 +18,6 @@ import {
   AcpSessionConfigRequestSchema,
   AcpProviderConfigSchema,
   AgentTurnOptionsSchema,
-  AgentImageMediaTypeSchema,
-  AgentSkillReferenceSchema,
   ResolvePendingRequestRequestSchema,
   ReorderAgentQueuedSubmissionsRequestSchema,
   PinAgentTaskRequestSchema,
@@ -36,7 +34,7 @@ import {
   type AgentProvider,
   type AgentProviderTaskSnapshot,
 } from "@codexly/core";
-import { dispatchAcpSession, stopHostAcpPrompt } from "./host-session.js";
+import { dispatchAcpSession, HostPromptInputSchema, stopHostAcpPrompt } from "./host-session.js";
 import type { AcpRuntime } from "./runtime.js";
 import { CODEFREE_ENGINE } from "./codefree-authorization.js";
 import { dispatchSettingsCache } from "./startup-config-runtime.js";
@@ -52,29 +50,6 @@ const Scope = Type.Object(
 );
 const ApplicationGeneration = Type.Object(
   { preferences: ApplicationPreferencesSchema, request: ApplicationGenerationRequestSchema },
-  { additionalProperties: false },
-);
-const Input = Type.Object(
-  {
-    text: Type.String(),
-    skills: Type.Array(AgentSkillReferenceSchema),
-    files: Type.Array(
-      Type.Object({ path: Type.String(), name: Type.String(), mediaType: Type.String() }),
-    ),
-    images: Type.Array(
-      Type.Object({
-        path: Type.String(),
-        mediaType: AgentImageMediaTypeSchema,
-        detail: Type.Union([
-          Type.Literal("auto"),
-          Type.Literal("high"),
-          Type.Literal("low"),
-          Type.Literal("original"),
-        ]),
-      }),
-    ),
-    textAttachments: Type.Array(Type.Object({ name: Type.String(), text: Type.String() })),
-  },
   { additionalProperties: false },
 );
 export function hostRecord(value: unknown): Record<string, unknown> {
@@ -300,7 +275,7 @@ export async function dispatchAcpHost(
         : subscriptions.release(scope.id, id, lease);
     }
     case "prompt.start": {
-      if (!Value.Check(Input, params["input"]) || Object.hasOwn(params, "options"))
+      if (!Value.Check(HostPromptInputSchema, params["input"]) || Object.hasOwn(params, "options"))
         throw new Error("Invalid configured ACP prompt");
       signal.throwIfAborted();
       if (!provider.startConfiguredTurn)
@@ -334,7 +309,8 @@ export async function dispatchAcpHost(
       return provider.startConfiguredTurn(id, input);
     }
     case "queue.add": {
-      if (!Value.Check(Input, params["input"])) throw new Error("Invalid queue input");
+      if (!Value.Check(HostPromptInputSchema, params["input"]))
+        throw new Error("Invalid queue input");
       const queuedSubmission = await queue.add(
         provider,
         scope.id,
@@ -351,7 +327,7 @@ export async function dispatchAcpHost(
       return { data: await queue.list(provider, scope.id, id) };
     case "queue.update": {
       if (
-        !Value.Check(Input, params["input"]) ||
+        !Value.Check(HostPromptInputSchema, params["input"]) ||
         (params["status"] !== "queued" && params["status"] !== "editing")
       )
         throw new Error("Invalid queue update");
@@ -420,7 +396,7 @@ export async function dispatchAcpHost(
     }
     case "turn.start":
       if (
-        !Value.Check(Input, params["input"]) ||
+        !Value.Check(HostPromptInputSchema, params["input"]) ||
         !Value.Check(AgentTurnOptionsSchema, params["options"])
       )
         throw new Error("Invalid turn input");
@@ -488,7 +464,8 @@ export async function dispatchAcpHost(
         // 使用持久队列中已授权的附件与正文，受理后由队列事务移除原条目。
         await queue.start(provider, scope.id, id, text(params, "queuedSubmissionId"), turnId);
       } else {
-        if (!Value.Check(Input, params["input"])) throw new Error("Invalid ACP steer input");
+        if (!Value.Check(HostPromptInputSchema, params["input"]))
+          throw new Error("Invalid ACP steer input");
         const input = withAcpSteeringMessageId(params["input"], turnId, params["idempotencyKey"]);
         await provider.steerTurn(id, turnId, input);
       }

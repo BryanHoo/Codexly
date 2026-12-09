@@ -1,6 +1,39 @@
 import type { AgentProvider } from "@codexly/core";
-import { AcpBackgroundTargetSchema, AcpGoalActionSchema } from "@codexly/protocol";
+import {
+  AcpBackgroundTargetSchema,
+  AcpGoalActionSchema,
+  AgentImageMediaTypeSchema,
+  AgentSkillReferenceSchema,
+} from "@codexly/protocol";
+import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
+
+export const HostPromptInputSchema = Type.Object(
+  {
+    text: Type.String(),
+    skills: Type.Array(AgentSkillReferenceSchema),
+    directories: Type.Optional(
+      Type.Array(Type.Object({ name: Type.String(), path: Type.String() }), { maxItems: 1500 }),
+    ),
+    files: Type.Array(
+      Type.Object({ path: Type.String(), name: Type.String(), mediaType: Type.String() }),
+    ),
+    images: Type.Array(
+      Type.Object({
+        path: Type.String(),
+        mediaType: AgentImageMediaTypeSchema,
+        detail: Type.Union([
+          Type.Literal("auto"),
+          Type.Literal("high"),
+          Type.Literal("low"),
+          Type.Literal("original"),
+        ]),
+      }),
+    ),
+    textAttachments: Type.Array(Type.Object({ name: Type.String(), text: Type.String() })),
+  },
+  { additionalProperties: false },
+);
 
 /** 桌面宿主复用 Provider 会话端口，任务归属已由当前项目路由核验。 */
 export async function dispatchAcpSession(

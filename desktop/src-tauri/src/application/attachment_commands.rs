@@ -207,7 +207,15 @@ pub async fn resolve_prompt_attachments(
         let name = object.get("name").and_then(Value::as_str);
         let media_type = object.get("mediaType").and_then(Value::as_str);
         let detail = object.get("detail").and_then(Value::as_str);
+        let directory_reference = path
+            .parent()
+            .and_then(|parent| parent.file_name())
+            .is_some_and(|name| name == "directory-references");
+        if directory_reference != (kind == Some("directory")) {
+            return Err(AppError::FilesystemRequestFailed);
+        }
         let max_bytes = match kind {
+            Some("directory") if detail.is_none() => 32 * 1024,
             Some("image")
                 if is_image_path(&path)
                     && detail.is_none_or(|value| {
@@ -237,6 +245,7 @@ pub async fn resolve_prompt_attachments(
             metadata.len(),
         )?;
         let retained = match &task_root {
+            _ if directory_reference => path,
             Some(root) => temporary_task_storage::retain_attachment(
                 root,
                 &path,

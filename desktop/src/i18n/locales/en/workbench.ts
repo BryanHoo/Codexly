@@ -356,7 +356,7 @@ export const workbench = {
   },
   hostAttachmentPicker: {
     add: "Add selected file",
-    description: "Browse files on the device running Codexly",
+    description: "Browse the device running Codexly",
     empty: "This folder has no supported files",
     filesystemRoot: "Select drive",
     fileTitle: "Select local file",

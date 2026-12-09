@@ -86,10 +86,14 @@ export function createProviderTurnInputResolver(
     if (fileBytes > MAX_AGENT_FILE_TOTAL_BYTES) {
       throw new MutationHttpError("INVALID_REQUEST", "File input limit exceeded", 400);
     }
+    const directories = attachments.flatMap((attachment) =>
+      attachment.kind === "directory" ? [{ name: attachment.name, path: attachment.path }] : [],
+    );
     // Start、steer 与持久队列共用映射，保证 Provider 输入语义一致。
     return {
       attachmentIds,
       providerInput: {
+        ...(directories.length ? { directories } : {}),
         files: attachments.flatMap((attachment) =>
           attachment.kind === "file"
             ? [{ mediaType: attachment.mediaType, name: attachment.name, path: attachment.path }]

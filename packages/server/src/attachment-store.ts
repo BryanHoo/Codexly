@@ -305,7 +305,14 @@ export class AttachmentStore {
     const resolved: ResolvedAttachment[] = [];
     for (const entry of entries) {
       const { attachment, path } = entry;
-      if (attachment.kind === "file") {
+      if (attachment.kind === "directory") {
+        resolved.push({
+          kind: "directory",
+          name: attachment.name,
+          path: await readFile(path, "utf8"),
+          size: attachment.size,
+        });
+      } else if (attachment.kind === "file") {
         resolved.push({
           kind: "file",
           mediaType: attachment.mediaType,

@@ -1,6 +1,6 @@
 import { MAX_AGENT_IMAGE_BYTES } from "@codexly/protocol";
 import { Buffer } from "node:buffer";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectOpenService } from "./project-open.js";
 import {
@@ -402,3 +402,31 @@ it.each(["refresh", "reconnect", "reload"] as const)(
     expect(reloadMcpServers).toHaveBeenCalledWith("task-1", action);
   },
 );
+
+it("resolves a project-owned host directory to the original path", async () => {
+  const { app, startTurn } = await createHarness();
+  const path = await realpath(process.cwd());
+  const uploaded = await app.inject({
+    method: "POST",
+    url: "/v1/projects/codexly/attachments/directory/host",
+    headers: { "idempotency-key": "import-host-directory" },
+    payload: { path },
+  });
+  expect(uploaded.statusCode).toBe(201);
+  const { attachment } = uploaded.json<{
+    attachment: { id: string; kind: string; name: string; path?: string };
+  }>();
+  expect(attachment.kind).toBe("directory");
+  expect(attachment.path).toBeUndefined();
+  const turn = await app.inject({
+    method: "POST",
+    url: "/v1/projects/codexly/tasks/task-1/turns",
+    headers: { "idempotency-key": "send-host-directory" },
+    payload: {
+      input: { attachments: [{ id: attachment.id }], skills: [], text: "", type: "prompt" },
+      options: turnOptions,
+    },
+  });
+  expect(turn.statusCode).toBe(201);
+  expect(startTurn.mock.calls[0]?.[1].directories).toEqual([{ path, name: attachment.name }]);
+});

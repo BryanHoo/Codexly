@@ -79,3 +79,25 @@ describe("HostAttachmentPickerDialog", () => {
     expect(addButton.scrollWidth).toBeLessThanOrEqual(addButton.clientWidth);
   });
 });
+
+it("adds the selected host folder as one directory attachment", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const attachment = { id: "directory-ref", kind: "directory" as const, mediaType: "inode/directory", name: "Archive", size: 32 };
+  const client: NativeHostAttachmentClient = {
+    importHostAttachment: vi.fn(async () => ({ attachment })),
+    listHostFiles: vi.fn(async (_kind, path) => path ? { ...listing, path, entries: [] } : listing),
+  };
+  const onAdd = vi.fn();
+  await using screen = await render(
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <HostAttachmentPickerDialog client={client} kind="directory" onAdd={onAdd} onClose={() => undefined} projectId="project-a" />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  await screen.getByRole("treeitem", { name: "Archive" }).click();
+  await screen.getByRole("button", { name: "添加文件夹" }).click();
+  await expect.poll(() => onAdd.mock.calls[0]?.[0]).toMatchObject({ attachment, source: "host" });
+  expect(client.importHostAttachment).toHaveBeenCalledWith("project-a", "directory", "/Users/example/Downloads/Archive", expect.anything());
+});

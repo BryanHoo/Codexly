@@ -1,6 +1,8 @@
 import { isAgentEngine, type AcpConfigOption, type AcpConfigValues } from "@codexly/protocol";
+import { isAbsolute, relative, sep } from "node:path";
 import { RequestError } from "@agentclientprotocol/sdk";
 import type { LocalTask, LocalCatalogStore } from "@codexly/core";
+import type { AcpSessionMetadata } from "./session-metadata.js";
 import type { AcpConnection } from "./connection.js";
 import type { AcpHistory } from "./history.js";
 import { AcpReplay, type AcpSelectiveRepair } from "./replay.js";
@@ -21,6 +23,8 @@ export type AcpSessionInitializer = (
 
 interface Loader {
   signal?: AbortSignal;
+  directoryPaths?: readonly string[];
+  hasSubagentWork(sessionId: string): boolean;
   sessions: Map<string, string>;
   needsDefaults: Set<string>;
   replays: Map<string, AcpReplay>;
@@ -33,7 +37,7 @@ interface Loader {
   store: LocalCatalogStore;
   initialize?: AcpSessionInitializer;
   modelOverrides?: AcpConfigValues;
-  updated(connection: AcpConnection, sessionId: string): void;
+  updated(sessionId: string, state: AcpSessionMetadata): void;
 }
 
 function isMissingCodexSession(error: unknown, sessionId: string): boolean {
@@ -117,8 +121,44 @@ export async function loadAcpSession(
   };
   const bound = source.sessions.get(task.id);
   if (bound && typeof source.repairHistory === "string") return connection;
+  const supportsDirectories =
+    connection.initialization.agentCapabilities?.sessionCapabilities?.additionalDirectories !==
+    undefined;
+  const previousRoots = pending?.additionalDirectories ?? [];
+  const additionalDirectories = supportsDirectories
+    ? [
+        ...new Set([
+          ...previousRoots,
+          ...(source.directoryPaths ?? []).filter((path) => {
+            const fromCwd = relative(task.cwd, path);
+            return (
+              isAbsolute(path) &&
+              (fromCwd === ".." || fromCwd.startsWith(".." + sep) || isAbsolute(fromCwd))
+            );
+          }),
+        ]),
+      ]
+    : [];
+  const rootsChanged = additionalDirectories.length > previousRoots.length;
+  const sessionParams = {
+    cwd: task.cwd,
+    mcpServers: [],
+    ...(additionalDirectories.length ? { additionalDirectories } : {}),
+  };
+  const rememberRoots = async (sessionId: string) => {
+    if (rootsChanged)
+      await journal?.saveAdditionalDirectories(task, sessionId, additionalDirectories);
+  };
   const evicted = await source.history.cache.wasEvicted(task.id);
-  if (bound && !source.repairHistory && !evicted) {
+  if (
+    bound &&
+    !source.repairHistory &&
+    !evicted &&
+    (!rootsChanged ||
+      !connection.canRestoreSessions ||
+      connection.hasBackgroundWork(bound) ||
+      source.hasSubagentWork(bound))
+  ) {
     // 目录回执失败时先确认已落盘的初始化意图，再发布同一绑定；禁止创建替代会话。
     if (source.needsDefaults.has(task.id)) await journal?.prepare(task, bound);
     await publishBinding(bound);
@@ -127,7 +167,7 @@ export async function loadAcpSession(
   }
   if (task.sessionId === null) {
     source.signal?.throwIfAborted();
-    const opening = connection.newSession({ cwd: task.cwd, mcpServers: [] });
+    const opening = connection.newSession(sessionParams);
     let session;
     try {
       session = await abortStartup(opening, source.signal);
@@ -148,13 +188,14 @@ export async function loadAcpSession(
     source.sessions.set(task.id, session.sessionId);
     source.needsDefaults.add(task.id);
     await journal?.prepare(task, session.sessionId);
+    await rememberRoots(session.sessionId);
     await publishBinding(session.sessionId);
     await initialize(session.sessionId);
     await rememberConfiguration(session.sessionId);
-    source.updated(connection, session.sessionId);
+    source.updated(session.sessionId, connection.readSessionState(session.sessionId));
   } else {
     const sessionId = bound ?? task.sessionId;
-    const request = { sessionId, cwd: task.cwd, mcpServers: [] };
+    const request = { ...sessionParams, sessionId };
     try {
       const complete =
         !source.repairHistory &&
@@ -192,18 +233,20 @@ export async function loadAcpSession(
         task,
         sessionId,
         () => source.history.hasTurns(task.id),
-        async () => (await connection.newSession({ cwd: task.cwd, mcpServers: [] })).sessionId,
+        async () => (await connection.newSession(sessionParams)).sessionId,
       );
       if (!replacement) throw error;
       source.sessions.set(task.id, replacement);
       source.needsDefaults.add(task.id);
       await publishBinding(replacement);
+      await rememberRoots(replacement);
       await initialize(replacement);
       await rememberConfiguration(replacement);
-      source.updated(connection, replacement);
+      source.updated(replacement, connection.readSessionState(replacement));
       return connection;
     }
     await initialize(sessionId);
+    await rememberRoots(sessionId);
     if (pending?.configuration) {
       // 历史会话以本任务最后确认值恢复，不能被 Agent 的启动默认值或新的全局偏好覆盖。
       // 只恢复当前公布且仍合法的值；过期值留在私有记录，供选项重新出现时匹配。
@@ -218,7 +261,7 @@ export async function loadAcpSession(
     } else await rememberConfiguration(sessionId);
     // 恢复和落盘成功后再发布暖绑定，失败重试仍需经过完整恢复流程。
     source.sessions.set(task.id, sessionId);
-    source.updated(connection, sessionId);
+    source.updated(sessionId, connection.readSessionState(sessionId));
   }
   return connection;
 }

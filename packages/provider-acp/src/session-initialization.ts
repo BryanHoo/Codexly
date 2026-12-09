@@ -26,6 +26,7 @@ const RecordSchema = Type.Object(
     replacesSessionId: Type.Optional(Type.String({ minLength: 1 })),
     settings: Type.Optional(StoredSchema),
     configuration: Type.Optional(AcpConfigValuesSchema),
+    additionalDirectories: Type.Optional(Type.Array(Type.String())),
   },
   { additionalProperties: false },
 );
@@ -159,6 +160,17 @@ export class AcpSessionInitialization {
         ...previous,
         configuration,
       });
+    });
+  }
+  async saveAdditionalDirectories(
+    task: LocalTask,
+    sessionId: string,
+    additionalDirectories: string[],
+  ): Promise<void> {
+    await this.#locked(task.id, async () => {
+      const previous = await this.read(task);
+      if (!previous || previous.sessionId !== sessionId) throw new Error("ACP 初始化会话身份冲突");
+      await this.#write(task.id, { ...previous, additionalDirectories });
     });
   }
   async markFirstPrompt(task: LocalTask, sessionId: string): Promise<void> {

@@ -47,15 +47,15 @@ export class AcpQueue {
         const images: AgentProviderTurnInput["images"][number][] = [],
           files: AgentProviderTurnInput["files"][number][] = [],
           textAttachments: AgentProviderTurnInput["textAttachments"][number][] = [];
+        const directories: NonNullable<AgentProviderTurnInput["directories"]>[number][] = [];
         for (const { id } of input.attachments) {
           const meta = await this.attachments.metadata(task, id);
-          if (meta.kind === "text") {
+          if (meta.kind === "directory" || meta.kind === "text") {
             const data = await this.attachments.read(task, id);
             if (!data) throw new Error("Missing queue attachment");
-            textAttachments.push({
-              name: meta.name,
-              text: Buffer.from(data.content).toString("utf8"),
-            });
+            const value = Buffer.from(data.content).toString("utf8");
+            if (meta.kind === "directory") directories.push({ name: meta.name, path: value });
+            else textAttachments.push({ name: meta.name, text: value });
           } else {
             const exported = await this.attachments.export(task, id);
             if (meta.kind === "image")
@@ -69,7 +69,14 @@ export class AcpQueue {
         }
         return {
           attachmentIds: input.attachments.map((a) => a.id),
-          providerInput: { text: input.text, skills: input.skills, images, files, textAttachments },
+          providerInput: {
+            text: input.text,
+            skills: input.skills,
+            images,
+            files,
+            textAttachments,
+            ...(directories.length ? { directories } : {}),
+          },
         };
       },
     });

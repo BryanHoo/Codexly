@@ -122,7 +122,7 @@ export class TauriWorkspaceClient extends TauriNativeClient {
 
   public async importHostAttachment(
     projectId: string,
-    kind: HostFileKind,
+    kind: HostFileKind | "auto",
     path: string,
     _options: MutationOptions = {},
   ): Promise<AgentAttachmentUploadResponse> {

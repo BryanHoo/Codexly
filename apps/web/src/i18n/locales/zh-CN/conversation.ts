@@ -21,6 +21,8 @@ export const conversation = {
     sent: "已发送",
   },
   agentComponents: {
+    chooseHostDirectory: "选择宿主文件夹",
+    addDirectory: "添加文件夹",
     addFile: "添加文件",
     addImage: "添加图片",
     addImageOrFile: "添加图片或文件",

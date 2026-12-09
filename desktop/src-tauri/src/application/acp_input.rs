@@ -40,6 +40,7 @@ pub(super) async fn provider_input(input: AgentPromptInput) -> Result<Value, App
     let mut images = Vec::new();
     let mut files = Vec::new();
     let mut texts = Vec::new();
+    let mut directories = Vec::new();
     let mut text_bytes = 0;
     for a in input.attachments {
         let path = a["id"].as_str().ok_or(AppError::FilesystemRequestFailed)?;
@@ -53,16 +54,60 @@ pub(super) async fn provider_input(input: AgentPromptInput) -> Result<Value, App
                 let text=String::from_utf8(bytes).map_err(|_|AppError::FilesystemRequestFailed)?;
                 texts.push(json!({"name":a["name"],"text":text}));
             }
+            Some("directory") => {
+                let mut bytes = Vec::new();
+                tokio::fs::File::open(path).await.map_err(|_| AppError::FilesystemRequestFailed)?
+                    .take(32 * 1024 + 1).read_to_end(&mut bytes).await.map_err(|_| AppError::FilesystemRequestFailed)?;
+                let target = String::from_utf8(bytes).map_err(|_| AppError::FilesystemRequestFailed)?;
+                if target.len() > 32 * 1024 || !Path::new(&target).is_absolute() {
+                    return Err(AppError::FilesystemRequestFailed);
+                }
+                directories.push(json!({"path":target,"name":a["name"]}));
+            }
             Some("file")=>files.push(json!({"path":path,"name":a["name"],"mediaType":a["mediaType"]})),
             _=>return Err(AppError::FilesystemRequestFailed),
         }
     }
-    Ok(json!({"text":input.text,"skills":[],"files":files,"images":images,"textAttachments":texts}))
+    let mut result = json!({"text":input.text,"skills":[],"files":files,"images":images,"textAttachments":texts});
+    if !directories.is_empty() {
+        result["directories"] = json!(directories);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    #[tokio::test]
+    async fn dropped_directory_preserves_original_path_and_project_ownership() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("folder.png");
+        tokio::fs::create_dir(&folder).await.unwrap();
+        let uploaded = crate::infrastructure::workspace::import_attachment(
+            root.path(),
+            "p",
+            "auto",
+            folder.to_str().unwrap(),
+        )
+        .await
+        .unwrap();
+        let attachment = serde_json::to_value(uploaded).unwrap()["attachment"].clone();
+        let input = json!({"text":"","attachments":[attachment],"skills":[]});
+        assert!(
+            super::prepare(root.path(), "other", "t", input.clone())
+                .await
+                .is_err()
+        );
+        let (input, refs) = super::prepare(root.path(), "p", "t", input).await.unwrap();
+        assert!(refs.is_empty());
+        let value = super::provider_input(input).await.unwrap();
+        assert_eq!(
+            value["directories"][0]["path"],
+            crate::infrastructure::local_catalog::project_path(&folder.canonicalize().unwrap())
+        );
+        assert_eq!(value["files"], json!([]));
+    }
+
     #[tokio::test]
     async fn authorized_upload_should_preserve_text_and_reject_other_projects() {
         let root = tempfile::tempdir().unwrap();

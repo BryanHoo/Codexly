@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview, type DragDropEvent } from "@tauri-apps/api/webview";
-import { AGENT_IMAGE_ACCEPT, type AgentAttachmentUploadResponse } from "@codexly/protocol";
+import { type AgentAttachmentUploadResponse } from "@codexly/protocol";
 import type { NativeAttachmentDrop } from "@codexly/ui/agent/prompt-input";
 import { buildNativeAssetUrl } from "../native-asset-url.js";
 
@@ -38,15 +38,13 @@ async function subscribe(listener: Listener): Promise<() => void> {
 }
 
 export function createNativeAttachmentDrop(
-  client: { importHostAttachment: (projectId: string, kind: "file" | "image", path: string) => Promise<AgentAttachmentUploadResponse> },
+  client: { importHostAttachment: (projectId: string, kind: "auto", path: string) => Promise<AgentAttachmentUploadResponse> },
   projectId: string,
 ): NativeAttachmentDrop {
   return {
     subscribe,
     async importPath(path) {
-      // 只判断文件名扩展名；类型与大小由既有原生接口读取元数据并验证。
-      const kind = AGENT_IMAGE_ACCEPT.split(",").some((extension) => path.toLowerCase().endsWith(extension)) ? "image" : "file";
-      const { attachment } = await client.importHostAttachment(projectId, kind, path);
+      const { attachment } = await client.importHostAttachment(projectId, "auto", path);
       const value = { ...attachment, ...(attachment.kind === "image" ? { detail: "auto" as const } : {}) };
       return { ...value, attachment: value, source: "host", previewUrl: value.kind === "image" ? buildNativeAssetUrl(value.id) : "" };
     },

@@ -84,6 +84,7 @@ export const AgentAttachmentMediaTypeSchema = Type.String({ maxLength: 255, minL
 export type AgentAttachmentMediaType = Readonly<Static<typeof AgentAttachmentMediaTypeSchema>>;
 
 export const AgentAttachmentKindSchema = Type.Union([
+  Type.Literal("directory"),
   Type.Literal("file"),
   Type.Literal("image"),
   Type.Literal("text"),

@@ -2,7 +2,7 @@ import type { Dirent } from "node:fs";
 import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
 
 import type { AgentAttachmentMediaType, HostFileKind, HostFileListing } from "@codexly/protocol";
 
@@ -65,6 +65,7 @@ function toHostFileError(error: unknown): HostFileBrowserError {
 }
 
 function mediaTypeFor(kind: HostFileKind, path: string): AgentAttachmentMediaType | undefined {
+  if (kind === "directory") return undefined;
   const extension = extname(path).toLowerCase();
   if (kind === "image") {
     return IMAGE_MEDIA_TYPES.get(extension);
@@ -156,6 +157,15 @@ export async function resolveHostAttachment(
 ): Promise<HostAttachmentSource> {
   if (!isAbsolute(requestedPath)) {
     throw new HostFileBrowserError("Host file path must be absolute", "invalid-file");
+  }
+  if (kind === "directory") {
+    const path = await resolveHostDirectory(requestedPath);
+    return {
+      content: Readable.from([Buffer.from(path)]),
+      kind,
+      mediaType: "inode/directory",
+      name: basename(path) || "Folder",
+    };
   }
   const mediaType = mediaTypeFor(kind, requestedPath);
   if (mediaType === undefined) {

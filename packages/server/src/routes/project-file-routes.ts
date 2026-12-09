@@ -308,7 +308,7 @@ export function registerProjectFileRoutes(app: FastifyInstance, context: ServerR
   app.post<{
     Body: ImportHostAttachmentRequest;
     Headers: { "idempotency-key": string };
-    Params: { kind: "file" | "image"; projectId: string };
+    Params: { kind: "directory" | "file" | "image"; projectId: string };
   }>(
     "/v1/projects/:projectId/attachments/:kind/host",
     {

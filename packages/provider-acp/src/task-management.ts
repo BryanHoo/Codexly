@@ -131,9 +131,9 @@ export function createAcpTaskManagement(
         link.sessions.set(task.id, task.sessionId);
         publishAcpSessionState(
           link,
+          emit,
           task.sessionId,
           connection.readSessionState(task.sessionId),
-          emit,
         );
       },
     }),

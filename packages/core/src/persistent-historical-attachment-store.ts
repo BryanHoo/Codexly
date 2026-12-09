@@ -214,6 +214,17 @@ export class PersistentHistoricalAttachmentStore implements HistoricalAttachment
     );
   }
 
+  public async addDirectory(taskId: string, input: Readonly<{ name: string; path: string }>) {
+    if (!isAbsolute(input.path)) return undefined;
+    return this.#add(
+      taskId,
+      "directory",
+      "inode/directory",
+      normalizeAttachmentName(input.name, "Folder"),
+      { type: "text", value: input.path },
+    );
+  }
+
   public async addLocalFile(
     taskId: string,
     input: Readonly<{ mediaType: string; name: string; path: string }>,

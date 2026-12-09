@@ -47,7 +47,7 @@ pub async fn list_host_files(
     kind: &str,
     include_hidden: bool,
 ) -> Result<HostFileListing, std::io::Error> {
-    if !matches!(kind, "file" | "image") {
+    if !matches!(kind, "file" | "image" | "directory") {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             "invalid host file kind",
@@ -55,11 +55,14 @@ pub async fn list_host_files(
     }
     let requested = requested_path.map_or_else(|| default_path.to_path_buf(), PathBuf::from);
     let images_only = kind == "image";
+    let directories_only = kind == "directory";
     let (path, mut entries) =
         read_picker_entries(requested, include_hidden, move |entry, name, file_type| {
             let path = entry.path();
             let is_directory = file_type.is_dir();
-            if file_type.is_symlink() || (!is_directory && images_only != is_image_path(&path)) {
+            if file_type.is_symlink()
+                || (!is_directory && (directories_only || images_only != is_image_path(&path)))
+            {
                 return None;
             }
             Some(HostFileEntry {

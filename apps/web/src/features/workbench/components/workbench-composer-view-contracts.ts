@@ -105,7 +105,7 @@ export type WorkbenchComposerViewProps = Readonly<{
   ) => void;
   onPromptHistoryNavigate: (direction: "next" | "previous") => boolean;
   onSelectActiveCommand: () => void;
-  onSelectAttachmentKind: (kind: PromptInputAttachmentKind) => void;
+  onSelectAttachmentKind: (kind: PromptInputAttachmentKind | "directory") => void;
   onSelectFileReference: (file: ProjectFileSearchEntry) => void;
   onSelectSkill: (skill: AgentSkill) => void;
   onSettingsChange: (

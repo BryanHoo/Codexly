@@ -206,11 +206,14 @@ export function HostAttachmentPickerDialog({
         [listing, ...directoryStates.map((state) => state.data)]
           .filter((value): value is HostFileListing => value !== undefined)
           .flatMap((value) =>
-            value.entries.flatMap((entry) => (entry.type === "file" ? [entry.path] : [])),
+            value.entries.flatMap((entry) =>
+              entry.type === (kind === "directory" ? "directory" : "file") ? [entry.path] : [],
+            ),
           ),
       ),
-    [directoryStates, listing],
+    [directoryStates, kind, listing],
   );
+  const attachmentPath = selectedPath ?? (kind === "directory" ? listing?.path : undefined);
   const displayedPath = pathDraft ?? rootPath ?? listing?.path ?? "";
 
   const navigateToParent = () => {
@@ -242,17 +245,17 @@ export function HostAttachmentPickerDialog({
     setSelectedPath(undefined);
   };
   const importSelectedFile = async () => {
-    if (selectedPath === undefined || importLockRef.current) return;
+    if (attachmentPath === undefined || importLockRef.current) return;
     importLockRef.current = true;
     setIsImporting(true);
     // 同一路径失败重试必须复用幂等键，切换文件后再创建新的导入尝试。
     const attempt = resolveIdempotencyAttempt(
       importAttemptRef.current,
-      `${projectId}:${kind}:${selectedPath}`,
+      `${projectId}:${kind}:${attachmentPath}`,
     );
     importAttemptRef.current = attempt;
     try {
-      const response = await client.importHostAttachment(projectId, kind, selectedPath, {
+      const response = await client.importHostAttachment(projectId, kind, attachmentPath, {
         idempotencyKey: attempt.key,
       });
       if (response.attachment.kind !== kind) {
@@ -299,7 +302,9 @@ export function HostAttachmentPickerDialog({
             {t(
               kind === "image"
                 ? "hostAttachmentPicker.imageTitle"
-                : "hostAttachmentPicker.fileTitle",
+                : kind === "directory"
+                  ? "conversation:agentComponents.chooseHostDirectory"
+                  : "hostAttachmentPicker.fileTitle",
             )}
           </DialogTitle>
           <DialogDescription className="sr-only">
@@ -373,9 +378,9 @@ export function HostAttachmentPickerDialog({
 
         <div className="flex flex-col gap-3 border-t border-separator bg-raised px-4 py-3 sm:flex-row sm:items-center sm:px-5">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <TooltipLabel tip={formatDisplayPath(selectedPath)}>
+            <TooltipLabel tip={formatDisplayPath(attachmentPath)}>
               <p aria-live="polite" className="truncate font-mono text-caption text-foreground">
-                {formatDisplayPath(selectedPath) ?? t("hostAttachmentPicker.noSelection")}
+                {formatDisplayPath(attachmentPath) ?? t("hostAttachmentPicker.noSelection")}
               </p>
             </TooltipLabel>
           </div>
@@ -391,7 +396,7 @@ export function HostAttachmentPickerDialog({
             </Button>
             <Button
               className="h-10 w-full sm:h-8 sm:w-auto"
-              disabled={selectedPath === undefined || isImporting}
+              disabled={attachmentPath === undefined || isImporting}
               onClick={() => void importSelectedFile()}
               type="button"
             >
@@ -406,7 +411,13 @@ export function HostAttachmentPickerDialog({
               ) : (
                 <FilePlus2 aria-hidden="true" data-icon="inline-start" />
               )}
-              {t(isImporting ? "hostAttachmentPicker.importing" : "hostAttachmentPicker.add")}
+              {t(
+                isImporting
+                  ? "hostAttachmentPicker.importing"
+                  : kind === "directory"
+                    ? "conversation:agentComponents.addDirectory"
+                    : "hostAttachmentPicker.add",
+              )}
             </Button>
           </DialogFooter>
         </div>

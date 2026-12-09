@@ -347,7 +347,7 @@ export const workbench = {
   },
   hostAttachmentPicker: {
     add: "添加所选文件",
-    description: "浏览 Codexly 运行设备上的文件",
+    description: "浏览运行 Codexly 的设备",
     empty: "此文件夹中没有支持的文件",
     filesystemRoot: "选择磁盘",
     fileTitle: "选择部署主机文件",

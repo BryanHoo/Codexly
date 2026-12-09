@@ -30,6 +30,22 @@ export function MessageFileAttachment({
   projectId,
 }: MessageFileAttachmentProps) {
   const isLanAccess = useIsLanAccess();
+  if (attachment.kind === "directory") {
+    return (
+      <Attachment
+        className={cn("h-12 max-w-64 pe-3 shadow-control", className)}
+        data={{ ...attachment, previewUrl: "" }}
+        data-message-attachment="directory"
+      >
+        {children ?? (
+          <>
+            <AttachmentPreview />
+            <AttachmentInfo />
+          </>
+        )}
+      </Attachment>
+    );
+  }
   if (classifyMessageAttachment(attachment) === "pdf") {
     return (
       <PdfAttachment

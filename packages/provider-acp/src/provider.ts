@@ -158,10 +158,13 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     config: boolean | AcpConfigValues = false,
     repairHistory: AcpRepair = false,
     signal?: AbortSignal,
+    directoryPaths?: readonly string[],
   ) {
     const connection = await loadAcpSession(task, config === true, {
       ...(signal === undefined ? {} : { signal }),
+      ...(directoryPaths === undefined ? {} : { directoryPaths }),
       ...(typeof config === "object" ? { modelOverrides: config } : {}),
+      hasSubagentWork: (sessionId) => this.#link.subagents.hasWork(sessionId),
       sessions: this.#link.sessions,
       needsDefaults: this.#needsDefaults,
       replays: this.#replays,
@@ -177,10 +180,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
         ),
       patch: (patch) => patchAcpLocalTask(this.store, this.#ephemeral, task.id, patch),
       store: this.store,
-      updated: (connection, session) => {
-        const state = connection.readSessionState(session);
-        publishAcpSessionState(this.#link, session, state, this.#emit);
-      },
+      updated: publishAcpSessionState.bind(undefined, this.#link, this.#emit),
     });
     this.#link.detached.delete(task.id);
     return connection;
@@ -255,6 +255,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
           initialConfig !== undefined || originalInput.acpConfigOverrides,
           false,
           signal,
+          originalInput.directories?.map(({ path }) => path),
         );
         const sessionId = this.#link.sessions.get(id);
         if (!sessionId) throw new Error("ACP 会话绑定缺失");

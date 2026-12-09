@@ -64,6 +64,7 @@
 - Web 与桌面复用 `packages/ui/src/agent/prompt-input-drop.ts`，按最近的 `data-split-pane` 接收文件；独立编辑器只接收表单范围。文件不能广播到其他分屏，普通文本拖放保持默认编辑行为，禁用输入不接收文件。
 - 桌面通过 `platform/tauri/attachment-drop.ts` 共用单个原生拖放订阅，将物理像素换算为 CSS 像素后命中目标；调用既有 `importHostAttachment` 流式导入路径，禁止在前端读取完整文件再上传。拖动过程中不读文件、不发请求、不更新 React 状态；离开或卸载清理提示和监听。
 - 多文件顺序导入，共用输入区的类型、数量与体积校验；会话作用域改变、禁用或卸载后，迟到结果不得写入新草稿。订阅尚未完成时卸载，也必须在注册完成后释放。收起的分屏在接收文件时展开。
+- 文件夹通过双端宿主选择器添加，桌面也接收系统拖放。附件只持有宿主目录路径，普通回合发送 ACP 资源链接。声明额外目录能力的 Agent 在创建或恢复时收到当前会话完整的额外目录列表，Agent 访问时发起的审批使用现有链路。浏览器选择的是 Agent 宿主上的目录。
 - 回归入口：`desktop/tests/browser/attachment-drop.browser.test.tsx`（Chromium/WebKit，分屏、禁用、容量、迟到结果与异步清理）、`desktop/src/platform/tauri/attachment-drop.test.ts`（单例订阅、高 DPI、Windows 路径与注册失败恢复）及 `tests/e2e/app-shell-attachment-drop.spec.ts`（三浏览器，390px/1280px）。系统文件管理器的实际原生拖放仍需在 macOS、Windows、Ubuntu 真机核验。
 
 ## 独立文件差异展示

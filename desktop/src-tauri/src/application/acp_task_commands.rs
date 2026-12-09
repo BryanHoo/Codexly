@@ -177,14 +177,19 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
     }
     if has_prompt_input(method, params) {
         let input = &params["input"];
+        let raw_inputs = [
+            "directories",
+            "files",
+            "images",
+            "textAttachments",
+            "skills",
+        ];
         if !input["text"].is_string()
-            || !["files", "images", "textAttachments", "skills"]
-                .iter()
-                .all(|key| {
-                    input
-                        .get(key)
-                        .is_none_or(|value| value.as_array().is_some_and(Vec::is_empty))
-                })
+            || raw_inputs.iter().any(|key| {
+                input
+                    .get(key)
+                    .is_some_and(|value| !value.as_array().is_some_and(Vec::is_empty))
+            })
         {
             return Err(AppError::Acp(
                 "ACP task attachments require authorized storage".into(),

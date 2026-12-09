@@ -1,7 +1,15 @@
 import { TooltipLabel } from "../core/tooltip.js";
 import { InputGroupAddon, InputGroupButton, InputGroupTextarea } from "../core/input-group.js";
 import type { AcpConfigOption } from "@codexly/protocol";
-import { ArrowUp, FilePlus2, ImagePlus, LoaderCircle, Plus, Square } from "lucide-react";
+import {
+  ArrowUp,
+  FolderPlus,
+  FilePlus2,
+  ImagePlus,
+  LoaderCircle,
+  Plus,
+  Square,
+} from "lucide-react";
 import {
   forwardRef,
   useContext,
@@ -172,16 +180,17 @@ export const PromptInputTextarea = forwardRef<HTMLTextAreaElement, PromptInputTe
 type PromptInputActionAddAttachmentsProps = PromptInputButtonProps & {
   acpConfigOptions?: readonly AcpConfigOption[] | undefined;
   label?: string;
-  onSelectKind: (kind: PromptInputAttachmentKind) => void;
+  onSelectKind: (kind: PromptInputAttachmentKind | "directory") => void;
   showDeploymentHost?: boolean;
   pickerSource?: "browser" | "host";
 };
 
 type AttachmentMenuGroupProps = Readonly<{
   label: string;
-  onSelect: (kind: PromptInputAttachmentKind) => void;
+  onSelect: (kind: PromptInputAttachmentKind | "directory") => void;
   showImage: boolean;
   showFile: boolean;
+  showDirectory?: boolean;
   separated?: boolean;
   showHeading?: boolean;
 }>;
@@ -191,6 +200,7 @@ function AttachmentMenuGroup({
   onSelect,
   showImage,
   showFile,
+  showDirectory = false,
   separated = false,
   showHeading = true,
 }: AttachmentMenuGroupProps) {
@@ -217,6 +227,21 @@ function AttachmentMenuGroup({
         >
           <ImagePlus aria-hidden="true" className="size-4 text-muted-foreground" />
           {t("agentComponents.addImage")}
+        </InputGroupButton>
+      ) : null}
+      {showDirectory ? (
+        <InputGroupButton
+          variant="ghost"
+          className="flex h-8 w-full items-center gap-2 rounded-control px-2 text-label text-foreground hover:bg-control-hover"
+          contentAlign="start"
+          onClick={() => {
+            onSelect("directory");
+          }}
+          role="menuitem"
+          type="button"
+        >
+          <FolderPlus aria-hidden="true" className="size-4 text-muted-foreground" />
+          {t("agentComponents.addDirectory")}
         </InputGroupButton>
       ) : null}
       {showFile ? (
@@ -259,9 +284,7 @@ export function PromptInputActionAddAttachments({
   }, [acpConfigOptions]);
   const showImage = !("image" in declared && declared.image === false);
   const showFile = !("file" in declared && declared.file === false);
-  return showImage || showFile ? (
-    <AttachmentMenu {...props} showImage={showImage} showFile={showFile} />
-  ) : null;
+  return <AttachmentMenu {...props} showImage={showImage} showFile={showFile} />;
 }
 
 function AttachmentMenu({
@@ -335,9 +358,10 @@ function AttachmentMenu({
           label={t("agentComponents.currentDevice")}
           onSelect={(kind) => {
             setOpen(false);
-            if (pickerSource === "host") onSelectKind(kind);
+            if (kind === "directory" || pickerSource === "host") onSelectKind(kind);
             else attachments.openFilePicker(kind);
           }}
+          showDirectory={!showDeploymentHost}
           showHeading={showDeploymentHost}
           showImage={showImage}
           showFile={showFile}
@@ -350,6 +374,7 @@ function AttachmentMenu({
               onSelectKind(kind);
             }}
             separated
+            showDirectory
             showImage={showImage}
             showFile={showFile}
           />

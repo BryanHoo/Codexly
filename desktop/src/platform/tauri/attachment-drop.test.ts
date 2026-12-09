@@ -28,9 +28,13 @@ it("imports local paths through the existing client without loading bytes", asyn
   const client = { importHostAttachment: vi.fn(async () => ({ attachment })) };
   const adapter = createNativeAttachmentDrop(client, "project");
   await expect(adapter.importPath("C:\\图.PNG")).resolves.toMatchObject({ source: "host", previewUrl: "asset:/cache/image.png", attachment: { ...attachment, detail: "auto" } });
-  expect(client.importHostAttachment).toHaveBeenCalledWith("project", "image", "C:\\图.PNG");
-  await adapter.importPath("/tmp/report.pdf");
-  expect(client.importHostAttachment).toHaveBeenLastCalledWith("project", "file", "/tmp/report.pdf");
+  expect(client.importHostAttachment).toHaveBeenCalledWith("project", "auto", "C:\\图.PNG");
+  const folder = { id: "/cache/ref", kind: "directory" as const, name: "资料.png", size: 10, mediaType: "inode/directory" };
+  const folderClient = { importHostAttachment: vi.fn(async () => ({ attachment: folder })) };
+  await expect(createNativeAttachmentDrop(folderClient, "project").importPath("/tmp/资料.png")).resolves.toMatchObject({
+    kind: "directory", attachment: folder, previewUrl: "",
+  });
+  expect(folderClient.importHostAttachment).toHaveBeenCalledWith("project", "auto", "/tmp/资料.png");
 });
 it("can retry failed registration and skips native APIs in browser previews", async () => {
   const adapter = createNativeAttachmentDrop({ importHostAttachment: vi.fn() }, "p");

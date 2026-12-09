@@ -65,12 +65,54 @@ pub async fn import_attachment(
     kind: &str,
     source: &str,
 ) -> Result<AttachmentResponse, WorkspaceError> {
+    if !Path::new(source).is_absolute() {
+        return Err(WorkspaceError::InvalidPath);
+    }
     let source = tokio::fs::canonicalize(source).await?;
     let metadata = tokio::fs::metadata(&source).await?;
+    if metadata.is_dir() && matches!(kind, "directory" | "auto") {
+        validate_project_id(project_id)?;
+        let name = name_from_path(&source).unwrap_or("Folder");
+        validate_name(name)?;
+        source.to_str().ok_or(WorkspaceError::InvalidPath)?;
+        let target = crate::infrastructure::local_catalog::project_path(&source);
+        // 路径记录独占目录，普通上传无法伪装成已选取的文件夹。
+        let directory = attachment_directory(app_data, project_id).join("directory-references");
+        tokio::fs::create_dir_all(&directory).await?;
+        let mut hasher = content_hasher(project_id, name);
+        hasher.update(target.as_bytes());
+        let path = directory.join(encode_lower_hex(hasher.finalize()));
+        persist_bytes(&path, target.as_bytes()).await?;
+        return Ok(AttachmentResponse {
+            attachment: Attachment {
+                id: path.to_string_lossy().into_owned(),
+                kind: "directory",
+                media_type: "inode/directory".to_owned(),
+                name: name.to_owned(),
+                size: target.len(),
+            },
+        });
+    }
     if !metadata.is_file() {
         return Err(WorkspaceError::InvalidPath);
     }
     let size = usize::try_from(metadata.len()).map_err(|_| WorkspaceError::InvalidPath)?;
+    let kind = if kind == "auto" {
+        if matches!(
+            source
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .map(str::to_ascii_lowercase)
+                .as_deref(),
+            Some("png" | "jpg" | "jpeg" | "gif" | "webp")
+        ) {
+            "image"
+        } else {
+            "file"
+        }
+    } else {
+        kind
+    };
     let max_bytes = if kind == "file" && is_audio_name(name_from_path(&source)?) {
         MAX_AUDIO_BYTES
     } else {
@@ -405,31 +447,6 @@ mod tests {
     use std::{fs, time::SystemTime};
 
     use super::*;
-
-    #[tokio::test]
-    async fn attachment_cache_should_validate_project_scope_and_image_content() {
-        let unique = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("codeagent-attachments-{unique}"));
-        let png = b"\x89PNG\r\n\x1a\ncontent";
-        let response = store_attachment(&root, "project-a", "image", "test.png", png)
-            .await
-            .unwrap();
-        assert_eq!(response.attachment.media_type, "image/png");
-        assert!(
-            validate_attachment(&root, "project-a", &response.attachment.id)
-                .await
-                .is_ok()
-        );
-        assert!(
-            validate_attachment(&root, "project-b", &response.attachment.id)
-                .await
-                .is_err()
-        );
-        fs::remove_dir_all(root).unwrap();
-    }
 
     #[tokio::test]
     async fn attachment_cache_should_accept_generated_text_and_binary_path_files() {

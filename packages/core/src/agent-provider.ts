@@ -171,6 +171,8 @@ export type AgentProviderTurnInput = Readonly<{
   continuationSourceTaskId?: string;
   /** 仅包含用户明确选择的 ACP 配置，真实会话发送前在任务锁内应用。 */
   acpConfigOverrides?: AcpConfigValues;
+  /** 由宿主附件解析层交付的目录引用。 */
+  directories?: readonly Readonly<{ name: string; path: string }>[];
   files: readonly Readonly<{
     continuationSourceTaskId?: string;
     mediaType: string;

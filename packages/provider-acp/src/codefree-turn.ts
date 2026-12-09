@@ -7,6 +7,7 @@ import {
 } from "./codefree-quota.js";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { promptPart } from "./codefree-prompt-part.js";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { answerCodefreeQuestion, type CodefreeQuestion } from "./codefree-interaction.js";
 import {
@@ -153,35 +154,6 @@ export class CodefreeOutput {
       );
       this.tools.add(part.callID);
     }
-  }
-}
-
-export function promptPart(block: acp.ContentBlock) {
-  switch (block.type) {
-    case "text":
-      return { type: "text", text: block.text };
-    case "image":
-      if (!block.data && !block.uri) throw new Error("图片缺少数据或资源地址");
-      return {
-        type: "file",
-        mime: block.mimeType,
-        url: block.data ? `data:${block.mimeType};base64,${block.data}` : block.uri,
-      };
-    case "resource": {
-      const resource = block.resource;
-      if ("text" in resource) return { type: "text", text: resource.text };
-      const mime = resource.mimeType ?? "application/octet-stream";
-      return { type: "file", mime, url: `data:${mime};base64,${resource.blob}` };
-    }
-    case "resource_link":
-      return {
-        type: "file",
-        filename: block.name,
-        mime: block.mimeType ?? "application/octet-stream",
-        url: block.uri,
-      };
-    default:
-      throw new Error("CodeFree O 不支持此输入内容");
   }
 }
 

@@ -65,6 +65,7 @@ function ComposerAttachmentTrigger({
   url,
 }: Readonly<{ children: ReactNode; file: PromptInputAttachment; t: AgentTranslate; url: string }>) {
   const [open, setOpen] = useState(false);
+  if (file.kind === "directory") return children;
   const kind = classifyMessageAttachment(file);
   const { name } = file;
   const openLabel = t(

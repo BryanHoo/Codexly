@@ -21,6 +21,8 @@ export const conversation = {
     sent: "Sent",
   },
   agentComponents: {
+    chooseHostDirectory: "Choose a host folder",
+    addDirectory: "Add folder",
     addFile: "Add file",
     addImage: "Add image",
     addImageOrFile: "Add image or file",

@@ -1,8 +1,4 @@
-import {
-  AgentAttachmentKindSchema,
-  HostFileKindSchema,
-  TaskSearchQuerySchema,
-} from "@codexly/protocol";
+import { HostFileKindSchema, TaskSearchQuerySchema } from "@codexly/protocol";
 
 export const ProjectParamsSchema = {
   additionalProperties: false,
@@ -14,7 +10,7 @@ export const ProjectParamsSchema = {
 export const ProjectAttachmentParamsSchema = {
   additionalProperties: false,
   properties: {
-    kind: AgentAttachmentKindSchema,
+    kind: { enum: ["file", "image", "text"], type: "string" },
     projectId: { minLength: 1, type: "string" },
   },
   required: ["kind", "projectId"],

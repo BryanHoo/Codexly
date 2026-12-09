@@ -582,11 +582,6 @@
       "5d51aefc36a28aa6": 1
     }
   },
-  "desktop/tests/browser/acp-auth-settings.browser.test.tsx": {
-    "require-disposable-render": {
-      "887270d0cbc560af": 1
-    }
-  },
   "desktop/tests/browser/acp-draft-composer.browser.test.tsx": {
     "require-disposable-render": {
       "887270d0cbc560af": 1

@@ -19,7 +19,7 @@ it("宿主队列完整往返符合两端共享响应契约，非法排序不修�
   const directory = await mkdtemp(join(tmpdir(), "acp-host-queue-"));
   try {
     let running = true;
-    const execute = vi.fn(() =>
+    const execute = vi.fn((_project: string, _task: string, _input: unknown) =>
       Promise.resolve({
         id: "turn",
         status: "running" as const,
@@ -56,6 +56,7 @@ it("宿主队列完整往返符合两端共享响应契约，非法排序不修�
         queue,
       );
     const input = { text: "next", skills: [], images: [], files: [], textAttachments: [] };
+    const directories = [{ name: "资料", path: join(directory, "资料") }];
     const added = await send("queue.add", { input, clientUserMessageId: "message" });
     expect(Value.Check(AddAgentQueuedSubmissionResponseSchema, added)).toBe(true);
     const id = (await queue.list(provider, "p", "t"))[0]?.id;
@@ -69,13 +70,18 @@ it("宿主队列完整往返符合两端共享响应契约，非法排序不修�
     expect(Value.Check(ReorderAgentQueuedSubmissionsResponseSchema, reordered)).toBe(true);
     await expect(send("queue.reorder", { queuedSubmissionIds: [id, id] })).rejects.toThrow();
     expect((await queue.list(provider, "p", "t"))[0]?.text).toBe("edited");
-    await send("queue.update", { queuedSubmissionId: id, input, status: "queued" });
+    await send("queue.update", {
+      queuedSubmissionId: id,
+      input: { ...input, directories },
+      status: "queued",
+    });
     running = false;
     const started = await send("queue.start", { queuedSubmissionId: id });
     expect(Value.Check(StartAgentQueuedSubmissionResponseSchema, started)).toBe(true);
     const deleted = await send("queue.delete", { queuedSubmissionId: id });
     expect(Value.Check(DeleteAgentQueuedSubmissionResponseSchema, deleted)).toBe(true);
     expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0]?.[2]).toMatchObject({ directories });
 
     running = true;
     const withAttachment = {

@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { resolve } from "node:path";
 import { directoryPatch } from "./codefree-session.js";
-import { CodefreeOutput, promptPart } from "./codefree-turn.js";
+import { CodefreeOutput } from "./codefree-turn.js";
+import { promptPart } from "./codefree-prompt-part.js";
 
 it("原生 MCP 标题空白或为 Tool 时保留原生工具名", async () => {
   const notify = vi.fn(() => Promise.resolve());

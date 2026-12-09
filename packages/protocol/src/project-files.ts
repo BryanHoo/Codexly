@@ -129,7 +129,11 @@ export const ProjectDirectoryListingSchema = Type.Object(
 
 export type ProjectDirectoryListing = Readonly<Static<typeof ProjectDirectoryListingSchema>>;
 
-export const HostFileKindSchema = Type.Union([Type.Literal("file"), Type.Literal("image")]);
+export const HostFileKindSchema = Type.Union([
+  Type.Literal("file"),
+  Type.Literal("image"),
+  Type.Literal("directory"),
+]);
 
 export type HostFileKind = Static<typeof HostFileKindSchema>;
 

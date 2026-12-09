@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, mkdir, open, rm, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ContentBlock, PromptCapabilities } from "@agentclientprotocol/sdk";
 import type { AgentProviderTurnInput } from "@codexly/core";
@@ -33,6 +33,15 @@ export async function createAcpPrompt(
     );
   if (textBytes > MAX_AGENT_TEXT_BYTES) throw new Error("文本输入超过预算");
   const prompt: ContentBlock[] = input.text ? [{ type: "text", text: input.text }] : [];
+  for (const { name, path } of input.directories ?? []) {
+    if (!isAbsolute(path)) throw new Error("目录引用必须使用宿主绝对路径");
+    // 目录只引用原路径，权限由 Agent 在访问时处理。
+    prompt.push({
+      type: "resource_link",
+      name,
+      uri: pathToFileURL(path.endsWith(sep) ? path : path + sep).href,
+    });
+  }
   for (const attachment of input.textAttachments)
     prompt.push({ type: "text", text: `${attachment.name}\n${attachment.text}` });
   let imageBytes = 0;

@@ -32,7 +32,13 @@ export class AcpQueueAttachments {
   }
 
   async prepare(task: string, input: AgentProviderTurnInput) {
-    if (!input.images.length && !input.files.length && !input.textAttachments.length) return [];
+    if (
+      !input.images.length &&
+      !input.files.length &&
+      !input.textAttachments.length &&
+      !input.directories?.length
+    )
+      return [];
     // 每次准备独占一批目录，正文、引用与预览导出可一起回收，同内容的其他条目独立持有。
     const batch = randomUUID();
     const store = new HistoricalTaskAttachments(join(this.#taskDirectory(task), batch));

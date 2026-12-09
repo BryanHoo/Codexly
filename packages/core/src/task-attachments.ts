@@ -35,6 +35,8 @@ export class HistoricalTaskAttachments {
       add(await this.store.addLocalImage(taskId, image.path, index));
     for (const [index, text] of input.textAttachments.entries())
       add(await this.store.addText(taskId, text, index), text.continuationSourceTaskId);
+    for (const directory of input.directories ?? [])
+      add(await this.store.addDirectory(taskId, directory));
     for (const file of input.files)
       add(await this.store.addLocalFile(taskId, file), file.continuationSourceTaskId);
     await this.#persistReferences(taskId);
