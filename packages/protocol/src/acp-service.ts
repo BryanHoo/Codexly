@@ -192,12 +192,24 @@ const quotaPercent = Type.Union([Type.Number({ minimum: 0, maximum: 100 }), Type
 const quotaReset = Type.Optional(
   Type.Union([DateTimeSchema, Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" })]),
 );
+const quotaLocalTime = Type.String({ pattern: "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" });
 export const AgentQuotaViewSchema = Type.Object(
   {
     fiveHour: quotaPercent,
     fiveHourResetAt: quotaReset,
     sevenDay: quotaPercent,
     sevenDayResetAt: quotaReset,
+    tier: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+    workdaySchedule: Type.Optional(
+      Type.Object(
+        {
+          startTime: quotaLocalTime,
+          endTime: quotaLocalTime,
+          timeZone: Type.String({ maxLength: 64, pattern: "^[A-Za-z0-9_+/-]+$" }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     meters: Type.Optional(
       Type.Array(
         Type.Object({

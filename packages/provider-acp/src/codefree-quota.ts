@@ -1,5 +1,6 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
-import type { CodefreeQuotaView } from "@codexly/protocol";
+import { AgentQuotaViewSchema, type CodefreeQuotaView } from "@codexly/protocol";
+import { Value } from "@sinclair/typebox/value";
 import { quotaResetTime } from "./quota-reset-time.js";
 
 interface WindowUsage {
@@ -91,6 +92,8 @@ export interface CodefreeQuotaSnapshot {
   statusReason?: string | null;
   sevenDay?: QuotaMeter | null;
   fiveHour?: QuotaMeter | null;
+  level?: { level?: unknown; displayName?: unknown } | null;
+  quotaWorkTime?: { startTime?: unknown; endTime?: unknown; timeZone?: unknown } | null;
 }
 
 /** 原生 /usage 的进度条表示剩余量，服务端 usagePercent 表示已用量。空窗口保留为未知。 */
@@ -103,11 +106,21 @@ export function quotaView(snapshot: CodefreeQuotaSnapshot): CodefreeQuotaView {
   };
   const fiveHourResetAt = codefreeResetTime(snapshot.fiveHour?.resetAt);
   const sevenDayResetAt = codefreeResetTime(snapshot.sevenDay?.resetAt);
+  const tier = [snapshot.level?.displayName, snapshot.level?.level].find(
+    (value): value is string => typeof value === "string" && !!value.trim() && value.length <= 64,
+  );
+  // 仅透传原生时段需要的三个字段，兼容旧版缺失的字段和供应商新增字段。
+  const { startTime, endTime, timeZone } = snapshot.quotaWorkTime ?? {};
+  const schedule = { startTime, endTime, timeZone };
   return {
     fiveHour: remaining(snapshot.fiveHour),
     sevenDay: remaining(snapshot.sevenDay),
     ...(fiveHourResetAt && { fiveHourResetAt }),
     ...(sevenDayResetAt && { sevenDayResetAt }),
+    ...(tier && { tier: tier.trim() }),
+    ...(Value.Check(AgentQuotaViewSchema.properties.workdaySchedule, schedule) && {
+      workdaySchedule: schedule,
+    }),
     reason: typeof snapshot.statusReason === "string" ? snapshot.statusReason : null,
   };
 }

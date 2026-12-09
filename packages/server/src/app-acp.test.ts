@@ -521,6 +521,8 @@ it("底栏查询只读取 CodeFree O 账号额度，空值和零剩余额度可�
     sevenDay: null,
     fiveHour: 0,
     fiveHourResetAt: resetAt,
+    tier: "L1",
+    workdaySchedule: { timeZone: "Asia/Shanghai", startTime: "08:30", endTime: "17:30" },
     meters: [{ label: "monthly", remaining: 50, resetAt }],
     reason: null,
   };

@@ -38,7 +38,7 @@ export function AcpProfileGate({
   engine: AgentEngine;
   client: AcpProfileClient;
   visible: (profile: AcpAgentProfile) => boolean;
-  children: ReactNode;
+  children: ReactNode | ((profile: AcpAgentProfile, updatedAt: number) => ReactNode);
 }) {
   const engines = useSelectedEngines();
   // 空目录中的默认占位引擎不能发起身份请求。宿主确认启用后才开始查询。
@@ -52,11 +52,16 @@ export function AcpProfileGate({
     retry: false,
     refetchOnWindowFocus: false,
   });
-  return enabled &&
+  if (
+    enabled &&
     !profile.isFetching &&
     !profile.isError &&
     profile.data?.engine === engine &&
     visible(profile.data)
-    ? children
-    : null;
+  ) {
+    return typeof children === "function"
+      ? children(profile.data, profile.dataUpdatedAt)
+      : children;
+  }
+  return null;
 }

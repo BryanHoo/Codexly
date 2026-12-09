@@ -1,161 +1,260 @@
-import { TooltipLabel } from "./tooltip.js";
-import { useEffect, useEffectEvent, useState } from "react";
-import { Gauge } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { useRef } from "react";
+import { Clock, Gauge, RefreshCw } from "lucide-react";
 import { canShowAcpQuota } from "@codexly/frontend-core/acp-config-visibility";
-import { AcpProfileGate, type AcpProfileClient } from "./acp-fast-mode-gate.js";
+import { agentEngineName, type AgentEngine, type AgentQuotaView } from "@codexly/protocol";
 import { Popover } from "radix-ui";
-import type { AgentEngine, AgentQuotaView } from "@codexly/protocol";
+import { AcpProfileGate, type AcpProfileClient } from "./acp-fast-mode-gate.js";
 import { Button } from "./button.js";
 import { Progress } from "./progress.js";
-import { toast } from "./notifications.js";
+import { TooltipLabel } from "./tooltip.js";
 
 export interface QuotaClient extends AcpProfileClient {
   getAgentQuota?(engine: AgentEngine, options: { signal: AbortSignal }): Promise<AgentQuotaView>;
 }
-const reasons: Record<string, [string, string]> = {
-  UNSUPPORTED: [
-    "此 Agent 尚未提供可查询的账号额度",
-    "Account quota is unavailable for this agent.",
-  ],
-  LOGIN_REQUIRED: [
-    "请登录订阅账号以查看额度",
-    "Sign in with a subscription account to view quota.",
-  ],
-  NO_ACCOUNT_LIMITS: ["当前账号未返回订阅额度", "No subscription quota was reported."],
-  CLI_UNAVAILABLE: ["未找到此 Agent 的原生 CLI", "The native CLI is unavailable."],
-  OUTSIDE_GRAY_SCOPE: [
-    "当前账号未纳入额度灰度范围",
-    "Quota limits are not enabled for this account.",
-  ],
-  OUTSIDE_WORK_TIME: ["当前不在额度限制时段", "Outside the quota enforcement period."],
-  VIP: ["当前账号享有额度豁免", "This account is exempt from quota limits."],
-  CONFIG_UNAVAILABLE: ["额度配置暂不可用", "Quota configuration is unavailable."],
+
+const engineNames: Record<string, string> = {
+  "acp-codefree-o": "CodeFree O",
+  "acp-github-copilot-cli": "GitHub Copilot",
+  "acp-opencode": "OpenCode",
+  "acp-opencode-v2": "OpenCode",
 };
 
-function QuotaDetails({
-  client,
-  zh,
-  engine,
-}: {
-  client: QuotaClient;
-  zh: boolean;
-  engine: AgentEngine;
-}) {
-  const [quota, setQuota] = useState<AgentQuotaView>();
-  const [failed, setFailed] = useState(false);
-  const [attempt, retry] = useState(0);
-  // 错误提示使用当前界面语言，切换语言不应取消并重启账号查询。
-  const reportFailure = useEffectEvent(() => {
-    toast.error(zh ? "读取 Agent 额度失败" : "Could not read agent quota");
-  });
-  useEffect(() => {
-    const controller = new AbortController();
-    // 弹层挂载后才读账号额度。关闭或切换引擎会取消请求，迟到结果不会覆盖下次查询。
-    const load = async () => {
-      try {
-        if (!client.getAgentQuota) throw new Error("Quota unavailable");
-        const next = await client.getAgentQuota(engine, { signal: controller.signal });
-        if (!controller.signal.aborted) setQuota(next);
-      } catch {
-        if (controller.signal.aborted) return;
-        setFailed(true);
-        reportFailure();
-      }
-    };
-    void load();
-    return () => {
-      controller.abort();
-    };
-  }, [client, attempt, engine]);
-  if (failed)
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="toolbar"
-        onClick={() => {
-          setFailed(false);
-          retry((n) => n + 1);
-        }}
-      >
-        {zh ? "重试" : "Retry"}
-      </Button>
-    );
-  if (!quota)
-    return (
-      <span role="status" className="text-label text-muted-foreground">
-        {zh ? "正在读取额度…" : "Loading quota…"}
-      </span>
-    );
-  const reason = quota.reason ? reasons[quota.reason]?.[zh ? 0 : 1] : undefined;
-  const defaultRows = [
-    { label: zh ? "5 小时" : "5 hours", remaining: quota.fiveHour, resetAt: quota.fiveHourResetAt },
-    { label: zh ? "7 天" : "7 days", remaining: quota.sevenDay, resetAt: quota.sevenDayResetAt },
+const meterLabels: Record<string, [string, string]> = {
+  rolling: ["5 小时", "5 hours"],
+  weekly: ["周额度", "Weekly quota"],
+  monthly: ["月额度", "Monthly quota"],
+  premium_interactions: ["月度高级请求", "Monthly premium interactions"],
+  chat: ["月度聊天", "Monthly chat"],
+  completions: ["月度补全", "Monthly completions"],
+  seven_day_oauth_apps: ["OAuth 应用周额度", "Weekly OAuth apps"],
+  seven_day_opus: ["Opus 周额度", "Weekly Opus"],
+  seven_day_sonnet: ["Sonnet 周额度", "Weekly Sonnet"],
+};
+
+type QuotaRow = NonNullable<AgentQuotaView["meters"]>[number];
+
+function quotaRows(quota: AgentQuotaView): QuotaRow[] {
+  const rows: QuotaRow[] = [
+    {
+      label: "weekly",
+      remaining: quota.sevenDay,
+      ...(quota.sevenDayResetAt && { resetAt: quota.sevenDayResetAt }),
+    },
+    {
+      label: "rolling",
+      remaining: quota.fiveHour,
+      ...(quota.fiveHourResetAt && { resetAt: quota.fiveHourResetAt }),
+    },
+    ...(quota.meters ?? []),
   ];
-  const rows =
-    quota.meters === undefined
-      ? defaultRows
-      : [...defaultRows.filter((row) => row.remaining !== null || row.resetAt), ...quota.meters];
-  const meterLabels: Record<string, string> = {
-    rolling: zh ? "5 小时" : "5 hours",
-    weekly: zh ? "7 天" : "7 days",
-    monthly: zh ? "月度" : "Monthly",
-    premium_interactions: zh ? "月度高级请求" : "Monthly premium interactions",
-    chat: zh ? "月度聊天" : "Monthly chat",
-    completions: zh ? "月度补全" : "Monthly completions",
-    seven_day_oauth_apps: zh ? "OAuth 应用周额度" : "Weekly OAuth apps",
-    seven_day_opus: zh ? "Opus 周额度" : "Weekly Opus",
-    seven_day_sonnet: zh ? "Sonnet 周额度" : "Weekly Sonnet",
-  };
+  // 额度用完时的 0% 与供应商明确标出的不限额都是真实额度。
+  return rows.filter(
+    (row) => row.remaining !== null || row.unlimited === true || row.resetAt !== undefined,
+  );
+}
+
+function QuotaDetails({
+  schedule,
+  rows,
+  zh,
+}: {
+  schedule: AgentQuotaView["workdaySchedule"];
+  rows: QuotaRow[];
+  zh: boolean;
+}) {
   const locale = zh ? "zh-CN" : "en-US";
   let resetFormatter: Intl.DateTimeFormat | undefined;
   return (
     <>
-      {rows.map((row) => {
-        const { label, remaining: value, resetAt } = row;
-        const unlimited = "unlimited" in row && row.unlimited;
-        const displayLabel = meterLabels[label] ?? label;
-        // 仅有日期时保留原日历日，精确时间按使用者本地时区显示。
-        const timestamp = resetAt ? Date.parse(resetAt) : NaN;
-        const resetLabel =
-          resetAt && Number.isFinite(timestamp)
-            ? resetAt.length === 10
-              ? resetAt
-              : (resetFormatter ??= new Intl.DateTimeFormat(locale, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })).format(timestamp)
-            : undefined;
-        return (
-          <div key={label} className="space-y-1">
-            <div className="flex justify-between gap-3 text-label">
-              <span>{displayLabel}</span>
-              <span className="tabular-nums text-muted-foreground">
-                {unlimited
-                  ? zh
-                    ? "不限额"
-                    : "Unlimited"
-                  : value === null
-                    ? zh
-                      ? "暂无数据"
-                      : "Unavailable"
-                    : value.toLocaleString(locale) + "%"}
-              </span>
-            </div>
-            {value === null ? null : <Progress value={value} aria-label={displayLabel} />}
-            {resetLabel ? (
-              <time dateTime={resetAt} className="block text-caption text-muted-foreground">
-                {zh ? "刷新时间 " : "Resets "}
-                {resetLabel}
-              </time>
-            ) : null}
-          </div>
-        );
-      })}
-      {reason && <p className="text-caption text-muted-foreground">{reason}</p>}
+      <ul className="space-y-4 px-4 py-3.5">
+        {rows.map(({ label, remaining, resetAt, unlimited }, index) => {
+          const localized = Object.hasOwn(meterLabels, label) ? meterLabels[label] : undefined;
+          const displayLabel = localized?.[zh ? 0 : 1] ?? label;
+          // 仅公布日期时保留日历日，精确时间按查看设备的时区显示。
+          const timestamp = resetAt ? Date.parse(resetAt) : NaN;
+          const resetLabel =
+            resetAt && Number.isFinite(timestamp)
+              ? resetAt.length === 10
+                ? resetAt
+                : (resetFormatter ??= new Intl.DateTimeFormat(locale, {
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })).format(timestamp)
+              : undefined;
+          const percentLabel =
+            remaining === null
+              ? null
+              : remaining.toLocaleString(locale, { maximumFractionDigits: 1 }) + "%";
+          return (
+            <li key={label + String(index)} className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-3 text-body-small">
+                <span className="min-w-0 font-medium wrap-anywhere">{displayLabel}</span>
+                {unlimited ? (
+                  <span className="shrink-0 font-semibold">
+                    <span aria-hidden="true">∞</span>
+                    <span className="sr-only">{zh ? "不限额" : "Unlimited"}</span>
+                  </span>
+                ) : percentLabel !== null ? (
+                  <span className="flex shrink-0 items-baseline gap-1 tabular-nums">
+                    <span className="text-caption text-muted-foreground">
+                      {zh ? "剩余" : "Left"}
+                    </span>
+                    <span className="font-semibold">{percentLabel}</span>
+                  </span>
+                ) : null}
+              </div>
+              {percentLabel !== null && !unlimited ? (
+                <Progress
+                  className="bg-control-hover"
+                  value={remaining}
+                  aria-label={displayLabel}
+                  aria-valuetext={zh ? "剩余 " + percentLabel : percentLabel + " remaining"}
+                />
+              ) : null}
+              {resetLabel ? (
+                <time
+                  dateTime={resetAt}
+                  className="block text-caption tabular-nums text-muted-foreground"
+                >
+                  {zh ? "重置时间 " : "Resets "}
+                  {resetLabel}
+                </time>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {schedule ? (
+        <div className="flex items-start gap-2 border-t border-separator bg-control px-4 py-2.5 text-caption text-muted-foreground">
+          <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <p>
+            {zh ? "限额生效于工作日 " : "Limits apply on weekdays "}
+            <span className="whitespace-nowrap tabular-nums">
+              {schedule.startTime}–{schedule.endTime}
+            </span>{" "}
+            <span className="wrap-anywhere">({schedule.timeZone})</span>
+          </p>
+        </div>
+      ) : null}
     </>
   );
 }
+
+function AccountQuota({
+  engine,
+  profileUpdatedAt,
+  name,
+  zh,
+  client,
+}: {
+  engine: AgentEngine;
+  profileUpdatedAt: number;
+  name: string;
+  zh: boolean;
+  client: QuotaClient;
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const { data, isError, isFetching, isStale, refetch } = useQuery({
+    // 同一份身份快照共享请求。登出或更换凭据时取消旧查询，避免复用上一个账号的额度。
+    queryKey: ["acp-agent-quota", engine, profileUpdatedAt],
+    queryFn: ({ signal }) =>
+      client.getAgentQuota?.(engine, { signal }) ??
+      Promise.reject(new Error("Agent 额度端口不可用")),
+    staleTime: 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  if (!data) return null;
+  const rows = quotaRows(data);
+  if (rows.length === 0) return null;
+
+  const title = name + (zh ? " 剩余额度" : " remaining quota");
+  const refreshLabel = zh ? "刷新额度" : "Refresh quota";
+  const refresh = () => {
+    void refetch({ cancelRefetch: false });
+  };
+  return (
+    <Popover.Root
+      onOpenChange={(open) => {
+        if (open && isStale) refresh();
+      }}
+    >
+      <Popover.Trigger asChild>
+        <TooltipLabel tip={title}>
+          <Button type="button" size="icon-toolbar" variant="ghost" aria-label={title}>
+            <Gauge className="size-4.5" aria-hidden="true" />
+          </Button>
+        </TooltipLabel>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          ref={cardRef}
+          side="top"
+          align="end"
+          sideOffset={6}
+          collisionPadding={8}
+          aria-label={title}
+          data-floating-surface=""
+          className="z-50 max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-surface border border-separator-strong bg-panel text-foreground shadow-floating outline-none"
+          onOpenAutoFocus={(event) => {
+            // 先聚焦卡片以宣读标题，按 Tab 再进入刷新按钮。
+            event.preventDefault();
+            cardRef.current?.focus();
+          }}
+        >
+          <div className="flex items-center gap-2.5 border-b border-separator px-4 py-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
+              <Gauge className="size-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 text-body-small font-semibold">
+                {zh ? "账号额度" : "Account quota"}
+                {data.tier ? (
+                  <span className="max-w-full rounded-pill bg-control px-1.5 text-caption font-medium text-muted-foreground wrap-anywhere">
+                    {data.tier}
+                  </span>
+                ) : null}
+              </div>
+              <p className="truncate text-caption text-muted-foreground">{name}</p>
+            </div>
+            <TooltipLabel tip={refreshLabel}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-compact"
+                aria-label={refreshLabel}
+                disabled={isFetching}
+                onClick={refresh}
+              >
+                <RefreshCw
+                  className={isFetching ? "size-3.5 motion-safe:animate-spin" : "size-3.5"}
+                  aria-hidden="true"
+                />
+              </Button>
+            </TooltipLabel>
+          </div>
+          <QuotaDetails schedule={data.workdaySchedule} rows={rows} zh={zh} />
+          {isError || isFetching ? (
+            <p role="status" className="px-4 py-2.5 text-caption text-muted-foreground">
+              {isFetching
+                ? zh
+                  ? "正在刷新额度…"
+                  : "Refreshing quota…"
+                : zh
+                  ? "读取额度失败，请重试"
+                  : "Could not read quota. Try again."}
+            </p>
+          ) : null}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
 export function AgentQuotaControl({
   client,
   language,
@@ -166,45 +265,18 @@ export function AgentQuotaControl({
   engine: AgentEngine;
 }) {
   if (engine === "acp-antigravity-acp" || !client.getAcpAgent || !client.getAgentQuota) return null;
-  const zh = language.startsWith("zh");
-  const name =
-    (
-      {
-        codex: "Codex",
-        claude: "Claude",
-        "acp-codefree-o": "CodeFree O",
-        "acp-github-copilot-cli": "GitHub Copilot",
-      } as Record<string, string>
-    )[engine] ?? engine.replace(/^acp-/, "");
-  const title = name + (zh ? " 剩余额度" : " remaining quota");
-  const control = (
-    <Popover.Root key={engine}>
-      <Popover.Trigger asChild>
-        <TooltipLabel tip={title}>
-          <Button type="button" size="icon-toolbar" variant="ghost" aria-label={title}>
-            <Gauge className="size-4.5" aria-hidden="true" />
-          </Button>
-        </TooltipLabel>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          side="top"
-          align="end"
-          sideOffset={6}
-          collisionPadding={8}
-          aria-label={title}
-          data-floating-surface=""
-          className="z-50 max-h-[var(--radix-popover-content-available-height)] w-64 max-w-[calc(100vw-1rem)] space-y-2 overflow-y-auto rounded-surface border border-separator bg-panel p-3 text-foreground shadow-floating"
-        >
-          <div className="text-body-small font-medium">{title}</div>
-          <QuotaDetails engine={engine} client={client} zh={zh} />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
   return (
     <AcpProfileGate engine={engine} client={client} visible={canShowAcpQuota}>
-      {control}
+      {(profile, updatedAt) => (
+        <AccountQuota
+          key={engine + ":" + String(updatedAt)}
+          engine={engine}
+          profileUpdatedAt={updatedAt}
+          name={engineNames[engine] ?? profile.agentInfo?.title ?? agentEngineName(engine)}
+          client={client}
+          zh={language.startsWith("zh")}
+        />
+      )}
     </AcpProfileGate>
   );
 }

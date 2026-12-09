@@ -3,24 +3,30 @@ import { WorkbenchComposerFooter as WebFooter } from "../../../apps/web/src/feat
 import { WorkbenchComposerFooter as DesktopFooter } from "../../src/features/workbench/components/workbench-composer-footer.js";
 import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
+import "../../src/shared/styles/globals.css";
 import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AcpAgentProfile, CodefreeQuotaView } from "@codexly/protocol";
 
 it.each(["web", "desktop"] as const)(
-  "%s 在上下文左侧打开额度，并在重新打开时刷新",
+  "%s 在上下文左侧打开额度卡片，并在原位刷新",
   async (platform) => {
     const resetAt = "2027-01-15T08:00:00.000Z";
+    await page.viewport(320, 640);
+    const refreshed = Promise.withResolvers<CodefreeQuotaView>();
     const getAgentQuota = vi
       .fn<() => Promise<CodefreeQuotaView>>()
       .mockResolvedValueOnce({
+        tier: "L1",
+        workdaySchedule: { startTime: "08:30", endTime: "17:30", timeZone: "Asia/Shanghai" },
         fiveHour: 0,
         sevenDay: 82.5,
         sevenDayResetAt: resetAt,
         meters: [{ label: "monthly", remaining: 60, resetAt: "2027-02-01" }],
         reason: null,
       })
+      .mockReturnValueOnce(refreshed.promise)
       .mockResolvedValueOnce({ fiveHour: null, sevenDay: null, reason: "OUTSIDE_GRAY_SCOPE" });
     const query = new QueryClient();
     const getAcpAgent = async (): Promise<AcpAgentProfile> => ({
@@ -58,31 +64,87 @@ it.each(["web", "desktop"] as const)(
         )}
       </QueryClientProvider>,
     );
+    const trigger = screen.getByRole("button", { name: "CodeFree O 剩余额度" });
+    await expect.element(trigger).toBeVisible();
     const buttons = document.querySelectorAll(".workbench-status-bar button");
     expect(buttons[0]?.getAttribute("aria-label")).toBe("CodeFree O 剩余额度");
     expect(buttons[0]?.textContent).toBe("");
     expect(buttons[0]?.querySelector("svg")).not.toBeNull();
     expect(buttons[1]?.textContent).toContain("10%");
-    const trigger = screen.getByRole("button", { name: "CodeFree O 剩余额度" });
-    expect(getAgentQuota).not.toHaveBeenCalled();
+    expect(getAgentQuota).toHaveBeenCalledOnce();
     await trigger.click();
     await expect
       .element(screen.getByRole("progressbar", { name: "5 小时" }))
       .toHaveAttribute("aria-valuenow", "0");
     await expect
-      .element(screen.getByRole("progressbar", { name: "7 天" }))
+      .element(screen.getByRole("progressbar", { name: "周额度" }))
       .toHaveAttribute("aria-valuenow", "82.5");
-    const times = screen.getByText(/^刷新时间 /u);
+    const times = screen.getByText(/^重置时间 /u);
     await expect.element(times.nth(0)).toHaveAttribute("datetime", resetAt);
-    await expect.element(times.nth(1)).toHaveTextContent("刷新时间 2027-02-01");
+    await expect.element(times.nth(1)).toHaveTextContent("重置时间 2027-02-01");
     await expect.element(times.nth(2)).not.toBeInTheDocument();
+    await expect.element(screen.getByText("L1")).toBeVisible();
+    await expect.element(screen.getByText(/工作日 08:30–17:30/u)).toBeVisible();
+    const card = screen.getByRole("dialog", { name: "CodeFree O 剩余额度" });
+    await expect.element(card).toHaveFocus();
+    const bounds = card.element().getBoundingClientRect();
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(320);
+    const scheme = platform === "web" ? "light" : "dark";
+    document.documentElement.dataset.theme = scheme;
+    try {
+      await page.screenshot({ path: `../../test-results/account-quota-${scheme}.png` });
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
     await userEvent.keyboard("{Escape}");
+    await expect.element(trigger).toHaveFocus();
     await trigger.click();
-    await expect.element(screen.getByText("当前账号未纳入额度灰度范围")).toBeVisible();
-    await expect.element(times.first()).not.toBeInTheDocument();
-    expect(getAgentQuota).toHaveBeenCalledTimes(2);
+    const refresh = screen.getByRole("button", { name: "刷新额度" });
+    await refresh.click();
+    await expect.element(refresh).toBeDisabled();
+    await expect.element(screen.getByText("82.5%")).toBeVisible();
+    refreshed.resolve({ fiveHour: 31, sevenDay: null, reason: null });
+    await expect.element(screen.getByText("31%")).toBeVisible();
+    await expect.element(screen.getByText("周额度")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("L1")).not.toBeInTheDocument();
+    await refresh.click();
+    await expect.element(trigger).not.toBeInTheDocument();
+    await expect.element(card).not.toBeInTheDocument();
+    expect(getAgentQuota).toHaveBeenCalledTimes(3);
   },
 );
+
+it("Copilot 仅展示实际返回的月度额度，且不限额没有进度条", async () => {
+  const engine = "acp-github-copilot-cli";
+  const query = new QueryClient();
+  const profile: AcpAgentProfile = { engine, protocolVersion: 1, authMethods: [] };
+  query.setQueryData(["acp-agent-profile", engine], profile);
+  const client = {
+    getAcpAgent: async () => profile,
+    getAgentQuota: async (): Promise<CodefreeQuotaView> => ({
+      fiveHour: null,
+      sevenDay: null,
+      meters: [
+        { label: "premium_interactions", remaining: 40, resetAt: "2027-02-01" },
+        { label: "chat", remaining: null, unlimited: true },
+        { label: "completions", remaining: null },
+      ],
+      reason: null,
+    }),
+  };
+  await using screen = await render(
+    <QueryClientProvider client={query}>
+      <AgentQuotaControl client={client} engine={engine} language="zh-CN" />
+    </QueryClientProvider>,
+  );
+  await screen.getByRole("button", { name: "GitHub Copilot 剩余额度" }).click();
+  await expect.element(screen.getByRole("progressbar")).toHaveAccessibleName("月度高级请求");
+  await expect.element(screen.getByText("∞", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("不限额")).toBeInTheDocument();
+  await expect.element(screen.getByText("月度补全")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("5 小时")).not.toBeInTheDocument();
+});
 
 it.each(["codex", "claude", "acp-opencode"] as const)(
   "%s 随账号登录与自定义 API 切换额度图标",
@@ -120,7 +182,7 @@ it.each(["codex", "claude", "acp-opencode"] as const)(
     await expect.element(trigger).not.toBeInTheDocument();
     query.setQueryData(key, signedIn);
     await expect.element(trigger).toBeVisible();
-    expect(client.getAgentQuota).toHaveBeenCalledTimes(1);
+    expect(client.getAgentQuota).toHaveBeenCalledTimes(2);
     await screen.unmount();
     query.clear();
   },
@@ -171,13 +233,13 @@ it("额度查询中切换界面语言时沿用原请求", async () => {
     </QueryClientProvider>
   );
   await using screen = await render(control("zh-CN"));
-  await screen.getByRole("button", { name: "CodeFree O 剩余额度" }).click();
   await expect.poll(() => client.getAgentQuota.mock.calls.length).toBe(1);
   const signal = client.getAgentQuota.mock.calls[0]?.[1].signal;
 
   await screen.rerender(control("en-US"));
-  await expect.element(screen.getByText("Loading quota…")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "CodeFree O remaining quota" })).not.toBeInTheDocument();
   pending.resolve({ fiveHour: 42, sevenDay: null, reason: null });
+  await screen.getByRole("button", { name: "CodeFree O remaining quota" }).click();
   await expect.element(screen.getByRole("progressbar", { name: "5 hours" })).toHaveAttribute(
     "aria-valuenow",
     "42",
@@ -185,6 +247,6 @@ it("额度查询中切换界面语言时沿用原请求", async () => {
   expect(client.getAgentQuota).toHaveBeenCalledOnce();
   expect(signal?.aborted).toBe(false);
   await userEvent.keyboard("{Escape}");
-  await expect.poll(() => signal?.aborted).toBe(true);
+  expect(signal?.aborted).toBe(false);
   query.clear();
 });

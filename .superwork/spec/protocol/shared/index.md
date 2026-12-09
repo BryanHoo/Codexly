@@ -16,6 +16,7 @@
 ## ACP 账号额度刷新时间
 
 - 标准窗口的 `fiveHourResetAt`、`sevenDayResetAt` 和扩展窗口的 `meters[].resetAt` 均为可选字段。按窗口透传供应商公布的带时区时间或日期，日期保留原精度。字段定义和第三方接入方式见 [账号额度扩展协议](../../../../docs/internals/agent-engines.md#账号额度扩展协议)。
+- Web 与桌面共享可选的 `tier` 与 `workdaySchedule`。工作日时段保留供应商的当地时刻和时区。没有可展示窗口时隐藏额度入口，保留真实的 0% 和不限额。验证入口为 [ACP HTTP 回归](../../../../packages/server/src/app-acp.test.ts) 和 [双端卡片浏览器测试](../../../../desktop/tests/browser/codefree-quota-control.browser.test.tsx)。
 
 ## 侧栏任务按 Agent 分页
 

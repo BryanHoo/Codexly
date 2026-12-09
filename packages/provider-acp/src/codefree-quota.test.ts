@@ -1,4 +1,6 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
+import { AgentQuotaViewSchema } from "@codexly/protocol";
+import { Value } from "@sinclair/typebox/value";
 import { expect, it } from "vitest";
 import { runCodefreeTurn } from "./codefree-turn.js";
 import { quotaView } from "./codefree-quota.js";
@@ -14,6 +16,21 @@ it("读取 CodeFree O 双窗口各自的刷新时间，保留 0% 剩余额度", 
     fiveHourResetAt: "2027-01-15T06:00:00.000Z",
     sevenDay: 0,
     sevenDayResetAt: "2027-01-16T02:00:00.123Z",
+  });
+});
+
+it("保留原生账号等级与工作日时段，并兼容旧响应和无效时段", () => {
+  const workdaySchedule = { timeZone: "Asia/Shanghai", startTime: "08:30", endTime: "17:30" };
+  const quota = quotaView({
+    level: { level: "L1", displayName: "L1" },
+    quotaWorkTime: workdaySchedule,
+  });
+  expect(quota).toMatchObject({ tier: "L1", workdaySchedule });
+  expect(Value.Check(AgentQuotaViewSchema, quota)).toBe(true);
+  expect(quotaView({ quotaWorkTime: { ...workdaySchedule, startTime: "25:00" } })).toEqual({
+    fiveHour: null,
+    sevenDay: null,
+    reason: null,
   });
 });
 
