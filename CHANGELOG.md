@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.62.0] - 2026-12-09
+## [0.62.1] - 2026-12-09
 
 ### 新增
 
@@ -21,6 +21,12 @@
 ### 修复
 
 - 修复 CodeFree O 会话恢复后回合状态和停止处理异常的问题。读取历史时优先显示已有缓存。
+
+## [0.62.0] - 2026-12-09
+
+### 发布说明
+
+- 此版本因 Chromium 回合计时测试超时中止发布，相关更新已合并至 `0.62.1`。
 
 ## [0.61.0] - 2026-12-08
 
@@ -1343,7 +1349,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.62.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...HEAD
+[0.62.1]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...v0.62.1
 [0.62.0]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/BryanHoo/Codexly/compare/v0.60.4...v0.61.0
 [0.60.4]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...v0.60.4

@@ -121,7 +121,8 @@ for (const [platform, Timer] of [["web", WebTimer], ["desktop", DesktopTimer]] a
     await using screen = await render(<Timer status="running" startedAt={start} completedAt={null} onToggle={() => undefined} />);
     const timer = screen.container.querySelector<HTMLElement>("[data-turn-processing-time]")!;
     const first = timer.querySelector("time")!.textContent;
-    await expect.poll(() => timer.querySelector("time")!.textContent).not.toBe(first);
+    // Shared clock ticks once a second. Allow time for the browser to render the next tick.
+    await expect.poll(() => timer.querySelector("time")!.textContent, { timeout: 4_000 }).not.toBe(first);
     await screen.rerender(<Timer status="completed" startedAt={start} completedAt={new Date(Date.parse(start) + 12000).toISOString()} onToggle={() => undefined} />);
     expect(timer.textContent).toContain("已完成");
     expect(timer.querySelector("time")!.textContent).toBe("12s");
