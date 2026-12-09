@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { useAcpAgentUpdateRequest } from "@codexly/ui/core/acp-composer-settings";
+import { lazy, Suspense, useEffect } from "react";
 import { loadGlobalSettingsPage } from "../../settings/components/global-settings-lazy.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
 import { refreshAppInfo } from "../../projects/app-update-query-options.js";
@@ -28,6 +29,10 @@ export function WorkbenchSettingsPage({
     queryClient,
     setGlobalSettingsSection,
   } = context;
+  const updateRequest = useAcpAgentUpdateRequest()?.request;
+  useEffect(() => {
+    if (updateRequest && globalSettingsSection === null) setGlobalSettingsSection("acp");
+  }, [updateRequest, globalSettingsSection, setGlobalSettingsSection]);
   const agentRuntime =
     context.capabilities === undefined ? "pending" : (context.capabilities.runtime ?? "legacy");
   return (

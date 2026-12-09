@@ -362,6 +362,13 @@ export function createAppUpdateService(options: CreateAppUpdateServiceOptions): 
   let latestPending: Promise<string> | undefined;
   let notesCache: { version: string; text: string | null } | undefined;
   let notesPending: { version: string; promise: Promise<string | null> } | undefined;
+  let bundledNotes: Promise<string | null> | undefined;
+
+  const readBundledNotes = () =>
+    // npm 包包含 CHANGELOG.md。当前版本的日志可离线读取，并在进程内复用解析结果。
+    (bundledNotes ??= readFile(new URL("../CHANGELOG.md", import.meta.url), "utf8")
+      .then((changelog) => extractVersionReleaseNotes(changelog, options.appVersion) ?? null)
+      .catch(() => null));
 
   const fetchValidatedLatest = async (): Promise<string> => {
     try {
@@ -454,7 +461,7 @@ export function createAppUpdateService(options: CreateAppUpdateServiceOptions): 
         return {
           appVersion: options.appVersion,
           latestVersion: null,
-          releaseNotes: null,
+          releaseNotes: await readBundledNotes(),
           status: "check-failed",
           updateAvailable: false,
         };
@@ -463,21 +470,16 @@ export function createAppUpdateService(options: CreateAppUpdateServiceOptions): 
         return {
           appVersion: options.appVersion,
           latestVersion,
-          releaseNotes: null,
+          releaseNotes: await readBundledNotes(),
           status: "restart-required",
           updateAvailable: false,
         };
       }
       const updateAvailable = isNewerVersion(latestVersion, options.appVersion);
-      let releaseNotes: string | null = null;
-      if (updateAvailable) {
-        try {
-          // 更新日志是辅助信息，读取失败不能掩盖已确认的可用更新。
-          releaseNotes = await readReleaseNotes(latestVersion);
-        } catch {
-          releaseNotes = null;
-        }
-      }
+      // 新版日志缺失时保留已确认的更新状态，其余状态展示当前安装版本的日志。
+      const releaseNotes = updateAvailable
+        ? await readReleaseNotes(latestVersion).catch(() => null)
+        : await readBundledNotes();
       return {
         appVersion: options.appVersion,
         latestVersion,

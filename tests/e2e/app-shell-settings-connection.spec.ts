@@ -421,6 +421,37 @@ test("automatically saves browser preferences", async ({ page }) => {
   await expect(page.locator("h1").filter({ hasText: "构建 macOS 工作台" })).toBeVisible();
 });
 
+test("opens current release notes in About even if the update check fails @cross-browser", async ({
+  page,
+}) => {
+  await page.route(/\/v1\/app-info(?:\?.*)?$/u, (route) =>
+    route.fulfill({
+      json: {
+        appVersion: "1.3.0",
+        latestVersion: null,
+        releaseNotes: "### 修复\n\n- 已安装版本的更新日志。",
+        status: "check-failed",
+        updateAvailable: false,
+      },
+    }),
+  );
+  await page.goto("/p/codexly/t/task-1");
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  const settings = page.getByRole("region", { name: "全局设置" });
+  await settings.getByRole("button", { name: "关于", exact: true }).click();
+  const trigger = settings.getByRole("button", { name: "更新日志" });
+  await trigger.click();
+
+  const notes = page.getByRole("dialog", { name: "1.3.0 更新日志" });
+  await expect(notes.getByText("已安装版本的更新日志。", { exact: true })).toBeVisible();
+  await expect(notes.getByRole("link", { name: "更多" })).toHaveAttribute(
+    "href",
+    "https://github.com/BryanHoo/Codexly/blob/main/CHANGELOG.md",
+  );
+  await notes.getByRole("button", { name: "关闭更新日志" }).click();
+  await expect(notes).toHaveCount(0);
+});
+
 test("opens update notes from the sidebar and installs an available update from About", async ({
   page,
 }) => {
@@ -477,26 +508,17 @@ test("opens update notes from the sidebar and installs an available update from 
     "aria-current",
     "page",
   );
-  await expect(dialog.getByText("1.3.0", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Codexly 版本 1.3.0", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Codex 版本", { exact: true })).toHaveCount(0);
   await expect(dialog.getByText("Claude 版本", { exact: true })).toHaveCount(0);
   const githubLink = dialog.getByRole("link", { name: "GitHub" });
   await expect(githubLink).toHaveAttribute("href", "https://github.com/BryanHoo/Codexly");
   await expect(githubLink).toHaveAttribute("target", "_blank");
 
-  // 独立设置页的值与链接统一贴齐卡片右边缘。
-  const [versionBox, githubBox] = await Promise.all([
-    dialog.getByText("1.3.0", { exact: true }).boundingBox(),
-    githubLink.boundingBox(),
-  ]);
-  expect(versionBox).not.toBeNull();
-  expect(githubBox).not.toBeNull();
-  if (versionBox === null || githubBox === null) throw new Error("关于字段缺少布局边界");
-  expect(
-    Math.abs(versionBox.x + versionBox.width - githubBox.x - githubBox.width),
-  ).toBeLessThanOrEqual(1);
-
-  // 参考页面的值列允许操作换行，但不能溢出卡片。
+  // 软件更新的操作可以换行，右侧边缘应保留在设置卡片内。
+  const updateGroup = dialog.getByRole("region", { name: "软件更新" });
+  const updateGroupBox = await updateGroup.boundingBox();
+  if (updateGroupBox === null) throw new Error("软件更新区缺少布局边界");
   const updateControlRightEdges = await Promise.all(
     [
       dialog.getByText("发现新版本 1.4.0", { exact: true }),
@@ -512,7 +534,7 @@ test("opens update notes from the sidebar and installs an available update from 
     }),
   );
   expect(Math.max(...updateControlRightEdges)).toBeLessThanOrEqual(
-    versionBox.x + versionBox.width + 1,
+    updateGroupBox.x + updateGroupBox.width + 1,
   );
 
   const initialAppInfoRequests = appInfoRequests;

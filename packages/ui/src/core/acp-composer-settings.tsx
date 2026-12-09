@@ -1,3 +1,4 @@
+import type { AgentEngine } from "@codexly/protocol";
 import { createContext, useContext, useEffect } from "react";
 
 /** 宿主注入 ACP 设置导航，避免共享选择器依赖具体应用路由。 */
@@ -11,4 +12,18 @@ export function useOpenAcpSetupSettings(open: () => void) {
   useEffect(() => {
     if (takeRequest?.()) open();
   }, [takeRequest, open]);
+}
+
+export type AcpAgentUpdateRequest = Readonly<{ engine: AgentEngine; installedVersion: string }>;
+
+export const AcpAgentUpdateContext = createContext<
+  | Readonly<{
+      request: AcpAgentUpdateRequest | undefined;
+      consume: (request: AcpAgentUpdateRequest) => void;
+    }>
+  | undefined
+>(undefined);
+
+export function useAcpAgentUpdateRequest() {
+  return useContext(AcpAgentUpdateContext);
 }

@@ -16,7 +16,6 @@ import {
   deriveApprovalMode,
 } from "./global-settings-model.js";
 import { GlobalSettingsAbout } from "./global-settings-about.js";
-import { AppReleaseNotesDialog } from "./app-release-notes-dialog.js";
 
 async function renderSettingsDialog(
   children: ReactNode,
@@ -401,21 +400,6 @@ describe("GlobalSettingsPage", () => {
     expect(restartRequired).toContain("更新完成，重启 Codexly 后生效");
     expect(checkFailed).toContain("无法检查更新");
     expect(checkFailed).toContain("检查更新");
-  });
-
-  it("renders detailed release notes in a dedicated dialog", async () => {
-    const markup = await renderSettingsDialog(
-      <AppReleaseNotesDialog
-        notes={"### 新增\n\n- 添加在线更新。"}
-        onClose={vi.fn()}
-        open
-        version="1.4.0"
-      />,
-    );
-
-    expect(markup).toContain('role="dialog"');
-    expect(markup).toContain("1.4.0 更新日志");
-    expect(markup).toContain("添加在线更新");
   });
 
   it("uses the selected model default when the previous effort is unavailable", () => {

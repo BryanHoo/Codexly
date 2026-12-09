@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import packageManifest from "../package.json" with { type: "json" };
 
 import { describe, expect, it, vi } from "vitest";
 import type { AppUpdateProgress } from "@codexly/protocol";
@@ -14,6 +15,27 @@ import {
 } from "./app-update.js";
 
 describe("app update service", () => {
+  it.each(["current", "check-failed"] as const)(
+    "serves bundled notes for the installed version when the update status is %s",
+    async (status) => {
+      const fetchChangelog = vi.fn(() => Promise.reject(new Error("offline")));
+      const service = createAppUpdateService({
+        appVersion: packageManifest.version,
+        fetchChangelog,
+        fetchLatestVersion: () =>
+          status === "current"
+            ? Promise.resolve(packageManifest.version)
+            : Promise.reject(new Error("offline")),
+      });
+
+      const info = await service.read();
+      expect(info.status).toBe(status);
+      expect(info.releaseNotes).toMatch(/^### /u);
+      expect(info.releaseNotes).not.toContain("\n## [");
+      expect(fetchChangelog).not.toHaveBeenCalled();
+    },
+  );
+
   it("refreshes version metadata on demand while retaining ordinary read caching", async () => {
     const fetchLatestVersion = vi.fn().mockResolvedValueOnce("1.3.0").mockResolvedValue("1.4.0");
     const service = createAppUpdateService({
@@ -263,13 +285,14 @@ describe("app update service", () => {
         runNpmInstall: vi.fn(),
       });
 
-      await expect(service.read()).resolves.toEqual({
+      const info = await service.read();
+      expect(info).toMatchObject({
         appVersion: "0.1.0",
         latestVersion: "0.1.0",
-        releaseNotes: null,
         status: "current",
         updateAvailable: false,
       });
+      expect(info.releaseNotes).toContain("支持快速模式");
     },
   );
 

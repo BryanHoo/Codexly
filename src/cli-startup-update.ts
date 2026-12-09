@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
-import { relative } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { fileURLToPath } from "node:url";
 
 import { createAppUpdateService } from "./app-update.js";
 import type { AppUpdateProgress } from "@codexly/protocol";
 
 export const STARTUP_UPDATE_APPLIED_ENV = "CODEXLY_STARTUP_UPDATE_APPLIED";
+
+declare const CODEXLY_RELEASE_BUILD: boolean;
 
 export type StartupAppUpdateCheck = Readonly<{
   latestVersion: string | null;
@@ -20,14 +20,8 @@ export function createStartupAppUpdateOperations(appVersion: string): {
   const service = createAppUpdateService({ appVersion });
   return {
     check: async () => {
-      const lifecycleManifest = process.env["npm_package_json"];
-      // 只识别 Codexly 根包的 start 脚本，避免其他项目的 start 脚本调用已安装 CLI 时跳过检查。
-      if (
-        process.env["npm_lifecycle_event"] === "start" &&
-        lifecycleManifest !== undefined &&
-        relative(fileURLToPath(new URL("../package.json", import.meta.url)), lifecycleManifest) ===
-          ""
-      ) {
+      // 发布工作流在打包时写入标记，工作区源码和本地构建直接启动。
+      if (typeof CODEXLY_RELEASE_BUILD === "undefined" || !CODEXLY_RELEASE_BUILD) {
         return { latestVersion: null, status: "current" };
       }
       const info = await service.read();
@@ -83,7 +77,7 @@ export async function restartCliAfterUpdate(args: readonly string[]): Promise<nu
   if (cliEntry === undefined) throw new Error("无法确定 Codexly CLI 入口");
 
   return new Promise<number>((resolve, reject) => {
-    // 重新载入已安装文件；内部标记避免本地开发入口再次询问同一更新。
+    // 重新载入已安装文件，避免这次启动再次询问同一更新。
     const child = spawn(process.execPath, [cliEntry, ...args], {
       env: { ...process.env, [STARTUP_UPDATE_APPLIED_ENV]: "1" },
       shell: false,

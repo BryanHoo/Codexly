@@ -166,7 +166,7 @@ jobs:
           pnpm run test:release
           pnpm run test:highlight
           pnpm run test:performance
-          pnpm run build:clean
+          CODEXLY_RELEASE_BUILD=1 pnpm run build:clean
           pnpm run bundle:check
           pnpm run package:check
       # 发布前固定 npm 版本，确保 Trusted Publisher 的 OIDC 认证行为一致。
@@ -195,6 +195,8 @@ jobs:
     name: ${{ matrix.name }}
     needs: [prepare, e2e, desktop-quality, desktop-webview]
     runs-on: ${{ matrix.platform }}
+    env:
+      CODEXLY_RELEASE_BUILD: "1"
     strategy:
       fail-fast: false
       matrix:

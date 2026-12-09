@@ -66,6 +66,7 @@ export const settings = {
     restartRequired: "Update installed. Restart Codexly to apply it.",
     retry: "Check again",
     releaseNotes: "Release notes",
+    moreReleaseNotes: "More",
     releaseNotesTitle: "{{version}} release notes",
     releaseNotesUnavailable: "Release notes for this version are temporarily unavailable.",
     update: "Software update",

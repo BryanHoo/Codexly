@@ -3,6 +3,8 @@ import { Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./dialog.js";
 import { toast } from "./notifications.js";
 import { AcpAgentPicker, type AcpCatalogClient } from "./acp-catalog-settings.js";
+import { canApply, useAcpAgentUpdates } from "./acp-agent-updates.js";
+import { useAcpAgentUpdateRequest } from "./acp-composer-settings.js";
 import { AcpAgentMaintenance } from "./acp-agent-maintenance.js";
 import {
   acpSettingsRefreshKey,
@@ -10,7 +12,14 @@ import {
   invalidateAcpPreviews,
 } from "./acp-preview-cache.js";
 import { SettingsGroup } from "./settings-group.js";
-import { useState, useRef, useContext, useEffect, useSyncExternalStore } from "react";
+import {
+  useState,
+  useRef,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useSyncExternalStore,
+} from "react";
 import { skipToken, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   hasAcpAgentConnection,
@@ -52,7 +61,9 @@ export function AcpSettingsPanel({
   openExternalUrl?: (url: string) => void | Promise<void>;
 }> &
   Pick<AcpConfigOptionsProps, "Field" | "Select">) {
-  const [selection, setEngine] = useState(initialEngine);
+  const update = useAcpAgentUpdateRequest();
+  const request = update?.request;
+  const [selection, setEngine] = useState(request?.engine ?? initialEngine);
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const [installing, setInstalling] = useState(false);
@@ -83,19 +94,7 @@ export function AcpSettingsPanel({
   const engine = agents.some((agent) => agent.engine === selection) ? selection : agents[0]?.engine;
   const selected = catalog.data?.agents.find((agent) => agent.engine === engine && agent.installed);
   // 独立查询版本元数据，目录和设置表单先交付。安装版本变化后自然丢弃旧的提醒结果。
-  const installedVersions = catalog.data?.agents
-    .filter((agent) => agent.canUpdate && agent.installedVersion)
-    .map((agent) => [agent.engine, agent.installedVersion]);
-  const updates = useQuery({
-    queryKey: ["acp-agent-updates", installedVersions],
-    enabled: managed && !!client.updateAcpAgent && !!installedVersions?.length,
-    queryFn: ({ signal }) =>
-      client.getAcpAgentCatalog?.({ signal, checkUpdates: true }) ??
-      Promise.reject(new Error("ACP unavailable")),
-    staleTime: 5 * 60_000,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
+  const updates = useAcpAgentUpdates(client, managed ? catalog.data : undefined);
   const updateVersion =
     selected?.canUpdate && selected.installedVersion && client.updateAcpAgent
       ? updates.data?.agents.find(
@@ -106,6 +105,20 @@ export function AcpSettingsPanel({
       : undefined;
 
   const navigate = useSettingsNavigation();
+  const selectUpdate = useEffectEvent(() => {
+    if (!request || !catalog.data) return;
+    if (!canApply(catalog.data, request)) {
+      update.consume(request);
+      return;
+    }
+    if (selection === request.engine) return;
+    navigate(() => {
+      setEngine(request.engine);
+    });
+  });
+  useEffect(() => {
+    if (!maintaining && !installing && updating === undefined) selectUpdate();
+  }, [request, catalog.data, maintaining, installing, updating]);
   const enabled = useSelectedEngines();
   const chinese = language === "zh-CN";
   const name = agents.find((agent) => agent.engine === engine)?.name ?? "";

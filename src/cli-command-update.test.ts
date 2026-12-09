@@ -1,4 +1,4 @@
-import { fileURLToPath } from "node:url";
+import * as directFetch from "@codexly/core/direct-fetch";
 import { describe, expect, it, vi } from "vitest";
 import type { AppUpdateProgress } from "@codexly/protocol";
 import { runCli } from "./cli-command.js";
@@ -9,11 +9,11 @@ import {
 import { createHarness } from "./cli-command.test-support.js";
 
 describe("runCli updates", () => {
-  it("starts from the workspace start script without querying the registry or prompting", async () => {
-    vi.stubEnv("npm_lifecycle_event", "start");
-    vi.stubEnv("npm_package_json", fileURLToPath(new URL("../package.json", import.meta.url)));
+  it("starts a local build directly without querying the registry or prompting", async () => {
+    vi.stubEnv("npm_lifecycle_event", undefined);
+    vi.stubEnv("CODEXLY_RELEASE_BUILD", "1");
     const fetch = vi
-      .spyOn(globalThis, "fetch")
+      .spyOn(directFetch, "fetchDirect")
       .mockImplementation(() => Promise.resolve(Response.json({ latest: "1.3.0" })));
     const harness = createHarness({
       checkAppUpdate: createStartupAppUpdateOperations("1.2.3").check,
@@ -27,7 +27,9 @@ describe("runCli updates", () => {
       });
       expect(fetch).not.toHaveBeenCalled();
       expect(harness.dependencies.confirmAppUpdate).not.toHaveBeenCalled();
+      expect(harness.dependencies.installAppUpdate).not.toHaveBeenCalled();
     } finally {
+      fetch.mockRestore();
       controller.abort();
       await expect(run).resolves.toBe(0);
     }

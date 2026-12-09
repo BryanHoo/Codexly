@@ -1,3 +1,4 @@
+import { AcpStartupUpdates } from "./acp-agent-updates.js";
 import { toast } from "./notifications.js";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -320,7 +321,9 @@ function CatalogSetup({
   return (
     <EngineSelectionProvider engines={engines} synchronize storage={privateStorage}>
       <AcpSetupSettingsContext value={takeSettingsRequest}>
-        <AcpStartupPreview client={client}>{children}</AcpStartupPreview>
+        <AcpStartupUpdates client={client} catalog={query.data} zh={zh}>
+          <AcpStartupPreview client={client}>{children}</AcpStartupPreview>
+        </AcpStartupUpdates>
       </AcpSetupSettingsContext>
     </EngineSelectionProvider>
   );

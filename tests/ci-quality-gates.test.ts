@@ -156,7 +156,7 @@ describe("CI 质量门禁", () => {
     );
     expect(packageJson.scripts["build"]).not.toContain("pnpm run clean");
     expect(packageJson.scripts["build:clean"]).toBe("pnpm run clean && pnpm run build");
-    expect(qualityCommands).toContain("pnpm run build:clean");
+    expect(qualityCommands).toContain("CODEXLY_RELEASE_BUILD=1 pnpm run build:clean");
     expect(qualityCommands).not.toContain("pnpm run build");
   });
 

@@ -1,3 +1,4 @@
+import { AppReleaseNotesDialog } from "@codexly/ui/core/app-release-notes-dialog";
 import { SettingsAbout } from "@codexly/ui/core/settings-about";
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { SettingsUpdateActions } from "@codexly/ui/core/settings-update-actions";
@@ -10,9 +11,9 @@ import { BookOpen, Download, FileArchive, LoaderCircle, RefreshCw } from "lucide
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
+import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
 import { Button } from "../../../shared/components/core/button.js";
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
-import { AppReleaseNotesDialog } from "./app-release-notes-dialog.js";
 import { SettingsField, type SettingsSectionId } from "./global-settings-fields.js";
 
 const APP_UPDATE_PROGRESS_TRANSLATION_KEYS = {
@@ -166,65 +167,51 @@ export function GlobalSettingsAbout({
                   </Button>
                 }
               >
-                {appInfo.status !== "available" ? (
-                  <Button asChild size="sm" variant="outline">
-                    <a
-                      href="https://github.com/BryanHoo/Codexly/blob/main/CHANGELOG.md"
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      <BookOpen aria-hidden="true" data-icon="inline-start" />
-                      {t("about.releaseNotes")}
-                    </a>
-                  </Button>
-                ) : null}
+                <Button
+                  onClick={() => {
+                    setReleaseNotesOpen(true);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  <BookOpen aria-hidden="true" data-icon="inline-start" />
+                  {t("about.releaseNotes")}
+                </Button>
                 {appInfo.status === "available" && appInfo.latestVersion !== null ? (
-                  <>
-                    <Button
-                      onClick={() => {
-                        setReleaseNotesOpen(true);
-                      }}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      <BookOpen aria-hidden="true" data-icon="inline-start" />
-                      {t("about.releaseNotes")}
-                    </Button>
-                    <Button
-                      disabled={updating}
-                      onClick={() => {
-                        const version = appInfo.latestVersion;
-                        if (version === null) return;
-                        void updateLockRef.current.run(async () => {
-                          setIsUpdating(true);
-                          try {
-                            await onUpdate(version);
-                            notifyActionSuccess(t("about.restartRequired"));
-                          } catch (error) {
-                            notifyActionError(error);
-                          } finally {
-                            setIsUpdating(false);
-                          }
-                        });
-                      }}
-                      size="sm"
-                      type="button"
-                    >
-                      {updating ? (
-                        <LoaderCircle
-                          aria-hidden="true"
-                          className="animate-spin"
-                          data-icon="inline-start"
-                        />
-                      ) : (
-                        <Download aria-hidden="true" data-icon="inline-start" />
-                      )}
-                      {updating
-                        ? t("about.updating")
-                        : t("about.updateTo", { version: appInfo.latestVersion })}
-                    </Button>
-                  </>
+                  <Button
+                    disabled={updating}
+                    onClick={() => {
+                      const version = appInfo.latestVersion;
+                      if (version === null) return;
+                      void updateLockRef.current.run(async () => {
+                        setIsUpdating(true);
+                        try {
+                          await onUpdate(version);
+                          notifyActionSuccess(t("about.restartRequired"));
+                        } catch (error) {
+                          notifyActionError(error);
+                        } finally {
+                          setIsUpdating(false);
+                        }
+                      });
+                    }}
+                    size="sm"
+                    type="button"
+                  >
+                    {updating ? (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="animate-spin"
+                        data-icon="inline-start"
+                      />
+                    ) : (
+                      <Download aria-hidden="true" data-icon="inline-start" />
+                    )}
+                    {updating
+                      ? t("about.updating")
+                      : t("about.updateTo", { version: appInfo.latestVersion })}
+                  </Button>
                 ) : null}
               </SettingsUpdateActions>
               {!updating || updateProgress === undefined ? null : (
@@ -252,16 +239,30 @@ export function GlobalSettingsAbout({
               )}
             </div>
           </SettingsField>
-          {appInfo.latestVersion === null ? null : (
-            <AppReleaseNotesDialog
-              notes={appInfo.releaseNotes}
-              onClose={() => {
-                setReleaseNotesOpen(false);
-              }}
-              open={releaseNotesOpen}
-              version={appInfo.latestVersion}
-            />
-          )}
+          <AppReleaseNotesDialog
+            changelogUrl="https://github.com/BryanHoo/Codexly/blob/main/CHANGELOG.md"
+            closeLabel={t("actions.closeReleaseNotes")}
+            moreLabel={t("about.moreReleaseNotes")}
+            onClose={() => {
+              setReleaseNotesOpen(false);
+            }}
+            open={releaseNotesOpen}
+            title={t("about.releaseNotesTitle", {
+              version:
+                (appInfo.status === "available" ? appInfo.latestVersion : null) ??
+                appInfo.appVersion,
+            })}
+          >
+            {appInfo.releaseNotes === null ? (
+              <p className="text-body-small text-muted-foreground">
+                {t("about.releaseNotesUnavailable")}
+              </p>
+            ) : (
+              <LazyMessageResponse className="text-body-small" mode="static">
+                {appInfo.releaseNotes}
+              </LazyMessageResponse>
+            )}
+          </AppReleaseNotesDialog>
         </>
       )}
       <SettingsField label={t("about.source")}>

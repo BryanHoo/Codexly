@@ -1,4 +1,5 @@
 import { openExternalUrl } from "../../../platform/tauri/external-url.js";
+import { AppReleaseNotesDialog } from "@codexly/ui/core/app-release-notes-dialog";
 import { SettingsAbout } from "@codexly/ui/core/settings-about";
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { SettingsUpdateActions } from "@codexly/ui/core/settings-update-actions";
@@ -13,6 +14,7 @@ import { BookOpen, Download, FileArchive, LoaderCircle, RefreshCw } from "lucide
 import { useRef, useState } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
+import { LazyMessageResponse } from "../../../shared/components/agent/lazy-message-response.js";
 import { Button } from "../../../shared/components/core/button.js";
 import { appInfoQueryKey } from "../../projects/app-update-query-options.js";
 import { nativeClient } from "../../projects/project-query-contracts.js";
@@ -21,7 +23,6 @@ import {
   notifyActionError,
   notifyActionSuccess,
 } from "../../notifications/action-notifications.js";
-import { AppReleaseNotesDialog } from "./app-release-notes-dialog.js";
 import { SettingsField, SettingsSelect, type SettingsSectionId } from "./global-settings-fields.js";
 
 const externalUpdateModes = ["notify", "off"] as const;
@@ -280,13 +281,18 @@ export function GlobalSettingsAbout({
           </SettingsField>
           <AppReleaseNotesDialog
             changelogUrl={appInfo.changelogUrl}
-            notes={appInfo.releaseNotes}
+            closeLabel={t("actions.closeReleaseNotes")}
+            moreLabel={t("about.moreReleaseNotes")}
             onClose={() => {
               setReleaseNotesOpen(false);
             }}
             open={releaseNotesOpen}
-            version={appInfo.releaseNotesVersion}
-          />
+            title={t("about.releaseNotesTitle", { version: appInfo.releaseNotesVersion })}
+          >
+            <LazyMessageResponse className="text-body-small" mode="static">
+              {appInfo.releaseNotes}
+            </LazyMessageResponse>
+          </AppReleaseNotesDialog>
         </>
       )}
       {mode !== undefined ? (

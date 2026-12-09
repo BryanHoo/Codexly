@@ -62,6 +62,7 @@ export const settings = {
     restartRequired: "更新完成，重启 Codexly 后生效",
     retry: "重新检查",
     releaseNotes: "更新日志",
+    moreReleaseNotes: "更多",
     releaseNotesTitle: "{{version}} 更新日志",
     releaseNotesUnavailable: "暂时无法获取此版本的更新日志。",
     update: "软件更新",

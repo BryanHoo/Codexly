@@ -1,9 +1,10 @@
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { ArrowUp, RefreshCw, Trash2 } from "lucide-react";
 import { v4 as uuid } from "uuid";
 import type { AcpAgentCatalogPage } from "@codexly/protocol";
 import { acpCatalogErrorMessage, type AcpCatalogClient } from "./acp-catalog-settings.js";
 import { AcpStage, useAcpCatalogProgress } from "./acp-catalog-progress.js";
+import { useAcpAgentUpdateRequest } from "./acp-composer-settings.js";
 import { Button } from "./button.js";
 import {
   Dialog,
@@ -89,6 +90,18 @@ export function AcpAgentMaintenance({
         onPendingChange(false);
       });
   };
+  const request = useAcpAgentUpdateRequest();
+  const offer = request?.request;
+  const startRequestedUpdate = useEffectEvent(() => {
+    if (!request || !offer || offer.engine !== agent.engine || !agent.canUpdate) return;
+    if (offer.installedVersion !== agent.installedVersion || pending.current) return;
+    // 仅在目标详情就绪后消费请求，复用手动更新的进度、互斥和结果处理。
+    request.consume(offer);
+    run("update");
+  });
+  useEffect(() => {
+    if (!disabled && !action) startRequestedUpdate();
+  }, [disabled, action, offer, agent.engine, agent.canUpdate, agent.installedVersion]);
   const close = zh ? "关闭" : "Close";
   const updateLabel = zh ? "更新 Agent" : "Update agent";
   const version = agent.installedVersion;

@@ -42,9 +42,9 @@ impl AutomaticUpdate {
         matches!(self, Self::Download | Self::Restart)
     }
 
-    pub(super) fn installs_on_exit(self, code: i32, restart: bool) -> bool {
+    pub(super) fn installs_on_exit(self, code: i32, restart: bool, release_build: bool) -> bool {
         // 普通退出只安装退出模式的更新。点击「重启并安装」仍可让任一模式安装。
-        code == 0 && (restart || self == Self::Download)
+        code == 0 && (restart || (release_build && self == Self::Download))
     }
 }
 
@@ -65,6 +65,11 @@ struct UpdateState {
     staged: Option<(Update, File)>,
     exiting: bool,
     restart: bool,
+}
+
+fn is_release_build() -> bool {
+    // 本地也可以用 Release 配置打包，自动更新只依据正式发布时写入的构建标记。
+    !cfg!(debug_assertions) && option_env!("CODEXLY_RELEASE_BUILD") == Some("1")
 }
 
 fn can_install(app: &AppHandle) -> bool {
@@ -127,7 +132,7 @@ pub(crate) fn initialize(app: &AppHandle) -> tauri::Result<()> {
         ..Default::default()
     });
 
-    if !cfg!(debug_assertions) {
+    if is_release_build() {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(STARTUP_DELAY).await;
@@ -188,6 +193,10 @@ pub(super) async fn snapshot(app: &AppHandle) -> Value {
 }
 
 pub(super) async fn check(app: &AppHandle, manual: bool) {
+    let release_build = is_release_build();
+    if !manual && !release_build {
+        return;
+    }
     let runtime = app.state::<AppUpdateRuntime>();
     let Ok(operation) = runtime.operation.clone().try_lock_owned() else {
         return;
@@ -220,7 +229,8 @@ pub(super) async fn check(app: &AppHandle, manual: bool) {
             }
             state.staged = None;
         }
-        let download = state.mode.downloads_automatically() && can_install(app);
+        // 显式检查也只有在发布版上才可能转入后台下载。
+        let download = release_build && state.mode.downloads_automatically() && can_install(app);
         let version = info
             .latest_version
             .as_ref()
@@ -344,7 +354,7 @@ pub(super) async fn set_mode(app: &AppHandle, mode: AutomaticUpdate) -> Result<(
     state.download_failed = false;
     drop(state);
     changed(app);
-    if mode != AutomaticUpdate::Off && !cfg!(debug_assertions) {
+    if mode != AutomaticUpdate::Off && is_release_build() {
         let app = app.clone();
         tauri::async_runtime::spawn(async move { check(&app, false).await });
     }
@@ -359,7 +369,10 @@ pub(super) async fn install_on_exit(app: &AppHandle, code: i32) -> bool {
     let runtime = app.state::<AppUpdateRuntime>();
     let mut state = runtime.state.lock().await;
     state.exiting = true;
-    if !state.mode.installs_on_exit(code, state.restart) {
+    if !state
+        .mode
+        .installs_on_exit(code, state.restart, is_release_build())
+    {
         return false;
     }
     let restart = std::mem::take(&mut state.restart);
@@ -408,9 +421,9 @@ mod tests {
             .unwrap();
         let mode = read_mode(root.path()).await.unwrap();
         assert!(mode.downloads_automatically());
-        assert!(!mode.installs_on_exit(0, false));
-        assert!(mode.installs_on_exit(0, true));
-        assert!(!mode.installs_on_exit(1, true));
+        assert!(!mode.installs_on_exit(0, false, true));
+        assert!(mode.installs_on_exit(0, true, true));
+        assert!(!mode.installs_on_exit(1, true, true));
     }
 
     #[tokio::test]

@@ -15,6 +15,9 @@ export default defineConfig({
   bundle: true,
   // Node 与 Web 共用 dist；清除旧 Node 哈希文件，但保留刚构建的前端及预压缩资源。
   clean: ["!web/**"],
+  define: {
+    CODEXLY_RELEASE_BUILD: JSON.stringify(process.env["CODEXLY_RELEASE_BUILD"] === "1"),
+  },
   dts: false,
   esbuildOptions(options) {
     // Fastify 插件仍包含 CommonJS 动态 require，ESM bundle 通过 Node 标准桥接加载内置模块。
