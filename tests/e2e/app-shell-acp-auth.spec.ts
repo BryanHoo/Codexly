@@ -50,7 +50,9 @@ for (const width of [390, 1280]) {
               : {}),
             authStatus: signedIn
               ? { kind: "account", label: "ChatGPT Pro", account: { email: "user@example.com" } }
-              : { kind: "gateway", label: "Custom model gateway" },
+              : baseUrl
+                ? { kind: "gateway", label: "Custom model gateway" }
+                : { kind: "none", label: "未登录" },
             authMethods: [
               { id: "api-key", name: "API Key", description: null },
               { id: "chat-gpt", name: "ChatGPT", description: null },
@@ -59,6 +61,11 @@ for (const width of [390, 1280]) {
         },
       }),
     );
+    await page.route("**/v1/acp/agents/codex/logout", (route) => {
+      signedIn = false;
+      baseUrl = "";
+      return route.fulfill({ json: {} });
+    });
     await page.route("**/v1/acp/agents/codex/authenticate", (route) => {
       auth.push({
         body: route.request().postDataJSON() as unknown,
@@ -83,7 +90,7 @@ for (const width of [390, 1280]) {
               providerId: "openai",
               supported: ["openai", "openai-chat-completions"],
               required: false,
-              current: { apiType, baseUrl },
+              ...(baseUrl ? { current: { apiType, baseUrl } } : {}),
             },
           ],
           restartRequired: false,
@@ -132,13 +139,21 @@ for (const width of [390, 1280]) {
     await expect(settings.getByRole("searchbox", { name: "搜索 Agent", exact: true })).toHaveCount(
       0,
     );
-    await settings.getByRole("combobox", { name: "API 协议", exact: true }).click();
+    const connection = settings.getByRole("combobox", { name: "连接方式", exact: true });
+    const protocol = settings.getByRole("combobox", { name: "API 协议", exact: true });
+    const signOut = settings.getByRole("button", { name: "退出", exact: true });
+    await expect(protocol).toBeDisabled();
+    await signOut.click();
+    await expect(status).toHaveText("未登录");
+    await connection.click();
+    await page.getByRole("option", { name: "自定义 API", exact: true }).click();
+    await protocol.click();
     await expect(page.getByRole("listbox")).toBeVisible();
     await page.mouse.click(4, 4);
     await expect(page.getByRole("listbox")).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: "全局设置", exact: true })).toBeVisible();
     // 切换连接方式只编辑草稿，密钥必须填写并明确提交。
-    await settings.getByRole("combobox", { name: "连接方式", exact: true }).click();
+    await connection.click();
     await page.getByRole("option", { name: "账号登录", exact: true }).click();
     await settings.getByRole("combobox", { name: "登录方式", exact: true }).click();
     await page.getByRole("option", { name: "API Key", exact: true }).click();
@@ -164,9 +179,11 @@ for (const width of [390, 1280]) {
     await status.hover();
     await expect(page.getByRole("tooltip")).toHaveText(/ChatGPT Pro · user@example\.com/u);
     await expect(status).toHaveText("已连接");
-    await settings.getByRole("combobox", { name: "连接方式", exact: true }).click();
+    await signOut.click();
+    await expect(status).toHaveText("未登录");
+    await connection.click();
     await page.getByRole("option", { name: "自定义 API", exact: true }).click();
-    await settings.getByRole("combobox", { name: "API 协议", exact: true }).click();
+    await protocol.click();
     await page.getByRole("option", { name: "OpenAI Chat Completions", exact: true }).click();
     await url.fill("https://replacement.example/v1");
     await settings.getByLabel("API Key", { exact: true }).fill("e2e-provider-key");
@@ -174,19 +191,18 @@ for (const width of [390, 1280]) {
     await settings.getByRole("button", { name: "保存连接", exact: true }).click();
     await expect(settings.getByText("配置来源", { exact: true })).toHaveCount(0);
     await expect(settings.getByText("应用内配置", { exact: true })).toHaveCount(0);
-    expect(writes).toEqual([
-      {
-        providerId: "openai",
-        apiType: "openai-chat-completions",
-        baseUrl: "https://replacement.example/v1",
-        headers: { Authorization: "Bearer e2e-provider-key" },
-      },
-    ]);
+    await expect
+      .poll(() => writes)
+      .toEqual([
+        {
+          providerId: "openai",
+          apiType: "openai-chat-completions",
+          baseUrl: "https://replacement.example/v1",
+          headers: { Authorization: "Bearer e2e-provider-key" },
+        },
+      ]);
     await expect(settings.getByLabel("API Key", { exact: true })).toHaveValue("");
-    await url.fill("https://keep-key.example/v1");
-    await settings.getByRole("button", { name: "保存连接", exact: true }).click();
-    await expect.poll(() => writes.length).toBe(2);
-    expect(writes[1]).not.toHaveProperty("headers");
+    await expect(url).toBeDisabled();
     expect(
       await page
         .locator("#global-settings-trigger")

@@ -68,7 +68,10 @@ it("仅按所选模型的明确否定隐藏附件入口", async () => {
   await expect.element(file.nth(0)).not.toBeInTheDocument();
 
   await screen.rerender(view("text"));
-  await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
+  await expect.element(image.nth(0)).not.toBeInTheDocument();
+  await expect.element(file.nth(0)).not.toBeInTheDocument();
+  await screen.getByRole("menuitem", { name: "agentComponents.addDirectory", exact: true }).click();
+  expect(onSelect).toHaveBeenLastCalledWith("directory");
 
   await screen.rerender(view("missing"));
   await expect

@@ -48,7 +48,7 @@ describe("SidebarSettingsButton", () => {
     expect(onUpdate).not.toHaveBeenCalled();
     await screen.getByRole("button", { name: "更新", exact: true }).click();
     expect(onUpdate).toHaveBeenCalledExactlyOnceWith("0.2.0", expect.any(Function));
-    await expect.element(screen.getByText(/更新完成/u)).toBeVisible();
+    await expect.element(screen.getByText("已请求重启安装", { exact: true })).toBeVisible();
     await screen.getByRole("button", { name: "关闭更新日志" }).click();
 
     await screen.getByRole("button", { name: "帮助", exact: true }).click();

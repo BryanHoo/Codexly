@@ -16,7 +16,8 @@ test("offers only local attachment choices before LAN access is enabled", async 
   await page.getByRole("button", { name: "添加图片或文件" }).click();
   const local = page.getByRole("group", { name: "当前设备" });
   await expect(local.getByRole("menuitem", { name: "添加图片" })).toBeVisible();
-  await expect(local.getByRole("menuitem", { name: "添加文件" })).toBeVisible();
+  await expect(local.getByRole("menuitem", { name: "添加文件", exact: true })).toBeVisible();
+  await expect(local.getByRole("menuitem", { name: "添加文件夹", exact: true })).toBeVisible();
   await expect(page.getByRole("group", { name: "部署主机" })).toHaveCount(0);
 });
 
@@ -110,7 +111,7 @@ test("navigates absolute paths and toggles hidden files in the host file picker"
   await page.getByRole("button", { name: "添加图片或文件" }).click();
   await page
     .getByRole("group", { name: "部署主机" })
-    .getByRole("menuitem", { name: "添加文件" })
+    .getByRole("menuitem", { name: "添加文件", exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: "选择部署主机文件" });
   const pathInput = dialog.getByRole("textbox", { name: "绝对目录路径" });

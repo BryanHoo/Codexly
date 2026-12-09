@@ -1,6 +1,7 @@
 import { browser, expect } from "@wdio/globals";
 
 import {
+  approvalRequest,
   approvalTaskResponse,
   gitTaskResponse,
   longScrollTaskResponse,
@@ -146,8 +147,9 @@ describe("桌面原生 WebView 关键流程", () => {
   it("完成 ACP 工具审批并传递原始选项", async () => {
     await openTask("处理命令审批", approvalTaskResponse);
     await waitForText("运行原生 WebView 测试");
-    const allow = await $("button=允许");
-    await allow.waitForClickable();
+    const approval = await $(`[data-approval-id="${approvalRequest.requestId}"]`);
+    const allow = await approval.$('.//button[normalize-space(.)="允许"]');
+    await allow.waitForEnabled();
     await allow.click();
     await waitForCommand("resolve_pending_request");
     const resolution = await browser.execute(() =>

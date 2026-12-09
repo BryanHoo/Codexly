@@ -21,7 +21,7 @@ export async function chooseHostAttachment(
   await page.getByRole("button", { name: "添加图片或文件" }).click();
   await page
     .getByRole("group", { name: "部署主机" })
-    .getByRole("menuitem", { name: kind === "image" ? "添加图片" : "添加文件" })
+    .getByRole("menuitem", { name: kind === "image" ? "添加图片" : "添加文件", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
     name: kind === "image" ? "选择部署主机图片" : "选择部署主机文件",
@@ -39,7 +39,7 @@ export async function chooseBrowserAttachment(
   await page.getByRole("button", { name: "添加图片或文件" }).click();
   await page
     .getByRole("group", { name: "当前设备" })
-    .getByRole("menuitem", { name: kind === "image" ? "添加图片" : "添加文件" })
+    .getByRole("menuitem", { name: kind === "image" ? "添加图片" : "添加文件", exact: true })
     .click();
   await page.locator(`input[data-prompt-input-picker="${kind}"]`).setInputFiles({
     buffer: file.buffer,

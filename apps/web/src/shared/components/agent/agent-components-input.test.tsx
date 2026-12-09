@@ -65,11 +65,12 @@ describe("agent input components", () => {
     expect(markup).toContain('aria-label="添加图片或文件"');
     expect(markup).toContain('aria-label="当前设备"');
     expect(markup).toContain('aria-label="部署主机"');
-    expect(markup.match(/data-content-align="start"/gu)).toHaveLength(4);
+    expect(markup.match(/data-content-align="start"/gu)).toHaveLength(5);
     expect(markup).toMatch(/<p[^>]*>当前设备<\/p>/u);
     expect(markup).toMatch(/<p[^>]*>部署主机<\/p>/u);
     expect(markup).toContain("添加图片");
     expect(markup).toContain("添加文件");
+    expect(markup).toContain("添加文件夹");
     expect(markup).not.toContain("aria-disabled");
     expect(markup).toContain('data-prompt-input=""');
   });
@@ -87,7 +88,8 @@ describe("agent input components", () => {
 
     expect(markup).toContain('aria-label="当前设备"');
     expect(markup).not.toContain('aria-label="部署主机"');
-    expect(markup.match(/data-content-align="start"/gu)).toHaveLength(2);
+    expect(markup.match(/data-content-align="start"/gu)).toHaveLength(3);
+    expect(markup).toContain("添加文件夹");
     expect(markup).not.toMatch(/<p[^>]*>当前设备<\/p>/u);
   });
 

@@ -110,7 +110,9 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
       let baseUrl = fixtures.connectedProvider.customBaseUrl as string;
       const profile = () => ({
         engine: "codex", protocolVersion: 2, providerConfiguration: true, authMethods: [],
-        connection: { source: "native", baseUrl, apiType: "openai", hasCredentials: true },
+        ...(baseUrl
+          ? { connection: { source: "native", baseUrl, apiType: "openai", hasCredentials: true } }
+          : {}),
       });
       const defaults = {
         configOptions: [model], defaults: { model: model.currentValue },
@@ -119,7 +121,7 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
       const providers = () => ({
         providers: [{
           providerId: "openai", supported: ["openai"], required: false,
-          current: { apiType: "openai", baseUrl },
+          ...(baseUrl ? { current: { apiType: "openai", baseUrl } } : {}),
         }],
         restartRequired: false,
       });
@@ -137,7 +139,10 @@ export async function installWebviewMocks(): Promise<WebviewMocks> {
             return profile();
           case "settings.snapshot.read":
           case "settings.snapshot.refresh":
-            return { profile: profile(), defaults };
+            return { profile: profile(), ...(baseUrl ? { defaults } : {}) };
+          case "agent.logout":
+            baseUrl = "";
+            return {};
           case "providers.set":
             baseUrl = params.config?.baseUrl ?? baseUrl;
             return providers();
@@ -245,8 +250,13 @@ export async function connectMockProvider(apiKey?: string): Promise<void> {
   if (apiKey === undefined) return;
   await settings.click();
   await $('button=ACP').click();
+  await $("aria/退出").click();
+  const connection = await $("aria/连接方式");
+  await connection.waitForEnabled();
+  await connection.click();
+  await $('//*[@role="option" and normalize-space(.)="自定义 API"]').click();
   const address = await $('[role="dialog"] input[type="url"]');
-  await address.waitForDisplayed();
+  await address.waitForEnabled();
   await address.setValue("https://gateway-updated.test/v1");
   await $('[role="dialog"] input[type="password"]').setValue(apiKey);
   await $("aria/保存连接").click();
@@ -254,6 +264,7 @@ export async function connectMockProvider(apiKey?: string): Promise<void> {
     const calls = window.__CODEAGENT_WEBVIEW_TEST_BRIDGE__?.calls.acp_agent_request ?? [];
     return calls.some((call) => (call as { method?: string }).method === "providers.set");
   }));
+  await $("aria/退出").waitForDisplayed();
   await $('[role="dialog"][data-slot="dialog-content"]').$("aria/关闭").click();
   await settings.waitForClickable();
 }

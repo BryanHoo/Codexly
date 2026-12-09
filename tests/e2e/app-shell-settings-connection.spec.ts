@@ -18,16 +18,24 @@ test("saves a custom API and session defaults from ACP settings", async ({ page 
         engine: "codex",
         protocolVersion: 2,
         providerConfiguration: true,
-        connection: {
-          source: connectionWrite === undefined ? "native" : "application",
-          baseUrl,
-          apiType: "openai",
-          hasCredentials: true,
-        },
+        ...(baseUrl
+          ? {
+              connection: {
+                source: connectionWrite === undefined ? "native" : "application",
+                baseUrl,
+                apiType: "openai",
+                hasCredentials: true,
+              },
+            }
+          : {}),
         authMethods: [],
       },
     }),
   );
+  await page.route("**/v1/acp/agents/codex/logout", (route) => {
+    baseUrl = "";
+    return route.fulfill({ json: {} });
+  });
   await page.route("**/v1/acp/agents/codex/providers", (route) => {
     if (route.request().method() === "PUT") {
       connectionWrite = parseRequestRecord(route.request().postData());
@@ -40,7 +48,7 @@ test("saves a custom API and session defaults from ACP settings", async ({ page 
             providerId: "openai",
             supported: ["openai"],
             required: false,
-            current: { apiType: "openai", baseUrl },
+            ...(baseUrl ? { current: { apiType: "openai", baseUrl } } : {}),
           },
         ],
         restartRequired: false,
@@ -54,6 +62,9 @@ test("saves a custom API and session defaults from ACP settings", async ({ page 
   await dialog.getByRole("button", { name: "ACP", exact: true }).click();
   const address = dialog.getByRole("textbox", { name: "API 地址", exact: true });
   await expect(address).toHaveValue(baseUrl);
+  await dialog.getByRole("button", { name: "退出", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "连接方式", exact: true }).click();
+  await page.getByRole("option", { name: "自定义 API", exact: true }).click();
   const key = dialog.getByLabel("API Key", { exact: true });
   await expect(key).toHaveValue("");
   await address.fill("https://api.example.com/v1");
