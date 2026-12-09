@@ -36,7 +36,8 @@ function TurnGenerationRate({
     () => store.getState().turnOutputRates.current?.read(turnId) ?? null,
   );
   useEffect(() => {
-    const read = () => store.getState().turnOutputRates.current?.read(turnId) ?? null;
+    const read = (now?: number) =>
+      store.getState().turnOutputRates.current?.read(turnId, now) ?? null;
     let displayed = read();
     setRate(displayed);
     // 首个有效读数立刻显示。之后复用秒级时钟刷新数值，正文更新仅检查显隐。
@@ -46,8 +47,8 @@ function TurnGenerationRate({
       displayed = current;
       setRate(current);
     });
-    const stopClock = subscribeTurnProcessingClock(() => {
-      displayed = read();
+    const stopClock = subscribeTurnProcessingClock((now) => {
+      displayed = read(now);
       setRate(displayed);
     });
     return () => {

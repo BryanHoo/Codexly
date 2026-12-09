@@ -388,6 +388,7 @@ test("keeps generation status between a question card and the input at 390px @cr
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const startedAt = new Date().toISOString();
+  await page.clock.setFixedTime(new Date(startedAt));
   const sockets: WebSocketRoute[] = [];
   const { sessionId, sequence } = taskSnapshotResponse.checkpoint;
   await page.routeWebSocket("**/v1/projects/codexly/events?*", (socket) => {
@@ -452,7 +453,7 @@ test("keeps generation status between a question card and the input at 390px @cr
   await expectAbove(status, prompt);
   await expectStatusCentered(status, prompt);
   await expect.poll(() => sockets.length).toBeGreaterThan(0);
-  // 首包只有计数，下一包到达时才有实际生成间隔。
+  // 首包参与累计，两个分块间隔不足一秒时仍隐藏速率。
   const event = {
     version: 2,
     type: "message.delta",
@@ -479,9 +480,12 @@ test("keeps generation status between a question card and the input at 390px @cr
   sendDelta(0, event.payload.delta);
   await expect(page.getByText(/首批集中输出/u)).toBeVisible();
   await expect(status).not.toContainText("t/s");
+  await page.clock.setFixedTime(new Date(Date.parse(startedAt) + 300));
   sendDelta(1, "甲".repeat(12));
   await expect(page.getByText(/甲{12}/u)).toBeVisible();
-  await expect(status).toContainText("30.0 t/s");
+  await expect(status).not.toContainText("t/s");
+  await page.clock.setFixedTime(new Date(Date.parse(startedAt) + 1_000));
+  await expect(status).toContainText("364.0 t/s");
   await expectAbove(question, status);
   await expectStatusCentered(status, prompt);
 });

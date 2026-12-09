@@ -1,167 +1,173 @@
 import type { AgentEvent, AgentItem, AgentTurn } from "@codexly/protocol";
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createTaskStore } from "./task-store.js";
-import { createResponse, eventEnvelope, timestamp } from "./task-store.test-support.js";
+import {
+  createPendingRequest,
+  createResponse,
+  eventEnvelope,
+  timestamp,
+} from "./task-store.test-support.js";
 
-it("文本速度按最近五秒的累计增量和实际时长计算", () => {
-  const store = createTaskStore({ projectId: "project-1", taskId: "task-1" }, createResponse());
-  const now = Date.parse(timestamp);
-  const state = store.getState();
-  const rates = new TurnOutputRates();
-  state.turnOutputRates.current = rates;
-  const turnId = "turn-running";
-  const reply = {
-    ...eventEnvelope(11),
-    turnId,
-    itemId: "message-running",
-    type: "message.delta",
-    payload: { delta: "思考中。".repeat(10) },
-  } as const;
-  const at = (elapsed: number) => new Date(now + elapsed).toISOString();
+describe("回合累计输出速率", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-  expect(rates.read(turnId)).toBeNull();
-  state.applyEvents([{ ...reply, timestamp: at(0), payload: { delta: "x".repeat(1_400) } }]);
-  expect(rates.read(turnId)).toBeNull();
-  // 同一客户端批次中，中文按 Codex 的字节计量，以服务端事件间隔重算。
-  state.applyEvents([
-    { ...reply, sequence: 12, timestamp: at(20), payload: { delta: "首批缓存".repeat(25) } },
-    { ...reply, sequence: 13, timestamp: at(500), payload: { delta: "思考中。".repeat(5) } },
-    { ...reply, sequence: 13 },
-    { ...reply, sequence: 14, type: "command.output_delta", itemId: "terminal" },
-    { ...reply, sequence: 15, turnId: "turn-completed", itemId: "message-completed" },
-    { ...reply, sequence: 16, itemId: "acp:child:other:acp:message:assistant:reply" },
-    { ...reply, sequence: 17, itemId: "acp:message:user:echo" },
-  ]);
-  expect(rates.read(turnId)).toBe(30);
-  state.applyEvents([
-    { ...reply, sequence: 18, timestamp: at(1_000), payload: { delta: "思考中。".repeat(5) } },
-  ]);
-  expect(rates.read(turnId)).toBe(30);
-  state.applyEvents([
-    { ...reply, sequence: 19, timestamp: at(2_000), payload: { delta: "x".repeat(1_400) } },
-  ]);
-  expect(rates.read(turnId)).toBe(190);
-  state.applyEvents([{ ...reply, sequence: 20, timestamp: at(3_000) }]);
-  expect(rates.read(turnId)).toBeCloseTo(410 / 3);
-  state.applyEvents([
-    { ...reply, sequence: 21, timestamp: at(5_000) },
-    { ...reply, sequence: 22, timestamp: at(7_500) },
-  ]);
-  // 五秒窗口只计入 2–3 秒这段的后半部分。
-  expect(rates.read(turnId)).toBe(15);
+  type RateEvent = Extract<
+    AgentEvent,
+    {
+      type:
+        | "message.delta"
+        | "reasoning.delta"
+        | "usage.updated"
+        | "item.started"
+        | "item.completed"
+        | "pending_request.created"
+        | "pending_request.resolved";
+    }
+  >;
+  type RateUpdate<Event = RateEvent> = Event extends RateEvent
+    ? Omit<Event, keyof ReturnType<typeof eventEnvelope> | "turnId">
+    : never;
 
-  // 同一会话的快照和长时间的工具执行期间保留已有读数，继续输出时重新测量。
-  state.reconcile({ ...createResponse(), checkpoint: { sessionId: "session-1", sequence: 22 } });
-  expect(rates.read(turnId)).toBe(15);
-  state.applyEvents([{ ...reply, sequence: 23, timestamp: at(11_000) }]);
-  expect(rates.read(turnId)).toBe(15);
-  state.applyEvents([
-    { ...reply, sequence: 24, timestamp: at(12_000), payload: { delta: "🧠".repeat(40) } },
-  ]);
-  expect(rates.read(turnId)).toBe(40);
-  state.hydrate(createResponse());
-  expect(rates.read(turnId)).toBeNull();
-});
-
-it("短回复在 302ms 的真实推送节奏下即可显示速度", () => {
-  const store = createTaskStore({ projectId: "project-1", taskId: "task-1" }, createResponse());
-  const start = Date.parse(timestamp);
-  const state = store.getState();
-  const rates = new TurnOutputRates();
-  state.turnOutputRates.current = rates;
-  const turnId = "turn-running";
-
-  // 复用真实 WebSocket 的分块大小和时间。单批没有时间差，后续增量形成读数。
-  const arrivals = [
-    [0, 3],
-    [18, 36],
-    [153, 3],
-    [171, 114],
-    [171, 3],
-    [188, 21],
-    [191, 6],
-    [207, 42],
-    [212, 3],
-    [234, 21],
-    [242, 3],
-    [258, 3],
-    [261, 3],
-    [283, 21],
-    [283, 3],
-    [302, 3],
-  ] as const;
-  for (const [index, [elapsed, bytes]] of arrivals.entries()) {
-    state.applyEvents([
-      {
-        ...eventEnvelope(11 + index),
-        turnId,
-        itemId: "message-running",
-        timestamp: new Date(start + elapsed).toISOString(),
-        type: "message.delta",
-        payload: { delta: "字".repeat(bytes / 3) },
-      },
-    ]);
-    if (elapsed < 100) expect(rates.read(turnId)).toBeNull();
-    if (elapsed === 153) expect(rates.read(turnId)).toBeCloseTo(1_000 / 153);
+  function setup() {
+    vi.useFakeTimers();
+    const store = createTaskStore({ projectId: "project-1", taskId: "task-1" }, createResponse());
+    const state = store.getState();
+    const rates = new TurnOutputRates();
+    state.turnOutputRates.current = rates;
+    const turnId = "turn-running";
+    const start = Date.parse(timestamp);
+    // 模拟客户端比服务端快一分钟，批量到达时仍按服务端事件间隔计量。
+    const tick = (elapsed: number) => vi.setSystemTime(start + 60_000 + elapsed);
+    tick(0);
+    let sequence = 10;
+    const send = (elapsed: number, event: RateUpdate) => {
+      state.applyEvents([
+        {
+          ...eventEnvelope(++sequence),
+          turnId,
+          ...event,
+          timestamp: new Date(start + elapsed).toISOString(),
+        },
+      ]);
+    };
+    const reply = (elapsed: number, delta: string, itemId = "message-running") => {
+      send(elapsed, { type: "message.delta", itemId, payload: { delta } });
+    };
+    const usage = (elapsed: number, outputTokens: number) => {
+      send(elapsed, {
+        type: "usage.updated",
+        payload: {
+          usage: { usedTokens: 5000, contextWindow: 10000 },
+          outputTokens,
+        },
+      });
+    };
+    return { rate: () => rates.read(turnId), reply, send, state, tick, usage };
   }
-  expect(rates.read(turnId)).toBeCloseTo(55_000 / 258);
-});
 
-it("速率优先使用 ACP 上报差值，计数重置时使用独立的文本估算", () => {
-  const store = createTaskStore({ projectId: "project-1", taskId: "task-1" }, createResponse());
-  const start = Date.parse(timestamp);
-  const state = store.getState();
-  const rates = new TurnOutputRates();
-  state.turnOutputRates.current = rates;
-  const turnId = "turn-running";
-  const send = (deltaMs: number, event: AgentEvent) => {
-    state.applyEvents([{ ...event, timestamp: new Date(start + deltaMs).toISOString() }]);
-  };
-  const usage = (sequence: number, outputTokens?: number): AgentEvent => ({
-    ...eventEnvelope(sequence),
-    provider: "acp-any-agent",
-    turnId,
-    type: "usage.updated",
-    payload: {
-      usage: { usedTokens: 5000, contextWindow: 10000 },
-      ...(outputTokens === undefined ? {} : { outputTokens }),
-    },
+  it("从首包开始计入所有前台输出，满一秒后即使没有新事件也会刷新", () => {
+    const { rate, reply, send, state, tick } = setup();
+    expect(rate()).toBeNull();
+    tick(3_000);
+    reply(3_000, "x".repeat(400));
+    tick(3_999);
+    expect(rate()).toBeNull();
+    tick(4_000);
+    expect(rate()).toBe(100);
+    tick(9_000);
+    send(9_000, {
+      type: "reasoning.delta",
+      itemId: "reasoning",
+      payload: { delta: "思考中。".repeat(10), field: "content" },
+    });
+    reply(9_000, "忽略", "acp:message:user:echo");
+    reply(9_000, "忽略", "acp:child:other:acp:message:assistant:reply");
+    reply(9_000, "忽略", "acp:delegation:output");
+    expect(rate()).toBeCloseTo(130 / 6);
+
+    state.reconcile({ ...createResponse(), checkpoint: { sessionId: "session-1", sequence: 15 } });
+    expect(rate()).toBeCloseTo(130 / 6);
+    state.hydrate(createResponse());
+    expect(rate()).toBeNull();
   });
-  const reply = (sequence: number): Extract<AgentEvent, { type: "message.delta" }> => ({
-    ...eventEnvelope(sequence),
-    provider: "acp-any-agent",
-    turnId,
-    itemId: "message-running",
-    type: "message.delta",
-    payload: { delta: "text".repeat(40) },
+
+  it("排除工具和审批等待，按批次内事件时间继续累计", () => {
+    const { rate, reply, send, tick, usage } = setup();
+    const tool = { id: "tool", type: "tool", name: "read", status: "running" } as const;
+    const pending = createPendingRequest();
+    const resolved = createPendingRequest("resolved");
+
+    reply(0, "x".repeat(200));
+    // 三个事件的客户端接收时间相同，首段有效耗时仍为两秒。
+    reply(1_000, "x".repeat(200));
+    send(2_000, { type: "item.started", itemId: tool.id, payload: { item: tool } });
+    expect(rate()).toBe(50);
+    tick(7_000);
+    usage(7_000, 100);
+    expect(rate()).toBe(50);
+    send(7_000, {
+      type: "item.completed",
+      itemId: tool.id,
+      payload: { item: { ...tool, status: "completed" } },
+    });
+    send(8_000, {
+      type: "pending_request.created",
+      itemId: pending.itemId,
+      payload: { request: pending },
+    });
+    tick(10_000);
+    send(10_000, {
+      type: "pending_request.resolved",
+      itemId: resolved.itemId,
+      payload: { request: resolved },
+    });
+    expect(rate()).toBe(50);
+    // 明确等模型再次输出，即使工具结束或审批通过也不会提前计时。
+    tick(11_000);
+    reply(11_000, "x".repeat(400));
+    tick(12_000);
+    expect(rate()).toBeCloseTo(200 / 3);
+
+    send(12_000, {
+      type: "pending_request.created",
+      itemId: pending.itemId,
+      payload: { request: pending },
+    });
+    tick(15_000);
+    expect(rate()).toBeCloseTo(200 / 3);
+    send(15_000, {
+      type: "pending_request.resolved",
+      itemId: resolved.itemId,
+      payload: { request: resolved },
+    });
+    reply(15_000, "x".repeat(200));
+    tick(16_000);
+    expect(rate()).toBe(62.5);
   });
-  const rate = () => rates.read(turnId);
-  send(0, usage(11, 100));
-  expect(rate()).toBeNull();
-  send(100, usage(12, 160));
-  expect(rate()).toBe(600);
-  send(100, reply(13));
-  send(600, { ...reply(14), payload: { delta: "text".repeat(20) } });
-  expect(rate()).toBe(600);
-  send(1_100, { ...reply(15), payload: { delta: "text".repeat(20) } });
-  expect(rate()).toBe(600);
-  send(2_000, usage(16, 300));
-  expect(rate()).toBe(100);
-  send(4_000, usage(18, 300));
-  expect(rate()).toBe(100);
-  send(5_000, usage(19, 450));
-  expect(rate()).toBe(70);
-  send(5_250, usage(20, 0));
-  expect(rate()).toBe(40);
-  send(6_250, usage(21, 120));
-  expect(rate()).toBe(120);
-  send(8_000, reply(22));
-  send(10_000, reply(23));
-  expect(rate()).toBe(120);
-  send(12_000, reply(24));
-  expect(rate()).toBe(20);
+
+  it("用累计上报校正估算，并计入上报后新增的文本", () => {
+    const { rate, reply, tick, usage } = setup();
+    usage(0, 0);
+    tick(1_000);
+    expect(rate()).toBeNull();
+    reply(1_000, "x".repeat(80));
+    tick(2_000);
+    expect(rate()).toBe(20);
+    usage(2_000, 60);
+    expect(rate()).toBe(60);
+    tick(2_500);
+    reply(2_500, "x".repeat(120));
+    expect(rate()).toBe(60);
+    usage(2_500, 90);
+    expect(rate()).toBe(60);
+    tick(3_000);
+    usage(3_000, 0);
+    expect(rate()).toBe(25);
+  });
 });
 
 describe("streamed tool timing", () => {
