@@ -4,7 +4,23 @@
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-09
+
+### 新增
+
+- Web 和桌面可将运行主机上的文件夹作为聊天附件发送。桌面端也可直接拖入文件夹，支持额外工作目录的智能体会收到目录声明。
+- 悬停或用键盘聚焦聊天中的源码链接，可在聊天内预览文件和引用行。点击链接可打开文件。
+- Web 和桌面的「关于」页显示版本、更新日志、下载来源和反馈入口。支持应用内安装的桌面版本可自动下载，并按偏好在退出或重启时安装。
+- 「设置 → ACP」会提示已安装智能体的可用更新。已连接的智能体可退出并清理连接凭据，之后可重新登录或配置 API。
+
+### 改进
+
 - Web 和桌面的账号额度卡片支持手动刷新，按 Agent 提供的数据展示额度窗口、账号等级和限额时段，并用 ∞ 标记不限额。没有可用额度时隐藏入口。
+- 回合输出速率按有效生成时间计算，排除等待工具或用户响应的时间。模型选择器精简已选模型的展示。
+
+### 修复
+
+- 修复 CodeFree O 会话恢复后回合状态和停止处理异常的问题。读取历史时优先显示已有缓存。
 
 ## [0.61.0] - 2026-12-08
 
@@ -1327,7 +1343,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.62.0...HEAD
+[0.62.0]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/BryanHoo/Codexly/compare/v0.60.4...v0.61.0
 [0.60.4]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...v0.60.4
 [0.60.3]: https://github.com/BryanHoo/Codexly/compare/v0.59.4...v0.60.3

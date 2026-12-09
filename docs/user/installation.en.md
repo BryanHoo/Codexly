@@ -130,7 +130,9 @@ On Windows, when upgrading from CodeAgent, uninstall the old app in Windows Sett
 
 Starting with 0.44.1, the Windows installer stops leftover agent runtimes in the current installation directory before updating or uninstalling, preventing file locks from blocking installation. Save your work and finish running tasks before updating. If an older version stalls during an in-app update, quit the app, download the new installer from official Releases, and run it again.
 
-Installed builds check for updates through the app. Portable Windows builds require manual replacement. Legacy macOS builds and their update channel are discontinued. Upgrade to macOS 14.5+ and install the current package manually; the local data directory is unchanged.
+Check for new versions under **Settings → About → Software updates**. On builds that support in-app installation, **Automatic updates** can download and install on quit or restart, check and notify, or check manually. Once a download is ready, select **Restart and install** to apply it immediately.
+
+For builds maintained through an external installer or system package manager, open the download link in **About**. For portable Windows builds, quit the app and replace the complete extracted directory, including the app, ACP host, and `runtime`. If you use a legacy macOS build, upgrade to macOS 14.5+ and install the current package manually.
 
 An updater signature verifies the update artifact; it is separate from operating-system code signing and macOS notarization. Download only from [official Releases](https://github.com/BryanHoo/Codexly/releases).
 

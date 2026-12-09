@@ -30,6 +30,8 @@ Choose a model and the permission, reasoning, and session options published by t
 
 In a computer browser or desktop, drop files or images onto the center area of the intended task pane to attach them there. Other panes are unaffected, and nothing is sent automatically. Desktop accepts files from the system file manager; browsers use files from the current device. On mobile, use the attachment picker or supported paste actions. If import fails, check the reported file type or size before retrying.
 
+Select **Add folder** from the attachment menu to reference a directory on the computer running Codexly. When accessing Web over the LAN, choose the folder under **Deployment host**. On desktop, you can also drag in a folder from the file manager. A folder attachment sends a directory reference. Agents that support additional working directories can add it to the session workspace.
+
 Select an attachment in the composer to preview images, UTF-8 text, or PDFs before sending. If your browser or system cannot preview a file, use the available open or download action. You can keep editing the draft while an ACP session reconnects. Send when the connection is ready and the Send button is available.
 
 When you browse host files, images, or project folders in Codexly, the picker shows their last modified time in your device's local time zone.
@@ -42,7 +44,7 @@ Open the menu beside Send to save the text as a project todo or a saved prompt w
 
 Save a title and instructions in **Settings → Saved prompts**, choosing global or project scope. Type `/` or `#` in chat to select a prompt by title: it inserts at the cursor, preserves existing text, and does not send automatically. Project prompts override global prompts with the same title. Prompts are stored with shared host data and work across Web, mobile browsers, and desktop on the same host. Existing local prompts migrate automatically; refocusing a window refreshes changes made in another client. When space is limited, composer options such as model selection move into a menu.
 
-Check session context usage beneath the composer. Signed-in agents that support account quota (such as Codex, Claude, and CodeFree O) display a quota gauge icon next to Context. Switching to a custom API or API key hides the quota entry. Codexly hides the quota control for Antigravity.
+Check session context usage beneath the composer. When the agent reports account quota, select the gauge beside **Context** to see quota windows, remaining allowances, and available reset times. You can refresh the figures manually. The ∞ symbol indicates an unlimited allowance.
 
 Follow streaming replies, turn generation status and live output rate, commands, tools, plans, and file changes. Respond to approvals and interactive questions above the composer, or queue follow-ups persistently (reorder, withdraw for editing, or cancel before execution). Live steering is disabled by default and only enabled when an adapter explicitly advertises a safe steering extension.
 
@@ -59,6 +61,8 @@ When Codex requests plan approval, review the plan in the **Plan approval** card
 Sending a new question positions its start near the top and leaves reading space below. Replies gradually use that space. Background output preserves your position while reading earlier content. In **Settings → General → Editor**, enable **Sticky messages** and **Message navigation anchors** independently. Both default to off and remember the current client's choice. Sticky summaries return to earlier questions; anchors on the right jump to messages. Turning either off keeps sending and search-result navigation available.
 
 Web citations in replies display their source domain. Hover, click, or focus to preview the title and target address, then use the card's link to open the source. Tap on mobile; desktop opens links in the system browser. Cards use information already in the reply and do not fetch the source page.
+
+Hover over or use the keyboard to focus a source file link in chat and preview the file and referenced lines. Click or tap the link to open the file in the workspace.
 
 ACP subagent sessions are collected in the right inspector's **Context** tab so the main timeline stays uncluttered. Open a subagent entry to inspect its initial task, replies, and execution history in an independently scrollable dialog. New output follows to the bottom by default; scroll up or select text to pause, and return to the bottom to resume.
 
