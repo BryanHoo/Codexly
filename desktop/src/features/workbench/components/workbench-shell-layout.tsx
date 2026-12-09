@@ -133,9 +133,10 @@ export function WorkbenchShellLayout({
   const inspectorVisible = resolveInspectorVisibility(utilityView, inspectorOpen);
   const taskWriteBlocked =
     workspaceContent === undefined && taskId !== undefined && runtime.writeAccess !== undefined && runtime.writeAccess !== "writable";
+  const externallyOwned = taskWriteBlocked && runtime.writeAccess === "external";
   return (
     <ComposerPromptProjectsContext value={projects}>
-    <TaskInteractionContext value={taskWriteBlocked ? JSON.stringify([projectId, taskId]) : null}>
+    <TaskInteractionContext value={externallyOwned ? JSON.stringify([projectId, taskId]) : null}>
       <div
         className="workbench-shell h-full min-h-0 overflow-hidden bg-window"
         data-embedded={embedded}

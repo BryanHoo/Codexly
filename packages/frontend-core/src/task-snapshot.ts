@@ -83,10 +83,18 @@ export function mergeTurnItemTimings(
 }
 
 interface ReconciledTurn {
+  status?: AgentTurn["status"];
+  acpBackground?: true;
   startedAt?: string | null;
   completedAt?: string | null;
   id: string;
-  items: { id: string; type: string; role?: string; identityAliases?: readonly string[] }[];
+  items: {
+    id: string;
+    type: string;
+    role?: string;
+    status?: string;
+    identityAliases?: readonly string[];
+  }[];
   itemTimings?: AgentTurn["itemTimings"];
 }
 
@@ -148,7 +156,10 @@ export function reconcileSnapshot<
 
 export function reconcileTaskSnapshot<
   Turn extends ReconciledTurn,
-  Response extends { checkpoint: { sessionId: string }; snapshot: SnapshotTurns<Turn> },
+  Response extends {
+    checkpoint: { sessionId: string };
+    snapshot: SnapshotTurns<Turn> & { runtime?: string; status?: string };
+  },
 >(
   checkpoint: { sessionId: string } | null,
   readCurrentSnapshot: () => SnapshotTurns<Turn> | undefined,
@@ -159,11 +170,36 @@ export function reconcileTaskSnapshot<
     return response;
   const current = readCurrentSnapshot();
   if (current === undefined) return response;
+  const incoming = response.snapshot;
+  // ACP 的空闲快照确认前台已结束。部分历史页合并时，旧前台回合不能继续冒充正在执行。
+  const authoritativeTerminal =
+    incoming.runtime === "acp" && (incoming.status === "idle" || incoming.status === "failed");
+  const incomingIds = authoritativeTerminal
+    ? new Set(incoming.turns.map(({ id }) => id))
+    : undefined;
+  const previous = incomingIds
+    ? {
+        ...current,
+        turns: current.turns.map((turn) =>
+          turn.status === "running" && !turn.acpBackground && !incomingIds.has(turn.id)
+            ? {
+                ...turn,
+                status: "interrupted" as const,
+                items: turn.items.map((item) =>
+                  item.type === "tool" && (item.status === "pending" || item.status === "running")
+                    ? { ...item, status: "interrupted" }
+                    : item,
+                ),
+              }
+            : turn,
+        ),
+      }
+    : current;
   return {
     ...response,
     snapshot: mergeSnapshotTurns<Turn, Response["snapshot"]>(
-      current,
-      response.snapshot,
+      previous,
+      incoming,
       (currentTurn, incoming) => {
         const itemTimings = mergeTurnItemTimings(currentTurn.itemTimings, incoming.itemTimings);
         return {

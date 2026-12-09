@@ -85,7 +85,12 @@ it("公布审批策略，按会话保存和恢复，并只回应当前回合的�
     expect(readPolicy()).toBe("ask");
     await prompt();
     expect(requestPermission).toHaveBeenCalledOnce();
-    expect(json).toHaveBeenCalledWith("/permission/ask/reply", cwd, { reply: "always" });
+    expect(json).toHaveBeenCalledWith(
+      "/permission/ask/reply",
+      cwd,
+      { reply: "always" },
+      expect.any(AbortSignal),
+    );
     const policies = [
       ["auto", "once"],
       ["never", "once"],
@@ -97,7 +102,12 @@ it("公布审批策略，按会话保存和恢复，并只回应当前回合的�
       await connection.resumeSession({ cwd, sessionId });
       expect(readPolicy()).toBe(policy);
       await prompt();
-      expect(json).toHaveBeenCalledWith("/permission/ask/reply", cwd, { reply });
+      expect(json).toHaveBeenCalledWith(
+        "/permission/ask/reply",
+        cwd,
+        { reply },
+        expect.any(AbortSignal),
+      );
     }
     expect(requestPermission).toHaveBeenCalledOnce();
     expect(record.metadata["existing"]).toBe("保留");
@@ -126,7 +136,12 @@ it("公布审批策略，按会话保存和恢复，并只回应当前回合的�
     await connection.setConfigOption(sessionId, "approval_policy", "never");
     await expect.poll(() => pendingSignal.aborted).toBe(true);
     await expect(running).resolves.toMatchObject({ stopReason: "end_turn" });
-    expect(json).toHaveBeenCalledWith("/permission/ask/reply", cwd, { reply: "once" });
+    expect(json).toHaveBeenCalledWith(
+      "/permission/ask/reply",
+      cwd,
+      { reply: "once" },
+      expect.any(AbortSignal),
+    );
     expect(requestPermission).toHaveBeenCalledTimes(2);
   } finally {
     await handle.close();

@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { TaskRuntimeView } from "../conversation/runtime/use-task-runtime.js";
 
 export const SplitTaskInteractionContext = createContext<ReadonlySet<string>>(new Set());
 const ReportTaskInteractionContext = createContext<
@@ -30,9 +31,11 @@ export function SplitTaskInteractionProvider({ children }: { children: ReactNode
   );
 }
 
-export function useReportSplitTaskInteraction(projectId: string, taskId: string | undefined, blocked: boolean) {
+export function useReportSplitTaskInteraction(projectId: string, taskId: string | undefined, access: TaskRuntimeView["writeAccess"]) {
   const report = useContext(ReportTaskInteractionContext);
   const key = JSON.stringify([projectId, taskId]);
+  // 侧栏的本地管理操作只受已确认的外部写入者限制，历史失败仍可清理任务。
+  const blocked = access === "external";
   useLayoutEffect(() => {
     if (taskId === undefined) return;
     // 侧栏在窗口外渲染，单独同步低频写权限；不广播消息正文或整个任务 Store。

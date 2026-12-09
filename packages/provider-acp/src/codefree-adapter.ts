@@ -9,12 +9,8 @@ import { projectAcpConfig } from "./session-options.js";
 import { CodefreeBackends } from "./codefree-backends.js";
 import { readCodefreeConfiguration, type CodefreeOption } from "./codefree-configuration.js";
 import { nativeAcpModelRefresh } from "./model-refresh.js";
-import {
-  CodefreeOutput,
-  runCodefreeTurn,
-  type CodefreeTurnState,
-  type NativeMessage,
-} from "./codefree-turn.js";
+import { CodefreeOutput, runCodefreeTurn, type NativeMessage } from "./codefree-turn.js";
+import type { CodefreeTurnState } from "./codefree-turn-status.js";
 
 import {
   attachMcp,
@@ -385,16 +381,8 @@ export async function startCodefreeAdapter(
         turns.delete(params.sessionId);
       }
     })
-    .onNotification(methods.cancel, async ({ params }) => {
-      const turn = turns.get(params.sessionId);
-      if (!turn) return;
-      turn.cancel.abort();
-      if (turn.admitted)
-        await session(params.sessionId).server.json(
-          pathFor(params.sessionId) + "/abort",
-          session(params.sessionId).cwd,
-          {},
-        );
+    .onNotification(methods.cancel, ({ params }) => {
+      turns.get(params.sessionId)?.cancel.abort();
     })
     .connect({ readable: outgoing.readable, writable: incoming.writable });
   shared.onExit = () => {

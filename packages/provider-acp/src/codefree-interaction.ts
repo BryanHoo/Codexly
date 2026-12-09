@@ -57,7 +57,7 @@ export async function answerCodefreeQuestion(
   const content = result.action === "accept" ? result.content : undefined;
   const path = "/question/" + encodeURIComponent(id);
   if (!content) {
-    await server.json(path + "/reject", cwd, {});
+    await server.json(path + "/reject", cwd, {}, signal);
     return;
   }
   const fields = content as Readonly<Record<string, unknown>>;
@@ -75,5 +75,5 @@ export async function answerCodefreeQuestion(
     if (q.custom === false || typeof note !== "string" || !note.trim()) return selected;
     return q.multiple ? [...new Set([...selected, note.trim()])] : [note.trim()];
   });
-  await server.json(path + "/reply", cwd, { answers });
+  await server.json(path + "/reply", cwd, { answers }, signal);
 }

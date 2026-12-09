@@ -33,7 +33,9 @@ function fixture() {
   const source = {
     engine: "codex" as const,
     history: { read } as unknown as AcpHistory,
-    load: vi.fn<(repairHistory?: AcpRepair) => Promise<void>>(() => Promise.reject(failure)),
+    load: vi.fn<
+      (repairHistory: AcpRepair, current: LocalTask, signal?: AbortSignal) => Promise<void>
+    >(() => Promise.reject(failure)),
     active: () => undefined,
     pending: () => [],
     contextUsage: () => null,
@@ -61,7 +63,11 @@ it("打开旧 Antigravity 会话时尝试恢复分段，原生回放失败时仍
   await expect(readAcpTaskSnapshot(antigravity, {}, source)).resolves.toMatchObject({
     turns: [old],
   });
-  expect(f.source.load).toHaveBeenCalledExactlyOnceWith("message-boundaries");
+  expect(f.source.load).toHaveBeenCalledExactlyOnceWith(
+    "message-boundaries",
+    antigravity,
+    undefined,
+  );
 
   f.source.load.mockImplementation(async () => {
     f.read.mockResolvedValue({ turns: [turn], cursor: null });
@@ -80,7 +86,7 @@ it("ACP 确认外部占用后保留已提交的历史与分页游标", async () 
     turns: [turn],
     turnsNextCursor: "older",
   });
-  expect(f.source.load).toHaveBeenCalledExactlyOnceWith(false);
+  expect(f.source.load).toHaveBeenCalledExactlyOnceWith(false, task, undefined);
   expect(f.read).toHaveBeenCalledOnce();
 });
 
@@ -121,7 +127,7 @@ it("外部占用期间保留待修复历史的已有页，解除占用后重新�
     writeAccess: "writable",
     turns: [recovered],
   });
-  expect(f.source.load.mock.calls).toEqual([[true], [true]]);
+  expect(f.source.load.mock.calls.map(([repair]) => repair)).toEqual([true, true]);
 });
 
 it("占用导致损坏的历史暂时无法回放时报告原始读取错误", async () => {

@@ -8,6 +8,55 @@ import { fixture, input } from "./provider.test-support.js";
 
 const engine = "acp-test";
 
+it("CodeFree 首发配置失败后，切回空会话仍能读取历史并使用原会话重试", async () => {
+  const initialize = vi.fn().mockRejectedValue(new Error("ACP 模型已下架"));
+  const f = await fixture("acp-codefree-o", undefined, initialize, {
+    persistConfiguration: true,
+  });
+  const task = await f.provider.startTask();
+  await expect(f.provider.startConfiguredTurn(task.id, input)).rejects.toThrow("ACP 模型已下架");
+  expect(f.tasks.get(task.id)).toMatchObject({ sessionId: "native", status: "idle" });
+
+  await expect(f.provider.readTask(task.id)).resolves.toMatchObject({ turns: [] });
+  f.loaded.mockResolvedValueOnce({});
+  const provider = await f.restart();
+  await expect(provider.readTask(task.id)).resolves.toMatchObject({ turns: [] });
+  expect(initialize).toHaveBeenCalledOnce();
+
+  initialize.mockResolvedValue([]);
+  await provider.startConfiguredTurn(task.id, input);
+  await expect.poll(() => provider.hasPendingTurn(task.id)).toBe(false);
+  expect(f.created).toHaveBeenCalledOnce();
+  expect(f.tasks.get(task.id)?.sessionId).toBe("native");
+  expect((await provider.readTask(task.id)).turns).toMatchObject([{ status: "completed" }]);
+});
+
+it("CodeFree 历史读取被取消后仍可归档和删除", async () => {
+  const f = await fixture("acp-codefree-o");
+  const task = await f.provider.startTask();
+  const row = f.tasks.get(task.id);
+  if (!row) throw new Error("测试任务缺失");
+  f.tasks.set(task.id, { ...row, sessionId: "native" });
+  const history = Promise.withResolvers<Record<string, never>>();
+  f.loaded.mockReturnValueOnce(history.promise);
+  const controller = new AbortController();
+  const read = f.provider.readTask(task.id, { signal: controller.signal });
+  const observed = expect(read).rejects.toThrow();
+  try {
+    await expect.poll(() => f.loaded.mock.calls.length).toBe(1);
+    const archive = f.provider.archiveTask(task.id);
+    controller.abort();
+    await observed;
+    await archive;
+    expect(f.tasks.get(task.id)?.archived).toBe(true);
+    await f.provider.deleteTask(task.id);
+    expect(f.tasks.has(task.id)).toBe(false);
+    expect(f.loaded).toHaveBeenCalledOnce();
+  } finally {
+    history.resolve({});
+  }
+}, 2_000);
+
 it.each([
   ["acp-codefree-o", "1.11.2", "1.12.0"],
   ["acp-antigravity-acp", "1.5.24", "1.5.25"],

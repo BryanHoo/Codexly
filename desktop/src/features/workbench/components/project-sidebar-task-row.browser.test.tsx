@@ -17,6 +17,10 @@ import {
   TaskStatusIndicator,
 } from "./project-sidebar-task-row.js";
 import { TaskInteractionContext } from "../task-interaction-context.js";
+import {
+  SplitTaskInteractionProvider,
+  useReportSplitTaskInteraction,
+} from "../split-task-interaction.js";
 import { toast } from "@codexly/ui/core/notifications";
 import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
 
@@ -86,6 +90,29 @@ describe("TaskActionMenu", () => {
     }
     await screen.rerender(view(JSON.stringify([task.projectId, "another-task"])));
     expect(document.querySelector('[role="menuitem"][aria-disabled="true"]')).toBeNull();
+  });
+  it.each(["归档", "永久删除"])("分屏历史读取失败后仍可%s", async (action) => {
+    await i18n.changeLanguage("zh-CN");
+    const onArchive = vi.fn();
+    const onDelete = vi.fn();
+    function UnavailablePane() {
+      useReportSplitTaskInteraction(task.projectId, task.id, "unavailable");
+      return null;
+    }
+    await using screen = await render(
+      <SplitTaskInteractionProvider>
+        <UnavailablePane />
+        <DropdownMenu defaultOpen>
+          <DropdownMenuTrigger>打开任务菜单</DropdownMenuTrigger>
+          <TaskActionMenu isPending={false} onArchive={onArchive} onDelete={onDelete}
+            onExport={vi.fn().mockResolvedValue(null)} onPin={vi.fn()} onRename={vi.fn()} task={task} />
+        </DropdownMenu>
+      </SplitTaskInteractionProvider>,
+    );
+    const item = screen.getByRole("menuitem", { name: action, exact: true });
+    await expect.element(item).not.toHaveAttribute("aria-disabled");
+    await item.click();
+    expect(action === "归档" ? onArchive : onDelete).toHaveBeenCalledOnce();
   });
   it("copies the native session ID of the selected task", async () => {
     await i18n.changeLanguage("zh-CN");

@@ -15,6 +15,13 @@ import {
   type CodefreeServer,
 } from "./codefree-server.js";
 import { codefreeFileChange, type CodefreeFileState } from "./codefree-file-changes.js";
+import {
+  abortCodefreeTurn,
+  codefreeEventLines,
+  missingCodefreeTerminal,
+  watchCodefreeTurnStatus,
+  type CodefreeTurnState,
+} from "./codefree-turn-status.js";
 
 interface NativePart {
   id: string;
@@ -211,21 +218,6 @@ interface NativeEvent {
     error?: { name: string; data?: { message?: string } };
   };
 }
-/** 直接消费 HTTP 字节流，按完整 UTF-8 行解码；取消时由异步迭代器释放读取锁。 */
-async function* eventLines(body: AsyncIterable<Uint8Array>) {
-  const decoder = new TextDecoder();
-  let pending = "";
-  for await (const chunk of body) {
-    const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
-    pending = lines.pop() ?? "";
-    for (const line of lines) yield line;
-  }
-}
-export interface CodefreeTurnState {
-  cancel: AbortController;
-  admitted: boolean;
-}
-
 /** 先建立事件订阅再提交 prompt。每轮仅处理所属会话的事件，空闲时关闭事件流。 */
 export async function runCodefreeTurn(
   server: CodefreeServer,
@@ -247,6 +239,21 @@ export async function runCodefreeTurn(
   const isCancelled = () => turn.cancel.signal.aborted;
   const path = "/session/" + encodeURIComponent(sessionId);
   const stream = new AbortController();
+  const interaction = AbortSignal.any([turn.cancel.signal, stream.signal]);
+  const recordActivity = watchCodefreeTurnStatus(server, cwd, sessionId, stream);
+  let stopping: Promise<void> | undefined;
+  const stop = () =>
+    (stopping ??= abortCodefreeTurn(server, cwd, path).then((confirmed) => {
+      if (isCancelled() && confirmed) stream.abort();
+    }));
+  const onCancel = () => {
+    void stop();
+  };
+  const admit = () => {
+    turn.admitted = true;
+    turn.cancel.signal.addEventListener("abort", onCancel, { once: true });
+    if (isCancelled()) onCancel();
+  };
   const notify = (update: acp.SessionUpdate) =>
     client.notify(acp.methods.client.session.update, { sessionId, update });
   const output = new CodefreeOutput(notify, cwd);
@@ -280,17 +287,18 @@ export async function runCodefreeTurn(
     if (slash?.[1] === "compact") {
       const compactionId = randomUUID();
       if (isCancelled()) return { stopReason: "cancelled" as const };
-      turn.admitted = true;
+      admit();
       if (compaction)
         await notify({ sessionUpdate: "compaction_update", compactionId, status: "in_progress" });
       try {
         if (
           !isCancelled() &&
-          !(await server.json<boolean>(path + "/summarize", cwd, {
-            providerID: model.slice(0, split),
-            modelID: model.slice(split + 1),
-            auto: false,
-          }))
+          !(await server.json<boolean>(
+            path + "/summarize",
+            cwd,
+            { providerID: model.slice(0, split), modelID: model.slice(split + 1), auto: false },
+            stream.signal,
+          ))
         )
           throw new Error("CodeFree O 未完成压缩");
         if (compaction)
@@ -332,7 +340,10 @@ export async function runCodefreeTurn(
           },
           stream.signal,
         )
-        .then((response) => response.body?.cancel())
+        .then(async (response) => {
+          await response.body?.cancel();
+          recordActivity();
+        })
         .catch((reason: unknown) => {
           stream.abort(reason);
         });
@@ -346,14 +357,14 @@ export async function runCodefreeTurn(
         parts,
       });
       await submitted.body?.cancel();
+      recordActivity();
     }
-    turn.admitted = true;
-    if (isCancelled()) await server.json(path + "/abort", cwd, {});
-    const lines = eventLines(response.body);
-    for await (const line of lines) {
+    admit();
+    for await (const line of codefreeEventLines(response.body)) {
       if (!line.startsWith("data:")) continue;
       const { type, properties: p } = JSON.parse(line.slice(5)) as NativeEvent;
       if (p.sessionID !== sessionId) continue;
+      recordActivity();
       if (notices && (type === "codefree.quota.warning" || type === "codefree.quota.exhausted")) {
         const id = p.notification?.eventId;
         if (id && quotaEvents.has(id)) continue;
@@ -423,14 +434,9 @@ export async function runCodefreeTurn(
           ...(p.text ? { summary: [{ type: "text", text: p.text }] } : {}),
         });
       if (type === "permission.asked") {
-        const reply = await codefreePermissionReply(
-          client,
-          sessionId,
-          p,
-          turn.cancel.signal,
-          approval,
-        );
-        await server.json("/permission/" + encodeURIComponent(p.id) + "/reply", cwd, { reply });
+        const reply = await codefreePermissionReply(client, sessionId, p, interaction, approval);
+        const replyPath = "/permission/" + encodeURIComponent(p.id) + "/reply";
+        await server.json(replyPath, cwd, { reply }, stream.signal);
       }
       if (type === "question.asked") {
         // 客户端未声明表单能力时，显式回绝当前问题，使原生工具能够结束等待。
@@ -442,9 +448,12 @@ export async function runCodefreeTurn(
             sessionId,
             p.id,
             p.questions,
-            turn.cancel.signal,
+            interaction,
           );
-        else await server.json("/question/" + encodeURIComponent(p.id) + "/reject", cwd, {});
+        else {
+          const rejectPath = "/question/" + encodeURIComponent(p.id) + "/reject";
+          await server.json(rejectPath, cwd, {}, stream.signal);
+        }
       }
       if (type === "session.error") {
         if (isCancelled()) return { stopReason: "cancelled" as const };
@@ -471,9 +480,9 @@ export async function runCodefreeTurn(
     }
     throw new Error("CodeFree O 事件流提前结束");
   } catch (error) {
-    if (turn.admitted && !server.signal.aborted)
-      await server.json(path + "/abort", cwd, {}).catch(() => undefined);
-    if (isCancelled()) return { stopReason: "cancelled" as const };
+    if (isCancelled() || stream.signal.reason === missingCodefreeTerminal)
+      return { stopReason: "cancelled" as const };
+    if (turn.admitted && !server.signal.aborted) await stop();
     if (error instanceof CodefreePromptError) {
       if (notices)
         await notify({ sessionUpdate: "notice", severity: "error", title: error.message }).catch(
@@ -485,5 +494,7 @@ export async function runCodefreeTurn(
     throw error;
   } finally {
     stream.abort();
+    turn.cancel.signal.removeEventListener("abort", onCancel);
+    await stopping;
   }
 }

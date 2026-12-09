@@ -57,6 +57,33 @@ describe("task store reconciliation", () => {
     expect(store.getState().getItem("message-running", "turn-running")).toBeUndefined();
   });
 
+  it("ends the stale CodeFree turn and retains output when a paginated snapshot confirms it is idle", () => {
+    const {
+      snapshot: { settings: _settings, ...snapshot },
+      checkpoint,
+    } = createResponse();
+    const initial = {
+      checkpoint,
+      snapshot: { ...snapshot, runtime: "acp" as const, engine: "acp-codefree-o" as const },
+    };
+    const store = createTaskStore({ projectId: "project-1", taskId: "task-1" }, initial);
+    store.getState().reconcile({
+      ...initial,
+      checkpoint: { ...initial.checkpoint, sequence: initial.checkpoint.sequence + 1 },
+      snapshot: {
+        ...initial.snapshot,
+        status: "idle",
+        turns: initial.snapshot.turns.slice(0, 1),
+        turnsNextCursor: "older",
+      },
+    });
+    expect(store.getState().turnsById["turn-running"]?.status).toBe("interrupted");
+    expect(store.getState().getItem("message-running", "turn-running")).toMatchObject({
+      text: "开始",
+    });
+    expect(store.getState().snapshotMetadata?.status).toBe("idle");
+  });
+
   it("invalidates reconstructed snapshots when reconcile removes an optimistic running turn", () => {
     const initialResponse = createResponse();
     const store = createTaskStore({ projectId: "project-1", taskId: "task-1" }, initialResponse);

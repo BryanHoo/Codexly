@@ -155,13 +155,13 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
   }
   async #load(
     task: LocalTask,
-    explicitConfig: boolean | AcpConfigValues = false,
+    config: boolean | AcpConfigValues = false,
     repairHistory: AcpRepair = false,
     signal?: AbortSignal,
   ) {
-    const connection = await loadAcpSession(task, explicitConfig === true, {
+    const connection = await loadAcpSession(task, config === true, {
       ...(signal === undefined ? {} : { signal }),
-      ...(typeof explicitConfig === "object" ? { modelOverrides: explicitConfig } : {}),
+      ...(typeof config === "object" ? { modelOverrides: config } : {}),
       sessions: this.#link.sessions,
       needsDefaults: this.#needsDefaults,
       replays: this.#replays,
@@ -199,7 +199,9 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
         history: this.history,
         store: this.store,
         onPreviewRestored: this.publishTaskTitle.bind(this, id),
-        load: (repairHistory, current = task) => this.#load(current, false, repairHistory),
+        // CodeFree 首发默认配置留到发送时处理，历史读取可以独立恢复原会话。
+        load: (repair, current, signal) =>
+          this.#load(current, current.provider === "acp-codefree-o", repair, signal),
         restore: (run) => this.#serial(id, async () => run(await this.#task(id))),
         emit: this.#emit,
         active: () => this.#active.get(id),

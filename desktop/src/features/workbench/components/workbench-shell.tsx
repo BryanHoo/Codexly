@@ -142,11 +142,7 @@ const WorkbenchTaskPane = memo(function WorkbenchTaskPane({
     paneOnly: true,
     paneActive: pane.active,
   });
-  useReportSplitTaskInteraction(
-    projectId,
-    taskId,
-    shell.runtime.writeAccess !== undefined && shell.runtime.writeAccess !== "writable",
-  );
+  useReportSplitTaskInteraction(projectId, taskId, shell.runtime.writeAccess);
   const context = useWorkbenchShellController(shell, scope);
   return (
     <WorkbenchShellLayout

@@ -35,7 +35,7 @@ export async function readAcpTaskSnapshot(
     history: AcpHistory;
     store?: LocalCatalogStore;
     onPreviewRestored?(title: string): void;
-    load(repairHistory?: AcpRepair, current?: LocalTask): Promise<unknown>;
+    load(repairHistory: AcpRepair, current: LocalTask, signal?: AbortSignal): Promise<unknown>;
     restore?(action: (current: LocalTask) => Promise<void>): Promise<void>;
     emit?: AgentProviderEventListener;
     active(): AcpEventProjection | undefined;
@@ -52,9 +52,18 @@ export async function readAcpTaskSnapshot(
   const checkSynchronously = input.checkWriteAccess === true;
   let writeAccess: AgentProviderTaskSnapshot["writeAccess"] =
     checkInBackground || checkSynchronously ? "writable" : undefined;
+  const loadSession = (repairHistory: AcpRepair, current: LocalTask) => {
+    // 后台恢复也持有任务锁，给 CodeFree 单独设时限，避免阻塞归档和删除。
+    let signal = input.signal;
+    if (current.provider === "acp-codefree-o") {
+      const timeout = AbortSignal.timeout(20_000);
+      signal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    }
+    return source.load(repairHistory, current, signal);
+  };
   const load = async (repairHistory: AcpRepair = false) => {
     try {
-      await source.load(repairHistory);
+      await loadSession(repairHistory, task);
       return true;
     } catch (error) {
       // 仅匹配当前会话的 ACP 占用错误，继续展示最后一次提交的本地历史。
@@ -169,7 +178,7 @@ export async function readAcpTaskSnapshot(
       .restore?.(async (current) => {
         input.signal?.throwIfAborted();
         try {
-          await source.load(false, current);
+          await loadSession(false, current);
         } catch (error) {
           publish(isExternalAcpWriter(current, error) ? "external" : "unavailable");
           return;

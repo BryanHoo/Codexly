@@ -58,7 +58,10 @@ it("保留 CodeFree O 单选、多选和自定义答案，并按原顺序回传"
     { id: "question_2", type: "select" },
     { id: "question_2_note", type: "string", required: false },
   ]);
-  expect(json).toHaveBeenCalledWith("/question/question/reply", "/work", {
-    answers: [["跳过关联"], ["源码", "测试", "文档"], ["稍后完成"]],
-  });
+  expect(json).toHaveBeenCalledWith(
+    "/question/question/reply",
+    "/work",
+    { answers: [["跳过关联"], ["源码", "测试", "文档"], ["稍后完成"]] },
+    expect.any(AbortSignal),
+  );
 });

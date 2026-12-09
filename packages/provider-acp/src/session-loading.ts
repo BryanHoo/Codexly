@@ -61,7 +61,7 @@ function isMissingCodexSession(error: unknown, sessionId: string): boolean {
 /** 会话加载不重试 prompt；恢复绑定与默认值使用独立私有日志，不改变旧任务或配置结构。 */
 export async function loadAcpSession(
   task: LocalTask,
-  explicitConfig: boolean,
+  deferDefaults: boolean,
   source: Loader,
 ): Promise<AcpConnection> {
   const connection = await source.agent();
@@ -101,7 +101,7 @@ export async function loadAcpSession(
     if (pending.phase === "pending") source.needsDefaults.add(task.id);
   }
   const initialize = async (sessionId: string) => {
-    if (!source.needsDefaults.has(task.id) || explicitConfig) return;
+    if (!source.needsDefaults.has(task.id) || deferDefaults) return;
     const record = await journal?.read(task);
     const initialized = await source.initialize?.(
       connection,
