@@ -24,7 +24,8 @@ import {
 import { AppReleaseNotesDialog } from "./app-release-notes-dialog.js";
 import { SettingsField, SettingsSelect, type SettingsSectionId } from "./global-settings-fields.js";
 
-const automaticModes = ["download", "notify", "off"] as const;
+const externalUpdateModes = ["notify", "off"] as const;
+const automaticModes = ["download", "restart", ...externalUpdateModes] as const;
 
 export function GlobalSettingsAbout({
   activeSection,
@@ -82,6 +83,7 @@ export function GlobalSettingsAbout({
   const version = appInfo?.latestVersion;
   const status = appInfo?.status;
   const canInstall = appInfo?.canInstallUpdate !== false;
+  const updateModes = canInstall ? automaticModes : externalUpdateModes;
   const showUpdateAction =
     version != null &&
     (status === "available" || status === "ready" || status === "download-failed" || isUpdating);
@@ -299,9 +301,9 @@ export function GlobalSettingsAbout({
             wide
             aria-label={t("about.automaticUpdate")}
             disabled={savingMode !== undefined}
-            value={canInstall || mode !== "download" ? mode : "notify"}
+            value={updateModes.find((value) => value === mode) ?? "notify"}
             onChange={(event) => {
-              const next = automaticModes.find((value) => value === event.currentTarget.value);
+              const next = updateModes.find((value) => value === event.currentTarget.value);
               if (next === undefined) return;
               setSavingMode(next);
               void nativeClient
@@ -315,13 +317,11 @@ export function GlobalSettingsAbout({
                 .finally(() => setSavingMode(undefined));
             }}
           >
-            {automaticModes
-              .filter((value) => canInstall || value !== "download")
-              .map((value) => (
-                <option key={value} value={value}>
-                  {t(`about.automaticModes.${value}`)}
-                </option>
-              ))}
+            {updateModes.map((value) => (
+              <option key={value} value={value}>
+                {t(`about.automaticModes.${value}`)}
+              </option>
+            ))}
           </SettingsSelect>
         </SettingsField>
       ) : null}

@@ -1,8 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@codexly/ui/core/toaster";
 import type { AppInfoResponse } from "@/protocol/index.js";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { page } from "vitest/browser";
 
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
@@ -20,6 +21,15 @@ const appInfo = {
   updateAvailable: false,
 } satisfies AppInfoResponse;
 
+function AboutProviders({ children }: Readonly<{ children: ReactNode }>) {
+  const [client] = useState(() => new QueryClient());
+  return (
+    <QueryClientProvider client={client}>
+      <I18nextProvider i18n={i18n}>{children}</I18nextProvider>
+    </QueryClientProvider>
+  );
+}
+
 describe("GlobalSettingsAbout", () => {
   it.each([480, 1440])("检查完成后在原检查按钮位置再次点击不会安装更新（宽度 %s）", async (width) => {
     await page.viewport(width, 900);
@@ -27,17 +37,18 @@ describe("GlobalSettingsAbout", () => {
     const onUpdate = vi.fn(async () => undefined);
     function Harness() {
       const [info, setInfo] = useState<AppInfoResponse>(appInfo);
-      return <I18nextProvider i18n={i18n}><GlobalSettingsAbout
+      return <AboutProviders><GlobalSettingsAbout
         activeSection="about" appInfo={info} error={null} isPending={false}
         onRetry={async () => { setInfo({ ...appInfo, latestVersion: "0.42.0", status: "available", updateAvailable: true }); }}
         onExportDiagnostics={vi.fn(async () => ({ status: "cancelled" as const }))}
         onUpdate={onUpdate}
-      /></I18nextProvider>;
+      /></AboutProviders>;
     }
     await using screen = await render(<Harness />);
     const check = screen.getByRole("button", { name: "检查更新" });
     const before = check.element().getBoundingClientRect();
-    const row = screen.getByText("软件更新", { exact: true }).element().parentElement!.parentElement!;
+    const row = check.element().closest(".settings-field-row");
+    if (row === null) throw new Error("检查更新按钮缺少设置行");
     // 用真实边界验证右对齐，避免仅检查类名而漏掉满宽容器内部仍然靠左的回归。
     expect(Math.abs(before.right - row.getBoundingClientRect().right)).toBeLessThan(1);
     await check.click();
@@ -55,7 +66,7 @@ describe("GlobalSettingsAbout", () => {
     await i18n.changeLanguage("zh-CN");
     const onRetry = vi.fn();
     await using screen = await render(
-      <I18nextProvider i18n={i18n}>
+      <AboutProviders>
         <Toaster />
         <GlobalSettingsAbout
           activeSection="about"
@@ -66,7 +77,7 @@ describe("GlobalSettingsAbout", () => {
           onExportDiagnostics={vi.fn(async () => ({ status: "cancelled" as const }))}
           onUpdate={vi.fn()}
         />
-      </I18nextProvider>,
+      </AboutProviders>,
     );
     await expect.element(screen.getByRole("region", { name: "通知" }).getByText(/无法连接到GitHub/u)).toBeVisible();
     await screen.getByRole("button", { name: "检查更新" }).click();
@@ -76,7 +87,7 @@ describe("GlobalSettingsAbout", () => {
   it("keeps release notes available and links to the project changelog", async () => {
     await i18n.changeLanguage("zh-CN");
     await using screen = await render(
-      <I18nextProvider i18n={i18n}>
+      <AboutProviders>
         <GlobalSettingsAbout
           activeSection="about"
           appInfo={appInfo}
@@ -86,7 +97,7 @@ describe("GlobalSettingsAbout", () => {
           onExportDiagnostics={vi.fn(async () => ({ status: "cancelled" as const }))}
           onUpdate={vi.fn()}
         />
-      </I18nextProvider>,
+      </AboutProviders>,
     );
 
     expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute(
@@ -121,7 +132,7 @@ describe("GlobalSettingsAbout", () => {
       },
     );
     await using screen = await render(
-      <I18nextProvider i18n={i18n}>
+      <AboutProviders>
         <GlobalSettingsAbout
           activeSection="about"
           appInfo={{
@@ -136,7 +147,7 @@ describe("GlobalSettingsAbout", () => {
           onExportDiagnostics={vi.fn(async () => ({ status: "cancelled" as const }))}
           onUpdate={onUpdate}
         />
-      </I18nextProvider>,
+      </AboutProviders>,
     );
 
     await screen.getByRole("button", { name: "更新到 0.2.0" }).click();
@@ -153,7 +164,7 @@ describe("GlobalSettingsAbout", () => {
       status: "saved" as const,
     }));
     await using screen = await render(
-      <I18nextProvider i18n={i18n}>
+      <AboutProviders>
         <GlobalSettingsAbout
           activeSection="about"
           appInfo={appInfo}
@@ -163,7 +174,7 @@ describe("GlobalSettingsAbout", () => {
           onRetry={vi.fn()}
           onUpdate={vi.fn()}
         />
-      </I18nextProvider>,
+      </AboutProviders>,
     );
 
     await screen.getByRole("button", { name: "导出诊断日志" }).click();
@@ -173,7 +184,7 @@ describe("GlobalSettingsAbout", () => {
   it("keeps diagnostic export available when version information fails", async () => {
     await i18n.changeLanguage("zh-CN");
     await using screen = await render(
-      <I18nextProvider i18n={i18n}>
+      <AboutProviders>
         <GlobalSettingsAbout
           activeSection="about"
           error={new Error("version unavailable")}
@@ -182,7 +193,7 @@ describe("GlobalSettingsAbout", () => {
           onRetry={vi.fn()}
           onUpdate={vi.fn()}
         />
-      </I18nextProvider>,
+      </AboutProviders>,
     );
 
     await expect.element(screen.getByRole("button", { name: "导出诊断日志" })).toBeVisible();

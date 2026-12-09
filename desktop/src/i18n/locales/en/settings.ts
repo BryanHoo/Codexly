@@ -14,7 +14,8 @@ export const settings = {
     backgroundDownloading: "Downloading {{version}}",
     lastCheck: "Last checked {{time}}",
     automaticModes: {
-      download: "Download and install on quit",
+      download: "Auto, install on quit",
+      restart: "Auto, install on restart",
       notify: "Check and notify",
       off: "Check manually",
     },

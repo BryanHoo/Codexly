@@ -32,12 +32,18 @@ const SETTINGS_FILE: &str = "app-update-settings.json";
 pub(crate) enum AutomaticUpdate {
     #[default]
     Download,
+    Restart,
     Notify,
     Off,
 }
 
 impl AutomaticUpdate {
+    fn downloads_automatically(self) -> bool {
+        matches!(self, Self::Download | Self::Restart)
+    }
+
     pub(super) fn installs_on_exit(self, code: i32, restart: bool) -> bool {
+        // 普通退出只安装退出模式的更新。点击「重启并安装」仍可让任一模式安装。
         code == 0 && (restart || self == Self::Download)
     }
 }
@@ -62,18 +68,37 @@ struct UpdateState {
 }
 
 fn can_install(app: &AppHandle) -> bool {
-    if cfg!(debug_assertions)
-        || app.config().bundle.create_updater_artifacts
-            == tauri::utils::config::Updater::Bool(false)
-    {
+    if cfg!(debug_assertions) || !app.config().plugins.0.contains_key("updater") {
         return false;
+    }
+
+    // 更新产物开关只控制打包。客户端用已配置的公钥校验下载的发行包。
+    #[cfg(target_os = "macos")]
+    {
+        tauri::utils::platform::current_exe().is_ok_and(|path| is_macos_app(&path))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::utils::{config::BundleType, platform::bundle_type};
+        // 便携 ZIP 没有安装器标记，避免更新时把便携应用换成安装版。
+        matches!(bundle_type(), Some(BundleType::Nsis | BundleType::Msi))
     }
     #[cfg(target_os = "linux")]
-    if app.env().appimage.is_none() {
+    {
         // Ubuntu 的 deb 安装由包管理器管理，应用内更新只处理 AppImage。
-        return false;
+        app.env().appimage.is_some()
     }
-    true
+}
+
+#[cfg(target_os = "macos")]
+fn is_macos_app(executable: &Path) -> bool {
+    // Tauri 替换整个 .app，必须确认程序位于该包的 Contents/MacOS 目录。
+    executable
+        .parent()
+        .filter(|parent| parent.ends_with("Contents/MacOS"))
+        .and_then(|parent| parent.ancestors().nth(2))
+        .and_then(Path::extension)
+        .is_some_and(|extension| extension == "app")
 }
 
 async fn read_mode(root: &Path) -> io::Result<AutomaticUpdate> {
@@ -195,7 +220,7 @@ pub(super) async fn check(app: &AppHandle, manual: bool) {
             }
             state.staged = None;
         }
-        let download = state.mode == AutomaticUpdate::Download && can_install(app);
+        let download = state.mode.downloads_automatically() && can_install(app);
         let version = info
             .latest_version
             .as_ref()
@@ -237,7 +262,7 @@ async fn stage(
             return Ok(());
         }
         if !manual
-            && (state.mode != AutomaticUpdate::Download
+            && (!state.mode.downloads_automatically()
                 || state
                     .info
                     .as_ref()
@@ -270,11 +295,11 @@ async fn stage(
     state.downloading = false;
     let result = result.map(|package| {
         // 下载结束时重新读取偏好，切换到手动或仅提醒后不接收后台下载结果。
-        if !state.exiting && (manual || state.mode == AutomaticUpdate::Download) {
+        if !state.exiting && (manual || state.mode.downloads_automatically()) {
             state.staged = Some(package);
         }
     });
-    state.download_failed = result.is_err() && !manual && state.mode == AutomaticUpdate::Download;
+    state.download_failed = result.is_err() && !manual && state.mode.downloads_automatically();
     changed(app);
     result
 }
@@ -312,7 +337,8 @@ pub(super) async fn set_mode(app: &AppHandle, mode: AutomaticUpdate) -> Result<(
         AppError::FilesystemRequestFailed
     })?;
     state.mode = mode;
-    if mode != AutomaticUpdate::Download && !state.restart {
+    // 切换安装时机时继续保留已验签的包，关掉自动下载时再释放它。
+    if !mode.downloads_automatically() && !state.restart {
         state.staged = None;
     }
     state.download_failed = false;
@@ -364,6 +390,29 @@ pub(super) async fn install_on_exit(app: &AppHandle, code: i32) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn app_update_accepts_local_app_bundles_and_excludes_loose_binaries() {
+        assert!(is_macos_app(Path::new(
+            "/build/bundle/macos/Codexly.app/Contents/MacOS/codexly"
+        )));
+        assert!(!is_macos_app(Path::new("/build/release/codexly")));
+        assert!(!is_macos_app(Path::new("/build/Contents/MacOS/codexly")));
+    }
+
+    #[tokio::test]
+    async fn app_update_restart_preference_loads_and_requires_an_explicit_restart() {
+        let root = tempfile::tempdir().unwrap();
+        tokio::fs::write(root.path().join(SETTINGS_FILE), br#""restart""#)
+            .await
+            .unwrap();
+        let mode = read_mode(root.path()).await.unwrap();
+        assert!(mode.downloads_automatically());
+        assert!(!mode.installs_on_exit(0, false));
+        assert!(mode.installs_on_exit(0, true));
+        assert!(!mode.installs_on_exit(1, true));
+    }
+
     #[tokio::test]
     async fn app_update_modes_round_trip_and_migrate_missing_settings() {
         let root = tempfile::tempdir().unwrap();
@@ -375,6 +424,7 @@ mod tests {
             AutomaticUpdate::Notify,
             AutomaticUpdate::Off,
             AutomaticUpdate::Download,
+            AutomaticUpdate::Restart,
         ] {
             write_mode(root.path(), mode).await.unwrap();
             assert_eq!(read_mode(root.path()).await.unwrap(), mode);

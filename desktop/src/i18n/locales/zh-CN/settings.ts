@@ -13,7 +13,12 @@ export const settings = {
     downloadFailed: "自动下载失败",
     backgroundDownloading: "正在下载 {{version}}",
     lastCheck: "上次检查 {{time}}",
-    automaticModes: { download: "自动下载，退出时安装", notify: "仅检查并提醒", off: "手动检查" },
+    automaticModes: {
+      download: "自动下载，退出时安装",
+      restart: "自动下载，重启时安装",
+      notify: "仅检查并提醒",
+      off: "手动检查",
+    },
     description: "版本、软件更新和联系方式。",
     productDescription: "通过 ACP 使用智能体的工作台。",
     contact: "联系我们",

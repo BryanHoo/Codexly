@@ -59,16 +59,34 @@ it("saves the automatic update choice", async () => {
   await using view = await render(aboutView({ ...info, status: "available" }));
   const mode = view.getByRole("combobox", { name: "自动更新" });
   await expect.element(mode).toHaveValue("download");
-  await mode.selectOptions("off");
+  expect(mode.element().getBoundingClientRect().width).toBeLessThanOrEqual(176);
+  await expect
+    .element(view.getByRole("option", { name: "自动下载，重启时安装" }))
+    .toBeInTheDocument();
+  await mode.selectOptions("restart");
   await expect.element(mode).toBeEnabled();
-  await expect.element(mode).toHaveValue("off");
-  expect(native.setAutomaticAppUpdate).toHaveBeenCalledExactlyOnceWith("off");
+  await expect.element(mode).toHaveValue("restart");
+  expect(native.setAutomaticAppUpdate).toHaveBeenCalledExactlyOnceWith("restart");
 });
 
 it("installs the staged version using the restart action", async () => {
   const onUpdate = vi.fn().mockResolvedValue(undefined);
-  await using view = await render(aboutView(info, onUpdate));
+  await using view = await render(aboutView({ ...info, automaticUpdate: "restart" }, onUpdate));
   await expect.element(view.getByText("已下载 0.62.0，等待安装")).toBeVisible();
   await view.getByRole("button", { name: "重启并安装" }).click();
   expect(onUpdate).toHaveBeenCalledExactlyOnceWith("0.62.0", expect.any(Function));
+});
+
+it("offers only check preferences for builds that use an external installer", async () => {
+  await using view = await render(
+    aboutView({
+      ...info,
+      automaticUpdate: "restart",
+      canInstallUpdate: false,
+      status: "available",
+    }),
+  );
+  await expect.element(view.getByRole("combobox", { name: "自动更新" })).toHaveValue("notify");
+  await expect.element(view.getByRole("option", { name: /自动下载/ })).not.toBeInTheDocument();
+  await expect.element(view.getByRole("button", { name: "下载安装包" })).toBeVisible();
 });
