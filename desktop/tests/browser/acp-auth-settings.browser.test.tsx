@@ -81,9 +81,10 @@ async function fixture(
       };
       return page();
     }),
-    disableAcpProvider: vi.fn(async () => {
+    logoutAcpAgent: vi.fn(async () => {
       connection = undefined;
-      return page();
+      account = { kind: "none", label: "Not signed in" };
+      return {};
     }),
     authenticateAcpAgent: vi.fn(
       async (
@@ -158,8 +159,8 @@ async function fixture(
             .spyOn(nativeClient, "configureAcpProvider")
             .mockImplementation(client.configureAcpProvider),
           vi
-            .spyOn(nativeClient, "disableAcpProvider")
-            .mockImplementation(client.disableAcpProvider),
+            .spyOn(nativeClient, "logoutAcpAgent")
+            .mockImplementation(client.logoutAcpAgent),
           vi
             .spyOn(nativeClient, "authenticateAcpAgent")
             .mockImplementation(client.authenticateAcpAgent),
@@ -227,7 +228,7 @@ for (const platform of ["web", "desktop"] as const) {
     }
   });
   it(`${platform}：在发起登录的设置界面提交认证问卷`, async () => {
-    const f = await fixture(platform);
+    const f = await fixture(platform, "zh-CN", "disconnected");
     const finish = Promise.withResolvers<Record<string, never>>();
     f.client.authenticateAcpAgent.mockReturnValueOnce(finish.promise);
     f.client.acpAuthElicitation.mockImplementation(async (_engine, input) => {
@@ -265,10 +266,12 @@ for (const platform of ["web", "desktop"] as const) {
   });
 it(`${platform}：点击设置遮罩时先收起 API 协议下拉，保留连接草稿`, async () => {
   await page.viewport(1280, 900);
-  const f = await fixture(platform);
+  const f = await fixture(platform, "zh-CN", "disconnected");
   try {
     const dialog = f.screen.getByRole("dialog", { name: "全局设置", exact: true });
     const url = dialog.getByRole("textbox", { name: "API 地址", exact: true });
+    await dialog.getByRole("combobox", { name: "连接方式", exact: true }).click();
+    await page.getByRole("option", { name: "自定义 API", exact: true }).click();
     await url.fill("https://draft.example/v1");
     const protocol = dialog.getByRole("combobox", { name: "API 协议", exact: true });
     await protocol.click();
@@ -316,6 +319,10 @@ for (const platform of ["web", "desktop"] as const) {
       await expect
         .element(f.screen.getByRole("status", { name: "连接状态", exact: true }))
         .toHaveTextContent(/^已连接$/u);
+      await expect.element(f.screen.getByRole("button", { name: "退出", exact: true })).toBeEnabled();
+      await expect
+        .element(f.screen.getByRole("button", { name: "保存连接", exact: true }))
+        .not.toBeInTheDocument();
       await expect
         .element(f.screen.getByRole("combobox", { name: "推理强度", exact: true }))
         .toHaveTextContent("高");
@@ -323,7 +330,7 @@ for (const platform of ["web", "desktop"] as const) {
       await f.close();
     }
   });
-  it(`${platform}：自动填充全局自定义 API，完整填写保存且不回显密钥`, async () => {
+  it(`${platform}：已连接时显示自定义 API 配置和退出入口`, async () => {
     const f = await fixture(platform);
     try {
       const url = f.screen.getByRole("textbox", { name: "API 地址", exact: true });
@@ -347,32 +354,20 @@ for (const platform of ["web", "desktop"] as const) {
         .element(f.screen.getByRole("combobox", { name: "连接方式", exact: true }))
         .toHaveTextContent("自定义 API");
       await expect.element(f.screen.getByLabelText("API Key", { exact: true })).toHaveValue("");
-      await url.fill("https://replacement.example/v1");
-      await f.screen.getByLabelText("API Key", { exact: true }).fill("private-form-key");
-      expect(f.client.configureAcpProvider).not.toHaveBeenCalled();
-      await f.screen.getByRole("button", { name: "保存连接", exact: true }).click();
-      await expect.poll(() => f.client.configureAcpProvider.mock.calls.length).toBe(1);
-      expect(f.client.configureAcpProvider.mock.calls[0]?.[1]).toEqual({
-        providerId: "openai",
-        apiType: "openai",
-        baseUrl: "https://replacement.example/v1",
-        headers: { Authorization: "Bearer private-form-key" },
-      });
-      await expect.element(f.screen.getByText("配置来源", { exact: true })).not.toBeInTheDocument();
-      await expect.element(f.screen.getByText("应用内配置", { exact: true })).not.toBeInTheDocument();
-      expect(JSON.stringify(f.query.getQueriesData({}))).not.toContain("private-form-key");
-      await expect.element(f.screen.getByLabelText("API Key", { exact: true })).toHaveValue("");
-      await url.fill("https://keep-key.example/v1");
-      await f.screen.getByRole("button", { name: "保存连接", exact: true }).click();
-      await expect.poll(() => f.client.configureAcpProvider.mock.calls.length).toBe(2);
-      expect(f.client.configureAcpProvider.mock.calls[1]?.[1]).not.toHaveProperty("headers");
+      await expect.element(url).toBeDisabled();
+      await expect.element(f.screen.getByRole("button", { name: "退出", exact: true })).toBeEnabled();
+      await expect
+        .element(f.screen.getByRole("button", { name: "保存连接", exact: true }))
+        .not.toBeInTheDocument();
     } finally {
       await f.close();
     }
   });
   it(`${platform}：连接表单失焦与切换分类不会自动保存`, async () => {
-    const f = await fixture(platform);
+    const f = await fixture(platform, "zh-CN", "disconnected");
     try {
+      await f.screen.getByRole("combobox", { name: "连接方式", exact: true }).click();
+      await page.getByRole("option", { name: "自定义 API", exact: true }).click();
       await f.screen
         .getByRole("textbox", { name: "API 地址", exact: true })
         .fill("https://unsaved.example/v1");
@@ -382,14 +377,14 @@ for (const platform of ["web", "desktop"] as const) {
       await f.screen.getByRole("button", { name: "ACP", exact: true }).click();
       await expect
         .element(f.screen.getByRole("textbox", { name: "API 地址", exact: true }))
-        .toHaveValue("https://global-custom.example/v1");
+        .not.toBeInTheDocument();
       expect(f.client.configureAcpProvider).not.toHaveBeenCalled();
     } finally {
       await f.close();
     }
   });
   it(`${platform}：API Key 选择不会立即登录，提交完整凭据后才调用认证`, async () => {
-    const f = await fixture(platform);
+    const f = await fixture(platform, "zh-CN", "disconnected");
     try {
       await f.screen.getByRole("combobox", { name: "连接方式", exact: true }).click();
       await page.getByRole("option", { name: "账号登录", exact: true }).click();
@@ -405,7 +400,7 @@ for (const platform of ["web", "desktop"] as const) {
         credentials: { apiKey: "native-form-key" },
       });
       await expect
-        .element(f.screen.getByRole("button", { name: "保存 API Key", exact: true }))
+        .element(f.screen.getByRole("button", { name: "退出", exact: true }))
         .toBeEnabled();
     } finally {
       await f.close();
@@ -432,12 +427,19 @@ for (const platform of ["web", "desktop"] as const) {
       await expect
         .element(f.screen.getByRole("combobox", { name: "推理强度", exact: true }))
         .toHaveTextContent("高");
+      const signOut = f.screen.getByRole("button", { name: "退出", exact: true });
+      await expect.element(signOut).toBeEnabled();
+      await userEvent.keyboard("{Escape}");
+      await signOut.click();
+      await expect.poll(() => f.client.logoutAcpAgent.mock.calls.length).toBe(1);
+      await expect.element(status).toHaveTextContent("未登录");
+      expect(f.client.authenticateAcpAgent).toHaveBeenCalledTimes(2);
     } finally {
       await f.close();
     }
   });
-  it(`${platform}：取消未完成的浏览器登录不解除现有配置，迟到响应也不提交`, async () => {
-    const f = await fixture(platform, "zh-CN", "application");
+  it(`${platform}：取消未完成的浏览器登录，迟到响应也不提交`, async () => {
+    const f = await fixture(platform, "zh-CN", "disconnected");
     let complete!: (value: Record<string, never>) => void;
     try {
       f.client.authenticateAcpAgent.mockImplementationOnce(
@@ -446,8 +448,8 @@ for (const platform of ["web", "desktop"] as const) {
             complete = resolve;
           }),
       );
-      await f.screen.getByRole("combobox", { name: "连接方式", exact: true }).click();
-      await page.getByRole("option", { name: "账号登录", exact: true }).click();
+      await f.screen.getByRole("combobox", { name: "登录方式", exact: true }).click();
+      await page.getByRole("option", { name: "ChatGPT", exact: true }).click();
       await f.screen.getByRole("button", { name: "在浏览器中登录", exact: true }).click();
       await expect.poll(() => f.client.authenticateAcpAgent.mock.calls.length).toBe(1);
       const signal = f.client.authenticateAcpAgent.mock.calls[0]?.[2]?.signal;
@@ -457,12 +459,45 @@ for (const platform of ["web", "desktop"] as const) {
       await f.screen.getByRole("button", { name: "常规", exact: true }).click();
       await f.screen.getByRole("button", { name: "ACP", exact: true }).click();
       await expect
-        .element(f.screen.getByRole("textbox", { name: "API 地址", exact: true }))
-        .toHaveValue("https://global-custom.example/v1");
-      expect(f.client.disableAcpProvider).not.toHaveBeenCalled();
+        .element(f.screen.getByRole("status", { name: "连接状态", exact: true }))
+        .toHaveTextContent("未登录");
+      expect(f.client.logoutAcpAgent).not.toHaveBeenCalled();
       expect(f.client.configureAcpProvider).not.toHaveBeenCalled();
     } finally {
       complete?.({});
+      await f.close();
+    }
+  });
+  it(`${platform}：退出失败保留连接，完成清理后恢复登录和保存`, async () => {
+    const f = await fixture(platform, "zh-CN", "application");
+    const finish = Promise.withResolvers<void>();
+    const logout = f.client.logoutAcpAgent.getMockImplementation()!;
+    f.client.logoutAcpAgent.mockRejectedValueOnce(new Error("offline"));
+    f.client.logoutAcpAgent.mockImplementationOnce(async () => {
+      await finish.promise;
+      return logout();
+    });
+    try {
+      const signOut = f.screen.getByRole("button", { name: "退出", exact: true });
+      const signIn = f.screen.getByRole("button", { name: "在浏览器中登录", exact: true });
+      const status = f.screen.getByRole("status", { name: "连接状态", exact: true });
+      await signOut.click();
+      await expect.element(page.getByRole("region", { name: "通知" }).getByText(/退出尚未确认/u)).toBeVisible();
+      await expect.element(status).toHaveTextContent("已连接");
+      await signOut.click();
+      await expect.element(signOut).toBeDisabled();
+      await expect.element(signIn).not.toBeInTheDocument();
+      finish.resolve();
+      await expect.element(status).toHaveTextContent("未登录");
+      await expect.element(signOut).not.toBeInTheDocument();
+      await f.screen.getByRole("combobox", { name: "登录方式", exact: true }).click();
+      await page.getByRole("option", { name: "ChatGPT", exact: true }).click();
+      await expect.element(signIn).toBeEnabled();
+      await f.screen.getByRole("combobox", { name: "连接方式", exact: true }).click();
+      await page.getByRole("option", { name: "自定义 API", exact: true }).click();
+      await expect.element(f.screen.getByRole("button", { name: "保存连接", exact: true })).toBeEnabled();
+    } finally {
+      finish.resolve();
       await f.close();
     }
   });

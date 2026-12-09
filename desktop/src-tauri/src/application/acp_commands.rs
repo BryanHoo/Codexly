@@ -38,6 +38,7 @@ fn settings_params(engine: &str, method: &str, params: Value) -> Result<Value, A
                 | "agents.remove"
                 | "agents.configure"
                 | "agent.authenticate"
+                | "agent.logout"
                 | "agent.authElicitation"
                 | "settings.preview"
                 | "settings.cache.read"
@@ -287,6 +288,10 @@ mod tests {
             .is_ok()
         );
         assert!(settings_params("unknown", "settings.read", json!({})).is_err());
+        assert_eq!(
+            settings_params("codex", "agent.logout", json!({})).unwrap(),
+            json!({"engine":"codex"})
+        );
         assert!(
             settings_params(
                 "codex",

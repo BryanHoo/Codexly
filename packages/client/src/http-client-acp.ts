@@ -231,6 +231,15 @@ export class AcpHttpClient extends AsyncQuestionHttpClient {
       "PATCH",
     );
   }
+  logoutAcpAgent(engine: AgentEngine, options: MutationOptions = {}) {
+    return this.mutation(
+      `/v1/acp/agents/${engine}/logout`,
+      {},
+      AcpAuthenticateResponseSchema,
+      options,
+      "POST",
+    );
+  }
   authenticateAcpAgent(
     engine: AgentEngine,
     methodId: string,

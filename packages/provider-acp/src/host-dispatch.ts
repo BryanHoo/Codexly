@@ -2,7 +2,6 @@ import { SaveAgentInstructionsSchema } from "@codexly/protocol/application-prefe
 import { withAcpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import type { AcpQueue } from "./queue.js";
 import type { AcpTaskSubscriptions } from "./task-subscriptions.js";
-import type { AgentTaskScope } from "@codexly/core";
 import { TaskAttachmentNotFoundError } from "@codexly/core/task-attachments";
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
@@ -33,6 +32,7 @@ import {
   readTaskWithCheckpoint,
   generateApplicationText,
   AgentTurnNotSubmittedError,
+  type AgentTaskScope,
   type AgentProvider,
   type AgentProviderTaskSnapshot,
 } from "@codexly/core";
@@ -41,7 +41,6 @@ import type { AcpRuntime } from "./runtime.js";
 import { CODEFREE_ENGINE } from "./codefree-authorization.js";
 import { dispatchSettingsCache } from "./startup-config-runtime.js";
 export const ACP_HOST_RESPONSE_SENT = Symbol("acpHostResponseSent");
-
 const Scope = Type.Object(
   {
     id: Type.String({ minLength: 1 }),
@@ -55,7 +54,6 @@ const ApplicationGeneration = Type.Object(
   { preferences: ApplicationPreferencesSchema, request: ApplicationGenerationRequestSchema },
   { additionalProperties: false },
 );
-
 const Input = Type.Object(
   {
     text: Type.String(),
@@ -170,11 +168,13 @@ export async function dispatchAcpHost(
           throw new Error("Invalid authentication elicitation");
         return service.authElicitation(input);
       }
+      case "agent.logout":
       case "settings.snapshot.read":
       case "settings.snapshot.refresh":
       case "settings.cache.read":
       case "settings.cache.refresh": {
         if (Object.keys(params).length !== 1) throw new Error("Invalid ACP cache parameters");
+        if (method === "agent.logout") return service.logout();
         return dispatchSettingsCache(runtime.agents.startupConfig, method, engine, signal);
       }
       case "settings.preview": {

@@ -21,8 +21,10 @@ import {
   probeAntigravityAuth,
   projectAcpAgentProfile,
   projectAcpConnectionSettings,
+  logoutAcpConnection,
+  resolveAcpAuthElicitation,
 } from "./agent-auth-profile.js";
-import type { AcpAgentSettingsService, AgentTaskScope } from "@codexly/core";
+import type { AcpAgentSettingsService, AgentTaskScope, LocalCatalogStore } from "@codexly/core";
 import {
   closeAcpAgentHandle,
   type AcpAgentHandle,
@@ -41,8 +43,6 @@ import {
 } from "./default-config.js";
 import { AcpProviderRouting } from "./provider-routing.js";
 import { importAcpCatalog } from "./catalog-import.js";
-import type { LocalCatalogStore } from "@codexly/core";
-import { PendingRequestResolutionError } from "@codexly/core";
 import { AcpElicitations } from "./elicitation.js";
 import {
   authorizeCodefree,
@@ -164,6 +164,18 @@ export class AcpAgentService implements AcpAgentSettingsService {
   inspect(): Promise<AcpAgentProfile> {
     return this.#run(() => this.#inspect());
   }
+  logout(): Promise<Record<string, never>> {
+    return this.#run(async () => {
+      const profile = await this.#inspect();
+      try {
+        await logoutAcpConnection(profile, this.#handle?.connection, this.store);
+        return {};
+      } finally {
+        await this.#closeHandle();
+        await this.invalidateSettingsSnapshot?.();
+      }
+    });
+  }
 
   async #inspect(
     signal?: AbortSignal,
@@ -202,7 +214,11 @@ export class AcpAgentService implements AcpAgentSettingsService {
     this.#verifiedCredential =
       credential === this.#verifiedCredential ? credential : await this.codefreeRevision?.();
     const saved = await this.store.inspect(this.engine);
-    const connectionSettings = await projectAcpConnectionSettings(saved, () => this.readNative());
+    const connectionSettings = await projectAcpConnectionSettings(
+      saved,
+      this.readNative,
+      authStatus,
+    );
     return projectAcpAgentProfile(
       this.engine,
       connection.initialization,
@@ -330,23 +346,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
     // 查询与答复须绕过设置串行队列，认证正在队列头等待用户交互。
     const elicitations =
       this.#auth?.attemptId === input.attemptId ? this.#auth.elicitations : undefined;
-    if ("requestId" in input) {
-      const request = elicitations
-        ?.list(this.engine)
-        .find(({ requestId }) => requestId === input.requestId);
-      if (!request || !elicitations)
-        throw new PendingRequestResolutionError("not_found", "ACP 认证问卷已结束");
-      elicitations.resolve({
-        projectId: request.projectId,
-        taskId: request.taskId,
-        turnId: request.turnId,
-        itemId: request.itemId,
-        type: request.type,
-        requestId: request.requestId,
-        resolution: input.resolution,
-      });
-    }
-    return elicitations?.listWithExternalStatus(this.engine) ?? [];
+    return resolveAcpAuthElicitation(this.engine, input, elicitations);
   }
   async previewConfig(
     cwd: string,

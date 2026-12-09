@@ -6,6 +6,7 @@ import type { AgentEngine } from "@codexly/protocol";
 
 export interface NativeConnection {
   baseUrl?: string;
+  requiresAccount?: true;
   apiType: string;
   headers: Record<string, string>;
 }
@@ -77,6 +78,7 @@ export async function readNativeConnection(
       if (!baseUrl && !key) return;
       return {
         ...(baseUrl ? { baseUrl } : {}),
+        ...(provider["requires_openai_auth"] === true && !key ? { requiresAccount: true } : {}),
         apiType: "openai",
         headers: key ? { Authorization: `Bearer ${key}` } : {},
       };

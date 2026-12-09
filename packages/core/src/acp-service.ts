@@ -100,6 +100,7 @@ export interface AcpAgentSettingsService {
     scope?: AgentTaskScope,
   ): Promise<AcpConfigPreview>;
   inspect(): Promise<AcpAgentProfile>;
+  logout?(): Promise<Record<string, never>>;
   authenticate(
     methodId: string,
     signal?: AbortSignal,

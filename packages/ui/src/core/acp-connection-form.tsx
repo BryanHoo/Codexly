@@ -58,13 +58,17 @@ export function AcpConnectionForm({
   profile,
   providers,
   language,
+  connected,
   submit,
+  logout,
   refresh,
 }: Readonly<{
   profile: AcpAgentProfile;
   providers: readonly AcpProviderPage["providers"][number][];
   language: "zh-CN" | "en";
+  connected: boolean;
   submit: (draft: AcpConnectionDraft, signal: AbortSignal) => Promise<void>;
+  logout: () => Promise<void>;
   refresh: () => Promise<unknown>;
 }>) {
   const chinese = language === "zh-CN";
@@ -72,10 +76,20 @@ export function AcpConnectionForm({
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [failure, setFailure] = useState("");
-  const active = useRef<{ controller?: AbortController; pending?: Promise<boolean> }>({});
+  const active = useRef<{
+    controller?: AbortController;
+    pending?: Promise<boolean>;
+    logout?: boolean;
+  }>({});
   const form = useRef<HTMLFormElement>(null);
   const labels = {
-    saving: chinese ? "正在保存连接…" : "Saving connection…",
+    saving: connected
+      ? chinese
+        ? "正在退出…"
+        : "Signing out…"
+      : chinese
+        ? "正在保存连接…"
+        : "Saving connection…",
     saved: chinese ? "连接已保存" : "Connection saved",
     saveError: chinese ? "请先保存或取消连接修改" : "Save or cancel connection changes first",
     retry: chinese ? "重试" : "Retry",
@@ -90,29 +104,39 @@ export function AcpConnectionForm({
     setStatus("idle");
     setFailure("");
   };
-  const run = () => {
-    if (active.current.pending || !form.current?.reportValidity()) return;
+  const run = (leaving = connected) => {
+    if (
+      active.current.pending ||
+      leaving !== connected ||
+      (!leaving && !form.current?.reportValidity())
+    )
+      return;
     const controller = new AbortController();
     active.current.controller = controller;
+    active.current.logout = leaving;
     const input = { ...draft };
     setStatus("saving");
     setFailure("");
-    active.current.pending = submit(input, controller.signal)
+    active.current.pending = (leaving ? logout() : submit(input, controller.signal))
       .then(
         () => {
           if (controller.signal.aborted) return false;
           setDraft((current) => ({ ...current, apiKey: "" }));
           setDirty(false);
-          setStatus("saved");
+          setStatus(leaving ? "idle" : "saved");
           return true;
         },
         () => {
           if (!controller.signal.aborted) {
             setStatus("error");
             setFailure(
-              chinese
-                ? "连接未保存，请检查地址、凭据和网络后重试。"
-                : "Connection was not saved. Check the address, credentials and network.",
+              leaving
+                ? chinese
+                  ? "退出尚未确认。请重试，或在 Agent 的本机设置中清理连接后重新检测。"
+                  : "Sign-out could not be confirmed. Retry, or clear the connection in the agent's local settings and detect again."
+                : chinese
+                  ? "连接未保存，请检查地址、凭据和网络后重试。"
+                  : "Connection was not saved. Check the address, credentials and network.",
             );
           }
           return false;
@@ -121,6 +145,7 @@ export function AcpConnectionForm({
       .finally(() => {
         delete active.current.controller;
         delete active.current.pending;
+        delete active.current.logout;
       });
   };
   const provider = providers.find((item) => item.providerId === draft.providerId);
@@ -138,16 +163,18 @@ export function AcpConnectionForm({
       ref={form}
       onSubmit={(event) => {
         event.preventDefault();
-        run();
+        run(false);
       }}
       className="min-w-0"
     >
       <SettingsSaveStatus
         status={status}
         labels={{ ...labels, saveError: failure || labels.saveError }}
-        onRetry={run}
+        onRetry={() => {
+          run();
+        }}
         beforeLeave={async () => {
-          if (draft.mode === "native" && active.current.controller) {
+          if (!active.current.logout && draft.mode === "native" && active.current.controller) {
             active.current.controller.abort();
             await active.current.pending;
             return true;
@@ -155,12 +182,12 @@ export function AcpConnectionForm({
           return active.current.pending ?? true;
         }}
       />
-      <fieldset disabled={busy} className="min-w-0 divide-y divide-separator">
+      <fieldset disabled={busy || connected} className="min-w-0 divide-y divide-separator">
         <label className={field}>
           <span className="text-body-small font-medium">{chinese ? "连接方式" : "Connection"}</span>
           <SettingsDropdown
             label={chinese ? "连接方式" : "Connection"}
-            disabled={busy}
+            disabled={busy || connected}
             value={draft.mode}
             onValueChange={(value) => {
               if (value === "custom" || value === "native") change({ mode: value });
@@ -184,7 +211,7 @@ export function AcpConnectionForm({
                 </span>
                 <SettingsDropdown
                   label={chinese ? "供应商" : "Provider"}
-                  disabled={busy}
+                  disabled={busy || connected}
                   value={draft.providerId}
                   onValueChange={(value) => {
                     const selected = providers.find((item) => item.providerId === value);
@@ -208,7 +235,7 @@ export function AcpConnectionForm({
               </span>
               <SettingsDropdown
                 label={chinese ? "API 协议" : "API protocol"}
-                disabled={busy}
+                disabled={busy || connected}
                 value={draft.apiType}
                 onValueChange={(value) => {
                   change({ apiType: value, apiKey: "" });
@@ -268,7 +295,7 @@ export function AcpConnectionForm({
                 </span>
                 <SettingsDropdown
                   label={chinese ? "登录方式" : "Sign-in method"}
-                  disabled={busy}
+                  disabled={busy || connected}
                   value={draft.methodId}
                   onValueChange={(value) => {
                     change({ methodId: value, apiKey: "" });
@@ -280,7 +307,7 @@ export function AcpConnectionForm({
                 />
               </label>
             ) : null}
-            {apiKeyMethod ? (
+            {connected ? null : apiKeyMethod ? (
               <label className={field}>
                 <span className="text-body-small font-medium">API Key</span>
                 <Input
@@ -311,7 +338,7 @@ export function AcpConnectionForm({
         )}
       </fieldset>
       <SettingsActions className="border-t border-separator py-3">
-        {busy && draft.mode === "native" ? (
+        {busy && !active.current.logout && draft.mode === "native" ? (
           <Button
             type="button"
             variant="outline"
@@ -323,7 +350,7 @@ export function AcpConnectionForm({
             {chinese ? "取消" : "Cancel"}
           </Button>
         ) : null}
-        {!busy && dirty ? (
+        {!busy && !connected && dirty ? (
           <Button
             type="button"
             variant="ghost"
@@ -337,43 +364,71 @@ export function AcpConnectionForm({
             {chinese ? "取消修改" : "Cancel changes"}
           </Button>
         ) : null}
-        {failure ? (
-          <Button type="button" variant="outline" disabled={busy} onClick={run}>
+        {failure && !connected ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              run();
+            }}
+          >
             {labels.retry}
           </Button>
         ) : null}
-        {!busy && !dirty ? (
+        {!busy && (connected || !dirty) ? (
           <Button
             type="button"
             variant="ghost"
             onClick={() => {
+              setFailure("");
+              setStatus("idle");
               void refresh();
             }}
           >
             {chinese ? "重新检测" : "Detect again"}
           </Button>
         ) : null}
-        <Button type="submit" disabled={busy || (draft.mode === "custom" && !provider)}>
-          {busy
-            ? chinese
-              ? "正在处理…"
-              : "Working…"
-            : draft.mode === "custom"
+        {connected || (busy && active.current.logout) ? (
+          <Button
+            key="logout"
+            type="button"
+            disabled={busy}
+            onClick={(event) => {
+              // 退出完成时表单可在同一次点击内恢复提交按钮，拦住本次点击的默认提交。
+              event.preventDefault();
+              run(true);
+            }}
+          >
+            {chinese ? "退出" : "Sign out"}
+          </Button>
+        ) : (
+          <Button
+            key="connect"
+            type="submit"
+            disabled={busy || (draft.mode === "custom" && !provider)}
+          >
+            {busy
               ? chinese
-                ? "保存连接"
-                : "Save connection"
-              : apiKeyMethod
+                ? "正在处理…"
+                : "Working…"
+              : draft.mode === "custom"
                 ? chinese
-                  ? "保存 API Key"
-                  : "Save API key"
-                : methods.length
+                  ? "保存连接"
+                  : "Save connection"
+                : apiKeyMethod
                   ? chinese
-                    ? "在浏览器中登录"
-                    : "Sign in with browser"
-                  : chinese
-                    ? "使用本机配置"
-                    : "Use local configuration"}
-        </Button>
+                    ? "保存 API Key"
+                    : "Save API key"
+                  : methods.length
+                    ? chinese
+                      ? "在浏览器中登录"
+                      : "Sign in with browser"
+                    : chinese
+                      ? "使用本机配置"
+                      : "Use local configuration"}
+          </Button>
+        )}
       </SettingsActions>
     </form>
   );

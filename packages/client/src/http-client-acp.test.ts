@@ -61,6 +61,12 @@ it("通过共享认证传输读取 ACP 契约，变更保留幂等键与取消�
     "http://localhost:3210/v1/acp/agents/claude/authenticate",
     { method: "POST", body: '{"methodId":"login"}' },
   ]);
+  fetch.mockResolvedValue(new Response("{}"));
+  await client.logoutAcpAgent("claude", { idempotencyKey: "same-logout" });
+  expect(fetch.mock.calls.at(-1)).toMatchObject([
+    "http://localhost:3210/v1/acp/agents/claude/logout",
+    { method: "POST", body: "{}", headers: { "idempotency-key": "same-logout" } },
+  ]);
   fetch.mockResolvedValue(new Response(JSON.stringify({ configOptions: "broken", defaults: {} })));
   await expect(client.getAcpDefaults("claude")).rejects.toBeInstanceOf(CodexlyResponseError);
   const controller = new AbortController();

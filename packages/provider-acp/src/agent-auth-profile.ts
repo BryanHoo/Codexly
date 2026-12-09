@@ -1,12 +1,67 @@
-import { RequestError } from "@agentclientprotocol/sdk/unstable";
-import { AcpAuthenticationRequiredError } from "@codexly/core";
-import type { AcpAgentProfile, AcpAuthStatus, AgentEngine } from "@codexly/protocol";
+import { methods, RequestError } from "@agentclientprotocol/sdk/unstable";
+import { AcpAuthenticationRequiredError, PendingRequestResolutionError } from "@codexly/core";
+import type {
+  AcpAgentProfile,
+  AcpAuthElicitationRequest,
+  AcpAuthElicitationResponse,
+  AcpAuthStatus,
+  AgentEngine,
+} from "@codexly/protocol";
 import type { AcpAgentLaunchOptions } from "./agent-launcher.js";
 import type { AcpConnection } from "./connection.js";
 import { waitForAcpPreview } from "./config-preview.js";
 import { parseCodefreeAuthorization } from "./codefree-authorization.js";
 import type { NativeConnection } from "./native-connection.js";
-import type { AcpStoredSettings } from "./settings-store.js";
+import type { AcpSettingsStore, AcpStoredSettings } from "./settings-store.js";
+import type { AcpElicitations } from "./elicitation.js";
+
+export async function logoutAcpConnection(
+  profile: AcpAgentProfile,
+  connection: AcpConnection | undefined,
+  store: AcpSettingsStore,
+): Promise<void> {
+  if (
+    profile.authStatus &&
+    profile.authStatus.kind !== "none" &&
+    connection?.initialization.agentCapabilities?.auth?.logout
+  )
+    await connection.transport.agent.request(
+      methods.agent.logout,
+      {},
+      {
+        cancellationSignal: AbortSignal.timeout(15_000),
+        stopWaitingOnCancel: true,
+      },
+    );
+  if (profile.connection?.source === "application") {
+    // 清除应用持久化的地址和密钥，重建连接时也不会重新应用旧覆盖。
+    await store.update(profile.engine, (current) => ({ ...current, providers: {} }));
+  }
+}
+
+export function resolveAcpAuthElicitation(
+  engine: AgentEngine,
+  input: AcpAuthElicitationRequest,
+  elicitations: AcpElicitations | undefined,
+): AcpAuthElicitationResponse {
+  if ("requestId" in input) {
+    const request = elicitations
+      ?.list(engine)
+      .find(({ requestId }) => requestId === input.requestId);
+    if (!request || !elicitations)
+      throw new PendingRequestResolutionError("not_found", "ACP 认证问卷已结束");
+    elicitations.resolve({
+      projectId: request.projectId,
+      taskId: request.taskId,
+      turnId: request.turnId,
+      itemId: request.itemId,
+      type: request.type,
+      requestId: request.requestId,
+      resolution: input.resolution,
+    });
+  }
+  return elicitations?.listWithExternalStatus(engine) ?? [];
+}
 
 export async function connectForAcpInspection(
   connect: (signal?: AbortSignal, options?: AcpAgentLaunchOptions) => Promise<AcpConnection>,
@@ -78,12 +133,15 @@ export function projectAcpAgentProfile(
 export async function projectAcpConnectionSettings(
   saved: AcpStoredSettings,
   readNative: () => Promise<NativeConnection | undefined>,
+  authStatus?: AcpAuthStatus,
 ): Promise<AcpAgentProfile["connection"]> {
   const active = Object.values(saved.providers ?? {}).find(
     (provider) => !saved.disabledProviders?.includes(provider.providerId),
   );
   const source = active ?? (await readNative());
   if (!source) return undefined;
+  // 保留 CLI 地址供表单回填。原生供应商明确需要账号时，已退出的账号不能只凭地址算作连接。
+  if ("requiresAccount" in source && authStatus?.kind === "none") return undefined;
   return {
     source: active ? "application" : "native",
     ...(source.baseUrl ? { baseUrl: source.baseUrl } : {}),

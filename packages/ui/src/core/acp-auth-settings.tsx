@@ -23,6 +23,7 @@ import { LoadingSkeleton } from "./loading-skeleton.js";
 import { AcpAuthElicitation, type AcpAuthElicitationClient } from "./acp-auth-elicitation.js";
 
 export interface AcpAuthClient extends Partial<AcpProviderSettingsClient> {
+  logoutAcpAgent?: (engine: AgentEngine, options?: { idempotencyKey?: string }) => Promise<unknown>;
   getAcpSettingsSnapshot?: SnapshotRequest;
   refreshAcpSettingsSnapshot?: SnapshotRequest;
   getAcpAgent: (
@@ -138,6 +139,22 @@ export function AcpAuthSettings({
     }
     if (updated?.providerConfiguration && client.getAcpProviders)
       await providers.refetch({ cancelRefetch: false });
+    return updated;
+  };
+  const logout = async () => {
+    if (!client.logoutAcpAgent) throw new Error("ACP logout unavailable");
+    // 取消退出前启动的探测，避免继续用旧凭据的结果判断本次退出。
+    const profileKey = ["acp-agent-profile", engine] as const;
+    await Promise.all([
+      cache.cancelQueries({ queryKey: refreshKey, exact: true }),
+      cache.cancelQueries({ queryKey: profileKey, exact: true }),
+    ]);
+    await client.logoutAcpAgent(engine, { idempotencyKey: createUuid() });
+    attempt.current = undefined;
+    const updated = await refresh();
+    if (!updated || hasAcpAgentConnection(updated))
+      throw new Error("ACP connection is still active");
+    cache.removeQueries({ queryKey: ["acp-defaults", engine], exact: true });
   };
   const submit = async (draft: AcpConnectionDraft, signal: AbortSignal) => {
     const input = JSON.stringify(draft);
@@ -166,35 +183,22 @@ export function AcpAuthSettings({
         { idempotencyKey: key },
       );
       cache.setQueryData(["acp-providers", engine], page);
-    } else {
-      if (draft.methodId && client.authenticateAcpAgent) {
-        if (draft.methodId === "api-key" && !draft.apiKey.trim())
-          throw new Error("API key is required");
-        const attemptId = client.acpAuthElicitation ? key : undefined;
-        setActiveAttempt(attemptId);
-        try {
-          await client.authenticateAcpAgent(engine, draft.methodId, {
-            idempotencyKey: key,
-            signal,
-            ...(attemptId === undefined ? {} : { attemptId }),
-            ...(draft.methodId === "api-key" ? { credentials: { apiKey: draft.apiKey } } : {}),
-          });
-        } finally {
-          setActiveAttempt(undefined);
-        }
-        signal.throwIfAborted();
-      }
-      // 仅在用户明确切换到本机配置并完成登录后移除应用覆盖，不改写 CLI 全局配置。
-      if (
-        profileData?.connection?.source === "application" &&
-        profileData.connection.providerId &&
-        client.disableAcpProvider
-      ) {
-        const page = await client.disableAcpProvider(engine, profileData.connection.providerId, {
-          idempotencyKey: `${key}:native`,
+    } else if (draft.methodId && client.authenticateAcpAgent) {
+      if (draft.methodId === "api-key" && !draft.apiKey.trim())
+        throw new Error("API key is required");
+      const attemptId = client.acpAuthElicitation ? key : undefined;
+      setActiveAttempt(attemptId);
+      try {
+        await client.authenticateAcpAgent(engine, draft.methodId, {
+          idempotencyKey: key,
+          signal,
+          ...(attemptId === undefined ? {} : { attemptId }),
+          ...(draft.methodId === "api-key" ? { credentials: { apiKey: draft.apiKey } } : {}),
         });
-        cache.setQueryData(["acp-providers", engine], page);
+      } finally {
+        setActiveAttempt(undefined);
       }
+      signal.throwIfAborted();
     }
     if (supportsSnapshots) {
       // 配置写入已切换身份，清除旧选项，再以新身份刷新。
@@ -262,7 +266,9 @@ export function AcpAuthSettings({
           profile={profileData}
           providers={providers.data?.providers ?? emptyProviders}
           language={language}
+          connected={connected}
           submit={submit}
+          logout={logout}
           refresh={() => refresh().catch(() => undefined)}
         />
         {activeAttempt && client.acpAuthElicitation ? (

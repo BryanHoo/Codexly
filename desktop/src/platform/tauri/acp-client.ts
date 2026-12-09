@@ -130,6 +130,9 @@ export class TauriAcpClient extends TauriAcpTaskClient {
       options.signal,
     );
   }
+  logoutAcpAgent(engine: AgentEngine, options: MutationOptions = {}): Promise<Record<string, never>> {
+    return this.writeAcp(engine, "agent.logout", {}, options);
+  }
   authenticateAcpAgent(
     engine: AgentEngine,
     methodId: string,

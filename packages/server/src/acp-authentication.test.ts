@@ -15,6 +15,7 @@ async function authenticationFixture() {
     return {};
   });
   const service = {
+    logout: vi.fn(() => Promise.resolve({})),
     inspect: vi.fn(),
     readDefaults: vi.fn(),
     updateDefaults: vi.fn(),
@@ -32,8 +33,30 @@ async function authenticationFixture() {
   closeCallbacks.push(() => app.close());
   const address = await app.listen({ host: "127.0.0.1", port: 0 });
   const url = `${address}/v1/acp/agents/acp-codefree-o/authenticate`;
-  return { authenticate, started: started.promise, authorized, url };
+  return {
+    authenticate,
+    started: started.promise,
+    authorized,
+    url,
+    address,
+    logout: service.logout,
+  };
 }
+
+it("HTTP 退出调用共享宿主，同一提交键只清理一次", async () => {
+  const { address, logout } = await authenticationFixture();
+  const options = {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": "acp-logout-once" },
+    body: "{}",
+  };
+  for (let index = 0; index < 2; index++) {
+    const response = await fetch(`${address}/v1/acp/agents/codex/logout`, options);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({});
+  }
+  expect(logout).toHaveBeenCalledOnce();
+});
 
 it.each(["callback", "disconnect"] as const)(
   "真实 HTTP 登录读取完正文后只响应授权或客户端断连，场景 %s",

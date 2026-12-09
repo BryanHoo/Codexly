@@ -37,7 +37,11 @@ const initial: acp.SessionConfigOption[] = [
     options: [{ value: "low", name: "低" }],
   },
 ];
-async function fixture(nativeStatus?: () => Record<string, unknown>, quotaExtension = false) {
+async function fixture(
+  nativeStatus?: () => Record<string, unknown>,
+  quotaExtension = false,
+  logout?: () => void,
+) {
   const root = await mkdtemp(join(tmpdir(), "acp-settings-"));
   const authenticate = vi.fn<
     (
@@ -80,6 +84,7 @@ async function fixture(nativeStatus?: () => Record<string, unknown>, quotaExtens
             loadSession: true,
             sessionCapabilities: { resume: {}, close: {}, list: {} },
             providers: {},
+            ...(logout ? { auth: { logout: {} } } : {}),
             ...(quotaExtension ? { _meta: { "codexly/account-quota": 1 } } : {}),
             ...(nativeStatus ? { _meta: { authStatus: {} } } : {}),
           },
@@ -91,6 +96,7 @@ async function fixture(nativeStatus?: () => Record<string, unknown>, quotaExtens
         () => ({ fiveHour: 5, sevenDay: 80, reason: null }),
       )
       .onRequest(acp.methods.agent.authenticate, authenticate)
+      .onRequest(acp.methods.agent.logout, () => logout?.())
       .onRequest(acp.methods.agent.providers.list, () => ({
         providers: [{ providerId: "main", supported: ["openai"], required: false, current: null }],
       }))
@@ -138,7 +144,9 @@ async function fixture(nativeStatus?: () => Record<string, unknown>, quotaExtens
     };
   });
   const store = new AcpSettingsStore(root);
-  const service = new AcpAgentService("claude", root, store, launch);
+  const service = new AcpAgentService("claude", root, store, launch, undefined, () =>
+    Promise.resolve(undefined),
+  );
   return {
     root,
     service,
@@ -156,6 +164,31 @@ async function fixture(nativeStatus?: () => Record<string, unknown>, quotaExtens
     },
   };
 }
+
+it("退出清理应用供应商和 Agent 凭据，重读也不会恢复旧连接", async () => {
+  let kind = "account";
+  const logout = vi.fn(() => {
+    kind = "none";
+  });
+  const f = await fixture(() => ({ kind, label: "Test" }), false, logout);
+  try {
+    await f.service.providers.configure({
+      providerId: "main",
+      apiType: "openai",
+      baseUrl: "https://custom.example/v1",
+      headers: { Authorization: "Bearer fixture-key" },
+    });
+    expect((await f.service.inspect()).connection?.source).toBe("application");
+    await f.service.logout();
+    expect(await f.store.inspect("claude")).toMatchObject({ providers: {} });
+    const profile = await f.service.inspect();
+    expect(profile.connection).toBeUndefined();
+    expect(profile.authStatus?.kind).toBe("none");
+    expect(logout).toHaveBeenCalledOnce();
+  } finally {
+    await f.dispose();
+  }
+});
 
 it("CodeFree O 复用已验证连接与草稿预览，凭据更新后重新读取", async () => {
   const f = await fixture();

@@ -306,6 +306,30 @@ export const registerAcpRoutes: FastifyPluginCallback<{
           ),
       ),
   );
+  app.post<{ Params: { engine: AgentEngine }; Headers: { "idempotency-key": string } }>(
+    "/v1/acp/agents/:engine/logout",
+    {
+      validatorCompiler,
+      schema: {
+        params: Params,
+        headers: IdempotencyHeadersSchema,
+        body: Type.Object({}, { additionalProperties: false }),
+        response: { 200: AcpAuthenticateResponseSchema },
+      },
+    },
+    (request) =>
+      context.runIdempotent(
+        ["acp-logout", request.params.engine],
+        request.headers["idempotency-key"],
+        {},
+        () => {
+          const agent = service(request.params.engine);
+          if (!agent.logout)
+            throw new MutationHttpError("PROVIDER_ERROR", "ACP logout unavailable", 503);
+          return agent.logout();
+        },
+      ),
+  );
   app.post<{
     Params: { engine: AgentEngine };
     Body: { methodId: string; credentials?: AcpAuthCredentials; attemptId?: string };
