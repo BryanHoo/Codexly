@@ -110,13 +110,18 @@
   background: var(--ui-color-content);
 }
 
+/* 终端退出和分屏切换可把焦点交还给容器，让键盘导航从当前窗格继续。 */
+.split-workspace-pane:focus {
+  outline: none;
+}
+
 .split-workspace[data-multiple="true"] > .split-workspace-pane[data-active="true"]::after {
   content: "";
   position: absolute;
   z-index: 6;
   inset: 0;
   /* 内描边不占布局空间，切换焦点时正文、滚动条和输入框均不位移。 */
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ui-color-accent) 65%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ui-color-focus) 80%, transparent);
   pointer-events: none;
 }
 

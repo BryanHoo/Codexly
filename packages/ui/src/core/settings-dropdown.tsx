@@ -43,7 +43,7 @@ export function SettingsDropdown({
         data-slot="select-trigger"
         aria-label={label}
         className={cn(
-          "group flex h-8 w-full min-w-0 max-w-[22rem] cursor-pointer items-center justify-between gap-2 rounded-control border border-separator-strong bg-panel px-3 text-body-small shadow-sm outline-none transition-colors hover:bg-control-hover focus-visible:border-brand focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50",
+          "group flex h-8 w-full min-w-0 max-w-[22rem] cursor-pointer items-center justify-between gap-2 rounded-control border border-separator-strong bg-panel px-3 text-body-small shadow-sm outline-none transition-colors hover:bg-control-hover focus-visible:border-focus focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
         {...triggerProps}

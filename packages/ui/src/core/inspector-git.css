@@ -19,7 +19,7 @@
 }
 
 .inspector-git-search:focus-within {
-  border-color: var(--ui-color-accent);
+  border-color: var(--ui-color-focus);
   box-shadow: var(--ui-shadow-focus);
 }
 
@@ -42,7 +42,7 @@
 }
 
 .inspector-commit-textarea:focus-visible {
-  border-color: var(--ui-color-accent);
+  border-color: var(--ui-color-focus);
 }
 
 .inspector-change-row {

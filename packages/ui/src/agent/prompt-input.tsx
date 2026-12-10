@@ -353,7 +353,7 @@ export function PromptInput({
         {...props}
         ref={formRef}
         aria-busy={restoringAttachments || props["aria-busy"]}
-        className={`overflow-visible rounded-surface border border-separator bg-raised shadow-floating transition-[border-color,box-shadow] duration-200 ease-(--ui-ease-out) motion-reduce:transition-none hover:border-separator-strong data-[drag-active=true]:border-brand focus-within:border-brand focus-within:shadow-focus ${className}`}
+        className={`overflow-visible rounded-surface border border-separator bg-raised shadow-floating transition-[border-color,box-shadow] duration-200 ease-(--ui-ease-out) motion-reduce:transition-none hover:border-separator-strong data-[drag-active=true]:border-brand focus-within:border-focus focus-within:shadow-focus ${className}`}
         data-prompt-input=""
         onPasteCapture={(event) => {
           onPasteCapture?.(event);

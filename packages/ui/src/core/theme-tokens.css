@@ -38,7 +38,8 @@
   --ui-color-task-completed: light-dark(#4d7c0f, #9fbd73);
   --ui-color-task-failed: light-dark(#ed1b2e, #f47067);
   --ui-color-danger: var(--ui-color-diff-removed);
-  --ui-color-focus: var(--ui-color-accent);
+  /* 键盘焦点用独立的中性色，在明暗背景上都能辨认。 */
+  --ui-color-focus: light-dark(#666666, #b3b3b3);
   --ui-color-scrim: light-dark(rgb(23 23 23 / 0.16), rgb(0 0 0 / 0.52));
   --ui-color-wallpaper-overlay: light-dark(#ffffff, #282c34);
   --ui-color-scrollbar-thumb: light-dark(rgb(60 60 67 / 0.36), rgb(235 235 245 / 0.3));
@@ -55,7 +56,7 @@
   --ui-shadow-floating:
     0 8px 24px light-dark(rgb(23 23 23 / 0.1), rgb(0 0 0 / 0.4)),
     0 1px 4px light-dark(rgb(23 23 23 / 0.07), rgb(0 0 0 / 0.3));
-  --ui-shadow-focus: inset 0 0 0 3px light-dark(rgb(0 106 255 / 0.2), rgb(51 156 255 / 0.25));
+  --ui-shadow-focus: inset 0 0 0 2px var(--ui-color-focus);
   --ui-shadow-timeline-node: 0 0 0 3px var(--ui-color-content);
 
   /* 三端共享动效节奏与物理缓动曲线：短促克制、指数减速落位，微弹性仅用于极小控件。 */

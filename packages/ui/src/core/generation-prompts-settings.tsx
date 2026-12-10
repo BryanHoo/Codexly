@@ -51,7 +51,7 @@ export function GenerationPromptsSettings({
               <textarea
                 id={field}
                 aria-label={label}
-                className="block min-h-28 w-full resize-y rounded-control border border-separator-strong bg-panel px-3 py-2 text-body-small text-foreground outline-none focus:border-brand focus:shadow-focus"
+                className="block min-h-28 w-full resize-y rounded-control border border-separator-strong bg-panel px-3 py-2 text-body-small text-foreground outline-none focus:border-focus focus:shadow-focus"
                 placeholder={description}
                 maxLength={4_000}
                 value={value}

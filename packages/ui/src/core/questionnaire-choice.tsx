@@ -54,7 +54,7 @@ export function QuestionnaireAnswer({
     <textarea
       aria-label={answerLabel}
       className={cn(
-        "block min-w-0 flex-1 resize-y rounded-control border border-separator-strong bg-raised px-2 py-1 text-label text-foreground outline-none placeholder:text-muted-foreground focus:border-brand focus-visible:shadow-focus disabled:opacity-60",
+        "block min-w-0 flex-1 resize-y rounded-control border border-separator-strong bg-raised px-2 py-1 text-label text-foreground outline-none placeholder:text-muted-foreground focus:border-focus focus-visible:shadow-focus disabled:opacity-60",
         options === null ? "min-h-10 w-full" : "h-7 min-h-7",
       )}
       maxLength={4000}

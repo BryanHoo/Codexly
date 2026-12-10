@@ -23,6 +23,25 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "./render-component.js";
 
 test.each([
+  { theme: "light", focusColor: "rgb(102, 102, 102)" },
+  { theme: "dark", focusColor: "rgb(179, 179, 179)" },
+] as const)("原生控件和共享按钮保留中性色键盘焦点（$theme）", async ({ theme, focusColor }) => {
+  await using screen = await render(
+    <div style={{ colorScheme: theme }}>
+      <input aria-label="搜索" />
+      <Button type="button" variant="outline">确认</Button>
+    </div>,
+  );
+  const input = screen.getByRole("textbox", { name: "搜索" });
+  await input.fill("项目");
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(getComputedStyle(input.element()).outlineColor).toBe(focusColor);
+  const button = screen.getByRole("button", { name: "确认" }).element() as HTMLElement;
+  button.focus();
+  await expect.poll(() => getComputedStyle(button).boxShadow).toContain(focusColor);
+});
+
+test.each([
   { theme: "light", width: 360 },
   { theme: "dark", width: 360 },
   { theme: "light", width: 1280 },

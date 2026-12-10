@@ -68,7 +68,7 @@ export function PairingGate({
             <label className="block text-body-small font-medium" htmlFor="access-pairing-code">
               {t("access.codeLabel")}
             </label>
-            <div className="flex h-10 items-center rounded-control border border-separator-strong bg-panel focus-within:border-brand focus-within:shadow-focus">
+            <div className="flex h-10 items-center rounded-control border border-separator-strong bg-panel focus-within:border-focus focus-within:shadow-focus">
               <KeyRound aria-hidden="true" className="ml-3 size-4 shrink-0 text-muted-foreground" />
               <Input
                 aria-label={t("access.codeLabel")}

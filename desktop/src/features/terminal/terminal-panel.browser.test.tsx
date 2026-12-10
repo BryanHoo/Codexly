@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "../../../tests/browser/render-component.js";
 import { StrictMode } from "react";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
+import { SplitWorkspaceGrid, SplitWorkspaceProvider } from "@codexly/ui/core/split-workspace";
 import { i18n } from "../../i18n/i18n.js";
 import { TooltipProvider } from "../../shared/components/core/tooltip.js";
 import { TerminalWorkbench } from "./components/terminal-workbench.js";
@@ -11,6 +12,7 @@ import { terminalStore } from "./terminal-store.js";
 import { removeTerminalMetadata, upsertTerminal } from "./terminal-sessions.js";
 import { terminalRuntime } from "./terminal-runtime.js";
 import "../../shared/styles/globals.css";
+import "@codexly/ui/core/split-workspace.css";
 
 vi.mock("./terminal-runtime.js", () => ({ terminalRuntime: {
   create: vi.fn(async (projectId: string, rootId: string) => upsertTerminal(terminalStore, { projectId, rootId, terminalId: "browser-terminal", generation: "g", title: "zsh", state: "running", cols: 80, rows: 24, exitCode: null })),
@@ -18,6 +20,51 @@ vi.mock("./terminal-runtime.js", () => ({ terminalRuntime: {
 } }));
 
 describe("project terminal panel", () => {
+  it("restores workspace focus without outlining the whole pane when the last terminal exits", async () => {
+    await i18n.changeLanguage("zh-CN");
+    const current = { projectId: "terminal-exit-focus", taskId: "draft" };
+    await using screen = await render(
+      <TooltipProvider>
+        <div style={{ display: "grid", width: 1000, height: 700 }}>
+          <SplitWorkspaceProvider current={current} routeKey="terminal-exit-focus" desktop>
+            <SplitWorkspaceGrid
+              label="分屏工作区"
+              sidebarOpen
+              toggleSidebar={() => undefined}
+              splitLabels={{ up: "上", down: "下", left: "左", right: "右", limit: "上限" }}
+            >
+              {() => (
+                <TerminalWorkbench enabled projectId={current.projectId} rootId="r" label="工作区">
+                  <TerminalFooter>
+                    <TerminalStatusTrigger />
+                  </TerminalFooter>
+                </TerminalWorkbench>
+              )}
+            </SplitWorkspaceGrid>
+          </SplitWorkspaceProvider>
+        </div>
+      </TooltipProvider>,
+    );
+    const pane = screen
+      .getByRole("main", { name: "工作区" })
+      .element()
+      .closest<HTMLElement>("[data-split-pane]")!;
+    pane.focus();
+    const modifier = /mac/i.test(navigator.platform) ? "Meta" : "Control";
+    await userEvent.keyboard(`{${modifier}>}j{/${modifier}}`);
+    const tab = screen.getByRole("tab", { name: "zsh" });
+    await expect.element(tab).toBeVisible();
+    (tab.element() as HTMLElement).focus();
+
+    // 模拟宿主报告最后一个会话退出后，运行时从工作台移除该会话。
+    const [session] = terminalStore.get(current.projectId).terminals;
+    removeTerminalMetadata(terminalStore, session!);
+
+    await expect.element(tab).not.toBeInTheDocument();
+    await expect.poll(() => document.activeElement).toBe(pane);
+    expect(getComputedStyle(pane).outlineStyle).toBe("none");
+  });
+
   it("hides the terminal panel when switching tasks without closing the session", async () => {
     await i18n.changeLanguage("zh-CN");
     const workbench = (taskId: string) => <TooltipProvider><div style={{ height: 700, width: 1000, display: "flex" }}>

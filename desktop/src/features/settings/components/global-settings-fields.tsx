@@ -179,7 +179,7 @@ export function SettingsSelect({ wide, ...props }: SelectHTMLAttributes<HTMLSele
   return (
     <div className={`relative max-w-full ${wide ? "w-44" : "w-40"}`}>
       <PromptInputSelect
-        className="h-8 w-full max-w-none cursor-pointer !border !border-separator-strong !bg-panel px-2.5 pr-8 text-body-small text-foreground shadow-sm transition-colors hover:!bg-control-hover focus-visible:!border-brand focus-visible:shadow-focus"
+        className="h-8 w-full max-w-none cursor-pointer !border !border-separator-strong !bg-panel px-2.5 pr-8 text-body-small text-foreground shadow-sm transition-colors hover:!bg-control-hover focus-visible:!border-focus focus-visible:shadow-focus"
         {...props}
       />
       <ChevronDown

@@ -106,7 +106,7 @@
 
 .scheduled-task-filters button:focus-visible,
 .scheduled-task-row__content:focus-visible {
-  outline: 2px solid var(--ui-color-accent);
+  outline: 2px solid var(--ui-color-focus);
   outline-offset: -2px;
 }
 
@@ -148,7 +148,7 @@
 }
 
 .scheduled-task-search input:focus-visible {
-  border-color: var(--ui-color-accent);
+  border-color: var(--ui-color-focus);
   background: var(--ui-color-content);
   box-shadow: var(--ui-shadow-focus);
 }
@@ -509,7 +509,7 @@
 }
 
 .scheduled-task-title input:focus-visible {
-  border-color: var(--ui-color-accent);
+  border-color: var(--ui-color-focus);
   background: var(--ui-color-content);
   box-shadow: var(--ui-shadow-focus);
 }
@@ -633,7 +633,7 @@
 
 .scheduled-task-fields input:focus-visible,
 .scheduled-task-fields select:focus-visible {
-  border-color: var(--ui-color-accent);
+  border-color: var(--ui-color-focus);
   box-shadow: var(--ui-shadow-focus);
 }
 
@@ -740,7 +740,7 @@
 
 .scheduled-task-choices button:focus-visible,
 .scheduled-task-month-days button:focus-visible {
-  outline: 2px solid var(--ui-color-accent);
+  outline: 2px solid var(--ui-color-focus);
   outline-offset: 2px;
 }
 
@@ -797,7 +797,7 @@
 }
 
 .scheduled-task-range-toggle:focus-visible {
-  outline: 2px solid var(--ui-color-accent);
+  outline: 2px solid var(--ui-color-focus);
   outline-offset: -2px;
 }
 
@@ -882,7 +882,7 @@
 }
 
 .scheduled-task-preview button:focus-visible {
-  outline: 2px solid var(--ui-color-accent);
+  outline: 2px solid var(--ui-color-focus);
   outline-offset: 2px;
 }
 

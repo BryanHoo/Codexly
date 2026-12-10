@@ -1,6 +1,7 @@
 # 共享主题与文件配色
 
 - Web、移动浏览器和桌面的颜色、状态色与阴影统一维护在 `packages/ui/src/core/theme-tokens.css`，由两端全局 CSS 在构建时导入。新增表面使用语义令牌，避免在应用内复制另一份色板。
+- 控件的键盘焦点描边和内阴影使用共享中性色令牌。工作区窗格保留焦点恢复能力，容器自身不绘制焦点轮廓。浏览器回归覆盖[终端退出](../../../desktop/src/features/terminal/terminal-panel.browser.test.tsx)及[明暗主题下的控件焦点](../../../desktop/tests/browser/ui-interaction-polish.browser.test.tsx)。
 - 默认暗色采用柔和炭灰表面和灰白正文，浮层逐级提亮。正文避免纯白；正文、次级文字与实际表面的对比度至少为 4.5:1。壁纸模式的显式前景回退也沿用该规则。
 - 文件编辑与预览采用 GitHub Light / Dark Dimmed。`file-theme.css` 的 `.file-theme` 在文件范围内统一工具栏、正文、Markdown、行号和搜索配色；聊天及 Portal 浮层保持工作台语义。
 - CodeMirror 和 Shiki 的主题切换只通过 CSS 更新，不为主题切换重新创建编辑器、解析器、token 缓存、草稿、选区或撤销历史；沿用语法懒加载、虚拟行与有界处理预算。

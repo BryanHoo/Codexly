@@ -157,7 +157,7 @@ export function AcpPermissionRequest({
                 role="region"
                 aria-label={labels.plan}
                 tabIndex={0}
-                className="max-h-[min(24vh,16rem)] overflow-y-auto overscroll-contain p-1 text-foreground focus-visible:outline-brand focus-visible:-outline-offset-2"
+                className="max-h-[min(24vh,16rem)] overflow-y-auto overscroll-contain p-1 text-foreground focus-visible:outline-focus focus-visible:-outline-offset-2"
               >
                 <PlanMarkdown mode="static">{plan}</PlanMarkdown>
               </div>

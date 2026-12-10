@@ -80,7 +80,7 @@
 }
 
 .settings-search-box:focus-within {
-  border-color: var(--ui-color-accent);
+  border-color: var(--ui-color-focus);
   box-shadow: var(--ui-shadow-focus);
 }
 

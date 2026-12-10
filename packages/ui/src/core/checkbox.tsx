@@ -8,7 +8,7 @@ function Checkbox({ className, ...props }: ComponentProps<typeof CheckboxPrimiti
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        "peer inline-grid size-4 shrink-0 place-items-center rounded-[4px] border border-separator-strong bg-panel text-brand-contrast shadow-sm outline-none active:scale-95 focus-visible:border-brand focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-brand data-[state=checked]:bg-brand data-[state=indeterminate]:border-brand data-[state=indeterminate]:bg-brand",
+        "peer inline-grid size-4 shrink-0 place-items-center rounded-[4px] border border-separator-strong bg-panel text-brand-contrast shadow-sm outline-none active:scale-95 focus-visible:border-focus focus-visible:shadow-focus disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-brand data-[state=checked]:bg-brand data-[state=indeterminate]:border-brand data-[state=indeterminate]:bg-brand",
         className,
       )}
       data-slot="checkbox"

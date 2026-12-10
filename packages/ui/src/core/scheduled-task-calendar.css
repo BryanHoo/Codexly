@@ -143,7 +143,7 @@
 .scheduled-task-calendar .react-datepicker__year-select:focus-visible,
 .scheduled-task-date-time-picker__calendar .react-datepicker__month-select:focus-visible,
 .scheduled-task-date-time-picker__calendar .react-datepicker__year-select:focus-visible {
-  border-color: var(--ui-color-accent);
+  border-color: var(--ui-color-focus);
   box-shadow: var(--ui-shadow-focus);
 }
 
@@ -339,7 +339,7 @@
   .react-datepicker-time__input-container
   .react-datepicker-time__input
   input:focus {
-  border-color: var(--ui-color-accent);
+  border-color: var(--ui-color-focus);
   box-shadow: var(--ui-shadow-focus);
 }
 
