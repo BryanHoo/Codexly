@@ -1,3 +1,4 @@
+import { WorkbenchInspectorMotion } from "@codexly/ui/core/workbench-inspector-motion";
 import { getAvailableWorkbenchInspectorTabs } from "../workbench-inspector-activation.js";
 import { WorkbenchInspectorRail } from "@codexly/ui/core/workbench-inspector-toggle";
 import { i18n } from "../../../i18n/i18n.js";
@@ -55,29 +56,27 @@ export function WorkbenchShellInspector({
   } = context;
   // 只挂载活动窗口的右栏；沿用该窗口的运行时，避免另读一次任务历史。
   if (pane !== null && (!pane.active || inspector?.target == null)) return null;
-  if (!inspectorOpen) {
-    const rail = (
-      <WorkbenchInspectorRail
-        label={i18n.t("inspector.title", { ns: "conversation" })}
-        expandLabel={context.t("shell.expandInspector")}
-        tabs={getAvailableWorkbenchInspectorTabs(taskId, gitStatusQuery.data, {
-          contextOnly: temporary,
-        })}
-        getTabLabel={(tab) => i18n.t(`inspector.${tab}`, { ns: "conversation" })}
-        onSelectTab={setInspectorTab}
-        onOpen={() => {
-          setInspectorOpen(true);
-        }}
-        shellRef={context.workbenchShellRef}
-        wideOnly
-      />
-    );
-    return pane !== null && inspector?.target != null ? createPortal(rail, inspector.target) : rail;
-  }
-  const cancelBackground = taskId
-    ? client.cancelAcpBackground?.bind(client, projectId, taskId)
-    : undefined;
-  const content = (
+  const rail = inspectorOpen ? null : (
+    <WorkbenchInspectorRail
+      label={i18n.t("inspector.title", { ns: "conversation" })}
+      expandLabel={context.t("shell.expandInspector")}
+      tabs={getAvailableWorkbenchInspectorTabs(taskId, gitStatusQuery.data, {
+        contextOnly: temporary,
+      })}
+      getTabLabel={(tab) => i18n.t(`inspector.${tab}`, { ns: "conversation" })}
+      onSelectTab={setInspectorTab}
+      onOpen={() => {
+        setInspectorOpen(true);
+      }}
+      shellRef={context.workbenchShellRef}
+      wideOnly
+    />
+  );
+  const cancelBackground =
+    inspectorOpen && taskId
+      ? client.cancelAcpBackground?.bind(client, projectId, taskId)
+      : undefined;
+  const panel = inspectorOpen ? (
     <WorkbenchInspector
       {...(cancelBackground ? { onCancelAcpBackground: cancelBackground } : {})}
       contextOnly={temporary}
@@ -89,7 +88,6 @@ export function WorkbenchShellInspector({
       gitStatusPending={gitStatusQuery.isPending}
       gitStatusRefreshing={gitStatusQuery.isFetching}
       gitClient={client}
-      key={`${projectId}:${taskId ?? "draft"}`}
       onClose={closeInspector}
       onOpenLoadedDiff={openProjectFileDiff}
       onOpenCommit={(commit, repository) => {
@@ -173,6 +171,18 @@ export function WorkbenchShellInspector({
       {...(taskId === undefined ? {} : { taskId })}
       {...(gitStatusQuery.data === undefined ? {} : { gitStatus: gitStatusQuery.data })}
     />
+  ) : null;
+  const content = (
+    <>
+      <WorkbenchInspectorMotion
+        key={`${projectId}:${taskId ?? "draft"}`}
+        open={inspectorOpen}
+        shellRef={context.workbenchShellRef}
+      >
+        {panel}
+      </WorkbenchInspectorMotion>
+      {rail}
+    </>
   );
   return pane !== null && inspector?.target != null
     ? createPortal(content, inspector.target)

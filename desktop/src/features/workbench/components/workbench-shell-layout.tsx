@@ -5,7 +5,6 @@ import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
 import type { ReactNode } from "react";
 import { TerminalWorkbench } from "../../terminal/components/terminal-workbench.js";
 import { Suspense, useRef, useState, type CSSProperties } from "react";
-import { Button } from "../../../shared/components/core/button.js";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
 import { WorkbenchLoadError } from "../../../shared/components/core/workbench-load-error.js";
 import { ProjectSidebar } from "./project-sidebar.js";
@@ -319,10 +318,10 @@ export function WorkbenchShellLayout({
         </TerminalWorkbench>
         )}
 
-        {!embedded && inspectorVisible ? (
-          <Button
-            variant="ghost"
+        {!embedded && !utilityView ? (
+          <button
             aria-label={t("shell.closeInspector")}
+            inert={!inspectorOpen}
             className="workbench-inspector-scrim"
             onClick={closeInspector}
             type="button"

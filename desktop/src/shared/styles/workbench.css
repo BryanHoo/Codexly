@@ -288,54 +288,18 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
   }
 }
 
-.workbench-shell[data-sidebar-open="false"] > .workbench-sidebar,
-.workbench-shell[data-inspector-open="false"] > .workbench-inspector {
+.workbench-shell[data-sidebar-open="false"] > .workbench-sidebar {
   visibility: hidden;
   pointer-events: none;
 }
 
-.workbench-shell[data-sidebar-open="true"] > .workbench-sidebar,
-.workbench-shell[data-inspector-open="true"] > .workbench-inspector {
+.workbench-shell[data-sidebar-open="true"] > .workbench-sidebar {
   visibility: visible;
   pointer-events: auto;
 }
 
-.workbench-sidebar-scrim,
-.workbench-inspector-scrim {
+.workbench-sidebar-scrim {
   display: none;
-}
-
-@media (max-width: 1100px) {
-  .workbench-shell {
-    --inspector-width: 0px !important;
-  }
-
-  .workbench-inspector {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(var(--ui-layout-inspector-width), calc(100vw - calc(var(--ui-space-unit) * 8)));
-    transform: translateX(100%);
-    box-shadow: var(--ui-shadow-panel);
-    transition: transform 240ms var(--ui-ease-out);
-  }
-
-  .workbench-shell[data-inspector-open="true"] > .workbench-inspector {
-    transform: translateX(0);
-  }
-
-  .workbench-shell[data-inspector-open="true"] > .workbench-inspector-scrim {
-    position: absolute;
-    z-index: 20;
-    inset: 0;
-    display: block;
-    border: 0;
-    background: var(--ui-color-scrim);
-    animation: ui-scrim-fade 180ms var(--ui-ease-out) both;
-  }
-
-  .workbench-panel-resizer--inspector {
-    display: none;
-  }
 }
 
 @media (max-width: 760px) {
@@ -379,7 +343,6 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
 @media (prefers-reduced-motion: reduce) {
   .workbench-shell,
   .workbench-sidebar,
-  .workbench-inspector,
   .workbench-panel-resizer::after,
   .task-actions,
   .task-timeline-navigation,
@@ -387,7 +350,6 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
     transition: none;
   }
 
-  .workbench-shell[data-inspector-open="true"] > .workbench-inspector-scrim,
   .workbench-shell[data-sidebar-open="true"] > .workbench-sidebar-scrim {
     animation: none;
   }

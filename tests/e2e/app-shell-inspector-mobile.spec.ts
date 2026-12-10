@@ -144,6 +144,88 @@ test("keeps the compact mobile workbench inside the dynamic viewport @cross-brow
   });
 });
 
+test("dims the mobile inspector backdrop and dismisses on outside click @cross-browser", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/p/codexly/t/task-1");
+  const expand = page.getByRole("button", { name: "展开上下文面板" });
+  const inspector = page.getByRole("complementary", { name: "运行环境" });
+
+  await expand.click();
+  await expect(inspector).toBeVisible();
+  // 点击顶栏以下的抽屉外区域，覆盖此前只有顶栏能接收点击的情况。
+  await page.mouse.click(16, 420);
+  await expect(inspector).toBeHidden();
+  await expect(expand).toBeFocused();
+
+  await expand.click();
+  await expect(inspector).toHaveCSS("box-shadow", "none");
+  await expect(page.locator(".workbench-inspector-scrim")).toHaveCSS(
+    "background-color",
+    "rgba(23, 23, 23, 0.16)",
+  );
+});
+
+test("slides the right drawer and fades its backdrop in both directions @cross-browser", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/p/codexly/t/task-1");
+  const composer = page.getByRole("textbox", { name: "任务输入" });
+  await expect(composer).toBeVisible();
+  const observations = await composer.evaluateHandle((input) => {
+    const shell = input.closest('.workbench-shell[data-embedded="false"]');
+    if (!shell) throw new Error("Missing workbench shell");
+    const composerLeft = input.getBoundingClientRect().left;
+    const result = { transitions: [] as string[], composerShift: 0 };
+    // 回弹会在动画结束前自行复位，必须记录过渡中的输入框位移。
+    shell.addEventListener("scroll", () => {
+      result.composerShift = Math.max(
+        result.composerShift,
+        Math.abs(input.getBoundingClientRect().left - composerLeft),
+      );
+    });
+    document.addEventListener("transitionrun", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      const isDrawer = target.matches(".workbench-inspector") && event.propertyName === "transform";
+      const isBackdrop =
+        target.matches(".workbench-inspector-scrim") && event.propertyName === "opacity";
+      if (isDrawer || isBackdrop) {
+        const open =
+          target.closest(".workbench-shell")?.getAttribute("data-inspector-open") === "true";
+        result.transitions.push(`${event.propertyName}:${String(open)}`);
+      }
+    });
+    return result;
+  });
+  const expand = page.getByRole("button", { name: "展开上下文面板" });
+  const inspector = page.locator(".workbench-inspector");
+  await expand.click();
+  await expect
+    .poll(async () => (await observations.jsonValue()).transitions)
+    .toEqual(expect.arrayContaining(["transform:true", "opacity:true"]));
+
+  // 等右栏稳定后点击遮罩，验证关闭时仍有出场动画并最终卸载。
+  await expect(inspector).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  expect((await observations.jsonValue()).composerShift).toBe(0);
+  await page.mouse.click(16, 420);
+  await expect
+    .poll(async () => (await observations.jsonValue()).transitions)
+    .toEqual(expect.arrayContaining(["transform:false", "opacity:false"]));
+  await expect(inspector).toHaveCount(0);
+  await expect(expand).toBeFocused();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expand.click();
+  await expect(inspector).toHaveCSS("transition-duration", "0s");
+  await page.mouse.click(16, 420);
+  await expect(inspector).toHaveCount(0);
+});
+
 test("keeps the mobile Diff preview and review dialog inside the viewport", async ({ page }) => {
   await useGroupedFileChanges(page);
   await page.setViewportSize({ width: 320, height: 568 });

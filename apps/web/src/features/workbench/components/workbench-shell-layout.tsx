@@ -351,10 +351,10 @@ export function WorkbenchShellLayout({
           </main>
         )}
 
-        {!embedded && !utilityView && inspectorOpen ? (
-          <Button
-            variant="ghost"
+        {!embedded && !utilityView ? (
+          <button
             aria-label={t("shell.closeInspector")}
+            inert={!inspectorOpen}
             className="workbench-inspector-scrim"
             onClick={closeInspector}
             type="button"
