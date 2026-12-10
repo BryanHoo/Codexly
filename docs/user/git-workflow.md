@@ -14,7 +14,7 @@
 
 提交信息草稿按项目、工作树和分支保存在当前设备，刷新或重新打开后保留。每次打开「变更」默认全选当前文件，包含已暂存和未暂存文件；打开后可取消勾选，普通刷新保留本次选择。部分暂存文件只提交已暂存内容，差异预览和 AI 使用相同范围。桌面分页中的全选仅针对已加载文件，后续新增文件或继续加载不自动扩大提交范围。
 
-提交信息使用单一输入框，支持多行内容。点击「AI 生成」后，生成成功会直接替换当前提交信息，无需再次确认；可通过「撤销生成」恢复替换前的内容。生成期间改变范围的结果会被丢弃，草稿仍保留。成功提交后清除已使用的草稿；失败后可以继续编辑。
+提交信息使用单一输入框，支持多行内容。可在「设置 → AI 生成」控制「生成 Git 提交信息」。启用后，点击「AI 生成」，结果会直接替换当前提交信息。生成期间可取消并保留草稿，完成后可通过「撤销生成」恢复替换前的内容。修改所选文件后，迟到结果会被丢弃。成功提交后清除已使用的草稿，失败后可继续编辑。
 
 顶部工具栏展示当前分支与推送目标、待推送/待拉取数量和下一步操作；状态切换不改变文件列表的位置。同步后主操作为获取更新；获取进度显示在获取入口。配置、状态检查和远端信息位于更多菜单，发布分支与创建分支使用弹窗。未推送数量可点击打开历史；检查时间、地址和提交哈希在信息弹窗中展示。失败时显示简短原因与详情入口，完整建议放在弹窗中。
 
@@ -50,7 +50,7 @@ This guide applies to Web, including mobile, and desktop. Select a project root 
 
 The workspace keeps remote actions at the top, file review in the middle and the commit editor at the bottom. Messages survive refreshes and reopening on the same device, scoped by project, worktree and branch. Each opening selects all current files by default; manual exclusions survive refreshes within that opening. Partially staged files include the staged version only, consistently across preview, AI and commit. Newly discovered or paged files are not silently selected.
 
-The footer uses one message field, including multiline content, and commit actions only. AI generation directly replaces the current message when it succeeds, without a confirmation step. Undo generation to restore the previous message. Responses for an outdated selection are discarded. Only a successful commit clears the draft. Push existing commits from the persistent remote toolbar, even with working changes.
+The footer uses one message field, including multiline content, and commit actions only. Control the feature with **Generate Git commit messages** in **Settings → AI generation**. When enabled, AI generation replaces the current message on success. You can cancel a pending request and keep your draft, or undo a completed generation to restore the previous message. Responses for an outdated selection are discarded. Only a successful commit clears the draft. Push existing commits from the persistent remote toolbar, even with working changes.
 
 To discard one file, hover or focus its row and use the restore icon at the end; touch devices always show it. For a batch, select files and choose **Discard selected changes** from the file list’s more menu (⋯). Review the confirmation dialog before proceeding. Discarding restores both staged and unstaged content and deletes selected new files; it cannot be undone. Renames restore the old path and remove the new one. Other changes and the commit draft remain. Ignored files inside untracked directories and nested repositories are preserved; manage submodules in an external Git tool.
 

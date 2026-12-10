@@ -134,7 +134,7 @@ export function WorkbenchShellHeader({
                 : undefined
             }
             apps={projectOpenCapabilitiesQuery.data?.apps ?? []}
-            className="hidden workbench:flex"
+            className="hidden min-[360px]:flex"
             {...(globalSettings === undefined
               ? {}
               : {

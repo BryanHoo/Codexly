@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-10
+
+### 新增
+
+- Web 和桌面端可在「设置 → AI 生成」单独控制自动生成任务标题、生成 Git 提交信息与优化提示词。输入框的提示词优化默认关闭，新保存的自定义规则最多 500 字符。
+- 生成 Git 提交信息和优化提示词时可以取消，当前草稿会保留。
+
+### 改进
+
+- Web 和桌面的右侧检查栏提供标签快捷入口，展开按钮可回到上次使用的标签。Web 窄屏可从任务顶栏打开抽屉，点击遮罩即可关闭。
+- 统一输入框、设置控件及分屏工作台的键盘焦点样式。
+- 桌面 ACP 宿主改为按目标平台与架构原生编译，并在多平台验证宿主协议。
+
 ## [0.62.1] - 2026-12-09
 
 ### 新增
@@ -1349,7 +1362,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.63.0...HEAD
+[0.63.0]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...v0.63.0
 [0.62.1]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...v0.62.1
 [0.62.0]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/BryanHoo/Codexly/compare/v0.60.4...v0.61.0
