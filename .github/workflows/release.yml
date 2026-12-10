@@ -231,7 +231,7 @@ jobs:
             uploadUpdaterArtifacts: true
             releaseAssetNamePattern: ""
           - name: macOS Intel
-            platform: macos-latest
+            platform: macos-15-intel
             args: --target x86_64-apple-darwin --bundles app,dmg --ci
             rustTargets: x86_64-apple-darwin
             uploadPlainBinary: false

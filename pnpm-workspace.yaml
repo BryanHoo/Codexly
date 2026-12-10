@@ -4,7 +4,7 @@ packages:
   - "desktop"
 
 allowBuilds:
-  # Bun 仅用于将ACP 宿主编译为桌面独立程序，不作为项目包管理器。
+  # Bun 仅用于将 ACP 宿主原生编译为桌面独立程序。
   bun: true
   # SQLite Adapter 通过独立 Worker 加载原生驱动。
   better-sqlite3: true
@@ -18,7 +18,7 @@ allowBuilds:
 catalog:
   "@agentclientprotocol/sdk": 2.8.0
   "@shadcn/react": 0.3.1
-  bun: 1.4.2
+  bun: 1.4.5-canary.20261209.1
   "@fastify/cookie": 11.1.2
   "@fastify/multipart": 10.1.1
   "@fastify/static": 10.1.2
@@ -111,6 +111,20 @@ linkWorkspacePackages: false
 # 显式设置最小发布时间，启用严格年龄校验，避免回退到新发布版本。
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
+  # 仅豁免已验证的 ACP AOT 编译器版本及同版平台二进制。
+  - bun@1.4.5-canary.20261209.1
+  - "@oven/bun-darwin-aarch64@1.4.5-canary.20261209.1"
+  - "@oven/bun-darwin-x64@1.4.5-canary.20261209.1"
+  - "@oven/bun-freebsd-aarch64@1.4.5-canary.20261209.1"
+  - "@oven/bun-freebsd-x64@1.4.5-canary.20261209.1"
+  - "@oven/bun-linux-aarch64-android@1.4.5-canary.20261209.1"
+  - "@oven/bun-linux-aarch64-musl@1.4.5-canary.20261209.1"
+  - "@oven/bun-linux-aarch64@1.4.5-canary.20261209.1"
+  - "@oven/bun-linux-x64-android@1.4.5-canary.20261209.1"
+  - "@oven/bun-linux-x64-musl@1.4.5-canary.20261209.1"
+  - "@oven/bun-linux-x64@1.4.5-canary.20261209.1"
+  - "@oven/bun-windows-aarch64@1.4.5-canary.20261209.1"
+  - "@oven/bun-windows-x64@1.4.5-canary.20261209.1"
   # 已核对正式 release 和官方包完整性；只豁免本次固定版本。
   - prettier@3.9.6
   - react-dom@19.2.8

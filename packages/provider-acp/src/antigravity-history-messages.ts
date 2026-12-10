@@ -60,7 +60,7 @@ export function restoreAntigravityMessageBoundaries(old: AgentTurn, replay: Agen
   return {
     ...old,
     items: [
-      ...old.items.flatMap((item) =>
+      ...old.items.flatMap<AgentItem>((item) =>
         item !== legacy
           ? [item]
           : progress.map((message, index) => ({
@@ -71,7 +71,7 @@ export function restoreAntigravityMessageBoundaries(old: AgentTurn, replay: Agen
               text: message.text,
             })),
       ),
-      { ...legacy, phase: "final_answer", text: final.text },
+      { ...legacy, phase: "final_answer" as const, text: final.text },
     ],
   };
 }

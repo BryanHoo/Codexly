@@ -45,6 +45,7 @@
 
 - macOS 仅 Modern 14.5 / Safari 17.5，禁止恢复 Legacy 构建、兼容渲染器或独立更新清单。
 - 共享 ACP Bun 宿主只能有一份，使用 Tauri externalBin 参与签名 / 公证；资源只携带共享宿主及许可，Agent 按本机发现和用户选择安装。旧版包含引擎的资源清单继续可读。安装后不能用签名前摘要判断签名后的程序损坏。
+- 桌面 ACP 宿主使用锁定的 Bun Canary 原生 AOT，构建环境的平台和架构须与目标匹配。CI 在 macOS Apple Silicon / Intel、Windows 与 Ubuntu 运行编译产物的协议及附件 Worker 测试。
 - 生产加载必须使用声明 sidecar 布局的清单和应用同级宿主，缺失时明确失败，禁止回退资源目录中的未签名宿主。
 - 桌面调度器只加载 ACP 计划。旧版计划和运行记录不参与调度或迁移。
 

@@ -73,7 +73,7 @@ Web、移动浏览器与桌面宿主共用 `codefree-o` 适配器。宿主拉起
 
 ## 桌面宿主分发
 
-`pnpm build:desktop-runtime` 根据 Tauri 目标（`CODEXLY_ACP_TARGET` 或 `TAURI_ENV_TARGET_TRIPLE`）用工作区锁定的 Bun 编译共享宿主及许可文件，不再随安装包打包具体智能体。宿主作为 Tauri `externalBin` 参与签名与公证，通过 SHA-256 校验布局完整性后原子发布：
+`pnpm build:desktop-runtime` 使用工作区锁定的 Bun Canary 原生 AOT 编译共享宿主及内嵌附件 Worker，并附带对应许可证。指定 Tauri 目标（`CODEXLY_ACP_TARGET` 或 `TAURI_ENV_TARGET_TRIPLE`）时，构建环境的平台和架构必须与目标一致。宿主作为 Tauri `externalBin` 参与签名与公证，通过 SHA-256 校验布局完整性后原子发布：
 
 ```text
 desktop/src-tauri/
