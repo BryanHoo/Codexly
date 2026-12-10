@@ -1,5 +1,5 @@
 use super::{error::AppError, state::AppState};
-use crate::infrastructure::{app_data, local_catalog::LocalCatalog};
+use crate::infrastructure::local_catalog::LocalCatalog;
 use serde_json::{Value, json};
 use std::path::Path;
 use tauri::AppHandle;
@@ -14,12 +14,35 @@ pub(super) fn validate(runtime: Option<&str>, request_id: Option<&str>) -> Resul
     super::search_commands::require_acp(runtime)
 }
 
-async fn prepare(
+pub(super) async fn read_enabled_preferences(
     directory: &Path,
+    purpose: &str,
+) -> Result<Value, AppError> {
+    let field = match purpose {
+        "title" => "autoTaskTitleEnabled",
+        "optimize" => "promptOptimizationEnabled",
+        "commit" => "commitMessageGenerationEnabled",
+        _ => return Err(AppError::Acp("Invalid generation purpose".into())),
+    };
+    let catalog = LocalCatalog::at(directory)?;
+    let preferences = super::application_preferences_commands::read(&catalog, directory).await?;
+    let defaults = crate::infrastructure::local_catalog::application_preferences::contract()?;
+    if preferences[field]
+        .as_bool()
+        .or(defaults["generationDefaults"][field].as_bool())
+        != Some(true)
+    {
+        return Err(AppError::Acp("Application generation is disabled".into()));
+    }
+    Ok(preferences)
+}
+
+fn prepare(
     project_id: &str,
     root: &Path,
     purpose: &str,
     text: &str,
+    preferences: Value,
 ) -> Result<(Value, Value), AppError> {
     let limit = match purpose {
         "title" | "optimize" => 32_000,
@@ -35,8 +58,6 @@ async fn prepare(
             "Invalid application generation request".into(),
         ));
     }
-    let catalog = LocalCatalog::at(directory)?;
-    let preferences = super::application_preferences_commands::read(&catalog, directory).await?;
     let scope = json!({"id":project_id,"kind":if project_id=="temporary" {"temporary"}else{"project"},"rootPath":root,"runtimeWorkspaceRoots":[root]});
     Ok((
         scope,
@@ -52,9 +73,9 @@ pub(super) async fn generate(
     root: &Path,
     purpose: &str,
     text: &str,
+    preferences: Value,
 ) -> Result<String, AppError> {
-    let directory = app_data::directory(app).map_err(|_| AppError::FilesystemRequestFailed)?;
-    let (scope, params) = prepare(&directory, project_id, root, purpose, text).await?;
+    let (scope, params) = prepare(project_id, root, purpose, text, preferences)?;
     let result = state
         .acp
         .host
@@ -84,10 +105,17 @@ mod tests {
         let baseline = crate::infrastructure::local_catalog::application_preferences::contract()
             .unwrap()["defaults"]
             .clone();
-        catalog.call("app.preferences.patch",json!({"baseline":baseline,"changes":{"defaultAgent":"claude","defaultModel":null,"promptOptimizationPrompt":"私有规则"}})).await.unwrap();
-        let (scope, params) = prepare(directory.path(), "p", directory.path(), "optimize", "输入")
+        assert!(
+            read_enabled_preferences(directory.path(), "optimize")
+                .await
+                .is_err()
+        );
+        catalog.call("app.preferences.patch",json!({"baseline":baseline,"changes":{"defaultAgent":"claude","defaultModel":null,"promptOptimizationEnabled":true,"promptOptimizationPrompt":"私有规则"}})).await.unwrap();
+        let preferences = read_enabled_preferences(directory.path(), "optimize")
             .await
             .unwrap();
+        let (scope, params) =
+            prepare("p", directory.path(), "optimize", "输入", preferences).unwrap();
         assert_eq!(scope["rootPath"], directory.path().to_str().unwrap());
         assert_eq!(params["preferences"]["defaultAgent"], "claude");
         assert_eq!(

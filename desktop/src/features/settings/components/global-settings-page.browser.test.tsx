@@ -298,11 +298,11 @@ describe("GlobalSettingsPage", () => {
     await expect
       .element(screen.getByRole("heading", { name: "辅助生成", exact: true }))
       .toBeVisible();
-    const panel = document.querySelector("#commitMessagePrompt")!.closest("section")!;
+    const panel = document.querySelector('[data-slot="generation-prompts-settings"]')!;
     expect(getComputedStyle(panel).borderLeftWidth).toBe("1px");
     const prompt = screen.getByRole("textbox", { name: "Git message 提示词" }).element();
     expect(prompt.getBoundingClientRect().width).toBeGreaterThan(
-      panel.getBoundingClientRect().width * 0.85,
+      panel.getBoundingClientRect().width * 0.8,
     );
     await screen.getByRole("searchbox", { name: "搜索设置" }).fill("提交");
     await expect

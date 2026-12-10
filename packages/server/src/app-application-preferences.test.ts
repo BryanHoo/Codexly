@@ -217,3 +217,54 @@ it("全局指令预览为只读，只有携带确认版本的请求会提交文�
   expect((await post({ content: "测试", version: targets.version })).statusCode).toBe(200);
   expect(saveAgentInstructions).toHaveBeenCalledOnce();
 });
+
+it("旧提示词完整保留，新补丁限制为 500 字符且开关可独立保存", async () => {
+  const store = await openRepository(await createWorkspace());
+  const h = createProvider();
+  const options = createServerOptions(h.provider);
+  await store.writeGlobalSettings({
+    taskTitlePrompt: "旧".repeat(800),
+    commitMessagePrompt: "",
+    defaultOpenAppId: null,
+    followUpBehavior: "queue",
+    pet: { enabled: false, selectedPetId: null },
+    defaultModel: "codex",
+    model: "codex",
+    reasoningEffort: "high",
+    sandboxMode: "read-only",
+    approvalPolicy: "never",
+    approvalsReviewer: "user",
+    fastMode: false,
+    modelContextWindow: null,
+  });
+  const app = await createCodexlyServer({
+    ...options,
+    localCatalogStore: store,
+    settingsRepository: store,
+  });
+  closeCallbacks.push(() => app.close());
+  const patch = (key: string, payload: object) =>
+    app.inject({
+      method: "PATCH",
+      url: "/v1/application-preferences",
+      headers: { "idempotency-key": key },
+      payload,
+    });
+  const disabled = await patch("disable", { autoTaskTitleEnabled: false });
+  expect(disabled.statusCode, disabled.body).toBe(200);
+  expect(disabled.json()).toMatchObject({
+    autoTaskTitleEnabled: false,
+    taskTitlePrompt: "旧".repeat(800),
+  });
+  expect((await patch("too-long", { commitMessagePrompt: "新".repeat(501) })).statusCode).toBe(400);
+  const enabled = await patch("enable", {
+    promptOptimizationEnabled: true,
+    commitMessagePrompt: "新".repeat(500),
+  });
+  expect(enabled.statusCode, enabled.body).toBe(200);
+  expect(enabled.json()).toMatchObject({
+    autoTaskTitleEnabled: false,
+    promptOptimizationEnabled: true,
+    commitMessagePrompt: "新".repeat(500),
+  });
+});

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import { CommitChangesPanel as WebPanel } from "../../../apps/web/src/features/workbench/components/commit-changes-panel.js";
@@ -55,6 +56,44 @@ it.each([
     expect(onGenerateMessage).toHaveBeenCalledExactlyOnceWith({
       expectedSnapshot: snapshot,
       paths: paths.slice(0, 500),
-    });
+    }, expect.any(AbortSignal));
   },
 );
+
+it.each([
+  ["Web", WebPanel, webLanguage],
+  ["桌面", DesktopPanel, desktopLanguage],
+] as const)("%s 关闭提交信息生成会取消请求并保留手写内容", async (platform, Panel, setLanguage) => {
+  await setLanguage("zh-CN");
+  const result = Promise.withResolvers<string>();
+  const onGenerateMessage = vi.fn((_request: unknown, _signal: AbortSignal) => result.promise);
+  function Changes() {
+    const [enabled, setEnabled] = useState(true);
+    return (
+      <TooltipProvider>
+        <button type="button" onClick={() => setEnabled(false)}>关闭生成</button>
+        <Panel
+          draftScope={`git-generation-disabled-${platform}`}
+          gitStatus={{
+            baseBranches: [], branches: [], branch: "main", repositoryMode: "root",
+            snapshot: "a".repeat(64), staged: [], unstaged: [{ path: "test.ts", diff: "", kind: "update" }],
+          }}
+          onCommit={() => Promise.resolve()}
+          onGenerateMessage={enabled ? onGenerateMessage : undefined}
+          onOpenFileDiff={() => undefined}
+          onPush={() => Promise.resolve()}
+        />
+      </TooltipProvider>
+    );
+  }
+  await using screen = await render(<Changes />);
+  const input = screen.getByRole("textbox", { name: "提交信息", exact: true });
+  const generate = screen.getByRole("button", { name: "AI 生成", exact: true });
+  await input.fill("手写提交信息");
+  await generate.click();
+  await screen.getByRole("button", { name: "关闭生成" }).click();
+  await expect.element(generate).not.toBeInTheDocument();
+  expect(onGenerateMessage.mock.calls[0]?.[1].aborted).toBe(true);
+  result.resolve("迟到结果");
+  await expect.element(input).toHaveValue("手写提交信息");
+});

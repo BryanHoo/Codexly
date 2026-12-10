@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest";
-import type { LocalCatalogStore, LocalTask } from "@codexly/core";
+import {
+  applicationPreferencesFromLegacy,
+  type LocalCatalogStore,
+  type LocalTask,
+} from "@codexly/core";
 import { AcpTaskTitles } from "./task-titles.js";
 import { AcpEventProjection } from "./event-projection.js";
 
@@ -16,7 +20,7 @@ const task: LocalTask = {
   updatedAt: 1,
 };
 const input = { text: "正文", files: [], images: [], skills: [], textAttachments: [] };
-function fixture() {
+function fixture(autoTaskTitleEnabled = true) {
   const catalog = vi.fn((operation: string, payload: unknown): Promise<unknown> =>
     Promise.resolve(
       operation === "acp.title.claim" ? true : (payload as { title: string | null }).title,
@@ -34,6 +38,7 @@ function fixture() {
     hasTurns,
     generate,
     publish,
+    () => Promise.resolve({ ...applicationPreferencesFromLegacy(undefined), autoTaskTitleEnabled }),
   );
   const projection = (id = task.id) =>
     new AcpEventProjection(id, "turn", (event) => {
@@ -82,6 +87,9 @@ it("关闭在领取响应前取消，不调用模型，并完成空结果以消�
   f.catalog.mockImplementationOnce(() => claim.promise);
   await f.scheduler.prepare(task, input);
   f.projection().finish("end_turn");
+  await vi.waitFor(() => {
+    expect(f.catalog).toHaveBeenCalled();
+  });
   f.scheduler.cancel();
   claim.resolve(true);
   await f.scheduler.settled();
@@ -145,5 +153,15 @@ it("待处理与在途数量有界，归档立即取消，关闭等待辅助作�
   await f.scheduler.settled();
   expect(signals.every((signal) => signal.aborted)).toBe(true);
   expect(f.generate).toHaveBeenCalledTimes(2);
+  expect(f.publish).not.toHaveBeenCalled();
+});
+
+it("关闭自动标题时不领取生成资格，也不发布标题", async () => {
+  const f = fixture(false);
+  await f.scheduler.prepare(task, input);
+  f.projection().finish("end_turn");
+  await f.scheduler.settled();
+  expect(f.catalog).not.toHaveBeenCalled();
+  expect(f.generate).not.toHaveBeenCalled();
   expect(f.publish).not.toHaveBeenCalled();
 });

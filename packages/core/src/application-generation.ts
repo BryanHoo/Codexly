@@ -10,6 +10,8 @@ import {
 } from "@codexly/protocol/application-generation";
 import {
   isApplicationPreferences,
+  isGenerationEnabled,
+  type GenerationSwitch,
   type ApplicationPreferences,
 } from "@codexly/protocol/application-preferences";
 import { parseTaskTitle, taskTitlePrompt } from "./task-title.js";
@@ -22,6 +24,12 @@ export type ApplicationTextGenerator = (
   model: string | undefined,
   signal: AbortSignal,
 ) => Promise<string>;
+
+export const generationSwitch = {
+  title: "autoTaskTitleEnabled",
+  commit: "commitMessageGenerationEnabled",
+  optimize: "promptOptimizationEnabled",
+} as const satisfies Record<ApplicationGenerationRequest["purpose"], GenerationSwitch>;
 
 function promptFor(
   preferences: ApplicationPreferences,
@@ -68,6 +76,8 @@ export async function generateApplicationText(
   signal.throwIfAborted();
   if (!isApplicationPreferences(preferences) || !isApplicationGenerationRequest(request))
     throw new TypeError("Invalid application generation request");
+  if (!isGenerationEnabled(preferences, generationSwitch[request.purpose]))
+    throw new Error("Application generation is disabled");
   // 等待端口完成取消清理后才交付错误，避免超时返回后遗留临时会话。
   const combined = AbortSignal.any([
     signal,

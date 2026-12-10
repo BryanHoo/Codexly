@@ -2,12 +2,16 @@ import type { AgentGlobalSettings } from "@/protocol/index.js";
 import { GenerationPromptsSettings } from "@codexly/ui/core/generation-prompts-settings";
 import { getCurrentLanguage } from "../../../i18n/i18n.js";
 
-export function CommitSettingsPanel<T extends Pick<AgentGlobalSettings, "commitMessagePrompt" | "taskTitlePrompt" | "promptOptimizationPrompt">>({ settings, onChange, onFlush }: Readonly<{
+export function CommitSettingsPanel<T extends Pick<AgentGlobalSettings, "commitMessagePrompt" | "taskTitlePrompt" | "promptOptimizationPrompt">>({ settings, onChange, onFlush, showSwitches }: Readonly<{
   settings: T;
   onChange: (update: (current: T) => T, debounce?: boolean) => void;
   onFlush: () => void;
+  showSwitches: boolean;
 }>) {
   return <GenerationPromptsSettings settings={settings} language={getCurrentLanguage()}
-    onChange={(field, value) => { onChange((current) => ({ ...current, [field]: value }), true); }}
+    showSwitches={showSwitches}
+      onChange={(patch, debounce) => {
+        onChange((current) => ({ ...current, ...patch }), debounce);
+      }}
     onFlush={onFlush} />;
 }

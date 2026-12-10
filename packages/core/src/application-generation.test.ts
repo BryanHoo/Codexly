@@ -1,12 +1,13 @@
 import { expect, it, vi } from "vitest";
 import * as core from "./index.js";
-const preferences = core.applicationPreferencesFromLegacy({
+const legacy = core.applicationPreferencesFromLegacy({
   defaultAgent: "claude",
   defaultModel: null,
   taskTitlePrompt: "标题规则",
   commitMessagePrompt: "提交规则",
   promptOptimizationPrompt: "优化规则",
 });
+const preferences = { ...legacy, promptOptimizationEnabled: true };
 it("三类生成只使用选定 ACP 引擎和私有偏好，null 不发送模型覆盖", async () => {
   const generate = vi
     .fn()
@@ -164,4 +165,22 @@ it("超时先传递取消并等待会话清理，标题只发送有界正文", a
   ).toHaveLength(36);
   expect(title.mock.calls[0]?.[2]).toContain("字".repeat(1024));
   expect(title.mock.calls[0]?.[2]).not.toContain("字".repeat(1025));
+});
+
+it.each([
+  ["title", { autoTaskTitleEnabled: false }],
+  ["commit", { commitMessageGenerationEnabled: false }],
+  ["optimize", {}],
+] as const)("关闭 %s 时跳过生成端口", async (purpose, changes) => {
+  const generate = vi.fn().mockResolvedValue('{"message":"生成结果"}');
+  await expect(
+    core.generateApplicationText(
+      { ...legacy, ...changes },
+      "/workspace",
+      { purpose, text: "原始正文" },
+      new AbortController().signal,
+      generate,
+    ),
+  ).rejects.toThrow("Application generation is disabled");
+  expect(generate).not.toHaveBeenCalled();
 });

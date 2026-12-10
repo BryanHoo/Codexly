@@ -317,6 +317,7 @@ export function GlobalSettingsPage<
                   />
                 ) : null}
                 <CommitSettingsPanel
+                  showSwitches={agentRuntime === "acp"}
                   settings={draft}
                   onChange={(change, debounce) => {
                     update((current) => ({ ...current, ...change(current) }), debounce);

@@ -5,6 +5,17 @@ import { AgentEngineSchema } from "./agent-engine.js";
 
 import contract from "./application-preferences-sql.json" with { type: "json" };
 
+export const GENERATION_PROMPT_MAX_LENGTH = contract.generationPromptMaxLength;
+const generationDefaults = contract.generationDefaults;
+export type GenerationSwitch = keyof typeof generationDefaults;
+
+export function isGenerationEnabled(
+  preferences: Partial<Record<GenerationSwitch, boolean>> | undefined,
+  field: GenerationSwitch,
+): boolean {
+  return preferences?.[field] ?? generationDefaults[field];
+}
+
 export const legacyGlobalInstructions = contract.legacyInstructions;
 export const MAX_ACP_GLOBAL_INSTRUCTIONS_LENGTH = legacyGlobalInstructions.maxLength;
 
@@ -17,6 +28,10 @@ export const ApplicationPreferencesSchema = Type.Object(
     globalInstructions: Type.Optional(
       Type.String({ maxLength: MAX_ACP_GLOBAL_INSTRUCTIONS_LENGTH }),
     ),
+    autoTaskTitleEnabled: Type.Optional(Type.Boolean()),
+    commitMessageGenerationEnabled: Type.Optional(Type.Boolean()),
+    promptOptimizationEnabled: Type.Optional(Type.Boolean()),
+    // 已保存的长提示词继续可读，新的编辑只接受 500 字符以内的内容。
     commitMessagePrompt: Type.String({ maxLength: 4000 }),
     taskTitlePrompt: Type.String({ maxLength: 4000 }),
     promptOptimizationPrompt: Type.String({ maxLength: 4000 }),
@@ -69,16 +84,19 @@ export const SaveAgentInstructionsSchema = Type.Object(
 );
 export type SaveAgentInstructions = Static<typeof SaveAgentInstructionsSchema>;
 
+const editablePreferences = Type.Object({
+  ...Type.Omit(ApplicationPreferencesSchema, ["defaultAgent", "defaultModel"]).properties,
+  commitMessagePrompt: Type.String({ maxLength: GENERATION_PROMPT_MAX_LENGTH }),
+  taskTitlePrompt: Type.String({ maxLength: GENERATION_PROMPT_MAX_LENGTH }),
+  promptOptimizationPrompt: Type.String({ maxLength: GENERATION_PROMPT_MAX_LENGTH }),
+});
+
 // 引擎和模型必须作为一组修改，避免把旧引擎的原始模型 ID 绑定给新引擎。
 export const ApplicationPreferencesPatchSchema = Type.Union([
-  Type.Partial(Type.Omit(ApplicationPreferencesSchema, ["defaultAgent", "defaultModel"]), {
-    additionalProperties: false,
-    minProperties: 1,
-  }),
+  Type.Partial(editablePreferences, { additionalProperties: false, minProperties: 1 }),
   Type.Object(
     {
-      ...Type.Partial(Type.Omit(ApplicationPreferencesSchema, ["defaultAgent", "defaultModel"]))
-        .properties,
+      ...Type.Partial(editablePreferences).properties,
       defaultAgent: ApplicationPreferencesSchema.properties.defaultAgent,
       defaultModel: ApplicationPreferencesSchema.properties.defaultModel,
     },

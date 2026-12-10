@@ -29,7 +29,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 import { Button } from "./button.js";
 import { GitChangesActions, GitChangesRefresh } from "./git-changes-actions.js";
-import { GitCommitEditor, type GitWorkspaceTranslate } from "./git-commit-editor.js";
+import {
+  buildCommitMessageRequest,
+  GitCommitEditor,
+  type GitWorkspaceTranslate,
+} from "./git-commit-editor.js";
 import { useGitCommitDraft } from "./use-git-commit-draft.js";
 
 // 丢弃弹窗只在用户打开时加载，避免增加工作台及编辑器常驻包体。
@@ -65,7 +69,8 @@ export type GitCommitWorkspaceProps = Readonly<{
   onDiscard?: ((request: DiscardProjectChangesRequest) => Promise<unknown>) | undefined;
   onCommit: (request: CommitProjectChangesRequest) => Promise<void>;
   onPush: () => Promise<void>;
-  onGenerateMessage: (request: GenerateCommitMessageRequest) => Promise<string>;
+  onGenerateMessage?:
+    ((request: GenerateCommitMessageRequest, signal: AbortSignal) => Promise<string>) | undefined;
   onRefreshStatus?: (() => Promise<ProjectGitStatus>) | undefined;
   result?: Readonly<{
     commitSha: string;
@@ -141,13 +146,9 @@ export function GitCommitWorkspace({
   const [refreshingChanges, setRefreshingChanges] = useState(false);
   const [commitAction, setCommitAction] = useState<CommitProjectChangesRequest["action"]>("commit");
   const busy = useRef(false);
-  const generation = useRef(0);
-  useEffect(
-    () => () => {
-      generation.current++;
-    },
-    [],
-  );
+  const generationAbort = useRef<AbortController | null>(null);
+  const generationEnabled = onGenerateMessage !== undefined;
+  useEffect(() => () => generationAbort.current?.abort(), [generationEnabled]);
   const gitBusy = isCommitting || isPushing || refreshingChanges || discardRequest !== null;
   const refreshAction = onRefreshStatus ? (
     <GitChangesRefresh
@@ -205,37 +206,37 @@ export function GitCommitWorkspace({
     }
   };
   const generate = async () => {
-    if (generating || isGenerating || busy.current) return;
+    if (!onGenerateMessage || generationAbort.current || isGenerating || busy.current) return;
+    const controller = new AbortController();
+    generationAbort.current = controller;
     const requested = draft;
-    const request = ++generation.current;
     setGenerating(true);
     setOperationError(null);
     try {
-      // 按勾选顺序读取前 500 项，提交仍使用完整的勾选范围。
-      const paths: string[] = [];
-      for (const path of requested.selectedPaths) {
-        paths.push(path);
-        if (paths.length === 500) break;
-      }
-      const message = await onGenerateMessage({
-        // 单 Claude 用户的 Git 辅助请求同样走 Claude，不能隐式唤醒 Codex。
-        ...(selectedEngines?.length === 1 && selectedEngines[0] === "claude"
-          ? { engine: "claude" as const }
-          : {}),
-        expectedSnapshot: requested.snapshot,
-        paths,
-      });
-      if (generation.current === request)
+      const message = await onGenerateMessage(
+        buildCommitMessageRequest(
+          requested,
+          selectedEngines?.length === 1 && selectedEngines[0] === "claude",
+        ),
+        controller.signal,
+      );
+      if (!controller.signal.aborted)
         update((current) => applyGeneratedCommitMessage(current, requested, message));
     } catch (cause) {
-      if (generation.current === request)
+      if (!controller.signal.aborted)
         setOperationError({
           message: cause instanceof Error ? cause.message : String(cause),
           operation: "generate",
         });
     } finally {
-      if (generation.current === request) setGenerating(false);
+      if (generationAbort.current === controller) {
+        generationAbort.current = null;
+        setGenerating(false);
+      }
     }
+  };
+  const startGeneration = () => {
+    void generate();
   };
   const commit = (action: CommitProjectChangesRequest["action"]) =>
     runGit(async () => {
@@ -246,7 +247,8 @@ export function GitCommitWorkspace({
         paths: [...draft.selectedPaths],
         message: draft.message,
       });
-      generation.current++;
+      generationAbort.current?.abort();
+      generationAbort.current = null;
       setGenerating(false);
       // 只有提交完成才清理已用草稿；新出现的变更需要用户重新选择。
       clearDraft();
@@ -477,9 +479,7 @@ export function GitCommitWorkspace({
               generating={generating || isGenerating}
               disabled={gitBusy}
               canGenerate={draft.selectedPaths.size > 0 && !gitBusy}
-              onGenerate={() => {
-                void generate();
-              }}
+              onGenerate={generationEnabled ? startGeneration : undefined}
               t={t}
             />
             <GitChangesActions

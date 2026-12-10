@@ -3,6 +3,7 @@ import { chooseHostAttachment, enableLanAccess, expect, test } from "./fixtures/
 test.describe.configure({ mode: "serial" });
 
 test("interrupts a running turn from the composer", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.unroute("**/v1/**");
   await page.goto("/p/codexly");
 
@@ -10,7 +11,15 @@ test("interrupts a running turn from the composer", async ({ page }) => {
   await page.getByRole("button", { exact: true, name: "提交" }).click();
 
   await expect(page).toHaveURL(/\/p\/codexly\/t\/[\da-f-]{36}$/);
-  await page.getByRole("button", { exact: true, name: "停止" }).click();
+  const stop = page.getByRole("button", { exact: true, name: "停止" });
+  await expect(stop).toBeVisible();
+  const followUp = page.getByRole("textbox", { name: "任务输入" });
+  await followUp.click();
+  await expect(followUp).toBeFocused();
+  const composer = page.locator("[data-prompt-input]");
+  await expect(composer).toHaveCSS("border-top-color", "rgb(0, 106, 255)");
+  await expect(composer).toHaveCSS("box-shadow", "rgba(0, 106, 255, 0.2) 0px 0px 0px 3px inset");
+  await stop.click();
   await expect(page.getByLabel("Turn 1")).toHaveAttribute("data-status", "interrupted");
   await expect(page.getByRole("button", { exact: true, name: "提交" })).toBeVisible();
 });

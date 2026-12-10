@@ -1,6 +1,7 @@
 import { registerProjectGitDiscardRoutes } from "./project-git-discard-routes.js";
 import { registerProjectGitPushRoutes } from "./project-git-push-routes.js";
 import { withGenerationCancellation } from "./generation-cancellation.js";
+import { readAcpGenerationPreferences } from "./acp-application-generation.js";
 import { generateProjectCommitMessage } from "./project-git-generation.js";
 import {
   CommitProjectChangesRequestSchema,
@@ -379,6 +380,7 @@ export function registerProjectGitRoutes(app: FastifyInstance, context: ServerRo
           request.params.projectId,
           request.query.rootPath,
         );
+        const preferences = await readAcpGenerationPreferences(context, "commit");
         return runIdempotent(
           ["generate-commit-message", request.params.projectId, rootPath],
           request.headers["idempotency-key"],
@@ -404,6 +406,7 @@ export function registerProjectGitRoutes(app: FastifyInstance, context: ServerRo
               status,
               request.body,
               signal,
+              preferences,
             );
             return { message, snapshot: status.snapshot };
           },

@@ -11,7 +11,10 @@ import type { FastifyPluginCallback } from "fastify";
 import { MutationHttpError, type ServerRouteContext } from "./context.js";
 import { IdempotencyHeadersSchema, ProjectParamsSchema } from "./schemas.js";
 import { withGenerationCancellation } from "./generation-cancellation.js";
-import { generateAcpApplicationText } from "./acp-application-generation.js";
+import {
+  generateAcpApplicationText,
+  readAcpGenerationPreferences,
+} from "./acp-application-generation.js";
 
 export const registerPromptOptimizationRoutes: FastifyPluginCallback<ServerRouteContext> = (
   app,
@@ -42,18 +45,22 @@ export const registerPromptOptimizationRoutes: FastifyPluginCallback<ServerRoute
       withGenerationCancellation(request, reply, async (signal) => {
         const project = await context.getProjectContext(request.params.projectId);
         if (!project) throw new MutationHttpError("PROJECT_NOT_FOUND", "Project not found", 404);
+        const preferences = await readAcpGenerationPreferences(context, "optimize");
         return context.runIdempotent(
           ["optimize-prompt", request.params.projectId],
           request.headers["idempotency-key"],
           request.body,
           async () => {
-            const acp = await generateAcpApplicationText(
-              context,
-              project.scope.rootPath,
-              { purpose: "optimize", text: request.body.text },
-              signal,
-            );
-            if (acp !== undefined) return { text: acp };
+            if (preferences)
+              return {
+                text: await generateAcpApplicationText(
+                  context,
+                  preferences,
+                  project.scope.rootPath,
+                  { purpose: "optimize", text: request.body.text },
+                  signal,
+                ),
+              };
             const stored = await context.settingsRepository.readGlobalSettings();
             const defaults = await readGenerationDefaults(context.provider, stored);
             const prompt = buildPromptOptimizationInput(

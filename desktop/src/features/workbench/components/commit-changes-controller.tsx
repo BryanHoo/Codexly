@@ -1,3 +1,4 @@
+import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
 import type { DiscardProjectChangesRequest } from "@codexly/protocol";
 import { classifyGitFailure, type GitFailureKind } from "@codexly/frontend-core/git-recovery";
 import type { PushProjectCommitsRequest } from "@codexly/protocol";
@@ -52,8 +53,12 @@ export function CommitChangesController({
 }: CommitChangesControllerProps) {
   const { t } = useTranslation("workbench");
   const queryClient = useQueryClient();
+  const generationEnabled = useGenerationEnabled(client, "commitMessageGenerationEnabled");
   const messageMutation = useMutation(
-    { ...projectCommitMessageMutationOptions(projectId, rootPath, client), meta: { actionNotification: false } },
+    {
+      ...projectCommitMessageMutationOptions(projectId, rootPath, client),
+      meta: { actionNotification: false },
+    },
   );
   const commitMutation = useMutation({
     ...projectCommitChangesMutationOptions(projectId, rootPath, client),
@@ -137,7 +142,7 @@ export function CommitChangesController({
       remoteResult={remoteQuery.data}
       isInspectingRemote={remoteQuery.isPending}
       isCommitting={commitMutation.isPending || refreshingAfterCommit}
-      isGenerating={messageMutation.isPending}
+      isGenerating={generationEnabled && messageMutation.isPending}
       onCommit={async (request) => {
         setPushState(undefined);
         setRefreshingAfterCommit(true);
@@ -170,10 +175,10 @@ export function CommitChangesController({
           setRefreshingAfterCommit(false);
         }
       }}
-      onGenerateMessage={async (request) => {
-        const response = await messageMutation.mutateAsync(request);
+      onGenerateMessage={generationEnabled ? async (request, signal) => {
+        const response = await messageMutation.mutateAsync({ ...request, signal });
         return response.message;
-      }}
+      } : undefined}
       onRefreshStatus={() =>
         queryClient.fetchQuery({ ...projectGitStatusQueryOptions(projectId, rootPath, client), staleTime: 0 })
       }

@@ -103,7 +103,10 @@ it("hides old generated chats based on the native first prompt and preserves sim
     "CREATE TABLE threads (id TEXT PRIMARY KEY, preview TEXT, first_user_message TEXT, source TEXT, originator TEXT)",
   );
   const writeNative = native.prepare("INSERT INTO threads VALUES (?, ?, ?, 'vscode', ?)");
-  const preferences = applicationPreferencesFromLegacy({ taskTitlePrompt: "自定义标题规则" });
+  const preferences = {
+    ...applicationPreferencesFromLegacy({ taskTitlePrompt: "自定义标题规则" }),
+    promptOptimizationEnabled: true,
+  };
   for (const purpose of ["commit", "title", "optimize"] as const) {
     await generateApplicationText(
       preferences,

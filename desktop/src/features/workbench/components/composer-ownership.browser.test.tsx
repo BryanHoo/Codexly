@@ -74,11 +74,11 @@ test.each([640, 960].flatMap((width) => [false, true].flatMap((multiple) =>
     </QueryClientProvider>);
     if (multiple) await page.getByRole("button", { name: "展开输入框" }).click();
     await expect.element(screen.getByRole("textbox")).toBeInTheDocument();
-    const editor = screen.getByRole("textbox").element();
+    const editor = screen.getByRole("textbox").element() as HTMLElement;
     const form = editor.closest("form")!;
     // 展开时 WebKit 会主动聚焦编辑器；失焦后检查普通投影，不能把蓝色焦点环当作阴影。
     form.style.transition = "none";
-    (editor as HTMLElement).blur();
+    editor.blur();
     // 使用真实主题阴影和最近裁剪边界测量，避免只验证 Tailwind 类名。
     const boxShadow = getComputedStyle(form).boxShadow;
     const shadow = boxShadow.match(/(-?\d+(?:\.\d+)?)px/g)!.map(Number.parseFloat);
@@ -95,6 +95,16 @@ test.each([640, 960].flatMap((width) => [false, true].flatMap((multiple) =>
     expect(clip.getBoundingClientRect().bottom - form.getBoundingClientRect().bottom).toBe(12);
     expect(footer.querySelector(".workbench-status-bar")!.getBoundingClientRect().height).toBe(36);
     if (width === 960) await page.screenshot({ path: `../../../../test-results/composer-shadow-${multiple ? "split" : "single"}-${theme}.png` });
+    editor.focus();
+    expect(getComputedStyle(form).borderTopColor).toBe(
+      theme === "light" ? "rgb(0, 106, 255)" : "rgb(117, 172, 245)",
+    );
+    expect(getComputedStyle(form).boxShadow).toContain(
+      theme === "light"
+        ? "rgba(0, 106, 255, 0.2) 0px 0px 0px 3px inset"
+        : "rgba(51, 156, 255, 0.25) 0px 0px 0px 3px inset",
+    );
+    editor.blur();
     const expandedHeight = clip.getBoundingClientRect().height;
     if (multiple) await page.getByRole("button", { name: "收起输入框" }).click();
     expect(clip.getBoundingClientRect().height).toBe(multiple ? 0 : expandedHeight);

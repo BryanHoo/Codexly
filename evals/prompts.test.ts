@@ -36,7 +36,7 @@ for (const scenario of cases) {
   test(scenario.id, { timeout: 130_000 }, async ({ task }) => {
     let output = "";
     const result = await generateApplicationText(
-      applicationPreferencesFromLegacy(undefined),
+      { ...applicationPreferencesFromLegacy(undefined), promptOptimizationEnabled: true },
       "/workspace",
       scenario.request,
       new AbortController().signal,

@@ -21,6 +21,9 @@ pub async fn optimize_prompt(
             }
             let directory = crate::infrastructure::app_data::directory(&app)
                 .map_err(|_| AppError::FilesystemRequestFailed)?;
+            let preferences =
+                super::application_generation::read_enabled_preferences(&directory, "optimize")
+                    .await?;
             let root = if project_id == task_workspace::TEMPORARY_PROJECT_ID {
                 // 临时会话尚无项目目录，使用应用目录承载无工具的临时推理，不创建用户任务。
                 directory
@@ -46,6 +49,7 @@ pub async fn optimize_prompt(
                 &root,
                 "optimize",
                 &text,
+                preferences,
             )
             .await?;
             Ok(json!({"text":text}))

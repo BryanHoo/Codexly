@@ -1,3 +1,4 @@
+import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
 import type { AcpConfigOption } from "@codexly/protocol";
@@ -102,6 +103,9 @@ export type WorkbenchComposerProps = Readonly<{
   composerRef?: Ref<WorkbenchComposerHandle>;
   capabilities: AgentCapabilities | undefined;
   client: QuotaClient & {
+    getApplicationPreferences?: (options?: {
+      signal?: AbortSignal;
+    }) => Promise<ApplicationPreferences>;
     optimizePrompt?: (
       projectId: string,
       text: string,

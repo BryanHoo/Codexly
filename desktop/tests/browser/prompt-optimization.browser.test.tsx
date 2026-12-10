@@ -1,3 +1,6 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
+import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import { useState } from "react";
 import { optimizeButton as webOptimizeButton } from "../../../apps/web/src/features/workbench/components/workbench-composer-followup.js";
 import { createComposerOptimizationButton as nativeOptimizeButton } from "../../src/features/workbench/components/workbench-composer-followup.js";
@@ -50,13 +53,31 @@ it("失败保留原文并允许重试，空输入不可优化", async () => {
   await expect.element(screen.getByRole("button", { name: "AI 优化提示词" })).toBeEnabled();
 });
 
-it("辅助生成设置提供可留空的输入优化提示词", async () => {
+it("辅助生成设置默认开启标题和提交信息，优化可独立开启并编辑 500 字", async () => {
   const onChange = vi.fn();
-  await using screen = await render(<GenerationPromptsSettings language="zh-CN" settings={{ commitMessagePrompt: "" }} onChange={onChange} onFlush={() => {}} />);
+  function Settings() {
+    const [settings, setSettings] = useState({});
+    return <GenerationPromptsSettings language="zh-CN" settings={settings} onChange={(patch) => {
+      onChange(patch);
+      setSettings((current) => ({ ...current, ...patch }));
+    }} onFlush={() => {}} />;
+  }
+  await using screen = await render(<Settings />);
+  await expect.element(screen.getByRole("switch", { name: "自动生成标题" })).toBeChecked();
+  await expect.element(screen.getByRole("switch", { name: "生成 Git 提交信息" })).toBeChecked();
+  const toggle = screen.getByRole("switch", { name: "优化提示词", exact: true });
   const input = screen.getByRole("textbox", { name: "输入优化提示词" });
+  await expect.element(toggle).not.toBeChecked();
+  await expect.element(input).not.toBeInTheDocument();
+  await toggle.click();
+  await expect.element(input).toHaveAttribute("maxLength", "500");
   await expect.element(input).toHaveAttribute("placeholder", "留空时使用应用内置提示词。");
   await input.fill("保留原文语言");
-  expect(onChange).toHaveBeenLastCalledWith("promptOptimizationPrompt", "保留原文语言");
+  expect(onChange).toHaveBeenLastCalledWith({ promptOptimizationPrompt: "保留原文语言" });
+  await toggle.click();
+  await expect.element(input).not.toBeInTheDocument();
+  await toggle.click();
+  await expect.element(input).toHaveValue("保留原文语言");
 });
 
 
@@ -80,18 +101,45 @@ it.each(["edit", "switch", "unmount", "disable"])("取消并释放输入优化�
 });
 
 
-it.each([["Web",webOptimizeButton],["Native",nativeOptimizeButton]] as const)("%s composer 转发同一个取消信号至客户端",async(_platform,factory)=>{
-  let received:AbortSignal|undefined;
-  const optimizePrompt=vi.fn((_project:string,_text:string,options?:{signal?:AbortSignal})=>{
-    received=options?.signal;
-    return new Promise<{text:string}>((_resolve,reject)=>received?.addEventListener("abort",()=>reject(received?.reason),{once:true}));
-  });
-  const session={composerScope:"p:a",promptContent:createPromptSkillContent("修复登录"),draftInputDisabled:false,isSubmitting:false,setMutationError:vi.fn()};
-  await using screen=await render(<TooltipProvider>{factory(session as never,{optimizePrompt},"p",[],"zh-CN")}</TooltipProvider>);
-  try {
-    await screen.getByRole("button",{name:"AI 优化提示词"}).click();
-    expect(optimizePrompt).toHaveBeenCalledWith("p","修复登录",{signal:expect.any(AbortSignal)});
-  } finally {await screen.unmount();}
-  expect(received?.aborted).toBe(true);
-  expect(session.setMutationError).not.toHaveBeenCalled();
-});
+it.each([["Web", webOptimizeButton], ["桌面", nativeOptimizeButton]] as const)(
+  "%s composer 随偏好更新隐藏入口并取消优化请求",
+  async (_platform, factory) => {
+    let received: AbortSignal | undefined;
+    const optimizePrompt = vi.fn((_project: string, _text: string, options?: { signal?: AbortSignal }) => {
+      received = options?.signal;
+      return new Promise<{ text: string }>((_resolve, reject) => {
+        received?.addEventListener("abort", () => reject(received?.reason), { once: true });
+      });
+    });
+    const session = {
+      composerScope: "p:a",
+      promptContent: createPromptSkillContent("修复登录"),
+      draftInputDisabled: false,
+      isSubmitting: false,
+      setMutationError: vi.fn(),
+    };
+    const settings: ApplicationPreferences = {
+      defaultAgent: "codex", defaultModel: null, commitMessagePrompt: "", taskTitlePrompt: "",
+      promptOptimizationPrompt: "", defaultOpenAppId: null, followUpBehavior: "queue",
+      pet: { enabled: false, selectedPetId: null },
+    };
+    const client = { optimizePrompt, getApplicationPreferences: () => Promise.resolve(settings) };
+    const cache = new QueryClient();
+    function ComposerAction() {
+      const enabled = useGenerationEnabled(client, "promptOptimizationEnabled");
+      return enabled ? factory(session as never, client, "p", [], "zh-CN") : null;
+    }
+    await using screen = await render(
+      <QueryClientProvider client={cache}><TooltipProvider><ComposerAction /></TooltipProvider></QueryClientProvider>,
+    );
+    const action = screen.getByRole("button", { name: "AI 优化提示词" });
+    await expect.element(action).not.toBeInTheDocument();
+    cache.setQueryData(["application-preferences"], { settings: { ...settings, promptOptimizationEnabled: true } });
+    await action.click();
+    expect(optimizePrompt).toHaveBeenCalledWith("p", "修复登录", { signal: expect.any(AbortSignal) });
+    cache.setQueryData(["application-preferences"], { settings: { ...settings, promptOptimizationEnabled: false } });
+    await expect.element(screen.getByRole("button", { name: /优化提示词/ })).not.toBeInTheDocument();
+    await expect.poll(() => received?.aborted).toBe(true);
+    expect(session.setMutationError).not.toHaveBeenCalled();
+  },
+);

@@ -17,6 +17,7 @@ it("生产 HTTP 生成读取私有偏好，保留 Git 快照和幂等，完全�
   await new ApplicationPreferencesService(store, () => Promise.resolve(undefined)).patch({
     defaultAgent: "claude",
     defaultModel: null,
+    promptOptimizationEnabled: true,
     promptOptimizationPrompt: "私有优化规则",
     commitMessagePrompt: "私有提交规则",
   });
@@ -83,6 +84,20 @@ it("生产 HTTP 生成读取私有偏好，保留 Git 快照和幂等，完全�
   generateText.mockResolvedValue("bad output");
   const bad = await app.inject({ ...optimize, headers: { "idempotency-key": "acp-bad-output" } });
   expect(bad.statusCode).toBe(502);
+  await new ApplicationPreferencesService(store, () => Promise.resolve(undefined)).patch({
+    promptOptimizationEnabled: false,
+    commitMessageGenerationEnabled: false,
+  });
+  const callCount = generateText.mock.calls.length;
+  expect((await app.inject(optimize)).statusCode).toBe(400);
+  const disabled = await app.inject({
+    method: "POST",
+    url: `/v1/projects/codexly/git/commit-message?rootPath=${encodedProjectRootPath}`,
+    headers: { "idempotency-key": "acp-commit" },
+    payload: { engine: "codex", expectedSnapshot: snapshot, paths: ["src/app.ts"] },
+  });
+  expect(disabled.statusCode).toBe(400);
+  expect(generateText).toHaveBeenCalledTimes(callCount);
   expect(h.startTask).not.toHaveBeenCalled();
 });
 

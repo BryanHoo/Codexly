@@ -429,6 +429,12 @@ pub async fn generate_commit_message(
     state
         .run_cancellable(request_id.as_deref(), async {
             let (root, _) = project_root(&app, &project_id, &root_path).await?;
+            let directory = crate::infrastructure::app_data::directory(&app)
+                .map_err(|_| AppError::FilesystemRequestFailed)?;
+            // 先核对开关，再收集 Git 差异，关闭时也不启动 ACP 宿主。
+            let preferences =
+                super::application_generation::read_enabled_preferences(&directory, "commit")
+                    .await?;
             let context = workspace::prepare_commit_message(
                 &root,
                 input.repository.as_deref(),
@@ -444,6 +450,7 @@ pub async fn generate_commit_message(
                 &root,
                 "commit",
                 &context.changes,
+                preferences,
             )
             .await?;
             Ok(json!({"message":message,"snapshot":context.snapshot}))

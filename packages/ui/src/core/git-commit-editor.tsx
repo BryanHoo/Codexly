@@ -1,11 +1,29 @@
 import { LoaderCircle, GitCommitHorizontal } from "lucide-react";
 import type { CommitDraft } from "@codexly/frontend-core/git-commit-draft";
+import type { GenerateCommitMessageRequest } from "@codexly/frontend-core/git-workspace-contract";
 import { Button } from "./button.js";
 
 export type GitWorkspaceTranslate = (
   key: string,
   values?: Record<string, string | number>,
 ) => string;
+
+export function buildCommitMessageRequest(
+  draft: CommitDraft,
+  claudeOnly: boolean,
+): GenerateCommitMessageRequest {
+  // 按勾选顺序读取前 500 项，提交仍使用完整的勾选范围。
+  const paths: string[] = [];
+  for (const path of draft.selectedPaths) {
+    paths.push(path);
+    if (paths.length === 500) break;
+  }
+  return {
+    ...(claudeOnly ? { engine: "claude" as const } : {}),
+    expectedSnapshot: draft.snapshot,
+    paths,
+  };
+}
 
 export function GitCommitEditor({
   draft,
@@ -20,7 +38,7 @@ export function GitCommitEditor({
   generating: boolean;
   disabled: boolean;
   canGenerate: boolean;
-  onGenerate: () => void;
+  onGenerate?: (() => void) | undefined;
   update: (transform: (draft: CommitDraft) => CommitDraft) => void;
   t: GitWorkspaceTranslate;
 }>) {
@@ -30,39 +48,41 @@ export function GitCommitEditor({
         <label className="text-label font-semibold" htmlFor="commit-message">
           {t("commit.commitMessage")}
         </label>
-        <div className="flex shrink-0 items-center gap-1">
-          {draft.previousMessage === null ? null : (
-            <Button
-              size="sm"
-              variant="link"
-              type="button"
-              onClick={() => {
-                update((current) => ({
-                  ...current,
-                  message: current.previousMessage ?? "",
-                  previousMessage: null,
-                }));
-              }}
-            >
-              {t("commit.undoGeneration")}
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!canGenerate || generating}
-            onClick={onGenerate}
-            type="button"
-            aria-label={t("commit.generateMessage")}
-          >
-            {generating ? (
-              <LoaderCircle className="size-3.5 animate-spin text-brand" aria-hidden="true" />
-            ) : (
-              <GitCommitHorizontal className="size-3.5 text-brand" aria-hidden="true" />
+        {onGenerate ? (
+          <div className="flex shrink-0 items-center gap-1">
+            {draft.previousMessage === null ? null : (
+              <Button
+                size="sm"
+                variant="link"
+                type="button"
+                onClick={() => {
+                  update((current) => ({
+                    ...current,
+                    message: current.previousMessage ?? "",
+                    previousMessage: null,
+                  }));
+                }}
+              >
+                {t("commit.undoGeneration")}
+              </Button>
             )}
-            {generating ? t("commit.generatingMessage") : t("commit.generateMessage")}
-          </Button>
-        </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!canGenerate || generating}
+              onClick={onGenerate}
+              type="button"
+              aria-label={t("commit.generateMessage")}
+            >
+              {generating ? (
+                <LoaderCircle className="size-3.5 animate-spin text-brand" aria-hidden="true" />
+              ) : (
+                <GitCommitHorizontal className="size-3.5 text-brand" aria-hidden="true" />
+              )}
+              {generating ? t("commit.generatingMessage") : t("commit.generateMessage")}
+            </Button>
+          </div>
+        ) : null}
       </div>
       <textarea
         id="commit-message"

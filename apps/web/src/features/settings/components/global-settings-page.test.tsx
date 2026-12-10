@@ -132,8 +132,8 @@ describe("GlobalSettingsPage", () => {
       />,
     );
     expect(markup).toContain('id="settings-panel-git"');
-    expect(markup).toContain('aria-label="Git message 提示词"');
-    expect(markup).toContain('aria-label="任务标题提示词"');
+    expect(markup).toContain('for="commitMessagePrompt"');
+    expect(markup).toContain('for="taskTitlePrompt"');
     expect(markup).toContain('aria-label="默认模型"');
     expect(markup).toContain("辅助生成");
     expect(markup).toContain("留空时使用应用内置提示词");

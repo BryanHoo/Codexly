@@ -19,7 +19,10 @@ it("辅助生成仅消费可信范围和严格请求，不订阅用户会话或�
     defaultAgent: "claude",
     defaultModel: null,
   });
-  const params = { preferences, request: { purpose: "optimize", text: "input" } };
+  const params = {
+    preferences: { ...preferences, promptOptimizationEnabled: true },
+    request: { purpose: "optimize", text: "input" },
+  };
   const dispatch = (input: object, trusted: unknown = scope) =>
     dispatchAcpHost(
       { generateText, forScope } as never,

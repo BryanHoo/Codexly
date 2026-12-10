@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
+import {
+  isGenerationEnabled,
+  type ApplicationPreferences,
+  type GenerationSwitch,
+} from "@codexly/protocol/application-preferences";
 import {
   applicationSettingsQuery,
+  applicationPreferencesQuery,
   applicationSettingsMutation,
   type ApplicationSettingsClient,
   type ApplicationSettingsRuntime,
@@ -58,4 +63,20 @@ export function useApplicationSettings<T extends { readonly model: string }>(
     },
   });
   return { globalSettingsQuery, globalSettingsMutation };
+}
+
+// 只订阅各自的开关，编辑其他设置时不触发工作台控件重绘。
+export function useGenerationEnabled(
+  client: Parameters<typeof applicationPreferencesQuery>[0],
+  field: GenerationSwitch,
+): boolean {
+  const { data, isPending } = useQuery({
+    ...applicationPreferencesQuery(client),
+    select: ({ settings }) => isGenerationEnabled(settings, field),
+  });
+  // 在偏好加载完成前隐藏入口，避免已关闭的操作在刷新时短暂出现。
+  return (
+    data ??
+    ((!client.getApplicationPreferences || !isPending) && isGenerationEnabled(undefined, field))
+  );
 }

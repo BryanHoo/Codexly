@@ -419,8 +419,14 @@ export function projectCommitMessageMutationOptions(
   return mutationOptions({
     // 生成结果会直接回填提交信息，仅失败时需要额外通知。
     meta: { actionNotification: { successMessage: false } },
-    mutationFn: (request: GenerateCommitMessageRequest) =>
-      client.generateCommitMessage(projectId, rootPath, request),
+    mutationFn: ({
+      signal,
+      ...request
+    }: GenerateCommitMessageRequest & { signal?: AbortSignal }) => {
+      return signal
+        ? client.generateCommitMessage(projectId, rootPath, request, { signal })
+        : client.generateCommitMessage(projectId, rootPath, request);
+    },
     mutationKey: ["projects", projectId, rootPath, "git", "commit-message"] as const,
     scope: { id: `project-git-message:${projectId}:${rootPath}` },
   });

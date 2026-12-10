@@ -1,3 +1,4 @@
+import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
 import type { DiscardProjectChangesRequest } from "@codexly/protocol";
 import { classifyGitFailure, type GitFailureKind } from "@codexly/frontend-core/git-recovery";
 import type { PushProjectCommitsRequest } from "@codexly/protocol";
@@ -81,6 +82,7 @@ export function CommitChangesController({
 }: CommitChangesControllerProps) {
   const { t } = useTranslation("workbench");
   const queryClient = useQueryClient();
+  const generationEnabled = useGenerationEnabled(client, "commitMessageGenerationEnabled");
   const messageMutation = useMutation({
     ...projectCommitMessageMutationOptions(projectId, rootPath, client),
     meta: { actionNotification: false },
@@ -199,7 +201,7 @@ export function CommitChangesController({
       remoteResult={remoteQuery.data}
       isInspectingRemote={remoteQuery.isPending}
       isCommitting={commitMutation.isPending}
-      isGenerating={messageMutation.isPending}
+      isGenerating={generationEnabled && messageMutation.isPending}
       onCommit={async (request) => {
         setPushState(undefined);
         const response = await commitMutation.mutateAsync(request);
@@ -220,10 +222,14 @@ export function CommitChangesController({
         }
         // 提交已完成，远端状态组件根据推送结果发出通知并提供恢复入口。
       }}
-      onGenerateMessage={async (request) => {
-        const response = await messageMutation.mutateAsync(request);
-        return response.message;
-      }}
+      onGenerateMessage={
+        generationEnabled
+          ? async (request, signal) => {
+              const response = await messageMutation.mutateAsync({ ...request, signal });
+              return response.message;
+            }
+          : undefined
+      }
       onRefreshStatus={() =>
         queryClient.fetchQuery({
           ...projectGitStatusQueryOptions(projectId, rootPath, client),

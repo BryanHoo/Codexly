@@ -17,12 +17,12 @@ import {
   type LocalCatalogStore,
 } from "@codexly/core";
 import type { AgentEngine, Project } from "@codexly/protocol";
+import { hasAcpAgentConnection, isAgentEngine } from "@codexly/protocol";
 import type { AcpAgentHandle, AcpAgentLaunchOptions, AcpAgentLauncher } from "./agent-launcher.js";
 import type { AcpRuntimeDiagnostic } from "./agent-launcher.js";
 export type { AcpAgentHandle, AcpAgentLauncher } from "./agent-launcher.js";
 import { AcpAgentCatalog } from "./agent-catalog.js";
 import { launchCatalogAgent } from "./codefree-adapter.js";
-import { hasAcpAgentConnection, isAgentEngine } from "@codexly/protocol";
 import { AcpHistory } from "./history.js";
 import type { AcpAgentProvider } from "./provider.js";
 import { AcpAgentService } from "./agent-service.js";
@@ -398,17 +398,16 @@ export class AcpRuntime {
             key,
             scope.kind === "temporary" ? null : scope.id,
             (id) => this.#history.hasTurns(id),
-            async (task, text, signal) =>
+            (task, text, signal, preferences) =>
               generateApplicationText(
-                await this.#preferences.read(),
+                preferences,
                 task.cwd,
                 { purpose: "title", text },
                 signal,
                 this.generateText.bind(this),
               ),
-            (id, title) => {
-              provider.publishTaskTitle(id, title);
-            },
+            provider.publishTaskTitle.bind(provider),
+            () => this.#preferences.read(),
           );
           provider.prepareTaskTitle = async (task, input) => {
             // 辅助命名可能失败或尚未返回，先保存首条消息预览供两端目录刷新使用。

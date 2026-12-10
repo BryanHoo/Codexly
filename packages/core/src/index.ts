@@ -80,6 +80,7 @@ export { boundTaskTitleInput, taskTitlePrompt, parseTaskTitle } from "./task-tit
 export { readGenerationDefaults } from "./generation-defaults.js";
 export {
   generateApplicationText,
+  generationSwitch,
   type ApplicationTextGenerator,
 } from "./application-generation.js";
 export type { TaskTitleGenerator } from "./agent-provider.js";

@@ -24,7 +24,7 @@ fn text(v: &Value, min: usize, max: usize) -> bool {
         n >= min && n <= max
     })
 }
-fn valid_field(key: &str, value: &Value) -> bool {
+fn valid_field(key: &str, value: &Value, prompt_limit: usize) -> bool {
     match key {
         "defaultAgent" => value
             .as_str()
@@ -35,7 +35,7 @@ fn valid_field(key: &str, value: &Value) -> bool {
             .is_some_and(|max| text(value, 0, max as usize)),
         "defaultModel" => value.is_null() || text(value, 1, 16384),
         "commitMessagePrompt" | "taskTitlePrompt" | "promptOptimizationPrompt" => {
-            text(value, 0, 4000)
+            text(value, 0, prompt_limit)
         }
         "defaultOpenAppId" => {
             value.is_null()
@@ -69,7 +69,10 @@ fn valid_field(key: &str, value: &Value) -> bool {
                 && (value["selectedPetId"].is_null() || text(&value["selectedPetId"], 0, 16384))
                 && (value["enabled"] == false || text(&value["selectedPetId"], 1, 16384))
         }),
-        _ => false,
+        _ => {
+            contract().is_ok_and(|c| c["generationDefaults"].get(key).is_some())
+                && value.is_boolean()
+        }
     }
 }
 pub(crate) fn encode(value: &Value, partial: bool) -> Result<String, CatalogError> {
@@ -77,10 +80,17 @@ pub(crate) fn encode(value: &Value, partial: bool) -> Result<String, CatalogErro
     let defaults = contract()?["defaults"]
         .as_object()
         .ok_or(CatalogError::InvalidMessage)?;
-    // 必填字段沿用旧快照契约，新增全局指令为可选字段。
+    // 旧记录保留完整内容，只对用户新提交的提示词执行较短上限。
+    let prompt_limit = if partial {
+        contract()?["generationPromptMaxLength"]
+            .as_u64()
+            .ok_or(CatalogError::InvalidMessage)? as usize
+    } else {
+        4000
+    };
     if object.is_empty()
         || (!partial && !defaults.keys().all(|key| object.contains_key(key)))
-        || !object.iter().all(|(k, v)| valid_field(k, v))
+        || !object.iter().all(|(k, v)| valid_field(k, v, prompt_limit))
         || (partial && object.contains_key("defaultAgent") != object.contains_key("defaultModel"))
     {
         return Err(CatalogError::InvalidMessage);

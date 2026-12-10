@@ -3,7 +3,7 @@ import type { GitFailureKind } from "@codexly/frontend-core/git-recovery";
 import type { PushProjectCommitsRequest } from "@codexly/protocol";
 import { useMemo } from "react";
 import { GitCommitWorkspace, type GitCommitWorkspaceProps } from "@codexly/ui/core/git-commit-workspace";
-import type { CommitProjectChangesRequest, CommitProjectChangesResponse, PushProjectCommitsResponse, GenerateCommitMessageRequest, ProjectGitStatus } from "@/protocol/index.js";
+import type { CommitProjectChangesRequest, CommitProjectChangesResponse, PushProjectCommitsResponse, ProjectGitStatus } from "@/protocol/index.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { useFileNavigationViewPreference } from "../../diff/file-navigation-view-preference.js";
@@ -21,7 +21,7 @@ type CommitChangesPanelProps = Readonly<{
   onRemoteAction?: (request: Omit<PushProjectCommitsRequest, "expectedSnapshot">, failureKind?: GitFailureKind) => Promise<void>;
   remoteResult?: PushProjectCommitsResponse | undefined; isInspectingRemote?: boolean;
   onCommit: (request: CommitProjectChangesRequest) => Promise<void>;
-  onGenerateMessage: (request: GenerateCommitMessageRequest) => Promise<string>;
+  onGenerateMessage?: GitCommitWorkspaceProps["onGenerateMessage"];
   onRefreshStatus?: GitCommitWorkspaceProps["onRefreshStatus"];
   onOpenFileDiff: (change: AgentFileChange) => void;
   onOpenHistory?: (() => void) | undefined;

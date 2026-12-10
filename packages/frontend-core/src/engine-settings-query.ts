@@ -86,6 +86,20 @@ export interface ApplicationSettingsClient<T extends { readonly model: string }>
     options?: { idempotencyKey?: string },
   ) => Promise<ApplicationPreferences>;
 }
+type PreferencesReader = Pick<ApplicationSettingsClient<never>, "getApplicationPreferences">;
+
+export function applicationPreferencesQuery(client: PreferencesReader) {
+  return {
+    queryKey: ["application-preferences"] as const,
+    enabled: client.getApplicationPreferences !== undefined,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      if (!client.getApplicationPreferences)
+        throw new Error("Application preferences are unavailable");
+      return { settings: await client.getApplicationPreferences({ signal }) };
+    },
+  };
+}
+
 /** 能力未确认时不读取任何旧设置；ACP 偏好缓存与旧引擎配置完全分离。 */
 export function applicationSettingsQuery<T extends { readonly model: string }>(
   client: ApplicationSettingsClient<T>,
@@ -93,10 +107,11 @@ export function applicationSettingsQuery<T extends { readonly model: string }>(
   runtime: ApplicationSettingsRuntime,
 ) {
   const legacy = engineSettingsQuery(client, engine);
+  const preferences = applicationPreferencesQuery(client);
   return {
     queryKey:
       runtime === "acp"
-        ? (["application-preferences"] as const)
+        ? preferences.queryKey
         : runtime === "pending"
           ? (["settings-pending"] as const)
           : legacy.queryKey,
@@ -108,9 +123,7 @@ export function applicationSettingsQuery<T extends { readonly model: string }>(
     }): Promise<{ settings: T | ApplicationPreferences }> => {
       if (runtime === "pending") throw new Error("Application runtime is not ready");
       if (runtime === "legacy") return legacy.queryFn({ signal });
-      if (!client.getApplicationPreferences)
-        throw new Error("Application preferences are unavailable");
-      return { settings: await client.getApplicationPreferences({ signal }) };
+      return preferences.queryFn({ signal });
     },
   };
 }

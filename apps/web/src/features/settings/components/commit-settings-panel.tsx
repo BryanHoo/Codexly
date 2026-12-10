@@ -11,17 +11,20 @@ export function CommitSettingsPanel<
   settings,
   onChange,
   onFlush,
+  showSwitches,
 }: Readonly<{
   settings: T;
   onChange: (update: (current: T) => T, debounce?: boolean) => void;
   onFlush: () => void;
+  showSwitches: boolean;
 }>) {
   return (
     <GenerationPromptsSettings
       settings={settings}
       language={getCurrentLanguage()}
-      onChange={(field, value) => {
-        onChange((current) => ({ ...current, [field]: value }), true);
+      showSwitches={showSwitches}
+      onChange={(patch, debounce) => {
+        onChange((current) => ({ ...current, ...patch }), debounce);
       }}
       onFlush={onFlush}
     />

@@ -10,7 +10,10 @@ function validate(value, partial = false) {
     (!partial && !Value.Check(schema, value)) ||
     (partial &&
       Object.entries(value).some(
-        ([k, v]) => !Object.hasOwn(schema.properties, k) || !Value.Check(schema.properties[k], v),
+        ([k, v]) =>
+          !Object.hasOwn(schema.properties, k) ||
+          !Value.Check(schema.properties[k], v) ||
+          (k.endsWith("Prompt") && v.length > sql.generationPromptMaxLength),
       )) ||
     (partial && Object.hasOwn(value, "defaultAgent") !== Object.hasOwn(value, "defaultModel"))
   )

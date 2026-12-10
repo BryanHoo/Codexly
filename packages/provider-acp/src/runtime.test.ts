@@ -139,7 +139,10 @@ it.each(["title", "commit", "optimize"] as const)(
     try {
       expect(
         await generateApplicationText(
-          applicationPreferencesFromLegacy({ defaultAgent: "claude", defaultModel: null }),
+          {
+            ...applicationPreferencesFromLegacy({ defaultAgent: "claude", defaultModel: null }),
+            promptOptimizationEnabled: true,
+          },
           root,
           { purpose, text: "输入" },
           new AbortController().signal,

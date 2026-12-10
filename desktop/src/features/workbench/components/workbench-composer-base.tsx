@@ -1,3 +1,4 @@
+import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
 import { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import { createNativeAttachmentDrop } from "../../../platform/tauri/attachment-drop.js";
 import { createComposerDraftActions, createComposerOptimizationButton } from "./workbench-composer-followup.js";
@@ -70,6 +71,7 @@ export function WorkbenchComposerBase({
   skills,
   taskId,
 }: WorkbenchComposerProps) {
+  const promptOptimizationEnabled = useGenerationEnabled(client, "promptOptimizationEnabled");
   const { t, i18n } = useTranslation(["workbench", "settings"]);
   const projectDraftStore = useProjectDraftStore();
   const projectDrafts = useProjectDrafts(projectId);
@@ -365,7 +367,7 @@ export function WorkbenchComposerBase({
     <WorkbenchComposerView
       {...(acp ? {acp} : {})}
       nativeDrop={nativeDrop}
-      promptOptimization={createComposerOptimizationButton(session, client, projectId, skills, i18n.language)}
+      promptOptimization={promptOptimizationEnabled ? createComposerOptimizationButton(session, client, projectId, skills, i18n.language) : undefined}
       engineControls={engineControls}
       activeCommandIndex={activeCommandIndex}
       activeCommandItemId={activeCommandItemId}

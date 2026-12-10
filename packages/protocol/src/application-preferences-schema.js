@@ -35,6 +35,13 @@ export default {
       [Kind]: "String",
       [OptionalKind]: "Optional",
     },
+    autoTaskTitleEnabled: { type: "boolean", [Kind]: "Boolean", [OptionalKind]: "Optional" },
+    commitMessageGenerationEnabled: {
+      type: "boolean",
+      [Kind]: "Boolean",
+      [OptionalKind]: "Optional",
+    },
+    promptOptimizationEnabled: { type: "boolean", [Kind]: "Boolean", [OptionalKind]: "Optional" },
     commitMessagePrompt: { maxLength: 4000, type: "string", [Kind]: "String" },
     taskTitlePrompt: { maxLength: 4000, type: "string", [Kind]: "String" },
     promptOptimizationPrompt: { maxLength: 4000, type: "string", [Kind]: "String" },

@@ -12,6 +12,12 @@
     "followUpBehavior": "queue",
     "pet": { "enabled": false, "selectedPetId": null }
   },
+  "generationDefaults": {
+    "autoTaskTitleEnabled": true,
+    "commitMessageGenerationEnabled": true,
+    "promptOptimizationEnabled": false
+  },
+  "generationPromptMaxLength": 500,
   "legacyInstructions": {
     "blockStart": "<!-- codexly:global-instructions:start -->",
     "blockEnd": "<!-- codexly:global-instructions:end -->",

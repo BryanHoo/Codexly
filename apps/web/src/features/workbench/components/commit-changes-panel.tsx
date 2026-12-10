@@ -10,7 +10,6 @@ import type {
   CommitProjectChangesRequest,
   CommitProjectChangesResponse,
   PushProjectCommitsResponse,
-  GenerateCommitMessageRequest,
   ProjectGitStatus,
 } from "@codexly/protocol";
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -37,7 +36,7 @@ type CommitChangesPanelProps = Readonly<{
   remoteResult?: PushProjectCommitsResponse | undefined;
   isInspectingRemote?: boolean;
   onCommit: (request: CommitProjectChangesRequest) => Promise<void>;
-  onGenerateMessage: (request: GenerateCommitMessageRequest) => Promise<string>;
+  onGenerateMessage?: GitCommitWorkspaceProps["onGenerateMessage"];
   onRefreshStatus?: GitCommitWorkspaceProps["onRefreshStatus"];
   onOpenFileDiff: (change: AgentFileChange) => void;
   onOpenHistory?: (() => void) | undefined;

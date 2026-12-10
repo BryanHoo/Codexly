@@ -335,10 +335,11 @@ export function WorkbenchComposerBase({
   });
   const { editingId } = composerQueue;
   const submitAction = draft.composerAction(editingId, session, hasComposerInput, followUpBehavior);
+  const optimize = draft.useOptimizeButton(session, client, projectId, skills, i18n.language);
   const composerView = (
     <WorkbenchComposerView
       {...(acp ? { acp } : {})}
-      promptOptimization={draft.optimizeButton(session, client, projectId, skills, i18n.language)}
+      promptOptimization={optimize}
       engineControls={engineControls}
       asyncQuestions={createComposerQuestions(session, {
         projectId,

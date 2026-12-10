@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { ApplicationTextGenerator } from "@codexly/core";
+import { ApplicationPreferencesService, type ApplicationTextGenerator } from "@codexly/core";
 import { createCodexlyServer } from "./app.js";
 import {
   closeCallbacks,
@@ -18,6 +18,9 @@ it.each([
   "真实 HTTP 断连将取消传给 ACP 临时生成，handlerTimeout=%s purpose=%s",
   async (handlerTimeoutMs, purpose) => {
     const store = await openRepository(await createWorkspace());
+    await new ApplicationPreferencesService(store, () => Promise.resolve(undefined)).patch({
+      promptOptimizationEnabled: true,
+    });
     const h = createProvider(),
       options = createServerOptions(h.provider);
     const observed = Promise.withResolvers<AbortSignal>();
@@ -90,6 +93,9 @@ it.each([
 
 it("HTTP 截止时间取消 ACP 生成并等待清理后交付错误", async () => {
   const store = await openRepository(await createWorkspace());
+  await new ApplicationPreferencesService(store, () => Promise.resolve(undefined)).patch({
+    promptOptimizationEnabled: true,
+  });
   const h = createProvider(),
     options = createServerOptions(h.provider);
   const observed = Promise.withResolvers<AbortSignal>();

@@ -1,3 +1,5 @@
+import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
+import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 import { resolveComposerSubmitAction } from "../composer-state.js";
 import type { ComposerDraft } from "../composer-draft-context.js";
 import { createElement } from "react";
@@ -101,4 +103,15 @@ export function composerAction(
   return editingId === undefined
     ? resolveComposerSubmitAction(state, hasInput, behavior, canSteer)
     : "queue";
+}
+
+export function useOptimizeButton(
+  session: ReturnType<typeof useComposerSession>,
+  client: WorkbenchComposerProps["client"],
+  projectId: string,
+  skills: readonly AgentSkill[],
+  language: string,
+) {
+  const enabled = useGenerationEnabled(client, "promptOptimizationEnabled");
+  return enabled ? optimizeButton(session, client, projectId, skills, language) : undefined;
 }

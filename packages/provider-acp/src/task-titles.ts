@@ -6,6 +6,10 @@ import {
   type LocalCatalogStore,
   type LocalTask,
 } from "@codexly/core";
+import {
+  isGenerationEnabled,
+  type ApplicationPreferences,
+} from "@codexly/protocol/application-preferences";
 import type { AgentEngine } from "@codexly/protocol";
 
 interface Job {
@@ -23,8 +27,14 @@ export class AcpTaskTitles {
     readonly engine: AgentEngine,
     readonly projectId: string | null,
     readonly hasTurns: (id: string) => Promise<boolean>,
-    readonly generate: (task: LocalTask, text: string, signal: AbortSignal) => Promise<string>,
+    readonly generate: (
+      task: LocalTask,
+      text: string,
+      signal: AbortSignal,
+      preferences: ApplicationPreferences,
+    ) => Promise<string>,
     readonly publish: (id: string, title: string) => void,
+    readonly readPreferences: () => Promise<ApplicationPreferences>,
   ) {}
   async prepare(task: LocalTask, input: AgentProviderTurnInput): Promise<void> {
     if (this.#closed || task.title || this.#seen.has(task.id) || this.#active.has(task.id)) return;
@@ -76,6 +86,10 @@ export class AcpTaskTitles {
       });
   }
   async #run(task: LocalTask, text: string, signal: AbortSignal): Promise<void> {
+    // 在后台读取最新开关，关闭时不领取生成资格，也不会影响首条消息的目录预览。
+    const preferences = await this.readPreferences();
+    if (!isGenerationEnabled(preferences, "autoTaskTitleEnabled")) return;
+    signal.throwIfAborted();
     const token = randomUUID();
     if (
       !(await this.store.catalog("acp.title.claim", {
@@ -89,7 +103,7 @@ export class AcpTaskTitles {
     let title: string | null = null;
     try {
       signal.throwIfAborted();
-      title = await this.generate(task, text, signal);
+      title = await this.generate(task, text, signal, preferences);
       signal.throwIfAborted();
     } catch {
       /* 后台失败消耗本次领取，不能触发旧 SDK 或影响主回合。 */
