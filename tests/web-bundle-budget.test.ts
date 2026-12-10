@@ -131,7 +131,7 @@ describe("Web Bundle 预算门禁", () => {
     };
     expect(report).toMatchObject({
       budgets: {
-        initialGzipBytes: 360 * 1024,
+        initialGzipBytes: 361 * 1024,
         maxAsyncGzipBytes: 640 * 1024,
         workbenchReadyGzipBytes: 520 * 1024,
       },

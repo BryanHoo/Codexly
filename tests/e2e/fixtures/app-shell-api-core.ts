@@ -1,7 +1,7 @@
 import { taskEngine, type AgentTask } from "@codexly/protocol";
 import type { Route } from "@playwright/test";
 import type { AcpAgentProfile } from "@codexly/protocol";
-import { installedAcpCodex } from "./acp-defaults.js";
+import { defaultApplicationPreferences, installedAcpCodex } from "./acp-defaults.js";
 import {
   customModels,
   mcpServers,
@@ -73,6 +73,8 @@ export async function handleAppShellCoreRoute(
     body = { authenticated: true, mode: "local", version: 1 };
   } else if (url.pathname === "/v1/health") {
     body = { status: "ok", version: 1 };
+  } else if (url.pathname === "/v1/application-preferences" && route.request().method() === "GET") {
+    body = defaultApplicationPreferences;
   } else if (url.pathname === "/v1/saved-prompts") {
     // 全局提示词同步在页面启动与聚焦时读取；默认空列表，迁移和保存场景自行覆盖。
     body = [];

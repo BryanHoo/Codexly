@@ -15,7 +15,18 @@ export const installedAcpCodex = {
   command: "/bin/codex",
 } satisfies AcpAgentCatalogPage["agents"][number];
 
-/** ACP 工作区从目录同步可用引擎，并从独立端口读取应用偏好。 */
+export const defaultApplicationPreferences = {
+  defaultAgent: "codex",
+  defaultModel: null,
+  commitMessagePrompt: "",
+  taskTitlePrompt: "",
+  promptOptimizationPrompt: "",
+  defaultOpenAppId: null,
+  followUpBehavior: "queue",
+  pet: { enabled: false, selectedPetId: null },
+} satisfies Awaited<ReturnType<CodexlyClient["getApplicationPreferences"]>>;
+
+/** 为 ACP 工作区用例覆盖目录公布的已安装引擎。 */
 export async function mockAcpWorkspace(
   page: Page,
   agents: AcpAgentCatalogPage["agents"] = [installedAcpCodex],
@@ -25,19 +36,6 @@ export async function mockAcpWorkspace(
   );
   await page.route("**/v1/acp/registry/progress", (route) =>
     route.fulfill({ json: { operations: [] } }),
-  );
-  const preferences = {
-    defaultAgent: "codex",
-    defaultModel: null,
-    commitMessagePrompt: "",
-    taskTitlePrompt: "",
-    promptOptimizationPrompt: "",
-    defaultOpenAppId: null,
-    followUpBehavior: "queue",
-    pet: { enabled: false, selectedPetId: null },
-  } satisfies Awaited<ReturnType<CodexlyClient["getApplicationPreferences"]>>;
-  await page.route("**/v1/application-preferences", (route) =>
-    route.fulfill({ json: preferences }),
   );
 }
 

@@ -1,3 +1,4 @@
+import { defaultApplicationPreferences } from "./fixtures/acp-defaults.js";
 import { expect, test } from "./fixtures/app-shell.js";
 
 for (const width of [390, 1280]) {
@@ -7,6 +8,11 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 850 });
     const id = crypto.randomUUID();
     let stateUrl = "";
+    await page.route("**/v1/application-preferences", (route) =>
+      route.fulfill({
+        json: { ...defaultApplicationPreferences, promptOptimizationEnabled: true },
+      }),
+    );
     await page.route("**/v1/projects/codexly/prompt-optimization", async (route) => {
       expect(route.request().postDataJSON()).toEqual({ text: "修复登录" });
       stateUrl = `${new URL(route.request().url()).origin}/__test__/prompt-optimization/${id}`;
@@ -30,7 +36,6 @@ for (const width of [390, 1280]) {
       await expect(page.getByText("提示词优化失败，请重试", { exact: true })).toHaveCount(0);
     } finally {
       if (stateUrl) await page.request.delete(stateUrl);
-      await page.unrouteAll({ behavior: "wait" });
     }
   });
 }
