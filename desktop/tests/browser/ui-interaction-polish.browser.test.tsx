@@ -5,7 +5,7 @@ import { AgentLocaleProvider } from "@codexly/ui/agent/locale";
 import { Confirmation, ConfirmationActions, ConfirmationTitle } from "@codexly/ui/agent/confirmation";
 import { Message, MessageActions, MessageContent, MessageCopyAction } from "@codexly/ui/agent/message";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
-import { WorkbenchInspectorRail } from "@codexly/ui/core/workbench-inspector-rail";
+import { WorkbenchInspectorRail } from "@codexly/ui/core/workbench-inspector-toggle";
 import { Button } from "@codexly/ui/core/button";
 import { GitCommitWorkspace } from "@codexly/ui/core/git-commit-workspace";
 import { CommitChangesTreeSection } from "@codexly/ui/core/git-changes-tree";
@@ -331,7 +331,7 @@ test.each([
   { theme: "dark", width: 900 },
   { theme: "light", width: 360 },
 ] as const)(
-  "右栏收起工具条在 %o 视口下与标题栏、文档操作及保存按钮零重叠",
+  "桌面右侧竖栏在 %o 视口下与标题栏和文档操作零重叠",
   async ({ theme, width }) => {
     await page.viewport(width, 640);
     const previousTheme = document.documentElement.dataset["theme"];
@@ -423,6 +423,7 @@ test.each([
       const documentContainer = screen.container.querySelector<HTMLElement>(
         ".document-workspace-document",
       )!;
+      expect(getComputedStyle(rail).borderInlineStartWidth).toBe("1px");
       const railRect = rail.getBoundingClientRect();
       const headerRect = header.getBoundingClientRect();
       const documentRect = documentContainer.getBoundingClientRect();
@@ -440,7 +441,7 @@ test.each([
         expect(rect.right).toBeLessThanOrEqual(railRect.left);
       }
 
-      // 悬浮右栏保持透明无框，整个文档容器（含背景、保存栏与编辑行）整体避让右栏区域。
+      // 文档正文和工具栏为右侧竖栏留出空间，顶栏背景仍然通宽。
       expect({
         documentClearsRail:
           !rectsOverlap(railRect, documentRect) && documentRect.right <= railRect.left,

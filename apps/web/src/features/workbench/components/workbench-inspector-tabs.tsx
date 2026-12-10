@@ -1,5 +1,5 @@
 import { FileCode2, FileDiff, Files, GitCommitHorizontal, PanelRightClose, X } from "lucide-react";
-import { workbenchInspectorTabIcons as tabIcons } from "@codexly/ui/core/workbench-inspector-rail";
+import { workbenchInspectorTabIcons as tabIcons } from "@codexly/ui/core/workbench-inspector-toggle";
 import { Tabs } from "radix-ui";
 import { useEffect, useRef } from "react";
 

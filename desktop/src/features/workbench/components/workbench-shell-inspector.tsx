@@ -1,6 +1,5 @@
-import { WorkbenchInspectorRail } from "@codexly/ui/core/workbench-inspector-rail";
+import { WorkbenchInspectorRail } from "@codexly/ui/core/workbench-inspector-toggle";
 import { i18n } from "../../../i18n/i18n.js";
-import { getAvailableWorkbenchInspectorTabs } from "../workbench-inspector-activation.js";
 import { useContext, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { SplitPaneContext } from "@codexly/ui/core/split-workspace";
@@ -8,7 +7,7 @@ import { useSplitInspector } from "@codexly/ui/core/split-inspector";
 import { WorkbenchInspector } from "./workbench-inspector.js";
 import type { WorkbenchComposerHandle } from "./workbench-composer.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
-import { getWorkbenchInspectorMountKey } from "../workbench-inspector-activation.js";
+import { getAvailableWorkbenchInspectorTabs, getWorkbenchInspectorMountKey } from "../workbench-inspector-activation.js";
 
 export function WorkbenchShellInspector({ context, composerRef, projectId, taskId, temporary }: Readonly<{
   context: ReturnType<typeof useWorkbenchShellController>;
@@ -53,14 +52,11 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
   // 只挂载活动窗口的右栏；沿用该窗口的运行时，避免另读一次任务历史。
   if (pane !== null && (!pane.active || inspector?.target == null)) return null;
   if (!inspectorOpen) {
-    const availableTabs = getAvailableWorkbenchInspectorTabs(taskId, gitStatusQuery.data, {
-      contextOnly: temporary,
-    });
     const rail = (
       <WorkbenchInspectorRail
         label={i18n.t("inspector.title", { ns: "conversation" })}
         expandLabel={context.t("shell.expandInspector")}
-        tabs={availableTabs}
+        tabs={getAvailableWorkbenchInspectorTabs(taskId, gitStatusQuery.data, { contextOnly: temporary })}
         getTabLabel={(tab) => i18n.t(`inspector.${tab}`, { ns: "conversation" })}
         onSelectTab={setInspectorTab}
         onOpen={() => {

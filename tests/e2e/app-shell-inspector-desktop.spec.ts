@@ -290,10 +290,10 @@ test("keeps the narrow workbench layout stable", async ({ page }) => {
 
   expect(timelineBox).not.toBeNull();
   expect(timelineBox?.x).toBe(0);
-  const railBox = await page.locator(".workbench-inspector-rail").boundingBox();
   expect(timelineBox?.width).toBe(390);
-  expect(railBox?.x).toBeGreaterThan(350);
-  expect((railBox?.x ?? 0) + (railBox?.width ?? 0)).toBeLessThanOrEqual(390);
+  await expect(
+    page.locator(".workbench-pane-header").getByRole("button", { name: "展开上下文面板" }),
+  ).toBeVisible();
 
   const hasHorizontalOverflow = await page
     .locator("html")

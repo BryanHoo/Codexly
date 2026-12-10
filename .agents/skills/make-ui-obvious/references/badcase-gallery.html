@@ -1,0 +1,430 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Make UI Obvious · 可视化坏例指南</title><style>
+:root{color-scheme:light;--ink:#1d2936;--muted:#5c6978;--line:#dce3ea;--accent:#285c92;--paper:#fff;--bg:#f9fafc}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}a{color:var(--accent);text-underline-offset:3px}button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #85b1db;outline-offset:3px}[hidden]{display:none!important}.layout{max-width:1460px;margin:auto;display:grid;grid-template-columns:196px minmax(0,1fr);gap:54px;padding:40px}aside{position:sticky;top:30px;height:calc(100vh - 60px);overflow:auto;font-size:14px}.brand{font-weight:700;font-size:17px;line-height:1.5;margin-bottom:28px}aside a{display:block;color:var(--muted);text-decoration:none;padding:8px 0}aside a:hover{color:var(--accent)}aside .links{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}main{min-width:0}.eyebrow{font-size:12px;color:var(--muted);letter-spacing:.07em}h1{font-size:38px;line-height:1.3;letter-spacing:-.035em;margin:10px 0 20px}h2{font-size:25px;line-height:1.45;letter-spacing:-.025em;margin:0 0 18px}h3{font-size:19px;margin:0 0 8px}p{margin:0 0 16px}.lead{font-size:18px;line-height:1.85;max-width:48em}.meta{font-size:13px;color:var(--muted);margin:22px 0}.reading{padding:34px 0;border-bottom:1px solid var(--line)}.hero{padding:18px 0 36px;border-bottom:1px solid var(--line)}.entry-links{display:flex;gap:20px;flex-wrap:wrap;font-size:14px}.principles{padding-left:22px;margin:0}.principles li{padding:7px 0}.subtle{font-size:14px;color:var(--muted)}.catalog-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:22px 0 10px}.catalog-controls input{min-width:0;flex:1 1 250px;border:1px solid #b9c6d3;border-radius:5px;padding:9px 12px;color:var(--ink);background:var(--paper)}.catalog-controls button{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:5px;padding:8px 12px}.catalog-status{font-size:13px;color:var(--muted);margin-bottom:14px}.case-item{border-top:1px solid var(--line);padding:17px 0}.case-item>summary{font-weight:650;cursor:pointer;font-size:16px}.case-item[open]>summary{margin-bottom:18px}.case-item:target{outline:2px solid #a6c0db;outline-offset:6px}.case-pair{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:16px 0}.case-pair>section{min-width:0}.case-pair h4{font-size:13px;margin:0 0 8px;color:var(--muted)}pre{font:13px/1.8 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f6;padding:15px;border-radius:4px;margin:0}.case-item ul{margin:10px 0;padding-left:22px}.case-exception{font-size:14px;color:#495e72}.case-label{font-weight:650}.table-scroll{overflow:auto;max-width:100%}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;vertical-align:top;padding:13px 12px 13px 0;border-bottom:1px solid var(--line)}th{font-weight:600}.footer{padding:28px 0;font-size:13px;color:var(--muted)}
+@media(max-width:1080px){.layout{grid-template-columns:150px minmax(0,1fr);gap:30px;padding:28px 24px}h1{font-size:32px}}
+@media(max-width:760px){.layout{display:block;padding:22px 20px}aside{position:static;height:auto;display:flex;gap:4px 18px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:22px}.brand{width:100%;margin:0 0 6px}aside a{font-size:13px;padding:2px 0}aside .links{display:contents}h1{font-size:29px}h2{font-size:23px}.lead{font-size:16px}.reading{padding:28px 0}.case-pair{grid-template-columns:1fr;gap:14px}table{font-size:13px;min-width:460px}.catalog-controls button{font-size:14px}.hero{padding-top:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{aside,.catalog-controls,.entry-links{display:none}.layout{display:block;padding:0}.case-item{break-inside:avoid}body{background:#fff;font-size:12px}.case-item:not([open]){display:block}}
+</style></head><body><div class="layout"><aside aria-label="页面导航"><div class="brand">Make UI<br>Obvious</div><a href="#approach">先判断任务</a><a href="#interactive">三个交互对照</a><a href="#catalog">12 个概念坏例</a><div class="links"><a href="../SKILL.md">核心 Skill</a><a href="badcases.md">文字版坏例</a></div></aside><main><header class="hero"><div class="eyebrow">Make UI Obvious · Visual Guide</div><h1>把问题放到界面里看</h1><p class="lead">相同的任务与内容，换一种组织方式，会怎样影响理解和操作？先看修改前后的区别，再判断哪些边界、提示与表现值得保留。</p><div class="meta">12 个概念坏例 · 3 组交互对照 · 单文件离线可读</div><div class="entry-links"><a href="#interactive">直接看界面对照</a><a href="#catalog">查找具体问题</a></div><p class="subtle" style="margin-top:20px">所有界面与内容均为合成示意，不是实际产品截图。每一组对照用于解释取舍，不预设统一的配色、组件库或造型。</p></header>
+<section class="reading" id="approach"><h2>先判断任务，再判断造型</h2><ol class="principles"><li>用户要看什么、比较什么、完成什么？内容与主要操作先获得空间。</li><li>这层容器或这段提示增加了什么？保留独立对象、操作范围、必要约束和恢复信息。</li><li>改完还能完成同一任务吗？在真实宽度下检查状态、返回、错误与键盘焦点。</li></ol></section>
+<section class="reading" id="interactive"><div class="eyebrow">可输入、选择与保存的合成示意</div><h2>三个问题，直接操作比较</h2><p>每组的两侧分别操作，可以输入、切换与触发反馈。示例仅在当前页面内响应，刷新后恢复初始状态。</p><!-- Standalone fragment. All selectors and state are confined to #ud-demo. -->
+<section class="ui-demo" id="ud-demo" aria-label="三个可操作的界面改稿示例">
+  <style>
+    .ui-demo{--ud-line:#c8cdd3;--ud-soft:#f3f5f7;--ud-ink:#202a35;--ud-accent:#235da3;--ud-error:#9c2424;box-sizing:border-box;container-type:inline-size;color:var(--ud-ink);font:inherit;line-height:1.5}
+    .ui-demo *{box-sizing:border-box}
+    .ui-demo [hidden]{display:none!important}
+    .ui-demo h2,.ui-demo h3,.ui-demo h4,.ui-demo p{margin:0}
+    .ui-demo button,.ui-demo input,.ui-demo select{font:inherit;color:inherit;border-radius:8px}
+    .ui-demo button,.ui-demo select,.ui-demo input[type="text"],.ui-demo input[type="number"]{min-height:42px}
+    .ui-demo button{padding:7px 11px;background:#fff;border:1px solid var(--ud-line);cursor:pointer;touch-action:manipulation}
+    .ui-demo button:hover{border-color:var(--ud-accent);background:#edf3fa}
+    .ui-demo button:active{background:#e0eaf6}
+    .ui-demo :focus-visible{outline:3px solid var(--ud-accent);outline-offset:3px}
+    .ui-demo input[type="text"],.ui-demo input[type="number"],.ui-demo select{display:block;width:100%;min-width:0;padding:7px 9px;background:#fff;border:1px solid #8f99a5}
+    .ui-demo input[type="checkbox"],.ui-demo input[type="radio"]{width:18px;height:18px;margin:0;flex:0 0 auto;accent-color:var(--ud-accent)}
+    .ui-demo input[aria-invalid="true"]{border:2px solid var(--ud-error)}
+    .ui-demo fieldset{margin:0;padding:0;border:0;min-width:0}
+    .ui-demo legend{padding:0;font-weight:650}
+    .ui-demo__intro{display:grid;gap:7px;margin-bottom:15px}
+    .ui-demo__intro h2{font-size:1.2em}
+    .ui-demo__notice{font-size:.9em;color:#4b5662}
+    .ui-demo__tabs{display:flex;gap:5px;overflow-x:auto;padding:4px 3px 8px;margin-bottom:12px;border-bottom:1px solid var(--ud-line)}
+    .ui-demo__tabs button{white-space:nowrap;flex:1 0 auto;font-weight:600}
+    .ui-demo__tabs [aria-selected="true"]{color:#fff;background:var(--ud-accent);border-color:var(--ud-accent)}
+    .ui-demo__panel{display:grid;gap:12px}
+    .ui-demo__panel>h3{font-size:1.05em}
+    .ui-demo__explain{font-size:.92em;color:#4b5662}
+    .ui-demo__pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+    .ui-demo__sample{min-width:0;border:1px solid var(--ud-line);border-radius:12px;background:#fff}
+    .ui-demo__sample-head{padding:10px 12px;border-bottom:1px solid var(--ud-line);border-radius:11px 11px 0 0;background:var(--ud-soft);font-weight:700}
+    .ui-demo__sample-body{padding:12px;display:grid;gap:12px;min-width:0}
+    .ui-demo__frame{padding:10px;border:1px solid #aeb7c1;border-radius:8px;display:grid;gap:10px;min-width:0}
+    .ui-demo__frame .ui-demo__frame{background:#f8f9fb}
+    .ui-demo__frame .ui-demo__frame .ui-demo__frame{background:#fff}
+    .ui-demo__flat{display:grid;gap:13px}
+    .ui-demo__field{display:grid;gap:5px;min-width:0}
+    .ui-demo__field>label{font-weight:600}
+    .ui-demo__help{font-size:.86em;color:#4b5662;overflow-wrap:anywhere}
+    .ui-demo__actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .ui-demo__primary{background:var(--ud-accent)!important;color:#fff!important;border-color:var(--ud-accent)!important}
+    .ui-demo__primary:hover{background:#184b88!important}
+    .ui-demo__error{color:var(--ud-error);font-size:.9em;min-height:0;overflow-wrap:anywhere}
+    .ui-demo__error:empty{display:none}
+    .ui-demo__status{font-size:.9em;overflow-wrap:anywhere}
+    .ui-demo__unit-input{display:flex;gap:8px;align-items:center}
+    .ui-demo__unit-input input{flex:1;min-width:0}
+    .ui-demo__unit-input span{flex:0 0 auto}
+    .ui-demo__results{display:grid;gap:0;list-style:none;margin:0;padding:0;border-top:1px solid var(--ud-line)}
+    .ui-demo__results li{display:flex;gap:8px;justify-content:space-between;padding:8px 0;border-bottom:1px solid #e1e5e9;overflow-wrap:anywhere}
+    .ui-demo__muted{color:#596571;font-size:.86em}
+    .ui-demo__settings{border-bottom:1px solid var(--ud-line);padding-bottom:10px}
+    .ui-demo__settings>summary{cursor:pointer;font-weight:600;min-height:42px;padding:8px 0;touch-action:manipulation}
+    .ui-demo__settings[open]>summary{margin-bottom:7px}
+    .ui-demo__choice{display:flex;gap:8px;align-items:center;min-height:42px;padding:7px 4px;cursor:pointer;overflow-wrap:anywhere}
+    .ui-demo__choice-row{display:flex;gap:10px;flex-wrap:wrap}
+    .ui-demo__preview{display:grid;gap:10px}
+    .ui-demo__preview[data-density="compact"]{gap:5px}
+    .ui-demo__object{display:flex;gap:9px;align-items:flex-start;padding:12px;border:1px solid var(--ud-line);border-radius:10px;cursor:pointer;min-width:0;touch-action:manipulation}
+    .ui-demo__object input{margin-top:3px}
+    .ui-demo__object:has(input:checked){border-color:var(--ud-accent);background:#eef4fb}
+    .ui-demo__object>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+    .ui-demo__preview[data-density="compact"] .ui-demo__object{padding:7px}
+    .ui-demo__object-description{font-size:.88em;color:#52606d}
+    .ui-demo__selection{font-size:.86em;color:#4b5662}
+    .ui-demo__redundant{color:#596571;font-size:.88em}
+    .ui-demo__saved{display:grid;gap:0;list-style:none;margin:0;padding:0;border-top:1px solid var(--ud-line)}
+    .ui-demo__saved li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #e1e5e9;min-width:0}
+    .ui-demo__saved-name{flex:1;min-width:0;overflow-wrap:anywhere}
+    .ui-demo__saved button{font-size:.86em;padding:6px 8px}
+    .ui-demo__caption{font-size:.86em;color:#4b5662}
+    /* Shared visual language; the two sides differ in grouping and task layout. */
+    .ui-demo{--ud-line:#e0e5e3;--ud-soft:#f6f8f7;--ud-ink:#233a34;--ud-accent:#246b54;font:14px/1.65 "Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;letter-spacing:.01em}
+    .ui-demo button{font-size:13px;font-weight:600;border-color:#d8e1dc;transition:background .15s,border-color .15s,box-shadow .15s}
+    .ui-demo button:hover{background:#f0f6f2;border-color:#82a895}
+    .ui-demo input[type="text"],.ui-demo input[type="number"],.ui-demo select{border-color:#d6dfd9;background:#fff;padding:10px 12px;font-size:14px}
+    .ui-demo input::placeholder{color:#85908a}
+    .ui-demo input:hover,.ui-demo select:hover{border-color:#9cafa2}
+    .ui-demo input:focus,.ui-demo select:focus{border-color:#43856b;box-shadow:0 0 0 3px #e9f3ec}
+    .ui-demo input[aria-invalid="true"]{border-color:var(--ud-error)}
+    .ui-demo__tabs{gap:0;border:0;background:#edf1ef;padding:4px;border-radius:11px;width:fit-content;max-width:100%;margin:0 0 22px}
+    .ui-demo__tabs button{flex:0 0 auto;border:0;background:transparent;padding:9px 18px;font-size:13px;min-height:40px;color:#607169}
+    .ui-demo__tabs [aria-selected="true"]{color:#243e32;background:#fff;box-shadow:0 1px 4px #263c2814}
+    .ui-demo__panel{gap:10px}.ui-demo__panel>h3{font-weight:600;font-size:17px}.ui-demo__explain{font-size:13px;color:#67756f;max-width:66em;line-height:1.8}
+    .ui-demo__pair{gap:24px;margin-top:14px}
+    .ui-demo__sample{border-color:#e0e5e2;border-radius:16px;box-shadow:0 4px 18px #253b2d04}
+    .ui-demo__sample-head{font-size:11px!important;font-weight:600;letter-spacing:.05em;color:#6c7a73;background:#f8faf9;border-color:#e9eeeb;padding:11px 22px;border-radius:15px 15px 0 0}
+    .ui-demo__sample-body{padding:22px;gap:18px}
+    .ui-demo__field{gap:7px;align-content:start}.ui-demo__field>label,.ui-demo legend{font-size:12px;font-weight:600;color:#4c6055}
+    .ui-demo__help,.ui-demo__caption,.ui-demo__selection{font-size:12px;color:#617367;line-height:1.8}
+    .ui-demo__primary{box-shadow:0 2px 3px #1f533b12;padding-inline:18px!important}
+    .ui-demo__primary:hover{background:#1a5742!important}
+    .ui-demo__actions{margin-top:18px;gap:10px}
+    .ui-demo__actions>button:not(.ui-demo__primary){background:transparent;border-color:transparent;color:#64786c}
+    .ui-demo__actions>button:not(.ui-demo__primary):hover{background:#edf3ee}
+    .ui-demo__status{font-size:12px;color:#617367;line-height:1.8}
+    .ui-demo__frame{border-color:#cdd9d1;background:#fff;padding:12px;gap:12px}
+    .ui-demo__frame .ui-demo__frame{background:#f7f9f7}
+    .ui-demo__frame strong{font-size:12px}
+    .ui-demo__heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:2px}
+    .ui-demo__heading h4{font-size:23px;font-weight:650;line-height:1.4;letter-spacing:-.04em;color:#223d30}
+    .ui-demo__eyebrow{font-size:10px;color:#819086;letter-spacing:.14em;margin-bottom:5px}
+    .ui-demo__count{font-size:12px;white-space:nowrap;color:#687a6c;font-variant-numeric:tabular-nums}
+    .ui-demo__filters{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:14px}
+    .ui-demo__filters>.ui-demo__field:first-child{grid-column:1/-1}
+    .ui-demo__search{position:relative}.ui-demo__search svg{position:absolute;left:13px;top:14px;width:16px;height:16px;color:#8a9a8e;pointer-events:none}
+    .ui-demo .ui-demo__search input{padding-left:38px;background:#f8faf8}
+    .ui-demo__unit-input{gap:6px}.ui-demo__unit-input span{font-size:12px;color:#77867d}
+    .ui-demo__results{border:0;gap:0}
+    .ui-demo__results li{padding:12px 0;border-color:#ecf0ed;align-items:center;gap:12px;justify-content:initial}
+    .ui-demo__result-name{flex:1;min-width:0;font-weight:550;font-size:13px}
+    .ui-demo__muted{font-size:10px;color:#6f8275;background:#f2f6f2;border-radius:4px;padding:2px 6px;white-space:nowrap}
+    .ui-demo__art{width:48px;height:42px;border-radius:7px;display:flex;align-items:center;justify-content:center;gap:3px;background:#eef1ec;flex:0 0 auto;overflow:hidden;color:#46715b}
+    .ui-demo__art svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:1.3}
+    .ui-demo__art--palette{background:#f4efe6;gap:0;padding:9px}
+    .ui-demo__art--palette i{width:10px;height:24px;background:#d3dac0}.ui-demo__art--palette i:nth-child(2){background:#a6baa1}.ui-demo__art--palette i:nth-child(3){background:#678c75}.ui-demo__art--palette i:nth-child(4){background:#355b48}
+    .ui-demo__art--contrast i{background:#e5dcbd}.ui-demo__art--contrast i:nth-child(2){background:#d7a377}.ui-demo__art--contrast i:nth-child(3){background:#7b6d55}.ui-demo__art--contrast i:nth-child(4){background:#303e34}
+    .ui-demo__art--layout{background:#eeedf3;color:#8b82a2}.ui-demo__art--layout svg{stroke-width:1.1}
+    .ui-demo__sample[data-side="after"] .ui-demo__muted{background:transparent;padding:0;font-size:10px}
+    .ui-demo__sample[data-side="after"] .ui-demo__results .ui-demo__result-name{font-size:13px}
+    .ui-demo__settings{border-color:#e9eee9;padding-bottom:16px}
+    .ui-demo__settings>summary{font-size:12px;color:#587360;padding-block:5px;min-height:32px}
+    .ui-demo__settings[open]>summary{margin-bottom:14px}
+    .ui-demo__choice{font-size:12px;min-height:36px;gap:8px}.ui-demo input[type="checkbox"],.ui-demo input[type="radio"]{width:16px;height:16px}
+    .ui-demo__settings .ui-demo__flat{gap:12px}.ui-demo__settings .ui-demo__actions{margin-top:12px}
+    .ui-demo__sample[data-side="after"] .ui-demo__choice-row{gap:6px}
+    .ui-demo__sample[data-side="after"] .ui-demo__choice-row .ui-demo__choice{background:#f2f5f1;padding:7px 11px;border:1px solid transparent;border-radius:7px}
+    .ui-demo__sample[data-side="after"] .ui-demo__choice-row .ui-demo__choice:has(input:checked){background:#eaf3eb;border-color:#b4cbb9;color:#245b3c}
+    .ui-demo__preview{gap:10px}.ui-demo__object{align-items:center;gap:12px;padding:14px;border-color:#e2e9e1;position:relative}
+    .ui-demo__object:has(input:checked){background:#f1f7ef;border-color:#86ad8d;box-shadow:0 0 0 1px #86ad8d}
+    .ui-demo__object strong{font-size:13px;font-weight:600}.ui-demo__object-description{font-size:12px;color:#687b6d;font-weight:400;line-height:1.7}
+    .ui-demo__object input{margin:0}.ui-demo__object .ui-demo__art{width:50px;height:50px;display:flex;gap:0}
+    .ui-demo__object-copy{flex:1}.ui-demo__sample[data-side="after"] .ui-demo__object input{order:3;margin-left:auto}
+    .ui-demo__preview[data-density="compact"] .ui-demo__object{padding:8px 12px}.ui-demo__preview[data-density="compact"] .ui-demo__art{height:36px;width:40px}
+    .ui-demo__condition{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#66806e;font-size:11px}
+    .ui-demo__condition span{display:inline-flex;align-items:center;gap:5px;background:#eff4ef;border-radius:5px;padding:4px 9px}
+    .ui-demo__condition svg{height:13px;width:13px;fill:none;stroke:currentColor;stroke-width:1.4}
+    .ui-demo__saved-title{font-size:11px!important;font-weight:600;color:#7b8a7e;letter-spacing:.04em;padding-top:8px}
+    .ui-demo__saved{border-color:#e7ede7}.ui-demo__saved li{gap:10px;border-color:#edf1ec;padding:16px 0}
+    .ui-demo__saved-name{font-size:13px;font-weight:550;line-height:1.5}.ui-demo__saved-name small{display:block;font-size:10px;color:#5f6f63;font-weight:400;margin-top:4px}
+    .ui-demo__saved button{min-height:32px;font-size:11px;padding:4px 9px}.ui-demo__saved button:last-child{background:transparent;border-color:transparent;color:#5f6f63;font-weight:400}
+    .ui-demo__saved button:last-child:hover{color:#9c2424;background:#faf0ed}
+    .ui-demo__saved li[data-active="true"] .ui-demo__saved-name{color:#246b54}
+    .ui-demo__sample[data-side="after"] [data-ud-save]{background:#f8faf7;border-radius:12px;padding:18px}
+    .ui-demo__sample[data-side="after"] [data-ud-save] .ui-demo__actions{margin-top:14px}
+    .ui-demo__toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 32px);padding:12px 14px;background:#263f32;color:#fff;border-radius:11px;box-shadow:0 6px 28px #17312128;font-size:13px;line-height:1.6}
+    .ui-demo__toast>svg{width:18px;height:18px;flex:0 0 auto;color:#b9dbc2;fill:none;stroke:currentColor;stroke-width:1.7}
+    .ui-demo__toast-message{min-width:0;overflow-wrap:anywhere}
+    .ui-demo .ui-demo__toast button{display:grid;place-items:center;min-height:28px;width:28px;flex:0 0 auto;padding:4px;border:0;background:transparent;color:#d2e1d5}
+    .ui-demo .ui-demo__toast button:hover{background:#ffffff18;color:#fff}
+    .ui-demo__toast button svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7}
+    .ui-demo__sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+    @container(max-width:850px){.ui-demo__sample-body{padding:18px}.ui-demo__pair{gap:16px}.ui-demo__filters{grid-template-columns:minmax(0,1fr) 82px}}
+    @container(max-width:700px){.ui-demo .ui-demo__pair{grid-template-columns:minmax(0,1fr)}}
+    @container(max-width:370px){.ui-demo__sample-body{padding:16px}.ui-demo__tabs button{padding-inline:12px}.ui-demo__saved li{gap:5px}.ui-demo__saved button{padding-inline:5px}.ui-demo__saved .ui-demo__art{width:32px;height:36px}.ui-demo__object{gap:9px;padding:12px}.ui-demo__heading h4{font-size:21px}}
+    @media(max-width:700px){.ui-demo .ui-demo__pair{grid-template-columns:minmax(0,1fr)}}
+    @media(prefers-reduced-motion:reduce){.ui-demo *{scroll-behavior:auto;transition:none}}
+  </style>
+
+  <div class="ui-demo__tabs" role="tablist" aria-label="坏例类型">
+    <button id="ud-tab-borders" type="button" role="tab" aria-selected="true" aria-controls="ud-panel-borders" tabindex="0">框线嵌套</button>
+    <button id="ud-tab-cards" type="button" role="tab" aria-selected="false" aria-controls="ud-panel-cards" tabindex="-1">卡片叠层</button>
+    <button id="ud-tab-hints" type="button" role="tab" aria-selected="false" aria-controls="ud-panel-hints" tabindex="-1">提示过多</button>
+  </div>
+  <div data-ud-panels></div>
+  <noscript><p>此示例需要 JavaScript 才能操作；当前没有执行任何保存或筛选。</p></noscript>
+  <script>
+  (function () {
+    'use strict';
+    const root = document.getElementById('ud-demo');
+    if (!root || root.dataset.udReady) return;
+    root.dataset.udReady = 'true';
+    const items = [
+      {name:'线性图标',type:'图形'}, {name:'柔和色板',type:'配色'},
+      {name:'双栏布局',type:'布局'}, {name:'几何图形',type:'图形'},
+      {name:'高对比色板',type:'配色'}, {name:'单列布局',type:'布局'}
+    ];
+    const specs = [
+      {key:'borders',title:'集合筛选：去掉重复表达同一分组的轮廓',note:'保留输入边界、数量单位、有效范围与错误反馈。可以输入“色板”，也可以将数量改为0以查看校验。'},
+      {key:'cards',title:'轻量显示设置：让设置保持轻量',note:'设置仍可展开、应用和取消。预览中的三张卡片是可独立选择的对象，因此保留。'},
+      {key:'hints',title:'收藏视图：动作清楚，必要限制仍然可见',note:'两侧都能命名、保存、载入和删除。输入限制与错误留在字段旁，操作回执短暂显示；接入项目时，反馈形式沿用已有且适用的交互惯例。'}
+    ];
+    function wrapFrame(content) { return '<div class="ui-demo__frame">'+content+'</div>'; }
+    function art(item) {
+      if(item.type==='配色')return '<span class="ui-demo__art ui-demo__art--palette'+(item.name==='高对比色板'?' ui-demo__art--contrast':'')+'" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+      if(item.type==='布局')return '<span class="ui-demo__art ui-demo__art--layout" aria-hidden="true"><svg viewBox="0 0 40 40"><rect x="5" y="6" width="30" height="28" rx="2"/><path d="M5 13h30M'+(item.name==='双栏布局'?'16 13v21':'11 20h18M11 26h18')+'"/></svg></span>';
+      return '<span class="ui-demo__art" aria-hidden="true"><svg viewBox="0 0 40 40">'+(item.name==='线性图标'?'<circle cx="13" cy="13" r="5"/><path d="m25 8 6 9H19ZM8 24h10v10H8ZM25 23v12M19 29h12"/>':'<circle cx="20" cy="20" r="12"/><path d="m20 5 13 23H7Z"/>')+'</svg></span>';
+    }
+    function heading(title,count) {return '<div class="ui-demo__heading"><h4>'+title+'</h4>'+(count?'<span class="ui-demo__count">'+count+'</span>':'')+'</div>';}
+    function filterMarkup(prefix,before) {
+      const searchIcon='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>';
+      const query = '<div class="ui-demo__field"><label for="'+prefix+'-query">关键词</label><div class="ui-demo__search">'+searchIcon+'<input id="'+prefix+'-query" name="query" type="text" maxlength="24" autocomplete="off" placeholder="搜索素材名称" aria-describedby="'+prefix+'-query-help"></div><p class="ui-demo__help" id="'+prefix+'-query-help">最多24个字符；留空显示全部</p></div>';
+      const type = '<div class="ui-demo__field"><label for="'+prefix+'-type">类型</label><select id="'+prefix+'-type" name="type"><option value="">全部类型</option><option>图形</option><option>配色</option><option>布局</option></select></div>';
+      const limit = '<div class="ui-demo__field"><label for="'+prefix+'-limit">最多显示</label><div class="ui-demo__unit-input"><input id="'+prefix+'-limit" name="limit" type="number" value="6" min="1" max="50" step="1" inputmode="numeric" required aria-describedby="'+prefix+'-limit-help '+prefix+'-error"><span>项</span></div><p class="ui-demo__help" id="'+prefix+'-limit-help">1–50，整数</p></div>';
+      const fields = before ? wrapFrame('<strong>筛选条件</strong>'+wrapFrame(query)+wrapFrame(type)+wrapFrame(limit)) : '<div class="ui-demo__filters">'+query+type+limit+'</div>';
+      return heading('设计素材','6 份素材')+'<form data-ud-filter novalidate>'+ (before ? wrapFrame(fields) : fields) +'<p class="ui-demo__error" id="'+prefix+'-error" data-ud-error role="alert"></p><div class="ui-demo__actions"><button class="ui-demo__primary" type="submit">应用筛选</button><button type="reset">重置</button></div></form><p class="ui-demo__status" data-ud-filter-status role="status"></p><ul class="ui-demo__results" data-ud-results aria-label="筛选结果"></ul>';
+    }
+    function settingsMarkup(prefix,before) {
+      const density = '<fieldset><legend>间距</legend><div class="ui-demo__choice-row"><label class="ui-demo__choice"><input type="radio" name="density" value="comfortable" checked>舒适</label><label class="ui-demo__choice"><input type="radio" name="density" value="compact">紧凑</label></div></fieldset>';
+      const description = '<label class="ui-demo__choice"><input type="checkbox" name="description" checked>显示用途说明</label>';
+      const fields = before ? wrapFrame('<strong>显示配置</strong>'+wrapFrame('<strong>间距属性</strong>'+wrapFrame(density))+wrapFrame(description)) : '<div class="ui-demo__flat">'+density+description+'</div>';
+      return heading('选择素材','<span data-ud-selection role="status">已选 0 / 3</span>')+'<details class="ui-demo__settings" open><summary>显示设置</summary><form data-ud-settings>'+fields+'<div class="ui-demo__actions"><button class="ui-demo__primary" type="submit">应用设置</button><button type="button" data-ud-cancel>取消修改</button></div></form></details><div class="ui-demo__preview" data-ud-preview data-density="comfortable">'+items.slice(0,3).map(function(item,i){return '<label class="ui-demo__object"><input type="checkbox" data-ud-object aria-label="选择'+item.name+'">'+art(item)+'<span class="ui-demo__object-copy"><strong>'+item.name+'</strong><span class="ui-demo__object-description" data-ud-description>'+['一组可复用的线条图形','一组适合阅读的颜色组合','一种左右分区的排版方式'][i]+'</span></span></label>';}).join('')+'</div>';
+    }
+    function savedMarkup(prefix,before) {
+      const label = '<label for="'+prefix+'-name">视图名称</label>';
+      const input = '<input id="'+prefix+'-name" name="viewName" type="text" autocomplete="off" placeholder="例如：灵感收集" aria-describedby="'+prefix+'-format '+prefix+'-error">';
+      const format = '<p class="ui-demo__help" id="'+prefix+'-format">2–20个字符；可用文字、数字、空格、- 和 _；名称不能重复。</p>';
+      const repeat = before ? '<p class="ui-demo__redundant">在下方输入一个名字，为当前视图命名。</p>' : '';
+      return heading('收藏视图','')+'<div class="ui-demo__condition" aria-label="当前条件"><span><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.5"/></svg>类型：图形</span><span>↑ 按名称排序</span></div>'+repeat+'<form data-ud-save novalidate><div class="ui-demo__field">'+label+(before?'<p class="ui-demo__help">请在输入框里填写想保存的名称。</p>':'')+input+format+(before?'<p class="ui-demo__help">填好名字后，可以点击下面的按钮保存。</p>':'')+'</div><p class="ui-demo__error" id="'+prefix+'-error" data-ud-error role="alert"></p><div class="ui-demo__actions"><button class="ui-demo__primary" type="submit">保存视图</button></div>'+(before?'<p class="ui-demo__redundant">点击“保存视图”后，这个视图会被保存到下面的列表。</p>':'')+'</form><h4 class="ui-demo__saved-title">已收藏</h4><ul class="ui-demo__saved" data-ud-saved aria-label="收藏视图"></ul>';
+    }
+    const makers = {borders:filterMarkup,cards:settingsMarkup,hints:savedMarkup};
+    root.querySelector('[data-ud-panels]').innerHTML = specs.map(function(spec,index){
+      return '<section class="ui-demo__panel" id="ud-panel-'+spec.key+'" role="tabpanel" aria-labelledby="ud-tab-'+spec.key+'"'+(index?' hidden':'')+'><h3>'+spec.title+'</h3><p class="ui-demo__explain">'+spec.note+'</p><div class="ui-demo__pair">'+['before','after'].map(function(side){const prefix='ud-'+spec.key+'-'+side;return '<section class="ui-demo__sample" data-ud-sample data-side="'+side+'"><h4 class="ui-demo__sample-head">'+(side==='before'?'改前 · 重复分组与说明':'改后 · 内容与操作优先')+'</h4><div class="ui-demo__sample-body">'+makers[spec.key](prefix,side==='before')+'</div></section>';}).join('')+'</div></section>';
+    }).join('');
+
+    // This standalone example uses one transient receipt; host projects use their own feedback pattern.
+    const toast=document.createElement('div'),announcement=document.createElement('p');
+    toast.className='ui-demo__toast';toast.dataset.udToast='';toast.hidden=true;
+    toast.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="m6 10 3 3 5-6"/></svg><span class="ui-demo__toast-message" data-ud-toast-message></span><button type="button" aria-label="关闭操作反馈"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>';
+    announcement.className='ui-demo__sr-only';announcement.setAttribute('role','status');announcement.setAttribute('aria-atomic','true');
+    root.append(toast,announcement);
+    let toastTimer,announcementTimer,returnFocus;
+    function hideToast(){clearTimeout(toastTimer);clearTimeout(announcementTimer);toast.hidden=true;toast.querySelector('[data-ud-toast-message]').textContent='';announcement.textContent='';}
+    function scheduleToast(){clearTimeout(toastTimer);if(!toast.hidden&&!toast.matches(':hover')&&!toast.contains(document.activeElement))toastTimer=setTimeout(hideToast,4500);}
+    function notify(message){clearTimeout(toastTimer);clearTimeout(announcementTimer);returnFocus=document.activeElement;toast.hidden=false;toast.querySelector('[data-ud-toast-message]').textContent=message;announcement.textContent='';announcementTimer=setTimeout(function(){announcement.textContent=message;},0);scheduleToast();}
+    toast.addEventListener('mouseenter',function(){clearTimeout(toastTimer);});
+    toast.addEventListener('mouseleave',scheduleToast);
+    toast.addEventListener('focusin',function(){clearTimeout(toastTimer);});
+    toast.addEventListener('focusout',scheduleToast);
+    toast.querySelector('button').addEventListener('click',function(){const target=returnFocus&&returnFocus.isConnected?returnFocus:root.querySelector('[role="tab"][aria-selected="true"]');hideToast();if(target)target.focus();});
+
+    // Tabs: roving tabindex, arrow/Home/End activation; hidden panels retain state.
+    const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+    function activate(tab) {
+      tabs.forEach(function(other){const selected=other===tab;other.setAttribute('aria-selected',String(selected));other.tabIndex=selected?0:-1;root.querySelector('#'+other.getAttribute('aria-controls')).hidden=!selected;});
+    }
+    tabs.forEach(function(tab,index){
+      tab.addEventListener('click',function(){activate(tab);});
+      tab.addEventListener('keydown',function(event){let next;if(event.key==='ArrowRight')next=(index+1)%tabs.length;else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=tabs.length-1;else return;event.preventDefault();activate(tabs[next]);tabs[next].focus();});
+    });
+
+    // Filter forms: [data-ud-filter], [data-ud-results], local synthetic collection.
+    root.querySelectorAll('[data-ud-filter]').forEach(function(form){
+      const sample=form.closest('[data-ud-sample]'), list=sample.querySelector('[data-ud-results]'), status=sample.querySelector('[data-ud-filter-status]'), error=form.querySelector('[data-ud-error]');
+      const query=form.elements.query, type=form.elements.type, limit=form.elements.limit;
+      function render() {
+        const count=Number(limit.value);
+        if(!limit.value || !Number.isInteger(count) || count<1 || count>50){error.textContent='最多显示需填写1–50之间的整数。';limit.setAttribute('aria-invalid','true');limit.focus();return;}
+        error.textContent='';limit.removeAttribute('aria-invalid');
+        const matches=items.filter(function(item){return (!query.value.trim()||item.name.includes(query.value.trim()))&&(!type.value||item.type===type.value);});
+        list.replaceChildren();
+        matches.slice(0,count).forEach(function(item){const li=document.createElement('li'),name=document.createElement('span'),category=document.createElement('span');li.innerHTML=art(item);name.textContent=item.name;name.className='ui-demo__result-name';category.textContent=item.type;category.className='ui-demo__muted';li.append(name,category);list.append(li);});
+        status.textContent=matches.length?'找到'+matches.length+'项，显示'+Math.min(matches.length,count)+'项。':'没有匹配项。请调整关键词或类型，或重置筛选。';
+      }
+      form.addEventListener('submit',function(event){event.preventDefault();render();});
+      form.addEventListener('reset',function(){setTimeout(render,0);});
+      limit.addEventListener('input',function(){if(limit.getAttribute('aria-invalid')){error.textContent='';limit.removeAttribute('aria-invalid');}});
+      render();
+    });
+
+    // Display settings: draft inputs -> Apply; Cancel restores applied values.
+    root.querySelectorAll('[data-ud-settings]').forEach(function(form){
+      const sample=form.closest('[data-ud-sample]'),preview=sample.querySelector('[data-ud-preview]');
+      let applied={density:'comfortable',description:true};
+      function restore(){form.elements.density.value=applied.density;form.elements.description.checked=applied.description;}
+      form.addEventListener('submit',function(event){event.preventDefault();applied={density:form.elements.density.value,description:form.elements.description.checked};preview.dataset.density=applied.density;preview.querySelectorAll('[data-ud-description]').forEach(function(el){el.hidden=!applied.description;});notify('显示设置已应用');});
+      form.querySelector('[data-ud-cancel]').addEventListener('click',function(){restore();notify('已取消修改');});
+      sample.querySelectorAll('[data-ud-object]').forEach(function(box){box.addEventListener('change',function(){sample.querySelector('[data-ud-selection]').textContent='已选 '+sample.querySelectorAll('[data-ud-object]:checked').length+' / 3';});});
+    });
+
+    // Saved views: validate names, render with textContent, load/delete page-local items.
+    root.querySelectorAll('[data-ud-save]').forEach(function(form){
+      const sample=form.closest('[data-ud-sample]'),list=sample.querySelector('[data-ud-saved]'),error=form.querySelector('[data-ud-error]'),input=form.elements.viewName;
+      let views=['常用图形'], active='';
+      function draw() {
+        list.replaceChildren();
+        if(!views.length){const li=document.createElement('li');li.textContent='还没有收藏视图。';list.append(li);return;}
+        views.forEach(function(name){
+          const li=document.createElement('li'),label=document.createElement('span'),detail=document.createElement('small'),load=document.createElement('button'),remove=document.createElement('button');
+          li.dataset.active=String(active===name);
+          li.innerHTML=art({type:'布局',name:'双栏布局'});
+          label.className='ui-demo__saved-name';label.textContent=name+(active===name?' · 当前视图':'');
+          detail.textContent='图形 · 按名称排序';label.append(detail);
+          load.type=remove.type='button';load.textContent='载入';remove.textContent='删除';
+          load.setAttribute('aria-label','载入视图“'+name+'”');remove.setAttribute('aria-label','删除视图“'+name+'”');
+          load.addEventListener('click',function(){active=name;draw();const buttons=list.querySelectorAll('button');const position=views.indexOf(name)*2;if(buttons[position])buttons[position].focus();notify('已载入“'+name+'”');});
+          remove.addEventListener('click',function(){const index=views.indexOf(name);views=views.filter(function(view){return view!==name;});if(active===name)active='';draw();const next=list.querySelectorAll('button')[Math.min(index,views.length-1)*2];(next||input).focus();notify('已删除“'+name+'”');});
+          li.append(label,load,remove);list.append(li);
+        });
+      }
+      form.addEventListener('submit',function(event){
+        event.preventDefault();const name=input.value.trim();let message='';
+        if(!name)message='请填写视图名称。';
+        else if(Array.from(name).length<2||Array.from(name).length>20)message='视图名称需为2–20个字符。';
+        else if(!/^[\p{L}\p{N} _-]+$/u.test(name))message='名称只能使用文字、数字、空格、- 和 _。';
+        else if(views.some(function(view){return view.toLocaleLowerCase()===name.toLocaleLowerCase();}))message='名称已存在。请换一个名称，或载入已有视图。';
+        if(message){error.textContent=message;input.setAttribute('aria-invalid','true');input.focus();return;}
+        error.textContent='';input.removeAttribute('aria-invalid');views.push(name);input.value='';draw();notify('已保存“'+name+'”');
+      });
+      input.addEventListener('input',function(){if(input.getAttribute('aria-invalid')){error.textContent='';input.removeAttribute('aria-invalid');}});
+      draw();
+    });
+  }());
+  </script>
+</section>
+</section>
+<section class="reading" id="catalog"><h2>12 个坏例与修正目标</h2><p>按当前问题查找，再一起阅读改法、保留条件与验收。展开后的结构示意不代表某个真实产品的实现。</p><div class="catalog-controls"><input type="search" id="case-search" aria-label="搜索概念坏例" placeholder="搜索，例如：卡片、提示、滚动、状态"><button type="button" id="toggle-cases">展开可见条目</button><button type="button" id="reset-cases">清空搜索</button></div><p class="catalog-status" id="case-count" aria-live="polite"></p><p id="no-results" hidden>没有匹配的条目。换一个词，或清空搜索。</p><details class="case-item" id="case-01"><summary>框线嵌套，分组没有更清楚</summary><p>同一组筛选条件被多圈轮廓包住，内容变窄，控件边界反而不突出。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>筛选面板［边框］
+  条件分组［边框］
+    名称条件［边框］
+      名称包含 [关键词输入框]
+    状态条件［边框］
+      状态 [全部 ▾]
+  [应用筛选]</pre></section><section><h4>改后 · 同一任务</h4><pre>筛选
+名称包含 [关键词输入框]
+状态     [全部 ▾]
+
+[应用筛选]</pre></section></div><p>条件内容和操作保持不变，用标题与间距表达分组，输入框继续保留清楚边界。减少的是重复表达同一层级的容器。</p><p class="case-exception"><span class="case-label">何时保留：</span>输入、选择、拖放、焦点、错误和真正独立的区域仍需要合适边界。相邻任务确实不同的时候，框线可以帮助区分。</p><ul><li>每条边界是否区分了不同信息或操作范围？</li><li>减少外框后，输入、焦点和分组关系是否仍清楚？</li><li>窄容器中的字段和值是否仍可读？</li></ul></details><details class="case-item" id="case-02"><summary>卡片叠层，让轻量设置变重</summary><p>一次显示方式选择被抽屉、属性卡片与配置卡片重复包装。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>显示设置抽屉
+  设置卡片
+    视图属性卡片
+      显示方式卡片
+        显示为 [列表 ▾]
+        排序   [名称 ▾]
+  [完成]</pre></section><section><h4>改后 · 同一任务</h4><pre>显示设置
+显示为 [列表 ▾]
+排序   [名称 ▾]
+
+[完成]</pre></section></div><p>选择内容和完成动作保持一致，把轻量设置放进一个明确区域，用户无需理解额外编辑层级。</p><p class="case-exception"><span class="case-label">何时保留：</span>独立对象、可比较方案和可选择项目可以使用卡片；复杂配置可以使用完整抽屉或编辑区，菜单层级也可以表达真实分类。</p><ul><li>用户是否知道正在编辑什么、作用于哪里？</li><li>每层卡片是否代表独立对象或真实任务？</li><li>完成、返回和退出后，未保存内容的处理是否明确？</li></ul></details><details class="case-item" id="case-03"><summary>提示过多，操作说明盖过任务信息</summary><p>重复教用户点击和保存，真正的输入要求却埋在说明里。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>显示设置
+请在下面选择显示方式
+显示为 [列表 ▾]
+点击下拉框可以更换显示方式
+名称 [集合名称输入框]
+名称不能为空，将用于切换集合时识别
+选择完成后点击保存以保存本次设置
+[保存]</pre></section><section><h4>改后 · 同一任务</h4><pre>显示设置
+显示为 [列表 ▾]
+名称 [集合名称输入框]
+名称不能为空，用于切换集合时识别
+
+[保存]</pre></section></div><p>控件和按钮已经表达选择与保存。保留输入约束和名称用途；操作回执若需通知，采用项目已有且适用的反馈机制，避免在正文常驻操作记录。持续状态仍在对应对象或区域呈现。</p><p class="case-exception"><span class="case-label">何时保留：</span>首次使用的陌生概念、关键格式、业务定义、权限、风险和恢复信息仍可能需要说明；不能把必要内容只放在悬停后才出现的位置。</p><ul><li>每段常驻说明是否回答当前任务中的真实问题？瞬时回执是否采用项目适用的反馈方式？</li><li>移除教学后，入口与动作是否仍可理解？</li><li>输入限制、必要定义和错误反馈是否仍可达？</li></ul></details><details class="case-item" id="case-04"><summary>窄容器硬塞桌面多栏</summary><p>导航、列表、预览和详情同时压窄，普通任务变成寻找被遮挡内容。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>窄容器同时显示：
+[集合导航 | 条目列表 | 条目甲预览 | 条目甲详情]
+条目甲已选中 · 按名称筛选
+详情文字逐字换行，主要操作需要横向寻找</pre></section><section><h4>改后 · 同一任务</h4><pre>集合
+按名称筛选 [关键词]
+→ 条目甲
+  条目乙
+
+选择条目甲后：
+← 返回列表
+条目甲 · 预览与详情
+[编辑]
+返回保留筛选和原列表位置</pre></section></div><p>同样的集合、筛选和详情仍可访问。窄容器按当前任务切换内容，把并列空间改为连续路径。</p><p class="case-exception"><span class="case-label">何时保留：</span>对照、密集数据和专业画布可能需要多栏或局部横向滚动。是否保留取决于任务与实际空间。</p><ul><li>主要操作能否在实际容器宽度下完成？</li><li>列表到详情再返回是否保留有价值的状态？</li><li>横向滚动是否来自任务需要，而非未适配的外壳？</li></ul></details><details class="case-item" id="case-05"><summary>所有结果都亮起同一种警示</summary><p>有依据的结果、冲突和缺少输入都被标成同样的待处理项。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>条目甲 · 需要处理 · 参考内容一致
+条目乙 · 需要处理 · 存在不同候选
+条目丙 · 需要处理 · 缺少必填内容
+每项都有同样醒目的警示标签</pre></section><section><h4>改后 · 同一任务</h4><pre>需要决定
+条目乙 · 候选不一致     [比较候选]
+条目丙 · 缺少必填内容   [补充]
+
+可用结果
+条目甲 · 参考内容一致   [查看依据]</pre></section></div><p>结果与依据不变，让状态区分真正不同的处理需求。已有结果仍可检查，注意力优先投向需要决定的条目。</p><p class="case-exception"><span class="case-label">何时保留：</span>高风险任务可能要求逐项复核。自动采用、确认与排序规则应由当前任务明确，不能仅靠视觉降低检查要求。</p><ul><li>概览是否帮助用户决定先处理哪里？</li><li>每种状态是否对应明确原因与下一步？</li><li>状态含义是否同时用文字或图标表达？</li></ul></details><details class="case-item" id="case-06"><summary>按钮堆在一起，主次与状态混淆</summary><p>常用动作、重复入口、低频功能和只读状态使用相同视觉重量。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>条目甲
+[已保存] [打开] [查看详情] [编辑] [复制] [导出] [删除]
+“打开”和“查看详情”进入同一页面，状态也像可点击按钮</pre></section><section><h4>改后 · 同一任务</h4><pre>条目甲 · 已保存
+[查看详情]  编辑  [更多 ▾]
+更多：复制 / 导出 / 删除</pre></section></div><p>查看、编辑、复制、导出和删除仍可访问。合并重复入口，将状态表达为信息，让常用操作更容易找到。</p><p class="case-exception"><span class="case-label">何时保留：</span>专业工具和批量操作区可能需要多个并列动作。不能单凭数量删功能；低频操作收起后仍需容易发现。</p><ul><li>操作名称是否准确预告行为？</li><li>是否存在相同流程的重复入口或无结果的点击？</li><li>主要与次级操作是否都能用键盘访问？</li></ul></details><details class="case-item" id="case-07"><summary>内部状态替代了用户能采取的动作</summary><p>失败提示描述系统怎样处理，却没说用户的内容是否保留。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>无法保存
+内部写入阶段未完成，条目处于待提交队列
+[重试]</pre></section><section><h4>改后 · 同一任务</h4><pre>更改尚未保存
+你输入的内容仍保留在当前页面，请重新尝试保存
+[重新保存]  查看诊断详情</pre></section></div><p>同一保存失败现在表达影响、保留情况与可用动作。技术诊断仍可查看，但不要求普通用户先理解内部处理阶段。</p><p class="case-exception"><span class="case-label">何时保留：</span>开发工具和诊断场景可以展示精确技术信息。内容是否保留、能否重试等文案必须符合真实实现，未知时明确未知。</p><ul><li>目标用户能否理解对象和动作名称？</li><li>失败反馈是否准确说明影响与恢复方式？</li><li>是否把未验证的原因或保留能力写成了事实？</li></ul></details><details class="case-item" id="case-08"><summary>外壳与重复摘要挤走主内容</summary><p>导航、集合标题和摘要反复出现，所选条目被推到下方。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>集合管理
+集合 / 当前集合
+当前集合概览
+当前集合包含：条目甲、条目乙
+条目列表：条目甲、条目乙
+
+所选条目甲
+名称、描述与操作在首屏下方</pre></section><section><h4>改后 · 同一任务</h4><pre>当前集合
+条目甲（已选）
+名称与描述
+[编辑]  更多
+
+其他条目：条目乙
+集合信息按需展开</pre></section></div><p>集合与条目仍可识别和访问。汇总承担汇总作用，选中对象的内容与操作优先展示，不再完整重复子项列表。</p><p class="case-exception"><span class="case-label">何时保留：</span>定位、比较、追踪、恢复和权限相关信息可能需要常驻。版本、统计和来源应按实际用途决定。</p><ul><li>每个常驻区域是否帮助当前理解或操作？</li><li>父级是否重复了完整子内容，宿主导航是否再次出现？</li><li>选中对象与主要动作是否可以直接看到？</li></ul></details><details class="case-item" id="case-09"><summary>动效抢注意力，操作还要等播放</summary><p>同一组内容逐个延迟出现，用户无法立即继续任务。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>筛选结果
+标题先淡入 → 说明随后出现 → 条目依次入场 → 操作最后出现
+条目甲和条目乙持续轻微漂浮
+[打开所选条目] 需要等到入场结束才能使用</pre></section><section><h4>改后 · 同一任务</h4><pre>筛选结果成组出现
+条目甲
+条目乙
+[打开所选条目] 立即可用
+只有选择变化使用简短过渡</pre></section></div><p>相同内容与操作保持完整，动效帮助表达变化，减少与任务无关的等待和持续运动。</p><p class="case-exception"><span class="case-label">何时保留：</span>品牌表达与故事演示可以更有表现力。需要尊重减少动态效果的偏好，关闭动画后内容与状态仍完整。</p><ul><li>主要操作是否被装饰性播放阻塞？</li><li>同时运动的区域是否都有明确用途？</li><li>停用动画后，层级、状态和任务路径是否仍清楚？</li></ul></details><details class="case-item" id="case-10"><summary>目标会跳动，滚轮范围也不稳定</summary><p>标签变化和错误反馈移动操作位置，多层滚动让用户失去控制。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>设置面板与页面分别滚动
+名称 [输入框]
+显示方式 [选择框]
+[保存]
+提交后错误插入，保存按钮向下跳动；切换长标签后控件横移</pre></section><section><h4>改后 · 同一任务</h4><pre>一个主要滚动区域
+名称     [输入框]
+         字段附近显示错误，焦点留在需要修正的位置
+显示方式 [选择框]
+
+[保存] 保持在可预期的操作区域</pre></section></div><p>字段、错误内容与保存功能仍在。稳定标签和反馈的布局关系，让内容变化不再破坏用户对目标与滚动范围的预期。</p><p class="case-exception"><span class="case-label">何时保留：</span>内容可以合理改变高度；长集合和专业画布也可能需要局部滚动。目标是连续与可预期，而非锁死尺寸。</p><ul><li>切换长短标签、错误与展开状态时，是否仍能追踪对象？</li><li>滚轮、触控和键盘是否作用于预期区域？</li><li>重排是否丢失焦点或把主要操作挤到不可达位置？</li></ul></details><details class="case-item" id="case-11"><summary>能力演示只是在换标题与图标</summary><p>宣称能够整理集合，却没有展示选择、操作和结果之间的关系。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>整理集合
+[图标] 选择条目
+切换后：[图标] 自动分类
+切换后：[图标] 查看结果
+每一步都是标题和说明卡片，输入与结果没有连接</pre></section><section><h4>改后 · 同一任务</h4><pre>合成演示
+选择条目甲、条目乙
+→ 执行整理，显示正在归类
+→ 出现分组后的同一批条目
+→ 打开条目甲查看整理结果</pre></section></div><p>演示同一种整理能力，用可观察的操作和结果关系替代孤立的功能声明，让用户理解任务如何推进。</p><p class="case-exception"><span class="case-label">何时保留：</span>静态说明、图片轮播和低性能降级也可以适用。动态不是目标，模拟内容与实际能力的边界必须清楚。</p><ul><li>看完后能否复述输入怎样变成结果？</li><li>演示是否只换文案，还是展示了有意义的关系？</li><li>是否把模拟数据或界面误示为真实产物？</li></ul></details><details class="case-item" id="case-12"><summary>等待没有进展，结论也无法核对</summary><p>用户只看到长期加载和最终标记，需要自己重新寻找依据。</p><div class="case-pair"><section><h4>坏例 · 合成示意</h4><pre>整理集合
+[持续加载符号]
+完成后：条目甲 · 已整理
+[查看参考内容] → 从全部参考内容的开头浏览</pre></section><section><h4>改后 · 同一任务</h4><pre>整理集合
+当前活动：正在比较条目内容
+已完成：读取条目
+
+结果：条目甲 · 已整理
+相关依据摘要
+[打开对应片段]  [修正结果]</pre></section></div><p>同一异步任务展示真实可得的活动，完成后把结果连接到相关上下文。用户可以理解等待，也能从结果直接继续核对与修正。</p><p class="case-exception"><span class="case-label">何时保留：</span>无法获知完成比例时只表达实际阶段，不编造进度。定位、取消、重试和恢复只在真实可用时提供；预览受限时说明替代查看方式。</p><ul><li>等待时能否判断任务仍在进行或已失败？</li><li>需要核对的结果能否直接找到相关依据？</li><li>界面承诺的定位、修正和恢复是否实际可用？</li></ul></details></section>
+<footer class="footer">边框、卡片、提示、渐变和动效都可以有用。检查它们怎样帮助用户理解和行动，并保留必要的表现力。</footer></main></div><script>
+(()=>{
+const search=document.querySelector('#case-search'),items=[...document.querySelectorAll('.case-item')],count=document.querySelector('#case-count'),toggle=document.querySelector('#toggle-cases');
+const updateToggle=()=>{const visible=items.filter(x=>!x.hidden);const all=visible.length>0&&visible.every(x=>x.open);toggle.textContent=all?'收起可见条目':'展开可见条目';toggle.disabled=!visible.length};
+const filter=()=>{const q=search.value.trim().toLocaleLowerCase();items.forEach(x=>x.hidden=!!q&&!x.textContent.toLocaleLowerCase().includes(q));const n=items.filter(x=>!x.hidden).length;count.textContent=`显示 ${n} / ${items.length} 个概念坏例`;document.querySelector('#no-results').hidden=n>0;updateToggle()};
+search.addEventListener('input',filter);document.querySelector('#reset-cases').addEventListener('click',()=>{search.value='';filter();search.focus()});toggle.addEventListener('click',()=>{const visible=items.filter(x=>!x.hidden),open=!visible.every(x=>x.open);visible.forEach(x=>x.open=open);updateToggle()});items.forEach(x=>x.addEventListener('toggle',updateToggle));
+const reveal=()=>{const id=location.hash.slice(1),target=items.find(x=>x.id===id);if(!target)return;search.value='';filter();target.open=true;setTimeout(()=>target.scrollIntoView({block:'start'}),0)};window.addEventListener('hashchange',reveal);filter();reveal();
+})();
+</script></body></html>

@@ -1,4 +1,4 @@
-import { WorkbenchInspectorCollapse } from "@codexly/ui/core/workbench-inspector-rail";
+import { WorkbenchInspectorToggle } from "@codexly/ui/core/workbench-inspector-toggle";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import { useContext, useId } from "react";
 import { SplitPaneContext } from "@codexly/ui/core/split-workspace";
@@ -43,11 +43,13 @@ export function WorkbenchShellHeader({
     projectPathOpenLockRef,
     projectPathOpenMutation,
     closeInspector,
+    setInspectorOpen,
     setSidebarOpen,
     setTaskRenameOpen,
     sidebarOpen: ownSidebarOpen,
     t,
     title,
+    workbenchShellRef,
   } = context;
   const sidebarOpen = pane?.sidebarOpen ?? ownSidebarOpen;
   const utilityView = board || scheduled;
@@ -132,7 +134,7 @@ export function WorkbenchShellHeader({
                 : undefined
             }
             apps={projectOpenCapabilitiesQuery.data?.apps ?? []}
-            className="flex"
+            className="hidden workbench:flex"
             {...(globalSettings === undefined
               ? {}
               : {
@@ -151,12 +153,16 @@ export function WorkbenchShellHeader({
                 .catch(() => undefined);
             }}
           />
-          {inspectorOpen ? (
-            <WorkbenchInspectorCollapse
-              label={t("shell.collapseInspector")}
-              onClose={closeInspector}
-            />
-          ) : null}
+          <WorkbenchInspectorToggle
+            className={inspectorOpen ? undefined : "workbench:hidden"}
+            label={t(inspectorOpen ? "shell.collapseInspector" : "shell.expandInspector")}
+            open={inspectorOpen}
+            onClose={closeInspector}
+            onOpen={() => {
+              setInspectorOpen(true);
+            }}
+            shellRef={workbenchShellRef}
+          />
           <SplitPaneControls
             closeLabel={t("split.close")}
             soloLabel={t("split.solo")}

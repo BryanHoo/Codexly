@@ -16,16 +16,19 @@ test("keeps the compact mobile workbench inside the dynamic viewport @cross-brow
 
   const composer = page.getByRole("region", { name: "消息编辑器" });
   const messageContent = page.locator("[data-conversation-content]").first();
-  const rail = page.locator(".workbench-inspector-rail");
+  const header = page.locator(".workbench-pane-header");
+  const expand = header.getByRole("button", { name: "展开上下文面板" });
+  await expect(expand).toBeVisible();
+  await expect(page.getByRole("group", { name: "运行环境" })).toBeHidden();
+  await expect(header.getByRole("button", { name: "选择打开方式" })).toBeHidden();
   await expect(messageContent).toBeVisible();
-  const messageRight = await messageContent.evaluate((element) => {
-    // 窄屏用消息内边距避开悬浮入口，滚动容器宽度仍由中栏决定。
-    return (
-      element.getBoundingClientRect().right -
-      Number.parseFloat(getComputedStyle(element).paddingRight)
-    );
-  });
-  expect(messageRight).toBeLessThan((await rail.boundingBox())?.x ?? 0);
+  // 正文应使用对称内边距，让对话和通栏输入框对齐。
+  expect(
+    await messageContent.evaluate((element) => {
+      const { paddingLeft, paddingRight } = getComputedStyle(element);
+      return paddingLeft === paddingRight;
+    }),
+  ).toBe(true);
   // InputGroup 同时承载正文和工具栏；只测量需要保持单行的操作工具栏。
   const composerFooter = composer.locator(".composer-toolbar");
   const modelSelector = page.getByRole("button", { name: /^选择模型：/u });
@@ -110,14 +113,19 @@ test("keeps the compact mobile workbench inside the dynamic viewport @cross-brow
   ).toHaveCount(2);
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "展开上下文面板" }).click();
-  const inspectorClose = page
-    .getByRole("complementary", { name: "运行环境" })
-    .getByRole("button", { name: "关闭上下文面板" });
-  await expect(inspectorClose).toBeVisible();
+  await expand.click();
+  const inspector = page.getByRole("complementary", { name: "运行环境" });
+  await expect(inspector).toBeVisible();
+  for (const label of ["项目", "上下文", "变更", "历史"]) {
+    const tab = inspector.getByRole("tab", { name: label, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+  const inspectorClose = inspector.getByRole("button", { name: "关闭上下文面板" });
   expect((await inspectorClose.boundingBox())?.height).toBeGreaterThanOrEqual(24);
   await inspectorClose.click();
-  await expect(page.getByRole("complementary", { name: "运行环境" })).not.toBeVisible();
+  await expect(inspector).not.toBeVisible();
+  await expect(expand).toBeFocused();
 
   expect(
     await page.evaluate(() => ({

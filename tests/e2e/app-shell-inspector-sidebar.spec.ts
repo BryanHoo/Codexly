@@ -9,59 +9,25 @@ import {
 
 test.describe.configure({ mode: "serial" });
 
-test("places collapsed inspector shortcuts along the right edge and saves the default @cross-browser", async ({
+test("opens the wide Web inspector from its vertical shortcuts and saves the default @cross-browser", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/p/codexly/t/task-1");
   const inspector = page.getByRole("complementary", { name: "运行环境" });
+  const header = page.locator(".workbench-pane-header");
   const rail = page.getByRole("group", { name: "运行环境" });
   const expand = rail.getByRole("button", { name: "展开上下文面板" });
-  const project = rail.getByRole("button", { name: "项目", exact: true });
-  const changes = rail.getByRole("button", { name: "变更", exact: true });
 
   await expect(inspector).toHaveCount(0);
   await expect(rail.getByRole("button")).toHaveCount(5);
-  await expect(rail).toHaveCSS("position", "absolute");
-  await expect(rail).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await expect(rail).toHaveCSS("border-right-width", "0px");
-  await expect(expand.locator(".lucide-panel-right")).toBeVisible();
-  await expect(project.locator(".lucide-folder")).toBeVisible();
-  await expect(changes.locator(".lucide-git-branch")).toBeVisible();
-  // 同一帧读取所有位置，验收按钮等距、图标同大和中栏占满可用宽度。
-  const buttons = await rail.getByRole("button").evaluateAll((elements) =>
-    elements.map((button) => {
-      const { x, y, width, height } = button.getBoundingClientRect();
-      const icon = button.querySelector("svg")?.getBoundingClientRect();
-      return { x, y, width, height, iconWidth: icon?.width, iconHeight: icon?.height };
-    }),
-  );
-  const [first, second] = buttons;
-  if (!first || !second) throw new Error("右栏快捷按钮缺少布局边界");
-  const header = page.locator(".workbench-pane-header");
-  const headerBox = await header.boundingBox();
-  if (!headerBox) throw new Error("标题栏缺少布局边界");
-  expect(first.x).toBeGreaterThan(1380);
-  expect(headerBox.x + headerBox.width).toBeCloseTo(1440, 0);
-  expect(first.y + first.height / 2).toBeCloseTo(headerBox.y + headerBox.height / 2, 0);
-  const step = second.y - first.y;
-  expect(step).toBeGreaterThan(first.height);
-  for (const [index, button] of buttons.entries()) {
-    expect(button.x).toBe(first.x);
-    expect(button.y).toBeCloseTo(first.y + index * step, 0);
-    expect([button.width, button.height, button.iconWidth, button.iconHeight]).toEqual([
-      first.width,
-      first.height,
-      first.iconWidth,
-      first.iconHeight,
-    ]);
-  }
+  await expect(header.getByRole("button", { name: "展开上下文面板" })).toBeHidden();
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
 
-  await changes.press("Enter");
+  await rail.getByRole("button", { name: "变更", exact: true }).press("Enter");
   const changesTab = inspector.getByRole("tab", { name: "变更", exact: true });
-  await expect(changesTab).toHaveAttribute("aria-selected", "true");
   await expect(changesTab).toBeFocused();
-  await page.getByRole("button", { name: "收起上下文面板" }).click();
+  await header.getByRole("button", { name: "收起上下文面板" }).click();
   await expect(expand).toBeFocused();
   await expand.click();
   await expect(changesTab).toHaveAttribute("aria-selected", "true");

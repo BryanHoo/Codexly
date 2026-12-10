@@ -452,8 +452,9 @@ test("opens context without requesting the retired runtime endpoints", async ({ 
     }
   });
   await page.goto("/p/codexly/t/task-1");
-  await page.getByRole("button", { name: "上下文", exact: true }).click();
+  await page.getByRole("button", { name: "展开上下文面板" }).click();
   const inspector = page.getByRole("complementary", { name: "运行环境" });
+  await inspector.getByRole("tab", { name: "上下文", exact: true }).click();
   await expect(inspector.getByRole("tab", { name: "上下文" })).toHaveAttribute(
     "aria-selected",
     "true",

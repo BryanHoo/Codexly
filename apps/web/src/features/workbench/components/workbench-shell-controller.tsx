@@ -1,3 +1,4 @@
+import { focusWorkbenchInspectorToggle } from "@codexly/ui/core/workbench-inspector-toggle";
 import { useCurrentView } from "@codexly/ui/core/use-current-view";
 import { upsertSidebarTaskCatalog } from "@codexly/ui/core/sidebar-task-catalog-cache";
 import { useNavigateSplitTask, useOpenSplitDraft } from "@codexly/ui/core/split-workspace";
@@ -335,10 +336,7 @@ export function useWorkbenchShellController(
   const closeInspector = () => {
     setInspectorOpen(false);
     requestAnimationFrame(() => {
-      workbenchShellRef.current
-        ?.closest('.workbench-shell[data-embedded="false"]')
-        ?.querySelector<HTMLButtonElement>("[data-workbench-inspector-expand]")
-        ?.focus({ preventScroll: true });
+      focusWorkbenchInspectorToggle(workbenchShellRef.current);
     });
   };
 

@@ -155,22 +155,15 @@
   inset-inline-end: calc(var(--ui-space-unit) * 2);
   /* icon-sm 高度为七个间距单位，让第一个按钮垂直居中对齐标题栏。 */
   inset-block-start: calc(
-    (var(--ui-layout-workbench-header-height) - var(--ui-space-unit) * 7) / 2
+    (var(--ui-layout-workbench-header-height) - var(--ui-space-unit) * 7) / 2 - 4px
   );
   display: flex;
   flex-direction: column;
   gap: var(--ui-space-unit);
-}
-
-.workbench-inspector-rail button {
-  transition:
-    background-color var(--ui-motion-fast) var(--ui-ease-standard),
-    color var(--ui-motion-fast) var(--ui-ease-standard),
-    transform var(--ui-motion-fast) var(--ui-ease-standard);
-}
-
-.workbench-inspector-rail button:active {
-  transform: scale(0.94);
+  padding: 3px;
+  border: 1px solid var(--ui-color-separator);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-color-content);
 }
 
 /* 侧栏当前激活任务行呈现克制的左侧圆角指示条，不占额外列宽、切换零位移。 */
@@ -198,22 +191,12 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .workbench-inspector-rail button {
-    transition: none;
-  }
-
-  .workbench-inspector-rail button:active {
-    transform: none;
-  }
-}
-
 /* 标题栏控件、文档工具栏/保存栏与消息正文统一避开右侧悬浮按钮，工作区网格和背景分隔线保持通栏全宽。 */
 .workbench-shell:has(> .workbench-inspector-rail) > main,
 .workbench-shell:has(> .workbench-inspector-rail)
   > .split-workspace
   > .split-workspace-pane[data-right-edge="true"] {
-  --workbench-inspector-clearance: calc(var(--ui-space-unit) * 11);
+  --workbench-inspector-clearance: var(--workbench-inspector-rail-width);
 }
 
 .workbench-pane-header {
@@ -233,11 +216,23 @@
 
 .workbench-shell:has(> .workbench-inspector-rail) {
   --workbench-conversation-padding: calc(var(--ui-space-unit) * 4);
+  --workbench-inspector-rail-width: calc(var(--ui-space-unit) * 13);
 }
 
 @media (min-width: 640px) {
   .workbench-shell:has(> .workbench-inspector-rail) {
     --workbench-conversation-padding: calc(var(--ui-space-unit) * 6);
+  }
+}
+
+@media (max-width: 760px) {
+  .workbench-inspector-rail[data-wide-only] {
+    display: none;
+  }
+
+  /* 窄屏 Web 隐藏竖栏并移除避让距离，正文和输入框共用整列宽度。 */
+  .workbench-shell:has(> .workbench-inspector-rail[data-wide-only]) {
+    --workbench-inspector-rail-width: initial;
   }
 }
 

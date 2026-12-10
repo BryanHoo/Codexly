@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "make-ui-obvious": {
+      "commit": "0373eab130df25c3b6e1e8607724ec173eb1485c",
+      "computedHash": "4c1c01d6c3dfae99414b6544822b472ca2371aae98d2b8718b20e4387146f126",
+      "skillPath": "skills/make-ui-obvious/SKILL.md",
+      "source": "jz0ojiang/ui-notes-skills",
+      "sourceType": "github"
+    },
+    "ui-audit": {
+      "commit": "0373eab130df25c3b6e1e8607724ec173eb1485c",
+      "computedHash": "1e72965d5d7c97fc7570b0cbc901d8e5aeed7fae8b69593cc1b277a59403c7b1",
+      "skillPath": "skills/ui-audit/SKILL.md",
+      "source": "jz0ojiang/ui-notes-skills",
+      "sourceType": "github"
+    },
+    "ui-init": {
+      "commit": "0373eab130df25c3b6e1e8607724ec173eb1485c",
+      "computedHash": "8abdfd7220cac05a1a1670be8fcfa0be79e4663a5f878413adbaa687909f7634",
+      "skillPath": "skills/ui-init/SKILL.md",
+      "source": "jz0ojiang/ui-notes-skills",
+      "sourceType": "github"
+    },
+    "ui-notes": {
+      "commit": "0373eab130df25c3b6e1e8607724ec173eb1485c",
+      "computedHash": "f05f70660eba661a43752adf869c98c14250fc85923dd19d4362ff177f953dd2",
+      "skillPath": "skills/ui-notes/SKILL.md",
+      "source": "jz0ojiang/ui-notes-skills",
+      "sourceType": "github"
+    },
+    "ui-review": {
+      "commit": "0373eab130df25c3b6e1e8607724ec173eb1485c",
+      "computedHash": "1e249bb15c10060f71af62206567e7204b4aef844586522bc42a046d2ba577fc",
+      "skillPath": "skills/ui-review/SKILL.md",
+      "source": "jz0ojiang/ui-notes-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

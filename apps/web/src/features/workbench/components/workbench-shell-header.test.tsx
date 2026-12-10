@@ -82,6 +82,6 @@ describe("任务标题栏的新建入口", () => {
     // 聊天与项目任务共用目录快捷入口，不能因临时作用域隐藏。
     expect(markup).toContain('data-slot="button-group"');
     expect(markup).toContain("Finder");
-    expect(markup).not.toContain('aria-label="shell.expandInspector"');
+    expect(markup).toContain('aria-expanded="false" aria-label="shell.expandInspector"');
   });
 });
