@@ -15,6 +15,7 @@ import {
   ProjectOpenDropdownMenuItems as DesktopDropdown,
 } from "../../src/features/workbench/components/project-open-menu.js";
 import "../../src/shared/styles/globals.css";
+import "../../../apps/web/src/shared/styles/globals.css";
 
 const iconDataUrl =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";

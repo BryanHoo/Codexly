@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.63.0] - 2026-12-10
+## [0.63.1] - 2026-12-10
 
 ### 新增
 
@@ -16,6 +16,12 @@
 - Web 和桌面的右侧检查栏提供标签快捷入口，展开按钮可回到上次使用的标签。Web 窄屏可从任务顶栏打开抽屉，点击遮罩即可关闭。
 - 统一输入框、设置控件及分屏工作台的键盘焦点样式。
 - 桌面 ACP 宿主改为按目标平台与架构原生编译，并在多平台验证宿主协议。
+
+## [0.63.0] - 2026-12-10
+
+### 发布说明
+
+- 此版本因桌面浏览器门禁未通过而中止发布，相关更新已合并至 `0.63.1`。
 
 ## [0.62.1] - 2026-12-09
 
@@ -1362,7 +1368,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.63.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.63.1...HEAD
+[0.63.1]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...v0.63.1
 [0.63.0]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...v0.63.0
 [0.62.1]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...v0.62.1
 [0.62.0]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...v0.62.0
