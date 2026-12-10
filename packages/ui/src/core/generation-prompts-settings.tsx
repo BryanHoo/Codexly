@@ -62,6 +62,8 @@ export function GenerationPromptsSettings({
     Partial<Record<PromptField, { source: string; text: string }>>
   >({});
   const maxLength = GENERATION_PROMPT_MAX_LENGTH;
+  // 旧版设置仅显示分组标题，文本框由下方的字段标签独立命名。
+  const FeatureLabel = showSwitches ? "label" : "span";
   return (
     <div
       data-slot="generation-prompts-settings"
@@ -81,12 +83,12 @@ export function GenerationPromptsSettings({
                 <Icon className="size-4" aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <label
-                  htmlFor={showSwitches ? toggle : field}
+                <FeatureLabel
+                  htmlFor={showSwitches ? toggle : undefined}
                   className="block text-body-small font-semibold"
                 >
                   {label}
-                </label>
+                </FeatureLabel>
                 <p id={`${toggle}-description`} className="text-label text-muted-foreground">
                   {description}
                 </p>
