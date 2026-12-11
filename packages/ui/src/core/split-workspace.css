@@ -237,19 +237,6 @@
   gap: var(--ui-space-unit);
 }
 
-/* 侧栏当前激活任务行呈现克制的左侧圆角指示条，不占额外列宽、切换零位移。 */
-[data-sidebar-task-row][data-status="active"]::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 2px;
-  top: 6px;
-  bottom: 6px;
-  width: 2.5px;
-  border-radius: var(--ui-radius-pill);
-  background: var(--ui-color-accent);
-  pointer-events: none;
-}
-
 @media (hover: hover) {
   .workbench-rename-icon {
     opacity: 0;

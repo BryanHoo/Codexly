@@ -26,9 +26,7 @@
   background-color: color-mix(in srgb, var(--ui-color-control) 65%, transparent);
 }
 
-/* 左侧分组导航项：激活态呈现细腻实体卡片与左侧圆角指示条。 */
 .settings-nav-item {
-  position: relative;
   transition:
     background-color var(--ui-motion-fast) var(--ui-ease-out),
     color var(--ui-motion-fast) var(--ui-ease-out),
@@ -39,22 +37,6 @@
   background-color: var(--ui-color-panel);
   color: var(--ui-color-text);
   font-weight: var(--ui-font-weight-medium);
-  box-shadow:
-    inset 0 0 0 1px var(--ui-color-separator),
-    var(--ui-shadow-control);
-}
-
-.settings-nav-item[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 2px;
-  top: 7px;
-  bottom: 7px;
-  width: 2.5px;
-  border-radius: var(--ui-radius-pill);
-  background: var(--ui-color-accent);
-  pointer-events: none;
-  animation: ui-indicator-grow 180ms var(--ui-ease-out) both;
 }
 
 .settings-nav-scroll {
@@ -212,7 +194,6 @@
     transition: none;
   }
 
-  .settings-nav-item[aria-current="page"]::before,
   .settings-agent-row[data-active="true"]::before {
     animation: none;
   }
