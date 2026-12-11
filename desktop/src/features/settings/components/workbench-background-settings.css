@@ -1,6 +1,4 @@
 .wallpaper-settings { min-width: 0; }
-.background-mode-control { display: grid; width: 192px; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 2px; border-radius: 6px; background: var(--ui-color-control); }
-.background-mode-control > button { height: 28px; min-width: 0; padding: 0 8px; }
 .background-details { padding: 0 16px 16px; }
 .background-summary { display: flex; align-items: center; gap: 14px; padding: 12px; margin-bottom: 16px; border-radius: 8px; background: var(--ui-color-control); }
 .background-summary-image { display: grid; place-items: center; flex-shrink: 0; width: 96px; height: 60px; overflow: hidden; border-radius: 5px; background: var(--ui-color-control-hover); color: var(--ui-color-text-subtle); }

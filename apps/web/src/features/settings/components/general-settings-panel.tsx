@@ -140,7 +140,7 @@ export function GeneralSettingsPanel({
             description={t("general.themeDescription")}
           >
             <div
-              className="settings-segmented grid w-40 grid-cols-3 rounded-control p-0.5"
+              className="settings-segmented grid-cols-3"
               role="group"
               aria-label={t("appearance.colorMode")}
             >
@@ -213,7 +213,7 @@ export function GeneralSettingsPanel({
             description={t("general.followUpDescription")}
           >
             <div
-              className="settings-segmented grid w-40 grid-cols-2 rounded-control p-0.5"
+              className="settings-segmented grid-cols-2"
               role="group"
               aria-label={t("fields.followUpMessages")}
             >

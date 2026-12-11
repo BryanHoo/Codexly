@@ -1,19 +1,6 @@
 .wallpaper-settings {
   min-width: 0;
 }
-.background-mode-control {
-  display: grid;
-  width: 192px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--ui-color-control);
-}
-.background-mode-control > button {
-  height: 28px;
-  min-width: 0;
-  padding: 0 8px;
-}
 .background-details {
   padding: 0 16px 16px;
 }

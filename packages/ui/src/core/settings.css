@@ -70,23 +70,26 @@
   border: 1px solid var(--ui-color-separator);
   background-color: var(--ui-color-panel);
   box-shadow: var(--ui-shadow-control);
-  transition:
-    border-color var(--ui-motion-fast) var(--ui-ease-out),
-    box-shadow var(--ui-motion-fast) var(--ui-ease-out);
+  transition: border-color var(--ui-motion-fast) var(--ui-ease-out);
 }
 
 .settings-search-box:hover {
   border-color: var(--ui-color-separator-strong);
 }
 
-.settings-search-box:focus-within {
+/* 搜索输入由外壳的 1px 边线标识焦点，清除按钮保留自己的键盘焦点反馈。 */
+.settings-search-box:has(input:focus-visible) {
   border-color: var(--ui-color-focus);
-  box-shadow: var(--ui-shadow-focus);
 }
 
 /* 分段控制器：清晰容器描边与实体激活块，浅色纯白和暗色炭灰均一眼可辨。 */
 .settings-segmented {
+  display: grid;
+  inline-size: 12rem;
+  max-inline-size: 100%;
+  padding: 0.125rem;
   border: 1px solid var(--ui-color-separator);
+  border-radius: var(--ui-radius-control);
   background-color: var(--ui-color-control);
 }
 
@@ -101,6 +104,9 @@
   background-color: var(--ui-color-panel);
   color: var(--ui-color-text);
   font-weight: var(--ui-font-weight-medium);
+}
+
+.settings-segmented-item[aria-pressed="true"]:not(:focus-visible) {
   box-shadow:
     inset 0 0 0 1px var(--ui-color-separator),
     var(--ui-shadow-control);

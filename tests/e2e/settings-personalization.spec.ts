@@ -8,6 +8,23 @@ test("设置控件沿卡片右边缘对齐并保持参考页面间距", async ({
   await page.getByRole("button", { name: "设置", exact: true }).click();
   const panel = page.locator("#settings-panel-appearance");
   await expect(panel).toBeVisible();
+  const overlay = page.locator('[data-slot="dialog-overlay"]');
+  for (const [theme, opacity] of [
+    ["light", 0.32],
+    ["dark", 0.52],
+  ] as const) {
+    await page.evaluate((theme) => {
+      document.documentElement.dataset["theme"] = theme;
+    }, theme);
+    const alpha = await overlay.evaluate((element) => {
+      const color = getComputedStyle(element).backgroundColor;
+      return Number(/[,/]\s*([\d.]+)\)$/u.exec(color)?.[1]);
+    });
+    expect.soft(alpha, `${theme} 遮罩不透明度`).toBe(opacity);
+  }
+  await page.evaluate(() => {
+    document.documentElement.dataset["theme"] = "light";
+  });
   // 检查真实渲染边界，避免只验证类名却遗漏控件包装层导致的错位。
   const bounds = await panel.evaluate((element) => {
     const controls = [...element.querySelectorAll('select, [role="group"], [role="switch"]')];
@@ -22,6 +39,16 @@ test("设置控件沿卡片右边缘对齐并保持参考页面间距", async ({
   expect(bounds.width).toBe(780);
   expect(Math.max(...bounds.edges) - Math.min(...bounds.edges)).toBeLessThanOrEqual(1);
   expect(bounds.heights.every((height) => height === 32)).toBe(true);
+  const segmented = await Promise.all(
+    ["颜色模式", "壁纸来源"].map((name) =>
+      panel.getByRole("group", { name, exact: true }).evaluate((element) => ({
+        width: element.getBoundingClientRect().width,
+        border: getComputedStyle(element).borderTop,
+      })),
+    ),
+  );
+  expect(segmented[0]?.border).toMatch(/^1px solid /u);
+  expect(segmented[1]).toEqual(segmented[0]);
   for (const [name, heading, file] of [
     ["宠物", "宠物", "pets"],
     ["ACP", "连接配置", "acp"],

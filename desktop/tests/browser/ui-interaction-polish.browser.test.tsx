@@ -171,7 +171,23 @@ test.each([
     );
 
     const search = screen.getByRole("searchbox", { name: "搜索设置" });
+    await expect.element(search).toBeVisible();
+    const searchBox = (search.element() as HTMLInputElement).parentElement!;
+    // 测量焦点样式的最终值，避免在切换焦点后读到边线过渡的中间帧。
+    searchBox.style.transition = "none";
+    const outline = () => getComputedStyle(searchBox).borderTop;
+    const shadow = () => getComputedStyle(searchBox).boxShadow;
     await userEvent.click(search);
+    expect(shadow()).not.toContain("inset");
+    await userEvent.keyboard("{Tab}");
+    await expect.element(search).not.toHaveFocus();
+    const unfocusedOutline = outline();
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await expect.element(search).toHaveFocus();
+    expect(outline()).not.toBe(unfocusedOutline);
+    expect(outline()).toMatch(/^1px solid /u);
+    expect(shadow()).not.toContain("inset");
+
     await userEvent.type(search, "不存在的设置项");
     await expect.element(screen.getByRole("status")).toBeVisible();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);

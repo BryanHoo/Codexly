@@ -35,10 +35,11 @@ export function WorkbenchBackgroundSettings(props: WorkbenchBackgroundSettingsPr
   const [pickerOpen, setPickerOpen] = useState(false);
   return <div className="wallpaper-settings">
     <SettingsField label={t("background.label")} description={t("wallpaper.description")}>
-      <div className="background-mode-control" role="group" aria-label={t("wallpaper.source")}>
+      <div className="settings-segmented grid-cols-3" role="group" aria-label={t("wallpaper.source")}>
         {backgroundModes.map(({ ariaKey, labelKey, value }) => (
           <Button key={value} aria-label={t(ariaKey)} aria-pressed={preference.mode === value}
-            className={preference.mode === value ? "bg-raised text-foreground shadow-control" : "text-muted-foreground"}
+            className="settings-segmented-item min-w-0 text-body-small"
+            size="sm"
             onClick={() => onPreferenceChange({ ...preference, mode: value })} type="button" variant="ghost">{t(labelKey)}</Button>
         ))}
       </div>

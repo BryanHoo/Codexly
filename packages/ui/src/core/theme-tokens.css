@@ -40,7 +40,7 @@
   --ui-color-danger: var(--ui-color-diff-removed);
   /* 键盘焦点用独立的中性色，在明暗背景上都能辨认。 */
   --ui-color-focus: light-dark(#666666, #b3b3b3);
-  --ui-color-scrim: light-dark(rgb(23 23 23 / 0.16), rgb(0 0 0 / 0.52));
+  --ui-color-scrim: light-dark(rgb(23 23 23 / 0.32), rgb(0 0 0 / 0.52));
   --ui-color-wallpaper-overlay: light-dark(#ffffff, #282c34);
   --ui-color-scrollbar-thumb: light-dark(rgb(60 60 67 / 0.36), rgb(235 235 245 / 0.3));
   --ui-color-scrollbar-thumb-hover: light-dark(rgb(60 60 67 / 0.5), rgb(235 235 245 / 0.42));
