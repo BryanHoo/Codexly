@@ -30,19 +30,19 @@ const antigravity = {
   ...codex,
   engine: "acp-antigravity-acp",
   name: "Google Antigravity",
-  enabled: false,
-  canUpdate: true,
   installedVersion: "1.5.25",
 } as const;
-const catalog = { agents: [codex, antigravity] } satisfies AcpAgentCatalogPage;
+const claude = { ...codex, engine: "claude", name: "Claude", enabled: false } as const;
+const catalog = { agents: [codex, antigravity, claude] } satisfies AcpAgentCatalogPage;
 const checkedCatalog = {
   agents: [
     { ...codex, updateVersion: "1.0.1" },
     { ...antigravity, updateVersion: "1.5.27" },
+    { ...claude, updateVersion: "1.0.1" },
   ],
 } satisfies AcpAgentCatalogPage;
 const updated = {
-  agents: [codex, { ...antigravity, installedVersion: "1.5.27" }],
+  agents: [codex, { ...antigravity, installedVersion: "1.5.27" }, claude],
 } satisfies AcpAgentCatalogPage;
 const capabilities = {
   provider: "codex",
@@ -133,6 +133,7 @@ for (const [platform, Gate, Settings, client, changeLanguage, width] of [
       checked.resolve(checkedCatalog);
       const notice = page.getByRole("dialog", { name: "Google Antigravity 有可用更新" });
       await expect.element(notice.getByText("1.5.25 → 1.5.27")).toBeVisible();
+      await expect.element(page.getByRole("dialog", { name: "Claude 有可用更新" })).not.toBeInTheDocument();
       const codexNotice = page.getByRole("dialog", { name: "Codex 有可用更新" });
       await notice.hover();
       await codexNotice.getByRole("button", { name: "关闭通知", exact: true }).click();

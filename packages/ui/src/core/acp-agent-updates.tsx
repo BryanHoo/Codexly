@@ -16,7 +16,7 @@ export function useAcpAgentUpdates(
   catalog: AcpAgentCatalogPage | undefined,
 ) {
   const versions = catalog?.agents.flatMap((agent) =>
-    agent.installed && agent.canUpdate && agent.installedVersion
+    agent.enabled && agent.installed && agent.canUpdate && agent.installedVersion
       ? [[agent.engine, agent.installedVersion]]
       : [],
   );
@@ -53,7 +53,7 @@ export function AcpStartupUpdates({
   useEffect(() => {
     if (offers !== undefined || !catalog || !client.updateAcpAgent) return;
     const hasCandidates = catalog.agents.some(
-      (agent) => agent.installed && agent.canUpdate && agent.installedVersion,
+      (agent) => agent.enabled && agent.installed && agent.canUpdate && agent.installedVersion,
     );
     if (hasCandidates && updates.isPending) return;
     // 固定首次检查结果，导航、刷新目录和安装操作均不会在本次启动再次发提醒。
@@ -114,6 +114,7 @@ export function canApply(catalog: AcpAgentCatalogPage | undefined, request: AcpA
   return !!catalog?.agents.some(
     (agent) =>
       agent.engine === request.engine &&
+      agent.enabled &&
       agent.installed &&
       agent.canUpdate &&
       agent.installedVersion === request.installedVersion,

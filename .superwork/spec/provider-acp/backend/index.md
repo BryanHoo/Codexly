@@ -6,9 +6,9 @@ Web CLI 通过 [运行时装配入口](../../../../src/cli-acp-runtime.ts) 使�
 
 - [ ] Web 与桌面共用 ACP v1 会话、历史、队列和 Agent 配置逻辑。可选能力以握手结果为准，提交结果未知时保留原提交记录。参见 [ACP 存储与恢复约束](../../core/shared/index.md#acp-生产存储与恢复)。
 - [ ] 改动共享接口时核对 Web CLI 和桌面宿主。改动宿主请求或响应时同步核对 Rust 客户端的参数校验、请求身份和错误语义。
-- [ ] 首次托管安装和卸载后重装在安装时解析稳定版。Codex、Claude 和 OpenCode 读取 ACP 官方目录，CodeFree O 读取 npm `latest`，Antigravity 读取 Google 的平台发布清单。版本查询失败时返回安装错误，用户可重试。回归入口为 `agent-catalog.test.ts`。
+- [ ] 首次托管安装和卸载后重装时，Codex、Claude 和 OpenCode 从 ACP 官方目录解析稳定版，Antigravity 读取 Google 的平台发布清单。版本查询失败时返回安装错误，用户可重试。回归入口为 `agent-catalog.test.ts`。
 - [ ] 托管 npm 安装和更新提供当前下载包的实际字节进度。Web 与桌面在已知总大小时显示真实百分比，仅有已下载字节数时显示下载大小和滑动进度条。下载或安装阶段没有字节数据时显示明确标为估算的百分比，实际数据可用后立即切换。其他阶段显示状态文字。回归入口为 `agent-installer.test.ts` 和 `acp-catalog.browser.test.tsx`。
-- [ ] CodeFree O 手动更新以官方 npm 发布版本为准。本机安装使用原生 CLI 升级并核验原入口的版本，托管安装原子发布新运行时。已打开的任务在下次发送时使用新版本恢复原会话。发送失败的原生提示通过 ACP 会话通知和回合错误转发。回归入口为 `agent-catalog.test.ts`、`provider-lifecycle.test.ts` 和 `codefree-adapter.test.ts`。
+- [ ] CodeFree O 的安装和更新以当前 Codexly 内置适配器验证过的固定版本为准。安装新版 Codexly 后，只有已启用且安装版本较旧的 CodeFree O 才显示升级提醒。本机安装使用原生 CLI 升级并核验原入口的版本，托管安装原子发布新运行时。已打开的任务在下次发送时使用新版本恢复原会话。发送失败的原生提示通过 ACP 会话通知和回合错误转发。回归入口为 `agent-catalog.test.ts`、`provider-lifecycle.test.ts` 和 `codefree-adapter.test.ts`。
 - [ ] CodeFree O 恢复历史时沿用原会话 ID，挂起的首发默认配置在发送时处理。历史请求取消或超时后释放任务锁，允许归档和删除。回归入口为 `provider-lifecycle.test.ts`。
 - [ ] 切换到已有本地历史的 CodeFree O 任务时，首屏摘要先交付已保存的正文和检查点。补齐不完整历史及旧工具详情的原生回放在后台执行，缺少本地正文时继续从原会话恢复。回归入口为 `provider-lifecycle.test.ts`。
 - [ ] CodeFree O 收到原生停止确认后结束事件流，并保存已投影的中断回合。已受理回合持续静默时核对原生会话状态，只有确认空闲才按中断收尾。回归入口为 `codefree-turn-status.test.ts`。

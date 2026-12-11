@@ -12,7 +12,7 @@ export async function withAgentUpdateStatus(
   const agents = await Promise.all(
     page.agents.map(async (agent) => {
       const entry = registry.get(agent.engine);
-      if (!agent.canUpdate || !agent.installedVersion || !entry) return agent;
+      if (!agent.enabled || !agent.canUpdate || !agent.installedVersion || !entry) return agent;
       const update = await findAgentUpdate(
         entry,
         agent.installedVersion,

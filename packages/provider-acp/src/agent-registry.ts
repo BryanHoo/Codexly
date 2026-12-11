@@ -4,7 +4,7 @@ import {
   type AgentEngine,
 } from "@codexly/protocol";
 import { basename } from "node:path";
-import { AcpAgentInstallError, NPM_REGISTRIES } from "@codexly/core";
+import { AcpAgentInstallError } from "@codexly/core";
 import { fetchDirect } from "@codexly/core/direct-fetch";
 import { agentBinaryTarget, type RegistryAgent } from "./agent-installer.js";
 import {
@@ -14,15 +14,15 @@ import {
 } from "./agent-registry-update.js";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 
-// 内置条目提供目录和分发信息，安装与更新查询发布方的 npm latest 标签。
-const codefreePackage = "@srdcloud/codefree-o";
+// CodeFree O 的服务接口由内置 ACP 适配器调用。验证兼容性后随 Codexly 发布一起调整版本。
+const codefreeVersion = "1.11.2";
 export const codefreeAgent: RegistryAgent & { description: string } = {
   id: "codefree-o",
   name: "CodeFree O",
-  version: "1.11.2",
+  version: codefreeVersion,
   description: "CodeFree O coding agent",
   distribution: {
-    npx: { package: `${codefreePackage}@1.11.2`, args: ["serve"] },
+    npx: { package: `@srdcloud/codefree-o@${codefreeVersion}`, args: ["serve"] },
   },
 };
 
@@ -123,7 +123,7 @@ export async function resolveAgentRelease(
   entry: RegistryAgent,
   signal: AbortSignal,
 ): Promise<RegistryAgent> {
-  // 首次安装和卸载后重装共用更新源，每次解析本次安装的具体版本。
+  // 首次安装和卸载后重装共用各 Agent 的版本选择规则。
   const release = await findAgentUpdate(entry, undefined, signal);
   if (!release) throw new AcpAgentInstallError("未找到可安装的 Agent 版本");
   return release;
@@ -136,19 +136,12 @@ export async function findAgentUpdate(
   readRegistry = () => readAcpUpdateRegistry(signal),
 ): Promise<RegistryAgent | undefined> {
   if (entry === codefreeAgent) {
-    try {
-      // 官方源优先，避免同步较慢的镜像把强制升级误判为已是最新版。
-      const version = await codefreeLatestVersion(signal);
-      if (installedVersion && version.localeCompare(installedVersion, "en", { numeric: true }) <= 0)
-        return;
-      return {
-        ...entry,
-        version,
-        distribution: { npx: { package: `${codefreePackage}@${version}`, args: ["serve"] } },
-      };
-    } catch (error) {
-      throw AcpAgentInstallError.from(error, "检查 CodeFree O 更新失败");
-    }
+    if (
+      !installedVersion ||
+      entry.version.localeCompare(installedVersion, "en", { numeric: true }) > 0
+    )
+      return entry;
+    return;
   }
   if (entry.id !== "antigravity-acp")
     return findRegistryUpdate(entry, installedVersion, await readRegistry());
@@ -209,31 +202,4 @@ async function fetchAntigravityRelease(
       binary: { [target]: { ...binary, archive: archive.href, sha512: manifest.sha512 } },
     },
   };
-}
-
-async function codefreeLatestVersion(signal: AbortSignal): Promise<string> {
-  const [official, mirror] = NPM_REGISTRIES;
-  const read = async (registry: string) => {
-    const response = await fetchDirect(
-      `${registry}/${codefreePackage.replace("/", "%2f")}/latest`,
-      {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
-        redirect: "error",
-      },
-    );
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new AcpAgentInstallError(
-        `读取 CodeFree O 发布版本失败（HTTP ${String(response.status)}）`,
-      );
-    }
-    const data: unknown = await response.json();
-    if (data && typeof data === "object" && "version" in data && isStableAgentVersion(data.version))
-      return data.version;
-    throw new AcpAgentInstallError("CodeFree O 发布版本无效");
-  };
-  return read(official).catch(() => {
-    signal.throwIfAborted();
-    return read(mirror);
-  });
 }

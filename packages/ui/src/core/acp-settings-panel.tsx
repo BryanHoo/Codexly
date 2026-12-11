@@ -93,10 +93,10 @@ export function AcpSettingsPanel({
   });
   const engine = agents.some((agent) => agent.engine === selection) ? selection : agents[0]?.engine;
   const selected = catalog.data?.agents.find((agent) => agent.engine === engine && agent.installed);
-  // 独立查询版本元数据，目录和设置表单先交付。安装版本变化后自然丢弃旧的提醒结果。
+  // 目录和设置表单先交付。只为仍启用且安装版本相符的 Agent 展示提醒。
   const updates = useAcpAgentUpdates(client, managed ? catalog.data : undefined);
   const updateVersion =
-    selected?.canUpdate && selected.installedVersion && client.updateAcpAgent
+    selected?.enabled && selected.canUpdate && selected.installedVersion && client.updateAcpAgent
       ? updates.data?.agents.find(
           (agent) =>
             agent.engine === selected.engine &&

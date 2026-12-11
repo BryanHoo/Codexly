@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { AcpAgentCatalog } from "./agent-catalog.js";
 import { agentBinaryTarget, type RegistryAgent } from "./agent-installer.js";
 import { NativeAgentCli } from "./agent-native-cli.js";
+import { codefreeAgent } from "./agent-registry.js";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 const directories: string[] = [];
 beforeEach(() => {
@@ -20,8 +21,6 @@ beforeEach(() => {
           }),
         );
       }
-      if (url.includes("registry.npmjs.org"))
-        return Promise.resolve(Response.json({ version: "1.11.2" }));
       return Promise.resolve(Response.json(snapshot));
     }),
   );
@@ -41,6 +40,7 @@ async function fixture(found: string[] = [], readyForAutoEnable?: () => Promise<
   );
   const catalog = new AcpAgentCatalog(path, {
     find: (name) => Promise.resolve(found.includes(name) ? `/bin/${name}` : undefined),
+    connected: () => Promise.resolve(true),
     install,
     ...(readyForAutoEnable ? { readyForAutoEnable } : {}),
   });
@@ -195,16 +195,24 @@ const antigravityRelease = {
   url: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.25-fixture/cli.tar.gz",
   sha512: "a".repeat(128),
 };
-test("更新提醒批量检查已安装 Agent，复用官方目录且跳过同版", async () => {
+test("更新提醒只检查已启用 Agent，复用官方目录且跳过同版", async () => {
   const { catalog, install } = await fixture();
   await catalog.install("codex");
   await catalog.install("claude");
   await catalog.install("acp-codefree-o");
   await catalog.install("acp-antigravity-acp");
   await catalog.install("acp-opencode");
+  for (const engine of ["codex", "claude", "acp-codefree-o"] as const) {
+    await catalog.configure({
+      ...(await catalog.command(engine, true)),
+      engine,
+      name: engine,
+      enabled: true,
+    });
+  }
   const fetch = vi.fn((url: string) => {
     if (url.includes("registry.npmjs.org"))
-      return Promise.resolve(Response.json({ version: "1.12.0" }));
+      return Promise.resolve(Response.json({ version: "99.0.0" }));
     if (url.includes("/manifests/")) return Promise.resolve(Response.json(antigravityRelease));
     return Promise.resolve(
       Response.json({
@@ -225,20 +233,14 @@ test("更新提醒批量检查已安装 Agent，复用官方目录且跳过同�
   await catalog.list(false);
   expect(fetch).not.toHaveBeenCalled();
   const page = await catalog.list(false, true);
-  expect(page.agents).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ engine: "codex", updateVersion: "99.0.0" }),
-      expect.objectContaining({ engine: "acp-codefree-o", updateVersion: "1.12.0" }),
-      expect.objectContaining({ engine: "acp-antigravity-acp", updateVersion: "1.5.25" }),
-    ]),
+  expect(page.agents.filter((agent) => agent.updateVersion)).toMatchObject([
+    { engine: "codex", updateVersion: "99.0.0" },
+  ]);
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledWith(
+    expect.stringContaining("agentclientprotocol.com"),
+    expect.anything(),
   );
-  expect(page.agents.find((agent) => agent.engine === "claude")).not.toHaveProperty(
-    "updateVersion",
-  );
-  expect(page.agents.find((agent) => agent.engine === "acp-opencode")).not.toHaveProperty(
-    "updateVersion",
-  );
-  expect(fetch).toHaveBeenCalledTimes(3);
   expect(install).toHaveBeenCalledTimes(5);
 });
 test("本机 Antigravity 显示实际版本，查询官方清单后调用原生更新", async () => {
@@ -382,64 +384,76 @@ test("旧 CodeFree O 安装记录自动使用新适配器", async () => {
     args: ["serve"],
   });
 });
-test("本机 CodeFree O 检测并调用原生升级，重新读取实际版本", async () => {
+test("已启用的本机 CodeFree O 只提醒升级到当前应用内置版本", async () => {
   const { catalog, path, install } = await fixture();
-  const engine = "acp-codefree-o";
   const command = join(path, "codefree-o.exe");
-  let version = "1.11.2";
+  let version = "1.0.0";
   vi.spyOn(NativeAgentCli.prototype, "version").mockImplementation(() => Promise.resolve(version));
   const upgrade = vi.spyOn(NativeAgentCli.prototype, "upgrade").mockImplementation((_, target) => {
     version = target;
     return Promise.resolve();
   });
-  await catalog.configure({ engine, name: "CodeFree O", command, args: ["serve"], enabled: false });
-  const fetch = vi.fn(() => Promise.resolve(Response.json({ version: "1.12.0" })));
+  const registration = {
+    engine: "acp-codefree-o" as const,
+    name: "CodeFree O",
+    command,
+    args: ["serve"],
+  };
+  const { engine } = registration;
+  await catalog.configure({ ...registration, enabled: false });
+  await catalog.configure({ ...registration, enabled: true });
+  const fetch = vi.fn(() => Promise.resolve(Response.json({ version: "99.0.0" })));
   vi.stubGlobal("fetch", fetch);
-  const row = async () =>
-    (await catalog.list(false)).agents.find((agent) => agent.engine === engine);
-  expect(await row()).toMatchObject({ canUpdate: true, installedVersion: "1.11.2" });
-  expect(fetch).not.toHaveBeenCalled();
+  const row = async (checkUpdates = false) =>
+    (await catalog.list(false, checkUpdates)).agents.find((agent) => agent.engine === engine);
+  expect(await row(true)).toMatchObject({
+    canUpdate: true,
+    installedVersion: "1.0.0",
+    updateVersion: codefreeAgent.version,
+  });
   await catalog.update(engine);
-  expect(await row()).toMatchObject({ command, canUpdate: true, installedVersion: "1.12.0" });
-  expect(upgrade).toHaveBeenCalledWith(expect.objectContaining({ command }), "1.12.0", [
-    "upgrade",
-    "1.12.0",
-  ]);
+  expect(await row()).toMatchObject({
+    command,
+    canUpdate: true,
+    installedVersion: codefreeAgent.version,
+  });
+  expect(await row(true)).not.toHaveProperty("updateVersion");
+  expect(upgrade).toHaveBeenCalledWith(
+    expect.objectContaining({ command }),
+    codefreeAgent.version,
+    ["upgrade", codefreeAgent.version],
+  );
+  version = "99.0.0";
+  expect(await row(true)).not.toHaveProperty("updateVersion");
   await catalog.update(engine);
   expect(upgrade).toHaveBeenCalledOnce();
+  expect(fetch).not.toHaveBeenCalled();
   expect(install).not.toHaveBeenCalled();
 });
-test("CodeFree O 安装和更新都查询官方 npm 发布版本", async () => {
-  const { catalog, install } = await fixture();
+test("托管 CodeFree O 安装和更新使用内置的兼容版本", async () => {
+  const { catalog, install, path } = await fixture();
   const engine = "acp-codefree-o";
   expect((await catalog.list()).agents.find((agent) => agent.engine === engine)).toMatchObject({
     installed: false,
   });
   expect(install).not.toHaveBeenCalled();
-  const fetch = vi.fn(() => Promise.resolve(Response.json({ version: "1.12.0" })));
+  const fetch = vi.fn(() => Promise.resolve(Response.json({ version: "99.0.0" })));
   vi.stubGlobal("fetch", fetch);
   await catalog.install(engine);
   expect(install).toHaveBeenCalledWith(
-    expect.objectContaining({
-      distribution: { npx: { package: "@srdcloud/codefree-o@1.12.0", args: ["serve"] } },
-    }),
-    expect.any(String),
-    expect.any(AbortSignal),
-    expect.any(Function),
-  );
-  fetch.mockImplementation(() => Promise.resolve(Response.json({ version: "1.13.0" })));
-  await catalog.update(engine);
-  expect(install).toHaveBeenCalledTimes(2);
-  expect(install).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      distribution: { npx: { package: "@srdcloud/codefree-o@1.13.0", args: ["serve"] } },
-    }),
+    codefreeAgent,
     expect.any(String),
     expect.any(AbortSignal),
     expect.any(Function),
   );
   await catalog.update(engine);
+  expect(install).toHaveBeenCalledOnce();
+  await setInstalledVersion(path, engine, "1.0.0");
+  await catalog.update(engine);
   expect(install).toHaveBeenCalledTimes(2);
+  expect(install.mock.lastCall?.[0]).toEqual(codefreeAgent);
+  expect(await catalog.runtimeVersion(engine)).toBe(codefreeAgent.version);
+  expect(fetch).not.toHaveBeenCalled();
 });
 test.each([
   ["codex", "CODEX_PATH"],
@@ -666,7 +680,7 @@ test.each(["current", "newer"])("已安装版本为 %s 时只检查官方目录"
   const { catalog, install, path } = await fixture();
   await catalog.install("codex");
   const fetch = serveCodexVersion();
-  if (version === "newer") await setInstalledCodexVersion(path, "9999.0.0");
+  if (version === "newer") await setInstalledVersion(path, "codex", "9999.0.0");
   const installed = (await catalog.list(false)).agents.find((agent) => agent.engine === "codex");
 
   // 模拟旧页面或另一宿主仍提交更新请求，验证服务端独立阻止重复下载和降级。
@@ -683,8 +697,8 @@ test.each(["current", "newer"])("已安装版本为 %s 时只检查官方目录"
   );
 });
 
-async function setInstalledCodexVersion(path: string, version: string) {
-  const file = join(path, "codex.json");
+async function setInstalledVersion(path: string, engine: string, version: string) {
+  const file = join(path, `${engine}.json`);
   const record = JSON.parse(await readFile(file, "utf8")) as { managed: { version: string } };
   record.managed.version = version;
   await writeFile(file, JSON.stringify(record));
