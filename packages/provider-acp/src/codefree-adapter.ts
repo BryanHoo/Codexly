@@ -214,8 +214,12 @@ export async function startCodefreeAdapter(
       !option ||
       typeof params.value !== "string" ||
       !option.options.some((o) => o.value === params.value)
-    )
-      throw new Error("CodeFree O 配置选项无效");
+    ) {
+      // 模型下架后，旧的选项值可能仍在客户端缓存。返回参数错误，保留会话当前配置。
+      const message =
+        params.configId === "model" ? "CodeFree O 模型不可用" : "CodeFree O 配置选项无效";
+      throw acp.RequestError.invalidParams(undefined, message);
+    }
     if (option.currentValue === params.value) return { configOptions };
     const value = params.value;
     if (option.id === codefreeApprovalId) {

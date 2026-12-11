@@ -387,7 +387,7 @@ test("旧 CodeFree O 安装记录自动使用新适配器", async () => {
 test("已启用的本机 CodeFree O 只提醒升级到当前应用内置版本", async () => {
   const { catalog, path, install } = await fixture();
   const command = join(path, "codefree-o.exe");
-  let version = "1.0.0";
+  let version = "1.11.2";
   vi.spyOn(NativeAgentCli.prototype, "version").mockImplementation(() => Promise.resolve(version));
   const upgrade = vi.spyOn(NativeAgentCli.prototype, "upgrade").mockImplementation((_, target) => {
     version = target;
@@ -408,8 +408,8 @@ test("已启用的本机 CodeFree O 只提醒升级到当前应用内置版本",
     (await catalog.list(false, checkUpdates)).agents.find((agent) => agent.engine === engine);
   expect(await row(true)).toMatchObject({
     canUpdate: true,
-    installedVersion: "1.0.0",
-    updateVersion: codefreeAgent.version,
+    installedVersion: "1.11.2",
+    updateVersion: "1.12.0",
   });
   await catalog.update(engine);
   expect(await row()).toMatchObject({
@@ -441,7 +441,10 @@ test("托管 CodeFree O 安装和更新使用内置的兼容版本", async () =>
   vi.stubGlobal("fetch", fetch);
   await catalog.install(engine);
   expect(install).toHaveBeenCalledWith(
-    codefreeAgent,
+    expect.objectContaining({
+      version: "1.12.0",
+      distribution: { npx: { package: "@srdcloud/codefree-o@1.12.0", args: ["serve"] } },
+    }),
     expect.any(String),
     expect.any(AbortSignal),
     expect.any(Function),

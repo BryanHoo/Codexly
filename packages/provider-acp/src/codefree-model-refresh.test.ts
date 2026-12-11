@@ -83,6 +83,12 @@ it("项目连接保留旧会话，新任务可选用更新后的原生模型并�
     const existing = await connection.newSession({ cwd, mcpServers: [] });
     const draft = await connection.newSession({ cwd, mcpServers: [] });
     const retry = await connection.newSession({ cwd, mcpServers: [] });
+    await expect(
+      connection.setConfigOption(existing.sessionId, "model", "codefree/removed"),
+    ).rejects.toMatchObject({ code: -32602, message: "Invalid params: CodeFree O 模型不可用" });
+    expect(connection.readSessionState(existing.sessionId).configOptions).toContainEqual(
+      expect.objectContaining({ id: "model", currentValue: "codefree/old" }),
+    );
     await applyAcpConfig(connection, draft.sessionId, draft.configOptions, {
       model: "codefree/new",
     });

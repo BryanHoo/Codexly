@@ -15,7 +15,7 @@ import {
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 
 // CodeFree O 的服务接口由内置 ACP 适配器调用。验证兼容性后随 Codexly 发布一起调整版本。
-const codefreeVersion = "1.11.2";
+const codefreeVersion = "1.12.0";
 export const codefreeAgent: RegistryAgent & { description: string } = {
   id: "codefree-o",
   name: "CodeFree O",

@@ -140,9 +140,9 @@ it.skipIf(process.env["CODEXLY_CODEFREE_LIVE"] !== "1")(
       const { sessionId, configOptions } = await connection.newSession({ cwd, mcpServers: [] });
       const ready = elapsed();
       const model = configOptions.find((o) => o.id === "model");
-      expect(model?.type).toBe("select");
-      const selected =
-        process.env["CODEXLY_CODEFREE_TEST_MODEL"] ?? "codefree/DeepSeek-V4.1-Flash-1017";
+      if (model?.type !== "select") throw new Error("CodeFree O 未公布模型选项");
+      // 模型目录由当前账号实时下发，默认按原生目录选择，允许指定仍在线的模型复测。
+      const selected = process.env["CODEXLY_CODEFREE_TEST_MODEL"] ?? model.currentValue;
       const changed = await connection.setConfigOption(sessionId, "model", selected);
       expect(changed.configOptions.find((o) => o.id === "model")?.currentValue).toBe(selected);
       expect(configOptions.map((o) => o.id)).toContain("model");
