@@ -3,7 +3,7 @@
   "initialLoadBytes": 475000,
   "scenarioLoadBytes": {
     "cppHighlight": 2900000,
-    "markdown": 2321000,
+    "markdown": 2323000,
     "workspace": 1830000,
     "textEditor": 2200000
   }

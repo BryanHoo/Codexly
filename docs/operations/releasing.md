@@ -12,6 +12,8 @@
 
 Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux.conf.json` 和 `desktop/src-tauri/tauri.macos.conf.json`。Windows 便携 ZIP 使用 `--no-bundle --no-sign` 构建后打包主程序、`acp-host.exe` 与完整 `runtime/` 目录，不参与自动更新；NSIS、Ubuntu 与 macOS 构建生成 Tauri updater 签名产物与 `latest.json`（不再发布 Legacy 清单）。
 
+桌面 ACP 宿主使用 Bun 原生编译，构建机的平台和 CPU 架构必须与 Tauri 目标匹配。macOS Intel 发布使用 `macos-15-intel`，Apple Silicon 使用 ARM runner。桌面质量门禁在多个平台验证编译后的宿主协议。
+
 ## 发布环境
 
 发布环境与权限由维护者管理，凭据只在仓库受控环境中配置，本地配置不进入版本控制。桌面更新清单与签名产物只发布在本仓库；旧应用不会通过旧仓更新到新包。新桌面包使用 `com.codexly.desktop`，与旧应用的数据目录相互独立。

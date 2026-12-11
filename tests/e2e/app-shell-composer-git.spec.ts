@@ -272,6 +272,7 @@ test("opens current-branch Git history from the inspector tab", async ({ page })
   await expect(inspector).not.toBeVisible();
   await page.getByRole("button", { name: "展开上下文面板" }).click();
   await expect(inspector).toBeVisible();
+  await expect(inspector).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   expect(await inspector.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
     true,
   );

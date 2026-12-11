@@ -38,7 +38,7 @@ When you browse host files, images, or project folders in Codexly, the picker sh
 
 Use **Copy message** to copy a chat message with its attachments. Paste it into another task's composer and review the draft and attachments before sending.
 
-The composer grows with its content up to half the current viewport height. After entering nonempty text, select **Optimize prompt with AI** beside Send to rewrite it into the composer without sending. Choose a default agent, model, and optional instructions in **Settings → AI generation** (which also customizes Git commit and task title prompts); leave instructions empty to use the built-in rules. Optimization uses that configuration independently of the current conversation agent. Review the result before sending. Failure preserves your text, and late results cannot overwrite a draft edited during generation or another task's draft.
+The composer grows with its content up to half the current viewport height. Turn on **Optimize prompts** in **Settings → AI generation**, where it is off by default. Enter text and select **Optimize prompt with AI** beside Send. The agent and model configured for AI generation rewrite the draft for you to review before sending. Canceling or encountering an error preserves the original text. Editing the draft or switching tasks protects your current input from late results.
 
 Open the menu beside Send to save the text as a project todo or a saved prompt without sending a message. Saved prompts default to the current project in project conversations and to global scope in ordinary chat; you can select any project instead. Todos use the current project.
 
@@ -74,7 +74,7 @@ Use the edit button beside a user message to replace the current task's text dra
 
 ## Inspector rail, panes, and mobile
 
-The right inspector contains **Project**, **Changes**, **History**, and **Context** tabs. It starts collapsed as a compact icon rail; click any icon to expand that tab, or enable default expansion in **Settings → General → Editor**. The **Context** tab displays turn outcomes, background activity, runtime warnings, subagents, attachment sources, and plans.
+The right inspector contains **Project**, **Changes**, **History**, and **Context** tabs and starts collapsed. Use the top button on the right rail to reopen the last tab or select a shortcut below it to open a specific tab. On narrow Web screens, use the button in the task header. When the inspector opens as a drawer, click or tap outside it to close it. Change the default expansion in **Settings → General → Editor**. The **Context** tab displays turn outcomes, background activity, runtime warnings, subagents, attachment sources, and plans.
 
 Desktop and computer browsers support up to four task panes. Use **Split layout** in the task header, a task's sidebar menu, or the blank-chat context menu. Both clients use `⌘/Ctrl+Shift+7/8/9/0` for left, up, down, and right. Open **Help → Keyboard shortcuts** for available actions on your platform.
 
@@ -132,7 +132,8 @@ Existing ACP scheduled plans remain available after upgrading. Recreate legacy n
 
 Settings are organized into three groups:
 
-- **Shared**: General (appearance, language, background, editor, notifications, plus desktop autostart, tray icon, and temporary workspace folder), Saved prompts, Workbench pet, and AI generation (default agent, model, and custom prompts for Git commits, task titles, and prompt optimization).
+- **Shared** includes General (appearance, language, background, editor, notifications, plus desktop autostart, tray icon, and temporary workspace folder), Saved prompts, and Workbench pet.
+- In **AI generation**, set the default agent and model and control task titles, Git commit messages, and prompt optimization independently. Leave custom instructions blank to use the built-in prompts. Existing rules above 500 characters remain usable. Shorten them to 500 characters or fewer to save edits.
 - **Agents**: ACP (install, update, remove, authenticate, custom API routing, enable switch, and session defaults) and Global instructions (preview and sync native global instruction files such as `AGENTS.md` and `CLAUDE.md` for enabled agents).
 - **Application**: LAN access (Web LAN mode only, to log out of the current pairing) and About (versions, update checks, and diagnostic ZIP export).
 
