@@ -146,45 +146,35 @@ describe("Project folder actions", () => {
 });
 
 describe("TaskStatusIndicator", () => {
-  it("uses distinct status colors and a running glow that respects reduced motion", () => {
+  it("uses distinct status colors, shared soft badges, and compositor-only animations that respect reduced motion", () => {
     const css = [
       new URL("../../../shared/styles/globals.css", import.meta.url),
       new URL("../../../shared/styles/workbench.css", import.meta.url),
       new URL("../../../../../../packages/ui/src/core/theme-tokens.css", import.meta.url),
+      new URL("../../../../../../packages/ui/src/core/sidebar.css", import.meta.url),
     ]
       .map((url) => readFileSync(url, "utf8"))
       .join("\n");
-    const keyframes = css.slice(
-      css.indexOf("@keyframes task-running-glow-breathe"),
-      css.indexOf(
-        "@media (prefers-reduced-motion: reduce)",
-        css.indexOf("@keyframes task-running-glow-breathe"),
-      ),
-    );
-    const statusStyles = css.slice(
-      css.indexOf(".task-status-dot {"),
-      css.indexOf("@media (hover: none)"),
+    const pulseKeyframes = css.slice(
+      css.indexOf("@keyframes sidebar-status-pulse"),
+      css.indexOf("/* 固定列表与时间线中的项目名称胶囊"),
     );
 
-    expect(css).toContain("@keyframes task-running-glow-breathe");
     expect(css).toContain("--ui-color-task-running: light-dark(#087cf0, #75acf5);");
-    expect(css).toContain("--ui-color-task-waiting: light-dark(#e59a00, #daaa3f);");
-    expect(css).toContain("--ui-color-task-completed: light-dark(#4d7c0f, #9fbd73);");
+    expect(css).toContain("--ui-color-task-waiting: light-dark(#c97a00, #eab348);");
+    expect(css).toContain("--ui-color-task-completed: light-dark(#15803d, #4ade80);");
     expect(css).toContain("--ui-color-task-failed: light-dark(#ed1b2e, #f47067);");
-    expect(css).toContain("animation: task-running-glow-breathe 1.2s");
-    expect(keyframes).toContain("opacity: 0.2");
-    expect(keyframes).toContain("opacity: 0.45");
-    expect(keyframes).not.toContain("box-shadow");
-    expect(statusStyles).not.toContain("box-shadow");
-    expect(statusStyles.slice(0, statusStyles.indexOf(".text-task-running"))).not.toContain(
-      "transform",
-    );
+    expect(css).toContain("--ui-color-task-glyph: light-dark(#ffffff, #161a20);");
+    expect(css).toContain(".sidebar-status-indicator.text-task-waiting::after {");
+    expect(css).toContain("animation: sidebar-status-pulse 2.2s");
+    expect(pulseKeyframes).toContain("transform: scale(");
+    expect(pulseKeyframes).not.toContain("box-shadow");
     expect(css).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.text-task-running \.task-status-dot::after[\s\S]*?animation: none;/u,
+      /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.sidebar-status-indicator\.text-task-waiting::after[\s\S]*?animation: none;/u,
     );
   });
 
-  it("shows a primary breathing dot while running", () => {
+  it("shows a borderless 14px blue spinner arc while running", () => {
     const markup = renderToStaticMarkup(
       <TaskStatusIndicator
         attention={null}
@@ -195,14 +185,15 @@ describe("TaskStatusIndicator", () => {
     );
 
     expect(markup).toContain('aria-label="任务运行中"');
+    expect(markup).toContain('data-task-status="running"');
+    expect(markup).toContain("sidebar-status-indicator");
     expect(markup).toContain("text-task-running");
-    expect(markup).toContain("task-status-dot");
-    expect(markup).toContain("size-2");
-    expect(markup).not.toContain("lucide-");
+    expect(markup).toContain("sidebar-status-spinner");
+    expect(markup).toContain("motion-reduce:animate-none");
     expect(markup).not.toContain("task-age");
   });
 
-  it("任务继续执行时优先显示待回答标记", () => {
+  it("任务继续执行时优先显示待回答标记并与待审批图标区分", () => {
     const markup = renderToStaticMarkup(
       <TaskStatusIndicator
         attention="input"
@@ -212,11 +203,13 @@ describe("TaskStatusIndicator", () => {
       />,
     );
     expect(markup).toContain('aria-label="任务有待回答的问题"');
+    expect(markup).toContain('data-task-status="input"');
     expect(markup).toContain("text-task-waiting");
-    expect(markup).not.toContain("task-status-dot");
+    expect(markup).toContain("sidebar-status-input");
+    expect(markup).not.toContain("sidebar-status-spinner");
   });
 
-  it("shows a refined yellow clock while awaiting approval", () => {
+  it("shows a shield alert badge while awaiting approval", () => {
     const markup = renderToStaticMarkup(
       <TaskStatusIndicator
         attention={null}
@@ -227,16 +220,14 @@ describe("TaskStatusIndicator", () => {
     );
 
     expect(markup).toContain('aria-label="任务等待审批"');
+    expect(markup).toContain('data-task-status="approval"');
     expect(markup).toContain("text-task-waiting");
-    expect(markup).toContain("lucide-clock-3");
-    expect(markup).toContain("size-3.5");
-    expect(markup).toContain("stroke-[2.25]");
-    expect(markup).not.toContain("task-status-dot");
-    expect(markup).not.toContain("animate-spin");
+    expect(markup).toContain("sidebar-status-approval");
+    expect(markup).not.toContain("sidebar-status-spinner");
     expect(markup).not.toContain("task-age");
   });
 
-  it("shows a refined green check icon when the reply completes", () => {
+  it("shows a crisp check badge when the reply completes", () => {
     const markup = renderToStaticMarkup(
       <TaskStatusIndicator
         attention="completed"
@@ -247,15 +238,14 @@ describe("TaskStatusIndicator", () => {
     );
 
     expect(markup).toContain('aria-label="AI 回复已完成"');
+    expect(markup).toContain('data-task-status="completed"');
     expect(markup).toContain("text-task-completed");
-    expect(markup).toContain("lucide-circle-check");
-    expect(markup).toContain("size-3.5");
-    expect(markup).toContain("stroke-[2.25]");
-    expect(markup).not.toContain("task-status-dot");
+    expect(markup).toContain("sidebar-status-completed");
+    expect(markup).not.toContain("sidebar-status-spinner");
     expect(markup).not.toContain("task-age");
   });
 
-  it("shows a refined red error icon when the reply is interrupted", () => {
+  it("shows a crisp error badge when the reply is interrupted", () => {
     const markup = renderToStaticMarkup(
       <TaskStatusIndicator
         attention="failed"
@@ -266,11 +256,10 @@ describe("TaskStatusIndicator", () => {
     );
 
     expect(markup).toContain('aria-label="AI 回复未完成"');
+    expect(markup).toContain('data-task-status="failed"');
     expect(markup).toContain("text-task-failed");
-    expect(markup).toContain("lucide-circle-x");
-    expect(markup).toContain("size-3.5");
-    expect(markup).toContain("stroke-[2.25]");
-    expect(markup).not.toContain("task-status-dot");
+    expect(markup).toContain("sidebar-status-failed");
+    expect(markup).not.toContain("sidebar-status-spinner");
     expect(markup).not.toContain("task-age");
   });
 

@@ -8,9 +8,8 @@
   --ui-color-content: light-dark(#ffffff, #282c34);
   /* 左栏相对中栏退后一阶明度，使导航壳层与主画布无需依赖重分割线即可清晰分层。 */
   --ui-color-sidebar: light-dark(#f5f6f8, #1d2128);
-  /* 左栏选中项：清澈品牌柔蓝底色配 1px 淡蓝内描边，在冷灰/深炭灰左栏上一眼可辨且正文对比度稳定达 AA。 */
-  --ui-color-sidebar-active: light-dark(#e4f0ff, #2e3e54);
-  --ui-color-sidebar-active-border: light-dark(rgb(0 106 255 / 0.24), rgb(117 172 245 / 0.3));
+  /* 左栏选中项：无硬边框无投影的纯净品牌柔蓝底，与顶栏无框悬浮态保持同一克制语汇。 */
+  --ui-color-sidebar-active: light-dark(rgb(0 106 255 / 0.11), rgb(117 172 245 / 0.16));
   --ui-color-sidebar-wallpaper: light-dark(rgb(17 24 39 / 0.045), rgb(0 0 0 / 0.2));
   --ui-color-panel: light-dark(#ffffff, #262b32);
   --ui-color-raised: light-dark(#ffffff, #2e343d);
@@ -38,10 +37,12 @@
   --ui-color-diff-removed: light-dark(#eb001d, #f47067);
   --ui-color-warning: light-dark(#b25900, #daaa3f);
   --ui-color-task-running: light-dark(#087cf0, #75acf5);
-  --ui-color-task-waiting: light-dark(#e59a00, #daaa3f);
-  /* 暖绿完成态与冷蓝运行态拉开色相和明度，保证小圆点也能快速辨认。 */
-  --ui-color-task-completed: light-dark(#4d7c0f, #9fbd73);
+  /* 琥珀待处理与翡翠完成态均相对冷蓝运行态拉开色相并保证非文本对比度 >= 3:1。 */
+  --ui-color-task-waiting: light-dark(#c97a00, #eab348);
+  --ui-color-task-completed: light-dark(#15803d, #4ade80);
   --ui-color-task-failed: light-dark(#ed1b2e, #f47067);
+  /* 实心状态图标内的镂空符号色：浅色用纯白、暗色用深炭灰，确保亮色圆底上锐利不发糊。 */
+  --ui-color-task-glyph: light-dark(#ffffff, #161a20);
   --ui-color-danger: var(--ui-color-diff-removed);
   /* 键盘焦点用独立的中性色，在明暗背景上都能辨认。 */
   --ui-color-focus: light-dark(#666666, #b3b3b3);
@@ -82,7 +83,6 @@ body:has(.workbench-background[data-has-image="true"][data-background-tone="ligh
   --ui-color-text-muted: rgb(17 17 17 / 0.72);
   --ui-color-text-subtle: rgb(17 17 17 / 0.52);
   --ui-color-wallpaper-overlay: #ffffff;
-  --ui-color-sidebar-wallpaper: rgb(17 24 39 / 0.045);
 }
 
 body:has(.workbench-background[data-has-image="true"][data-background-tone="dark"]) {
@@ -91,5 +91,4 @@ body:has(.workbench-background[data-has-image="true"][data-background-tone="dark
   --ui-color-text-muted: #a6aeb9;
   --ui-color-text-subtle: #99a3b0;
   --ui-color-wallpaper-overlay: #282c34;
-  --ui-color-sidebar-wallpaper: rgb(0 0 0 / 0.2);
 }

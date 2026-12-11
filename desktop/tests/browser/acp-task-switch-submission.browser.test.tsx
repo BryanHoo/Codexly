@@ -141,7 +141,7 @@ it.each([
     await expect(first).resolves.toBe(false);
     const oldLink = screen.getByRole("link", { name: /旧任务/ });
     const errorIcon = oldLink.getByRole("status", { name: "消息发送失败" });
-    expect(errorIcon.element().querySelector("svg.lucide-circle-x")).not.toBeNull();
+    expect(errorIcon.element().querySelector("svg.sidebar-status-failed")).not.toBeNull();
     expect(errorIcon.element().textContent).toBe("");
     await expect.element(screen.getByRole("link", { name: /新任务.*消息发送失败/ })).not.toBeInTheDocument();
     const notification = page.getByRole("dialog").getByText("旧任务发送失败", { exact: true });

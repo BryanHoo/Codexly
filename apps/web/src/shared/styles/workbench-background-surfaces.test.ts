@@ -25,11 +25,10 @@ const promptControlsSource = readFileSync(
 );
 
 describe("工作台背景浮层", () => {
-  it("左栏在明暗与壁纸模式下均与中栏形成明确表面阶差并使用品牌柔蓝激活卡", () => {
+  it("左栏在明暗与壁纸模式下均与中栏形成明确表面阶差并使用无框柔蓝选中态", () => {
     expect(themeCss).toContain("--ui-color-sidebar: light-dark(#f5f6f8, #1d2128);");
-    expect(themeCss).toContain("--ui-color-sidebar-active: light-dark(#e4f0ff, #2e3e54);");
     expect(themeCss).toContain(
-      "--ui-color-sidebar-active-border: light-dark(rgb(0 106 255 / 0.24), rgb(117 172 245 / 0.3));",
+      "--ui-color-sidebar-active: light-dark(rgb(0 106 255 / 0.11), rgb(117 172 245 / 0.16));",
     );
     expect(themeCss).toContain(
       "--ui-color-sidebar-wallpaper: light-dark(rgb(17 24 39 / 0.045), rgb(0 0 0 / 0.2));",
@@ -39,7 +38,7 @@ describe("工作台背景浮层", () => {
     );
     expect(sidebarCss).toContain('.workbench-sidebar > nav a[data-status="active"]');
     expect(sidebarCss).toContain("background-color: var(--ui-color-sidebar-active);");
-    expect(sidebarCss).toContain("inset 0 0 0 1px var(--ui-color-sidebar-active-border)");
+    expect(sidebarCss).toContain("font-weight: var(--ui-font-weight-medium);");
     for (const css of [workbenchCss, desktopWorkbenchCss]) {
       expect(css).toContain("--ui-color-sidebar: var(--ui-color-sidebar-wallpaper);");
       expect(css).toMatch(

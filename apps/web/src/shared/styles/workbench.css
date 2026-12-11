@@ -33,7 +33,6 @@ body:has(.workbench-background[data-has-image="true"]) {
   --ui-color-sidebar: var(--ui-color-sidebar-wallpaper);
   --ui-color-panel: transparent;
   --ui-color-raised: color-mix(in oklab, var(--ui-color-wallpaper-overlay) 68%, transparent);
-  --ui-color-sidebar-active: color-mix(in srgb, var(--ui-color-accent) 16%, var(--ui-color-raised));
   --ui-color-floating-surface: color-mix(
     in oklab,
     var(--ui-color-wallpaper-overlay) 95%,
@@ -320,54 +319,6 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
 .group:hover .task-status,
 .group:focus-within .task-status {
   visibility: hidden;
-}
-
-/* 运行态圆点保留稳定核心，外围柔光独立呼吸以避免布局抖动。 */
-.task-status-dot {
-  opacity: 1;
-}
-
-.text-task-running .task-status-dot {
-  position: relative;
-  width: 6px;
-  height: 6px;
-  background: currentColor;
-  animation: none;
-  will-change: auto;
-}
-
-.text-task-running .task-status-dot::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: inherit;
-  background: radial-gradient(circle, currentColor 20%, transparent 70%);
-  /* 固定渐变只做合成层缩放与透明度变化，让柔光始终收敛在状态槽内。 */
-  animation: task-running-glow-breathe 1.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  will-change: transform, opacity;
-  pointer-events: none;
-}
-
-@keyframes task-running-glow-breathe {
-  0%,
-  100% {
-    opacity: 0.2;
-    transform: scale(0.8);
-  }
-
-  50% {
-    opacity: 0.45;
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .text-task-running .task-status-dot::after {
-    animation: none;
-    opacity: 0.25;
-    transform: none;
-    will-change: auto;
-  }
 }
 
 @media (hover: none), (pointer: coarse) {

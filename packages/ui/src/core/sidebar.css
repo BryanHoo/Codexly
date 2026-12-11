@@ -1,24 +1,45 @@
 /* 左栏共享精简样式：控制激活卡片、标签芯片、时间线标题、底栏发丝线与非模态浮层表面。 */
 
-/* 左栏当前选中项：品牌柔蓝抬升卡 + 1px 淡蓝内描边 + 轻投影与字重强化，不使用左侧装饰竖条。 */
+/* 左栏当前选中项：纯净无框柔蓝底 + 克制 medium 字重，保留清晰识别度同时避免厚重按钮感。 */
 .workbench-sidebar [data-sidebar-task-row][data-status="active"],
 .workbench-sidebar > nav a[data-status="active"] {
   background-color: var(--ui-color-sidebar-active);
   color: var(--ui-color-text);
-  font-weight: var(--ui-font-weight-semibold);
-  box-shadow:
-    inset 0 0 0 1px var(--ui-color-sidebar-active-border),
-    var(--ui-shadow-control);
+  font-weight: var(--ui-font-weight-medium);
 }
 
 .workbench-sidebar > nav a[data-status="active"] > .lucide {
   color: var(--ui-color-accent);
 }
 
-.workbench-sidebar [data-sidebar-task-row][data-status="active"] .sidebar-task-badge {
-  border-color: var(--ui-color-sidebar-active-border);
+[data-sidebar-task-row][data-status="active"] .sidebar-task-badge {
+  border-color: var(--ui-color-separator-strong);
   background-color: color-mix(in srgb, var(--ui-color-raised) 56%, transparent);
   color: var(--ui-color-text-muted);
+}
+
+/* 阻塞态（待审批 / 待回复）在 14px 实心圆外叠加克制柔光波纹提示介入，仅用合成层属性。 */
+.sidebar-status-indicator.text-task-waiting::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: var(--ui-radius-pill);
+  border: 1.5px solid currentColor;
+  animation: sidebar-status-pulse 2.2s var(--ui-ease-out) infinite;
+  pointer-events: none;
+}
+
+@keyframes sidebar-status-pulse {
+  0% {
+    opacity: 0.42;
+    transform: scale(0.95);
+  }
+
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
 }
 
 /* 固定列表与时间线中的项目名称胶囊：柔和描边与淡底色，避免喧宾夺主。 */
@@ -71,5 +92,11 @@
   .sidebar-timeline-heading,
   .sidebar-update-trigger {
     transition: none;
+  }
+
+  .sidebar-status-indicator.text-task-waiting::after {
+    animation: none;
+    opacity: 0;
+    transform: none;
   }
 }

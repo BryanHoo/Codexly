@@ -10,20 +10,10 @@ import { getSplitAction, useSplitWorkspace } from "@codexly/ui/core/split-worksp
 import { splitPaneKey } from "@codexly/frontend-core/split-workspace";
 import { PanelsTopLeft } from "lucide-react";
 import { SidebarTaskLabel } from "@codexly/ui/core/sidebar-task-label";
+import { resolveSidebarTaskStatus, SidebarStatusBadge } from "@codexly/ui/core/sidebar-task-status";
 import { taskEngine } from "@codexly/protocol";
 import { TEMPORARY_TASK_SCOPE_ID, type AgentTask } from "@/protocol/index.js";
-import {
-  Archive,
-  CircleCheckBig,
-  CircleX,
-  Clock3,
-  Copy,
-  Ellipsis,
-  Pencil,
-  Pin,
-  Trash2,
-} from "lucide-react";
-import type { ReactNode } from "react";
+import { Archive, Copy, Ellipsis, Pencil, Pin, Trash2 } from "lucide-react";
 import { createLink } from "@tanstack/react-router";
 const TaskRouteLink = createLink(SidebarTaskAnchor);
 
@@ -167,11 +157,12 @@ type TaskStatusIndicatorProps = Readonly<{
   submissionFailed?: boolean;
 }>;
 
-type TaskStatusPresentation = Readonly<{
-  icon: ReactNode | null;
-  label: string;
-  tone: string;
-}>;
+const taskStatusLabelKey = {
+  approval: "sidebar.taskApproval",
+  input: "sidebar.taskInput",
+  running: "sidebar.taskRunning",
+  completed: "sidebar.taskComplete",
+} as const;
 
 export function TaskStatusIndicator({
   attention,
@@ -181,43 +172,14 @@ export function TaskStatusIndicator({
   submissionFailed = false,
 }: TaskStatusIndicatorProps) {
   const { t } = useTranslation("workbench");
-  // 审批等待会暂停正在运行的 Turn，因此必须优先于普通运行态展示。
-  let presentation: TaskStatusPresentation | null;
-  if (isAwaitingApproval || attention === "approval") {
-    presentation = {
-      icon: <Clock3 aria-hidden="true" className="size-3.5" strokeWidth={2} />,
-      label: t("sidebar.taskApproval"),
-      tone: "text-task-waiting",
-    };
-  } else if (attention === "input") {
-    presentation = {
-      icon: <Clock3 aria-hidden="true" className="size-3.5 stroke-[2.25]" />,
-      label: t("sidebar.taskInput"),
-      tone: "text-task-waiting",
-    };
-  } else if (isRunning) {
-    presentation = {
-      icon: null,
-      label: t("sidebar.taskRunning"),
-      tone: "text-task-running",
-    };
-  } else if (attention === "completed") {
-    presentation = {
-      icon: <CircleCheckBig aria-hidden="true" className="size-3.5" strokeWidth={2} />,
-      label: t("sidebar.taskComplete"),
-      tone: "text-task-completed",
-    };
-  } else if (submissionFailed || attention === "failed") {
-    presentation = {
-      icon: <CircleX aria-hidden="true" className="size-3.5" strokeWidth={2} />,
-      label: t(submissionFailed ? "sidebar.taskSubmissionFailed" : "sidebar.taskIncomplete"),
-      tone: "text-task-failed",
-    };
-  } else {
-    presentation = null;
-  }
+  const kind = resolveSidebarTaskStatus({
+    attention,
+    isAwaitingApproval,
+    isRunning,
+    submissionFailed,
+  });
 
-  if (presentation === null) {
+  if (kind === null) {
     return (
       <span className="task-age task-status ml-auto shrink-0 text-caption text-subtle-foreground">
         {formatTaskAge(updatedAt)}
@@ -225,17 +187,11 @@ export function TaskStatusIndicator({
     );
   }
 
-  return (
-    <span
-      aria-label={presentation.label}
-      className={`task-status ml-auto inline-grid size-3.5 shrink-0 place-items-center ${presentation.tone}`}
-      role="status"
-    >
-      {presentation.icon ?? (
-        <span aria-hidden="true" className="task-status-dot block size-2 rounded-full bg-current" />
-      )}
-    </span>
-  );
+  const label =
+    kind === "failed"
+      ? t(submissionFailed ? "sidebar.taskSubmissionFailed" : "sidebar.taskIncomplete")
+      : t(taskStatusLabelKey[kind]);
+  return <SidebarStatusBadge className="task-status ml-auto" kind={kind} label={label} />;
 }
 
 type TaskActionMenuProps = Readonly<{

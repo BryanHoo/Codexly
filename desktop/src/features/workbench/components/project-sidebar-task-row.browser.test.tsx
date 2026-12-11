@@ -229,47 +229,67 @@ describe("TaskLink", () => {
 describe("TaskStatusIndicator", () => {
   it.each([
     {
-      attention: "input" as const,
-      iconClass: "lucide-clock-3",
+      attention: null,
+      expectedLightColor: "rgb(8, 124, 240)",
+      iconClass: "sidebar-status-spinner",
       isAwaitingApproval: false,
+      isRunning: true,
+      label: "任务运行中",
+      toneClass: "text-task-running",
+    },
+    {
+      attention: "input" as const,
+      expectedLightColor: "rgb(201, 122, 0)",
+      iconClass: "sidebar-status-input",
+      isAwaitingApproval: false,
+      isRunning: false,
       label: "任务有待回答的问题",
       toneClass: "text-task-waiting",
     },
     {
       attention: "completed" as const,
-      iconClass: "lucide-circle-check-big",
+      expectedLightColor: "rgb(21, 128, 61)",
+      iconClass: "sidebar-status-completed",
       isAwaitingApproval: false,
+      isRunning: false,
       label: "AI 回复已完成",
       toneClass: "text-task-completed",
     },
     {
       attention: "approval" as const,
-      iconClass: "lucide-clock-3",
+      expectedLightColor: "rgb(201, 122, 0)",
+      iconClass: "sidebar-status-approval",
       isAwaitingApproval: true,
+      isRunning: false,
       label: "任务等待审批",
       toneClass: "text-task-waiting",
     },
     {
       attention: "failed" as const,
-      iconClass: "lucide-circle-x",
+      expectedLightColor: "rgb(237, 27, 46)",
+      iconClass: "sidebar-status-failed",
       isAwaitingApproval: false,
+      isRunning: false,
       label: "AI 回复未完成",
       toneClass: "text-task-failed",
     },
-  ])("为 $label 显示明确的状态图标和语义色", async ({
+  ])("为 $label 显示 14px 精准状态图标与真实语义色", async ({
     attention,
+    expectedLightColor,
     iconClass,
     isAwaitingApproval,
+    isRunning,
     label,
     toneClass,
   }) => {
+    document.documentElement.dataset["theme"] = "light";
     await i18n.changeLanguage("zh-CN");
     await using screen = await render(
       <I18nextProvider i18n={i18n}>
         <TaskStatusIndicator
           attention={attention}
           isAwaitingApproval={isAwaitingApproval}
-          isRunning={false}
+          isRunning={isRunning}
           updatedAt={task.updatedAt}
         />
       </I18nextProvider>,
@@ -278,8 +298,13 @@ describe("TaskStatusIndicator", () => {
     const indicator = screen.getByRole("status", { name: label }).element();
     const icon = indicator.querySelector("svg");
 
+    expect(indicator.classList.contains("sidebar-status-indicator")).toBe(true);
     expect(indicator.classList.contains(toneClass)).toBe(true);
     expect(icon?.classList.contains(iconClass)).toBe(true);
+    expect(getComputedStyle(indicator).width).toBe("14px");
+    expect(getComputedStyle(indicator).height).toBe("14px");
+    expect(getComputedStyle(indicator).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(indicator).color).toBe(expectedLightColor);
     expect(getComputedStyle(icon!).width).toBe("14px");
     expect(getComputedStyle(icon!).height).toBe("14px");
   });

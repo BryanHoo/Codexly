@@ -1,9 +1,9 @@
-import { Clock3 } from "lucide-react";
 import type { MouseEventHandler, ReactNode } from "react";
 import type { SidebarActiveTask } from "@codexly/frontend-core/sidebar-task-shortcuts";
 import { splitPaneKey } from "@codexly/frontend-core/split-workspace";
 import { useSplitWorkspace } from "./split-workspace.js";
 import { SidebarTaskLabel } from "./sidebar-task-label.js";
+import { SidebarStatusBadge } from "./sidebar-task-status.js";
 
 export function SidebarActiveTaskRow({
   task,
@@ -46,22 +46,11 @@ export function SidebarActiveTaskRow({
     children: (
       <>
         <SidebarTaskLabel engine={task.engine} projectName={projectName} title={task.title} />
-        <span
-          role="status"
-          aria-label={
-            task.status === "input" ? (labels.input ?? labels.approval) : labels[task.status]
-          }
-          className={`sidebar-shortcut-status ml-auto inline-grid size-3.5 shrink-0 place-items-center ${task.status === "approval" || task.status === "input" ? "text-task-waiting" : "text-task-running"}`}
-        >
-          {task.status === "approval" || task.status === "input" ? (
-            <Clock3 aria-hidden="true" className="size-3.5 stroke-[2.25]" />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="task-status-dot block size-2 rounded-full bg-current"
-            />
-          )}
-        </span>
+        <SidebarStatusBadge
+          className="sidebar-shortcut-status ml-auto"
+          kind={task.status}
+          label={task.status === "input" ? (labels.input ?? labels.approval) : labels[task.status]}
+        />
       </>
     ),
   });
