@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-11
+
+### 改进
+
+- Web 和桌面的任务侧栏以不同图标区分运行中、待审批、待回答、已完成和失败，并更新选中样式。
+- 调整 Web 和桌面的工作台顶栏、设置控件与侧栏层级，精简工作目录的快捷打开入口。
+- ACP 仅为已启用且支持更新的已安装智能体检查更新；Codexly 托管的 CodeFree O 使用经验证的 1.12.0。
+
+### 修复
+
+- 修复 Codex 网关历史会话恢复后续发失败的问题。
+- 修复悬停任务行时状态图标被遮挡或运行图标停止旋转的问题。
+- 选择已下架的 CodeFree O 模型时显示不可用提示，并保留当前会话配置。
+
 ## [0.63.1] - 2026-12-10
 
 ### 新增
@@ -1368,7 +1382,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.63.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.64.0...HEAD
+[0.64.0]: https://github.com/BryanHoo/Codexly/compare/v0.63.1...v0.64.0
 [0.63.1]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...v0.63.1
 [0.63.0]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...v0.63.0
 [0.62.1]: https://github.com/BryanHoo/Codexly/compare/v0.61.0...v0.62.1

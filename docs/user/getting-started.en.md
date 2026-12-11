@@ -18,7 +18,7 @@ Web and desktop show agent scan progress on first launch. Codexly automatically 
 
 ## Connect an agent
 
-1. Open **Settings → ACP → Add Agent** to install an agent from the curated catalog (Codex, Claude, Google Antigravity, CodeFree O, OpenCode), or select a locally discovered agent. When Codexly installs or reinstalls a managed agent, it looks up the current stable release and shows download progress for npm-distributed agents.
+1. Open **Settings → ACP → Add Agent** to install an agent from the curated catalog (Codex, Claude, Google Antigravity, CodeFree O, OpenCode), or select a locally discovered agent. Most managed agents install the current stable release. Managed CodeFree O uses the version tested with the current Codexly release. Codexly shows download progress for npm-distributed agents.
 2. In the agent details pane, sign in using an authentication method published by the agent or connect a custom API. Agents relying on local credentials read them from the computer hosting Codexly.
 3. Once connected, toggle the agent on in the left list and adjust its model, reasoning, and permission options under **Session defaults**. Desktop uses the local computer; Web and mobile use the Web host's environment. [ACP agents (中文)](agents.md)
 
