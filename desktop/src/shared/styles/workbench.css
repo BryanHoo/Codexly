@@ -219,9 +219,15 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
   pointer-events: auto;
 }
 
-.group:hover .task-status,
-.group:focus-within .task-status {
-  visibility: hidden;
+.group:hover .task-age,
+.group:focus-within .task-age {
+  opacity: 0;
+}
+
+/* 有状态图标的任务行在悬停/聚焦时为右侧操作按钮让出空间，保持状态图标常显且避免 visibility 切换触发 WebKit 旋转卡死。 */
+.group:hover:has(.sidebar-status-indicator) > [data-sidebar-task-row],
+.group:focus-within:has(.sidebar-status-indicator) > [data-sidebar-task-row] {
+  padding-inline-end: 2rem;
 }
 
 @media (hover: none) {
@@ -235,8 +241,12 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
     pointer-events: auto;
   }
 
-  .task-status {
-    visibility: hidden;
+  .task-age {
+    opacity: 0;
+  }
+
+  .group:has(.sidebar-status-indicator) > [data-sidebar-task-row] {
+    padding-inline-end: 2rem;
   }
 }
 

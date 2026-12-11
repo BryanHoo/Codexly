@@ -1,6 +1,7 @@
 import type { AgentTask } from "@/protocol/index.js";
 import type { ComponentProps, ComponentType } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../../shared/styles/globals.css";
@@ -307,5 +308,46 @@ describe("TaskStatusIndicator", () => {
     expect(getComputedStyle(indicator).color).toBe(expectedLightColor);
     expect(getComputedStyle(icon!).width).toBe("14px");
     expect(getComputedStyle(icon!).height).toBe("14px");
+  });
+
+  it("悬停运行中任务时保留状态图标且不与操作按钮重叠，移出后继续旋转不卡死", async () => {
+    await i18n.changeLanguage("zh-CN");
+    await using screen = await render(
+      <I18nextProvider i18n={i18n}>
+        <div className="workbench-sidebar w-64 p-2">
+          <div data-testid="outside">空白区域</div>
+          <TaskLink
+            active={false}
+            attention={null}
+            isActionPending={false}
+            isAwaitingApproval={false}
+            isRunning
+            onArchive={vi.fn()}
+            onDelete={vi.fn()}
+            onPin={vi.fn()}
+            onRename={vi.fn()}
+            task={task}
+          />
+        </div>
+      </I18nextProvider>,
+    );
+
+    const rowLink = screen.getByText("排查异常");
+    const status = screen.getByRole("status", { name: "任务运行中" });
+    const actions = screen.getByRole("button", { name: "打开 排查异常 的操作菜单" });
+
+    await userEvent.hover(rowLink);
+    await expect.element(actions).toHaveStyle({ opacity: "1" });
+    await expect.element(status).toBeVisible();
+    expect(getComputedStyle(status.element()).visibility).toBe("visible");
+    expect(status.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+      actions.element().getBoundingClientRect().left,
+    );
+
+    await userEvent.hover(screen.getByTestId("outside"));
+    const spinner = status.element().querySelector("svg.sidebar-status-spinner")!;
+    expect(getComputedStyle(spinner).animationName).not.toBe("none");
+    const firstTransform = getComputedStyle(spinner).transform;
+    await expect.poll(() => getComputedStyle(spinner).transform).not.toBe(firstTransform);
   });
 });

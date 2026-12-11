@@ -54,7 +54,7 @@ export function SidebarStatusBadge({
     >
       <svg
         aria-hidden="true"
-        className={`${kind === "running" ? "sidebar-status-spinner animate-spin motion-reduce:animate-none" : `sidebar-status-${kind}`} size-3.5 shrink-0`}
+        className={`${kind === "running" ? "sidebar-status-spinner block animate-spin motion-reduce:animate-none" : `sidebar-status-${kind}`} size-3.5 shrink-0`}
         fill="none"
         focusable="false"
         viewBox="0 0 16 16"
