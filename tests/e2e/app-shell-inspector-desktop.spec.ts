@@ -143,9 +143,11 @@ test("uses material hierarchy instead of strong workbench borders", async ({ pag
     const workbenchHeaderProbe = document.createElement("div");
     workbenchHeaderProbe.style.height = "var(--ui-layout-workbench-header-height)";
     workbenchHeaderProbe.style.borderTopColor = "var(--ui-color-separator)";
+    workbenchHeaderProbe.style.backgroundColor = "var(--ui-color-sidebar)";
     document.body.append(workbenchHeaderProbe);
     const workbenchHeaderHeight = getComputedStyle(workbenchHeaderProbe).height;
     const separatorColor = getComputedStyle(workbenchHeaderProbe).borderTopColor;
+    const sidebarSurfaceColor = getComputedStyle(workbenchHeaderProbe).backgroundColor;
     workbenchHeaderProbe.remove();
 
     return {
@@ -161,6 +163,7 @@ test("uses material hierarchy instead of strong workbench borders", async ({ pag
       inspectorToolbarHeight: inspectorToolbarStyles.height,
       sidebarBorder: sidebarStyles.borderRightWidth,
       sidebarColor: sidebarStyles.backgroundColor,
+      sidebarSurfaceColor,
       sidebarShadow: sidebarStyles.boxShadow,
       sidebarToolbarShadow: sidebarToolbarStyles.boxShadow,
       sidebarToolbarHeight: sidebarToolbarStyles.height,
@@ -182,7 +185,8 @@ test("uses material hierarchy instead of strong workbench borders", async ({ pag
   expect(presentation.inspectorToolbarShadow).toBe("none");
   expect(presentation.toolbarShadow).toBe("none");
   expect(presentation.composerShadow).not.toBe("none");
-  expect(presentation.sidebarColor).toBe(presentation.timelineColor);
+  expect(presentation.sidebarColor).toBe(presentation.sidebarSurfaceColor);
+  expect(presentation.sidebarColor).not.toBe(presentation.timelineColor);
   expect(presentation.inspectorColor).toBe(presentation.timelineColor);
   expect(presentation.toolbarHeight).toBe(presentation.workbenchHeaderHeight);
   expect(presentation.sidebarToolbarHeight).toBe(presentation.toolbarHeight);

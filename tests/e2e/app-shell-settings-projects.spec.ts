@@ -235,28 +235,11 @@ test("uses the available user message width before wrapping or truncating", asyn
   expect(skillOverflow).toBeLessThanOrEqual(0);
 });
 
-test("uses subtle hairline separation across registered routes", async ({ page }) => {
-  const surfaces = [
-    {
-      path: "/p/codexly",
-      selector: "main header",
-      border: "border-bottom-width",
-      offset: "0px 1px 0px 0px",
-    },
-  ] as const;
-
-  for (const surface of surfaces) {
-    await page.goto(surface.path);
-    await page.locator("html").evaluate((root) => {
-      root.setAttribute("data-theme", "light");
-    });
-    const header = page.locator(surface.selector);
-    await expect(header).toHaveCSS(surface.border, "0px");
-    await expect(header).toHaveCSS("box-shadow", /rgba\(23, 23, 23, 0\.06\)/u);
-    await expect
-      .poll(() => header.evaluate((element) => getComputedStyle(element).boxShadow))
-      .toContain(surface.offset);
-  }
+test("keeps the project workspace header flush with the content", async ({ page }) => {
+  await page.goto("/p/codexly");
+  const header = page.locator("main header");
+  await expect(header).toHaveCSS("border-bottom-width", "0px");
+  await expect(header).toHaveCSS("box-shadow", "none");
 });
 
 test("aligns the center toolbar with sidebar controls and inspector tabs", async ({ page }) => {

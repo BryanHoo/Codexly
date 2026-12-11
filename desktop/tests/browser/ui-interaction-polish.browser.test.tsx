@@ -152,13 +152,13 @@ test("Confirmation 待审批卡片呈现左侧状态引导线", async () => {
 });
 
 test.each([
-  ["web", WebSettingsFrame, 390],
-  ["web", WebSettingsFrame, 1280],
-  ["desktop", DesktopSettingsFrame, 390],
-  ["desktop", DesktopSettingsFrame, 1280],
+  { platform: "web", Frame: WebSettingsFrame, width: 390 },
+  { platform: "web", Frame: WebSettingsFrame, width: 1280 },
+  { platform: "desktop", Frame: DesktopSettingsFrame, width: 390 },
+  { platform: "desktop", Frame: DesktopSettingsFrame, width: 1280 },
 ] as const)(
-  "%s 设置面板搜索按 Escape 优先清空搜索而不关闭弹窗且无横向溢出（%spx）",
-  async (_platform, Frame, width) => {
+  "$platform 设置面板搜索按 Escape 优先清空搜索而不关闭弹窗且无横向溢出（$width px）",
+  async ({ Frame, width }) => {
     await Promise.all([changeWebLanguage("zh-CN"), changeDesktopLanguage("zh-CN")]);
     await page.viewport(width, 720);
     const onBack = vi.fn();
@@ -198,7 +198,7 @@ test.each([
 
     const activeNav = screen.getByRole("button", { name: "常规" }).element();
     expect(activeNav.getAttribute("aria-current")).toBe("page");
-    expect(getComputedStyle(activeNav).boxShadow).toContain("inset");
+    expect(getComputedStyle(activeNav).boxShadow).toBe("none");
   },
 );
 

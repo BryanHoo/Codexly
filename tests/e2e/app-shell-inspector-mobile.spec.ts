@@ -152,20 +152,18 @@ test("dims the mobile inspector backdrop and dismisses on outside click @cross-b
   await page.goto("/p/codexly/t/task-1");
   const expand = page.getByRole("button", { name: "展开上下文面板" });
   const inspector = page.getByRole("complementary", { name: "运行环境" });
+  const scrim = page.locator(".workbench-inspector-scrim");
 
   await expand.click();
   await expect(inspector).toBeVisible();
+  await expect(scrim).toHaveCSS("background-color", "rgba(23, 23, 23, 0.32)");
   // 点击顶栏以下的抽屉外区域，覆盖此前只有顶栏能接收点击的情况。
-  await page.mouse.click(16, 420);
+  await scrim.click({ position: { x: 16, y: 420 } });
   await expect(inspector).toBeHidden();
   await expect(expand).toBeFocused();
 
   await expand.click();
   await expect(inspector).toHaveCSS("box-shadow", "none");
-  await expect(page.locator(".workbench-inspector-scrim")).toHaveCSS(
-    "background-color",
-    "rgba(23, 23, 23, 0.16)",
-  );
 });
 
 test("slides the right drawer and fades its backdrop in both directions @cross-browser", async ({

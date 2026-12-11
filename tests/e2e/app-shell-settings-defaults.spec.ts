@@ -82,12 +82,12 @@ test("opens the project from the center toolbar quick action", async ({ page }) 
   const quickOpenButton = mainHeader.getByRole("button", { name: "在 Zed 中打开" });
   const quickOpenMenuButton = mainHeader.getByRole("button", { name: "选择打开方式" });
   await expect(quickOpenButton).toBeVisible();
-  await expect(quickOpenButton).toHaveCSS("height", "24px");
+  await expect(quickOpenButton).toHaveCSS("height", "28px");
   const quickOpenIcon = quickOpenButton.locator("img");
   await expect(quickOpenIcon).toHaveAttribute("src", iconDataUrl);
   await expect(quickOpenIcon).toHaveCSS("width", "14px");
-  await expect(quickOpenMenuButton).toHaveCSS("height", "24px");
-  await expect(quickOpenMenuButton).toHaveCSS("width", "24px");
+  await expect(quickOpenMenuButton).toHaveCSS("height", "28px");
+  await expect(quickOpenMenuButton).toHaveCSS("width", "28px");
   await quickOpenButton.click();
   await expect.poll(() => openRequests).toEqual([{ appId: "zed" }]);
   await expect(page.locator('[data-toast][data-type="success"]')).toHaveCount(0);

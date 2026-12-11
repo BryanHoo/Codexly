@@ -501,7 +501,7 @@ test("updates a running background task title and preserves blocking status", as
 
   const completedStatus = completedTask.getByRole("status", { name: "AI 回复已完成" });
   await expect(completedStatus).toBeVisible();
-  await expect(completedStatus).toHaveCSS("color", "rgb(77, 124, 15)");
+  await expect(completedStatus).toHaveCSS("color", "rgb(21, 128, 61)");
   await expect(completedTask).toContainText("后台任务正式标题");
 
   await completedTask.click();
