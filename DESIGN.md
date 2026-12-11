@@ -24,9 +24,9 @@ Codexly 是面向开发者的**本地 AI 编程工作台**（紧凑信息密度�
 
 ### 0.3 共享视觉与层级令牌（禁止在业务侧另起色板或魔法数）
 
-- **表面阶梯（暗色逐级提亮，禁止纯黑 `#000` / 纯白正文）**：
-  - `window / sidebar`（`#23272e`）→ `panel`（`#262b32`）→ `content`（`#282c34`）→ `raised`（`#2e343d`）→ `dialog`（`#323943`）
-  - 浅色均基于 `#ffffff` + 低透明中性控制层（`--ui-color-control` / `--ui-color-separator`）
+- **表面阶梯（左栏退后、暗色逐级提亮，禁止纯黑 `#000` / 纯白正文）**：
+  - 暗色：`sidebar`（`#1d2128`）→ `window`（`#23272e`）→ `panel`（`#262b32`）→ `content`（`#282c34`）→ `raised`（`#2e343d`）→ `dialog`（`#323943`）
+  - 浅色：`sidebar`（`#f5f6f8` 退后导航层）→ `window / panel / content / raised / dialog`（`#ffffff`）+ 低透明中性控制层（`--ui-color-control` / `--ui-color-separator`）
   - 终端固定 GitHub Dimmed 暗色介质（`--ui-color-terminal: #22272e`），与工作台明暗切换解耦
 - **文字三阶对比度**：`--ui-color-text`（正文） / `--ui-color-text-muted`（次级） / `--ui-color-text-subtle`（辅助元信息），均须在对应实际背景（含浮层与壁纸模式）达到 AA
 - **强调色与语义色**：单主强调色 `--ui-color-accent`（亮 `#006aff` / 暗 `#75acf5`）；任务态与 Diff 语义色（`task-running` / `task-waiting` / `task-completed` / `task-failed` / `diff-added` / `diff-removed` / `warning` / `danger`）

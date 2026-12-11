@@ -29,9 +29,11 @@
 body:has(.workbench-background[data-has-image="true"]) {
   --ui-color-window: transparent;
   --ui-color-content: transparent;
-  --ui-color-sidebar: transparent;
+  /* 壁纸模式下左栏保留极轻半透明色阶，避免与中栏彻底融为一体且不引入 backdrop-filter 开销。 */
+  --ui-color-sidebar: var(--ui-color-sidebar-wallpaper);
   --ui-color-panel: transparent;
   --ui-color-raised: color-mix(in oklab, var(--ui-color-wallpaper-overlay) 68%, transparent);
+  --ui-color-sidebar-active: color-mix(in srgb, var(--ui-color-accent) 16%, var(--ui-color-raised));
   --ui-color-floating-surface: color-mix(
     in oklab,
     var(--ui-color-wallpaper-overlay) 95%,
@@ -319,6 +321,11 @@ body:has(.workbench-background[data-has-image="true"]) [data-slot="tooltip-conte
     transform: translateX(-100%);
     box-shadow: var(--ui-shadow-panel);
     transition: transform 240ms var(--ui-ease-out);
+  }
+
+  /* 窄屏抽屉覆盖在中栏正文之上，壁纸模式需回退为高不透明实体底板（含吸顶分组头）保证列表可读性。 */
+  body:has(.workbench-background[data-has-image="true"]) .workbench-sidebar {
+    --ui-color-sidebar: var(--ui-color-floating-surface);
   }
 
   .workbench-shell[data-sidebar-open="true"] > .workbench-sidebar {

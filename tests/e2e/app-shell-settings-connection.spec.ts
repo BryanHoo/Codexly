@@ -233,10 +233,13 @@ test("applies and restores a custom workbench background", async ({ page }) => {
   );
 
   const transparentSurface = "rgba(0, 0, 0, 0)";
-  await expect(page.locator(".workbench-sidebar")).toHaveCSS(
-    "background-color",
-    transparentSurface,
+  const sidebarBackgroundAlpha = parseCssAlpha(
+    await page
+      .locator(".workbench-sidebar")
+      .evaluate((element) => getComputedStyle(element).backgroundColor),
   );
+  expect(sidebarBackgroundAlpha).toBeGreaterThan(0);
+  expect(sidebarBackgroundAlpha).toBeLessThanOrEqual(0.25);
   await expect(page.getByRole("main", { name: "任务时间线" })).toHaveCSS(
     "background-color",
     transparentSurface,

@@ -3,8 +3,16 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const workbenchCss = readFileSync(new URL("./workbench.css", import.meta.url), "utf8");
+const desktopWorkbenchCss = readFileSync(
+  new URL("../../../../../desktop/src/shared/styles/workbench.css", import.meta.url),
+  "utf8",
+);
 const themeCss = readFileSync(
   new URL("../../../../../packages/ui/src/core/theme-tokens.css", import.meta.url),
+  "utf8",
+);
+const sidebarCss = readFileSync(
+  new URL("../../../../../packages/ui/src/core/sidebar.css", import.meta.url),
   "utf8",
 );
 const codeCommentsSource = readFileSync(
@@ -17,6 +25,29 @@ const promptControlsSource = readFileSync(
 );
 
 describe("工作台背景浮层", () => {
+  it("左栏在明暗与壁纸模式下均与中栏形成明确表面阶差并使用品牌柔蓝激活卡", () => {
+    expect(themeCss).toContain("--ui-color-sidebar: light-dark(#f5f6f8, #1d2128);");
+    expect(themeCss).toContain("--ui-color-sidebar-active: light-dark(#e4f0ff, #2e3e54);");
+    expect(themeCss).toContain(
+      "--ui-color-sidebar-active-border: light-dark(rgb(0 106 255 / 0.24), rgb(117 172 245 / 0.3));",
+    );
+    expect(themeCss).toContain(
+      "--ui-color-sidebar-wallpaper: light-dark(rgb(17 24 39 / 0.045), rgb(0 0 0 / 0.2));",
+    );
+    expect(sidebarCss).toContain(
+      '.workbench-sidebar [data-sidebar-task-row][data-status="active"]',
+    );
+    expect(sidebarCss).toContain('.workbench-sidebar > nav a[data-status="active"]');
+    expect(sidebarCss).toContain("background-color: var(--ui-color-sidebar-active);");
+    expect(sidebarCss).toContain("inset 0 0 0 1px var(--ui-color-sidebar-active-border)");
+    for (const css of [workbenchCss, desktopWorkbenchCss]) {
+      expect(css).toContain("--ui-color-sidebar: var(--ui-color-sidebar-wallpaper);");
+      expect(css).toMatch(
+        /@media \(max-width: 760px\)[\s\S]*body:has\(\.workbench-background\[data-has-image="true"\]\) \.workbench-sidebar\s*\{\s*--ui-color-sidebar:\s*var\(--ui-color-floating-surface\);/u,
+      );
+    }
+  });
+
   it("根据背景亮度同步切换完整前景色方案", () => {
     expect(themeCss).toMatch(
       /data-background-tone="light"[^}]*\{[^}]*color-scheme:\s*light;[^}]*--ui-color-text:\s*#111111;[^}]*--ui-color-text-muted:[^}]*--ui-color-text-subtle:[^}]*--ui-color-wallpaper-overlay:\s*#ffffff;/u,
