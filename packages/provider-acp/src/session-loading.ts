@@ -196,15 +196,17 @@ export async function loadAcpSession(
   } else {
     const sessionId = bound ?? task.sessionId;
     const request = { ...sessionParams, sessionId };
+    let resumed = false;
     try {
       const complete =
         !source.repairHistory &&
         task.status === "idle" &&
         (await source.history.hasCompleteHistory(task.id));
       // 只支持 resume 的 Agent 仍可续聊。本地正文继续保留，只有显式修复才必须重放。
-      if (complete || (!source.repairHistory && !evicted && !connection.canReplaySessions))
+      if (complete || (!source.repairHistory && !evicted && !connection.canReplaySessions)) {
         await connection.resumeSession(request, false, source.signal);
-      else {
+        resumed = true;
+      } else {
         const replay = new AcpReplay(
           source.history,
           task.id,
@@ -213,6 +215,7 @@ export async function loadAcpSession(
         source.replays.set(sessionId, replay);
         try {
           await connection.resumeSession(request, true, source.signal);
+          resumed = true;
           await replay.complete();
         } catch (error) {
           await replay.abort(error).catch(() => undefined);
@@ -221,7 +224,32 @@ export async function loadAcpSession(
           source.replays.delete(sessionId);
         }
       }
+      await initialize(sessionId);
+      await rememberRoots(sessionId);
+      if (pending?.configuration) {
+        // 历史会话以本任务最后确认值恢复，不能被 Agent 的启动默认值或新的全局偏好覆盖。
+        // 只恢复当前公布且仍合法的值；过期值留在私有记录，供选项重新出现时匹配。
+        await applyAcpConfig(
+          connection,
+          sessionId,
+          connection.readSessionState(sessionId).configOptions,
+          pending.configuration,
+          [],
+          source.signal,
+        );
+      } else await rememberConfiguration(sessionId);
     } catch (error) {
+      if (resumed) {
+        // 冷恢复已取得原生写入权，但配置或历史落盘失败时没有发布暖绑定。
+        // 在释放任务锁前归还这次取得的写入权，避免另一个实例被未登记的会话占用。
+        if (
+          !bound &&
+          !connection.hasBackgroundWork(sessionId) &&
+          !source.hasSubagentWork(sessionId)
+        )
+          await connection.closeSession(sessionId).catch(() => undefined);
+        throw error;
+      }
       if (
         source.repairHistory ||
         task.provider !== "codex" ||
@@ -245,20 +273,6 @@ export async function loadAcpSession(
       source.updated(replacement, connection.readSessionState(replacement));
       return connection;
     }
-    await initialize(sessionId);
-    await rememberRoots(sessionId);
-    if (pending?.configuration) {
-      // 历史会话以本任务最后确认值恢复，不能被 Agent 的启动默认值或新的全局偏好覆盖。
-      // 只恢复当前公布且仍合法的值；过期值留在私有记录，供选项重新出现时匹配。
-      await applyAcpConfig(
-        connection,
-        sessionId,
-        connection.readSessionState(sessionId).configOptions,
-        pending.configuration,
-        [],
-        source.signal,
-      );
-    } else await rememberConfiguration(sessionId);
     // 恢复和落盘成功后再发布暖绑定，失败重试仍需经过完整恢复流程。
     source.sessions.set(task.id, sessionId);
     source.updated(sessionId, connection.readSessionState(sessionId));

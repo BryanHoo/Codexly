@@ -78,6 +78,7 @@
 
 - Web 与桌面先交付可直接使用的 ACP 历史快照和事件检查点，写入权初始为 `checking`。后台恢复与发送、退订共用任务锁，结果通过 `acp.write_access.updated` 交付。历史缺失或需要修复时通过原 Agent 恢复，旧页继续使用绑定任务及版本的 ACP 游标。
 - 根据 Agent 声明的能力选择 `session/resume` 或 `session/load`。无法恢复的会话保持可读。Codex ACP Agent 仅在 `RequestError(-32600)` 附带 `data.reason=thread_active_writer` 且线程标识匹配当前会话时报告外部占用。确认写入权期间允许编辑本地草稿和附件，在模型栏显示连接状态并锁定发送。外部占用或恢复失败时保留正文与草稿并锁定输入，重新打开时再次确认。
+- Codex 网关因旧会话的原生供应商不同而拒绝恢复时，前台读取和后台写入确认都沿用原生配置及会话 ID。后台先交付缓存正文，退出原适配器的任务锁后再切换连接。冷恢复取得写入权后若配置或历史落盘失败，在 Agent 支持关闭且会话没有后台工作时释放本次绑定。回归覆盖 [Web 读任务与续发](../../../../src/cli-acp-integration.test.ts) 和 [共享适配器恢复](../../../../packages/provider-acp/src/provider-lifecycle.test.ts)。
 - 回归入口为 [适配器恢复](../../../../packages/provider-acp/src/provider-lifecycle.test.ts)、[快照写入权](../../../../packages/provider-acp/src/task-snapshot-ownership.test.ts) 和 [浏览器写入权](../../../../tests/e2e/app-shell-thread-busy.spec.ts)。
 
 - 输入占用遮罩必须限定在编辑框的边框内，居中显示提示，不覆盖项目底栏、阴影或外部留白；沿用明暗主题的浮层底色与控件灰度。外层仍负责禁用和 Portal 事件拦截，无障碍状态提示放在 inert 之外。布局回归核对四边与编辑框一致，覆盖宽窄屏及明暗主题。

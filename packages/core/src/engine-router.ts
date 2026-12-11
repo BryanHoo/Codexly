@@ -267,25 +267,48 @@ export class EngineProjectRouter implements AgentProvider {
     if (!isAgentEngine(task.provider)) throw new Error("Unsupported task engine");
     const current = this.#taskAdapters.get(id);
     if (current) return this.#adapter(task.provider, await current).readTask(id, input);
-    const primary = this.#adapter(task.provider);
+    const engine = task.provider;
+    const primary = this.#adapter(engine);
     try {
-      return await primary.readTask(id, input);
+      if (input?.checkWriteAccess !== "background" || !this.recoverTaskRead)
+        return await primary.readTask(id, input);
+      return await primary.readTask(id, {
+        ...input,
+        recoverWriteAccess: async (error) => {
+          input.signal?.throwIfAborted();
+          const pending = this.#recoverTaskAdapter(task, primary, error);
+          if (!pending) return undefined;
+          const alternate = this.#adapter(engine, await pending);
+          input.signal?.throwIfAborted();
+          // 首屏检查点已交付。备用连接只确认写入权，结果沿原事件流发送。
+          const snapshot = await alternate.readTask(id, {
+            checkWriteAccess: true,
+            ...(input.signal && { signal: input.signal }),
+          });
+          return snapshot?.writeAccess === "checking" ? undefined : snapshot?.writeAccess;
+        },
+      });
     } catch (error) {
       input?.signal?.throwIfAborted();
-      let pending = this.#taskAdapters.get(id);
-      if (!pending) {
-        const alternate = this.recoverTaskRead?.(task, error);
-        if (!alternate) throw error;
-        // 同一任务的详情、队列和问答可能同时读取。先释放原适配器，再统一转入恢复连接。
-        pending = Promise.resolve(primary.unsubscribeTask?.(id)).then((status) => {
-          if (status === "busy") throw error;
-          return alternate;
-        });
-        this.#taskAdapters.set(id, pending);
-        void pending.catch(() => this.#taskAdapters.delete(id));
-      }
-      return this.#adapter(task.provider, await pending).readTask(id, input);
+      const pending = this.#recoverTaskAdapter(task, primary, error);
+      if (!pending) throw error;
+      return this.#adapter(engine, await pending).readTask(id, input);
     }
+  }
+
+  #recoverTaskAdapter(task: LocalTask, primary: AgentExecutionAdapter, error: unknown) {
+    const current = this.#taskAdapters.get(task.id);
+    if (current) return current;
+    const alternate = this.recoverTaskRead?.(task, error);
+    if (!alternate) return undefined;
+    // 同一任务的详情、队列和问答可能同时读取。先释放原适配器，再统一转入恢复连接。
+    const pending = Promise.resolve(primary.unsubscribeTask?.(task.id)).then((status) => {
+      if (status === "busy") throw error;
+      return alternate;
+    });
+    this.#taskAdapters.set(task.id, pending);
+    void pending.catch(() => this.#taskAdapters.delete(task.id));
+    return pending;
   }
   async startTurn(...args: Parameters<AgentProvider["startTurn"]>) {
     if (this.#ephemeral.has(args[0])) return (await this.#method(args[0], "startTurn"))(...args);

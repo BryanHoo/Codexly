@@ -90,25 +90,28 @@ export async function readAcpTaskSnapshot(
   else if (!input.cursor && !previous && task.sessionId) {
     const recover = await source.needsReplay?.();
     const codefree = task.provider === "acp-codefree-o";
+    const codex = task.provider === "codex";
     const repairTools =
       !recover &&
       codefree &&
       task.status === "idle" &&
       page.turns.some(hasMissingCodefreeToolDetails);
     if (
-      codefree &&
       checkInBackground &&
-      input.summary === true &&
       page.turns.length > 0 &&
-      (recover || repairTools)
+      ((codefree && input.summary === true && (recover || repairTools)) || (codex && recover))
     ) {
-      // 切换任务先交付已保存的正文，将 CodeFree 全量回放移出首屏请求。
+      // 已保存的正文先交付，原生回放和切换恢复连接都在后台完成。
       backgroundRepair = recover ? true : "tool-details";
       writeAccess = "checking";
     } else if (recover) {
       // 只通过原会话补齐历史。流尚未完整时保留最近一次成功保存的本地快照。
       input.signal?.throwIfAborted();
-      const recovered = await load(true).catch(() => undefined);
+      const recovered = await load(true).catch((error: unknown) => {
+        // Codex 无缓存时也要让路由收到恢复错误，才能尝试原生连接并补齐正文。
+        if (checkSynchronously || (checkInBackground && codex)) throw error;
+        return undefined;
+      });
       if (recovered === false) writeAccess = "external";
       if (recovered === undefined && checkInBackground) writeAccess = "unavailable";
       if (recovered) page = await source.history.read(task.id);
@@ -204,13 +207,17 @@ export async function readAcpTaskSnapshot(
             await loadSession(false, current);
           }
         } catch (error) {
-          publish(isExternalAcpWriter(current, error) ? "external" : "unavailable");
+          if (!isExternalAcpWriter(current, error)) throw error;
+          publish("external");
           return;
         }
         publish("writable");
       })
-      .catch(() => {
-        publish("unavailable");
+      .catch(async (error: unknown) => {
+        if (input.signal?.aborted) return;
+        // 路由先退订当前适配器再切换，两者共用任务锁，必须在 restore 退出后调用。
+        const recovered = await input.recoverWriteAccess?.(error).catch(() => undefined);
+        publish(recovered ?? "unavailable");
       });
   }
   return snapshot;

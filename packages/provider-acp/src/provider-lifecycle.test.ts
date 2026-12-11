@@ -292,6 +292,59 @@ it("打开 ACP 已有聊天时先返回历史，发送复用后台恢复的会�
   }
 });
 
+it("Codex 冷恢复配置失败后释放写入权，重新打开可恢复原会话", async () => {
+  const f = await fixture("codex", undefined, undefined, { persistConfiguration: true });
+  const option = { id: "fast", name: "快速模式", type: "boolean" as const, currentValue: false };
+  f.created.mockReturnValue({ sessionId: "native", configOptions: [option] });
+  f.resumed.mockReturnValue({ configOptions: [option] });
+  const set = vi.fn(() => ({ configOptions: [{ ...option, currentValue: true }] }));
+  f.app.onRequest(acp.methods.agent.session.setConfigOption, set);
+  const task = await f.provider.startTask();
+  await f.provider.setSessionConfiguration(task.id, option.id, true);
+  await f.provider.startConfiguredTurn(task.id, input);
+  await expect.poll(() => f.provider.hasPendingTurn(task.id)).toBe(false);
+  const saved = await f.history.read(task.id);
+  const provider = await f.restart();
+  set.mockImplementationOnce(() => {
+    throw new Error("配置暂不可用");
+  });
+  const onEvent = vi.fn<AgentProviderEventListener>();
+  const unsubscribe = provider.subscribeEvents(onEvent);
+  const readOptions = { checkWriteAccess: "background" } as const;
+  try {
+    await expect(provider.readTask(task.id, readOptions)).resolves.toMatchObject({
+      turns: saved.turns,
+      writeAccess: "checking",
+    });
+    await expect
+      .poll(
+        () =>
+          onEvent.mock.calls.find(([event]) => event.type === "acp.write_access.updated")?.[0]
+            .payload,
+      )
+      .toEqual({ access: "unavailable" });
+    expect(f.closed).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ params: { sessionId: "native" } }),
+    );
+    await provider.unsubscribeTask(task.id);
+    await provider.readTask(task.id, readOptions);
+    await expect
+      .poll(() =>
+        onEvent.mock.calls.some(
+          ([event]) =>
+            event.type === "acp.write_access.updated" && event.payload.access === "writable",
+        ),
+      )
+      .toBe(true);
+    expect(f.resumed).toHaveBeenCalledTimes(2);
+    expect(f.created).toHaveBeenCalledOnce();
+    expect(await f.history.read(task.id)).toEqual(saved);
+    expect((await provider.readSessionState(task.id)).configOptions[0]?.currentValue).toBe(true);
+  } finally {
+    unsubscribe();
+  }
+});
+
 it.each([
   ["codex", "resume", "writable"],
   ["codex", "external", "external"],

@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { AgentTaskPage, AgentTaskSnapshotResponse } from "@codexly/protocol";
+import type { AgentProviderEvent } from "@codexly/core";
+import { AcpHistory } from "../packages/provider-acp/src/history.js";
 import { createCliAcpRuntime } from "./cli-acp-runtime.js";
 import { AcpApplicationRuntime } from "@codexly/provider-acp";
 import { createPersistentAgentPeer } from "../packages/provider-acp/test/persistent-agent.test-support.js";
@@ -153,7 +155,9 @@ it("启动历史同步无需打开 ACP 设置即可导入并读取 CodeFree O �
   }
 });
 
-it("原生供应商与 ACP 网关的 Codex 会话可在同一项目恢复并续发", async () => {
+const codexHistoryStates = ["无缓存", "空缓存待补齐", "已有缓存", "缓存待补齐"];
+
+it.each(codexHistoryStates)("Codex 网关回退后续发（%s）", async (history) => {
   const directory = await mkdtemp(join(tmpdir(), "codex-native-route-"));
   const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
   const { launch, transcripts, prompts } = createPersistentAgentPeer(
@@ -178,6 +182,7 @@ it("原生供应商与 ACP 网关的 Codex 会话可在同一项目恢复并续�
     launch,
   );
   let app: Awaited<ReturnType<typeof createCodexlyServer>> | undefined;
+  let unsubscribe: (() => void) | undefined;
   try {
     await runtime.settings.update("codex", (current) => ({
       ...current,
@@ -207,6 +212,37 @@ it("原生供应商与 ACP 网关的 Codex 会话可在同一项目恢复并续�
       status: "idle",
       updatedAt: 0,
     });
+    const writes: AgentProviderEvent[] = [];
+    const hasCachedTurns = history === "已有缓存" || history === "缓存待补齐";
+    const cache = new AcpHistory(join(directory, "engines", "acp", "history"));
+    if (history === "空缓存待补齐") await cache.markIncomplete("old-task");
+    if (hasCachedTurns) {
+      await cache.append(
+        "old-task",
+        {
+          id: "cached",
+          status: "completed",
+          startedAt: null,
+          completedAt: null,
+          error: null,
+          items: [{ id: "answer", type: "message", role: "assistant", text: "旧正文" }],
+        },
+        undefined,
+        undefined,
+        history === "缓存待补齐",
+      );
+      unsubscribe = runtime
+        .forScope({
+          id: "project",
+          kind: "project",
+          rootPath: directory,
+          runtimeWorkspaceRoots: [directory],
+        })
+        .subscribeEvents((event) => {
+          if (event.taskId === "old-task" && event.type === "acp.write_access.updated")
+            writes.push(event);
+        });
+    }
     const server = (app = await createCodexlyServer({
       ...createServerOptions(createProvider().provider),
       provider: runtime,
@@ -225,6 +261,14 @@ it("原生供应商与 ACP 网关的 Codex 会话可在同一项目恢复并续�
     );
     expect(reads.map(({ statusCode }) => statusCode)).toEqual([200, 200, 200]);
     expect(reads[0]?.body).toContain("旧正文");
+    if (hasCachedTurns) {
+      expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("checking");
+      await expect
+        .poll(() => writes[0]?.payload, historySettlement)
+        .toEqual({ access: "writable" });
+    } else {
+      expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("writable");
+    }
     for (const [taskId, text] of [
       ["old-task", "续发旧任务"],
       [undefined, "提交新任务"],
@@ -248,6 +292,7 @@ it("原生供应商与 ACP 网关的 Codex 会话可在同一项目恢复并续�
     expect(transcripts.get("legacy")?.map(({ text }) => text)).toContain("续发旧任务");
     expect((await store.catalog("task.read", { id: "old-task" }))?.sessionId).toBe("legacy");
   } finally {
+    unsubscribe?.();
     await app?.close();
     await runtime.close();
     await store.close();

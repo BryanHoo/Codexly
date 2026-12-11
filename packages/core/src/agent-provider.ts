@@ -151,6 +151,10 @@ export type StartAgentTaskOptions = Readonly<{
 export type ReadAgentTaskInput = Readonly<{
   // ACP 首屏可先返回已保存的正文，再在后台恢复会话并发布写入状态。
   checkWriteAccess?: boolean | "background";
+  // 后台恢复失败且已释放原适配器的任务锁后，允许路由切换到已有的备用适配器。
+  recoverWriteAccess?: (
+    error: unknown,
+  ) => Promise<Exclude<AgentProviderTaskSnapshot["writeAccess"], "checking">>;
   cursor?: string;
   summary?: boolean;
   signal?: AbortSignal;
