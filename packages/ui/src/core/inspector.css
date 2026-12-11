@@ -1,9 +1,5 @@
 /* 右栏核心模块共享交互与层级样式：Web（桌面/移动）与桌面端共用，保持紧凑与零额外布局位移。 */
 
-.inspector-header {
-  box-shadow: inset 0 -1px 0 0 var(--ui-color-separator);
-}
-
 .inspector-tab {
   position: relative;
   color: var(--ui-color-text-muted);

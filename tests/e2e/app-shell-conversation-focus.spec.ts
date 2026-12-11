@@ -65,6 +65,11 @@ for (const width of [1280, 390]) {
       });
     await expect.poll(gapError).toBeLessThan(1);
     await expect(sticky).toContainText("最后总结验证结果");
+    const toolbar = page.locator("header.workbench-pane-header");
+    const toolbarBox = await toolbar.boundingBox();
+    const viewportBox = await viewport.boundingBox();
+    expect((viewportBox?.y ?? 0) - ((toolbarBox?.y ?? 0) + (toolbarBox?.height ?? 0))).toBe(0);
+    await expect(viewport).toHaveCSS("mask-image", "none");
     // 模拟窄屏软键盘改变可视高度；输入框折叠入口只存在于桌面分屏，另在下方验证。
     await page.setViewportSize({ width, height: 600 });
     await expect.poll(gapError).toBeLessThan(1);
@@ -114,6 +119,9 @@ for (const width of [1280, 390]) {
     await sticky.getByRole("button").click();
     await expect(sticky).toHaveCount(0);
     await expect(viewport).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(0);
+    await expect(viewport).toHaveCSS("mask-image", "none");
     expect(
       await viewport.evaluate((node) => node.scrollWidth - node.clientWidth),
     ).toBeLessThanOrEqual(1);

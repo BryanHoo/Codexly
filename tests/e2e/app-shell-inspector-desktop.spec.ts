@@ -158,10 +158,12 @@ test("uses material hierarchy instead of strong workbench borders", async ({ pag
       inspectorColor: inspectorStyles.backgroundColor,
       inspectorShadow: inspectorStyles.boxShadow,
       inspectorToolbarShadow: inspectorToolbarStyles.boxShadow,
+      inspectorToolbarHeight: inspectorToolbarStyles.height,
       sidebarBorder: sidebarStyles.borderRightWidth,
       sidebarColor: sidebarStyles.backgroundColor,
       sidebarShadow: sidebarStyles.boxShadow,
       sidebarToolbarShadow: sidebarToolbarStyles.boxShadow,
+      sidebarToolbarHeight: sidebarToolbarStyles.height,
       timelineColor: timelineStyles.backgroundColor,
       timelineTopPadding: Number.parseFloat(timelineContentStyles.paddingTop),
       toolbarHeight: toolbarStyles.height,
@@ -177,14 +179,14 @@ test("uses material hierarchy instead of strong workbench borders", async ({ pag
   expect(presentation.sidebarShadow).toContain("1px 0px 0px 0px");
   expect(presentation.inspectorShadow).toContain("-1px 0px 0px 0px");
   expect(presentation.sidebarToolbarShadow).toBe("none");
-  expect(presentation.inspectorToolbarShadow).toBe(
-    `${presentation.separatorColor} 0px -1px 0px 0px inset`,
-  );
-  expect(presentation.toolbarShadow).toContain("0px 1px 0px 0px");
+  expect(presentation.inspectorToolbarShadow).toBe("none");
+  expect(presentation.toolbarShadow).toBe("none");
   expect(presentation.composerShadow).not.toBe("none");
   expect(presentation.sidebarColor).toBe(presentation.timelineColor);
   expect(presentation.inspectorColor).toBe(presentation.timelineColor);
   expect(presentation.toolbarHeight).toBe(presentation.workbenchHeaderHeight);
+  expect(presentation.sidebarToolbarHeight).toBe(presentation.toolbarHeight);
+  expect(presentation.inspectorToolbarHeight).toBe(presentation.toolbarHeight);
   expect(presentation.timelineTopPadding).toBeLessThanOrEqual(28);
   expect(presentation.composerBottomPadding).toBeLessThanOrEqual(8);
 });

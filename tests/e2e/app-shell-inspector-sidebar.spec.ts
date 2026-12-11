@@ -23,6 +23,14 @@ test("opens the wide Web inspector from its vertical shortcuts and saves the def
   await expect(rail.getByRole("button")).toHaveCount(5);
   await expect(header.getByRole("button", { name: "展开上下文面板" })).toBeHidden();
   await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expect(rail).toHaveCSS("border-inline-start-width", "0px");
+  await expect(rail).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const ideMenu = header.getByRole("button", { name: "选择打开方式" });
+  const ideBox = await ideMenu.boundingBox();
+  const expandBox = await expand.boundingBox();
+  expect(expandBox?.y).toBe(ideBox?.y);
+  expect(expandBox?.height).toBe(ideBox?.height);
+  expect((expandBox?.x ?? 0) - ((ideBox?.x ?? 0) + (ideBox?.width ?? 0))).toBe(4);
 
   await rail.getByRole("button", { name: "变更", exact: true }).press("Enter");
   const changesTab = inspector.getByRole("tab", { name: "变更", exact: true });

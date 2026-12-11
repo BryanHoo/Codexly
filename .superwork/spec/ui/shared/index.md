@@ -44,6 +44,7 @@
 
 - 聊天 UI 使用 shadcn/ui 新版 Message/Bubble、Trace、Code Block、Input Group、Attachment 与 Item，基础组件位于 `packages/ui/src/core`，业务组合位于 `packages/ui/src/agent`；两端只保留翻译及原生动作适配，禁止恢复旧原生 details 卡片和独立会话虚拟列表。
 - Message Scroller 保留所有已加载回合 DOM；历史继续分页，最后两个回合采用真实布局避免估算回弹。自动跟随与导航复用 `@shadcn/react/message-scroller`，跨浏览器阅读锚点只补偿布局位移，不引入逐 token React 滚动状态。
+- 工作台三栏顶栏共用高度。右栏收起时用独立图标提供入口，展开按钮与 IDE 快捷打开按钮等高并共享中心线。消息滚动区紧接顶栏下方，首条消息沿用正文内边距。快捷打开按钮可显示应用短称，提示和菜单保留全名。回归见[右栏布局](../../../../tests/e2e/app-shell-inspector-sidebar.spec.ts)、[消息滚动](../../../../tests/e2e/app-shell-conversation-focus.spec.ts)与[双端快捷打开](../../../../desktop/tests/browser/chat-quick-open.browser.test.tsx)。
 - 窗口聚焦或恢复可见时，即使尺寸没有变化，正在跟随的视口也重新对齐底部，主动上滚的视口保留阅读位置。回归入口为 `desktop/tests/browser/conversation-diff-follow.browser.test.tsx`。
 - 会话贴底时收到向下惯性滚动，仍应跟随下一批输出。主动上滚暂停跟随，手动回到底部后在滚动事件中恢复。双端 `streaming-file-diff.browser.test.tsx` 用批量文件差异事件验证底部位置及预览正文。
 - 新增布局回归需加载真实 CSS，并将滚动动作定位到 `message-scroller-viewport` 的 region；log 是消息内容而非滚动容器。覆盖主动提交、阅读历史、prepend、回合内锚点与 Chromium/WebKit。

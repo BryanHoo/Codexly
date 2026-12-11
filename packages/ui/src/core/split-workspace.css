@@ -227,18 +227,14 @@
 .workbench-inspector-rail {
   position: absolute;
   z-index: 9;
-  inset-inline-end: calc(var(--ui-space-unit) * 2);
-  /* icon-sm 高度为七个间距单位，让第一个按钮垂直居中对齐标题栏。 */
+  inset-inline-end: calc(var(--ui-space-unit) * 3);
+  /* 展开入口沿用顶栏的 icon-sm 高度和中心线，其余入口在下方等距排列。 */
   inset-block-start: calc(
-    (var(--ui-layout-workbench-header-height) - var(--ui-space-unit) * 7) / 2 - 4px
+    (var(--ui-layout-workbench-header-height) - var(--ui-space-unit) * 7) / 2
   );
   display: flex;
   flex-direction: column;
   gap: var(--ui-space-unit);
-  padding: 3px;
-  border: 1px solid var(--ui-color-separator);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-color-content);
 }
 
 /* 侧栏当前激活任务行呈现克制的左侧圆角指示条，不占额外列宽、切换零位移。 */
@@ -291,7 +287,8 @@
 
 .workbench-shell:has(> .workbench-inspector-rail) {
   --workbench-conversation-padding: calc(var(--ui-space-unit) * 4);
-  --workbench-inspector-rail-width: calc(var(--ui-space-unit) * 13);
+  /* 右边距 12px、按钮 28px，顶栏操作与展开入口之间留 4px。 */
+  --workbench-inspector-rail-width: calc(var(--ui-space-unit) * 11);
 }
 
 @media (min-width: 640px) {

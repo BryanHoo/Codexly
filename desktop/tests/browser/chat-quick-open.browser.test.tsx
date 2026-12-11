@@ -15,19 +15,20 @@ import {
   ProjectOpenDropdownMenuItems as DesktopDropdown,
 } from "../../src/features/workbench/components/project-open-menu.js";
 import "../../src/shared/styles/globals.css";
+import "../../../apps/web/src/shared/styles/globals.css";
 
 const iconDataUrl =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
 describe.each(["web", "desktop"] as const)("%s 聊天快捷打开", (platform) => {
-  it.each([360, 1440])("在 %s px 显示入口并执行默认应用和菜单选择", async (width) => {
+  it.each(platform === "web" ? [1280] : [360, 1280])("在 %s px 显示入口并执行默认应用和菜单选择", async (width) => {
     await page.viewport(width, 900);
     const mutateAsync = vi.fn(() => Promise.resolve());
     const context = {
       inspectorOpen: false, sidebarOpen: false, title: "聊天",
-      globalSettings: { defaultOpenAppId: "zed" },
+      globalSettings: { defaultOpenAppId: "visual-studio-code" },
       projectOpenCapabilitiesQuery: { isPending: false, data: { apps: [
-        { id: "zed", kind: "editor", name: "Zed", iconDataUrl },
+        { id: "visual-studio-code", kind: "editor", name: "Visual Studio Code", iconDataUrl },
         { id: "finder", kind: "file-manager", name: "Finder", iconDataUrl },
       ] } },
       projectPathOpenMutation: { isPending: false, reset: vi.fn(), mutateAsync },
@@ -39,11 +40,14 @@ describe.each(["web", "desktop"] as const)("%s 聊天快捷打开", (platform) =
     ) : (
       <DesktopHeader utilityView={false} temporary taskWriteBlocked={false} viewTitle="聊天" projectId="temporary" taskId="chat-a" context={context as unknown as Parameters<typeof DesktopHeader>[0]["context"]} />
     )}</TooltipProvider>);
-    const open = screen.getByRole("button", { name: /Zed/u });
+    const open = screen.getByRole("button", { name: /Visual Studio Code/u });
     await expect.element(open).toBeVisible();
+    const label = open.getByText("VS Code", { exact: true }).element();
+    expect(getComputedStyle(label).display === "none").toBe(width < 640);
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
     await expect.element(open.getByAltText("")).toHaveAttribute("src", iconDataUrl);
     await open.click();
-    expect(mutateAsync).toHaveBeenLastCalledWith({ appId: "zed", path: undefined });
+    expect(mutateAsync).toHaveBeenLastCalledWith({ appId: "visual-studio-code", path: undefined });
     await screen.getByRole("button", { name: /选择打开方式|Choose how to open/u }).click();
     const finder = page.getByRole("menuitem", { name: "Finder", exact: true });
     await expect.element(finder.getByAltText("")).toHaveAttribute("src", iconDataUrl);

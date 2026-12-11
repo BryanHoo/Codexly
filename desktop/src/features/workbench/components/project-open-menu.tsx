@@ -1,5 +1,6 @@
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { ProjectOpenAppIcon } from "@codexly/ui/core/project-open-app-icon";
+import { ProjectOpenAppLabel } from "@codexly/ui/core/project-open-app-label";
 import { ProjectRemoteRepositoryMenuItem, type RemoteRepositoryTarget } from "./project-remote-repository-menu-item.js";
 import { getProjectFileCreationMessages } from "@codexly/ui/core/project-file-creation-labels";
 import { ProjectFileCreationMenuItems, useProjectFileCreationMenuFocus } from "@codexly/ui/core/project-file-creation-menu";
@@ -78,7 +79,6 @@ export function ProjectQuickOpenMenu({
     : selectedApp === undefined
       ? t("openMenu.none")
       : t("openMenu.openIn", { app: selectedApp.name });
-  const compactOpenButtonLabel = selectedApp?.name ?? openButtonLabel;
 
   return (
     <DropdownMenu modal={false}>
@@ -93,12 +93,12 @@ export function ProjectQuickOpenMenu({
                 onSelect(selectedApp.id);
               }
             }}
-            size="toolbar"
+            size="sm"
             type="button"
             variant="outline"
           >
             <ProjectOpenAppIcon app={selectedApp} size={14} />
-            <span className="hidden truncate sm:inline">{compactOpenButtonLabel}</span>
+            <ProjectOpenAppLabel app={selectedApp} fallback={openButtonLabel} />
           </Button>
         </TooltipLabel>
         <DropdownMenuTrigger asChild>
@@ -106,11 +106,11 @@ export function ProjectQuickOpenMenu({
             aria-label={t("openMenu.choose")}
             className="rounded-l-none"
             disabled={(directoryApps.length === 0 && !remote) || isPending}
-            size="icon-toolbar"
+            size="icon-sm"
             type="button"
             variant="outline"
           >
-            <ChevronDown aria-hidden="true" />
+            <ChevronDown aria-hidden="true" className="size-3" />
           </Button>
         </DropdownMenuTrigger>
       </ButtonGroup>

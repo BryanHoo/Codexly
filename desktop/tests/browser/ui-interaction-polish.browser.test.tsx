@@ -423,7 +423,9 @@ test.each([
       const documentContainer = screen.container.querySelector<HTMLElement>(
         ".document-workspace-document",
       )!;
-      expect(getComputedStyle(rail).borderInlineStartWidth).toBe("1px");
+      const railStyle = getComputedStyle(rail);
+      expect(railStyle.borderInlineStartWidth).toBe("0px");
+      expect(railStyle.backgroundColor).toBe("rgba(0, 0, 0, 0)");
       const railRect = rail.getBoundingClientRect();
       const headerRect = header.getBoundingClientRect();
       const documentRect = documentContainer.getBoundingClientRect();
@@ -434,6 +436,13 @@ test.each([
         screen.getByRole("button", { name: "复制文件路径" }).element(),
         screen.getByRole("button", { name: "保存" }).element(),
       ];
+      const expandRect = screen
+        .getByRole("button", { name: "展开上下文面板" })
+        .element()
+        .getBoundingClientRect();
+      const ideRect = targets[0]!.getBoundingClientRect();
+      expect(expandRect.top).toBe(ideRect.top);
+      expect(expandRect.height).toBe(ideRect.height);
 
       for (const target of targets) {
         const rect = target.getBoundingClientRect();

@@ -179,7 +179,7 @@ export function WorkbenchInspectorHeader({
     );
   }
   return (
-    <div className="inspector-header flex h-workbench-header w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden px-2">
+    <div className="flex h-workbench-header w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden px-2">
       <WorkbenchInspectorTabs
         activeTab={activeTab}
         availableTabs={availableTabs}
