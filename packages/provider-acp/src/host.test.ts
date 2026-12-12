@@ -296,6 +296,32 @@ it("共享宿主以目录反向请求管理双引擎身份，正确接收拆分 
   }
 });
 
+it("分片按原始字节限制单帧大小，换行后重置预算，未解码的 UTF-8 字节也计入", async () => {
+  const root = await mkdtemp(join(tmpdir(), "acp-host-frames-"));
+  const output = new Writable();
+  const host = new AcpHost(root, output);
+  try {
+    const limit = 8 * 1024 * 1024;
+    const frame = Buffer.alloc(limit, " ");
+    frame.write('{"catalogId":1,"result":"中文"}');
+    for (let offset = 0; offset < limit; offset += 64 * 1024)
+      host.receive(frame.subarray(offset, offset + 64 * 1024));
+    host.receive(Buffer.from('\n{"catalogId":2}\n{"catalogId":'));
+    host.receive(Buffer.from("3}\n"));
+    expect(host.closed).toBe(false);
+    expect(host.endInput()).toBe(true);
+
+    host.receive(frame);
+    expect(host.closed).toBe(false);
+    host.receive(Buffer.from("文").subarray(0, 1));
+    expect(host.closed).toBe(true);
+  } finally {
+    await host.close();
+    output.destroy();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("无效帧触发关闭，未知方法不执行任意运行时成员", async () => {
   const root = await mkdtemp(join(tmpdir(), "acp-host-invalid-"));
   const replies: string[] = [];

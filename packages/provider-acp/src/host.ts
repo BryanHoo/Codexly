@@ -1,7 +1,6 @@
 import { ACP_AGENT_INSTALL_FAILED, AcpProjectCapacityError } from "@codexly/protocol";
 import { AcpQueue } from "./queue.js";
 import { AcpTaskSubscriptions } from "./task-subscriptions.js";
-import { StringDecoder } from "node:string_decoder";
 import type { Writable } from "node:stream";
 import {
   AcpAgentInstallError,
@@ -18,18 +17,20 @@ import { AcpRuntime, type AcpAgentLauncher } from "./runtime.js";
 import { dispatchAcpHost, hostRecord, ACP_HOST_RESPONSE_SENT } from "./host-dispatch.js";
 import type { AcpLegacySettingsSource } from "./settings-store.js";
 
+const MAX_INPUT_FRAME_BYTES = 8 * 1024 * 1024;
+
 /** 桌面只负责启动和转发此宿主；双引擎协议与事件投影共用 Web 的 ACP 实现。 */
 export class AcpHost {
   readonly runtime: AcpRuntime;
   readonly queue: AcpQueue;
   readonly #scopes = new Map<string, AgentTaskScope>();
   readonly #output: HostOutput;
-  readonly #decoder = new StringDecoder("utf8");
   readonly #native = new Map<number, ReturnType<typeof Promise.withResolvers<unknown>>>();
   readonly #requests = new Map<number, AbortController>();
   readonly #subscriptions = new Map<AgentProvider, () => void>();
   readonly #tasks = new AcpTaskSubscriptions();
-  #buffer = "";
+  #pending: Buffer | undefined;
+  #pendingBytes = 0;
   #nextId = 1;
   #closed = false;
   #closing: Promise<void> | undefined;
@@ -80,8 +81,7 @@ export class AcpHost {
     return this.#closed;
   }
   endInput(): boolean {
-    this.#buffer += this.#decoder.end();
-    if (!this.#buffer.length) return true;
+    if (!this.#pendingBytes) return true;
     process.stderr.write("ACP_HOST_TRUNCATED_INPUT\n");
     return false;
   }
@@ -132,17 +132,35 @@ export class AcpHost {
     );
   };
   receive(chunk: Buffer): void {
-    if (this.#closed) return;
-    this.#buffer += this.#decoder.write(chunk);
-    // 预算按 UTF-8 字节计量；完整行与未完成片段都不能绕过帧大小限制。
-    let newline: number;
-    while ((newline = this.#buffer.indexOf("\n")) >= 0) {
-      const line = this.#buffer.slice(0, newline);
-      this.#buffer = this.#buffer.slice(newline + 1);
-      if (Buffer.byteLength(line) > 8 * 1024 * 1024) {
+    let start = 0;
+    while (!this.#closed && start < chunk.length) {
+      // LF 不会出现在 UTF-8 多字节字符内部。只扫描新字节，换行符本身不占帧预算。
+      const newline = chunk.indexOf(10, start);
+      const end = newline < 0 ? chunk.length : newline;
+      const size = this.#pendingBytes + (end - start);
+      if (size > MAX_INPUT_FRAME_BYTES) {
         this.#fail("input frame budget exceeded");
         return;
       }
+      let line: string;
+      if (newline >= 0 && !this.#pending) {
+        line = chunk.toString("utf8", start, end);
+      } else {
+        // 分片按倍数扩容，避免反复复制整帧或为每个小分片保留对象。只解码已写入的区间。
+        if (!this.#pending || this.#pending.length < size) {
+          const capacity = Math.max(size, this.#pending ? this.#pending.length * 2 : 256);
+          const next = Buffer.allocUnsafe(Math.min(capacity, MAX_INPUT_FRAME_BYTES));
+          this.#pending?.copy(next, 0, 0, this.#pendingBytes);
+          this.#pending = next;
+        }
+        chunk.copy(this.#pending, this.#pendingBytes, start, end);
+        this.#pendingBytes = size;
+        if (newline < 0) return;
+        line = this.#pending.toString("utf8", 0, size);
+        this.#pending = undefined;
+        this.#pendingBytes = 0;
+      }
+      start = end + 1;
       try {
         this.#accept(hostRecord(JSON.parse(line)));
       } catch {
@@ -150,8 +168,6 @@ export class AcpHost {
         return;
       }
     }
-    if (Buffer.byteLength(this.#buffer) > 8 * 1024 * 1024)
-      this.#fail("input frame budget exceeded");
   }
   #accept(message: Record<string, unknown>): void {
     if (typeof message["catalogId"] === "number") {
@@ -249,6 +265,8 @@ export class AcpHost {
   close(): Promise<void> {
     if (this.#closing) return this.#closing;
     this.#closed = true;
+    this.#pending = undefined;
+    this.#pendingBytes = 0;
     this.#output.close();
     for (const pending of this.#native.values()) pending.reject(new Error("ACP host closed"));
     this.#native.clear();
