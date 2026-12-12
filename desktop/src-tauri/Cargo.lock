@@ -690,7 +690,7 @@ dependencies = [
 
 [[package]]
 name = "codeagent"
-version = "0.63.1"
+version = "0.64.0"
 dependencies = [
  "atomicwrites",
  "base64 0.23.1",

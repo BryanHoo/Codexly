@@ -18,7 +18,7 @@ In the archive list, choose all archived tasks, tasks last updated more than 1, 
 
 Open a sidebar task's **More actions → Export conversation** to save JSON with task information, all historical turns, messages, execution items, and attachment metadata. Earlier history is fetched automatically. Web and mobile browsers download to the current device; the desktop app opens a native save dialog. Attachment binaries are excluded, and exports are limited to 64 MiB. Running tasks include content available while reading; the file is intended for inspection and processing and cannot be imported to restore a conversation.
 
-Switch the sidebar between projects and a timeline grouped by Today, Yesterday, the last seven days, and Earlier. The task board follows New Task. Scheduled tasks are in the sidebar footer. Task rows show running, completed, and approval states and open the original task. Visible foreground panes acknowledge corresponding system alerts; asynchronous questions show an awaiting-answer state until answered or closed.
+Switch the sidebar between projects and a timeline grouped by Today, Yesterday, the last seven days, and Earlier. The task board follows New Task. Scheduled tasks are in the sidebar footer. Task row icons distinguish running, awaiting approval, awaiting an answer, completed, and failed states. Select a row to open its task. Visible foreground panes acknowledge corresponding system alerts. An asynchronous question shows the awaiting-answer state until it is answered or closed.
 
 Read notifications and resolved requests remove their corresponding system alerts. Reading an alert does not approve an action or answer a question; other unread alerts for the same task remain. Notification history has automatic retention limits and prioritizes unread items, so use task history for the full record.
 
@@ -118,7 +118,7 @@ The toolbar supports remote setup, branch publication, fetch, and fast-forward-o
 
 Choose or create a worktree from the branch menu beneath the composer, then send the first message there. Existing conversations retain their original directory. Dependencies and ignored environment files are not copied automatically. Resolve merge conflicts in an external Git tool. See the bilingual [Git guide](git-workflow.md).
 
-Ordinary chat and project conversations share the header's host-application menu for opening the working directory. Chat prefers the directory selected in the draft or the task's actual directory. The entry appears only when host applications are available and is hidden for remote LAN access.
+Chat and project conversations share the header's quick-open control. Select the app button to open the working directory, or use the adjacent arrow to choose another app. Chat prefers the directory selected in the draft or the task's actual directory. The control appears only when host applications are available and is hidden for remote LAN access.
 
 ## Scheduled work
 
