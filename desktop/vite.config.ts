@@ -10,7 +10,7 @@ const tauriDevHost = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [
-    appRecoveryPlugin(),
+    appRecoveryPlugin("desktop"),
     projectLanguagePlugin(),
     react(), tailwindcss(),
   ],

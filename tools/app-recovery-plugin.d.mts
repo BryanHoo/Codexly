@@ -1,3 +1,3 @@
 import type { Plugin } from "vite";
 
-export function appRecoveryPlugin(): Plugin;
+export function appRecoveryPlugin(platform?: "web" | "desktop"): Plugin;
