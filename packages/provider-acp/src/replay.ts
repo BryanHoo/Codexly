@@ -388,7 +388,15 @@ export class AcpReplay {
             (value) => !this.#subagentUpdates.has(value),
           );
           next = candidate.next;
-          if (await matchesSteering(candidate.text, steering, attachments, this.taskId)) {
+          if (
+            await matchesSteering(
+              candidate.text,
+              steering,
+              attachments,
+              this.#attachments,
+              this.taskId,
+            )
+          ) {
             this.#flushUserPrefix();
             this.#current?.userMessage(steering.id, steering.text, steering.attachments ?? []);
             this.#userId = id;

@@ -77,9 +77,13 @@ export class AcpTaskManagement {
     if (task.status === "active") throw new Error("任务仍在运行");
     // 删除事务同时登记原生会话，防止清理失败或 Agent 不支持删除时重新导入。
     await this.store.catalog("task.remove", { id, hideNativeSession: true });
-    this.emit({ type: "task.removed", taskId: id, payload: { reason: "deleted" } });
-    await this.clear(id);
-    void this.deleteNative(task).catch(() => undefined);
+    try {
+      await this.clear(id);
+    } finally {
+      // 目录删除已提交，即使清理文件失败，也要通知视图并尝试原生清理。
+      this.emit({ type: "task.removed", taskId: id, payload: { reason: "deleted" } });
+      void this.deleteNative(task).catch(() => undefined);
+    }
   }
 }
 
@@ -109,11 +113,13 @@ export function createAcpTaskManagement(
     provider.store,
     (id) => active.has(id),
     async (task) => {
-      await link.deleteSession(task.id, task.sessionId);
-      await background.flush(task.id);
-      needsDefaults.delete(task.id);
+      if (task.sessionId) await (await link.get()).deleteSession(task.sessionId);
     },
     async (id) => {
+      // 先切断迟到通知的路由，不能依赖原生删除成功或及时返回。
+      link.forgetTask(id);
+      needsDefaults.delete(id);
+      await background.discard(id);
       await provider.initialization?.deleteTask(id);
       await provider.history.deleteTask(id);
       await provider.attachments.deleteTask(id);

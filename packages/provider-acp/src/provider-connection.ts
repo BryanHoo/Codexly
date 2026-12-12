@@ -55,13 +55,12 @@ export class AcpProviderConnection {
     }
   }
 
-  async deleteSession(taskId: string, sessionId: string | null): Promise<void> {
-    if (sessionId) {
-      await (await this.get()).deleteSession(sessionId);
-      this.subagents.forget(sessionId);
-    }
+  forgetTask(taskId: string): void {
+    const session = this.sessions.get(taskId);
+    if (session) this.subagents.forget(session);
     this.sessions.delete(taskId);
     this.detached.delete(taskId);
+    this.#disposable.delete(taskId);
   }
 
   async cancelBackground(taskId: string, target: AcpBackgroundTarget): Promise<void> {

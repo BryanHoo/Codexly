@@ -125,6 +125,76 @@ it("父回合完成后，子会话继续接收审批和流式输出", async () =
     .toContainEqual(expect.objectContaining({ type: "message", text: "后台子会话输出" }));
 });
 
+it.each([false, true])("删除任务不会在关闭时写回后台段（写入中：%s）", async (saving) => {
+  let update: ((sessionId: string, update: acp.SessionUpdate) => Promise<void>) | undefined;
+  const f = await fixture(
+    "codex",
+    async ({ params, client }) => {
+      update = (sessionId, update) =>
+        client.notify(acp.methods.client.session.update, { sessionId, update });
+      await update(params.sessionId, {
+        sessionUpdate: "subagent_update",
+        sessionId: "child",
+        state: { state: "running" },
+      });
+      return { stopReason: "end_turn" };
+    },
+    undefined,
+    {
+      capabilities: { sessionCapabilities: { delete: {} } },
+      deleteSession: () => {
+        throw new Error("原生删除失败");
+      },
+    },
+  );
+  const task = await f.provider.startTask();
+  await f.provider.startConfiguredTurn(task.id, input);
+  await expect.poll(() => f.tasks.get(task.id)?.status).toBe("idle");
+  if (!update) throw new Error("未收到首发请求");
+  const entered = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  const append = f.history.append.bind(f.history);
+  vi.spyOn(f.history, "append").mockImplementationOnce(async (...args) => {
+    entered.resolve(undefined);
+    await release.promise;
+    await append(...args);
+  });
+  const events: string[] = [];
+  f.provider.subscribeEvents((event) => events.push(event.type));
+  await update("child", {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "待删除正文" },
+  });
+  await vi.waitFor(() => {
+    expect(events).toContain("message.delta");
+  });
+  if (saving) {
+    await update("native", {
+      sessionUpdate: "subagent_update",
+      sessionId: "child",
+      state: { state: "idle" },
+    });
+    await entered.promise;
+  }
+  try {
+    const deletion = f.provider.deleteTask(task.id);
+    await vi.waitFor(() => {
+      expect(f.tasks.has(task.id)).toBe(false);
+    });
+    release.resolve(undefined);
+    await deletion;
+    await update("child", {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: "迟到正文" },
+    });
+    await f.provider.close();
+    expect((await f.history.read(task.id)).turns).toEqual([]);
+    expect(events.slice(events.indexOf("task.removed"))).toEqual(["task.removed"]);
+  } finally {
+    release.resolve(undefined);
+  }
+});
+
 it("只加载根会话并重放嵌套子会话，流式委派可被完整消息替换", async () => {
   const f = await fixture("claude");
   const task = await f.provider.startTask();

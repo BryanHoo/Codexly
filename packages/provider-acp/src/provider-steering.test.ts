@@ -3,7 +3,66 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AgentTurnNotSubmittedError } from "@codexly/core";
 import { fixture, input } from "./provider.test-support.js";
+import { AcpReplay } from "./replay.js";
 import type { AgentTurnOptions } from "@codexly/protocol";
+
+it("同回合多次长引导超出历史行预算时仍能完整读取并续发", async () => {
+  const finish = Promise.withResolvers<{ stopReason: "end_turn" }>();
+  const f = await fixture("codex", () => finish.promise, undefined, { steering: true });
+  f.app.onRequest(
+    "_session/steering",
+    (value) => value,
+    () => ({ outcome: "injected" }),
+  );
+  const task = await f.provider.startTask();
+  const settled = Promise.withResolvers<string>();
+  f.provider.subscribeEvents((event) => {
+    if (event.type === "provider.error") settled.resolve(event.payload.message);
+    if (event.type === "turn.completed") settled.resolve("completed");
+  });
+  const messages = Array.from({ length: 8 }, (_, i) => String(i) + "文".repeat(90_000));
+  const turn = await f.provider.startConfiguredTurn(task.id, input);
+  try {
+    await expect
+      .poll(async () => (await f.provider.readTask(task.id)).acpSession?.canSteer)
+      .toBe(true);
+    for (const text of messages) await f.provider.steerTurn(task.id, turn.id, { ...input, text });
+  } finally {
+    finish.resolve({ stopReason: "end_turn" });
+  }
+  expect(await settled.promise).toBe("completed");
+  const saved = (await f.history.read(task.id)).turns[0];
+  expect(saved?.items).toHaveLength(messages.length + 1);
+  for (const [index, text] of messages.entries()) {
+    const item = saved?.items[index + 1];
+    if (item?.type !== "message") throw new Error("缺少引导消息");
+    let restored = item.text;
+    for (const attachment of item.attachments ?? []) {
+      const file = await f.provider.readTaskAttachment(task.id, attachment.id);
+      if (!file) throw new Error("缺少引导正文附件");
+      restored += Buffer.from(file.content).toString("utf8");
+    }
+    expect(restored).toBe(text);
+  }
+  // 模拟带原生发送回执的历史，续文应按原始正文核对，不能拆成多个新回合。
+  if (!saved) throw new Error("缺少已保存回合");
+  await f.history.replace(task.id, [
+    { turn: saved, acpMessageId: "user-0", replayFingerprint: "0".repeat(64) },
+  ]);
+  const replay = new AcpReplay(f.history, task.id);
+  for (const [index, text] of [input.text, ...messages].entries()) {
+    await replay.update({
+      sessionUpdate: "user_message_chunk",
+      messageId: `user-${String(index)}`,
+      content: { type: "text", text },
+    });
+  }
+  await replay.complete();
+  expect((await f.history.read(task.id)).turns).toEqual([saved]);
+  await expect(f.provider.startConfiguredTurn(task.id, input)).resolves.toMatchObject({
+    status: "running",
+  });
+});
 
 it("在活动回合内发送引导并随原回合保存，旧回合不能再次发送", async () => {
   const finish = Promise.withResolvers<{ stopReason: "end_turn" }>();

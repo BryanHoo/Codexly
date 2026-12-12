@@ -4,7 +4,8 @@ import type { AgentTurn } from "@codexly/protocol";
 import type { ContentBlock } from "@agentclientprotocol/sdk";
 import type { AcpEventProjection } from "./event-projection.js";
 import { contentText } from "./message-projection.js";
-import type { AcpHistory } from "./history.js";
+import { AcpHistorySizeError, type AcpHistory } from "./history.js";
+import { archiveOversizedTurn } from "./turn-content.js";
 import type { AcpSessionInitialization } from "./session-initialization.js";
 import { patchAcpLocalTask } from "./task-creation.js";
 
@@ -42,7 +43,9 @@ export function persistAcpTurn(
   const userText = prompt.map(contentText).join("");
   const fingerprint = projection.content.fingerprint(final, userText);
   return prepareAcpHistoryCommit(
-    () => projection.content.materialize(final, history.cache.content(id), id),
+    history,
+    projection,
+    final,
     // 保存 Agent 回执身份，恢复时可准确合并同一条发送记录及随后到达的输出。
     (turn) =>
       history.append(
@@ -92,17 +95,29 @@ function acpHistoryWriteMessage(error: unknown): string {
 
 /** 附件只组装一次；历史已提交但目录更新失败时，后续只补写目录。 */
 export function prepareAcpHistoryCommit(
-  materialize: () => Promise<AgentTurn>,
+  history: AcpHistory,
+  projection: AcpEventProjection,
+  final: AgentTurn,
   append: (turn: AgentTurn) => Promise<void>,
   idle: () => Promise<void>,
 ): () => Promise<AgentTurn> {
   let stored: AgentTurn | undefined;
   let committed = false;
+  const id = projection.taskId;
+  const storage = history.cache.content(id);
   return async () => {
     try {
-      const turn = (stored ??= await materialize());
+      let turn = (stored ??= await projection.content.materialize(final, storage, id));
       if (!committed) {
-        await retryAcpHistoryWrite(() => append(turn));
+        try {
+          await retryAcpHistoryWrite(() => append(turn));
+        } catch (error) {
+          // 容量错误在写入前确定，原样重试不会成功。替换待提交记录后仍复用原来的回合 ID。
+          if (!(error instanceof AcpHistorySizeError)) throw error;
+          turn = await archiveOversizedTurn(turn, storage, id);
+          stored = turn;
+          await retryAcpHistoryWrite(() => append(turn));
+        }
         committed = true;
       }
       await retryAcpHistoryWrite(idle);

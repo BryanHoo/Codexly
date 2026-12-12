@@ -3,6 +3,7 @@ import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import { replayFingerprint } from "./replay-anchor.js";
 
 const TEXT_INLINE = 512 * 1024;
+export const USER_CONTINUATION = "用户消息续文.txt";
 const THOUGHT_INLINE = 64 * 1024;
 const TOOL_INLINE = 256 * 1024;
 const TOOL_FIELD_INLINE = 16 * 1024;
@@ -25,6 +26,41 @@ interface Overflow {
 function prefix(value: string, end: number): string {
   const last = value.charCodeAt(end - 1);
   return value.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end);
+}
+
+function textParts(name: string, body: string) {
+  const files: { name: string; text: string }[] = [];
+  for (let offset = 0; offset < body.length;) {
+    const text = prefix(body.slice(offset), ATTACHMENT_CHARS);
+    files.push({ name: `${name}-${String(files.length + 1)}.txt`, text });
+    offset += text.length;
+  }
+  return files;
+}
+
+/** 错误详情或大量条目元数据仍可能撑满历史行。只在实际超限时分片保留完整公开投影。 */
+export async function archiveOversizedTurn(
+  turn: AgentTurn,
+  storage: HistoricalTaskAttachments,
+  taskId: string,
+): Promise<AgentTurn> {
+  const attachments = await storage.prepare(taskId, {
+    ...emptyInput,
+    textAttachments: textParts("完整回合", JSON.stringify(turn)),
+  });
+  return {
+    ...turn,
+    error: turn.error ? prefix(turn.error, 1024) : turn.error,
+    items: [
+      {
+        type: "message",
+        id: `acp:history:${turn.id}`,
+        role: "assistant",
+        text: "回合超过历史大小限制，完整记录已按顺序保存为 JSON 文本附件。",
+        attachments,
+      },
+    ],
+  };
 }
 
 /** 快照预算和大正文保留预算分开；只有超出内联的内容才进入任务附件仓储。 */
@@ -222,8 +258,20 @@ export class AcpTurnContent {
     storage: HistoricalTaskAttachments,
     taskId: string,
   ): Promise<AgentTurn> {
-    if (!this.#extras.size && !turn.items.some((item) => item.type === "tool" && item.liveOutputId))
+    // 首发与后续引导共享用户正文预算。普通短消息按 JSON 最坏转义长度判断，
+    // 只有可能超限的回合才精确计量，实时展示、原生发送和回放指纹仍使用完整正文。
+    let userChars = 0;
+    for (const item of turn.items) {
+      if (item.type === "message" && item.role === "user") userChars += item.text.length;
+    }
+    const checkUsers = userChars * 6 > TEXT_INLINE;
+    if (
+      !checkUsers &&
+      !this.#extras.size &&
+      !turn.items.some((item) => item.type === "tool" && item.liveOutputId)
+    )
       return turn;
+    let userBytes = 0;
     const items: AgentItem[] = [];
     for (const original of turn.items) {
       const item =
@@ -231,6 +279,21 @@ export class AcpTurnContent {
           ? (({ liveOutputId: _id, ...rest }) => rest)(original)
           : original;
       const fields = this.#extras.get(item.id);
+      if (checkUsers && item.type === "message" && item.role === "user" && !fields) {
+        const size = Buffer.byteLength(JSON.stringify(item.text)) - 2;
+        if (userBytes + size > TEXT_INLINE) {
+          const text = prefix(item.text, Math.min(256, Math.floor((TEXT_INLINE - userBytes) / 6)));
+          userBytes += Buffer.byteLength(JSON.stringify(text)) - 2;
+          // 单条输入已有 1 MiB 上限，续文单独存放，不计入回答的截断额度。
+          const attachments = await storage.prepare(taskId, {
+            ...emptyInput,
+            textAttachments: [{ name: USER_CONTINUATION, text: item.text.slice(text.length) }],
+          });
+          items.push({ ...item, text, attachments: [...(item.attachments ?? []), ...attachments] });
+          continue;
+        }
+        userBytes += size;
+      }
       if (!fields || (item.type !== "message" && item.type !== "tool")) {
         items.push(item);
         continue;
@@ -241,11 +304,7 @@ export class AcpTurnContent {
         const body = extra.parts.join("");
         const name = field === "text" ? "回答续文" : field === "input" ? "工具输入" : "工具输出";
         truncated ||= extra.truncated;
-        for (let offset = 0, part = 1; offset < body.length; part++) {
-          const text = prefix(body.slice(offset), ATTACHMENT_CHARS);
-          files.push({ name: `${name}-${String(part)}.txt`, text });
-          offset += text.length;
-        }
+        files.push(...textParts(name, body));
       }
       const attachments = files.length
         ? await storage.prepare(taskId, { ...emptyInput, textAttachments: files })
@@ -266,6 +325,6 @@ export class AcpTurnContent {
             },
       );
     }
-    return { ...turn, items };
+    return items.every((item, index) => item === turn.items[index]) ? turn : { ...turn, items };
   }
 }

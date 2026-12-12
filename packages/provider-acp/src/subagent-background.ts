@@ -59,6 +59,14 @@ export class AcpSubagentBackground {
     return projection ? this.#snapshot(projection) : undefined;
   }
 
+  /** 调用前已解除会话绑定。丢弃未提交段，等已启动的历史和媒体写入结束后再删文件。 */
+  async discard(taskId: string): Promise<void> {
+    const media = this.#active.get(taskId)?.pendingMedia;
+    this.#active.delete(taskId);
+    this.#uncommitted.delete(taskId);
+    await Promise.allSettled([this.#saving.get(taskId), media]);
+  }
+
   async flush(taskId: string): Promise<void> {
     const previous = this.#saving.get(taskId);
     if (!previous && !this.#active.has(taskId) && !this.#uncommitted.has(taskId)) return;
@@ -75,6 +83,7 @@ export class AcpSubagentBackground {
       if (!projection) return;
       // 新前台回合可能在子会话落盘期间开始，先等已接收的媒体进入同一个后台段。
       while (projection.pendingMedia) await projection.pendingMedia;
+      if (this.#active.get(taskId) !== projection) return;
       const snapshot = this.#snapshot(projection);
       const items = snapshot.items.map((item) =>
         item.type === "tool"
@@ -83,7 +92,9 @@ export class AcpSubagentBackground {
       );
       const turn = { ...snapshot, items, completedAt: new Date().toISOString() };
       const write = prepareAcpHistoryCommit(
-        () => projection.content.materialize(turn, this.history.cache.content(taskId), taskId),
+        this.history,
+        projection,
+        turn,
         (stored) => this.history.append(taskId, stored),
         () => Promise.resolve(),
       );

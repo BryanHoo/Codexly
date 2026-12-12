@@ -26,6 +26,7 @@ interface Head {
   forkPending?: boolean;
 }
 export class AcpHistoryCorruptionError extends Error {}
+export class AcpHistorySizeError extends Error {}
 
 function receipt(turn: AgentTurn): Receipt {
   return { id: turn.id, digest: createHash("sha256").update(JSON.stringify(turn)).digest("hex") };
@@ -165,7 +166,7 @@ export class AcpHistory {
     const value =
       "turn" in entry ? (entry.replayFingerprint ? { version: 2, ...entry } : entry.turn) : entry;
     const data = Buffer.from(`${JSON.stringify(value)}\n`);
-    if (data.length > TURN_BYTES) throw new Error("ACP 单回合历史超过存储预算");
+    if (data.length > TURN_BYTES) throw new AcpHistorySizeError("ACP 单回合历史超过存储预算");
     return data;
   }
   async replace(

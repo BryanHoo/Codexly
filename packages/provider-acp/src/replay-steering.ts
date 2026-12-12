@@ -8,6 +8,7 @@ import {
   type AgentItem,
 } from "@codexly/protocol";
 import { contentText, mediaInput } from "./message-projection.js";
+import { USER_CONTINUATION } from "./turn-content.js";
 
 type UserMessage = Extract<AgentItem, { type: "message" }>;
 type UserUpdate = Extract<SessionUpdate, { sessionUpdate: "user_message_chunk" }>;
@@ -21,12 +22,24 @@ export async function matchesSteering(
   echoed: string,
   message: UserMessage,
   storage: HistoricalTaskAttachments,
+  content: HistoricalTaskAttachments,
   taskId: string,
 ): Promise<boolean> {
-  if (echoed && echoed === message.text) return true;
   if (!echoed.startsWith(message.text)) return false;
   let rest = echoed.slice(message.text.length);
-  const attachments = message.attachments ?? [];
+  let attachments = message.attachments ?? [];
+  const last = attachments.at(-1);
+  // 续文属于原始正文，不带上传文件名。只认正文仓储中的引用，避免误判同名用户附件。
+  if (last?.kind === "text" && last.name === USER_CONTINUATION) {
+    const continuation = await content.read(taskId, last.id);
+    if (continuation) {
+      const suffix = Buffer.from(continuation.content).toString("utf8");
+      if (!rest.startsWith(suffix)) return false;
+      rest = rest.slice(suffix.length);
+      attachments = attachments.slice(0, -1);
+    }
+  }
+  if (echoed && !rest) return true;
   // 按提交顺序核对附件展开后的正文。Codex 会将文件引用回放成带 @ 的 Markdown 链接。
   for (const attachment of attachments) {
     if (attachment.kind !== "text") continue;

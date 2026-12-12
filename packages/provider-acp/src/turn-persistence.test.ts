@@ -3,6 +3,8 @@ import type { AgentProviderEvent } from "@codexly/core";
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import { expect, it, vi } from "vitest";
 import { AcpHistory } from "./history.js";
+import { AcpEventProjection } from "./event-projection.js";
+import { settleAcpTurn } from "./turn-persistence.js";
 import { AcpReplay } from "./replay.js";
 import { fixture, input } from "./provider.test-support.js";
 
@@ -229,6 +231,28 @@ it("超长回答和工具输出保存为受控附件，刷新后仍可读且可�
   await expect(f.provider.startConfiguredTurn(task.id, input)).resolves.toMatchObject({
     status: "running",
   });
+});
+
+it("错误详情本身超过行预算时保留完整记录并释放运行态", async () => {
+  const f = await fixture("codex");
+  const projection = new AcpEventProjection("task", "turn", () => undefined, true);
+  const final = projection.fail("错误详情".repeat(180_000));
+  const active = new Map([["task", projection]]);
+  const idle = vi.fn(() => Promise.resolve());
+  await settleAcpTurn(f.history, projection, final, [], false, idle, new Map(), active);
+  expect(active.has("task")).toBe(false);
+  expect(idle).toHaveBeenCalledOnce();
+  const stored = (await f.history.read("task")).turns[0];
+  expect(stored).toMatchObject({ id: "turn", status: "failed" });
+  const item = stored?.items.at(-1);
+  if (item?.type !== "message") throw new Error("缺少完整记录");
+  let json = "";
+  for (const file of item.attachments ?? []) {
+    const part = await f.history.cache.content("task").read("task", file.id);
+    if (!part) throw new Error("无法读取回合附件");
+    json += Buffer.from(part.content).toString("utf8");
+  }
+  expect(JSON.parse(json)).toEqual(final);
 });
 
 it("磁盘空间不足时不宣告已保存，空间恢复后续发只补写同一个回合", async () => {
