@@ -32,9 +32,10 @@ export type SuggestionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onC
     label?: string;
     onClick?: (suggestion: string) => void;
     suggestion: string;
+    wrapLabel?: boolean;
   }>;
 
-/** 默认使用胶囊样式，项目快捷建议使用等宽的小圆角按钮。点击仅回传完整提示词。 */
+/** 默认使用胶囊样式，项目快捷建议使用小圆角按钮。点击仅回传完整提示词。 */
 export function Suggestion({
   children,
   className,
@@ -44,17 +45,18 @@ export function Suggestion({
   onClick,
   suggestion,
   type = "button",
+  wrapLabel = false,
   ...props
 }: SuggestionProps) {
   return (
     <Button
       className={cn(
         "agent-suggestion border border-separator bg-panel text-label font-medium text-muted-foreground hover:border-separator-strong hover:bg-control-hover hover:text-foreground",
-        compact
-          ? "h-7 min-h-7 w-28 justify-start rounded-control px-2 py-0 text-left"
-          : "h-auto min-h-8 max-w-full rounded-pill px-3 py-1.5 shadow-sm",
+        compact ? "min-w-0 select-none" : "max-w-full shadow-sm",
         className,
       )}
+      contentAlign={compact ? "start" : "center"}
+      data-compact={compact || undefined}
       data-slot="suggestion"
       onClick={() => {
         onClick?.(suggestion);
@@ -69,7 +71,9 @@ export function Suggestion({
           {icon}
         </span>
       )}
-      <span className="truncate">{children ?? label ?? suggestion}</span>
+      <span className={wrapLabel ? "min-w-0 whitespace-normal wrap-anywhere" : "truncate"}>
+        {children ?? label ?? suggestion}
+      </span>
     </Button>
   );
 }

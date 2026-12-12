@@ -114,22 +114,24 @@ function TimelineSuggestions({
 }: TimelineSuggestionsProps & { compact?: boolean }) {
   return (
     <Suggestions
-      // 保持四项单行等宽。窄屏只滚动建议区，内边距为键盘焦点环留出空间。
+      // 按会话栏的可用宽度切换两列和单排，桌面分栏时也能完整显示默认建议。
       className={
         compact
-          ? "agent-welcome-suggestions mt-3 w-max flex-nowrap justify-start gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:thin]"
+          ? "agent-welcome-suggestions mt-4 grid w-full max-w-sm grid-cols-2 items-stretch @min-[36rem]:w-fit @min-[36rem]:max-w-full @min-[36rem]:grid-cols-[repeat(4,minmax(0,max-content))]"
           : "agent-welcome-suggestions mt-6 max-w-xl"
       }
       label={label}
     >
       {suggestions.map((item) => (
-        <TooltipLabel key={item.id} tip={compact ? item.label : undefined}>
+        <TooltipLabel key={item.id} tip={item.kind === "saved" ? item.label : undefined}>
           <Suggestion
+            className={compact && item.kind === "saved" ? "@min-[36rem]:max-w-36" : undefined}
             compact={compact}
             icon={item.kind === undefined ? undefined : suggestionIcons[item.kind]}
             label={item.label}
             onClick={onSelect}
             suggestion={item.prompt}
+            wrapLabel={compact && item.kind !== "saved"}
           />
         </TooltipLabel>
       ))}
@@ -158,7 +160,7 @@ export function EmptyTimeline({
       aria-label={labels.conversation}
       className="grid min-h-0 min-w-0 flex-1 grid-cols-1 place-items-center px-4 py-6 sm:px-6"
     >
-      <div className="flex w-full max-w-2xl flex-col items-center text-center">
+      <div className="@container flex w-full max-w-2xl flex-col items-center text-center">
         <div
           className="agent-welcome-emblem grid size-12 place-items-center rounded-surface border border-separator bg-raised text-muted-foreground shadow-sm"
           data-slot="empty-timeline-emblem"

@@ -29,7 +29,47 @@ describe.each([
   { platform: "Web", Timeline: WebEmptyTimeline },
   { platform: "desktop", Timeline: EmptyTimeline },
 ])("$platform project quick start", ({ Timeline }) => {
-  it("fits compact shortcuts in one scrollable row and inserts the full prompt", async () => {
+  it.each([
+    { language: "zh-CN", theme: "light", width: 1440 },
+    { language: "en", theme: "dark", width: 1440 },
+    { language: "zh-CN", theme: "dark", width: 320 },
+    { language: "en", theme: "light", width: 320 },
+  ] as const)("shows all four full labels at $width px in $language", async ({ language, theme, width }) => {
+    const previousLanguage = i18n.language;
+    await i18n.changeLanguage(language);
+    await page.viewport(width, 720);
+    try {
+      await using screen = await render(
+        <div style={{ colorScheme: theme }}>
+          <Timeline
+            onProjectChange={vi.fn()}
+            onSelectSuggestion={vi.fn()}
+            projectId="codexly"
+            projects={projects}
+          />
+        </div>,
+      );
+      const group = screen.getByRole("group", { name: /快捷开始|Quick start/u });
+      const buttons = group.getByRole("button").all();
+      expect(buttons).toHaveLength(4);
+      for (const button of buttons) {
+        const label = button.element().lastElementChild!;
+        expect(getComputedStyle(label).textOverflow).toBe("clip");
+        expect(label.scrollWidth).toBe(label.clientWidth);
+      }
+
+      const bounds = buttons.map((button) => button.element().getBoundingClientRect());
+      const rows = new Set(bounds.map(({ top }) => Math.round(top)));
+      const columns = new Set(bounds.map(({ left }) => Math.round(left)));
+      expect(rows.size).toBe(width === 320 ? 2 : 1);
+      expect(columns.size).toBe(width === 320 ? 2 : 4);
+      expect(group.element().scrollWidth).toBe(group.element().clientWidth);
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+
+  it("keeps long saved titles accessible and inserts the full prompt on narrow screens", async () => {
     savePrompt("全局提示词");
     savePrompt("另一个项目的提示词", "another-project");
     savePrompt(longTitle, "codexly", promptBody);
@@ -54,24 +94,15 @@ describe.each([
     await expect.element(screen.getByRole("tooltip")).toHaveTextContent(longTitle);
     await expect.element(buttons.nth(1)).toHaveAccessibleName(/理解项目架构|Explore architecture/u);
     const labelElement = saved.getByText(longTitle).element();
-    const savedElement = saved.element();
-    const savedBounds = savedElement.getBoundingClientRect();
     const groupElement = group.element();
     expect(labelElement.scrollWidth).toBeGreaterThan(labelElement.clientWidth);
     expect(getComputedStyle(labelElement).textOverflow).toBe("ellipsis");
-    expect(savedBounds.height).toBeLessThanOrEqual(32);
-    expect(Number.parseFloat(getComputedStyle(savedElement).borderTopLeftRadius)).toBeLessThan(10);
-    for (const button of buttons.all()) {
-      const bounds = button.element().getBoundingClientRect();
-      expect(bounds.top).toBeCloseTo(savedBounds.top);
-      expect(bounds.width).toBeCloseTo(savedBounds.width);
-    }
     expect(groupElement.getBoundingClientRect().right).toBeLessThanOrEqual(320);
-    expect(groupElement.scrollWidth).toBeGreaterThan(groupElement.clientWidth);
+    expect(groupElement.scrollWidth).toBe(groupElement.clientWidth);
     await saved.click();
     expect(onSelectSuggestion).toHaveBeenCalledExactlyOnceWith(promptBody);
     await buttons.nth(3).click();
-    expect(groupElement.scrollLeft).toBeGreaterThan(0);
+    expect(onSelectSuggestion).toHaveBeenCalledTimes(2);
   });
 
   it("uses the first four project prompts and refreshes the shortcuts when a prompt is removed", async () => {
