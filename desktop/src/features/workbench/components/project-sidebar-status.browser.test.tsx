@@ -11,7 +11,7 @@ import "../../../shared/styles/workbench.css";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
-import { recordNativeTaskActivity } from "../../conversation/runtime/task-activity.js";
+import { recordNativeTaskActivity, recordRunningTaskActivity } from "../../conversation/runtime/task-activity.js";
 import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
 
 vi.mock("../../projects/project-context.js", () => ({
@@ -51,7 +51,7 @@ const taskActivity = recordNativeTaskActivity(new Map(), {
 type TaskListProps = ComponentProps<typeof ProjectSidebarTaskList>;
 
 function view(expanded = false, tasks: readonly AgentTask[] = [],
-  pagination?: Pick<TaskListProps, "expandedTaskProjects" | "setExpandedTaskProjects">,
+  overrides?: Partial<TaskListProps>,
 ) {
   const props: TaskListProps = {
     archiveTask: vi.fn(), deleteTask: vi.fn(),
@@ -69,10 +69,56 @@ function view(expanded = false, tasks: readonly AgentTask[] = [],
     setExpandedTaskProjects: vi.fn(), setRenamingTask: vi.fn(), taskActionPending: false,
     taskActivity, taskSearch: { error: null, isPending: false },
     tasksByProjectId: new Map([[project.id, tasks]]), toggleProject: vi.fn(),
-    ...pagination,
+    ...overrides,
   };
-  return <TooltipProvider><div style={{ width: 280 }}><ProjectSidebarTaskList {...props} /></div></TooltipProvider>;
+  // 与工作台一样由外层网格约束高度，避免快捷区根据自身内容反复调整预览数量。
+  return <TooltipProvider><div style={{ display: "grid", width: 280, height: 380 }}><ProjectSidebarTaskList {...props} /></div></TooltipProvider>;
 }
+
+it("在下方项目启动任务再滚回顶部时，首个项目的悬停、点击和运行图标仍对应原任务", async () => {
+  const projects = [project, { ...project, id: "project-b", name: "Second" }];
+  const tasksByProjectId = new Map(projects.map(({ id, name }) => [
+    id, Array.from({ length: 5 }, (_, index) => ({
+      id: `task-${index}`, projectId: id, title: `${name} ${index}`, pinned: false, updatedAt: project.createdAt,
+    })),
+  ]));
+  // 从三个运行任务增至四个，顶部快捷区的“查看全部”始终存在，首行坐标可直接比较。
+  const firstRunning = recordRunningTaskActivity(new Map(), project.id, "task-0");
+  const secondRunning = recordRunningTaskActivity(firstRunning, "project-b", "task-0");
+  const props = {
+    orderedProjects: projects,
+    tasksByProjectId,
+    expandedProjects: new Set(projects.map(p => p.id)),
+    taskActivity: recordRunningTaskActivity(secondRunning, "project-b", "task-1"),
+  };
+  await using screen = await render(view(true, [], props));
+  const tree = screen.getByTestId("project-tree-scroll");
+  const scroll = tree.element();
+  const first = tree.getByText("Codexly 0").element();
+  const rect = first.getBoundingClientRect();
+  scroll.scrollTop = scroll.scrollHeight;
+  await userEvent.hover(tree.getByText("Second 4"));
+  expect(first.getBoundingClientRect().bottom).toBeLessThan(scroll.getBoundingClientRect().top);
+  await screen.rerender(view(true, [], {
+    ...props, taskActivity: recordRunningTaskActivity(props.taskActivity, "project-b", "task-4"),
+  }));
+  scroll.scrollTop = 0;
+
+  // 按滚动前的屏幕坐标命中，不能让定位器自动滚动到目标并掩盖错位。
+  await expect.poll(() => document.elementFromPoint(rect.left + 10, rect.top + rect.height / 2)).toBe(first);
+  await userEvent.hover(first);
+  await expect.element(page.getByRole("tooltip")).toHaveTextContent("Codexly 0");
+  const link = first.closest("a")!;
+  const click = vi.fn((event: Event) => event.preventDefault());
+  link.addEventListener("click", click, { once: true });
+  await userEvent.click(first);
+  expect(click).toHaveBeenCalledOnce();
+  const spinner = link.querySelector(".sidebar-status-spinner")!;
+  const slot = spinner.parentElement!.getBoundingClientRect();
+  expect(spinner.getBoundingClientRect().width).toBeCloseTo(slot.width);
+  const offset = getComputedStyle(spinner).strokeDashoffset;
+  await expect.poll(() => getComputedStyle(spinner).strokeDashoffset).not.toBe(offset);
+});
 
 it("keeps the exhausted pagination label left of collapse", async () => {
   await i18n.changeLanguage("zh-CN");

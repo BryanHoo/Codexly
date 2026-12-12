@@ -347,7 +347,7 @@ describe("TaskStatusIndicator", () => {
     await userEvent.hover(screen.getByTestId("outside"));
     const spinner = status.element().querySelector("svg.sidebar-status-spinner")!;
     expect(getComputedStyle(spinner).animationName).not.toBe("none");
-    const firstTransform = getComputedStyle(spinner).transform;
-    await expect.poll(() => getComputedStyle(spinner).transform).not.toBe(firstTransform);
+    const firstOffset = getComputedStyle(spinner).strokeDashoffset;
+    await expect.poll(() => getComputedStyle(spinner).strokeDashoffset).not.toBe(firstOffset);
   });
 });

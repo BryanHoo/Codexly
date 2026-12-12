@@ -324,7 +324,7 @@ export function ProjectSidebarTaskList({
             </Suspense>
           ) : (
             <div
-              className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-3"
+              className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-none pb-3 contain-content"
               data-testid="project-tree-scroll"
             >
               <section className="min-w-0" aria-labelledby="temporary-tasks-title">

@@ -18,6 +18,14 @@
   color: var(--ui-color-text-muted);
 }
 
+/* 仅沿圆周移动描边，避免 WebKit 在滚动列表中为每个旋转的 SVG 建立独立变换层。
+   偏移量与圆弧的 pathLength 一致，确保每圈首尾衔接。 */
+@keyframes sidebar-status-spin {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
 /* 阻塞态（待审批 / 待回复）在 14px 实心圆外叠加克制柔光波纹提示介入，仅用合成层属性。 */
 .sidebar-status-indicator.text-task-waiting::after {
   content: "";
