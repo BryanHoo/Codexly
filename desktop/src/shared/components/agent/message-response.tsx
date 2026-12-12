@@ -48,6 +48,7 @@ import type { TextSnapshot } from "../../lib/append-only-text.js";
 import { unparsedStrongRemarkPlugin } from "./markdown-strong-plugin.js";
 import { InteractiveMessageBlock, StreamingMarkdown, useStreamingMarkdownTree } from "@codexly/ui/agent/streaming-markdown";
 import { openMarkdownLink } from "./markdown-link-navigation.js";
+import "../../styles/streamdown.css";
 
 type MarkdownLinkProps = ComponentProps<"a"> & {
   node?: unknown;

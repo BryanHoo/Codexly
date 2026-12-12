@@ -117,6 +117,31 @@ it("同一运行时的搜索和视图共享保护，最后一个使用者释放�
   expect(await history.hasTurns("task")).toBe(false);
 });
 
+it("退订归还租约后立即返回，后台再回收超额历史", async () => {
+  const { root } = await fixture();
+  const history = new AcpHistory(root, undefined, 0);
+  const usage = new AcpHistoryUse(history);
+  try {
+    for (const task of ["first", "second"]) {
+      await usage.retain(task);
+      await history.append(task, turn);
+      await history.cache.setReplayable(task, true);
+      await usage.release(task);
+    }
+    expect(await history.hasTurns("first")).toBe(true);
+    expect(await history.hasTurns("second")).toBe(true);
+    await vi.waitFor(
+      async () => {
+        expect(await history.hasTurns("first")).toBe(false);
+        expect(await history.hasTurns("second")).toBe(false);
+      },
+      { timeout: 3_000 },
+    );
+  } finally {
+    await history.cache.stopMaintenance();
+  }
+});
+
 it("并发关闭多个任务后统一回收，不因维护锁忙而遗留超额缓存", async () => {
   const { root } = await fixture();
   const history = new AcpHistory(root, undefined, 0);
@@ -127,6 +152,7 @@ it("并发关闭多个任务后统一回收，不因维护锁忙而遗留超额�
     await history.cache.setReplayable(task, true);
   }
   await usage.close();
+  await history.cache.stopMaintenance();
   for (const task of ["a", "b", "c"]) expect(await history.hasTurns(task)).toBe(false);
 });
 

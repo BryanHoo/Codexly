@@ -28,7 +28,7 @@ export class AcpHistoryUse {
     if (!release) return;
     this.#users.delete(id);
     await release();
-    await this.history.cache.prune();
+    this.history.cache.schedulePrune();
   }
   async readAttachment(originals: HistoricalTaskAttachments, task: string, id: string) {
     const original = await originals.read(task, id);
@@ -44,8 +44,6 @@ export class AcpHistoryUse {
     const releases = await Promise.allSettled(
       [...this.#users.keys()].map((id) => this.release(id)),
     );
-    // 并发释放时其他回收者可能因维护锁忙而跳过；全部释放后再统一收敛一次。
-    await this.history.cache.prune();
     const failures = releases.filter((entry) => entry.status === "rejected");
     if (failures.length)
       throw new AggregateError(

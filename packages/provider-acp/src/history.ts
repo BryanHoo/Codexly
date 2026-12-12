@@ -357,7 +357,7 @@ export class AcpHistory {
   /** 搜索锚定当前不可变投影；后续追加或重放不能改变命中的上下文页。 */
   async currentCursor(task: string): Promise<string | null> {
     const head = await this.#head(this.#root(task));
-    return head
+    return head?.end
       ? Buffer.from(
           JSON.stringify({ task: this.#key(task), generation: head.generation, end: head.end }),
         ).toString("base64url")

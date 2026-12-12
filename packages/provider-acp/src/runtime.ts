@@ -163,8 +163,7 @@ export class AcpRuntime {
         const pending = this.#entries
           .get(task.projectId ?? "temporary")
           ?.providers.some((provider) => provider.hasPendingTurn(task.id));
-        const cold = !input.cursor && task.sessionId && !pending;
-        if (cold && !(await this.#history.hasTurns(task.id))) {
+        const loadHistory = async () => {
           this.#checkOpen();
           if (this.#searches.size >= 4) throw new Error("ACP 冷历史搜索达到并发限制");
           const controller = new AbortController();
@@ -185,8 +184,12 @@ export class AcpRuntime {
             signal?.removeEventListener("abort", stop);
             this.#searches.delete(pending);
           }
-        }
-        const page = await searchAcpHistory(this.#history, task.id, input, signal, limit);
+        };
+        const page = await searchAcpHistory(this.#history, task.id, input, {
+          signal,
+          limit,
+          loadHistory: task.sessionId && !pending ? loadHistory : undefined,
+        });
         hit = page.data.length > 0;
         return page;
       } finally {
@@ -359,7 +362,6 @@ export class AcpRuntime {
       await release();
     }
   }
-
   forScope(scope: AgentTaskScope): AgentProvider {
     return this.#scope(scope);
   }
@@ -466,7 +468,6 @@ export class AcpRuntime {
         failures.map((result): unknown => result.reason),
         "ACP 项目释放失败",
       );
-    await this.#history.cache.prune();
     if (this.#entries.get(id) !== entry) return;
     this.commandOutput.release(id);
     this.#entries.delete(id);

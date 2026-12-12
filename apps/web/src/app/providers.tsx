@@ -7,8 +7,9 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
-import { type ReactNode, useEffect } from "react";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { Toaster } from "@codexly/ui/core/toaster";
+import { ProductStartup, useProductName } from "@codexly/ui/core/product-brand";
 
 import { ProjectProvider } from "../features/projects/project-context.js";
 import {
@@ -16,7 +17,6 @@ import {
   useAccess,
   type AccessContextValue,
 } from "../features/access/access-context.js";
-import { PairingGate } from "../features/access/pairing-gate.js";
 import { codexlyClient } from "../features/projects/project-queries.js";
 import { createBrowserTaskNotifier } from "../features/notifications/browser-task-notifier.js";
 import { createActionMutationCache } from "../features/notifications/action-notifications.js";
@@ -24,13 +24,21 @@ import { EngineSetupGate } from "../features/provider-connection/components/engi
 import { ComposerDraftProvider } from "../features/workbench/composer-draft-context.js";
 import { ProjectTodoProvider } from "../features/workbench/project-todo-context.js";
 import { getNotificationPreference } from "../features/settings/notification-preference.js";
-import { I18nextProvider, i18n } from "../i18n/i18n.js";
+import { productNamePreference } from "../features/settings/product-name-preference.js";
+import { getCurrentLanguage, I18nextProvider, i18n } from "../i18n/i18n.js";
 import { TooltipProvider } from "../shared/components/core/tooltip.js";
 import { useTranslation } from "../i18n/i18n.js";
 import { installInactiveSnapshotMemoryLimit } from "./snapshot-memory.js";
 import { router } from "./router.js";
 
 export const DEFAULT_QUERY_GC_TIME_MS = 2 * 60_000;
+
+// 已认证的本机和浏览器会话启动时无需加载配对表单。
+const PairingGate = lazy(() =>
+  import("../features/access/pairing-gate.js").then(({ PairingGate }) => ({
+    default: PairingGate,
+  })),
+);
 
 export function createAppQueryClient() {
   const queryClient = new QueryClient({
@@ -78,13 +86,24 @@ export function AccessControlledContent({
     return children;
   }
   return (
-    <PairingGate
-      error={access.error}
-      loading={access.loading}
-      onPair={access.pair}
-      onRetry={access.retry}
-      pairing={access.pairing}
-    />
+    <Suspense fallback={<AccessStartup />}>
+      {access.loading ? (
+        <AccessStartup />
+      ) : (
+        <PairingGate
+          error={access.error}
+          onPair={access.pair}
+          onRetry={access.retry}
+          pairing={access.pairing}
+        />
+      )}
+    </Suspense>
+  );
+}
+
+function AccessStartup() {
+  return (
+    <ProductStartup language={getCurrentLanguage()} name={useProductName(productNamePreference)} />
   );
 }
 

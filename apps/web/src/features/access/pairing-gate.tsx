@@ -1,29 +1,23 @@
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { ArrowRight, KeyRound, RotateCw } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
-import { ProductStartup, useProductName } from "@codexly/ui/core/product-brand";
-
-import { getCurrentLanguage, useTranslation } from "../../i18n/i18n.js";
-import { productNamePreference } from "../settings/product-name-preference.js";
+import { useTranslation } from "../../i18n/i18n.js";
 import { Button } from "../../shared/components/core/button.js";
 import { Input } from "../../shared/components/core/input.js";
 import type { AccessError } from "./access-context.js";
 
 export function PairingGate({
   error,
-  loading,
   onPair,
   onRetry,
   pairing,
 }: Readonly<{
   error: AccessError;
-  loading: boolean;
   onPair: (code: string) => Promise<void>;
   onRetry: () => void;
   pairing: boolean;
 }>) {
   const { t } = useTranslation("common");
-  const name = useProductName(productNamePreference);
   const [code, setCode] = useState("");
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
@@ -33,8 +27,6 @@ export function PairingGate({
       void onPair(value);
     }
   };
-
-  if (loading) return <ProductStartup language={getCurrentLanguage()} name={name} />;
 
   return (
     <main className="access-gate grid h-full min-h-0 place-items-center overflow-y-auto bg-window px-5 py-10 text-foreground">

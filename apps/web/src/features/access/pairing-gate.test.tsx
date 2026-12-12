@@ -9,13 +9,7 @@ describe("PairingGate", () => {
 
   it("renders an accessible pairing form without inline action errors", () => {
     const markup = renderToStaticMarkup(
-      <PairingGate
-        error={null}
-        loading={false}
-        onPair={vi.fn()}
-        onRetry={vi.fn()}
-        pairing={false}
-      />,
+      <PairingGate error={null} onPair={vi.fn()} onRetry={vi.fn()} pairing={false} />,
     );
 
     expect(markup).toContain('src="/brand/codexly-logo.svg"');

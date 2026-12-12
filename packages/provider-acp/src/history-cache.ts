@@ -6,6 +6,7 @@ import { HistoricalTaskAttachments, renameStorageFile } from "@codexly/core/task
 
 export const ACP_HISTORY_CACHE_BYTES = 256 * 1024 * 1024;
 const SEARCH_GRACE_MS = 60_000;
+const PRUNE_DELAY_MS = 1_000;
 const generationFile = /^[a-f0-9-]{36}\.(jsonl|tmp)$/;
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 const busy = (error: unknown) => (error as NodeJS.ErrnoException).code === "EBUSY";
@@ -18,7 +19,9 @@ export class AcpHistoryCache {
   >();
   #searches = 0;
   #maintenance: ReturnType<typeof setTimeout> | undefined;
+  #maintenanceAt: number | undefined;
   #maintaining: Promise<void> | undefined;
+  #stoppingMaintenance: Promise<void> | undefined;
   #disconnected = false;
   constructor(
     readonly directory: string,
@@ -100,10 +103,13 @@ export class AcpHistoryCache {
     this.#disconnected = true;
     clearTimeout(this.#maintenance);
   }
-  async stopMaintenance(): Promise<void> {
+  stopMaintenance(): Promise<void> {
     clearTimeout(this.#maintenance);
-    await this.#maintaining;
-    clearTimeout(this.#maintenance);
+    this.#stoppingMaintenance ??= Promise.resolve(this.#maintaining).then(async () => {
+      // 正常退出前执行待处理的维护。断连后不可再使用目录 RPC。
+      if (this.#maintenanceAt !== undefined && !this.#disconnected) await this.#pruneInBackground();
+    });
+    return this.#stoppingMaintenance;
   }
   async wasEvicted(task: string): Promise<boolean> {
     try {
@@ -207,22 +213,51 @@ export class AcpHistoryCache {
     }
     return bytes;
   }
-  // 冷回放关闭临时 Provider 时可能连续请求多次清理，合并成一次后台维护。
-  #schedulePrune(delay: number): void {
-    if (this.#maintenance || this.#disconnected) return;
-    this.#maintenance = setTimeout(() => {
-      this.#maintenance = undefined;
-      this.#maintaining = this.#prune().catch(() => {
-        process.stderr.write("ACP_HISTORY_PRUNE_FAILED\n");
-      });
-    }, delay);
+  /** 归还任务租约后合并回收请求，避免在退订时扫描整个历史目录。 */
+  schedulePrune(delay = PRUNE_DELAY_MS): void {
+    if (this.#stoppingMaintenance || this.#disconnected) return;
+    const deadline = performance.now() + delay;
+    if (this.#maintenanceAt !== undefined && this.#maintenanceAt <= deadline) return;
+    this.#maintenanceAt = deadline;
+    this.#armMaintenance();
+  }
+
+  #armMaintenance(): void {
+    if (
+      this.#maintaining ||
+      this.#maintenanceAt === undefined ||
+      this.#stoppingMaintenance ||
+      this.#disconnected
+    )
+      return;
+    clearTimeout(this.#maintenance);
+    this.#maintenance = setTimeout(
+      () => {
+        this.#maintenance = undefined;
+        this.#maintenanceAt = undefined;
+        this.#maintaining = this.#pruneInBackground().finally(() => {
+          // 扫描期间释放的会话可能已被跳过，按请求安排下一轮。
+          this.#maintaining = undefined;
+          this.#armMaintenance();
+        });
+      },
+      Math.max(0, this.#maintenanceAt - performance.now()),
+    );
     this.#maintenance.unref();
+  }
+
+  async #pruneInBackground(): Promise<void> {
+    try {
+      await this.#prune();
+    } catch {
+      process.stderr.write("ACP_HISTORY_PRUNE_FAILED\n");
+    }
   }
   /** 释放后的维护扫描小策略与文件大小，容量统计与单个会话的读取独立。 */
   async prune(): Promise<void> {
     if (this.#disconnected) return;
     if (this.#searches) {
-      this.#schedulePrune(1000);
+      this.schedulePrune();
       return;
     }
     return this.#prune();
@@ -270,7 +305,7 @@ export class AcpHistoryCache {
           if (!policy?.replayable || policy.accessedAt !== candidate.accessedAt) continue;
           const remaining = policy.protectUntil - Date.now();
           if (remaining > 0 && remaining <= SEARCH_GRACE_MS) {
-            this.#schedulePrune(remaining);
+            this.schedulePrune(remaining);
             continue;
           }
           let writer: () => Promise<void>;

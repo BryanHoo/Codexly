@@ -96,8 +96,15 @@ export async function searchAcpHistory(
   history: AcpHistory,
   task: string,
   input: SearchOccurrencesQuery,
-  signal?: AgentCancellationSignal,
-  limit: 1 | 30 = 30,
+  {
+    signal,
+    limit = 30,
+    loadHistory,
+  }: {
+    signal?: AgentCancellationSignal | undefined;
+    limit?: 1 | 30 | undefined;
+    loadHistory?: (() => Promise<void>) | undefined;
+  } = {},
 ): Promise<SearchOccurrencesPage> {
   checkSearchCancellation(signal);
   const query = searchQuery(input.query);
@@ -121,7 +128,13 @@ export async function searchAcpHistory(
       throw new Error("无效 ACP 搜索游标");
     }
   } else {
-    const page = await history.currentCursor(task);
+    let page = await history.currentCursor(task);
+    // 同一历史指针同时判断冷缓存和固定搜索代际。只有重建后才需要重新读取。
+    if (!page && loadHistory) {
+      checkSearchCancellation(signal);
+      await loadHistory();
+      page = await history.currentCursor(task);
+    }
     if (!page) return { data: [], nextCursor: null };
     state = { task, query, page, offset: 0 };
   }
