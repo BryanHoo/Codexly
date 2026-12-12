@@ -160,7 +160,7 @@ export function PermissionApprovalRequestCard({
       setSubmitting(true);
       try {
         await onResolve(request, resolution, nextAttempt.key);
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "approval" });
       } catch (error) {
         notifyActionError(error);
         setSubmitting(false);

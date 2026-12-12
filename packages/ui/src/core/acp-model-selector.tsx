@@ -1,3 +1,4 @@
+import { displayError } from "@codexly/frontend-core/action-feedback";
 import { agentEngineName, isAgentEngine } from "@codexly/protocol";
 import type { AcpProfileClient } from "./acp-fast-mode-gate.js";
 import { useContext, useEffect, useEffectEvent, useState } from "react";
@@ -111,7 +112,7 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
   const reportFailure = useEffectEvent((failure: Error) => {
     const retry = props.retry;
     return toast.error(
-      failure.message,
+      displayError(failure, language),
       retry ? { duration: 0, action: { label: retry.label, onClick: retry.run } } : {},
     );
   });
@@ -144,13 +145,13 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
         if (controller.signal.aborted) return;
         const failure = reason instanceof Error ? reason : new Error(String(reason));
         setRemote({ engine: target, error: failure });
-        toast.error(failure.message);
+        toast.error(displayError(failure, language));
       },
     );
     return () => {
       controller.abort();
     };
-  }, [open, tab, engine, load]);
+  }, [open, tab, engine, load, language]);
   const model = options.find(
     (option): option is SelectOption => isModel(option) && option.type === "select",
   );

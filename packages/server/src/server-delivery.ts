@@ -3,7 +3,7 @@ import { extname, relative, sep } from "node:path";
 import { isIP } from "node:net";
 import { domainToASCII } from "node:url";
 
-import { TaskSnapshotBusyError } from "@codexly/core";
+import { AcpStartupError, TaskSnapshotBusyError } from "@codexly/core";
 import { MAX_AGENT_FILE_BYTES, TEMPORARY_TASK_SCOPE_ID } from "@codexly/protocol";
 import fastifyCookie from "@fastify/cookie";
 import fastifyMultipart from "@fastify/multipart";
@@ -213,6 +213,13 @@ export async function configureServerDelivery(
     limits: { fields: 0, files: 1, fileSize: MAX_AGENT_FILE_BYTES, parts: 1 },
   });
   app.setErrorHandler((error, request, reply) => {
+    const startup = AcpStartupError.fromFailure(error);
+    if (startup) {
+      recordRequestError(request, "PROVIDER_ERROR", error);
+      return reply
+        .code(502)
+        .send({ code: "PROVIDER_ERROR", message: startup.reason, retryable: false });
+    }
     if (error instanceof AcpProjectCapacityError) {
       recordRequestError(request, error.code, error);
       return reply.code(503).send({ code: error.code, message: error.message, retryable: true });

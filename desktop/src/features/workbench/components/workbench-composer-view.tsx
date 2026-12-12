@@ -1,3 +1,4 @@
+import { errorGuidance } from "@codexly/frontend-core/action-feedback";
 import { useErrorNotification } from "@codexly/ui/core/use-error-notification";
 import { buildAuthorizedTaskAttachmentUrl } from "../../../platform/native-asset-url.js";
 import { TurnGenerationStatus } from "@codexly/ui/agent/turn-generation-status";
@@ -130,7 +131,7 @@ export function ComposerProjectRootControls({
 export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
   const terminal = useContext(TerminalContext);
   const { t, i18n } = useTranslation(["workbench", "settings"]);
-  useErrorNotification(props.modelsError === null ? null : t("composer.modelListFailed"));
+  useErrorNotification(props.modelsError === null ? null : errorGuidance(props.modelsError, i18n.language) ?? t("composer.modelListFailed"));
   const generationRuntime = props.generationRuntime;
   // 生成状态先占位，让异步问答和引导队列仍紧邻输入框。
   const generationStatus =

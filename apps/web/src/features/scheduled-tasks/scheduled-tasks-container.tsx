@@ -69,6 +69,7 @@ function ExistingScheduledTasksContainer({
     },
   });
   const deleteMutation = useMutation({
+    mutationKey: ["scheduled-tasks", "delete"],
     mutationFn: (taskId: string) => context.client.deleteScheduledTask(taskId),
     onSuccess: (response, taskId) => {
       // 删除其他任务时保留当前编辑内容与新建草稿。
@@ -77,6 +78,7 @@ function ExistingScheduledTasksContainer({
     },
   });
   const enabledMutation = useMutation({
+    mutationKey: ["scheduled-tasks", "enabled"],
     mutationFn: ({ enabled, taskId }: { enabled: boolean; taskId: string }) =>
       context.client.setScheduledTaskEnabled(taskId, enabled),
     onSuccess: (response) => {
@@ -84,6 +86,7 @@ function ExistingScheduledTasksContainer({
     },
   });
   const runMutation = useMutation({
+    mutationKey: ["scheduled-tasks", "run"],
     mutationFn: (taskId: string) => context.client.runScheduledTaskNow(taskId),
     onSuccess: (response) => applyTasks(response.tasks),
   });

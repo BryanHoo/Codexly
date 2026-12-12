@@ -1,3 +1,9 @@
+import {
+  actionResults,
+  displayError,
+  mutationResult,
+  type ActionResult,
+} from "@codexly/frontend-core/action-feedback";
 import { ACP_PROJECT_CAPACITY } from "@codexly/protocol";
 import { isForkHistoryDeletionError } from "@codexly/frontend-core/task-deletion-error";
 import { MutationCache } from "@tanstack/react-query";
@@ -35,9 +41,7 @@ export function actionErrorMessage(error: unknown): string {
   if (isForkHistoryDeletionError(error)) {
     return i18n.t("errors.taskDeletionBlockedByForks", { ns: "common" });
   }
-  if (error instanceof Error && error.message.trim().length > 0) return error.message;
-  if (typeof error === "string" && error.trim().length > 0) return error;
-  return i18n.t("app.actionFailed", { ns: "common" });
+  return displayError(error, i18n.language);
 }
 
 export function notifyActionError(error: unknown): void {
@@ -48,10 +52,12 @@ export function notifyActionError(error: unknown): void {
   toast.error(actionErrorMessage(error));
 }
 
-export function notifyActionSuccess(
-  message = i18n.t("app.actionSucceeded", { ns: "common" }),
-): void {
-  toast.success(message);
+export function notifyActionSuccess(message: string | { result: ActionResult }): void {
+  toast.success(
+    typeof message === "string"
+      ? message
+      : actionResults[message.result][i18n.language.startsWith("en") ? 1 : 0],
+  );
 }
 
 export function createActionMutationCache(): MutationCache {
@@ -60,10 +66,15 @@ export function createActionMutationCache(): MutationCache {
       const options = readNotificationOptions(mutation);
       if (options !== false && options?.error !== false) notifyActionError(error);
     },
-    onSuccess(_data, _variables, _context, mutation) {
+    onSuccess(_data, variables, _context, mutation) {
       const options = readNotificationOptions(mutation);
       if (options === false || options?.successMessage === false) return;
-      notifyActionSuccess(options?.successMessage);
+      if (options?.successMessage !== undefined) {
+        notifyActionSuccess(options.successMessage);
+        return;
+      }
+      const result = mutationResult(mutation.options.mutationKey, variables);
+      if (result) notifyActionSuccess({ result });
     },
   });
 }

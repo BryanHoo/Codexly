@@ -118,7 +118,7 @@ function ApprovalRequestCard({
       setSubmitting(true);
       try {
         await onResolve(request, resolution, nextAttempt.key);
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "approval" });
       } catch (error) {
         notifyActionError(error);
         setSubmitting(false);
@@ -234,7 +234,7 @@ function UserInputRequestCard({
       setAttempt(nextAttempt);
       try {
         await onResolve(request, resolution, nextAttempt.key);
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "reply" });
       } catch (error) {
         notifyActionError(error);
         setSubmitting(false);
@@ -350,7 +350,9 @@ function AcpApprovalRequestCard(
       }}
       PlanMarkdown={LazyMessageResponse}
       onError={notifyActionError}
-      onSuccess={notifyActionSuccess}
+      onSuccess={() => {
+        notifyActionSuccess({ result: "reply" });
+      }}
     />
   );
 }

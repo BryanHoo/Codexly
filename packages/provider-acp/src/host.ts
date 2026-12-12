@@ -5,6 +5,7 @@ import type { Writable } from "node:stream";
 import {
   AcpAgentInstallError,
   AcpAuthenticationRequiredError,
+  AcpStartupError,
   AgentModelUnavailableError,
   AgentTurnNotSubmittedError,
   HostOutput,
@@ -208,6 +209,15 @@ export class AcpHost {
         },
         (error: unknown) => {
           const method = message["method"];
+          // 只有提交层已完成回滚，才允许桌面端把本次发送恢复为可重试。
+          const startup = AcpStartupError.fromFailure(error);
+          if (
+            startup &&
+            (method !== "prompt.start" || error instanceof AgentTurnNotSubmittedError)
+          ) {
+            this.#output.send({ id, error: startup.reason });
+            return;
+          }
           if (error instanceof AcpProjectCapacityError) {
             this.#output.send({ id, error: error.code });
             return;

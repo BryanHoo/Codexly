@@ -1,9 +1,32 @@
 import { Writable } from "node:stream";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, it, vi } from "vitest";
 import { AcpHost } from "./host.js";
+import { launchCatalogAgent } from "./codefree-adapter.js";
+
+it("Codex 握手失败时区分已删除的配置目录和损坏的配置，不公开原始内容", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "acp-startup-"));
+  const home = join(cwd, "custom-home");
+  const launch = () =>
+    launchCatalogAgent("codex", {
+      command: process.execPath,
+      args: ["-e", "process.exit(1)"],
+      cwd,
+      env: { CODEX_HOME: home },
+    });
+  try {
+    await expect(launch()).rejects.toMatchObject({ message: "CODEX_HOME_MISSING" });
+    await mkdir(home);
+    await writeFile(join(home, "config.toml"), 'secret = "private');
+    await expect(launch()).rejects.toMatchObject({ message: "CODEX_CONFIG_INVALID" });
+    await rm(join(home, "config.toml"));
+    await expect(launch()).rejects.toMatchObject({ message: "ACP_AGENT_START_FAILED" });
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
 
 it("配置后发送的路由拒绝通过固定错误码表明未提交，其他错误不宣称可重试", async () => {
   const directory = await mkdtemp(join(tmpdir(), "acp-prompt-error-"));

@@ -45,7 +45,7 @@ export function McpElicitationRequestCard({ interactive, onResolve, request }: R
         const next = resolvePendingRequestAttempt(attempt.current, resolution);
         attempt.current = next;
         await onResolve(request, resolution, next.key);
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "reply" });
       }}
       questionnaireLabels={{
         previous: qt("questionnaire.previous"),

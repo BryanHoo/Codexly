@@ -92,7 +92,7 @@ export class AccessSessionController {
     try {
       const status = await this.#client.pairAccess(code);
       this.#setState({ error: null, loading: false, pairing: false, status });
-      notifyActionSuccess();
+      notifyActionSuccess({ result: "paired" });
     } catch (error) {
       this.#setState({ ...this.#state, error: null, pairing: false });
       notifyActionError(error);
@@ -104,7 +104,7 @@ export class AccessSessionController {
       const status = await this.#client.logoutAccess();
       this.#queryClient.clear();
       this.#setState({ error: null, loading: false, pairing: false, status });
-      notifyActionSuccess();
+      notifyActionSuccess({ result: "signedOut" });
     } catch (error) {
       notifyActionError(error);
       throw error;

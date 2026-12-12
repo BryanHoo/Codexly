@@ -374,6 +374,12 @@ async fn request_with_input(
                 if matches!(
                     message.as_str(),
                     "ACP_HOST_PROMPT_NOT_SUBMITTED"
+                        | "CODEX_HOME_MISSING"
+                        | "CODEX_HOME_INACCESSIBLE"
+                        | "CODEX_CONFIG_INVALID"
+                        | "ACP_COMMAND_NOT_FOUND"
+                        | "ACP_COMMAND_DENIED"
+                        | "ACP_AGENT_START_FAILED"
                         | "ACP_MODEL_UNAVAILABLE"
                         | "ACP_PROJECT_CAPACITY"
                 ) =>

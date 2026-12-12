@@ -66,6 +66,27 @@ export class AgentTurnNotSubmittedError extends Error {
   }
 }
 
+/** 只传递宿主确认的原因，不把进程输出、配置内容或本机路径发给客户端。 */
+export class AcpStartupError extends Error {
+  constructor(
+    readonly reason:
+      | "CODEX_HOME_MISSING"
+      | "CODEX_HOME_INACCESSIBLE"
+      | "CODEX_CONFIG_INVALID"
+      | "ACP_COMMAND_NOT_FOUND"
+      | "ACP_COMMAND_DENIED"
+      | "ACP_AGENT_START_FAILED",
+    cause: unknown,
+  ) {
+    super(reason, { cause });
+  }
+
+  static fromFailure(error: unknown): AcpStartupError | undefined {
+    const failure = error instanceof AgentTurnNotSubmittedError ? error.cause : error;
+    return failure instanceof AcpStartupError ? failure : undefined;
+  }
+}
+
 /** Agent 刷新模型目录后仍缺少选定模型，且尚未执行 prompt。 */
 export class AgentModelUnavailableError extends AgentTurnNotSubmittedError {
   constructor() {

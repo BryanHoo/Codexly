@@ -1,6 +1,7 @@
-import { open } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
+import { AcpStartupError } from "@codexly/core";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parse } from "smol-toml";
 import type { AgentEngine } from "@codexly/protocol";
 
@@ -16,18 +17,40 @@ const object = (value: unknown): Record<string, unknown> =>
     : {};
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
-async function read(path: string): Promise<string | undefined> {
+async function readConfig(path: string): Promise<string | undefined> {
+  const file = await open(path, "r");
   try {
-    const file = await open(path, "r");
-    try {
-      if ((await file.stat()).size > 1024 * 1024) return;
-      return await file.readFile("utf8");
-    } finally {
-      await file.close();
-    }
-  } catch {
-    return;
+    if ((await file.stat()).size > 1024 * 1024) return;
+    return await file.readFile("utf8");
+  } finally {
+    await file.close();
   }
+}
+const read = (path: string) => readConfig(path).catch(() => undefined);
+
+/** 首次启动可以没有配置目录。仅在握手失败后检查，缺少可选的 config.toml 不算故障。 */
+export async function diagnoseCodexStartup(cause: unknown, cwd: string, env: NodeJS.ProcessEnv) {
+  const directory = resolve(cwd, text(env["CODEX_HOME"]) ?? join(homedir(), ".codex"));
+  let found = false;
+  try {
+    const info = await stat(directory);
+    if (!info.isDirectory()) return new AcpStartupError("CODEX_HOME_INACCESSIBLE", cause);
+    found = true;
+    const config = await readConfig(join(directory, "config.toml"));
+    if (config) {
+      try {
+        parse(config);
+      } catch {
+        return new AcpStartupError("CODEX_CONFIG_INVALID", cause);
+      }
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" && !found) return new AcpStartupError("CODEX_HOME_MISSING", cause);
+    if (code === "EACCES" || code === "EPERM" || code === "ENOTDIR")
+      return new AcpStartupError("CODEX_HOME_INACCESSIBLE", cause);
+  }
+  return new AcpStartupError("ACP_AGENT_START_FAILED", cause);
 }
 function endpoint(value: unknown): string | undefined {
   const raw = text(value);

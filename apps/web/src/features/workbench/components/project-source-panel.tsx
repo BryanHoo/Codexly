@@ -15,6 +15,7 @@ import {
   type TextFileEditorLabels,
 } from "@codexly/frontend-core/text-file-editor";
 import { useInlineTextFile } from "@codexly/ui/core/inline-text-file";
+import { notifyActionError } from "../../notifications/action-notifications.js";
 import { ProjectSourceError } from "@codexly/ui/core/project-source-error";
 import { TextEditorNotice } from "@codexly/ui/core/text-editor-notice";
 import { toast } from "@codexly/ui/core/notifications";
@@ -209,9 +210,7 @@ export function ProjectSourcePanel({
           }
           void client
             .openProject(projectId, rootPath, { appId: "system-default", path: target.path })
-            .catch((error: unknown) =>
-              toast.error(error instanceof Error ? error.message : String(error)),
-            );
+            .catch(notifyActionError);
         } else if (onOpenProjectFile) {
           runAfterConfirm(() => {
             onOpenProjectFile(target.path);

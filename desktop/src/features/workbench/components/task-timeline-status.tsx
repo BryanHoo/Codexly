@@ -299,7 +299,7 @@ export function MessageMetadata({
       try {
         // 仅在点击时生成剪贴板内容，避免渲染历史消息时序列化附件。
         await copyText(getCopyText?.() ?? text);
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "copied" });
         return true;
       } catch (error) {
         notifyActionError(error);
@@ -318,7 +318,7 @@ export function MessageMetadata({
         // 重试复用同一幂等键，避免响应丢失时重复创建任务。
         await onForkTask(lastTurnId, forkIdempotencyKeyRef.current, lastItemId);
         forkIdempotencyKeyRef.current = null;
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "forked" });
       } catch (error) {
         notifyActionError(error);
       } finally {

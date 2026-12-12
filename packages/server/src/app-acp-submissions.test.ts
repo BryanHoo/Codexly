@@ -10,6 +10,7 @@ import {
 import { createWorkspace, openRepository } from "./sqlite-state-repository.test-support.js";
 import {
   AgentModelUnavailableError,
+  AcpStartupError,
   AgentTurnNotSubmittedError,
   type TaskSubmissionRepository,
 } from "@codexly/core";
@@ -51,6 +52,20 @@ async function fixture(repository?: TaskSubmissionRepository) {
   closeCallbacks.push(() => app.close());
   return { ...h, ...settings, startConfiguredTurn, readTaskMetadata, stopSubmission, app };
 }
+
+it("启动失败只公开固定原因，修复后可用原键发送", async () => {
+  const h = await fixture();
+  const cause = new AcpStartupError("CODEX_HOME_MISSING", new Error("/private/path"));
+  h.startConfiguredTurn.mockRejectedValueOnce(new AgentTurnNotSubmittedError("private", { cause }));
+  const response = await h.app.inject(request);
+  expect(response.statusCode).toBe(502);
+  expect(response.json()).toEqual({
+    code: "PROVIDER_ERROR",
+    message: "CODEX_HOME_MISSING",
+    retryable: false,
+  });
+  expect((await h.app.inject(request)).statusCode).toBe(201);
+});
 
 it("按项目和提交键停止，可先于首发请求完成", async () => {
   const h = await fixture();

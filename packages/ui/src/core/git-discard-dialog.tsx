@@ -1,3 +1,4 @@
+import { displayError } from "@codexly/frontend-core/action-feedback";
 import { toast } from "./notifications.js";
 import type { DiscardProjectChangesRequest } from "@codexly/frontend-core/git-workspace-contract";
 import { useRef, useState } from "react";
@@ -60,7 +61,7 @@ export default function GitDiscardDialog({
       await onConfirm();
       toast.success(copy.discarded);
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : String(cause));
+      toast.error(displayError(cause, language));
     } finally {
       pending.current = false;
       setDiscarding(false);

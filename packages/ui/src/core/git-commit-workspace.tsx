@@ -1,3 +1,4 @@
+import { displayError } from "@codexly/frontend-core/action-feedback";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { List, ListTree, LoaderCircle, Ellipsis, Search, Undo2, X } from "lucide-react";
 import "./inspector-git.css";
@@ -35,7 +36,6 @@ import {
   type GitWorkspaceTranslate,
 } from "./git-commit-editor.js";
 import { useGitCommitDraft } from "./use-git-commit-draft.js";
-
 // 丢弃弹窗只在用户打开时加载，避免增加工作台及编辑器常驻包体。
 const GitDiscardDialog = lazy(() => import("./git-discard-dialog.js"));
 export function collectCommitFileEntries(
@@ -52,7 +52,6 @@ export function collectCommitFileEntries(
     });
   return [...entries.values()].sort((a, b) => a.path.localeCompare(b.path, "en"));
 }
-
 export type GitCommitWorkspaceProps = Readonly<{
   gitStatus: ProjectGitStatus;
   draftScope?: string;
@@ -97,7 +96,6 @@ export type GitCommitWorkspaceProps = Readonly<{
     primarySectionAction: ReactNode,
   ) => ReactNode;
 }>;
-
 /** 两端共用工作区；平台仅注入分页、差异读取和文件导航。 */
 export function GitCommitWorkspace({
   gitStatus,
@@ -196,7 +194,7 @@ export function GitCommitWorkspace({
       return true;
     } catch (cause) {
       setOperationError({
-        message: cause instanceof Error ? cause.message : String(cause),
+        message: displayError(cause, language),
         operation: action,
       });
       return false;
@@ -225,7 +223,7 @@ export function GitCommitWorkspace({
     } catch (cause) {
       if (!controller.signal.aborted)
         setOperationError({
-          message: cause instanceof Error ? cause.message : String(cause),
+          message: displayError(cause, language),
           operation: "generate",
         });
     } finally {
@@ -267,7 +265,9 @@ export function GitCommitWorkspace({
         busy={gitBusy}
         hasWorkingChanges={hasChanges}
         activeAction={isPushing ? (activeRemoteAction ?? "push") : null}
-        actionError={operationError?.message ?? (pushError ? null : (error?.message ?? null))}
+        actionError={
+          operationError?.message ?? (pushError || !error ? null : displayError(error, language))
+        }
         failureOperation={operationError?.operation ?? (!pushError && error ? "status" : undefined)}
         inspecting={isInspectingRemote}
         t={t}

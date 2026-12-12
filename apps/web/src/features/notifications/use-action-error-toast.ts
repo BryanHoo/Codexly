@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { errorGuidance } from "@codexly/frontend-core/action-feedback";
+import { i18n } from "../../i18n/i18n.js";
 import { notifyActionError } from "./action-notifications.js";
 
 export function useActionErrorToast(error: Error | null, message: string) {
@@ -11,6 +13,6 @@ export function useActionErrorToast(error: Error | null, message: string) {
     // 轮询持续失败时只提示一次，成功恢复后下一次失败仍会提示。
     if (notified.current) return;
     notified.current = true;
-    notifyActionError(message);
+    notifyActionError(errorGuidance(error, i18n.language) ?? message);
   }, [error, message]);
 }

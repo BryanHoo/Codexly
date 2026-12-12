@@ -332,7 +332,7 @@ export function MessageMetadata({
       try {
         // 只在明确点击时访问 Clipboard，避免渲染阶段触发浏览器权限请求。
         await writeClipboardText(getCopyText?.() ?? text);
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "copied" });
         return true;
       } catch (error) {
         notifyActionError(error);
@@ -351,7 +351,7 @@ export function MessageMetadata({
         // 重试复用同一幂等键，避免响应丢失时重复创建任务。
         await onForkTask(lastTurnId, forkIdempotencyKeyRef.current, lastItemId);
         forkIdempotencyKeyRef.current = null;
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "forked" });
       } catch (error) {
         notifyActionError(error);
       } finally {

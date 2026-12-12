@@ -1,3 +1,4 @@
+import { displayError } from "@codexly/frontend-core/action-feedback";
 import { useContext } from "react";
 import { AcpStartupCacheContext, useAcpPreviewCatalog } from "./acp-preview-cache.js";
 import { SettingsActions } from "./settings-group.js";
@@ -128,7 +129,7 @@ export function AcpGenerationSettings({
         </p>
       ) : !useStartupCache && query.error ? (
         <div role="alert" className="text-label text-danger">
-          {query.error.message}
+          {displayError(query.error, language)}
           <SettingsActions>
             <Button variant="ghost" onClick={() => void query.refetch()}>
               {zh ? "重试" : "Retry"}

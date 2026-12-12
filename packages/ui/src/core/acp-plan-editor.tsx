@@ -1,3 +1,4 @@
+import { displayError } from "@codexly/frontend-core/action-feedback";
 import { v4 as createUuid } from "uuid";
 import {
   useEffect,
@@ -37,6 +38,7 @@ export interface AcpPlanEditorHandle {
 }
 
 export interface AcpPlanEditorProps {
+  language?: string | undefined;
   ref?: Ref<AcpPlanEditorHandle>;
   id: string;
   projectId: string;
@@ -125,7 +127,7 @@ export function AcpPlanEditor(props: AcpPlanEditorProps) {
   const fail = (cause: unknown) => {
     if (!active.current) return;
     setOperationFailed(true);
-    toast.error(cause instanceof Error ? cause.message : String(cause));
+    toast.error(displayError(cause, props.language));
   };
   const busy = state.busy || pending || working;
   const blocked = state.view?.canEdit === false;

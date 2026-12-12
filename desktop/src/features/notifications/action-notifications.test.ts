@@ -83,6 +83,14 @@ describe("actionErrorMessage", () => {
     ).toBe(i18n.t("errors.gitLocalChangesOverwritten", { ns: "common" }));
   });
 
+  it("explains Codex startup errors from the desktop host in both languages", async () => {
+    const error = new NativeCommandError("ACP_REQUEST_FAILED", "CODEX_HOME_MISSING");
+    expect(actionErrorMessage(error)).toContain(".codex");
+    await i18n.changeLanguage("en");
+    expect(actionErrorMessage(error)).toContain("sign in");
+    expect(error.message).toBe("CODEX_HOME_MISSING");
+  });
+
   it("shows the Codex RPC error message", () => {
     const error = new NativeCommandError(
       "CODEX_RPC_ERROR",

@@ -87,7 +87,7 @@ export function PluginInstallSuggestionCard({
       try {
         await onResolve(request, resolution, nextAttempt.key);
         setDetailsOpen(false);
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "plugin" });
       } catch (error) {
         notifyActionError(error);
         setSubmitting(false);

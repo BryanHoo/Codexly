@@ -1,3 +1,4 @@
+import { displayError } from "@codexly/frontend-core/action-feedback";
 import { TooltipLabel } from "./tooltip.js";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { agentEngineName, type AgentEngine } from "@codexly/protocol";
@@ -97,7 +98,7 @@ export function useAcpTaskContinuation(
           }}
         />
         {target && draft.error ? (
-          <TooltipLabel tip={draft.error.message}>
+          <TooltipLabel tip={displayError(draft.error, language)}>
             <Button type="button" size="sm" variant="ghost" onClick={() => void draft.reload()}>
               {zh ? "重试配置" : "Retry configuration"}
             </Button>

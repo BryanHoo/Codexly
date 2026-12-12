@@ -1,3 +1,4 @@
+import { AcpStartupError } from "@codexly/core";
 import { MutationHttpError, type RunIdempotent } from "./routes/context.js";
 import { fingerprintPayload } from "./server-runtime.js";
 
@@ -86,7 +87,7 @@ export function createIdempotencyRunner(
         return action();
       })
       .catch((error: unknown) => {
-        if (error instanceof MutationHttpError) {
+        if (error instanceof MutationHttpError || AcpStartupError.fromFailure(error)) {
           throw error;
         }
         throw new MutationHttpError("PROVIDER_ERROR", "Agent provider request failed", 502, true);

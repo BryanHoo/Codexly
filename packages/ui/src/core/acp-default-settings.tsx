@@ -1,3 +1,4 @@
+import { errorGuidance } from "@codexly/frontend-core/action-feedback";
 import { SettingsActions } from "./settings-group.js";
 import {
   AcpStartupCacheContext,
@@ -146,6 +147,10 @@ export function AcpDefaultSettings({
       : snapshotDefaults === undefined
         ? query.error
         : null;
+  const message = errorGuidance(
+    error,
+    language ?? (labels === acpDefaultSettingsLabels.en ? "en" : "zh-CN"),
+  );
   const status = !currentMutation
     ? "idle"
     : mutation.isPending
@@ -163,7 +168,7 @@ export function AcpDefaultSettings({
     <>
       <SettingsSaveStatus
         status={status}
-        labels={labels}
+        labels={message ? { ...labels, saveError: message } : labels}
         onRetry={retry}
         beforeLeave={() =>
           scope.pending ??
@@ -174,7 +179,7 @@ export function AcpDefaultSettings({
       />
       {error ? (
         <div role="alert" className="mb-3 space-y-2 text-label text-danger">
-          <p>{labels.saveError}</p>
+          <p>{message ?? labels.saveError}</p>
           <SettingsActions>
             <Button type="button" variant="ghost" onClick={retry}>
               {labels.retry}

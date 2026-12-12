@@ -1,3 +1,4 @@
+import { errorGuidance } from "@codexly/frontend-core/action-feedback";
 import { TooltipLabel } from "./tooltip.js";
 import { Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./dialog.js";
@@ -299,9 +300,16 @@ export function AcpSettingsPanel({
                         onCheckedChange={(checked) => {
                           navigate(() => {
                             if (managed) {
-                              void configureEnabled(agent.engine, checked).catch(() => {
-                                toast.error(chinese ? "更新失败" : "Could not update");
-                              });
+                              void configureEnabled(agent.engine, checked).catch(
+                                (error: unknown) => {
+                                  toast.error(
+                                    errorGuidance(error, language) ??
+                                      (chinese
+                                        ? "未能更改智能体状态。请检查安装和登录状态后重试。"
+                                        : "Could not change agent status. Check installation and sign-in first."),
+                                  );
+                                },
+                              );
                               return;
                             }
                             if (!activation) return;

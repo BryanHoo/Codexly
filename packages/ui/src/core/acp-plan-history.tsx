@@ -1,3 +1,4 @@
+import { displayError } from "@codexly/frontend-core/action-feedback";
 import { toast } from "./notifications.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AcpPlanHistory as History } from "@codexly/protocol/acp-plan-api";
@@ -54,8 +55,7 @@ export function AcpPlanHistory({
         const result = await client.readAcpPlanHistory(id, { signal: request.signal });
         if (active.current && !request.signal.aborted) setHistory(result);
       } catch (cause) {
-        if (active.current && !request.signal.aborted)
-          setError(cause instanceof Error ? cause.message : String(cause));
+        if (active.current && !request.signal.aborted) setError(displayError(cause, language));
       } finally {
         if (active.current && query.current === request) {
           query.current = undefined;
@@ -64,7 +64,7 @@ export function AcpPlanHistory({
         }
       }
     },
-    [client, id],
+    [client, id, language],
   );
   useEffect(() => {
     active.current = true;
@@ -90,8 +90,7 @@ export function AcpPlanHistory({
     try {
       await onOpenTask(history.projectId, taskId, request.signal);
     } catch (cause) {
-      if (active.current && !request.signal.aborted)
-        toast.error(cause instanceof Error ? cause.message : String(cause));
+      if (active.current && !request.signal.aborted) toast.error(displayError(cause, language));
     } finally {
       if (navigation.current === request) {
         navigation.current = undefined;

@@ -230,7 +230,7 @@ export function ProjectSourcePanel({
       // 统一复用文件类型分类与宿主打开接口；仅点击后执行，无预读或后台请求。
       if (classifyProjectFileReference(target.path) === "system") {
         void client.openProject(projectId, rootPath, { appId: "system-default", path: target.path })
-          .catch((error: unknown) => toast.error(error instanceof Error ? error.message : String(error)));
+          .catch(notifyActionError);
       } else if (onOpenProjectFile) {
         runAfterConfirm(() => { onOpenProjectFile(target.path); });
       }

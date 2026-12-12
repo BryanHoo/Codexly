@@ -4,6 +4,8 @@ import * as acp from "@agentclientprotocol/sdk/unstable";
 import { AcpConnection, type AcpClientCallbacks } from "./connection.js";
 import type { AcpAgentLaunchOptions } from "./agent-launcher.js";
 import { AcpProcess, type AcpProcessCommand } from "./process.js";
+import { AcpStartupError } from "@codexly/core";
+import { diagnoseCodexStartup } from "./native-connection.js";
 import { startCodefreeServer, type CodefreeServer } from "./codefree-server.js";
 import { projectAcpConfig } from "./session-options.js";
 import { CodefreeBackends } from "./codefree-backends.js";
@@ -475,5 +477,14 @@ export function launchCatalogAgent(
   options: AcpAgentLaunchOptions = {},
 ) {
   if (engine === "acp-codefree-o") return startCodefreeAdapter(spec, callbacks, options);
-  return AcpProcess.start(spec, callbacks, options);
+  return AcpProcess.start(spec, callbacks, options).catch(async (error: unknown) => {
+    if (options.signal?.aborted) throw error;
+    const code = error instanceof Error && "code" in error ? error.code : undefined;
+    if (code === "ENOENT") throw new AcpStartupError("ACP_COMMAND_NOT_FOUND", error);
+    if (code === "EACCES" || code === "EPERM")
+      throw new AcpStartupError("ACP_COMMAND_DENIED", error);
+    if (engine === "codex")
+      throw await diagnoseCodexStartup(error, spec.cwd, { ...process.env, ...spec.env });
+    throw error;
+  });
 }

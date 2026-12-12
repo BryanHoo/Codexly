@@ -40,7 +40,13 @@ describe("action notifications", () => {
     toast.success.mockReset();
   });
 
-  it("shows one root toast for successful and failed user mutations", async () => {
+  it("explains missing Codex settings without leaking the underlying path", () => {
+    const failure = Object.assign(new Error("CODEX_HOME_MISSING"), { code: "PROVIDER_ERROR" });
+    expect(actionErrorMessage(failure)).toContain(".codex");
+    expect(actionErrorMessage(failure)).toContain("登录");
+  });
+
+  it("only announces success with a specific result and still reports errors", async () => {
     const mutationCache = createActionMutationCache();
 
     await executeMutation(mutationCache, () => Promise.resolve({ status: "ok" }));
@@ -48,7 +54,7 @@ describe("action notifications", () => {
       executeMutation(mutationCache, () => Promise.reject(new Error("native RPC details"))),
     ).rejects.toThrow("native RPC details");
 
-    expect(toast.success).toHaveBeenCalledWith("操作成功");
+    expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith("native RPC details");
   });
 
@@ -90,6 +96,23 @@ describe("action notifications", () => {
     expect(toast.success).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith("设置已保存");
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("announces the actual result of task changes, but respects silent mutations", async () => {
+    const client = new QueryClient({ mutationCache: createActionMutationCache() });
+    const pin = (pinned: boolean, silent = false) =>
+      client
+        .getMutationCache()
+        .build(client, {
+          mutationKey: ["tasks", "pin"],
+          mutationFn: (input: { pinned: boolean }) => Promise.resolve(input),
+          meta: { actionNotification: silent ? false : {} },
+        })
+        .execute({ pinned });
+    await pin(true);
+    await pin(false, true);
+    await pin(false);
+    expect(toast.success.mock.calls).toEqual([["任务已置顶"], ["已取消任务置顶"]]);
   });
 
   it("normalizes direct action results through the same root channel", () => {

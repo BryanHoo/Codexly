@@ -281,7 +281,7 @@ export function ProjectProvider({
           queryClient.setQueryData<ProjectPage>(["projects"], (currentPage) =>
             upsertProjectInPage(currentPage, response.project),
           );
-          notifyActionSuccess();
+          notifyActionSuccess({ result: "projectAdded" });
           return response.project;
         } catch (error) {
           notifyActionError(error);
@@ -372,7 +372,7 @@ export function ProjectProvider({
     async (projectId: string, rootPath: string) => {
       try {
         await gitStatusCoordinator.refreshProject(projectId, rootPath);
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "gitRefreshed" });
       } catch (error) {
         recordInternalWarning("git_status_refresh_failed", error, { projectId });
         notifyActionError(error);

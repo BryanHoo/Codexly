@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "../../../tests/browser/render-component.js";
 import { Toaster } from "@codexly/ui/core/toaster";
+import { AcpModelSelector } from "@codexly/ui/core/acp-model-selector";
 import { toast } from "@codexly/ui/core/notifications";
 import { SettingsSaveFeedbackProvider, SettingsSaveStatus } from "@codexly/ui/core/settings-save-status";
 import { useState } from "react";
@@ -10,6 +11,32 @@ import { invoke } from "../../platform/tauri/native-invoke.js";
 import "../../shared/styles/globals.css";
 
 afterEach(() => toast.dismiss());
+
+it("模型加载失败时直接说明目录缺失，并保留重试入口", async () => {
+  const run = vi.fn();
+  await using _screen = await render(
+    <>
+      <Toaster />
+      <AcpModelSelector
+        engine="codex"
+        options={[]}
+        onSelect={vi.fn()}
+        disabled
+        error={new Error("CODEX_HOME_MISSING")}
+        retry={{ label: "重新检测", run }}
+      />
+    </>,
+  );
+  for (const width of [320, 1280]) {
+    await page.viewport(width, 800);
+    await expect.element(page.getByText(/找不到配置目录.*\.codex/u)).toBeVisible();
+    const card = document.querySelector<HTMLElement>('[data-slot="toast"]')!;
+    expect(card.getBoundingClientRect().right).toBeLessThanOrEqual(width);
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+  }
+  await page.getByRole("button", { name: "重新检测", exact: true }).click();
+  expect(run).toHaveBeenCalledOnce();
+});
 
 it("桌面 IPC 的并发容量错误共用一条通用通知", async () => {
   mockIPC(() => Promise.reject({ code: "ACP_REQUEST_FAILED", message: "ACP_PROJECT_CAPACITY" }));

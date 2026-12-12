@@ -294,7 +294,7 @@ export function ProjectProvider({
           const response = await client.addProject(rootPaths);
           // Node 已返回注册后的完整项目表，浏览器仅更新服务端状态缓存。
           queryClient.setQueryData<ProjectPage>(["projects"], response.projects);
-          notifyActionSuccess();
+          notifyActionSuccess({ result: "projectAdded" });
           return response.project;
         } catch (error) {
           notifyActionError(error);
@@ -371,7 +371,7 @@ export function ProjectProvider({
     async (projectId: string, rootPath: string) => {
       try {
         await gitStatusCoordinator.refreshProject(projectId, rootPath);
-        notifyActionSuccess();
+        notifyActionSuccess({ result: "gitRefreshed" });
       } catch (error) {
         notifyActionError(error);
       }

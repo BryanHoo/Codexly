@@ -103,7 +103,7 @@ export function useWorkbenchBranchSwitch({
         if (
           await switchComposerBranch(client, queryClient, projectId, rootPath, gitStatus, branch)
         ) {
-          notifyActionSuccess();
+          notifyActionSuccess({ result: "branchSwitched" });
         }
       } catch (error) {
         notifyActionError(error);
@@ -135,7 +135,7 @@ export function useWorkbenchBranchSwitch({
           branch,
         );
         if (created) {
-          notifyActionSuccess();
+          notifyActionSuccess({ result: "branchCreated" });
         }
         return created;
       } catch (error) {

@@ -294,7 +294,7 @@ export function HostAttachmentPickerDialog({
         source: "host",
       });
       importAttemptRef.current = undefined;
-      notifyActionSuccess();
+      notifyActionSuccess({ result: "attachment" });
     } catch (error) {
       notifyActionError(error);
     } finally {

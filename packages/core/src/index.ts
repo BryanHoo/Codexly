@@ -12,6 +12,7 @@ export {
 export { searchTextMatches, searchTextSnippet } from "./search-text.js";
 export {
   AgentModelUnavailableError,
+  AcpStartupError,
   AgentTurnNotSubmittedError,
   type AgentCancellationSignal,
   type AgentModelCatalogFallback,

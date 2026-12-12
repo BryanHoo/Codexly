@@ -1,3 +1,4 @@
+import { displayError } from "@codexly/frontend-core/action-feedback";
 import { toast } from "./notifications.js";
 import {
   lazy,
@@ -115,8 +116,7 @@ export function AcpPlanWorkspace({
                 },
           );
       } catch (cause) {
-        if (active.current && !request.signal.aborted)
-          setListError(cause instanceof Error ? cause.message : String(cause));
+        if (active.current && !request.signal.aborted) setListError(displayError(cause, language));
       } finally {
         if (active.current && listController.current === request) {
           listController.current = undefined;
@@ -126,7 +126,7 @@ export function AcpPlanWorkspace({
         }
       }
     },
-    [client],
+    [client, language],
   );
   useEffect(() => {
     active.current = true;
@@ -159,8 +159,7 @@ export function AcpPlanWorkspace({
         setEditor({ id, view });
       }
     } catch (cause) {
-      if (active.current && !request.signal.aborted)
-        toast.error(cause instanceof Error ? cause.message : String(cause));
+      if (active.current && !request.signal.aborted) toast.error(displayError(cause, language));
     } finally {
       lock.current = false;
       if (active.current && !request.signal.aborted) setOperationPending(false);
@@ -185,7 +184,7 @@ export function AcpPlanWorkspace({
       }
     } catch (cause) {
       if (active.current && !request.signal.aborted) {
-        toast.error(cause instanceof Error ? cause.message : String(cause));
+        toast.error(displayError(cause, language));
         setRemoving(undefined);
       }
     } finally {
@@ -343,6 +342,7 @@ export function AcpPlanWorkspace({
       >
         {editor ? (
           <AcpPlanEditor
+            language={language}
             key={editor.id}
             ref={editorHandle}
             id={editor.id}

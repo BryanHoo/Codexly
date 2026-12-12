@@ -1,3 +1,4 @@
+import { errorGuidance } from "@codexly/frontend-core/action-feedback";
 import { TooltipLabel } from "./tooltip.js";
 import { SettingsGroup } from "./settings-group.js";
 import { useRef, useState, type ReactNode } from "react";
@@ -116,6 +117,7 @@ export function AcpAuthSettings({
   });
   const profileData = supportsSnapshots ? snapshot.data?.profile : profile.data;
   const profileFailed = supportsSnapshots ? live.isError : profile.isError;
+  const profileMessage = errorGuidance(supportsSnapshots ? live.error : profile.error, language);
   const providers = useQuery({
     queryKey: ["acp-providers", engine],
     enabled: profileData?.providerConfiguration === true && !!client.getAcpProviders,
@@ -216,7 +218,12 @@ export function AcpAuthSettings({
   if (!profileData && (profileFailed || (!supportsSnapshots && !client.getAcpAgent)))
     return (
       <div role="alert" className="flex items-center justify-between text-label">
-        <span>{chinese ? "连接配置读取失败" : "Could not read connection"}</span>
+        <span>
+          {profileMessage ??
+            (chinese
+              ? "无法读取连接配置，请检查智能体是否已安装并重试。"
+              : "Cannot read connection settings. Check that the agent is installed and try again.")}
+        </span>
         <Button
           type="button"
           variant="ghost"
@@ -250,6 +257,7 @@ export function AcpAuthSettings({
       >
         {profileFailed ? (
           <p role="alert" className="py-2 text-label text-danger">
+            {profileMessage ? `${profileMessage} ` : null}
             {chinese
               ? "重新检测失败，正在显示上次读取的配置。"
               : "Check failed. Showing the last loaded settings."}
