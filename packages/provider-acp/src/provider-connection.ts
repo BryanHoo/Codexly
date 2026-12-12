@@ -3,6 +3,10 @@ import { AcpSubagentSessions } from "./subagent-sessions.js";
 import type { AcpClientCallbacks, AcpConnection } from "./connection.js";
 import { nativeAcpModelRefresh } from "./model-refresh.js";
 import { submitAcpTurn } from "./turn-submission.js";
+import { RequestError } from "@agentclientprotocol/sdk";
+import type { LocalTask } from "@codexly/core";
+import type { AcpHistory } from "./history.js";
+import { AcpReplay } from "./replay.js";
 
 const IDLE_CONNECTION_MS = 30_000;
 
@@ -19,6 +23,7 @@ export class AcpProviderConnection {
   #previews = 0;
   #warmedByPreview = false;
   #nextModelRefresh = 0;
+  #reading: string | undefined;
 
   constructor(
     private readonly connect: (callbacks: AcpClientCallbacks) => Promise<AcpConnection>,
@@ -93,6 +98,49 @@ export class AcpProviderConnection {
     return true;
   }
 
+  /** 冷搜索独占短连接。只读回放复用历史写入事务，但不取得原生写入权或创建会话绑定。 */
+  async readStored(
+    task: LocalTask,
+    history: AcpHistory,
+    replays: Map<string, AcpReplay>,
+    signal: AbortSignal,
+  ) {
+    const { sessionId } = task;
+    if (!sessionId) return false;
+    const connection = await this.get();
+    signal.throwIfAborted();
+    const capability = connection.initialization._meta?.["sessionRead"];
+    if (
+      !capability ||
+      typeof capability !== "object" ||
+      !("supported" in capability) ||
+      capability.supported !== true
+    )
+      return false;
+    const replay = new AcpReplay(history, task.id);
+    replays.set(sessionId, replay);
+    this.#reading = sessionId;
+    try {
+      await connection.transport.agent.request(
+        "_session/read",
+        { sessionId, cwd: task.cwd },
+        { cancellationSignal: signal, stopWaitingOnCancel: true },
+      );
+      await connection.drainUpdates();
+      signal.throwIfAborted();
+      await replay.complete();
+      return true;
+    } catch (error) {
+      await replay.abort(error).catch(() => undefined);
+      signal.throwIfAborted();
+      if (error instanceof RequestError && error.code === -32601) return false;
+      throw error;
+    } finally {
+      replays.delete(sessionId);
+      this.#reading = undefined;
+    }
+  }
+
   get(): Promise<AcpConnection> {
     if (this.#closed) return Promise.reject(new Error("ACP Provider 已关闭"));
     if (!this.#pending) {
@@ -109,8 +157,13 @@ export class AcpProviderConnection {
           onSessionState: (...args) => {
             if (current()) return this.callbacks.onSessionState?.(...args);
           },
-          onUpdate: (...args) => {
-            if (current()) return this.callbacks.onUpdate?.(...args);
+          onUpdate: (params, historical) => {
+            if (!current()) return;
+            const reading =
+              this.#reading !== undefined &&
+              (params.sessionId === this.#reading ||
+                this.subagents.get(params.sessionId)?.rootSessionId === this.#reading);
+            return this.callbacks.onUpdate?.(params, historical || reading);
           },
           ...(this.callbacks.requestElicitation
             ? ({

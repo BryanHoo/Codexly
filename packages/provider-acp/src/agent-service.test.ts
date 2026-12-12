@@ -39,7 +39,7 @@ const initial: acp.SessionConfigOption[] = [
 ];
 async function fixture(
   nativeStatus?: () => Record<string, unknown>,
-  quotaExtension = false,
+  quotaExtension: boolean | "standard" = false,
   logout?: () => void,
 ) {
   const root = await mkdtemp(join(tmpdir(), "acp-settings-"));
@@ -86,7 +86,11 @@ async function fixture(
             sessionCapabilities: { resume: {}, close: {}, list: {} },
             providers: {},
             ...(logout ? { auth: { logout: {} } } : {}),
-            ...(quotaExtension ? { _meta: { "codexly/account-quota": 1 } } : {}),
+            ...(quotaExtension === "standard"
+              ? { quota: {} }
+              : quotaExtension
+                ? { _meta: { "codexly/account-quota": 1 } }
+                : {}),
             ...(nativeStatus ? { _meta: { authStatus: {} } } : {}),
           },
         };
@@ -96,6 +100,21 @@ async function fixture(
         (value) => value,
         () => ({ fiveHour: 5, sevenDay: 80, reason: null }),
       )
+      .onRequest(acp.methods.agent.quota.status, async ({ client }) => {
+        await client.notify(acp.methods.client.quota.statusUpdate, {
+          pools: [
+            {
+              poolId: "main",
+              meters: [
+                { meterId: "one", window: "PT5H", usedPercent: 120 },
+                { meterId: "two", window: "P7D", remaining: 3, limit: 4 },
+                { meterId: "three", label: "月度", window: "P1M", used: 1, limit: 10 },
+              ],
+            },
+          ],
+        });
+        return { pools: [] };
+      })
       .onRequest(acp.methods.agent.authenticate, authenticate)
       .onRequest(acp.methods.agent.logout, () => logout?.())
       .onRequest(acp.methods.agent.providers.list, () => ({
@@ -1128,6 +1147,21 @@ it("读取与联动预览不落盘，只有显式保存才创建用户配置", a
       configured: true,
       values: { model: "b" },
     });
+  } finally {
+    await f.dispose();
+  }
+});
+
+it("标准额度通知优先于迟到的查询结果，按真实窗口换算剩余比例", async () => {
+  const f = await fixture(undefined, "standard");
+  try {
+    expect(await f.service.readQuota()).toEqual({
+      fiveHour: 0,
+      sevenDay: 75,
+      meters: [{ label: "月度", remaining: 90 }],
+      reason: null,
+    });
+    expect(f.open).not.toHaveBeenCalled();
   } finally {
     await f.dispose();
   }

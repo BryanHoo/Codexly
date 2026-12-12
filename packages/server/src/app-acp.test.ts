@@ -221,6 +221,7 @@ it("会话配置验证项目与任务身份并保持原始取值", async () => {
     availableCommands: [{ name: "review", description: "检查", input: { hint: "范围" } }],
   };
   const readSessionState = vi.fn(() => Promise.resolve(sessionState));
+  const rewindLastTurn = vi.fn(() => Promise.resolve());
   const setSessionConfiguration = vi.fn(() => Promise.resolve(defaults.configOptions));
   const readTaskMetadata = vi.fn((id: string) =>
     Promise.resolve(id === task.id ? { ...task, projectId: "codexly" } : undefined),
@@ -234,6 +235,7 @@ it("会话配置验证项目与任务身份并保持原始取值", async () => {
         readTaskMetadata,
         readSessionConfiguration,
         readSessionState,
+        rewindLastTurn,
         setSessionConfiguration,
       }),
     },
@@ -251,6 +253,18 @@ it("会话配置验证项目与任务身份并保持原始取值", async () => {
       .statusCode,
   ).toBe(404);
   expect(readSessionState).toHaveBeenCalledExactlyOnceWith(task.id);
+  const rewind = (id: string, expectedTurnId: string) =>
+    app.inject({
+      method: "POST",
+      url: `/v1/projects/codexly/tasks/${id}/acp/rewind`,
+      payload: { expectedTurnId },
+      headers: { "idempotency-key": "rewind" },
+    });
+  expect((await rewind("foreign", "latest")).statusCode).toBe(404);
+  expect((await rewind(task.id, "")).statusCode).toBe(400);
+  expect((await rewind(task.id, "latest")).statusCode).toBe(200);
+  expect((await rewind(task.id, "latest")).statusCode).toBe(200);
+  expect(rewindLastTurn).toHaveBeenCalledExactlyOnceWith(task.id, "latest");
   const read = await app.inject({ method: "GET", url });
   expect(read.statusCode, read.body).toBe(200);
   expect(read.json()).toEqual(defaults.configOptions);

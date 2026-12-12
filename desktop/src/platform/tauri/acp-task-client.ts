@@ -65,6 +65,9 @@ export class TauriAcpTaskClient extends TauriWorkspaceClient {
       {},
     );
   }
+  rewindAcpLastTurn(projectId: string, taskId: string, expectedTurnId: string): Promise<unknown> {
+    return this.mutateAcpTask(projectId, "session.rewind", { taskId, expectedTurnId }, {});
+  }
   cancelAcpBackground(projectId: string, taskId: string, target: AcpBackgroundTarget): Promise<unknown> {
     return this.mutateAcpTask(projectId, "session.background.cancel", { taskId, target }, {});
   }

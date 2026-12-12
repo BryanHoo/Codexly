@@ -177,7 +177,7 @@ it("协商 Codex 目标能力并只采用当前会话确认的暂停、恢复和
     },
   });
   expect(f.initialize.mock.calls[0]?.[0].params.clientCapabilities?._meta).toEqual({
-    jetbrains: { air: { version: 1, capabilities: [] } },
+    jetbrains: { air: { version: 1, capabilities: ["sessionRewind"] } },
   });
   await connection.newSession({ cwd: "/work", mcpServers: [] });
   expect(connection.readSessionState("native-session")).toMatchObject({

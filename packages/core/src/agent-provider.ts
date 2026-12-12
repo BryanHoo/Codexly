@@ -291,6 +291,7 @@ export interface AgentProvider {
   readSessionConfiguration?(taskId: string): Promise<AcpConfigOption[]>;
   /** 原始配置与可用命令以同一 ACP 会话为准；加载失败不得返回伪造空状态。 */
   cancelBackground?(taskId: string, target: AcpBackgroundTarget): Promise<void>;
+  rewindLastTurn?(taskId: string, expectedTurnId: string): Promise<void>;
   readSessionState?(taskId: string): Promise<AcpSessionState>;
   setSessionConfiguration?(
     taskId: string,

@@ -21,12 +21,23 @@ function record(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-export const airGoalClientMeta = { jetbrains: { air: { version: 1, capabilities: [] } } };
+export const airGoalClientMeta = {
+  jetbrains: { air: { version: 1, capabilities: ["sessionRewind"] } },
+};
 const ACP_GOAL_METHOD = "_session/goal";
 export const acpGoalActions = ["pause", "resume", "clear"] as const;
 
 export function airGoal(meta: unknown): unknown {
   return record(record(record(meta)?.["jetbrains"])?.["air"])?.["goal"];
+}
+
+export function supportsAirRewind(meta: unknown): boolean {
+  const air = record(record(record(meta)?.["jetbrains"])?.["air"]);
+  return (
+    air?.["version"] === 1 &&
+    Array.isArray(air["capabilities"]) &&
+    air["capabilities"].includes("sessionRewind")
+  );
 }
 
 export function negotiatedGoalActions(meta: unknown) {

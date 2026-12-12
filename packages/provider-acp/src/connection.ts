@@ -3,6 +3,7 @@ import { ACP_V1_MODE_OPTION, projectAcpConfig, projectAcpModes } from "./session
 import type { AcpBackgroundTarget, AcpConfigOption } from "@codexly/protocol";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { AcpAuthStatusTracker } from "./auth-status.js";
+import { AcpQuota } from "./protocol-quota.js";
 import { airGoalClientMeta } from "./goal.js";
 import { AcpSessionMetadataStore, type AcpSessionMetadata } from "./session-metadata.js";
 import { AcpRequestElicitation, registerAcpElicitation } from "./request-elicitation.js";
@@ -30,6 +31,7 @@ export class AcpConnection {
     readonly transport: acp.ClientConnection,
     readonly drainUpdates: () => Promise<void>,
     private readonly authStatus: AcpAuthStatusTracker,
+    readonly quota: AcpQuota,
     private readonly replaying: Set<string>,
     private readonly resetSubagentWork: (rootSessionId: string) => void,
     private readonly metadata: AcpSessionMetadataStore,
@@ -61,6 +63,7 @@ export class AcpConnection {
     const replaying = new Set<string>();
     const metadata = new AcpSessionMetadataStore();
     const authStatus = new AcpAuthStatusTracker();
+    const quota = new AcpQuota();
     const forkCursors = new AcpForkCursors();
     const requestElicitation = callbacks.supportsRequestElicitation
       ? new AcpRequestElicitation()
@@ -73,7 +76,7 @@ export class AcpConnection {
       return updates;
     };
     const client = authStatus
-      .register(acp.client({ name: "codexly" }))
+      .register(quota.register(acp.client({ name: "codexly" })))
       .onNotification(acp.methods.client.session.update, ({ params }) => {
         return enqueue(async () => {
           const { sessionId } = params;
@@ -151,6 +154,7 @@ export class AcpConnection {
         transport,
         () => updates,
         authStatus,
+        quota,
         replaying,
         (sessionId) => callbacks.resetSubagentWork?.(sessionId),
         metadata,

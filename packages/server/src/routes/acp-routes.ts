@@ -209,6 +209,38 @@ export const registerAcpRoutes: FastifyPluginCallback<{
   );
   app.post<{
     Params: { projectId: string; taskId: string };
+    Body: { expectedTurnId: string };
+    Headers: { "idempotency-key": string };
+  }>(
+    "/v1/projects/:projectId/tasks/:taskId/acp/rewind",
+    {
+      validatorCompiler,
+      schema: {
+        params: TaskParams,
+        body: Type.Object(
+          { expectedTurnId: Type.String({ minLength: 1, maxLength: 512, pattern: "\\S" }) },
+          { additionalProperties: false },
+        ),
+        headers: IdempotencyHeadersSchema,
+        response: { 200: Type.Object({}) },
+      },
+    },
+    (request) =>
+      context.runIdempotent(
+        ["acp-rewind", request.params.projectId, request.params.taskId],
+        request.headers["idempotency-key"],
+        request.body,
+        async () => {
+          const provider = await taskProvider(request.params);
+          if (!provider.rewindLastTurn)
+            throw new MutationHttpError("PROVIDER_ERROR", "ACP rewind is unavailable", 503);
+          await provider.rewindLastTurn(request.params.taskId, request.body.expectedTurnId);
+          return {};
+        },
+      ),
+  );
+  app.post<{
+    Params: { projectId: string; taskId: string };
     Body: AcpBackgroundTarget;
     Headers: { "idempotency-key": string };
   }>(

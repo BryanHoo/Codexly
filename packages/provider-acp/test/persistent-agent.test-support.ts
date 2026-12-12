@@ -12,6 +12,7 @@ export function createPersistentAgentPeer(
   ) => { code: number; message: string; data?: unknown } | undefined,
   supportsGateway = false,
   listSessions: () => acp.ListSessionsResponse = () => ({ sessions: [] }),
+  sessionRead = false,
 ) {
   const loaded: string[] = [];
   const prompts: string[] = [];
@@ -39,6 +40,7 @@ export function createPersistentAgentPeer(
       .onRequest(acp.methods.agent.initialize, () => ({
         protocolVersion: 1,
         agentInfo: { name: "test-agent", version: "1" },
+        ...(sessionRead && { _meta: { sessionRead: { supported: true } } }),
         agentCapabilities: {
           loadSession: true,
           sessionCapabilities: { resume: {}, close: {}, list: {} },
@@ -63,6 +65,21 @@ export function createPersistentAgentPeer(
         if (error) throw new acp.RequestError(error.code, error.message, error.data);
         return { configOptions: options };
       })
+      .onRequest(
+        "_session/read",
+        (value) => value as { sessionId: string; cwd: string },
+        async ({ params, client }) => {
+          if (!sessionRead || !params.cwd) throw new Error("只读请求无效");
+          await client.notify(acp.methods.client.session.update, {
+            sessionId: params.sessionId,
+            update: {
+              sessionUpdate: "user_message_chunk",
+              content: { type: "text", text: "只读检索命中" },
+            },
+          });
+          return {};
+        },
+      )
       .onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
         loaded.push(params.sessionId);
         const error = loadError?.(params.sessionId, gateway);

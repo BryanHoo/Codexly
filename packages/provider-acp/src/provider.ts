@@ -3,24 +3,14 @@ import { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import { randomUUID } from "node:crypto";
 import { createAcpTaskManagement, type AcpTaskManagement } from "./task-management.js";
 import * as taskSnapshot from "./task-snapshot.js";
-import {
-  AgentTurnNotSubmittedError,
-  type AgentExecutionAdapter,
-  type AgentTaskScope,
-  type LocalCatalogStore,
-  type LocalTask,
-  type AgentProviderEventListener,
-  type AgentProviderTurnInput,
-  type StartAgentTaskOptions,
-  type ReadAgentTaskInput,
-  type ResolvePendingRequestInput,
-  type AgentProviderEventSubscriptionOptions,
-} from "@codexly/core";
+import { AgentTurnNotSubmittedError } from "@codexly/core";
+import type * as core from "@codexly/core";
 import type { AcpBackgroundTarget, AcpConfigOption } from "@codexly/protocol";
 import type { AcpConfigValues, AgentEngine, AgentTurnOptions, AgentTurn } from "@codexly/protocol";
 import type { AcpConnection, AcpClientCallbacks } from "./connection.js";
 import type { AcpHistory } from "./history.js";
 import type { AcpReplay } from "./replay.js";
+import { rewindAcpTurn } from "./session-rewind.js";
 import { acpSessionCallbacks, publishAcpSessionState } from "./provider-session-events.js";
 import { loadAcpSession, type AcpRepair, type AcpSessionInitializer } from "./session-loading.js";
 import type { AcpSessionInitialization } from "./session-initialization.js";
@@ -43,9 +33,9 @@ import { AcpProviderConnection } from "./provider-connection.js";
 import type { AcpTurnDiagnostic } from "./agent-launcher.js";
 import type { AcpCommandOutputHub } from "./command-output.js";
 import { abortStartup } from "./abort-startup.js";
-export class AcpAgentProvider implements AgentExecutionAdapter {
-  readonly #listeners = new Map<AgentProviderEventListener, boolean>();
-  readonly #ephemeral = new Map<string, LocalTask>();
+export class AcpAgentProvider implements core.AgentExecutionAdapter {
+  readonly #listeners = new Map<core.AgentProviderEventListener, boolean>();
+  readonly #ephemeral = new Map<string, core.LocalTask>();
   readonly #taskSettlements = new Map<string, Promise<void>>();
   readonly #failedCommits = new Map<string, () => Promise<void>>();
   readonly #link: AcpProviderConnection;
@@ -62,15 +52,15 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
   readonly attachments: HistoricalTaskAttachments;
   readonly #management: AcpTaskManagement;
   readRuntimeVersion?: () => Promise<string | undefined>;
-  prepareTaskTitle?: (task: LocalTask, input: AgentProviderTurnInput) => Promise<void>;
+  prepareTaskTitle?: (task: core.LocalTask, input: core.AgentProviderTurnInput) => Promise<void>;
   publishTaskTitle(id: string, title: string): void {
     this.#emit({ type: "task.metadata_changed", taskId: id, payload: { title } });
   }
   hasPendingTurn = (id: string): boolean => this.#active.has(id);
   constructor(
     readonly engine: AgentEngine,
-    readonly scope: AgentTaskScope,
-    readonly store: LocalCatalogStore,
+    readonly scope: core.AgentTaskScope,
+    readonly store: core.LocalCatalogStore,
     readonly history: AcpHistory,
     connect: (callbacks: AcpClientCallbacks) => Promise<AcpConnection>,
     readonly initializeSession?: AcpSessionInitializer,
@@ -120,21 +110,23 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
   preview<T>(run: (connection: AcpConnection) => Promise<T>): Promise<T> {
     return this.#link.preview(run);
   }
+  readStoredHistory = (task: core.LocalTask, signal: AbortSignal) =>
+    this.#link.readStored(task, this.history, this.#replays, signal);
   subscribeEvents(
-    listener: AgentProviderEventListener,
-    options?: AgentProviderEventSubscriptionOptions,
+    listener: core.AgentProviderEventListener,
+    options?: core.AgentProviderEventSubscriptionOptions,
   ): () => void {
     this.#listeners.set(listener, options?.includeEphemeral === true);
     return () => {
       this.#listeners.delete(listener);
     };
   }
-  readonly #emit: AgentProviderEventListener = (event) => {
+  readonly #emit: core.AgentProviderEventListener = (event) => {
     for (const [listener, include] of this.#listeners)
       if (!this.#ephemeral.has(event.taskId) || include)
         listener({ ...event, provider: this.engine });
   };
-  async #task(id: string): Promise<LocalTask> {
+  async #task(id: string): Promise<core.LocalTask> {
     return this.#ephemeral.get(id) ?? this.#management.readTask(id);
   }
   #serial<T>(id: string, action: () => Promise<T>): Promise<T> {
@@ -154,7 +146,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     return operation;
   }
   async #load(
-    task: LocalTask,
+    task: core.LocalTask,
     config: boolean | AcpConfigValues = false,
     repairHistory: AcpRepair = false,
     signal?: AbortSignal,
@@ -185,11 +177,11 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     this.#link.detached.delete(task.id);
     return connection;
   }
-  startTask(options: StartAgentTaskOptions = {}) {
+  startTask(options: core.StartAgentTaskOptions = {}) {
     if (this.#closed) return Promise.reject(new Error("ACP Provider 已关闭"));
     return startAcpLocalTask(this.engine, this.scope, options, this.store, this.#ephemeral);
   }
-  readTask(id: string, input: ReadAgentTaskInput = {}) {
+  readTask(id: string, input: core.ReadAgentTaskInput = {}) {
     return this.#serial(id, async () => {
       input.signal?.throwIfAborted();
       const task = await this.#task(id);
@@ -214,10 +206,10 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
       });
     });
   }
-  startTurn: AgentExecutionAdapter["startTurn"] = this.#startTurn.bind(this);
+  startTurn: core.AgentExecutionAdapter["startTurn"] = this.#startTurn.bind(this);
   #startTurn(
     id: string,
-    originalInput: AgentProviderTurnInput,
+    originalInput: core.AgentProviderTurnInput,
     options: Partial<Pick<AgentTurnOptions, "model" | "reasoningEffort">>,
     signal?: AbortSignal,
     initialConfig?: AcpConfigValues,
@@ -341,7 +333,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
       releaseStartup?.();
     });
   }
-  steerTurn(id: string, turnId: string, input: AgentProviderTurnInput): Promise<void> {
+  steerTurn(id: string, turnId: string, input: core.AgentProviderTurnInput): Promise<void> {
     return this.#serial(id, () =>
       steerAcpTurn(
         this.#link.instance,
@@ -371,6 +363,13 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     return this.#serial(id, () =>
       this.#management.forkTask(id, { lastTurnId, lastItemId, idempotencyKey }),
     );
+  }
+  rewindLastTurn(id: string, expected: string) {
+    return this.#serial(id, async () => {
+      if (this.#active.has(id) || this.#failedCommits.has(id))
+        throw new Error("任务仍在运行或等待持久化");
+      await rewindAcpTurn(await this.#task(id), expected, this.#link, this.history);
+    });
   }
   renameTask(id: string, title: string) {
     return this.#serial(id, () => this.#management.renameTask(id, title));
@@ -465,7 +464,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
   }
   async startConfiguredTurn(
     id: string,
-    input: AgentProviderTurnInput,
+    input: core.AgentProviderTurnInput,
     initialConfig?: AcpConfigValues,
     signal?: AbortSignal,
   ): Promise<AgentTurn> {
@@ -476,7 +475,7 @@ export class AcpAgentProvider implements AgentExecutionAdapter {
     await this.#task(id);
     return this.#historyUse.readAttachment(this.attachments, id, attachmentId);
   }
-  async resolvePendingRequest(input: ResolvePendingRequestInput) {
+  async resolvePendingRequest(input: core.ResolvePendingRequestInput) {
     await this.#task(input.taskId);
     return input.type === "mcp_elicitation"
       ? this.#elicitations.resolve(input)

@@ -3,6 +3,7 @@ import type { CursorAnchor, CursorUpdate } from "@agentclientprotocol/sdk/unstab
 interface ForkCursor {
   anchor: CursorAnchor;
   fork: boolean;
+  rewind: boolean;
 }
 
 export class AcpForkCursors {
@@ -16,8 +17,12 @@ export class AcpForkCursors {
       this.#sessions.set(sessionId, session);
     }
     const previous = session.get(update.cursorId);
+    const rewind = update.capabilities?._meta?.["codexly/rewind"] === true;
     if (previous) {
-      if (Object.hasOwn(update, "capabilities")) previous.fork = !!update.capabilities?.fork;
+      if (Object.hasOwn(update, "capabilities")) {
+        previous.fork = !!update.capabilities?.fork;
+        previous.rewind = rewind;
+      }
     } else if (update.anchor) {
       // 游标属于 Agent 和当前会话。限制每个会话的驻留数量，旧游标可降级为聊天接续。
       if (session.size >= 4096) {
@@ -27,6 +32,7 @@ export class AcpForkCursors {
       session.set(update.cursorId, {
         anchor: update.anchor,
         fork: !!update.capabilities?.fork,
+        rewind,
       });
     }
   }
@@ -47,5 +53,24 @@ export class AcpForkCursors {
 
   delete(sessionId: string): void {
     this.#sessions.delete(sessionId);
+  }
+
+  rewindPoint(sessionId: string, userId?: string, previousReplyId?: string) {
+    for (const [id, { anchor, rewind }] of this.#sessions.get(sessionId) ?? []) {
+      if (!rewind || !("messageId" in anchor)) continue;
+      if (
+        anchor.type === "user_message" &&
+        anchor.position === "before" &&
+        anchor.messageId === userId
+      )
+        return id;
+      if (
+        anchor.type === "agent_message" &&
+        anchor.position === "after" &&
+        anchor.messageId === previousReplyId
+      )
+        return id;
+    }
+    return undefined;
   }
 }

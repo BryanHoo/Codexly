@@ -351,9 +351,27 @@ export function nativeQuotaReader(engine: AgentEngine, catalog: AcpAgentCatalog,
 }
 
 /** 第三方 Agent 必须在握手中声明只读扩展；查询无需向会话发送提示词。 */
-export async function readConnectedQuota(handle: AcpAgentHandle, signal?: AbortSignal) {
-  if (handle.readCodefreeQuota) return handle.readCodefreeQuota(signal);
+export async function readConnectedQuota(
+  handle: AcpAgentHandle,
+  signal?: AbortSignal,
+  native?: (signal?: AbortSignal) => Promise<AgentQuotaView>,
+) {
   const connection = handle.connection;
+  if (connection.initialization.agentCapabilities?.quota) {
+    try {
+      return await connection.quota.read(connection.transport, signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (
+        !native &&
+        !handle.readCodefreeQuota &&
+        connection.initialization.agentCapabilities._meta?.["codexly/account-quota"] !== 1
+      )
+        throw error;
+    }
+  }
+  if (native) return native(signal);
+  if (handle.readCodefreeQuota) return handle.readCodefreeQuota(signal);
   if (connection.initialization.agentCapabilities?._meta?.["codexly/account-quota"] !== 1)
     return unavailableQuota("UNSUPPORTED");
   const stop = AbortSignal.any([AbortSignal.timeout(10000), ...(signal ? [signal] : [])]);

@@ -39,6 +39,7 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
             | "session.state.read"
             | "session.config.write"
             | "session.background.cancel"
+            | "session.rewind"
             | "session.goal.control"
             | "turn.start"
             | "prompt.start"
@@ -57,6 +58,14 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
         return Err(AppError::Acp("Invalid ACP task request".into()));
     }
     super::acp_task_management::validate(method, params)?;
+    if method == "session.rewind"
+        && (!params["expectedTurnId"]
+            .as_str()
+            .is_some_and(|id| !id.trim().is_empty() && id.len() <= 512)
+            || !params.as_object().is_some_and(|value| value.len() == 2))
+    {
+        return Err(AppError::Acp("Invalid ACP rewind target".into()));
+    }
     if method == "task.session_id.read" && !params.as_object().is_some_and(|p| p.len() == 1) {
         return Err(AppError::Acp("Invalid task session ID request".into()));
     }

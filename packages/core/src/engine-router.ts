@@ -254,6 +254,9 @@ export class EngineProjectRouter implements AgentProvider {
   async cancelBackground(...args: Parameters<NonNullable<AgentProvider["cancelBackground"]>>) {
     return (await this.#method(args[0], "cancelBackground"))(...args);
   }
+  async rewindLastTurn(taskId: string, expectedTurnId: string) {
+    return (await this.#method(taskId, "rewindLastTurn"))(taskId, expectedTurnId);
+  }
   async readSessionState(id: string) {
     return (await this.#method(id, "readSessionState"))(id);
   }

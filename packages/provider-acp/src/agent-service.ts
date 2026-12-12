@@ -154,13 +154,18 @@ export class AcpAgentService implements AcpAgentSettingsService {
     return (await this.#handle.ready).connection;
   }
   readQuota(signal?: AbortSignal) {
-    if (this.nativeQuota) return this.nativeQuota(signal);
+    if (this.nativeQuota && !this.#handle && this.engine !== "codex" && this.engine !== "claude")
+      return this.nativeQuota(signal);
     return this.#run(async () => {
-      signal?.throwIfAborted();
-      await this.#agent(signal);
-      const handle = await this.#handle?.ready;
-      if (!handle) throw new Error("Agent 连接已关闭");
-      return readConnectedQuota(handle, signal);
+      try {
+        signal?.throwIfAborted();
+        await this.#agent(signal);
+      } catch (error) {
+        if (!this.nativeQuota || signal?.aborted) throw error;
+        return this.nativeQuota(signal);
+      }
+      if (!this.#handle) throw new Error("Agent 连接已关闭");
+      return readConnectedQuota(await this.#handle.ready, signal, this.nativeQuota);
     });
   }
   inspect(): Promise<AcpAgentProfile> {

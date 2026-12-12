@@ -169,7 +169,7 @@ export function acpSessionCallbacks({
   };
   return {
     supportsSubagents: true,
-    supportsGoals: engine === "codex",
+    supportsGoals: engine === "codex" || engine === "claude",
     onSessionState: (sessionId, state) => {
       const connection = link();
       publishAcpSessionState(connection, emit, sessionId, state);

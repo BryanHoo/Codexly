@@ -61,6 +61,8 @@ export async function replayAcpHistoryForSearch(
     );
     signal.addEventListener("abort", stop, { once: true });
     try {
+      if (engine === "codex" && task.sessionId && (await provider.readStoredHistory(task, signal)))
+        return;
       const snapshot = await provider.readTask(task.id, { signal });
       if (snapshot.writeAccess === "external" && snapshot.turns.length === 0)
         throw new Error("会话被其他客户端占用，历史尚未同步");

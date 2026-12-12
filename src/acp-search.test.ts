@@ -190,49 +190,50 @@ it("共享 ACP 搜索分页匹配可见正文并返回精确回合锚点，不�
   }
 });
 
-it.each(["codex", "claude"] as const)(
-  "%s 冷历史搜索使用原会话重放并关闭搜索连接",
-  async (engine) => {
-    const root = await createWorkspace(),
-      store = await openRepository(root);
-    const peer = createPersistentAgentPeer();
-    peer.transcripts.set("old", [
-      { user: true, text: "旧问题" },
-      { user: false, text: "中文检索命中" },
-    ]);
-    await store.catalog("task.put", {
-      id: "old-task",
-      provider: engine,
-      projectId: null,
-      sessionId: "old",
-      cwd: root,
-      title: "历史",
-      updatedAt: 0,
-      status: "idle",
-      archived: false,
-      pinned: false,
-    });
-    const runtime = new AcpApplicationRuntime(
-      root,
-      store,
-      () => Promise.resolve(undefined),
-      peer.launch,
+it.each([
+  ["codex", true],
+  ["codex", false],
+  ["claude", false],
+] as const)("%s 冷历史搜索按能力选择只读回放（%s）并关闭搜索连接", async (engine, sessionRead) => {
+  const root = await createWorkspace(),
+    store = await openRepository(root);
+  const peer = createPersistentAgentPeer(undefined, undefined, false, undefined, sessionRead);
+  peer.transcripts.set("old", [
+    { user: true, text: "旧问题" },
+    { user: false, text: "中文检索命中" },
+  ]);
+  await store.catalog("task.put", {
+    id: "old-task",
+    provider: engine,
+    projectId: null,
+    sessionId: "old",
+    cwd: root,
+    title: "历史",
+    updatedAt: 0,
+    status: "idle",
+    archived: false,
+    pinned: false,
+  });
+  const runtime = new AcpApplicationRuntime(
+    root,
+    store,
+    () => Promise.resolve(undefined),
+    peer.launch,
+  );
+  try {
+    const result = await runtime.search.searchTaskOccurrences(
+      "old-task",
+      { query: "检索" },
+      { id: "temporary", kind: "temporary" },
     );
-    try {
-      const result = await runtime.search.searchTaskOccurrences(
-        "old-task",
-        { query: "检索" },
-        { id: "temporary", kind: "temporary" },
-      );
-      expect(result.data).toHaveLength(1);
-      expect(peer.loaded).toEqual(["old"]);
-      expect(peer.prompts).toEqual([]);
-      expect((await store.catalog("task.read", { id: "old-task" }))?.sessionId).toBe("old");
-    } finally {
-      await runtime.close();
-    }
-  },
-);
+    expect(result.data).toHaveLength(1);
+    expect(peer.loaded).toEqual(sessionRead ? [] : ["old"]);
+    expect(peer.prompts).toEqual([]);
+    expect((await store.catalog("task.read", { id: "old-task" }))?.sessionId).toBe("old");
+  } finally {
+    await runtime.close();
+  }
+});
 
 it.each(["任务内搜索", "全局搜索"])("%s首次加载绑定原生供应商的 Codex 历史", async (entry) => {
   const root = await createWorkspace();

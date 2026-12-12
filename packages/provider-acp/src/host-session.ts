@@ -50,6 +50,20 @@ export async function dispatchAcpSession(
       if (!provider.readSessionState) throw new Error("Unsupported ACP session state");
       signal.throwIfAborted();
       return provider.readSessionState(id);
+    case "session.rewind": {
+      const turn = params["expectedTurnId"];
+      if (
+        Object.keys(params).length !== 2 ||
+        typeof turn !== "string" ||
+        !turn.trim() ||
+        turn.length > 512
+      )
+        throw new Error("Invalid ACP rewind target");
+      if (!provider.rewindLastTurn) throw new Error("ACP rewind is unavailable");
+      signal.throwIfAborted();
+      await provider.rewindLastTurn(id, turn);
+      return {};
+    }
     case "session.background.cancel": {
       const target = params["target"];
       if (!Value.Check(AcpBackgroundTargetSchema, target))

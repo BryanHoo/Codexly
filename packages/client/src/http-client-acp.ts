@@ -172,6 +172,19 @@ export class AcpHttpClient extends AsyncQuestionHttpClient {
       options,
     );
   }
+  rewindAcpLastTurn(
+    projectId: string,
+    taskId: string,
+    expectedTurnId: string,
+    options: MutationOptions = {},
+  ) {
+    return this.mutation(
+      `${projectPath(projectId)}/tasks/${encodeURIComponent(taskId)}/acp/rewind`,
+      { expectedTurnId },
+      Type.Object({}),
+      options,
+    );
+  }
   cancelAcpBackground(projectId: string, taskId: string, target: AcpBackgroundTarget) {
     return this.mutation(
       `${projectPath(projectId)}/tasks/${encodeURIComponent(taskId)}/acp/background/cancel`,

@@ -27,6 +27,7 @@ export async function fixture(
     agentInfo?: acp.InitializeResponse["agentInfo"];
     capabilities?: acp.InitializeResponse["agentCapabilities"];
     steering?: boolean;
+    rewind?: boolean;
     persistConfiguration?: boolean;
     deleteSession?: (sessionId: string) => Record<string, never> | Promise<Record<string, never>>;
   },
@@ -101,6 +102,9 @@ export async function fixture(
         sessionCapabilities: { resume: {}, close: {}, list: {} },
       },
       ...(management?.steering ? { _meta: { steering: { supported: true } } } : {}),
+      ...(management?.rewind
+        ? { _meta: { jetbrains: { air: { version: 1, capabilities: ["sessionRewind"] } } } }
+        : {}),
     }))
     .onRequest(acp.methods.agent.session.new, created)
     .onRequest(acp.methods.agent.session.close, closed)
