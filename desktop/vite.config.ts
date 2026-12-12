@@ -3,12 +3,14 @@ import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { appRecoveryPlugin } from "../tools/app-recovery-plugin.mjs";
 import { projectLanguagePlugin } from "../tools/project-language-plugin.mjs";
 
 const tauriDevHost = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [
+    appRecoveryPlugin(),
     projectLanguagePlugin(),
     react(), tailwindcss(),
   ],

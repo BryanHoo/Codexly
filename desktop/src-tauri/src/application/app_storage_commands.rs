@@ -19,16 +19,23 @@ pub struct CustomBackgroundAsset {
 #[tauri::command(rename_all = "camelCase")]
 pub async fn initialize_app_storage(
     app: AppHandle,
-    legacy_preferences: BTreeMap<String, String>,
-    legacy_backgrounds: Vec<CustomBackgroundInput>,
-) -> Result<BTreeMap<String, String>, AppError> {
-    let preferences = app_storage::initialize_storage(
-        &app_data_dir(&app)?,
-        legacy_preferences,
-        legacy_backgrounds,
-    )
-    .await
-    .map_err(|_| AppError::FilesystemRequestFailed)?;
+    legacy_preferences: Option<BTreeMap<String, String>>,
+    legacy_backgrounds: Option<Vec<CustomBackgroundInput>>,
+) -> Result<Option<BTreeMap<String, String>>, AppError> {
+    let root = app_data_dir(&app)?;
+    // 无参数只读取，缺失时不能创建空文件，否则首次迁移会被误判为已完成。
+    let stored = match (legacy_preferences, legacy_backgrounds) {
+        (None, None) => app_storage::read_existing_preferences(&root).await,
+        (Some(preferences), Some(backgrounds)) => {
+            app_storage::initialize_storage(&root, preferences, backgrounds)
+                .await
+                .map(Some)
+        }
+        _ => return Err(AppError::FilesystemRequestFailed),
+    };
+    let Some(preferences) = stored.map_err(|_| AppError::FilesystemRequestFailed)? else {
+        return Ok(None);
+    };
     super::product_name::apply(
         &app,
         preferences
@@ -37,7 +44,7 @@ pub async fn initialize_app_storage(
         true,
     )
     .await;
-    Ok(preferences)
+    Ok(Some(preferences))
 }
 
 #[tauri::command(rename_all = "camelCase")]

@@ -88,8 +88,9 @@ export class TaskEventTarget {
 
   public reconcileSnapshot(response: AgentTaskSnapshotResponse): void {
     if (this.#suspended) {
-      // 先建立 Snapshot checkpoint 边界，禁止前后 Delta 在后台继续跨基线合并。
-      this.#buffer.retainAfter(response.checkpoint.sessionId, response.checkpoint.sequence);
+      // 调用方紧接着从项目历史回放。旧缓冲可能已跨快照合并，不能再按末尾序号保留；
+      // 这里只延迟 Store 提交，必须立即结束恢复态，否则回放和后续实时事件都会被丢弃。
+      this.resetForSnapshot();
       this.#pendingSnapshot = response;
       return;
     }
@@ -203,7 +204,6 @@ export class TaskEventTarget {
     this.#pendingSnapshot = undefined;
     if (pendingSnapshot !== undefined) {
       this.#store.getState().reconcile(pendingSnapshot);
-      this.#recovery.reset();
       pendingEvents = pendingEvents.filter(
         (event) =>
           event.sessionId === pendingSnapshot.checkpoint.sessionId &&

@@ -185,13 +185,4 @@ export class AgentEventBuffer {
     }
     return flushed.map(({ event }) => event);
   }
-
-  public retainAfter(sessionId: string, sequence: number): void {
-    const retained = this.#events.filter(
-      ({ event }) => event.sessionId === sessionId && event.sequence > sequence,
-    );
-    this.#events.length = 0;
-    this.#events.push(...retained);
-    this.#bufferedBytes = retained.reduce((total, entry) => total + entry.retainedBytes, 0);
-  }
 }

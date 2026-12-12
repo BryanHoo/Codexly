@@ -80,11 +80,18 @@ pub async fn initialize_storage(
 pub async fn read_preferences(
     app_data: &Path,
 ) -> Result<BTreeMap<String, String>, AppStorageError> {
+    Ok(read_existing_preferences(app_data)
+        .await?
+        .unwrap_or_default())
+}
+
+pub async fn read_existing_preferences(
+    app_data: &Path,
+) -> Result<Option<BTreeMap<String, String>>, AppStorageError> {
     let _guard = STORAGE_LOCK.lock().await;
     Ok(read_storage_file(app_data)
         .await?
-        .map(|storage| storage.preferences)
-        .unwrap_or_default())
+        .map(|storage| storage.preferences))
 }
 
 pub async fn update_preferences(

@@ -135,7 +135,8 @@ describe("TaskEventTarget 后台暂停", () => {
     target.dispose();
   });
 
-  it("暂停期间延迟 Snapshot 对账和连接状态更新", () => {
+  it.each(["刷新", "断线恢复"])("暂停期间%s，回到前台只提交一次快照后的回放和实时消息", async (reason) => {
+    vi.useFakeTimers();
     const reconcile = vi.fn();
     const setConnectionState = vi.fn();
     const state = {
@@ -148,16 +149,28 @@ describe("TaskEventTarget 后台暂停", () => {
     };
     const store = { getState: () => state } as unknown as TaskStore;
     const gate = new FakeUpdateGate();
-    const target = new TaskEventTarget(store, vi.fn(), vi.fn(), gate);
     const response = {
       checkpoint: { sequence: 4, sessionId: "session-1" },
       snapshot: { id: "task-1", projectId: "project-1" },
     } as AgentTaskSnapshotResponse;
+    const replay = createEvent(5, "replay");
+    const target = new TaskEventTarget(store, async () => response, (snapshot, recovered) => {
+      recovered.reconcileSnapshot(snapshot);
+      recovered.apply(replay);
+    }, gate);
 
-    target.apply(createEvent(3, "before snapshot"));
-    target.reconcileSnapshot(response);
-    target.apply(createEvent(5, "after snapshot"));
+    if (reason === "断线恢复") {
+      target.requestRecovery();
+      await vi.advanceTimersByTimeAsync(0);
+    } else {
+      target.apply(createEvent(4, "before snapshot"));
+      target.apply(replay);
+      target.reconcileSnapshot(response);
+      target.apply(replay);
+    }
+    target.apply(createEvent(6, " live"));
     target.setConnectionState("connected");
+    expect(state.applyEvents).not.toHaveBeenCalled();
     expect(reconcile).not.toHaveBeenCalled();
     expect(setConnectionState).not.toHaveBeenCalled();
 
@@ -165,7 +178,7 @@ describe("TaskEventTarget 后台暂停", () => {
     expect(reconcile).toHaveBeenCalledOnce();
     expect(setConnectionState).toHaveBeenCalledWith("connected");
     expect(state.applyEvents).toHaveBeenCalledWith([
-      expect.objectContaining({ payload: { delta: "after snapshot" }, sequence: 5 }),
+      expect.objectContaining({ payload: { delta: "replay live" }, sequence: 6 }),
     ]);
 
     target.dispose();

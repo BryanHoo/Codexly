@@ -5,6 +5,7 @@ import { invoke as tauriInvoke } from "./native-invoke.js";
 const CODEAGENT_KEY_PREFIXES = ["codeagent.", "codeagent:"] as const;
 const LEGACY_BACKGROUND_DATABASE = "codeagent-workbench";
 const LEGACY_BACKGROUND_STORE = "background-images";
+const LEGACY_READ_TIMEOUT_MS = 5_000;
 
 type AppStorageInvoke = (
   command: string,
@@ -161,17 +162,30 @@ export async function initializeAppStorage(
 ): Promise<void> {
   if (initialized) return;
   nativeInvoke = options.invoke ?? tauriInvoke;
-  const legacyStorage = options.localStorage ?? getLegacyStorage();
-  const legacyPreferences = collectLegacyPreferences(legacyStorage);
-  const legacyBackgrounds = await (options.readLegacyBackgrounds ?? readLegacyBackgrounds)();
-  const stored = (await nativeInvoke("initialize_app_storage", {
-    legacyBackgrounds,
-    legacyPreferences,
-  })) as Record<string, string>;
+  // 原生文件存在（包括空偏好）即已迁移，不再打开旧数据库或传输图片。
+  let stored = await nativeInvoke("initialize_app_storage") as Record<string, string> | null;
+  let legacyStorage: LegacyStorage | undefined;
+  let legacyPreferences: Record<string, string> | undefined;
+  if (stored === null) {
+    legacyStorage = options.localStorage ?? getLegacyStorage();
+    legacyPreferences = collectLegacyPreferences(legacyStorage);
+    // 只给旧库读取设置时限；超时后沿用启动降级路径，迟到结果不得写入或清理旧数据。
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const legacyBackgrounds = await Promise.race([
+      (options.readLegacyBackgrounds ?? readLegacyBackgrounds)(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Legacy background read timed out")), LEGACY_READ_TIMEOUT_MS);
+      }),
+    ]).finally(() => clearTimeout(timer));
+    stored = await nativeInvoke("initialize_app_storage", {
+      legacyBackgrounds,
+      legacyPreferences,
+    }) as Record<string, string>;
+  }
   values.clear();
   Object.entries(stored).forEach(([key, value]) => values.set(key, value));
   initialized = true;
-  clearLegacyStorage(legacyStorage, Object.keys(legacyPreferences));
+  if (legacyPreferences !== undefined) clearLegacyStorage(legacyStorage, Object.keys(legacyPreferences));
 }
 
 export async function listNativeCustomBackgrounds(): Promise<readonly NativeCustomBackgroundAsset[]> {

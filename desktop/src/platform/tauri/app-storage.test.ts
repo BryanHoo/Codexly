@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   appPreferenceStorage,
@@ -9,6 +9,47 @@ import {
 
 describe("native app storage", () => {
   beforeEach(() => resetAppStorageForTest());
+  afterEach(() => vi.useRealTimers());
+
+  it("原生偏好已存在时不再受旧数据库故障影响", async () => {
+    const readLegacyBackgrounds = vi.fn(async () => {
+      throw new Error("blocked");
+    });
+    const invoke = vi.fn(async () => ({ "codeagent.theme-preference": "dark" }));
+    await initializeAppStorage({ invoke, readLegacyBackgrounds });
+    expect(appPreferenceStorage.getItem("codeagent.theme-preference")).toBe("dark");
+    expect(readLegacyBackgrounds).not.toHaveBeenCalled();
+  });
+
+  it("首次迁移读取挂起时保留旧数据，迟到结果不能提交，重试后才清理", async () => {
+    vi.useFakeTimers();
+    const localStorage = {
+      getItem: () => "dark",
+      key: () => "codeagent.theme-preference",
+      length: 1,
+      removeItem: vi.fn(),
+    };
+    const invoke = vi.fn(async (_command: string, args?: Record<string, unknown>) =>
+      args?.["legacyPreferences"] ?? null,
+    );
+    let finishRead!: () => void;
+    const attempt = initializeAppStorage({
+      invoke,
+      localStorage,
+      readLegacyBackgrounds: () => new Promise((resolve) => {
+        finishRead = () => resolve([]);
+      }),
+    }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await attempt).toEqual(new Error("Legacy background read timed out"));
+    finishRead();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(invoke).not.toHaveBeenCalledWith("initialize_app_storage", expect.anything());
+    expect(localStorage.removeItem).not.toHaveBeenCalled();
+    await initializeAppStorage({ invoke, localStorage, readLegacyBackgrounds: async () => [] });
+    expect(appPreferenceStorage.getItem("codeagent.theme-preference")).toBe("dark");
+    expect(localStorage.removeItem).toHaveBeenCalledWith("codeagent.theme-preference");
+  });
 
   it("migrates Codexly localStorage values and clears them after native persistence", async () => {
     const legacy = new Map([
@@ -23,7 +64,9 @@ describe("native app storage", () => {
       },
       removeItem: (key: string) => legacy.delete(key),
     };
-    const invoke = vi.fn(async () => ({ "codeagent.theme-preference": "dark" }));
+    const invoke = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({ "codeagent.theme-preference": "dark" });
 
     await initializeAppStorage({ invoke, localStorage, readLegacyBackgrounds: async () => [] });
 
@@ -47,7 +90,7 @@ describe("native app storage", () => {
 
     await expect(
       initializeAppStorage({
-        invoke: async () => Promise.reject(new Error("native unavailable")),
+        invoke: vi.fn().mockResolvedValueOnce(null).mockRejectedValue(new Error("native unavailable")),
         localStorage,
         readLegacyBackgrounds: async () => [],
       }),

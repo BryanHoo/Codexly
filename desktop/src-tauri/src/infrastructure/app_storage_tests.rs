@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fs};
 
 use super::app_storage::{
     CustomBackgroundInput, initialize_storage, list_custom_backgrounds, read_custom_background,
-    update_custom_backgrounds, update_preferences,
+    read_existing_preferences, update_custom_backgrounds, update_preferences,
 };
 
 fn test_root() -> std::path::PathBuf {
@@ -13,6 +13,20 @@ fn test_root() -> std::path::PathBuf {
         .tempdir()
         .unwrap()
         .keep()
+}
+
+#[tokio::test]
+async fn storage_probe_distinguishes_missing_from_empty_preferences() {
+    let root = tempfile::tempdir().unwrap();
+    assert_eq!(read_existing_preferences(root.path()).await.unwrap(), None);
+    assert!(fs::read_dir(root.path()).unwrap().next().is_none());
+    initialize_storage(root.path(), BTreeMap::new(), Vec::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        read_existing_preferences(root.path()).await.unwrap(),
+        Some(BTreeMap::new())
+    );
 }
 
 #[tokio::test]
