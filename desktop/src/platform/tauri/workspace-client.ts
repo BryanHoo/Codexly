@@ -47,9 +47,11 @@ import type {
 } from "@/protocol/index.js";
 
 import { TauriNativeClient } from "./native-client.js";
+import { v4 as createUuid } from "uuid";
 import { buildNativeAssetUrl, buildNativeTaskAttachmentUrl } from "../native-asset-url.js";
 
 export class TauriWorkspaceClient extends TauriNativeClient {
+  private uploadTail = Promise.resolve();
   public async createTaskWorktree(projectId: string, rootPath: string, input: CreateProjectWorktreeRequest): Promise<Pick<CreateTaskWorktreeResponse, "worktree">> {
     return this.call("create_task_worktree", { projectId, rootPath, input });
   }
@@ -112,12 +114,32 @@ export class TauriWorkspaceClient extends TauriNativeClient {
     input: AgentAttachmentUploadInput,
     _options: MutationOptions = {},
   ): Promise<AgentAttachmentUploadResponse> {
-    const bytes = new Uint8Array(await input.content.arrayBuffer());
-    return this.callRaw("upload_attachment", bytes, {
+    const headers = {
       "x-codeagent-kind": input.kind,
       "x-codeagent-name": encodeUtf8Header(input.name),
       "x-codeagent-project-id": projectId,
+    };
+    // 多附件提交会并发调用这里，串行读取分片以限制 WebView 和 IPC 的内存峰值。
+    const upload = this.uploadTail.then(async () => {
+      const chunk = 2 * 1024 * 1024;
+      const file = input.content;
+      if (file.size <= chunk)
+        return this.callRaw<AgentAttachmentUploadResponse>("upload_attachment", new Uint8Array(await file.arrayBuffer()), headers);
+      const id = createUuid();
+      for (let offset = 0; offset < file.size; offset += chunk) {
+        const bytes = new Uint8Array(await file.slice(offset, offset + chunk).arrayBuffer());
+        const result = await this.callRaw<AgentAttachmentUploadResponse | null>("upload_attachment", bytes, {
+          ...headers,
+          "x-codeagent-upload": id,
+          "x-codeagent-offset": String(offset),
+          "x-codeagent-total": String(file.size),
+        });
+        if (result && offset + bytes.length === file.size) return result;
+      }
+      throw new Error("ATTACHMENT_UPLOAD_FAILED");
     });
+    this.uploadTail = upload.then(() => undefined, () => undefined);
+    return upload;
   }
 
   public async importHostAttachment(

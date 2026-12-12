@@ -76,7 +76,8 @@
     "eval:prompts": "vitest run evals/ --maxWorkers 1"
   },
   "dependencies": {
-    "better-sqlite3": "catalog:"
+    "better-sqlite3": "catalog:",
+    "sharp": "catalog:"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",

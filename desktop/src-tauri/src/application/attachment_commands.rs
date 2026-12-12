@@ -10,9 +10,11 @@ use crate::{domain::conversation::AgentPromptInput, infrastructure::workspace};
 
 const MAX_TEXT_BYTES: u64 = 1024 * 1024;
 const MAX_AUDIO_BYTES: u64 = 50 * 1024 * 1024;
-const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
-const MAX_IMAGE_BYTES: u64 = 512 * 1024 * 1024;
-const MAX_IMAGES: u64 = 1_500;
+const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_FILE_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+const MAX_IMAGE_BYTES: u64 = 50 * 1024 * 1024;
+const MAX_IMAGE_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_IMAGES: u64 = 50;
 
 #[derive(Default)]
 struct AttachmentBudget {
@@ -29,7 +31,7 @@ impl AttachmentBudget {
                 .checked_add(size)
                 .ok_or(AppError::FilesystemRequestFailed)?;
             self.image_count += 1;
-            if self.image_bytes > MAX_IMAGE_BYTES || self.image_count > MAX_IMAGES {
+            if self.image_bytes > MAX_IMAGE_TOTAL_BYTES || self.image_count > MAX_IMAGES {
                 return Err(AppError::FilesystemRequestFailed);
             }
         } else {
@@ -37,7 +39,7 @@ impl AttachmentBudget {
                 .file_bytes
                 .checked_add(size)
                 .ok_or(AppError::FilesystemRequestFailed)?;
-            if self.file_bytes > MAX_FILE_BYTES {
+            if self.file_bytes > MAX_FILE_TOTAL_BYTES {
                 return Err(AppError::FilesystemRequestFailed);
             }
         }
@@ -78,6 +80,27 @@ pub async fn upload_attachment(app: AppHandle, request: Request<'_>) -> Result<V
         .ok_or(AppError::FilesystemRequestFailed)?;
     let app_data = crate::infrastructure::app_data::directory(&app)
         .map_err(|_| AppError::FilesystemRequestFailed)?;
+    if request.headers().contains_key("x-codeagent-upload") {
+        let id = required_header(&request, "x-codeagent-upload")?
+            .parse()
+            .map_err(|_| AppError::FilesystemRequestFailed)?;
+        let offset = required_header(&request, "x-codeagent-offset")?
+            .parse()
+            .map_err(|_| AppError::FilesystemRequestFailed)?;
+        let total = required_header(&request, "x-codeagent-total")?
+            .parse()
+            .map_err(|_| AppError::FilesystemRequestFailed)?;
+        let response = workspace::store_chunk(
+            &app_data,
+            project_id,
+            kind,
+            &name,
+            (id, offset, total),
+            bytes,
+        )
+        .await?;
+        return serde_json::to_value(response).map_err(|_| AppError::FilesystemRequestFailed);
+    }
     store_attachment_without_codex(&app_data, project_id, kind, &name, bytes).await
 }
 
@@ -294,11 +317,11 @@ mod tests {
     #[test]
     fn attachment_budget_should_enforce_combined_limits() {
         let mut files = AttachmentBudget::default();
-        files.add("file", MAX_FILE_BYTES - 1).unwrap();
+        files.add("file", MAX_FILE_TOTAL_BYTES - 1).unwrap();
         assert!(files.add("text", 2).is_err());
 
         let mut images = AttachmentBudget::default();
-        images.add("image", MAX_IMAGE_BYTES).unwrap();
+        images.add("image", MAX_IMAGE_TOTAL_BYTES).unwrap();
         assert!(images.add("image", 1).is_err());
 
         let mut image_count = AttachmentBudget::default();
@@ -360,7 +383,7 @@ mod tests {
             serde_json::to_value(error).unwrap(),
             serde_json::json!({
                 "code": "ATTACHMENT_TOO_LARGE",
-                "message": "attachment exceeds the 52428800 byte limit",
+                "message": "attachment exceeds the 536870912 byte limit",
             })
         );
         fs::remove_dir_all(root).unwrap();

@@ -50,7 +50,7 @@ mod git_tests;
 #[cfg(test)]
 mod git_workflow_tests;
 
-pub use attachments::{import_attachment, store_attachment, validate_attachment};
+pub use attachments::{import_attachment, store_attachment, store_chunk, validate_attachment};
 pub use file_search::ProjectFileSearch;
 pub use files::{delete_project_file, list_project_files, read_source_file, rename_project_file};
 pub use git_commit_context::prepare_commit_message;

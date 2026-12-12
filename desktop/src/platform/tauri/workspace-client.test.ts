@@ -91,6 +91,19 @@ describe("TauriWorkspaceClient", () => {
     });
   });
 
+  it("大附件分片传输，不在 WebView 读取完整正文", async () => {
+    const size = 2 * 1024 * 1024;
+    const file = new Blob([new Uint8Array(size + 3)]);
+    const read = vi.spyOn(file, "arrayBuffer");
+    const response = { attachment: { id: "done" } };
+    const invoke = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(response);
+    const client = new TauriWorkspaceClient({ ensureRuntime: vi.fn(), invoke });
+    await expect(client.uploadAttachment("p", { content: file, name: "a.bin", kind: "file" })).resolves.toEqual(response);
+    expect(read).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.map(([, bytes, opts]) => [bytes.length, opts.headers["x-codeagent-offset"]]))
+      .toEqual([[size, "0"], [3, String(size)]]);
+  });
+
   it("routes guarded file operations through Tauri commands", async () => {
     const invoke = vi.fn(async () => ({}));
     const client = new TauriWorkspaceClient({

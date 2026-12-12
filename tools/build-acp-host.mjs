@@ -31,6 +31,8 @@ const built = spawnSync(
     "--define",
     'CODEXLY_COMPILED_ATTACHMENT_WORKER="./historical-attachment-worker.js"',
     "--minify",
+    "--external",
+    "sharp",
     "--outfile",
     outfile,
   ],

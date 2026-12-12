@@ -10,6 +10,7 @@ allowBuilds:
   better-sqlite3: true
   # esbuild 是 Vite、Vitest 与 tsup 的构建器，只允许其安装本机二进制。
   esbuild: true
+  sharp: false
   # 桌面端 WebDriverIO 的可选浏览器驱动不执行安装脚本。
   core-js: false
   edgedriver: false
@@ -53,6 +54,7 @@ catalog:
   react-dom: 19.2.8
   radix-ui: 1.6.7
   safe-stable-stringify: 2.5.0
+  sharp: 0.35.6
   tsup: 8.5.1
   tailwindcss: 4.3.3
   typescript: 6.0.3

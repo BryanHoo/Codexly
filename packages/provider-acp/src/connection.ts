@@ -25,10 +25,10 @@ export class AcpConnection {
   readonly #sessions = new Set<string>();
   readonly supportsSteering: boolean;
   #pendingBindings = 0;
-
   private constructor(
     readonly initialization: acp.InitializeResponse,
     readonly transport: acp.ClientConnection,
+    readonly nativeImageFiles: boolean,
     readonly drainUpdates: () => Promise<void>,
     private readonly authStatus: AcpAuthStatusTracker,
     readonly quota: AcpQuota,
@@ -53,11 +53,10 @@ export class AcpConnection {
     };
     void transport.closed.then(release, release);
   }
-
   static async connect(
     stream: acp.Stream,
     callbacks: AcpClientCallbacks = {},
-    options: { handshakeTimeoutMs?: number } = {},
+    options: { handshakeTimeoutMs?: number; nativeImageFiles?: boolean } = {},
   ): Promise<AcpConnection> {
     let updates = Promise.resolve();
     const replaying = new Set<string>();
@@ -152,6 +151,7 @@ export class AcpConnection {
       return new AcpConnection(
         initialization,
         transport,
+        options.nativeImageFiles === true,
         () => updates,
         authStatus,
         quota,

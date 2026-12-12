@@ -67,11 +67,11 @@ export const AgentReviewTargetSchema = Type.Intersect([
 ]);
 export type AgentReviewTarget = Readonly<Static<typeof AgentReviewTargetSchema>>;
 
-export const MAX_AGENT_FILE_BYTES = 50 * 1024 * 1024;
-export const MAX_AGENT_FILE_TOTAL_BYTES = 50 * 1024 * 1024;
-export const MAX_AGENT_IMAGE_BYTES = 10 * 1024 * 1024;
-export const MAX_AGENT_IMAGES = 20;
-export const MAX_AGENT_IMAGE_TOTAL_BYTES = 50 * 1024 * 1024;
+export const MAX_AGENT_FILE_BYTES = 512 * 1024 * 1024;
+export const MAX_AGENT_FILE_TOTAL_BYTES = 1024 ** 3;
+export const MAX_AGENT_IMAGE_BYTES = 50 * 1024 * 1024;
+export const MAX_AGENT_IMAGES = 50;
+export const MAX_AGENT_IMAGE_TOTAL_BYTES = 256 * 1024 * 1024;
 export const MAX_AGENT_TEXT_BYTES = 1024 * 1024;
 export const MAX_AGENT_ATTACHMENT_BYTES = Math.max(MAX_AGENT_FILE_BYTES, MAX_AGENT_IMAGE_BYTES);
 export const MAX_AGENT_HISTORY_IMAGES = 1_500;

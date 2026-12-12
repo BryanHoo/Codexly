@@ -22,6 +22,7 @@ export function prepareAcpPrompt(
     agent.initialization.agentCapabilities?.promptCapabilities ?? {},
     join(directory, "attachments", createHash("sha256").update(taskId).digest("hex")),
     onRollback,
+    agent.nativeImageFiles,
   );
 }
 

@@ -57,14 +57,10 @@ export type AgentReviewTarget = Readonly<Static<typeof AgentReviewTargetSchema>>
 
 export const MAX_AGENT_TEXT_BYTES = 1024 * 1024;
 // 文件遵循官方输入上限；普通文件在 151 下仅作为路径引用，不伪装成 input_file。
-export const MAX_AGENT_FILE_BYTES = 50 * 1024 * 1024;
-export const MAX_AGENT_FILE_TOTAL_BYTES = MAX_AGENT_FILE_BYTES;
-export const MAX_AGENT_IMAGE_BYTES = 512 * 1024 * 1024;
-export const MAX_AGENT_IMAGES = 1_500;
-export const MAX_AGENT_IMAGE_TOTAL_BYTES = MAX_AGENT_IMAGE_BYTES;
+import { MAX_AGENT_FILE_BYTES, MAX_AGENT_IMAGE_BYTES } from "@codexly/protocol";
+export { MAX_AGENT_FILE_BYTES, MAX_AGENT_IMAGE_BYTES, MAX_AGENT_FILE_TOTAL_BYTES, MAX_AGENT_IMAGES, MAX_AGENT_IMAGE_TOTAL_BYTES, MAX_AGENT_HISTORY_IMAGE_TOTAL_BYTES } from "@codexly/protocol";
 export const MAX_AGENT_ATTACHMENT_BYTES = Math.max(MAX_AGENT_FILE_BYTES, MAX_AGENT_IMAGE_BYTES);
 export const MAX_AGENT_HISTORY_IMAGES = 1_500;
-export const MAX_AGENT_HISTORY_IMAGE_TOTAL_BYTES = MAX_AGENT_IMAGE_TOTAL_BYTES;
 
 export const AGENT_IMAGE_ACCEPT = ".png,.jpg,.jpeg,.webp,.gif";
 // 空 accept 允许选择任意文件；后端只把 Codex 原生媒体映射为结构化输入。

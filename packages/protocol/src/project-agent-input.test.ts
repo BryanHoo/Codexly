@@ -339,11 +339,11 @@ describe("project agent input protocol", () => {
   });
 
   it("uses bounded image, file, and pasted text input limits", () => {
-    expect(MAX_AGENT_FILE_BYTES).toBe(50 * 1024 * 1024);
-    expect(MAX_AGENT_FILE_TOTAL_BYTES).toBe(50 * 1024 * 1024);
-    expect(MAX_AGENT_IMAGE_BYTES).toBe(10 * 1024 * 1024);
-    expect(MAX_AGENT_IMAGES).toBe(20);
-    expect(MAX_AGENT_IMAGE_TOTAL_BYTES).toBe(50 * 1024 * 1024);
+    expect(MAX_AGENT_FILE_BYTES).toBe(512 * 1024 * 1024);
+    expect(MAX_AGENT_FILE_TOTAL_BYTES).toBe(1024 ** 3);
+    expect(MAX_AGENT_IMAGE_BYTES).toBe(50 * 1024 * 1024);
+    expect(MAX_AGENT_IMAGES).toBe(50);
+    expect(MAX_AGENT_IMAGE_TOTAL_BYTES).toBe(256 * 1024 * 1024);
     expect(MAX_AGENT_TEXT_BYTES).toBe(1024 * 1024);
   });
 });

@@ -405,7 +405,7 @@ export async function startCodefreeAdapter(
     const connection = await AcpConnection.connect(
       { readable: incoming.readable, writable: outgoing.writable },
       callbacks,
-      options,
+      { ...options, nativeImageFiles: true },
     );
     nativeAcpModelRefresh.set(connection, async (id, model) => {
       const state = session(id);

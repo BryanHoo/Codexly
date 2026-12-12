@@ -11,9 +11,13 @@ use super::path_guard::WorkspaceError;
 
 const MAX_TEXT_BYTES: usize = 1024 * 1024;
 const MAX_AUDIO_BYTES: usize = 50 * 1024 * 1024;
-const MAX_FILE_BYTES: usize = 50 * 1024 * 1024;
-const MAX_IMAGE_BYTES: usize = 512 * 1024 * 1024;
+const MAX_FILE_BYTES: usize = 512 * 1024 * 1024;
+const MAX_IMAGE_BYTES: usize = 50 * 1024 * 1024;
 static TEMP_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+#[path = "attachment_chunks.rs"]
+mod chunks;
+pub use chunks::store_chunk;
 
 #[derive(Debug, Serialize)]
 pub struct AttachmentResponse {
