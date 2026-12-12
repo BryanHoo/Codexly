@@ -15,6 +15,7 @@ import type { AcpSubagentBackground } from "./subagent-background.js";
 import { publishAcpSessionState } from "./provider-session-events.js";
 import { forkAcpTask, type ForkDependencies, type ForkPoint } from "./task-fork.js";
 import type { AgentEngine } from "@codexly/protocol";
+import { methods } from "@agentclientprotocol/sdk/unstable";
 /** 应用目录删除时登记原生会话，原生清理在后台执行。调用方持有任务串行锁。 */
 export class AcpTaskManagement {
   constructor(
@@ -26,6 +27,7 @@ export class AcpTaskManagement {
     readonly clear: (id: string) => Promise<void>,
     readonly emit: AgentProviderEventListener,
     private readonly forkDependencies?: (task: LocalTask) => ForkDependencies,
+    private readonly connect?: () => Promise<AcpConnection>,
   ) {}
   async readTask(id: string): Promise<LocalTask> {
     const task = await this.store.catalog("task.read", { id });
@@ -47,7 +49,21 @@ export class AcpTaskManagement {
     if (!normalized) throw new Error("任务名称不能为空");
     // 已持久化的同名标题无需重复写入或广播。预览不算正式标题，仍可手动保存成同名正式标题。
     if (current.title === normalized) return;
-    const task = await this.store.catalog("task.patch", { id, title: normalized });
+    // 原生会话可直接按 ID 改名，无需 load 回放。仅同步手动改名，避免生成标题抢占用户操作。
+    const connection = current.sessionId ? await this.connect?.() : undefined;
+    if (
+      current.sessionId &&
+      connection?.initialization.agentCapabilities?.sessionCapabilities?.title
+    ) {
+      const stored = await connection.transport.agent.request(
+        methods.agent.session.setTitle,
+        { sessionId: current.sessionId, title: normalized },
+        { cancellationSignal: AbortSignal.timeout(5_000), stopWaitingOnCancel: true },
+      );
+      if (!stored.title.trim()) throw new Error("Agent 返回了空标题");
+      title = stored.title;
+    } else title = normalized;
+    const task = await this.store.catalog("task.patch", { id, title });
     this.emit({ type: "task.metadata_changed", taskId: id, payload: { title: task.title } });
   }
   async pinTask(id: string, pinned: boolean) {
@@ -143,5 +159,6 @@ export function createAcpTaskManagement(
         );
       },
     }),
+    () => link.get(),
   );
 }

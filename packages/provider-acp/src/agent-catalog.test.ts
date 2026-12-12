@@ -294,7 +294,7 @@ test("托管 Antigravity 按官方清单安装并在清单无效时保留现有�
   expect(release?.distribution.binary?.[agentBinaryTarget()]).toMatchObject({
     archive: antigravityRelease.url,
     sha512: antigravityRelease.sha512,
-    args: ["acp"],
+    args: ["acp", "--process-per-session"],
   });
   expect((await catalog.list(false)).agents.find((agent) => agent.engine === engine)).toMatchObject(
     { installedVersion: antigravityRelease.version },

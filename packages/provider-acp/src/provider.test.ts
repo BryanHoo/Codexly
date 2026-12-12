@@ -10,6 +10,22 @@ import type { AgentTurnOptions, AcpConfigOption } from "@codexly/protocol";
 import type { AcpConnection } from "./connection.js";
 import { fixture, input } from "./provider.test-support.js";
 
+it("手动重命名同步原生会话，采用确认标题；同步失败不覆盖旧标题", async () => {
+  const f = await fixture("claude", undefined, undefined, {
+    capabilities: { sessionCapabilities: { title: {} } },
+  });
+  f.app.onRequest(acp.methods.agent.session.setTitle, ({ params }) => {
+    if (params.title === "失败") throw new Error("拒绝改名");
+    return { title: params.sessionId + ":" + params.title };
+  });
+  const task = await f.provider.startTask();
+  await f.provider.readSessionState(task.id);
+  await f.provider.renameTask(task.id, "  标题 ");
+  expect((await f.provider.readTask(task.id)).title).toBe("native:标题");
+  await expect(f.provider.renameTask(task.id, "失败")).rejects.toThrow();
+  expect((await f.provider.readTask(task.id)).title).toBe("native:标题");
+});
+
 it("会话绑定前后都忽略 Agent 标题，仅更新会话活动时间", async () => {
   const f = await fixture("claude");
   f.created.mockImplementationOnce(async ({ client }) => {

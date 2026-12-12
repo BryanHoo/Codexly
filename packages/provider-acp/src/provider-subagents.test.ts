@@ -210,6 +210,15 @@ it("只加载根会话并重放嵌套子会话，流式委派可被完整消息�
     });
     await update(params.sessionId, { sessionUpdate: "subagent_update", sessionId: "child" });
     await update("child", { sessionUpdate: "subagent_update", sessionId: "nested" });
+    await update("child", {
+      sessionUpdate: "plan_update",
+      plan: { type: "markdown", planId: "same", content: "子计划" },
+    });
+    await update("nested", {
+      sessionUpdate: "plan_update",
+      plan: { type: "markdown", planId: "same", content: "嵌套计划" },
+    });
+    await update("child", { sessionUpdate: "plan_removed", planId: "same" });
     await update("nested", {
       sessionUpdate: "session_message_chunk",
       messageId: "delegation",
@@ -248,6 +257,7 @@ it("只加载根会话并重放嵌套子会话，流式委派可被完整消息�
       sessionId: "nested",
       parentSessionId: "child",
     }),
+    expect.objectContaining({ type: "plan", text: "嵌套计划" }),
     expect.objectContaining({ text: "完整委派" }),
     expect.objectContaining({ text: "嵌套回复" }),
     expect.objectContaining({ text: "根回复" }),

@@ -99,6 +99,8 @@ export async function routeAcpUpdate(
     update.sessionUpdate === "tool_call" ||
     update.sessionUpdate === "tool_call_update" ||
     update.sessionUpdate === "plan" ||
+    update.sessionUpdate === "plan_update" ||
+    update.sessionUpdate === "plan_removed" ||
     update.sessionUpdate === "compaction_update" ||
     update.sessionUpdate === "compaction_summary_chunk";
   const target = projection?.running ? projection : visible ? background?.(task, root) : undefined;

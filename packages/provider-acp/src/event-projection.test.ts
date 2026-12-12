@@ -12,6 +12,37 @@ function fixture() {
   return { projection, events };
 }
 
+it("不同计划并存，同一 ID 替换类型，删除只影响指定计划", () => {
+  const { projection, events } = fixture();
+  const markdown = (planId: string, content: string) =>
+    projection.update({
+      sessionUpdate: "plan_update",
+      plan: { type: "markdown", planId, content },
+    });
+  markdown("a", "旧说明");
+  markdown("b", "保留说明");
+  projection.update({
+    sessionUpdate: "plan_update",
+    plan: {
+      type: "items",
+      planId: "a",
+      entries: [{ content: "任务", status: "completed", priority: "high" }],
+    },
+  });
+  expect(projection.plan).toEqual({
+    explanation: "保留说明",
+    steps: [{ text: "任务", status: "completed" }],
+  });
+  projection.update({ sessionUpdate: "plan_removed", planId: "a" });
+  expect(projection.plan).toEqual({ explanation: "保留说明", steps: [] });
+  projection.update({ sessionUpdate: "plan_removed", planId: "b" });
+  expect(projection.plan).toBeNull();
+  expect(events.at(-1)).toMatchObject({
+    type: "plan.updated",
+    payload: { plan: { explanation: null, steps: [] } },
+  });
+});
+
 it("工具结束时的文字摘要保留此前分块报告的文件差异", () => {
   const { projection } = fixture();
   projection.update({

@@ -97,7 +97,8 @@ export function discoveredAgent(
     engine,
     name: legacy?.name ?? entry.name,
     command,
-    args: spec?.args ?? [],
+    // 自动发现的 agy 可能早于会话隔离参数；只有托管安装使用分发清单的完整参数。
+    args: entry.id === "antigravity-acp" ? ["acp"] : (spec?.args ?? []),
     env: legacy?.env ?? spec?.env ?? {},
     enabled: legacy?.enabled ?? false,
   };

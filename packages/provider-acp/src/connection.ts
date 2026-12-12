@@ -124,6 +124,7 @@ export class AcpConnection {
             // ACP v1 通过显式能力对象启用实时通知和压缩历史回放。
             ...(callbacks.onUpdate ? { notices: {}, compaction: {}, cursors: {} } : {}),
           },
+          ...(callbacks.onUpdate ? { plan: {} } : {}),
           ...(callbacks.supportsSubagents ? { subagents: {} } : {}),
           ...(callbacks.supportsGoals ? { _meta: airGoalClientMeta } : {}),
           ...(callbacks.requestElicitation || requestElicitation

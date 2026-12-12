@@ -17,6 +17,7 @@ import type { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import { projectAcpFileChanges } from "./file-changes.js";
 import { commandOutputDelta, type AcpTurnCommandOutput } from "./command-output.js";
 import { AcpTurnContent } from "./turn-content.js";
+import { mergePlans, projectPlan } from "./plan-projection.js";
 import { acpContextUsage } from "./context-usage.js";
 import { withPublicToolTitle, withPublicToolTitles } from "./public-tool-title.js";
 import type { AcpSubagentItem } from "./subagent-sessions.js";
@@ -47,7 +48,7 @@ export class AcpEventProjection {
   #status: AgentTurn["status"] = "running";
   #error: string | null = null;
   #stopReason: string | undefined;
-  #planId: string | undefined;
+  readonly #plans = new Map<string, AgentPlan>();
   #settlementError: string | undefined;
   #published = false;
   #diffBytes = 0;
@@ -216,51 +217,41 @@ export class AcpEventProjection {
         this.#messages.sessionMessage(update, scope, media);
         break;
       case "plan":
+      case "plan_update":
+      case "plan_removed": {
+        const plan = projectPlan(update);
+        const key =
+          update.sessionUpdate === "plan_update"
+            ? update.plan.planId
+            : update.sessionUpdate === "plan_removed"
+              ? update.planId
+              : undefined;
         if (subagent) {
-          const id = scope + "acp:plan";
+          // 子会话可以重复使用根会话或其他子会话的计划 ID。
+          const id = scope + "acp:plan" + (key === undefined ? "" : ":" + key);
+          if (!plan) {
+            if (this.#items.delete(id))
+              this.#emitItem("item.completed", { id, type: "plan", text: "" });
+            break;
+          }
           const symbols = { pending: "○", in_progress: "◐", completed: "✓" };
-          const text = update.entries
-            .map(({ status, content }) => symbols[status] + " " + content)
-            .join("\n");
+          const text =
+            plan.explanation ??
+            plan.steps.map((step) => symbols[step.status] + " " + step.text).join("\n");
           const item = { id, type: "plan" as const, text: text.slice(0, 16_384) };
           this.#items.set(id, item);
           this.#emitItem("item.started", item);
           break;
         }
-        this.plan = {
-          explanation: null,
-          steps: update.entries.map((entry) => ({ text: entry.content, status: entry.status })),
-        };
-        this.#emitPlan(this.plan);
-        break;
-      case "plan_update": {
-        if (subagent) break;
-        const plan = update.plan;
-        this.#planId = plan.planId;
-        this.plan =
-          plan.type === "items"
-            ? {
-                explanation: null,
-                steps: plan.entries.map((entry) => ({
-                  text: entry.content,
-                  status:
-                    entry.status === "in_progress" || entry.status === "completed"
-                      ? entry.status
-                      : "pending",
-                })),
-              }
-            : { explanation: plan.content, steps: [] };
-        this.#emitPlan(this.plan);
+        if (key === undefined) this.plan = plan;
+        else {
+          if (plan) this.#plans.set(key, plan);
+          else if (!this.#plans.delete(key)) break;
+          this.plan = mergePlans(this.#plans);
+        }
+        this.#emitPlan(this.plan ?? { explanation: null, steps: [] });
         break;
       }
-      case "plan_removed":
-        if (subagent) break;
-        if (this.#planId === update.planId) {
-          this.plan = null;
-          this.#planId = undefined;
-          this.#emitPlan({ explanation: null, steps: [] });
-        }
-        break;
       // 配置、命令及会话元数据由 Provider 维护，不伪造成聊天正文。
       default:
         break;
