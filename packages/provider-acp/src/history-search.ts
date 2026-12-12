@@ -123,12 +123,8 @@ export async function searchAcpHistory(
     if (!page) return { data: [], nextCursor: null };
     state = { task, query, page, offset: 0 };
   }
-  const visited = new Set<string>();
-  for (;;) {
-    checkSearchCancellation(signal);
-    if (visited.has(state.page)) throw new Error("ACP 搜索分页无进展");
-    visited.add(state.page);
-    const page = await history.read(task, state.page);
+  checkSearchCancellation(signal);
+  for await (const page of history.pages(task, state.page)) {
     checkSearchCancellation(signal);
     const data: SearchOccurrencesPage["data"] = [];
     let offset = 0;
@@ -155,5 +151,7 @@ export async function searchAcpHistory(
           : null,
       };
     state = { task, query, page: page.cursor, offset: 0 };
+    checkSearchCancellation(signal);
   }
+  return { data: [], nextCursor: null };
 }

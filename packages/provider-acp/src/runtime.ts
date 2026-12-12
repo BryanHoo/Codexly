@@ -157,17 +157,14 @@ export class AcpRuntime {
       if (this.#closed) throw new Error("ACP Runtime 已关闭");
       checkSearchCancellation(signal);
       // 搜索与冷重放共用同一使用保护；匹配及游标形成之前，不能关闭 Provider 后立即淘汰正文。
-      const release = await this.#history.cache.acquire(task.id);
+      const release = await this.#history.cache.acquire(task.id, "search");
+      let hit = false;
       try {
         const pending = this.#entries
           .get(task.projectId ?? "temporary")
           ?.providers.some((provider) => provider.hasPendingTurn(task.id));
-        if (
-          !input.cursor &&
-          task.sessionId &&
-          !pending &&
-          !(await this.#history.hasTurns(task.id))
-        ) {
+        const cold = !input.cursor && task.sessionId && !pending;
+        if (cold && !(await this.#history.hasTurns(task.id))) {
           this.#checkOpen();
           if (this.#searches.size >= 4) throw new Error("ACP 冷历史搜索达到并发限制");
           const controller = new AbortController();
@@ -189,10 +186,11 @@ export class AcpRuntime {
             this.#searches.delete(pending);
           }
         }
-        return await searchAcpHistory(this.#history, task.id, input, signal, limit);
+        const page = await searchAcpHistory(this.#history, task.id, input, signal, limit);
+        hit = page.data.length > 0;
+        return page;
       } finally {
-        await release();
-        await this.#history.cache.prune();
+        await release(hit);
       }
     });
     const services = {
@@ -489,6 +487,7 @@ export class AcpRuntime {
     this.commandOutput.release();
     await Promise.allSettled(this.#generations);
     await Promise.allSettled(this.#searches.keys());
+    await this.#history.cache.stopMaintenance();
     const errors = results.filter((result) => result.status === "rejected");
     if (errors.length)
       throw new AggregateError(

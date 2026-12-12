@@ -4,6 +4,7 @@ import {
   AcpApplicationRuntime,
   AcpHistory,
   AcpHost,
+  AcpStorageLeases,
   type AcpAgentLauncher,
 } from "@codexly/provider-acp";
 import { Writable } from "node:stream";
@@ -16,6 +17,67 @@ import {
   createWorkspace,
   openRepository,
 } from "../packages/server/src/sqlite-state-repository.test-support.js";
+
+it("热搜索不逐任务维护全库，刚返回的游标跨端回收后仍能打开，保护期后可淘汰", async () => {
+  const root = await createWorkspace();
+  const store = await openRepository(root);
+  const other = await openRepository(root);
+  const history = new AcpHistory(join(root, "history"), new AcpStorageLeases(other), 0);
+  for (const id of ["a", "b"]) {
+    await store.catalog("task.put", {
+      id,
+      provider: "claude",
+      projectId: null,
+      sessionId: id,
+      cwd: root,
+      title: id,
+      updatedAt: 0,
+      status: "idle",
+      archived: false,
+      pinned: false,
+    });
+    await history.append(id, {
+      id,
+      status: "completed",
+      startedAt: null,
+      completedAt: null,
+      error: null,
+      items: [{ id, type: "message", role: "assistant", text: "正文" + id }],
+    });
+    await history.cache.setReplayable(id, true);
+  }
+  const runtime = new AcpApplicationRuntime(root, store, () => Promise.resolve(undefined));
+  const catalog = vi.spyOn(store, "catalog");
+  try {
+    const result = await runtime.search.searchTasks(
+      { kind: "history", query: "正文a", archived: false },
+      [{ id: "temporary", kind: "temporary" }],
+    );
+    const hit = result.data[0]?.occurrence;
+    if (!hit) throw new Error("缺少命中");
+    expect
+      .soft(
+        catalog.mock.calls.some(
+          ([op, payload]) =>
+            op === "acp.storage.claim" &&
+            payload &&
+            typeof payload === "object" &&
+            "key" in payload &&
+            payload.key.endsWith("cache-maintenance"),
+        ),
+      )
+      .toBe(false);
+    await history.cache.prune();
+    expect(await history.hasTurns("b")).toBe(false);
+    expect((await history.read("a", hit.turnCursor)).turns[0]?.id).toBe(hit.turnId);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
+    await history.cache.prune();
+    expect(await history.hasTurns("a")).toBe(false);
+  } finally {
+    vi.restoreAllMocks();
+    await runtime.close();
+  }
+});
 
 it("共享 ACP 搜索分页匹配可见正文并返回精确回合锚点，不启动已缓存任务的 agent", async () => {
   const root = await createWorkspace();

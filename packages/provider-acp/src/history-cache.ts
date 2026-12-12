@@ -5,13 +5,20 @@ import type { AcpStorageLeases } from "./storage-lease.js";
 import { HistoricalTaskAttachments, renameStorageFile } from "@codexly/core/task-attachments";
 
 export const ACP_HISTORY_CACHE_BYTES = 256 * 1024 * 1024;
+const SEARCH_GRACE_MS = 60_000;
 const generationFile = /^[a-f0-9-]{36}\.(jsonl|tmp)$/;
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
 const busy = (error: unknown) => (error as NodeJS.ErrnoException).code === "EBUSY";
 
 /** 只管理可重放的展示正文；原厂会话、任务目录和应用独有附件不属于缓存。 */
 export class AcpHistoryCache {
-  readonly #users = new Map<string, Promise<{ count: number; release: () => Promise<void> }>>();
+  readonly #users = new Map<
+    string,
+    Promise<{ count: number; protectUntil: number; release: () => Promise<void> }>
+  >();
+  #searches = 0;
+  #maintenance: ReturnType<typeof setTimeout> | undefined;
+  #maintaining: Promise<void> | undefined;
   #disconnected = false;
   constructor(
     readonly directory: string,
@@ -48,13 +55,17 @@ export class AcpHistoryCache {
     };
   }
   /** 持有到视图退订/运行结束，避免另一端回收分页、导出或正在执行的会话。 */
-  async acquire(task: string): Promise<() => Promise<void>> {
+  async acquire(task: string, use?: "search"): Promise<(hit?: boolean) => Promise<void>> {
     if (this.#disconnected) throw new Error("ACP 历史缓存已关闭");
     // 首屏只申请当前会话的租约。全目录的容量统计由释放后的维护路径执行，
     // 避免先扫描其他任务，也避免在当前会话获得保护前淘汰它的正文。
     let pending = this.#users.get(task);
     if (!pending) {
-      pending = this.#lease(this.#root(task)).then((release) => ({ count: 0, release }));
+      pending = this.#lease(this.#root(task)).then((release) => ({
+        count: 0,
+        protectUntil: 0,
+        release,
+      }));
       this.#users.set(task, pending);
     }
     let user;
@@ -65,16 +76,20 @@ export class AcpHistoryCache {
       throw error;
     }
     user.count++;
+    if (use === "search") this.#searches++;
     let released = false;
-    return async () => {
+    return async (hit) => {
       if (released) return;
       released = true;
+      if (use === "search") this.#searches--;
+      if (hit) user.protectUntil = Date.now() + SEARCH_GRACE_MS;
       if (--user.count) return;
       // 同一 Runtime 的视图与搜索可以共享保护，不放开其他进程的互斥。
       this.#users.delete(task);
       if (this.#disconnected && this.leases) return;
       try {
-        await this.touch(task);
+        // 未命中的只读扫描不刷新全库 LRU；命中保护随策略写入，释放租约后另一端也能识别。
+        if (hit !== false || user.protectUntil) await this.touch(task, user.protectUntil);
       } finally {
         await user.release();
       }
@@ -83,6 +98,12 @@ export class AcpHistoryCache {
   /** 原生反向目录通道已断开；保留 owner 证据，由下一宿主确认本进程退出后接管。 */
   disconnect(): void {
     this.#disconnected = true;
+    clearTimeout(this.#maintenance);
+  }
+  async stopMaintenance(): Promise<void> {
+    clearTimeout(this.#maintenance);
+    await this.#maintaining;
+    clearTimeout(this.#maintenance);
   }
   async wasEvicted(task: string): Promise<boolean> {
     try {
@@ -96,26 +117,31 @@ export class AcpHistoryCache {
   rebuilt(task: string): Promise<void> {
     return rm(join(this.#root(task), "cache-evicted"), { force: true });
   }
-  async setReplayable(task: string, replayable: boolean): Promise<void> {
+  async setReplayable(task: string, replayable: boolean, protectUntil = 0): Promise<void> {
     const root = this.#root(task);
     await mkdir(root, { recursive: true, mode: 0o700 });
     const temporary = join(root, `${randomUUID()}.policy.tmp`);
     try {
-      await writeFile(temporary, JSON.stringify({ replayable, accessedAt: Date.now() }), {
-        mode: 0o600,
-      });
+      await writeFile(
+        temporary,
+        JSON.stringify({ replayable, accessedAt: Date.now(), protectUntil }),
+        {
+          mode: 0o600,
+        },
+      );
       await renameStorageFile(temporary, join(root, "cache-policy.json"));
     } finally {
       await rm(temporary, { force: true });
     }
   }
-  async #policy(root: string): Promise<{ replayable: boolean; accessedAt: number } | undefined> {
+  async #policy(root: string) {
     try {
       const path = join(root, "cache-policy.json");
       if ((await stat(path)).size > 1024) return undefined;
       const value = JSON.parse(await readFile(path, "utf8")) as {
         replayable?: unknown;
         accessedAt?: unknown;
+        protectUntil?: unknown;
       };
       if (
         typeof value.replayable !== "boolean" ||
@@ -123,16 +149,24 @@ export class AcpHistoryCache {
         !Number.isFinite(value.accessedAt)
       )
         return undefined;
-      return { replayable: value.replayable, accessedAt: value.accessedAt };
+      const until = value.protectUntil;
+      const protectUntil =
+        typeof until === "number" && until <= value.accessedAt + SEARCH_GRACE_MS ? until : 0;
+      return { replayable: value.replayable, accessedAt: value.accessedAt, protectUntil };
     } catch (error) {
       // 未知、旧版或损坏的策略均不构成“可以删除唯一历史”的证据。
       if (missing(error) || error instanceof SyntaxError) return undefined;
       throw error;
     }
   }
-  async touch(task: string): Promise<void> {
+  async touch(task: string, protectUntil = 0): Promise<void> {
     const policy = await this.#policy(this.#root(task));
-    if (policy) await this.setReplayable(task, policy.replayable);
+    if (policy)
+      await this.setReplayable(
+        task,
+        policy.replayable,
+        Math.max(protectUntil, policy.protectUntil),
+      );
   }
   async #files(root: string): Promise<{ names: string[]; bytes: number }> {
     const names: string[] = [];
@@ -173,9 +207,27 @@ export class AcpHistoryCache {
     }
     return bytes;
   }
+  // 冷回放关闭临时 Provider 时可能连续请求多次清理，合并成一次后台维护。
+  #schedulePrune(delay: number): void {
+    if (this.#maintenance || this.#disconnected) return;
+    this.#maintenance = setTimeout(() => {
+      this.#maintenance = undefined;
+      this.#maintaining = this.#prune().catch(() => {
+        process.stderr.write("ACP_HISTORY_PRUNE_FAILED\n");
+      });
+    }, delay);
+    this.#maintenance.unref();
+  }
   /** 释放后的维护扫描小策略与文件大小，容量统计与单个会话的读取独立。 */
   async prune(): Promise<void> {
     if (this.#disconnected) return;
+    if (this.#searches) {
+      this.#schedulePrune(1000);
+      return;
+    }
+    return this.#prune();
+  }
+  async #prune(): Promise<void> {
     try {
       await stat(this.directory);
     } catch (error) {
@@ -216,6 +268,11 @@ export class AcpHistoryCache {
           const policy = await this.#policy(candidate.root);
           // 扫描期间另一端可能重新协商能力或访问任务，不能依据过期候选删除。
           if (!policy?.replayable || policy.accessedAt !== candidate.accessedAt) continue;
+          const remaining = policy.protectUntil - Date.now();
+          if (remaining > 0 && remaining <= SEARCH_GRACE_MS) {
+            this.#schedulePrune(remaining);
+            continue;
+          }
           let writer: () => Promise<void>;
           try {
             writer = await this.#lease(candidate.root, true);

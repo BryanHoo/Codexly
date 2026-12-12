@@ -1,9 +1,11 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import type { AgentTurn } from "@codexly/protocol";
 import { AcpHistory } from "./history.js";
+import { searchAcpHistory } from "./history-search.js";
+import { readHistoryPages } from "./history-pages.js";
 const roots: string[] = [];
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true })));
@@ -29,6 +31,39 @@ function* turns(count: number) {
   for (let i = 0; i < count; i++) yield turn(i);
 }
 describe("ACP 历史分页", () => {
+  it("跨读取块和大页搜索保持回合顺序，命中游标能重新打开同一页", async () => {
+    const h = await fixture();
+    const rows = Array.from(turns(65));
+    for (const i of [10, 11, 12]) rows[i] = { ...turn(i), error: "文".repeat(500_000) };
+    await h.replace("task", rows);
+    const ids: string[] = [];
+    for await (const page of h.pages("task")) ids.unshift(...page.turns.map((turn) => turn.id));
+    expect(ids).toEqual(rows.map((t) => t.id));
+    const earliest = await searchAcpHistory(h, "task", { query: "中文 0" });
+    expect(earliest.data.map((hit) => hit.turnId)).toEqual(["0"]);
+    expect((await h.read("task", earliest.data[0]?.turnCursor)).turns[0]?.id).toBe("0");
+  });
+  it("连续翻页不会重复读取已经预读的字节", async () => {
+    const h = await fixture();
+    const path = join(h.directory, "history.jsonl");
+    const body = (JSON.stringify(turn(1)) + "\n").repeat(2000);
+    await writeFile(path, body);
+    const file = await open(path, "r");
+    try {
+      const reads = vi.spyOn(file, "read");
+      const size = Buffer.byteLength(body);
+      let delivered = 0;
+      for await (const page of readHistoryPages(file, size)) delivered += page.data.length;
+      expect(delivered).toBe(size);
+      let bytes = 0;
+      for (const result of reads.mock.settledResults) {
+        if (result.type === "fulfilled") bytes += result.value.bytesRead;
+      }
+      expect(bytes).toBe(size);
+    } finally {
+      await file.close();
+    }
+  });
   it("重启后按时间顺序读取最新20回合并遍历全部历史", async () => {
     const h = await fixture();
     await h.replace("task", turns(63));

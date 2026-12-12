@@ -9,9 +9,9 @@ import { decodeHistoryEntry, replayFingerprint, type AcpHistoryEntry } from "./r
 import { AcpHistoryCache, ACP_HISTORY_CACHE_BYTES } from "./history-cache.js";
 import { CodexHistoryImageRepair } from "./codex-history-images.js";
 
+import { AcpHistoryCorruptionError, readHistoryPages, RECENT_TURNS } from "./history-pages.js";
+export { AcpHistoryCorruptionError };
 const TURN_BYTES = 2 * 1024 * 1024;
-const PAGE_BYTES = 4 * 1024 * 1024;
-const RECENT_TURNS = 20;
 interface Receipt {
   id: string;
   digest: string;
@@ -25,7 +25,6 @@ interface Head {
   forkPrefix?: number;
   forkPending?: boolean;
 }
-export class AcpHistoryCorruptionError extends Error {}
 export class AcpHistorySizeError extends Error {}
 
 function receipt(turn: AgentTurn): Receipt {
@@ -423,6 +422,13 @@ export class AcpHistory {
     task: string,
     cursor?: string,
   ): Promise<{ turns: AgentTurn[]; cursor: string | null }> {
+    for await (const page of this.pages(task, cursor)) return page;
+    return { turns: [], cursor: null };
+  }
+  async *pages(
+    task: string,
+    cursor?: string,
+  ): AsyncGenerator<{ turns: AgentTurn[]; cursor: string | null }> {
     const root = this.#root(task);
     let head: Head | undefined;
     if (cursor !== undefined) {
@@ -436,7 +442,7 @@ export class AcpHistory {
         throw new Error("无效 ACP 历史游标");
       }
     } else head = await this.#head(root);
-    if (!head) return { turns: [], cursor: null };
+    if (!head) return;
     let file;
     try {
       file = await open(join(root, `${head.generation}.jsonl`), "r");
@@ -451,41 +457,25 @@ export class AcpHistory {
         if (cursor) throw new Error("ACP 历史游标超出文件边界");
         throw new AcpHistoryCorruptionError("ACP 历史记录不完整");
       }
-      const start = Math.max(0, head.end - PAGE_BYTES);
-      const data = Buffer.alloc(head.end - start);
-      let read = 0;
-      while (read < data.length) {
-        const result = await file.read(data, read, data.length - read, start + read);
-        if (!result.bytesRead) throw new AcpHistoryCorruptionError("ACP 历史记录不完整");
-        read += result.bytesRead;
-      }
-      // 从页尾定位最多 20 条完整记录，再解码要返回的回合。
-      let boundary = data.length - 1;
-      for (let count = 0; boundary > 0 && count < RECENT_TURNS; count++)
-        boundary = data.lastIndexOf(10, boundary - 1);
-      let position = Math.max(boundary + 1, start === 0 ? 0 : data.indexOf(10) + 1);
-      const rows: { offset: number; turn: AgentTurn }[] = [];
-      while (position < data.length) {
-        const newline = data.indexOf(10, position);
-        if (newline < 0) {
-          if (cursor) throw new Error("ACP 历史游标不是记录边界");
-          throw new AcpHistoryCorruptionError("ACP 历史记录不完整");
+      const key = this.#key(task);
+      for await (const { data, end } of readHistoryPages(file, head.end, cursor)) {
+        const turns: AgentTurn[] = [];
+        for (let position = 0; position < data.length;) {
+          const newline = data.indexOf(10, position);
+          const decoded = decodeEntry(data.subarray(position, newline).toString("utf8")).turn;
+          const turn = this.#imageRepair.read(task, head.generation, decoded);
+          turns.push(turn instanceof Promise ? await turn : turn);
+          position = newline + 1;
         }
-        const decoded = decodeEntry(data.subarray(position, newline).toString("utf8")).turn;
-        const turn = this.#imageRepair.read(task, head.generation, decoded);
-        rows.push({ offset: start + position, turn: turn instanceof Promise ? await turn : turn });
-        position = newline + 1;
-      }
-      const before = rows[0]?.offset ?? 0;
-      return {
-        turns: rows.map((row) => row.turn),
-        cursor:
-          before > 0
-            ? Buffer.from(
-                JSON.stringify({ task: this.#key(task), generation: head.generation, end: before }),
-              ).toString("base64url")
+        yield {
+          turns,
+          cursor: end
+            ? Buffer.from(JSON.stringify({ task: key, generation: head.generation, end })).toString(
+                "base64url",
+              )
             : null,
-      };
+        };
+      }
     } finally {
       await file.close();
     }
