@@ -48,7 +48,6 @@ import { TaskDeleteDialog } from "./task-delete-dialog.js";
 import { SidebarSettingsButton, type SidebarSettingsSection } from "./project-sidebar-actions.js";
 import { groupTasksByProjectId } from "./project-sidebar-state.js";
 import { ProjectSidebarHeader } from "./project-sidebar-header.js";
-import { KeyboardShortcutsDialog } from "./keyboard-shortcuts-dialog.js";
 import { WorkbenchShortcuts } from "./workbench-shortcuts.js";
 import type { SearchFile } from "../../search/search-files.js";
 export { ProductBrand } from "./project-sidebar-header.js";
@@ -56,12 +55,13 @@ export * from "./project-sidebar-actions.js";
 export * from "./project-sidebar-state.js";
 export * from "./project-sidebar-task-row.js";
 
-// 归档管理仅在打开时读取代码，普通任务导航保持轻量。
+// 弹窗按需加载，快捷键监听仍随侧栏挂载。
 const ArchivedTasksDialog = lazy(() => import("./archived-tasks-dialog.js").then(module => ({ default: module.ArchivedTasksDialog })));
+const KeyboardShortcutsDialog = lazy(() =>
+  import("./keyboard-shortcuts-dialog.js").then((module) => ({ default: module.KeyboardShortcutsDialog })),
+);
 const GlobalSearchDialog = lazy(() =>
-  import("../../search/global-search-dialog.js").then((module) => ({
-    default: module.GlobalSearchDialog,
-  })),
+  import("../../search/global-search-dialog.js").then((module) => ({ default: module.GlobalSearchDialog })),
 );
 
 const primaryActionClassName =
@@ -123,7 +123,7 @@ export function ProjectSidebar({
   );
   const expandedProjectsRef = useRef(expandedProjects);
   const [searchState, setSearchState] = useState<"idle" | "open" | "closed">("idle");
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>();
   const [expandedTaskProjects, setExpandedTaskProjects] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -479,7 +479,11 @@ export function ProjectSidebar({
         <SidebarScheduledTasksLink {...(projectId === undefined ? {} : { projectId })} />
         </SidebarSettingsButton>
       </div>
-      <KeyboardShortcutsDialog onOpenChange={setShortcutsOpen} open={shortcutsOpen} />
+      {shortcutsOpen !== undefined ? (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsDialog onOpenChange={setShortcutsOpen} open={shortcutsOpen} />
+        </Suspense>
+      ) : null}
       {searchState !== "idle" ? (
         <Suspense fallback={null}>
           <GlobalSearchDialog

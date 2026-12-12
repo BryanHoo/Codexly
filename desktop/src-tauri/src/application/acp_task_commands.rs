@@ -485,25 +485,14 @@ pub async fn create_acp_task(
     } else {
         workspace_path
     };
-    let task = if let Some(path) = workspace_path {
-        super::acp_task_creation::create_with_workspace(
-            &directory,
-            &catalog,
-            &project_id,
-            &engine,
-            &idempotency_key,
-            Some(&path),
-        )
-        .await?
-    } else {
-        super::acp_task_creation::create(
-            &directory,
-            &catalog,
-            &project_id,
-            &engine,
-            &idempotency_key,
-        )
-        .await?
-    };
+    let task = super::acp_task_creation::create_with_workspace(
+        &directory,
+        &catalog,
+        &project_id,
+        &engine,
+        &idempotency_key,
+        workspace_path.as_deref(),
+    )
+    .await?;
     crate::infrastructure::local_catalog::sidebar::map_task(&task).map_err(Into::into)
 }

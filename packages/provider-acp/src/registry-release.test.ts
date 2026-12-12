@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 import { codefreeAgent } from "./agent-registry.js";
-import { installRegistryAgent, type RegistryAgent } from "./agent-installer.js";
+import { agentBinaryTarget, installRegistryAgent, type RegistryAgent } from "./agent-installer.js";
 import { AcpProcess } from "./process.js";
 
 const registry: RegistryAgent[] = snapshot.agents;
@@ -64,8 +64,13 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
       agent.id,
     ),
   );
+  const target = agentBinaryTarget();
   for (const agent of [...official, ...peers]) {
-    it.each((["npx", "binary"] as const).filter((kind) => agent.distribution[kind]))(
+    // 同一版本的原生包可能只覆盖部分平台，npm 分发仍需独立验证。
+    const kinds = (["npx", "binary"] as const).filter((kind) =>
+      kind === "binary" ? agent.distribution.binary?.[target] : agent.distribution.npx,
+    );
+    it.each(kinds)(
       `${agent.id}@${agent.version} %s 安装后握手`,
       async (kind) => {
         const root = await mkdtemp(join(tmpdir(), "acp-registry-release-"));
