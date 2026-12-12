@@ -260,6 +260,7 @@ export class AcpRuntime {
               : undefined,
             nativeQuotaReader(key, this.catalog, directory),
             () => this.#settingsSnapshots.invalidate(key),
+            key === "acp-opencode" ? () => this.catalog.openCodeConnected(directory) : undefined,
           );
         }
         return Reflect.get(target, key, receiver) as unknown;

@@ -16,6 +16,7 @@ import type {
 } from "@codexly/protocol";
 import { createAcpPreviewReader, previewAcpConfig, waitForAcpPreview } from "./config-preview.js";
 import {
+  authenticateAcpConnection,
   connectForAcpInspection,
   inspectAcpAuth,
   probeAntigravityAuth,
@@ -85,6 +86,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
     readonly readModels?: ReadCodefreeModels,
     readonly nativeQuota?: (signal?: AbortSignal) => Promise<AgentQuotaView>,
     readonly invalidateSettingsSnapshot?: () => Promise<void>,
+    readonly openCodeConnected?: () => Promise<boolean>,
   ) {
     this.#previewCached = createAcpPreviewReader(() => store.inspect(engine), codefreeRevision);
     const routing = new AcpProviderRouting(engine, store, this.readNative);
@@ -193,21 +195,26 @@ export class AcpAgentService implements AcpAgentSettingsService {
       signal,
     );
     if (!connection) return codefreeSignedOutProfile;
-    const authStatus = await inspectAcpAuth(this.engine, connection, isCodefree, () =>
-      probeAntigravityAuth(
-        connection,
-        this.cwd,
-        async (id) => {
-          await this.#registerBackground(id);
-          try {
-            signal?.throwIfAborted();
-            await onAntigravitySession?.(connection, id);
-          } finally {
-            await this.#closeSession(connection, id, !!signal);
-          }
-        },
-        () => this.#closeHandle(connection),
-      ),
+    const authStatus = await inspectAcpAuth(
+      this.engine,
+      connection,
+      isCodefree,
+      () =>
+        probeAntigravityAuth(
+          connection,
+          this.cwd,
+          async (id) => {
+            await this.#registerBackground(id);
+            try {
+              signal?.throwIfAborted();
+              await onAntigravitySession?.(connection, id);
+            } finally {
+              await this.#closeSession(connection, id, !!signal);
+            }
+          },
+          () => this.#closeHandle(connection),
+        ),
+      this.openCodeConnected,
     );
     this.#inspected = true;
     // 厂商会在 initialize 内刷新本地凭据，以下一次读取可见的版本作为基准。
@@ -292,25 +299,13 @@ export class AcpAgentService implements AcpAgentSettingsService {
       }
       const connection = await this.#agent();
       signal?.throwIfAborted();
-      const method = connection.initialization.authMethods?.find((value) => value.id === methodId);
-      if (!method) throw new Error("ACP 认证方式未公布");
-      if ("type" in method) throw new Error("当前宿主未启用 ACP 终端认证");
       const elicitations =
         attemptId === undefined ? undefined : new AcpElicitations("acp-settings", () => undefined);
       if (attemptId !== undefined && elicitations) this.#auth = { attemptId, elicitations };
       const info = connection.initialization.agentInfo;
       const agent = [info?.title, info?.name].find((label) => label?.trim()) ?? this.engine;
       const authenticate = () =>
-        connection.transport.agent.request(
-          acp.methods.agent.authenticate,
-          {
-            methodId,
-            ...(credentials?.apiKey
-              ? { _meta: { "api-key": { apiKey: credentials.apiKey } } }
-              : {}),
-          },
-          signal ? { cancellationSignal: signal, stopWaitingOnCancel: true } : undefined,
-        );
+        authenticateAcpConnection(this.engine, connection, methodId, credentials, signal);
       try {
         if (connection.requestElicitation && elicitations && attemptId !== undefined) {
           await connection.requestElicitation.run(

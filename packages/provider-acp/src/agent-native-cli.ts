@@ -42,6 +42,40 @@ export class NativeAgentCli {
     private readonly signal: AbortSignal,
   ) {}
 
+  async openCodeConnected(spec: AgentCommand, cwd: string): Promise<boolean> {
+    // OpenCode 2.x 的 authenticate 是空操作。只读取脱敏连接列表，不访问凭据库或导出密钥。
+    if (spec.args.at(-1) !== "acp") return false;
+    try {
+      const args = [...spec.args.slice(0, -1), "auth", "list", "--format", "json"];
+      const { stdout } = await this.#run(spec, args, 5_000, cwd);
+      const entries: unknown = JSON.parse(stdout);
+      return (
+        Array.isArray(entries) &&
+        entries.some(
+          (entry: unknown) =>
+            !!entry &&
+            typeof entry === "object" &&
+            "id" in entry &&
+            typeof entry.id === "string" &&
+            entry.id.length > 0 &&
+            "connections" in entry &&
+            Array.isArray(entry.connections) &&
+            entry.connections.some(
+              (item: unknown) =>
+                !!item &&
+                typeof item === "object" &&
+                !("status" in item) &&
+                "type" in item &&
+                (item.type === "credential" || item.type === "env"),
+            ),
+        )
+      );
+    } catch {
+      // 旧版 CLI、超时或无效输出都不能证明已连接，也不能把原始输出带入诊断。
+      return false;
+    }
+  }
+
   async version(spec: AgentCommand): Promise<string> {
     const file = await stat(spec.command);
     // 同一个二进制可以被另一个宿主或 CLI 原地更新。文件变化后重新探测，普通列表读取不重复启动进程。
@@ -74,8 +108,9 @@ export class NativeAgentCli {
     }
   }
 
-  async #run(spec: AgentCommand, args: string[], timeout: number) {
+  async #run(spec: AgentCommand, args: string[], timeout: number, cwd?: string) {
     const result = execute(spec.command, args, {
+      cwd,
       env: { ...(await this.environment()), ...spec.env },
       signal: this.signal,
       timeout,

@@ -2,6 +2,7 @@ import { methods, RequestError } from "@agentclientprotocol/sdk/unstable";
 import { AcpAuthenticationRequiredError, PendingRequestResolutionError } from "@codexly/core";
 import type {
   AcpAgentProfile,
+  AcpAuthCredentials,
   AcpAuthElicitationRequest,
   AcpAuthElicitationResponse,
   AcpAuthStatus,
@@ -92,11 +93,47 @@ export async function inspectAcpAuth(
   connection: AcpConnection,
   codefree: boolean,
   antigravity: () => Promise<AcpAuthStatus>,
+  openCodeConnected?: () => Promise<boolean>,
 ): Promise<AcpAuthStatus | undefined> {
   const status = await connection.readAuthStatus();
-  if (status) return status;
+  if (status || connection.initialization.agentCapabilities?.auth?.status) return status;
+  if (openCodeConnected)
+    return { kind: (await openCodeConnected()) ? "external" : "none", label: "OpenCode" };
   if (codefree) return { kind: "account", label: "CodeFree O" };
   if (engine === "acp-antigravity-acp") return antigravity();
+}
+
+// 只信任宿主选定的适配器，不根据对端自报的 agentInfo 或同名方法授予私有扩展。
+function supportsApiKeyAuth(engine: AgentEngine): boolean {
+  return engine === "codex" || engine === "claude";
+}
+
+export async function authenticateAcpConnection(
+  engine: AgentEngine,
+  connection: AcpConnection,
+  methodId: string,
+  credentials?: AcpAuthCredentials,
+  signal?: AbortSignal,
+) {
+  if (credentials && (methodId !== "api-key" || !supportsApiKeyAuth(engine)))
+    throw new Error("该认证方式不支持 API Key");
+  const method = connection.initialization.authMethods?.find((value) => value.id === methodId);
+  if (!method) throw new Error("ACP 认证方式未公布");
+  if ("type" in method) throw new Error("当前宿主未启用 ACP 终端认证");
+  const options = signal ? { cancellationSignal: signal, stopWaitingOnCancel: true } : undefined;
+  if (!credentials)
+    return connection.transport.agent.request(methods.agent.authenticate, { methodId }, options);
+  // 私有扩展可能在错误里回显密钥，不能保留原始错误或 cause。
+  try {
+    return await connection.transport.agent.request(
+      methods.agent.authenticate,
+      { methodId, _meta: { "api-key": { apiKey: credentials.apiKey } } },
+      options,
+    );
+  } catch {
+    signal?.throwIfAborted();
+    throw new Error("API Key 认证失败");
+  }
 }
 
 /** 仅转发握手公布的能力和展示字段。 */
@@ -120,12 +157,14 @@ export function projectAcpAgentProfile(
     },
     authMethods:
       authMethods ??
-      (initialization.authMethods ?? []).map((method) => ({
-        id: method.id,
-        name: method.name,
-        ...(method.description ? { description: method.description } : {}),
-        ...("type" in method ? { type: "terminal" as const } : {}),
-      })),
+      (initialization.authMethods ?? [])
+        .filter((method) => method.id !== "api-key" || supportsApiKeyAuth(engine))
+        .map((method) => ({
+          id: method.id,
+          name: method.name,
+          ...(method.description ? { description: method.description } : {}),
+          ...("type" in method ? { type: "terminal" as const } : {}),
+        })),
   };
 }
 

@@ -72,15 +72,8 @@ export class AcpConnection {
       });
       return updates;
     };
-    const client = acp
-      .client({ name: "codexly" })
-      .onNotification(
-        "_auth/status_update",
-        (value: unknown) => value,
-        ({ params }) => {
-          authStatus.update(params);
-        },
-      )
+    const client = authStatus
+      .register(acp.client({ name: "codexly" }))
       .onNotification(acp.methods.client.session.update, ({ params }) => {
         return enqueue(async () => {
           const { sessionId } = params;
@@ -225,6 +218,8 @@ export class AcpConnection {
     return [...this.#sessions].every((id) => this.#cancellations.get(id)?.timedOut);
   }
   readAuthStatus() {
+    if (this.initialization.agentCapabilities?.auth?.status)
+      return this.authStatus.readStandard(this.transport);
     const marker = this.initialization.agentCapabilities?._meta?.["authStatus"];
     return this.authStatus.read(marker !== undefined && marker !== null);
   }

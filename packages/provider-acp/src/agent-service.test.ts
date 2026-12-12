@@ -77,6 +77,7 @@ async function fixture(
           agentInfo: { name: "test-agent", version: "1" },
           authMethods: [
             { id: "login", name: "登录" },
+            { id: "api-key", name: "API Key" },
             { id: "fail", name: "失败" },
             { id: "terminal", name: "终端", type: "terminal" as const, command: "login" },
           ],
@@ -218,6 +219,58 @@ it("CodeFree O 复用已验证连接与草稿预览，凭据更新后重新读�
     expect((await service.inspect()).authStatus?.kind).toBe("none");
   } finally {
     await service.close();
+    await f.dispose();
+  }
+});
+
+it("OpenCode 根据当前 CLI 的连接列表启用，空列表和异常输出不能放行", async () => {
+  const f = await fixture();
+  const runtime = new AcpRuntime(
+    f.root,
+    withStorageCatalog({
+      catalog: () => Promise.reject(new Error("测试不应访问任务目录")),
+    }),
+    f.launch,
+  );
+  const path = join(f.root, "connections.json");
+  const config = {
+    engine: "acp-opencode" as const,
+    name: "OpenCode",
+    command: process.execPath,
+    args: [
+      "-e",
+      `if(process.argv.slice(1).join(" ") !== "auth list --format json") process.exit(1);
+      process.stdout.write(require("node:fs").readFileSync(process.env.LIST_FILE))`,
+      "acp",
+    ],
+    env: { LIST_FILE: path },
+    enabled: true,
+  };
+  try {
+    await runtime.catalog.configure({ ...config, enabled: false });
+    await writeFile(path, "[]");
+    await expect(runtime.catalog.configure(config)).rejects.toThrow("请先登录");
+    await writeFile(
+      path,
+      JSON.stringify([
+        { id: "openai", connections: [{ type: "credential", status: { status: "needs_auth" } }] },
+      ]),
+    );
+    await expect(runtime.catalog.configure(config)).rejects.toThrow("请先登录");
+    await writeFile(
+      path,
+      JSON.stringify([{ id: "openai", connections: [{ type: "credential", label: "private" }] }]),
+    );
+    await runtime.catalog.configure(config);
+    expect(await runtime.catalog.command(config.engine)).toMatchObject({
+      command: process.execPath,
+    });
+    const profile = await runtime.agents[config.engine]?.inspect();
+    expect(profile?.authStatus).toEqual({ kind: "external", label: "OpenCode" });
+    await writeFile(path, "invalid");
+    await expect(runtime.catalog.configure(config)).rejects.toThrow("请先登录");
+  } finally {
+    await runtime.close();
     await f.dispose();
   }
 });
@@ -441,7 +494,12 @@ it("认证仅调用公布的 agent 方法，终端认证与失败不得伪装成
       engine: "claude",
       protocolVersion: 1,
       providerConfiguration: true,
-      authMethods: [{ id: "login" }, { id: "fail" }, { id: "terminal", type: "terminal" }],
+      authMethods: [
+        { id: "login" },
+        { id: "api-key" },
+        { id: "fail" },
+        { id: "terminal", type: "terminal" },
+      ],
     });
     await expect(f.service.authenticate("missing")).rejects.toThrow("认证方式");
     await expect(f.service.authenticate("terminal")).rejects.toThrow("终端");
@@ -979,12 +1037,39 @@ it("Antigravity 设置快照通过一个临时会话验证身份并读取选项"
 it("API Key 必须随提交传到官方认证扩展，不能只发送 methodId", async () => {
   const f = await fixture();
   try {
-    await f.service.authenticate("login", undefined, { apiKey: "test-key" });
+    await expect(
+      f.service.authenticate("login", undefined, { apiKey: "test-key" }),
+    ).rejects.toThrow("API Key");
+    expect(f.authenticate).not.toHaveBeenCalled();
+    await f.service.authenticate("api-key", undefined, { apiKey: "test-key" });
     expect(f.authenticate.mock.calls.at(-1)?.[0].params).toMatchObject({
-      methodId: "login",
+      methodId: "api-key",
       _meta: { "api-key": { apiKey: "test-key" } },
     });
+    f.authenticate.mockImplementationOnce(() => {
+      throw new Error("rejected test-key");
+    });
+    await expect(
+      f.service.authenticate("api-key", undefined, { apiKey: "test-key" }),
+    ).rejects.toThrow(/^API Key 认证失败$/);
   } finally {
+    await f.dispose();
+  }
+});
+
+it("第三方 Agent 即使公布同名认证方式也不能接收私有密钥扩展", async () => {
+  const f = await fixture();
+  const service = new AcpAgentService("acp-opencode", f.root, f.store, f.launch);
+  try {
+    await expect(
+      service.authenticate("api-key", undefined, { apiKey: "test-key" }),
+    ).rejects.toThrow("API Key");
+    expect(f.authenticate).not.toHaveBeenCalled();
+    expect((await service.inspect()).authMethods.map((method) => method.id)).not.toContain(
+      "api-key",
+    );
+  } finally {
+    await service.close();
     await f.dispose();
   }
 });

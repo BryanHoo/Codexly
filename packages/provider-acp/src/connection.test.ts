@@ -78,6 +78,50 @@ async function connect(
   return connection;
 }
 
+it("标准认证按能力查询，推送覆盖完整快照且不从账号列表推断登录", async () => {
+  const f = fixture({ auth: { status: {} } });
+  f.app.onRequest(acp.methods.agent.auth.status, () => ({
+    state: "authenticated",
+    accounts: [{ active: true, label: "Plus", email: "me@example.com", _meta: { secret: "x" } }],
+  }));
+  f.create.mockImplementationOnce(async ({ client }) => {
+    await client.notify(acp.methods.client.auth.statusUpdate, {
+      state: "unauthenticated",
+      accounts: [{ active: true, label: "Old" }],
+    });
+    await client.notify("_auth/status_update", { authStatus: { kind: "account", label: "Old" } });
+    return { sessionId: "new" };
+  });
+  const connection = await connect(f);
+  expect(await connection.readAuthStatus()).toEqual({
+    kind: "account",
+    label: "Plus",
+    account: { email: "me@example.com" },
+  });
+  await connection.newSession({ cwd: "/tmp", mcpServers: [] });
+  expect(await connection.readAuthStatus()).toMatchObject({ kind: "none" });
+});
+
+it("标准认证的未知状态等待后续通知，不根据账号列表放行", async () => {
+  const f = fixture({ auth: { status: {} } });
+  f.app.onRequest(acp.methods.agent.auth.status, ({ client }) => {
+    setTimeout(() => {
+      void client.notify(acp.methods.client.auth.statusUpdate, { state: "unauthenticated" });
+    }, 10);
+    return { state: "unknown", accounts: [{ active: true, label: "Old" }] };
+  });
+  expect(await (await connect(f)).readAuthStatus()).toMatchObject({ kind: "none" });
+});
+
+it("认证查询中的新通知优先于过期响应，免登录不伪装成账号", async () => {
+  const f = fixture({ auth: { status: {} } });
+  f.app.onRequest(acp.methods.agent.auth.status, async ({ client }) => {
+    await client.notify(acp.methods.client.auth.statusUpdate, { state: "not_required" });
+    return { state: "unknown" };
+  });
+  expect(await (await connect(f)).readAuthStatus()).toMatchObject({ kind: "external" });
+});
+
 it("协商 Codex 目标能力并只采用当前会话确认的暂停、恢复和清除状态", async () => {
   const f = fixture();
   const snapshot = (status: string) => ({
