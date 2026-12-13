@@ -172,6 +172,7 @@ test("对照分隔条支持真实指针拖动、取消与复位 @cross-browser",
   await page.getByRole("button", { name: "展开上下文面板" }).click();
   const prompt = page.getByRole("textbox", { name: "任务输入" });
   await prompt.fill("拖动对照时保留草稿");
+  await expect(prompt).toHaveAttribute("data-serialized-value", "拖动对照时保留草稿");
   await page.getByRole("treeitem", { name: "package.json", exact: true }).click();
   const workspace = page.locator("[data-document-workspace]");
   await workspace.getByRole("button", { name: "与聊天左右对照", exact: true }).click();

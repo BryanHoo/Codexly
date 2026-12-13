@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.65.0] - 2026-12-13
+## [0.65.1] - 2026-12-13
 
 ### 新增
 
@@ -20,6 +20,12 @@
 
 - 修复切换模型后思考强度选项消失、Web 窄屏快捷建议显示不全，以及桌面故障恢复页面和本地存储迁移异常的问题。
 - 修复超大回合保存阻塞以及删除任务后后台写回历史记录的问题。
+
+## [0.65.0] - 2026-12-13
+
+### 发布说明
+
+- 此版本因桌面 WebKit 的产品名称重试测试超时而中止发布，相关更新已合并至 `0.65.1`。
 
 ## [0.64.0] - 2026-12-11
 
@@ -1399,7 +1405,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.65.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.65.1...HEAD
+[0.65.1]: https://github.com/BryanHoo/Codexly/compare/v0.64.0...v0.65.1
 [0.65.0]: https://github.com/BryanHoo/Codexly/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/BryanHoo/Codexly/compare/v0.63.1...v0.64.0
 [0.63.1]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...v0.63.1

@@ -1,4 +1,4 @@
-import { Toaster } from "@codexly/ui/core/toaster";
+import { toast, Toaster } from "@codexly/ui/core/toaster";
 import type { AgentGlobalSettings } from "@/protocol/index.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -41,6 +41,11 @@ afterEach(() => vi.restoreAllMocks());
 
 it("产品名称保存成功后通知，失败时保留草稿并允许重试", async ({ onTestFinished }) => {
   onTestFinished(resetAppStorageForTest);
+  const notifyError = toast.error;
+  // 自动关闭由通知组件单独测试。这里保留失败通知，直到执行重试。
+  vi.spyOn(toast, "error").mockImplementation((title, options) =>
+    notifyError(title, { ...options, duration: 0 }),
+  );
   const writeName = vi
     .fn<(updates: unknown) => Promise<void>>()
     .mockRejectedValueOnce(new Error("写入失败"))
@@ -77,8 +82,7 @@ it("产品名称保存成功后通知，失败时保留草稿并允许重试", a
   await userEvent.keyboard("{Enter}");
   const saved = page.getByText("已保存", { exact: true });
   const failure = page.getByRole("dialog", { name: "保存失败，请重试" });
-  // 进入通知后暂停自动关闭，给 WebKit 留出完成布局和重试交互的时间。
-  await failure.hover();
+  await expect.element(failure).toBeVisible();
   expect(saved.all()).toHaveLength(0);
   await expect.element(name).toHaveValue("CodeAgent");
   expect(document.querySelector('img[alt="Codexly"]')).not.toBeNull();
