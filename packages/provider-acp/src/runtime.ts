@@ -1,3 +1,4 @@
+import { readyForAutoEnable } from "./agent-auth-profile.js";
 import { AcpProjectCapacityError } from "@codexly/protocol";
 import type { SaveAgentInstructions } from "@codexly/protocol/application-preferences";
 import { nativeInstructionsPlan, replaceNativeInstructions } from "./native-global-instructions.js";
@@ -90,18 +91,15 @@ export class AcpRuntime {
     this.catalog = new AcpAgentCatalog(
       join(directory, "agents"),
       {
-        connected: async (engine) => hasAcpAgentConnection(await this.agents[engine]?.inspect()),
-        readyForAutoEnable: async (engine) => {
-          const profile = await this.agents[engine]?.inspect();
-          // 自定义地址可能还缺少凭据。用有效连接配置或适配器公布的身份确认后再启用。
-          if (profile?.connection)
-            return (
-              profile.connection.hasCredentials ||
-              profile.authStatus?.kind === "api_key" ||
-              profile.authStatus?.kind === "gateway"
-            );
-          return hasAcpAgentConnection(profile);
+        disabled: async (engine) => {
+          // 立即取消独立探测并释放设置连接，不打断已经提交的项目回合。
+          this.#startupConfig.cancel(engine);
+          this.#settingsSnapshots.cancel(engine);
+          if (Object.hasOwn(this.agents, engine)) await this.agents[engine]?.disconnect();
         },
+        connected: async (engine) => hasAcpAgentConnection(await this.agents[engine]?.inspect()),
+        readyForAutoEnable: async (engine) =>
+          readyForAutoEnable(await this.agents[engine]?.inspect()),
       },
       new AcpStorageLeases(store),
       environment,
@@ -264,6 +262,7 @@ export class AcpRuntime {
             nativeQuotaReader(key, this.catalog, directory),
             () => this.#settingsSnapshots.invalidate(key),
             key === "acp-opencode" ? () => this.catalog.openCodeConnected(directory) : undefined,
+            (authentication) => this.catalog.assertAvailable(key, authentication),
           );
         }
         return Reflect.get(target, key, receiver) as unknown;

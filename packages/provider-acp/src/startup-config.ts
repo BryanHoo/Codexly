@@ -53,9 +53,13 @@ export class AcpStartupConfig {
     readonly leases?: AcpStorageLeases,
   ) {}
 
+  cancel(engine: AgentEngine): void {
+    this.#probes.get(engine)?.cancel.abort();
+  }
+
   foreground(engine: AgentEngine): () => void {
     this.#foreground.set(engine, (this.#foreground.get(engine) ?? 0) + 1);
-    this.#probes.get(engine)?.cancel.abort();
+    this.cancel(engine);
     return () => {
       const remaining = (this.#foreground.get(engine) ?? 1) - 1;
       if (remaining) this.#foreground.set(engine, remaining);

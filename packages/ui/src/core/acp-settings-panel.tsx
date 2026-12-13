@@ -21,7 +21,7 @@ import {
   useEffectEvent,
   useSyncExternalStore,
 } from "react";
-import { skipToken, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   hasAcpAgentConnection,
   type AcpAgentProfile,
@@ -65,7 +65,14 @@ export function AcpSettingsPanel({
   const update = useAcpAgentUpdateRequest();
   const request = update?.request;
   const [selection, setEngine] = useState(request?.engine ?? initialEngine);
+  // 停用时仅展示目录元数据，安装或主动启用需要登录时才挂载认证表单。
   const [adding, setAdding] = useState(false);
+  const [setup, setSetup] = useState<AgentEngine>();
+  const startSetup = (engine: AgentEngine) => {
+    setEngine(engine);
+    setSetup(engine);
+    setAdding(false);
+  };
   const addButton = useRef<HTMLButtonElement>(null);
   const [installing, setInstalling] = useState(false);
   const [updating, setUpdating] = useState<AgentEngine>();
@@ -84,18 +91,17 @@ export function AcpSettingsPanel({
   const agents: readonly { engine: AgentEngine; name: string; enabled?: boolean }[] = managed
     ? (catalog.data?.agents.filter((agent) => agent.installed) ?? [])
     : legacyAgents;
-  // 只观察连接表单的缓存。打开设置时只检测选中的 Agent，避免同时启动多个进程。
-  const connections = useQueries({
-    queries: agents.map(({ engine }) => ({
-      queryKey: ["acp-agent-profile", engine],
-      queryFn: skipToken,
-      select: hasAcpAgentConnection,
-    })),
-  });
-  const engine = agents.some((agent) => agent.engine === selection) ? selection : agents[0]?.engine;
+  const current = agents.find((agent) => agent.engine === selection) ?? agents[0];
+  const engine = current?.engine;
   const selected = catalog.data?.agents.find((agent) => agent.engine === engine && agent.installed);
-  // 目录和设置表单先交付。只为仍启用且安装版本相符的 Agent 展示提醒。
+  // 版本和首次配置的连接状态共用表单缓存，停用时不主动握手。
+  const { data: profile } = useQuery<AcpAgentProfile>({
+    queryKey: ["acp-agent-profile", engine],
+    queryFn: skipToken,
+    enabled: false,
+  });
   const updates = useAcpAgentUpdates(client, managed ? catalog.data : undefined);
+  const version = selected?.installedVersion ?? profile?.agentInfo?.version;
   const updateVersion =
     selected?.enabled && selected.canUpdate && selected.installedVersion && client.updateAcpAgent
       ? updates.data?.agents.find(
@@ -122,7 +128,7 @@ export function AcpSettingsPanel({
   }, [request, catalog.data, maintaining, installing, updating]);
   const enabled = useSelectedEngines();
   const chinese = language === "zh-CN";
-  const name = agents.find((agent) => agent.engine === engine)?.name ?? "";
+  const name = current?.name ?? "";
   const cache = useQueryClient();
   const activation = useContext(EngineActivationContext);
   const snapshot = useSyncExternalStore(
@@ -150,41 +156,50 @@ export function AcpSettingsPanel({
         args: agent.args ?? [],
         enabled: checked,
       });
+      setSetup(undefined);
       cache.setQueryData<AcpAgentCatalogPage>(["acp-agent-catalog"], page);
-      activation?.synchronize(
-        page.agents
-          .filter((agent) => agent.enabled && agent.installed)
-          .map((agent) => agent.engine),
-      );
+    } catch (error) {
+      if (checked) startSetup(target);
+      throw error;
     } finally {
       setUpdating(undefined);
     }
   };
-  const detail = engine ? (
-    <div className="space-y-7">
-      <AcpAuthSettings
-        key={engine}
-        client={client}
-        engine={engine}
-        language={language}
-        openExternalUrl={openExternalUrl}
-        useSnapshots={!!client.getAcpAgentCatalog}
-        connectedContent={(defaults) => (
-          <SettingsGroup title={chinese ? "会话默认配置" : "Session defaults"}>
-            <AcpDefaultSettings
-              client={client}
-              engine={engine}
-              Field={Field}
-              Select={Select}
-              labels={acpDefaultSettingsLabels[language]}
-              language={language}
-              snapshotDefaults={defaults}
-            />
-          </SettingsGroup>
-        )}
-      />
-    </div>
-  ) : null;
+  const inactive = managed && !selected?.enabled;
+  const detail =
+    inactive && setup !== engine ? (
+      <p className="text-body-small text-muted-foreground">
+        {chinese
+          ? `${name} 已停用。打开开关后即可检查连接并配置。`
+          : `${name} is disabled. Turn it on to check the connection and configure it.`}
+      </p>
+    ) : engine ? (
+      <div className="space-y-7">
+        <AcpAuthSettings
+          key={engine}
+          client={client}
+          engine={engine}
+          language={language}
+          openExternalUrl={openExternalUrl}
+          useSnapshots={managed && !inactive}
+          connectedContent={(defaults) =>
+            !inactive && (
+              <SettingsGroup title={chinese ? "会话默认配置" : "Session defaults"}>
+                <AcpDefaultSettings
+                  client={client}
+                  engine={engine}
+                  Field={Field}
+                  Select={Select}
+                  labels={acpDefaultSettingsLabels[language]}
+                  language={language}
+                  snapshotDefaults={defaults}
+                />
+              </SettingsGroup>
+            )
+          }
+        />
+      </div>
+    ) : null;
   // 空目录占用整个内容区，用户可以直接安装。安装完成后同一目录会驱动已安装详情。
   if (managed && !engine)
     return (
@@ -207,7 +222,7 @@ export function AcpSettingsPanel({
             client={client}
             language={language}
             inline
-            onAdded={setEngine}
+            onAdded={startSetup}
             onPendingChange={setInstalling}
           />
         </div>
@@ -230,10 +245,12 @@ export function AcpSettingsPanel({
             aria-label={chinese ? "选择 Agent" : "Choose agent"}
             className="settings-nav-scroll flex min-h-0 gap-1 overflow-x-auto overscroll-contain lg:flex-1 lg:flex-col lg:overflow-y-auto"
           >
-            {agents.map((agent, index) => {
-              const connection = connections[index];
+            {agents.map((agent) => {
               const connectionRequired =
-                managed && !agent.enabled && !(connection?.isSuccess && connection.data);
+                setup === agent.engine &&
+                engine === setup &&
+                !agent.enabled &&
+                !hasAcpAgentConnection(profile);
               const lastLegacy =
                 !managed &&
                 (snapshot?.engines ?? enabled)?.length === 1 &&
@@ -255,6 +272,7 @@ export function AcpSettingsPanel({
                       onClick={() => {
                         if (!isSelected)
                           navigate(() => {
+                            setSetup(undefined);
                             setEngine(agent.engine);
                           });
                       }}
@@ -381,9 +399,13 @@ export function AcpSettingsPanel({
                 </span>
                 <h2 className="min-w-0 wrap-anywhere text-body font-semibold">{name}</h2>
               </div>
-              {updateVersion ? null : (
-                <AgentVersion engine={engine} installedVersion={selected?.installedVersion} />
-              )}
+              {!updateVersion && version ? (
+                <TooltipLabel tip={`v${version}`}>
+                  <span className="settings-badge col-start-2 row-start-1 max-w-24 truncate font-mono tabular-nums text-subtle-foreground sm:max-w-36">
+                    v{version}
+                  </span>
+                </TooltipLabel>
+              ) : null}
               {selected &&
               (client.removeAcpAgent || (selected.canUpdate && client.updateAcpAgent)) ? (
                 <AcpAgentMaintenance
@@ -463,36 +485,13 @@ export function AcpSettingsPanel({
               client={client}
               language={language}
               onPendingChange={setInstalling}
-              onAdded={(target) => {
-                setEngine(target);
-                setAdding(false);
-              }}
+              onAdded={startSetup}
             />
           ) : null}
         </DialogContent>
       </Dialog>
     </section>
   );
-}
-
-/** 版本跟随认证查询已有缓存，避免为展示元信息额外握手。 */
-function AgentVersion({
-  engine,
-  installedVersion,
-}: Readonly<{ engine: AgentEngine; installedVersion?: string | undefined }>) {
-  const { data } = useQuery<AcpAgentProfile>({
-    queryKey: ["acp-agent-profile", engine],
-    queryFn: skipToken,
-    enabled: false,
-  });
-  const version = installedVersion ?? data?.agentInfo?.version;
-  return version ? (
-    <TooltipLabel tip={`v${version}`}>
-      <span className="settings-badge col-start-2 row-start-1 max-w-24 truncate font-mono tabular-nums text-subtle-foreground sm:max-w-36">
-        v{version}
-      </span>
-    </TooltipLabel>
-  ) : null;
 }
 
 const noSubscribe = () => () => undefined;

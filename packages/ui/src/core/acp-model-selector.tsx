@@ -1,6 +1,7 @@
 import { displayError } from "@codexly/frontend-core/action-feedback";
 import { agentEngineName, isAgentEngine } from "@codexly/protocol";
 import type { AcpDraftClient } from "./use-acp-draft.js";
+import { useSelectedEngines } from "./engine-selection.js";
 import { AcpModelOptionsLoader } from "./acp-model-options-loader.js";
 import type { AcpModelChange } from "./acp-preview-cache.js";
 import { useContext, useEffect, useEffectEvent, useState } from "react";
@@ -472,6 +473,8 @@ export function AcpComposerReasoning(
   },
 ) {
   const { client, engine, projectId, missingModel } = props;
+  const enabled = useSelectedEngines();
+  if (engine && enabled && !enabled.includes(engine)) return null;
   if (missingModel && engine && projectId && client?.previewAcpConfig)
     return (
       <AcpModelOptionsLoader

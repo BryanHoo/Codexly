@@ -75,8 +75,12 @@ export class AcpSettingsSnapshots {
     }
   }
 
-  async invalidate(engine: AgentEngine): Promise<void> {
+  cancel(engine: AgentEngine): void {
     this.#active.get(engine)?.stop.abort();
+  }
+
+  async invalidate(engine: AgentEngine): Promise<void> {
+    this.cancel(engine);
     const release = await this.leases?.acquire("acp-settings-snapshot:" + engine);
     try {
       await rm(join(this.directory, engine + ".json"), { force: true });

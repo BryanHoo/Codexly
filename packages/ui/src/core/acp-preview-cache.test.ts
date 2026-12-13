@@ -127,3 +127,18 @@ it("修改默认配置后直接更新选项，迟到的启动读取不能覆盖�
     cache.clear();
   }
 });
+
+it("禁用时取消在途预热并跳过排队项，重新启用后恢复", async () => {
+  const cache = new QueryClient();
+  const pending = Promise.withResolvers<null>();
+  const load = vi.fn((_engine: AgentEngine, _signal: AbortSignal) => pending.promise);
+  const initial = warmAcpPreviews(cache, ["claude", "codex"], load);
+  const stopped = warmAcpPreviews(cache, [], load);
+  pending.resolve(null);
+  await Promise.all([initial, stopped]);
+  expect(load.mock.calls[0]?.[1].aborted).toBe(true);
+  expect(load.mock.calls.map(([engine]) => engine)).toEqual(["claude"]);
+  await warmAcpPreviews(cache, ["codex"], load);
+  expect(load.mock.calls.map(([engine]) => engine)).toEqual(["claude", "codex"]);
+  cache.clear();
+});

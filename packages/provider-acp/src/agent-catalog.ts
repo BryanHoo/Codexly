@@ -1,7 +1,7 @@
 import { AcpAgentInstallError } from "@codexly/core";
 import { findAgentExecutable, type AgentCommand } from "./agent-executable.js";
 import { lstat, readdir, rename, rm, stat } from "node:fs/promises";
-import { basename, isAbsolute, join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { Value } from "@sinclair/typebox/value";
@@ -31,6 +31,7 @@ import { NativeAgentCli, codefreeUpgradeCommand } from "./agent-native-cli.js";
 import { withAgentUpdateStatus } from "./agent-update-status.js";
 interface Dependencies {
   find(name: string): Promise<string | undefined>;
+  disabled?(engine: AgentEngine): Promise<void>;
   connected?(engine: AgentEngine): Promise<boolean>;
   readyForAutoEnable?: (engine: AgentEngine) => Promise<boolean>;
   install(
@@ -44,6 +45,7 @@ interface Dependencies {
 export class AcpAgentCatalog {
   readonly #pending = new Map<AgentEngine, Promise<void>>();
   readonly #operations = new Map<AgentEngine, AcpAgentOperation>();
+  readonly #setup = new Set<AgentEngine>();
   readonly #detected = new Set<AgentEngine>();
   readonly #errors = new Map<AgentEngine, string>();
   #discovery: Promise<void> | undefined;
@@ -112,6 +114,12 @@ export class AcpAgentCatalog {
     try {
       for (const [engine, entry] of agents.registry) {
         this.#controller.signal.throwIfAborted();
+        // 先读登记状态，停用项连 PATH 和旧版入口迁移都跳过。首次发现待验证的记录仍可重试。
+        const stored = await this.#records.read(engine);
+        if (stored && ("removed" in stored || (!stored.enabled && !stored.autoEnablePending))) {
+          this.#checked += 1;
+          continue;
+        }
         const names = agents.registryAliases[entry.id] ?? [entry.id];
         let found: string | undefined;
         for (const name of names) {
@@ -122,7 +130,7 @@ export class AcpAgentCatalog {
         if (!found) continue;
         this.#detected.add(engine);
         try {
-          if (!agents.keepRegistration(await this.#records.read(engine))) {
+          if (!agents.keepRegistration(stored)) {
             if (agents.needsManagedAdapter(entry.id, found))
               await this.#install(engine, "automatic");
             else {
@@ -199,15 +207,15 @@ export class AcpAgentCatalog {
           const record = registered(stored);
           const distribution = agents.registry.get(engine);
           const canUpdate =
-            record &&
+            record?.enabled &&
             distribution &&
             (this.#records.isManaged(record, distribution) ||
               this.#records.supportsNativeUpdate(record) ||
               agents.isLegacyAntigravity(record));
           const installedVersion =
-            record && distribution
+            record?.enabled && distribution
               ? await this.#records.installedVersion(record, distribution).catch(() => undefined)
-              : undefined;
+              : record?.managed?.version;
           const error = this.#errors.get(engine);
           return {
             engine,
@@ -266,8 +274,8 @@ export class AcpAgentCatalog {
   async runtimeVersion(engine: AgentEngine): Promise<string | undefined> {
     const record = registered(await this.#records.read(engine));
     const entry = agents.registry.get(engine);
-    if (record && entry)
-      return this.#records.installedVersion(record, entry).catch(() => undefined);
+    if (!record?.enabled) return record?.managed?.version;
+    if (entry) return this.#records.installedVersion(record, entry).catch(() => undefined);
   }
   #install(
     engine: AgentEngine,
@@ -301,6 +309,7 @@ export class AcpAgentCatalog {
             } else if (action === "update") {
               if (!record)
                 throw new AcpAgentInstallError("此 Agent 由本机管理，请通过原安装方式更新");
+              if (!record.enabled) throw new AcpAgentInstallError("请先启用此 Agent");
               const legacy = agents.isLegacyAntigravity(record);
               const managed = legacy || this.#records.isManaged(record, entry);
               if (!managed && !this.#records.supportsNativeUpdate(record))
@@ -377,6 +386,7 @@ export class AcpAgentCatalog {
             if (staged) await rm(staged, { recursive: true, force: true, maxRetries: 3 });
           },
         );
+        if (action === "install" && staged) this.#setup.add(engine);
       },
     );
   }
@@ -408,6 +418,7 @@ export class AcpAgentCatalog {
             if (retired) await rename(retired, runtime);
           },
         );
+        this.#setup.delete(engine);
         if (retired)
           await rm(retired, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
       },
@@ -415,7 +426,7 @@ export class AcpAgentCatalog {
   }
   async configure(input: AcpAgentRegistration): Promise<void> {
     if (!Value.Check(AcpAgentRegistrationSchema, input)) throw new Error("ACP Agent 配置无效");
-    await this.#records.write(input.engine, async (stored) => {
+    const result = await this.#records.write(input.engine, async (stored) => {
       const current = registered(stored);
       // 旧版已登记的助手仍可调整设置，新登记只接受精选项。
       if (!current && !agents.registry.has(input.engine)) throw new Error("仅支持新增精选 Agent");
@@ -424,6 +435,7 @@ export class AcpAgentCatalog {
         current?.command === input.command && isDeepStrictEqual(current.args, input.args);
       const enabled = input.enabled && sameCommand && isDeepStrictEqual(current.env, env);
       // 先按关闭状态登记启动配置；启用时在锁内核验当前这份配置的连接。
+      if (enabled && !current.enabled) this.#setup.add(input.engine);
       if (enabled && !(await this.#dependencies.connected?.(input.engine)))
         throw new Error("请先登录账号或连接自定义 API");
       return {
@@ -433,7 +445,24 @@ export class AcpAgentCatalog {
         ...(sameCommand && current.managed ? { managed: current.managed } : {}),
       };
     });
+    this.#setup.delete(input.engine);
     this.#errors.delete(input.engine);
+    if (result && "enabled" in result && !result.enabled)
+      await this.#dependencies.disabled?.(input.engine);
+  }
+  // 每次复用设置或项目连接前重读跨宿主开关。只有安装和用户主动启用时允许先完成认证。
+  async assertAvailable(engine: AgentEngine, authentication = false): Promise<void> {
+    if (!this.#replay) await this.#available(engine, authentication);
+  }
+  async #available(engine: AgentEngine, authentication: boolean) {
+    const record = await this.#records.read(engine);
+    if (!record) return;
+    if (
+      !("removed" in record) &&
+      (record.enabled || (authentication && (record.autoEnablePending || this.#setup.has(engine))))
+    )
+      return record;
+    throw new Error("请先在 ACP 中安装并启用此 Agent");
   }
   async close(): Promise<void> {
     this.#controller.abort();
@@ -446,55 +475,16 @@ export class AcpAgentCatalog {
       if (engine === replayEngine) return this.#replay;
       throw new Error("Replay 开发宿主只运行本地剧本");
     }
-    let record = registered(await this.#records.read(engine));
-    if (
-      engine === "codex" &&
-      record &&
-      (record.enabled || allowDisabled) &&
-      (await this.#needsCodexRepair(record))
-    ) {
+    let record = await this.#available(engine, allowDisabled);
+    if (engine === "codex" && record && (await this.#needsCodexRepair(record))) {
       await this.#install(engine, "repair");
-      record = registered(await this.#records.read(engine));
+      record = await this.#available(engine, allowDisabled);
       if (record && (await this.#needsCodexRepair(record)))
         throw new Error("托管 Codex 运行时不完整，请重试");
     }
-    if (!record || (!record.enabled && !allowDisabled))
-      throw new Error("请先在 ACP 中安装并启用此 Agent");
+    if (!record) throw new Error("请先在 ACP 中安装并启用此 Agent");
     if (engine === "acp-antigravity-acp")
       return agents.resolveNativeAntigravity(record, (name) => this.#dependencies.find(name));
-    let env = record.env;
-    const executableKey =
-      engine === "codex"
-        ? "CODEX_PATH"
-        : engine === "claude"
-          ? "CLAUDE_CODE_EXECUTABLE"
-          : undefined;
-    const entry = agents.registry.get(engine);
-    if (env && executableKey && entry && this.#records.isManaged(record, entry)) {
-      const executable = env[executableKey];
-      if (executable && isAbsolute(executable)) {
-        try {
-          await stat(executable);
-        } catch (error) {
-          const { code } = error as NodeJS.ErrnoException;
-          if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
-          // 旧版自动发现会记录外部二进制绝对路径。文件消失时仅从本次启动环境移除，
-          // 让官方适配器使用随包版本，并保留磁盘配置供恢复原路径或手动修改。
-          const { [executableKey]: _missing, ...remaining } = env;
-          env = remaining;
-        }
-      }
-    }
-    return {
-      command: record.command,
-      // 旧安装记录在实际启动处迁移；手工配置的第三方 ACP 包装器保留原参数。
-      args:
-        engine === "acp-codefree-o" &&
-        /^codefree-o(?:\.exe)?$/i.test(basename(record.command)) &&
-        record.args.join(" ") === "acp"
-          ? ["serve"]
-          : record.args,
-      ...(env ? { env } : {}),
-    };
+    return this.#records.command(record, agents.registry.get(engine));
   }
 }

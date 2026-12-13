@@ -311,14 +311,17 @@ it("CodeFree O 在浏览模型后沿用同一个项目进程建立聊天会话",
     await mkdir(auth, { recursive: true });
     await writeFile(join(auth, "codefree.json"), "{}");
     const engine = "acp-codefree-o";
-    await runtime.catalog.configure({
+    const registration = {
       engine,
       command: "codefree-o",
       args: ["acp"],
       name: "CodeFree O",
       enabled: true,
       env: { OPENCODE_TEST_HOME: f.root },
-    });
+    };
+    await mkdir(runtime.catalog.directory, { recursive: true });
+    const file = join(runtime.catalog.directory, engine + ".json");
+    await writeFile(file, JSON.stringify(registration));
     const agent = runtime.agents[engine];
     if (!agent) throw new Error("缺少测试 Agent");
     await agent.previewConfig(f.root, { values: {} }, undefined, scope);
@@ -328,6 +331,11 @@ it("CodeFree O 在浏览模型后沿用同一个项目进程建立聊天会话",
     expect(f.launch).toHaveBeenCalledOnce();
     expect(f.launch.mock.calls[0]?.[1]).toEqual(scope);
     expect(f.closed).toHaveBeenCalledTimes(1);
+    // 模拟另一宿主停用，已建立的项目连接也不能用于后续请求。
+    await writeFile(file, JSON.stringify({ ...registration, enabled: false }));
+    await expect(
+      runtime.generateText(engine, f.root, "test", undefined, new AbortController().signal),
+    ).rejects.toThrow("启用");
   } finally {
     await runtime.close();
     await f.dispose();
@@ -1193,6 +1201,49 @@ it("Antigravity 额度请求直接返回不支持，无需启动 Agent", async (
       reason: "UNSUPPORTED",
     });
     expect(f.launch).not.toHaveBeenCalled();
+  } finally {
+    await runtime.close();
+    await f.dispose();
+  }
+});
+
+it("关闭 Agent 后拒绝额度、身份和预览请求，清理连接并允许重新启用", async () => {
+  const f = await fixture(() => ({ kind: "account", label: "Claude" }), "standard");
+  const runtime = new AcpRuntime(
+    f.root,
+    withStorageCatalog({
+      catalog: () => Promise.reject(new Error("意外访问任务目录")),
+    }),
+    f.launch,
+  );
+  const registration = {
+    engine: "claude" as const,
+    name: "Claude",
+    command: "claude",
+    args: [],
+    enabled: false,
+  };
+  const service = runtime.agents.claude;
+  const environment = vi.spyOn(runtime.catalog, "launchEnvironment");
+  try {
+    await runtime.catalog.configure(registration);
+    await runtime.catalog.configure({ ...registration, enabled: true });
+    const first = f.launch.mock.results[0];
+    if (first?.type !== "return") throw new Error("未建立设置连接");
+    const handle = await first.value;
+    await runtime.catalog.configure(registration);
+    f.launch.mockClear();
+    await expect(service.readQuota()).rejects.toThrow("启用");
+    await expect(service.inspect()).rejects.toThrow("启用");
+    await expect(service.previewConfig(f.root, { values: {} })).rejects.toThrow("启用");
+    await expect(service.readDefaults()).rejects.toThrow("启用");
+    await expect(runtime.agents.startupConfig.read("claude")).resolves.toBeNull();
+    await expect(runtime.agents.startupConfig.settings?.refresh("claude")).rejects.toThrow("启用");
+    expect(environment).not.toHaveBeenCalled();
+    expect(f.launch).not.toHaveBeenCalled();
+    expect(handle.connection.transport.signal.aborted).toBe(true);
+    await runtime.catalog.configure({ ...registration, enabled: true });
+    await expect(service.readQuota()).resolves.toMatchObject({ reason: null });
   } finally {
     await runtime.close();
     await f.dispose();

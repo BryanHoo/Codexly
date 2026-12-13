@@ -49,7 +49,7 @@ export function createAcpStartupConfig(
   const cache = new AcpStartupConfig(
     join(directory, "config-cache"),
     async (engine) => {
-      const command = await catalog.command(engine, true);
+      const command = await catalog.command(engine);
       const env = { ...(await catalog.launchEnvironment()), ...command.env };
       const executable = isAbsolute(command.command)
         ? command.command
@@ -319,6 +319,7 @@ export function createProjectAcpProvider(
     source.onDiagnostic &&
       ((entry) => source.onDiagnostic?.({ ...entry, provider: engine, projectId: scope.id })),
     runtime.commandOutput,
+    () => runtime.catalog.assertAvailable(engine),
   );
   if (engine === CODEFREE_ENGINE || engine === "acp-antigravity-acp")
     provider.readRuntimeVersion = () => runtime.catalog.runtimeVersion(engine);

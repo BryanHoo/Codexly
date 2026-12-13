@@ -371,3 +371,38 @@ it("添加列表仅展示指定五个 Agent，并按产品顺序排列", async (
   expect([...document.querySelectorAll("h3")].map(n => n.lastChild?.textContent?.trim())).toEqual(["Google Antigravity"]);
   await screen.unmount();
 });
+
+it("打开停用的 Agent 不读取身份或快照，开关可以直接重新启用", async () => {
+  const agent = {
+    engine: "codex" as const, name: "Codex", command: "/bin/codex", args: [],
+    installed: true, enabled: false, detected: false, description: "", environmentKeys: [],
+  };
+  const client = {
+    getAcpAgentCatalog: async () => ({ agents: [agent] }),
+    installAcpAgent: vi.fn(),
+    configureAcpAgent: vi.fn(async (input: AcpAgentRegistration) => ({ agents: [{ ...agent, ...input }] })),
+    getAcpAgent: vi.fn(),
+    getAcpSettingsSnapshot: vi.fn(async () => null),
+    refreshAcpSettingsSnapshot: vi.fn(async () => ({
+      profile: { engine: agent.engine, protocolVersion: 2, authMethods: [] },
+    })),
+    getAcpDefaults: vi.fn(),
+    setAcpDefaultConfig: vi.fn(),
+  };
+  await using screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AcpSettingsPanel client={client} language="zh-CN" Field={SettingsField} Select={SettingsSelect} />
+    </QueryClientProvider>,
+  );
+  const toggle = screen.getByRole("switch", { name: "启用 Codex" });
+  await expect.element(toggle).toBeVisible();
+  expect(client.getAcpSettingsSnapshot).not.toHaveBeenCalled();
+  expect(client.refreshAcpSettingsSnapshot).not.toHaveBeenCalled();
+  expect(client.getAcpAgent).not.toHaveBeenCalled();
+  await toggle.click();
+  await expect.element(toggle).toBeChecked();
+  await expect.poll(() => client.refreshAcpSettingsSnapshot.mock.calls.length).toBe(1);
+  await toggle.click();
+  await expect.element(toggle).not.toBeChecked();
+  await expect.element(screen.getByRole("heading", { name: "连接配置" })).not.toBeInTheDocument();
+});

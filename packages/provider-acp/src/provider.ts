@@ -68,6 +68,7 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
     readonly beginForeground?: () => () => void,
     readonly onDiagnostic?: (entry: AcpTurnDiagnostic) => void,
     commandOutput?: AcpCommandOutputHub,
+    checkEnabled?: () => Promise<void>,
   ) {
     this.#historyUse = new AcpHistoryUse(history);
     this.#background = new AcpSubagentBackground(history, this.#emit, (id) =>
@@ -99,6 +100,7 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
         this.#elicitations.clear();
         void this.#background.close().catch(() => undefined);
       },
+      checkEnabled,
     );
     this.#management = createAcpTaskManagement(this, {
       link: this.#link,
@@ -119,9 +121,7 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
     options?: core.AgentProviderEventSubscriptionOptions,
   ): () => void {
     this.#listeners.set(listener, options?.includeEphemeral === true);
-    return () => {
-      this.#listeners.delete(listener);
-    };
+    return () => this.#listeners.delete(listener);
   }
   readonly #emit: core.AgentProviderEventListener = (event) => {
     for (const [listener, include] of this.#listeners)

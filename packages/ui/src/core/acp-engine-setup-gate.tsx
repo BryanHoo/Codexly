@@ -91,7 +91,7 @@ function AcpStartupPreview({
       .catch(() => undefined);
   }, [cache, client, codefreeEnabled]);
   useEffect(() => {
-    if (!engines?.length) return;
+    if (!engines) return;
     if (client.getAcpConfigCache && client.refreshAcpConfigCache) {
       const read = client.getAcpConfigCache.bind(client);
       const refresh = client.refreshAcpConfigCache.bind(client);

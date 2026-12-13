@@ -15,16 +15,7 @@ import type {
   AgentQuotaView,
 } from "@codexly/protocol";
 import { createAcpPreviewReader, previewAcpConfig, waitForAcpPreview } from "./config-preview.js";
-import {
-  authenticateAcpConnection,
-  connectForAcpInspection,
-  inspectAcpAuth,
-  probeAntigravityAuth,
-  projectAcpAgentProfile,
-  projectAcpConnectionSettings,
-  logoutAcpConnection,
-  resolveAcpAuthElicitation,
-} from "./agent-auth-profile.js";
+import * as auth from "./agent-auth-profile.js";
 import type { AcpAgentSettingsService, AgentTaskScope, LocalCatalogStore } from "@codexly/core";
 import {
   closeAcpAgentHandle,
@@ -87,20 +78,23 @@ export class AcpAgentService implements AcpAgentSettingsService {
     readonly nativeQuota?: (signal?: AbortSignal) => Promise<AgentQuotaView>,
     readonly invalidateSettingsSnapshot?: () => Promise<void>,
     readonly openCodeConnected?: () => Promise<boolean>,
+    private readonly assertAvailable?: (authentication: boolean) => Promise<void>,
   ) {
     this.#previewCached = createAcpPreviewReader(() => store.inspect(engine), codefreeRevision);
     const routing = new AcpProviderRouting(engine, store, this.readNative);
     this.providers = {
-      list: () => this.#run(async () => routing.list(await this.#agent())),
-      configure: (config) => this.#run(async () => routing.configure(await this.#agent(), config)),
-      disable: (id) => this.#run(async () => routing.disable(await this.#agent(), id)),
+      list: () => this.#run(async () => routing.list(await this.#agent()), true),
+      configure: (config) =>
+        this.#run(async () => routing.configure(await this.#agent(), config), true),
+      disable: (id) => this.#run(async () => routing.disable(await this.#agent(), id), true),
     };
   }
-  #run<T>(action: () => Promise<T>): Promise<T> {
+  #run<T>(action: () => Promise<T>, authentication = false): Promise<T> {
     if (this.#closed) return Promise.reject(new Error("ACP 设置服务已关闭"));
     const result = this.#queue
       .catch(() => undefined)
-      .then(() => {
+      .then(async () => {
+        await this.assertAvailable?.(authentication);
         if (this.#closed) throw new Error("ACP 设置服务已关闭");
         return action();
       });
@@ -169,13 +163,13 @@ export class AcpAgentService implements AcpAgentSettingsService {
     });
   }
   inspect(): Promise<AcpAgentProfile> {
-    return this.#run(() => this.#inspect());
+    return this.#run(() => this.#inspect(), true);
   }
   logout(): Promise<Record<string, never>> {
     return this.#run(async () => {
       const profile = await this.#inspect();
       try {
-        await logoutAcpConnection(profile, this.#handle?.connection, this.store);
+        await auth.logoutAcpConnection(profile, this.#handle?.connection, this.store);
         return {};
       } finally {
         await this.#closeHandle();
@@ -193,19 +187,19 @@ export class AcpAgentService implements AcpAgentSettingsService {
     if (this.#inspected && (!credential || credential !== this.#verifiedCredential))
       await this.#closeHandle();
     const isCodefree = !!this.codefreeRevision;
-    const connection = await connectForAcpInspection(
+    const connection = await auth.connectForAcpInspection(
       (active, options) => this.#agent(active, options),
       isCodefree,
       credential,
       signal,
     );
     if (!connection) return codefreeSignedOutProfile;
-    const authStatus = await inspectAcpAuth(
+    const authStatus = await auth.inspectAcpAuth(
       this.engine,
       connection,
       isCodefree,
       () =>
-        probeAntigravityAuth(
+        auth.probeAntigravityAuth(
           connection,
           this.cwd,
           async (id) => {
@@ -226,12 +220,12 @@ export class AcpAgentService implements AcpAgentSettingsService {
     this.#verifiedCredential =
       credential === this.#verifiedCredential ? credential : await this.codefreeRevision?.();
     const saved = await this.store.inspect(this.engine);
-    const connectionSettings = await projectAcpConnectionSettings(
+    const connectionSettings = await auth.projectAcpConnectionSettings(
       saved,
       this.readNative,
       authStatus,
     );
-    return projectAcpAgentProfile(
+    return auth.projectAcpAgentProfile(
       this.engine,
       connection.initialization,
       authStatus,
@@ -310,7 +304,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
       const info = connection.initialization.agentInfo;
       const agent = [info?.title, info?.name].find((label) => label?.trim()) ?? this.engine;
       const authenticate = () =>
-        authenticateAcpConnection(this.engine, connection, methodId, credentials, signal);
+        auth.authenticateAcpConnection(this.engine, connection, methodId, credentials, signal);
       try {
         if (connection.requestElicitation && elicitations && attemptId !== undefined) {
           await connection.requestElicitation.run(
@@ -340,13 +334,13 @@ export class AcpAgentService implements AcpAgentSettingsService {
         // 认证使用独立连接；取消仅回收这个服务进程，不中断项目中的聊天。
         if (signal?.aborted) await this.#closeHandle();
       }
-    });
+    }, true);
   }
   authElicitation(input: AcpAuthElicitationRequest): AcpAuthElicitationResponse {
     // 查询与答复须绕过设置串行队列，认证正在队列头等待用户交互。
     const elicitations =
       this.#auth?.attemptId === input.attemptId ? this.#auth.elicitations : undefined;
-    return resolveAcpAuthElicitation(this.engine, input, elicitations);
+    return auth.resolveAcpAuthElicitation(this.engine, input, elicitations);
   }
   async previewConfig(
     cwd: string,
@@ -356,6 +350,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
   ): Promise<AcpConfigPreview> {
     const registerSession = (id: string) => this.#registerBackground(id);
     if (scope && this.projectPreview) {
+      await this.assertAvailable?.(false);
       if (this.readModels) {
         const catalog = await previewCodefreeModels(cwd, input, signal, this.readModels, (load) =>
           this.#previewCached(cwd, input, undefined, load),
@@ -466,11 +461,14 @@ export class AcpAgentService implements AcpAgentSettingsService {
     await importAcpCatalog(this.engine, connection, this.catalogStore, signal);
     this.#catalogImported = true;
   }
+  async disconnect(): Promise<void> {
+    this.#codefreeLogin?.abort();
+    await this.#closeHandle();
+  }
   async close(): Promise<void> {
     this.#closed = true;
-    this.#codefreeLogin?.abort();
     // 先关闭传输以解除认证等待，再等待串行操作退场。
-    await this.#closeHandle();
+    await this.disconnect();
     await this.#queue.catch(() => undefined);
   }
   async #registerBackground(sessionId: string): Promise<void> {

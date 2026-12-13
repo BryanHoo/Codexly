@@ -30,6 +30,7 @@ export class AcpProviderConnection {
     private readonly callbacks: AcpClientCallbacks,
     private readonly isIdle: (currentOperations?: number) => boolean,
     private readonly onClear: () => void,
+    private readonly checkEnabled?: () => Promise<void>,
   ) {}
 
   get instance(): AcpConnection | undefined {
@@ -141,7 +142,9 @@ export class AcpProviderConnection {
     }
   }
 
-  get(): Promise<AcpConnection> {
+  async get(): Promise<AcpConnection> {
+    // 新进程由启动器检查开关。复用项目连接时也要拦截来自旧页面的任务、辅助生成和模型请求。
+    if (this.#pending && this.checkEnabled) await this.checkEnabled();
     if (this.#closed) return Promise.reject(new Error("ACP Provider 已关闭"));
     if (!this.#pending) {
       const current = (): boolean => this.#pending === pending;

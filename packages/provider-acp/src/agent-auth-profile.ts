@@ -1,3 +1,4 @@
+import { hasAcpAgentConnection } from "@codexly/protocol";
 import { methods, RequestError } from "@agentclientprotocol/sdk/unstable";
 import { AcpAuthenticationRequiredError, PendingRequestResolutionError } from "@codexly/core";
 import type {
@@ -15,6 +16,16 @@ import { parseCodefreeAuthorization } from "./codefree-authorization.js";
 import type { NativeConnection } from "./native-connection.js";
 import type { AcpSettingsStore, AcpStoredSettings } from "./settings-store.js";
 import type { AcpElicitations } from "./elicitation.js";
+
+// 自定义地址可能还缺少凭据。用有效连接配置或适配器公布的身份确认后再启用。
+export function readyForAutoEnable(profile?: AcpAgentProfile): boolean {
+  if (!profile?.connection) return hasAcpAgentConnection(profile);
+  return (
+    profile.connection.hasCredentials ||
+    profile.authStatus?.kind === "api_key" ||
+    profile.authStatus?.kind === "gateway"
+  );
+}
 
 export async function logoutAcpConnection(
   profile: AcpAgentProfile,

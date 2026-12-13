@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { AgentEngine } from "@codexly/protocol";
 import { AcpAgentCatalog } from "./agent-catalog.js";
 import { agentBinaryTarget, type RegistryAgent } from "./agent-installer.js";
 import { NativeAgentCli } from "./agent-native-cli.js";
@@ -45,6 +46,17 @@ async function fixture(found: string[] = [], readyForAutoEnable?: () => Promise<
     ...(readyForAutoEnable ? { readyForAutoEnable } : {}),
   });
   return { catalog, install, path };
+}
+async function enable(catalog: AcpAgentCatalog, engine: AgentEngine) {
+  const agent = (await catalog.list(false)).agents.find((entry) => entry.engine === engine);
+  if (!agent?.command) throw new Error("测试 Agent 未安装");
+  await catalog.configure({
+    engine,
+    name: agent.name,
+    command: agent.command,
+    args: agent.args ?? [],
+    enabled: true,
+  });
 }
 test("首次发现只启用已连接 Agent，暂时失败可重试，明确关闭后不再自动启用", async () => {
   const connected = vi
@@ -179,12 +191,14 @@ test("只为检测到的 CLI 自动安装适配器，原生 ACP 直接复用", a
   expect(page.agents.find((a) => a.engine === "claude")?.installed).toBe(false);
   expect(install).toHaveBeenCalledTimes(1);
   expect(await catalog.runtimeVersion("codex")).toBe("2.13.0");
-  expect((await catalog.command("codex", true)).env).not.toHaveProperty("CODEX_PATH");
+  await enable(catalog, "codex");
+  expect((await catalog.command("codex")).env).not.toHaveProperty("CODEX_PATH");
 });
 test("发现 Antigravity 时只使用官方 agy acp", async () => {
   const { catalog, install } = await fixture(["agy", "agy_acp_server"]);
   await catalog.list();
-  expect(await catalog.command("acp-antigravity-acp", true)).toMatchObject({
+  await enable(catalog, "acp-antigravity-acp");
+  expect(await catalog.command("acp-antigravity-acp")).toMatchObject({
     command: "/bin/agy",
     args: ["acp"],
   });
@@ -256,12 +270,13 @@ test("本机 Antigravity 显示实际版本，查询官方清单后调用原生�
   const fetch = vi.fn(() => Promise.resolve(Response.json(antigravityRelease)));
   vi.stubGlobal("fetch", fetch);
   await catalog.configure({ engine, name: "Antigravity", command, args: ["acp"], enabled: false });
+  await enable(catalog, engine);
   const row = async () =>
     (await catalog.list(false)).agents.find((agent) => agent.engine === engine);
   expect(await row()).toMatchObject({ command, canUpdate: true, installedVersion: "1.5.24" });
   expect(fetch).not.toHaveBeenCalled();
   await catalog.update(engine);
-  expect(await row()).toMatchObject({ command, installedVersion: "1.5.25", enabled: false });
+  expect(await row()).toMatchObject({ command, installedVersion: "1.5.25", enabled: true });
   expect(upgrade).toHaveBeenCalledWith(expect.objectContaining({ command }), "1.5.25", ["update"]);
   expect(fetch).toHaveBeenCalledWith(
     expect.stringMatching(/^https:\/\/antigravity-cli-auto-updater-[^/]+\/manifests\/.+\.json$/),
@@ -276,6 +291,7 @@ test("托管 Antigravity 按官方清单安装并在清单无效时保留现有�
   const engine = "acp-antigravity-acp";
   install.mockResolvedValue({ command: join(path, "agy.exe"), args: ["acp"] });
   await catalog.install(engine);
+  await enable(catalog, engine);
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ ...antigravityRelease, sha512: "invalid" }))
@@ -343,7 +359,8 @@ test("只有旧 Antigravity 可执行文件时提示更新，禁止启动旧适�
     args: [],
     enabled: false,
   });
-  await expect(catalog.command(engine, true)).rejects.toThrow("更新 Antigravity");
+  await enable(catalog, engine);
+  await expect(catalog.command(engine)).rejects.toThrow("更新 Antigravity");
   install.mockResolvedValue({ command: join(path, "agy.exe"), args: ["acp"] });
   vi.stubGlobal(
     "fetch",
@@ -364,7 +381,8 @@ test("内置 CodeFree O 自动通过本机 CLI 启动无界面服务", async () 
     installed: true,
     enabled: false,
   });
-  expect(await catalog.command(engine, true)).toMatchObject({
+  await enable(catalog, engine);
+  expect(await catalog.command(engine)).toMatchObject({
     command: "/bin/codefree-o",
     args: ["serve"],
   });
@@ -379,7 +397,8 @@ test("旧 CodeFree O 安装记录自动使用新适配器", async () => {
     args: ["acp"],
     enabled: true,
   });
-  expect(await catalog.command("acp-codefree-o", true)).toMatchObject({
+  await enable(catalog, "acp-codefree-o");
+  expect(await catalog.command("acp-codefree-o")).toMatchObject({
     command: "/bin/codefree-o.exe",
     args: ["serve"],
   });
@@ -440,6 +459,7 @@ test("托管 CodeFree O 安装和更新使用内置的兼容版本", async () =>
   const fetch = vi.fn(() => Promise.resolve(Response.json({ version: "99.0.0" })));
   vi.stubGlobal("fetch", fetch);
   await catalog.install(engine);
+  await enable(catalog, engine);
   expect(install).toHaveBeenCalledWith(
     expect.objectContaining({
       version: "1.12.0",
@@ -473,7 +493,8 @@ test.each([
     enabled: true,
     env: { [key]: executable, EXTRA: "keep" },
   });
-  expect(await catalog.command(engine, true)).toEqual({ ...installed, env: { EXTRA: "keep" } });
+  await enable(catalog, engine);
+  expect(await catalog.command(engine)).toEqual({ ...installed, env: { EXTRA: "keep" } });
   await writeFile(executable, "", { mode: 0o700 });
   const env = { [key]: executable, EXTRA: "keep" };
   expect((await catalog.command(engine, true)).env).toEqual(env);
@@ -486,14 +507,17 @@ test.each([
     enabled: true,
     env,
   });
-  expect((await catalog.command(engine, true)).env).toEqual(env);
+  await enable(catalog, engine);
+  expect((await catalog.command(engine)).env).toEqual(env);
 });
 test("手动安装合并并发请求，重建后读取配置", async () => {
   const { catalog, install, path } = await fixture();
   await Promise.all([catalog.install("acp-opencode"), catalog.install("acp-opencode")]);
   expect(install).toHaveBeenCalledTimes(1);
   const next = new AcpAgentCatalog(path, { find: () => Promise.resolve(undefined), install });
-  expect((await next.command("acp-opencode", true)).command).toBe("/runtime/node");
+  expect(
+    (await next.list(false)).agents.find((agent) => agent.engine === "acp-opencode")?.command,
+  ).toBe("/runtime/node");
 });
 test("安装失败保持未安装并允许重试", async () => {
   const { catalog, install } = await fixture();
@@ -518,7 +542,6 @@ test("旧版自定义 Agent 仍可使用私有环境，公开列表不泄露凭�
   } as const;
   await writeFile(join(path, "acp-my-agent.json"), JSON.stringify(registration));
   await catalog.configure({ ...registration, name: "My legacy Agent", args: ["--acp"] });
-  expect((await catalog.command("acp-my-agent", true)).env).toEqual({ API_KEY: "secret" });
   const rows = (await catalog.list()).agents;
   expect(rows.find(({ engine }) => engine === "acp-my-agent")).toMatchObject({
     name: "My legacy Agent",
@@ -527,6 +550,8 @@ test("旧版自定义 Agent 仍可使用私有环境，公开列表不泄露凭�
     enabled: false,
   });
   expect(JSON.stringify(rows)).not.toContain("secret");
+  await enable(catalog, "acp-my-agent");
+  expect((await catalog.command("acp-my-agent")).env).toEqual({ API_KEY: "secret" });
   await expect(catalog.command("acp-unknown")).rejects.toThrow();
 });
 test("新登记和重复安装保持关闭，启用前核验当前连接", async () => {
@@ -682,6 +707,7 @@ test("首次安装和移除后重装 Codex 都重新查询官方版本", async (
 test.each(["current", "newer"])("已安装版本为 %s 时只检查官方目录", async (version) => {
   const { catalog, install, path } = await fixture();
   await catalog.install("codex");
+  await enable(catalog, "codex");
   const fetch = serveCodexVersion();
   if (version === "newer") await setInstalledVersion(path, "codex", "9999.0.0");
   const installed = (await catalog.list(false)).agents.find((agent) => agent.engine === "codex");
@@ -710,6 +736,7 @@ async function setInstalledVersion(path: string, engine: string, version: string
 test("并行更新合并检查，目录不可达时保留安装", async () => {
   const { catalog, install } = await fixture();
   await catalog.install("codex");
+  await enable(catalog, "codex");
   const first = await catalog.command("codex", true);
   const checked = Promise.withResolvers<Response>();
   const entered = Promise.withResolvers<undefined>();
@@ -739,6 +766,7 @@ test("更新保留启用状态和私有环境，失败时保留原运行时", as
   const { path } = await fixture();
   let version = 0;
   const catalog = new AcpAgentCatalog(path, {
+    connected: () => Promise.resolve(true),
     install: async (_entry, directory, _signal, report) => {
       report({ stage: "installing" });
       await mkdir(directory, { recursive: true });
@@ -749,6 +777,7 @@ test("更新保留启用状态和私有环境，失败时保留原运行时", as
     },
   });
   await catalog.install("codex");
+  await enable(catalog, "codex");
   serveCodexVersion("3.0.0");
   const installed = (await catalog.list(false)).agents.find((a) => a.engine === "codex");
   const first = await catalog.command("codex", true);
@@ -767,10 +796,12 @@ test("更新保留启用状态和私有环境，失败时保留原运行时", as
     enabled: false,
     env: { CODEX_PATH: "/bin/codex" },
   });
+  await expect(catalog.update("codex")).rejects.toThrow("启用");
+  await enable(catalog, "codex");
   await catalog.update("codex");
   const row = (await catalog.list(false)).agents.find((a) => a.engine === "codex");
   expect(row).toMatchObject({
-    enabled: false,
+    enabled: true,
     name: "我的 Codex",
     installedVersion: "3.0.0",
     canUpdate: true,
@@ -903,4 +934,28 @@ test("移除清理私有运行时但不删除本机命令，重新检测不会�
   await expect(restarted.command("acp-opencode")).rejects.toThrow("安装并启用");
   await catalog.install("acp-opencode");
   expect((await catalog.command("acp-opencode", true)).command).not.toBe(native);
+});
+
+test("停用后重新扫描和检查更新都不探测本机 CLI", async () => {
+  const { path } = await fixture();
+  const find = vi.fn(() => Promise.resolve(undefined));
+  const version = vi.spyOn(NativeAgentCli.prototype, "version").mockResolvedValue("1.5.24");
+  const catalog = new AcpAgentCatalog(path, { find });
+  const engine = "acp-antigravity-acp";
+  await catalog.configure({
+    engine,
+    name: "Antigravity",
+    command: "/bin/agy",
+    args: ["acp"],
+    enabled: false,
+  });
+  await catalog.refresh();
+  await catalog.list(false, true);
+  await catalog.runtimeVersion(engine);
+  await expect(catalog.command(engine, true)).rejects.toThrow("启用");
+  await expect(catalog.update(engine)).rejects.toThrow("启用");
+  expect(version).not.toHaveBeenCalled();
+  expect(find).not.toHaveBeenCalledWith("agy");
+  expect(find).not.toHaveBeenCalledWith("antigravity");
+  expect(fetch).not.toHaveBeenCalled();
 });

@@ -343,7 +343,7 @@ export function nativeQuotaReader(engine: AgentEngine, catalog: AcpAgentCatalog,
   return async (signal?: AbortSignal) =>
     readNativeQuota(
       engine,
-      await catalog.command(engine, true),
+      await catalog.command(engine),
       await catalog.launchEnvironment(),
       cwd,
       signal,

@@ -2,6 +2,7 @@ import { AcpAgentInstallError } from "@codexly/core";
 import { randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
+import type { AgentCommand } from "./agent-executable.js";
 import type { RegistryAgent } from "./agent-installer.js";
 import { isStableAgentVersion } from "./agent-registry-update.js";
 import { isNativeAntigravity, isNativeCodefree, type NativeAgentCli } from "./agent-native-cli.js";
@@ -76,6 +77,42 @@ export class AcpAgentRecords {
     if (record.engine === "acp-antigravity-acp") return isNativeAntigravity(record);
     return record.engine === "acp-codefree-o" && isNativeCodefree(record);
   }
+  async command(record: Installation, entry?: RegistryAgent): Promise<AgentCommand> {
+    const { engine } = record;
+    let env = record.env;
+    const executableKey =
+      engine === "codex"
+        ? "CODEX_PATH"
+        : engine === "claude"
+          ? "CLAUDE_CODE_EXECUTABLE"
+          : undefined;
+    if (env && executableKey && entry && this.isManaged(record, entry)) {
+      const executable = env[executableKey];
+      if (executable && isAbsolute(executable)) {
+        try {
+          await stat(executable);
+        } catch (error) {
+          const { code } = error as NodeJS.ErrnoException;
+          if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+          // 旧版自动发现会记录外部二进制绝对路径。文件消失时仅从本次启动环境移除，
+          // 让官方适配器使用随包版本，并保留磁盘配置供恢复原路径或手动修改。
+          const { [executableKey]: _missing, ...remaining } = env;
+          env = remaining;
+        }
+      }
+    }
+    return {
+      command: record.command,
+      // 旧安装记录在实际启动处迁移；手工配置的第三方 ACP 包装器保留原参数。
+      args:
+        engine === "acp-codefree-o" &&
+        /^codefree-o(?:\.exe)?$/i.test(basename(record.command)) &&
+        record.args.join(" ") === "acp"
+          ? ["serve"]
+          : record.args,
+      ...(env ? { env } : {}),
+    };
+  }
   async installedVersion(record: Installation, entry: RegistryAgent): Promise<string | undefined> {
     const managed = this.isManaged(record, entry);
     // agy 可能已自行更新原入口，实际版本优先于托管登记的安装版本。
@@ -125,7 +162,7 @@ export class AcpAgentRecords {
       current: CatalogRecord | undefined,
     ) => CatalogRecord | undefined | Promise<CatalogRecord | undefined>,
     rollback?: () => Promise<unknown>,
-  ): Promise<void> {
+  ): Promise<CatalogRecord | undefined> {
     if (!isAgentEngine(engine)) throw new Error("ACP Agent 标识无效");
     await mkdir(this.directory, { recursive: true, mode: 0o700 }).catch((error: unknown) => {
       throw AcpAgentInstallError.from(error, "创建 ACP Agent 配置目录失败");
@@ -162,6 +199,7 @@ export class AcpAgentRecords {
         await file.close();
       }
       await rename(temporary, join(this.directory, `${engine}.json`));
+      return value;
     } catch (error) {
       try {
         await rollback?.();

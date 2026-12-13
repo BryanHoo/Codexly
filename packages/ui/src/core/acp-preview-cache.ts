@@ -21,7 +21,7 @@ export const acpSettingsRefreshKey = (engine: AgentEngine) =>
 const queues = new WeakMap<
   QueryClient,
   {
-    attempts: Map<AgentEngine, object>;
+    attempts: Map<AgentEngine, AbortController>;
     tail: Promise<void> | undefined;
     load: Load;
   }
@@ -151,9 +151,15 @@ export function warmAcpPreviews(
   }
   const current = queue;
   current.load = load;
+  // 目录同步时同时撤销在途请求和排队项，最后一个 Agent 关闭时也要处理空列表。
+  for (const [engine, attempt] of current.attempts) {
+    if (engines.includes(engine)) continue;
+    current.attempts.delete(engine);
+    attempt.abort();
+  }
   for (const engine of engines) {
     if (current.attempts.has(engine)) continue;
-    const attempt = {};
+    const attempt = new AbortController();
     current.attempts.set(engine, attempt);
     // 先并行读取各引擎的宿主快照。首个引擎的刷新不会延迟后续引擎的已存菜单。
     let refreshed = false;
@@ -179,14 +185,14 @@ export function warmAcpPreviews(
       published = catalog?.[engine]?.modelOptions;
     };
     if (readCached)
-      void readCached(engine, AbortSignal.timeout(timeoutMs))
+      void readCached(engine, AbortSignal.any([attempt.signal, AbortSignal.timeout(timeoutMs)]))
         .then((preview) => {
           if (preview && !refreshed && current.attempts.get(engine) === attempt) publish(preview);
         })
         .catch(() => undefined);
     const job = async () => {
       if (current.attempts.get(engine) !== attempt) return;
-      const signal = AbortSignal.timeout(timeoutMs);
+      const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(timeoutMs)]);
       // 即使传输没有响应取消，也要让队列按时前进。超时或设置更新后的结果不能写回。
       const timeout = new Promise<undefined>((resolve) => {
         signal.addEventListener(
@@ -215,7 +221,12 @@ export function warmAcpPreviews(
 /** 保存设置或重新登录后只刷新受影响的 Agent。 */
 export function invalidateAcpPreviews(cache: QueryClient, engine: AgentEngine): Promise<void> {
   const queue = queues.get(cache);
-  if (queue?.attempts.delete(engine)) void warmAcpPreviews(cache, [engine], queue.load);
+  if (queue?.attempts.has(engine)) {
+    const engines = [...queue.attempts.keys()];
+    queue.attempts.get(engine)?.abort();
+    queue.attempts.delete(engine);
+    void warmAcpPreviews(cache, engines, queue.load);
+  }
   return Promise.resolve();
 }
 
@@ -226,8 +237,9 @@ export function updateAcpPreviewOptions(
   configOptions: AcpConfigOption[],
 ) {
   const queue = queues.get(cache);
-  if (!queue) return;
-  queue.attempts.set(engine, {});
+  if (!queue?.attempts.has(engine)) return;
+  queue.attempts.get(engine)?.abort();
+  queue.attempts.set(engine, new AbortController());
   cache.setQueryData<Catalog>(queryKey, (previous) => ({
     ...previous,
     [engine]: {
