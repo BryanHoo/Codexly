@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-13
+
+### 新增
+
+- Web 和桌面接入 ACP 原生会话回退协议。对于支持该能力的智能体，可通过 Codexly 接口回退最近一个已完成的回合。智能体主动回退时，Codexly 会同步会话历史。
+
+### 修复
+
+- 停用智能体会断开现有连接，并阻止聊天和后台任务重新连接。可在「设置 → ACP」打开开关重新启用，必要时按提示完成认证。
+
 ## [0.65.2] - 2026-12-13
 
 ### 新增
@@ -1411,7 +1421,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.65.2...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/BryanHoo/Codexly/compare/v0.65.2...v0.66.0
 [0.65.2]: https://github.com/BryanHoo/Codexly/compare/v0.64.0...v0.65.2
 [0.65.1]: https://github.com/BryanHoo/Codexly/compare/v0.65.0...v0.65.1
 [0.65.0]: https://github.com/BryanHoo/Codexly/compare/v0.64.0...v0.65.0

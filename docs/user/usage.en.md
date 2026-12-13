@@ -60,6 +60,8 @@ When an agent provides multiple plans in one session, **Context** in the right i
 
 **Fork a task**: use the fork action on any completed, non-background assistant reply to branch a new task from that point (uses native ACP `session/fork` when supported, or falls back to continuation context).
 
+When an agent reports a native session rewind, Codexly reloads the session history. If the reload fails, Codexly keeps the local history and displays a warning.
+
 **Continue with another agent**: after a completed turn, open the model selector and pick another enabled ACP agent. Confirming **Create and send** creates a continuation task carrying your prompt plus curated history (inline for short chats, or an excerpt plus a full Markdown attachment for longer ones). The original task stays intact with a back-reference link.
 
 Sending a new question positions its start near the top and leaves reading space below. Replies gradually use that space. Background output preserves your position while reading earlier content. In **Settings → General → Editor**, enable **Sticky messages** and **Message navigation anchors** independently. Both default to off and remember the current client's choice. Sticky summaries return to earlier questions; anchors on the right jump to messages. Turning either off keeps sending and search-result navigation available.
@@ -146,6 +148,8 @@ Under **Settings → General**, you can change the **Product name** and **Brand 
 On desktop, toggle **Settings → General → Show status bar icon** to control the system status bar or tray icon. It is visible by default, changes immediately, and remembers your choice after restart. Hiding it keeps the app running and preserves minimizing to the tray when closing the window; fully quit the app to stop background work. Web and mobile browsers do not offer this setting.
 
 New sessions use the defaults in **Settings → ACP**. Selecting a model or approval policy in an existing task saves the choice immediately for that session. Available models and reasoning levels depend on the agent. [ACP agents (中文)](agents.md)
+
+Turn off an agent in **Settings → ACP** to disconnect it and block connections from chats and background tasks. The session history is retained. Turn the agent back on to reconnect, and follow any authentication prompts.
 
 ## Data across clients
 

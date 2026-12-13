@@ -47,19 +47,21 @@ for (const width of [390, 1280]) {
         json: { profile: { engine: "codex", protocolVersion: 2, authMethods: [] } },
       }),
     );
+    const claudeProfile = {
+      engine: "claude",
+      protocolVersion: 2,
+      authStatus: { kind: "account", label: "Claude" },
+      authMethods: [{ id: "native-login", name: "原生登录", description: null }],
+    };
     let inspections = 0;
+    await page.route("**/v1/acp/agents/claude", (route) => {
+      inspections += 1;
+      return route.fulfill({ json: claudeProfile });
+    });
+    const snapshotRequests: string[] = [];
     await page.route("**/v1/acp/agents/claude/settings-snapshot", (route) => {
-      if (route.request().method() === "POST") inspections += 1;
-      return route.fulfill({
-        json: {
-          profile: {
-            engine: "claude",
-            protocolVersion: 2,
-            authStatus: { kind: "account", label: "Claude" },
-            authMethods: [{ id: "native-login", name: "原生登录", description: null }],
-          },
-        },
-      });
+      snapshotRequests.push(route.request().method());
+      return route.fulfill({ json: { profile: claudeProfile } });
     });
     await page.route("**/v1/acp/agents/claude/defaults", (route) =>
       route.fulfill({
@@ -80,18 +82,26 @@ for (const width of [390, 1280]) {
     const enable = settings.getByRole("switch", { name: "启用 Claude Code", exact: true });
     await expect(enable).not.toBeChecked();
     await expect(enable).toBeEnabled();
-    await expect.poll(() => inspections).toBe(1);
+    await expect(
+      settings.getByText("Claude Code 已停用。打开开关后即可检查连接并配置。"),
+    ).toBeVisible();
+    expect(inspections).toBe(0);
+    expect(snapshotRequests).toEqual([]);
 
-    // 只有已连接的 Agent 可以启用，目录更新失败时保持关闭。
+    // 启用失败后进入连接配置，完成检查后允许重试。
     await enable.click();
     await expect(page.locator('[data-toast][data-type="error"]')).toHaveText(
       "未能更改智能体状态。请检查安装和登录状态后重试。",
     );
     await expect(enable).not.toBeChecked();
+    await expect(settings.getByRole("heading", { name: "连接配置", exact: true })).toBeVisible();
+    await expect(enable).toBeEnabled();
     expect(inspections).toBe(1);
+    expect(snapshotRequests).toEqual([]);
     await enable.click();
     await expect(enable).toBeChecked();
     await expect(settings.getByRole("heading", { name: "连接配置", exact: true })).toBeVisible();
+    await expect.poll(() => snapshotRequests).toEqual(["GET", "POST"]);
     expect(inspections).toBe(1);
     expect(changes).toHaveLength(2);
     expect(changes[0]).toEqual({

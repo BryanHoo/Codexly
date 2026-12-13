@@ -181,7 +181,7 @@ export function AcpSettingsPanel({
           engine={engine}
           language={language}
           openExternalUrl={openExternalUrl}
-          useSnapshots={managed && !inactive}
+          useSnapshots={!!client.getAcpAgentCatalog && !inactive}
           connectedContent={(defaults) =>
             !inactive && (
               <SettingsGroup title={chinese ? "会话默认配置" : "Session defaults"}>
