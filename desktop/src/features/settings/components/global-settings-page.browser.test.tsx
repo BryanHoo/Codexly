@@ -159,7 +159,6 @@ async function renderSettings(
   await i18n.changeLanguage("zh-CN");
   const onClose = vi.fn();
   const onSave = vi.fn(async (_settings: AgentGlobalSettings) => undefined);
-  // 整页使用真实原生客户端端口；原始控件由 ACP 返回，不能恢复旧厂商设置夹具。
   let current = structuredClone(acpDefaults);
   vi.spyOn(nativeClient, "getAcpAgentCatalog").mockResolvedValue({
     agents: [

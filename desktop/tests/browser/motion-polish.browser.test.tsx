@@ -89,12 +89,12 @@ describe("共享动效令牌与全系浮层转场", () => {
     );
 
     await screen.getByRole("combobox", { name: "模式" }).click();
-    const popup = document.querySelector<HTMLElement>('[data-slot="settings-select-popup"]')!;
-    expect(popup).not.toBeNull();
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Base UI 首帧定位测量后才释放过渡，等待定位稳定再断言实际合成层属性。
     await expect
       .poll(() => {
+        const popup = document.querySelector<HTMLElement>('[data-slot="settings-select-popup"]');
+        if (popup === null) return false;
         const transitionProperty = getComputedStyle(popup).transitionProperty;
         return reduced
           ? transitionProperty === "none"
