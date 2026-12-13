@@ -148,6 +148,12 @@ export class AcpProviderConnection {
       // 先登记连接身份，再允许连接器回调；握手与路由恢复也受同一身份约束。
       const pending: Promise<AcpConnection> = Promise.resolve().then(() =>
         this.connect({
+          supportsGoals: this.callbacks.supportsGoals === true,
+          ...(this.callbacks.onAgentRewind && {
+            onAgentRewind: (sessionId: string) => {
+              if (current()) this.callbacks.onAgentRewind?.(sessionId);
+            },
+          }),
           supportsSubagents: this.callbacks.supportsSubagents === true,
           subagentRoot: (sessionId) =>
             current() ? this.subagents.get(sessionId)?.rootSessionId : undefined,

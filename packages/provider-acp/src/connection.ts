@@ -1,10 +1,10 @@
+import packageManifest from "../../../package.json" with { type: "json" };
 import { backpressureAcpUpdates } from "./connection-backpressure.js";
 import { ACP_V1_MODE_OPTION, projectAcpConfig, projectAcpModes } from "./session-options.js";
 import type { AcpBackgroundTarget, AcpConfigOption } from "@codexly/protocol";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { AcpAuthStatusTracker } from "./auth-status.js";
 import { AcpQuota } from "./protocol-quota.js";
-import { airGoalClientMeta } from "./goal.js";
 import { AcpSessionMetadataStore, type AcpSessionMetadata } from "./session-metadata.js";
 import { AcpRequestElicitation, registerAcpElicitation } from "./request-elicitation.js";
 import { AcpForkCursors } from "./fork-cursors.js";
@@ -14,7 +14,7 @@ import {
   type ActivePrompt,
   type PendingCancellation,
 } from "./connection-cancellation.js";
-import type { AcpClientCallbacks } from "./connection-callbacks.js";
+import { acpClientCapabilities, type AcpClientCallbacks } from "./connection-callbacks.js";
 export type { AcpClientCallbacks } from "./connection-callbacks.js";
 
 const SESSION_CAPACITY = 64;
@@ -87,6 +87,16 @@ export class AcpConnection {
               forkCursors.update(sessionId, params.update);
             return;
           }
+          if (params.update.sessionUpdate === "session_rewound") {
+            // 请求回执与主动回退共用通知。按会话和游标核对，不能让其他通知确认本地删改。
+            forkCursors.delete(sessionId);
+            const pending = forkCursors.pendingRewinds.get(sessionId);
+            if (pending) {
+              pending.confirmed =
+                pending.confirmed === undefined && pending.cursorId === params.update.cursorId;
+            } else if (!historical) callbacks.onAgentRewind?.(root ?? sessionId);
+            return;
+          }
           // v1 回放的配置、命令和用量同样是 Agent 确认的会话元数据。
           const state = root === undefined ? metadata.update(params) : undefined;
           if (state) await callbacks.onSessionState?.(sessionId, state);
@@ -118,21 +128,8 @@ export class AcpConnection {
     try {
       const initialization = await transport.agent.request(acp.methods.agent.initialize, {
         protocolVersion: acp.PROTOCOL_VERSION,
-        clientInfo: { name: "codexly", version: "0.54.0" },
-        // 文件与终端由 agent 自行执行，只有实现了对应客户端方法才能声明能力。
-        clientCapabilities: {
-          session: {
-            configOptions: { boolean: {} },
-            // ACP v1 通过显式能力对象启用实时通知和压缩历史回放。
-            ...(callbacks.onUpdate ? { notices: {}, compaction: {}, cursors: {} } : {}),
-          },
-          ...(callbacks.onUpdate ? { plan: {} } : {}),
-          ...(callbacks.supportsSubagents ? { subagents: {} } : {}),
-          ...(callbacks.supportsGoals ? { _meta: airGoalClientMeta } : {}),
-          ...(callbacks.requestElicitation || requestElicitation
-            ? { elicitation: { form: {}, url: {} } }
-            : {}),
-        },
+        clientInfo: { name: "codexly", version: packageManifest.version },
+        clientCapabilities: acpClientCapabilities(callbacks),
       });
       if (initialization.protocolVersion !== acp.PROTOCOL_VERSION)
         throw new Error(`不支持 ACP 协议版本 ${String(initialization.protocolVersion)}`);

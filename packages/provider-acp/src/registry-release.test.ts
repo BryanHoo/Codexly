@@ -60,9 +60,14 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
     BINARY_TEST_TIMEOUT_MS,
   );
   const peers = registry.filter((agent) =>
-    ["antigravity-acp", "opencode-v2", "gemini", "qwen-code", "github-copilot-cli"].includes(
-      agent.id,
-    ),
+    [
+      "antigravity-acp",
+      "opencode",
+      "opencode-v2",
+      "gemini",
+      "qwen-code",
+      "github-copilot-cli",
+    ].includes(agent.id),
   );
   const target = agentBinaryTarget();
   for (const agent of [...official, ...peers]) {

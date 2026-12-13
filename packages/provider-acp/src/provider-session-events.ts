@@ -69,7 +69,11 @@ export async function routeAcpUpdate(
     return;
   }
   // 实时用户回显可能含应用指令或由 Agent 展开的附件，沿用原始用户输入。
-  if (!child && update.sessionUpdate === "user_message_chunk") return;
+  if (!child && update.sessionUpdate === "user_message_chunk") {
+    // 只记首个原生消息身份以匹配 before 游标，后续引导消息不能覆盖本轮锚点。
+    if (projection?.running && update.messageId) projection.acpMessageId ??= update.messageId;
+    return;
+  }
   if (!child && update.sessionUpdate === "notice") {
     const title = update.title.trim().slice(0, 8_192);
     if (task && title) {
@@ -127,6 +131,8 @@ export function publishAcpSessionState(
 export function acpSessionCallbacks({
   link,
   engine,
+  serial,
+  reload,
   emit,
   active,
   background,
@@ -137,6 +143,8 @@ export function acpSessionCallbacks({
 }: {
   link: () => AcpProviderConnection;
   engine: AgentEngine;
+  serial: (id: string, operation: () => Promise<void>) => Promise<void>;
+  reload: (id: string) => Promise<unknown>;
   emit: AgentProviderEventListener;
   active: ReadonlyMap<string, AcpEventProjection>;
   background: AcpSubagentBackground;
@@ -168,6 +176,31 @@ export function acpSessionCallbacks({
     return { task, root, turn, subagent };
   };
   return {
+    onAgentRewind: (sessionId) => {
+      const connection = link();
+      const id = taskForAcpSession(connection.sessions, sessionId);
+      if (!id || ephemeral.has(id)) return;
+      // 主动回退可能落在工具调用中间。退出通知读取循环后再串行重放，避免等待自己的响应。
+      void serial(id, async () => {
+        await background.foregroundSettlement(id);
+        if (connection.sessions.get(id) !== sessionId) return;
+        await background.history.markIncomplete(id);
+        if (active.has(id) || !connection.instance?.canReplaySessions)
+          throw new Error("当前无法重放会话");
+        await reload(id);
+      }).catch(() => {
+        emitNotice({
+          type: "task.notice",
+          taskId: id,
+          payload: {
+            code: "acp_notice",
+            level: "info",
+            severity: "warning",
+            message: "Agent 已回退，当前无法同步历史。",
+          },
+        });
+      });
+    },
     supportsSubagents: true,
     supportsGoals: engine === "codex" || engine === "claude",
     onSessionState: (sessionId, state) => {

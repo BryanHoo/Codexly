@@ -217,8 +217,20 @@ it("仅声明已实现的客户端能力，启用标准布尔配置但不声明�
   await connect(f);
   expect(f.initialize.mock.calls[0]?.[0].params.protocolVersion).toBe(1);
   expect(
+    f.initialize.mock.calls[0]?.[0].params.clientCapabilities?.session?.rewind,
+  ).toBeUndefined();
+  expect(
     f.initialize.mock.calls[0]?.[0].params.clientCapabilities?.auth?.terminal,
   ).not.toBeTruthy();
+});
+
+it("处理主动回退的连接同时协商游标和回退能力", async () => {
+  const f = fixture();
+  await connect(f, { onUpdate: vi.fn(), onAgentRewind: vi.fn() });
+  expect(f.initialize.mock.calls[0]?.[0].params.clientCapabilities?.session).toMatchObject({
+    cursors: {},
+    rewind: {},
+  });
 });
 
 describe("共享 ACP 连接", () => {

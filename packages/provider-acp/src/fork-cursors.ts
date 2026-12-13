@@ -9,6 +9,8 @@ interface ForkCursor {
 export class AcpForkCursors {
   readonly #sessions = new Map<string, Map<string, ForkCursor>>();
 
+  readonly pendingRewinds = new Map<string, { cursorId: string; confirmed?: boolean }>();
+
   update(sessionId: string, update: CursorUpdate): void {
     let session = this.#sessions.get(sessionId);
     if (!session) {
@@ -17,7 +19,7 @@ export class AcpForkCursors {
       this.#sessions.set(sessionId, session);
     }
     const previous = session.get(update.cursorId);
-    const rewind = update.capabilities?._meta?.["codexly/rewind"] === true;
+    const rewind = !!update.capabilities?.rewind;
     if (previous) {
       if (Object.hasOwn(update, "capabilities")) {
         previous.fork = !!update.capabilities?.fork;

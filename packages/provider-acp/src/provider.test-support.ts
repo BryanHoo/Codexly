@@ -1,3 +1,4 @@
+import { supportsAirRewind } from "./goal.js";
 import { testPrompt, type Reason } from "./acp-v1-peer.test-support.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -90,7 +91,7 @@ export async function fixture(
   const connected = vi.fn<() => void>();
   const app = acp
     .agent({ name: "test" })
-    .onRequest(acp.methods.agent.initialize, () => ({
+    .onRequest(acp.methods.agent.initialize, ({ params }) => ({
       protocolVersion: 1,
       agentInfo:
         management?.agentInfo ??
@@ -102,7 +103,7 @@ export async function fixture(
         sessionCapabilities: { resume: {}, close: {}, list: {} },
       },
       ...(management?.steering ? { _meta: { steering: { supported: true } } } : {}),
-      ...(management?.rewind
+      ...(management?.rewind && supportsAirRewind(params.clientCapabilities?._meta)
         ? { _meta: { jetbrains: { air: { version: 1, capabilities: ["sessionRewind"] } } } }
         : {}),
     }))

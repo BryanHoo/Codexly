@@ -80,6 +80,8 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
     this.#link = new AcpProviderConnection(
       connect,
       acpSessionCallbacks({
+        serial: this.#serial.bind(this),
+        reload: async (id) => this.#load(await this.#task(id), false, true),
         link: () => this.#link,
         engine,
         emit: this.#emit,

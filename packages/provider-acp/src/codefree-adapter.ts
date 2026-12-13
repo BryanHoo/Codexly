@@ -282,7 +282,7 @@ export async function startCodefreeAdapter(
       notices = !!params.clientCapabilities?.session?.notices;
       compaction = !!params.clientCapabilities?.session?.compaction;
       return {
-        protocolVersion: 1,
+        protocolVersion: acp.PROTOCOL_VERSION,
         agentInfo: { name: "CodeFree O", version: initial.version },
         authMethods: [{ id: CODEFREE_LOGIN, name: "CodeFree O" }],
         agentCapabilities: {

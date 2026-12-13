@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { get } from "node:http";
@@ -17,7 +18,7 @@ const method = { id: CODEFREE_LOGIN, name: "CodeFree O" };
 
 export const codefreeSignedOutProfile: AcpAgentProfile = {
   engine: CODEFREE_ENGINE,
-  protocolVersion: 1,
+  protocolVersion: PROTOCOL_VERSION,
   agentInfo: { name: "CodeFree O", version: "" },
   authStatus: { kind: "none", label: "CodeFree O" },
   authMethods: [method],
