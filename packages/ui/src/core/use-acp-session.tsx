@@ -84,7 +84,7 @@ export function useAcpSession({
         const cached = readCachedAcpPreview(queryCache, engine);
         const options = view.session?.configOptions ?? cached?.configOptions ?? [];
         return resetAcpModelOverrides(
-          modelScopedAcpOptions(options, cached, view.displayedOverrides ?? {}),
+          modelScopedAcpOptions(options, cached, view.displayedOverrides ?? {}).options,
           cached,
           view.overrides ?? {},
           id,
@@ -133,9 +133,9 @@ export function useAcpSessionConfigOptions(engine: AgentEngine, view: AcpSession
   }, [cache, engine, live]);
   const options = live ?? (engine === "acp-codefree-o" ? undefined : cached?.configOptions);
   return useMemo(() => {
+    if (!view.overrides && !view.displayedOverrides) return { options: options ?? [] };
     const values = { ...view.displayedOverrides, ...view.overrides };
-    return view.overrides || view.displayedOverrides
-      ? overlayAcpConfig(modelScopedAcpOptions(options ?? [], cached, values), values)
-      : (options ?? []);
+    const scoped = modelScopedAcpOptions(options ?? [], cached, values);
+    return { ...scoped, options: overlayAcpConfig(scoped.options, values) };
   }, [options, cached, view.overrides, view.displayedOverrides]);
 }

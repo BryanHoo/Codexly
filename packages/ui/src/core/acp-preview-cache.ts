@@ -58,21 +58,29 @@ export function overlayAcpConfig(
   });
 }
 
+export type AcpModelChange = Readonly<{ configId: string; value: string }>;
+
+export function isAcpModelOption(
+  option: AcpConfigOption,
+): option is Extract<AcpConfigOption, { type: "select" }> {
+  return option.type === "select" && (option.category === "model" || option.id === "model");
+}
+
 export function modelScopedAcpOptions(
   baseline: readonly AcpConfigOption[],
   cached: AcpConfigPreview | undefined,
   values: AcpConfigValues,
-): readonly AcpConfigOption[] {
-  const model = baseline.find(
-    (option) => option.type === "select" && (option.category === "model" || option.id === "model"),
-  );
+): { options: readonly AcpConfigOption[]; missingModel?: AcpModelChange } {
+  const model = baseline.find(isAcpModelOption);
   const picked = model && values[model.id];
-  if (!model || typeof picked !== "string" || picked === model.currentValue) return baseline;
-  const next = cached?.modelOptions?.find((entry) => entry.modelId === picked);
-  return [
-    ...baseline.filter((option) => !isAcpModelScopedOption(option)),
-    ...(next?.configOptions ?? []),
-  ];
+  if (!model || typeof picked !== "string" || !picked || picked === model.currentValue)
+    return { options: baseline };
+  const next = cached?.modelOptions?.find((entry) => entry.modelId === picked)?.configOptions;
+  // 空数组表示已确认该模型没有专属选项，只有缺失快照才需要预览。
+  return {
+    options: [...baseline.filter((option) => !isAcpModelScopedOption(option)), ...(next ?? [])],
+    ...(next ? {} : { missingModel: { configId: model.id, value: picked } }),
+  };
 }
 
 /** 模型变化时清理上一模型的显式设置，保留独立的权限和模式。 */
@@ -83,9 +91,7 @@ export function resetAcpModelOverrides(
   configId: string,
   value: string | boolean,
 ): AcpConfigValues {
-  const model = options.find(
-    (option) => option.type === "select" && (option.category === "model" || option.id === "model"),
-  );
+  const model = options.find(isAcpModelOption);
   if (model?.id !== configId || (values[configId] ?? model.currentValue) === value) return values;
   const scoped = new Set([
     ...options.filter(isAcpModelScopedOption).map(({ id }) => id),
@@ -96,17 +102,15 @@ export function resetAcpModelOverrides(
   return Object.fromEntries(Object.entries(values).filter(([id]) => !scoped.has(id)));
 }
 
-/** 实时会话补齐当前模型的选项，同时保留启动快照中的默认模式和选项值。 */
+/** 用实时会话或模型预览补齐选项，保留启动快照中的默认模式和选项值。 */
 export function rememberAcpModelOptions(
   cache: QueryClient,
   engine: AgentEngine,
   options: AcpConfigOption[],
 ): void {
   const current = readCachedAcpPreview(cache, engine);
-  const model = options.find(
-    (option) => option.type === "select" && (option.category === "model" || option.id === "model"),
-  );
-  if (model?.type !== "select" || !model.currentValue) return;
+  const model = options.find(isAcpModelOption);
+  if (!model?.currentValue) return;
   const previous = current?.modelOptions ?? [];
   const configOptions = options.filter(isAcpModelScopedOption);
   const old = previous.find((entry) => entry.modelId === model.currentValue);
@@ -208,7 +212,7 @@ export function warmAcpPreviews(
   return current.tail ?? Promise.resolve();
 }
 
-/** 保存设置或重新登录后只刷新受影响的 Agent，草稿切换本身不会访问宿主。 */
+/** 保存设置或重新登录后只刷新受影响的 Agent。 */
 export function invalidateAcpPreviews(cache: QueryClient, engine: AgentEngine): Promise<void> {
   const queue = queues.get(cache);
   if (queue?.attempts.delete(engine)) void warmAcpPreviews(cache, [engine], queue.load);

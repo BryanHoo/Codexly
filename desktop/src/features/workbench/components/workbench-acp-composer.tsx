@@ -40,7 +40,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
   });
   const locked =
     props.runtime?.writeAccess !== undefined && props.runtime.writeAccess !== "writable";
-  const options = useAcpSessionConfigOptions(engine, session);
+  const { options, missingModel } = useAcpSessionConfigOptions(engine, session);
   const configuration = {
     engine,
     client: props.client,
@@ -70,6 +70,8 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     trailingControls: (
       <AcpComposerReasoning
         {...controlConfiguration}
+        projectId={props.projectId}
+        missingModel={continuation.target ? continuation.preview.missingModel : missingModel}
         label={t("composer.settingsTitle")}
         onChange={(id, value) => {
           void changeConfig(id, value);

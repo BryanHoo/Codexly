@@ -1,6 +1,8 @@
 import { displayError } from "@codexly/frontend-core/action-feedback";
 import { agentEngineName, isAgentEngine } from "@codexly/protocol";
-import type { AcpProfileClient } from "./acp-fast-mode-gate.js";
+import type { AcpDraftClient } from "./use-acp-draft.js";
+import { AcpModelOptionsLoader } from "./acp-model-options-loader.js";
+import type { AcpModelChange } from "./acp-preview-cache.js";
 import { useContext, useEffect, useEffectEvent, useState } from "react";
 import * as Popover from "radix-ui/popover";
 import * as Tabs from "radix-ui/tabs";
@@ -449,7 +451,7 @@ type AcpComposerControlsProps = Readonly<{
   error: Error | null;
   label: string;
   engine?: AgentEngine | undefined;
-  client?: AcpProfileClient | undefined;
+  client?: Partial<AcpDraftClient> | undefined;
   language?: string;
   onChange: (id: string, value: string | boolean) => void;
   retry?: { label: string; run: () => void };
@@ -463,6 +465,22 @@ export function AcpComposerLeading(props: AcpComposerControlsProps) {
     />
   );
 }
-export function AcpComposerReasoning(props: AcpComposerControlsProps) {
+export function AcpComposerReasoning(
+  props: AcpComposerControlsProps & {
+    projectId?: string;
+    missingModel?: AcpModelChange | undefined;
+  },
+) {
+  const { client, engine, projectId, missingModel } = props;
+  if (missingModel && engine && projectId && client?.previewAcpConfig)
+    return (
+      <AcpModelOptionsLoader
+        engine={engine}
+        projectId={projectId}
+        change={missingModel}
+        preview={client.previewAcpConfig.bind(client)}
+        english={props.language === "en"}
+      />
+    );
   return <AcpComposerConfiguration {...props} options={props.options.filter(isThinking)} />;
 }

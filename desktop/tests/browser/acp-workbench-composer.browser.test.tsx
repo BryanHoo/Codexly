@@ -111,6 +111,18 @@ async function renderComposer(
     setAcpSessionConfig: config,
     ...(continuation ? {
       previewAcpConfig: vi.fn(async (_project, _engine, request) => {
+        if (_engine === "codex") {
+          return {
+            values: { "native-model": "two", reasoning_effort: "low" },
+            configOptions: [
+              { ...initial.configOptions[0], currentValue: "two" },
+              {
+                ...initial.configOptions[2], currentValue: "low",
+                options: [{ value: "low", name: "Low" }, { value: "medium", name: "Medium" }],
+              },
+            ],
+          };
+        }
         const values = request.change ? { [request.change.configId]: request.change.value } : (request.values ?? {});
         return { values, configOptions: [{
           id: "target-model", name: "目标模型", type: "select", category: "model",
@@ -339,6 +351,28 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   query.clear();
 });
 
+
+it("已有任务切换模型后可重试读取思考选项，发送时一并提交所选档位", async () => {
+  const { screen, query, ref, props, config, submit } = await renderComposer(false, true);
+  vi.mocked(props.client.previewAcpConfig!).mockRejectedValueOnce(new Error("offline"));
+  await screen.getByRole("button", { name: "模型一", exact: true }).click();
+  await screen.getByRole("option", { name: /模型二/ }).click();
+  await screen.getByRole("button", { name: "重试加载选项" }).click();
+  const reasoning = screen.getByRole("button", { name: "推理强度" });
+  await expect.element(reasoning).toHaveTextContent("低");
+  await reasoning.click();
+  await screen.getByRole("menuitemradio", { name: "中", exact: true }).click();
+  await expect.element(reasoning).toHaveTextContent("中");
+  expect(config).not.toHaveBeenCalled();
+  await expect(ref.current?.submitCurrent()).resolves.toBe(true);
+  expect(submit).toHaveBeenCalledExactlyOnceWith(
+    "project-1",
+    expect.objectContaining({ configOverrides: { "native-model": "two", reasoning_effort: "medium" } }),
+    expect.anything(),
+  );
+  await screen.unmount();
+  query.clear();
+});
 
 it("跨 Agent 发送需确认，取消保留草稿，确认打开新任务", async () => {
   const { screen, query, ref, props, config, submit } = await renderComposer(false, true);

@@ -66,6 +66,57 @@ const client = {
     },
   ),
 };
+it("首次切换模型后可选择新模型的思考强度，切回时复用配置并清除旧选择", async () => {
+  const cache = new QueryClient();
+  await warmAcpPreviews(cache, ["codex"], async () => ({ values: { model: "sol" }, configOptions: options }));
+  const previewAcpConfig = vi.fn(async () => ({
+    values: { model: "luna", thinking: "low" },
+    configOptions: [
+      { ...options[0]!, currentValue: "luna" },
+      { ...options[1]!, currentValue: "low", options: [
+        { value: "low", name: "Low" },
+        { value: "medium", name: "Medium" },
+      ] },
+    ],
+  }));
+  function Composer() {
+    const draft = useAcpDraftComposer({
+      client: { previewAcpConfig },
+      projectId: "model-switch",
+      workspace: "/work",
+      initialEngine: "codex",
+      configurationLabel: "配置",
+      engineLabel: "Agent",
+      retryLabel: "重试",
+    });
+    return <>{draft.controls}{draft.trailingControls}<output>{JSON.stringify(draft.preview.values)}</output></>;
+  }
+  await using screen = await render(
+    <QueryClientProvider client={cache}><Composer /></QueryClientProvider>,
+  );
+  const select = async (name: string, target: RegExp) => {
+    await screen.getByRole("button", { name, exact: true }).click();
+    await screen.getByRole("option", { name: target }).click();
+  };
+  const thinking = screen.getByRole("button", { name: "思考强度", exact: true });
+  await expect.element(thinking).toHaveTextContent("关闭");
+  await select("6.1 Sol", /5.6 Luna/);
+  await expect.element(thinking).toHaveTextContent("低");
+  await thinking.click();
+  await screen.getByRole("menuitemradio", { name: "中", exact: true }).click();
+  await expect.element(screen.getByRole("status")).toHaveTextContent('{"model":"luna","thinking":"medium"}');
+  await select("5.6 Luna", /6.1 Sol/);
+  await expect.element(thinking).toHaveTextContent("关闭");
+  await select("6.1 Sol", /5.6 Luna/);
+  await expect.element(thinking).toHaveTextContent("低");
+  await expect.element(screen.getByRole("status")).toHaveTextContent('{"model":"luna"}');
+  expect(previewAcpConfig).toHaveBeenCalledExactlyOnceWith(
+    "model-switch", "codex", { values: {}, change: { configId: "model", value: "luna" } }, expect.anything(),
+  );
+  await screen.unmount();
+  cache.clear();
+});
+
 it("CodeFree O 模型未返回时仍可选择其他 Agent 的模型", async () => {
   const resolve = vi.fn();
   await using screen = await render(

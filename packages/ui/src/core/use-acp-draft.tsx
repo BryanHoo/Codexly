@@ -113,17 +113,15 @@ export function useAcpDraft({
   const reload = useCallback(() => scope.binding?.reload() ?? Promise.resolve(false), [scope]);
   const current = state?.scope === scope ? state.view : pendingView;
   const values = current.preview?.values;
-  const preview = useMemo(
-    () => ({
+  const preview = useMemo(() => {
+    const scoped = modelScopedAcpOptions(cached?.configOptions ?? [], cached, values ?? {});
+    return {
       ...cached,
       values: values ?? {},
-      configOptions: overlayAcpConfig(
-        modelScopedAcpOptions(cached?.configOptions ?? [], cached, values ?? {}),
-        values ?? {},
-      ),
-    }),
-    [cached, values],
-  );
+      configOptions: overlayAcpConfig(scoped.options, values ?? {}),
+      missingModel: scoped.missingModel,
+    };
+  }, [cached, values]);
   return {
     ...current,
     catalog,

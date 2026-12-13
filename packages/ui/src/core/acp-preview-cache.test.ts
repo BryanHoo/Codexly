@@ -53,19 +53,21 @@ it("宿主快照立即展示，后台刷新保留预计等待期间从真实会�
     await vi.waitFor(() => {
       expect(readCachedAcpPreview(cache, "codex")).toEqual(snapshot);
     });
-    expect(modelScopedAcpOptions(snapshot.configOptions, snapshot, { model: "two" })).toEqual([
-      model,
-      mode,
-    ]);
+    expect(modelScopedAcpOptions(snapshot.configOptions, snapshot, { model: "two" })).toEqual({
+      options: [model, mode],
+      missingModel: { configId: "model", value: "two" },
+    });
+    const unsupported = { ...snapshot, modelOptions: [{ modelId: "two", configOptions: [] }] };
+    expect(modelScopedAcpOptions(snapshot.configOptions, unsupported, { model: "two" })).toEqual({
+      options: [model, mode],
+    });
     rememberAcpModelOptions(cache, "codex", [{ ...model, currentValue: "two" }, two]);
     refreshed.resolve(snapshot);
     await warm;
     const current = readCachedAcpPreview(cache, "codex");
-    expect(modelScopedAcpOptions(snapshot.configOptions, current, { model: "two" })).toEqual([
-      model,
-      mode,
-      two,
-    ]);
+    expect(modelScopedAcpOptions(snapshot.configOptions, current, { model: "two" })).toEqual({
+      options: [model, mode, two],
+    });
     expect(
       resetAcpModelOverrides(
         snapshot.configOptions,

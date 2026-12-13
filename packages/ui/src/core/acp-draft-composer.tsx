@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { AcpProfileClient } from "./acp-fast-mode-gate.js";
-import { useAcpDraft } from "./use-acp-draft.js";
+import { useAcpDraft, type AcpDraftClient } from "./use-acp-draft.js";
 import { browserSetupStorage, useSelectedEngines } from "./engine-selection.js";
 import {
   defaultAcpDraftEngine,
@@ -18,7 +17,7 @@ const defaultEngines: readonly AgentEngine[] = ["codex", "claude"];
 /** 两端共用引擎选择与原始草稿配置，从应用启动缓存展示选项。 */
 export function useAcpDraftComposer(
   input: Readonly<{
-    client?: AcpProfileClient;
+    client?: Partial<AcpDraftClient>;
     projectId: string;
     workspace: string;
     draftId?: string;
@@ -107,6 +106,8 @@ export function useAcpDraftComposer(
     trailingControls: (
       <AcpComposerReasoning
         {...common}
+        projectId={input.projectId}
+        missingModel={draft.preview.missingModel}
         label={input.configurationLabel}
         onChange={(id, value) => {
           void draft.setConfig(id, value);
