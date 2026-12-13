@@ -11,12 +11,13 @@ fn has_prompt_input(method: &str, params: &Value) -> bool {
 }
 
 fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
+    let valid_id = |key: &str| {
+        params[key]
+            .as_str()
+            .is_some_and(|id| !id.trim().is_empty() && id.len() <= 128)
+    };
     if method == "prompt.stop" {
-        if params.as_object().is_some_and(|value| value.len() == 1)
-            && params["idempotencyKey"]
-                .as_str()
-                .is_some_and(|key| !key.trim().is_empty() && key.len() <= 128)
-        {
+        if params.as_object().is_some_and(|value| value.len() == 1) && valid_id("idempotencyKey") {
             return Ok(());
         }
         return Err(AppError::Acp("Invalid ACP submission identity".into()));
@@ -92,9 +93,7 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
     }
     // 订阅只消费应用生成的稳定身份，不允许前端夹带执行目录或宿主作用域。
     if matches!(method, "task.retain" | "task.release")
-        && (!params["leaseId"]
-            .as_str()
-            .is_some_and(|id| !id.trim().is_empty() && id.len() <= 128)
+        && (!valid_id("leaseId")
             || !params.as_object().is_some_and(|values| {
                 values
                     .keys()
@@ -104,9 +103,7 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
         return Err(AppError::Acp("Invalid ACP subscription identity".into()));
     }
     if method == "prompt.start"
-        && (!params["idempotencyKey"]
-            .as_str()
-            .is_some_and(|key| !key.trim().is_empty() && key.len() <= 128)
+        && (!valid_id("idempotencyKey")
             || !params.as_object().is_some_and(|values| {
                 values.keys().all(|key| {
                     matches!(
@@ -134,12 +131,7 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
     {
         return Err(AppError::Acp("Invalid ACP continuation source".into()));
     }
-    if method == "prompt.start"
-        && params.get("recoveryKey").is_some_and(|key| {
-            !key.as_str()
-                .is_some_and(|key| !key.trim().is_empty() && key.len() <= 128)
-        })
-    {
+    if method == "prompt.start" && params.get("recoveryKey").is_some() && !valid_id("recoveryKey") {
         return Err(AppError::Acp("Invalid ACP recovery identity".into()));
     }
     if method == "prompt.start"
@@ -162,11 +154,6 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
         return Err(AppError::Acp("Invalid ACP initial config".into()));
     }
     if method == "turn.steer" {
-        let valid_id = |key: &str| {
-            params[key]
-                .as_str()
-                .is_some_and(|id| !id.trim().is_empty() && id.len() <= 128)
-        };
         let input_key = match params.get("queuedSubmissionId") {
             Some(_) => "queuedSubmissionId",
             None => "input",

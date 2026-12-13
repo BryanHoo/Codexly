@@ -11,7 +11,7 @@ import {
 } from "@/protocol/index.js";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -39,7 +39,7 @@ import {
   writeExpandedProjectIds,
 } from "../project-sidebar-preferences.js";
 
-import { ProjectSidebarDialogs } from "./project-sidebar-dialogs.js";
+import { ArchivedTasksDialog, GlobalSearchDialog, KeyboardShortcutsDialog, ProjectSidebarDialogs } from "./project-sidebar-lazy-dialogs.js";
 import type { ArchivedTaskScope } from "./archived-tasks-dialog.js";
 import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
 import { SidebarTaskBoardLink } from "./sidebar-task-board-link.js";
@@ -54,15 +54,6 @@ export { ProductBrand } from "./project-sidebar-header.js";
 export * from "./project-sidebar-actions.js";
 export * from "./project-sidebar-state.js";
 export * from "./project-sidebar-task-row.js";
-
-// 弹窗按需加载，快捷键监听仍随侧栏挂载。
-const ArchivedTasksDialog = lazy(() => import("./archived-tasks-dialog.js").then(module => ({ default: module.ArchivedTasksDialog })));
-const KeyboardShortcutsDialog = lazy(() =>
-  import("./keyboard-shortcuts-dialog.js").then((module) => ({ default: module.KeyboardShortcutsDialog })),
-);
-const GlobalSearchDialog = lazy(() =>
-  import("../../search/global-search-dialog.js").then((module) => ({ default: module.GlobalSearchDialog })),
-);
 
 const primaryActionClassName =
   "flex h-8 w-full items-center gap-2.5 rounded-control px-2.5 text-body-small font-medium text-foreground transition-colors hover:bg-control-hover group";
@@ -441,32 +432,36 @@ export function ProjectSidebar({
         />
       )}
 
-      <ProjectSidebarDialogs
-        client={client}
-        isProjectActionPending={isProjectActionPending}
-        isProjectAddPending={isProjectAddPending}
-        isProjectPickerOpen={isProjectPickerOpen}
-        projectPickerMode={projectPickerMode}
-        onAddProject={addSelectedProject}
-        onCloseProjectDialog={closeProjectDialog}
-        onCloseProjectPicker={() => { if (!isProjectAddPending) setIsProjectPickerOpen(false); }}
-        onCloseTaskRename={() => {
-          setRenamingTask(null);
-        }}
-        onRemoveProject={(project) => {
-          void confirmProjectRemoval(project);
-        }}
-        onRenameProject={(project, name) => {
-          void submitProjectRename(project, name);
-        }}
-        onRenameTask={(task, title) => {
-          void renameTask(task, title);
-        }}
-        removingProject={removingProject}
-        renamingProject={renamingProject}
-        renamingTask={renamingTask}
-        taskRenamePending={renameMutation.isPending}
-      />
+      {isProjectPickerOpen || removingProject || renamingProject || renamingTask ? (
+        <Suspense fallback={null}>
+          <ProjectSidebarDialogs
+            client={client}
+            isProjectActionPending={isProjectActionPending}
+            isProjectAddPending={isProjectAddPending}
+            isProjectPickerOpen={isProjectPickerOpen}
+            projectPickerMode={projectPickerMode}
+            onAddProject={addSelectedProject}
+            onCloseProjectDialog={closeProjectDialog}
+            onCloseProjectPicker={() => { if (!isProjectAddPending) setIsProjectPickerOpen(false); }}
+            onCloseTaskRename={() => {
+              setRenamingTask(null);
+            }}
+            onRemoveProject={(project) => {
+              void confirmProjectRemoval(project);
+            }}
+            onRenameProject={(project, name) => {
+              void submitProjectRename(project, name);
+            }}
+            onRenameTask={(task, title) => {
+              void renameTask(task, title);
+            }}
+            removingProject={removingProject}
+            renamingProject={renamingProject}
+            renamingTask={renamingTask}
+            taskRenamePending={renameMutation.isPending}
+          />
+        </Suspense>
+      ) : null}
 
       <div className="px-2">
         <SidebarSettingsButton

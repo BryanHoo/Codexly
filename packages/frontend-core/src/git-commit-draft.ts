@@ -1,3 +1,5 @@
+import type { ProjectGitStatus } from "./git-workspace-contract.js";
+
 export type CommitFileEntry = Readonly<{ path: string; staged: boolean; unstaged: boolean }>;
 export type CommitDraft = Readonly<{
   snapshot: string;
@@ -100,4 +102,19 @@ export function parseCommitDraft(value: string | null): CommitDraft | null {
   } catch {
     return null;
   }
+}
+
+export function collectCommitFileEntries(
+  status: Pick<ProjectGitStatus, "staged" | "unstaged">,
+): readonly CommitFileEntry[] {
+  const entries = new Map<string, CommitFileEntry>();
+  for (const change of status.staged)
+    entries.set(change.path, { path: change.path, staged: true, unstaged: false });
+  for (const change of status.unstaged)
+    entries.set(change.path, {
+      path: change.path,
+      staged: entries.has(change.path),
+      unstaged: true,
+    });
+  return [...entries.values()].sort((a, b) => a.path.localeCompare(b.path, "en"));
 }

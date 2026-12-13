@@ -18,7 +18,7 @@ import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
 import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
 import { fileDocumentId } from "./workbench-inspector-documents.js";
 import { WorkbenchPetLayer } from "../../pets/components/workbench-pet-layer.js";
-import { TaskBoardContainer } from "./task-board-container.js";
+import { TaskBoardView } from "./task-board-view.js";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { ScheduledTasksView } from "./scheduled-tasks-view.js";
 
@@ -235,7 +235,7 @@ export function WorkbenchShellLayout({
               {scheduled ? (
                 <ScheduledTasksView context={context} projectId={projectId} temporary={temporary} />
               ) : board ? (
-                <TaskBoardContainer projectId={projectId} />
+                <TaskBoardView projectId={projectId} />
               ) : loadFailure !== undefined ? (
                 <WorkbenchLoadError failure={loadFailure} onRetry={() => void retry()} />
               ) : taskId === undefined ? (

@@ -1,5 +1,5 @@
 import { actionResults, displayError, mutationResult, type ActionResult } from "@codexly/frontend-core/action-feedback";
-import { ACP_PROJECT_CAPACITY } from "@codexly/protocol";
+import { ACP_PROJECT_CAPACITY, MAX_AGENT_FILE_BYTES, MAX_AGENT_IMAGE_BYTES } from "@codexly/protocol";
 import { isForkHistoryDeletionError } from "@codexly/frontend-core/task-deletion-error";
 import { MutationCache } from "@tanstack/react-query";
 import { notifyAcpProjectCapacity, toast } from "@codexly/ui/core/notifications";
@@ -44,7 +44,11 @@ export function actionErrorMessage(error: unknown): string {
       case "FILE_OPEN_APPLICATION_FAILED":
         return i18n.t("errors.fileOpenApplicationFailed", { ns: "common" });
       case "ATTACHMENT_TOO_LARGE":
-        return i18n.t("errors.attachmentTooLarge", { ns: "common" });
+        return i18n.t("errors.attachmentTooLarge", {
+          ns: "common",
+          fileMiB: MAX_AGENT_FILE_BYTES / 1024 ** 2,
+          imageMiB: MAX_AGENT_IMAGE_BYTES / 1024 ** 2,
+        });
       case "GIT_NOT_FOUND":
         return i18n.t("errors.gitNotFound", { ns: "common" });
       case "GIT_LOCAL_CHANGES_OVERWRITTEN":

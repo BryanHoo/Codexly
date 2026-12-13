@@ -34,7 +34,6 @@ import {
   resolveInitialExpandedProjectIds,
   writeExpandedProjectIds,
 } from "../project-sidebar-preferences.js";
-import { ProjectSidebarDialogs } from "./project-sidebar-dialogs.js";
 import type { ArchivedTaskScope } from "./archived-tasks-dialog.js";
 import { ProjectSidebarTaskList } from "./project-sidebar-task-list.js";
 import { TaskDeleteDialog } from "./task-delete-dialog.js";
@@ -49,6 +48,11 @@ export * from "./project-sidebar-actions.js";
 export * from "./project-sidebar-state.js";
 export * from "./project-sidebar-task-row.js";
 // 归档管理仅在打开时读取代码，普通任务导航保持轻量。
+const ProjectSidebarDialogs = lazy(() =>
+  import("./project-sidebar-dialogs.js").then((module) => ({
+    default: module.ProjectSidebarDialogs,
+  })),
+);
 const ArchivedTasksDialog = lazy(() =>
   import("./archived-tasks-dialog.js").then((module) => ({ default: module.ArchivedTasksDialog })),
 );
@@ -431,34 +435,38 @@ export function ProjectSidebar({
         />
       )}
 
-      <ProjectSidebarDialogs
-        client={client}
-        isProjectActionPending={isProjectActionPending}
-        isProjectAddPending={isProjectAddPending}
-        isProjectPickerOpen={isProjectPickerOpen}
-        projectPickerMode={projectPickerMode}
-        onAddProject={addSelectedProject}
-        onCloseProjectDialog={closeProjectDialog}
-        onCloseProjectPicker={() => {
-          if (!isProjectAddPending) setIsProjectPickerOpen(false);
-        }}
-        onCloseTaskRename={() => {
-          setRenamingTask(null);
-        }}
-        onRemoveProject={(project) => {
-          void confirmProjectRemoval(project);
-        }}
-        onRenameProject={(project, name) => {
-          void submitProjectRename(project, name);
-        }}
-        onRenameTask={(task, title) => {
-          void renameTask(task, title);
-        }}
-        removingProject={removingProject}
-        renamingProject={renamingProject}
-        renamingTask={renamingTask}
-        taskRenamePending={renameMutation.isPending}
-      />
+      {isProjectPickerOpen || removingProject || renamingProject || renamingTask ? (
+        <Suspense fallback={null}>
+          <ProjectSidebarDialogs
+            client={client}
+            isProjectActionPending={isProjectActionPending}
+            isProjectAddPending={isProjectAddPending}
+            isProjectPickerOpen={isProjectPickerOpen}
+            projectPickerMode={projectPickerMode}
+            onAddProject={addSelectedProject}
+            onCloseProjectDialog={closeProjectDialog}
+            onCloseProjectPicker={() => {
+              if (!isProjectAddPending) setIsProjectPickerOpen(false);
+            }}
+            onCloseTaskRename={() => {
+              setRenamingTask(null);
+            }}
+            onRemoveProject={(project) => {
+              void confirmProjectRemoval(project);
+            }}
+            onRenameProject={(project, name) => {
+              void submitProjectRename(project, name);
+            }}
+            onRenameTask={(task, title) => {
+              void renameTask(task, title);
+            }}
+            removingProject={removingProject}
+            renamingProject={renamingProject}
+            renamingTask={renamingTask}
+            taskRenamePending={renameMutation.isPending}
+          />
+        </Suspense>
+      ) : null}
 
       <div className="px-2">
         <SidebarSettingsButton

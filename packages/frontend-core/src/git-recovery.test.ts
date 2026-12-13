@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { classifyGitFailure } from "./git-recovery.js";
+import { classifyGitFailure, gitDiagnostic } from "./git-recovery.js";
+
 describe("Git failure recovery", () => {
+  it("preserves the snapshot conflict diagnostic before localizing recovery advice", () => {
+    const message = "Git changes changed before the request completed";
+    const error = Object.assign(new Error(message), { code: "GIT_STATUS_CHANGED" });
+    const diagnostic = gitDiagnostic(error, "zh-CN");
+    expect(diagnostic).toBe(message);
+    expect(classifyGitFailure(diagnostic)).toBe("state_changed");
+  });
+
   it.each([
     ["Git status changed before the push", "state_changed"],
     ["Git HEAD or branch changed; check the remote status and retry", "state_changed"],

@@ -84,7 +84,9 @@ for (const width of [390, 1280]) {
 
     // 只有已连接的 Agent 可以启用，目录更新失败时保持关闭。
     await enable.click();
-    await expect(page.getByRole("heading", { name: "更新失败", exact: true })).toBeVisible();
+    await expect(page.locator('[data-toast][data-type="error"]')).toHaveText(
+      "未能更改智能体状态。请检查安装和登录状态后重试。",
+    );
     await expect(enable).not.toBeChecked();
     expect(inspections).toBe(1);
     await enable.click();

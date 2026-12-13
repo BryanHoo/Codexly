@@ -85,7 +85,7 @@ test("preserves the prompt draft when submission fails", async ({ page }) => {
   await page.getByRole("button", { exact: true, name: "提交" }).click();
 
   await expect(page.locator('[data-toast][data-type="error"]')).toHaveText(
-    "Agent provider request failed",
+    "智能体未能完成请求。请检查智能体是否已启用、登录，并确认所选模型可用。",
   );
   await expect(prompt).toHaveAttribute("data-serialized-value", "失败后保留这段草稿");
   await expect(page.getByText("preserved.png", { exact: true })).toBeVisible();

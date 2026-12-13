@@ -1,15 +1,18 @@
-import { displayError } from "@codexly/frontend-core/action-feedback";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { List, ListTree, LoaderCircle, Ellipsis, Search, Undo2, X } from "lucide-react";
 import "./inspector-git.css";
 import { useSelectedEngines } from "./engine-selection.js";
 import {
   applyGeneratedCommitMessage,
-  type CommitFileEntry,
+  collectCommitFileEntries,
 } from "@codexly/frontend-core/git-commit-draft";
 import { createGitActionLabels } from "@codexly/frontend-core/project-git-actions";
 import { GitRemoteStatus } from "./git-remote-status.js";
-import { classifyGitFailure, type GitFailureKind } from "@codexly/frontend-core/git-recovery";
+import {
+  classifyGitFailure,
+  gitDiagnostic,
+  type GitFailureKind,
+} from "@codexly/frontend-core/git-recovery";
 import { useGitOperationReceipt } from "./use-git-operation-receipt.js";
 import type {
   DiscardProjectChangesRequest,
@@ -38,20 +41,9 @@ import {
 import { useGitCommitDraft } from "./use-git-commit-draft.js";
 // 丢弃弹窗只在用户打开时加载，避免增加工作台及编辑器常驻包体。
 const GitDiscardDialog = lazy(() => import("./git-discard-dialog.js"));
-export function collectCommitFileEntries(
-  status: Pick<ProjectGitStatus, "staged" | "unstaged">,
-): readonly CommitFileEntry[] {
-  const entries = new Map<string, CommitFileEntry>();
-  for (const change of status.staged)
-    entries.set(change.path, { path: change.path, staged: true, unstaged: false });
-  for (const change of status.unstaged)
-    entries.set(change.path, {
-      path: change.path,
-      staged: entries.has(change.path),
-      unstaged: true,
-    });
-  return [...entries.values()].sort((a, b) => a.path.localeCompare(b.path, "en"));
-}
+
+export { collectCommitFileEntries };
+
 export type GitCommitWorkspaceProps = Readonly<{
   gitStatus: ProjectGitStatus;
   draftScope?: string;
@@ -194,7 +186,7 @@ export function GitCommitWorkspace({
       return true;
     } catch (cause) {
       setOperationError({
-        message: displayError(cause, language),
+        message: gitDiagnostic(cause, language),
         operation: action,
       });
       return false;
@@ -223,7 +215,7 @@ export function GitCommitWorkspace({
     } catch (cause) {
       if (!controller.signal.aborted)
         setOperationError({
-          message: displayError(cause, language),
+          message: gitDiagnostic(cause, language),
           operation: "generate",
         });
     } finally {
@@ -266,7 +258,7 @@ export function GitCommitWorkspace({
         hasWorkingChanges={hasChanges}
         activeAction={isPushing ? (activeRemoteAction ?? "push") : null}
         actionError={
-          operationError?.message ?? (pushError || !error ? null : displayError(error, language))
+          operationError?.message ?? (pushError || !error ? null : gitDiagnostic(error, language))
         }
         failureOperation={operationError?.operation ?? (!pushError && error ? "status" : undefined)}
         inspecting={isInspectingRemote}

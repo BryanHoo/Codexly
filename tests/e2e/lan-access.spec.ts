@@ -26,7 +26,7 @@ test("pairs real browsers, persists the cookie, and invalidates it on logout @cr
   await codeInput.fill("wrong-pairing-code");
   await page.getByRole("button", { name: "配对" }).click();
   await expect(page.locator('[data-toast][data-type="error"]')).toHaveText(
-    "Pairing request failed",
+    "访问密码不正确或已失效。请使用 Codexly 启动时显示的当前密码。",
   );
   await expect(page.getByRole("button", { name: "切换项目 Codexly" })).toHaveCount(0);
 

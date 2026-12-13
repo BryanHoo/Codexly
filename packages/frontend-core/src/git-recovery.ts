@@ -1,3 +1,11 @@
+import { displayError } from "./action-feedback.js";
+
+// Git 面板用原始错误分类并展示诊断详情，标题和恢复建议由 GitRemoteStatus 本地化。
+export function gitDiagnostic(cause: unknown, language: string): string {
+  const message = cause instanceof Error ? cause.message : typeof cause === "string" ? cause : "";
+  return message.trim() || displayError(cause, language);
+}
+
 export type GitFailureKind =
   | "state_changed"
   | "working_changes"

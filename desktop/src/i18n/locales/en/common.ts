@@ -30,7 +30,7 @@ export const common = {
   errors: {
     taskDeletionBlockedByForks:
       "This task can’t be deleted because forked tasks still use its history. You can archive it, or delete the related forked tasks first and try again.",
-    attachmentTooLarge: "The attachment is too large. Files support up to 50 MiB and images up to 512 MiB.",
+    attachmentTooLarge: "The attachment is too large. Files support up to {{fileMiB}} MiB and images up to {{imageMiB}} MiB.",
     gitPathEncodingUnsupported: "Rename non-UTF-8 Git filenames and retry.",
     gitRepositoryUnavailable: "Git repository unavailable. Reselect its root.",
     gitCommandFailed: "Git failed. Check repository status and retry. See diagnostic logs.",

@@ -44,11 +44,15 @@ describe("actionErrorMessage", () => {
     expect(actionErrorMessage(error)).toBe(i18n.t("errors.gitNotFound", { ns: "common" }));
   });
 
-  it("localizes attachment size errors", () => {
+  it("localizes attachment size errors with the file and image limits", async () => {
     const error = new NativeCommandError("ATTACHMENT_TOO_LARGE", "backend fallback");
 
     expect(actionErrorMessage(error)).toBe(
-      i18n.t("errors.attachmentTooLarge", { ns: "common" }),
+      "附件超过大小限制：普通文件最多 512 MiB，图片最多 50 MiB。",
+    );
+    await i18n.changeLanguage("en");
+    expect(actionErrorMessage(error)).toBe(
+      "The attachment is too large. Files support up to 512 MiB and images up to 50 MiB.",
     );
   });
 
