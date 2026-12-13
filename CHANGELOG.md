@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.66.0] - 2026-12-13
+## [0.66.1] - 2026-12-13
 
 ### 新增
 
@@ -13,6 +13,12 @@
 ### 修复
 
 - 停用智能体会断开现有连接，并阻止聊天和后台任务重新连接。可在「设置 → ACP」打开开关重新启用，必要时按提示完成认证。
+
+## [0.66.0] - 2026-12-13
+
+### 发布说明
+
+- 此版本因 Windows 浏览器测试和 ACP 目录安装测试未通过而中止发布，相关更新已合并至 `0.66.1`。
 
 ## [0.65.2] - 2026-12-13
 
@@ -1421,7 +1427,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.66.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.66.1...HEAD
+[0.66.1]: https://github.com/BryanHoo/Codexly/compare/v0.65.2...v0.66.1
 [0.66.0]: https://github.com/BryanHoo/Codexly/compare/v0.65.2...v0.66.0
 [0.65.2]: https://github.com/BryanHoo/Codexly/compare/v0.64.0...v0.65.2
 [0.65.1]: https://github.com/BryanHoo/Codexly/compare/v0.65.0...v0.65.1

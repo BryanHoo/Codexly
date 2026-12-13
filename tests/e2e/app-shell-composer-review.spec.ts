@@ -205,16 +205,6 @@ test("loads long source files while scrolling", async ({ context, page }) => {
 test("routes assistant links, images, and system files by Markdown file rules", async ({
   page,
 }) => {
-  const systemOpenRequest = page.waitForRequest((request) => {
-    if (new URL(request.url()).pathname !== "/v1/projects/codexly/open") {
-      return false;
-    }
-    const body = parseRequestRecord(request.postData());
-    return (
-      body["appId"] === "system-default" &&
-      body["path"] === "/home/taoye/100%完成/AI 领航/后续工作交接.pptx"
-    );
-  });
   await page.goto("/p/codexly/t/task-1");
 
   // 来源按钮沿用 Markdown 原始标签；域名与完整地址留在来源预览中。
@@ -264,8 +254,22 @@ test("routes assistant links, images, and system files by Markdown file rules", 
   await closeFileButton.click();
 
   await page.getByRole("tab", { name: "聊天", exact: true }).click();
-  await page.getByRole("button", { exact: true, name: "后续工作交接.pptx" }).click();
-  await systemOpenRequest;
+  const systemFile = page.getByRole("button", { exact: true, name: "后续工作交接.pptx" });
+  // 先完成聊天滚动，再关闭滚动中可能重新打开的源文件预览。
+  await systemFile.scrollIntoViewIfNeeded();
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-slot="hover-card-content"]')).toHaveCount(0);
+  await Promise.all([
+    page.waitForRequest((request) => {
+      if (new URL(request.url()).pathname !== "/v1/projects/codexly/open") return false;
+      const body = parseRequestRecord(request.postData());
+      return (
+        body["appId"] === "system-default" &&
+        body["path"] === "/home/taoye/100%完成/AI 领航/后续工作交接.pptx"
+      );
+    }),
+    systemFile.click(),
+  ]);
   await expect(page.getByRole("dialog", { name: "后续工作交接.pptx" })).toHaveCount(0);
   await expect(
     page.locator("[data-document-workspace]").getByRole("tab", { name: "architecture-design.md" }),

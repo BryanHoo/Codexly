@@ -41,7 +41,8 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
       });
       expect(result.stdout.trim()).toBe(codefreeAgent.version);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      // Windows 可能在版本进程退出后短暂持有可执行文件。
+      await rm(root, { recursive: true, force: true, maxRetries: 8 });
     }
   }, 300_000);
   it.skipIf(process.platform !== "linux").each(["junie"])(
