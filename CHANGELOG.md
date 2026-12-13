@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-13
+
+### 新增
+
+- Web 和桌面端可发送更大的附件，单个文件上限为 512 MiB，单张图片上限为 50 MiB，ACP 图片超出传输预算时会发送预览和原图链接。
+- ACP 支持同步智能体提供的会话标题、汇总多份计划和回放子代理历史，并接入标准认证状态与账号额度。支持原生回退的智能体可通过接口撤回最近一个已完成的回合。
+
+### 改进
+
+- 改善两端任务侧栏的滚动与状态动画，降低启动加载开销，并优化长会话的历史读取与搜索。
+- ACP 启动或 Git 操作失败时显示具体原因及可用的处理建议。
+
+### 修复
+
+- 修复切换模型后思考强度选项消失、Web 窄屏快捷建议显示不全，以及桌面故障恢复页面和本地存储迁移异常的问题。
+- 修复超大回合保存阻塞以及删除任务后后台写回历史记录的问题。
+
 ## [0.64.0] - 2026-12-11
 
 ### 改进
@@ -1382,7 +1399,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.64.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.65.0...HEAD
+[0.65.0]: https://github.com/BryanHoo/Codexly/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/BryanHoo/Codexly/compare/v0.63.1...v0.64.0
 [0.63.1]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...v0.63.1
 [0.63.0]: https://github.com/BryanHoo/Codexly/compare/v0.62.1...v0.63.0

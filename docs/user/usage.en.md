@@ -30,6 +30,8 @@ Choose a model and the permission, reasoning, and session options published by t
 
 In a computer browser or desktop, drop files or images onto the center area of the intended task pane to attach them there. Other panes are unaffected, and nothing is sent automatically. Desktop accepts files from the system file manager; browsers use files from the current device. On mobile, use the attachment picker or supported paste actions. If import fails, check the reported file type or size before retrying.
 
+A message can include up to 1 GiB of regular files, with a limit of 512 MiB per file. Each message can also include up to 50 images, with a limit of 50 MiB per image and 256 MiB total. When images exceed the ACP inline transfer limit, Codexly sends compressed previews with links to the originals.
+
 Select **Add folder** from the attachment menu to reference a directory on the computer running Codexly. When accessing Web over the LAN, choose the folder under **Deployment host**. On desktop, you can also drag in a folder from the file manager. A folder attachment sends a directory reference. Agents that support additional working directories can add it to the session workspace.
 
 Select an attachment in the composer to preview images, UTF-8 text, or PDFs before sending. If your browser or system cannot preview a file, use the available open or download action. You can keep editing the draft while an ACP session reconnects. Send when the connection is ready and the Send button is available.
@@ -53,6 +55,8 @@ The task appears in the sidebar as soon as you send its first message. Select th
 Approvals, questionnaires, and authentication prompts appear above the composer. Switch between questions, select options or enter a custom answer, then submit the current form. Asynchronous questions may leave the task running; answering or closing one affects only that question. Questions from completed turns move into the expandable execution history.
 
 When Codex requests plan approval, review the plan in the **Plan approval** card above the composer and choose one of the approval actions. When Codex reports a session goal, open **Context** in the right inspector to see the goal and any available actions to pause, resume, or clear it.
+
+When an agent provides multiple plans in one session, **Context** in the right inspector shows their descriptions and step progress together.
 
 **Fork a task**: use the fork action on any completed, non-background assistant reply to branch a new task from that point (uses native ACP `session/fork` when supported, or falls back to continuation context).
 
