@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -240,7 +241,44 @@ try {
   // 发布校验必须真实启动 Worker，单纯检查文件清单无法发现相对路径错误。
   const { SqliteStateRepository } = await import("../dist/server/index.js");
   const repository = await SqliteStateRepository.open(join(stateRoot, "state.sqlite3"));
-  await repository.close();
+  // 已有 Codex 索引时，恢复旧会话才会动态加载 node:sqlite。必须走构建后的默认启动器，
+  // 直接注入 AcpProcess 会跳过会话路径检查，无法发现打包后所有历史任务都被锁定的回归。
+  const { AcpRuntime } = await import("../dist/providers/acp/index.js");
+  const home = join(stateRoot, "codex");
+  mkdirSync(home);
+  const index = new DatabaseSync(join(home, "state_5.sqlite"));
+  index.exec("CREATE TABLE threads(id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)");
+  index.close();
+  const runtime = new AcpRuntime(stateRoot, repository, undefined, undefined, undefined, {
+    CODEX_HOME: home,
+    CODEX_SQLITE_HOME: home,
+  });
+  runtime.catalog.command = async () => ({
+    command: process.execPath,
+    args: [fileURLToPath(new URL("../tests/fixtures/fake-acp-agent.mjs", import.meta.url))],
+  });
+  try {
+    await repository.catalog("task.put", {
+      id: "package-task",
+      projectId: null,
+      title: "ACP",
+      cwd: stateRoot,
+      provider: "codex",
+      sessionId: "fixture-existing",
+      updatedAt: Math.floor(Date.now() / 1000),
+      pinned: false,
+      archived: false,
+      status: "idle",
+    });
+    const snapshot = await runtime
+      .forTemporary(stateRoot)
+      .readTask("package-task", { checkWriteAccess: true });
+    if (snapshot.writeAccess !== "writable" || !snapshot.turns.length)
+      throw new Error("Built Codex session did not restore writable history");
+  } finally {
+    await runtime.close();
+    await repository.close();
+  }
 
   // 实际启动附件 Worker 并写入正文，覆盖打包后的相对 URL、共享模块及异步文件流程。
   const attachmentWorker = new Worker(

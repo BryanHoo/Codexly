@@ -13,6 +13,8 @@ export default defineConfig({
     "sqlite-state-worker": "packages/server/src/sqlite-state-worker.js",
   },
   bundle: true,
+  // 历史会话恢复按需加载 node:sqlite。去掉前缀会让 Node 尝试查找同名 npm 包。
+  removeNodeProtocol: false,
   // Node 与 Web 共用 dist；清除旧 Node 哈希文件，但保留刚构建的前端及预压缩资源。
   clean: ["!web/**"],
   define: {
