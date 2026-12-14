@@ -17,7 +17,7 @@ export class AcpProviderRouting {
     readonly engine: AgentEngine,
     readonly store: AcpSettingsStore,
     readonly readNative: () => Promise<NativeConnection | undefined> = () =>
-      readNativeConnection(engine),
+      readNativeConnection(engine, store.environment),
   ) {}
   async list(connection: AcpConnection): Promise<AcpProviderPage> {
     if (!connection.initialization.agentCapabilities?.providers)
@@ -62,10 +62,11 @@ export class AcpProviderRouting {
   }
   async configure(connection: AcpConnection, config: AcpProviderConfig): Promise<AcpProviderPage> {
     const saved = structuredClone(config);
-    // 密钥留空表示保留；先用应用私有配置，再复用原生凭据，绝不回传给浏览器。
+    // 只在同一地址复用已有密钥，修复故障供应商时不能把旧凭据发给新地址。
     if (saved.headers === undefined) {
       const previous = (await this.store.read(this.engine)).providers?.[saved.providerId];
-      saved.headers = previous?.headers ?? (await this.readNative())?.headers ?? {};
+      const source = previous ?? (await this.readNative());
+      saved.headers = source?.baseUrl === saved.baseUrl ? (source.headers ?? {}) : {};
     }
     await this.#set(connection, saved);
     await this.store.update(this.engine, (current) => ({

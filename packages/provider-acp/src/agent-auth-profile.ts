@@ -19,7 +19,7 @@ import type { AcpElicitations } from "./elicitation.js";
 
 // 自定义地址可能还缺少凭据。用有效连接配置或适配器公布的身份确认后再启用。
 export function readyForAutoEnable(profile?: AcpAgentProfile): boolean {
-  if (!profile?.connection) return hasAcpAgentConnection(profile);
+  if (!profile?.connection || profile.providerRestoreFailed) return hasAcpAgentConnection(profile);
   return (
     profile.connection.hasCredentials ||
     profile.authStatus?.kind === "api_key" ||
@@ -232,4 +232,38 @@ export async function probeAntigravityAuth(
     await closeConnection().catch(() => undefined);
     throw error;
   }
+}
+
+export async function authenticateWithElicitation(
+  engine: AgentEngine,
+  connection: AcpConnection,
+  methodId: string,
+  signal: AbortSignal | undefined,
+  credentials: AcpAuthCredentials | undefined,
+  attemptId: string | undefined,
+  elicitations: AcpElicitations | undefined,
+) {
+  const info = connection.initialization.agentInfo;
+  const agent = [info?.title, info?.name].find((label) => label?.trim()) ?? engine;
+  const authenticate = () =>
+    authenticateAcpConnection(engine, connection, methodId, credentials, signal);
+  if (connection.requestElicitation && elicitations && attemptId !== undefined) {
+    await connection.requestElicitation.run(
+      methods.agent.authenticate,
+      {
+        request: (input, lifetime) =>
+          elicitations.request(
+            engine,
+            attemptId,
+            agent,
+            input,
+            signal ? AbortSignal.any([signal, lifetime]) : lifetime,
+          ),
+        complete: (id) => {
+          elicitations.complete(id);
+        },
+      },
+      authenticate,
+    );
+  } else await authenticate();
 }

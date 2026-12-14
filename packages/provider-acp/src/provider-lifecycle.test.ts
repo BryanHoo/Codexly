@@ -292,6 +292,46 @@ it("打开 ACP 已有聊天时先返回历史，发送复用后台恢复的会�
   }
 });
 
+it("Codex 运行中退出后先交付旧缓存，重放补齐下一轮时仅通知一次刷新", async () => {
+  const f = await fixture("codex");
+  const task = await f.provider.startTask();
+  await f.provider.startConfiguredTurn(task.id, input);
+  await expect.poll(() => f.provider.hasPendingTurn(task.id)).toBe(false);
+  const provider = await f.restart();
+  await provider.store.catalog("task.patch", { id: task.id, status: "failed" });
+  const replay = f.loaded.getMockImplementation();
+  if (!replay) throw new Error("缺少历史回放");
+  f.loaded.mockImplementationOnce(async (context) => {
+    await replay(context);
+    for (const [sessionUpdate, text] of [
+      ["user_message_chunk", "下一条指令"],
+      ["agent_message_chunk", "关闭前的进度"],
+    ] as const) {
+      await context.client.notify(acp.methods.client.session.update, {
+        sessionId: context.params.sessionId,
+        update: { sessionUpdate, messageId: sessionUpdate, content: { type: "text", text } },
+      });
+    }
+    return {};
+  });
+  const writes: unknown[] = [];
+  provider.subscribeEvents((event) => {
+    if (event.type === "acp.write_access.updated") writes.push(event.payload);
+  });
+  const options = { checkWriteAccess: "background", summary: true } as const;
+  const first = await provider.readTask(task.id, options);
+  expect(first.turns).toHaveLength(1);
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toEqual({ access: "writable", historyChanged: true });
+  const refreshed = await provider.readTask(task.id, options);
+  expect(refreshed.turns).toHaveLength(2);
+  expect(refreshed.turns[1]?.items).toMatchObject([
+    { text: "下一条指令" },
+    { text: "关闭前的进度" },
+  ]);
+  await expect.poll(() => writes[1]).toEqual({ access: "writable" });
+});
+
 it("Codex 冷恢复配置失败后释放写入权，重新打开可恢复原会话", async () => {
   const f = await fixture("codex", undefined, undefined, { persistConfiguration: true });
   const option = { id: "fast", name: "快速模式", type: "boolean" as const, currentValue: false };

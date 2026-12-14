@@ -1,6 +1,5 @@
 import { readConnectedQuota } from "./account-quota.js";
 import { readNativeConnection, type NativeConnection } from "./native-connection.js";
-import * as acp from "@agentclientprotocol/sdk/unstable";
 import type {
   AcpAgentProfile,
   AcpAuthCredentials,
@@ -25,14 +24,7 @@ import {
 } from "./agent-launcher.js";
 import type { AcpConnection } from "./connection.js";
 import type { AcpSettingsStore } from "./settings-store.js";
-import {
-  closeAcpSettingsSession,
-  readAcpSettingsConfiguration,
-  type InspectWithSession,
-  projectAcpDefaults,
-  readAcpDefaults,
-  setAcpDefaultConfig,
-} from "./default-config.js";
+import * as defaultsConfig from "./default-config.js";
 import { AcpProviderRouting } from "./provider-routing.js";
 import { importAcpCatalog } from "./catalog-import.js";
 import { AcpElicitations } from "./elicitation.js";
@@ -50,6 +42,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
         launched: Promise<AcpAgentHandle>;
         ready: Promise<AcpAgentHandle>;
         connection: AcpConnection | undefined;
+        restoreFailed: boolean;
       }
     | undefined;
   #queue: Promise<unknown> = Promise.resolve();
@@ -68,7 +61,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
     readonly launch: AcpAgentLauncher,
     readonly catalogStore?: LocalCatalogStore,
     readonly readNative: () => Promise<NativeConnection | undefined> = () =>
-      readNativeConnection(engine),
+      readNativeConnection(engine, store.environment),
     readonly codefreeRevision?: () => Promise<string | undefined>,
     readonly projectPreview?: <T>(
       scope: AgentTaskScope,
@@ -82,11 +75,12 @@ export class AcpAgentService implements AcpAgentSettingsService {
   ) {
     this.#previewCached = createAcpPreviewReader(() => store.inspect(engine), codefreeRevision);
     const routing = new AcpProviderRouting(engine, store, this.readNative);
+    const editable = () => this.#agent(undefined, undefined, true);
     this.providers = {
-      list: () => this.#run(async () => routing.list(await this.#agent()), true),
+      list: () => this.#run(async () => routing.list(await editable()), true),
       configure: (config) =>
-        this.#run(async () => routing.configure(await this.#agent(), config), true),
-      disable: (id) => this.#run(async () => routing.disable(await this.#agent(), id), true),
+        this.#run(async () => routing.configure(await editable(), config), true),
+      disable: (id) => this.#run(async () => routing.disable(await editable(), id), true),
     };
   }
   #run<T>(action: () => Promise<T>, authentication = false): Promise<T> {
@@ -101,7 +95,11 @@ export class AcpAgentService implements AcpAgentSettingsService {
     this.#queue = result;
     return result;
   }
-  async #agent(signal?: AbortSignal, options?: AcpAgentLaunchOptions): Promise<AcpConnection> {
+  async #agent(
+    signal?: AbortSignal,
+    options?: AcpAgentLaunchOptions,
+    editing = false,
+  ): Promise<AcpConnection> {
     if (!this.#handle) {
       // 迁移来源只读校验先于启动；失败不启动 agent，已保存的 ACP 配置由存储层优先保留。
       if (this.store.legacySource) await this.store.inspect(this.engine);
@@ -122,6 +120,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
         launched,
         ready: launched,
         connection: undefined as AcpConnection | undefined,
+        restoreFailed: false,
       };
       const pending = launched.then(async (handle) => {
         if (this.#handle !== current) throw new Error("ACP 设置连接已回收");
@@ -130,11 +129,15 @@ export class AcpAgentService implements AcpAgentSettingsService {
           await new AcpProviderRouting(this.engine, this.store, this.readNative).restore(
             handle.connection,
           );
-          return handle;
         } catch (error) {
-          await this.#closeHandle(handle.connection);
-          throw error;
+          // 仅保留握手成功的设置连接供编辑；项目连接仍由启动流程严格拒绝失败的路由。
+          if (!handle.connection.initialization.agentCapabilities?.providers) {
+            await this.#closeHandle(handle.connection);
+            throw error;
+          }
+          current.restoreFailed = true;
         }
+        return handle;
       });
       current.ready = pending;
       this.#handle = current;
@@ -145,7 +148,10 @@ export class AcpAgentService implements AcpAgentSettingsService {
           if (this.#handle === current) this.#handle = undefined;
         });
     }
-    return (await this.#handle.ready).connection;
+    const current = this.#handle;
+    const { connection } = await current.ready;
+    if (current.restoreFailed && !editing) throw new Error("供应商恢复失败，请修改连接配置");
+    return connection;
   }
   readQuota(signal?: AbortSignal) {
     if (this.nativeQuota && !this.#handle && this.engine !== "codex" && this.engine !== "claude")
@@ -180,7 +186,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
 
   async #inspect(
     signal?: AbortSignal,
-    onAntigravitySession?: Parameters<InspectWithSession>[0],
+    onAntigravitySession?: Parameters<defaultsConfig.InspectWithSession>[0],
   ): Promise<AcpAgentProfile> {
     // 通用 Agent 刷新时重建连接；CodeFree O 用授权文件变更判断是否需要重握手。
     const credential = await this.codefreeRevision?.();
@@ -188,33 +194,36 @@ export class AcpAgentService implements AcpAgentSettingsService {
       await this.#closeHandle();
     const isCodefree = !!this.codefreeRevision;
     const connection = await auth.connectForAcpInspection(
-      (active, options) => this.#agent(active, options),
+      (active, options) => this.#agent(active, options, true),
       isCodefree,
       credential,
       signal,
     );
     if (!connection) return codefreeSignedOutProfile;
-    const authStatus = await auth.inspectAcpAuth(
-      this.engine,
-      connection,
-      isCodefree,
-      () =>
-        auth.probeAntigravityAuth(
+    const failed = this.#handle?.restoreFailed;
+    const authStatus = failed
+      ? undefined
+      : await auth.inspectAcpAuth(
+          this.engine,
           connection,
-          this.cwd,
-          async (id) => {
-            await this.#registerBackground(id);
-            try {
-              signal?.throwIfAborted();
-              await onAntigravitySession?.(connection, id);
-            } finally {
-              await this.#closeSession(connection, id, !!signal);
-            }
-          },
-          () => this.#closeHandle(connection),
-        ),
-      this.openCodeConnected,
-    );
+          isCodefree,
+          () =>
+            auth.probeAntigravityAuth(
+              connection,
+              this.cwd,
+              async (id) => {
+                await this.#registerBackground(id);
+                try {
+                  signal?.throwIfAborted();
+                  await onAntigravitySession?.(connection, id);
+                } finally {
+                  await this.#closeSession(connection, id, !!signal);
+                }
+              },
+              () => this.#closeHandle(connection),
+            ),
+          this.openCodeConnected,
+        );
     this.#inspected = true;
     // 厂商会在 initialize 内刷新本地凭据，以下一次读取可见的版本作为基准。
     this.#verifiedCredential =
@@ -225,13 +234,14 @@ export class AcpAgentService implements AcpAgentSettingsService {
       this.readNative,
       authStatus,
     );
-    return auth.projectAcpAgentProfile(
+    const profile = auth.projectAcpAgentProfile(
       this.engine,
       connection.initialization,
       authStatus,
       connectionSettings,
       this.codefreeRevision ? codefreeSignedOutProfile.authMethods : undefined,
     );
+    return failed ? { ...profile, providerRestoreFailed: true } : profile;
   }
 
   /** 快照读取与设置写入共享连接生命周期，后台目录导入独立于响应。 */
@@ -240,7 +250,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
       signal.throwIfAborted();
       try {
         const snapshot = await waitForAcpPreview(
-          readAcpSettingsConfiguration(
+          defaultsConfig.readAcpSettingsConfiguration(
             this.engine,
             this.store,
             signal,
@@ -301,30 +311,16 @@ export class AcpAgentService implements AcpAgentSettingsService {
       const elicitations =
         attemptId === undefined ? undefined : new AcpElicitations("acp-settings", () => undefined);
       if (attemptId !== undefined && elicitations) this.#auth = { attemptId, elicitations };
-      const info = connection.initialization.agentInfo;
-      const agent = [info?.title, info?.name].find((label) => label?.trim()) ?? this.engine;
-      const authenticate = () =>
-        auth.authenticateAcpConnection(this.engine, connection, methodId, credentials, signal);
       try {
-        if (connection.requestElicitation && elicitations && attemptId !== undefined) {
-          await connection.requestElicitation.run(
-            acp.methods.agent.authenticate,
-            {
-              request: (input, lifetime) =>
-                elicitations.request(
-                  this.engine,
-                  attemptId,
-                  agent,
-                  input,
-                  signal ? AbortSignal.any([signal, lifetime]) : lifetime,
-                ),
-              complete: (id) => {
-                elicitations.complete(id);
-              },
-            },
-            authenticate,
-          );
-        } else await authenticate();
+        await auth.authenticateWithElicitation(
+          this.engine,
+          connection,
+          methodId,
+          signal,
+          credentials,
+          attemptId,
+          elicitations,
+        );
         await this.invalidateSettingsSnapshot?.().catch(() => undefined);
         signal?.throwIfAborted();
         return {};
@@ -415,7 +411,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
   setDefaultConfig(configId: string, value: string | boolean): Promise<AcpDefaults> {
     return this.#run(async () => {
       const connection = await this.#agent();
-      return setAcpDefaultConfig(
+      return defaultsConfig.setAcpDefaultConfig(
         connection,
         this.store,
         this.engine,
@@ -429,7 +425,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
   }
   async #defaults(values?: AcpConfigValues, snapshotSignal?: AbortSignal): Promise<AcpDefaults> {
     const connection = await this.#agent(snapshotSignal);
-    const validated = await readAcpDefaults(
+    const validated = await defaultsConfig.readAcpDefaults(
       connection,
       this.store,
       this.engine,
@@ -448,7 +444,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
         values: defaults,
         configured: true,
       }));
-    return projectAcpDefaults(validated);
+    return defaultsConfig.projectAcpDefaults(validated);
   }
   async #discover(connection: AcpConnection, signal?: AbortSignal): Promise<void> {
     if (
@@ -482,7 +478,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
       return;
     }
     try {
-      await closeAcpSettingsSession(connection, sessionId, snapshot);
+      await defaultsConfig.closeAcpSettingsSession(connection, sessionId, snapshot);
     } catch (error) {
       await this.#closeHandle(connection);
       if (!snapshot) throw error;

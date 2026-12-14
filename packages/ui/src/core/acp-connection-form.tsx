@@ -22,7 +22,7 @@ export function connectionDraft(
     providers.find((item) => item.providerId === profile.connection?.providerId) ?? providers[0];
   return {
     mode: profile.connection?.baseUrl ? "custom" : "native",
-    providerId: provider?.providerId ?? "",
+    providerId: provider?.providerId ?? profile.connection?.providerId ?? "",
     apiType:
       profile.connection?.apiType ?? provider?.current?.apiType ?? provider?.supported[0] ?? "",
     baseUrl: profile.connection?.baseUrl ?? provider?.current?.baseUrl ?? "",
@@ -58,7 +58,7 @@ export function AcpConnectionForm({
   profile,
   providers,
   language,
-  connected,
+  connected: activeConnection,
   submit,
   logout,
   refresh,
@@ -74,6 +74,7 @@ export function AcpConnectionForm({
   const chinese = language === "zh-CN";
   const [draft, setDraft] = useState(() => connectionDraft(profile, providers));
   const [dirty, setDirty] = useState(false);
+  const connected = activeConnection && !dirty;
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [failure, setFailure] = useState("");
   const active = useRef<{
@@ -157,7 +158,8 @@ export function AcpConnectionForm({
   const busy = status === "saving";
   const field =
     "settings-field-row grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(8rem,1fr)_minmax(0,22rem)] sm:items-center sm:gap-6";
-  const configured = profile.connection?.hasCredentials;
+  const configured =
+    profile.connection?.hasCredentials && profile.connection.baseUrl === draft.baseUrl.trim();
   return (
     <form
       ref={form}
@@ -198,7 +200,11 @@ export function AcpConnectionForm({
                 label: chinese ? "自定义 API" : "Custom API",
                 disabled: providers.length === 0,
               },
-              { value: "native", label: chinese ? "账号登录" : "Account sign-in" },
+              {
+                value: "native",
+                label: chinese ? "账号登录" : "Account sign-in",
+                disabled: !!profile.providerRestoreFailed || activeConnection,
+              },
             ]}
           />
         </label>
@@ -389,6 +395,18 @@ export function AcpConnectionForm({
             {chinese ? "重新检测" : "Detect again"}
           </Button>
         ) : null}
+        {connected && draft.mode === "custom" && provider ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setDirty(true);
+            }}
+          >
+            {chinese ? "修改供应商" : "Edit provider"}
+          </Button>
+        ) : null}
         {connected || (busy && active.current.logout) ? (
           <Button
             key="logout"
@@ -406,7 +424,7 @@ export function AcpConnectionForm({
           <Button
             key="connect"
             type="submit"
-            disabled={busy || (draft.mode === "custom" && !provider)}
+            disabled={busy || (draft.mode === "custom" && !draft.providerId)}
           >
             {busy
               ? chinese

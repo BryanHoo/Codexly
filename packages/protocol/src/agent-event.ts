@@ -152,7 +152,10 @@ export const AcpBackgroundUpdatedEventSchema = createEventSchema({
 });
 
 export const AcpWriteAccessUpdatedEventSchema = createEventSchema({
-  payload: Type.Object({ access: TaskWriteAccessResultSchema }, { additionalProperties: false }),
+  payload: Type.Object(
+    { access: TaskWriteAccessResultSchema, historyChanged: Type.Optional(Type.Literal(true)) },
+    { additionalProperties: false },
+  ),
   type: Type.Literal("acp.write_access.updated"),
 });
 

@@ -4,6 +4,39 @@ import type { AcpSettingsSnapshot } from "@codexly/protocol";
 import { fixture } from "./acp-auth-settings-fixture.js";
 
 for (const platform of ["web", "desktop"] as const) {
+  it(`${platform} 供应商恢复失败时可直接换地址，保存后重新确认连接`, async () => {
+    const first = Promise.withResolvers<AcpSettingsSnapshot | null>();
+    const refresh = vi.fn(() => first.promise);
+    const f = await fixture(platform, "zh-CN", "application", refresh);
+    try {
+      const profile = await f.client.getAcpAgent("codex");
+      first.resolve({ profile: { ...profile, providerRestoreFailed: true } });
+      await expect.element(page.getByText(/供应商连接失败/u)).toBeVisible();
+      const url = f.screen.getByRole("textbox", { name: "API 地址" });
+      await expect.element(url).toBeEnabled();
+      await url.fill("https://new.example/v1");
+      f.client.configureAcpProvider.mockRejectedValueOnce(new Error("gateway unavailable"));
+      await f.screen.getByRole("button", { name: "保存连接" }).click();
+      await expect
+        .element(f.screen.getByRole("button", { name: "重试", exact: true }))
+        .toBeEnabled();
+      await expect.element(url).toHaveValue("https://new.example/v1");
+      refresh.mockImplementationOnce(async () => ({
+        profile: await f.client.getAcpAgent("codex"),
+      }));
+      await f.screen.getByRole("button", { name: "保存连接" }).click();
+      await expect
+        .element(page.getByRole("status", { name: "连接状态" }))
+        .toHaveTextContent("已连接");
+      await expect.element(url).toHaveValue("https://new.example/v1");
+      await expect.element(url).toBeDisabled();
+      await f.screen.getByRole("button", { name: "修改供应商" }).click();
+      await expect.element(url).toBeEnabled();
+      expect(f.client.logoutAcpAgent).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
   it(`${platform} 先显示持久配置，后台失败后保留控件，确认登出后隐藏旧选项`, async () => {
     const first = Promise.withResolvers<AcpSettingsSnapshot | null>();
     const refresh = vi.fn(() => first.promise);

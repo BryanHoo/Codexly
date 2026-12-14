@@ -135,7 +135,7 @@ describe("TaskEventTarget 后台暂停", () => {
     target.dispose();
   });
 
-  it.each(["刷新", "断线恢复"])("暂停期间%s，回到前台只提交一次快照后的回放和实时消息", async (reason) => {
+  it.each(["刷新", "断线恢复", "历史补齐"])("暂停期间%s，回到前台只提交一次快照后的回放和实时消息", async (reason) => {
     vi.useFakeTimers();
     const reconcile = vi.fn();
     const setConnectionState = vi.fn();
@@ -159,7 +159,14 @@ describe("TaskEventTarget 后台暂停", () => {
       recovered.apply(replay);
     }, gate);
 
-    if (reason === "断线恢复") {
+    if (reason === "历史补齐") {
+      target.apply({
+        provider: "codex", sessionId: "session-1", sequence: 4, version: 2,
+        timestamp: "2026-12-13T09:30:00.000Z", taskId: "task-1",
+        type: "acp.write_access.updated", payload: { access: "writable", historyChanged: true },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+    } else if (reason === "断线恢复") {
       target.requestRecovery();
       await vi.advanceTimersByTimeAsync(0);
     } else {

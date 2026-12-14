@@ -110,12 +110,13 @@ it("未协商、不存在的供应商与协议不触发配置请求", async () =
   }
 });
 
-it("表单密钥留空优先保留已保存凭据，没有应用凭据时复用原生密钥", async () => {
+it("表单密钥只在原地址复用，切换供应商不能带出旧凭据", async () => {
   const f = await fixture();
   try {
     const routing = new AcpProviderRouting("claude", f.store, () =>
       Promise.resolve({
         apiType: "openai",
+        baseUrl: "https://first.example",
         headers: { Authorization: "Bearer native-key" },
       }),
     );
@@ -137,11 +138,17 @@ it("表单密钥留空优先保留已保存凭据，没有应用凭据时复用�
     await routing.configure(f.connection, {
       providerId: "gateway",
       apiType: "openai",
-      baseUrl: "https://third.example",
+      baseUrl: "https://second.example",
     });
     expect(f.set.mock.calls.at(-1)?.[0].params.headers).toEqual({
       Authorization: "Bearer replaced-key",
     });
+    await routing.configure(f.connection, {
+      providerId: "gateway",
+      apiType: "openai",
+      baseUrl: "https://third.example",
+    });
+    expect(f.set.mock.calls.at(-1)?.[0].params.headers).toEqual({});
   } finally {
     await f.close();
   }

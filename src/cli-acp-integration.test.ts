@@ -265,7 +265,10 @@ it.each(codexHistoryStates)("Codex 网关回退后续发（%s）", async (histor
       expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("checking");
       await expect
         .poll(() => writes[0]?.payload, historySettlement)
-        .toEqual({ access: "writable" });
+        .toEqual({
+          access: "writable",
+          ...(history === "缓存待补齐" && { historyChanged: true }),
+        });
     } else {
       expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("writable");
     }

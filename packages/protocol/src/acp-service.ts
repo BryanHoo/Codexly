@@ -84,6 +84,7 @@ export const AcpAgentProfileSchema = Type.Object(
     engine: AgentEngineSchema,
     protocolVersion: Type.Integer(),
     providerConfiguration: Type.Optional(Type.Literal(true)),
+    providerRestoreFailed: Type.Optional(Type.Literal(true)),
     authStatus: Type.Optional(AcpAuthStatusSchema),
     connection: Type.Optional(
       Type.Object(
@@ -173,6 +174,7 @@ export type AcpDefaults = Static<typeof AcpDefaultsSchema>;
 export type AcpAgentProfile = Static<typeof AcpAgentProfileSchema>;
 /** 应用与宿主使用相同的连接凭据判定。仅建立 ACP 握手不代表已连接。 */
 export function hasAcpAgentConnection(profile?: AcpAgentProfile): boolean {
+  if (profile?.providerRestoreFailed) return false;
   if (profile?.connection) return true;
   return profile?.authStatus !== undefined && profile.authStatus.kind !== "none";
 }

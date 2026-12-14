@@ -77,10 +77,21 @@ export async function readNativeConnection(
   environment: NodeJS.ProcessEnv = process.env,
   home = homedir(),
 ): Promise<NativeConnection | undefined> {
+  const native = await readNativeProvider(engine, environment, home);
+  return native?.baseUrl || Object.keys(native?.headers ?? {}).length ? native : undefined;
+}
+
+/** 有效文件切回默认地址时返回空路由，文件缺失、损坏或地址非法时不作为同步依据。 */
+export async function readNativeProvider(
+  engine: AgentEngine,
+  environment: NodeJS.ProcessEnv,
+  home = homedir(),
+): Promise<NativeConnection | undefined> {
   try {
     if (engine === "codex") {
       const directory = text(environment["CODEX_HOME"]) ?? join(home, ".codex");
-      const config = object(parse((await read(join(directory, "config.toml"))) ?? ""));
+      const content = await read(join(directory, "config.toml"));
+      const config = object(parse(content ?? ""));
       const profile = object(object(config["profiles"])[text(config["profile"]) ?? ""]);
       const effective = { ...config, ...profile };
       const provider = object(
@@ -97,8 +108,15 @@ export async function readNativeConnection(
             text(environment["OPENAI_API_KEY"]) ??
             text(auth["OPENAI_API_KEY"]))
           : undefined);
-      const baseUrl = endpoint(provider["base_url"] ?? effective["openai_base_url"]);
-      if (!baseUrl && !key) return;
+      const address = provider["base_url"] ?? effective["openai_base_url"];
+      const baseUrl = endpoint(address);
+      if (
+        !baseUrl &&
+        (address !== undefined ||
+          (!content?.trim() && !key) ||
+          (effective["model_provider"] !== undefined && effective["model_provider"] !== "openai"))
+      )
+        return;
       return {
         ...(baseUrl ? { baseUrl } : {}),
         ...(provider["requires_openai_auth"] === true && !key ? { requiresAccount: true } : {}),
@@ -116,7 +134,8 @@ export async function readNativeConnection(
     const baseUrl = endpoint(env["ANTHROPIC_BASE_URL"]);
     const apiKey = text(env["ANTHROPIC_API_KEY"]),
       token = text(env["ANTHROPIC_AUTH_TOKEN"]);
-    if (!baseUrl && !apiKey && !token) return;
+    if (!baseUrl && (env["ANTHROPIC_BASE_URL"] !== undefined || (!content && !apiKey && !token)))
+      return;
     return {
       ...(baseUrl ? { baseUrl } : {}),
       apiType: "anthropic",

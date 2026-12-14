@@ -16,6 +16,33 @@ import {
 } from "./project-runtime.test-support.js";
 
 describe("project runtime replay", () => {
+  it("打开期间 Codex 后台补齐历史时，自动显示恢复的回合", async () => {
+    const harness = createClientHarness();
+    const manager = createProjectRuntimeManager(harness.client);
+    const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
+    const old = createSnapshotResponse("task-1", { status: "idle" });
+    old.snapshot.turns = [createTurn("old", "completed")];
+    const updated = createSnapshotResponse("task-1", { status: "idle", sequence: 1 });
+    updated.snapshot.turns = [...old.snapshot.turns, createTurn("recovered", "interrupted")];
+    const detach = manager.attachTaskStore(old, store, () => Promise.resolve(updated));
+    try {
+      harness.emit({
+        provider: "codex",
+        sessionId: "runtime-1",
+        sequence: 1,
+        version: 2,
+        timestamp: "2026-12-13T09:30:00.000Z",
+        taskId: "task-1",
+        type: "acp.write_access.updated",
+        payload: { access: "writable", historyChanged: true },
+      });
+      await expect.poll(() => store.getState().turnIds).toEqual(["turn-old", "turn-recovered"]);
+    } finally {
+      detach();
+      manager.dispose();
+    }
+  });
+
   it("replays Project events that arrived while a Task Snapshot was loading", () => {
     const harness = createClientHarness();
     const manager = createProjectRuntimeManager(harness.client);

@@ -30,6 +30,13 @@ it("合并同时刷新的请求，重启后读取快照，失败时保留快照�
     probe.mockRejectedValueOnce(new Error("network error"));
     await expect(reopened.refresh("codex")).rejects.toThrow("network error");
     expect(await reopened.read("codex")).toEqual(snapshot);
+    const failed = new AcpSettingsSnapshots(directory, binding, () =>
+      Promise.resolve({
+        profile: { ...snapshot.profile, authMethods: [], providerRestoreFailed: true },
+      }),
+    );
+    expect((await failed.refresh("codex")).profile.providerRestoreFailed).toBe(true);
+    expect(await reopened.read("codex")).toEqual(snapshot);
     identity = "after";
     expect(await reopened.read("codex")).toBeNull();
   } finally {

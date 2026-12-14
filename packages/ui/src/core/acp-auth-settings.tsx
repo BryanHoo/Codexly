@@ -102,9 +102,11 @@ export function AcpAuthSettings({
     retry: false,
     refetchOnWindowFocus: false,
   });
+  // 原生供应商可能在加载模型和会话默认值时失败。没有可用快照时单独读取连接，仍允许修改。
+  const inspectOnly = supportsSnapshots && live.isError && !snapshot.data;
   const profile = useQuery({
     queryKey: ["acp-agent-profile", engine],
-    enabled: !supportsSnapshots && !!client.getAcpAgent,
+    enabled: (!supportsSnapshots || inspectOnly) && !!client.getAcpAgent,
     queryFn: async ({ signal }) => {
       if (!client.getAcpAgent) throw new Error("ACP unavailable");
       const value = await client.getAcpAgent(engine, { signal });
@@ -115,7 +117,7 @@ export function AcpAuthSettings({
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const profileData = supportsSnapshots ? snapshot.data?.profile : profile.data;
+  const profileData = supportsSnapshots && !inspectOnly ? snapshot.data?.profile : profile.data;
   const profileFailed = supportsSnapshots ? live.isError : profile.isError;
   const profileMessage = errorGuidance(supportsSnapshots ? live.error : profile.error, language);
   const providers = useQuery({
@@ -247,12 +249,17 @@ export function AcpAuthSettings({
       />
     );
   const connected = hasAcpAgentConnection(profileData);
+  const failed = profileData.providerRestoreFailed ?? (providers.isError || profileFailed);
   return (
     <>
       <SettingsGroup
         title={chinese ? "连接配置" : "Connection settings"}
         headingAccessory={
-          <ConnectionStatus profile={profileData} connected={connected} chinese={chinese} />
+          <ConnectionStatus
+            profile={failed ? undefined : profileData}
+            connected={connected && !failed}
+            chinese={chinese}
+          />
         }
       >
         {profileFailed ? (
@@ -261,6 +268,13 @@ export function AcpAuthSettings({
             {chinese
               ? "重新检测失败，正在显示上次读取的配置。"
               : "Check failed. Showing the last loaded settings."}
+          </p>
+        ) : null}
+        {profileData.providerRestoreFailed ? (
+          <p role="alert" className="py-2 text-label text-danger">
+            {chinese
+              ? "供应商连接失败，请修改 API 地址或密钥后保存，或重新检测。"
+              : "Provider connection failed. Update the API URL or key and save, or detect again."}
           </p>
         ) : null}
         {providers.isError ? (
@@ -274,7 +288,7 @@ export function AcpAuthSettings({
           profile={profileData}
           providers={providers.data?.providers ?? emptyProviders}
           language={language}
-          connected={connected}
+          connected={connected && !(failed && profileData.connection?.baseUrl)}
           submit={submit}
           logout={logout}
           refresh={() => refresh().catch(() => undefined)}
@@ -290,7 +304,7 @@ export function AcpAuthSettings({
           />
         ) : null}
       </SettingsGroup>
-      {connected ? connectedContent?.(snapshot.data?.defaults) : null}
+      {connected && !inspectOnly ? connectedContent?.(snapshot.data?.defaults) : null}
     </>
   );
 }

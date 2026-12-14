@@ -58,7 +58,9 @@ async function fixture(
   }));
   const applied = vi.fn();
   const transformOptions = vi.fn((_id: string, options: acp.SessionConfigOption[]) => options);
-  const routingSet = vi.fn(() => ({}));
+  const routingSet = vi.fn<
+    (ctx: acp.AgentRequestContext<acp.SetProviderRequest>) => Record<string, never>
+  >(() => ({}));
   let sequence = 0;
   const launch = vi.fn<AcpAgentLauncher>(async (_engine, _scope, callbacks) => {
     const a = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
@@ -1246,6 +1248,45 @@ it("关闭 Agent 后拒绝额度、身份和预览请求，清理连接并允许
     await expect(service.readQuota()).resolves.toMatchObject({ reason: null });
   } finally {
     await runtime.close();
+    await f.dispose();
+  }
+});
+
+it("恢复网关失败时仍能编辑供应商，修复前不创建默认会话", async () => {
+  const f = await fixture();
+  const previous = {
+    providerId: "main",
+    apiType: "openai",
+    baseUrl: "https://offline.example",
+    headers: { Authorization: "Bearer old-secret" },
+  };
+  try {
+    await f.store.update("claude", (s) => ({ ...s, providers: { main: previous } }));
+    f.routingSet.mockImplementation(
+      ({ params }: acp.AgentRequestContext<acp.SetProviderRequest>) => {
+        if (params.baseUrl === previous.baseUrl) throw acp.RequestError.internalError();
+        return {};
+      },
+    );
+    const snapshot = await f.service.readSettingsSnapshot(new AbortController().signal);
+    expect(snapshot.profile).toMatchObject({
+      providerRestoreFailed: true,
+      connection: { baseUrl: previous.baseUrl },
+    });
+    expect(JSON.stringify(snapshot)).not.toContain("old-secret");
+    expect(snapshot.defaults).toBeUndefined();
+    expect((await f.service.providers.list()).providers[0]?.providerId).toBe("main");
+    await expect(f.service.readDefaults()).rejects.toThrow();
+    expect(f.open).not.toHaveBeenCalled();
+    await expect(f.service.providers.configure(previous)).rejects.toThrow();
+    expect((await f.store.inspect("claude")).providers?.["main"]).toEqual(previous);
+    const next = { providerId: "main", apiType: "openai", baseUrl: "https://fixed.example" };
+    await f.service.providers.configure(next);
+    expect((await f.store.inspect("claude")).providers?.["main"]).toEqual({ ...next, headers: {} });
+    const repaired = await f.service.inspect();
+    expect(repaired.providerRestoreFailed).toBeUndefined();
+    expect(repaired.connection?.baseUrl).toBe(next.baseUrl);
+  } finally {
     await f.dispose();
   }
 });

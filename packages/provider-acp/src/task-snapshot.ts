@@ -185,14 +185,31 @@ export async function readAcpTaskSnapshot(
   // 重试要先拿到新的正文边界，不能排在本次未被采用的快照所启动的恢复之后。
   if (input.snapshotRead?.capture(snapshot) === false) return snapshot;
   if (writeAccess === "checking") {
-    // 恢复与发送、退订共用任务锁；权限结果是快照检查点之后的轻量事件。
-    const publish = (access: "writable" | "external" | "unavailable") => {
+    // 进程退出时上一轮缓存仍可能标记为完整。只在后台恢复前后比较历史指针，
+    // 让视图补读新回合，避免复用连接再次确认写入权时循环刷新。
+    let previousCursor: string | null = null;
+    const publish = async (access: "writable" | "external" | "unavailable") => {
+      let historyChanged = false;
+      if (access === "writable" && previousCursor !== null) {
+        try {
+          historyChanged = previousCursor !== (await source.history.currentCursor(task.id));
+        } catch {
+          // 备用连接恢复后也要校验历史，读失败时保留已显示的正文。
+          access = "unavailable";
+        }
+      }
       if (!input.signal?.aborted)
-        source.emit?.({ type: "acp.write_access.updated", taskId: task.id, payload: { access } });
+        source.emit?.({
+          type: "acp.write_access.updated",
+          taskId: task.id,
+          payload: { access, ...(historyChanged && { historyChanged: true }) },
+        });
     };
     void source
       .restore?.(async (current) => {
         input.signal?.throwIfAborted();
+        if (task.provider === "codex" && (task.status !== "idle" || backgroundRepair))
+          previousCursor = await source.history.currentCursor(task.id);
         try {
           const repair =
             current.sessionId === task.sessionId && current.status === "idle" && !source.active()
@@ -208,16 +225,15 @@ export async function readAcpTaskSnapshot(
           }
         } catch (error) {
           if (!isExternalAcpWriter(current, error)) throw error;
-          publish("external");
-          return;
+          return publish("external");
         }
-        publish("writable");
+        return publish("writable");
       })
       .catch(async (error: unknown) => {
         if (input.signal?.aborted) return;
         // 路由先退订当前适配器再切换，两者共用任务锁，必须在 restore 退出后调用。
         const recovered = await input.recoverWriteAccess?.(error).catch(() => undefined);
-        publish(recovered ?? "unavailable");
+        return publish(recovered ?? "unavailable");
       });
   }
   return snapshot;

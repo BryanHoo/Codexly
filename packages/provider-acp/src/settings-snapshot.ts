@@ -101,7 +101,9 @@ export class AcpSettingsSnapshots {
     signal.throwIfAborted();
     // 凭据、供应商或默认值变化后，迟到的探测结果不能覆盖新设置。
     if ((await this.binding(engine)) !== binding) throw new Error("ACP 设置已变化，请重新检测");
-    await this.#write(engine, binding, snapshot, signal).catch(() => undefined);
+    // 故障时的可编辑连接只供本次修复，不能替换上次成功的磁盘快照。
+    if (!snapshot.profile.providerRestoreFailed)
+      await this.#write(engine, binding, snapshot, signal).catch(() => undefined);
     signal.throwIfAborted();
     return snapshot;
   }

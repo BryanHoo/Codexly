@@ -70,6 +70,11 @@ export class TaskEventTarget {
     if (!this.#recovery.isReady) {
       return;
     }
+    if (event.type === "acp.write_access.updated" && event.payload.historyChanged) {
+      // 重放可能替换整页回合及分页游标，用新快照一起校准。
+      this.requestRecovery();
+      return;
+    }
     if (isDeltaEvent(event)) {
       if (this.#cancelFlush === undefined) {
         // 当前帧的首个 Delta 立即进入 Store，避免再叠加一帧首字延迟。

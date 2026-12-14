@@ -102,6 +102,11 @@ export class TaskEventTarget {
     if (!this.#recovery.isReady) {
       return;
     }
+    if (event.type === "acp.write_access.updated" && event.payload.historyChanged) {
+      // 重放可能替换整页回合及分页游标，用新快照一起校准。
+      this.requestRecovery();
+      return;
+    }
     if (this.#suspended) {
       if (!this.#suspendedBufferOverflowed && !this.#buffer.push(event)) {
         this.#suspendedBufferOverflowed = true;

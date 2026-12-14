@@ -87,7 +87,7 @@ export class AcpRuntime {
     environment: NodeJS.ProcessEnv = process.env,
     private readonly onDiagnostic?: (entry: AcpRuntimeDiagnostic) => void,
   ) {
-    const snapshot = { ...environment };
+    this.#environment = { ...environment };
     this.catalog = new AcpAgentCatalog(
       join(directory, "agents"),
       {
@@ -104,7 +104,6 @@ export class AcpRuntime {
       new AcpStorageLeases(store),
       environment,
     );
-    this.#environment = snapshot;
     this.launch =
       launch ??
       (async (engine, scope, callbacks, options) => {
@@ -138,7 +137,8 @@ export class AcpRuntime {
     const leases = new AcpStorageLeases(store);
     this.#leases = leases;
     this.#history = new AcpHistory(join(directory, "history"), leases);
-    this.settings = new AcpSettingsStore(join(directory, "settings"), legacySource, leases);
+    const settings = join(directory, "settings");
+    this.settings = new AcpSettingsStore(settings, legacySource, leases, this.#environment);
     const startup = createAcpStartupConfig(this, leases, (engine, signal) => {
       const service = this.agents[engine];
       if (!service) throw new Error("ACP Agent is unavailable");
@@ -217,7 +217,7 @@ export class AcpRuntime {
             key === CODEFREE_ENGINE
               ? async () => {
                   const { env } = await this.catalog.command(key, true);
-                  return codefreeCredentialRevision({ ...snapshot, ...env });
+                  return codefreeCredentialRevision({ ...this.#environment, ...env });
                 }
               : undefined,
             key === CODEFREE_ENGINE
@@ -479,6 +479,7 @@ export class AcpRuntime {
     if (catalogDisconnected) this.#history.cache.disconnect();
     for (const stop of this.#searches.values()) stop();
     const results = await Promise.allSettled([
+      this.settings.settled(),
       this.catalog.close(),
       ...[...this.#entries.keys()].map((id) => this.releaseProject(id)),
       ...Object.entries(this.agents)
