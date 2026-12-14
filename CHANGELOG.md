@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-14
+
+### 新增
+
+- Web 和桌面端可在 ACP 设置中直接修复失败的供应商连接，更换 API 地址时需为新地址填写所需的密钥。
+- Codex 和 Claude 的自定义 API 设置同步到运行主机的原生配置，Codexly 与本机 CLI 共用该配置。
+
+### 改进
+
+- Codex 历史任务按当前供应商配置续聊，OpenCode 与 CodeFree O 也会识别原生配置中明确选定的供应商和模型。
+
+### 修复
+
+- 修复 ACP 补齐历史后聊天中已显示的回合和分页状态可能未及时刷新的问题。
+
 ## [0.66.1] - 2026-12-13
 
 ### 新增
@@ -1427,7 +1442,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.66.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.67.0...HEAD
+[0.67.0]: https://github.com/BryanHoo/Codexly/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/BryanHoo/Codexly/compare/v0.65.2...v0.66.1
 [0.66.0]: https://github.com/BryanHoo/Codexly/compare/v0.65.2...v0.66.0
 [0.65.2]: https://github.com/BryanHoo/Codexly/compare/v0.64.0...v0.65.2
