@@ -20,6 +20,7 @@ const SESSION_CAPACITY = 64;
 /** 通过 ACP 稳定接口及 Agent 主动公布的扩展通信。 */
 export class AcpConnection {
   nativeModel?: string;
+  prepareSession?: (sessionId: string) => Promise<void>;
   routeChanged?: () => Promise<boolean>;
   async assertCurrentRoute() {
     if (await this.routeChanged?.()) throw new Error("供应商已更改，请重新发送");
@@ -254,9 +255,9 @@ export class AcpConnection {
   get canForkSessions(): boolean {
     return !!this.initialization.agentCapabilities?.sessionCapabilities?.fork;
   }
-
   async forkSession(request: acp.ForkSessionRequest): Promise<string> {
     if (!this.canForkSessions) throw new Error("ACP Agent 未声明会话分支能力");
+    await this.prepareSession?.(request.sessionId);
     return (
       await this.#bindNewSession(
         () => this.transport.agent.request(acp.methods.agent.session.fork, request),
@@ -264,7 +265,6 @@ export class AcpConnection {
       )
     ).sessionId;
   }
-
   newSession(request: acp.NewSessionRequest) {
     return this.#bindNewSession(() =>
       this.transport.agent.request(acp.methods.agent.session.new, request),
@@ -289,7 +289,6 @@ export class AcpConnection {
       this.#finishBinding();
     }
   }
-
   async resumeSession(
     request: acp.ResumeSessionRequest,
     replay = false,
@@ -312,6 +311,7 @@ export class AcpConnection {
       this.replaying.add(sessionId);
     }
     try {
+      await this.prepareSession?.(sessionId);
       // v1 的 load 响应即回放边界；resume 仅在明确声明且无需正文时使用。
       const params = { ...request, mcpServers: request.mcpServers ?? [] };
       const options = signal

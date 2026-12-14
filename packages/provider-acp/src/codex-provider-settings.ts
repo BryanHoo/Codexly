@@ -56,7 +56,7 @@ export async function saveCodexProvider(
     object(config["profiles"])[typeof config["profile"] === "string" ? config["profile"] : ""],
   );
   const active = Object.hasOwn(profile, "model_provider") ? profile : config;
-  // 保留用户自己的同名表。全局槽位已被占用时，任务启动层仍会映射为 OpenAI。
+  // 保留用户自己的同名表。新任务直接沿用当前选中的槽位。
   let slot: string | undefined;
   if (input) {
     slot = ["OpenAI", "Codexly"].find(

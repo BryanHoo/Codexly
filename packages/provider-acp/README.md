@@ -15,7 +15,7 @@ Web CLI 通过 `AcpApplicationRuntime` 装配运行时，桌面端通过 Bun 编
 - **`AcpAgentService` / `AcpSettingsStore` / `agent-auth-profile`**：提供 ACP 认证（含问卷与 URL 引导）、Antigravity 临时后台会话认证探测、原始 `configOptions` 与新会话默认值持久化；生产环境使用基于 SQLite 的 `AcpStorageLeases` 进行跨进程互斥与死进程锁回收（无租约注入时回退独占文件锁），文件以 `0600` 临时文件同步原子替换。
 - **`startup-config` & `settings-snapshot`**：持久化脱敏后的启动配置缓存（含按模型隔离选项）与设置快照（绑定凭据及配置摘要，单项上限 2 MiB），加速冷启动渲染与首轮显式配置发送。
 - **`AcpProviderRouting`**：调用协商后的 `providers/list`、`providers/set`、`providers/disable`，公开状态仅含非敏感路由字段。Codex 使用 `CODEX_HOME`（默认 `~/.codex`）中的全局配置。应用内保存的自定义 Bearer 密钥写入权限为 `0600` 的 `config.toml`，字段为 `experimental_bearer_token`。请勿分享该文件。
-- **Codex 会话**使用当前配置发送。新建自定义 API 任务使用 `OpenAI`，官方登录使用 `openai`。跨供应商续聊会把上下文发给当前服务，保留原线程和供应商 ID。发送前检查全局配置和认证文件是否变化，同名配置冲突时使用临时目录隔离凭据。
+- **Codex 会话**使用当前配置发送。新任务和同供应商续聊沿用全局配置中的供应商 ID、认证和原生会话目录。跨供应商续聊会把上下文发给当前服务，保留原线程和供应商 ID。发送前检查全局配置和认证文件是否变化，只有跨供应商配置冲突时才隔离凭据。关闭隔离进程时将会话索引指回原生路径，恢复旧会话前按 ID 检查并修复遗留的临时路径。
 - **Claude** 将 ACP 的 `main`（兼容旧标识 `anthropic`）映射到 `CLAUDE_CONFIG_DIR/settings.json` 的 `env`。保存前先验证 ACP 请求，再校验原文件并原子替换。Claude CLI 的账号存储由 CLI 自行维护。
 - **`native-session-routing`** 为 Claude、OpenCode、CodeFree O、Gemini、Qwen Code 和 Copilot 检查已知原生配置文件的变更。OpenCode 和 CodeFree O 仅使用配置中明确选中的供应商及 ACP 公布的模型，保留原会话 ID。其他 Agent 通过协商的 ACP 能力配置供应商和登录。
 - **`account-quota`**：聚合 Codex（`codex app-server`）、Claude、OpenCode、GitHub Copilot CLI、CodeFree O 及声明 `agentCapabilities._meta["codexly/account-quota"] === 1` 的第三方 ACP Agent（`_codexly/account/quota`）账号剩余额度查询。

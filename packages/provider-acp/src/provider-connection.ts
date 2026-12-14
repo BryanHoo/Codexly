@@ -118,6 +118,7 @@ export class AcpProviderConnection {
       capability.supported !== true
     )
       return false;
+    await connection.prepareSession?.(sessionId);
     const replay = new AcpReplay(history, task.id);
     replays.set(sessionId, replay);
     this.#reading = sessionId;

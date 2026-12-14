@@ -1,8 +1,9 @@
 import { RequestError } from "@agentclientprotocol/sdk";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { mkdir, mkdtemp, rm, symlink, writeFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { stringify } from "smol-toml";
+import { repairCodexRollouts } from "./codex-rollout-path.js";
 import {
   readCodexConfig,
   endpoint,
@@ -12,8 +13,6 @@ import {
 } from "./native-connection.js";
 import type { AcpAgentHandle, CodexSessionRoute } from "./agent-launcher.js";
 import type { AcpProcessCommand } from "./process.js";
-
-const DEFAULT_PROVIDER = "OpenAI";
 
 /** 仅接受本次恢复的供应商冲突。策略限制、写入占用和普通内部错误不能触发换路。 */
 export function codexResumeProvider(error: unknown, sessionId: string): string | undefined {
@@ -45,6 +44,11 @@ export function codexResumeProvider(error: unknown, sessionId: string): string |
 type Command = AcpProcessCommand & { cleanup?: () => Promise<void> };
 type Native = Awaited<ReturnType<typeof readCodexConfig>>;
 
+function rolloutDatabase(native: Native, env: NodeJS.ProcessEnv) {
+  const home = env["CODEX_SQLITE_HOME"] ?? native.effective["sqlite_home"];
+  return resolve(native.directory, typeof home === "string" ? home : "", "state_5.sqlite");
+}
+
 /** 同名表会与磁盘配置深合并，内置 openai 又不能重定义。仅这两种情况隔离配置，
  * 原生会话、索引及工作目录仍指向原位置，不能把历史副本当作另一个线程。 */
 async function isolatedCommand(
@@ -57,11 +61,20 @@ async function isolatedCommand(
 ): Promise<Command> {
   const { directory, config } = native;
   const home = await mkdtemp(join(tmpdir(), "codexly-route-"));
-  const cleanup = () => rm(home, { recursive: true, force: true, maxRetries: 3 });
+  const database = rolloutDatabase(native, env);
+  const cleanup = async () => {
+    try {
+      // 旧线程可能派生分支或子线程。移除配置前将本进程留下的索引指回原生目录。
+      await repairCodexRollouts(directory, database, { home });
+    } finally {
+      await rm(home, { recursive: true, force: true, maxRetries: 3 });
+    }
+  };
   try {
     for (const name of ["sessions", "archived_sessions", "skills", "rules", "memories"]) {
       const path = join(directory, name);
-      if (name === "sessions") await mkdir(path, { recursive: true, mode: 0o700 });
+      if (name === "sessions" || name === "archived_sessions")
+        await mkdir(path, { recursive: true, mode: 0o700 });
       else if (!(await stat(path).catch(() => undefined))?.isDirectory()) continue;
       await symlink(path, join(home, name), process.platform === "win32" ? "junction" : "dir");
     }
@@ -100,15 +113,16 @@ async function isolatedCommand(
 export async function codexSessionCommand(
   command: AcpProcessCommand,
   route: CodexSessionRoute,
+  snapshot?: Native,
 ): Promise<Command> {
-  const { cwd, env = process.env } = command;
-  const native = await readCodexConfig(env, cwd);
+  const env = command.env ?? process.env;
+  const native = snapshot ?? (await readCodexConfig(env, command.cwd));
   const { effective, providers, id, overrides, directory } = native;
   const provider = { ...object(providers[id]) };
   const builtin = id === "openai";
   const address = provider["base_url"] ?? (builtin ? effective["openai_base_url"] : undefined);
   const official = builtin && (address === undefined || address === "https://api.openai.com/v1");
-  const target = route.previous ?? (official ? "openai" : DEFAULT_PROVIDER);
+  const target = route.previous ?? id;
   if (official && target === "openai") return command;
   if (!official && !endpoint(address)) throw new Error("当前 Codex 供应商地址无效");
   if (builtin)
@@ -119,7 +133,6 @@ export async function codexSessionCommand(
       supports_websockets: true,
       ...(address ? { base_url: address } : {}),
     });
-  const taskEnv: NodeJS.ProcessEnv = { ...env, MODEL_PROVIDER: target };
   // 禁止第三方地址沿用官方 OAuth。当前 API 通过 auth.json 提供密钥时改用明确的进程变量。
   const envKey = provider["env_key"];
   let key = typeof envKey === "string" ? env[envKey] : provider["experimental_bearer_token"];
@@ -130,12 +143,11 @@ export async function codexSessionCommand(
     provider["requires_openai_auth"] = false;
     if (!envKey) provider["experimental_bearer_token"] = key;
   }
+  // 同 ID 由 Codex 读取原生配置。只有恢复旧 ID 才需要重建供应商表。
+  if (target === id) return command;
+  const taskEnv: NodeJS.ProcessEnv = { ...env, MODEL_PROVIDER: target };
   const needsIsolation =
-    target === "openai" ||
-    !/^[\w-]+$/u.test(target) ||
-    (Object.hasOwn(providers, target) &&
-      (target !== id || object(providers[id])["requires_openai_auth"] === true));
-  if (target === id && !needsIsolation) return { ...command, env: taskEnv };
+    target === "openai" || !/^[\w-]+$/u.test(target) || Object.hasOwn(providers, target);
   // ACP 会记录 CODEX_CONFIG 并将供应商表转成 CLI 参数，内联凭据只能通过环境变量引用。
   const token = provider["experimental_bearer_token"];
   if (typeof token === "string") {
@@ -182,9 +194,15 @@ export async function launchCodexSession(
 ) {
   const revision = () => codexRevision(command.env ?? process.env, command.cwd);
   const before = await revision();
-  const spec = await codexSessionCommand(command, route);
+  const env = command.env ?? process.env;
+  const native = await readCodexConfig(env, command.cwd);
+  const spec = await codexSessionCommand(command, route, native);
   try {
     const handle = await start(spec);
+    const { directory } = native;
+    const database = rolloutDatabase(native, env);
+    handle.connection.prepareSession = (sessionId) =>
+      repairCodexRollouts(directory, database, { sessionId });
     handle.connection.routeChanged = async () => before !== (await revision());
     if (!spec.cleanup) return handle;
     return {

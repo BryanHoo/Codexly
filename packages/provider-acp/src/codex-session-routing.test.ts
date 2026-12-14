@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { codexResumeProvider, codexSessionCommand } from "./codex-session-routing.js";
 
-it("新会话将选中 profile 的供应商映射为 OpenAI，保留覆盖和密钥隔离", async () => {
+it("新任务和同 ID 续聊使用原生 profile，跨 ID 兼容只传当前配置", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "codex-profile-"));
   const path = join(cwd, "config.toml");
   const config = `profile = "work"
@@ -27,7 +27,9 @@ http_headers = { X-Test = "private-header" }`;
   };
   try {
     await writeFile(path, config);
-    const session = await codexSessionCommand(command, {});
+    expect(await codexSessionCommand(command, {})).toBe(command);
+    expect(await codexSessionCommand(command, { previous: "custom" })).toBe(command);
+    const session = await codexSessionCommand(command, { previous: "OpenAI" });
     expect(session.env?.["MODEL_PROVIDER"]).toBe("OpenAI");
     const json = session.env?.["CODEX_CONFIG"] ?? "";
     expect(json).not.toContain("private-");
@@ -43,8 +45,6 @@ http_headers = { X-Test = "private-header" }`;
     expect(session.env?.[provider.env_key]).toBe("private-token");
     expect(session.env?.[provider.env_http_headers["X-Test"]]).toBe("private-header");
     expect(await readFile(path, "utf8")).toBe(config);
-    const legacy = await codexSessionCommand(command, { previous: "custom" });
-    expect(legacy.env?.["MODEL_PROVIDER"]).toBe("custom");
     const removed = await codexSessionCommand(command, { previous: "removed" });
     expect(removed.env?.["MODEL_PROVIDER"]).toBe("removed");
     expect(removed.env?.["CODEX_CONFIG"]).toContain("localhost:6781");
@@ -147,6 +147,31 @@ it("旧 openai 使用当前自定义密钥，隔离全局账号，关闭后移�
     await expect(codexSessionCommand({ ...command, env: { CODEX_HOME: cwd } }, {})).rejects.toThrow(
       "密钥环境变量为空",
     );
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+it("OpenAI 使用 requires_openai_auth 时同 ID 沿用原目录，认证更新后仍由 Codex 读取", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "codex-same-id-"));
+  const command = { command: "codex-acp", args: [], cwd, env: { CODEX_HOME: cwd } };
+  try {
+    await writeFile(
+      join(cwd, "config.toml"),
+      `model_provider="OpenAI"
+[model_providers.OpenAI]
+name="relay"
+base_url="https://new.example/v1"
+requires_openai_auth=true`,
+    );
+    for (const key of ["first", "second"]) {
+      await writeFile(join(cwd, "auth.json"), JSON.stringify({ OPENAI_API_KEY: key }));
+      expect(await codexSessionCommand(command, {})).toBe(command);
+      expect(await codexSessionCommand(command, { previous: "OpenAI" })).toBe(command);
+      const legacy = await codexSessionCommand(command, { previous: "old" });
+      expect(legacy.env?.["CODEX_HOME"]).toBe(cwd);
+      expect(legacy.env?.["CODEXLY_PROVIDER_TOKEN"]).toBe(key);
+    }
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
