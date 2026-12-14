@@ -352,15 +352,3 @@ fn truncate_notes(notes: &str) -> String {
 
 #[cfg(test)]
 mod tests;
-
-#[test]
-fn app_update_policy_only_installs_staged_update_for_confirmed_exit() {
-    use super::app_update_runtime::AutomaticUpdate;
-    assert!(AutomaticUpdate::Download.installs_on_exit(0, false, true));
-    assert!(!AutomaticUpdate::Notify.installs_on_exit(0, false, true));
-    assert!(!AutomaticUpdate::Off.installs_on_exit(0, false, true));
-    assert!(AutomaticUpdate::Off.installs_on_exit(0, true, true));
-    assert!(!AutomaticUpdate::Download.installs_on_exit(1, false, true));
-    assert!(!AutomaticUpdate::Download.installs_on_exit(0, false, false));
-    assert!(AutomaticUpdate::Download.installs_on_exit(0, true, false));
-}

@@ -1,7 +1,7 @@
 export const settings = {
   about: {
     automaticUpdate: "自动更新",
-    automaticDescription: "选择何时检查、下载和安装新版。",
+    automaticDescription: "选择如何检查和下载新版本。",
     externalInstallDescription:
       "此安装包可检查更新，安装请使用 GitHub 下载的安装包或系统包管理器。",
     sourceDescription: "从 GitHub 检查并下载桌面更新。",
@@ -10,12 +10,13 @@ export const settings = {
     installRequested: "已请求重启安装",
     restartToInstall: "重启并安装",
     unchecked: "尚未检查更新",
-    downloadFailed: "自动下载失败",
-    backgroundDownloading: "正在下载 {{version}}",
+    downloadFailed: "后台下载失败",
+    backgroundDownloading: "正在后台下载",
+    backgroundDownloadHint: "你可以继续使用 Codexly，下载完成后再重启更新。",
+    downloadingVersion: "正在下载 {{version}}",
     lastCheck: "上次检查 {{time}}",
     automaticModes: {
-      download: "自动下载，退出时安装",
-      restart: "自动下载，重启时安装",
+      restart: "后台下载，重启更新",
       notify: "仅检查并提醒",
       off: "手动检查",
     },

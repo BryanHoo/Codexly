@@ -26,7 +26,7 @@ import {
 import { SettingsField, SettingsSelect, type SettingsSectionId } from "./global-settings-fields.js";
 
 const externalUpdateModes = ["notify", "off"] as const;
-const automaticModes = ["download", "restart", ...externalUpdateModes] as const;
+const automaticModes = ["restart", ...externalUpdateModes] as const;
 
 export function GlobalSettingsAbout({
   activeSection,
@@ -83,6 +83,7 @@ export function GlobalSettingsAbout({
   const mode = savingMode ?? appInfo?.automaticUpdate;
   const version = appInfo?.latestVersion;
   const status = appInfo?.status;
+  const backgroundDownloading = status === "downloading" && !isUpdating;
   const canInstall = appInfo?.canInstallUpdate !== false;
   const updateModes = canInstall ? automaticModes : externalUpdateModes;
   const showUpdateAction =
@@ -90,18 +91,28 @@ export function GlobalSettingsAbout({
     (status === "available" || status === "ready" || status === "download-failed" || isUpdating);
   const statusLabel =
     updateCheckError ??
-    (status === "available"
+    (status === "available" || backgroundDownloading
       ? t("about.available", { version })
       : status === "ready"
         ? t("about.ready", { version })
         : status === "download-failed"
           ? t("about.downloadFailed")
           : status === "downloading"
-            ? t("about.backgroundDownloading", { version })
+            ? t("about.downloadingVersion", { version })
             : status === "unchecked"
               ? t("about.unchecked")
               : t("about.current"));
   const checkedAt = appInfo?.checkedAt;
+  const updateDescription = backgroundDownloading
+    ? t("about.backgroundDownloadHint")
+    : checkedAt == null
+      ? undefined
+      : t("about.lastCheck", {
+          time: new Intl.DateTimeFormat(i18n.language, {
+            dateStyle: "medium",
+            timeStyle: "short",
+          }).format(checkedAt * 1000),
+        });
 
   return (
     <SettingsAbout
@@ -183,37 +194,38 @@ export function GlobalSettingsAbout({
           <SettingsField
             wideControl
             label={isChecking ? t("about.checking") : statusLabel}
-            {...(checkedAt == null
-              ? {}
-              : {
-                  description: t("about.lastCheck", {
-                    time: new Intl.DateTimeFormat(i18n.language, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(checkedAt * 1000),
-                  }),
-                })}
+            {...(updateDescription && { description: updateDescription })}
           >
             <SettingsUpdateActions
               checkAction={
-                <Button
-                  disabled={isChecking || status === "downloading"}
-                  onClick={() => void checkForUpdates()}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  {isChecking ? (
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="animate-spin"
-                      data-icon="inline-start"
-                    />
-                  ) : (
-                    <RefreshCw aria-hidden="true" data-icon="inline-start" />
-                  )}
-                  {isChecking ? t("about.checking") : t("about.check")}
-                </Button>
+                backgroundDownloading ? (
+                  <span
+                    className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-pill bg-brand/10 px-2.5 text-label font-medium text-brand-strong"
+                    role="status"
+                  >
+                    <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
+                    {t("about.backgroundDownloading")}
+                  </span>
+                ) : isUpdating ? null : (
+                  <Button
+                    disabled={isChecking}
+                    onClick={() => void checkForUpdates()}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    {isChecking ? (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="motion-safe:animate-spin"
+                        data-icon="inline-start"
+                      />
+                    ) : (
+                      <RefreshCw aria-hidden="true" data-icon="inline-start" />
+                    )}
+                    {isChecking ? t("about.checking") : t("about.check")}
+                  </Button>
+                )
               }
             >
               <Button

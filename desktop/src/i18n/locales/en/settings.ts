@@ -1,7 +1,7 @@
 export const settings = {
   about: {
     automaticUpdate: "Automatic updates",
-    automaticDescription: "Choose when to check, download, and install new versions.",
+    automaticDescription: "Choose whether to check for updates and download them in the background.",
     externalInstallDescription:
       "This build can check for updates. Use GitHub or your system package manager to install them.",
     sourceDescription: "Desktop updates are checked and downloaded from GitHub.",
@@ -10,12 +10,13 @@ export const settings = {
     installRequested: "Restart to install requested",
     restartToInstall: "Restart and install",
     unchecked: "Updates have not been checked",
-    downloadFailed: "Automatic download failed",
-    backgroundDownloading: "Downloading {{version}}",
+    downloadFailed: "Background download failed",
+    backgroundDownloading: "Downloading in the background",
+    backgroundDownloadHint: "You can keep using Codexly. Restart to update when the download finishes.",
+    downloadingVersion: "Downloading {{version}}",
     lastCheck: "Last checked {{time}}",
     automaticModes: {
-      download: "Auto, install on quit",
-      restart: "Auto, install on restart",
+      restart: "Update on restart",
       notify: "Check and notify",
       off: "Check manually",
     },

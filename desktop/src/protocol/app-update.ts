@@ -18,7 +18,6 @@ export const AppUpdateStatusSchema = Type.Union([
 export type AppUpdateStatus = Static<typeof AppUpdateStatusSchema>;
 
 export const AutomaticUpdateSchema = Type.Union([
-  Type.Literal("download"),
   Type.Literal("restart"),
   Type.Literal("notify"),
   Type.Literal("off"),

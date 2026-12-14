@@ -31,7 +31,7 @@ const SETTINGS_FILE: &str = "app-update-settings.json";
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum AutomaticUpdate {
     #[default]
-    Download,
+    #[serde(alias = "download")]
     Restart,
     Notify,
     Off,
@@ -39,12 +39,7 @@ pub(crate) enum AutomaticUpdate {
 
 impl AutomaticUpdate {
     fn downloads_automatically(self) -> bool {
-        matches!(self, Self::Download | Self::Restart)
-    }
-
-    pub(super) fn installs_on_exit(self, code: i32, restart: bool, release_build: bool) -> bool {
-        // 普通退出只安装退出模式的更新。点击「重启并安装」仍可让任一模式安装。
-        code == 0 && (restart || (release_build && self == Self::Download))
+        self == Self::Restart
     }
 }
 
@@ -65,6 +60,14 @@ struct UpdateState {
     staged: Option<(Update, File)>,
     exiting: bool,
     restart: bool,
+}
+
+impl UpdateState {
+    fn begin_exit(&mut self, code: i32) -> bool {
+        self.exiting = true;
+        // 只有用户明确请求重启安装时才应用更新，普通退出不安装。
+        code == 0 && std::mem::take(&mut self.restart)
+    }
 }
 
 fn is_release_build() -> bool {
@@ -347,7 +350,7 @@ pub(super) async fn set_mode(app: &AppHandle, mode: AutomaticUpdate) -> Result<(
         AppError::FilesystemRequestFailed
     })?;
     state.mode = mode;
-    // 切换安装时机时继续保留已验签的包，关掉自动下载时再释放它。
+    // 关掉后台下载时释放已验签的包，已请求重启安装的除外。
     if !mode.downloads_automatically() && !state.restart {
         state.staged = None;
     }
@@ -368,14 +371,9 @@ pub(super) async fn cancel_restart(app: &AppHandle) {
 pub(super) async fn install_on_exit(app: &AppHandle, code: i32) -> bool {
     let runtime = app.state::<AppUpdateRuntime>();
     let mut state = runtime.state.lock().await;
-    state.exiting = true;
-    if !state
-        .mode
-        .installs_on_exit(code, state.restart, is_release_build())
-    {
+    if !state.begin_exit(code) {
         return false;
     }
-    let restart = std::mem::take(&mut state.restart);
     let Some((update, mut file)) = state.staged.take() else {
         return false;
     };
@@ -386,7 +384,7 @@ pub(super) async fn install_on_exit(app: &AppHandle, code: i32) -> bool {
         move || -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
-            update.restart_after_install(restart).install(bytes)?;
+            update.restart_after_install(true).install(bytes)?;
             Ok(())
         },
     )
@@ -396,7 +394,7 @@ pub(super) async fn install_on_exit(app: &AppHandle, code: i32) -> bool {
         Ok(Err(error)) => diagnostics::record_error("app_update_install_failed", error),
         Err(error) => diagnostics::record_error("app_update_install_failed", error),
     }
-    restart
+    true
 }
 
 #[cfg(test)]
@@ -413,17 +411,33 @@ mod tests {
         assert!(!is_macos_app(Path::new("/build/Contents/MacOS/codexly")));
     }
 
+    #[test]
+    fn app_update_only_installs_on_explicit_clean_restart() {
+        for mode in [
+            AutomaticUpdate::Restart,
+            AutomaticUpdate::Notify,
+            AutomaticUpdate::Off,
+        ] {
+            let state = |restart| UpdateState {
+                mode,
+                restart,
+                ..Default::default()
+            };
+            assert!(!state(false).begin_exit(0));
+            assert!(!state(true).begin_exit(1));
+            assert!(state(true).begin_exit(0));
+        }
+    }
+
     #[tokio::test]
-    async fn app_update_restart_preference_loads_and_requires_an_explicit_restart() {
+    async fn app_update_legacy_download_preference_uses_restart() {
         let root = tempfile::tempdir().unwrap();
-        tokio::fs::write(root.path().join(SETTINGS_FILE), br#""restart""#)
+        tokio::fs::write(root.path().join(SETTINGS_FILE), br#""download""#)
             .await
             .unwrap();
         let mode = read_mode(root.path()).await.unwrap();
         assert!(mode.downloads_automatically());
-        assert!(!mode.installs_on_exit(0, false, true));
-        assert!(mode.installs_on_exit(0, true, true));
-        assert!(!mode.installs_on_exit(1, true, true));
+        assert_eq!(serde_json::to_value(mode).unwrap(), "restart");
     }
 
     #[tokio::test]
@@ -431,12 +445,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         assert_eq!(
             read_mode(root.path()).await.unwrap(),
-            AutomaticUpdate::Download
+            AutomaticUpdate::Restart
         );
         for mode in [
             AutomaticUpdate::Notify,
             AutomaticUpdate::Off,
-            AutomaticUpdate::Download,
             AutomaticUpdate::Restart,
         ] {
             write_mode(root.path(), mode).await.unwrap();

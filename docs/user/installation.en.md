@@ -130,7 +130,7 @@ On Windows, when upgrading from CodeAgent, uninstall the old app in Windows Sett
 
 Starting with 0.44.1, the Windows installer stops leftover agent runtimes in the current installation directory before updating or uninstalling, preventing file locks from blocking installation. Save your work and finish running tasks before updating. If an older version stalls during an in-app update, quit the app, download the new installer from official Releases, and run it again.
 
-Check for new versions under **Settings → About → Software updates**. On builds that support in-app installation, **Automatic updates** can download and install on quit or restart, check and notify, or check manually. Once a download is ready, select **Restart and install** to apply it immediately.
+Check for new versions under **Settings → About → Software updates**. On builds that support in-app installation, choose **Update on restart**, **Check and notify**, or **Check manually** under **Automatic updates**. The first option downloads updates in the background while you work. When the download finishes, select **Restart and install** to apply it. Quitting normally does not install the update.
 
 For builds maintained through an external installer or system package manager, open the download link in **About**. For portable Windows builds, quit the app and replace the complete extracted directory, including the app, ACP host, and `runtime`. If you use a legacy macOS build, upgrade to macOS 14.5+ and install the current package manually.
 
