@@ -36,25 +36,10 @@ function TurnGenerationRate({
     () => store.getState().turnOutputRates.current?.read(turnId) ?? null,
   );
   useEffect(() => {
-    const read = (now?: number) =>
-      store.getState().turnOutputRates.current?.read(turnId, now) ?? null;
-    let displayed = read();
-    setRate(displayed);
-    // 首个有效读数立刻显示。之后复用秒级时钟刷新数值，正文更新仅检查显隐。
-    const unsubscribe = store.subscribe(() => {
-      const current = read();
-      if ((current === null) === (displayed === null)) return;
-      displayed = current;
-      setRate(current);
+    // 复用可见页面的秒级时钟，正文增量不触发速率组件更新。
+    return subscribeTurnProcessingClock((now) => {
+      setRate(store.getState().turnOutputRates.current?.read(turnId, now) ?? null);
     });
-    const stopClock = subscribeTurnProcessingClock((now) => {
-      displayed = read(now);
-      setRate(displayed);
-    });
-    return () => {
-      unsubscribe();
-      stopClock();
-    };
   }, [store, turnId]);
 
   return <TurnOutputRateLabel rate={rate} />;

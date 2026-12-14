@@ -1,3 +1,4 @@
+import type { OutputRate } from "@codexly/frontend-core/turn-output-rate";
 import { useEffect, useState } from "react";
 import {
   resolveTurnProcessingTime,
@@ -23,15 +24,17 @@ export function useTurnProcessingTime(timing: TurnProcessingTiming) {
 }
 
 /** 速率以一位小数展示，数字和单位保持同行。 */
-export function TurnOutputRateLabel({ rate }: Readonly<{ rate: number | null }>) {
+export function TurnOutputRateLabel({ rate }: Readonly<{ rate: OutputRate | null }>) {
   // 缺少采样时隐藏整项，分隔点随速率一起出现。
-  if (rate === null || !Number.isFinite(rate) || rate <= 0) return null;
+  if (rate === null || !Number.isFinite(rate.value) || rate.value <= 0) return null;
   // 从 999.95 起缩写以避免进位后显示四位整数。
-  const value = rate >= 999.95 ? `${(rate / 1_000).toFixed(1)}k` : rate.toFixed(1);
+  const value =
+    rate.value >= 999.95 ? `${(rate.value / 1_000).toFixed(1)}k` : rate.value.toFixed(1);
   if (value === "0.0") return null;
   return (
     <span className="whitespace-nowrap">
       <span aria-hidden="true">· </span>
+      {rate.estimated ? "≈ " : ""}
       {value} t/s
     </span>
   );

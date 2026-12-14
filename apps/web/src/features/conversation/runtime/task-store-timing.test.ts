@@ -10,7 +10,7 @@ import {
   timestamp,
 } from "./task-store.test-support.js";
 
-describe("回合累计输出速率", () => {
+describe("回合近期输出速率", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -66,7 +66,8 @@ describe("回合累计输出速率", () => {
         },
       });
     };
-    return { rate: () => rates.read(turnId), reply, send, state, tick, usage };
+    const reading = () => rates.read(turnId);
+    return { rate: () => reading()?.value ?? null, reading, reply, send, state, tick, usage };
   }
 
   it("从首包开始计入所有前台输出，满一秒后即使没有新事件也会刷新", () => {
@@ -87,15 +88,17 @@ describe("回合累计输出速率", () => {
     reply(9_000, "忽略", "acp:message:user:echo");
     reply(9_000, "忽略", "acp:child:other:acp:message:assistant:reply");
     reply(9_000, "忽略", "acp:delegation:output");
-    expect(rate()).toBeCloseTo(130 / 6);
+    expect(rate()).toBe(100);
+    tick(10_000);
+    expect(rate()).toBe(30);
 
     state.reconcile({ ...createResponse(), checkpoint: { sessionId: "session-1", sequence: 15 } });
-    expect(rate()).toBeCloseTo(130 / 6);
+    expect(rate()).toBe(30);
     state.hydrate(createResponse());
     expect(rate()).toBeNull();
   });
 
-  it("排除工具和审批等待，按批次内事件时间继续累计", () => {
+  it("排除工具和审批等待，按批次内事件时间分段采样", () => {
     const { rate, reply, send, tick, usage } = setup();
     const tool = { id: "tool", type: "tool", name: "read", status: "running" } as const;
     const pending = createPendingRequest();
@@ -130,7 +133,7 @@ describe("回合累计输出速率", () => {
     tick(11_000);
     reply(11_000, "x".repeat(400));
     tick(12_000);
-    expect(rate()).toBeCloseTo(200 / 3);
+    expect(rate()).toBe(100);
 
     send(12_000, {
       type: "pending_request.created",
@@ -138,7 +141,7 @@ describe("回合累计输出速率", () => {
       payload: { request: pending },
     });
     tick(15_000);
-    expect(rate()).toBeCloseTo(200 / 3);
+    expect(rate()).toBe(100);
     send(15_000, {
       type: "pending_request.resolved",
       itemId: resolved.itemId,
@@ -146,27 +149,75 @@ describe("回合累计输出速率", () => {
     });
     reply(15_000, "x".repeat(200));
     tick(16_000);
-    expect(rate()).toBe(62.5);
+    expect(rate()).toBe(50);
   });
 
-  it("用累计上报校正估算，并计入上报后新增的文本", () => {
-    const { rate, reply, tick, usage } = setup();
+  it("连续输出时只取最近三秒的样本并平滑速率变化", () => {
+    const { reading, reply, tick } = setup();
+    for (let second = 0; second < 4; second++) {
+      reply(second * 1_000, "x".repeat(second === 0 ? 400 : 160));
+    }
+    tick(4_000);
+    // 三秒滚动均值为 100、70、60、40，平滑后依次为 100、88、76.8、62.08。
+    expect(reading()?.value).toBeCloseTo(62.08);
+    expect(reading()?.estimated).toBe(true);
+    const last = reading();
+    tick(20_000);
+    expect(reading()).toBe(last);
+  });
+
+  it("输出停顿九秒不拉低读数，恢复后重新采样", () => {
+    const { reading, reply, tick } = setup();
+    for (const start of [0, 10_000]) {
+      for (let i = 0; i < 10; i++) {
+        tick(start + i * 100);
+        reply(start + i * 100, "x".repeat(20));
+      }
+      tick(start + 1_000);
+      expect(reading()).toEqual({ value: 50, estimated: true });
+      tick(start + 10_000);
+      expect(reading()).toEqual({ value: 50, estimated: true });
+    }
+  });
+
+  it("优先采用同段累计上报的增量，计数回退时恢复文本估算", () => {
+    const { reading, reply, tick, usage } = setup();
     usage(0, 0);
     tick(1_000);
-    expect(rate()).toBeNull();
+    expect(reading()).toBeNull();
     reply(1_000, "x".repeat(80));
     tick(2_000);
-    expect(rate()).toBe(20);
+    expect(reading()).toEqual({ value: 20, estimated: true });
     usage(2_000, 60);
-    expect(rate()).toBe(60);
-    tick(2_500);
-    reply(2_500, "x".repeat(120));
-    expect(rate()).toBe(60);
-    usage(2_500, 90);
-    expect(rate()).toBe(60);
+    expect(reading()).toEqual({ value: 60, estimated: false });
+    reply(2_000, "x".repeat(120));
     tick(3_000);
     usage(3_000, 0);
-    expect(rate()).toBe(25);
+    expect(reading()).toEqual({ value: 25, estimated: true });
+  });
+
+  it("不规则的密集上报不会误触发空闲，重复上报不增加生成时间", () => {
+    const { reading, usage } = setup();
+    usage(0, 0);
+    usage(900, 45);
+    usage(1_800, 90);
+    expect(reading()).toEqual({ value: 50, estimated: false });
+    usage(2_900, 90);
+    usage(3_500, 400);
+    expect(reading()).toEqual({ value: 50, estimated: false });
+  });
+
+  it("仅有用量上报时按增量计量，长停顿后的累计值只作为新基线", () => {
+    const { reading, usage } = setup();
+    usage(0, 1_000);
+    expect(reading()).toBeNull();
+    usage(1_000, 1_060);
+    expect(reading()).toEqual({ value: 60, estimated: false });
+    usage(2_000, 1_060);
+    usage(3_000, 1_800);
+    expect(reading()).toEqual({ value: 60, estimated: false });
+    usage(4_000, 1_840);
+    expect(reading()).toEqual({ value: 40, estimated: false });
   });
 });
 

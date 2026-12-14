@@ -83,10 +83,10 @@ it.each(["web", "desktop"])("%s 在窄屏任务整个运行过程中显示速率
   };
   receive(0, [reported, message]);
   const reasoning = { ...message, type: "reasoning.delta", itemId: "reasoning", payload: { delta: "text".repeat(9), field: "content" } } as const;
-  receive(300, [{ ...reasoning, sequence: 3 }]);
+  receive(700, [{ ...reasoning, sequence: 3 }]);
   expect(status()?.textContent).not.toContain("t/s");
   now = startedAt + 1_000;
-  await expect.poll(speed, { timeout: 2_000 }).toBe("· 52.0 t/s");
+  await expect.poll(speed, { timeout: 2_000 }).toBe("· ≈ 52.0 t/s");
   // 首段输出两秒，等待期间即使有用量事件也保留读数。
   receive(2_000, [
     { ...reported, sequence: 4, payload: { ...reported.payload, outputTokens: 100 } },
@@ -101,7 +101,7 @@ it.each(["web", "desktop"])("%s 在窄屏任务整个运行过程中显示速率
   expect(speed()).toBe("· 50.0 t/s");
   receive(11_000, [{ ...message, sequence: 8, payload: { delta: "text".repeat(80) } }]);
   now = startedAt + 12_000;
-  await expect.poll(speed, { timeout: 2_000 }).toBe("· 60.0 t/s");
+  await expect.poll(speed, { timeout: 2_000 }).toBe("· ≈ 80.0 t/s");
   receive(12_000, [{ ...event, sequence: 9, type: "turn.completed", payload: { turn: { ...turn, status: "completed", completedAt: new Date(now).toISOString() } } }]);
   await expect.poll(status).toBeNull();
   await screen.unmount();
