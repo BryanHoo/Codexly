@@ -16,10 +16,13 @@ import {
 } from "./connection-cancellation.js";
 import { acpClientCapabilities, type AcpClientCallbacks } from "./connection-callbacks.js";
 export type { AcpClientCallbacks } from "./connection-callbacks.js";
-
 const SESSION_CAPACITY = 64;
 /** 通过 ACP 稳定接口及 Agent 主动公布的扩展通信。 */
 export class AcpConnection {
+  routeChanged?: () => Promise<boolean>;
+  async assertCurrentRoute() {
+    if (await this.routeChanged?.()) throw new Error("供应商已更改，请重新发送");
+  }
   readonly #activePrompts = new Map<string, ActivePrompt>();
   readonly #cancellations = new Map<string, PendingCancellation>();
   readonly #sessions = new Set<string>();

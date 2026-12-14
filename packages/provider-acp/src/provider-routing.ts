@@ -1,4 +1,10 @@
-import { readNativeConnection, type NativeConnection } from "./native-connection.js";
+import { saveCodexProvider } from "./codex-provider-settings.js";
+import {
+  endpoint,
+  readCodexConfig,
+  readNativeConnection,
+  type NativeConnection,
+} from "./native-connection.js";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { Value } from "@sinclair/typebox/value";
 import {
@@ -8,6 +14,7 @@ import {
   type AgentEngine,
 } from "@codexly/protocol";
 import type { AcpConnection } from "./connection.js";
+import type { AcpAgentHandle, AcpAgentLaunchOptions } from "./agent-launcher.js";
 import type { AcpSettingsStore } from "./settings-store.js";
 
 /** 只调用 ACP 的通用供应商接口；协议、请求头和模型查询均由 agent 处理。 */
@@ -62,13 +69,28 @@ export class AcpProviderRouting {
   }
   async configure(connection: AcpConnection, config: AcpProviderConfig): Promise<AcpProviderPage> {
     const saved = structuredClone(config);
+    const codex = this.engine === "codex";
+    if (
+      codex &&
+      (saved.providerId !== "openai" || saved.apiType !== "openai" || !endpoint(saved.baseUrl))
+    )
+      throw new Error("Codex 供应商配置无效");
+    const native = codex
+      ? await readCodexConfig(this.store.environment ?? process.env, process.cwd())
+      : undefined;
     // 只在同一地址复用已有密钥，修复故障供应商时不能把旧凭据发给新地址。
     if (saved.headers === undefined) {
-      const previous = (await this.store.read(this.engine)).providers?.[saved.providerId];
+      const previous = codex
+        ? undefined
+        : (await this.store.read(this.engine)).providers?.[saved.providerId];
       const source = previous ?? (await this.readNative());
       saved.headers = source?.baseUrl === saved.baseUrl ? (source.headers ?? {}) : {};
     }
     await this.#set(connection, saved);
+    if (native) {
+      await saveCodexProvider(this.store, saved, native.content);
+      return this.list(connection);
+    }
     await this.store.update(this.engine, (current) => ({
       ...current,
       providers: { ...current.providers, [saved.providerId]: saved },
@@ -80,6 +102,10 @@ export class AcpProviderRouting {
   }
   async disable(connection: AcpConnection, providerId: string): Promise<AcpProviderPage> {
     await this.#disable(connection, providerId);
+    if (this.engine === "codex") {
+      await saveCodexProvider(this.store);
+      return this.list(connection);
+    }
     await this.store.update(this.engine, (current) => ({
       ...current,
       providers: Object.fromEntries(
@@ -98,7 +124,27 @@ export class AcpProviderRouting {
     if (provider.required) throw new Error("ACP 必需供应商不能禁用");
     await connection.transport.agent.request(acp.methods.agent.providers.disable, { providerId });
   }
+  async launchTask(
+    launch: (options: AcpAgentLaunchOptions) => Promise<AcpAgentHandle>,
+    previous?: string,
+    signal?: AbortSignal,
+  ): Promise<AcpAgentHandle> {
+    signal?.throwIfAborted();
+    const handle = await launch({
+      ...(signal && { signal }),
+      ...(this.engine === "codex" && { codexSession: previous ? { previous } : {} }),
+    });
+    try {
+      signal?.throwIfAborted();
+      await this.restore(handle.connection);
+      return handle;
+    } catch (error) {
+      await handle.close();
+      throw error;
+    }
+  }
   async restore(connection: AcpConnection): Promise<void> {
+    if (this.engine === "codex") return;
     const saved = await this.store.inspect(this.engine);
     for (const config of Object.values(saved.providers ?? {})) await this.#set(connection, config);
     for (const id of saved.disabledProviders ?? []) await this.#disable(connection, id);

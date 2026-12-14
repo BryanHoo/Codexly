@@ -214,16 +214,12 @@ export class AcpProviderConnection {
       submitAcpTurn(operation, (agent) => !signal?.aborted && this.#refreshModel(agent));
   }
 
-  getForTurn(readVersion?: () => Promise<string | undefined>): Promise<AcpConnection> {
-    return readVersion ? this.#refreshRuntime(readVersion).then(() => this.get()) : this.get();
-  }
-
-  async #refreshRuntime(readVersion: () => Promise<string | undefined>): Promise<void> {
-    const agent = this.#instance;
-    const current = agent?.initialization.agentInfo?.version;
-    if (!agent || !current) return;
-    const version = await readVersion();
-    if (!version || version === current || this.#instance !== agent) return;
+  async getForTurn(readVersion?: () => Promise<string | undefined>): Promise<AcpConnection> {
+    const agent = await this.get();
+    const current = agent.initialization.agentInfo?.version;
+    const version = current && readVersion ? await readVersion() : undefined;
+    const changed = await agent.routeChanged?.();
+    if ((!changed && (!version || version === current)) || this.#instance !== agent) return agent;
     if (
       !this.isIdle(1) ||
       this.#previews > 0 ||
@@ -231,10 +227,15 @@ export class AcpProviderConnection {
       this.subagents.hasWork() ||
       [...this.sessions.values()].some((id) => agent.isAwaitingCancellation(id))
     )
-      throw new Error("Agent 已更新，请等待当前任务结束后重试");
+      throw new Error(
+        changed
+          ? "供应商已更改，请等待当前任务结束后重试"
+          : "Agent 已更新，请等待当前任务结束后重试",
+      );
     // 旧进程仍报告启动时的版本。先释放连接，下一次加载沿用存储中的原生会话 ID。
     this.#clear();
     agent.close();
+    return this.get();
   }
 
   #refreshModel(agent: AcpConnection): boolean {

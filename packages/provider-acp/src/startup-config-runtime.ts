@@ -1,3 +1,4 @@
+import { codexRevision } from "./native-connection.js";
 import { createHash } from "node:crypto";
 import { mkdir, stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -72,7 +73,11 @@ export function createAcpStartupConfig(
             return [path, info?.ino, info?.mtimeMs, info?.size];
           }),
         ),
-        engine === CODEFREE_ENGINE ? codefreeCredentialRevision(env) : undefined,
+        engine === "codex"
+          ? codexRevision(env, directory)
+          : engine === CODEFREE_ENGINE
+            ? codefreeCredentialRevision(env)
+            : undefined,
         settingsStore.inspect(engine),
       ]);
       // 只写入身份摘要，命令环境和设置里的认证信息留在宿主。
@@ -247,29 +252,25 @@ function startupAwareAcpConnector(
   engine: AgentEngine,
   cache: AcpStartupConfig,
   handles: Set<AcpAgentHandle>,
-  nativeCodexRouting: boolean,
+  previousProvider: string | undefined,
 ) {
   let reaping: Promise<void> | undefined;
   return async (callbacks: AcpClientCallbacks) => {
     // 协议流关闭不代表子进程已退出。重连前先回收旧进程，避免两个 Agent 同时占用原会话。
     await reaping;
     // 原生供应商的模型目录与网关不同，不能写入同一个启动配置缓存。
-    const binding = nativeCodexRouting ? undefined : cache.binding(engine).catch(() => undefined);
-    const handle = await runtime.launch(
-      engine,
-      scope,
-      binding ? observeAcpConnection(cache, engine, callbacks, binding) : callbacks,
+    const binding = previousProvider ? undefined : cache.binding(engine).catch(() => undefined);
+    const handle = await new AcpProviderRouting(engine, runtime.settings).launchTask(
+      (options) =>
+        runtime.launch(
+          engine,
+          scope,
+          binding ? observeAcpConnection(cache, engine, callbacks, binding) : callbacks,
+          options,
+        ),
+      previousProvider,
     );
     if (binding) bindings.set(handle.connection, binding);
-    // 在会话创建/恢复前恢复 ACP 路由；失败回收本次连接，不回退到默认供应商。
-    try {
-      // 原生会话由已有 Codex 配置选择供应商，ACP 网关覆盖只用于普通连接。
-      if (!nativeCodexRouting)
-        await new AcpProviderRouting(engine, runtime.settings).restore(handle.connection);
-    } catch (error) {
-      await handle.close();
-      throw error;
-    }
     handles.add(handle);
     const reaped = handle.connection.closed.then(() => handle.close());
     reaping = reaped;
@@ -296,7 +297,7 @@ export function createProjectAcpProvider(
     handles: Set<AcpAgentHandle>;
     onDiagnostic: ((entry: AcpRuntimeDiagnostic) => void) | undefined;
   },
-  nativeCodexRouting = false,
+  previousProvider?: string,
 ) {
   const provider = new AcpAgentProvider(
     engine,
@@ -309,9 +310,9 @@ export function createProjectAcpProvider(
       engine,
       source.cache,
       source.handles,
-      nativeCodexRouting,
+      previousProvider,
     ),
-    nativeCodexRouting
+    previousProvider
       ? undefined
       : initializeStartupAwareSession(source.cache, runtime.settings, engine),
     source.initialization,

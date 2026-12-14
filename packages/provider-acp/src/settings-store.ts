@@ -54,7 +54,7 @@ export class AcpSettingsStore {
     readonly environment?: NodeJS.ProcessEnv,
   ) {
     if (!environment) return;
-    for (const engine of ["codex", "claude"] as const) {
+    for (const engine of ["claude"] as const) {
       const pending = this.#syncNative(engine, environment);
       this.#startup.set(engine, pending);
       // 启动并行读取，不阻塞无关 Agent。写入失败由对应 Agent 的读写调用报告。
@@ -144,7 +144,14 @@ export class AcpSettingsStore {
     }
   }
   async #read(engine: AgentEngine): Promise<AcpStoredSettings> {
-    return (await this.#readFile(engine)) ?? empty();
+    const saved = (await this.#readFile(engine)) ?? empty();
+    // 旧 codex.json 的覆盖不参与展示、认证或发送，也不把旧凭据迁回全局。
+    if (engine === "codex") {
+      delete saved.providers;
+      delete saved.disabledProviders;
+      delete saved.nativeProvider;
+    }
+    return saved;
   }
   async #readFile(engine: AgentEngine): Promise<AcpStoredSettings | undefined> {
     const path = join(this.directory, `${engine}.json`);

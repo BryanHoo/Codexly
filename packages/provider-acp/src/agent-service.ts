@@ -1,3 +1,4 @@
+import { saveCodexProvider } from "./codex-provider-settings.js";
 import { readConnectedQuota } from "./account-quota.js";
 import { readNativeConnection, type NativeConnection } from "./native-connection.js";
 import type {
@@ -34,7 +35,6 @@ import {
   codefreeSignedOutProfile,
 } from "./codefree-authorization.js";
 import { previewCodefreeModels, type ReadCodefreeModels } from "./codefree-models.js";
-
 export class AcpAgentService implements AcpAgentSettingsService {
   readonly providers: NonNullable<AcpAgentSettingsService["providers"]>;
   #handle:
@@ -76,11 +76,18 @@ export class AcpAgentService implements AcpAgentSettingsService {
     this.#previewCached = createAcpPreviewReader(() => store.inspect(engine), codefreeRevision);
     const routing = new AcpProviderRouting(engine, store, this.readNative);
     const editable = () => this.#agent(undefined, undefined, true);
+    const edit = async <T>(work: Promise<T>) => {
+      try {
+        return await work;
+      } finally {
+        if (engine === "codex") await this.#closeHandle();
+      }
+    };
     this.providers = {
       list: () => this.#run(async () => routing.list(await editable()), true),
       configure: (config) =>
-        this.#run(async () => routing.configure(await editable(), config), true),
-      disable: (id) => this.#run(async () => routing.disable(await editable(), id), true),
+        this.#run(async () => edit(routing.configure(await editable(), config)), true),
+      disable: (id) => this.#run(async () => edit(routing.disable(await editable(), id)), true),
     };
   }
   #run<T>(action: () => Promise<T>, authentication = false): Promise<T> {
@@ -175,6 +182,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
     return this.#run(async () => {
       const profile = await this.#inspect();
       try {
+        if (this.engine === "codex") await saveCodexProvider(this.store);
         await auth.logoutAcpConnection(profile, this.#handle?.connection, this.store);
         return {};
       } finally {
@@ -183,7 +191,6 @@ export class AcpAgentService implements AcpAgentSettingsService {
       }
     });
   }
-
   async #inspect(
     signal?: AbortSignal,
     onAntigravitySession?: Parameters<defaultsConfig.InspectWithSession>[0],
@@ -243,7 +250,6 @@ export class AcpAgentService implements AcpAgentSettingsService {
     );
     return failed ? { ...profile, providerRestoreFailed: true } : profile;
   }
-
   /** 快照读取与设置写入共享连接生命周期，后台目录导入独立于响应。 */
   readSettingsSnapshot(signal: AbortSignal): Promise<AcpSettingsSnapshot> {
     return this.#run(async () => {
@@ -267,7 +273,6 @@ export class AcpAgentService implements AcpAgentSettingsService {
       }
     });
   }
-
   #discoverSettingsHistory() {
     const connection = this.#handle?.connection;
     if (this.#settingsDiscovery || !connection || connection.transport.signal.aborted) return;
@@ -321,6 +326,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
           attemptId,
           elicitations,
         );
+        if (this.engine === "codex") await saveCodexProvider(this.store);
         await this.invalidateSettingsSnapshot?.().catch(() => undefined);
         signal?.throwIfAborted();
         return {};

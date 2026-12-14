@@ -8,7 +8,7 @@ export function createPersistentAgentPeer(
   onSetConfig?: (configId: string, value: string | boolean) => void,
   loadError?: (
     sessionId: string,
-    gateway: boolean,
+    previous: string | undefined,
   ) => { code: number; message: string; data?: unknown } | undefined,
   supportsGateway = false,
   listSessions: () => acp.ListSessionsResponse = () => ({ sessions: [] }),
@@ -31,8 +31,7 @@ export function createPersistentAgentPeer(
       ],
     },
   ];
-  const launch: AcpAgentLauncher = async (_engine, _scope, callbacks) => {
-    let gateway = false;
+  const launch: AcpAgentLauncher = async (_engine, _scope, callbacks, launchOptions) => {
     const a = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
     const b = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
     const peer = acp
@@ -51,7 +50,6 @@ export function createPersistentAgentPeer(
         providers: [{ providerId: "openai", supported: ["openai"], required: false }],
       }))
       .onRequest(acp.methods.agent.providers.set, () => {
-        gateway = true;
         return {};
       })
       .onRequest(acp.methods.agent.session.new, () => {
@@ -61,7 +59,7 @@ export function createPersistentAgentPeer(
       })
       .onRequest(acp.methods.agent.session.resume, ({ params }) => {
         loaded.push(params.sessionId);
-        const error = loadError?.(params.sessionId, gateway);
+        const error = loadError?.(params.sessionId, launchOptions?.codexSession?.previous);
         if (error) throw new acp.RequestError(error.code, error.message, error.data);
         return { configOptions: options };
       })
@@ -82,7 +80,7 @@ export function createPersistentAgentPeer(
       )
       .onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
         loaded.push(params.sessionId);
-        const error = loadError?.(params.sessionId, gateway);
+        const error = loadError?.(params.sessionId, launchOptions?.codexSession?.previous);
         if (error) throw new acp.RequestError(error.code, error.message, error.data);
         // 模拟持久化 agent 按 ACP 约定重放原会话，不能用空重放伪造恢复成功。
         for (const [index, entry] of (transcripts.get(params.sessionId) ?? []).entries()) {

@@ -8,13 +8,14 @@ Web CLI 通过 `AcpApplicationRuntime` 装配运行时，桌面端通过 Bun 编
 
 ## 核心模块与职责
 
-- **`AcpRuntime`**：通过动态引擎路由按项目按需装配任意合法 `AgentEngine`（`codex`、`claude`、`acp-*`）的 `AcpAgentProvider`，仅实际执行时启动目标 Agent。项目释放等待终态提交并清理进程；新连接先恢复保存的供应商路由，再创建或加载会话。
+- **`AcpRuntime`**：通过动态引擎路由按项目按需装配任意合法 `AgentEngine`（`codex`、`claude`、`acp-*`）的 `AcpAgentProvider`，仅实际执行时启动目标 Agent。项目释放等待终态提交并清理进程；新连接先解析当前供应商配置，再创建或加载会话。
 - **`AcpApplicationRuntime`**：实现 Core 全局运行时端口，提供 ACP 模型与配置发现、按应用偏好选择智能体的辅助生成（提交说明、提示词优化）与任务自动标题生成，以及任务分支、接续与额度查询；旧版原生引擎专属接口明确拒绝。
 - **`AcpAgentCatalog` & `agent-installer` & `agent-registry-update`**：基于内置 ACP Registry 快照与 Codexly 内置 `codefree-o` 条目，支持首次启动 PATH 发现、npm / `uv` / 平台二进制托管安装（原子发布至 `agents/runtimes/<engine>/revision-<uuid>/`）、在线版本检查更新、停用与移除墓碑标记。
 - **`codefree-adapter`（CodeFree O 原生适配）**：启动本机 `codefree-o serve`，通过带随机凭据的环回 HTTP 连接桥接内存 ACP 流，支持浏览器 OAuth 登录引导、原生模型/模式/命令发现、会话分支与删除、额度读取及 `/compact`。
 - **`AcpAgentService` / `AcpSettingsStore` / `agent-auth-profile`**：提供 ACP 认证（含问卷与 URL 引导）、Antigravity 临时后台会话认证探测、原始 `configOptions` 与新会话默认值持久化；生产环境使用基于 SQLite 的 `AcpStorageLeases` 进行跨进程互斥与死进程锁回收（无租约注入时回退独占文件锁），文件以 `0600` 临时文件同步原子替换。
 - **`startup-config` & `settings-snapshot`**：持久化脱敏后的启动配置缓存（含按模型隔离选项）与设置快照（绑定凭据及配置摘要，单项上限 2 MiB），加速冷启动渲染与首轮显式配置发送。
-- **`AcpProviderRouting`**：调用协商后的 `providers/list`、`providers/set`、`providers/disable`，完整请求头保留在私有设置，公开状态仅含非敏感路由字段。
+- **`AcpProviderRouting`**：调用协商后的 `providers/list`、`providers/set`、`providers/disable`，公开状态仅含非敏感路由字段。Codex 使用 `CODEX_HOME`（默认 `~/.codex`）中的全局配置。应用内保存的自定义 Bearer 密钥写入权限为 `0600` 的 `config.toml`，字段为 `experimental_bearer_token`。请勿分享该文件。
+- **Codex 会话**使用当前配置发送。新建自定义 API 任务使用 `OpenAI`，官方登录使用 `openai`。跨供应商续聊会把上下文发给当前服务，保留原线程和供应商 ID。发送前检查全局配置和认证文件是否变化，同名配置冲突时使用临时目录隔离凭据。
 - **`account-quota`**：聚合 Codex（`codex app-server`）、Claude、OpenCode、GitHub Copilot CLI、CodeFree O 及声明 `agentCapabilities._meta["codexly/account-quota"] === 1` 的第三方 ACP Agent（`_codexly/account/quota`）账号剩余额度查询。
 - **`task-fork` & `task-continuation`**：
   - `task-fork.ts`：仅允许从已完成非后台助手回复派生分支，优先调用原生 `session/fork`（含游标），不支持时平稳降级为接续上下文前缀。

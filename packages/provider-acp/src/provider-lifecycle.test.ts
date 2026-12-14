@@ -613,3 +613,24 @@ it("最小 v1 Agent 的临时生成连续超过容量时安全回收独占闲置
   expect(f.connected).toHaveBeenCalledTimes(2);
   expect(f.closed).not.toHaveBeenCalled();
 });
+
+it("Codex 在下一次发送前刷新账号配置，并恢复同一条会话", async () => {
+  const f = await fixture("codex", undefined, undefined, {
+    capabilities: { loadSession: true, sessionCapabilities: { resume: {}, close: {} } },
+  });
+  const task = await f.provider.startTask();
+  await f.provider.startConfiguredTurn(task.id, input);
+  await vi.waitFor(() => {
+    expect(f.provider.hasPendingTurn(task.id)).toBe(false);
+  });
+  await f.provider.preview(async (connection) => {
+    connection.routeChanged = () => Promise.resolve(true);
+    await Promise.resolve();
+  });
+  await f.provider.startConfiguredTurn(task.id, input);
+  await vi.waitFor(() => {
+    expect(f.provider.hasPendingTurn(task.id)).toBe(false);
+  });
+  expect(f.created).toHaveBeenCalledOnce();
+  expect(f.resumed.mock.calls[0]?.[0].params.sessionId).toBe("native");
+});

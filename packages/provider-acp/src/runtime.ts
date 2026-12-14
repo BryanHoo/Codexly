@@ -20,6 +20,7 @@ import {
 import type { AgentEngine, Project } from "@codexly/protocol";
 import { hasAcpAgentConnection, isAgentEngine } from "@codexly/protocol";
 import type { AcpAgentHandle, AcpAgentLaunchOptions, AcpAgentLauncher } from "./agent-launcher.js";
+import type { AcpProcessCommand } from "./process.js";
 import type { AcpRuntimeDiagnostic } from "./agent-launcher.js";
 export type { AcpAgentHandle, AcpAgentLauncher } from "./agent-launcher.js";
 import { AcpAgentCatalog } from "./agent-catalog.js";
@@ -44,10 +45,9 @@ import { readCodefreeModels } from "./codefree-models.js";
 import { createAcpStartupConfig, createProjectAcpProvider } from "./startup-config-runtime.js";
 import type { AcpStartupConfig } from "./startup-config.js";
 import type { AcpSettingsSnapshots } from "./settings-snapshot.js";
-import { isCodexGatewayResumeMismatch } from "./codex-session-routing.js";
+import { codexResumeProvider, launchCodexSession } from "./codex-session-routing.js";
 import { AcpCommandOutputHub } from "./command-output.js";
 const MAX_PROJECT_RUNTIMES = 128;
-
 interface Entry {
   scope: AgentTaskScope;
   router: EngineProjectRouter;
@@ -109,24 +109,18 @@ export class AcpRuntime {
       (async (engine, scope, callbacks, options) => {
         const command = await this.catalog.command(engine, options?.allowDisabled);
         const env = { ...(await this.catalog.launchEnvironment()), ...command.env };
-        const start = (launchOptions?: AcpAgentLaunchOptions) =>
-          launchCatalogAgent(
-            engine,
-            {
-              ...command,
-              env,
-              cwd: scope.rootPath,
-            },
-            callbacks,
-            {
-              ...launchOptions,
-              ...(onDiagnostic && {
-                onDiagnostic: (entry) => {
-                  onDiagnostic({ ...entry, provider: engine, projectId: scope.id });
-                },
-              }),
-            },
-          );
+        const spec = { ...command, env, cwd: scope.rootPath };
+        const start = (opts?: AcpAgentLaunchOptions, cmd: AcpProcessCommand = spec) =>
+          launchCatalogAgent(engine, cmd, callbacks, {
+            ...opts,
+            ...(onDiagnostic && {
+              onDiagnostic: (entry) => {
+                onDiagnostic({ ...entry, provider: engine, projectId: scope.id });
+              },
+            }),
+          });
+        if (engine === "codex" && options?.codexSession)
+          return launchCodexSession(spec, options.codexSession, (task) => start(options, task));
         // 设置登录与状态探测各自管理授权 stderr，普通项目连接只接受已登录状态。
         return engine === CODEFREE_ENGINE && !options?.onStderrLine
           ? launchSignedInCodefree(env, start, options)
@@ -382,8 +376,8 @@ export class AcpRuntime {
       handles,
       onDiagnostic: this.onDiagnostic,
     };
-    const create = (engine: AgentEngine, nativeCodexRouting = false) =>
-      createProjectAcpProvider(this, scope, engine, source, nativeCodexRouting);
+    const create = (engine: AgentEngine, previousProvider?: string) =>
+      createProjectAcpProvider(this, scope, engine, source, previousProvider);
     const providers: AcpAgentProvider[] = [];
     const titles: AcpTaskTitles[] = [];
     const adapters = new Proxy({} as Record<AgentEngine, AcpAgentProvider>, {
@@ -428,16 +422,19 @@ export class AcpRuntime {
         return target[key];
       },
     });
-    let nativeCodex: AcpAgentProvider | undefined;
+    const legacyCodex = new Map<string, AcpAgentProvider>();
     const router = new EngineProjectRouter(scope, this.store, adapters, (task, error) => {
-      if (task.provider !== "codex" || !task.sessionId || !isCodexGatewayResumeMismatch(error))
-        return;
-      // 旧任务和新任务可能同时打开。独立连接复用原生配置及会话 ID，并保留当前网关连接。
-      if (!nativeCodex) {
-        nativeCodex = create("codex", true);
-        providers.push(nativeCodex);
+      if (task.provider !== "codex" || !task.sessionId) return;
+      const id = codexResumeProvider(error, task.sessionId);
+      if (!id) return;
+      // 同一项目内旧任务可绑定不同供应商。只复用相同 ID 的连接，不改变新任务的默认路由。
+      let alternate = legacyCodex.get(id);
+      if (!alternate) {
+        alternate = create("codex", id);
+        legacyCodex.set(id, alternate);
+        providers.push(alternate);
       }
-      return nativeCodex;
+      return alternate;
     });
     this.#entries.set(scope.id, {
       scope,

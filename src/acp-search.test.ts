@@ -240,14 +240,14 @@ it.each(["任务内搜索", "全局搜索"])("%s首次加载绑定原生供应�
   const store = await openRepository(root);
   const peer = createPersistentAgentPeer(
     undefined,
-    (_sessionId, gateway) =>
-      gateway
+    (_sessionId, previous) =>
+      previous !== "my-relay"
         ? {
             code: -32603,
             message: "Internal error",
             data: {
               details:
-                "failed to load configuration: Cannot change this thread's model provider from `my-relay` to `custom-gateway` on resume.",
+                "failed to load configuration: Cannot change this thread's model provider from `my-relay` to `OpenAI` on resume.",
             },
           }
         : undefined,

@@ -3,8 +3,7 @@ import { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import { randomUUID } from "node:crypto";
 import { createAcpTaskManagement, type AcpTaskManagement } from "./task-management.js";
 import * as taskSnapshot from "./task-snapshot.js";
-import { AgentTurnNotSubmittedError } from "@codexly/core";
-import type * as core from "@codexly/core";
+import * as core from "@codexly/core";
 import type { AcpBackgroundTarget, AcpConfigOption } from "@codexly/protocol";
 import type { AcpConfigValues, AgentEngine, AgentTurnOptions, AgentTurn } from "@codexly/protocol";
 import type { AcpConnection, AcpClientCallbacks } from "./connection.js";
@@ -227,9 +226,9 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
         const recover = this.#failedCommits.get(id);
         if (recover) await recover();
         if (this.#active.has(id))
-          throw new AgentTurnNotSubmittedError("任务已有运行中或待持久化回合");
+          throw new core.AgentTurnNotSubmittedError("任务已有运行中或待持久化回合");
         const task = await this.#task(id);
-        if (task.archived) throw new AgentTurnNotSubmittedError("请先取消归档再继续聊天");
+        if (task.archived) throw new core.AgentTurnNotSubmittedError("请先取消归档再继续聊天");
         if (signal) clearPreparation = publishAcpTurnPreparation(id, this.#emit);
         const agent = await abortStartup(this.#link.getForTurn(this.readRuntimeVersion), signal);
         const bound = this.#link.sessions.get(id);
@@ -257,7 +256,7 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
         const initialization = ephemeral ? undefined : this.initialization;
         if (initialConfig !== undefined) {
           if (await this.history.hasTurns(id))
-            throw new AgentTurnNotSubmittedError("任务已有历史，请使用现有会话继续聊天");
+            throw new core.AgentTurnNotSubmittedError("任务已有历史，请使用现有会话继续聊天");
           await applyAcpInitialConfig(
             agent,
             { ...task, sessionId },
@@ -278,6 +277,7 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
         signal?.throwIfAborted();
         if (!ephemeral) await this.prepareTaskTitle?.(task, originalInput);
         await this.#background.flush(id);
+        await agent.assertCurrentRoute();
         await activateAcpTurn(
           this.store,
           this.#ephemeral,

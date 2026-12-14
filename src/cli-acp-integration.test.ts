@@ -155,23 +155,34 @@ it("启动历史同步无需打开 ACP 设置即可导入并读取 CodeFree O �
   }
 });
 
-const codexHistoryStates = ["无缓存", "空缓存待补齐", "已有缓存", "缓存待补齐"];
+const codexHistoryStates = ["无缓存", "空缓存待补齐", "已有缓存", "缓存待补齐", "直接发送"];
 
-it.each(codexHistoryStates)("Codex 网关回退后续发（%s）", async (history) => {
+it.each(codexHistoryStates)("Codex 恢复原供应商 ID 后续发（%s）", async (history) => {
   const directory = await mkdtemp(join(tmpdir(), "codex-native-route-"));
   const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
   const { launch, transcripts, prompts } = createPersistentAgentPeer(
     undefined,
-    (id, gateway) =>
-      id === "legacy" && gateway
-        ? {
-            code: -32603,
-            message: "Internal error",
-            data: {
-              details:
-                "failed to load configuration: Cannot change this thread's model provider from `my-relay` to `custom-gateway` on resume.\n\nCheck Codex config.",
-            },
-          }
+    (id, previous) =>
+      id === "legacy" && previous !== (history === "已有缓存" ? "custom" : "my-relay")
+        ? history === "已有缓存"
+          ? {
+              code: -32600,
+              message: "Invalid request",
+              data: {
+                reason: "model_provider_mismatch",
+                sessionId: id,
+                modelProvider: "custom",
+                currentModelProvider: "OpenAI",
+              },
+            }
+          : {
+              code: -32603,
+              message: "Internal error",
+              data: {
+                details:
+                  "failed to load configuration: Cannot change this thread's model provider from `my-relay` to `custom-gateway` on resume.\n\nCheck Codex config.",
+              },
+            }
         : undefined,
     true,
   );
@@ -254,23 +265,25 @@ it.each(codexHistoryStates)("Codex 网关回退后续发（%s）", async (histor
       asyncQuestionRepository: store,
     }));
     const oldPath = "/v1/projects/project/tasks/old-task";
-    const reads = await Promise.all(
-      ["", "/queue", "/async-questions"].map((suffix) =>
-        server.inject({ method: "GET", url: oldPath + suffix }),
-      ),
-    );
-    expect(reads.map(({ statusCode }) => statusCode)).toEqual([200, 200, 200]);
-    expect(reads[0]?.body).toContain("旧正文");
-    if (hasCachedTurns) {
-      expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("checking");
-      await expect
-        .poll(() => writes[0]?.payload, historySettlement)
-        .toEqual({
-          access: "writable",
-          ...(history === "缓存待补齐" && { historyChanged: true }),
-        });
-    } else {
-      expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("writable");
+    if (history !== "直接发送") {
+      const reads = await Promise.all(
+        ["", "/queue", "/async-questions"].map((suffix) =>
+          server.inject({ method: "GET", url: oldPath + suffix }),
+        ),
+      );
+      expect(reads.map(({ statusCode }) => statusCode)).toEqual([200, 200, 200]);
+      expect(reads[0]?.body).toContain("旧正文");
+      if (hasCachedTurns) {
+        expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("checking");
+        await expect
+          .poll(() => writes[0]?.payload, historySettlement)
+          .toEqual({
+            access: "writable",
+            ...(history === "缓存待补齐" && { historyChanged: true }),
+          });
+      } else {
+        expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("writable");
+      }
     }
     for (const [taskId, text] of [
       ["old-task", "续发旧任务"],

@@ -18,7 +18,7 @@ import type { AcpHistory } from "./history.js";
 import { AcpAgentProvider } from "./provider.js";
 import { AcpProviderRouting } from "./provider-routing.js";
 import type { AcpSettingsStore } from "./settings-store.js";
-import { isCodexGatewayResumeMismatch } from "./codex-session-routing.js";
+import { codexResumeProvider } from "./codex-session-routing.js";
 
 /** 冷搜索用短连接回放正文，调用方在建立搜索游标前应持续持有历史缓存。 */
 export async function replayAcpHistoryForSearch(
@@ -39,7 +39,7 @@ export async function replayAcpHistoryForSearch(
     rootPath: task.cwd,
     runtimeWorkspaceRoots: [task.cwd],
   };
-  const replay = async (useNativeRouting: boolean) => {
+  const replay = async (previous?: string) => {
     signal.throwIfAborted();
     let handle: AcpAgentHandle | undefined;
     const stop = () => {
@@ -51,11 +51,14 @@ export async function replayAcpHistoryForSearch(
       source.store,
       source.history,
       async (callbacks) => {
-        handle = await source.launch(engine, scope, callbacks, { signal });
-        // 连接可能在取消后才返回，此时跳过路由和回放，由 finally 回收迟到的进程。
-        signal.throwIfAborted();
-        if (!useNativeRouting)
-          await new AcpProviderRouting(engine, source.settings).restore(handle.connection);
+        handle = await new AcpProviderRouting(engine, source.settings).launchTask(
+          async (options) => {
+            handle = await source.launch(engine, scope, callbacks, options);
+            return handle;
+          },
+          previous,
+          signal,
+        );
         return handle.connection;
       },
     );
@@ -76,12 +79,13 @@ export async function replayAcpHistoryForSearch(
     }
   };
   try {
-    await replay(false);
+    await replay();
   } catch (error) {
     signal.throwIfAborted();
-    if (engine !== "codex" || !isCodexGatewayResumeMismatch(error)) throw error;
-    // 与打开会话使用同一个冲突判定。先关闭网关连接，再按原生供应商回放同一个会话。
-    await replay(true);
+    if (engine !== "codex" || !task.sessionId) throw error;
+    const previous = codexResumeProvider(error, task.sessionId);
+    if (!previous) throw error;
+    await replay(previous);
   }
 }
 

@@ -58,6 +58,15 @@ it.each(["codex", "claude"] as const)(
       expect(concurrent).toEqual(synced);
       expect(synced.providers?.[apiType]).toBeUndefined();
       expect(synced.values).toEqual({ model: "a" });
+      if (engine === "codex") {
+        // 全局配置是唯一来源。旧应用密钥在外部配置损坏或被删除时也不能重新生效。
+        await save();
+        await writeFile(native, "[invalid");
+        expect((await boot()).providers).toBeUndefined();
+        await rm(native);
+        expect((await boot()).providers).toBeUndefined();
+        return;
+      }
       expect(await readFile(file, "utf8")).toContain("https://first.example");
       expect(await readFile(file, "utf8")).not.toContain("native-key");
       await save();
@@ -68,7 +77,7 @@ it.each(["codex", "claude"] as const)(
       expect((await boot()).providers?.[apiType]).toBeUndefined();
       expect(await readFile(file, "utf8")).toContain("https://second.example");
       await save();
-      await writeFile(native, engine === "codex" ? 'model_provider="openai"' : "{}");
+      await writeFile(native, "{}");
       const reset = await boot();
       expect(reset.providers?.[apiType]).toBeUndefined();
       expect(reset.nativeProvider?.baseUrl).toBeUndefined();

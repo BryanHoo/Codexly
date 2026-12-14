@@ -313,6 +313,28 @@ export class EngineProjectRouter implements AgentProvider {
     void pending.catch(() => this.#taskAdapters.delete(task.id));
     return pending;
   }
+  /** 未打开详情直接提交，或已打开的会话更换了账号时，首次恢复也可能发生在发送前。
+   * 仅在适配器确认尚未提交时匹配恢复错误，传输失败和已提交回合绝不重试。 */
+  async #submit<T>(id: string, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      if (
+        !(error instanceof AgentTurnNotSubmittedError) ||
+        !error.cause ||
+        !this.recoverTaskRead ||
+        this.#taskAdapters.has(id) ||
+        this.#ephemeral.has(id)
+      )
+        throw error;
+      const task = await this.#task(id).catch(() => undefined);
+      if (task?.provider !== "codex" || !task.sessionId) throw error;
+      const retry = this.#recoverTaskAdapter(task, this.#adapter(task.provider), error.cause);
+      if (!retry) throw error;
+      await retry;
+      return run();
+    }
+  }
   async startTurn(...args: Parameters<AgentProvider["startTurn"]>) {
     if (this.#ephemeral.has(args[0])) return (await this.#method(args[0], "startTurn"))(...args);
     const task = await this.#task(args[0]);
@@ -329,11 +351,7 @@ export class EngineProjectRouter implements AgentProvider {
       if (preview)
         await this.store.catalog("task.preview", { id: task.id, preview: preview.slice(0, 2048) });
     }
-    return this.#engineMethod(
-      task.provider,
-      "startTurn",
-      await this.#taskAdapters.get(task.id),
-    )(...args);
+    return this.#submit(task.id, async () => (await this.#method(task.id, "startTurn"))(...args));
   }
   async startConfiguredTurn(
     taskId: string,
@@ -350,16 +368,21 @@ export class EngineProjectRouter implements AgentProvider {
       delete entry.expires;
     }
     try {
-      const execute = await this.#method(taskId, "startConfiguredTurn").catch((cause: unknown) => {
-        // 路由和端口解析失败发生在 prompt 前。
-        throw new AgentTurnNotSubmittedError("ACP 任务执行端口不可用", { cause });
+      const turn = await this.#submit(taskId, async () => {
+        const execute = await this.#method(taskId, "startConfiguredTurn").catch(
+          (cause: unknown) => {
+            // 路由和端口解析失败发生在 prompt 前。
+            throw new AgentTurnNotSubmittedError("ACP 任务执行端口不可用", { cause });
+          },
+        );
+        if (!entry)
+          return initialConfig === undefined
+            ? await execute(taskId, input)
+            : await execute(taskId, input, initialConfig);
+        if (entry.controller.signal.aborted) throw new AgentTurnNotSubmittedError("ACP 提交已取消");
+        return execute(taskId, input, initialConfig, entry.controller.signal);
       });
-      if (!entry)
-        return initialConfig === undefined
-          ? await execute(taskId, input)
-          : await execute(taskId, input, initialConfig);
-      if (entry.controller.signal.aborted) throw new AgentTurnNotSubmittedError("ACP 提交已取消");
-      const turn = await execute(taskId, input, initialConfig, entry.controller.signal);
+      if (!entry) return turn;
       entry.turnId = turn.id;
       if (stopRequested(entry.controller.signal)) await this.interruptTurn(taskId, turn.id);
       return turn;

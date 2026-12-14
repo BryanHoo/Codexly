@@ -11,7 +11,7 @@ export interface NativeConnection {
   apiType: string;
   headers: Record<string, string>;
 }
-const object = (value: unknown): Record<string, unknown> =>
+export const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
@@ -52,7 +52,7 @@ export async function diagnoseCodexStartup(cause: unknown, cwd: string, env: Nod
   }
   return new AcpStartupError("ACP_AGENT_START_FAILED", cause);
 }
-function endpoint(value: unknown): string | undefined {
+export function endpoint(value: unknown): string | undefined {
   const raw = text(value);
   if (!raw) return;
   try {
@@ -69,6 +69,71 @@ function endpoint(value: unknown): string | undefined {
     /* 无效原生配置不能以空值覆盖用户的设置。 */
   }
   return;
+}
+
+function codexConfig(content: string, overrides: Record<string, unknown> = {}) {
+  const config = object(parse(content));
+  const profile = object(
+    object(config["profiles"])[text(overrides["profile"] ?? config["profile"]) ?? ""],
+  );
+  const effective = { ...config, ...profile, ...overrides };
+  const providers = {
+    ...object(config["model_providers"]),
+    ...object(overrides["model_providers"]),
+  };
+  return { config, effective, providers, id: text(effective["model_provider"]) ?? "openai" };
+}
+
+export function codexHome(env: NodeJS.ProcessEnv, cwd: string) {
+  return resolve(cwd, text(env["CODEX_HOME"]) ?? join(homedir(), ".codex"));
+}
+
+export async function codexRevision(env: NodeJS.ProcessEnv, cwd: string) {
+  const directory = codexHome(env, cwd);
+  const files = await Promise.all(
+    ["config.toml", "auth.json"].map(async (name) => {
+      try {
+        const info = await stat(join(directory, name), { bigint: true });
+        return [info.ino, info.mtimeNs, info.size].join("/");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        return "";
+      }
+    }),
+  );
+  return files.join(":");
+}
+
+export async function readCodexConfig(env: NodeJS.ProcessEnv, cwd: string) {
+  const directory = codexHome(env, cwd);
+  const content = await readConfig(join(directory, "config.toml")).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  });
+  if (content === undefined) throw new Error("Codex 配置过大");
+  try {
+    const overrides = object(JSON.parse(env["CODEX_CONFIG"] ?? "{}"));
+    const native = codexConfig(content, overrides);
+    return {
+      ...native,
+      directory,
+      content,
+      overrides,
+      id: text(env["MODEL_PROVIDER"]) ?? native.id,
+    };
+  } catch {
+    throw new AcpStartupError("CODEX_CONFIG_INVALID", undefined);
+  }
+}
+
+export async function codexApiKey(directory: string, environment: NodeJS.ProcessEnv) {
+  const authText = await read(join(directory, "auth.json"));
+  const auth = object(authText ? JSON.parse(authText) : {});
+  return (
+    text(environment["CODEX_API_KEY"]) ??
+    text(environment["OPENAI_API_KEY"]) ??
+    text(auth["OPENAI_API_KEY"])
+  );
 }
 
 /** 只读 CLI 的有效配置，密钥仅供宿主复用；公开响应只返回地址及是否已配置。 */
@@ -91,23 +156,20 @@ export async function readNativeProvider(
     if (engine === "codex") {
       const directory = text(environment["CODEX_HOME"]) ?? join(home, ".codex");
       const content = await read(join(directory, "config.toml"));
-      const config = object(parse(content ?? ""));
-      const profile = object(object(config["profiles"])[text(config["profile"]) ?? ""]);
-      const effective = { ...config, ...profile };
-      const provider = object(
-        object(config["model_providers"])[text(effective["model_provider"]) ?? "openai"],
-      );
-      const authText = await read(join(directory, "auth.json"));
-      const auth = object(authText ? JSON.parse(authText) : {});
+      const { effective, providers, id } = codexConfig(content ?? "");
+      const provider = object(providers[id]);
       const envKey = text(provider["env_key"]);
-      const key =
-        (envKey ? text(environment[envKey]) : undefined) ??
-        text(provider["experimental_bearer_token"]) ??
-        (provider["requires_openai_auth"] !== false
-          ? (text(environment["CODEX_API_KEY"]) ??
-            text(environment["OPENAI_API_KEY"]) ??
-            text(auth["OPENAI_API_KEY"]))
-          : undefined);
+      const headers = object(provider["http_headers"]);
+      const authorization = Object.entries(headers).find(
+        ([name]) => name.toLowerCase() === "authorization",
+      )?.[1];
+      const key = envKey
+        ? text(environment[envKey])
+        : (text(provider["experimental_bearer_token"]) ??
+          text(authorization)?.replace(/^Bearer /iu, "") ??
+          (provider["requires_openai_auth"] === true || id === "openai"
+            ? await codexApiKey(directory, environment)
+            : undefined));
       const address = provider["base_url"] ?? effective["openai_base_url"];
       const baseUrl = endpoint(address);
       if (

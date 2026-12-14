@@ -1,6 +1,8 @@
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { expect, it, vi } from "vitest";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { parse } from "smol-toml";
+import { readNativeConnection } from "./native-connection.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AcpConnection } from "./connection.js";
@@ -30,6 +32,7 @@ async function fixture(enabled = true) {
     }))
     .onRequest(acp.methods.agent.providers.list, () => ({
       providers: [
+        { providerId: "openai", required: false, supported: ["openai"], current },
         { providerId: "main", required: true, supported: ["openai"], current: null },
         { providerId: "gateway", required: false, supported: ["openai"], current },
       ],
@@ -67,6 +70,7 @@ it("供应商配置精确使用 ACP 标识和协议，私有保存 headers，公
     expect(await f.routing.configure(f.connection, config)).toMatchObject({
       restartRequired: true,
       providers: [
+        { providerId: "openai" },
         { providerId: "main" },
         { providerId: "gateway", current: { baseUrl: config.baseUrl } },
       ],
@@ -149,6 +153,51 @@ it("表单密钥只在原地址复用，切换供应商不能带出旧凭据", a
       baseUrl: "https://third.example",
     });
     expect(f.set.mock.calls.at(-1)?.[0].params.headers).toEqual({});
+  } finally {
+    await f.close();
+  }
+});
+
+it("Codex 验证后原子写回当前全局配置，随后外部切换立即生效，校验失败保留原文件", async () => {
+  const f = await fixture();
+  const env = { CODEX_HOME: f.root };
+  const store = new AcpSettingsStore(join(f.root, "settings"), undefined, undefined, env);
+  const routing = new AcpProviderRouting("codex", store);
+  const path = join(f.root, "config.toml");
+  const config = {
+    providerId: "openai",
+    apiType: "openai",
+    baseUrl: "https://custom.example/v1",
+    headers: { Authorization: "Bearer fresh-key" },
+  };
+  const previous =
+    '# unrelated\nprofile="work"\n[profiles.work]\nmodel_provider="relay"\nmodel="example"\n[model_providers.relay]\nname="Original"\nbase_url="https://other.example"';
+  try {
+    await writeFile(path, previous);
+    const page = await routing.configure(f.connection, config);
+    expect(page.restartRequired).toBe(false);
+    expect(JSON.stringify(page)).not.toContain("fresh-key");
+    const written = await readFile(path, "utf8");
+    expect(written).toContain("# unrelated");
+    expect(parse(written)).toMatchObject({
+      profiles: { work: { model_provider: "OpenAI", model: "example" } },
+      model_providers: { relay: { name: "Original" }, OpenAI: { base_url: config.baseUrl } },
+    });
+    expect(await readNativeConnection("codex", env)).toMatchObject({
+      baseUrl: config.baseUrl,
+      headers: config.headers,
+    });
+    expect((await store.inspect("codex")).providers).toBeUndefined();
+    await expect(
+      routing.configure(f.connection, { ...config, baseUrl: "https://failed.example" }),
+    ).rejects.toThrow();
+    expect(await readFile(path, "utf8")).toBe(written);
+    await routing.disable(f.connection, "openai");
+    expect(await readFile(path, "utf8")).not.toContain("fresh-key");
+    await writeFile(path, previous);
+    expect((await routing.list(f.connection)).providers[0]?.current?.baseUrl).toBe(
+      "https://other.example",
+    );
   } finally {
     await f.close();
   }
