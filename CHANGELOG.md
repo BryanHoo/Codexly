@@ -4,10 +4,18 @@
 
 ## [Unreleased]
 
+## [0.67.1] - 2026-12-14
+
 ### 改进
 
 - 输入框上方的输出速率按最近 3 秒的生成情况平滑计算，每秒刷新一次。暂停输出时保留上次读数，估算值标注「≈」。
 - 桌面端「软件更新」会在检查按钮的位置显示后台下载状态。两个自动下载选项已合并为「后台下载，重启更新」，普通退出时不再安装更新。
+
+### 修复
+
+- Codex 新建任务和同供应商续聊沿用原生配置，并在恢复历史会话时修复遗留的临时路径。
+- 修复 Codex 异步问答缺少「其他」选项时无法提交自定义回答的问题。
+- 修复流式输出与完整 Markdown 文本的宽度，使两者与对话列对齐。
 
 ## [0.67.0] - 2026-12-14
 
@@ -1447,7 +1455,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.67.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.67.1...HEAD
+[0.67.1]: https://github.com/BryanHoo/Codexly/compare/v0.67.0...v0.67.1
 [0.67.0]: https://github.com/BryanHoo/Codexly/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/BryanHoo/Codexly/compare/v0.65.2...v0.66.1
 [0.66.0]: https://github.com/BryanHoo/Codexly/compare/v0.65.2...v0.66.0
