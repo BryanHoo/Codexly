@@ -5,6 +5,24 @@ import "../../styles/globals.css";
 import { markdownTypographyClassName } from "./markdown-typography.js";
 
 describe("shared timeline and task window typography", () => {
+  it("keeps streamed and completed text aligned with the conversation column", async () => {
+    const text = "使用 macOS 快捷键切换桌面并恢复粘贴焦点。".repeat(4);
+    await using screen = await render(
+      <div className={markdownTypographyClassName} style={{ fontSize: 14 }}>
+        <p>{text}</p>
+        <div data-streaming-markdown-preview="">{text}</div>
+      </div>,
+    );
+    const column = screen.container.firstElementChild as HTMLElement;
+    for (const width of [732, 320]) {
+      column.style.width = `${width}px`;
+      for (const block of column.children) {
+        expect(block.getBoundingClientRect().right).toBe(column.getBoundingClientRect().right);
+        expect(block.scrollWidth).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
   it("keeps headings, quotes, code and oversized images within their layout", async () => {
     await using screen = await render(
       <div className={markdownTypographyClassName} style={{ width: 160 }}>

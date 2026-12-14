@@ -14,7 +14,6 @@
   margin-block-start: 1em;
 }
 .markdown-typography :where(p, ul, ol, blockquote, [data-streaming-markdown-preview]) {
-  max-inline-size: 76ch;
   line-height: 1.8;
 }
 .markdown-typography :is(li, blockquote) > p + p {
