@@ -1,3 +1,4 @@
+import { routedValues } from "./native-session-routing.js";
 import type { AcpConfigOption } from "@codexly/protocol";
 import type { AcpConfigValues } from "@codexly/protocol";
 import type { AcpConnection } from "./connection.js";
@@ -21,6 +22,20 @@ export async function configureAcpTurn(
   signal?: AbortSignal,
 ): Promise<void> {
   let current = connection.readSessionState(sessionId).configOptions;
+  // 读取历史允许模型下架，发送则不能静默回落到旧供应商。
+  const model = current.find(isAcpModelOption);
+  if (
+    connection.nativeModel &&
+    !options.model &&
+    !options.overrides?.[model?.id ?? "model"] &&
+    (!model ||
+      typeof model.currentValue !== "string" ||
+      !model.currentValue.startsWith(
+        connection.nativeModel.slice(0, connection.nativeModel.indexOf("/") + 1),
+      ))
+  ) {
+    throw new Error("当前供应商的模型不可用，请重新选择模型");
+  }
   // 真实会话应用宿主默认值后，显式选项在本次发送的任务锁内生效。
   if (options.overrides)
     current = await applyAcpConfig(
@@ -144,7 +159,12 @@ export async function prepareAcpDefaults(
   }
   const migration = legacy ? migrateAcpSettings(legacy, options) : undefined;
   const defaults =
-    requested ?? (saved.configured ? saved.values : (migration?.values ?? saved.values));
+    requested ??
+    routedValues(
+      connection,
+      options,
+      saved.configured ? saved.values : (migration?.values ?? saved.values),
+    );
   const modelId = options.find(isAcpModelOption)?.id ?? "model";
   const override = modelOverrides?.[modelId];
   // 读取设置必须保留修正入口；实际保存与新会话执行仍严格拒绝过期默认值。

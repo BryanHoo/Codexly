@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { readNativeConnection } from "./native-connection.js";
+import { randomUUID } from "node:crypto";
 import { mkdir, open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Value } from "@sinclair/typebox/value";
@@ -9,7 +10,7 @@ import {
   AcpProviderConfigSchema,
 } from "@codexly/protocol";
 import { Type, type Static } from "@sinclair/typebox";
-import { readNativeProvider } from "./native-connection.js";
+import { claudeProvider } from "./claude-provider-settings.js";
 import type { AcpStorageLeases } from "./storage-lease.js";
 
 export const StoredSchema = Type.Object({
@@ -44,68 +45,31 @@ export type AcpLegacySettingsSource = (engine: AgentEngine) => Promise<AcpLegacy
 const empty = (): AcpStoredSettings => ({ version: 1, configured: false, values: {} });
 /** 文件仅存应用默认值与私有迁移凭据；禁止把 legacy 整体返回到客户端。 */
 export class AcpSettingsStore {
+  // 认证可能由系统钥匙串或远端管理，无法从配置文件时间戳判断。
+  readonly #routes = new Map<AgentEngine, number>();
+  routeVersion(engine: AgentEngine) {
+    return this.#routes.get(engine) ?? 0;
+  }
+  routeUpdated(engine: AgentEngine) {
+    this.#routes.set(engine, this.routeVersion(engine) + 1);
+  }
   readonly #imports = new Map<AgentEngine, Promise<AcpStoredSettings>>();
-  readonly #native = new Map<AgentEngine, NonNullable<AcpStoredSettings["nativeProvider"]>>();
-  readonly #startup = new Map<AgentEngine, Promise<void>>();
   constructor(
     readonly directory: string,
     readonly legacySource?: AcpLegacySettingsSource,
     readonly leases?: AcpStorageLeases,
     readonly environment?: NodeJS.ProcessEnv,
-  ) {
-    if (!environment) return;
-    for (const engine of ["claude"] as const) {
-      const pending = this.#syncNative(engine, environment);
-      this.#startup.set(engine, pending);
-      // 启动并行读取，不阻塞无关 Agent。写入失败由对应 Agent 的读写调用报告。
-      void pending.catch(() => undefined);
-    }
-  }
-
-  async #syncNative(engine: AgentEngine, environment: NodeJS.ProcessEnv) {
-    const native = await readNativeProvider(engine, environment);
-    if (!native) return;
-    const { apiType, baseUrl } = native;
-    const fingerprint = createHash("sha256").update(JSON.stringify(native)).digest("hex");
-    const baseline = { apiType, ...(baseUrl ? { baseUrl } : {}), fingerprint };
-    this.#native.set(engine, baseline);
-    // 首次使用不为未配置的 Agent 创建文件；首次显式保存时一起记录原生基线。
-    const previous = await this.#readFile(engine);
-    if (!previous) return;
-    if (!baseUrl && !previous.nativeProvider) return;
-    if (previous.nativeProvider?.fingerprint === fingerprint) return;
-    // Web 和桌面可能同时启动。短暂等待另一宿主原子发布，持锁后再次确认基线。
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await this.#write(engine, (current) => {
-          if (current.nativeProvider?.fingerprint === fingerprint) return current;
-          // 只撤下同一供应商的旧覆盖。原生凭据由 CLI 管理，不复制到磁盘或通过 ACP 重放。
-          const { [apiType]: existing, ...others } = current.providers ?? {};
-          const retain =
-            !current.nativeProvider &&
-            existing &&
-            existing.baseUrl === baseUrl &&
-            !Object.keys(native.headers).length;
-          return {
-            ...current,
-            nativeProvider: baseline,
-            providers: retain ? { ...others, [apiType]: existing } : others,
-          };
-        });
-        return;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EBUSY" || attempt >= 3) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
-      }
-    }
-  }
-
-  async settled() {
-    await Promise.allSettled(this.#startup.values());
+    readonly nativeEnvironment: (engine: AgentEngine) => Promise<NodeJS.ProcessEnv> = () =>
+      Promise.resolve(environment ?? process.env),
+  ) {}
+  async readNative(engine: AgentEngine) {
+    return readNativeConnection(
+      engine,
+      engine === "claude" ? await this.nativeEnvironment(engine) : this.environment,
+    );
   }
   /** 查看和预览仅构造快照，不导入旧配置、不创建或改写设置文件。 */
   async inspect(engine: AgentEngine): Promise<AcpStoredSettings> {
-    await this.#startup.get(engine);
     const current = await this.#read(engine);
     if (
       current.configured ||
@@ -122,7 +86,6 @@ export class AcpSettingsStore {
     };
   }
   async read(engine: AgentEngine): Promise<AcpStoredSettings> {
-    await this.#startup.get(engine);
     const current = await this.#read(engine);
     const source = this.legacySource;
     // 用户已经明确保存的新默认值不再依赖旧来源可读；损坏的旧文件不能阻断现有 ACP 配置。
@@ -150,6 +113,15 @@ export class AcpSettingsStore {
       delete saved.providers;
       delete saved.disabledProviders;
       delete saved.nativeProvider;
+    } else if (engine === "claude") {
+      // Claude ACP 使用 main，旧版还曾按协议名 anthropic 保存。其他扩展供应商仍按 ACP 恢复。
+      delete saved.nativeProvider;
+      if (saved.providers) {
+        for (const [id, config] of Object.entries(saved.providers))
+          if (claudeProvider(id, config.apiType)) Reflect.deleteProperty(saved.providers, id);
+      }
+      if (saved.disabledProviders)
+        saved.disabledProviders = saved.disabledProviders.filter((id) => !claudeProvider(id));
     }
     return saved;
   }
@@ -171,12 +143,7 @@ export class AcpSettingsStore {
     engine: AgentEngine,
     change: (current: AcpStoredSettings) => AcpStoredSettings,
   ): Promise<AcpStoredSettings> {
-    await this.#startup.get(engine);
-    return this.#write(engine, (current) => {
-      const next = change(current);
-      const baseline = this.#native.get(engine);
-      return baseline && !next.nativeProvider ? { ...next, nativeProvider: baseline } : next;
-    });
+    return this.#write(engine, change);
   }
   async #write(
     engine: AgentEngine,

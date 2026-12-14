@@ -1,3 +1,5 @@
+import { prepareClaudeProvider } from "./claude-provider-settings.js";
+import { saveCodexProvider } from "./codex-provider-settings.js";
 import { hasAcpAgentConnection } from "@codexly/protocol";
 import { methods, RequestError } from "@agentclientprotocol/sdk/unstable";
 import { AcpAuthenticationRequiredError, PendingRequestResolutionError } from "@codexly/core";
@@ -27,11 +29,27 @@ export function readyForAutoEnable(profile?: AcpAgentProfile): boolean {
   );
 }
 
+export async function prepareNativeLogin(
+  engine: AgentEngine,
+  methodId: string,
+  store: AcpSettingsStore,
+  readNative: () => Promise<NativeConnection | undefined>,
+) {
+  if (engine === "codex") return () => saveCodexProvider(store);
+  if (engine === "claude" && !methodId.startsWith("gateway") && (await readNative()))
+    return prepareClaudeProvider(store);
+}
+
 export async function logoutAcpConnection(
   profile: AcpAgentProfile,
   connection: AcpConnection | undefined,
   store: AcpSettingsStore,
 ): Promise<void> {
+  if (profile.engine === "codex") await saveCodexProvider(store);
+  if (profile.engine === "claude" && profile.connection?.source === "native") {
+    const reset = await prepareClaudeProvider(store);
+    await reset();
+  }
   if (
     profile.authStatus &&
     profile.authStatus.kind !== "none" &&

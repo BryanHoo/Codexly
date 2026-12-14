@@ -1,6 +1,5 @@
-import { saveCodexProvider } from "./codex-provider-settings.js";
 import { readConnectedQuota } from "./account-quota.js";
-import { readNativeConnection, type NativeConnection } from "./native-connection.js";
+import type { NativeConnection } from "./native-connection.js";
 import type {
   AcpAgentProfile,
   AcpAuthCredentials,
@@ -26,7 +25,7 @@ import {
 import type { AcpConnection } from "./connection.js";
 import type { AcpSettingsStore } from "./settings-store.js";
 import * as defaultsConfig from "./default-config.js";
-import { AcpProviderRouting } from "./provider-routing.js";
+import { AcpProviderRouting, providerSettings } from "./provider-routing.js";
 import { importAcpCatalog } from "./catalog-import.js";
 import { AcpElicitations } from "./elicitation.js";
 import {
@@ -61,7 +60,7 @@ export class AcpAgentService implements AcpAgentSettingsService {
     readonly launch: AcpAgentLauncher,
     readonly catalogStore?: LocalCatalogStore,
     readonly readNative: () => Promise<NativeConnection | undefined> = () =>
-      readNativeConnection(engine, store.environment),
+      store.readNative(engine),
     readonly codefreeRevision?: () => Promise<string | undefined>,
     readonly projectPreview?: <T>(
       scope: AgentTaskScope,
@@ -74,21 +73,12 @@ export class AcpAgentService implements AcpAgentSettingsService {
     private readonly assertAvailable?: (authentication: boolean) => Promise<void>,
   ) {
     this.#previewCached = createAcpPreviewReader(() => store.inspect(engine), codefreeRevision);
-    const routing = new AcpProviderRouting(engine, store, this.readNative);
-    const editable = () => this.#agent(undefined, undefined, true);
-    const edit = async <T>(work: Promise<T>) => {
-      try {
-        return await work;
-      } finally {
-        if (engine === "codex") await this.#closeHandle();
-      }
-    };
-    this.providers = {
-      list: () => this.#run(async () => routing.list(await editable()), true),
-      configure: (config) =>
-        this.#run(async () => edit(routing.configure(await editable(), config)), true),
-      disable: (id) => this.#run(async () => edit(routing.disable(await editable(), id)), true),
-    };
+    this.providers = providerSettings(
+      new AcpProviderRouting(engine, store, this.readNative),
+      () => this.#agent(undefined, undefined, true),
+      () => this.#closeHandle(),
+      this.#run.bind(this),
+    );
   }
   #run<T>(action: () => Promise<T>, authentication = false): Promise<T> {
     if (this.#closed) return Promise.reject(new Error("ACP 设置服务已关闭"));
@@ -182,7 +172,6 @@ export class AcpAgentService implements AcpAgentSettingsService {
     return this.#run(async () => {
       const profile = await this.#inspect();
       try {
-        if (this.engine === "codex") await saveCodexProvider(this.store);
         await auth.logoutAcpConnection(profile, this.#handle?.connection, this.store);
         return {};
       } finally {
@@ -317,6 +306,12 @@ export class AcpAgentService implements AcpAgentSettingsService {
         attemptId === undefined ? undefined : new AcpElicitations("acp-settings", () => undefined);
       if (attemptId !== undefined && elicitations) this.#auth = { attemptId, elicitations };
       try {
+        const reset = await auth.prepareNativeLogin(
+          this.engine,
+          methodId,
+          this.store,
+          this.readNative,
+        );
         await auth.authenticateWithElicitation(
           this.engine,
           connection,
@@ -326,7 +321,10 @@ export class AcpAgentService implements AcpAgentSettingsService {
           attemptId,
           elicitations,
         );
-        if (this.engine === "codex") await saveCodexProvider(this.store);
+        if (reset) {
+          await reset();
+          await this.#closeHandle();
+        }
         await this.invalidateSettingsSnapshot?.().catch(() => undefined);
         signal?.throwIfAborted();
         return {};

@@ -1,10 +1,7 @@
+import type { AcpAgentSettingsService } from "@codexly/core";
+import { claudeProvider, prepareClaudeProvider } from "./claude-provider-settings.js";
 import { saveCodexProvider } from "./codex-provider-settings.js";
-import {
-  endpoint,
-  readCodexConfig,
-  readNativeConnection,
-  type NativeConnection,
-} from "./native-connection.js";
+import { endpoint, readCodexConfig, type NativeConnection } from "./native-connection.js";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { Value } from "@sinclair/typebox/value";
 import {
@@ -24,7 +21,7 @@ export class AcpProviderRouting {
     readonly engine: AgentEngine,
     readonly store: AcpSettingsStore,
     readonly readNative: () => Promise<NativeConnection | undefined> = () =>
-      readNativeConnection(engine, store.environment),
+      store.readNative(engine),
   ) {}
   async list(connection: AcpConnection): Promise<AcpProviderPage> {
     if (!connection.initialization.agentCapabilities?.providers)
@@ -42,7 +39,10 @@ export class AcpProviderRouting {
         supported: provider.supported,
         required: provider.required,
         ...(!saved.providers?.[provider.providerId] &&
-        ["openai", "anthropic"].includes(provider.providerId) &&
+        (this.engine === "codex"
+          ? provider.providerId === "openai"
+          : this.engine === "claude" && claudeProvider(provider.providerId)) &&
+        provider.supported.includes(native?.apiType ?? "") &&
         native?.baseUrl
           ? { current: { apiType: native.apiType, baseUrl: native.baseUrl } }
           : provider.current
@@ -70,6 +70,7 @@ export class AcpProviderRouting {
   async configure(connection: AcpConnection, config: AcpProviderConfig): Promise<AcpProviderPage> {
     const saved = structuredClone(config);
     const codex = this.engine === "codex";
+    const claude = this.engine === "claude" && claudeProvider(saved.providerId, saved.apiType);
     if (
       codex &&
       (saved.providerId !== "openai" || saved.apiType !== "openai" || !endpoint(saved.baseUrl))
@@ -79,14 +80,22 @@ export class AcpProviderRouting {
       ? await readCodexConfig(this.store.environment ?? process.env, process.cwd())
       : undefined;
     // 只在同一地址复用已有密钥，修复故障供应商时不能把旧凭据发给新地址。
-    if (saved.headers === undefined) {
+    if (!claude && saved.headers === undefined) {
       const previous = codex
         ? undefined
         : (await this.store.read(this.engine)).providers?.[saved.providerId];
-      const source = previous ?? (await this.readNative());
-      saved.headers = source?.baseUrl === saved.baseUrl ? (source.headers ?? {}) : {};
+      const source = previous ?? (codex ? await this.readNative() : undefined);
+      saved.headers =
+        source?.baseUrl === saved.baseUrl && source.apiType === saved.apiType
+          ? (source.headers ?? {})
+          : {};
     }
+    const commit = claude ? await prepareClaudeProvider(this.store, saved) : undefined;
     await this.#set(connection, saved);
+    if (commit) {
+      await commit();
+      return this.list(connection);
+    }
     if (native) {
       await saveCodexProvider(this.store, saved, native.content);
       return this.list(connection);
@@ -96,12 +105,20 @@ export class AcpProviderRouting {
       providers: { ...current.providers, [saved.providerId]: saved },
       disabledProviders: (current.disabledProviders ?? []).filter((id) => id !== saved.providerId),
     }));
-    // 已经打开的项目连接保持原路由，保存后需重启以统一所有会话；不打断运行中的聊天。
-    this.#restartRequired = true;
+    this.store.routeUpdated(this.engine);
+    this.#restartRequired = !connection.canRestoreSessions;
     return this.list(connection);
   }
   async disable(connection: AcpConnection, providerId: string): Promise<AcpProviderPage> {
+    const commit =
+      this.engine === "claude" && claudeProvider(providerId)
+        ? await prepareClaudeProvider(this.store)
+        : undefined;
     await this.#disable(connection, providerId);
+    if (commit) {
+      await commit();
+      return this.list(connection);
+    }
     if (this.engine === "codex") {
       await saveCodexProvider(this.store);
       return this.list(connection);
@@ -113,7 +130,8 @@ export class AcpProviderRouting {
       ),
       disabledProviders: [...new Set([...(current.disabledProviders ?? []), providerId])],
     }));
-    this.#restartRequired = true;
+    this.store.routeUpdated(this.engine);
+    this.#restartRequired = !connection.canRestoreSessions;
     return this.list(connection);
   }
   async #disable(connection: AcpConnection, providerId: string): Promise<void> {
@@ -130,13 +148,20 @@ export class AcpProviderRouting {
     signal?: AbortSignal,
   ): Promise<AcpAgentHandle> {
     signal?.throwIfAborted();
+    const version = this.store.routeVersion(this.engine);
     const handle = await launch({
       ...(signal && { signal }),
       ...(this.engine === "codex" && { codexSession: previous ? { previous } : {} }),
     });
     try {
       signal?.throwIfAborted();
-      await this.restore(handle.connection);
+      const { connection } = handle;
+      await this.restore(connection);
+      const changed = connection.routeChanged;
+      connection.routeChanged = () =>
+        this.store.routeVersion(this.engine) !== version
+          ? Promise.resolve(true)
+          : (changed?.call(connection) ?? Promise.resolve(false));
       return handle;
     } catch (error) {
       await handle.close();
@@ -149,4 +174,34 @@ export class AcpProviderRouting {
     for (const config of Object.values(saved.providers ?? {})) await this.#set(connection, config);
     for (const id of saved.disabledProviders ?? []) await this.#disable(connection, id);
   }
+}
+
+export function providerSettings(
+  routing: AcpProviderRouting,
+  editable: () => Promise<AcpConnection>,
+  close: () => Promise<void>,
+  run: <T>(action: () => Promise<T>, authentication: boolean) => Promise<T>,
+): NonNullable<AcpAgentSettingsService["providers"]> {
+  const { engine } = routing;
+  const edit = async <T>(work: Promise<T>, nativeClaude: boolean) => {
+    try {
+      return await work;
+    } finally {
+      if (engine === "codex" || (engine === "claude" && nativeClaude)) await close();
+    }
+  };
+  return {
+    list: () => run(async () => routing.list(await editable()), true),
+    configure: (config) =>
+      run(
+        async () =>
+          edit(
+            routing.configure(await editable(), config),
+            claudeProvider(config.providerId, config.apiType),
+          ),
+        true,
+      ),
+    disable: (id) =>
+      run(async () => edit(routing.disable(await editable(), id), claudeProvider(id)), true),
+  };
 }

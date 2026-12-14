@@ -152,7 +152,10 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
     repairHistory: AcpRepair = false,
     signal?: AbortSignal,
     directoryPaths?: readonly string[],
+    prepared?: AcpConnection,
   ) {
+    const ephemeral = this.#ephemeral.has(task.id);
+    const connect = () => (prepared ? Promise.resolve(prepared) : this.#link.getForLoad());
     const connection = await loadAcpSession(task, config === true, {
       ...(signal === undefined ? {} : { signal }),
       ...(directoryPaths === undefined ? {} : { directoryPaths }),
@@ -161,16 +164,12 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
       sessions: this.#link.sessions,
       needsDefaults: this.#needsDefaults,
       replays: this.#replays,
-      ephemeral: this.#ephemeral.has(task.id),
+      ephemeral,
       repairHistory,
       history: this.history,
       ...(this.initialization ? { initialization: this.initialization } : {}),
       ...(this.initializeSession ? { initialize: this.initializeSession } : {}),
-      agent: () =>
-        abortStartup(
-          this.#historyUse.connect(task.id, () => this.#link.get(), this.#ephemeral.has(task.id)),
-          signal,
-        ),
+      agent: () => abortStartup(this.#historyUse.connect(task.id, connect, ephemeral), signal),
       patch: (patch) => patchAcpLocalTask(this.store, this.#ephemeral, task.id, patch),
       store: this.store,
       updated: publishAcpSessionState.bind(undefined, this.#link, this.#emit),
@@ -249,6 +248,7 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
           false,
           signal,
           originalInput.directories?.map(({ path }) => path),
+          agent,
         );
         const sessionId = this.#link.sessions.get(id);
         if (!sessionId) throw new Error("ACP 会话绑定缺失");

@@ -168,6 +168,9 @@ catalogs:
     image-dimensions:
       specifier: 2.5.1
       version: 2.5.1
+    json5:
+      specifier: 2.2.3
+      version: 2.2.3
     knip:
       specifier: 6.51.1
       version: 6.51.1
@@ -671,6 +674,9 @@ importers:
       '@sinclair/typebox':
         specifier: 'catalog:'
         version: 0.34.52
+      json5:
+        specifier: 'catalog:'
+        version: 2.2.3
       sharp:
         specifier: 'catalog:'
         version: 0.35.6(@types/node@24.13.3)

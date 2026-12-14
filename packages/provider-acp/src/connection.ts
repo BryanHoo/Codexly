@@ -19,6 +19,7 @@ export type { AcpClientCallbacks } from "./connection-callbacks.js";
 const SESSION_CAPACITY = 64;
 /** 通过 ACP 稳定接口及 Agent 主动公布的扩展通信。 */
 export class AcpConnection {
+  nativeModel?: string;
   routeChanged?: () => Promise<boolean>;
   async assertCurrentRoute() {
     if (await this.routeChanged?.()) throw new Error("供应商已更改，请重新发送");
@@ -321,7 +322,6 @@ export class AcpConnection {
         : await this.transport.agent.request(acp.methods.agent.session.resume, params, options);
       this.replaying.delete(sessionId);
       await this.drainUpdates();
-
       const configOptions = await this.#publishSessionOptions(sessionId, result);
       this.#sessions.add(sessionId);
       return { ...result, configOptions };

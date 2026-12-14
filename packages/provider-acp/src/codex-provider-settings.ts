@@ -1,6 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { lstat, mkdir, open, readFile, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { replaceNativeConfig } from "./native-config-file.js";
 import { isDeepStrictEqual } from "node:util";
 import { parse, stringify } from "smol-toml";
 import type { AcpProviderConfig } from "@codexly/protocol";
@@ -8,8 +6,6 @@ import type { AcpSettingsStore } from "./settings-store.js";
 import { object, readCodexConfig } from "./native-connection.js";
 
 const name = "Codexly";
-const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
-
 /** 保留无关表、注释和排版。只改选中配置的标量和应用管理的表，整份重解析验证后才落盘。 */
 function renderConfig(
   content: string,
@@ -99,30 +95,5 @@ export async function saveCodexProvider(
     )
   )
     throw new Error("无法安全保存 Codex 配置");
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const path = join(directory, "config.toml");
-  const temp = path + "." + randomUUID() + ".tmp";
-  const release = await store.leases?.acquire("codex-config:" + path);
-  try {
-    const file = await open(temp, "wx", 0o600);
-    try {
-      await file.writeFile(text);
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    // 校验后原子替换。并发编辑或符号链接不能被静默覆盖。
-    const info = await lstat(path).catch((error: unknown) => {
-      if (!missing(error)) throw error;
-    });
-    if ((info && !info.isFile()) || (info ? await readFile(path, "utf8") : "") !== content)
-      throw new Error("Codex 配置已更改，请重新检测");
-    await rename(temp, path);
-  } finally {
-    try {
-      await rm(temp, { force: true });
-    } finally {
-      await release?.();
-    }
-  }
+  await replaceNativeConfig(store, directory, "config.toml", content, text);
 }

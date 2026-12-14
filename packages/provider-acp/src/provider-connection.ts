@@ -214,6 +214,12 @@ export class AcpProviderConnection {
       submitAcpTurn(operation, (agent) => !signal?.aborted && this.#refreshModel(agent));
   }
 
+  async getForLoad() {
+    if (this.#instance?.routeChanged && this.isIdle(1) && this.#instance.canRestoreSessions)
+      return this.getForTurn();
+    return this.get();
+  }
+
   async getForTurn(readVersion?: () => Promise<string | undefined>): Promise<AcpConnection> {
     const agent = await this.get();
     const current = agent.initialization.agentInfo?.version;
@@ -221,6 +227,7 @@ export class AcpProviderConnection {
     const changed = await agent.routeChanged?.();
     if ((!changed && (!version || version === current)) || this.#instance !== agent) return agent;
     if (
+      (this.sessions.size > 0 && !agent.canRestoreSessions) ||
       !this.isIdle(1) ||
       this.#previews > 0 ||
       agent.hasBackgroundWork() ||

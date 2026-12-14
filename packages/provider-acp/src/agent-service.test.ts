@@ -165,7 +165,9 @@ async function fixture(
       },
     };
   });
-  const store = new AcpSettingsStore(root);
+  const store = new AcpSettingsStore(root, undefined, undefined, {
+    CLAUDE_CONFIG_DIR: join(root, "native"),
+  });
   const service = new AcpAgentService("claude", root, store, launch, undefined, () =>
     Promise.resolve(undefined),
   );
@@ -782,7 +784,7 @@ it("供应商设置经公共服务保存，新项目连接先恢复配置再创�
   };
   try {
     await expect(f.service.providers.configure(config)).resolves.toMatchObject({
-      restartRequired: true,
+      restartRequired: false,
     });
     await runtime.settings.update("claude", (saved) => ({ ...saved, providers: { main: config } }));
     f.routingSet.mockClear();

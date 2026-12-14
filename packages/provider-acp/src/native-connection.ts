@@ -17,7 +17,7 @@ export const object = (value: unknown): Record<string, unknown> =>
     : {};
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
-async function readConfig(path: string): Promise<string | undefined> {
+export async function readConfig(path: string): Promise<string | undefined> {
   const file = await open(path, "r");
   try {
     if ((await file.stat()).size > 1024 * 1024) return;
@@ -88,12 +88,16 @@ export function codexHome(env: NodeJS.ProcessEnv, cwd: string) {
   return resolve(cwd, text(env["CODEX_HOME"]) ?? join(homedir(), ".codex"));
 }
 
-export async function codexRevision(env: NodeJS.ProcessEnv, cwd: string) {
+export function codexRevision(env: NodeJS.ProcessEnv, cwd: string) {
   const directory = codexHome(env, cwd);
+  return fileRevision(["config.toml", "auth.json"].map((name) => join(directory, name)));
+}
+
+export async function fileRevision(paths: string[]) {
   const files = await Promise.all(
-    ["config.toml", "auth.json"].map(async (name) => {
+    paths.map(async (path) => {
       try {
-        const info = await stat(join(directory, name), { bigint: true });
+        const info = await stat(path, { bigint: true });
         return [info.ino, info.mtimeNs, info.size].join("/");
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -187,23 +191,47 @@ export async function readNativeProvider(
       };
     }
     if (engine !== "claude") return;
-    const directory = text(environment["CLAUDE_CONFIG_DIR"]) ?? join(home, ".claude");
+    const directory = claudeHome(environment, home);
     const content = await read(join(directory, "settings.json"));
-    const env = {
-      ...object(object(content ? JSON.parse(content) : {})["env"]),
-      ...Object.fromEntries(Object.entries(environment).filter(([, value]) => value !== undefined)),
-    };
-    const baseUrl = endpoint(env["ANTHROPIC_BASE_URL"]);
-    const apiKey = text(env["ANTHROPIC_API_KEY"]),
-      token = text(env["ANTHROPIC_AUTH_TOKEN"]);
-    if (!baseUrl && (env["ANTHROPIC_BASE_URL"] !== undefined || (!content && !apiKey && !token)))
-      return;
-    return {
-      ...(baseUrl ? { baseUrl } : {}),
-      apiType: "anthropic",
-      headers: token ? { Authorization: `Bearer ${token}` } : apiKey ? { "x-api-key": apiKey } : {},
-    };
+    const env = { ...environment, ...object(object(content ? JSON.parse(content) : {})["env"]) };
+    return claudeConnection(env);
   } catch {
     return;
   }
+}
+
+export const claudeAddress = {
+  anthropic: "ANTHROPIC_BASE_URL",
+  bedrock: "ANTHROPIC_BEDROCK_BASE_URL",
+  vertex: "ANTHROPIC_VERTEX_BASE_URL",
+};
+export function claudeHome(env: NodeJS.ProcessEnv, home = homedir()) {
+  return text(env["CLAUDE_CONFIG_DIR"]) ?? join(home, ".claude");
+}
+
+export function claudeConnection(env: Record<string, unknown>): NativeConnection | undefined {
+  const active = (name: string) => /^(1|true)$/iu.test(text(env[name]) ?? "");
+  const apiType = active("CLAUDE_CODE_USE_BEDROCK")
+    ? "bedrock"
+    : active("CLAUDE_CODE_USE_VERTEX")
+      ? "vertex"
+      : "anthropic";
+  const address = env[claudeAddress[apiType]];
+  const baseUrl = endpoint(address);
+  if (!baseUrl && address !== undefined) return;
+  const headers: Record<string, string> = {};
+  for (const line of text(env["ANTHROPIC_CUSTOM_HEADERS"])?.split(/\r?\n/u) ?? []) {
+    const separator = line.indexOf(":");
+    if (separator > 0) headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
+  }
+  const apiKey = apiType === "anthropic" && text(env["ANTHROPIC_API_KEY"]);
+  const token =
+    apiType === "anthropic"
+      ? text(env["ANTHROPIC_AUTH_TOKEN"])
+      : apiType === "bedrock"
+        ? text(env["AWS_BEARER_TOKEN_BEDROCK"])
+        : undefined;
+  if (token) headers["Authorization"] = "Bearer " + token;
+  else if (apiKey) headers["x-api-key"] = apiKey;
+  return { ...(baseUrl ? { baseUrl } : {}), apiType, headers };
 }

@@ -15,6 +15,7 @@
     "@codexly/core": "workspace:*",
     "@codexly/protocol": "workspace:*",
     "@sinclair/typebox": "catalog:",
+    "json5": "catalog:",
     "sharp": "catalog:",
     "smol-toml": "catalog:",
     "yauzl": "catalog:"

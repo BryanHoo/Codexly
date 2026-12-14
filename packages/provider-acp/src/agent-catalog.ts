@@ -468,8 +468,8 @@ export class AcpAgentCatalog {
     this.#controller.abort();
     await Promise.allSettled([this.#discovery, ...this.#pending.values()]);
   }
-  readonly openCodeConnected = async (cwd: string) =>
-    this.#cli.openCodeConnected(await this.command("acp-opencode", true), cwd);
+  readonly openCodeConnected = async (cwd: string, engine: AgentEngine = "acp-opencode") =>
+    this.#cli.openCodeConnected(await this.command(engine, true), cwd);
   async command(engine: AgentEngine, allowDisabled = false): Promise<AgentCommand> {
     if (this.#replay) {
       if (engine === replayEngine) return this.#replay;

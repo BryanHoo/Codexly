@@ -1,3 +1,4 @@
+import { routedValues } from "./native-session-routing.js";
 import { isAgentEngine, type AcpConfigOption, type AcpConfigValues } from "@codexly/protocol";
 import { isAbsolute, relative, sep } from "node:path";
 import { RequestError } from "@agentclientprotocol/sdk";
@@ -226,17 +227,12 @@ export async function loadAcpSession(
       }
       await initialize(sessionId);
       await rememberRoots(sessionId);
-      if (pending?.configuration) {
+      const current = connection.readSessionState(sessionId).configOptions;
+      const values = routedValues(connection, current, pending?.configuration ?? {});
+      if (pending?.configuration || Object.keys(values).length) {
         // 历史会话以本任务最后确认值恢复，不能被 Agent 的启动默认值或新的全局偏好覆盖。
         // 只恢复当前公布且仍合法的值；过期值留在私有记录，供选项重新出现时匹配。
-        await applyAcpConfig(
-          connection,
-          sessionId,
-          connection.readSessionState(sessionId).configOptions,
-          pending.configuration,
-          [],
-          source.signal,
-        );
+        await applyAcpConfig(connection, sessionId, current, values, [], source.signal);
       } else await rememberConfiguration(sessionId);
     } catch (error) {
       if (resumed) {

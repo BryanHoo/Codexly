@@ -1,3 +1,4 @@
+import { isOpenCode } from "./native-session-routing.js";
 import { readyForAutoEnable } from "./agent-auth-profile.js";
 import { AcpProjectCapacityError } from "@codexly/protocol";
 import type { SaveAgentInstructions } from "@codexly/protocol/application-preferences";
@@ -19,12 +20,12 @@ import {
 } from "@codexly/core";
 import type { AgentEngine, Project } from "@codexly/protocol";
 import { hasAcpAgentConnection, isAgentEngine } from "@codexly/protocol";
-import type { AcpAgentHandle, AcpAgentLaunchOptions, AcpAgentLauncher } from "./agent-launcher.js";
-import type { AcpProcessCommand } from "./process.js";
+import type { AcpAgentHandle, AcpAgentLauncher } from "./agent-launcher.js";
+
 import type { AcpRuntimeDiagnostic } from "./agent-launcher.js";
 export type { AcpAgentHandle, AcpAgentLauncher } from "./agent-launcher.js";
 import { AcpAgentCatalog } from "./agent-catalog.js";
-import { launchCatalogAgent } from "./codefree-adapter.js";
+import { catalogLauncher } from "./catalog-launcher.js";
 import { AcpHistory } from "./history.js";
 import type { AcpAgentProvider } from "./provider.js";
 import { AcpAgentService } from "./agent-service.js";
@@ -35,17 +36,13 @@ import { AcpStorageLeases } from "./storage-lease.js";
 import { replayAcpHistoryForSearch, searchAcpHistory } from "./history-search.js";
 import { AcpSessionInitialization } from "./session-initialization.js";
 import { exportTaskAttachment } from "@codexly/core/task-attachments";
-import {
-  CODEFREE_ENGINE,
-  codefreeCredentialRevision,
-  launchSignedInCodefree,
-} from "./codefree-authorization.js";
+import { CODEFREE_ENGINE, codefreeCredentialRevision } from "./codefree-authorization.js";
 import { nativeQuotaReader } from "./account-quota.js";
 import { readCodefreeModels } from "./codefree-models.js";
 import { createAcpStartupConfig, createProjectAcpProvider } from "./startup-config-runtime.js";
 import type { AcpStartupConfig } from "./startup-config.js";
 import type { AcpSettingsSnapshots } from "./settings-snapshot.js";
-import { codexResumeProvider, launchCodexSession } from "./codex-session-routing.js";
+import { codexResumeProvider } from "./codex-session-routing.js";
 import { AcpCommandOutputHub } from "./command-output.js";
 const MAX_PROJECT_RUNTIMES = 128;
 interface Entry {
@@ -104,35 +101,24 @@ export class AcpRuntime {
       new AcpStorageLeases(store),
       environment,
     );
-    this.launch =
-      launch ??
-      (async (engine, scope, callbacks, options) => {
-        const command = await this.catalog.command(engine, options?.allowDisabled);
-        const env = { ...(await this.catalog.launchEnvironment()), ...command.env };
-        const spec = { ...command, env, cwd: scope.rootPath };
-        const start = (opts?: AcpAgentLaunchOptions, cmd: AcpProcessCommand = spec) =>
-          launchCatalogAgent(engine, cmd, callbacks, {
-            ...opts,
-            ...(onDiagnostic && {
-              onDiagnostic: (entry) => {
-                onDiagnostic({ ...entry, provider: engine, projectId: scope.id });
-              },
-            }),
-          });
-        if (engine === "codex" && options?.codexSession)
-          return launchCodexSession(spec, options.codexSession, (task) => start(options, task));
-        // 设置登录与状态探测各自管理授权 stderr，普通项目连接只接受已登录状态。
-        return engine === CODEFREE_ENGINE && !options?.onStderrLine
-          ? launchSignedInCodefree(env, start, options)
-          : start(options);
-      });
-    launch = this.launch;
+    this.launch = launch ?? catalogLauncher(this.catalog, onDiagnostic);
     this.#preferences = new ApplicationPreferencesService(store, readPreferences);
     const leases = new AcpStorageLeases(store);
     this.#leases = leases;
     this.#history = new AcpHistory(join(directory, "history"), leases);
     const settings = join(directory, "settings");
-    this.settings = new AcpSettingsStore(settings, legacySource, leases, this.#environment);
+    this.settings = new AcpSettingsStore(
+      settings,
+      legacySource,
+      leases,
+      this.#environment,
+      launch
+        ? undefined
+        : async (engine) => ({
+            ...this.#environment,
+            ...(await this.catalog.command(engine, true)).env,
+          }),
+    );
     const startup = createAcpStartupConfig(this, leases, (engine, signal) => {
       const service = this.agents[engine];
       if (!service) throw new Error("ACP Agent is unavailable");
@@ -164,7 +150,7 @@ export class AcpRuntime {
           };
           const pending = replayAcpHistoryForSearch(
             task,
-            { history: this.#history, store, settings: this.settings, launch },
+            { history: this.#history, store, settings: this.settings, launch: this.launch },
             controller.signal,
           );
           this.#searches.set(pending, stop);
@@ -254,8 +240,11 @@ export class AcpRuntime {
                   )
               : undefined,
             nativeQuotaReader(key, this.catalog, directory),
-            () => this.#settingsSnapshots.invalidate(key),
-            key === "acp-opencode" ? () => this.catalog.openCodeConnected(directory) : undefined,
+            () => {
+              this.settings.routeUpdated(key);
+              return this.#settingsSnapshots.invalidate(key);
+            },
+            isOpenCode(key) ? () => this.catalog.openCodeConnected(directory, key) : undefined,
             (authentication) => this.catalog.assertAvailable(key, authentication),
           );
         }
@@ -476,7 +465,6 @@ export class AcpRuntime {
     if (catalogDisconnected) this.#history.cache.disconnect();
     for (const stop of this.#searches.values()) stop();
     const results = await Promise.allSettled([
-      this.settings.settled(),
       this.catalog.close(),
       ...[...this.#entries.keys()].map((id) => this.releaseProject(id)),
       ...Object.entries(this.agents)

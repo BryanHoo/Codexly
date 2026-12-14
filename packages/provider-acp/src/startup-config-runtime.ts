@@ -1,4 +1,4 @@
-import { codexRevision } from "./native-connection.js";
+import { nativeRevision } from "./native-session-routing.js";
 import { createHash } from "node:crypto";
 import { mkdir, stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -19,7 +19,7 @@ import { AcpProviderRouting } from "./provider-routing.js";
 import { AcpStartupConfig } from "./startup-config.js";
 import { prepareAcpDefaults } from "./configuration.js";
 import { previewAcpConfig, waitForAcpPreview } from "./config-preview.js";
-import { CODEFREE_ENGINE, codefreeCredentialRevision } from "./codefree-authorization.js";
+import { CODEFREE_ENGINE } from "./codefree-authorization.js";
 import { AcpSettingsSnapshots } from "./settings-snapshot.js";
 import { AcpAgentProvider } from "./provider.js";
 import type { AcpHistory } from "./history.js";
@@ -73,11 +73,7 @@ export function createAcpStartupConfig(
             return [path, info?.ino, info?.mtimeMs, info?.size];
           }),
         ),
-        engine === "codex"
-          ? codexRevision(env, directory)
-          : engine === CODEFREE_ENGINE
-            ? codefreeCredentialRevision(env)
-            : undefined,
+        nativeRevision(engine, env, directory),
         settingsStore.inspect(engine),
       ]);
       // 只写入身份摘要，命令环境和设置里的认证信息留在宿主。
