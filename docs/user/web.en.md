@@ -120,6 +120,8 @@ Skip the first command if startup was never configured. Uninstalling preserves p
 
 ## Troubleshooting
 
+If an existing Codex task opens as read-only in the 0.67.1 web app, update Codexly on the host to 0.67.2 or later, restart the web server, and reopen the original task. [Update instructions](#updates-and-uninstall)
+
 The server keeps the terminal quiet by default. In a desktop or mobile browser, use **Settings → About** to download a diagnostic ZIP. Its `application.json` includes the Codexly version, browser information, recent errors, and server diagnostics.
 
 App log buffers are held in memory: restarting the server or refreshing the browser clears its respective buffer, so export soon after a problem. Server logs retain at most 2 MiB / 2,000 entries; browser errors retain at most 100 entries. Downloads are bound to the current paired session, can be claimed once, and expire after five minutes. Export again after expiration or failure. See [FAQ & diagnostics (中文)](./faq.md#怎样反馈问题) for contents and log locations.

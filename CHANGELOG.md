@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.67.2] - 2026-12-14
+
+### 修复
+
+- 修复通过 npm 安装的 Web 版（含移动浏览器）恢复 Codex 历史任务时可能只能查看、无法续聊的问题。
+
 ## [0.67.1] - 2026-12-14
 
 ### 改进
@@ -1455,7 +1461,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.67.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.67.2...HEAD
+[0.67.2]: https://github.com/BryanHoo/Codexly/compare/v0.67.1...v0.67.2
 [0.67.1]: https://github.com/BryanHoo/Codexly/compare/v0.67.0...v0.67.1
 [0.67.0]: https://github.com/BryanHoo/Codexly/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/BryanHoo/Codexly/compare/v0.65.2...v0.66.1
