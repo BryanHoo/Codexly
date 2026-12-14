@@ -11,12 +11,6 @@ import {
 import { replaceNativeConfig } from "./native-config-file.js";
 import type { AcpSettingsStore } from "./settings-store.js";
 
-export function claudeProvider(id: string, apiType?: string) {
-  return (
-    (id === "main" || id === "anthropic") && (!apiType || Object.hasOwn(claudeAddress, apiType))
-  );
-}
-
 const fields = [
   ...Object.values(claudeAddress),
   "ANTHROPIC_API_KEY",

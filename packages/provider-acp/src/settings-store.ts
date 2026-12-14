@@ -1,4 +1,4 @@
-import { readNativeConnection } from "./native-connection.js";
+import { claudeProvider, readNativeConnection } from "./native-connection.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -10,7 +10,6 @@ import {
   AcpProviderConfigSchema,
 } from "@codexly/protocol";
 import { Type, type Static } from "@sinclair/typebox";
-import { claudeProvider } from "./claude-provider-settings.js";
 import type { AcpStorageLeases } from "./storage-lease.js";
 
 export const StoredSchema = Type.Object({

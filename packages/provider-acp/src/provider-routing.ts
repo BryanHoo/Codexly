@@ -1,7 +1,12 @@
 import type { AcpAgentSettingsService } from "@codexly/core";
-import { claudeProvider, prepareClaudeProvider } from "./claude-provider-settings.js";
+import { prepareClaudeProvider } from "./claude-provider-settings.js";
 import { saveCodexProvider } from "./codex-provider-settings.js";
-import { endpoint, readCodexConfig, type NativeConnection } from "./native-connection.js";
+import {
+  claudeProvider,
+  endpoint,
+  readCodexConfig,
+  type NativeConnection,
+} from "./native-connection.js";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { Value } from "@sinclair/typebox/value";
 import {

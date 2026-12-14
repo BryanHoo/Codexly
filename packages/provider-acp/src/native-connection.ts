@@ -205,6 +205,13 @@ export const claudeAddress = {
   bedrock: "ANTHROPIC_BEDROCK_BASE_URL",
   vertex: "ANTHROPIC_VERTEX_BASE_URL",
 };
+
+export function claudeProvider(id: string, apiType?: string) {
+  return (
+    (id === "main" || id === "anthropic") && (!apiType || Object.hasOwn(claudeAddress, apiType))
+  );
+}
+
 export function claudeHome(env: NodeJS.ProcessEnv, home = homedir()) {
   return text(env["CLAUDE_CONFIG_DIR"]) ?? join(home, ".claude");
 }
