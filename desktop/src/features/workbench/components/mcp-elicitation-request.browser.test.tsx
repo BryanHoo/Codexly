@@ -190,6 +190,47 @@ it("在窄屏使用原问答卡片填写 Codex ACP 异步问题", async () => {
   resetAppStorageForTest();
 });
 
+it("Codex 未提供其他选项时，备注仍属于原题并可单独提交", async () => {
+  await i18n.changeLanguage("zh-CN");
+  await page.viewport(390, 720);
+  const { url: _url, ...identity } = urlRequest;
+  const request = {
+    ...identity,
+    acp: true,
+    codexAsyncQuestion: true,
+    serverName: "Codex",
+    message: "要试用修复版吗？",
+    formDescription: "Codex keeps working while you answer. Your answer continues the conversation.",
+    mode: "form",
+    fields: [
+      {
+        id: "question_0", type: "select", title: "要试用修复版吗？",
+        required: false, description: null, defaultValue: null,
+        options: [{ label: "试用", value: "试用" }, { label: "保留原版", value: "保留原版" }],
+      },
+      {
+        id: "question_0_note", type: "string", title: "Additional answer or note",
+        required: false, description: null, defaultValue: null, format: null,
+        maxLength: null, minLength: null,
+      },
+    ],
+  } satisfies PendingRequest;
+  const onResolve = vi.fn().mockResolvedValue(undefined);
+  await using screen = await render(
+    <TestProviders>
+      <McpElicitationRequestCard request={request} interactive onResolve={onResolve} />
+    </TestProviders>,
+  );
+
+  await expect.element(screen.getByRole("button", { name: "下一题" })).not.toBeInTheDocument();
+  await expect.element(screen.getByText(request.formDescription)).not.toBeInTheDocument();
+  await screen.getByRole("textbox", { name: "回答：要试用修复版吗？" }).fill("先备份");
+  await screen.getByRole("button", { name: "发送回答" }).click();
+  expect(onResolve).toHaveBeenCalledWith(
+    request, { action: "accept", content: { question_0_note: "先备份" } }, expect.any(String),
+  );
+});
+
 it("在窄屏完整显示异步问答最后一题的输入框和焦点环", async () => {
   await i18n.changeLanguage("zh-CN");
   await page.viewport(390, 560);

@@ -12,7 +12,7 @@ type Question = Readonly<{
   id: string;
   title: string;
   options: string[] | null;
-  noteId?: string;
+  note?: { id: string; hasOtherOption: boolean };
 }>;
 
 export type CodexAsyncQuestionLabels = Readonly<{
@@ -41,13 +41,16 @@ export function readCodexAsyncQuestions(fields: readonly McpElicitationField[]):
       const options = field.options
         .filter((option) => option.value !== OTHER_OPTION)
         .map((option) => option.value);
-      if (
-        note?.type !== "string" ||
-        options.length === 0 ||
-        !field.options.some((option) => option.value === OTHER_OPTION)
-      )
-        return null;
-      questions.push({ id: field.id, title: field.title, options, noteId: note.id });
+      // Air 模式没有“其他”选项，自定义回答只提交备注，主字段必须允许省略。
+      const hasOtherOption = options.length !== field.options.length;
+      if (note?.type !== "string" || note.required || options.length === 0) return null;
+      if (!hasOtherOption && field.required) return null;
+      questions.push({
+        id: field.id,
+        title: field.title,
+        options,
+        note: { id: note.id, hasOtherOption },
+      });
       consumed += 2;
     } else return null;
   }
@@ -89,9 +92,9 @@ export function CodexAsyncQuestionnaire({
       const value = values[index];
       if (value === undefined) return;
       // 自由选项按 ACP 原字段回传，Codex 适配器负责将它合并为回答。
-      if (question.noteId && answers[index]?.choice === null) {
-        content[question.id] = OTHER_OPTION;
-        content[question.noteId] = value;
+      if (question.note && answers[index]?.choice === null) {
+        if (question.note.hasOtherOption) content[question.id] = OTHER_OPTION;
+        content[question.note.id] = value;
       } else {
         content[question.id] = value;
       }
