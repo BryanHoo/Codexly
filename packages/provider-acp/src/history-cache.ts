@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, opendir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { AcpStorageLeases } from "./storage-lease.js";
+import { AcpStorageOccupiedError, type AcpStorageLeases } from "./storage-lease.js";
 import { HistoricalTaskAttachments, renameStorageFile } from "@codexly/core/task-attachments";
 
 export const ACP_HISTORY_CACHE_BYTES = 256 * 1024 * 1024;
@@ -49,13 +49,22 @@ export class AcpHistoryCache {
     const path = join(root, writer ? "writer.lock" : "cache.lock");
     const file = await open(path, "wx", 0o600).catch((error: unknown) => {
       if ((error as NodeJS.ErrnoException).code === "EEXIST")
-        throw Object.assign(new Error("ACP 历史缓存正在使用"), { code: "EBUSY" });
+        throw new AcpStorageOccupiedError("ACP 历史缓存正在使用");
       throw error;
     });
     return async () => {
       await file.close();
       await rm(path, { force: true });
     };
+  }
+  /** 其他宿主已保护缓存时仅读取已提交内容，不登记或释放对方的租约。 */
+  async acquireForRead(task: string) {
+    try {
+      return await this.acquire(task);
+    } catch (error) {
+      if (error instanceof AcpStorageOccupiedError) return undefined;
+      throw error;
+    }
   }
   /** 持有到视图退订/运行结束，避免另一端回收分页、导出或正在执行的会话。 */
   async acquire(task: string, use?: "search"): Promise<(hit?: boolean) => Promise<void>> {

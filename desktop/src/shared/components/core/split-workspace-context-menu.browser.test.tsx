@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { describe, expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { userEvent } from "vitest/browser";
@@ -47,7 +47,21 @@ describe("中栏右键菜单范围", () => {
                     </div>
                   )}
                 >
-                  <div data-chat-content="" style={{ height: "100%" }} />
+                  <div data-chat-content="" style={{ height: "100%" }}>
+                    <div data-file-diff-card="">
+                      <div data-file-diff-content="" />
+                    </div>
+                    <div data-slot="attachment" />
+                    <div role="dialog" aria-label="内嵌弹窗" />
+                    {createPortal(
+                      <div role="dialog" aria-label="图片预览">
+                        <div data-image-preview="">
+                          <img alt="弹窗图片" />
+                        </div>
+                      </div>,
+                      document.body,
+                    )}
+                  </div>
                 </DocumentWorkspace>
               )}
             </SplitWorkspaceGrid>
@@ -73,7 +87,7 @@ describe("中栏右键菜单范围", () => {
           bubbles: true,
           cancelable: true,
         };
-        // 分开提交按压与右键事件，模拟真实指针顺序，让 Trigger 使用最新命中状态。
+        // 分开提交按压与右键事件，模拟真实指针顺序。
         flushSync(() =>
           target.dispatchEvent(new PointerEvent("pointerdown", { ...point, pointerType: "mouse" })),
         );
@@ -81,11 +95,19 @@ describe("中栏右键菜单范围", () => {
         flushSync(() => target.dispatchEvent(event));
         return event.defaultPrevented;
       };
-      // 先启用聊天菜单，再切到文件，覆盖上一轮 blank 状态残留的情况。
+      // 先在聊天打开菜单，随后弹窗和文件都不能复用这次命中。
       expect(rightClick(host.querySelector("[data-chat-content]")!)).toBe(true);
       await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull();
       await userEvent.keyboard("{Escape}");
       await expect.poll(() => document.querySelector('[role="menu"]')).toBeNull();
+      const preview = document.querySelector("[data-image-preview]")!;
+      expect(rightClick(preview)).toBe(false);
+      expect(rightClick(preview.querySelector("img")!)).toBe(false);
+      expect(rightClick(host.querySelector('[role="dialog"]')!)).toBe(false);
+      expect(rightClick(host.querySelector("[data-file-diff-content]")!)).toBe(false);
+      expect(rightClick(host.querySelector('[data-slot="attachment"]')!)).toBe(false);
+      expect(rightClick(host.querySelector("[data-split-pane]")!)).toBe(false);
+      expect(document.querySelector('[role="menu"]')).toBeNull();
       for (const id of ["image.png", "document.pdf", "source.ts", "changes.diff"]) {
         flushSync(() => {
           void state!.open({ id });
@@ -101,6 +123,10 @@ describe("中栏右键菜单范围", () => {
       expect(rightClick(host.querySelector("[data-chat-content]")!)).toBe(true);
       await expect.poll(() => document.querySelector('[role="menu"]')).not.toBeNull();
       await userEvent.keyboard("{Escape}");
+      // 键盘菜单键等场景没有前置的右键按压。
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      flushSync(() => host.querySelector("[data-file-content]")!.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(false);
     },
   );
 });

@@ -32,6 +32,7 @@ export async function readAcpTaskSnapshot(
   input: ReadAgentTaskInput,
   source: {
     engine: AgentEngine;
+    external?: boolean;
     history: AcpHistory;
     store?: LocalCatalogStore;
     onPreviewRestored?(title: string): void;
@@ -50,8 +51,11 @@ export async function readAcpTaskSnapshot(
   const previousBackground = source.background?.revision;
   const checkInBackground = input.checkWriteAccess === "background";
   const checkSynchronously = input.checkWriteAccess === true;
-  let writeAccess: AgentProviderTaskSnapshot["writeAccess"] =
-    checkInBackground || checkSynchronously ? "writable" : undefined;
+  let writeAccess: AgentProviderTaskSnapshot["writeAccess"] = source.external
+    ? "external"
+    : checkInBackground || checkSynchronously
+      ? "writable"
+      : undefined;
   let backgroundRepair: AcpRepair = false;
   const loadSession = (repairHistory: AcpRepair, current: LocalTask) => {
     // 后台恢复也持有任务锁，给 CodeFree 单独设时限，避免阻塞归档和删除。
@@ -75,6 +79,7 @@ export async function readAcpTaskSnapshot(
   let page = await source.history.read(task.id, input.cursor).catch(async (error: unknown) => {
     // 只修复当前投影；旧游标、普通 I/O 错误和活动回合不触发整份回放。
     if (
+      source.external ||
       input.cursor ||
       source.active() ||
       !task.sessionId ||
@@ -87,7 +92,8 @@ export async function readAcpTaskSnapshot(
     return null;
   });
   if (page === null) page = await source.history.read(task.id);
-  else if (!input.cursor && !previous && task.sessionId) {
+  // 跨宿主只读时不恢复会话、不重放历史，也不在后台申请写入权。
+  else if (!source.external && !input.cursor && !previous && task.sessionId) {
     const recover = await source.needsReplay?.();
     const codefree = task.provider === "acp-codefree-o";
     const codex = task.provider === "codex";
@@ -139,7 +145,14 @@ export async function readAcpTaskSnapshot(
     }
   }
   // 只在打开缺少标题的历史会话时补齐目录，分页和侧栏刷新无需读取聊天正文。
-  if (source.store && !input.cursor && !task.title && !task.preview && page.turns.length > 0) {
+  if (
+    !source.external &&
+    source.store &&
+    !input.cursor &&
+    !task.title &&
+    !task.preview &&
+    page.turns.length > 0
+  ) {
     input.signal?.throwIfAborted();
     const restored = await persistAcpTaskPreview(source.store, source.history, task).catch(
       () => undefined,

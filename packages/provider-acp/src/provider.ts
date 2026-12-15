@@ -185,8 +185,8 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
     return this.#serial(id, async () => {
       input.signal?.throwIfAborted();
       const task = await this.#task(id);
-      await this.#historyUse.retain(id, this.#ephemeral.has(id));
       return taskSnapshot.readAcpTaskSnapshot(task, input, {
+        external: !(await this.#historyUse.retain(id, this.#ephemeral.has(id))),
         engine: this.engine,
         history: this.history,
         store: this.store,

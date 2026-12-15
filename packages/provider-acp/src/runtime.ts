@@ -335,11 +335,11 @@ export class AcpRuntime {
   }
   /** 原生读取已校验任务归属的正文附件，导出期间持有缓存使用权。 */
   async exportCachedTaskAttachment(taskId: string, attachmentId: string) {
-    const release = await this.#history.cache.acquire(taskId);
+    const release = await this.#history.cache.acquireForRead(taskId);
     try {
       return await exportTaskAttachment(this.#history.cache.content(taskId), taskId, attachmentId);
     } finally {
-      await release();
+      await release?.();
     }
   }
   forScope(scope: AgentTaskScope): AgentProvider {

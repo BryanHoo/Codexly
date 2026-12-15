@@ -52,6 +52,7 @@ import {
 import {
   createSplitDraft,
   SplitPaneMenu,
+  SplitPaneSurface,
   useSplitLayoutPreset,
   useSplitPaneSwap,
   SplitWorkspaceShortcuts,
@@ -411,7 +412,7 @@ export function SplitWorkspaceGrid({
             mode={workspace.enabled || active ? "visible" : "hidden"}
           >
             <SplitPaneMenu pane={pane} labels={splitLabels} workspace={workspace}>
-              <section
+              <SplitPaneSurface
                 className="split-workspace-pane"
                 data-split-pane={key}
                 data-active={active}
@@ -431,7 +432,7 @@ export function SplitWorkspaceGrid({
                 >
                   {children(pane)}
                 </SplitPaneProvider>
-              </section>
+              </SplitPaneSurface>
             </SplitPaneMenu>
           </Activity>
         );

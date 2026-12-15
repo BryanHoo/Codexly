@@ -57,6 +57,38 @@ it("跨实例占用保护活动历史，释放后将超大闲置缓存回收", a
   expect((await history.read("task")).turns).toEqual([]);
 });
 
+it("另一端能翻页和读取附件，但不能恢复会话或释放原租约", async () => {
+  const { root, history, cache } = await fixture();
+  const usage = new AcpHistoryUse(history);
+  const release = await cache.acquire("task");
+  try {
+    await history.replace(
+      "task",
+      Array.from({ length: 25 }, (_, i) => ({ ...turn, id: String(i) })),
+    );
+    const [attachment] = await cache.content("task").prepare("task", {
+      text: "",
+      images: [],
+      files: [],
+      skills: [],
+      textAttachments: [{ name: "续文.txt", text: "已提交的附件" }],
+    });
+    if (!attachment) throw new Error("未生成附件");
+    expect(await usage.retain("task")).toBe(false);
+    const page = await history.read("task");
+    if (!page.cursor) throw new Error("缺少分页游标");
+    expect((await history.read("task", page.cursor)).turns[0]?.id).toBe("0");
+    const originals = new AcpHistoryCache(join(root, "originals")).content("task");
+    const file = await usage.readAttachment(originals, "task", attachment.id);
+    expect(file?.content.toString()).toBe("已提交的附件");
+    await expect(usage.connect("task", vi.fn(), false)).rejects.toMatchObject({ code: "EBUSY" });
+    await usage.close();
+    await expect(history.cache.acquire("task")).rejects.toMatchObject({ code: "EBUSY" });
+  } finally {
+    await release();
+  }
+});
+
 it("冷启动先保护并读取当前会话，超额回收优先处理闲置会话", async () => {
   const { root, history } = await fixture();
   const cache = new AcpHistoryCache(root, undefined, 0);

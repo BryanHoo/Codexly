@@ -11,6 +11,7 @@ import {
   useEffect,
   useEffectEvent,
   useState,
+  type ComponentProps,
   type Dispatch,
   type SetStateAction,
   type ReactNode,
@@ -122,6 +123,28 @@ function loadMenu() {
 }
 const MenuContent = lazy(loadMenu);
 
+// asChild 将菜单处理器传给窗格。只转发当前命中聊天空白的事件，避免菜单组件取消原生右键。
+export function SplitPaneSurface({
+  onContextMenu,
+  onPointerDown,
+  ...props
+}: ComponentProps<"section">) {
+  return (
+    <section
+      {...props}
+      onContextMenu={(event) => {
+        if (!onContextMenu || event.defaultPrevented) return;
+        if (isSplitBlankPoint(event.target, event.clientX, event.clientY)) onContextMenu(event);
+      }}
+      onPointerDown={(event) => {
+        // 触屏和笔的长按计时从按下开始，鼠标只需在 contextmenu 时判断。
+        if (!onPointerDown || event.pointerType === "mouse" || event.defaultPrevented) return;
+        if (isSplitBlankPoint(event.target, event.clientX, event.clientY)) onPointerDown(event);
+      }}
+    />
+  );
+}
+
 export function SplitPaneMenu({
   pane,
   labels,
@@ -133,30 +156,25 @@ export function SplitPaneMenu({
   children: ReactNode;
   workspace: SplitActions;
 }>) {
-  const [blank, setBlank] = useState(false);
   const [open, setOpen] = useState(false);
   const limit = workspace.panes.length >= MAX_SPLIT_PANES;
   return (
-    <ContextMenu modal={false} onOpenChange={setOpen}>
+    <ContextMenu
+      modal={false}
+      onOpenChange={(next) => {
+        if (next) workspace.focus(pane);
+        setOpen(next);
+      }}
+    >
       <ContextMenuTrigger
         asChild
         style={{ WebkitTouchCallout: "default" }}
-        disabled={!workspace.enabled || !blank}
+        disabled={!workspace.enabled}
         onPointerEnter={() => {
           if (workspace.enabled)
             void loadMenu().catch(() => {
               menuModule = undefined;
             });
-        }}
-        onPointerDownCapture={(event) => {
-          // 在 contextmenu 到达前切换 Trigger 的可用状态，保留正文和输入框的原生菜单。
-          if (!workspace.enabled || (event.button !== 2 && event.pointerType !== "touch")) return;
-          setBlank(isSplitBlankPoint(event.target, event.clientX, event.clientY));
-        }}
-        onContextMenu={(event) => {
-          // 子组件菜单、文本选择和表单控件继续处理原有右键；仅空白处打开分屏菜单。
-          if (event.defaultPrevented || !blank) return;
-          workspace.focus(pane);
         }}
       >
         {children}

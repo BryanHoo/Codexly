@@ -1,4 +1,5 @@
 import type { AcpConnection } from "./connection.js";
+import { AcpStorageOccupiedError } from "./storage-lease.js";
 import { AcpHistoryCorruptionError, type AcpHistory } from "./history.js";
 import type { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 
@@ -6,12 +7,17 @@ import type { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 export class AcpHistoryUse {
   readonly #users = new Map<string, () => Promise<void>>();
   constructor(readonly history: AcpHistory) {}
-  async retain(id: string, ephemeral = false): Promise<void> {
-    if (ephemeral || this.#users.has(id)) return;
-    this.#users.set(id, await this.history.cache.acquire(id));
+  async retain(id: string, ephemeral = false): Promise<boolean> {
+    if (ephemeral || this.#users.has(id)) return true;
+    const release = await this.history.cache.acquireForRead(id);
+    if (!release) return false;
+    this.#users.set(id, release);
+    return true;
   }
   async connect(id: string, get: () => Promise<AcpConnection>, ephemeral: boolean) {
-    await this.retain(id, ephemeral);
+    // 恢复会话和发送必须独占缓存，只读视图不会写入本地使用登记。
+    if (!(await this.retain(id, ephemeral)))
+      throw new AcpStorageOccupiedError("ACP 历史缓存正在使用");
     const agent = await get();
     if (!ephemeral) {
       const inherited = await this.history.forkPrefix(id).catch((error: unknown) => {
@@ -33,11 +39,11 @@ export class AcpHistoryUse {
   async readAttachment(originals: HistoricalTaskAttachments, task: string, id: string) {
     const original = await originals.read(task, id);
     if (original) return original;
-    const release = await this.history.cache.acquire(task);
+    const release = await this.history.cache.acquireForRead(task);
     try {
       return await this.history.cache.content(task).read(task, id);
     } finally {
-      await release();
+      await release?.();
     }
   }
   async close(): Promise<void> {

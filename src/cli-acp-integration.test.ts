@@ -8,7 +8,7 @@ import type { AgentTaskPage, AgentTaskSnapshotResponse } from "@codexly/protocol
 import type { AgentProviderEvent } from "@codexly/core";
 import { AcpHistory } from "../packages/provider-acp/src/history.js";
 import { createCliAcpRuntime } from "./cli-acp-runtime.js";
-import { AcpApplicationRuntime } from "@codexly/provider-acp";
+import { AcpApplicationRuntime, AcpStorageLeases } from "@codexly/provider-acp";
 import { createPersistentAgentPeer } from "../packages/provider-acp/test/persistent-agent.test-support.js";
 import {
   createCodexlyServer,
@@ -266,15 +266,36 @@ it.each(codexHistoryStates)("Codex 恢复原供应商 ID 后续发（%s）", asy
     }));
     const oldPath = "/v1/projects/project/tasks/old-task";
     if (history !== "直接发送") {
-      const reads = await Promise.all(
-        ["", "/queue", "/async-questions"].map((suffix) =>
-          server.inject({ method: "GET", url: oldPath + suffix }),
-        ),
-      );
-      expect(reads.map(({ statusCode }) => statusCode)).toEqual([200, 200, 200]);
-      expect(reads[0]?.body).toContain("旧正文");
+      const openTask = async () => {
+        const reads = await Promise.all(
+          ["", "/queue", "/async-questions"].map((suffix) =>
+            server.inject({ method: "GET", url: oldPath + suffix }),
+          ),
+        );
+        expect(reads.map(({ statusCode }) => statusCode)).toEqual([200, 200, 200]);
+        expect(reads[0]?.body).toContain("旧正文");
+        return reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess;
+      };
+      if (history === "缓存待补齐") {
+        // 桌面宿主独占缓存期间，Web 的三个并发请求只能读取已提交的正文，不能触发回放。
+        const desktop = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+        try {
+          const other = new AcpHistory(cache.directory, new AcpStorageLeases(desktop));
+          const release = await other.cache.acquire("old-task");
+          try {
+            expect(await openTask()).toBe("external");
+            expect(writes).toEqual([]);
+            await expect(cache.needsReplay("old-task")).resolves.toBe(true);
+          } finally {
+            await release();
+          }
+        } finally {
+          await desktop.close();
+        }
+      }
+      const access = await openTask();
       if (hasCachedTurns) {
-        expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("checking");
+        expect(access).toBe("checking");
         await expect
           .poll(() => writes[0]?.payload, historySettlement)
           .toEqual({
@@ -282,7 +303,7 @@ it.each(codexHistoryStates)("Codex 恢复原供应商 ID 后续发（%s）", asy
             ...(history === "缓存待补齐" && { historyChanged: true }),
           });
       } else {
-        expect(reads[0]?.json<AgentTaskSnapshotResponse>().snapshot.writeAccess).toBe("writable");
+        expect(access).toBe("writable");
       }
     }
     for (const [taskId, text] of [
