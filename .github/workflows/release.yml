@@ -27,6 +27,7 @@ jobs:
       contents: read
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
+      notes: ${{ steps.changelog.outputs.notes }}
     steps:
       - name: Checkout release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -50,6 +51,7 @@ jobs:
           git fetch --force origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
           test "$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")" = "$(git rev-parse HEAD)"
       - name: Verify joint release version and unified notes
+        id: changelog
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: node tools/joint-release.mjs --check
@@ -298,6 +300,7 @@ jobs:
           tauriScript: pnpm tauri
           tagName: ${{ inputs.tag || github.ref_name }}
           releaseName: Codexly ${{ inputs.tag || github.ref_name }}
+          releaseBody: ${{ needs.prepare.outputs.notes }}
           releaseDraft: true
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
           uploadUpdaterJson: ${{ matrix.uploadUpdaterArtifacts }}

@@ -43,7 +43,6 @@ export default defineConfig({
         "./packages/core/src/historical-attachment-worker-pool.ts",
       "@codexly/core/historical-attachment-files":
         "./packages/core/src/historical-attachment-files.ts",
-      "@codexly/core/direct-fetch": "./packages/core/src/direct-fetch.ts",
       "@codexly/core/app-storage-paths": "./packages/core/src/app-storage-paths.ts",
       "@codexly/core/file-task-queue": "./packages/core/src/file-task-queue.ts",
       "@codexly/core/task-attachments": "./packages/core/src/task-attachments.ts",

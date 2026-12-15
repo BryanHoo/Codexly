@@ -1,4 +1,3 @@
-import * as directFetch from "@codexly/core/direct-fetch";
 import { describe, expect, it, vi } from "vitest";
 import type { AppUpdateProgress } from "@codexly/protocol";
 import { runCli } from "./cli-command.js";
@@ -13,7 +12,7 @@ describe("runCli updates", () => {
     vi.stubEnv("npm_lifecycle_event", undefined);
     vi.stubEnv("CODEXLY_RELEASE_BUILD", "1");
     const fetch = vi
-      .spyOn(directFetch, "fetchDirect")
+      .spyOn(globalThis, "fetch")
       .mockImplementation(() => Promise.resolve(Response.json({ latest: "1.3.0" })));
     const harness = createHarness({
       checkAppUpdate: createStartupAppUpdateOperations("1.2.3").check,

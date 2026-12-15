@@ -3,6 +3,7 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { MessageResponse } from "./message-response.js";
+import { TimelineImageProvider } from "../../../features/workbench/components/timeline-image-provider.js";
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
 
 describe("MessageResponse file reference menu", () => {
@@ -179,7 +180,22 @@ describe("MessageResponse file reference menu", () => {
     );
   });
 
-  it("copies the absolute path from a file reference", async () => {
+  it("缺少工作目录时禁止将相对路径当作绝对路径复制", async () => {
+    await using screen = await render(
+      <MessageResponse mode="static" onOpenFileReference={vi.fn()}>
+        {"[原型](docs/tenant-users-v1.html)"}
+      </MessageResponse>,
+    );
+    screen.container.querySelector<HTMLElement>("[data-file-reference]")
+      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    const action = screen.getByRole("menuitem", { name: i18n.t("openMenu.copyAbsolutePath", { ns: "workbench" }) });
+    await expect.element(action).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it.each([
+    ["C:\\workspace\\src\\main.ts:12", "C:/workspace/src/main.ts"],
+    ["docs/tenant-users-v1.html", "D:\\task\\docs\\tenant-users-v1.html"],
+  ])("copies the absolute path from %s", async (href, expected) => {
     const onOpenFileReference = vi.fn();
     let copiedText: string | undefined;
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockImplementation(async (text) => {
@@ -193,9 +209,11 @@ describe("MessageResponse file reference menu", () => {
     });
     try {
       await using screen = await render(
-        <MessageResponse mode="streaming" onOpenFileReference={onOpenFileReference}>
-          {"[main.ts](C:\\workspace\\src\\main.ts:12)"}
-        </MessageResponse>,
+        <TimelineImageProvider projectId="project" taskId="task" rootPath="D:\task">
+          <MessageResponse mode="streaming" onOpenFileReference={onOpenFileReference}>
+            {"[file](" + href + ")"}
+          </MessageResponse>
+        </TimelineImageProvider>,
       );
       screen.container
         .querySelector<HTMLElement>("[data-file-reference]")
@@ -205,7 +223,7 @@ describe("MessageResponse file reference menu", () => {
       await expect.element(action).toBeVisible();
       await action.click();
 
-      await expect.poll(() => copiedText).toBe("C:/workspace/src/main.ts");
+      await expect.poll(() => copiedText).toBe(expected);
       expect(onOpenFileReference).not.toHaveBeenCalled();
     } finally {
       copySelection.mockRestore();

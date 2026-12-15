@@ -7,6 +7,7 @@ import { QueryClientContext } from "@tanstack/react-query";
 import { buildProjectImageFileUrl } from "@codexly/client";
 import {
   MessageFilePreviewContext,
+  MessageFileRootContext,
   MessageImageProvider,
 } from "@codexly/ui/core/message-markdown-image";
 import { useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
@@ -62,7 +63,9 @@ export function TimelineImageProvider({
   );
   return (
     <MessageFilePreviewContext.Provider value={previewSource}>
-      <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>
+      <MessageFileRootContext value={imageRootPath}>
+        <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>
+      </MessageFileRootContext>
     </MessageFilePreviewContext.Provider>
   );
 }

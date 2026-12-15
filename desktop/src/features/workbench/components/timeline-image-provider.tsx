@@ -1,7 +1,10 @@
 import { QueryClientContext } from "@tanstack/react-query";
-import { MessageFilePreviewContext, MessageImageProvider } from "@codexly/ui/core/message-markdown-image";
+import { MessageFilePreviewContext, MessageFileRootContext, MessageImageProvider } from "@codexly/ui/core/message-markdown-image";
 import { useCallback, useContext, useMemo, type ReactNode } from "react";
-import { ProjectDataContext } from "../../projects/project-context-state.js";
+import { ProjectDataContext, ProjectRootSelectionContext } from "../../projects/project-context-state.js";
+import { resolveProjectRootFromSelections } from "../../projects/project-root-selection.js";
+
+const emptyRootSelections = new Map<string, string>();
 
 export function TimelineImageProvider({ children, projectId, taskId, rootPath }: {
   children: ReactNode;
@@ -9,7 +12,12 @@ export function TimelineImageProvider({ children, projectId, taskId, rootPath }:
   taskId: string;
   rootPath: string | undefined;
 }) {
-  const client = useContext(ProjectDataContext)?.client;
+  const { client, projects } = useContext(ProjectDataContext) ?? {};
+  const rootSelections = useContext(ProjectRootSelectionContext)?.selectedRootIds;
+  // 普通任务可能没有 workspacePath，复制时沿用所属项目的根选择。
+  const fileRootPath = rootPath ?? resolveProjectRootFromSelections(
+    projects?.find((project) => project.id === projectId), rootSelections ?? emptyRootSelections,
+  )?.path;
   const queryClient = useContext(QueryClientContext);
   const resolveImage = useCallback((path: string) => () => {
     if (client === undefined || queryClient === undefined) return Promise.reject(new Error("Image client unavailable"));
@@ -33,7 +41,9 @@ export function TimelineImageProvider({ children, projectId, taskId, rootPath }:
   );
   return (
     <MessageFilePreviewContext.Provider value={previewSource}>
-      <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>
+      <MessageFileRootContext value={fileRootPath}>
+        <MessageImageProvider resolveImage={resolveImage}>{children}</MessageImageProvider>
+      </MessageFileRootContext>
     </MessageFilePreviewContext.Provider>
   );
 }

@@ -125,6 +125,7 @@ describe("app update registry selection", () => {
       ]);
       for (const [, init] of fetch.mock.calls) {
         expect(init?.headers).toMatchObject({ "user-agent": "Codexly" });
+        expect(init).not.toHaveProperty("dispatcher");
       }
     },
   );

@@ -246,9 +246,6 @@ catalogs:
     typescript:
       specifier: 6.0.3
       version: 6.0.3
-    undici:
-      specifier: 8.12.3
-      version: 8.12.3
     uuid:
       specifier: 14.0.1
       version: 14.0.1
@@ -644,9 +641,6 @@ importers:
       '@codexly/protocol':
         specifier: workspace:*
         version: link:../protocol
-      undici:
-        specifier: 'catalog:'
-        version: 8.12.3
 
   packages/frontend-core:
     dependencies:
@@ -7057,10 +7051,6 @@ packages:
   undici@7.29.1:
     resolution: {integrity: sha512-RYONW2MeafgYlkVOKYKkA/Ag7BmXqgIWCa8t1m0JcxrQg9pI9lEqRhAOruOBCbAohOa/gkCF+iPi9hrgvTzu6Q==}
     engines: {node: '>=20.18.1'}
-
-  undici@8.12.3:
-    resolution: {integrity: sha512-+fdndUTwBP86cVjihTp21hZHo7d6oj1c/47XPA3lL8mM0XHs+C4EkcjmgRsFnFk2f/UONGDy9ItBItmXsLOQHw==}
-    engines: {node: '>=22.19.0'}
 
   unicorn-magic@0.3.0:
     resolution: {integrity: sha512-+QBBXBCvifc56fsbuxZQ6Sic3wqqc3WWaqxs58gvJrcOuN83HGTCwz3oS5phzU9LthRNE9VrJCFCLUgHeeFnfA==}
@@ -13987,8 +13977,6 @@ snapshots:
   undici@6.28.1: {}
 
   undici@7.29.1: {}
-
-  undici@8.12.3: {}
 
   unicorn-magic@0.3.0: {}
 

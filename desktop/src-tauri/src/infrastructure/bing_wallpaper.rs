@@ -1,7 +1,4 @@
-use std::{
-    sync::OnceLock,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use jiff::{Timestamp, civil::Date};
@@ -15,7 +12,6 @@ use super::scheduled_tasks::EAST_EIGHT_OFFSET;
 
 const ORIGIN: &str = "https://www.bing.com";
 pub const MAX_WALLPAPER_BYTES: usize = 20 * 1_024 * 1_024;
-static HTTP_CLIENT: OnceLock<Client> = OnceLock::new();
 static CATALOG: Mutex<Option<CachedCatalog>> = Mutex::const_new(None);
 
 struct CachedCatalog {
@@ -102,7 +98,8 @@ pub async fn list_wallpapers() -> Result<Vec<BingWallpaper>, AppError> {
         return Ok(catalog.images.clone());
     }
     // Bing 单次最多返回八张；第二页补齐第九天，并按真实日期去重，避免 idx 截断造成重复。
-    let (recent, older) = tokio::join!(fetch_archive(0, 8), fetch_archive(7, 2));
+    let client = http_client()?;
+    let (recent, older) = tokio::join!(fetch_archive(&client, 0, 8), fetch_archive(&client, 7, 2));
     let images = merge_archives(recent?, older.unwrap_or_default());
     if images.is_empty() {
         return Err(AppError::WorkbenchBackgroundUnavailable);
@@ -115,26 +112,22 @@ pub async fn list_wallpapers() -> Result<Vec<BingWallpaper>, AppError> {
     Ok(images)
 }
 
-fn http_client() -> Result<&'static Client, AppError> {
-    if let Some(client) = HTTP_CLIENT.get() {
-        return Ok(client);
-    }
-    let client = reqwest::Client::builder()
-        .no_proxy()
+fn http_client() -> Result<Client, AppError> {
+    Client::builder()
         .redirect(Policy::none())
         .timeout(Duration::from_secs(15))
         .user_agent(crate::HTTP_USER_AGENT)
         .build()
-        .map_err(|_| AppError::WorkbenchBackgroundUnavailable)?;
-    let _ = HTTP_CLIENT.set(client);
-    HTTP_CLIENT
-        .get()
-        .ok_or(AppError::WorkbenchBackgroundUnavailable)
+        .map_err(|_| AppError::WorkbenchBackgroundUnavailable)
 }
 
-async fn fetch_archive(index: u8, count: u8) -> Result<Vec<BingWallpaper>, AppError> {
+async fn fetch_archive(
+    client: &Client,
+    index: u8,
+    count: u8,
+) -> Result<Vec<BingWallpaper>, AppError> {
     let url = format!("{ORIGIN}/HPImageArchive.aspx?format=js&idx={index}&n={count}&mkt=zh-CN");
-    let response = http_client()?
+    let response = client
         .get(&url)
         .header(header::ACCEPT, "application/json")
         .send()

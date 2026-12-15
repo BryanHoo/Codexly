@@ -40,6 +40,8 @@ ${pending}
     const workflow = readFileSync(join(process.cwd(), ".github/workflows/release.yml"), "utf8");
 
     expect(workflow).toContain("node ./tools/joint-release.mjs --notes");
+    expect(workflow).toContain("notes: ${{ steps.changelog.outputs.notes }}");
+    expect(workflow).toContain("releaseBody: ${{ needs.prepare.outputs.notes }}");
     expect(workflow).toContain("--draft=false");
     expect(workflow).toContain('--notes-file "${RELEASE_NOTES_PATH}"');
     expect(workflow).not.toContain("--generate-notes");

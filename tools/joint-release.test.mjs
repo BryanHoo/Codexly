@@ -31,6 +31,13 @@ test("release CLI reads only the root changelog", async () => {
       env: { ...process.env, RELEASE_TAG: `v${version}` },
     });
     const notes = await readFile(output, "utf8");
+    const githubOutput = join(directory, "github-output");
+    execFileSync(process.execPath, ["tools/joint-release.mjs", "--check"], {
+      env: { ...process.env, RELEASE_TAG: `v${version}`, GITHUB_OUTPUT: githubOutput },
+    });
+    const [header, ...lines] = (await readFile(githubOutput, "utf8")).trimEnd().split("\n");
+    assert.equal(header, `notes<<${lines.pop()}`);
+    assert.equal(lines.join("\n"), notes.slice(notes.indexOf("\n") + 1).trim());
     assert.doesNotMatch(notes, /^#{1,2} /m);
     assert.match(notes, /^<!-- codeagent-version: /);
     assert.doesNotMatch(notes, /Codexly Desktop|undefined/);

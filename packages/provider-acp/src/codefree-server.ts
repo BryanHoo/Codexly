@@ -4,7 +4,6 @@ import { createInterface } from "node:readline";
 import type { ReadableStream } from "node:stream/web";
 import { setTimeout as sleep } from "node:timers/promises";
 import { AcpAuthenticationRequiredError } from "@codexly/core";
-import { fetchDirect } from "@codexly/core/direct-fetch";
 import type { AcpAgentLaunchOptions } from "./agent-launcher.js";
 import { observeAcpProcess, type AcpProcessCommand } from "./process.js";
 
@@ -144,7 +143,7 @@ export async function startCodefreeServer(
     ) => {
       const url = new URL(path, base);
       if (cwd) url.searchParams.set("directory", cwd);
-      const response = await fetchDirect(url, {
+      const response = await fetch(url, {
         redirect: "error",
         method,
         headers: { authorization, "content-type": "application/json" },

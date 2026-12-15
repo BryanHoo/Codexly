@@ -18,6 +18,7 @@ import { MessageFileCitation } from "@codexly/ui/core/message-file-citation";
 import { InlineCitation } from "@codexly/ui/agent/inline-citation";
 import {
   MessageImageProvider,
+  useMessageFileAbsolutePath,
   type ResolveMessageImage,
 } from "@codexly/ui/core/message-markdown-image";
 import { deferredMermaid as mermaid } from "./deferred-mermaid.js";
@@ -92,6 +93,7 @@ function FileReferenceContextMenu({
 }>) {
   const { t } = useTranslation("workbench");
   const download = useMessageFileDownload(reference);
+  const absolutePath = useMessageFileAbsolutePath(reference.path);
   // 缩写需要打开时才能确定宿主路径，避免复制或下载未经解析的目标。
   if (reference.lookup) return children;
   return (
@@ -101,9 +103,11 @@ function FileReferenceContextMenu({
         aria-label={t("openMenu.targetLabel", { path: formatDisplayPath(reference.path) })}
       >
         <ContextMenuItem
+          disabled={absolutePath === null}
           onSelect={() => {
+            if (absolutePath === null) return;
             // 菜单关闭不等待剪贴板授权，失败时保留当前引用状态。
-            void writeClipboardText(reference.path).catch(() => undefined);
+            void writeClipboardText(absolutePath).catch(() => undefined);
           }}
         >
           <Copy aria-hidden="true" className="size-4 text-muted-foreground" />

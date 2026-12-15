@@ -101,7 +101,6 @@ catalog:
   "@types/yauzl": 3.4.0
   "@types/yazl": 3.3.1
   "@base-ui/react": 1.9.0
-  undici: 8.12.3
   smol-toml: 1.9.1
   cmdk: 1.1.1
   knip: 6.51.1

@@ -3,6 +3,7 @@ import "../../styles/globals.css";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { ConversationList } from "./conversation.js";
@@ -19,6 +20,27 @@ async function settleConversationScroll(): Promise<void> {
 }
 
 describe("Conversation visual anchor", () => {
+  it("焦点切回聊天滚动区时不显示整圈外框，消息内按钮保留键盘焦点提示", async () => {
+    await using screen = await render(
+      <ConversationList
+        conversationId="focus-return"
+        items={["消息操作"]}
+        getItemKey={(label) => label}
+        renderItem={(label) => <div style={{ height: 640 }}><button type="button">{label}</button></div>}
+        style={{ height: 320 }}
+      />,
+    );
+    const viewport = screen.getByRole("region").element() as HTMLElement;
+    const button = screen.getByRole("button", { name: "消息操作" }).element() as HTMLElement;
+    viewport.focus();
+    button.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(getComputedStyle(button).outlineStyle).not.toBe("none");
+    viewport.focus();
+    expect(viewport.matches(":focus-visible")).toBe(true);
+    expect(getComputedStyle(viewport).outlineStyle).toBe("none");
+  });
+
   it("历史导航后立即重新测量尾部时保持目标位置", async () => {
     let navigateToHistory: () => void = () => undefined;
     let resizeFooter: () => void = () => undefined;

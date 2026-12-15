@@ -10,7 +10,7 @@ import { renderAssistantDirectiveLink } from "@codexly/ui/core/message-assistant
 import { getFileCitationPath } from "@codexly/frontend-core/codex-file-citation";
 import { MessageFileCitation } from "@codexly/ui/core/message-file-citation";
 import { InlineCitation } from "@codexly/ui/agent/inline-citation";
-import { MessageImageProvider, type ResolveMessageImage } from "@codexly/ui/core/message-markdown-image";
+import { MessageImageProvider, useMessageFileAbsolutePath, type ResolveMessageImage } from "@codexly/ui/core/message-markdown-image";
 import { writeClipboardText } from "@codexly/frontend-core/clipboard";
 import { Copy, ExternalLink, FolderOpen } from "lucide-react";
 import { markdownTypographyClassName } from "./markdown-typography.js";
@@ -77,6 +77,7 @@ function FileReferenceContextMenu({
   reference: MessageFileReference;
 }>) {
   const { t } = useTranslation("workbench");
+  const absolutePath = useMessageFileAbsolutePath(reference.path);
   // 缩写需要打开时才能确定宿主路径，避免复制未经解析的目标。
   if (reference.lookup) return children;
   return (
@@ -84,9 +85,11 @@ function FileReferenceContextMenu({
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent aria-label={t("openMenu.targetLabel", { path: formatDisplayPath(reference.path) })}>
         <ContextMenuItem
+          disabled={absolutePath === null}
           onSelect={() => {
+            if (absolutePath === null) return;
             // 菜单关闭不等待系统剪贴板，权限失败也不改变当前文件引用状态。
-            void writeClipboardText(reference.path).catch(() => undefined);
+            void writeClipboardText(absolutePath).catch(() => undefined);
           }}
         >
           <Copy aria-hidden="true" className="size-4 text-muted-foreground" />

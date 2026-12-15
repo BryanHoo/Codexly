@@ -15,7 +15,7 @@ use tokio::sync::Mutex;
 use super::{
     app_update::{
         AppUpdate, AppUpdateInstallProgress, CHANGELOG_URL, REPOSITORY_URL, check_for_update,
-        current_update, download_update,
+        download_update, update_info,
     },
     error::AppError,
 };
@@ -159,7 +159,7 @@ pub(super) async fn snapshot(app: &AppHandle) -> Value {
     let info = match &state.info {
         Some(info) => info,
         None => {
-            local = current_update(VERSION, None);
+            local = update_info(VERSION, &Ok(None));
             &local
         }
     };
@@ -210,8 +210,9 @@ pub(super) async fn check(app: &AppHandle, manual: bool) {
             return;
         }
     }
-    let info = check_for_update(VERSION, app).await;
-    let version = {
+    let result = check_for_update(app).await;
+    let info = update_info(VERSION, &result);
+    let update = {
         let mut state = runtime.state.lock().await;
         if state.exiting {
             return;
@@ -234,23 +235,20 @@ pub(super) async fn check(app: &AppHandle, manual: bool) {
         }
         // 显式检查也只有在发布版上才可能转入后台下载。
         let download = release_build && state.mode.downloads_automatically() && can_install(app);
-        let version = info
-            .latest_version
-            .as_ref()
-            .filter(|_| info.update_available && download)
-            .cloned();
+        let update = result.ok().flatten().filter(|_| download);
         state.info = Some(info);
         state.download_failed = false;
-        state.downloading = version.is_some();
-        version
+        state.downloading = update.is_some();
+        update
     };
     changed(app);
-    if let Some(version) = version {
+    if let Some(update) = update {
         // 保留操作锁交给下载任务，检查可返回，另一条更新路径也不会重复下载。
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             let _operation = operation;
-            if let Err(error) = stage(&app, &version, None).await {
+            let version = update.version.clone();
+            if let Err(error) = stage(&app, &version, Some(update), None).await {
                 diagnostics::record_error("app_update_download_failed", error);
             }
         });
@@ -260,6 +258,7 @@ pub(super) async fn check(app: &AppHandle, manual: bool) {
 async fn stage(
     app: &AppHandle,
     version: &str,
+    checked: Option<Update>,
     progress: Option<Channel<AppUpdateInstallProgress>>,
 ) -> Result<(), AppError> {
     let runtime = app.state::<AppUpdateRuntime>();
@@ -291,7 +290,16 @@ async fn stage(
     }
     changed(app);
     let result = async {
-        let (update, bytes) = download_update(app, version, progress).await?;
+        // 后台下载复用刚检查的清单。手动安装可能间隔很久，重新确认目标版本仍可用。
+        let update = match checked {
+            Some(update) => update,
+            None => check_for_update(app)
+                .await
+                .map_err(|_| AppError::AppUpdateCheckFailed)?
+                .filter(|update| update.version == version)
+                .ok_or(AppError::AppUpdateUnavailable)?,
+        };
+        let (update, bytes) = download_update(update, progress).await?;
         // 已验签的安装包放入进程专用临时文件，等待退出期间释放大块下载内存。
         tauri::async_runtime::spawn_blocking(move || -> io::Result<_> {
             let mut file = tempfile::tempfile()?;
@@ -330,7 +338,7 @@ pub(super) async fn install(
     if runtime.state.lock().await.restart {
         return Err(AppError::AppUpdateUnavailable);
     }
-    stage(app, version, Some(progress)).await?;
+    stage(app, version, None, Some(progress)).await?;
     let mut state = runtime.state.lock().await;
     if state.exiting {
         return Err(AppError::AppUpdateUnavailable);

@@ -5,7 +5,6 @@
     "noEmit": true,
     "paths": {
       "@codexly/provider-acp": ["./packages/provider-acp/src/index.ts"],
-      "@codexly/core/direct-fetch": ["./packages/core/src/direct-fetch.ts"],
       "@codexly/core/app-storage-paths": ["./packages/core/src/app-storage-paths.ts"],
       "@codexly/core": ["./packages/core/src/index.ts"],
       "@codexly/protocol": ["./packages/protocol/src/index.ts"],

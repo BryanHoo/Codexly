@@ -33,9 +33,6 @@ export const vitestAliases = {
   "@codexly/core/task-attachments": fileURLToPath(
     new URL("./packages/core/src/task-attachments.ts", import.meta.url),
   ),
-  "@codexly/core/direct-fetch": fileURLToPath(
-    new URL("./packages/core/src/direct-fetch.ts", import.meta.url),
-  ),
   "@codexly/core/app-storage-paths": fileURLToPath(
     new URL("./packages/core/src/app-storage-paths.ts", import.meta.url),
   ),

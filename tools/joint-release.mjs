@@ -1,4 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 import { extractReleaseNotes } from "./extract-release-notes.mjs";
@@ -17,7 +18,7 @@ export function validateJointRelease(tag, webVersion, desktopVersion) {
 }
 
 export function formatJointReleaseNotes(desktopVersion, notes) {
-  // GitHub 已显示 Release 标题，正文直接展示变更；隐藏标记供桌面更新检查读取。
+  // GitHub 已显示 Release 标题，正文直接展示变更；隐藏标记供旧版桌面客户端读取。
   return `<!-- codeagent-version: ${desktopVersion} -->\n${notes.trim()}\n`;
 }
 
@@ -33,13 +34,18 @@ async function main() {
   const notes = extractReleaseNotes(changelog, webVersion);
 
   if (mode === "--check") {
+    if (process.env.GITHUB_OUTPUT) {
+      // 各平台构建共用同一份正文，随机分隔符避免 Markdown 中的换行截断工作流输出。
+      const delimiter = randomUUID();
+      await appendFile(process.env.GITHUB_OUTPUT, `notes<<${delimiter}\n${notes}\n${delimiter}\n`);
+    }
     process.stdout.write(`web=${webVersion} desktop=${desktopVersion}\n`);
     return;
   }
   if (mode !== "--notes" || !argument) {
     throw new Error("Usage: node tools/joint-release.mjs --check | --notes <output-path>");
   }
-  // 两端共用根目录日志，发布正文只输出一次；版本标记供桌面更新检查读取。
+  // 两端共用根目录日志，发布正文只输出一次；保留版本标记以兼容旧版桌面客户端。
   await writeFile(argument, formatJointReleaseNotes(desktopVersion, notes));
 }
 

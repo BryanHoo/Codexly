@@ -1,4 +1,3 @@
-import { fetchDirect } from "@codexly/core/direct-fetch";
 import { CODEXLY_USER_AGENT } from "@codexly/protocol";
 
 const BING_ORIGIN = "https://www.bing.com";
@@ -108,7 +107,7 @@ async function loadWallpaper(fetcher: Fetcher): Promise<BingWallpaper> {
 }
 
 export function createBingWallpaperService({
-  fetcher = fetchDirect,
+  fetcher = fetch,
 }: Readonly<{ fetcher?: Fetcher }> = {}): BingWallpaperService {
   let cached: Readonly<{ day: string; wallpaper: BingWallpaper }> | null = null;
   let pending: Readonly<{ day: string; promise: Promise<BingWallpaper> }> | null = null;

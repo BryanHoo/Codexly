@@ -1,4 +1,3 @@
-import { fetchDirect } from "@codexly/core/direct-fetch";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { createWriteStream } from "node:fs";
 import { Readable, Transform } from "node:stream";
@@ -323,7 +322,7 @@ async function downloadAgentArchive(
   const digest = createHash(sha512 ? "sha512" : "sha256");
   const checksum = sha512 ?? sha256;
   try {
-    const response = await fetchDirect(url, { signal: transferSignal });
+    const response = await fetch(url, { signal: transferSignal });
     idleTimer.refresh();
     if (!response.ok)
       throw new AcpAgentInstallError(`Agent 安装包下载失败（HTTP ${String(response.status)}）`);
