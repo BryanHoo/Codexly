@@ -136,4 +136,6 @@ For builds maintained through an external installer or system package manager, o
 
 An updater signature verifies the update artifact; it is separate from operating-system code signing and macOS notarization. Download only from [official Releases](https://github.com/BryanHoo/Codexly/releases).
 
+If update checks or agent connections fail while using a proxy, check the proxy settings on the computer running the desktop app. When using CodeFree O, add `127.0.0.1` to the proxy bypass list or the existing `NO_PROXY` variable. [Proxy troubleshooting (中文)](./faq.md#开启系统代理后为什么更新或智能体连接仍然失败)
+
 [Product overview](../../README.en.md) · [中文](./installation.md)

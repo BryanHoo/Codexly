@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-15
+
+### 改进
+
+- 托管智能体使用随 Codexly 发布的配套版本。升级 Codexly 后，已启用的旧版托管智能体会在后台准备更新，下载完成后重启桌面应用或 Web 服务即可切换。
+- ACP 自动发现和新增安装聚焦 Codex、Claude、Google Antigravity 与 CodeFree O，旧版已登记的其他智能体仍可使用。
+- Web 更新查询、桌面更新和必应壁纸等网络请求沿用运行环境的默认代理设置。
+
+### 修复
+
+- 同机 Web 与桌面同时访问同一 ACP 历史任务时，可查看已缓存的历史；恢复续聊需等待另一宿主释放占用。
+- 修复分屏菜单在聊天空白处偶尔无法打开、正文和输入框的原生右键菜单被拦截的问题。
+- 修复从对话中复制文件引用时可能得到相对路径的问题，并让桌面更新复用刚检查的更新清单。
+
 ## [0.67.2] - 2026-12-14
 
 ### 修复
@@ -1461,7 +1475,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.67.2...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...HEAD
+[0.68.0]: https://github.com/BryanHoo/Codexly/compare/v0.67.2...v0.68.0
 [0.67.2]: https://github.com/BryanHoo/Codexly/compare/v0.67.1...v0.67.2
 [0.67.1]: https://github.com/BryanHoo/Codexly/compare/v0.67.0...v0.67.1
 [0.67.0]: https://github.com/BryanHoo/Codexly/compare/v0.66.1...v0.67.0

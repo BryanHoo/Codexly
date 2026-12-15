@@ -138,4 +138,6 @@ Windows 安装版从 0.44.1 起会在更新和卸载前清理当前安装目录�
 
 自动更新签名用于校验更新包，不等同于操作系统代码签名或 macOS 公证。下载入口统一使用[官方 Releases](https://github.com/BryanHoo/Codexly/releases)。
 
+如果更新检查或智能体连接在代理环境中失败，请检查运行桌面应用的电脑的代理设置。[代理排障](./faq.md#开启系统代理后为什么更新或智能体连接仍然失败)
+
 [产品首页](../../README.md) · [用户指南](./README.md) · [English](./installation.en.md)

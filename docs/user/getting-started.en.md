@@ -22,6 +22,10 @@ Web and desktop show agent scan progress on first launch. Codexly automatically 
 2. In the agent details pane, sign in using an authentication method published by the agent or connect a custom API. Agents relying on local credentials read them from the computer hosting Codexly.
 3. Once connected, toggle the agent on in the left list and adjust its model, reasoning, and permission options under **Session defaults**. Desktop uses the local computer; Web and mobile use the Web host's environment. [ACP agents (中文)](agents.md)
 
+Starting in 0.68.0, automatic discovery and new registrations cover the four agents listed above. Agents registered in earlier versions, including OpenCode, are still available in **Settings → ACP**.
+
+After a Codexly upgrade, Codexly downloads the matching versions for enabled managed agents that are out of date. Once the download is complete, quit and reopen the desktop app or restart the Web server to switch versions. [Managed agent versions (中文)](agents.md#发现安装与版本管理)
+
 ## Start a task
 
 1. Add a folder as a project in the sidebar. Mobile selects a folder on the Web host.

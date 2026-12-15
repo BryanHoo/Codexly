@@ -120,6 +120,8 @@ Skip the first command if startup was never configured. Uninstalling preserves p
 
 ## Troubleshooting
 
+If update checks or agent connections fail while using a proxy, check the settings on the Web host. When using CodeFree O, add `127.0.0.1` to the proxy bypass list or the existing `NO_PROXY` variable. [Proxy troubleshooting (中文)](./faq.md#开启系统代理后为什么更新或智能体连接仍然失败)
+
 If an existing Codex task opens as read-only in the 0.67.1 web app, update Codexly on the host to 0.67.2 or later, restart the web server, and reopen the original task. [Update instructions](#updates-and-uninstall)
 
 The server keeps the terminal quiet by default. In a desktop or mobile browser, use **Settings → About** to download a diagnostic ZIP. Its `application.json` includes the Codexly version, browser information, recent errors, and server diagnostics.
