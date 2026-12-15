@@ -9,8 +9,8 @@ it("uses the enabled dependency set with a stable dual-engine query identity", (
 });
 
 it("keeps every enabled ACP agent in a stable filter", () => {
-  expect(searchEngineFilter(["codex", "acp-opencode", "claude", "acp-opencode"])).toBe(
-    "acp-opencode,claude,codex",
+  expect(searchEngineFilter(["codex", "acp-custom", "claude", "acp-custom"])).toBe(
+    "acp-custom,claude,codex",
   );
   expect(searchEngineFilter(["acp-codefree-o"])).toBe("acp-codefree-o");
 });

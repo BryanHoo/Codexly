@@ -109,7 +109,7 @@ it("ZIP 安装不依赖系统 tar 或 unzip，并保留嵌套入口、参数和�
 });
 
 async function npmFixture(
-  outcome: "success" | "failure" | "timeout" | "both-fail",
+  outcome: "success" | "mismatch" | "failure" | "timeout" | "both-fail",
   entry = "index.js",
   downloadUrl?: string,
 ) {
@@ -171,7 +171,7 @@ if (downloadUrl) await new Promise((resolve, reject) => {
 const pkg = path.join(stage, "node_modules", "@test", "agent");
 fs.mkdirSync(pkg, { recursive: true });
 const entry = ${JSON.stringify(entry)};
-fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ bin: { agent: entry } }));
+fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ version: outcome === "mismatch" ? "1.0.1" : "1.0.0", bin: { agent: entry } }));
 fs.writeFileSync(path.join(pkg, entry), "", { mode: 0o700 });
 }
 install().catch(() => process.exitCode = 1);
@@ -191,6 +191,12 @@ install().catch(() => process.exitCode = 1);
     );
   return { directory, install, probe, attempts, official, mirror };
 }
+
+it("npm 返回非绑定版本时拒绝发布并清理安装目录", async () => {
+  const { directory, install } = await npmFixture("mismatch");
+  await expect(install()).rejects.toThrow("与内置版本不一致");
+  await expect(stat(join(directory, "runtime"))).rejects.toMatchObject({ code: "ENOENT" });
+});
 
 it.each([true, false])("npm 在下载未结束时报告真实字节，已知总量：%s", async (known) => {
   const requested = Promise.withResolvers<ServerResponse>();
@@ -281,14 +287,13 @@ it.each(["npm-failed", "missing-node", "missing-npm"] as const)(
     );
     try {
       // 将真实安装错误交给宿主，验证响应帧只包含脱敏文案。
-      vi.spyOn(host.runtime.catalog, "install").mockRejectedValue(failure);
-      vi.spyOn(host.runtime.catalog, "update")
+      vi.spyOn(host.runtime.catalog, "install")
         .mockRejectedValueOnce(failure)
         .mockRejectedValueOnce(
           Object.assign(new Error(`${summary} private-token`), { code: "ENOSPC" }),
         );
       vi.spyOn(host.runtime.catalog, "remove").mockRejectedValue(failure);
-      for (const [id, method] of ["install", "update", "update", "remove"].entries()) {
+      for (const [id, method] of ["install", "update", "install", "remove"].entries()) {
         host.receive(
           Buffer.from(
             `${JSON.stringify({ id, method: `agents.${method}`, params: { engine: "codex" } })}\n`,
@@ -301,10 +306,10 @@ it.each(["npm-failed", "missing-node", "missing-npm"] as const)(
       expect(replies).toEqual(
         expect.arrayContaining([
           { id: 0, error: `ACP_AGENT_INSTALL_FAILED:${summary}` },
-          { id: 1, error: `ACP_AGENT_INSTALL_FAILED:${summary}` },
+          { id: 1, error: "ACP_HOST_REQUEST_FAILED" },
           {
             id: 2,
-            error: "ACP_AGENT_INSTALL_FAILED:检查或安装 Agent 更新失败：磁盘空间不足（ENOSPC）",
+            error: "ACP_AGENT_INSTALL_FAILED:ACP 宿主未能完成 Agent 安装：磁盘空间不足（ENOSPC）",
           },
           { id: 3, error: "ACP_HOST_REQUEST_FAILED" },
         ]),

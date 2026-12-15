@@ -6,9 +6,9 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
 }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.clock.install();
-  const openCode: AcpAgentCatalogPage["agents"][number] = {
-    engine: "acp-opencode",
-    name: "OpenCode",
+  const codefree: AcpAgentCatalogPage["agents"][number] = {
+    engine: "acp-codefree-o",
+    name: "CodeFree O",
     description: "",
     version: "1.0.0",
     detected: false,
@@ -37,14 +37,14 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
     }),
   );
   await page.route(/\/v1\/acp\/registry(?:\?.*)?$/u, (route) =>
-    route.fulfill({ json: { agents: [openCode] } }),
+    route.fulfill({ json: { agents: [codefree] } }),
   );
   await page.route("**/v1/acp/registry/progress", (route) => {
     const operations: AcpAgentCatalogProgress["operations"] = installing
       ? [
           {
-            engine: openCode.engine,
-            name: openCode.name,
+            engine: codefree.engine,
+            name: codefree.name,
             action: "install",
             progress: download,
           },
@@ -59,17 +59,17 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
     installing = false;
     await route.fulfill({
       json: {
-        agents: [{ ...openCode, installed: true, enabled: false, command: "/bin/opencode" }],
+        agents: [{ ...codefree, installed: true, enabled: false, command: "/bin/codefree-o" }],
       },
     });
   });
   await page.route("**/v1/acp/registry/remove", async (route) => {
     removalCount += 1;
-    await route.fulfill({ json: { agents: [openCode] } });
+    await route.fulfill({ json: { agents: [codefree] } });
   });
   await page.goto("/p/codexly");
   await expect(page.getByRole("heading", { name: "添加 AI 助手" })).toBeVisible();
-  await page.getByRole("button", { name: "安装 OpenCode", exact: true }).click();
+  await page.getByRole("button", { name: "安装 CodeFree O", exact: true }).click();
   try {
     const bar = page.getByRole("progressbar", { name: "正在下载安装包" });
     await expect(bar).toHaveAttribute("aria-valuetext", /^约 \d+%$/u);
@@ -88,11 +88,13 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
   await settings.getByRole("button", { name: "移除 Agent" }).click();
   expect(removalCount).toBe(0);
   await page
-    .getByRole("dialog", { name: "移除 OpenCode？" })
+    .getByRole("dialog", { name: "移除 CodeFree O？" })
     .getByRole("button", { name: "移除", exact: true })
     .click();
-  await expect(settings.getByRole("button", { name: "OpenCode", exact: true })).toHaveCount(0);
+  await expect(settings.getByRole("button", { name: "CodeFree O", exact: true })).toHaveCount(0);
   await expect(settings.getByRole("heading", { name: "添加 AI 助手" })).toBeVisible();
-  await expect(settings.getByRole("button", { name: "安装 OpenCode", exact: true })).toBeVisible();
+  await expect(
+    settings.getByRole("button", { name: "安装 CodeFree O", exact: true }),
+  ).toBeVisible();
   expect(removalCount).toBe(1);
 });

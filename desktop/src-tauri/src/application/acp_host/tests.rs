@@ -382,6 +382,10 @@ fn acp_launch_should_pass_shared_storage_and_runtime_path() {
         Some(runtime_path),
     );
     assert_eq!(command.as_std().get_program(), "/bundle/acp-host");
+    let started = super::app_started_at_ms().to_string();
+    assert!(command.as_std().get_envs().any(|(key, value)| {
+        key == "CODEXLY_APP_STARTED_AT_MS" && value == Some(OsStr::new(&started))
+    }));
     assert!(
         command
             .as_std()

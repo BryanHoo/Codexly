@@ -72,6 +72,7 @@ use infrastructure::diagnostics;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    application::acp_host::app_started_at_ms();
     #[cfg(windows)]
     if diagnostics::observer_entry() {
         return;

@@ -193,17 +193,15 @@ it("Agent 目录刷新传递宿主发现标记，并保持安装幂等请求", a
   const client = new CodexlyClient({ baseUrl: "https://example.test", fetch });
   await client.getAcpAgentCatalog({ refresh: true });
   await client.installAcpAgent("acp-gemini", { idempotencyKey: "install-once" });
-  await client.getAcpAgentCatalog({ checkUpdates: true });
   expect(fetch.mock.calls[0]?.[0]).toBe("https://example.test/v1/acp/registry?refresh=true");
   expect(fetch.mock.calls[1]?.[1]).toMatchObject({
     method: "POST",
     body: JSON.stringify({ engine: "acp-gemini" }),
     headers: { "idempotency-key": "install-once" },
   });
-  expect(fetch.mock.calls[2]?.[0]).toBe("https://example.test/v1/acp/registry?checkUpdates=true");
 });
 
-it("Agent 目录进度独立读取，更新和移除各自持有幂等键", async () => {
+it("Agent 目录进度独立读取，移除持有幂等键", async () => {
   const fetch = vi.fn<typeof globalThis.fetch>((input) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     return Promise.resolve(
@@ -212,15 +210,12 @@ it("Agent 目录进度独立读取，更新和移除各自持有幂等键", asyn
   });
   const client = new CodexlyClient({ baseUrl: "https://example.test", fetch });
   await expect(client.getAcpAgentCatalogProgress()).resolves.toEqual({ operations: [] });
-  await client.updateAcpAgent("codex", { idempotencyKey: "update" });
   await client.removeAcpAgent("codex", { idempotencyKey: "remove" });
-  for (const [index, action] of ["update", "remove"].entries()) {
-    expect(fetch.mock.calls[index + 1]?.[0]).toBe(`https://example.test/v1/acp/registry/${action}`);
-    expect(fetch.mock.calls[index + 1]?.[1]).toMatchObject({
-      method: "POST",
-      headers: { "idempotency-key": action },
-    });
-  }
+  expect(fetch.mock.calls[1]?.[0]).toBe("https://example.test/v1/acp/registry/remove");
+  expect(fetch.mock.calls[1]?.[1]).toMatchObject({
+    method: "POST",
+    headers: { "idempotency-key": "remove" },
+  });
 });
 
 it("后台停止复用会话归属和写入幂等传输", async () => {

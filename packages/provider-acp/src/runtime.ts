@@ -1,4 +1,3 @@
-import { isOpenCode } from "./native-session-routing.js";
 import { readyForAutoEnable } from "./agent-auth-profile.js";
 import { AcpProjectCapacityError } from "@codexly/protocol";
 import type { SaveAgentInstructions } from "@codexly/protocol/application-preferences";
@@ -244,7 +243,6 @@ export class AcpRuntime {
               this.settings.routeUpdated(key);
               return this.#settingsSnapshots.invalidate(key);
             },
-            isOpenCode(key) ? () => this.catalog.openCodeConnected(directory, key) : undefined,
             (authentication) => this.catalog.assertAvailable(key, authentication),
           );
         }

@@ -8,7 +8,7 @@ describe("global search IPC", () => {
         {
           task: {
             id: "t",
-            engine: "acp-opencode",
+            engine: "acp-custom",
             projectId: "temporary",
             title: "任务",
             pinned: false,

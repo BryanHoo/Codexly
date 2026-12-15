@@ -17,7 +17,11 @@ import {
 } from "@codexly/protocol";
 import { extractAgentZip } from "./agent-zip.js";
 import { npmDownloadObserver, reportNpmDownload } from "./npm-download-progress.js";
+import { createRequire } from "node:module";
+import { CODEX_ACP_PACKAGE } from "./managed-codex-runtime.js";
 const execute = promisify(execFile);
+// codex-acp 的依赖范围允许补丁版本漂移，随适配器一起验证并固定实际运行的 CLI。
+const codexCliVersion = "0.177.4";
 const INSTALL_TIMEOUT_MS = 300_000;
 const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
 const DOWNLOAD_TOTAL_TIMEOUT_MS = 30 * 60_000;
@@ -140,6 +144,7 @@ export async function installRegistryAgent(
               "--omit=dev",
               "--",
               npm.package,
+              ...(name === CODEX_ACP_PACKAGE ? [`@openai/codex@${codexCliVersion}`] : []),
             ],
             timeout,
             // 到点直接结束 npm，避免进程继续处理或忽略 SIGTERM，耗掉下一次尝试的预算。
@@ -178,7 +183,9 @@ export async function installRegistryAgent(
       if (report) await rm(observer, { force: true });
       const manifest = JSON.parse(
         await readFile(join(destination, "node_modules", name, "package.json"), "utf8"),
-      ) as { bin?: string | Record<string, string> };
+      ) as { version?: string; bin?: string | Record<string, string> };
+      if (manifest.version !== agent.version)
+        throw new AcpAgentInstallError("Agent 安装包与内置版本不一致");
       const entry =
         typeof manifest.bin === "string" ? manifest.bin : Object.values(manifest.bin ?? {})[0];
       if (!entry || isAbsolute(entry) || entry.split(/[\\/]/).includes(".."))
@@ -186,6 +193,13 @@ export async function installRegistryAgent(
       const installedEntry = join(destination, "node_modules", name, entry);
       if (!(await stat(installedEntry)).isFile())
         throw new AcpAgentInstallError("Agent 安装包缺少可执行入口");
+      if (name === CODEX_ACP_PACKAGE) {
+        // 按适配器的解析路径核验，避免新适配器另装嵌套依赖后误用未验证的 CLI。
+        const cli = createRequire(installedEntry).resolve("@openai/codex/package.json");
+        const installed = JSON.parse(await readFile(cli, "utf8")) as { version?: string };
+        if (installed.version !== codexCliVersion)
+          throw new AcpAgentInstallError("Codex CLI 与内置版本不一致");
+      }
       // CodeFree O 的 npm 包在各平台均以 .exe 文件发布原生入口，需要由宿主直接启动。
       const native = /\.exe$/i.test(entry);
       result = {

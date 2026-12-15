@@ -122,12 +122,9 @@ export async function inspectAcpAuth(
   connection: AcpConnection,
   codefree: boolean,
   antigravity: () => Promise<AcpAuthStatus>,
-  openCodeConnected?: () => Promise<boolean>,
 ): Promise<AcpAuthStatus | undefined> {
   const status = await connection.readAuthStatus();
   if (status || connection.initialization.agentCapabilities?.auth?.status) return status;
-  if (openCodeConnected)
-    return { kind: (await openCodeConnected()) ? "external" : "none", label: "OpenCode" };
   if (codefree) return { kind: "account", label: "CodeFree O" };
   if (engine === "acp-antigravity-acp") return antigravity();
 }

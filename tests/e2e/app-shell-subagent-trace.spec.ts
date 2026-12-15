@@ -19,12 +19,12 @@ for (const { provider, engine, name, input, output, result } of [
     result: "缓存键来自提交 SHA。",
   },
   {
-    provider: "OpenCode",
-    engine: "acp-opencode",
+    provider: "Custom ACP",
+    engine: "acp-custom",
     name: "subagent",
     input: { agent: "explore", description: "构建缓存研究", prompt: "查找缓存键定义。" },
-    output: { metadata: { sessionID: "ses_opencode_child", status: "running" } },
-    result: /ses_opencode_child/u,
+    output: { metadata: { sessionID: "ses_custom_child", status: "running" } },
+    result: /ses_custom_child/u,
   },
 ] as const) {
   test(`${provider} 委派结果可以从右栏打开 @cross-browser`, async ({ page }) => {

@@ -18,7 +18,7 @@ Web 和桌面端首次打开时会显示 Agent 检测进度。Codexly 会自动�
 
 ## 连接 ACP 智能体
 
-1. 打开「设置 → ACP → 添加 Agent」，从内置添加目录安装所需智能体（Codex、Claude、Google Antigravity、CodeFree O、OpenCode），或直接选择已自动发现的本机智能体。
+1. 打开「设置 → ACP → 添加 Agent」，从内置添加目录安装所需智能体（Codex、Claude、Google Antigravity、CodeFree O），或直接选择已自动发现的本机智能体。
 2. 在右侧详情中按智能体公布的方式完成账号登录，或配置自定义 API。使用本机凭据的智能体从运行 Codexly 的电脑读取配置。
 3. 连接确认后，打开左侧列表中该智能体的启用开关，并按需调整「会话默认配置」中的模型、思考强度与权限。桌面端使用本机环境，Web 和移动浏览器使用服务主机环境。[连接与使用 ACP 智能体](agents.md)
 

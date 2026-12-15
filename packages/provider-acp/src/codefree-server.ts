@@ -77,7 +77,6 @@ async function readPromptError(response: Response): Promise<string | undefined> 
 export async function startCodefreeServer(
   spec: AcpProcessCommand,
   options: AcpAgentLaunchOptions,
-  variant: "codefree" | "opencode" = "codefree",
 ): Promise<CodefreeServer> {
   options.signal?.throwIfAborted();
   const password = randomBytes(32).toString("hex");
@@ -154,7 +153,6 @@ export async function startCodefreeServer(
       });
       if (!response.ok) {
         if (
-          variant === "codefree" &&
           method === "POST" &&
           /^\/session\/[^/]+\/(?:prompt_async|command)$/.test(url.pathname)
         ) {
@@ -171,10 +169,6 @@ export async function startCodefreeServer(
       (await (await request(path, cwd, body, signal)).json()) as T;
     const health = await json<{ version: string }>("/global/health", spec.cwd, undefined, startup);
     const server = { request, json, version: health.version, close, exited, signal: life.signal };
-    if (variant === "opencode") {
-      observe.ready();
-      return server;
-    }
     interface Status {
       authenticated: boolean;
       login?: { state: string; authUrl?: string };

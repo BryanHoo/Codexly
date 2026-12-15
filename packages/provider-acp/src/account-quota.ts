@@ -2,7 +2,6 @@ import { Value } from "@sinclair/typebox/value";
 import { AgentQuotaViewSchema } from "@codexly/protocol";
 import type { AcpAgentHandle } from "./agent-launcher.js";
 import type { AcpAgentCatalog } from "./agent-catalog.js";
-import { startCodefreeServer } from "./codefree-server.js";
 import { spawn } from "node:child_process";
 import { basename } from "node:path";
 import type { AgentEngine, AgentQuotaView } from "@codexly/protocol";
@@ -25,43 +24,6 @@ export function unavailableQuota(reason: string): AgentQuotaView {
 /** 保留厂商实际公布的窗口长度；月度额度不映射到七天窗口。 */
 export function projectQuota(engine: AgentEngine, value: unknown): AgentQuotaView {
   const data = record(value);
-  if (engine === "acp-opencode" || engine === "acp-opencode-v2") {
-    const info = record(data["data"] ?? value);
-    const go = record(info["go"]);
-    const meters: NonNullable<AgentQuotaView["meters"]> = Object.entries(go)
-      .filter(([k]) => ["rolling", "weekly", "monthly"].includes(k))
-      .map(([label, source]) => {
-        const meter = record(source);
-        const resetAt = quotaResetTime(meter["resetsAt"]);
-        return {
-          label,
-          remaining: remaining(meter["percent"]),
-          ...(resetAt && { resetAt }),
-        };
-      });
-    if (Array.isArray(info["budgets"]))
-      for (const budget of info["budgets"].slice(0, 32)) {
-        const { id, spent, limit, resetsAt } = record(budget);
-        if (
-          typeof id === "string" &&
-          typeof spent === "number" &&
-          typeof limit === "number" &&
-          limit > 0
-        ) {
-          const resetAt = quotaResetTime(resetsAt);
-          meters.push({
-            label: id.slice(0, 128),
-            remaining: remaining((100 * spent) / limit),
-            ...(resetAt && { resetAt }),
-          });
-        }
-      }
-    return {
-      ...unavailableQuota("NO_ACCOUNT_LIMITS"),
-      meters,
-      reason: meters.length ? null : "NO_ACCOUNT_LIMITS",
-    };
-  }
   if (engine === "claude") {
     if (data["rate_limits_available"] !== true) return unavailableQuota("NO_ACCOUNT_LIMITS");
     const limits = record(data["rate_limits"]);
@@ -170,24 +132,6 @@ export async function readNativeQuota(
   signal?: AbortSignal,
 ): Promise<AgentQuotaView> {
   const stop = AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])]);
-  if (engine === "acp-opencode" || engine === "acp-opencode-v2") {
-    const server = await startCodefreeServer(
-      { ...spec, cwd, env: { ...environment, ...spec.env } },
-      { signal: stop },
-      "opencode",
-    );
-    try {
-      const value = await server.json<unknown>(
-        "/api/experimental/usage/limits",
-        cwd,
-        undefined,
-        stop,
-      );
-      return projectQuota(engine, value);
-    } finally {
-      await server.close();
-    }
-  }
   const claude = engine === "claude";
   const copilot = engine === "acp-github-copilot-cli";
   if (!claude && !copilot && engine !== "codex") return unavailableQuota("UNSUPPORTED");
@@ -334,12 +278,7 @@ export function nativeQuotaReader(engine: AgentEngine, catalog: AcpAgentCatalog,
   // Antigravity ACP 不提供账号额度，直接返回以跳过设置连接和扩展探测。
   if (engine === "acp-antigravity-acp")
     return () => Promise.resolve(unavailableQuota("UNSUPPORTED"));
-  if (
-    !["claude", "codex", "acp-github-copilot-cli", "acp-opencode", "acp-opencode-v2"].includes(
-      engine,
-    )
-  )
-    return;
+  if (!["claude", "codex", "acp-github-copilot-cli"].includes(engine)) return;
   return async (signal?: AbortSignal) =>
     readNativeQuota(
       engine,

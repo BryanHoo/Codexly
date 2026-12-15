@@ -78,7 +78,7 @@ it("任务已有消息后拒绝旧草稿的首发配置，不覆盖会话或再�
 
 it("标准 ACP 模型目录变化时重连并恢复原会话，只发送一次", async () => {
   const prompt = vi.fn(() => Promise.resolve({ stopReason: "end_turn" as const }));
-  const f = await fixture("acp-opencode", prompt);
+  const f = await fixture("acp-custom", prompt);
   const option = {
     id: "llm",
     name: "模型",
@@ -108,7 +108,7 @@ it("标准 ACP 模型目录变化时重连并恢复原会话，只发送一次",
 it("已下架的默认模型不会阻断用户显式选择新模型", async () => {
   const prompt = vi.fn(() => Promise.resolve({ stopReason: "end_turn" as const }));
   const f = await fixture(
-    "acp-opencode",
+    "acp-custom",
     prompt,
     async (connection, id, options, saved, overrides) => {
       const { configOptions } = await prepareAcpDefaults(
@@ -142,7 +142,7 @@ it("已下架的默认模型不会阻断用户显式选择新模型", async () =
 it("同一 Agent 有运行中的回合时保留连接和原回合", async () => {
   const started = Promise.withResolvers<undefined>();
   const completed = Promise.withResolvers<{ stopReason: "end_turn" }>();
-  const f = await fixture("acp-opencode", () => {
+  const f = await fixture("acp-custom", () => {
     started.resolve(undefined);
     return completed.promise;
   });

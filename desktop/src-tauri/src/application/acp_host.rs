@@ -69,6 +69,17 @@ struct AcpHost {
     finished: CancellationToken,
 }
 
+// 在主程序入口固定时间，重建 ACP 子进程时沿用同一个版本切换边界。
+pub(crate) fn app_started_at_ms() -> u128 {
+    static START: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
+    *START.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+    })
+}
+
 fn host_command(
     paths: AcpRuntimePaths,
     app_data: &std::path::Path,
@@ -83,6 +94,7 @@ fn host_command(
         command.env("PATH", path);
     }
     command.env("CODEXLY_APPLICATION_GENERATION", "1");
+    command.env("CODEXLY_APP_STARTED_AT_MS", app_started_at_ms().to_string());
     command
 }
 
@@ -95,7 +107,7 @@ impl AcpHostManager {
         params: Value,
     ) -> Result<Value, AppError> {
         // 从管理器排队开始计算同一个绝对时限；启动、写入和等待响应都不得重置计时。
-        // Agent 安装、更新与认证需要等待外部进程，普通会话沿用默认时限。
+        // Agent 安装与认证需要等待外部进程，普通会话沿用默认时限。
         let deadline = Instant::now()
             + if matches!(
                 method,
@@ -103,7 +115,6 @@ impl AcpHostManager {
                     | "application.generate"
                     | "agents.list"
                     | "agents.install"
-                    | "agents.update"
                     | "agents.remove"
             ) {
                 Duration::from_secs(360)

@@ -36,6 +36,10 @@ export async function runAcpHost(
       ? undefined
       : () => readAcpLegacyApplicationPreferences(applicationDirectory),
   );
+  const startedAt = Number(process.env["CODEXLY_APP_STARTED_AT_MS"]);
+  void host.runtime.catalog.start(
+    Number.isSafeInteger(startedAt) ? startedAt : performance.timeOrigin,
+  );
   return new Promise<number>((resolve, reject) => {
     let finishing = false;
     const finish = (code: number) => {

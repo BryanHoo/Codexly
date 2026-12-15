@@ -1,4 +1,3 @@
-import { AcpAgentUpdateNavigation } from "@codexly/ui/core/acp-agent-updates";
 import { SettingsActions } from "@codexly/ui/core/settings-group";
 import { AcpGlobalInstructionsSettings } from "@codexly/ui/core/personalization-instructions-editor";
 import type { AgentEngine } from "@codexly/protocol";
@@ -196,12 +195,6 @@ export function GlobalSettingsPage<
       onBack={close}
       onSectionChange={setActiveSection}
     >
-      <AcpAgentUpdateNavigation
-        active={activeSection === "acp"}
-        open={() => {
-          setActiveSection("acp");
-        }}
-      />
       {activeSection === "appearance" ||
       activeSection === "pets" ||
       activeSection === "agent" ||

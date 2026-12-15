@@ -103,13 +103,6 @@ async function agentPaths(engine: AgentEngine, env: NodeJS.ProcessEnv): Promise<
         join(folder("OPENCODE_TEST_HOME", ""), ".codefree-o", ".config");
       return [join(directory, "AGENTS.md")];
     }
-    case "acp-opencode":
-    case "acp-opencode-v2": {
-      // OpenCode 从生效的配置目录读取 AGENTS.md，显式目录优先于 XDG 默认目录。
-      const directory =
-        env["OPENCODE_CONFIG_DIR"] ?? join(folder("XDG_CONFIG_HOME", ".config"), "opencode");
-      return [join(directory, "AGENTS.md")];
-    }
     case "acp-github-copilot-cli":
       return [join(folder("COPILOT_HOME", ".copilot"), "copilot-instructions.md")];
     case "acp-qwen-code":

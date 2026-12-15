@@ -255,11 +255,11 @@
     {
       "id": "codex-acp",
       "name": "Codex",
-      "version": "2.14.1",
+      "version": "2.15.0",
       "description": "ACP adapter for OpenAI's coding assistant",
       "distribution": {
         "npx": {
-          "package": "@agentclientprotocol/codex-acp@2.14.1"
+          "package": "@agentclientprotocol/codex-acp@2.15.0"
         }
       }
     },
@@ -1021,122 +1021,6 @@
         "npx": {
           "package": "@compass-ai/nova@1.1.65",
           "args": ["acp"]
-        }
-      }
-    },
-    {
-      "id": "opencode",
-      "name": "OpenCode",
-      "version": "2.5.1",
-      "description": "The open source coding agent",
-      "distribution": {
-        "binary": {
-          "darwin-aarch64": {
-            "archive": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-darwin-arm64.zip",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "f24bb17c7176a9064827b5098d953583aed4df89b01432ae99abfe3e6068e5ca"
-          },
-          "darwin-x86_64": {
-            "archive": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-darwin-x64.zip",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "efc0f085c91830c1de26c9022b1e0f4e620695a66f0ff4dc6070afa0236d14a2"
-          },
-          "linux-aarch64": {
-            "archive": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-arm64.tar.gz",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "6afc1b953127381518082622e338aec53d4f11f4840d99c3123e3b8845f23372"
-          },
-          "linux-x86_64": {
-            "archive": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64.tar.gz",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def"
-          },
-          "linux-aarch64-musl": {
-            "archive": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-arm64-musl.tar.gz",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "befa94dd732dbb13cfc10c01bb5c84cba25885ee82b4fa8edf656d6958ff96d7"
-          },
-          "linux-x86_64-musl": {
-            "archive": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-linux-x64-musl.tar.gz",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "f63eb18f629813fa5a79585c054964bbb85d28423a70ca2602d1949b43c16ed2"
-          },
-          "windows-aarch64": {
-            "archive": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-windows-arm64.zip",
-            "cmd": "./opencode.exe",
-            "args": ["acp"],
-            "sha256": "a541edc0d6fd12d8ce5c3c768edbbeb92810dc0bb7b56e44b7909a2f3b8f759c"
-          },
-          "windows-x86_64": {
-            "archive": "https://github.com/anomalyco/opencode/releases/download/v2.5.1/opencode-windows-x64.zip",
-            "cmd": "./opencode.exe",
-            "args": ["acp"],
-            "sha256": "0072544b2a8bc9c8abbd866c7989bf41e70e8ff003b077acec8edbe63e7fe430"
-          }
-        }
-      }
-    },
-    {
-      "id": "opencode-v2",
-      "name": "OpenCode V2",
-      "version": "2.3.0",
-      "description": "The open source coding agent, version 2",
-      "distribution": {
-        "binary": {
-          "darwin-aarch64": {
-            "archive": "https://opencode.ai/files/bin/2.3.0/opencode-darwin-arm64.zip",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "7907df2b12720a840fbb49c5b978b9b82925b6bf75479a5fd216afa8932b6702"
-          },
-          "darwin-x86_64": {
-            "archive": "https://opencode.ai/files/bin/2.3.0/opencode-darwin-x64.zip",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "79a4841925e3344d5bb4b000acf6c50b11de301e9047aa9bea9e288e77fe4249"
-          },
-          "linux-aarch64": {
-            "archive": "https://opencode.ai/files/bin/2.3.0/opencode-linux-arm64.tar.gz",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "3207fb5cdec448d479242c0f1a14f4f7bdfcad3a79209b5eb8f9003725e93711"
-          },
-          "linux-x86_64": {
-            "archive": "https://opencode.ai/files/bin/2.3.0/opencode-linux-x64.tar.gz",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "fc0f81522aceeabac47693d88389efa2bc517ce74c2c38fd6967819fcc6e4d3b"
-          },
-          "linux-aarch64-musl": {
-            "archive": "https://opencode.ai/files/bin/2.3.0/opencode-linux-arm64-musl.tar.gz",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "a0c7a2cbde0f888fe784e31170332f738db1f110509dc3981f5a2760c6323c40"
-          },
-          "linux-x86_64-musl": {
-            "archive": "https://opencode.ai/files/bin/2.3.0/opencode-linux-x64-musl.tar.gz",
-            "cmd": "./opencode",
-            "args": ["acp"],
-            "sha256": "dcefa5e90cbd3dc37f7d9741854854021b4b4d495644a6c2bfaf5b0c1634c986"
-          },
-          "windows-aarch64": {
-            "archive": "https://opencode.ai/files/bin/2.3.0/opencode-windows-arm64.zip",
-            "cmd": "./opencode.exe",
-            "args": ["acp"],
-            "sha256": "86217da9616447404b96c599bee08a1c2d932c92fb58b0f60cfe835e2b61926a"
-          },
-          "windows-x86_64": {
-            "archive": "https://opencode.ai/files/bin/2.3.0/opencode-windows-x64.zip",
-            "cmd": "./opencode.exe",
-            "args": ["acp"],
-            "sha256": "2e14eee53f4abad803d55fdc472c1b12dc3802d687ae204f81e7908bd2ab1895"
-          }
         }
       }
     },

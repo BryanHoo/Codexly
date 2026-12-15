@@ -36,7 +36,7 @@ test.each([
     input: {},
   },
   {
-    engine: "acp-opencode",
+    engine: "acp-custom",
     name: "subagent",
     title: "查找缓存键定义",
     input: {

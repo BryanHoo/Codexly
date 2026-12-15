@@ -55,8 +55,6 @@ const agentBrands: Readonly<Record<string, string>> = {
   "acp-kiro": "kiro",
   "acp-minimax-code": "minimax",
   "acp-mistral-vibe": "mistral",
-  "acp-opencode": "opencode",
-  "acp-opencode-v2": "opencode",
   "acp-pi-acp": "pi",
   "acp-qoder": "qoder",
   "acp-qwen-code": "qwen",

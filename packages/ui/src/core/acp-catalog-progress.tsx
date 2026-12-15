@@ -25,7 +25,6 @@ export function useAcpCatalogProgress(client: Partial<AcpCatalogProgressReader>,
 
 const stages = {
   preparing: ["正在准备", "Preparing"],
-  checking: ["正在检查更新", "Checking for updates"],
   installing: ["正在下载并安装依赖", "Downloading and installing dependencies"],
   downloading: ["正在下载安装包", "Downloading package"],
   verifying: ["正在校验安装包", "Verifying package"],

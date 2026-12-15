@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { projectQuota, readNativeQuota } from "./account-quota.js";
 
-it("保留已知额度窗口和预算各自的刷新时间", () => {
+it("保留已知额度窗口各自的刷新时间", () => {
   const resetAt = "2027-01-15T08:00:00.000Z";
   const resetMs = Date.parse(resetAt);
   expect(
@@ -35,17 +35,6 @@ it("保留已知额度窗口和预算各自的刷新时间", () => {
     ],
   });
   expect(claude.sevenDayResetAt).toBeUndefined();
-  expect(
-    projectQuota("acp-opencode-v2", {
-      data: {
-        go: { monthly: { percent: 63, resetsAt: resetMs } },
-        budgets: [{ id: "team", limit: 50, spent: 5, resetsAt: resetMs }],
-      },
-    }).meters,
-  ).toEqual([
-    { label: "monthly", remaining: 37, resetAt },
-    { label: "team", remaining: 90, resetAt },
-  ]);
   expect(
     projectQuota("acp-github-copilot-cli", {
       quotaSnapshots: { chat: { remainingPercentage: 0, resetDate: "2027-01-15" } },
@@ -100,14 +89,6 @@ it("按真实周期解释账号额度，保留耗尽、无限额及缺失值", (
   ).toEqual([
     { label: "chat", remaining: 0, unlimited: false },
     { label: "completions", remaining: null, unlimited: true },
-  ]);
-  expect(
-    projectQuota("acp-opencode", {
-      data: { go: { monthly: { percent: 63 } }, budgets: [{ id: "team", limit: 50, spent: 5 }] },
-    }).meters,
-  ).toEqual([
-    { label: "monthly", remaining: 37 },
-    { label: "team", remaining: 90 },
   ]);
 });
 it.skipIf(process.env["CODEXLY_QUOTA_LIVE"] !== "1").each(["codex", "claude"] as const)(

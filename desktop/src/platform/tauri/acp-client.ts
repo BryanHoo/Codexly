@@ -22,7 +22,7 @@ import { TauriAcpTaskClient } from "./acp-task-client.js";
 /** ACP 全局端口直接走本地 IPC，与 Web 使用相同数据契约，不初始化旧厂商运行时。 */
 export class TauriAcpClient extends TauriAcpTaskClient {
   getAcpAgentCatalog(
-    options: ReadOptions & { refresh?: boolean; cached?: boolean; checkUpdates?: boolean } = {},
+    options: ReadOptions & { refresh?: boolean; cached?: boolean } = {},
   ): Promise<AcpAgentCatalogPage> {
     return this.callCancellable(
       "acp_agent_request",
@@ -32,7 +32,6 @@ export class TauriAcpClient extends TauriAcpTaskClient {
         params: {
           refresh: options.refresh ?? false,
           cached: options.cached ?? false,
-          ...(options.checkUpdates && { checkUpdates: true }),
         },
       },
       options.signal,
@@ -43,9 +42,6 @@ export class TauriAcpClient extends TauriAcpTaskClient {
     options: MutationOptions = {},
   ): Promise<AcpAgentCatalogPage> {
     return this.writeAcp(engine, "agents.install", {}, options);
-  }
-  updateAcpAgent(engine: AgentEngine, options: MutationOptions = {}): Promise<AcpAgentCatalogPage> {
-    return this.writeAcp(engine, "agents.update", {}, options);
   }
   removeAcpAgent(engine: AgentEngine, options: MutationOptions = {}): Promise<AcpAgentCatalogPage> {
     return this.writeAcp(engine, "agents.remove", {}, options);

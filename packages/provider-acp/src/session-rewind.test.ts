@@ -84,7 +84,7 @@ it.each(["confirmed", "missing", "wrong", "revoked", "rejected"] as const)(
   "ACP 会话回退按原生用户消息定位并核对更新（%s）",
   async (result) => {
     let sequence = 0;
-    const f = await fixture("acp-opencode", async ({ client, params: { sessionId } }) => {
+    const f = await fixture("acp-custom", async ({ client, params: { sessionId } }) => {
       const messageId = String(++sequence);
       const notify = (update: acp.SessionUpdate) =>
         client.notify(acp.methods.client.session.update, { sessionId, update });

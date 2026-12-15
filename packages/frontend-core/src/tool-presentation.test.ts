@@ -158,7 +158,7 @@ it("识别 Antigravity 子代理委派并保留父任务引用", () => {
   ).toBeNull();
 });
 
-it("识别 OpenCode 2.x 的 subagent 工具并忽略同参数的普通工具", () => {
+it("识别 subagent 工具并忽略同参数的普通工具", () => {
   const tool = {
     id: "acp:tool:call_1",
     status: "running" as const,

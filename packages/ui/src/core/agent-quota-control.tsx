@@ -16,8 +16,6 @@ export interface QuotaClient extends AcpProfileClient {
 const engineNames: Record<string, string> = {
   "acp-codefree-o": "CodeFree O",
   "acp-github-copilot-cli": "GitHub Copilot",
-  "acp-opencode": "OpenCode",
-  "acp-opencode-v2": "OpenCode",
 };
 
 const meterLabels: Record<string, [string, string]> = {

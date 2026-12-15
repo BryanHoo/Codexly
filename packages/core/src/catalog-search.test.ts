@@ -118,7 +118,7 @@ it("continues past failed candidates to return older hits from a healthy ACP age
   const catalog = vi
     .fn()
     .mockResolvedValueOnce({ data: [task("broken", "codex")], nextCursor: "older" })
-    .mockResolvedValueOnce({ data: [task("found", "acp-opencode")], nextCursor: null });
+    .mockResolvedValueOnce({ data: [task("found", "acp-custom")], nextCursor: null });
   const hit = {
     itemId: "message",
     turnId: "turn",
@@ -132,7 +132,7 @@ it("continues past failed candidates to return older hits from a healthy ACP age
       : Promise.resolve({ data: [hit], nextCursor: null }),
   );
   expect(
-    await search.searchTasks({ ...input, kind: "history", engines: "acp-opencode,codex" }, scope),
+    await search.searchTasks({ ...input, kind: "history", engines: "acp-custom,codex" }, scope),
   ).toMatchObject({
     data: [{ task: { id: "found" }, occurrence: hit }],
     unavailableEngines: ["codex"],
@@ -142,6 +142,6 @@ it("continues past failed candidates to return older hits from a healthy ACP age
     archived: false,
     cursor: "older",
     limit: 10,
-    providers: ["acp-opencode", "codex"],
+    providers: ["acp-custom", "codex"],
   });
 });

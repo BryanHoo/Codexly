@@ -230,18 +230,10 @@ export class AcpHost {
             this.#output.send({ id, error: "ACP_MODEL_UNAVAILABLE" });
             return;
           }
-          // 目录读取、安装和更新都返回具体阶段与安全诊断，原始异常及 cause 留在宿主。
-          if (
-            method === "agents.list" ||
-            method === "agents.install" ||
-            method === "agents.update"
-          ) {
+          // 目录读取和安装都返回具体阶段与安全诊断，原始异常及 cause 留在宿主。
+          if (method === "agents.list" || method === "agents.install") {
             const operation =
-              method === "agents.list"
-                ? "读取 ACP Agent 目录失败"
-                : method === "agents.update"
-                  ? "检查或安装 Agent 更新失败"
-                  : "ACP 宿主未能完成 Agent 安装";
+              method === "agents.list" ? "读取 ACP Agent 目录失败" : "ACP 宿主未能完成 Agent 安装";
             const detail = AcpAgentInstallError.from(error, operation);
             this.#output.send({ id, error: `${ACP_AGENT_INSTALL_FAILED}:${detail.message}` });
             return;

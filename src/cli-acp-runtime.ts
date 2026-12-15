@@ -30,7 +30,7 @@ export async function createCliAcpRuntime(input: CreateCliAcpRuntimeInput): Prom
     // 原文件保持完整，后续启动可重试；日志不输出用户指令正文或路径。
     process.stderr.write("无法导入旧全局指令，原文件已保留。\n");
   }
-  return new AcpApplicationRuntime(
+  const runtime = new AcpApplicationRuntime(
     join(input.applicationDirectory, "engines", "acp"),
     input.store,
     () => input.store.readGlobalSettings(),
@@ -47,4 +47,6 @@ export async function createCliAcpRuntime(input: CreateCliAcpRuntimeInput): Prom
     input.environment,
     input.onDiagnostic,
   );
+  void runtime.catalog.start(performance.timeOrigin);
+  return runtime;
 }

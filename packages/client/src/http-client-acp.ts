@@ -27,11 +27,7 @@ import { projectPath, type MutationOptions, type ReadOptions } from "./http-clie
 
 /** ACP 设置与认证统一复用配对、错误解码、取消和幂等传输。 */
 export class AcpHttpClient extends AsyncQuestionHttpClient {
-  getAcpAgentCatalog(
-    options: ReadOptions & { refresh?: boolean; cached?: boolean; checkUpdates?: boolean } = {},
-  ) {
-    if (options.checkUpdates)
-      return this.read("/v1/acp/registry?checkUpdates=true", AcpAgentCatalogPageSchema, options);
+  getAcpAgentCatalog(options: ReadOptions & { refresh?: boolean; cached?: boolean } = {}) {
     if (options.cached)
       return this.read("/v1/acp/registry?cached=true", AcpAgentCatalogPageSchema, options);
     return this.request(
@@ -48,9 +44,6 @@ export class AcpHttpClient extends AsyncQuestionHttpClient {
   installAcpAgent(engine: AgentEngine, options: MutationOptions = {}) {
     return this.mutateAcpAgent("install", engine, options);
   }
-  updateAcpAgent(engine: AgentEngine, options: MutationOptions = {}) {
-    return this.mutateAcpAgent("update", engine, options);
-  }
   removeAcpAgent(engine: AgentEngine, options: MutationOptions = {}) {
     return this.mutateAcpAgent("remove", engine, options);
   }
@@ -58,7 +51,7 @@ export class AcpHttpClient extends AsyncQuestionHttpClient {
     return this.read("/v1/acp/registry/progress", AcpAgentCatalogProgressSchema, options);
   }
   private mutateAcpAgent(
-    action: "install" | "update" | "remove",
+    action: "install" | "remove",
     engine: AgentEngine,
     options: MutationOptions,
   ) {

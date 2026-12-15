@@ -149,7 +149,7 @@ On desktop, toggle **Settings → General → Show status bar icon** to control 
 
 New sessions use the defaults in **Settings → ACP**. Selecting a model or approval policy in an existing task saves the choice immediately for that session. Available models and reasoning levels depend on the agent. [ACP agents (中文)](agents.md)
 
-Open the agent’s details in **Settings → ACP** to edit its provider or repair a failed connection. If the new API address requires authentication, enter its key when you save. Codex and Claude save custom API settings to the agent’s native configuration on the computer hosting Codexly. After a provider switch, resuming an existing task sends conversation context to the current service for Codex and for OpenCode or CodeFree O when their native configuration explicitly selects a provider and model. [Authentication and configuration (中文)](agents.md#认证默认配置与全局指令)
+Open the agent’s details in **Settings → ACP** to edit its provider or repair a failed connection. If the new API address requires authentication, enter its key when you save. Codex and Claude save custom API settings to the agent’s native configuration on the computer hosting Codexly. After a provider switch, resuming an existing task sends conversation context to the current service for Codex and for CodeFree O when its native configuration explicitly selects a provider and model. [Authentication and configuration (中文)](agents.md#认证默认配置与全局指令)
 
 Turn off an agent in **Settings → ACP** to disconnect it and block connections from chats and background tasks. The session history is retained. Turn the agent back on to reconnect, and follow any authentication prompts.
 

@@ -39,12 +39,6 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
   const codefreeEnv: Record<string, string> = {};
   if (mode !== "默认目录") codefreeEnv["OPENCODE_TEST_HOME"] = codefreeHome;
   if (mode === "显式配置目录") codefreeEnv["OPENCODE_CONFIG_DIR"] = codefreeConfig;
-  const xdgConfig = mode === "默认目录" ? undefined : join(root, "xdg-config");
-  const openCodeConfig = mode === "显式配置目录" ? join(root, "opencode-config") : undefined;
-  const openCodeFile = join(
-    openCodeConfig ?? join(xdgConfig ?? join(root, ".config"), "opencode"),
-    "AGENTS.md",
-  );
   const initial = applicationPreferencesFromLegacy(undefined);
   let saved = initial;
   const catalog = vi.fn((operation: string, payload: { changes?: Partial<typeof initial> }) => {
@@ -61,7 +55,7 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
     undefined,
     undefined,
     undefined,
-    { CODEX_HOME: codex, CLAUDE_CONFIG_DIR: claude, XDG_CONFIG_HOME: xdgConfig },
+    { CODEX_HOME: codex, CLAUDE_CONFIG_DIR: claude },
   );
   // 在隔离的用户目录验证原生路径，避免写入测试机器上的全局指令。
   const home = vi.mocked(homedir).mockReturnValue(root);
@@ -78,7 +72,6 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
       ["claude", "Claude"],
       ["acp-antigravity-acp", "Google Antigravity"],
       ["acp-codefree-o", "CodeFree O"],
-      ["acp-opencode", "OpenCode"],
     ] as const) {
       const agent = runtime.agents[engine];
       if (!agent) throw new Error(`缺少 ${name} 的 ACP 服务`);
@@ -95,9 +88,6 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
         args: engine === "acp-antigravity-acp" ? ["acp"] : [],
         enabled: false,
         ...(engine === "acp-codefree-o" ? { env: codefreeEnv } : {}),
-        ...(engine === "acp-opencode" && openCodeConfig
-          ? { env: { OPENCODE_CONFIG_DIR: openCodeConfig } }
-          : {}),
       };
       await runtime.catalog.configure(registration);
       await runtime.catalog.configure({ ...registration, enabled: true });
@@ -122,11 +112,6 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
           path: join(await realpath(root), relative(root, codefreeFile)),
           exists: codefreeExists,
         },
-        {
-          agents: ["OpenCode"],
-          path: join(await realpath(root), relative(root, openCodeFile)),
-          exists: false,
-        },
       ].sort((a, b) => a.path.localeCompare(b.path)),
     );
     expect(await readFile(target, "utf8")).toBe("旧内容");
@@ -149,7 +134,6 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
     expect(await readFile(antigravityFile, "utf8")).toBe(block);
     const codefreePrefix = codefreeExists ? "CodeFree O 旧内容\n\n" : "";
     expect(await readFile(codefreeFile, "utf8")).toBe(codefreePrefix + block);
-    expect(await readFile(openCodeFile, "utf8")).toBe(block);
 
     const failure = await runtime.getAgentInstructionsTargets();
     const patch = catalog.getMockImplementation();
@@ -165,7 +149,6 @@ it.each(["默认目录", "替代用户目录", "显式配置目录"])("在%s下�
     expect(await readFile(claudeFile, "utf8")).toBe(block);
     expect(await readFile(antigravityFile, "utf8")).toBe(block);
     expect(await readFile(codefreeFile, "utf8")).toBe(codefreePrefix + block);
-    expect(await readFile(openCodeFile, "utf8")).toBe(block);
     if (!patch) throw new Error("缺少偏好写入实现");
     catalog.mockImplementation(patch);
 

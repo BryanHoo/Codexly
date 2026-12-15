@@ -8,14 +8,14 @@ it("ACP 全局读取和布尔配置写入直接调用原生白名单，不初始
   const client = new TauriCatalogClient({ invoke: invoke as InvokeImplementation, ensureRuntime });
   await client.getAcpAgent("claude");
   await client.logoutAcpAgent("claude");
-  await client.getAcpAgentCatalog({ checkUpdates: true });
+  await client.getAcpAgentCatalog();
   await client.updateAcpDefaults("codex", { enabled: false });
   await client.setAcpDefaultConfig("claude", "enabled", false);
   expect(ensureRuntime).not.toHaveBeenCalled();
   expect(invoke).toHaveBeenCalledWith("acp_agent_request", {
     engine: "codex",
     method: "agents.list",
-    params: { refresh: false, cached: false, checkUpdates: true },
+    params: { refresh: false, cached: false },
   });
   expect(invoke).toHaveBeenCalledWith("acp_agent_request", {
     engine: "claude",

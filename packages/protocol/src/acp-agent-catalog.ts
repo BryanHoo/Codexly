@@ -11,7 +11,6 @@ export const CURATED_ACP_ENGINES = [
   "claude",
   "acp-antigravity-acp",
   "acp-codefree-o",
-  "acp-opencode",
 ] as const satisfies readonly AgentEngine[];
 
 const Text = Type.String({ minLength: 1, maxLength: 16384, pattern: "^[^\\u0000\\r\\n]+$" });
@@ -46,7 +45,6 @@ const InstallationStage = Type.Union([
     {
       stage: Type.Union([
         Type.Literal("preparing"),
-        Type.Literal("checking"),
         Type.Literal("installing"),
         Type.Literal("verifying"),
         Type.Literal("extracting"),
@@ -65,7 +63,6 @@ const AgentOperation = Type.Object(
     action: Type.Union([
       Type.Literal("automatic"),
       Type.Literal("install"),
-      Type.Literal("update"),
       Type.Literal("remove"),
     ]),
     progress: InstallationStage,
@@ -99,8 +96,6 @@ export const AcpAgentCatalogPageSchema = Type.Object(
           description: Type.String(),
           version: Type.Optional(Type.String()),
           installedVersion: Type.Optional(Type.String()),
-          updateVersion: Type.Optional(Type.String()),
-          canUpdate: Type.Optional(Type.Boolean()),
           installed: Type.Boolean(),
           enabled: Type.Boolean(),
           detected: Type.Boolean(),

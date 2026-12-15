@@ -86,7 +86,6 @@ export function agentPathDirectories(
   for (const [root, suffix] of roots) {
     if (root) paths.push(join(root, suffix));
   }
-  paths.push(join(home, ".opencode", "bin"));
   if (windows) {
     const roaming = environment["APPDATA"] ?? join(home, "AppData", "Roaming");
     const local = environment["LOCALAPPDATA"] ?? join(home, "AppData", "Local");

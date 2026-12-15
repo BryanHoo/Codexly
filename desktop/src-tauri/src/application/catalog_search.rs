@@ -158,7 +158,7 @@ mod tests {
             ("codex-new", "codex", 3),
             ("claude", "claude", 2),
             ("codex-old", "codex", 1),
-            ("opencode", "acp-opencode", 0),
+            ("custom", "acp-custom", 0),
         ] {
             catalog.call("task.put", json!({"id":id,"provider":provider,"updatedAt":time,"projectId":null,"title":"搜索本地标题","cwd":"/tmp","sessionId":id,"pinned":true,"archived":false,"status":"idle"})).await.unwrap();
         }
@@ -183,7 +183,7 @@ mod tests {
         );
         let selected = search(
             &catalog,
-            input("tasks", Some("acp-codefree-o,acp-opencode,claude")),
+            input("tasks", Some("acp-codefree-o,acp-custom,claude")),
             |_, _| async { panic!("title search must not call a runtime") },
         )
         .await
@@ -194,7 +194,7 @@ mod tests {
                 .iter()
                 .map(|hit| hit.task.id.as_str())
                 .collect::<Vec<_>>(),
-            ["claude", "opencode"]
+            ["claude", "custom"]
         );
         let both = search(&catalog, input("tasks", None), |_, _| async {
             panic!("title search must not call a runtime")
@@ -206,7 +206,7 @@ mod tests {
                 .iter()
                 .map(|hit| hit.task.id.as_str())
                 .collect::<Vec<_>>(),
-            ["codex-new", "claude", "codex-old", "opencode"]
+            ["codex-new", "claude", "codex-old", "custom"]
         );
     }
 

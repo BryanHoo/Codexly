@@ -50,7 +50,8 @@ const claudeCommandLabels = new Map<string, CommandLabel>([
   ["security-review", ["检查当前分支的改动", "安全审查"]],
 ]);
 
-const openCodeCommandLabels = new Map<string, CommandLabel>([
+const codefreeCommandLabels = new Map<string, CommandLabel>([
+  ["usage", ["查看账号的周额度和 5 小时剩余额度", "额度"]],
   ["compact", ["压缩对话上下文", "压缩"]],
   ["init", ["初始化项目的 AGENTS.md", "初始化"]],
   [
@@ -62,11 +63,7 @@ const openCodeCommandLabels = new Map<string, CommandLabel>([
 const commandLabels = new Map<AgentEngine, ReadonlyMap<string, CommandLabel>>([
   ["claude", claudeCommandLabels],
   ["acp-antigravity-acp", antigravityCommandLabels],
-  ["acp-opencode", openCodeCommandLabels],
-  [
-    "acp-codefree-o",
-    new Map([...openCodeCommandLabels, ["usage", ["查看账号的周额度和 5 小时剩余额度", "额度"]]]),
-  ],
+  ["acp-codefree-o", codefreeCommandLabels],
 ]);
 
 /** 仅整理菜单。会话公告仍由 Agent 提供，原生命令走普通 ACP prompt。 */
@@ -113,11 +110,9 @@ export function createAcpCommandItems(
       const hint = input?.hint;
       const codexHint = input ? translated?.[1] : undefined;
       const fallbackHint = commandLabel?.[chinese ? 2 : 3];
-      // CodeFree O 和 OpenCode 会用模板变量作为参数提示。已知命令用实际参数说明替换变量。
+      // CodeFree O 会用模板变量作为参数提示。已知命令用实际参数说明替换变量。
       const useFallback =
-        !hint?.trim() ||
-        ((engine === "acp-opencode" || engine === "acp-codefree-o") &&
-          hint.trim() === "$ARGUMENTS");
+        !hint?.trim() || (engine === "acp-codefree-o" && hint.trim() === "$ARGUMENTS");
       const argumentHint = codexHint ?? (useFallback ? (fallbackHint ?? hint) : hint);
       return {
         action: "native" as const,

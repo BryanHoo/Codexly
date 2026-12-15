@@ -24,18 +24,16 @@ export function registerAcpCatalogRoutes(
     if (!service) throw new MutationHttpError("PROVIDER_ERROR", "ACP catalog unavailable", 503);
     return service;
   };
-  app.get<{ Querystring: { refresh?: string; cached?: string; checkUpdates?: string } }>(
+  app.get<{ Querystring: { refresh?: string; cached?: string } }>(
     "/v1/acp/registry",
     { handlerTimeout: 360_000, schema: { response: { 200: AcpAgentCatalogPageSchema } } },
     (request) => {
       const registry = catalog();
       // 冷启动先读取宿主已保存的启用状态，完整目录检测独立运行。
       const result =
-        request.query.checkUpdates === "true"
-          ? registry.list(false, true)
-          : request.query.refresh === "true" && registry.refresh
-            ? registry.refresh()
-            : registry.list(request.query.cached !== "true");
+        request.query.refresh === "true" && registry.refresh
+          ? registry.refresh()
+          : registry.list(request.query.cached !== "true");
       return result.catch((error: unknown) =>
         throwAcpInstallHttpError(error, "读取 ACP Agent 目录失败"),
       );
@@ -46,7 +44,7 @@ export function registerAcpCatalogRoutes(
     { schema: { response: { 200: AcpAgentCatalogProgressSchema } } },
     () => catalog().progress?.() ?? { operations: [] },
   );
-  for (const action of ["install", "update", "remove"] as const)
+  for (const action of ["install", "remove"] as const)
     app.post<{ Body: { engine: AgentEngine }; Headers: { "idempotency-key": string } }>(
       `/v1/acp/registry/${action}`,
       {

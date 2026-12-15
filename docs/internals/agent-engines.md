@@ -6,18 +6,18 @@ Web（含移动端）与桌面应用共用同一套 ACP v1 运行时。应用自
 
 ## 目录快照、托管运行时与探测
 
-- **精选与官方目录**：本机检测与添加目录覆盖五个精选 Agent（Codex、Claude、Google Antigravity、CodeFree O、OpenCode），同时支持自动发现本机已安装的官方 ACP Registry 智能体。内置目录基于 [ACP Registry](https://github.com/agentclientprotocol/registry/blob/main/FORMAT.md) 快照，覆盖 npm（需本机 Node.js / npm）、uv（需 `uv`）与平台二进制三种分发形式。
+- **精选与官方目录**：本机检测与添加目录覆盖四个精选 Agent（Codex、Claude、Google Antigravity、CodeFree O）。内置目录基于 [ACP Registry](https://github.com/agentclientprotocol/registry/blob/main/FORMAT.md) 快照，覆盖 npm（需本机 Node.js / npm）、uv（需 `uv`）与平台二进制三种分发形式。
 - **私有托管路径**：托管安装写入 `~/.codexly/engines/acp/agents/runtimes/` 私有修订目录或 uv 缓存，不改写全局安装。确认移除只清理托管副本，保留历史记录、本机 CLI 与共享 uv 缓存。
 - **按需启动与独立故障域**：应用只为需要执行任务的智能体启动进程；各 Agent 独立启动与诊断，单个连接不可用不阻塞其他 Agent。
 - **Google Antigravity 探测**：官方 `agy acp` 初始化握手在未登录时仍可能返回成功，应用通过有时限的临时后台会话探测登录状态与账号层级（`account` / `external`），完成后立即释放探测会话。
-- **CodeFree O 分发与升级**：macOS、Windows、Linux 共用固定版本的官方 npm 包 `@srdcloud/codefree-o`，由发布方安装脚本选择 x64 或 ARM64 二进制；本机 CLI 通过 `codefree-o upgrade` 升级，托管安装留在 Codexly 私有目录。
-- **Antigravity 升级**：读取对应平台发布清单；本机安装调用 `agy update`，托管安装校验下载内容后再切换版本。
+- **托管版本随 Codexly 发布**。首次安装、重装与修复使用 `registry-snapshot.json` 和内置 CodeFree O 条目。发布前同时核对 `agent-installer.ts` 固定的 Codex CLI 版本，并运行 `registry-release.test.ts` 的真实安装和握手测试。
+- **后台准备与重启切换**。桌面主进程和 Web 服务进程分别提供启动时间，ACP 宿主仅选择此前已完整落盘的配套版本。后台按顺序准备已启用的旧托管版本，单独持锁并原子写入就绪记录。重建子进程沿用主程序启动时间。宿主不再请求在线更新目录，也不调用本机 CLI 的升级命令。
 
 ## 配置快照与会话初始化
 
 - **能力驱动设置页**：设置页按 ACP 握手返回的认证方式与配置选项渲染，不按厂商名硬编码能力。自定义 API 供应商配置仅在 Agent 声明对应协议时开放（OpenAI Responses、OpenAI Chat Completions、Anthropic Messages、AWS Bedrock 等），未声明时不伪造连接成功。
 - **冷启动缓存**：脱敏后的启动配置预览（按模型隔离选项）与设置快照按凭据/配置摘要绑定持久化到 `~/.codexly/engines/acp/`，冷启动可直接渲染界面并携带显式配置发起首轮请求，避免实时握手阻塞。
-- **默认配置与原厂文件隔离**：默认配置保存在应用 ACP 设置目录，只影响后续新建会话；已有会话选项来自 `session/new`、`session/resume` 与配置更新响应，仅返回 `modes` 的 v1 Agent 继续走共享会话设置。普通默认值不回写原厂配置；原生全局指令只在「设置 → 全局指令」经用户预览确认后原子写入对应文件（如 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`~/.config/opencode/AGENTS.md` 等）。
+- **默认配置与原厂文件隔离**：默认配置保存在应用 ACP 设置目录，只影响后续新建会话；已有会话选项来自 `session/new`、`session/resume` 与配置更新响应，仅返回 `modes` 的 v1 Agent 继续走共享会话设置。普通默认值不回写原厂配置；原生全局指令只在「设置 → 全局指令」经用户预览确认后原子写入对应文件（如 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md` 等）。
 - **首轮冻结配置意图**：首次会话初始化先落盘冻结的配置意图，再绑定原厂会话并应用默认值。配置应用或目录写入失败后，重启沿原会话恢复，不创建替代会话，也不受另一端修改全局默认值影响；初始化完成后移除日志中的配置快照。
 - **模型、推理与附件能力扩展**：可用模型和推理档位直接消费 ACP 的 `model` 与 `thought_level`（或对应推理选项），不再维护独立模型枚举表。适配器可在模型选项的 `_meta["codexly.dev/attachmentCapabilities"]` 上报 `image` / `file` 布尔值，两端只在对应字段显式为 `false` 时隐藏入口。
 
@@ -35,7 +35,7 @@ Web、移动浏览器与桌面宿主共用 `codefree-o` 适配器。宿主拉起
 | 会话更新   | 转发计划、标题、上下文用量和额度提醒，通过 `/command` 公布原生命令，支持 `/compact`                                    |
 | 会话环境   | 协议层接受附加工作目录、stdio MCP 和 HTTP MCP；文件与终端工具由运行 CLI 的主机执行                                     |
 
-音频输入、SSE 类型 MCP、指定消息位置的分支和 OpenCode 私有实验扩展不在该适配器公布范围内。协议依据见 [ACP 能力协商](https://agentclientprotocol.com/protocol/initialization) 与 [OpenCode ACP](https://opencode.ai/docs/acp/)。
+音频输入、SSE 类型 MCP、指定消息位置的分支不在该适配器公布范围内。协议依据见 [ACP 能力协商](https://agentclientprotocol.com/protocol/initialization)。
 
 ## 账号额度扩展协议
 
@@ -49,7 +49,7 @@ Web、移动浏览器与桌面宿主共用 `codefree-o` 适配器。宿主拉起
 
 刷新字段接受带时区的 ISO 8601 时间或 `YYYY-MM-DD` 日期。Web 和桌面的额度弹层按本地时区显示时间，仅有日期时保留原日历日。供应商未提供刷新信息时省略该字段。
 
-内置支持 Codex、Claude、CodeFree O（5 小时与周窗口）、OpenCode（按版本与账号返回 Go 窗口及预算）与 GitHub Copilot CLI（月度配额）。底栏只在当前账号有可展示的窗口时出现额度入口，窗口的百分比、重置时间和账号元数据按实际响应展示。卡片支持手动刷新。切换到自定义 API、API Key 或网关时隐藏入口与已打开面板。Antigravity 官方 `agy acp` 当前仅通过 `usage_update` 上报上下文占用，不公布账号剩余额度（[Google Antigravity ACP 文档](https://antigravity.google/docs/cli/acp/)）。
+内置支持 Codex、Claude、CodeFree O（5 小时与周窗口）与 GitHub Copilot CLI（月度配额）。底栏只在当前账号有可展示的窗口时出现额度入口，窗口的百分比、重置时间和账号元数据按实际响应展示。卡片支持手动刷新。切换到自定义 API、API Key 或网关时隐藏入口与已打开面板。Antigravity 官方 `agy acp` 当前仅通过 `usage_update` 上报上下文占用，不公布账号剩余额度（[Google Antigravity ACP 文档](https://antigravity.google/docs/cli/acp/)）。
 
 ## 历史重放、跨进程租约与缓存淘汰
 

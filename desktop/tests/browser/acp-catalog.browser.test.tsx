@@ -160,38 +160,20 @@ for (const width of [390, 1280])
     await screen.unmount();
   });
 
-it("已安装 Antigravity 显示更新进度，确认后才从目录移除", async () => {
+it("已安装 Antigravity 显示版本且没有独立升级入口，确认后才从目录移除", async () => {
   await page.viewport(390, 900);
   const data: AcpAgentCatalogPage = {
     agents: [{
       engine: "acp-antigravity-acp", name: "Antigravity", description: "", installed: true, enabled: true,
-      detected: true, command: "/bin/agy", environmentKeys: [], canUpdate: true,
+      detected: true, command: "/bin/agy", environmentKeys: [],
       installedVersion: "1.2.3",
     }],
   };
-  const pendingUpdate = Promise.withResolvers<AcpAgentCatalogPage>();
-  const checked = Promise.withResolvers<AcpAgentCatalogPage>();
-  const updated: AcpAgentCatalogPage = {
-    agents: data.agents.map((agent) => ({ ...agent, installedVersion: "1.2.4" })),
-  };
-  let updateProgress: AcpAgentCatalogProgress["operations"][number]["progress"] = {
-    stage: "checking",
-  };
-  const updateAcpAgent = vi
-    .fn(async () => updated)
-    .mockImplementationOnce(() => pendingUpdate.promise);
   const removeAcpAgent = vi.fn(async () => ({ agents: [] }));
   const client = {
-    getAcpAgentCatalog: (options?: { checkUpdates?: boolean }) =>
-      options?.checkUpdates ? checked.promise : Promise.resolve(data),
-    getAcpAgentCatalogProgress: vi.fn(async (): Promise<AcpAgentCatalogProgress> => ({
-      operations: [{
-        engine: "acp-antigravity-acp", name: "Antigravity", action: "update", progress: updateProgress,
-      }],
-    })),
+    getAcpAgentCatalog: async () => data,
     installAcpAgent: async () => data,
     configureAcpAgent: async () => data,
-    updateAcpAgent,
     removeAcpAgent,
     getAcpAgent: async () => ({ engine: "acp-antigravity-acp" as const, protocolVersion: 2, authMethods: [] }),
     getAcpDefaults: async () => ({ configOptions: [], defaults: {}, unmappedLegacy: [], invalidDefaults: [] }),
@@ -216,67 +198,14 @@ it("已安装 Antigravity 显示更新进度，确认后才从目录移除", asy
   const update = screen.getByRole("button", { name: "更新 Agent" });
   const remove = screen.getByRole("button", { name: "移除 Agent" });
   await expect.element(version).toBeVisible();
-  const versionRect = version.element().getBoundingClientRect();
-  for (const control of [update, remove]) {
-    expect(control.element().textContent).toBe("");
-    const rect = control.element().getBoundingClientRect();
-    expect(rect.left).toBeGreaterThanOrEqual(versionRect.right);
-    expect(rect.top + rect.height / 2).toBeCloseTo(versionRect.top + versionRect.height / 2, 0);
-  }
-  // 控件的左右顺序始终单独验证，避免条件分支跳过布局断言。
-  expect(remove.element().getBoundingClientRect().left).toBeGreaterThan(
-    update.element().getBoundingClientRect().left,
-  );
-  await update.hover();
-  await expect.element(page.getByRole("tooltip", { name: "更新 Agent" })).toBeVisible();
-  const reminder = () => page.getByRole("button", { name: "更新 Agent" }).getByTestId("acp-update-available");
-  await expect.element(reminder()).not.toBeInTheDocument();
-  checked.resolve({ agents: data.agents.map((agent) => ({ ...agent, updateVersion: "1.2.4" })) });
-  await expect.element(reminder()).toBeVisible();
-  expect(update.element().contains(version.element())).toBe(true);
-  expect(reminder().element().getBoundingClientRect().left).toBeGreaterThanOrEqual(
-    version.element().getBoundingClientRect().right,
-  );
-  await expect
-    .element(update)
-    .toHaveAttribute("aria-description", "当前 v1.2.3，可更新至 v1.2.4");
-  await update.hover();
-  await expect
-    .element(page.getByRole("tooltip", { name: "当前 v1.2.3，可更新至 v1.2.4" }))
-    .toBeVisible();
-  await update.click();
-  await expect.element(screen.getByText("正在检查更新", { exact: true })).toBeVisible();
-  updateProgress = { stage: "installing" };
-  const installing = screen.getByRole("progressbar", { name: "正在下载并安装依赖" });
-  await expect.element(installing).toBeVisible();
-  expect(installing.element().getAttribute("aria-valuetext")).toMatch(/^约 \d+%$/u);
-  await expect.element(screen.getByText(/^约 \d+%$/u)).toBeVisible();
-  updateProgress = { stage: "downloading", received: 0 };
-  const downloading = screen.getByRole("progressbar", { name: "正在下载安装包" });
-  await expect.element(downloading).toBeVisible();
-  expect(downloading.element().getAttribute("aria-valuetext")).toMatch(/^约 \d+%$/u);
-  updateProgress = { stage: "downloading", received: 512 };
-  await expect.element(screen.getByText("512 B", { exact: true })).toBeVisible();
-  await expect.element(downloading).toBeVisible();
-  expect(downloading.element().hasAttribute("aria-valuenow")).toBe(false);
-  await expect.element(screen.getByText(/^约 \d+%$/u)).not.toBeInTheDocument();
-  updateProgress = { stage: "downloading", received: 25, total: 100 };
-  await expect.element(downloading).toHaveAttribute("aria-valuenow", "25");
-  await expect.element(screen.getByText("25%", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "移除 Agent" })).toBeDisabled();
-  pendingUpdate.resolve(updated);
-  await expect.element(screen.getByText("v1.2.4", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("progressbar")).not.toBeInTheDocument();
-  await expect.element(reminder()).not.toBeInTheDocument();
-  await update.click();
-  await expect.element(screen.getByText("Agent 已是最新版本", { exact: true })).toBeVisible();
+  await expect.element(update).not.toBeInTheDocument();
+  await expect.element(remove).toBeVisible();
   await screen.getByRole("button", { name: "移除 Agent" }).click();
   const dialog = page.getByRole("dialog", { name: "移除 Antigravity？" });
   await expect.element(dialog).toBeVisible();
   expect(removeAcpAgent).not.toHaveBeenCalled();
   await dialog.getByRole("button", { name: "移除", exact: true }).click();
   await expect.element(screen.getByRole("button", { name: "Antigravity", exact: true })).not.toBeInTheDocument();
-  expect(updateAcpAgent).toHaveBeenCalledTimes(2);
   expect(removeAcpAgent).toHaveBeenCalledOnce();
   await screen.unmount();
 });
@@ -350,7 +279,7 @@ it("目录模式保留左右配置布局，添加按钮固定在 Agent 栏底部
   await screen.unmount();
 });
 
-it("添加列表仅展示指定五个 Agent，并按产品顺序排列", async () => {
+it("添加列表仅展示指定四个 Agent，并按产品顺序排列", async () => {
   const { AcpAgentPicker } = await import("@codexly/ui/core/acp-catalog-settings");
   const agents = [
     ["acp-opencode", "OpenCode"], ["acp-codefree-o", "CodeFree O"], ["acp-gemini", "Gemini CLI"],
@@ -364,7 +293,7 @@ it("添加列表仅展示指定五个 Agent，并按产品顺序排列", async (
   </QueryClientProvider>);
   await expect.element(page.getByRole("heading", { name: /Codex/ })).toBeVisible();
   expect([...document.querySelectorAll("h3")].map(n => n.lastChild?.textContent?.trim())).toEqual([
-    "Codex", "Claude", "Google Antigravity", "CodeFree O", "OpenCode",
+    "Codex", "Claude", "Google Antigravity", "CodeFree O",
   ]);
   await expect.element(page.getByRole("button", { name: "配置自定义 Agent" })).not.toBeInTheDocument();
   await page.getByRole("searchbox", { name: "搜索 Agent" }).fill("Google");

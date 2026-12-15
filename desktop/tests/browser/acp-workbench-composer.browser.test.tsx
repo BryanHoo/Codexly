@@ -211,7 +211,6 @@ it.each([
   { engine: "acp-antigravity-acp", name: "plan", query: "计划", hint: "任务说明（可选）" },
   { engine: "claude", name: "compact", query: "压缩", hint: "摘要重点（可选）" },
   { engine: "acp-codefree-o", name: "review", query: "审查", hint: "提交、分支或 PR（可选）", input: { hint: "$ARGUMENTS" } },
-  { engine: "acp-opencode", name: "review", query: "审查", hint: "提交、分支或 PR（可选）" },
 ] as const)("$engine 实时公告命令后可用中文搜索并通过 Enter 原样提交参数", async (command) => {
   const { engine, name, query: search, hint } = command;
   const announced = { name, description: name, ...("input" in command ? { input: command.input } : {}) };

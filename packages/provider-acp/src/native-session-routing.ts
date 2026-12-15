@@ -14,10 +14,6 @@ import { hasAcpModel, isAcpModelOption } from "./model-refresh.js";
 import type { AcpAgentHandle } from "./agent-launcher.js";
 import type { AcpConnection } from "./connection.js";
 
-export function isOpenCode(engine: AgentEngine) {
-  return engine === "acp-opencode" || engine === "acp-opencode-v2";
-}
-
 function paths(engine: AgentEngine, env: NodeJS.ProcessEnv, cwd: string) {
   const home = env["OPENCODE_TEST_HOME"] ?? env["HOME"] ?? homedir();
   const files = (dir: string, ...names: string[]) => names.map((name) => resolve(cwd, dir, name));
@@ -45,19 +41,13 @@ function paths(engine: AgentEngine, env: NodeJS.ProcessEnv, cwd: string) {
     return {
       files: files(env["COPILOT_HOME"] ?? join(home, ".copilot"), "config.json", "hosts.json"),
     };
-  const codefree = engine === CODEFREE_ENGINE;
-  if (!codefree && !isOpenCode(engine)) return;
-  const dir = codefree
-    ? join(home, ".codefree-o", ".config")
-    : join(env["XDG_CONFIG_HOME"] ?? join(home, ".config"), "opencode");
+  if (engine !== CODEFREE_ENGINE) return;
+  const dir = join(home, ".codefree-o", ".config");
   const configs = files(dir, "config.json", "opencode.json", "opencode.jsonc");
   if (env["OPENCODE_CONFIG"]) configs.push(resolve(cwd, env["OPENCODE_CONFIG"]));
   if (env["OPENCODE_CONFIG_DIR"])
     configs.push(...files(env["OPENCODE_CONFIG_DIR"], "opencode.json", "opencode.jsonc"));
-  const auth = codefree
-    ? []
-    : files(join(env["XDG_DATA_HOME"] ?? join(home, ".local", "share"), "opencode"), "auth.json");
-  return { files: [...configs, ...auth], configs };
+  return { files: configs, configs };
 }
 
 /** 启动快照与运行中连接使用相同的配置身份。仅检查当前 Agent，不启动轮询。 */

@@ -382,21 +382,9 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
     ],
   };
   const install = vi.fn(() => Promise.resolve()),
-    update = vi.fn(() => Promise.resolve()),
     remove = vi.fn(() => Promise.resolve()),
     configure = vi.fn(() => Promise.resolve());
-  const checkedPage = {
-    agents: page.agents.map((agent) => ({
-      ...agent,
-      installed: true,
-      canUpdate: true,
-      installedVersion: "1.0.0",
-      updateVersion: "1.1.0",
-    })),
-  };
-  const list = vi.fn((_discover?: boolean, checkUpdates?: boolean) =>
-    Promise.resolve(checkUpdates ? checkedPage : page),
-  );
+  const list = vi.fn(() => Promise.resolve(page));
   const service = {
     inspect: () => Promise.resolve(profile),
     readDefaults: () => Promise.resolve(defaults),
@@ -413,7 +401,6 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
         list,
         install,
         configure,
-        update,
         remove,
         progress: () => ({
           discovery: { checked: 2, total: 10 },
@@ -421,7 +408,7 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
             {
               engine: "acp-gemini",
               name: "Gemini",
-              action: "update",
+              action: "install",
               progress: { stage: "downloading", received: 10, total: 20 },
             },
           ],
@@ -432,9 +419,15 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
   closeCallbacks.push(() => app.close());
   expect((await app.inject({ method: "GET", url: "/v1/acp/registry" })).json()).toEqual(page);
   expect(
-    (await app.inject({ method: "GET", url: "/v1/acp/registry?checkUpdates=true" })).json(),
-  ).toEqual(checkedPage);
-  expect(list).toHaveBeenLastCalledWith(false, true);
+    (
+      await app.inject({
+        method: "POST",
+        url: "/v1/acp/registry/update",
+        payload: { engine: "codex" },
+        headers: { "idempotency-key": "old-client" },
+      })
+    ).statusCode,
+  ).toBe(404);
   for (let i = 0; i < 2; i++)
     expect(
       (
@@ -474,25 +467,22 @@ it("Agent 目录支持任意 ACP 身份、严格配置和安装幂等", async ()
   expect(progress.statusCode).toBe(200);
   expect(progress.json()).toMatchObject({
     discovery: { checked: 2, total: 10 },
-    operations: [{ action: "update", progress: { stage: "downloading", received: 10, total: 20 } }],
+    operations: [
+      { action: "install", progress: { stage: "downloading", received: 10, total: 20 } },
+    ],
   });
-  for (const [action, mutate] of [
-    ["update", update],
-    ["remove", remove],
-  ] as const) {
-    for (let i = 0; i < 2; i++)
-      expect(
-        (
-          await app.inject({
-            method: "POST",
-            url: `/v1/acp/registry/${action}`,
-            payload: { engine: "acp-gemini" },
-            headers: { "idempotency-key": "maintenance" },
-          })
-        ).statusCode,
-      ).toBe(200);
-    expect(mutate).toHaveBeenCalledExactlyOnceWith("acp-gemini");
-  }
+  for (let i = 0; i < 2; i++)
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/v1/acp/registry/remove",
+          payload: { engine: "acp-gemini" },
+          headers: { "idempotency-key": "maintenance" },
+        })
+      ).statusCode,
+    ).toBe(200);
+  expect(remove).toHaveBeenCalledExactlyOnceWith("acp-gemini");
   for (const engine of ["acp-../evil", "acp-", "unknown"])
     expect(
       (

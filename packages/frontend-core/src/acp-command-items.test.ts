@@ -33,7 +33,6 @@ it("Antigravity 只显示已公告命令，保留首项、原始参数和自定�
 it.each([
   ["claude", "审查拉取请求", "PR 编号（可选）", undefined],
   ["acp-codefree-o", "审查提交、分支或未提交改动", "提交、分支或 PR（可选）", "$ARGUMENTS"],
-  ["acp-opencode", "审查提交、分支或未提交改动", "提交、分支或 PR（可选）", "$ARGUMENTS"],
 ] as const)(
   "按 %s 的命令语义补齐提示，保留会话命令及扩展",
   (engine, description, argumentHint, hint) => {

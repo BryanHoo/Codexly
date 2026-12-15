@@ -89,7 +89,7 @@ export function getAcpTaskSubagentOperation(
   const input = record(item.input);
   let details = antigravitySubagentDetails(item.name, input);
   if (!details) {
-    // OpenCode 2.x 的 subagent 用 agent 指定角色，旧版 OpenCode 和 CodeFree O 使用 subagent_type。
+    // 部分 subagent 工具用 agent 指定角色，CodeFree O 使用 subagent_type。
     const kind =
       item.name === "subagent"
         ? (input["agent"] ?? input["subagent_type"])

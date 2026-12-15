@@ -69,7 +69,6 @@ export class AcpAgentService implements AcpAgentSettingsService {
     readonly readModels?: ReadCodefreeModels,
     readonly nativeQuota?: (signal?: AbortSignal) => Promise<AgentQuotaView>,
     readonly invalidateSettingsSnapshot?: () => Promise<void>,
-    readonly openCodeConnected?: () => Promise<boolean>,
     private readonly assertAvailable?: (authentication: boolean) => Promise<void>,
   ) {
     this.#previewCached = createAcpPreviewReader(() => store.inspect(engine), codefreeRevision);
@@ -199,26 +198,21 @@ export class AcpAgentService implements AcpAgentSettingsService {
     const failed = this.#handle?.restoreFailed;
     const authStatus = failed
       ? undefined
-      : await auth.inspectAcpAuth(
-          this.engine,
-          connection,
-          isCodefree,
-          () =>
-            auth.probeAntigravityAuth(
-              connection,
-              this.cwd,
-              async (id) => {
-                await this.#registerBackground(id);
-                try {
-                  signal?.throwIfAborted();
-                  await onAntigravitySession?.(connection, id);
-                } finally {
-                  await this.#closeSession(connection, id, !!signal);
-                }
-              },
-              () => this.#closeHandle(connection),
-            ),
-          this.openCodeConnected,
+      : await auth.inspectAcpAuth(this.engine, connection, isCodefree, () =>
+          auth.probeAntigravityAuth(
+            connection,
+            this.cwd,
+            async (id) => {
+              await this.#registerBackground(id);
+              try {
+                signal?.throwIfAborted();
+                await onAntigravitySession?.(connection, id);
+              } finally {
+                await this.#closeSession(connection, id, !!signal);
+              }
+            },
+            () => this.#closeHandle(connection),
+          ),
         );
     this.#inspected = true;
     // 厂商会在 initialize 内刷新本地凭据，以下一次读取可见的版本作为基准。

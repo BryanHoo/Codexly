@@ -146,7 +146,7 @@ it("Copilot 仅展示实际返回的月度额度，且不限额没有进度条",
   await expect.element(screen.getByText("5 小时")).not.toBeInTheDocument();
 });
 
-it.each(["codex", "claude", "acp-opencode"] as const)(
+it.each(["codex", "claude"] as const)(
   "%s 随账号登录与自定义 API 切换额度图标",
   async (engine) => {
     const query = new QueryClient();

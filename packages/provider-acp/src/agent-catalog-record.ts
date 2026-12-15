@@ -1,10 +1,11 @@
 import { AcpAgentInstallError } from "@codexly/core";
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { lstat, readdir, mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { AgentCommand } from "./agent-executable.js";
 import type { RegistryAgent } from "./agent-installer.js";
-import { isStableAgentVersion } from "./agent-registry-update.js";
+import { isManagedCodexComplete, isManagedCodexEntry } from "./managed-codex-runtime.js";
+import { isStableAgentVersion } from "./agent-registry.js";
 import { isNativeAntigravity, isNativeCodefree, type NativeAgentCli } from "./agent-native-cli.js";
 import { Value } from "@sinclair/typebox/value";
 import type { AcpStorageLeases } from "./storage-lease.js";
@@ -43,6 +44,7 @@ export const registered = (record: CatalogRecord | undefined): Installation | un
 
 /** 同一 Agent 的目录记录在跨宿主锁内重读并原子发布，失败时撤销与记录一同发布的文件。 */
 export class AcpAgentRecords {
+  readonly #selected = new Map<AgentEngine, { base: string; release: Installation }>();
   constructor(
     readonly directory: string,
     private readonly signal: AbortSignal,
@@ -51,6 +53,112 @@ export class AcpAgentRecords {
   ) {}
   runtime(engine: AgentEngine): string {
     return join(this.directory, "runtimes", engine);
+  }
+  async checkRuntimeParent(engine: AgentEngine): Promise<void> {
+    // 安装和移除限定在应用目录；拒绝重定向运行时父目录的链接或 Windows junction。
+    for (const path of [join(this.directory, "runtimes"), this.runtime(engine)]) {
+      const file = await lstat(path).catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      });
+      if (file && !file.isDirectory()) throw new AcpAgentInstallError("Agent 私有运行时目录无效");
+    }
+  }
+  active(record: Installation | undefined) {
+    if (!record?.managed) return record;
+    const selected = this.#selected.get(record.engine);
+    if (selected?.base !== record.managed.revision || !selected.release.managed) return record;
+    const { command, args, managed, env } = selected.release;
+    // 版本选择只在当前应用进程生效，跨端共享的开关、名称和私有环境仍从主登记实时读取。
+    return { ...record, command, args, managed, env: { ...env, ...record.env } };
+  }
+  async selectRelease(engine: AgentEngine, entry: RegistryAgent, appStartedAt: number) {
+    const record = registered(await this.read(engine));
+    if (!record?.managed || !record.enabled || !isStableAgentVersion(record.managed.version))
+      return;
+    const { version, revision } = record.managed;
+    const compare = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true });
+    if (compare(entry.version, version) <= 0) return;
+    await this.checkRuntimeParent(engine);
+    const runtime = this.runtime(engine);
+    const prefix = `ready-${revision}-`;
+    const releases = (
+      await readdir(runtime).catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+        throw error;
+      })
+    )
+      .filter((name) => name.startsWith(prefix))
+      .map((name) => name.slice(prefix.length))
+      .filter(
+        (v) => isStableAgentVersion(v) && compare(v, version) > 0 && compare(v, entry.version) <= 0,
+      )
+      .sort((a, b) => compare(b, a));
+    // 只读取本次安装的修订。主程序启动以后才写完的版本，子进程重建时仍不可选。
+    let downloaded = false;
+    for (const v of releases) {
+      const dir = join(runtime, prefix + v);
+      if (!(await lstat(dir)).isDirectory()) continue;
+      const slot = new AcpAgentRecords(dir, this.signal, this.cli, this.leases);
+      const release = registered(await slot.read(engine));
+      if (release?.managed?.version !== v || !(await this.#usable(release))) continue;
+      if (v === entry.version) downloaded = true;
+      if ((await stat(join(dir, engine + ".json"))).mtimeMs >= appStartedAt) continue;
+      this.#selected.set(engine, { base: revision, release });
+      break;
+    }
+    if (!downloaded) return { base: revision, dir: join(runtime, prefix + entry.version) };
+  }
+  async #usable(record: Installation) {
+    if (!record.managed) return false;
+    const dir = join(this.runtime(record.engine), record.managed.revision);
+    const entry = record.args[0];
+    const executable = entry && isAbsolute(entry) ? entry : record.command;
+    return (
+      resolve(executable).startsWith(resolve(dir) + sep) &&
+      (await stat(executable).then(
+        (file) => file.isFile(),
+        () => false,
+      )) &&
+      (!isManagedCodexEntry(dir, entry) || (await isManagedCodexComplete(dir, entry)))
+    );
+  }
+  async stage(
+    engine: AgentEngine,
+    entry: RegistryAgent,
+    { base, dir }: { base: string; dir: string },
+    install: (directory: string) => Promise<AgentCommand>,
+  ) {
+    await this.checkRuntimeParent(engine);
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    if (!(await lstat(dir)).isDirectory()) throw new AcpAgentInstallError("Agent 暂存目录无效");
+    const slot = new AcpAgentRecords(dir, this.signal, this.cli, this.leases);
+    const revision = `revision-${randomUUID()}`;
+    const destination = join(this.runtime(engine), revision);
+    // 暂存记录单独持锁，下载前后均确认用户未移除、停用或替换原安装。
+    const current = async () => {
+      const record = registered(await this.read(engine));
+      return record?.enabled && record.managed?.revision === base;
+    };
+    if (!(await current())) return;
+    await slot.write(
+      engine,
+      async (stored) => {
+        const ready = registered(stored);
+        if (ready?.managed?.version === entry.version && (await this.#usable(ready))) return;
+        const command = await install(destination);
+        const release = {
+          ...command,
+          engine,
+          name: entry.name,
+          enabled: true,
+          managed: { version: entry.version, revision },
+        };
+        if (!(await current()) || !(await this.#usable(release)))
+          throw new AcpAgentInstallError("待启用 Agent 不可用");
+        return release;
+      },
+      () => rm(destination, { recursive: true, force: true, maxRetries: 3 }),
+    );
   }
   isManaged(record: Installation, entry: RegistryAgent): boolean {
     if (record.managed) return true;
@@ -73,7 +181,7 @@ export class AcpAgentRecords {
       record.args[4] === "--"
     );
   }
-  supportsNativeUpdate(record: Installation): boolean {
+  hasNativeVersion(record: Installation): boolean {
     if (record.engine === "acp-antigravity-acp") return isNativeAntigravity(record);
     return record.engine === "acp-codefree-o" && isNativeCodefree(record);
   }
@@ -116,10 +224,7 @@ export class AcpAgentRecords {
   async installedVersion(record: Installation, entry: RegistryAgent): Promise<string | undefined> {
     const managed = this.isManaged(record, entry);
     // agy 可能已自行更新原入口，实际版本优先于托管登记的安装版本。
-    if (
-      this.supportsNativeUpdate(record) &&
-      (!managed || record.engine === "acp-antigravity-acp")
-    ) {
+    if (this.hasNativeVersion(record) && (!managed || record.engine === "acp-antigravity-acp")) {
       const version = await this.cli.version(record).catch((error: unknown) => {
         if (!managed) throw AcpAgentInstallError.from(error, `读取本机 ${entry.name} 版本失败`);
       });

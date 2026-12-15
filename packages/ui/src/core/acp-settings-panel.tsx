@@ -4,8 +4,6 @@ import { Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./dialog.js";
 import { toast } from "./notifications.js";
 import { AcpAgentPicker, type AcpCatalogClient } from "./acp-catalog-settings.js";
-import { canApply, useAcpAgentUpdates } from "./acp-agent-updates.js";
-import { useAcpAgentUpdateRequest } from "./acp-composer-settings.js";
 import { AcpAgentMaintenance } from "./acp-agent-maintenance.js";
 import {
   acpSettingsRefreshKey,
@@ -13,14 +11,7 @@ import {
   invalidateAcpPreviews,
 } from "./acp-preview-cache.js";
 import { SettingsGroup } from "./settings-group.js";
-import {
-  useState,
-  useRef,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useSyncExternalStore,
-} from "react";
+import { useState, useRef, useContext, useEffect, useSyncExternalStore } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   hasAcpAgentConnection,
@@ -62,9 +53,7 @@ export function AcpSettingsPanel({
   openExternalUrl?: (url: string) => void | Promise<void>;
 }> &
   Pick<AcpConfigOptionsProps, "Field" | "Select">) {
-  const update = useAcpAgentUpdateRequest();
-  const request = update?.request;
-  const [selection, setEngine] = useState(request?.engine ?? initialEngine);
+  const [selection, setEngine] = useState(initialEngine);
   // 停用时仅展示目录元数据，安装或主动启用需要登录时才挂载认证表单。
   const [adding, setAdding] = useState(false);
   const [setup, setSetup] = useState<AgentEngine>();
@@ -100,32 +89,8 @@ export function AcpSettingsPanel({
     queryFn: skipToken,
     enabled: false,
   });
-  const updates = useAcpAgentUpdates(client, managed ? catalog.data : undefined);
   const version = selected?.installedVersion ?? profile?.agentInfo?.version;
-  const updateVersion =
-    selected?.enabled && selected.canUpdate && selected.installedVersion && client.updateAcpAgent
-      ? updates.data?.agents.find(
-          (agent) =>
-            agent.engine === selected.engine &&
-            agent.installedVersion === selected.installedVersion,
-        )?.updateVersion
-      : undefined;
-
   const navigate = useSettingsNavigation();
-  const selectUpdate = useEffectEvent(() => {
-    if (!request || !catalog.data) return;
-    if (!canApply(catalog.data, request)) {
-      update.consume(request);
-      return;
-    }
-    if (selection === request.engine) return;
-    navigate(() => {
-      setEngine(request.engine);
-    });
-  });
-  useEffect(() => {
-    if (!maintaining && !installing && updating === undefined) selectUpdate();
-  }, [request, catalog.data, maintaining, installing, updating]);
   const enabled = useSelectedEngines();
   const chinese = language === "zh-CN";
   const name = current?.name ?? "";
@@ -399,26 +364,24 @@ export function AcpSettingsPanel({
                 </span>
                 <h2 className="min-w-0 wrap-anywhere text-body font-semibold">{name}</h2>
               </div>
-              {!updateVersion && version ? (
+              {version ? (
                 <TooltipLabel tip={`v${version}`}>
                   <span className="settings-badge col-start-2 row-start-1 max-w-24 truncate font-mono tabular-nums text-subtle-foreground sm:max-w-36">
                     v{version}
                   </span>
                 </TooltipLabel>
               ) : null}
-              {selected &&
-              (client.removeAcpAgent || (selected.canUpdate && client.updateAcpAgent)) ? (
+              {selected && client.removeAcpAgent ? (
                 <AcpAgentMaintenance
                   key={`maintenance:${engine}`}
                   agent={selected}
-                  updateVersion={updateVersion}
                   client={client}
                   zh={chinese}
                   disabled={updating !== undefined}
                   onPendingChange={setMaintaining}
                   navigate={navigate}
                   fallbackFocus={addButton}
-                  onChanged={(page, removed) => {
+                  onChanged={(page) => {
                     void invalidateAcpPreviews(cache, engine);
                     void cache.cancelQueries({
                       queryKey: acpSettingsRefreshKey(engine),
@@ -427,16 +390,9 @@ export function AcpSettingsPanel({
                     cache.removeQueries({ queryKey: ["acp-agent-profile", engine], exact: true });
                     cache.removeQueries({ queryKey: ["acp-defaults", engine], exact: true });
                     cache.setQueryData(acpSettingsSnapshotKey(engine), null);
-                    if (!removed)
-                      void cache.invalidateQueries({
-                        queryKey: acpSettingsRefreshKey(engine),
-                        exact: true,
-                      });
                     cache.setQueryData<AcpAgentCatalogPage>(["acp-agent-catalog"], page);
-                    if (removed) {
-                      toast.success(chinese ? "已移除 Agent" : "Agent removed");
-                      requestAnimationFrame(() => addButton.current?.focus());
-                    }
+                    toast.success(chinese ? "已移除 Agent" : "Agent removed");
+                    requestAnimationFrame(() => addButton.current?.focus());
                   }}
                 />
               ) : null}

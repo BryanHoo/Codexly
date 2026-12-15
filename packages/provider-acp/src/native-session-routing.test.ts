@@ -5,7 +5,7 @@ import { writeFile, rm } from "node:fs/promises";
 import { fixture, input } from "./provider.test-support.js";
 import { launchNativeSession, nativeRevision } from "./native-session-routing.js";
 
-it.each(["acp-opencode", "acp-opencode-v2", "acp-codefree-o"] as const)(
+it.each(["acp-codefree-o"] as const)(
   "%s 跨供应商恢复保留原会话，旧模型仍可用也切到当前供应商",
   async (engine) => {
     const prompt = vi.fn(() => Promise.resolve({ stopReason: "end_turn" as const }));
@@ -57,7 +57,7 @@ it.each(["acp-opencode", "acp-opencode-v2", "acp-codefree-o"] as const)(
 
 it("目标供应商不可用仍能读取历史，禁止误发到旧地址", async () => {
   const prompt = vi.fn(() => Promise.resolve({ stopReason: "end_turn" as const }));
-  const f = await fixture("acp-opencode", prompt);
+  const f = await fixture("acp-codefree-o", prompt);
   const task = await f.provider.startTask();
   const record = f.tasks.get(task.id);
   if (!record) throw new Error("任务缺失");
@@ -87,7 +87,6 @@ it("目标供应商不可用仍能读取历史，禁止误发到旧地址", asyn
 it.each([
   ["claude", "settings.json"],
   ["claude", ".credentials.json"],
-  ["acp-opencode", "opencode.json"],
   ["acp-codefree-o", "opencode.jsonc"],
   ["acp-qwen-code", "settings.json"],
 ] as const)("%s %s 更改和删除都会刷新配置身份", async (engine, name) => {

@@ -246,58 +246,6 @@ it("CodeFree O 复用已验证连接与草稿预览，凭据更新后重新读�
   }
 });
 
-it("OpenCode 根据当前 CLI 的连接列表启用，空列表和异常输出不能放行", async () => {
-  const f = await fixture();
-  const runtime = new AcpRuntime(
-    f.root,
-    withStorageCatalog({
-      catalog: () => Promise.reject(new Error("测试不应访问任务目录")),
-    }),
-    f.launch,
-  );
-  const path = join(f.root, "connections.json");
-  const config = {
-    engine: "acp-opencode" as const,
-    name: "OpenCode",
-    command: process.execPath,
-    args: [
-      "-e",
-      `if(process.argv.slice(1).join(" ") !== "auth list --format json") process.exit(1);
-      process.stdout.write(require("node:fs").readFileSync(process.env.LIST_FILE))`,
-      "acp",
-    ],
-    env: { LIST_FILE: path },
-    enabled: true,
-  };
-  try {
-    await runtime.catalog.configure({ ...config, enabled: false });
-    await writeFile(path, "[]");
-    await expect(runtime.catalog.configure(config)).rejects.toThrow("请先登录");
-    await writeFile(
-      path,
-      JSON.stringify([
-        { id: "openai", connections: [{ type: "credential", status: { status: "needs_auth" } }] },
-      ]),
-    );
-    await expect(runtime.catalog.configure(config)).rejects.toThrow("请先登录");
-    await writeFile(
-      path,
-      JSON.stringify([{ id: "openai", connections: [{ type: "credential", label: "private" }] }]),
-    );
-    await runtime.catalog.configure(config);
-    expect(await runtime.catalog.command(config.engine)).toMatchObject({
-      command: process.execPath,
-    });
-    const profile = await runtime.agents[config.engine]?.inspect();
-    expect(profile?.authStatus).toEqual({ kind: "external", label: "OpenCode" });
-    await writeFile(path, "invalid");
-    await expect(runtime.catalog.configure(config)).rejects.toThrow("请先登录");
-  } finally {
-    await runtime.close();
-    await f.dispose();
-  }
-});
-
 it("CodeFree O 在浏览模型后沿用同一个项目进程建立聊天会话", async () => {
   const f = await fixture();
   const auth = join(f.root, ".codefree-o", ".local", "share");
@@ -1090,7 +1038,7 @@ it("API Key 必须随提交传到官方认证扩展，不能只发送 methodId",
 
 it("第三方 Agent 即使公布同名认证方式也不能接收私有密钥扩展", async () => {
   const f = await fixture();
-  const service = new AcpAgentService("acp-opencode", f.root, f.store, f.launch);
+  const service = new AcpAgentService("acp-custom", f.root, f.store, f.launch);
   try {
     await expect(
       service.authenticate("api-key", undefined, { apiKey: "test-key" }),
