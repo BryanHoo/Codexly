@@ -1,6 +1,10 @@
 import { AcpSubagentItemSchema, AgentCompactionItemSchema } from "@codexly/protocol";
 import { Type, type Static } from "@sinclair/typebox";
 import {
+  AgentPlanItemSchema,
+  AgentReviewItemSchema,
+  AgentSkillReferenceSchema,
+  AgentTurnStatusSchema,
   UnavailableQueueAttachmentSchema,
   AgentTurnSchema as SharedAgentTurnSchema,
 } from "@codexly/protocol";
@@ -96,15 +100,6 @@ export const AgentRuntimeStatusItemSchema = Type.Union([
   AgentHookStatusItemSchema,
 ]);
 
-export const AgentPlanItemSchema = Type.Object(
-  {
-    id: Type.String({ minLength: 1 }),
-    text: Type.String(),
-    type: Type.Literal("plan"),
-  },
-  { additionalProperties: false },
-);
-
 export const AgentActivityItemSchema = Type.Object(
   {
     detail: Type.Optional(Type.String()),
@@ -179,39 +174,6 @@ export const AgentApprovalReviewItemSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const AgentReviewItemTargetSchema = Type.Union([
-  Type.Object({ type: Type.Literal("uncommitted_changes") }, { additionalProperties: false }),
-  Type.Object(
-    { branch: Type.String({ minLength: 1 }), type: Type.Literal("base_branch") },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      sha: Type.String({ minLength: 1 }),
-      title: Type.Optional(Type.String({ minLength: 1 })),
-      type: Type.Literal("commit"),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      instructions: Type.String({ minLength: 1 }),
-      type: Type.Literal("custom"),
-    },
-    { additionalProperties: false },
-  ),
-]);
-
-export const AgentReviewItemSchema = Type.Object(
-  {
-    id: Type.String({ minLength: 1 }),
-    // 响应判别 Union 保持展开，兼容旧客户端。
-    target: AgentReviewItemTargetSchema,
-    type: Type.Literal("review"),
-  },
-  { additionalProperties: false },
-);
-
 export const AgentItemSchema = Type.Union([
   AgentMessageItemSchema,
   AgentCommandItemSchema,
@@ -228,13 +190,6 @@ export const AgentItemSchema = Type.Union([
 ]);
 
 export type AgentItem = Readonly<Static<typeof AgentItemSchema>>;
-
-export const AgentTurnStatusSchema = Type.Union([
-  Type.Literal("running"),
-  Type.Literal("completed"),
-  Type.Literal("failed"),
-  Type.Literal("interrupted"),
-]);
 
 export const AgentTurnSchema = Type.Object(
   {
@@ -291,83 +246,27 @@ export type AgentAttachmentUploadResponse = Readonly<
   Static<typeof AgentAttachmentUploadResponseSchema>
 >;
 
-export const AgentSkillScopeSchema = Type.Union([
-  Type.Literal("user"),
-  Type.Literal("repo"),
-  Type.Literal("system"),
-  Type.Literal("admin"),
-]);
-
-export const AgentSkillSchema = Type.Object(
-  {
-    description: Type.String(),
-    displayName: Type.String({ minLength: 1 }),
-    id: Type.String({ minLength: 1 }),
-    name: Type.String({ minLength: 1 }),
-    scope: AgentSkillScopeSchema,
-  },
-  { additionalProperties: false },
-);
-
-export type AgentSkill = Readonly<Static<typeof AgentSkillSchema>>;
-
-export const AgentMcpServerConnectionStatusSchema = Type.Union([
-  Type.Literal("notStarted"),
-  Type.Literal("starting"),
-  Type.Literal("connected"),
-  Type.Literal("authenticationRequired"),
-  Type.Literal("failed"),
-  Type.Literal("cancelled"),
-  Type.Literal("disabled"),
-  Type.Literal("unknown"),
-]);
-
-export type AgentMcpServerConnectionStatus = Readonly<
-  Static<typeof AgentMcpServerConnectionStatusSchema>
->;
-
-export const AgentMcpServerStartupStatusSchema = Type.Union([
-  Type.Literal("starting"),
-  Type.Literal("ready"),
-  Type.Literal("failed"),
-  Type.Literal("cancelled"),
-]);
-
-export type AgentMcpServerStartupStatus = Readonly<
-  Static<typeof AgentMcpServerStartupStatusSchema>
->;
-
-export const AgentMcpServerFailureReasonSchema = Type.Literal("reauthenticationRequired");
-
-export type AgentMcpServerFailureReason = Readonly<
-  Static<typeof AgentMcpServerFailureReasonSchema>
->;
-
-export const AgentMcpServerSchema = Type.Object(
-  {
-    displayName: Type.String({ minLength: 1 }),
-    httpOrigin: Type.Optional(Type.String({ minLength: 1 })),
-    name: Type.String({ minLength: 1 }),
-    status: AgentMcpServerConnectionStatusSchema,
-    toolCount: Type.Integer({ minimum: 0 }),
-  },
-  { additionalProperties: false },
-);
-
-export type AgentMcpServer = Readonly<Static<typeof AgentMcpServerSchema>>;
-
-// MCP 快照与操作协议由两端共享，避免缓存语义在桌面副本中漂移。
-export { AgentMcpServerPageSchema, type AgentMcpServerPage } from "@codexly/protocol";
-
-export const AgentSkillReferenceSchema = Type.Object(
-  {
-    id: Type.String({ minLength: 1 }),
-    name: Type.String({ minLength: 1 }),
-  },
-  { additionalProperties: false },
-);
-
-export type AgentSkillReference = Readonly<Static<typeof AgentSkillReferenceSchema>>;
+// 复用两端一致的协议，桌面专用的审批与附件字段仍在本地校验。
+export {
+  AgentMcpServerConnectionStatusSchema,
+  AgentMcpServerFailureReasonSchema,
+  AgentMcpServerPageSchema,
+  AgentMcpServerSchema,
+  AgentMcpServerStartupStatusSchema,
+  AgentPlanItemSchema,
+  AgentReviewItemSchema,
+  AgentSkillReferenceSchema,
+  AgentSkillSchema,
+  AgentSkillScopeSchema,
+  AgentTurnStatusSchema,
+  type AgentMcpServer,
+  type AgentMcpServerConnectionStatus,
+  type AgentMcpServerFailureReason,
+  type AgentMcpServerPage,
+  type AgentMcpServerStartupStatus,
+  type AgentSkill,
+  type AgentSkillReference,
+} from "@codexly/protocol";
 
 const AgentPromptInputProperties = {
   attachments: Type.Array(AgentMessageAttachmentSchema),
