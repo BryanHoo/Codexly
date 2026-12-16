@@ -6,7 +6,8 @@ Web 和移动端唯一的 HTTP / WebSocket 服务是 Rust 可执行文件。桌�
 
 ## 启动与边界
 
-- Web CLI 继续解析启动选项和托管服务配置，处理旧库迁移，释放迁移 Worker 后启动 Rust 可执行文件。配对口令经匿名管道传递。父进程退出会关闭管道，Rust 随后停止监听并回收宿主。
+- npm CLI 仅在启动时解析选项、检查更新、读取托管配置并处理旧库迁移。释放迁移 Worker 后，macOS 和 Linux 直接用 Rust 替换当前进程，保留 PID。Windows 启动 Rust 并等待就绪后返回。配置通过标准输入交接，Unix 使用写入前已解除链接的私有文件，Windows 使用匿名管道。
+- Rust 负责端口递增、就绪提示、打开浏览器、信号处理、托管实例控制和宿主回收。开发工具和测试调用的 `createRustWebServer` 保留原管道协议，父进程关闭管道后服务退出。
 - 浏览器和移动浏览器直接访问 [Axum](https://docs.rs/axum/latest/axum/) 的 HTTP 和 WebSocket 入口。Rust 校验 Host、Origin 和局域网会话，限制配对失败次数。退出会话、过期和容量淘汰会通知对应 WebSocket。
 - 桌面使用 [Tauri IPC](https://v2.tauri.app/develop/calling-rust/)，无需监听 Web 端口。两端编译同一份 `crates/service` 目录服务，复用共享 SQL、项目与任务投影、提示词、应用偏好、计划和提交记录。两端保留各自的 SQLite 连接和前端事件序号，共享运行中的 ACP 会话。
 - 使用原有 `~/.codexly/state.sqlite3`，保留 [SQLite WAL](https://www.sqlite.org/wal.html) 和忙等待机制。同步查询通过 [Tokio 阻塞线程池](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) 执行。Web 文件与 Git 接口沿用路径摘要作为根目录 ID，桌面保留项目 ID 加后缀的格式。

@@ -17,20 +17,15 @@ describe("runCli updates", () => {
     const harness = createHarness({
       checkAppUpdate: createStartupAppUpdateOperations("1.2.3").check,
     });
-    const controller = new AbortController();
-    const run = runCli(["start"], { ...harness.options, signal: controller.signal });
+    await expect(runCli(["start"], harness.options)).resolves.toBe(0);
 
     try {
-      await vi.waitFor(() => {
-        expect(harness.serverListen).toHaveBeenCalledOnce();
-      });
+      expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
       expect(fetch).not.toHaveBeenCalled();
       expect(harness.dependencies.confirmAppUpdate).not.toHaveBeenCalled();
       expect(harness.dependencies.installAppUpdate).not.toHaveBeenCalled();
     } finally {
       fetch.mockRestore();
-      controller.abort();
-      await expect(run).resolves.toBe(0);
     }
   });
 
@@ -42,18 +37,12 @@ describe("runCli updates", () => {
       ),
       confirmAppUpdate,
     });
-    const controller = new AbortController();
-    const run = runCli(["start"], { ...harness.options, signal: controller.signal });
+    await expect(runCli(["start"], harness.options)).resolves.toBe(0);
 
-    await vi.waitFor(() => {
-      expect(harness.serverListen).toHaveBeenCalledOnce();
-    });
+    expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
     expect(confirmAppUpdate).toHaveBeenCalledWith("1.2.3", "1.3.0");
     expect(harness.dependencies.installAppUpdate).not.toHaveBeenCalled();
     expect(harness.dependencies.restartAfterUpdate).not.toHaveBeenCalled();
-
-    controller.abort();
-    await expect(run).resolves.toBe(0);
   });
 
   it("installs an accepted update and restarts with the original start arguments", async () => {
@@ -94,16 +83,10 @@ describe("runCli updates", () => {
   it("skips the startup update check in the restarted process", async () => {
     vi.stubEnv(STARTUP_UPDATE_APPLIED_ENV, "1");
     const harness = createHarness();
-    const controller = new AbortController();
-    const run = runCli(["start"], { ...harness.options, signal: controller.signal });
+    await expect(runCli(["start"], harness.options)).resolves.toBe(0);
 
-    await vi.waitFor(() => {
-      expect(harness.serverListen).toHaveBeenCalledOnce();
-    });
+    expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
     expect(harness.dependencies.checkAppUpdate).not.toHaveBeenCalled();
-
-    controller.abort();
-    await expect(run).resolves.toBe(0);
   });
 
   it("warns and continues startup when the update check fails", async () => {
@@ -112,16 +95,10 @@ describe("runCli updates", () => {
         Promise.resolve({ latestVersion: null, status: "check-failed" as const }),
       ),
     });
-    const controller = new AbortController();
-    const run = runCli(["start"], { ...harness.options, signal: controller.signal });
+    await expect(runCli(["start"], harness.options)).resolves.toBe(0);
 
-    await vi.waitFor(() => {
-      expect(harness.serverListen).toHaveBeenCalledOnce();
-    });
+    expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
     expect(harness.stderr.join("")).toContain("无法检查 Codexly 更新");
     expect(harness.dependencies.confirmAppUpdate).not.toHaveBeenCalled();
-
-    controller.abort();
-    await expect(run).resolves.toBe(0);
   });
 });

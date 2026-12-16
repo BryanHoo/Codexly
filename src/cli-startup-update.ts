@@ -76,10 +76,13 @@ export async function restartCliAfterUpdate(args: readonly string[]): Promise<nu
   const cliEntry = process.argv[1];
   if (cliEntry === undefined) throw new Error("无法确定 Codexly CLI 入口");
 
+  // 更新后也要替换当前映像，否则旧 CLI 会在新服务的整个生命周期里等待。
+  const env = { ...process.env, [STARTUP_UPDATE_APPLIED_ENV]: "1" };
+  if (process.platform !== "win32" && process.execve)
+    process.execve(process.execPath, [process.execPath, cliEntry, ...args], env);
   return new Promise<number>((resolve, reject) => {
-    // 重新载入已安装文件，避免这次启动再次询问同一更新。
     const child = spawn(process.execPath, [cliEntry, ...args], {
-      env: { ...process.env, [STARTUP_UPDATE_APPLIED_ENV]: "1" },
+      env,
       shell: false,
       stdio: "inherit",
       windowsHide: true,

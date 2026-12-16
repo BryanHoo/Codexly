@@ -1,115 +1,42 @@
-import { describe, expect, it, vi } from "vitest";
-import { runCli } from "./cli-command.js";
-import { createHarness } from "./cli-command.test-support.js";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
 
-describe("runCli ports", () => {
-  it("starts on a custom port and uses it for the browser URL", async () => {
-    const harness = createHarness();
-    const controller = new AbortController();
-    const run = runCli(["start", "--port", "4567"], {
-      ...harness.options,
-      signal: controller.signal,
-    });
-
-    await vi.waitFor(() => {
-      expect(harness.serverListen).toHaveBeenCalledWith({ host: "127.0.0.1", port: 4567 });
-    });
-    expect(harness.dependencies.openBrowser).toHaveBeenCalledWith("http://127.0.0.1:4567");
-    expect(harness.stdout.join("")).toContain("访问地址: http://127.0.0.1:4567");
-
-    controller.abort();
-    await expect(run).resolves.toBe(0);
-  });
-
-  it("increments the port until the HTTP server can listen", async () => {
-    const harness = createHarness();
-    const addressInUse = Object.assign(new Error("address already in use"), {
-      code: "EADDRINUSE",
-    });
-    harness.serverListen
-      .mockRejectedValueOnce(addressInUse)
-      .mockRejectedValueOnce(addressInUse)
-      .mockResolvedValueOnce("http://127.0.0.1:4569");
-    const controller = new AbortController();
-    const run = runCli(["start", "--port", "4567"], {
-      ...harness.options,
-      signal: controller.signal,
-    });
-
-    await vi.waitFor(() => {
-      expect(harness.serverListen).toHaveBeenLastCalledWith({
-        host: "127.0.0.1",
-        port: 4569,
-      });
-    });
-    expect(harness.serverListen.mock.calls).toEqual([
-      [{ host: "127.0.0.1", port: 4567 }],
-      [{ host: "127.0.0.1", port: 4568 }],
-      [{ host: "127.0.0.1", port: 4569 }],
-    ]);
-    expect(harness.dependencies.openBrowser).toHaveBeenCalledWith("http://127.0.0.1:4569");
-    expect(harness.stdout.join("")).toContain("访问地址: http://127.0.0.1:4569");
-    expect(harness.stderr.join("")).toContain("端口 4567 已被占用，已自动切换到端口 4569");
-
-    controller.abort();
-    await expect(run).resolves.toBe(0);
-  });
-
-  it("does not retry unrelated listen errors or increment beyond the TCP port limit", async () => {
-    const cases = [
+it("fails at the last occupied port without opening a browser", async () => {
+  const root = await mkdtemp(join(tmpdir(), "cli-port-"));
+  const busy = createServer();
+  try {
+    busy.listen(65535, "127.0.0.1");
+    await once(busy, "listening");
+    const child = spawn(
+      process.execPath,
+      ["dist/cli.js", "start", "--no-open", "--port", "65535"],
       {
-        error: Object.assign(new Error("permission denied"), { code: "EACCES" }),
-        port: "4567",
+        env: {
+          ...process.env,
+          HOME: root,
+          USERPROFILE: root,
+          CODEX_HOME: root,
+          CODEXLY_STARTUP_UPDATE_APPLIED: "1",
+        },
+        timeout: 15000,
       },
-      {
-        error: Object.assign(new Error("address already in use"), { code: "EADDRINUSE" }),
-        port: "65535",
-      },
-    ];
-
-    for (const testCase of cases) {
-      const harness = createHarness();
-      harness.serverListen.mockRejectedValueOnce(testCase.error);
-
-      await expect(runCli(["start", "--port", testCase.port], harness.options)).resolves.toBe(1);
-      expect(harness.serverListen).toHaveBeenCalledTimes(1);
-      expect(harness.serverListen).toHaveBeenCalledWith({
-        host: "127.0.0.1",
-        port: Number(testCase.port),
-      });
-      expect(harness.stderr.join("")).toContain(testCase.error.message);
-    }
-  });
-
-  it("reports a failed Rust listener and releases the CLI", async () => {
-    const stopped = new AbortController();
-    const close = vi.fn(() => Promise.resolve());
-    const harness = createHarness({
-      createServer: () => ({
-        stopped: stopped.signal,
-        close,
-        listen: () => Promise.resolve("http://127.0.0.1:3210"),
-      }),
+    );
+    let message = "";
+    child.stderr.on("data", (data: Buffer) => {
+      message += data.toString();
     });
-    const run = runCli(["start"], harness.options);
-    await vi.waitFor(() => {
-      expect(harness.dependencies.openBrowser).toHaveBeenCalledOnce();
+    expect(await once(child, "close")).toEqual([1, null]);
+    expect(message).toContain("AddrInUse");
+    await expect(readFile(join(root, ".codexly/logs/web-65535.log"))).rejects.toMatchObject({
+      code: "ENOENT",
     });
-    stopped.abort(new Error("Rust Web Server 意外退出"));
-    await expect(run).resolves.toBe(1);
-    expect(harness.stderr.join("")).toContain("Rust Web Server 意外退出");
-    expect(close).toHaveBeenCalledOnce();
-  });
-
-  it("opens a new browser page without waiting for an existing page", async () => {
-    const harness = createHarness();
-    const controller = new AbortController();
-    const run = runCli(["start"], { ...harness.options, signal: controller.signal });
-
-    await vi.waitFor(() => {
-      expect(harness.dependencies.openBrowser).toHaveBeenCalledOnce();
-    });
-    controller.abort();
-    await expect(run).resolves.toBe(0);
-  });
+  } finally {
+    busy.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

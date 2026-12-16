@@ -17,10 +17,9 @@ import { createLog, redact } from "./log.js";
 export interface ManagedStartContext {
   options: ParsedCommandOptions;
   environment: NodeJS.ProcessEnv;
-  background: true;
   signal: AbortSignal;
   output: TerminalOutput;
-  onReady: (address: { host: string; port: number }) => Promise<void>;
+  runtime: { root: string; state: RuntimeState };
 }
 export interface RuntimeState {
   pid: number;
@@ -184,16 +183,12 @@ export async function runManaged(
     const code = await start({
       options: { ...config.start, noOpen: true },
       environment: { ...process.env, ...config.environment },
-      background: true,
       signal: controller.signal,
       output: createTerminalOutput(log.write, log.write, false),
-      onReady: async ({ port }) => {
-        state.phase = "ready";
-        state.port = port;
-        await writePrivateJson(paths.state, state);
-      },
+      runtime: { root: paths.root, state },
     });
-    state.phase = code === 0 ? "stopped" : "failed";
+    // 成功后由 Rust 写入就绪和退出状态，启动器不得再覆盖新 PID。
+    if (code !== 0) state.phase = "failed";
     return code;
   } catch (error) {
     state.phase = "failed";
@@ -213,7 +208,10 @@ export async function runManaged(
       );
     shutdown.signal.removeEventListener("abort", abort);
     shutdown.cleanup();
-    await writePrivateJson(paths.state, state);
+    if (state.phase === "failed" || controller.signal.aborted) {
+      if (controller.signal.aborted) state.phase = "stopped";
+      await writePrivateJson(paths.state, state);
+    }
     await log.flush();
   }
 }

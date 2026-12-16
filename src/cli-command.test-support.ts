@@ -46,8 +46,6 @@ type CliHarness = Readonly<{
   options: RunCliOptions;
   project: Project;
   projectRepository: ProjectRepositoryHarness;
-  serverClose: Mock<() => Promise<void>>;
-  serverListen: Mock<(options: { host: string; port: number }) => Promise<string>>;
   stateRepository: StateRepositoryHarness;
   stderr: string[];
   stdout: string[];
@@ -55,17 +53,9 @@ type CliHarness = Readonly<{
 
 export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarness {
   const lifecycle: string[] = [];
-  const serverClose = vi.fn(() => {
-    lifecycle.push("server.close");
-    return Promise.resolve();
-  });
   const databaseClose = vi.fn(() => {
     lifecycle.push("database.close");
     return Promise.resolve();
-  });
-  const serverListen = vi.fn(() => {
-    lifecycle.push("server.listen");
-    return Promise.resolve("http://127.0.0.1:3210");
   });
   const project = {
     createdAt: "2026-07-23T00:00:00.000Z",
@@ -168,15 +158,11 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
     createStateRepository: vi.fn(() => Promise.resolve(stateRepository)),
     generateLanPairingCode: vi.fn(() => "fixed-test-pairing-code"),
     listLanAccessUrls: vi.fn((port: number) => [`http://192.168.1.20:${String(port)}`]),
-    createServer: vi.fn(() => {
-      lifecycle.push("server.create");
-      return Promise.resolve({ close: serverClose, listen: serverListen });
-    }),
-    nodeVersion: "24.19.0",
-    openBrowser: vi.fn(() => {
-      lifecycle.push("browser.open");
+    launchServer: vi.fn(() => {
+      lifecycle.push("server.launch");
       return Promise.resolve();
     }),
+    nodeVersion: "24.19.0",
     installAppUpdate: vi.fn(() => Promise.resolve()),
     restartAfterUpdate: vi.fn(() => Promise.resolve(0)),
     webRoot: "/package/dist/web",
@@ -202,8 +188,6 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
     projectRepository,
     stateRepository,
     stderr,
-    serverClose,
-    serverListen,
     stdout,
   };
 }

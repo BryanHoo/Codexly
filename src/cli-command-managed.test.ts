@@ -1,59 +1,44 @@
 import { describe, expect, it, vi } from "vitest";
-import { runCli, runStart } from "./cli-command.js";
+import { runCli } from "./cli-command.js";
 import { createHarness } from "./cli-command.test-support.js";
-import { createTerminalOutput } from "./terminal-output.js";
+import { createConfig, writePrivateJson } from "./autostart/config.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 describe("CLI managed startup", () => {
   it.each([false, true])(
-    "skips update network access, forces browser suppression and reports readiness (LAN=%s)",
+    "passes the frozen settings and control state to Rust (LAN=%s)",
     async (lan) => {
-      const f = createHarness();
-      const controller = new AbortController();
-      const messages: string[] = [];
-      const onReady = vi.fn(() => Promise.resolve());
-      const run = runStart(
-        [],
-        f.dependencies,
-        controller.signal,
-        createTerminalOutput(
-          (message) => messages.push(message),
-          (message) => messages.push(message),
-          false,
-        ),
+      const root = await mkdtemp(join(tmpdir(), "managed-start-"));
+      const path = join(root, "config.json");
+      const config = createConfig(
+        { lan, port: 4321 },
         {
-          options: {
-            lan,
-            noOpen: true,
-            port: 4321,
-            ...(lan ? { lanPassword: "Saved-Lan_Password123" } : {}),
-          },
-          background: true,
+          node: process.execPath,
+          cli: join(root, "cli.js"),
+          home: root,
+          cwd: root,
           environment: { PATH: "/frozen/bin" },
-          onReady,
         },
       );
+      const f = createHarness();
       try {
-        await vi.waitFor(() => {
-          expect(onReady).toHaveBeenCalledWith({ host: lan ? "0.0.0.0" : "127.0.0.1", port: 4321 });
+        await writePrivateJson(path, config);
+        await expect(runCli(["autostart", "run", "--config", path], f.options)).resolves.toBe(0);
+        expect(vi.mocked(f.dependencies.launchServer).mock.calls[0]?.[0]).toMatchObject({
+          host: lan ? "0.0.0.0" : "127.0.0.1",
+          port: 4321,
+          openBrowser: false,
+          showCode: false,
+          environment: { PATH: "/frozen/bin" },
+          managed: { root, state: { phase: "starting", lan } },
         });
-        const [serverOptions] = vi.mocked(f.dependencies.createServer).mock.calls[0] ?? [];
-        expect(serverOptions?.logDestination).toBeDefined();
-        serverOptions?.logDestination.write("runtime diagnostic");
-        expect(messages).toContain("runtime diagnostic");
         expect(f.dependencies.checkAppUpdate).not.toHaveBeenCalled();
-        expect(f.dependencies.confirmAppUpdate).not.toHaveBeenCalled();
-        expect(f.dependencies.openBrowser).not.toHaveBeenCalled();
-        expect(f.dependencies.createServer).toHaveBeenCalledWith(
-          expect.objectContaining({
-            environment: { PATH: "/frozen/bin" },
-          }),
-        );
+        expect(f.databaseClose).toHaveBeenCalledOnce();
       } finally {
-        controller.abort();
-        await run;
+        await rm(root, { recursive: true, force: true });
       }
-      expect(f.databaseClose).toHaveBeenCalledOnce();
-      expect(f.serverClose).toHaveBeenCalledOnce();
     },
   );
   it("supports autostart help without starting a server", async () => {

@@ -8,19 +8,11 @@ describe("runCli shutdown and help", () => {
     await expect(runCli(["doctor"], { ...successHarness.options, color: true })).resolves.toBe(0);
     expect(successHarness.stdout.join("")).toContain("\u001B[32m[成功]\u001B[0m");
 
-    const warningHarness = createHarness();
-    const controller = new AbortController();
-    const run = runCli(["start", "--lan"], {
-      ...warningHarness.options,
-      color: true,
-      signal: controller.signal,
+    const warningHarness = createHarness({
+      checkAppUpdate: vi.fn().mockResolvedValue({ status: "check-failed" }),
     });
-    await vi.waitFor(() => {
-      expect(warningHarness.stderr.join("")).toContain("\u001B[33m[警告]\u001B[0m");
-      expect(warningHarness.stdout.join("")).toContain("\u001B[36m[信息]\u001B[0m");
-    });
-    controller.abort();
-    await expect(run).resolves.toBe(0);
+    await runCli(["start"], { ...warningHarness.options, color: true });
+    expect(warningHarness.stderr.join("")).toContain("\u001B[33m[警告]\u001B[0m");
 
     const errorHarness = createHarness();
     await expect(runCli(["unknown"], { ...errorHarness.options, color: true })).resolves.toBe(1);
@@ -29,7 +21,7 @@ describe("runCli shutdown and help", () => {
 
   it("closes SQLite without starting Codex when HTTP Server creation fails", async () => {
     const harness = createHarness({
-      createServer: vi.fn(() => Promise.reject(new Error("server startup failed"))),
+      launchServer: vi.fn(() => Promise.reject(new Error("server startup failed"))),
     });
 
     await expect(runCli(["start"], harness.options)).resolves.toBe(1);
@@ -43,29 +35,12 @@ describe("runCli shutdown and help", () => {
     expect(harness.stderr.join("")).toContain("server startup failed");
   });
 
-  it("keeps the migration worker closed when server shutdown fails", async () => {
-    const serverClose = vi.fn(() => Promise.reject(new Error("server close failed")));
-    const serverListen = vi.fn(() => Promise.resolve("http://127.0.0.1:3210"));
-    const harness = createHarness({
-      createServer: vi.fn(() =>
-        Promise.resolve({
-          close: serverClose,
-          listen: serverListen,
-        }),
-      ),
-    });
-    const controller = new AbortController();
-    const run = runCli(["start"], { ...harness.options, signal: controller.signal });
-
-    await vi.waitFor(() => {
-      expect(harness.dependencies.openBrowser).toHaveBeenCalledOnce();
-    });
-    controller.abort();
-
-    await expect(run).resolves.toBe(1);
-    expect(serverClose).toHaveBeenCalledOnce();
+  it("does not hand off if closing the migration worker fails", async () => {
+    const harness = createHarness();
+    harness.databaseClose.mockRejectedValue(new Error("close failed"));
+    await expect(runCli(["start"], harness.options)).resolves.toBe(1);
     expect(harness.databaseClose).toHaveBeenCalledOnce();
-    expect(harness.stderr.join("")).toContain("server close failed");
+    expect(harness.dependencies.launchServer).not.toHaveBeenCalled();
   });
 
   it("prints complete English help and rejects unknown commands or missing option values", async () => {

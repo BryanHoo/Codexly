@@ -109,7 +109,7 @@ describe("autostart commands", () => {
       const config = await readConfig(f.paths.config);
       if (!config) throw new Error("missing test configuration");
       running = runManaged(config, f.paths, async (context) => {
-        await context.onReady({ host: "0.0.0.0", port: 4333 });
+        Object.assign(context.runtime.state, { phase: "ready", port: 4333 });
         await waitForAbort(context.signal);
         return 0;
       });

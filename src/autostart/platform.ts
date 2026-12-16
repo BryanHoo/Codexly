@@ -1,3 +1,4 @@
+import { binary } from "../rust-web-server.js";
 import { execFile } from "node:child_process";
 import { access, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -110,13 +111,18 @@ function windowsLauncherPath(configPath: string): string {
   return join(dirname(configPath), "launch.js");
 }
 function renderWindowsLauncher(config: AutostartConfig, path: string): string {
-  const command = JSON.stringify(args(config, path).map(windowsQuote).join(" "))
-    .replace(/\u2028/gu, "\\u2028")
-    .replace(/\u2029/gu, "\\u2029");
-  // GUI 脚本宿主隐藏 Node 控制台，等待退出并把退出码交回计划任务。
+  const literal = (value: string) =>
+    JSON.stringify(value)
+      .replace(/\u2028/gu, "\\u2028")
+      .replace(/\u2029/gu, "\\u2029");
+  const command = literal(
+    [binary, "--autostart", ...args(config, path)].map(windowsQuote).join(" "),
+  );
+  // GUI 脚本宿主直接等待 Rust，避免短时 Node 迁移进程结束后丢失异常重试。
   // Run 会展开环境变量；单次展开整个命令，保留路径里的字面量 %NAME%。
   return `var shell = new ActiveXObject("WScript.Shell");
 var environment = shell.Environment("Process");
+${config.environment["PATH"] ? `environment("PATH") = ${literal(config.environment["PATH"])};` : ""}
 environment("CODEXLY_AUTOSTART_COMMAND") = ${command};
 WScript.Quit(shell.Run("%CODEXLY_AUTOSTART_COMMAND%", 0, true));
 `;

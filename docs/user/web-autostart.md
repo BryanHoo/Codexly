@@ -77,7 +77,7 @@ Uses a current-user logon trigger, `InteractiveToken`, and least privilege. No W
 
 The CLI uses built-in PowerShell, Task Scheduler, Windows Script Host (JScript), and `icacls`. Policies that prohibit user tasks produce an error without automatic elevation. Inspect the named task's history and last result in Task Scheduler; `status` also reports numeric task state and last result.
 
-Login startup runs silently without opening a browser or a visible command window. The task uses a GUI script host to start Node with its console hidden, waits for Node to exit, and returns its exit code so failure retries still work. Logs remain available through `autostart logs`; stop the service with `autostart disable`. Existing registrations need `codexly autostart repair --now` after updating to apply the silent launcher.
+Login startup runs silently without opening a browser or a visible command window. The task uses a GUI script host to start the Rust server with its console hidden. It waits for the server to exit and returns its exit code for failure retries. Node runs briefly to prepare the configuration and migrate older data. Logs remain available through `autostart logs`; stop the service with `autostart disable`. Existing registrations need `codexly autostart repair --now` after updating to track the Rust server directly.
 
 ### Ubuntu
 

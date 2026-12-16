@@ -3,6 +3,7 @@ mod acp;
 mod attachments;
 mod background;
 mod catalog;
+mod cli;
 mod compat;
 mod diagnostics;
 mod generation;
@@ -46,6 +47,7 @@ use tower_http::services::ServeDir;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Config {
+    cli: Option<cli::Cli>,
     host: std::net::Ipv4Addr,
     port: u16,
     application_directory: PathBuf,
@@ -358,19 +360,71 @@ fn router(state: App) -> Router {
 }
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // 配对口令只通过匿名管道接收，禁止写入命令行或诊断日志。
+    let mut args = std::env::args_os().skip(1);
+    let mut config: Config = if args.next().as_deref() == Some(std::ffi::OsStr::new("--autostart"))
+    {
+        // 计划任务跟踪服务本身的退出码。短时子进程只负责读取旧配置和迁移数据库。
+        let node = args.next().ok_or("Missing Node executable")?;
+        let output = std::process::Command::new(node)
+            .args(args)
+            .env("CODEXLY_AUTOSTART_PARENT", std::process::id().to_string())
+            .stderr(std::process::Stdio::inherit())
+            .output()?;
+        if !output.status.success() {
+            std::process::exit(output.status.code().unwrap_or(1));
+        }
+        serde_json::from_slice(&output.stdout)?
+    } else {
+        read_config()?
+    };
+    let mut cli = config.cli.take();
+    let result = serve(config, &mut cli).await;
+    if let Some(mut cli) = cli
+        && let Err(err) = cli.finish(result.is_ok())
+    {
+        eprintln!("[警告] 无法保存 Web 退出状态或日志：{err}");
+    }
+    result
+}
+
+fn read_config() -> Result<Config, Box<dyn std::error::Error>> {
     let mut line = String::new();
     io::stdin().read_line(&mut line)?;
     let config: Config = serde_json::from_str(&line)?;
+    drop(line);
+    #[cfg(unix)]
+    if config.cli.is_some() {
+        // 只清空启动器已取消链接的匿名文件，绝不改写重定向的普通输入文件。
+        use std::os::{fd::AsFd, unix::fs::MetadataExt};
+        let file = std::fs::File::from(io::stdin().as_fd().try_clone_to_owned()?);
+        let meta = file.metadata()?;
+        if meta.is_file() && meta.nlink() == 0 {
+            file.set_len(0)?;
+        }
+    }
+    Ok(config)
+}
+
+async fn serve(
+    config: Config,
+    cli: &mut Option<cli::Cli>,
+) -> Result<(), Box<dyn std::error::Error>> {
     if !config.host.is_loopback() && config.access.is_none() {
         return Err("LAN requires authentication".into());
     }
-    let listener = match TcpListener::bind((config.host, config.port)).await {
-        Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
-            println!("EADDRINUSE");
-            return Ok(());
+    let mut port = config.port;
+    // 直接绑定以避免探测与监听之间的竞态。嵌入调用沿用单端口应答协议。
+    let listener = loop {
+        match TcpListener::bind((config.host, port)).await {
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
+                if cli.is_none() {
+                    println!("EADDRINUSE");
+                    return Ok(());
+                }
+                port = port.checked_add(1).ok_or(e)?;
+            }
+            result => break result?,
         }
-        result => result?,
     };
     let catalog = LocalCatalog::at(&config.application_directory)?;
     let state = Arc::new(Server {
@@ -405,30 +459,60 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ipc = host::start_link(&state).await?;
     let app = router(state.clone());
     let stop = tokio_util::sync::CancellationToken::new();
+    let port = listener.local_addr()?.port();
+    let shutdown = if let Some(cli) = cli {
+        let signal = cli::signal()?;
+        cli.ready(&state.config, port, stop.clone()).await?;
+        Some(signal)
+    } else {
+        // 测试和开发工具持有父进程管道，关闭 stdin 仍代表显式退出。
+        let closed = stop.clone();
+        std::thread::spawn(move || {
+            let _ = io::stdin().lock().read_line(&mut String::new());
+            closed.cancel();
+        });
+        println!("{port}");
+        None
+    };
     let scheduler = tokio::spawn(plans::schedule(state.clone(), stop.clone()));
-    let (shutdown, closed) = tokio::sync::oneshot::channel();
-    std::thread::spawn(move || {
-        let _ = io::stdin().lock().read_line(&mut String::new());
-        let _ = shutdown.send(());
-    });
-    println!("{}", listener.local_addr()?.port());
-    let shutdown_stop = stop.clone();
-    let result = axum::serve(
+    let server = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(async move {
-        let _ = closed.await;
-        shutdown_stop.cancel();
+    .with_graceful_shutdown(stop.clone().cancelled_owned())
+    .into_future();
+    tokio::pin!(server);
+    let mut reason = None;
+    let result = tokio::select! {
+        result = &mut server => Some(result),
+        _ = stop.cancelled() => None,
+        received = async { if let Some(signal) = shutdown { signal.await } else { std::future::pending().await } } => {
+            reason = Some(received);
+            None
+        }
+    };
+    stop.cancel();
+    if let Some(cli) = cli {
+        cli.stopping(reason);
+    }
+    watcher.abort();
+    // 给请求和调度器两秒收尾，余下三秒留给 ACP 宿主，避免长连接阻断宿主清理。
+    let drained = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        let result = match result {
+            Some(r) => r,
+            None => server.await,
+        };
+        (result, scheduler.await)
     })
     .await;
-    stop.cancel();
-    watcher.abort();
-    let scheduled = scheduler.await;
-    state.host.close().await;
     ipc.abort();
     let _ = ipc.await;
-    result?;
-    scheduled??;
+    state.host.close().await;
+    if let Ok((result, scheduled)) = drained {
+        result?;
+        scheduled??;
+    } else {
+        eprintln!("[警告] Web 请求或调度任务未及时结束，已停止服务。");
+    }
     Ok(())
 }

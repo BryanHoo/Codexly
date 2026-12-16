@@ -16,7 +16,7 @@ use tokio::sync::watch;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Access {
-    pairing_code: String,
+    pub(super) pairing_code: String,
     session_ttl_ms: Option<u64>,
 }
 

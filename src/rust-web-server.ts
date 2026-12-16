@@ -5,24 +5,45 @@ import { fileURLToPath } from "node:url";
 import type { CodexlyAccessOptions } from "@codexly/server";
 
 const directory = new URL("../dist/", import.meta.url);
-const binary = fileURLToPath(
+export const binary = fileURLToPath(
   new URL(
     `codexly-web-server-${process.platform}-${process.arch}${process.platform === "win32" ? ".exe" : ""}`,
     directory,
   ),
 );
 
+export interface WebOptions {
+  access?: CodexlyAccessOptions;
+  allowedHosts?: readonly string[];
+  staticRoot: string;
+  standaloneCwd?: string;
+  workspaceRoots?: readonly string[];
+}
+
+export function serverConfig(
+  options: WebOptions,
+  applicationDirectory: string,
+  acpHost = fileURLToPath(new URL("acp-host.js", directory)),
+) {
+  return {
+    ...options,
+    applicationDirectory,
+    standaloneCwd: options.standaloneCwd ?? options.workspaceRoots?.[0] ?? homedir(),
+    node: process.execPath,
+    nodeVersion: process.version,
+    arch: process.arch,
+    platform: process.platform,
+    capabilities: createAcpCapabilities("codex"),
+    acpHost,
+    packageUpdate: fileURLToPath(new URL("package-update-command.js", directory)),
+  };
+}
+
 export function createRustWebServer(
-  options: {
-    access?: CodexlyAccessOptions;
-    allowedHosts?: readonly string[];
-    staticRoot: string;
-    standaloneCwd?: string;
-    workspaceRoots?: readonly string[];
-  },
+  options: WebOptions,
   applicationDirectory: string,
   environment: NodeJS.ProcessEnv = process.env,
-  acpHost = fileURLToPath(new URL("acp-host.js", directory)),
+  acpHost?: string,
 ): {
   close(): Promise<void>;
   stopped: AbortSignal;
@@ -83,18 +104,9 @@ export function createRustWebServer(
           });
           child.stdin.write(
             JSON.stringify({
-              ...options,
+              ...serverConfig(options, applicationDirectory, acpHost),
               host,
               port,
-              applicationDirectory,
-              standaloneCwd: options.standaloneCwd ?? options.workspaceRoots?.[0] ?? homedir(),
-              node: process.execPath,
-              nodeVersion: process.version,
-              arch: process.arch,
-              platform: process.platform,
-              capabilities: createAcpCapabilities("codex"),
-              acpHost,
-              packageUpdate: fileURLToPath(new URL("package-update-command.js", directory)),
             }) + "\n",
           );
         });

@@ -77,7 +77,7 @@ macOS 系统设置可能显示或允许禁用相关后台项目；被禁用后�
 
 CLI 使用 Windows 自带的 PowerShell、Task Scheduler、Windows Script Host（JScript）和 `icacls`。企业策略禁止创建用户任务时命令会明确失败，不自动提升权限。需要更多系统诊断时，在任务计划程序中查看 `Codexly Web <SID>` 的历史和最后运行结果；`status` 也显示任务状态和结果数字。
 
-登录后静默后台启动，不打开浏览器或可见的命令行窗口。计划任务通过图形脚本宿主以隐藏控制台方式启动 Node，等待其退出并回传退出码，保留异常重试能力。日志通过 `autostart logs` 查看，停止服务使用 `autostart disable`。已有登录项在更新后需要执行 `codexly autostart repair --now`，才能应用静默启动器。
+登录后静默后台启动，不打开浏览器或可见的命令行窗口。计划任务通过图形脚本宿主隐藏控制台并启动 Rust 服务，等待服务退出并回传退出码，保留异常重试能力。Node 只在准备配置和迁移数据时短暂运行。日志通过 `autostart logs` 查看，停止服务使用 `autostart disable`。已有登录项在更新后需要执行 `codexly autostart repair --now`，才能直接跟踪 Rust 服务。
 
 ### Ubuntu
 

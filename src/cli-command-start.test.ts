@@ -10,19 +10,11 @@ describe("runCli startup", () => {
   it("starts Web and runs diagnostics with a malformed legacy proxy file", async () => {
     const appDataDirectory = await mkdtemp(join(tmpdir(), "codexly-legacy-network-"));
     const harness = createHarness({ appDataDirectory });
-    const controller = new AbortController();
     try {
       await writeFile(join(appDataDirectory, "network-proxy.json"), "{invalid");
       await expect(runCli(["doctor"], harness.options)).resolves.toBe(0);
-      const run = runCli(["start", "--no-open"], { ...harness.options, signal: controller.signal });
-      try {
-        await vi.waitFor(() => {
-          expect(harness.serverListen).toHaveBeenCalledOnce();
-        });
-      } finally {
-        controller.abort();
-        await expect(run).resolves.toBe(0);
-      }
+      await expect(runCli(["start", "--no-open"], harness.options)).resolves.toBe(0);
+      expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
     } finally {
       await rm(appDataDirectory, { recursive: true, force: true });
     }
@@ -30,27 +22,18 @@ describe("runCli startup", () => {
 
   it("serves Web with the ACP runtime", async () => {
     const harness = createHarness();
-    const controller = new AbortController();
-    const run = runCli(["start", "--no-open"], { ...harness.options, signal: controller.signal });
-    try {
-      await vi.waitFor(() => {
-        expect(harness.serverListen).toHaveBeenCalledOnce();
-      });
-      vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
-      const appInfo = await createAppUpdateService({
-        appVersion: harness.dependencies.appVersion,
-      }).read();
-      expect(appInfo).toMatchObject({ appVersion: "1.2.3", status: "check-failed" });
-      expect(appInfo).not.toHaveProperty("codexVersion");
-      expect(appInfo).not.toHaveProperty("claudeVersion");
-      expect(vi.mocked(harness.dependencies.createServer).mock.calls[0]?.[0]).not.toHaveProperty(
-        "provider",
-      );
-    } finally {
-      controller.abort();
-      await run;
-    }
-    await expect(run).resolves.toBe(0);
+    await expect(runCli(["start", "--no-open"], harness.options)).resolves.toBe(0);
+    expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+    const appInfo = await createAppUpdateService({
+      appVersion: harness.dependencies.appVersion,
+    }).read();
+    expect(appInfo).toMatchObject({ appVersion: "1.2.3", status: "check-failed" });
+    expect(appInfo).not.toHaveProperty("codexVersion");
+    expect(appInfo).not.toHaveProperty("claudeVersion");
+    expect(vi.mocked(harness.dependencies.launchServer).mock.calls[0]?.[0]).not.toHaveProperty(
+      "provider",
+    );
   });
   it("prints the Codexly version", async () => {
     const harness = createHarness();
@@ -106,24 +89,18 @@ describe("runCli startup", () => {
     expect(harness.stderr.join("")).toContain("integrity unavailable");
   });
 
-  it("starts HTTP with the shared ACP runtime without launching either agent and closes on abort", async () => {
+  it("hands off to Rust after releasing the migration worker", async () => {
     const harness = createHarness();
     const readSettings = vi.spyOn(harness.stateRepository, "readGlobalSettings");
-    const controller = new AbortController();
-    const run = runCli(["start"], {
-      ...harness.options,
-      signal: controller.signal,
-    });
+    await expect(runCli(["start"], harness.options)).resolves.toBe(0);
 
-    await vi.waitFor(() => {
-      expect(harness.dependencies.createServer).toHaveBeenCalledOnce();
-    });
+    expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
     expect(readSettings).not.toHaveBeenCalled();
     expect(harness.dependencies.createProjectRepository).toHaveBeenCalledWith({
       projection: harness.stateRepository,
     });
     expect(harness.projectRepository.synchronize).toHaveBeenCalledOnce();
-    const [serverOptions] = vi.mocked(harness.dependencies.createServer).mock.calls[0] ?? [];
+    const [serverOptions] = vi.mocked(harness.dependencies.launchServer).mock.calls[0] ?? [];
     expect(serverOptions).toMatchObject({
       applicationDirectory: join(homedir(), ".codexly"),
       staticRoot: "/package/dist/web",
@@ -132,42 +109,33 @@ describe("runCli startup", () => {
     expect(harness.dependencies.createStateRepository).toHaveBeenCalledWith(
       join(homedir(), ".codexly", "state.sqlite3"),
     );
-    expect(harness.serverListen).toHaveBeenCalledWith({ host: "127.0.0.1", port: 3210 });
-    expect(harness.dependencies.openBrowser).toHaveBeenCalledWith("http://127.0.0.1:3210");
-    expect(harness.stdout.join("")).toContain("[成功] Codexly 已启动");
-    expect(harness.stdout.join("")).toContain("访问地址: http://127.0.0.1:3210");
+    expect(harness.dependencies.launchServer).toHaveBeenCalledWith(
+      expect.objectContaining({ host: "127.0.0.1", port: 3210 }),
+    );
+    expect(harness.dependencies.launchServer).toHaveBeenCalledWith(
+      expect.objectContaining({ openBrowser: true }),
+    );
 
-    controller.abort();
-
-    await expect(run).resolves.toBe(0);
-    expect(harness.serverClose).toHaveBeenCalledOnce();
     expect(harness.lifecycle).toEqual([
       "projects.create",
       "projects.synchronize",
       "database.close",
-      "server.create",
-      "server.listen",
-      "browser.open",
-      "server.close",
+      "server.launch",
     ]);
   });
 
   it("passes configured workspace roots to the server", async () => {
     const harness = createHarness();
-    const controller = new AbortController();
-    const run = runCli(
-      ["start", "--workspace", "/workspace/apps", "--workspace", "/workspace/libs"],
-      { ...harness.options, signal: controller.signal },
-    );
+    await expect(
+      runCli(
+        ["start", "--workspace", "/workspace/apps", "--workspace", "/workspace/libs"],
+        harness.options,
+      ),
+    ).resolves.toBe(0);
 
-    await vi.waitFor(() => {
-      expect(harness.dependencies.createServer).toHaveBeenCalledOnce();
-    });
-    const [serverOptions] = vi.mocked(harness.dependencies.createServer).mock.calls[0] ?? [];
+    expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
+    const [serverOptions] = vi.mocked(harness.dependencies.launchServer).mock.calls[0] ?? [];
     expect(serverOptions?.workspaceRoots).toEqual(["/workspace/apps", "/workspace/libs"]);
-
-    controller.abort();
-    await expect(run).resolves.toBe(0);
   });
 
   it("stops startup and cleans resources when project synchronization fails", async () => {
@@ -176,7 +144,7 @@ describe("runCli startup", () => {
 
     await expect(runCli(["start"], harness.options)).resolves.toBe(1);
 
-    expect(harness.dependencies.createServer).not.toHaveBeenCalled();
+    expect(harness.dependencies.launchServer).not.toHaveBeenCalled();
     expect(harness.databaseClose).toHaveBeenCalledOnce();
     expect(harness.lifecycle).toEqual(["projects.create", "database.close"]);
     expect(harness.stderr.join("")).toContain("project sync failed");
@@ -188,12 +156,9 @@ describe("runCli startup", () => {
       completed: false,
       recoverUnassigned: true,
     });
-    const controller = new AbortController();
-    const run = runCli(["start"], { ...harness.options, signal: controller.signal });
+    await expect(runCli(["start"], harness.options)).resolves.toBe(0);
 
-    await vi.waitFor(() => {
-      expect(harness.dependencies.createServer).toHaveBeenCalledOnce();
-    });
+    expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
     expect(harness.projectRepository.migrateLegacyProjects).toHaveBeenCalledWith({
       recoverUnassigned: true,
     });
@@ -204,22 +169,17 @@ describe("runCli startup", () => {
       "projects.migration.complete",
       "database.close",
     ]);
-
-    controller.abort();
-    await expect(run).resolves.toBe(0);
   });
 
   it("defaults to start when no command is provided", async () => {
     const harness = createHarness();
-    const controller = new AbortController();
-    const run = runCli([], { ...harness.options, signal: controller.signal });
+    await expect(runCli([], harness.options)).resolves.toBe(0);
 
-    await vi.waitFor(() => {
-      expect(harness.serverListen).toHaveBeenCalledWith({ host: "127.0.0.1", port: 3210 });
-    });
-    expect(harness.dependencies.openBrowser).toHaveBeenCalledWith("http://127.0.0.1:3210");
-
-    controller.abort();
-    await expect(run).resolves.toBe(0);
+    expect(harness.dependencies.launchServer).toHaveBeenCalledWith(
+      expect.objectContaining({ host: "127.0.0.1", port: 3210 }),
+    );
+    expect(harness.dependencies.launchServer).toHaveBeenCalledWith(
+      expect.objectContaining({ openBrowser: true }),
+    );
   });
 });

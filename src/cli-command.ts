@@ -1,6 +1,5 @@
 import { runDoctor, type CliDoctorDependencies } from "./cli-doctor.js";
 import type { ManagedStartContext } from "./autostart/runtime.js";
-import { createLog } from "./autostart/log.js";
 import {
   appStorageDirectory,
   defaultCodexHome,
@@ -9,12 +8,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  openSystemBrowser,
-  type LocalCatalogStore,
-  type ProjectProjectionStore,
-  type ProjectRepository,
-} from "@codexly/core";
+import type { LocalCatalogStore, ProjectProjectionStore, ProjectRepository } from "@codexly/core";
 import type { AppUpdateProgress } from "@codexly/protocol";
 import { inspectOfficialAcpAgents } from "@codexly/provider-acp";
 import {
@@ -24,9 +18,7 @@ import {
 } from "@codexly/server";
 import packageManifest from "../package.json" with { type: "json" };
 import { parseStartOptions, CLI_COMMAND_HELP, CLI_HELP } from "./cli-command-options.js";
-import { createProcessShutdownSignal, waitForAbort } from "./cli-shutdown.js";
-import { createRustWebServer } from "./rust-web-server.js";
-import { listenOnAvailablePort } from "./cli-server-listen.js";
+import { launchServer } from "./cli-launch.js";
 import type { CliManagedStateRepository } from "./cli-state-repository.js";
 import {
   confirmTerminalAppUpdate,
@@ -43,13 +35,6 @@ import {
   parseSessionTtl,
   validateLanPassword,
 } from "./lan-access.js";
-interface CliManagedServer {
-  stopped?: AbortSignal;
-  close: () => Promise<void>;
-  listen: (options: { host: string; port: number }) => Promise<string>;
-  logLifecycle?: (entry: { event: string; signal?: string; phase?: string }) => void;
-}
-
 interface CliManagedProjectRepository extends ProjectRepository {
   migrateLegacyProjects(options: { recoverUnassigned: boolean }): Promise<void>;
   synchronize(): ReturnType<ProjectRepository["list"]>;
@@ -61,17 +46,9 @@ export interface CliDependencies extends CliDoctorDependencies {
   createProjectRepository: (input: {
     projection: ProjectProjectionStore;
   }) => CliManagedProjectRepository;
-  createServer: (
-    input: Parameters<typeof createRustWebServer>[0] & {
-      applicationDirectory: string;
-      environment: NodeJS.ProcessEnv;
-      logDestination: { write: (message: string) => void };
-      standaloneCwd: string;
-    },
-  ) => CliManagedServer | Promise<CliManagedServer>;
+  launchServer: typeof launchServer;
   generateLanPairingCode: () => string;
   listLanAccessUrls: (port: number) => readonly string[];
-  openBrowser: (url: string) => Promise<void>;
   installAppUpdate: (
     version: string,
     onProgress?: (progress: AppUpdateProgress) => void,
@@ -83,7 +60,6 @@ export interface CliDependencies extends CliDoctorDependencies {
 export interface RunCliOptions {
   color?: boolean;
   dependencies?: CliDependencies;
-  signal?: AbortSignal;
   stderr?: (message: string) => void;
   stdout?: (message: string) => void;
 }
@@ -91,14 +67,7 @@ export interface RunCliOptions {
 const startupAppUpdate = createStartupAppUpdateOperations(packageManifest.version);
 
 const defaultDependencies: CliDependencies = {
-  createServer: ({ applicationDirectory, environment, logDestination, ...config }) => ({
-    ...createRustWebServer(config, applicationDirectory, environment),
-    logLifecycle: (entry) => {
-      logDestination.write(
-        JSON.stringify({ ...entry, component: "application", pid: process.pid }) + "\n",
-      );
-    },
-  }),
+  launchServer,
   appVersion: packageManifest.version,
   checkAppUpdate: startupAppUpdate.check,
   inspectAcpAgents: inspectOfficialAcpAgents,
@@ -115,18 +84,17 @@ const defaultDependencies: CliDependencies = {
   generateLanPairingCode,
   listLanAccessUrls,
   nodeVersion: process.versions.node,
-  openBrowser: openSystemBrowser,
   installAppUpdate: startupAppUpdate.install,
   restartAfterUpdate: restartCliAfterUpdate,
   webRoot: fileURLToPath(new URL("../dist/web", import.meta.url)),
 };
 
-export async function runStart(
+async function runStart(
   args: readonly string[],
   dependencies: CliDependencies,
-  signal: AbortSignal | undefined,
   output: TerminalOutput,
-  managed?: Pick<ManagedStartContext, "options" | "environment" | "background" | "onReady">,
+  color: boolean,
+  managed?: ManagedStartContext,
 ): Promise<number> {
   const applicationDirectory = dependencies.appDataDirectory ?? appStorageDirectory();
   const environment = managed?.environment ?? process.env;
@@ -152,7 +120,7 @@ export async function runStart(
           ...(sessionTtlMs === undefined ? {} : { sessionTtlMs }),
         };
 
-  if (!managed?.background && process.env[STARTUP_UPDATE_APPLIED_ENV] !== "1") {
+  if (!managed && process.env[STARTUP_UPDATE_APPLIED_ENV] !== "1") {
     const update = await dependencies.checkAppUpdate();
     if (update.status === "check-failed") {
       output.warning("无法检查 Codexly 更新，将继续启动当前版本。");
@@ -173,23 +141,10 @@ export async function runStart(
     }
   }
 
-  const ownedShutdown = signal ? null : createProcessShutdownSignal();
-  const shutdownSignal = signal ?? ownedShutdown?.signal;
-  if (!shutdownSignal) {
-    throw new Error("Shutdown signal is unavailable");
-  }
-
-  let server: CliManagedServer | undefined;
-  let stateRepository: CliManagedStateRepository | undefined;
-  let journal: Awaited<ReturnType<typeof createLog>> | undefined;
-  const writeLog = managed?.background ? output.plain : (line: string) => journal?.write(line);
-
+  const stateRepository = await dependencies.createStateRepository(
+    join(applicationDirectory, "state.sqlite3"),
+  );
   try {
-    // 启动位置不参与内部运行：多个 Web 实例共用应用数据目录，由端口和业务事务处理并发。
-    const runtimeCwd = homedir();
-    stateRepository = await dependencies.createStateRepository(
-      join(applicationDirectory, "state.sqlite3"),
-    );
     const projectRepository = dependencies.createProjectRepository({
       projection: stateRepository,
     });
@@ -203,109 +158,29 @@ export async function runStart(
     if (!projectSourceMigration.completed) {
       await stateRepository.completeProjectSourceMigration();
     }
-    // 只有启动时的兼容迁移使用旧仓储，释放 SQLite Worker 后由 Rust 独占 Web 服务生命周期。
-    await stateRepository.close();
-    stateRepository = undefined;
-    server = await dependencies.createServer({
-      applicationDirectory,
-      environment,
-      logDestination: { write: writeLog },
-      ...(access === undefined ? {} : { access }),
-      ...(allowedHosts === undefined ? {} : { allowedHosts }),
-      ...(options.workspaceRoots === undefined ? {} : { workspaceRoots: options.workspaceRoots }),
-      standaloneCwd: options.workspaceRoots?.[0] ?? runtimeCwd,
-      staticRoot: dependencies.webRoot,
-    });
-    const host = options.lan === true ? "0.0.0.0" : "127.0.0.1";
-    const activePort = await listenOnAvailablePort(server, host, port);
-    if (!managed?.background && server.logLifecycle) {
-      try {
-        // 以实际监听端口命名，允许同机多个 Web 实例各自轮转。
-        journal = await createLog(
-          join(applicationDirectory, "logs", `web-${String(activePort)}.log`),
-        );
-      } catch {
-        output.warning("无法写入 Web 诊断日志，运行期间仍可导出诊断。");
-      }
-    }
-    server.logLifecycle?.({ event: "web_app_started" });
-    if (activePort !== port) {
-      output.warning(`端口 ${String(port)} 已被占用，已自动切换到端口 ${String(activePort)}。`);
-    }
-    await managed?.onReady({ host, port: activePort });
-    output.success("Codexly 已启动");
-
-    if (access !== undefined) {
-      const urls = dependencies.listLanAccessUrls(activePort);
-      output.warning("局域网模式使用未加密的 HTTP，请仅在可信网络中使用。");
-      if (urls.length === 0) {
-        output.warning("未找到可用的局域网 IPv4 地址，服务仍在运行。");
-      } else {
-        output.info(`局域网访问地址:\n${urls.map((url) => `  ${url}`).join("\n")}`);
-      }
-      if (options.lanPassword === undefined) {
-        output.info(`配对码: ${access.pairingCode}`);
-      } else {
-        output.info("已使用自定义访问密码（不会在终端回显）。");
-      }
-      output.info(
-        options.sessionTtl === undefined
-          ? "会话有效期: 永不过期（仅当前进程）"
-          : `会话有效期: ${options.sessionTtl}（固定期限，不自动续期）`,
-      );
-      output.info(
-        options.lanPassword === undefined
-          ? "重启 Codexly 后，当前配对码和所有局域网会话将失效。"
-          : "重启 Codexly 后，所有局域网会话将失效；固定访问密码保持有效。",
-      );
-    } else {
-      output.info(`访问地址: http://127.0.0.1:${String(activePort)}`);
-    }
-
-    if (!managed?.background && options.lan !== true && options.noOpen !== true) {
-      try {
-        await dependencies.openBrowser(`http://127.0.0.1:${String(activePort)}`);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        output.warning(`无法自动打开浏览器，请手动访问上述地址。原因: ${message}`);
-      }
-    }
-
-    // ACP 进程故障由所属会话交付；Web 服务保持可用，让用户修复认证或重新连接。
-    await waitForAbort(
-      server.stopped ? AbortSignal.any([shutdownSignal, server.stopped]) : shutdownSignal,
-    );
-    server.stopped?.throwIfAborted();
-    const reason: unknown = shutdownSignal.reason;
-    server.logLifecycle?.({
-      event: "web_app_stopping",
-      ...(reason === "SIGINT" || reason === "SIGTERM" ? { signal: reason } : {}),
-    });
-    return 0;
   } finally {
-    // 每层 finally 都保证后续资源被回收，避免单个关闭错误遗留长驻进程。
-    const closePhase = async (phase: string, resource?: { close(): Promise<void> }) => {
-      try {
-        await resource?.close();
-      } catch (error) {
-        server?.logLifecycle?.({ event: "web_app_cleanup_failed", phase });
-        throw error;
-      }
-    };
-    try {
-      try {
-        await closePhase("server", server);
-      } finally {
-        await closePhase("storage", stateRepository);
-      }
-      if (shutdownSignal.aborted) server?.logLifecycle?.({ event: "web_app_stopped" });
-    } finally {
-      ownedShutdown?.cleanup();
-      await journal?.flush().catch(() => {
-        output.warning("Web 诊断日志写入失败。");
-      });
-    }
+    // execve 不会执行 JS 清理逻辑，迁移事务和 Worker 必须在交接前全部结束。
+    await stateRepository.close();
   }
+  if (managed?.signal.aborted) return 0;
+  await dependencies.launchServer({
+    applicationDirectory,
+    environment,
+    host: options.lan ? "0.0.0.0" : "127.0.0.1",
+    port,
+    color,
+    openBrowser: !managed && !options.lan && !options.noOpen,
+    showCode: !!access && !options.lanPassword && !managed,
+    lanUrls: access ? dependencies.listLanAccessUrls(port) : [],
+    ...(options.sessionTtl === undefined ? {} : { sessionTtl: options.sessionTtl }),
+    ...(managed && { managed: managed.runtime }),
+    ...(access && { access }),
+    ...(allowedHosts && { allowedHosts }),
+    ...(options.workspaceRoots && { workspaceRoots: options.workspaceRoots }),
+    standaloneCwd: options.workspaceRoots?.[0] ?? homedir(),
+    staticRoot: dependencies.webRoot,
+  });
+  return 0;
 }
 
 export async function runCli(
@@ -316,7 +191,7 @@ export async function runCli(
   const stdout = options.stdout ?? ((message: string) => process.stdout.write(message));
   const stderr = options.stderr ?? ((message: string) => process.stderr.write(message));
   const colorEnabled =
-    options.color ?? (process.stdout.isTTY && process.env["NO_COLOR"] === undefined);
+    options.color ?? (process.stdout.isTTY ? process.env["NO_COLOR"] === undefined : false);
   const output = createTerminalOutput(stdout, stderr, colorEnabled);
   const [requestedCommand, ...rawArgs] = argv;
   // 空参数使用主启动流程，使直接执行 `codexly` 与显式 `codexly start` 完全一致。
@@ -328,7 +203,7 @@ export async function runCli(
     if (command === "autostart") {
       const { runAutostartCommand } = await import("./autostart/command.js");
       return await runAutostartCommand(args, output, (context) =>
-        runStart([], dependencies, context.signal, context.output, context),
+        runStart([], dependencies, context.output, false, context),
       );
     }
     // 全局标志只接受独立调用；子命令帮助必须位于命令之后。
@@ -354,7 +229,7 @@ export async function runCli(
       return await runDoctor(args, dependencies, output);
     }
     if (command === "start") {
-      return await runStart(args, dependencies, options.signal, output);
+      return await runStart(args, dependencies, output, colorEnabled);
     }
     throw new Error(`未知命令: ${command}`);
   } catch (error) {

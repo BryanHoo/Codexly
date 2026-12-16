@@ -62,6 +62,8 @@ describe("native registration files", () => {
       .subarray(2)
       .toString("utf16le");
     expect(launcher).toContain("中文 folder");
+    expect(launcher).toContain("codexly-web-server-");
+    expect(launcher).toContain("--autostart");
     expect(launcher).toContain('shell.Run("%CODEXLY_AUTOSTART_COMMAND%", 0, true)');
     expect(launcher).not.toContain("cmd.exe");
     expect(execute.mock.calls).toHaveLength(2);
