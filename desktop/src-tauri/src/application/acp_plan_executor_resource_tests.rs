@@ -178,6 +178,7 @@ async fn attached() -> (tempfile::TempDir, LocalCatalog, Value, Value) {
     .unwrap();
     let attachment = serde_json::to_value(uploaded).unwrap()["attachment"].clone();
     let resource = super::super::acp_plan_resources::stage(
+        codexly_service::acp_plan_service::Source::Desktop,
         root.path(),
         &store,
         "plan",

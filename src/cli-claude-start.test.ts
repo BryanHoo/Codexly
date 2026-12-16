@@ -1,20 +1,15 @@
-import { mkdtemp } from "node:fs/promises";
+import { createRustWebServer } from "./rust-web-server.js";
+import { fileURLToPath } from "node:url";
+import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { ApplicationPreferencesService } from "@codexly/core";
 import type { TaskSearchPage, SearchOccurrencesPage } from "@codexly/protocol";
-import {
-  createCodexlyServer,
-  LocalProjectRepository,
-  SqliteStateRepository,
-} from "@codexly/server";
-import { createPersistentAgentPeer } from "../packages/provider-acp/test/persistent-agent.test-support.js";
-import { createCliAcpRuntime } from "./cli-acp-runtime.js";
-import { runCli } from "./cli-command.js";
-import { createHarness, temporaryDirectories } from "./cli-command.test-support.js";
+import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
+import { temporaryDirectories } from "./cli-command.test-support.js";
 
-it("真实 CLI / HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、搜索和重启恢复", async () => {
+it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、搜索和重启恢复", async () => {
   const root = await mkdtemp(join(tmpdir(), "codexly-acp-start-"));
   temporaryDirectories.push(root);
   let store = await SqliteStateRepository.open(join(root, "state.sqlite3"));
@@ -27,31 +22,14 @@ it("真实 CLI / HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude �
     defaultAgent: "claude",
     defaultModel: "model-a",
   });
-  const peer = createPersistentAgentPeer();
-  let codexOnline = false;
-  let claudeRestore: PromiseWithResolvers<undefined> | undefined;
-  const launch = vi.fn<typeof peer.launch>(async (...args) => {
-    if (args[0] === "codex" && !codexOnline) throw new Error("Codex unavailable");
-    if (args[0] === "claude" && claudeRestore) await claudeRestore.promise;
-    return peer.launch(...args);
-  });
+  const offline = join(root, "codex-offline");
+  const restore = join(root, "claude-restore");
+  const launches = join(root, "launches");
+  const loaded = join(root, "loaded");
+  const readLines = async (path: string) =>
+    (await readFile(path, "utf8").catch(() => "")).split("\n").filter(Boolean);
+  await writeFile(offline, "");
   let address: string | undefined;
-  const harness = createHarness({
-    appDataDirectory: root,
-    createStateRepository: () => Promise.resolve(store),
-    createProjectRepository: () => new LocalProjectRepository(store, store),
-    createAcpRuntime: (input) => createCliAcpRuntime({ ...input, launch }),
-    createServer: async (input) => {
-      const app = await createCodexlyServer({ ...input, loggerEnabled: false });
-      return {
-        close: () => app.close(),
-        listen: async () => {
-          address = await app.listen({ host: "127.0.0.1", port: 0 });
-          return address;
-        },
-      };
-    },
-  });
   const request = async (path: string, payload?: unknown) => {
     const response = await fetch(
       `${address ?? ""}${path}`,
@@ -67,27 +45,28 @@ it("真实 CLI / HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude �
     expect(response.ok, JSON.stringify({ path, body })).toBe(true);
     return body;
   };
-  const start = () => {
-    const controller = new AbortController();
-    const run = runCli(["start", "--no-open"], {
-      ...harness.options,
-      signal: controller.signal,
-    });
+  const start = async () => {
+    const app = createRustWebServer(
+      { staticRoot: join(root, "web"), workspaceRoots: [root] },
+      root,
+      { ...process.env, CODEXLY_FIXTURE_CONTROL: root },
+      fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
+    );
+    address = await app.listen({ host: "127.0.0.1", port: 0 });
     return {
-      run,
       stop: async () => {
-        controller.abort();
-        await expect(run).resolves.toBe(0);
+        await app.close();
+        await store.close();
       },
     };
   };
-  let running = start(),
+  let running = await start(),
     historyPath = "";
   try {
     await vi.waitFor(() => {
       expect(address).toBeDefined();
     });
-    expect(launch).not.toHaveBeenCalled();
+    expect(await readLines(launches)).toEqual([]);
     const created = (await request(`/v1/projects/${project.id}/tasks`, { engine: "claude" })) as {
       task: { id: string };
     };
@@ -125,10 +104,10 @@ it("真实 CLI / HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude �
       ((await request(`${historyPath}/search-occurrences?query=hello`)) as SearchOccurrencesPage)
         .data[0]?.turnId,
     ).toBeTypeOf("string");
-    expect(launch.mock.calls.every(([engine]) => engine === "claude")).toBe(true);
+    expect((await readLines(launches)).every((engine) => engine === "claude")).toBe(true);
     expect((await fetch(`${address ?? ""}/v1/acp/agents/codex`)).ok).toBe(false);
     expect(await request(historyPath)).toMatchObject({ snapshot: { engine: "claude" } });
-    codexOnline = true;
+    await rm(offline);
     expect(await request("/v1/acp/agents/codex/defaults")).toMatchObject({
       configOptions: [expect.objectContaining({ id: "model" })],
     });
@@ -143,12 +122,12 @@ it("真实 CLI / HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude �
     await running.stop();
     store = await SqliteStateRepository.open(join(root, "state.sqlite3"));
     address = undefined;
-    codexOnline = false;
-    launch.mockClear();
-    peer.loaded.length = 0;
+    await writeFile(offline, "");
+    await writeFile(launches, "");
+    await writeFile(loaded, "");
     // 首屏与本地搜索必须在原生会话恢复前完成，启动后台恢复本身符合当前 ACP 契约。
-    claudeRestore = Promise.withResolvers<undefined>();
-    running = start();
+    await writeFile(restore, "");
+    running = await start();
     await vi.waitFor(() => {
       expect(address).toBeDefined();
     });
@@ -160,29 +139,29 @@ it("真实 CLI / HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude �
         turns: [expect.objectContaining({ status: "completed" })],
       },
     });
-    await vi.waitFor(() => {
-      expect(launch.mock.calls.map(([engine]) => engine)).toEqual(["claude"]);
+    await vi.waitFor(async () => {
+      expect(await readLines(launches)).toEqual(["claude"]);
     });
     expect(
       await request("/v1/search/tasks?query=hello&kind=history&archived=false&engines=claude"),
     ).toMatchObject({ data: [{ task: { engine: "claude" } }] });
-    expect(launch.mock.calls.map(([engine]) => engine)).toEqual(["claude"]);
+    expect(await readLines(launches)).toEqual(["claude"]);
     expect(
       await request(
         "/v1/search/tasks?query=hello&kind=history&archived=false&engines=codex,claude",
       ),
     ).toMatchObject({ data: [{ task: { engine: "claude" } }], unavailableEngines: ["codex"] });
-    expect(peer.loaded).toEqual([]);
-    claudeRestore.resolve(undefined);
+    expect(await readLines(loaded)).toEqual([]);
+    await rm(restore);
     const binding = await store.catalog("task.read", { id: created.task.id });
     await vi.waitFor(
-      () => {
-        expect(peer.loaded).toEqual([binding?.sessionId]);
+      async () => {
+        expect(await readLines(loaded)).toEqual([binding?.sessionId]);
       },
       { timeout: 10_000 },
     );
   } finally {
-    claudeRestore?.resolve(undefined);
+    await rm(restore, { force: true });
     await running.stop();
   }
 });

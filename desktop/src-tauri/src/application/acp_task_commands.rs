@@ -58,7 +58,8 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
     {
         return Err(AppError::Acp("Invalid ACP task request".into()));
     }
-    super::acp_task_management::validate(method, params)?;
+    super::acp_task_management::validate(method, params)
+        .map_err(|_| AppError::Acp("Invalid ACP task management input".into()))?;
     if method == "session.rewind"
         && (!params["expectedTurnId"]
             .as_str()
@@ -322,6 +323,14 @@ async fn request_with_input(
                 prepared_input.unwrap_or_else(|| params["input"].clone()),
             )
             .await?;
+            // 编辑时保留原条目的队列引用，由宿主在任务锁内校验，不能接受前端自报的保留列表。
+            let (retained, references): (Vec<_>, Vec<_>) = references.into_iter().partition(|id| {
+                method == "queue.update"
+                    && (id.starts_with("queue-") || uuid::Uuid::parse_str(id).is_ok())
+            });
+            if method == "queue.update" {
+                params["retainedAttachmentIds"] = json!(retained);
+            }
             for id in references {
                 let exported = state
                     .acp
@@ -357,19 +366,11 @@ async fn request_with_input(
             .request(&app, &method, Some(scope), params)
             .await;
         let mut result = match response {
+            Err(AppError::Acp(message)) if message == "SUBMISSION_OUTCOME_UNKNOWN" => {
+                return Err(AppError::AcpSubmissionUnknown);
+            }
             Err(AppError::Acp(message))
-                if matches!(
-                    message.as_str(),
-                    "ACP_HOST_PROMPT_NOT_SUBMITTED"
-                        | "CODEX_HOME_MISSING"
-                        | "CODEX_HOME_INACCESSIBLE"
-                        | "CODEX_CONFIG_INVALID"
-                        | "ACP_COMMAND_NOT_FOUND"
-                        | "ACP_COMMAND_DENIED"
-                        | "ACP_AGENT_START_FAILED"
-                        | "ACP_MODEL_UNAVAILABLE"
-                        | "ACP_PROJECT_CAPACITY"
-                ) =>
+                if codexly_service::local_catalog::confirmed_not_submitted(&message) =>
             {
                 if let Some((identity, _)) = &submission {
                     catalog

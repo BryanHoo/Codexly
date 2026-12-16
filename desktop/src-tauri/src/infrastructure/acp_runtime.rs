@@ -1,15 +1,4 @@
-/// 与共享 AgentEngineSchema 保持一致；不允许路径片段、Unicode 混淆或空自定义标识。
-pub(crate) fn valid_agent_engine(value: &str) -> bool {
-    matches!(value, "codex" | "claude")
-        || value.strip_prefix("acp-").is_some_and(|id| {
-            !id.is_empty()
-                && id.len() <= 96
-                && id.as_bytes()[0].is_ascii_alphanumeric()
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        })
-}
+pub(crate) use codexly_service::valid_agent_engine;
 use std::path::{Component, Path, PathBuf};
 use tokio::io::AsyncReadExt;
 

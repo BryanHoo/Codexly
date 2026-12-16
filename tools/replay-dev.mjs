@@ -39,56 +39,25 @@ try {
 }
 
 async function serveWeb() {
-  const [
-    { AcpApplicationRuntime },
-    { createCodexlyServer, LocalProjectRepository, SqliteStateRepository },
-  ] = await Promise.all([
-    import("../dist/providers/acp/index.js"),
-    import("../dist/server/index.js"),
-  ]);
+  const { createRustWebServer } = await import("../dist/rust-web-server.js");
+  const { SqliteStateRepository } = await import("../dist/server/index.js");
+  Object.assign(process.env, replayEnvironment);
   const workspace = join(directory, "workspace");
   await mkdir(workspace);
-  const state = await SqliteStateRepository.open(join(directory, "state.sqlite"));
-  const provider = new AcpApplicationRuntime(
-    join(directory, "acp"),
-    state,
-    () => state.readGlobalSettings(),
-    undefined,
-    undefined,
-    { ...process.env, ...replayEnvironment },
+  const state = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const server = createRustWebServer(
+    {
+      workspaceRoots: [workspace],
+      staticRoot: fileURLToPath(new URL("../dist/web", import.meta.url)),
+    },
+    directory,
   );
-  let server;
   try {
-    // 数据、任务与附件均交给现有 SQLite 和 ACP 实现，浏览器连接真实 HTTP 与事件流。
     await state.catalog("project.put", {
       id: "replay",
       name: "Replay",
       path: workspace,
       createdAt: "2026-01-01T00:00:00.000Z",
-    });
-    await provider.acpAgents.startupConfig.refresh("acp-replay-dev");
-    server = await createCodexlyServer({
-      acpAgents: provider.acpAgents,
-      projectRepository: new LocalProjectRepository(state, state),
-      localCatalogStore: state,
-      provider,
-      providerConnectionRepository: state,
-      projectTodoRepository: state,
-      asyncQuestionRepository: state,
-      submissionRepository: state,
-      queueRepository: state,
-      settingsRepository: state,
-      loggerEnabled: false,
-      readAppInfo: async () => ({
-        appVersion: "0.0.0-replay",
-        latestVersion: null,
-        releaseNotes: null,
-        status: "current",
-        updateAvailable: false,
-      }),
-      standaloneCwd: workspace,
-      workspaceRoots: [workspace],
-      staticRoot: fileURLToPath(new URL("../dist/web", import.meta.url)),
     });
     const url = await server.listen({ host: "127.0.0.1", port });
     console.info(`Replay Web: ${url}/p/replay`);
@@ -96,16 +65,11 @@ async function serveWeb() {
       process.once("SIGINT", resolve);
       process.once("SIGTERM", resolve);
       if (process.send) process.once("message", resolve);
+      server.stopped.addEventListener("abort", resolve, { once: true });
     });
+    server.stopped.throwIfAborted();
   } finally {
-    try {
-      await server?.close();
-    } finally {
-      try {
-        await provider.close();
-      } finally {
-        await state.close();
-      }
-    }
+    await server.close();
+    await state.close();
   }
 }

@@ -28,14 +28,14 @@ Web CLI 通过 `AcpApplicationRuntime` 装配运行时，桌面端通过 Bun 编
 - **`AcpHistory` & `AcpHistoryCache`**：逐回合写入 JSONL 并通过原子指针发布，分页读取上限 20 回合 / 4 MiB；支持旧版本代际清理（仅保留当前与上一代）、SQLite 存储租约保护与 256 MiB 同机 LRU 淘汰（仅淘汰确认支持 `loadSession` 的闲置正文缓存，用户上传附件独立保留）。
 - **`AcpQueue`**：复用 `@codexly/core` 持久队列，支持入队、编辑、重排、删除与跨重启恢复；明确未提交时释放占用，结果未知时保留持久标记不盲目重发。
 - **`AcpConnection` & `AcpProcess` & `AcpEventProjection` & `AcpPermissions` & `steering`**：管理 stdio 进程树生命周期与消息流背压；投影消息、思考、计划、工具调用、文件差异、通知与压缩状态；保留原始 `optionId`；`steering.ts` 仅在适配器显式协商 `_session/steering` 扩展时启用。
-- **`AcpHost`（`host.ts`、`host-dispatch.ts`、`main.ts`）**：桌面独立 stdio JSON-lines 宿主（`ACP_HOST_VERSION = "codexly-acp-host/1"`），严格白名单分发 `agents.*`、`agent.*`、`settings.*`、`providers.*`、`application.*`、`catalog.import`、`attachment.export`、`search.occurrences` 及项目/任务/回合/队列方法；入站帧上限 8 MiB，内嵌历史附件 Worker。
+- **`AcpHost`（`host.ts`、`host-dispatch.ts`、`main.ts`）**：Web 与桌面共用的 stdio JSON-lines 宿主（`ACP_HOST_VERSION = "codexly-acp-host/1"`），严格白名单分发 `agents.*`、`agent.*`、`settings.*`、`providers.*`、`application.*`、`catalog.import`、`attachment.export`、`search.occurrences` 及项目/任务/回合/队列方法；入站帧上限 8 MiB，内嵌历史附件 Worker。
 
-## HTTP 交付路由（`@codexly/server`）
+## HTTP 交付路由（`crates/web-server`）
 
-- 目录与安装：`GET /v1/acp/registry`、`GET /v1/acp/registry/progress`、`POST /v1/acp/registry/{install,update,remove}`、`PUT /v1/acp/registry/configuration`
+- 目录与安装：`GET /v1/acp/registry`、`GET /v1/acp/registry/progress`、`POST /v1/acp/registry/{install,remove}`、`PUT /v1/acp/registry/configuration`
 - 智能体检查、认证、额度与配置：`GET /v1/acp/agents/:engine`、`GET /v1/acp/agents/:engine/quota`、`GET|POST /v1/acp/agents/:engine/{config-cache,settings-snapshot}`、`GET|PUT|PATCH /v1/acp/agents/:engine/defaults`、`POST /v1/acp/agents/:engine/authenticate`、`POST /v1/acp/agents/:engine/authenticate/elicitation`、`GET|PUT /v1/acp/agents/:engine/providers`、`DELETE /v1/acp/agents/:engine/providers/:providerId`
 - 项目与任务会话：`POST /v1/projects/:projectId/acp/:engine/preview`、`GET|PUT /v1/projects/:projectId/tasks/:taskId/acp/config`、`GET .../acp/session`、`POST .../acp/background/cancel`
-- ACP 定时计划：`/v1/acp/plans*` 与 WS `/v1/acp/plans/events`（由 `@codexly/server` 装配）
+- ACP 定时计划：`/v1/acp/plans*` 与 WS `/v1/acp/plans/events`（待迁移，见[迁移记录](../../docs/internals/rust-web-server.md)）
 
 所有写接口沿用配对认证与 `Idempotency-Key` 校验，原始布尔值不做隐式类型转换。
 

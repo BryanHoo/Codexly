@@ -5,15 +5,17 @@ mod acp_input;
 mod acp_plan_changes;
 mod acp_plan_completion;
 mod acp_plan_delivery;
-mod acp_plan_discovery;
+
 mod acp_plan_executor;
-mod acp_plan_resources;
-mod acp_plan_scheduler;
-mod acp_plan_service;
+use codexly_service::acp_plan_resources;
+#[cfg(test)]
+mod acp_plan_resource_transfer_tests;
+use codexly_service::acp_plan_scheduler;
+use codexly_service::acp_plan_service;
 mod acp_prompt_submission;
 pub mod acp_task_commands;
 mod acp_task_creation;
-mod acp_task_management;
+use codexly_service::acp_task_management;
 mod acp_view;
 mod app_close;
 pub(super) mod app_lifecycle;
@@ -41,7 +43,7 @@ pub mod notification_commands;
 pub(crate) mod notification_delivery;
 pub mod open_commands;
 pub mod pending_resolution;
-mod pet_assets;
+
 pub mod pet_commands;
 pub(crate) mod product_name;
 pub mod project_file_window_commands;
@@ -52,7 +54,7 @@ pub mod scheduled_task_commands;
 pub mod sidebar_commands;
 pub mod sidebar_directory_commands;
 pub mod state;
-mod task_activity;
+use codexly_service::task_activity;
 pub mod task_activity_commands;
 #[cfg(test)]
 mod task_activity_tests;

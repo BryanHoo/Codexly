@@ -40,15 +40,12 @@ type StateRepositoryHarness = Awaited<ReturnType<CliDependencies["createStateRep
   }>;
 
 type CliHarness = Readonly<{
-  close: Mock<() => Promise<void>>;
   databaseClose: Mock<() => Promise<void>>;
   dependencies: CliDependencies;
   lifecycle: string[];
   options: RunCliOptions;
   project: Project;
   projectRepository: ProjectRepositoryHarness;
-  provider: ReturnType<Awaited<ReturnType<CliDependencies["createAcpRuntime"]>>["forProject"]>;
-  runtimeProvider: Awaited<ReturnType<CliDependencies["createAcpRuntime"]>>;
   serverClose: Mock<() => Promise<void>>;
   serverListen: Mock<(options: { host: string; port: number }) => Promise<string>>;
   stateRepository: StateRepositoryHarness;
@@ -58,10 +55,6 @@ type CliHarness = Readonly<{
 
 export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarness {
   const lifecycle: string[] = [];
-  const close = vi.fn(() => {
-    lifecycle.push("runtime.close");
-    return Promise.resolve();
-  });
   const serverClose = vi.fn(() => {
     lifecycle.push("server.close");
     return Promise.resolve();
@@ -74,83 +67,6 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
     lifecycle.push("server.listen");
     return Promise.resolve("http://127.0.0.1:3210");
   });
-  const provider = {
-    updateTurnApprovalsReviewer: vi.fn(() => Promise.resolve("applied" as const)),
-    isTaskArchived: () => Promise.resolve(false),
-    archiveTask: vi.fn(),
-    clearGoal: vi.fn(),
-    compactTask: vi.fn(),
-    deleteTask: vi.fn(),
-    forkTask: vi.fn(),
-    getCapabilities: vi.fn(),
-    interruptTurn: vi.fn(),
-    listBackgroundTerminals: vi.fn(),
-    listMcpServers: vi.fn(),
-    listModels: vi.fn(),
-    listSkills: vi.fn(),
-    listTasks: vi.fn(),
-    pinTask: vi.fn(),
-    readGoal: vi.fn(() => Promise.resolve(null)),
-    readSandboxMode: vi.fn(() => Promise.resolve("workspace-write" as const)),
-    readTask: vi.fn(),
-    readTaskAttachment: vi.fn(() => Promise.resolve(undefined)),
-    reloadMcpServers: vi.fn(),
-    renameTask: vi.fn(),
-    resolvePendingRequest: vi.fn(),
-    startTask: vi.fn(),
-    startReview: vi.fn(),
-    startTurn: vi.fn(),
-    steerTurn: vi.fn(),
-    subscribeEvents: vi.fn(() => () => undefined),
-    terminateBackgroundTerminal: vi.fn(),
-    unarchiveTask: vi.fn(),
-    unsubscribeTask: vi.fn(),
-    updateGoal: vi.fn(),
-    uploadFeedback: vi.fn(),
-  };
-  const runtimeProvider = {
-    close,
-    cancelProviderLogin: vi.fn(() =>
-      Promise.resolve({
-        status: {
-          account: null,
-          customBaseUrl: null,
-          mode: "official" as const,
-          pendingLogin: null,
-          state: "disconnected" as const,
-        },
-      }),
-    ),
-    configureCustomProvider: vi.fn(() => Promise.reject(new Error("Not configured"))),
-    forProject: vi.fn(() => provider),
-    forTemporary: vi.fn(() => provider),
-    getCapabilities: provider.getCapabilities,
-    listModels: provider.listModels,
-    logoutProvider: vi.fn(() =>
-      Promise.resolve({
-        status: {
-          account: null,
-          customBaseUrl: null,
-          mode: "official" as const,
-          pendingLogin: null,
-          state: "disconnected" as const,
-        },
-      }),
-    ),
-    readDefaultSettings: vi.fn(() => Promise.resolve({})),
-    updateDefaultSettings: vi.fn(() => Promise.resolve()),
-    readProviderConnection: vi.fn(() =>
-      Promise.resolve({
-        account: null,
-        customBaseUrl: null,
-        mode: "official" as const,
-        pendingLogin: null,
-        state: "disconnected" as const,
-      }),
-    ),
-    releaseProject: vi.fn(() => Promise.resolve()),
-    startOfficialProviderLogin: vi.fn(() => Promise.reject(new Error("Not configured"))),
-  };
   const project = {
     createdAt: "2026-07-23T00:00:00.000Z",
     id: "project",
@@ -249,16 +165,7 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
       lifecycle.push("projects.create");
       return projectRepository;
     }),
-    createPetProvider: vi.fn(() => ({
-      ensurePetAsset: vi.fn(() => Promise.reject(new Error("Pet downloads are unavailable"))),
-      listPets: vi.fn(() => Promise.resolve([])),
-      openPetAsset: vi.fn(() => Promise.resolve(undefined)),
-    })),
     createStateRepository: vi.fn(() => Promise.resolve(stateRepository)),
-    createAcpRuntime: vi.fn(() => {
-      lifecycle.push("provider.create");
-      return runtimeProvider;
-    }),
     generateLanPairingCode: vi.fn(() => "fixed-test-pairing-code"),
     listLanAccessUrls: vi.fn((port: number) => [`http://192.168.1.20:${String(port)}`]),
     createServer: vi.fn(() => {
@@ -279,7 +186,6 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
   const stdout: string[] = [];
 
   return {
-    close,
     databaseClose,
     dependencies,
     lifecycle,
@@ -295,8 +201,6 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
     project,
     projectRepository,
     stateRepository,
-    provider,
-    runtimeProvider,
     stderr,
     serverClose,
     serverListen,

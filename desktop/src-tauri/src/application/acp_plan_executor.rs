@@ -48,23 +48,13 @@ where
     F: FnOnce(String, Value, Option<Value>) -> Fut,
     Fut: Future<Output = Result<Value, AppError>>,
 {
-    let lookup = json!({"source":"desktop","scheduleId":id,"runId":run_id});
-    let mut run = catalog.call("acp.plan.readRun", lookup.clone()).await?;
-    if run.is_null() || matches!(run["status"].as_str(), Some("started" | "failed")) {
-        return Ok(run);
-    }
-    let owned = if run["status"] == "claimed" {
-        let claimed=catalog.call("acp.plan.finish",json!({"source":"desktop","scheduleId":id,"runId":run_id,"expectedStatus":"claimed","status":"unknown","taskId":run["taskId"],"error":"ACP execution outcome is pending"})).await?;
-        if claimed.is_null() {
-            run = catalog.call("acp.plan.readRun", lookup).await?;
-            false
-        } else {
-            run = claimed;
-            true
-        }
-    } else {
-        false
-    };
+    let (run, owned) = codexly_service::acp_plan_service::acquire(
+        catalog,
+        codexly_service::acp_plan_service::Source::Desktop,
+        id,
+        run_id,
+    )
+    .await?;
     if run["status"] != "unknown" {
         return Ok(run);
     }

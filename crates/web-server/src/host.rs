@@ -1,0 +1,465 @@
+use super::*;
+use axum::extract::{Path, Query};
+use codexly_service::acp_link::{AcpLink, Route};
+use std::{collections::HashMap, process::Stdio, time::Duration};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    process::Command,
+    sync::{mpsc, oneshot},
+    task::JoinHandle,
+};
+
+struct Call {
+    message: Value,
+    reply: Option<oneshot::Sender<Value>>,
+}
+struct Running {
+    sender: mpsc::Sender<Call>,
+    worker: JoinHandle<()>,
+}
+#[derive(Default)]
+pub struct Host(Mutex<Option<Running>>);
+
+impl Host {
+    pub async fn close(&self) {
+        if let Some(Running { sender, mut worker }) = self.0.lock().await.take() {
+            drop(sender);
+            if tokio::time::timeout(Duration::from_secs(3), &mut worker)
+                .await
+                .is_err()
+            {
+                worker.abort();
+            }
+        }
+    }
+}
+
+// 单一进程持有 stdin，避免并发请求交错写帧。宿主反向读取目录时不能等待原请求先完成。
+async fn run(
+    mut child: tokio::process::Child,
+    link: Arc<AcpLink>,
+    store: LocalCatalog,
+    diagnostics: Arc<diagnostics::Diagnostics>,
+    streams: Arc<codexly_service::events::Events>,
+    events: broadcast::Sender<Value>,
+    mut calls: mpsc::Receiver<Call>,
+) -> io::Result<()> {
+    let mut stdin = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
+    let mut stdout = BufReader::new(child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?);
+    let mut pending = HashMap::new();
+    let mut id = 0u64;
+    let mut frame = Vec::new();
+    loop {
+        let mut reader = (&mut stdout).take(32 * 1024 * 1024 - frame.len() as u64);
+        let output = tokio::select! {
+            item = calls.recv(), if pending.len() < 32 => {
+                let Some(item) = item else { break };
+                let mut message=item.message;
+                if let Some(reply)=item.reply {
+                    if reply.is_closed(){continue}
+                    id+=1;
+                    pending.insert(id,reply);
+                    message["id"]=json!(id);
+                }
+                message
+            }
+            result = reader.read_until(b'\n', &mut frame) => {
+                if result? == 0 || !frame.ends_with(b"\n") { break }
+                let mut msg: Value = serde_json::from_slice(&frame)?;
+                frame.clear();
+                if link.dispatch(&mut msg){continue}
+                if observe(&streams,&events,&diagnostics,&mut msg).await {continue}
+                if msg["catalogId"].is_u64() {
+                    store.acp_response(msg).await
+                } else {
+                    if let Some(reply) = msg["id"].as_u64().and_then(|k| pending.remove(&k)) {
+                        let _ = reply.send(msg);
+                    }
+                    continue
+                }
+            }
+        };
+        let mut data = serde_json::to_vec(&output)?;
+        data.push(b'\n');
+        stdin.write_all(&data).await?;
+    }
+    drop(stdin);
+    child.wait().await?;
+    Ok(())
+}
+
+// 快照和事件在同一读取循环投影。快照只能确认之前的事件，不能越过下一条增量。
+async fn observe(
+    streams: &codexly_service::events::Events,
+    events: &broadcast::Sender<Value>,
+    diagnostics: &diagnostics::Diagnostics,
+    msg: &mut Value,
+) -> bool {
+    if msg["event"].is_object()
+        && let Some(project) = msg["projectId"].as_str().map(str::to_owned)
+    {
+        let event = msg["event"].take();
+        if event["type"] == "provider.error" && event["payload"]["willRetry"] != true {
+            diagnostics.record(json!({"event":"agent_provider_error","projectId":project,"provider":event["provider"].as_str(),"taskId":event["taskId"].as_str(),"turnId":event["turnId"].as_str(),"errorCode":event["payload"]["code"].as_str()})).await;
+        }
+        if streams.publish(&project, event).await {
+            let _ = events.send(json!({"type":"task-activity.changed"}));
+        }
+        return true;
+    }
+    if let Some(project) = msg["snapshotProjectId"].as_str() {
+        streams.observe_snapshot(project, &msg["result"]).await;
+        let checkpoint = streams.checkpoint(project).await;
+        msg["result"] = json!({"checkpoint":checkpoint,"snapshot":msg["result"].take()});
+    }
+    false
+}
+pub async fn start_link(state: &App) -> io::Result<JoinHandle<()>> {
+    let target = state.clone();
+    let source = state.clone();
+    state
+        .link
+        .start(
+            &state.config.application_directory,
+            move |message| {
+                let target = target.clone();
+                async move {
+                    enqueue(
+                        &target,
+                        Call {
+                            message,
+                            reply: None,
+                        },
+                    )
+                    .await
+                }
+            },
+            move |message| {
+                let source = source.clone();
+                async move {
+                    let Some(mut message) = message else {
+                        source.streams.invalidate().await;
+                        return Value::Null;
+                    };
+                    observe(
+                        &source.streams,
+                        &source.events,
+                        &source.diagnostics,
+                        &mut message,
+                    )
+                    .await;
+                    message
+                }
+            },
+        )
+        .await
+}
+
+async fn enqueue(state: &Server, call: Call) -> io::Result<()> {
+    let mut host = state.host.0.lock().await;
+    if host.as_ref().is_none_or(|h| h.worker.is_finished()) {
+        let config = &state.config;
+        // 设置页可能在首个任务前探测 Agent。其工作目录必须在启动宿主前存在。
+        let directory = config.application_directory.join("engines/acp");
+        tokio::fs::create_dir_all(&directory)
+            .await
+            .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
+        let Ok(child) = Command::new(&config.node)
+            .arg(&config.acp_host)
+            .arg(directory)
+            .arg(&config.application_directory)
+            .env("CODEXLY_APPLICATION_GENERATION", "1")
+            .kill_on_drop(true)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+        else {
+            return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+        };
+        let (sender, calls) = mpsc::channel(32);
+        let store = state.catalog.clone();
+        let streams = state.streams.clone();
+        let diagnostics = state.diagnostics.clone();
+        let events = state.events.clone();
+        let link = state.link.clone();
+        let worker = tokio::spawn(async move {
+            if run(
+                child,
+                link.clone(),
+                store,
+                diagnostics,
+                streams,
+                events,
+                calls,
+            )
+            .await
+            .is_err()
+            {
+                eprintln!("ACP host transport failed");
+            }
+            link.disconnected();
+        });
+        *host = Some(Running { sender, worker });
+    }
+    let Some(host) = host.as_ref() else {
+        return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+    };
+    host.sender
+        .try_send(call)
+        .map_err(|_| io::ErrorKind::WouldBlock.into())
+}
+
+async fn request(state: &Server, method: &'static str, params: Value) -> Response {
+    scoped(state, method, params, Value::Null).await
+}
+async fn scoped(state: &Server, method: &'static str, params: Value, scope: Value) -> Response {
+    match call(state, method, params, scope).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => e,
+    }
+}
+#[derive(Clone)]
+pub struct NotSubmitted;
+
+pub async fn call(
+    state: &Server,
+    method: &'static str,
+    params: Value,
+    scope: Value,
+) -> Result<Value, Response> {
+    let unavailable = || {
+        error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "PROVIDER_ERROR",
+            "ACP host unavailable",
+        )
+    };
+    let invoke = async {
+        let msg = json!({"method":method,"scope":scope,"params":params});
+        match state.link.route(msg).await? {
+            Route::Reply(response) => Ok(response),
+            Route::Local(message) => {
+                let (reply, rx) = oneshot::channel();
+                enqueue(
+                    state,
+                    Call {
+                        message,
+                        reply: Some(reply),
+                    },
+                )
+                .await?;
+                rx.await
+                    .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))
+            }
+        }
+    };
+    match tokio::time::timeout(Duration::from_secs(360), invoke).await {
+        Ok(Ok(mut msg)) if msg.get("result").is_some() => Ok(msg["result"].take()),
+        Ok(Ok(msg)) => {
+            let code = msg["error"].as_str().unwrap_or_default();
+            let rejected = codexly_service::local_catalog::confirmed_not_submitted(code);
+            let mut response=match code {
+                "ACP_PROJECT_CAPACITY"=>(StatusCode::SERVICE_UNAVAILABLE,Json(json!({"code":"ACP_PROJECT_CAPACITY","message":"ACP project capacity reached","retryable":true}))).into_response(),
+                "ACP_AUTH_REQUIRED"|"ACP_MODEL_UNAVAILABLE"=>error(StatusCode::CONFLICT,code,code),
+                "SUBMISSION_OUTCOME_UNKNOWN"=>error(StatusCode::CONFLICT,code,"Submission outcome is unknown"),
+                "ATTACHMENT_NOT_FOUND"=>error(StatusCode::NOT_FOUND,code,"Attachment not found"),
+                "TURN_NOT_RUNNING"=>error(StatusCode::CONFLICT,code,"Turn is not running"),
+                "TASK_NOT_FOUND"=>error(StatusCode::NOT_FOUND,code,"Queued submission was not found"),
+                "ACP_HOST_REQUEST_FAILED"=>error(StatusCode::BAD_GATEWAY,"PROVIDER_ERROR","ACP request failed"),
+                _ if rejected=>error(StatusCode::BAD_GATEWAY,"PROVIDER_ERROR",code),
+                _=>unavailable(),
+            };
+            if rejected {
+                response.extensions_mut().insert(NotSubmitted);
+            }
+            Err(response)
+        }
+        _ => Err(unavailable()),
+    }
+}
+pub async fn registry(
+    State(state): State<App>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    request(&state,"agents.list",json!({"cached":q.get("cached").is_some_and(|s|s=="true"),"refresh":q.get("refresh").is_some_and(|s|s=="true")})).await
+}
+pub async fn progress(State(state): State<App>) -> Response {
+    request(&state, "agents.progress", json!({})).await
+}
+pub async fn agent(
+    State(state): State<App>,
+    Path(engine): Path<String>,
+    uri: axum::http::Uri,
+) -> Response {
+    if !codexly_service::valid_agent_engine(&engine) {
+        return invalid();
+    }
+    let method = match uri.path().rsplit('/').next().unwrap_or_default() {
+        "defaults" => "settings.read",
+        "quota" => "agent.quota",
+        "providers" => "providers.list",
+        "config-cache" => "settings.cache.read",
+        "settings-snapshot" => "settings.snapshot.read",
+        _ => return missing(),
+    };
+    request(&state, method, json!({"engine":engine})).await
+}
+pub async fn inspect(State(state): State<App>, Path(engine): Path<String>) -> Response {
+    if !codexly_service::valid_agent_engine(&engine) {
+        return invalid();
+    }
+    request(&state, "agent.inspect", json!({"engine":engine})).await
+}
+pub async fn refresh(
+    State(state): State<App>,
+    Path(engine): Path<String>,
+    uri: axum::http::Uri,
+) -> Response {
+    if !codexly_service::valid_agent_engine(&engine) {
+        return invalid();
+    }
+    let method = match uri.path().rsplit('/').next().unwrap_or_default() {
+        "config-cache" => "settings.cache.refresh",
+        "settings-snapshot" => "settings.snapshot.refresh",
+        _ => return missing(),
+    };
+    request(&state, method, json!({"engine":engine})).await
+}
+pub async fn task(
+    State(state): State<App>,
+    Path(path): Path<HashMap<String, String>>,
+    uri: axum::http::Uri,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let Some(id) = catalog::scope(&path) else {
+        return missing();
+    };
+    let task = &path["task"];
+    let scope = match tasks::scope(&state, id, task).await {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    let method = if uri.path().ends_with("/queue") {
+        "queue.list"
+    } else {
+        "task.read"
+    };
+    scoped(&state,method,json!({"taskId":task,"cursor":q.get("cursor"),"summary":q.get("summary").is_some_and(|v|v=="true")}),scope).await
+}
+
+pub async fn models(State(state): State<App>) -> Response {
+    request(&state, "agent.models", json!({"engine":"codex"})).await
+}
+
+type Params = HashMap<String, String>;
+
+pub async fn navigation(
+    State(state): State<App>,
+    Path(path): Path<Params>,
+) -> Result<Json<Value>, Response> {
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    let task = &path["task"];
+    submissions::project(&state, id).await?;
+    // 归档和跨项目任务都按不可导航处理，避免先读取内容再判定归属。
+    let visible = || async {
+        match state.catalog.owned_task(id, task).await {
+            Ok(row) => Ok(row["archived"] == false),
+            Err(codexly_service::local_catalog::CatalogError::InvalidMessage) => Ok(false),
+            Err(_) => Err(error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "PROVIDER_ERROR",
+                "Task catalog unavailable",
+            )),
+        }
+    };
+    if !visible().await? {
+        return Ok(Json(json!({"task":null})));
+    }
+    let scope = tasks::scope(&state, id, task).await?;
+    let snapshot = call(&state, "task.read", json!({"taskId":task}), scope).await;
+    // 宿主读取会话期间仍可能收到另一个客户端的归档或删除。
+    if !visible().await? {
+        return Ok(Json(json!({"task":null})));
+    }
+    Ok(Json(json!({"task":snapshot?})))
+}
+
+pub async fn action(
+    State(state): State<App>,
+    Path(path): Path<Params>,
+    uri: axum::http::Uri,
+    method: axum::http::Method,
+    body: Input,
+) -> Result<Response, Response> {
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    let task = &path["task"];
+    let input = if method == axum::http::Method::GET {
+        json!({})
+    } else {
+        body.map_err(|_| invalid())?.0
+    };
+    let fields = input.as_object().ok_or_else(invalid)?;
+    let mut status = StatusCode::OK;
+    let mut params = json!({"taskId":task});
+    let op = match uri.path().rsplit('/').next() {
+        Some("memory") => "session.memory",
+        Some("unsubscribe") if fields.is_empty() => "session.unsubscribe",
+        Some("background-terminals") => "session.terminals",
+        Some("mcp-servers") => "session.mcp",
+        Some("terminate") if fields.is_empty() => {
+            params["terminalId"] = json!(path["terminal"]);
+            "session.terminate"
+        }
+        Some("compact") if fields.is_empty() => {
+            status = StatusCode::ACCEPTED;
+            "session.compact"
+        }
+        Some("stop")
+            if fields
+                .keys()
+                .all(|k| matches!(k.as_str(), "taskId" | "backgroundTaskId"))
+                && input
+                    .get("backgroundTaskId")
+                    .is_none_or(|v| v.as_str().is_some_and(|s| !s.is_empty())) =>
+        {
+            if input["taskId"] != *task {
+                return Err(missing());
+            }
+            params["input"] = input;
+            status = StatusCode::ACCEPTED;
+            "session.stop"
+        }
+        Some("retry")
+            if fields.is_empty()
+                || fields.len() == 1
+                    && matches!(
+                        input["action"].as_str(),
+                        Some("refresh" | "reload" | "reconnect")
+                    ) =>
+        {
+            params["input"] = input;
+            "session.reload"
+        }
+        Some("feedback")
+            if fields.len() == 3
+                && input["includeLogs"].is_boolean()
+                && input["classification"]
+                    .as_str()
+                    .is_some_and(|s| (1..=100).contains(&s.encode_utf16().count()))
+                && input["reason"]
+                    .as_str()
+                    .is_some_and(|s| (1..=4000).contains(&s.encode_utf16().count())) =>
+        {
+            params["input"] = input;
+            "session.feedback"
+        }
+        Some("review") if fields.len() == 1 && input["target"].is_object() => {
+            params["input"] = input;
+            status = StatusCode::CREATED;
+            "session.review"
+        }
+        _ => return Err(invalid()),
+    };
+    let scope = tasks::scope(&state, id, task).await?;
+    Ok((status, Json(call(&state, op, params, scope).await?)).into_response())
+}

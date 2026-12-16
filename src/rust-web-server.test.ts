@@ -1,0 +1,1175 @@
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type { AcpScheduledPlanDefinition } from "../packages/protocol/src/acp-scheduled-plan.js";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm, mkdir, writeFile, readFile, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import WebSocket from "ws";
+import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
+import { createRustWebServer } from "./rust-web-server.js";
+
+test("HTTP and WebSocket share pairing, revocation and SQLite state", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-rust-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const code = "test-pairing-code";
+  const projectRepository = new LocalProjectRepository(store, store);
+  const server = createRustWebServer(
+    { staticRoot: join(directory, "web"), access: { pairingCode: code } },
+    directory,
+  );
+  try {
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const post = (path: string, body: unknown, cookie = "", source = origin) =>
+      fetch(origin + path, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: source, cookie },
+        body: JSON.stringify(body),
+      });
+    const path = "/v1/saved-prompts";
+    const prompt = { id: "web", name: "审查", content: "检查改动" };
+    const save = { action: "save", prompt };
+    expect((await post(path, save)).status).toBe(401);
+    const pair = await post("/v1/access/pair", { code });
+    const cookie = pair.headers.get("set-cookie")?.split(";")[0];
+    if (!cookie) throw new Error("Missing session cookie");
+    const project = await projectRepository.register({
+      idempotencyKey: "register",
+      name: "项目",
+      roots: [{ path: directory }],
+    });
+    const projects = await fetch(origin + "/v1/projects", { headers: { cookie } });
+    expect(await projects.json()).toEqual({ data: [project], nextCursor: null });
+    const base = "/v1/projects/" + project.id;
+    const root = "?rootPath=" + encodeURIComponent(project.roots[0]?.path ?? "");
+    const file = "/files/text" + root;
+    const get = (url: string) => fetch(origin + base + url, { headers: { cookie } });
+    await mkdir(join(directory, "example"));
+    await writeFile(join(directory, "example", "readme.md"), "初始内容");
+    const relative = "example/readme.md";
+    expect(await (await get("/files/tree" + root + "&path=example")).json()).toMatchObject({
+      entries: [{ type: "file", path: relative }],
+    });
+    const search = "/files/search" + root + "&query=readme&sessionId=files-1";
+    expect(await (await get(search)).json()).toEqual({
+      data: [
+        {
+          name: "readme.md",
+          path: relative,
+          rootId: project.roots[0]?.id,
+          rootPath: project.roots[0]?.path,
+        },
+      ],
+    });
+    expect((await get(search + "!")).status).toBe(400);
+    const cancel = await fetch(origin + base + "/files/search/stop", {
+      method: "POST",
+      headers: {
+        cookie,
+        origin,
+        "content-type": "application/json",
+        "idempotency-key": "stop-search",
+      },
+      body: JSON.stringify({ sessionId: "files-1", rootPath: project.roots[0]?.path }),
+    });
+    expect(await cancel.json()).toEqual({});
+    const download = await get("/files/download" + root + "&path=" + relative);
+    expect(download.headers.get("content-disposition")).toContain("filename*=UTF-8''readme.md");
+    expect(await download.text()).toBe("初始内容");
+    expect((await get("/files/download" + root + "&path=../outside")).status).toBe(400);
+    await writeFile(join(directory, "sample.pdf"), "%PDF-12345");
+    const pdf = origin + base + "/files/pdf" + root + "&path=sample.pdf";
+    for (const [range, expected] of [
+      ["bytes=1-3", "PDF"],
+      ["bytes=-2", "45"],
+      ["bytes=9-", "5"],
+    ] as const) {
+      const response = await fetch(pdf, { headers: { cookie, range } });
+      expect(response.status).toBe(206);
+      expect(response.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+      expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
+      expect(await response.text()).toBe(expected);
+    }
+    expect((await fetch(pdf, { headers: { cookie, range: "bytes=10-" } })).status).toBe(416);
+    expect((await get("/files/pdf" + root + "&path=" + relative)).status).toBe(404);
+    await writeFile(join(directory, "test.png"), Buffer.from("89504e470d0a1a0a", "hex"));
+    const image = "/files/image" + root + "&path=test.png";
+    const response = await get(image);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("cache-control")).toBe("private, max-age=60");
+    const tag = response.headers.get("etag");
+    expect(tag).toBeTruthy();
+    expect(
+      (
+        await fetch(origin + base + image, {
+          headers: { cookie, "if-none-match": "W/" + String(tag) },
+        })
+      ).status,
+    ).toBe(304);
+    expect((await get("/files/image" + root + "&path=sample.pdf")).status).toBe(404);
+    expect((await get("/open-capabilities")).status).toBe(200);
+    const original = (await (await get(file + "&path=" + relative)).json()) as { version: string };
+    expect(original).toMatchObject({ content: "初始内容" });
+    const saveText = { path: relative, content: "新内容", expectedVersion: original.version };
+    expect((await post(base + file, saveText, cookie)).status).toBe(200);
+    expect((await post(base + file, saveText, cookie)).status).toBe(409);
+    expect(await readFile(join(directory, relative), "utf8")).toBe("新内容");
+    expect((await get("/files/source" + root + "&path=../outside")).status).toBe(400);
+    if (process.platform !== "win32") {
+      await symlink(tmpdir(), join(directory, "link"));
+      expect((await get("/files/tree" + root + "&path=link")).status).toBe(400);
+    }
+    expect(await (await get("/git/status" + root)).json()).toMatchObject({
+      repositoryMode: "none",
+      staged: [],
+      unstaged: [],
+    });
+    const rename = (name: string) =>
+      fetch(origin + "/v1/projects/" + project.id + "/rename", {
+        method: "POST",
+        headers: {
+          "idempotency-key": "same-operation",
+          cookie,
+          origin,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ name }),
+      });
+    const retries = await Promise.all([rename("新名称"), rename("新名称")]);
+    for (const res of retries)
+      expect(await res.json()).toMatchObject({ project: { id: project.id, name: "新名称" } });
+    expect((await rename("别的名称")).status).toBe(409);
+    const temporary = await fetch(origin + "/v1/temporary/tasks", { headers: { cookie } });
+    expect(await temporary.json()).toEqual({ data: [], nextCursor: null });
+    const forged = await fetch(origin + "/v1/projects/temporary/tasks", { headers: { cookie } });
+    expect(forged.status).toBe(404);
+    const feed = new WebSocket(
+      origin.replace("http:", "ws:") + "/v1/projects/" + project.id + "/events?afterSequence=0",
+      { headers: { cookie, origin } },
+    );
+    try {
+      const ready: unknown = (await once(feed, "message"))[0];
+      expect(JSON.parse(String(ready))).toMatchObject({
+        type: "connection.ready",
+        latestSequence: 0,
+        version: 3,
+      });
+    } finally {
+      feed.terminate();
+    }
+    expect((await post(path, save, cookie, "https://other.invalid")).status).toBe(403);
+    expect((await post(path, { action: "save" }, cookie)).status).toBe(400);
+    expect(await store.catalog("prompts.sync", { action: "list" })).toEqual([]);
+    const saved = await post(path, save, cookie);
+    expect(saved.headers.get("cache-control")).toBe("no-store");
+    expect(await saved.json()).toEqual([prompt]);
+    expect(await store.catalog("prompts.sync", { action: "list" })).toEqual([prompt]);
+    expect(
+      (await post(path, { action: "save", prompt: { ...prompt, id: "second" } }, cookie)).status,
+    ).toBe(409);
+    await store.catalog("prompts.sync", { action: "remove", id: prompt.id });
+    expect(
+      await (await post(path, { action: "import", prompts: [prompt] }, cookie)).json(),
+    ).toEqual([]);
+    const removeProject = await fetch(origin + base + "/remove", {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "application/json", "idempotency-key": "remove" },
+      body: "{}",
+    });
+    expect(await removeProject.json()).toMatchObject({ status: "removed", projects: { data: [] } });
+    expect((await get(file + "&path=" + relative)).status).toBe(404);
+    expect(await readFile(join(directory, relative), "utf8")).toBe("新内容");
+    const socket = new WebSocket(origin.replace("http:", "ws:") + "/v1/workbench/events", {
+      headers: { cookie, origin },
+    });
+    try {
+      const message: unknown = (await once(socket, "message"))[0];
+      expect(JSON.parse(String(message))).toEqual({ type: "workbench.ready" });
+      const close = once(socket, "close");
+      expect((await post("/v1/access/logout", {}, cookie)).status).toBe(200);
+      expect((await close)[0]).toBe(1008);
+      expect((await post(path, save, cookie)).status).toBe(401);
+    } finally {
+      socket.terminate();
+    }
+  } finally {
+    await server.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Rust file and Git writes use the registered directory and reject stale snapshots", async () => {
+  const root = await mkdtemp(join(tmpdir(), "codexly-workspace-"));
+  const repo = join(root, "repository");
+  const server = createRustWebServer(
+    { staticRoot: join(root, "web"), workspaceRoots: [repo] },
+    root,
+  );
+  try {
+    await mkdir(repo);
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "test@example.invalid");
+    git("config", "user.name", "Codexly test");
+    git("config", "core.hooksPath", join(root, "empty-hooks"));
+    git("commit", "--allow-empty", "--no-gpg-sign", "-qm", "initial");
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const base = origin + "/v1/temporary";
+    const write = (path: string, data: object, key = crypto.randomUUID()) =>
+      fetch(base + path, {
+        method: "POST",
+        headers: { origin, "idempotency-key": key, "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    const status = async () =>
+      (await (await fetch(base + "/git/status")).json()) as { snapshot: string };
+    const initial = await status();
+    const key = crypto.randomUUID();
+    const input = { type: "file", name: "new.txt", parentPath: null };
+    for (const reply of await Promise.all([
+      write("/files/create", input, key),
+      write("/files/create", input, key),
+    ])) {
+      expect(await reply.json()).toMatchObject({ path: "new.txt" });
+    }
+    expect((await write("/files/create", input)).status).toBe(409);
+    expect((await write("/files/delete", { path: "../state.sqlite3" })).status).toBe(400);
+    expect(
+      (await write("/git/branches", { branch: "topic", expectedSnapshot: initial.snapshot }))
+        .status,
+    ).toBe(409);
+    const rename = await write("/files/rename", { path: "new.txt", name: "notes.txt" });
+    expect(await rename.json()).toMatchObject({ path: "notes.txt" });
+    expect((await write("/files/delete", { path: "notes.txt" })).status).toBe(200);
+    const branch = await write("/git/branches", {
+      branch: "topic",
+      expectedSnapshot: (await status()).snapshot,
+    });
+    expect(await branch.json()).toMatchObject({ branch: "topic" });
+    await writeFile(join(repo, "a.txt"), "first");
+    const commit = await write("/git/commits", {
+      action: "commit",
+      message: "test commit",
+      paths: ["a.txt"],
+      expectedSnapshot: (await status()).snapshot,
+    });
+    expect(commit.status, await commit.text()).toBe(201);
+    expect(git("log", "-1", "--format=%s")).toBe("test commit");
+    await writeFile(join(repo, "a.txt"), "uncommitted");
+    const discard = await write("/git/discard", {
+      paths: ["a.txt"],
+      expectedSnapshot: (await status()).snapshot,
+    });
+    expect(discard.status, await discard.text()).toBe(200);
+    expect(await readFile(join(repo, "a.txt"), "utf8")).toBe("first");
+    expect(
+      (await write("/git/branch", { branch: "main", expectedSnapshot: (await status()).snapshot }))
+        .status,
+    ).toBe(200);
+    expect(git("branch", "--show-current")).toBe("main");
+  } finally {
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20000);
+
+test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面计划", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-rust-plans-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
+  const sockets: WebSocket[] = [];
+  try {
+    const definition = JSON.parse(
+      await readFile(
+        new URL("../tests/fixtures/acp-scheduled-plan-definition.json", import.meta.url),
+        "utf8",
+      ),
+    ) as AcpScheduledPlanDefinition;
+    for (const source of ["web", "desktop"] as const) {
+      await store.catalog("acp.plan.set", {
+        source,
+        scheduleId: "test",
+        definition,
+        expectedRevision: 0,
+      });
+    }
+    const key = { source: "web" as const, scheduleId: "unavailable" };
+    await store.catalog("acp.plan.commit", {
+      ...key,
+      definition: { ...definition, enabled: true },
+      resources: [],
+      expectedRevision: 0,
+      expectedStateRevision: 0,
+      nextRunAt: 10,
+    });
+    await store.catalog("acp.plan.claim", {
+      ...key,
+      expectedRevision: 1,
+      expectedStateRevision: 1,
+      runId: "recover",
+      now: 10,
+      nextRunAt: null,
+    });
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const url = origin + "/v1/acp/plans";
+    await expect
+      .poll(
+        async () => (await store.catalog("acp.plan.readRun", { ...key, runId: "recover" }))?.status,
+      )
+      .toBe("failed");
+    const recovered = await fetch(url + "/unavailable/history");
+    expect(await recovered.text()).not.toContain('"definition":');
+    expect(await (await fetch(url + "?limit=1")).json()).toMatchObject({
+      data: [{ name: definition.name, source: "web" }],
+      nextCursor: "test",
+    });
+    for (const query of ["limit=0", "limit=101", "limit=01", "limit=false"])
+      expect((await fetch(url + "?" + query)).status).toBe(400);
+    expect((await fetch(url + "/missing/history")).status).toBe(404);
+    expect((await fetch(url + "/test/history")).headers.get("cache-control")).toBe("no-store");
+    expect((await fetch(url + "?source=desktop")).status).toBe(400);
+    expect(await (await fetch(url + "/test")).json()).toMatchObject({ definition });
+    expect(await (await fetch(url + "/test/history")).json()).toEqual({ projectId: "p", data: [] });
+    const messages: string[][] = [[], []];
+    for (const frames of messages) {
+      const socket = new WebSocket(url.replace("http:", "ws:") + "/events", { origin });
+      sockets.push(socket);
+      socket.on("message", (data: Buffer) => frames.push(data.toString("utf8")));
+    }
+    await expect.poll(() => messages.map((frames) => frames.length)).toEqual([1, 1]);
+    const save = () =>
+      fetch(url + "/draft", {
+        method: "PUT",
+        headers: { "content-type": "application/json", "idempotency-key": "save-draft" },
+        body: JSON.stringify({
+          definition: { ...definition, projectId: "temporary" },
+          resources: [],
+          expectedRevision: 0,
+          expectedStateRevision: 0,
+        }),
+      });
+    for (const response of await Promise.all([save(), save()])) expect(response.status).toBe(200);
+    await expect.poll(() => messages.map((frames) => frames.length)).toEqual([2, 2]);
+    const remove = (expectedRevision: number) =>
+      fetch(url + "/test", {
+        method: "DELETE",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "idempotency-key": "remove-" + String(expectedRevision),
+        },
+        body: JSON.stringify({ expectedRevision }),
+      });
+    expect((await remove(2)).status).toBe(409);
+
+    expect(await (await remove(1)).json()).toEqual({ deleted: true });
+    await expect.poll(() => messages.map((frames) => frames.length)).toEqual([3, 3]);
+    expect(new Set(messages.flat())).toEqual(new Set(['{"type":"acp-plans.changed"}']));
+    expect((await fetch(url + "/test")).status).toBe(404);
+    expect(
+      await store.catalog("acp.plan.read", { source: "desktop", scheduleId: "test" }),
+    ).toMatchObject({ definition });
+  } finally {
+    for (const socket of sockets) socket.terminate();
+    await app.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Rust HTTP 入口保留已迁移的方法与路径", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-route-contract-"));
+  const server = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
+  try {
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const routes = JSON.parse(
+      await readFile(new URL("../tests/fixtures/web-route-contract.json", import.meta.url), "utf8"),
+    ) as { registered: string[]; pending: string[]; disabledInAcp: string[] };
+    // 只发送 OPTIONS，不对用户目录执行写入或启动 Agent。业务语义另由集成测试验证。
+    const missing: string[] = [];
+    for (const route of [...routes.registered, ...routes.pending]) {
+      const [method, path] = route.split(" ");
+      if (!method || !path) throw new Error(route);
+      const response = await fetch(origin + path.replace(/:[a-zA-Z]+/gu, "sample"), {
+        method: "OPTIONS",
+      });
+      await response.body?.cancel();
+      if (!response.headers.get("allow")?.split(/,\s*/u).includes(method)) missing.push(route);
+    }
+    expect(missing).toEqual(routes.pending);
+    // 旧计划会绕过 ACP 双修订和资源校验。ACP 启动时保留旧数据，但不公开旧执行入口。
+    for (const route of routes.disabledInAcp) {
+      const [method, path] = route.split(" ");
+      if (!method || !path) throw new Error(route);
+      expect(
+        (await fetch(origin + path.replace(":taskId", "legacy"), { method })).status,
+        route,
+      ).toBe(404);
+    }
+  } finally {
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("待办导入去重、并发更新、变更通知与项目附件归属", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-rust-todos-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
+  let socket: WebSocket | undefined;
+  try {
+    const repo = new LocalProjectRepository(store, store);
+    const project = await repo.register({
+      name: "项目",
+      roots: [{ path: directory }],
+      idempotencyKey: "project",
+    });
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const prefix = origin + "/v1/projects/" + project.id;
+    const url = prefix + "/todos";
+    const write = (
+      method: string,
+      path: string,
+      payload: unknown,
+      key: string = crypto.randomUUID(),
+    ) =>
+      fetch(url + path, {
+        method,
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify(payload),
+      });
+    const draft = { content: [{ type: "text", text: "原始内容" }], attachments: [] };
+    socket = new WebSocket(origin.replace("http:", "ws:") + "/v1/workbench/events", { origin });
+    await once(socket, "message");
+    const event = once(socket, "message");
+    expect((await write("POST", "/legacy/import", draft)).status).toBe(200);
+    expect(JSON.parse(String((await event)[0]))).toEqual({
+      type: "project-todos.changed",
+      projectId: project.id,
+    });
+    const edits = await Promise.all(
+      ["新版 A", "新版 B"].map((text) =>
+        write("PUT", "/legacy", {
+          expectedVersion: 1,
+          draft: { ...draft, content: [{ type: "text", text }] },
+        }),
+      ),
+    );
+    expect(edits.map((response) => response.status).sort()).toEqual([200, 409]);
+    const replay = await write("POST", "/legacy/import", draft);
+    const imported = (await replay.json()) as { todo: { draft: { content: { text: string }[] } } };
+    expect(imported).toMatchObject({ todo: { id: "legacy", version: 2 } });
+    expect(imported.todo.draft.content[0]?.text).toMatch(/^新版/);
+    expect((await write("DELETE", "/legacy", { expectedVersion: 1 })).status).toBe(409);
+    expect((await write("DELETE", "/legacy", { expectedVersion: 2 })).status).toBe(200);
+    expect(await (await fetch(url)).json()).toEqual({ data: [] });
+    const form = new FormData();
+    form.set("attachment", new Blob(["abc"], { type: "text/plain" }), "input.txt");
+    const uploaded = await fetch(prefix + "/attachments/text", {
+      method: "POST",
+      body: form,
+      headers: { "idempotency-key": "upload" },
+    });
+    const { attachment } = (await uploaded.json()) as { attachment: { id: string } };
+    const save = { ...draft, attachments: [attachment] };
+    const result = await write("POST", "", save, "create");
+    expect(result.status).toBe(201);
+    expect(await (await write("POST", "", save, "create")).json()).toEqual(await result.json());
+    expect(
+      (await write("POST", "", { ...draft, attachments: [{ ...attachment, id: "missing" }] }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await write("POST", "", { ...draft, attachments: [{ ...attachment, name: "fake.txt" }] }))
+        .status,
+    ).toBe(400);
+    expect((await store.listProjectTodos(project.id))[0]?.draft).toEqual(save);
+    const legacy = {
+      id: "previous",
+      name: "input.txt",
+      kind: "text" as const,
+      size: 3,
+      mediaType: "text/plain" as const,
+    };
+    const old = {
+      id: "old",
+      projectId: project.id,
+      createdAt: 1000,
+      updatedAt: 1000,
+      version: 1,
+      draft: { content: [{ type: "text" as const, text: "旧版" }], attachments: [legacy] },
+    };
+    await store.saveProjectTodo(old, null, [{ attachment: legacy, content: Buffer.from("abc") }]);
+    const getLegacy = () => fetch(prefix + "/attachments/previous");
+    expect(await (await getLegacy()).text()).toBe("abc");
+    expect((await write("PUT", "/old", { expectedVersion: 1, draft: old.draft })).status).toBe(200);
+    expect((await write("DELETE", "/old", { expectedVersion: 2 })).status).toBe(200);
+    expect((await getLegacy()).status).toBe(404);
+  } finally {
+    socket?.terminate();
+    await app.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复到期计划", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-plan-run-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const start = () =>
+    createRustWebServer(
+      { staticRoot: join(directory, "web"), workspaceRoots: [directory] },
+      directory,
+      process.env,
+      fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
+    );
+  let app = start();
+  try {
+    const project = await new LocalProjectRepository(store, store).register({
+      name: "项目",
+      roots: [{ path: directory }],
+      idempotencyKey: "project",
+    });
+    let origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const plan = "/v1/acp/plans/manual";
+    const send = (
+      path: string,
+      body: unknown,
+      method = "POST",
+      key: string = crypto.randomUUID(),
+    ) =>
+      fetch(origin + path, {
+        method,
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify(body),
+      });
+    const schedule = { type: "once", atUnixMs: Date.now() + 3600000 };
+    const legacy = "/v1/scheduled-tasks";
+    expect((await fetch(origin + legacy + "/test/acp-config")).status).toBe(404);
+    expect((await send(legacy + "/test/acp-config", {}, "PUT")).status).toBe(404);
+    expect(
+      (await send(legacy + "/preview", { schedule: { ...schedule, source: "desktop" } })).status,
+    ).toBe(400);
+    expect(await (await send("/v1/scheduled-tasks/preview", { schedule })).json()).toEqual({
+      dates: [schedule.atUnixMs],
+    });
+    const folder = join(directory, "host");
+    await mkdir(folder);
+    const hostFile = join(folder, "host.bin");
+    await writeFile(hostFile, "file content");
+    const browse = await fetch(
+      origin + "/v1/host-files?kind=file&path=" + encodeURIComponent(folder),
+    );
+    expect(await browse.json()).toMatchObject({ entries: [{ name: "host.bin", type: "file" }] });
+    expect(
+      (await fetch(origin + "/v1/host-files?kind=file&path=" + encodeURIComponent(tmpdir())))
+        .status,
+    ).toBe(400);
+    const importUrl = "/v1/projects/" + project.id + "/attachments/";
+    expect((await send(importUrl + "file/host", { path: hostFile })).status).toBe(201);
+    expect((await send(importUrl + "directory/host", { path: folder })).status).toBe(201);
+    expect((await send(importUrl + "directory/host", { path: tmpdir() })).status).toBe(400);
+    const form = new FormData();
+    form.set("attachment", new Blob(["hello"], { type: "text/plain" }), "input.txt");
+    const upload = await fetch(origin + "/v1/projects/" + project.id + "/attachments/text", {
+      method: "POST",
+      body: form,
+      headers: { "idempotency-key": "upload" },
+    });
+    const { attachment } = (await upload.json()) as { attachment: { id: string } };
+    const stage = () =>
+      send(
+        plan + "/resources",
+        {
+          projectId: project.id,
+          uploadId: attachment.id,
+        },
+        "POST",
+        "same-resource",
+      );
+    const staged = await stage();
+    expect(staged.status).toBe(200);
+    const resource = (await staged.json()) as { token: string; attachment: { id: string } };
+    expect(await (await stage()).json()).toEqual(resource);
+    const definition = {
+      projectId: project.id,
+      name: "test",
+      enabled: true,
+      engine: "codex",
+      values: {},
+      schedule,
+      prompt: {
+        type: "prompt",
+        text: "review",
+        skills: [],
+        attachments: [{ id: resource.attachment.id }],
+      },
+    };
+    const save = {
+      definition,
+      resources: [resource.token],
+      expectedRevision: 0,
+      expectedStateRevision: 0,
+    };
+    for (const payload of [
+      { ...save, source: "desktop" },
+      { ...save, cwd: "/injected" },
+      { ...save, nextRunAt: 1 },
+      { ...save, definition: { ...definition, enabled: "false" } },
+      { ...save, definition: { ...definition, turnOptions: {} } },
+    ]) {
+      expect((await send(plan, payload, "PUT")).status).toBe(400);
+    }
+    const saved: unknown = await (await send(plan, save, "PUT", "save")).json();
+    expect(await (await send(plan, save, "PUT", "save")).json()).toEqual(saved);
+    expect(saved).toMatchObject({
+      revision: 1,
+      state: { revision: 1, nextRunAt: schedule.atUnixMs },
+    });
+    expect((await send(plan, save, "PUT")).status).toBe(409);
+    expect(await (await fetch(origin + plan)).json()).toEqual(saved);
+    const run = { expectedRevision: 1, expectedStateRevision: 1, runId: "first" };
+    for (const response of await Promise.all(
+      [1, 2].map(() => send(plan + "/run", run, "POST", "run")),
+    ))
+      expect(await response.json()).toEqual({ runId: "first" });
+    const history = async () => (await fetch(origin + plan + "/history")).json();
+    await expect.poll(history, { timeout: 6000 }).toMatchObject({
+      data: [{ runId: "first", status: "started", taskId: expect.any(String) as unknown }],
+    });
+    await app.close();
+    // 模拟服务停止期间到期的独立计划，定义的日历与持久化游标必须一致。
+    const due = Date.now() - 1000;
+    await store.catalog("acp.plan.set", {
+      source: "web",
+      scheduleId: "due",
+      expectedRevision: 0,
+      definition: {
+        ...definition,
+        engine: "codex",
+        schedule: { type: "once", atUnixMs: due },
+        prompt: { ...definition.prompt, type: "prompt", attachments: [] },
+      },
+    });
+    await store.catalog("acp.plan.arm", {
+      source: "web",
+      scheduleId: "due",
+      expectedRevision: 1,
+      expectedStateRevision: 0,
+      nextRunAt: due,
+    });
+    app = start();
+    origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    await expect
+      .poll(async () => (await fetch(origin + "/v1/acp/plans/due/history")).json(), {
+        timeout: 6000,
+      })
+      .toMatchObject({ data: [{ status: "started" }] });
+    expect(await history()).toMatchObject({ data: [{ runId: "first", status: "started" }] });
+  } finally {
+    await app.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 20000);
+
+test("跨项目已完成任务按时间排序，翻页只查询仍有数据的项目", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "completed-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const server = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
+  try {
+    const repo = new LocalProjectRepository(store, store);
+    const register = async (name: string) => {
+      const path = join(directory, name);
+      await mkdir(path);
+      return (await repo.register({ name, idempotencyKey: name, roots: [{ path }] })).id;
+    };
+    const a = await register("one"),
+      b = await register("two");
+    for (let index = 0; index < 7; index++) {
+      await store.catalog("task.put", {
+        id: "t" + String(index),
+        projectId: index === 6 ? b : a,
+        title: "ACP",
+        cwd: directory,
+        provider: "codex",
+        sessionId: null,
+        updatedAt: 1000 + index,
+        pinned: false,
+        archived: false,
+        status: "idle",
+      });
+    }
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const query = (body: unknown) =>
+      fetch(origin + "/v1/tasks/completed/query", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const projectIds = [a, b];
+    for (const body of [
+      { projectIds: [a, a] },
+      { projectIds, cursor: { other: "next" } },
+      { projectIds, cursor: { [a]: "bad", [b]: null } },
+    ])
+      expect((await query(body)).status).toBe(400);
+    expect((await query({ projectIds: ["missing"] })).status).toBe(404);
+    const page = (await (await query({ projectIds })).json()) as {
+      data: { id: string }[];
+      nextCursor: Record<string, string | null>;
+    };
+    expect(page.data.map((t) => t.id)).toEqual(["t6", "t5", "t4", "t3", "t2", "t1"]);
+    expect(page.nextCursor[b]).toBeNull();
+    expect(await (await query({ projectIds, cursor: page.nextCursor })).json()).toMatchObject({
+      data: [{ id: "t0" }],
+      nextCursor: null,
+    });
+  } finally {
+    await server.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("诊断令牌绑定会话且只能领取一次，更新拒绝非法版本", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-operations-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const code = "private-pairing-code";
+  const server = createRustWebServer(
+    { staticRoot: directory, access: { pairingCode: code } },
+    directory,
+  );
+  try {
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const send = (url: string, cookie = "", body?: unknown, key?: string) =>
+      fetch(origin + "/v1/" + url, {
+        method: body === undefined ? "GET" : "POST",
+        headers: {
+          origin,
+          cookie,
+          "content-type": "application/json",
+          ...(key ? { "idempotency-key": key } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    const pair = async () =>
+      (await send("access/pair", "", { code })).headers.get("set-cookie")?.split(";")[0] ?? "";
+    const cookie = await pair();
+    const other = await pair();
+    expect((await send("diagnostics")).status).toBe(401);
+    const snapshot = await send("diagnostics", cookie);
+    expect(snapshot.headers.get("cache-control")).toBe("no-store");
+    const data = (await snapshot.json()) as { logs: string[] };
+    expect(data).toMatchObject({
+      version: 1,
+      runtime: { nodeVersion: process.version, arch: process.arch, platform: process.platform },
+    });
+    expect(data.logs.length).toBeGreaterThan(0);
+    expect(JSON.stringify(data)).not.toContain(code);
+    expect(JSON.stringify(data)).not.toContain(cookie);
+    expect(await (await send("metrics/events", cookie)).json()).toMatchObject({
+      version: 1,
+      projects: [],
+    });
+    const archive = () => send("diagnostics/archive", cookie, { application: '{"private":true}' });
+    expect(
+      (await send("diagnostics/archive", cookie, { application: "", path: "secret" })).status,
+    ).toBe(400);
+    const { downloadId, fileName } = (await (await archive()).json()) as {
+      downloadId: string;
+      fileName: string;
+    };
+    expect((await archive()).ok).toBe(true);
+    expect((await archive()).status).toBe(429);
+    const download = "diagnostics/downloads/" + downloadId;
+    expect((await send(download, other)).status).toBe(404);
+    const result = await send(download, cookie);
+    expect(result.headers.get("content-disposition")).toContain(fileName);
+    const content = Buffer.from(await result.arrayBuffer());
+    expect(content.subarray(0, 2).toString()).toBe("PK");
+    expect(content.includes('{"private":true}')).toBe(true);
+    expect(content.includes("manifest.json")).toBe(true);
+    expect((await send(download, cookie)).status).toBe(404);
+    expect(await (await send("app-update/progress", cookie)).json()).toEqual({ progress: null });
+    expect((await send("app-info?refresh=bad", cookie)).status).toBe(400);
+    const invalid = { version: "1.4.0-beta.01" };
+    expect((await send("app-update", cookie, invalid)).status).toBe(400);
+    expect((await send("app-update", cookie, invalid, "invalid")).status).toBe(400);
+    expect(await (await send("app-update/progress", cookie)).json()).toEqual({ progress: null });
+  } finally {
+    await server.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("LAN 未配对时拒绝所有受保护的方法，已配对仍须验证来源和幂等键", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-lan-contract-"));
+  const code = "test-access";
+  const server = createRustWebServer(
+    { staticRoot: join(directory, "web"), access: { pairingCode: code } },
+    directory,
+  );
+  try {
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const { registered } = JSON.parse(
+      await readFile(new URL("../tests/fixtures/web-route-contract.json", import.meta.url), "utf8"),
+    ) as { registered: string[] };
+    const publicRoutes = new Set(["GET /v1/health", "GET /v1/access", "POST /v1/access/pair"]);
+    for (const route of registered) {
+      if (publicRoutes.has(route)) continue;
+      const [method, path] = route.split(" ");
+      if (!method || !path) throw new Error(route);
+      const res = await fetch(origin + path.replace(/:[a-zA-Z]+/gu, "sample"), { method });
+      expect(res.status, route).toBe(401);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toMatchObject({ code: "ACCESS_DENIED" });
+    }
+    const pair = await fetch(origin + "/v1/access/pair", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const cookie = pair.headers.get("set-cookie")?.split(";")[0];
+    if (!cookie) throw new Error("missing cookie");
+    const request = (path: string, method: string, body?: object, key?: string, source = origin) =>
+      fetch(origin + "/v1/" + path, {
+        method,
+        headers: {
+          cookie,
+          origin: source,
+          "content-type": "application/json",
+          ...(key ? { "idempotency-key": key } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    expect(
+      (await request("provider-connection/logout", "POST", {}, "logout", "https://example.org"))
+        .status,
+    ).toBe(403);
+    expect((await request("provider-connection/logout", "POST", {})).status).toBe(400);
+    expect(
+      (await request("provider-connection/custom", "PUT", { baseUrl: "" }, "custom")).status,
+    ).toBe(400);
+    expect(
+      (
+        await request(
+          "provider-connection/official-login/cancel",
+          "POST",
+          { loginId: "" },
+          "cancel",
+        )
+      ).status,
+    ).toBe(400);
+    expect((await request("provider-connection", "GET")).status).toBe(502);
+    expect((await request("engines/unknown", "GET")).status).toBe(400);
+    expect((await request("engines/claude/settings", "GET")).status).toBe(503);
+    expect((await request("engines/claude/connection", "DELETE", undefined, "delete")).status).toBe(
+      503,
+    );
+    const result = await request("history/compress", "POST", {}, "compress");
+    expect(result.status).toBe(503);
+    expect(await result.json()).toMatchObject({ code: "PROVIDER_ERROR", retryable: true });
+  } finally {
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("批量轮询项目与临时目录时不启动 ACP 进程", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-poll-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const projects = new LocalProjectRepository(store, store);
+  const control = join(directory, "launches");
+  const server = createRustWebServer(
+    { staticRoot: join(directory, "web") },
+    directory,
+    { ...process.env, CODEXLY_FIXTURE_CONTROL: directory },
+    fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
+  );
+  try {
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const scopes = ["temporary"];
+    for (let i = 0; i < 16; i++) {
+      const name = "project-" + String(i);
+      const path = join(directory, name);
+      await mkdir(path);
+      const project = await projects.register({ name, idempotencyKey: name, roots: [{ path }] });
+      scopes.push("projects/" + project.id);
+    }
+    for (const scope of scopes) {
+      const res = await fetch(origin + "/v1/" + scope + "/tasks?limit=25");
+      expect(await res.json()).toEqual({ data: [], nextCursor: null });
+    }
+    await expect(readFile(control)).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    await server.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("两个 Rust 进程共享 SQLite，另一端提交后只广播目录标识", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "catalog-sync-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const project = await new LocalProjectRepository(store, store).register({
+    name: "private-name",
+    idempotencyKey: "create",
+    roots: [{ path: directory }],
+  });
+  await store.close();
+  const first = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
+  const second = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
+  let socket: WebSocket | undefined;
+  try {
+    const [reader, writer] = await Promise.all(
+      [first, second].map((app) => app.listen({ host: "127.0.0.1", port: 0 })),
+    );
+    if (!reader || !writer) throw new Error("missing origin");
+    socket = new WebSocket(reader.replace("http:", "ws:") + "/v1/workbench/events", {
+      origin: reader,
+    });
+    await once(socket, "message");
+    const changed = once(socket, "message", { signal: AbortSignal.timeout(5000) });
+    const rename = await fetch(writer + "/v1/projects/" + project.id + "/rename", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "rename" },
+      body: JSON.stringify({ name: "new-private-name" }),
+    });
+    expect(rename.status).toBe(200);
+    const frame: unknown = (await changed)[0];
+    expect(JSON.parse(String(frame))).toEqual({
+      type: "catalog.changed",
+      projects: true,
+      tasks: [],
+      queues: [],
+      reset: false,
+      preferences: false,
+    });
+    expect(await (await fetch(reader + "/v1/projects")).json()).toMatchObject({
+      data: [{ name: "new-private-name" }],
+    });
+  } finally {
+    socket?.terminate();
+    await Promise.all([first.close(), second.close()]);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再次发送", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "retry-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  await store.close();
+  const host = join(directory, "host.mjs");
+  await writeFile(
+    host,
+    `
+ import {createInterface} from "node:readline";
+ import {appendFileSync,existsSync} from "node:fs";
+ for await (const line of createInterface({input:process.stdin})){
+ const {id,params}=JSON.parse(line);
+ const log=new URL("./calls",import.meta.url);
+ const first=!existsSync(log);
+ appendFileSync(log,params.idempotencyKey+"\\n");
+ console.log(JSON.stringify({id,...(params.idempotencyKey==="model"?{error:"ACP_MODEL_UNAVAILABLE"}:first?{error:"CODEX_HOME_MISSING"}:params.idempotencyKey==="unknown"?{error:"ACP_HOST_REQUEST_FAILED"}:{result:{id:"accepted",status:"completed"}})}));
+ }`,
+  );
+  const start = () =>
+    createRustWebServer(
+      { staticRoot: join(directory, "web"), standaloneCwd: directory },
+      directory,
+      process.env,
+      host,
+    );
+  let app = start();
+  try {
+    let origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const submit = (key: string, recoveryKey?: string) =>
+      fetch(origin + "/v1/temporary/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify({
+          type: "acp-prompt",
+          engine: "codex",
+          initialConfig: recoveryKey ? { enabled: true } : null,
+          recoveryKey,
+          input: { type: "prompt", text: "hello", attachments: [], skills: [] },
+        }),
+      });
+    const refused = await submit("safe");
+    expect(refused.status).toBe(502);
+    expect(await refused.json()).toEqual({
+      code: "PROVIDER_ERROR",
+      message: "CODEX_HOME_MISSING",
+      retryable: false,
+    });
+    expect((await submit("safe")).status).toBe(201);
+    expect((await submit("unknown")).status).toBe(502);
+    expect((await submit("model")).status).toBe(409);
+    await app.close();
+    app = start();
+    origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    expect((await submit("safe")).status).toBe(201);
+    const recovered = await submit("fixed", "model");
+    expect(recovered.status).toBe(201);
+    const { taskId } = (await recovered.json()) as { taskId: string };
+    expect(taskId).toBeTruthy();
+    expect(await (await submit("fixed", "model")).json()).toMatchObject({ taskId });
+    expect((await submit("model")).status).toBe(409);
+    expect((await submit("competing", "model")).status).toBe(409);
+    expect((await submit("invalid", "unknown")).status).toBe(409);
+    const uncertain = await submit("unknown");
+    expect(uncertain.status).toBe(409);
+    expect(await uncertain.json()).toMatchObject({ code: "SUBMISSION_OUTCOME_UNKNOWN" });
+    expect(await readFile(join(directory, "calls"), "utf8")).toBe(
+      "safe\nsafe\nunknown\nmodel\nfixed\n",
+    );
+  } finally {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端可接管", { timeout: 20000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-ipc-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  await store.close();
+  const host = join(directory, "host.mjs");
+  await writeFile(
+    host,
+    `
+    import {createInterface} from "node:readline";
+    import {appendFileSync} from "node:fs";
+    appendFileSync(new URL("./launches",import.meta.url),"started\\n");
+    const send=value=>console.log(JSON.stringify(value));
+    for await (const line of createInterface({input:process.stdin})){
+      const {id,params}=JSON.parse(line);
+      const emit=delta=>send({projectId:"temporary",event:{type:"agent_message.delta",taskId:"t",turnId:"turn",provider:"codex",payload:{delta}}});
+      if(params.engine==="codex"){
+        emit("第一");
+        send({id,snapshotProjectId:"temporary",result:{pid:process.pid,turns:[]}});
+        emit("第二");
+      }else send({id,result:{pid:process.pid,engine:params.engine}});
+    }
+  `,
+  );
+  const start = () =>
+    createRustWebServer({ staticRoot: join(directory, "web") }, directory, process.env, host);
+  const owner = start(),
+    peer = start();
+  const sockets: WebSocket[] = [];
+  try {
+    const options = { host: "127.0.0.1", port: 0 };
+    const a = await owner.listen(options),
+      b = await peer.listen(options);
+    const watch = async (origin: string) => {
+      const socket = new WebSocket(
+        origin.replace("http:", "ws:") + "/v1/temporary/events?afterSequence=0",
+        { origin },
+      );
+      sockets.push(socket);
+      const frames: unknown[] = [];
+      socket.on("message", (data: unknown) => frames.push(JSON.parse(String(data))));
+      await once(socket, "message", { signal: AbortSignal.timeout(3000) });
+      return frames;
+    };
+    const local = await watch(a),
+      remote = await watch(b);
+    const inspect = async (origin: string, engine: string) => {
+      const res = await fetch(origin + "/v1/acp/agents/" + engine);
+      expect(res.status).toBe(200);
+      return res.json() as Promise<{
+        pid: number;
+        engine: string;
+        snapshot: { pid: number };
+        checkpoint: { sequence: number };
+      }>;
+    };
+    const [first, snapshot, other] = await Promise.all([
+      inspect(a, "claude"),
+      inspect(b, "codex"),
+      inspect(b, "acp-other"),
+    ]);
+    expect(first.engine).toBe("claude");
+    expect(other).toEqual({ engine: "acp-other", pid: first.pid });
+    expect(snapshot.snapshot.pid).toBe(first.pid);
+    expect(snapshot.checkpoint.sequence).toBe(1);
+    for (const frames of [local, remote]) {
+      await expect.poll(() => frames.length).toBe(3);
+      expect(frames.slice(1)).toMatchObject([
+        { events: [{ sequence: 1, payload: { delta: "第一" } }] },
+        { events: [{ sequence: 2, payload: { delta: "第二" } }] },
+      ]);
+    }
+    expect(await readFile(join(directory, "launches"), "utf8")).toBe("started\n");
+    sockets[0]?.terminate();
+    await owner.close();
+    await expect
+      .poll(() => remote[3], { timeout: 1500 })
+      .toMatchObject({ type: "resync.required" });
+    expect((await inspect(b, "claude")).pid).not.toBe(first.pid);
+    expect(await readFile(join(directory, "launches"), "utf8")).toBe("started\nstarted\n");
+  } finally {
+    for (const socket of sockets) socket.terminate();
+    await Promise.all([owner.close(), peer.close()]);
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
+test("更新命令的读取端提前关闭时正常退出", async () => {
+  const command = fileURLToPath(new URL("../dist/package-update-command.js", import.meta.url));
+  const child = spawn(process.execPath, [command, "invalid"]);
+  const closed = once(child, "close");
+  let errors = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    errors += chunk;
+  });
+  child.stdout.destroy();
+  expect((await closed)[0], errors).toBe(0);
+  expect(errors).not.toContain("EPIPE");
+});
+
+test("取消应用信息请求后，后续请求复用同一次更新检查", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-disconnect-"));
+  const hook = join(directory, "registry.mjs");
+  const calls = join(directory, "calls");
+  // 通过文件屏障在查询开始后断开 HTTP，确保取消发生在子进程回写前，全程不访问 npm。
+  await writeFile(
+    hook,
+    `
+    import { appendFileSync, existsSync } from "node:fs";
+    import { setTimeout } from "node:timers/promises";
+    globalThis.fetch = async () => {
+      appendFileSync(new URL("./calls",import.meta.url),"check\\n");
+      for(let n=0;n<300 && !existsSync(new URL("./resume",import.meta.url));n++) await setTimeout(10);
+      return Response.json({latest:"0.0.1"});
+    };
+  `,
+  );
+  const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory, {
+    ...process.env,
+    NODE_OPTIONS: "--import=" + pathToFileURL(hook).href,
+  });
+  const controller = new AbortController();
+  try {
+    const url = (await app.listen({ host: "127.0.0.1", port: 0 })) + "/v1/app-info";
+    const pending = fetch(url, { signal: controller.signal });
+    await expect.poll(() => readFile(calls, "utf8").catch(() => "")).toBe("check\n");
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    await writeFile(join(directory, "resume"), "");
+    expect(await (await fetch(url)).json()).toMatchObject({
+      status: "current",
+      latestVersion: "0.0.1",
+    });
+    expect(await readFile(calls, "utf8")).toBe("check\n");
+  } finally {
+    controller.abort();
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

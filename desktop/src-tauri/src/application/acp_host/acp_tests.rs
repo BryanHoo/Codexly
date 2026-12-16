@@ -114,8 +114,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         .expect("历史目录读取成功后应返回会话默认配置");
     assert_eq!(defaults["configOptions"][0]["currentValue"], "test");
 
-    let preferences = &crate::infrastructure::local_catalog::application_preferences::contract()
-        .unwrap()["defaults"];
+    let mut preferences = crate::infrastructure::local_catalog::application_preferences::contract()
+        .unwrap()["defaults"].clone();
+    // 提示词优化默认关闭，集成测试显式模拟用户已启用该功能。
+    preferences["promptOptimizationEnabled"]=json!(true);
     for (purpose, expected) in [
         ("commit", "docs: update README"),
         ("optimize", "优化后的正文"),

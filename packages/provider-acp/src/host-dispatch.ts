@@ -1,3 +1,5 @@
+import { migrateAcpSettings } from "./migration.js";
+import { acpModels } from "./session-options.js";
 import { SaveAgentInstructionsSchema } from "@codexly/protocol/application-preferences";
 import { withAcpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import type { AcpQueue } from "./queue.js";
@@ -14,12 +16,18 @@ import {
   AcpAuthElicitationRequestSchema,
   AcpConfigPreviewRequestSchema,
   AgentEngineSchema,
+  ClaudeSettingsSchema,
+  AgentGlobalSettingsSchema,
+  AgentProjectDefaultsSchema,
+  AgentTaskSettingsSchema,
+  StartAgentTurnRequestSchema,
   AcpDefaultsRequestSchema,
   AcpSessionConfigRequestSchema,
   AcpProviderConfigSchema,
   AgentTurnOptionsSchema,
   ResolvePendingRequestRequestSchema,
   ReorderAgentQueuedSubmissionsRequestSchema,
+  StartAgentQueuedSubmissionRequestSchema,
   PinAgentTaskRequestSchema,
   ForkAgentTaskRequestSchema,
   RenameAgentTaskRequestSchema,
@@ -74,6 +82,12 @@ export async function dispatchAcpHost(
 ): Promise<unknown> {
   const params = hostRecord(message["params"] ?? {}),
     method = text(message, "method");
+  // 旧配置仍使用同一份协议校验，避免两端对权限字段的可接受值产生分歧。
+  if (method === "validate.claude") return Value.Check(ClaudeSettingsSchema, params);
+  if (method === "validate.global") return Value.Check(AgentGlobalSettingsSchema, params);
+  if (method === "validate.project") return Value.Check(AgentProjectDefaultsSchema, params);
+  if (method === "validate.task") return Value.Check(AgentTaskSettingsSchema, params);
+  if (method === "validate.turn") return Value.Check(StartAgentTurnRequestSchema, params);
   if (method === "agents.list")
     return params["refresh"] === true
       ? runtime.catalog.refresh()
@@ -126,6 +140,14 @@ export async function dispatchAcpHost(
     switch (method) {
       case "agent.quota":
         return service.readQuota(signal);
+      case "agent.legacyDefaults": {
+        const current = await service.readDefaults();
+        const migration = migrateAcpSettings(hostRecord(params["changes"]), current.configOptions);
+        if (migration.unmapped.length) throw new Error("无法将旧设置映射到 ACP 配置");
+        return service.updateDefaults({ ...current.defaults, ...migration.values });
+      }
+      case "agent.models":
+        return acpModels((await service.readDefaults()).configOptions);
       case "agent.inspect":
         return service.inspect();
       case "agent.authenticate": {
@@ -248,6 +270,7 @@ export async function dispatchAcpHost(
   const scope = message["scope"],
     provider = runtime.forScope(scope);
   subscribe(provider, scope);
+  if (method === "project.skills") return provider.listSkills();
   if (method === "prompt.stop") return stopHostAcpPrompt(provider, params);
   if (method === "task.start") {
     if (!Value.Check(AgentEngineSchema, params["engine"])) throw new Error("Invalid engine");
@@ -335,6 +358,7 @@ export async function dispatchAcpHost(
         text(params, "queuedSubmissionId"),
         params["input"],
         params["status"],
+        params["retainedAttachmentIds"],
       );
       return { queuedSubmission, queue: { data: await queue.list(provider, scope.id, id) } };
     }
@@ -346,17 +370,18 @@ export async function dispatchAcpHost(
       return { status: "reordered", queue: { data: await queue.list(provider, scope.id, id) } };
     }
     case "queue.start": {
+      const { taskId: _task, ...input } = params;
+      if (!Value.Check(StartAgentQueuedSubmissionRequestSchema, input))
+        throw new Error("Invalid queue start");
+      // 由任务锁内的共享队列核对活动回合，避免检查和实际投递之间切换回合。
       const turn = await queue.start(
         provider,
         scope.id,
         id,
-        typeof params["queuedSubmissionId"] === "string" ? params["queuedSubmissionId"] : undefined,
+        input.queuedSubmissionId,
+        input.expectedTurnId,
       );
-      return {
-        taskId: id,
-        turn,
-        queue: { data: await queue.list(provider, scope.id, id) },
-      };
+      return { taskId: id, turn, queue: { data: await queue.list(provider, scope.id, id) } };
     }
     case "queue.delete": {
       const deleted = await queue.delete(

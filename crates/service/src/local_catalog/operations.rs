@@ -1,0 +1,470 @@
+use super::*;
+use rusqlite::{params, types::Value as SqlValue};
+
+fn read(db: &Connection, table: &str, id: &str) -> Result<Value, CatalogError> {
+    let mapper = if table == "managed_projects" {
+        project
+    } else {
+        task
+    };
+    let select = if table == "managed_projects" {
+        "SELECT * FROM managed_projects"
+    } else {
+        previews::SELECT
+    };
+    db.query_row(&format!("{select} WHERE id=?"), [id], mapper)
+        .optional()
+        .map(|v| v.unwrap_or(Value::Null))
+        .map_err(db_error)
+}
+fn projects(db: &Connection) -> Result<Value, CatalogError> {
+    let mut statement = db
+        .prepare_cached("SELECT * FROM managed_projects ORDER BY position,id")
+        .map_err(db_error)?;
+    let values = statement
+        .query_map([], project)
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    Ok(json!(values))
+}
+fn put_project(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
+    let id = string(p, "id")?;
+    let schema: Value = serde_json::from_str(include_str!(
+        "../../../../packages/protocol/src/local-catalog-schema.json"
+    ))
+    .map_err(|_| CatalogError::InvalidMessage)?;
+    db.execute(
+        string(&schema, "putProjectSql")?,
+        params![
+            id,
+            string(p, "name")?,
+            string(p, "path")?,
+            string(p, "createdAt")?
+        ],
+    )
+    .map_err(db_error)?;
+    read(db, "managed_projects", id)
+}
+fn put_task(db: &Connection, t: &Value) -> Result<Value, CatalogError> {
+    assert_immutable_binding(&read(db, "managed_tasks", string(t, "id")?)?, t)?;
+    db.execute(
+        "INSERT INTO managed_tasks VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+        params![
+            string(t, "id")?,
+            t["projectId"].as_str(),
+            string(t, "title")?,
+            string(t, "cwd")?,
+            string(t, "provider")?,
+            t["sessionId"].as_str(),
+            t["updatedAt"]
+                .as_f64()
+                .ok_or(CatalogError::InvalidMessage)?,
+            t["pinned"] == true,
+            t["archived"] == true,
+            string(t, "status")?
+        ],
+    )
+    .map_err(db_error)?;
+    read(db, "managed_tasks", string(t, "id")?)
+}
+
+fn assert_immutable_binding(current: &Value, candidate: &Value) -> Result<(), CatalogError> {
+    if current.is_null() {
+        return Ok(());
+    }
+    // 与 Web Worker 保持一致：首次绑定允许写入，同值重放允许，改绑必须显式失败。
+    for key in ["provider", "projectId", "sessionId"] {
+        if key == "sessionId" && current[key].is_null() {
+            continue;
+        }
+        if let Some(value) = candidate.get(key)
+            && value != &current[key]
+        {
+            return Err(CatalogError::ImmutableBinding);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value, CatalogError> {
+    match op {
+        "settings.read" | "settings.write" => super::settings::execute(db, op, p),
+        "attachment.register" | "attachment.read" => {
+            let project = string(p, "projectId")?;
+            let id = string(p, "id")?;
+            if op == "attachment.register" {
+                // 同一上传键只绑定第一次提交的内容。返回原记录供调用方比较摘要，禁止静默覆盖。
+                db.execute("INSERT INTO native_web_attachments(project_id,id,metadata) VALUES(?,?,?) ON CONFLICT DO NOTHING",params![project,id,p["metadata"].to_string()]).map_err(db_error)?;
+            }
+            let data: Option<String> = db
+                .query_row(
+                    "SELECT metadata FROM native_web_attachments WHERE project_id=? AND id=?",
+                    [project, id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(db_error)?;
+            data.map(|raw| serde_json::from_str(&raw).map_err(|_| CatalogError::StateUnavailable))
+                .transpose()
+                .map(|v| v.unwrap_or(Value::Null))
+        }
+        "todo.list" | "todo.create" | "todo.import" | "todo.update" | "todo.delete" => {
+            super::todos::execute(db, op, p)
+        }
+        "question.sync" | "question.read" | "question.update" => {
+            super::questions::execute(db, op, p)
+        }
+        "acp.queue" => super::queue::execute(db, p),
+        "acp.storage.read" | "acp.storage.claim" | "acp.storage.release" => {
+            super::acp_storage_locks::execute(db, op, p)
+        }
+        "acp.session.background" | "acp.session.background.list" => {
+            let engine = string(p, "engine")?;
+            if !crate::valid_agent_engine(engine) {
+                return Err(CatalogError::InvalidMessage);
+            }
+            let schema: Value = serde_json::from_str(include_str!(
+                "../../../../packages/protocol/src/local-catalog-schema.json"
+            ))
+            .map_err(|_| CatalogError::InvalidMessage)?;
+            if op == "acp.session.background.list" {
+                let mut list = db
+                    .prepare_cached(string(&schema, "acpListBackgroundSql")?)
+                    .map_err(db_error)?;
+                let ids = list
+                    .query_map([engine], |row| row.get::<_, String>(0))
+                    .map_err(db_error)?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(db_error)?;
+                return Ok(json!(ids));
+            }
+            let session_id = string(p, "sessionId")?;
+            if session_id.is_empty() {
+                return Err(CatalogError::InvalidMessage);
+            }
+            db.execute(
+                string(&schema, "acpMarkBackgroundSql")?,
+                params![engine, session_id],
+            )
+            .map_err(db_error)?;
+            Ok(Value::Null)
+        }
+        "acp.session.rebind" => {
+            let id = string(p, "id")?;
+            let session_id = string(p, "sessionId")?;
+            let expected = string(p, "expectedSessionId")?;
+            if [id, session_id, expected]
+                .iter()
+                .any(|value| value.is_empty())
+            {
+                return Err(CatalogError::InvalidMessage);
+            }
+            if session_id == expected {
+                return Ok(json!(false));
+            }
+            let schema: Value = serde_json::from_str(include_str!(
+                "../../../../packages/protocol/src/local-catalog-schema.json"
+            ))
+            .map_err(|_| CatalogError::InvalidMessage)?;
+            // 使用与 Web 相同的条件更新；普通 task.patch 仍禁止改绑。
+            db.execute(
+                string(&schema, "acpRebindSessionSql")?,
+                params![session_id, id, expected],
+            )
+            .map(|changed| json!(changed == 1))
+            .map_err(db_error)
+        }
+        "acp.title.claim" | "acp.title.finish" => super::acp_task_titles::execute(db, op, p),
+        "app.preferences.read" | "app.preferences.patch" | "app.preferences.importInstructions" => {
+            super::application_preferences::execute(db, op, p)
+        }
+        "acp.plan.view" | "acp.plan.commit" => super::acp_plan_commit::execute(db, op, p),
+        "acp.plan.completion.read" | "acp.plan.completion.put" => {
+            super::acp_plan_completion::execute(db, op, p)
+        }
+        "acp.resource.begin" | "acp.resource.seal" | "acp.resource.abort" | "acp.resource.list"
+        | "acp.plan.save" => super::acp_plan_resources::execute(db, op, p),
+        "acp.plan.list" | "acp.plan.due" | "acp.plan.active" | "acp.plan.nextDue" => {
+            super::acp_plan_index::execute(db, op, p)
+        }
+        "acp.plan.arm" | "acp.plan.readState" | "acp.plan.readRun" | "acp.plan.claim"
+        | "acp.plan.claimRef" | "acp.plan.finish" | "acp.plan.history" | "acp.plan.summary" => {
+            super::acp_plan_state::execute(db, op, p)
+        }
+        "acp.plan.read" | "acp.plan.set" | "acp.plan.delete" => {
+            super::acp_scheduled_plans::execute(db, op, p)
+        }
+        "acp.submission.task"
+        | "acp.submission.inspect"
+        | "acp.submission.prepare"
+        | "acp.submission.read"
+        | "acp.submission.begin"
+        | "acp.submission.complete"
+        | "acp.submission.recover"
+        | "acp.submission.retry" => super::acp_submissions::execute(db, op, p),
+        "prompts.sync" => super::saved_prompts::execute(db, p),
+        "project.list" => projects(db),
+        "project.read" => read(db, "managed_projects", string(p, "id")?),
+        "project.put" => put_project(db, p),
+        "project.rename" => {
+            let name = string(p, "name")?.trim();
+            if name.is_empty() {
+                return Err(CatalogError::InvalidMessage);
+            }
+            db.execute(
+                "UPDATE managed_projects SET name=? WHERE id=?",
+                params![name, string(p, "id")?],
+            )
+            .map_err(db_error)?;
+            read(db, "managed_projects", string(p, "id")?)
+        }
+        "project.remove" => {
+            let active = db
+                .query_row(
+                    "SELECT 1 FROM visible_chat_tasks WHERE project_id=? AND status='active' LIMIT 1",
+                    [string(p, "id")?],
+                    |r| r.get::<_, i64>(0),
+                )
+                .optional()
+                .map_err(db_error)?;
+            if active.is_some() {
+                return Err(CatalogError::TaskRunning);
+            }
+            Ok(json!(
+                db.execute(
+                    "DELETE FROM managed_projects WHERE id=?",
+                    [string(p, "id")?]
+                )
+                .map_err(db_error)?
+                    > 0
+            ))
+        }
+        "project.reorder" => {
+            let ids = p["ids"].as_array().ok_or(CatalogError::InvalidMessage)?;
+            let current = projects(db)?;
+            let current = current.as_array().ok_or(CatalogError::InvalidMessage)?;
+            let unique = ids
+                .iter()
+                .filter_map(Value::as_str)
+                .collect::<std::collections::HashSet<_>>();
+            if ids.len() != current.len()
+                || unique.len() != ids.len()
+                || current
+                    .iter()
+                    .any(|v| !unique.contains(v["id"].as_str().unwrap_or_default()))
+            {
+                return Err(CatalogError::InvalidMessage);
+            }
+            let transaction = db.transaction().map_err(db_error)?;
+            for (position, id) in ids.iter().enumerate() {
+                transaction
+                    .execute(
+                        "UPDATE managed_projects SET position=? WHERE id=?",
+                        params![position as i64, id.as_str()],
+                    )
+                    .map_err(db_error)?;
+            }
+            transaction.commit().map_err(db_error)?;
+            projects(db)
+        }
+        "task.put" => put_task(db, p),
+        "task.read" => read(db, "managed_tasks", string(p, "id")?),
+        "task.preview" => {
+            let id = string(p, "id")?;
+            if read(db, "managed_tasks", id)?.is_null() {
+                return Err(CatalogError::InvalidMessage);
+            }
+            previews::write(db, id, string(p, "preview")?)?;
+            read(db, "managed_tasks", id)
+        }
+        "task.recoverPreviews" => Ok(json!(previews::recover(
+            db,
+            Path::new(string(p, "databasePath")?)
+        )?)),
+        "task.bindings" => {
+            let mut statement = db.prepare_cached(previews::SELECT).map_err(db_error)?;
+            Ok(json!(
+                statement
+                    .query_map([], task)
+                    .map_err(db_error)?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(db_error)?
+            ))
+        }
+        "task.patch" => {
+            // 先持写锁再读取整行，避免状态补丁覆盖另一连接刚提交的名称或管理字段。
+            let transaction = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(db_error)?;
+            let result = patch_task(&transaction, p)?;
+            transaction.commit().map_err(db_error)?;
+            Ok(result)
+        }
+        "task.remove" => {
+            let transaction = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(db_error)?;
+            let id = string(p, "id")?;
+            let task = read(&transaction, "managed_tasks", id)?;
+            if task["status"] == "active" {
+                return Err(CatalogError::TaskRunning);
+            }
+            if p["hideNativeSession"] == true
+                && let Some(session_id) = task["sessionId"].as_str()
+            {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO acp_background_sessions(engine, session_id) VALUES (?, ?)",
+                    params![string(&task, "provider")?, session_id],
+                ).map_err(db_error)?;
+            }
+            let removed = transaction
+                .execute("DELETE FROM managed_tasks WHERE id=?", [id])
+                .map_err(db_error)?
+                > 0;
+            transaction.commit().map_err(db_error)?;
+            Ok(json!(removed))
+        }
+        "task.list" => list_tasks(db, p),
+        "migration.done" => Ok(json!(
+            db.query_row(
+                "SELECT 1 FROM managed_catalog_migration WHERE id=1",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .optional()
+            .map_err(db_error)?
+            .is_some()
+        )),
+        "migration.import" => {
+            let transaction = db.transaction().map_err(db_error)?;
+            if transaction
+                .query_row(
+                    "SELECT 1 FROM managed_catalog_migration WHERE id=1",
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )
+                .optional()
+                .map_err(db_error)?
+                .is_some()
+            {
+                return Ok(Value::Null);
+            }
+            for project in p["projects"]
+                .as_array()
+                .ok_or(CatalogError::InvalidMessage)?
+            {
+                put_project(&transaction, project)?;
+            }
+            for task in p["tasks"].as_array().ok_or(CatalogError::InvalidMessage)? {
+                put_task(&transaction, task)?;
+            }
+            transaction
+                .execute("INSERT INTO managed_catalog_migration VALUES (1)", [])
+                .map_err(db_error)?;
+            transaction.commit().map_err(db_error)?;
+            Ok(Value::Null)
+        }
+        _ => Err(CatalogError::InvalidMessage),
+    }
+}
+fn list_tasks(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
+    let mut clauses = vec!["archived = ?"];
+    let mut values = vec![SqlValue::Integer(i64::from(p["archived"] == true))];
+    if let Some(providers) = p.get("providers") {
+        let providers = providers.as_array().ok_or(CatalogError::InvalidMessage)?;
+        if providers.len() > 256
+            || providers
+                .iter()
+                .any(|provider| !provider.as_str().is_some_and(crate::valid_agent_engine))
+        {
+            return Err(CatalogError::InvalidMessage);
+        }
+        // 引擎过滤先于 LIMIT 和游标，避免未启用引擎挤占综合搜索的候选页。
+        clauses.push("provider IN (SELECT value FROM json_each(?))");
+        values.push(SqlValue::Text(Value::Array(providers.clone()).to_string()));
+    }
+    if let Some(project) = p.get("projectId") {
+        clauses.push("project_id IS ?");
+        values.push(
+            project
+                .as_str()
+                .map_or(SqlValue::Null, |s| SqlValue::Text(s.to_owned())),
+        );
+    }
+    if p["completed"] == true {
+        clauses.push("status IN ('idle','notLoaded') AND project_id IS NOT NULL");
+    }
+    if p["pinned"] == true {
+        clauses.push("pinned = 1");
+    }
+    if let Some(search) = p["searchTerm"].as_str() {
+        clauses.push("instr(lower(COALESCE(NULLIF(title,''),preview,'')),lower(?)) > 0");
+        values.push(SqlValue::Text(search.to_owned()));
+    }
+    if let Some(cursor) = p["cursor"].as_str() {
+        let cursor: (f64, String) =
+            serde_json::from_str(cursor).map_err(|_| CatalogError::InvalidMessage)?;
+        clauses.push("(updated_at,id) < (?,?)");
+        values.extend([SqlValue::Real(cursor.0), SqlValue::Text(cursor.1)]);
+    }
+    let limit = p["limit"].as_u64().unwrap_or(50).clamp(1, 100) as usize;
+    values.push(SqlValue::Integer((limit + 1) as i64));
+    let mut statement = db
+        .prepare_cached(&format!(
+            "{} WHERE {} ORDER BY updated_at DESC,id DESC LIMIT ?",
+            previews::SELECT,
+            clauses.join(" AND ")
+        ))
+        .map_err(db_error)?;
+    let mut data = statement
+        .query_map(rusqlite::params_from_iter(values), task)
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    let more = data.len() > limit;
+    data.truncate(limit);
+    let cursor = if more {
+        data.last()
+            .map(|t| json!([t["updatedAt"], t["id"]]).to_string())
+    } else {
+        None
+    };
+    Ok(json!({"data":data,"nextCursor":cursor}))
+}
+
+fn patch_task(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
+    let mut next = read(db, "managed_tasks", string(p, "id")?)?;
+    if next.is_null() {
+        return Err(CatalogError::InvalidMessage);
+    }
+    assert_immutable_binding(&next, p)?;
+    if next["status"] == "active" && p["archived"] == true {
+        return Err(CatalogError::TaskRunning);
+    }
+    for key in [
+        "title",
+        "cwd",
+        "sessionId",
+        "updatedAt",
+        "pinned",
+        "archived",
+        "status",
+    ] {
+        if let Some(value) = p.get(key)
+            && (key != "sessionId" || next[key].is_null())
+        {
+            next[key] = value.clone();
+        }
+    }
+    if p.get("title").is_some() {
+        let title = string(&next, "title")?.trim().to_owned();
+        if title.is_empty() {
+            return Err(CatalogError::InvalidMessage);
+        }
+        next["title"] = json!(title);
+    }
+    db.execute("UPDATE managed_tasks SET title=?,cwd=?,session_id=?,updated_at=?,pinned=?,archived=?,status=? WHERE id=?",
+        params![string(&next,"title")?,string(&next,"cwd")?,next["sessionId"].as_str(),next["updatedAt"].as_f64(),next["pinned"]==true,next["archived"]==true,string(&next,"status")?,string(&next,"id")?]).map_err(db_error)?;
+    Ok(next)
+}

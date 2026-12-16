@@ -107,3 +107,5 @@ $RECYCLE.BIN/
 desktop/src-tauri/resources/runtime/
 desktop/src-tauri/resources/.runtime-*/
 desktop/src-tauri/binaries/
+
+/crates/target/

@@ -1,0 +1,198 @@
+use super::*;
+use axum::extract::Path;
+use codexly_service::{encoding::encode_lower_hex, local_catalog::questions::collect};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+
+type Params = HashMap<String, String>;
+type Reply = Result<Json<Value>, Response>;
+
+fn unavailable() -> Response {
+    error(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "PROVIDER_ERROR",
+        "Question storage unavailable",
+    )
+}
+fn unknown() -> Response {
+    error(
+        StatusCode::CONFLICT,
+        "SUBMISSION_OUTCOME_UNKNOWN",
+        "Answer delivery outcome is unknown",
+    )
+}
+fn resolved() -> Response {
+    error(
+        StatusCode::CONFLICT,
+        "ASYNC_QUESTION_RESOLVED",
+        "Question is already resolved",
+    )
+}
+
+async fn sync(state: &Server, path: &Params, dismiss: Value) -> Result<Value, Response> {
+    let project = catalog::scope(path).ok_or_else(missing)?;
+    let task = &path["task"];
+    let scope = tasks::scope(state, project, task).await?;
+    let snapshot = host::call(state, "task.read", json!({"taskId":task}), scope).await?;
+    let turns = snapshot["snapshot"]["turns"]
+        .as_array()
+        .ok_or_else(unavailable)?;
+    let running: Vec<_> = turns
+        .iter()
+        .filter(|t| t["status"] == "running")
+        .map(|t| &t["id"])
+        .collect();
+    let groups = collect(turns).map_err(|_| unavailable())?;
+    state.catalog.call("question.sync",json!({"projectId":project,"taskId":task,"running":running,"groups":groups,"dismiss":dismiss})).await.map_err(|_|unavailable())
+}
+
+pub async fn list(State(state): State<App>, Path(path): Path<Params>) -> Reply {
+    Ok(Json(sync(&state, &path, Value::Null).await?))
+}
+
+pub async fn change(State(state): State<App>, Path(path): Path<Params>, body: Input) -> Reply {
+    let project = catalog::scope(&path).ok_or_else(missing)?;
+    let task = &path["task"];
+    let Json(body) = body.map_err(|_| invalid())?;
+    if body.as_object().is_none_or(|obj| obj.len() != 1) {
+        return Err(invalid());
+    }
+    let notify = || {
+        let _ = state
+            .events
+            .send(json!({"type":"async-questions.changed","projectId":project,"taskId":task}));
+    };
+    let Some(id) = path.get("question") else {
+        let ids = body["ids"]
+            .as_array()
+            .filter(|a| (1..=10000).contains(&a.len()))
+            .ok_or_else(invalid)?;
+        let mut seen = HashSet::new();
+        for id in ids {
+            let s = id
+                .as_str()
+                .filter(|s| (1..=128).contains(&s.encode_utf16().count()))
+                .ok_or_else(invalid)?;
+            if !seen.insert(s) {
+                return Err(invalid());
+            }
+        }
+        let page = sync(&state, &path, body["ids"].clone()).await?;
+        notify();
+        return Ok(Json(page));
+    };
+    let answers = body["answers"]
+        .as_array()
+        .filter(|v| (1..=100).contains(&v.len()))
+        .ok_or_else(invalid)?;
+    let mut trimmed = Vec::new();
+    for a in answers {
+        trimmed.push(
+            a.as_str()
+                .filter(|s| !s.trim().is_empty() && s.encode_utf16().count() <= 4000)
+                .ok_or_else(invalid)?
+                .trim(),
+        );
+    }
+    let scope = tasks::scope(&state, project, task).await?;
+    let key = json!({"projectId":project,"taskId":task,"id":id});
+    let mut record = state
+        .catalog
+        .call("question.read", key.clone())
+        .await
+        .map_err(|_| unavailable())?;
+    if record.is_null() {
+        return Err(error(
+            StatusCode::NOT_FOUND,
+            "ASYNC_QUESTION_NOT_FOUND",
+            "Question not found",
+        ));
+    }
+    let fingerprint = encode_lower_hex(Sha256::digest(json!(trimmed).to_string()));
+    if !record["fingerprint"].is_null() && record["fingerprint"] != fingerprint {
+        return Err(resolved());
+    }
+    match record["group"]["status"].as_str() {
+        Some("answered") if record["result"].is_object() => {
+            let mut result = record["result"].take();
+            result["questions"] = sync(&state, &path, Value::Null).await?;
+            return Ok(Json(result));
+        }
+        Some("answering") => return Err(unknown()),
+        Some("pending") => {}
+        _ => return Err(resolved()),
+    }
+    let questions = record["group"]["questions"]
+        .as_array()
+        .filter(|v| v.len() == trimmed.len())
+        .ok_or_else(invalid)?;
+    let mut parts = Vec::new();
+    for (question, answer) in questions.iter().zip(trimmed) {
+        parts.push(format!(
+            "{}\n{}",
+            question["title"].as_str().ok_or_else(invalid)?,
+            answer
+        ));
+    }
+    let text = parts.join("\n\n");
+    if text.encode_utf16().count() > 100000 {
+        return Err(invalid());
+    }
+    let snapshot = host::call(&state, "task.read", json!({"taskId":task}), scope.clone()).await?;
+    let running = snapshot["snapshot"]["turns"]
+        .as_array()
+        .ok_or_else(unavailable)?
+        .iter()
+        .rev()
+        .find(|t| t["status"] == "running")
+        .and_then(|t| t["id"].as_str());
+    let input = json!({"type":"prompt","text":text,"skills":[],"attachments":[]});
+    let prompt = attachments::prompt(&state, project, &input).await?;
+    let mut update = key;
+    record["fingerprint"] = json!(fingerprint);
+    record["group"]["status"] = json!("answering");
+    update["record"] = record;
+    update["expected"] = json!("pending");
+    if state
+        .catalog
+        .call("question.update", update.clone())
+        .await
+        .map_err(|_| unavailable())?
+        != true
+    {
+        return Err(resolved());
+    }
+    notify();
+    // 运行中的回合使用引导；结束后复用任务的 ACP 会话设置开启新回合。占用后的失败不能盲目重发。
+    let mut params =
+        json!({"taskId":task,"input":prompt,"idempotencyKey":format!("question-{id}")});
+    let (turn, turn_id) = if let Some(turn) = running {
+        params["turnId"] = json!(turn);
+        host::call(&state, "turn.steer", params, scope)
+            .await
+            .map_err(|_| unknown())?;
+        (Value::Null, json!(turn))
+    } else {
+        let turn = host::call(&state, "prompt.start", params, scope)
+            .await
+            .map_err(|_| unknown())?;
+        let turn_id = turn["id"].as_str().ok_or_else(unknown)?.to_owned();
+        (turn, json!(turn_id))
+    };
+    update["expected"] = json!("answering");
+    update["record"]["group"]["status"] = json!("answered");
+    let mut result = json!({"question":update["record"]["group"],"input":input,"turn":turn,"turnId":turn_id,"messageId":uuid::Uuid::new_v4().to_string(),"checkpoint":snapshot["checkpoint"]});
+    update["record"]["result"] = result.clone();
+    if state
+        .catalog
+        .call("question.update", update)
+        .await
+        .map_err(|_| unknown())?
+        != true
+    {
+        return Err(unknown());
+    }
+    notify();
+    result["questions"] = sync(&state, &path, Value::Null).await?;
+    Ok(Json(result))
+}

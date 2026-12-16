@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   projectTasksInfiniteQueryOptions,
   taskQueueQueryKey,
+  catalogQueryChanged,
   taskSnapshotQueryOptions,
 } from "./task-queries.js";
 
@@ -27,4 +28,23 @@ describe("shared task queries", () => {
     expect(options.queryKey).toEqual(["projects", "p", "tasks", "t"]);
     expect(taskQueueQueryKey("p", "t")).toEqual(["projects", "p", "tasks", "t", "queue"]);
   });
+});
+
+it("跨端失效只刷新受影响的目录和队列，保留在途任务快照", () => {
+  const change = {
+    type: "catalog.changed" as const,
+    projects: false,
+    preferences: false,
+    reset: false,
+    tasks: ["p"],
+    queues: [["p", "a"] as [string, string]],
+  };
+  expect(catalogQueryChanged(["projects", "p", "tasks", "pinned"], change)).toBe(true);
+  expect(catalogQueryChanged(["projects", "p", "tasks", "a"], change)).toBe(false);
+  expect(catalogQueryChanged(taskQueueQueryKey("p", "a"), change)).toBe(true);
+  expect(catalogQueryChanged(taskQueueQueryKey("p", "b"), change)).toBe(false);
+  expect(catalogQueryChanged(["projects", "other", "tasks"], change)).toBe(false);
+  expect(catalogQueryChanged(["projects", "other", "tasks"], { ...change, reset: true })).toBe(
+    true,
+  );
 });

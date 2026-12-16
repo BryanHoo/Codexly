@@ -1,0 +1,43 @@
+[package]
+name = "codexly-service"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[features]
+e2e = []
+
+[dependencies]
+reqwest = { version = "0.13.2", default-features = false, features = ["rustls", "stream", "system-proxy"] }
+# 社区 Jiff 移植保留原有 RRULE 迭代算法，来源及兼容修改见 vendor/rrule/CODEXLY.md。
+rrule = { path = "../../desktop/src-tauri/vendor/rrule", version = "0.14.0" }
+futures-util = "0.3.32"
+jiff = { version = "0.2.35", default-features = false, features = ["std"] }
+log = "0.4.34"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+sha2 = "0.11.0"
+thiserror = "2.0.20"
+uuid = { version = "1.28.0", features = ["v4"] }
+tokio = { version = "1.50.0", features = ["net", "fs", "rt", "sync", "macros", "io-util", "process", "time"] }
+
+base64 = "0.23.1"
+ignore = "0.4"
+memchr = "2.8.3"
+tempfile = "3.27.0"
+tokio-util = "0.7.18"
+
+[target.'cfg(windows)'.dependencies]
+atomicwrites = "0.4.4"
+dunce = "1.0.5"
+
+[dev-dependencies]
+tokio = { version = "1.50.0", features = ["macros", "rt-multi-thread", "time", "sync"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[target.'cfg(unix)'.dependencies]
+nix = "=0.32.0"

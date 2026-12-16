@@ -79,7 +79,9 @@ export type PersistentTaskQueueOptions = Readonly<{
   >;
 }>;
 
-type QueueInput = AgentPromptInput | (() => Promise<AgentPromptInput>);
+export class TaskQueueOutcomeUnknownError extends TaskQueueBlockedError {}
+
+type QueueInput = AgentPromptInput | ((current?: AgentQueueRecord) => Promise<AgentPromptInput>);
 
 export class PersistentTaskQueue {
   readonly #attachmentStore: QueueAttachmentStore;
@@ -200,9 +202,10 @@ export class PersistentTaskQueue {
   }
 
   async #startNextUnlocked(runtime: QueueRuntime): Promise<void> {
-    const [first] = await this.#repository.listQueue(runtime.projectId, runtime.taskId);
-    if (first?.status !== "queued") return;
-    await this.#startUnlocked(runtime, first.id, false);
+    const selected = this.#repository.nextQueue
+      ? await this.#repository.nextQueue(runtime.projectId, runtime.taskId)
+      : (await this.#repository.listQueue(runtime.projectId, runtime.taskId))[0];
+    if (selected?.status === "queued") await this.#deliver(runtime, selected, false);
   }
 
   public async update(
@@ -217,7 +220,7 @@ export class PersistentTaskQueue {
       );
       if (current?.execution !== undefined) throw new TaskQueueBlockedError();
       if (!current) throw new TaskQueueItemNotFoundError();
-      const storedInput = await this.#prepareInput(runtime, input);
+      const storedInput = await this.#prepareInput(runtime, input, current);
       const record = await this.#repository.updateQueue(
         runtime.projectId,
         runtime.taskId,
@@ -240,9 +243,13 @@ export class PersistentTaskQueue {
     });
   }
 
-  async #prepareInput(runtime: QueueRuntime, input: QueueInput): Promise<AgentPromptInput> {
+  async #prepareInput(
+    runtime: QueueRuntime,
+    input: QueueInput,
+    current?: AgentQueueRecord,
+  ): Promise<AgentPromptInput> {
     // 文件宿主在任务锁内直接保存已校验的附件，入队时无需提前导出正文。
-    if (typeof input === "function") return input();
+    if (typeof input === "function") return input(current);
     const { attachmentIds } = await this.#resolveProviderInput(
       runtime.projectId,
       input,
@@ -290,13 +297,23 @@ export class PersistentTaskQueue {
     if (editingIndex >= 0 && selectedIndex >= editingIndex) throw new TaskQueueBlockedError();
     const selected = records[selectedIndex];
     if (selected?.status !== "queued") throw new TaskQueueBlockedError();
+    return this.#deliver(runtime, selected, allowSteer, expectedTurnId, retryRejectedSteer);
+  }
+
+  async #deliver(
+    runtime: QueueRuntime,
+    selected: AgentQueueRecord,
+    allowSteer: boolean,
+    expectedTurnId?: string,
+    retryRejectedSteer = true,
+  ): Promise<AgentTurn | undefined> {
     const recovered =
       selected.execution?.state === "started"
         ? selected.execution.turn
         : this.#startResults.get(selected.id);
     if (recovered !== undefined) return this.#finishStart(runtime, selected, recovered);
     // Provider 响应丢失时执行结果未知，不能重新投递；持久标记在重启后仍阻止重复执行。
-    if (selected.execution !== undefined) throw new TaskQueueBlockedError();
+    if (selected.execution !== undefined) throw new TaskQueueOutcomeUnknownError();
     const task = await runtime.provider.readTask(runtime.taskId);
     // 历史按时间升序排列；旧会话可能残留未完成标记，活动目标与两端输入框一致取最新回合。
     const running = task?.turns.findLast((turn) => turn.status === "running");
@@ -325,7 +342,7 @@ export class PersistentTaskQueue {
         : await this.#readTaskSettings?.(runtime.projectId, runtime.taskId);
     // 结果缓存只覆盖持久化故障窗口；达到上限时暂停新启动，避免持续故障耗尽内存。
     if (this.#startResults.size >= 1_000) throw new TaskQueueBlockedError();
-    if (!(await this.#repository.setQueueExecution(selected, { state: "starting" }))) {
+    if (!(await this.#repository.setQueueExecution(selected, { state: "starting" }, !allowSteer))) {
       throw new TaskQueueBlockedError();
     }
     let turn: AgentTurn;

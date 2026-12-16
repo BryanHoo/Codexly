@@ -1,0 +1,461 @@
+//! 同一数据目录只允许一个 Rust 进程启动 ACP。对端只交换请求、响应和实时事件，
+//! 不转发宿主的反向目录操作，也不把正文写入 SQLite 变更日志。
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    fs::{File, TryLockError},
+    io,
+    path::Path,
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch},
+    task::JoinSet,
+    time::timeout,
+};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+mod socket;
+
+const LIMIT: usize = 32 * 1024 * 1024;
+const HANDSHAKE: Duration = Duration::from_secs(3);
+// 宿主使用 JS 安全整数。给转发请求独立编号，不能信任对端提供的请求 ID。
+const REMOTE: u64 = 1 << 48;
+type Frame = (Arc<[u8]>, OwnedSemaphorePermit);
+struct Peer {
+    tx: mpsc::Sender<Frame>,
+    budget: Arc<Semaphore>,
+    stop: CancellationToken,
+}
+impl Peer {
+    fn new() -> (Arc<Self>, mpsc::Receiver<Frame>) {
+        let (tx, rx) = mpsc::channel(128);
+        (
+            Arc::new(Self {
+                tx,
+                budget: Arc::new(Semaphore::new(LIMIT)),
+                stop: CancellationToken::new(),
+            }),
+            rx,
+        )
+    }
+    fn send(&self, bytes: Arc<[u8]>) -> io::Result<()> {
+        // 慢端只断自己的连接。不可阻塞宿主 stdout，亦不可静默跳过中间增量。
+        if bytes.len() <= LIMIT
+            && let Ok(permit) = self
+                .budget
+                .clone()
+                .try_acquire_many_owned(bytes.len() as u32)
+            && self.tx.try_send((bytes, permit)).is_ok()
+        {
+            return Ok(());
+        }
+        self.stop.cancel();
+        Err(io::ErrorKind::BrokenPipe.into())
+    }
+}
+async fn write(mut out: impl AsyncWrite + Unpin, mut rx: mpsc::Receiver<Frame>) -> io::Result<()> {
+    while let Some((data, _permit)) = rx.recv().await {
+        out.write_u32(data.len() as u32).await?;
+        out.write_all(&data).await?;
+    }
+    Ok(())
+}
+async fn read(input: &mut (impl AsyncRead + Unpin)) -> io::Result<Value> {
+    let n = input.read_u32().await? as usize;
+    if n == 0 || n > LIMIT {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut data = vec![0; n];
+    input.read_exact(&mut data).await?;
+    Ok(serde_json::from_slice(&data)?)
+}
+
+/// 仅公布可安全撤销的 ACP 全局操作；配置写入不能据等待取消推断提交失败。
+pub fn cancellable_acp_request(method: &str) -> bool {
+    matches!(
+        method,
+        "agent.authenticate"
+            | "agent.inspect"
+            | "agent.quota"
+            | "agents.list"
+            | "agents.progress"
+            | "settings.read"
+            | "settings.preview"
+            | "settings.cache.read"
+            | "settings.cache.refresh"
+            | "settings.snapshot.read"
+            | "settings.snapshot.refresh"
+            | "catalog.import"
+            | "providers.list"
+            | "application.generate"
+    )
+}
+
+pub fn cancel_on_drop(method: &str) -> bool {
+    cancellable_acp_request(method)
+        || matches!(
+            method,
+            "search.occurrences"
+                | "task.read"
+                | "session.config.read"
+                | "session.state.read"
+                | "queue.list"
+        )
+}
+struct Pending {
+    peer: Weak<Peer>,
+    original: u64,
+    cancellable: bool,
+}
+pub enum Route {
+    Local(Value),
+    Reply(Value),
+}
+#[derive(Clone, Default)]
+enum Role {
+    #[default]
+    Waiting,
+    Owner,
+    Client(mpsc::Sender<(Value, oneshot::Sender<Value>)>),
+}
+#[derive(Default)]
+pub struct AcpLink {
+    role: watch::Sender<Role>,
+    peers: Mutex<Vec<Weak<Peer>>>,
+    pending: Mutex<HashMap<u64, Pending>>,
+    next: AtomicU64,
+}
+impl AcpLink {
+    /// 只有明确持有文件锁时才能本地执行。断线的请求返回未知，重选后不自动重放。
+    pub async fn route(&self, request: Value) -> io::Result<Route> {
+        let mut roles = self.role.subscribe();
+        let role = timeout(HANDSHAKE, roles.wait_for(|r| !matches!(r, Role::Waiting)))
+            .await?
+            .map_err(io::Error::other)?
+            .clone();
+        let Role::Client(tx) = role else {
+            return Ok(Route::Local(request));
+        };
+        let (reply, rx) = oneshot::channel();
+        tx.try_send((request, reply))
+            .map_err(|_| io::ErrorKind::WouldBlock)?;
+        Ok(Route::Reply(
+            rx.await.map_err(|_| io::ErrorKind::BrokenPipe)?,
+        ))
+    }
+    /// 严格按 stdout 次序转发，包括快照屏障。目标进程自行分配会话和序号。
+    pub fn dispatch(&self, msg: &mut Value) -> bool {
+        if msg["event"].is_object() && msg["projectId"].is_string() {
+            let mut peers = self.peers.lock().unwrap();
+            if !peers.is_empty() {
+                let bytes: Arc<[u8]> = serde_json::to_vec(msg).expect("JSON value").into();
+                peers.retain(|p| p.upgrade().is_some_and(|p| p.send(bytes.clone()).is_ok()));
+            }
+        } else if let Some(id) = msg["id"].as_u64().filter(|i| *i >= REMOTE) {
+            if let Some(Pending { peer, original, .. }) = self.pending.lock().unwrap().remove(&id)
+                && let Some(peer) = peer.upgrade()
+            {
+                msg["id"] = json!(original);
+                let _ = peer.send(serde_json::to_vec(msg).expect("JSON value").into());
+            }
+            return true;
+        }
+        false
+    }
+    pub fn disconnected(&self) {
+        for (
+            _,
+            Pending {
+                peer, original: id, ..
+            },
+        ) in self.pending.lock().unwrap().drain()
+        {
+            if let Some(peer) = peer.upgrade() {
+                let _ = peer.send(
+                    json!({"id":id,"error":"ACP_HOST_DISCONNECTED"})
+                        .to_string()
+                        .into_bytes()
+                        .into(),
+                );
+            }
+        }
+    }
+    pub async fn start<F, G, H, I>(
+        self: &Arc<Self>,
+        root: &Path,
+        forward: F,
+        observe: G,
+    ) -> io::Result<tokio::task::JoinHandle<()>>
+    where
+        F: Fn(Value) -> H + Send + Sync + 'static,
+        H: Future<Output = io::Result<()>> + Send,
+        G: Fn(Option<Value>) -> I + Send + Sync + 'static,
+        I: Future<Output = Value> + Send,
+    {
+        let link = self.clone();
+        let dir = root.to_owned();
+        let mut ready = self.role.subscribe();
+        let job = tokio::spawn(async move {
+            let forward = Arc::new(forward);
+            loop {
+                let _ = link.connect(&dir, forward.clone(), &observe).await;
+                // 已接通的流出现缺口，旧游标不再证明正文完整，要求两端重读快照。
+                if matches!(link.role.send_replace(Role::Waiting), Role::Client(_)) {
+                    observe(None).await;
+                }
+                tokio::time::sleep(Duration::from_millis(80)).await;
+            }
+        });
+        if !matches!(
+            timeout(
+                Duration::from_secs(5),
+                ready.wait_for(|r| !matches!(r, Role::Waiting))
+            )
+            .await,
+            Ok(Ok(_))
+        ) {
+            job.abort();
+            return Err(io::Error::other("ACP IPC unavailable"));
+        }
+        Ok(job)
+    }
+    async fn connect<F, G, H, I>(
+        self: &Arc<Self>,
+        root: &Path,
+        forward: Arc<F>,
+        observe: &G,
+    ) -> io::Result<()>
+    where
+        F: Fn(Value) -> H + Send + Sync + 'static,
+        H: Future<Output = io::Result<()>> + Send,
+        G: Fn(Option<Value>) -> I + Sync,
+        I: Future<Output = Value> + Send,
+    {
+        let endpoint = root.join(".acp-endpoint");
+        let lock = File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(root.join(".acp-owner"))?;
+        match lock.try_lock() {
+            Ok(()) => (),
+            Err(TryLockError::Error(e)) => return Err(e),
+            Err(TryLockError::WouldBlock) => {
+                let keys = keys(&endpoint)?;
+                let mut stream = timeout(HANDSHAKE, socket::connect(keys[0])).await??;
+                timeout(HANDSHAKE, async {
+                    authenticate(&mut stream, keys[1]).await?;
+                    stream.write_all(keys[2].as_bytes()).await?;
+                    authenticate(&mut stream, keys[0]).await
+                })
+                .await??;
+                let (mut input, out) = tokio::io::split(stream);
+                let (peer, rx) = Peer::new();
+                let (tx, mut requests) = mpsc::channel(32);
+                self.role.send_replace(Role::Client(tx));
+                let mut pending = HashMap::<u64, oneshot::Sender<Value>>::new();
+                let mut id = 0u64;
+                let mut writer = std::pin::pin!(write(out, rx));
+                loop {
+                    // read_exact 不能在新请求抵达时取消，否则被拆分的帧会丢掉前缀。
+                    let mut frame = std::pin::pin!(read(&mut input));
+                    let msg = loop {
+                        tokio::select! {
+                            r=&mut writer=>return r,
+                            item=requests.recv(), if pending.len()<32=>{
+                                let (mut msg,reply)=item.ok_or(io::ErrorKind::BrokenPipe)?;
+                                if reply.is_closed(){continue}
+                                id+=1;
+                                msg["id"]=json!(id);
+                                peer.send(serde_json::to_vec(&msg)?.into())?;
+                                pending.insert(id,reply);
+                            }
+                            // 等待方取消时立即回收名额。按连接重新映射 ID，不能取消其他调用者的请求。
+                            dropped=std::future::poll_fn(|cx|{
+                                for (id,reply) in &mut pending {
+                                    if reply.poll_closed(cx).is_ready(){return std::task::Poll::Ready(*id)}
+                                }
+                                std::task::Poll::Pending
+                            })=>{
+                                pending.remove(&dropped);
+                                peer.send(serde_json::to_vec(&json!({"cancelId":dropped}))?.into())?;
+                            }
+                            r=&mut frame=>break r?,
+                        }
+                    };
+                    let msg = observe(Some(msg)).await;
+                    if let Some(reply) = msg["id"].as_u64().and_then(|id| pending.remove(&id)) {
+                        let _ = reply.send(msg);
+                    }
+                }
+            }
+        }
+        let keys = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+        let mut listener = socket::Listener::bind(keys[0])?;
+        let mut tmp = crate::atomic_file::create(root)?;
+        for key in keys {
+            std::io::Write::write_all(&mut tmp, key.as_bytes())?;
+        }
+        crate::atomic_file::publish(tmp, &endpoint)?;
+        self.role.send_replace(Role::Owner);
+        let mut tasks = JoinSet::new();
+        loop {
+            tokio::select! {
+                Some(_)=tasks.join_next(),if !tasks.is_empty()=>(),
+                accepted=listener.accept(),if tasks.len()<16=>{
+                    let Ok(stream)=accepted else {
+                        // 监听资源临时耗尽时仍然持有锁，不能让另外一个宿主启动。
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                        continue;
+                    };
+                    let link=self.clone();
+                    let forward=forward.clone();
+                    tasks.spawn(async move {link.serve(stream,keys,forward).await});
+                }
+            }
+        }
+    }
+    async fn serve<F, H>(
+        &self,
+        mut stream: impl AsyncRead + AsyncWrite + Unpin,
+        keys: [Uuid; 3],
+        forward: Arc<F>,
+    ) -> io::Result<()>
+    where
+        F: Fn(Value) -> H,
+        H: Future<Output = io::Result<()>>,
+    {
+        timeout(HANDSHAKE, async {
+            stream.write_all(keys[1].as_bytes()).await?;
+            authenticate(&mut stream, keys[2]).await
+        })
+        .await??;
+        let (peer, rx) = Peer::new();
+        let weak = Arc::downgrade(&peer);
+        self.peers.lock().unwrap().push(weak.clone());
+        let process = async {
+            stream.write_all(keys[0].as_bytes()).await?;
+            let (mut input, out) = tokio::io::split(stream);
+            let receive = async {
+                loop {
+                    let msg = read(&mut input).await?;
+                    if let Some(request) = self.map_request(msg, &weak)? {
+                        let id = request["id"].clone();
+                        if forward(request).await.is_err() && id.is_u64() {
+                            self.dispatch(&mut json!({"id":id,"error":"ACP_HOST_UNAVAILABLE"}));
+                        }
+                    }
+                }
+            };
+            tokio::select! {r=receive=>r,r=write(out,rx)=>r,_=peer.stop.cancelled()=>Ok(())}
+        };
+        let result = process.await;
+        self.pending
+            .lock()
+            .unwrap()
+            .retain(|_, p| !p.peer.ptr_eq(&weak));
+        self.peers.lock().unwrap().retain(|p| !p.ptr_eq(&weak));
+        result
+    }
+    fn map_request(&self, mut msg: Value, peer: &Weak<Peer>) -> io::Result<Option<Value>> {
+        let mut pending = self.pending.lock().unwrap();
+        if let Some(cancel) = msg["cancelId"].as_u64() {
+            let id = pending
+                .iter()
+                .find(|(_, p)| p.peer.ptr_eq(peer) && p.original == cancel)
+                .map(|(&id, _)| id);
+            return Ok(id
+                .filter(|id| pending.remove(id).is_some_and(|p| p.cancellable))
+                .map(|id| json!({"cancelId":id})));
+        }
+        let original = msg["id"].as_u64().ok_or(io::ErrorKind::InvalidData)?;
+        let method = msg["method"].as_str().ok_or(io::ErrorKind::InvalidData)?;
+        if pending.len() >= 32 {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+        let id = REMOTE + self.next.fetch_add(1, Ordering::Relaxed);
+        pending.insert(
+            id,
+            Pending {
+                peer: peer.clone(),
+                original,
+                cancellable: cancel_on_drop(method),
+            },
+        );
+        drop(pending);
+        // 仅透传协议字段，防止伪造目录应答和其他进程的取消帧。
+        let mut request = json!({"id":id,"method":method});
+        request["params"] = msg["params"].take();
+        request["scope"] = msg["scope"].take();
+        Ok(Some(request))
+    }
+}
+fn keys(path: &Path) -> io::Result<[Uuid; 3]> {
+    let mut file = File::open(path)?;
+    let mut result = [Uuid::nil(); 3];
+    for id in &mut result {
+        let mut bytes = [0; 16];
+        std::io::Read::read_exact(&mut file, &mut bytes)?;
+        *id = Uuid::from_bytes(bytes);
+    }
+    Ok(result)
+}
+async fn authenticate(stream: &mut (impl AsyncRead + Unpin), key: Uuid) -> io::Result<()> {
+    let mut bytes = [0; 16];
+    stream.read_exact(&mut bytes).await?;
+    if key.as_bytes() != &bytes {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cancellation_is_scoped_to_caller_and_excludes_writes() {
+        let link = AcpLink::default();
+        let (a, _) = Peer::new();
+        let (b, _) = Peer::new();
+        let route = |peer, msg| link.map_request(msg, &Arc::downgrade(peer)).unwrap();
+        let data = json!({"id":1,"method":"task.read","catalogId":5});
+        let first = route(&a, data.clone()).unwrap();
+        let second = route(&b, data).unwrap();
+        assert!(first.get("catalogId").is_none());
+        assert_ne!(first["id"], second["id"]);
+        assert_eq!(
+            route(&b, json!({"cancelId":1})).unwrap()["cancelId"],
+            second["id"]
+        );
+        assert!(route(&b, json!({"cancelId":1})).is_none());
+        assert_eq!(
+            route(&a, json!({"cancelId":1})).unwrap()["cancelId"],
+            first["id"]
+        );
+        route(&b, json!({"id":2,"method":"prompt.start"}));
+        assert!(route(&b, json!({"cancelId":2})).is_none());
+    }
+    #[tokio::test]
+    async fn rejects_bad_handshake_and_oversize_frame_before_reading_body() {
+        let mut invalid = &[0u8; 16][..];
+        assert_eq!(
+            authenticate(&mut invalid, Uuid::new_v4())
+                .await
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        let size = (LIMIT as u32 + 1).to_be_bytes();
+        assert_eq!(
+            read(&mut &size[..]).await.unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+}

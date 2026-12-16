@@ -81,6 +81,9 @@ impl Serialize for AppError {
             Self::AcpSubmissionConflict => Some(("IDEMPOTENCY_CONFLICT", self.to_string())),
             Self::AcpModelUnavailable => Some(("ACP_MODEL_UNAVAILABLE", self.to_string())),
             Self::ScheduledTaskConfigConflict => Some(("IDEMPOTENCY_CONFLICT", self.to_string())),
+            Self::Acp(message) if message == "ATTACHMENT_NOT_FOUND" => {
+                Some(("ATTACHMENT_NOT_FOUND", "Attachment not found".to_string()))
+            }
             Self::Acp(message) => Some(("ACP_REQUEST_FAILED", message.clone())),
             Self::GoalInput(error) => Some((error.code(), error.to_string())),
             Self::QueueRecoveryCapacityExceeded => {
@@ -168,5 +171,22 @@ mod tests {
                 "message": "git references output exceeded 2097152 bytes"
             })
         );
+    }
+}
+
+impl From<codexly_service::acp_plan_service::PlanError> for AppError {
+    fn from(value: codexly_service::acp_plan_service::PlanError) -> Self {
+        use codexly_service::acp_plan_service::PlanError;
+        match value {
+            PlanError::LocalCatalog(e) => Self::LocalCatalog(e),
+            PlanError::Workspace(e) => Self::Workspace(e),
+            PlanError::PreviewUnavailable => Self::AcpHostUnavailable,
+            PlanError::ScheduledTaskInvalid => Self::ScheduledTaskInvalid,
+            PlanError::FilesystemRequestFailed => Self::FilesystemRequestFailed,
+            PlanError::ScheduledTaskNotFound => Self::ScheduledTaskNotFound,
+            PlanError::ScheduledTaskConfigConflict => Self::ScheduledTaskConfigConflict,
+            PlanError::ScheduledTaskBusy => Self::ScheduledTaskBusy,
+            PlanError::RequestCancelled => Self::RequestCancelled,
+        }
     }
 }

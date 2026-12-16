@@ -34,6 +34,11 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check shared Rust service and Web transport
+        run: |
+          cargo test --locked --manifest-path crates/Cargo.toml
+          pnpm build:node
+          pnpm exec vitest run src/rust-web-server.test.ts
       - name: Run quality gates
         run: pnpm check
       # 覆盖率阈值只在 Linux 执行，避免 Windows 矩阵重复生成报告。

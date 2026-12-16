@@ -14,9 +14,11 @@ use crate::application::{error::AppError, state::AppState};
 use crate::infrastructure::acp_runtime::AcpRuntimePaths;
 use crate::infrastructure::diagnostics::{self, DiagnosticLevel};
 use crate::infrastructure::local_catalog::LocalCatalog;
+pub(super) use codexly_service::acp_link::cancellable_acp_request;
+use codexly_service::acp_link::{AcpLink, Route};
 use serde_json::{Value, json};
 use std::{process::Stdio, sync::Arc, time::Duration};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tokio::{
     process::Command,
     sync::{Mutex, mpsc},
@@ -24,7 +26,6 @@ use tokio::{
     time::{Instant, timeout_at},
 };
 use tokio_util::sync::CancellationToken;
-pub(super) use transport::cancellable_acp_request;
 use transport::{LANES, Transport};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(45);
@@ -61,6 +62,8 @@ pub fn normalize_event(event: &mut Value) {
 
 #[derive(Default)]
 pub struct AcpHostManager {
+    link: Arc<AcpLink>,
+    ipc: Mutex<Option<tokio::task::JoinHandle<()>>>,
     host: Mutex<Option<Arc<AcpHost>>>,
     acp_runtime: crate::infrastructure::acp_runtime::AcpRuntimeManager,
 }
@@ -99,6 +102,91 @@ fn host_command(
 }
 
 impl AcpHostManager {
+    async fn ensure(&self, app: &AppHandle) -> Result<Arc<AcpHost>, AppError> {
+        let host = {
+            let mut current = self.host.lock().await;
+            let alive = current
+                .as_ref()
+                .is_some_and(|host| !host.transport.stopped.is_cancelled());
+            if !alive {
+                if let Some(old) = current.take() {
+                    old.close().await;
+                }
+                let resources = crate::infrastructure::bundled_runtime::root(app)?;
+                let paths = self
+                    .acp_runtime
+                    .prepare_sidecar(
+                        &resources,
+                        &crate::infrastructure::bundled_runtime::acp_host()?,
+                    )
+                    .await
+                    .map_err(failure)?;
+                *current = Some(Arc::new(
+                    AcpHost::start(app, paths, self.link.clone()).await?,
+                ));
+            }
+            Arc::clone(current.as_ref().ok_or(AppError::AcpHostUnavailable)?)
+        };
+        Ok(host)
+    }
+    pub(super) async fn start_link(
+        &self,
+        app: &AppHandle,
+        root: &std::path::Path,
+    ) -> std::io::Result<()> {
+        let target = app.clone();
+        let source = app.clone();
+        let job = self
+            .link
+            .start(
+                root,
+                move |request| {
+                    let app = target.clone();
+                    async move {
+                        let state = app.state::<AppState>();
+                        let host = state
+                            .acp
+                            .host
+                            .ensure(&app)
+                            .await
+                            .map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+                        host.transport
+                            .write(&request, Instant::now() + REQUEST_TIMEOUT)
+                            .await
+                            .map_err(std::io::Error::other)
+                    }
+                },
+                move |frame| {
+                    let app = source.clone();
+                    async move {
+                        let state = app.state::<AppState>();
+                        let Some(mut msg) = frame else {
+                            state.invalidate_events().await;
+                            return Value::Null;
+                        };
+                        if let Some(project) = msg["snapshotProjectId"].as_str().map(str::to_owned)
+                        {
+                            msg["result"] =
+                                snapshot_response(&state, &project, msg["result"].take()).await;
+                        } else if let Some(project) = msg["projectId"].as_str()
+                            && msg["event"].is_object()
+                        {
+                            // 另一端刚创建的任务可能先收到增量，再收到目录通知。
+                            if let Some(task) = msg["event"]["taskId"].as_str() {
+                                state.remember_tasks(project, [task]).await;
+                            }
+                            state
+                                .publish_acp_event(Some(&app), msg["event"].take(), || {})
+                                .await;
+                        }
+                        msg
+                    }
+                },
+            )
+            .await?;
+        *self.ipc.lock().await = Some(job);
+        Ok(())
+    }
     pub async fn request(
         &self,
         app: &AppHandle,
@@ -122,28 +210,24 @@ impl AcpHostManager {
                 REQUEST_TIMEOUT
             };
         let operation = async {
-            let host = {
-                let mut current = self.host.lock().await;
-                let alive = current
-                    .as_ref()
-                    .is_some_and(|host| !host.transport.stopped.is_cancelled());
-                if !alive {
-                    if let Some(old) = current.take() {
-                        old.close().await;
-                    }
-                    let resources = crate::infrastructure::bundled_runtime::root(app)?;
-                    let paths = self
-                        .acp_runtime
-                        .prepare_sidecar(
-                            &resources,
-                            &crate::infrastructure::bundled_runtime::acp_host()?,
-                        )
-                        .await
-                        .map_err(failure)?;
-                    *current = Some(Arc::new(AcpHost::start(app, paths).await?));
+            let mut message = match self
+                .link
+                .route(json!({"method":method,"scope":scope,"params":params}))
+                .await
+                .map_err(failure)?
+            {
+                Route::Reply(mut msg) => {
+                    return match msg["error"].as_str() {
+                        Some(code) => Err(failure(code)),
+                        None if msg.get("result").is_some() => Ok(msg["result"].take()),
+                        None => Err(AppError::AcpHostUnavailable),
+                    };
                 }
-                Arc::clone(current.as_ref().ok_or(AppError::AcpHostUnavailable)?)
+                Route::Local(message) => message,
             };
+            let host = self.ensure(app).await?;
+            let scope = (!message["scope"].is_null()).then(|| message["scope"].take());
+            let params = message["params"].take();
             host.transport
                 .request_acp(method, scope, params, deadline)
                 .await
@@ -179,6 +263,10 @@ impl AcpHostManager {
         if let Some(host) = self.host.lock().await.take() {
             host.close().await;
         }
+        if let Some(job) = self.ipc.lock().await.take() {
+            job.abort();
+            let _ = job.await;
+        }
     }
 }
 
@@ -187,7 +275,11 @@ fn failure(error: impl std::fmt::Display) -> AppError {
 }
 
 impl AcpHost {
-    async fn start(app: &AppHandle, paths: AcpRuntimePaths) -> Result<Self, AppError> {
+    async fn start(
+        app: &AppHandle,
+        paths: AcpRuntimePaths,
+        link: Arc<AcpLink>,
+    ) -> Result<Self, AppError> {
         let app_data = crate::infrastructure::app_data::directory(app).map_err(failure)?;
         let catalog = LocalCatalog::at(&app_data)?;
         // Windows 原生层补充注册表 PATH，Unix Shell 路径由共享 ACP 宿主探测并在刷新时更新。
@@ -213,7 +305,7 @@ impl AcpHost {
             .stderr
             .take()
             .ok_or_else(|| failure("ACP host stderr unavailable"))?;
-        let (transport, writes) = Transport::new();
+        let (transport, writes) = Transport::with_link(link);
         let (catalog_sender, catalog_receiver) = mpsc::channel(64);
         let mut tasks = JoinSet::new();
         tasks.spawn(transport::writer_loop(

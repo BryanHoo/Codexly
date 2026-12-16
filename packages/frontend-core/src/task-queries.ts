@@ -1,3 +1,28 @@
+import type { CatalogChange } from "@codexly/protocol";
+
+// 目录变化只刷新列表和队列。正在流式输出的详情由快照与事件协议接管，不能被列表刷新覆盖。
+export function catalogQueryChanged(key: readonly unknown[], change: CatalogChange): boolean {
+  if (key[0] === "application-preferences") return change.reset || change.preferences;
+  const tasks = change.reset || change.tasks.length > 0;
+  if ((key[0] === "task-board" && key[1] === "completed") || key[0] === "global-search")
+    return tasks;
+  if (key[0] !== "projects") return false;
+  if (key.length === 1) return change.reset || change.projects;
+  if (key[2] === "tasks" && key[4] === "queue")
+    return (
+      change.reset || change.queues.some(([project, task]) => project === key[1] && task === key[3])
+    );
+  if (!change.reset && !change.tasks.some((id) => id === key[1])) return false;
+  return (
+    key[2] === "archived-tasks" ||
+    (key[2] === "tasks" &&
+      (key.length === 3 ||
+        ["sidebar-filtered", "search-source", "timeline-recent", "pinned"].some(
+          (k) => k === key[3],
+        )))
+  );
+}
+
 export const PROJECT_TASK_PAGE_SIZE = 5;
 export const ARCHIVED_TASK_PAGE_SIZE = 20;
 export const PROJECT_PINNED_TASKS_KEY = "pinned";

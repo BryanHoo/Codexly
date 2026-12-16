@@ -1,0 +1,295 @@
+use super::*;
+use axum::{
+    extract::Path,
+    http::{HeaderMap, Method, Uri},
+};
+use codexly_service::{encoding::encode_lower_hex, valid_agent_engine};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+
+type Reply = Result<Response, Response>;
+fn conflict() -> Response {
+    error(
+        StatusCode::CONFLICT,
+        "IDEMPOTENCY_CONFLICT",
+        "Submission already reserved or changed",
+    )
+}
+
+pub async fn project(state: &Server, id: &str) -> Result<Value, Response> {
+    if id == "temporary" {
+        let root = &state.config.standalone_cwd;
+        return Ok(
+            json!({"kind":"temporary","id":id,"rootPath":root,"runtimeWorkspaceRoots":[root]}),
+        );
+    }
+    let project = state
+        .catalog
+        .call("project.read", json!({"id":id}))
+        .await
+        .map_err(|_| missing())?;
+    let root = project["path"].as_str().ok_or_else(missing)?;
+    Ok(json!({"kind":"project","id":id,"rootPath":root,"runtimeWorkspaceRoots":[root]}))
+}
+
+pub async fn preview(
+    State(state): State<App>,
+    Path(path): Path<HashMap<String, String>>,
+    body: Input,
+) -> Reply {
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    let engine = &path["engine"];
+    let Json(mut input) = body.map_err(|_| invalid())?;
+    if !valid_agent_engine(engine) || !input.is_object() {
+        return Err(invalid());
+    }
+    let scope = project(&state, id).await?;
+    if let Some(path) = input
+        .as_object_mut()
+        .and_then(|p| p.remove("workspacePath"))
+        && path != scope["rootPath"]
+    {
+        return Err(invalid());
+    }
+    input["engine"] = json!(engine);
+    Ok(Json(host::call(&state, "settings.preview", input, scope).await?).into_response())
+}
+
+pub async fn stop(State(state): State<App>, Path(path): Path<HashMap<String, String>>) -> Reply {
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    let key = &path["key"];
+    let scope = project(&state, id).await?;
+    host::call(&state, "prompt.stop", json!({"idempotencyKey":key}), scope).await?;
+    Ok(Json(json!({})).into_response())
+}
+
+pub async fn submit(
+    State(state): State<App>,
+    Path(path): Path<HashMap<String, String>>,
+    headers: HeaderMap,
+    body: Input,
+) -> Reply {
+    let Json(input) = body.map_err(|_| invalid())?;
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    let key = headers
+        .get("idempotency-key")
+        .and_then(|s| s.to_str().ok())
+        .filter(|s| !s.trim().is_empty() && s.len() <= 128)
+        .ok_or_else(invalid)?;
+    let result = start(&state, id, key, input, None).await?;
+    Ok((StatusCode::CREATED, Json(result)).into_response())
+}
+
+pub fn task_id(id: &str, key: &str) -> String {
+    let hash = Sha256::digest(json!(["web", id, key]).to_string());
+    // 保留原任务链接的 UUID 形状，用自定义 UUIDv8 绑定项目和幂等键，跨进程重试仍命中同一任务。
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&hash[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x80;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    uuid::Uuid::from_bytes(bytes).to_string()
+}
+
+pub fn identity(id: &str, task: &str, key: &str, input: &Value) -> Value {
+    json!({"projectId":id,"taskId":task,"key":key,"fingerprint":encode_lower_hex(Sha256::digest(input.to_string()))})
+}
+
+pub async fn start(
+    state: &Server,
+    id: &str,
+    key: &str,
+    input: Value,
+    restored: Option<Value>,
+) -> Result<Value, Response> {
+    if input["type"] != "acp-prompt" {
+        return Err(invalid());
+    }
+    let first = input.get("taskId").is_none();
+    let source = match input.get("recoveryKey") {
+        None => None,
+        Some(Value::String(source))
+            if first
+                && input.get("initialConfig").is_some()
+                && !source.trim().is_empty()
+                && source.len() <= 128
+                && source != key =>
+        {
+            Some(source)
+        }
+        _ => return Err(invalid()),
+    };
+    let workspace = match input.get("workspacePath") {
+        Some(value) => Some(value.as_str().ok_or_else(invalid)?),
+        None => None,
+    };
+    let scope = if first {
+        tasks::workspace_scope(state, id, workspace).await?
+    } else {
+        let scope = tasks::scope(state, id, input["taskId"].as_str().ok_or_else(invalid)?).await?;
+        if workspace.is_some_and(|p| scope["rootPath"] != p) {
+            return Err(invalid());
+        }
+        scope
+    };
+    let text = match restored {
+        Some(prompt) => attachments::restored_prompt(prompt).await?,
+        None => attachments::prompt(state, id, &input["input"]).await?,
+    };
+    let engine = input["engine"].as_str().unwrap_or("codex");
+    if !valid_agent_engine(engine) {
+        return Err(invalid());
+    }
+    // 首发在调用宿主之前固定任务身份，跨进程重试也只能占用同一个 SQLite 回执。
+    let task = if let Some(source) = source {
+        state
+            .catalog
+            .call("acp.submission.task", json!({"projectId":id,"key":source}))
+            .await
+            .map_err(|_| conflict())?
+            .as_str()
+            .ok_or_else(conflict)?
+            .to_owned()
+    } else if first {
+        task_id(id, key)
+    } else {
+        input["taskId"].as_str().ok_or_else(invalid)?.to_owned()
+    };
+    let mut identity = identity(id, &task, key, &input);
+    let store = &state.catalog;
+    if first && source.is_none() {
+        let row = json!({"id":task,"projectId":(id!="temporary").then_some(id),"provider":engine,"title":"","cwd":scope["rootPath"],"updatedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|invalid())?.as_secs(),"sessionId":null,"archived":false,"pinned":false,"status":"idle"});
+        if store
+            .call("task.read", json!({"id":task}))
+            .await
+            .map_err(|_| conflict())?
+            .is_null()
+        {
+            store.call("task.put", row).await.map_err(|_| conflict())?;
+        }
+    }
+    let record = store.owned_task(id, &task).await.map_err(|_| missing())?;
+    if record["cwd"] != scope["rootPath"]
+        || input
+            .get("engine")
+            .is_some_and(|e| *e != record["provider"])
+    {
+        return Err(invalid());
+    }
+    let mut params = json!({"taskId":task,"input":text,"idempotencyKey":key});
+    for name in [
+        "initialConfig",
+        "configOverrides",
+        "continuationSourceTaskId",
+    ] {
+        if !input[name].is_null() {
+            params[name] = input[name].clone()
+        }
+    }
+    let checkpoint = state.streams.checkpoint(id).await;
+    if let Some(source) = source {
+        identity["sourceKey"] = json!(source);
+        let transfer = store
+            .call("acp.submission.recover", identity.clone())
+            .await
+            .map_err(|_| conflict())?;
+        if !matches!(transfer["status"].as_str(), Some("available" | "completed")) {
+            return Err(conflict());
+        }
+    }
+    let receipt = store
+        .call("acp.submission.begin", identity.clone())
+        .await
+        .map_err(|_| conflict())?;
+    let turn = match receipt["status"].as_str() {
+        Some("completed") => receipt["result"].clone(),
+        Some("unknown") => {
+            return Err(error(
+                StatusCode::CONFLICT,
+                "SUBMISSION_OUTCOME_UNKNOWN",
+                "Submission outcome is unknown",
+            ));
+        }
+        Some("reserved") => {
+            let result = match host::call(state, "prompt.start", params, scope).await {
+                Ok(result) => result,
+                Err(response) => {
+                    if response.extensions().get::<host::NotSubmitted>().is_some() {
+                        store
+                            .call("acp.submission.retry", identity)
+                            .await
+                            .map_err(|_| conflict())?;
+                    }
+                    return Err(response);
+                }
+            };
+            identity["result"] = result.clone();
+            let saved = store
+                .call("acp.submission.complete", identity)
+                .await
+                .map_err(|_| conflict())?;
+            if saved["status"] != "completed" {
+                return Err(conflict());
+            }
+            result
+        }
+        _ => return Err(conflict()),
+    };
+    let mut result = json!({"taskId":task,"turn":turn,"checkpoint":checkpoint});
+    if first {
+        result["createdTask"] = json!(
+            codexly_service::local_catalog::sidebar::map_task(&record).map_err(|_| invalid())?
+        )
+    }
+    Ok(result)
+}
+
+pub async fn queue(
+    State(state): State<App>,
+    Path(path): Path<HashMap<String, String>>,
+    uri: Uri,
+    method: Method,
+    body: Input,
+) -> Reply {
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    let task = &path["task"];
+    let scope = tasks::scope(&state, id, task).await?;
+    let mut params = json!({"taskId":task});
+    let mut status = StatusCode::OK;
+    let op = if method == Method::DELETE {
+        params["queuedSubmissionId"] = json!(path["item"]);
+        "queue.delete"
+    } else {
+        let Json(input) = body.map_err(|_| invalid())?;
+        if let Some(item) = path.get("item") {
+            attachments::queue_prompt(&state, id, &scope, item, &mut params, &input["input"])
+                .await?;
+            params["status"] = input["status"].clone();
+            params["queuedSubmissionId"] = json!(item);
+            "queue.update"
+        } else if uri.path().ends_with("/start") {
+            // 省略回合才允许队列自行选择启动或引导。非法目标不能降级为无条件发送。
+            for (key, value) in input.as_object().ok_or_else(invalid)? {
+                let id = value
+                    .as_str()
+                    .filter(|id| !id.is_empty())
+                    .ok_or_else(invalid)?;
+                match key.as_str() {
+                    "queuedSubmissionId" => (),
+                    "expectedTurnId" if id.chars().count() <= 128 => (),
+                    _ => return Err(invalid()),
+                }
+                params[key] = value.clone();
+            }
+            "queue.start"
+        } else if uri.path().ends_with("/reorder") {
+            params["queuedSubmissionIds"] = input["queuedSubmissionIds"].clone();
+            "queue.reorder"
+        } else {
+            params["input"] = attachments::prompt(&state, id, &input["input"]).await?;
+            params["clientUserMessageId"] = input["clientUserMessageId"].clone();
+            status = StatusCode::CREATED;
+            "queue.add"
+        }
+    };
+    Ok((status, Json(host::call(&state, op, params, scope).await?)).into_response())
+}

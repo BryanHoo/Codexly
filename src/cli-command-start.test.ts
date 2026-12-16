@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { createAppUpdateService } from "./app-update.js";
 import { runCli } from "./cli-command.js";
 import { createHarness } from "./cli-command.test-support.js";
 
@@ -36,15 +37,15 @@ describe("runCli startup", () => {
         expect(harness.serverListen).toHaveBeenCalledOnce();
       });
       vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
-      const appInfo = await vi
-        .mocked(harness.dependencies.createServer)
-        .mock.calls[0]?.[0].readAppInfo?.();
+      const appInfo = await createAppUpdateService({
+        appVersion: harness.dependencies.appVersion,
+      }).read();
       expect(appInfo).toMatchObject({ appVersion: "1.2.3", status: "check-failed" });
       expect(appInfo).not.toHaveProperty("codexVersion");
       expect(appInfo).not.toHaveProperty("claudeVersion");
-      expect(
-        vi.mocked(harness.dependencies.createServer).mock.calls[0]?.[0].preloadModelCatalog,
-      ).not.toBe(true);
+      expect(vi.mocked(harness.dependencies.createServer).mock.calls[0]?.[0]).not.toHaveProperty(
+        "provider",
+      );
     } finally {
       controller.abort();
       await run;
@@ -117,10 +118,6 @@ describe("runCli startup", () => {
     await vi.waitFor(() => {
       expect(harness.dependencies.createServer).toHaveBeenCalledOnce();
     });
-    const runtimeInput = vi.mocked(harness.dependencies.createAcpRuntime).mock.calls[0]?.[0];
-    expect(runtimeInput).toMatchObject({
-      store: harness.stateRepository,
-    });
     expect(readSettings).not.toHaveBeenCalled();
     expect(harness.dependencies.createProjectRepository).toHaveBeenCalledWith({
       projection: harness.stateRepository,
@@ -128,16 +125,10 @@ describe("runCli startup", () => {
     expect(harness.projectRepository.synchronize).toHaveBeenCalledOnce();
     const [serverOptions] = vi.mocked(harness.dependencies.createServer).mock.calls[0] ?? [];
     expect(serverOptions).toMatchObject({
-      projectRepository: harness.projectRepository,
-      providerConnectionRepository: harness.stateRepository,
-      provider: harness.runtimeProvider,
-      preloadModelCatalog: false,
-      settingsRepository: harness.stateRepository,
+      applicationDirectory: join(homedir(), ".codexly"),
       staticRoot: "/package/dist/web",
       standaloneCwd: homedir(),
     });
-    expect(typeof serverOptions?.installAppUpdate).toBe("function");
-    expect(typeof serverOptions?.readAppInfo).toBe("function");
     expect(harness.dependencies.createStateRepository).toHaveBeenCalledWith(
       join(homedir(), ".codexly", "state.sqlite3"),
     );
@@ -149,18 +140,15 @@ describe("runCli startup", () => {
     controller.abort();
 
     await expect(run).resolves.toBe(0);
-    expect(harness.close).toHaveBeenCalledOnce();
     expect(harness.serverClose).toHaveBeenCalledOnce();
     expect(harness.lifecycle).toEqual([
       "projects.create",
       "projects.synchronize",
-      "provider.create",
+      "database.close",
       "server.create",
       "server.listen",
       "browser.open",
       "server.close",
-      "runtime.close",
-      "database.close",
     ]);
   });
 
@@ -190,7 +178,6 @@ describe("runCli startup", () => {
 
     expect(harness.dependencies.createServer).not.toHaveBeenCalled();
     expect(harness.databaseClose).toHaveBeenCalledOnce();
-    expect(harness.close).not.toHaveBeenCalled();
     expect(harness.lifecycle).toEqual(["projects.create", "database.close"]);
     expect(harness.stderr.join("")).toContain("project sync failed");
   });
@@ -215,7 +202,7 @@ describe("runCli startup", () => {
       "projects.migrate",
       "projects.synchronize",
       "projects.migration.complete",
-      "provider.create",
+      "database.close",
     ]);
 
     controller.abort();

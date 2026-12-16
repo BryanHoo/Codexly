@@ -19,20 +19,26 @@ it("宿主队列完整往返符合两端共享响应契约，非法排序不修�
   const directory = await mkdtemp(join(tmpdir(), "acp-host-queue-"));
   try {
     let running = true;
+    const turn = (id: string) => ({
+      id,
+      status: "running" as const,
+      items: [],
+      error: null,
+      startedAt: null,
+      completedAt: null,
+    });
     const execute = vi.fn((_project: string, _task: string, _input: unknown) =>
-      Promise.resolve({
-        id: "turn",
-        status: "running" as const,
-        items: [],
-        error: null,
-        startedAt: null,
-        completedAt: null,
-      }),
+      Promise.resolve(turn("turn")),
     );
+    const steerTurn = vi.fn();
     const provider = {
+      steerTurn,
       readTaskMetadata: () => Promise.resolve({ id: "t", engine: "codex" }),
       readTask: () =>
-        Promise.resolve({ turns: running ? [{ id: "active", status: "running" }] : [] }),
+        Promise.resolve({
+          turns: running ? [turn("active")] : [],
+          acpSession: { canSteer: true },
+        }),
     } as unknown as AgentProvider;
     const queue = new AcpQueue(directory, execute, () => undefined);
     const runtime = {
@@ -84,6 +90,24 @@ it("宿主队列完整往返符合两端共享响应契约，非法排序不修�
     expect(execute.mock.calls[0]?.[2]).toMatchObject({ directories });
 
     running = true;
+    await send("queue.add", { input, clientUserMessageId: "bound" });
+    const target = (await queue.list(provider, "p", "t"))[0]?.id;
+    await expect(
+      send("queue.start", { queuedSubmissionId: target, expectedTurnId: "previous" }),
+    ).rejects.toMatchObject({ name: "TaskQueueBlockedError" });
+    await expect(
+      send("queue.start", { queuedSubmissionId: target, expectedTurnId: null }),
+    ).rejects.toThrow("Invalid queue start");
+    expect(steerTurn).not.toHaveBeenCalled();
+    await expect(
+      send("queue.start", { queuedSubmissionId: target, expectedTurnId: "active" }),
+    ).resolves.toMatchObject({ turn: { id: "active" }, queue: { data: [] } });
+    expect(steerTurn).toHaveBeenCalledExactlyOnceWith(
+      "t",
+      "active",
+      expect.objectContaining({ text: input.text }),
+    );
+    expect(execute).toHaveBeenCalledTimes(1);
     const withAttachment = {
       ...input,
       textAttachments: [{ name: "proof.txt", text: "正文" }],

@@ -1,5 +1,12 @@
+import { TaskAttachmentNotFoundError } from "@codexly/core/task-attachments";
+import { nativeQueue } from "./native-queue.js";
 import { ACP_AGENT_INSTALL_FAILED, AcpProjectCapacityError } from "@codexly/protocol";
 import { AcpQueue } from "./queue.js";
+import {
+  TaskQueueBlockedError,
+  TaskQueueOutcomeUnknownError,
+  TaskQueueItemNotFoundError,
+} from "@codexly/core/persistent-task-queue";
 import { AcpTaskSubscriptions } from "./task-subscriptions.js";
 import type { Writable } from "node:stream";
 import {
@@ -76,6 +83,7 @@ export class AcpHost {
       (event, project) => {
         this.#output.send({ event, projectId: project });
       },
+      nativeQueue(directory, (payload) => this.#catalog("acp.queue", payload)),
     );
   }
   get closed(): boolean {
@@ -216,6 +224,26 @@ export class AcpHost {
             (method !== "prompt.start" || error instanceof AgentTurnNotSubmittedError)
           ) {
             this.#output.send({ id, error: startup.reason });
+            return;
+          }
+          if (error instanceof TaskQueueOutcomeUnknownError) {
+            this.#output.send({ id, error: "SUBMISSION_OUTCOME_UNKNOWN" });
+            return;
+          }
+          if (
+            typeof method === "string" &&
+            method.startsWith("queue.") &&
+            error instanceof TaskAttachmentNotFoundError
+          ) {
+            this.#output.send({ id, error: "ATTACHMENT_NOT_FOUND" });
+            return;
+          }
+          if (method === "queue.start" && error instanceof TaskQueueBlockedError) {
+            this.#output.send({ id, error: "TURN_NOT_RUNNING" });
+            return;
+          }
+          if (method === "queue.start" && error instanceof TaskQueueItemNotFoundError) {
+            this.#output.send({ id, error: "TASK_NOT_FOUND" });
             return;
           }
           if (error instanceof AcpProjectCapacityError) {

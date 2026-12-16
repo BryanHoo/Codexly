@@ -116,6 +116,7 @@ export {
   AgentQueuedSubmissionListSchema,
   AgentQueuedSubmissionPageSchema,
   AgentQueuedSubmissionSchema,
+  UnavailableQueueAttachmentSchema,
   AgentQueuedSubmissionStatusSchema,
   AgentPlanSchema,
   AgentPlanStepSchema,
@@ -463,7 +464,12 @@ export * from "./async-question.js";
 export * from "./task-catalog.js";
 export * from "./completed-task-query.js";
 export * from "./project-text-file.js";
-export { WorkbenchChangeSchema, type WorkbenchChange } from "./workbench-change.js";
+export {
+  CatalogChangeSchema,
+  type CatalogChange,
+  WorkbenchChangeSchema,
+  type WorkbenchChange,
+} from "./workbench-change.js";
 export * from "./agent-engine.js";
 export * from "./engine-profile.js";
 export { AgentThreadConfigurationSchema, type AgentTask } from "./agent-attachments.js";

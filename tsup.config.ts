@@ -9,7 +9,10 @@ export default defineConfig({
     "core/index": "packages/core/src/index.ts",
     "protocol/index": "packages/protocol/src/index.ts",
     "providers/acp/index": "packages/provider-acp/src/index.ts",
-    "server/index": "packages/server/src/index.ts",
+    "server/index": "packages/server/src/sqlite-state-repository.ts",
+    "acp-host": "packages/provider-acp/src/main.ts",
+    "rust-web-server": "src/rust-web-server.ts",
+    "package-update-command": "src/package-update-command.ts",
     "sqlite-state-worker": "packages/server/src/sqlite-state-worker.js",
   },
   bundle: true,
@@ -22,7 +25,7 @@ export default defineConfig({
   },
   dts: false,
   esbuildOptions(options) {
-    // Fastify 插件仍包含 CommonJS 动态 require，ESM bundle 通过 Node 标准桥接加载内置模块。
+    // 存储依赖仍包含 CommonJS 动态 require，ESM bundle 通过 Node 标准桥接加载内置模块。
     options.banner = {
       js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',
     };

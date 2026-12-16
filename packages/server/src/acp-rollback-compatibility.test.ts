@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import Fastify from "fastify";
+import { Value } from "@sinclair/typebox/value";
 import { expect, it } from "vitest";
 import { AgentGlobalSettingsSchema, AgentTaskSettingsSchema } from "@codexly/protocol";
 import { applicationPreferencesFromLegacy } from "@codexly/core";
@@ -56,48 +56,21 @@ it("新版设置仓储往返后，v0.53.0 的严格读取契约仍接受原设�
     changes: { defaultAgent: "codex", defaultModel: null },
   });
   // 新版真实写入原始 ACP 计划配置后，再让冻结的旧读取器校验原设置。
-  const old = Fastify({
-    ajv: { customOptions: { removeAdditional: false, coerceTypes: false, useDefaults: false } },
-  });
-  old.post("/global", { schema: { body: contract.globalSettings } }, (request, reply) => {
-    reply.send(request.body);
-  });
-  old.post("/task", { schema: { body: contract.taskSettings } }, (request, reply) => {
-    reply.send(request.body);
-  });
-  try {
-    for (const [url, payload] of [
-      ["/global", await repository.readGlobalSettings()],
-      ["/task", await repository.readTaskSettings("temporary", "legacy-task")],
-    ] as const) {
-      if (payload === undefined) throw new Error("旧配置记录不应丢失");
-      const response = await old.inject({ method: "POST", url, payload });
-      expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toEqual(payload);
-    }
-    // 负对照确认旧读取端会拒绝 ACP 原始控件值，不能因校验器删字段而出现假兼容。
-    expect(
-      (
-        await old.inject({
-          method: "POST",
-          url: "/global",
-          payload: {
-            ...global,
-            acpConfigOptions: [{ id: "mode", type: "boolean", currentValue: false }],
-          },
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(
-      (
-        await old.inject({
-          method: "POST",
-          url: "/task",
-          payload: { ...task, sandboxMode: "agent-defined-mode" },
-        })
-      ).statusCode,
-    ).toBe(400);
-  } finally {
-    await old.close();
-  }
+  // 上一项对冻结的两份 JSON Schema 逐字段比对；直接校验对象，避免 HTTP 解析器裁剪未知字段。
+  expect(Value.Check(AgentGlobalSettingsSchema, await repository.readGlobalSettings())).toBe(true);
+  expect(
+    Value.Check(
+      AgentTaskSettingsSchema,
+      await repository.readTaskSettings("temporary", "legacy-task"),
+    ),
+  ).toBe(true);
+  expect(
+    Value.Check(AgentGlobalSettingsSchema, {
+      ...global,
+      acpConfigOptions: [{ id: "mode", type: "boolean", currentValue: false }],
+    }),
+  ).toBe(false);
+  expect(Value.Check(AgentTaskSettingsSchema, { ...task, sandboxMode: "agent-defined-mode" })).toBe(
+    false,
+  );
 });

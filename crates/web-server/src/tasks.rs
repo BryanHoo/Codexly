@@ -1,0 +1,235 @@
+use super::*;
+use axum::{
+    extract::Path,
+    http::{HeaderMap, Method, Uri},
+};
+use codexly_service::acp_task_management;
+use std::collections::HashMap;
+type Params = HashMap<String, String>;
+type Reply = Result<Response, Response>;
+
+// 任务记录只用于校验归属，不能用记录中的任意 cwd 扩大宿主可访问的目录。
+pub async fn scope(state: &Server, id: &str, task: &str) -> Result<Value, Response> {
+    let record = state
+        .catalog
+        .owned_task(id, task)
+        .await
+        .map_err(|_| error(StatusCode::NOT_FOUND, "TASK_NOT_FOUND", "Task not found"))?;
+    workspace_scope(state, id, record["cwd"].as_str()).await
+}
+
+pub async fn workspace_scope(
+    state: &Server,
+    id: &str,
+    path: Option<&str>,
+) -> Result<Value, Response> {
+    let mut scope = submissions::project(state, id).await?;
+    if let Some(path) = path
+        && scope["rootPath"] != path
+    {
+        if id == "temporary" {
+            return Err(invalid());
+        }
+        let resolved = workspace::authorized_root(state, id, path).await?;
+        let root = codexly_service::local_catalog::project_path(&resolved);
+        scope["rootPath"] = json!(root);
+        scope["runtimeWorkspaceRoots"] = json!([root]);
+    }
+    Ok(scope)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Start {
+    engine: Option<String>,
+    root_path: Option<String>,
+    worktree_path: Option<String>,
+}
+
+pub async fn start(State(state): State<App>, Path(path): Path<Params>, body: Input) -> Reply {
+    let Json(body) = body.map_err(|_| invalid())?;
+    let input: Start = serde_json::from_value(body).map_err(|_| invalid())?;
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    if let Some(root) = input.root_path {
+        if input.worktree_path.is_none()
+            || submissions::project(&state, id).await?["rootPath"] != root
+        {
+            return Err(invalid());
+        }
+    } else if input.worktree_path.is_some() {
+        return Err(invalid());
+    }
+    let scope = workspace_scope(&state, id, input.worktree_path.as_deref()).await?;
+    let engine = match input.engine {
+        Some(engine) => engine,
+        None => catalog::read(&state).await.map_err(|_| missing())?["defaultAgent"]
+            .as_str()
+            .unwrap_or("codex")
+            .to_owned(),
+    };
+    if !codexly_service::valid_agent_engine(&engine) {
+        return Err(invalid());
+    }
+    let task = host::call(&state, "task.start", json!({"engine":engine}), scope).await?;
+    Ok((StatusCode::CREATED, Json(json!({"task":task}))).into_response())
+}
+
+pub async fn manage(
+    State(state): State<App>,
+    Path(path): Path<Params>,
+    uri: Uri,
+    method: Method,
+    headers: HeaderMap,
+    body: Input,
+) -> Reply {
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    let task = &path["task"];
+    let Json(mut params) = body.map_err(|_| invalid())?;
+    if !params.is_object()
+        || params.get("taskId").is_some()
+        || params.get("idempotencyKey").is_some()
+    {
+        return Err(invalid());
+    }
+    let op = if method == Method::DELETE {
+        "task.delete"
+    } else {
+        match uri.path().rsplit('/').next() {
+            Some("rename") => "task.rename",
+            Some("pin") => "task.pin",
+            Some("archive") => "task.archive",
+            Some("unarchive") => "task.unarchive",
+            Some("fork") => {
+                params["idempotencyKey"] =
+                    json!(headers["idempotency-key"].to_str().map_err(|_| invalid())?);
+                "task.fork"
+            }
+            _ => return Err(missing()),
+        }
+    };
+    params["taskId"] = json!(task);
+    acp_task_management::validate(op, &params).map_err(|_| invalid())?;
+    if let Some(title) = params["title"].as_str() {
+        params["title"] = json!(title.trim())
+    }
+    let scope = scope(&state, id, task).await?;
+    let result = host::call(&state, op, params, scope).await?;
+    if op == "task.fork" {
+        return Ok((StatusCode::CREATED, Json(result)).into_response());
+    }
+    let mut result = acp_task_management::response(&state.catalog, id, task, op)
+        .await
+        .map_err(|_| missing())?
+        .ok_or_else(invalid)?;
+    // 旧 Web 客户端用写入后的列表更新侧栏，桌面 IPC 只需要变更的条目。
+    catalog::after_mutation(&state, id, op, &mut result).await?;
+    Ok(Json(result).into_response())
+}
+
+pub async fn turn(
+    State(state): State<App>,
+    Path(path): Path<Params>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Input,
+) -> Reply {
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    let task = &path["task"];
+    let turn = &path["turn"];
+    let Json(input) = body.map_err(|_| invalid())?;
+    let steer = uri.path().ends_with("/steer");
+    if input["taskId"] != *task {
+        return Err(error(
+            StatusCode::NOT_FOUND,
+            "TASK_NOT_FOUND",
+            "Task not found",
+        ));
+    }
+    if input
+        .as_object()
+        .is_none_or(|fields| fields.len() != if steer { 2 } else { 1 })
+    {
+        return Err(invalid());
+    }
+    let scope = scope(&state, id, task).await?;
+    let snapshot = host::call(&state, "task.read", json!({"taskId":task}), scope.clone()).await?;
+    let current = snapshot["snapshot"]["turns"]
+        .as_array()
+        .and_then(|turns| turns.iter().find(|t| t["id"] == *turn))
+        .ok_or_else(|| error(StatusCode::NOT_FOUND, "TURN_NOT_FOUND", "Turn not found"))?;
+    if steer {
+        if current["status"] != "running" {
+            return Err(error(
+                StatusCode::CONFLICT,
+                "TURN_NOT_RUNNING",
+                "Turn is not running",
+            ));
+        }
+        let prompt = attachments::prompt(&state, id, &input["input"]).await?;
+        let mut params = json!({"taskId":task,"turnId":turn,"input":prompt});
+        if snapshot["snapshot"]["acpSession"]["canSteer"] == true {
+            params["idempotencyKey"] =
+                json!(headers["idempotency-key"].to_str().map_err(|_| invalid())?);
+        }
+        let response = host::call(&state, "turn.steer", params, scope).await?;
+        return Ok((StatusCode::ACCEPTED, Json(response)).into_response());
+    }
+    // 已完成的回合直接确认，禁止将中断意图转给后续回合。
+    if current["status"] == "running" {
+        host::call(
+            &state,
+            "turn.interrupt",
+            json!({"taskId":task,"turnId":turn}),
+            scope,
+        )
+        .await?;
+    }
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(json!({"status":"interrupting","taskId":task,"turnId":turn})),
+    )
+        .into_response())
+}
+
+pub async fn delete_archived(
+    State(state): State<App>,
+    Path(path): Path<Params>,
+    body: Input,
+) -> Reply {
+    let id = catalog::scope(&path).ok_or_else(missing)?;
+    let Json(input) = body.map_err(|_| invalid())?;
+    let filter = acp_task_management::ArchiveFilter::parse(&input).map_err(|_| invalid())?;
+    submissions::project(&state, id).await?;
+    // 分页完成后才开始删除，防止跳页。逐项复核状态，已恢复、越界和失败的条目只计入失败数。
+    let page = catalog::archived(&state, id).await?;
+    let tasks = page["data"].as_array().ok_or_else(invalid)?;
+    let mut deleted = 0;
+    let mut failed = 0;
+    for task in tasks {
+        if !task["updatedAt"]
+            .as_str()
+            .is_some_and(|t| filter.matches(t))
+        {
+            continue;
+        }
+        let task = task["id"].as_str().ok_or_else(invalid)?;
+        let result = async {
+            let scope = scope(&state, id, task).await.ok()?;
+            let record = state.catalog.owned_task(id, task).await.ok()?;
+            let metadata = codexly_service::local_catalog::sidebar::map_task(&record).ok()?;
+            if record["archived"] != true || !filter.matches(&metadata.updated_at) {
+                return None;
+            }
+            host::call(&state, "task.delete", json!({"taskId":task}), scope)
+                .await
+                .ok()
+        }
+        .await;
+        if result.is_some() {
+            deleted += 1;
+        } else {
+            failed += 1;
+        }
+    }
+    Ok(Json(json!({"deletedCount":deleted,"failedCount":failed})).into_response())
+}

@@ -13,13 +13,8 @@
   "dependencies": {
     "@codexly/core": "workspace:*",
     "@codexly/protocol": "workspace:*",
-    "@fastify/cookie": "catalog:",
-    "@fastify/multipart": "catalog:",
-    "@fastify/static": "catalog:",
-    "@fastify/websocket": "catalog:",
     "@sinclair/typebox": "catalog:",
     "better-sqlite3": "catalog:",
-    "fastify": "catalog:",
     "ignore": "catalog:",
     "image-dimensions": "catalog:",
     "p-limit": "catalog:",
@@ -27,12 +22,10 @@
     "safe-stable-stringify": "catalog:",
     "simple-git": "catalog:",
     "ws": "catalog:",
-    "yazl": "catalog:",
     "@codexly/provider-acp": "workspace:*"
   },
   "devDependencies": {
     "@types/better-sqlite3": "catalog:",
-    "@types/ws": "catalog:",
-    "@types/yazl": "catalog:"
+    "@types/ws": "catalog:"
   }
 }

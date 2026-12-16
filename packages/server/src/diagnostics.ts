@@ -1,7 +1,3 @@
-import type { FastifyInstance } from "fastify";
-import { DiagnosticsResponseSchema } from "@codexly/protocol";
-import type { CreateCodexlyServerOptions } from "./server-options.js";
-
 const LOG_FIELDS = [
   "level",
   "time",
@@ -102,66 +98,4 @@ export class DiagnosticLogBuffer {
     this.count--;
     this.droppedEntries++;
   }
-}
-
-export function createDiagnosticLogger(
-  diagnosticLogs: DiagnosticLogBuffer,
-  options: Pick<CreateCodexlyServerOptions, "loggerEnabled" | "logDestination">,
-) {
-  return options.loggerEnabled === false
-    ? false
-    : {
-        // 请求控制器仅放行关键操作、慢请求和错误。
-        level: "info",
-        // 即使后续扩展请求 Serializer，也不能让认证字段进入结构化日志。
-        redact: {
-          censor: "[Redacted]",
-          paths: [
-            "req.headers.authorization",
-            "req.body.password",
-            "req.headers.cookie",
-            'req.headers["x-api-key"]',
-            'res.headers["set-cookie"]',
-          ],
-        },
-        stream: {
-          write(message: string) {
-            diagnosticLogs.write(message);
-            // Web CLI 将已结构化的运行日志交给有界日志文件，其他入口可仅缓存。
-            options.logDestination?.write(message);
-          },
-        },
-      };
-}
-
-export function registerDiagnosticRoutes(
-  app: FastifyInstance,
-  diagnosticLogs: DiagnosticLogBuffer,
-): void {
-  app.get(
-    "/v1/diagnostics",
-    {
-      schema: { response: { 200: DiagnosticsResponseSchema } },
-    },
-    (_request, reply) => {
-      // 复用全局访问认证；导出不依赖联网版本检查，且浏览器与代理均不得缓存。
-      reply.header("Cache-Control", "no-store");
-      return {
-        version: 1 as const,
-        exportedAt: new Date().toISOString(),
-        runtime: {
-          nodeVersion: process.version,
-          platform: process.platform,
-          arch: process.arch,
-          uptimeSeconds: process.uptime(),
-          memoryBytes: process.memoryUsage.rss(),
-        },
-        ...diagnosticLogs.snapshot(),
-      };
-    },
-  );
-  app.addHook("onClose", (_instance, done) => {
-    diagnosticLogs.clear();
-    done();
-  });
 }

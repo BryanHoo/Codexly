@@ -4,17 +4,12 @@ import { join } from "node:path";
 import { createServer } from "vite";
 import { WebSocket } from "ws";
 import { expect, it } from "vitest";
-import { createCodexlyServer } from "../../packages/server/src/app.js";
-import {
-  createProvider,
-  createServerOptions,
-} from "../../packages/server/src/app-all.test-support.js";
+import { createRustWebServer } from "../../src/rust-web-server.js";
 import config from "./vite.config.js";
 
 it("delivers writes and authenticated-origin event upgrades through the development proxy", async () => {
-  const { provider } = createProvider();
-  const backend = await createCodexlyServer(createServerOptions(provider));
   const root = await mkdtemp(join(tmpdir(), "codexly-vite-proxy-"));
+  const backend = createRustWebServer({ staticRoot: join(root, "web") }, root);
   let vite: Awaited<ReturnType<typeof createServer>> | undefined;
   let socket: WebSocket | undefined;
   try {

@@ -59,18 +59,7 @@ pub struct CommitMutationInput {
     repository: Option<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PushMutationInput {
-    expected_snapshot: String,
-    repository: Option<String>,
-    action: Option<String>,
-    remote: Option<String>,
-    url: Option<String>,
-    branch_name: Option<String>,
-    expected_head: Option<String>,
-    expected_branch: Option<String>,
-}
+use workspace::PushMutationInput;
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn push_project_commits(
@@ -82,30 +71,9 @@ pub async fn push_project_commits(
 ) -> Result<Value, AppError> {
     // 与其他 Git 操作共用项目/worktree 归属校验，前端不能指定任意仓库目录。
     let (root, _) = project_root(&app, &project_id, &root_path).await?;
-    let response = if let Some(action) = input.action.as_deref() {
-        workspace::operate_project_remote(
-            &root,
-            input.repository.as_deref(),
-            &input.expected_snapshot,
-            workspace::RemoteAction {
-                action,
-                remote: input.remote.as_deref(),
-                url: input.url.as_deref(),
-                branch_name: input.branch_name.as_deref(),
-                expected_head: input.expected_head.as_deref(),
-                expected_branch: input.expected_branch.as_deref(),
-            },
-        )
-        .await
-    } else {
-        workspace::push_commits(&root, input.repository.as_deref(), &input.expected_snapshot).await
-    }
-    .map_err(AppError::from)?;
+    let response = input.execute(&root).await.map_err(AppError::from)?;
     serde_json::to_value(response).map_err(|_| AppError::FilesystemRequestFailed)
 }
-
-#[path = "workspace_project_root.rs"]
-mod workspace_project_root;
 
 pub(super) async fn project_root(
     app: &AppHandle,
@@ -124,7 +92,9 @@ pub(super) async fn project_root_from_catalog(
     project_id: &str,
     root_path: &str,
 ) -> Result<(PathBuf, String), AppError> {
-    workspace_project_root::resolve(catalog, project_id, root_path).await
+    codexly_service::project_root::resolve(catalog, project_id, root_path)
+        .await
+        .map_err(|_| AppError::FilesystemRequestFailed)
 }
 
 #[tauri::command(rename_all = "camelCase")]

@@ -92,6 +92,15 @@ impl RuntimeEventStream {
             .len()
     }
 
+    pub(super) fn invalidate(&self) {
+        let mut state = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        state.drop_data();
+        state.flush(self.generation);
+    }
+
     pub(super) fn close(&self) {
         let mut state = self
             .inner

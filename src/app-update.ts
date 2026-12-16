@@ -80,7 +80,7 @@ export interface SafeGlobalInstallOptions {
 
 class UnpublishedPackageError extends Error {}
 
-function parseSemanticVersion(version: string): ParsedVersion | undefined {
+export function parseSemanticVersion(version: string): ParsedVersion | undefined {
   const match = SEMANTIC_VERSION_PATTERN.exec(version);
   if (match === null) return undefined;
   return {

@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import type { AcpQueueRepository } from "./native-queue.js";
+import { TaskAttachmentNotFoundError } from "@codexly/core/task-attachments";
 import { join } from "node:path";
 import type { AgentProvider, AgentProviderTurnInput, AgentProviderEvent } from "@codexly/core";
 import { PersistentTaskQueue, type QueueRuntime } from "@codexly/core/persistent-task-queue";
@@ -9,23 +12,30 @@ import type {
   AgentQueuedSubmissionStatus,
 } from "@codexly/protocol";
 
+const legacyId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u;
+
 /** 调度与不确定结果恢复完全复用 Core；这里只适配 ACP 执行和授权附件引用。 */
 export class AcpQueue {
   readonly #queue: PersistentTaskQueue;
-  readonly #repository: FileTaskQueueRepository;
+  readonly #repository: AcpQueueRepository;
   readonly attachments: AcpQueueAttachments;
   constructor(
     directory: string,
     execute: (project: string, task: string, input: AgentProviderTurnInput) => Promise<AgentTurn>,
     emit: (event: AgentProviderEvent, project: string) => void,
+    repository: AcpQueueRepository = new FileTaskQueueRepository(join(directory, "queues")),
   ) {
-    this.attachments = new AcpQueueAttachments(directory);
-    this.#repository = new FileTaskQueueRepository(join(directory, "queues"));
+    this.attachments = new AcpQueueAttachments(directory, repository.allocateBatch);
+    this.#repository = repository;
     this.#queue = new PersistentTaskQueue({
       repository: this.#repository,
       startTurn: (runtime, input) => execute(runtime.projectId, runtime.taskId, input),
       reconcileAttachments: async ({ projectId, taskId }) => {
         try {
+          if (repository.reconcileBatches) {
+            await repository.reconcileBatches(projectId, taskId);
+            return;
+          }
           await this.attachments.reconcile(taskId, () =>
             this.#repository.listQueue(projectId, taskId),
           );
@@ -35,21 +45,43 @@ export class AcpQueue {
         }
       },
       attachmentStore: {
-        read: async (_project, id, task) => {
+        read: async (project, id, task) => {
           if (!task) throw new Error("Missing queue task");
+          if (legacyId.test(id)) {
+            const file = (await repository.legacyAttachments?.(project, task))?.get(id);
+            // 只在展示时保留失效引用，允许用户移除或替换；实际投递仍须找到正文。
+            return {
+              attachment: file?.attachment ?? {
+                id,
+                kind: "file",
+                name: "附件已失效，请重新添加",
+                size: 0,
+                mediaType: "application/octet-stream",
+              },
+            };
+          }
           return { attachment: await this.attachments.metadata(task, id) };
         },
         retainQueue: () => Promise.resolve(),
         releaseQueue: () => Promise.resolve(),
         startQueue: () => Promise.resolve(),
       },
-      resolveProviderInput: async (_project, input, _provider, task) => {
+      resolveProviderInput: async (project, input, _provider, task) => {
         const images: AgentProviderTurnInput["images"][number][] = [],
           files: AgentProviderTurnInput["files"][number][] = [],
           textAttachments: AgentProviderTurnInput["textAttachments"][number][] = [];
         const directories: NonNullable<AgentProviderTurnInput["directories"]>[number][] = [];
+        const legacy = input.attachments.some(({ id }) => legacyId.test(id))
+          ? await repository.legacyAttachments?.(project, task)
+          : undefined;
         for (const { id } of input.attachments) {
-          const meta = await this.attachments.metadata(task, id);
+          const file = legacy?.get(id);
+          if (!file && legacyId.test(id)) throw new TaskAttachmentNotFoundError();
+          const meta = file?.attachment ?? (await this.attachments.metadata(task, id));
+          if (file && meta.kind === "text") {
+            textAttachments.push({ name: meta.name, text: await readFile(file.path, "utf8") });
+            continue;
+          }
           if (meta.kind === "directory" || meta.kind === "text") {
             const data = await this.attachments.read(task, id);
             if (!data) throw new Error("Missing queue attachment");
@@ -57,7 +89,7 @@ export class AcpQueue {
             if (meta.kind === "directory") directories.push({ name: meta.name, path: value });
             else textAttachments.push({ name: meta.name, text: value });
           } else {
-            const exported = await this.attachments.export(task, id);
+            const exported = file ?? (await this.attachments.export(task, id));
             if (meta.kind === "image")
               images.push({
                 path: exported.path,
@@ -113,7 +145,7 @@ export class AcpQueue {
         type: "prompt" as const,
         text: input.text,
         skills: [],
-        attachments: await this.attachments.prepare(task, input),
+        attachments: await this.attachments.prepare(project, task, input),
       }),
       clientMessage,
     );
@@ -123,6 +155,13 @@ export class AcpQueue {
     return this.#queue.withTaskLock(runtime, () => this.#queue.list(runtime));
   }
   async exportAttachment(projectId: string, taskId: string, id: string) {
+    if (legacyId.test(id)) {
+      return this.#queue.withTaskLock({ projectId, taskId }, async () => {
+        const file = (await this.#repository.legacyAttachments?.(projectId, taskId))?.get(id);
+        if (!file) throw new TaskAttachmentNotFoundError();
+        return file;
+      });
+    }
     if (!id.startsWith("queue-")) return this.attachments.export(taskId, id);
     return this.#queue.withTaskLock({ projectId, taskId }, async () => {
       const records = await this.#repository.listQueue(projectId, taskId);
@@ -160,18 +199,30 @@ export class AcpQueue {
     id: string,
     input: AgentProviderTurnInput,
     status: AgentQueuedSubmissionStatus,
+    retained: unknown = [],
   ) {
     const runtime = await this.#runtime(provider, project, task);
     if (input.skills.length) throw new Error("ACP queue does not support legacy skills");
     return this.#queue.update(
       runtime,
       id,
-      async () => ({
-        type: "prompt" as const,
-        text: input.text,
-        skills: [],
-        attachments: await this.attachments.prepare(task, input),
-      }),
+      async (current) => {
+        // 在任务锁内重新核对原条目，避免并发编辑把已经移除或其他条目的引用带回来。
+        if (!Array.isArray(retained) || new Set(retained).size !== retained.length)
+          throw new TaskAttachmentNotFoundError();
+        const owned = new Set(current?.input.attachments.map((item) => item.id));
+        const references = retained.map((reference: unknown) => {
+          if (typeof reference !== "string" || !owned.has(reference))
+            throw new TaskAttachmentNotFoundError();
+          return { id: reference };
+        });
+        return {
+          type: "prompt" as const,
+          text: input.text,
+          skills: [],
+          attachments: [...references, ...(await this.attachments.prepare(project, task, input))],
+        };
+      },
       status,
     );
   }

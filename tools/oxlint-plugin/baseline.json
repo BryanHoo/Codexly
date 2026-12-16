@@ -700,62 +700,15 @@
       "e2f77c288cb0af29": 1
     }
   },
-  "packages/server/src/acp-authentication.test.ts": {
-    "no-test-waits": {
-      "f95529c445328dd6": 1
-    }
-  },
   "packages/server/src/acp-plan-scheduler-loop.test.ts": {
     "no-test-waits": {
       "29aedda8cbfae49f": 1,
       "80cdbf2b08383a7c": 1
     }
   },
-  "packages/server/src/acp-preview.test.ts": {
-    "no-test-waits": {
-      "a5f00b93fe5c2bd1": 2
-    }
-  },
-  "packages/server/src/app-acp-plans.test.ts": {
-    "no-test-waits": {
-      "48f69b9089b90d21": 1
-    }
-  },
-  "packages/server/src/app-event-heartbeat.test.ts": {
-    "no-test-waits": {
-      "55482659f3a0540c": 4,
-      "ba2b93153276d641": 1,
-      "e6aad59c73204863": 1
-    }
-  },
-  "packages/server/src/app-events.test.ts": {
-    "no-test-waits": {
-      "5e13543401a77509": 1
-    }
-  },
-  "packages/server/src/app-runtime.test.ts": {
-    "no-test-waits": {
-      "03ebc2769b8916f5": 1
-    }
-  },
-  "packages/server/src/app-scheduled-task-preview.test.ts": {
-    "no-test-waits": {
-      "f280ba904c959d33": 1
-    }
-  },
-  "packages/server/src/app-session-revocation.test.ts": {
-    "no-test-waits": {
-      "f95529c445328dd6": 1
-    }
-  },
   "packages/server/src/app-storage-migration.test.ts": {
     "no-test-waits": {
       "efa95046dbf4e8f8": 1
-    }
-  },
-  "packages/server/src/app-task-runtime.test.ts": {
-    "no-test-waits": {
-      "f95529c445328dd6": 1
     }
   },
   "packages/server/src/git-command-concurrency.test.ts": {

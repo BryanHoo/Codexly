@@ -1,5 +1,13 @@
-use super::*;
+use codexly_service::{
+    acp_plan_resources::*,
+    acp_plan_service::{PlanError as AppError, Source},
+    local_catalog::LocalCatalog,
+    workspace,
+};
+use serde_json::Value;
 use serde_json::json;
+use std::path::Path;
+use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
 async fn acp_plan_restore_should_remove_caches_on_digest_failure_and_reject_stale_scope() {
@@ -13,9 +21,17 @@ async fn acp_plan_restore_should_remove_caches_on_digest_failure_and_reject_stal
             .unwrap();
         let attachment = serde_json::to_value(uploaded).unwrap()["attachment"].clone();
         resources.push(
-            stage(root.path(), &catalog, "plan", "p", &attachment, &cancel)
-                .await
-                .unwrap(),
+            stage(
+                Source::Desktop,
+                root.path(),
+                &catalog,
+                "plan",
+                "p",
+                &attachment,
+                &cancel,
+            )
+            .await
+            .unwrap(),
         );
     }
     resources.reverse();
@@ -100,9 +116,17 @@ async fn acp_plan_restore_should_survive_restart_and_use_task_authorization() {
         .unwrap();
     let attachment = serde_json::to_value(uploaded).unwrap()["attachment"].clone();
     let cancel = CancellationToken::new();
-    let resource = stage(root.path(), &catalog, "plan", "p", &attachment, &cancel)
-        .await
-        .unwrap();
+    let resource = stage(
+        Source::Desktop,
+        root.path(),
+        &catalog,
+        "plan",
+        "p",
+        &attachment,
+        &cancel,
+    )
+    .await
+    .unwrap();
     let mut definition: Value = serde_json::from_str(include_str!(
         "../../../../tests/fixtures/acp-scheduled-plan-definition.json"
     ))
@@ -118,7 +142,7 @@ async fn acp_plan_restore_should_survive_restart_and_use_task_authorization() {
         .await
         .unwrap();
     assert!(
-        super::super::acp_input::prepare(root.path(), "p", "other-task", first.input.clone())
+        super::acp_input::prepare(root.path(), "p", "other-task", first.input.clone())
             .await
             .is_err()
     );
@@ -129,14 +153,11 @@ async fn acp_plan_restore_should_survive_restart_and_use_task_authorization() {
         first.input["attachments"][0]["id"],
         second.input["attachments"][0]["id"]
     );
-    let (prepared, refs) =
-        super::super::acp_input::prepare(root.path(), "p", "task", first.input.clone())
-            .await
-            .unwrap();
-    assert!(refs.is_empty());
-    let input = super::super::acp_input::provider_input(prepared)
+    let (prepared, refs) = super::acp_input::prepare(root.path(), "p", "task", first.input.clone())
         .await
         .unwrap();
+    assert!(refs.is_empty());
+    let input = super::acp_input::provider_input(prepared).await.unwrap();
     assert_eq!(input["textAttachments"][0]["text"], "proof");
     let cached = first.input["attachments"][0]["id"]
         .as_str()
@@ -188,6 +209,7 @@ async fn acp_plan_upload_should_remove_partial_chunks_after_storage_failure() {
     let attachment = serde_json::to_value(uploaded).unwrap()["attachment"].clone();
     assert!(
         stage(
+            Source::Desktop,
             root.path(),
             &catalog,
             "plan",
@@ -225,9 +247,17 @@ async fn acp_plan_upload_should_reject_external_paths_size_and_bad_text() {
     let mut invalid = attachment.clone();
     invalid["size"] = json!(2);
     assert!(
-        stage(root.path(), &catalog, "plan", "p", &invalid, &cancel)
-            .await
-            .is_err()
+        stage(
+            Source::Desktop,
+            root.path(),
+            &catalog,
+            "plan",
+            "p",
+            &invalid,
+            &cancel
+        )
+        .await
+        .is_err()
     );
     invalid["size"] = json!(1);
     invalid["id"] = json!(root.path().join("outside.txt"));
@@ -235,21 +265,46 @@ async fn acp_plan_upload_should_reject_external_paths_size_and_bad_text() {
         .await
         .unwrap();
     assert!(
-        stage(root.path(), &catalog, "plan", "p", &invalid, &cancel)
-            .await
-            .is_err()
+        stage(
+            Source::Desktop,
+            root.path(),
+            &catalog,
+            "plan",
+            "p",
+            &invalid,
+            &cancel
+        )
+        .await
+        .is_err()
     );
     invalid = attachment.clone();
     invalid["kind"] = json!("text");
     invalid["mediaType"] = json!("text/plain");
     assert!(
-        stage(root.path(), &catalog, "plan", "p", &invalid, &cancel)
-            .await
-            .is_err()
+        stage(
+            Source::Desktop,
+            root.path(),
+            &catalog,
+            "plan",
+            "p",
+            &invalid,
+            &cancel
+        )
+        .await
+        .is_err()
     );
     cancel.cancel();
     assert!(matches!(
-        stage(root.path(), &catalog, "plan", "p", &attachment, &cancel).await,
+        stage(
+            Source::Desktop,
+            root.path(),
+            &catalog,
+            "plan",
+            "p",
+            &attachment,
+            &cancel
+        )
+        .await,
         Err(AppError::RequestCancelled)
     ));
     let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
@@ -278,9 +333,17 @@ async fn acp_plan_upload_should_stage_authorized_bytes_without_storing_paths() {
     .unwrap();
     let attachment = serde_json::to_value(uploaded).unwrap()["attachment"].clone();
     let cancel = CancellationToken::new();
-    let resource = stage(root.path(), &catalog, "plan", "p", &attachment, &cancel)
-        .await
-        .unwrap();
+    let resource = stage(
+        Source::Desktop,
+        root.path(),
+        &catalog,
+        "plan",
+        "p",
+        &attachment,
+        &cancel,
+    )
+    .await
+    .unwrap();
     assert_ne!(resource["attachment"]["id"], attachment["id"]);
     assert!(!Path::new(resource["attachment"]["id"].as_str().unwrap()).is_absolute());
     assert_eq!(resource["written"], 300000);
@@ -301,9 +364,17 @@ async fn acp_plan_upload_should_stage_authorized_bytes_without_storing_paths() {
     );
     assert_eq!(saved, bytes);
     assert!(
-        stage(root.path(), &catalog, "plan", "other", &attachment, &cancel)
-            .await
-            .is_err()
+        stage(
+            Source::Desktop,
+            root.path(),
+            &catalog,
+            "plan",
+            "other",
+            &attachment,
+            &cancel
+        )
+        .await
+        .is_err()
     );
     assert!(
         tokio::fs::try_exists(attachment["id"].as_str().unwrap())

@@ -21,7 +21,6 @@ import {
   type GenerateCommitMessageRequest,
   type ProjectGitStatus,
 } from "@codexly/protocol";
-export { CodexlyLogController } from "./request-logging.js";
 import stringify from "safe-stable-stringify";
 import type { GitCommitError } from "./git-commit.js";
 import { originalErrorMessage } from "./error-message.js";

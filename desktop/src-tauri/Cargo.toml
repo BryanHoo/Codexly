@@ -21,6 +21,7 @@ tauri = { version = "2.11.5", features = ["test"] }
 tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
+codexly-service = { path = "../../crates/service" }
 base64 = "0.23.1"
 futures-util = "0.3.32"
 ignore = "0.4"
@@ -30,8 +31,7 @@ memchr = "2.8.3"
 tempfile = "3.27.0"
 portable-pty = "=0.9.0"
 reqwest = { version = "0.13.2", default-features = false, features = ["rustls", "stream", "system-proxy"] }
-# 社区 Jiff 移植保留原有 RRULE 迭代算法，来源及兼容修改见 vendor/rrule/CODEXLY.md。
-rrule = { path = "vendor/rrule", version = "0.14.0" }
+
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
 sha2 = "0.11.0"

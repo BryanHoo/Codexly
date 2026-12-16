@@ -11,41 +11,10 @@ use crate::{domain::conversation::AgentPromptInput, infrastructure::workspace};
 const MAX_TEXT_BYTES: u64 = 1024 * 1024;
 const MAX_AUDIO_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
-const MAX_FILE_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_IMAGE_BYTES: u64 = 50 * 1024 * 1024;
-const MAX_IMAGE_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
-const MAX_IMAGES: u64 = 50;
-
-#[derive(Default)]
-struct AttachmentBudget {
-    file_bytes: u64,
-    image_bytes: u64,
-    image_count: u64,
-}
-
-impl AttachmentBudget {
-    fn add(&mut self, kind: &str, size: u64) -> Result<(), AppError> {
-        if kind == "image" {
-            self.image_bytes = self
-                .image_bytes
-                .checked_add(size)
-                .ok_or(AppError::FilesystemRequestFailed)?;
-            self.image_count += 1;
-            if self.image_bytes > MAX_IMAGE_TOTAL_BYTES || self.image_count > MAX_IMAGES {
-                return Err(AppError::FilesystemRequestFailed);
-            }
-        } else {
-            self.file_bytes = self
-                .file_bytes
-                .checked_add(size)
-                .ok_or(AppError::FilesystemRequestFailed)?;
-            if self.file_bytes > MAX_FILE_TOTAL_BYTES {
-                return Err(AppError::FilesystemRequestFailed);
-            }
-        }
-        Ok(())
-    }
-}
+use workspace::AttachmentBudget;
+#[cfg(test)]
+use workspace::{MAX_FILE_TOTAL_BYTES, MAX_IMAGE_TOTAL_BYTES, MAX_IMAGES};
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn list_host_files(
@@ -263,10 +232,12 @@ pub async fn resolve_prompt_attachments(
         {
             return Err(AppError::FilesystemRequestFailed);
         }
-        budget.add(
-            kind.ok_or(AppError::FilesystemRequestFailed)?,
-            metadata.len(),
-        )?;
+        budget
+            .add(
+                kind.ok_or(AppError::FilesystemRequestFailed)?,
+                metadata.len(),
+            )
+            .map_err(|_| AppError::FilesystemRequestFailed)?;
         let retained = match &task_root {
             _ if directory_reference => path,
             Some(root) => temporary_task_storage::retain_attachment(

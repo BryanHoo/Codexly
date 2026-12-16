@@ -38,12 +38,12 @@ describe("CLI managed startup", () => {
         });
         const [serverOptions] = vi.mocked(f.dependencies.createServer).mock.calls[0] ?? [];
         expect(serverOptions?.logDestination).toBeDefined();
-        serverOptions?.logDestination?.write("runtime diagnostic");
+        serverOptions?.logDestination.write("runtime diagnostic");
         expect(messages).toContain("runtime diagnostic");
         expect(f.dependencies.checkAppUpdate).not.toHaveBeenCalled();
         expect(f.dependencies.confirmAppUpdate).not.toHaveBeenCalled();
         expect(f.dependencies.openBrowser).not.toHaveBeenCalled();
-        expect(f.dependencies.createAcpRuntime).toHaveBeenCalledWith(
+        expect(f.dependencies.createServer).toHaveBeenCalledWith(
           expect.objectContaining({
             environment: { PATH: "/frozen/bin" },
           }),

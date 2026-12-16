@@ -23,26 +23,6 @@ pub(super) const MAX_FRAME: usize = 8 * 1024 * 1024;
 pub(super) const QUEUE_BYTES: usize = 16 * 1024 * 1024;
 pub(super) const LANES: usize = 8;
 const EVENT_QUEUE_STALL: Duration = Duration::from_secs(3);
-/// 仅公布可安全撤销的 ACP 全局操作；配置写入不能据等待取消推断提交失败。
-pub(crate) fn cancellable_acp_request(method: &str) -> bool {
-    matches!(
-        method,
-        "agent.authenticate"
-            | "agent.inspect"
-            | "agent.quota"
-            | "agents.list"
-            | "agents.progress"
-            | "settings.read"
-            | "settings.preview"
-            | "settings.cache.read"
-            | "settings.cache.refresh"
-            | "settings.snapshot.read"
-            | "settings.snapshot.refresh"
-            | "catalog.import"
-            | "providers.list"
-            | "application.generate"
-    )
-}
 type Reply = oneshot::Sender<Result<Value, String>>;
 
 pub(super) struct Outbound {
@@ -58,6 +38,7 @@ pub(super) struct Routed {
 
 /// 请求、写入和断连共用同一个生命周期；短锁中不执行 I/O 或 await。
 pub(super) struct Transport {
+    link: Arc<codexly_service::acp_link::AcpLink>,
     pub stopped: CancellationToken,
     pending: Mutex<HashMap<u64, Reply>>,
     next_id: AtomicU64,
@@ -68,10 +49,17 @@ pub(super) struct Transport {
 }
 
 impl Transport {
+    #[cfg(test)]
     pub fn new() -> (Arc<Self>, mpsc::Receiver<Outbound>) {
+        Self::with_link(Arc::default())
+    }
+    pub fn with_link(
+        link: Arc<codexly_service::acp_link::AcpLink>,
+    ) -> (Arc<Self>, mpsc::Receiver<Outbound>) {
         let (writer, receiver) = mpsc::channel(64);
         (
             Arc::new(Self {
+                link,
                 stopped: CancellationToken::new(),
                 pending: Mutex::default(),
                 next_id: AtomicU64::new(1),
@@ -99,6 +87,7 @@ impl Transport {
             return;
         }
         self.stopped.cancel();
+        self.link.disconnected();
         let pending_count = pending.len();
         for (_, sender) in pending.drain() {
             let _ = sender.send(Err(reason.to_owned()));
@@ -190,12 +179,7 @@ impl Transport {
         let _registration = Registration {
             transport: self,
             id,
-            cancel_search: method == "search.occurrences"
-                || cancellable_acp_request(method)
-                || matches!(
-                    method,
-                    "task.read" | "session.config.read" | "session.state.read" | "queue.list"
-                ),
+            cancel_search: codexly_service::acp_link::cancel_on_drop(method),
         };
         let operation = async {
             self.write(
@@ -430,8 +414,12 @@ pub(super) async fn reader_loop<R: AsyncRead + Unpin>(
             if line.last() != Some(&b'\n') {
                 return Err("ACP host truncated stdout frame");
             }
-            let message: Value =
+            let mut message: Value =
                 serde_json::from_slice(&line).map_err(|_| "ACP host invalid stdout JSON")?;
+            // 向其他 Rust 进程交付原始帧，避免桌面形态转换后再被 Web 解释。
+            if transport.link.dispatch(&mut message) {
+                continue;
+            }
             if let Some(diagnostic) = message.get("diagnostic") {
                 if let Err(reason) = record_agent_diagnostic(diagnostic) {
                     diagnostics::record_error("acp_host_diagnostic_rejected", reason);

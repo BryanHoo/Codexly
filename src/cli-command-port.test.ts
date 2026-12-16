@@ -81,23 +81,24 @@ describe("runCli ports", () => {
     }
   });
 
-  it("keeps HTTP available when an individual ACP agent request fails", async () => {
-    const harness = createHarness();
-    const controller = new AbortController();
-    const run = runCli(["start"], { ...harness.options, signal: controller.signal });
-    try {
-      await vi.waitFor(() => {
-        expect(harness.serverListen).toHaveBeenCalledOnce();
-      });
-      vi.spyOn(harness.runtimeProvider, "listModels").mockRejectedValueOnce(
-        new Error("agent disconnected"),
-      );
-      await expect(harness.runtimeProvider.listModels()).rejects.toThrow("agent disconnected");
-      expect(harness.serverClose).not.toHaveBeenCalled();
-    } finally {
-      controller.abort();
-    }
-    await expect(run).resolves.toBe(0);
+  it("reports a failed Rust listener and releases the CLI", async () => {
+    const stopped = new AbortController();
+    const close = vi.fn(() => Promise.resolve());
+    const harness = createHarness({
+      createServer: () => ({
+        stopped: stopped.signal,
+        close,
+        listen: () => Promise.resolve("http://127.0.0.1:3210"),
+      }),
+    });
+    const run = runCli(["start"], harness.options);
+    await vi.waitFor(() => {
+      expect(harness.dependencies.openBrowser).toHaveBeenCalledOnce();
+    });
+    stopped.abort(new Error("Rust Web Server 意外退出"));
+    await expect(run).resolves.toBe(1);
+    expect(harness.stderr.join("")).toContain("Rust Web Server 意外退出");
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it("opens a new browser page without waiting for an existing page", async () => {

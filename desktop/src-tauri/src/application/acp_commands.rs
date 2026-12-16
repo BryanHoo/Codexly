@@ -7,6 +7,9 @@ pub struct AcpDesktopRuntime {
     pub(super) host: AcpHostManager,
 }
 impl AcpDesktopRuntime {
+    pub async fn start_link(&self, app: &AppHandle, root: &std::path::Path) -> std::io::Result<()> {
+        self.host.start_link(app, root).await
+    }
     pub async fn close(&self) {
         self.host.close().await;
     }

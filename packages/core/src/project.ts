@@ -29,7 +29,10 @@ export interface AgentQueueRepository {
   setQueueExecution(
     record: AgentQueueRecord,
     execution: NonNullable<AgentQueueRecord["execution"]> | null,
+    automatic?: boolean,
   ): Promise<boolean>;
+  // 原生仓储按事务快照选出待恢复或待续发的一条，避免跨进程传输整份队列。
+  nextQueue?(projectId: string, taskId: string): Promise<AgentQueueRecord | undefined>;
   addQueue(record: AgentQueueRecord): Promise<AgentQueueRecord>;
   deleteQueue(projectId: string, taskId: string, queuedSubmissionId: string): Promise<boolean>;
   listQueue(projectId: string, taskId: string): Promise<readonly AgentQueueRecord[]>;

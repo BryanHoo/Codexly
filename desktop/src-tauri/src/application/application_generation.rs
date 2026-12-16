@@ -1,6 +1,6 @@
 use super::{error::AppError, state::AppState};
 use crate::infrastructure::local_catalog::LocalCatalog;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::path::Path;
 use tauri::AppHandle;
 
@@ -18,52 +18,15 @@ pub(super) async fn read_enabled_preferences(
     directory: &Path,
     purpose: &str,
 ) -> Result<Value, AppError> {
-    let field = match purpose {
-        "title" => "autoTaskTitleEnabled",
-        "optimize" => "promptOptimizationEnabled",
-        "commit" => "commitMessageGenerationEnabled",
-        _ => return Err(AppError::Acp("Invalid generation purpose".into())),
-    };
     let catalog = LocalCatalog::at(directory)?;
     let preferences = super::application_preferences_commands::read(&catalog, directory).await?;
-    let defaults = crate::infrastructure::local_catalog::application_preferences::contract()?;
-    if preferences[field]
-        .as_bool()
-        .or(defaults["generationDefaults"][field].as_bool())
-        != Some(true)
-    {
+    if !codexly_service::generation::enabled(&preferences, purpose)? {
         return Err(AppError::Acp("Application generation is disabled".into()));
     }
     Ok(preferences)
 }
 
-fn prepare(
-    project_id: &str,
-    root: &Path,
-    purpose: &str,
-    text: &str,
-    preferences: Value,
-) -> Result<(Value, Value), AppError> {
-    let limit = match purpose {
-        "title" | "optimize" => 32_000,
-        "commit" => 524_288,
-        _ => return Err(AppError::Acp("Invalid generation purpose".into())),
-    };
-    if project_id.is_empty()
-        || !root.is_absolute()
-        || text.trim().is_empty()
-        || text.encode_utf16().take(limit + 1).count() > limit
-    {
-        return Err(AppError::Acp(
-            "Invalid application generation request".into(),
-        ));
-    }
-    let scope = json!({"id":project_id,"kind":if project_id=="temporary" {"temporary"}else{"project"},"rootPath":root,"runtimeWorkspaceRoots":[root]});
-    Ok((
-        scope,
-        json!({"preferences":preferences,"request":{"purpose":purpose,"text":text}}),
-    ))
-}
+use codexly_service::generation::prepare;
 
 /// root 必须已由项目 / Git 用例授权；偏好只从可信应用目录读取，不能接受前端副本。
 pub(super) async fn generate(

@@ -1,6 +1,9 @@
 import { AcpSubagentItemSchema, AgentCompactionItemSchema } from "@codexly/protocol";
 import { Type, type Static } from "@sinclair/typebox";
-import { AgentTurnSchema as SharedAgentTurnSchema } from "@codexly/protocol";
+import {
+  UnavailableQueueAttachmentSchema,
+  AgentTurnSchema as SharedAgentTurnSchema,
+} from "@codexly/protocol";
 
 import {
   AgentAttachmentKindSchema,
@@ -202,7 +205,7 @@ const AgentReviewItemTargetSchema = Type.Union([
 export const AgentReviewItemSchema = Type.Object(
   {
     id: Type.String({ minLength: 1 }),
-    // Fastify 响应序列化器要求判别 Union 直接展开，不能复用请求侧 Intersect Schema。
+    // 响应判别 Union 保持展开，兼容旧客户端。
     target: AgentReviewItemTargetSchema,
     type: Type.Literal("review"),
   },
@@ -406,9 +409,12 @@ export type AgentQueuedSubmissionStatus = Readonly<
 
 export const AgentQueuedSubmissionSchema = Type.Object(
   {
-    attachments: Type.Array(AgentMessageAttachmentSchema, {
-      maxItems: MAX_AGENT_HISTORY_IMAGES,
-    }),
+    attachments: Type.Array(
+      Type.Union([AgentMessageAttachmentSchema, UnavailableQueueAttachmentSchema]),
+      {
+        maxItems: MAX_AGENT_HISTORY_IMAGES,
+      },
+    ),
     clientUserMessageId: Type.String({ minLength: 1 }),
     id: Type.String({ minLength: 1 }),
     skills: Type.Array(AgentSkillReferenceSchema),

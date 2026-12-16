@@ -10,7 +10,10 @@ const queueIdPattern = /^queue-([0-9a-f-]{36})-(history-[0-9a-f]{64})$/u;
 export class AcpQueueAttachments {
   readonly #history: HistoricalTaskAttachments;
 
-  constructor(readonly directory: string) {
+  constructor(
+    readonly directory: string,
+    readonly allocate?: (project: string, task: string) => Promise<string>,
+  ) {
     this.#history = new HistoricalTaskAttachments(join(directory, "history", "task-attachments"));
   }
 
@@ -31,7 +34,7 @@ export class AcpQueueAttachments {
     };
   }
 
-  async prepare(task: string, input: AgentProviderTurnInput) {
+  async prepare(project: string, task: string, input: AgentProviderTurnInput) {
     if (
       !input.images.length &&
       !input.files.length &&
@@ -40,7 +43,7 @@ export class AcpQueueAttachments {
     )
       return [];
     // 每次准备独占一批目录，正文、引用与预览导出可一起回收，同内容的其他条目独立持有。
-    const batch = randomUUID();
+    const batch = this.allocate ? await this.allocate(project, task) : randomUUID();
     const store = new HistoricalTaskAttachments(join(this.#taskDirectory(task), batch));
     const attachments = await store.prepare(task, input);
     return attachments.map(({ id }) => ({ id: `queue-${batch}-${id}` }));
@@ -62,7 +65,10 @@ export class AcpQueueAttachments {
     return { ...exported, attachment: { ...exported.attachment, id } };
   }
 
-  async reconcile(task: string, loadRecords: () => Promise<AgentQueueRecord[]>): Promise<void> {
+  async reconcile(
+    task: string,
+    loadRecords: () => Promise<readonly AgentQueueRecord[]>,
+  ): Promise<void> {
     const directory = this.#taskDirectory(task);
     const entries = await readdir(directory).catch((error: unknown) => {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];

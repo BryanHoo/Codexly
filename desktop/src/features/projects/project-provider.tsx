@@ -1,3 +1,4 @@
+import { useCatalogChanges } from "./use-catalog-changes.js";
 import { patchTaskTitleCaches } from "@codexly/ui/core/task-title-cache";
 import { invalidateSidebarTimelineRecent } from "@codexly/ui/core/sidebar-task-catalog-cache";
 import { TEMPORARY_TASK_SCOPE_ID, type Project, type ProjectPage } from "@/protocol/index.js";
@@ -44,6 +45,7 @@ export function ProjectProvider({
   client = nativeClient,
 }: ProjectProviderProps) {
   const queryClient = useQueryClient();
+  useCatalogChanges(queryClient, client === nativeClient);
   const [selectedRootIds, setSelectedRootIds] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
   );

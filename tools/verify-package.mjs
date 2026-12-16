@@ -106,6 +106,14 @@ try {
     "docs/user/web-autostart.md",
     "docs/user/web-autostart.zh-CN.md",
     "dist/cli.js",
+    "dist/acp-host.js",
+    "dist/package-update-command.js",
+    `dist/codexly-web-server-${process.platform}-${process.arch}${process.platform === "win32" ? ".exe" : ""}`,
+    ...(process.env["CODEXLY_RELEASE_BUILD"] === "1"
+      ? ["linux-x64", "linux-arm64", "win32-x64.exe", "darwin-x64", "darwin-arm64"].map(
+          (target) => "dist/codexly-web-server-" + target,
+        )
+      : []),
     "dist/providers/acp/index.js",
     "dist/historical-attachment-worker.js",
     "dist/server/index.js",
@@ -116,6 +124,13 @@ try {
     "dist/web/index.html.gz",
   ];
   const missingFiles = requiredFiles.filter((path) => !files.has(path));
+  // 发布包不得重新携带旧 HTTP 框架或旧服务工厂，包含构建工具拆出的共享 JS 分块。
+  for (const file of files) {
+    if (!file.startsWith("dist/") || file.startsWith("dist/web/") || !file.endsWith(".js"))
+      continue;
+    if (/fastify|createCodexlyServer|CODEXLY_RUST_WEB/iu.test(readFileSync(file, "utf8")))
+      throw new Error(`Legacy web server in package: ${file}`);
+  }
   const sourceMapFiles = [...files].filter((path) => path.endsWith(".map"));
   const webBuildMetadataFiles = [...files].filter((path) => path.startsWith("dist/web/.vite/"));
 

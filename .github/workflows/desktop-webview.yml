@@ -16,6 +16,7 @@ on:
     paths:
       - ".github/workflows/desktop-webview.yml"
       - "desktop/**"
+      - "crates/service/**"
       - "packages/**"
       - "tools/*runtime*"
       - "tools/*acp*"
@@ -27,6 +28,7 @@ on:
     paths:
       - ".github/workflows/desktop-webview.yml"
       - "desktop/**"
+      - "crates/service/**"
       - "packages/**"
       - "tools/*runtime*"
       - "tools/*acp*"

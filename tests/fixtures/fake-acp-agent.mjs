@@ -1,3 +1,5 @@
+import { appendFileSync } from "node:fs";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 
@@ -52,6 +54,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       reply({ sessionId: randomUUID(), configOptions });
       break;
     case "session/load":
+      if (process.env["CODEXLY_FIXTURE_CONTROL"])
+        appendFileSync(
+          join(process.env["CODEXLY_FIXTURE_CONTROL"], "loaded"),
+          params.sessionId + "\n",
+        );
       if (params.sessionId === "fixture-existing") {
         update(params.sessionId, {
           sessionUpdate: "user_message_chunk",
@@ -74,6 +81,16 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         .filter(({ type }) => type === "text")
         .map(({ text }) => text)
         .join("\n");
+      if (input.includes("Selected changes:") || input.includes("测试优化请求")) {
+        text(
+          sessionId,
+          JSON.stringify({
+            message: input.includes("Selected changes:") ? "fix: 同步变更" : "优化完成",
+          }),
+        );
+        reply({ stopReason: "end_turn" });
+        return;
+      }
       if (input === "等待中断") {
         text(sessionId, "正在处理");
         prompts.set(sessionId, id);

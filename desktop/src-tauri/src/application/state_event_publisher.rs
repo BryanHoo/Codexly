@@ -51,16 +51,18 @@ pub(super) async fn publish_mapped_event_at_boundary(
     let task_is_viewed = visible_route
         .as_deref()
         .is_some_and(|route| desktop_pet_route_targets_task(route, &project_id, &task_id));
-    let sequence = session
-        .project_sequences
-        .entry(project_id.clone())
-        .or_default();
-    *sequence += 1;
-    event.set_sequence(*sequence);
-    let activity_changed =
-        session
-            .task_activity
-            .apply_event_for_viewed_task(&project_id, &event, task_is_viewed);
+    let RuntimeSession {
+        project_sequences,
+        task_activity,
+        ..
+    } = &mut *session;
+    let activity_changed = codexly_service::events::apply_delivery(
+        &project_id,
+        project_sequences.entry(project_id.clone()).or_default(),
+        task_activity,
+        &mut event,
+        task_is_viewed,
+    );
     let task_name = session.task_activity.task_name(&task_id).map(str::to_owned);
     let task_activities = activity_changed.then(|| session.task_activity.snapshot());
     if event.event_type() == Some("task.removed") {

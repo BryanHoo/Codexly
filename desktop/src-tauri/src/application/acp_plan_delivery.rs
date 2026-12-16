@@ -134,6 +134,7 @@ where
                     cancel,
                 )
                 .await
+                .map_err(AppError::from)
         }
         Request::Save { plan_id, input } => {
             identity(&plan_id)?;
@@ -141,11 +142,23 @@ where
                 .save(
                     &plan_id,
                     input,
-                    preview,
+                    |project, engine, values| async move {
+                        preview(project, engine, values)
+                            .await
+                            .map_err(|err| match err {
+                                AppError::RequestCancelled => {
+                                    codexly_service::acp_plan_service::PlanError::RequestCancelled
+                                }
+                                _ => {
+                                    codexly_service::acp_plan_service::PlanError::PreviewUnavailable
+                                }
+                            })
+                    },
                     || jiff::Timestamp::now().as_millisecond(),
                     cancel,
                 )
                 .await
+                .map_err(AppError::from)
         }
         Request::Delete {
             plan_id,
@@ -172,6 +185,7 @@ where
             service
                 .stage(&plan_id, &project_id, &attachment, cancel)
                 .await
+                .map_err(AppError::from)
         }
     }
 }

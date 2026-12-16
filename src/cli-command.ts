@@ -14,29 +14,19 @@ import {
   type LocalCatalogStore,
   type ProjectProjectionStore,
   type ProjectRepository,
-  type WorkbenchPetProvider,
 } from "@codexly/core";
 import type { AppUpdateProgress } from "@codexly/protocol";
-import { inspectOfficialAcpAgents, type AcpRuntimeDiagnostic } from "@codexly/provider-acp";
+import { inspectOfficialAcpAgents } from "@codexly/provider-acp";
 import {
-  createCliAcpRuntime,
-  type CliAcpRuntime,
-  type CreateCliAcpRuntimeInput,
-} from "./cli-acp-runtime.js";
-import {
-  createCodexlyServer,
-  createLocalWorkbenchPetProvider,
-  type CreateLocalWorkbenchPetProviderOptions,
   normalizeAllowedHost,
   SqliteStateRepository,
   LocalProjectRepository,
 } from "@codexly/server";
 import packageManifest from "../package.json" with { type: "json" };
-import { createAppUpdateService } from "./app-update.js";
 import { parseStartOptions, CLI_COMMAND_HELP, CLI_HELP } from "./cli-command-options.js";
 import { createProcessShutdownSignal, waitForAbort } from "./cli-shutdown.js";
+import { createRustWebServer } from "./rust-web-server.js";
 import { listenOnAvailablePort } from "./cli-server-listen.js";
-import type { CreateServerInput } from "./cli-server-input.js";
 import type { CliManagedStateRepository } from "./cli-state-repository.js";
 import {
   confirmTerminalAppUpdate,
@@ -54,9 +44,9 @@ import {
   validateLanPassword,
 } from "./lan-access.js";
 interface CliManagedServer {
+  stopped?: AbortSignal;
   close: () => Promise<void>;
   listen: (options: { host: string; port: number }) => Promise<string>;
-  recordAcpDiagnostic?: (entry: AcpRuntimeDiagnostic) => void;
   logLifecycle?: (entry: { event: string; signal?: string; phase?: string }) => void;
 }
 
@@ -71,9 +61,14 @@ export interface CliDependencies extends CliDoctorDependencies {
   createProjectRepository: (input: {
     projection: ProjectProjectionStore;
   }) => CliManagedProjectRepository;
-  createPetProvider: (input: CreateLocalWorkbenchPetProviderOptions) => WorkbenchPetProvider;
-  createAcpRuntime: (input: CreateCliAcpRuntimeInput) => CliAcpRuntime | Promise<CliAcpRuntime>;
-  createServer: (input: CreateServerInput) => Promise<CliManagedServer>;
+  createServer: (
+    input: Parameters<typeof createRustWebServer>[0] & {
+      applicationDirectory: string;
+      environment: NodeJS.ProcessEnv;
+      logDestination: { write: (message: string) => void };
+      standaloneCwd: string;
+    },
+  ) => CliManagedServer | Promise<CliManagedServer>;
   generateLanPairingCode: () => string;
   listLanAccessUrls: (port: number) => readonly string[];
   openBrowser: (url: string) => Promise<void>;
@@ -96,6 +91,14 @@ export interface RunCliOptions {
 const startupAppUpdate = createStartupAppUpdateOperations(packageManifest.version);
 
 const defaultDependencies: CliDependencies = {
+  createServer: ({ applicationDirectory, environment, logDestination, ...config }) => ({
+    ...createRustWebServer(config, applicationDirectory, environment),
+    logLifecycle: (entry) => {
+      logDestination.write(
+        JSON.stringify({ ...entry, component: "application", pid: process.pid }) + "\n",
+      );
+    },
+  }),
   appVersion: packageManifest.version,
   checkAppUpdate: startupAppUpdate.check,
   inspectAcpAgents: inspectOfficialAcpAgents,
@@ -105,38 +108,10 @@ const defaultDependencies: CliDependencies = {
       projection as CliManagedStateRepository & LocalCatalogStore,
       projection,
     ),
-  createPetProvider: createLocalWorkbenchPetProvider,
   createStateRepository: (databasePath) =>
     SqliteStateRepository.open(databasePath, {
       legacyDirectories: legacyStorageDirectories(defaultCodexHome()),
     }),
-  createAcpRuntime: createCliAcpRuntime,
-  createServer: async (input) => {
-    const server = await createCodexlyServer({
-      ...input,
-    });
-    return {
-      close: () => server.close(),
-      listen: (options) => server.listen(options),
-      recordAcpDiagnostic: (entry) => {
-        const level =
-          entry.phase === "cleanup" && entry.event === "acp_agent_process_exited"
-            ? "info"
-            : entry.event === "acp_agent_stream_ended" ||
-                entry.event === "acp_prompt_output_stalled"
-              ? "warn"
-              : "error";
-        server.log[level]({ component: "acp", ...entry });
-      },
-      logLifecycle: (entry) => {
-        server.log[entry.event.endsWith("_failed") ? "error" : "info"]({
-          component: "application",
-          pid: process.pid,
-          ...entry,
-        });
-      },
-    };
-  },
   generateLanPairingCode,
   listLanAccessUrls,
   nodeVersion: process.versions.node,
@@ -204,7 +179,6 @@ export async function runStart(
     throw new Error("Shutdown signal is unavailable");
   }
 
-  let runtime: CliAcpRuntime | undefined;
   let server: CliManagedServer | undefined;
   let stateRepository: CliManagedStateRepository | undefined;
   let journal: Awaited<ReturnType<typeof createLog>> | undefined;
@@ -229,41 +203,18 @@ export async function runStart(
     if (!projectSourceMigration.completed) {
       await stateRepository.completeProjectSourceMigration();
     }
-    // 默认生产装配只创建共享 ACP Runtime；首次请求之前不启动任何智能体。
-    runtime = await dependencies.createAcpRuntime({
-      applicationDirectory,
-      store: stateRepository,
-      environment,
-      onDiagnostic: (entry) => server?.recordAcpDiagnostic?.(entry),
-    });
-    const provider = runtime;
-    const petProvider = dependencies.createPetProvider({ assetHome: defaultCodexHome() });
-    const appUpdateService = createAppUpdateService({
-      appVersion: dependencies.appVersion,
-    });
+    // 只有启动时的兼容迁移使用旧仓储，释放 SQLite Worker 后由 Rust 独占 Web 服务生命周期。
+    await stateRepository.close();
+    stateRepository = undefined;
     server = await dependencies.createServer({
-      // 托管运行复用已有日志目的地，HTTP 与 Provider 诊断也进入脱敏且有上限的后台日志。
+      applicationDirectory,
+      environment,
       logDestination: { write: writeLog },
       ...(access === undefined ? {} : { access }),
       ...(allowedHosts === undefined ? {} : { allowedHosts }),
-      projectRepository,
-      providerConnectionRepository: stateRepository,
-      provider,
-      preloadModelCatalog: false,
-      petProvider,
-      installAppUpdate: appUpdateService.install,
-      readAppInfo: appUpdateService.read,
-      readAppUpdateProgress: appUpdateService.readProgress,
-      queueRepository: stateRepository,
-      submissionRepository: stateRepository,
-      asyncQuestionRepository: stateRepository,
-      projectTodoRepository: stateRepository,
-      settingsRepository: stateRepository,
-      localCatalogStore: stateRepository,
-      staticRoot: dependencies.webRoot,
-      // 显式工作区仍控制临时任务边界；未配置时使用稳定的用户目录，不继承终端目录。
-      standaloneCwd: options.workspaceRoots?.[0] ?? runtimeCwd,
       ...(options.workspaceRoots === undefined ? {} : { workspaceRoots: options.workspaceRoots }),
+      standaloneCwd: options.workspaceRoots?.[0] ?? runtimeCwd,
+      staticRoot: dependencies.webRoot,
     });
     const host = options.lan === true ? "0.0.0.0" : "127.0.0.1";
     const activePort = await listenOnAvailablePort(server, host, port);
@@ -321,7 +272,10 @@ export async function runStart(
     }
 
     // ACP 进程故障由所属会话交付；Web 服务保持可用，让用户修复认证或重新连接。
-    await waitForAbort(shutdownSignal);
+    await waitForAbort(
+      server.stopped ? AbortSignal.any([shutdownSignal, server.stopped]) : shutdownSignal,
+    );
+    server.stopped?.throwIfAborted();
     const reason: unknown = shutdownSignal.reason;
     server.logLifecycle?.({
       event: "web_app_stopping",
@@ -342,11 +296,7 @@ export async function runStart(
       try {
         await closePhase("server", server);
       } finally {
-        try {
-          await closePhase("acp", runtime);
-        } finally {
-          await closePhase("storage", stateRepository);
-        }
+        await closePhase("storage", stateRepository);
       }
       if (shutdownSignal.aborted) server?.logLifecycle?.({ event: "web_app_stopped" });
     } finally {

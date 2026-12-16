@@ -6,8 +6,7 @@ use crate::{
 use serde_json::{Value, json};
 use tauri::{AppHandle, State};
 
-#[path = "catalog_search.rs"]
-mod catalog;
+use codexly_service::{catalog_search, local_catalog::CatalogError};
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn search_tasks(
@@ -24,10 +23,14 @@ pub async fn search_tasks(
                 &crate::infrastructure::app_data::directory(&app)
                     .map_err(|_| AppError::FilesystemRequestFailed)?,
             )?;
-            catalog::search(&catalog, input, |task, query| {
-                occurrences(&app, &state, task, query, None, 1)
+            let (app, state) = (&app, &*state);
+            catalog_search::search(&catalog, input, |task, query| async move {
+                occurrences(app, state, task, query, None, 1)
+                    .await
+                    .map_err(|_| CatalogError::StateUnavailable)
             })
             .await
+            .map_err(AppError::from)
         })
         .await
 }

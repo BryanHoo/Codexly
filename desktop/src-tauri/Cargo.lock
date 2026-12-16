@@ -694,6 +694,7 @@ version = "0.68.0"
 dependencies = [
  "atomicwrites",
  "base64 0.23.1",
+ "codexly-service",
  "desktop-pet-platform",
  "dunce",
  "filedescriptor",
@@ -708,7 +709,6 @@ dependencies = [
  "notify-rust",
  "portable-pty",
  "reqwest",
- "rrule",
  "rusqlite",
  "serde",
  "serde_json",
@@ -737,6 +737,32 @@ dependencies = [
  "windows-process-platform",
  "winreg 0.56.0",
  "zip",
+]
+
+[[package]]
+name = "codexly-service"
+version = "0.1.0"
+dependencies = [
+ "atomicwrites",
+ "base64 0.23.1",
+ "dunce",
+ "futures-util",
+ "ignore",
+ "jiff",
+ "log",
+ "memchr",
+ "nix 0.32.0",
+ "reqwest",
+ "rrule",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "uuid",
 ]
 
 [[package]]

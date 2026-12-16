@@ -129,9 +129,36 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  web-native:
+    name: Web Server (${{ matrix.os }})
+    needs: prepare
+    permissions:
+      contents: read
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux x64 在 npm 发布作业中构建，其余平台在原生 runner 编译。
+        os: [macos-15, macos-15-intel, windows-latest, ubuntu-24.04-arm]
+    steps:
+      - name: Checkout verified commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Build and test native transport
+        run: |
+          cargo test --manifest-path crates/Cargo.toml --locked
+          cargo build --manifest-path crates/Cargo.toml --release --locked
+          node tools/stage-web-server.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-server-${{ matrix.os }}
+          path: dist/codexly-web-server-*
+          if-no-files-found: error
+
   publish-npm:
     name: Publish npm package
-    needs: [prepare, e2e, desktop-quality, desktop-webview, publish-desktop]
+    needs: [prepare, e2e, desktop-quality, desktop-webview, publish-desktop, web-native]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: npm
@@ -152,13 +179,23 @@ jobs:
           registry-url: https://registry.npmjs.org
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: web-server-*
+          path: ${{ runner.temp }}/web-native
+          merge-multiple: true
       - name: Run quality gates
+        env:
+          CODEXLY_RELEASE_BUILD: "1"
         shell: bash
         run: |
           pnpm run audit:prod
           pnpm run format:check
           pnpm run lint
           pnpm run lint:architecture
+          # 集成测试需要完整的 Rust 可执行文件与 ACP 宿主，先构建再运行。
+          CODEXLY_RELEASE_BUILD=1 pnpm run build:clean
+          install -m 755 "$RUNNER_TEMP"/web-native/codexly-web-server-* dist/
           # 分组结束后释放 Vitest 与原生模块进程，避免长套件在托管 runner 尾段崩溃。
           CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests apps/web
           CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests packages/client packages/core packages/protocol
@@ -168,7 +205,6 @@ jobs:
           pnpm run test:release
           pnpm run test:highlight
           pnpm run test:performance
-          CODEXLY_RELEASE_BUILD=1 pnpm run build:clean
           pnpm run bundle:check
           pnpm run package:check
       # 发布前固定 npm 版本，确保 Trusted Publisher 的 OIDC 认证行为一致。

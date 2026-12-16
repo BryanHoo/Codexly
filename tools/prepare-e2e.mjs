@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,23 @@ export default async function prepareE2e() {
   const cleanup = () => rm(runDirectory, { recursive: true, force: true });
   try {
     await cp(new URL("../dist", import.meta.url), join(runDirectory, "dist"), { recursive: true });
+    // 只给隔离的浏览器测试副本加入取消探针，发行二进制不编译该路由。
+    execFileSync(
+      "cargo",
+      ["build", "--manifest-path", "crates/Cargo.toml", "--locked", "--features", "e2e"],
+      { stdio: "inherit" },
+    );
+    const binary = process.platform === "win32" ? "codexly-web-server.exe" : "codexly-web-server";
+    await cp(
+      join("crates", "target", "debug", binary),
+      join(
+        runDirectory,
+        "dist",
+        `codexly-web-server-${process.platform}-${process.arch}${process.platform === "win32" ? ".exe" : ""}`,
+      ),
+    );
+    await cp("tests/fixtures/fake-acp-host.mjs", join(runDirectory, "dist/acp-host.js"));
+    await cp("tests/fixtures/fake-acp-agent.mjs", join(runDirectory, "dist/fake-acp-agent.mjs"));
     // Playwright 将全局准备阶段设置的路径传给各 worker，LAN 夹具也使用同一份构建。
     process.env["CODEXLY_E2E_RUN_DIRECTORY"] = runDirectory;
     return cleanup;

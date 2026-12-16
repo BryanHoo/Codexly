@@ -90,7 +90,7 @@ describe("release verification", () => {
   it("gates publication on browser tests of the resolved release commit", () => {
     const workflow = readFileSync(".github/workflows/release.yml", "utf8");
     expect(workflow).toContain(
-      "needs: [prepare, e2e, desktop-quality, desktop-webview, publish-desktop]",
+      "needs: [prepare, e2e, desktop-quality, desktop-webview, publish-desktop, web-native]",
     );
     expect(workflow).toContain("needs: [prepare, e2e, desktop-quality, desktop-webview]");
     expect(workflow).toContain("releaseDraft: true");
@@ -98,6 +98,11 @@ describe("release verification", () => {
     expect(workflow).toContain("pnpm exec playwright test");
     expect(workflow).toContain("chromium firefox webkit");
     expect(workflow).toContain("os: [ubuntu-latest, windows-latest]");
+    expect(workflow).toContain("os: [macos-15, macos-15-intel, windows-latest, ubuntu-24.04-arm]");
+    expect(workflow).toContain("pattern: web-server-*");
+    expect(workflow).toContain(
+      'install -m 755 "$RUNNER_TEMP"/web-native/codexly-web-server-* dist/',
+    );
     expect(workflow).not.toContain("CODEAGENT_RELEASE_TOKEN");
     expect(workflow).not.toContain("BryanHoo/Codexly");
     expect(workflow).not.toContain("mirror-desktop-updater");

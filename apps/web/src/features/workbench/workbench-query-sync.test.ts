@@ -136,3 +136,49 @@ test("a change during an in-flight read causes one follow-up without cancelling 
     queryClient.clear();
   }
 });
+
+test("后台收到另一端队列变化时只在页面重新可见后补读", async () => {
+  const client = new QueryClient();
+  const target = createVisibilityTarget();
+  let notify: (change: WorkbenchChange) => void = () => undefined;
+  const dispose = installWorkbenchQuerySync(
+    client,
+    {
+      subscribeWorkbenchChanges(listener) {
+        notify = listener;
+        return () => undefined;
+      },
+    },
+    target,
+  );
+  const read = vi.fn(() => Promise.resolve({ data: [] }));
+  const observer = new QueryObserver(client, {
+    queryKey: ["projects", "p", "tasks", "t", "queue"],
+    queryFn: read,
+  });
+  const release = observer.subscribe(() => undefined);
+  try {
+    await vi.waitFor(() => {
+      expect(observer.getCurrentResult().isSuccess).toBe(true);
+    });
+    target.visibilityState = "hidden";
+    notify({
+      type: "catalog.changed",
+      reset: false,
+      projects: false,
+      preferences: false,
+      tasks: [],
+      queues: [["p", "t"]],
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+    target.visibilityState = "visible";
+    target.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => {
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+  } finally {
+    release();
+    dispose();
+    client.clear();
+  }
+});

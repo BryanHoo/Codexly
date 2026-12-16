@@ -1,0 +1,392 @@
+use super::*;
+use axum::{
+    extract::ws::{CloseFrame, Message, WebSocketUpgrade},
+    http::{HeaderMap, Method, header},
+    middleware::Next,
+};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    net::IpAddr,
+    time::{Duration, Instant, SystemTime},
+};
+use subtle::ConstantTimeEq;
+use tokio::sync::watch;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Access {
+    pairing_code: String,
+    session_ttl_ms: Option<u64>,
+}
+
+#[derive(Default)]
+pub struct Sessions {
+    failures: HashMap<IpAddr, (Instant, u8)>,
+    active: HashMap<String, (Instant, Option<Instant>, watch::Sender<()>)>,
+}
+pub fn cookie(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|s| s.split(';'))
+        .find_map(|s| s.trim().strip_prefix("codexly_session="))
+}
+
+impl Sessions {
+    fn session(&mut self, headers: &HeaderMap) -> Option<(Option<Instant>, watch::Receiver<()>)> {
+        let id = cookie(headers)?;
+        let (_, deadline, tx) = self.active.get(id)?;
+        if deadline.is_some_and(|d| d <= Instant::now()) {
+            self.active.remove(id);
+            return None;
+        }
+        Some((*deadline, tx.subscribe()))
+    }
+}
+
+fn status(state: &Server, auth: bool) -> Response {
+    Json(json!({"authenticated":auth || state.config.access.is_none(),"version":1,"mode":if state.config.access.is_some(){"lan"}else{"local"}})).into_response()
+}
+
+pub async fn info(State(state): State<App>, headers: HeaderMap) -> Response {
+    let valid = state.sessions.lock().await.session(&headers).is_some();
+    status(&state, valid)
+}
+pub async fn logout(State(state): State<App>, headers: HeaderMap) -> Response {
+    if let Some(id) = cookie(&headers) {
+        state.sessions.lock().await.active.remove(id);
+    }
+    let mut res = status(&state, false);
+    res.headers_mut().insert(
+        header::SET_COOKIE,
+        HeaderValue::from_static("codexly_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"),
+    );
+    res
+}
+pub async fn pair(
+    State(state): State<App>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    body: Input,
+) -> Response {
+    let Ok(Json(input)) = body else {
+        return invalid();
+    };
+    let Some(code) = input["code"]
+        .as_str()
+        .filter(|s| !s.is_empty() && s.len() <= 512)
+    else {
+        return invalid();
+    };
+    let Some(access) = &state.config.access else {
+        return status(&state, true);
+    };
+    let mut store = state.sessions.lock().await;
+    let now = Instant::now();
+    store
+        .active
+        .retain(|_, (_, end, _)| end.is_none_or(|d| d > now));
+    store
+        .failures
+        .retain(|_, (first, _)| now.duration_since(*first) < Duration::from_secs(60));
+    if store.failures.get(&peer.ip()).is_some_and(|(_, n)| *n >= 5) {
+        return (StatusCode::TOO_MANY_REQUESTS,Json(json!({"code":"PAIRING_RATE_LIMITED","message":"Pairing request failed","retryable":true}))).into_response();
+    }
+    if !bool::from(
+        Sha256::digest(code.as_bytes())
+            .as_slice()
+            .ct_eq(Sha256::digest(access.pairing_code.as_bytes()).as_slice()),
+    ) {
+        if store.failures.len() >= 1000
+            && !store.failures.contains_key(&peer.ip())
+            && let Some(ip) = store
+                .failures
+                .iter()
+                .min_by_key(|(_, v)| v.0)
+                .map(|(k, _)| *k)
+        {
+            store.failures.remove(&ip);
+        }
+        store.failures.entry(peer.ip()).or_insert((now, 0)).1 += 1;
+        return error(
+            StatusCode::FORBIDDEN,
+            "PAIRING_FAILED",
+            "Pairing request failed",
+        );
+    }
+    // 每个会话独立持有发送端，注销、过期和容量淘汰均会唤醒该会话的所有订阅。
+    if store.active.len() >= 1000
+        && let Some(id) = store
+            .active
+            .iter()
+            .min_by_key(|(_, v)| v.0)
+            .map(|(id, _)| id.clone())
+    {
+        store.active.remove(&id);
+    }
+    let id = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    let ttl = access.session_ttl_ms.map(Duration::from_millis);
+    let mut value = format!("codexly_session={id}; Path=/; HttpOnly; SameSite=Strict");
+    if let Some(ttl) = ttl {
+        value.push_str(&format!(
+            "; Max-Age={}; Expires={}",
+            ttl.as_millis().div_ceil(1000),
+            httpdate::fmt_http_date(SystemTime::now() + ttl)
+        ));
+    }
+    let Ok(value) = HeaderValue::from_str(&value) else {
+        return invalid();
+    };
+    store
+        .active
+        .insert(id, (now, ttl.map(|d| now + d), watch::channel(()).0));
+    let mut res = status(&state, true);
+    res.headers_mut().insert(header::SET_COOKIE, value);
+    res
+}
+
+fn allowed(req: &Request, state: &Server) -> bool {
+    let headers = req.headers();
+    if headers.get_all(header::HOST).iter().count() != 1 || req.uri().authority().is_some() {
+        return false;
+    }
+    let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+        return false;
+    };
+    if host.contains(['@', '/', '?', '#', '\\', '%', ' ']) {
+        return false;
+    }
+    let Ok(url) = url::Url::parse(&format!("http://{host}")) else {
+        return false;
+    };
+    let Some(name) = url.host_str() else {
+        return false;
+    };
+    let lan = state.config.access.is_some();
+    if !(matches!(name, "localhost" | "127.0.0.1" | "[::1]")
+        || state.config.allowed_hosts.iter().any(|h| h == name)
+        || lan && name.trim_matches(['[', ']']).parse::<IpAddr>().is_ok())
+    {
+        return false;
+    }
+    let origin = headers.get(header::ORIGIN);
+    let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    if headers.contains_key(header::UPGRADE)
+        || write && (origin.is_some() || cookie(headers).is_some())
+    {
+        return headers.get_all(header::ORIGIN).iter().count() == 1
+            && origin
+                .and_then(|s| s.to_str().ok())
+                .and_then(|s| url::Url::parse(s).ok())
+                .is_some_and(|o| {
+                    matches!(o.scheme(), "http" | "https")
+                        && o.host() == url.host()
+                        && o.port() == url.port()
+                        && o.username().is_empty()
+                        && o.password().is_none()
+                });
+    }
+    true
+}
+
+pub async fn guard(State(state): State<App>, req: Request, next: Next) -> Response {
+    let path = req.uri().path();
+    let api = path.starts_with("/v1/");
+    let assets = path.starts_with("/assets/");
+    let anonymous = matches!(
+        (req.method(), path),
+        (&Method::GET, "/v1/access" | "/v1/health") | (&Method::POST, "/v1/access/pair")
+    );
+    // 仅记录路由模板，路径实值、请求体、查询参数和 Cookie 均不能进入诊断。
+    let route = req
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .cloned();
+    let method = req.method().clone();
+    let start = Instant::now();
+    let mut response = if !allowed(&req, &state) {
+        error(StatusCode::FORBIDDEN, "ACCESS_DENIED", "Access denied")
+    } else if api
+        && !anonymous
+        && state.config.access.is_some()
+        && state.sessions.lock().await.session(req.headers()).is_none()
+    {
+        error(StatusCode::UNAUTHORIZED, "ACCESS_DENIED", "Access denied")
+    } else {
+        next.run(req).await
+    };
+    if api
+        && (!response.status().is_success()
+            || start.elapsed() >= Duration::from_secs(1)
+            || !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS))
+    {
+        state.diagnostics.record(json!({"time":jiff::Timestamp::now().as_millisecond(),"method":method.as_str(),"route":route.as_ref().map(|r|r.as_str()),"statusCode":response.status().as_u16(),"durationMs":start.elapsed().as_millis()})).await;
+    }
+    let cache = if assets && response.status().is_success() {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-store"
+    };
+    let ok = response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED;
+    let h = response.headers_mut();
+    if !ok
+        || !h
+            .get(header::CACHE_CONTROL)
+            .is_some_and(|v| v.as_bytes().starts_with(b"private,"))
+    {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    }
+    // PDF 预览需要同源内嵌。其他文档和错误页仍禁止被第三方页面加载。
+    let pdf = ok
+        && h.get(header::CONTENT_TYPE)
+            .is_some_and(|value| value == "application/pdf");
+    let policy = if pdf {
+        "default-src 'none'; frame-ancestors 'self'; base-uri 'none'"
+    } else {
+        "default-src 'self'; base-uri 'none'; connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; img-src 'self' blob: data:; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    };
+    h.insert("content-security-policy", HeaderValue::from_static(policy));
+    for (key, value) in [
+        (
+            "permissions-policy",
+            "camera=(), geolocation=(), microphone=()",
+        ),
+        ("referrer-policy", "no-referrer"),
+        ("x-content-type-options", "nosniff"),
+        ("x-frame-options", if pdf { "SAMEORIGIN" } else { "DENY" }),
+    ] {
+        h.insert(key, HeaderValue::from_static(value));
+    }
+    response
+}
+
+pub async fn events(
+    State(state): State<App>,
+    headers: HeaderMap,
+    uri: axum::http::Uri,
+    axum::extract::Path(params): axum::extract::Path<HashMap<String, String>>,
+    axum::extract::Query(query): axum::extract::Query<HashMap<String, String>>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let session = state.sessions.lock().await.session(&headers);
+    if state.config.access.is_some() && session.is_none() {
+        return error(StatusCode::UNAUTHORIZED, "ACCESS_DENIED", "Access denied");
+    }
+    let topic = match uri.path() {
+        "/v1/scheduled-tasks/events" => Some("scheduled-tasks.changed"),
+        "/v1/acp/plans/events" => Some("acp-plans.changed"),
+        _ => None,
+    };
+    let project = match params.get("id") {
+        Some(id) if id == "temporary" => return missing(),
+        Some(id) => match state.catalog.call("project.read", json!({"id":id})).await {
+            Ok(p) if !p.is_null() => Some(id.clone()),
+            _ => return missing(),
+        },
+        None if uri.path() == "/v1/temporary/events" => Some("temporary".to_owned()),
+        _ => None,
+    };
+    let after = query
+        .get("afterSequence")
+        .and_then(|n| n.parse::<u64>().ok());
+    if project.is_some() && after.is_none() {
+        return invalid();
+    }
+    let mut events = state.events.subscribe();
+    ws.max_message_size(65536).max_frame_size(65536).on_upgrade(move |mut socket| async move {
+        // 撤销和过期同样适用于长连接，发送受阻时也要优先停止交付。
+        let revoked=async move {
+            if let Some((deadline,mut rx))=session {
+                if let Some(deadline)=deadline {
+                    let _=tokio::time::timeout_at(deadline.into(),rx.changed()).await;
+                } else {
+                    let _=rx.changed().await;
+                }
+            } else {
+                std::future::pending::<()>().await
+            }
+        };
+        let deliver=async {
+            if let Some(project)=project {
+                project_events(&state,&project,after.unwrap_or_default(),&mut socket).await;
+                return;
+            }
+            let initial=topic.unwrap_or("workbench.ready");
+            if socket.send(Message::Text(json!({"type":initial}).to_string().into())).await.is_err() {return}
+            loop {
+                tokio::select! {
+                    incoming = socket.recv() => {
+                        if !matches!(incoming,Some(Ok(msg)) if !matches!(msg,Message::Close(_))) {break}
+                    }
+                    change = events.recv() => {
+                        let Ok(event) = change else {break};
+                        let channel=event["type"].as_str().filter(|kind|matches!(*kind,"scheduled-tasks.changed"|"acp-plans.changed"));
+                        if topic != channel {continue}
+                        let send = socket.send(Message::Text(event.to_string().into()));
+                        if !matches!(tokio::time::timeout(Duration::from_secs(30),send).await, Ok(Ok(()))) {break}
+                    }
+                }
+            }
+        };
+        tokio::select! {
+            biased;
+            _ = revoked => {
+                let close=Message::Close(Some(CloseFrame { code:1008, reason:"Access session expired".into() }));
+                let _=tokio::time::timeout(Duration::from_secs(1),socket.send(close)).await;
+            }
+            _ = deliver => {}
+        }
+    })
+}
+
+async fn project_events(
+    state: &Server,
+    project: &str,
+    mut after: u64,
+    socket: &mut axum::extract::ws::WebSocket,
+) {
+    let mut ready = false;
+    loop {
+        // 读取保留窗口与订阅通知在同一把锁内完成，补发期间到达的增量会触发下一轮读取。
+        let mut replay = state.streams.replay(project, after).await;
+        if let Some(reason) = replay.reason {
+            let frame = json!({"latestSequence":replay.latest,"sessionId":replay.session,"type":"resync.required","version":3,"reason":reason});
+            let _ = socket.send(Message::Text(frame.to_string().into())).await;
+            return;
+        }
+        if !ready {
+            let frame = json!({"latestSequence":replay.latest,"sessionId":replay.session,"type":"connection.ready","version":3});
+            if socket
+                .send(Message::Text(frame.to_string().into()))
+                .await
+                .is_err()
+            {
+                return;
+            }
+            ready = true;
+        }
+        for frame in replay.frames {
+            let write = socket.send(Message::Text(frame.to_string().into()));
+            match tokio::time::timeout(Duration::from_secs(30), write).await {
+                Ok(Ok(())) => (),
+                Ok(Err(_)) => return,
+                Err(_) => {
+                    state.streams.slow_client(project).await;
+                    return;
+                }
+            }
+        }
+        after = replay.latest;
+        loop {
+            tokio::select! {
+              changed=replay.changed.changed()=>if changed.is_err(){return}else{break},
+              incoming=socket.recv()=>if !matches!(incoming,Some(Ok(msg)) if !matches!(msg,Message::Close(_))){return}
+            }
+        }
+    }
+}

@@ -21,19 +21,32 @@ it("共享宿主以目录反向请求管理双引擎身份，正确接收拆分 
   const closeSession = vi.fn(() => ({}));
   const launch = vi.fn<AcpAgentLauncher>(() => Promise.reject(new Error("目录操作不启动 agent")));
   const storage = storageCatalog();
+  let queued: unknown[] = [];
   const output = new Writable({
     write(chunk: Buffer, _encoding, callback) {
       const message = JSON.parse(chunk.toString()) as Record<string, unknown>;
       if (typeof message["catalogId"] === "number") {
         const operation = message["operation"],
           task = message["payload"] as LocalTask;
+        // 模拟原生目录应答，实际 SQLite 事务和并发抢占由 Rust 集成测试覆盖。
+        const queue = message["payload"] as Record<string, unknown>;
+        if (operation === "acp.queue" && queue["action"] === "add") queued = [queue["record"]];
+        if (operation === "acp.queue" && queue["action"] === "delete") queued = [];
         const result =
-          storage(operation, message["payload"]) ??
-          (operation === "task.put"
-            ? task
-            : operation === "task.patch"
-              ? { ...tasks.get(task.id), ...task }
-              : (tasks.get(task.id) ?? null));
+          operation === "acp.queue"
+            ? queue["action"] === "next"
+              ? (queued[0] ?? null)
+              : queue["action"] === "list"
+                ? queued
+                : queue["action"] === "add"
+                  ? queue["record"]
+                  : true
+            : (storage(operation, message["payload"]) ??
+              (operation === "task.put"
+                ? task
+                : operation === "task.patch"
+                  ? { ...tasks.get(task.id), ...task }
+                  : (tasks.get(task.id) ?? null)));
         if (operation === "task.put") tasks.set(task.id, task);
         if (operation === "task.patch") tasks.set(task.id, { ...tasks.get(task.id), ...task });
         queueMicrotask(() => {

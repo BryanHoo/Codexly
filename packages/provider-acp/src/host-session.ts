@@ -1,5 +1,9 @@
 import type { AgentProvider } from "@codexly/core";
 import {
+  ReloadAgentMcpServersRequestSchema,
+  ReviewAgentTaskRequestSchema,
+  UploadAgentFeedbackRequestSchema,
+  StopAgentSessionRequestSchema,
   AcpBackgroundTargetSchema,
   AcpGoalActionSchema,
   AgentImageMediaTypeSchema,
@@ -44,6 +48,56 @@ export async function dispatchAcpSession(
   signal: AbortSignal,
 ) {
   switch (method) {
+    case "session.unsubscribe":
+      return { taskId: id, status: await provider.unsubscribeTask(id) };
+    case "session.memory":
+      return provider.readThreadMemory?.(id) ?? { status: "unsupported", summary: null };
+    case "session.mcp":
+      return provider.listMcpServers(id);
+    case "session.terminals":
+      return provider.listBackgroundTerminals(id);
+    case "session.terminate": {
+      const terminal = params["terminalId"];
+      if (typeof terminal !== "string" || !terminal) throw new Error("Invalid terminal");
+      await provider.terminateBackgroundTerminal(id, terminal);
+      return {
+        status: "terminated",
+        terminalId: terminal,
+        terminals: await provider.listBackgroundTerminals(id),
+      };
+    }
+    case "session.stop": {
+      const input = params["input"];
+      if (
+        !Value.Check(StopAgentSessionRequestSchema, input) ||
+        input.taskId !== id ||
+        !provider.stopSession
+      )
+        throw new Error("Invalid session stop");
+      await provider.stopSession(id, input.backgroundTaskId);
+      return { status: "accepted", taskId: id };
+    }
+    case "session.reload": {
+      const input = params["input"];
+      if (!Value.Check(ReloadAgentMcpServersRequestSchema, input))
+        throw new Error("Invalid reload request");
+      return provider.reloadMcpServers(id, input.action);
+    }
+    case "session.compact":
+      await provider.compactTask(id);
+      return { status: "compacting", taskId: id };
+    case "session.review": {
+      const input = params["input"];
+      if (!Value.Check(ReviewAgentTaskRequestSchema, input)) throw new Error("Invalid review");
+      return { taskId: id, turn: await provider.startReview(id, input.target) };
+    }
+    case "session.feedback": {
+      const input = params["input"];
+      if (!Value.Check(UploadAgentFeedbackRequestSchema, input))
+        throw new Error("Invalid feedback");
+      await provider.uploadFeedback(id, input);
+      return { status: "sent", taskId: id };
+    }
     case "session.config.read":
       return provider.readSessionConfiguration?.(id);
     case "session.state.read":

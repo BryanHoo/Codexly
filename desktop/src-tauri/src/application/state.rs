@@ -48,6 +48,13 @@ struct RuntimeSession {
 }
 
 impl AppState {
+    pub(super) async fn invalidate_events(&self) {
+        let sender = self.runtime.lock().await.event_sender.clone();
+        if let Some(sender) = sender {
+            sender.invalidate();
+        }
+    }
+
     pub fn project_file_search(&self) -> &ProjectFileSearch {
         &self.file_search
     }

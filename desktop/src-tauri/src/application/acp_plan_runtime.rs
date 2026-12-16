@@ -72,6 +72,7 @@ impl AcpPlanRuntime {
                 let observer = store.clone();
                 super::acp_plan_scheduler::run(
                     &store,
+                    codexly_service::acp_plan_service::Source::Desktop,
                     |id, run| {
                         let app = app.clone();
                         let catalog = observer.clone();
@@ -98,6 +99,7 @@ impl AcpPlanRuntime {
                     },
                 )
                 .await
+                .map_err(super::error::AppError::from)
             }
             .await;
             if let Err(error) = result {

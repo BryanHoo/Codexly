@@ -9,6 +9,21 @@ import {
 
 test.describe.configure({ mode: "serial" });
 
+// 本文件使用固定快照。订阅必须与快照属于同一事件会话，否则前端会按设计暂停审批。
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.title.includes("@smoke")) return;
+  await page.routeWebSocket("**/v1/projects/codexly/events?*", (socket) => {
+    socket.send(
+      JSON.stringify({
+        type: "connection.ready",
+        version: 3,
+        sessionId: taskSnapshotResponse.checkpoint.sessionId,
+        latestSequence: 0,
+      }),
+    );
+  });
+});
+
 test("restores network approvals from the task snapshot after refresh", async ({ page }) => {
   let resolutionCount = 0;
   const pendingRequest = {

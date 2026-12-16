@@ -22,41 +22,7 @@ pub(super) async fn catalog_loop(
     transport: Arc<Transport>,
 ) {
     while let Some(frame) = receiver.recv().await {
-        let message = frame.message;
-        let result = match message["operation"].as_str() {
-            Some(
-                // 普通聊天首发会保存预览，辅助生成发送提示词前会登记独立的后台会话。
-                operation @ ("task.read"
-                | "task.put"
-                | "task.patch"
-                | "task.preview"
-                | "task.list"
-                | "task.remove"
-                | "app.preferences.read"
-                | "app.preferences.patch"
-                | "acp.title.claim"
-                | "acp.title.finish"
-                | "acp.session.background"
-                // 默认配置读取可能触发历史目录发现，需要项目、已有绑定和后台会话索引。
-                // 项目首次预览模型时，宿主按 ID 读取已登记的主目录来复用聊天连接。
-                | "project.read"
-                | "project.list"
-                | "task.bindings"
-                | "acp.session.background.list"
-                | "acp.session.rebind"
-                | "acp.storage.read"
-                | "acp.storage.claim"
-                | "acp.storage.release"),
-            ) => catalog
-                .call(operation, message["payload"].clone())
-                .await
-                .map_err(|error| error.to_string()),
-            _ => Err("Unsupported ACP catalog operation".to_owned()),
-        };
-        let response = match result {
-            Ok(result) => json!({"catalogId":message["catalogId"],"result":result}),
-            Err(error) => json!({"catalogId":message["catalogId"],"error":error}),
-        };
+        let response = catalog.acp_response(frame.message).await;
         if transport
             .write(&response, Instant::now() + Duration::from_secs(30))
             .await

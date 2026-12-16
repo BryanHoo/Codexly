@@ -1,3 +1,4 @@
+import { catalogQueryChanged } from "@codexly/frontend-core";
 import type { CodexlyClient } from "@codexly/client";
 import type { WorkbenchChange } from "@codexly/protocol";
 import type { Query, QueryClient } from "@tanstack/react-query";
@@ -35,7 +36,8 @@ export function installWorkbenchQuerySync(
   });
   const refresh = (change: WorkbenchChange) => {
     if (change.type === "task-activity.changed") return;
-    const predicate = ({ queryKey: key }: Query) => {
+    const predicate = ({ queryKey: key, state }: Query) => {
+      if (change.type === "catalog.changed") return catalogQueryChanged(key, change);
       const questions = key[0] === "async-questions";
       const todos = key[0] === "projects" && key[2] === "todos";
       // 目录通知只刷新列表，任务详情继续通过自己的快照和事件增量更新。
@@ -46,7 +48,23 @@ export function installWorkbenchQuerySync(
           key[3] === "sidebar-filtered" ||
           key[3] === "search-source" ||
           key[3] === "timeline-recent");
-      if (change.type === "workbench.ready") return questions || todos || taskCatalog;
+      if (change.type === "workbench.ready") {
+        // 后台只记失效标记，重新可见时补读这些缓存，不打断持续中的快照。
+        return (
+          questions ||
+          todos ||
+          taskCatalog ||
+          (state.isInvalidated &&
+            catalogQueryChanged(key, {
+              type: "catalog.changed",
+              reset: true,
+              projects: false,
+              preferences: false,
+              tasks: [],
+              queues: [],
+            }))
+        );
+      }
       if (change.type === "project-todos.changed") return todos && key[1] === change.projectId;
       if (change.type === "project-tasks.changed")
         return taskCatalog && key[1] === change.projectId;
