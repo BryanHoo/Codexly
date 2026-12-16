@@ -306,7 +306,7 @@ export class AcpRuntime {
     }
   }
   async startConfiguredTurn(scope: AgentTaskScope, id: string, input: AgentProviderTurnInput) {
-    return this.#scope(scope).startConfiguredTurn(id, input);
+    return this.#hostRouter(scope).startConfiguredTurn(id, input);
   }
   async importCatalog(engine: AgentEngine, signal?: AbortSignal): Promise<void> {
     this.#checkOpen();
@@ -343,6 +343,16 @@ export class AcpRuntime {
     }
   }
   forScope(scope: AgentTaskScope): AgentProvider {
+    return this.#hostRouter(scope);
+  }
+  #hostRouter(scope: AgentTaskScope): EngineProjectRouter {
+    // 桌面和多个 Web 实例共享临时会话。默认目录只影响新建任务，
+    // 已有任务和队列按任务记录的 cwd 加载，必须命中同一运行中的回合。
+    if (scope.kind === "temporary" && scope.id === "temporary") {
+      this.#checkOpen();
+      const current = this.#entries.get(scope.id);
+      if (current?.scope.kind === "temporary") return current.router;
+    }
     return this.#scope(scope);
   }
   #scope(scope: AgentTaskScope): EngineProjectRouter {

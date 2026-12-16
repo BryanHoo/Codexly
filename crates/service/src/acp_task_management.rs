@@ -1,6 +1,31 @@
 use crate::local_catalog::{CatalogError, LocalCatalog, sidebar::map_task};
 use serde_json::{Value, json};
 
+/// 接续只信任同项目来源任务的工作目录。临时任务由各端独立分配目录。
+pub async fn continuation_workspace(
+    catalog: &LocalCatalog,
+    project: &str,
+    source: &str,
+    engine: &str,
+) -> Result<Option<String>, CatalogError> {
+    if source.trim().is_empty() || source.len() > 256 {
+        return Err(CatalogError::InvalidMessage);
+    }
+    let row = catalog.owned_task(project, source).await?;
+    if row["provider"] == engine || row["status"] == "active" {
+        return Err(CatalogError::InvalidMessage);
+    }
+    if project == "temporary" {
+        return Ok(None);
+    }
+    Ok(Some(
+        row["cwd"]
+            .as_str()
+            .ok_or(CatalogError::InvalidMessage)?
+            .to_owned(),
+    ))
+}
+
 pub fn validate(method: &str, params: &Value) -> Result<(), CatalogError> {
     let keys: &[&str] = match method {
         "task.fork" => &["taskId", "lastTurnId", "lastItemId", "idempotencyKey"],

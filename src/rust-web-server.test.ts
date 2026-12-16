@@ -1225,3 +1225,202 @@ test("取消应用信息请求后，后续请求复用同一次更新检查", as
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("同一宿主在主目录和工作树间切换，预览和接续沿用授权的任务目录", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "acp-worktree-"));
+  const repo = join(directory, "repo");
+  const tree = join(directory, "tree");
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const server = createRustWebServer(
+    { staticRoot: directory, workspaceRoots: [directory] },
+    directory,
+    process.env,
+    fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
+  );
+  try {
+    await mkdir(repo);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo });
+    git("init", "-q", "-b", "main");
+    git("config", "core.hooksPath", join(directory, "empty-hooks"));
+    git(
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "user.name=test",
+      "commit",
+      "--allow-empty",
+      "--no-gpg-sign",
+      "-qm",
+      "initial",
+    );
+    git("worktree", "add", "-q", "-b", "other", tree);
+    const project = await new LocalProjectRepository(store, store).register({
+      name: "repo",
+      idempotencyKey: "repo",
+      roots: [{ path: repo }],
+    });
+    const base =
+      (await server.listen({ host: "127.0.0.1", port: 0 })) + "/v1/projects/" + project.id;
+    const post = (path: string, data: object) =>
+      fetch(base + path, {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        body: JSON.stringify(data),
+      });
+    const prompt = {
+      type: "acp-prompt",
+      engine: "codex",
+      initialConfig: null,
+      input: { type: "prompt", text: "hello", attachments: [], skills: [] },
+    };
+    expect((await post("/submissions", prompt)).status).toBe(201);
+    const reply = await post("/submissions", { ...prompt, workspacePath: tree });
+    expect(reply.status).toBe(201);
+    const { taskId, createdTask } = (await reply.json()) as {
+      taskId: string;
+      createdTask: { workspacePath: string };
+    };
+    await expect
+      .poll(() => store.catalog("task.read", { id: taskId }), { timeout: 10000 })
+      .toMatchObject({ status: "idle", preview: "hello" });
+    expect((await fetch(base + "/tasks/" + taskId)).status).toBe(200);
+    const next = {
+      ...prompt,
+      engine: "claude",
+      configOverrides: {},
+      continuationSourceTaskId: taskId,
+    };
+    expect((await post("/submissions", { ...next, workspacePath: repo })).status).toBe(400);
+    const continued = await post("/submissions", next);
+    expect(continued.status).toBe(201);
+    expect(await continued.json()).toMatchObject({
+      createdTask: { workspacePath: createdTask.workspacePath },
+    });
+    const preview = (workspacePath: string) =>
+      post("/acp/codex/preview", { values: {}, workspacePath });
+    expect((await preview(tree)).status).toBe(200);
+    expect((await preview(directory)).status).toBe(400);
+    const started = await post("/tasks", {
+      rootPath: project.roots[0]?.path,
+      worktreePath: tree,
+      engine: "codex",
+    });
+    expect(await started.json()).toMatchObject({
+      task: { workspacePath: createdTask.workspacePath },
+    });
+  } finally {
+    await server.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Web 持锁进程不退出时宿主崩溃也能解除运行状态", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "host-exit-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const script = join(directory, "exit.mjs");
+  const server = createRustWebServer({ staticRoot: directory }, directory, process.env, script);
+  try {
+    await writeFile(script, 'process.stdin.once("data",()=>process.exit(1))');
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    await store.catalog("task.put", {
+      id: "task",
+      projectId: null,
+      provider: "codex",
+      sessionId: "session",
+      title: "test",
+      cwd: directory,
+      updatedAt: 1,
+      pinned: false,
+      archived: false,
+      status: "active",
+    });
+    expect((await fetch(origin + "/v1/acp/registry/progress")).status).toBe(503);
+    await expect
+      .poll(() => store.catalog("task.read", { id: "task" }), { timeout: 5000 })
+      .toMatchObject({ status: "idle", sessionId: "session" });
+  } finally {
+    await server.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("切换临时目录后，已授权的旧任务仍能在原目录续聊，新任务使用当前目录", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "temporary-root-"));
+  const before = join(directory, "before");
+  const after = join(directory, "after");
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const server = (...workspaceRoots: string[]) =>
+    createRustWebServer(
+      { staticRoot: join(directory, "web"), workspaceRoots },
+      directory,
+      { ...process.env, CODEXLY_FIXTURE_CONTROL: directory },
+      fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
+    );
+  const first = server(before);
+  const second = server(after, before);
+  const restricted = server(after);
+  const listen = { host: "127.0.0.1", port: 0 };
+  const post = (url: string, body: object) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      body: JSON.stringify(body),
+    });
+  const prompt = {
+    type: "acp-prompt",
+    engine: "codex",
+    input: { type: "prompt", text: "hello", attachments: [], skills: [] },
+  };
+  try {
+    await mkdir(before);
+    await mkdir(after);
+    const origin = await first.listen(listen);
+    const created = await post(origin + "/v1/temporary/submissions", {
+      ...prompt,
+      initialConfig: null,
+    });
+    expect(created.status).toBe(201);
+    const { taskId } = (await created.json()) as { taskId: string };
+    const read = () => store.catalog("task.read", { id: taskId });
+    await expect.poll(read, { timeout: 10000 }).toMatchObject({ status: "idle", cwd: before });
+    const sessionId = (await read())?.sessionId;
+    expect(sessionId).toBeTypeOf("string");
+    await first.close();
+
+    const base = (await second.listen(listen)) + "/v1/temporary";
+    const path = "/tasks/" + taskId;
+    expect((await fetch(base + path)).status).toBe(200);
+    expect((await post(base + "/submissions", { ...prompt, taskId })).status).toBe(201);
+    await expect
+      .poll(read, { timeout: 10000 })
+      .toMatchObject({ status: "idle", cwd: before, sessionId });
+    expect((await readFile(join(directory, "loaded"), "utf8")).split("\n")).toContain(sessionId);
+    expect(await (await post(base + "/tasks", { engine: "codex" })).json()).toMatchObject({
+      task: { workspacePath: after },
+    });
+    expect(
+      (await post(base + "/submissions", { ...prompt, taskId, workspacePath: after })).status,
+    ).toBe(400);
+    expect(
+      (await post(base + "/submissions", { ...prompt, initialConfig: null, workspacePath: before }))
+        .status,
+    ).toBe(400);
+
+    const limited = (await restricted.listen(listen)) + "/v1/temporary";
+    expect((await fetch(limited + path)).status).toBe(400);
+    expect((await post(limited + "/submissions", { ...prompt, taskId })).status).toBe(400);
+
+    // 两个实例共享同一宿主，各自的默认目录不能互相覆盖。
+    const peer = (await first.listen(listen)) + "/v1/temporary";
+    expect((await fetch(peer + path)).status).toBe(200);
+    expect(await (await post(peer + "/tasks", { engine: "codex" })).json()).toMatchObject({
+      task: { workspacePath: before },
+    });
+  } finally {
+    await Promise.all([first.close(), second.close(), restricted.close()]);
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

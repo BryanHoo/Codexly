@@ -34,6 +34,9 @@ it("宿主预览只使用可信 scope，不构造任务 Provider，拒绝额外�
     controller.signal,
   );
   await expect(dispatch({ engine: "claude", values: {}, cwd: "/secret" })).rejects.toThrow();
+  await expect(
+    dispatch({ engine: "claude", values: {}, workspacePath: "/other" }),
+  ).rejects.toThrow();
   expect(forScope).not.toHaveBeenCalled();
   expect(previewConfig).toHaveBeenCalledTimes(1);
 });

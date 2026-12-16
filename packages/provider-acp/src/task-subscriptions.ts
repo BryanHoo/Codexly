@@ -48,6 +48,14 @@ export class AcpTaskSubscriptions {
     });
   }
 
+  forgetProject(project: string): void {
+    // 在途 retain 也须排入清理，防止移除项目后迟到的读取重新保留 Provider。
+    for (const key of new Set([...this.#tasks.keys(), ...this.#operations.keys()])) {
+      const [id, task] = JSON.parse(key) as [string, string];
+      if (id === project) this.forget(project, task);
+    }
+  }
+
   forget(project: string, task: string): void {
     const key = JSON.stringify([project, task]);
     if (!this.#operations.has(key)) {

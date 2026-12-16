@@ -1,4 +1,5 @@
 import { migrateAcpSettings } from "./migration.js";
+import { startAcpLocalTask } from "./task-creation.js";
 import { acpModels } from "./session-options.js";
 import { SaveAgentInstructionsSchema } from "@codexly/protocol/application-preferences";
 import { withAcpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
@@ -92,6 +93,12 @@ export async function dispatchAcpHost(
     return params["refresh"] === true
       ? runtime.catalog.refresh()
       : runtime.catalog.list(params["cached"] !== true);
+  if (method === "project.release") {
+    const project = text(params, "projectId");
+    if (project === "temporary") throw new Error("Invalid project");
+    await runtime.releaseProject(project);
+    return project;
+  }
   if (method === "agents.progress") return runtime.catalog.progress();
   if (method === "agents.install" || method === "agents.remove") {
     if (!Value.Check(AgentEngineSchema, params["engine"])) throw new Error("Invalid engine");
@@ -172,21 +179,9 @@ export async function dispatchAcpHost(
         return dispatchSettingsCache(runtime.agents.startupConfig, method, engine, signal);
       }
       case "settings.preview": {
-        if (
-          Object.keys(params).some(
-            (key) => !["engine", "values", "change", "includeCommands"].includes(key),
-          )
-        )
-          throw new Error("Invalid preview parameters");
         if (!Value.Check(Scope, message["scope"])) throw new Error("Invalid preview scope");
-        const input = {
-          values: params["values"],
-          ...(params["change"] === undefined ? {} : { change: params["change"] }),
-          ...(params["includeCommands"] === undefined
-            ? {}
-            : { includeCommands: params["includeCommands"] }),
-        };
-        if (!Value.Check(AcpConfigPreviewRequestSchema, input))
+        const { engine: _engine, ...input } = params;
+        if ("workspacePath" in input || !Value.Check(AcpConfigPreviewRequestSchema, input))
           throw new Error("Invalid preview input");
         signal.throwIfAborted();
         const scope = message["scope"];
@@ -273,8 +268,14 @@ export async function dispatchAcpHost(
   if (method === "project.skills") return provider.listSkills();
   if (method === "prompt.stop") return stopHostAcpPrompt(provider, params);
   if (method === "task.start") {
-    if (!Value.Check(AgentEngineSchema, params["engine"])) throw new Error("Invalid engine");
-    return provider.startTask({ engine: params["engine"] });
+    const { engine, workspacePath } = params;
+    if (!Value.Check(AgentEngineSchema, engine)) throw new Error("Invalid engine");
+    if (workspacePath !== undefined && (typeof workspacePath !== "string" || !workspacePath))
+      throw new Error("Invalid task workspace");
+    const options = workspacePath ? { engine, workspacePath } : { engine };
+    return scope.kind === "temporary"
+      ? startAcpLocalTask(engine, scope, options, runtime.store, new Map())
+      : provider.startTask(options);
   }
   const id = text(params, "taskId");
   if (method.startsWith("session."))

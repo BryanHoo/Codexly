@@ -121,7 +121,7 @@ pub enum Route {
 enum Role {
     #[default]
     Waiting,
-    Owner,
+    Owner(Weak<File>),
     Client(mpsc::Sender<(Value, oneshot::Sender<Value>)>),
 }
 #[derive(Default)]
@@ -132,6 +132,10 @@ pub struct AcpLink {
     next: AtomicU64,
 }
 impl AcpLink {
+    pub fn is_owner(&self) -> bool {
+        matches!(*self.role.borrow(), Role::Owner(_))
+    }
+
     /// 只有明确持有文件锁时才能本地执行。断线的请求返回未知，重选后不自动重放。
     pub async fn route(&self, request: Value) -> io::Result<Route> {
         let mut roles = self.role.subscribe();
@@ -168,6 +172,30 @@ impl AcpLink {
         }
         false
     }
+    /// Web 子进程退出时，持锁进程可能仍在服务。恢复必须早于下一次启动，
+    /// 且阻塞线程结束前不能把文件锁交给另一端，否则可能清除新回合的运行标记。
+    pub async fn recover_host_exit(
+        &self,
+        catalog: crate::local_catalog::LocalCatalog,
+    ) -> io::Result<()> {
+        let lock = match &*self.role.borrow() {
+            Role::Owner(lock) => lock.upgrade(),
+            _ => None,
+        };
+        let Some(lock) = lock else { return Ok(()) };
+        tokio::task::spawn_blocking(move || {
+            let _lock = lock;
+            catalog.recover_interrupted_tasks()
+        })
+        .await?
+        .map_err(io::Error::other)?;
+        // 对端复用断线后的快照重同步，不能继续消费已经失效的回合增量。
+        for peer in self.peers.lock().unwrap().iter().filter_map(Weak::upgrade) {
+            peer.stop.cancel();
+        }
+        Ok(())
+    }
+
     pub fn disconnected(&self) {
         for (
             _,
@@ -300,7 +328,7 @@ impl AcpLink {
         // 只有拿到独占锁且尚未接受请求时，才能确定 active 全部来自上任宿主。
         // 锁随数据库操作一起移动，避免启动超时取消后，后台恢复误清新宿主的任务。
         let catalog = crate::local_catalog::LocalCatalog::at(root).map_err(io::Error::other)?;
-        let _lock =
+        let lock =
             tokio::task::spawn_blocking(move || catalog.recover_interrupted_tasks().map(|()| lock))
                 .await?
                 .map_err(io::Error::other)?;
@@ -311,7 +339,8 @@ impl AcpLink {
             std::io::Write::write_all(&mut tmp, key.as_bytes())?;
         }
         crate::atomic_file::publish(tmp, &endpoint)?;
-        self.role.send_replace(Role::Owner);
+        let lock = Arc::new(lock);
+        self.role.send_replace(Role::Owner(Arc::downgrade(&lock)));
         let mut tasks = JoinSet::new();
         loop {
             tokio::select! {

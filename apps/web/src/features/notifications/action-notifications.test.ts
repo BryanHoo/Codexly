@@ -61,10 +61,12 @@ describe("action notifications", () => {
 
   it("explains a running task blocking project removal on Web and desktop", async () => {
     const client = new CodexlyClient({
-      fetch: async () =>
-        Response.json(
-          { code: "TASK_RUNNING", message: "Task is running", retryable: false },
-          { status: 409 },
+      fetch: () =>
+        Promise.resolve(
+          Response.json(
+            { code: "TASK_RUNNING", message: "Task is running", retryable: false },
+            { status: 409 },
+          ),
         ),
     });
     await expect(

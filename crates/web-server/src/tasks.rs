@@ -10,12 +10,36 @@ type Reply = Result<Response, Response>;
 
 // 任务记录只用于校验归属，不能用记录中的任意 cwd 扩大宿主可访问的目录。
 pub async fn scope(state: &Server, id: &str, task: &str) -> Result<Value, Response> {
+    let (scope, _) = owned_workspace(state, id, task).await?;
+    Ok(scope)
+}
+
+pub async fn owned_workspace(
+    state: &Server,
+    id: &str,
+    task: &str,
+) -> Result<(Value, String), Response> {
     let record = state
         .catalog
         .owned_task(id, task)
         .await
         .map_err(|_| error(StatusCode::NOT_FOUND, "TASK_NOT_FOUND", "Task not found"))?;
-    workspace_scope(state, id, record["cwd"].as_str()).await
+    let cwd = record["cwd"].as_str().ok_or_else(invalid)?;
+    if id == "temporary" && std::path::Path::new(cwd) != state.config.standalone_cwd {
+        // 仅已核实归属的历史任务可沿用旧目录。按真实路径检查本次启动的目录限制，
+        // 保留原始 cwd 与会话绑定一致，不能把旧目录作为新任务的默认目录。
+        if !std::path::Path::new(cwd).is_absolute() {
+            return Err(invalid());
+        }
+        let root = codexly_service::workspace::canonical_root(cwd)
+            .await
+            .map_err(|_| invalid())?;
+        if !catalog::allowed(state, &root).await {
+            return Err(invalid());
+        }
+        return Ok((submissions::project(state, id).await?, cwd.to_owned()));
+    }
+    task_workspace(state, id, Some(cwd)).await
 }
 
 pub async fn workspace_scope(
@@ -23,7 +47,19 @@ pub async fn workspace_scope(
     id: &str,
     path: Option<&str>,
 ) -> Result<Value, Response> {
-    let mut scope = submissions::project(state, id).await?;
+    let (mut scope, cwd) = task_workspace(state, id, path).await?;
+    scope["rootPath"] = json!(cwd);
+    scope["runtimeWorkspaceRoots"] = json!([cwd]);
+    Ok(scope)
+}
+
+// 同一项目的所有任务共享一个宿主路由。工作树只决定任务 cwd，不能改变路由的项目根。
+pub async fn task_workspace(
+    state: &Server,
+    id: &str,
+    path: Option<&str>,
+) -> Result<(Value, String), Response> {
+    let scope = submissions::project(state, id).await?;
     if let Some(path) = path
         && scope["rootPath"] != path
     {
@@ -31,11 +67,13 @@ pub async fn workspace_scope(
             return Err(invalid());
         }
         let resolved = workspace::authorized_root(state, id, path).await?;
-        let root = codexly_service::local_catalog::project_path(&resolved);
-        scope["rootPath"] = json!(root);
-        scope["runtimeWorkspaceRoots"] = json!([root]);
+        return Ok((
+            scope,
+            codexly_service::local_catalog::project_path(&resolved),
+        ));
     }
-    Ok(scope)
+    let cwd = scope["rootPath"].as_str().ok_or_else(invalid)?.to_owned();
+    Ok((scope, cwd))
 }
 
 #[derive(Deserialize)]
@@ -59,7 +97,7 @@ pub async fn start(State(state): State<App>, Path(path): Path<Params>, body: Inp
     } else if input.worktree_path.is_some() {
         return Err(invalid());
     }
-    let scope = workspace_scope(&state, id, input.worktree_path.as_deref()).await?;
+    let (scope, cwd) = task_workspace(&state, id, input.worktree_path.as_deref()).await?;
     let engine = match input.engine {
         Some(engine) => engine,
         None => catalog::read(&state).await.map_err(|_| missing())?["defaultAgent"]
@@ -70,7 +108,11 @@ pub async fn start(State(state): State<App>, Path(path): Path<Params>, body: Inp
     if !codexly_service::valid_agent_engine(&engine) {
         return Err(invalid());
     }
-    let task = host::call(&state, "task.start", json!({"engine":engine}), scope).await?;
+    let mut params = json!({"engine":engine});
+    if input.worktree_path.is_some() {
+        params["workspacePath"] = json!(cwd);
+    }
+    let task = host::call(&state, "task.start", params, scope).await?;
     Ok((StatusCode::CREATED, Json(json!({"task":task}))).into_response())
 }
 

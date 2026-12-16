@@ -69,7 +69,10 @@ pub async fn remove_project(
     state.terminals.invalidate_project(&project_id);
     let terminals = state.terminals.clone();
     let terminal_project = project_id.clone();
-    tauri::async_runtime::spawn_blocking(move || terminals.close_project(&terminal_project))
+    let cleanup =
+        tauri::async_runtime::spawn_blocking(move || terminals.close_project(&terminal_project));
+    state.acp.host.release_project(&app, &project_id).await;
+    cleanup
         .await
         .map_err(|_| crate::domain::project_terminal::TerminalError::CleanupFailed)??;
     super::terminal_project::remove_preferences(&app, &project_id).await?;

@@ -32,6 +32,13 @@ pub async fn project(state: &Server, id: &str) -> Result<Value, Response> {
     Ok(json!({"kind":"project","id":id,"rootPath":root,"runtimeWorkspaceRoots":[root]}))
 }
 
+fn workspace_path(input: &Value) -> Result<Option<&str>, ()> {
+    input
+        .get("workspacePath")
+        .map(|v| v.as_str().ok_or(()))
+        .transpose()
+}
+
 pub async fn preview(
     State(state): State<App>,
     Path(path): Path<HashMap<String, String>>,
@@ -43,13 +50,10 @@ pub async fn preview(
     if !valid_agent_engine(engine) || !input.is_object() {
         return Err(invalid());
     }
-    let scope = project(&state, id).await?;
-    if let Some(path) = input
-        .as_object_mut()
-        .and_then(|p| p.remove("workspacePath"))
-        && path != scope["rootPath"]
-    {
-        return Err(invalid());
+    let scope =
+        tasks::workspace_scope(&state, id, workspace_path(&input).map_err(|_| invalid())?).await?;
+    if let Some(fields) = input.as_object_mut() {
+        fields.remove("workspacePath");
     }
     input["engine"] = json!(engine);
     Ok(Json(host::call(&state, "settings.preview", input, scope).await?).into_response())
@@ -118,27 +122,42 @@ pub async fn start(
         }
         _ => return Err(invalid()),
     };
-    let workspace = match input.get("workspacePath") {
-        Some(value) => Some(value.as_str().ok_or_else(invalid)?),
-        None => None,
-    };
-    let scope = if first {
-        tasks::workspace_scope(state, id, workspace).await?
-    } else {
-        let scope = tasks::scope(state, id, input["taskId"].as_str().ok_or_else(invalid)?).await?;
-        if workspace.is_some_and(|p| scope["rootPath"] != p) {
+    let workspace = workspace_path(&input).map_err(|_| invalid())?;
+    let engine = input["engine"].as_str().unwrap_or("codex");
+    if !valid_agent_engine(engine) {
+        return Err(invalid());
+    }
+    // 在分配任务身份前校验接续来源，不能让失败请求留下错误目录的空任务。
+    let continuation = if let Some(value) = input.get("continuationSourceTaskId") {
+        if !first || workspace.is_some() {
             return Err(invalid());
         }
-        scope
+        let source_id = value.as_str().ok_or_else(invalid)?;
+        codexly_service::acp_task_management::continuation_workspace(
+            &state.catalog,
+            id,
+            source_id,
+            engine,
+        )
+        .await
+        .map_err(|_| invalid())?
+    } else {
+        None
+    };
+    let (scope, cwd) = if first {
+        tasks::task_workspace(state, id, continuation.as_deref().or(workspace)).await?
+    } else {
+        let task = input["taskId"].as_str().ok_or_else(invalid)?;
+        let (scope, cwd) = tasks::owned_workspace(state, id, task).await?;
+        if workspace.is_some_and(|p| p != cwd) {
+            return Err(invalid());
+        }
+        (scope, cwd)
     };
     let text = match restored {
         Some(prompt) => attachments::restored_prompt(prompt).await?,
         None => attachments::prompt(state, id, &input["input"]).await?,
     };
-    let engine = input["engine"].as_str().unwrap_or("codex");
-    if !valid_agent_engine(engine) {
-        return Err(invalid());
-    }
     // 首发在调用宿主之前固定任务身份，跨进程重试也只能占用同一个 SQLite 回执。
     let task = if let Some(source) = source {
         state
@@ -157,7 +176,7 @@ pub async fn start(
     let mut identity = identity(id, &task, key, &input);
     let store = &state.catalog;
     if first && source.is_none() {
-        let row = json!({"id":task,"projectId":(id!="temporary").then_some(id),"provider":engine,"title":"","cwd":scope["rootPath"],"updatedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|invalid())?.as_secs(),"sessionId":null,"archived":false,"pinned":false,"status":"idle"});
+        let row = json!({"id":task,"projectId":(id!="temporary").then_some(id),"provider":engine,"title":"","cwd":cwd,"updatedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|invalid())?.as_secs(),"sessionId":null,"archived":false,"pinned":false,"status":"idle"});
         if store
             .call("task.read", json!({"id":task}))
             .await
@@ -168,7 +187,7 @@ pub async fn start(
         }
     }
     let record = store.owned_task(id, &task).await.map_err(|_| missing())?;
-    if record["cwd"] != scope["rootPath"]
+    if record["cwd"] != cwd
         || input
             .get("engine")
             .is_some_and(|e| *e != record["provider"])

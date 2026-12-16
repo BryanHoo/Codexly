@@ -187,6 +187,23 @@ impl AcpHostManager {
         *self.ipc.lock().await = Some(job);
         Ok(())
     }
+    pub(super) async fn release_project(&self, app: &AppHandle, id: &str) {
+        if self.link.is_owner() && self.host.lock().await.is_none() {
+            return;
+        }
+        // 删除已提交。断线或清理超时不能把成功的删除报告为失败。
+        let release = self.request(app, "project.release", None, json!({"projectId":id}));
+        if tokio::time::timeout(Duration::from_secs(3), release)
+            .await
+            .is_err()
+        {
+            diagnostics::record_error(
+                "acp_project_release_timeout",
+                "ACP project release timed out",
+            );
+        }
+    }
+
     pub async fn request(
         &self,
         app: &AppHandle,

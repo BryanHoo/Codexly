@@ -430,6 +430,7 @@ pub async fn remove(State(state): State<App>, Path(id): Path<String>, body: Inpu
     }
     match state.catalog.call("project.remove", json!({"id":id})).await {
         Ok(Value::Bool(true)) => {
+            host::release_project(&state, &id).await;
             state.streams.forget(&id).await;
             let _ = state.events.send(json!({"type":"task-activity.changed"}));
             match state.catalog.project_page().await {

@@ -456,26 +456,16 @@ pub async fn create_acp_task(
     let directory = app_data::directory(&app).map_err(|_| AppError::FilesystemRequestFailed)?;
     let catalog = LocalCatalog::at(&directory)?;
     let workspace_path = if let Some(source_id) = continuation_source_task_id {
-        if workspace_path.is_some() || source_id.trim().is_empty() || source_id.len() > 256 {
+        if workspace_path.is_some() {
             return Err(AppError::Acp("Invalid ACP continuation source".into()));
         }
-        let source = catalog.owned_task(&project_id, &source_id).await?;
-        if source["provider"] == engine.as_str() || source["status"] == "active" {
-            return Err(AppError::Acp(
-                "ACP continuation source is busy or uses the same agent".into(),
-            ));
-        }
-        // 从来源目录推导真实工作树，前端只提供任务身份。
-        if project_id == "temporary" {
-            None
-        } else {
-            Some(
-                source["cwd"]
-                    .as_str()
-                    .ok_or(AppError::FilesystemRequestFailed)?
-                    .to_owned(),
-            )
-        }
+        super::acp_task_management::continuation_workspace(
+            &catalog,
+            &project_id,
+            &source_id,
+            &engine,
+        )
+        .await?
     } else {
         workspace_path
     };

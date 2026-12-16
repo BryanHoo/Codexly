@@ -194,6 +194,10 @@ it("桌面宿主同样保留 128 个项目运行时并返回可识别的容量�
     expect(result).toMatchObject({ error: "ACP_PROJECT_CAPACITY" });
     expect(f.tasks.size).toBe(0);
     expect(f.launch).not.toHaveBeenCalled();
+    expect(await f.request("project.release", { projectId: "runtime-0" })).not.toHaveProperty(
+      "error",
+    );
+    expect(await f.request("task.start", { engine: "claude" })).not.toHaveProperty("error");
   } finally {
     await f.close();
   }

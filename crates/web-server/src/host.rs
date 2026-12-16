@@ -191,9 +191,9 @@ async fn enqueue(state: &Server, call: Call) -> io::Result<()> {
             if run(
                 child,
                 link.clone(),
-                store,
+                store.clone(),
                 diagnostics,
-                streams,
+                streams.clone(),
                 events,
                 calls,
             )
@@ -203,6 +203,10 @@ async fn enqueue(state: &Server, call: Call) -> io::Result<()> {
                 eprintln!("ACP host transport failed");
             }
             link.disconnected();
+            if let Err(err) = link.recover_host_exit(store).await {
+                eprintln!("ACP host recovery failed: {err}");
+            }
+            streams.invalidate().await;
         });
         *host = Some(Running { sender, worker });
     }
@@ -212,6 +216,33 @@ async fn enqueue(state: &Server, call: Call) -> io::Result<()> {
     host.sender
         .try_send(call)
         .map_err(|_| io::ErrorKind::WouldBlock.into())
+}
+
+// 只清理已启动的本机宿主或转交持锁端，不能因为移除空项目而启动宿主。
+pub async fn release_project(state: &Server, id: &str) {
+    if state.link.is_owner()
+        && state
+            .host
+            .0
+            .lock()
+            .await
+            .as_ref()
+            .is_none_or(|h| h.worker.is_finished())
+    {
+        return;
+    }
+    let release = call(
+        state,
+        "project.release",
+        json!({"projectId":id}),
+        Value::Null,
+    );
+    if !matches!(
+        tokio::time::timeout(Duration::from_secs(3), release).await,
+        Ok(Ok(_))
+    ) {
+        eprintln!("ACP project release failed");
+    }
 }
 
 async fn request(state: &Server, method: &'static str, params: Value) -> Response {

@@ -35,7 +35,7 @@ export class AcpHost {
   readonly #output: HostOutput;
   readonly #native = new Map<number, ReturnType<typeof Promise.withResolvers<unknown>>>();
   readonly #requests = new Map<number, AbortController>();
-  readonly #subscriptions = new Map<AgentProvider, () => void>();
+  readonly #subscriptions = new Map<string, () => void>();
   readonly #tasks = new AcpTaskSubscriptions();
   #pending: Buffer | undefined;
   #pendingBytes = 0;
@@ -118,9 +118,9 @@ export class AcpHost {
   readonly #subscribe = (provider: AgentProvider, scope: AgentTaskScope) => {
     const projectId = scope.id;
     this.#scopes.set(projectId, scope);
-    if (this.#subscriptions.has(provider)) return;
+    if (this.#subscriptions.has(projectId)) return;
     this.#subscriptions.set(
-      provider,
+      projectId,
       provider.subscribeEvents((event) => {
         this.#output.send({ event, projectId });
         if (event.type === "task.removed" && event.payload.reason === "deleted")
@@ -213,6 +213,12 @@ export class AcpHost {
       .then(
         (result) => {
           if (result === ACP_HOST_RESPONSE_SENT) return;
+          if (message["method"] === "project.release" && typeof result === "string") {
+            this.#subscriptions.get(result)?.();
+            this.#subscriptions.delete(result);
+            this.#scopes.delete(result);
+            this.#tasks.forgetProject(result);
+          }
           this.#output.send({ id, result: result ?? null });
         },
         (error: unknown) => {
