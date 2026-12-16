@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { CodexlyClient } from "@codexly/client";
 import type { MutationCache } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -56,6 +57,22 @@ describe("action notifications", () => {
 
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith("native RPC details");
+  });
+
+  it("explains a running task blocking project removal on Web and desktop", async () => {
+    const client = new CodexlyClient({
+      fetch: async () =>
+        Response.json(
+          { code: "TASK_RUNNING", message: "Task is running", retryable: false },
+          { status: 409 },
+        ),
+    });
+    await expect(
+      executeMutation(createActionMutationCache(), () => client.removeProject("project")),
+    ).rejects.toMatchObject({ code: "TASK_RUNNING", status: 409 });
+    const guidance = "仍有任务在运行。请先停止任务或等待任务结束，再重试。";
+    expect(toast.error).toHaveBeenCalledWith(guidance);
+    expect(actionErrorMessage("stop the running task before removing it")).toBe(guidance);
   });
 
   it("explains why fork history blocks deletion without changing the original error", async () => {

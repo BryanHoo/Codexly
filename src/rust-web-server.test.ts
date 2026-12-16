@@ -913,6 +913,58 @@ test("批量轮询项目与临时目录时不启动 ACP 进程", async () => {
   }
 });
 
+test("仅新 ACP 宿主接管时恢复中断任务，另一端接入不能解除项目删除保护", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "project-removal-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const options = { staticRoot: join(directory, "web") };
+  const owner = createRustWebServer(options, directory);
+  const peer = createRustWebServer(options, directory);
+  const listen = { host: "127.0.0.1", port: 0 };
+  try {
+    const project = await new LocalProjectRepository(store, store).register({
+      name: "project",
+      idempotencyKey: "create",
+      roots: [{ path: directory }],
+    });
+    const remove = (origin: string) =>
+      fetch(origin + "/v1/projects/" + project.id + "/remove", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": "remove" },
+        body: "{}",
+      });
+    await owner.listen(listen);
+    await store.catalog("task.put", {
+      id: "task",
+      projectId: project.id,
+      title: "ACP",
+      cwd: directory,
+      provider: "codex",
+      sessionId: "session",
+      updatedAt: 1000,
+      pinned: false,
+      archived: false,
+      status: "active",
+    });
+    const blocked = await remove(await peer.listen(listen));
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({ code: "TASK_RUNNING", retryable: false });
+    await peer.close();
+    await owner.close();
+    const origin = await owner.listen(listen);
+    expect(await store.catalog("task.read", { id: "task" })).toMatchObject({
+      status: "idle",
+      sessionId: "session",
+      updatedAt: 1000,
+    });
+    expect(await (await remove(origin)).json()).toMatchObject({ status: "removed" });
+    expect(await store.catalog("task.read", { id: "task" })).toBeNull();
+  } finally {
+    await Promise.all([owner.close(), peer.close()]);
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("两个 Rust 进程共享 SQLite，另一端提交后只广播目录标识", async () => {
   const directory = await mkdtemp(join(tmpdir(), "catalog-sync-"));
   const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));

@@ -1,4 +1,5 @@
 import { createAcpCapabilities } from "../packages/protocol/src/acp-capabilities.js";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -20,10 +21,52 @@ export interface WebOptions {
   workspaceRoots?: readonly string[];
 }
 
+function compiledAcpHost(): string {
+  const target = `${process.platform}-${process.arch}`;
+  const name = `@bryanhu/codexly-acp-host-${target}`;
+  const executable = process.platform === "win32" ? "acp-host.exe" : "acp-host";
+  const app = JSON.parse(readFileSync(new URL("../package.json", directory), "utf8")) as {
+    version: string;
+    optionalDependencies?: Record<string, string>;
+  };
+  // 工作区使用同一构建器的本机产物。发布包只接受当前平台、精确同版本的依赖。
+  const local =
+    !app.optionalDependencies && existsSync(new URL("../pnpm-workspace.yaml", directory));
+  const repair = local
+    ? "请在项目根目录运行 pnpm build:acp-host。"
+    : `请重新安装 Codexly。全局安装可运行 npm install -g --include=optional @bryanhu/codexly@${app.version}`;
+  let path: string;
+  if (local) {
+    path = fileURLToPath(new URL(`../.artifacts/acp/${executable}`, directory));
+  } else {
+    if (app.optionalDependencies?.[name] !== app.version) {
+      throw new Error(`当前 Web 发布包不支持 ${target} 的 ACP 宿主。`);
+    }
+    let manifest: URL;
+    let host: { name: string; version: string } | null;
+    try {
+      manifest = new URL(import.meta.resolve(`${name}/package.json`));
+      host = JSON.parse(readFileSync(manifest, "utf8")) as typeof host;
+    } catch {
+      throw new Error(`缺少或无法读取 ACP 宿主包 ${name}@${app.version}。${repair}`);
+    }
+    if (host?.name !== name || host.version !== app.version) {
+      throw new Error(`ACP 宿主版本不匹配，需要 ${name}@${app.version}。${repair}`);
+    }
+    path = fileURLToPath(new URL(executable, manifest));
+  }
+  try {
+    accessSync(path, constants.X_OK);
+  } catch {
+    throw new Error(`ACP 宿主文件缺失或没有执行权限（${target}）。${repair}`);
+  }
+  return path;
+}
+
 export function serverConfig(
   options: WebOptions,
   applicationDirectory: string,
-  acpHost = fileURLToPath(new URL("acp-host.js", directory)),
+  acpHostScript?: string,
 ) {
   return {
     ...options,
@@ -34,7 +77,8 @@ export function serverConfig(
     arch: process.arch,
     platform: process.platform,
     capabilities: createAcpCapabilities("codex"),
-    acpHost,
+    acpHost: acpHostScript === undefined ? compiledAcpHost() : process.execPath,
+    acpHostScript,
     packageUpdate: fileURLToPath(new URL("package-update-command.js", directory)),
   };
 }
@@ -43,7 +87,7 @@ export function createRustWebServer(
   options: WebOptions,
   applicationDirectory: string,
   environment: NodeJS.ProcessEnv = process.env,
-  acpHost?: string,
+  acpHostScript?: string,
 ): {
   close(): Promise<void>;
   stopped: AbortSignal;
@@ -54,6 +98,7 @@ export function createRustWebServer(
   return {
     stopped: stopped.signal,
     async listen({ host, port }: { host: string; port: number }) {
+      const config = serverConfig(options, applicationDirectory, acpHostScript);
       const child = spawn(binary, [], {
         env: environment,
         stdio: ["pipe", "pipe", "inherit"],
@@ -104,7 +149,7 @@ export function createRustWebServer(
           });
           child.stdin.write(
             JSON.stringify({
-              ...serverConfig(options, applicationDirectory, acpHost),
+              ...config,
               host,
               port,
             }) + "\n",

@@ -8,8 +8,7 @@ import { Worker } from "node:worker_threads";
 import type { AgentAttachmentKind } from "@codexly/protocol";
 import { estimateRetainedBytes, RetainedWorkBudget } from "./retained-work-budget.js";
 
-// 独立桌面宿主将 Worker 编译进虚拟文件系统，构建时指定其入口；Node 分发沿用同目录文件。
-declare const CODEXLY_COMPILED_ATTACHMENT_WORKER: string | undefined;
+declare const Bun: unknown;
 
 export type AttachmentWorkerJob = Readonly<{
   operation: "persist" | "read";
@@ -79,12 +78,7 @@ export class HistoricalAttachmentWorkerPool {
 
   public constructor(
     private readonly concurrency = Math.min(2, Math.max(1, availableParallelism() - 1)),
-    private readonly workerUrl = new URL(
-      typeof CODEXLY_COMPILED_ATTACHMENT_WORKER === "undefined"
-        ? "./historical-attachment-worker.js"
-        : CODEXLY_COMPILED_ATTACHMENT_WORKER,
-      import.meta.url,
-    ),
+    private readonly workerUrl?: URL,
     options: PoolOptions = {},
   ) {
     if (!Number.isSafeInteger(concurrency) || concurrency <= 0)
@@ -206,7 +200,12 @@ export class HistoricalAttachmentWorkerPool {
   }
 
   #createSlot(): Slot {
-    const slot: Slot = { worker: new Worker(this.workerUrl) };
+    // 编译宿主必须静态引用内嵌的 Worker，Node 调用方仍可指定自定义入口。
+    const worker =
+      typeof Bun === "undefined" && this.workerUrl
+        ? new Worker(this.workerUrl)
+        : new Worker(new URL("./historical-attachment-worker.js", import.meta.url));
+    const slot: Slot = { worker };
     this.#slots.add(slot);
     slot.worker.on(
       "message",

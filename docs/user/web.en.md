@@ -8,6 +8,8 @@ The Web server runs on the computer holding your projects. Computers, phones, an
 
 The host needs Node.js >=24.0.0. Supported browsers are Chrome / Chromium 116+, Firefox 124+, and Safari 17.4+. Mobile devices need only a compatible browser. The npm package installs Web dependencies and reads agent configuration on the host.
 
+Web requires the ACP host for your platform. npm installs it by default. You do not need to install Bun separately. If the terminal reports a missing host package, follow the reinstall instructions and omit the `--omit=optional` flag.
+
 Try without a global installation:
 
 ```bash

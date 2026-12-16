@@ -97,6 +97,16 @@ impl LocalCatalog {
         stores.insert(path.clone(), Arc::downgrade(&inner));
         Ok(Self { inner, path })
     }
+    pub(crate) fn recover_interrupted_tasks(&self) -> Result<(), CatalogError> {
+        self.with_database(|db| {
+            db.execute(
+                "UPDATE managed_tasks SET status='idle' WHERE status='active'",
+                [],
+            )
+            .map_err(db_error)?;
+            Ok(())
+        })
+    }
     /// 反向请求只开放宿主所需的目录操作。桌面与 Web 禁止通过宿主直接写项目、提交回执和计划。
     pub async fn acp_response(&self, mut message: Value) -> Value {
         let payload = message["payload"].take();

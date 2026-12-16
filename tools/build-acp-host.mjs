@@ -27,9 +27,9 @@ const built = spawnSync(
     "packages/core/src/historical-attachment-worker.js",
     "--root",
     ".",
-    // 原生 AOT 保留源模块的目录，Worker 路径相对于历史附件池模块。
-    "--define",
-    'CODEXLY_COMPILED_ATTACHMENT_WORKER="./historical-attachment-worker.js"',
+    // Web CLI 可从任意项目启动，宿主只继承启动器环境，避免项目配置改变运行行为。
+    "--no-compile-autoload-dotenv",
+    "--no-compile-autoload-bunfig",
     "--minify",
     "--external",
     "sharp",

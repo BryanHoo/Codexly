@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { verifyWebAcp } from "./verify-web-acp.mjs";
+import { webTargets } from "../.pnpmfile.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -99,6 +101,8 @@ try {
   }
 
   const files = new Set(manifest.files.map(({ path }) => path));
+  if ([...files].some((file) => /^dist\/acp-host(?:$|[.-])/u.test(file)))
+    throw new Error("ACP host entry points must ship only in platform packages");
   const requiredFiles = [
     "CHANGELOG.md",
     "docs/images/codexly-preview.webp",
@@ -106,12 +110,12 @@ try {
     "docs/user/web-autostart.md",
     "docs/user/web-autostart.zh-CN.md",
     "dist/cli.js",
-    "dist/acp-host.js",
     "dist/package-update-command.js",
     `dist/codexly-web-server-${process.platform}-${process.arch}${process.platform === "win32" ? ".exe" : ""}`,
     ...(process.env["CODEXLY_RELEASE_BUILD"] === "1"
-      ? ["linux-x64", "linux-arm64", "win32-x64.exe", "darwin-x64", "darwin-arm64"].map(
-          (target) => "dist/codexly-web-server-" + target,
+      ? webTargets.map(
+          (target) =>
+            "dist/codexly-web-server-" + target + (target.startsWith("win32-") ? ".exe" : ""),
         )
       : []),
     "dist/providers/acp/index.js",
@@ -163,6 +167,7 @@ try {
   }
 
   const packedManifest = JSON.parse(packedManifestResult.stdout);
+  await verifyWebAcp(packedManifest, manifest.filename, packRoot, process.argv[2]);
   const dependencyFields = [
     "dependencies",
     "devDependencies",

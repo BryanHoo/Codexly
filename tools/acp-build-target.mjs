@@ -10,3 +10,9 @@ export function acpBuildTarget(triple, platform = process.platform, arch = proce
     arch: match[1] === "aarch64" ? "arm64" : "x64",
   };
 }
+
+export function acpSidecarName(target) {
+  const suffix = target.platform === "win32" ? ".exe" : "";
+  const triple = `${target.arch === "arm64" ? "aarch64" : "x86_64"}-${target.platform === "darwin" ? "apple-darwin" : target.platform === "win32" ? "pc-windows-msvc" : "unknown-linux-gnu"}`;
+  return `acp-host-${triple}${suffix}`;
+}

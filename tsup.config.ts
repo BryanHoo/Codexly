@@ -10,7 +10,6 @@ export default defineConfig({
     "protocol/index": "packages/protocol/src/index.ts",
     "providers/acp/index": "packages/provider-acp/src/index.ts",
     "server/index": "packages/server/src/sqlite-state-repository.ts",
-    "acp-host": "packages/provider-acp/src/main.ts",
     "rust-web-server": "src/rust-web-server.ts",
     "package-update-command": "src/package-update-command.ts",
     "sqlite-state-worker": "packages/server/src/sqlite-state-worker.js",

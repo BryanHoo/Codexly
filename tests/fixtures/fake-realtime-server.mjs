@@ -48,6 +48,8 @@ const server = createRustWebServer(
       : { access: { pairingCode, sessionTtlMs: 24 * 60 * 60 * 1000 } }),
   },
   persistenceRoot,
+  process.env,
+  join(runDirectory, "dist/fake-acp-host.mjs"),
 );
 
 const close = async () => {

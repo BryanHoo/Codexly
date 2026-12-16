@@ -297,6 +297,13 @@ impl AcpLink {
                 }
             }
         }
+        // 只有拿到独占锁且尚未接受请求时，才能确定 active 全部来自上任宿主。
+        // 锁随数据库操作一起移动，避免启动超时取消后，后台恢复误清新宿主的任务。
+        let catalog = crate::local_catalog::LocalCatalog::at(root).map_err(io::Error::other)?;
+        let _lock =
+            tokio::task::spawn_blocking(move || catalog.recover_interrupted_tasks().map(|()| lock))
+                .await?
+                .map_err(io::Error::other)?;
         let keys = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
         let mut listener = socket::Listener::bind(keys[0])?;
         let mut tmp = crate::atomic_file::create(root)?;

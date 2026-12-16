@@ -16,8 +16,7 @@ import {
 } from "@codexly/protocol";
 import { extractAgentZip } from "./agent-zip.js";
 import { npmDownloadObserver, reportNpmDownload } from "./npm-download-progress.js";
-import { createRequire } from "node:module";
-import { CODEX_ACP_PACKAGE } from "./managed-codex-runtime.js";
+import { CODEX_ACP_PACKAGE, resolveCodexManifest } from "./managed-codex-runtime.js";
 const execute = promisify(execFile);
 // codex-acp 的依赖范围允许补丁版本漂移，随适配器一起验证并固定实际运行的 CLI。
 const codexCliVersion = "0.177.4";
@@ -194,7 +193,7 @@ export async function installRegistryAgent(
         throw new AcpAgentInstallError("Agent 安装包缺少可执行入口");
       if (name === CODEX_ACP_PACKAGE) {
         // 按适配器的解析路径核验，避免新适配器另装嵌套依赖后误用未验证的 CLI。
-        const cli = createRequire(installedEntry).resolve("@openai/codex/package.json");
+        const cli = resolveCodexManifest(installedEntry, "@openai/codex");
         const installed = JSON.parse(await readFile(cli, "utf8")) as { version?: string };
         if (installed.version !== codexCliVersion)
           throw new AcpAgentInstallError("Codex CLI 与内置版本不一致");

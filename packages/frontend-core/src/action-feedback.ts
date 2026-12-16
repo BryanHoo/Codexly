@@ -214,6 +214,11 @@ function guidance(reason: string, zh: boolean): string | undefined {
       return zh
         ? "找不到这段任务记录。请刷新任务列表，确认记录是否已被删除。"
         : "Task history not found. Refresh the task list and check whether it was deleted.";
+    case "TASK_RUNNING":
+    case "stop the running task before removing it":
+      return zh
+        ? "仍有任务在运行。请先停止任务或等待任务结束，再重试。"
+        : "A task is still running. Stop it or wait for it to finish, then try again.";
     case "TASK_SNAPSHOT_BUSY":
     case "CODEX_THREAD_BUSY":
       return zh

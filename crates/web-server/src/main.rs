@@ -60,6 +60,7 @@ struct Config {
     package_update: PathBuf,
     capabilities: Value,
     acp_host: PathBuf,
+    acp_host_script: Option<PathBuf>,
     access: Option<access::Access>,
     #[serde(default)]
     allowed_hosts: Vec<String>,
@@ -457,6 +458,17 @@ async fn serve(
             .await
     });
     let ipc = host::start_link(&state).await?;
+    // CLI 只在共享宿主真正响应后公布地址。沿用持锁进程的宿主，避免多实例各自启动。
+    if cli.is_some() {
+        let check = host::call(&state, "agents.progress", json!({}), Value::Null);
+        let result = tokio::time::timeout(std::time::Duration::from_secs(5), check).await;
+        if !matches!(result, Ok(Ok(ref progress)) if progress["operations"].is_array()) {
+            ipc.abort();
+            watcher.abort();
+            state.host.close().await;
+            return Err("Web 启动失败，ACP 宿主未正常响应。请检查系统兼容性和执行权限，并重新安装 Codexly。".into());
+        }
+    }
     let app = router(state.clone());
     let stop = tokio_util::sync::CancellationToken::new();
     let port = listener.local_addr()?.port();

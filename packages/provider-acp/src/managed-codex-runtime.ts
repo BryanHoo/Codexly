@@ -5,6 +5,15 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 export const CODEX_ACP_PACKAGE = "@agentclientprotocol/codex-acp";
 
+declare const Bun: { resolveSync(specifier: string, directory: string): string };
+
+// Codex 随适配器安装在运行目录。只定位清单，不让编译宿主加载目录中的外部代码。
+export function resolveCodexManifest(entry: string, name: string): string {
+  const specifier = `${name}/package.json`;
+  if (typeof Bun !== "undefined") return Bun.resolveSync(specifier, dirname(entry));
+  return createRequire(entry).resolve(specifier);
+}
+
 export function isManagedCodexEntry(directory: string, entry: string | undefined): entry is string {
   return (
     !!entry &&
@@ -28,10 +37,10 @@ async function executable(path: string) {
 export async function isManagedCodexComplete(directory: string, entry: string): Promise<boolean> {
   try {
     if (!(await stat(entry)).isFile()) return false;
-    const cli = createRequire(await realpath(entry)).resolve("@openai/codex/package.json");
+    const cli = resolveCodexManifest(await realpath(entry), "@openai/codex");
     const platform = process.platform;
     const arch = process.arch;
-    const native = createRequire(cli).resolve(`@openai/codex-${platform}-${arch}/package.json`);
+    const native = resolveCodexManifest(cli, `@openai/codex-${platform}-${arch}`);
     // 按适配器自身的 npm 查找顺序定位配套版本，拒绝把上层或全局安装当成私有运行时。
     const root = await realpath(directory);
     const modules = "node_modules" + sep;
@@ -64,7 +73,7 @@ export async function isManagedCodexComplete(directory: string, entry: string): 
   } catch (error) {
     if (
       error instanceof SyntaxError ||
-      ["ENOENT", "ENOTDIR", "MODULE_NOT_FOUND"].includes(
+      ["ENOENT", "ENOTDIR", "MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND"].includes(
         (error as NodeJS.ErrnoException).code ?? "",
       )
     )

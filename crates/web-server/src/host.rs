@@ -164,8 +164,12 @@ async fn enqueue(state: &Server, call: Call) -> io::Result<()> {
         tokio::fs::create_dir_all(&directory)
             .await
             .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
-        let Ok(child) = Command::new(&config.node)
-            .arg(&config.acp_host)
+        let mut command = Command::new(&config.acp_host);
+        // 仅嵌入测试会显式传入脚本。CLI 始终直接执行本机编译宿主。
+        if let Some(script) = &config.acp_host_script {
+            command.arg(script);
+        }
+        let child = command
             .arg(directory)
             .arg(&config.application_directory)
             .env("CODEXLY_APPLICATION_GENERATION", "1")
@@ -173,9 +177,10 @@ async fn enqueue(state: &Server, call: Call) -> io::Result<()> {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-        else {
-            return Err(io::Error::from(io::ErrorKind::BrokenPipe));
-        };
+            .map_err(|err| {
+                eprintln!("[错误] 无法启动 ACP 宿主，{err}");
+                io::Error::from(io::ErrorKind::BrokenPipe)
+            })?;
         let (sender, calls) = mpsc::channel(32);
         let store = state.catalog.clone();
         let streams = state.streams.clone();

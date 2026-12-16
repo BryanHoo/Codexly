@@ -26,7 +26,7 @@ export default async function prepareE2e() {
         `codexly-web-server-${process.platform}-${process.arch}${process.platform === "win32" ? ".exe" : ""}`,
       ),
     );
-    await cp("tests/fixtures/fake-acp-host.mjs", join(runDirectory, "dist/acp-host.js"));
+    await cp("tests/fixtures/fake-acp-host.mjs", join(runDirectory, "dist/fake-acp-host.mjs"));
     await cp("tests/fixtures/fake-acp-agent.mjs", join(runDirectory, "dist/fake-acp-agent.mjs"));
     // Playwright 将全局准备阶段设置的路径传给各 worker，LAN 夹具也使用同一份构建。
     process.env["CODEXLY_E2E_RUN_DIRECTORY"] = runDirectory;

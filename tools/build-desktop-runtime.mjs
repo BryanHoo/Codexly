@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { acpBuildTarget } from "./acp-build-target.mjs";
+import { acpBuildTarget, acpSidecarName } from "./acp-build-target.mjs";
 import { renameRuntimePath, runtimeInventory, verifyAcpRuntime } from "./acp-runtime-layout.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -13,9 +13,7 @@ const target = acpBuildTarget(
 const resources = join(root, "desktop/src-tauri/resources");
 const binaries = join(root, "desktop/src-tauri/binaries");
 const stage = join(resources, `.acp-runtime-${randomUUID()}`);
-const suffix = target.platform === "win32" ? ".exe" : "";
-const triple = `${target.arch === "arm64" ? "aarch64" : "x86_64"}-${target.platform === "darwin" ? "apple-darwin" : target.platform === "win32" ? "pc-windows-msvc" : "unknown-linux-gnu"}`;
-const sidecar = join(binaries, `acp-host-${triple}${suffix}`);
+const sidecar = join(binaries, acpSidecarName(target));
 const temporarySidecar = `${sidecar}.${randomUUID()}.tmp`;
 await mkdir(resources, { recursive: true });
 await mkdir(binaries, { recursive: true });
