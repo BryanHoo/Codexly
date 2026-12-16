@@ -77,7 +77,9 @@ describe("managed Web runtime", () => {
       try {
         await vi.waitFor(
           async () => {
-            expect(await queryRuntime(paths), output).toMatchObject({ phase: "ready", lan: true });
+            const runtime = await queryRuntime(paths);
+            const failure = runtime ? undefined : (await readRuntimeState(paths))?.error;
+            expect(runtime, failure ?? output).toMatchObject({ phase: "ready", lan: true });
           },
           { timeout: 15000 },
         );
@@ -87,6 +89,7 @@ describe("managed Web runtime", () => {
         if (!native && process.platform === "win32") {
           expect(await exit).toEqual([0, null]);
           expect(state?.pid).not.toBe(child.pid);
+          expect(await queryRuntime(paths)).toMatchObject({ phase: "ready", pid: state?.pid });
         } else expect(state?.pid).toBe(child.pid);
         expect(await queryRuntime(paths, "wrong-token")).toBeUndefined();
         const url = `http://127.0.0.1:${String(state?.port)}`;

@@ -65,8 +65,10 @@ export async function launchServer(input: LaunchOptions): Promise<void> {
   // Windows 没有进程替换。仅等待 Rust 完成初始化，控制台信号由服务直接接收。
   const child = spawn(binary, [], {
     env,
+    // Windows 托管服务要在启动器退出后继续运行，前台服务仍与终端共享控制台信号。
+    detached: !!managed,
     stdio: ["pipe", "pipe", "inherit"],
-    windowsHide: !!cli.managed,
+    windowsHide: !!managed,
   });
   await new Promise<void>((resolve, reject) => {
     child.once("error", reject);
