@@ -67,10 +67,8 @@ pub async fn task_workspace(
             return Err(invalid());
         }
         let resolved = workspace::authorized_root(state, id, path).await?;
-        return Ok((
-            scope,
-            codexly_service::local_catalog::project_path(&resolved),
-        ));
+        // 与 Git 工作树和桌面任务保持同一规范路径，避免 Windows 前缀差异导致后续提交被拒绝。
+        return Ok((scope, resolved.to_string_lossy().into_owned()));
     }
     let cwd = scope["rootPath"].as_str().ok_or_else(invalid)?.to_owned();
     Ok((scope, cwd))
