@@ -87,8 +87,8 @@ jobs:
   e2e:
     name: E2E (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Windows 安装三个浏览器后仍需执行完整回归，为冷启动和失败重试保留时间。
-    timeout-minutes: 30
+    # Windows 冷安装三种浏览器和编译两套 Rust 产物约需 15 分钟，另留 30 分钟跑完整回归。
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 30 }}
     strategy:
       fail-fast: false
       matrix:
