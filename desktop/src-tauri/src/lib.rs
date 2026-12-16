@@ -130,16 +130,22 @@ pub fn run() {
             // 先建立游标再开放窗口，保证首次读取与监听之间没有漏掉另一进程的提交。
             let directory = infrastructure::app_data::directory(app.handle())?;
             let catalog = codexly_service::local_catalog::LocalCatalog::at(&directory)
-                .map_err(|_|std::io::Error::other("Catalog unavailable"))?;
-            let cursor=tauri::async_runtime::block_on(catalog.change_cursor())
-                .map_err(|_|std::io::Error::other("Catalog unavailable"))?;
-            tauri::async_runtime::block_on(app.state::<AppState>().acp.start_link(app.handle(),&directory))?;
-            let main_app=app.handle().clone();
+                .map_err(|_| std::io::Error::other("Catalog unavailable"))?;
+            let cursor = tauri::async_runtime::block_on(catalog.change_cursor())
+                .map_err(|_| std::io::Error::other("Catalog unavailable"))?;
+            tauri::async_runtime::block_on(
+                app.state::<AppState>()
+                    .acp
+                    .start_link(app.handle(), &directory),
+            )?;
+            let main_app = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 use tauri::Emitter;
-                catalog.observe_changes(cursor, |change| {
-                    let _=main_app.emit_to("main","catalog://changed",change);
-                }).await;
+                catalog
+                    .observe_changes(cursor, |change| {
+                        let _ = main_app.emit_to("main", "catalog://changed", change);
+                    })
+                    .await;
             });
             // 首个设置查询、聊天回合和计划任务都能读取已提交的应用指令。
             if tauri::async_runtime::block_on(

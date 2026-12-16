@@ -115,9 +115,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     assert_eq!(defaults["configOptions"][0]["currentValue"], "test");
 
     let mut preferences = crate::infrastructure::local_catalog::application_preferences::contract()
-        .unwrap()["defaults"].clone();
+        .unwrap()["defaults"]
+        .clone();
     // 提示词优化默认关闭，集成测试显式模拟用户已启用该功能。
-    preferences["promptOptimizationEnabled"]=json!(true);
+    preferences["promptOptimizationEnabled"] = json!(true);
     for (purpose, expected) in [
         ("commit", "docs: update README"),
         ("optimize", "优化后的正文"),

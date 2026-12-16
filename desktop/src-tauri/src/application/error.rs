@@ -115,6 +115,23 @@ impl Serialize for AppError {
     }
 }
 
+impl From<codexly_service::acp_plan_service::PlanError> for AppError {
+    fn from(value: codexly_service::acp_plan_service::PlanError) -> Self {
+        use codexly_service::acp_plan_service::PlanError;
+        match value {
+            PlanError::LocalCatalog(e) => Self::LocalCatalog(e),
+            PlanError::Workspace(e) => Self::Workspace(e),
+            PlanError::PreviewUnavailable => Self::AcpHostUnavailable,
+            PlanError::ScheduledTaskInvalid => Self::ScheduledTaskInvalid,
+            PlanError::FilesystemRequestFailed => Self::FilesystemRequestFailed,
+            PlanError::ScheduledTaskNotFound => Self::ScheduledTaskNotFound,
+            PlanError::ScheduledTaskConfigConflict => Self::ScheduledTaskConfigConflict,
+            PlanError::ScheduledTaskBusy => Self::ScheduledTaskBusy,
+            PlanError::RequestCancelled => Self::RequestCancelled,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -171,22 +188,5 @@ mod tests {
                 "message": "git references output exceeded 2097152 bytes"
             })
         );
-    }
-}
-
-impl From<codexly_service::acp_plan_service::PlanError> for AppError {
-    fn from(value: codexly_service::acp_plan_service::PlanError) -> Self {
-        use codexly_service::acp_plan_service::PlanError;
-        match value {
-            PlanError::LocalCatalog(e) => Self::LocalCatalog(e),
-            PlanError::Workspace(e) => Self::Workspace(e),
-            PlanError::PreviewUnavailable => Self::AcpHostUnavailable,
-            PlanError::ScheduledTaskInvalid => Self::ScheduledTaskInvalid,
-            PlanError::FilesystemRequestFailed => Self::FilesystemRequestFailed,
-            PlanError::ScheduledTaskNotFound => Self::ScheduledTaskNotFound,
-            PlanError::ScheduledTaskConfigConflict => Self::ScheduledTaskConfigConflict,
-            PlanError::ScheduledTaskBusy => Self::ScheduledTaskBusy,
-            PlanError::RequestCancelled => Self::RequestCancelled,
-        }
     }
 }
