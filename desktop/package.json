@@ -23,7 +23,7 @@
     "performance:budget": "node scripts/performance-budget.mjs",
     "performance:budget:test": "node --test scripts/performance-budget.test.mjs",
     "performance:browser": "playwright test --config benchmarks/playwright.config.ts",
-    "performance:rust": "cargo test --manifest-path src-tauri/Cargo.toml --lib performance_baseline --release --locked -- --ignored --nocapture --test-threads=1",
+    "performance:rust": "cargo test --manifest-path ../crates/service/Cargo.toml --lib performance_baseline --release --locked -- --ignored --nocapture --test-threads=1",
     "performance:terminal": "cross-env CODEAGENT_WEBVIEW_RELEASE=1 wdio run benchmarks/terminal/wdio.conf.ts",
     "performance:webview": "cross-env CODEAGENT_WEBVIEW_PERFORMANCE_TEST=1 CODEAGENT_WEBVIEW_RELEASE=1 wdio run wdio.conf.ts",
     "performance:webview:build": "cross-env VITE_WEBVIEW_TEST=1 node scripts/run-tauri.mjs build --features webview-tests --no-bundle --no-sign --ci --config src-tauri/tauri.webview-test.conf.json",

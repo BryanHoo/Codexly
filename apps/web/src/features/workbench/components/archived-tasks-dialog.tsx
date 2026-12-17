@@ -306,7 +306,7 @@ export function ArchivedTasksDialog({
         open
       >
         <DialogContent
-          className="grid h-[min(42rem,calc(100dvh-2rem))] max-w-2xl grid-rows-[auto_auto_minmax(0,1fr)] gap-0 overflow-hidden p-0"
+          className="grid h-[min(42rem,calc(100dvh-2rem))] max-w-2xl grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)] gap-0 overflow-hidden p-0"
           closeDisabled={mutationPending}
           closeLabel={t("actions.close")}
         >
