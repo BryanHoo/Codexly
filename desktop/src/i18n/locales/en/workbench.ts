@@ -66,8 +66,6 @@ export const workbench = {
     attachmentReadFailed: "Unable to read attachment",
     submissionOutcomeUnknown: "The last message may have arrived. Sending again creates a new one.",
     attachmentUploadFailed: "Unable to upload attachment",
-    modelAudioInputUnsupported: "The selected model does not support audio input",
-    modelImageInputUnsupported: "The selected model does not support image input",
     baseBranchReview: "Review against a base branch",
     buildPlanPrompt: "Start implementing the plan above.",
     cancelGoalMode: "Cancel Goal mode",
@@ -120,10 +118,6 @@ export const workbench = {
       usage_limited: "Goal usage limited",
     },
     goalStatusLabel: "{{status}}: {{objective}}",
-    goalObjectiveRequired: "Goal mode requires an objective",
-    goalObjectiveTooLong: "The goal objective cannot exceed 4,000 characters",
-    goalStructuredInputUnsupported:
-      "Goal mode does not support attachments or Skills; use text and @file paths instead",
     initializingAgentsPrompt:
       "Inspect the current project and create or improve AGENTS.md in the project root with project guidance for coding agents, common commands, and verification requirements.",
     landmark: "Message composer",

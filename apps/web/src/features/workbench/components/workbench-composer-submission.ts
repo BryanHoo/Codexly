@@ -1,3 +1,4 @@
+import { promptInputError, uploadOnce } from "@codexly/frontend-core/composer-submission";
 import type { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import { isSubmissionOutcomeUnknown } from "@codexly/frontend-core/prompt-delivery";
 import { beginTaskPrompt, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
@@ -126,6 +127,7 @@ export function createComposerSubmission({
 }: ComposerSubmissionOptions) {
   const {
     actionLock: composerActionLock,
+    attachmentUploadPromises,
     isCurrentScope,
     setIsSubmitting,
     setMutationError,
@@ -158,17 +160,16 @@ export function createComposerSubmission({
     const text = (livePromptSubmission?.text ?? message.text).trim();
     const requestedComposerMode =
       options.composerMode === null ? undefined : (options.composerMode ?? composerMode);
-    if (requestedComposerMode === "goal" && (text.length === 0 || text.length > 4_000)) {
-      setMutationError(
-        new Error(
-          t(text.length === 0 ? "composer.goalObjectiveRequired" : "composer.goalObjectiveTooLong"),
-        ),
-      );
-      return false;
-    }
     const skills = promptSkills ?? livePromptSubmission?.skills ?? [];
-    if (requestedComposerMode === "goal" && (message.files.length > 0 || skills.length > 0)) {
-      setMutationError(new Error(t("composer.goalStructuredInputUnsupported")));
+    const inputError = promptInputError(
+      requestedComposerMode === "goal",
+      text,
+      message.files,
+      skills.length,
+      selectedModel?.inputModalities,
+    );
+    if (inputError) {
+      setMutationError(new Error(t(inputError)));
       return false;
     }
     const hasInput = text !== "" || message.files.length > 0 || skills.length > 0;
@@ -182,6 +183,8 @@ export function createComposerSubmission({
       action === "blocked" ||
       action === "interrupt" ||
       !hasInput ||
+      // 非 ACP 启动和捕获需要完整设置，必须在创建占位、清空草稿及上传附件前拦截。
+      (!acp && activeSettings === undefined && (action === "start" || captureMode)) ||
       (acp ? acp.isBusy : selectedModel === undefined || selectedReasoningEffort === undefined) ||
       turnControlsDisabled ||
       (!captureMode && action !== "steer" && !canSubmit) ||
@@ -250,27 +253,24 @@ export function createComposerSubmission({
         message.files.map((attachment) =>
           resolvePromptAttachment(attachment, async (browserAttachment) => {
             const uploaded = uploadedAttachments.current.get(browserAttachment.id);
-            if (uploaded !== undefined) {
-              return uploaded;
-            }
-            const idempotencyKey =
-              submission?.uploadKey(browserAttachment.id, createUuid) ??
-              uploadAttempts.current.get(browserAttachment.id) ??
-              createUuid();
-            if (!submission) uploadAttempts.current.set(browserAttachment.id, idempotencyKey);
-            const response = await client.uploadAttachment(
-              projectId,
-              {
-                content: browserAttachment.file,
-                kind: browserAttachment.kind,
-                name: browserAttachment.name,
-              },
-              { idempotencyKey },
-            );
-            if (isCurrentScope(requestScope)) {
-              uploadedAttachments.current.set(browserAttachment.id, response.attachment);
-            }
-            return response.attachment;
+            if (uploaded !== undefined) return uploaded;
+            const { id, file: content, kind, name } = browserAttachment;
+            return uploadOnce(attachmentUploadPromises.current, id, async () => {
+              const idempotencyKey =
+                submission?.uploadKey(browserAttachment.id, createUuid) ??
+                uploadAttempts.current.get(browserAttachment.id) ??
+                createUuid();
+              if (!submission) uploadAttempts.current.set(browserAttachment.id, idempotencyKey);
+              const response = await client.uploadAttachment(
+                projectId,
+                { content, kind, name },
+                { idempotencyKey },
+              );
+              if (isCurrentScope(requestScope)) {
+                uploadedAttachments.current.set(browserAttachment.id, response.attachment);
+              }
+              return response.attachment;
+            });
           }),
         ),
       );

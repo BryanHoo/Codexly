@@ -1,3 +1,4 @@
+import {promptInputError, uploadOnce} from "@codexly/frontend-core/composer-submission";
 import type { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import { beginTaskPrompt, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
 import type {
@@ -12,7 +13,7 @@ import type {
 import type { RefObject } from "react";
 import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import { v4 as createUuid } from "uuid";
-import { findUnsupportedInputModality, toPromptSubmissionError } from "./workbench-composer-submission-errors.js";
+import { toPromptSubmissionError } from "./workbench-composer-submission-errors.js";
 import type { PromptInputMessage } from "../../../shared/components/agent/prompt-input.js";
 import type { NativeMutationClient } from "../../projects/project-queries.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
@@ -49,6 +50,7 @@ type ComposerSubmissionOptions = Readonly<{
   client: NativeMutationClient;
   controller: ReturnType<typeof useWorkbenchComposerController>;
   followUpBehavior: AgentGlobalSettings["followUpBehavior"];
+  editingQueuedSubmission?: boolean;
   fastMode: boolean;
   isCurrentSubmissionTarget: (projectId: string, taskId: string) => boolean;
   onDirectSubmission: WorkbenchComposerProps["onDirectSubmission"];
@@ -88,6 +90,7 @@ export function createComposerSubmission({
   client,
   controller,
   followUpBehavior,
+  editingQueuedSubmission,
   fastMode,
   isCurrentSubmissionTarget,
   onDirectSubmission,
@@ -153,30 +156,21 @@ export function createComposerSubmission({
     const requestedComposerMode =
       options.composerMode === null ? undefined : (options.composerMode ?? composerMode);
     const skills = promptSkills ?? livePromptSubmission?.skills ?? [];
-    const unsupportedModality =
-      selectedModel === undefined
-        ? undefined
-        : findUnsupportedInputModality(message.files, selectedModel.inputModalities);
-    if (unsupportedModality !== undefined) {
-      setMutationError(
-        new Error(
-          t(
-            unsupportedModality === "image"
-              ? "composer.modelImageInputUnsupported"
-              : "composer.modelAudioInputUnsupported",
-          ),
-        ),
-      );
+    const inputError = promptInputError(requestedComposerMode === "goal", text, message.files, skills.length, selectedModel?.inputModalities);
+    if (inputError) {
+      setMutationError(new Error(t(inputError)));
       return false;
     }
     const hasInput = text !== "" || message.files.length > 0 || skills.length > 0;
     const action =
       options.forceAction ??
-      resolveComposerSubmitAction(state, hasInput, followUpBehavior, canSteer);
+      (editingQueuedSubmission ? "queue" : resolveComposerSubmitAction(state, hasInput, followUpBehavior, canSteer));
     if (
       action === "blocked" ||
       action === "interrupt" ||
       !hasInput ||
+      // 非 ACP 启动和捕获需要完整设置，必须在创建占位、清空草稿及上传附件前拦截。
+      (!acp && activeSettings === undefined && (action === "start" || captureMode)) ||
       (acp ? acp.isBusy : selectedModel === undefined || selectedReasoningEffort === undefined) ||
       turnControlsDisabled ||
       (!captureMode && action !== "steer" && !canSubmit) ||
@@ -237,12 +231,13 @@ export function createComposerSubmission({
             if (uploaded !== undefined) {
               return uploaded;
             }
-            const pendingUpload = attachmentUploadPromises.current.get(browserAttachment.id);
-            if (pendingUpload !== undefined) return pendingUpload;
-            const idempotencyKey = submission?.uploadKey(browserAttachment.id, createUuid) ?? uploadAttempts.current.get(browserAttachment.id) ?? createUuid();
-            if (!submission) uploadAttempts.current.set(browserAttachment.id, idempotencyKey);
-            const uploadPromise = client
-              .uploadAttachment(
+            return uploadOnce(attachmentUploadPromises.current, browserAttachment.id, async () => {
+              const idempotencyKey =
+                submission?.uploadKey(browserAttachment.id, createUuid) ??
+                uploadAttempts.current.get(browserAttachment.id) ??
+                createUuid();
+              if (!submission) uploadAttempts.current.set(browserAttachment.id, idempotencyKey);
+              const response = await client.uploadAttachment(
                 projectId,
                 {
                   content: browserAttachment.file,
@@ -250,21 +245,12 @@ export function createComposerSubmission({
                   name: browserAttachment.name,
                 },
                 { idempotencyKey },
-              )
-              .then((response) => {
-                if (isCurrentScope(requestScope)) {
-                  uploadedAttachments.current.set(browserAttachment.id, response.attachment);
-                }
-                return response.attachment;
-              });
-            attachmentUploadPromises.current.set(browserAttachment.id, uploadPromise);
-            try {
-              return await uploadPromise;
-            } finally {
-              if (attachmentUploadPromises.current.get(browserAttachment.id) === uploadPromise) {
-                attachmentUploadPromises.current.delete(browserAttachment.id);
+              );
+              if (isCurrentScope(requestScope)) {
+                uploadedAttachments.current.set(browserAttachment.id, response.attachment);
               }
-            }
+              return response.attachment;
+            });
           }),
         ),
       );

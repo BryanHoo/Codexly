@@ -21,7 +21,6 @@ import {
   type TaskActivityMap,
 } from "./task-activity.js";
 import type { TaskStore } from "./task-store.js";
-
 import {
   MAX_PROJECT_EVENT_HISTORY_BYTES,
   MAX_PROJECT_EVENT_HISTORY_EVENTS,
@@ -30,12 +29,10 @@ import {
   createProjectTaskKey,
   createProjectTurnKey,
   type ActivityListener,
-  type ProjectRuntimeManagerOptions,
+  type ProjectRuntimeManagerOptions as ManagerOptions,
   type RecoverTaskSnapshot,
 } from "./project-runtime-history.js";
-
 import { ProjectEventRuntime } from "./project-runtime-events.js";
-
 import {
   isTerminalTaskActivityEvent,
   reconcileActivitySnapshots,
@@ -53,17 +50,13 @@ export class ProjectRuntimeManager {
   readonly #idleTimeoutMs: number;
   readonly #maxEventHistoryBytes: number;
   readonly #maxEventHistoryEvents: number;
-  readonly #onProjectGitActivity: NonNullable<ProjectRuntimeManagerOptions["onProjectGitActivity"]>;
-  readonly #onProjectGitMetadataChanged: NonNullable<
-    ProjectRuntimeManagerOptions["onProjectGitMetadataChanged"]
-  >;
-  readonly #onQueueChanged: NonNullable<ProjectRuntimeManagerOptions["onQueueChanged"]>;
-  readonly #onSkillsChanged: NonNullable<ProjectRuntimeManagerOptions["onSkillsChanged"]>;
-  readonly #onTaskRemoved: NonNullable<ProjectRuntimeManagerOptions["onTaskRemoved"]>;
-  readonly #onTaskTitleChanged: NonNullable<ProjectRuntimeManagerOptions["onTaskTitleChanged"]>;
-  readonly #onTaskMetadataChanged: NonNullable<
-    ProjectRuntimeManagerOptions["onTaskMetadataChanged"]
-  >;
+  readonly #onProjectGitActivity: NonNullable<ManagerOptions["onProjectGitActivity"]>;
+  readonly #onProjectGitMetadataChanged: NonNullable<ManagerOptions["onProjectGitMetadataChanged"]>;
+  readonly #onQueueChanged: NonNullable<ManagerOptions["onQueueChanged"]>;
+  readonly #onSkillsChanged: NonNullable<ManagerOptions["onSkillsChanged"]>;
+  readonly #onTaskRemoved: NonNullable<ManagerOptions["onTaskRemoved"]>;
+  readonly #onTaskTitleChanged: NonNullable<ManagerOptions["onTaskTitleChanged"]>;
+  readonly #onTaskMetadataChanged: NonNullable<ManagerOptions["onTaskMetadataChanged"]>;
   readonly #projects = new Map<string, ProjectEventRuntime>();
   readonly #taskNotifier: TaskNotifier;
   readonly #ownsTaskNotifier: boolean;
@@ -77,7 +70,7 @@ export class ProjectRuntimeManager {
 
   public readonly client: CodexlyRuntimeClient;
 
-  public constructor(client: CodexlyRuntimeClient, options: ProjectRuntimeManagerOptions = {}) {
+  public constructor(client: CodexlyRuntimeClient, options: ManagerOptions = {}) {
     this.client = client;
     this.#idleTimeoutMs = options.idleTimeoutMs ?? PROJECT_RUNTIME_IDLE_TIMEOUT_MS;
     this.#maxEventHistoryBytes = options.maxEventHistoryBytes ?? MAX_PROJECT_EVENT_HISTORY_BYTES;
@@ -346,6 +339,12 @@ export class ProjectRuntimeManager {
             this.forgetTask(eventProjectId, event.taskId);
           } else if (event.type === "turn.started") {
             this.#onProjectGitActivity(eventProjectId, event.taskId, "turn_started");
+            this.#onTaskMetadataChanged(
+              eventProjectId,
+              event.taskId,
+              "turn_started",
+              event.timestamp,
+            );
           } else if (
             event.type === "item.completed" &&
             event.payload.item.type === "file_change" &&
@@ -492,7 +491,7 @@ export class ProjectRuntimeManager {
 
 export function createProjectRuntimeManager(
   client: CodexlyRuntimeClient,
-  options: ProjectRuntimeManagerOptions = {},
+  options: ManagerOptions = {},
 ): ProjectRuntimeManager {
   return new ProjectRuntimeManager(client, options);
 }

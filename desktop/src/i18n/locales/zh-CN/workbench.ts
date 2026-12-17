@@ -65,8 +65,6 @@ export const workbench = {
     attachmentReadFailed: "附件读取失败",
     submissionOutcomeUnknown: "上一条消息可能已送达。再次发送会提交一条新消息。",
     attachmentUploadFailed: "附件上传失败",
-    modelAudioInputUnsupported: "所选模型不支持音频输入",
-    modelImageInputUnsupported: "所选模型不支持图片输入",
     baseBranchReview: "基于基础分支进行审查",
     buildPlanPrompt: "请开始按照上述计划进行开发。",
     cancelGoalMode: "取消目标模式",
@@ -117,9 +115,6 @@ export const workbench = {
       usage_limited: "目标用量受限",
     },
     goalStatusLabel: "{{status}}：{{objective}}",
-    goalObjectiveRequired: "目标模式需要输入目标文本",
-    goalObjectiveTooLong: "目标文本不能超过 4,000 个字符",
-    goalStructuredInputUnsupported: "目标模式暂不支持附件或 Skill，请改用文本和 @文件路径",
     initializingAgentsPrompt:
       "请检查当前项目，并在项目根目录创建或完善 AGENTS.md，写入供智能体使用的项目说明、常用命令和验证要求。",
     landmark: "消息编辑器",

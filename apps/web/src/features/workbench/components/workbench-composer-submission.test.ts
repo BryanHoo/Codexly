@@ -85,6 +85,7 @@ function createHarness(overrides: Partial<ComposerSubmissionOptions> = {}) {
     startTurnAttempt: { current: undefined },
     steerTurnAttempt: { current: undefined },
     uploadAttempts: { current: new Map() },
+    attachmentUploadPromises: { current: new Map() },
     uploadedAttachments: { current: new Map() },
   };
   const onTaskCreated = vi.fn();
@@ -141,12 +142,49 @@ function createHarness(overrides: Partial<ComposerSubmissionOptions> = {}) {
 }
 
 describe("createComposerSubmission", () => {
+  it("上传前拒绝模型不支持的图片，同一附件并发解析只上传一次", async () => {
+    const file = new File(["image"], "image.png", { type: "image/png" });
+    const image = {
+      file,
+      id: "img",
+      kind: "image",
+      mediaType: file.type,
+      name: file.name,
+      previewUrl: "blob:test",
+      size: file.size,
+      source: "browser",
+    } as const;
+    const blocked = createHarness({
+      selectedModel: {
+        ...model,
+        supportedReasoningEfforts: [...model.supportedReasoningEfforts],
+        inputModalities: ["text"],
+      },
+    });
+    expect(await blocked.submit({ files: [image], text: "检查" })).toBe(false);
+    expect(blocked.uploadAttachment).not.toHaveBeenCalled();
+    const allowed = createHarness();
+    await allowed.submit({ files: [image, image], text: "检查" });
+    expect(allowed.uploadAttachment).toHaveBeenCalledOnce();
+  });
+
+  it("非 ACP 设置未就绪时保留草稿且不创建提交占位", async () => {
+    const onDirectSubmission = vi.fn();
+    const h = createHarness({ activeSettings: undefined, onDirectSubmission });
+    expect(await h.submit({ files: [], text: "提交内容" })).toBe(false);
+    expect(h.clearComposerInput).not.toHaveBeenCalled();
+    expect(onDirectSubmission).not.toHaveBeenCalled();
+    expect(h.controller.setIsSubmitting).not.toHaveBeenCalled();
+    expect(h.submitTask).not.toHaveBeenCalled();
+  });
+
   it("ACP 使用当前会话发送，不依赖旧模型和思考档位", async () => {
     const send = vi.fn(() => Promise.resolve({ taskId: "task-1", turn, checkpoint }));
     const h = createHarness({
       taskId: "task-1",
       activeTaskId: "task-1",
       promptContent: createPromptSkillContent("继续"),
+      activeSettings: undefined,
       selectedModel: undefined,
       selectedReasoningEffort: undefined,
       acp: { controls: null, isBusy: false, submit: send },

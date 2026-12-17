@@ -1,3 +1,4 @@
+import { hasSubmittedPrompt } from "@codexly/frontend-core/message-identity";
 import type { AgentEvent, AgentItem, AgentTurn } from "@codexly/protocol";
 import { TurnOutputRates } from "@codexly/frontend-core/turn-output-rate";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -67,8 +68,38 @@ describe("回合近期输出速率", () => {
       });
     };
     const reading = () => rates.read(turnId);
-    return { rate: () => reading()?.value ?? null, reading, reply, send, state, tick, usage };
+    return {
+      store,
+      rate: () => reading()?.value ?? null,
+      reading,
+      reply,
+      send,
+      state,
+      tick,
+      usage,
+    };
   }
+
+  it("补齐本地提交保留首轮速率，后续检查不读取正文", () => {
+    const { store, rate, reply, tick } = setup();
+    tick(3000);
+    reply(3000, "x".repeat(400));
+    tick(4000);
+    const state = store.getState();
+    const snapshot = state.reconstructSnapshot();
+    if (!snapshot || !state.checkpoint) throw new Error("缺少任务快照");
+    const turn = snapshot.turns.find((item) => item.id === "turn-running");
+    if (!turn) throw new Error("缺少运行中回合");
+    expect(hasSubmittedPrompt(state, turn.id, false)).toBe(false);
+    turn.items.unshift({ id: "submitted", role: "user", type: "message", text: "继续" });
+    state.applySubmittedSnapshot({ checkpoint: state.checkpoint, snapshot });
+    expect(rate()).toBe(100);
+    const current = store.getState();
+    const reads = Array.from(current.itemStoresByKey.values(), (item) => vi.spyOn(item, "read"));
+    expect(hasSubmittedPrompt(current, turn.id, false)).toBe(true);
+    expect(hasSubmittedPrompt(current, turn.id, true)).toBe(false);
+    for (const read of reads) expect(read).not.toHaveBeenCalled();
+  });
 
   it("从首包开始计入所有前台输出，满一秒后即使没有新事件也会刷新", () => {
     const { rate, reply, send, state, tick } = setup();

@@ -256,6 +256,7 @@ export class ProjectEventRuntime {
     this.#eventHistory.reset(checkpoint.sequence);
 
     // 连接只在 Project Runtime 创建一次，Sidebar 与所有 Task Store 消费同一事件源。
+    const subscription = { invalidated: false };
     const cleanup = this.#client.subscribeEvents({
       afterSequence: checkpoint.sequence,
       onConnectionState: (state) => {
@@ -303,6 +304,7 @@ export class ProjectEventRuntime {
         this.#reevaluateIdleRelease();
       },
       onResyncRequired: () => {
+        subscription.invalidated = true;
         this.#snapshotRecoveryRequired = true;
         this.#stopConnection();
         this.#connectionState = "reconnecting";
@@ -314,7 +316,9 @@ export class ProjectEventRuntime {
       projectId: this.#projectId,
       sessionId: checkpoint.sessionId,
     });
-    this.#connectionCleanup = cleanup;
+    // 回放可能在订阅返回前同步报告缺口，旧清理函数不能覆盖恢复后建立的新连接。
+    if (subscription.invalidated) cleanup();
+    else this.#connectionCleanup = cleanup;
   }
 
   #hasTaskConsumers(taskId: string): boolean {

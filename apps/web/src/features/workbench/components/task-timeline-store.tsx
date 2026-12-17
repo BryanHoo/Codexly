@@ -7,7 +7,10 @@ import { StorePendingRequestList } from "./task-timeline-pending-requests.js";
 export { StorePendingRequestList } from "./task-timeline-pending-requests.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
-import { hasPromptTurnFinished } from "@codexly/frontend-core/prompt-delivery";
+import {
+  groupVisibleTimelineItems,
+  submissionPlacement,
+} from "@codexly/frontend-core/timeline-items";
 import type { PendingRequest } from "@codexly/protocol";
 import { memo, useCallback, useMemo, useState } from "react";
 import { useStore } from "zustand";
@@ -38,7 +41,7 @@ import { TaskTimelineSearchNavigation } from "./task-timeline-search-navigation.
 import { acpNoticeDismissals, StoreTaskNoticeList } from "./task-timeline-notices.js";
 import { RunningReplyStatus } from "./task-timeline-running.js";
 import { PendingPromptDisplay, type PendingPrompt } from "./pending-prompt.js";
-import { StoredUserMessage, groupStoredTurnTimelineItems } from "./task-timeline-store-items.js";
+import { StoredUserMessage } from "./task-timeline-store-items.js";
 import { TimelineState, TurnProcessingTime } from "./task-timeline-status.js";
 
 // 分组成员引用稳定后，父时间线的结构更新不会再触发未变化历史的正文与文件变更聚合。
@@ -55,6 +58,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   turnIndex,
   groupedTurnIds,
   suppressEmptyRunningStatus,
+  localStartedAt,
   pendingPrompt,
   hasNextSubmission = false,
 }: Readonly<{
@@ -70,6 +74,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   turnIndex: number;
   groupedTurnIds?: readonly string[] | undefined;
   suppressEmptyRunningStatus: boolean;
+  localStartedAt?: string | undefined;
   pendingPrompt?: PendingPrompt;
   hasNextSubmission?: boolean;
 }>) {
@@ -127,7 +132,11 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
       if (source.processCursor !== undefined) paginatedProcessItemKeys.add(key);
     }
   });
-  const timelineGroups = groupStoredTurnTimelineItems(itemKeys, itemStoresByKey);
+  const timelineGroups = groupVisibleTimelineItems(
+    itemKeys,
+    itemStoresByKey,
+    turn.status === "completed" && !processExpanded ? processItemKeys : undefined,
+  );
   const processToggleAvailable = processItemKeys.size > 0 || processTurns.length > 0;
   const firstAssistantGroupIndex = timelineGroups.findIndex((group) => group.type === "assistant");
   const hasAssistantItems = firstAssistantGroupIndex >= 0;
@@ -147,7 +156,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
         group.type === "user" ? (
           <StoredUserMessage
             itemKey={group.itemKey}
-            key={group.itemKey}
+            key={groupIndex === 0 ? turnId : group.itemKey}
             onOpenFileDiff={onOpenFileDiff}
             onOpenSourceFile={onOpenSourceFile}
             projectId={projectId}
@@ -194,7 +203,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
             <TurnProcessingTime
               status={turn.status}
               completedAt={turn.completedAt}
-              startedAt={turn.startedAt}
+              startedAt={localStartedAt ?? turn.startedAt}
             />
           ) : null}
           <div className="agent-timeline">
@@ -316,37 +325,21 @@ export function TaskStoreTimeline({
     void turnIds;
     return getTaskTimelineNavigationItems(store.getState());
   }, [itemStructureRevision, store, turnIds]);
-  const submissionHandoffState = useStore(store, (state) => {
-    if (submissionTurnId === undefined) {
-      return "awaiting-turn";
-    }
-    const turn = state.turnsById[submissionTurnId];
-    if (turn === undefined) {
-      return "awaiting-turn";
-    }
-    // 完成、失败或中断都结束本地运行占位，不能以助手 Item 尚未到达为由继续计时。
-    if (hasPromptTurnFinished(turn.status)) return "finished";
-    const groups = groupStoredTurnTimelineItems(
-      state.itemKeysByTurnId[submissionTurnId] ?? [],
-      state.itemStoresByKey,
-    );
-    if (groups.some((group) => group.type === "assistant")) {
-      return "assistant-started";
-    }
-    return "awaiting-assistant";
-  });
-  const hasSubmittedUser = useStore(store, (state) =>
-    submissionTurnId === undefined
-      ? false
-      : (state.itemKeysByTurnId[submissionTurnId] ?? []).some((key) => {
-          const item = state.itemStoresByKey.get(key)?.peek();
-          return item?.type === "message" && item.role === "user";
-        }),
+  const submissionHandoffState = useStore(store, (state) =>
+    submissionStartedAt === undefined
+      ? undefined
+      : submissionTurnId === undefined
+        ? "footer"
+        : submissionPlacement(
+            state.turnsById[submissionTurnId]?.status,
+            state.itemKeysByTurnId[submissionTurnId],
+            state.itemStoresByKey,
+            pendingPrompt !== undefined,
+          ),
   );
-  // HTTP 返回不代表回复已经可见；首个 Assistant Item 到达前由稳定尾部持续承载运行态。
-  const showPendingSubmission =
-    submissionStartedAt !== undefined &&
-    (submissionHandoffState === "awaiting-turn" || submissionHandoffState === "awaiting-assistant");
+  const showPendingSubmission = submissionHandoffState !== undefined;
+  const showPendingFooter =
+    submissionStartedAt !== undefined && submissionHandoffState === "footer";
   const visibleNotices = acpNoticeDismissals.useVisibleNotices(projectId, notices);
   const timelineNotices = useMemo(
     () => visibleNotices.filter((notice) => notice.payload.code !== "runtime_warning"),
@@ -359,10 +352,18 @@ export function TaskStoreTimeline({
         turnGroups,
         submissionTurnId,
         showPendingSubmission,
-        showPendingSubmission,
-        submissionHandoffState === "assistant-started" ? pendingPrompt : undefined,
+        showPendingFooter,
+        showPendingSubmission ? pendingPrompt : undefined,
+        submissionStartedAt,
       ),
-    [turnGroups, submissionTurnId, showPendingSubmission, submissionHandoffState, pendingPrompt],
+    [
+      turnGroups,
+      submissionTurnId,
+      showPendingSubmission,
+      showPendingFooter,
+      pendingPrompt,
+      submissionStartedAt,
+    ],
   );
   // 搜索定位使用只读历史快照，但分支仍可通过独立的任务请求创建。
   const canFork = connected || searchTarget !== undefined;
@@ -382,6 +383,7 @@ export function TaskStoreTimeline({
         groupedTurnIds={row.turnIds}
         hasNextSubmission={row.hasNextSubmission}
         suppressEmptyRunningStatus={row.pending}
+        localStartedAt={row.submissionStartedAt}
         {...(row.prompt === undefined ? {} : { pendingPrompt: row.prompt })}
       />
     ),
@@ -427,7 +429,7 @@ export function TaskStoreTimeline({
               ),
             }
           : {})}
-        {...(hasVisiblePendingRequest || showPendingSubmission || hasNotices
+        {...(hasVisiblePendingRequest || showPendingFooter || hasNotices
           ? {
               footer: (
                 <>
@@ -441,8 +443,8 @@ export function TaskStoreTimeline({
                       store={store}
                     />
                   ) : null}
-                  {showPendingSubmission ? (
-                    pendingPrompt !== undefined && !hasSubmittedUser ? (
+                  {showPendingFooter ? (
+                    pendingPrompt !== undefined ? (
                       <PendingPromptDisplay
                         prompt={pendingPrompt}
                         startedAt={submissionStartedAt}

@@ -13,6 +13,7 @@ export type TimelineTurnRow<Prompt> = Readonly<{
   isLast: boolean;
   hasNextSubmission: boolean;
   pending: boolean;
+  submissionStartedAt?: string | undefined;
   prompt: Prompt | undefined;
 }>;
 
@@ -29,6 +30,7 @@ export function areTimelineTurnRowsEqual(
     previous.isLast === next.isLast &&
     previous.hasNextSubmission === next.hasNextSubmission &&
     previous.pending === next.pending &&
+    previous.submissionStartedAt === next.submissionStartedAt &&
     previous.prompt === next.prompt
   );
 }
@@ -40,6 +42,7 @@ export function describeTimelineTurnRows<Prompt>(
   showPendingSubmission: boolean,
   showPendingInRow: boolean,
   prompt: Prompt | undefined,
+  submissionStartedAt?: string,
 ): TimelineTurnRow<Prompt>[] {
   return groups.map((group, index) => {
     const isLast = index === groups.length - 1;
@@ -50,6 +53,7 @@ export function describeTimelineTurnRows<Prompt>(
       isLast,
       hasNextSubmission: !isLast || (showPendingSubmission && !isSubmission),
       pending: showPendingInRow && isSubmission,
+      submissionStartedAt: isSubmission && showPendingSubmission ? submissionStartedAt : undefined,
       prompt: isSubmission ? prompt : undefined,
     };
   });

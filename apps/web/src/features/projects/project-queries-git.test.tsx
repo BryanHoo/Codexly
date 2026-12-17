@@ -35,7 +35,7 @@ describe("project Git queries", () => {
       data: [worktreeProject],
       nextCursor: null,
     });
-    expect(upsertProjectInPage(page, worktreeProject).data).toEqual([project, worktreeProject]);
+    expect(upsertProjectInPage(page, worktreeProject).data).toEqual([worktreeProject, project]);
     expect(
       upsertProjectInPage(
         { data: [project, worktreeProject], nextCursor: null },

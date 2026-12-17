@@ -156,7 +156,7 @@ describe("createComposerSubmission", () => {
     const onDirectSubmission = vi.fn();
     const onSubmissionFailed = vi.fn();
     const content = [{ text: "提交内容", type: "text" as const }];
-    const submit = createComposerSubmission({
+    const options: Parameters<typeof createComposerSubmission>[0] = {
       activeSettings,
       activeTaskId: "task-a",
       activeTurnId: undefined,
@@ -204,8 +204,23 @@ describe("createComposerSubmission", () => {
       taskId: "task-a",
       t: (key) => key,
       turnControlsDisabled: false,
-    });
+    };
 
+    const waiting = createComposerSubmission({ ...options, activeSettings: undefined });
+    expect(await waiting({ files: [], text: "提交内容" })).toBe(false);
+    expect(clearComposerInput).not.toHaveBeenCalled();
+    expect(onDirectSubmission).not.toHaveBeenCalled();
+    expect(submitPrompt).not.toHaveBeenCalled();
+
+    const saveQueuedSubmission = vi.fn(async () => true);
+    const edit = createComposerSubmission({ ...options, editingQueuedSubmission: true, saveQueuedSubmission });
+    expect(await edit({ files: [], text: "提交内容" })).toBe(true);
+    expect(saveQueuedSubmission).toHaveBeenCalledOnce();
+    expect(onDirectSubmission).not.toHaveBeenCalled();
+    expect(submitPrompt).not.toHaveBeenCalled();
+    clearComposerInput.mockClear();
+
+    const submit = createComposerSubmission(options);
     const result = submit({ files: [], text: "提交内容" });
     await vi.waitFor(() => expect(submitPrompt).toHaveBeenCalledOnce());
     expect(clearComposerInput).toHaveBeenCalledOnce();
@@ -225,6 +240,7 @@ describe("createComposerSubmission", () => {
       selectedModel,
       selectedReasoningEffort: "high",
       composerMode: "goal",
+      t: (key: string) => key,
       onCaptureSubmission: capture,
       turnControlsDisabled: false,
       fastMode: false,
@@ -235,6 +251,10 @@ describe("createComposerSubmission", () => {
         setMutationError,
       },
     } as unknown as Parameters<typeof createComposerSubmission>[0]);
+    await expect(submit({files: [], text: "🦀".repeat(4001)}, [], {forceAction:"start"})).resolves.toBe(false);
+    expect(capture).not.toHaveBeenCalled();
+    expect(setMutationError).toHaveBeenCalledWith(new Error("composer.goalObjectiveTooLong"));
+    setMutationError.mockClear();
     const text = "🦀".repeat(4000);
     await expect(submit({ files: [], text }, [], { forceAction: "start" })).resolves.toBe(true);
     expect(capture).toHaveBeenCalledWith(

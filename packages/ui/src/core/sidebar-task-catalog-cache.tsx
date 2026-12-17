@@ -1,3 +1,4 @@
+import { PROJECT_PINNED_TASKS_KEY } from "@codexly/frontend-core/task-queries";
 import type { AgentTask, AgentTaskPage } from "@codexly/protocol";
 import { sidebarFilteredTaskQueryKey } from "./sidebar-filtered-task-pages.js";
 
@@ -84,4 +85,113 @@ export function upsertSidebarTaskCatalog(client: CatalogCacheClient, task: Agent
     (tasks) => [task, ...tasks.filter((current) => current.id !== task.id)],
     task,
   );
+}
+
+interface ProjectTaskInfiniteData {
+  pages: AgentTaskPage[];
+  pageParams: (string | undefined)[];
+}
+
+export function flattenProjectTaskPages(
+  currentData: Pick<ProjectTaskInfiniteData, "pages"> | undefined,
+) {
+  const taskById = new Map<string, AgentTask>();
+
+  for (const page of currentData?.pages ?? []) {
+    for (const task of page.data) {
+      // 新页可能与旧页边界重叠，首个较新的 Task 版本优先。
+      if (!taskById.has(task.id)) {
+        taskById.set(task.id, task);
+      }
+    }
+  }
+
+  return [...taskById.values()];
+}
+
+export function upsertProjectTaskInInfiniteData(
+  currentData: ProjectTaskInfiniteData | undefined,
+  task: AgentTask,
+): ProjectTaskInfiniteData {
+  if (currentData === undefined || currentData.pages.length === 0) {
+    return {
+      pageParams: [undefined],
+      pages: [{ data: [task], nextCursor: null }],
+    };
+  }
+
+  // Mutation 结果先进入第一页，同时跨页去重并保留服务端 Cursor。
+  const pagesWithoutTask = currentData.pages.map((page) => ({
+    ...page,
+    data: page.data.filter((currentTask) => currentTask.id !== task.id),
+  }));
+  const firstPage = pagesWithoutTask[0];
+
+  return {
+    ...currentData,
+    pages: [
+      {
+        ...firstPage,
+        data: [task, ...(firstPage?.data ?? [])],
+        nextCursor: firstPage?.nextCursor ?? null,
+      },
+      ...pagesWithoutTask.slice(1),
+    ],
+  };
+}
+
+function promoteStartedTaskInTasks(
+  currentTasks: readonly AgentTask[] | undefined,
+  taskId: string,
+  updatedAt: string,
+): readonly AgentTask[] | undefined {
+  if (currentTasks === undefined) {
+    return undefined;
+  }
+  const task = currentTasks.find((currentTask) => currentTask.id === taskId);
+  return task === undefined
+    ? currentTasks
+    : [{ ...task, updatedAt }, ...currentTasks.filter((currentTask) => currentTask.id !== taskId)];
+}
+
+export async function refreshStartedProjectTask(
+  queryClient: CatalogCacheClient,
+  projectId: string,
+  taskId: string,
+  updatedAt: string,
+): Promise<void> {
+  patchSidebarTaskCatalog(
+    queryClient,
+    projectId,
+    (tasks) => promoteStartedTaskInTasks(tasks, taskId, updatedAt) ?? tasks,
+  );
+  const projectTasksQueryKey = ["projects", projectId, "tasks"] as const;
+  await queryClient.cancelQueries({ exact: true, queryKey: projectTasksQueryKey });
+  const startedTask = flattenProjectTaskPages(
+    queryClient.getQueryData(projectTasksQueryKey) as ProjectTaskInfiniteData | undefined,
+  ).find((currentTask) => currentTask.id === taskId);
+
+  // 先跨页置顶，避免等待 thread/list 往返；随后由权威首屏顺序校准分页 Cursor。
+  queryClient.setQueryData<ProjectTaskInfiniteData>(projectTasksQueryKey, (currentData) => {
+    return startedTask === undefined
+      ? currentData
+      : upsertProjectTaskInInfiniteData(currentData, { ...startedTask, updatedAt });
+  });
+  queryClient.setQueryData<readonly AgentTask[]>(
+    [...projectTasksQueryKey, PROJECT_PINNED_TASKS_KEY],
+    (currentTasks) => promoteStartedTaskInTasks(currentTasks, taskId, updatedAt),
+  );
+  await queryClient.invalidateQueries({ exact: true, queryKey: projectTasksQueryKey });
+  if (startedTask === undefined) {
+    return;
+  }
+  queryClient.setQueryData<ProjectTaskInfiniteData>(projectTasksQueryKey, (currentData) => {
+    const refreshedTaskExists = flattenProjectTaskPages(currentData).some(
+      (currentTask) => currentTask.id === taskId,
+    );
+    // thread/list 可能短暂落后于 thread/start，不能让旧页移除已确认运行的 Task。
+    return refreshedTaskExists
+      ? currentData
+      : upsertProjectTaskInInfiniteData(currentData, { ...startedTask, updatedAt });
+  });
 }

@@ -258,6 +258,7 @@ export function WorkbenchComposerBase({
     routeScope,
     selectedModel,
     selectedReasoningEffort,
+    editingQueuedSubmission: composerQueue.editingQueuedSubmission,
     saveQueuedSubmission: composerQueue.saveQueuedSubmission,
     skillEditorRef,
     state,
@@ -361,7 +362,7 @@ export function WorkbenchComposerBase({
       }
     });
   };
-  const submitAction = promptStop.pending ? "interrupt" : resolveComposerSubmitAction(state, hasComposerInput, followUpBehavior, canSteer);
+  const submitAction = promptStop.pending ? "interrupt" : composerQueue.editingQueuedSubmission && hasComposerInput ? "queue" : resolveComposerSubmitAction(state, hasComposerInput, followUpBehavior, canSteer);
   const nativeDrop = useMemo(() => createNativeAttachmentDrop(client, projectId), [client, projectId]);
   const composerView = (
     <WorkbenchComposerView

@@ -22,6 +22,7 @@ import { createProjectGitRuntimeHandlers } from "./project-git-runtime-handlers.
 import {
   capabilitiesQueryOptions,
   cacheCompletedProjectTask,
+  refreshStartedProjectTask,
   codexlyClient,
   invalidateTaskQueue,
   PROJECT_PINNED_TASKS_KEY,
@@ -106,18 +107,18 @@ export function ProjectProvider({
         patchTaskTitleCaches(queryClient, projectId, taskId, title);
         invalidateSidebarTimelineRecent(queryClient, projectId);
       },
-      onTaskMetadataChanged(projectId, taskId, reason) {
+      onTaskMetadataChanged(projectId, taskId, reason, updatedAt) {
         const syncTaskMetadata = async () => {
+          if (reason === "turn_started") {
+            const time = updatedAt ?? new Date().toISOString();
+            return refreshStartedProjectTask(queryClient, projectId, taskId, time);
+          }
           if (reason === "turn_completed" || reason === "native_notification") {
             // 终态先校准服务端列表顺序，再用 Task Snapshot 保证标题不会被旧列表覆盖。
+            const tasks = ["projects", projectId, "tasks"];
             await Promise.all([
-              queryClient.invalidateQueries({
-                exact: true,
-                queryKey: ["projects", projectId, "tasks"],
-              }),
-              queryClient.invalidateQueries({
-                queryKey: ["projects", projectId, "tasks", "sidebar-filtered"],
-              }),
+              queryClient.invalidateQueries({ exact: true, queryKey: tasks }),
+              queryClient.invalidateQueries({ queryKey: [...tasks, "sidebar-filtered"] }),
               queryClient.invalidateQueries({
                 exact: true,
                 queryKey: ["projects", projectId, "tasks", PROJECT_TASK_SEARCH_SOURCE_KEY],

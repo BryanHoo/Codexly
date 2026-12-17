@@ -138,6 +138,9 @@ export function extractVersionReleaseNotes(changelog: string, version: string): 
   return releaseNotes === "" ? undefined : truncateUtf8(releaseNotes, MAX_RELEASE_NOTES_BYTES);
 }
 
+// 安装和回滚都需要平台 ACP 宿主，显式覆盖用户的 omit=optional。
+const GLOBAL_INSTALL = ["install", "--global", "--include=optional"] as const;
+
 export function resolveNpmInstallInvocation(
   version: string,
   platform: NodeJS.Platform = process.platform,
@@ -146,7 +149,7 @@ export function resolveNpmInstallInvocation(
 ): NpmCommandInvocation {
   const packageSpec = `${PACKAGE_NAME}@${version}`;
   return resolveNpmCommandInvocation(
-    ["install", "--global", packageSpec],
+    [...GLOBAL_INSTALL, packageSpec],
     platform,
     execPath,
     elevated,
@@ -314,7 +317,7 @@ export async function installGlobalPackageSafely(
     if (controller.signal.aborted) throw controller.signal.reason;
     options.onProgress?.({ percent: 80, phase: "installing" });
     replacementStarted = true;
-    await runRemoteNpm(["install", "--global", installPrefix, updateArchive], {
+    await runRemoteNpm([...GLOBAL_INSTALL, installPrefix, updateArchive], {
       elevated,
       signal: controller.signal,
     });
@@ -323,7 +326,7 @@ export async function installGlobalPackageSafely(
       try {
         // 回滚使用本地旧包并优先复用缓存；缺失的依赖仍需从可用源补齐。
         options.onProgress?.({ percent: 90, phase: "rolling-back" });
-        await runRemoteNpm(["install", "--global", installPrefix, backupArchive], { elevated });
+        await runRemoteNpm([...GLOBAL_INSTALL, installPrefix, backupArchive], { elevated });
       } catch (rollbackError) {
         const updateMessage = error instanceof Error ? error.message : String(error);
         const rollbackMessage =

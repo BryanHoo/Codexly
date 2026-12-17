@@ -139,14 +139,11 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
     viewport.addEventListener("pointerdown", onPointerDown);
     // 输入框收起/展开或软键盘改变视口时也同步锚点，避免只等正文尺寸回调留下旧阅读位置。
     const stopObserving = observeResize([content, viewport], syncLayout);
-    const mutations = new MutationObserver((records) => {
-      // 流式正文会修改回合内部，只有容器直接增删子节点才使回合索引失效。
-      if (turnRows !== undefined && records.some((record) => record.target === content)) {
-        turnRows = undefined;
-      }
-      syncLayout();
+    // 只观察回合行增删。流式 Markdown 内部的 DOM 变化无需测量，尺寸变化由上方统一校准。
+    const mutations = new MutationObserver(() => {
+      turnRows = undefined;
     });
-    mutations.observe(content, { childList: true, subtree: true });
+    mutations.observe(content, { childList: true });
     restoreAction.current = () => {
       if (following) return;
       // 官方 Provider 的布局 effect 也会恢复状态，需在它完成后再同步阅读锚点。

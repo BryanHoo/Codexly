@@ -189,11 +189,24 @@ describe("app update registry selection", () => {
     expect(runNpm.mock.calls.some(([args]) => args[0] === "install")).toBe(false);
   });
 
-  it("runs npm through sudo for an elevated Linux installation", () => {
-    expect(resolveNpmInstallInvocation("1.4.0", "linux", "/usr/bin/node", true)).toEqual({
-      args: ["--", "npm", "install", "--global", "@bryanhu/codexly@1.4.0"],
-      command: "sudo",
-    });
+  it.each([false, true])("Linux 更新仅在 stdin 为终端时允许 sudo 提示密码 (TTY=%s)", (isTTY) => {
+    vi.stubGlobal("process", Object.create(process, { stdin: { value: { isTTY } } }));
+    try {
+      expect(resolveNpmInstallInvocation("1.4.0", "linux", "/nonexistent/bin/node", true)).toEqual({
+        args: [
+          ...(isTTY ? [] : ["-n"]),
+          "--",
+          "npm",
+          "install",
+          "--global",
+          "--include=optional",
+          "@bryanhu/codexly@1.4.0",
+        ],
+        command: "sudo",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("elevates replacement and rollback when the global package directory is not writable", async () => {

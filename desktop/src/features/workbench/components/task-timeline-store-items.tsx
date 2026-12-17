@@ -1,4 +1,4 @@
-import { isHiddenFromRootTimeline } from "@codexly/frontend-core/acp-subagent-presentation";
+export { groupStoredTurnTimelineItems, type StoredTurnTimelineGroup } from "@codexly/frontend-core/timeline-items";
 import { encodeMessageClipboard } from "@codexly/frontend-core/message-clipboard";
 import { MessageEditAction } from "@codexly/ui/core/message-edit";
 import type { AgentItem, AgentTurn } from "@/protocol/index.js";
@@ -18,44 +18,6 @@ import { TimelineItemContent } from "./task-timeline-items.js";
 import type { BuildPlanAction } from "./task-timeline-contracts.js";
 import { RunningReplyStatus, getReviewMessageText } from "./task-timeline-running.js";
 import { MessageMetadata } from "./task-timeline-status.js";
-
-export type StoredTurnTimelineGroup =
-  | Readonly<{ itemKey: string; type: "user" }>
-  | Readonly<{ itemKeys: readonly string[]; key: string; type: "assistant" }>;
-
-export function groupStoredTurnTimelineItems(
-  itemKeys: readonly string[],
-  itemStoresByKey: ReadonlyMap<string, TaskItemStore>,
-  hiddenItemKeys?: ReadonlySet<string>,
-): StoredTurnTimelineGroup[] {
-  const groups: StoredTurnTimelineGroup[] = [];
-  let assistantItemKeys: string[] = [];
-
-  const flushAssistantItems = () => {
-    const firstAssistantItemKey = assistantItemKeys[0];
-    if (firstAssistantItemKey === undefined) {
-      return;
-    }
-    groups.push({ itemKeys: assistantItemKeys, key: firstAssistantItemKey, type: "assistant" });
-    assistantItemKeys = [];
-  };
-
-  for (const itemKey of itemKeys) {
-    if (hiddenItemKeys?.has(itemKey) === true) {
-      continue;
-    }
-    const item = itemStoresByKey.get(itemKey)?.peek();
-    if (item && isHiddenFromRootTimeline(item)) continue;
-    if (item?.type === "review" || (item?.type === "message" && item.role === "user")) {
-      flushAssistantItems();
-      groups.push({ itemKey, type: "user" });
-      continue;
-    }
-    assistantItemKeys.push(itemKey);
-  }
-  flushAssistantItems();
-  return groups;
-}
 
 export function useTaskItem(itemStore: TaskItemStore): AgentItem {
   useStore(itemStore, (state) => state.revision);

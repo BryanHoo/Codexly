@@ -219,7 +219,7 @@ test.each([false, true])("withdraws the queued message for editing (ACP: %s)", a
       skills: [],
       taskId: "task-a",
     });
-    return <><textarea ref={editorRef} />{queue.queuedPrompts.map((prompt) => (
+    return <><textarea ref={editorRef} data-editing={queue.editingQueuedSubmission} />{queue.queuedPrompts.map((prompt) => (
       <button key={prompt.id} onClick={() => void queue.editQueuedPrompt(prompt).then(() => {
         const input = editorRef.current!;
         input.setSelectionRange(0, input.value.length);
@@ -237,6 +237,7 @@ test.each([false, true])("withdraws the queued message for editing (ACP: %s)", a
   await screen.getByRole("button", { name: "编辑排队消息" }).click();
 
   await vi.waitFor(() => {
+    expect(editorRef.current?.dataset["editing"]).toBe("true");
     expect(deleteQueuedSubmission).toHaveBeenCalledWith(
       "project-a",
       "task-a",

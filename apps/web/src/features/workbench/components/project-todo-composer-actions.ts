@@ -1,3 +1,4 @@
+import { uploadOnce } from "@codexly/frontend-core/composer-submission";
 import type { AgentAttachment } from "@codexly/protocol";
 import { v4 as createUuid } from "uuid";
 
@@ -30,6 +31,7 @@ type ProjectTodoComposerActionsOptions = Readonly<{
   setMutationError: (error: Error | null) => void;
   skillEditorRef: Readonly<{ current: PromptSkillEditorHandle | null }>;
   submitPrompt: (message: PromptInputMessage) => Promise<boolean>;
+  attachmentUploadPromises?: Readonly<{ current: Map<string, Promise<AgentAttachment>> }>;
   uploadAttempts?: Readonly<{ current: Map<string, string> }>;
   uploadedAttachments?: Readonly<{ current: Map<string, AgentAttachment> }>;
 }>;
@@ -53,6 +55,7 @@ export function createProjectTodoComposerActions({
   setMutationError,
   skillEditorRef,
   submitPrompt,
+  attachmentUploadPromises = { current: new Map() },
   uploadAttempts = { current: new Map() },
   uploadedAttachments = { current: new Map() },
 }: ProjectTodoComposerActionsOptions) {
@@ -61,15 +64,17 @@ export function createProjectTodoComposerActions({
   ) => {
     const cached = uploadedAttachments.current.get(attachment.id);
     if (cached !== undefined) return cached;
-    const idempotencyKey = uploadAttempts.current.get(attachment.id) ?? createUuid();
-    uploadAttempts.current.set(attachment.id, idempotencyKey);
-    const response = await client.uploadAttachment(
-      projectId,
-      { content: attachment.file, kind: attachment.kind, name: attachment.name },
-      { idempotencyKey },
-    );
-    uploadedAttachments.current.set(attachment.id, response.attachment);
-    return response.attachment;
+    return uploadOnce(attachmentUploadPromises.current, attachment.id, async () => {
+      const idempotencyKey = uploadAttempts.current.get(attachment.id) ?? createUuid();
+      uploadAttempts.current.set(attachment.id, idempotencyKey);
+      const response = await client.uploadAttachment(
+        projectId,
+        { content: attachment.file, kind: attachment.kind, name: attachment.name },
+        { idempotencyKey },
+      );
+      uploadedAttachments.current.set(attachment.id, response.attachment);
+      return response.attachment;
+    });
   };
 
   const save = async () => {

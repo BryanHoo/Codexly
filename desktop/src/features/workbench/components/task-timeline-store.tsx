@@ -6,7 +6,7 @@ import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
-import { hasPromptTurnFinished } from "@codexly/frontend-core/prompt-delivery";
+import { groupVisibleTimelineItems, submissionPlacement } from "@codexly/frontend-core/timeline-items";
 import { HistoryNavigation, type HistoryAnchor } from "../../search/history-navigation.js";
 import type { PendingRequest } from "@/protocol/index.js";
 import { memo, useCallback, useMemo, useState } from "react";
@@ -41,7 +41,6 @@ import { acpNoticeDismissals, getTimelineNotices, StoreTaskInfoNotices } from ".
 export { getTimelineNotices } from "./task-timeline-notices.js";
 import {
   StoredUserMessage,
-  groupStoredTurnTimelineItems,
 } from "./task-timeline-store-items.js";
 import { TimelineState, TurnProcessingTime } from "./task-timeline-status.js";
 export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
@@ -57,6 +56,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   turnIndex,
   groupedTurnIds,
   suppressEmptyRunningStatus,
+  localStartedAt,
   pendingPrompt,
   hasNextSubmission = false,
 }: Readonly<{
@@ -72,6 +72,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   turnIndex: number;
   groupedTurnIds?: readonly string[] | undefined;
   suppressEmptyRunningStatus: boolean;
+  localStartedAt?: string | undefined;
   pendingPrompt?: PendingPrompt;
   hasNextSubmission?: boolean;
 }>) {
@@ -115,19 +116,8 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
       if (source.processCursor !== undefined) paginatedProcessItemKeys.add(key);
     }
   });
-  // 仅提前移除会切断答复分组的用户引导；助手过程项留作稳定的分组锚点，
-  // 由 StoredAssistantGroup 控制显示，避免展开/收起重挂载历史并重复请求。
-  const hiddenProcessItemKeys =
-    turn.status !== "completed" || processExpanded ? undefined : new Set(
-      [...processItemKeys].filter((key) => {
-        const item = itemStoresByKey.get(key)?.peek();
-        return item?.type === "message" && item.role === "user";
-      }),
-    );
-  const timelineGroups = groupStoredTurnTimelineItems(
-    itemKeys,
-    itemStoresByKey,
-    hiddenProcessItemKeys,
+  const timelineGroups = groupVisibleTimelineItems(
+    itemKeys, itemStoresByKey, turn.status === "completed" && !processExpanded ? processItemKeys : undefined,
   );
   const processToggleAvailable = processItemKeys.size > 0 || processTurns.length > 0;
   const firstAssistantGroupIndex = timelineGroups.findIndex((group) => group.type === "assistant");
@@ -185,7 +175,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
       timelineGroups.at(-1)?.type !== "assistant" ? (
         <Message from="assistant">
           {/* 已有助手组承载回合计时，尾部补位只显示运行提示，避免重复计时。 */}
-          {!hasAssistantItems ? <TurnProcessingTime status={turn.status} completedAt={turn.completedAt} startedAt={turn.startedAt} /> : null}
+          {!hasAssistantItems ? <TurnProcessingTime status={turn.status} completedAt={turn.completedAt} startedAt={localStartedAt ?? turn.startedAt} /> : null}
           <RunningReplyStatus />
         </Message>
       ) : null}
@@ -319,29 +309,12 @@ export function TaskStoreTimeline({
     void turnIds;
     return getTaskTimelineNavigationItems(store.getState());
   }, [itemStructureRevision, store, turnIds]);
-  const submissionHandoffState = useStore(store, (state) => {
-    if (submissionTurnId === undefined) {
-      return "footer";
-    }
-    const turn = state.turnsById[submissionTurnId];
-    // 权威终态立即释放占位；空回合或迟到的本地提交状态也不能重新开启计时。
-    if (hasPromptTurnFinished(turn?.status)) return undefined;
-    if (turn === undefined || (!state.itemKeysByTurnId[submissionTurnId]?.length && pendingPrompt === undefined)) {
-      return "footer";
-    }
-    const groups = groupStoredTurnTimelineItems(
-      state.itemKeysByTurnId[submissionTurnId] ?? [],
-      state.itemStoresByKey,
-    );
-    return (groups.some((group) => group.type === "assistant") &&
-      (pendingPrompt === undefined || groups.some((group) => group.type === "user")))
-      ? undefined
-      : "turn";
-  });
-  // 已知回合内同时布局输入、时间与运行态，避免独立虚拟尾部二次测量将输入顶走。
-  const showPendingSubmission =
-    submissionStartedAt !== undefined && submissionHandoffState !== undefined;
-  const showPendingFooter = showPendingSubmission && submissionHandoffState === "footer";
+  const submissionHandoffState = useStore(store, (state) =>
+    submissionStartedAt === undefined ? undefined : submissionTurnId === undefined ? "footer" :
+      submissionPlacement(state.turnsById[submissionTurnId]?.status, state.itemKeysByTurnId[submissionTurnId], state.itemStoresByKey, pendingPrompt !== undefined),
+  );
+  const showPendingSubmission = submissionHandoffState !== undefined;
+  const showPendingFooter = submissionStartedAt !== undefined && submissionHandoffState === "footer";
   const visibleNotices = acpNoticeDismissals.useVisibleNotices(projectId, notices);
   const timelineNotices = useMemo(() => getTimelineNotices(visibleNotices), [visibleNotices]);
   const hasNotices = timelineNotices.length > 0;
@@ -353,8 +326,9 @@ export function TaskStoreTimeline({
       // 页脚接管提交占位时，仅抑制对应回合的空运行提示。
       showPendingFooter,
       showPendingSubmission ? pendingPrompt : undefined,
+      submissionStartedAt,
     ),
-    [turnGroups, submissionTurnId, showPendingSubmission, showPendingFooter, pendingPrompt],
+    [turnGroups, submissionTurnId, showPendingSubmission, showPendingFooter, pendingPrompt, submissionStartedAt],
   );
   // 搜索定位使用只读历史快照，但分支仍可通过独立的任务请求创建。
   const canFork = connected || searchTarget !== undefined;
@@ -374,6 +348,7 @@ export function TaskStoreTimeline({
         groupedTurnIds={row.turnIds}
         hasNextSubmission={row.hasNextSubmission}
         suppressEmptyRunningStatus={row.pending}
+        localStartedAt={row.submissionStartedAt}
         {...(row.prompt === undefined ? {} : { pendingPrompt: row.prompt })}
       />
     ),

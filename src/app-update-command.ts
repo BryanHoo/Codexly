@@ -43,7 +43,9 @@ export function resolveNpmCommandInvocation(
 
   if (!elevated) return invocation;
   if (platform === "win32") throw new Error("Elevated npm updates are not supported on Windows");
-  return { args: ["--", invocation.command, ...invocation.args], command: "sudo" };
+  // Web 宿主关闭了标准输入，禁止 sudo 转向控制终端等待密码。
+  const flags = process.stdin.isTTY ? [] : ["-n"];
+  return { args: [...flags, "--", invocation.command, ...invocation.args], command: "sudo" };
 }
 
 export async function requiresElevatedNpmInstall(

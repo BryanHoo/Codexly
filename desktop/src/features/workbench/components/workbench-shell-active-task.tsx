@@ -1,3 +1,4 @@
+import { hasSubmittedPrompt } from "@codexly/frontend-core/message-identity";
 import { useStableCallback } from "@codexly/ui/core/use-stable-callback";
 import { MessageEditProvider } from "@codexly/ui/core/message-edit";
 import type { EditableUserMessage } from "@codexly/frontend-core/message-edit-draft";
@@ -152,10 +153,11 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
       return;
     }
     const state = store.getState();
-    const currentSnapshot = runtime.readSnapshot();
-    if (currentSnapshot === undefined || state.checkpoint === null) {
-      return;
-    }
+    if (state.checkpoint === null || hasSubmittedPrompt(
+      state, submittedPrompt.turn.id, Boolean(submittedPrompt.messageAttachments?.length),
+    )) return;
+    const currentSnapshot = state.reconstructSnapshot();
+    if (currentSnapshot === undefined) return;
     const mergedSnapshot = mergeSubmittedPromptIntoSnapshot(currentSnapshot, submittedPrompt.turn, {
       ...submittedPrompt.input,
       messageAttachments: submittedPrompt.messageAttachments,
@@ -164,11 +166,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
       return;
     }
     // Snapshot 尚未包含本次提交时写入归一化 Store，由权威用户 Item 到达后原子接管。
-    const previousConnectionState = state.connectionState;
-    const previousError = state.error;
-    state.hydrate({ checkpoint: state.checkpoint, snapshot: mergedSnapshot });
-    store.getState().setConnectionState(previousConnectionState);
-    store.getState().setError(previousError);
+    state.applySubmittedSnapshot({ checkpoint: state.checkpoint, snapshot: mergedSnapshot });
   }, [runtime, submittedPrompt]);
   const settingsMutation = useMutation({
     ...taskSettingsMutationOptions(projectId, taskId, client),

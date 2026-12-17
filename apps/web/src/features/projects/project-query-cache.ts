@@ -1,5 +1,5 @@
 import type { CodexlyClient } from "@codexly/client";
-import type { AgentTask, Project, ProjectPage } from "@codexly/protocol";
+import type { AgentTask, ProjectPage } from "@codexly/protocol";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { i18n } from "../../i18n/i18n.js";
@@ -23,22 +23,11 @@ export function invalidateTaskQueue(queryClient: QueryClient, projectId: string,
   });
 }
 
-export function flattenProjectTaskPages(
-  currentData: Pick<ProjectTaskInfiniteData, "pages"> | undefined,
-) {
-  const taskById = new Map<string, AgentTask>();
-
-  for (const page of currentData?.pages ?? []) {
-    for (const task of page.data) {
-      // 新页可能与旧页边界重叠，首个较新的 Task 版本优先。
-      if (!taskById.has(task.id)) {
-        taskById.set(task.id, task);
-      }
-    }
-  }
-
-  return [...taskById.values()];
-}
+export {
+  flattenProjectTaskPages,
+  upsertProjectTaskInInfiniteData,
+  refreshStartedProjectTask,
+} from "@codexly/ui/core/sidebar-task-catalog-cache";
 
 export async function cacheCompletedProjectTask(queryClient: QueryClient, task: AgentTask) {
   const matchingQueryKeys = queryClient
@@ -71,55 +60,7 @@ export async function cacheCompletedProjectTask(queryClient: QueryClient, task: 
   }
 }
 
-export function upsertProjectInPage(
-  currentPage: ProjectPage | undefined,
-  project: Project,
-): ProjectPage {
-  if (currentPage === undefined) {
-    return { data: [project], nextCursor: null };
-  }
-  const projectIndex = currentPage.data.findIndex((candidate) => candidate.id === project.id);
-  if (projectIndex < 0) {
-    return { ...currentPage, data: [...currentPage.data, project] };
-  }
-  return {
-    ...currentPage,
-    data: currentPage.data.map((candidate, index) =>
-      index === projectIndex ? project : candidate,
-    ),
-  };
-}
-
-export function upsertProjectTaskInInfiniteData(
-  currentData: ProjectTaskInfiniteData | undefined,
-  task: AgentTask,
-): ProjectTaskInfiniteData {
-  if (currentData === undefined || currentData.pages.length === 0) {
-    return {
-      pageParams: [undefined],
-      pages: [{ data: [task], nextCursor: null }],
-    };
-  }
-
-  // Mutation 结果先进入第一页，同时跨页去重并保留服务端 Cursor。
-  const pagesWithoutTask = currentData.pages.map((page) => ({
-    ...page,
-    data: page.data.filter((currentTask) => currentTask.id !== task.id),
-  }));
-  const firstPage = pagesWithoutTask[0];
-
-  return {
-    ...currentData,
-    pages: [
-      {
-        ...firstPage,
-        data: [task, ...(firstPage?.data ?? [])],
-        nextCursor: firstPage?.nextCursor ?? null,
-      },
-      ...pagesWithoutTask.slice(1),
-    ],
-  };
-}
+export { upsertProjectInPage } from "@codexly/frontend-core/project-page";
 
 export function replaceProjectTaskInInfiniteData(
   currentData: ProjectTaskInfiniteData | undefined,

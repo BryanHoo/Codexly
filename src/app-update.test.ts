@@ -120,6 +120,7 @@ describe("app update service", () => {
         String.raw`C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js`,
         "install",
         "--global",
+        "--include=optional",
         "@bryanhu/codexly@1.4.0",
       ],
       command: String.raw`C:\Program Files\nodejs\node.exe`,
@@ -135,7 +136,7 @@ describe("app update service", () => {
       await writeFile(npmCliPath, "");
 
       expect(resolveNpmInstallInvocation("1.4.0", "darwin", nodePath)).toEqual({
-        args: [npmCliPath, "install", "--global", "@bryanhu/codexly@1.4.0"],
+        args: [npmCliPath, "install", "--global", "--include=optional", "@bryanhu/codexly@1.4.0"],
         command: nodePath,
       });
     } finally {
@@ -145,7 +146,7 @@ describe("app update service", () => {
 
   it("uses system npm when the running Node installation has no bundled npm CLI", () => {
     expect(resolveNpmInstallInvocation("1.4.0", "linux", "/nonexistent/bin/node")).toEqual({
-      args: ["install", "--global", "@bryanhu/codexly@1.4.0"],
+      args: ["install", "--global", "--include=optional", "@bryanhu/codexly@1.4.0"],
       command: "npm",
     });
   });
@@ -192,9 +193,9 @@ describe("app update service", () => {
       ["install", expect.stringMatching(/bryanhu-codexly-1\.3\.0\.tgz$/u)],
     ]);
     expect(commands.filter((args) => args[0] === "install")).toEqual([
-      expect.arrayContaining(["--prefix=/opt/homebrew"]),
-      expect.arrayContaining(["--prefix=/opt/homebrew"]),
-      expect.arrayContaining(["--prefix=/opt/homebrew"]),
+      expect.arrayContaining(["--prefix=/opt/homebrew", "--include=optional"]),
+      expect.arrayContaining(["--prefix=/opt/homebrew", "--include=optional"]),
+      expect.arrayContaining(["--prefix=/opt/homebrew", "--include=optional"]),
     ]);
     expect(progress).toEqual([
       "backing-up:10",

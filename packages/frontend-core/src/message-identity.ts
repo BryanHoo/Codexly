@@ -1,3 +1,4 @@
+import { stripLeadingAgentSkillReferences } from "@codexly/protocol";
 import { createTaskItemKey } from "./task-state.js";
 
 // 使用两端共有的最小结构，桌面扩展消息字段仍由原生协议保留。
@@ -6,6 +7,39 @@ interface IdentityItem {
   type: string;
   role?: string;
   identityAliases?: readonly string[];
+}
+
+/** 只检查提交回合，不物化其他回合或命令输出。附件和 Skill 未补齐时仍走原有合并。 */
+export function hasSubmittedPrompt(
+  state: {
+    itemKeysByTurnId: Readonly<Record<string, readonly string[]>>;
+    itemStoresByKey: ReadonlyMap<
+      string,
+      {
+        peek(): {
+          type: string;
+          role?: string;
+          attachments?: readonly unknown[];
+          skills?: readonly { name: string }[];
+          text?: string;
+        };
+      }
+    >;
+  },
+  turnId: string,
+  hasAttachments: boolean,
+): boolean {
+  for (const key of state.itemKeysByTurnId[turnId] ?? []) {
+    const item = state.itemStoresByKey.get(key)?.peek();
+    if (item?.type !== "message" || item.role !== "user") continue;
+    if (hasAttachments && !item.attachments?.length) return false;
+    return (
+      !item.skills?.length ||
+      !item.text ||
+      stripLeadingAgentSkillReferences(item.text, item.skills) === item.text
+    );
+  }
+  return false;
 }
 
 /** 只读取条目元数据查找已知身份，不展开历史正文；完整消息事件才调用此路径。 */

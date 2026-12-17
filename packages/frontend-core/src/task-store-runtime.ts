@@ -66,6 +66,7 @@ export interface TaskStoreRuntimeState<Item, ItemStore, Request, Metadata, Setti
   getItem: (itemId: string, turnId: string) => Item | undefined;
   getItemByKey: (itemKey: string) => Item | undefined;
   turnOutputRates: { current?: TurnOutputRates };
+  applySubmittedSnapshot: (response: HydrationResponse<Item, Request, Metadata>) => void;
   hydrate: (response: HydrationResponse<Item, Request, Metadata>) => void;
   prependHistory: (response: HydrationResponse<Item, Request, Metadata>) => void;
   reconcile: (response: HydrationResponse<Item, Request, Metadata>) => void;
@@ -142,10 +143,16 @@ export function createTaskStoreRuntime<
     snapshot: { ...response.snapshot, turns: replyRecovery.restore(response.snapshot.turns) },
   });
 
-  function replaceSnapshot(state: State, response: Response, reconcile: boolean): Partial<State> {
+  function replaceSnapshot(
+    state: State,
+    response: Response,
+    mode: "hydrate" | "reconcile" | "submission",
+  ): Partial<State> {
     const restored = restoreReplies(response);
-    const normalized = normalizeSnapshot(reconcile ? reconcileSnapshot(state, restored) : restored);
-    if (reconcile && state.checkpoint?.sessionId === response.checkpoint.sessionId) {
+    const normalized = normalizeSnapshot(
+      mode === "reconcile" ? reconcileSnapshot(state, restored) : restored,
+    );
+    if (mode !== "hydrate" && state.checkpoint?.sessionId === response.checkpoint.sessionId) {
       turnOutputRates.current?.retainRunning(normalized.turnsById);
     } else {
       turnOutputRates.current?.clear();
@@ -161,8 +168,8 @@ export function createTaskStoreRuntime<
       retainedBytes: normalized.retainedBytes + estimateNoticeBytes(notices),
       // 新快照会重建 Turn 与 Item 容器，递增结构修订号以失效兼容快照缓存。
       itemStructureRevision: state.itemStructureRevision + 1,
-      connectionState: "connecting",
-      error: null,
+      connectionState: mode === "submission" ? state.connectionState : "connecting",
+      error: mode === "submission" ? state.error : null,
     };
   }
   const initialData: TaskStoreData<ItemStore, Request, Metadata> =
@@ -262,9 +269,14 @@ export function createTaskStoreRuntime<
     },
     connectionState: "connecting",
     error: null,
+    applySubmittedSnapshot(response) {
+      // 本地合并基于当前快照，保留运行中的速率和连接态，避免再次读取整份历史。
+      validateIdentity(response, "snapshot");
+      set((state) => replaceSnapshot(state, response, "submission"));
+    },
     hydrate(response) {
       validateIdentity(response, "snapshot");
-      set((state) => replaceSnapshot(state, response, false));
+      set((state) => replaceSnapshot(state, response, "hydrate"));
     },
     prependHistory(response) {
       validateIdentity(response, "history page");
@@ -290,7 +302,7 @@ export function createTaskStoreRuntime<
           checkpoint.sequence > response.checkpoint.sequence
         )
           return state;
-        return replaceSnapshot(state, response, true);
+        return replaceSnapshot(state, response, "reconcile");
       });
     },
     getItem: (itemId, turnId) =>

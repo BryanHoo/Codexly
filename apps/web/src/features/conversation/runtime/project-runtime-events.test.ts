@@ -318,14 +318,53 @@ describe("project runtime events", () => {
     manager.dispose();
   });
 
+  it("同步回放报告缺口时释放旧订阅，并按新快照重新连接", async () => {
+    const h = createClientHarness();
+    h.client.subscribeEvents.mockImplementationOnce((options) => {
+      options.onResyncRequired({
+        latestSequence: 8,
+        reason: "event_retention_exceeded",
+        sessionId: "runtime-1",
+        type: "resync.required",
+        version: 3,
+      });
+      return h.closeConnection;
+    });
+    h.client.readTask.mockResolvedValue(createSnapshotResponse("task-1", { sequence: 8 }));
+    const manager = createProjectRuntimeManager(h.client);
+    try {
+      manager.observeSnapshot(createSnapshotResponse("task-1"));
+      await vi.waitFor(() => {
+        expect(h.client.subscribeEvents).toHaveBeenCalledTimes(2);
+      });
+      expect(h.closeConnection).toHaveBeenCalledOnce();
+      expect(h.client.subscribeEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ afterSequence: 8 }),
+      );
+    } finally {
+      manager.dispose();
+    }
+  });
+
   it("reports optimistic and realtime Project Git activity", () => {
     const harness = createClientHarness();
     const onProjectGitActivity = vi.fn();
-    const manager = createProjectRuntimeManager(harness.client, { onProjectGitActivity });
+    const onTaskMetadataChanged = vi.fn();
+    const manager = createProjectRuntimeManager(harness.client, {
+      onProjectGitActivity,
+      onTaskMetadataChanged,
+    });
     manager.observeSnapshot(createSnapshotResponse("task-1"));
 
     manager.markTaskRunning("project-1", "task-optimistic");
-    harness.emit(createTurnStartedEvent("task-1", 1));
+    const started = createTurnStartedEvent("task-1", 1);
+    harness.emit(started);
+    expect(onTaskMetadataChanged).toHaveBeenCalledWith(
+      "project-1",
+      "task-1",
+      "turn_started",
+      started.timestamp,
+    );
     harness.emit(createFileChangeCompletedEvent("task-1", 2));
     harness.emit(createTurnCompletedEvent("task-1", 3));
 

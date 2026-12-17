@@ -62,6 +62,9 @@ export function useComposerQueue({
   taskId,
 }: ComposerQueueOptions) {
   const queryClient = useQueryClient();
+  // 桌面先撤回队列项再编辑，原回合结束后也要重新入队，不能意外立即启动。
+  const [editingScope, setEditingScope] = useState<string>();
+  useEffect(() => setEditingScope(undefined), [routeScope]);
   const queueStartAttempt = useRef<IdempotencyAttempt | undefined>(undefined);
   const queueAddAttempt = useRef<IdempotencyAttempt | undefined>(undefined);
   const queryKey = taskQueueQueryKey(projectId, taskId ?? "");
@@ -141,7 +144,10 @@ export function useComposerQueue({
       idempotencyKey: attempt.key,
     });
     await invalidateQueue();
-    if (queueAddAttempt.current === attempt) queueAddAttempt.current = undefined;
+    if (queueAddAttempt.current === attempt) {
+      queueAddAttempt.current = undefined;
+      setEditingScope(current => current === routeScope ? undefined : current);
+    }
     return true;
   };
 
@@ -173,6 +179,7 @@ export function useComposerQueue({
       ? await Promise.all(editablePrompt.files.map(client.readQueuedAttachment))
       : undefined;
     await removeQueuedPrompt(queuedPrompt.id);
+    setEditingScope(routeScope);
     replacePromptContent(content, serializePromptSkillContent(content).length);
     handleAttachmentsChange(
       draftFiles
@@ -256,6 +263,7 @@ export function useComposerQueue({
 
   return {
     editQueuedPrompt,
+    editingQueuedSubmission: editingScope === routeScope,
     moveQueuedPrompt,
     onSteerAccepted,
     queueError: queueQuery.error,

@@ -160,6 +160,7 @@ export function WorkbenchComposerBase({
     actionLock: composerActionLock,
     interruptAttempt,
     isCurrentScope,
+    attachmentUploadPromises,
     uploadAttempts,
     uploadedAttachments,
   } = composerController;
@@ -330,6 +331,7 @@ export function WorkbenchComposerBase({
     setMutationError,
     skillEditorRef,
     submitPrompt,
+    attachmentUploadPromises,
     uploadAttempts,
     uploadedAttachments,
   });
