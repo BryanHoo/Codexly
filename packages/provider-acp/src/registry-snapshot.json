@@ -51,56 +51,56 @@
     {
       "id": "antigravity-acp",
       "name": "Google Antigravity",
-      "version": "1.5.30",
+      "version": "1.5.32",
       "description": "Google’s AI coding agent",
       "distribution": {
         "binary": {
           "darwin-aarch64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/darwin-arm/cli_mac_arm64.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/darwin-arm/cli_mac_arm64.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "e6fcb2c45c73fb3865dd7e15c41a42d93c2d20133dd99899f74e369f9e2580a40cd42b231c047948e2d41aef7400808a6a64b65002a321a5ae330f6c64c039c6",
+            "sha512": "deb377d78df310c2a03dfa93092bc56f20db4152a14d9eda9f81615334a2808f3869e27b4ddc63985dcabc23e88169f5b4a73db9aa26f9b93a3a3069dca09ec6",
             "args": ["acp", "--process-per-session"]
           },
           "darwin-x86_64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/darwin-x64/cli_mac_x64.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/darwin-x64/cli_mac_x64.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "8ac994f0f24e0817e5641ebfd51517d392f629570f8462cbdbc08a26df79609bdc939806670ce1e10fa0dd44d1e26f528b85f4fffd3b5812088cca99cbfadfec",
+            "sha512": "22b36c35b05a53ff6c1f5e3b9d078c9d8b868aba2d35130416baed8c66ec8d1105958cc2215453290f642bb080287da4a4858ba5ddcb94c114347c76b9212aa7",
             "args": ["acp", "--process-per-session"]
           },
           "linux-x86_64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/linux-x64/cli_linux_x64.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/linux-x64/cli_linux_x64.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "de52a594377781005cf96e28736e15f9e198abec6c473a366ada3c96072798d37a6327c8af4e6297e9bada5f3a1419c686588d85d09ac59a38335525d99dc868",
+            "sha512": "f6ad9a71eaedf44327e9923336b5997566d2c42a960871b7dc900b38fd6a8087b37f5d2a69d155ef885292c76de655cd70d0c4c29c9e0f5592bb7f6895125545",
             "args": ["acp", "--process-per-session"]
           },
           "linux-aarch64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/linux-arm/cli_linux_arm64.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/linux-arm/cli_linux_arm64.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "9d8cd240217558b6bfd78d1128f61972266e2da8461f1c0a099e211042847863c50bc9873232f3927b123901585faa8513375b614cd4318817452b41562f0e83",
+            "sha512": "b70c88fcc428517080a2b3978b517a85bcbded6ce90d72feb7b377ee3561536fcb58a18e4a250cc853ca2ee06a338a592541c940ae51c905bf6beec41232ee16",
             "args": ["acp", "--process-per-session"]
           },
           "linux-x86_64-musl": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/linux-x64-musl/cli_linux_x64_musl.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/linux-x64-musl/cli_linux_x64_musl.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "a0e4dca2cfb9b745bc8ece3724529438ab9ec970b316c97d4765e0bee8d018425d466892d5e31e415615849143858a9cd0935ebfdfb4a295ccc9e8bd1562ba6c",
+            "sha512": "91832081c5e07aaa699df01884afef7e86802e302499d9418197fb1c3efcdcc2b6eb6398d97cfef624701236bf3c92433b2934c7645dbfcb1e77cb7bbe29556f",
             "args": ["acp", "--process-per-session"]
           },
           "linux-aarch64-musl": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/linux-arm-musl/cli_linux_arm64_musl.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/linux-arm-musl/cli_linux_arm64_musl.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "5bd84a425bcf2a6c7491c741ba26cf2446f121912ee5bbb484cb45413a72d66da0461defe6f26798460ea9e02aae43fec8ed34e507a719eb594d5d95d3398c7b",
+            "sha512": "78a311f74f2f0ed0f5e296329c885979d8ed9e2026cb95212b641c5d900d661cbcf29ef850c376da48d0dc611d282227fdd707119674a024ac240aad8d5f75c7",
             "args": ["acp", "--process-per-session"]
           },
           "windows-x86_64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/windows-x64/cli_windows_x64.exe",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/windows-x64/cli_windows_x64.exe",
             "cmd": "./agy.exe",
-            "sha512": "734b2590ffa9b23b9f8a0e8328d9a74ed0daa9f46e6552c3abdc945827365235e4323d7d4d782c8e748d4653cba4763bef5b29c881c62e7022b2cf5ccee4d31d",
+            "sha512": "4a5492fed2cf8ee1b1fd3918c8ea321652847832eacbe7140ae5a66f168303e5b9ed3da0383789e705b58c0048dd1f164839e26219a08e61e0c6670d16e3a3e9",
             "args": ["acp", "--process-per-session"]
           },
           "windows-aarch64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.30-6546581994995712/windows-arm/cli_windows_arm64.exe",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/windows-arm/cli_windows_arm64.exe",
             "cmd": "./agy.exe",
-            "sha512": "835ab6307b474dbf91a449461304f5200349c8100bf2079fffd1e63f3ee5502b74c10392d869a45395219375768714a77eade61317ab01fd4b51989c93524b99",
+            "sha512": "0d7e18c84e965b38e6644856b315245d50f6f98c713ce5b951bfc21a4ea7a13580658351598da1b205d2c4b61deb1a4381c3970e73dcaadeacf2993c5714c93f",
             "args": ["acp", "--process-per-session"]
           }
         }
@@ -188,43 +188,43 @@
     {
       "id": "claude-acp",
       "name": "Claude Agent",
-      "version": "0.117.1",
+      "version": "0.118.1",
       "description": "ACP wrapper for Anthropic's Claude",
       "distribution": {
         "binary": {
           "darwin-aarch64": {
-            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.1/claude-agent-acp-darwin-arm64.zip",
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-darwin-arm64.zip",
             "cmd": "./claude-agent-acp",
-            "sha256": "58480d5aa55e941d2c75f8a7109e86c03fa25538b4cbc9e5639894b48c6f2ce0"
+            "sha256": "70b58429c886114e06c808ae7f3fa5367999920d2859eceaff6321aa431cabf0"
           },
           "darwin-x86_64": {
-            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.1/claude-agent-acp-darwin-x64.zip",
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-darwin-x64.zip",
             "cmd": "./claude-agent-acp",
-            "sha256": "2ce9512cf6ebf5868acf0b71d12438fba4290359bd1a122f966e7a52d8680c4d"
+            "sha256": "e3a36cbbeb9bd322ece5c8acd032a07858ad50a3a2f6b26a796caf1d8d7c54a5"
           },
           "linux-aarch64": {
-            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.1/claude-agent-acp-linux-arm64.tar.gz",
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-linux-arm64.tar.gz",
             "cmd": "./claude-agent-acp",
-            "sha256": "fb1c62e51db545e05e2c4b18b748edd9d5e2acddbe166ed59f93b3bb04c944f4"
+            "sha256": "fe94ba58d0057920098b038c367af9ccf8bdc129cdaaf4f158876b22a54907bb"
           },
           "linux-x86_64": {
-            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.1/claude-agent-acp-linux-x64.tar.gz",
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-linux-x64.tar.gz",
             "cmd": "./claude-agent-acp",
-            "sha256": "b5629b4dadc8b4f6129e34adee9a2b19cd79674cfbe84dab853d4e8737d674e5"
+            "sha256": "803c87cf98d0b4e2b2ac14bf7d29b8c95618df77f6be6bf6b6d1170ec6b568d3"
           },
           "linux-aarch64-musl": {
-            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.1/claude-agent-acp-linux-arm64-musl.tar.gz",
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-linux-arm64-musl.tar.gz",
             "cmd": "./claude-agent-acp",
-            "sha256": "f89fd5f6459e6c4a93f64eec4d2dd8f9205c4279b4c9230f0b7f081c81bedb78"
+            "sha256": "61078c8cdcb82e9ace63b7ab7ba6910e2b5d526069ca95c0ab8615f3d93d771b"
           },
           "linux-x86_64-musl": {
-            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.117.1/claude-agent-acp-linux-x64-musl.tar.gz",
+            "archive": "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.118.1/claude-agent-acp-linux-x64-musl.tar.gz",
             "cmd": "./claude-agent-acp",
-            "sha256": "bc939358469b8ee14c3e478ec86a287619b3f499bd8569df5b1532eeac397eaf"
+            "sha256": "a8da9bcf2ef1d717641e1f81a1a5b68747affe0fa0c4271a2a14eed629fd833c"
           }
         },
         "npx": {
-          "package": "@agentclientprotocol/claude-agent-acp@0.117.1"
+          "package": "@agentclientprotocol/claude-agent-acp@0.118.1"
         }
       }
     },
@@ -255,11 +255,11 @@
     {
       "id": "codex-acp",
       "name": "Codex",
-      "version": "2.15.0",
+      "version": "2.16.1",
       "description": "ACP adapter for OpenAI's coding assistant",
       "distribution": {
         "npx": {
-          "package": "@agentclientprotocol/codex-acp@2.15.0"
+          "package": "@agentclientprotocol/codex-acp@2.16.1"
         }
       }
     },

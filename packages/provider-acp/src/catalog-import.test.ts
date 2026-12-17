@@ -1,3 +1,4 @@
+import { createAcpLocalTask } from "./task-creation.js";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { expect, it, vi } from "vitest";
 import type { LocalCatalogStore, LocalTask, CatalogOperations } from "@codexly/core";
@@ -5,14 +6,14 @@ import type { AcpAgentRegistration } from "@codexly/protocol";
 import { AcpConnection } from "./connection.js";
 import { importAcpCatalog } from "./catalog-import.js";
 import { AcpRuntime, type AcpAgentLauncher } from "./runtime.js";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, symlink, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AcpAgentService } from "./agent-service.js";
 import { AcpSettingsStore } from "./settings-store.js";
 import { withStorageCatalog } from "./storage-catalog.test-support.js";
 
-async function fixture(retainSettingsSession = false) {
+async function fixture(retainSettingsSession = false, paths = ["/project"], cwd = "/other") {
   const tasks = new Map<string, LocalTask>();
   tasks.set("old-id", {
     id: "old-id",
@@ -34,7 +35,12 @@ async function fixture(retainSettingsSession = false) {
       let result: unknown;
       if (operation === "task.bindings") result = [...tasks.values()];
       else if (operation === "project.list")
-        result = [{ id: "project", path: "/project", name: "项目", createdAt: "2026-01-01" }];
+        result = paths.map((path, i) => ({
+          id: i ? "other" : "project",
+          path,
+          name: "项目",
+          createdAt: "2026-01-01",
+        }));
       else if (operation === "task.put") {
         const task = payload as LocalTask;
         if (!tasks.has(task.id)) tasks.set(task.id, task);
@@ -52,7 +58,7 @@ async function fixture(retainSettingsSession = false) {
             sessions: [
               {
                 sessionId: "new",
-                cwd: "/other",
+                cwd,
                 title: "新任务",
                 updatedAt: "2026-01-02T00:00:00Z",
               },
@@ -245,5 +251,44 @@ it("运行时目录发现只启动指定引擎，预先取消不启动任何 age
     await runtime.close();
     f.close();
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("任务保存已授权的真实目录，拒绝其他目录", async ({ onTestFinished }) => {
+  const dir = await mkdtemp(join(tmpdir(), "acp-path-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const alias = join(dir, "alias");
+  await symlink(dir, alias, "junction");
+  const scope = {
+    id: "project",
+    kind: "project" as const,
+    rootPath: alias,
+    runtimeWorkspaceRoots: [alias],
+  };
+  for (const options of [{}, { workspacePath: alias }])
+    expect((await createAcpLocalTask("codex", scope, options)).cwd).toBe(await realpath(dir));
+  await expect(createAcpLocalTask("codex", scope, { workspacePath: tmpdir() })).rejects.toThrow(
+    "不属于",
+  );
+});
+
+it("历史目录别名仅绑定唯一真实项目，多个候选保持普通聊天", async ({ onTestFinished }) => {
+  const dir = await mkdtemp(join(tmpdir(), "acp-import-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const root = await realpath(dir),
+    alias = join(dir, "alias"),
+    other = join(dir, "other");
+  await symlink(root, alias, "junction");
+  await symlink(root, other, "junction");
+  for (const paths of [[root], [root, other]]) {
+    const f = await fixture(false, paths, alias);
+    try {
+      await importAcpCatalog("codex", f.connection, f.store);
+      expect([...f.tasks.values()].find((t) => t.sessionId === "new")).toMatchObject(
+        paths.length === 1 ? { projectId: "project", cwd: root } : { projectId: null, cwd: alias },
+      );
+    } finally {
+      f.close();
+    }
   }
 });

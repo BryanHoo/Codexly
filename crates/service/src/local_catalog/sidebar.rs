@@ -8,7 +8,8 @@ pub fn map_project(value: &Value) -> Result<Project, CatalogError> {
         created_at: string(value, "createdAt")?.to_owned(),
         roots: vec![ProjectRoot {
             id: format!("{}-root", string(value, "id")?),
-            path: string(value, "path")?.to_owned(),
+            // 旧项目可能保存 Windows 扩展路径，读取时与新登记项目使用相同表示。
+            path: project_path(Path::new(string(value, "path")?)),
         }],
     })
 }
@@ -103,7 +104,7 @@ impl LocalCatalog {
         {
             return Err(CatalogError::InvalidMessage);
         }
-        let path = path.to_string_lossy().into_owned();
+        let path = project_path(&path);
         if let Some(project) = self
             .project_page()
             .await?

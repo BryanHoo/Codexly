@@ -1,3 +1,4 @@
+import { sameWorkspace } from "./workspace-path.js";
 import {
   isAgentEngine,
   AgentEngineSchema,
@@ -57,7 +58,7 @@ export class AcpSessionInitialization {
       value.taskId !== task.id ||
       value.provider !== task.provider ||
       value.projectId !== task.projectId ||
-      value.cwd !== task.cwd ||
+      !(await sameWorkspace(value.cwd, task.cwd)) ||
       (task.sessionId !== null &&
         value.sessionId !== task.sessionId &&
         value.replacesSessionId !== task.sessionId) ||

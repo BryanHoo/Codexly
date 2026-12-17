@@ -1,3 +1,4 @@
+import { workspaceRealpath } from "./workspace-path.js";
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { methods } from "@agentclientprotocol/sdk/unstable";
@@ -28,6 +29,31 @@ export async function importAcpCatalog(
   );
   // 即使 Agent 在 session/close 后保留原生记录，也跳过此前登记的辅助会话。
   for (const sessionId of background) known.add(sessionId);
+  // 精确命中不访问文件系统。别名索引仅在本次导入有效，避免跨次复用已变更的链接。
+  const exact = Map.groupBy(projects, (project) => project.path);
+  const resolved = new Map<string, string | undefined>();
+  const resolveOnce = async (path: string) => {
+    if (!resolved.has(path)) resolved.set(path, await workspaceRealpath(path));
+    return resolved.get(path);
+  };
+  let aliases: Map<string, string | null> | undefined;
+  async function matchProject(cwd: string) {
+    const matches = exact.get(cwd);
+    if (matches || !projects.length)
+      return { cwd, projectId: matches?.length === 1 ? (matches[0]?.id ?? null) : null };
+    const path = await resolveOnce(cwd);
+    if (!path) return { cwd, projectId: null };
+    if (!aliases) {
+      aliases = new Map();
+      for (const project of projects) {
+        signal?.throwIfAborted();
+        const root = await resolveOnce(project.path);
+        if (root) aliases.set(root, aliases.has(root) ? null : project.id);
+      }
+    }
+    const projectId = aliases.get(path) ?? null;
+    return { cwd: projectId === null ? cwd : path, projectId };
+  }
   const cursors = new Set<string>();
   let cursor: string | undefined;
   let discovered = 0;
@@ -44,15 +70,14 @@ export async function importAcpCatalog(
       if (known.has(session.sessionId)) continue;
       if (!session.sessionId || !isAbsolute(session.cwd))
         throw new Error("ACP 历史会话身份或工作目录无效");
-      const matched = projects.filter((project) => project.path === session.cwd);
+      const workspace = await matchProject(session.cwd);
+      signal?.throwIfAborted();
       const date = session.updatedAt ? Date.parse(session.updatedAt) : NaN;
       const task: LocalTask = {
         id: `acp-import-${engine}-${createHash("sha256").update(session.sessionId).digest("hex")}`,
         provider: engine,
         sessionId: session.sessionId,
-        cwd: session.cwd,
-        // 无法唯一关联项目时保持普通聊天；不能根据标题或相似路径猜测旧项目归属。
-        projectId: matched.length === 1 ? (matched[0]?.id ?? null) : null,
+        ...workspace,
         title: session.title ?? "",
         pinned: false,
         archived: false,

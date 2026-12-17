@@ -27,21 +27,17 @@ describe("ACP 任务接续", () => {
     expect(Buffer.byteLength(text)).toBeLessThanOrEqual(1024);
   });
 
-  it("只允许同项目、同工作目录、不同 Agent 且来源已结束的任务接续", () => {
+  it("只允许同项目、同工作目录、不同 Agent 且来源已结束的任务接续", async () => {
     const source = { id: "source", provider: "codex", projectId: "p", cwd: "/p", status: "idle" };
     const target = { ...source, id: "target", provider: "claude" };
-    expect(() => {
-      validateTaskContinuation(source, target);
-    }).not.toThrow();
+    await expect(validateTaskContinuation(source, target)).resolves.toBe(source);
     for (const change of [
       { projectId: "other" },
       { cwd: "/other" },
       { provider: "claude" },
       { status: "active" },
     ]) {
-      expect(() => {
-        validateTaskContinuation({ ...source, ...change }, target);
-      }).toThrow();
+      await expect(validateTaskContinuation({ ...source, ...change }, target)).rejects.toThrow();
     }
   });
 });

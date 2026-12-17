@@ -12,6 +12,10 @@ async fn adds_projects_before_the_saved_order() {
         paths.push(path.to_str().unwrap().to_owned());
     }
     let first = store.add_project(vec![paths[0].clone()]).await.unwrap();
+    assert_eq!(
+        first.roots[0].path,
+        project_path(&std::fs::canonicalize(&paths[0]).unwrap())
+    );
     let second = store.add_project(vec![paths[1].clone()]).await.unwrap();
     store
         .call("project.reorder", json!({ "ids": [first.id, second.id] }))

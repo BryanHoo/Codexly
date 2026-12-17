@@ -1,5 +1,6 @@
+import { validateTaskContinuation } from "./task-continuation.js";
 import { expect, it, vi } from "vitest";
-import { readdir, truncate, writeFile } from "node:fs/promises";
+import { readdir, symlink, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentCapabilities } from "@agentclientprotocol/sdk/unstable";
 import * as acp from "@agentclientprotocol/sdk/unstable";
@@ -80,7 +81,9 @@ it.each(["旧工具详情", "未完整的历史", "工具详情回放失败"] as
             value.type === "acp.write_access.updated" ? [value.payload] : [],
           ),
         )
-        .toEqual([repaired ? { access: "writable", historyChanged: true } : { access: "writable" }]);
+        .toEqual([
+          repaired ? { access: "writable", historyChanged: true } : { access: "writable" },
+        ]);
       expect((await f.history.read(task.id)).turns[0]?.items).toContainEqual(
         expect.objectContaining({ id: "acp:tool:legacy", name: repaired ? "读取文件" : "Tool" }),
       );
@@ -632,4 +635,20 @@ it("Codex 在下一次发送前刷新账号配置，并恢复同一条会话", a
   });
   expect(f.created).toHaveBeenCalledOnce();
   expect(f.resumed.mock.calls[0]?.[0].params.sessionId).toBe("native");
+});
+
+it("恢复和接续接受同一目录别名，拒绝不同目录", async () => {
+  const f = await fixture("codex", undefined, undefined, { persistConfiguration: true });
+  const { id } = await f.provider.startTask();
+  const task = f.tasks.get(id);
+  const init = f.provider.initialization;
+  if (!task || !init) throw new Error("未创建任务");
+  await init.prepare(task, "native");
+  const alias = join(task.cwd, "alias");
+  await symlink(task.cwd, alias, "junction");
+  await expect(init.read({ ...task, cwd: alias })).resolves.toMatchObject({ sessionId: "native" });
+  await expect(init.read({ ...task, cwd: init.directory })).rejects.toThrow("身份");
+  await expect(
+    validateTaskContinuation(task, { ...task, id: "other", provider: "claude", cwd: alias }),
+  ).resolves.toBe(task);
 });

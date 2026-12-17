@@ -13,9 +13,7 @@ import {
 import type { AgentEngine } from "@codexly/protocol";
 
 const execute = promisify(execFile);
-async function authorizedWorkspace(scope: AgentTaskScope, requested: string): Promise<boolean> {
-  if (scope.runtimeWorkspaceRoots.includes(requested)) return true;
-  const canonical = await realpath(requested);
+async function authorizedWorkspace(scope: AgentTaskScope, canonical: string): Promise<boolean> {
   for (const root of scope.runtimeWorkspaceRoots) {
     if ((await realpath(root)) === canonical) return true;
     if (scope.kind !== "project") continue;
@@ -46,13 +44,20 @@ export async function createAcpLocalTask(
   options: StartAgentTaskOptions,
 ): Promise<LocalTask> {
   if (options.engine && options.engine !== engine) throw new Error("不能切换任务引擎");
-  if (options.workspacePath && !(await authorizedWorkspace(scope, options.workspacePath)))
+  // 授权和持久化使用同一次解析结果，避免链接别名进入新任务。
+  const requested = options.workspacePath ?? scope.rootPath;
+  const cwd = await realpath(requested);
+  if (
+    options.workspacePath !== undefined &&
+    !scope.runtimeWorkspaceRoots.includes(requested) &&
+    !(await authorizedWorkspace(scope, cwd))
+  )
     throw new Error("工作目录不属于当前项目");
   return {
     id: randomUUID(),
     provider: engine,
     projectId: scope.kind === "temporary" ? null : scope.id,
-    cwd: options.workspacePath ?? scope.rootPath,
+    cwd,
     sessionId: null,
     title: "",
     status: "idle",

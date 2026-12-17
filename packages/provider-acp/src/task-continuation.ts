@@ -1,3 +1,4 @@
+import { sameWorkspace } from "./workspace-path.js";
 import { stat } from "node:fs/promises";
 import {
   MAX_AGENT_FILE_TOTAL_BYTES,
@@ -11,17 +12,18 @@ import { continuationFileName, withTaskContinuationFile } from "./task-continuat
 
 type TaskIdentity = Pick<LocalTask, "id" | "projectId" | "provider" | "cwd" | "status">;
 
-export function validateTaskContinuation<T extends TaskIdentity>(
+export async function validateTaskContinuation<T extends TaskIdentity>(
   source: T | null,
   target: TaskIdentity,
-): asserts source is T {
+): Promise<T> {
   if (!source || source.projectId !== target.projectId)
     throw new Error("找不到当前项目的接续来源任务");
   if (source.id === target.id || source.provider === target.provider)
     throw new Error("接续任务需要选择另一个 Agent");
-  if (source.projectId !== null && source.cwd !== target.cwd)
+  if (source.projectId !== null && !(await sameWorkspace(source.cwd, target.cwd)))
     throw new Error("接续任务的工作目录与来源任务不一致");
   if (source.status === "active") throw new Error("请等待来源任务结束后再接续");
+  return source;
 }
 
 const omitted = "\n\n[部分历史或长消息已省略，请在来源任务中查看。]";
@@ -93,8 +95,7 @@ export async function withTaskContinuation<T>(
     if (initialConfig === undefined || (await history.hasTurns(target.id)))
       throw new Error("接续附件只可用于新任务首轮");
     const previous = await store.catalog("task.read", { id: sourceId });
-    validateTaskContinuation(previous, target);
-    source = previous;
+    source = await validateTaskContinuation(previous, target);
   }
   const link = fork ? undefined : source.id;
   const used = input.textAttachments.reduce(
