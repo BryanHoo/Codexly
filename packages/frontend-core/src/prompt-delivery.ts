@@ -77,3 +77,22 @@ export function hasPromptDeliveryFinished(
     );
   });
 }
+
+export function subscribeToPromptDeliveries<State, Prompt>(
+  store: { getState(): State; subscribe(listener: (state: State) => void): () => void },
+  prompts: readonly Prompt[],
+  isFinished: (prompt: Prompt, state: State) => boolean,
+  onFinished: (finished: ReadonlySet<Prompt>) => void,
+): () => void {
+  const reconcile = (state: State) => {
+    // 正文增量也会通知订阅者，只有收到回执或回合结束时才分配集合并更新输入区。
+    let finished: Set<Prompt> | undefined;
+    for (const prompt of prompts) {
+      if (isFinished(prompt, state)) (finished ??= new Set()).add(prompt);
+    }
+    if (finished !== undefined) onFinished(finished);
+  };
+  // 首次订阅和返回任务时，补查订阅前已经到达的回执。
+  reconcile(store.getState());
+  return store.subscribe(reconcile);
+}

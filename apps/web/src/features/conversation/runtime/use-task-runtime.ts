@@ -52,12 +52,18 @@ export function useTaskRuntime(
   const [isLoadingOlderHistory, setIsLoadingOlderHistory] = useState(false);
   const [olderHistoryError, setOlderHistoryError] = useState<Error | null>(null);
   const olderHistoryRequestRef = useRef<object | null>(null);
-  const subscribedStore = store ?? emptyTaskStore;
+  // 切换首帧的 store 仍可能属于上一任务，所有订阅先按项目和任务隔离。
+  const activeRuntime = selectActiveTaskStore(store, projectId, taskId);
+  const subscribedStore = activeRuntime ?? emptyTaskStore;
   const activeTurnId = useStore(subscribedStore, (state) =>
     state.turnIds.findLast((turnId) => state.turnsById[turnId]?.status === "running"),
   );
   const connectionState = useStore(subscribedStore, (state) => state.connectionState);
   const runtimeError = useStore(subscribedStore, (state) => state.error);
+  const storedWriteAccess = useStore(
+    subscribedStore,
+    (state) => state.snapshotMetadata?.writeAccess,
+  );
   const metadata = useStore(subscribedStore, useShallow(selectTaskRuntimeMetadata));
   const itemStructureRevision = useStore(subscribedStore, (state) => state.itemStructureRevision);
   const turnsNextCursor = useStore(subscribedStore, (state) => state.turnsNextCursor);
@@ -89,27 +95,25 @@ export function useTaskRuntime(
   }, [projectId, taskId, RateSampler]);
 
   useEffect(() => {
-    if (store === undefined || taskId === undefined) {
+    if (activeRuntime === undefined || taskId === undefined) {
       return;
     }
-    const storeIdentity = store.getState();
-    if (storeIdentity.projectId !== projectId || storeIdentity.taskId !== taskId) {
-      return;
-    }
+    const storeIdentity = activeRuntime.getState();
     const queryKey = taskSnapshotQueryOptions(projectId, taskId, client).queryKey;
     setTaskQueryState({ error: null, isPending: true, scope: taskScope });
     return bindTaskRuntime({
       cachedResponse: consumeTaskSnapshotQuery(queryClient, queryKey),
       read: (signal) => client.readTask(projectId, taskId, { signal, summary: true }),
       resume: (recover) => {
-        const detach = projectRuntime.resumeTaskStore(store, recover);
+        const detach = projectRuntime.resumeTaskStore(activeRuntime, recover);
         if (detach === undefined && storeIdentity.snapshotMetadata !== null) {
           // 缓存缺口仍需快照校准，明确展示恢复中，避免沿用旧的已连接状态。
           storeIdentity.setConnectionState("reconnecting");
         }
         return detach;
       },
-      attach: (response, recover) => projectRuntime.attachTaskStore(response, store, recover),
+      attach: (response, recover) =>
+        projectRuntime.attachTaskStore(response, activeRuntime, recover),
       reconcile: (response) => {
         projectRuntime.reconcileTaskSnapshot(response);
       },
@@ -132,10 +136,8 @@ export function useTaskRuntime(
         });
       },
     });
-  }, [client, projectId, projectRuntime, queryClient, store, taskId, taskScope]);
+  }, [activeRuntime, client, projectId, projectRuntime, queryClient, taskId, taskScope]);
 
-  const activeRuntime =
-    store === undefined ? undefined : selectActiveTaskStore(store, projectId, taskId);
   const loadOlderHistory = useCallback(async () => {
     if (activeRuntime === undefined || taskId === undefined || turnsNextCursor === null) {
       return;
@@ -168,32 +170,29 @@ export function useTaskRuntime(
       }
     }
   }, [activeRuntime, client, projectId, taskId, turnsNextCursor]);
-  const storedWriteAccess = useStore(
-    activeRuntime ?? emptyTaskStore,
-    (state) => state.snapshotMetadata?.writeAccess,
-  );
-  const hasHydratedSnapshot = activeRuntime?.getState().snapshotMetadata !== null;
-  const taskQueryError = taskQueryState.scope === taskScope ? taskQueryState.error : null;
-  const taskQueryPending =
-    taskId !== undefined && (taskQueryState.scope !== taskScope || taskQueryState.isPending);
+  const hasHydratedSnapshot = metadata !== undefined;
+  const taskQuery =
+    activeRuntime !== undefined && taskQueryState.scope === taskScope ? taskQueryState : undefined;
+  const taskQueryPending = taskId !== undefined && (taskQuery?.isPending ?? true);
   // 权限确认期间保留缓存历史，但先禁用发送，避免旧可写状态绕过本次检查。
   const writeAccess = taskQueryPending ? "checking" : storedWriteAccess;
-  const error =
-    activeRuntime === undefined || !hasHydratedSnapshot
-      ? taskQueryError
-      : connectionState === "closed"
-        ? runtimeError
-        : null;
+  const error = !hasHydratedSnapshot
+    ? (taskQuery?.error ?? null)
+    : connectionState === "closed"
+      ? runtimeError
+      : null;
   const readSnapshot = useCallback(
     () => activeRuntime?.getState().reconstructSnapshot(),
     [activeRuntime],
   );
-  const isRuntimePending = deriveTaskRuntimePending({
-    error,
-    hasActiveRuntime: activeRuntime !== undefined,
-    hasHydratedSnapshot,
-    snapshotPending: taskQueryPending,
-  });
+  const isRuntimePending =
+    taskId !== undefined &&
+    deriveTaskRuntimePending({
+      error,
+      hasActiveRuntime: activeRuntime !== undefined,
+      hasHydratedSnapshot,
+      snapshotPending: taskQueryPending,
+    });
 
   return useMemo(
     () => ({
@@ -202,12 +201,12 @@ export function useTaskRuntime(
       connectionState: activeRuntime === undefined ? "connecting" : connectionState,
       error,
       hasOlderHistory: turnsNextCursor !== null,
-      isLoadingOlderHistory,
+      isLoadingOlderHistory: activeRuntime !== undefined && isLoadingOlderHistory,
       isPending: isRuntimePending,
       itemStructureRevision,
       loadOlderHistory,
       metadata,
-      olderHistoryError,
+      olderHistoryError: activeRuntime === undefined ? null : olderHistoryError,
       readSnapshot,
       store: activeRuntime,
     }),

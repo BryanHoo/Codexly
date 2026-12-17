@@ -1,4 +1,5 @@
 import { buildProjectAttachmentUrl, buildTaskAttachmentUrl } from "@codexly/client";
+import { subscribeToPromptDeliveries } from "@codexly/frontend-core/prompt-delivery";
 import type { AgentPromptInput, AgentQueuedSubmissionList, AgentSkill } from "@codexly/protocol";
 import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -75,9 +76,10 @@ export function useComposerQueue({
           ),
     [projectId, queueQuery.data, skills, taskId],
   );
-  const currentAwaiting = awaitingSteers
-    .filter((entry) => entry.scope === routeScope)
-    .map((entry) => entry.prompt);
+  const currentAwaiting = useMemo(
+    () => awaitingSteers.filter((entry) => entry.scope === routeScope).map((entry) => entry.prompt),
+    [awaitingSteers, routeScope],
+  );
   const awaitingIds = new Set(currentAwaiting.map((prompt) => prompt.id));
   const editingPrompt = serverPrompts.find((prompt) => prompt.status === "editing");
   const editingId = editingPrompt?.id;
@@ -88,23 +90,17 @@ export function useComposerQueue({
 
   useEffect(() => {
     const store = runtime?.store;
-    if (store === undefined) {
-      return undefined;
-    }
-    const reconcile = (state: ReturnType<typeof store.getState>) => {
-      setAwaitingSteers((current) =>
-        current.filter((entry) => {
-          if (entry.scope !== routeScope || entry.prompt.status !== "awaiting-response") {
-            return true;
-          }
-          return !hasQueuedPromptFinishedInStore(entry.prompt, state);
-        }),
-      );
-    };
-    // 返回任务时先清理离开期间已完成的投递，无需等待下一条运行事件。
-    reconcile(store.getState());
-    return store.subscribe(reconcile);
-  }, [routeScope, runtime?.store]);
+    if (store === undefined || currentAwaiting.length === 0) return;
+    return subscribeToPromptDeliveries(
+      store,
+      currentAwaiting,
+      hasQueuedPromptFinishedInStore,
+      (finished) => {
+        // 按消息对象清理，保留回执到达后新提交或同 ID 替换的消息。
+        setAwaitingSteers((current) => current.filter((entry) => !finished.has(entry.prompt)));
+      },
+    );
+  }, [currentAwaiting, runtime?.store]);
 
   const applyQueue = (queue: AgentQueuedSubmissionList) => {
     // mutation 响应已携带 Node 计算后的完整队列，浏览器只负责更新渲染缓存。
