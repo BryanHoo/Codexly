@@ -393,7 +393,7 @@ fn list_tasks(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
         );
     }
     if p["completed"] == true {
-        clauses.push("status IN ('idle','notLoaded') AND project_id IS NOT NULL");
+        clauses.push("status IN ('idle','notLoaded')");
     }
     if p["pinned"] == true {
         clauses.push("pinned = 1");

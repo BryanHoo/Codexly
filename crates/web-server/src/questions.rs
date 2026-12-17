@@ -166,20 +166,39 @@ pub async fn change(State(state): State<App>, Path(path): Path<Params>, body: In
     // 运行中的回合使用引导；结束后复用任务的 ACP 会话设置开启新回合。占用后的失败不能盲目重发。
     let mut params =
         json!({"taskId":task,"input":prompt,"idempotencyKey":format!("question-{id}")});
-    let (turn, turn_id) = if let Some(turn) = running {
+    let method = if let Some(turn) = running {
         params["turnId"] = json!(turn);
-        host::call(&state, "turn.steer", params, scope)
-            .await
-            .map_err(|_| unknown())?;
-        (Value::Null, json!(turn))
+        "turn.steer"
     } else {
-        let turn = host::call(&state, "prompt.start", params, scope)
-            .await
-            .map_err(|_| unknown())?;
+        "prompt.start"
+    };
+    update["expected"] = json!("answering");
+    let turn = match host::call(&state, method, params, scope).await {
+        Ok(turn) => turn,
+        Err(response) if response.extensions().get::<host::NotSubmitted>().is_some() => {
+            // 仅宿主确认未投递时释放占用和答案指纹，允许改答。超时或断线仍保留占用。
+            update["record"]["group"]["status"] = json!("pending");
+            update["record"]["fingerprint"].take();
+            if state
+                .catalog
+                .call("question.update", update)
+                .await
+                .map_err(|_| unknown())?
+                != true
+            {
+                return Err(unknown());
+            }
+            notify();
+            return Err(response);
+        }
+        Err(_) => return Err(unknown()),
+    };
+    let (turn, turn_id) = if let Some(turn_id) = running {
+        (Value::Null, json!(turn_id))
+    } else {
         let turn_id = turn["id"].as_str().ok_or_else(unknown)?.to_owned();
         (turn, json!(turn_id))
     };
-    update["expected"] = json!("answering");
     update["record"]["group"]["status"] = json!("answered");
     let mut result = json!({"question":update["record"]["group"],"input":input,"turn":turn,"turnId":turn_id,"messageId":uuid::Uuid::new_v4().to_string(),"checkpoint":snapshot["checkpoint"]});
     update["record"]["result"] = result.clone();

@@ -244,8 +244,7 @@ export function createLocalCatalogOperations(db) {
         values.push(input.projectId);
       }
       if (input.pinned === true) where.push("pinned = 1");
-      if (input.completed === true)
-        where.push("status IN ('idle', 'notLoaded') AND project_id IS NOT NULL");
+      if (input.completed === true) where.push("status IN ('idle', 'notLoaded')");
       if (input.searchTerm) {
         where.push("instr(lower(COALESCE(NULLIF(title,''), preview, '')), lower(?)) > 0");
         values.push(input.searchTerm);

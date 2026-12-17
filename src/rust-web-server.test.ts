@@ -822,10 +822,10 @@ test("跨项目已完成任务按时间排序，翻页只查询仍有数据的�
     };
     const a = await register("one"),
       b = await register("two");
-    for (let index = 0; index < 7; index++) {
+    for (let index = 0; index < 8; index++) {
       await store.catalog("task.put", {
         id: "t" + String(index),
-        projectId: index === 6 ? b : a,
+        projectId: index === 7 ? null : index === 6 ? b : a,
         title: "ACP",
         cwd: directory,
         provider: "codex",
@@ -851,6 +851,13 @@ test("跨项目已完成任务按时间排序，翻页只查询仍有数据的�
     ])
       expect((await query(body)).status).toBe(400);
     expect((await query({ projectIds: ["missing"] })).status).toBe(404);
+    expect(await (await query({ projectIds: ["temporary", b] })).json()).toMatchObject({
+      data: [
+        { id: "t7", projectId: "temporary" },
+        { id: "t6", projectId: b },
+      ],
+      nextCursor: null,
+    });
     const page = (await (await query({ projectIds })).json()) as {
       data: { id: string }[];
       nextCursor: Record<string, string | null>;
@@ -1213,6 +1220,69 @@ test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再�
     expect(await readFile(join(directory, "calls"), "utf8")).toBe(
       "safe\nsafe\nunknown\nmodel\nfixed\n",
     );
+  } finally {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("异步回答明确未投递后可改答，结果未知时仍禁止重复投递", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "questions-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  await store.close();
+  const host = join(directory, "host.mjs");
+  await writeFile(
+    host,
+    `
+    import { createInterface } from "node:readline";
+    import { appendFileSync } from "node:fs";
+    for await (const line of createInterface({ input: process.stdin })) {
+      const { id, method, params } = JSON.parse(line);
+      const send = data => console.log(JSON.stringify({ id, ...data }));
+      if (method === "task.read") {
+        const items = ["A", "B"].map(title => ({
+          type: "message", role: "assistant", questions: [{ title, options: null }]
+        }));
+        send({ snapshotProjectId: "temporary", result: { turns: [{ id: "r", status: "running", items }] } });
+      } else if (method === "turn.steer") {
+        const answer = params.input.text.split("\\n").at(-1);
+        appendFileSync(new URL("./calls", import.meta.url), answer + "\\n");
+        if (answer === "reject") send({ error: "ACP_HOST_PROMPT_NOT_SUBMITTED" });
+        else if (answer === "unknown") send({ error: "ACP_HOST_REQUEST_FAILED" });
+        else send({ result: { status: "accepted" } });
+      } else send({ result: { id: "r", status: "running" } });
+    }`,
+  );
+  const app = createRustWebServer({ staticRoot: directory }, directory, process.env, host);
+  try {
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const post = (url: string, body: object) =>
+      fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        body: JSON.stringify(body),
+      });
+    const created = await post(origin + "/v1/temporary/submissions", {
+      type: "acp-prompt",
+      input: { type: "prompt", text: "hello", attachments: [], skills: [] },
+    });
+    const { taskId } = (await created.json()) as { taskId: string };
+    const url = origin + "/v1/temporary/tasks/" + taskId + "/async-questions";
+    const list = async () =>
+      (await (await fetch(url)).json()) as { data: { id: string; status: string }[] };
+    const { data } = await list();
+    const answer = (index: number, text: string) =>
+      post(url + "/" + String(data[index]?.id) + "/answer", { answers: [text] });
+    expect((await answer(0, "reject")).status).toBe(502);
+    expect((await list()).data[0]?.status).toBe("pending");
+    expect((await answer(0, "changed")).status).toBe(200);
+    expect((await answer(0, "changed")).status).toBe(200);
+    for (let i = 0; i < 2; i++)
+      expect(await (await answer(1, "unknown")).json()).toMatchObject({
+        code: "SUBMISSION_OUTCOME_UNKNOWN",
+      });
+    expect((await list()).data).toMatchObject([{ status: "answering" }]);
+    expect(await readFile(join(directory, "calls"), "utf8")).toBe("reject\nchanged\nunknown\n");
   } finally {
     await app.close();
     await rm(directory, { recursive: true, force: true });

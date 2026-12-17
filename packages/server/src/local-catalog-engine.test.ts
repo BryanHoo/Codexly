@@ -91,10 +91,10 @@ it("filters completed mixed-engine tasks before pagination", async () => {
     path: root,
     createdAt: "2026-10-16T00:00:00Z",
   });
-  for (const [index, status] of ["idle", "failed", "active", "notLoaded"].entries()) {
+  for (const [index, status] of ["idle", "failed", "active", "notLoaded", "idle"].entries()) {
     await store.catalog("task.put", {
       id: `task-${String(index)}`,
-      projectId: "p",
+      projectId: index === 4 ? null : "p",
       title: status,
       cwd: root,
       provider: index % 2 ? "claude" : "codex",
@@ -115,4 +115,6 @@ it("filters completed mixed-engine tasks before pagination", async () => {
   });
   expect(older.data.map((task) => task.status)).toEqual(["idle"]);
   expect(older.nextCursor).toBeNull();
+  const temporary = await store.catalog("task.list", { projectId: null, completed: true });
+  expect(temporary.data.map((task) => task.id)).toEqual(["task-4"]);
 });
