@@ -189,17 +189,37 @@ async fn read(
 ) -> Reply {
     let root = root(&state, &path, &q).await?;
     let relative = q.get("path").map(String::as_str);
-    if let Some(name) = relative {
-        check_path(&root, name).await?
-    }
     if uri.path().ends_with("/tree") {
+        if let Some(name) = relative {
+            check_path(&root, name).await?
+        }
         return Ok(Json(json!(
             service::list_project_files(&root, relative)
                 .await
                 .map_err(failure)?
         )));
     }
+    // 聊天链接可能使用已授权根目录的原始写法（如 macOS 的 /var）或真实路径。
+    // 只剥离根目录，剩余路径仍逐段校验，不能提前解析文件链接。临时任务忽略请求中的 rootPath。
     let name = relative.ok_or_else(invalid)?;
+    let requested = std::path::Path::new(name);
+    let name = if requested.is_absolute() {
+        let original = if catalog::scope(&path) == Some("temporary") {
+            state.config.standalone_cwd.as_path()
+        } else {
+            std::path::Path::new(q.get("rootPath").ok_or_else(invalid)?)
+        };
+        let relative = requested
+            .strip_prefix(original)
+            .or_else(|_| requested.strip_prefix(&root))
+            .map_err(|_| outside_workspace())?;
+        relative.to_str().ok_or_else(invalid)?
+    } else {
+        name
+    };
+    #[cfg(windows)]
+    let name = &name.replace('\\', "/");
+    checked_target(&root, name, false).await?;
     if uri.path().ends_with("/source") {
         let cursor = q
             .get("cursor")

@@ -121,16 +121,47 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     ).toBe(304);
     expect((await get("/files/image" + root + "&path=sample.pdf")).status).toBe(404);
     expect((await get("/open-capabilities")).status).toBe(200);
-    const original = (await (await get(file + "&path=" + relative)).json()) as { version: string };
+    const original = (await (await get(file + "&path=" + relative)).json()) as {
+      version: string;
+      revision: string;
+    };
     expect(original).toMatchObject({ content: "初始内容" });
+    // 聊天链接携带绝对路径，悬浮预览、点击打开和版本检查应指向同一份项目文件。
+    const projectRoot = await realpath(directory);
+    const absolute = join(projectRoot, relative);
+    const read = (kind: string, path: string) =>
+      get("/files/" + kind + root + "&path=" + encodeURIComponent(path));
+    expect(await (await read("source", absolute)).json()).toEqual({
+      content: "初始内容",
+      nextCursor: null,
+      path: relative,
+    });
+    expect(await (await read("text", absolute)).json()).toEqual(original);
+    expect(await (await read("text/revision", absolute)).json()).toEqual({
+      revision: original.revision,
+    });
+    // macOS 的临时目录可能通过 /var 指向 /private/var，链接会保留原始根目录。
+    const alias = new URLSearchParams({ rootPath: directory, path: join(directory, relative) });
+    expect(await (await get("/files/source?" + alias.toString())).json()).toMatchObject({
+      content: "初始内容",
+      path: relative,
+    });
     const saveText = { path: relative, content: "新内容", expectedVersion: original.version };
     expect((await post(base + file, saveText, cookie)).status).toBe(200);
     expect((await post(base + file, saveText, cookie)).status).toBe(409);
     expect(await readFile(join(directory, relative), "utf8")).toBe("新内容");
-    expect((await get("/files/source" + root + "&path=../outside")).status).toBe(400);
+    expect((await read("source", "../outside")).status).toBe(400);
+    expect(await (await read("source", await realpath(tmpdir()))).json()).toMatchObject({
+      code: "PROJECT_PATH_OUTSIDE_WORKSPACE",
+    });
     if (process.platform !== "win32") {
       await symlink(tmpdir(), join(directory, "link"));
       expect((await get("/files/tree" + root + "&path=link")).status).toBe(400);
+      expect(
+        await (await read("source", join(projectRoot, "link", relative))).json(),
+      ).toMatchObject({
+        code: "PROJECT_PATH_SYMLINK",
+      });
     }
     expect(await (await get("/git/status" + root)).json()).toMatchObject({
       repositoryMode: "none",
