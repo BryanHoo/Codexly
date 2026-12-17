@@ -14,6 +14,34 @@ pub async fn scope(state: &Server, id: &str, task: &str) -> Result<Value, Respon
     Ok(scope)
 }
 
+// 只在项目工作树确实消失时允许管理记录、读取本地历史。存在但未授权的目录、
+// 旧临时目录和 I/O 错误仍沿用原校验，执行、分支和队列始终走严格的 scope。
+pub async fn catalog_scope(
+    state: &Server,
+    id: &str,
+    task: &str,
+) -> Result<(Value, bool), Response> {
+    match scope(state, id, task).await {
+        Ok(scope) => Ok((scope, false)),
+        Err(err) if id != "temporary" && err.status() == StatusCode::BAD_REQUEST => {
+            let record = state
+                .catalog
+                .owned_task(id, task)
+                .await
+                .map_err(|_| missing())?;
+            let path = std::path::Path::new(record["cwd"].as_str().ok_or_else(invalid)?);
+            if path.is_absolute()
+                && matches!(tokio::fs::try_exists(path).await, Ok(false))
+                && catalog::allowed(state, path).await
+            {
+                return Ok((submissions::project(state, id).await?, true));
+            }
+            Err(err)
+        }
+        Err(err) => Err(err),
+    }
+}
+
 pub async fn owned_workspace(
     state: &Server,
     id: &str,
@@ -152,7 +180,11 @@ pub async fn manage(
     if let Some(title) = params["title"].as_str() {
         params["title"] = json!(title.trim())
     }
-    let scope = scope(&state, id, task).await?;
+    let scope = if op == "task.fork" {
+        scope(&state, id, task).await?
+    } else {
+        catalog_scope(&state, id, task).await?.0
+    };
     let result = host::call(&state, op, params, scope).await?;
     if op == "task.fork" {
         return Ok((StatusCode::CREATED, Json(result)).into_response());
@@ -192,12 +224,27 @@ pub async fn turn(
         return Err(invalid());
     }
     let scope = scope(&state, id, task).await?;
+    let steering = if steer {
+        let key = headers
+            .get("idempotency-key")
+            .and_then(|k| k.to_str().ok())
+            .filter(|k| !k.trim().is_empty() && k.len() <= 128)
+            .ok_or_else(invalid)?;
+        // 路径中的回合也是提交身份的一部分，避免同键误命中其他回合或普通发送。
+        let identity = submissions::identity(id, task, key, &json!(["turn.steer", turn, input]));
+        if let Some(result) = submissions::replay(&state, &identity).await? {
+            return Ok((StatusCode::ACCEPTED, Json(result)).into_response());
+        }
+        Some(identity)
+    } else {
+        None
+    };
     let snapshot = host::call(&state, "task.read", json!({"taskId":task}), scope.clone()).await?;
     let current = snapshot["snapshot"]["turns"]
         .as_array()
         .and_then(|turns| turns.iter().find(|t| t["id"] == *turn))
         .ok_or_else(|| error(StatusCode::NOT_FOUND, "TURN_NOT_FOUND", "Turn not found"))?;
-    if steer {
+    if let Some(identity) = steering {
         if current["status"] != "running" {
             return Err(error(
                 StatusCode::CONFLICT,
@@ -208,10 +255,9 @@ pub async fn turn(
         let prompt = attachments::prompt(&state, id, &input["input"]).await?;
         let mut params = json!({"taskId":task,"turnId":turn,"input":prompt});
         if snapshot["snapshot"]["acpSession"]["canSteer"] == true {
-            params["idempotencyKey"] =
-                json!(headers["idempotency-key"].to_str().map_err(|_| invalid())?);
+            params["idempotencyKey"] = identity["key"].clone();
         }
-        let response = host::call(&state, "turn.steer", params, scope).await?;
+        let response = submissions::deliver(&state, "turn.steer", identity, params, scope).await?;
         return Ok((StatusCode::ACCEPTED, Json(response)).into_response());
     }
     // 已完成的回合直接确认，禁止将中断意图转给后续回合。
@@ -254,7 +300,7 @@ pub async fn delete_archived(
         }
         let task = task["id"].as_str().ok_or_else(invalid)?;
         let result = async {
-            let scope = scope(&state, id, task).await.ok()?;
+            let (scope, _) = catalog_scope(&state, id, task).await.ok()?;
             let record = state.catalog.owned_task(id, task).await.ok()?;
             let metadata = codexly_service::local_catalog::sidebar::map_task(&record).ok()?;
             if record["archived"] != true || !filter.matches(&metadata.updated_at) {

@@ -1219,6 +1219,71 @@ test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再�
   }
 });
 
+test("引导回执跨重启保留，只有确认未投递才允许原键重试", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "steer-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  await store.close();
+  const host = join(directory, "host.mjs");
+  await writeFile(
+    host,
+    `
+    import { createInterface } from "node:readline";
+    import { appendFileSync, existsSync } from "node:fs";
+    const log = new URL("./calls", import.meta.url);
+    for await (const line of createInterface({ input: process.stdin })) {
+      const { id, method, params } = JSON.parse(line);
+      const send = data => console.log(JSON.stringify({ id, ...data }));
+      if (method === "task.read") {
+        send({ snapshotProjectId: "temporary", result: {
+          acpSession: { canSteer: true }, turns: [{ id: "turn", status: "running" }]
+        }});
+      } else if (method === "turn.steer") {
+        const first = !existsSync(log);
+        appendFileSync(log, params.idempotencyKey + "\\n");
+        if (first) send({ error: "ACP_HOST_PROMPT_NOT_SUBMITTED" });
+        else if (params.idempotencyKey === "unknown") send({ error: "SUBMISSION_OUTCOME_UNKNOWN" });
+        else send({ result: { status: "accepted", taskId: params.taskId, turnId: params.turnId } });
+      } else send({ result: { id: "turn", status: "running" } });
+    }`,
+  );
+  const start = () => createRustWebServer({ staticRoot: directory }, directory, process.env, host);
+  let app = start();
+  try {
+    let origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const post = (path: string, key: string, body: object) =>
+      fetch(origin + "/v1/temporary" + path, {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify(body),
+      });
+    const input = { type: "prompt", text: "hello", attachments: [], skills: [] };
+    const created = await post("/submissions", "start", { type: "acp-prompt", input });
+    const { taskId } = (await created.json()) as { taskId: string };
+    const steer = (key: string, turn = "turn", text = "hello") =>
+      post("/tasks/" + taskId + "/turns/" + turn + "/steer", key, {
+        taskId,
+        input: { ...input, text },
+      });
+    expect((await steer("safe")).status).toBe(502);
+    expect((await steer("safe")).status).toBe(202);
+    expect((await steer("unknown")).status).toBe(409);
+    expect((await steer("unknown")).status).toBe(409);
+    await app.close();
+    app = start();
+    origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    expect(await (await steer("safe")).json()).toMatchObject({ status: "accepted", taskId });
+    expect(await (await steer("unknown")).json()).toMatchObject({
+      code: "SUBMISSION_OUTCOME_UNKNOWN",
+    });
+    expect(await readFile(join(directory, "calls"), "utf8")).toBe("safe\nsafe\nunknown\n");
+    expect((await steer("safe", "other")).status).toBe(409);
+    expect((await steer("unknown", "turn", "changed")).status).toBe(409);
+  } finally {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端可接管", { timeout: 20000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-ipc-"));
   const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
@@ -1441,6 +1506,33 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
     expect(await started.json()).toMatchObject({
       task: { workspacePath: createdTask.workspacePath },
     });
+    git("worktree", "remove", tree);
+    const task = "/tasks/" + taskId;
+    const cached = {
+      writeAccess: "unavailable",
+      turns: [expect.objectContaining({ status: "completed" })],
+    };
+    expect(await (await fetch(base + task)).json()).toMatchObject({ snapshot: cached });
+    expect(await (await fetch(base + task + "/navigation")).json()).toMatchObject({
+      task: { snapshot: cached },
+    });
+    expect((await post("/submissions", { ...prompt, taskId })).status).toBe(400);
+    expect((await post(task + "/fork", {})).status).toBe(400);
+    expect((await post(task + "/unsubscribe", {})).status).toBe(200);
+    // 原位置被普通目录占用时仍需拒绝访问，不能把它当作原工作树。
+    await mkdir(tree);
+    expect((await fetch(base + task)).status).toBe(400);
+    expect((await post(task + "/archive", {})).status).toBe(400);
+    await rm(tree, { recursive: true });
+    expect((await post(task + "/archive", {})).status).toBe(200);
+    expect((await post(task + "/unarchive", {})).status).toBe(200);
+    const deleted = await fetch(base + task, {
+      method: "DELETE",
+      headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      body: "{}",
+    });
+    expect(deleted.status).toBe(200);
+    expect(await store.catalog("task.read", { id: taskId })).toBeNull();
   } finally {
     await server.close();
     await store.close();

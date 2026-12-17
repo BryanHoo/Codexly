@@ -215,44 +215,7 @@ pub async fn start(
             return Err(conflict());
         }
     }
-    let receipt = store
-        .call("acp.submission.begin", identity.clone())
-        .await
-        .map_err(|_| conflict())?;
-    let turn = match receipt["status"].as_str() {
-        Some("completed") => receipt["result"].clone(),
-        Some("unknown") => {
-            return Err(error(
-                StatusCode::CONFLICT,
-                "SUBMISSION_OUTCOME_UNKNOWN",
-                "Submission outcome is unknown",
-            ));
-        }
-        Some("reserved") => {
-            let result = match host::call(state, "prompt.start", params, scope).await {
-                Ok(result) => result,
-                Err(response) => {
-                    if response.extensions().get::<host::NotSubmitted>().is_some() {
-                        store
-                            .call("acp.submission.retry", identity)
-                            .await
-                            .map_err(|_| conflict())?;
-                    }
-                    return Err(response);
-                }
-            };
-            identity["result"] = result.clone();
-            let saved = store
-                .call("acp.submission.complete", identity)
-                .await
-                .map_err(|_| conflict())?;
-            if saved["status"] != "completed" {
-                return Err(conflict());
-            }
-            result
-        }
-        _ => return Err(conflict()),
-    };
+    let turn = deliver(state, "prompt.start", identity, params, scope).await?;
     let mut result = json!({"taskId":task,"turn":turn,"checkpoint":checkpoint});
     if first {
         result["createdTask"] = json!(
@@ -260,6 +223,72 @@ pub async fn start(
         )
     }
     Ok(result)
+}
+
+// 引导重试先读回执，避免回合已结束或附件已清理时丢失上次的真实结果。
+pub async fn replay(state: &Server, identity: &Value) -> Result<Option<Value>, Response> {
+    let mut receipt = state
+        .catalog
+        .call("acp.submission.read", identity.clone())
+        .await
+        .map_err(|_| conflict())?;
+    match receipt["status"].as_str() {
+        Some("available") => Ok(None),
+        Some("completed") => Ok(Some(receipt["result"].take())),
+        _ => Err(receipt_error(&receipt)),
+    }
+}
+
+fn receipt_error(receipt: &Value) -> Response {
+    if receipt["status"] == "unknown" {
+        error(
+            StatusCode::CONFLICT,
+            "SUBMISSION_OUTCOME_UNKNOWN",
+            "Submission outcome is unknown",
+        )
+    } else {
+        conflict()
+    }
+}
+
+// 预读不占用发送权。校验完成后再用同一事务竞争回执，只有明确未提交才能释放。
+pub async fn deliver(
+    state: &Server,
+    method: &'static str,
+    mut identity: Value,
+    params: Value,
+    scope: Value,
+) -> Result<Value, Response> {
+    let store = &state.catalog;
+    let mut receipt = store
+        .call("acp.submission.begin", identity.clone())
+        .await
+        .map_err(|_| conflict())?;
+    match receipt["status"].as_str() {
+        Some("reserved") => (),
+        Some("completed") => return Ok(receipt["result"].take()),
+        _ => return Err(receipt_error(&receipt)),
+    }
+    match host::call(state, method, params, scope).await {
+        Ok(result) => identity["result"] = result,
+        Err(response) => {
+            if response.extensions().get::<host::NotSubmitted>().is_some() {
+                store
+                    .call("acp.submission.retry", identity)
+                    .await
+                    .map_err(|_| conflict())?;
+            }
+            return Err(response);
+        }
+    }
+    let mut saved = store
+        .call("acp.submission.complete", identity)
+        .await
+        .map_err(|_| conflict())?;
+    if saved["status"] != "completed" {
+        return Err(conflict());
+    }
+    Ok(saved["result"].take())
 }
 
 pub async fn queue(

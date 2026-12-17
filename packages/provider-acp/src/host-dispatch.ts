@@ -426,20 +426,18 @@ export async function dispatchAcpHost(
       signal.throwIfAborted();
       return provider.startTurn(id, params["input"], params["options"]);
     case "task.read": {
-      const result = await readTaskWithCheckpoint(
-        provider,
-        id,
-        {
-          signal,
-          checkWriteAccess: typeof params["cursor"] !== "string" && "background",
-          ...(typeof params["cursor"] === "string" ? { cursor: params["cursor"] } : {}),
-          ...(typeof params["summary"] === "boolean" ? { summary: params["summary"] } : {}),
-        },
-        (snapshot) => {
-          // 响应与事件进入同一个 stdout 顺序队列，原生侧才能捕获准确的事件序号。
-          sendSnapshot(snapshot, scope.id);
-        },
-      );
+      const { cursor, summary, localOnly } = params;
+      const input = {
+        signal,
+        checkWriteAccess:
+          localOnly === true ? "localOnly" : typeof cursor !== "string" && "background",
+        ...(typeof cursor === "string" ? { cursor } : {}),
+        ...(typeof summary === "boolean" ? { summary } : {}),
+      } as const;
+      const result = await readTaskWithCheckpoint(provider, id, input, (snapshot) => {
+        // 响应与事件进入同一个 stdout 顺序队列，原生侧才能捕获准确的事件序号。
+        sendSnapshot(snapshot, scope.id);
+      });
       return result === undefined ? undefined : ACP_HOST_RESPONSE_SENT;
     }
     case "task.fork": {

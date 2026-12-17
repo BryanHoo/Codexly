@@ -246,10 +246,7 @@ pub async fn release_project(state: &Server, id: &str) {
 }
 
 async fn request(state: &Server, method: &'static str, params: Value) -> Response {
-    scoped(state, method, params, Value::Null).await
-}
-async fn scoped(state: &Server, method: &'static str, params: Value, scope: Value) -> Response {
-    match call(state, method, params, scope).await {
+    match call(state, method, params, Value::Null).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => e,
     }
@@ -366,21 +363,23 @@ pub async fn task(
     Path(path): Path<HashMap<String, String>>,
     uri: axum::http::Uri,
     Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let Some(id) = catalog::scope(&path) else {
-        return missing();
-    };
+) -> Result<Json<Value>, Response> {
+    let id = catalog::scope(&path).ok_or_else(missing)?;
     let task = &path["task"];
-    let scope = match tasks::scope(&state, id, task).await {
-        Ok(v) => v,
-        Err(e) => return e,
-    };
-    let method = if uri.path().ends_with("/queue") {
-        "queue.list"
-    } else {
-        "task.read"
-    };
-    scoped(&state,method,json!({"taskId":task,"cursor":q.get("cursor"),"summary":q.get("summary").is_some_and(|v|v=="true")}),scope).await
+    if uri.path().ends_with("/queue") {
+        let scope = tasks::scope(&state, id, task).await?;
+        return call(&state, "queue.list", json!({"taskId":task}), scope)
+            .await
+            .map(Json);
+    }
+    let (scope, local_only) = tasks::catalog_scope(&state, id, task).await?;
+    let params = json!({
+        "taskId": task,
+        "localOnly": local_only,
+        "cursor": q.get("cursor"),
+        "summary": q.get("summary").is_some_and(|v| v == "true")
+    });
+    call(&state, "task.read", params, scope).await.map(Json)
 }
 
 pub async fn models(State(state): State<App>) -> Response {
@@ -411,8 +410,14 @@ pub async fn navigation(
     if !visible().await? {
         return Ok(Json(json!({"task":null})));
     }
-    let scope = tasks::scope(&state, id, task).await?;
-    let snapshot = call(&state, "task.read", json!({"taskId":task}), scope).await;
+    let (scope, local_only) = tasks::catalog_scope(&state, id, task).await?;
+    let snapshot = call(
+        &state,
+        "task.read",
+        json!({"taskId":task,"localOnly":local_only}),
+        scope,
+    )
+    .await;
     // 宿主读取会话期间仍可能收到另一个客户端的归档或删除。
     if !visible().await? {
         return Ok(Json(json!({"task":null})));
@@ -496,6 +501,10 @@ pub async fn action(
         }
         _ => return Err(invalid()),
     };
-    let scope = tasks::scope(&state, id, task).await?;
+    let scope = if op == "session.unsubscribe" {
+        tasks::catalog_scope(&state, id, task).await?.0
+    } else {
+        tasks::scope(&state, id, task).await?
+    };
     Ok((status, Json(call(&state, op, params, scope).await?)).into_response())
 }

@@ -51,11 +51,16 @@ export async function readAcpTaskSnapshot(
   const previousBackground = source.background?.revision;
   const checkInBackground = input.checkWriteAccess === "background";
   const checkSynchronously = input.checkWriteAccess === true;
-  let writeAccess: AgentProviderTaskSnapshot["writeAccess"] = source.external
-    ? "external"
-    : checkInBackground || checkSynchronously
-      ? "writable"
-      : undefined;
+  // 工作树已被移除时只读本地快照，禁止通过历史修复或写入权检查重新加载原生会话。
+  const localOnly = input.checkWriteAccess === "localOnly";
+  const readOnly = localOnly || source.external;
+  let writeAccess: AgentProviderTaskSnapshot["writeAccess"] = localOnly
+    ? "unavailable"
+    : source.external
+      ? "external"
+      : checkInBackground || checkSynchronously
+        ? "writable"
+        : undefined;
   let backgroundRepair: AcpRepair = false;
   const loadSession = (repairHistory: AcpRepair, current: LocalTask) => {
     // 后台恢复也持有任务锁，给 CodeFree 单独设时限，避免阻塞归档和删除。
@@ -79,7 +84,7 @@ export async function readAcpTaskSnapshot(
   let page = await source.history.read(task.id, input.cursor).catch(async (error: unknown) => {
     // 只修复当前投影；旧游标、普通 I/O 错误和活动回合不触发整份回放。
     if (
-      source.external ||
+      readOnly ||
       input.cursor ||
       source.active() ||
       !task.sessionId ||
@@ -93,7 +98,7 @@ export async function readAcpTaskSnapshot(
   });
   if (page === null) page = await source.history.read(task.id);
   // 跨宿主只读时不恢复会话、不重放历史，也不在后台申请写入权。
-  else if (!source.external && !input.cursor && !previous && task.sessionId) {
+  else if (!readOnly && !input.cursor && !previous && task.sessionId) {
     const recover = await source.needsReplay?.();
     const codefree = task.provider === "acp-codefree-o";
     const codex = task.provider === "codex";
@@ -146,7 +151,7 @@ export async function readAcpTaskSnapshot(
   }
   // 只在打开缺少标题的历史会话时补齐目录，分页和侧栏刷新无需读取聊天正文。
   if (
-    !source.external &&
+    !readOnly &&
     source.store &&
     !input.cursor &&
     !task.title &&
