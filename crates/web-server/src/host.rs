@@ -286,6 +286,17 @@ pub async fn call(
         Ok(Ok(mut msg)) if msg.get("result").is_some() => Ok(msg["result"].take()),
         Ok(Ok(msg)) => {
             let code = msg["error"].as_str().unwrap_or_default();
+            // 安装和目录读取共用宿主生成的脱敏诊断，沿用设置页识别的 HTTP 错误契约。
+            if matches!(method, "agents.install" | "agents.list")
+                && let Some(detail) = code.strip_prefix("ACP_AGENT_INSTALL_FAILED:")
+                && !detail.trim().is_empty()
+            {
+                return Err(error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "ACP_AGENT_INSTALL_FAILED",
+                    detail,
+                ));
+            }
             let rejected = codexly_service::local_catalog::confirmed_not_submitted(code);
             let mut response=match code {
                 "ACP_PROJECT_CAPACITY"=>(StatusCode::SERVICE_UNAVAILABLE,Json(json!({"code":"ACP_PROJECT_CAPACITY","message":"ACP project capacity reached","retryable":true}))).into_response(),

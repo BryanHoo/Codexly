@@ -334,10 +334,15 @@ export class AcpRuntime {
     });
   }
   /** 原生读取已校验任务归属的正文附件，导出期间持有缓存使用权。 */
-  async exportCachedTaskAttachment(taskId: string, attachmentId: string) {
+  async exportCachedTaskAttachment(taskId: string, attachmentId: string, maxBytes?: number) {
     const release = await this.#history.cache.acquireForRead(taskId);
     try {
-      return await exportTaskAttachment(this.#history.cache.content(taskId), taskId, attachmentId);
+      return await exportTaskAttachment(
+        this.#history.cache.content(taskId),
+        taskId,
+        attachmentId,
+        maxBytes,
+      );
     } finally {
       await release?.();
     }

@@ -32,6 +32,53 @@ async function fixture(script: string) {
   };
 }
 
+test("目录和安装失败在本机及转发路径上保留宿主诊断", async () => {
+  const errors = {
+    codex: "ACP_NODE_NOT_FOUND",
+    claude: "写入 Agent 安装目录失败：磁盘空间不足（ENOSPC）",
+    list: "创建 Agent 安装目录失败：权限不足（EACCES）",
+  };
+  const app = await fixture(`
+    const errors = ${JSON.stringify(errors)};
+    for await (const line of createInterface({input:process.stdin})) {
+      const {id,method,params}=JSON.parse(line);
+      const detail = method === "agents.list" ? errors.list : errors[params.engine];
+      console.log(JSON.stringify({id,error:"ACP_AGENT_INSTALL_FAILED:"+detail}));
+    }
+  `);
+  const peer = app.start();
+  try {
+    const origin = await app.server.listen(listen);
+    const remote = await peer.listen(listen);
+    for (const [base, engine] of [
+      [origin, "codex"],
+      [remote, "claude"],
+    ] as const) {
+      const response = await fetch(base + "/v1/acp/registry/install", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": engine },
+        body: JSON.stringify({ engine }),
+      });
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({
+        code: "ACP_AGENT_INSTALL_FAILED",
+        message: errors[engine],
+        retryable: false,
+      });
+    }
+    const list = await fetch(remote + "/v1/acp/registry");
+    expect(list.status).toBe(422);
+    expect(await list.json()).toEqual({
+      code: "ACP_AGENT_INSTALL_FAILED",
+      message: errors.list,
+      retryable: false,
+    });
+  } finally {
+    await peer.close();
+    await app.close();
+  }
+});
+
 test(
   "32 个 HTTP 请求断开后释放槽位并按原 ID 取消，转发与本机请求均可继续",
   { timeout: 15000 },

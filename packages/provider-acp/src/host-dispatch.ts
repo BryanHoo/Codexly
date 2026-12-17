@@ -237,12 +237,18 @@ export async function dispatchAcpHost(
       throw new Error("Task not found");
     // 附件导出不建立项目运行时，避免工作树任务 cwd 与已打开项目根产生作用域冲突。
     const attachment = text(params, "attachmentId");
+    const maxBytes = params["maxBytes"];
+    if (
+      maxBytes !== undefined &&
+      (typeof maxBytes !== "number" || !Number.isSafeInteger(maxBytes) || maxBytes < 0)
+    )
+      throw new Error("Invalid attachment size limit");
     try {
-      return await queue.exportAttachment(scope.id, id, attachment);
+      return await queue.exportAttachment(scope.id, id, attachment, maxBytes);
     } catch (error) {
       if (!(error instanceof TaskAttachmentNotFoundError) || attachment.startsWith("queue-"))
         throw error;
-      return runtime.exportCachedTaskAttachment(id, attachment);
+      return runtime.exportCachedTaskAttachment(id, attachment, maxBytes);
     }
   }
   if (method === "search.occurrences") {

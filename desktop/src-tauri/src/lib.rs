@@ -200,8 +200,11 @@ pub fn run() {
             "task-attachment",
             |context, request, responder| {
                 let app = context.app_handle().clone();
+                let main_webview = context.webview_label() == "main";
                 tauri::async_runtime::spawn(async move {
-                    responder.respond(application::acp_attachments::respond(&app, request).await);
+                    responder.respond(
+                        application::acp_attachments::respond(&app, main_webview, request).await,
+                    );
                 });
             },
         )

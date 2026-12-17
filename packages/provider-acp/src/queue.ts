@@ -154,20 +154,21 @@ export class AcpQueue {
     const runtime = await this.#runtime(provider, project, task);
     return this.#queue.withTaskLock(runtime, () => this.#queue.list(runtime));
   }
-  async exportAttachment(projectId: string, taskId: string, id: string) {
+  async exportAttachment(projectId: string, taskId: string, id: string, maxBytes?: number) {
     if (legacyId.test(id)) {
       return this.#queue.withTaskLock({ projectId, taskId }, async () => {
         const file = (await this.#repository.legacyAttachments?.(projectId, taskId))?.get(id);
-        if (!file) throw new TaskAttachmentNotFoundError();
+        if (!file || (maxBytes !== undefined && file.attachment.size > maxBytes))
+          throw new TaskAttachmentNotFoundError();
         return file;
       });
     }
-    if (!id.startsWith("queue-")) return this.attachments.export(taskId, id);
+    if (!id.startsWith("queue-")) return this.attachments.export(taskId, id, maxBytes);
     return this.#queue.withTaskLock({ projectId, taskId }, async () => {
       const records = await this.#repository.listQueue(projectId, taskId);
       if (!records.some((record) => record.input.attachments.some((item) => item.id === id)))
         throw new Error("队列附件不存在");
-      return this.attachments.export(taskId, id);
+      return this.attachments.export(taskId, id, maxBytes);
     });
   }
   async start(

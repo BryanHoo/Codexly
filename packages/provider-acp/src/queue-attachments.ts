@@ -59,9 +59,9 @@ export class AcpQueueAttachments {
     return location.store.read(task, location.id);
   }
 
-  async export(task: string, id: string) {
+  async export(task: string, id: string, maxBytes?: number) {
     const location = this.#location(task, id);
-    const exported = await exportTaskAttachment(location.store, task, location.id);
+    const exported = await exportTaskAttachment(location.store, task, location.id, maxBytes);
     return { ...exported, attachment: { ...exported.attachment, id } };
   }
 

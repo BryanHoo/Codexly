@@ -15,14 +15,20 @@ export class TaskAttachmentNotFoundError extends Error {
 export async function exportTaskAttachment(
   store: {
     directory: string;
-    read(taskId: string, id: string): Promise<AgentProviderAttachment | undefined>;
+    read(
+      taskId: string,
+      id: string,
+      maxBytes?: number,
+    ): Promise<AgentProviderAttachment | undefined>;
     metadata(taskId: string, id: string): Promise<AgentMessageAttachment>;
   },
   taskId: string,
   attachmentId: string,
+  maxBytes?: number,
 ) {
-  const attachment = await store.read(taskId, attachmentId);
-  if (!attachment) throw new TaskAttachmentNotFoundError();
+  const attachment = await store.read(taskId, attachmentId, maxBytes);
+  if (!attachment || (maxBytes !== undefined && attachment.content.byteLength > maxBytes))
+    throw new TaskAttachmentNotFoundError();
   const directory = join(
     store.directory,
     "exports",

@@ -68,7 +68,7 @@ export class HistoricalTaskAttachments {
       }
     }
   }
-  async read(taskId: string, id: string) {
+  async read(taskId: string, id: string, maxBytes?: number) {
     let metadata: Omit<HistoricalAttachmentMetadata, "schemaVersion"> & { schemaVersion: unknown };
     try {
       metadata = JSON.parse(
@@ -79,6 +79,8 @@ export class HistoricalTaskAttachments {
       throw error;
     }
     if (metadata.schemaVersion !== 1 || metadata.attachment.id !== id) return undefined;
+    // 按任务引用的元数据限制预览，避免 Worker 为超限正文分配缓冲区。
+    if (maxBytes !== undefined && metadata.attachment.size > maxBytes) return undefined;
     await this.store.restoreAttachment(taskId, { ...metadata, schemaVersion: 1 });
     return this.store.read(taskId, id);
   }

@@ -275,15 +275,16 @@ it("共享宿主以目录反向请求管理双引擎身份，正确接收拆分 
       )
       .find(({ mediaType }) => mediaType === "audio/wav");
     if (!media) throw new Error("缺少实时音频引用");
-    const requestMedia = (id: number, projectId: string) => {
+    const requestMedia = (id: number, projectId: string, maxBytes: number) => {
       host.receive(
         Buffer.from(
-          `${JSON.stringify({ id, method: "attachment.export", scope: { ...scope, id: projectId }, params: { taskId: task.id, attachmentId: media.id } })}\n`,
+          `${JSON.stringify({ id, method: "attachment.export", scope: { ...scope, id: projectId }, params: { taskId: task.id, attachmentId: media.id, maxBytes } })}\n`,
         ),
       );
     };
-    requestMedia(10, scope.id);
-    requestMedia(11, "other");
+    requestMedia(10, scope.id, audio.byteLength);
+    requestMedia(11, "other", audio.byteLength);
+    requestMedia(12, scope.id, audio.byteLength - 1);
     const exported = await vi.waitFor(() => {
       const result = replies.find((reply) => reply["id"] === 10)?.["result"] as
         { path: string; mediaType: string } | undefined;
@@ -294,6 +295,9 @@ it("共享宿主以目录反向请求管理双引擎身份，正确接收拆分 
     expect(await readFile(exported)).toEqual(audio);
     await vi.waitFor(() => {
       expect(replies.find((reply) => reply["id"] === 11)).toMatchObject({
+        error: "ACP_HOST_REQUEST_FAILED",
+      });
+      expect(replies.find((reply) => reply["id"] === 12)).toMatchObject({
         error: "ACP_HOST_REQUEST_FAILED",
       });
     });
