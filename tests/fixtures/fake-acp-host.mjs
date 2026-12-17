@@ -3,9 +3,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 const { AcpHost, AcpProcess } = await import(
-  process.env["CODEXLY_E2E_RUN_DIRECTORY"]
-    ? "./providers/acp/index.js"
-    : "../../dist/providers/acp/index.js"
+  process.env["CODEXLY_E2E_RUN_DIRECTORY"] ? "./acp.js" : "../../.test-dist/acp.js"
 );
 
 const fakeAgent = fileURLToPath(new URL("./fake-acp-agent.mjs", import.meta.url));

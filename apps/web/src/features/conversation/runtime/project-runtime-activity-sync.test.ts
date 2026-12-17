@@ -254,3 +254,27 @@ test.each(["completed", "interrupted", "failed"] as const)(
     }
   },
 );
+
+test.each(["task", "project", "snapshot"])("移除活动后不再确认旧版本 %s", (scope) => {
+  const runtime = createProjectRuntimeManager({} as CodexlyRuntimeClient);
+  const acknowledge = vi.fn();
+  runtime.onTaskActivityViewed = acknowledge;
+  const task = {
+    projectId: "p",
+    taskId: "t",
+    taskName: "新聊天",
+    status: "completed" as const,
+    requiresApproval: false,
+  };
+  try {
+    runtime.reconcileTaskActivities([{ ...task, version: 7 }], runtime.getTaskActivity());
+    if (scope === "task") runtime.forgetTask("p", "t");
+    else if (scope === "project") runtime.forgetProject("p");
+    else runtime.reconcileTaskActivities([], runtime.getTaskActivity());
+    runtime.reconcileTaskActivities([task], runtime.getTaskActivity());
+    runtime.viewTask("p", "t");
+    expect(acknowledge).not.toHaveBeenCalled();
+  } finally {
+    runtime.dispose();
+  }
+});

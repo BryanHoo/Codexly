@@ -11,6 +11,9 @@ export default async function prepareE2e() {
   const cleanup = () => rm(runDirectory, { recursive: true, force: true });
   try {
     await cp(new URL("../dist", import.meta.url), join(runDirectory, "dist"), { recursive: true });
+    await cp(new URL("../.test-dist", import.meta.url), join(runDirectory, "dist"), {
+      recursive: true,
+    });
     // 只给隔离的浏览器测试副本加入取消探针，发行二进制不编译该路由。
     execFileSync(
       "cargo",

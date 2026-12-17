@@ -81,12 +81,6 @@ export default defineConfig({
           lines: 60,
           statements: 60,
         },
-        "packages/server/src/server-delivery.ts": {
-          branches: 85,
-          functions: 100,
-          lines: 90,
-          statements: 90,
-        },
       },
     },
     exclude: [...configDefaults.exclude, "**/*.performance.test.{ts,tsx}"],

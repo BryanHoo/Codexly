@@ -3,6 +3,7 @@
   "include": ["files"],
   // 这些历史路径在启用检查前已经存在，保留基线以便新出现的孤立文件能使检查失败。
   "ignoreFiles": [
+    "tools/app-recovery-plugin.d.mts",
     "tools/extract-release-notes.d.mts",
     "tools/project-language-plugin.d.mts",
     "apps/web/src/features/conversation/runtime/task-store-identity.ts",

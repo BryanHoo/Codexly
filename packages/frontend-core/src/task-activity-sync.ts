@@ -88,22 +88,23 @@ export function reconcileActivitySnapshots<T>(
   current: ReadonlyMap<string, T>,
   baseline: ReadonlyMap<string, T>,
   snapshots: readonly TaskActivitySnapshot[],
-  synchronizedKeys: Set<string>,
+  synchronizedVersions: Map<string, number | undefined>,
   update: (snapshot: TaskActivitySnapshot, previous: T | undefined) => T,
 ): ReadonlyMap<string, T> {
   let next: Map<string, T> | undefined;
   const present = new Set(snapshots.map(keyFor));
-  for (const key of synchronizedKeys) {
+  for (const key of synchronizedVersions.keys()) {
     if (present.has(key)) continue;
     if (current.get(key) !== baseline.get(key)) continue;
     if (current.has(key)) (next ??= new Map(current)).delete(key);
-    synchronizedKeys.delete(key);
+    synchronizedVersions.delete(key);
   }
   for (const snapshot of snapshots) {
     const key = keyFor(snapshot),
       previous = current.get(key);
     if (previous !== baseline.get(key)) continue;
-    synchronizedKeys.add(key);
+    // 无版本的摘要也要跟踪；快照移除时同步回收已读确认所用的版本。
+    synchronizedVersions.set(key, snapshot.version);
     const record = update(snapshot, previous);
     if (record !== previous) (next ??= new Map(current)).set(key, record);
   }

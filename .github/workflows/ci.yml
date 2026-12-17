@@ -69,10 +69,8 @@ jobs:
       - name: Run macOS smoke tests
         run: |
           test_files=(
-            packages/server/src/project-directory-browser.test.ts
             apps/web/src/features/projects/components/project-directory-picker-dialog.test.tsx
             packages/core/src/system-browser.test.ts
-            packages/server/src/project-open.test.ts
             packages/provider-acp/src/connection-v1.test.ts
           )
           # Vitest 会忽略不存在的过滤项，运行前必须逐项校验。

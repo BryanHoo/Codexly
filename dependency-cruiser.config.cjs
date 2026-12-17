@@ -36,7 +36,7 @@ module.exports = {
     {
       name: "provider-does-not-depend-on-delivery",
       severity: "error",
-      from: { path: "^packages/provider-(codex|claude|acp)/src" },
+      from: { path: "^packages/provider-acp/src" },
       to: { path: "^(packages/(server|client)|apps/web|src)" },
     },
     {

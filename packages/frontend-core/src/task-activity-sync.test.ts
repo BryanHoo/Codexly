@@ -81,7 +81,7 @@ test("preserves live updates during snapshot omission and later removes acknowle
   const key = "p\u0000t",
     first = {},
     live = {},
-    synchronized = new Set([key]);
+    synchronized = new Map([[key, 1]]);
   const baseline = new Map([[key, first]]),
     current = new Map([[key, live]]);
   const update = vi.fn(() => ({}));

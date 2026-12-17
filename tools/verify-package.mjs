@@ -103,6 +103,14 @@ try {
   const files = new Set(manifest.files.map(({ path }) => path));
   if ([...files].some((file) => /^dist\/acp-host(?:$|[.-])/u.test(file)))
     throw new Error("ACP host entry points must ship only in platform packages");
+  for (const file of files) {
+    if (
+      /^(?:\.test-dist\/|dist\/(?:(?:providers|server|protocol|core|client)\/|(?:acp|server|scheduled-task-recurrence-worker|historical-attachment-worker|rust-web-server)\.js$))/u.test(
+        file,
+      )
+    )
+      throw new Error(`Unexpected development artifact in package: ${file}`);
+  }
   const requiredFiles = [
     "CHANGELOG.md",
     "docs/images/codexly-preview.webp",
@@ -118,11 +126,7 @@ try {
             "dist/codexly-web-server-" + target + (target.startsWith("win32-") ? ".exe" : ""),
         )
       : []),
-    "dist/providers/acp/index.js",
-    "dist/historical-attachment-worker.js",
-    "dist/server/index.js",
     "dist/sqlite-state-worker.js",
-    "dist/scheduled-task-recurrence-worker.js",
     "dist/web/index.html",
     "dist/web/index.html.br",
     "dist/web/index.html.gz",
@@ -259,11 +263,13 @@ try {
   }
 
   // 发布校验必须真实启动 Worker，单纯检查文件清单无法发现相对路径错误。
-  const { SqliteStateRepository } = await import("../dist/server/index.js");
-  const repository = await SqliteStateRepository.open(join(stateRoot, "state.sqlite3"));
+  const { SqliteStateRepository } = await import("../.test-dist/server.js");
+  const repository = await SqliteStateRepository.open(join(stateRoot, "state.sqlite3"), {
+    workerUrl: new URL("../dist/sqlite-state-worker.js", import.meta.url),
+  });
   // 已有 Codex 索引时，恢复旧会话才会动态加载 node:sqlite。必须走构建后的默认启动器，
   // 直接注入 AcpProcess 会跳过会话路径检查，无法发现打包后所有历史任务都被锁定的回归。
-  const { AcpRuntime } = await import("../dist/providers/acp/index.js");
+  const { AcpRuntime } = await import("../.test-dist/acp.js");
   const home = join(stateRoot, "codex");
   mkdirSync(home);
   const index = new DatabaseSync(join(home, "state_5.sqlite"));
@@ -302,7 +308,7 @@ try {
 
   // 实际启动附件 Worker 并写入正文，覆盖打包后的相对 URL、共享模块及异步文件流程。
   const attachmentWorker = new Worker(
-    new URL("../dist/historical-attachment-worker.js", import.meta.url),
+    new URL("../.test-dist/historical-attachment-worker.js", import.meta.url),
   );
   try {
     const text = "附件持久化发布验证";

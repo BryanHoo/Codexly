@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 await Promise.all(
   [
     "dist",
+    ".test-dist",
     "coverage",
     "playwright-report",
     "test-results",
@@ -14,6 +15,9 @@ await Promise.all(
     "packages/client/tsconfig.tsbuildinfo",
     "packages/core/tsconfig.tsbuildinfo",
     "packages/protocol/tsconfig.tsbuildinfo",
+    "packages/frontend-core/tsconfig.tsbuildinfo",
+    "packages/provider-acp/tsconfig.tsbuildinfo",
+    "packages/ui/tsconfig.tsbuildinfo",
     "packages/server/tsconfig.tsbuildinfo",
     "tests/tsconfig.tsbuildinfo",
   ].map((path) => rm(path, { force: true, recursive: true })),

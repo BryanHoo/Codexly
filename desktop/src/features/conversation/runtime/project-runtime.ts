@@ -45,7 +45,7 @@ import type { TaskActivitySnapshot as ActivitySnapshot } from "@codexly/protocol
 export class ProjectRuntimeManager {
   public onTaskActivityViewed: ((projectId: string, taskId: string, sequence?: number) => void) | undefined;
   readonly #taskActivityRead = new TaskActivityReadState();
-  readonly #synchronizedActivityKeys = new Set<string>();
+  readonly #synchronizedActivityVersions = new Map<string, number | undefined>();
   readonly #activityListeners = new Set<ActivityListener>();
   readonly #idleTimeoutMs: number;
   readonly #maxEventHistoryBytes: number;
@@ -124,7 +124,7 @@ export class ProjectRuntimeManager {
     }
     this.#projects.clear();
     this.#activityListeners.clear();
-    this.#synchronizedActivityKeys.clear();
+    this.#synchronizedActivityVersions.clear();
     this.#taskActivityCheckpoints.clear();
     this.#taskActivityRead.clear();
     this.#taskTitles.clear();
@@ -133,7 +133,7 @@ export class ProjectRuntimeManager {
 
   public forgetTask(projectId: string, taskId: string): void {
     this.#taskViews.forget(projectId, taskId);
-    this.#synchronizedActivityKeys.delete(createProjectTaskKey(projectId, taskId));
+    this.#synchronizedActivityVersions.delete(createProjectTaskKey(projectId, taskId));
     this.#updateTaskActivity(removeTaskActivity(this.#taskActivity, projectId, taskId));
     this.#taskActivityCheckpoints.delete(createProjectTaskKey(projectId, taskId));
     this.#taskActivityRead.delete(createProjectTaskKey(projectId, taskId));
@@ -155,6 +155,9 @@ export class ProjectRuntimeManager {
     this.#updateTaskActivity(nextActivity);
 
     const projectKeyPrefix = `${projectId}\u0000`;
+    for (const key of this.#synchronizedActivityVersions.keys()) {
+      if (key.startsWith(projectKeyPrefix)) this.#synchronizedActivityVersions.delete(key);
+    }
     for (const key of this.#taskActivityCheckpoints.keys()) {
       if (key.startsWith(projectKeyPrefix)) {
         this.#taskActivityCheckpoints.delete(key);
@@ -175,7 +178,7 @@ export class ProjectRuntimeManager {
   }
 
   public reconcileTaskActivities(tasks: readonly ActivitySnapshot[], baseline: TaskActivityMap): void {
-    const next = reconcileActivitySnapshots(this.#taskActivity, baseline, tasks, this.#synchronizedActivityKeys, (task, previous) => {
+    const next = reconcileActivitySnapshots(this.#taskActivity, baseline, tasks, this.#synchronizedActivityVersions, (task, previous) => {
       const key = createProjectTaskKey(task.projectId, task.taskId);
       // 全局摘要是本次读取的权威状态，回答/关闭不一定产生新事件；不能用正文水位拒绝它。
       // 在途响应的竞态由共享合并器的 baseline 保护，详情快照的水位则只进不退。

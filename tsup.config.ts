@@ -1,24 +1,10 @@
-import { defineConfig } from "tsup";
+import { defineConfig, type Options } from "tsup";
 
-export default defineConfig({
-  entry: {
-    cli: "src/cli.ts",
-    "scheduled-task-recurrence-worker": "packages/server/src/scheduled-task-recurrence-worker.js",
-    "historical-attachment-worker": "packages/core/src/historical-attachment-worker.js",
-    "client/index": "packages/client/src/index.ts",
-    "core/index": "packages/core/src/index.ts",
-    "protocol/index": "packages/protocol/src/index.ts",
-    "providers/acp/index": "packages/provider-acp/src/index.ts",
-    "server/index": "packages/server/src/sqlite-state-repository.ts",
-    "rust-web-server": "src/rust-web-server.ts",
-    "package-update-command": "src/package-update-command.ts",
-    "sqlite-state-worker": "packages/server/src/sqlite-state-worker.js",
-  },
+const shared: Options = {
   bundle: true,
+  external: ["sharp"],
   // 历史会话恢复按需加载 node:sqlite。去掉前缀会让 Node 尝试查找同名 npm 包。
   removeNodeProtocol: false,
-  // Node 与 Web 共用 dist；清除旧 Node 哈希文件，但保留刚构建的前端及预压缩资源。
-  clean: ["!web/**"],
   define: {
     CODEXLY_RELEASE_BUILD: JSON.stringify(process.env["CODEXLY_RELEASE_BUILD"] === "1"),
   },
@@ -56,10 +42,34 @@ export default defineConfig({
   },
   format: ["esm"],
   minify: true,
-  outDir: "dist",
   platform: "node",
   sourcemap: false,
   splitting: true,
   target: "node24",
   treeshake: true,
-});
+};
+
+export default defineConfig([
+  {
+    ...shared,
+    outDir: "dist",
+    clean: ["!web/**"],
+    entry: {
+      cli: "src/cli.ts",
+      "package-update-command": "src/package-update-command.ts",
+      "sqlite-state-worker": "packages/server/src/sqlite-state-worker.js",
+    },
+  },
+  {
+    ...shared,
+    // 回放、集成测试和发布校验需要独立的 JS 入口，避免测试依赖进入 npm 共享分块。
+    outDir: ".test-dist",
+    clean: true,
+    entry: {
+      "rust-web-server": "src/rust-web-server.ts",
+      server: "packages/server/src/sqlite-state-repository.ts",
+      acp: "packages/provider-acp/src/index.ts",
+      "historical-attachment-worker": "packages/core/src/historical-attachment-worker.js",
+    },
+  },
+]);

@@ -5,7 +5,7 @@ import {
   type Project,
 } from "@/protocol/index.js";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
-import { sidebarFilteredTaskQueryOptions } from "@codexly/ui/core/sidebar-filtered-task-pages";
+import { combinePinnedTasks, sidebarFilteredTaskQueryOptions } from "@codexly/ui/core/sidebar-filtered-task-pages";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo } from "react";
 import type { ProjectRuntimeManager } from "../conversation/runtime/project-runtime.js";
@@ -213,15 +213,10 @@ export function usePinnedProjectTasks(engines?: string) {
   const { client, projects } = useProjectData();
   const taskScopeIds = [TEMPORARY_TASK_SCOPE_ID, ...projects.map((project) => project.id)];
   // 各 Project 并行读取原生固定列表，单个 Project 内由 Query 顺序追踪全部 Cursor。
-  const pinnedQueries = useQueries({
+  return useQueries({
+    combine: combinePinnedTasks,
     queries: (engines === "" ? [] : taskScopeIds).map((projectId) =>
       projectPinnedTasksQueryOptions(projectId, client, engines),
     ),
   });
-
-  return {
-    error: pinnedQueries.find((query) => query.error !== null)?.error ?? null,
-    isPending: pinnedQueries.some((query) => query.isPending),
-    tasks: pinnedQueries.flatMap((query) => query.data ?? emptyTasks),
-  } as const;
 }

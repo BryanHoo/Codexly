@@ -39,12 +39,14 @@ try {
 }
 
 async function serveWeb() {
-  const { createRustWebServer } = await import("../dist/rust-web-server.js");
-  const { SqliteStateRepository } = await import("../dist/server/index.js");
+  const { createRustWebServer } = await import("../.test-dist/rust-web-server.js");
+  const { SqliteStateRepository } = await import("../.test-dist/server.js");
   Object.assign(process.env, replayEnvironment);
   const workspace = join(directory, "workspace");
   await mkdir(workspace);
-  const state = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const state = await SqliteStateRepository.open(join(directory, "state.sqlite3"), {
+    workerUrl: new URL("../dist/sqlite-state-worker.js", import.meta.url),
+  });
   const server = createRustWebServer(
     {
       workspaceRoots: [workspace],

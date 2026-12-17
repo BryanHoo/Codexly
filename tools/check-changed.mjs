@@ -175,7 +175,7 @@ function selectSteps() {
   }
   if (
     files.some((file) =>
-      /^(?:evals\/.*\.ts|packages\/core\/src\/(?:application-generation|application-preferences|task-title)\.ts|packages\/protocol\/src\/prompt-optimization[^/]*|packages\/server\/src\/git-commit-message\.ts)$/u.test(
+      /^(?:evals\/.*\.ts|packages\/core\/src\/(?:application-generation|application-preferences|task-title)\.ts|packages\/protocol\/src\/prompt-optimization[^/]*)$/u.test(
         file,
       ),
     ) &&
@@ -211,6 +211,12 @@ function selectSteps() {
       tool: "cargo",
       cwd: desktop,
       args: ["check", "--manifest-path", "src-tauri/Cargo.toml", "--locked"],
+    });
+
+  if (files.some((file) => file.startsWith("crates/")))
+    steps.push({
+      tool: "cargo",
+      args: ["check", "--manifest-path", "crates/Cargo.toml", "--locked"],
     });
 
   const knipWorkspaces = [...workspaces, desktop];

@@ -39,6 +39,12 @@ test("从合并基点选择下游项目和邻近测试，并保留暂存、删�
     git("branch", "base");
     expect(plan("base").steps).toEqual([]);
 
+    write("crates/service/src/lib.rs");
+    expect(plan("base").steps).toContainEqual({
+      tool: "cargo",
+      args: ["check", "--manifest-path", "crates/Cargo.toml", "--locked"],
+    });
+
     git("rm", "-q", "packages/protocol/src/旧 名.ts");
     git("commit", "-qm", "delete");
     write("desktop/src/menu.ts");

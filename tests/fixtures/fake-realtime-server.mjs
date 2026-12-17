@@ -9,7 +9,7 @@ const { createRustWebServer } = await import(
   pathToFileURL(join(runDirectory, "dist/rust-web-server.js")).href
 );
 const { SqliteStateRepository } = await import(
-  pathToFileURL(join(runDirectory, "dist/server/index.js")).href
+  pathToFileURL(join(runDirectory, "dist/server.js")).href
 );
 const persistenceRoot = await mkdtemp(join(tmpdir(), "codexly-e2e-acp-"));
 const persistence = await SqliteStateRepository.open(join(persistenceRoot, "state.sqlite3"));

@@ -1,6 +1,6 @@
 import { PROJECT_TASK_PAGE_SIZE, projectTasksInfiniteQueryOptions } from "@codexly/frontend-core";
 import type { AgentTask, AgentTaskPage } from "@codexly/protocol";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 
 export type SidebarTaskPageClient = Readonly<{
@@ -83,4 +83,13 @@ export function SidebarFilteredTaskPages({
       await query.fetchNextPage({ cancelRefetch: false });
     },
   });
+}
+
+// 保持 combine 引用稳定，让 useQueries 在结果不变时复用侧栏任务数组。
+export function combinePinnedTasks(queries: readonly UseQueryResult<readonly AgentTask[]>[]) {
+  return {
+    error: queries.find((query) => query.error !== null)?.error ?? null,
+    isPending: queries.some((query) => query.isPending),
+    tasks: queries.flatMap((query) => query.data ?? []),
+  } as const;
 }

@@ -14,18 +14,9 @@
     "@codexly/core": "workspace:*",
     "@codexly/protocol": "workspace:*",
     "@sinclair/typebox": "catalog:",
-    "better-sqlite3": "catalog:",
-    "ignore": "catalog:",
-    "image-dimensions": "catalog:",
-    "p-limit": "catalog:",
-    "rrule": "catalog:",
-    "safe-stable-stringify": "catalog:",
-    "simple-git": "catalog:",
-    "ws": "catalog:",
-    "@codexly/provider-acp": "workspace:*"
+    "better-sqlite3": "catalog:"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "catalog:",
-    "@types/ws": "catalog:"
+    "@types/better-sqlite3": "catalog:"
   }
 }

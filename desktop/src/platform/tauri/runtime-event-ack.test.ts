@@ -33,3 +33,23 @@ it("retries the same delivery IDs after failure without releasing invented credi
     vi.useRealTimers();
   }
 });
+
+it("连续失败时指数退避到 30 秒，释放后停止重试和接收", async () => {
+  vi.useFakeTimers();
+  const send = vi.fn().mockRejectedValue(new Error("offline"));
+  const ack = createRuntimeEventAcknowledger(send);
+  try {
+    ack({ streamId: 1, deliveryId: 1 });
+    await vi.advanceTimersByTimeAsync(60_999);
+    expect(send).toHaveBeenCalledTimes(6);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(send).toHaveBeenCalledTimes(7);
+    ack.dispose();
+    ack({ streamId: 1, deliveryId: 2 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(send).toHaveBeenCalledTimes(7);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

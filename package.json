@@ -58,7 +58,7 @@
     "build:rust": "cargo build --manifest-path crates/Cargo.toml --release --locked && node tools/stage-web-server.mjs",
     "bundle:check": "node ./tools/verify-web-bundle.mjs --report .artifacts/web-bundle-report.json",
     "bundle:report": "node ./tools/verify-web-bundle.mjs --read-report .artifacts/web-bundle-report.json",
-    "check": "pnpm run audit:prod && pnpm run format:check && pnpm run lint && pnpm run lint:architecture && pnpm run test && pnpm run test:release && pnpm run test:highlight && pnpm run test:performance && pnpm run build && pnpm run bundle:check && pnpm run package:check",
+    "check": "pnpm run audit:prod && pnpm run format:check && pnpm run lint && pnpm run lint:architecture && pnpm exec knip && pnpm run test && pnpm run test:release && pnpm run test:highlight && pnpm run test:performance && pnpm run build && pnpm run bundle:check && pnpm run package:check",
     "clean": "node ./tools/clean.mjs",
     "dev": "pnpm --filter @codexly/web dev",
     "format": "prettier --write .",
@@ -83,8 +83,7 @@
     "eval:prompts": "vitest run evals/ --maxWorkers 1"
   },
   "dependencies": {
-    "better-sqlite3": "catalog:",
-    "sharp": "catalog:"
+    "better-sqlite3": "catalog:"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",
@@ -96,6 +95,7 @@
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "prettier": "catalog:",
+    "sharp": "catalog:",
     "tsup": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

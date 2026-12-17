@@ -700,78 +700,9 @@
       "e2f77c288cb0af29": 1
     }
   },
-  "packages/server/src/acp-plan-scheduler-loop.test.ts": {
-    "no-test-waits": {
-      "29aedda8cbfae49f": 1,
-      "80cdbf2b08383a7c": 1
-    }
-  },
   "packages/server/src/app-storage-migration.test.ts": {
     "no-test-waits": {
       "efa95046dbf4e8f8": 1
-    }
-  },
-  "packages/server/src/git-command-concurrency.test.ts": {
-    "no-test-waits": {
-      "e2863d28298c40bb": 1
-    }
-  },
-  "packages/server/src/git-commit-process.test.ts": {
-    "no-test-waits": {
-      "f95529c445328dd6": 1
-    }
-  },
-  "packages/server/src/git-working-tree-concurrency.test.ts": {
-    "no-test-waits": {
-      "366dee0fad50b585": 2,
-      "48c13a7a9960bb76": 1,
-      "80cdbf2b08383a7c": 1
-    }
-  },
-  "packages/server/src/git-worktree.test.ts": {
-    "no-untracked-skip": {
-      "09012b646d3441f5": 1
-    }
-  },
-  "packages/server/src/performance.performance.test.ts": {
-    "no-test-waits": {
-      "80cdbf2b08383a7c": 1,
-      "9b1ff41d02e7dde9": 1,
-      "cb9f37dc6f7c3ff7": 1,
-      "ec71ab251b2f86d7": 1
-    },
-    "no-untracked-skip": {
-      "09012b646d3441f5": 1
-    }
-  },
-  "packages/server/src/persistent-task-queue.test.ts": {
-    "no-test-waits": {
-      "a5f00b93fe5c2bd1": 1
-    }
-  },
-  "packages/server/src/project-file-mutations.test.ts": {
-    "no-untracked-skip": {
-      "c757df4ac005f262": 1
-    }
-  },
-  "packages/server/src/project-open.test.ts": {
-    "no-untracked-skip": {
-      "c757df4ac005f262": 1
-    }
-  },
-  "packages/server/src/project-source-file.test.ts": {
-    "no-test-waits": {
-      "110ad321ccaaf1ca": 1
-    }
-  },
-  "packages/server/src/project-text-file.test.ts": {
-    "no-untracked-skip": {
-      "c757df4ac005f262": 1
-    }
-  },
-  "packages/server/src/server-runtime.test.ts": {
-    "no-test-waits": {
-      "f95529c445328dd6": 3
     }
   },
   "packages/server/src/sqlite-state-lifecycle.test.ts": {

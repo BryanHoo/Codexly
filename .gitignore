@@ -6,6 +6,7 @@ npm-debug.log*
 
 # 构建与 TypeScript 产物
 dist/
+.test-dist/
 .cache/
 .artifacts/
 .vite/

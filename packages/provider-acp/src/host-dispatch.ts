@@ -1,3 +1,4 @@
+import { ApplicationGeneration, Scope } from "./host-schemas.js";
 import { migrateAcpSettings } from "./migration.js";
 import { startAcpLocalTask } from "./task-creation.js";
 import { acpModels } from "./session-options.js";
@@ -6,10 +7,7 @@ import { withAcpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import type { AcpQueue } from "./queue.js";
 import type { AcpTaskSubscriptions } from "./task-subscriptions.js";
 import { TaskAttachmentNotFoundError } from "@codexly/core/task-attachments";
-import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { ApplicationGenerationRequestSchema } from "@codexly/protocol/application-generation";
-import { ApplicationPreferencesSchema } from "@codexly/protocol/application-preferences";
 import {
   AcpConfigValuesSchema,
   AcpAgentRegistrationSchema,
@@ -48,19 +46,7 @@ import type { AcpRuntime } from "./runtime.js";
 import { CODEFREE_ENGINE } from "./codefree-authorization.js";
 import { dispatchSettingsCache } from "./startup-config-runtime.js";
 export const ACP_HOST_RESPONSE_SENT = Symbol("acpHostResponseSent");
-const Scope = Type.Object(
-  {
-    id: Type.String({ minLength: 1 }),
-    kind: Type.Union([Type.Literal("project"), Type.Literal("temporary")]),
-    rootPath: Type.String({ minLength: 1 }),
-    runtimeWorkspaceRoots: Type.Array(Type.String({ minLength: 1 }), { minItems: 1, maxItems: 32 }),
-  },
-  { additionalProperties: false },
-);
-const ApplicationGeneration = Type.Object(
-  { preferences: ApplicationPreferencesSchema, request: ApplicationGenerationRequestSchema },
-  { additionalProperties: false },
-);
+
 export function hostRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error("Invalid host object");

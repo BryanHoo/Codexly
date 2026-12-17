@@ -50,10 +50,12 @@ export function subscribeResourceChanges<T extends TSchema>(
       try {
         message = JSON.parse(String(event.data)) as unknown;
       } catch {
-        return stop("Invalid resource change frame");
+        stop("Invalid resource change frame");
+        return;
       }
       if (!Value.Check(schema, message)) {
-        return stop("Invalid resource change frame");
+        stop("Invalid resource change frame");
+        return;
       }
       onChange(message);
     };
@@ -79,5 +81,7 @@ export function subscribeResourceChanges<T extends TSchema>(
     current.addEventListener("error", onError);
   };
   connect();
-  return () => stop("Resource subscription closed");
+  return () => {
+    stop("Resource subscription closed");
+  };
 }

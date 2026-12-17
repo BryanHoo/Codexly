@@ -61,10 +61,12 @@ export function subscribeAgentEvents(options: AgentEventSubscription): () => voi
 }
 
 export function connectAcpEvents(): Promise<RuntimeSnapshot> {
-  connectionPromise ??= (async () => {
-    const acknowledge = createRuntimeEventAcknowledger();
+  if (connectionPromise) return connectionPromise;
+  const acknowledge = createRuntimeEventAcknowledger();
+  connectionPromise = (async () => {
     const consume = (event: RuntimeEvent) => {
       if (event.type === "runtimeStatus") {
+        if (event.data.status === "failed") acknowledge.dispose();
         connectionPromise = event.data.status === "failed"
           ? undefined
           : Promise.resolve({
@@ -109,6 +111,7 @@ export function connectAcpEvents(): Promise<RuntimeSnapshot> {
     });
     return invoke<RuntimeSnapshot>("connect_runtime", { onEvent: channel });
   })().catch((error: unknown) => {
+    acknowledge.dispose();
     connectionPromise = undefined;
     throw error;
   });

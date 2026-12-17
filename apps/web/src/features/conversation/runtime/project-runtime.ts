@@ -42,8 +42,7 @@ import type { TaskActivitySnapshot as ActivitySnapshot } from "@codexly/protocol
 
 export class ProjectRuntimeManager {
   readonly #taskActivityRead = new TaskActivityReadState();
-  readonly #synchronizedActivityKeys = new Set<string>();
-  readonly #activityVersions = new Map<string, number>();
+  readonly #synchronizedActivityVersions = new Map<string, number | undefined>();
   public onTaskActivityViewed:
     ((projectId: string, taskId: string, version: number) => void) | undefined;
   readonly #activityListeners = new Set<ActivityListener>();
@@ -125,7 +124,7 @@ export class ProjectRuntimeManager {
     }
     this.#projects.clear();
     this.#activityListeners.clear();
-    this.#synchronizedActivityKeys.clear();
+    this.#synchronizedActivityVersions.clear();
     this.#taskActivityCheckpoints.clear();
     this.#taskActivityRead.clear();
     this.#taskTitles.clear();
@@ -134,7 +133,7 @@ export class ProjectRuntimeManager {
 
   public forgetTask(projectId: string, taskId: string): void {
     this.#taskViews.forget(projectId, taskId);
-    this.#synchronizedActivityKeys.delete(createProjectTaskKey(projectId, taskId));
+    this.#synchronizedActivityVersions.delete(createProjectTaskKey(projectId, taskId));
     this.#updateTaskActivity(removeTaskActivity(this.#taskActivity, projectId, taskId));
     this.#taskActivityCheckpoints.delete(createProjectTaskKey(projectId, taskId));
     this.#taskActivityRead.delete(createProjectTaskKey(projectId, taskId));
@@ -156,6 +155,9 @@ export class ProjectRuntimeManager {
     this.#updateTaskActivity(nextActivity);
 
     const projectKeyPrefix = `${projectId}\u0000`;
+    for (const key of this.#synchronizedActivityVersions.keys()) {
+      if (key.startsWith(projectKeyPrefix)) this.#synchronizedActivityVersions.delete(key);
+    }
     for (const key of this.#taskActivityCheckpoints.keys()) {
       if (key.startsWith(projectKeyPrefix)) {
         this.#taskActivityCheckpoints.delete(key);
@@ -183,7 +185,7 @@ export class ProjectRuntimeManager {
       this.#taskActivity,
       baseline,
       tasks,
-      this.#synchronizedActivityKeys,
+      this.#synchronizedActivityVersions,
       (task, previous) => {
         const key = createProjectTaskKey(task.projectId, task.taskId);
         // 全局摘要是本次读取的权威状态，回答/关闭不一定产生新事件；不能用正文水位拒绝它。
@@ -212,7 +214,6 @@ export class ProjectRuntimeManager {
         const singleton: TaskActivityMap =
           previous === undefined ? new Map() : new Map([[key, previous]]);
         const updated = recordNativeTaskActivity(singleton, task);
-        if (task.version !== undefined) this.#activityVersions.set(key, task.version);
         const terminal = task.status === "completed" || task.status === "failed";
         const visible = this.#isTaskViewed(task.projectId, task.taskId);
         // 先对照终态水位确认已读，随后用摘要携带的身份向宿主确认同一条记录。
@@ -287,7 +288,7 @@ export class ProjectRuntimeManager {
   #markTaskRead(projectId: string, taskId: string): void {
     // 查看任务时回收对应系统通知，侧栏活动状态仍按原有流程确认。
     markTaskNotificationsRead(projectId, taskId);
-    const version = this.#activityVersions.get(createProjectTaskKey(projectId, taskId));
+    const version = this.#synchronizedActivityVersions.get(createProjectTaskKey(projectId, taskId));
     const attention = getTaskActivity(this.#taskActivity, projectId, taskId).attention;
     this.#taskActivityRead.markRead(createProjectTaskKey(projectId, taskId));
     if (version !== undefined && (attention === "completed" || attention === "failed"))
