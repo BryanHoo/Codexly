@@ -35,6 +35,7 @@ mod acp_plan_discovery;
 pub mod acp_plan_resources;
 pub mod acp_plan_scheduler;
 pub mod acp_plan_service;
+mod asset_cache;
 pub mod atomic_file;
 pub mod bing_wallpaper;
 pub mod filesystem;

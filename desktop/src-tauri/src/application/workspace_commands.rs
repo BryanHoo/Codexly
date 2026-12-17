@@ -349,6 +349,7 @@ pub async fn switch_project_branch(
     _state: State<'_, AppState>,
 ) -> Result<Value, AppError> {
     let (root, _) = project_root(&app, &project_id, &root_path).await?;
+    let _guard = workspace::git_lock(&root).await?;
     let response = workspace::switch_branch(&root, None, &input.branch, &input.expected_snapshot)
         .await
         .map_err(AppError::from)?;
@@ -364,6 +365,7 @@ pub async fn create_project_branch(
     _state: State<'_, AppState>,
 ) -> Result<Value, AppError> {
     let (root, _) = project_root(&app, &project_id, &root_path).await?;
+    let _guard = workspace::git_lock(&root).await?;
     let response = workspace::create_branch(&root, None, &input.branch, &input.expected_snapshot)
         .await
         .map_err(AppError::from)?;
@@ -437,6 +439,7 @@ pub async fn commit_project_changes(
     _state: State<'_, AppState>,
 ) -> Result<Value, AppError> {
     let (root, _) = project_root(&app, &project_id, &root_path).await?;
+    let _guard = workspace::git_lock(&root).await?;
     let response = workspace::commit_changes(
         &root,
         input.repository.as_deref(),

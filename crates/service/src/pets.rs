@@ -1,14 +1,13 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
 };
 
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use tokio::{fs, io::AsyncWriteExt};
+use tokio::{fs, sync::Mutex};
 
 use crate::encoding::encode_lower_hex;
 
@@ -18,7 +17,8 @@ const CDN_ROOT: &str = "https://persistent.oaistatic.com/codex/pets/v1";
 const MAX_ASSET_BYTES: usize = 4 * 1_024 * 1_024;
 const SPRITESHEET_WIDTH: u32 = 1_536;
 const SPRITESHEET_HEIGHT: u32 = 1_872;
-static STAGING_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+static DOWNLOAD_LOCKS: [Mutex<()>; BUILTIN_PETS.len()] =
+    [const { Mutex::const_new(()) }; BUILTIN_PETS.len()];
 
 struct BuiltinPet {
     display_name: &'static str,
@@ -127,13 +127,18 @@ pub async fn list(codex_home: &Path) -> Vec<PetAssetRecord> {
 }
 
 pub async fn ensure(codex_home: &Path, pet_id: &str) -> Result<PetAssetRecord, PetError> {
-    let pet = BUILTIN_PETS
+    let index = BUILTIN_PETS
         .iter()
-        .find(|p| p.id == pet_id)
+        .position(|p| p.id == pet_id)
         .ok_or(PetError::NotFound)?;
-    if describe_pet(codex_home, pet).await.availability != "ready" {
-        download_pet(codex_home, pet).await?;
+    let pet = &BUILTIN_PETS[index];
+    // 同一宠物排队后再检查缓存，复用前一个请求的结果，不阻塞其他宠物。
+    let _guard = DOWNLOAD_LOCKS[index].lock().await;
+    let data = describe_pet(codex_home, pet).await;
+    if data.availability == "ready" {
+        return Ok(data);
     }
+    download_pet(codex_home, pet).await?;
     let data = describe_pet(codex_home, pet).await;
     if data.availability != "ready" {
         return Err(PetError::Unavailable);
@@ -163,11 +168,9 @@ async fn describe_pet(codex_home: &Path, pet: &'static BuiltinPet) -> PetAssetRe
 }
 
 async fn download_pet(codex_home: &Path, pet: &'static BuiltinPet) -> Result<(), PetError> {
-    let response = reqwest::Client::builder()
-        .build()
+    let response = crate::asset_cache::client()
         .map_err(|_| PetError::Unavailable)?
         .get(format!("{CDN_ROOT}/{}", pet.file))
-        .header(reqwest::header::USER_AGENT, "Codexly")
         .send()
         .await
         .map_err(|_| PetError::Unavailable)?;
@@ -200,38 +203,9 @@ async fn download_pet(codex_home: &Path, pet: &'static BuiltinPet) -> Result<(),
         return Err(PetError::Unavailable);
     }
 
-    let destination = pet_path(codex_home, pet);
-    let parent = destination.parent().ok_or(PetError::Unavailable)?;
-    fs::create_dir_all(parent)
+    crate::asset_cache::write(&pet_path(codex_home, pet), bytes)
         .await
-        .map_err(|_| PetError::Unavailable)?;
-    let staging = parent.join(format!(
-        ".{}.download-{}-{}",
-        pet.file,
-        std::process::id(),
-        STAGING_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut file = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&staging)
-        .await
-        .map_err(|_| PetError::Unavailable)?;
-    if file.write_all(&bytes).await.is_err() || file.sync_all().await.is_err() {
-        let _ = fs::remove_file(&staging).await;
-        return Err(PetError::Unavailable);
-    }
-    drop(file);
-    if destination.exists() {
-        fs::remove_file(&destination)
-            .await
-            .map_err(|_| PetError::Unavailable)?;
-    }
-    if fs::rename(&staging, &destination).await.is_err() {
-        let _ = fs::remove_file(&staging).await;
-        return Err(PetError::Unavailable);
-    }
-    Ok(())
+        .map_err(|_| PetError::Unavailable)
 }
 
 async fn validated_asset_path(path: &Path) -> Option<PathBuf> {

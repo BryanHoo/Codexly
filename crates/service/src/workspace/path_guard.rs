@@ -32,6 +32,8 @@ pub enum WorkspaceError {
     InvalidBranch,
     #[error("current branch has no upstream")]
     NoUpstream,
+    #[error("Another Git mutation is already in progress")]
+    GitMutationInProgress,
     #[error("Git was not found; install Git and restart Codexly")]
     GitNotFound,
     #[error("{0}")]
@@ -56,6 +58,7 @@ impl WorkspaceError {
             Self::SnapshotMismatch => "SNAPSHOT_MISMATCH",
             Self::InvalidBranch => "INVALID_BRANCH",
             Self::NoUpstream => "NO_UPSTREAM",
+            Self::GitMutationInProgress => "GIT_MUTATION_IN_PROGRESS",
             Self::GitNotFound => "GIT_NOT_FOUND",
             Self::GitLocalChangesOverwritten(_) => "GIT_LOCAL_CHANGES_OVERWRITTEN",
             Self::GitCommandFailed(_) => "GIT_COMMAND_FAILED",

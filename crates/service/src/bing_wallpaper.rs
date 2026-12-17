@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use jiff::{Timestamp, civil::Date};
-use reqwest::{Client, Response, Url, header, redirect::Policy};
+use reqwest::{Client, Response, Url, header};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
@@ -114,12 +114,7 @@ pub async fn list_wallpapers() -> Result<Vec<BingWallpaper>, WallpaperUnavailabl
 }
 
 fn http_client() -> Result<Client, WallpaperUnavailable> {
-    Client::builder()
-        .redirect(Policy::none())
-        .timeout(Duration::from_secs(15))
-        .user_agent("Codexly")
-        .build()
-        .map_err(|_| WallpaperUnavailable)
+    crate::asset_cache::client().map_err(|_| WallpaperUnavailable)
 }
 
 async fn fetch_archive(
@@ -267,19 +262,11 @@ mod archive_tests {
     }
 }
 
-use std::{
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
-};
-use tokio::{
-    fs,
-    io::{AsyncReadExt, AsyncWriteExt},
-    sync::Semaphore,
-};
+use std::path::{Path, PathBuf};
+use tokio::{fs, io::AsyncReadExt, sync::Semaphore};
 
 static DOWNLOAD_SLOTS: Semaphore = Semaphore::const_new(3);
 static CACHE_WRITE_LOCK: Mutex<()> = Mutex::const_new(());
-static STAGING_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 pub async fn cached_wallpaper(
     base: &Path,
@@ -333,7 +320,9 @@ pub async fn cached_wallpaper(
     if let Some(asset) = validated_cache_path(&root, &destination).await {
         return Ok(asset);
     }
-    write_cache(&root, &destination, &bytes).await?;
+    crate::asset_cache::write(&destination, bytes)
+        .await
+        .map_err(|_| WallpaperUnavailable)?;
     let pinned = pinned_day.map(|day| root.join(format!("bing-{day}.jpg")));
     cleanup_old_cache_files(&root, pinned.as_deref().unwrap_or(&destination)).await;
     validated_cache_path(&root, &destination)
@@ -357,40 +346,6 @@ async fn validated_cache_path(root: &Path, path: &Path) -> Option<PathBuf> {
     canonical_path
         .starts_with(canonical_root)
         .then_some(canonical_path)
-}
-
-async fn write_cache(
-    root: &Path,
-    destination: &Path,
-    bytes: &[u8],
-) -> Result<(), WallpaperUnavailable> {
-    // 先完整落盘并同步临时文件，再替换正式缓存，避免中断后留下半张图片。
-    let staging = root.join(format!(
-        ".bing.download-{}-{}",
-        std::process::id(),
-        STAGING_SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut file = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&staging)
-        .await
-        .map_err(|_| WallpaperUnavailable)?;
-    if file.write_all(bytes).await.is_err() || file.sync_all().await.is_err() {
-        let _ = fs::remove_file(&staging).await;
-        return Err(WallpaperUnavailable);
-    }
-    drop(file);
-    if destination.exists() {
-        fs::remove_file(destination)
-            .await
-            .map_err(|_| WallpaperUnavailable)?;
-    }
-    if fs::rename(&staging, destination).await.is_err() {
-        let _ = fs::remove_file(&staging).await;
-        return Err(WallpaperUnavailable);
-    }
-    Ok(())
 }
 
 async fn cleanup_old_cache_files(root: &Path, current: &Path) {

@@ -16,6 +16,7 @@ async fn start_acp(
     let (root, _) =
         super::workspace_commands::project_root_from_catalog(catalog, project, &input.root_path)
             .await?;
+    let _guard = workspace::git_lock(&root).await?;
     let worktree = workspace::switch_worktree(&root, None, &input.worktree_path)
         .await
         .map_err(AppError::from)?;
@@ -58,6 +59,7 @@ pub async fn create_task_worktree(
     _state: State<'_, AppState>,
 ) -> Result<Value, AppError> {
     let (root, _) = project_root(&app, &project_id, &root_path).await?;
+    let _guard = workspace::git_lock(&root).await?;
     let worktree = workspace::create_worktree(&root, None, &input.branch, &input.expected_snapshot)
         .await
         .map_err(AppError::from)?;
@@ -151,6 +153,20 @@ mod tests {
                 worktree_path: tree.to_str().unwrap().into(),
                 engine: Some(engine.into()),
             };
+            {
+                let _guard = workspace::git_lock(&repo.canonicalize().unwrap())
+                    .await
+                    .unwrap();
+                let _independent = workspace::git_lock(&tree.canonicalize().unwrap())
+                    .await
+                    .unwrap();
+                assert!(matches!(
+                    start_acp(root.path(), &catalog, &project.id, &input, engine).await,
+                    Err(AppError::Workspace(
+                        workspace::WorkspaceError::GitMutationInProgress
+                    ))
+                ));
+            }
             let first = start_acp(root.path(), &catalog, &project.id, &input, engine)
                 .await
                 .unwrap();

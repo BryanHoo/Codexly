@@ -203,6 +203,12 @@ impl PushMutationInput {
     }
 
     pub async fn execute(&self, root: &Path) -> Result<PushCommitsResponse, WorkspaceError> {
+        // 检查只读取本地引用，配置、拉取与推送必须和提交互斥。
+        let _guard = if self.is_inspection() {
+            None
+        } else {
+            Some(super::git_lock(root).await?)
+        };
         let hash = |value: &str| {
             value
                 .bytes()

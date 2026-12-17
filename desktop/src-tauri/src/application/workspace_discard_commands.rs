@@ -20,6 +20,7 @@ pub async fn discard_project_changes(
     input: DiscardMutationInput,
 ) -> Result<Value, AppError> {
     let (root, _) = project_root(&app, &project_id, &root_path).await?;
+    let _guard = workspace::git_lock(&root).await?;
     let status = workspace::discard_changes(
         &root,
         input.repository.as_deref(),

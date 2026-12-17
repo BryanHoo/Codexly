@@ -12,6 +12,25 @@ use super::{
     path_guard::{WorkspaceError, valid_relative},
 };
 
+/// 调用方传入授权后的规范工作树根目录，持锁至本次变更及结果读取结束。
+pub async fn git_lock(root: &Path) -> Result<tokio::sync::OwnedMutexGuard<()>, WorkspaceError> {
+    use std::{collections::HashMap, sync::Arc};
+    use tokio::sync::Mutex;
+    // 同一工作区的快照校验与写入需要串行化；不同仓库之间互不等待。
+    static LOCKS: std::sync::LazyLock<Mutex<HashMap<PathBuf, std::sync::Weak<Mutex<()>>>>> =
+        std::sync::LazyLock::new(Default::default);
+    let lock = {
+        let mut entries = LOCKS.lock().await;
+        entries.retain(|_, v| v.strong_count() > 0);
+        let entry = entries.entry(root.to_path_buf()).or_default();
+        let lock = entry.upgrade().unwrap_or_default();
+        *entry = Arc::downgrade(&lock);
+        lock
+    };
+    lock.try_lock_owned()
+        .map_err(|_| WorkspaceError::GitMutationInProgress)
+}
+
 const MAX_GIT_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug)]

@@ -35,6 +35,7 @@ pub fn routes(mut app: Router<App>, prefix: &str) -> Router<App> {
 pub fn failure(e: WorkspaceError) -> Response {
     let code = e.code();
     match e {
+        WorkspaceError::GitMutationInProgress => error(StatusCode::CONFLICT, code, &e.to_string()),
         WorkspaceError::SnapshotMismatch => (StatusCode::CONFLICT,Json(json!({"code":"GIT_STATUS_CHANGED","message":"Git working tree changed","retryable":true}))).into_response(),
         WorkspaceError::TextFileConflict => {
             error(StatusCode::CONFLICT, code, "File changed on disk")
@@ -462,7 +463,7 @@ async fn change_git(
     let repo = request.repository.as_deref();
     let snapshot = &request.expected_snapshot;
     let paths = request.paths.as_deref().unwrap_or_default();
-    let _guard = git_lock(&root).await?;
+    let _guard = service::git_lock(&root).await.map_err(failure)?;
     match uri.path().rsplit('/').next() {
         Some("branch" | "branches") => {
             let branch = request.branch.as_deref().ok_or_else(invalid)?;
@@ -509,27 +510,6 @@ async fn change_git(
     Ok(Json(web_status(json!(status))).into_response())
 }
 
-async fn git_lock(root: &std::path::Path) -> Result<tokio::sync::OwnedMutexGuard<()>, Response> {
-    // 同一工作区的快照校验与写入需要串行化；不同仓库之间互不等待。
-    static LOCKS: std::sync::LazyLock<Mutex<HashMap<PathBuf, std::sync::Weak<Mutex<()>>>>> =
-        std::sync::LazyLock::new(Default::default);
-    let lock = {
-        let mut entries = LOCKS.lock().await;
-        entries.retain(|_, v| v.strong_count() > 0);
-        let entry = entries.entry(root.to_path_buf()).or_default();
-        let lock = entry.upgrade().unwrap_or_default();
-        *entry = Arc::downgrade(&lock);
-        lock
-    };
-    lock.try_lock_owned().map_err(|_| {
-        error(
-            StatusCode::CONFLICT,
-            "GIT_MUTATION_IN_PROGRESS",
-            "Another Git mutation is already in progress",
-        )
-    })
-}
-
 async fn push(
     State(state): State<App>,
     Path(path): Path<Params>,
@@ -540,15 +520,9 @@ async fn push(
     let request: service::PushMutationInput =
         serde_json::from_value(value).map_err(|_| invalid())?;
     let root = root(&state, &path, &q).await?;
-    // 检查只读取本地引用，允许提交后并发刷新；配置、拉取与推送共享提交写锁。
-    let _guard = if request.is_inspection() {
-        None
-    } else {
-        Some(git_lock(&root).await?)
-    };
     let result = request.execute(&root).await.map_err(|e| match e {
         WorkspaceError::InvalidPath => invalid(),
-        WorkspaceError::SnapshotMismatch => failure(e),
+        WorkspaceError::SnapshotMismatch | WorkspaceError::GitMutationInProgress => failure(e),
         _ => error(
             StatusCode::BAD_GATEWAY,
             "GIT_PUSH_FAILED",
@@ -669,7 +643,7 @@ async fn worktree(
     let fields = input.as_object().ok_or_else(invalid)?;
     let root = root(&state, &path, &q).await?;
     let switching = uri.path().ends_with("/worktree");
-    let _guard = git_lock(&root).await?;
+    let _guard = service::git_lock(&root).await.map_err(failure)?;
     let worktree = if switching {
         if fields.len() != 1 {
             return Err(invalid());

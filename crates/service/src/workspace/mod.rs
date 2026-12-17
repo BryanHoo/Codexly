@@ -62,7 +62,7 @@ pub use git_read::{get_commit_diff, get_commit_files, get_git_file_status, get_g
 pub use git_remote::{PushMutationInput, RemoteAction, operate_project_remote};
 pub use git_status_page::get_git_status_page;
 pub use git_worktree::{create_worktree, list_worktrees, switch_worktree};
-pub use git_write::{commit_changes, create_branch, push_commits, switch_branch};
+pub use git_write::{commit_changes, create_branch, git_lock, push_commits, switch_branch};
 pub use open::{open_path, platform_apps};
 pub use path_guard::{WorkspaceError, canonical_root, resolve_existing};
 pub use text_files::{SaveTextInput, read_text_file, read_text_file_revision, save_text_file};

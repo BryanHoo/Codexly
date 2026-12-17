@@ -169,10 +169,21 @@ async fn remote_workflow_should_inspect_and_publish_an_explicit_remote() {
         &root,
         &["remote", "add", "origin", remote.to_str().unwrap()],
     );
-    let inspected = super::git_remote::operate_remote(&root, "inspect", None, None, None)
-        .await
-        .unwrap();
-    assert!(inspected.remote_state.as_ref().unwrap().upstream.is_none());
+    {
+        let _guard = super::git_lock(&root).await.unwrap();
+        let request = |action: &str| {
+            serde_json::from_value::<super::PushMutationInput>(serde_json::json!({
+                "action": action, "expectedSnapshot": "0".repeat(64)
+            }))
+            .unwrap()
+        };
+        let inspected = request("inspect").execute(&root).await.unwrap();
+        assert!(inspected.remote_state.as_ref().unwrap().upstream.is_none());
+        assert!(matches!(
+            request("fetch").execute(&root).await,
+            Err(super::WorkspaceError::GitMutationInProgress)
+        ));
+    }
     let head = output(&root, &["rev-parse", "HEAD"]);
     let published = super::git_remote::operate_remote(&root, "publish", Some("origin"), None, None)
         .await
