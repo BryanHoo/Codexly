@@ -162,3 +162,21 @@ fn text_file_revisions_validate_cached_reads_and_saved_content() {
     fs::remove_file(&path).unwrap();
     assert!(read_text_file_revision(root.path(), "a.txt").is_err());
 }
+
+#[cfg(windows)]
+#[test]
+fn text_files_accept_equivalent_windows_roots_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let file = root.join("note.txt");
+    fs::write(&file, "ok").unwrap();
+    let plain = dunce::simplified(&file).to_str().unwrap();
+    assert_eq!(read_text_file(&root, plain).unwrap().path, "note.txt");
+    let share = Path::new(r"\\?\UNC\host\share\repo");
+    assert_eq!(
+        strip_root(Path::new(r"\\host\share\repo\a"), share),
+        Some(Path::new("a"))
+    );
+    assert!(strip_root(Path::new(r"\\host\other\repo\a"), share).is_none());
+    assert!(strip_root(Path::new(r"D:\repo\a"), Path::new(r"\\?\C:\repo")).is_none());
+}

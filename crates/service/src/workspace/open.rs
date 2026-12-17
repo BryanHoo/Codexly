@@ -334,7 +334,7 @@ fn platform_command(app_id: &str, path: &Path) -> Result<Command, WorkspaceError
     let mut command = Command::new(program);
     match app_id {
         "windows-terminal" => {
-            command.arg("-d").arg(path);
+            command.arg("-d").arg(dunce::simplified(path));
         }
         "command-prompt" => {
             const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
@@ -350,7 +350,7 @@ fn platform_command(app_id: &str, path: &Path) -> Result<Command, WorkspaceError
                 .current_dir(dunce::simplified(directory));
         }
         _ => {
-            command.arg(path);
+            command.arg(dunce::simplified(path));
         }
     }
     Ok(command)
@@ -395,12 +395,15 @@ mod windows_tests {
 
     #[test]
     fn windows_terminal_should_use_starting_directory_argument() {
-        let path = Path::new(r"C:\workspace\project");
+        let path = Path::new(r"\\?\C:\workspace\project");
+        let expected = OsStr::new(r"C:\workspace\project");
         let command =
             platform_command("windows-terminal", path).expect("terminal command should build");
         let args: Vec<_> = command.as_std().get_args().collect();
 
-        assert_eq!(args, [OsStr::new("-d"), path.as_os_str()]);
+        assert_eq!(args, [OsStr::new("-d"), expected]);
+        let editor = platform_command("visual-studio-code", path).unwrap();
+        assert_eq!(editor.as_std().get_args().collect::<Vec<_>>(), [expected]);
     }
 
     #[test]

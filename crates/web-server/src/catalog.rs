@@ -475,10 +475,40 @@ pub async fn acknowledge(State(state): State<App>, body: Input) -> Response {
 }
 
 pub async fn allowed(state: &Server, path: &std::path::Path) -> bool {
-    if state.config.workspace_roots.is_empty() {
+    allowed_in(&state.config.workspace_roots, path).await
+}
+
+pub async fn allowed_missing_worktree(roots: &[PathBuf], path: &std::path::Path) -> bool {
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+    {
+        return false;
+    }
+    // 仅缺失的目录可以向上回溯。失效链接也有元数据，不能跳过它去授权上层目录。
+    for ancestor in path.ancestors() {
+        match tokio::fs::symlink_metadata(ancestor).await {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Ok(_) if ancestor != path => {
+                // 先解析最近的现存目录，让盘符前缀、目录别名与白名单使用同一种表示。
+                let Ok(parent) = tokio::fs::canonicalize(ancestor).await else {
+                    return false;
+                };
+                return tokio::fs::metadata(&parent).await.is_ok_and(|m| m.is_dir())
+                    && allowed_in(roots, &parent).await;
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+async fn allowed_in(roots: &[PathBuf], path: &std::path::Path) -> bool {
+    if roots.is_empty() {
         return true;
     }
-    for root in &state.config.workspace_roots {
+    for root in roots {
         if tokio::fs::canonicalize(root)
             .await
             .is_ok_and(|root| path.starts_with(root))
@@ -584,4 +614,27 @@ pub async fn completed(State(state): State<App>, input: Input) -> Result<Json<Va
     Ok(Json(
         json!({"data":tasks,"nextCursor":next.values().any(|v|!v.is_null()).then_some(&next)}),
     ))
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn missing_worktree_checks_real_parent_against_roots() {
+    #[cfg(target_os = "macos")]
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    #[cfg(not(target_os = "macos"))]
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("allowed");
+    std::fs::create_dir(&root).unwrap();
+    let roots = std::slice::from_ref(&root);
+    assert!(!allowed_missing_worktree(roots, &root).await);
+    assert!(allowed_missing_worktree(roots, &root.join("gone/tree")).await);
+    assert!(!allowed_missing_worktree(roots, &dir.path().join("outside")).await);
+    assert!(!allowed_missing_worktree(roots, &root.join("gone/../../outside")).await);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join("absent"), root.join("broken")).unwrap();
+        assert!(!allowed_missing_worktree(roots, &root.join("broken/gone")).await);
+        std::os::unix::fs::symlink(dir.path(), root.join("link")).unwrap();
+        assert!(!allowed_missing_worktree(roots, &root.join("link/gone")).await);
+    }
 }

@@ -87,14 +87,38 @@ pub fn read_text_file_revision(
     })
 }
 
+fn strip_root<'a>(path: &'a Path, root: &Path) -> Option<&'a Path> {
+    #[cfg(windows)]
+    {
+        use std::path::Prefix::*;
+        // 仅等同相同盘符或共享的两种前缀，保留后续逐段校验，避免解析目标时跟随链接。
+        let mut file = path.components();
+        let mut base = root.components();
+        if let (Some(Component::Prefix(a)), Some(Component::Prefix(b))) = (file.next(), base.next())
+        {
+            let equivalent = match (a.kind(), b.kind()) {
+                (Disk(x), VerbatimDisk(y)) | (VerbatimDisk(x), Disk(y)) => x == y,
+                (UNC(x, y), VerbatimUNC(u, v)) | (VerbatimUNC(x, y), UNC(u, v)) => x == u && y == v,
+                _ => false,
+            };
+            if equivalent {
+                return base
+                    .all(|part| file.next() == Some(part))
+                    .then(|| file.as_path());
+            }
+        }
+    }
+    path.strip_prefix(root).ok()
+}
+
 fn resolve_target(root: &Path, requested: &str) -> Result<(PathBuf, String), WorkspaceError> {
     let canonical_root = fs::canonicalize(root)?;
     let requested = Path::new(requested);
     let relative = if requested.is_absolute() {
-        requested
-            .strip_prefix(root)
-            .or_else(|_| requested.strip_prefix(&canonical_root))
-            .map_err(|_| WorkspaceError::TextFileUnsupported)?
+        [root, canonical_root.as_path()]
+            .into_iter()
+            .find_map(|base| strip_root(requested, base))
+            .ok_or(WorkspaceError::TextFileUnsupported)?
     } else {
         requested
     };

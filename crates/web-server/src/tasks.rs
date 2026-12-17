@@ -30,10 +30,7 @@ pub async fn catalog_scope(
                 .await
                 .map_err(|_| missing())?;
             let path = std::path::Path::new(record["cwd"].as_str().ok_or_else(invalid)?);
-            if path.is_absolute()
-                && matches!(tokio::fs::try_exists(path).await, Ok(false))
-                && catalog::allowed(state, path).await
-            {
+            if catalog::allowed_missing_worktree(&state.config.workspace_roots, path).await {
                 return Ok((submissions::project(state, id).await?, true));
             }
             Err(err)

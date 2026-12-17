@@ -31,6 +31,9 @@ pub(super) fn command_for_root(root: &Path) -> Result<CommandBuilder, TerminalEr
         "cmd.exe" => command.args(["/D"]),
         _ => {}
     }
+    // 仅在启动边界转换，避免 shell 把扩展盘符路径当作网络目录。
+    #[cfg(windows)]
+    let root = dunce::simplified(root);
     command.cwd(root);
     #[cfg(unix)]
     command.env("TERM", "xterm-256color");

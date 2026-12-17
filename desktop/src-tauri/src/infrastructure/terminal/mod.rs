@@ -32,7 +32,11 @@ mod tests {
 
     #[test]
     fn shell_command_uses_validated_directory_and_platform_arguments() {
-        let command = super::shell::command_for_root(&std::env::temp_dir()).unwrap();
+        let root = std::env::temp_dir().canonicalize().unwrap();
+        let command = super::shell::command_for_root(&root).unwrap();
+        #[cfg(windows)]
+        let root = dunce::simplified(&root);
+        assert_eq!(command.get_cwd().unwrap().as_os_str(), root.as_os_str());
         assert!(!command.get_argv().is_empty());
         assert!(
             super::shell::command_for_root(std::path::Path::new(
