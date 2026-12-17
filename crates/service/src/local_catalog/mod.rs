@@ -99,8 +99,9 @@ impl LocalCatalog {
     }
     pub(crate) fn recover_interrupted_tasks(&self) -> Result<(), CatalogError> {
         self.with_database(|db| {
+            // 早期桌面端曾把断连写成 failed。任务目录用 idle 表示可管理状态，回合失败由事件或历史记录表示。
             db.execute(
-                "UPDATE managed_tasks SET status='idle' WHERE status='active'",
+                "UPDATE managed_tasks SET status='idle' WHERE status IN ('active','failed')",
                 [],
             )
             .map_err(db_error)?;

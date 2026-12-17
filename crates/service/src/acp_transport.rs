@@ -64,12 +64,13 @@ impl Transport {
     pub async fn supervise(
         &self,
         mut tasks: tokio::task::JoinSet<()>,
+        mut catalog: tokio::task::JoinHandle<()>,
         mut child: tokio::process::Child,
         process_guard: crate::acp_process::ProcessGuard,
     ) {
-        tokio::select! {
+        let catalog_joined = tokio::select! {
             biased;
-            _ = self.stopped.cancelled() => {},
+            _ = self.stopped.cancelled() => false,
             result = child.wait() => {
                 if result.is_ok() {
                     // 通常 EOF 会紧接退出到达。给 reader 一个短窗口投递已写出的最后一帧，
@@ -81,6 +82,15 @@ impl Transport {
                 } else {
                     self.fail("ACP host process wait failed");
                 }
+                false
+            },
+            result = &mut catalog => {
+                self.fail(if result.is_err() {
+                    "ACP host catalog worker crashed"
+                } else {
+                    "ACP host catalog worker stopped"
+                });
+                true
             },
             worker = tasks.join_next() => {
                 self.fail(if worker.is_some_and(|result| result.is_err()) {
@@ -88,11 +98,16 @@ impl Transport {
                 } else {
                     "ACP host worker stopped"
                 });
+                false
             },
-        }
+        };
         tasks.abort_all();
         while tasks.join_next().await.is_some() {}
         process_guard.shutdown(&mut child).await;
+        if !catalog_joined {
+            // 已提交给阻塞池的 SQLite 写入仍会执行。等它完成再恢复，避免旧写入覆盖恢复后的状态。
+            let _ = catalog.await;
+        }
     }
 
     pub fn fail(&self, reason: &'static str) {
@@ -333,7 +348,13 @@ pub async fn catalog_loop(
     catalog: LocalCatalog,
     transport: Arc<Transport>,
 ) {
-    while let Some(frame) = receiver.recv().await {
+    loop {
+        let frame = tokio::select! {
+            biased;
+            _ = transport.stopped.cancelled() => return,
+            frame = receiver.recv() => frame,
+        };
+        let Some(frame) = frame else { return };
         let response = catalog.acp_response(frame.message).await;
         if transport
             .write(&response, Instant::now() + Duration::from_secs(30))
@@ -350,6 +371,45 @@ pub async fn catalog_loop(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn stopped_catalog_worker_should_finish_accepted_write_and_skip_queued_write() {
+        let root = tempfile::tempdir().unwrap();
+        let catalog = LocalCatalog::at(root.path()).unwrap();
+        let (transport, _writes) = Transport::new(Arc::default(), 4096, 4096, |_, _, _| {});
+        let (sender, receiver) = mpsc::channel(2);
+        for id in ["accepted", "queued"] {
+            let frame = json!({
+                "catalogId":1, "operation":"task.put",
+                "payload":{"id":id,"provider":"codex","title":id,"cwd":root.path(),
+                    "updatedAt":1,"pinned":false,"archived":false,"status":"active"}
+            });
+            sender
+                .try_send(reserve_frame(frame, 512, &transport).unwrap())
+                .unwrap_or_else(|_| panic!("catalog test queue is full"));
+        }
+        let mut worker = std::pin::pin!(catalog_loop(receiver, catalog.clone(), transport.clone()));
+        // 先轮询一次，让第一帧进入阻塞池。保持回复通道打开，模拟宿主断开时仍有排队帧。
+        tokio::select! {
+            biased;
+            _ = &mut worker => panic!("catalog worker stopped before shutdown"),
+            () = std::future::ready(()) => {}
+        }
+        transport.close("test shutdown");
+        tokio::time::timeout(Duration::from_secs(5), worker)
+            .await
+            .unwrap();
+        let accepted = catalog
+            .call("task.read", json!({"id":"accepted"}))
+            .await
+            .unwrap();
+        let queued = catalog
+            .call("task.read", json!({"id":"queued"}))
+            .await
+            .unwrap();
+        assert_eq!(accepted["status"], "active");
+        assert!(queued.is_null());
+    }
 
     #[tokio::test]
     async fn cancellation_survives_exhausted_write_budget() {

@@ -10,7 +10,12 @@ use tauri::{
     WebviewWindowBuilder, Window, WindowEvent,
 };
 
-use super::desktop_pet_commands::acknowledge_completed_desktop_pet_route;
+use super::{
+    acp_commands::AcpDesktopRuntime, acp_plan_runtime::AcpPlanRuntime,
+    app_storage_runtime::AppStorageRuntime,
+    desktop_pet_commands::acknowledge_completed_desktop_pet_route, error::AppError,
+    state::AppState,
+};
 
 const MAIN_WINDOW_LABEL: &str = "main";
 const MAIN_WINDOW_NAVIGATE_EVENT: &str = "main-window://navigate";
@@ -171,38 +176,42 @@ pub(crate) fn handle_run_event(app: &AppHandle, event: RunEvent) {
         {
             return;
         }
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            app.state::<super::acp_plan_runtime::AcpPlanRuntime>()
-                .close()
-                .await;
-            app.state::<super::state::AppState>().acp.close().await;
-            match app
-                .state::<super::app_storage_runtime::AppStorageRuntime>()
-                .shutdown()
-                .await
-            {
-                Ok(()) => {
-                    finish_storage_exit(&app, code, true);
-                }
-                Err(error) => {
-                    crate::infrastructure::diagnostics::record_error(
-                        "app_storage_shutdown_failed",
-                        error,
-                    );
-                    // 保留退出门闩直到用户选择，避免重复退出请求叠加恢复弹窗。
-                    super::app_close::request_storage_exit_recovery(&app, code);
-                }
-            }
-        });
+        request_storage_exit(app, code, true);
     }
 }
 
-pub(super) fn finish_storage_exit(app: &AppHandle, code: i32, storage_saved: bool) {
+pub(super) async fn shutdown_for_exit(
+    storage: Option<&AppStorageRuntime>,
+    plans: &AcpPlanRuntime,
+    acp: &AcpDesktopRuntime,
+) -> Result<(), AppError> {
+    // 保存失败后仍可继续使用原调度器和 ACP；只有保存成功或明确放弃保存才进入不可逆清理。
+    if let Some(storage) = storage {
+        storage.shutdown().await?;
+    }
+    plans.close().await;
+    acp.close().await;
+    Ok(())
+}
+
+pub(super) fn request_storage_exit(app: &AppHandle, code: i32, save: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        let storage = save.then(|| app.state::<AppStorageRuntime>());
+        if let Err(error) = shutdown_for_exit(
+            storage.as_deref(),
+            &app.state::<AcpPlanRuntime>(),
+            &app.state::<AppState>().acp,
+        )
+        .await
+        {
+            crate::infrastructure::diagnostics::record_error("app_storage_shutdown_failed", error);
+            // 保留退出门闩直到用户选择，避免重复退出请求叠加恢复弹窗。
+            super::app_close::request_storage_exit_recovery(&app, code);
+            return;
+        }
         // Windows 安装器可能直接结束进程，因此等终端、ACP 和存储清理完成后再交给安装器。
-        let restart = storage_saved && super::app_update_runtime::install_on_exit(&app, code).await;
+        let restart = save && super::app_update_runtime::install_on_exit(&app, code).await;
         app.state::<MainWindowLifecycle>()
             .storage_exit_ready
             .store(true, Ordering::Release);
@@ -225,10 +234,10 @@ pub(super) fn cancel_storage_exit(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         super::app_update_runtime::cancel_restart(&app).await;
+        super::terminal_lifecycle::resume_after_cancelled_exit(&app);
         app.state::<MainWindowLifecycle>()
             .storage_exit_pending
             .store(false, Ordering::Release);
-        super::terminal_lifecycle::resume_after_cancelled_exit(&app);
         super::app_close::reset_close_confirmation(&app);
     });
 }

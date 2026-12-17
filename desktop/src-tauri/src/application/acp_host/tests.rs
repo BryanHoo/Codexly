@@ -10,6 +10,69 @@ use tokio::{
 };
 
 #[tokio::test]
+async fn failed_exit_save_should_keep_plan_requests_and_acp_owner_lock() {
+    use crate::application::{
+        acp_commands::AcpDesktopRuntime, acp_plan_runtime::AcpPlanRuntime,
+        app_lifecycle::shutdown_for_exit, app_storage_runtime::AppStorageRuntime,
+    };
+    use std::{fs::File, fs::TryLockError};
+
+    let root = tempfile::tempdir().unwrap();
+    let storage = AppStorageRuntime::default();
+    let plans = AcpPlanRuntime::default();
+    let acp = AcpDesktopRuntime::default();
+    let link = &acp.host.link;
+    let ipc = link
+        .start(
+            root.path(),
+            |_| async { Ok(()) },
+            |_| async { serde_json::Value::Null },
+        )
+        .await
+        .unwrap();
+    *acp.host.ipc.lock().await = Some(ipc);
+    let rival = File::options()
+        .read(true)
+        .write(true)
+        .open(root.path().join(".acp-owner"))
+        .unwrap();
+
+    // 用同名目录阻断原子写盘，复用真实的偏好队列和落盘屏障。
+    let blocked = root.path().join("app.json");
+    std::fs::create_dir(&blocked).unwrap();
+    storage
+        .enqueue(
+            root.path().to_owned(),
+            [("codeagent.draft".into(), Some("unsaved".into()))].into(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        shutdown_for_exit(Some(&storage), &plans, &acp)
+            .await
+            .is_err()
+    );
+    assert!(matches!(rival.try_lock(), Err(TryLockError::WouldBlock)));
+    assert!(link.is_owner());
+    assert!(plans.enter().await.is_ok());
+
+    // 取消后仍可再次退出。重试落盘成功后才关闭调度入口并允许另一进程持锁。
+    std::fs::remove_dir(blocked).unwrap();
+    shutdown_for_exit(Some(&storage), &plans, &acp)
+        .await
+        .unwrap();
+    assert!(plans.enter().await.is_err());
+    assert!(rival.try_lock().is_ok());
+    let stored = crate::infrastructure::app_storage::read_preferences(root.path())
+        .await
+        .unwrap();
+    assert_eq!(
+        stored.get("codeagent.draft").map(String::as_str),
+        Some("unsaved")
+    );
+}
+
+#[tokio::test]
 async fn cancelled_search_should_notify_host_without_closing_conversations() {
     for method in ["search.occurrences", "agent.authenticate"] {
         let (transport, writes) = Transport::new();

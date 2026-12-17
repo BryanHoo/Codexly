@@ -63,6 +63,7 @@ pub struct AcpHostManager {
     link: Arc<AcpLink>,
     ipc: Mutex<Option<tokio::task::JoinHandle<()>>>,
     host: Mutex<Option<Arc<AcpHost>>>,
+    closing: CancellationToken,
     acp_runtime: crate::infrastructure::acp_runtime::AcpRuntimeManager,
 }
 struct AcpHost {
@@ -103,6 +104,9 @@ impl AcpHostManager {
     async fn ensure(&self, app: &AppHandle) -> Result<Arc<AcpHost>, AppError> {
         let host = {
             let mut current = self.host.lock().await;
+            if self.closing.is_cancelled() {
+                return Err(AppError::AcpHostUnavailable);
+            }
             let alive = current
                 .as_ref()
                 .is_some_and(|host| !host.transport.stopped.is_cancelled());
@@ -209,6 +213,9 @@ impl AcpHostManager {
         scope: Option<Value>,
         params: Value,
     ) -> Result<Value, AppError> {
+        if self.closing.is_cancelled() {
+            return Err(AppError::AcpHostUnavailable);
+        }
         // 从管理器排队开始计算同一个绝对时限；启动、写入和等待响应都不得重置计时。
         // Agent 安装与认证需要等待外部进程，普通会话沿用默认时限。
         let deadline = Instant::now()
@@ -275,6 +282,8 @@ impl AcpHostManager {
     }
 
     pub async fn close(&self) {
+        // IPC 在宿主收尾期间继续持锁。先阻止已路由和对端转发的请求重新启动宿主。
+        self.closing.cancel();
         if let Some(host) = self.host.lock().await.take() {
             host.close().await;
         }
@@ -330,7 +339,7 @@ impl AcpHost {
             writes,
             Arc::clone(&transport),
         ));
-        tasks.spawn(workers::catalog_loop(
+        let catalog_worker = tokio::spawn(workers::catalog_loop(
             catalog_receiver,
             catalog.clone(),
             Arc::clone(&transport),
@@ -361,7 +370,9 @@ impl AcpHost {
         let app = app.clone();
         // 唯一监督任务拥有全部固定 worker。任何 worker 退出/崩溃都使宿主失效并回收进程。
         tokio::spawn(async move {
-            transport.supervise(tasks, child, process_guard).await;
+            transport
+                .supervise(tasks, catalog_worker, child, process_guard)
+                .await;
             // 进程退出码和 stderr 的最后一批诊断可能先后到达，排空后再取尾部摘要。
             if tokio::time::timeout(Duration::from_secs(1), &mut stderr_task)
                 .await
@@ -382,19 +393,7 @@ impl AcpHost {
                     diagnostic,
                 );
             }
-            // 清理旧连接投影后才允许重建；上限避免原生后处理拖住退出。
-            if tokio::time::timeout(
-                Duration::from_secs(3),
-                workers::fail_active_turns(&app, &catalog, &transport),
-            )
-            .await
-            .is_err()
-            {
-                crate::infrastructure::diagnostics::record_error(
-                    "acp_host_failure_cleanup_timed_out",
-                    "failure projection or catalog persistence timed out",
-                );
-            }
+            workers::recover_host_exit(&app.state::<AppState>(), catalog, &transport).await;
             finished.cancel();
         });
         Ok(host)

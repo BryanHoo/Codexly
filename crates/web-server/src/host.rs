@@ -188,7 +188,7 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
         let (catalog, requests) = mpsc::channel(64);
         let mut tasks = JoinSet::new();
         tasks.spawn(acp_transport::writer_loop(stdin, writes, transport.clone()));
-        tasks.spawn(acp_transport::catalog_loop(
+        let catalog_worker = tokio::spawn(acp_transport::catalog_loop(
             requests,
             state.catalog.clone(),
             transport.clone(),
@@ -205,7 +205,9 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
         let streams = state.streams.clone();
         let supervisor = transport.clone();
         let worker = tokio::spawn(async move {
-            supervisor.supervise(tasks, child, guard).await;
+            supervisor
+                .supervise(tasks, catalog_worker, child, guard)
+                .await;
             let link = &supervisor.link;
             if let Err(err) = link.recover_host_exit(store).await {
                 eprintln!("ACP host recovery failed: {err}");

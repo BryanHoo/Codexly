@@ -133,7 +133,7 @@ pub struct AcpLink {
 }
 impl AcpLink {
     pub fn is_owner(&self) -> bool {
-        matches!(*self.role.borrow(), Role::Owner(_))
+        matches!(&*self.role.borrow(), Role::Owner(lock) if lock.upgrade().is_some())
     }
 
     /// 只有明确持有文件锁时才能本地执行。断线的请求返回未知，重选后不自动重放。
@@ -143,8 +143,11 @@ impl AcpLink {
             .await?
             .map_err(io::Error::other)?
             .clone();
-        let Role::Client(tx) = role else {
-            return Ok(Route::Local(request));
+        let tx = match role {
+            Role::Client(tx) => tx,
+            // IPC 任务被中止时可能还保留 Owner 快照，文件锁才是本地执行的依据。
+            Role::Owner(lock) if lock.upgrade().is_some() => return Ok(Route::Local(request)),
+            _ => return Err(io::ErrorKind::BrokenPipe.into()),
         };
         let (reply, rx) = oneshot::channel();
         tx.try_send((request, reply))
@@ -172,7 +175,7 @@ impl AcpLink {
         }
         false
     }
-    /// Web 子进程退出时，持锁进程可能仍在服务。恢复必须早于下一次启动，
+    /// ACP 子进程退出时，持锁进程可能仍在服务。恢复必须早于下一次启动，
     /// 且阻塞线程结束前不能把文件锁交给另一端，否则可能清除新回合的运行标记。
     pub async fn recover_host_exit(
         &self,
@@ -455,6 +458,34 @@ async fn authenticate(stream: &mut (impl AsyncRead + Unpin), key: Uuid) -> io::R
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn stopped_link_should_not_route_as_owner_after_lock_handoff() {
+        let directory = tempfile::tempdir().unwrap();
+        let start = async |link: &Arc<AcpLink>| {
+            link.start(
+                directory.path(),
+                |_| async { Ok(()) },
+                |_| async { Value::Null },
+            )
+            .await
+        };
+        let old = Arc::new(AcpLink::default());
+        let first = start(&old).await.unwrap();
+        first.abort();
+        assert!(first.await.unwrap_err().is_cancelled());
+
+        let new = Arc::new(AcpLink::default());
+        let second = start(&new).await.unwrap();
+        assert!(new.is_owner());
+        assert!(matches!(new.route(json!({})).await, Ok(Route::Local(_))));
+        assert!(!old.is_owner());
+        assert!(
+            matches!(old.route(json!({})).await, Err(error) if error.kind() == io::ErrorKind::BrokenPipe)
+        );
+        second.abort();
+        let _ = second.await;
+    }
+
     #[test]
     fn cancellation_is_scoped_to_caller_and_excludes_writes() {
         let link = AcpLink::default();

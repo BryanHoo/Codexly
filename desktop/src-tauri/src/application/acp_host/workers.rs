@@ -68,18 +68,37 @@ pub(super) async fn event_loop(
     }
 }
 
-pub(super) async fn fail_active_turns(
-    app: &AppHandle,
-    catalog: &LocalCatalog,
+pub(super) async fn recover_host_exit(
+    state: &AppState,
+    catalog: LocalCatalog,
     transport: &Transport,
 ) {
+    // 和 Web Owner 共用持锁恢复。先处理目录中尚未发出 turn.started 的任务，再让对端重读快照。
+    if let Err(error) = transport.link.recover_host_exit(catalog).await {
+        crate::infrastructure::diagnostics::record_error("acp_host_catalog_recovery_failed", error);
+    }
+    // 本地投影保留失败原因，只有事件交付受超时限制，SQLite 恢复必须等到结束。
+    if tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        fail_active_turns(state, transport),
+    )
+    .await
+    .is_err()
+    {
+        crate::infrastructure::diagnostics::record_error(
+            "acp_host_failure_cleanup_timed_out",
+            "failure projection timed out",
+        );
+    }
+}
+
+async fn fail_active_turns(state: &AppState, transport: &Transport) {
     let active = std::mem::take(
         &mut *transport
             .active_turns
             .lock()
             .unwrap_or_else(|e| e.into_inner()),
     );
-    // 先发布所有失败事实，再尝试持久化；一个慢数据库不能阻止其余会话离开运行态。
     for (task, (project, turn, engine)) in &active {
         crate::infrastructure::diagnostics::record(
             crate::infrastructure::diagnostics::DiagnosticLevel::Error,
@@ -93,22 +112,8 @@ pub(super) async fn fail_active_turns(
             ]
             .into(),
         );
-        app.state::<AppState>().publish_acp_event(None,
+        state.publish_acp_event(None,
             json!({"type":"provider.error","provider":engine,"taskId":task,"turnId":turn,"payload":{"message":"Agent host connection closed","willRetry":false}}), || {}).await;
-    }
-    for task in active.keys() {
-        if catalog
-            .call("task.patch", json!({"id":task,"status":"failed"}))
-            .await
-            .is_err()
-        {
-            crate::infrastructure::diagnostics::record(
-                crate::infrastructure::diagnostics::DiagnosticLevel::Error,
-                "acp_host_turn_failure_persist_failed",
-                None,
-                [("taskId".to_owned(), json!(task))].into(),
-            );
-        }
     }
 }
 
@@ -200,7 +205,100 @@ pub(super) async fn stderr_loop<R: AsyncRead + Unpin>(mut reader: R, tail: Stder
 #[cfg(test)]
 mod tests {
     use super::*;
+    use codexly_service::acp_link::AcpLink;
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn desktop_owner_exit_should_recover_catalog_and_resync_peer() {
+        let root = tempfile::tempdir().unwrap();
+        let owner = Arc::new(AcpLink::default());
+        let owner_job = owner
+            .start(
+                root.path(),
+                |_| async { Ok(()) },
+                |_| async { serde_json::Value::Null },
+            )
+            .await
+            .unwrap();
+        let catalog = LocalCatalog::at(root.path()).unwrap();
+        let resync = Arc::new(tokio::sync::Notify::new());
+        let peer = Arc::new(AcpLink::default());
+        let peer_job = peer
+            .start(root.path(), |_| async { Ok(()) }, {
+                let catalog = catalog.clone();
+                let resync = resync.clone();
+                move |frame| {
+                    let catalog = catalog.clone();
+                    let resync = resync.clone();
+                    async move {
+                        if frame.is_none() {
+                            let task = catalog
+                                .call("task.read", json!({"id":"before-event"}))
+                                .await
+                                .unwrap();
+                            assert_eq!(task["status"], "idle");
+                            resync.notify_one();
+                        }
+                        serde_json::Value::Null
+                    }
+                }
+            })
+            .await
+            .unwrap();
+        assert!(!peer.is_owner());
+
+        for (id, status) in [
+            ("started", "active"),
+            ("before-event", "active"),
+            ("legacy", "failed"),
+        ] {
+            catalog.call("task.put", json!({"id":id,"provider":"codex","projectId":null,"title":id,"cwd":root.path(),"sessionId":format!("native-{id}"),"updatedAt":1,"pinned":false,"archived":false,"status":status})).await.unwrap();
+        }
+        let (transport, _writes) = Transport::with_link(owner.clone());
+        transport.active_turns.lock().unwrap().insert(
+            "started".into(),
+            ("temporary".into(), "turn".into(), "codex".into()),
+        );
+        let state = AppState::default();
+        state.remember_tasks("temporary", ["started"]).await;
+        recover_host_exit(&state, catalog.clone(), &transport).await;
+
+        let completed = catalog
+            .call("task.list", json!({"projectId":null,"completed":true}))
+            .await
+            .unwrap();
+        for id in ["started", "before-event", "legacy"] {
+            assert!(
+                completed["data"].as_array().unwrap().iter().any(|task| {
+                    task["id"] == id
+                        && task["status"] == "idle"
+                        && task["sessionId"] == format!("native-{id}")
+                }),
+                "{id} missing from completed tasks: {completed}"
+            );
+        }
+        tokio::time::timeout(Duration::from_secs(3), resync.notified())
+            .await
+            .expect("IPC client must resync");
+        assert_eq!(state.project_sequence("temporary").await, 1);
+        catalog
+            .call("task.patch", json!({"id":"before-event","archived":true}))
+            .await
+            .unwrap();
+        assert_eq!(
+            catalog
+                .call("task.remove", json!({"id":"started"}))
+                .await
+                .unwrap(),
+            true
+        );
+        assert!(owner.is_owner());
+        peer_job.abort();
+        let _ = peer_job.await;
+        owner_job.abort();
+        let _ = owner_job.await;
+    }
+
     #[tokio::test]
     async fn acp_application_catalog_should_support_discovery_generation_and_titles() {
         use super::super::transport::writer_loop;
