@@ -43,6 +43,37 @@ describe("scheduled task push subscription", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(factory).toHaveBeenCalledTimes(2);
   });
+  it.each(["{", "{}"])("closes invalid frames with a browser-safe code and stops (%s)", (data) => {
+    vi.useFakeTimers();
+    const socket = new Socket();
+    const close = vi.spyOn(socket, "close");
+    const factory = vi.fn(() => socket as unknown as WebSocket);
+    const client = new CodexlyClient({ baseUrl: "http://host.test", webSocketFactory: factory });
+    const changed = vi.fn();
+    const unsubscribe = client.subscribeScheduledTasks(changed);
+    socket.dispatchEvent(new MessageEvent("message", { data }));
+    expect(close.mock.calls[0]?.[0]).toBe(1000);
+    socket.changed();
+    expect(changed).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    unsubscribe();
+  });
+
+  it("resets backoff on open even when no changes arrive", () => {
+    vi.useFakeTimers();
+    const socket = new Socket();
+    const factory = vi.fn(() => socket as unknown as WebSocket);
+    const client = new CodexlyClient({ baseUrl: "http://host.test", webSocketFactory: factory });
+    const unsubscribe = client.subscribeScheduledTasks(vi.fn());
+    socket.close(1006);
+    vi.advanceTimersByTime(600);
+    socket.dispatchEvent(new Event("open"));
+    socket.close(1006);
+    vi.advanceTimersByTime(600);
+    expect(factory).toHaveBeenCalledTimes(3);
+    unsubscribe();
+  });
+
   it("does not reconnect after session expiry", async () => {
     vi.useFakeTimers();
     const socket = new Socket();

@@ -203,8 +203,7 @@ export async function readAcpTaskSnapshot(
   // 重试要先拿到新的正文边界，不能排在本次未被采用的快照所启动的恢复之后。
   if (input.snapshotRead?.capture(snapshot) === false) return snapshot;
   if (writeAccess === "checking") {
-    // 进程退出时上一轮缓存仍可能标记为完整。只在后台恢复前后比较历史指针，
-    // 让视图补读新回合，避免复用连接再次确认写入权时循环刷新。
+    // 后台修复可能只补齐工具详情。比较历史游标，避免仅恢复写入权时循环刷新。
     let previousCursor: string | null = null;
     const publish = async (access: "writable" | "external" | "unavailable") => {
       let historyChanged = false;
@@ -226,7 +225,7 @@ export async function readAcpTaskSnapshot(
     void source
       .restore?.(async (current) => {
         input.signal?.throwIfAborted();
-        if (task.provider === "codex" && (task.status !== "idle" || backgroundRepair))
+        if (backgroundRepair || (task.provider === "codex" && task.status !== "idle"))
           previousCursor = await source.history.currentCursor(task.id);
         try {
           const repair =

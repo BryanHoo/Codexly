@@ -81,6 +81,7 @@ export class TaskEventTarget {
     // 新 Snapshot 是当前 Store 的权威基线，清除旧帧并允许后续事件重新进入增量路径。
     this.#clearScheduledFlush();
     this.#buffer.drain();
+    this.#pendingConnectionState = undefined;
     this.#pendingSnapshot = undefined;
     this.#suspendedBufferOverflowed = false;
     this.#recovery.reset();
@@ -200,7 +201,8 @@ export class TaskEventTarget {
       return;
     }
     if (this.#suspendedBufferOverflowed) {
-      this.#pendingSnapshot = undefined;
+      // 溢出后跳过本轮回放，旧连接态不能留到下一次切回前台。
+      this.#pendingConnectionState = undefined;
       this.requestRecovery();
       return;
     }

@@ -17,6 +17,14 @@ export function subscribeResourceChanges<T extends TSchema>(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let socket: WebSocket | undefined;
   let detach: (() => void) | undefined;
+  const stop = (reason: string) => {
+    active = false;
+    if (timer !== undefined) clearTimeout(timer);
+    // 协议错误也要先解绑，避免浏览器主动关闭使用的 1000 被当作可重连断开。
+    detach?.();
+    socket?.close(1000, reason);
+    socket = undefined;
+  };
   const retry = () => {
     if (!active) return;
     timer = setTimeout(connect, getWebSocketReconnectDelay(attempt++, 500, 30_000));
@@ -32,20 +40,21 @@ export function subscribeResourceChanges<T extends TSchema>(
       return;
     }
     socket = current;
+    const onOpen = () => {
+      // 低频订阅可能一直没有消息，握手成功即可结束连续失败退避。
+      attempt = 0;
+    };
     const onMessage = (event: MessageEvent) => {
       if (!active || socket !== current) return;
       let message: unknown;
       try {
         message = JSON.parse(String(event.data)) as unknown;
       } catch {
-        current.close(1002, "Invalid resource change frame");
-        return;
+        return stop("Invalid resource change frame");
       }
       if (!Value.Check(schema, message)) {
-        current.close(1002, "Invalid resource change frame");
-        return;
+        return stop("Invalid resource change frame");
       }
-      attempt = 0;
       onChange(message);
     };
     const onClose = (event: CloseEvent) => {
@@ -59,20 +68,16 @@ export function subscribeResourceChanges<T extends TSchema>(
       current.close();
     };
     detach = () => {
+      current.removeEventListener("open", onOpen);
       current.removeEventListener("message", onMessage);
       current.removeEventListener("close", onClose);
       current.removeEventListener("error", onError);
     };
+    current.addEventListener("open", onOpen);
     current.addEventListener("message", onMessage);
     current.addEventListener("close", onClose);
     current.addEventListener("error", onError);
   };
   connect();
-  return () => {
-    active = false;
-    if (timer !== undefined) clearTimeout(timer);
-    detach?.();
-    socket?.close(1000, "Resource subscription closed");
-    socket = undefined;
-  };
+  return () => stop("Resource subscription closed");
 }

@@ -135,6 +135,40 @@ describe("TaskEventTarget 后台暂停", () => {
     target.dispose();
   });
 
+  it.each(["前台恢复", "后台快照"])("缓冲溢出后%s不再回放过期连接态", async (reason) => {
+    vi.useFakeTimers();
+    const state = {
+      reconcile: vi.fn(),
+      setConnectionState: vi.fn(),
+      setError: vi.fn(),
+      taskId: "task-1",
+    };
+    const gate = new FakeUpdateGate();
+    const response = {
+      checkpoint: { sequence: 1, sessionId: "session-1" },
+      snapshot: { id: "task-1", projectId: "project-1" },
+    } as AgentTaskSnapshotResponse;
+    const target = new TaskEventTarget(
+      { getState: () => state } as unknown as TaskStore,
+      async () => response,
+      (snapshot, recovered) => recovered.reconcileSnapshot(snapshot),
+      gate,
+    );
+    target.setConnectionState("reconnecting");
+    target.apply(createEvent(1, "x".repeat(1_048_577)));
+    if (reason === "后台快照") target.reconcileSnapshot(response);
+    gate.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.reconcile).toHaveBeenCalledOnce();
+    if (reason === "后台快照") expect(state.setConnectionState).not.toHaveBeenCalled();
+
+    target.setConnectionState("connected");
+    gate.suspend();
+    gate.resume();
+    expect(state.setConnectionState).toHaveBeenLastCalledWith("connected");
+    target.dispose();
+  });
+
   it.each(["刷新", "断线恢复", "历史补齐"])("暂停期间%s，回到前台只提交一次快照后的回放和实时消息", async (reason) => {
     vi.useFakeTimers();
     const reconcile = vi.fn();

@@ -73,15 +73,14 @@ it.each(["旧工具详情", "未完整的历史", "工具详情回放失败"] as
       });
       await entered.promise;
       replay.resolve({});
+      const repaired = kind !== "工具详情回放失败";
       await expect
         .poll(() =>
-          event.mock.calls.some(
-            ([value]) =>
-              value.type === "acp.write_access.updated" && value.payload.access === "writable",
+          event.mock.calls.flatMap(([value]) =>
+            value.type === "acp.write_access.updated" ? [value.payload] : [],
           ),
         )
-        .toBe(true);
-      const repaired = kind !== "工具详情回放失败";
+        .toEqual([repaired ? { access: "writable", historyChanged: true } : { access: "writable" }]);
       expect((await f.history.read(task.id)).turns[0]?.items).toContainEqual(
         expect.objectContaining({ id: "acp:tool:legacy", name: repaired ? "读取文件" : "Tool" }),
       );
