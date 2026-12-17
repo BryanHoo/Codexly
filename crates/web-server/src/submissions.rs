@@ -269,8 +269,8 @@ pub async fn deliver(
         Some("completed") => return Ok(receipt["result"].take()),
         _ => return Err(receipt_error(&receipt)),
     }
-    match host::call(state, method, params, scope).await {
-        Ok(result) => identity["result"] = result,
+    let result = match host::call(state, method, params, scope).await {
+        Ok(result) => result,
         Err(response) => {
             if response.extensions().get::<host::NotSubmitted>().is_some() {
                 store
@@ -280,15 +280,17 @@ pub async fn deliver(
             }
             return Err(response);
         }
-    }
-    let mut saved = store
+    };
+    // 写入只确认保存状态，只有重放才会读出结果。首次投递需保留宿主回执，落库成功后再返回。
+    identity["result"] = result.clone();
+    let saved = store
         .call("acp.submission.complete", identity)
         .await
         .map_err(|_| conflict())?;
     if saved["status"] != "completed" {
         return Err(conflict());
     }
-    Ok(saved["result"].take())
+    Ok(result)
 }
 
 pub async fn queue(

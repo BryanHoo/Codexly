@@ -1206,13 +1206,18 @@ test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再�
       message: "CODEX_HOME_MISSING",
       retryable: false,
     });
-    expect((await submit("safe")).status).toBe(201);
+    const accepted = await submit("safe");
+    expect(accepted.status).toBe(201);
+    const turn = { id: "accepted", status: "completed" };
+    expect(await accepted.json()).toMatchObject({ turn });
     expect((await submit("unknown")).status).toBe(502);
     expect((await submit("model")).status).toBe(409);
     await app.close();
     app = start();
     origin = await app.listen({ host: "127.0.0.1", port: 0 });
-    expect((await submit("safe")).status).toBe(201);
+    const replay = await submit("safe");
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toMatchObject({ turn });
     const recovered = await submit("fixed", "model");
     expect(recovered.status).toBe(201);
     const { taskId } = (await recovered.json()) as { taskId: string };
@@ -1342,13 +1347,16 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
         input: { ...input, text },
       });
     expect((await steer("safe")).status).toBe(502);
-    expect((await steer("safe")).status).toBe(202);
+    const accepted = await steer("safe");
+    expect(accepted.status).toBe(202);
+    const receipt = { status: "accepted", taskId, turnId: "turn" };
+    expect(await accepted.json()).toEqual(receipt);
     expect((await steer("unknown")).status).toBe(409);
     expect((await steer("unknown")).status).toBe(409);
     await app.close();
     app = start();
     origin = await app.listen({ host: "127.0.0.1", port: 0 });
-    expect(await (await steer("safe")).json()).toMatchObject({ status: "accepted", taskId });
+    expect(await (await steer("safe")).json()).toEqual(receipt);
     expect(await (await steer("unknown")).json()).toMatchObject({
       code: "SUBMISSION_OUTCOME_UNKNOWN",
     });
