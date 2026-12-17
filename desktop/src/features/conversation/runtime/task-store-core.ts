@@ -1,3 +1,4 @@
+import { updateCommandOutputBudget } from "@codexly/frontend-core/command-output-budget";
 import type { TaskStoreRuntimeState } from "@codexly/frontend-core/task-store-runtime";
 import { createTaskItemKey, retainPendingRequest } from "@codexly/frontend-core";
 import type {
@@ -12,19 +13,18 @@ import type {
 import type { StoreApi } from "zustand/vanilla";
 
 import { estimateRetainedBytes } from "../../../shared/memory/byte-lru.js";
-import { createTaskItemStore, RETAINED_COMMAND_OUTPUT_MARKER, type TaskItemStore } from "./task-item-store.js";
+import { createTaskItemStore, type TaskItemStore } from "./task-item-store.js";
 
 export { createTaskItemStore, RETAINED_COMMAND_OUTPUT_MARKER, type TaskItemStore, type TaskItemStoreState } from "./task-item-store.js";
 
-export const MAX_TASK_COMMAND_OUTPUT_BYTES = 8 * 1_048_576;
+export {
+  MAX_TASK_COMMAND_OUTPUT_BYTES,
+  updateCommandOutputBudget,
+  type CommandOutputBudgetUpdate,
+} from "@codexly/frontend-core/command-output-budget";
 export { MAX_RETAINED_TASK_RUNTIME_BYTES, MAX_RETAINED_TERMINAL_REQUESTS, createTaskItemKey, retainPendingRequest } from "@codexly/frontend-core";
 export const MAX_RETAINED_TASK_NOTICES = 20;
 export const PENDING_COMMAND_LABEL = "__CODEXLY_PENDING_COMMAND__";
-const textEncoder = new TextEncoder();
-const retainedCommandOutputMarkerBytes = textEncoder.encode(
-  RETAINED_COMMAND_OUTPUT_MARKER,
-).byteLength;
-
 export type NormalizedAgentTurn = Omit<AgentTurn, "items">;
 export type TaskNotice = Extract<AgentEvent, { type: "task.notice" }>;
 export type TaskSnapshotMetadata = Omit<
@@ -131,115 +131,5 @@ export function normalizeSnapshot(response: TaskStoreHydrationResponse): Normali
     turnIds,
     turnsNextCursor,
     turnsById,
-  };
-}
-
-type CommandOutputBudgetState = Pick<
-  TaskStoreState,
-  | "commandOutputAccessByItemKey"
-  | "commandOutputAccessSequence"
-  | "commandOutputBytes"
-  | "commandOutputBytesByItemKey"
->;
-
-export type CommandOutputBudgetUpdate = Readonly<{
-  budget: CommandOutputBudgetState;
-  retainedBytesDeltaByItemKey: ReadonlyMap<string, number>;
-}>;
-
-type CommandOutputBudgetInput = Readonly<{
-  previousBudget: Pick<
-    TaskStoreState,
-    | "commandOutputAccessByItemKey"
-    | "commandOutputAccessSequence"
-    | "commandOutputBytes"
-    | "commandOutputBytesByItemKey"
-  >;
-  changedItemStores?: Set<TaskItemStore>;
-  sourceItemStoresByKey: ReadonlyMap<string, TaskItemStore>;
-  touchedItemKeys: readonly string[];
-}>;
-
-export function updateCommandOutputBudget(
-  input: CommandOutputBudgetInput,
-): CommandOutputBudgetUpdate {
-  const commandOutputAccessByItemKey = input.previousBudget.commandOutputAccessByItemKey;
-  const commandOutputBytesByItemKey = input.previousBudget.commandOutputBytesByItemKey;
-  let commandOutputAccessSequence = input.previousBudget.commandOutputAccessSequence;
-  let commandOutputBytes = input.previousBudget.commandOutputBytes;
-  const retainedBytesDeltaByItemKey = new Map<string, number>();
-
-  for (const itemKey of new Set(input.touchedItemKeys)) {
-    const previousOutputBytes = commandOutputBytesByItemKey.get(itemKey) ?? 0;
-    const itemStore = input.sourceItemStoresByKey.get(itemKey);
-    const commandOutput = itemStore?.readCommandOutput();
-    if (!commandOutput?.hasOutput) {
-      commandOutputAccessByItemKey.delete(itemKey);
-      commandOutputBytesByItemKey.delete(itemKey);
-      commandOutputBytes -= previousOutputBytes;
-      continue;
-    }
-
-    commandOutputAccessSequence += 1;
-    commandOutputAccessByItemKey.set(itemKey, commandOutputAccessSequence);
-    commandOutputBytesByItemKey.set(itemKey, commandOutput.outputBytes);
-    commandOutputBytes += commandOutput.outputBytes - previousOutputBytes;
-  }
-
-  if (commandOutputBytes <= MAX_TASK_COMMAND_OUTPUT_BYTES) {
-    return {
-      budget: {
-        commandOutputAccessByItemKey,
-        commandOutputAccessSequence,
-        commandOutputBytes,
-        commandOutputBytesByItemKey,
-      },
-      retainedBytesDeltaByItemKey,
-    };
-  }
-
-  // 仅在任务预算溢出时遍历 LRU 索引，流式热路径无需扫描全部 Timeline Item。
-  const leastRecentlyUsedItemKeys = [...commandOutputAccessByItemKey.keys()].toSorted(
-    (leftItemKey, rightItemKey) =>
-      (commandOutputAccessByItemKey.get(leftItemKey) ?? 0) -
-      (commandOutputAccessByItemKey.get(rightItemKey) ?? 0),
-  );
-  for (const itemKey of leastRecentlyUsedItemKeys) {
-    if (commandOutputBytes <= MAX_TASK_COMMAND_OUTPUT_BYTES) {
-      break;
-    }
-    const itemStore = input.sourceItemStoresByKey.get(itemKey);
-    const item = itemStore?.peek();
-    if (itemStore === undefined || item?.type !== "command") {
-      continue;
-    }
-    const previousOutputBytes = commandOutputBytesByItemKey.get(itemKey) ?? 0;
-    const previousRetainedBytes = itemStore.getRetainedBytes();
-    const commandOutput = itemStore.readCommandOutput();
-    itemStore.replace({
-      ...item,
-      output: RETAINED_COMMAND_OUTPUT_MARKER,
-      outputOmitted: {
-        bytes:
-          (commandOutput?.outputOmitted.bytes ?? item.outputOmitted.bytes) + previousOutputBytes,
-        lines:
-          (commandOutput?.outputOmitted.lines ?? item.outputOmitted.lines) +
-          (commandOutput?.outputLines ?? 0),
-      },
-    });
-    input.changedItemStores?.add(itemStore);
-    commandOutputBytesByItemKey.set(itemKey, retainedCommandOutputMarkerBytes);
-    commandOutputBytes -= previousOutputBytes - retainedCommandOutputMarkerBytes;
-    retainedBytesDeltaByItemKey.set(itemKey, itemStore.getRetainedBytes() - previousRetainedBytes);
-  }
-
-  return {
-    budget: {
-      commandOutputAccessByItemKey,
-      commandOutputAccessSequence,
-      commandOutputBytes,
-      commandOutputBytesByItemKey,
-    },
-    retainedBytesDeltaByItemKey,
   };
 }

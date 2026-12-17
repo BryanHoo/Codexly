@@ -1,3 +1,4 @@
+import { RETAINED_COMMAND_OUTPUT_MARKER } from "@codexly/frontend-core/command-output-budget";
 import type { AgentEvent, AgentItem } from "@/protocol/index.js";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
@@ -5,7 +6,7 @@ import { estimateRetainedBytes, getUtf8ByteLength } from "../../../shared/memory
 import { AppendOnlyTextBuffer, type TextSnapshot } from "../../../shared/lib/append-only-text.js";
 import { CommandOutputBuffer, type CommandOutputView } from "./command-output-buffer.js";
 
-export const RETAINED_COMMAND_OUTPUT_MARKER = "__CODEXLY_RETAINED_COMMAND_OUTPUT__";
+export { RETAINED_COMMAND_OUTPUT_MARKER };
 
 export interface TaskItemStoreState {
   revision: number;
@@ -100,6 +101,14 @@ export function createTaskItemStore(initialItem: AgentItem): TaskItemStore {
       }
       if (baseItem.type !== "command") {
         return false;
+      }
+      // 运行中的命令可能在淘汰后继续输出。移除展示占位符，保留此前已省略的字节和行数。
+      if (baseItem.output === RETAINED_COMMAND_OUTPUT_MARKER) {
+        if (event.payload.delta.length === 0) return false;
+        const { output: _marker, ...resumed } = baseItem;
+        baseItem = resumed;
+        commandOutputBuffer?.replace(undefined, baseItem.outputOmitted);
+        retainedBytes = estimateRetainedBytes(baseItem);
       }
       const previousOutputBytes = commandOutputBuffer?.getView().outputBytes ?? 0;
       commandOutputBuffer?.append(event.payload.delta);

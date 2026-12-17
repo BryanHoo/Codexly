@@ -1,5 +1,6 @@
 import type { EventCheckpoint } from "@codexly/protocol";
 
+import type { CommandOutputBudget, CommandOutputBudgetUpdate } from "./command-output-budget.js";
 import { estimateRetainedBytes } from "./byte-lru.js";
 import {
   createInterruptedReplyRecovery,
@@ -50,13 +51,6 @@ type HydrationResponse<Item, Request, Metadata> = Readonly<{
   snapshot: StoreSnapshot<Item, Request, Metadata>;
 }>;
 
-interface CommandOutputBudget {
-  commandOutputAccessByItemKey: Map<string, number>;
-  commandOutputAccessSequence: number;
-  commandOutputBytes: number;
-  commandOutputBytesByItemKey: Map<string, number>;
-}
-
 interface TaskStoreData<ItemStore, Request, Metadata>
   extends TaskEventState<Request, Metadata, ItemStore>, CommandOutputBudget {
   retainedBytes: number;
@@ -88,7 +82,7 @@ type CommandOutputBudgetUpdater<ItemStore> = (input: {
   changedItemStores: Set<ItemStore>;
   sourceItemStoresByKey: ReadonlyMap<string, ItemStore>;
   touchedItemKeys: readonly string[];
-}) => { budget: CommandOutputBudget; retainedBytesDeltaByItemKey: ReadonlyMap<string, number> };
+}) => CommandOutputBudgetUpdate;
 
 export function createTaskStoreRuntime<
   Item extends StoreItem,
