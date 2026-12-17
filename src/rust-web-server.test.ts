@@ -51,6 +51,9 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     const projects = await fetch(origin + "/v1/projects", { headers: { cookie } });
     expect(await projects.json()).toEqual({ data: [project], nextCursor: null });
     const base = "/v1/projects/" + project.id;
+    const forkWithoutKey = await post(base + "/tasks/task-1/fork", {}, cookie);
+    expect(forkWithoutKey.status).toBe(400);
+    expect(await forkWithoutKey.json()).toMatchObject({ code: "INVALID_REQUEST" });
     const root = "?rootPath=" + encodeURIComponent(project.roots[0]?.path ?? "");
     const file = "/files/text" + root;
     const get = (url: string) => fetch(origin + base + url, { headers: { cookie } });
@@ -1053,7 +1056,7 @@ test("批量轮询项目与临时目录时不启动 ACP 进程", async () => {
   }
 });
 
-test("仅新 ACP 宿主接管时恢复中断任务，另一端接入不能解除项目删除保护", async () => {
+test("另一端接入不能解除项目删除保护，持锁宿主退出时恢复中断任务", async () => {
   const directory = await mkdtemp(join(tmpdir(), "project-removal-"));
   const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
   const options = { staticRoot: join(directory, "web") };
@@ -1072,7 +1075,8 @@ test("仅新 ACP 宿主接管时恢复中断任务，另一端接入不能解除
         headers: { "content-type": "application/json", "idempotency-key": "remove" },
         body: "{}",
       });
-    await owner.listen(listen);
+    const ownerOrigin = await owner.listen(listen);
+    expect((await fetch(ownerOrigin + "/v1/acp/registry/progress")).status).toBe(200);
     await store.catalog("task.put", {
       id: "task",
       projectId: project.id,
@@ -1090,12 +1094,15 @@ test("仅新 ACP 宿主接管时恢复中断任务，另一端接入不能解除
     expect(await blocked.json()).toMatchObject({ code: "TASK_RUNNING", retryable: false });
     await peer.close();
     await owner.close();
-    const origin = await owner.listen(listen);
+    // 在下一任持锁进程启动前检查，避免接管时的恢复掩盖退出遗漏。
     expect(await store.catalog("task.read", { id: "task" })).toMatchObject({
       status: "idle",
       sessionId: "session",
       updatedAt: 1000,
     });
+    // 模拟进程异常终止遗留的状态，接管时仍需兜底恢复。
+    await store.catalog("task.patch", { id: "task", status: "active" });
+    const origin = await owner.listen(listen);
     expect(await (await remove(origin)).json()).toMatchObject({ status: "removed" });
     expect(await store.catalog("task.read", { id: "task" })).toBeNull();
   } finally {
@@ -1605,6 +1612,72 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
     expect(await store.catalog("task.read", { id: taskId })).toBeNull();
   } finally {
     await server.close();
+    await store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Web 宿主退出超时期间禁止接管，强制退出后恢复中断任务", { timeout: 15000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), "host-timeout-"));
+  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const script = join(directory, "host.mjs");
+  const start = () =>
+    createRustWebServer({ staticRoot: directory }, directory, process.env, script);
+  const owner = start();
+  const peer = start();
+  const listen = { host: "127.0.0.1", port: 0 };
+  const progress = "/v1/acp/registry/progress";
+  try {
+    await writeFile(
+      script,
+      `
+      import {createInterface} from "node:readline";
+      import {writeFileSync} from "node:fs";
+      for await (const line of createInterface({input:process.stdin})) {
+        const {id,method}=JSON.parse(line);
+        if (method === "agents.progress") {
+          console.log(JSON.stringify({id,result:{pid:process.pid}}));
+        } else {
+          writeFileSync(new URL("./pending",import.meta.url),"ready");
+        }
+      }
+      writeFileSync(new URL("./closing",import.meta.url),"ready");
+      setTimeout(()=>{},8000);
+    `,
+    );
+    const origin = await owner.listen(listen);
+    const response = await fetch(origin + progress);
+    const { pid } = (await response.json()) as { pid: number };
+    await store.catalog("task.put", {
+      id: "task",
+      projectId: null,
+      provider: "codex",
+      sessionId: "session",
+      title: "test",
+      cwd: directory,
+      updatedAt: 1,
+      pinned: false,
+      archived: false,
+      status: "active",
+    });
+    // 保留未完成的 HTTP 请求，确保父进程的强杀时限也覆盖请求收尾和宿主回收。
+    const pending = fetch(origin + "/v1/acp/agents/codex").catch(() => null);
+    await expect
+      .poll(() => readFile(join(directory, "pending"), "utf8").catch(() => ""))
+      .toBe("ready");
+    const closing = owner.close();
+    await expect
+      .poll(() => readFile(join(directory, "closing"), "utf8").catch(() => ""), { timeout: 5000 })
+      .toBe("ready");
+    const forwarded = await fetch((await peer.listen(listen)) + progress);
+    expect(forwarded.status).toBe(503);
+    expect(await store.catalog("task.read", { id: "task" })).toMatchObject({ status: "active" });
+    await peer.close();
+    await Promise.all([closing, pending]);
+    expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
+    expect(await store.catalog("task.read", { id: "task" })).toMatchObject({ status: "idle" });
+  } finally {
+    await Promise.all([owner.close(), peer.close()]);
     await store.close();
     await rm(directory, { recursive: true, force: true });
   }

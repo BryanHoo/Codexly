@@ -4,15 +4,14 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+default = ["desktop"]
+desktop = ["dep:webview2-com", "dep:windows-core", "windows/Data_Xml_Dom", "windows/Foundation", "windows/UI_Notifications", "windows/Win32_System_Environment", "windows/Win32_System_LibraryLoader"]
+
 [target.'cfg(windows)'.dependencies]
-webview2-com = "=0.39.1"
-windows-core = "=0.62.2"
+webview2-com = { version = "=0.39.1", optional = true }
+windows-core = { version = "=0.62.2", optional = true }
 windows = { version = "0.61.3", features = [
-  "Data_Xml_Dom",
-  "Foundation",
-  "UI_Notifications",
-  "Win32_System_Environment",
-  "Win32_System_LibraryLoader",
   "Win32_Foundation",
   "Win32_Security",
   "Win32_System_JobObjects",

@@ -168,8 +168,11 @@ pub async fn manage(
             Some("archive") => "task.archive",
             Some("unarchive") => "task.unarchive",
             Some("fork") => {
-                params["idempotencyKey"] =
-                    json!(headers["idempotency-key"].to_str().map_err(|_| invalid())?);
+                let key = headers
+                    .get("idempotency-key")
+                    .and_then(|value| value.to_str().ok())
+                    .ok_or_else(invalid)?;
+                params["idempotencyKey"] = json!(key);
                 "task.fork"
             }
             _ => return Err(missing()),

@@ -1,16 +1,15 @@
+pub(super) use codexly_service::acp_transport::Routed;
+use codexly_service::acp_transport::{self, Outbound, reserve_frame};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex},
     time::Duration,
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
-    sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot},
-    time::{Instant, timeout, timeout_at},
+    io::{AsyncRead, AsyncWrite, BufReader},
+    sync::mpsc,
+    time::{Instant, timeout},
 };
 use tokio_util::sync::CancellationToken;
 
@@ -23,29 +22,17 @@ pub(super) const MAX_FRAME: usize = 8 * 1024 * 1024;
 pub(super) const QUEUE_BYTES: usize = 16 * 1024 * 1024;
 pub(super) const LANES: usize = 8;
 const EVENT_QUEUE_STALL: Duration = Duration::from_secs(3);
-type Reply = oneshot::Sender<Result<Value, String>>;
 
-pub(super) struct Outbound {
-    bytes: Vec<u8>,
-    deadline: Instant,
-    written: oneshot::Sender<()>,
-    _budget: OwnedSemaphorePermit,
-}
-pub(super) struct Routed {
-    pub message: Value,
-    pub _budget: OwnedSemaphorePermit,
-}
-
-/// 请求、写入和断连共用同一个生命周期；短锁中不执行 I/O 或 await。
 pub(super) struct Transport {
-    link: Arc<codexly_service::acp_link::AcpLink>,
-    pub stopped: CancellationToken,
-    pending: Mutex<HashMap<u64, Reply>>,
-    next_id: AtomicU64,
-    writer: mpsc::Sender<Outbound>,
-    write_budget: Arc<Semaphore>,
-    pub inbound_budget: Arc<Semaphore>,
+    pub(super) core: Arc<acp_transport::Transport>,
     pub active_turns: Mutex<HashMap<String, (String, String, String)>>,
+}
+
+impl std::ops::Deref for Transport {
+    type Target = acp_transport::Transport;
+    fn deref(&self) -> &Self::Target {
+        &self.core
+    }
 }
 
 impl Transport {
@@ -56,104 +43,31 @@ impl Transport {
     pub fn with_link(
         link: Arc<codexly_service::acp_link::AcpLink>,
     ) -> (Arc<Self>, mpsc::Receiver<Outbound>) {
-        let (writer, receiver) = mpsc::channel(64);
+        let (core, receiver) = acp_transport::Transport::new(
+            link,
+            MAX_FRAME,
+            QUEUE_BYTES,
+            |failed, reason, pending| {
+                let (level, event) = if failed {
+                    (DiagnosticLevel::Error, "acp_host_transport_failed")
+                } else {
+                    (DiagnosticLevel::Info, "acp_host_transport_closed")
+                };
+                diagnostics::record(
+                    level,
+                    event,
+                    Some(reason.to_owned()),
+                    [("pendingRequests".to_owned(), json!(pending))].into(),
+                );
+            },
+        );
         (
             Arc::new(Self {
-                link,
-                stopped: CancellationToken::new(),
-                pending: Mutex::default(),
-                next_id: AtomicU64::new(1),
-                writer,
-                write_budget: Arc::new(Semaphore::new(MAX_FRAME)),
-                inbound_budget: Arc::new(Semaphore::new(QUEUE_BYTES)),
+                core,
                 active_turns: Mutex::default(),
             }),
             receiver,
         )
-    }
-
-    pub fn fail(&self, reason: &'static str) {
-        self.stop(reason, DiagnosticLevel::Error);
-    }
-
-    pub fn close(&self, reason: &'static str) {
-        self.stop(reason, DiagnosticLevel::Info);
-    }
-
-    fn stop(&self, reason: &'static str, level: DiagnosticLevel) {
-        // 先持有登记锁再取消，确保并发新请求不会落入 drain 之后的空隙。
-        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-        if self.stopped.is_cancelled() {
-            return;
-        }
-        self.stopped.cancel();
-        self.link.disconnected();
-        let pending_count = pending.len();
-        for (_, sender) in pending.drain() {
-            let _ = sender.send(Err(reason.to_owned()));
-        }
-        drop(pending);
-        diagnostics::record(
-            level,
-            if matches!(level, DiagnosticLevel::Error) {
-                "acp_host_transport_failed"
-            } else {
-                "acp_host_transport_closed"
-            },
-            Some(reason.to_owned()),
-            [("pendingRequests".to_owned(), json!(pending_count))].into(),
-        );
-    }
-
-    pub fn respond(&self, mut message: Value) {
-        if let Some(id) = message["id"].as_u64()
-            && let Some(sender) = self
-                .pending
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .remove(&id)
-        {
-            let result = match message["error"].as_str() {
-                Some(error) => Err(error.to_owned()),
-                None => Ok(message["result"].take()),
-            };
-            let _ = sender.send(result);
-        }
-    }
-
-    pub async fn write(&self, message: &Value, deadline: Instant) -> Result<(), String> {
-        // 先计算有限长度并取得字节许可，再分配序列化缓冲，避免排队者在队列外各留一份大帧。
-        let mut length = FrameLength(1);
-        serde_json::to_writer(&mut length, message)
-            .map_err(|_| "ACP frame exceeds transport budget")?;
-        let operation = async {
-            let budget = Arc::clone(&self.write_budget)
-                .acquire_many_owned(length.0 as u32)
-                .await
-                .map_err(|_| "ACP host closed")?;
-            let mut bytes = Vec::with_capacity(length.0);
-            serde_json::to_writer(&mut bytes, message).map_err(|_| "ACP frame encoding failed")?;
-            bytes.push(b'\n');
-            let (written, received) = oneshot::channel();
-            self.writer
-                .send(Outbound {
-                    bytes,
-                    deadline,
-                    written,
-                    _budget: budget,
-                })
-                .await
-                .map_err(|_| "ACP host closed")?;
-            received.await.map_err(|_| "ACP host write failed")
-        };
-        tokio::select! {
-            biased;
-            _ = self.stopped.cancelled() => Err("ACP host disconnected".into()),
-            result = timeout_at(deadline, operation) => match result {
-                Ok(result) => result.map_err(str::to_owned),
-                Err(_) => { self.fail("ACP host write deadline exceeded"); Err("ACP host request timed out".into()) }
-            }
-        }
     }
 
     pub async fn request_acp(
@@ -163,109 +77,25 @@ impl Transport {
         params: Value,
         deadline: Instant,
     ) -> Result<Value, String> {
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let (sender, receiver) = oneshot::channel();
-        {
-            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-            if self.stopped.is_cancelled() {
-                return Err("ACP host disconnected".into());
-            }
-            if pending.len() >= 32 {
-                return Err("ACP request capacity exceeded".into());
-            }
-            pending.insert(id, sender);
-        }
-        // 外部调用取消时也移除 sender，不能把取消的请求永久计入容量。
-        let _registration = Registration {
-            transport: self,
-            id,
-            cancel_search: codexly_service::acp_link::cancel_on_drop(method),
-        };
-        let operation = async {
-            self.write(
-                &json!({"id":id,"method":method,"scope":scope,"params":params}),
+        let mut message = self
+            .request(
+                json!({"method":method,"scope":scope,"params":params}),
                 deadline,
             )
             .await?;
-            receiver.await.map_err(|_| "ACP host closed".to_owned())?
-        };
-        timeout_at(deadline, operation)
-            .await
-            .map_err(|_| "ACP host request timed out".to_owned())?
-    }
-}
-
-struct FrameLength(usize);
-impl std::io::Write for FrameLength {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if bytes.len() > MAX_FRAME.saturating_sub(self.0) {
-            return Err(std::io::Error::other("frame budget exceeded"));
-        }
-        self.0 += bytes.len();
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-struct Registration<'a> {
-    transport: &'a Transport,
-    id: u64,
-    cancel_search: bool,
-}
-impl Drop for Registration<'_> {
-    fn drop(&mut self) {
-        let pending = self
-            .transport
-            .pending
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&self.id)
-            .is_some();
-        if pending && self.cancel_search && !self.transport.stopped.is_cancelled() {
-            // 搜索和 ACP 服务取消仅定位当前请求；小控制帧进入有界队列，不创建后台等待任务。
-            let bytes = format!("{{\"cancelId\":{}}}\n", self.id).into_bytes();
-            if let Ok(budget) =
-                Arc::clone(&self.transport.write_budget).try_acquire_many_owned(bytes.len() as u32)
-            {
-                let (written, _) = oneshot::channel();
-                let _ = self.transport.writer.try_send(Outbound {
-                    bytes,
-                    deadline: Instant::now() + std::time::Duration::from_secs(1),
-                    written,
-                    _budget: budget,
-                });
-            }
+        match message["error"].as_str() {
+            Some(error) => Err(error.to_owned()),
+            None => Ok(message["result"].take()),
         }
     }
 }
 
-/// 唯一 writer 保证帧不交错；部分写入超时意味着帧边界已不可信，必须断开整条传输。
 pub(super) async fn writer_loop<W: AsyncWrite + Unpin>(
-    mut writer: W,
-    mut receiver: mpsc::Receiver<Outbound>,
+    writer: W,
+    receiver: mpsc::Receiver<Outbound>,
     transport: Arc<Transport>,
 ) {
-    while let Some(frame) = receiver.recv().await {
-        let result = tokio::select! {
-            biased;
-            _ = transport.stopped.cancelled() => return,
-            result = timeout_at(frame.deadline, writer.write_all(&frame.bytes)) => result,
-        };
-        match result {
-            Ok(Ok(())) => {}
-            Ok(Err(_)) => {
-                transport.fail("ACP host stdin write failed");
-                return;
-            }
-            Err(_) => {
-                transport.fail("ACP host stdin write deadline exceeded");
-                return;
-            }
-        }
-        let _ = frame.written.send(());
-    }
+    acp_transport::writer_loop(writer, receiver, transport.core.clone()).await;
 }
 
 fn record_agent_diagnostic(value: &Value) -> Result<(), &'static str> {
@@ -352,20 +182,6 @@ async fn reader_persists_agent_exit_diagnostic_without_exposing_payload() {
     assert!(!format!("{records:?}").contains("private raw output"));
 }
 
-fn reserve_frame(
-    message: Value,
-    size: usize,
-    transport: &Transport,
-) -> Result<Routed, &'static str> {
-    let budget = Arc::clone(&transport.inbound_budget)
-        .try_acquire_many_owned(size as u32)
-        .map_err(|_| "ACP host inbound byte budget exceeded")?;
-    Ok(Routed {
-        message,
-        _budget: budget,
-    })
-}
-
 async fn enqueue_event(
     sender: &mpsc::Sender<Routed>,
     frame: Routed,
@@ -399,23 +215,8 @@ pub(super) async fn reader_loop<R: AsyncRead + Unpin>(
     let mut line = Vec::new();
     let result: Result<(), &'static str> = async {
         loop {
-            line.clear();
-            let size = (&mut reader)
-                .take((MAX_FRAME + 1) as u64)
-                .read_until(b'\n', &mut line)
-                .await
-                .map_err(|_| "ACP host stdout read failed")?;
-            if size == 0 {
-                return Err("ACP host stdout closed");
-            }
-            if size > MAX_FRAME {
-                return Err("ACP host stdout frame budget exceeded");
-            }
-            if line.last() != Some(&b'\n') {
-                return Err("ACP host truncated stdout frame");
-            }
-            let mut message: Value =
-                serde_json::from_slice(&line).map_err(|_| "ACP host invalid stdout JSON")?;
+            let mut message = acp_transport::read_frame(&mut reader, &mut line, MAX_FRAME).await?;
+            let size = line.len();
             // 向其他 Rust 进程交付原始帧，避免桌面形态转换后再被 Web 解释。
             if transport.link.dispatch(&mut message) {
                 continue;

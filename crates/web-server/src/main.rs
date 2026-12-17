@@ -450,6 +450,7 @@ async fn serve(
         .map_err(|_| io::Error::other("Catalog unavailable"))?;
     let catalog = state.catalog.clone();
     let events = state.events.clone();
+    let ipc = host::start_link(&state).await?;
     let watcher = tokio::spawn(async move {
         catalog
             .observe_changes(cursor, |change| {
@@ -457,15 +458,25 @@ async fn serve(
             })
             .await
     });
-    let ipc = host::start_link(&state).await?;
+    let result = serve_http(state.clone(), listener, cli).await;
+    watcher.abort();
+    // 启动失败和正常退出共用收尾路径。宿主退出、恢复中断任务后才能释放 IPC 持有的目录锁。
+    state.host.close().await;
+    ipc.abort();
+    let _ = ipc.await;
+    result
+}
+
+async fn serve_http(
+    state: App,
+    listener: TcpListener,
+    cli: &mut Option<cli::Cli>,
+) -> Result<(), Box<dyn std::error::Error>> {
     // CLI 只在共享宿主真正响应后公布地址。沿用持锁进程的宿主，避免多实例各自启动。
     if cli.is_some() {
         let check = host::call(&state, "agents.progress", json!({}), Value::Null);
         let result = tokio::time::timeout(std::time::Duration::from_secs(5), check).await;
         if !matches!(result, Ok(Ok(ref progress)) if progress["operations"].is_array()) {
-            ipc.abort();
-            watcher.abort();
-            state.host.close().await;
             return Err("Web 启动失败，ACP 宿主未正常响应。请检查系统兼容性和执行权限，并重新安装 Codexly。".into());
         }
     }
@@ -507,8 +518,7 @@ async fn serve(
     if let Some(cli) = cli {
         cli.stopping(reason);
     }
-    watcher.abort();
-    // 给请求和调度器两秒收尾，余下三秒留给 ACP 宿主，避免长连接阻断宿主清理。
+    // 给请求和调度器两秒收尾，避免长连接阻断宿主清理。
     let drained = tokio::time::timeout(std::time::Duration::from_secs(2), async {
         let result = match result {
             Some(r) => r,
@@ -517,9 +527,6 @@ async fn serve(
         (result, scheduler.await)
     })
     .await;
-    ipc.abort();
-    let _ = ipc.await;
-    state.host.close().await;
     if let Ok((result, scheduled)) = drained {
         result?;
         scheduled??;

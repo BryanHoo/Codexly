@@ -1,91 +1,76 @@
 use super::*;
 use axum::extract::{Path, Query};
-use codexly_service::acp_link::{AcpLink, Route};
+use codexly_service::{
+    acp_link::Route,
+    acp_process::ProcessGuard,
+    acp_transport::{self, Transport},
+};
 use std::{collections::HashMap, process::Stdio, time::Duration};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::BufReader,
     process::Command,
-    sync::{mpsc, oneshot},
-    task::JoinHandle,
+    sync::mpsc,
+    task::{JoinHandle, JoinSet},
+    time::Instant,
 };
 
-struct Call {
-    message: Value,
-    reply: Option<oneshot::Sender<Value>>,
-}
+const MAX_FRAME: usize = 32 * 1024 * 1024;
 struct Running {
-    sender: mpsc::Sender<Call>,
+    transport: Arc<Transport>,
     worker: JoinHandle<()>,
 }
 #[derive(Default)]
-pub struct Host(Mutex<Option<Running>>);
+pub struct Host {
+    running: Mutex<Option<Running>>,
+    closing: tokio_util::sync::CancellationToken,
+}
 
 impl Host {
     pub async fn close(&self) {
-        if let Some(Running { sender, mut worker }) = self.0.lock().await.take() {
-            drop(sender);
-            if tokio::time::timeout(Duration::from_secs(3), &mut worker)
-                .await
-                .is_err()
-            {
-                worker.abort();
+        // IPC 仍持锁并可能转发请求。先禁止新宿主启动，再停止读写让旧宿主收到 EOF。
+        self.closing.cancel();
+        let running = self.running.lock().await.take();
+        if let Some(Running { transport, worker }) = running {
+            transport.close("Web server stopping");
+            if let Err(err) = worker.await {
+                eprintln!("ACP host worker failed: {err}");
             }
         }
     }
 }
 
-// 单一进程持有 stdin，避免并发请求交错写帧。宿主反向读取目录时不能等待原请求先完成。
-async fn run(
-    mut child: tokio::process::Child,
-    link: Arc<AcpLink>,
-    store: LocalCatalog,
+// stdout 只按序投影事件和响应。反向目录操作交给独立任务，不能让 SQLite 或 stdin 阻塞读取。
+async fn read_host(
+    stdout: tokio::process::ChildStdout,
+    transport: Arc<Transport>,
+    catalog: mpsc::Sender<acp_transport::Routed>,
     diagnostics: Arc<diagnostics::Diagnostics>,
     streams: Arc<codexly_service::events::Events>,
     events: broadcast::Sender<Value>,
-    mut calls: mpsc::Receiver<Call>,
-) -> io::Result<()> {
-    let mut stdin = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
-    let mut stdout = BufReader::new(child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?);
-    let mut pending = HashMap::new();
-    let mut id = 0u64;
+) {
+    let mut reader = BufReader::new(stdout);
     let mut frame = Vec::new();
-    loop {
-        let mut reader = (&mut stdout).take(32 * 1024 * 1024 - frame.len() as u64);
-        let output = tokio::select! {
-            item = calls.recv(), if pending.len() < 32 => {
-                let Some(item) = item else { break };
-                let mut message=item.message;
-                if let Some(reply)=item.reply {
-                    if reply.is_closed(){continue}
-                    id+=1;
-                    pending.insert(id,reply);
-                    message["id"]=json!(id);
-                }
-                message
+    let result: Result<(), &'static str> = async {
+        loop {
+            let mut msg = acp_transport::read_frame(&mut reader, &mut frame, MAX_FRAME).await?;
+            if transport.link.dispatch(&mut msg)
+                || observe(&streams, &events, &diagnostics, &mut msg).await
+            {
+                continue;
             }
-            result = reader.read_until(b'\n', &mut frame) => {
-                if result? == 0 || !frame.ends_with(b"\n") { break }
-                let mut msg: Value = serde_json::from_slice(&frame)?;
-                frame.clear();
-                if link.dispatch(&mut msg){continue}
-                if observe(&streams,&events,&diagnostics,&mut msg).await {continue}
-                if msg["catalogId"].is_u64() {
-                    store.acp_response(msg).await
-                } else {
-                    if let Some(reply) = msg["id"].as_u64().and_then(|k| pending.remove(&k)) {
-                        let _ = reply.send(msg);
-                    }
-                    continue
-                }
+            if msg["catalogId"].is_u64() {
+                catalog
+                    .try_send(acp_transport::reserve_frame(msg, frame.len(), &transport)?)
+                    .map_err(|_| "ACP host inbound catalog queue unavailable")?;
+            } else {
+                transport.respond(msg);
             }
-        };
-        let mut data = serde_json::to_vec(&output)?;
-        data.push(b'\n');
-        stdin.write_all(&data).await?;
+        }
     }
-    drop(stdin);
-    child.wait().await?;
-    Ok(())
+    .await;
+    if let Err(reason) = result {
+        transport.fail(reason);
+    }
 }
 
 // 快照和事件在同一读取循环投影。快照只能确认之前的事件，不能越过下一条增量。
@@ -124,14 +109,11 @@ pub async fn start_link(state: &App) -> io::Result<JoinHandle<()>> {
             move |message| {
                 let target = target.clone();
                 async move {
-                    enqueue(
-                        &target,
-                        Call {
-                            message,
-                            reply: None,
-                        },
-                    )
-                    .await
+                    ensure(&target)
+                        .await?
+                        .write(&message, Instant::now() + Duration::from_secs(45))
+                        .await
+                        .map_err(io::Error::other)
                 }
             },
             move |message| {
@@ -155,8 +137,11 @@ pub async fn start_link(state: &App) -> io::Result<JoinHandle<()>> {
         .await
 }
 
-async fn enqueue(state: &Server, call: Call) -> io::Result<()> {
-    let mut host = state.host.0.lock().await;
+async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
+    let mut host = state.host.running.lock().await;
+    if state.host.closing.is_cancelled() {
+        return Err(io::ErrorKind::BrokenPipe.into());
+    }
     if host.as_ref().is_none_or(|h| h.worker.is_finished()) {
         let config = &state.config;
         // 设置页可能在首个任务前探测 Agent。其工作目录必须在启动宿主前存在。
@@ -169,7 +154,13 @@ async fn enqueue(state: &Server, call: Call) -> io::Result<()> {
         if let Some(script) = &config.acp_host_script {
             command.arg(script);
         }
-        let child = command
+        let guard = ProcessGuard::configure(&mut command, |event, message| {
+            if event != "acp_host_process_exited" {
+                eprintln!("{event}: {message}");
+            }
+        })
+        .map_err(io::Error::other)?;
+        let mut child = command
             .arg(directory)
             .arg(&config.application_directory)
             .env("CODEXLY_APPLICATION_GENERATION", "1")
@@ -181,41 +172,51 @@ async fn enqueue(state: &Server, call: Call) -> io::Result<()> {
                 eprintln!("[错误] 无法启动 ACP 宿主，{err}");
                 io::Error::from(io::ErrorKind::BrokenPipe)
             })?;
-        let (sender, calls) = mpsc::channel(32);
+        let guard = guard.attach(&child).map_err(io::Error::other)?;
+        let stdin = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
+        let stdout = child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
+        let (transport, writes) = Transport::new(
+            state.link.clone(),
+            MAX_FRAME,
+            MAX_FRAME,
+            |failed, reason, _| {
+                if failed {
+                    eprintln!("{reason}");
+                }
+            },
+        );
+        let (catalog, requests) = mpsc::channel(64);
+        let mut tasks = JoinSet::new();
+        tasks.spawn(acp_transport::writer_loop(stdin, writes, transport.clone()));
+        tasks.spawn(acp_transport::catalog_loop(
+            requests,
+            state.catalog.clone(),
+            transport.clone(),
+        ));
+        tasks.spawn(read_host(
+            stdout,
+            transport.clone(),
+            catalog,
+            state.diagnostics.clone(),
+            state.streams.clone(),
+            state.events.clone(),
+        ));
         let store = state.catalog.clone();
         let streams = state.streams.clone();
-        let diagnostics = state.diagnostics.clone();
-        let events = state.events.clone();
-        let link = state.link.clone();
+        let supervisor = transport.clone();
         let worker = tokio::spawn(async move {
-            if run(
-                child,
-                link.clone(),
-                store.clone(),
-                diagnostics,
-                streams.clone(),
-                events,
-                calls,
-            )
-            .await
-            .is_err()
-            {
-                eprintln!("ACP host transport failed");
-            }
-            link.disconnected();
+            supervisor.supervise(tasks, child, guard).await;
+            let link = &supervisor.link;
             if let Err(err) = link.recover_host_exit(store).await {
                 eprintln!("ACP host recovery failed: {err}");
             }
             streams.invalidate().await;
         });
-        *host = Some(Running { sender, worker });
+        *host = Some(Running { transport, worker });
     }
-    let Some(host) = host.as_ref() else {
-        return Err(io::Error::from(io::ErrorKind::BrokenPipe));
-    };
-    host.sender
-        .try_send(call)
-        .map_err(|_| io::ErrorKind::WouldBlock.into())
+    host.as_ref()
+        .map(|host| host.transport.clone())
+        .ok_or_else(|| io::ErrorKind::BrokenPipe.into())
 }
 
 // 只清理已启动的本机宿主或转交持锁端，不能因为移除空项目而启动宿主。
@@ -223,7 +224,7 @@ pub async fn release_project(state: &Server, id: &str) {
     if state.link.is_owner()
         && state
             .host
-            .0
+            .running
             .lock()
             .await
             .as_ref()
@@ -267,26 +268,19 @@ pub async fn call(
             "ACP host unavailable",
         )
     };
+    let deadline = Instant::now() + Duration::from_secs(360);
     let invoke = async {
         let msg = json!({"method":method,"scope":scope,"params":params});
         match state.link.route(msg).await? {
             Route::Reply(response) => Ok(response),
-            Route::Local(message) => {
-                let (reply, rx) = oneshot::channel();
-                enqueue(
-                    state,
-                    Call {
-                        message,
-                        reply: Some(reply),
-                    },
-                )
-                .await?;
-                rx.await
-                    .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))
-            }
+            Route::Local(message) => ensure(state)
+                .await?
+                .request(message, deadline)
+                .await
+                .map_err(io::Error::other),
         }
     };
-    match tokio::time::timeout(Duration::from_secs(360), invoke).await {
+    match tokio::time::timeout_at(deadline, invoke).await {
         Ok(Ok(mut msg)) if msg.get("result").is_some() => Ok(msg["result"].take()),
         Ok(Ok(msg)) => {
             let code = msg["error"].as_str().unwrap_or_default();

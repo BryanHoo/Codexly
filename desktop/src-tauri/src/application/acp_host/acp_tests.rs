@@ -185,7 +185,9 @@ async fn compiled_acp_host_should_roundtrip_the_native_catalog_and_exit() {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    let guard = process::ProcessGuard::configure(&mut command).unwrap();
+    let guard =
+        codexly_service::acp_process::ProcessGuard::configure(&mut command, process::report)
+            .unwrap();
     let mut child = command.spawn().unwrap();
     let guard = guard.attach(&child).unwrap();
     let (transport, writes) = Transport::new();

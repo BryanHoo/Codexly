@@ -1,15 +1,15 @@
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 pub mod diagnostics;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 mod notifications;
 #[cfg(windows)]
 mod terminal_job;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 pub use notifications::TaskNotificationHandle;
 #[cfg(windows)]
 pub use terminal_job::TerminalJob;
 
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 mod platform {
     use std::{
         ffi::{OsStr, OsString},
@@ -94,7 +94,7 @@ mod platform {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 pub use platform::{expand_environment_strings, has_hidden_console, initialize_hidden_console};
 
 #[cfg(not(windows))]

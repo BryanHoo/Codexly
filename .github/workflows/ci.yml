@@ -38,7 +38,7 @@ jobs:
         run: |
           cargo test --locked --manifest-path crates/Cargo.toml
           pnpm build:node
-          pnpm exec vitest run src/rust-web-server.test.ts
+          pnpm exec vitest run src/rust-web-server.test.ts src/rust-acp-transport.test.ts
       - name: Run quality gates
         run: pnpm check
       # 覆盖率阈值只在 Linux 执行，避免 Windows 矩阵重复生成报告。

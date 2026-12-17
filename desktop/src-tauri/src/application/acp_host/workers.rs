@@ -7,31 +7,19 @@ use serde_json::json;
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 use tauri::{AppHandle, Manager};
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
     sync::mpsc,
-    time::Instant,
 };
 
 pub(super) async fn catalog_loop(
-    mut receiver: mpsc::Receiver<Routed>,
+    receiver: mpsc::Receiver<Routed>,
     catalog: LocalCatalog,
     transport: Arc<Transport>,
 ) {
-    while let Some(frame) = receiver.recv().await {
-        let response = catalog.acp_response(frame.message).await;
-        if transport
-            .write(&response, Instant::now() + Duration::from_secs(30))
-            .await
-            .is_err()
-        {
-            transport.fail("ACP catalog reply delivery failed");
-            return;
-        }
-    }
+    codexly_service::acp_transport::catalog_loop(receiver, catalog, transport.core.clone()).await;
 }
 
 pub(super) async fn event_loop(
@@ -212,6 +200,7 @@ pub(super) async fn stderr_loop<R: AsyncRead + Unpin>(mut reader: R, tail: Stder
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     #[tokio::test]
     async fn acp_application_catalog_should_support_discovery_generation_and_titles() {
         use super::super::transport::writer_loop;

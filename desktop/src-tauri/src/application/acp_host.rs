@@ -2,8 +2,6 @@
 mod acp_policy_tests;
 #[cfg(test)]
 mod acp_tests;
-#[cfg(unix)]
-mod lifetime;
 mod process;
 #[cfg(test)]
 mod tests;
@@ -307,7 +305,9 @@ impl AcpHost {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
-        let process_guard = process::ProcessGuard::configure(&mut command).map_err(failure)?;
+        let process_guard =
+            codexly_service::acp_process::ProcessGuard::configure(&mut command, process::report)
+                .map_err(failure)?;
         let mut child = command.spawn().map_err(failure)?;
         let process_guard = process_guard.attach(&child).map_err(failure)?;
         let stdin = child
@@ -361,32 +361,7 @@ impl AcpHost {
         let app = app.clone();
         // 唯一监督任务拥有全部固定 worker。任何 worker 退出/崩溃都使宿主失效并回收进程。
         tokio::spawn(async move {
-            tokio::select! {
-                biased;
-                _ = transport.stopped.cancelled() => {},
-                result = child.wait() => {
-                    if result.is_ok() {
-                        // 通常 EOF 会紧接退出到达。给 reader 一个短窗口投递已写出的最后一帧，
-                        // 即使孙进程继承管道不产生 EOF，也要结束失效宿主。
-                        let _ = tokio::time::timeout(
-                            Duration::from_millis(500), transport.stopped.cancelled()
-                        ).await;
-                        transport.fail("ACP host process exited");
-                    } else {
-                        transport.fail("ACP host process wait failed");
-                    }
-                },
-                worker = tasks.join_next() => {
-                    transport.fail(if worker.is_some_and(|result| result.is_err()) {
-                        "ACP host worker crashed"
-                    } else {
-                        "ACP host worker stopped"
-                    });
-                },
-            }
-            tasks.abort_all();
-            while tasks.join_next().await.is_some() {}
-            process_guard.shutdown(&mut child).await;
+            transport.supervise(tasks, child, process_guard).await;
             // 进程退出码和 stderr 的最后一批诊断可能先后到达，排空后再取尾部摘要。
             if tokio::time::timeout(Duration::from_secs(1), &mut stderr_task)
                 .await

@@ -115,7 +115,8 @@ export function createRustWebServer(
       stop = async () => {
         closing = true;
         child.stdin.end();
-        const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
+        // Rust 最多等待请求收尾 2 秒、宿主退出 3 秒，还要给 SQLite 恢复中断任务留出时间。
+        const timer = setTimeout(() => child.kill("SIGKILL"), 11_000);
         await closed;
         clearTimeout(timer);
       };
