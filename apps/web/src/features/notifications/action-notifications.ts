@@ -1,6 +1,7 @@
 import {
   actionResults,
   displayError,
+  notificationGuidance,
   mutationResult,
   type ActionResult,
 } from "@codexly/frontend-core/action-feedback";
@@ -49,7 +50,7 @@ export function notifyActionError(error: unknown): void {
     notifyAcpProjectCapacity();
     return;
   }
-  toast.error(actionErrorMessage(error));
+  toast.error(notificationGuidance(error, i18n.language) ?? actionErrorMessage(error));
 }
 
 export function notifyActionSuccess(message: string | { result: ActionResult }): void {

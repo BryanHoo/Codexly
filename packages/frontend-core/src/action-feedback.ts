@@ -344,13 +344,115 @@ function guidance(reason: string, zh: boolean): string | undefined {
   }
 }
 
+// 仅通用通知使用这些操作建议，行内提示、诊断记录仍保留各自的展示方式。
+function notificationReason(reason: string, zh: boolean): string | undefined {
+  switch (reason) {
+    case "Request is invalid":
+      return zh
+        ? "服务拒绝了这次操作，但没有说明原因。请检查所选内容是否仍然有效。"
+        : "The service rejected this action without giving a reason. Check that your selection is still valid.";
+    case "PROJECT_PATH_OUTSIDE_WORKSPACE":
+      return zh
+        ? "Web 端无权访问此位置。请在运行 Codexly 的电脑上直接打开，或将文件复制到当前项目。"
+        : "This path is outside the folders the web app can access. Open it on the computer running Codexly or copy the file into this project.";
+    case "PROJECT_PATH_PROTECTED":
+      return zh
+        ? "Web 端无法直接访问 .git 目录。请使用项目的 Git 面板查看仓库信息。"
+        : "The web app cannot access the .git folder directly. Use the project's Git panel to inspect the repository.";
+    case "PROJECT_PATH_SYMLINK":
+      return zh
+        ? "路径中包含符号链接，Web 端无法通过它访问文件。请在项目中选择原文件。"
+        : "This path contains a symbolic link. Select the original file in the project instead.";
+    case "PROJECT_FILE_PERMISSION_DENIED":
+      return zh
+        ? "系统拒绝了 Codexly 的访问请求。请在运行 Codexly 的电脑上检查文件和所在目录的权限。"
+        : "The operating system denied access. Check file and folder permissions on the computer running Codexly.";
+    case "INVALID_PATH":
+      return zh
+        ? "无法使用此路径。请检查文件名和目录是否正确，或从项目文件列表中重新选择。"
+        : "This path cannot be used. Check the file and folder names or select the item from the project file list.";
+    case "FILE_OPEN_APPLICATION_UNAVAILABLE":
+    case "Project open app is unavailable":
+      return zh
+        ? "未找到可用的打开程序。请确认所选应用已安装，或换一个应用打开。"
+        : "The selected app is not available. Check that it is installed or choose another app.";
+    case "FILE_OPEN_APPLICATION_FAILED":
+      return zh
+        ? "所选应用未能打开此文件或文件夹。请在系统文件管理器中尝试打开，或更换应用。"
+        : "The selected app could not open this file or folder. Try opening it in your file manager or choose another app.";
+    case "PROJECT_ROOT_INVALID":
+    case "Invalid project root":
+      return zh
+        ? "当前项目目录不可用。请确认目录仍在原位置，并重新选择项目或工作树。"
+        : "The project folder is unavailable. Check its location and select the project or worktree again.";
+    case "PROJECT_FILE_NOT_FOUND":
+      return zh
+        ? "找不到文件或文件夹。它可能已被移动或改名，请检查路径后重新选择。"
+        : "File or folder not found. It may have been moved or renamed. Check the path and select it again.";
+    case "IO_FAILED":
+    case "filesystem request failed":
+      return zh
+        ? "文件系统未能完成操作。请检查磁盘是否可用，以及文件所在目录能否访问。"
+        : "The file system could not complete the operation. Check that the drive and folder are accessible.";
+    case "Attachment is too large":
+      return zh
+        ? "附件超过大小限制。请压缩文件或分成多个较小的文件再添加。"
+        : "The attachment exceeds the size limit. Compress it or split it into smaller files.";
+    case "Attachment could not be opened":
+      return zh
+        ? "系统应用未能打开此附件。请检查该文件类型的默认打开方式。"
+        : "The system app could not open the attachment. Check the default app for this file type.";
+    case "GIT_NOT_FOUND":
+      return zh
+        ? "未检测到 Git，请安装 Git 并重启 Codexly。"
+        : "Git was not found. Please install Git and restart Codexly.";
+    case "NO_UPSTREAM":
+      return zh
+        ? "当前分支还没有关联远程分支。请先设置上游分支再推送。"
+        : "This branch has no upstream. Set its remote tracking branch before pushing.";
+    case "GIT_OUTPUT_TOO_LARGE":
+      return zh
+        ? "Git 返回的数据过多。请缩小查看范围，或将生成文件加入 .gitignore。"
+        : "Git returned too much data. Narrow the selection or ignore generated files in .gitignore.";
+    case "GIT_PATH_ENCODING_UNSUPPORTED":
+      return zh
+        ? "Git 中有文件名无法用 UTF-8 显示。请重命名这些文件后重试。"
+        : "Some Git filenames are not valid UTF-8. Rename those files and try again.";
+    case "GIT_COMMAND_FAILED":
+    case "GIT_OUTPUT_INVALID":
+      return zh
+        ? "Git 命令未能返回有效结果。请在项目目录运行 git status 查看仓库状态。"
+        : "Git did not return a usable result. Run git status in the project folder to check the repository.";
+    case "ACP host unavailable":
+      return guidance("ACP host is unavailable", zh);
+    case "ACP request failed":
+    case "Engine is unavailable":
+      return guidance("ACP_HOST_REQUEST_FAILED", zh);
+  }
+}
+
+export function notificationGuidance(error: unknown, language: string): string | undefined {
+  return matchGuidance(error, language, notificationReason);
+}
+
 /** Web 的错误码和桌面宿主的固定消息共用提示。只格式化展示文字，保留原始错误供重试和诊断。 */
 export function errorGuidance(error: unknown, language = "zh-CN"): string | undefined {
+  return matchGuidance(error, language, guidance);
+}
+
+function matchGuidance(
+  error: unknown,
+  language: string,
+  lookup: typeof guidance,
+): string | undefined {
   const zh = !language.startsWith("en");
-  if (typeof error === "string") return guidance(error.trim(), zh);
+  if (typeof error === "string") return lookup(error.trim(), zh);
   if (!(error instanceof Error)) return;
   const code = "code" in error && typeof error.code === "string" ? error.code : "";
-  return guidance(code, zh) ?? guidance(error.message.trim(), zh) ?? guidance(error.name, zh);
+  // 已知业务错误码优先于通用消息，避免旧服务的兜底消息覆盖具体原因。
+  const known = lookup(code, zh);
+  if (known || (lookup === notificationReason && guidance(code, zh))) return known;
+  return lookup(error.message.trim(), zh) ?? lookup(error.name, zh);
 }
 
 export function displayError(error: unknown, language = "zh-CN"): string {

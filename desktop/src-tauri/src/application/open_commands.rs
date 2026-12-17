@@ -55,7 +55,14 @@ pub async fn open_project(
         resolve_open_target(candidate, fallback_to_existing_ancestor.unwrap_or(false)).await?;
     workspace::open_path(&app_id, &target)
         .await
-        .map_err(|_| AppError::FileOpenApplicationFailed)?;
+        .map_err(|error| match error {
+            workspace::WorkspaceError::Io(ref io)
+                if io.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                AppError::Workspace(error)
+            }
+            _ => AppError::FileOpenApplicationFailed,
+        })?;
     Ok(json!({"appId": app_id, "path": target.to_string_lossy()}))
 }
 
@@ -77,6 +84,9 @@ async fn resolve_open_target(
                     .filter(|parent| *parent != current)
                     .map(Path::to_path_buf)
                     .ok_or(AppError::FileOpenTargetUnavailable)?;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                return Err(AppError::Workspace(error.into()));
             }
             Err(_) => return Err(AppError::FileOpenTargetUnavailable),
         }

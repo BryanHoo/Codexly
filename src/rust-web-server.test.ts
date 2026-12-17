@@ -2,7 +2,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AcpScheduledPlanDefinition } from "../packages/protocol/src/acp-scheduled-plan.js";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, mkdir, writeFile, readFile, symlink } from "node:fs/promises";
+import {
+  mkdtemp,
+  rm,
+  mkdir,
+  writeFile,
+  readFile,
+  realpath,
+  rename,
+  symlink,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -199,6 +208,130 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test.each(["local", "lan", "restricted"])(
+  "文件管理器仅在本机默认工作区定位项目外产物，改名后打开原目录 (%s)",
+  async (mode) => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), "codexly-reveal-")));
+    const repo = join(home, "project");
+    const folder = join(home, "Downloads");
+    const file = join(folder, "生产 包.zip");
+    const mac = process.platform === "darwin";
+    const windows = process.platform === "win32";
+    const manager = mac ? "finder" : windows ? "explorer" : "file-manager";
+    const record = join(home, "arguments");
+    const code = "test-pairing-code";
+    const store = await SqliteStateRepository.open(join(home, "state.sqlite3"));
+    const server = createRustWebServer(
+      {
+        staticRoot: join(home, "web"),
+        standaloneCwd: home,
+        ...(mode === "lan" && { access: { pairingCode: code } }),
+        ...(mode === "restricted" && { workspaceRoots: [repo] }),
+      },
+      home,
+      {
+        ...process.env,
+        PATH: home + (windows ? ";" : ":") + (process.env["PATH"] ?? ""),
+        RECORD: record,
+      },
+    );
+    try {
+      await mkdir(repo);
+      await mkdir(folder);
+      await writeFile(file, "zip");
+      // 只替换系统启动器，验证真实 HTTP 请求最终交给文件管理器的参数。
+      await writeFile(
+        join(home, mac ? "open" : windows ? "explorer.cmd" : "xdg-open"),
+        windows ? '@echo opened>"%~1\\opened"' : '#!/bin/sh\nprintf "%s\\n" "$@" > "$RECORD"\n',
+        { mode: 0o755 },
+      );
+      const project = await new LocalProjectRepository(store, store).register({
+        idempotencyKey: "register",
+        name: "项目",
+        roots: [{ path: repo }],
+      });
+      const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+      const base = origin + "/v1/projects/" + project.id;
+      const root = "?rootPath=" + encodeURIComponent(repo);
+      let cookie = "";
+      if (mode === "lan") {
+        const pair = await fetch(origin + "/v1/access/pair", {
+          method: "POST",
+          headers: { origin, "content-type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        cookie = pair.headers.get("set-cookie")?.split(";")[0] ?? "";
+      }
+      const open = (path: string, appId = manager) =>
+        fetch(base + "/open" + root, {
+          method: "POST",
+          headers: {
+            origin,
+            cookie,
+            "content-type": "application/json",
+            "idempotency-key": crypto.randomUUID(),
+          },
+          body: JSON.stringify({ appId, path }),
+        });
+      if (mode !== "local") {
+        const denied = await open(file);
+        expect(denied.status).toBe(400);
+        expect(await denied.json()).toEqual({
+          code: "PROJECT_PATH_OUTSIDE_WORKSPACE",
+          message: "Path outside the allowed workspace",
+          retryable: false,
+        });
+        return;
+      }
+      const reveal = async (finderArgs: string) => {
+        expect((await open(file)).status).toBe(200);
+        if (windows) {
+          // Explorer 启动后立即返回，等待替身在收到的目录中写入标记。
+          const marker = join(folder, "opened");
+          await expect.poll(() => readFile(marker, "utf8")).toContain("opened");
+          await rm(marker);
+        } else {
+          expect(await readFile(record, "utf8")).toBe(mac ? finderArgs : folder + "\n");
+        }
+      };
+      await reveal(`-R\n${file}\n`);
+      expect(await (await open(file, "system-default")).json()).toMatchObject({
+        code: "PROJECT_PATH_OUTSIDE_WORKSPACE",
+      });
+      expect(await (await open("missing/file.zip")).json()).toMatchObject({
+        code: "PROJECT_FILE_NOT_FOUND",
+      });
+      expect(await (await open("file.zip", "unknown")).json()).toMatchObject({
+        code: "FILE_OPEN_APPLICATION_UNAVAILABLE",
+      });
+      expect(
+        (await fetch(base + "/files/download" + root + "&path=" + encodeURIComponent(file))).status,
+      ).toBe(400);
+      await rename(file, file + ".renamed");
+      await reveal(`-a\nFinder\n${folder}\n`);
+      if (!windows) {
+        await symlink(folder, join(home, "link"));
+        expect(await (await open(join(home, "link", "file.zip"))).json()).toMatchObject({
+          code: "PROJECT_PATH_SYMLINK",
+        });
+      }
+      for (const [path, code] of [
+        ["../Downloads/file.zip", "PROJECT_PATH_OUTSIDE_WORKSPACE"],
+        [join(home, ".git", "config"), "PROJECT_PATH_PROTECTED"],
+        ["./b", "INVALID_PATH"],
+      ] as const) {
+        const rejected = await open(path);
+        expect(rejected.status).toBe(400);
+        expect(await rejected.json()).toMatchObject({ code });
+      }
+    } finally {
+      await server.close();
+      await store.close();
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+);
 
 test("Rust file and Git writes use the registered directory and reject stale snapshots", async () => {
   const root = await mkdtemp(join(tmpdir(), "codexly-workspace-"));

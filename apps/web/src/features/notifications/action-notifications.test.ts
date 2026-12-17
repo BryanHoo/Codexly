@@ -47,6 +47,34 @@ describe("action notifications", () => {
     expect(actionErrorMessage(failure)).toContain("登录");
   });
 
+  it.each([
+    ["PROJECT_PATH_OUTSIDE_WORKSPACE", "Web 端无权访问", "outside"],
+    ["PROJECT_PATH_SYMLINK", "符号链接", "symbolic link"],
+    ["PROJECT_PATH_PROTECTED", ".git", ".git"],
+    ["PROJECT_FILE_PERMISSION_DENIED", "系统拒绝", "permission"],
+    ["PROJECT_FILE_NOT_FOUND", "移动或改名", "renamed"],
+    ["FILE_OPEN_APPLICATION_UNAVAILABLE", "未找到", "not available"],
+    ["FILE_OPEN_APPLICATION_FAILED", "应用未能", "could not open"],
+    ["PROJECT_ROOT_INVALID", "项目目录", "project folder"],
+    ["GIT_NOT_FOUND", "安装 Git", "install Git"],
+  ])("把 %s 的原因从 HTTP 响应传到操作提示", async (code, zh, en) => {
+    const client = new CodexlyClient({
+      fetch: () =>
+        Promise.resolve(
+          Response.json({ code, message: "Request is invalid", retryable: false }, { status: 400 }),
+        ),
+    });
+    await expect(
+      executeMutation(createActionMutationCache(), () =>
+        client.openProject("project", "/workspace", { appId: "finder", path: "dist.zip" }),
+      ),
+    ).rejects.toMatchObject({ code });
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(zh));
+    await i18n.changeLanguage("en");
+    notifyActionError(Object.assign(new Error(), { code }));
+    expect(toast.error).toHaveBeenLastCalledWith(expect.stringContaining(en));
+  });
+
   it("only announces success with a specific result and still reports errors", async () => {
     const mutationCache = createActionMutationCache();
 

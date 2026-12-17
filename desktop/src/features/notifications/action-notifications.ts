@@ -1,4 +1,4 @@
-import { actionResults, displayError, mutationResult, type ActionResult } from "@codexly/frontend-core/action-feedback";
+import { actionResults, displayError, notificationGuidance, mutationResult, type ActionResult } from "@codexly/frontend-core/action-feedback";
 import { ACP_PROJECT_CAPACITY, MAX_AGENT_FILE_BYTES, MAX_AGENT_IMAGE_BYTES } from "@codexly/protocol";
 import { isForkHistoryDeletionError } from "@codexly/frontend-core/task-deletion-error";
 import { MutationCache } from "@tanstack/react-query";
@@ -77,7 +77,7 @@ export function notifyActionError(error: unknown): void {
     notifyAcpProjectCapacity();
     return;
   }
-  toast.error(actionErrorMessage(error));
+  toast.error(notificationGuidance(error, i18n.language) ?? actionErrorMessage(error));
 }
 
 export function notifyActionSuccess(message: string | { result: ActionResult }): void {

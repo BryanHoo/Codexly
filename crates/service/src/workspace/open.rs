@@ -64,6 +64,10 @@ impl OpenAppCapability {
     pub fn id(&self) -> &'static str {
         self.app.id
     }
+
+    pub fn is_file_manager(&self) -> bool {
+        self.app.kind == "file-manager"
+    }
 }
 pub async fn platform_apps() -> (&'static str, Vec<OpenAppCapability>) {
     let (platform, detected) = detect_platform_apps();
@@ -225,9 +229,16 @@ fn macos_apps_for_paths(
 }
 
 pub async fn open_path(app_id: &str, path: &Path) -> Result<(), WorkspaceError> {
-    if !path.exists() {
-        return Err(WorkspaceError::InvalidPath);
-    }
+    let metadata = tokio::fs::metadata(path).await?;
+    // 资源管理器和 xdg-open 接收文件时可能直接启动关联程序，只交付所在目录。
+    let path = if matches!(app_id, "explorer" | "file-manager") && metadata.is_file() {
+        path.parent().ok_or(WorkspaceError::InvalidPath)?
+    } else {
+        path
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = platform_command(app_id, path, metadata.is_dir())?;
+    #[cfg(not(target_os = "macos"))]
     let mut command = platform_command(app_id, path)?;
     if !should_wait_for_exit(std::env::consts::OS, app_id) {
         // Brokers and interactive shells finish this request when the process is created.
@@ -246,11 +257,16 @@ fn should_wait_for_exit(platform: &str, app_id: &str) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-fn platform_command(app_id: &str, path: &Path) -> Result<Command, WorkspaceError> {
+fn platform_command(
+    app_id: &str,
+    path: &Path,
+    is_directory: bool,
+) -> Result<Command, WorkspaceError> {
     let mut command = Command::new("open");
     match app_id {
         "system-default" => {}
-        "finder" => {
+        // -R 选中文件；目录（含改名后的回退目录）应直接在 Finder 内打开。
+        "finder" if !is_directory => {
             command.arg("-R");
         }
         _ => {

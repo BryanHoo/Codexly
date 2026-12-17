@@ -44,10 +44,13 @@ pub fn failure(e: WorkspaceError) -> Response {
             code,
             "Invalid workspace path or file",
         ),
-        WorkspaceError::Io(_) => error(
+        WorkspaceError::Io(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+            error(StatusCode::FORBIDDEN, code, "File access denied by the operating system")
+        }
+        WorkspaceError::Io(e) if e.kind() == io::ErrorKind::NotFound => error(
             StatusCode::NOT_FOUND,
-            "TEXT_FILE_UNAVAILABLE",
-            "Text file is unavailable",
+            "PROJECT_FILE_NOT_FOUND",
+            "File or folder not found",
         ),
         _ => error(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -57,12 +60,21 @@ pub fn failure(e: WorkspaceError) -> Response {
     }
 }
 
+// 保留原有 HTTP 状态，只传递确定的拒绝原因，不暴露宿主路径或系统错误详情。
+fn outside_workspace() -> Response {
+    error(
+        StatusCode::BAD_REQUEST,
+        "PROJECT_PATH_OUTSIDE_WORKSPACE",
+        "Path outside the allowed workspace",
+    )
+}
+
 pub async fn root(state: &Server, path: &Params, q: &Params) -> Result<PathBuf, Response> {
     let id = catalog::scope(path).ok_or_else(missing)?;
     if id == "temporary" {
         return tokio::fs::canonicalize(&state.config.standalone_cwd)
             .await
-            .map_err(|_| invalid());
+            .map_err(|e| failure(e.into()));
     }
     let path = q.get("rootPath").ok_or_else(invalid)?;
     authorized_root(state, id, path).await
@@ -96,7 +108,7 @@ pub async fn authorized_root(state: &Server, id: &str, path: &str) -> Result<Pat
         })?;
     // Git 工作树可能位于注册项目的同级目录。浏览器仍须遵守 CLI 指定的工作区边界。
     if !catalog::allowed(state, &root).await {
-        return Err(denied());
+        return Err(outside_workspace());
     }
     Ok(root)
 }
@@ -104,29 +116,69 @@ pub async fn authorized_root(state: &Server, id: &str, path: &str) -> Result<Pat
 // 桌面预览可以访问用户手动选择的外部路径。网络入口仅能访问已登记根目录内的普通文件，
 // 同时拒绝父目录、内部 Git 元数据及中间符号链接，不能把本机 IPC 权限授予浏览器。
 async fn check_path(root: &std::path::Path, relative: &str) -> Result<(), Response> {
+    let path = std::path::Path::new(relative);
+    if path.is_absolute()
+        && !path.starts_with(root)
+        && !path.starts_with(codexly_service::local_catalog::project_path(root))
+    {
+        return Err(outside_workspace());
+    }
+    checked_target(root, relative, false).await.map(|_| ())
+}
+
+async fn checked_target(
+    root: &std::path::Path,
+    relative: &str,
+    allow_missing_file: bool,
+) -> Result<PathBuf, Response> {
     let mut path = root.to_owned();
-    for part in relative.split('/') {
-        if matches!(part, "" | "." | "..")
-            || part.eq_ignore_ascii_case(".git")
-            || part.contains(['\\', ':', '\0'])
-        {
-            return Err(invalid());
+    let mut parts = relative.split('/').peekable();
+    while let Some(part) = parts.next() {
+        if part == ".." {
+            return Err(outside_workspace());
+        }
+        if part.eq_ignore_ascii_case(".git") {
+            return Err(error(
+                StatusCode::BAD_REQUEST,
+                "PROJECT_PATH_PROTECTED",
+                "Protected Git directory",
+            ));
+        }
+        if matches!(part, "" | ".") || part.contains(['\\', ':', '\0']) {
+            return Err(failure(WorkspaceError::InvalidPath));
         }
         path.push(part);
-        let metadata = tokio::fs::symlink_metadata(&path)
-            .await
-            .map_err(|e| failure(e.into()))?;
+        let metadata = match tokio::fs::symlink_metadata(&path).await {
+            Ok(metadata) => metadata,
+            // 历史消息中的文件可能已改名。只允许最后一级缺失，父目录仍须通过完整校验。
+            Err(e)
+                if allow_missing_file
+                    && parts.peek().is_none()
+                    && e.kind() == std::io::ErrorKind::NotFound =>
+            {
+                path.pop();
+                break;
+            }
+            Err(e) => return Err(failure(e.into())),
+        };
+        if metadata.is_symlink() {
+            return Err(error(
+                StatusCode::BAD_REQUEST,
+                "PROJECT_PATH_SYMLINK",
+                "Symbolic links are not supported",
+            ));
+        }
         if !metadata.is_file() && !metadata.is_dir() {
-            return Err(invalid());
+            return Err(failure(WorkspaceError::InvalidPath));
         }
     }
     let resolved = tokio::fs::canonicalize(path)
         .await
         .map_err(|e| failure(e.into()))?;
     if !resolved.starts_with(root) {
-        return Err(invalid());
+        return Err(outside_workspace());
     }
-    Ok(())
+    Ok(resolved)
 }
 
 async fn read(
@@ -278,17 +330,20 @@ pub fn writes(mut app: Router<App>, prefix: &str) -> Router<App> {
 
 fn file_error(e: WorkspaceError) -> Response {
     match e {
-        WorkspaceError::Io(e) if e.kind() == io::ErrorKind::NotFound => error(
-            StatusCode::NOT_FOUND,
-            "PROJECT_FILE_NOT_FOUND",
-            "Project file was not found",
-        ),
+        WorkspaceError::Io(ref io)
+            if matches!(
+                io.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            failure(e)
+        }
         WorkspaceError::Io(e) if e.kind() == io::ErrorKind::AlreadyExists => error(
             StatusCode::CONFLICT,
             "PROJECT_FILE_CONFLICT",
             "File already exists",
         ),
-        WorkspaceError::InvalidPath => invalid(),
+        WorkspaceError::InvalidPath => failure(e),
         _ => error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "PROJECT_FILE_MUTATION_FAILED",
@@ -690,20 +745,46 @@ async fn capabilities(State(state): State<App>, Path(path): Path<Params>) -> Rep
     Ok(Json(json!({"platform":platform,"apps":apps})))
 }
 
-async fn target(root: &std::path::Path, requested: &str) -> Result<PathBuf, Response> {
+async fn target(
+    root: &std::path::Path,
+    requested: &str,
+    file_manager: Option<&Config>,
+) -> Result<PathBuf, Response> {
     let path = std::path::Path::new(requested);
+    let standalone;
+    let mut base = root;
     let relative = if path.is_absolute() {
-        path.strip_prefix(root)
-            .map_err(|_| invalid())?
-            .to_str()
-            .ok_or_else(invalid)?
+        // Windows 消息通常使用盘符路径，canonicalize 返回的根目录可能带扩展前缀。
+        let strip_root = |dir: &std::path::Path| {
+            let relative = path.strip_prefix(dir).ok();
+            #[cfg(windows)]
+            let relative = relative.or_else(|| {
+                path.strip_prefix(codexly_service::local_catalog::project_path(dir))
+                    .ok()
+            });
+            relative
+        };
+        let relative = if let Some(relative) = strip_root(root) {
+            relative
+        } else {
+            // 仅本机文件管理器可定位独立工作区内的产物（如下载目录）。
+            // 局域网、限定工作区、预览和其他应用仍受当前项目边界约束。
+            let config = file_manager
+                .filter(|c| c.access.is_none() && c.workspace_roots.is_empty())
+                .ok_or_else(outside_workspace)?;
+            standalone = tokio::fs::canonicalize(&config.standalone_cwd)
+                .await
+                .map_err(|e| failure(e.into()))?;
+            base = &standalone;
+            strip_root(base).ok_or_else(outside_workspace)?
+        };
+        relative.to_str().ok_or_else(invalid)?
     } else {
         requested
     };
     #[cfg(windows)]
     let relative = &relative.replace('\\', "/");
-    check_path(root, relative).await?;
-    Ok(root.join(relative))
+    checked_target(base, relative, file_manager.is_some()).await
 }
 
 pub async fn open(
@@ -721,24 +802,32 @@ pub async fn open(
     {
         return Err(invalid());
     }
-    let file = match input.get("path") {
-        Some(path) => target(&root, path.as_str().ok_or_else(invalid)?).await?,
-        None => root,
-    };
     let (_, apps) = service::platform_apps().await;
-    if !apps.iter().any(|item| item.id() == app) {
+    let Some(application) = apps.iter().find(|item| item.id() == app) else {
         return Err(error(
             StatusCode::CONFLICT,
-            "INVALID_REQUEST",
+            "FILE_OPEN_APPLICATION_UNAVAILABLE",
             "Project open app is unavailable",
         ));
-    }
-    service::open_path(app, &file).await.map_err(|_| {
-        error(
+    };
+    let file = match input.get("path") {
+        Some(path) => {
+            target(
+                &root,
+                path.as_str().ok_or_else(invalid)?,
+                application.is_file_manager().then_some(&state.config),
+            )
+            .await?
+        }
+        None => root,
+    };
+    service::open_path(app, &file).await.map_err(|e| match e {
+        WorkspaceError::Io(ref io) if io.kind() == io::ErrorKind::PermissionDenied => failure(e),
+        _ => error(
             StatusCode::BAD_GATEWAY,
-            "PROVIDER_ERROR",
-            "Project could not be opened",
-        )
+            "FILE_OPEN_APPLICATION_FAILED",
+            "Application could not open the file or folder",
+        ),
     })?;
     Ok(Json(input))
 }
@@ -792,7 +881,7 @@ async fn preview(
             )
         }
     };
-    let path = target(&root, q.get("path").ok_or_else(invalid)?)
+    let path = target(&root, q.get("path").ok_or_else(invalid)?, None)
         .await
         .map_err(|_| unavailable())?;
     let mut file = tokio::fs::File::open(&path)

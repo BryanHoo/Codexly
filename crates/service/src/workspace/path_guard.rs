@@ -59,6 +59,9 @@ impl WorkspaceError {
             Self::GitNotFound => "GIT_NOT_FOUND",
             Self::GitLocalChangesOverwritten(_) => "GIT_LOCAL_CHANGES_OVERWRITTEN",
             Self::GitCommandFailed(_) => "GIT_COMMAND_FAILED",
+            Self::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                "PROJECT_FILE_PERMISSION_DENIED"
+            }
             Self::Io(_) => "IO_FAILED",
         }
     }
