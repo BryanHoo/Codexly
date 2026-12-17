@@ -96,6 +96,7 @@ export async function listSessions(server: CodefreeServer, params: acp.ListSessi
   const page = await server.json<{
     data: {
       id: string;
+      parentID?: string;
       location: { directory: string };
       title: string;
       time: { updated: number };
@@ -105,6 +106,7 @@ export async function listSessions(server: CodefreeServer, params: acp.ListSessi
   return {
     sessions: page.data.map((s) => ({
       sessionId: s.id,
+      ...(s.parentID ? { _meta: { parentID: s.parentID } } : {}),
       cwd: s.location.directory,
       title: s.title,
       updatedAt: new Date(s.time.updated).toISOString(),

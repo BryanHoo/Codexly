@@ -1,3 +1,5 @@
+import { listSessions } from "./codefree-session.js";
+import type { CodefreeServer } from "./codefree-server.js";
 import { createAcpLocalTask } from "./task-creation.js";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { expect, it, vi } from "vitest";
@@ -108,6 +110,37 @@ async function fixture(retainSettingsSession = false, paths = ["/project"], cwd 
     },
   };
 }
+it("CodeFree O 按父会话关系跳过子代理并隐藏旧版误导入的任务", async () => {
+  const f = await fixture();
+  const engine = "acp-codefree-o";
+  try {
+    f.list.mockReturnValueOnce({ sessions: [{ sessionId: "old", cwd: "/project" }] });
+    await importAcpCatalog(engine, f.connection, f.store);
+    const info = {
+      location: { directory: "/project" },
+      title: "截图 (@explore subagent)",
+      time: { updated: 1000 },
+    };
+    const server = {
+      json: vi.fn().mockResolvedValue({
+        data: [
+          { ...info, id: "old", parentID: "root" },
+          { ...info, id: "child", parentID: "old" },
+          { ...info, id: "root" },
+        ],
+        cursor: {},
+      }),
+    } as unknown as CodefreeServer;
+    f.list.mockReturnValueOnce(await listSessions(server, {}));
+    await importAcpCatalog(engine, f.connection, f.store);
+    const ids = [...f.tasks.values()].filter((t) => t.provider === engine).map((t) => t.sessionId);
+    expect(ids).toEqual(["old", "root"]);
+    expect(await f.store.catalog("acp.session.background.list", { engine })).toEqual(["old"]);
+  } finally {
+    f.close();
+  }
+});
+
 it("分页发现历史保持既有身份和管理状态，重复导入不创建重复任务且两引擎分离", async () => {
   const f = await fixture();
   try {

@@ -22,13 +22,14 @@ export async function importAcpCatalog(
     store.catalog("acp.session.background.list", { engine }),
   ]);
   if (bindings.length > 100_000) throw new Error("ACP 目录迁移超过任务预算");
-  const known = new Set(
+  // 键表示已知会话，值表示是否由目录自动导入。
+  const known = new Map(
     bindings
       .filter((task) => task.provider === engine && task.sessionId)
-      .map((task) => task.sessionId),
+      .map((task) => [task.sessionId, task.id.startsWith("acp-import-")] as const),
   );
   // 即使 Agent 在 session/close 后保留原生记录，也跳过此前登记的辅助会话。
-  for (const sessionId of background) known.add(sessionId);
+  for (const sessionId of background) known.set(sessionId, false);
   // 精确命中不访问文件系统。别名索引仅在本次导入有效，避免跨次复用已变更的链接。
   const exact = Map.groupBy(projects, (project) => project.path);
   const resolved = new Map<string, string | undefined>();
@@ -67,6 +68,15 @@ export async function importAcpCatalog(
     for (const session of page.sessions) {
       signal?.throwIfAborted();
       if (++discovered > 100_000) throw new Error("ACP 目录迁移超过任务预算");
+      // 旧版把子代理导入成了独立任务。仅隐藏自动导入的旧绑定，保留用户创建的任务和原生历史。
+      if (engine === "acp-codefree-o" && session._meta?.["parentID"]) {
+        const { sessionId } = session;
+        if (known.get(sessionId)) {
+          await store.catalog("acp.session.background", { engine, sessionId });
+          known.set(sessionId, false);
+        }
+        continue;
+      }
       if (known.has(session.sessionId)) continue;
       if (!session.sessionId || !isAbsolute(session.cwd))
         throw new Error("ACP 历史会话身份或工作目录无效");
@@ -87,7 +97,7 @@ export async function importAcpCatalog(
       };
       // 共享仓储 task.put 是 INSERT ... ON CONFLICT DO NOTHING，重试不会覆盖用户修改。
       await store.catalog("task.put", task);
-      known.add(session.sessionId);
+      known.set(session.sessionId, true);
     }
     cursor = page.nextCursor ?? undefined;
     if (cursor) {
