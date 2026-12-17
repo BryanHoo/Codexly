@@ -304,6 +304,7 @@ async fn persist_bytes(destination: &Path, bytes: &[u8]) -> Result<(), Workspace
         file.write_all(bytes).await?;
         file.flush().await?;
         file.sync_data().await?;
+        drop(file);
         commit_temporary(&temporary, destination).await
     }
     .await;
@@ -348,6 +349,7 @@ async fn persist_streamed_file(
         }
         temporary_file.flush().await?;
         temporary_file.sync_data().await?;
+        drop(temporary_file);
         let destination = directory.join(format!(
             "{}{}",
             encode_lower_hex(hasher.finalize()),

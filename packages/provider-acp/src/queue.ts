@@ -167,7 +167,7 @@ export class AcpQueue {
     return this.#queue.withTaskLock({ projectId, taskId }, async () => {
       const records = await this.#repository.listQueue(projectId, taskId);
       if (!records.some((record) => record.input.attachments.some((item) => item.id === id)))
-        throw new Error("队列附件不存在");
+        throw new TaskAttachmentNotFoundError();
       return this.attachments.export(taskId, id, maxBytes);
     });
   }

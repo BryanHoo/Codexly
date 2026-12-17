@@ -1,12 +1,18 @@
-use std::{collections::HashMap, path::Path, sync::LazyLock, time::Duration};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{LazyLock, Mutex},
+    time::Duration,
+};
 
 use sha2::{Digest, Sha256};
-use tokio::{io::AsyncWriteExt, sync::Mutex};
+use tokio::{io::AsyncWriteExt, time::Instant};
 use uuid::Uuid;
 
 use super::{Attachment, AttachmentResponse, WorkspaceError};
 
 struct Upload {
+    expires: Instant,
     file: tokio::fs::File,
     path: tempfile::TempPath,
     hash: Sha256,
@@ -15,8 +21,22 @@ struct Upload {
     directory: std::path::PathBuf,
 }
 
-static UPLOADS: LazyLock<Mutex<HashMap<Uuid, Upload>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+fn uploads() -> std::sync::MutexGuard<'static, HashMap<Uuid, Option<Upload>>> {
+    static UPLOADS: LazyLock<Mutex<HashMap<Uuid, Option<Upload>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    UPLOADS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+// None 表示该 ID 正在写入，仍计入并发上限。请求取消或写入失败时同步释放占位。
+struct Reservation(Option<Uuid>);
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        if let Some(id) = self.0 {
+            uploads().remove(&id);
+        }
+    }
+}
 
 // 分片只携带随机会话 ID，绝不接受客户端指定的写入路径。出错或超时由 TempPath 删除半成品。
 pub async fn store_chunk(
@@ -36,11 +56,32 @@ pub async fn store_chunk(
     if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 || end > total {
         return Err(WorkspaceError::InvalidPath);
     }
-    let mut uploads = UPLOADS.lock().await;
-    let mut upload = if offset == 0 {
-        if uploads.len() >= 8 || uploads.contains_key(&id) || kind == "text" {
-            return Err(WorkspaceError::InvalidPath);
+    let pending = {
+        let mut uploads = uploads();
+        if offset == 0 {
+            if uploads.len() >= 8 || uploads.contains_key(&id) || kind == "text" {
+                return Err(WorkspaceError::InvalidPath);
+            }
+            uploads.insert(id, None);
+            None
+        } else {
+            let slot = uploads.get_mut(&id).ok_or(WorkspaceError::InvalidPath)?;
+            let pending = slot.as_ref().ok_or(WorkspaceError::InvalidPath)?;
+            if pending.directory != directory
+                || pending.attachment.kind != kind
+                || pending.attachment.name != name
+                || pending.total != total
+                || pending.attachment.size != offset
+            {
+                return Err(WorkspaceError::InvalidPath);
+            }
+            slot.take()
         }
+    };
+    let mut reservation = Reservation(Some(id));
+    let mut upload = if let Some(upload) = pending {
+        upload
+    } else {
         let kind = super::validate_content(kind, name, bytes)?;
         let max = if kind == "file" && super::is_audio_name(name) {
             super::MAX_AUDIO_BYTES
@@ -48,13 +89,15 @@ pub async fn store_chunk(
             super::max_content_bytes(kind)?
         };
         super::validate_size(total, max, kind)?;
-        tokio::fs::create_dir_all(&directory).await?;
-        let (file, path) = tempfile::NamedTempFile::new_in(&directory)?.into_parts();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(1800)).await;
-            UPLOADS.lock().await.remove(&id);
-        });
+        let (directory, file, path) = tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&directory)?;
+            let (file, path) = tempfile::NamedTempFile::new_in(&directory)?.into_parts();
+            Ok::<_, std::io::Error>((directory, file, path))
+        })
+        .await
+        .map_err(std::io::Error::other)??;
         Upload {
+            expires: Instant::now() + Duration::from_secs(1800),
             file: tokio::fs::File::from_std(file),
             path,
             hash: super::content_hasher(project_id, name),
@@ -68,26 +111,41 @@ pub async fn store_chunk(
                 size: 0,
             },
         }
-    } else {
-        let pending = uploads.get(&id).ok_or(WorkspaceError::InvalidPath)?;
-        if pending.directory != directory
-            || pending.attachment.kind != kind
-            || pending.attachment.name != name
-            || pending.total != total
-            || pending.attachment.size != offset
-        {
-            return Err(WorkspaceError::InvalidPath);
-        }
-        uploads.remove(&id).ok_or(WorkspaceError::InvalidPath)?
     };
     upload.hash.update(bytes);
     upload.file.write_all(bytes).await?;
     upload.attachment.size = end;
     if end < total {
-        uploads.insert(id, upload);
+        let expires = upload.expires;
+        {
+            let mut uploads = uploads();
+            if Instant::now() >= expires {
+                return Err(WorkspaceError::InvalidPath);
+            }
+            uploads.insert(id, Some(upload));
+            reservation.0 = None;
+        }
+        if offset == 0 {
+            tokio::spawn(async move {
+                tokio::time::sleep_until(expires).await;
+                // ID 可复用，旧定时器不能清除新会话。解锁后再删除临时文件。
+                let expired = {
+                    let mut uploads = uploads();
+                    if uploads
+                        .get(&id)
+                        .and_then(Option::as_ref)
+                        .is_some_and(|u| u.expires == expires)
+                    {
+                        uploads.remove(&id)
+                    } else {
+                        None
+                    }
+                };
+                drop(expired);
+            });
+        }
         return Ok(None);
     }
-    drop(uploads);
     upload.file.flush().await?;
     upload.file.sync_data().await?;
     drop(upload.file);
@@ -109,7 +167,14 @@ async fn chunks_require_owner_and_offset_and_match_single_upload() {
     let send = |project, start, data: &'static [u8]| {
         store_chunk(root.path(), project, "file", "a.dat", (id, start, 6), data)
     };
+    // 首片在等待磁盘时取消，重试相同 ID 不应被残留占位拦截。
+    tokio::select! {
+        biased;
+        _ = send("p", 0, b"abc") => panic!("首片应等待阻塞线程"),
+        _ = std::future::ready(()) => {}
+    }
     assert!(send("p", 0, b"abc").await.unwrap().is_none());
+    assert!(send("p", 0, b"abc").await.is_err());
     assert!(send("other", 3, b"def").await.is_err());
     assert!(send("p", 2, b"def").await.is_err());
     let file = send("p", 3, b"def").await.unwrap().unwrap().attachment;

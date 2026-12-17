@@ -238,7 +238,7 @@ export class AcpHost {
           }
           if (
             typeof method === "string" &&
-            method.startsWith("queue.") &&
+            (method.startsWith("queue.") || method === "attachment.export") &&
             error instanceof TaskAttachmentNotFoundError
           ) {
             this.#output.send({ id, error: "ATTACHMENT_NOT_FOUND" });

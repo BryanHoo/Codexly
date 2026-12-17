@@ -737,7 +737,12 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
     ).toBe(400);
     const importUrl = "/v1/projects/" + project.id + "/attachments/";
     expect((await send(importUrl + "file/host", { path: hostFile })).status).toBe(201);
-    expect((await send(importUrl + "directory/host", { path: folder })).status).toBe(201);
+    const imported = await send(importUrl + "directory/host", { path: folder });
+    expect(imported.status).toBe(201);
+    const reference = (await imported.json()) as { attachment: { id: string } };
+    const download = await fetch(origin + importUrl + reference.attachment.id);
+    expect(download.status).toBe(404);
+    expect(await download.text()).not.toContain(folder);
     expect((await send(importUrl + "directory/host", { path: tmpdir() })).status).toBe(400);
     const form = new FormData();
     form.set("attachment", new Blob(["hello"], { type: "text/plain" }), "input.txt");
@@ -1287,6 +1292,8 @@ test("异步回答明确未投递后可改答，结果未知时仍禁止重复�
           type: "message", role: "assistant", questions: [{ title, options: null }]
         }));
         send({ snapshotProjectId: "temporary", result: { turns: [{ id: "r", status: "running", items }] } });
+      } else if (method === "attachment.export") {
+        send({ error: "ACP_HOST_REQUEST_FAILED" });
       } else if (method === "turn.steer") {
         const answer = params.input.text.split("\\n").at(-1);
         appendFileSync(new URL("./calls", import.meta.url), answer + "\\n");
@@ -1310,7 +1317,9 @@ test("异步回答明确未投递后可改答，结果未知时仍禁止重复�
       input: { type: "prompt", text: "hello", attachments: [], skills: [] },
     });
     const { taskId } = (await created.json()) as { taskId: string };
-    const url = origin + "/v1/temporary/tasks/" + taskId + "/async-questions";
+    const taskUrl = origin + "/v1/temporary/tasks/" + taskId;
+    expect((await fetch(taskUrl + "/attachments/unavailable")).status).toBe(502);
+    const url = taskUrl + "/async-questions";
     const list = async () =>
       (await (await fetch(url)).json()) as { data: { id: string; status: string }[] };
     const { data } = await list();

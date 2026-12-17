@@ -70,7 +70,7 @@ async fn session(root: &Path, previous: Option<String>) -> String {
         assert_eq!(deleted["result"]["queue"]["data"], json!([]));
         assert_eq!(
             request("attachment.export", json!({"attachmentId":id})).await["error"],
-            "ACP_HOST_REQUEST_FAILED"
+            "ATTACHMENT_NOT_FOUND"
         );
         assert!(!path.try_exists().unwrap());
         let legacy = request("attachment.export", json!({"attachmentId":old})).await;

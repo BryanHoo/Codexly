@@ -13,7 +13,7 @@ pub async fn list_project_directories(
     include_hidden: bool,
 ) -> Result<ProjectDirectoryListing, std::io::Error> {
     let requested = requested_path.map_or_else(|| default_path.to_path_buf(), PathBuf::from);
-    let (path, mut entries) =
+    let (path, mut entries, roots) =
         read_picker_entries(requested, include_hidden, |entry, name, kind| {
             kind.is_dir().then(|| ProjectDirectoryEntry {
                 modified_at_ms: modified_at_ms(entry),
@@ -30,7 +30,6 @@ pub async fn list_project_directories(
             .then_with(|| left.name.cmp(&right.name))
     });
 
-    let roots = filesystem_roots();
     Ok(ProjectDirectoryListing {
         entries,
         parent_path: path
@@ -56,7 +55,7 @@ pub async fn list_host_files(
     let requested = requested_path.map_or_else(|| default_path.to_path_buf(), PathBuf::from);
     let images_only = kind == "image";
     let directories_only = kind == "directory";
-    let (path, mut entries) =
+    let (path, mut entries, roots) =
         read_picker_entries(requested, include_hidden, move |entry, name, file_type| {
             let path = entry.path();
             let is_directory = file_type.is_dir();
@@ -85,7 +84,7 @@ pub async fn list_host_files(
             .parent()
             .map(|parent| parent.to_string_lossy().into_owned()),
         path: path.to_string_lossy().into_owned(),
-        roots: filesystem_roots(),
+        roots,
     })
 }
 
@@ -93,7 +92,7 @@ async fn read_picker_entries<T: Send + 'static>(
     requested: PathBuf,
     include_hidden: bool,
     map_entry: impl Fn(&DirEntry, String, FileType) -> Option<T> + Send + 'static,
-) -> io::Result<(PathBuf, Vec<T>)> {
+) -> io::Result<(PathBuf, Vec<T>, Vec<FilesystemRoot>)> {
     // 一次调度完成枚举和属性读取，避免大目录逐条切换到阻塞线程。
     tokio::task::spawn_blocking(move || {
         let path = fs::canonicalize(requested)?;
@@ -116,7 +115,8 @@ async fn read_picker_entries<T: Send + 'static>(
             };
             entries.extend(map_entry(&entry, name, file_type));
         }
-        Ok((path, entries))
+        // Windows 盘符可能指向离线网络盘，探测也要留在阻塞线程。
+        Ok((path, entries, filesystem_roots()))
     })
     .await
     .map_err(io::Error::other)?

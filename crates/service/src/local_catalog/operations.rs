@@ -220,10 +220,15 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             read(db, "managed_projects", string(p, "id")?)
         }
         "project.remove" => {
-            let active = db
+            let id = string(p, "id")?;
+            // 任务状态检查与删除共用写事务，阻止另一进程在两者之间启动任务。
+            let transaction = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(db_error)?;
+            let active = transaction
                 .query_row(
                     "SELECT 1 FROM visible_chat_tasks WHERE project_id=? AND status='active' LIMIT 1",
-                    [string(p, "id")?],
+                    [id],
                     |r| r.get::<_, i64>(0),
                 )
                 .optional()
@@ -231,14 +236,11 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             if active.is_some() {
                 return Err(CatalogError::TaskRunning);
             }
-            Ok(json!(
-                db.execute(
-                    "DELETE FROM managed_projects WHERE id=?",
-                    [string(p, "id")?]
-                )
-                .map_err(db_error)?
-                    > 0
-            ))
+            let removed = transaction
+                .execute("DELETE FROM managed_projects WHERE id=?", [id])
+                .map_err(db_error)?;
+            transaction.commit().map_err(db_error)?;
+            Ok(json!(removed > 0))
         }
         "project.reorder" => {
             let ids = p["ids"].as_array().ok_or(CatalogError::InvalidMessage)?;

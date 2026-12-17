@@ -298,7 +298,7 @@ it("共享宿主以目录反向请求管理双引擎身份，正确接收拆分 
         error: "ACP_HOST_REQUEST_FAILED",
       });
       expect(replies.find((reply) => reply["id"] === 12)).toMatchObject({
-        error: "ACP_HOST_REQUEST_FAILED",
+        error: "ATTACHMENT_NOT_FOUND",
       });
     });
     await vi.waitFor(() => {

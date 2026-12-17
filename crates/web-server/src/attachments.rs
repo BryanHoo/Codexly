@@ -373,6 +373,10 @@ pub async fn read(
     let project = catalog::scope(&params).ok_or_else(missing)?;
     submissions::project(&state, project).await?;
     let (item, path, _) = lookup(&state, project, &params["kind"]).await?;
+    // 目录引用文件只保存宿主机路径，仅供提交时解析，不能作为正文下载。
+    if item["kind"] == "directory" {
+        return Err(attachment_missing());
+    }
     let content_type = item["mediaType"]
         .as_str()
         .and_then(|s| HeaderValue::from_str(s).ok())
@@ -404,14 +408,7 @@ async fn export(
         json!({"taskId":task,"attachmentId":id}),
         scope,
     )
-    .await
-    .map_err(|e| {
-        if e.status() == StatusCode::BAD_GATEWAY {
-            attachment_missing()
-        } else {
-            e
-        }
-    })?;
+    .await?;
     let file = PathBuf::from(exported["path"].as_str().ok_or_else(attachment_missing)?);
     let item = &exported["attachment"];
     if item["id"] != *id

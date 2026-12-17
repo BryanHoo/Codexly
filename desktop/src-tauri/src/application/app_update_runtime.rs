@@ -398,11 +398,11 @@ pub(super) async fn install_on_exit(app: &AppHandle, code: i32) -> bool {
     )
     .await;
     match result {
-        Ok(Ok(())) => {}
+        Ok(Ok(())) => return true,
         Ok(Err(error)) => diagnostics::record_error("app_update_install_failed", error),
         Err(error) => diagnostics::record_error("app_update_install_failed", error),
     }
-    true
+    false
 }
 
 #[cfg(test)]

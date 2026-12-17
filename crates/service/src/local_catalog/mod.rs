@@ -184,7 +184,15 @@ impl LocalCatalog {
             super::sqlite_journal::enable_wal(&db).map_err(db_error)?;
             db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")
                 .map_err(db_error)?;
-            let exists: Option<i64> = db
+            let schema: Value = serde_json::from_str(include_str!(
+                "../../../../packages/protocol/src/local-catalog-schema.json"
+            ))
+            .map_err(|_| CatalogError::InvalidMessage)?;
+            // Web 和桌面可能同时首次启动，拿到写锁后再检查基础表。
+            let transaction = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(db_error)?;
+            let exists: Option<i64> = transaction
                 .query_row(
                     "SELECT 1 FROM sqlite_master WHERE name='managed_projects'",
                     [],
@@ -193,20 +201,11 @@ impl LocalCatalog {
                 .optional()
                 .map_err(db_error)?;
             if exists.is_none() {
-                let schema: Value = serde_json::from_str(include_str!(
-                    "../../../../packages/protocol/src/local-catalog-schema.json"
-                ))
-                .map_err(|_| CatalogError::InvalidMessage)?;
-                let transaction = db.transaction().map_err(db_error)?;
                 transaction
                     .execute_batch(string(&schema, "sql")?)
                     .map_err(db_error)?;
-                transaction.commit().map_err(db_error)?;
             }
-            let schema: Value = serde_json::from_str(include_str!(
-                "../../../../packages/protocol/src/local-catalog-schema.json"
-            ))
-            .map_err(|_| CatalogError::InvalidMessage)?;
+            transaction.commit().map_err(db_error)?;
             saved_prompts::initialize(&db)?;
             application_preferences::initialize(&db)?;
             acp_task_titles::initialize(&db)?;
