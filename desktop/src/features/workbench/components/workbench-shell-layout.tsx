@@ -4,7 +4,7 @@ import { WorkbenchDocumentWorkspace } from "./workbench-document-workspace.js";
 import { useSplitInspectorBridge } from "@codexly/ui/core/split-inspector";
 import type { ReactNode } from "react";
 import { TerminalWorkbench } from "../../terminal/components/terminal-workbench.js";
-import { Suspense, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useRef, useState, type CSSProperties } from "react";
 import { getWorkbenchLoadFailure } from "@codexly/frontend-core/workbench-load-failure";
 import { WorkbenchLoadError } from "../../../shared/components/core/workbench-load-error.js";
 import { ProjectSidebar } from "./project-sidebar.js";
@@ -16,13 +16,17 @@ import { WorkbenchPanelResizer } from "./workbench-panel-resizer.js";
 import { inspectorWidthLimits, resolveInspectorVisibility } from "./workbench-panel-layout.js";
 import { WorkbenchSidebarChrome } from "./workbench-sidebar-chrome.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
-import { WorkbenchShellDialogs } from "./workbench-shell-dialogs.js";
 import { ActiveTaskWorkbench } from "./workbench-shell-active-task.js";
 import { WorkbenchShellInspector } from "./workbench-shell-inspector.js";
 import { fileDocumentId } from "./workbench-inspector-documents.js";
 import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { LazyScheduledTasksContainer } from "./scheduled-tasks-lazy.js";
 import { TaskInteractionContext } from "../task-interaction-context.js";
+
+const WorkbenchShellDialogs = lazy(() =>
+  import("./workbench-shell-dialogs.js").then(({ WorkbenchShellDialogs }) => ({ default: WorkbenchShellDialogs })),
+);
+
 export function WorkbenchShellLayout({
   board,
   embedded = false,
@@ -355,11 +359,15 @@ export function WorkbenchShellLayout({
             projectId={projectId} temporary={temporary}
             {...(taskId === undefined ? {} : { taskId })} />
         ) : null}
-        <WorkbenchShellDialogs
-          context={context}
-          projectId={projectId}
-          {...(taskId === undefined ? {} : { taskId })}
-        />
+        {context.selectedSubagent !== null || context.taskRenameOpen ? (
+          <Suspense fallback={null}>
+            <WorkbenchShellDialogs
+              context={context}
+              projectId={projectId}
+              {...(taskId === undefined ? {} : { taskId })}
+            />
+          </Suspense>
+        ) : null}
       </div>
     </TaskInteractionContext>
     </ComposerPromptProjectsContext>

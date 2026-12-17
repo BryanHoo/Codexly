@@ -22,7 +22,16 @@ pub struct WorktreePage {
 pub struct Worktree {
     pub branch: Option<String>,
     pub current: bool,
+    #[serde(serialize_with = "serialize_worktree_path")]
     pub path: String,
+}
+
+// 授权检查保留原生规范路径，客户端使用与项目目录一致的路径格式。
+fn serialize_worktree_path<S: serde::Serializer>(
+    path: &str,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&crate::local_catalog::project_path(Path::new(path)))
 }
 
 pub async fn list_worktrees(

@@ -1557,7 +1557,7 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
   const server = createRustWebServer(
     { staticRoot: directory, workspaceRoots: [directory] },
     directory,
-    process.env,
+    process.platform === "win32" ? { ...process.env, CODEXLY_FIXTURE_CWD: directory } : process.env,
     fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
   );
   try {

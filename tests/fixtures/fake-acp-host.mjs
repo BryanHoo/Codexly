@@ -17,7 +17,12 @@ const host = new AcpHost(process.argv[2], process.stdout, async (engine, scope, 
     while (engine === "claude" && existsSync(join(control, "claude-restore"))) await delay(20);
   }
   return AcpProcess.start(
-    { command: process.execPath, args: [fakeAgent], cwd: scope.rootPath },
+    // Windows 会锁定进程的工作目录，删除工作树的测试需要让模拟进程留在外层目录。
+    {
+      command: process.execPath,
+      args: [fakeAgent],
+      cwd: process.env["CODEXLY_FIXTURE_CWD"] ?? scope.rootPath,
+    },
     callbacks,
   );
 });

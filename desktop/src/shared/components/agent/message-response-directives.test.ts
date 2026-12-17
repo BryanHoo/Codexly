@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AppendOnlyTextBuffer } from "@codexly/frontend-core/append-only-text";
 import { MessageResponse } from "./message-response.js";
@@ -8,7 +8,7 @@ import {
   preprocessMessageResponse,
 } from "./message-response-processing.js";
 import { MessageFollowupProvider } from "@codexly/ui/core/message-assistant-directive";
-import { parseCodeCommentDirective } from "./code-comments.js";
+import { parseCodeCommentDirective } from "./code-comment-parser.js";
 
 function markup(source: string, streaming = false) {
   return renderToStaticMarkup(
@@ -102,10 +102,14 @@ describe("Codex 特殊标记", () => {
     });
   });
 
-  it("同一行的审查评论和 Git 回执都能显示", () => {
-    const html = markup(
-      '::code-comment{title="修复竞态" body="请求可能迟到。" file="src/main.ts" start=8} ::git-stage{cwd="/repo"}',
+  it("同一行的审查评论和 Git 回执都能显示", async () => {
+    const stream = await renderToReadableStream(
+      createElement(MessageResponse, { mode: "static", onOpenFileReference: () => undefined },
+        '::code-comment{title="修复竞态" body="请求可能迟到。" file="src/main.ts" start=8} ::git-stage{cwd="/repo"}',
+      ),
     );
+    await stream.allReady;
+    const html = await new Response(stream).text();
     expect(html).toContain('data-code-comments="true"');
     expect(html).toContain('data-codex-git-receipt="git-stage"');
     expect(html).not.toContain("::code-comment");

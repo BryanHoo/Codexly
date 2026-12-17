@@ -16,7 +16,9 @@ import { Copy, ExternalLink, FolderOpen } from "lucide-react";
 import { markdownTypographyClassName } from "./markdown-typography.js";
 import {
   createContext,
+  lazy,
   memo,
+  Suspense,
   useContext,
   useMemo,
   type ComponentProps,
@@ -37,7 +39,6 @@ import {
 } from "../core/context-menu.js";
 import { useTranslation } from "../../../i18n/i18n.js";
 import { MessageMarkdownImageAttachment } from "../../../features/workbench/components/message-image-attachment.js";
-import { CodeComments } from "./code-comments.js";
 import { useMessageRole, type MessageFileReference, type MessageFileReferenceOpenMode } from "./message.js";
 import {
   IncrementalMessageResponseProcessor,
@@ -49,6 +50,10 @@ import { unparsedStrongRemarkPlugin } from "./markdown-strong-plugin.js";
 import { InteractiveMessageBlock, StreamingMarkdown, useStreamingMarkdownTree } from "@codexly/ui/agent/streaming-markdown";
 import { openMarkdownLink } from "./markdown-link-navigation.js";
 import "../../styles/streamdown.css";
+
+const CodeComments = lazy(() =>
+  import("./code-comments.js").then(({ CodeComments }) => ({ default: CodeComments })),
+);
 
 type MarkdownLinkProps = ComponentProps<"a"> & {
   node?: unknown;
@@ -413,7 +418,11 @@ function MessageResponseContent({
       >
         {parsedResponse.markdown}
       </StreamingMarkdown>
-      <CodeComments comments={parsedResponse.comments} />
+      {parsedResponse.comments.length > 0 ? (
+        <Suspense fallback={null}>
+          <CodeComments comments={parsedResponse.comments} />
+        </Suspense>
+      ) : null}
     </MessageFileReferenceContext.Provider>
     </MessageImageProvider>
   );

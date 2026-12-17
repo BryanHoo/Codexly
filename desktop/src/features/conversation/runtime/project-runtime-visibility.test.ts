@@ -160,7 +160,8 @@ describe("TaskEventTarget 后台暂停", () => {
     gate.resume();
     await vi.advanceTimersByTimeAsync(0);
     expect(state.reconcile).toHaveBeenCalledOnce();
-    if (reason === "后台快照") expect(state.setConnectionState).not.toHaveBeenCalled();
+    const expectedCalls = reason === "后台快照" ? [] : [["reconnecting"]];
+    expect(state.setConnectionState.mock.calls).toEqual(expectedCalls);
 
     target.setConnectionState("connected");
     gate.suspend();

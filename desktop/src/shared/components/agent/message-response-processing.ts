@@ -8,7 +8,7 @@ import {
   parseCodeComments,
   type CodeComment,
   type ParsedCodeComments,
-} from "./code-comments.js";
+} from "./code-comment-parser.js";
 
 const WINDOWS_MARKDOWN_FILE_REFERENCE_PATTERN =
   /\]\(((?:[a-z]:[\\/]|\\\\)[^)\r\n]+?\.[a-z0-9]+(?::\d+(?::\d+)?)?)(?=\))/gi;

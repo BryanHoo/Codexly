@@ -104,7 +104,7 @@ fn strip_root<'a>(path: &'a Path, root: &Path) -> Option<&'a Path> {
             if equivalent {
                 return base
                     .all(|part| file.next() == Some(part))
-                    .then(|| file.as_path());
+                    .then_some(file.as_path());
             }
         }
     }
