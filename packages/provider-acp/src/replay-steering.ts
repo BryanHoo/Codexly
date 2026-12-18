@@ -6,6 +6,7 @@ import {
   MAX_AGENT_IMAGES,
   MAX_AGENT_TEXT_BYTES,
   type AgentItem,
+  type AgentTurn,
 } from "@codexly/protocol";
 import { contentText, mediaInput } from "./message-projection.js";
 import { USER_CONTINUATION } from "./turn-content.js";
@@ -18,12 +19,33 @@ export function userUpdate(update: SessionUpdate): UserUpdate | undefined {
   return undefined;
 }
 
+export function isUser(item: AgentItem): item is UserMessage {
+  return item.type === "message" && item.role === "user";
+}
+
+export interface ReplayAttachments {
+  storage: HistoricalTaskAttachments;
+  content: HistoricalTaskAttachments;
+  taskId: string;
+}
+
+// 补回回答会改变整轮指纹。没有可比的消息 ID 时，只接受完整的接续提示词和附件回显。
+export async function matchesContinuation(
+  local: AgentTurn,
+  replay: AgentTurn,
+  files: ReplayAttachments,
+): Promise<boolean> {
+  const original = local.items.find(isUser);
+  if (!original?.attachments?.some((file) => file.continuationSourceTaskId)) return false;
+  const echoed = replay.items.find(isUser);
+  if (!echoed || echoed.text === original.text) return false;
+  return matchesSteering(echoed.text, original, files);
+}
+
 export async function matchesSteering(
   echoed: string,
   message: UserMessage,
-  storage: HistoricalTaskAttachments,
-  content: HistoricalTaskAttachments,
-  taskId: string,
+  { storage, content, taskId }: ReplayAttachments,
 ): Promise<boolean> {
   if (!echoed.startsWith(message.text)) return false;
   let rest = echoed.slice(message.text.length);

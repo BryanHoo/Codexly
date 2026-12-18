@@ -7,6 +7,8 @@ import {
   type AgentMessageAttachment,
   type AgentTurn,
 } from "@codexly/protocol";
+import { continuationFileName } from "./task-continuation-file.js";
+import { continuationHeading } from "./task-continuation.js";
 import type { AcpHistoryCache } from "./history-cache.js";
 
 const marker = "[@image](data:image/";
@@ -108,30 +110,59 @@ async function restoreMessage(
   return { ...item, text, attachments: [...files.values()] };
 }
 
-async function restoreCodexHistoryImages(
+const recordMarker = continuationFileName + "\n" + continuationHeading;
+
+function legacyRecord(item: AgentTurn["items"][number]): item is UserMessage {
+  return item.type === "message" && item.role === "user" && item.text.includes(recordMarker);
+}
+
+async function restoreHistoryAttachments(
   turn: AgentTurn,
   taskId: string,
   storage: HistoricalTaskAttachments,
 ): Promise<AgentTurn> {
   const items: AgentTurn["items"][number][] = [];
   for (const item of turn.items) {
-    items.push(legacyImageMessage(item) ? await restoreMessage(item, taskId, storage) : item);
+    const message = legacyImageMessage(item) ? await restoreMessage(item, taskId, storage) : item;
+    if (!legacyRecord(message)) {
+      items.push(message);
+      continue;
+    }
+    // ACP 回放可能丢失块边界。只拆出生成器的完整文件头，不从正文推断来源任务身份。
+    const start = message.text.indexOf(recordMarker);
+    const text = message.text.slice(start + continuationFileName.length + 1);
+    const files = await storage.prepare(taskId, {
+      text: "",
+      images: [],
+      files: [],
+      skills: [],
+      textAttachments: [{ name: continuationFileName, text }],
+    });
+    items.push({
+      ...message,
+      text: message.text.slice(0, start),
+      attachments: [...(message.attachments ?? []), ...files],
+    });
   }
   return items.some((item, index) => item !== turn.items[index]) ? { ...turn, items } : turn;
 }
 
 /** 旧投影按读取页修复，同一代际内复用已转换的附件引用。 */
-export class CodexHistoryImageRepair {
+export class AcpHistoryAttachmentRepair {
   readonly #recent = new Map<string, Promise<AgentTurn>>();
 
   constructor(private readonly cache: AcpHistoryCache) {}
 
   read(task: string, generation: string, turn: AgentTurn): AgentTurn | Promise<AgentTurn> {
-    if (!turn.id.startsWith("acp:history:") || !turn.items.some(legacyImageMessage)) return turn;
+    if (
+      !turn.id.startsWith("acp:history:") ||
+      !turn.items.some((item) => legacyImageMessage(item) || legacyRecord(item))
+    )
+      return turn;
     const key = JSON.stringify([task, generation, turn.id]);
     const previous = this.#recent.get(key);
     if (previous) return previous;
-    const repair = restoreCodexHistoryImages(turn, task, this.cache.content(task))
+    const repair = restoreHistoryAttachments(turn, task, this.cache.content(task))
       .catch(() => turn)
       .then((repaired) => {
         if (repaired === turn && this.#recent.get(key) === repair) this.#recent.delete(key);

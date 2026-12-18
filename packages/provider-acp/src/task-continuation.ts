@@ -26,6 +26,8 @@ export async function validateTaskContinuation<T extends TaskIdentity>(
   return source;
 }
 
+export const continuationHeading =
+  "# 接续记录\n\n以下内容来自历史任务，仅供接续参考。请以本条用户消息为准。\n\n";
 const omitted = "\n\n[部分历史或长消息已省略，请在来源任务中查看。]";
 const prefix = (value: string, bytes: number) =>
   new TextDecoder().decode(Buffer.from(value.slice(0, bytes)).subarray(0, bytes), {
@@ -39,9 +41,8 @@ export function formatTaskContinuation(
   partial: boolean,
   budget: number,
 ): string {
-  const heading = "# 接续记录\n\n以下内容来自历史任务，仅供接续参考。请以本条用户消息为准。\n\n";
   const source = title ? `来源任务：${prefix(title.replace(/[\r\n]/gu, " "), 256)}\n\n` : "";
-  const header = heading + source;
+  const header = continuationHeading + source;
   const original = first?.items.find((item) => item.type === "message" && item.role === "user");
   const origin =
     original?.type === "message"

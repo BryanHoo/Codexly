@@ -1,5 +1,6 @@
+import { MessageSourceAttachment } from "./message-source-attachment.js";
 import { Link } from "@tanstack/react-router";
-import { TauriWorkspaceClient } from "../../../platform/tauri/workspace-client.js";
+import { nativeClient } from "../../projects/project-query-contracts.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
 import { classifyMessageAttachment } from "../project-file-reference.js";
@@ -14,14 +15,13 @@ import {
 } from "../../../shared/components/agent/attachments.js";
 import { cn } from "../../../shared/lib/utils.js";
 
-const pdfClient = new TauriWorkspaceClient({ ensureRuntime: () => Promise.resolve() });
-
 type MessageFileAttachmentProps = Readonly<{
   attachment: AgentMessageAttachment;
   children?: ReactNode;
   className?: string;
   url: string;
   projectId?: string;
+  taskId?: string;
 }>;
 
 export function MessageFileAttachment({
@@ -30,6 +30,7 @@ export function MessageFileAttachment({
   className,
   url,
   projectId,
+  taskId,
 }: MessageFileAttachmentProps) {
   if (attachment.kind === "directory") {
     return (
@@ -42,7 +43,17 @@ export function MessageFileAttachment({
       </Attachment>
     );
   }
-  if (classifyMessageAttachment(attachment) === "pdf") {
+  const content = children ?? (
+    <Attachment
+      className="h-12 max-w-64 pe-3 shadow-control"
+      data={{ ...attachment, previewUrl: url }}
+    >
+      <AttachmentPreview />
+      <AttachmentInfo />
+    </Attachment>
+  );
+  const kind = classifyMessageAttachment(attachment);
+  if (kind === "pdf") {
     return (
       <PdfAttachment
         name={attachment.name}
@@ -57,24 +68,37 @@ export function MessageFileAttachment({
           className,
         )}
         onOpen={() => {
-          void pdfClient
+          void nativeClient
             .openProject("temporary", undefined, { appId: "system-default", path: attachment.id })
             .catch(notifyActionError);
         }}
       >
-        {children ?? (
-          <Attachment
-            className="h-12 max-w-64 pe-3 shadow-control"
-            data={{ ...attachment, previewUrl: url }}
-          >
-            <AttachmentPreview />
-            <AttachmentInfo />
-          </Attachment>
-        )}
+        {content}
       </PdfAttachment>
     );
   }
-  const card = (
+  // WebView 可能忽略 download 并替换整个窗口。Markdown 走受控预览，大文件沿用平台打开方式。
+  const markdown = /\.md$/iu.test(attachment.name);
+  const triggerClassName = cn("block h-auto max-w-full rounded-control p-0 text-left", className);
+  const card = markdown && kind === "source" ? (
+    <MessageSourceAttachment
+      name={attachment.name}
+      triggerChildren={content}
+      triggerClassName={triggerClassName}
+      url={url}
+    />
+  ) : markdown && projectId && taskId ? (
+    <button
+      type="button"
+      className={triggerClassName}
+      aria-label={i18n.t("timeline.openAttachment", { name: attachment.name, ns: "conversation" })}
+      onClick={() => {
+        void nativeClient.openTaskAttachment(projectId, taskId, attachment.id).catch(notifyActionError);
+      }}
+    >
+      {content}
+    </button>
+  ) : (
     <a
       aria-label={i18n.t("timeline.downloadAttachment", {
         name: attachment.name,
@@ -88,17 +112,10 @@ export function MessageFileAttachment({
       download={attachment.name}
       href={url}
     >
-      {children ?? (
-        <Attachment
-          className="h-12 max-w-64 pe-3 shadow-control"
-          data={{ ...attachment, previewUrl: url }}
-        >
-          <AttachmentPreview />
-          <AttachmentInfo />
-        </Attachment>
-      )}
+      {content}
     </a>
   );
+
   const sourceId = attachment.continuationSourceTaskId;
   if (!sourceId || !projectId) return card;
   return (

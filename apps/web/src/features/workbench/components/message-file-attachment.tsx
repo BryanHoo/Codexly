@@ -1,3 +1,4 @@
+import { MessageSourceAttachment } from "./message-source-attachment.js";
 import { Link } from "@tanstack/react-router";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
 import { classifyMessageAttachment } from "../project-file-reference.js";
@@ -46,7 +47,17 @@ export function MessageFileAttachment({
       </Attachment>
     );
   }
-  if (classifyMessageAttachment(attachment) === "pdf") {
+  const content = children ?? (
+    <Attachment
+      className="h-12 max-w-64 pe-3 shadow-control"
+      data={{ ...attachment, previewUrl: url }}
+    >
+      <AttachmentPreview />
+      <AttachmentInfo />
+    </Attachment>
+  );
+  const kind = classifyMessageAttachment(attachment);
+  if (kind === "pdf") {
     return (
       <PdfAttachment
         wrapTrigger={(trigger) => (
@@ -66,45 +77,44 @@ export function MessageFileAttachment({
           className,
         )}
       >
-        {children ?? (
-          <Attachment
-            className="h-12 max-w-64 pe-3 shadow-control"
-            data={{ ...attachment, previewUrl: url }}
-          >
-            <AttachmentPreview />
-            <AttachmentInfo />
-          </Attachment>
-        )}
+        {content}
       </PdfAttachment>
     );
   }
-  const card = (
-    <LanDownloadContextMenu enabled={isLanAccess} name={attachment.name} url={url}>
-      <a
-        aria-label={i18n.t("timeline.downloadAttachment", {
-          name: attachment.name,
-          ns: "conversation",
-        })}
-        className={cn(
-          "block max-w-full rounded-control transition-opacity hover:opacity-90 focus-visible:shadow-focus",
-          className,
-        )}
-        data-message-attachment={attachment.kind}
-        download={attachment.name}
-        href={url}
-      >
-        {children ?? (
-          <Attachment
-            className="h-12 max-w-64 pe-3 shadow-control"
-            data={{ ...attachment, previewUrl: url }}
-          >
-            <AttachmentPreview />
-            <AttachmentInfo />
-          </Attachment>
-        )}
-      </a>
-    </LanDownloadContextMenu>
-  );
+  // WebView 可能忽略 download 并替换整个窗口。Markdown 走受控预览，大文件沿用平台打开方式。
+  const markdown = /\.md$/iu.test(attachment.name);
+  const triggerClassName = cn("block h-auto max-w-full rounded-control p-0 text-left", className);
+  const card =
+    markdown && kind === "source" ? (
+      <MessageSourceAttachment
+        name={attachment.name}
+        triggerChildren={
+          <LanDownloadContextMenu enabled={isLanAccess} name={attachment.name} url={url}>
+            <span className="block max-w-full">{content}</span>
+          </LanDownloadContextMenu>
+        }
+        triggerClassName={triggerClassName}
+        url={url}
+      />
+    ) : (
+      <LanDownloadContextMenu enabled={isLanAccess} name={attachment.name} url={url}>
+        <a
+          aria-label={i18n.t("timeline.downloadAttachment", {
+            name: attachment.name,
+            ns: "conversation",
+          })}
+          className={cn(
+            "block max-w-full rounded-control transition-opacity hover:opacity-90 focus-visible:shadow-focus",
+            className,
+          )}
+          data-message-attachment={attachment.kind}
+          download={attachment.name}
+          href={url}
+        >
+          {content}
+        </a>
+      </LanDownloadContextMenu>
+    );
   const sourceId = attachment.continuationSourceTaskId;
   if (!sourceId || !projectId) return card;
   return (

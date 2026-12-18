@@ -1,3 +1,4 @@
+import { AcpReplay } from "./replay.js";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
@@ -85,9 +86,29 @@ it("将来源历史附在新会话首轮，保留独立记录并可重新读取�
   expect(attachment).toMatchObject({ name: "接续记录.md", continuationSourceTaskId: "source" });
   if (!attachment) throw new Error("未保存接续附件");
   const saved = await host.readTaskAttachment(target.id, attachment.id);
-  expect(saved && Buffer.from(saved.content).toString()).toContain("实现导出功能");
+  if (!saved) throw new Error("接续附件不可读");
+  expect(Buffer.from(saved.content).toString()).toContain("实现导出功能");
   expect((await history.read(source.id)).turns.map(({ id }) => id)).toEqual(["old-turn"]);
   expect(loaded).not.toHaveBeenCalled();
+
+  // 无回执 ID 且原生会话补回回答时，整轮指纹会改变。
+  const replay = new AcpReplay(history, target.id);
+  await replay.update({
+    sessionUpdate: "user_message_chunk",
+    content: {
+      type: "text",
+      text: "继续补测试接续记录.md\n" + Buffer.from(saved.content).toString(),
+    },
+  });
+  await replay.update({
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "补回的回答" },
+  });
+  await replay.complete();
+  expect((await history.read(target.id)).turns[0]?.items).toMatchObject([
+    { text: "继续补测试", attachments: [attachment] },
+    { text: "补回的回答" },
+  ]);
 });
 
 it("将早期、中间和最近的多页历史作为可读文件发送，并保留回答续文", async () => {
@@ -188,4 +209,18 @@ it("超出文件额度时在文件内标注，并在准备失败后回收临时�
   expect(
     (await readdir(history.directory)).filter((name) => name.startsWith("acp-continuation-")),
   ).toEqual([]);
+});
+
+it("旧 ACP 回放中拼入提示词的接续记录恢复为可读附件", async () => {
+  const { history, provider } = await fixture("claude");
+  const task = await provider.startTask();
+  const first = turn("first", "user", "中文需求");
+  const body = formatTaskContinuation("导出", [first], first, false, 4096);
+  await history.append(task.id, turn("acp:history:1", "user", "继续查看接续记录.md\n" + body));
+  const item = (await history.read(task.id)).turns[0]?.items[0];
+  expect(item).toMatchObject({ text: "继续查看", attachments: [{ name: "接续记录.md" }] });
+  const file = item?.type === "message" && item.attachments?.[0];
+  if (!file) throw new Error("未恢复附件");
+  const saved = await provider.readTaskAttachment(task.id, file.id);
+  expect(saved && Buffer.from(saved.content).toString()).toBe(body);
 });

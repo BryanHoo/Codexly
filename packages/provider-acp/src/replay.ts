@@ -3,7 +3,7 @@ import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import { join } from "node:path";
 import { AcpHistoryCorruptionError, type AcpHistory } from "./history.js";
-import { matchesSteering, readSteeringCandidate, userUpdate } from "./replay-steering.js";
+import * as steeringReplay from "./replay-steering.js";
 import { AcpEventProjection } from "./event-projection.js";
 import {
   isAcpDiffItem,
@@ -102,9 +102,11 @@ export class AcpReplay {
       highWaterMark: 1,
     });
     const attachments = (this.#attachments = history.cache.content(taskId));
-    const userAttachments = new HistoricalTaskAttachments(
-      join(history.directory, "task-attachments"),
-    );
+    const files = {
+      storage: new HistoricalTaskAttachments(join(history.directory, "task-attachments")),
+      content: attachments,
+      taskId,
+    };
     this.#writer = stream.writable.getWriter();
     const source = async function* (replay: AcpReplay) {
       const reader = stream.readable.getReader();
@@ -128,9 +130,7 @@ export class AcpReplay {
         await fill(1);
         if (candidates[0]?.entry.acpMessageId !== firstId) await fill(ALIGNMENT_WINDOW);
         const original = candidates.find(({ entry }) => entry.acpMessageId === firstId);
-        const messages = original?.entry.turn.items.filter(
-          (item): item is UserMessage => item.type === "message" && item.role === "user",
-        );
+        const messages = original?.entry.turn.items.filter(steeringReplay.isUser);
         const message = messages?.[index + 1];
         if (!message) return undefined;
         // 优先服从已知的独立发送回执，即使后续问题的正文恰好和引导相同。
@@ -150,7 +150,7 @@ export class AcpReplay {
           yield entry.value;
         }
         if (mode) {
-          for await (const { turn } of replay.#turns(reader, undefined, userAttachments)) {
+          for await (const { turn } of replay.#turns(reader, undefined, files)) {
             // 修复缓存时以本地历史为主，原生回放漏掉的回合和工具明细仍完整保留。
             const nativeItems =
               mode === "tool-details"
@@ -188,7 +188,7 @@ export class AcpReplay {
         for await (const { turn, content, messageId } of replay.#turns(
           reader,
           findSteering,
-          userAttachments,
+          files,
         )) {
           const fingerprint = content.fingerprint(turn);
           let legacyFingerprint: string | undefined;
@@ -211,7 +211,6 @@ export class AcpReplay {
           if (index < 0 && candidates.length) {
             // 优先比较 Agent 消息 ID；旧回合仅在有界窗口内用唯一指纹恢复顺序。
             const moving = !aligned && candidates.length === ALIGNMENT_WINDOW;
-            aligned = false;
             await fill(ALIGNMENT_WINDOW);
             const matchedId = messageId
               ? candidates.findIndex(({ entry }) => entry.acpMessageId === messageId)
@@ -219,7 +218,15 @@ export class AcpReplay {
             const first = candidates.findIndex(matches);
             if (matchedId >= 0) index = matchedId;
             else if (first >= 0 && !candidates.slice(first + 1).some(matches)) index = first;
+            else if (
+              aligned &&
+              firstCandidate &&
+              !(messageId && firstCandidate.entry.acpMessageId) &&
+              (await steeringReplay.matchesContinuation(firstCandidate.entry.turn, turn, files))
+            )
+              index = 0;
             else if (moving) candidates.shift();
+            aligned = false;
           }
           if (index >= 0) {
             const consumed = candidates.splice(0, index + 1);
@@ -230,13 +237,9 @@ export class AcpReplay {
             if (matched && matched.fingerprint !== fingerprint) {
               // Agent 重放补齐了断线后的输出。保留本地回合身份、发送时间和原始用户附件。
               const old = matched.entry.turn;
-              const user = old.items.find(
-                (item) => item.type === "message" && item.role === "user",
-              );
+              const user = old.items.find(steeringReplay.isUser);
               const projected = await content.materialize(turn, attachments, taskId);
-              const firstUser = projected.items.find(
-                (item) => item.type === "message" && item.role === "user",
-              );
+              const firstUser = projected.items.find(steeringReplay.isUser);
               const { stopReason: _replayReason, ...recovered } = projected;
               yield {
                 turn: {
@@ -359,7 +362,7 @@ export class AcpReplay {
     findSteering:
       | undefined
       | ((firstId: string, incomingId: string, index: number) => Promise<UserMessage | undefined>),
-    attachments: HistoricalTaskAttachments,
+    files: steeringReplay.ReplayAttachments,
   ): AsyncGenerator<ReplayTurn> {
     let next = await reader.read();
     while (!next.done) {
@@ -373,7 +376,7 @@ export class AcpReplay {
         next = await reader.read();
         continue;
       }
-      const user = userUpdate(update);
+      const user = steeringReplay.userUpdate(update);
       if (user && this.#userId !== undefined && this.#userId !== user.messageId) {
         const id = user.messageId ?? "user";
         const steering =
@@ -382,21 +385,13 @@ export class AcpReplay {
             : undefined;
         if (steering) {
           // 只暂存一条待确认的用户消息，折叠分块与全量替换，并对缓冲设置上限。
-          const candidate = await readSteeringCandidate(
+          const candidate = await steeringReplay.readSteeringCandidate(
             user,
             () => reader.read(),
             (value) => !this.#subagentUpdates.has(value),
           );
           next = candidate.next;
-          if (
-            await matchesSteering(
-              candidate.text,
-              steering,
-              attachments,
-              this.#attachments,
-              this.taskId,
-            )
-          ) {
+          if (await steeringReplay.matchesSteering(candidate.text, steering, files)) {
             this.#flushUserPrefix();
             this.#current?.userMessage(steering.id, steering.text, steering.attachments ?? []);
             this.#userId = id;

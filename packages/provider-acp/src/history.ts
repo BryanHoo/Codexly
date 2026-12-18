@@ -7,7 +7,7 @@ import { constants, createReadStream } from "node:fs";
 import { renameStorageFile } from "@codexly/core/task-attachments";
 import { decodeHistoryEntry, replayFingerprint, type AcpHistoryEntry } from "./replay-anchor.js";
 import { AcpHistoryCache, ACP_HISTORY_CACHE_BYTES } from "./history-cache.js";
-import { CodexHistoryImageRepair } from "./codex-history-images.js";
+import { AcpHistoryAttachmentRepair } from "./codex-history-images.js";
 
 import { AcpHistoryCorruptionError, readHistoryPages, RECENT_TURNS } from "./history-pages.js";
 export { AcpHistoryCorruptionError };
@@ -90,14 +90,14 @@ function validHead(value: unknown): value is Head {
 /** 只保存应用投影，模型上下文仍由 ACP agent 的 sessionId 恢复；读取量不随总历史增长。 */
 export class AcpHistory {
   readonly cache: AcpHistoryCache;
-  readonly #imageRepair: CodexHistoryImageRepair;
+  readonly #attachmentRepair: AcpHistoryAttachmentRepair;
   constructor(
     readonly directory: string,
     readonly leases?: AcpStorageLeases,
     cacheBytes = ACP_HISTORY_CACHE_BYTES,
   ) {
     this.cache = new AcpHistoryCache(directory, leases, cacheBytes);
-    this.#imageRepair = new CodexHistoryImageRepair(this.cache);
+    this.#attachmentRepair = new AcpHistoryAttachmentRepair(this.cache);
   }
   #key(task: string): string {
     return createHash("sha256").update(task).digest("hex");
@@ -400,7 +400,7 @@ export class AcpHistory {
             throw new AcpHistoryCorruptionError("ACP 单回合历史超过存储预算");
           try {
             const entry = decodeEntry(data.subarray(start, end).toString("utf8"));
-            const turn = this.#imageRepair.read(task, head.generation, entry.turn);
+            const turn = this.#attachmentRepair.read(task, head.generation, entry.turn);
             yield turn === entry.turn ? entry : { ...entry, turn: await turn };
           } catch (error) {
             if (!reconciling || !(error instanceof AcpHistoryCorruptionError)) throw error;
@@ -463,7 +463,7 @@ export class AcpHistory {
         for (let position = 0; position < data.length;) {
           const newline = data.indexOf(10, position);
           const decoded = decodeEntry(data.subarray(position, newline).toString("utf8")).turn;
-          const turn = this.#imageRepair.read(task, head.generation, decoded);
+          const turn = this.#attachmentRepair.read(task, head.generation, decoded);
           turns.push(turn instanceof Promise ? await turn : turn);
           position = newline + 1;
         }
