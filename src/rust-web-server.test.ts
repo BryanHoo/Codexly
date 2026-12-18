@@ -1585,8 +1585,12 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
         { origin },
       );
       sockets.push(socket);
-      const frames: { type: string; events?: unknown[] }[] = [];
-      socket.on("message", (data: unknown) => frames.push(JSON.parse(String(data))));
+      interface Frame {
+        type: string;
+        events?: unknown[];
+      }
+      const frames: Frame[] = [];
+      socket.on("message", (data: unknown) => frames.push(JSON.parse(String(data)) as Frame));
       await once(socket, "message", { signal: AbortSignal.timeout(3000) });
       return frames;
     };
@@ -1965,7 +1969,7 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
     await symlink(before, alias, "junction");
     const origin = await first.listen(listen);
     await writeFile(join(before, "note.txt"), "旧链接");
-    const link = new URLSearchParams({ path: join(alias, "note.txt") });
+    const link = new URLSearchParams({ path: join(alias, "note.txt") }).toString();
     expect(await (await fetch(origin + "/v1/temporary/files/download?" + link)).text()).toBe(
       "旧链接",
     );

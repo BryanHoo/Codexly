@@ -19,6 +19,9 @@ async fn failed_exit_save_should_keep_plan_requests_and_acp_owner_lock() {
     use std::{fs::File, fs::TryLockError};
 
     let root = tempfile::tempdir().unwrap();
+    // 此处验证退出失败后的持锁行为，避免冷盘首次建库消耗 IPC 握手的时间预算。
+    let catalog = crate::infrastructure::local_catalog::LocalCatalog::at(root.path()).unwrap();
+    catalog.call("project.list", json!(null)).await.unwrap();
     let storage = AppStorageRuntime::default();
     let plans = AcpPlanRuntime::default();
     let acp = AcpDesktopRuntime::default();

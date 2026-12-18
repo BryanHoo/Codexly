@@ -11,7 +11,10 @@ it("fails at the last occupied port without opening a browser", async () => {
   const busy = createServer();
   try {
     busy.listen(65535, "127.0.0.1");
-    await once(busy, "listening");
+    // 端口已被其他进程占用时，测试前提同样成立，仍须验证 CLI 的真实退出行为。
+    await once(busy, "listening").catch((error: unknown) => {
+      expect(error).toMatchObject({ code: "EADDRINUSE" });
+    });
     const child = spawn(
       process.execPath,
       ["dist/cli.js", "start", "--no-open", "--port", "65535"],
