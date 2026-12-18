@@ -17,10 +17,7 @@ import type { WorkbenchComposerProps } from "./workbench-composer-contracts.js";
 export * from "./workbench-composer-contracts.js";
 export * from "../composer-state.js";
 
-type EngineClient = Pick<
-  CodexlyClient,
-  "getEngineProfile" | "configureEngine" | "updateTaskSettings"
->;
+type EngineClient = Pick<CodexlyClient, "getEngineProfile" | "updateTaskSettings">;
 const emptyModels = [] as const;
 
 // 仅旧路径需要完整设置；等待快照期间不启动旧引擎查询。

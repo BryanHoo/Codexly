@@ -3,12 +3,12 @@ import { expect, test } from "./fixtures/app-shell.js";
 import { mockAcpWorkspace } from "./fixtures/acp-defaults.js";
 
 for (const mobile of [false, true]) {
-  test(`ACP 配置不暴露旧历史压缩入口 ${mobile ? "mobile @cross-browser" : "desktop"}`, async ({
+  test(`ACP 工作台与设置不请求旧账号、引擎和历史压缩接口 ${mobile ? "mobile @cross-browser" : "desktop"}`, async ({
     page,
   }) => {
     if (mobile) await page.setViewportSize({ width: 390, height: 844 });
     await mockAcpWorkspace(page);
-    let calls = 0;
+    const legacyRequests: string[] = [];
     await page.route("**/v1/capabilities", (route) =>
       route.fulfill({ json: createAcpCapabilities("codex") }),
     );
@@ -25,9 +25,11 @@ for (const mobile of [false, true]) {
         },
       }),
     );
-    await page.route("**/v1/history/compress", (route) => {
-      calls++;
-      return route.fulfill({ status: 409, json: { error: "unsupported" } });
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (/^\/v1\/(?:provider-connection|engines|history\/compress)(?:\/|$)/u.test(path)) {
+        legacyRequests.push(path);
+      }
     });
     await page.goto("/p/codexly/t/task-1");
     if (mobile) await page.getByRole("button", { name: "展开项目侧栏" }).click();
@@ -39,6 +41,8 @@ for (const mobile of [false, true]) {
     ).toBeVisible();
     await expect(settings.getByText("智能体未提供可配置选项")).toBeVisible();
     await expect(settings.getByRole("button", { name: "压缩历史文件" })).toHaveCount(0);
-    expect(calls).toBe(0);
+    await settings.getByRole("button", { name: "辅助生成" }).click();
+    await expect(settings.getByRole("textbox", { name: "Git message 提示词" })).toBeVisible();
+    expect(legacyRequests).toEqual([]);
   });
 }

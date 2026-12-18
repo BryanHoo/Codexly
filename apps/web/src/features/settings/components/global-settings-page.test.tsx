@@ -115,30 +115,34 @@ describe("GlobalSettingsPage", () => {
     },
   );
 
-  it("独立展示 Git 提交设置，不加载 Codex 指令和记忆", async () => {
-    const client = new CodexlyClient();
-    const markup = await renderSettingsDialog(
-      <GlobalSettingsPage
-        client={client}
-        initialSection="git"
-        apps={[]}
-        error={null}
-        isPending={false}
-        models={models}
-        onClose={vi.fn()}
-        onRetry={vi.fn()}
-        onSave={vi.fn()}
-        settings={createFallbackSettings(models)}
-      />,
-    );
-    expect(markup).toContain('id="settings-panel-git"');
-    expect(markup).toContain('for="commitMessagePrompt"');
-    expect(markup).toContain('for="taskTitlePrompt"');
-    expect(markup).toContain('aria-label="默认模型"');
-    expect(markup).toContain("辅助生成");
-    expect(markup).toContain("留空时使用应用内置提示词");
-    expect(markup).not.toContain('id="codex-global-instructions"');
-  });
+  it.each(["pending", "legacy"] as const)(
+    "%s 下独立展示 Git 提交设置，仅旧运行时加载旧模型选择器",
+    async (agentRuntime) => {
+      const client = new CodexlyClient();
+      const markup = await renderSettingsDialog(
+        <GlobalSettingsPage
+          client={client}
+          agentRuntime={agentRuntime}
+          initialSection="git"
+          apps={[]}
+          error={null}
+          isPending={false}
+          models={models}
+          onClose={vi.fn()}
+          onRetry={vi.fn()}
+          onSave={vi.fn()}
+          settings={createFallbackSettings(models)}
+        />,
+      );
+      expect(markup).toContain('id="settings-panel-git"');
+      expect(markup).toContain('for="commitMessagePrompt"');
+      expect(markup).toContain('for="taskTitlePrompt"');
+      expect(markup.includes('aria-label="默认模型"')).toBe(agentRuntime === "legacy");
+      expect(markup).toContain("辅助生成");
+      expect(markup).toContain("留空时使用应用内置提示词");
+      expect(markup).not.toContain('id="codex-global-instructions"');
+    },
+  );
 
   it("智能体设置只呈现 ACP 公布的原始控件，不添加厂商参数", async () => {
     const markup = await renderSettingsDialog(<AgentSettingsPanel client={new CodexlyClient()} />);

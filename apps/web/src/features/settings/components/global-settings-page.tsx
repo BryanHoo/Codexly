@@ -81,8 +81,11 @@ export function GlobalSettingsPage<
   const { t } = useTranslation("settings");
   const projectData = useContext(ProjectDataContext);
   const getGenerationModels = useCallback(
-    async (engine: AgentEngine) =>
-      engine === "codex" ? models : (await client.getEngineProfile(engine)).models.data,
+    async (engine: AgentEngine) => {
+      if (engine === "codex") return models;
+      if (!client.getEngineProfile) throw new Error("Claude engine is unavailable");
+      return (await client.getEngineProfile(engine)).models.data;
+    },
     [models, client],
   );
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(() =>
@@ -294,7 +297,7 @@ export function GlobalSettingsPage<
                       update((current) => ({ ...current, ...patch }));
                     }}
                   />
-                ) : typeof draft.defaultModel === "string" ? (
+                ) : agentRuntime === "legacy" && typeof draft.defaultModel === "string" ? (
                   <DefaultGenerationSettings
                     settings={{
                       defaultModel: draft.defaultModel,

@@ -2,7 +2,7 @@ import { createRustWebServer } from "../src/rust-web-server.js";
 import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
 import { CodexlyClient } from "@codexly/client";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +21,7 @@ it("refreshes overlapping snapshots after an HTTP commit and pushes the new HEAD
   const app = createRustWebServer(
     { staticRoot: join(temporaryRoot, "web"), workspaceRoots: [root] },
     temporaryRoot,
-    process.env,
+    { ...process.env, CODEXLY_FIXTURE_CONTROL: temporaryRoot },
     fileURLToPath(new URL("./fixtures/fake-acp-host.mjs", import.meta.url)),
   );
   const store = await SqliteStateRepository.open(join(temporaryRoot, "state.sqlite3"));
@@ -44,10 +44,16 @@ it("refreshes overlapping snapshots after an HTTP commit and pushes the new HEAD
     const client = new CodexlyClient({ baseUrl });
     await writeFile(join(root, "change.txt"), "after\n");
     const before = await client.getProjectGitStatus(project.id, { rootPath: root });
-    const generate = (path: string, body: object, method = "POST") =>
+    const generate = (
+      path: string,
+      body: object,
+      method = "POST",
+      signal: AbortSignal | null = null,
+    ) =>
       fetch(baseUrl + path, {
         method,
-        headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        signal,
+        headers: { "content-type": "application/json", "idempotency-key": "generation" },
         body: JSON.stringify(body),
       });
     const optimize = "/v1/projects/" + project.id + "/prompt-optimization";
@@ -57,11 +63,31 @@ it("refreshes overlapping snapshots after an HTTP commit and pushes the new HEAD
       (await generate("/v1/application-preferences", { promptOptimizationEnabled: true }, "PATCH"))
         .status,
     ).toBe(200);
+    const commit =
+      "/v1/projects/" + project.id + "/git/commit-message?rootPath=" + encodeURIComponent(root);
+    const changes = { expectedSnapshot: before.snapshot, paths: ["change.txt"] };
+    const hold = join(temporaryRoot, "hold-generation");
+    await writeFile(hold, "");
+    const log = () => readFile(join(temporaryRoot, "generation"), "utf8").catch(() => "");
+    let marks = "";
+    for (const [path, body] of [
+      [optimize, prompt],
+      [commit, changes],
+    ] as const) {
+      const controller = new AbortController();
+      const request = generate(path, body, "POST", controller.signal).catch(() => null);
+      try {
+        await expect.poll(log, { timeout: 5000 }).toBe(marks + "start ");
+      } finally {
+        controller.abort();
+        await request;
+      }
+      marks += "start cancel ";
+      await expect.poll(log, { timeout: 3000 }).toBe(marks);
+    }
+    await rm(hold);
     expect(await (await generate(optimize, prompt)).json()).toEqual({ text: "优化完成" });
-    const generated = await generate(
-      "/v1/projects/" + project.id + "/git/commit-message?rootPath=" + encodeURIComponent(root),
-      { expectedSnapshot: before.snapshot, paths: ["change.txt"] },
-    );
+    const generated = await generate(commit, changes);
     expect(await generated.json()).toEqual({ message: "fix: 同步变更", snapshot: before.snapshot });
     const committed = await client.commitProjectChanges(project.id, root, {
       action: "commit",

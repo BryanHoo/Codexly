@@ -1,9 +1,10 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 
 const prompts = new Map();
+const control = process.env["CODEXLY_FIXTURE_CONTROL"];
 const configOptions = [
   {
     id: "model",
@@ -82,6 +83,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         .map(({ text }) => text)
         .join("\n");
       if (input.includes("Selected changes:") || input.includes("测试优化请求")) {
+        if (control && existsSync(join(control, "hold-generation"))) {
+          prompts.set(sessionId, id);
+          appendFileSync(join(control, "generation"), "start ");
+          return;
+        }
         text(
           sessionId,
           JSON.stringify({
@@ -106,6 +112,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "session/cancel": {
       const promptId = prompts.get(params.sessionId);
       if (promptId !== undefined) {
+        if (control && existsSync(join(control, "hold-generation")))
+          appendFileSync(join(control, "generation"), "cancel ");
         prompts.delete(params.sessionId);
         send({ id: promptId, result: { stopReason: "cancelled" } });
       }

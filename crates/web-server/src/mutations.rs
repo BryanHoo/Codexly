@@ -26,11 +26,14 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
         return invalid();
     };
     // 创建任务只按实际路径区分项目或临时空间。工作区等写操作仍需用查询参数区分目标。
-    let target = match req
+    let route = req
         .extensions()
         .get::<MatchedPath>()
-        .map(MatchedPath::as_str)
-    {
+        .map(MatchedPath::as_str);
+    let generation = route.is_some_and(|path| {
+        path.ends_with("/prompt-optimization") || path.ends_with("/git/commit-message")
+    });
+    let target = match route {
         Some("/v1/projects/{id}/tasks" | "/v1/temporary/tasks") => req.uri().path().to_owned(),
         _ => req.uri().to_string(),
     };
@@ -80,8 +83,7 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
         }
         cell.clone()
     };
-    // 客户端断开不取消已经开始的写入，重试者等待同一份结果。
-    let work = tokio::spawn(async move {
+    let work = async move {
         let (_, status, body) = cell
             .get_or_init(|| async move {
                 let res = next
@@ -99,14 +101,28 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
             })
             .await;
         (*status, body.clone())
-    });
-    match work.await {
-        Ok((code, body)) => (
-            code,
-            [("content-type", "application/json; charset=utf-8")],
-            body,
-        )
-            .into_response(),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    }
+    };
+    let (code, body) = if generation {
+        // 辅助生成跟随 HTTP 请求。断连或超时会释放 ACP 请求并发送 cancelId，
+        // OnceCell 未完成时可由仍在等待的同键请求接手，不会缓存取消结果。
+        match tokio::time::timeout(Duration::from_secs(60), work).await {
+            Ok(result) => result,
+            Err(_) => return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"code":"PROVIDER_ERROR","message":"ACP generation request timed out","retryable":true})),
+            ).into_response(),
+        }
+    } else {
+        // 普通写入可能已产生副作用，客户端断开后继续执行并保存回执。
+        match tokio::spawn(work).await {
+            Ok(result) => result,
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        }
+    };
+    (
+        code,
+        [("content-type", "application/json; charset=utf-8")],
+        body,
+    )
+        .into_response()
 }

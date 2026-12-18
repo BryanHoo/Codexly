@@ -43,13 +43,11 @@ export type SettingsClient = Pick<
   | "setAcpDefaultConfig"
   | "saveDiagnostics"
   | "diagnosticsDownloadUrl"
-  | "getEngineProfile"
-  | "configureEngine"
-  | "disconnectEngine"
-  | "getClaudeSettings"
-  | "updateClaudeSettings"
-  | "compressHistory"
 > &
   Partial<
-    AcpAuthClient & Pick<CodexlyClient, "getAgentInstructionsTargets" | "saveAgentInstructions">
+    AcpAuthClient &
+      Pick<
+        CodexlyClient,
+        "getEngineProfile" | "getAgentInstructionsTargets" | "saveAgentInstructions"
+      >
   >;
