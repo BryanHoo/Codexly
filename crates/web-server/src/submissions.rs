@@ -18,7 +18,7 @@ fn conflict() -> Response {
 
 pub async fn project(state: &Server, id: &str) -> Result<Value, Response> {
     if id == "temporary" {
-        let root = &state.config.standalone_cwd;
+        let root = &state.temporary_cwd;
         return Ok(
             json!({"kind":"temporary","id":id,"rootPath":root,"runtimeWorkspaceRoots":[root]}),
         );

@@ -8,7 +8,10 @@ use std::{
     collections::{HashMap, VecDeque},
     sync::Arc,
 };
-use tokio::sync::{Mutex, watch};
+use tokio::{
+    sync::{Mutex, watch},
+    time::{Duration, Instant},
+};
 
 /// 两种传输都在实际投递前分配序号，并在同一临界区更新活动投影。
 /// IPC 在合并增量之后调用，Web 在写入重放窗口之前调用。
@@ -25,12 +28,17 @@ pub fn apply_delivery(
 }
 
 #[derive(Default)]
-pub struct Events(Mutex<HashMap<String, Stream>>);
+pub struct Events(Arc<Mutex<HashMap<String, Stream>>>);
 struct Stream {
     activity: TaskActivityState,
     session: String,
     sequence: u64,
     slow: u64,
+    received: u64,
+    coalesced: u64,
+    deadline: Option<Instant>,
+    pending: Option<Value>,
+    pending_bytes: usize,
     history: VecDeque<Arc<str>>,
     bytes: usize,
     changed: watch::Sender<u64>,
@@ -46,6 +54,11 @@ impl Default for Stream {
             activity: TaskActivityState::default(),
             sequence: 0,
             slow: 0,
+            received: 0,
+            coalesced: 0,
+            deadline: None,
+            pending: None,
+            pending_bytes: 0,
             history: VecDeque::new(),
             bytes: 0,
             changed: watch::channel(0).0,
@@ -59,6 +72,98 @@ pub struct Replay {
     pub changed: watch::Receiver<u64>,
     pub reason: Option<&'static str>,
 }
+// 给 512 KiB 帧中的信封和标识符留余量，按 JSON 转义后的上界限制拼接长度。
+const MAX_DELTA_BYTES: usize = 256 * 1024;
+
+fn delta_bytes(event: &Value) -> Option<usize> {
+    match event["type"].as_str()? {
+        "tool.progress" | "file_change.updated" => Some(0),
+        "message.delta"
+        | "plan.delta"
+        | "command.output_delta"
+        | "compaction.summary_delta"
+        | "reasoning.delta" => {
+            let text = event["payload"]["delta"].as_str()?;
+            if text.len() > MAX_DELTA_BYTES {
+                return None;
+            }
+            let bytes = text
+                .bytes()
+                .map(|b| match b {
+                    0..=31 => 6,
+                    b'"' | b'\\' => 2,
+                    _ => 1,
+                })
+                .sum::<usize>();
+            (bytes <= MAX_DELTA_BYTES).then_some(bytes)
+        }
+        _ => None,
+    }
+}
+
+fn merge(previous: &mut Value, next: &mut Value) -> bool {
+    if ["type", "taskId", "turnId", "itemId", "provider"]
+        .iter()
+        .any(|&key| previous[key] != next[key])
+        || previous["payload"]["field"] != next["payload"]["field"]
+        || previous["payload"]["sectionIndex"] != next["payload"]["sectionIndex"]
+    {
+        return false;
+    }
+    if matches!(
+        next["type"].as_str(),
+        Some("tool.progress" | "file_change.updated")
+    ) {
+        // 进度和文件列表是完整快照，只保留最新状态。
+        *previous = next.take();
+    } else if let Value::String(text) = &mut previous["payload"]["delta"]
+        && let Some(delta) = next["payload"]["delta"].as_str()
+    {
+        text.push_str(delta);
+    } else {
+        return false;
+    }
+    true
+}
+
+impl Stream {
+    fn flush(&mut self, project: &str) {
+        if let Some(event) = self.pending.take() {
+            self.deliver(project, event);
+        }
+    }
+
+    fn deliver(&mut self, project: &str, mut event: Value) -> bool {
+        event["sessionId"] = json!(self.session);
+        event["version"] = json!(2);
+        event["timestamp"] = json!(jiff::Timestamp::now().to_string());
+        let mut event = AgentEvent::Json(event);
+        let changed = apply_delivery(
+            project,
+            &mut self.sequence,
+            &mut self.activity,
+            &mut event,
+            false,
+        );
+        let frame = json!({"type":"events.batch","version":3,"events":[event]}).to_string();
+        if frame.len() > 512 * 1024 {
+            // 单帧超限形成缺口，要求所有落后的连接重新读取快照。
+            self.history.clear();
+            self.bytes = 0;
+        } else {
+            self.bytes += frame.len();
+            self.history.push_back(Arc::from(frame));
+            while self.bytes > 4 * 1024 * 1024 || self.history.len() > 1024 {
+                if let Some(old) = self.history.pop_front() {
+                    self.bytes -= old.len()
+                }
+            }
+        }
+        self.changed.send_replace(self.sequence);
+        changed
+    }
+}
+
 impl Events {
     pub async fn slow_client(&self, project: &str) {
         if let Some(stream) = self.0.lock().await.get_mut(project) {
@@ -67,8 +172,13 @@ impl Events {
     }
     pub async fn metrics(&self) -> Value {
         let streams = self.0.lock().await;
-        // 当前一条输入对应一帧，不合并增量，慢客户端仅在发送超时时丢弃。
-        let projects:Vec<_>=streams.iter().map(|(id,s)|json!({"projectId":id,"activeClients":s.changed.receiver_count(),"backpressureSignals":s.slow,"coalescedEvents":0,"pendingDeltas":0,"providerEventsReceived":s.sequence,"publishedEvents":s.sequence,"retainedEvents":s.history.len(),"retentionEvictions":s.sequence-s.history.len() as u64,"slowClientDisconnects":s.slow})).collect();
+        let projects: Vec<_> = streams.iter().map(|(id,s)| json!({
+            "projectId":id,"activeClients":s.changed.receiver_count(),
+            "backpressureSignals":s.slow,"slowClientDisconnects":s.slow,
+            "coalescedEvents":s.coalesced,"pendingDeltas":usize::from(s.pending.is_some()),
+            "providerEventsReceived":s.received,"publishedEvents":s.sequence,
+            "retainedEvents":s.history.len(),"retentionEvictions":s.sequence-s.history.len() as u64
+        })).collect();
         json!({"version":1,"projects":projects})
     }
 
@@ -78,36 +188,48 @@ impl Events {
         }
         let mut streams = self.0.lock().await;
         let stream = streams.entry(project.to_owned()).or_default();
-        event["sessionId"] = json!(stream.session);
-        event["version"] = json!(2);
-        event["timestamp"] = json!(jiff::Timestamp::now().to_string());
+        stream.received += 1;
         if event.get("provider").is_none() {
-            event["provider"] = json!("codex")
+            event["provider"] = json!("codex");
         }
-        let mut event = AgentEvent::Json(event);
-        let changed = apply_delivery(
-            project,
-            &mut stream.sequence,
-            &mut stream.activity,
-            &mut event,
-            false,
-        );
-        let frame = json!({"type":"events.batch","version":3,"events":[event]}).to_string();
-        if frame.len() > 512 * 1024 {
-            // 单帧超限形成缺口，要求所有落后的连接重新读取快照。
-            stream.history.clear();
-            stream.bytes = 0;
-        } else {
-            stream.bytes += frame.len();
-            stream.history.push_back(Arc::from(frame));
-            while stream.bytes > 4 * 1024 * 1024 || stream.history.len() > 1024 {
-                if let Some(old) = stream.history.pop_front() {
-                    stream.bytes -= old.len()
+        let Some(bytes) = delta_bytes(&event) else {
+            // 终态、审批等必须立即交付，不能越过前面的增量。
+            stream.flush(project);
+            stream.deadline = None;
+            return stream.deliver(project, event);
+        };
+        let now = Instant::now();
+        if let Some(deadline) = stream.deadline.filter(|end| *end > now) {
+            if let Some(previous) = stream.pending.as_mut() {
+                if stream.pending_bytes + bytes <= MAX_DELTA_BYTES && merge(previous, &mut event) {
+                    stream.pending_bytes += bytes;
+                    stream.coalesced += 1;
+                    return false;
                 }
+                // A-B-A 不能跨过 B 拼接。切换时立即发布旧尾段，复用本窗口的定时器。
+                stream.flush(project);
+            } else {
+                let streams = Arc::downgrade(&self.0);
+                let id = project.to_owned();
+                tokio::spawn(async move {
+                    tokio::time::sleep_until(deadline).await;
+                    if let Some(streams) = streams.upgrade()
+                        && let Some(stream) = streams.lock().await.get_mut(&id)
+                        && stream.deadline == Some(deadline)
+                    {
+                        stream.flush(&id);
+                        stream.deadline = None;
+                    }
+                });
             }
+            stream.pending = Some(event);
+            stream.pending_bytes = bytes;
+            return false;
         }
-        stream.changed.send_replace(stream.sequence);
-        changed
+        // 首段零等待，只有同一窗口出现第二段才需要定时唤醒。
+        stream.flush(project);
+        stream.deadline = Some(now + Duration::from_millis(16));
+        stream.deliver(project, event)
     }
     pub async fn activities(&self) -> Value {
         let streams = self.0.lock().await;
@@ -173,11 +295,16 @@ impl Events {
     pub async fn checkpoint(&self, project: &str) -> Value {
         let mut streams = self.0.lock().await;
         let stream = streams.entry(project.to_owned()).or_default();
+        // 快照只能确认此前的内容，后续增量必须获得新的序号。
+        stream.flush(project);
+        stream.deadline = None;
         json!({"sessionId":stream.session,"sequence":stream.sequence})
     }
     pub async fn invalidate(&self) {
         for stream in self.0.lock().await.values_mut() {
             // 留一个没有事件内容的序号，旧连接和重连均走现有的重同步协议。
+            stream.pending = None;
+            stream.deadline = None;
             stream.history.clear();
             stream.bytes = 0;
             stream.sequence += 1;
@@ -185,8 +312,21 @@ impl Events {
         }
     }
     pub async fn replay(&self, project: &str, after: u64) -> Replay {
+        self.read(project, after, true).await
+    }
+
+    // 在线订阅也通过重放窗口读取。首段唤醒订阅者时，不能提前截断仍在合并的尾段。
+    pub async fn updates(&self, project: &str, after: u64) -> Replay {
+        self.read(project, after, false).await
+    }
+
+    async fn read(&self, project: &str, after: u64, reconnect: bool) -> Replay {
         let mut streams = self.0.lock().await;
         let stream = streams.entry(project.to_owned()).or_default();
+        if reconnect && stream.pending.is_some() {
+            stream.flush(project);
+            stream.deadline = None;
+        }
         let floor = stream.sequence - stream.history.len() as u64;
         let reason = if after > stream.sequence {
             Some("session_changed")
@@ -237,5 +377,147 @@ mod tests {
             events.replay("a", 1).await.reason,
             Some("event_retention_exceeded")
         );
+    }
+    fn delta(text: &str) -> Value {
+        json!({"type":"message.delta","itemId":"i","taskId":"t","turnId":"r","payload":{"delta":text}})
+    }
+
+    fn decode(frame: &str) -> Value {
+        serde_json::from_str::<Value>(frame).unwrap()["events"][0].take()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn burst_preserves_all_text_and_checkpoint() {
+        let events = Events::default();
+        let budget: Value =
+            serde_json::from_str(include_str!("../../../tests/performance-budgets.json")).unwrap();
+        let count = budget["delta"]["serverEvents"].as_u64().unwrap();
+        let input = delta("x");
+        // 冻结调度时钟模拟同一窗口内的同步突发，耗时仍用真实时钟测量。
+        let start = std::time::Instant::now();
+        for _ in 0..count {
+            events.publish("a", input.clone()).await;
+        }
+        let checkpoint = events.checkpoint("a").await;
+        let elapsed = start.elapsed();
+        eprintln!("{count} deltas in {elapsed:?}, checkpoint {checkpoint}");
+        assert_eq!(checkpoint["sequence"], 2);
+        let replay = events.replay("a", 0).await;
+        assert_eq!(replay.frames.len(), 2);
+        assert_eq!(decode(&replay.frames[0])["payload"]["delta"], "x");
+        assert_eq!(
+            decode(&replay.frames[1])["payload"]["delta"],
+            "x".repeat(count as usize - 1)
+        );
+        let metrics = &events.metrics().await["projects"][0];
+        assert_eq!(metrics["providerEventsReceived"], count);
+        assert_eq!(metrics["coalescedEvents"], count - 2);
+        assert_eq!(metrics["pendingDeltas"], 0);
+        if !cfg!(debug_assertions) {
+            assert!(
+                elapsed.as_millis()
+                    < budget["delta"]["maxServerPublishMs"].as_u64().unwrap() as u128
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_tail_wakes_subscribers_without_another_event() {
+        let events = Events::default();
+        let mut first = events.replay("a", 0).await;
+        events.publish("a", delta("你")).await;
+        first.changed.changed().await.unwrap();
+        assert_eq!(
+            decode(&events.replay("a", 0).await.frames[0])["payload"]["delta"],
+            "你"
+        );
+        events.publish("a", delta("好")).await;
+        events.publish("a", delta("，")).await;
+        assert_eq!(events.updates("a", 0).await.latest, 1);
+        assert_eq!(events.metrics().await["projects"][0]["pendingDeltas"], 1);
+        tokio::time::timeout(
+            std::time::Duration::from_millis(20),
+            first.changed.changed(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let tail = events.replay("a", 1).await;
+        assert_eq!(tail.latest, 2);
+        assert_eq!(decode(&tail.frames[0])["payload"]["delta"], "好，");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_adjacent_matching_items_merge_before_terminal_events() {
+        let events = Events::default();
+        let mut other = delta("B");
+        other["itemId"] = json!("other");
+        for event in [
+            delta("first"),
+            delta("A"),
+            other,
+            delta("A"),
+            delta("2"),
+            json!({"type":"turn.completed"}),
+        ] {
+            events.publish("a", event).await;
+        }
+        let replay = events.replay("a", 0).await;
+        let frames: Vec<_> = replay.frames.iter().map(|f| decode(f)).collect();
+        assert_eq!(
+            frames
+                .iter()
+                .filter_map(|e| e["payload"]["delta"].as_str())
+                .collect::<Vec<_>>(),
+            ["first", "A", "B", "A2"]
+        );
+        assert_eq!(frames[4]["type"], "turn.completed");
+        assert_eq!(frames[4]["sequence"], 5);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn replay_keeps_reasoning_sections_and_latest_progress() {
+        let events = Events::default();
+        let reasoning = |section, text: &str| json!({"type":"reasoning.delta","taskId":"t","turnId":"r","itemId":"i","payload":{"field":"summary","sectionIndex":section,"delta":text}});
+        let progress = |text: &str| json!({"type":"tool.progress","itemId":"p","taskId":"t","turnId":"r","payload":{"message":text}});
+        for event in [
+            delta("first"),
+            reasoning(0, "a"),
+            reasoning(1, "b"),
+            reasoning(1, "c"),
+            progress("1"),
+            progress("2"),
+        ] {
+            events.publish("a", event).await;
+        }
+        let replay = events.replay("a", 1).await;
+        assert_eq!(replay.latest, 4);
+        assert_eq!(decode(&replay.frames[0])["payload"]["delta"], "a");
+        assert_eq!(decode(&replay.frames[1])["payload"]["delta"], "bc");
+        assert_eq!(decode(&replay.frames[2])["payload"]["message"], "2");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn large_escaped_deltas_stay_replayable_and_invalidation_discards_tail() {
+        let events = Events::default();
+        let text = "\u{0001}".repeat(50_000);
+        events.publish("a", delta("first")).await;
+        for _ in 0..2 {
+            events.publish("a", delta(&text)).await;
+        }
+        let replay = events.replay("a", 1).await;
+        assert_eq!(replay.frames.len(), 2);
+        for frame in replay.frames {
+            assert_eq!(decode(&frame)["payload"]["delta"], text);
+        }
+        events.publish("a", delta("before")).await;
+        events.publish("a", delta("stale")).await;
+        events.invalidate().await;
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert_eq!(
+            events.replay("a", 4).await.reason,
+            Some("event_retention_exceeded")
+        );
+        assert_eq!(events.replay("a", 5).await.latest, 5);
     }
 }

@@ -79,6 +79,7 @@ struct Server {
     file_search: codexly_service::workspace::ProjectFileSearch,
     receipts: mutations::Receipts,
     config: Config,
+    temporary_cwd: PathBuf,
     catalog: LocalCatalog,
     sessions: Mutex<access::Sessions>,
     events: broadcast::Sender<Value>,
@@ -430,7 +431,14 @@ async fn serve(
         }
     };
     let catalog = LocalCatalog::at(&config.application_directory)?;
+    // 首次提交直接写入 cwd，需与 ACP 创建任务使用的真实路径一致。保留配置原值以识别旧链接。
+    // 目录暂不可用时沿用原配置，交给具体接口处理，避免阻断其他项目启动。
+    let temporary_cwd = tokio::fs::canonicalize(&config.standalone_cwd)
+        .await
+        .map(|root| PathBuf::from(codexly_service::local_catalog::project_path(&root)))
+        .unwrap_or_else(|_| config.standalone_cwd.clone());
     let state = Arc::new(Server {
+        temporary_cwd,
         settings_write: Mutex::default(),
         updates: Default::default(),
         diagnostics: Arc::default(),

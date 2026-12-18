@@ -43,7 +43,12 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
             "Request is too large",
         );
     };
-    let digest: [u8; 32] = Sha256::digest(&bytes).into();
+    // serde_json 默认按键排序各层对象并保留数组顺序。只规范化指纹，原始正文仍交给路由校验。
+    let digest: [u8; 32] = match serde_json::from_slice::<Value>(&bytes) {
+        Ok(value) => Sha256::digest(value.to_string()),
+        Err(_) => Sha256::digest(&bytes),
+    }
+    .into();
     let cell = {
         let mut items = state.receipts.0.lock().await;
         items.retain(|_, (_, cell)| match cell.get() {

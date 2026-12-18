@@ -73,7 +73,7 @@ fn outside_workspace() -> Response {
 pub async fn root(state: &Server, path: &Params, q: &Params) -> Result<PathBuf, Response> {
     let id = catalog::scope(path).ok_or_else(missing)?;
     if id == "temporary" {
-        return tokio::fs::canonicalize(&state.config.standalone_cwd)
+        return tokio::fs::canonicalize(&state.temporary_cwd)
             .await
             .map_err(|e| failure(e.into()));
     }

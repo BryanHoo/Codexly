@@ -50,7 +50,7 @@ pub async fn owned_workspace(
         .await
         .map_err(|_| error(StatusCode::NOT_FOUND, "TASK_NOT_FOUND", "Task not found"))?;
     let cwd = record["cwd"].as_str().ok_or_else(invalid)?;
-    if id == "temporary" && std::path::Path::new(cwd) != state.config.standalone_cwd {
+    if id == "temporary" && std::path::Path::new(cwd) != state.temporary_cwd {
         // 仅已核实归属的历史任务可沿用旧目录。按真实路径检查本次启动的目录限制，
         // 保留原始 cwd 与会话绑定一致，不能把旧目录作为新任务的默认目录。
         if !std::path::Path::new(cwd).is_absolute() {
@@ -87,6 +87,8 @@ pub async fn task_workspace(
     let scope = submissions::project(state, id).await?;
     if let Some(path) = path
         && scope["rootPath"] != path
+        // 仅兼容启动时配置的别名，不接受客户端指定的其他临时目录。
+        && !(id == "temporary" && std::path::Path::new(path) == state.config.standalone_cwd)
     {
         if id == "temporary" {
             return Err(invalid());

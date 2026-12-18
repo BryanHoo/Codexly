@@ -139,7 +139,7 @@ fn service(state: &App) -> AcpPlanService {
     let notify = state.clone();
     AcpPlanService::web(
         &state.config.application_directory,
-        &state.config.standalone_cwd,
+        &state.temporary_cwd,
         state.catalog.clone(),
         move || {
             notify.plan_wake.notify_one();

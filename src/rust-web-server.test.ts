@@ -77,17 +77,27 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
       ],
     });
     expect((await get(search + "!")).status).toBe(400);
-    const cancel = await fetch(origin + base + "/files/search/stop", {
-      method: "POST",
-      headers: {
-        cookie,
-        origin,
-        "content-type": "application/json",
-        "idempotency-key": "stop-search",
-      },
-      body: JSON.stringify({ sessionId: "files-1", rootPath: project.roots[0]?.path }),
-    });
+    const stopSearch = (body: object) =>
+      fetch(origin + base + "/files/search/stop", {
+        method: "POST",
+        headers: {
+          cookie,
+          origin,
+          "content-type": "application/json",
+          "idempotency-key": "stop-search",
+        },
+        body: JSON.stringify(body),
+      });
+    const rootPath = project.roots[0]?.path;
+    const cancel = await stopSearch({ sessionId: "files-1", rootPath });
+    expect(cancel.status).toBe(200);
     expect(await cancel.json()).toEqual({});
+    const replay = await stopSearch({ rootPath, sessionId: "files-1" });
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({});
+    const conflict = await stopSearch({ rootPath, sessionId: "files-2" });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     const projectRoot = await realpath(directory);
     const absolute = join(projectRoot, relative);
     for (const path of [relative, absolute]) {
@@ -268,6 +278,39 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("两类事件连接只由 Pong 保活，失联后释放项目订阅", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "codexly-heartbeat-"));
+  const server = createRustWebServer({ staticRoot: directory }, directory);
+  const sockets: WebSocket[] = [];
+  try {
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const connect = (path: string, autoPong: boolean) => {
+      const socket = new WebSocket(origin.replace("http:", "ws:") + path, { origin, autoPong });
+      sockets.push(socket);
+      return socket;
+    };
+    const project = "/v1/temporary/events?afterSequence=0";
+    const live = connect(project, true);
+    const silent = [connect(project, false), connect("/v1/workbench/events", false)];
+    const closed = silent.map((socket) => once(socket, "close"));
+    const clients = async () => (await fetch(origin + "/v1/metrics/events")).json();
+    await Promise.all(sockets.map((socket) => once(socket, "message")));
+    expect(await clients()).toMatchObject({ projects: [{ activeClients: 2 }] });
+    const signal = AbortSignal.timeout(35_000);
+    await Promise.all(sockets.map((socket) => once(socket, "ping", { signal })));
+    const next = once(live, "ping", { signal: AbortSignal.timeout(35_000) });
+    // 普通消息不能代替 Pong，也不能重置心跳期限。
+    for (const socket of silent) socket.send("still here");
+    await Promise.all([next, ...closed]);
+    expect(live.readyState).toBe(WebSocket.OPEN);
+    expect(await clients()).toMatchObject({ projects: [{ activeClients: 1 }] });
+  } finally {
+    for (const socket of sockets) socket.terminate();
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 75_000);
 
 test.each(["local", "lan", "lan-enabled", "restricted", "proxy"])(
   "项目外文件访问遵守启动权限，文件改名后可定位原目录 (%s)",
@@ -1491,7 +1534,7 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
     const send=value=>console.log(JSON.stringify(value));
     for await (const line of createInterface({input:process.stdin})){
       const {id,params}=JSON.parse(line);
-      const emit=delta=>send({projectId:"temporary",event:{type:"agent_message.delta",taskId:"t",turnId:"turn",provider:"codex",payload:{delta}}});
+      const emit=delta=>send({projectId:"temporary",event:{type:"message.delta",taskId:"t",turnId:"turn",itemId:"item",provider:"codex",payload:{delta}}});
       if(params.engine==="codex"){
         emit("第一");
         send({id,snapshotProjectId:"temporary",result:{pid:process.pid,turns:[]}});
@@ -1837,18 +1880,21 @@ test("Web 持锁进程不退出时宿主崩溃也能解除运行状态", async (
 });
 
 test("切换临时目录后，已授权的旧任务仍能在原目录续聊，新任务使用当前目录", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "temporary-root-"));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "temporary-root-")));
+  const alias = join(directory, "alias");
   const before = join(directory, "before");
   const after = join(directory, "after");
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const data = join(directory, "data");
+  await mkdir(data);
+  const store = await SqliteStateRepository.open(join(data, "state.sqlite3"));
   const server = (...workspaceRoots: string[]) =>
     createRustWebServer(
       { staticRoot: join(directory, "web"), workspaceRoots },
-      directory,
+      data,
       { ...process.env, CODEXLY_FIXTURE_CONTROL: directory },
       fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
     );
-  const first = server(before);
+  const first = server(alias);
   const second = server(after, before);
   const restricted = server(after);
   const listen = { host: "127.0.0.1", port: 0 };
@@ -1866,10 +1912,18 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
   try {
     await mkdir(before);
     await mkdir(after);
+    // 显式模拟 macOS 临时目录别名，确保两种创建入口都使用真实路径。
+    await symlink(before, alias, "junction");
     const origin = await first.listen(listen);
+    await writeFile(join(before, "note.txt"), "旧链接");
+    const link = new URLSearchParams({ path: join(alias, "note.txt") });
+    expect(await (await fetch(origin + "/v1/temporary/files/download?" + link)).text()).toBe(
+      "旧链接",
+    );
     const created = await post(origin + "/v1/temporary/submissions", {
       ...prompt,
       initialConfig: null,
+      workspacePath: alias,
     });
     expect(created.status).toBe(201);
     const { taskId } = (await created.json()) as { taskId: string };

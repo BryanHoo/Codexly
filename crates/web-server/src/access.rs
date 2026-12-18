@@ -1,6 +1,6 @@
 use super::*;
 use axum::{
-    extract::ws::{CloseFrame, Message, WebSocketUpgrade},
+    extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
     http::{HeaderMap, Method, header},
     middleware::Next,
 };
@@ -265,6 +265,52 @@ pub async fn guard(State(state): State<App>, req: Request, next: Next) -> Respon
     response
 }
 
+const HEARTBEAT: Duration = Duration::from_secs(30);
+
+struct Heartbeat {
+    deadline: tokio::time::Instant,
+    awaiting_pong: bool,
+}
+
+impl Heartbeat {
+    fn new() -> Self {
+        Self {
+            deadline: tokio::time::Instant::now() + HEARTBEAT,
+            awaiting_pong: false,
+        }
+    }
+
+    // 两类订阅共用连接级期限，业务事件和普通消息都不能延长它。
+    // 返回 None 让交付循环退出，随连接一起释放订阅，无需等待对端关闭。
+    async fn wait<T, E>(
+        &mut self,
+        socket: &mut WebSocket,
+        change: impl Future<Output = Result<T, E>>,
+    ) -> Option<T> {
+        tokio::pin!(change);
+        loop {
+            tokio::select! {
+                _ = tokio::time::sleep_until(self.deadline) => {
+                    if self.awaiting_pong {
+                        return None;
+                    }
+                    let ping = socket.send(Message::Ping(Default::default()));
+                    tokio::time::timeout(HEARTBEAT, ping).await.ok()?.ok()?;
+                    // 从写入成功开始计时，给客户端完整的回复窗口。
+                    self.deadline = tokio::time::Instant::now() + HEARTBEAT;
+                    self.awaiting_pong = true;
+                }
+                incoming = socket.recv() => match incoming?.ok()? {
+                    Message::Close(_) => return None,
+                    Message::Pong(_) => self.awaiting_pong = false,
+                    _ => {}
+                },
+                result = &mut change => return result.ok(),
+            }
+        }
+    }
+}
+
 pub async fn events(
     State(state): State<App>,
     headers: HeaderMap,
@@ -318,19 +364,12 @@ pub async fn events(
             }
             let initial=topic.unwrap_or("workbench.ready");
             if socket.send(Message::Text(json!({"type":initial}).to_string().into())).await.is_err() {return}
-            loop {
-                tokio::select! {
-                    incoming = socket.recv() => {
-                        if !matches!(incoming,Some(Ok(msg)) if !matches!(msg,Message::Close(_))) {break}
-                    }
-                    change = events.recv() => {
-                        let Ok(event) = change else {break};
-                        let channel=event["type"].as_str().filter(|kind|matches!(*kind,"scheduled-tasks.changed"|"acp-plans.changed"));
-                        if topic != channel {continue}
-                        let send = socket.send(Message::Text(event.to_string().into()));
-                        if !matches!(tokio::time::timeout(Duration::from_secs(30),send).await, Ok(Ok(()))) {break}
-                    }
-                }
+            let mut heartbeat = Heartbeat::new();
+            while let Some(event) = heartbeat.wait(&mut socket, events.recv()).await {
+                let channel=event["type"].as_str().filter(|kind|matches!(*kind,"scheduled-tasks.changed"|"acp-plans.changed"));
+                if topic != channel {continue}
+                let send = socket.send(Message::Text(event.to_string().into()));
+                if !matches!(tokio::time::timeout(Duration::from_secs(30),send).await, Ok(Ok(()))) {break}
             }
         };
         tokio::select! {
@@ -344,16 +383,16 @@ pub async fn events(
     })
 }
 
-async fn project_events(
-    state: &Server,
-    project: &str,
-    mut after: u64,
-    socket: &mut axum::extract::ws::WebSocket,
-) {
+async fn project_events(state: &Server, project: &str, mut after: u64, socket: &mut WebSocket) {
+    let mut heartbeat = Heartbeat::new();
     let mut ready = false;
     loop {
         // 读取保留窗口与订阅通知在同一把锁内完成，补发期间到达的增量会触发下一轮读取。
-        let mut replay = state.streams.replay(project, after).await;
+        let mut replay = if ready {
+            state.streams.updates(project, after).await
+        } else {
+            state.streams.replay(project, after).await
+        };
         if let Some(reason) = replay.reason {
             let frame = json!({"latestSequence":replay.latest,"sessionId":replay.session,"type":"resync.required","version":3,"reason":reason});
             let _ = socket.send(Message::Text(frame.to_string().into())).await;
@@ -382,11 +421,12 @@ async fn project_events(
             }
         }
         after = replay.latest;
-        loop {
-            tokio::select! {
-              changed=replay.changed.changed()=>if changed.is_err(){return}else{break},
-              incoming=socket.recv()=>if !matches!(incoming,Some(Ok(msg)) if !matches!(msg,Message::Close(_))){return}
-            }
+        if heartbeat
+            .wait(socket, replay.changed.changed())
+            .await
+            .is_none()
+        {
+            return;
         }
     }
 }

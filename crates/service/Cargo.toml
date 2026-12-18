@@ -35,7 +35,7 @@ atomicwrites = "0.4.4"
 dunce = "1.0.5"
 
 [dev-dependencies]
-tokio = { version = "1.50.0", features = ["macros", "rt-multi-thread", "time", "sync"] }
+tokio = { version = "1.50.0", features = ["macros", "rt-multi-thread", "time", "sync", "test-util"] }
 
 [lints.rust]
 unsafe_code = "forbid"
