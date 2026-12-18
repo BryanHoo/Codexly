@@ -64,7 +64,8 @@ export function AcpSettingsPanel({
   };
   const addButton = useRef<HTMLButtonElement>(null);
   const [installing, setInstalling] = useState(false);
-  const [updating, setUpdating] = useState<AgentEngine>();
+  const [updating, setUpdating] = useState<{ engine: AgentEngine; enabled: boolean }>();
+  const enabling = updating?.enabled ? updating.engine : undefined;
   const [maintaining, setMaintaining] = useState(false);
   const managed =
     !!client.getAcpAgentCatalog && !!client.installAcpAgent && !!client.configureAcpAgent;
@@ -112,7 +113,9 @@ export function AcpSettingsPanel({
   const configureEnabled = async (target: AgentEngine, checked: boolean) => {
     const agent = catalog.data?.agents.find((agent) => agent.engine === target);
     if (!agent?.command || !client.configureAcpAgent) throw new Error("ACP unavailable");
-    setUpdating(target);
+    // 只提前更新开关和详情提示，目录确认后才同步可用引擎并读取配置。
+    if (checked) setEngine(target);
+    setUpdating({ engine: target, enabled: checked });
     try {
       const page = await client.configureAcpAgent({
         engine: target,
@@ -132,7 +135,11 @@ export function AcpSettingsPanel({
   };
   const inactive = managed && !selected?.enabled;
   const detail =
-    inactive && setup !== engine ? (
+    engine && enabling === engine ? (
+      <p role="status" className="text-body-small text-muted-foreground">
+        {chinese ? `正在准备 ${name} 运行环境…` : `Preparing the environment for ${name}…`}
+      </p>
+    ) : inactive && setup !== engine ? (
       <p className="text-body-small text-muted-foreground">
         {chinese
           ? `${name} 已停用。打开开关后即可检查连接并配置。`
@@ -269,8 +276,9 @@ export function AcpSettingsPanel({
                         aria-label={chinese ? `启用 ${agent.name}` : `Enable ${agent.name}`}
                         checked={
                           managed
-                            ? (agent.enabled ?? false)
-                            : ((snapshot?.engines ?? enabled)?.includes(agent.engine) ?? true)
+                            ? enabling === agent.engine || !!agent.enabled
+                            : snapshot?.states[agent.engine]?.phase === "preparing" ||
+                              ((snapshot?.engines ?? enabled)?.includes(agent.engine) ?? true)
                         }
                         disabled={
                           (!activation && !managed) ||

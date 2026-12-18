@@ -306,10 +306,14 @@ it("打开停用的 Agent 不读取身份或快照，开关可以直接重新启
     engine: "codex" as const, name: "Codex", command: "/bin/codex", args: [],
     installed: true, enabled: false, detected: false, description: "", environmentKeys: [],
   };
+  const ready = Promise.withResolvers<void>();
   const client = {
     getAcpAgentCatalog: async () => ({ agents: [agent] }),
     installAcpAgent: vi.fn(),
-    configureAcpAgent: vi.fn(async (input: AcpAgentRegistration) => ({ agents: [{ ...agent, ...input }] })),
+    configureAcpAgent: vi.fn(async (input: AcpAgentRegistration) => {
+      await ready.promise;
+      return { agents: [{ ...agent, ...input }] };
+    }),
     getAcpAgent: vi.fn(),
     getAcpSettingsSnapshot: vi.fn(async () => null),
     refreshAcpSettingsSnapshot: vi.fn(async () => ({
@@ -330,8 +334,22 @@ it("打开停用的 Agent 不读取身份或快照，开关可以直接重新启
   expect(client.getAcpAgent).not.toHaveBeenCalled();
   await toggle.click();
   await expect.element(toggle).toBeChecked();
+  await expect.element(toggle).toBeDisabled();
+  const progress = screen.getByText("正在准备 Codex 运行环境…");
+  await expect.element(progress).toBeVisible();
+  expect(client.refreshAcpSettingsSnapshot).not.toHaveBeenCalled();
+  ready.resolve();
   await expect.poll(() => client.refreshAcpSettingsSnapshot.mock.calls.length).toBe(1);
+  await expect.element(progress).not.toBeInTheDocument();
+  await expect.element(toggle).toBeChecked();
   await toggle.click();
   await expect.element(toggle).not.toBeChecked();
   await expect.element(screen.getByRole("heading", { name: "连接配置" })).not.toBeInTheDocument();
+
+  client.configureAcpAgent.mockRejectedValueOnce(new Error("offline"));
+  client.getAcpAgent.mockResolvedValue({ engine: agent.engine, protocolVersion: 2, authMethods: [] });
+  await toggle.click();
+  await expect.element(screen.getByRole("heading", { name: "连接配置" })).toBeVisible();
+  await expect.element(toggle).not.toBeChecked();
+  await expect.element(progress).not.toBeInTheDocument();
 });
