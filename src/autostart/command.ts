@@ -47,6 +47,7 @@ Enable options:
   --now                      Apply the configuration and start immediately.
   --lan                      Listen on all interfaces (default: loopback only).
   --port <port>              Initial TCP port (default: 3210); skip occupied ports.
+  --allow-external-files     Persist LAN access to files outside projects (conflicts with --workspace).
   --lan-password <password>  Save a custom strong LAN password (requires --lan).
                              Otherwise generate once and reuse on future logins.
   --session-ttl <duration>   LAN session lifetime (requires --lan).
@@ -316,7 +317,9 @@ export async function runAutostartCommand(
   const { now, ...options } = parseCommandOptions(
     extra,
     command === "enable" ? START_VALUE_OPTIONS : new Set(),
-    command === "enable" ? new Set(["--lan", "--now"]) : new Set(["--now"]),
+    command === "enable"
+      ? new Set(["--lan", "--allow-external-files", "--now"])
+      : new Set(["--now"]),
   );
   return withMutationLock(paths, async () => {
     if (command === "disable") {
@@ -350,6 +353,8 @@ export async function runAutostartCommand(
     );
     if (config.start.lan)
       output.info("LAN 密码已保存在用户私有配置中；使用 autostart credentials 查看。");
+    if (config.start.allowExternalFiles)
+      output.warning("已允许配对设备读取、下载和修改项目外文件。");
     if (now) await restartAndWait(context, output);
     else output.info("配置将在下次登录或 autostart restart 后生效。");
     return 0;

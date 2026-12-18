@@ -4,7 +4,6 @@ use tauri::{AppHandle, Manager, State};
 use tokio::io::AsyncReadExt;
 
 use super::{error::AppError, state::AppState, task_workspace};
-use crate::infrastructure::workspace;
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn get_project_pdf_file(
@@ -15,21 +14,14 @@ pub async fn get_project_pdf_file(
     path: String,
     _state: State<'_, AppState>,
 ) -> Result<String, AppError> {
-    let root = task_workspace::resolve_preview_root(
-        Some(
-            &crate::infrastructure::app_data::directory(&app)
-                .map_err(|_| AppError::FilesystemRequestFailed)?,
-        ),
+    let file_path = task_workspace::preview_target(
+        &app,
         &project_id,
         task_id.as_deref(),
         root_path.as_deref(),
         &path,
     )
     .await?;
-    let relative = task_workspace::relative_preview_path(&root, &path)?;
-    let file_path = workspace::resolve_existing(&root, Some(&relative))
-        .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
     validate_pdf(&file_path).await?;
     // 只授权经过校验的单个文件，避免扩大到项目目录；PDF 正文不经过 IPC。
     app.asset_protocol_scope()

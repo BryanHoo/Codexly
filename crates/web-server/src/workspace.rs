@@ -114,8 +114,7 @@ pub async fn authorized_root(state: &Server, id: &str, path: &str) -> Result<Pat
     Ok(root)
 }
 
-// 桌面预览可以访问用户手动选择的外部路径。网络入口仅能访问已登记根目录内的普通文件，
-// 同时拒绝父目录、内部 Git 元数据及中间符号链接，不能把本机 IPC 权限授予浏览器。
+// 目录树、索引及项目管理操作始终受项目边界约束。
 async fn check_path(root: &std::path::Path, relative: &str) -> Result<(), Response> {
     let path = std::path::Path::new(relative);
     if path.is_absolute()
@@ -182,15 +181,98 @@ async fn checked_target(
     Ok(resolved)
 }
 
+fn external_files(config: &Config) -> bool {
+    // 反向代理域名不等同于本机使用，只有启用了配对的服务才可显式扩大远程访问。
+    config.workspace_roots.is_empty()
+        && if config.access.is_some() {
+            config.allow_external_files
+        } else {
+            config.allowed_hosts.is_empty()
+        }
+}
+
+async fn file_root(state: &Server, path: &Params, q: &Params) -> Result<PathBuf, Response> {
+    // 独立聊天链接可能不携带 rootPath，仍须确认项目存在并使用服务端登记的根目录。
+    if !q.contains_key("rootPath")
+        && external_files(&state.config)
+        && let Some(id) = catalog::scope(path).filter(|id| *id != "temporary")
+    {
+        let project = submissions::project(state, id).await?;
+        return authorized_root(state, id, project["rootPath"].as_str().ok_or_else(invalid)?).await;
+    }
+    root(state, path, q).await
+}
+
+enum FileUse {
+    Content,
+    Open,
+    Reveal,
+}
+
+async fn file_target(
+    state: &Server,
+    path: &Params,
+    q: &Params,
+    root: &std::path::Path,
+    name: &str,
+    usage: FileUse,
+) -> Result<PathBuf, Response> {
+    let config = &state.config;
+    let content = matches!(usage, FileUse::Content);
+    let reveal = matches!(usage, FileUse::Reveal);
+    // 权限只取自启动配置。局域网授权仅覆盖文件内容，不扩展远程启动宿主应用的范围。
+    let external = external_files(config) && (content || config.access.is_none());
+    if std::path::Path::new(name)
+        .components()
+        .any(|p| p.as_os_str().eq_ignore_ascii_case(".git"))
+    {
+        return Err(error(
+            StatusCode::BAD_REQUEST,
+            "PROJECT_PATH_PROTECTED",
+            "Protected Git directory",
+        ));
+    }
+    let target = if external {
+        service::resolve_user_path(root, name, reveal)
+            .await
+            .map_err(failure)?
+    } else {
+        // 聊天链接可能使用已授权根目录的原始写法（如 macOS 的 /var）或真实路径。
+        // 只剥离根目录，剩余路径仍逐段校验，不能提前解析文件链接。临时任务忽略请求中的 rootPath。
+        let requested = std::path::Path::new(name);
+        let name = if requested.is_absolute() {
+            let original = if catalog::scope(path) == Some("temporary") {
+                state.config.standalone_cwd.as_path()
+            } else {
+                std::path::Path::new(q.get("rootPath").ok_or_else(invalid)?)
+            };
+            let relative = requested
+                .strip_prefix(original)
+                .or_else(|_| requested.strip_prefix(root))
+                .map_err(|_| outside_workspace())?;
+            relative.to_str().ok_or_else(invalid)?
+        } else {
+            name
+        };
+        #[cfg(windows)]
+        let name = &name.replace('\\', "/");
+        checked_target(root, name, reveal).await?
+    };
+    service::check_user_target(&target, &config.application_directory, !content)
+        .await
+        .map_err(failure)?;
+    Ok(target)
+}
+
 async fn read(
     State(state): State<App>,
     Path(path): Path<Params>,
     Query(q): Query<Params>,
     uri: Uri,
 ) -> Reply {
-    let root = root(&state, &path, &q).await?;
     let relative = q.get("path").map(String::as_str);
     if uri.path().ends_with("/tree") {
+        let root = root(&state, &path, &q).await?;
         if let Some(name) = relative {
             check_path(&root, name).await?
         }
@@ -200,27 +282,17 @@ async fn read(
                 .map_err(failure)?
         )));
     }
-    // 聊天链接可能使用已授权根目录的原始写法（如 macOS 的 /var）或真实路径。
-    // 只剥离根目录，剩余路径仍逐段校验，不能提前解析文件链接。临时任务忽略请求中的 rootPath。
-    let name = relative.ok_or_else(invalid)?;
-    let requested = std::path::Path::new(name);
-    let name = if requested.is_absolute() {
-        let original = if catalog::scope(&path) == Some("temporary") {
-            state.config.standalone_cwd.as_path()
-        } else {
-            std::path::Path::new(q.get("rootPath").ok_or_else(invalid)?)
-        };
-        let relative = requested
-            .strip_prefix(original)
-            .or_else(|_| requested.strip_prefix(&root))
-            .map_err(|_| outside_workspace())?;
-        relative.to_str().ok_or_else(invalid)?
-    } else {
-        name
-    };
-    #[cfg(windows)]
-    let name = &name.replace('\\', "/");
-    checked_target(&root, name, false).await?;
+    let root = file_root(&state, &path, &q).await?;
+    let target = file_target(
+        &state,
+        &path,
+        &q,
+        &root,
+        relative.ok_or_else(invalid)?,
+        FileUse::Content,
+    )
+    .await?;
+    let file = service::UserFile::new(Some(&root), &target).map_err(failure)?;
     if uri.path().ends_with("/source") {
         let cursor = q
             .get("cursor")
@@ -228,17 +300,16 @@ async fn read(
             .transpose()
             .map_err(|_| invalid())?;
         return Ok(Json(json!(
-            service::read_source_file(&root, name, cursor)
+            service::read_source_target(&target, &file.path, cursor)
                 .await
                 .map_err(failure)?
         )));
     }
-    let name = name.to_owned();
     let value = tokio::task::spawn_blocking(move || {
         if uri.path().ends_with("/revision") {
-            service::read_text_file_revision(&root, &name).map(|r| json!(r))
+            file.revision().map(|r| json!(r))
         } else {
-            service::read_text_file(&root, &name).map(|r| json!(r))
+            file.read().map(|r| json!(r))
         }
     })
     .await
@@ -252,11 +323,12 @@ async fn save(
     Query(q): Query<Params>,
     body: Input,
 ) -> Reply {
-    let root = root(&state, &path, &q).await?;
+    let root = file_root(&state, &path, &q).await?;
     let Json(value) = body.map_err(|_| invalid())?;
     let input: service::SaveTextInput = serde_json::from_value(value).map_err(|_| invalid())?;
-    check_path(&root, &input.path).await?;
-    let saved = tokio::task::spawn_blocking(move || service::save_text_file(&root, &input))
+    let target = file_target(&state, &path, &q, &root, &input.path, FileUse::Content).await?;
+    let file = service::UserFile::new(Some(&root), &target).map_err(failure)?;
+    let saved = tokio::task::spawn_blocking(move || file.save(input))
         .await
         .map_err(|_| missing())?
         .map_err(failure)?;
@@ -599,14 +671,13 @@ async fn download(
     Query(q): Query<Params>,
     req: Request,
 ) -> Result<Response, Response> {
-    let root = root(&state, &path, &q).await?;
+    let root = file_root(&state, &path, &q).await?;
     let relative = q.get("path").ok_or_else(invalid)?;
-    check_path(&root, relative).await?;
-    let file = root.join(relative);
-    if !tokio::fs::metadata(&file).await.is_ok_and(|m| m.is_file()) {
-        return Err(missing());
-    }
-    let name = relative.rsplit('/').next().ok_or_else(invalid)?;
+    let file = file_target(&state, &path, &q, &root, relative, FileUse::Content).await?;
+    let name = std::path::Path::new(relative)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(invalid)?;
     let mut response = tower_http::services::ServeFile::new(file)
         .try_call(req)
         .await
@@ -739,48 +810,6 @@ async fn capabilities(State(state): State<App>, Path(path): Path<Params>) -> Rep
     Ok(Json(json!({"platform":platform,"apps":apps})))
 }
 
-async fn target(
-    root: &std::path::Path,
-    requested: &str,
-    file_manager: Option<&Config>,
-) -> Result<PathBuf, Response> {
-    let path = std::path::Path::new(requested);
-    let standalone;
-    let mut base = root;
-    let relative = if path.is_absolute() {
-        // Windows 消息通常使用盘符路径，canonicalize 返回的根目录可能带扩展前缀。
-        let strip_root = |dir: &std::path::Path| {
-            let relative = path.strip_prefix(dir).ok();
-            #[cfg(windows)]
-            let relative = relative.or_else(|| {
-                path.strip_prefix(codexly_service::local_catalog::project_path(dir))
-                    .ok()
-            });
-            relative
-        };
-        let relative = if let Some(relative) = strip_root(root) {
-            relative
-        } else {
-            // 仅本机文件管理器可定位独立工作区内的产物（如下载目录）。
-            // 局域网、限定工作区、预览和其他应用仍受当前项目边界约束。
-            let config = file_manager
-                .filter(|c| c.access.is_none() && c.workspace_roots.is_empty())
-                .ok_or_else(outside_workspace)?;
-            standalone = tokio::fs::canonicalize(&config.standalone_cwd)
-                .await
-                .map_err(|e| failure(e.into()))?;
-            base = &standalone;
-            strip_root(base).ok_or_else(outside_workspace)?
-        };
-        relative.to_str().ok_or_else(invalid)?
-    } else {
-        requested
-    };
-    #[cfg(windows)]
-    let relative = &relative.replace('\\', "/");
-    checked_target(base, relative, file_manager.is_some()).await
-}
-
 pub async fn open(
     State(state): State<App>,
     Path(path): Path<Params>,
@@ -789,7 +818,7 @@ pub async fn open(
 ) -> Reply {
     let Json(input) = body.map_err(|_| invalid())?;
     let app = input["appId"].as_str().ok_or_else(invalid)?;
-    let root = root(&state, &path, &q).await?;
+    let root = file_root(&state, &path, &q).await?;
     if input
         .as_object()
         .is_none_or(|o| o.keys().any(|k| !matches!(k.as_str(), "appId" | "path")))
@@ -805,11 +834,18 @@ pub async fn open(
         ));
     };
     let file = match input.get("path") {
-        Some(path) => {
-            target(
+        Some(requested) => {
+            file_target(
+                &state,
+                &path,
+                &q,
                 &root,
-                path.as_str().ok_or_else(invalid)?,
-                application.is_file_manager().then_some(&state.config),
+                requested.as_str().ok_or_else(invalid)?,
+                if application.is_file_manager() {
+                    FileUse::Reveal
+                } else {
+                    FileUse::Open
+                },
             )
             .await?
         }
@@ -858,7 +894,7 @@ async fn preview(
 ) -> Result<Response, Response> {
     use sha2::{Digest, Sha256};
     use tokio::io::{AsyncReadExt, AsyncSeekExt};
-    let root = root(&state, &path, &q).await?;
+    let root = file_root(&state, &path, &q).await?;
     let pdf = uri.path().ends_with("/pdf");
     let unavailable = || {
         if pdf {
@@ -875,9 +911,16 @@ async fn preview(
             )
         }
     };
-    let path = target(&root, q.get("path").ok_or_else(invalid)?, None)
-        .await
-        .map_err(|_| unavailable())?;
+    let path = file_target(
+        &state,
+        &path,
+        &q,
+        &root,
+        q.get("path").ok_or_else(invalid)?,
+        FileUse::Content,
+    )
+    .await
+    .map_err(|_| unavailable())?;
     let mut file = tokio::fs::File::open(&path)
         .await
         .map_err(|_| unavailable())?;

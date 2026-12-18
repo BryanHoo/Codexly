@@ -1,6 +1,6 @@
 import { ProjectDocumentLinksContext } from "@codexly/ui/core/project-document-links";
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
-import { joinHostPath } from "@codexly/frontend-core/host-path";
+import { isStandaloneHostPath, joinHostPath } from "@codexly/frontend-core/host-path";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { useDocumentSaveGuard } from "@codexly/ui/core/document-navigation";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -109,7 +109,7 @@ export function ProjectSourcePanel({
     readMarkdownPreviewPreference(getMarkdownPreviewPreferenceStorage()),
   );
   const editorLabels = useMemo(() => t("textEditor", { returnObjects: true }) as TextFileEditorLabels, [t]);
-  const editorEnabled = previewKind === "source" && rootPath !== undefined;
+  const editorEnabled = previewKind === "source" && (rootPath !== undefined || isStandaloneHostPath(reference.path));
   const editor = useInlineTextFile({
     enabled: editorEnabled,
     labels: editorLabels,
@@ -224,7 +224,7 @@ export function ProjectSourcePanel({
   const fileName = getFileName(sourcePath);
   const runAfterConfirm = editor.runAfterConfirm;
   const documentLinks = useMemo(() => ({
-    sourcePath: rootPath !== undefined && !/^(?:\/|[a-z]:[\\/])/iu.test(sourcePath)
+    sourcePath: rootPath !== undefined && !isStandaloneHostPath(sourcePath)
       ? joinHostPath(rootPath, sourcePath) : sourcePath,
     openFile: (target: { path: string; lineNumber: number | null }) => {
       // 统一复用文件类型分类与宿主打开接口；仅点击后执行，无预读或后台请求。

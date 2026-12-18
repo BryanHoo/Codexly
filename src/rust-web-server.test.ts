@@ -21,12 +21,14 @@ import { createRustWebServer } from "./rust-web-server.js";
 
 test("HTTP and WebSocket share pairing, revocation and SQLite state", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const data = join(directory, "data");
+  await mkdir(data);
+  const store = await SqliteStateRepository.open(join(data, "state.sqlite3"));
   const code = "test-pairing-code";
   const projectRepository = new LocalProjectRepository(store, store);
   const server = createRustWebServer(
     { staticRoot: join(directory, "web"), access: { pairingCode: code } },
-    directory,
+    data,
   );
   try {
     const origin = await server.listen({ host: "127.0.0.1", port: 0 });
@@ -86,9 +88,21 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
       body: JSON.stringify({ sessionId: "files-1", rootPath: project.roots[0]?.path }),
     });
     expect(await cancel.json()).toEqual({});
-    const download = await get("/files/download" + root + "&path=" + relative);
-    expect(download.headers.get("content-disposition")).toContain("filename*=UTF-8''readme.md");
-    expect(await download.text()).toBe("初始内容");
+    const projectRoot = await realpath(directory);
+    const absolute = join(projectRoot, relative);
+    for (const path of [relative, absolute]) {
+      const download = await get("/files/download" + root + "&path=" + encodeURIComponent(path));
+      expect(download.status).toBe(200);
+      expect(download.headers.get("content-disposition")).toContain("filename*=UTF-8''readme.md");
+      expect(await download.text()).toBe("初始内容");
+    }
+    expect(
+      (
+        await fetch(
+          origin + base + "/files/download" + root + "&path=" + encodeURIComponent(absolute),
+        )
+      ).status,
+    ).toBe(401);
     expect((await get("/files/download" + root + "&path=../outside")).status).toBe(400);
     await writeFile(join(directory, "sample.pdf"), "%PDF-12345");
     const pdf = origin + base + "/files/pdf" + root + "&path=sample.pdf";
@@ -127,8 +141,6 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     };
     expect(original).toMatchObject({ content: "初始内容" });
     // 聊天链接携带绝对路径，悬浮预览、点击打开和版本检查应指向同一份项目文件。
-    const projectRoot = await realpath(directory);
-    const absolute = join(projectRoot, relative);
     const read = (kind: string, path: string) =>
       get("/files/" + kind + root + "&path=" + encodeURIComponent(path));
     expect(await (await read("source", absolute)).json()).toEqual({
@@ -146,16 +158,30 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
       content: "初始内容",
       path: relative,
     });
-    const saveText = { path: relative, content: "新内容", expectedVersion: original.version };
-    expect((await post(base + file, saveText, cookie)).status).toBe(200);
-    expect((await post(base + file, saveText, cookie)).status).toBe(409);
-    expect(await readFile(join(directory, relative), "utf8")).toBe("新内容");
+    const saveText = (path: string, content: string, expectedVersion: string) =>
+      post(base + file, { path, content, expectedVersion }, cookie);
+    const savedFile = await saveText(relative, "新内容", original.version);
+    expect(savedFile.status).toBe(200);
+    const { version } = (await savedFile.json()) as { version: string };
+    for (const path of [absolute, relative]) {
+      expect((await saveText(path, "过期内容", original.version)).status).toBe(409);
+      expect(await readFile(absolute, "utf8")).toBe("新内容");
+    }
+    expect((await saveText(absolute, "再次保存", version)).status).toBe(200);
+    expect(await readFile(absolute, "utf8")).toBe("再次保存");
     expect((await read("source", "../outside")).status).toBe(400);
     expect(await (await read("source", await realpath(tmpdir()))).json()).toMatchObject({
       code: "PROJECT_PATH_OUTSIDE_WORKSPACE",
     });
     if (process.platform !== "win32") {
       await symlink(tmpdir(), join(directory, "link"));
+      const linked = join(projectRoot, "link", relative);
+      expect(await (await read("download", linked)).json()).toMatchObject({
+        code: "PROJECT_PATH_SYMLINK",
+      });
+      expect(await (await saveText(linked, "拒绝写入", version)).json()).toMatchObject({
+        code: "PROJECT_PATH_SYMLINK",
+      });
       expect((await get("/files/tree" + root + "&path=link")).status).toBe(400);
       expect(
         await (await read("source", join(projectRoot, "link", relative))).json(),
@@ -222,7 +248,7 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     });
     expect(await removeProject.json()).toMatchObject({ status: "removed", projects: { data: [] } });
     expect((await get(file + "&path=" + relative)).status).toBe(404);
-    expect(await readFile(join(directory, relative), "utf8")).toBe("新内容");
+    expect(await readFile(join(directory, relative), "utf8")).toBe("再次保存");
     const socket = new WebSocket(origin.replace("http:", "ws:") + "/v1/workbench/events", {
       headers: { cookie, origin },
     });
@@ -243,8 +269,8 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
   }
 });
 
-test.each(["local", "lan", "restricted"])(
-  "文件管理器仅在本机默认工作区定位项目外产物，改名后打开原目录 (%s)",
+test.each(["local", "lan", "lan-enabled", "restricted", "proxy"])(
+  "项目外文件访问遵守启动权限，文件改名后可定位原目录 (%s)",
   async (mode) => {
     const home = await realpath(await mkdtemp(join(tmpdir(), "codexly-reveal-")));
     const repo = join(home, "project");
@@ -255,15 +281,19 @@ test.each(["local", "lan", "restricted"])(
     const manager = mac ? "finder" : windows ? "explorer" : "file-manager";
     const record = join(home, "arguments");
     const code = "test-pairing-code";
-    const store = await SqliteStateRepository.open(join(home, "state.sqlite3"));
+    const data = join(home, "data");
+    await mkdir(data);
+    const store = await SqliteStateRepository.open(join(data, "state.sqlite3"));
     const server = createRustWebServer(
       {
         staticRoot: join(home, "web"),
         standaloneCwd: home,
-        ...(mode === "lan" && { access: { pairingCode: code } }),
+        ...(mode.startsWith("lan") && { access: { pairingCode: code } }),
+        ...(mode === "lan-enabled" && { allowExternalFiles: true }),
         ...(mode === "restricted" && { workspaceRoots: [repo] }),
+        ...(mode === "proxy" && { allowedHosts: ["proxy.example.com"] }),
       },
-      home,
+      data,
       {
         ...process.env,
         PATH: home + (windows ? ";" : ":") + (process.env["PATH"] ?? ""),
@@ -289,7 +319,7 @@ test.each(["local", "lan", "restricted"])(
       const base = origin + "/v1/projects/" + project.id;
       const root = "?rootPath=" + encodeURIComponent(repo);
       let cookie = "";
-      if (mode === "lan") {
+      if (mode.startsWith("lan")) {
         const pair = await fetch(origin + "/v1/access/pair", {
           method: "POST",
           headers: { origin, "content-type": "application/json" },
@@ -308,7 +338,23 @@ test.each(["local", "lan", "restricted"])(
           },
           body: JSON.stringify({ appId, path }),
         });
-      if (mode !== "local") {
+      const text = join(folder, "notes.md");
+      await writeFile(text, "初稿");
+      const get = (kind: string, path: string) =>
+        fetch(base + "/files/" + kind + root + "&path=" + encodeURIComponent(path), {
+          headers: { cookie },
+        });
+      const save = (expectedVersion: string) =>
+        fetch(base + "/files/text" + root, {
+          method: "POST",
+          headers: { cookie, origin, "content-type": "application/json" },
+          body: JSON.stringify({ path: text, content: "定稿", expectedVersion }),
+        });
+      if (mode === "lan" || mode === "restricted" || mode === "proxy") {
+        expect((await get("download", file)).status).toBe(400);
+        expect((await get("text", text)).status).toBe(400);
+        expect((await save("old")).status).toBe(400);
+        expect(await readFile(text, "utf8")).toBe("初稿");
         const denied = await open(file);
         expect(denied.status).toBe(400);
         expect(await denied.json()).toEqual({
@@ -316,6 +362,45 @@ test.each(["local", "lan", "restricted"])(
           message: "Path outside the allowed workspace",
           retryable: false,
         });
+        return;
+      }
+      expect(await (await get("download", file)).text()).toBe("zip");
+      expect(await (await get("source", "../Downloads/notes.md")).json()).toMatchObject({
+        content: "初稿",
+      });
+      const original = (await (await get("text", text)).json()) as {
+        version: string;
+        revision: string;
+      };
+      expect(original).toMatchObject({ content: "初稿", path: text });
+      const standalone = await fetch(base + "/files/text?path=" + encodeURIComponent(text), {
+        headers: { cookie },
+      });
+      expect(await standalone.json()).toEqual(original);
+      expect(await (await get("text/revision", text)).json()).toEqual({
+        revision: original.revision,
+      });
+      expect((await save(original.version)).status).toBe(200);
+      await writeFile(text, "磁盘更新");
+      expect((await save(original.version)).status).toBe(409);
+      expect(await readFile(text, "utf8")).toBe("磁盘更新");
+      expect((await get("download", join(data, "state.sqlite3"))).status).toBe(400);
+      if (!windows) {
+        await symlink(folder, join(repo, "link"));
+        expect(await (await get("download", "link/notes.md")).text()).toBe("磁盘更新");
+      }
+      const pdf = join(folder, "notes.pdf");
+      const image = join(folder, "notes.png");
+      await writeFile(pdf, "%PDF-12345");
+      await writeFile(image, Buffer.from("89504e470d0a1a0a", "hex"));
+      expect((await get("pdf", pdf)).status).toBe(200);
+      expect((await get("image", image)).status).toBe(200);
+      if (mode === "lan-enabled") {
+        expect((await open(file)).status).toBe(400);
+        expect(
+          (await fetch(base + "/files/download" + root + "&path=" + encodeURIComponent(file)))
+            .status,
+        ).toBe(401);
         return;
       }
       const reveal = async (finderArgs: string) => {
@@ -330,35 +415,18 @@ test.each(["local", "lan", "restricted"])(
         }
       };
       await reveal(`-R\n${file}\n`);
-      expect(await (await open(file, "system-default")).json()).toMatchObject({
-        code: "PROJECT_PATH_OUTSIDE_WORKSPACE",
-      });
+      if (!windows) expect((await open(file, "system-default")).status).toBe(200);
       expect(await (await open("missing/file.zip")).json()).toMatchObject({
         code: "PROJECT_FILE_NOT_FOUND",
       });
       expect(await (await open("file.zip", "unknown")).json()).toMatchObject({
         code: "FILE_OPEN_APPLICATION_UNAVAILABLE",
       });
-      expect(
-        (await fetch(base + "/files/download" + root + "&path=" + encodeURIComponent(file))).status,
-      ).toBe(400);
       await rename(file, file + ".renamed");
       await reveal(`-a\nFinder\n${folder}\n`);
-      if (!windows) {
-        await symlink(folder, join(home, "link"));
-        expect(await (await open(join(home, "link", "file.zip"))).json()).toMatchObject({
-          code: "PROJECT_PATH_SYMLINK",
-        });
-      }
-      for (const [path, code] of [
-        ["../Downloads/file.zip", "PROJECT_PATH_OUTSIDE_WORKSPACE"],
-        [join(home, ".git", "config"), "PROJECT_PATH_PROTECTED"],
-        ["./b", "INVALID_PATH"],
-      ] as const) {
-        const rejected = await open(path);
-        expect(rejected.status).toBe(400);
-        expect(await rejected.json()).toMatchObject({ code });
-      }
+      expect(await (await open(join(home, ".git", "config"))).json()).toMatchObject({
+        code: "PROJECT_PATH_PROTECTED",
+      });
     } finally {
       await server.close();
       await store.close();

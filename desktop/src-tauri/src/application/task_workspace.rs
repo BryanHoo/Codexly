@@ -80,6 +80,9 @@ pub(crate) async fn resolve_preview_root(
         let path = Path::new(path);
         return Ok(path.parent().unwrap_or(path).to_path_buf());
     }
+    if Path::new(path).starts_with("~") {
+        return std::env::home_dir().ok_or(AppError::FilesystemRequestFailed);
+    }
     if let Some(root_path) = root_path {
         return workspace::canonical_root(root_path)
             .await
@@ -115,16 +118,18 @@ pub(crate) async fn resolve_preview_root(
         .map_err(|_| AppError::FilesystemRequestFailed)
 }
 
-pub(crate) fn relative_preview_path(root: &Path, path: &str) -> Result<String, AppError> {
-    let candidate = Path::new(path);
-    if !candidate.is_absolute() {
-        return Ok(path.to_owned());
-    }
-    Ok(candidate
-        .strip_prefix(root)
-        .unwrap_or(candidate)
-        .to_string_lossy()
-        .into_owned())
+pub(crate) async fn preview_target(
+    app: &AppHandle,
+    project_id: &str,
+    task_id: Option<&str>,
+    root_path: Option<&str>,
+    path: &str,
+) -> Result<PathBuf, AppError> {
+    let data = app_data_dir(app)?;
+    let root = resolve_preview_root(Some(&data), project_id, task_id, root_path, path).await?;
+    let target = workspace::resolve_user_path(&root, path, false).await?;
+    workspace::check_user_target(&target, &data, false).await?;
+    Ok(target)
 }
 
 fn app_data_dir(app: &AppHandle) -> Result<PathBuf, AppError> {
@@ -197,9 +202,6 @@ mod preview_tests {
         )
         .await
         .unwrap();
-        assert_eq!(
-            root.join(relative_preview_path(&root, path.to_str().unwrap()).unwrap()),
-            path
-        );
+        assert_eq!(root.join(path.file_name().unwrap()), path);
     }
 }

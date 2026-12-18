@@ -63,6 +63,8 @@ struct Config {
     acp_host_script: Option<PathBuf>,
     access: Option<access::Access>,
     #[serde(default)]
+    allow_external_files: bool,
+    #[serde(default)]
     allowed_hosts: Vec<String>,
     #[serde(default)]
     workspace_roots: Vec<PathBuf>,

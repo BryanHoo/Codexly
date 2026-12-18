@@ -1,6 +1,6 @@
 import { ProjectDocumentLinksContext } from "@codexly/ui/core/project-document-links";
 import { classifyProjectFileReference } from "@codexly/frontend-core/project-file-reference";
-import { joinHostPath } from "@codexly/frontend-core/host-path";
+import { isStandaloneHostPath, joinHostPath } from "@codexly/frontend-core/host-path";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { useDocumentSaveGuard } from "@codexly/ui/core/document-navigation";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
@@ -122,7 +122,8 @@ export function ProjectSourcePanel({
     () => t("textEditor", { returnObjects: true }) as TextFileEditorLabels,
     [t],
   );
-  const editorEnabled = previewKind === "source" && rootPath !== undefined;
+  const editorEnabled =
+    previewKind === "source" && (rootPath !== undefined || isStandaloneHostPath(reference.path));
   const editor = useInlineTextFile({
     enabled: editorEnabled,
     labels: editorLabels,
@@ -194,7 +195,7 @@ export function ProjectSourcePanel({
   const documentLinks = useMemo(
     () => ({
       sourcePath:
-        rootPath !== undefined && !/^(?:\/|[a-z]:[\\/])/iu.test(sourcePath)
+        rootPath !== undefined && !isStandaloneHostPath(sourcePath)
           ? joinHostPath(rootPath, sourcePath)
           : sourcePath,
       openFile: (target: { path: string; lineNumber: number | null }) => {

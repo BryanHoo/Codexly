@@ -30,6 +30,8 @@ mod path_guard;
 #[cfg(test)]
 mod performance_baseline_tests;
 mod text_files;
+mod user_file;
+pub use user_file::{UserFile, check_user_target, resolve_user_path, user_path};
 
 #[cfg(test)]
 mod git_boundary_tests;
@@ -55,7 +57,10 @@ pub use attachments::{
     max_content_bytes, media_type, store_attachment, store_chunk, validate_attachment,
 };
 pub use file_search::ProjectFileSearch;
-pub use files::{delete_project_file, list_project_files, read_source_file, rename_project_file};
+pub use files::{
+    delete_project_file, list_project_files, read_source_file, read_source_target,
+    rename_project_file,
+};
 pub use git_commit_context::prepare_commit_message;
 pub use git_discard::discard_changes;
 pub use git_read::{get_commit_diff, get_commit_files, get_git_file_status, get_git_history};

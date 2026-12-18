@@ -113,6 +113,14 @@ describe("project source read ownership", () => {
     expect(markup).toContain("data-language=");
   });
 
+  it.each(["/tmp/report.md", "D:/reports/note.txt", "~/Downloads/report.md"])(
+    "无项目根时可编辑宿主文件 %s",
+    (path) => {
+      render(path, null);
+      expect(state.editorEnabled).toBe(true);
+    },
+  );
+
   it("keeps external references without a project root on the preview path", () => {
     Object.assign(state.editor, { loading: false });
     render("external.txt", null);

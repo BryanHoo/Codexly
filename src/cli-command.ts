@@ -175,6 +175,7 @@ async function runStart(
     ...(options.sessionTtl === undefined ? {} : { sessionTtl: options.sessionTtl }),
     ...(managed && { managed: managed.runtime }),
     ...(access && { access }),
+    ...(options.allowExternalFiles && { allowExternalFiles: true }),
     ...(allowedHosts && { allowedHosts }),
     ...(options.workspaceRoots && { workspaceRoots: options.workspaceRoots }),
     standaloneCwd: options.workspaceRoots?.[0] ?? homedir(),

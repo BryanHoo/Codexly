@@ -26,6 +26,16 @@ describe("runCli LAN", () => {
     expect(harness.dependencies.listLanAccessUrls).toHaveBeenCalledWith(4567);
   });
 
+  it("仅显式授权的 LAN 启动传递项目外文件权限", async () => {
+    const harness = createHarness();
+    await expect(
+      runCli(["start", "--lan", "--allow-external-files"], harness.options),
+    ).resolves.toBe(0);
+    expect(harness.dependencies.launchServer).toHaveBeenCalledWith(
+      expect.objectContaining({ allowExternalFiles: true }),
+    );
+  });
+
   it("keeps LAN sessions unexpired by default", async () => {
     const harness = createHarness();
     await expect(runCli(["start", "--lan"], harness.options)).resolves.toBe(0);
@@ -98,6 +108,8 @@ describe("runCli LAN", () => {
 
   it("rejects invalid LAN options before starting runtime resources", async () => {
     for (const args of [
+      ["start", "--allow-external-files"],
+      ["start", "--lan", "--allow-external-files", "--workspace", "/workspace"],
       ["start", "--session-ttl", "12h"],
       ["start", "--lan-password", "Strong-Lan_Pass9!"],
       ["start", "--lan", "--lan-password", "weak-password"],

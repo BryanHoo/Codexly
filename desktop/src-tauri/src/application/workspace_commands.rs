@@ -191,19 +191,19 @@ pub async fn read_project_source_file(
     cursor: Option<usize>,
     _state: State<'_, AppState>,
 ) -> Result<Value, AppError> {
-    let root = task_workspace::resolve_preview_root(
-        Some(
-            &crate::infrastructure::app_data::directory(&app)
-                .map_err(|_| AppError::FilesystemRequestFailed)?,
-        ),
+    let target = task_workspace::preview_target(
+        &app,
         &project_id,
         task_id.as_deref(),
         root_path.as_deref(),
         &path,
     )
-    .await?;
-    let relative = task_workspace::relative_preview_path(&root, &path)?;
-    let response = workspace::read_source_file(&root, &relative, cursor)
+    .await
+    .map_err(|error| match error {
+        AppError::Workspace(error) => source_preview_error(error),
+        other => other,
+    })?;
+    let response = workspace::read_source_target(&target, &path, cursor)
         .await
         .map_err(source_preview_error)?;
     serde_json::to_value(response).map_err(|_| AppError::FilesystemRequestFailed)

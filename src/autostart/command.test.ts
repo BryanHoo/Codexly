@@ -50,13 +50,20 @@ async function fixture() {
 describe("autostart commands", () => {
   it("enables once without starting a runtime and only reveals credentials explicitly", async () => {
     const f = await fixture();
-    await runAutostartCommand(["enable", "--lan", "--port", "4321"], f.output, f.start, f.context);
+    await runAutostartCommand(
+      ["enable", "--lan", "--allow-external-files", "--port", "4321"],
+      f.output,
+      f.start,
+      f.context,
+    );
     const first = await readConfig(f.paths.config);
     expect(first?.start.port).toBe(4321);
+    expect(first?.start.allowExternalFiles).toBe(true);
     expect(f.adapter.restart).not.toHaveBeenCalled();
     expect(f.start).not.toHaveBeenCalled();
     expect(f.stdout.join("")).not.toContain(first?.start.lanPassword);
     await runAutostartCommand(["enable", "--lan"], f.output, f.start, f.context);
+    expect((await readConfig(f.paths.config))?.start.allowExternalFiles).toBeUndefined();
     expect((await readConfig(f.paths.config))?.start.lanPassword).toBe(first?.start.lanPassword);
     await runAutostartCommand(["credentials"], f.output, f.start, f.context);
     expect(f.stdout.join("")).toContain(first?.start.lanPassword);

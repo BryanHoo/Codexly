@@ -142,7 +142,16 @@ pub async fn read_source_file(
     cursor: Option<usize>,
 ) -> Result<SourceFile, WorkspaceError> {
     let path = resolve_existing(root, Some(relative)).await?;
-    if !tokio::fs::metadata(&path).await?.is_file() {
+    read_source_target(&path, relative, cursor).await
+}
+
+/// 使用入口已校验的真实文件路径，展示路径只用于返回给客户端。
+pub async fn read_source_target(
+    path: &Path,
+    relative: &str,
+    cursor: Option<usize>,
+) -> Result<SourceFile, WorkspaceError> {
+    if !tokio::fs::symlink_metadata(path).await?.is_file() {
         return Err(WorkspaceError::InvalidPath);
     }
     let offset = cursor.unwrap_or(0);

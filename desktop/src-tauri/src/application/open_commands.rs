@@ -48,11 +48,17 @@ pub async fn open_project(
         path.as_deref().unwrap_or_default(),
     )
     .await?;
-    let candidate = path
-        .as_deref()
-        .map_or_else(|| root.clone(), |path| root.join(path));
+    let candidate = match path.as_deref() {
+        Some(name) => workspace::user_path(&root, name)?,
+        None => root,
+    };
     let target =
         resolve_open_target(candidate, fallback_to_existing_ancestor.unwrap_or(false)).await?;
+    if path.is_some() {
+        let data = crate::infrastructure::app_data::directory(&app)
+            .map_err(|_| AppError::FilesystemRequestFailed)?;
+        workspace::check_user_target(&target, &data, true).await?;
+    }
     workspace::open_path(&app_id, &target)
         .await
         .map_err(|error| match error {

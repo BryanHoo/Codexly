@@ -671,3 +671,47 @@ it("未声明认证状态能力时保持未知，不创建会话推测登录", a
   expect(await connection.readAuthStatus()).toBeUndefined();
   expect(f.create).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["completed", { state: "idle", stopReason: "end_turn" }],
+  ["failed", { state: "idle", stopReason: "error" }],
+  ["cancelled", { state: "idle", stopReason: "cancelled" }],
+  ["disconnected", { state: "unknown" }],
+])("AIR 子会话创建和 %s 通知通过 SDK 校验并保留历史归属", async (state, expected) => {
+  const f = fixture();
+  f.load.mockImplementationOnce(async ({ params: { sessionId }, client }) => {
+    for (const update of [
+      { sessionUpdate: "subagent_spawned", name: "审查", task: "检查改动", capabilities: {} },
+      { sessionUpdate: "subagent_state_update", state },
+    ]) {
+      await client.notify("session/update", {
+        sessionId,
+        update: { ...update, subagentSessionId: "child" },
+      });
+    }
+    return {};
+  });
+  const updates: acp.SessionUpdate[] = [];
+  const connection = await connect(f, {
+    supportsGoals: true,
+    supportsSubagents: true,
+    onUpdate({ sessionId, update }, historical) {
+      if (sessionId === "old" && historical) updates.push(update);
+    },
+  });
+  await connection.resumeSession({ sessionId: "old", cwd: "/a", mcpServers: [] });
+  expect(updates).toMatchObject([
+    {
+      sessionUpdate: "subagent_update",
+      sessionId: "child",
+      title: "审查",
+      description: "检查改动",
+      state: { state: "running" },
+    },
+    {
+      sessionUpdate: "subagent_update",
+      sessionId: "child",
+      state: expected,
+    },
+  ]);
+});

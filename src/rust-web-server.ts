@@ -15,6 +15,7 @@ export const binary = fileURLToPath(
 
 export interface WebOptions {
   access?: CodexlyAccessOptions;
+  allowExternalFiles?: boolean;
   allowedHosts?: readonly string[];
   staticRoot: string;
   standaloneCwd?: string;

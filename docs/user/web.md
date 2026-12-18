@@ -44,6 +44,20 @@ npx --package @bryanhu/codexly@latest codexly start --lan
 
 默认生成随机密码；服务重启会使随机配对码和所有登录会话失效。显式设置的固定密码重启后仍可使用，但需重新登录。自启动服务会保存并复用自己的密码，见下文。
 
+### 访问项目外文件
+
+本机 Web 和桌面端默认可以打开系统账户有权访问的项目外普通文件，例如下载目录中的报告。模型的权限设置不改变用户操作文件的权限。
+
+局域网默认限制在项目或临时任务的工作目录内。配置了 `--allowed-host` 的反向代理实例也采用此限制。只有在信任所有配对设备时，才使用以下命令：
+
+```bash
+codexly start --lan --allow-external-files
+```
+
+所有已配对设备都能读取、下载和修改主机账户有权访问的项目外文件，包括个人文档。该授权覆盖整个服务实例，不能与 `--workspace` 或 `CODEXLY_WORKSPACE` 同用。去掉参数并重启即可撤销。登录自启动使用 `codexly autostart enable --lan --allow-external-files --now` 保存授权，重新登记时去掉该参数即可撤销。
+
+文件树、Git、删除、重命名及远程启动主机应用仍受原有范围限制。文件权限与智能体沙箱独立。
+
 ## 常用启动参数
 
 以下命令在全局安装后可直接使用；临时安装时在 `npx --package @bryanhu/codexly@latest` 后使用同样参数。

@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   applyStartEnvironmentDefaults,
+  validateExternalFiles,
   type ParsedCommandOptions,
 } from "../cli-command-options.js";
 import { parseSessionTtl, validateLanPassword } from "../lan-access.js";
@@ -166,6 +167,11 @@ export async function readConfig(path: string): Promise<AutostartConfig | undefi
     const port = start["port"];
     if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535)
       throw new Error("端口无效");
+    if (
+      start["allowExternalFiles"] !== undefined &&
+      typeof start["allowExternalFiles"] !== "boolean"
+    )
+      throw new Error("项目外文件访问配置无效");
     if (start["lan"] !== undefined && typeof start["lan"] !== "boolean")
       throw new Error("模式无效");
     if (start["lan"] === true && typeof start["lanPassword"] !== "string")
@@ -203,6 +209,7 @@ export async function readConfig(path: string): Promise<AutostartConfig | undefi
     // 旧登记继续使用原端口和访问配置，专用引擎参数不再传给后台服务。
     delete start["codexHome"];
     delete start["codexBin"];
+    validateExternalFiles(value.start);
     validateStartOptions(value.start);
     return value;
   } catch (error) {

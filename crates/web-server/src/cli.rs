@@ -197,6 +197,9 @@ impl Cli {
         println!("{} Codexly 已启动", label("成功", 32));
         if let Some(access) = &config.access {
             eprintln!("{warning} 局域网模式使用未加密的 HTTP，请仅在可信网络中使用。");
+            if config.allow_external_files {
+                eprintln!("{warning} 已允许所有配对设备读取、下载和修改本机账户可访问的项目外文件。");
+            }
             if self.lan_urls.is_empty() {
                 eprintln!("{warning} 未找到可用的局域网 IPv4 地址，服务仍在运行。");
             } else {

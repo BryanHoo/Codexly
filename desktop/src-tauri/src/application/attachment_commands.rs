@@ -128,21 +128,14 @@ pub async fn cache_project_image(
     path: String,
     _state: State<'_, AppState>,
 ) -> Result<Value, AppError> {
-    let canonical_root = task_workspace::resolve_preview_root(
-        Some(
-            &crate::infrastructure::app_data::directory(&app)
-                .map_err(|_| AppError::FilesystemRequestFailed)?,
-        ),
+    let image_path = task_workspace::preview_target(
+        &app,
         &project_id,
         task_id.as_deref(),
         root_path.as_deref(),
         &path,
     )
     .await?;
-    let relative = task_workspace::relative_preview_path(&canonical_root, &path)?;
-    let image_path = workspace::resolve_existing(&canonical_root, Some(&relative))
-        .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
     if !image_path.is_file() || !is_image_path(&image_path) {
         return Err(AppError::FilesystemRequestFailed);
     }

@@ -1,6 +1,7 @@
 export interface ParsedCommandOptions {
   allowedHosts?: string[];
   lan?: boolean;
+  allowExternalFiles?: boolean;
   noOpen?: boolean;
   now?: boolean;
   lanPassword?: string;
@@ -23,6 +24,8 @@ Start options:
                              Automatically increases the port when it is occupied.
   --lan                      Listen on all network interfaces for trusted LAN access.
                              This disables automatic browser opening.
+  --allow-external-files     Let paired LAN clients read and edit files outside projects.
+                             Requires --lan and conflicts with --workspace.
   --lan-password <password>  Use a custom LAN access password instead of a random one.
                              Requires 16-128 characters with uppercase, lowercase, and number. Requires --lan.
   --allowed-host <domain>    Allow an exact reverse proxy domain. May be repeated.
@@ -58,6 +61,8 @@ Options:
   --no-open                  Do not open the browser.
   --port <port>              Start from this TCP port (default: 3210); skip occupied ports.
   --lan                      Listen on all interfaces; do not open the browser.
+  --allow-external-files     Let paired LAN clients read and edit files outside projects.
+                             Requires --lan and conflicts with --workspace.
   --lan-password <password>  Set a 16-128 character LAN password (requires --lan).
   --allowed-host <domain>    Allow an exact reverse proxy domain; may be repeated.
   --session-ttl <duration>   Set the LAN session lifetime in ms, s, m, h, or d (requires --lan).
@@ -98,6 +103,8 @@ export function parseCommandOptions(
     if (flagOptions.has(option)) {
       if (option === "--lan") {
         parsed.lan = true;
+      } else if (option === "--allow-external-files") {
+        parsed.allowExternalFiles = true;
       } else if (option === "--no-open") {
         parsed.noOpen = true;
       } else if (option === "--now") {
@@ -155,7 +162,16 @@ export function applyStartEnvironmentDefaults(
     environmentArgs,
     new Set(["--allowed-host", "--lan-password", "--port", "--session-ttl", "--workspace"]),
   );
-  return { ...defaults, ...options };
+  const start = { ...defaults, ...options };
+  validateExternalFiles(start);
+  return start;
+}
+
+export function validateExternalFiles(options: ParsedCommandOptions): void {
+  if (!options.allowExternalFiles) return;
+  if (!options.lan) throw new Error("--allow-external-files 只能与 --lan 一起使用");
+  if (options.workspaceRoots?.length)
+    throw new Error("--allow-external-files 不能与 --workspace 或 CODEXLY_WORKSPACE 同时使用");
 }
 
 // 普通启动与自启动登记共用同一组参数，保证两种入口的校验与新增选项一致。
@@ -172,7 +188,11 @@ export function parseStartOptions(
   environment: NodeJS.ProcessEnv,
 ): ParsedCommandOptions {
   return applyStartEnvironmentDefaults(
-    parseCommandOptions(args, START_VALUE_OPTIONS, new Set(["--lan", "--no-open"])),
+    parseCommandOptions(
+      args,
+      START_VALUE_OPTIONS,
+      new Set(["--lan", "--allow-external-files", "--no-open"]),
+    ),
     environment,
   );
 }
