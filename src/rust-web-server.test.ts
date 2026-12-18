@@ -1652,10 +1652,10 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
     });
     const base =
       (await server.listen({ host: "127.0.0.1", port: 0 })) + "/v1/projects/" + project.id;
-    const post = (path: string, data: object) =>
+    const post = (path: string, data: object, key = crypto.randomUUID()) =>
       fetch(base + path, {
         method: "POST",
-        headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        headers: { "content-type": "application/json", "idempotency-key": key },
         body: JSON.stringify(data),
       });
     const prompt = {
@@ -1691,14 +1691,20 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
       post("/acp/codex/preview", { values: {}, workspacePath });
     expect((await preview(tree)).status).toBe(200);
     expect((await preview(directory)).status).toBe(400);
-    const started = await post("/tasks", {
+    const startKey = crypto.randomUUID();
+    const startBody = {
       rootPath: project.roots[0]?.path,
       worktreePath: tree,
       engine: "codex",
-    });
-    expect(await started.json()).toMatchObject({
-      task: { workspacePath: createdTask.workspacePath },
-    });
+    };
+    const started = await post("/tasks", startBody, startKey);
+    expect(started.status).toBe(201);
+    const result = await started.json();
+    expect(result).toMatchObject({ task: { workspacePath: createdTask.workspacePath } });
+    const retry = await post("/tasks?x=1", startBody, startKey);
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toEqual(result);
+    expect((await post("/tasks?x=2", { engine: "codex" }, startKey)).status).toBe(409);
     git("worktree", "remove", tree);
     const task = "/tasks/" + taskId;
     const cached = {

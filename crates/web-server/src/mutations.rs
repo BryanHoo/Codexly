@@ -1,6 +1,7 @@
 use super::*;
 use axum::{
     body::{Body, Bytes, to_bytes},
+    extract::MatchedPath,
     middleware::Next,
 };
 use sha2::{Digest, Sha256};
@@ -24,11 +25,16 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
     else {
         return invalid();
     };
-    let key = (
-        req.method().to_string(),
-        req.uri().to_string(),
-        key.to_owned(),
-    );
+    // 创建任务只按实际路径区分项目或临时空间。工作区等写操作仍需用查询参数区分目标。
+    let target = match req
+        .extensions()
+        .get::<MatchedPath>()
+        .map(MatchedPath::as_str)
+    {
+        Some("/v1/projects/{id}/tasks" | "/v1/temporary/tasks") => req.uri().path().to_owned(),
+        _ => req.uri().to_string(),
+    };
+    let key = (req.method().to_string(), target, key.to_owned());
     let (parts, body) = req.into_parts();
     let Ok(bytes) = to_bytes(body, 1024 * 1024).await else {
         return error(
