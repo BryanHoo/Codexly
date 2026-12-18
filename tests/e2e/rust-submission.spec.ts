@@ -192,8 +192,14 @@ test("任务运行时入队的消息由共享队列保留，重复添加不会�
     input: { ...prompt("第二条"), attachments: [{ id: attachment.id }] },
     clientUserMessageId: crypto.randomUUID(),
   };
-  await write(url + "/queue", queued);
-  await write(url + "/queue", queued);
+  const accepted = await write(url + "/queue", queued);
+  expect(await write(url + "/queue", queued)).toEqual(accepted);
+  const reused = await request.post(url + "/queue", {
+    data: { ...queued, clientUserMessageId: crypto.randomUUID() },
+    headers: { "idempotency-key": crypto.randomUUID() },
+  });
+  expect(reused.status()).toBe(404);
+  expect(await reused.json()).toMatchObject({ code: "ATTACHMENT_NOT_FOUND" });
   expect(await (await request.get(url + "/queue")).json()).toMatchObject({
     data: [{ text: "第二条" }],
   });
@@ -283,6 +289,12 @@ test("上传的文本附件只对原项目有效，重试不能覆盖已登记�
         attachment: { name: "note.txt", mimeType: "text/plain", buffer: Buffer.from(content) },
       },
     });
+  // 模拟只收到部分文件就结束的 multipart 请求，失败不能占用后续重试的键。
+  const truncated = await request.post(base + "/attachments/text", {
+    headers: { "idempotency-key": key, "content-type": "multipart/form-data; boundary=partial" },
+    data: '--partial\r\nContent-Disposition: form-data; name="attachment"; filename="note.txt"\r\n\r\nhel',
+  });
+  expect(truncated.status()).toBe(400);
   const response = await upload("hello");
   expect(response.status(), await response.text()).toBe(201);
   const { attachment } = (await response.json()) as { attachment: { id: string } };

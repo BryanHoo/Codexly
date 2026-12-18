@@ -356,7 +356,26 @@ pub async fn queue(
             params["queuedSubmissionIds"] = input["queuedSubmissionIds"].clone();
             "queue.reorder"
         } else {
-            params["input"] = attachments::prompt(&state, id, &input["input"]).await?;
+            params["input"] = match attachments::prompt(&state, id, &input["input"]).await {
+                Ok(prompt) => prompt,
+                Err(error) if error.status() == StatusCode::NOT_FOUND => {
+                    // 首次入队已消费临时上传。仅在当前授权任务中按共享队列的消息键重放，
+                    // 不重新投递，也不把已失效的上传引用交给其他消息。
+                    let queue = host::call(&state, "queue.list", params, scope).await?;
+                    let Some(item) = queue["data"].as_array().and_then(|rows| {
+                        rows.iter()
+                            .find(|row| row["clientUserMessageId"] == input["clientUserMessageId"])
+                    }) else {
+                        return Err(error);
+                    };
+                    return Ok((
+                        StatusCode::CREATED,
+                        Json(json!({"queuedSubmission":item,"queue":queue})),
+                    )
+                        .into_response());
+                }
+                Err(error) => return Err(error),
+            };
             uploads = input["input"]["attachments"].take();
             params["clientUserMessageId"] = input["clientUserMessageId"].clone();
             status = StatusCode::CREATED;

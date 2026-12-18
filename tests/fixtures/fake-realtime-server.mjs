@@ -1,5 +1,5 @@
 import { pathToFileURL } from "node:url";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,26 +12,30 @@ const { SqliteStateRepository } = await import(
   pathToFileURL(join(runDirectory, "dist/server.js")).href
 );
 const persistenceRoot = await mkdtemp(join(tmpdir(), "codexly-e2e-acp-"));
-const persistence = await SqliteStateRepository.open(join(persistenceRoot, "state.sqlite3"));
+// 模拟真实部署，工作区与私有数据库目录平级，下载仍经过私有路径校验。
+const workspace = join(persistenceRoot, "项目 workspace");
+const data = join(persistenceRoot, "data");
+await Promise.all([mkdir(join(workspace, "示例项目"), { recursive: true }), mkdir(data)]);
+const persistence = await SqliteStateRepository.open(join(data, "state.sqlite3"));
 const staticRoot = join(runDirectory, "dist/web");
 const pairingCode = process.env["CODEXLY_E2E_PAIRING_CODE"];
 const project = {
   createdAt: "2026-07-23T00:00:00.000Z",
   id: "codexly",
   name: "Codexly",
-  roots: [{ id: "root-codexly", path: persistenceRoot }],
+  roots: [{ id: "root-codexly", path: workspace }],
 };
 await persistence.catalog("project.put", {
   id: project.id,
   name: project.name,
-  path: persistenceRoot,
+  path: workspace,
   createdAt: project.createdAt,
 });
 await persistence.catalog("task.put", {
   id: "task-realtime",
   projectId: project.id,
   title: "ACP 历史任务",
-  cwd: persistenceRoot,
+  cwd: workspace,
   provider: "codex",
   sessionId: "fixture-existing",
   updatedAt: Math.floor(Date.now() / 1_000),
@@ -42,12 +46,12 @@ await persistence.catalog("task.put", {
 const server = createRustWebServer(
   {
     staticRoot,
-    workspaceRoots: [persistenceRoot],
+    workspaceRoots: [workspace],
     ...(pairingCode === undefined
       ? {}
       : { access: { pairingCode, sessionTtlMs: 24 * 60 * 60 * 1000 } }),
   },
-  persistenceRoot,
+  data,
   process.env,
   join(runDirectory, "dist/fake-acp-host.mjs"),
 );

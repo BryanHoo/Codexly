@@ -337,7 +337,7 @@ jobs:
             librsvg2-dev \
             libwebkit2gtk-4.1-dev \
             patchelf \
-            xdg-utils
+            xdg-utils xauth xvfb xdotool
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -379,6 +379,41 @@ jobs:
           uploadWorkflowArtifacts: true
           releaseAssetNamePattern: ${{ matrix.releaseAssetNamePattern }}
           args: ${{ matrix.args }}
+      - name: Install Windows NSIS and verify startup
+        if: runner.os == 'Windows' && !matrix.portable
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $setup = @(Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if ($setup.Count -ne 1) { throw "Expected one NSIS installer" }
+          $dir = Join-Path $env:RUNNER_TEMP '中文 安装目录'
+          $install = Start-Process -FilePath $setup[0].FullName -ArgumentList "/S /D=$dir" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "NSIS failed: $($install.ExitCode)" }
+          $app = Start-Process -FilePath (Join-Path $dir 'codexly.exe') -WorkingDirectory $dir -PassThru
+          try {
+            for ($i = 0; $i -lt 60; $i++) {
+              Start-Sleep -Milliseconds 500
+              $app.Refresh()
+              if ($app.HasExited) { throw "Installed app exited during startup" }
+              if ($app.MainWindowHandle -ne 0 -and $app.Responding) { break }
+            }
+            if ($app.MainWindowHandle -eq 0 -or !$app.Responding) { throw "No responsive window" }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id }
+          }
+      - name: Install Ubuntu DEB and verify startup
+        if: runner.os == 'Linux'
+        timeout-minutes: 3
+        run: |
+          sudo apt-get install -y ./desktop/src-tauri/target/release/bundle/deb/*.deb
+          cd "$RUNNER_TEMP"
+          xvfb-run -a bash -eu <<'EOF'
+          /usr/bin/codexly &
+          app=$!
+          trap 'kill "$app" 2>/dev/null || true' EXIT
+          timeout 30 xdotool search --sync --onlyvisible --pid "$app" --name 'Codexly'
+          kill -0 "$app"
+          EOF
       - name: Build Windows portable application
         if: matrix.portable
         working-directory: desktop

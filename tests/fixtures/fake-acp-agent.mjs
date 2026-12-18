@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
@@ -95,6 +95,24 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           }),
         );
         reply({ stopReason: "end_turn" });
+        return;
+      }
+      if (input === "迁移验收长回复") {
+        // 覆盖两分钟离线窗口，拆开发送代码围栏，让真实客户端处理未闭合的 Markdown。
+        let index = 0;
+        const timer = setInterval(() => {
+          text(
+            sessionId,
+            "## 章节 " + index + "\n\n" + "持续生成正文。".repeat(64) + "\n\n```ts\n",
+          );
+          text(sessionId, "const value = " + index + ";\n```\n\n");
+          if (++index === 135) {
+            clearInterval(timer);
+            writeFileSync("验收报告.txt", "完整报告\n");
+            text(sessionId, "[验收报告.txt](验收报告.txt)");
+            reply({ stopReason: "end_turn" });
+          }
+        }, 1000);
         return;
       }
       if (input === "等待中断") {

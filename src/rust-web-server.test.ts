@@ -1704,8 +1704,8 @@ test("取消应用信息请求后，后续请求复用同一次更新检查", as
 
 test("同一宿主在主目录和工作树间切换，预览和接续沿用授权的任务目录", async () => {
   const directory = await mkdtemp(join(tmpdir(), "acp-worktree-"));
-  const repo = join(directory, "repo");
-  const tree = join(directory, "tree");
+  const repo = join(directory, "主仓库 main");
+  const tree = join(directory, "关联工作树 other");
   const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
   const server = createRustWebServer(
     { staticRoot: directory, workspaceRoots: [directory] },
@@ -1782,6 +1782,10 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
       worktreePath: tree,
       engine: "codex",
     };
+    // 旧 git-worktree.test.ts 要求目标必须来自当前仓库的工作树列表。
+    const unrelated = join(directory, "其他仓库");
+    git("init", "-q", unrelated);
+    expect((await post("/tasks", { ...startBody, worktreePath: unrelated })).status).toBe(400);
     const started = await post("/tasks", startBody, startKey);
     expect(started.status).toBe(201);
     const result = await started.json();

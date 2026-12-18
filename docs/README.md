@@ -44,5 +44,6 @@ Web、移动浏览器和桌面端都可以在「设置 → 关于」导出诊断
 ### 运维与发布（`docs/operations/`）
 
 - [联合发布](./operations/releasing.md)
+- [迁移验收](./operations/migration-acceptance.md)
 - [桌面崩溃诊断](./operations/desktop-crash-diagnostics.md)
 - [性能基线复测](./operations/performance-baseline.md)
