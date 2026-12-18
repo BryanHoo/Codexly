@@ -129,6 +129,17 @@ pub(super) fn execute(db: &mut Connection, op: &str, input: &Value) -> Result<Va
         {
             return Err(CatalogError::StateUnavailable);
         }
+        // HTTP 校验与写入间可能发生回收。持写锁复查引用，避免提交指向已删除文件的草稿。
+        for item in draft["attachments"]
+            .as_array()
+            .ok_or(CatalogError::InvalidMessage)?
+        {
+            let key = string(item, "id")?;
+            if super::web_attachments::read(&tx,&json!({"projectId":project,"id":key}))?.is_null()
+                && !tx.query_row("SELECT EXISTS(SELECT 1 FROM project_todo_attachments WHERE project_id=? AND attachment_id=?)",[project,key],|r|r.get::<_,bool>(0)).map_err(db_error)? {
+                return Ok(json!({"error":"ATTACHMENT_NOT_FOUND"}));
+            }
+        }
         let now = jiff::Timestamp::now().as_millisecond();
         let version = current["version"]
             .as_i64()
@@ -157,6 +168,7 @@ impl LocalCatalog {
         let id = id.to_owned();
         // 旧待办的附件归属以仍然存在的记录为准。检查元数据和大小后才将 BLOB 拷出 SQLite。
         tokio::task::spawn_blocking(move || { store.with_database(|db| {
+            if !db.table_exists(None,"project_todo_attachments").map_err(db_error)? {return Ok(None)}
             let mut query=db.prepare_cached("SELECT metadata, length(content), content FROM project_todo_attachments WHERE project_id=? AND attachment_id=? LIMIT 1").map_err(db_error)?;
             let mut rows=query.query(params![project,id]).map_err(db_error)?;
             let Some(row)=rows.next().map_err(db_error)? else{return Ok(None)};

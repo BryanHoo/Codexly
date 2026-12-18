@@ -35,6 +35,7 @@ struct Stream {
     sequence: u64,
     slow: u64,
     received: u64,
+    published: u64,
     coalesced: u64,
     deadline: Option<Instant>,
     pending: Option<Value>,
@@ -55,6 +56,7 @@ impl Default for Stream {
             sequence: 0,
             slow: 0,
             received: 0,
+            published: 0,
             coalesced: 0,
             deadline: None,
             pending: None,
@@ -178,6 +180,8 @@ impl Stream {
             &mut event,
             false,
         );
+        // 重同步也会推进序号。只在事件实际发布时计数，重放和空序号都不重复计入。
+        self.published += 1;
         let encoded = json!(event).to_string();
         if BATCH_START.len() + encoded.len() + BATCH_END.len() > MAX_FRAME_BYTES {
             // 单帧超限形成缺口，要求所有落后的连接重新读取快照。
@@ -205,13 +209,23 @@ impl Events {
     }
     pub async fn metrics(&self) -> Value {
         let streams = self.0.lock().await;
-        let projects: Vec<_> = streams.iter().map(|(id,s)| json!({
-            "projectId":id,"activeClients":s.changed.receiver_count(),
-            "backpressureSignals":s.slow,"slowClientDisconnects":s.slow,
-            "coalescedEvents":s.coalesced,"pendingDeltas":usize::from(s.pending.is_some()),
-            "providerEventsReceived":s.received,"publishedEvents":s.sequence,
-            "retainedEvents":s.history.len(),"retentionEvictions":s.sequence-s.history.len() as u64
-        })).collect();
+        let projects: Vec<_> = streams
+            .iter()
+            .map(|(id, s)| {
+                json!({
+                    "projectId": id,
+                    "activeClients": s.changed.receiver_count(),
+                    "backpressureSignals": s.slow,
+                    "slowClientDisconnects": s.slow,
+                    "coalescedEvents": s.coalesced,
+                    "pendingDeltas": usize::from(s.pending.is_some()),
+                    "providerEventsReceived": s.received,
+                    "publishedEvents": s.published,
+                    "retainedEvents": s.history.len(),
+                    "retentionEvictions": s.published - s.history.len() as u64
+                })
+            })
+            .collect();
         json!({"version":1,"projects":projects})
     }
 
@@ -444,6 +458,7 @@ mod tests {
         );
         let metrics = &events.metrics().await["projects"][0];
         assert_eq!(metrics["providerEventsReceived"], count);
+        assert_eq!(metrics["publishedEvents"], 2);
         assert_eq!(metrics["coalescedEvents"], count - 2);
         assert_eq!(metrics["pendingDeltas"], 0);
         if !cfg!(debug_assertions) {
@@ -467,7 +482,11 @@ mod tests {
         events.publish("a", delta("好")).await;
         events.publish("a", delta("，")).await;
         assert_eq!(events.updates("a", 0).await.latest, 1);
-        assert_eq!(events.metrics().await["projects"][0]["pendingDeltas"], 1);
+        let pending = &events.metrics().await["projects"][0];
+        assert_eq!(pending["providerEventsReceived"], 3);
+        assert_eq!(pending["publishedEvents"], 1);
+        assert_eq!(pending["coalescedEvents"], 1);
+        assert_eq!(pending["pendingDeltas"], 1);
         tokio::time::timeout(
             std::time::Duration::from_millis(20),
             first.changed.changed(),
@@ -477,6 +496,9 @@ mod tests {
         .unwrap();
         let tail = events.replay("a", 1).await;
         assert_eq!(tail.latest, 2);
+        let flushed = &events.metrics().await["projects"][0];
+        assert_eq!(flushed["publishedEvents"], 2);
+        assert_eq!(flushed["pendingDeltas"], 0);
         assert_eq!(decode(&tail.events[0])["payload"]["delta"], "好，");
     }
 

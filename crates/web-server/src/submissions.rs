@@ -154,10 +154,6 @@ pub async fn start(
         }
         (scope, cwd)
     };
-    let text = match restored {
-        Some(prompt) => attachments::restored_prompt(prompt).await?,
-        None => attachments::prompt(state, id, &input["input"]).await?,
-    };
     // 首发在调用宿主之前固定任务身份，跨进程重试也只能占用同一个 SQLite 回执。
     let task = if let Some(source) = source {
         state
@@ -174,6 +170,21 @@ pub async fn start(
         input["taskId"].as_str().ok_or_else(invalid)?.to_owned()
     };
     let mut identity = identity(id, &task, key, &input);
+    // 上传在成功后不再可读，跨实例或重启重试须先核对持久回执。计划使用独立的资源副本。
+    let uploads = restored.is_none()
+        && input["input"]["attachments"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty());
+    let completed = if uploads {
+        replay(state, &identity).await?
+    } else {
+        None
+    };
+    let text = match restored {
+        Some(prompt) => attachments::restored_prompt(prompt).await?,
+        None if completed.is_some() => Value::Null,
+        None => attachments::prompt(state, id, &input["input"]).await?,
+    };
     let store = &state.catalog;
     if first && source.is_none() {
         let row = json!({"id":task,"projectId":(id!="temporary").then_some(id),"provider":engine,"title":"","cwd":cwd,"updatedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|invalid())?.as_secs(),"sessionId":null,"archived":false,"pinned":false,"status":"idle"});
@@ -215,7 +226,15 @@ pub async fn start(
             return Err(conflict());
         }
     }
-    let turn = deliver(state, "prompt.start", identity, params, scope).await?;
+    let turn = if let Some(turn) = completed {
+        turn
+    } else {
+        let turn = deliver(state, "prompt.start", identity, params, scope).await?;
+        if uploads {
+            attachments::consume(state, id, &input["input"]["attachments"]).await;
+        }
+        turn
+    };
     let mut result = json!({"taskId":task,"turn":turn,"checkpoint":checkpoint});
     if first {
         result["createdTask"] = json!(
@@ -305,14 +324,16 @@ pub async fn queue(
     let scope = tasks::scope(&state, id, task).await?;
     let mut params = json!({"taskId":task});
     let mut status = StatusCode::OK;
+    let mut uploads = Value::Null;
     let op = if method == Method::DELETE {
         params["queuedSubmissionId"] = json!(path["item"]);
         "queue.delete"
     } else {
-        let Json(input) = body.map_err(|_| invalid())?;
+        let Json(mut input) = body.map_err(|_| invalid())?;
         if let Some(item) = path.get("item") {
             attachments::queue_prompt(&state, id, &scope, item, &mut params, &input["input"])
                 .await?;
+            uploads = input["input"]["attachments"].take();
             params["status"] = input["status"].clone();
             params["queuedSubmissionId"] = json!(item);
             "queue.update"
@@ -336,10 +357,13 @@ pub async fn queue(
             "queue.reorder"
         } else {
             params["input"] = attachments::prompt(&state, id, &input["input"]).await?;
+            uploads = input["input"]["attachments"].take();
             params["clientUserMessageId"] = input["clientUserMessageId"].clone();
             status = StatusCode::CREATED;
             "queue.add"
         }
     };
-    Ok((status, Json(host::call(&state, op, params, scope).await?)).into_response())
+    let result = host::call(&state, op, params, scope).await?;
+    attachments::consume(&state, id, &uploads).await;
+    Ok((status, Json(result)).into_response())
 }

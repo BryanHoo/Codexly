@@ -54,7 +54,8 @@ mod git_workflow_tests;
 
 pub use attachments::{
     AttachmentBudget, MAX_FILE_TOTAL_BYTES, MAX_IMAGE_TOTAL_BYTES, MAX_IMAGES, import_attachment,
-    max_content_bytes, media_type, store_attachment, store_chunk, validate_attachment,
+    import_web_attachment, max_content_bytes, media_type, store_attachment, store_chunk,
+    validate_attachment,
 };
 pub use file_search::ProjectFileSearch;
 pub use files::{

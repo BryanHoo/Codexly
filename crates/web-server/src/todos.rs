@@ -97,6 +97,8 @@ pub async fn write(
     if let Some(kind) = result["error"].as_str() {
         return Err(if kind == "PROJECT_TODO_CHANGED" {
             error(StatusCode::CONFLICT, kind, "Project todo changed")
+        } else if kind == "ATTACHMENT_NOT_FOUND" {
+            error(StatusCode::NOT_FOUND, kind, "Attachment not found")
         } else {
             error(StatusCode::NOT_FOUND, kind, "Project or todo not found")
         });

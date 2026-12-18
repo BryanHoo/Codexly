@@ -468,7 +468,9 @@ async fn serve(
             })
             .await
     });
+    let uploads = tokio::spawn(attachments::collect(state.clone()));
     let result = serve_http(state.clone(), listener, cli).await;
+    uploads.abort();
     watcher.abort();
     // 启动失败和正常退出共用收尾路径。宿主退出、恢复中断任务后才能释放 IPC 持有的目录锁。
     state.host.close().await;

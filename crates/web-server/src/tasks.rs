@@ -263,6 +263,7 @@ pub async fn turn(
             params["idempotencyKey"] = identity["key"].clone();
         }
         let response = submissions::deliver(&state, "turn.steer", identity, params, scope).await?;
+        attachments::consume(&state, id, &input["input"]["attachments"]).await;
         return Ok((StatusCode::ACCEPTED, Json(response)).into_response());
     }
     // 已完成的回合直接确认，禁止将中断意图转给后续回合。

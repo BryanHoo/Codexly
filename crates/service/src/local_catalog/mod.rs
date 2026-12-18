@@ -48,6 +48,7 @@ mod queue_attachments;
 mod queue_legacy_files;
 mod settings;
 mod todos;
+mod web_attachments;
 
 mod previews;
 #[cfg(test)]
@@ -221,6 +222,7 @@ CREATE TABLE IF NOT EXISTS native_web_attachments(
             ) STRICT;",
             )
             .map_err(db_error)?;
+            web_attachments::initialize(&mut db)?;
             acp_scheduled_plans::initialize(&db)?;
             acp_plan_completion::initialize(&db)?;
             acp_plan_resources::initialize(&db)?;

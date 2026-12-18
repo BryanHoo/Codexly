@@ -8,6 +8,7 @@ import {
   mkdir,
   writeFile,
   readFile,
+  readdir,
   realpath,
   rename,
   symlink,
@@ -1334,6 +1335,21 @@ test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再�
   let app = start();
   try {
     let origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const upload = async (text: string) => {
+      const form = new FormData();
+      form.set("attachment", new Blob([text]), "input.txt");
+      return fetch(origin + "/v1/temporary/attachments/text", {
+        method: "POST",
+        headers: { "idempotency-key": "input" },
+        body: form,
+      });
+    };
+    const { attachment } = (await (await upload("abc")).json()) as { attachment: { id: string } };
+    expect((await upload("abc")).status).toBe(201);
+    expect((await upload("changed")).status).toBe(409);
+    const copies = () => readdir(join(directory, "attachments", "temporary"));
+    expect(await copies()).toHaveLength(1);
+    const read = () => fetch(origin + "/v1/temporary/attachments/" + attachment.id);
     const submit = (key: string, recoveryKey?: string) =>
       fetch(origin + "/v1/temporary/submissions", {
         method: "POST",
@@ -1343,7 +1359,12 @@ test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再�
           engine: "codex",
           initialConfig: recoveryKey ? { enabled: true } : null,
           recoveryKey,
-          input: { type: "prompt", text: "hello", attachments: [], skills: [] },
+          input: {
+            type: "prompt",
+            text: "hello",
+            attachments: key === "safe" ? [{ id: attachment.id }] : [],
+            skills: [],
+          },
         }),
       });
     const refused = await submit("safe");
@@ -1353,8 +1374,10 @@ test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再�
       message: "CODEX_HOME_MISSING",
       retryable: false,
     });
+    expect(await (await read()).text()).toBe("abc");
     const accepted = await submit("safe");
     expect(accepted.status).toBe(201);
+    expect((await read()).status).toBe(404);
     const turn = { id: "accepted", status: "completed" };
     expect(await accepted.json()).toMatchObject({ turn });
     expect((await submit("unknown")).status).toBe(502);
@@ -1362,6 +1385,7 @@ test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再�
     await app.close();
     app = start();
     origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    await expect.poll(copies).toHaveLength(0);
     const replay = await submit("safe");
     expect(replay.status).toBe(201);
     expect(await replay.json()).toMatchObject({ turn });
@@ -1603,6 +1627,18 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
     await expect
       .poll(() => remote.at(-1), { timeout: 1500 })
       .toMatchObject({ type: "resync.required" });
+    // 宿主失联只产生重同步缺口，不能多计一次事件发布和淘汰。
+    expect(await (await fetch(b + "/v1/metrics/events")).json()).toMatchObject({
+      projects: [
+        {
+          projectId: "temporary",
+          providerEventsReceived: 2,
+          publishedEvents: 2,
+          retainedEvents: 0,
+          retentionEvictions: 2,
+        },
+      ],
+    });
     expect((await inspect(b, "claude")).pid).not.toBe(first.pid);
     expect(await readFile(join(directory, "launches"), "utf8")).toBe("started\nstarted\n");
   } finally {

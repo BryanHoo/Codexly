@@ -41,11 +41,27 @@ pub async fn store_attachment(
     name: &str,
     bytes: &[u8],
 ) -> Result<AttachmentResponse, WorkspaceError> {
+    store_in(
+        &attachment_directory(app_data, project_id),
+        project_id,
+        kind,
+        name,
+        bytes,
+    )
+    .await
+}
+
+async fn store_in(
+    directory: &Path,
+    project_id: &str,
+    kind: &str,
+    name: &str,
+    bytes: &[u8],
+) -> Result<AttachmentResponse, WorkspaceError> {
     validate_project_id(project_id)?;
     validate_name(name)?;
     let kind = validate_content(kind, name, bytes)?;
-    let directory = attachment_directory(app_data, project_id);
-    tokio::fs::create_dir_all(&directory).await?;
+    tokio::fs::create_dir_all(directory).await?;
     let mut hasher = content_hasher(project_id, name);
     hasher.update(bytes);
     let hash = encode_lower_hex(hasher.finalize());
@@ -69,6 +85,38 @@ pub async fn import_attachment(
     kind: &str,
     source: &str,
 ) -> Result<AttachmentResponse, WorkspaceError> {
+    import_into(
+        &attachment_directory(app_data, project_id),
+        project_id,
+        kind,
+        source,
+    )
+    .await
+}
+
+// 桌面仓储按内容复用文件。Web 每次尝试独占目录，只有登记成功才转交给回收器。
+pub async fn import_web_attachment(
+    app_data: &Path,
+    project_id: &str,
+    kind: &str,
+    source: &str,
+) -> Result<(AttachmentResponse, tempfile::TempDir), WorkspaceError> {
+    validate_project_id(project_id)?;
+    let root = attachment_directory(app_data, project_id);
+    tokio::fs::create_dir_all(&root).await?;
+    let dir = tempfile::Builder::new()
+        .prefix("web-upload-")
+        .tempdir_in(root)?;
+    let item = import_into(dir.path(), project_id, kind, source).await?;
+    Ok((item, dir))
+}
+
+async fn import_into(
+    directory: &Path,
+    project_id: &str,
+    kind: &str,
+    source: &str,
+) -> Result<AttachmentResponse, WorkspaceError> {
     if !Path::new(source).is_absolute() {
         return Err(WorkspaceError::InvalidPath);
     }
@@ -81,7 +129,7 @@ pub async fn import_attachment(
         source.to_str().ok_or(WorkspaceError::InvalidPath)?;
         let target = crate::local_catalog::project_path(&source);
         // 路径记录独占目录，普通上传无法伪装成已选取的文件夹。
-        let directory = attachment_directory(app_data, project_id).join("directory-references");
+        let directory = directory.join("directory-references");
         tokio::fs::create_dir_all(&directory).await?;
         let mut hasher = content_hasher(project_id, name);
         hasher.update(target.as_bytes());
@@ -130,7 +178,7 @@ pub async fn import_attachment(
     let name = name_from_path(&source)?;
     if kind == "text" {
         let bytes = tokio::fs::read(&source).await?;
-        return store_attachment(app_data, project_id, kind, name, &bytes).await;
+        return store_in(directory, project_id, kind, name, &bytes).await;
     }
     validate_project_id(project_id)?;
     validate_name(name)?;
@@ -140,11 +188,10 @@ pub async fn import_attachment(
         "image" if is_supported_image(name, &header) => "image",
         _ => return Err(WorkspaceError::InvalidPath),
     };
-    let directory = attachment_directory(app_data, project_id);
-    tokio::fs::create_dir_all(&directory).await?;
+    tokio::fs::create_dir_all(directory).await?;
 
     // 单遍完成流式哈希和临时文件写入，WebView 与 Rust 堆都不保留完整副本。
-    let destination = persist_streamed_file(&source, &directory, project_id, name, size).await?;
+    let destination = persist_streamed_file(&source, directory, project_id, name, size).await?;
     Ok(AttachmentResponse {
         attachment: Attachment {
             id: destination.to_string_lossy().into_owned(),

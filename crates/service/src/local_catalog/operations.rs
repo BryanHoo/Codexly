@@ -90,24 +90,10 @@ fn assert_immutable_binding(current: &Value, candidate: &Value) -> Result<(), Ca
 pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value, CatalogError> {
     match op {
         "settings.read" | "settings.write" => super::settings::execute(db, op, p),
-        "attachment.register" | "attachment.read" => {
-            let project = string(p, "projectId")?;
-            let id = string(p, "id")?;
-            if op == "attachment.register" {
-                // 同一上传键只绑定第一次提交的内容。返回原记录供调用方比较摘要，禁止静默覆盖。
-                db.execute("INSERT INTO native_web_attachments(project_id,id,metadata) VALUES(?,?,?) ON CONFLICT DO NOTHING",params![project,id,p["metadata"].to_string()]).map_err(db_error)?;
-            }
-            let data: Option<String> = db
-                .query_row(
-                    "SELECT metadata FROM native_web_attachments WHERE project_id=? AND id=?",
-                    [project, id],
-                    |r| r.get(0),
-                )
-                .optional()
-                .map_err(db_error)?;
-            data.map(|raw| serde_json::from_str(&raw).map_err(|_| CatalogError::StateUnavailable))
-                .transpose()
-                .map(|v| v.unwrap_or(Value::Null))
+        "attachment.read" => super::web_attachments::read(db, p),
+        "attachment.consume" => {
+            db.execute("UPDATE native_web_attachments SET expires_at=0 WHERE project_id=? AND id IN (SELECT json_extract(value,'$.id') FROM json_each(?))",params![string(p,"projectId")?,p["attachments"].to_string()]).map_err(db_error)?;
+            Ok(Value::Null)
         }
         "todo.list" | "todo.create" | "todo.import" | "todo.update" | "todo.delete" => {
             super::todos::execute(db, op, p)

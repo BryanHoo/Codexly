@@ -119,7 +119,7 @@ async fn register(
     key: &str,
     source: &std::path::Path,
 ) -> Result<Response, Response> {
-    let mut item = workspace::import_attachment(
+    let (imported, dir) = workspace::import_web_attachment(
         &state.config.application_directory,
         project,
         kind,
@@ -130,20 +130,25 @@ async fn register(
         workspace::WorkspaceError::AttachmentTooLarge { .. } => too_large(),
         workspace::WorkspaceError::InvalidPath => invalid(),
         _ => unavailable(),
-    })?
-    .attachment;
+    })?;
+    let mut item = imported.attachment;
     // Web 只公开不含本地路径的标识。实际路径由 Rust 生成并按项目登记，禁止客户端指定。
     let public = encode_lower_hex(Sha256::digest(json!([project, key]).to_string()));
     let metadata = json!(item);
-    let stored = state
+    let mut stored = state
         .catalog
-        .call(
-            "attachment.register",
-            json!({"id":public,"projectId":project,"metadata":metadata}),
-        )
+        .register_upload(project.to_owned(), public.clone(), metadata.clone(), dir)
         .await
         .map_err(|_| unavailable())?;
-    if stored != metadata {
+    // 独占目录不同，但文件名仍是仓储按项目、原名和内容计算的摘要。
+    fn digest(path: &str) -> Option<&std::ffi::OsStr> {
+        std::path::Path::new(path).file_name()
+    }
+    let same_content = stored["id"]
+        .as_str()
+        .is_some_and(|id| digest(id) == digest(&item.id));
+    stored["id"] = json!(item.id);
+    if !same_content || stored != metadata {
         return Err(error(
             StatusCode::CONFLICT,
             "IDEMPOTENCY_CONFLICT",
@@ -152,6 +157,31 @@ async fn register(
     }
     item.id = public;
     Ok((StatusCode::CREATED, Json(json!({"attachment":item}))).into_response())
+}
+
+// 宿主已持久化独立副本后再消费。清理失败不能把已接受的提交变成可重试错误。
+pub async fn consume(state: &Server, project: &str, refs: &Value) {
+    if refs.as_array().is_some_and(|items| !items.is_empty())
+        && state
+            .catalog
+            .call(
+                "attachment.consume",
+                json!({"projectId":project,"attachments":refs}),
+            )
+            .await
+            .is_err()
+    {
+        eprintln!("临时附件标记失败，将按有效期回收");
+    }
+}
+
+pub async fn collect(state: App) {
+    loop {
+        if state.catalog.collect_uploads().await.is_err() {
+            eprintln!("临时附件回收失败，将稍后重试");
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    }
 }
 
 pub async fn prompt(state: &Server, project: &str, input: &Value) -> Result<Value, Response> {
