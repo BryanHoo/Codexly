@@ -1558,7 +1558,7 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
         { origin },
       );
       sockets.push(socket);
-      const frames: unknown[] = [];
+      const frames: { type: string; events?: unknown[] }[] = [];
       socket.on("message", (data: unknown) => frames.push(JSON.parse(String(data))));
       await once(socket, "message", { signal: AbortSignal.timeout(3000) });
       return frames;
@@ -1584,18 +1584,24 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
     expect(other).toEqual({ engine: "acp-other", pid: first.pid });
     expect(snapshot.snapshot.pid).toBe(first.pid);
     expect(snapshot.checkpoint.sequence).toBe(1);
+    const expected = [
+      { sequence: 1, payload: { delta: "第一" } },
+      { sequence: 2, payload: { delta: "第二" } },
+    ];
+    // 实时投递的分帧取决于读取时机，重连时已保留的两条事件应在同一批补发。
     for (const frames of [local, remote]) {
-      await expect.poll(() => frames.length).toBe(3);
-      expect(frames.slice(1)).toMatchObject([
-        { events: [{ sequence: 1, payload: { delta: "第一" } }] },
-        { events: [{ sequence: 2, payload: { delta: "第二" } }] },
-      ]);
+      await expect
+        .poll(() => frames.flatMap((frame) => frame.events ?? []))
+        .toMatchObject(expected);
     }
+    const replay = await watch(a);
+    await expect.poll(() => replay[1]).toMatchObject({ type: "events.batch", events: expected });
     expect(await readFile(join(directory, "launches"), "utf8")).toBe("started\n");
     sockets[0]?.terminate();
+    sockets[2]?.terminate();
     await owner.close();
     await expect
-      .poll(() => remote[3], { timeout: 1500 })
+      .poll(() => remote.at(-1), { timeout: 1500 })
       .toMatchObject({ type: "resync.required" });
     expect((await inspect(b, "claude")).pid).not.toBe(first.pid);
     expect(await readFile(join(directory, "launches"), "utf8")).toBe("started\nstarted\n");

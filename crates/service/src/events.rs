@@ -68,10 +68,43 @@ impl Default for Stream {
 pub struct Replay {
     pub latest: u64,
     pub session: String,
-    pub frames: Vec<Arc<str>>,
+    events: Vec<Arc<str>>,
     pub changed: watch::Receiver<u64>,
     pub reason: Option<&'static str>,
 }
+// 每个项目按事件 JSON 的 UTF-8 字节淘汰；数量上限额外约束小事件的索引和分配开销。
+const MAX_HISTORY_BYTES: usize = 4 * 1024 * 1024;
+const MAX_HISTORY_EVENTS: usize = 16 * 1024;
+const MAX_FRAME_BYTES: usize = 512 * 1024;
+const BATCH_START: &str = r#"{"type":"events.batch","version":3,"events":["#;
+const BATCH_END: &str = "]}";
+
+impl Replay {
+    // 在项目锁外按需组帧，既不重新解析事件，也不为慢连接一次性复制整个重放窗口。
+    pub fn frames(&mut self) -> impl Iterator<Item = String> {
+        let mut events = self.events.drain(..).peekable();
+        std::iter::from_fn(move || {
+            let first = events.next()?;
+            let mut frame =
+                String::with_capacity(BATCH_START.len() + first.len() + BATCH_END.len());
+            frame.push_str(BATCH_START);
+            frame.push_str(&first);
+            // 与协议 MAX_EVENT_BATCH_SIZE 一致，单条入库时已保证能独立成帧。
+            for _ in 1..64 {
+                let Some(next) = events.next_if(|event| {
+                    frame.len() + 1 + event.len() + BATCH_END.len() <= MAX_FRAME_BYTES
+                }) else {
+                    break;
+                };
+                frame.push(',');
+                frame.push_str(&next);
+            }
+            frame.push_str(BATCH_END);
+            Some(frame)
+        })
+    }
+}
+
 // 给 512 KiB 帧中的信封和标识符留余量，按 JSON 转义后的上界限制拼接长度。
 const MAX_DELTA_BYTES: usize = 256 * 1024;
 
@@ -145,15 +178,15 @@ impl Stream {
             &mut event,
             false,
         );
-        let frame = json!({"type":"events.batch","version":3,"events":[event]}).to_string();
-        if frame.len() > 512 * 1024 {
+        let encoded = json!(event).to_string();
+        if BATCH_START.len() + encoded.len() + BATCH_END.len() > MAX_FRAME_BYTES {
             // 单帧超限形成缺口，要求所有落后的连接重新读取快照。
             self.history.clear();
             self.bytes = 0;
         } else {
-            self.bytes += frame.len();
-            self.history.push_back(Arc::from(frame));
-            while self.bytes > 4 * 1024 * 1024 || self.history.len() > 1024 {
+            self.bytes += encoded.len();
+            self.history.push_back(Arc::from(encoded));
+            while self.bytes > MAX_HISTORY_BYTES || self.history.len() > MAX_HISTORY_EVENTS {
                 if let Some(old) = self.history.pop_front() {
                     self.bytes -= old.len()
                 }
@@ -335,7 +368,7 @@ impl Events {
         } else {
             None
         };
-        let frames = if reason.is_some() {
+        let events = if reason.is_some() {
             vec![]
         } else {
             stream
@@ -348,7 +381,7 @@ impl Events {
         Replay {
             latest: stream.sequence,
             session: stream.session.clone(),
-            frames,
+            events,
             changed: stream.changed.subscribe(),
             reason,
         }
@@ -363,7 +396,7 @@ mod tests {
         let mut first = events.replay("a", 0).await;
         events.publish("a", json!({"type":"message.delta"})).await;
         first.changed.changed().await.unwrap();
-        assert_eq!(events.replay("a", 0).await.frames.len(), 1);
+        assert_eq!(events.replay("a", 0).await.events.len(), 1);
         let metrics = events.metrics().await;
         assert_eq!(metrics["projects"][0]["activeClients"], 1);
         assert_eq!(metrics["projects"][0]["publishedEvents"], 1);
@@ -383,7 +416,7 @@ mod tests {
     }
 
     fn decode(frame: &str) -> Value {
-        serde_json::from_str::<Value>(frame).unwrap()["events"][0].take()
+        serde_json::from_str(frame).unwrap()
     }
 
     #[tokio::test(start_paused = true)]
@@ -403,10 +436,10 @@ mod tests {
         eprintln!("{count} deltas in {elapsed:?}, checkpoint {checkpoint}");
         assert_eq!(checkpoint["sequence"], 2);
         let replay = events.replay("a", 0).await;
-        assert_eq!(replay.frames.len(), 2);
-        assert_eq!(decode(&replay.frames[0])["payload"]["delta"], "x");
+        assert_eq!(replay.events.len(), 2);
+        assert_eq!(decode(&replay.events[0])["payload"]["delta"], "x");
         assert_eq!(
-            decode(&replay.frames[1])["payload"]["delta"],
+            decode(&replay.events[1])["payload"]["delta"],
             "x".repeat(count as usize - 1)
         );
         let metrics = &events.metrics().await["projects"][0];
@@ -428,7 +461,7 @@ mod tests {
         events.publish("a", delta("你")).await;
         first.changed.changed().await.unwrap();
         assert_eq!(
-            decode(&events.replay("a", 0).await.frames[0])["payload"]["delta"],
+            decode(&events.replay("a", 0).await.events[0])["payload"]["delta"],
             "你"
         );
         events.publish("a", delta("好")).await;
@@ -444,7 +477,7 @@ mod tests {
         .unwrap();
         let tail = events.replay("a", 1).await;
         assert_eq!(tail.latest, 2);
-        assert_eq!(decode(&tail.frames[0])["payload"]["delta"], "好，");
+        assert_eq!(decode(&tail.events[0])["payload"]["delta"], "好，");
     }
 
     #[tokio::test(start_paused = true)]
@@ -463,7 +496,7 @@ mod tests {
             events.publish("a", event).await;
         }
         let replay = events.replay("a", 0).await;
-        let frames: Vec<_> = replay.frames.iter().map(|f| decode(f)).collect();
+        let frames: Vec<_> = replay.events.iter().map(|f| decode(f)).collect();
         assert_eq!(
             frames
                 .iter()
@@ -492,9 +525,9 @@ mod tests {
         }
         let replay = events.replay("a", 1).await;
         assert_eq!(replay.latest, 4);
-        assert_eq!(decode(&replay.frames[0])["payload"]["delta"], "a");
-        assert_eq!(decode(&replay.frames[1])["payload"]["delta"], "bc");
-        assert_eq!(decode(&replay.frames[2])["payload"]["message"], "2");
+        assert_eq!(decode(&replay.events[0])["payload"]["delta"], "a");
+        assert_eq!(decode(&replay.events[1])["payload"]["delta"], "bc");
+        assert_eq!(decode(&replay.events[2])["payload"]["message"], "2");
     }
 
     #[tokio::test(start_paused = true)]
@@ -506,8 +539,8 @@ mod tests {
             events.publish("a", delta(&text)).await;
         }
         let replay = events.replay("a", 1).await;
-        assert_eq!(replay.frames.len(), 2);
-        for frame in replay.frames {
+        assert_eq!(replay.events.len(), 2);
+        for frame in replay.events {
             assert_eq!(decode(&frame)["payload"]["delta"], text);
         }
         events.publish("a", delta("before")).await;
@@ -519,5 +552,72 @@ mod tests {
             Some("event_retention_exceeded")
         );
         assert_eq!(events.replay("a", 5).await.latest, 5);
+    }
+
+    #[tokio::test]
+    async fn reconnect_replays_thirty_seconds_of_small_independent_events() {
+        let events = Events::default();
+        for i in 0..15_000 {
+            events
+                .publish(
+                    "p",
+                    json!({"type":"task.removed","taskId":i.to_string(),"payload":{"reason":"deleted"}}),
+                )
+                .await;
+        }
+        let mut replay = events.replay("p", 0).await;
+        assert_eq!(replay.reason, None);
+        assert_eq!(replay.latest, 15_000);
+        let mut sequence = 0;
+        let mut batches = 0;
+        for frame in replay.frames() {
+            let batch = decode(&frame);
+            assert_eq!(batch["type"], "events.batch");
+            assert_eq!(batch["version"], 3);
+            let items = batch["events"].as_array().unwrap();
+            assert!((1..=64).contains(&items.len()));
+            for item in items {
+                sequence += 1;
+                assert_eq!(item["sequence"], sequence);
+            }
+            batches += 1;
+        }
+        assert_eq!(sequence, 15_000);
+        assert_eq!(batches, 235);
+        for _ in 15_000..=MAX_HISTORY_EVENTS {
+            events
+                .publish(
+                    "p",
+                    json!({"type":"task.removed","taskId":"x","payload":{"reason":"deleted"}}),
+                )
+                .await;
+        }
+        assert_eq!(
+            events.replay("p", 0).await.reason,
+            Some("event_retention_exceeded")
+        );
+        assert_eq!(events.replay("p", 1).await.events.len(), MAX_HISTORY_EVENTS);
+    }
+
+    #[tokio::test]
+    async fn byte_budget_evicts_oldest_and_splits_large_batches() {
+        let events = Events::default();
+        let payload = "你".repeat(100_000);
+        for _ in 0..14 {
+            events.publish("a", json!({"payload":payload})).await;
+        }
+        assert_eq!(
+            events.replay("a", 0).await.reason,
+            Some("event_retention_exceeded")
+        );
+        let mut replay = events.replay("a", 1).await;
+        assert_eq!(replay.reason, None);
+        assert_eq!(
+            replay
+                .frames()
+                .inspect(|f| assert!(f.len() <= MAX_FRAME_BYTES))
+                .count(),
+            13
+        );
     }
 }

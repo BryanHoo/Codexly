@@ -409,8 +409,8 @@ async fn project_events(state: &Server, project: &str, mut after: u64, socket: &
             }
             ready = true;
         }
-        for frame in replay.frames {
-            let write = socket.send(Message::Text(frame.to_string().into()));
+        for frame in replay.frames() {
+            let write = socket.send(Message::Text(frame.into()));
             match tokio::time::timeout(Duration::from_secs(30), write).await {
                 Ok(Ok(())) => (),
                 Ok(Err(_)) => return,
