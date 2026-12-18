@@ -311,6 +311,7 @@ export const conversation = {
     loadOlderError: "Could not load earlier messages. Try again.",
     jumpToMessage: "Jump to user message {{index}}",
     moreFiles: "Show {{count}} more files",
+    disconnected: "The model connection dropped and this turn stopped.",
     noHistory: "This task has no history",
     output: "Output",
     outputOmitted:

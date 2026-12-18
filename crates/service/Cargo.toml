@@ -30,7 +30,7 @@ tempfile = "3.27.0"
 tokio-util = "0.7.18"
 
 [target.'cfg(windows)'.dependencies]
-windows-process-platform = { path = "../../desktop/src-tauri/native/windows-process-platform", default-features = false }
+windows-process-platform = { path = "../../desktop/src-tauri/native/windows-process-platform", version = "=0.1.0", default-features = false }
 atomicwrites = "0.4.4"
 dunce = "1.0.5"
 

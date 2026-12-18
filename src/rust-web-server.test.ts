@@ -24,7 +24,10 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-"));
   const data = join(directory, "data");
   await mkdir(data);
-  const store = await SqliteStateRepository.open(join(data, "state.sqlite3"));
+  // Windows CI 首次启动 SQLite Worker 时会与 ACP 进程并发冷启动，仅给该测试留出额外时间。
+  const store = await SqliteStateRepository.open(join(data, "state.sqlite3"), {
+    requestTimeoutMs: 30_000,
+  });
   const code = "test-pairing-code";
   const projectRepository = new LocalProjectRepository(store, store);
   const server = createRustWebServer(

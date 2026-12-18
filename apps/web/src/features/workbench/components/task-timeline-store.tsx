@@ -1,3 +1,4 @@
+import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
 import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
 import { isHiddenFromRootTimeline } from "@codexly/frontend-core/acp-subagent-presentation";
@@ -237,12 +238,13 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
         </Message>
       ) : null}
       {turn.error === null ? null : (
-        <div
-          className="rounded-surface bg-control px-3 py-2 text-label leading-5 text-danger"
-          role="alert"
-        >
-          <p>{turn.error}</p>
-        </div>
+        <TaskTurnError
+          error={turn.error}
+          lastItem={
+            lastTurnItemKey === undefined ? undefined : itemStoresByKey.get(lastTurnItemKey)?.peek()
+          }
+          disconnectedLabel={i18n.t("timeline.disconnected", { ns: "conversation" })}
+        />
       )}
     </section>
   );
