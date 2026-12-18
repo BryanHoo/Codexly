@@ -11,7 +11,7 @@ import { openExternalUrl } from "../../../platform/tauri/external-url.js";
 import { initializeAppStorage, resetAppStorageForTest } from "../../../platform/tauri/app-storage.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { McpElicitationRequestCard } from "./mcp-elicitation-request.js";
-import { PluginInstallSuggestionCard } from "./plugin-install-suggestion-card.js";
+import { PendingRequestCard } from "./pending-request.js";
 
 vi.mock("../../../platform/tauri/external-url.js", () => ({
   openExternalUrl: vi.fn(),
@@ -357,7 +357,7 @@ describe("plugin install suggestion", () => {
     } as const satisfies PendingRequest;
     await using screen = await render(
       <TestProviders>
-        <PluginInstallSuggestionCard interactive onResolve={onResolve} request={request} />
+        <PendingRequestCard interactive onResolve={onResolve} request={request} />
       </TestProviders>,
     );
 
@@ -419,7 +419,7 @@ describe("plugin install suggestion", () => {
     } as const satisfies PendingRequest;
     await using screen = await render(
       <TestProviders>
-        <PluginInstallSuggestionCard interactive onResolve={onResolve} request={request} />
+        <PendingRequestCard interactive onResolve={onResolve} request={request} />
       </TestProviders>,
     );
 

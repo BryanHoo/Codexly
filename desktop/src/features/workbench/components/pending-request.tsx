@@ -3,7 +3,7 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { UserInputQuestionnaire } from "@codexly/ui/core/user-input-questionnaire";
 import { AcpPermissionRequest } from "@codexly/ui/core/acp-permission-request";
 import type { PendingApprovalDecision, PendingRequest } from "@/protocol/index.js";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import {
   Confirmation,
@@ -26,7 +26,6 @@ import {
   PermissionApprovalRequestCard,
 } from "./permission-approval-request.js";
 import { McpElicitationRequestCard } from "./mcp-elicitation-request.js";
-import { PluginInstallSuggestionCard } from "./plugin-install-suggestion-card.js";
 import {
   resolvePendingRequestAttempt,
   type PendingRequestResolutionAttempt,
@@ -35,6 +34,11 @@ import {
 
 export { resolvePendingRequestAttempt } from "./pending-request-resolution.js";
 export type { PendingRequestResolution } from "./pending-request-resolution.js";
+
+// 仅收到安装建议时加载插件详情和抽屉样式，普通对话无需加载。
+const PluginInstallSuggestionCard = lazy(() =>
+  import("./plugin-install-suggestion-card.js").then((module) => ({ default: module.PluginInstallSuggestionCard })),
+);
 
 type PendingRequestCardProps = Readonly<{
   interactive: boolean;
@@ -328,11 +332,9 @@ export function PendingRequestCard(props: PendingRequestCardProps) {
   }
   if (props.request.type === "plugin_install_suggestion") {
     return (
-      <PluginInstallSuggestionCard
-        interactive={props.interactive}
-        onResolve={props.onResolve}
-        request={props.request}
-      />
+      <Suspense fallback={null}>
+        <PluginInstallSuggestionCard {...props} request={props.request} />
+      </Suspense>
     );
   }
   return (
