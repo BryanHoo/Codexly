@@ -7,8 +7,7 @@ import {
   type AgentMessageAttachment,
   type AgentTurn,
 } from "@codexly/protocol";
-import { continuationFileName } from "./task-continuation-file.js";
-import { continuationHeading } from "./task-continuation.js";
+import { continuationFileName, continuationHeading } from "./task-continuation-format.js";
 import type { AcpHistoryCache } from "./history-cache.js";
 
 const marker = "[@image](data:image/";

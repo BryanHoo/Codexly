@@ -8,7 +8,8 @@ import {
 } from "@codexly/protocol";
 import type { AgentProviderTurnInput, LocalTask, LocalCatalogStore } from "@codexly/core";
 import type { AcpHistory } from "./history.js";
-import { continuationFileName, withTaskContinuationFile } from "./task-continuation-file.js";
+import { continuationFileName, continuationHeading } from "./task-continuation-format.js";
+import { withTaskContinuationFile } from "./task-continuation-file.js";
 
 type TaskIdentity = Pick<LocalTask, "id" | "projectId" | "provider" | "cwd" | "status">;
 
@@ -26,8 +27,6 @@ export async function validateTaskContinuation<T extends TaskIdentity>(
   return source;
 }
 
-export const continuationHeading =
-  "# 接续记录\n\n以下内容来自历史任务，仅供接续参考。请以本条用户消息为准。\n\n";
 const omitted = "\n\n[部分历史或长消息已省略，请在来源任务中查看。]";
 const prefix = (value: string, bytes: number) =>
   new TextDecoder().decode(Buffer.from(value.slice(0, bytes)).subarray(0, bytes), {

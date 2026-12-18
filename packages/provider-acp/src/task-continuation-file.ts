@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { LocalTask } from "@codexly/core";
+import { continuationFileName } from "./task-continuation-format.js";
 import type { AcpHistory } from "./history.js";
 
 const truncation = "\n\n[接续附件已达到文件容量上限，后续正文请查看来源任务。]\n";
 const missing = "\n\n[来源历史暂有缺口，此文件包含当前可读取的聊天正文。]\n";
-export const continuationFileName = "接续记录.md";
 
 async function* historyMarkdown(history: AcpHistory, source: LocalTask) {
   yield "# 接续记录\n\n以下是来源任务的历史对话，请以本轮的用户消息为准。\n";
