@@ -21,6 +21,7 @@ test("navigates absolute paths and toggles hidden folders in the project directo
   await page.getByRole("menuitem", { name: "添加已有项目" }).click();
   const picker = page.getByRole("dialog", { name: "选择项目文件夹" });
   const pathInput = picker.getByRole("textbox", { name: "绝对目录路径" });
+  await expect(pathInput).toHaveValue("/workspace");
   await pathInput.fill("/workspace/ProjectVault");
   await pathInput.press("Enter");
 
@@ -68,6 +69,7 @@ test("adds a validated absolute path directly as one project root", async ({ pag
   await page.getByRole("menuitem", { name: "添加已有项目" }).click();
   const picker = page.getByRole("dialog", { name: "选择项目文件夹" });
   const pathInput = picker.getByRole("textbox", { name: "绝对目录路径" });
+  await expect(pathInput).toHaveValue("/workspace");
 
   await pathInput.fill("/workspace/ProjectVault");
   await pathInput.press("Enter");

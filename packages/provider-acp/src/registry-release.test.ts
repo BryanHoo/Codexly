@@ -125,7 +125,7 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
           await rm(root, { recursive: true, force: true, maxRetries: 8 });
         }
       },
-      BINARY_TEST_TIMEOUT_MS,
+      kinds.includes("binary") ? 125 * 60_000 : BINARY_TEST_TIMEOUT_MS,
     );
   }
 });

@@ -1,4 +1,12 @@
 import { expect, test } from "./fixtures/app-shell.js";
+import type { Locator } from "@playwright/test";
+
+async function fillTaskDraft(prompt: Locator, draft: string) {
+  // 等待任务加载完成，确认编辑器已接收草稿后再切换文件视图。
+  await expect(prompt).toHaveAttribute("placeholder", "输入后续要求");
+  await prompt.fill(draft);
+  await expect(prompt).toHaveAttribute("data-serialized-value", draft);
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/v1/projects/codexly/files/text**", async (route) => {
@@ -86,9 +94,11 @@ test("文件在中栏打开并保留右栏导航、聊天草稿与对照布局 @
   await page.getByRole("button", { name: "展开上下文面板" }).click();
   const inspector = page.getByRole("complementary", { name: "运行环境" });
   const prompt = page.getByRole("textbox", { name: "任务输入" });
-  await prompt.fill("对照文件时保留这段草稿");
+  const packageFile = inspector.getByRole("treeitem", { name: "package.json", exact: true });
+  await expect(packageFile).toBeVisible();
+  await fillTaskDraft(prompt, "对照文件时保留这段草稿");
   await expect(page.locator(".document-workspace-toolbar")).toHaveCount(0);
-  await inspector.getByRole("treeitem", { name: "package.json", exact: true }).click();
+  await packageFile.click();
   const workspace = page.locator("[data-document-workspace]");
   await expect(workspace.getByRole("tab", { name: "package.json", exact: true })).toHaveAttribute(
     "aria-selected",
@@ -141,7 +151,7 @@ test("移动端打开文件收起覆盖层，切回聊天保留草稿 @cross-bro
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/p/codexly/t/task-1");
   const prompt = page.getByRole("textbox", { name: "任务输入" });
-  await prompt.fill("移动端草稿");
+  await fillTaskDraft(prompt, "移动端草稿");
   await page.getByRole("button", { name: "展开上下文面板" }).click();
   const inspector = page.getByRole("complementary", { name: "运行环境" });
   await inspector.getByRole("treeitem", { name: "package.json", exact: true }).click();
@@ -171,9 +181,10 @@ test("对照分隔条支持真实指针拖动、取消与复位 @cross-browser",
   await page.goto("/p/codexly/t/task-1");
   await page.getByRole("button", { name: "展开上下文面板" }).click();
   const prompt = page.getByRole("textbox", { name: "任务输入" });
-  await prompt.fill("拖动对照时保留草稿");
-  await expect(prompt).toHaveAttribute("data-serialized-value", "拖动对照时保留草稿");
-  await page.getByRole("treeitem", { name: "package.json", exact: true }).click();
+  const packageFile = page.getByRole("treeitem", { name: "package.json", exact: true });
+  await expect(packageFile).toBeVisible();
+  await fillTaskDraft(prompt, "拖动对照时保留草稿");
+  await packageFile.click();
   const workspace = page.locator("[data-document-workspace]");
   await workspace.getByRole("button", { name: "与聊天左右对照", exact: true }).click();
   const divider = workspace.getByRole("separator", { name: "调整聊天与文件大小" });

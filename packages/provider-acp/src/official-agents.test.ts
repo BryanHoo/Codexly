@@ -62,7 +62,8 @@ describe.skipIf(process.env["CODEXLY_REAL_RUNTIME_TEST"] !== "1")("官方 ACP ad
         for (const file of preserved) expect(await readFile(file.path, "utf8")).toBe(file.text);
       } finally {
         await agent?.close();
-        await rm(root, { recursive: true, force: true });
+        // Windows 上原生进程退出后，目录句柄可能稍晚释放。
+        await rm(root, { recursive: true, force: true, maxRetries: 8 });
       }
     },
     45_000,

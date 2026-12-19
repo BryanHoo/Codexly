@@ -303,9 +303,14 @@ test("closes queued ACP questions and removes expired questions @cross-browser",
   const dock = page.locator('[data-slot="pending-request-dock"]');
   const cards = dock.getByRole("region", { name: "待回答问题" });
   await expect(cards).toHaveCount(2);
+  await expect(cards.first().getByRole("textbox")).toBeEnabled();
   await expect(cards.nth(1).getByRole("textbox")).toBeDisabled();
+  // 队列位于独立滚动容器内，等待首张卡片可交互并将第二张的关闭按钮完整滚入视口。
+  const closeQueued = cards.nth(1).getByRole("button", { name: "关闭问题" });
+  await closeQueued.scrollIntoViewIfNeeded();
+  await expect(closeQueued).toBeInViewport({ ratio: 1 });
   const cancelled = page.waitForRequest(cancelRoute);
-  await cards.nth(1).getByRole("button", { name: "关闭问题" }).click();
+  await closeQueued.click();
   expect((await cancelled).postDataJSON()).toMatchObject({ resolution: { action: "cancel" } });
   await expect(cards).toHaveCount(1);
   pendingRequests = [queued, request];

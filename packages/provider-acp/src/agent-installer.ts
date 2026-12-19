@@ -22,7 +22,8 @@ const execute = promisify(execFile);
 const codexCliVersion = "0.178.0";
 const INSTALL_TIMEOUT_MS = 300_000;
 const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
-const DOWNLOAD_TOTAL_TIMEOUT_MS = 30 * 60_000;
+const DOWNLOAD_BASE_TIMEOUT_MS = 30 * 60_000;
+const DOWNLOAD_MAX_TIMEOUT_MS = 120 * 60_000;
 
 interface Spec {
   args?: string[];
@@ -311,12 +312,13 @@ async function downloadAgentArchive(
   report: ((progress: AcpAgentInstallationStage) => void) | undefined,
 ): Promise<void> {
   report?.({ stage: "downloading", received: 0 });
-  const idle = new AbortController();
-  const deadline = AbortSignal.timeout(DOWNLOAD_TOTAL_TIMEOUT_MS);
-  const transferSignal = AbortSignal.any([idle.signal, deadline, ...(signal ? [signal] : [])]);
-  const idleTimer = setTimeout(() => {
-    idle.abort(new AcpAgentInstallError("Agent 安装包下载超时"));
-  }, DOWNLOAD_IDLE_TIMEOUT_MS).unref();
+  const timeout = new AbortController();
+  const transferSignal = signal ? AbortSignal.any([timeout.signal, signal]) : timeout.signal;
+  let deadline: NodeJS.Timeout | undefined;
+  const abortDownload = () => {
+    timeout.abort(new AcpAgentInstallError("Agent 安装包下载超时"));
+  };
+  const idleTimer = setTimeout(abortDownload, DOWNLOAD_IDLE_TIMEOUT_MS).unref();
   // Antigravity 官方发布清单提供 SHA-512，其他目录条目沿用各自的 SHA-256。
   const digest = createHash(sha512 ? "sha512" : "sha256");
   const checksum = sha512 ?? sha256;
@@ -337,6 +339,12 @@ async function downloadAgentArchive(
       Number.isSafeInteger(length) &&
       length > 0 &&
       length <= limit;
+    // 大型原生包按 48 KiB/s 预留传输时间，最长两小时。停滞仍由独立计时器中止。
+    const budget = lengthKnown ? Math.ceil((length * 1000) / (48 * 1024)) : 0;
+    deadline = setTimeout(
+      abortDownload,
+      Math.min(DOWNLOAD_MAX_TIMEOUT_MS, Math.max(DOWNLOAD_BASE_TIMEOUT_MS, budget)),
+    ).unref();
     const downloading = () =>
       report?.({
         stage: "downloading",
@@ -373,6 +381,7 @@ async function downloadAgentArchive(
     );
   } finally {
     clearTimeout(idleTimer);
+    clearTimeout(deadline);
   }
   if (checksum) report?.({ stage: "verifying" });
   if (checksum && digest.digest("hex") !== checksum.toLowerCase())

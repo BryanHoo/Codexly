@@ -391,13 +391,6 @@ it("原生安装允许持续传输超过三分钟", async () => {
   const { directory, agent, bytes } = await fixture();
   const destination = join(directory, "runtime");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-  vi.spyOn(AbortSignal, "timeout").mockImplementation((delay) => {
-    const timeout = new AbortController();
-    setTimeout(() => {
-      timeout.abort(new DOMException("Timed out", "TimeoutError"));
-    }, delay);
-    return timeout.signal;
-  });
   const response = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
   vi.stubGlobal("fetch", (_url: URL, options: RequestInit) =>
     Promise.resolve(
@@ -429,6 +422,24 @@ it("原生安装允许持续传输超过三分钟", async () => {
   expect(await readFile((await done).command, "utf8")).toBe(bytes);
 });
 
+it.each([
+  [1, 30],
+  [180, 64],
+  [512, 120],
+  [513, 30],
+])("原生包声明 %i MiB 时传输时限为 %i 分钟", async (mib, minutes) => {
+  const { directory, agent, bytes } = await fixture();
+  const timers = vi.spyOn(globalThis, "setTimeout");
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      new Response(bytes, {
+        headers: { "content-length": String(mib * 1024 * 1024) },
+      }),
+    ),
+  );
+  await installRegistryAgent(agent, join(directory, "runtime"));
+  expect(timers).toHaveBeenCalledWith(expect.any(Function), minutes * 60_000);
+});
 it("原生下载停滞后中止传输并清理暂存目录", async () => {
   const { directory, agent } = await fixture();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
