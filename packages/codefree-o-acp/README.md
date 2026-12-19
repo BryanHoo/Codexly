@@ -8,7 +8,13 @@
 
 已有同版本的托管安装会继续复用。验证重新构建的同版本代码时，请在 ACP 设置中移除并重新添加 CodeFree O。正式构建按目录中固定的 npm 版本安装。
 
-如需在其他 ACP 客户端使用，可在仓库根目录单独打包并全局安装。
+如需在其他 ACP 客户端使用，可从 npm 全局安装。
+
+```sh
+npm install -g @bryanhu/codefree-o-acp
+```
+
+验证当前仓库源码时，也可在仓库根目录单独打包并安装。
 
 ```sh
 pnpm --filter @bryanhu/codefree-o-acp pack --out codefree-o-acp.tgz

@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [0.69.2] - 2026-12-19
+
+### 改进
+
+- CodeFree O ACP 适配器改为独立 npm 包，Codexly 和其他支持 ACP 的客户端均可安装使用。
+
+### 修复
+
+- 修复安装后启用智能体时设置面板持续加载的问题。
+- 修复聊天中使用缩写路径引用项目文件时无法预览的问题。
+
 ## [0.69.1] - 2026-12-19
 
 ### 新增
@@ -1498,7 +1509,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.2...HEAD
+[0.69.2]: https://github.com/BryanHoo/Codexly/compare/v0.69.1...v0.69.2
 [0.69.1]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...v0.69.1
 [0.69.0]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/BryanHoo/Codexly/compare/v0.67.2...v0.68.0
