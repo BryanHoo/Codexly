@@ -1,4 +1,8 @@
-import type { PushProjectCommitsRequest, PushProjectCommitsResponse } from "@codexly/protocol";
+import type {
+  ProjectGitStatus,
+  PushProjectCommitsRequest,
+  PushProjectCommitsResponse,
+} from "@codexly/protocol";
 import type { GitFailureKind } from "./git-recovery.js";
 
 /** 提交前撤销在途检查，结束时只标记元数据过期，由当前快照在写队列空闲后统一读取。 */
@@ -51,6 +55,17 @@ export const gitPushEnglish = {
     "No upstream is configured for this branch. Configure a remote tracking branch first.",
 } as const;
 
+/** 在写队列轮到本次操作时读取状态，只更新快照，避免把用户的操作移到另一个分支。 */
+export async function refreshGitSnapshot(
+  branch: string | null,
+  refreshStatus: () => Promise<ProjectGitStatus>,
+) {
+  const status = await refreshStatus();
+  if (status.repositoryMode !== "root" || status.branch !== branch)
+    throw new Error("Git HEAD or branch changed; check the remote status and retry");
+  return status.snapshot;
+}
+
 export function projectPushMutationOptions(
   projectId: string,
   rootPath: string,
@@ -61,13 +76,22 @@ export function projectPushMutationOptions(
       request: PushProjectCommitsRequest,
     ): Promise<PushProjectCommitsResponse>;
   },
+  refreshSnapshot: () => Promise<string>,
 ) {
   return {
     // 推送与提交共用队列，失败结果由调用方区分网络失败与未配置上游。
     meta: { actionNotification: false },
-    mutationFn: async (request: PushProjectCommitsRequest) => {
-      if (!["push", "publish", "fetch"].includes(request.action ?? ""))
-        return client.pushProjectCommits(projectId, rootPath, request);
+    mutationFn: async (input: PushProjectCommitsRequest) => {
+      // 拉取合并会写工作树，必须先取得新快照；推送、发布和获取还需核对 HEAD。
+      const inspectHead = ["push", "publish", "fetch"].includes(input.action ?? "");
+      if (!inspectHead && input.action !== "integrate")
+        return client.pushProjectCommits(projectId, rootPath, input);
+      // 根仓库的状态不能用作子仓库快照。
+      const request =
+        input.repository === undefined
+          ? { ...input, expectedSnapshot: await refreshSnapshot() }
+          : input;
+      if (!inspectHead) return client.pushProjectCommits(projectId, rootPath, request);
       // 点击网络动作时重新读取当前提交，不使用提交前的缓存；执行端继续校验 HEAD，拒绝真正的并发变化。
       const checked = await client.pushProjectCommits(projectId, rootPath, {
         action: "inspect",

@@ -383,11 +383,14 @@ export function projectCommitMessageMutationOptions(
 export function projectCommitChangesMutationOptions(
   projectId: string,
   rootPath: string,
-  client: Pick<NativeClient, "commitProjectChanges"> = nativeClient,
+  client: Pick<NativeClient, "commitProjectChanges">,
+  refreshSnapshot: () => Promise<string>,
 ) {
   return mutationOptions({
-    mutationFn: (request: CommitProjectChangesRequest) =>
-      client.commitProjectChanges(projectId, rootPath, request),
+    mutationFn: async (request: CommitProjectChangesRequest) =>
+      client.commitProjectChanges(projectId, rootPath, request.repository === undefined
+        ? { ...request, expectedSnapshot: await refreshSnapshot() }
+        : request),
     mutationKey: ["projects", projectId, rootPath, "git", "commit"] as const,
     scope: { id: `project-git-mutation:${projectId}:${rootPath}` },
   });

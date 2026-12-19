@@ -205,13 +205,18 @@ describe("project runtime queries", () => {
     };
     const queryClient = new QueryClient();
     const messageOptions = projectCommitMessageMutationOptions("codexly", rootPath, client);
-    const commitOptions = projectCommitChangesMutationOptions("codexly", rootPath, client);
+    const commitOptions = projectCommitChangesMutationOptions("codexly", rootPath, client, () =>
+      Promise.resolve("c".repeat(64)),
+    );
 
     await queryClient.getMutationCache().build(queryClient, messageOptions).execute(messageRequest);
     await queryClient.getMutationCache().build(queryClient, commitOptions).execute(commitRequest);
 
     expect(client.generateCommitMessage).toHaveBeenCalledWith("codexly", rootPath, messageRequest);
-    expect(client.commitProjectChanges).toHaveBeenCalledWith("codexly", rootPath, commitRequest);
+    expect(client.commitProjectChanges).toHaveBeenCalledWith("codexly", rootPath, {
+      ...commitRequest,
+      expectedSnapshot: "c".repeat(64),
+    });
     expect(messageOptions.scope).toEqual({ id: `project-git-message:codexly:${rootPath}` });
     expect(commitOptions.scope).toEqual({ id: `project-git-mutation:codexly:${rootPath}` });
   });

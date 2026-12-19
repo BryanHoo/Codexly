@@ -3,6 +3,7 @@ import type { DiscardProjectChangesRequest } from "@codexly/protocol";
 import { classifyGitFailure, type GitFailureKind } from "@codexly/frontend-core/git-recovery";
 import type { PushProjectCommitsRequest } from "@codexly/protocol";
 import {
+  refreshGitSnapshot,
   projectPushMutationOptions,
   shouldClearGitFailureAfterInspect,
   projectGitRemoteQueryOptions,
@@ -87,8 +88,14 @@ export function CommitChangesController({
     ...projectCommitMessageMutationOptions(projectId, rootPath, client),
     meta: { actionNotification: false },
   });
+  const refreshStatus = () =>
+    queryClient.fetchQuery({
+      ...projectGitStatusQueryOptions(projectId, rootPath, client),
+      staleTime: 0,
+    });
+  const refreshSnapshot = () => refreshGitSnapshot(gitStatus.branch, refreshStatus);
   const commitMutation = useMutation({
-    ...projectCommitChangesMutationOptions(projectId, rootPath, client),
+    ...projectCommitChangesMutationOptions(projectId, rootPath, client, refreshSnapshot),
     ...projectGitRemoteMutationCallbacks(projectId, rootPath, queryClient),
     meta: { actionNotification: false },
   });
@@ -100,7 +107,9 @@ export function CommitChangesController({
     // 无论成功或部分失败都刷新同一工作树，文件树、预览和 Git 分页共同失效。
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["projects", projectId, rootPath] }),
   });
-  const pushMutation = useMutation(projectPushMutationOptions(projectId, rootPath, client));
+  const pushMutation = useMutation(
+    projectPushMutationOptions(projectId, rootPath, client, refreshSnapshot),
+  );
   const [pushState, setPushState] = useState<{
     result: PushProjectCommitsResponse;
     snapshot: string;
@@ -230,12 +239,7 @@ export function CommitChangesController({
             }
           : undefined
       }
-      onRefreshStatus={() =>
-        queryClient.fetchQuery({
-          ...projectGitStatusQueryOptions(projectId, rootPath, client),
-          staleTime: 0,
-        })
-      }
+      onRefreshStatus={refreshStatus}
       onOpenFileDiff={onOpenFileDiff}
       result={result}
     />

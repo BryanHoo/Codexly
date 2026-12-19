@@ -2,8 +2,20 @@ import { expect, it, vi } from "vitest";
 import type { PushProjectCommitsRequest, PushProjectCommitsResponse } from "@codexly/protocol";
 import {
   projectPushMutationOptions,
+  refreshGitSnapshot,
   shouldClearGitFailureAfterInspect,
 } from "./project-git-push.js";
+
+const status = {
+  branch: "main",
+  repositoryMode: "root" as const,
+  snapshot: "d".repeat(64),
+  baseBranches: [],
+  branches: ["main"],
+  staged: [],
+  unstaged: [],
+};
+const refreshSnapshot = () => refreshGitSnapshot("main", () => Promise.resolve(status));
 
 const checked: PushProjectCommitsResponse = {
   branch: "main",
@@ -52,13 +64,18 @@ it.each(["push", "publish", "fetch"] as const)(
       >()
       .mockResolvedValueOnce(checked)
       .mockResolvedValueOnce({ ...checked, pushStatus: "pushed" });
-    const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits });
+    const options = projectPushMutationOptions(
+      "p",
+      "/repo",
+      { pushProjectCommits },
+      refreshSnapshot,
+    );
     await options.mutationFn({ action, expectedSnapshot: "a".repeat(64), expectedBranch: "main" });
     expect(pushProjectCommits.mock.calls.map((call) => call[2])).toEqual([
-      { action: "inspect", expectedSnapshot: "a".repeat(64) },
+      { action: "inspect", expectedSnapshot: "d".repeat(64) },
       {
         action,
-        expectedSnapshot: "a".repeat(64),
+        expectedSnapshot: "d".repeat(64),
         expectedBranch: "main",
         expectedHead: "b".repeat(40),
       },
@@ -66,9 +83,34 @@ it.each(["push", "publish", "fetch"] as const)(
   },
 );
 
+it("refreshes the snapshot before integrating remote changes", async () => {
+  const pushProjectCommits = vi.fn().mockResolvedValue(checked);
+  const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits }, refreshSnapshot);
+  await options.mutationFn({ action: "integrate", expectedSnapshot: "a".repeat(64) });
+  expect(pushProjectCommits).toHaveBeenCalledExactlyOnceWith("p", "/repo", {
+    action: "integrate",
+    expectedSnapshot: "d".repeat(64),
+  });
+});
+
+it("stops integration if the branch changed or status cannot be read", async () => {
+  const pushProjectCommits = vi.fn();
+  const refreshStatus = vi
+    .fn()
+    .mockResolvedValueOnce({ ...status, branch: "other" })
+    .mockRejectedValueOnce(new Error("status unavailable"));
+  const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits }, () =>
+    refreshGitSnapshot("main", refreshStatus),
+  );
+  const request = { action: "integrate" as const, expectedSnapshot: "a".repeat(64) };
+  await expect(options.mutationFn(request)).rejects.toThrow(/branch changed/iu);
+  await expect(options.mutationFn(request)).rejects.toThrow("status unavailable");
+  expect(pushProjectCommits).not.toHaveBeenCalled();
+});
+
 it("refuses to push a different branch discovered during inspection", async () => {
   const pushProjectCommits = vi.fn().mockResolvedValue({ ...checked, branch: "other" });
-  const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits });
+  const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits }, refreshSnapshot);
   await expect(
     options.mutationFn({
       action: "push",
@@ -81,7 +123,7 @@ it("refuses to push a different branch discovered during inspection", async () =
 
 it("preserves an explicitly requested HEAD guard", async () => {
   const pushProjectCommits = vi.fn().mockResolvedValue(checked);
-  const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits });
+  const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits }, refreshSnapshot);
   await expect(
     options.mutationFn({
       action: "push",
@@ -95,13 +137,18 @@ it("preserves an explicitly requested HEAD guard", async () => {
 
 it("keeps the legacy push request intact without an extra inspection", async () => {
   const pushProjectCommits = vi.fn().mockResolvedValue({ ...checked, pushStatus: "pushed" });
-  const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits });
+  const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits }, refreshSnapshot);
   const request = { expectedSnapshot: "a".repeat(64) };
   await options.mutationFn(request);
   expect(pushProjectCommits).toHaveBeenCalledExactlyOnceWith("p", "/repo", request);
 });
 
 it("leaves failures to the persistent workspace card without duplicate error toasts", () => {
-  const options = projectPushMutationOptions("p", "/repo", { pushProjectCommits: vi.fn() });
+  const options = projectPushMutationOptions(
+    "p",
+    "/repo",
+    { pushProjectCommits: vi.fn() },
+    refreshSnapshot,
+  );
   expect(options.meta.actionNotification).toBe(false);
 });
