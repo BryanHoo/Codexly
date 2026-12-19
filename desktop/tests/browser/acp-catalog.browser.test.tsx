@@ -353,3 +353,43 @@ it("打开停用的 Agent 不读取身份或快照，开关可以直接重新启
   await expect.element(toggle).not.toBeChecked();
   await expect.element(progress).not.toBeInTheDocument();
 });
+
+it("CodeFree O 安装和快速重装后启用，原地显示连接和会话默认配置", async () => {
+  const engine = "acp-codefree-o" as const;
+  const agent = { engine, name: "CodeFree O", description: "", detected: false, environmentKeys: [] };
+  const available = { agents: [{ ...agent, installed: false, enabled: false }] };
+  const installed = { ...agent, installed: true, enabled: false, command: "/bin/codefree-o-acp" };
+  const profile = { engine, protocolVersion: 1, authMethods: [], authStatus: { kind: "account" as const, label: "CodeFree O" } };
+  const client = {
+    getAcpAgentCatalog: async () => available,
+    installAcpAgent: async () => ({ agents: [installed] }),
+    configureAcpAgent: async () => ({ agents: [{ ...installed, enabled: true }] }),
+    removeAcpAgent: async () => available,
+    getAcpAgent: async () => profile,
+    getAcpSettingsSnapshot: async () => null,
+    refreshAcpSettingsSnapshot: async () => ({ profile }),
+    getAcpDefaults: async () => ({ configOptions: [], defaults: {}, unmappedLegacy: [], invalidDefaults: [] }),
+    setAcpDefaultConfig: vi.fn(),
+  };
+  await using screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SettingsSaveFeedbackProvider>
+        <TooltipProvider>
+          <AcpSettingsPanel client={client} language="zh-CN" Field={SettingsField} Select={SettingsSelect} />
+        </TooltipProvider>
+      </SettingsSaveFeedbackProvider>
+    </QueryClientProvider>,
+  );
+  const installAndEnable = async () => {
+    await screen.getByRole("button", { name: "安装 CodeFree O" }).click();
+    const toggle = screen.getByRole("switch", { name: "启用 CodeFree O" });
+    await toggle.click();
+    await expect.element(toggle).toBeChecked();
+    await expect.element(screen.getByRole("heading", { name: "会话默认配置" })).toBeVisible();
+    await expect.element(screen.getByText("已连接", { exact: true })).toBeVisible();
+  };
+  await installAndEnable();
+  await screen.getByRole("button", { name: "移除 Agent" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "移除", exact: true }).click();
+  await installAndEnable();
+});

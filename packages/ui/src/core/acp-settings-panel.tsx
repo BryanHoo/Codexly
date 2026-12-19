@@ -391,10 +391,8 @@ export function AcpSettingsPanel({
                   fallbackFocus={addButton}
                   onChanged={(page) => {
                     void invalidateAcpPreviews(cache, engine);
-                    void cache.cancelQueries({
-                      queryKey: acpSettingsRefreshKey(engine),
-                      exact: true,
-                    });
+                    // 快照清空时也要移除刷新成功标记，否则快速重装会跳过首次配置读取。
+                    cache.removeQueries({ queryKey: acpSettingsRefreshKey(engine), exact: true });
                     cache.removeQueries({ queryKey: ["acp-agent-profile", engine], exact: true });
                     cache.removeQueries({ queryKey: ["acp-defaults", engine], exact: true });
                     cache.setQueryData(acpSettingsSnapshotKey(engine), null);
