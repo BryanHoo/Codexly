@@ -18,7 +18,9 @@ Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux
 
 发布环境与权限由维护者管理，凭据只在仓库受控环境中配置，本地配置不进入版本控制。桌面更新清单与签名产物只发布在本仓库；旧应用不会通过旧仓更新到新包。新桌面包使用 `com.codexly.desktop`，与旧应用的数据目录相互独立。
 
-首次分发某个 ACP 宿主平台包时，由 npm 维护者使用该平台作业生成的压缩包完成首次发布，随后在对应包的设置里为 `BryanHoo/Codexly` 配置 Trusted Publisher。工作流文件为 `release.yml`，环境为 `npm`，允许直接发布。待平台包可从 Registry 查询后，重跑 npm 发布作业，已公开的同版本平台包会被跳过。[npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
+首次分发某个 ACP 宿主平台包时，由 npm 维护者使用该平台作业生成的压缩包完成首次发布。待平台包可从 Registry 查询后，重跑 npm 发布作业，已公开的同版本平台包会被跳过。
+
+为后续版本启用自动发布时，在下次发版前到各平台包的 npm 设置中为 `BryanHoo/Codexly` 添加 Trusted Publisher。工作流文件填 `release.yml`，环境填 `npm`，启用 **Allow npm publish**。新配置须在两天内经该工作流成功发布一次才能完成绑定。绑定后，正常发版由 GitHub Actions 通过 OIDC 发布，无需逐版审批。[npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
 
 ## 更新日志写法
 
