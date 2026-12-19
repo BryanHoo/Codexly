@@ -62,7 +62,7 @@ When an agent provides multiple plans in one session, **Context** in the right i
 
 When an agent reports a native session rewind, Codexly reloads the session history. If the reload fails, Codexly keeps the local history and displays a warning.
 
-**Continue with another agent**: after a completed turn, open the model selector and pick another enabled ACP agent. Confirming **Create and send** creates a continuation task carrying your prompt plus curated history (inline for short chats, or an excerpt plus a full Markdown attachment for longer ones). The original task stays intact with a back-reference link.
+**Continue with another agent**: after a completed turn, open the model selector and pick another enabled ACP agent. Confirming **Create and send** creates a continuation task carrying your prompt plus curated history (inline for short chats, or an excerpt plus a full Markdown attachment for longer ones). Select the Markdown attachment in chat to preview the full record, or follow the back-reference link to open the original task.
 
 Sending a new question positions its start near the top and leaves reading space below. Replies gradually use that space. Background output preserves your position while reading earlier content. In **Settings → General → Editor**, enable **Sticky messages** and **Message navigation anchors** independently. Both default to off and remember the current client's choice. Sticky summaries return to earlier questions; anchors on the right jump to messages. Turning either off keeps sending and search-result navigation available.
 

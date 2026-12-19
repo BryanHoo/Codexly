@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-19
+
+### 新增
+
+- 本机 Web 与桌面支持打开项目外文件；Web 局域网访问默认限于工作目录，主机可按需为配对设备授权。
+- 跨智能体接续时，可在聊天中直接预览随长对话发送的 Markdown 记录。
+
+### 改进
+
+- Web 服务迁移到 Rust，并与桌面共用项目、任务、文件和 Git 服务；npm 安装包随附对应平台的运行时。
+- 启用 ACP 智能体时显示环境准备状态，并为大型安装包预留更长的下载时间。
+
+### 修复
+
+- 修复 ACP 历史回放和工作树任务接续，改善宿主退出后中断任务的恢复。
+- 拉取、推送和提交前自动刷新 Git 工作区状态，减少外部变更导致的操作失败。
+
 ## [0.68.0] - 2026-12-15
 
 ### 改进
@@ -1475,7 +1492,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.0...HEAD
+[0.69.0]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/BryanHoo/Codexly/compare/v0.67.2...v0.68.0
 [0.67.2]: https://github.com/BryanHoo/Codexly/compare/v0.67.1...v0.67.2
 [0.67.1]: https://github.com/BryanHoo/Codexly/compare/v0.67.0...v0.67.1
