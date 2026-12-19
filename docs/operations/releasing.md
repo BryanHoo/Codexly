@@ -22,6 +22,22 @@ Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux
 
 为后续版本启用自动发布时，在下次发版前到各平台包的 npm 设置中为 `BryanHoo/Codexly` 添加 Trusted Publisher。工作流文件填 `release.yml`，环境填 `npm`，启用 **Allow npm publish**。新配置须在两天内经该工作流成功发布一次才能完成绑定。绑定后，正常发版由 GitHub Actions 通过 OIDC 发布，无需逐版审批。[npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
 
+## CodeFree O ACP
+
+`@bryanhu/codefree-o-acp` 的版本取自 `packages/codefree-o-acp/package.json`，独立于 Codexly 和厂商 CLI。适配器有变更时单独递增稳定版本号，联合发布不会自动改写该版本。
+
+`release.yml` 在准备完成后查询 npm 的精确版本。已存在则跳过发布，只有 HTTP 404 才会执行测试、打包、安装握手并发布同一份 tarball。其他错误会中止发布。随后桌面质量检查在 Linux、macOS 和 Windows 从 npm 安装并握手，通过后才允许发布 Codexly。普通分支和 PR 使用本地打包产物完成安装验证。
+
+配置 npm Trusted Publisher 时使用仓库 `BryanHoo/Codexly`、工作流 `release.yml` 和环境 `npm`。如果首次发布尚未授权，或需要独立发布，可由有权限的维护者在仓库根目录执行以下步骤。首次发布后配置该包的 Trusted Publisher，再重跑联合发布。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec vitest run packages/codefree-o-acp packages/provider-acp
+pnpm --filter @bryanhu/codefree-o-acp pack --out codefree-o-acp.tgz
+CODEXLY_CODEFREE_ARCHIVE="$PWD/codefree-o-acp.tgz" CODEXLY_REGISTRY_RELEASE_TEST=1 pnpm exec vitest run packages/provider-acp/src/registry-release.test.ts -t 'CodeFree O'
+npm publish ./codefree-o-acp.tgz --access public
+```
+
 ## 更新日志写法
 
 `CHANGELOG.md` 用于 GitHub Release 和应用内更新页，面向产品使用者。

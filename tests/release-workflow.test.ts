@@ -3,7 +3,41 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+// Windows' bash alias may launch WSL, which does not inherit these test variables.
+const bash =
+  process.platform === "win32"
+    ? resolve(
+        execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(),
+        "../../../bin/bash.exe",
+      )
+    : "bash";
+
 describe("release verification", () => {
+  it("仅在 npm 明确返回版本不存在时发布独立适配器，通过后再验证三端安装", () => {
+    const workflow = readFileSync(".github/workflows/release.yml", "utf8");
+    const step = workflow
+      .split("- name: Check CodeFree O ACP version")[1]
+      ?.split("- name: Test and publish CodeFree O ACP")[0];
+    const script = step?.split("run: |")[1]?.replace(/^ {10}/gmu, "");
+    if (!script) throw new Error("缺少 ACP 发布版本检查");
+    for (const status of [200, 404, 403, 429, 500]) {
+      // 执行工作流原脚本，仅替换 registry 响应，验证失败时不会落入发布分支。
+      const result = spawnSync(bash, ["-eu"], {
+        input: `curl() { echo ${status.toString()}; }
+GITHUB_OUTPUT="$(mktemp)"
+trap 'rm -f "$GITHUB_OUTPUT"' EXIT
+${script}
+cat "$GITHUB_OUTPUT"`,
+        encoding: "utf8",
+      });
+      expect(result.status, status.toString()).toBe(status === 200 || status === 404 ? 0 : 1);
+      expect(result.stdout.includes("publish=true")).toBe(status === 404);
+    }
+    expect(workflow).toContain("if: steps.registry.outputs.publish == 'true'");
+    expect(workflow).toContain("needs: [prepare, publish-codefree]");
+    expect(workflow).toContain('npm publish "$archive" --access public --provenance');
+  });
+
   it("blocks publication when any Apple signing or notarization credential is missing", () => {
     const workflow = readFileSync(".github/workflows/release.yml", "utf8");
     const prepare = workflow.split("\n  desktop-quality:")[0] ?? "";
@@ -20,15 +54,6 @@ describe("release verification", () => {
       "APPLE_TEAM_ID",
     ];
     const credentials = Object.fromEntries(names.map((name) => [name, `test-secret-${name}`]));
-    // Windows' bash alias may launch WSL, which does not inherit these test variables.
-    const bash =
-      process.platform === "win32"
-        ? resolve(
-            execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(),
-            "../../../bin/bash.exe",
-          )
-        : "bash";
-
     // 执行实际发布门禁，逐项缺失都必须失败，且诊断不能泄露任何凭据值。
     for (const missing of names) {
       const result = spawnSync(bash, ["-eu"], {

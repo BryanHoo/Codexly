@@ -77,10 +77,60 @@ jobs:
             test -n "${!credential}" || { echo "${credential} is required" >&2; exit 1; }
           done
 
+  publish-codefree:
+    name: Publish CodeFree O ACP if missing
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: publish-codefree-o-acp
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - name: Check CodeFree O ACP version
+        id: registry
+        shell: bash
+        run: |
+          # 只有明确的 404 才允许发布。网络故障、限流和权限错误都应中止流水线。
+          version="$(node -p "require('./packages/codefree-o-acp/package.json').version")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          status="$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/@bryanhu%2fcodefree-o-acp/$version")"
+          case "$status" in
+            200) echo "CodeFree O ACP $version already published" ;;
+            404) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "npm registry returned HTTP $status" >&2; exit 1 ;;
+          esac
+      - name: Test and publish CodeFree O ACP
+        if: steps.registry.outputs.publish == 'true'
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec vitest run packages/codefree-o-acp packages/provider-acp
+          archive="$RUNNER_TEMP/codefree-o-acp.tgz"
+          pnpm --filter @bryanhu/codefree-o-acp pack --out "$archive"
+          CODEXLY_CODEFREE_ARCHIVE="$archive" CODEXLY_REGISTRY_RELEASE_TEST=1 pnpm exec vitest run packages/provider-acp/src/registry-release.test.ts -t 'CodeFree O'
+          npm install --global npm@11.21.0
+          npm publish "$archive" --access public --provenance
+
   desktop-quality:
     name: Desktop quality gate
-    needs: prepare
+    needs: [prepare, publish-codefree]
     uses: ./.github/workflows/desktop-quality.yml
+    with:
+      release_sha: ${{ needs.prepare.outputs.sha }}
 
   desktop-webview:
     name: Desktop native WebView gate
