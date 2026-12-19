@@ -5,6 +5,7 @@ import {
   textFileEditorChinese,
   textFileEditorEnglish,
 } from "@codexly/frontend-core/text-file-editor";
+import { resolveChatFilePath } from "@codexly/frontend-core/project-file-reference";
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowUpRight, FileCode2 } from "lucide-react";
@@ -41,11 +42,32 @@ function FilePreviewBody({
   const { projectId, taskId, rootPath, read } = source;
   const { path, lineNumber } = reference;
   const query = useInfiniteQuery({
-    queryKey: ["projects", projectId, taskId ?? null, rootPath ?? null, "chat-file-preview", path],
-    initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam, signal }) => read(path, pageParam, signal),
-    getNextPageParam: (page, _pages, cursor) =>
-      page.nextCursor !== null && page.nextCursor > (cursor ?? 0) ? page.nextCursor : undefined,
+    queryKey: [
+      "projects",
+      projectId,
+      taskId ?? null,
+      rootPath ?? null,
+      "chat-file-preview",
+      path,
+      !!reference.lookup,
+    ],
+    initialPageParam: undefined as { path: string; cursor: number } | undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      // 缩写只在预览首屏查索引，后续分页和重试沿用同一路径，避免拼接不同文件的内容。
+      let target = pageParam?.path ?? path;
+      if (!pageParam && reference.lookup && rootPath !== undefined) {
+        target = await resolveChatFilePath(path, rootPath, (query) =>
+          source.search(rootPath, query, signal),
+        ).catch(() => path);
+        signal.throwIfAborted();
+      }
+      const page = await read(target, pageParam?.cursor, signal);
+      return { content: page.content, nextCursor: page.nextCursor, path: target };
+    },
+    getNextPageParam: (page, _pages, previous) =>
+      page.nextCursor !== null && page.nextCursor > (previous?.cursor ?? 0)
+        ? { path: page.path, cursor: page.nextCursor }
+        : undefined,
     gcTime: 30_000,
     staleTime: 30_000,
     retry: false,

@@ -56,6 +56,8 @@ export function TimelineImageProvider({
         : {
             projectId,
             rootPath: imageRootPath,
+            search: (root, query, signal) =>
+              client.searchProjectFiles(projectId, root, query, crypto.randomUUID(), { signal }),
             read: (path, cursor, signal) =>
               client.readProjectSourceFile(projectId, imageRootPath, path, cursor, { signal }),
           },

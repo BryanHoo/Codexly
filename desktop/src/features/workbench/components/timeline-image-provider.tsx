@@ -34,10 +34,11 @@ export function TimelineImageProvider({ children, projectId, taskId, rootPath }:
     () => client === undefined || queryClient === undefined ? null : {
       projectId,
       taskId,
-      rootPath,
+      rootPath: fileRootPath,
+      search: (root, query, signal) => client.searchProjectFiles(projectId, root, query, crypto.randomUUID(), { signal }),
       read: (path, cursor, signal) => client.readProjectSourceFile(projectId, rootPath, path, cursor, { taskId, signal }),
     },
-    [client, queryClient, projectId, taskId, rootPath],
+    [client, queryClient, projectId, taskId, rootPath, fileRootPath],
   );
   return (
     <MessageFilePreviewContext.Provider value={previewSource}>

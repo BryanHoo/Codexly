@@ -22,6 +22,39 @@ describe.each([
     Project: DesktopProject,
   },
 ])("$name chat file preview", ({ Response, Provider, Project }) => {
+  it("previews a shortened filename from a nested workspace directory", async () => {
+    await page.viewport(1280, 900);
+    const path = "src/assets/css/variables.less";
+    const project = {
+      projects: [],
+      client: {
+        searchProjectFiles: async (_project: string, root: string, query: string) => ({
+          data: root === "/worktrees/task" && query === "variables.less" ? [{ path }] : [],
+        }),
+        readProjectSourceFile: async (_project: string, _root: string, requested: string) => {
+          if (requested !== path) throw new Error("PROJECT_FILE_NOT_FOUND");
+          return { path, content: "nestedStyle", nextCursor: null };
+        },
+      },
+    };
+    await using screen = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Project.Provider value={project as unknown as React.ContextType<typeof Project>}>
+          <TooltipProvider>
+            <Provider projectId="project" taskId="task" rootPath="/worktrees/task">
+              <Response mode="static" onOpenFileReference={vi.fn()} previewFileReferences>
+                {"`variables.less`"}
+              </Response>
+            </Provider>
+          </TooltipProvider>
+        </Project.Provider>
+      </QueryClientProvider>,
+    );
+    await userEvent.hover(screen.getByRole("button", { name: /variables\.less/u }));
+    const preview = page.getByRole("region", { name: "variables.less" });
+    await expect.element(preview.getByText("nestedStyle")).toBeVisible();
+  });
+
   it("shows the workspace's missing-file message in a compact preview", async () => {
     await i18n.changeLanguage("zh-CN");
     const readProjectSourceFile = vi.fn().mockRejectedValue({ code: "PROJECT_FILE_NOT_FOUND" });

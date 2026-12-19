@@ -1,4 +1,4 @@
-import type { ProjectSourceFile } from "@codexly/protocol";
+import type { ProjectFileSearchPage, ProjectSourceFile } from "@codexly/protocol";
 import {
   createContext,
   useContext,
@@ -113,6 +113,7 @@ export type FilePreviewSource = Readonly<{
   projectId: string;
   rootPath: string | undefined;
   taskId?: string;
+  search: (root: string, query: string, signal: AbortSignal) => Promise<ProjectFileSearchPage>;
   read: (
     path: string,
     cursor: number | undefined,
