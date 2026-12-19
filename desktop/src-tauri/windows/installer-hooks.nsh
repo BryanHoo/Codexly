@@ -131,47 +131,52 @@ FunctionEnd
 !insertmacro CodexlyRuntimeCleanupFunction ""
 !insertmacro CodexlyRuntimeCleanupFunction "un."
 
-; /P /UPDATE is used by the updater. Do this before the maintenance page can
-; invoke an older uninstaller, including one that has no runtime cleanup hook.
-!define MUI_CUSTOMFUNCTION_GUIINIT CodexlyBeforeInstallerUI
-Function CodexlyBeforeInstallerUI
+; Tauri 在钩子返回后还会调用 Restart Manager，关闭失败会直接终止安装。
+; 先等主程序释放文件，再清理运行时，避免在用户保存工作时中断智能体。
+; GUIINIT 引入时 MAINBINARYNAME 尚未定义，文件名需与 tauri.conf.json 一致。
+!macro CodexlyWaitForAppExit attempts
   Push $0
   Push $1
-  ClearErrors
-  ${GetOptions} $CMDLINE "/UPDATE" $0
-  ${IfNot} ${Errors}
-    ; Let the updater finish its own exit before asking Restart Manager to stop
-    ; remaining instances. Opening an image for writing fails while it is mapped.
-    StrCpy $1 80
+  wait_for_app:
+    StrCpy $1 ${attempts}
     ${DoWhile} $1 > 0
-      ; Tauri includes this file before defining MAINBINARYNAME or UpdateMode.
-      ; Keep this name aligned with tauri.conf.json's mainBinaryName.
-      IfFileExists "$INSTDIR\codexly.exe" 0 updater_exited
+      IfFileExists "$INSTDIR\codexly.exe" 0 app_exited
       System::Call 'kernel32::CreateFileW(w "$INSTDIR\codexly.exe", i 0x40000000, i 7, p 0, i 3, i 0, p 0) p .r0'
       ${If} $0 P<> -1
         System::Call 'kernel32::CloseHandle(p r0)'
-        Goto updater_exited
+        Goto app_exited
       ${EndIf}
       Sleep 250
       IntOp $1 $1 - 1
     ${Loop}
-    MessageBox MB_OK|MB_ICONSTOP "Codexly is still running. Close it and retry the update." /SD IDOK
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Cannot replace $INSTDIR\codexly.exe. Quit Codexly completely, then click Retry." /SD IDCANCEL IDRETRY wait_for_app
     SetErrorLevel 1
-    Abort
-    updater_exited:
+    Abort "Cannot replace $INSTDIR\codexly.exe."
+  app_exited:
+  Pop $1
+  Pop $0
+!macroend
+
+; /P /UPDATE 可能先调用旧版卸载程序，需在维护页面之前给更新进程留出退出时间。
+!define MUI_CUSTOMFUNCTION_GUIINIT CodexlyBeforeInstallerUI
+Function CodexlyBeforeInstallerUI
+  Push $0
+  ClearErrors
+  ${GetOptions} $CMDLINE "/UPDATE" $0
+  ${IfNot} ${Errors}
+    !insertmacro CodexlyWaitForAppExit 80
     Call CodexlyStopInstalledRuntimes
   ${EndIf}
   ClearErrors
-  Pop $1
   Pop $0
 FunctionEnd
 
 !macro NSIS_HOOK_PREINSTALL
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro CodexlyWaitForAppExit 8
   Call CodexlyStopInstalledRuntimes
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  !insertmacro CodexlyWaitForAppExit 8
   Call un.CodexlyStopInstalledRuntimes
 !macroend

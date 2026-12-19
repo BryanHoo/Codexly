@@ -32,8 +32,8 @@ async function run(program, args, options = {}) {
   }
 }
 
-async function runningAgent(directory) {
-  const binary = join(directory, "runtime", "codex", "bin", "codex.exe");
+async function runningProcess(directory, relativePath = "runtime/codex/bin/codex.exe") {
+  const binary = join(directory, relativePath);
   await mkdir(dirname(binary), { recursive: true });
   await copyFile(join(process.env.SystemRoot, "System32", "PING.EXE"), binary);
   const child = spawn(binary, ["-t", "127.0.0.1"], { stdio: "ignore", windowsHide: true });
@@ -54,16 +54,16 @@ void test("Windows updates and uninstalls release legacy runtimes only in their 
   // Spaces and Unicode exercise the same full-path matching used in real installs.
   const root = await mkdtemp(join(tmpdir(), "Codexly 更新测试 "));
   const installation = join(root, "installed");
-  const other = await runningAgent(join(root, "other installation"));
-  let agent;
+  const other = await runningProcess(join(root, "other installation"));
+  let agent, app;
   try {
-    agent = await runningAgent(installation);
+    agent = await runningProcess(installation);
     await assert.rejects(open(agent.binary, "r+"), { code: "EBUSY" });
     const sentinel = join(installation, "user-data.txt");
     await writeFile(sentinel, "preserve user data");
     await writeFile(join(root, "payload"), "updated runtime");
     const script = join(root, "installer.nsi");
-    const installer = join(root, "setup.exe");
+    const installer = join(root, "codexly-regression.exe");
     await writeFile(script, `\uFEFFUnicode true
 RequestExecutionLevel user
 Name "Codexly Update Regression"
@@ -74,8 +74,7 @@ InstallDir "${installation}"
 !include "FileFunc.nsh"
 !define MAINBINARYNAME "codexly"
 !define PRODUCTNAME "Codexly Update Regression"
-Var UpdateMode
-; The main application has already exited; retain the Tauri macro interface.
+; 保留 Tauri 宏接口，避免测试依赖 Restart Manager 强制关闭进程。
 !macro CheckIfAppIsRunning executablePath productName
 !macroend
 !include "${hooks}"
@@ -84,6 +83,8 @@ Var UpdateMode
 !insertmacro MUI_LANGUAGE "English"
 Section
   !insertmacro NSIS_HOOK_PREINSTALL
+  SetOutPath "$INSTDIR"
+  File "/oname=codexly.exe" "${join(root, "payload")}"
   SetOutPath "$INSTDIR\\runtime\\codex\\bin"
   File "/oname=codex.exe" "${join(root, "payload")}"
   WriteUninstaller "$INSTDIR\\uninstall.exe"
@@ -94,18 +95,28 @@ Section Uninstall
 SectionEnd
 `);
     await run(nsis, ["/V2", script]);
-    await run(installer, ["/S"]);
+    // 主程序占用时静默安装应安全退出，不能先终止正在工作的运行时。
+    app = await runningProcess(installation, "codexly.exe");
+    await assert.rejects(run(installer, ["/S"]), { code: "ERR_ASSERTION" });
+    assert.equal(agent.child.exitCode, null);
+    assert.equal(app.child.exitCode, null);
+    // 同一个安装包在主程序延迟退出后应自动继续。
+    await Promise.all([
+      run(installer, ["/S"]),
+      delay(500).then(() => app.child.kill()),
+    ]);
+    assert.equal(await readFile(app.binary, "utf8"), "updated runtime");
     assert.equal(await readFile(agent.binary, "utf8"), "updated runtime");
     assert.equal(await readFile(sentinel, "utf8"), "preserve user data");
     assert.equal(other.child.exitCode, null);
-    agent = await runningAgent(installation);
+    agent = await runningProcess(installation);
     await chmod(agent.binary, 0o444);
     await assert.rejects(run(installer, ["/S"]), { code: "ERR_ASSERTION" });
     await chmod(agent.binary, 0o666);
     assert.equal((await readFile(agent.binary)).subarray(0, 2).toString(), "MZ");
     assert.equal(await readFile(sentinel, "utf8"), "preserve user data");
     assert.equal(other.child.exitCode, null);
-    agent = await runningAgent(installation);
+    agent = await runningProcess(installation);
     // _?= keeps NSIS in the original process so the test awaits the real uninstall.
     await run(join(installation, "uninstall.exe"), ["/S", `_?=${installation}`], {
       windowsVerbatimArguments: true,
@@ -114,7 +125,7 @@ SectionEnd
     assert.equal(await readFile(sentinel, "utf8"), "preserve user data");
     assert.equal(other.child.exitCode, null);
   } finally {
-    for (const child of [agent?.child, other.child]) {
+    for (const child of [app?.child, agent?.child, other.child]) {
       if (child && child.exitCode === null) {
         child.kill();
         await Promise.race([once(child, "exit"), delay(2000)]);
