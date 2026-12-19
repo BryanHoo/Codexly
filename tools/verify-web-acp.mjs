@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   mkdirSync,
   readFileSync,
@@ -11,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { createInterface } from "node:readline";
 import { webTargets } from "../.pnpmfile.mjs";
 
 export async function verifyWebAcp(app, tarball, root, archives) {
@@ -50,48 +51,56 @@ export async function verifyWebAcp(app, tarball, root, archives) {
   if (!archives) return;
   execFileSync("tar", ["-xzf", tarball, "-C", root]);
   const dist = join(root, "package/dist");
-  const { createRustWebServer, serverConfig } = await import(
-    pathToFileURL(join(dist, "rust-web-server.js"))
-  );
-  const options = { staticRoot: join(dist, "web") };
-  const { acpHost } = serverConfig(options, root);
   const name = `${app.name}-acp-host-${local}`;
   const directory = join(root, "package/node_modules", name);
-  assert.equal(
-    acpHost,
-    join(realpathSync(directory), process.platform === "win32" ? "acp-host.exe" : "acp-host"),
-  );
-  const server = createRustWebServer(options, root);
-  try {
-    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
-    const response = await fetch(origin + "/v1/acp/registry/progress", {
-      signal: AbortSignal.timeout(10000),
-    });
-    assert.equal(response.status, 200);
-    assert.ok(Array.isArray((await response.json()).operations));
-  } finally {
-    await server.close();
-  }
+  const acpHost = join(directory, process.platform === "win32" ? "acp-host.exe" : "acp-host");
 
-  // 用隔离的真实 CLI 验证启动失败。迁移 Worker 需要本机 SQLite 驱动，避免在发布检查时联网安装。
+  // 发布包只提供 CLI 入口。迁移 Worker 复用本机 SQLite 驱动，避免打包检查时联网安装。
   symlinkSync(
     realpathSync("node_modules/better-sqlite3"),
     join(root, "package/node_modules/better-sqlite3"),
     "junction",
   );
+  const args = [join(dist, "cli.js"), "start", "--no-open"];
+  const env = {
+    ...process.env,
+    HOME: root,
+    USERPROFILE: root,
+    APPDATA: root,
+    XDG_DATA_HOME: root,
+    CODEX_HOME: root,
+    CODEXLY_STARTUP_UPDATE_APPLIED: "1",
+  };
+  const server = spawn(process.execPath, args, { env, stdio: ["ignore", "pipe", "inherit"] });
+  const closed = once(server, "close");
+  const output = createInterface({ input: server.stdout, signal: AbortSignal.timeout(15_000) });
+  try {
+    let origin;
+    for await (const line of output) {
+      origin = /访问地址: (http:\/\/127\.0\.0\.1:\d+)/u.exec(line)?.[1];
+      if (origin) break;
+    }
+    assert.ok(origin, "Packed CLI did not announce a listening address");
+    const response = await fetch(origin + "/v1/acp/registry/progress", {
+      signal: AbortSignal.timeout(10_000),
+    });
+    assert.equal(response.status, 200);
+    assert.ok(Array.isArray((await response.json()).operations));
+  } finally {
+    if (process.platform === "win32" && server.exitCode === null && server.pid) {
+      // Windows 启动器和 Rust 服务是两个进程，退出检查时一并回收。
+      spawnSync("taskkill", ["/PID", String(server.pid), "/T", "/F"], { timeout: 5000 });
+    } else {
+      server.kill();
+    }
+    await closed;
+  }
+
   function expectFailure(reason) {
-    const result = spawnSync(process.execPath, [join(dist, "cli.js"), "start", "--no-open"], {
+    const result = spawnSync(process.execPath, args, {
       encoding: "utf8",
       timeout: 15000,
-      env: {
-        ...process.env,
-        HOME: root,
-        USERPROFILE: root,
-        APPDATA: root,
-        XDG_DATA_HOME: root,
-        CODEX_HOME: root,
-        CODEXLY_STARTUP_UPDATE_APPLIED: "1",
-      },
+      env,
     });
     assert.equal(result.status, 1, result.stderr);
     assert.ok(result.stderr.includes(reason), result.stderr);

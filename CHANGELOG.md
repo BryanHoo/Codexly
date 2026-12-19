@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.69.0] - 2026-12-19
+## [0.69.1] - 2026-12-19
 
 ### 新增
 
@@ -20,6 +20,12 @@
 
 - 修复 ACP 历史回放和工作树任务接续，改善宿主退出后中断任务的恢复。
 - 拉取、推送和提交前自动刷新 Git 工作区状态，减少外部变更导致的操作失败。
+
+## [0.69.0] - 2026-12-19
+
+### 发布说明
+
+- 此版本因 npm 打包校验引用了仅用于开发的入口而中止发布，相关更新已合并至 `0.69.1`。
 
 ## [0.68.0] - 2026-12-15
 
@@ -1492,7 +1498,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.1...HEAD
+[0.69.1]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...v0.69.1
 [0.69.0]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/BryanHoo/Codexly/compare/v0.67.2...v0.68.0
 [0.67.2]: https://github.com/BryanHoo/Codexly/compare/v0.67.1...v0.67.2
