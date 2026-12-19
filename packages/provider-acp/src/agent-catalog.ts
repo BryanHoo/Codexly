@@ -22,7 +22,7 @@ import { refreshAgentPath, resolveAgentEnvironment } from "./agent-environment.j
 import { isManagedCodexComplete, isManagedCodexEntry } from "./managed-codex-runtime.js";
 import { AcpAgentRecords, registered, type Installation } from "./agent-catalog-record.js";
 import { readDevReplay, replayCatalog, replayEngine } from "./dev-replay.js";
-import { NativeAgentCli } from "./agent-native-cli.js";
+import { NativeAgentCli, isNativeCodefree } from "./agent-native-cli.js";
 interface Dependencies {
   find(name: string): Promise<string | undefined>;
   disabled?(engine: AgentEngine): Promise<void>;
@@ -77,7 +77,9 @@ export class AcpAgentCatalog {
       operations: [...this.#operations.values()],
     };
   }
-  async #needsCodexRepair(record: Installation): Promise<boolean> {
+  async #needsRepair(record: Installation): Promise<boolean> {
+    if (record.engine === "acp-codefree-o") return isNativeCodefree(record);
+    if (record.engine !== "codex") return false;
     const runtime = this.#records.runtime(record.engine);
     const directory = record.managed ? join(runtime, record.managed.revision) : runtime;
     const entry = record.args[0];
@@ -316,10 +318,7 @@ export class AcpAgentCatalog {
             const record = registered(stored);
             // 在跨宿主锁内复核，首次安装、重装与修复均只下载本次发布验证的分发包。
             if (action === "repair") {
-              if (
-                !record ||
-                !(await this.#needsCodexRepair(this.#records.active(record) ?? record))
-              )
+              if (!record || !(await this.#needsRepair(this.#records.active(record) ?? record)))
                 return;
             } else if (record) return;
             await this.#records.checkRuntimeParent(engine);
@@ -345,6 +344,14 @@ export class AcpAgentCatalog {
             // shortcut: 旧版本在移除 Agent 时统一清理，能跨宿主确认版本已空闲后再提前回收。
             // 本机 CLI 仅用于发现，托管适配器自行选择配套运行时。更新保留用户原有环境。
             const env = { ...command.env, ...record?.env };
+            // 旧托管安装改用随包 CLI，手工指定的绝对路径继续生效。下载失败时写锁内不会发布新记录。
+            if (
+              engine === "acp-codefree-o" &&
+              record &&
+              isNativeCodefree(record) &&
+              !this.#records.isManaged(record, entry)
+            )
+              env["CODEFREE_O_PATH"] = record.command;
             return {
               ...command,
               ...(action === "repair" &&
@@ -407,6 +414,22 @@ export class AcpAgentCatalog {
   async configure(input: AcpAgentRegistration): Promise<void> {
     if (!Value.Check(AcpAgentRegistrationSchema, input)) throw new Error("ACP Agent 配置无效");
     await this.#startup;
+    // 启用检查会在登记锁内连接 Agent，必须先完成旧入口迁移，避免连接时重入同一把锁。
+    if (input.enabled && input.engine === "acp-codefree-o" && isNativeCodefree(input)) {
+      const previous = registered(await this.#records.read(input.engine));
+      if (previous?.command === input.command && isDeepStrictEqual(previous.args, input.args)) {
+        await this.#install(input.engine, "repair");
+        const migrated = registered(await this.#records.read(input.engine));
+        if (!migrated?.managed || isNativeCodefree(migrated))
+          throw new Error("CodeFree O ACP 迁移失败，请重试");
+        input = {
+          ...input,
+          command: migrated.command,
+          args: migrated.args,
+          env: { ...migrated.env, ...input.env },
+        };
+      }
+    }
     const result = await this.#records.write(input.engine, async (stored) => {
       const original = registered(stored);
       const current = this.#records.active(original);
@@ -460,11 +483,11 @@ export class AcpAgentCatalog {
     }
     let record = await this.#available(engine, allowDisabled);
     const entry = agents.registry.get(engine);
-    if (engine === "codex" && record && (await this.#needsCodexRepair(record))) {
+    if (record && (await this.#needsRepair(record))) {
       await this.#install(engine, "repair");
       record = await this.#available(engine, allowDisabled);
-      if (record && (await this.#needsCodexRepair(record)))
-        throw new Error("托管 Codex 运行时不完整，请重试");
+      if (record && (await this.#needsRepair(record)))
+        throw new Error(`托管 ${entry?.name ?? engine} 运行时不完整，请重试`);
     }
     if (!record) throw new Error("请先在 ACP 中安装并启用此 Agent");
     if (engine === "acp-antigravity-acp")

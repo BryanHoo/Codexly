@@ -4,11 +4,16 @@
     "composite": true,
     "emitDeclarationOnly": true,
     "outDir": "../../.cache/types/provider-acp",
-    "rootDir": "src",
+    "rootDir": "..",
     "tsBuildInfoFile": "../../.cache/types/provider-acp.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "src/**/*.json"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.json",
+    "../codefree-o-acp/src/**/*.ts",
+    "../codefree-o-acp/package.json"
+  ],
   "references": [
     {
       "path": "../protocol"

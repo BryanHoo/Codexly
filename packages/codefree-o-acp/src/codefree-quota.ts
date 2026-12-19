@@ -1,7 +1,7 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { AgentQuotaViewSchema, type CodefreeQuotaView } from "@codexly/protocol";
 import { Value } from "@sinclair/typebox/value";
-import { quotaResetTime } from "./quota-reset-time.js";
+import { quotaResetTime } from "../../provider-acp/src/quota-reset-time.js";
 
 interface WindowUsage {
   period: "5H" | "7D";

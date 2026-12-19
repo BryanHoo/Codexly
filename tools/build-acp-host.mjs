@@ -16,7 +16,27 @@ if (target.platform !== process.platform || target.arch !== process.arch) {
   );
 }
 const suffix = target.platform === "win32" ? ".exe" : "";
-const outfile = resolve(process.argv[2] ?? join(root, `.artifacts/acp/acp-host${suffix}`));
+// 本地 Web 和 Tauri 都携带本次源码生成的 npm 包。仅显式本地构建加入资源，正式构建忽略缓存。
+const local = process.argv[2] === "--local-codefree";
+const assets = [];
+if (local || process.env.CODEXLY_LOCAL_CODEFREE === "1") {
+  const archive = ".artifacts/local/codefree-o-acp.tgz";
+  await mkdir(join(root, ".artifacts/local"), { recursive: true });
+  const packed = spawnSync(
+    "pnpm",
+    ["--filter", "@bryanhu/codefree-o-acp", "pack", "--out", archive],
+    {
+      cwd: root,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    },
+  );
+  if (packed.status !== 0) throw packed.error ?? new Error("CodeFree O ACP 打包失败");
+  assets.push("--asset=" + archive);
+}
+const outfile = resolve(
+  (local ? undefined : process.argv[2]) ?? join(root, `.artifacts/acp/acp-host${suffix}`),
+);
 await mkdir(dirname(outfile), { recursive: true });
 const bun = join(root, "node_modules/bun/bin/bun.exe");
 const built = spawnSync(
@@ -31,6 +51,7 @@ const built = spawnSync(
     "--no-compile-autoload-dotenv",
     "--no-compile-autoload-bunfig",
     "--minify",
+    ...assets,
     "--external",
     "sharp",
     "--outfile",

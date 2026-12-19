@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { CodefreeOutput } from "./codefree-turn.js";
+import { CodefreeOutput } from "../../codefree-o-acp/src/codefree-turn.js";
 import { AcpEventProjection } from "./event-projection.js";
 import { projectAcpFileChanges } from "./file-changes.js";
 

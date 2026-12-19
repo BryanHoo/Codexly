@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { it, expect } from "vitest";
 import { createAcpPrompt } from "./turn-input.js";
 import sharp from "sharp";
-import { promptPart } from "./codefree-prompt-part.js";
+import { promptPart } from "../../codefree-o-acp/src/codefree-prompt-part.js";
 const empty = { text: "正文", files: [], images: [], skills: [], textAttachments: [] };
 it("文件使用持久副本的 ACP 资源链接，上传临时文件删除后仍可读取", async () => {
   const root = await mkdtemp(join(tmpdir(), "acp-input-"));

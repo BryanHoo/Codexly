@@ -40,7 +40,7 @@ export interface RegistryAgent {
   name: string;
   version: string;
   distribution: {
-    npx?: Spec & { package: string };
+    npx?: Spec & { package: string; archive?: Blob };
     uvx?: Spec & { package: string };
     binary?: Record<string, Binary>;
   };
@@ -111,8 +111,9 @@ export async function installRegistryAgent(
       // 按目标版本测速，避免只因镜像可达就选中尚未同步该版本的源。
       const registries = await selectRegistryOrder(
         signal,
-        `/${name.replace("/", "%2f")}/${version}`,
+        npm.archive ? undefined : `/${name.replace("/", "%2f")}/${version}`,
       );
+      const archive = join(destination, "agent.tgz");
       const observer = join(destination, "npm-download-progress.cjs");
       for (const [index, registry] of registries.entries()) {
         signal?.throwIfAborted();
@@ -122,6 +123,12 @@ export async function installRegistryAgent(
         const attemptsLeft = registries.length - index;
         const timeout = Math.max(1, Math.floor(remaining / attemptsLeft));
         try {
+          // npm 子进程无法访问宿主的虚拟文件。切源会清空暂存目录，每次尝试都重新写入。
+          if (npm.archive)
+            await writeFile(archive, new Uint8Array(await npm.archive.arrayBuffer()), {
+              flag: "wx",
+              mode: 0o600,
+            });
           if (report) {
             report({ stage: "installing" });
             await writeFile(observer, npmDownloadObserver, { flag: "wx", mode: 0o600 });
@@ -142,7 +149,7 @@ export async function installRegistryAgent(
               "--no-fund",
               "--omit=dev",
               "--",
-              npm.package,
+              npm.archive ? archive : npm.package,
               ...(name === CODEX_ACP_PACKAGE ? [`@openai/codex@${codexCliVersion}`] : []),
             ],
             timeout,
@@ -179,6 +186,7 @@ export async function installRegistryAgent(
         }
       }
       phase = "读取已安装的 npm 包信息失败";
+      if (npm.archive) await rm(archive, { force: true });
       if (report) await rm(observer, { force: true });
       const manifest = JSON.parse(
         await readFile(join(destination, "node_modules", name, "package.json"), "utf8"),
@@ -199,7 +207,7 @@ export async function installRegistryAgent(
         if (installed.version !== codexCliVersion)
           throw new AcpAgentInstallError("Codex CLI 与内置版本不一致");
       }
-      // CodeFree O 的 npm 包在各平台均以 .exe 文件发布原生入口，需要由宿主直接启动。
+      // npm 包的原生入口直接启动，脚本入口复用宿主解析出的 Node。
       const native = /\.exe$/i.test(entry);
       result = {
         command: native ? installedEntry : node,

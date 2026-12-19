@@ -1,6 +1,6 @@
 import { mapMcpElicitationFormFields } from "@codexly/core";
 import { expect, it, vi } from "vitest";
-import { answerCodefreeQuestion } from "./codefree-interaction.js";
+import { answerCodefreeQuestion } from "../../codefree-o-acp/src/codefree-interaction.js";
 
 it("保留 CodeFree O 单选、多选和自定义答案，并按原顺序回传", async () => {
   const json = vi.fn().mockResolvedValue({});

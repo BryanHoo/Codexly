@@ -3,9 +3,9 @@ import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
 import type { ReadableStream } from "node:stream/web";
 import { setTimeout as sleep } from "node:timers/promises";
-import { AcpAuthenticationRequiredError } from "@codexly/core";
-import type { AcpAgentLaunchOptions } from "./agent-launcher.js";
-import { observeAcpProcess, type AcpProcessCommand } from "./process.js";
+import { RequestError } from "@agentclientprotocol/sdk/unstable";
+import type { AcpAgentLaunchOptions } from "../../provider-acp/src/agent-launcher.js";
+import { observeAcpProcess, type AcpProcessCommand } from "../../provider-acp/src/process.js";
 
 const MAX_ERROR_BYTES = 8_192;
 
@@ -76,6 +76,7 @@ async function readPromptError(response: Response): Promise<string | undefined> 
 export async function startCodefreeServer(
   spec: AcpProcessCommand,
   options: AcpAgentLaunchOptions,
+  allowSignedOut = false,
 ): Promise<CodefreeServer> {
   options.signal?.throwIfAborted();
   const password = randomBytes(32).toString("hex");
@@ -167,26 +168,48 @@ export async function startCodefreeServer(
     const json = async <T>(path: string, cwd: string, body?: unknown, signal?: AbortSignal) =>
       (await (await request(path, cwd, body, signal)).json()) as T;
     const health = await json<{ version: string }>("/global/health", spec.cwd, undefined, startup);
-    const server = { request, json, version: health.version, close, exited, signal: life.signal };
     interface Status {
-      authenticated: boolean;
+      authenticated: unknown;
       login?: { state: string; authUrl?: string };
     }
     let auth = await json<Status>("/codefree/auth/status", spec.cwd, undefined, startup);
-    if (!auth.authenticated && options.codefreeLogin) {
-      auth = await json<Status>("/codefree/auth/login", spec.cwd, {}, startup);
+    if (auth.authenticated !== true && !allowSignedOut) throw RequestError.authRequired();
+    // OAuth 回调监听器属于当前 serve。只有显式 authenticate 才启动登录，并始终在同一进程确认结果。
+    let pending: Promise<void> | undefined;
+    async function login(cancel: AbortSignal) {
+      const signal = AbortSignal.any([cancel, life.signal, AbortSignal.timeout(135_000)]);
+      auth = await json<Status>("/codefree/auth/login", spec.cwd, {}, signal);
+      let offered = false;
       while (!auth.authenticated && auth.login?.state === "running") {
-        if (auth.login.authUrl) options.onStderrLine?.(auth.login.authUrl);
-        await sleep(400, undefined, { signal: startup });
-        auth = await json<Status>("/codefree/auth/status", spec.cwd, undefined, startup);
+        if (!offered && auth.login.authUrl) {
+          options.onStderrLine?.(auth.login.authUrl);
+          offered = true;
+        }
+        await sleep(400, undefined, { signal });
+        auth = await json<Status>("/codefree/auth/status", spec.cwd, undefined, signal);
       }
+      if (auth.authenticated !== true) throw RequestError.authRequired();
     }
-    if (!auth.authenticated) throw new AcpAuthenticationRequiredError();
     observe.ready();
-    return server;
+    return {
+      request,
+      json,
+      version: health.version,
+      close,
+      exited,
+      signal: life.signal,
+      get authenticated() {
+        return auth.authenticated === true;
+      },
+      login(signal) {
+        if (auth.authenticated === true) return Promise.resolve();
+        return (pending ??= login(signal).finally(() => {
+          pending = undefined;
+        }));
+      },
+    };
   } catch (error) {
-    if (!options.signal?.aborted && !(error instanceof AcpAuthenticationRequiredError))
-      observe.startFailed();
+    if (!options.signal?.aborted && !(error instanceof RequestError)) observe.startFailed();
     await close().catch(() => undefined);
     throw error;
   } finally {
@@ -194,6 +217,8 @@ export async function startCodefreeServer(
   }
 }
 export interface CodefreeServer {
+  readonly authenticated: boolean;
+  login(signal: AbortSignal): Promise<void>;
   request(
     path: string,
     cwd: string,

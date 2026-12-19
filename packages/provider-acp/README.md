@@ -11,7 +11,7 @@ Web CLI 通过 `AcpApplicationRuntime` 装配运行时，桌面端通过 Bun 编
 - **`AcpRuntime`**：通过动态引擎路由按项目按需装配任意合法 `AgentEngine`（`codex`、`claude`、`acp-*`）的 `AcpAgentProvider`，仅实际执行时启动目标 Agent。项目释放等待终态提交并清理进程；新连接先解析当前供应商配置，再创建或加载会话。
 - **`AcpApplicationRuntime`**：实现 Core 全局运行时端口，提供 ACP 模型与配置发现、按应用偏好选择智能体的辅助生成（提交说明、提示词优化）与任务自动标题生成，以及任务分支、接续与额度查询；旧版原生引擎专属接口明确拒绝。
 - **`AcpAgentCatalog` & `agent-installer`**：基于内置 ACP Registry 快照与 Codexly 内置 `codefree-o` 条目，支持首次启动 PATH 发现、npm / `uv` / 平台二进制托管安装（原子发布至 `agents/runtimes/<engine>/revision-<uuid>/`）、按发布快照固定下载版本并在后台下载、下次应用启动时切换托管版本、停用与移除墓碑标记。
-- **`codefree-adapter`（CodeFree O 原生适配）**：启动本机 `codefree-o serve`，通过带随机凭据的环回 HTTP 连接桥接内存 ACP 流，支持浏览器 OAuth 登录引导、原生模型/模式/命令发现、会话分支与删除、额度读取及 `/compact`。
+- [独立 CodeFree O ACP 包](../codefree-o-acp/README.md) 通过 stdio 接入宿主，管理本机 `codefree-o serve`，支持浏览器 OAuth 登录引导、原生模型/模式/命令发现、会话分支与删除、额度读取及 `/compact`。
 - **`AcpAgentService` / `AcpSettingsStore` / `agent-auth-profile`**：提供 ACP 认证（含问卷与 URL 引导）、Antigravity 临时后台会话认证探测、原始 `configOptions` 与新会话默认值持久化；生产环境使用基于 SQLite 的 `AcpStorageLeases` 进行跨进程互斥与死进程锁回收（无租约注入时回退独占文件锁），文件以 `0600` 临时文件同步原子替换。
 - **`startup-config` & `settings-snapshot`**：持久化脱敏后的启动配置缓存（含按模型隔离选项）与设置快照（绑定凭据及配置摘要，单项上限 2 MiB），加速冷启动渲染与首轮显式配置发送。
 - **`AcpProviderRouting`**：调用协商后的 `providers/list`、`providers/set`、`providers/disable`，公开状态仅含非敏感路由字段。Codex 使用 `CODEX_HOME`（默认 `~/.codex`）中的全局配置。应用内保存的自定义 Bearer 密钥写入权限为 `0600` 的 `config.toml`，字段为 `experimental_bearer_token`。请勿分享该文件。

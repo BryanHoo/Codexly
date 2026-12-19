@@ -1,0 +1,28 @@
+# CodeFree O ACP
+
+`@bryanhu/codefree-o-acp` 是 Codexly 仓库维护的独立 ACP Agent。安装包固定依赖已验证的 CodeFree O CLI。需要复用指定的 CLI 时，将 `CODEFREE_O_PATH` 设为其可执行文件的绝对路径。
+
+## 安装与接入
+
+在仓库根目录运行 `pnpm start` 或 `pnpm -C desktop tauri:local` 会自动打包当前源码。打开「设置 → ACP → 添加 Agent」安装 CodeFree O 即可验证，无需先发布或全局安装。安装器从本地宿主读取适配器归档，厂商 CLI 等依赖仍通过 npm 安装。
+
+已有同版本的托管安装会继续复用。验证重新构建的同版本代码时，请在 ACP 设置中移除并重新添加 CodeFree O。正式构建按目录中固定的 npm 版本安装。
+
+如需在其他 ACP 客户端使用，可在仓库根目录单独打包并全局安装。
+
+```sh
+pnpm --filter @bryanhu/codefree-o-acp pack --out codefree-o-acp.tgz
+npm install -g ./codefree-o-acp.tgz
+```
+
+将 ACP 客户端的启动命令设为 `codefree-o-acp`，参数留空。stdin 和 stdout 使用逐行 JSON-RPC。Agent 在本机启动仅监听环回地址的 `codefree-o serve`，退出时回收服务。可单独执行 `codefree-o-acp models` 读取模型列表。
+
+## 认证
+
+握手只检查当前账号。未登录时，客户端可以发送 `authenticate`，选择 `codefree-browser`。客户端应将 stderr 中的一次性授权链接仅展示给当前用户，避免记录或转发到日志。浏览器回调完成前请保持同一进程运行。也可以先使用原生 CLI 登录再启动 Agent。
+
+Codexly 会校验链接并提供浏览器与手动授权码两种交互。凭据由厂商 CLI 管理。会话沿用厂商原生 ID。
+
+## 发布
+
+适配器独立使用 `x.y.z` 版本。发布新代码时递增本目录 `package.json` 的版本，宿主目录直接读取该版本。Codexly 联合发布时自动检查 npm，已存在的版本会跳过发布。单独发版与首次授权见[发布说明](../../docs/operations/releasing.md#codefree-o-acp)。

@@ -191,9 +191,11 @@ export class AcpAgentRecords {
     const executableKey =
       engine === "codex"
         ? "CODEX_PATH"
-        : engine === "claude"
-          ? "CLAUDE_CODE_EXECUTABLE"
-          : undefined;
+        : engine === "acp-codefree-o"
+          ? "CODEFREE_O_PATH"
+          : engine === "claude"
+            ? "CLAUDE_CODE_EXECUTABLE"
+            : undefined;
     if (env && executableKey && entry && this.isManaged(record, entry)) {
       const executable = env[executableKey];
       if (executable && isAbsolute(executable)) {
@@ -211,13 +213,7 @@ export class AcpAgentRecords {
     }
     return {
       command: record.command,
-      // 旧安装记录在实际启动处迁移；手工配置的第三方 ACP 包装器保留原参数。
-      args:
-        engine === "acp-codefree-o" &&
-        /^codefree-o(?:\.exe)?$/i.test(basename(record.command)) &&
-        record.args.join(" ") === "acp"
-          ? ["serve"]
-          : record.args,
+      args: record.args,
       ...(env ? { env } : {}),
     };
   }

@@ -1,0 +1,32 @@
+{
+  "name": "@bryanhu/codefree-o-acp",
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BryanHoo/Codexly.git",
+    "directory": "packages/codefree-o-acp"
+  },
+  "type": "module",
+  "bin": {
+    "codefree-o-acp": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "catalog:",
+    "@sinclair/typebox": "catalog:",
+    "@srdcloud/codefree-o": "1.13.0"
+  },
+  "devDependencies": {
+    "@codexly/protocol": "workspace:*",
+    "tsup": "catalog:"
+  }
+}

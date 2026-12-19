@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import type { ToolCallContent } from "@agentclientprotocol/sdk/unstable";
-import { acpFilePatch } from "./file-changes.js";
+import { acpFilePatch } from "../../provider-acp/src/file-changes.js";
 
 export interface CodefreeFileState {
   status: string;

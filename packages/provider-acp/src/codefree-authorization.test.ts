@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import type * as Core from "@codexly/core";
 import {
   parseCodefreeAuthorization,
@@ -10,6 +10,13 @@ import {
 } from "./codefree-authorization.js";
 import { AcpRuntime } from "./runtime.js";
 import { withStorageCatalog } from "./storage-catalog.test-support.js";
+import { buildCodefreeFixture } from "./codefree-test-support.js";
+let cli: string;
+beforeAll(async () => {
+  const fixture = await buildCodefreeFixture();
+  cli = fixture.cli;
+  return fixture.cleanup;
+});
 
 const openBrowser = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>());
 vi.mock("@codexly/core", async (importOriginal) => ({
@@ -81,8 +88,8 @@ server.listen(0, "127.0.0.1", () => console.log("server listening on http://127.
         name: "CodeFree O",
         enabled: true,
         command: process.execPath,
-        args: [fixture, "serve"],
-        env: { OPENCODE_TEST_HOME: root },
+        args: [cli, fixture],
+        env: { OPENCODE_TEST_HOME: root, CODEFREE_O_PATH: process.execPath },
       }),
     );
 
@@ -139,8 +146,8 @@ server.listen(0,"127.0.0.1",()=>console.log("server listening on http://127.0.0.
         name: "CodeFree O",
         enabled: true,
         command: process.execPath,
-        args: [fixture, "acp"],
-        env: { OPENCODE_TEST_HOME: root },
+        args: [cli, fixture],
+        env: { OPENCODE_TEST_HOME: root, CODEFREE_O_PATH: process.execPath },
       }),
     );
     if (hasFile) {
@@ -265,9 +272,9 @@ api.listen(0,"127.0.0.1",()=>console.log("server listening on http://127.0.0.1:"
         engine: "acp-codefree-o" as const,
         name: "CodeFree O",
         command: process.execPath,
-        args: [peer],
+        args: [cli, peer],
         enabled: true,
-        env: { OPENCODE_TEST_HOME: root },
+        env: { OPENCODE_TEST_HOME: root, CODEFREE_O_PATH: process.execPath },
       };
       await runtime.catalog.configure(registration);
       await expect(runtime.catalog.command(engine)).rejects.toThrow("启用");

@@ -6,7 +6,7 @@ import type {
 import type { AcpProcessCommand } from "./process.js";
 import type { AcpAgentCatalog } from "./agent-catalog.js";
 import { launchNativeSession } from "./native-session-routing.js";
-import { launchCatalogAgent } from "./codefree-adapter.js";
+import { launchCatalogAgent } from "./catalog-agent.js";
 import { launchCodexSession } from "./codex-session-routing.js";
 import { CODEFREE_ENGINE, launchSignedInCodefree } from "./codefree-authorization.js";
 

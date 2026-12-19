@@ -6,7 +6,7 @@ import type { AgentEngine } from "@codexly/protocol";
 import { AcpAgentCatalog } from "./agent-catalog.js";
 import type { RegistryAgent } from "./agent-installer.js";
 import { NativeAgentCli } from "./agent-native-cli.js";
-import { registry } from "./agent-registry.js";
+import { codefreeAgent, registry } from "./agent-registry.js";
 const directories: string[] = [];
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
@@ -56,7 +56,7 @@ test("首次发现只启用已连接 Agent，暂时失败可重试，明确关�
     enabled: false,
   });
   expect(first.agents.find(({ engine }) => engine === "codex")?.error).toBeDefined();
-  expect(await catalog.command("acp-codefree-o")).toMatchObject({ command: "/bin/codefree-o" });
+  expect(await catalog.command("acp-codefree-o")).toMatchObject({ command: "/runtime/node" });
   await catalog.refresh();
   const command = await catalog.command("codex");
   await catalog.configure({ ...command, engine: "codex", name: "Codex", enabled: false });
@@ -82,7 +82,7 @@ test.skipIf(process.platform === "win32")(
     const select = (directory: string) =>
       writeFile(shellConfig, `printf 'interactive startup\\n'\nexport PATH="${directory}:$PATH"\n`);
     await select(first);
-    await writeFile(join(first, "codefree-o"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    await writeFile(join(first, "codefree-o-acp"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     await writeFile(join(second, "agy"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     const catalog = new AcpAgentCatalog(join(path, "catalog"), { install }, undefined, {
       HOME: path,
@@ -94,7 +94,7 @@ test.skipIf(process.platform === "win32")(
     ).toMatchObject({
       detected: true,
       installed: true,
-      command: await realpath(join(first, "codefree-o")),
+      command: await realpath(join(first, "codefree-o-acp")),
     });
     await select(second);
     const refreshed = await catalog.refresh();
@@ -120,7 +120,7 @@ test.skipIf(process.platform === "win32")(
     const { path, install } = await fixture();
     await mkdir(join(path, "pnpm"));
     await mkdir(join(path, ".bun", "bin"), { recursive: true });
-    await writeFile(join(path, "pnpm", "codefree-o"), "", { mode: 0o755 });
+    await writeFile(join(path, "pnpm", "codefree-o-acp"), "", { mode: 0o755 });
     await writeFile(join(path, ".bun", "bin", "agy"), "", { mode: 0o755 });
     const catalog = new AcpAgentCatalog(join(path, "catalog"), { install }, undefined, {
       HOME: path,
@@ -135,7 +135,7 @@ test.skipIf(process.platform === "win32")(
     });
     expect(agents.find(({ engine }) => engine === "acp-codefree-o")).toMatchObject({
       detected: true,
-      command: await realpath(join(path, "pnpm", "codefree-o")),
+      command: await realpath(join(path, "pnpm", "codefree-o-acp")),
     });
   },
 );
@@ -174,7 +174,7 @@ test("只为检测到的 CLI 自动安装适配器，原生 ACP 直接复用", a
   expect(page.agents.find((a) => a.engine === "codex")?.installed).toBe(true);
   expect(page.agents.find((a) => a.engine === "acp-codefree-o")?.installed).toBe(true);
   expect(page.agents.find((a) => a.engine === "claude")?.installed).toBe(false);
-  expect(install).toHaveBeenCalledTimes(1);
+  expect(install).toHaveBeenCalledTimes(2);
   expect(await catalog.runtimeVersion("codex")).toBe(registry.get("codex")?.version);
   await enable(catalog, "codex");
   expect((await catalog.command("codex")).env).not.toHaveProperty("CODEX_PATH");
@@ -252,7 +252,7 @@ test("只有旧 Antigravity 可执行文件时提示重装，禁止启动旧适�
     args: ["acp"],
   });
 });
-test("内置 CodeFree O 自动通过本机 CLI 启动无界面服务", async () => {
+test("本机只有 CodeFree O CLI 时安装独立 ACP 包", async () => {
   const { catalog, install } = await fixture(["codefree-o"]);
   const engine = "acp-codefree-o";
   expect((await catalog.list()).agents.find((agent) => agent.engine === engine)).toMatchObject({
@@ -263,29 +263,67 @@ test("内置 CodeFree O 自动通过本机 CLI 启动无界面服务", async () 
   });
   await enable(catalog, engine);
   expect(await catalog.command(engine)).toMatchObject({
-    command: "/bin/codefree-o",
-    args: ["serve"],
+    command: "/runtime/node",
+    args: ["/agent/index.js"],
   });
-  expect(install).not.toHaveBeenCalled();
+  expect(install.mock.calls[0]?.[0].distribution.npx?.package).toBe(
+    `@bryanhu/codefree-o-acp@${codefreeAgent.version}`,
+  );
 });
-test("旧 CodeFree O 安装记录自动使用新适配器", async () => {
-  const { catalog } = await fixture();
+test("旧托管 CLI 版本更高仍迁移一次，保留私有环境并使用配套 CLI", async () => {
+  const { catalog, path, install } = await fixture();
+  const engine = "acp-codefree-o";
+  await writeFile(
+    join(path, engine + ".json"),
+    JSON.stringify({
+      engine,
+      name: "CodeFree O",
+      command: "/old/codefree-o.exe",
+      args: ["serve"],
+      enabled: true,
+      env: { EXTRA: "keep" },
+      managed: { version: "1.13.0", revision: "revision-00000000-0000-4000-8000-000000000001" },
+    }),
+  );
+  const results = await Promise.all([catalog.command(engine), catalog.command(engine)]);
+  expect(install).toHaveBeenCalledOnce();
+  expect(results[0]).toEqual({
+    command: "/runtime/node",
+    args: ["/agent/index.js"],
+    env: { EXTRA: "keep" },
+  });
+  expect(results[1]).toEqual(results[0]);
+  expect(await catalog.runtimeVersion(engine)).toBe(registry.get(engine)?.version);
+});
+test("启用旧 CodeFree O 时先迁移再验证连接，失败仍可重试", async () => {
+  const { path, install } = await fixture();
+  const native = join(path, "codefree-o.exe");
+  await writeFile(native, "");
+  const catalog: AcpAgentCatalog = new AcpAgentCatalog(path, {
+    install,
+    find: () => Promise.resolve(undefined),
+    connected: async (engine) => (await catalog.command(engine, true)).command === "/runtime/node",
+  });
   await catalog.configure({
     engine: "acp-codefree-o",
     name: "CodeFree O",
-    command: "/bin/codefree-o.exe",
+    command: native,
     args: ["acp"],
     enabled: true,
   });
+  install.mockRejectedValueOnce(new Error("offline"));
+  await expect(enable(catalog, "acp-codefree-o")).rejects.toThrow("offline");
   await enable(catalog, "acp-codefree-o");
   expect(await catalog.command("acp-codefree-o")).toMatchObject({
-    command: "/bin/codefree-o.exe",
-    args: ["serve"],
+    command: "/runtime/node",
+    args: ["/agent/index.js"],
+    env: { CODEFREE_O_PATH: native },
   });
 });
 test.each([
   ["codex", "CODEX_PATH"],
   ["claude", "CLAUDE_CODE_EXECUTABLE"],
+  ["acp-codefree-o", "CODEFREE_O_PATH"],
 ] as const)("托管 %s 忽略已失效的旧原生路径，保留私有环境与显式命令", async (engine, key) => {
   const { catalog, path } = await fixture();
   await catalog.install(engine);

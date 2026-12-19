@@ -2,14 +2,17 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { startCodefreeAdapter } from "./codefree-adapter.js";
-import { startCodefreeServer, type CodefreeServer } from "./codefree-server.js";
+import { startCodefreeAdapter } from "./codefree-test-support.js";
+import {
+  startCodefreeServer,
+  type CodefreeServer,
+} from "../../codefree-o-acp/src/codefree-server.js";
 import { applyAcpConfig } from "./configuration.js";
 import { AcpSettingsStore } from "./settings-store.js";
 import { AcpStartupConfig } from "./startup-config.js";
 import { initializeStartupAwareSession } from "./startup-config-runtime.js";
 
-vi.mock("./codefree-server.js", () => ({ startCodefreeServer: vi.fn() }));
+vi.mock("../../codefree-o-acp/src/codefree-server.js", () => ({ startCodefreeServer: vi.fn() }));
 
 it("项目连接保留旧会话，新任务可选用更新后的原生模型并发送", async () => {
   const cwd = await realpath(process.cwd());
@@ -23,6 +26,7 @@ it("项目连接保留旧会话，新任务可选用更新后的原生模型并�
     });
     const server = {
       version: "1.11.2",
+      authenticated: true,
       signal: new AbortController().signal,
       exited: exited.promise,
       close,

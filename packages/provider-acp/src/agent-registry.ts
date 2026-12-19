@@ -5,17 +5,24 @@ import {
 } from "@codexly/protocol";
 import { basename } from "node:path";
 import type { RegistryAgent } from "./agent-installer.js";
+import codefreePackage from "../../codefree-o-acp/package.json" with { type: "json" };
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 
-// CodeFree O 的服务接口由内置 ACP 适配器调用。验证兼容性后随 Codexly 发布一起调整版本。
-const codefreeVersion = "1.13.0";
+// 只信任编译进宿主的本地归档，工作目录或运行时环境无法替换安装来源。
+declare const Bun: { embeddedFiles: File[] };
+const archive =
+  typeof Bun === "undefined"
+    ? undefined
+    : Bun.embeddedFiles.find((file) => basename(file.name) === "codefree-o-acp.tgz");
+// 目录跟踪独立适配器版本，厂商 CLI 版本由适配器自行固定。
+const { name: codefreeName, version: codefreeVersion } = codefreePackage;
 export const codefreeAgent: RegistryAgent & { description: string } = {
   id: "codefree-o",
   name: "CodeFree O",
   version: codefreeVersion,
   description: "CodeFree O coding agent",
   distribution: {
-    npx: { package: `@srdcloud/codefree-o@${codefreeVersion}`, args: ["serve"] },
+    npx: { package: `${codefreeName}@${codefreeVersion}`, ...(archive && { archive }) },
   },
 };
 
@@ -38,6 +45,7 @@ export const registry = new Map<AgentEngine, RegistryAgent & { description: stri
 
 // 原生 CLI 可触发安装配套适配器，已经支持 ACP 的入口优先直接复用。
 const nativeCliNames: Record<string, string> = {
+  "codefree-o": "codefree-o",
   "codex-acp": "codex",
   "claude-acp": "claude",
 };
@@ -55,10 +63,7 @@ export const registryAliases: Record<string, string[]> = {
   "codex-acp": ["codex-acp", "codex"],
   "claude-acp": ["claude-agent-acp", "claude-acp", "claude"],
   "antigravity-acp": ["agy", "antigravity"],
-  // Windows 的 npm 全局安装把原生入口放在同级 node_modules 下，可直接启动。
-  ...(process.platform === "win32"
-    ? { "codefree-o": ["node_modules/@srdcloud/codefree-o/bin/codefree-o", "codefree-o"] }
-    : {}),
+  "codefree-o": ["codefree-o-acp", "codefree-o"],
 };
 
 type Registration = AcpAgentRegistration | { engine: AgentEngine; removed: true };

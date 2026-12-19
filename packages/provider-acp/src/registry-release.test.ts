@@ -1,8 +1,6 @@
-import { mkdtemp, mkdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 import { codefreeAgent } from "./agent-registry.js";
@@ -26,20 +24,27 @@ it("官方 Agent 的 npm 分发固定为目录版本", () => {
 
 // 发布门禁从快照安装真实固定版本；不允许编译宿主或开发依赖替代被测安装产物。
 describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发布安装与握手", () => {
-  it("codefree-o 在当前平台安装原生入口并执行版本检查", async () => {
+  it("CodeFree O 独立包在未登录环境完成 ACP 握手", async () => {
     const root = await mkdtemp(join(tmpdir(), "acp-codefree-release-"));
     try {
       // 厂商安装脚本会配置用户运行时。测试将运行时隔离，首次登录留给真实账号流程。
       const env = { ...process.env, OPENCODE_TEST_HOME: root };
-      const installed = await installRegistryAgent(codefreeAgent, join(root, "runtime"), env);
-      expect(installed.args).toEqual(["serve"]);
-      const result = await promisify(execFile)(installed.command, ["--version"], {
-        env,
-        cwd: root,
-        timeout: 30_000,
-        windowsHide: true,
-      });
-      expect(result.stdout.trim()).toBe(codefreeAgent.version);
+      // PR 和发布前校验安装实际 tarball，发布后不传归档路径，强制经过 npm 目录。
+      const archive = process.env["CODEXLY_CODEFREE_ARCHIVE"];
+      const agent = structuredClone(codefreeAgent);
+      if (archive && agent.distribution.npx)
+        agent.distribution.npx.archive = new Blob([await readFile(archive)]);
+      const installed = await installRegistryAgent(agent, join(root, "runtime"), env);
+      const handle = await AcpProcess.start({ ...installed, cwd: root, env });
+      try {
+        expect(handle.connection.initialization.agentInfo?.version).toBe(codefreeAgent.version);
+        expect(handle.connection.initialization.authMethods).toContainEqual(
+          expect.objectContaining({ id: "codefree-browser" }),
+        );
+        expect(handle.connection.initialization._meta?.["codexly.dev/signedIn"]).toBe(false);
+      } finally {
+        await handle.close();
+      }
     } finally {
       // Windows 可能在版本进程退出后短暂持有可执行文件。
       await rm(root, { recursive: true, force: true, maxRetries: 8 });

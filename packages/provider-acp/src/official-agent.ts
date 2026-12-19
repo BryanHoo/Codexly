@@ -2,7 +2,7 @@ import { AcpAgentCatalog } from "./agent-catalog.js";
 import type { AgentEngine } from "@codexly/protocol";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { launchCatalogAgent } from "./codefree-adapter.js";
+import { launchCatalogAgent } from "./catalog-agent.js";
 import { registry } from "./agent-registry.js";
 
 function agentCatalog(environment: NodeJS.ProcessEnv) {

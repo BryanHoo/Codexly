@@ -1,10 +1,13 @@
 import { realpath } from "node:fs/promises";
 import { expect, it, vi } from "vitest";
 import type { AcpClientCallbacks } from "./connection.js";
-import { startCodefreeAdapter } from "./codefree-adapter.js";
-import { startCodefreeServer, type CodefreeServer } from "./codefree-server.js";
+import { startCodefreeAdapter } from "./codefree-test-support.js";
+import {
+  startCodefreeServer,
+  type CodefreeServer,
+} from "../../codefree-o-acp/src/codefree-server.js";
 
-vi.mock("./codefree-server.js", () => ({ startCodefreeServer: vi.fn() }));
+vi.mock("../../codefree-o-acp/src/codefree-server.js", () => ({ startCodefreeServer: vi.fn() }));
 
 it("公布审批策略，按会话保存和恢复，并只回应当前回合的原生审批", async () => {
   const cwd = await realpath(process.cwd());
@@ -61,6 +64,7 @@ it("公布审批策略，按会话保存和恢复，并只回应当前回合的�
     signal: new AbortController().signal,
     exited: exited.promise,
     version: "1.11.2",
+    authenticated: true,
     close: () => {
       exited.resolve(undefined);
       return exited.promise;

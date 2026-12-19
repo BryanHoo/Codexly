@@ -303,14 +303,12 @@ export async function readConnectedQuota(
       signal?.throwIfAborted();
       if (
         !native &&
-        !handle.readCodefreeQuota &&
         connection.initialization.agentCapabilities._meta?.["codexly/account-quota"] !== 1
       )
         throw error;
     }
   }
   if (native) return native(signal);
-  if (handle.readCodefreeQuota) return handle.readCodefreeQuota(signal);
   if (connection.initialization.agentCapabilities?._meta?.["codexly/account-quota"] !== 1)
     return unavailableQuota("UNSUPPORTED");
   const stop = AbortSignal.any([AbortSignal.timeout(10000), ...(signal ? [signal] : [])]);

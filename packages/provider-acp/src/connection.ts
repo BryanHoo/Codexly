@@ -61,7 +61,7 @@ export class AcpConnection {
   static async connect(
     stream: acp.Stream,
     callbacks: AcpClientCallbacks = {},
-    options: { handshakeTimeoutMs?: number; nativeImageFiles?: boolean } = {},
+    options: { handshakeTimeoutMs?: number } = {},
   ): Promise<AcpConnection> {
     let updates = Promise.resolve();
     const replaying = new Set<string>();
@@ -153,7 +153,7 @@ export class AcpConnection {
       return new AcpConnection(
         initialization,
         transport,
-        options.nativeImageFiles === true,
+        initialization.agentCapabilities?._meta?.["codexly/native-image-files"] === 1,
         () => updates,
         authStatus,
         quota,

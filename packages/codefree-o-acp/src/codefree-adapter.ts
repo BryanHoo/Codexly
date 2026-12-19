@@ -1,16 +1,12 @@
+import manifest from "../package.json" with { type: "json" };
 import { quotaView, type CodefreeQuotaSnapshot } from "./codefree-quota.js";
 import { realpath } from "node:fs/promises";
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import { AcpConnection, type AcpClientCallbacks } from "./connection.js";
-import type { AcpAgentLaunchOptions } from "./agent-launcher.js";
-import { AcpProcess, type AcpProcessCommand } from "./process.js";
-import { AcpStartupError } from "@codexly/core";
-import { diagnoseCodexStartup } from "./native-connection.js";
+import type { AcpAgentLaunchOptions } from "../../provider-acp/src/agent-launcher.js";
+import type { AcpProcessCommand } from "../../provider-acp/src/process.js";
 import { startCodefreeServer, type CodefreeServer } from "./codefree-server.js";
-import { projectAcpConfig } from "./session-options.js";
 import { CodefreeBackends } from "./codefree-backends.js";
 import { readCodefreeConfiguration, type CodefreeOption } from "./codefree-configuration.js";
-import { nativeAcpModelRefresh } from "./model-refresh.js";
 import { CodefreeOutput, runCodefreeTurn, type NativeMessage } from "./codefree-turn.js";
 import type { CodefreeTurnState } from "./codefree-turn-status.js";
 
@@ -22,7 +18,6 @@ import {
   readOwnedSession,
   type NativeSession,
 } from "./codefree-session.js";
-import { CODEFREE_LOGIN } from "./codefree-authorization.js";
 import {
   codefreeApprovalId,
   codefreeApprovalMetadata,
@@ -31,21 +26,21 @@ import {
 } from "./codefree-permissions.js";
 type Client = acp.AgentRequestContext<acp.PromptRequest>["client"];
 const pathFor = (id: string) => "/session/" + encodeURIComponent(id);
-/** 两端使用同一 SDK 内存传输，项目级连接复用 serve，任务仍用厂商原生 sessionId 持久化。 */
-export async function startCodefreeAdapter(
+export async function serveCodefree(
+  stream: acp.Stream,
   spec: AcpProcessCommand,
-  callbacks: AcpClientCallbacks = {},
   options: AcpAgentLaunchOptions = {},
 ) {
-  const initial = await startCodefreeServer(spec, options);
+  const initial = await startCodefreeServer(spec, options, true);
   const shared = new CodefreeBackends(initial, (signal) =>
     startCodefreeServer(spec, {
       signal,
       ...(options.onDiagnostic && { onDiagnostic: options.onDiagnostic }),
     }),
   );
-  const outgoing = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
-  const incoming = new TransformStream<acp.AnyMessage, acp.AnyMessage>();
+  const checkAuth = () => {
+    if (!initial.authenticated) throw acp.RequestError.authRequired();
+  };
   interface Session {
     cwd: string;
     server: CodefreeServer;
@@ -100,6 +95,7 @@ export async function startCodefreeAdapter(
     client: Client,
     kind: "new" | "resume" | "fork",
   ) => {
+    checkAuth();
     const { additionalDirectories, mcpServers } = params;
     const grants = directoryPatch(params.cwd, additionalDirectories);
     const base = shared.retain();
@@ -283,9 +279,15 @@ export async function startCodefreeAdapter(
       compaction = !!params.clientCapabilities?.session?.compaction;
       return {
         protocolVersion: acp.PROTOCOL_VERSION,
-        agentInfo: { name: "CodeFree O", version: initial.version },
-        authMethods: [{ id: CODEFREE_LOGIN, name: "CodeFree O" }],
+        _meta: {
+          "codexly.dev/codefree": 1,
+          "codexly.dev/signedIn": initial.authenticated,
+          "codexly.dev/cliVersion": initial.version,
+        },
+        agentInfo: { name: "CodeFree O", version: manifest.version },
+        authMethods: [{ id: "codefree-browser", name: "CodeFree O" }],
         agentCapabilities: {
+          _meta: { "codexly/account-quota": 1, "codexly/native-image-files": 1 },
           loadSession: true,
           mcpCapabilities: { http: true },
           promptCapabilities: { image: true, embeddedContext: true },
@@ -300,9 +302,9 @@ export async function startCodefreeAdapter(
         },
       };
     })
-    .onRequest(acp.methods.agent.authenticate, ({ params }) => {
-      if (params.methodId !== CODEFREE_LOGIN) throw new Error("未知的 CodeFree O 登录方式");
-      // 连接创建前已由 serve 确认当前企业账号，设置页可独立发起浏览器登录。
+    .onRequest(acp.methods.agent.authenticate, async ({ params, signal }) => {
+      if (params.methodId !== "codefree-browser") throw new Error("未知的 CodeFree O 登录方式");
+      await initial.login(signal);
       return {};
     })
     .onRequest(methods.new, ({ params, client }) => bind(params, client, "new"))
@@ -323,7 +325,10 @@ export async function startCodefreeAdapter(
         for (const part of message.parts) await output.part(part, message.info.role === "user");
       return opened;
     })
-    .onRequest(methods.list, ({ params }) => shared.use((server) => listSessions(server, params)))
+    .onRequest(methods.list, ({ params }) => {
+      checkAuth();
+      return shared.use((server) => listSessions(server, params));
+    })
     .onRequest(methods.fork, ({ params, client }) => {
       if (params.cursorId) throw new Error("CodeFree O 仅支持完整会话分支");
       return bind(params, client, "fork");
@@ -333,6 +338,7 @@ export async function startCodefreeAdapter(
       return {};
     })
     .onRequest(methods.delete, async ({ params }) => {
+      checkAuth();
       const state = sessions.get(params.sessionId);
       if (turns.has(params.sessionId)) throw new Error("请先取消运行中的会话");
       const remove = async (server: CodefreeServer) => {
@@ -390,69 +396,12 @@ export async function startCodefreeAdapter(
     .onNotification(methods.cancel, ({ params }) => {
       turns.get(params.sessionId)?.cancel.abort();
     })
-    .connect({ readable: outgoing.readable, writable: incoming.writable });
-  shared.onExit = () => {
-    agent.close();
-  };
-  const close = () => {
-    agent.close();
-    return Promise.all([shared.close(), ...Array.from(privateServers, (s) => s.close())]).then(
-      () => undefined,
-    );
-  };
-  try {
-    options.signal?.throwIfAborted();
-    const connection = await AcpConnection.connect(
-      { readable: incoming.readable, writable: outgoing.writable },
-      callbacks,
-      { ...options, nativeImageFiles: true },
-    );
-    nativeAcpModelRefresh.set(connection, async (id, model) => {
-      const state = session(id);
-      // 正在处理回合以及带独立 MCP 配置的会话继续使用自己的进程。
-      if (turns.has(id) || privateServers.has(state.server)) return;
-      const previous = state.server;
-      const read = (server: CodefreeServer) =>
-        readCodefreeConfiguration(server, state.cwd, AbortSignal.timeout(8_000));
-      let confirmed: Awaited<ReturnType<typeof read>> | undefined;
-      const backend = await shared.refresh(previous, async (candidate) => {
-        confirmed = await read(candidate);
-        return confirmed.models.some(({ value }) => value === model);
-      });
-      if (!backend) return;
-      shared.retain(backend);
-      let switched = false;
-      try {
-        const updated = confirmed ?? (await read(backend));
-        const next = updated.configOptions.find((option) => option.id === "model");
-        if (!next?.options.some((option) => option.value === model)) return;
-        if (sessions.get(id) !== state || state.server !== previous || turns.has(id)) return;
-        // 原生会话保存在同一数据库。只迁移这个空闲会话，提交仍使用原 sessionId。
-        const selected = state.configOptions.find((option) => option.id === "model")?.currentValue;
-        // 先保留会话实际选值，使后续 setConfigOption 即使等于新目录默认值也会写入原生记录。
-        next.currentValue = selected ?? "";
-        state.server = backend;
-        state.models = updated.models;
-        state.configOptions = [
-          next,
-          ...state.configOptions.filter((option) => option.id !== "model"),
-        ];
-        state.commands = commandsFor(backend, state.cwd);
-        variantOptions(state);
-        switched = true;
-        const published = projectAcpConfig(state.configOptions);
-        await connection.cacheSessionConfiguration(id, published);
-        return published;
-      } finally {
-        await shared.release(switched ? previous : backend);
-      }
-    });
-    void connection.closed.then(close, close).catch(() => undefined);
-    return {
-      connection,
-      close,
-      readCodefreeQuota: (signal?: AbortSignal) =>
-        shared.use(async (server) =>
+    .onRequest(
+      "_codexly/account/quota",
+      () => ({}),
+      ({ signal }) => {
+        checkAuth();
+        return shared.use(async (server) =>
           quotaView(
             await server.json<CodefreeQuotaSnapshot>(
               "/api/aebackend/quota/v1/me",
@@ -461,30 +410,72 @@ export async function startCodefreeAdapter(
               signal,
             ),
           ),
-        ),
-    };
-  } catch (error) {
-    await close();
-    throw error;
-  }
-}
-
-/** CodeFree O 始终由项目实现 ACP；只有其他引擎使用通用 stdio 启动器。 */
-export function launchCatalogAgent(
-  engine: string,
-  spec: AcpProcessCommand,
-  callbacks: AcpClientCallbacks = {},
-  options: AcpAgentLaunchOptions = {},
-) {
-  if (engine === "acp-codefree-o") return startCodefreeAdapter(spec, callbacks, options);
-  return AcpProcess.start(spec, callbacks, options).catch(async (error: unknown) => {
-    if (options.signal?.aborted) throw error;
-    const code = error instanceof Error && "code" in error ? error.code : undefined;
-    if (code === "ENOENT") throw new AcpStartupError("ACP_COMMAND_NOT_FOUND", error);
-    if (code === "EACCES" || code === "EPERM")
-      throw new AcpStartupError("ACP_COMMAND_DENIED", error);
-    if (engine === "codex")
-      throw await diagnoseCodexStartup(error, spec.cwd, { ...process.env, ...spec.env });
-    throw error;
-  });
+        );
+      },
+    )
+    .onRequest(
+      "_codefree/refreshModel",
+      (value) => {
+        if (
+          !value ||
+          typeof value !== "object" ||
+          !("id" in value) ||
+          typeof value.id !== "string" ||
+          !("model" in value) ||
+          typeof value.model !== "string"
+        )
+          throw new Error("模型刷新参数无效");
+        return { id: value.id, model: value.model };
+      },
+      async ({ params: { id, model } }) => {
+        const state = session(id);
+        // 正在处理回合以及带独立 MCP 配置的会话继续使用自己的进程。
+        if (turns.has(id) || privateServers.has(state.server)) return;
+        const previous = state.server;
+        const read = (server: CodefreeServer) =>
+          readCodefreeConfiguration(server, state.cwd, AbortSignal.timeout(8_000));
+        let confirmed: Awaited<ReturnType<typeof read>> | undefined;
+        const backend = await shared.refresh(previous, async (candidate) => {
+          confirmed = await read(candidate);
+          return confirmed.models.some(({ value }) => value === model);
+        });
+        if (!backend) return;
+        shared.retain(backend);
+        let switched = false;
+        try {
+          const updated = confirmed ?? (await read(backend));
+          const next = updated.configOptions.find((option) => option.id === "model");
+          if (!next?.options.some((option) => option.value === model)) return;
+          if (sessions.get(id) !== state || state.server !== previous || turns.has(id)) return;
+          // 原生会话保存在同一数据库。只迁移这个空闲会话，提交仍使用原 sessionId。
+          const selected = state.configOptions.find(
+            (option) => option.id === "model",
+          )?.currentValue;
+          // 先保留会话实际选值，使后续 setConfigOption 即使等于新目录默认值也会写入原生记录。
+          next.currentValue = selected ?? "";
+          state.server = backend;
+          state.models = updated.models;
+          state.configOptions = [
+            next,
+            ...state.configOptions.filter((option) => option.id !== "model"),
+          ];
+          state.commands = commandsFor(backend, state.cwd);
+          variantOptions(state);
+          switched = true;
+          return state.configOptions;
+        } finally {
+          await shared.release(switched ? previous : backend);
+        }
+      },
+    )
+    .connect(stream);
+  shared.onExit = () => {
+    agent.close();
+  };
+  const close = async () => {
+    agent.close();
+    await Promise.all([shared.close(), ...Array.from(privateServers, (s) => s.close())]);
+  };
+  void agent.closed.then(close, close).catch(() => undefined);
+  return { close, closed: agent.closed };
 }

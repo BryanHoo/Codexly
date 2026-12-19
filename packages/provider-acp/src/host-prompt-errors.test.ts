@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, it, vi } from "vitest";
 import { AcpHost } from "./host.js";
-import { launchCatalogAgent } from "./codefree-adapter.js";
+import { launchCatalogAgent } from "./catalog-agent.js";
 
 it("Codex 握手失败时区分已删除的配置目录和损坏的配置，不公开原始内容", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "acp-startup-"));

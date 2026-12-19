@@ -2,10 +2,17 @@ import { createServer } from "node:http";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { it, expect, vi } from "vitest";
+import { beforeAll, it, expect, vi } from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
-import { launchCatalogAgent } from "./codefree-adapter.js";
-import { CodefreeOutput } from "./codefree-turn.js";
+import { launchCatalogAgent } from "./catalog-agent.js";
+import { CodefreeOutput } from "../../codefree-o-acp/src/codefree-turn.js";
+import { buildCodefreeFixture } from "./codefree-test-support.js";
+let cli: string;
+beforeAll(async () => {
+  const fixture = await buildCodefreeFixture();
+  cli = fixture.cli;
+  return fixture.cleanup;
+});
 
 it("事件增量和最终快照只投影一次", async () => {
   const chunks: string[] = [];
@@ -77,7 +84,12 @@ server.listen(0, "127.0.0.1", () => console.log("server listening on http://127.
   try {
     const handle = await launchCatalogAgent(
       "acp-codefree-o",
-      { command: process.execPath, args: [script, "serve"], cwd },
+      {
+        command: process.execPath,
+        args: [cli, script],
+        env: { CODEFREE_O_PATH: process.execPath },
+        cwd,
+      },
       {
         onUpdate: ({ update }) => {
           updates.push(update);
@@ -116,10 +128,11 @@ it.skipIf(process.env["CODEXLY_CODEFREE_LIVE"] !== "1")(
     const handle = await launchCatalogAgent(
       "acp-codefree-o",
       {
-        command: "codefree-o",
-        args: ["serve"],
+        command: process.execPath,
+        args: [cli],
         cwd,
         env: {
+          CODEFREE_O_PATH: "codefree-o",
           OPENCODE_CONFIG_CONTENT: JSON.stringify({
             command: {
               codexlycheck: { template: "只回复 OK。请勿调用工具。", description: "测试命令" },
@@ -236,8 +249,9 @@ it.skipIf(process.env["CODEXLY_CODEFREE_LIVE"] !== "1")(
     const address = http.address();
     if (!address || typeof address === "string") throw new Error("测试 MCP 地址无效");
     const handle = await launchCatalogAgent("acp-codefree-o", {
-      command: "codefree-o",
-      args: ["serve"],
+      command: process.execPath,
+      args: [cli],
+      env: { CODEFREE_O_PATH: "codefree-o" },
       cwd,
     });
     try {

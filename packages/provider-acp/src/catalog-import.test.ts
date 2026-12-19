@@ -1,5 +1,5 @@
-import { listSessions } from "./codefree-session.js";
-import type { CodefreeServer } from "./codefree-server.js";
+import { listSessions } from "../../codefree-o-acp/src/codefree-session.js";
+import type { CodefreeServer } from "../../codefree-o-acp/src/codefree-server.js";
 import { createAcpLocalTask } from "./task-creation.js";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { expect, it, vi } from "vitest";

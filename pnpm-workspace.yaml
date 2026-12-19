@@ -4,6 +4,7 @@ packages:
   - "desktop"
 
 allowBuilds:
+  "@srdcloud/codefree-o": true
   # Bun 仅用于将 ACP 宿主原生编译为桌面和 Web 共用的独立程序。
   bun: true
   # SQLite Adapter 通过独立 Worker 加载原生驱动。

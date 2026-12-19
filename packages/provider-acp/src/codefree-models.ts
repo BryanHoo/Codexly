@@ -9,10 +9,12 @@ import { waitForAcpPreview } from "./config-preview.js";
 const execute = promisify(execFile);
 
 export async function readCodefreeModels(spec: AgentCommand, cwd: string, env: NodeJS.ProcessEnv) {
-  // 仅原生入口支持 models 子命令。自定义启动器继续通过 ACP 提供模型。
-  if (!/^codefree-o(?:\.exe)?$/i.test(basename(spec.command)) || spec.args.join(" ") !== "serve")
-    return [];
-  const { stdout } = await execute(spec.command, ["models"], {
+  // 仅独立包提供无会话预览，第三方包装器回退到 ACP 配置。
+  const managed =
+    spec.args.length === 1 &&
+    /[\\/]@bryanhu[\\/]codefree-o-acp[\\/]dist[\\/]cli\.js$/.test(spec.args[0] ?? "");
+  if (!managed && basename(spec.command) !== "codefree-o-acp") return [];
+  const { stdout } = await execute(spec.command, [...spec.args, "models"], {
     cwd,
     env: { ...env, ...spec.env },
     timeout: 5_000,

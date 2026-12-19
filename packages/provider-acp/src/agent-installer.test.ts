@@ -109,7 +109,7 @@ it("ZIP 安装不依赖系统 tar 或 unzip，并保留嵌套入口、参数和�
 });
 
 async function npmFixture(
-  outcome: "success" | "mismatch" | "failure" | "timeout" | "both-fail",
+  outcome: "success" | "mismatch" | "failure" | "timeout" | "both-fail" | "local",
   entry = "index.js",
   downloadUrl?: string,
 ) {
@@ -145,6 +145,7 @@ const stage = args[args.indexOf("--prefix") + 1];
 fs.appendFileSync(${JSON.stringify(attempts)}, registry + "\\n");
 if (!registry || !args.includes("--@test:registry=" + registry)) process.exit(2);
 const outcome = ${JSON.stringify(outcome)};
+if(outcome==="local" && fs.readFileSync(args.at(-1),"utf8")!=="local archive") process.exit(4);
 if (outcome !== "success" && registry === ${JSON.stringify(mirror)}) {
   fs.writeFileSync(path.join(stage, "package-lock.json"), "stale");
   if (outcome === "timeout") {
@@ -189,8 +190,16 @@ install().catch(() => process.exitCode = 1);
       undefined,
       report,
     );
-  return { directory, install, probe, attempts, official, mirror };
+  return { directory, install, probe, attempts, official, mirror, agent };
 }
+
+it("本地包切源重试仍使用内嵌归档，安装完成清理临时文件", async () => {
+  const { directory, agent, install, attempts, mirror, official } = await npmFixture("local");
+  agent.distribution.npx = { package: "@test/agent@1.0.0", archive: new Blob(["local archive"]) };
+  await install();
+  expect(await readFile(attempts, "utf8")).toBe(mirror + "\n" + official + "\n");
+  expect(await readdir(join(directory, "runtime"))).toEqual(["node_modules"]);
+});
 
 it("npm 返回非绑定版本时拒绝发布并清理安装目录", async () => {
   const { directory, install } = await npmFixture("mismatch");
