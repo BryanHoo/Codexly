@@ -2,8 +2,6 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    sync::atomic::{AtomicU64, Ordering},
-    time::SystemTime,
 };
 
 use super::{WorkspaceError, commit_changes, get_git_status};
@@ -12,17 +10,8 @@ pub(super) struct Repository(pub(super) PathBuf);
 
 impl Repository {
     pub(super) fn new() -> Self {
-        let unique = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        static NEXT_REPOSITORY: AtomicU64 = AtomicU64::new(0);
-        let sequence = NEXT_REPOSITORY.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "cg-{:x}-{unique:x}-{sequence:x}",
-            std::process::id()
-        ));
-        fs::create_dir(&root).unwrap();
+        // 短随机目录为 Windows 长文件名留出空间，清理由 Repository 的句柄重试逻辑接管。
+        let root = tempfile::tempdir().unwrap().keep();
         git(&root, &["init", "-b", "main"]);
         git(&root, &["config", "user.name", "Codexly Test"]);
         git(&root, &["config", "user.email", "test@example.com"]);

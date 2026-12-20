@@ -31,7 +31,8 @@ export async function buildCodefreeFixture() {
   const outDir = await mkdtemp(join(root, ".test-"));
   try {
     await build({
-      entry: [join(root, "src/cli.ts")],
+      // 命名入口按文件路径解析，避免 glob 将 Windows 反斜杠当作转义符。
+      entry: { cli: join(root, "src/cli.ts") },
       target: "node22",
       format: ["esm"],
       outDir,

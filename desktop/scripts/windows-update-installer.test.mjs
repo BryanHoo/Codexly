@@ -18,8 +18,9 @@ void test("Windows bundles include the runtime cleanup hooks for the configured 
   await access(hooks);
 });
 
-async function run(program, args, options = {}) {
+async function run(program, args, { onSpawn, ...options } = {}) {
   const child = spawn(program, args, { stdio: "pipe", windowsHide: true, ...options });
+  if (onSpawn) child.once("spawn", onSpawn);
   let output = "";
   child.stdout.on("data", (data) => { output += data; });
   child.stderr.on("data", (data) => { output += data; });
@@ -100,11 +101,8 @@ SectionEnd
     await assert.rejects(run(installer, ["/S"]), { code: "ERR_ASSERTION" });
     assert.equal(agent.child.exitCode, null);
     assert.equal(app.child.exitCode, null);
-    // 同一个安装包在主程序延迟退出后应自动继续。
-    await Promise.all([
-      run(installer, ["/S"]),
-      delay(500).then(() => app.child.kill()),
-    ]);
+    // 等同一安装包重新启动后再退出主程序，避免依赖机器启动速度。
+    await run(installer, ["/S"], { onSpawn: () => app.child.kill() });
     assert.equal(await readFile(app.binary, "utf8"), "updated runtime");
     assert.equal(await readFile(agent.binary, "utf8"), "updated runtime");
     assert.equal(await readFile(sentinel, "utf8"), "preserve user data");
