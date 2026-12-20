@@ -258,6 +258,11 @@ export class AcpReplay {
                 ...(messageId ? { acpMessageId: messageId } : {}),
               };
             } else if (matched) {
+              // 首次回放常为旧快照补齐原生用户消息 ID。保留本地展示身份，供分支和回退匹配 before 游标。
+              if (messageId && !matched.entry.acpMessageId) {
+                matched.entry.acpMessageId = messageId;
+                matched.entry.replayFingerprint = fingerprint;
+              }
               const missing = turn.items.filter(
                 (item) =>
                   isAcpDiffItem(item) &&

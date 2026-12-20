@@ -151,6 +151,7 @@ export function createAcpTaskManagement(
       bind: (task, connection) => {
         if (!task.sessionId) return;
         link.sessions.set(task.id, task.sessionId);
+        if (connection.canReplaySessions) connection.forkCursors.pendingReplays.add(task.sessionId);
         publishAcpSessionState(
           link,
           emit,

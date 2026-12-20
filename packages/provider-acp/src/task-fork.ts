@@ -1,11 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { RequestError } from "@agentclientprotocol/sdk";
 import { localTaskMetadata, type LocalCatalogStore, type LocalTask } from "@codexly/core";
 import type { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import type { AcpConnection } from "./connection.js";
 import type { AcpHistory } from "./history.js";
-import { isReplaySubagentItem, type AcpHistoryEntry } from "./replay-anchor.js";
+import { isReplaySubagentItem } from "./replay-anchor.js";
 
 export interface ForkPoint {
   lastTurnId?: string | undefined;
@@ -77,12 +76,23 @@ function cutTurn(turn: AgentTurn, itemId: string | undefined): AgentTurn {
   };
 }
 
-function cursorAfter(connection: AcpConnection, session: string, selected: AcpHistoryEntry) {
-  const last = selected.turn.items.at(-1);
-  const prefix = "acp:message:assistant:";
-  return last?.id.startsWith(prefix)
-    ? connection.forkCursors.after(session, "agent_message", last.id.slice(prefix.length))
-    : undefined;
+/** 回放可能重建本地回合 ID，优先按原生回复身份重新核对相邻关系。 */
+async function followingUser(history: AcpHistory, task: string, turn: AgentTurn) {
+  const reply = turn.items.at(-1)?.id;
+  // 无原生 ID 的助手分段按回合重新编号，不能用它跨回合定位。
+  const stable =
+    reply?.startsWith("acp:message:assistant:") &&
+    !/^acp:message:assistant:(segment|local)-\d+$/.test(reply);
+  let found = false;
+  for await (const entry of history.entries(task)) {
+    if (found) return entry.turn.acpBackground ? undefined : entry.acpMessageId;
+    found =
+      !entry.turn.acpBackground &&
+      entry.turn.status === "completed" &&
+      (entry.turn.id === turn.id || !!stable) &&
+      entry.turn.items.at(-1)?.id === reply;
+  }
+  return undefined;
 }
 
 async function copyAttachments(
@@ -124,12 +134,13 @@ export async function forkAcpTask(source: LocalTask, point: ForkPoint, deps: For
       const activeTurnId = deps.activeTurnId();
       if (activeTurnId !== undefined && activeTurnId === point.lastTurnId)
         throw new Error(completedReplyRequired);
+      let connection: AcpConnection | undefined;
       if (
         source.sessionId &&
         activeTurnId === undefined &&
         (!(await history.hasTurns(source.id)) || (await history.needsReplay(source.id)))
       ) {
-        await deps.recover();
+        connection = await deps.recover();
       }
       const lastTurnId = point.lastTurnId ?? (await history.read(source.id)).turns.at(-1)?.id;
       if (lastTurnId === undefined) throw new Error(completedReplyRequired);
@@ -150,18 +161,23 @@ export async function forkAcpTask(source: LocalTask, point: ForkPoint, deps: For
         updatedAt: Math.floor(Date.now() / 1000),
       };
       let count = 0;
-      let boundary: AcpHistoryEntry | undefined;
+      let boundary: { turn: AgentTurn; full: boolean } | undefined;
+      let nextUserId: string | undefined;
       let whole = activeTurnId === undefined && source.status === "idle";
       async function* prefix() {
         for await (const entry of history.entries(source.id)) {
           if (boundary) {
+            // 只有完整回合的最后一条回复与紧邻的下一轮开始等价，不能跨过工具、后台段或其他回复。
+            if (boundary.full && !entry.turn.acpBackground) nextUserId = entry.acpMessageId;
             whole = false;
             break;
           }
           const matches = lastTurnId === entry.turn.id;
           const turn = matches ? cutTurn(entry.turn, point.lastItemId) : entry.turn;
           if (turn !== entry.turn) whole = false;
-          if (matches) boundary = { ...entry, turn };
+          if (matches) {
+            boundary = { turn, full: turn === entry.turn };
+          }
           await copyAttachments(source.id, id, turn, deps);
           count++;
           yield turn === entry.turn ? entry : turn;
@@ -169,7 +185,6 @@ export async function forkAcpTask(source: LocalTask, point: ForkPoint, deps: For
         if (!boundary) throw new Error("找不到要分支的历史回合");
       }
 
-      let connection: AcpConnection | undefined;
       let publishAttempted = false;
       try {
         await history.replace(id, prefix());
@@ -179,26 +194,44 @@ export async function forkAcpTask(source: LocalTask, point: ForkPoint, deps: For
           activeTurnId === undefined &&
           !(await history.forkPrefix(source.id))
         ) {
-          connection = await deps.connect().catch(() => undefined);
-          if (connection?.canForkSessions && !connection.atSessionCapacity) {
-            const cursorId = cursorAfter(connection, source.sessionId, boundary);
+          const recovered = !!connection;
+          connection ??= await deps.connect();
+          const session = source.sessionId;
+          if (connection.canForkSessions) {
+            const last = boundary.turn.items.at(-1);
+            const prefix = "acp:message:assistant:";
+            const reply = last?.id.startsWith(prefix) ? last.id.slice(prefix.length) : undefined;
+            let cursorId = connection.forkCursors.forkPoint(session, reply, nextUserId);
+            if (
+              !cursorId &&
+              !whole &&
+              !recovered &&
+              connection.canReplaySessions &&
+              source.provider !== "acp-codefree-o"
+            ) {
+              // resume 只恢复会话。连接重建后按需 load，重新核对分支点，不能沿用旧快照中的相邻关系。
+              connection = await deps.recover();
+              nextUserId = boundary.full
+                ? await followingUser(history, source.id, boundary.turn)
+                : undefined;
+              cursorId = connection.forkCursors.forkPoint(session, reply, nextUserId);
+            }
             if (cursorId || whole) {
-              try {
-                task.sessionId = await connection.forkSession({
-                  sessionId: source.sessionId,
-                  cwd: source.cwd,
-                  mcpServers: [],
-                  ...(cursorId ? { cursorId } : {}),
-                });
-              } catch (error) {
-                // 能力被撤销、Agent 拒绝该分叉点时才降级。传输失败的远端结果未知。
-                if (!(error instanceof RequestError) || ![-32601, -32602].includes(error.code))
-                  throw error;
-              }
+              task.sessionId = await connection.forkSession({
+                sessionId: session,
+                cwd: source.cwd,
+                mcpServers: [],
+                ...(cursorId ? { cursorId } : {}),
+              });
             }
           }
         }
-        if (!task.sessionId) {
+        if (task.sessionId) {
+          // 复制内容仅用于首屏展示。原生分支可能重新分配消息 ID，首次读取须以其回放校准快照。
+          if (connection?.canReplaySessions) await history.markIncomplete(id);
+        } else {
+          if (source.provider === "codex")
+            throw new Error("Codex 无法在此回复创建原生分支，请选择已完成回合的末尾重试");
           await history.markForkPrefix(id, count);
           await history.cache.setReplayable(id, false);
         }

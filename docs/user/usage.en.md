@@ -58,7 +58,7 @@ When Codex requests plan approval, review the plan in the **Plan approval** card
 
 When an agent provides multiple plans in one session, **Context** in the right inspector shows their descriptions and step progress together.
 
-**Fork a task**: use the fork action on any completed, non-background assistant reply to branch a new task from that point (uses native ACP `session/fork` when supported, or falls back to continuation context).
+**Fork a task** Select the fork action on a completed, non-background assistant reply. Codex requires a native fork. Other agents can use continuation context on the first send if they lack support for the selected fork point. If a native fork request fails, the app shows the error.
 
 When an agent reports a native session rewind, Codexly reloads the session history. If the reload fails, Codexly keeps the local history and displays a warning.
 

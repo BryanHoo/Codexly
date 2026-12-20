@@ -37,6 +37,14 @@ export class AcpProviderConnection {
     return this.#instance;
   }
 
+  async needsReplay(taskId: string, history: AcpHistory): Promise<boolean> {
+    const session = this.sessions.get(taskId);
+    // 已绑定的失败回合保留现场，只有原生分支的临时快照需要在暖连接上主动回放。
+    return session
+      ? this.#instance?.forkCursors.pendingReplays.has(session) === true
+      : history.needsReplay(taskId);
+  }
+
   contextUsage(taskId: string) {
     return this.#instance?.readSessionUsage(this.sessions.get(taskId)) ?? null;
   }

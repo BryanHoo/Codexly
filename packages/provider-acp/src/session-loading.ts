@@ -153,6 +153,7 @@ export async function loadAcpSession(
   const evicted = await source.history.cache.wasEvicted(task.id);
   if (
     bound &&
+    !connection.forkCursors.pendingReplays.has(bound) &&
     !source.repairHistory &&
     !evicted &&
     (!rootsChanged ||
@@ -218,6 +219,7 @@ export async function loadAcpSession(
           await connection.resumeSession(request, true, source.signal);
           resumed = true;
           await replay.complete();
+          connection.forkCursors.pendingReplays.delete(sessionId);
         } catch (error) {
           await replay.abort(error).catch(() => undefined);
           throw error;

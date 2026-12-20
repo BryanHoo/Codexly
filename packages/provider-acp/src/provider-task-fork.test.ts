@@ -104,7 +104,7 @@ it("原生游标从历史回复分支，下一轮直接发送到新会话", asyn
     expect(sessions).toEqual(["native", "native", "native-fork"]);
   });
   expect(f.created).toHaveBeenCalledTimes(1);
-  expect(f.loaded).not.toHaveBeenCalled();
+  expect(f.loaded.mock.calls.map(([{ params }]) => params.sessionId)).toEqual(["native-fork"]);
 });
 
 it("拒绝从中断的 Agent 回复创建任务分支", async () => {
@@ -130,4 +130,160 @@ it("拒绝从中断的 Agent 回复创建任务分支", async () => {
   await expect(f.provider.forkTask(source.id)).rejects.toThrow(
     "仅可从已完成的 Agent 回复创建任务分支",
   );
+});
+
+it.each(["codex", "claude"] as const)(
+  "%s 重启后按下一轮前游标分支，并从原生分支刷新快照",
+  async (engine) => {
+    const reply = async (seq: string, send: (update: acp.SessionUpdate) => Promise<void>) => {
+      if (seq === "1")
+        await send({
+          sessionUpdate: "agent_message_chunk",
+          messageId: "progress",
+          content: { type: "text", text: "处理中" },
+        });
+      await send({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "reply-" + seq,
+        content: { type: "text", text: "ACP 回答" },
+      });
+    };
+    let round = 0;
+    const f = await fixture(
+      engine,
+      async ({ client, params: { sessionId } }) => {
+        await reply(String(++round), (update) =>
+          client.notify(acp.methods.client.session.update, { sessionId, update }),
+        );
+        return { stopReason: "end_turn" };
+      },
+      undefined,
+      {
+        capabilities: {
+          loadSession: true,
+          sessionCapabilities: { fork: {}, resume: {}, close: {} },
+        },
+      },
+    );
+    const source = await f.provider.startTask();
+    for (const seq of ["1", "2"]) {
+      await f.provider.startTurn(
+        source.id,
+        { ...input, text: "问题" + seq },
+        {} as AgentTurnOptions,
+      );
+      await vi.waitFor(async () => {
+        expect((await f.provider.readTask(source.id)).status).toBe("idle");
+      });
+    }
+    const { turns } = await f.provider.readTask(source.id);
+    // 旧格式只有裸回合，首次回放需要同时补齐原生用户消息 ID 与指纹。
+    if (engine === "claude") await f.history.replace(source.id, turns);
+    const first = turns[0];
+    if (!first) throw new Error("缺少第一轮");
+    const provider = await f.restart();
+    f.loaded.mockImplementation(async ({ params: { sessionId }, client }) => {
+      const send = (update: acp.SessionUpdate) =>
+        client.notify(acp.methods.client.session.update, { sessionId, update });
+      for (const seq of sessionId === "native" ? ["1", "2"] : ["1"]) {
+        await send({
+          sessionUpdate: "user_message_chunk",
+          messageId: "user-" + seq,
+          content: { type: "text", text: "问题" + seq },
+        });
+        if (seq === "2")
+          await send({
+            sessionUpdate: "cursor_update",
+            cursorId: "before-2",
+            anchor: { type: "user_message", messageId: "user-2", position: "before" },
+            capabilities: { fork: {} },
+          });
+        if (sessionId === "native") await reply(seq, send);
+        else
+          await send({
+            sessionUpdate: "agent_message_chunk",
+            messageId: "fork-reply",
+            content: { type: "text", text: "分支原生回答" },
+          });
+      }
+      return {};
+    });
+    f.app.onRequest(acp.methods.agent.session.fork, ({ params }) => {
+      expect(params.cursorId).toBe("before-2");
+      return { sessionId: "forked" };
+    });
+    const fork = await provider.forkTask(source.id, first.id, first.items.at(-1)?.id);
+    expect(f.tasks.get(fork.id)?.sessionId).toBe("forked");
+    expect(await f.history.forkPrefix(fork.id)).toBe(0);
+    expect((await provider.readTask(fork.id)).turns.map((t) => t.items.at(-1))).toMatchObject([
+      { text: "分支原生回答" },
+    ]);
+    expect((await provider.readTask(source.id)).turns).toHaveLength(2);
+    expect(await f.history.needsReplay(fork.id)).toBe(false);
+    if (engine === "codex") {
+      // 第一轮内的进度消息后面还有最终回复，不能借下一轮的 before 游标把后续内容带过去。
+      await expect(
+        provider.forkTask(source.id, first.id, "acp:message:assistant:progress"),
+      ).rejects.toThrow("原生分支");
+      expect(f.tasks.size).toBe(2);
+    }
+  },
+);
+
+it("Codex 拒绝原生分支时不发布接续任务", async () => {
+  const f = await fixture("codex", undefined, undefined, {
+    capabilities: { loadSession: true, sessionCapabilities: { fork: {}, resume: {} } },
+  });
+  f.app.onRequest(acp.methods.agent.session.fork, () => {
+    throw acp.RequestError.invalidParams(undefined, "拒绝分支");
+  });
+  const source = await f.provider.startTask();
+  await f.provider.startTurn(source.id, input, {} as AgentTurnOptions);
+  await vi.waitFor(async () => {
+    expect((await f.provider.readTask(source.id)).status).toBe("idle");
+  });
+  await expect(f.provider.forkTask(source.id)).rejects.toThrow();
+  expect(f.tasks.size).toBe(1);
+});
+
+it("仅支持整会话的 Agent 在分支首次直接发送前回放，失败不丢快照，重试不注入接续", async () => {
+  const prompts: acp.PromptRequest[] = [];
+  const f = await fixture(
+    "acp-codefree-o",
+    async ({ params, client }) => {
+      prompts.push(params);
+      await client.notify(acp.methods.client.session.update, {
+        sessionId: params.sessionId,
+        update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "已完成" } },
+      });
+      return { stopReason: "end_turn" };
+    },
+    undefined,
+    { capabilities: { loadSession: true, sessionCapabilities: { fork: {}, resume: {} } } },
+  );
+  f.app.onRequest(acp.methods.agent.session.fork, ({ params }) => {
+    expect(params.cursorId).toBeUndefined();
+    return { sessionId: "native-copy" };
+  });
+  const source = await f.provider.startTask();
+  await f.provider.startTurn(source.id, input, {} as AgentTurnOptions);
+  await vi.waitFor(async () => {
+    expect((await f.provider.readTask(source.id)).status).toBe("idle");
+  });
+  const fork = await f.provider.forkTask(source.id);
+  f.loaded.mockRejectedValueOnce(new Error("回放失败"));
+  const send = () =>
+    f.provider.startTurn(fork.id, { ...input, text: "继续" }, {} as AgentTurnOptions);
+  await expect(send()).rejects.toThrow();
+  expect(prompts).toHaveLength(1);
+  expect((await f.history.read(fork.id)).turns[0]?.items.at(-1)).toMatchObject({ text: "已完成" });
+  await send();
+  await vi.waitFor(async () => {
+    expect((await f.provider.readTask(fork.id)).turns).toHaveLength(2);
+  });
+  expect(prompts[1]).toMatchObject({
+    sessionId: "native-copy",
+    prompt: [{ type: "text", text: "继续" }],
+  });
+  expect((await f.history.read(fork.id)).turns[0]?.items.at(-1)).toMatchObject({ text: "旧回答" });
 });

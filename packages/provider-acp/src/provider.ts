@@ -198,8 +198,7 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
         emit: this.#emit,
         active: () => this.#active.get(id),
         background: this.#background,
-        needsReplay: async () =>
-          !this.#link.sessions.has(id) && (await this.history.needsReplay(id)),
+        needsReplay: () => this.#link.needsReplay(id, this.history),
         pending: () => [...this.#permissions.list(id), ...this.#elicitations.list(id)],
         contextUsage: () => this.#link.contextUsage(id),
         sessionState: () => this.#link.sessionState(id),

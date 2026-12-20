@@ -249,6 +249,7 @@ export class AcpConnection {
   }
   forgetSession(sessionId: string): void {
     this.#sessions.delete(sessionId);
+    this.forkCursors.pendingReplays.delete(sessionId);
     this.metadata.delete(sessionId);
     this.forkCursors.delete(sessionId);
   }
@@ -258,12 +259,11 @@ export class AcpConnection {
   async forkSession(request: acp.ForkSessionRequest): Promise<string> {
     if (!this.canForkSessions) throw new Error("ACP Agent 未声明会话分支能力");
     await this.prepareSession?.(request.sessionId);
-    return (
-      await this.#bindNewSession(
-        () => this.transport.agent.request(acp.methods.agent.session.fork, request),
-        request.sessionId,
-      )
-    ).sessionId;
+    const { sessionId } = await this.#bindNewSession(
+      () => this.transport.agent.request(acp.methods.agent.session.fork, request),
+      request.sessionId,
+    );
+    return sessionId;
   }
   newSession(request: acp.NewSessionRequest) {
     return this.#bindNewSession(() =>
