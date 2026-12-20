@@ -119,7 +119,11 @@ export function ImagePreviewContent({ alt, labels, src }: ImagePreviewProps) {
               }}
               ref={imageRef}
               src={src}
-              style={{ visibility: status === "error" ? "hidden" : "visible" }}
+              // 覆盖缩放库对图片的事件穿透样式，保留原生图片菜单；拖动仍由外层处理。
+              style={{
+                pointerEvents: "auto",
+                visibility: status === "error" ? "hidden" : "visible",
+              }}
             />
           </TransformComponent>
         </TransformWrapper>

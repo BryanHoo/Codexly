@@ -258,6 +258,8 @@ test("opens message images in a preview dialog @cross-browser", async ({ context
   await attachment.click();
   const imagePreview = page.getByRole("dialog", { name: "diagram.png" });
   await expect(imagePreview).toBeVisible();
+  // 右键必须直接命中图片，浏览器才会提供复制图片和图片另存为。
+  await imagePreview.getByRole("img", { name: "diagram.png" }).click({ button: "right" });
   expect(context.pages()).toHaveLength(1);
   await imagePreview.getByRole("button", { name: "关闭图片预览" }).click();
   await expect(imagePreview).toHaveCount(0);
