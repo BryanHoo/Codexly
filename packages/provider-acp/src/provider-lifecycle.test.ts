@@ -55,8 +55,14 @@ it.each(["旧工具详情", "未完整的历史", "工具详情回放失败"] as
       });
       return {};
     });
-    const event = vi.fn<AgentProviderEventListener>();
-    const unsubscribe = f.provider.subscribeEvents(event);
+    // Windows 上回放和历史落盘可能超过默认轮询时限，直接等待后台恢复通知。
+    const updated = Promise.withResolvers<undefined>();
+    const writes: unknown[] = [];
+    const unsubscribe = f.provider.subscribeEvents((event) => {
+      if (event.type !== "acp.write_access.updated") return;
+      writes.push(event.payload);
+      updated.resolve(undefined);
+    });
     const first = readTaskWithCheckpoint(
       f.provider,
       task.id,
@@ -75,15 +81,10 @@ it.each(["旧工具详情", "未完整的历史", "工具详情回放失败"] as
       await entered.promise;
       replay.resolve({});
       const repaired = kind !== "工具详情回放失败";
-      await expect
-        .poll(() =>
-          event.mock.calls.flatMap(([value]) =>
-            value.type === "acp.write_access.updated" ? [value.payload] : [],
-          ),
-        )
-        .toEqual([
-          repaired ? { access: "writable", historyChanged: true } : { access: "writable" },
-        ]);
+      await updated.promise;
+      expect(writes).toEqual([
+        repaired ? { access: "writable", historyChanged: true } : { access: "writable" },
+      ]);
       expect((await f.history.read(task.id)).turns[0]?.items).toContainEqual(
         expect.objectContaining({ id: "acp:tool:legacy", name: repaired ? "读取文件" : "Tool" }),
       );
