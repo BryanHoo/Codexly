@@ -128,7 +128,7 @@ Delete that directory manually only if you intend to clear data for all local Co
 
 On Windows, when upgrading from CodeAgent, uninstall the old app in Windows Settings and keep its app data, then install Codexly. On macOS, install Codexly from the DMG, then move the old app to the Trash. If you used launch at login on either platform, enable it again in the new app.
 
-Starting with 0.44.1, the Windows installer stops leftover agent runtimes in the current installation directory before updating or uninstalling, preventing file locks from blocking installation. Save your work and finish running tasks before updating. If an older version stalls during an in-app update, quit the app, download the new installer from official Releases, and run it again.
+The Windows installer stops leftover agent runtimes in the current installation directory when updating or uninstalling. Starting with 0.69.3, the installer waits for Codexly to exit before stopping those runtimes. If the installer says it cannot replace `codexly.exe`, save your work, finish running tasks, quit Codexly completely, and click **Retry**. If an older version stalls during an in-app update, quit the app, download the new installer from official Releases, and run it again.
 
 Check for new versions under **Settings → About → Software updates**. On builds that support in-app installation, choose **Update on restart**, **Check and notify**, or **Check manually** under **Automatic updates**. The first option downloads updates in the background while you work. When the download finishes, select **Restart and install** to apply it. Quitting normally does not install the update.
 

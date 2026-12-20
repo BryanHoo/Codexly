@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+## [0.69.3] - 2026-12-20
+
+### 改进
+
+- Web 和桌面在后台暂停动画、Git 状态轮询和看板计时，仅播放可见任务的状态动画，降低空闲资源占用。
+- 将托管的 Google Antigravity ACP 更新至 `1.6.1`，并改进 CodeFree O ACP 的配置缓存和启动超时处理。
+
+### 修复
+
+- 修复通过 ACP 原生能力创建任务分支时，分支历史可能与选定分支点不一致的问题。
+- 恢复图片预览的原生右键菜单。
+- Windows 安装器会等待 Codexly 主程序退出，再清理旧运行时并安装更新。
+
 ## [0.69.2] - 2026-12-19
 
 ### 改进
@@ -1509,7 +1522,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.2...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.3...HEAD
+[0.69.3]: https://github.com/BryanHoo/Codexly/compare/v0.69.2...v0.69.3
 [0.69.2]: https://github.com/BryanHoo/Codexly/compare/v0.69.1...v0.69.2
 [0.69.1]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...v0.69.1
 [0.69.0]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...v0.69.0
