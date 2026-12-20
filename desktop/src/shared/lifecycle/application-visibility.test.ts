@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { DelayedBackgroundSuspension } from "./application-visibility.js";
 import {
-  DelayedBackgroundSuspension,
   installApplicationSuspensionEffects,
   runDetailViewInterval,
   type DetailViewUpdateGate,
-} from "./application-visibility.js";
+} from "@codexly/frontend-core/application-visibility";
 
 class FakeApplicationTarget {
   public visibilityState: DocumentVisibilityState = "visible";
@@ -124,32 +124,23 @@ describe("DelayedBackgroundSuspension", () => {
   });
 
   it("暂停和恢复时各同步一次动画与轮询状态", () => {
-    const listeners = new Set<() => void>();
-    let suspended = false;
-    const gate: DetailViewUpdateGate = {
-      isSuspended: () => suspended,
-      subscribe(listener) {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    };
-    const setAnimationsSuspended = vi.fn();
+    const root = { toggleAttribute: vi.fn(), removeAttribute: vi.fn() };
+    const target = Object.assign(new EventTarget(), { visibilityState: "visible", documentElement: root });
+    vi.stubGlobal("document", target);
     const setPollingActive = vi.fn();
-    const dispose = installApplicationSuspensionEffects(gate, {
-      setAnimationsSuspended,
-      setPollingActive,
-    });
-
-    expect(setAnimationsSuspended).toHaveBeenLastCalledWith(false);
-    expect(setPollingActive).toHaveBeenLastCalledWith(true);
-
-    suspended = true;
-    for (const listener of listeners) listener();
-    suspended = false;
-    for (const listener of listeners) listener();
-
-    expect(setAnimationsSuspended.mock.calls).toEqual([[false], [true], [false]]);
-    expect(setPollingActive.mock.calls).toEqual([[true], [false], [true]]);
-    dispose();
+    try {
+      const dispose = installApplicationSuspensionEffects(setPollingActive);
+      for (const state of ["hidden", "visible"]) {
+        target.visibilityState = state;
+        target.dispatchEvent(new Event("visibilitychange"));
+      }
+      dispose();
+      target.dispatchEvent(new Event("visibilitychange"));
+      expect(root.toggleAttribute.mock.calls.map(([, paused]) => paused)).toEqual([false, true, false]);
+      expect(setPollingActive.mock.calls).toEqual([[true], [false], [true]]);
+      expect(root.removeAttribute).toHaveBeenCalledWith("data-detail-view-suspended");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

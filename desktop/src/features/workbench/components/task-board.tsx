@@ -1,3 +1,4 @@
+import { useTaskBoardNow } from "@codexly/ui/core/task-board-clock";
 import "../../../i18n/task-session-id.js";
 import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
 import { copyText, readTaskSessionId } from "../../../platform/tauri/clipboard.js";
@@ -16,7 +17,7 @@ import {
   Plus,
   RotateCcw,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEventHandler } from "react";
+import { useEffect, useMemo, useRef, type ReactNode, type UIEventHandler } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
@@ -33,10 +34,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../../shared/components/core/tooltip.js";
-import {
-  getApplicationDetailViewUpdateGate,
-  runDetailViewInterval,
-} from "../../../shared/lifecycle/application-visibility.js";
 import type { ProjectDraftItem } from "../project-draft-context.js";
 import { getProjectDraftSummary } from "../project-draft-summary.js";
 import type { TaskBoardTask } from "../task-board-state.js";
@@ -112,7 +109,6 @@ function TaskBoardColumn({
 
 type TaskCardTone = "approval" | "completed" | "draft" | "running";
 
-const TASK_BOARD_CLOCK_INTERVAL_MS = 60_000;
 
 const taskDateFormatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -128,25 +124,6 @@ function formatTaskTime(value: number | string, locale: string): string {
     taskDateFormatters.set(locale, formatter);
   }
   return formatter.format(new Date(value));
-}
-
-function useTaskBoardNow(enabled: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!enabled) return;
-    // 看板只按分钟刷新一次，并在应用进入后台后暂停计时提交。
-    const calibrationTimer = window.setTimeout(() => setNow(Date.now()), 0);
-    const stopInterval = runDetailViewInterval(
-      getApplicationDetailViewUpdateGate(),
-      () => setNow(Date.now()),
-      TASK_BOARD_CLOCK_INTERVAL_MS,
-    );
-    return () => {
-      window.clearTimeout(calibrationTimer);
-      stopInterval();
-    };
-  }, [enabled]);
-  return now;
 }
 
 function TaskCard({

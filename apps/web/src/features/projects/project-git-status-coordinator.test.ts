@@ -48,6 +48,7 @@ function createHarness(isPageVisible: () => boolean = () => true) {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("ProjectGitStatusCoordinator", () => {
@@ -304,6 +305,29 @@ describe("ProjectGitStatusCoordinator", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(getProjectGitStatus).toHaveBeenCalledTimes(2);
     coordinator.dispose();
+  });
+
+  it("隐藏时撤销 Git 轮询，恢复后立即校准，关闭后不重新启动", async () => {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", page);
+    const { coordinator, getProjectGitStatus } = createHarness();
+    coordinator.handleActivity("project-1", rootPath, "task-1", "turn_started");
+    await vi.advanceTimersByTimeAsync(0);
+    const timers = vi.getTimerCount();
+    page.visibilityState = "hidden";
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(vi.getTimerCount()).toBe(timers - 1);
+    await vi.advanceTimersByTimeAsync(PROJECT_GIT_STATUS_POLL_INTERVAL_MS);
+    expect(getProjectGitStatus).toHaveBeenCalledOnce();
+    page.visibilityState = "visible";
+    page.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getProjectGitStatus).toHaveBeenCalledTimes(2);
+    coordinator.dispose();
+    page.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(PROJECT_GIT_STATUS_POLL_INTERVAL_MS);
+    expect(getProjectGitStatus).toHaveBeenCalledTimes(2);
   });
 
   it("skips periodic work while the page is hidden but still performs the terminal refresh", async () => {

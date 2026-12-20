@@ -1,3 +1,7 @@
+import {
+  pageVisibility,
+  runDetailViewInterval,
+} from "@codexly/frontend-core/application-visibility";
 import type { ProjectGitStatus } from "@codexly/protocol";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import type { QueryClient } from "@tanstack/react-query";
@@ -32,7 +36,7 @@ interface ProjectPollingState {
   isGitProject: boolean | undefined;
   observers: Set<Readonly<{ worktree: boolean }>>;
   pollingIntervalMs: number | undefined;
-  pollingTimer: ReturnType<typeof setInterval> | undefined;
+  stopPolling: (() => void) | undefined;
   projectId: string;
   rootPath: string;
   refreshPending: "background" | "manual" | undefined;
@@ -41,7 +45,7 @@ interface ProjectPollingState {
 }
 
 function defaultPageVisibility(): boolean {
-  return typeof document === "undefined" || document.visibilityState === "visible";
+  return !pageVisibility.isSuspended();
 }
 
 export class ProjectGitStatusCoordinator {
@@ -231,9 +235,9 @@ export class ProjectGitStatusCoordinator {
   }
 
   #clearPollingTimer(state: ProjectPollingState): void {
-    if (state.pollingTimer !== undefined) {
-      clearInterval(state.pollingTimer);
-      state.pollingTimer = undefined;
+    if (state.stopPolling !== undefined) {
+      state.stopPolling();
+      state.stopPolling = undefined;
     }
     state.pollingIntervalMs = undefined;
   }
@@ -277,11 +281,15 @@ export class ProjectGitStatusCoordinator {
     // worktree 的短周期与任务兜底轮询共享一个计时器，取当前需求中的最短周期。
     this.#clearPollingTimer(state);
     state.pollingIntervalMs = intervalMs;
-    state.pollingTimer = setInterval(() => {
-      if (this.#isPageVisible()) {
-        this.#requestBackgroundRefresh(state, "poll");
-      }
-    }, intervalMs);
+    state.stopPolling = runDetailViewInterval(
+      pageVisibility,
+      () => {
+        if (this.#isPageVisible()) {
+          this.#requestBackgroundRefresh(state, "poll");
+        }
+      },
+      intervalMs,
+    );
   }
 
   #releaseIdleState(state: ProjectPollingState): void {
@@ -320,7 +328,7 @@ export class ProjectGitStatusCoordinator {
       isGitProject: cachedStatus === undefined ? undefined : isRootGitProject(cachedStatus),
       observers: new Set(),
       pollingIntervalMs: undefined,
-      pollingTimer: undefined,
+      stopPolling: undefined,
       projectId,
       rootPath,
       refreshPending: undefined,

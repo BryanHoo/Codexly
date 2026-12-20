@@ -1,3 +1,4 @@
+import { pageVisibility } from "@codexly/frontend-core/application-visibility";
 import { observeResize } from "../core/observe-resize.js";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useMessageScroller } from "../core/message-scroller.js";
@@ -53,6 +54,8 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
       anchor = node ? { node, top: node.getBoundingClientRect().top - top } : null;
     };
     const syncLayout = () => {
+      // 隐藏期间的内容变化留到恢复时一次校准，避免反复读取布局和写入滚动位置。
+      if (pageVisibility.isSuspended()) return;
       if (following) {
         // 使用同一个官方状态机恢复底部，不额外维护动画或逐 token 的 React 状态。
         scrollToEnd({ behavior: "instant" });
@@ -70,7 +73,7 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
       });
     };
     const onScroll = () => {
-      if (viewport.clientHeight === 0) return;
+      if (pageVisibility.isSuspended() || viewport.clientHeight === 0) return;
       top = viewport.scrollTop;
       if (restoring || following) return;
       cancelAnimationFrame(frame);
@@ -124,10 +127,10 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
         onReadingIntent(event);
     };
     actions.current = { pause, follow };
-    const onResume = () => {
+    const onResume = (event: Event) => {
       // WebView 恢复时可能恢复旧 scrollTop 而不改变尺寸，需主动校准仍在跟随的视口。
-      if (following && document.visibilityState === "visible" && viewport.clientHeight > 0)
-        syncLayout();
+      if (!following && event.type === "focus") return;
+      if (!pageVisibility.isSuspended() && viewport.clientHeight > 0) syncLayout();
     };
     window.addEventListener("focus", onResume);
     document.addEventListener("visibilitychange", onResume);

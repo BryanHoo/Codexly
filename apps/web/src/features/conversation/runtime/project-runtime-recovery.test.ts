@@ -42,7 +42,7 @@ describe("TaskEventTarget", () => {
       target[operation]();
       expect(removeListener).toHaveBeenCalledOnce();
       expect(vi.getTimerCount()).toBe(0);
-      vi.advanceTimersByTime(16);
+      vi.advanceTimersByTime(250);
       expect(applyEvents).toHaveBeenCalledOnce();
       target.dispose();
     },
@@ -61,7 +61,7 @@ describe("TaskEventTarget", () => {
     target.apply(completed);
     expect(applyEvents).toHaveBeenNthCalledWith(2, [delta]);
     expect(applyEvents).toHaveBeenNthCalledWith(3, [completed]);
-    vi.advanceTimersByTime(16);
+    vi.advanceTimersByTime(250);
     expect(applyEvents).toHaveBeenCalledTimes(3);
     expect(vi.getTimerCount()).toBe(0);
     target.dispose();
@@ -84,7 +84,7 @@ describe("TaskEventTarget", () => {
     for (let sequence = 1; sequence <= 12; sequence += 2) {
       target.apply(createMessageDeltaEvent(sequence, delta));
       target.apply(createMessageDeltaEvent(sequence + 1, delta));
-      vi.advanceTimersByTime(16);
+      vi.advanceTimersByTime(250);
     }
     expect(recoverSnapshot).not.toHaveBeenCalled();
     expect(applyEvents).toHaveBeenCalledTimes(12);
@@ -112,7 +112,7 @@ describe("TaskEventTarget", () => {
     documentTarget.visibilityState = "hidden";
     documentTarget.dispatchEvent(new Event("visibilitychange"));
     expect(cancelFrame).toHaveBeenCalledWith(1);
-    vi.advanceTimersByTime(16);
+    vi.advanceTimersByTime(250);
     expect(applyEvents).toHaveBeenCalledTimes(2);
     documentTarget.visibilityState = "visible";
     documentTarget.dispatchEvent(new Event("visibilitychange"));

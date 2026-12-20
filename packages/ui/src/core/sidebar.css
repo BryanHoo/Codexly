@@ -37,6 +37,11 @@
   pointer-events: none;
 }
 
+.sidebar-status-indicator[data-offscreen] .sidebar-status-spinner,
+.sidebar-status-indicator[data-offscreen]::after {
+  animation-play-state: paused;
+}
+
 @keyframes sidebar-status-pulse {
   0% {
     opacity: 0.42;

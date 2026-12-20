@@ -103,7 +103,9 @@ Both editions share a code viewer that loads grammars on demand, highlights in b
 
 The cache retains at most 12 inactive task snapshots within an estimated 48 MiB budget. Exceeding either limit evicts the least recently used inactive snapshots; a snapshot that exceeds the entire budget is released immediately. Active tasks are outside this budget, so it is not a total application memory limit. Reopening an evicted task reads its history again.
 
-两端在页面或 WebView 隐藏时继续提交已收到的任务事件，避免仅依赖动画帧导致后台状态停滞。空闲任务不保留事件提交的周期定时器。
+两端在页面或 WebView 隐藏时立即暂停 CSS 动画、看板分钟时钟和 Git 周期轮询。可见分屏按帧合并增量，隐藏后首条增量仍立即提交，后续增量按 250 ms 合并，恢复可见时切回下一帧。非增量事件会先按序提交积压内容。桌面持续隐藏 60 秒后暂停详情提交，恢复时合并回放，溢出则从快照恢复。任务通知和状态事件独立处理。空闲任务不保留事件提交的周期定时器。
+
+运行 `pnpm --dir desktop test:browser idle-cpu --reporter verbose --silent=false` 可复测 200 个侧栏加载动画。Chromium 在相同布局下分别采样全部播放、仅视口内播放和模拟页面隐藏时约一秒的主线程任务耗时。该指标包含测试环境噪声，不能直接换算成进程 CPU 占用率。Chromium 和 WebKit 均检查滚动、隐藏与恢复时的播放数量。
 
 Both editions continue committing received task events while the page or WebView is hidden, preventing background state from stalling on animation-frame scheduling. Idle tasks do not retain periodic event-flush timers.
 

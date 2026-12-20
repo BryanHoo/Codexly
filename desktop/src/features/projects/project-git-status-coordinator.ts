@@ -1,8 +1,8 @@
+import { pageVisibility, runDetailViewInterval } from "@codexly/frontend-core/application-visibility";
 import type { ProjectGitStatus } from "@codexly/protocol";
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { getApplicationDetailViewUpdateGate } from "../../shared/lifecycle/application-visibility.js";
 import { recordInternalWarning } from "../notifications/internal-diagnostics.js";
 import { installProjectGitStatusFocusRefresh } from "./project-git-focus-refresh.js";
 import { isGitUnavailableError } from "./project-git-error.js";
@@ -31,7 +31,7 @@ interface ProjectPollingState {
   fileChangeTimer: ReturnType<typeof setTimeout> | undefined;
   inFlight: Promise<void> | undefined;
   isGitProject: boolean | undefined;
-  pollingTimer: ReturnType<typeof setInterval> | undefined;
+  stopPolling: (() => void) | undefined;
   projectId: string;
   rootPath: string;
   refreshPending: "background" | "manual" | undefined;
@@ -39,7 +39,7 @@ interface ProjectPollingState {
 }
 
 function defaultPageVisibility(): boolean {
-  return !getApplicationDetailViewUpdateGate().isSuspended();
+  return !pageVisibility.isSuspended();
 }
 
 export class ProjectGitStatusCoordinator {
@@ -172,9 +172,9 @@ export class ProjectGitStatusCoordinator {
   }
 
   #clearPollingTimer(state: ProjectPollingState): void {
-    if (state.pollingTimer !== undefined) {
-      clearInterval(state.pollingTimer);
-      state.pollingTimer = undefined;
+    if (state.stopPolling !== undefined) {
+      state.stopPolling();
+      state.stopPolling = undefined;
     }
   }
 
@@ -199,12 +199,12 @@ export class ProjectGitStatusCoordinator {
       state.isGitProject !== true ||
       state.consecutiveFailures > 0 ||
       state.activeTaskIds.size === 0 ||
-      state.pollingTimer !== undefined ||
+      state.stopPolling !== undefined ||
       state.retryTimer !== undefined
     ) {
       return;
     }
-    state.pollingTimer = setInterval(() => {
+    state.stopPolling = runDetailViewInterval(pageVisibility, () => {
       if (this.#isPageVisible()) {
         this.#requestBackgroundRefresh(state);
       }
@@ -228,7 +228,7 @@ export class ProjectGitStatusCoordinator {
       inFlight: undefined,
       // 已确认非 Git 的项目复用检测结果，任务切换不能重新启动后台刷新。
       isGitProject: cachedStatus === undefined ? undefined : isRootGitProject(cachedStatus),
-      pollingTimer: undefined,
+      stopPolling: undefined,
       projectId,
       rootPath,
       refreshPending: undefined,

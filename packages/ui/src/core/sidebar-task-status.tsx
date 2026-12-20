@@ -34,6 +34,23 @@ export function resolveSidebarTaskStatus(state: {
   return null;
 }
 
+let statusObserver: IntersectionObserver | undefined;
+
+// 共享一个观察器，滚动时只切换进出视口的徽标，不触发任务列表的 React 更新。
+function observeStatus(element: HTMLSpanElement | null) {
+  if (!element || typeof IntersectionObserver === "undefined") return;
+  statusObserver ??= new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
+    }
+  });
+  statusObserver.observe(element);
+  return () => {
+    statusObserver?.unobserve(element);
+    element.removeAttribute("data-offscreen");
+  };
+}
+
 export function SidebarStatusBadge({
   className,
   hideOnMobile = false,
@@ -47,6 +64,9 @@ export function SidebarStatusBadge({
 }>) {
   return (
     <span
+      ref={
+        kind === "running" || kind === "approval" || kind === "input" ? observeStatus : undefined
+      }
       aria-label={label}
       className={`sidebar-status-indicator ${className?.includes("absolute") ? "" : "relative "}${hideOnMobile ? "hidden min-[761px]:inline-grid" : "inline-grid"} size-3.5 shrink-0 place-items-center ${statusToneClassName[kind]}${className ? ` ${className}` : ""}`}
       data-task-status={kind}

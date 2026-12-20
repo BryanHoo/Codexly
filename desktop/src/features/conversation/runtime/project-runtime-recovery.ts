@@ -1,3 +1,4 @@
+import type { DetailViewUpdateGate } from "@codexly/frontend-core/application-visibility";
 import { scheduleEventFlush } from "@codexly/frontend-core/event-flush-scheduler";
 import type { AgentEventConnectionState } from "@/platform/native-client-types.js";
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@/protocol/index.js";
@@ -5,10 +6,7 @@ import {
   applicationPerformanceMetrics,
   PERFORMANCE_MONITORING_ENABLED,
 } from "@/shared/performance/performance-metrics.js";
-import {
-  getApplicationDetailViewUpdateGate,
-  type DetailViewUpdateGate,
-} from "../../../shared/lifecycle/application-visibility.js";
+import { getApplicationDetailViewUpdateGate } from "../../../shared/lifecycle/application-visibility.js";
 import { recordInternalWarning } from "../../notifications/internal-diagnostics.js";
 import { AgentEventBuffer } from "./task-runtime.js";
 import type { TaskStore } from "./task-store.js";

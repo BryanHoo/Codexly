@@ -1,7 +1,7 @@
 import type { AgentEvent, AgentTaskSnapshotResponse } from "@/protocol/index.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { DetailViewUpdateGate } from "../../../shared/lifecycle/application-visibility.js";
+import type { DetailViewUpdateGate } from "@codexly/frontend-core/application-visibility";
 import type { TaskStore } from "./task-store.js";
 import { TaskEventTarget } from "./project-runtime-recovery.js";
 
@@ -73,7 +73,7 @@ describe("TaskEventTarget 后台暂停", () => {
     target.apply(createEvent(1, "hello "));
     target.apply(createEvent(2, "world"));
     expect(applyEvents).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(16);
+    vi.advanceTimersByTime(250);
     expect(applyEvents).toHaveBeenCalledWith([expect.objectContaining({ sequence: 2 })]);
 
     target.dispose();

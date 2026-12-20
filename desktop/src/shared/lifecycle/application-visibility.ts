@@ -1,3 +1,5 @@
+import type { DetailViewUpdateGate } from "@codexly/frontend-core/application-visibility";
+
 export const BACKGROUND_DETAIL_SUSPEND_DELAY_MS = 60_000;
 
 type VisibilityTarget = Readonly<{
@@ -5,54 +7,6 @@ type VisibilityTarget = Readonly<{
   addEventListener: (type: "visibilitychange", listener: () => void) => void;
   removeEventListener: (type: "visibilitychange", listener: () => void) => void;
 }>;
-
-export type DetailViewUpdateGate = Readonly<{
-  isSuspended: () => boolean;
-  subscribe: (listener: () => void) => () => void;
-}>;
-
-type ApplicationSuspensionEffects = Readonly<{
-  setAnimationsSuspended: (suspended: boolean) => void;
-  setPollingActive: (active: boolean) => void;
-}>;
-
-export function installApplicationSuspensionEffects(
-  gate: DetailViewUpdateGate,
-  effects: ApplicationSuspensionEffects,
-): () => void {
-  const synchronize = () => {
-    const suspended = gate.isSuspended();
-    effects.setAnimationsSuspended(suspended);
-    effects.setPollingActive(!suspended);
-  };
-  synchronize();
-  const unsubscribe = gate.subscribe(synchronize);
-  return unsubscribe;
-}
-
-export function runDetailViewInterval(
-  gate: DetailViewUpdateGate,
-  callback: () => void,
-  intervalMs: number,
-): () => void {
-  let intervalId: ReturnType<typeof setInterval> | undefined;
-  const stopInterval = () => {
-    if (intervalId !== undefined) clearInterval(intervalId);
-    intervalId = undefined;
-  };
-  const synchronize = (runImmediately: boolean) => {
-    stopInterval();
-    if (gate.isSuspended()) return;
-    if (runImmediately) callback();
-    intervalId = setInterval(callback, intervalMs);
-  };
-  synchronize(false);
-  const unsubscribe = gate.subscribe(() => synchronize(true));
-  return () => {
-    unsubscribe();
-    stopInterval();
-  };
-}
 
 export class DelayedBackgroundSuspension implements DetailViewUpdateGate {
   readonly #listeners = new Set<() => void>();

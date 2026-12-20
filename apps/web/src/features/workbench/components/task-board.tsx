@@ -1,3 +1,4 @@
+import { useTaskBoardNow } from "@codexly/ui/core/task-board-clock";
 import { copyTaskSessionId } from "@codexly/ui/core/copy-task-session-id";
 import { codexlyClient } from "../../projects/project-query-contracts.js";
 import type { AgentTask, Project } from "@codexly/protocol";
@@ -14,7 +15,7 @@ import {
   Plus,
   RotateCcw,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEventHandler } from "react";
+import { useEffect, useMemo, useRef, type ReactNode, type UIEventHandler } from "react";
 
 import { useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
@@ -58,7 +59,6 @@ type TaskBoardProps = Readonly<{
 }>;
 
 const ALL_PROJECTS_FILTER = "__all_projects__";
-const TASK_BOARD_CLOCK_INTERVAL_MS = 60_000;
 const taskDateFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function TaskBoardColumn({
@@ -116,30 +116,6 @@ function formatTaskTime(value: number | string, locale: string): string {
     taskDateFormatters.set(locale, formatter);
   }
   return formatter.format(new Date(value));
-}
-
-function useTaskBoardNow(enabled: boolean): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!enabled) return;
-    let timer: number | undefined;
-    const syncTimer = () => {
-      if (timer !== undefined) window.clearInterval(timer);
-      if (document.visibilityState === "visible") {
-        setNow(Date.now());
-        timer = window.setInterval(() => {
-          setNow(Date.now());
-        }, TASK_BOARD_CLOCK_INTERVAL_MS);
-      }
-    };
-    syncTimer();
-    document.addEventListener("visibilitychange", syncTimer);
-    return () => {
-      document.removeEventListener("visibilitychange", syncTimer);
-      if (timer !== undefined) window.clearInterval(timer);
-    };
-  }, [enabled]);
-  return now;
 }
 
 function TaskCard({

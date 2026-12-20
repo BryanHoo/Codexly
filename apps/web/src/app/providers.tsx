@@ -1,3 +1,4 @@
+import { installApplicationSuspensionEffects } from "@codexly/frontend-core/application-visibility";
 import { notifyAcpProjectCapacity } from "@codexly/ui/core/notifications";
 import { configureSavedPrompts } from "@codexly/ui/core/saved-prompts-store";
 import {
@@ -148,6 +149,7 @@ function AppProviderContent({ children }: AppProvidersProps) {
 }
 
 export function AppProviders({ children }: AppProvidersProps) {
+  useEffect(() => installApplicationSuspensionEffects(), []);
   // SPA 生命周期内复用同一个 QueryClient，避免导航时丢失服务端状态缓存。
   return (
     <I18nextProvider i18n={i18n}>

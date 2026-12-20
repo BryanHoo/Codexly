@@ -1,3 +1,10 @@
+/* 页面隐藏时立即冻结动画，恢复时保留原动画进度继续播放。 */
+html[data-detail-view-suspended] *,
+html[data-detail-view-suspended] *::before,
+html[data-detail-view-suspended] *::after {
+  animation-play-state: paused !important;
+}
+
 /* Web、移动浏览器与桌面端共享的合成层动效系统：仅操作 transform 与 opacity，0 运行时开销。 */
 
 /* 全系 Radix 浮层（Popover、DropdownMenu、ContextMenu、HoverCard、Select）：

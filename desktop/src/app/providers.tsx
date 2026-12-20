@@ -12,10 +12,7 @@ import { ComposerDraftProvider } from "../features/workbench/composer-draft-cont
 import { ProjectDraftProvider } from "../features/workbench/project-draft-context.js";
 import { I18nextProvider, i18n } from "../i18n/i18n.js";
 import { TooltipProvider } from "../shared/components/core/tooltip.js";
-import {
-  getApplicationDetailViewUpdateGate,
-  installApplicationSuspensionEffects,
-} from "../shared/lifecycle/application-visibility.js";
+import { installApplicationSuspensionEffects } from "@codexly/frontend-core/application-visibility";
 import { useTranslation } from "../i18n/i18n.js";
 import { installInactiveSnapshotMemoryLimit } from "./snapshot-memory.js";
 import { installSystemNotificationLifecycle } from "../features/notifications/system-notification-lifecycle.js";
@@ -49,17 +46,9 @@ type AppProvidersProps = Readonly<{
 function ApplicationSuspensionEffects() {
   useEffect(() => installSystemNotificationLifecycle(), []);
   useEffect(() => {
-    const dispose = installApplicationSuspensionEffects(getApplicationDetailViewUpdateGate(), {
-      setAnimationsSuspended(suspended) {
-        document.documentElement.toggleAttribute("data-detail-view-suspended", suspended);
-      },
-      setPollingActive(active) {
-        focusManager.setFocused(active);
-      },
-    });
+    const dispose = installApplicationSuspensionEffects((active) => focusManager.setFocused(active));
     return () => {
       dispose();
-      document.documentElement.removeAttribute("data-detail-view-suspended");
       focusManager.setFocused(undefined);
     };
   }, []);

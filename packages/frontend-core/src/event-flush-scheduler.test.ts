@@ -71,7 +71,9 @@ describe("scheduleEventFlush", () => {
     for (const frame of frames) frame(0);
     expect(flush).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(1);
-    vi.advanceTimersByTime(16);
+    vi.advanceTimersByTime(249);
+    expect(flush).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
     expect(flush).toHaveBeenCalledOnce();
   });
 
@@ -92,7 +94,7 @@ describe("scheduleEventFlush", () => {
         expect(flush).not.toHaveBeenCalled();
         frames[1]?.(0);
       }
-      vi.advanceTimersByTime(16);
+      vi.advanceTimersByTime(250);
       expect(staleFlush).not.toHaveBeenCalled();
       expect(flush).toHaveBeenCalledOnce();
     },
