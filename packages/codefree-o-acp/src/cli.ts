@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { Readable, Writable } from "node:stream";
 import { spawnSync } from "node:child_process";
 import { ndJsonStream } from "@agentclientprotocol/sdk";
+import { CodefreeStartupTimeout } from "./codefree-server.js";
 import { serveCodefree } from "./codefree-adapter.js";
 
 const command =
@@ -34,9 +35,13 @@ if (process.argv[2] === "models") {
     } finally {
       await agent.close();
     }
-  } catch {
+  } catch (error) {
     if (!lifetime.signal.aborted) {
-      process.stderr.write("CodeFree O ACP 启动或连接失败\n");
+      process.stderr.write(
+        error instanceof CodefreeStartupTimeout
+          ? error.message + "\n"
+          : "CodeFree O ACP 启动或连接失败\n",
+      );
       process.exitCode = 1;
     }
   } finally {

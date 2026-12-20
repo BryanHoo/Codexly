@@ -16,12 +16,22 @@ export interface NativeSession {
   metadata?: Record<string, unknown>;
 }
 /** 恢复和分支前先核对原生会话归属。同一 Git 项目的工作树可以互相恢复。 */
-export async function readOwnedSession(server: CodefreeServer, cwd: string, id: string) {
-  const source = await server.json<NativeSession>("/session/" + encodeURIComponent(id), cwd);
+export async function readOwnedSession(
+  server: CodefreeServer,
+  cwd: string,
+  id: string,
+  signal: AbortSignal,
+) {
+  const source = await server.json<NativeSession>(
+    "/session/" + encodeURIComponent(id),
+    cwd,
+    undefined,
+    signal,
+  );
   const [directory, requested] = await Promise.all([realpath(source.directory), realpath(cwd)]);
   if (directory === requested) return source;
   if (source.projectID && source.projectID !== "global") {
-    const project = await server.json<{ id: string }>("/project/current", cwd);
+    const project = await server.json<{ id: string }>("/project/current", cwd, undefined, signal);
     if (project.id === source.projectID) return source;
   }
   throw new Error("CodeFree O 会话不属于请求的工作目录");
@@ -64,7 +74,12 @@ export function directoryPatch(
 }
 
 /** serve 按工作目录注册 MCP；调用方为带私有 MCP 的会话分配独立进程。 */
-export async function attachMcp(server: CodefreeServer, cwd: string, entries: acp.McpServer[]) {
+export async function attachMcp(
+  server: CodefreeServer,
+  cwd: string,
+  entries: acp.McpServer[],
+  signal: AbortSignal,
+) {
   const names = new Set<string>();
   for (const entry of entries) {
     if (names.has(entry.name)) throw new Error("会话 MCP 名称重复");
@@ -82,10 +97,15 @@ export async function attachMcp(server: CodefreeServer, cwd: string, entries: ac
             cwd,
           }
         : { type: "remote", url: entry.url, headers: values(entry.headers) };
-    const status = await server.json<Record<string, { status: string }>>("/mcp", cwd, {
-      name: entry.name,
-      config,
-    });
+    const status = await server.json<Record<string, { status: string }>>(
+      "/mcp",
+      cwd,
+      {
+        name: entry.name,
+        config,
+      },
+      signal,
+    );
     if (status[entry.name]?.status !== "connected")
       throw new Error("CodeFree O 未连接请求的 MCP 服务");
   }

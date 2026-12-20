@@ -7,6 +7,8 @@ import { RequestError } from "@agentclientprotocol/sdk/unstable";
 import type { AcpAgentLaunchOptions } from "../../provider-acp/src/agent-launcher.js";
 import { observeAcpProcess, type AcpProcessCommand } from "../../provider-acp/src/process.js";
 
+export class CodefreeStartupTimeout extends Error {}
+
 const MAX_ERROR_BYTES = 8_192;
 
 export class CodefreePromptError extends Error {}
@@ -123,7 +125,7 @@ export async function startCodefreeServer(
     life.abort();
     return (closing ??= observe.cleanup(exited));
   };
-  const deadline = AbortSignal.timeout(options.handshakeTimeoutMs ?? 30_000);
+  const deadline = AbortSignal.timeout(options.handshakeTimeoutMs ?? 12_000);
   const startup = AbortSignal.any([
     life.signal,
     deadline,
@@ -133,6 +135,7 @@ export async function startCodefreeServer(
     ready.reject(startup.reason);
   };
   startup.addEventListener("abort", abort, { once: true });
+  let stage = "服务启动";
   try {
     const base = await ready.promise;
     const request = async (
@@ -167,12 +170,17 @@ export async function startCodefreeServer(
     };
     const json = async <T>(path: string, cwd: string, body?: unknown, signal?: AbortSignal) =>
       (await (await request(path, cwd, body, signal)).json()) as T;
-    const health = await json<{ version: string }>("/global/health", spec.cwd, undefined, startup);
+    // 仅限制握手探测，浏览器授权与回调轮询沿用独立的用户交互时限。
+    const probe = <T>(path: string) =>
+      json<T>(path, spec.cwd, undefined, AbortSignal.any([startup, AbortSignal.timeout(4_000)]));
+    stage = "服务健康检查";
+    const health = await probe<{ version: string }>("/global/health");
     interface Status {
       authenticated: unknown;
       login?: { state: string; authUrl?: string };
     }
-    let auth = await json<Status>("/codefree/auth/status", spec.cwd, undefined, startup);
+    stage = "登录状态检查";
+    let auth = await probe<Status>("/codefree/auth/status");
     if (auth.authenticated !== true && !allowSignedOut) throw RequestError.authRequired();
     // OAuth 回调监听器属于当前 serve。只有显式 authenticate 才启动登录，并始终在同一进程确认结果。
     let pending: Promise<void> | undefined;
@@ -211,6 +219,8 @@ export async function startCodefreeServer(
   } catch (error) {
     if (!options.signal?.aborted && !(error instanceof RequestError)) observe.startFailed();
     await close().catch(() => undefined);
+    if (error instanceof Error && error.name === "TimeoutError")
+      throw new CodefreeStartupTimeout("CodeFree O " + stage + "超时，请重试", { cause: error });
     throw error;
   } finally {
     startup.removeEventListener("abort", abort);

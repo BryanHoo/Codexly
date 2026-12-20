@@ -6,7 +6,11 @@ import type { AcpAgentLaunchOptions } from "../../provider-acp/src/agent-launche
 import type { AcpProcessCommand } from "../../provider-acp/src/process.js";
 import { startCodefreeServer, type CodefreeServer } from "./codefree-server.js";
 import { CodefreeBackends } from "./codefree-backends.js";
-import { readCodefreeConfiguration, type CodefreeOption } from "./codefree-configuration.js";
+import {
+  clearCodefreeConfiguration,
+  readCodefreeConfiguration,
+  type CodefreeOption,
+} from "./codefree-configuration.js";
 import { CodefreeOutput, runCodefreeTurn, type NativeMessage } from "./codefree-turn.js";
 import type { CodefreeTurnState } from "./codefree-turn-status.js";
 
@@ -98,26 +102,28 @@ export async function serveCodefree(
     checkAuth();
     const { additionalDirectories, mcpServers } = params;
     const grants = directoryPatch(params.cwd, additionalDirectories);
+    // 会话归属检查、私有 MCP 注册与写入共用时限。共享的配置请求单独计时，避免取消其他会话的加载。
+    const deadline = AbortSignal.timeout(20_000);
     const base = shared.retain();
     let backend = base;
     let bound = false;
     try {
       const source =
         "sessionId" in params
-          ? await readOwnedSession(base, params.cwd, params.sessionId)
+          ? await readOwnedSession(base, params.cwd, params.sessionId, deadline)
           : undefined;
       const cwd = source?.directory ?? (await realpath(params.cwd));
       if (mcpServers?.length) {
         backend = await startCodefreeServer(
           { ...spec, cwd },
           {
-            signal: shared.signal,
+            signal: AbortSignal.any([shared.signal, deadline]),
             ...(options.onDiagnostic && { onDiagnostic: options.onDiagnostic }),
           },
         );
         privateServers.add(backend);
         shared.signal.throwIfAborted();
-        await attachMcp(backend, cwd, mcpServers);
+        await attachMcp(backend, cwd, mcpServers, deadline);
       } else {
         // 模型刷新可能替换共享进程。工具预热缓存应跟随实际进程与目录。
         const projects = warming.get(backend) ?? new Map<string, Promise<void>>();
@@ -126,7 +132,7 @@ export async function serveCodefree(
           projects.set(
             cwd,
             backend
-              .json("/mcp", cwd)
+              .json("/mcp", cwd, undefined, AbortSignal.timeout(12_000))
               .then(() => undefined)
               .catch(() => {
                 projects.delete(cwd);
@@ -135,15 +141,15 @@ export async function serveCodefree(
       }
       const { models, configOptions } = await readCodefreeConfiguration(backend, cwd);
       const record = !source
-        ? await backend.json<NativeSession>("/session", cwd, grants)
+        ? await backend.json<NativeSession>("/session", cwd, grants, deadline)
         : kind === "fork"
-          ? await backend.json<NativeSession>(pathFor(source.id) + "/fork", cwd, {})
+          ? await backend.json<NativeSession>(pathFor(source.id) + "/fork", cwd, {}, deadline)
           : source;
       if (kind !== "new") {
         const patch = directoryPatch(cwd, additionalDirectories, record);
         if (Object.keys(patch).length)
           await (
-            await backend.request(pathFor(record.id), cwd, patch, undefined, "PATCH")
+            await backend.request(pathFor(record.id), cwd, patch, deadline, "PATCH")
           ).body?.cancel();
       }
       configOptions.push(codefreeApprovalOption(record));
@@ -181,6 +187,10 @@ export async function serveCodefree(
         .catch(() => undefined);
 
       return { sessionId: record.id, configOptions: current.configOptions };
+    } catch (error) {
+      if (deadline.aborted && error instanceof Error && error.name === "TimeoutError")
+        throw new Error("CodeFree O 会话初始化超时，请检查会话和 MCP 服务状态", { cause: error });
+      throw error;
     } finally {
       if (!bound && privateServers.delete(backend)) await backend.close();
       if (!bound || backend !== base) await shared.release(base);
@@ -305,6 +315,8 @@ export async function serveCodefree(
     .onRequest(acp.methods.agent.authenticate, async ({ params, signal }) => {
       if (params.methodId !== "codefree-browser") throw new Error("未知的 CodeFree O 登录方式");
       await initial.login(signal);
+      clearCodefreeConfiguration(initial);
+      catalogs.delete(initial);
       return {};
     })
     .onRequest(methods.new, ({ params, client }) => bind(params, client, "new"))
@@ -432,8 +444,7 @@ export async function serveCodefree(
         // 正在处理回合以及带独立 MCP 配置的会话继续使用自己的进程。
         if (turns.has(id) || privateServers.has(state.server)) return;
         const previous = state.server;
-        const read = (server: CodefreeServer) =>
-          readCodefreeConfiguration(server, state.cwd, AbortSignal.timeout(8_000));
+        const read = (server: CodefreeServer) => readCodefreeConfiguration(server, state.cwd);
         let confirmed: Awaited<ReturnType<typeof read>> | undefined;
         const backend = await shared.refresh(previous, async (candidate) => {
           confirmed = await read(candidate);
