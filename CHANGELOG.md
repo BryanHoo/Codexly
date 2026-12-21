@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.69.4] - 2026-12-21
+
+### 修复
+
+- Web 和桌面可在 ACP 设置中退出 CodeFree O 账号，退出后会刷新登录状态。
+- Web 端区分实时连接恢复和智能体连接状态，持续断线时只显示一条通知，恢复连接后自动撤回。
+
 ## [0.69.3] - 2026-12-20
 
 ### 改进
@@ -1522,7 +1529,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.3...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...HEAD
+[0.69.4]: https://github.com/BryanHoo/Codexly/compare/v0.69.3...v0.69.4
 [0.69.3]: https://github.com/BryanHoo/Codexly/compare/v0.69.2...v0.69.3
 [0.69.2]: https://github.com/BryanHoo/Codexly/compare/v0.69.1...v0.69.2
 [0.69.1]: https://github.com/BryanHoo/Codexly/compare/v0.68.0...v0.69.1
