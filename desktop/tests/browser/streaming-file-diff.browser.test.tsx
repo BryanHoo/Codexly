@@ -115,7 +115,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await expect.poll(() => document.querySelector('.file-diff-renderer')?.shadowRoot?.textContent ?? '', { timeout: 10000 }).toContain('newValue');
     await screen.getByRole('button', { name: '收起执行过程', exact: true }).click();
     await expect.poll(() => document.querySelector('[data-file-diff-card]')).toBeNull();
-    if (status !== "completed") expect(document.body.textContent).toContain("继续");
+    expect(document.body.textContent?.includes("继续")).toBe(status !== "completed");
     await screen.unmount();
   });
   it.each([{ width: 360, theme: "light" }, { width: 1280, theme: "light" }, { width: 360, theme: "dark" }, { width: 1280, theme: "dark" }])("$width px $theme 开关即时生效、差异独立、流式更新且完成后折叠到过程", async ({ width, theme }) => {

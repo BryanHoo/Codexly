@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.70.0] - 2026-12-21
+## [0.70.1] - 2026-12-21
 
 ### 新增
 
@@ -14,6 +14,12 @@
 
 - 恢复对旧版消息队列的读取，后台同步失败时不再反复弹出提示。
 - 中断或失败的回合折叠执行过程时，其中单独显示的文件差异也会一同折叠。
+
+## [0.70.0] - 2026-12-21
+
+### 发布说明
+
+- 此版本因桌面浏览器测试的静态检查未通过而中止发布，相关更新已合并至 `0.70.1`。
 
 ## [0.69.4] - 2026-12-21
 
@@ -1540,7 +1546,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.70.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...HEAD
+[0.70.1]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...v0.70.1
 [0.70.0]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...v0.70.0
 [0.69.4]: https://github.com/BryanHoo/Codexly/compare/v0.69.3...v0.69.4
 [0.69.3]: https://github.com/BryanHoo/Codexly/compare/v0.69.2...v0.69.3
