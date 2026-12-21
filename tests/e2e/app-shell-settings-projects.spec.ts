@@ -27,9 +27,9 @@ test("项目文件夹操作支持重命名和删除且不修改磁盘目录", as
 
   await projectMenuTrigger.click();
   const projectMenu = page.getByRole("menu", { name: "Codexly 的项目操作" });
-  await expect(projectMenu.getByRole("menuitem")).toHaveCount(3);
-  await expect(projectMenu.getByRole("menuitem").allTextContents()).resolves.toEqual([
+  await expect(projectMenu.getByRole("menuitem")).toHaveText([
     "重命名",
+    "关联新文件夹",
     "已归档",
     "删除",
   ]);
