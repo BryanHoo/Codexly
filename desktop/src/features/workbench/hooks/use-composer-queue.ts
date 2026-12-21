@@ -266,7 +266,6 @@ export function useComposerQueue({
     editingQueuedSubmission: editingScope === routeScope,
     moveQueuedPrompt,
     onSteerAccepted,
-    queueError: queueQuery.error,
     queuedPrompts,
     removeQueuedPrompt,
     saveQueuedSubmission,

@@ -263,7 +263,6 @@ export function useComposerQueue({
     editingId,
     moveQueuedPrompt,
     onSteerAccepted,
-    queueError: queueQuery.error,
     queuedPrompts,
     removeQueuedPrompt,
     saveQueuedSubmission,

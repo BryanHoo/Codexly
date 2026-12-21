@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { toast } from "@codexly/ui/core/notifications";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { WorkbenchComposer } from "../../../apps/web/src/features/workbench/components/workbench-composer.js";
 import type {
@@ -30,6 +31,7 @@ async function renderComposer(
   continuation = false,
   historyRead?: Promise<AcpSessionState>,
   engine: AgentEngine = "codex",
+  listQueuedSubmissions = () => Promise.resolve({ data: [] }),
 ) {
   await changeAppLanguage("zh-CN");
   const initial: AcpSessionState = {
@@ -132,7 +134,7 @@ async function renderComposer(
       readTask: vi.fn(async () => ({ ...response, snapshot: { ...snapshot, id: "continuation-1", runtime: "acp" } })),
     } : {}),
     submitTask: submit,
-    listQueuedSubmissions: () => Promise.resolve({ data: [] }),
+    listQueuedSubmissions,
     getEngineProfile: profile,
     readProviderConnection: profile,
   };
@@ -206,6 +208,22 @@ async function renderComposer(
   );
   return { screen, query, ref, props, store, config, submit, profile, legacySettings, initial };
 }
+
+it("后台队列读取失败时静默处理，仍可正常发送", async ({ onTestFinished }) => {
+  const errorToast = vi.spyOn(toast, "error");
+  onTestFinished(() => { errorToast.mockRestore(); });
+  const read = vi.fn(async () => ({ data: [] }))
+    .mockRejectedValueOnce(new Error("ACP_HOST_REQUEST_FAILED"));
+  const { screen, query, submit } = await renderComposer(true, false, undefined, "codex", read);
+  await vi.waitFor(() => expect(read).toHaveBeenCalled());
+  await screen.getByRole("textbox").fill("继续");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(submit).toHaveBeenCalled());
+  expect(errorToast).not.toHaveBeenCalledWith(expect.stringContaining("智能体未能完成请求"));
+  expect(screen.getByText("暂时无法同步排队消息").query()).toBeNull();
+  await screen.unmount();
+  query.clear();
+});
 
 it.each([
   { engine: "acp-antigravity-acp", name: "plan", query: "计划", hint: "任务说明（可选）" },

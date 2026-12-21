@@ -14,17 +14,28 @@ pub(super) fn initialize(db: &Connection) -> Result<(), CatalogError> {
 
 // 旧 Web 版本可能尚未创建队列表。导入保留执行标记，结果未知的条目不能再次投递。
 fn legacy(db: &Connection, project: &str, task: &str) -> Result<Vec<Value>, CatalogError> {
-    let exists: bool = db
+    // 数据库迁移版本 22 至 25 的 task_queue 没有执行标记列。即使队列为空，SQLite 也会在预编译时拒绝引用缺失列。
+    // 无表时聚合返回 NULL；有列时必须保留执行状态，避免重复投递。
+    let has_execution: Option<bool> = db
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_queue')",
+            "SELECT max(name = 'execution_json') FROM pragma_table_info('task_queue')",
             [],
             |row| row.get(0),
         )
         .map_err(db_error)?;
-    if !exists {
-        return Ok(vec![]);
-    }
-    let mut query=db.prepare("SELECT json_object('projectId',project_id,'taskId',task_id,'clientUserMessageId',client_user_message_id,'id',id,'input',json(input_json),'status',status,'execution',json(execution_json)) FROM task_queue WHERE project_id=? AND task_id=? ORDER BY position LIMIT 129").map_err(db_error)?;
+    let execution = match has_execution {
+        None => return Ok(vec![]),
+        Some(false) => "NULL",
+        Some(true) => "json(execution_json)",
+    };
+    let mut query = db
+        .prepare(&format!(
+            "SELECT json_object('projectId',project_id,'taskId',task_id,
+             'clientUserMessageId',client_user_message_id,'id',id,'input',json(input_json),
+             'status',status,'execution',{execution})
+             FROM task_queue WHERE project_id=? AND task_id=? ORDER BY position LIMIT 129"
+        ))
+        .map_err(db_error)?;
     let rows = query
         .query_map([project, task], |row| row.get::<_, String>(0))
         .map_err(db_error)?;
@@ -218,14 +229,34 @@ mod tests {
         store.execute("task.put",&json!({"id":"t","projectId":null,"provider":"codex","title":"任务","cwd":"/tmp","updatedAt":1,"sessionId":null,"archived":false,"pinned":false,"status":"idle"})).unwrap();
         let path = root.path().join("state.sqlite3");
         let mut db = Connection::open(&path).unwrap();
-        db.execute_batch("CREATE TABLE task_queue(project_id TEXT,task_id TEXT,client_user_message_id TEXT,id TEXT,input_json TEXT,status TEXT,position INTEGER,execution_json TEXT);").unwrap();
+        let mut req = json!({"projectId":"temporary","taskId":"t","action":"list"});
+        assert_eq!(execute(&mut db, &req).unwrap(), json!({"legacy":[]}));
+        db.execute_batch("CREATE TABLE task_queue(project_id TEXT,task_id TEXT,client_user_message_id TEXT,id TEXT,input_json TEXT,status TEXT,position INTEGER);").unwrap();
+        assert_eq!(execute(&mut db, &req).unwrap(), json!({"legacy":[]}));
+
         let input = json!({"type":"prompt","text":"legacy","skills":[],"attachments":[]});
         db.execute(
-            "INSERT INTO task_queue VALUES ('temporary','t','a','1',?,'queued',0,NULL)",
+            "INSERT INTO task_queue VALUES ('temporary','t','a','1',?,'queued',0)",
             [input.to_string()],
         )
         .unwrap();
-        let mut req = json!({"projectId":"temporary","taskId":"t","action":"list"});
+        let old = execute(&mut db, &req).unwrap();
+        assert_eq!(old["legacy"][0]["input"], input);
+        assert!(old["legacy"][0].get("execution").is_none());
+        db.execute_batch("ALTER TABLE task_queue ADD COLUMN execution_json TEXT;")
+            .unwrap();
+        let marker = json!({"state":"starting"});
+        db.execute(
+            "UPDATE task_queue SET execution_json=?",
+            [marker.to_string()],
+        )
+        .unwrap();
+        assert_eq!(
+            execute(&mut db, &req).unwrap()["legacy"][0]["execution"],
+            marker
+        );
+        db.execute("UPDATE task_queue SET execution_json=NULL", [])
+            .unwrap();
         let web = execute(&mut db, &req).unwrap()["legacy"].take();
         assert_eq!(web[0]["input"], input);
         let desktop = json!({"projectId":"temporary","taskId":"t","clientUserMessageId":"b","id":"2","input":input,"status":"queued"});

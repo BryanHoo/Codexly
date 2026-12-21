@@ -199,11 +199,6 @@ export function WorkbenchComposerBase({
     skills,
     taskId,
   });
-  useEffect(() => {
-    if (composerQueue.queueError !== null) {
-      setMutationError(composerQueue.queueError);
-    }
-  }, [composerQueue.queueError, setMutationError]);
   const promptStop = useAcpPromptStop(routeScope, acp?.stop, setMutationError);
   const submitPrompt = createComposerSubmission({
     beginAcpStop: promptStop.begin,
