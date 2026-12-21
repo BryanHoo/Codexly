@@ -1,3 +1,4 @@
+import { MissingProjectFolder } from "@codexly/ui/core/missing-project-folder";
 import { SidebarFilteredTaskPages, type SidebarTaskPageClient } from "@codexly/ui/core/sidebar-filtered-task-pages";
 import type { SidebarTaskEngineFilter } from "@codexly/ui/core/sidebar-task-visibility";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
@@ -52,7 +53,7 @@ type ProjectSidebarTaskListProps = Readonly<{
   onOpenTemporaryDraft: () => void;
   onOpenProjectDraft: (projectId: string) => Promise<void>;
   onOpenArchived: (project: ArchivedTaskScope) => void;
-  onOpenProjectPicker: (mode: "existing" | "create") => void;
+  onOpenProjectPicker: (mode: "existing" | "create" | Project) => void;
   onRemoveProject: (project: Project) => void;
   onRenameProject: (project: Project) => void;
   orderedProjects: readonly Project[];
@@ -335,6 +336,7 @@ export function ProjectSidebarTaskList({
                     )}
                     <ProjectActions
                       isPending={isProjectActionPending}
+                      onRelink={onOpenProjectPicker}
                       onOpenArchived={onOpenArchived}
                       onRemove={(targetProject) => {
                         onRemoveProject(targetProject);
@@ -344,25 +346,32 @@ export function ProjectSidebarTaskList({
                       }}
                       project={project}
                     />
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          aria-label={t("sidebar.createInProject", { project: project.name })}
-                          className="project-hover-action opacity-0 transition-[color,background-color,opacity] focus-visible:opacity-100 group-hover/project:opacity-100"
-                          onClick={() => {
-                            void openProjectDraft(project.id);
-                          }}
-                          size="icon-sm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Plus className="size-3.5" aria-hidden="true" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {t("sidebar.createInProject", { project: project.name })}
-                      </TooltipContent>
-                    </Tooltip>
+                    {project.roots[0]?.missing ? (
+                      <MissingProjectFolder
+                        label={t("sidebar.missingProjectFolder", { path: project.roots[0].path })}
+                        onClick={() => { onOpenProjectPicker(project); }}
+                      />
+                    ) : (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            aria-label={t("sidebar.createInProject", { project: project.name })}
+                            className="project-hover-action opacity-0 transition-[color,background-color,opacity] focus-visible:opacity-100 group-hover/project:opacity-100"
+                            onClick={() => {
+                              void openProjectDraft(project.id);
+                            }}
+                            size="icon-sm"
+                            type="button"
+                            variant="ghost"
+                          >
+                            <Plus className="size-3.5" aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {t("sidebar.createInProject", { project: project.name })}
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
                   </div>
 
                   {expanded ? (

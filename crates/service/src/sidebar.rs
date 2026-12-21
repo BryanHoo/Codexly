@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 pub struct ProjectRoot {
     pub id: String,
     pub path: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub missing: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

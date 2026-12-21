@@ -114,7 +114,10 @@ function CatalogFocusRefresh() {
       installCatalogFocusRefresh(
         () => {
           void queryClient.invalidateQueries(
-            { predicate: (query) => isCatalogListQuery(query.queryKey), refetchType: "active" },
+            {
+              predicate: (query) => isCatalogListQuery(query.queryKey, query.state.dataUpdatedAt),
+              refetchType: "active",
+            },
             { cancelRefetch: false },
           );
         },

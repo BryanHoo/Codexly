@@ -72,6 +72,7 @@ type ProjectActionsProps = Readonly<{
   onOpenArchived: (project: Project) => void;
   onRemove: (project: Project) => void;
   onRename: (project: Project) => void;
+  onRelink: (project: Project) => void;
   project: Project;
 }>;
 
@@ -80,6 +81,7 @@ export function ProjectActions({
   onOpenArchived,
   onRemove,
   onRename,
+  onRelink,
   project,
 }: ProjectActionsProps) {
   const { t } = useTranslation("workbench");
@@ -107,6 +109,9 @@ export function ProjectActions({
           onRemove={() => {
             onRemove(project);
           }}
+          onRelink={() => {
+            onRelink(project);
+          }}
           onRename={() => {
             onRename(project);
           }}
@@ -122,6 +127,7 @@ type ProjectActionMenuProps = Readonly<{
   onOpenArchived: () => void;
   onRemove: () => void;
   onRename: () => void;
+  onRelink: () => void;
   project: Project;
 }>;
 
@@ -132,6 +138,7 @@ export function ProjectActionMenu({
   onOpenArchived,
   onRemove,
   onRename,
+  onRelink,
   project,
 }: ProjectActionMenuProps) {
   const { t } = useTranslation("workbench");
@@ -140,11 +147,15 @@ export function ProjectActionMenu({
       align="start"
       aria-label={t("sidebar.projectActions", { project: project.name })}
       aria-labelledby={undefined}
-      className="w-32"
+      className="w-44"
     >
       <DropdownMenuItem className={projectActionClassName} disabled={isPending} onSelect={onRename}>
         <Pencil className="size-3.5" aria-hidden="true" />
         {t("sidebar.rename")}
+      </DropdownMenuItem>
+      <DropdownMenuItem className={projectActionClassName} disabled={isPending} onSelect={onRelink}>
+        <FolderOpen className="size-3.5" aria-hidden="true" />
+        {t("newProject.relinkMenu")}
       </DropdownMenuItem>
       <DropdownMenuItem
         className={projectActionClassName}

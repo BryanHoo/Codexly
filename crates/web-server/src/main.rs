@@ -276,6 +276,7 @@ fn router(state: App) -> Router {
         .route("/v1/pets/downloads", post(pets::download))
         .route("/v1/projects", post(catalog::add))
         .route("/v1/projects/{id}/remove", post(catalog::remove))
+        .route("/v1/projects/{id}/relink", post(catalog::relink))
         .route("/v1/projects/{id}/rename", post(catalog::rename))
         .route("/v1/projects/order", axum::routing::put(catalog::order))
         .route(

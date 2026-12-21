@@ -41,19 +41,14 @@ export class LocalProjectRepository implements ProjectRepository {
       throw new Error("A project must contain exactly one folder");
     const path = await realpath(input.roots[0].path);
     if (!(await stat(path)).isDirectory()) throw new Error("Project path must be a directory");
-    const existing = (await this.store.catalog("project.list", undefined)).find(
-      (p) => p.path === path,
-    );
-    if (existing) return catalogProject(existing);
-    const project = catalogProject(
-      await this.store.catalog("project.put", {
+    return catalogProject(
+      await this.store.catalog("project.register", {
         id: `project-${randomUUID()}`,
         path,
         name: input.name,
         createdAt: new Date().toISOString(),
       }),
     );
-    return project;
   }
   async rename(id: string, name: string) {
     if (!(await this.read(id))) return undefined;

@@ -1,8 +1,10 @@
 /** 仅匹配目录列表；正文快照、工具页和队列仍使用各自的事件与订阅生命周期。 */
-export function isCatalogListQuery(key: readonly unknown[]): boolean {
+export function isCatalogListQuery(key: readonly unknown[], updatedAt = 0): boolean {
   if (key[0] === "task-board") return key[1] === "completed";
   if (key[0] !== "projects") return false;
-  if (key.length === 1 || key[2] === "archived-tasks") return true;
+  // 项目列表会访问磁盘，仅在回到前台且距上次刷新已满 30 秒时重查。任务列表照常同步。
+  if (key.length === 1) return Date.now() - updatedAt >= 30_000;
+  if (key[2] === "archived-tasks") return true;
   return (
     key[2] === "tasks" &&
     (key.length === 3 ||

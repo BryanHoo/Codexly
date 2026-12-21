@@ -28,20 +28,77 @@ fn projects(db: &Connection) -> Result<Value, CatalogError> {
         .map_err(db_error)?;
     Ok(json!(values))
 }
+fn project_schema() -> Result<&'static Value, CatalogError> {
+    static SCHEMA: OnceLock<Result<Value, serde_json::Error>> = OnceLock::new();
+    SCHEMA
+        .get_or_init(|| {
+            serde_json::from_str(include_str!(
+                "../../../../packages/protocol/src/local-catalog-schema.json"
+            ))
+        })
+        .as_ref()
+        .map_err(|_| CatalogError::InvalidMessage)
+}
 fn put_project(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
     let id = string(p, "id")?;
-    let schema: Value = serde_json::from_str(include_str!(
-        "../../../../packages/protocol/src/local-catalog-schema.json"
-    ))
-    .map_err(|_| CatalogError::InvalidMessage)?;
+    let schema = project_schema()?;
     db.execute(
-        string(&schema, "putProjectSql")?,
+        string(schema, "putProjectSql")?,
         params![
             id,
             string(p, "name")?,
             string(p, "path")?,
             string(p, "createdAt")?
         ],
+    )
+    .map_err(db_error)?;
+    read(db, "managed_projects", id)
+}
+fn relink(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
+    let id = string(p, "id")?;
+    let old = string(p, "old")?;
+    let new = string(p, "path")?;
+    if db
+        .execute(
+            "UPDATE managed_projects SET path=? WHERE id=? AND path=?",
+            params![new, id, old],
+        )
+        .map_err(db_error)?
+        != 1
+    {
+        return Err(CatalogError::ProjectRootChanged);
+    }
+    // 按路径组件迁移，避免误改同名前缀的兄弟目录及项目外的 Git 工作树。
+    let old = project_path(Path::new(old));
+    let mut tasks = db
+        .prepare("SELECT id,cwd,status FROM managed_tasks WHERE project_id=?")
+        .map_err(db_error)?;
+    let mut rows = tasks.query([id]).map_err(db_error)?;
+    let mut update = db
+        .prepare("UPDATE managed_tasks SET cwd=? WHERE id=?")
+        .map_err(db_error)?;
+    while let Some(row) = rows.next().map_err(db_error)? {
+        if row.get::<_, String>(2).map_err(db_error)? == "active" {
+            return Err(CatalogError::TaskRunning);
+        }
+        let cwd = project_path(Path::new(&row.get::<_, String>(1).map_err(db_error)?));
+        if let Ok(relative) = Path::new(&cwd).strip_prefix(&old) {
+            let mut path = Path::new(new).to_owned();
+            if !relative.as_os_str().is_empty() {
+                path.push(relative);
+            }
+            update
+                .execute(params![
+                    path.to_string_lossy(),
+                    row.get::<_, String>(0).map_err(db_error)?
+                ])
+                .map_err(db_error)?;
+        }
+    }
+    // 同步通知另一端刷新任务缓存，不改变任务时间和排序。
+    db.execute(
+        "INSERT INTO native_changes(kind,project) VALUES('tasks',?)",
+        [id],
     )
     .map_err(db_error)?;
     read(db, "managed_projects", id)
@@ -192,6 +249,34 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         "prompts.sync" => super::saved_prompts::execute(db, p),
         "project.list" => projects(db),
         "project.read" => read(db, "managed_projects", string(p, "id")?),
+        "project.register" | "project.relink" => {
+            // 两端可能同时添加同一目录，必须拿到写锁后再查重，保留已有项目的名称和顺序。
+            let transaction = db
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(db_error)?;
+            let schema = project_schema()?;
+            let existing = transaction
+                .query_row(
+                    string(schema, "findProjectByPathSql")?,
+                    [string(p, "path")?],
+                    project,
+                )
+                .optional()
+                .map_err(db_error)?;
+            let result = if op == "project.relink" {
+                // 重选当前目录也不触发关联，避免无意义地释放正在使用的智能体宿主。
+                if existing.is_some() {
+                    return Err(CatalogError::ProjectPathInUse);
+                }
+                relink(&transaction, p)?
+            } else if let Some(project) = existing {
+                project
+            } else {
+                put_project(&transaction, p)?
+            };
+            transaction.commit().map_err(db_error)?;
+            Ok(result)
+        }
         "project.put" => put_project(db, p),
         "project.rename" => {
             let name = string(p, "name")?.trim();

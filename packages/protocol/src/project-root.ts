@@ -20,7 +20,7 @@ export const ProjectRootInputSchema = Type.Object(
 export type ProjectRootInput = Readonly<Static<typeof ProjectRootInputSchema>>;
 
 export const ProjectRootSchema = Type.Object(
-  { id: ProjectRootIdSchema, path: ProjectRootPathSchema },
+  { id: ProjectRootIdSchema, path: ProjectRootPathSchema, missing: Type.Optional(Type.Boolean()) },
   { additionalProperties: false },
 );
 

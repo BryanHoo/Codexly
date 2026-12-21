@@ -405,6 +405,7 @@ export const workbench = {
     close: "关闭项目侧栏",
     closeSearch: "关闭任务搜索",
     aboutStatus: "关于，Codexly v{{version}}{{update}}",
+    missingProjectFolder: "找不到原路径 {{path}}，点击关联新文件夹",
     createInProject: "在 {{project}} 中新建任务",
     exportConversation: "导出对话记录",
     exportingConversation: "正在导出…",

@@ -61,7 +61,7 @@ export type ProjectDataContextValue = Readonly<{
 }>;
 
 export type ProjectActionsContextValue = Readonly<{
-  addProject: (rootPaths: readonly string[]) => Promise<Project | undefined>;
+  addProject: (rootPaths: readonly string[], relinkProjectId?: string) => Promise<Project | undefined>;
   fetchNextProjectTaskPage: (projectId: string) => Promise<void>;
   forgetTask: (projectId: string, taskId: string) => void;
   markTaskRunning: (projectId: string, taskId: string) => void;

@@ -185,7 +185,7 @@ export function ProjectDirectoryTree({
 }
 
 type ProjectDirectoryPickerDialogProps = Readonly<{
-  mode?: "project" | "parent";
+  mode?: "project" | "parent" | "relink";
   initialPath?: string;
   hostLabel?: string;
   client: CodexlyProjectDirectoryClient;
@@ -319,7 +319,13 @@ export function ProjectDirectoryPickerDialog({
       >
         <DialogHeader className="px-4 py-3.5 sm:px-5 sm:py-4">
           <DialogTitle id="project-directory-picker-title">
-            {t(mode === "parent" ? "newProject.selectParent" : "projectPicker.title")}
+            {t(
+              mode === "relink"
+                ? "newProject.relinkTitle"
+                : mode === "parent"
+                  ? "newProject.selectParent"
+                  : "projectPicker.title",
+            )}
           </DialogTitle>
           {hostLabel ? (
             <p className="break-words text-caption text-muted-foreground [overflow-wrap:anywhere]">
@@ -348,7 +354,7 @@ export function ProjectDirectoryPickerDialog({
           onNavigatePath={navigateToPath}
           onNavigateRoot={navigateToRoot}
           onPathChange={(path) => {
-            if (mode === "parent") setSelectedPaths([]);
+            if (mode !== "project") setSelectedPaths([]);
             setPathDraft(path);
             setSubmittedPath(undefined);
           }}
@@ -381,7 +387,7 @@ export function ProjectDirectoryPickerDialog({
             </p>
           ) : (
             <ProjectDirectoryTree
-              singleSelection={mode === "parent"}
+              singleSelection={mode !== "project"}
               directoryStates={directoryStates}
               expandedPaths={expandedPaths}
               listing={listing}
@@ -394,7 +400,7 @@ export function ProjectDirectoryPickerDialog({
                 // checkbox 始终进入多目录选择模式，不与直接输入的单目录目标合并。
                 setSubmittedPath(undefined);
                 setSelectedPaths((current) =>
-                  mode === "parent"
+                  mode !== "project"
                     ? checked
                       ? [path]
                       : []
@@ -457,11 +463,15 @@ export function ProjectDirectoryPickerDialog({
                 <FolderPlus aria-hidden="true" data-icon="inline-start" />
               )}
               {t(
-                isAdding
-                  ? "projectPicker.adding"
-                  : mode === "parent"
-                    ? "newProject.useFolder"
-                    : "projectPicker.add",
+                mode === "relink"
+                  ? isAdding
+                    ? "newProject.relinking"
+                    : "newProject.relink"
+                  : isAdding
+                    ? "projectPicker.adding"
+                    : mode === "parent"
+                      ? "newProject.useFolder"
+                      : "projectPicker.add",
               )}
             </Button>
           </DialogFooter>

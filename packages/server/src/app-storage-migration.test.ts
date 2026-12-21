@@ -201,3 +201,59 @@ it("merges Web and desktop WAL histories once and shares subsequent commits", as
     oldDesktop.close();
   }
 });
+
+it.each(["state.sqlite3", "catalog.sqlite3"])(
+  "preserves distinct Windows projects and task ownership across migration and restart from %s",
+  async (filename) => {
+    const root = await mkdtemp(join(tmpdir(), "codexly-path-conflict-"));
+    roots.push(root);
+    const source = join(root, "legacy");
+    await mkdir(source);
+    const db = new Database(join(source, filename));
+    const paths = [
+      "C:\\Workspace",
+      "\\\\?\\C:\\Workspace",
+      "\\\\host\\share",
+      "\\\\?\\UNC\\host\\share",
+      "\\\\?\\D:\\Other",
+    ];
+    try {
+      db.exec(schema.sql);
+      for (const [index, path] of paths.entries()) {
+        const id = `p${String(index)}`;
+        db.prepare("INSERT INTO managed_projects VALUES (?,?,?,?,?)").run(
+          id,
+          id,
+          path,
+          "2026-01-01",
+          index,
+        );
+        db.prepare("INSERT INTO managed_tasks VALUES (?,?,?,?,'codex',?,1,0,0,'idle')").run(
+          id,
+          id,
+          id,
+          path,
+          id,
+        );
+      }
+    } finally {
+      db.close();
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const repository = await SqliteStateRepository.open(join(root, "new", "state.sqlite3"), {
+        legacyDirectories: [source],
+      });
+      try {
+        for (const [index, path] of paths.entries()) {
+          const id = `p${String(index)}`;
+          expect((await repository.catalog("project.read", { id }))?.path).toBe(
+            index === 4 ? "D:\\Other" : path,
+          );
+          expect((await repository.catalog("task.read", { id }))?.projectId).toBe(id);
+        }
+      } finally {
+        await repository.close();
+      }
+    }
+  },
+);

@@ -1,6 +1,7 @@
 export const actionResults = {
   paired: ["此设备已配对", "Device paired"],
   signedOut: ["已退出当前会话", "Signed out"],
+  projectRelinked: ["项目文件夹已重新关联", "Project folder relinked"],
   projectAdded: ["项目已添加", "Project added"],
   gitRefreshed: ["Git 状态已刷新", "Git status refreshed"],
   branchSwitched: ["已切换分支", "Branch switched"],
@@ -214,6 +215,14 @@ function guidance(reason: string, zh: boolean): string | undefined {
       return zh
         ? "找不到这段任务记录。请刷新任务列表，确认记录是否已被删除。"
         : "Task history not found. Refresh the task list and check whether it was deleted.";
+    case "PROJECT_PATH_IN_USE":
+      return zh
+        ? "此文件夹已关联项目，请选择其他文件夹。"
+        : "This folder is already linked to a project. Choose a different folder.";
+    case "PROJECT_ROOT_CHANGED":
+      return zh
+        ? "项目路径已更新，请刷新后重试。"
+        : "The project path changed. Refresh and try again.";
     case "TASK_RUNNING":
     case "stop the running task before removing it":
       return zh

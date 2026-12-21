@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { I18nextProvider, i18n } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
+import { ProjectDirectoryPickerDialog } from "./project-directory-picker-dialog.js";
 import { ProjectCreateDialog } from "./project-create-dialog.js";
 import "../../../shared/styles/globals.css";
 
@@ -36,4 +37,32 @@ it("keeps the folder name when returning from the parent picker and requires exp
   expect(client.createProjectDirectory).toHaveBeenCalledOnce();
   expect(onAdd).toHaveBeenCalledExactlyOnceWith(["/work/demo"]);
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("重新关联只能确认一个新文件夹", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const client = {
+    listProjectDirectories: vi.fn(async () => ({
+      path: "/work", parentPath: "/", roots: [],
+      entries: ["first", "second"].map((name) => ({ name, path: `/work/${name}` })),
+    })),
+  };
+  const onAdd = vi.fn();
+  await using screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TooltipProvider>
+        <ProjectDirectoryPickerDialog
+          mode="relink" hostLabel="原项目" client={client}
+          isAdding={false} onAdd={onAdd} onClose={vi.fn()}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  await expect.element(screen.getByRole("dialog", { name: "重新关联项目文件夹" })).toBeVisible();
+  const confirm = screen.getByRole("button", { name: "关联此文件夹" });
+  await expect.element(confirm).toBeDisabled();
+  await screen.getByRole("radio", { name: /first/ }).click();
+  await screen.getByRole("radio", { name: /second/ }).click();
+  await confirm.click();
+  expect(onAdd).toHaveBeenCalledExactlyOnceWith(["/work/second"]);
 });

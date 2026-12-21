@@ -419,6 +419,7 @@ export const workbench = {
       reconnecting: "Reconnecting",
     },
     aboutStatus: "About, Codexly {{version}}{{update}}, terminal connection status: {{status}}",
+    missingProjectFolder: "Original folder not found at {{path}}. Click to link a new folder.",
     createInProject: "Create a task in {{project}}",
     exportConversation: "Export conversation",
     exportingConversation: "Exporting…",

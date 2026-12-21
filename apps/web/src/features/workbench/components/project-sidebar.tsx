@@ -114,8 +114,7 @@ export function ProjectSidebar({
   const [renamingProject, setRenamingProject] = useState<Project | null>(null);
   const [removingProject, setRemovingProject] = useState<Project | null>(null);
   const [archivedProject, setArchivedProject] = useState<ArchivedTaskScope | null>(null);
-  const [isProjectPickerOpen, setIsProjectPickerOpen] = useState(false);
-  const [projectPickerMode, setProjectPickerMode] = useState<"existing" | "create">("existing");
+  const [projectPickerMode, setProjectPickerMode] = useState<"existing" | "create" | Project>();
   const pinMutation = useMutation(taskPinMutationOptions(client));
   const renameMutation = useMutation(taskRenameMutationOptions(client));
   const archiveMutation = useMutation(taskArchiveMutationOptions(client));
@@ -239,9 +238,12 @@ export function ProjectSidebar({
     });
   };
   const addSelectedProject = async (rootPaths: readonly string[]) => {
-    const project = await addProject(rootPaths);
+    const project =
+      typeof projectPickerMode === "object"
+        ? await addProject(rootPaths, projectPickerMode.id)
+        : await addProject(rootPaths);
     if (project !== undefined) {
-      setIsProjectPickerOpen(false);
+      setProjectPickerMode(undefined);
       if (projectPickerMode === "create") await openProjectDraft(project.id);
     }
     return project !== undefined;
@@ -383,10 +385,7 @@ export function ProjectSidebar({
         onOpenTemporaryDraft={() => void openDraft(TEMPORARY_TASK_SCOPE_ID)}
         onOpenProjectDraft={openProjectDraft}
         onOpenArchived={setArchivedProject}
-        onOpenProjectPicker={(mode) => {
-          setProjectPickerMode(mode);
-          setIsProjectPickerOpen(true);
-        }}
+        onOpenProjectPicker={setProjectPickerMode}
         onRemoveProject={(project) => {
           setRemovingProject(project);
         }}
@@ -435,18 +434,17 @@ export function ProjectSidebar({
         />
       )}
 
-      {isProjectPickerOpen || removingProject || renamingProject || renamingTask ? (
+      {projectPickerMode || removingProject || renamingProject || renamingTask ? (
         <Suspense fallback={null}>
           <ProjectSidebarDialogs
             client={client}
             isProjectActionPending={isProjectActionPending}
             isProjectAddPending={isProjectAddPending}
-            isProjectPickerOpen={isProjectPickerOpen}
             projectPickerMode={projectPickerMode}
             onAddProject={addSelectedProject}
             onCloseProjectDialog={closeProjectDialog}
             onCloseProjectPicker={() => {
-              if (!isProjectAddPending) setIsProjectPickerOpen(false);
+              if (!isProjectAddPending) setProjectPickerMode(undefined);
             }}
             onCloseTaskRename={() => {
               setRenamingTask(null);

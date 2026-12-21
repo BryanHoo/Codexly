@@ -408,6 +408,7 @@ export const workbench = {
     close: "Close project sidebar",
     closeSearch: "Close task search",
     aboutStatus: "About, Codexly v{{version}}{{update}}",
+    missingProjectFolder: "Original folder not found at {{path}}. Click to link a new folder.",
     createInProject: "Create a task in {{project}}",
     exportConversation: "Export conversation",
     exportingConversation: "Exporting…",

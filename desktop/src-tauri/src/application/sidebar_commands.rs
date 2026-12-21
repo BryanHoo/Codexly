@@ -25,11 +25,25 @@ pub async fn list_projects(
 pub async fn add_project(
     app: AppHandle,
     root_paths: Vec<String>,
+    relink_project_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<ProjectMutationResponse, AppError> {
-    let response = ProjectMutationResponse {
-        project: local_catalog(&app)?.add_project(root_paths).await?,
+    let catalog = local_catalog(&app)?;
+    let project = if let Some(id) = relink_project_id {
+        let [path] = root_paths.as_slice() else {
+            return Err(AppError::FilesystemRequestFailed);
+        };
+        let target = tokio::fs::canonicalize(path)
+            .await
+            .map_err(|_| AppError::FilesystemRequestFailed)?;
+        let current = catalog.call("project.read", json!({"id":id})).await?;
+        let project = catalog.relink_project(&current, &target).await?;
+        state.acp.host.release_project(&app, &id).await;
+        project
+    } else {
+        catalog.add_project(root_paths).await?
     };
+    let response = ProjectMutationResponse { project };
     state.remember_project(&response.project).await;
     Ok(response)
 }
@@ -42,11 +56,12 @@ pub async fn rename_project(
     state: State<'_, AppState>,
 ) -> Result<ProjectMutationResponse, AppError> {
     let response = ProjectMutationResponse {
-        project: map_project(
+        project: codexly_service::local_catalog::sidebar::check_root(map_project(
             &local_catalog(&app)?
                 .call("project.rename", json!({"id":project_id,"name":name}))
                 .await?,
-        )?,
+        )?)
+        .await,
     };
     state.remember_project(&response.project).await;
     Ok(response)

@@ -85,6 +85,17 @@ pub async fn task_workspace(
     path: Option<&str>,
 ) -> Result<(Value, String), Response> {
     let scope = submissions::project(state, id).await?;
+    if id != "temporary"
+        && !tokio::fs::metadata(scope["rootPath"].as_str().ok_or_else(invalid)?)
+            .await
+            .is_ok_and(|m| m.is_dir())
+    {
+        return Err(error(
+            StatusCode::CONFLICT,
+            "PROJECT_ROOT_INVALID",
+            "Invalid project root",
+        ));
+    }
     if let Some(path) = path
         && scope["rootPath"] != path
         // 仅兼容启动时配置的别名，不接受客户端指定的其他临时目录。

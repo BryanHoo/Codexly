@@ -127,9 +127,12 @@ export class TauriSidebarClient extends TauriTaskManagementClient {
 
   public async addProject(
     rootPaths: readonly string[],
-    _options: MutationOptions = {},
+    options: MutationOptions & { relinkProjectId?: string } = {},
   ): Promise<AddProjectResponse> {
-    return this.call("add_project", { rootPaths: [...rootPaths] });
+    return this.call("add_project", {
+      rootPaths: [...rootPaths],
+      ...(options.relinkProjectId ? { relinkProjectId: options.relinkProjectId } : {}),
+    });
   }
 
   public async createProjectDirectory(request: CreateProjectDirectoryRequest): Promise<CreateProjectDirectoryResponse> {

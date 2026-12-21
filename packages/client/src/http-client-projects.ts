@@ -191,10 +191,10 @@ export class ProjectHttpClient extends FileCreationHttpClient {
 
   public async addProject(
     rootPaths: readonly string[],
-    options: MutationOptions = {},
+    options: MutationOptions & { relinkProjectId?: string } = {},
   ): Promise<AddProjectResponse> {
     return this.mutation(
-      "/v1/projects",
+      options.relinkProjectId ? `${projectPath(options.relinkProjectId)}/relink` : "/v1/projects",
       { roots: rootPaths.map((path) => ({ path })) },
       AddProjectResponseSchema,
       options,

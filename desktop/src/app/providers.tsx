@@ -57,7 +57,7 @@ function ApplicationSuspensionEffects() {
 
 function CatalogFocusRefresh() {
   useEffect(() => installCatalogFocusRefresh(() => {
-    void queryClient.invalidateQueries({ predicate: (query) => isCatalogListQuery(query.queryKey), refetchType: "active" }, { cancelRefetch: false });
+    void queryClient.invalidateQueries({ predicate: (query) => isCatalogListQuery(query.queryKey, query.state.dataUpdatedAt), refetchType: "active" }, { cancelRefetch: false });
   }, window, document), []);
   return null;
 }

@@ -1,4 +1,8 @@
 export const newProject = {
+  relinkMenu: "Link new folder",
+  relinkTitle: "Relink project folder",
+  relink: "Link this folder",
+  relinking: "Linking…",
   title: "New project",
   parent: "Parent folder",
   name: "Folder name",

@@ -415,6 +415,7 @@ export const workbench = {
       reconnecting: "正在重新连接",
     },
     aboutStatus: "关于，Codexly {{version}}{{update}}，终端连接状态：{{status}}",
+    missingProjectFolder: "找不到原路径 {{path}}，点击关联新文件夹",
     createInProject: "在 {{project}} 中新建任务",
     exportConversation: "导出对话记录",
     exportingConversation: "正在导出…",

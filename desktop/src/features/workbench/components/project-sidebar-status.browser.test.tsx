@@ -219,3 +219,33 @@ it("shows the historical task's ACP icon when only Codex is enabled", async () =
   await expect.poll(() => glyph?.getBBox().width ?? 0).toBeGreaterThan(0);
   expect(icon.element().getBoundingClientRect().width).toBe(14);
 });
+
+it("原目录丢失时常显警告，点击只打开对应项目的关联选择器", async () => {
+  await i18n.changeLanguage("zh-CN");
+  const missing = { ...project, roots: [{ ...project.roots[0]!, missing: true }] };
+  const onOpenProjectPicker = vi.fn();
+  const onOpenProjectDraft = vi.fn();
+  await using screen = await render(view(false, [], {
+    orderedProjects: [missing], onOpenProjectPicker, onOpenProjectDraft,
+  }));
+  const warning = screen.getByRole("button", { name: /找不到原路径/ });
+  await expect.element(warning).toBeVisible();
+  expect(getComputedStyle(warning.element()).opacity).toBe("1");
+  await userEvent.hover(warning);
+  await expect.element(page.getByRole("tooltip")).toHaveTextContent("/workspace/Codexly");
+  await userEvent.click(warning);
+  expect(onOpenProjectPicker).toHaveBeenCalledWith(missing);
+  expect(onOpenProjectDraft).not.toHaveBeenCalled();
+  await screen.rerender(view());
+  await expect.element(screen.getByRole("button", { name: "在 Codexly 中新建任务" })).toBeInTheDocument();
+});
+
+it.each([false, true])("项目菜单允许关联新文件夹，原目录缺失为 %s", async (missing) => {
+  await i18n.changeLanguage("zh-CN");
+  const target = { ...project, roots: [{ ...project.roots[0]!, missing }] };
+  const onOpenProjectPicker = vi.fn();
+  await using screen = await render(view(false, [], { orderedProjects: [target], onOpenProjectPicker }));
+  await screen.getByRole("button", { name: "打开 Codexly 的项目操作菜单" }).click();
+  await page.getByRole("menuitem", { name: "关联新文件夹" }).click();
+  expect(onOpenProjectPicker).toHaveBeenCalledExactlyOnceWith(target);
+});

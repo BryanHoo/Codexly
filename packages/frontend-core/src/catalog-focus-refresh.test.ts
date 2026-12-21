@@ -37,3 +37,11 @@ it("selects catalog lists without selecting chat content or file queries", () =>
   ])
     expect(isCatalogListQuery(key)).toBe(false);
 });
+
+it("skips recent project path checks on focus without delaying task refresh", () => {
+  const now = Date.now();
+  expect(isCatalogListQuery(["projects"], now)).toBe(false);
+  expect(isCatalogListQuery(["projects"], now - 5_000)).toBe(false);
+  expect(isCatalogListQuery(["projects"], now - 30_000)).toBe(true);
+  expect(isCatalogListQuery(["projects", "p", "tasks"], now)).toBe(true);
+});

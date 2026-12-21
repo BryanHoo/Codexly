@@ -152,3 +152,30 @@ fn concurrent_first_launches_publish_one_database_without_losing_commits() {
         1
     );
 }
+
+#[test]
+fn startup_keeps_the_original_task_when_an_empty_project_uses_an_extended_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = seed(
+        &dir.path().join("state.sqlite3"),
+        "original",
+        "task",
+        "codex",
+    );
+    db.execute_batch(
+        r"UPDATE managed_projects SET path='D:\work-document';
+          INSERT INTO managed_projects VALUES ('duplicate','duplicate','\\?\D:\work-document','2026-12-21',1);",
+    )
+    .unwrap();
+
+    prepare(dir.path(), &[]).unwrap();
+    let path: String = db
+        .query_row(
+            "SELECT p.path FROM managed_tasks t JOIN managed_projects p ON p.id=t.project_id
+             WHERE t.id='task' AND p.id='original'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(path, r"D:\work-document");
+}

@@ -84,6 +84,7 @@ describe("Project folder actions", () => {
     const markup = renderToStaticMarkup(
       <ProjectActions
         isPending={false}
+        onRelink={() => undefined}
         onOpenArchived={() => undefined}
         onRemove={() => undefined}
         onRename={() => undefined}
@@ -97,11 +98,12 @@ describe("Project folder actions", () => {
     expect(markup).toContain("data-[state=open]:opacity-100");
   });
 
-  it("offers rename, archived tasks and remove commands in that order", () => {
+  it("offers rename, relink, archived tasks and remove commands in that order", () => {
     const markup = renderToStaticMarkup(
       <DropdownMenu open>
         <ProjectActionMenu
           isPending={false}
+          onRelink={() => undefined}
           onOpenArchived={() => undefined}
           onRemove={() => undefined}
           onRename={() => undefined}
@@ -114,8 +116,9 @@ describe("Project folder actions", () => {
     expect(markup).toContain('aria-label="Codexly 的项目操作"');
     expect(markup).not.toContain("aria-labelledby");
     expect(markup).toContain('data-slot="dropdown-menu-content"');
-    expect(markup.match(/data-slot="dropdown-menu-item"/gu)).toHaveLength(3);
-    expect(markup.indexOf("重命名")).toBeLessThan(markup.indexOf("已归档"));
+    expect(markup.match(/data-slot="dropdown-menu-item"/gu)).toHaveLength(4);
+    expect(markup.indexOf("重命名")).toBeLessThan(markup.indexOf("关联新文件夹"));
+    expect(markup.indexOf("关联新文件夹")).toBeLessThan(markup.indexOf("已归档"));
     expect(markup.indexOf("已归档")).toBeLessThan(markup.indexOf("删除"));
     expect(markup).not.toContain("新建任务");
     expect(markup).toContain("已归档");

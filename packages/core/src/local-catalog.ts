@@ -220,6 +220,7 @@ export interface CatalogOperations {
   "acp.plan.delete": [AcpScheduledPlanKey & { expectedRevision: number }, boolean];
   "prompts.sync": [SavedPromptsRequest, SharedSavedPrompt[]];
   "project.list": [undefined, LocalProject[]];
+  "project.register": [LocalProject, LocalProject];
   "project.put": [LocalProject, LocalProject];
   "project.read": [{ id: string }, LocalProject | null];
   "project.rename": [{ id: string; name: string }, LocalProject];

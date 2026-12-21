@@ -464,6 +464,10 @@ pub mod sidebar;
 pub enum CatalogError {
     #[error("duplicate")]
     DuplicatePrompt,
+    #[error("PROJECT_PATH_IN_USE")]
+    ProjectPathInUse,
+    #[error("PROJECT_ROOT_CHANGED")]
+    ProjectRootChanged,
     #[error("task execution binding is immutable")]
     ImmutableBinding,
     #[error("stop the running task before removing it")]

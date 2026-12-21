@@ -11,8 +11,7 @@ type ProjectSidebarDialogsProps = Readonly<{
   client: ComponentProps<typeof ProjectCreateDialog>["client"];
   isProjectActionPending: boolean;
   isProjectAddPending: boolean;
-  isProjectPickerOpen: boolean;
-  projectPickerMode: "existing" | "create";
+  projectPickerMode: "existing" | "create" | Project | undefined;
   onAddProject: (rootPaths: readonly string[]) => Promise<boolean>;
   onCloseProjectDialog: (projectId: string) => void;
   onCloseProjectPicker: () => void;
@@ -30,7 +29,6 @@ export function ProjectSidebarDialogs({
   client,
   isProjectActionPending,
   isProjectAddPending,
-  isProjectPickerOpen,
   projectPickerMode,
   onAddProject,
   onCloseProjectDialog,
@@ -58,10 +56,12 @@ export function ProjectSidebarDialogs({
         />
       )}
 
-      {isProjectPickerOpen && projectPickerMode === "create" ? (
+      {projectPickerMode === "create" ? (
         <ProjectCreateDialog client={client} onAdd={onAddProject} onClose={onCloseProjectPicker} />
-      ) : isProjectPickerOpen ? (
+      ) : projectPickerMode ? (
         <ProjectDirectoryPickerDialog
+          mode={typeof projectPickerMode === "object" ? "relink" : "project"}
+          {...(typeof projectPickerMode === "object" ? { hostLabel: projectPickerMode.name } : {})}
           client={client}
           isAdding={isProjectAddPending}
           onAdd={onAddProject}

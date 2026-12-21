@@ -153,6 +153,8 @@ export function prepareAppStorage(databasePath, legacyDirectories = []) {
             original &&
             db.prepare("SELECT 1 FROM legacy.sqlite_master WHERE name='managed_projects'").get()
           ) {
+            // 同库已有普通路径时保留扩展路径，附件和任务必须使用同一份项目映射。
+            db.exec(migration.prepareProjectsSql);
             remapProjectFiles(source, root, db.prepare(migration.projectMappingSql).all());
             db.exec(migration.importSql);
           }

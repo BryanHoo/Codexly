@@ -6,6 +6,10 @@ use sha2::{Digest, Sha256};
 fn failure(e: CatalogError) -> Response {
     match e {
         CatalogError::InvalidMessage => invalid(),
+        CatalogError::ProjectPathInUse | CatalogError::ProjectRootChanged => {
+            error(StatusCode::CONFLICT, &e.to_string(), &e.to_string())
+        }
+        CatalogError::TaskRunning => error(StatusCode::CONFLICT, "TASK_RUNNING", &e.to_string()),
         CatalogError::DuplicatePrompt => {
             (StatusCode::CONFLICT, Json(json!({"message":"duplicate"}))).into_response()
         }
@@ -57,6 +61,22 @@ pub async fn projects(State(state): State<App>) -> Response {
     }
 }
 pub async fn add(State(state): State<App>, headers: HeaderMap, input: Input) -> Response {
+    register(state, headers, input, None).await
+}
+pub async fn relink(
+    State(state): State<App>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    input: Input,
+) -> Response {
+    register(state, headers, input, Some(id)).await
+}
+async fn register(
+    state: App,
+    headers: HeaderMap,
+    input: Input,
+    relink: Option<String>,
+) -> Response {
     let Ok(Json(input)) = input else {
         return invalid();
     };
@@ -75,11 +95,42 @@ pub async fn add(State(state): State<App>, headers: HeaderMap, input: Input) -> 
     if !allowed(&state, &path).await {
         return invalid();
     }
-    let path = codexly_service::local_catalog::project_path(&path);
-    let mut project = match state.catalog.add_project(vec![path]).await {
+    let result = if let Some(id) = &relink {
+        // 新目录和原项目都必须属于 Web 宿主允许访问的工作区。
+        let Ok(row) = state.catalog.call("project.read", json!({"id":id})).await else {
+            return invalid();
+        };
+        let Some(old) = row["path"].as_str() else {
+            return missing();
+        };
+        if !state.config.workspace_roots.is_empty() {
+            let old = std::path::Path::new(old);
+            // 原目录仍在时校验真实路径，只有目录确实丢失时才回溯最近的现存父目录。
+            let authorized = match tokio::fs::canonicalize(old).await {
+                Ok(path) => allowed(&state, &path).await,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    allowed_missing_worktree(&state.config.workspace_roots, old).await
+                }
+                Err(_) => false,
+            };
+            if !authorized {
+                return invalid();
+            }
+        }
+        state.catalog.relink_project(&row, &path).await
+    } else {
+        state
+            .catalog
+            .add_project(vec![codexly_service::local_catalog::project_path(&path)])
+            .await
+    };
+    let mut project = match result {
         Ok(p) => p,
         Err(e) => return failure(e),
     };
+    if let Some(id) = relink {
+        host::release_project(&state, &id).await;
+    }
     web_ids(&mut project);
     match state.catalog.project_page().await {
         Ok(mut page) => {

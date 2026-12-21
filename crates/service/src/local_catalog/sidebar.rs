@@ -1,4 +1,27 @@
 use super::*;
+use futures_util::{StreamExt, stream};
+
+async fn missing_directory(path: &str) -> bool {
+    match tokio::fs::metadata(path).await {
+        Ok(metadata) => !metadata.is_dir(),
+        Err(error) => matches!(
+            error.kind(),
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+        ),
+    }
+}
+
+pub async fn check_root(mut project: Project) -> Project {
+    // 离线网络盘不能拖住整个侧栏；超时或权限不足都不能当成目录已丢失。
+    project.roots[0].missing = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        missing_directory(&project.roots[0].path),
+    )
+    .await
+    .unwrap_or(false);
+    project
+}
+
 use crate::sidebar::{AgentTask, AgentTaskPage, ListTasksInput, Project, ProjectPage, ProjectRoot};
 
 pub fn map_project(value: &Value) -> Result<Project, CatalogError> {
@@ -9,6 +32,7 @@ pub fn map_project(value: &Value) -> Result<Project, CatalogError> {
         roots: vec![ProjectRoot {
             id: format!("{}-root", string(value, "id")?),
             // 旧项目可能保存 Windows 扩展路径，读取时与新登记项目使用相同表示。
+            missing: false,
             path: project_path(Path::new(string(value, "path")?)),
         }],
     })
@@ -44,13 +68,18 @@ pub fn map_task(value: &Value) -> Result<AgentTask, CatalogError> {
 impl LocalCatalog {
     pub async fn project_page(&self) -> Result<ProjectPage, CatalogError> {
         let projects = self.call("project.list", Value::Null).await?;
+        let projects = projects
+            .as_array()
+            .ok_or(CatalogError::InvalidMessage)?
+            .iter()
+            .map(map_project)
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(ProjectPage {
-            data: projects
-                .as_array()
-                .ok_or(CatalogError::InvalidMessage)?
-                .iter()
-                .map(map_project)
-                .collect::<Result<_, _>>()?,
+            data: stream::iter(projects)
+                .map(check_root)
+                .buffered(8)
+                .collect()
+                .await,
             next_cursor: None,
         })
     }
@@ -90,6 +119,27 @@ impl LocalCatalog {
         }
         Ok(task)
     }
+    pub async fn relink_project(
+        &self,
+        current: &Value,
+        target: &Path,
+    ) -> Result<Project, CatalogError> {
+        if !target.is_absolute() || !tokio::fs::metadata(target).await.is_ok_and(|m| m.is_dir()) {
+            return Err(CatalogError::InvalidMessage);
+        }
+        // 使用调用方已校验过的原路径做条件更新，避免另一窗口更改关联后覆盖新路径。
+        let id = string(current, "id")?;
+        let old = string(current, "path")?;
+        map_project(
+            &self
+                .call(
+                    "project.relink",
+                    json!({"id":id,"old":old,"path":project_path(target)}),
+                )
+                .await?,
+        )
+    }
+
     pub async fn add_project(&self, paths: Vec<String>) -> Result<Project, CatalogError> {
         if paths.len() != 1 {
             return Err(CatalogError::InvalidMessage);
@@ -105,19 +155,10 @@ impl LocalCatalog {
             return Err(CatalogError::InvalidMessage);
         }
         let path = project_path(&path);
-        if let Some(project) = self
-            .project_page()
-            .await?
-            .data
-            .into_iter()
-            .find(|p| p.roots[0].path == path)
-        {
-            return Ok(project);
-        }
         let name = Path::new(&path)
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(&path);
-        map_project(&self.call("project.put",json!({"id":format!("project-{}",uuid::Uuid::new_v4()),"path":path,"name":name,"createdAt":jiff::Timestamp::now().to_string().replace('Z', "+00:00")})).await?)
+        map_project(&self.call("project.register",json!({"id":format!("project-{}",uuid::Uuid::new_v4()),"path":path,"name":name,"createdAt":jiff::Timestamp::now().to_string().replace('Z', "+00:00")})).await?)
     }
 }

@@ -87,3 +87,119 @@ async fn task_pages_filter_agents_before_computing_the_cursor() {
     assert!(empty.data.is_empty());
     assert!(empty.next_cursor.is_none());
 }
+
+#[tokio::test]
+async fn repeated_folder_registration_is_atomic_and_prefers_the_plain_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LocalCatalog::at(dir.path()).unwrap();
+    let folder = dir.path().to_str().unwrap().to_owned();
+    let (a, b) = tokio::join!(
+        store.add_project(vec![folder.clone()]),
+        store.add_project(vec![folder]),
+    );
+    assert_eq!(a.unwrap().id, b.unwrap().id);
+
+    for (id, path) in [
+        ("original", r"D:\work-document"),
+        ("empty", r"\\?\D:\work-document"),
+    ] {
+        store
+            .call(
+                "project.put",
+                json!({"id":id,"path":path,"name":id,"createdAt":"2026-01-01"}),
+            )
+            .await
+            .unwrap();
+    }
+    let existing = store
+        .call(
+            "project.register",
+            json!({"id":"new","path":r"D:\work-document","name":"new","createdAt":"2026-12-21"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(existing["id"], "original");
+    assert_eq!(store.project_page().await.unwrap().data.len(), 3);
+}
+
+#[tokio::test]
+async fn relink_preserves_identity_and_only_moves_tasks_under_the_missing_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LocalCatalog::at(dir.path()).unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let old = root.join("old");
+    let new = root.join("new");
+    let other = root.join("old-other");
+    for path in [&old, &other] {
+        std::fs::create_dir(path).unwrap();
+        store
+            .add_project(vec![path.to_string_lossy().into_owned()])
+            .await
+            .unwrap();
+    }
+    let before = store.project_page().await.unwrap();
+    let project = &before.data[1];
+    let current = store
+        .call("project.read", json!({"id":project.id}))
+        .await
+        .unwrap();
+    assert!(matches!(
+        store.relink_project(&current, &other).await,
+        Err(CatalogError::ProjectPathInUse)
+    ));
+    for (id, cwd) in [
+        ("a", old.clone()),
+        ("b", old.join("sub")),
+        ("c", other.clone()),
+    ] {
+        store.call("task.put",json!({"id":id,"projectId":project.id,"title":id,"cwd":cwd,"provider":"codex","sessionId":id,"updatedAt":1,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
+    }
+    std::fs::rename(&old, &new).unwrap();
+    assert!(store.project_page().await.unwrap().data[1].roots[0].missing);
+    assert!(matches!(
+        store.relink_project(&current, &other).await,
+        Err(CatalogError::ProjectPathInUse)
+    ));
+    assert_eq!(
+        store.owned_task(&project.id, "a").await.unwrap()["cwd"],
+        json!(old)
+    );
+    store
+        .call("task.patch", json!({"id":"b","status":"active"}))
+        .await
+        .unwrap();
+    assert!(matches!(
+        store.relink_project(&current, &new).await,
+        Err(CatalogError::TaskRunning)
+    ));
+    assert!(store.project_page().await.unwrap().data[1].roots[0].missing);
+    assert_eq!(
+        store.owned_task(&project.id, "a").await.unwrap()["cwd"],
+        json!(old)
+    );
+    store
+        .call("task.patch", json!({"id":"b","status":"idle"}))
+        .await
+        .unwrap();
+    store.relink_project(&current, &new).await.unwrap();
+    std::fs::create_dir(&old).unwrap();
+    assert!(matches!(
+        store.relink_project(&current, &old).await,
+        Err(CatalogError::ProjectRootChanged)
+    ));
+    let mut expected = before.clone();
+    expected.data[1].roots[0].path = project_path(&new);
+    assert_eq!(store.project_page().await.unwrap(), expected);
+    for (id, path) in [("a", new.clone()), ("b", new.join("sub")), ("c", other)] {
+        let task = store.owned_task(&project.id, id).await.unwrap();
+        assert_eq!(task["sessionId"], id);
+        assert_eq!(
+            task["cwd"],
+            if id == "c" {
+                path.to_string_lossy().into_owned()
+            } else {
+                project_path(&path)
+            }
+        );
+    }
+}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LocalProjectRepository } from "./local-project-repository.js";
 import { createWorkspace, openRepository } from "./sqlite-state-repository.test-support.js";
 
 describe("application-owned catalog", () => {
@@ -145,4 +146,34 @@ it("removes task preferences atomically with their directory", async () => {
   });
   await store.catalog("project.remove", { id: "p" });
   expect(await store.readTaskSettings("p", "task")).toBeUndefined();
+});
+
+it.each([
+  ["\\\\?\\D:\\work-document", "d:/WORK-document/"],
+  ["\\\\?\\UNC\\host\\share", "\\\\host\\share"],
+])("reuses the project registered under %s", async (path, alias) => {
+  const store = await openRepository(await createWorkspace());
+  const original = { id: "first", name: "原名", path, createdAt: "2026-01-01" };
+  await store.catalog("project.put", original);
+  expect(await store.catalog("project.register", { ...original, id: "new", path: alias })).toEqual(
+    original,
+  );
+  expect(await store.catalog("project.list", undefined)).toEqual([original]);
+});
+
+it("returns one project when two connections register the same folder concurrently", async () => {
+  const root = await createWorkspace();
+  const first = await openRepository(root);
+  const second = await openRepository(root);
+  const projects = await Promise.all(
+    [first, second].map((store, index) =>
+      new LocalProjectRepository(store, store).register({
+        name: "项目",
+        roots: [{ path: root }],
+        idempotencyKey: String(index),
+      }),
+    ),
+  );
+  expect(projects[0]).toEqual(projects[1]);
+  expect(await first.catalog("project.list", undefined)).toHaveLength(1);
 });

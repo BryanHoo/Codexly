@@ -118,6 +118,11 @@ export function createLocalCatalogOperations(db) {
     ...createAcpPlanCompletionOperations(db),
     "project.list": listProjects,
     "project.read": ({ id }) => readProject(id),
+    // 与桌面端共用查重规则，先拿写锁，防止两个窗口同时登记同一文件夹。
+    "project.register": db.transaction((p) => {
+      const existing = db.prepare(schema.findProjectByPathSql).get(p.path);
+      return existing ? project(existing) : putProject(p);
+    }).immediate,
     "project.put": putProject,
     "project.rename": db.transaction(({ id, name }) => {
       if (!name.trim()) throw new Error("Project name is required");

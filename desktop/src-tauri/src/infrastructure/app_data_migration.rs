@@ -163,6 +163,12 @@ pub(super) fn prepare(root: &Path, sources: &[PathBuf]) -> io::Result<()> {
                         .map_err(sql_error)?
                         .unwrap_or(false);
                     if has_catalog {
+                        // 同库路径冲突时保留两个项目，文件和任务共用同一份 ID 映射。
+                        transaction
+                            .execute_batch(migration["prepareProjectsSql"].as_str().ok_or_else(
+                                || io::Error::other("invalid project preparation SQL"),
+                            )?)
+                            .map_err(sql_error)?;
                         remap::remap(
                             &transaction,
                             migration["projectMappingSql"]

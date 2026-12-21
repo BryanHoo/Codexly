@@ -288,14 +288,17 @@ export function ProjectProvider({
     void projectRuntime.requestNotificationPermission();
   }, [projectRuntime]);
   const addProject = useCallback(
-    (rootPaths: readonly string[]) =>
+    (rootPaths: readonly string[], relinkProjectId?: string) =>
       addProjectLockRef.current.run(async () => {
         setIsProjectAddPending(true);
         try {
-          const response = await client.addProject(rootPaths);
-          // Node 已返回注册后的完整项目表，浏览器仅更新服务端状态缓存。
+          const response = relinkProjectId
+            ? await client.addProject(rootPaths, { relinkProjectId })
+            : await client.addProject(rootPaths);
           queryClient.setQueryData<ProjectPage>(["projects"], response.projects);
-          notifyActionSuccess({ result: "projectAdded" });
+          if (relinkProjectId)
+            void queryClient.invalidateQueries({ queryKey: ["projects", relinkProjectId] });
+          notifyActionSuccess({ result: relinkProjectId ? "projectRelinked" : "projectAdded" });
           return response.project;
         } catch (error) {
           notifyActionError(error);

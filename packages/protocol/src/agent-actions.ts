@@ -342,6 +342,8 @@ export const AgentMutationErrorCodeSchema = Type.Union([
   Type.Literal("INVALID_REQUEST"),
   Type.Literal("PROJECT_NOT_FOUND"),
   Type.Literal("PROJECT_ROOT_INVALID"),
+  Type.Literal("PROJECT_PATH_IN_USE"),
+  Type.Literal("PROJECT_ROOT_CHANGED"),
   Type.Literal("PROJECT_PATH_OUTSIDE_WORKSPACE"),
   Type.Literal("PROJECT_PATH_PROTECTED"),
   Type.Literal("PROJECT_PATH_SYMLINK"),

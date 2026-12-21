@@ -1,4 +1,8 @@
 export const newProject = {
+  relinkMenu: "关联新文件夹",
+  relinkTitle: "重新关联项目文件夹",
+  relink: "关联此文件夹",
+  relinking: "正在关联…",
   title: "新建项目",
   parent: "父文件夹",
   name: "文件夹名称",

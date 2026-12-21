@@ -274,16 +274,20 @@ export function ProjectProvider({
     });
   }, []);
   const addProject = useCallback(
-    (rootPaths: readonly string[]) =>
+    (rootPaths: readonly string[], relinkProjectId?: string) =>
       addProjectLockRef.current.run(async () => {
         setIsProjectAddPending(true);
         try {
-          const response = await client.addProject(rootPaths);
+          const response = relinkProjectId
+            ? await client.addProject(rootPaths, { relinkProjectId })
+            : await client.addProject(rootPaths);
           // 注册响应已包含完整 Project，直接写入精确缓存，避免重取当前 Task 等无关查询。
           queryClient.setQueryData<ProjectPage>(["projects"], (currentPage) =>
             upsertProjectInPage(currentPage, response.project),
           );
-          notifyActionSuccess({ result: "projectAdded" });
+          if (relinkProjectId)
+            void queryClient.invalidateQueries({ queryKey: ["projects", relinkProjectId] });
+          notifyActionSuccess({ result: relinkProjectId ? "projectRelinked" : "projectAdded" });
           return response.project;
         } catch (error) {
           notifyActionError(error);
