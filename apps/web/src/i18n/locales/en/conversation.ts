@@ -343,7 +343,8 @@ export const conversation = {
     processingCompleted: "Completed",
     durationUnknown: "Duration unavailable",
     quickNavigation: "User message quick navigation",
-    reconnecting: "Restoring live connection",
+    reconnecting:
+      "Restoring live connection. Check your network and WebSocket support on your reverse proxy.",
     review: "Review",
     reviewMode: "Review mode",
     reviewPrompt: {

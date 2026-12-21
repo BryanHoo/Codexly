@@ -10,7 +10,9 @@ for (const access of ["writable", "external", "unavailable"] as const) {
       return route.abort();
     });
     let socket: WebSocketRoute | undefined;
+    let disconnected = access === "writable";
     await page.routeWebSocket("**/v1/projects/codexly/events?*", (route) => {
+      if (disconnected) return route.close({ code: 1011 });
       socket = route;
       route.send(
         JSON.stringify({
@@ -40,6 +42,15 @@ for (const access of ["writable", "external", "unavailable"] as const) {
     const editor = page.getByRole("textbox", { name: "任务输入", includeHidden: true });
     await expect(answer).toBeVisible();
     const agentStatus = page.locator("[data-composer-model]").getByRole("status");
+    if (disconnected) {
+      await expect(agentStatus).toHaveText("正在恢复实时连接");
+      const notice = page.getByRole("region", { name: "通知" }).getByText(/请检查网络或反向代理/u);
+      await expect(notice).toHaveCount(0);
+      await expect(notice).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText(/请检查网络或反向代理/u)).toHaveCount(1);
+      disconnected = false;
+      await expect(notice).toHaveCount(0, { timeout: 10_000 });
+    }
     await expect(agentStatus).toHaveText("正在连接智能体");
     await expect(editor).toBeEditable();
     await editor.fill("恢复期间写下的草稿");

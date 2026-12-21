@@ -209,6 +209,12 @@ export async function startCodefreeServer(
       get authenticated() {
         return auth.authenticated === true;
       },
+      async logout(signal) {
+        // 托管账号可能拒绝退出，只有厂商明确确认后才能清除本进程的登录状态。
+        const status = await json<Status>("/codefree/auth/logout", spec.cwd, {}, signal);
+        if (status.authenticated !== false) throw new Error("CodeFree O 未确认退出");
+        auth = status;
+      },
       login(signal) {
         if (auth.authenticated === true) return Promise.resolve();
         return (pending ??= login(signal).finally(() => {
@@ -228,6 +234,7 @@ export async function startCodefreeServer(
 }
 export interface CodefreeServer {
   readonly authenticated: boolean;
+  logout(signal: AbortSignal): Promise<void>;
   login(signal: AbortSignal): Promise<void>;
   request(
     path: string,

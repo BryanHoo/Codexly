@@ -63,6 +63,9 @@ export const workbench = {
     generating: "Generating",
     generationToolCalls_one: "{{count}} tool call",
     generationToolCalls_other: "{{count}} tool calls",
+    connectingLive: "Connecting to live updates",
+    reconnectingLive: "Restoring live connection",
+    liveDisconnected: "Live connection closed",
     connectingAgent: "Connecting to agent",
     writeAccessUnavailable: "Could not confirm write access. Reopen this task to try again.",
     threadBusy:

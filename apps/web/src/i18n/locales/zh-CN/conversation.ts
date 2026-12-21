@@ -337,7 +337,7 @@ export const conversation = {
     processingCompleted: "已完成",
     durationUnknown: "耗时未知",
     quickNavigation: "用户消息快捷导航",
-    reconnecting: "实时连接恢复中",
+    reconnecting: "实时连接恢复中，请检查网络或反向代理是否支持 WebSocket。",
     review: "审核",
     reviewMode: "审查模式",
     reviewPrompt: {

@@ -298,6 +298,7 @@ export async function serveCodefree(
         authMethods: [{ id: "codefree-browser", name: "CodeFree O" }],
         agentCapabilities: {
           _meta: { "codexly/account-quota": 1, "codexly/native-image-files": 1 },
+          auth: { logout: {} },
           loadSession: true,
           mcpCapabilities: { http: true },
           promptCapabilities: { image: true, embeddedContext: true },
@@ -311,6 +312,11 @@ export async function serveCodefree(
           },
         },
       };
+    })
+    .onRequest(acp.methods.agent.logout, async ({ signal }) => {
+      await initial.logout(signal);
+      clearCodefreeConfiguration(initial);
+      catalogs.delete(initial);
     })
     .onRequest(acp.methods.agent.authenticate, async ({ params, signal }) => {
       if (params.methodId !== "codefree-browser") throw new Error("未知的 CodeFree O 登录方式");

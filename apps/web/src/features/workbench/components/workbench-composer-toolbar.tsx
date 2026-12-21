@@ -159,6 +159,14 @@ export function ComposerConfigurationToolbar({
   const { t } = useTranslation(["workbench", "settings"]);
   const checking = props.writeAccess === "checking";
   const acp = checking ? undefined : props.acp;
+  const runtime = props.generationRuntime;
+  // 写入权依赖项目事件流，只有实时连接就绪后才把等待归因于智能体。
+  const status =
+    !runtime || runtime.connectionState === "connected"
+      ? "composer.connectingAgent"
+      : runtime.connectionState === "reconnecting"
+        ? "composer.reconnectingLive"
+        : "composer.connectingLive";
   if (checking || acp)
     return (
       <ComposerToolbar
@@ -166,7 +174,15 @@ export function ComposerConfigurationToolbar({
         title={t("composer.settingsTitle")}
         leading={leading}
         model={
-          checking ? <ComposerAgentLoading label={t("composer.connectingAgent")} /> : acp?.controls
+          !checking ? (
+            acp?.controls
+          ) : runtime?.connectionState === "closed" && runtime.error ? (
+            <span role="status" className="px-2 text-caption text-muted-foreground">
+              {t("composer.liveDisconnected")}
+            </span>
+          ) : (
+            <ComposerAgentLoading label={t(status)} />
+          )
         }
         items={[
           ...(acp?.leadingControls

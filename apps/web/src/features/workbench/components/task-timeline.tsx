@@ -263,6 +263,7 @@ function ActiveTaskTimeline({
   return (
     <>
       <ReconnectingNotice
+        asToast
         key={runtime.metadata.id}
         message={i18n.t("timeline.reconnecting", { ns: "conversation" })}
         reconnecting={runtime.connectionState === "reconnecting"}

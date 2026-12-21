@@ -33,7 +33,7 @@ function authorization(state: string): string {
   }).toString()}`;
 }
 
-it("CodeFree O 首次读取连接和默认配置时允许同一账号刷新令牌", async () => {
+it("CodeFree O 允许同一账号刷新令牌，并根据原生退出结果更新登录状态", async () => {
   const root = await mkdtemp(join(tmpdir(), "acp-codefree-snapshot-"));
   const engine = "acp-codefree-o";
   const runtime = new AcpRuntime(
@@ -68,6 +68,11 @@ const server = require("node:http").createServer((req, res) => {
     "/command": [],
     "/mcp": {},
   };
+  if (path === "/codefree/auth/logout" && req.method === "POST") {
+    const auth = JSON.parse(readFileSync(file, "utf8"));
+    if (auth.canLogout) require("node:fs").unlinkSync(file);
+    responses[path] = { authenticated: !auth.canLogout };
+  }
   if (path === "/codefree/auth/status") {
     const auth = JSON.parse(readFileSync(file, "utf8"));
     auth.encryptedRefreshCfToken = "rotated-token";
@@ -93,6 +98,8 @@ server.listen(0, "127.0.0.1", () => console.log("server listening on http://127.
       }),
     );
 
+    const service = runtime.agents[engine];
+    if (!service) throw new Error("Missing CodeFree O service");
     const snapshots = runtime.agents.startupConfig.settings;
     if (!snapshots) throw new Error("缺少 ACP 设置快照服务");
     const result = await snapshots.refresh(engine);
@@ -106,9 +113,19 @@ server.listen(0, "127.0.0.1", () => console.log("server listening on http://127.
     ]);
     await expect(snapshots.read(engine)).resolves.toEqual(result);
 
-    await writeFile(authFile, JSON.stringify({ ...credential, userId: "account-b" }));
+    await writeFile(
+      authFile,
+      JSON.stringify({ ...credential, userId: "account-b", canLogout: true }),
+    );
     await expect(snapshots.read(engine)).resolves.toBeNull();
     await snapshots.refresh(engine);
+    await service.logout();
+    await expect(snapshots.read(engine)).resolves.toBeNull();
+    expect((await snapshots.refresh(engine)).profile.authStatus?.kind).toBe("none");
+
+    await writeFile(authFile, JSON.stringify(credential));
+    await expect(service.logout()).rejects.toThrow();
+    expect((await snapshots.refresh(engine)).profile.authStatus?.kind).toBe("account");
     await rm(authFile);
     await expect(snapshots.read(engine)).resolves.toBeNull();
   } finally {
