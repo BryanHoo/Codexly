@@ -19,19 +19,22 @@ const time = "2026-11-05T00:00:00Z";
 const diff = "diff --git /repo/profile.js /repo/profile.js\n--- /repo/profile.js\n+++ /repo/profile.js\n@@ -19 +19 @@\n-oldValue\n+newValue\n@@ -91 +91 @@\n-oldTail\n+newTail";
 const change = { path: "/Users/bryanhu/Develop/person/FeedFuse/src/features/reader/components/src/profile.js", kind: "update" as const, diff, stats: { additions: 1, removals: 1 } };
 const file = { id: "file", type: "file_change" as const, status: "running" as const, changes: [change] };
-function response(completed = false) {
+function response(status: "running" | "completed" | "interrupted" | "failed" = "running") {
+  const completed = status !== "running";
   return { checkpoint: { sessionId: "session", sequence: 0 }, snapshot: {
     id: "task", projectId: "project", title: "Task", pinned: false, status: completed ? "completed" as const : "running" as const,
     updatedAt: time, pendingRequests: [], turnsNextCursor: null, contextUsage: null, goal: null, plan: null,
     settings: { approvalPolicy: "on-request" as const, approvalsReviewer: "user" as const, model: "model", reasoningEffort: "high" as const, sandboxMode: "workspace-write" as const },
-    turns: [{ id: "turn", status: completed ? "completed" as const : "running" as const, startedAt: time, completedAt: completed ? time : null, error: null,
-      items: [{ id: "user", type: "message" as const, role: "user" as const, text: "修改文件" }, { id: "acp:tool:edit", type: "tool" as const, name: "Editing files", status: "completed" as const }, { ...file, status: completed ? "completed" as const : "running" as const }] }],
+    turns: [{ id: "turn", status, startedAt: time, completedAt: completed ? time : null, error: null,
+      items: [{ id: "user", type: "message" as const, role: "user" as const, text: "修改文件" }, { id: "acp:tool:edit", type: "tool" as const, name: "Editing files", status: "completed" as const }, { ...file, status: completed ? "completed" as const : "running" as const }] },
+      ...(status === "interrupted" || status === "failed" ? [{ id: "next", status: "completed" as const, startedAt: time, completedAt: time, error: null,
+        items: [{ id: "followup", type: "message" as const, role: "user" as const, text: "继续" }] }] : [])],
   } };
 }
 const actions = { onOpenFileDiff: vi.fn(), onOpenSourceFile: vi.fn(), onReviewFileChanges: vi.fn(), onResolvePendingRequest: async () => undefined };
 const platforms = [
-  { name: "web", preferences: webPreferences, create(completed = false) { const store = createWebStore({ projectId: "project", taskId: "task" }, response(completed)); return { store, element: <WebTimeline connected store={store} {...actions} /> }; } },
-  { name: "desktop", preferences: desktopPreferences, create(completed = false) { const store = createDesktopStore({ projectId: "project", taskId: "task" }, response(completed)); return { store, element: <DesktopTimeline connected store={store} {...actions} /> }; } },
+  { name: "web", preferences: webPreferences, create(initial = response()) { const store = createWebStore({ projectId: "project", taskId: "task" }, initial); return { store, element: <WebTimeline connected store={store} {...actions} /> }; } },
+  { name: "desktop", preferences: desktopPreferences, create(initial = response()) { const store = createDesktopStore({ projectId: "project", taskId: "task" }, initial); return { store, element: <DesktopTimeline connected store={store} {...actions} /> }; } },
 ];
 afterEach(() => { delete document.documentElement.dataset.theme; webPreferences.set("independentFileDiffs", false); desktopPreferences.set("independentFileDiffs", false); });
 it("完整差异预览保留默认的分隔行密度", async () => {
@@ -100,10 +103,10 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await screen.unmount();
   });
 
-  it("历史完成回合默认收起，展开过程后恢复差异", async () => {
+  it.each(["completed", "interrupted", "failed"] as const)("历史回合 %s 默认收起，展开过程后恢复差异", async (status) => {
     await i18n.changeLanguage("zh-CN");
     platform.preferences.set("independentFileDiffs", true);
-    const { store, element } = platform.create(true);
+    const { element } = platform.create(response(status));
     await using screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
     expect(document.querySelector('[data-file-diff-card]')).toBeNull();
     await screen.getByRole('button', { name: '展开执行过程', exact: true }).click();
@@ -112,7 +115,7 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await expect.poll(() => document.querySelector('.file-diff-renderer')?.shadowRoot?.textContent ?? '', { timeout: 10000 }).toContain('newValue');
     await screen.getByRole('button', { name: '收起执行过程', exact: true }).click();
     await expect.poll(() => document.querySelector('[data-file-diff-card]')).toBeNull();
-    expect(store.getState().turnIds).toHaveLength(1);
+    if (status !== "completed") expect(document.body.textContent).toContain("继续");
     await screen.unmount();
   });
   it.each([{ width: 360, theme: "light" }, { width: 1280, theme: "light" }, { width: 360, theme: "dark" }, { width: 1280, theme: "dark" }])("$width px $theme 开关即时生效、差异独立、流式更新且完成后折叠到过程", async ({ width, theme }) => {

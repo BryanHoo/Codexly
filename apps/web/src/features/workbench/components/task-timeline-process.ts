@@ -20,14 +20,8 @@ export function resolveCompletedTurnProcessItemIds(
     turnStatus,
     hasNextSubmission,
   );
-  if (interruptedItems !== undefined) {
-    const fileIds = independentFileDiffs
-      ? new Set(items.filter((item) => item.type === "file_change").map((item) => item.id))
-      : undefined;
-    return fileIds === undefined
-      ? interruptedItems
-      : interruptedItems.filter((id) => !fileIds.has(id));
-  }
+  // 中断或失败后，独立差异也随下一次提交一起折叠，沿用共享的过程分类。
+  if (interruptedItems !== undefined) return interruptedItems;
   if (turnStatus === "running") {
     return [];
   }
