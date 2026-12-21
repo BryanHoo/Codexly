@@ -28,7 +28,9 @@ function DelayedReconnectingNotice({ message, asToast }: NoticeProps) {
     if (!visible || !asToast) return;
     // 连续重试只提醒一次，恢复连接或离开任务时仅撤回本次通知。
     const id = toast.warning(message, { duration: 0 });
-    return () => toast.dismiss(id);
+    return () => {
+      toast.dismiss(id);
+    };
   }, [asToast, message, visible]);
 
   return visible && !asToast ? (

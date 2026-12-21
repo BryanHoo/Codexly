@@ -129,6 +129,7 @@ fn text_file_revisions_validate_cached_reads_and_saved_content() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("a.txt");
     fs::write(&path, "before").unwrap();
+    let original_modified = fs::metadata(&path).unwrap().modified().unwrap();
     let original = read_text_file(root.path(), "a.txt").unwrap();
     assert_eq!(
         read_text_file_revision(root.path(), "a.txt")
@@ -137,6 +138,13 @@ fn text_file_revisions_validate_cached_reads_and_saved_content() {
         original.revision
     );
     fs::write(&path, "change").unwrap();
+    // 文件长度相同，明确推进修改时间，避免 Windows 将快速连续写入记录为同一时刻。
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(original_modified + std::time::Duration::from_secs(2))
+        .unwrap();
     assert_ne!(
         read_text_file_revision(root.path(), "a.txt")
             .unwrap()
