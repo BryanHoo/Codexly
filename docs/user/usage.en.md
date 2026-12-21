@@ -8,6 +8,8 @@ This guide covers desktop, computer browsers, and mobile browsers. Files, Git op
 
 Add a disk folder as a project, or create a temporary task without project context. New projects appear at the top of the sidebar's project list. Git tools require a repository at the project root; ordinary subdirectories do not borrow a parent repository.
 
+After moving or renaming a project folder, open the project's three-dot menu in the sidebar and choose **Link new folder**. Select the destination on the computer running Codexly and choose **Link this folder**. Codexly keeps the project name, tasks, and history, and updates task working directories under the old folder. Choose a folder that is not linked to another project and wait for running tasks in the project to finish. In Web and mobile browsers, the host's workspace permissions determine which folders you can select.
+
 Pin, archive, restore, or permanently delete tasks. Permanent deletion also removes the underlying agent session when the agent supports `session/delete`. Deleting the current task opens a new chat in the same pane and preserves other panes. Sidebar shortcuts help you move between projects and show unread completions, pending approvals, and running tasks. Use the task board to review work centrally. Search can find projects, tasks, messages, and files; history search coverage depends on the enabled ACP agents.
 
 The task sidebar shows history for enabled agents. In the project or timeline view, use the agent filter to select an agent, then choose **Show more** to load the next page of matching tasks. When you enable CodeFree O, Codexly imports discoverable native sessions from the host computer in the background. Open them from their project's task list.

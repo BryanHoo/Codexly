@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-21
+
+### 新增
+
+- Web 和桌面可为现有项目重新关联文件夹，搬迁或重命名目录后仍可保留任务和历史记录。
+
+### 修复
+
+- 恢复对旧版消息队列的读取，后台同步失败时不再反复弹出提示。
+- 中断或失败的回合折叠执行过程时，其中单独显示的文件差异也会一同折叠。
+
 ## [0.69.4] - 2026-12-21
 
 ### 修复
@@ -1529,7 +1540,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.70.0...HEAD
+[0.70.0]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...v0.70.0
 [0.69.4]: https://github.com/BryanHoo/Codexly/compare/v0.69.3...v0.69.4
 [0.69.3]: https://github.com/BryanHoo/Codexly/compare/v0.69.2...v0.69.3
 [0.69.2]: https://github.com/BryanHoo/Codexly/compare/v0.69.1...v0.69.2
