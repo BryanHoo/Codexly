@@ -61,7 +61,9 @@ export function ProjectRemovalDialog(props: Props) {
               size="sm"
               type="button"
               variant="ghost"
-              onClick={() => setPermanent(true)}
+              onClick={() => {
+                setPermanent(true);
+              }}
             >
               {deleteLabel}
             </Button>
@@ -71,7 +73,9 @@ export function ProjectRemovalDialog(props: Props) {
           </Button>
           <Button
             disabled={isPending}
-            onClick={() => onRemove(permanent)}
+            onClick={() => {
+              onRemove(permanent);
+            }}
             size="sm"
             type="button"
             variant={permanent ? "destructive" : "default"}
