@@ -2,9 +2,19 @@ import { describe, expect, it } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import "../../styles/globals.css";
+import { MessageResponse } from "./message-response.js";
 import { markdownTypographyClassName } from "./markdown-typography.js";
 
 describe("shared timeline and task window typography", () => {
+  it.each(["static", "streaming"] as const)("uses only checkboxes for task items in %s mode", async (mode) => {
+    await using screen = await render(
+      <MessageResponse mode={mode}>{"- 普通项\n- [x] 已完成\n- [ ] 待处理"}</MessageResponse>,
+    );
+    await expect.poll(() => screen.container.querySelectorAll('input[type="checkbox"]').length).toBe(2);
+    const markers = Array.from(screen.container.querySelectorAll("li"), (item) => getComputedStyle(item).listStyleType);
+    expect(markers).toEqual(["disc", "none", "none"]);
+  });
+
   it("keeps streamed and completed text aligned with the conversation column", async () => {
     const text = "使用 macOS 快捷键切换桌面并恢复粘贴焦点。".repeat(4);
     await using screen = await render(

@@ -46,6 +46,10 @@
 .markdown-typography li > :is(ul, ol) {
   margin-block: 0.45em 0;
 }
+/* 复选框已标记任务状态，仅隐藏该项的圆点，保留混排中的普通项目符号。 */
+.markdown-typography ul > li.task-list-item {
+  list-style-type: none;
+}
 .markdown-typography li::marker {
   color: var(--ui-color-text-muted);
 }
