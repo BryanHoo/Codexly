@@ -126,8 +126,12 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
         } finally {
           await handle?.close();
           // Windows 上原生进程退出后，系统可能稍晚释放可执行文件和工作目录的句柄。
-          // 仅重试临时目录删除，持续占用仍由测试报告。
-          await rm(root, { recursive: true, force: true, maxRetries: 8 });
+          // Codex 配置目录可能在原有 3.6 秒退避后仍被占用，仅在 Windows 延长清理等待。
+          await rm(root, {
+            recursive: true,
+            force: true,
+            maxRetries: process.platform === "win32" ? 16 : 8,
+          });
         }
       },
       kinds.includes("binary") ? 125 * 60_000 : BINARY_TEST_TIMEOUT_MS,
