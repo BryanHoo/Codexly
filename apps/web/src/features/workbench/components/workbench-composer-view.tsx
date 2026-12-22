@@ -189,6 +189,19 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                         <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
                         {t("composer.waitingToSend")}
                       </span>
+                    ) : queuedPrompt.status === "editing" &&
+                      props.editingQueueId !== queuedPrompt.id ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        disabled={queueActionsDisabled || props.editingQueueId !== undefined}
+                        onClick={() => {
+                          props.editQueuedPrompt(queuedPrompt);
+                        }}
+                      >
+                        {t("composer.resumeQueuedEdit")}
+                      </Button>
                     ) : queuedPrompt.status === "editing" ? (
                       <span
                         aria-label={t("composer.editingQueued")}

@@ -57,7 +57,7 @@ it("缺少 ACP 队列端口明确拒绝，不回退旧引擎", () => {
   expect(legacy).not.toHaveBeenCalled();
 });
 
-it("ACP 队列隐藏正在编辑的条目", async () => {
+it("ACP 队列保留其他端正在编辑的条目", async () => {
   const base = { id: "q", text: "继续", skills: [], attachments: [], clientUserMessageId: "m" };
   const port = createAcpComposerQueueClient({
     listAcpQueuedSubmissions: async () => ({
@@ -68,6 +68,7 @@ it("ACP 队列隐藏正在编辑的条目", async () => {
     }),
   } as never);
   expect((await port.listQueuedSubmissions("p", "t")).data.map((item) => item.id)).toEqual([
+    "q",
     "ready",
   ]);
 });

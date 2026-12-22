@@ -73,7 +73,6 @@ export const workbench = {
     cancelQueued: "Cancel queued message: {{summary}}",
     cancelQueuedTooltip: "Cancel queued message",
     editQueued: "Edit queued message: {{summary}}",
-    editQueuedTooltip: "Edit queued message",
     disableFastMode: "Disable fast mode",
     closeDraftEditing: "Close todo editing and keep unsaved changes",
     deleteDraft: "Delete todo: {{summary}}",

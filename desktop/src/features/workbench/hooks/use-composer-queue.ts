@@ -155,13 +155,14 @@ export function useComposerQueue({
     if (taskId === undefined) {
       return;
     }
-    await client.deleteQueuedSubmission(projectId, taskId, queuedPromptId, {
+    const result = await client.deleteQueuedSubmission(projectId, taskId, queuedPromptId, {
       idempotencyKey: createUuid(),
     });
-    await invalidateQueue();
+    void invalidateQueue();
+    return result.deleted;
   };
 
-  const editQueuedPrompt = async (queuedPrompt: QueuedComposerPrompt) => {
+  const editQueuedPrompt = async (queuedPrompt: QueuedComposerPrompt, beforeApply: () => boolean = () => true) => {
     const editablePrompt = resolveQueuedPromptEdit(queuedPrompt);
     if (
       editablePrompt === undefined ||
@@ -178,7 +179,8 @@ export function useComposerQueue({
     const draftFiles = client.readQueuedAttachment
       ? await Promise.all(editablePrompt.files.map(client.readQueuedAttachment))
       : undefined;
-    await removeQueuedPrompt(queuedPrompt.id);
+    const deleted = await removeQueuedPrompt(queuedPrompt.id);
+    if (!deleted || !beforeApply()) return;
     setEditingScope(routeScope);
     replacePromptContent(content, serializePromptSkillContent(content).length);
     handleAttachmentsChange(

@@ -3,9 +3,10 @@ import { subscribeToPromptDeliveries } from "@codexly/frontend-core/prompt-deliv
 import type { AgentPromptInput, AgentQueuedSubmissionList, AgentSkill } from "@codexly/protocol";
 import { acpSteeringMessageId } from "@codexly/protocol/acp-capabilities";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { v4 as createUuid } from "uuid";
 
+import { resolveIdempotencyAttempt, type IdempotencyAttempt } from "../composer-state.js";
 import type { PromptInputAttachment } from "../../../shared/components/agent/prompt-input.js";
 import type { TaskRuntimeView } from "../../conversation/runtime/use-task-runtime.js";
 import { taskQueueQueryKey, type CodexlyMutationClient } from "../../projects/project-queries.js";
@@ -81,8 +82,14 @@ export function useComposerQueue({
     [awaitingSteers, routeScope],
   );
   const awaitingIds = new Set(currentAwaiting.map((prompt) => prompt.id));
-  const editingPrompt = serverPrompts.find((prompt) => prompt.status === "editing");
-  const editingId = editingPrompt?.id;
+  // 服务端的编辑状态只阻止投递，只有本输入框主动选中的消息才是保存目标。
+  const [editing, setEditing] = useState<{ scope: string; id: string }>();
+  const editingId =
+    editing?.scope === routeScope &&
+    serverPrompts.some((prompt) => prompt.status === "editing" && prompt.id === editing.id)
+      ? editing.id
+      : undefined;
+  const addAttempt = useRef<IdempotencyAttempt | undefined>(undefined);
   const queuedPrompts = [
     ...serverPrompts.filter((prompt) => !awaitingIds.has(prompt.id)),
     ...currentAwaiting,
@@ -102,40 +109,54 @@ export function useComposerQueue({
     );
   }, [currentAwaiting, runtime?.store]);
 
-  const applyQueue = (queue: AgentQueuedSubmissionList) => {
-    // mutation 响应已携带 Node 计算后的完整队列，浏览器只负责更新渲染缓存。
-    queryClient.setQueryData(queryKey, queue.data);
+  // 只有请求发出后缓存未变化时才使用响应快照。并发写入或后台刷新时重新读取最终队列。
+  const mutateQueue = async <T extends { queue: AgentQueuedSubmissionList }>(
+    request: Promise<T>,
+  ) => {
+    const filter = { queryKey, exact: true };
+    const version = queryClient.getQueryState(queryKey)?.dataUpdateCount;
+    try {
+      const response = await request;
+      const current = queryClient.getQueryState(queryKey);
+      if (
+        current?.dataUpdateCount === version &&
+        current?.fetchStatus === "idle" &&
+        !current.isInvalidated
+      ) {
+        queryClient.setQueryData(queryKey, response.queue.data);
+      } else {
+        await queryClient.cancelQueries(filter);
+        await queryClient.invalidateQueries(filter);
+      }
+      return response;
+    } catch (error) {
+      void queryClient.invalidateQueries(filter);
+      throw error;
+    }
   };
-  const saveQueuedSubmission = async (
-    input: AgentPromptInput,
-    clientUserMessageId: string,
-  ): Promise<boolean> => {
+  const saveQueuedSubmission = async (input: AgentPromptInput): Promise<boolean> => {
     if (taskId === undefined) {
       return false;
     }
     if (editingId === undefined) {
-      const response = await client.addQueuedSubmission(
-        projectId,
-        taskId,
-        input,
-        clientUserMessageId,
-        {
-          idempotencyKey: createUuid(),
-        },
+      const attempt = resolveIdempotencyAttempt(
+        addAttempt.current,
+        JSON.stringify({ projectId, taskId, input }),
       );
-      applyQueue(response.queue);
+      addAttempt.current = attempt;
+      await mutateQueue(
+        client.addQueuedSubmission(projectId, taskId, input, attempt.key, {
+          idempotencyKey: attempt.key,
+        }),
+      );
+      if (addAttempt.current === attempt) addAttempt.current = undefined;
     } else {
-      const response = await client.updateQueuedSubmission(
-        projectId,
-        taskId,
-        editingId,
-        input,
-        "queued",
-        {
+      await mutateQueue(
+        client.updateQueuedSubmission(projectId, taskId, editingId, input, "queued", {
           idempotencyKey: createUuid(),
-        },
+        }),
       );
-      applyQueue(response.queue);
+      setEditing(undefined);
     }
     return true;
   };
@@ -144,13 +165,17 @@ export function useComposerQueue({
     if (taskId === undefined) {
       return;
     }
-    const response = await client.deleteQueuedSubmission(projectId, taskId, queuedPromptId, {
-      idempotencyKey: createUuid(),
-    });
-    applyQueue(response.queue);
+    await mutateQueue(
+      client.deleteQueuedSubmission(projectId, taskId, queuedPromptId, {
+        idempotencyKey: createUuid(),
+      }),
+    );
   };
 
-  const editQueuedPrompt = async (queuedPrompt: QueuedComposerPrompt) => {
+  const editQueuedPrompt = async (
+    queuedPrompt: QueuedComposerPrompt,
+    beforeApply: () => boolean = () => true,
+  ) => {
     const editablePrompt = resolveQueuedPromptEdit(queuedPrompt);
     if (editablePrompt === undefined) {
       return;
@@ -159,29 +184,32 @@ export function useComposerQueue({
       editablePrompt.text,
       editablePrompt.skills,
     );
-    if (taskId === undefined || queuedPrompt.status !== "queued") {
+    if (taskId === undefined) {
       return;
     }
-    const updateRequest = client.updateQueuedSubmission(
-      projectId,
-      taskId,
-      queuedPrompt.id,
-      {
-        attachments: editablePrompt.files.flatMap((file) =>
-          file.source === "host" ? [{ id: file.attachment.id }] : [],
+    if (queuedPrompt.status === "queued")
+      await mutateQueue(
+        client.updateQueuedSubmission(
+          projectId,
+          taskId,
+          queuedPrompt.id,
+          {
+            attachments: editablePrompt.files.flatMap((file) =>
+              file.source === "host" ? [{ id: file.attachment.id }] : [],
+            ),
+            skills: editablePrompt.skills.map(({ id, name }) => ({ id, name })),
+            text: editablePrompt.text,
+            type: "prompt",
+          },
+          "editing",
+          { idempotencyKey: createUuid() },
         ),
-        skills: editablePrompt.skills.map(({ id, name }) => ({ id, name })),
-        text: editablePrompt.text,
-        type: "prompt",
-      },
-      "editing",
-      { idempotencyKey: createUuid() },
-    );
-    // 首次 await 前同步回填，禁止慢请求在用户开始输入后用旧内容覆盖草稿。
+      );
+    if (!beforeApply()) return;
+    setEditing({ scope: routeScope, id: queuedPrompt.id });
     replacePromptContent(content, serializePromptSkillContent(content).length);
     handleAttachmentsChange(editablePrompt.files);
     skillEditorRef.current?.focus(serializePromptSkillContent(content).length);
-    applyQueue((await updateRequest).queue);
   };
 
   const onSteerAccepted = (accepted: AcceptedSteerPrompt) => {
@@ -215,10 +243,12 @@ export function useComposerQueue({
     // 活动时绑定当前回合，附件与正文由服务端从原队列项读取。
     const before = runtime?.readSnapshot();
     const expectedTurnId = runtime?.activeTurnId;
-    const response = await client.startQueuedSubmission(projectId, taskId, queuedPrompt.id, {
-      idempotencyKey: createUuid(),
-      ...(expectedTurnId === undefined ? {} : { expectedTurnId }),
-    });
+    const response = await mutateQueue(
+      client.startQueuedSubmission(projectId, taskId, queuedPrompt.id, {
+        idempotencyKey: createUuid(),
+        ...(expectedTurnId === undefined ? {} : { expectedTurnId }),
+      }),
+    );
     onSteerAccepted({
       files: withTaskAttachmentPreviews(queuedPrompt.files, (attachmentId) =>
         buildTaskAttachmentUrl("", projectId, taskId, attachmentId),
@@ -232,7 +262,6 @@ export function useComposerQueue({
       turnId: response.turn.id,
       userMessageIds: getTurnUserMessageIds(before, response.turn.id),
     });
-    applyQueue(response.queue);
   };
 
   const moveQueuedPrompt = async (queuedPromptId: string, offset: -1 | 1) => {
@@ -252,10 +281,11 @@ export function useComposerQueue({
     }
     ids[index] = targetId;
     ids[target] = currentId;
-    const response = await client.reorderQueuedSubmissions(projectId, taskId, ids, {
-      idempotencyKey: createUuid(),
-    });
-    applyQueue(response.queue);
+    await mutateQueue(
+      client.reorderQueuedSubmissions(projectId, taskId, ids, {
+        idempotencyKey: createUuid(),
+      }),
+    );
   };
 
   return {

@@ -1,3 +1,4 @@
+import { useQueuedEdit } from "@codexly/ui/core/queued-edit";
 import { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import * as draft from "./workbench-composer-followup.js";
 import { useEffect, useImperativeHandle, useState } from "react";
@@ -306,6 +307,7 @@ export function WorkbenchComposerBase({
     });
   };
   const hasComposerInput = !isPromptSkillContentEmpty(promptContent) || attachmentCount > 0;
+  const queuedEdit = useQueuedEdit(composerQueue, session, hasComposerInput, isCurrentScope, t);
   useEffect(() => onInputStateChange?.(hasComposerInput), [hasComposerInput, onInputStateChange]);
   const todoActions = createProjectTodoComposerActions({
     actionLock: composerActionLock,
@@ -390,9 +392,8 @@ export function WorkbenchComposerBase({
       }}
       models={models}
       modelsPending={modelsPending}
-      editQueuedPrompt={(queuedPrompt) => {
-        void composerQueue.editQueuedPrompt(queuedPrompt).catch(setMutationError);
-      }}
+      editingQueueId={editingId}
+      editQueuedPrompt={queuedEdit.request}
       onComposerModeRemove={() => {
         setComposerModeState(undefined);
       }}
@@ -477,6 +478,7 @@ export function WorkbenchComposerBase({
   );
   return (
     <>
+      {queuedEdit.dialog}
       <ProjectTodoComposerGate active={initialTodoId !== undefined} query={todoEditing.query}>
         {composerView}
       </ProjectTodoComposerGate>

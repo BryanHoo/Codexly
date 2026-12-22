@@ -294,10 +294,12 @@ describe("createComposerSubmission", () => {
     const submitted = await harness.submit({ files: [], text: "排队处理" });
 
     expect(submitted).toBe(true);
-    expect(harness.saveQueuedSubmission).toHaveBeenCalledWith(
-      { attachments: [], skills: [], text: "排队处理", type: "prompt" },
-      expect.any(String),
-    );
+    expect(harness.saveQueuedSubmission).toHaveBeenCalledWith({
+      attachments: [],
+      skills: [],
+      text: "排队处理",
+      type: "prompt",
+    });
     expect(harness.clearComposerInput).toHaveBeenCalledOnce();
     expect(harness.submitTask).not.toHaveBeenCalled();
     expect(onDirectSubmission).not.toHaveBeenCalled();

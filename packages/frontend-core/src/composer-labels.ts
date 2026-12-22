@@ -2,6 +2,11 @@ import { composerGitChinese, composerGitEnglish } from "./composer-git-labels.js
 
 /** Composer 共用文案集中维护，避免两端标签和工具栏入口名称发生偏差。 */
 export const composerLabelsChinese = {
+  overwriteDraft: "编辑这条排队消息将覆盖当前输入框中的内容和附件。是否继续？",
+  confirmOverwrite: "是",
+  resumeQueuedEdit: "继续编辑",
+  editingQueued: "编辑中",
+  editQueuedTooltip: "编辑排队消息",
   modelAudioInputUnsupported: "所选模型不支持音频输入",
   modelImageInputUnsupported: "所选模型不支持图片输入",
   goalObjectiveRequired: "目标模式需要输入目标文本",
@@ -15,6 +20,12 @@ export const composerLabelsChinese = {
 } as const;
 
 export const composerLabelsEnglish = {
+  overwriteDraft:
+    "Editing this queued message will replace the current text and attachments. Continue?",
+  confirmOverwrite: "Yes",
+  resumeQueuedEdit: "Resume editing",
+  editingQueued: "Editing",
+  editQueuedTooltip: "Edit queued message",
   modelAudioInputUnsupported: "The selected model does not support audio input",
   modelImageInputUnsupported: "The selected model does not support image input",
   goalObjectiveRequired: "Goal mode requires an objective",

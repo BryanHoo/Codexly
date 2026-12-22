@@ -65,6 +65,7 @@ export type WorkbenchComposerViewProps = Readonly<{
   workspace?: ComposerWorkspace;
   draftInputDisabled: boolean;
   editingTodoId: string | undefined;
+  editingQueueId?: string | undefined;
   editQueuedPrompt: (queuedPrompt: QueuedComposerPrompt) => void;
   filteredCommands: readonly PromptCommandItem[];
   filteredSkills: readonly AgentSkill[];

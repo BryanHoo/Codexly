@@ -72,7 +72,6 @@ export const workbench = {
     cancelQueued: "取消排队：{{summary}}",
     cancelQueuedTooltip: "取消排队",
     editQueued: "编辑排队消息：{{summary}}",
-    editQueuedTooltip: "编辑排队消息",
     disableFastMode: "关闭快速模式",
     closeDraftEditing: "关闭待办编辑并保留未保存修改",
     deleteDraft: "删除待办：{{summary}}",

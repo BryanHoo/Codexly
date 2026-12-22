@@ -144,6 +144,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
         toolCallsLabel={(count) => t("composer.generationToolCalls", { count })}
       />
     ) : null;
+  const editingIndex = props.queuedPrompts.findIndex((prompt) => prompt.status === "editing");
   const queueActionsDisabled = props.isSubmitting || props.writeAccess === "checking";
   const sendLabel = i18n.language.startsWith("zh") ? "发送" : "Send";
   const submitButton = (
@@ -249,13 +250,17 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                         <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
                         {t("composer.waitingToSend")}
                       </span>
+                    ) : queuedPrompt.status === "editing" ? (
+                      <span className="shrink-0 text-caption text-brand" role="status">
+                        {t("composer.editingQueued")}
+                      </span>
                     ) : (
                       <>
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
                               aria-label={t("composer.moveQueuedUp", { summary })}
-                              disabled={queueActionsDisabled || index === 0}
+                              disabled={queueActionsDisabled || index === 0 || index - 1 === editingIndex}
                               onClick={() => {
                                 props.moveQueuedPrompt(queuedPrompt.id, -1);
                               }}
@@ -273,7 +278,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                             <Button
                               aria-label={t("composer.moveQueuedDown", { summary })}
                               disabled={
-                                queueActionsDisabled || index === props.queuedPrompts.length - 1
+                                queueActionsDisabled || index + 1 === editingIndex || index === props.queuedPrompts.length - 1
                               }
                               onClick={() => {
                                 props.moveQueuedPrompt(queuedPrompt.id, 1);
@@ -310,7 +315,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
                               aria-label={t("composer.steerNow", { summary })}
                               className="hover:text-brand"
                               disabled={
-                                queueActionsDisabled ||
+                                queueActionsDisabled || (editingIndex >= 0 && index >= editingIndex) ||
                                 props.taskId === undefined ||
                                 (props.activeTurnId === undefined
                                   ? !props.canSubmit

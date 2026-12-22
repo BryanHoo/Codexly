@@ -31,7 +31,7 @@ async function renderComposer(
   continuation = false,
   historyRead?: Promise<AcpSessionState>,
   engine: AgentEngine = "codex",
-  listQueuedSubmissions = () => Promise.resolve({ data: [] }),
+  listQueuedSubmissions: () => Promise<{data:unknown[]}> = () => Promise.resolve({ data: [] }),
 ) {
   await changeAppLanguage("zh-CN");
   const initial: AcpSessionState = {
@@ -208,6 +208,25 @@ async function renderComposer(
   );
   return { screen, query, ref, props, store, config, submit, profile, legacySettings, initial };
 }
+
+it("刷新后只在明确确认继续编辑时回填排队消息", async () => {
+  const read = async () => ({ data: [{
+    id: "q", clientUserMessageId: "m", status: "editing", text: "排队正文", attachments: [], skills: [],
+  }] });
+  const { screen, query } = await renderComposer(true, false, undefined, "codex", read);
+  const editor = screen.getByRole("textbox");
+  const resume = screen.getByRole("button", { name: "继续编辑" });
+  await resume.click();
+  await expect.element(page.getByRole("dialog")).toHaveTextContent("覆盖当前输入框");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(editor).toHaveValue("未发送的草稿");
+  await resume.click();
+  await page.getByRole("button", { name: "是", exact: true }).click();
+  await expect.element(editor).toHaveValue("排队正文");
+  await expect.element(screen.getByText("编辑中", { exact: true })).toBeVisible();
+  await screen.unmount();
+  query.clear();
+});
 
 it("后台队列读取失败时静默处理，仍可正常发送", async ({ onTestFinished }) => {
   const errorToast = vi.spyOn(toast, "error");

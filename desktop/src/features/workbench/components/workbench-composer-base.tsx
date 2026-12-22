@@ -1,3 +1,4 @@
+import { useQueuedEdit } from "@codexly/ui/core/queued-edit";
 import { useGenerationEnabled } from "@codexly/ui/core/use-application-settings";
 import { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
 import { createNativeAttachmentDrop } from "../../../platform/tauri/attachment-drop.js";
@@ -262,6 +263,7 @@ export function WorkbenchComposerBase({
     turnControlsDisabled,
   });
   const hasComposerInput = !isPromptSkillContentEmpty(promptContent) || attachmentCount > 0;
+  const queuedEdit = useQueuedEdit(composerQueue, session, hasComposerInput, isCurrentScope, t);
   // 捕获模式的外层保存按钮只订阅轻量布尔值，避免复制完整 Composer 草稿。
   useEffect(() => onInputStateChange?.(hasComposerInput), [hasComposerInput, onInputStateChange]);
   const projectDraftActions = createProjectDraftComposerActions({
@@ -412,9 +414,7 @@ export function WorkbenchComposerBase({
       models={models}
       modelsError={modelsError}
       modelsPending={modelsPending}
-      editQueuedPrompt={(queuedPrompt) => {
-        void composerQueue.editQueuedPrompt(queuedPrompt).catch(setMutationError);
-      }}
+      editQueuedPrompt={queuedEdit.request}
       onComposerModeRemove={() => {
         setComposerModeState(undefined);
       }}
@@ -491,5 +491,10 @@ export function WorkbenchComposerBase({
       turnControlsDisabled={turnControlsDisabled}
     />
   );
-  return <ComposerAttachmentPicker client={client} projectId={projectId} session={session}>{composerView}</ComposerAttachmentPicker>;
+  return (
+    <ComposerAttachmentPicker client={client} projectId={projectId} session={session}>
+      {composerView}
+      {queuedEdit.dialog}
+    </ComposerAttachmentPicker>
+  );
 }

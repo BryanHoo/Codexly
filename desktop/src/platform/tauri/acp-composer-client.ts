@@ -1,5 +1,3 @@
-import type { AgentQueuedSubmissionList } from "@codexly/protocol";
-type NativeQueue = Awaited<ReturnType<NativeClient["listQueuedSubmissions"]>>;
 import type { NativeClient } from "../native-client-contract.js";
 import type { MutationOptions } from "../native-client-types.js";
 import { buildNativeTaskAttachmentUrl } from "../native-asset-url.js";
@@ -47,15 +45,6 @@ function required<T>(method: T | undefined): T {
   return method;
 }
 
-function queueView(queue: AgentQueuedSubmissionList): NativeQueue {
-  // 编辑中的队列条目由服务端保留，不能被当前发送列表再次执行。
-  return {
-    data: queue.data.filter(
-      (item): item is typeof item & { status: "queued" } => item.status === "queued",
-    ),
-  };
-}
-
 /** 仅组合队列需要的原生端口；保留调用实例，不复制客户端内部状态，也不回退旧引擎。 */
 export function createAcpComposerQueueClient(
   client: Partial<AcpComposerClient>,
@@ -63,7 +52,7 @@ export function createAcpComposerQueueClient(
   return {
     listQueuedSubmissions: (...args) => {
       const read = required(client.listAcpQueuedSubmissions?.bind(client));
-      return read(...args).then(queueView);
+      return read(...args).then(({ data }) => ({ data }));
     },
     addQueuedSubmission: async (...args) => {
       const result = await required(client.addAcpQueuedSubmission?.bind(client))(...args);

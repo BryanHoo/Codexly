@@ -13,7 +13,7 @@ type ComposerPrompt = Readonly<{
 
 export type QueuedComposerPrompt = ComposerPrompt &
   (
-    | Readonly<{ status: "queued" }>
+    | Readonly<{ status: "queued" | "editing" }>
     | Readonly<{
         status: "awaiting-response";
         messageId?: string;
