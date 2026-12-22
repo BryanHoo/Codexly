@@ -1,3 +1,5 @@
+import { MessageTable } from "@codexly/ui/agent/message-table";
+import { withAgentLocale } from "./with-agent-locale.js";
 import { MessageFilePreview } from "@codexly/ui/core/message-file-preview";
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { projectDocumentLinkRemarkPlugin } from "@codexly/frontend-core/project-document-link";
@@ -124,6 +126,7 @@ function FileReferenceContextMenu({
 const PROMPT_FILE_REFERENCE_PREFIX = "/__codeagent_prompt_reference__/";
 const PROMPT_FILE_REFERENCE_PATTERN =
   /(^|\s)@(?<path>[^\s,!?;:，。！？；：、()[\]{}"'`]+)(?=$|\s|[,!?;:，。！？；：、()[\]{}"'`])/gu;
+const MarkdownTable = withAgentLocale(MessageTable);
 const MESSAGE_RESPONSE_CONTROLS = {
   code: { copy: true, download: false },
   mermaid: true,
@@ -382,7 +385,7 @@ function MessageResponseContent({
   const fileActions = useMemo(() => onOpenFileReference ? { openFile: onOpenFileReference, preview: previewFileReferences && !streaming && role === "assistant" } : null, [onOpenFileReference, previewFileReferences, streaming, role]);
   const blockTree = useStreamingMarkdownTree(parsedResponse, streaming, enabled);
   const markdownComponents: Components = useMemo(
-    () => ({ ...components, a: MarkdownLink, img: components?.img ?? MessageMarkdownImageAttachment }),
+    () => ({ ...components, a: MarkdownLink, table: components?.table ?? MarkdownTable, img: components?.img ?? MessageMarkdownImageAttachment }),
     [components],
   );
   const resolvedRemarkPlugins = useMemo(

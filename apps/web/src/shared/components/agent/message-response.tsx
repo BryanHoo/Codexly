@@ -1,3 +1,5 @@
+import { MessageTable } from "@codexly/ui/agent/message-table";
+import { withAgentLocale } from "./with-agent-locale.js";
 import { MessageFilePreview } from "@codexly/ui/core/message-file-preview";
 import { TooltipLabel } from "@codexly/ui/core/tooltip";
 import { projectDocumentLinkRemarkPlugin } from "@codexly/frontend-core/project-document-link";
@@ -144,6 +146,7 @@ function FileReferenceContextMenu({
 const PROMPT_FILE_REFERENCE_PREFIX = "/__codexly_prompt_reference__/";
 const PROMPT_FILE_REFERENCE_PATTERN =
   /(^|\s)@(?<path>[^\s,!?;:，。！？；：、()[\]{}"'`]+)(?=$|\s|[,!?;:，。！？；：、()[\]{}"'`])/gu;
+const MarkdownTable = withAgentLocale(MessageTable);
 const MESSAGE_RESPONSE_CONTROLS = {
   code: { copy: true, download: false },
   mermaid: true,
@@ -398,6 +401,7 @@ function MessageResponseContent({
     () => ({
       ...components,
       a: MarkdownLink,
+      table: components?.table ?? MarkdownTable,
       img: components?.img ?? MessageMarkdownImageAttachment,
     }),
     [components],

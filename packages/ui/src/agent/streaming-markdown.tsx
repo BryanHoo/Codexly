@@ -1,3 +1,4 @@
+import { MarkdownSource } from "./message-table.js";
 import { createContext, memo, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import {
   Block,
@@ -51,13 +52,12 @@ export function StreamingMarkdown({
     props.literalTagContent !== undefined ||
     props.remend !== undefined
   ) {
+    const source =
+      typeof props.children === "string" ? separateBoldTitleFromNumberedList(props.children) : "";
     return (
-      <Streamdown
-        {...props}
-        {...(typeof props.children === "string"
-          ? { children: separateBoldTitleFromNumberedList(props.children) }
-          : {})}
-      />
+      <MarkdownSource.Provider value={source}>
+        <Streamdown {...props}>{source}</Streamdown>
+      </MarkdownSource.Provider>
     );
   }
   return (
@@ -87,7 +87,9 @@ export function InteractiveMessageBlock(props: BlockProps) {
   // 文本仍由外层 Streamdown 执行动画，块内控件不能因此失去点击能力。
   return (
     <StreamdownContext.Provider value={interactiveContext}>
-      <Block {...props} />
+      <MarkdownSource.Provider value={props.content}>
+        <Block {...props} />
+      </MarkdownSource.Provider>
     </StreamdownContext.Provider>
   );
 }
@@ -262,7 +264,11 @@ const StreamingBlock = memo(function StreamingBlock({
   const content =
     block.kind === "deferred" ? (
       <>
-        {block.content ? <Block {...options} content={block.content} index={index} /> : null}
+        {block.content ? (
+          <MarkdownSource.Provider value={block.content}>
+            <Block {...options} content={block.content} index={index} />
+          </MarkdownSource.Provider>
+        ) : null}
         <div data-streaming-markdown-preview="" className="whitespace-pre-wrap break-words">
           <TextTree tree={block.text} />
         </div>
@@ -274,12 +280,14 @@ const StreamingBlock = memo(function StreamingBlock({
     ) : fast && block.kind === "code" ? (
       <StreamingCode block={block} />
     ) : (
-      <Block
-        {...options}
-        content={block.content}
-        index={index}
-        isIncomplete={block.kind === "code"}
-      />
+      <MarkdownSource.Provider value={block.content}>
+        <Block
+          {...options}
+          content={block.content}
+          index={index}
+          isIncomplete={block.kind === "code"}
+        />
+      </MarkdownSource.Provider>
     );
   return <StreamdownContext.Provider value={interactive}>{content}</StreamdownContext.Provider>;
 });

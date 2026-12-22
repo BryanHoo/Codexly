@@ -156,7 +156,6 @@
   color: var(--ui-color-text-muted);
 }
 [data-streamdown="mermaid-block-actions"] button:hover {
-  background: var(--ui-color-control-hover);
   color: var(--ui-color-text);
 }
 [data-streamdown="mermaid-block"] > :last-child {
@@ -214,5 +213,78 @@
   [data-streaming-text-reveal],
   [data-streaming-animating="true"] [data-streaming-code-line] {
     animation: none;
+  }
+}
+
+.message-table-card {
+  --table-border: light-dark(#cdd5df, #505a68);
+  --table-grid: light-dark(#e0e5ec, #414b58);
+  position: relative;
+  width: var(--table-width, 100%);
+  margin-left: var(--table-left, 0);
+  overflow: hidden;
+  border: 1px solid var(--table-border);
+  border-radius: 0.625rem;
+  background: var(--ui-color-raised);
+}
+.message-table-scroll {
+  overflow-x: auto;
+}
+.message-table-card table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.message-table-card[data-expanded="true"] table {
+  min-width: max-content;
+}
+.message-table-card th {
+  background: light-dark(#edf1f6, #3a4350);
+  border-bottom: 1px solid var(--table-border);
+  color: light-dark(#344155, #e1e7f0);
+  font-weight: var(--ui-font-weight-semibold);
+  white-space: nowrap;
+}
+.message-table-card th:last-child {
+  padding-inline-end: 2.75rem;
+}
+.message-table-card :is(th, td) + :is(th, td) {
+  border-inline-start: 1px solid var(--table-grid);
+}
+.message-table-card tbody tr + tr td {
+  border-top: 1px solid var(--table-grid);
+}
+@media (max-width: 40rem) {
+  .message-table-card :is(th, td) {
+    padding-inline: 0.5rem;
+  }
+}
+.message-table-card tbody tr:nth-child(even) {
+  background: light-dark(#f6f8fb, #333b46);
+}
+.message-table-card tbody tr:hover {
+  background: color-mix(in srgb, var(--ui-color-accent) 7%, var(--ui-color-raised));
+}
+.message-table-actions {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-color-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.message-table-actions:is(:hover, [data-state="open"]) {
+  color: var(--ui-color-text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .message-table-card:not(:hover, :focus-within)
+    .message-table-actions:not([data-state="open"], [data-feedback]) {
+    opacity: 0;
   }
 }
