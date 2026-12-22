@@ -25,7 +25,7 @@ codexly-service = { path = "../../crates/service", version = "=0.1.0" }
 base64 = "0.23.1"
 futures-util = "0.3.32"
 ignore = "0.4"
-jiff = { version = "0.2.35", default-features = false, features = ["std"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 log = "0.4.34"
 memchr = "2.8.3"
 tempfile = "3.27.0"
@@ -57,7 +57,7 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 uuid = { version = "1.28.0", features = ["v4"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-mac-notification-sys = "=0.6.15"
+mac-notification-sys = "=0.6.16"
 macos-panel-activation = { path = "native/macos-panel-activation", version = "=0.1.0" }
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", rev = "c9ec2130422200f0863b23dfdad02b133a529b07", version = "=2.1.0" }
 
