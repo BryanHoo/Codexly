@@ -15,6 +15,10 @@ export default defineConfig({
         server.httpServer?.on("upgrade", (request, socket) => {
           // 组件浏览器测试没有 API 宿主。及时结束握手，避免 WebKit 占住连接并卡住下一个测试页。
           if (request.url?.startsWith("/v1/")) {
+            // 页面销毁可能在 404 握手结束前重置连接。仅处理已拒绝的 API 连接，保留其他错误。
+            socket.once("error", (error: NodeJS.ErrnoException) => {
+              if (error.code !== "ECONNRESET") throw error;
+            });
             socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
           }
         });
