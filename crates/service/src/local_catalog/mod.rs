@@ -233,6 +233,8 @@ CREATE TABLE IF NOT EXISTS native_web_attachments(
                 .map_err(db_error)?;
             db.execute_batch(string(&schema, "acpEmptyCodefreeSchemaSql")?)
                 .map_err(db_error)?;
+            db.execute_batch(string(&schema, "projectVisibilitySql")?)
+                .map_err(db_error)?;
             if let Some(source) = previews::codefree_source() {
                 previews::recover_empty_codefree_sessions(&mut db, &source, &schema)?;
             }

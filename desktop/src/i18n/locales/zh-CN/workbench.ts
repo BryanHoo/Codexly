@@ -299,13 +299,16 @@ export const workbench = {
 
     closeImagePreview: "关闭图片预览",
     closeSource: "关闭源文件",
-    delete: "删除",
+    delete: "永久删除",
     loadImageError: "无法加载图片",
     ...projectSourceChinese,
     name: "项目名称",
     previewMarkdown: "预览 Markdown",
     remove: "移除项目",
-    removeDescription: "将移除“{{name}}”及其中的 Codexly 任务记录，同时删除绑定该项目的全部常用提示词。磁盘上的文件夹和文件会保留。",
+    removeDescription:
+      "从侧栏移除“{{name}}”？磁盘上的文件夹和文件会保留。重新添加同一文件夹即可恢复聊天记录、提示词和项目设置。",
+    deleteDescription:
+      "永久删除“{{name}}”的 Codexly 任务记录、项目提示词和设置？此操作无法撤销。磁盘上的文件夹和文件会保留。",
     rename: "重命名项目",
     renameDescription: "只修改左栏显示名称，不会修改磁盘上的文件夹名称。",
     showRawContent: "显示原始内容",
@@ -436,7 +439,7 @@ export const workbench = {
     closeTaskList: "关闭任务列表",
     projects: "项目",
     projectActions: "{{project}} 的项目操作",
-    remove: "删除",
+    remove: "移除",
     rename: "重命名",
     search: "全局搜索",
     searchAll: "正在搜索全部任务",

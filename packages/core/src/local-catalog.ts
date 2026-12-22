@@ -224,7 +224,7 @@ export interface CatalogOperations {
   "project.put": [LocalProject, LocalProject];
   "project.read": [{ id: string }, LocalProject | null];
   "project.rename": [{ id: string; name: string }, LocalProject];
-  "project.remove": [{ id: string }, boolean];
+  "project.remove": [{ id: string; permanent?: boolean }, boolean];
   "project.reorder": [{ ids: readonly string[] }, LocalProject[]];
   "task.put": [LocalTask, LocalTask];
   "task.read": [{ id: string }, LocalTask | null];

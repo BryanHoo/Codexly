@@ -67,7 +67,7 @@ export type ProjectActionsContextValue = Readonly<{
   markTaskRunning: (projectId: string, taskId: string) => void;
   projectRuntime: ProjectRuntimeManager;
   reorderProjects: (projectIds: readonly string[]) => Promise<boolean>;
-  removeProject: (projectId: string) => Promise<readonly Project[] | undefined>;
+  removeProject: (projectId: string, permanent: boolean) => Promise<readonly Project[] | undefined>;
   renameProject: (projectId: string, name: string) => Promise<boolean>;
   refreshProjectGitStatus: (projectId: string, rootPath: string) => Promise<void>;
   retry: () => Promise<void>;

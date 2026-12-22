@@ -334,8 +334,8 @@ export function ProjectSidebar({
     }
   };
 
-  const confirmProjectRemoval = async (project: Project) => {
-    const remainingProjects = await removeProject(project.id);
+  const confirmProjectRemoval = async (project: Project, permanent: boolean) => {
+    const remainingProjects = await removeProject(project.id, permanent);
     if (remainingProjects === undefined) {
       return;
     }
@@ -449,8 +449,8 @@ export function ProjectSidebar({
             onCloseTaskRename={() => {
               setRenamingTask(null);
             }}
-            onRemoveProject={(project) => {
-              void confirmProjectRemoval(project);
+            onRemoveProject={(project, permanent) => {
+              void confirmProjectRemoval(project, permanent);
             }}
             onRenameProject={(project, name) => {
               void submitProjectRename(project, name);

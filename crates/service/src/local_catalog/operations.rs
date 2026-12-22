@@ -8,7 +8,7 @@ fn read(db: &Connection, table: &str, id: &str) -> Result<Value, CatalogError> {
         task
     };
     let select = if table == "managed_projects" {
-        "SELECT * FROM managed_projects"
+        "SELECT * FROM visible_projects"
     } else {
         previews::SELECT
     };
@@ -19,7 +19,7 @@ fn read(db: &Connection, table: &str, id: &str) -> Result<Value, CatalogError> {
 }
 fn projects(db: &Connection) -> Result<Value, CatalogError> {
     let mut statement = db
-        .prepare_cached("SELECT * FROM managed_projects ORDER BY position,id")
+        .prepare_cached("SELECT * FROM visible_projects ORDER BY position,id")
         .map_err(db_error)?;
     let values = statement
         .query_map([], project)
@@ -270,6 +270,13 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
                 }
                 relink(&transaction, p)?
             } else if let Some(project) = existing {
+                // 仅显式添加同一路径时恢复，沿用原 ID、排序和全部关联数据。
+                transaction
+                    .execute(
+                        string(schema, "restoreProjectSql")?,
+                        [string(&project, "id")?],
+                    )
+                    .map_err(db_error)?;
                 project
             } else {
                 put_project(&transaction, p)?
@@ -307,8 +314,13 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             if active.is_some() {
                 return Err(CatalogError::TaskRunning);
             }
+            let sql = if p["permanent"] == true {
+                "deleteProjectSql"
+            } else {
+                "hideProjectSql"
+            };
             let removed = transaction
-                .execute("DELETE FROM managed_projects WHERE id=?", [id])
+                .execute(string(project_schema()?, sql)?, [id])
                 .map_err(db_error)?;
             transaction.commit().map_err(db_error)?;
             Ok(json!(removed > 0))

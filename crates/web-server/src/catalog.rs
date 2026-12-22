@@ -476,10 +476,18 @@ pub async fn order(State(state): State<App>, input: Input) -> Response {
 }
 
 pub async fn remove(State(state): State<App>, Path(id): Path<String>, body: Input) -> Response {
-    if !matches!(body,Ok(Json(ref v)) if v==&json!({})) || id == "temporary" {
+    let Ok(Json(input)) = body else {
+        return invalid();
+    };
+    let permanent = input["permanent"].as_bool().unwrap_or(false);
+    if id == "temporary" || (input != json!({}) && input != json!({"permanent":permanent})) {
         return invalid();
     }
-    match state.catalog.call("project.remove", json!({"id":id})).await {
+    match state
+        .catalog
+        .call("project.remove", json!({"id":id,"permanent":permanent}))
+        .await
+    {
         Ok(Value::Bool(true)) => {
             host::release_project(&state, &id).await;
             state.streams.forget(&id).await;

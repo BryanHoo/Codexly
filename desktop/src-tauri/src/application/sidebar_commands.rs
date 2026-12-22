@@ -70,12 +70,20 @@ pub async fn rename_project(
 #[tauri::command(rename_all = "camelCase")]
 pub async fn remove_project(
     app: AppHandle,
+    permanent: Option<bool>,
     project_id: String,
     state: State<'_, AppState>,
 ) -> Result<RemoveProjectResponse, AppError> {
-    local_catalog(&app)?
-        .call("project.remove", json!({"id":project_id}))
+    let removed = local_catalog(&app)?
+        .call(
+            "project.remove",
+            json!({"id":project_id, "permanent":permanent}),
+        )
         .await?;
+    // 其他窗口已移除时，不得误清理仍属于隐藏项目的本地设置和提示词。
+    if removed != true {
+        return Err(crate::infrastructure::local_catalog::CatalogError::InvalidMessage.into());
+    }
     let response = RemoveProjectResponse {
         project_id: project_id.clone(),
         status: "removed",
@@ -90,7 +98,9 @@ pub async fn remove_project(
     cleanup
         .await
         .map_err(|_| crate::domain::project_terminal::TerminalError::CleanupFailed)??;
-    super::terminal_project::remove_preferences(&app, &project_id).await?;
+    if permanent == Some(true) {
+        super::terminal_project::remove_preferences(&app, &project_id).await?;
+    }
     state.forget_project_activity(&project_id).await;
     Ok(response)
 }

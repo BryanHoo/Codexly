@@ -119,7 +119,7 @@ describe("Project folder actions", () => {
     expect(markup.match(/data-slot="dropdown-menu-item"/gu)).toHaveLength(4);
     expect(markup.indexOf("重命名")).toBeLessThan(markup.indexOf("关联新文件夹"));
     expect(markup.indexOf("关联新文件夹")).toBeLessThan(markup.indexOf("已归档"));
-    expect(markup.indexOf("已归档")).toBeLessThan(markup.indexOf("删除"));
+    expect(markup.indexOf("已归档")).toBeLessThan(markup.indexOf("移除"));
     expect(markup).not.toContain("新建任务");
     expect(markup).toContain("已归档");
   });
@@ -144,7 +144,7 @@ describe("Project folder actions", () => {
 
     expect(renameMarkup).toContain("不会修改磁盘上的文件夹名称");
     expect(removeMarkup).toContain("磁盘上的文件夹和文件会保留");
-    expect(removeMarkup).toContain("Codexly 任务记录");
+    expect(removeMarkup).toContain("重新添加同一文件夹即可恢复聊天记录");
   });
 });
 

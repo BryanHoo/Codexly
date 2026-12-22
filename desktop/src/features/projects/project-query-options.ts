@@ -102,11 +102,11 @@ export function projectRemoveMutationOptions(
   client: Pick<NativeClient, "removeProject"> = nativeClient,
 ) {
   return mutationOptions({
-    mutationFn: async (projectId: string) => {
-      savedPromptsStore.assertProjectRemovalWritable(projectId);
-      const response = await client.removeProject(projectId);
+    mutationFn: async ({ projectId, permanent }: { projectId: string; permanent: boolean }) => {
+      if (permanent) savedPromptsStore.assertProjectRemovalWritable(projectId);
+      const response = await client.removeProject(projectId, { permanent });
       // 远端确认删除成功后清理本机数据；请求失败时保留原提示词。
-      savedPromptsStore.removeProject(projectId);
+      if (permanent) savedPromptsStore.removeProject(projectId);
       return response;
     },
     mutationKey: ["projects", "remove"] as const,

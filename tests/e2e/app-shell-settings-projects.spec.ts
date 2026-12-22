@@ -31,7 +31,7 @@ test("项目文件夹操作支持重命名和删除且不修改磁盘目录", as
     "重命名",
     "关联新文件夹",
     "已归档",
-    "删除",
+    "移除",
   ]);
   await projectMenu.getByRole("menuitem", { name: "重命名" }).click();
   const renameDialog = page.getByRole("dialog", { name: "重命名项目" });
@@ -60,15 +60,16 @@ test("项目文件夹操作支持重命名和删除且不修改磁盘目录", as
   await sidebar.getByRole("button", { name: "打开 本地工作台 的项目操作菜单" }).click();
   await page
     .getByRole("menu", { name: "本地工作台 的项目操作" })
-    .getByRole("menuitem", { name: "删除" })
+    .getByRole("menuitem", { name: "移除" })
     .click();
   const removeDialog = page.getByRole("dialog", { name: "移除项目" });
-  await expect(removeDialog).toContainText("磁盘上的文件夹和文件会保留");
+  await expect(removeDialog).toContainText("重新添加同一文件夹");
   const removeRequestPromise = page.waitForRequest((request) =>
     request.url().endsWith("/v1/projects/codexly/remove"),
   );
-  await removeDialog.getByRole("button", { name: "删除" }).click();
+  await removeDialog.getByRole("button", { name: "移除项目" }).click();
   const removeRequest = await removeRequestPromise;
+  expect(removeRequest.postDataJSON()).toEqual({ permanent: false });
   expect(removeRequest.headers()["idempotency-key"]).toBeTruthy();
   await expect(page).toHaveURL(/\/p\/superwork$/u);
   await expect(sidebar.getByRole("button", { name: "切换项目 本地工作台" })).toHaveCount(0);
@@ -76,16 +77,19 @@ test("项目文件夹操作支持重命名和删除且不修改磁盘目录", as
   await sidebar.getByRole("button", { name: "打开 superwork 的项目操作菜单" }).click();
   await page
     .getByRole("menu", { name: "superwork 的项目操作" })
-    .getByRole("menuitem", { name: "删除" })
+    .getByRole("menuitem", { name: "移除" })
     .click();
   const removeLastProjectRequest = page.waitForRequest((request) =>
     request.url().endsWith("/v1/projects/superwork/remove"),
   );
   await page
     .getByRole("dialog", { name: "移除项目" })
-    .getByRole("button", { name: "删除" })
+    .getByRole("button", { name: "永久删除" })
     .click();
-  await removeLastProjectRequest;
+  const permanentDialog = page.getByRole("dialog", { name: "永久删除" });
+  await expect(permanentDialog).toContainText("此操作无法撤销");
+  await permanentDialog.getByRole("button", { name: "永久删除" }).click();
+  expect((await removeLastProjectRequest).postDataJSON()).toEqual({ permanent: true });
 
   await expect(page).toHaveURL(/\/temporary$/u);
   await expect(sidebar.getByRole("button", { name: /^切换项目 /u })).toHaveCount(0);

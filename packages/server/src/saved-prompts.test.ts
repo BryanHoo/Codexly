@@ -39,5 +39,15 @@ test("atomically removes project prompts across connections while preserving glo
     prompt: { ...prompt, id: "scoped", projectId: "p" },
   });
   await web.catalog("project.remove", { id: "p" });
+  expect(await desktop.catalog("project.read", { id: "p" })).toBeNull();
+  const restored = await desktop.catalog("project.register", {
+    id: "new",
+    name: "新名称",
+    path: root,
+    createdAt: "2026-11-04T00:00:00Z",
+  });
+  expect(restored).toMatchObject({ id: "p", name: "项目" });
+  expect(await web.catalog("prompts.sync", { action: "list" })).toHaveLength(2);
+  await web.catalog("project.remove", { id: "p", permanent: true });
   expect(await desktop.catalog("prompts.sync", { action: "list" })).toEqual([prompt]);
 });

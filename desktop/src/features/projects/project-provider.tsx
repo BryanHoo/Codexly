@@ -345,10 +345,10 @@ export function ProjectProvider({
     [mutateProjectRename, queryClient],
   );
   const removeProject = useCallback(
-    (projectId: string) =>
+    (projectId: string, permanent: boolean) =>
       projectActionLockRef.current.run(async () => {
         try {
-          await mutateProjectRemove(projectId);
+          await mutateProjectRemove({ projectId, permanent });
           // 先停止该 Project 的请求和实时连接，再从列表移除，避免旧响应回填缓存。
           await queryClient.cancelQueries({ queryKey: ["projects", projectId] });
           queryClient.removeQueries({ queryKey: ["projects", projectId] });

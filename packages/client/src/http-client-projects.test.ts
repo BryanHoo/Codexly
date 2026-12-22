@@ -264,7 +264,10 @@ describe("CodexlyClient project routes", () => {
       "rename-project-key",
     );
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/v1/projects/project%20%2F%20one/remove");
-    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({ body: "{}", method: "POST" });
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      body: JSON.stringify({ permanent: false }),
+      method: "POST",
+    });
     expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("idempotency-key")).toBe(
       "remove-project-key",
     );

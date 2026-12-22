@@ -96,9 +96,9 @@ it("桌面端删除项目失败时保留提示词，成功后持久化清理该�
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce({ projectId: "a", status: "removed" });
   const mutate = projectRemoveMutationOptions({ removeProject }).mutationFn!;
-  await expect(mutate("a", {} as never)).rejects.toThrow("offline");
+  await expect(mutate({ projectId: "a", permanent: true }, {} as never)).rejects.toThrow("offline");
   expect(savedPromptsStore.getSnapshot()).toHaveLength(4);
-  await mutate("a", {} as never);
+  await mutate({ projectId: "a", permanent: true }, {} as never);
   expect(createSavedPromptStore(localStorage).getSnapshot()).toEqual([global, other]);
 });
 

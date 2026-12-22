@@ -44,8 +44,13 @@ it("仅在项目删除成功后清理该项目提示词，保留全局和其他�
   const removeProject = vi.fn<CodexlyClient["removeProject"]>().mockResolvedValue(response);
   const mutate = projectRemoveMutationOptions({ removeProject }).mutationFn;
   if (!mutate) throw new Error("Missing project removal mutation");
-  await mutate("a", { client: new QueryClient(), meta: undefined });
-  expect(removeProject).toHaveBeenCalledWith("a");
+  await mutate(
+    { projectId: "a", permanent: false },
+    { client: new QueryClient(), meta: undefined },
+  );
+  expect(createSavedPromptStore(storage).getSnapshot()).toHaveLength(3);
+  await mutate({ projectId: "a", permanent: true }, { client: new QueryClient(), meta: undefined });
+  expect(removeProject).toHaveBeenCalledWith("a", { permanent: true });
   expect(createSavedPromptStore(storage).getSnapshot()).toEqual([global, b]);
 });
 
@@ -58,15 +63,15 @@ it("远端失败时保留提示词，本机存储不可写时阻止远端删除"
     .mockRejectedValue(new Error("offline"));
   const mutate = projectRemoveMutationOptions({ removeProject }).mutationFn;
   if (!mutate) throw new Error("Missing project removal mutation");
-  await expect(mutate("a", { client: new QueryClient(), meta: undefined })).rejects.toThrow(
-    "offline",
-  );
+  await expect(
+    mutate({ projectId: "a", permanent: true }, { client: new QueryClient(), meta: undefined }),
+  ).rejects.toThrow("offline");
   expect(state.values.get(SAVED_PROMPTS_STORAGE_KEY)).toBe(original);
   removeProject.mockClear();
   state.writable = false;
-  await expect(mutate("a", { client: new QueryClient(), meta: undefined })).rejects.toThrow(
-    "denied",
-  );
+  await expect(
+    mutate({ projectId: "a", permanent: true }, { client: new QueryClient(), meta: undefined }),
+  ).rejects.toThrow("denied");
   expect(removeProject).not.toHaveBeenCalled();
   expect(state.values.get(SAVED_PROMPTS_STORAGE_KEY)).toBe(original);
 });

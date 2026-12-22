@@ -216,11 +216,11 @@ export class ProjectHttpClient extends FileCreationHttpClient {
 
   public async removeProject(
     projectId: string,
-    options: MutationOptions = {},
+    options: MutationOptions & { permanent?: boolean } = {},
   ): Promise<RemoveProjectResponse> {
     return this.mutation(
       `${projectPath(projectId)}/remove`,
-      {},
+      { permanent: options.permanent ?? false },
       RemoveProjectResponseSchema,
       options,
     );

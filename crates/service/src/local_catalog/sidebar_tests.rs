@@ -203,3 +203,66 @@ async fn relink_preserves_identity_and_only_moves_tasks_under_the_missing_root()
         );
     }
 }
+
+#[tokio::test]
+async fn removal_hides_history_until_registration_and_permanent_deletion_resets_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let store = LocalCatalog::at(dir.path()).unwrap();
+    let project = store.add_project(vec![path.clone()]).await.unwrap();
+    let id = json!({"id":project.id});
+    let task = json!({"id":"chat","projectId":project.id,"title":"history","cwd":path,
+        "provider":"codex","sessionId":"session","updatedAt":1,"pinned":true,"archived":false,"status":"active"});
+    store.call("task.put", task.clone()).await.unwrap();
+    for permanent in [false, true] {
+        assert!(matches!(
+            store
+                .call(
+                    "project.remove",
+                    json!({"id":project.id,"permanent":permanent})
+                )
+                .await,
+            Err(CatalogError::TaskRunning)
+        ));
+    }
+    store
+        .call("task.patch", json!({"id":"chat","status":"idle"}))
+        .await
+        .unwrap();
+    store
+        .call("task.patch", json!({"id":"chat","archived":true}))
+        .await
+        .unwrap();
+    store.call("project.remove", id.clone()).await.unwrap();
+    assert!(store.project_page().await.unwrap().data.is_empty());
+    assert!(
+        store
+            .call("project.read", id.clone())
+            .await
+            .unwrap()
+            .is_null()
+    );
+    assert!(
+        store
+            .call("task.read", task.clone())
+            .await
+            .unwrap()
+            .is_null()
+    );
+    drop(store);
+    let store = LocalCatalog::at(dir.path()).unwrap();
+    assert_eq!(
+        store.add_project(vec![path.clone()]).await.unwrap().id,
+        project.id
+    );
+    assert_eq!(
+        store.call("task.read", task.clone()).await.unwrap()["sessionId"],
+        "session"
+    );
+    store
+        .call("project.remove", json!({"id":project.id,"permanent":true}))
+        .await
+        .unwrap();
+    assert_ne!(store.add_project(vec![path]).await.unwrap().id, project.id);
+    assert!(store.call("task.read", task).await.unwrap().is_null());
+}

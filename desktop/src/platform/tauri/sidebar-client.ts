@@ -160,8 +160,8 @@ export class TauriSidebarClient extends TauriTaskManagementClient {
     return this.call("rename_project", { name, projectId });
   }
 
-  public async removeProject(projectId: string): Promise<RemoveProjectResponse> {
-    return this.call("remove_project", { projectId });
+  public async removeProject(projectId: string, { permanent = false } = {}): Promise<RemoveProjectResponse> {
+    return this.call("remove_project", { projectId, permanent });
   }
 
   public async reorderProjects(

@@ -16,7 +16,7 @@ type ProjectSidebarDialogsProps = Readonly<{
   onCloseProjectDialog: (projectId: string) => void;
   onCloseProjectPicker: () => void;
   onCloseTaskRename: () => void;
-  onRemoveProject: (project: Project) => void;
+  onRemoveProject: (project: Project, permanent: boolean) => void;
   onRenameProject: (project: Project, name: string) => void;
   onRenameTask: (task: AgentTask, title: string) => void;
   removingProject: Project | null;
@@ -90,8 +90,8 @@ export function ProjectSidebarDialogs({
           onClose={() => {
             onCloseProjectDialog(removingProject.id);
           }}
-          onRemove={() => {
-            onRemoveProject(removingProject);
+          onRemove={(permanent) => {
+            onRemoveProject(removingProject, permanent);
           }}
           project={removingProject}
         />

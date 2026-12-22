@@ -145,6 +145,14 @@ it("removes task preferences atomically with their directory", async () => {
     sandboxMode: "workspace-write",
   });
   await store.catalog("project.remove", { id: "p" });
+  await store.catalog("project.register", {
+    id: "new",
+    name: "项目",
+    path: root,
+    createdAt: "2026-10-16T00:00:00Z",
+  });
+  expect(await store.readTaskSettings("p", "task")).toMatchObject({ model: "model" });
+  await store.catalog("project.remove", { id: "p", permanent: true });
   expect(await store.readTaskSettings("p", "task")).toBeUndefined();
 });
 

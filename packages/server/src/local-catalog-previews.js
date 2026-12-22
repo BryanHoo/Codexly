@@ -9,7 +9,7 @@ export function taskPreview(text) {
 }
 
 export const TASK_PREVIEW_SELECT =
-  "SELECT managed_tasks.*, (SELECT preview FROM managed_task_previews WHERE task_id=managed_tasks.id) AS preview FROM visible_chat_tasks AS managed_tasks";
+  "SELECT managed_tasks.*, (SELECT preview FROM managed_task_previews WHERE task_id=managed_tasks.id) AS preview FROM visible_project_tasks AS managed_tasks";
 
 export function writeTaskPreview(db, id, preview) {
   const bounded = taskPreview(preview);

@@ -59,6 +59,7 @@ export function createLocalCatalogOperations(db) {
     db.exec(schema.previewSql);
     db.exec(schema.acpBackgroundSchemaSql);
     db.exec(schema.acpEmptyCodefreeSchemaSql);
+    db.exec(schema.projectVisibilitySql);
     recoverEmptyCodefreeSessions(db);
     const source = defaultCodexStateDatabase();
     recoverBackgroundSessions(db, source);
@@ -66,10 +67,10 @@ export function createLocalCatalogOperations(db) {
   }
   // 自定义迁移测试可能刻意只建部分表，此时不提前准备不存在的业务表。
   const readProject = (id) =>
-    project(db.prepare("SELECT * FROM managed_projects WHERE id = ?").get(id));
+    project(db.prepare("SELECT * FROM visible_projects WHERE id = ?").get(id));
   const readTask = (id) => task(db.prepare(`${TASK_PREVIEW_SELECT} WHERE id = ?`).get(id));
   const listProjects = () =>
-    db.prepare("SELECT * FROM managed_projects ORDER BY position, id").all().map(project);
+    db.prepare("SELECT * FROM visible_projects ORDER BY position, id").all().map(project);
   const putProject = db.transaction((p) => {
     // 共享 SQL 在插入时分配首位，保留已有项目的排序值。
     db.prepare(schema.putProjectSql).run(p.id, p.name, p.path, p.createdAt);
@@ -121,7 +122,9 @@ export function createLocalCatalogOperations(db) {
     // 与桌面端共用查重规则，先拿写锁，防止两个窗口同时登记同一文件夹。
     "project.register": db.transaction((p) => {
       const existing = db.prepare(schema.findProjectByPathSql).get(p.path);
-      return existing ? project(existing) : putProject(p);
+      if (!existing) return putProject(p);
+      db.prepare(schema.restoreProjectSql).run(existing.id);
+      return project(existing);
     }).immediate,
     "project.put": putProject,
     "project.rename": db.transaction(({ id, name }) => {
@@ -131,20 +134,21 @@ export function createLocalCatalogOperations(db) {
       db.prepare("UPDATE projects SET name=? WHERE id=?").run(name.trim(), id);
       return readProject(id);
     }),
-    "project.remove": db.transaction(({ id }) => {
+    "project.remove": db.transaction(({ id, permanent }) => {
       const active = db
         .prepare("SELECT 1 FROM visible_chat_tasks WHERE project_id=? AND status='active' LIMIT 1")
         .get(id);
       if (active) throw new Error("Cannot remove a project with a running task");
       const removed = Boolean(
-        db.prepare("DELETE FROM managed_projects WHERE id=?").run(id).changes,
+        db.prepare(permanent === true ? schema.deleteProjectSql : schema.hideProjectSql).run(id)
+          .changes,
       );
-      if (removed) {
+      if (removed && permanent === true) {
         db.prepare("DELETE FROM task_settings WHERE project_id=?").run(id);
         db.prepare("DELETE FROM projects WHERE id=? AND kind='user'").run(id);
       }
       return removed;
-    }),
+    }).immediate,
     "project.reorder": db.transaction(({ ids }) => {
       const current = listProjects();
       if (
@@ -225,7 +229,7 @@ export function createLocalCatalogOperations(db) {
             task.projectId ?? "temporary",
           );
       return removed;
-    }),
+    }).immediate,
     "task.list": (input) => {
       const where = ["archived = ?"],
         values = [Number(input.archived === true)];

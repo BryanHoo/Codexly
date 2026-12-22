@@ -303,14 +303,16 @@ export const workbench = {
     closePdfPreview: "Close PDF preview",
     closeImagePreview: "Close image preview",
     closeSource: "Close source file",
-    delete: "Remove",
+    delete: "Delete permanently",
     loadImageError: "Unable to load image",
     ...projectSourceEnglish,
     name: "Project name",
     previewMarkdown: "Preview Markdown",
     remove: "Remove project",
     removeDescription:
-      "Remove {{name}}, its task records and all saved prompts bound to this project? Files on disk will be retained.",
+      "Remove {{name}} from the sidebar? Files on disk will be kept. Add the same folder again to restore chats, saved prompts and project settings.",
+    deleteDescription:
+      "Permanently delete Codexly tasks, saved prompts and settings for {{name}}? This cannot be undone. Files on disk will be kept.",
     rename: "Rename project",
     renameDescription: "This changes only the sidebar display name, not the folder name on disk.",
     showDiff: "View Diff",

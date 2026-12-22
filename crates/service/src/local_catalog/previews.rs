@@ -1,7 +1,7 @@
 use super::*;
 use rusqlite::{OpenFlags, params};
 
-pub(super) const SELECT: &str = "SELECT managed_tasks.*, (SELECT preview FROM managed_task_previews WHERE task_id=managed_tasks.id) AS preview FROM visible_chat_tasks AS managed_tasks";
+pub(super) const SELECT: &str = "SELECT managed_tasks.*, (SELECT preview FROM managed_task_previews WHERE task_id=managed_tasks.id) AS preview FROM visible_project_tasks AS managed_tasks";
 
 pub(super) fn recover_empty_codefree_sessions(
     db: &mut Connection,

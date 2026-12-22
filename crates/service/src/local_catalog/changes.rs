@@ -14,6 +14,7 @@ pub(super) fn initialize(db: &Connection) -> Result<(), CatalogError> {
     )
     .map_err(db_error)?;
     for (table, kind, project, task, changed) in [
+        ("hidden_projects", "projects", "NULL", "NULL", "0"),
         (
             "managed_projects",
             "projects",
@@ -62,9 +63,15 @@ pub(super) fn initialize(db: &Connection) -> Result<(), CatalogError> {
             } else {
                 ""
             };
+            // 隐藏状态和项目表发布同一种事件，触发器名称必须独立且兼容已有库。
+            let trigger = if table == "hidden_projects" {
+                table
+            } else {
+                kind
+            };
             // 所有 SQL 片段均为编译期固定的表名和表达式，外部数据只经 NEW/OLD 进入。
             db.execute_batch(&format!(
-                "CREATE TRIGGER IF NOT EXISTS native_change_{kind}_{action}
+                "CREATE TRIGGER IF NOT EXISTS native_change_{trigger}_{action}
               AFTER {action} ON {table} {condition} BEGIN
                 INSERT INTO native_changes(kind,project,task) VALUES('{kind}',{project},{task});
                 {old_scope}
