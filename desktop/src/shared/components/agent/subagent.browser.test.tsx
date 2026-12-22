@@ -64,6 +64,8 @@ for (const width of [390, 1280]) {
     await expect.poll(() => viewport.scrollHeight).toBeGreaterThan(2500);
     expect(viewport.scrollTop).toBeCloseTo(readingTop, 0);
     viewport.scrollTop = viewport.scrollHeight;
+    // WebKit 可能延后应用滚动位置。先确认贴底，再模拟浏览器的滚动通知。
+    await expect.poll(gap).toBeLessThanOrEqual(1);
     viewport.dispatchEvent(new Event("scroll"));
     await screen.rerender(<Harness revision={3} />);
     await expect.poll(gap).toBeLessThanOrEqual(1);

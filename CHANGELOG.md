@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.71.0] - 2026-12-22
+## [0.71.1] - 2026-12-22
 
 ### 新增
 
@@ -20,6 +20,12 @@
 
 - 更新 Web 和桌面的 Markdown 解析依赖，修复可能导致界面无响应的问题。
 - 修复任务列表出现多余项目符号的问题。
+
+## [0.71.0] - 2026-12-22
+
+### 发布说明
+
+- 此版本因桌面 WebKit 滚动回归测试未通过而中止发布，相关更新已合并至 `0.71.1`。
 
 ## [0.70.1] - 2026-12-21
 
@@ -1563,7 +1569,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.71.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.71.1...HEAD
+[0.71.1]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.1
 [0.71.0]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.0
 [0.70.1]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...v0.70.1
 [0.70.0]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...v0.70.0
