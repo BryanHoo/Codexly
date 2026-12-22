@@ -10,7 +10,6 @@ import { WorkbenchLoadError } from "../../../shared/components/core/workbench-lo
 import { ProjectSidebar } from "./project-sidebar.js";
 import { TaskTimeline } from "./task-timeline.js";
 import type { PendingPrompt } from "./pending-prompt.js";
-import { TaskBoardContainer } from "./task-board-container.js";
 import { WorkbenchComposer, type WorkbenchComposerHandle } from "./workbench-composer.js";
 import { WorkbenchPanelResizer } from "./workbench-panel-resizer.js";
 import { inspectorWidthLimits, resolveInspectorVisibility } from "./workbench-panel-layout.js";
@@ -23,6 +22,10 @@ import { WorkbenchShellHeader } from "./workbench-shell-header.js";
 import { LazyScheduledTasksContainer } from "./scheduled-tasks-lazy.js";
 import { TaskInteractionContext } from "../task-interaction-context.js";
 
+// 看板与对话互斥，进入看板时再加载分组和列渲染逻辑。
+const TaskBoardContainer = lazy(() =>
+  import("./task-board-container.js").then(({ TaskBoardContainer }) => ({ default: TaskBoardContainer })),
+);
 const WorkbenchShellDialogs = lazy(() =>
   import("./workbench-shell-dialogs.js").then(({ WorkbenchShellDialogs }) => ({ default: WorkbenchShellDialogs })),
 );
@@ -223,7 +226,9 @@ export function WorkbenchShellLayout({
           ) : loadFailure !== undefined ? (
             <WorkbenchLoadError failure={loadFailure} onRetry={() => void retry()} />
           ) : board ? (
-            <TaskBoardContainer projectId={projectId} />
+            <Suspense fallback={<LoadingSkeleton variant="cards" className="flex-1 p-6" label={t("taskBoard.loading")} />}>
+              <TaskBoardContainer projectId={projectId} />
+            </Suspense>
           ) : taskId === undefined ? (
             <>
               <TaskTimeline
