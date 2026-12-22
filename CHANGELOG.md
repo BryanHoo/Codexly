@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-22
+
+### 新增
+
+- Web 和桌面可从侧栏移除项目并在重新添加同一文件夹时恢复历史，也可永久删除该项目在 Codexly 中的任务、提示词和设置。两种操作都保留磁盘文件。
+- 排队消息可回到输入框编辑，切换任务后可继续编辑。
+- 聊天中的 Markdown 表格可单独复制为 Markdown，也可展开至聊天区域宽度。
+
+### 改进
+
+- 桌面端按需加载任务看板，减少打开工作台时需要加载的代码。
+
+### 修复
+
+- 更新 Web 和桌面的 Markdown 解析依赖，修复可能导致界面无响应的问题。
+- 修复任务列表出现多余项目符号的问题。
+
 ## [0.70.1] - 2026-12-21
 
 ### 新增
@@ -1546,7 +1563,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.71.0...HEAD
+[0.71.0]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.0
 [0.70.1]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...v0.70.1
 [0.70.0]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...v0.70.0
 [0.69.4]: https://github.com/BryanHoo/Codexly/compare/v0.69.3...v0.69.4

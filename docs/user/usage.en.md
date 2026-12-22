@@ -10,6 +10,8 @@ Add a disk folder as a project, or create a temporary task without project conte
 
 After moving or renaming a project folder, open the project's three-dot menu in the sidebar and choose **Link new folder**. Select the destination on the computer running Codexly and choose **Link this folder**. Codexly keeps the project name, tasks, and history, and updates task working directories under the old folder. Choose a folder that is not linked to another project and wait for running tasks in the project to finish. In Web and mobile browsers, the host's workspace permissions determine which folders you can select.
 
+Choose **Remove project** from the project's three-dot menu to remove it from the sidebar. Add the same folder again to restore its chat history, project prompts, and settings. **Delete permanently** clears that Codexly data and cannot be undone. Both actions keep the folder and files on disk.
+
 Pin, archive, restore, or permanently delete tasks. Permanent deletion also removes the underlying agent session when the agent supports `session/delete`. Deleting the current task opens a new chat in the same pane and preserves other panes. Sidebar shortcuts help you move between projects and show unread completions, pending approvals, and running tasks. Use the task board to review work centrally. Search can find projects, tasks, messages, and files; history search coverage depends on the enabled ACP agents.
 
 The task sidebar shows history for enabled agents. In the project or timeline view, use the agent filter to select an agent, then choose **Show more** to load the next page of matching tasks. When you enable CodeFree O, Codexly imports discoverable native sessions from the host computer in the background. Open them from their project's task list.
@@ -52,6 +54,8 @@ Check session context usage beneath the composer. When the agent reports account
 
 Follow streaming replies, turn generation status and live output rate, commands, tools, plans, and file changes. Respond to approvals and interactive questions above the composer, or queue follow-ups persistently (reorder, withdraw for editing, or cancel before execution). Live steering is disabled by default and only enabled when an adapter explicitly advertises a safe steering extension.
 
+Select the edit button on a queued message to bring its text and attachments back into the composer. If the composer already contains text or attachments, confirm to replace the current draft. After switching tasks, return to the original task and choose **Resume editing** in the queue to continue.
+
 The task appears in the sidebar as soon as you send its first message. Select the stop button beside the composer to cancel even while the agent is starting or connecting.
 
 Approvals, questionnaires, and authentication prompts appear above the composer. Switch between questions, select options or enter a custom answer, then submit the current form. Asynchronous questions may leave the task running; answering or closing one affects only that question. Questions from completed turns move into the expandable execution history.
@@ -71,6 +75,8 @@ Sending a new question positions its start near the top and leaves reading space
 Web citations in replies display their source domain. Hover, click, or focus to preview the title and target address, then use the card's link to open the source. Tap on mobile; desktop opens links in the system browser. Cards use information already in the reply and do not fetch the source page.
 
 Hover over or use the keyboard to focus a source file link in chat and preview the file and referenced lines. Click or tap the link to open the file in the workspace.
+
+Open a chat table's actions menu and choose **Copy as Markdown** to copy the table on its own. Choose **Maximize width** to use the available chat width, or **Restore default width** to shrink it again. Scroll horizontally to read wider tables.
 
 ACP subagent sessions are collected in the right inspector's **Context** tab so the main timeline stays uncluttered. Open a subagent entry to inspect its initial task, replies, and execution history in an independently scrollable dialog. New output follows to the bottom by default; scroll up or select text to pause, and return to the bottom to resume.
 
