@@ -6,21 +6,6 @@ on:
       release_sha:
         type: string
         required: false
-  push:
-    branches: [main]
-    paths:
-      - "desktop/**"
-      - "crates/service/**"
-      - "packages/**"
-      - ".github/workflows/desktop-quality.yml"
-      - ".node-version"
-      - "package.json"
-      - "tools/*runtime*"
-      - "tools/*acp*"
-      - "tools/runtime-licenses/**"
-      - "tools/oxlint-plugin/**"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
   pull_request:
     paths:
       - "desktop/**"

@@ -26,7 +26,7 @@ Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux
 
 `@bryanhu/codefree-o-acp` 的版本取自 `packages/codefree-o-acp/package.json`，独立于 Codexly 和厂商 CLI。适配器有变更时单独递增稳定版本号，联合发布不会自动改写该版本。
 
-`release.yml` 在准备完成后查询 npm 的精确版本。已存在则跳过发布，只有 HTTP 404 才会执行测试、打包、安装握手并发布同一份 tarball。其他错误会中止发布。随后桌面质量检查在 Linux、macOS 和 Windows 从 npm 安装并握手，通过后才允许发布 Codexly。普通分支和 PR 使用本地打包产物完成安装验证。
+`release.yml` 在准备完成后查询 npm 的精确版本。已存在则跳过发布，只有 HTTP 404 才会执行测试、打包、安装握手并发布同一份 tarball。其他错误会中止发布。随后桌面质量检查在 Linux、macOS 和 Windows 从 npm 安装并握手，通过后才允许发布 Codexly。PR 的桌面质量检查使用本地打包产物完成安装验证。
 
 配置 npm Trusted Publisher 时使用仓库 `BryanHoo/Codexly`、工作流 `release.yml` 和环境 `npm`。如果首次发布尚未授权，或需要独立发布，可由有权限的维护者在仓库根目录执行以下步骤。首次发布后配置该包的 Trusted Publisher，再重跑联合发布。
 
@@ -80,6 +80,8 @@ git push origin "v${RELEASE_VERSION}"
 ```
 
 工作流先验证统一版本与根目录联合日志，并运行 Web E2E、桌面质量和真实 WebView 门禁；全部通过后按 Windows、Ubuntu、macOS 矩阵构建签名桌面更新产物到草稿 Release，随后汇总 macOS x64 / arm64、Windows x64 和 Linux x64 / arm64 的 Web 服务二进制，先发布五个同版本的 ACP 宿主平台包，再发布 npm 主包，最后公开联合 Release。GitHub Release 页面标题统一为 `Codexly v<版本号>`；正文只提取根目录对应版本的合并更新内容，不再添加产品或版本标题，首行保留旧版桌面更新检查所需的隐藏标记 `<!-- codeagent-version: <版本号> -->`。桌面端通过 `latest.json` 检查版本，构建时将同一份正文写入 `notes`，不含隐藏标记。缺少日志时仍可更新，离线日志内置根目录同一文件。桌面发行物以 Codexly 命名。内部 Workspace 包仍保持私有。
+
+日常 CI 由 PR 触发。合并或直接推送 `main` 时无需重复运行三套检查。桌面原生 WebView 检查也可手动触发，并按现有计划运行。推送版本标签会触发完整的联合发布检查。
 
 Web E2E 在 Windows 上的任务上限为 45 分钟，在 Ubuntu 上为 30 分钟。E2E 包含浏览器及系统依赖安装、构建和测试。普通 CI 的质量任务上限为 30 分钟，其中 Linux 还运行完整覆盖率检查。覆盖率阈值和性能预算保持独立校验。
 
