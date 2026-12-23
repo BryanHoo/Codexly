@@ -169,20 +169,37 @@ async fn remote_workflow_should_inspect_and_publish_an_explicit_remote() {
         &root,
         &["remote", "add", "origin", remote.to_str().unwrap()],
     );
+    let request = |action: &str| {
+        serde_json::from_value::<super::PushMutationInput>(serde_json::json!({
+            "action": action, "expectedSnapshot": "0".repeat(64)
+        }))
+        .unwrap()
+    };
     {
         let _guard = super::git_lock(&root).await.unwrap();
-        let request = |action: &str| {
-            serde_json::from_value::<super::PushMutationInput>(serde_json::json!({
-                "action": action, "expectedSnapshot": "0".repeat(64)
-            }))
-            .unwrap()
-        };
         let inspected = request("inspect").execute(&root).await.unwrap();
         assert!(inspected.remote_state.as_ref().unwrap().upstream.is_none());
         assert!(matches!(
             request("fetch").execute(&root).await,
             Err(super::WorkspaceError::GitMutationInProgress)
         ));
+    }
+    // 两端共用同一请求入口。旧快照允许检查，但所有写操作必须在触碰远端前拒绝。
+    for action in [
+        "push",
+        "publish",
+        "branch",
+        "configure",
+        "integrate",
+        "fetch",
+    ] {
+        assert!(
+            matches!(
+                request(action).execute(&root).await,
+                Err(super::WorkspaceError::SnapshotMismatch)
+            ),
+            "{action}"
+        );
     }
     let head = output(&root, &["rev-parse", "HEAD"]);
     let published = super::git_remote::operate_remote(&root, "publish", Some("origin"), None, None)

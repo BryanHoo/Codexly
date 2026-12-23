@@ -1,0 +1,244 @@
+# Codexly 自有后端迁移到 Rust
+
+**架构提案，尚未切换运行时。** 以 0.71.2（Git `9a4660e49516`）为基线，包含 `35b2333ae5f4` 修复的 Codex 重启回放。配套的[接口清单](./rust-backend-inventory.md)列出了两个前端的入口、宿主双向调用和事件。实现时先补齐基线之后的增量。
+
+[运行时边界](#现状和改动边界) · [进程和协议](#进程和协议) · [分发与启动](#安装布局和启动) · [ACP](#acp-宿主的迁移契约) · [数据兼容](#数据和副作用) · [能力验收](#端到端能力验收) · [性能](#性能与故障验收) · [迁移顺序](#实施顺序与退出条件)
+
+## 决策摘要
+
+保留已有的 React + TypeScript 前端、Axum、Tauri 2、`codexly-service`、SQLite 和跨进程选主。新增一个 Rust `acp-host` 构建目标，接替由 Bun 编译的 TypeScript 宿主。把 Web CLI、托管启动、更新和遗留数据迁移移入现有 Rust 工程。沿用主 npm 包、五个宿主平台包和桌面 sidecar 的交付方式。
+
+同一用户数据目录下，Web 和桌面可同时运行，各自在进程内调用共享 Rust 服务库。持有目录锁的一端负责托管唯一的会话宿主，另一端经现有本地 IPC 使用它。桌面单独启动无需 Node、Web 服务或环回 HTTP。项目列表、可见任务的已缓存历史、文件和 Git 操作不触发模型请求。任务可见性仍按 Agent 启用列表筛选，登录失败不应隐藏已启用 Agent 的任务。缺少特定 Agent 的运行时只影响该 Agent。
+
+```mermaid
+flowchart TB
+  N["npm / npx → dist/cli.js"] -->|"平台定位与启动"| W
+  B["Web 与手机浏览器 · React + TS"] <-->|"HTTP / WS"| W["Rust Web 进程 · CLI + Axum"]
+  D["桌面 WebView · React + TS"] <-->|"命令 / Channel / 事件"| T["Rust 桌面进程 · Tauri"]
+  W --> S1["codexly-service · Web 实例"]
+  T --> S2["codexly-service · 桌面实例"]
+  S1 <-->|"各进程独立连接"| DB[("同一份 state-v2.sqlite3 和应用文件")]
+  S2 <--> DB
+  S1 <-->|"AcpLink"| O["持锁的 Web 或桌面进程"]
+  S2 <-->|"AcpLink"| O
+  O <-->|"私有 stdio 协议 / 反向目录调用"| H["Rust acp-host 子进程"]
+  H <-->|"ACP v1 · stdio"| A["独立 Agent 或适配器"]
+  A <-->|"按 Agent 配置和协议"| M["独立 MCP Server"]
+```
+
+图中的持锁方是现有进程的角色。两份服务实例编译自同一份源码。保留独立宿主可以复用现有会话共享、进程树回收、崩溃隔离和发布校验。正常使用不增加后台守护进程。代价是保留一次本机 IPC，持锁进程退出时活动回合仍可能中断，需要明确提示和恢复。
+
+## 现状和改动边界
+
+| 边界       | 当前入口                                                                                                                                                                                                                     | 目标与删除条件                                                                                                                                 |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 前端       | [Web](../../apps/web/src)、[桌面](../../desktop/src)、[共享 UI](../../packages/ui/src)、[前端核心](../../packages/frontend-core/src)、[HTTP 客户端](../../packages/client/src)、[桌面桥接](../../desktop/src/platform/tauri) | 保留 React + TS、交互、缓存、草稿、渲染、请求取消和传输适配。客户端不能决定授权、调度、提交结果或迁移完成                                      |
+| npm        | [主包](../../package.json)、[打包钩子](../../.pnpmfile.mjs)、[入口](../../src/cli.ts)、[启动器](../../src/cli-launch.ts)                                                                                                     | 保留 `codexly`、`codeagent` 两个 bin，均指向同一薄入口。移除运行时 JS 业务分块、SQLite Worker 和更新脚本                                       |
+| Web        | [Axum](../../crates/web-server/src/main.rs)、[CLI](../../crates/web-server/src/cli.rs)、[更新](../../crates/web-server/src/updates.rs)                                                                                       | 同一个原生程序处理命令、更新、自启动及 HTTP/WS。生产配置由 Rust 构造，取消 Node 生成整份启动 JSON、注入 capabilities、脚本路径和回调 Node 迁移 |
+| 桌面       | [Tauri 入口](../../desktop/src-tauri/src/lib.rs)、[宿主管理](../../desktop/src-tauri/src/application/acp_host.rs)、[打包配置](../../desktop/src-tauri/tauri.conf.json)                                                       | 保留命令、窗口权限、系统插件、托盘、终端、更新与诊断。宿主换为同源 Rust sidecar，桌面不打包 Web Server                                         |
+| 共用服务   | [crates/service](../../crates/service/src/lib.rs)、[本地仓储](../../crates/service/src/local_catalog/mod.rs)                                                                                                                 | 共享业务校验、提交/队列/计划、附件、搜索、授权根目录、Git、应用偏好、数据库初始化和宿主通信。禁止依赖 Axum、Tauri 或前端进程                   |
+| 自有 ACP   | [provider-acp](../../packages/provider-acp/src)、[core](../../packages/core/src)、[宿主编译](../../tools/build-acp-host.mjs)                                                                                                 | 迁入 `crates/acp-host` 与共享服务。Web 和桌面同时切换，同一目标平台复用同一宿主构建产物。安装、认证、会话、历史、协议扩展和文件处理都用 Rust   |
+| 外部执行器 | [CodeFree O 适配器](../../packages/codefree-o-acp)、[目录快照](../../packages/provider-acp/src/registry-snapshot.json)                                                                                                       | 适配器继续独立发包，可用 TS。Codexly 自有目录选择、安装器和启动策略属于 Rust。Agent 和 MCP Server 的语言、依赖及发布周期各自独立               |
+
+[旧迁移记录](./rust-web-server.md)、[问题清单](./rust-web-server-issues.md)和[ACP 审计](./acp-integration-audit.md)保留为历史依据。当前 [Web 写请求](../../crates/web-server/src/mutations.rs)已有 JSON 指纹规范化和辅助生成取消，[访问层](../../crates/web-server/src/access.rs)已有心跳，[上传仓储](../../crates/service/src/local_catalog/web_attachments.rs)已有过期回收，[会话加载](../../packages/provider-acp/src/session-loading.ts)已按能力传递附加目录。迁移时用当前代码和回归样本裁决差异。
+
+### 依赖方向和代码归属
+
+沿用 [Cargo 工作区](../../crates/Cargo.toml)及桌面现有的 path 依赖。首轮只增加一个成员。保持两个现有构建根及各自锁文件，避免把桌面 WebView 和系统依赖带入 Web 构建。[Cargo 工作区文档](https://doc.rust-lang.org/cargo/reference/workspaces.html)说明了成员、锁文件和构建配置的作用域。
+
+- `crates/web-server → service`。命令解析和自启动留在 Web 可执行文件。Axum 路由只做提取、认证、限流、响应及流适配。[State 和 Router](https://docs.rs/axum/latest/axum/)承载进程状态，[WebSocketUpgrade](https://docs.rs/axum/latest/axum/extract/ws/index.html)保留来源检查与帧限制。
+- `desktop/src-tauri → service`。Tauri 管理应用状态。窗口、剪贴板、文件选择、PTY、通知和平台更新留在桌面。[命令](https://v2.tauri.app/develop/calling-rust/)处理请求，[Channel](https://v2.tauri.app/develop/calling-frontend/)保留有序高频传输，事件用于低频通知。沿用 [AppManifest 和窗口权限](https://v2.tauri.app/security/capabilities/)，逐项检查主窗口、文件窗口和宠物窗口。
+- `crates/acp-host → service`。宿主二进制仅装配生命周期和管道。宿主内按现有职责组织目录与安装、连接、会话、事件、历史和交付模块。共享的消息定义、队列规则和文件格式放在 `service`。官方 ACP SDK 仅由宿主引入，服务库不反向依赖宿主。宿主通过受限的目录回调操作主库，禁止再建主库写入口。
+- 将 [Web 宿主调用](../../crates/web-server/src/host.rs) 和桌面共同的启动、监督、请求关联、取消、故障恢复收进已有 `acp_link`、`acp_transport`、`acp_process`。两端提供资源定位、事件接收和脱敏诊断。对照两个入口抽出相同的提交、回执、工作区校验和任务投影逻辑。允许 Web 返回更新后的列表、桌面返回增量，允许平台交互不同。
+- `packages/protocol` 保留前端需要的类型、解码和兼容样本。现有共享 SQL/JSON 继续作为单份数据资源编入 Rust。宿主方法和业务输入使用 Rust 枚举及结构体，边界校验缺失、显式 null、额外字段、字符串长度单位和数值范围。只有协议允许扩展的位置保留未知元数据。用同一批正反例比对 TS 解码及 Rust 编解码，前端校验只用于交互。配置默认值、权限、幂等和状态转换各自只有一处后端实现。
+- 库返回有类型的错误，在 HTTP、Tauri、宿主边界映射为原有状态、`code`、`message`、`retryable` 及附带字段。不得将完整路径、进程环境、凭据、认证链接或消息正文放入日志。正常失败不能触发 panic。
+
+## 进程和协议
+
+### 三层协议分别兼容
+
+| 边界                     | 必须保留的契约                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 浏览器 / WebView 与 Rust | HTTP `/v1`、WS v3、Tauri 命令和事件、Channel 与 ACK、`task-attachment` URI。沿用 [Web 客户端](../../packages/client/src/event-client.ts) 和 [桌面客户端](../../desktop/src/platform/tauri/runtime-client.ts) 的解码及重连语义                                                                                             |
+| Rust 应用与 Rust 宿主    | [现有私有协议](../../packages/provider-acp/src/host-entry.ts) `codexly-acp-host/1`。保留版本探测、目录参数、换行分帧、请求和取消 ID、反向目录回执、事件和快照屏障。对端进程之间继续走 [AcpLink](../../crates/service/src/acp_link.rs) 的长度前缀帧。外部 Agent 不接触这些方法                                             |
+| Rust 宿主与外部 Agent    | [ACP v1 初始化和能力协商](https://agentclientprotocol.com/protocol/v1/initialization)、[stdio 传输](https://agentclientprotocol.com/protocol/v1/transports)。按 UTF-8 行传 JSON-RPC，标准输出专用于协议。MCP 由所选 Agent 按其支持的[独立传输](https://modelcontextprotocol.io/specification/latest/basic/transports)接入 |
+
+### 启动、并发和退出
+
+1. 原生程序先确定用户目录、版本、运行模式和资源位置。`--help`、`version` 不开库、不启动宿主。需要升级时，在业务写入前完成迁移与完整性检查，先记录目录变更游标，再开放读写和订阅。Web 直接尝试绑定端口，收到有效的 `agents.progress` 响应后才报告就绪，沿用 5 秒上限。桌面保留当前按需唤醒宿主的行为。
+2. 沿用 `.acp-owner` 文件锁和私有端点机制，Unix 用私有目录下的域套接字，Windows 用拒绝远程连接的命名管道。持锁方轮换连接凭据，逐连接重映射请求 ID。其他进程不能直接启动第二个会话宿主。读取同一目录不意味着继承另一个实例的 LAN 或文件权限。授权在来源端执行，宿主复核任务、引擎、目录和工作树归属。
+3. 每个连接独立读取、串行写出。目录回调走独立有界队列，等待审批、写盘或模型响应时仍能处理取消、目录回执和其他会话。每个任务的首发、回放、回退、分支和队列交付按身份互斥，审批与中断走可推进的独立路径。禁止持有数据库写事务或全局互斥锁等待 Agent 或客户端。
+4. 事件和快照在同一输出序列上定界，各端只在读取快照响应时确认之前的事件。窗口关闭和退订释放对应订阅，不能中断其他页面或桌面的任务。慢端耗尽预算只断开该端并要求重同步。目录失效通知不传聊天正文。
+5. 正常退出先停止接单和计划领取，撤销连接，收尾已接受写入，持久化未决状态，再关闭宿主和子进程树，最后释放锁。沿用 Unix 进程组与生命周期连接、Windows Job Object。宿主或持锁者崩溃后由持锁方恢复中断任务并强制重新读取快照。未获确定回执时禁止自动重发。遵循 [Axum 优雅停机](https://docs.rs/axum/latest/axum/serve/struct.Serve.html)和 [Tokio 通知与等待](https://tokio.rs/tokio/topics/shutdown)，超时必须保留可恢复状态。
+
+### 首次切换与混合版本
+
+npm 和桌面可以独立升级，旧进程可能仍在托管 Bun 宿主。**新进程不得静默复用旧 TS 宿主。** 切换前在旧版本上实测双向连接和数据库兼容。沿用同一把锁，在新端点声明宿主实现、私有协议版本和数据兼容范围，双方握手时核对。先检查持锁者，再执行任何不兼容迁移。识别到旧端点、未知版本或存活状态无法确认时，在接收业务前明确提示用户结束旧实例并升级，不能抢锁、杀死旧回合或创建第二个宿主。
+
+旧程序不会执行新检查。当前 `keys()` 只读取端点文件开头的 3 个 UUID，追加版本尾字段无法阻止旧端接入。建议保留原锁文件，新端使用带版本的端点文件，在取得所有权后撤销旧端点。连接失败时先重读持锁状态，区分初始化中的短暂空窗与不兼容。必须实测新旧两个方向，单独验证旧程序对共享库的直接访问。首发保留旧库，分别运行新旧版时队列和历史格式须保持兼容。凡是无法证明旧写入安全的变更，延后至两端都有版本保护的后续迁移。本轮不做破坏性格式升级。
+
+## npm、原生命令与服务管理
+
+### 安装布局和启动
+
+保持以下入口可直接使用。主包声明两个 bin，继续在 npx 示例里显式指定包和命令，避免依赖命令推断。参见 [npm exec](https://docs.npmjs.com/cli/v11/commands/npm-exec/)。
+
+```sh
+npx --package @bryanhu/codexly@latest codexly start
+npm install --global @bryanhu/codexly@latest
+codexly start --lan
+codeagent doctor
+```
+
+| 产物                                 | 内容与约束                                                                                                                                                                                                                                |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@bryanhu/codexly`                   | 保留 `dist/cli.js`、`dist/web`、五个 `dist/codexly-web-server-<target>[.exe]`、现有文档及许可。不再安装 `better-sqlite3`，不携带宿主脚本、业务 JS、Worker 或 JS 更新器                                                                    |
+| `@bryanhu/codexly-acp-host-<target>` | 同名同版平台包改装 Rust `acp-host[.exe]` 和对应许可。沿用 [beforePacking](https://pnpm.io/pnpmfile) 注入精确版本。目标为 `darwin-arm64`、`darwin-x64`、`linux-arm64`、`linux-x64`、`win32-x64`，Linux 限 glibc                            |
+| 桌面安装包                           | macOS Apple Silicon / Intel、Windows x64、Ubuntu x64，沿用 [Tauri externalBin](https://v2.tauri.app/develop/sidecar/) 及目标三元组命名、资源清单、签名和原生路径解析。复用同版本宿主构建，允许平台签名造成文件摘要差异。桌面无需 npm 主包 |
+
+1. 启动器只识别平台、从自身包位置定位原生程序和对应宿主包、原样传递参数和标准流、转发退出结果。可把解析出的平台包位置与启动环境版本作为启动元数据传入。不得读业务配置、解析命令、访问网络、安装依赖、生成密码或打开数据库。保留 Node 24+ 的 npm 入口要求。
+2. 原生程序根据自身位置识别包根、静态资源、版本及发行标志。复核目标、包名、精确版本、完整性、执行权限和协议。平台包由 [npm 的 os、cpu、libc 及 optionalDependencies](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/) 筛选。缺包、禁用可选依赖、文件损坏和版本错配时给出对应修复命令并退出，不能下载未知二进制或回退 TS。帮助和版本无需宿主。登录启动的原生路径从登记的全局安装重新定位，不能依赖 npx 缓存。
+3. Unix 沿用 [Node 24 的 execve](https://nodejs.org/docs/latest-v24.x/api/process.html#processexecvefile-args-env) 替换进程。Windows 没有该接口，前台允许薄启动器等待子进程并传递退出状态，Ctrl+C 由 Rust 优雅停机，避免重复发送信号。不要让 JS 解析 `CODEXLY_READY`、管理后台服务或维持业务管道。系统登录项直接启动 Rust。npm/npx 自身及 Windows 的等待进程应单列进程树检查。
+4. 原生入口接管 [CLI 参数](../../src/cli-command-options.ts)和 [LAN 校验](../../src/lan-access.ts)。默认 `start`，保留 `-h/--help`、子命令帮助、`version/-V/--version`、`doctor`、`autostart`、`--` 分隔、重复选项和错误退出码。覆盖 `--port`、`--no-open`、`--lan`、`--lan-password`、`--session-ttl`、`--allowed-host`、`--workspace`、`--allow-external-files`，以及 `CODEXLY_PORT`、`CODEXLY_LAN_PASSWORD`、`CODEXLY_SESSION_TTL`、`CODEXLY_ALLOWED_HOSTS`、`CODEXLY_WORKSPACE`。保留显式参数覆盖环境默认值、可重复项和互斥检查。兼容显式密码参数但不重复拼装或回显，禁止把 LAN 凭据写入日志、登录项命令行、Agent 或更新子进程环境。
+5. 本机默认 `127.0.0.1:3210`，遇占用递增，LAN 列出实际地址且不自动打开浏览器。保留随机配对码和固定密码的显示区别。`doctor` 输出启动环境、已启用且已安装的精选 Agent 握手、数据库可写性、迁移版本、完整性及真实 PRAGMA。复用宿主连接逻辑做短时探测，禁止创建任务或发送 prompt。保留[诊断 v1](../../packages/protocol/src/diagnostics.ts)的 `runtime.nodeVersion` 字符串，记录启动器版本，直接原生启动且无记录时明确为 `unknown`。不通过执行 Node 脚本补字段。
+
+### 登录启动和更新
+
+- 将 [自启动管理](../../src/autostart)移入 Web 原生程序，保留 `enable`、`status`、`credentials`、`logs`、`restart`、`disable`、`repair`、`--now` 以及内部 `run --config`。仅稳定全局安装可登记。保留私有配置、PATH 快照、固定配对密码、状态、日志轮转、单实例、防重复登记、控制端点认证和失败恢复。托管启动不继承外部 `CODEXLY_*` 对监听和授权的覆盖。
+- 读取旧 v1 配置，保留登记路径、主目录、平台目标及选项。macOS LaunchAgent、Ubuntu systemd 用户服务改为执行原生入口。Windows 用无控制台的 Rust 入口承接计划任务，保留普通用户登录、隐藏窗口、等待服务退出及原退出码。旧 `--autostart <node> <cli> autostart run --config …` 仅按旧格式读取并验证私有配置路径，绝不执行传入的 Node 或脚本。校验并原子替换登记，失败恢复旧配置和登记，路径变化可用 `repair --now` 修复。保留 [v1 配置与权限规则](../user/web-autostart.zh-CN.md)。
+- [启动检查](../../src/cli-startup-update.ts)、[全局包替换](../../src/app-update.ts)、[独立更新命令](../../src/package-update-command.ts)和 [Web 更新接口](../../crates/web-server/src/updates.rs)使用同一个 Rust 更新模块。只有带发行标记的构建在非托管启动时才自动检查。检查失败继续启动，交互式确认默认拒绝，成功后带原参数重启一次。保留更新日志、镜像回退、超时、进度、同一检查复用、并发安装互斥、`restart-required` 和错误码。桌面继续用 [Tauri 签名更新](https://v2.tauri.app/plugin/updater/)。
+- 更新校验和编排全部在 Rust。复用当前语义，目标版本须高于本地且不高于核实的最新版本。仅在实际 npm 安装管理动作调用外部 npm，限定包名、目标版本、当前全局前缀、参数和授权方式，不接受远端提供的命令或路径。区分 npx 临时安装与全局安装，禁止误改另一套 Node 前缀。先缓存并验证原主包与当前平台宿主、下载并验证新包，再开始替换。使用安装目录外的短时 Rust 更新进程执行替换和回滚，浏览器断开不取消已开始的替换。Windows 须先验证[正在使用的文件限制](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew)，若需退出后替换，先安全收尾并记录可恢复进度。不能结束其他用户任务来取得文件锁。
+- 新进程须验证同版宿主、静态资源和启动就绪，失败回滚原包与登记。回滚失败保留备份、单独报告并提供恢复位置。更新器只回滚程序，不自动恢复旧数据库。分别验证旧 JS 更新器升级到 Rust 版，以及 Rust 版后续自更新。
+
+## ACP 宿主的迁移契约
+
+以 [ACP 官方 Rust SDK](https://github.com/agentclientprotocol/rust-sdk) 的 [v1 客户端](https://docs.rs/agent-client-protocol/latest/agent_client_protocol/)为首选。锁定经互操作测试的版本和最小 [Cargo features](https://docs.rs/crate/agent-client-protocol/latest/features)。当前实现使用 TS SDK 的 unstable 入口，协议号相同不能证明类型和行为相同。先用真实握手样本验证字段保真、通知顺序、交互请求与背压，尤其是游标、fork、rewind、额度和厂商扩展。稳定 API 覆盖不到的已用字段只在宿主边界使用同一连接的扩展接口补齐。若 SDK 丢弃必须字段或不能实现安全取消，则阻止切换，评估其底层消息接口，禁止另起一套并行客户端或留 TS 兜底。本轮固定 v1。
+
+### Agent 目录、安装与身份
+
+| 责任               | 必须保留                                                                                                                                                                                                                        | 关键验证                                                                                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 精选目录           | [现有快照及别名](../../packages/provider-acp/src/agent-registry.ts)、本地发现、手工注册、启停、移除标记、旧 Antigravity 迁移。保留 `codex`、`claude`、`acp-*` 身份和已绑定任务                                                  | 本机 CLI 和托管适配器同时存在、无网络、路径含空格、禁用再启用、移除不删外部安装和历史。按 [Registry 格式](https://github.com/agentclientprotocol/registry/blob/main/FORMAT.md)读取快照，不把所有快照条目开放给 UI |
+| 安装和修复         | [安装器](../../packages/provider-acp/src/agent-installer.ts)的 npm、uvx、平台归档、镜像、下载进度、空闲超时、摘要、解包边界、可执行校验和原子发布。私有 revision 目录与锁，已启用的旧托管版本后台顺序准备，按主程序启动时间切换 | 跨端抢装、下载取消、磁盘满、错误架构、损坏归档、Windows 命令入口、登录 shell PATH，失败后继续用上次完整版本。只由所选 Agent 请求对应运行时                                                                        |
+| 登录和配置         | 探测认证方法、标准和扩展状态通知、退出、URL/表单、模型刷新、默认值、按模型预览、凭据摘要绑定的脱敏快照、原厂账号与自定义供应商路由、旧配置只读映射                                                                              | 切换账号或 API 时旧缓存不可复用。区分未登录、不可用、用户取消和过期。旧任务沿用原会话，不能因路由变化静默新建                                                                                                     |
+| 额度和上下文       | 识别 [协议额度](../../packages/provider-acp/src/protocol-quota.ts)、厂商投影和 `_codexly/account/quota` 只读扩展。保留多窗口、重置时间、仅日期、时区、工作时段和未知值。上下文占用独立展示                                      | 原厂账号、API Key、网关、无限额度、部分窗口、手动刷新、缺失能力。不能用上下文百分比推算账号余额                                                                                                                   |
+| 原生指令与辅助生成 | 保留跨 Agent 指令预览、版本校验、原子写入和失败回滚。任务自动标题、提示词优化和 Git 提交信息使用独立后台会话                                                                                                                    | 普通默认值不修改厂商文件。后台会话在发送前登记且不混入侧栏/历史导入。手动改名、归档和删除优先于晚到标题                                                                                                           |
+
+按基线分别做真实 Agent 验收，不要求 Agent 改语言。
+
+- **Codex** 保留适配器与固定 CLI 版本配对、平台依赖完整性、会话路由与隔离目录、按需修复 rollout 引用、图片恢复、账号刷新及重启回放。将 [node:sqlite 的受限读取](../../packages/provider-acp/src/codex-rollout-path.ts)替换为 Rust 只读访问，未知索引结构不得升级厂商库。原生分支点缺失须明确报错。
+- **Claude** 保留原厂与自定义供应商配置、认证、权限模式、推理和历史兼容。覆盖安装归档和 npm 分发路径、无凭据、恢复与多轮审批。
+- **Google Antigravity** 保留 `agy acp` 和托管参数差异、旧记录转换、有时限的临时会话登录探测、账号层级、历史消息修复与探测清理。握手成功不能推断已登录。
+- **CodeFree O** 保留独立 `@bryanhu/codefree-o-acp`、浏览器授权和 `_codefree/refreshModel`。其 `codefree-o serve`、本机环回连接及 MCP 会话隔离仍归适配器所有。开发构建显式选用本地 tarball，正式构建读取独立包固定版本。另测已注册的第三方 Agent 及缺少可选能力的最小 v1 实现。
+
+### 一次会话如何执行
+
+1. **定位**。从应用目录读取项目、任务和原厂会话绑定。按入口授权校验项目根、临时目录及 worktree。只在 Agent 声明支持时合并已记录与本次允许的 `additionalDirectories`。通用会话保持 `mcpServers: []`，保留当前 MCP 状态、重试和交互请求的能力边界，无新增管理中心。[会话建立与附加目录](https://agentclientprotocol.com/protocol/v1/session-setup)规定了这些字段的协商条件。
+2. **绑定**。首次执行先持久化冻结的设置和初始化阶段，按配置创建原生会话，记录会话绑定和应用配置的结果。崩溃后用已有日志恢复，未确定绑定前禁止创建替代会话。区分 `session/list` 的发现、`load` 的历史重放、`resume` 的续聊、`close` 的释放与 `delete` 的永久删除。保留不支持 close 的暖绑定和容量回收。按[配置协议](https://agentclientprotocol.com/protocol/v1/session-config-options)保留选项 ID、类型、顺序、布尔值及旧 modes 回退。
+3. **执行**。校验消息、图片、文件、资源链接、目录、文本附件和模型能力。流式投影可见回答、推理摘要、命令、工具进度、文件差异、计划、用量、通知、压缩、命令列表、会话标题与配置。工具详情溢出按原格式落盘、按需读取。保留 [子 Agent](https://agentclientprotocol.com/protocol/v1/subagents)独立会话归属、后台活动与取消、AIR 通知兼容，不能将子会话正文重复写入主时间线。
+4. **交互和中断**。保持原始 `optionId`、项目、任务、会话、请求与回合身份，处理审批、异步问题、登录和聊天中的 [elicitation](https://agentclientprotocol.com/protocol/v1/elicitation)。多端竞争回复只接受一次。主动中断发送 `session/cancel`，结束待审批并处理合法迟到更新。沿用 [5 秒宽限](../../packages/provider-acp/src/connection-cancellation.ts)，本地显示中断后仍隔离未收敛会话。[ACP 回合规范](https://agentclientprotocol.com/protocol/v1/prompt-turn)要求区分取消通知和最终响应。取消读取、停止等待、撤销发送与确认未提交必须分开处理。
+5. **分支与接续**。仅从已完成的非后台助手回复派生。保留游标定位、原生 fork、临时快照校准和显式错误。允许接续时保留短上下文内联、长上下文摘录与完整 Markdown 附件，共享 50 MiB 额度。末轮回退核对期望回合、游标、通知和响应，标准方法返回 `-32601` 且协商 AIR 后才走扩展。Agent 主动回退后重新同步，失败保留本地记录。
+6. **能力限制**。保留[公共能力声明](../../packages/protocol/src/acp-capabilities.ts)和按会话协商的区别。直接引导、队列引导、目标暂停/恢复/清除只在相应扩展可用时开放。默认不启用通用引导、目标、旧技能市场、审查、压缩或反馈上传。保留 Agent 自己公布的斜杠命令。客户端未实现的 `fs/*` 和 `terminal/*` 不声明，桌面项目终端独立运行。
+
+## 数据和副作用
+
+### 合并数据库初始化
+
+新版主库使用 `~/.codexly/state-v2.sqlite3`，原 `state.sqlite3` 留给旧版，Windows 使用用户主目录下的同名路径。`CODEX_HOME` 仅用于发现遗留应用数据和 Agent 自身配置。Web 与桌面各进程按规范化路径共享本进程的 `LocalCatalog` 连接。两端都必须能作为首次启动者，不允许依赖用户先运行 Web CLI。
+
+1. **识别与互斥**。平台适配层提供已解析的 home、旧桌面应用目录与旧 Web 路径。服务库按真实路径去重 `$CODEX_HOME/codexly`、`~/.codex/codexly` 和各平台 `com.codexly.desktop` 目录。使用 `state-v2.sqlite3.startup-lock` 的 SQLite 写事务协调首次初始化，独立于会话选主、旧调度锁及存储租约。统一锁顺序，启动锁内不等待 Agent、网络或其他端的业务响应。检测未知未来版本、不可写、结构冲突和损坏后停止写入，绝不创建空库覆盖原库。
+2. **可恢复快照**。只在需要升级数据时做备份。用 [SQLite Backup API](https://www.sqlite.org/backup.html) 或现有 [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html)读取已提交状态。禁止运行中只复制主文件而丢掉 [WAL](https://www.sqlite.org/wal.html)。涉及 JSON、队列或历史文件的格式迁移必须先阻止并发写入，记录对应文件代际、大小和校验值，私有暂存后再原子发布。当前版本正常重启不全量复制用户数据。
+3. **按库形态升级**。[共享迁移资源](../../packages/server/src/sqlite-state-migrations.ts)记录 v1 至 v35 的 SQL、版本和名称。保留 `schema_migrations`，逐项核对记录和实际列、索引、触发器。复用 [目录 SQL](../../packages/protocol/src/local-catalog-schema.json) 与 [导入 SQL](../../packages/protocol/src/app-storage-migration.json)。桌面独有表不能作为已完成 Web 迁移的证据，空库也必须建齐 settings、todos 和 questions。迁移中出现同名表时先校验结构和既有数据，不能跳过未完成的数据变换。
+4. **保留历史语义**。每个版本的 DDL、回填及版本记录按[事务](https://www.sqlite.org/lang_transaction.html)一起提交。覆盖 v13 保留列、v14 项目身份、v15 来源状态与 v16 重试、v22–25 无 `execution_json` 队列、v26 增列、v27 提交、v28 待办、v29 异步问题、v30 目录、v31–35 配置/投影和提示词。保留 [v34 外键投影与清理触发器](../../packages/server/src/sqlite-state-migrations.ts)、[全局列兼容修复](../../packages/server/src/sqlite-state-worker-bootstrap.js)、项目 ID 重映射、迁移标记、旧设置、队列附件及应用文件。导入按来源记账，重启不得复活已删除的任务。
+5. **完成后开放业务**。每个业务连接显式配置 WAL、外键、5 秒 busy timeout，沿用现有 Rust 的 `synchronous=FULL`。[doctor](../../src/cli-state-repository.ts) 校验真实业务连接返回的配置。升级验证 [integrity_check 和 foreign_key_check](https://www.sqlite.org/pragma.html#pragma_foreign_key_check)、主外键映射、各表数量及合法去重差异、历史指纹、附件引用和重复启动。中断后从已提交点继续，源目录保留。
+6. **低占用**。同步 SQLite 与有界文件工作在 [Tokio 阻塞池](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html)执行，在排队前限制并发。已开始的阻塞工作仍需等待结束或协作取消，释放锁必须晚于写入完成。长时会话使用异步任务。沿用[目录触发器](../../crates/service/src/local_catalog/changes.rs)在同一事务记录资源 ID，每进程一个观察者、350 ms 合并、最多 1,024 次变更。序号缺口或任务与队列范围超过 128 时重读列表，不重建正在输出的聊天。
+
+### 历史、附件与可回放性
+
+- 原厂会话由 Agent 管理，应用目录决定任务 ID、引擎、标题、归属、绑定、置顶、归档及运行状态。保留 `engines/acp/` 下的注册记录、私有运行时、settings、冷启动快照、`session-initialization`、历史、旧队列和附件。历史文件写入和回收按 [SQLite 存储租约](../../crates/service/src/local_catalog/acp_storage_locks.rs)核对 owner。只有确认旧进程退出才能回收，超时或状态不明一律报忙。
+- [历史头与正文](../../packages/provider-acp/src/history.ts)兼容旧裸回合与 v2 包络、JSONL 字节偏移、当前和前代游标、`incomplete`、`turnPending`、`recent`、分支标记及缺省字段。保留当前单回合 2 MiB、每页最多 20 回合和 4 MiB 读取约束。回放匹配同时检查位置与[内容指纹](../../packages/provider-acp/src/replay-anchor.ts)。同一段内容出现两次不能合并。逐回合等待写盘，成功后再切换代际，损坏和过期游标显式处理。
+- 升级前冻结含中文、emoji、换行、空值、浮点数和不同键序的字节样本。单独验证 JS `JSON.stringify` 对历史回执、回放锚点、配置摘要和提交指纹的序列化。Rust 默认对象顺序、数值格式和字符串字节数可能不同。对旧摘要必须复现原字节语义或按已知格式验证旧值，禁止直接重排历史 JSON 后判断为新消息。
+- [重启回归](../../packages/provider-acp/src/provider-lifecycle.test.ts)要覆盖 Codex 发送后尚未持久化、完整落盘、失败、旧缓存没有标记和仅能 resume。按已有修复判据决定是否 load，只有历史完整时清理待提交标记。恢复不重发问题，不因新回合掩盖旧缺口。历史检索、导出、回放和新回合同时进行时禁止淘汰仍在读取的文件。
+- 共用 256 MiB 可淘汰正文目标。只回收已确认能 load 的闲置历史，保留不可重放、能力未知、仅能 resume 的记录、原厂目录和用户独有附件。[缓存策略](../../packages/provider-acp/src/history-cache.ts)允许在租约保护下短暂超额。冷加载与导出按页处理，禁止一次读取全部会话。
+- [上传](../../crates/web-server/src/attachments.rs)继续分块接收、校验媒体类型、大小、项目和来源，使用私有临时目录。Web 临时引用 30 分钟过期，待办引用仍有效，旧共享附件不能越权删除。计划、队列和历史使用各自副本或既有引用，回收先复核引用和提交状态。保留旧待办 BLOB、历史附件导出、下载名称与字节、任务删除清理、失败后补偿。
+- 将 [图片预览](../../packages/provider-acp/src/image-preview.ts)、历史附件 Worker 与 [路径及清单解析](../../packages/provider-acp/src/managed-codex-runtime.ts)的 Bun/Node 依赖一并迁走。保持像素限制、方向、无损优先、逐级缩小、预览预算和原图可取。核对预览尺寸、可读性与原文件摘要，不能要求不同编码器产生相同预览字节。
+
+### 重试、队列和计划
+
+HTTP 回执、持久提交记录和 Agent 实际执行是三类不同证据。外部 Agent 接受后可能在回执前断线。此时只能报告未确定，不能承诺外部副作用恰好一次。
+
+| 入口                                                        | 约束                                                                                                                                                                                                      | 必测最终结果                                                                                                                                                                              |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP 写入                                                   | 只在现有幂等路由要求 `Idempotency-Key`，鉴权先于查表。按方法、有效目标与 key 合并并发，等价 JSON 对象键序复用，数组有序，建任务忽略无关查询参数，工作区目标参数保留                                       | 同键不同内容返回 409。相同请求复用成功状态与正文。维持 10 分钟、1,000 条进程内上限及 503 容量错误。上传、文件保存等独立协议不套用通用 JSON 规则                                           |
+| 直接发送、引导、异步回答                                    | 沿用[提交账本](../../crates/service/src/local_catalog/acp_submissions.rs)和对应业务记录。先原子预留身份，再离开事务执行。成功存回执，只有确认未投递才释放。修正配置的恢复键在同一事务核对原键、任务和状态 | 同时从两端发送、写入后断线、响应丢失、崩溃后重试都不能重复投递。`SUBMISSION_OUTCOME_UNKNOWN` 保持占用。辅助生成断开可取消，已产生副作用的写入继续收尾                                     |
+| [持久队列](../../crates/service/src/local_catalog/queue.rs) | 首读合并旧 `task_queue` 与桌面 `engines/acp/queues`，验证格式和归属，写事务重查，按记录及用户消息身份去重，冲突保留原始数据。空队列留导入标记                                                             | 编辑中的前项必须阻止越过。自动续发只选队首，手动领取须核对顺序、状态、正文、附件和其他占用。复原编辑、保存、移动、重排、删除、重启，以及 `starting` 未知与 `started` 仅清理分别测试       |
+| [ACP 计划](../../crates/service/src/acp_plan_scheduler.rs)  | 固定来源 web / desktop，共享实现并按来源隔离。保留 RRULE 固定 UTC+8、UNTIL 绝对时间、最小间隔、定义与状态双修订、分页索引和独立分块资源                                                                   | 先恢复未决再扫描到期项。只有从 `claimed` 原子转为 `unknown` 的持有者可发送。确认后先保存完成意图、再清副本、再写 `started/failed`。未知时暂停。立即运行保留定时游标，重启只补收尾，不重发 |
+
+计划回归复用[发现时间](../../tests/fixtures/acp-plan-discovery-times.json)、[有效定义](../../tests/fixtures/acp-scheduled-plan-definition.json)、[非法定义](../../tests/fixtures/acp-scheduled-plan-invalid.json)和[旧数据](../../tests/fixtures/acp-rollback-v0.53.0.json)，增加时钟跳变、跨日、两实例抢占与每个持久化边界断电样本。旧非 ACP 定时任务不自动转成新计划。
+
+## 端到端能力验收
+
+[接口清单](./rust-backend-inventory.md)中的 260 组 Web 方法与路径、100 个生产 Tauri 命令、76 个内部宿主方法、20 个反向目录操作和 30 个共享事件分支分别验收。一个入口可能包含多个操作，部分入口按能力拒绝。每项记录调用方、正反例、预期输出、落盘差异、外部调用次数、恢复结果与对应测试。下表补充不能从接口数量推导出的用户行为。
+
+| 链路             | 验收场景                                                                                                                                                                                                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 本地、LAN 和代理 | 未配对 API 仅放行原有健康、访问状态和配对入口。拒绝不合法 Host、来源、跨站写入及 WS 升级。保留配对频控、HttpOnly/SameSite、固定 TTL、过期/登出/容量淘汰即时撤销订阅。可信 LAN 的 HTTP 风险不变，域名白名单不能替代配对或加密                                                              |
+| 项目和临时任务   | 添加、选目录、创建、重名、排序、重命名、重新关联、隐藏后恢复、永久移除应用记录。两种移除都保留磁盘项目。重新关联只迁移旧根下的工作目录，保留项目外工作树与任务顺序。切换临时根后授权的旧任务沿用旧目录。验证真实路径别名、大小写、UNC、中文和空格、项目忙和工作树失效                     |
+| 会话与多端       | 新建、续聊、分支、跨 Agent 接续、重试、中断、审批、异步问答、后台活动、首条预览与自动标题、置顶、归档/恢复、批量删除及部分失败。删除原生会话先查能力和结果。四分屏、任务看板、完成列表、未读终态与延迟确认不相互覆盖                                                                      |
+| 搜索和工作台     | 标题、历史、项目文件、归档与引擎筛选，游标与命中项定位，单引擎失败仍保留其他结果。取消冷搜索后回收连接。消息导出、草稿恢复、排队消息回到输入框、Markdown 表格、差异和工具详情保持可用                                                                                                     |
+| 偏好和资源       | 全局/项目/任务设置、联合写入回滚、默认值覆盖、常用提示词、项目待办版本冲突和导入、应用指令与生成配置、壁纸、宠物资源、更新进度。保留 Web 专有入口与桌面特有能力差别                                                                                                                       |
+| 文件和 Git       | 文件树、搜索与停止、源码分页、文本编码与换行、外部修改冲突 409、不覆盖原文、创建/改名/删除、系统打开、拖放与附件。图片条件请求、PDF 签名和 Range、弱网重试。Git 状态、历史、提交文件与差异、建/切分支、worktree 与任务启动、丢弃、提交、远端连接和推送，执行前重验快照                    |
+| 文件授权         | 本机未限定工作区且无额外代理域名时保留项目外普通文件能力。LAN 默认限授权根，仅显式 `--lan --allow-external-files` 放开文件内容且与 workspace 互斥。保留桌面本地选择。覆盖相对路径、绝对路径、链接与父目录跳转、受保护 Git 目录。放开内容不能扩大远程应用启动、文件树、变更路径或 Git 权限 |
+| 诊断与桌面专属   | Web 诊断 ZIP 脱敏、限量、会话绑定、五分钟单次下载，桌面保留导出选择与崩溃记录。主窗/文件窗/宠物窗权限分离，托盘与后台退出、登录启动、通知、快捷操作、独立文件窗、终端创建/输入/调整/ACK/关闭/重载回收、自动更新与签名安装                                                                 |
+| 兼容与负例       | [compat.rs](../../crates/web-server/src/compat.rs) 中旧账号、引擎设置及历史压缩保留参数校验、502/503 和重试语义。6 组关闭的旧定时接口在授权后仍为 404。计划预览、事件、Agent 原生命令及按协商开放的扩展不得随旧入口一起删除                                                               |
+
+## 性能与故障验收
+
+以相同平台、Release 构建、隔离数据副本和固定 Agent 回放比较基线与候选。分别测本机 Web、移动浏览器、桌面独立、Web 与桌面同时打开。冷启动与热启动分开，记录样本量、硬件、系统、WebView 版本和重复运行波动。报告各进程及合计的 RSS、空闲 CPU、启动至可用、首个事件、首个可见字符、增量到 React 提交和下一帧的 P50/P95、传输字节、帧数、合并率、排队峰值、取消延迟、数据库等待及退出后遗留进程。Agent 与 npm 外部工具单列。
+
+| 位置       | 迁移约束与测量                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 宿主       | 保持当前 32 个在途请求、64 个反向目录请求、8 MiB 输入帧与输出队列预算。区分 [Web 读取上限](../../crates/web-server/src/host.rs)、[桌面传输上限](../../desktop/src-tauri/src/application/acp_host/transport.rs)和跨进程 32 MiB 限制。保留按需创建、128 个项目运行时及每连接 64 会话的现有容量行为，达到上限返回原错误。压测碎片帧、截断、双向管道写满、慢消费者及宿主退出后子进程仍持有管道 |
+| 增量       | [Web 事件流](../../crates/service/src/events.rs)按项目保留至多 16,384 条或 4 MiB。单帧最多 64 个事件且不超过 512 KiB，合并只限相邻同类和同一目标。审批、工具边界、终态、快照不得被越过。WS 30 秒心跳，断线校验会话与序号，缺口、换代和超窗走快照。桌面保留 ACK、背压和重载清理                                                                                                             |
+| 大数据     | 大型指定 JSON 读取保留 gzip/zstd 协商、静态 Brotli/gzip、缓存控制、SPA 回退。认证、下载与实时事件不走通用 JSON 压缩。文件分块、索引预算、取消搜寻、历史搜索四路并发及单引擎失败隔离保持原约束                                                                                                                                                                                              |
+| 前端与移动 | 单窗 1,000 回合、四屏各 250 回合、手机 250 回合、120 批增量、开关三轮。无关历史读取和关闭后的 UI 订阅归零。手机锁屏两分钟、网络切换、后台恢复、弱网上传、断线重连、多标签同时审批，核对编号正文、附件、最后事件和唯一提交                                                                                                                                                                  |
+
+沿用[性能预算](../../tests/performance-budgets.json)和[复测口径](../operations/performance-baseline.md)。例如现有预算文件定义服务发布 10 万事件、客户端重放 5 万事件各 1,500 ms，慢 WS 1 万条分发 500 ms，50 MiB 附件 8 秒。先核对每项测量对象是否仍覆盖真实链路。JS 堆预算不能替代 Rust RSS。缺少真实测量的项在切换前补基线，确认没有可重复的性能退化。不能通过缩短历史、移除校验或丢增量满足指标。
+
+## 实施顺序与退出条件
+
+开发期保留可复现的旧版本构建和脱敏样本，按领域对比。**同一业务在任何已发布版本中只有一个执行者。** 不向同一用户目录双写，不向真实 Agent 镜像提示词，不发布 TS/Rust 动态切换或失败回退开关。只在隔离测试中让旧版和候选分别处理等价输入。
+
+| 阶段         | 要交付的改动                                                                                                                                                                                           | 合并或切换条件                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 固定契约   | 将[接口清单](./rust-backend-inventory.md)转为可重复执行的用例，补 3 个新增入口、83 组临时路径和桌面子操作。采集旧库、会话、事件、更新、CLI 和性能基线。先做 SDK 互操作、Windows 更新与旧登录项启动验证 | 每个入口有预期成功或拒绝结果及可追溯的验证方式。关键扩展、回放、取消和旧版本互斥都得到验证后再扩大迁移                                                          |
+| 1 存储统一   | 在 `service` 合并目录导入、v1–35、原生增量表、设置修复、doctor 查询。桌面和 Web 均使用同一启动入口。Web CLI 移除开库路径                                                                               | 旧库、空库、桌面先启动、Web 先启动、两端并发、只读、磁盘满和中断重启通过。删除生产 Worker、JS 仓储和 `better-sqlite3` 运行时依赖                                |
+| 2 Web 原生化 | 接管命令、LAN、自动更新、自启动与故障恢复。Rust 生成公共能力和诊断。既有宿主先作为未迁移整体保留，CLI 对其只用私有协议                                                                                 | 打包后 npm/npx 两入口、各系统登录项、更新与回滚、移除依赖后启动实测。删除 `src/cli-command*` 等对应业务实现及 `package-update-command.js`。薄入口无 JS 业务依赖 |
+| 3 Rust 宿主  | 先完成双向协议、目录安装、连接与身份，再完成会话、扩展、事件、历史附件、交付队列和辅助生成。在迁移分支用固定样本对照旧宿主                                                                             | 76 个方法和 20 个反向操作含拒绝语义逐项核对。真实 Agent 与模拟故障均通过，重启、旧格式、选主及性能通过后，两端在同一变更中替换宿主并删除 TS 执行实现            |
+| 4 发布验证   | 验证五个 Web 目标、四个桌面目标、外部适配器独立发包、旧版本升级及回滚。同步维护文档和用户运行要求                                                                                                      | 主包/平台包与桌面安装物来自同一提交，所有必测证据齐全。先发候选并从 Registry 实装，满足下述条件才发布稳定版                                                     |
+
+阶段 1 和 2 若尚有未迁移的 TS 调用方，先让调用方通过同一原生入口获取结果。[doctor](../../src/cli-doctor.ts) 当前直接调用 Agent 探测函数，不能用 `agents.progress` 代替协议握手。若阶段 2 时 Rust 宿主的探测入口尚未完成，将阶段 2 和 3 合并交付，避免在 CLI 中再写一套 ACP 客户端。每阶段删除对应的旧实现后才算完成。保留旧版 Git 提交、发布包、隔离夹具和行为样本供比对。
+
+### 需要同步修改的工程入口
+
+- **编译和分发**。调整 [根脚本](../../package.json)、[tsup](../../tsup.config.ts)、[pnpm workspace](../../pnpm-workspace.yaml)、锁文件、[宿主构建](../../tools/build-acp-host.mjs)、[资源清单](../../tools/build-acp-runtime.mjs)、`tools/acp-runtime-layout.mjs`、`build-desktop-runtime.mjs`、`stage-web-{server,acp}.mjs`、`verify-{package,web-acp}.mjs`、`test-acp-host.mjs`。替换对 Bun、旧许可证、JS Worker 以及 `.test-dist/acp.js` 的强制检查，保留协议、版本、摘要、权限和实际启动验证。原生版本及发行标志来自联合发布元数据，不能把 crate 的 `0.1.0` 当作产品版本。
+- **工程引用**。逐个清理 `src` 中的业务命令、`packages/server`、`packages/provider-acp` 与 `packages/core` 内的生产代码。先迁出快照、共享协议、旧库资源和测试夹具。核对 `tsconfig*.json`、包 exports、依赖规则、Knip、Vitest 别名、覆盖率、源码检查与锁文件。前端、独立 CodeFree O 包仍需要的 SDK、TS 依赖或类型须保留。
+- **测试和开发**。将 [createRustWebServer](../../src/rust-web-server.ts)及 [replay-dev](../../tools/replay-dev.mjs)改为只编排隔离进程、测试数据和外部假 Agent。`tools/prepare-e2e.mjs`、Vite 代理、Web Playwright、桌面 WebView 和打包测试不再调用旧 JS 仓储建库。测试用脚本注入、回放路径及取消探针只能进入测试构建。宿主本身的验收必须经过真实 Rust 宿主。
+- **桌面和流水线**。同步 `desktop/src-tauri` 内资源解析、侧载宿主、关于页版本、Windows 安装钩子及更新检查。核对 [CI](../../.github/workflows/ci.yml)、[桌面质量](../../.github/workflows/desktop-quality.yml)、[WebView](../../.github/workflows/desktop-webview.yml)和[联合发布](../../.github/workflows/release.yml)。将原依赖 TS 内部函数的发布安装测试改为调用打包后的 Rust 宿主，保持 CodeFree O 独立的 tarball 与 Registry 双路径。
+- **资料**。切换时同步 [开发说明](../../CONTRIBUTING.md)、[用户 Web 指南](../user/web.md)及英文版、自启动指南、ACP 审计、目录说明、调度说明、[发布手册](../operations/releasing.md)和[迁移验收](../operations/migration-acceptance.md)。只在行为已切换后修改面向用户的运行要求。
+
+### 验证和发布
+
+| 验证层     | 可复用入口及必须补的证据                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 单元与契约 | `cargo test --locked --manifest-path crates/Cargo.toml`，补共享校验、错误分类、路径、日期、回执、权限和事件样本。将原 `connection-v1`、`provider-lifecycle`、`session-rewind`、`provider-subagents`、`host-queue` 等关键断言移入 Rust 或跨进程用例                                                                                                                                                   |
+| 迁移与故障 | 复用 [旧队列](../../src/rust-queue-upgrade.test.ts)、[跨版本导入](../../src/rust-migration.test.ts)、[宿主传输](../../src/rust-acp-transport.test.ts)、[Web 集成](../../src/rust-web-server.test.ts)及[桌面合库](../../crates/service/src/app_data_migration_tests.rs)。用真实 SQLite、临时 HOME、独立工作树和固定时钟。在预留前后、Agent 接受后、落盘前后、ACK 前后中断，核对最终数据和外部执行记录 |
+| 跨端       | [模拟 Agent](../../tests/fixtures/fake-acp-agent.mjs)提供可重复的协议流。[模拟宿主](../../tests/fixtures/fake-acp-host.mjs)只用于传输故障。补真实 Web + Tauri 同时运行，分别由 Web 和桌面先持锁，旧版与新版交叉启动，比较快照、序号、审批、发送和接管。两个 Web 进程不能代替此项                                                                                                                     |
+| 界面和资源 | `pnpm test:e2e`、`pnpm test:performance`、`pnpm test:performance:browser`，桌面执行 `pnpm --dir desktop check` 和现有 WebView 作业。覆盖 Chromium、Firefox、WebKit、真实手机及三种桌面 WebView。检查原生窗口授权、终端和无障碍交互                                                                                                                                                                   |
+| 安装物     | 运行更新后的 `pnpm test:acp-host`、`pnpm package:check`、`pnpm check` 和桌面安装测试。检查实际 npm tarball、依赖树、二进制构建来源与运行进程。全局安装、npx、缺包、坏包、权限、路径、自动更新、断网、回滚、卸载重装都要测                                                                                                                                                                            |
+
+**运行时验收**要从冷启动一直观察到退出。除启动器与外部包管理动作外，Codexly 的进程树不能运行自有 JS/TS、内嵌 Bun 或 Node 业务代码。单独运行原生程序和已打包桌面，在没有 Node/Bun 的环境验证本地操作及纯原生测试 Agent。再验证需要 Node、uv 或其他运行时的 Agent 能独立报告依赖并正常工作。检查安装物中没有后端 JS 分块、旧 Worker、脚本注入入口和打包的测试依赖。浏览器 JS、独立 Agent/MCP 和构建测试工具分别核对归属。
+
+发布顺序遵循[现有联合发布流程](../operations/releasing.md)。先验证独立 CodeFree O 包，再构建并验证各平台宿主、Web 原生程序和桌面安装包。用同一提交与版本生成归档，沿用 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)。先发五个宿主包，确认 Registry 可安装，再发依赖精确版本的主包。桌面验收包含 macOS 两种架构的安装和签名、Windows NSIS 与便携 ZIP、Ubuntu DEB 和 AppImage。便携版维持原有更新边界。
+
+**只要有功能缺失、权限扩大、历史损坏、重复执行、关键性能退化，或有必测平台尚未验证，就停止稳定版发布。** 保留上一组可用的主包、宿主及桌面安装物。出现故障先停止新写入和计划领取，保全现场，核对未决回执。旧版本能读取候选新增数据时可退回已验证的一组程序。不能安全读取时优先前向修复，恢复备份前须保全升级后新增的数据并完成核对。禁止自动覆盖用户数据、重放未知请求或在运行时重新启用旧后端。

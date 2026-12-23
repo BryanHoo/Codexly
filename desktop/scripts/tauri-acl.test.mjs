@@ -185,3 +185,44 @@ void test("ACP task creation stays confined to the main window", () => {
   assert.ok(allowedByWindow("main").has("create_acp_task"));
   assert.ok(!allowedByWindow("file-test").has("create_acp_task"));
 });
+
+const inventory = read("../docs/internals/rust-backend-inventory.md");
+function baseline(section) {
+  const block = inventory.split(section)[1]?.split("```text")[1]?.split("```")[0];
+  assert.ok(block, section);
+  return new Set(block.trim().split(/\s+/u));
+}
+
+void test("生产命令和每个窗口的授权与 Rust 迁移基线一致", () => {
+  const production = new Set([...handlers].filter(([, testOnly]) => !testOnly).map(([name]) => name));
+  const expected = new Set();
+  for (const label of ["main", "project-file-*", "desktop-pet"]) {
+    const commands = baseline("### `" + label + "` 窗口");
+    assert.deepEqual(allowedByWindow(label.replace("*", "test")), commands, label);
+    for (const command of commands) expected.add(command);
+  }
+  assert.equal(expected.size, 100);
+  assert.deepEqual(production, expected);
+});
+
+void test("桌面 ACP 子操作白名单与迁移基线一致", () => {
+  // 只读取入口校验，避免把内部转发和测试中的拒绝样本算作对外授权。
+  const application = (file) => read(`src-tauri/src/application/${file}.rs`);
+  for (const [file, command] of [["acp_commands", "acp_agent_request"], ["acp_task_commands", "acp_task_request"]]) {
+    const source = application(file);
+    const methods = strings(source.match(/!matches!\(\s*method,([^)]*)\)/u)?.[1] ?? "");
+    if (command === "acp_task_request") {
+      // prompt.stop 仅凭幂等键取消，先于 taskId 校验返回。
+      const early = source.split("fn validate_request")[1].split("!matches!")[0];
+      for (const [, method] of early.matchAll(/method == "([^"]+)"/gu)) methods.push(method);
+    }
+    assert.deepEqual(new Set(methods), baseline("[" + command + "]"), command);
+  }
+  const variants = (source) => [...source.split("enum Request {")[1].split("\n}")[0]
+    .matchAll(/^    (\w+) \{/gmu)].map(([, name]) => name.toLowerCase());
+  assert.deepEqual(variants(application("acp_plan_delivery")).sort(), ["delete", "history", "list", "read", "run", "save", "stage"]);
+  const preferences = application("application_preferences_commands");
+  const instructions = [...preferences.split('match request["type"]')[1].split("_ => None")[0]
+    .matchAll(/Some\("([a-zA-Z]+)"\)/gu)].map(([, name]) => name);
+  assert.deepEqual([...variants(preferences), ...instructions].sort(), ["instructionsTargets", "patch", "read", "saveInstructions"]);
+});

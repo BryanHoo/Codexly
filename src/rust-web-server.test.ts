@@ -685,17 +685,52 @@ test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面�
   }
 });
 
+async function webRouteContract() {
+  const inventory = await readFile(
+    new URL("../docs/internals/rust-backend-inventory.md", import.meta.url),
+    "utf8",
+  );
+  const historical = JSON.parse(
+    await readFile(new URL("../tests/fixtures/web-route-contract.json", import.meta.url), "utf8"),
+  ) as { registered: string[]; disabledInAcp: string[] };
+  // 清单只列一次共用路径。按作用域展开，不能把仅项目可用的接口映射到临时目录。
+  const routes = (section: string) => {
+    const block = inventory.split(section)[1]?.split("```text")[1]?.split("```")[0];
+    if (!block) throw new Error(section);
+    return block
+      .trim()
+      .split(/\r?\n/u)
+      .map((line) => {
+        const [method, path] = line.split(/\s+/u);
+        if (!method || !path) throw new Error(line);
+        return method + " " + path.replace(/\{\w+\}/gu, ":id");
+      });
+  };
+  const shared = routes("### 项目和临时工作区共用");
+  const registered = [
+    ...routes("### 其余"),
+    ...shared.flatMap((route) =>
+      ["/v1/projects/:id", "/v1/temporary"].map((scope) => route.replace(" /", " " + scope + "/")),
+    ),
+  ];
+  const disabledInAcp = routes("### 旧版关闭");
+  const normalize = (route: string) => route.replace(/:\w+/gu, ":id");
+  expect(shared).toHaveLength(83);
+  expect(new Set(registered).size).toBe(260);
+  expect(registered).toEqual(expect.arrayContaining(historical.registered.map(normalize)));
+  expect(disabledInAcp).toEqual(historical.disabledInAcp);
+  return { registered, disabledInAcp };
+}
+
 test("Rust HTTP 入口保留已迁移的方法与路径", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-route-contract-"));
   const server = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
   try {
     const origin = await server.listen({ host: "127.0.0.1", port: 0 });
-    const routes = JSON.parse(
-      await readFile(new URL("../tests/fixtures/web-route-contract.json", import.meta.url), "utf8"),
-    ) as { registered: string[]; pending: string[]; disabledInAcp: string[] };
+    const routes = await webRouteContract();
     // 只发送 OPTIONS，不对用户目录执行写入或启动 Agent。业务语义另由集成测试验证。
     const missing: string[] = [];
-    for (const route of [...routes.registered, ...routes.pending]) {
+    for (const route of routes.registered) {
       const [method, path] = route.split(" ");
       if (!method || !path) throw new Error(route);
       const response = await fetch(origin + path.replace(/:[a-zA-Z]+/gu, "sample"), {
@@ -704,7 +739,7 @@ test("Rust HTTP 入口保留已迁移的方法与路径", async () => {
       await response.body?.cancel();
       if (!response.headers.get("allow")?.split(/,\s*/u).includes(method)) missing.push(route);
     }
-    expect(missing).toEqual(routes.pending);
+    expect(missing).toEqual([]);
     // 旧计划会绕过 ACP 双修订和资源校验。ACP 启动时保留旧数据，但不公开旧执行入口。
     for (const route of routes.disabledInAcp) {
       const [method, path] = route.split(" ");
@@ -1133,9 +1168,7 @@ test("LAN 未配对时拒绝所有受保护的方法，已配对仍须验证来�
   );
   try {
     const origin = await server.listen({ host: "127.0.0.1", port: 0 });
-    const { registered } = JSON.parse(
-      await readFile(new URL("../tests/fixtures/web-route-contract.json", import.meta.url), "utf8"),
-    ) as { registered: string[] };
+    const { registered } = await webRouteContract();
     const publicRoutes = new Set(["GET /v1/health", "GET /v1/access", "POST /v1/access/pair"]);
     for (const route of registered) {
       if (publicRoutes.has(route)) continue;

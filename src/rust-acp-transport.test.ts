@@ -32,6 +32,35 @@ async function fixture(script: string) {
   };
 }
 
+test("注册表安装和移除只向宿主传递引擎标识，拒绝附加参数", async () => {
+  const app = await fixture(`
+    for await (const line of createInterface({input:process.stdin})) {
+      const {id,method,params}=JSON.parse(line);
+      console.log(JSON.stringify({id,result:{method,params}}));
+    }
+  `);
+  try {
+    const origin = await app.server.listen(listen);
+    for (const action of ["install", "remove"]) {
+      const post = (body: object) =>
+        fetch(origin + "/v1/acp/registry/" + action, {
+          method: "POST",
+          headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+          body: JSON.stringify(body),
+        });
+      const params = { engine: "codex" };
+      const response = await post(params);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ method: "agents." + action, params });
+      const invalid = await post({ ...params, path: "other" });
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toMatchObject({ code: "INVALID_REQUEST" });
+    }
+  } finally {
+    await app.close();
+  }
+});
+
 test("目录和安装失败在本机及转发路径上保留宿主诊断", async () => {
   const errors = {
     codex: "ACP_NODE_NOT_FOUND",
