@@ -66,6 +66,29 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     await mkdir(join(directory, "example"));
     await writeFile(join(directory, "example", "readme.md"), "初始内容");
     const relative = "example/readme.md";
+    // 用真实文件验证协商与解压后的内容，下载接口仍应返回原始字节。
+    const large = "中文源码与 UTF-8\n".repeat(512);
+    await writeFile(join(directory, "large.txt"), large);
+    const requestFile = (kind: string, path: string, encoding: string) =>
+      fetch(origin + base + "/files/" + kind + root + "&path=" + path, {
+        headers: { cookie, "accept-encoding": encoding },
+      });
+    for (const [accept, expected] of [
+      ["gzip, zstd", "zstd"],
+      ["zstd;q=0, gzip", "gzip"],
+      ["identity", null],
+    ] as const) {
+      const result = await requestFile("text", "large.txt", accept);
+      expect(result.headers.get("content-encoding")).toBe(expected);
+      expect(result.headers.get("vary")?.toLowerCase()).toContain("accept-encoding");
+      expect(await result.json()).toMatchObject({ content: large });
+    }
+    const small = await requestFile("text", relative, "zstd");
+    expect(small.headers.has("content-encoding")).toBe(false);
+    expect(await small.json()).toMatchObject({ content: "初始内容" });
+    const raw = await requestFile("download", "large.txt", "gzip, zstd");
+    expect(raw.headers.has("content-encoding")).toBe(false);
+    expect(await raw.text()).toBe(large);
     expect(await (await get("/files/tree" + root + "&path=example")).json()).toMatchObject({
       entries: [{ type: "file", path: relative }],
     });

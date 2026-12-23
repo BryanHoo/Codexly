@@ -42,7 +42,10 @@ use tokio::{
     net::TcpListener,
     sync::{Mutex, broadcast},
 };
-use tower_http::services::ServeDir;
+use tower_http::{
+    compression::{CompressionLayer, CompressionLevel, predicate::SizeAbove},
+    services::ServeDir,
+};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,8 +137,9 @@ fn router(state: App) -> Router {
     #[cfg(feature = "e2e")]
     let app = app.merge(probe::routes());
     // 临时任务没有项目 ID。两种入口共用同一组处理器，路径参数只在边界解析一次。
-    let mut app = settings::routes(compat::routes(acp::routes(app)))
-        .route("/v1/search/tasks", get(search::tasks));
+    let mut app = settings::routes(compat::routes(acp::routes(app)));
+    // 只对大块 JSON 读取接口协商压缩，认证、文件下载和实时事件保持原有传输方式。
+    let mut reads = Router::new().route("/v1/search/tasks", get(search::tasks));
     let mut writes = settings::writes(compat::writes(acp::writes(Router::new())));
     for prefix in ["/v1/projects/{id}", "/v1/temporary"] {
         let task = format!("{prefix}/tasks/{{task}}");
@@ -155,6 +159,18 @@ fn router(state: App) -> Router {
         ] {
             writes = writes.route(&format!("{task}/{action}"), post(host::action));
         }
+        reads = workspace::reads(reads, prefix)
+            .route(&task, get(host::task))
+            .route(&format!("{prefix}/tasks"), get(catalog::tasks))
+            .route(&format!("{prefix}/tasks/catalog"), get(catalog::tasks))
+            .route(
+                &format!("{task}/command-output/{{output}}"),
+                get(acp::output),
+            )
+            .route(
+                &format!("{task}/search-occurrences"),
+                get(search::occurrences),
+            );
         app = workspace::routes(app, prefix)
             .route(&format!("{task}/async-questions"), get(questions::list))
             .route(
@@ -165,23 +181,12 @@ fn router(state: App) -> Router {
             )
             .route(&format!("{task}/acp/session"), get(acp::session))
             .route(&format!("{task}/acp/config"), get(acp::session))
-            .route(
-                &format!("{task}/command-output/{{output}}"),
-                get(acp::output),
-            )
-            .route(&format!("{prefix}/tasks"), get(catalog::tasks))
-            .route(&format!("{prefix}/tasks/catalog"), get(catalog::tasks))
             .route(&format!("{prefix}/events"), get(access::events))
-            .route(
-                &format!("{task}/search-occurrences"),
-                get(search::occurrences),
-            )
             .route(
                 &format!("{task}/attachments/{{attachment}}"),
                 get(attachments::history),
             )
             .route(&format!("{task}/session-id"), get(catalog::session))
-            .route(&task, get(host::task))
             .route(&format!("{task}/queue"), get(host::task))
             .route(
                 &format!("{prefix}/acp/{{engine}}/preview"),
@@ -287,7 +292,13 @@ fn router(state: App) -> Router {
             state.clone(),
             mutations::run,
         ));
-    app.merge(writes)
+    let reads = reads.route_layer(
+        CompressionLayer::new()
+            .quality(CompressionLevel::Precise(1))
+            .compress_when(SizeAbove::new(4096)),
+    );
+    app.merge(reads)
+        .merge(writes)
         .route(
             "/v1/health",
             get(|| async { Json(json!({"status":"ok","version":1})) }),

@@ -15,7 +15,7 @@ tokio-util = { version="0.7.18", features=["io"] }
 jiff = { version = "0.2.35", default-features = false, features = ["std"] }
 codexly-service = { path = "../service" }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "ws", "query", "multipart", "matched-path"] }
-tower-http = { version = "0.6", features = ["fs"] }
+tower-http = { version = "0.6", features = ["fs", "compression-zstd", "compression-gzip"] }
 url = "2"
 subtle = "2"
 httpdate = "1"

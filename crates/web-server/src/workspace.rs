@@ -8,7 +8,7 @@ use std::collections::HashMap;
 type Params = HashMap<String, String>;
 type Reply = Result<Json<Value>, Response>;
 
-pub fn routes(mut app: Router<App>, prefix: &str) -> Router<App> {
+pub fn reads(mut app: Router<App>, prefix: &str) -> Router<App> {
     for resource in ["tree", "source", "text", "text/revision"] {
         app = app.route(&format!("{prefix}/files/{resource}"), get(read));
     }
@@ -21,11 +21,14 @@ pub fn routes(mut app: Router<App>, prefix: &str) -> Router<App> {
     ] {
         app = app.route(&format!("{prefix}/git/{resource}"), get(git));
     }
+    app.route(&format!("{prefix}/files/search"), get(search_files))
+}
+
+pub fn routes(app: Router<App>, prefix: &str) -> Router<App> {
     app.route(&format!("{prefix}/open-capabilities"), get(capabilities))
         .route(&format!("{prefix}/files/image"), get(preview))
         .route(&format!("{prefix}/files/pdf"), get(preview))
         .route(&format!("{prefix}/files/download"), get(download))
-        .route(&format!("{prefix}/files/search"), get(search_files))
         .route(
             &format!("{prefix}/files/text"),
             post(save).layer(DefaultBodyLimit::max(12 * 1024 * 1024 + 8192)),
