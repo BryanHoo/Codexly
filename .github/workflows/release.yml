@@ -346,7 +346,7 @@ jobs:
             uploadUpdaterArtifacts: true
             releaseAssetNamePattern: ""
           - name: macOS Apple Silicon
-            platform: macos-latest
+            platform: macos-15
             args: --target aarch64-apple-darwin --bundles app,dmg --ci
             rustTargets: aarch64-apple-darwin
             uploadPlainBinary: false

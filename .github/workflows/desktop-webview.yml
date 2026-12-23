@@ -47,7 +47,7 @@ jobs:
             renderBudgetMs: 500
             startupBudgetMs: 5000
           - name: macOS WKWebView
-            platform: macos-latest
+            platform: macos-15
             renderBudgetMs: 400
             startupBudgetMs: 4000
 
