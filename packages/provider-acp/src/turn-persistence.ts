@@ -10,6 +10,7 @@ import type { AcpSessionInitialization } from "./session-initialization.js";
 import { patchAcpLocalTask } from "./task-creation.js";
 
 export async function activateAcpTurn(
+  history: AcpHistory | undefined,
   store: LocalCatalogStore,
   ephemeral: Map<string, LocalTask>,
   task: LocalTask & { sessionId: string },
@@ -24,7 +25,10 @@ export async function activateAcpTurn(
   try {
     signal?.throwIfAborted();
     // 先确认运行状态已落盘，再关闭空会话恢复窗口，随后才向 Agent 发送首发。
-    if (task.provider === "codex") await initialization?.markFirstPrompt(task, task.sessionId);
+    if (task.provider === "codex") {
+      await history?.markTurnPending(task.id);
+      await initialization?.markFirstPrompt(task, task.sessionId);
+    }
     signal?.throwIfAborted();
   } catch (error) {
     await patchAcpLocalTask(store, ephemeral, task.id, { status: "idle" });

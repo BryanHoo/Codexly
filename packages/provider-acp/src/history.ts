@@ -21,6 +21,7 @@ interface Head {
   end: number;
   previous?: string[];
   incomplete?: true;
+  turnPending?: boolean;
   recent?: Receipt[];
   forkPrefix?: number;
   forkPending?: boolean;
@@ -70,6 +71,7 @@ function validHead(value: unknown): value is Head {
     Number.isSafeInteger(h.end) &&
     h.end >= 0 &&
     (h.incomplete === undefined || h.incomplete === true) &&
+    (h.turnPending === undefined || typeof h.turnPending === "boolean") &&
     (h.forkPrefix === undefined || (Number.isSafeInteger(h.forkPrefix) && h.forkPrefix > 0)) &&
     (h.forkPending === undefined || typeof h.forkPending === "boolean") &&
     (h.recent === undefined ||
@@ -105,10 +107,13 @@ export class AcpHistory {
   #root(task: string): string {
     return join(this.directory, this.#key(task));
   }
-  async #head(root: string): Promise<Head | undefined> {
+  async #head(root: string, codexUpdatedAt?: number): Promise<Head | undefined> {
     try {
       const h: unknown = JSON.parse(await readFile(join(root, "current"), "utf8"));
       if (!validHead(h)) throw new AcpHistoryCorruptionError("ACP 历史指针损坏");
+      // 旧版无待提交标记。任务在发送时更新，若晚于历史指针，冷启动时回放一次。
+      if (h.end && h.turnPending === undefined && codexUpdatedAt !== undefined)
+        h.turnPending = codexUpdatedAt * 1000 > (await stat(join(root, "current"))).mtimeMs;
       return h;
     } catch (error) {
       if (missing(error)) return undefined;
@@ -201,6 +206,7 @@ export class AcpHistory {
         await this.#publish(root, {
           generation,
           end,
+          turnPending: false,
           previous,
           recent,
           ...(old?.forkPrefix && {
@@ -276,6 +282,7 @@ export class AcpHistory {
         keepRecent(recent, next);
         await this.#publish(root, {
           ...head,
+          ...(!turn.acpBackground && { turnPending: false }),
           ...(head.forkPending && !turn.acpBackground ? { forkPending: false } : {}),
           end: head.end + data.length,
           recent,
@@ -320,18 +327,25 @@ export class AcpHistory {
   async hasTurns(task: string): Promise<boolean> {
     return ((await this.#head(this.#root(task)))?.end ?? 0) > 0;
   }
-  /** 提交指针已原子发布，只校验覆盖标记和文件边界，不为续聊读取或解析整份历史。 */
-  async needsReplay(task: string): Promise<boolean> {
-    return (await this.#head(this.#root(task)))?.incomplete === true;
+  /** 启动清理会重置任务状态，发送前单独记录尚未提交的回合。空历史本来就会回放。 */
+  async markTurnPending(task: string): Promise<void> {
+    await this.#locked(task, async (root) => {
+      const head = await this.#head(root);
+      if (head?.end && !head.turnPending) await this.#publish(root, { ...head, turnPending: true });
+    });
   }
 
-  async hasCompleteHistory(task: string): Promise<boolean> {
+  async needsReplay(task: string, codexUpdatedAt?: number): Promise<boolean> {
+    const head = await this.#head(this.#root(task), codexUpdatedAt);
+    return head?.incomplete === true || head?.turnPending === true;
+  }
+  async hasCompleteHistory(task: string, codexUpdatedAt?: number): Promise<boolean> {
     const root = this.#root(task);
-    const head = await this.#head(root).catch((error: unknown) => {
+    const head = await this.#head(root, codexUpdatedAt).catch((error: unknown) => {
       if (error instanceof AcpHistoryCorruptionError) return undefined;
       throw error;
     });
-    if (!head?.end || head.incomplete) return false;
+    if (!head?.end || head.incomplete || head.turnPending) return false;
     try {
       return (await stat(join(root, `${head.generation}.jsonl`))).size >= head.end;
     } catch (error) {

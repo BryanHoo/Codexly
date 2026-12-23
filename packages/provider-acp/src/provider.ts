@@ -198,7 +198,7 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
         emit: this.#emit,
         active: () => this.#active.get(id),
         background: this.#background,
-        needsReplay: () => this.#link.needsReplay(id, this.history),
+        needsReplay: () => this.#link.needsReplay(task, this.history),
         pending: () => [...this.#permissions.list(id), ...this.#elicitations.list(id)],
         contextUsage: () => this.#link.contextUsage(id),
         sessionState: () => this.#link.sessionState(id),
@@ -278,6 +278,7 @@ export class AcpAgentProvider implements core.AgentExecutionAdapter {
         await this.#background.flush(id);
         await agent.assertCurrentRoute();
         await activateAcpTurn(
+          !ephemeral && task.sessionId ? this.history : undefined,
           this.store,
           this.#ephemeral,
           { ...task, sessionId },

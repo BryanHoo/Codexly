@@ -1,6 +1,6 @@
 import { validateTaskContinuation } from "./task-continuation.js";
 import { expect, it, vi } from "vitest";
-import { readdir, symlink, truncate, writeFile } from "node:fs/promises";
+import { readFile, readdir, symlink, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentCapabilities } from "@agentclientprotocol/sdk/unstable";
 import * as acp from "@agentclientprotocol/sdk/unstable";
@@ -295,45 +295,72 @@ it("打开 ACP 已有聊天时先返回历史，发送复用后台恢复的会�
   }
 });
 
-it("Codex 运行中退出后先交付旧缓存，重放补齐下一轮时仅通知一次刷新", async () => {
-  const f = await fixture("codex");
-  const task = await f.provider.startTask();
-  await f.provider.startConfiguredTurn(task.id, input);
-  await expect.poll(() => f.provider.hasPendingTurn(task.id)).toBe(false);
-  const provider = await f.restart();
-  await provider.store.catalog("task.patch", { id: task.id, status: "failed" });
-  const replay = f.loaded.getMockImplementation();
-  if (!replay) throw new Error("缺少历史回放");
-  f.loaded.mockImplementationOnce(async (context) => {
-    await replay(context);
-    for (const [sessionUpdate, text] of [
-      ["user_message_chunk", "下一条指令"],
-      ["agent_message_chunk", "关闭前的进度"],
-    ] as const) {
-      await context.client.notify(acp.methods.client.session.update, {
-        sessionId: context.params.sessionId,
-        update: { sessionUpdate, messageId: sessionUpdate, content: { type: "text", text } },
-      });
-    }
-    return {};
-  });
-  const writes: unknown[] = [];
-  provider.subscribeEvents((event) => {
-    if (event.type === "acp.write_access.updated") writes.push(event.payload);
-  });
-  const options = { checkWriteAccess: "background", summary: true } as const;
-  const first = await provider.readTask(task.id, options);
-  expect(first.turns).toHaveLength(1);
-  await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0]).toEqual({ access: "writable", historyChanged: true });
-  const refreshed = await provider.readTask(task.id, options);
-  expect(refreshed.turns).toHaveLength(2);
-  expect(refreshed.turns[1]?.items).toMatchObject([
-    { text: "下一条指令" },
-    { text: "关闭前的进度" },
-  ]);
-  await expect.poll(() => writes[1]).toEqual({ access: "writable" });
-});
+it.each(["运行中", "旧版缓存", "失败状态"])(
+  "Codex 第二轮退出后重启补齐历史（%s）",
+  async (kind) => {
+    const done = Promise.withResolvers<undefined>();
+    let count = 0;
+    const f = await fixture("codex", async () => {
+      if (++count === 2) await done.promise;
+      return { stopReason: "end_turn" };
+    });
+    const { id } = await f.provider.startTask();
+    await f.provider.startConfiguredTurn(id, input);
+    await expect.poll(() => f.provider.hasPendingTurn(id)).toBe(false);
+    expect(await f.history.hasCompleteHistory(id)).toBe(true);
+    const root = (await readdir(f.history.directory)).find((name) => /^[a-f0-9]{64}$/.test(name));
+    if (!root) throw new Error("缺少历史目录");
+    const path = join(f.history.directory, root, "current");
+    await f.provider.startConfiguredTurn(id, input);
+    const pointer = JSON.parse(await readFile(path, "utf8")) as { turnPending?: boolean };
+    done.resolve(undefined);
+    await expect.poll(() => f.provider.hasPendingTurn(id)).toBe(false);
+    expect(await f.history.hasCompleteHistory(id)).toBe(true);
+
+    // 模拟强退时只提交了第一轮，启动清理已将目录状态重置为空闲。
+    const provider = await f.restart();
+    const row = f.tasks.get(id);
+    if (!row) throw new Error("测试任务缺失");
+    if (kind !== "运行中") delete pointer.turnPending;
+    await writeFile(path, JSON.stringify(pointer));
+    f.tasks.set(id, {
+      ...row,
+      status: kind === "失败状态" ? "failed" : "idle",
+      updatedAt: kind === "旧版缓存" ? Date.now() / 1000 + 60 : 1,
+    });
+    const replay = f.loaded.getMockImplementation();
+    if (!replay) throw new Error("缺少历史回放");
+    f.loaded.mockImplementationOnce(async (context) => {
+      await replay(context);
+      for (const [sessionUpdate, text] of [
+        ["user_message_chunk", "下一条指令"],
+        ["agent_message_chunk", "关闭前的进度"],
+      ] as const) {
+        await context.client.notify(acp.methods.client.session.update, {
+          sessionId: context.params.sessionId,
+          update: { sessionUpdate, messageId: sessionUpdate, content: { type: "text", text } },
+        });
+      }
+      return {};
+    });
+    const writes: unknown[] = [];
+    provider.subscribeEvents((event) => {
+      if (event.type === "acp.write_access.updated") writes.push(event.payload);
+    });
+    const options = { checkWriteAccess: "background", summary: true } as const;
+    const first = await provider.readTask(id, options);
+    expect(first.turns).toHaveLength(1);
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toEqual({ access: "writable", historyChanged: true });
+    const refreshed = await provider.readTask(id, options);
+    expect(refreshed.turns).toHaveLength(2);
+    expect(refreshed.turns[1]?.items).toMatchObject([
+      { text: "下一条指令" },
+      { text: "关闭前的进度" },
+    ]);
+    await expect.poll(() => writes[1]).toEqual({ access: "writable" });
+  },
+);
 
 it("Codex 冷恢复配置失败后释放写入权，重新打开可恢复原会话", async () => {
   const f = await fixture("codex", undefined, undefined, { persistConfiguration: true });

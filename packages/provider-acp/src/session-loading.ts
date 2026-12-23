@@ -203,7 +203,10 @@ export async function loadAcpSession(
       const complete =
         !source.repairHistory &&
         task.status === "idle" &&
-        (await source.history.hasCompleteHistory(task.id));
+        (await source.history.hasCompleteHistory(
+          task.id,
+          task.provider === "codex" ? task.updatedAt : undefined,
+        ));
       // 只支持 resume 的 Agent 仍可续聊。本地正文继续保留，只有显式修复才必须重放。
       if (complete || (!source.repairHistory && !evicted && !connection.canReplaySessions)) {
         await connection.resumeSession(request, false, source.signal);
