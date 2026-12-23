@@ -246,6 +246,7 @@ dependencies = [
  "reqwest",
  "rrule",
  "rusqlite",
+ "same-file",
  "serde",
  "serde_json",
  "sha2",

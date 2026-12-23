@@ -54,6 +54,8 @@ struct Config {
     host: std::net::Ipv4Addr,
     port: u16,
     application_directory: PathBuf,
+    #[serde(default)]
+    legacy_directories: Vec<PathBuf>,
     static_root: PathBuf,
     standalone_cwd: PathBuf,
     node: PathBuf,
@@ -377,9 +379,17 @@ fn router(state: App) -> Router {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
-    let mut config: Config = if args.next().as_deref() == Some(std::ffi::OsStr::new("--autostart"))
-    {
-        // 计划任务跟踪服务本身的退出码。短时子进程只负责读取旧配置和迁移数据库。
+    let command = args.next();
+    if command.as_deref() == Some(std::ffi::OsStr::new("--doctor-storage")) {
+        // doctor 与正常启动共用迁移及连接配置，完成后仅输出诊断结果。
+        let root = PathBuf::from(args.next().ok_or("Missing application directory")?);
+        let sources: Vec<PathBuf> = args.map(PathBuf::from).collect();
+        codexly_service::app_data_migration::prepare(&root, &sources)?;
+        println!("{}", LocalCatalog::at(&root)?.diagnose()?);
+        return Ok(());
+    }
+    let mut config: Config = if command.as_deref() == Some(std::ffi::OsStr::new("--autostart")) {
+        // 计划任务跟踪服务本身的退出码。短时子进程只负责读取旧配置。
         let node = args.next().ok_or("Missing Node executable")?;
         let output = std::process::Command::new(node)
             .args(args)
@@ -422,7 +432,7 @@ fn read_config() -> Result<Config, Box<dyn std::error::Error>> {
 }
 
 async fn serve(
-    config: Config,
+    mut config: Config,
     cli: &mut Option<cli::Cli>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !config.host.is_loopback() && config.access.is_none() {
@@ -442,6 +452,18 @@ async fn serve(
             result => break result?,
         }
     };
+    // 嵌入式调用默认不扫描用户主目录。迁移结束前不开放任何业务请求。
+    let root = config.application_directory.clone();
+    let sources = std::mem::take(&mut config.legacy_directories);
+    tokio::task::spawn_blocking(move || {
+        codexly_service::app_data_migration::prepare(&root, &sources)
+    })
+    .await?
+    .inspect_err(|error| {
+        if let Some(cli) = cli {
+            cli.storage_failed(&config.application_directory, error);
+        }
+    })?;
     let catalog = LocalCatalog::at(&config.application_directory)?;
     // 首次提交直接写入 cwd，需与 ACP 创建任务使用的真实路径一致。保留配置原值以识别旧链接。
     // 目录暂不可用时沿用原配置，交给具体接口处理，避免阻断其他项目启动。

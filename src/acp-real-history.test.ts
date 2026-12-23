@@ -15,7 +15,7 @@ it.skipIf(process.env["CODEXLY_REAL_ACCOUNT_TEST"] !== "1").each(["codex", "clau
     await mkdir(workspace);
     let store: SqliteStateRepository | undefined, runtime: AcpApplicationRuntime | undefined;
     const open = async () => {
-      store = await SqliteStateRepository.open(join(root, "state.sqlite3"));
+      store = await SqliteStateRepository.open(join(root, "state-v2.sqlite3"));
       runtime = new AcpApplicationRuntime(join(root, "engines", "acp"), store, () =>
         Promise.resolve(undefined),
       );

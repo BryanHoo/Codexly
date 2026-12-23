@@ -8,6 +8,7 @@ import type { ManagedStartContext } from "./autostart/runtime.js";
 
 export interface LaunchOptions extends WebOptions {
   applicationDirectory: string;
+  legacyDirectories?: string[];
   environment: NodeJS.ProcessEnv;
   host: string;
   port: number;
@@ -36,7 +37,7 @@ export async function launchServer(input: LaunchOptions): Promise<void> {
   const config = serverConfig(options, applicationDirectory);
   const cli = { openBrowser, color, lanUrls, sessionTtl, showCode, managed };
   const data = Buffer.from(JSON.stringify({ ...config, host, port, cli }) + "\n");
-  // 计划任务由 Rust 直接启动，迁移子进程只通过父进程的匿名管道交还配置。
+  // 计划任务由 Rust 直接启动，配置子进程只通过父进程的匿名管道交还配置。
   if (
     managed &&
     process.env["CODEXLY_AUTOSTART_PARENT"] === String(process.ppid) &&

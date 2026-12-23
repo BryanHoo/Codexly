@@ -13,10 +13,10 @@
   "dependencies": {
     "@codexly/core": "workspace:*",
     "@codexly/protocol": "workspace:*",
-    "@sinclair/typebox": "catalog:",
-    "better-sqlite3": "catalog:"
+    "@sinclair/typebox": "catalog:"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "catalog:"
+    "@types/better-sqlite3": "catalog:",
+    "better-sqlite3": "catalog:"
   }
 }

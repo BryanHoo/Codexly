@@ -11,7 +11,7 @@ async fn acp_plan_scan_should_reject_corrupt_reference_claim_without_advancing()
     definition["enabled"] = json!(true);
     store.call("acp.plan.set",json!({"source":"desktop","scheduleId":"plan","expectedRevision":0,"definition":definition})).await.unwrap();
     store.call("acp.plan.arm",json!({"source":"desktop","scheduleId":"plan","expectedRevision":1,"expectedStateRevision":0,"nextRunAt":10})).await.unwrap();
-    let db = Connection::open(root.path().join("state.sqlite3")).unwrap();
+    let db = Connection::open(root.path().join(crate::app_data_migration::DATABASE)).unwrap();
     db.execute_batch("UPDATE acp_scheduled_plans SET definition_json=json_set(definition_json,'$.prompt.text',42)").unwrap();
     assert!(store.call("acp.plan.claimRef",json!({"source":"desktop","scheduleId":"plan","runId":"run","expectedRevision":1,"expectedStateRevision":1,"now":10,"nextRunAt":null})).await.is_err());
     assert_eq!(

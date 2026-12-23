@@ -25,7 +25,7 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
   const data = join(directory, "data");
   await mkdir(data);
   // Windows CI 首次启动 SQLite Worker 时会与 ACP 进程并发冷启动，仅给该测试留出额外时间。
-  const store = await SqliteStateRepository.open(join(data, "state.sqlite3"), {
+  const store = await SqliteStateRepository.open(join(data, "state-v2.sqlite3"), {
     requestTimeoutMs: 30_000,
   });
   const code = "test-pairing-code";
@@ -353,7 +353,7 @@ test.each(["local", "lan", "lan-enabled", "restricted", "proxy"])(
     const code = "test-pairing-code";
     const data = join(home, "data");
     await mkdir(data);
-    const store = await SqliteStateRepository.open(join(data, "state.sqlite3"));
+    const store = await SqliteStateRepository.open(join(data, "state-v2.sqlite3"));
     const server = createRustWebServer(
       {
         staticRoot: join(home, "web"),
@@ -454,7 +454,7 @@ test.each(["local", "lan", "lan-enabled", "restricted", "proxy"])(
       await writeFile(text, "磁盘更新");
       expect((await save(original.version)).status).toBe(409);
       expect(await readFile(text, "utf8")).toBe("磁盘更新");
-      expect((await get("download", join(data, "state.sqlite3"))).status).toBe(400);
+      expect((await get("download", join(data, "state-v2.sqlite3"))).status).toBe(400);
       if (!windows) {
         await symlink(folder, join(repo, "link"));
         expect(await (await get("download", "link/notes.md")).text()).toBe("磁盘更新");
@@ -583,7 +583,7 @@ test("Rust file and Git writes use the registered directory and reject stale sna
 
 test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面计划", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-plans-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
   const sockets: WebSocket[] = [];
   try {
@@ -757,7 +757,7 @@ test("Rust HTTP 入口保留已迁移的方法与路径", async () => {
 
 test("待办导入去重、并发更新、变更通知与项目附件归属", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-todos-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
   let socket: WebSocket | undefined;
   try {
@@ -858,7 +858,7 @@ test("待办导入去重、并发更新、变更通知与项目附件归属", as
 
 test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复到期计划", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-plan-run-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const start = () =>
     createRustWebServer(
       { staticRoot: join(directory, "web"), workspaceRoots: [directory] },
@@ -1023,7 +1023,7 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
 
 test("跨项目已完成任务按时间排序，翻页只查询仍有数据的项目", async () => {
   const directory = await mkdtemp(join(tmpdir(), "completed-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const server = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
   try {
     const repo = new LocalProjectRepository(store, store);
@@ -1089,7 +1089,7 @@ test("跨项目已完成任务按时间排序，翻页只查询仍有数据的�
 
 test("诊断令牌绑定会话且只能领取一次，更新拒绝非法版本", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-operations-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const code = "private-pairing-code";
   const server = createRustWebServer(
     { staticRoot: directory, access: { pairingCode: code } },
@@ -1232,7 +1232,7 @@ test("LAN 未配对时拒绝所有受保护的方法，已配对仍须验证来�
 
 test("批量轮询项目与临时目录时不启动 ACP 进程", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-poll-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const projects = new LocalProjectRepository(store, store);
   const control = join(directory, "launches");
   const server = createRustWebServer(
@@ -1265,7 +1265,7 @@ test("批量轮询项目与临时目录时不启动 ACP 进程", async () => {
 
 test("另一端接入不能解除项目删除保护，持锁宿主退出时恢复中断任务", async () => {
   const directory = await mkdtemp(join(tmpdir(), "project-removal-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const options = { staticRoot: join(directory, "web") };
   const owner = createRustWebServer(options, directory);
   const peer = createRustWebServer(options, directory);
@@ -1321,7 +1321,7 @@ test("另一端接入不能解除项目删除保护，持锁宿主退出时恢�
 
 test("两个 Rust 进程共享 SQLite，另一端提交后只广播目录标识", async () => {
   const directory = await mkdtemp(join(tmpdir(), "catalog-sync-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const project = await new LocalProjectRepository(store, store).register({
     name: "private-name",
     idempotencyKey: "create",
@@ -1368,7 +1368,7 @@ test("两个 Rust 进程共享 SQLite，另一端提交后只广播目录标识"
 
 test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再次发送", async () => {
   const directory = await mkdtemp(join(tmpdir(), "retry-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   await store.close();
   const host = join(directory, "host.mjs");
   await writeFile(
@@ -1470,7 +1470,7 @@ test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再�
 
 test("异步回答明确未投递后可改答，结果未知时仍禁止重复投递", async () => {
   const directory = await mkdtemp(join(tmpdir(), "questions-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   await store.close();
   const host = join(directory, "host.mjs");
   await writeFile(
@@ -1537,7 +1537,7 @@ test("异步回答明确未投递后可改答，结果未知时仍禁止重复�
 
 test("引导回执跨重启保留，只有确认未投递才允许原键重试", async () => {
   const directory = await mkdtemp(join(tmpdir(), "steer-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   await store.close();
   const host = join(directory, "host.mjs");
   await writeFile(
@@ -1605,7 +1605,7 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
 
 test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端可接管", { timeout: 20000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-ipc-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   await store.close();
   const host = join(directory, "host.mjs");
   await writeFile(
@@ -1769,7 +1769,7 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
   const directory = await mkdtemp(join(tmpdir(), "acp-worktree-"));
   const repo = join(directory, "主仓库 main");
   const tree = join(directory, "关联工作树 other");
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const server = createRustWebServer(
     { staticRoot: directory, workspaceRoots: [directory] },
     directory,
@@ -1893,7 +1893,7 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
 
 test("Web 宿主退出超时期间禁止接管，强制退出后恢复中断任务", { timeout: 15000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "host-timeout-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const script = join(directory, "host.mjs");
   const start = () =>
     createRustWebServer({ staticRoot: directory }, directory, process.env, script);
@@ -1959,7 +1959,7 @@ test("Web 宿主退出超时期间禁止接管，强制退出后恢复中断任�
 
 test("Web 持锁进程不退出时宿主崩溃也能解除运行状态", async () => {
   const directory = await mkdtemp(join(tmpdir(), "host-exit-"));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const script = join(directory, "exit.mjs");
   const server = createRustWebServer({ staticRoot: directory }, directory, process.env, script);
   try {
@@ -1995,7 +1995,7 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
   const after = join(directory, "after");
   const data = join(directory, "data");
   await mkdir(data);
-  const store = await SqliteStateRepository.open(join(data, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(data, "state-v2.sqlite3"));
   const server = (...workspaceRoots: string[]) =>
     createRustWebServer(
       { staticRoot: join(directory, "web"), workspaceRoots },

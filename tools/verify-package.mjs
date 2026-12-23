@@ -1,34 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { verifyWebAcp } from "./verify-web-acp.mjs";
 import { webTargets } from "../.pnpmfile.mjs";
-
-const require = createRequire(import.meta.url);
-
-function verifyNativeDependencyInstall(name) {
-  const manifestPath = require.resolve(`${name}/package.json`);
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const hasBindingConfig = existsSync(join(dirname(manifestPath), "binding.gyp"));
-  const overridesImplicitInstall =
-    manifest.gypfile === false ||
-    Boolean(manifest.scripts?.preinstall) ||
-    Boolean(manifest.scripts?.install);
-
-  // npm 会为未声明安装钩子的 binding.gyp 包自动执行 node-gyp rebuild。
-  if (hasBindingConfig && !overridesImplicitInstall) {
-    throw new Error(
-      `${name}@${manifest.version} triggers npm's implicit node-gyp rebuild during installation`,
-    );
-  }
-}
 
 const cliResult = spawnSync(process.execPath, ["dist/cli.js", "--help"], {
   encoding: "utf8",
@@ -62,8 +42,6 @@ for (const [args, expected] of [
   if (result.status !== 0 || !result.stdout.includes(expected))
     throw new Error(`Built CLI help failed: ${args.join(" ")}`);
 }
-
-verifyNativeDependencyInstall("better-sqlite3");
 
 const packageManagerCli = process.env["npm_execpath"];
 if (!packageManagerCli) {
@@ -126,7 +104,6 @@ try {
             "dist/codexly-web-server-" + target + (target.startsWith("win32-") ? ".exe" : ""),
         )
       : []),
-    "dist/sqlite-state-worker.js",
     "dist/web/index.html",
     "dist/web/index.html.br",
     "dist/web/index.html.gz",
@@ -171,6 +148,9 @@ try {
   }
 
   const packedManifest = JSON.parse(packedManifestResult.stdout);
+  if (files.has("dist/sqlite-state-worker.js") || packedManifest.dependencies?.["better-sqlite3"]) {
+    throw new Error("Production package must use native SQLite storage");
+  }
   await verifyWebAcp(packedManifest, manifest.filename, packRoot, process.argv[2]);
   const dependencyFields = [
     "dependencies",
@@ -262,10 +242,10 @@ try {
     throw new Error("Built autostart leaked the saved LAN password");
   }
 
-  // 发布校验必须真实启动 Worker，单纯检查文件清单无法发现相对路径错误。
+  // 旧仓储仅为下方兼容性测试构造样本，不进入发布包。
   const { SqliteStateRepository } = await import("../.test-dist/server.js");
   const repository = await SqliteStateRepository.open(join(stateRoot, "state.sqlite3"), {
-    workerUrl: new URL("../dist/sqlite-state-worker.js", import.meta.url),
+    workerUrl: new URL("../.test-dist/sqlite-state-worker.js", import.meta.url),
   });
   // 已有 Codex 索引时，恢复旧会话才会动态加载 node:sqlite。必须走构建后的默认启动器，
   // 直接注入 AcpProcess 会跳过会话路径检查，无法发现打包后所有历史任务都被锁定的回归。

@@ -9,25 +9,6 @@ import { Value } from "@sinclair/typebox/value";
 const MAX_PROVIDER_MODELS = 1_000;
 const MAX_PROVIDER_MODELS_JSON_BYTES = 1024 * 1024;
 
-export const PROVIDER_CONNECTION_MIGRATION = {
-  name: "create_provider_connection",
-  sql: `
-    CREATE TABLE provider_connection (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      mode TEXT NOT NULL CHECK (mode IN ('official', 'custom')),
-      custom_base_url TEXT,
-      custom_models_json TEXT,
-      updated_at TEXT NOT NULL,
-      CHECK (
-        (mode = 'official' AND custom_base_url IS NULL AND custom_models_json IS NULL)
-        OR
-        (mode = 'custom' AND custom_base_url IS NOT NULL AND custom_models_json IS NOT NULL)
-      )
-    ) STRICT;
-  `,
-  version: 11,
-} as const;
-
 export type ProviderConnectionRow = Readonly<{
   customBaseUrl: unknown;
   customModelsJson: unknown;

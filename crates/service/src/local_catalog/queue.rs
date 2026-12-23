@@ -227,7 +227,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let store = LocalCatalog::at(root.path()).unwrap();
         store.execute("task.put",&json!({"id":"t","projectId":null,"provider":"codex","title":"任务","cwd":"/tmp","updatedAt":1,"sessionId":null,"archived":false,"pinned":false,"status":"idle"})).unwrap();
-        let path = root.path().join("state.sqlite3");
+        let path = root.path().join(crate::app_data_migration::DATABASE);
         let mut db = Connection::open(&path).unwrap();
         let mut req = json!({"projectId":"temporary","taskId":"t","action":"list"});
         assert_eq!(execute(&mut db, &req).unwrap(), json!({"legacy":[]}));

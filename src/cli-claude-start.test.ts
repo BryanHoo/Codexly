@@ -12,7 +12,7 @@ import { temporaryDirectories } from "./cli-command.test-support.js";
 it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、搜索和重启恢复", async () => {
   const root = await mkdtemp(join(tmpdir(), "codexly-acp-start-"));
   temporaryDirectories.push(root);
-  let store = await SqliteStateRepository.open(join(root, "state.sqlite3"));
+  let store = await SqliteStateRepository.open(join(root, "state-v2.sqlite3"));
   const project = await new LocalProjectRepository(store, store).register({
     name: "Claude 项目",
     roots: [{ path: root }],
@@ -120,7 +120,7 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
     });
     // 尚无本地投影的离线引擎必须明确报不可用，不能把旧 SDK 当作回退搜索源。
     await running.stop();
-    store = await SqliteStateRepository.open(join(root, "state.sqlite3"));
+    store = await SqliteStateRepository.open(join(root, "state-v2.sqlite3"));
     address = undefined;
     await writeFile(offline, "");
     await writeFile(launches, "");

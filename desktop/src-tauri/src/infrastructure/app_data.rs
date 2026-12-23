@@ -1,8 +1,7 @@
 use std::{io, path::PathBuf};
 use tauri::{AppHandle, Manager, Runtime};
 
-#[path = "app_data_migration.rs"]
-mod migration;
+use codexly_service::app_data_migration as migration;
 
 /// 所有持久业务数据共用用户主目录；不随 Codex 配置、安装位置或当前工作目录变化。
 pub fn directory<R: Runtime>(app: &AppHandle<R>) -> io::Result<PathBuf> {
@@ -20,7 +19,7 @@ pub fn initialize<R: Runtime>(app: &AppHandle<R>) -> io::Result<()> {
     #[cfg(debug_assertions)]
     if let Some(path) = replay_directory()? {
         // 回放工作区从空目录开始，不能导入当前账号的旧任务或助手配置。
-        return std::fs::create_dir_all(path);
+        return migration::prepare(&path, &[]);
     }
     let home = app.path().home_dir().map_err(io::Error::other)?;
     let codex_home = std::env::var_os("CODEX_HOME")

@@ -268,7 +268,8 @@ impl AcpLink {
         G: Fn(Option<Value>) -> I + Sync,
         I: Future<Output = Value> + Send,
     {
-        let endpoint = root.join(".acp-endpoint");
+        // 旧版和新版沿用同一把宿主锁，但绝不能把请求转发给操作另一份数据库的进程。
+        let endpoint = root.join(".acp-endpoint-v2");
         let lock = File::options()
             .create(true)
             .truncate(false)

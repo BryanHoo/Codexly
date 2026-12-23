@@ -1,4 +1,5 @@
-import { prepareAppStorage } from "./app-storage-migration.js";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
 import Database from "better-sqlite3";
 import {
@@ -296,7 +297,6 @@ function createOperations(database) {
         ),
       }
     : undefined;
-
   return {
     ...createFeatureOperations(database),
     diagnose() {
@@ -453,7 +453,7 @@ function createOperations(database) {
 let database;
 let scheduledTaskCoordination;
 try {
-  prepareAppStorage(workerData.databasePath, workerData.legacyDirectories);
+  mkdirSync(dirname(workerData.databasePath), { recursive: true, mode: 0o700 });
   scheduledTaskCoordination = createScheduledTaskCoordination(workerData.databasePath);
   scheduledTaskCoordination.initialize(() => {
     database = new Database(workerData.databasePath);

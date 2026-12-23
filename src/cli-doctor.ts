@@ -1,11 +1,9 @@
+import type { SqliteDatabaseDiagnostics } from "@codexly/server";
 import { join } from "node:path";
 import { appStorageDirectory } from "@codexly/core/app-storage-paths";
 import type { inspectOfficialAcpAgents } from "@codexly/provider-acp";
 import { parseCommandOptions } from "./cli-command-options.js";
-import {
-  assertDatabaseDiagnostics,
-  type CliManagedStateRepository,
-} from "./cli-state-repository.js";
+import { STATE_DATABASE, assertDatabaseDiagnostics } from "./cli-state-repository.js";
 import type { TerminalOutput } from "./terminal-output.js";
 
 export interface CliDoctorDependencies {
@@ -14,7 +12,7 @@ export interface CliDoctorDependencies {
   appVersion: string;
   nodeVersion: string;
   inspectAcpAgents: typeof inspectOfficialAcpAgents;
-  createStateRepository: (databasePath: string) => Promise<CliManagedStateRepository>;
+  diagnoseStorage: (directory: string) => Promise<SqliteDatabaseDiagnostics>;
 }
 
 function assertSupportedNodeVersion(version: string): void {
@@ -38,21 +36,14 @@ export async function runDoctor(
   for (const agent of agents)
     output.success(`ACP ${agent.engine} 协议 v${String(agent.protocolVersion)} (${agent.name})`);
   const applicationDirectory = dependencies.appDataDirectory ?? appStorageDirectory();
-  const stateRepository = await dependencies.createStateRepository(
-    join(applicationDirectory, "state.sqlite3"),
+  const diagnostics = await dependencies.diagnoseStorage(applicationDirectory);
+  assertDatabaseDiagnostics(diagnostics);
+  output.success(`SQLite 可写 (${join(applicationDirectory, STATE_DATABASE)})`);
+  output.success(`SQLite migration ${String(diagnostics.migrationVersion)}`);
+  output.success(`SQLite integrity_check ${diagnostics.integrityCheck}`);
+  output.success(`SQLite journal_mode ${diagnostics.journalMode}`);
+  output.success(
+    `SQLite PRAGMA foreign_keys=ON synchronous=FULL busy_timeout=${String(diagnostics.busyTimeout)}`,
   );
-  try {
-    const diagnostics = await stateRepository.diagnose();
-    assertDatabaseDiagnostics(diagnostics);
-    output.success(`SQLite 可写 (${join(applicationDirectory, "state.sqlite3")})`);
-    output.success(`SQLite migration ${String(diagnostics.migrationVersion)}`);
-    output.success(`SQLite integrity_check ${diagnostics.integrityCheck}`);
-    output.success(`SQLite journal_mode ${diagnostics.journalMode}`);
-    output.success(
-      `SQLite PRAGMA foreign_keys=ON synchronous=NORMAL busy_timeout=${String(diagnostics.busyTimeout)}`,
-    );
-  } finally {
-    await stateRepository.close();
-  }
   return 0;
 }

@@ -50,7 +50,11 @@ async fn acp_plan_executor_should_recover_cleanup_without_sending_or_reading_sub
         );
         tokio::fs::remove_file(&parent).await.unwrap();
         tokio::fs::rename(&held, &parent).await.unwrap();
-        let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
+        let db = rusqlite::Connection::open(
+            root.path()
+                .join(codexly_service::app_data_migration::DATABASE),
+        )
+        .unwrap();
         db.execute("DELETE FROM native_acp_submissions", [])
             .unwrap();
         drop(db);
@@ -142,7 +146,11 @@ async fn acp_plan_executor_should_keep_unknown_resource_copy_and_never_resend() 
 #[tokio::test]
 async fn acp_plan_executor_should_reject_corrupt_resource_before_creating_task() {
     let (root, store, _definition, resource) = attached().await;
-    let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
+    let db = rusqlite::Connection::open(
+        root.path()
+            .join(codexly_service::app_data_migration::DATABASE),
+    )
+    .unwrap();
     db.execute(
         "UPDATE acp_plan_resources SET digest=? WHERE token=?",
         rusqlite::params!["0".repeat(64), resource["token"].as_str()],

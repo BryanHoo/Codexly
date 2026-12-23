@@ -7,7 +7,7 @@ async fn acp_journal_should_keep_released_catalog_schema_and_old_sql_writes_usab
     ))
     .unwrap();
     let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("state.sqlite3");
+    let path = root.path().join(crate::app_data_migration::DATABASE);
     let old = Connection::open(&path).unwrap();
     old.execute_batch(fixture["catalog"]["sql"].as_str().unwrap())
         .unwrap();

@@ -2,11 +2,7 @@ use super::{CatalogError, db_error, string};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 
-pub(super) fn initialize(db: &mut Connection) -> Result<(), CatalogError> {
-    // 多进程首次升级也在同一写事务检查列，避免同时 ALTER 导致一端初始化失败。
-    let tx = db
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(db_error)?;
+pub(super) fn initialize(tx: &rusqlite::Transaction<'_>) -> Result<(), CatalogError> {
     // 原生提交账本独立于厂商配置；与任务同库，删除任务时同步回收，无额外后台线程。
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS native_acp_submissions (
@@ -30,7 +26,7 @@ pub(super) fn initialize(db: &mut Connection) -> Result<(), CatalogError> {
         // 旧未完成记录缺省仍视为已发送，升级不能把未知结果误判成可重试。
         tx.execute_batch("ALTER TABLE native_acp_submissions ADD COLUMN reserved INTEGER NOT NULL DEFAULT 1 CHECK(reserved IN (0,1));").map_err(db_error)?;
     }
-    tx.commit().map_err(db_error)
+    Ok(())
 }
 
 pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value, CatalogError> {
@@ -242,7 +238,9 @@ mod recovery_tests {
         let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch("CREATE TABLE managed_tasks(id TEXT PRIMARY KEY);")
             .unwrap();
-        initialize(&mut db).unwrap();
+        let tx = db.transaction().unwrap();
+        initialize(&tx).unwrap();
+        tx.commit().unwrap();
         db
     }
     fn request(key: &str) -> Value {

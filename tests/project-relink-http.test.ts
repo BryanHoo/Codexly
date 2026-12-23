@@ -14,7 +14,7 @@ test("原目录改名后只能关联空闲的工作区路径，保留原项目",
   const taken = join(root, "taken");
   await mkdir(old, { recursive: true });
   await mkdir(taken);
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   await store.close();
   const server = createRustWebServer(
     { staticRoot: join(directory, "web"), workspaceRoots: [root] },

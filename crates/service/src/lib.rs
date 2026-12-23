@@ -3,6 +3,7 @@ pub mod acp_link;
 pub mod acp_process;
 pub mod acp_task_management;
 pub mod acp_transport;
+pub mod app_data_migration;
 pub mod catalog_search;
 pub mod conversation;
 pub mod encoding;
@@ -16,6 +17,7 @@ pub mod runtime;
 pub mod search;
 pub mod sidebar;
 pub mod sqlite_journal;
+mod sqlite_migrations;
 pub mod task_activity;
 pub mod workspace;
 

@@ -63,7 +63,8 @@ async fn acp_plan_state_should_rollback_cursor_for_corrupt_definition() {
     store.call("acp.plan.set",json!({"source":"desktop","scheduleId":"bad","definition":definition,"expectedRevision":0})).await.unwrap();
     store.call("acp.plan.arm",json!({"source":"desktop","scheduleId":"bad","expectedRevision":1,"expectedStateRevision":0,"nextRunAt":10})).await.unwrap();
     definition["engine"] = json!("invalid");
-    let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
+    let db =
+        rusqlite::Connection::open(root.path().join(crate::app_data_migration::DATABASE)).unwrap();
     db.execute(
         "UPDATE acp_scheduled_plans SET definition_json=?",
         [definition.to_string()],

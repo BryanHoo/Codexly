@@ -1,7 +1,5 @@
-import type { CatalogOperations } from "@codexly/core";
 import { rm } from "node:fs/promises";
-import type { Project } from "@codexly/protocol";
-import { afterEach, beforeEach, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import type { CliDependencies, RunCliOptions } from "./cli-command.js";
 import { STARTUP_UPDATE_APPLIED_ENV } from "./cli-startup-update.js";
 
@@ -20,125 +18,14 @@ afterEach(async () => {
   );
 });
 
-type ProjectRepositoryHarness = Omit<
-  ReturnType<CliDependencies["createProjectRepository"]>,
-  "migrateLegacyProjects" | "synchronize"
-> &
-  Readonly<{
-    migrateLegacyProjects: Mock<
-      ReturnType<CliDependencies["createProjectRepository"]>["migrateLegacyProjects"]
-    >;
-    synchronize: Mock<ReturnType<CliDependencies["createProjectRepository"]>["synchronize"]>;
-  }>;
-
-type StateRepositoryHarness = Awaited<ReturnType<CliDependencies["createStateRepository"]>> &
-  Readonly<{
-    diagnose: Mock<Awaited<ReturnType<CliDependencies["createStateRepository"]>>["diagnose"]>;
-    readProjectSourceMigration: Mock<
-      Awaited<ReturnType<CliDependencies["createStateRepository"]>>["readProjectSourceMigration"]
-    >;
-  }>;
-
 type CliHarness = Readonly<{
-  databaseClose: Mock<() => Promise<void>>;
   dependencies: CliDependencies;
-  lifecycle: string[];
   options: RunCliOptions;
-  project: Project;
-  projectRepository: ProjectRepositoryHarness;
-  stateRepository: StateRepositoryHarness;
   stderr: string[];
   stdout: string[];
 }>;
 
 export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarness {
-  const lifecycle: string[] = [];
-  const databaseClose = vi.fn(() => {
-    lifecycle.push("database.close");
-    return Promise.resolve();
-  });
-  const project = {
-    createdAt: "2026-07-23T00:00:00.000Z",
-    id: "project",
-    name: "project",
-    roots: [{ id: "root-project", path: "/workspace/project" }],
-  };
-  const projectRepository = {
-    list: vi.fn(() => Promise.resolve([project])),
-    migrateLegacyProjects: vi.fn(() => {
-      lifecycle.push("projects.migrate");
-      return Promise.resolve();
-    }),
-    read: vi.fn(() => Promise.resolve(project)),
-    register: vi.fn(),
-    remove: vi.fn(() => Promise.resolve(false)),
-    rename: vi.fn(() => Promise.resolve(undefined)),
-    reorder: vi.fn(() => Promise.resolve([project])),
-    synchronize: vi.fn(() => {
-      lifecycle.push("projects.synchronize");
-      return Promise.resolve([project]);
-    }),
-  };
-  const stateRepository = {
-    catalog: <K extends keyof CatalogOperations>(
-      _operation: K,
-      _payload: CatalogOperations[K][0],
-    ) => Promise.resolve(null as CatalogOperations[K][1]),
-    listAsyncQuestions: vi.fn(() => Promise.resolve([])),
-    discoverAsyncQuestions: vi.fn(() => Promise.resolve()),
-    updateAsyncQuestion: vi.fn(() => Promise.resolve(true)),
-    dismissAsyncQuestions: vi.fn(() => Promise.resolve()),
-    listProjectTodos: vi.fn(() => Promise.resolve([])),
-    saveProjectTodo: vi.fn(() => Promise.resolve()),
-    deleteProjectTodo: vi.fn(() => Promise.resolve(false)),
-    readProjectTodoAttachment: vi.fn(() => Promise.resolve(undefined)),
-    readSubmission: vi.fn(() => Promise.resolve(undefined)),
-    writeSubmission: vi.fn(() => Promise.resolve()),
-    addQueue: vi.fn((record) => Promise.resolve(record)),
-    setQueueExecution: vi.fn(() => Promise.resolve(true)),
-    close: databaseClose,
-    completeProjectSourceMigration: vi.fn(() => {
-      lifecycle.push("projects.migration.complete");
-      return Promise.resolve();
-    }),
-    diagnose: vi.fn(() =>
-      Promise.resolve({
-        busyTimeout: 5_000,
-        foreignKeys: true,
-        integrityCheck: "ok",
-        journalMode: "wal",
-        migrationVersion: 4,
-        synchronous: "normal",
-        writable: true,
-      }),
-    ),
-    deleteProject: vi.fn(() => Promise.resolve(false)),
-    deleteQueue: vi.fn(() => Promise.resolve(false)),
-    list: vi.fn(() => Promise.resolve([])),
-    listQueue: vi.fn(() => Promise.resolve([])),
-    listScheduledTaskAttachments: vi.fn(() => Promise.resolve([])),
-    listScheduledTasks: vi.fn(() => Promise.resolve([])),
-    migrateProject: vi.fn((_legacyProjectId, project) => Promise.resolve(project)),
-    readGlobalSettings: vi.fn(() => Promise.resolve(undefined)),
-    readProviderConnection: vi.fn(() => Promise.resolve(undefined)),
-    readScheduledTaskAttachment: vi.fn(() => Promise.resolve(undefined)),
-    readProjectDefaults: vi.fn(() => Promise.resolve(undefined)),
-    readProjectSourceMigration: vi.fn(() =>
-      Promise.resolve({ completed: true, recoverUnassigned: false }),
-    ),
-    readTaskSettings: vi.fn(() => Promise.resolve(undefined)),
-    read: vi.fn(() => Promise.resolve(undefined)),
-    replaceProjects: vi.fn((projects) => Promise.resolve(projects)),
-    replaceScheduledTasks: vi.fn((tasks) => Promise.resolve(tasks)),
-    reorderQueue: vi.fn(() => Promise.resolve()),
-    setProjectOrder: vi.fn(() => Promise.resolve([])),
-    upsertProject: vi.fn((project) => Promise.resolve(project)),
-    updateQueue: vi.fn(() => Promise.resolve(undefined)),
-    writeGlobalSettings: vi.fn((settings) => Promise.resolve(settings)),
-    writeProviderConnection: vi.fn((record) => Promise.resolve(record)),
-    writeProjectDefaults: vi.fn((_projectId, settings) => Promise.resolve(settings)),
-    writeTaskSettings: vi.fn((_projectId, _taskId, settings) => Promise.resolve(settings)),
-  };
   const dependencies: CliDependencies = {
     appVersion: "1.2.3",
     inspectAcpAgents: vi.fn(() =>
@@ -151,17 +38,20 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
       Promise.resolve({ latestVersion: "1.2.3", status: "current" as const }),
     ),
     confirmAppUpdate: vi.fn(() => Promise.resolve(false)),
-    createProjectRepository: vi.fn(() => {
-      lifecycle.push("projects.create");
-      return projectRepository;
-    }),
-    createStateRepository: vi.fn(() => Promise.resolve(stateRepository)),
+    diagnoseStorage: vi.fn(() =>
+      Promise.resolve({
+        busyTimeout: 5_000,
+        foreignKeys: true,
+        integrityCheck: "ok",
+        journalMode: "wal",
+        migrationVersion: 35,
+        synchronous: "full",
+        writable: true,
+      }),
+    ),
     generateLanPairingCode: vi.fn(() => "fixed-test-pairing-code"),
     listLanAccessUrls: vi.fn((port: number) => [`http://192.168.1.20:${String(port)}`]),
-    launchServer: vi.fn(() => {
-      lifecycle.push("server.launch");
-      return Promise.resolve();
-    }),
+    launchServer: vi.fn(() => Promise.resolve()),
     nodeVersion: "24.19.0",
     installAppUpdate: vi.fn(() => Promise.resolve()),
     restartAfterUpdate: vi.fn(() => Promise.resolve(0)),
@@ -172,9 +62,7 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
   const stdout: string[] = [];
 
   return {
-    databaseClose,
     dependencies,
-    lifecycle,
     options: {
       dependencies,
       stderr: (message: string) => {
@@ -184,9 +72,6 @@ export function createHarness(overrides: Partial<CliDependencies> = {}): CliHarn
         stdout.push(message);
       },
     },
-    project,
-    projectRepository,
-    stateRepository,
     stderr,
     stdout,
   };

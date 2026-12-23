@@ -58,7 +58,7 @@ async fn acp_submission_should_reserve_once_across_sqlite_connections() {
         .unwrap();
     let gate = Arc::new(std::sync::Barrier::new(2));
     let workers: Vec<_> = (0..2).map(|_| {
-        let path = root.path().join("state.sqlite3");
+        let path = root.path().join(crate::app_data_migration::DATABASE);
         let gate = Arc::clone(&gate);
         std::thread::spawn(move || {
             let mut db = Connection::open(path).unwrap();

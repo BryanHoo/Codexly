@@ -66,7 +66,11 @@ async fn acp_plan_restore_should_remove_caches_on_digest_failure_and_reject_stal
             .await
             .is_err()
     );
-    let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
+    let db = rusqlite::Connection::open(
+        root.path()
+            .join(codexly_service::app_data_migration::DATABASE),
+    )
+    .unwrap();
     db.execute(
         "UPDATE acp_plan_resources SET digest=? WHERE token=?",
         rusqlite::params!["0".repeat(64), resources[1]["token"].as_str()],
@@ -200,7 +204,11 @@ async fn acp_plan_upload_should_remove_partial_chunks_after_storage_failure() {
         .call("acp.plan.list", json!({"source":"desktop","limit":1}))
         .await
         .unwrap();
-    let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
+    let db = rusqlite::Connection::open(
+        root.path()
+            .join(codexly_service::app_data_migration::DATABASE),
+    )
+    .unwrap();
     db.execute_batch("CREATE TRIGGER fail_second_chunk BEFORE INSERT ON acp_plan_resource_chunks WHEN NEW.offset>0 BEGIN SELECT RAISE(ABORT,'disk failure'); END;").unwrap();
     let uploaded =
         workspace::store_attachment(root.path(), "p", "file", "a.bin", &vec![42; 300000])
@@ -307,7 +315,11 @@ async fn acp_plan_upload_should_reject_external_paths_size_and_bad_text() {
         .await,
         Err(AppError::RequestCancelled)
     ));
-    let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
+    let db = rusqlite::Connection::open(
+        root.path()
+            .join(codexly_service::app_data_migration::DATABASE),
+    )
+    .unwrap();
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM acp_plan_resources", [], |r| r
             .get::<_, i64>(0))

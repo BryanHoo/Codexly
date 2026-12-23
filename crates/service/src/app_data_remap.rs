@@ -80,7 +80,7 @@ pub(super) fn remap(db: &Connection, sql: &str, source: &Path, root: &Path) -> i
         }
     }
     if changed {
-        crate::infrastructure::atomic_file::write_with(&preferences_path, |file| {
+        crate::atomic_file::write_with(&preferences_path, |file| {
             file.write_all(&serde_json::to_vec(&preferences)?)
         })?;
     }

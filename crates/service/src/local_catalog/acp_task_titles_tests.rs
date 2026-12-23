@@ -102,7 +102,7 @@ async fn task_status_patch_should_not_erase_a_concurrent_title_commit() {
     let root = tempfile::tempdir().unwrap();
     let store = LocalCatalog::at(root.path()).unwrap();
     store.call("task.put", sample("race")).await.unwrap();
-    let path = root.path().join("state.sqlite3");
+    let path = root.path().join(crate::app_data_migration::DATABASE);
     let mut writer = Connection::open(&path).unwrap();
     let transaction = writer
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -140,7 +140,7 @@ async fn task_status_patch_should_not_erase_a_concurrent_title_commit() {
 #[tokio::test]
 async fn acp_title_should_preserve_old_rows_and_consume_failed_or_archived_claims() {
     let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("state.sqlite3");
+    let path = root.path().join(crate::app_data_migration::DATABASE);
     let original = LocalCatalog::at(root.path()).unwrap();
     original.call("task.put", sample("old")).await.unwrap();
     drop(original);

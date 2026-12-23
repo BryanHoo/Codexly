@@ -1,34 +1,12 @@
-import type {
-  AsyncQuestionRepository,
-  LocalCatalogStore,
-  AgentSettingsRepository,
-  AgentProviderConnectionRepository,
-  AgentQueueRepository,
-  TaskSubmissionRepository,
-  ProjectTodoRepository,
-  ProjectProjectionStore,
-} from "@codexly/core";
 import type { SqliteDatabaseDiagnostics } from "@codexly/server";
 
-export interface CliManagedStateRepository
-  extends
-    ProjectProjectionStore,
-    LocalCatalogStore,
-    AgentSettingsRepository,
-    AgentProviderConnectionRepository,
-    AgentQueueRepository,
-    TaskSubmissionRepository,
-    AsyncQuestionRepository,
-    ProjectTodoRepository {
-  close: () => Promise<void>;
-  diagnose: () => Promise<SqliteDatabaseDiagnostics>;
-}
+export const STATE_DATABASE = "state-v2.sqlite3";
 
 export function assertDatabaseDiagnostics(diagnostics: SqliteDatabaseDiagnostics): void {
   if (!diagnostics.writable) {
     throw new Error("SQLite database is not writable");
   }
-  if (diagnostics.migrationVersion < 1) {
+  if (diagnostics.migrationVersion !== 35) {
     throw new Error("SQLite migrations are not applied");
   }
   if (diagnostics.integrityCheck !== "ok") {
@@ -39,7 +17,7 @@ export function assertDatabaseDiagnostics(diagnostics: SqliteDatabaseDiagnostics
   }
   if (
     !diagnostics.foreignKeys ||
-    diagnostics.synchronous !== "normal" ||
+    diagnostics.synchronous !== "full" ||
     diagnostics.busyTimeout !== 5_000
   ) {
     throw new Error("SQLite PRAGMA configuration is invalid");

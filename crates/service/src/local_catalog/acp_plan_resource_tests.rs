@@ -87,7 +87,7 @@ async fn acp_resource_should_rollback_binding_and_cascade_delete() {
     stage_resource(&store, "old", "a").await;
     stage_resource(&store, "new", "b").await;
     save_resource(&store, "old", "a", 0).await.unwrap();
-    let db = Connection::open(root.path().join("state.sqlite3")).unwrap();
+    let db = Connection::open(root.path().join(crate::app_data_migration::DATABASE)).unwrap();
     let version: i64 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
@@ -197,7 +197,7 @@ async fn acp_resource_should_reject_invalid_bytes_and_scope() {
     assert!(store.read_plan_resource_chunk(foreign, 0).await.is_err());
     assert!(save_resource(&store, "file", "wrong-ref", 0).await.is_err());
     // 私有数据库中的块被破坏后，读取必须报错，不能交付不完整内容。
-    let db = Connection::open(root.path().join("state.sqlite3")).unwrap();
+    let db = Connection::open(root.path().join(crate::app_data_migration::DATABASE)).unwrap();
     db.execute(
         "UPDATE acp_plan_resource_chunks SET content=x'00' WHERE token='file'",
         [],

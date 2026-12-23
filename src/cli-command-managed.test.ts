@@ -35,7 +35,7 @@ describe("CLI managed startup", () => {
           managed: { root, state: { phase: "starting", lan } },
         });
         expect(f.dependencies.checkAppUpdate).not.toHaveBeenCalled();
-        expect(f.databaseClose).toHaveBeenCalledOnce();
+        expect(f.dependencies.diagnoseStorage).not.toHaveBeenCalled();
       } finally {
         await rm(root, { recursive: true, force: true });
       }

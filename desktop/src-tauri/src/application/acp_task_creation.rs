@@ -291,7 +291,11 @@ mod tests {
             .call("task.read", json!({"id":"initialise"}))
             .await
             .unwrap();
-        let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
+        let db = rusqlite::Connection::open(
+            root.path()
+                .join(codexly_service::app_data_migration::DATABASE),
+        )
+        .unwrap();
         db.execute_batch("CREATE TRIGGER fail_acp_creation BEFORE INSERT ON managed_tasks BEGIN SELECT RAISE(FAIL,'fixture'); END;").unwrap();
         assert!(
             super::create(root.path(), &catalog, "temporary", "codex", "retry")

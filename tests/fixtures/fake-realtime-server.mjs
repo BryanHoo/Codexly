@@ -16,7 +16,7 @@ const persistenceRoot = await mkdtemp(join(tmpdir(), "codexly-e2e-acp-"));
 const workspace = join(persistenceRoot, "项目 workspace");
 const data = join(persistenceRoot, "data");
 await Promise.all([mkdir(join(workspace, "示例项目"), { recursive: true }), mkdir(data)]);
-const persistence = await SqliteStateRepository.open(join(data, "state.sqlite3"));
+const persistence = await SqliteStateRepository.open(join(data, "state-v2.sqlite3"));
 const staticRoot = join(runDirectory, "dist/web");
 const pairingCode = process.env["CODEXLY_E2E_PAIRING_CODE"];
 const project = {

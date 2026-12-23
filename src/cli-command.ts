@@ -6,20 +6,17 @@ import {
   legacyStorageDirectories,
 } from "@codexly/core/app-storage-paths";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { binary } from "./rust-web-server.js";
 import { fileURLToPath } from "node:url";
-import type { LocalCatalogStore, ProjectProjectionStore, ProjectRepository } from "@codexly/core";
+import type { SqliteDatabaseDiagnostics } from "@codexly/server";
 import type { AppUpdateProgress } from "@codexly/protocol";
 import { inspectOfficialAcpAgents } from "@codexly/provider-acp";
-import {
-  normalizeAllowedHost,
-  SqliteStateRepository,
-  LocalProjectRepository,
-} from "@codexly/server";
+import { normalizeAllowedHost } from "@codexly/server";
 import packageManifest from "../package.json" with { type: "json" };
 import { parseStartOptions, CLI_COMMAND_HELP, CLI_HELP } from "./cli-command-options.js";
 import { launchServer } from "./cli-launch.js";
-import type { CliManagedStateRepository } from "./cli-state-repository.js";
 import {
   confirmTerminalAppUpdate,
   createStartupAppUpdateOperations,
@@ -35,17 +32,10 @@ import {
   parseSessionTtl,
   validateLanPassword,
 } from "./lan-access.js";
-interface CliManagedProjectRepository extends ProjectRepository {
-  migrateLegacyProjects(options: { recoverUnassigned: boolean }): Promise<void>;
-  synchronize(): ReturnType<ProjectRepository["list"]>;
-}
 
 export interface CliDependencies extends CliDoctorDependencies {
   checkAppUpdate: () => Promise<StartupAppUpdateCheck>;
   confirmAppUpdate: (currentVersion: string, latestVersion: string) => Promise<boolean>;
-  createProjectRepository: (input: {
-    projection: ProjectProjectionStore;
-  }) => CliManagedProjectRepository;
   launchServer: typeof launchServer;
   generateLanPairingCode: () => string;
   listLanAccessUrls: (port: number) => readonly string[];
@@ -72,15 +62,14 @@ const defaultDependencies: CliDependencies = {
   checkAppUpdate: startupAppUpdate.check,
   inspectAcpAgents: inspectOfficialAcpAgents,
   confirmAppUpdate: confirmTerminalAppUpdate,
-  createProjectRepository: ({ projection }) =>
-    new LocalProjectRepository(
-      projection as CliManagedStateRepository & LocalCatalogStore,
-      projection,
-    ),
-  createStateRepository: (databasePath) =>
-    SqliteStateRepository.open(databasePath, {
-      legacyDirectories: legacyStorageDirectories(defaultCodexHome()),
-    }),
+  diagnoseStorage: async (root) => {
+    const { stdout } = await promisify(execFile)(binary, [
+      "--doctor-storage",
+      root,
+      ...legacyStorageDirectories(defaultCodexHome()),
+    ]);
+    return JSON.parse(stdout) as SqliteDatabaseDiagnostics;
+  },
   generateLanPairingCode,
   listLanAccessUrls,
   nodeVersion: process.versions.node,
@@ -141,30 +130,10 @@ async function runStart(
     }
   }
 
-  const stateRepository = await dependencies.createStateRepository(
-    join(applicationDirectory, "state.sqlite3"),
-  );
-  try {
-    const projectRepository = dependencies.createProjectRepository({
-      projection: stateRepository,
-    });
-    const projectSourceMigration = await stateRepository.readProjectSourceMigration();
-    if (!projectSourceMigration.completed) {
-      await projectRepository.migrateLegacyProjects({
-        recoverUnassigned: projectSourceMigration.recoverUnassigned,
-      });
-    }
-    await projectRepository.synchronize();
-    if (!projectSourceMigration.completed) {
-      await stateRepository.completeProjectSourceMigration();
-    }
-  } finally {
-    // execve 不会执行 JS 清理逻辑，迁移事务和 Worker 必须在交接前全部结束。
-    await stateRepository.close();
-  }
   if (managed?.signal.aborted) return 0;
   await dependencies.launchServer({
     applicationDirectory,
+    legacyDirectories: legacyStorageDirectories(defaultCodexHome()),
     environment,
     host: options.lan ? "0.0.0.0" : "127.0.0.1",
     port,

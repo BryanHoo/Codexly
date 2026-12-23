@@ -1,16 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import {
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { webTargets } from "../.pnpmfile.mjs";
@@ -55,12 +46,6 @@ export async function verifyWebAcp(app, tarball, root, archives) {
   const directory = join(root, "package/node_modules", name);
   const acpHost = join(directory, process.platform === "win32" ? "acp-host.exe" : "acp-host");
 
-  // 发布包只提供 CLI 入口。迁移 Worker 复用本机 SQLite 驱动，避免打包检查时联网安装。
-  symlinkSync(
-    realpathSync("node_modules/better-sqlite3"),
-    join(root, "package/node_modules/better-sqlite3"),
-    "junction",
-  );
   const args = [join(dist, "cli.js"), "start", "--no-open"];
   const env = {
     ...process.env,

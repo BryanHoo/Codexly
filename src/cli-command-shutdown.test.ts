@@ -19,28 +19,14 @@ describe("runCli shutdown and help", () => {
     expect(errorHarness.stderr.join("")).toContain("\u001B[31m[错误]\u001B[0m");
   });
 
-  it("closes SQLite without starting Codex when HTTP Server creation fails", async () => {
+  it("reports native server startup failure", async () => {
     const harness = createHarness({
       launchServer: vi.fn(() => Promise.reject(new Error("server startup failed"))),
     });
 
     await expect(runCli(["start"], harness.options)).resolves.toBe(1);
 
-    expect(harness.databaseClose).toHaveBeenCalledOnce();
-    expect(harness.lifecycle).toEqual([
-      "projects.create",
-      "projects.synchronize",
-      "database.close",
-    ]);
     expect(harness.stderr.join("")).toContain("server startup failed");
-  });
-
-  it("does not hand off if closing the migration worker fails", async () => {
-    const harness = createHarness();
-    harness.databaseClose.mockRejectedValue(new Error("close failed"));
-    await expect(runCli(["start"], harness.options)).resolves.toBe(1);
-    expect(harness.databaseClose).toHaveBeenCalledOnce();
-    expect(harness.dependencies.launchServer).not.toHaveBeenCalled();
   });
 
   it("prints complete English help and rejects unknown commands or missing option values", async () => {

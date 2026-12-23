@@ -16,7 +16,7 @@ Node 使用 [os.homedir()](https://nodejs.org/api/os.html#oshomedir)，桌面端
 
 目录布局：
 
-- `~/.codexly/state.sqlite3`：主 SQLite 数据库，保存项目、任务、标题预览、队列、异步问题、项目待办、常用提示词、ACP 定时计划、应用偏好与跨进程存储租约。
+- `~/.codexly/state-v2.sqlite3`：主 SQLite 数据库，保存项目、任务、标题预览、队列、异步问题、项目待办、常用提示词、ACP 定时计划、应用偏好与跨进程存储租约。
 - `~/.codexly/engines/acp/`：ACP 运行时目录：
   - `agents/<engine>.json` 与 `agents/runtimes/<engine>/revision-<uuid>/`：各 Agent 原子注册记录与私有托管运行时。
   - `history/`：可淘汰 ACP 历史正文缓存与内嵌正文附件（同机共享 **256 MiB** 容量目标）。
@@ -37,7 +37,7 @@ Node 使用 [os.homedir()](https://nodejs.org/api/os.html#oshomedir)，桌面端
 | 应用偏好             | `acp_application_preferences`               | 辅助生成模型/提示词、默认打开应用、跟进方式与宠物设置    |
 | 迁移完成标记         | `managed_catalog_migration`                 | 与全部旧数据导入记录在同一事务提交                       |
 
-两端共用 `packages/protocol/src/local-catalog-schema.json` 的表定义与 `app-storage-migration.json` 的导入 SQL。SQLite 开启 [WAL](https://www.sqlite.org/wal.html)、[外键约束](https://www.sqlite.org/foreignkeys.html) 与 5 秒 busy timeout：Web 全部 `better-sqlite3` 同步操作运行在独立 `worker_threads` Worker 中，桌面端在阻塞池执行。切回窗口时仅使项目、任务、归档和置顶列表失效，不在后台轮询读取聊天正文。
+两端共用 `packages/protocol/src/sqlite-migrations.json` 的版本序列、`local-catalog-schema.json` 的表定义与 `app-storage-migration.json` 的导入 SQL。SQLite 开启 [WAL](https://www.sqlite.org/wal.html)、[外键约束](https://www.sqlite.org/foreignkeys.html) 和 5 秒 busy timeout。Web 与桌面均由 Rust 执行迁移和业务读写，业务连接使用 `synchronous=FULL`。切回窗口时仅使项目、任务、归档和置顶列表失效，不在后台轮询读取聊天正文。
 
 ## 项目、任务标题与生命周期
 
@@ -70,6 +70,10 @@ Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite
 
 ## 旧版数据升级与只读兼容
 
+新版 Web 与桌面共用 [Rust 迁移入口](../../crates/service/src/app_data_migration.rs)。第一次启动前请先退出旧版 Web 和桌面进程。若旧实例仍持有宿主锁，新版停止首次迁移，旧实例可继续运行。新版用独立端点，两个版本不能同时托管会话。
+
+新版优先只读打开同目录的 `state.sqlite3`，用 SQLite 快照保留已提交的 WAL 内容，校验后发布到 `state-v2.sqlite3`。只对新库应用迁移。版本升级按版本提交，原生表、回填、可见性视图和变更触发器在启动锁内一起提交。升级失败时先排除故障，再重新启动以继续迁移。旧版可继续使用原库，两个库在首次快照之后的改动各自保留，不自动同步。切换版本前请核对未完成队列和定时计划，防止两个版本先后执行同一任务。数据库以外的历史、附件、Agent 配置仍共用原目录。
+
 从早期非 ACP 版本升级时，首次启动会自动检测并按需导入以下遗留目录，已在目标库中记录完成标记的源目录不会重复导入：
 
 - 遗留 Web 目录（`<CODEX_HOME>/codexly` 或 `~/.codex/codexly`）通过 `VACUUM INTO` 生成一致快照并原子发布；遗留桌面目录（`com.codexly.desktop` 应用数据目录）在共享事务内按规范化路径合并项目与任务，保留原文件便于恢复。
@@ -77,6 +81,8 @@ Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite
 - **旧空标题任务预览回填**：仅对缺少正式名称与持久预览的旧 Codex 绑定任务，以只读方式查询 `state_5.sqlite`（位于 `CODEX_SQLITE_HOME`、`CODEX_HOME` 或 `~/.codex`）补齐预览，不调用模型，不改变排序或归档状态。
 
 ## 验证入口
+
+- 共享迁移测试运行 `cargo test --locked --manifest-path crates/Cargo.toml app_data_migration`。跨进程启动测试运行 `cargo test --locked --manifest-path crates/Cargo.toml --test storage_startup`。运行 `pnpm build:node` 后执行 `pnpm exec vitest run tests/rust-storage.test.ts src/rust-migration.test.ts src/rust-queue-upgrade.test.ts`。
 
 - `pnpm exec vitest run packages/server/src/local-catalog*.test.ts`：目录持久化、迁移合并、任务预览、重启恢复与 HTTP 管理流程。
 - `pnpm exec vitest run packages/server/src/acp-plan*.test.ts`：ACP 定时计划定义、资源分块、调度与恢复。

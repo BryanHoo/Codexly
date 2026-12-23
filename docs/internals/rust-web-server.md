@@ -6,11 +6,11 @@ Web 和移动端唯一的 HTTP / WebSocket 服务是 Rust 可执行文件。桌�
 
 ## 启动与边界
 
-- npm CLI 仅在启动时解析选项、检查更新、读取托管配置并处理旧库迁移。释放迁移 Worker 后，macOS 和 Linux 直接用 Rust 替换当前进程，保留 PID。Windows 启动 Rust 并等待就绪后返回。配置通过标准输入交接，Unix 使用写入前已解除链接的私有文件，Windows 使用匿名管道。
+- npm CLI 仅在启动时解析选项、检查更新、读取托管配置和解析旧目录路径。Rust 服务在接受请求前调用共享存储迁移，`doctor` 通过 `--doctor-storage` 检查同一套存储。macOS 和 Linux 直接用 Rust 替换当前进程，保留 PID。Windows 启动 Rust 并等待就绪后返回。配置通过标准输入交接，Unix 使用写入前已解除链接的私有文件，Windows 使用匿名管道。
 - Rust 负责端口递增、就绪提示、打开浏览器、信号处理、托管实例控制和宿主回收。开发工具和测试调用的 `createRustWebServer` 保留原管道协议，父进程关闭管道后服务退出。
 - 浏览器和移动浏览器直接访问 [Axum](https://docs.rs/axum/latest/axum/) 的 HTTP 和 WebSocket 入口。Rust 校验 Host、Origin 和局域网会话，限制配对失败次数。退出会话、过期和容量淘汰会通知对应 WebSocket。
 - 桌面使用 [Tauri IPC](https://v2.tauri.app/develop/calling-rust/)，无需监听 Web 端口。两端编译同一份 `crates/service` 目录服务，复用共享 SQL、项目与任务投影、提示词、应用偏好、计划和提交记录。两端保留各自的 SQLite 连接和前端事件序号，共享运行中的 ACP 会话。
-- 使用原有 `~/.codexly/state.sqlite3`，保留 [SQLite WAL](https://www.sqlite.org/wal.html) 和忙等待机制。同步查询通过 [Tokio 阻塞线程池](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) 执行。Web 文件与 Git 接口沿用路径摘要作为根目录 ID，桌面保留项目 ID 加后缀的格式。
+- 使用 `~/.codexly/state-v2.sqlite3`，首次从旧库[只读导入](local-catalog.md#旧版数据升级与只读兼容)，保留 [SQLite WAL](https://www.sqlite.org/wal.html) 和忙等待机制。同步查询通过 [Tokio 阻塞线程池](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) 执行。Web 文件与 Git 接口沿用路径摘要作为根目录 ID，桌面保留项目 ID 加后缀的格式。
 - Web 必须使用与桌面共用的 Bun ACP Host。CLI 校验平台包版本和可执行文件，Rust 在报告就绪前通过共享连接请求 `agents.progress`，等待最多 5 秒。宿主不可用时启动失败，终端提示原因，退出码为 1。仅嵌入测试显式注入 JS 夹具。请求通过有界通道发送，宿主通过反向调用访问 Rust 目录。Web 在处理宿主响应帧时固定快照水位，按项目维护有界历史，超出保留窗口时请求前端重新同步。
 
 ## 一致性与兼容性

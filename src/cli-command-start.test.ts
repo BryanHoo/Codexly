@@ -51,14 +51,11 @@ describe("runCli startup", () => {
     expect(harness.stdout.join("")).toContain("[成功] Node.js 24.19.0");
     expect(harness.stdout.join("")).toContain("[成功] ACP codex 协议 v1 (codex-acp)");
     expect(harness.stdout.join("")).toContain("[成功] ACP claude 协议 v1 (claude-acp)");
-    expect(harness.dependencies.createStateRepository).toHaveBeenCalledWith(
-      join(homedir(), ".codexly", "state.sqlite3"),
-    );
+    expect(harness.dependencies.diagnoseStorage).toHaveBeenCalledWith(join(homedir(), ".codexly"));
     expect(harness.stdout.join("")).toContain("[成功] SQLite 可写");
-    expect(harness.stdout.join("")).toContain("[成功] SQLite migration 4");
+    expect(harness.stdout.join("")).toContain("[成功] SQLite migration 35");
     expect(harness.stdout.join("")).toContain("[成功] SQLite integrity_check ok");
     expect(harness.stdout.join("")).toContain("[成功] SQLite journal_mode wal");
-    expect(harness.databaseClose).toHaveBeenCalledOnce();
   });
 
   it("reports configuration failures before opening SQLite", async () => {
@@ -69,7 +66,7 @@ describe("runCli startup", () => {
     });
     await expect(runCli(["doctor"], harness.options)).resolves.toBe(1);
     expect(harness.stderr.join("")).toContain("configLoad /home/config.toml:3:5");
-    expect(harness.dependencies.createStateRepository).not.toHaveBeenCalled();
+    expect(harness.dependencies.diagnoseStorage).not.toHaveBeenCalled();
   });
 
   it("returns a non-zero code when doctor finds an unsupported Node.js", async () => {
@@ -79,49 +76,34 @@ describe("runCli startup", () => {
     expect(harness.stderr.join("")).toContain("需要 Node.js 24.0.0 或更高版本");
   });
 
-  it("closes SQLite when doctor diagnostics fail", async () => {
+  it("reports native SQLite diagnostic failures", async () => {
     const harness = createHarness();
-    harness.stateRepository.diagnose.mockRejectedValue(new Error("integrity unavailable"));
+    vi.mocked(harness.dependencies.diagnoseStorage).mockRejectedValue(
+      new Error("integrity unavailable"),
+    );
 
     await expect(runCli(["doctor"], harness.options)).resolves.toBe(1);
 
-    expect(harness.databaseClose).toHaveBeenCalledOnce();
     expect(harness.stderr.join("")).toContain("integrity unavailable");
   });
 
-  it("hands off to Rust after releasing the migration worker", async () => {
+  it("hands off storage paths to Rust without opening a CLI repository", async () => {
     const harness = createHarness();
-    const readSettings = vi.spyOn(harness.stateRepository, "readGlobalSettings");
     await expect(runCli(["start"], harness.options)).resolves.toBe(0);
-
-    expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
-    expect(readSettings).not.toHaveBeenCalled();
-    expect(harness.dependencies.createProjectRepository).toHaveBeenCalledWith({
-      projection: harness.stateRepository,
-    });
-    expect(harness.projectRepository.synchronize).toHaveBeenCalledOnce();
+    expect(harness.dependencies.diagnoseStorage).not.toHaveBeenCalled();
     const [serverOptions] = vi.mocked(harness.dependencies.launchServer).mock.calls[0] ?? [];
     expect(serverOptions).toMatchObject({
       applicationDirectory: join(homedir(), ".codexly"),
       staticRoot: "/package/dist/web",
       standaloneCwd: homedir(),
     });
-    expect(harness.dependencies.createStateRepository).toHaveBeenCalledWith(
-      join(homedir(), ".codexly", "state.sqlite3"),
-    );
+    expect(serverOptions?.legacyDirectories).toContain(join(homedir(), ".codex", "codexly"));
     expect(harness.dependencies.launchServer).toHaveBeenCalledWith(
       expect.objectContaining({ host: "127.0.0.1", port: 3210 }),
     );
     expect(harness.dependencies.launchServer).toHaveBeenCalledWith(
       expect.objectContaining({ openBrowser: true }),
     );
-
-    expect(harness.lifecycle).toEqual([
-      "projects.create",
-      "projects.synchronize",
-      "database.close",
-      "server.launch",
-    ]);
   });
 
   it("passes configured workspace roots to the server", async () => {
@@ -138,37 +120,15 @@ describe("runCli startup", () => {
     expect(serverOptions?.workspaceRoots).toEqual(["/workspace/apps", "/workspace/libs"]);
   });
 
-  it("stops startup and cleans resources when project synchronization fails", async () => {
+  it("rejects a diagnostic report with reduced durability", async () => {
     const harness = createHarness();
-    harness.projectRepository.synchronize.mockRejectedValue(new Error("project sync failed"));
-
-    await expect(runCli(["start"], harness.options)).resolves.toBe(1);
-
-    expect(harness.dependencies.launchServer).not.toHaveBeenCalled();
-    expect(harness.databaseClose).toHaveBeenCalledOnce();
-    expect(harness.lifecycle).toEqual(["projects.create", "database.close"]);
-    expect(harness.stderr.join("")).toContain("project sync failed");
-  });
-
-  it("migrates legacy projects before synchronization and only then marks migration complete", async () => {
-    const harness = createHarness();
-    harness.stateRepository.readProjectSourceMigration.mockResolvedValue({
-      completed: false,
-      recoverUnassigned: true,
+    const report = await harness.dependencies.diagnoseStorage("fixture");
+    vi.mocked(harness.dependencies.diagnoseStorage).mockResolvedValue({
+      ...report,
+      synchronous: "normal",
     });
-    await expect(runCli(["start"], harness.options)).resolves.toBe(0);
-
-    expect(harness.dependencies.launchServer).toHaveBeenCalledOnce();
-    expect(harness.projectRepository.migrateLegacyProjects).toHaveBeenCalledWith({
-      recoverUnassigned: true,
-    });
-    expect(harness.lifecycle.slice(0, 5)).toEqual([
-      "projects.create",
-      "projects.migrate",
-      "projects.synchronize",
-      "projects.migration.complete",
-      "database.close",
-    ]);
+    await expect(runCli(["doctor"], harness.options)).resolves.toBe(1);
+    expect(harness.stderr.join("")).toContain("PRAGMA");
   });
 
   it("defaults to start when no command is provided", async () => {

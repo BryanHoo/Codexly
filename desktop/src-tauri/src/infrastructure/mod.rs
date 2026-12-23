@@ -8,7 +8,6 @@ pub mod diagnostics;
 pub use codexly_service::filesystem;
 pub use codexly_service::project_directory_create;
 pub use codexly_service::scheduled_tasks;
-use codexly_service::sqlite_journal;
 pub mod temporary_task_storage;
 pub mod temporary_workspace;
 pub use codexly_service::temporary_workspace_settings;

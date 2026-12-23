@@ -306,7 +306,11 @@ mod tests {
     async fn acp_plan_executor_should_keep_known_result_after_run_write_failure() {
         let (root, store) = setup().await;
         let ledger = store.clone();
-        let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
+        let db = rusqlite::Connection::open(
+            root.path()
+                .join(codexly_service::app_data_migration::DATABASE),
+        )
+        .unwrap();
         db.execute_batch("CREATE TRIGGER fail_plan_result BEFORE UPDATE ON acp_plan_runs WHEN NEW.status='started' BEGIN SELECT RAISE(ABORT,'run failed'); END;").unwrap();
         let result = execute_with(
             root.path(),
@@ -378,7 +382,11 @@ mod tests {
         })
         .await
         .unwrap();
-        let db = rusqlite::Connection::open(root.path().join("state.sqlite3")).unwrap();
+        let db = rusqlite::Connection::open(
+            root.path()
+                .join(codexly_service::app_data_migration::DATABASE),
+        )
+        .unwrap();
         db.execute("DELETE FROM native_acp_submissions", [])
             .unwrap();
         db.execute(

@@ -2,6 +2,7 @@ import { createRustWebServer } from "../src/rust-web-server.js";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { SqliteStateRepository } from "@codexly/server";
 import { CodexlyClient } from "@codexly/client";
 import type { AgentEvent } from "@codexly/protocol";
 import { expect, it } from "vitest";
@@ -9,14 +10,15 @@ import { WebSocket as NodeWebSocket } from "ws";
 
 import {
   createWorkspace,
-  openRepository,
+  repositories,
 } from "../packages/server/src/sqlite-state-repository.test-support.js";
 
 it.each(["codex", "claude"] as const)(
   "streams a %s ACP prompt through the HTTP server and WebSocket",
   async (engine) => {
     const root = await createWorkspace();
-    const store = await openRepository(root);
+    const store = await SqliteStateRepository.open(join(root, "state-v2.sqlite3"));
+    repositories.push(store);
     const project = {
       id: "p",
       createdAt: "2026-07-23T00:00:00.000Z",

@@ -82,10 +82,8 @@
     "check:changed": "node tools/check-changed.mjs",
     "eval:prompts": "vitest run evals/ --maxWorkers 1"
   },
-  "dependencies": {
-    "better-sqlite3": "catalog:"
-  },
   "devDependencies": {
+    "better-sqlite3": "catalog:",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@types/ws": "catalog:",

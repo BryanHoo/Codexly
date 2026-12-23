@@ -1,5 +1,9 @@
 import { join } from "node:path";
-import type { AgentRuntimeProvider, LocalCatalogStore } from "@codexly/core";
+import type {
+  AgentRuntimeProvider,
+  AgentSettingsRepository,
+  LocalCatalogStore,
+} from "@codexly/core";
 import {
   AcpApplicationRuntime,
   importAcpLegacyGlobalInstructions,
@@ -7,14 +11,13 @@ import {
   type AcpAgentLauncher,
   type AcpRuntimeDiagnostic,
 } from "@codexly/provider-acp";
-import type { CliManagedStateRepository } from "./cli-state-repository.js";
 
 export interface CliAcpRuntime extends AgentRuntimeProvider {
   close(): Promise<void>;
 }
 export interface CreateCliAcpRuntimeInput {
   applicationDirectory: string;
-  store: CliManagedStateRepository & LocalCatalogStore;
+  store: Pick<AgentSettingsRepository, "readGlobalSettings"> & LocalCatalogStore;
   environment: NodeJS.ProcessEnv;
   launch?: AcpAgentLauncher;
   onDiagnostic?: (entry: AcpRuntimeDiagnostic) => void;

@@ -25,7 +25,7 @@ fn application_preferences_should_merge_cross_connection_patches_and_preserve_nu
     ]
     .into_iter()
     .map(|changes| {
-        let path = dir.path().join("state.sqlite3");
+        let path = dir.path().join(crate::app_data_migration::DATABASE);
         let gate = Arc::clone(&gate);
         std::thread::spawn(move || {
             let mut db = Connection::open(path).unwrap();
@@ -94,7 +94,7 @@ fn application_preferences_should_fail_on_damaged_snapshot_without_replacement()
             &json!({"baseline":baseline(),"changes":{"taskTitlePrompt":"标题"}}),
         )
         .unwrap();
-    let db = Connection::open(dir.path().join("state.sqlite3")).unwrap();
+    let db = Connection::open(dir.path().join(crate::app_data_migration::DATABASE)).unwrap();
     db.execute(
         "UPDATE acp_application_preferences SET settings_json='{}' WHERE id=1",
         [],

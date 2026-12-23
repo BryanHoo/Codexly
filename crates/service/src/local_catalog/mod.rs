@@ -82,7 +82,7 @@ pub fn project_path(path: &Path) -> String {
 
 impl LocalCatalog {
     pub fn at(app_data: &Path) -> Result<Self, CatalogError> {
-        let path = app_data.join("state.sqlite3");
+        let path = app_data.join(crate::app_data_migration::DATABASE);
         let mut stores = STORES
             .get_or_init(Default::default)
             .lock()
@@ -168,6 +168,30 @@ impl LocalCatalog {
         self.with_database(|db| operations::execute(db, operation, payload))
     }
     // 类型化二进制端口共用连接初始化与互斥，避免把字节转成 JSON。
+    /// 复用业务连接的实际 PRAGMA。写入探针始终回滚，诊断不能占用迁移版本。
+    pub fn diagnose(&self) -> Result<Value, CatalogError> {
+        self.with_database(|db| {
+            let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(db_error)?;
+            tx.execute("INSERT INTO schema_migrations VALUES(-1,'doctor',datetime('now'))", []).map_err(db_error)?;
+            tx.rollback().map_err(db_error)?;
+            db.query_row(
+                "SELECT (SELECT max(version) FROM schema_migrations), integrity_check, journal_mode,
+                    foreign_keys, synchronous, timeout FROM pragma_integrity_check,
+                    pragma_journal_mode, pragma_foreign_keys, pragma_synchronous, pragma_busy_timeout",
+                [],
+                |row| Ok(json!({
+                    "migrationVersion": row.get::<_,i64>(0)?,
+                    "integrityCheck": row.get::<_,String>(1)?,
+                    "journalMode": row.get::<_,String>(2)?,
+                    "foreignKeys": row.get::<_,bool>(3)?,
+                    "synchronous": if row.get::<_,i64>(4)? == 2 { "full" } else { "unknown" },
+                    "busyTimeout": row.get::<_,i64>(5)?,
+                    "writable": true
+                })),
+            ).map_err(db_error)
+        })
+    }
+
     fn with_database<R>(
         &self,
         action: impl FnOnce(&mut Connection) -> Result<R, CatalogError>,
@@ -189,52 +213,14 @@ impl LocalCatalog {
                 "../../../../packages/protocol/src/local-catalog-schema.json"
             ))
             .map_err(|_| CatalogError::InvalidMessage)?;
-            // Web 和桌面可能同时首次启动，拿到写锁后再检查基础表。
-            let transaction = db
-                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-                .map_err(db_error)?;
-            let exists: Option<i64> = transaction
-                .query_row(
-                    "SELECT 1 FROM sqlite_master WHERE name='managed_projects'",
-                    [],
-                    |r| r.get(0),
-                )
-                .optional()
-                .map_err(db_error)?;
-            if exists.is_none() {
-                transaction
-                    .execute_batch(string(&schema, "sql")?)
-                    .map_err(db_error)?;
+            // 独立使用的原生目录没有 Web 版本表。两端正式启动时已在启动锁内完成初始化，
+            // 重开业务连接只做历史预览恢复，避免重复取写锁和执行 DDL。
+            if !db
+                .table_exists(None, "schema_migrations")
+                .map_err(db_error)?
+            {
+                initialize_native(&mut db, &schema)?;
             }
-            transaction.commit().map_err(db_error)?;
-            saved_prompts::initialize(&db)?;
-            application_preferences::initialize(&db)?;
-            acp_task_titles::initialize(&db)?;
-            acp_storage_locks::initialize(&db)?;
-            acp_submissions::initialize(&mut db)?;
-            queue::initialize(&db)?;
-            db.execute_batch(
-                "CREATE TABLE IF NOT EXISTS native_project_defaults(
- project_id TEXT PRIMARY KEY REFERENCES managed_projects(id) ON DELETE CASCADE,settings TEXT NOT NULL) STRICT;
-CREATE TABLE IF NOT EXISTS native_web_attachments(
-                project_id TEXT NOT NULL, id TEXT NOT NULL, metadata TEXT NOT NULL,
-                PRIMARY KEY(project_id,id)
-            ) STRICT;",
-            )
-            .map_err(db_error)?;
-            web_attachments::initialize(&mut db)?;
-            acp_scheduled_plans::initialize(&db)?;
-            acp_plan_completion::initialize(&db)?;
-            acp_plan_resources::initialize(&db)?;
-            // 两端共享幂等增量表；桌面先升级时也能与既有 Web 表列顺序兼容。
-            db.execute_batch(string(&schema, "previewSql")?)
-                .map_err(db_error)?;
-            db.execute_batch(string(&schema, "acpBackgroundSchemaSql")?)
-                .map_err(db_error)?;
-            db.execute_batch(string(&schema, "acpEmptyCodefreeSchemaSql")?)
-                .map_err(db_error)?;
-            db.execute_batch(string(&schema, "projectVisibilitySql")?)
-                .map_err(db_error)?;
             if let Some(source) = previews::codefree_source() {
                 previews::recover_empty_codefree_sessions(&mut db, &source, &schema)?;
             }
@@ -242,12 +228,60 @@ CREATE TABLE IF NOT EXISTS native_web_attachments(
                 previews::recover_background_sessions(&mut db, &source, &schema)?;
                 previews::recover(&mut db, &source)?;
             }
-            changes::initialize(&db)?;
             *guard = Some(db);
         }
         action(guard.as_mut().ok_or(CatalogError::StateUnavailable)?)
     }
 }
+
+/// 原生表、旧行回填、可见性视图和变更触发器一起提交，失败后可整批重试。
+pub(crate) fn initialize_native(conn: &mut Connection, schema: &Value) -> Result<(), CatalogError> {
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(db_error)?;
+    let db = &tx;
+    if !db
+        .table_exists(None, "managed_projects")
+        .map_err(db_error)?
+    {
+        db.execute_batch(string(schema, "sql")?).map_err(db_error)?;
+    }
+    saved_prompts::initialize(db)?;
+    application_preferences::initialize(db)?;
+    acp_task_titles::initialize(db)?;
+    acp_storage_locks::initialize(db)?;
+    acp_submissions::initialize(db)?;
+    queue::initialize(db)?;
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS native_project_defaults(
+            project_id TEXT PRIMARY KEY REFERENCES managed_projects(id) ON DELETE CASCADE,
+            settings TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE IF NOT EXISTS native_web_attachments(
+            project_id TEXT NOT NULL, id TEXT NOT NULL, metadata TEXT NOT NULL,
+            PRIMARY KEY(project_id,id)
+        ) STRICT;",
+    )
+    .map_err(db_error)?;
+    web_attachments::initialize(db)?;
+    acp_scheduled_plans::initialize(db)?;
+    acp_plan_completion::initialize(db)?;
+    acp_plan_resources::initialize(db)?;
+    // 两端共享幂等增量表；桌面先升级时也能与既有 Web 表列顺序兼容。
+    db.execute_batch(string(schema, "previewSql")?)
+        .map_err(db_error)?;
+    db.execute_batch(string(schema, "acpBackgroundSchemaSql")?)
+        .map_err(db_error)?;
+    db.execute_batch(string(schema, "acpEmptyCodefreeSchemaSql")?)
+        .map_err(db_error)?;
+    db.execute_batch(string(schema, "projectVisibilitySql")?)
+        .map_err(db_error)?;
+    changes::initialize(db)?;
+    db.execute_batch("SELECT * FROM visible_project_tasks LIMIT 0")
+        .map_err(db_error)?;
+    tx.commit().map_err(db_error)
+}
+
 fn db_error(error: rusqlite::Error) -> CatalogError {
     log::error!("本地目录数据库操作失败: {error}");
     CatalogError::StateUnavailable
@@ -275,10 +309,41 @@ fn task(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn acp_callbacks_preserve_catalog_id_and_reject_privileged_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalCatalog::at(dir.path()).unwrap();
+        // 使用原生目录可接受的项目，确保拒绝发生在宿主权限边界，而非参数校验。
+        let project = json!({
+            "id":"p", "name":"项目", "path":dir.path(), "createdAt":"2026-10-15T00:00:00Z"
+        });
+        for operation in ["project.put", "acp.plan.set", "acp.submission.retry"] {
+            let response = store
+                .acp_response(json!({
+                    "catalogId":41, "operation":operation, "payload":project
+                }))
+                .await;
+            assert_eq!(
+                response,
+                json!({"catalogId":41,"error":"Unsupported ACP catalog operation"}),
+                "{operation}"
+            );
+        }
+        let list = json!({"catalogId":42,"operation":"project.list","payload":{}});
+        assert_eq!(
+            store.acp_response(list.clone()).await,
+            json!({"catalogId":42,"result":[]})
+        );
+        store.call("project.put", project).await.unwrap();
+        let response = store.acp_response(list).await;
+        assert_eq!(response["catalogId"], 42);
+        assert_eq!(response["result"][0]["id"], "p");
+    }
+
     #[test]
     fn reads_web_history_and_observes_external_commits() {
         let dir = tempfile::tempdir().unwrap();
-        let db = Connection::open(dir.path().join("state.sqlite3")).unwrap();
+        let db = Connection::open(dir.path().join(crate::app_data_migration::DATABASE)).unwrap();
         let schema: Value = serde_json::from_str(include_str!(
             "../../../../packages/protocol/src/local-catalog-schema.json"
         ))

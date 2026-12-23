@@ -24,7 +24,7 @@ it("refreshes overlapping snapshots after an HTTP commit and pushes the new HEAD
     { ...process.env, CODEXLY_FIXTURE_CONTROL: temporaryRoot },
     fileURLToPath(new URL("./fixtures/fake-acp-host.mjs", import.meta.url)),
   );
-  const store = await SqliteStateRepository.open(join(temporaryRoot, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(temporaryRoot, "state-v2.sqlite3"));
   try {
     await executeFile("git", ["init", "--initial-branch=main", root]);
     await executeFile("git", ["init", "--bare", remote]);
@@ -132,7 +132,7 @@ it("refreshes overlapping snapshots after an HTTP commit and pushes the new HEAD
 
 it("commits a large HTTP selection in one commit and keeps the unselected index entry", async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "codexly-large-commit-")));
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const root = join(directory, "repository");
   const app = createRustWebServer(
     { staticRoot: join(directory, "web"), workspaceRoots: [root] },
@@ -183,7 +183,7 @@ it("commits a large HTTP selection in one commit and keeps the unselected index 
 it("keeps task worktrees under the original project until opened independently", async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "codexly-worktree-test-")));
   const root = join(directory, "source");
-  const store = await SqliteStateRepository.open(join(directory, "state.sqlite3"));
+  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const app = createRustWebServer(
     { staticRoot: join(directory, "web"), workspaceRoots: [root] },
     directory,

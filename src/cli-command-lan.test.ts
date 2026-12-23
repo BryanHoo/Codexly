@@ -121,7 +121,7 @@ describe("runCli LAN", () => {
     ]) {
       const harness = createHarness();
       await expect(runCli(args, harness.options)).resolves.toBe(1);
-      expect(harness.dependencies.createStateRepository).not.toHaveBeenCalled();
+      expect(harness.dependencies.launchServer).not.toHaveBeenCalled();
     }
   });
 
@@ -130,7 +130,7 @@ describe("runCli LAN", () => {
       const harness = createHarness();
 
       await expect(runCli(["start", "--port", port], harness.options)).resolves.toBe(1);
-      expect(harness.dependencies.createStateRepository).not.toHaveBeenCalled();
+      expect(harness.dependencies.launchServer).not.toHaveBeenCalled();
       expect(harness.stderr.join("")).toContain("--port");
     }
   });

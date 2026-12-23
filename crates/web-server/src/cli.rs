@@ -118,11 +118,9 @@ async fn request(
     Ok(())
 }
 
-fn log(path: &Path, event: &str, signal: Option<&str>) -> io::Result<()> {
-    let mut item = json!({"component":"application","pid":std::process::id(),"event":event});
-    if let Some(signal) = signal {
-        item["signal"] = json!(signal)
-    }
+fn log(path: &Path, mut item: Value) -> io::Result<()> {
+    item["component"] = json!("application");
+    item["pid"] = json!(std::process::id());
     let line = format!("{} {item}\n", jiff::Timestamp::now());
     #[cfg(unix)]
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -151,6 +149,20 @@ fn log(path: &Path, event: &str, signal: Option<&str>) -> io::Result<()> {
 }
 
 impl Cli {
+    pub fn storage_failed(&self, directory: &Path, error: &io::Error) {
+        if let Some(managed) = &self.managed {
+            // 只记录目录末段和错误分类，避免在托管日志泄露启动参数、路径和 SQL 内容。
+            let _ = log(
+                &managed.root.join("service.log"),
+                json!({
+                    "event":"web_storage_failed",
+                    "directory": directory.file_name().and_then(|name| name.to_str()),
+                    "kind": format!("{:?}",error.kind())
+                }),
+            );
+        }
+    }
+
     pub async fn ready(
         &mut self,
         config: &Config,
@@ -165,7 +177,7 @@ impl Cli {
             self.journal = dir.join(format!("web-{port}.log"));
             let _ = fs::create_dir_all(dir);
         }
-        if log(&self.journal, "web_app_started", None).is_err() {
+        if log(&self.journal, json!({"event":"web_app_started"})).is_err() {
             eprintln!("[警告] 无法写入 Web 诊断日志，运行期间仍可导出诊断。");
         }
         if self.managed.is_none() {
@@ -198,7 +210,9 @@ impl Cli {
         if let Some(access) = &config.access {
             eprintln!("{warning} 局域网模式使用未加密的 HTTP，请仅在可信网络中使用。");
             if config.allow_external_files {
-                eprintln!("{warning} 已允许所有配对设备读取、下载和修改本机账户可访问的项目外文件。");
+                eprintln!(
+                    "{warning} 已允许所有配对设备读取、下载和修改本机账户可访问的项目外文件。"
+                );
             }
             if self.lan_urls.is_empty() {
                 eprintln!("{warning} 未找到可用的局域网 IPv4 地址，服务仍在运行。");
@@ -239,7 +253,11 @@ impl Cli {
     }
 
     pub fn stopping(&self, signal: Option<&str>) {
-        let _ = log(&self.journal, "web_app_stopping", signal);
+        let mut item = json!({"event":"web_app_stopping"});
+        if let Some(signal) = signal {
+            item["signal"] = json!(signal);
+        }
+        let _ = log(&self.journal, item);
     }
 
     pub fn finish(&mut self, success: bool) -> io::Result<()> {
@@ -252,15 +270,12 @@ impl Cli {
             self.journal = managed.root.join("service.log");
         }
         if !self.journal.as_os_str().is_empty() {
-            log(
-                &self.journal,
-                if success {
-                    "web_app_stopped"
-                } else {
-                    "web_app_cleanup_failed"
-                },
-                None,
-            )?;
+            let event = if success {
+                "web_app_stopped"
+            } else {
+                "web_app_cleanup_failed"
+            };
+            log(&self.journal, json!({"event":event}))?;
         }
         Ok(())
     }

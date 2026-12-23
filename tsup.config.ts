@@ -2,7 +2,7 @@ import { defineConfig, type Options } from "tsup";
 
 const shared: Options = {
   bundle: true,
-  external: ["sharp"],
+  external: ["sharp", "better-sqlite3"],
   // 历史会话恢复按需加载 node:sqlite。去掉前缀会让 Node 尝试查找同名 npm 包。
   removeNodeProtocol: false,
   define: {
@@ -57,7 +57,6 @@ export default defineConfig([
     entry: {
       cli: "src/cli.ts",
       "package-update-command": "src/package-update-command.ts",
-      "sqlite-state-worker": "packages/server/src/sqlite-state-worker.js",
     },
   },
   {
@@ -67,6 +66,7 @@ export default defineConfig([
     clean: true,
     entry: {
       "rust-web-server": "src/rust-web-server.ts",
+      "sqlite-state-worker": "packages/server/src/sqlite-state-worker.js",
       server: "packages/server/src/sqlite-state-repository.ts",
       acp: "packages/provider-acp/src/index.ts",
       "historical-attachment-worker": "packages/core/src/historical-attachment-worker.js",

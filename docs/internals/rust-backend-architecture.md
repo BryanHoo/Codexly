@@ -1,6 +1,6 @@
 # Codexly 自有后端迁移到 Rust
 
-**架构提案，尚未切换运行时。** 以 0.71.2（Git `9a4660e49516`）为基线，包含 `35b2333ae5f4` 修复的 Codex 重启回放。配套的[接口清单](./rust-backend-inventory.md)列出了两个前端的入口、宿主双向调用和事件。实现时先补齐基线之后的增量。
+**阶段 1 已统一存储，Web CLI 和 ACP 宿主尚待原生化。** 以 0.71.2（Git `9a4660e49516`）为基线，包含 `35b2333ae5f4` 修复的 Codex 重启回放。配套的[接口清单](./rust-backend-inventory.md)列出了两个前端的入口、宿主双向调用和事件。实现时先补齐基线之后的增量。
 
 [运行时边界](#现状和改动边界) · [进程和协议](#进程和协议) · [分发与启动](#安装布局和启动) · [ACP](#acp-宿主的迁移契约) · [数据兼容](#数据和副作用) · [能力验收](#端到端能力验收) · [性能](#性能与故障验收) · [迁移顺序](#实施顺序与退出条件)
 
@@ -146,10 +146,16 @@ codeagent doctor
 
 新版主库使用 `~/.codexly/state-v2.sqlite3`，原 `state.sqlite3` 留给旧版，Windows 使用用户主目录下的同名路径。`CODEX_HOME` 仅用于发现遗留应用数据和 Agent 自身配置。Web 与桌面各进程按规范化路径共享本进程的 `LocalCatalog` 连接。两端都必须能作为首次启动者，不允许依赖用户先运行 Web CLI。
 
+阶段 1 已将[目录合并和只读快照](../../crates/service/src/app_data_migration.rs)、[版本升级和设置修复](../../crates/service/src/sqlite_migrations.rs)移至共享 service。Web 和桌面首次建库检查 `.acp-owner`，使用独立的 `.acp-endpoint-v2`，只在 `state-v2.sqlite3` 上升级。两库没有增量同步，回退旧版看不到新版写入。文件目录仍共享，切换时需核对队列和计划。
+
+Web 启动时由 Rust 服务直接执行迁移。CLI 通过 `--doctor-storage` 诊断实际业务连接。SQLite Worker 仅构建到 `.test-dist`，与 `better-sqlite3` 一起供测试和回放使用。[原生表初始化](../../crates/service/src/local_catalog/mod.rs)在启动锁内执行，表、回填、视图和变更触发器在同一事务提交。业务连接重新打开已升级数据库时跳过建表。
+
+[迁移测试](../../crates/service/src/app_data_migration_tests.rs)覆盖活动旧宿主、WAL 快照、硬链接、只读连接、SQLite 页数耗尽和失败重试。[跨进程测试](../../crates/web-server/tests/storage_startup.rs)组合 Web 原生诊断进程与桌面使用的共享存储入口，覆盖两种先后顺序和并发启动。macOS 本机另用临时库验证 v1–35 升级、迁移中途强制终止和切回旧版。尚未在 Windows、Linux 或完整 Tauri 窗口中重复这些实验。以下为存储迁移约束。
+
 1. **识别与互斥**。平台适配层提供已解析的 home、旧桌面应用目录与旧 Web 路径。服务库按真实路径去重 `$CODEX_HOME/codexly`、`~/.codex/codexly` 和各平台 `com.codexly.desktop` 目录。使用 `state-v2.sqlite3.startup-lock` 的 SQLite 写事务协调首次初始化，独立于会话选主、旧调度锁及存储租约。统一锁顺序，启动锁内不等待 Agent、网络或其他端的业务响应。检测未知未来版本、不可写、结构冲突和损坏后停止写入，绝不创建空库覆盖原库。
 2. **可恢复快照**。只在需要升级数据时做备份。用 [SQLite Backup API](https://www.sqlite.org/backup.html) 或现有 [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html)读取已提交状态。禁止运行中只复制主文件而丢掉 [WAL](https://www.sqlite.org/wal.html)。涉及 JSON、队列或历史文件的格式迁移必须先阻止并发写入，记录对应文件代际、大小和校验值，私有暂存后再原子发布。当前版本正常重启不全量复制用户数据。
-3. **按库形态升级**。[共享迁移资源](../../packages/server/src/sqlite-state-migrations.ts)记录 v1 至 v35 的 SQL、版本和名称。保留 `schema_migrations`，逐项核对记录和实际列、索引、触发器。复用 [目录 SQL](../../packages/protocol/src/local-catalog-schema.json) 与 [导入 SQL](../../packages/protocol/src/app-storage-migration.json)。桌面独有表不能作为已完成 Web 迁移的证据，空库也必须建齐 settings、todos 和 questions。迁移中出现同名表时先校验结构和既有数据，不能跳过未完成的数据变换。
-4. **保留历史语义**。每个版本的 DDL、回填及版本记录按[事务](https://www.sqlite.org/lang_transaction.html)一起提交。覆盖 v13 保留列、v14 项目身份、v15 来源状态与 v16 重试、v22–25 无 `execution_json` 队列、v26 增列、v27 提交、v28 待办、v29 异步问题、v30 目录、v31–35 配置/投影和提示词。保留 [v34 外键投影与清理触发器](../../packages/server/src/sqlite-state-migrations.ts)、[全局列兼容修复](../../packages/server/src/sqlite-state-worker-bootstrap.js)、项目 ID 重映射、迁移标记、旧设置、队列附件及应用文件。导入按来源记账，重启不得复活已删除的任务。
+3. **按库形态升级**。[共享迁移资源](../../packages/protocol/src/sqlite-migrations.json)记录 v1 至 v35 的 SQL、版本和名称。保留 `schema_migrations`，逐项核对记录和实际列、索引、触发器。复用 [目录 SQL](../../packages/protocol/src/local-catalog-schema.json) 与 [导入 SQL](../../packages/protocol/src/app-storage-migration.json)。桌面独有表不能作为已完成 Web 迁移的证据，空库也必须建齐 settings、todos 和 questions。迁移中出现同名表时先校验结构和既有数据，不能跳过未完成的数据变换。
+4. **保留历史语义**。每个版本的 DDL、回填及版本记录按[事务](https://www.sqlite.org/lang_transaction.html)一起提交。覆盖 v13 保留列、v14 项目身份、v15 来源状态与 v16 重试、v22–25 无 `execution_json` 队列、v26 增列、v27 提交、v28 待办、v29 异步问题、v30 目录、v31–35 配置/投影和提示词。保留 [v34 外键投影与清理触发器](../../packages/protocol/src/sqlite-migrations.json)、[全局列兼容修复](../../crates/service/src/sqlite_migrations.rs)、项目 ID 重映射、迁移标记、旧设置、队列附件及应用文件。导入按来源记账，重启不得复活已删除的任务。
 5. **完成后开放业务**。每个业务连接显式配置 WAL、外键、5 秒 busy timeout，沿用现有 Rust 的 `synchronous=FULL`。[doctor](../../src/cli-state-repository.ts) 校验真实业务连接返回的配置。升级验证 [integrity_check 和 foreign_key_check](https://www.sqlite.org/pragma.html#pragma_foreign_key_check)、主外键映射、各表数量及合法去重差异、历史指纹、附件引用和重复启动。中断后从已提交点继续，源目录保留。
 6. **低占用**。同步 SQLite 与有界文件工作在 [Tokio 阻塞池](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html)执行，在排队前限制并发。已开始的阻塞工作仍需等待结束或协作取消，释放锁必须晚于写入完成。长时会话使用异步任务。沿用[目录触发器](../../crates/service/src/local_catalog/changes.rs)在同一事务记录资源 ID，每进程一个观察者、350 ms 合并、最多 1,024 次变更。序号缺口或任务与队列范围超过 128 时重读列表，不重建正在输出的聊天。
 

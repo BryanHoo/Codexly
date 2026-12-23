@@ -3,10 +3,7 @@ use super::*;
 use rusqlite::{TransactionBehavior, params};
 use std::{fs, io};
 
-pub(super) fn initialize(db: &mut Connection) -> Result<(), CatalogError> {
-    let tx = db
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(db_error)?;
+pub(super) fn initialize(tx: &rusqlite::Transaction<'_>) -> Result<(), CatalogError> {
     // 旧记录没有上传时间，升级时给予完整的 30 分钟；旧文件可能与桌面共用，不授予删除权。
     let migrated: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_table_info('native_web_attachments') WHERE name='expires_at')",
@@ -21,7 +18,7 @@ pub(super) fn initialize(db: &mut Connection) -> Result<(), CatalogError> {
         )
         .map_err(db_error)?;
     }
-    tx.commit().map_err(db_error)
+    Ok(())
 }
 
 fn pinned(db: &Connection, project: &str, id: &str) -> Result<bool, CatalogError> {
@@ -166,7 +163,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let shared = root.path().join("shared.txt");
         fs::write(&shared, b"shared").unwrap();
-        let db = Connection::open(root.path().join("state.sqlite3")).unwrap();
+        let db = Connection::open(root.path().join(crate::app_data_migration::DATABASE)).unwrap();
         db.execute_batch("CREATE TABLE native_web_attachments(project_id TEXT NOT NULL,id TEXT NOT NULL,metadata TEXT NOT NULL,PRIMARY KEY(project_id,id)) STRICT;").unwrap();
         db.execute(
             "INSERT INTO native_web_attachments VALUES('p','old',?)",
@@ -234,7 +231,7 @@ mod tests {
                 .unwrap();
         }
         assert!(!paths[3].exists());
-        let db = Connection::open(root.path().join("state.sqlite3")).unwrap();
+        let db = Connection::open(root.path().join(crate::app_data_migration::DATABASE)).unwrap();
         db.execute_batch(
             "CREATE TABLE project_todos(project_id TEXT,record_json TEXT);
             UPDATE native_web_attachments SET expires_at=unixepoch() WHERE id!='consumed';",
