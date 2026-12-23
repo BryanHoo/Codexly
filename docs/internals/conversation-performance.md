@@ -125,6 +125,10 @@ In-app notification history retains up to 500 summaries within 256 KiB, prioriti
 
 ## Web 多设备与传输 / Web Devices and Transport
 
+Web 服务对任务、搜索、文件和 Git 等指定读取接口的大型 JSON 响应协商 gzip 或 Zstandard 压缩。文件下载与实时事件沿用各自的传输方式。
+
+The Web server negotiates gzip or Zstandard for large JSON responses from selected task, search, file, and Git endpoints. File downloads and live events keep their existing transports.
+
 连接同一 Web 服务的浏览器与设备通过变更通知同步项目待办与异步问答。后台页面只将相关缓存标记为失效，恢复可见后读取最新状态；首次连接和断线重连也会校准。该机制不在独立 Web 服务与桌面应用之间同步本地数据。
 
 Browsers and devices connected to the same Web server synchronize project todos and asynchronous questions through change notifications. Hidden pages mark related caches stale and fetch current state when visible again. Initial connections and reconnections also refresh state. This does not synchronize local data between independent Web servers and desktop apps.

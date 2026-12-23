@@ -98,6 +98,7 @@ Web E2E 在 Windows 上的任务上限为 45 分钟，在 Ubuntu 上为 30 分�
 - npm 命令成功但提示包仍在处理中：这表示平台已接收，版本尚不一定可安装；等待官方 Registry 出现目标版本且对应的 `latest` 或 `beta` 标签指向本次发布，再核验公开 tarball。处理期间不重复发布同一版本，不重建或移动标签；扫描可能带来可用性延迟，见 [npm 官方说明](https://github.blog/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/)。
 - 代码、测试或工作流需要修改：保留原标签的不可变提交，修复后同步递增两端版本、更新日志与安装说明，提交并创建新标签。即使原版本尚未公开，也不要移动已推送标签；新版本的日志应包含上次正式发布以来的全部变化。
 - 桌面构建失败：联合 Release 保持草稿；临时环境故障可重跑，需要修改仓库文件则按上一条发布新版本。已经发布的 npm 版本会跳过。
+- macOS Apple Silicon 作业没有执行步骤且因未获得 GitHub 托管运行器被取消：查看该作业的注释确认是否为 ARM 容量不足，待运行器可用后重跑失败作业。
 - 桌面浏览器组件测试失败：检查 `Desktop Quality → Web → Check browser components` 的具体用例与错误，下载该次运行的 `desktop-browser-failure-<run_id>` 产物，核对 JSON 测试报告和截图；本地使用 `pnpm --dir desktop test:browser` 复现，覆盖 Chromium 与 WebKit。WebKit 操作返回后，先等待页面目标状态，再断言异步调用次数。
 - 出现 `Browser connection was closed` 或 `rpc is closed` 时，先核对未处理错误、已完成文件数和退出码；中断时 JSON 报告可能仍显示 `success: true`，不能据此认定全套通过。使用 `gh run rerun <run_id> --failed --debug` 收集 runner 调试信息，本地可用 `DEBUG=vite:deps,pw:browser pnpm --dir desktop test:browser` 区分依赖重载和浏览器进程退出；仅确认属于临时环境故障时才重跑原提交。
 - CI 使用 `pnpm --dir desktop test:browser:ci`：只有有效报告中没有失败断言、退出码非零且日志仅报告一次明确的浏览器连接中断时，才启动全新进程完整重跑一次。断言失败、报告缺失或损坏、其他异常及再次中断均阻断发布。两次日志与 JSON 分别保存为 `browser-attempt-1.*`、`browser-attempt-2.*`；恢复成功也上传现场，不能把第一次未完成的报告算作通过。整个浏览器步骤上限为 10 分钟，失联且不退出时同样阻断；本地普通 `test:browser` 保持单次执行。

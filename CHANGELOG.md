@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-## [0.71.1] - 2026-12-22
+## [0.71.2] - 2026-12-23
 
 ### 新增
 
@@ -14,12 +14,18 @@
 
 ### 改进
 
-- 桌面端按需加载任务看板，减少打开工作台时需要加载的代码。
+- 桌面端按需加载任务看板，Web 和移动浏览器读取大型任务历史、搜索结果和文件内容时可使用响应压缩。
 
 ### 修复
 
-- 更新 Web 和桌面的 Markdown 解析依赖，修复可能导致界面无响应的问题。
-- 修复任务列表出现多余项目符号的问题。
+- 修复 Codex 在桌面应用或 Web 服务重启后可能漏显示上一回合内容的问题。
+- 更新 Web 和桌面共用的 Markdown 与 Mermaid 依赖以修复安全问题，并修复任务列表出现多余项目符号的问题。
+
+## [0.71.1] - 2026-12-22
+
+### 发布说明
+
+- 此版本的 macOS Apple Silicon 构建未获得 GitHub 托管运行器，联合发布未公开，相关更新已合并至 `0.71.2`。
 
 ## [0.71.0] - 2026-12-22
 
@@ -1569,7 +1575,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.71.1...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.71.2...HEAD
+[0.71.2]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.2
 [0.71.1]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.1
 [0.71.0]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.0
 [0.70.1]: https://github.com/BryanHoo/Codexly/compare/v0.69.4...v0.70.1
