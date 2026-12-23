@@ -106,7 +106,10 @@ export async function verifyWebAcp(app, tarball, root, archives) {
     assert.ok(result.stderr.includes(reason), result.stderr);
     assert.ok(!result.stdout.includes("访问地址"));
   }
-  writeFileSync(acpHost, "invalid executable");
+  // 独立写入损坏样本再替换目录项，避免截断仍由退出中的宿主占用的可执行文件。
+  const invalidHost = acpHost + ".invalid";
+  writeFileSync(invalidHost, "invalid executable", { mode: 0o700 });
+  renameSync(invalidHost, acpHost);
   expectFailure("ACP 宿主未正常响应");
   renameSync(acpHost, acpHost + ".bak");
   expectFailure("ACP 宿主文件缺失");
