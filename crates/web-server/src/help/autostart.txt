@@ -1,0 +1,31 @@
+Usage: codexly autostart <command> [options]
+
+Manage Web startup after the current user logs in. Never opens a browser.
+Requires a stable global npm installation and Node.js 24+.
+
+Commands:
+  enable       Register or update login startup; starts on the next login.
+  status       Show registration, readiness, actual URLs, and errors.
+  logs         Show the last 64 KiB of the bounded background log.
+  credentials  Explicitly reveal the saved LAN password.
+  restart      Restart the registered service and wait for readiness.
+  disable      Unregister and stop the managed instance; retain configuration.
+  repair       Refresh Node/package paths, preserving saved startup settings.
+
+Enable options:
+  --now                      Apply the configuration and start immediately.
+  --lan                      Listen on all interfaces (default: loopback only).
+  --port <port>              Initial TCP port (default: 3210); skip occupied ports.
+  --allow-external-files     Persist LAN access to files outside projects (conflicts with --workspace).
+  --lan-password <password>  Save a custom strong LAN password (requires --lan).
+                             Otherwise generate once and reuse on future logins.
+  --session-ttl <duration>   LAN session lifetime (requires --lan).
+  --allowed-host <domain>    Allow an exact proxy domain; may be repeated.
+  --workspace <path>         Persist workspace roots; may be repeated.
+
+Repair options:
+  --now                      Restart after repairing paths.
+
+Configuration changes apply on restart or next login. LAN sessions end on restart.
+Disable before uninstalling the npm package. No administrator privileges required
+under normal per-user system policies. Linux linger requires a graphical session.

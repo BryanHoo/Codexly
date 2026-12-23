@@ -5,7 +5,6 @@ export type { AcpRuntimeDiagnostic } from "./agent-launcher.js";
 export { AcpEventProjection } from "./event-projection.js";
 export { AcpHistory } from "./history.js";
 export { AcpStorageLeases } from "./storage-lease.js";
-export { inspectOfficialAcpAgents } from "./official-agent.js";
 export { AcpAgentProvider } from "./provider.js";
 export { AcpRuntime, type AcpAgentLauncher, type AcpAgentHandle } from "./runtime.js";
 export {

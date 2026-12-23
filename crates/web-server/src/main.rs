@@ -1,14 +1,18 @@
 mod access;
 mod acp;
 mod attachments;
+mod autostart;
 mod background;
 mod catalog;
 mod cli;
 mod compat;
 mod diagnostics;
+mod doctor;
+mod entry;
 mod generation;
 mod host;
 mod mutations;
+mod package_update;
 mod pets;
 mod plans;
 #[cfg(feature = "e2e")]
@@ -16,9 +20,11 @@ mod probe;
 mod questions;
 mod search;
 mod settings;
+mod start_options;
 mod submissions;
 mod tasks;
 mod todos;
+mod update_registry;
 mod updates;
 mod workspace;
 use axum::{
@@ -50,6 +56,7 @@ use tower_http::{
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Config {
+    #[serde(skip)]
     cli: Option<cli::Cli>,
     host: std::net::Ipv4Addr,
     port: u16,
@@ -59,11 +66,8 @@ struct Config {
     static_root: PathBuf,
     standalone_cwd: PathBuf,
     node: PathBuf,
-    node_version: String,
-    arch: String,
-    platform: String,
-    package_update: PathBuf,
-    capabilities: Value,
+    node_version: Option<String>,
+    managed_path: Option<String>,
     acp_host: PathBuf,
     acp_host_script: Option<PathBuf>,
     access: Option<access::Access>,
@@ -305,10 +309,7 @@ fn router(state: App) -> Router {
             "/v1/health",
             get(|| async { Json(json!({"status":"ok","version":1})) }),
         )
-        .route(
-            "/v1/capabilities",
-            get(|State(state): State<App>| async move { Json(state.config.capabilities.clone()) }),
-        )
+        .route("/v1/capabilities", get(capabilities))
         .route("/v1/project-directories", get(catalog::directories))
         .route("/v1/workbench-background/bing", get(background::image))
         .route(
@@ -376,10 +377,49 @@ fn router(state: App) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), access::guard))
         .with_state(state)
 }
+// 能力仅描述应用已实现的操作，不启动宿主或读取账号配置。
+async fn capabilities() -> Json<Value> {
+    Json(json!({
+        "runtime":"acp", "provider":"codex",
+        "feedback":{"upload":false},
+        "goals":{"clear":false,"read":false,"update":false},
+        "skills":{"list":false,"use":false},
+        "tasks":{"fork":true,"list":true,"read":true,"start":true},
+        "turns":{"compact":false,"interrupt":true,"review":false,"start":true,"steer":false}
+    }))
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("[错误] {error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> entry::Result<()> {
     let mut args = std::env::args_os().skip(1);
     let command = args.next();
+    let cmd = command
+        .as_deref()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or_default();
+    if cmd == "--cli" || cmd == "--autostart" || cmd == "autostart" {
+        return entry::dispatch(cmd, args.collect()).await;
+    }
+    if command.is_some() && cmd != "--doctor-storage" {
+        if cmd == "--apply-update" && args.len() == 3 {
+            let exe = PathBuf::from(args.next().ok_or("Missing executable")?);
+            let node = PathBuf::from(args.next().ok_or("Missing Node")?);
+            let requested = args.next().ok_or("Missing version")?;
+            package_update::apply(exe, node, requested.to_str().ok_or("Invalid version")?).await;
+            return Ok(());
+        }
+        if cmd == "--doctor" {
+            return doctor::run(args).await;
+        }
+        return entry::dispatch("direct", std::env::args_os().skip(1).collect()).await;
+    }
     if command.as_deref() == Some(std::ffi::OsStr::new("--doctor-storage")) {
         // doctor 与正常启动共用迁移及连接配置，完成后仅输出诊断结果。
         let root = PathBuf::from(args.next().ok_or("Missing application directory")?);
@@ -388,22 +428,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", LocalCatalog::at(&root)?.diagnose()?);
         return Ok(());
     }
-    let mut config: Config = if command.as_deref() == Some(std::ffi::OsStr::new("--autostart")) {
-        // 计划任务跟踪服务本身的退出码。短时子进程只负责读取旧配置。
-        let node = args.next().ok_or("Missing Node executable")?;
-        let output = std::process::Command::new(node)
-            .args(args)
-            .env("CODEXLY_AUTOSTART_PARENT", std::process::id().to_string())
-            .stderr(std::process::Stdio::inherit())
-            .output()?;
-        if !output.status.success() {
-            std::process::exit(output.status.code().unwrap_or(1));
-        }
-        serde_json::from_slice(&output.stdout)?
-    } else {
-        read_config()?
-    };
+    start(read_config()?).await
+}
+
+async fn start(mut config: Config) -> entry::Result<()> {
     let mut cli = config.cli.take();
+    if let Some(cli) = &mut cli {
+        cli.begin().await?;
+    }
     let result = serve(config, &mut cli).await;
     if let Some(mut cli) = cli
         && let Err(err) = cli.finish(result.is_ok())
@@ -416,19 +448,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn read_config() -> Result<Config, Box<dyn std::error::Error>> {
     let mut line = String::new();
     io::stdin().read_line(&mut line)?;
-    let config: Config = serde_json::from_str(&line)?;
-    drop(line);
-    #[cfg(unix)]
-    if config.cli.is_some() {
-        // 只清空启动器已取消链接的匿名文件，绝不改写重定向的普通输入文件。
-        use std::os::{fd::AsFd, unix::fs::MetadataExt};
-        let file = std::fs::File::from(io::stdin().as_fd().try_clone_to_owned()?);
-        let meta = file.metadata()?;
-        if meta.is_file() && meta.nlink() == 0 {
-            file.set_len(0)?;
-        }
-    }
-    Ok(config)
+    // stdin 仅供嵌入调用及就绪探测，不能借此注入托管状态或写入自选日志路径。
+    Ok(serde_json::from_str(&line)?)
 }
 
 async fn serve(
@@ -447,7 +468,9 @@ async fn serve(
                     println!("EADDRINUSE");
                     return Ok(());
                 }
-                port = port.checked_add(1).ok_or(e)?;
+                port = port
+                    .checked_add(1)
+                    .ok_or("AddrInUse: 端口 65535 已被占用")?;
             }
             result => break result?,
         }
@@ -518,6 +541,9 @@ async fn serve_http(
     listener: TcpListener,
     cli: &mut Option<cli::Cli>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    if cli.as_ref().is_some_and(|cli| cli.stop.is_cancelled()) {
+        return Ok(());
+    }
     // CLI 只在共享宿主真正响应后公布地址。沿用持锁进程的宿主，避免多实例各自启动。
     if cli.is_some() {
         let check = host::call(&state, "agents.progress", json!({}), Value::Null);
@@ -527,7 +553,7 @@ async fn serve_http(
         }
     }
     let app = router(state.clone());
-    let stop = tokio_util::sync::CancellationToken::new();
+    let stop = cli.as_ref().map(|cli| cli.stop.clone()).unwrap_or_default();
     let port = listener.local_addr()?.port();
     let shutdown = if let Some(cli) = cli {
         let signal = cli::signal()?;

@@ -1,4 +1,5 @@
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { createAcpCapabilities } from "../packages/protocol/src/acp-capabilities.js";
+import { fileURLToPath } from "node:url";
 import type { AcpScheduledPlanDefinition } from "../packages/protocol/src/acp-scheduled-plan.js";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -18,7 +19,32 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import WebSocket from "ws";
 import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
-import { createRustWebServer } from "./rust-web-server.js";
+import { binary, createRustWebServer } from "./rust-web-server.js";
+
+test("LAN 超长有效期仍能配对并保留 Max-Age", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lan-ttl-"));
+  const code = "ttl-pairing-code";
+  const server = createRustWebServer(
+    {
+      staticRoot: join(root, "web"),
+      access: { pairingCode: code, sessionTtlMs: Number.MAX_SAFE_INTEGER },
+    },
+    root,
+  );
+  try {
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const response = await fetch(origin + "/v1/access/pair", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=9007199254741");
+  } finally {
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("HTTP and WebSocket share pairing, revocation and SQLite state", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-"));
@@ -1113,6 +1139,9 @@ test("诊断令牌绑定会话且只能领取一次，更新拒绝非法版本",
     const cookie = await pair();
     const other = await pair();
     expect((await send("diagnostics")).status).toBe(401);
+    expect(await (await send("capabilities", cookie)).json()).toEqual(
+      createAcpCapabilities("codex"),
+    );
     const snapshot = await send("diagnostics", cookie);
     expect(snapshot.headers.get("cache-control")).toBe("no-store");
     const data = (await snapshot.json()) as { logs: string[] };
@@ -1712,8 +1741,7 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
 });
 
 test("更新命令的读取端提前关闭时正常退出", async () => {
-  const command = fileURLToPath(new URL("../dist/package-update-command.js", import.meta.url));
-  const child = spawn(process.execPath, [command, "invalid"]);
+  const child = spawn(binary, ["--apply-update", binary, process.execPath, "invalid"]);
   const closed = once(child, "close");
   let errors = "";
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
@@ -1724,42 +1752,26 @@ test("更新命令的读取端提前关闭时正常退出", async () => {
   expect(errors).not.toContain("EPIPE");
 });
 
-test("取消应用信息请求后，后续请求复用同一次更新检查", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "update-disconnect-"));
-  const hook = join(directory, "registry.mjs");
-  const calls = join(directory, "calls");
-  // 通过文件屏障在查询开始后断开 HTTP，确保取消发生在子进程回写前，全程不访问 npm。
-  await writeFile(
-    hook,
-    `
-    import { appendFileSync, existsSync } from "node:fs";
-    import { setTimeout } from "node:timers/promises";
-    globalThis.fetch = async () => {
-      appendFileSync(new URL("./calls",import.meta.url),"check\\n");
-      for(let n=0;n<300 && !existsSync(new URL("./resume",import.meta.url));n++) await setTimeout(10);
-      return Response.json({latest:"0.0.1"});
-    };
-  `,
-  );
-  const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory, {
-    ...process.env,
-    NODE_OPTIONS: "--import=" + pathToFileURL(hook).href,
-  });
-  const controller = new AbortController();
+test("原生更新器拒绝覆盖工作区，失败后清除进度", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-local-"));
+  const app = createRustWebServer({ staticRoot: directory }, directory);
   try {
-    const url = (await app.listen({ host: "127.0.0.1", port: 0 })) + "/v1/app-info";
-    const pending = fetch(url, { signal: controller.signal });
-    await expect.poll(() => readFile(calls, "utf8").catch(() => "")).toBe("check\n");
-    controller.abort();
-    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
-    await writeFile(join(directory, "resume"), "");
-    expect(await (await fetch(url)).json()).toMatchObject({
-      status: "current",
-      latestVersion: "0.0.1",
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const response = await fetch(origin + "/v1/app-update", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin,
+        "idempotency-key": crypto.randomUUID(),
+      },
+      body: JSON.stringify({ version: "0.0.1" }),
     });
-    expect(await readFile(calls, "utf8")).toBe("check\n");
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "UPDATE_NOT_AVAILABLE" });
+    expect(await (await fetch(origin + "/v1/app-update/progress")).json()).toEqual({
+      progress: null,
+    });
   } finally {
-    controller.abort();
     await app.close();
     await rm(directory, { recursive: true, force: true });
   }

@@ -7,11 +7,12 @@ import { expect, it, vi } from "vitest";
 import { ApplicationPreferencesService } from "@codexly/core";
 import type { TaskSearchPage, SearchOccurrencesPage } from "@codexly/protocol";
 import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
-import { temporaryDirectories } from "./cli-command.test-support.js";
 
-it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、搜索和重启恢复", async () => {
+it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、搜索和重启恢复", async ({
+  onTestFinished,
+}) => {
   const root = await mkdtemp(join(tmpdir(), "codexly-acp-start-"));
-  temporaryDirectories.push(root);
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
   let store = await SqliteStateRepository.open(join(root, "state-v2.sqlite3"));
   const project = await new LocalProjectRepository(store, store).register({
     name: "Claude 项目",

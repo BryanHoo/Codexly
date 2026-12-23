@@ -66,12 +66,27 @@ impl Diagnostics {
     }
 }
 
+pub fn platform() -> (&'static str, &'static str) {
+    // v1 沿用 Node 平台名，但进程架构和系统由实际运行的原生程序决定。
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    let platform = match std::env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    };
+    (platform, arch)
+}
 pub async fn snapshot(State(state): State<App>) -> Json<Value> {
+    let (platform, arch) = platform();
     let logs = state.diagnostics.logs.lock().await;
     Json(
         json!({"version":1,"exportedAt":jiff::Timestamp::now().to_string(),
-        "runtime":{"nodeVersion":state.config.node_version,"arch":state.config.arch,
-            "platform":state.config.platform, "uptimeSeconds":state.diagnostics.started.elapsed().as_secs_f64(),
+        "runtime":{"nodeVersion":state.config.node_version.as_deref().unwrap_or("unknown"),"arch":arch,
+            "platform":platform, "uptimeSeconds":state.diagnostics.started.elapsed().as_secs_f64(),
             "memoryBytes":memory_stats::memory_stats().map_or(0, |m|m.physical_mem)},
         "logs":logs.entries,"droppedEntries":logs.dropped}),
     )

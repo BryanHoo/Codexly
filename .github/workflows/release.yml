@@ -196,6 +196,8 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.sha }}
       - name: Build and test native transport
+        env:
+          CODEXLY_RELEASE_BUILD: "1"
         run: |
           cargo test --manifest-path crates/Cargo.toml --locked
           cargo build --manifest-path crates/Cargo.toml --release --locked

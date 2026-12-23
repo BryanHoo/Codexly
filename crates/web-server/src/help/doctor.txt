@@ -1,0 +1,6 @@
+Usage: codexly doctor [options]
+
+Check Node.js, ACP agents and the local database.
+
+Options:
+  -h, --help                 Display help for doctor.

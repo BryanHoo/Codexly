@@ -935,24 +935,6 @@
       "f9f7ae2c51130908": 1
     }
   },
-  "src/autostart/config-windows.test.ts": {
-    "no-untracked-skip": {
-      "c757df4ac005f262": 2
-    }
-  },
-  "src/autostart/platform-files.test.ts": {
-    "no-untracked-skip": {
-      "09012b646d3441f5": 2
-    }
-  },
-  "src/autostart/windows-hidden.test.ts": {
-    "no-test-waits": {
-      "331964507bd0cd06": 1
-    },
-    "no-untracked-skip": {
-      "c757df4ac005f262": 1
-    }
-  },
   "src/cli-acp-integration.test.ts": {
     "no-test-waits": {
       "2221ca8f7212198f": 1,

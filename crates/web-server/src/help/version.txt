@@ -1,0 +1,3 @@
+Usage: codexly version
+
+Print the installed Codexly version. You can also run codexly --version.

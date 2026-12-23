@@ -6,7 +6,7 @@ Web 和移动端唯一的 HTTP / WebSocket 服务是 Rust 可执行文件。桌�
 
 ## 启动与边界
 
-- npm CLI 仅在启动时解析选项、检查更新、读取托管配置和解析旧目录路径。Rust 服务在接受请求前调用共享存储迁移，`doctor` 通过 `--doctor-storage` 检查同一套存储。macOS 和 Linux 直接用 Rust 替换当前进程，保留 PID。Windows 启动 Rust 并等待就绪后返回。配置通过标准输入交接，Unix 使用写入前已解除链接的私有文件，Windows 使用匿名管道。
+- npm 启动器只定位本机程序、传递参数和 Node 版本。macOS 和 Linux 用 Rust 替换当前进程并保留 PID，Windows 前台启动器等待原生服务退出。Rust 解析选项、检查更新、读取托管配置和解析旧目录路径。服务在接受请求前调用共享存储迁移，`doctor` 检查同一套存储。标准输入配置仅用于嵌入测试和更新后的启动探测。
 - Rust 负责端口递增、就绪提示、打开浏览器、信号处理、托管实例控制和宿主回收。开发工具和测试调用的 `createRustWebServer` 保留原管道协议，父进程关闭管道后服务退出。
 - 浏览器和移动浏览器直接访问 [Axum](https://docs.rs/axum/latest/axum/) 的 HTTP 和 WebSocket 入口。Rust 校验 Host、Origin 和局域网会话，限制配对失败次数。退出会话、过期和容量淘汰会通知对应 WebSocket。
 - 桌面使用 [Tauri IPC](https://v2.tauri.app/develop/calling-rust/)，无需监听 Web 端口。两端编译同一份 `crates/service` 目录服务，复用共享 SQL、项目与任务投影、提示词、应用偏好、计划和提交记录。两端保留各自的 SQLite 连接和前端事件序号，共享运行中的 ACP 会话。
@@ -50,9 +50,9 @@ Web 的工作区入口核对注册目录，拒绝外部路径、父目录跳转�
 | 共享服务     | 目录、SQLite、文件和 Git、任务状态与事件序号、队列领取、计划调度、Bing 背景缓存  | Rust 选择续发消息并原子领取，TypeScript 宿主执行投递和附件协调。跨进程缓存同步覆盖项目、任务列表、队列与应用偏好 |
 | 应用         | 偏好、旧设置兼容、提示词优化、常用提示词、待办、计划、宠物                       | 旧客户端实时权限变更、错误语义和交互验收                                                                         |
 
-旧账号、专用引擎配置和历史压缩接口在原 ACP 运行时没有对应能力。兼容入口校验参数并返回错误，客户端继续走 ACP 认证和设置。诊断日志只收集路由模板和指定关联字段。下载绑定会话、限两份、五分钟内单次领取。更新通过随包发布的一次性 CLI 执行 npm 校验、备份和失败回滚，不提供端口。
+旧账号、专用引擎配置和历史压缩接口在原 ACP 运行时没有对应能力。兼容入口校验参数并返回错误，客户端继续走 ACP 认证和设置。诊断日志只收集路由模板和指定关联字段。下载绑定会话、限两份、五分钟内单次领取。更新通过安装目录外的一次性 Rust 进程 执行 npm 校验、备份和失败回滚，不提供端口。
 
-本地构建只生成本机服务。发布作业采用 [GitHub 托管运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 和[工作流构件](https://docs.github.com/en/actions/tutorials/store-and-share-data) 汇总 macOS x64 / arm64、Windows x64 和 Linux x64 / arm64 文件。打包前核对五个文件，CLI 按系统和架构选择。尚未在全部目标系统执行发布作业。
+本地构建只生成本机服务。发布作业采用 [GitHub 托管运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 和[工作流构件](https://docs.github.com/en/actions/tutorials/store-and-share-data) 汇总 macOS x64 / arm64、Windows x64 和 Linux x64 / arm64 文件。打包前核对五个服务文件和 Windows 无控制台登录入口，CLI 按系统和架构选择。尚未在全部目标系统执行发布作业。
 
 ## Web 宿主分发
 
@@ -76,7 +76,7 @@ pnpm install --frozen-lockfile
 pnpm build
 pnpm test:acp-host
 cargo test --locked --manifest-path crates/Cargo.toml
-pnpm exec vitest run src/rust-web-server.test.ts src/rust-project-directories.test.ts src/rust-assets.test.ts src/cli-claude-start.test.ts tests/realtime-path.test.ts tests/git-post-commit-http.test.ts apps/web/vite.proxy.test.ts src/cli-command packages/provider-acp/src/host.test.ts packages/provider-acp/src/host-queue.test.ts
+pnpm exec vitest run src/rust-web-server.test.ts src/rust-project-directories.test.ts src/rust-assets.test.ts src/cli-claude-start.test.ts tests/realtime-path.test.ts tests/git-post-commit-http.test.ts apps/web/vite.proxy.test.ts src/cli-native.test.ts packages/provider-acp/src/host.test.ts packages/provider-acp/src/host-queue.test.ts
 pnpm exec playwright test tests/e2e/lan-access.spec.ts tests/e2e/app-shell-prompt-optimization.spec.ts tests/e2e/app-shell-runtime-requests.spec.ts tests/e2e/rust-submission.spec.ts --project chromium
 pnpm package:check
 ```

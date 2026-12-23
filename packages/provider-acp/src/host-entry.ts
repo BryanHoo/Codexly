@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { mkdir } from "node:fs/promises";
 import type { Readable, Writable } from "node:stream";
+import { inspectOfficialAcpAgents } from "./official-agent.js";
 import { AcpHost } from "./host.js";
 import type { AcpAgentLauncher } from "./runtime.js";
 import {
@@ -17,6 +18,13 @@ export async function runAcpHost(
 ): Promise<number> {
   if (args.length === 1 && args[0] === "--version") {
     io.output.write(`${ACP_HOST_VERSION}\n`);
+    return 0;
+  }
+  // 一次性探测不构造应用宿主，避免启动后台安装、调度和会话恢复。
+  if (args.length === 1 && args[0] === "--doctor") {
+    io.signal?.throwIfAborted();
+    const agents = await inspectOfficialAcpAgents(process.env);
+    io.output.write(`${JSON.stringify({ protocol: ACP_HOST_VERSION, agents })}\n`);
     return 0;
   }
   const [directory, applicationDirectory] = args;

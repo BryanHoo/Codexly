@@ -17,7 +17,7 @@ use tokio::sync::watch;
 #[serde(rename_all = "camelCase")]
 pub struct Access {
     pub(super) pairing_code: String,
-    session_ttl_ms: Option<u64>,
+    pub(super) session_ttl_ms: Option<u64>,
 }
 
 #[derive(Default)]
@@ -133,11 +133,15 @@ pub async fn pair(
     let ttl = access.session_ttl_ms.map(Duration::from_millis);
     let mut value = format!("codexly_session={id}; Path=/; HttpOnly; SameSite=Strict");
     if let Some(ttl) = ttl {
-        value.push_str(&format!(
-            "; Max-Age={}; Expires={}",
-            ttl.as_millis().div_ceil(1000),
-            httpdate::fmt_http_date(SystemTime::now() + ttl)
-        ));
+        value.push_str(&format!("; Max-Age={}", ttl.as_millis().div_ceil(1000)));
+        // HTTP 日期仅支持四位年份。超长会话仍由 Max-Age 和服务端单调时钟控制。
+        if let Some(expiry) = SystemTime::now().checked_add(ttl)
+            && expiry
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .is_ok_and(|d| d.as_secs() < 253_402_300_800)
+        {
+            value.push_str(&format!("; Expires={}", httpdate::fmt_http_date(expiry)));
+        }
     }
     let Ok(value) = HeaderValue::from_str(&value) else {
         return invalid();

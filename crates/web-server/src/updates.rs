@@ -1,14 +1,13 @@
 use super::*;
 use axum::extract::Query;
-use std::{
-    process::Stdio,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, BufReader};
+
+type Cache = Arc<Mutex<Option<(Instant, Value)>>>;
 
 #[derive(Default)]
 pub struct Updates {
-    last: Arc<Mutex<Option<(Instant, Value)>>>,
+    last: Cache,
     progress: Mutex<Value>,
     install: Mutex<()>,
 }
@@ -24,31 +23,68 @@ pub async fn info(
     query: Result<Query<Check>, axum::extract::rejection::QueryRejection>,
 ) -> Result<Json<Value>, Response> {
     let Query(query) = query.map_err(|_| invalid())?;
-    let mut cache = state.updates.last.clone().lock_owned().await;
-    if let Some((at, value)) = &*cache
-        && (value["status"] == "restart-required"
-            || (!query.refresh.unwrap_or(false) && at.elapsed() < Duration::from_secs(300)))
-    {
-        return Ok(Json(value.clone()));
-    }
-    // 获得检查资格后再启动独立任务。浏览器取消请求时仍读完子进程管道并回收进程，
-    // 后续请求等待同一把锁并复用成功结果，安装也不会被较早的检查覆盖。
+    read(
+        state.updates.last.clone(),
+        query.refresh.unwrap_or(false),
+        update_registry::Sources::default(),
+    )
+    .await
+}
+
+pub(super) async fn read(
+    last: Cache,
+    refresh: bool,
+    sources: update_registry::Sources,
+) -> Result<Json<Value>, Response> {
+    let started = Instant::now();
+    let failure = || {
+        error(
+            StatusCode::BAD_GATEWAY,
+            "UPDATE_CHECK_FAILED",
+            "Package check failed",
+        )
+    };
+    // 检查任务独立于 HTTP 生命周期。并发强制刷新只复用本次请求开始后取得的结果。
     tokio::spawn(async move {
-        let result = invoke(&state, None).await?;
+        let mut cache = last.lock().await;
+        if let Some((at, value)) = &mut *cache {
+            if value["status"] == "restart-required" || *at >= started {
+                return Ok(Json(value.clone()));
+            }
+            if !refresh && at.elapsed() < Duration::from_secs(300) {
+                if value["status"] == "available"
+                    && value["releaseNotes"].is_null()
+                    && let Some(version) = value["latestVersion"]
+                        .as_str()
+                        .and_then(update_registry::parse)
+                    && let Some(client) = update_registry::client()
+                {
+                    value["releaseNotes"] = json!(
+                        update_registry::remote_notes(&client, &sources.changelog, &version).await
+                    );
+                }
+                return Ok(Json(value.clone()));
+            }
+        }
+        let current = update_registry::app_version().map_err(|_| failure())?;
+        let result = update_registry::check(
+            &current,
+            &sources,
+            cache.as_ref().map(|(_, value)| value),
+            false,
+        )
+        .await;
         if result["status"] != "check-failed" {
-            *cache = Some((Instant::now(), result.clone()))
+            *cache = Some((Instant::now(), result.clone()));
+        } else {
+            *cache = None;
         }
         Ok(Json(result))
     })
     .await
-    .map_err(|_| {
-        error(
-            StatusCode::BAD_GATEWAY,
-            "UPDATE_CHECK_FAILED",
-            "Package command failed",
-        )
-    })?
+    .map_err(|_| failure())?
 }
+
 pub async fn progress(State(state): State<App>) -> Json<Value> {
     Json(json!({"progress":*state.updates.progress.lock().await}))
 }
@@ -56,69 +92,67 @@ pub async fn install(State(state): State<App>, body: Input) -> Result<Json<Value
     let Json(input) = body.map_err(|_| invalid())?;
     let version = input["version"]
         .as_str()
-        .filter(|v| {
-            !v.is_empty()
-                && v.len() <= 256
-                && v.as_bytes()[0].is_ascii_digit()
-                && v.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
-        })
+        .filter(|v| update_registry::parse(v).is_some())
         .ok_or_else(invalid)?;
     if input != json!({"version":version}) {
         return Err(invalid());
     }
-    let _guard = state.updates.install.try_lock().map_err(|_| {
+    install_once(&state.updates, version, invoke(&state, version)).await
+}
+
+// mutations::run 已将写入交给独立任务，浏览器断开后仍会持锁并保存回执。
+async fn install_once(
+    updates: &Updates,
+    version: &str,
+    worker: impl Future<Output = Result<Value, Response>>,
+) -> Result<Json<Value>, Response> {
+    let _guard = updates.install.try_lock().map_err(|_| {
         error(
             StatusCode::CONFLICT,
             "UPDATE_NOT_AVAILABLE",
             "Installation in progress",
         )
     })?;
-    let mut cache = state.updates.last.lock().await;
+    let mut cache = updates.last.lock().await;
     if let Some((_, value)) = &*cache
         && value["status"] == "restart-required"
-        && value["latestVersion"] == version
     {
-        return Ok(Json(value.clone()));
+        if value["latestVersion"] == version {
+            return Ok(Json(value.clone()));
+        }
+        return Err(error(
+            StatusCode::CONFLICT,
+            "UPDATE_NOT_AVAILABLE",
+            "Restart required",
+        ));
     }
-    *state.updates.progress.lock().await = json!({"phase":"checking","percent":0});
-    match invoke(&state, Some(version)).await {
+    *updates.progress.lock().await = json!({"phase":"checking","percent":0});
+    match worker.await {
         Ok(value) => {
             *cache = Some((Instant::now(), value.clone()));
             Ok(Json(value))
         }
         Err(err) => {
-            *state.updates.progress.lock().await = Value::Null;
+            *updates.progress.lock().await = Value::Null;
             Err(err)
         }
     }
 }
 
-async fn invoke(state: &Server, version: Option<&str>) -> Result<Value, Response> {
-    let failure = || {
+async fn invoke(state: &Server, version: &str) -> Result<Value, Response> {
+    let install_failure = || {
         error(
             StatusCode::BAD_GATEWAY,
-            if version.is_some() {
-                "UPDATE_INSTALL_FAILED"
-            } else {
-                "UPDATE_CHECK_FAILED"
-            },
+            "UPDATE_INSTALL_FAILED",
             "Package command failed",
         )
     };
-    // 只启动随包发布的 CLI 命令，不拼接 shell。安装过程由 CLI 完成版本核验、备份和回滚。
-    let mut command = tokio::process::Command::new(&state.config.node);
-    command
-        .arg(&state.config.package_update)
-        .args(version)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped());
-    #[cfg(windows)]
-    command.creation_flags(0x08000000);
-    let mut child = command.spawn().map_err(|_| failure())?;
-    let mut lines = BufReader::new(child.stdout.take().ok_or_else(failure)?).lines();
+    let (_dir, mut child) = package_update::launch(&state.config.node, version, false)
+        .await
+        .map_err(|_| install_failure())?;
+    let mut lines = BufReader::new(child.stdout.take().ok_or_else(install_failure)?).lines();
     let mut outcome = None;
-    while let Some(line) = lines.next_line().await.map_err(|_| failure())? {
+    while let Some(line) = lines.next_line().await.map_err(|_| install_failure())? {
         let Ok(mut msg) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
@@ -129,9 +163,9 @@ async fn invoke(state: &Server, version: Option<&str>) -> Result<Value, Response
         }
     }
     if !child.wait().await.is_ok_and(|s| s.success()) {
-        return Err(failure());
+        return Err(install_failure());
     }
-    let mut outcome = outcome.ok_or_else(failure)?;
+    let mut outcome = outcome.ok_or_else(install_failure)?;
     match outcome["error"].as_str() {
         Some("INVALID_REQUEST") => Err(invalid()),
         Some("UPDATE_NOT_AVAILABLE") => Err(error(
@@ -145,6 +179,37 @@ async fn invoke(state: &Server, version: Option<&str>) -> Result<Value, Response
         )
             .into_response()),
         _ if outcome["result"].is_object() => Ok(outcome["result"].take()),
-        _ => Err(failure()),
+        _ => Err(install_failure()),
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn detached_install_keeps_lock_then_reuses_restart_result() {
+    let updates = Arc::new(Updates::default());
+    let state = updates.clone();
+    let (started, wait) = tokio::sync::oneshot::channel();
+    let (resume, hold) = tokio::sync::oneshot::channel();
+    // 丢弃请求方持有的任务句柄，模拟写入交给独立任务后连接断开。
+    drop(tokio::spawn(async move {
+        install_once(&state, "1.2.3", async {
+            started.send(()).unwrap();
+            hold.await.unwrap();
+            Ok(json!({"latestVersion":"1.2.3","status":"restart-required"}))
+        })
+        .await
+    }));
+    wait.await.unwrap();
+    let retry = || install_once(&updates, "1.2.3", async { panic!("不能重复安装") });
+    assert_eq!(retry().await.unwrap_err().status(), StatusCode::CONFLICT);
+    resume.send(()).unwrap();
+    let info = read(
+        updates.last.clone(),
+        true,
+        update_registry::Sources::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(info["status"], "restart-required");
+    assert_eq!(retry().await.unwrap().0, info.0);
 }

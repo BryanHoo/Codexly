@@ -1,5 +1,4 @@
-// CLI 只使用启动参数校验，旧仓储供测试构造历史数据。HTTP 和 WebSocket 入口位于 crates/web-server。
-export { normalizeAllowedHost } from "./allowed-host.js";
+// 旧仓储供测试构造历史数据。HTTP 和 WebSocket 入口位于 crates/web-server。
 export type { CodexlyAccessOptions } from "./access-control.js";
 export {
   SqliteStateRepository,

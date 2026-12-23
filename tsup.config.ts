@@ -5,9 +5,6 @@ const shared: Options = {
   external: ["sharp", "better-sqlite3"],
   // 历史会话恢复按需加载 node:sqlite。去掉前缀会让 Node 尝试查找同名 npm 包。
   removeNodeProtocol: false,
-  define: {
-    CODEXLY_RELEASE_BUILD: JSON.stringify(process.env["CODEXLY_RELEASE_BUILD"] === "1"),
-  },
   dts: false,
   esbuildOptions(options) {
     // 存储依赖仍包含 CommonJS 动态 require，ESM bundle 通过 Node 标准桥接加载内置模块。
@@ -51,12 +48,14 @@ const shared: Options = {
 
 export default defineConfig([
   {
-    ...shared,
+    format: ["esm"],
+    platform: "node",
+    target: "node24",
+    bundle: false,
     outDir: "dist",
     clean: ["!web/**"],
     entry: {
       cli: "src/cli.ts",
-      "package-update-command": "src/package-update-command.ts",
     },
   },
   {

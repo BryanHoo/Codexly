@@ -1,0 +1,16 @@
+[Unit]
+Description=Codexly Web (user login)
+StartLimitIntervalSec=300
+StartLimitBurst=5
+{part}[Service]
+Type=exec
+ExecStart={arguments}
+WorkingDirectory={home}
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=20
+KillMode=control-group
+UMask=0077
+
+[Install]
+WantedBy={target}

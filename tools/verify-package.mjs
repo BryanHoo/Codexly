@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { verifyWebAcp } from "./verify-web-acp.mjs";
 import { webTargets } from "../.pnpmfile.mjs";
 
@@ -29,11 +29,13 @@ if (cliResult.status !== 0 || !cliResult.stdout.includes("Usage: codexly [comman
   throw new Error("Built CLI is not executable");
 }
 
-// 发布产物也必须暴露自启动帮助，防止动态导入的 CLI 模块在打包后缺失。
+// 发布产物也必须暴露自启动帮助，验证薄入口与原生命令分发的衔接。
 for (const [args, expected] of [
   [["autostart", "--help"], "credentials"],
   [["autostart", "enable", "--help"], "--now"],
   [["start", "--help"], "--no-open"],
+  [["doctor", "--help"], "ACP agents"],
+  [["--version"], `Codexly ${packageManifest.version}\n`],
 ]) {
   const result = spawnSync(process.execPath, ["dist/cli.js", ...args], {
     encoding: "utf8",
@@ -83,7 +85,7 @@ try {
     throw new Error("ACP host entry points must ship only in platform packages");
   for (const file of files) {
     if (
-      /^(?:\.test-dist\/|dist\/(?:(?:providers|server|protocol|core|client)\/|(?:acp|server|scheduled-task-recurrence-worker|historical-attachment-worker|rust-web-server)\.js$))/u.test(
+      /^(?:\.test-dist\/|dist\/(?:(?:providers|server|protocol|core|client)\/|(?:acp|package-update-command|server|scheduled-task-recurrence-worker|historical-attachment-worker|rust-web-server)\.js$))/u.test(
         file,
       )
     )
@@ -96,7 +98,9 @@ try {
     "docs/user/web-autostart.md",
     "docs/user/web-autostart.zh-CN.md",
     "dist/cli.js",
-    "dist/package-update-command.js",
+    ...(process.platform === "win32" || process.env["CODEXLY_RELEASE_BUILD"] === "1"
+      ? ["dist/codexly-web-server-login-win32-x64.exe"]
+      : []),
     `dist/codexly-web-server-${process.platform}-${process.arch}${process.platform === "win32" ? ".exe" : ""}`,
     ...(process.env["CODEXLY_RELEASE_BUILD"] === "1"
       ? webTargets.map(
@@ -113,6 +117,7 @@ try {
   for (const file of files) {
     if (!file.startsWith("dist/") || file.startsWith("dist/web/") || !file.endsWith(".js"))
       continue;
+    if (file !== "dist/cli.js") throw new Error(`Unexpected CLI business chunk: ${file}`);
     if (/fastify|createCodexlyServer|CODEXLY_RUST_WEB/iu.test(readFileSync(file, "utf8")))
       throw new Error(`Legacy web server in package: ${file}`);
   }
@@ -151,6 +156,20 @@ try {
   if (files.has("dist/sqlite-state-worker.js") || packedManifest.dependencies?.["better-sqlite3"]) {
     throw new Error("Production package must use native SQLite storage");
   }
+  // 独立复制启动器，验证缺少对应平台文件时退出且不泄露命令参数。
+  const isolatedCli = join(stateRoot, "isolated-cli.mjs");
+  writeFileSync(isolatedCli, readFileSync("dist/cli.js"));
+  const missingServer = spawnSync(
+    process.execPath,
+    [isolatedCli, "start", "--lan-password", "private-argument"],
+    { encoding: "utf8" },
+  );
+  if (
+    missingServer.status !== 1 ||
+    !missingServer.stderr.includes("重新安装") ||
+    missingServer.stderr.includes("private-argument")
+  )
+    throw new Error("Missing native server diagnostic failed");
   await verifyWebAcp(packedManifest, manifest.filename, packRoot, process.argv[2]);
   const dependencyFields = [
     "dependencies",
@@ -174,12 +193,6 @@ try {
   // 此测试只运行内部入口，不注册或修改宿主系统的登录项。
   const blockedHome = join(stateRoot, "blocked-home");
   writeFileSync(blockedHome, "not a directory");
-  // 应用数据不再跟随 CODEX_HOME；仅在冒烟子进程中替换 os.homedir，禁止触碰用户真实目录。
-  const isolatedHomeLoader = join(stateRoot, "isolated-home.mjs");
-  writeFileSync(
-    isolatedHomeLoader,
-    `import os from 'node:os'; import { syncBuiltinESMExports } from 'node:module'; os.homedir = () => ${JSON.stringify(stateRoot)}; syncBuiltinESMExports();`,
-  );
   writeFileSync(join(stateRoot, ".codexly"), "not a directory");
   const autostartConfig = join(stateRoot, "config.json");
   const testPassword = "Package-Smoke_Lan123456";
@@ -207,18 +220,11 @@ try {
   );
   const failedService = spawnSync(
     process.execPath,
-    [
-      "--import",
-      pathToFileURL(isolatedHomeLoader).href,
-      "dist/cli.js",
-      "autostart",
-      "run",
-      "--config",
-      autostartConfig,
-    ],
+    ["dist/cli.js", "autostart", "run", "--config", autostartConfig],
     {
       encoding: "utf8",
       shell: false,
+      env: { ...process.env, HOME: stateRoot, USERPROFILE: stateRoot, CODEX_HOME: stateRoot },
       timeout: 20_000,
     },
   );

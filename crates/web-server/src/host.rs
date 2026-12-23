@@ -150,6 +150,9 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
             .await
             .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
         let mut command = Command::new(&config.acp_host);
+        if let Some(path) = &config.managed_path {
+            command.env("PATH", path);
+        }
         // 仅嵌入测试会显式传入脚本。CLI 始终直接执行本机编译宿主。
         if let Some(script) = &config.acp_host_script {
             command.arg(script);
@@ -161,6 +164,7 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
         })
         .map_err(io::Error::other)?;
         let mut child = command
+            .env_remove("CODEXLY_LAN_PASSWORD")
             .arg(directory)
             .arg(&config.application_directory)
             .env("CODEXLY_APPLICATION_GENERATION", "1")

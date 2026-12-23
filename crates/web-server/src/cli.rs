@@ -16,40 +16,44 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub struct Cli {
-    color: bool,
-    open_browser: bool,
-    lan_urls: Vec<String>,
-    session_ttl: Option<String>,
-    show_code: bool,
-    managed: Option<Managed>,
-    #[serde(skip)]
-    journal: PathBuf,
+    pub color: bool,
+    pub open_browser: bool,
+    pub lan_urls: Vec<String>,
+    pub session_ttl: Option<String>,
+    pub show_code: bool,
+    pub managed: Option<Managed>,
+    pub journal: PathBuf,
+    pub stop: CancellationToken,
 }
 
-#[derive(Deserialize)]
-struct Managed {
-    root: PathBuf,
-    state: Value,
+pub struct Managed {
+    pub root: PathBuf,
+    pub state: Value,
+    pub controller: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl Managed {
     fn publish(&self) -> io::Result<()> {
         // 与管理命令共用私有目录和原子替换协议，读者只能看到完整的状态。
-        let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
-        writeln!(file, "{}", self.state)?;
-        file.persist(self.root.join("runtime.json"))?;
-        Ok(())
+        autostart::write(
+            &self.root.join("runtime.json"),
+            self.state.to_string().as_bytes(),
+        )
+        .map_err(|e| io::Error::other(e.to_string()))
     }
 
-    async fn ready(&mut self, port: u16, stop: CancellationToken) -> io::Result<()> {
+    async fn publish_phase(
+        &mut self,
+        port: Option<u16>,
+        stop: CancellationToken,
+    ) -> io::Result<()> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
         self.state["pid"] = json!(std::process::id());
         self.state["controlPort"] = json!(listener.local_addr()?.port());
         self.state["port"] = json!(port);
-        self.state["phase"] = json!("ready");
+        self.state["phase"] = json!(if port.is_some() { "ready" } else { "starting" });
         let mut public = self
             .state
             .as_object()
@@ -60,12 +64,15 @@ impl Managed {
         };
         public.remove("controlPort");
         self.publish()?;
-        tokio::spawn(control(
+        if let Some(previous) = self.controller.take() {
+            previous.abort();
+        }
+        self.controller = Some(tokio::spawn(control(
             listener,
             token,
             format!("{}\n", Value::Object(public)),
             stop,
-        ));
+        )));
         Ok(())
     }
 }
@@ -149,6 +156,14 @@ fn log(path: &Path, mut item: Value) -> io::Result<()> {
 }
 
 impl Cli {
+    // 数据迁移和宿主握手也可能耗时，准备期间先开放私有控制端口，不对外公布 HTTP 地址。
+    pub async fn begin(&mut self) -> io::Result<()> {
+        if let Some(managed) = &mut self.managed {
+            managed.publish_phase(None, self.stop.clone()).await?;
+        }
+        Ok(())
+    }
+
     pub fn storage_failed(&self, directory: &Path, error: &io::Error) {
         if let Some(managed) = &self.managed {
             // 只记录目录末段和错误分类，避免在托管日志泄露启动参数、路径和 SQL 内容。
@@ -170,7 +185,7 @@ impl Cli {
         stop: CancellationToken,
     ) -> io::Result<()> {
         if let Some(managed) = &mut self.managed {
-            managed.ready(port, stop).await?;
+            managed.publish_phase(Some(port), stop).await?;
             self.journal = managed.root.join("service.log");
         } else {
             let dir = config.application_directory.join("logs");
@@ -182,10 +197,6 @@ impl Cli {
         }
         if self.managed.is_none() {
             self.announce(config, port);
-        }
-        #[cfg(windows)]
-        if std::env::args_os().len() == 1 {
-            println!("CODEXLY_READY");
         }
         Ok(())
     }

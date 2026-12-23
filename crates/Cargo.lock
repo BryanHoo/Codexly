@@ -263,10 +263,14 @@ name = "codexly-web-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "codexly-service",
+ "getrandom 0.4.3",
  "httpdate",
  "jiff",
  "memory-stats",
+ "reqwest",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

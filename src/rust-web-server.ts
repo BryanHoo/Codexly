@@ -1,6 +1,5 @@
-import { createAcpCapabilities } from "../packages/protocol/src/acp-capabilities.js";
-import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { withoutLanPassword } from "./lan-access.js";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { CodexlyAccessOptions } from "@codexly/server";
@@ -22,65 +21,27 @@ export interface WebOptions {
   workspaceRoots?: readonly string[];
 }
 
-function compiledAcpHost(): string {
-  const target = `${process.platform}-${process.arch}`;
-  const name = `@bryanhu/codexly-acp-host-${target}`;
-  const executable = process.platform === "win32" ? "acp-host.exe" : "acp-host";
-  const app = JSON.parse(readFileSync(new URL("../package.json", directory), "utf8")) as {
-    version: string;
-    optionalDependencies?: Record<string, string>;
-  };
-  // 工作区使用同一构建器的本机产物。发布包只接受当前平台、精确同版本的依赖。
-  const local =
-    !app.optionalDependencies && existsSync(new URL("../pnpm-workspace.yaml", directory));
-  const repair = local
-    ? "请在项目根目录运行 pnpm build:acp-host。"
-    : `请重新安装 Codexly。全局安装可运行 npm install -g --include=optional @bryanhu/codexly@${app.version}`;
-  let path: string;
-  if (local) {
-    path = fileURLToPath(new URL(`../.artifacts/acp/${executable}`, directory));
-  } else {
-    if (app.optionalDependencies?.[name] !== app.version) {
-      throw new Error(`当前 Web 发布包不支持 ${target} 的 ACP 宿主。`);
-    }
-    let manifest: URL;
-    let host: { name: string; version: string } | null;
-    try {
-      manifest = new URL(import.meta.resolve(`${name}/package.json`));
-      host = JSON.parse(readFileSync(manifest, "utf8")) as typeof host;
-    } catch {
-      throw new Error(`缺少或无法读取 ACP 宿主包 ${name}@${app.version}。${repair}`);
-    }
-    if (host?.name !== name || host.version !== app.version) {
-      throw new Error(`ACP 宿主版本不匹配，需要 ${name}@${app.version}。${repair}`);
-    }
-    path = fileURLToPath(new URL(executable, manifest));
-  }
-  try {
-    accessSync(path, constants.X_OK);
-  } catch {
-    throw new Error(`ACP 宿主文件缺失或没有执行权限（${target}）。${repair}`);
-  }
-  return path;
+// 仅供源码集成测试。发布入口由 Rust 校验同平台、同版本的可选依赖。
+export function compiledAcpHost(): string {
+  return fileURLToPath(
+    new URL(
+      process.platform === "win32"
+        ? "../.artifacts/acp/acp-host.exe"
+        : "../.artifacts/acp/acp-host",
+      directory,
+    ),
+  );
 }
 
-export function serverConfig(
-  options: WebOptions,
-  applicationDirectory: string,
-  acpHostScript?: string,
-) {
+function serverConfig(options: WebOptions, applicationDirectory: string, acpHostScript?: string) {
   return {
     ...options,
     applicationDirectory,
     standaloneCwd: options.standaloneCwd ?? options.workspaceRoots?.[0] ?? homedir(),
     node: process.execPath,
     nodeVersion: process.version,
-    arch: process.arch,
-    platform: process.platform,
-    capabilities: createAcpCapabilities("codex"),
     acpHost: acpHostScript === undefined ? compiledAcpHost() : process.execPath,
     acpHostScript,
-    packageUpdate: fileURLToPath(new URL("package-update-command.js", directory)),
   };
 }
 
@@ -101,7 +62,7 @@ export function createRustWebServer(
     async listen({ host, port }: { host: string; port: number }) {
       const config = serverConfig(options, applicationDirectory, acpHostScript);
       const child = spawn(binary, [], {
-        env: environment,
+        env: withoutLanPassword(environment),
         stdio: ["pipe", "pipe", "inherit"],
         windowsHide: true,
       });
