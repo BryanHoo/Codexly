@@ -3,14 +3,12 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::Path,
-    process::Stdio,
     time::Duration,
 };
 use subtle::ConstantTimeEq;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::TcpStream,
-    process::Command,
     task::JoinSet,
     time::timeout,
 };
@@ -255,7 +253,7 @@ impl Cli {
             println!("{info} 访问地址: {url}");
             if self.open_browser {
                 tokio::spawn(async move {
-                    if !open_browser(&url).await {
+                    if !codexly_service::browser::open_browser(&url).await {
                         eprintln!("{warning} 无法自动打开浏览器，请手动访问上述地址。");
                     }
                 });
@@ -290,36 +288,6 @@ impl Cli {
         }
         Ok(())
     }
-}
-
-async fn open_browser(url: &str) -> bool {
-    #[cfg(target_os = "macos")]
-    let commands: &[&[&str]] = &[&["open"]];
-    #[cfg(windows)]
-    let commands: &[&[&str]] = &[&["rundll32.exe", "url.dll,FileProtocolHandler"]];
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let commands: &[&[&str]] = &[&["xdg-open"], &["gio", "open"], &["sensible-browser"]];
-    for args in commands {
-        let Ok(mut child) = Command::new(args[0])
-            .args(&args[1..])
-            .arg(url)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        else {
-            continue;
-        };
-        match timeout(Duration::from_millis(500), child.wait()).await {
-            Ok(Ok(status)) if status.success() => return true,
-            Err(_) => {
-                let _ = child.wait().await;
-                return true;
-            }
-            _ => {}
-        }
-    }
-    false
 }
 
 #[cfg(unix)]

@@ -1,0 +1,542 @@
+use super::*;
+use codexly_service::atomic_file;
+use std::{
+    env,
+    io::{Read, Write},
+};
+use toml_edit::{DocumentMut, Item, Table, value};
+
+const LIMIT: usize = 1024 * 1024;
+const CLAUDE_FIELDS: [&str; 9] = [
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_BEDROCK_BASE_URL",
+    "ANTHROPIC_VERTEX_BASE_URL",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "AWS_BEARER_TOKEN_BEDROCK",
+];
+
+pub(super) struct Update {
+    pub path: PathBuf,
+    before: Option<String>,
+    after: String,
+}
+
+fn read(path: &Path) -> Result<Option<String>> {
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Ok(m) if m.is_file() && m.len() <= LIMIT as u64 => (),
+        _ => return Err(FAILED),
+    }
+    let mut text = String::new();
+    fs::File::open(path)
+        .map_err(|_| FAILED)?
+        .take((LIMIT + 1) as u64)
+        .read_to_string(&mut text)
+        .map_err(|_| FAILED)?;
+    if text.len() > LIMIT {
+        return Err(FAILED);
+    }
+    Ok(Some(text))
+}
+
+impl Update {
+    pub fn commit(self) -> Result<()> {
+        let dir = self.path.parent().ok_or(FAILED)?;
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.recursive(true).create(dir).map_err(|_| FAILED)?;
+        let mut temp = atomic_file::create(dir).map_err(|_| FAILED)?;
+        temp.write_all(self.after.as_bytes()).map_err(|_| FAILED)?;
+        temp.as_file().sync_all().map_err(|_| FAILED)?;
+        // CLI 可能在 ACP 验证期间自行改写配置。锁内逐字复核，拒绝覆盖新内容或符号链接。
+        if read(&self.path)? != self.before {
+            return Err(FAILED);
+        }
+        atomic_file::publish(temp, &self.path).map_err(|_| FAILED)
+    }
+}
+
+fn variable(record: &Value, key: &str) -> Option<String> {
+    record["env"][key]
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| env::var(key).ok())
+        .filter(|s| !s.trim().is_empty())
+}
+
+fn path(engine: &str, record: &Value) -> Result<PathBuf> {
+    let (key, folder, file) = if engine == "codex" {
+        ("CODEX_HOME", ".codex", "config.toml")
+    } else {
+        ("CLAUDE_CONFIG_DIR", ".claude", "settings.json")
+    };
+    let dir = variable(record, key)
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|p| p.join(folder)))
+        .ok_or(FAILED)?;
+    if !dir.is_absolute() {
+        return Err(FAILED);
+    }
+    Ok(dir.join(file))
+}
+
+fn endpoint(s: &str) -> bool {
+    reqwest::Url::parse(s).is_ok_and(|url| {
+        matches!(url.scheme(), "https" | "http")
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+    })
+}
+
+fn bearer<'a>(key: &str, v: &'a str) -> Option<&'a str> {
+    if !key.eq_ignore_ascii_case("authorization") || !v.get(..7)?.eq_ignore_ascii_case("bearer ") {
+        return None;
+    }
+    v.get(7..).filter(|s| !s.trim().is_empty())
+}
+
+fn profile(doc: &DocumentMut) -> Option<&Item> {
+    doc.get("profiles")?.get(doc.get("profile")?.as_str()?)
+}
+
+fn codex_route(doc: &DocumentMut) -> Value {
+    let effective = |key: &str| {
+        profile(doc)
+            .and_then(|p| p.get(key))
+            .or_else(|| doc.get(key))
+    };
+    let id = effective("model_provider")
+        .and_then(Item::as_str)
+        .unwrap_or("openai");
+    let provider = doc.get("model_providers").and_then(|p| p.get(id));
+    let get = |key: &str| provider.and_then(|p| p.get(key));
+    let url = get("base_url")
+        .or_else(|| effective("openai_base_url"))
+        .and_then(Item::as_str);
+    let mut headers = json!({});
+    if let Some(table) = get("http_headers").and_then(Item::as_table_like) {
+        for (k, v) in table.iter() {
+            if let Some(s) = v.as_str() {
+                headers[k] = json!(s)
+            }
+        }
+    }
+    if let Some(token) = get("experimental_bearer_token").and_then(Item::as_str) {
+        headers["Authorization"] = json!(format!("Bearer {token}"));
+    }
+    json!({"apiType":"openai","baseUrl":url,"headers":headers,"requiresAccount":get("requires_openai_auth").and_then(Item::as_bool)==Some(true)})
+}
+
+fn codex(text: &str, input: Option<&Value>) -> Result<String> {
+    let mut doc = text.parse::<DocumentMut>().map_err(|_| FAILED)?;
+    if doc.get("profile").is_some_and(|p| !p.is_str())
+        || doc.get("model_provider").is_some_and(|p| !p.is_str())
+        || profile(&doc)
+            .and_then(|p| p.get("model_provider"))
+            .is_some_and(|v| !v.is_str())
+    {
+        return Err(FAILED);
+    }
+    let selected = doc.get("profile").and_then(Item::as_str).map(str::to_owned);
+    let scoped = profile(&doc).is_some_and(|p| p.get("model_provider").is_some());
+    let active = profile(&doc)
+        .and_then(|p| p.get("model_provider"))
+        .or_else(|| doc.get("model_provider"))
+        .and_then(Item::as_str)
+        .unwrap_or("openai")
+        .to_owned();
+    let managed = |item: &Item| item.get("name").and_then(Item::as_str) == Some("Codexly");
+    let mut slot = "openai";
+    if let Some(input) = input {
+        if doc.get("model_providers").is_none() {
+            let mut table = Table::new();
+            table.set_implicit(true);
+            doc["model_providers"] = Item::Table(table)
+        }
+        let providers = doc
+            .get_mut("model_providers")
+            .and_then(Item::as_table_mut)
+            .ok_or(FAILED)?;
+        // 只复用宿主管理的槽位，用户自己的同名供应商保持原样。
+        slot = ["OpenAI", "Codexly"]
+            .into_iter()
+            .find(|s| providers.get(s).is_none_or(managed))
+            .ok_or(FAILED)?;
+        let mut route = Table::new();
+        route["name"] = value("Codexly");
+        route["base_url"] = value(input["baseUrl"].as_str().ok_or(FAILED)?);
+        route["wire_api"] = value("responses");
+        let mut custom = Table::new();
+        for (k, v) in input["headers"].as_object().ok_or(FAILED)? {
+            let v = v.as_str().ok_or(FAILED)?;
+            if let Some(token) = bearer(k, v) {
+                route["experimental_bearer_token"] = value(token)
+            } else {
+                custom.insert(k, value(v));
+            }
+        }
+        if !custom.is_empty() {
+            route["http_headers"] = Item::Table(custom)
+        }
+        providers.insert(slot, Item::Table(route));
+    } else if matches!(active.as_str(), "OpenAI" | "Codexly")
+        && let Some(table) = doc.get_mut("model_providers").and_then(Item::as_table_mut)
+        && table.get(&active).is_some_and(managed)
+    {
+        table.remove(&active);
+        if table.is_empty() {
+            doc.remove("model_providers");
+        }
+    }
+    doc.remove("openai_base_url");
+    if let Some(key) = selected
+        && let Some(p) = doc.get_mut("profiles").and_then(|p| p.get_mut(&key))
+    {
+        p.as_table_like_mut()
+            .ok_or(FAILED)?
+            .remove("openai_base_url");
+        if scoped {
+            let old = p
+                .get_mut("model_provider")
+                .and_then(Item::as_value_mut)
+                .ok_or(FAILED)?;
+            let decor = old.decor().clone();
+            *old = slot.into();
+            *old.decor_mut() = decor;
+        }
+    }
+    if !scoped {
+        let mut next = value(slot);
+        if let Some(old) = doc.get("model_provider") {
+            *next.as_value_mut().ok_or(FAILED)?.decor_mut() =
+                old.as_value().ok_or(FAILED)?.decor().clone();
+        }
+        doc["model_provider"] = next;
+    }
+    let mut rendered = doc.to_string();
+    if text.contains("\r\n") {
+        rendered = rendered.replace("\r\n", "\n").replace('\n', "\r\n");
+    }
+    let check = rendered.parse::<DocumentMut>().map_err(|_| FAILED)?;
+    if profile(&check)
+        .and_then(|p| p.get("model_provider"))
+        .or_else(|| check.get("model_provider"))
+        .and_then(Item::as_str)
+        != Some(slot)
+    {
+        return Err(FAILED);
+    }
+    Ok(rendered)
+}
+
+fn claude_route(env: &Value) -> Value {
+    let on = |name: &str| {
+        env[name]
+            .as_str()
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    };
+    let (api, key, token) = if on("CLAUDE_CODE_USE_BEDROCK") {
+        ("bedrock", CLAUDE_FIELDS[1], "AWS_BEARER_TOKEN_BEDROCK")
+    } else if on("CLAUDE_CODE_USE_VERTEX") {
+        ("vertex", CLAUDE_FIELDS[2], "")
+    } else {
+        ("anthropic", CLAUDE_FIELDS[0], "ANTHROPIC_AUTH_TOKEN")
+    };
+    let mut headers = json!({});
+    for line in env["ANTHROPIC_CUSTOM_HEADERS"]
+        .as_str()
+        .unwrap_or_default()
+        .lines()
+    {
+        if let Some((k, v)) = line.split_once(':') {
+            headers[k.trim()] = json!(v.trim());
+        }
+    }
+    if let Some(t) = env[token].as_str().filter(|s| !s.trim().is_empty()) {
+        headers["Authorization"] = json!(format!("Bearer {t}"))
+    } else if api == "anthropic" && env["ANTHROPIC_API_KEY"].is_string() {
+        headers["x-api-key"] = env["ANTHROPIC_API_KEY"].clone()
+    }
+    json!({"apiType":api,"baseUrl":env[key],"headers":headers})
+}
+
+fn claude(text: &str, input: Option<&Value>, record: &Value) -> Result<String> {
+    let mut config = claude_json(text)?;
+    if CLAUDE_FIELDS.iter().any(|k| variable(record, k).is_some())
+        || (input.is_some()
+            && (config.get("apiKeyHelper").is_some()
+                || variable(record, "CLAUDE_CODE_OAUTH_TOKEN").is_some()
+                || config["env"].get("CLAUDE_CODE_OAUTH_TOKEN").is_some()))
+    {
+        return Err(FAILED);
+    }
+    if config.get("env").is_none() {
+        config["env"] = json!({})
+    }
+    let vars = config["env"].as_object_mut().ok_or(FAILED)?;
+    for key in CLAUDE_FIELDS {
+        vars.remove(key);
+    }
+    if let Some(c) = input {
+        let api = c["apiType"].as_str().ok_or(FAILED)?;
+        let address = match api {
+            "anthropic" => CLAUDE_FIELDS[0],
+            "bedrock" => {
+                vars.insert("CLAUDE_CODE_USE_BEDROCK".into(), json!("1"));
+                CLAUDE_FIELDS[1]
+            }
+            "vertex" => {
+                vars.insert("CLAUDE_CODE_USE_VERTEX".into(), json!("1"));
+                CLAUDE_FIELDS[2]
+            }
+            _ => return Err(FAILED),
+        };
+        vars.insert(address.into(), c["baseUrl"].clone());
+        let mut custom = Vec::new();
+        for (k, v) in c["headers"].as_object().ok_or(FAILED)? {
+            let v = v.as_str().ok_or(FAILED)?;
+            if api == "anthropic" && k.eq_ignore_ascii_case("x-api-key") {
+                vars.insert("ANTHROPIC_API_KEY".into(), json!(v));
+            } else if api != "vertex"
+                && let Some(token) = bearer(k, v)
+            {
+                vars.insert(
+                    if api == "bedrock" {
+                        "AWS_BEARER_TOKEN_BEDROCK"
+                    } else {
+                        "ANTHROPIC_AUTH_TOKEN"
+                    }
+                    .into(),
+                    json!(token),
+                );
+            } else {
+                custom.push(format!("{k}: {v}"))
+            }
+        }
+        if !custom.is_empty() {
+            vars.insert("ANTHROPIC_CUSTOM_HEADERS".into(), json!(custom.join("\n")));
+        }
+        if api == "anthropic" {
+            match (
+                vars.contains_key("ANTHROPIC_API_KEY"),
+                vars.contains_key("ANTHROPIC_AUTH_TOKEN"),
+            ) {
+                (true, true) => return Err(FAILED),
+                // 免密网关不能意外回退到本机个人账号。
+                (false, false) => {
+                    vars.insert("ANTHROPIC_AUTH_TOKEN".into(), json!(" "));
+                }
+                _ => (),
+            }
+        }
+    }
+    if vars.is_empty() {
+        config.as_object_mut().ok_or(FAILED)?.remove("env");
+    }
+    Ok(serde_json::to_string_pretty(&config).map_err(|_| FAILED)? + "\n")
+}
+
+fn claude_json(text: &str) -> Result<Value> {
+    let config: Value =
+        serde_json::from_str(if text.is_empty() { "{}" } else { text }).map_err(|_| FAILED)?;
+    if !config.is_object() || config.get("env").is_some_and(|v| !v.is_object()) {
+        return Err(FAILED);
+    }
+    Ok(config)
+}
+
+fn route(engine: &str, text: &str, record: &Value, inherit: bool) -> Result<Value> {
+    if engine == "codex" {
+        return Ok(codex_route(
+            &text.parse::<DocumentMut>().map_err(|_| FAILED)?,
+        ));
+    }
+    let mut config = claude_json(text)?;
+    if inherit {
+        for key in CLAUDE_FIELDS {
+            if config["env"].get(key).is_none()
+                && let Some(v) = variable(record, key)
+            {
+                config["env"][key] = json!(v);
+            }
+        }
+    }
+    Ok(claude_route(&config["env"]))
+}
+
+pub(super) async fn prepare(
+    engine: &str,
+    record: &Value,
+    edit: &mut providers::Edit,
+) -> Result<Option<Update>> {
+    let valid_key = edit.key() == Some("openai");
+    let input = match edit {
+        providers::Edit::Set(c)
+            if providers::native(
+                engine,
+                c["providerId"].as_str().ok_or(FAILED)?,
+                c["apiType"].as_str(),
+            ) =>
+        {
+            Some(c)
+        }
+        providers::Edit::Disable(id) if providers::native(engine, id, None) => None,
+        _ => return Ok(None),
+    };
+    if engine == "codex"
+        && (!valid_key
+            || ["CODEX_CONFIG", "MODEL_PROVIDER", "OPENAI_BASE_URL"]
+                .iter()
+                .any(|k| variable(record, k).is_some()))
+    {
+        return Err(FAILED);
+    }
+    let path = path(engine, record)?;
+    let source = path.clone();
+    let before = spawn_blocking(move || read(&source))
+        .await
+        .map_err(|_| FAILED)??;
+    let text = before.as_deref().unwrap_or_default();
+    if let Some(c) = input {
+        if !endpoint(c["baseUrl"].as_str().ok_or(FAILED)?)
+            || (engine == "codex" && c["apiType"] != "openai")
+        {
+            return Err(FAILED);
+        }
+        // 同协议同地址才复用文件内的请求头，绝不从进程环境、钥匙串或 auth.json 复制密钥。
+        if c.get("headers").is_none() {
+            let old = route(engine, text, record, false)?;
+            c["headers"] = if old["baseUrl"] == c["baseUrl"] && old["apiType"] == c["apiType"] {
+                old["headers"].clone()
+            } else {
+                json!({})
+            };
+        }
+        let mut names = BTreeSet::new();
+        if c["headers"].as_object().is_none_or(|m| {
+            m.len() > 128
+                || m.keys()
+                    .any(|name| !names.insert(name.to_ascii_lowercase()))
+        }) {
+            return Err(FAILED);
+        }
+    }
+    let config = if let providers::Edit::Set(c) = edit {
+        Some(&*c)
+    } else {
+        None
+    };
+    let after = if engine == "codex" {
+        codex(text, config)?
+    } else {
+        claude(text, config, record)?
+    };
+    if after.len() > LIMIT {
+        return Err(FAILED);
+    }
+    Ok(Some(Update {
+        path,
+        before,
+        after,
+    }))
+}
+
+pub(super) async fn project(engine: &str, record: &Value, page: &mut Value) {
+    if !matches!(engine, "codex" | "claude")
+        || page.get("connection").is_some()
+        || page["providerRestoreFailed"] == true
+    {
+        return;
+    }
+    let Ok(path) = path(engine, record) else {
+        return;
+    };
+    let Ok(Ok(text)) = spawn_blocking(move || read(&path)).await else {
+        return;
+    };
+    let Ok(route) = route(engine, text.as_deref().unwrap_or_default(), record, true) else {
+        return;
+    };
+    let Some(url) = route["baseUrl"].as_str().filter(|s| endpoint(s)) else {
+        return;
+    };
+    if let Some(list) = page["providers"].as_array_mut() {
+        for item in list {
+            let key = item["providerId"].as_str().unwrap_or_default();
+            if (if engine == "codex" {
+                key == "openai"
+            } else {
+                providers::native(engine, key, None)
+            }) && item["supported"]
+                .as_array()
+                .is_some_and(|a| a.contains(&route["apiType"]))
+            {
+                item["current"] = json!({"baseUrl":url,"apiType":route["apiType"]});
+            }
+        }
+    } else {
+        let credentials = route["headers"].as_object().is_some_and(|h| {
+            h.keys().any(|k| {
+                matches!(
+                    k.to_ascii_lowercase().as_str(),
+                    "authorization" | "x-api-key" | "api-key"
+                )
+            })
+        });
+        if route["requiresAccount"] == true && !credentials && page["authStatus"]["kind"] == "none"
+        {
+            return;
+        }
+        page["connection"] = json!({"source":"native","baseUrl":url,"apiType":route["apiType"],"hasCredentials":credentials});
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codex_preserves_foreign_slots_and_rejects_malformed_config() {
+        let config = json!({"baseUrl":"https://gateway.example","headers":{"X-Route":"qa"}});
+        for original in [
+            "profile = [",
+            "model_provider = 42",
+            "[model_providers.OpenAI]\nname='user'\n[model_providers.Codexly]\nname='other'",
+        ] {
+            assert!(codex(original, Some(&config)).is_err());
+        }
+        let updated = codex(
+            "# preserved\r\nmodel_provider='openai' # active\r\n",
+            Some(&config),
+        )
+        .unwrap();
+        assert!(updated.contains("# preserved\r\n") && updated.contains("# active\r\n"));
+        let route = codex_route(&updated.parse().unwrap());
+        assert_eq!(route["headers"], config["headers"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_replaced_by_symlink_during_handshake_is_never_published() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("settings.json");
+        let target = root.path().join("other");
+        fs::write(&target, "{}").unwrap();
+        let update = Update {
+            path: path.clone(),
+            before: Some("{}".into()),
+            after: "changed".into(),
+        };
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        assert!(update.commit().is_err());
+        assert!(path.is_symlink());
+        assert_eq!(fs::read_to_string(target).unwrap(), "{}");
+    }
+}

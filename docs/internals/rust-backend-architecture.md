@@ -1,6 +1,6 @@
 # Codexly 自有后端迁移到 Rust
 
-**阶段 1 已统一存储，Web CLI 和 ACP 宿主尚待原生化。** 以 0.71.2（Git `9a4660e49516`）为基线，包含 `35b2333ae5f4` 修复的 Codex 重启回放。配套的[接口清单](./rust-backend-inventory.md)列出了两个前端的入口、宿主双向调用和事件。实现时先补齐基线之后的增量。
+**阶段 1 已统一存储，阶段 2 已迁移 Web CLI，阶段 3 正在开发 Rust ACP 宿主。** 以 0.71.2（Git `9a4660e49516`）为基线，包含 `35b2333ae5f4` 修复的 Codex 重启回放。配套的[接口清单](./rust-backend-inventory.md)列出了两个前端的入口、宿主双向调用和事件。实现时先补齐基线之后的增量。
 
 [运行时边界](#现状和改动边界) · [进程和协议](#进程和协议) · [分发与启动](#安装布局和启动) · [ACP](#acp-宿主的迁移契约) · [数据兼容](#数据和副作用) · [能力验收](#端到端能力验收) · [性能](#性能与故障验收) · [迁移顺序](#实施顺序与退出条件)
 
@@ -54,6 +54,26 @@ flowchart TB
 - 库返回有类型的错误，在 HTTP、Tauri、宿主边界映射为原有状态、`code`、`message`、`retryable` 及附带字段。不得将完整路径、进程环境、凭据、认证链接或消息正文放入日志。正常失败不能触发 panic。
 
 ## 进程和协议
+
+阶段 3 的[候选宿主](../../crates/acp-host/src/main.rs)只在隔离环境运行。已实现版本探测、私有 stdio 请求与取消。`task.start` 通过 `project.read` 核对项目、通过 `task.put` 持久化，不启动 Agent。
+
+[Agent 目录](../../crates/acp-host/src/agents.rs)通过 `agents.list` 和 `agents.progress` 提供本机发现、刷新和进度，通过 `agents.configure` 和 `agents.remove` 管理登记、停用与移除。写入复用 `acp.storage.read/claim/release`。新登记保持停用。手动启用和自动发现均先确认登录或无需登录，再在写锁内复核登记内容，避免把验证结果用于已被替换的命令。
+
+[连接](../../crates/acp-host/src/agents/connection.rs)使用官方 Rust SDK 的 ACP v1 客户端。候选宿主的 `--doctor` 对已启用的精选 Agent 只发送 `initialize`，不打开数据库。[身份查询](../../crates/acp-host/src/agents/identity.rs)优先采用标准状态，兼容旧扩展。查询期间的新通知优先，未知状态不能恢复旧账号。Antigravity 缺少标准状态时通过临时后台会话验证身份。
+
+`agent.inspect`、`agent.authenticate` 和 `agent.logout` 目前使用短连接，支持基础身份查询、交互式与非交互式认证和协商后的登出。API Key 扩展仅对 Codex 和 Claude 开放。同一 Agent 的身份操作串行执行，登录成功和登出后使用共享存储锁清理对应的设置快照。
+
+[CodeFree O 浏览器登录](../../crates/acp-host/src/agents/codefree.rs)通过 `agent.authElicitation` 发布链接和备用授权码表单。查询和答复绕过身份操作队列，按 Agent、登录尝试和请求编号匹配。授权码只向原进程指定的本机回调地址提交一次，最终结果以该进程的 ACP 响应为准。取消、超时或完成后撤销交互。
+
+[通用登录交互](../../crates/acp-host/src/agents/elicitation.rs)仅在认证带有 `attemptId` 时声明 URL 和表单能力。发送前绑定 SDK 分配的认证 RPC 编号，拒绝其他请求和会话借用登录交互。多个问卷可以乱序答复，每份只接受一次。已接受的 URL 保留到 `elicitation/complete` 或连接结束。[表单校验](../../crates/acp-host/src/agents/elicitation/form.rs)覆盖必填、类型、长度、范围、选项、格式及正则约束。正则使用 Rust `regex`，不支持的表达式和超出编译预算的模式会拒绝整份问卷。聊天会话中的交互仍待迁移。
+
+[应用侧供应商路由](../../crates/acp-host/src/agents/providers.rs)已接入 `providers.list`、`providers.set` 和 `providers.disable`。身份连接先按协商能力恢复路由。恢复失败时允许修复配置，禁止凭未恢复的身份启用。仅在供应商、协议和地址一致且未指定请求头时沿用原凭据，公开结果不含请求头和厂商元数据。路由写入复用共享存储锁，在锁内重读 `settings/<engine>.json`，保留并发修改的默认值并拒绝覆盖已变化的路由。写入后清理设置快照。Codex 与 Claude 的原生供应商跳过应用旧副本。
+
+[原生供应商配置](../../crates/acp-host/src/agents/native.rs)通过同一组 Provider 接口读取、设置和禁用。Codex 修改当前配置档的供应商选择并保留非托管表。Claude 在 settings.json 中映射 Anthropic、Bedrock 和 Vertex。宿主先保留文件原文，ACP 验证通过后再领取 `native-config` 锁，复核内容并原子替换。登录文件不参与写入，系统环境和钥匙串中的密钥不复制到配置文件。原生账号登录或登出时的路由重置、运行中会话的路由变更处理仍待迁移。
+
+[`agents.install`](../../crates/acp-host/src/agents/install.rs) 与本机发现共用托管安装流程。Codex、Claude 和 CodeFree O 按内置 npm 版本安装，Antigravity 按平台校验 SHA-512。手动安装可修复损坏的托管修订。已启用的旧版在后台顺序准备，按[主程序启动时间和原修订](../../crates/acp-host/src/agents/release.rs)选择完整版本。npm 目前按官方源、镜像的顺序尝试，提供阶段进度。源测速、npm 字节进度、开发版 CodeFree O 本地归档和启动连接时的旧配置修复仍待接入。
+
+[跨进程测试](../../crates/acp-host/tests/stdio.rs)可用 `cargo test --locked --manifest-path crates/Cargo.toml -p acp-host` 运行。Web 和桌面仍使用同一个 TS 宿主，切换条件见[实施顺序](#实施顺序与退出条件)。
 
 ### 三层协议分别兼容
 

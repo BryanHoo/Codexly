@@ -1,5 +1,5 @@
 [workspace]
-members = ["service", "web-server"]
+members = ["service", "web-server", "acp-host"]
 resolver = "3"
 
 [profile.release]

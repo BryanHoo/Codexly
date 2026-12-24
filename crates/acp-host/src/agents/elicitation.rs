@@ -1,0 +1,217 @@
+mod form;
+use super::*;
+use agent_client_protocol::{Error, Responder, V1};
+use std::sync::{Arc, Mutex as StateLock};
+
+type Reply = Responder<Value, V1>;
+type Response = std::result::Result<(), Error>;
+
+pub(super) fn prompt(engine: &str, attempt: &str, name: &str, mode: &str, message: &str) -> Value {
+    let id = Uuid::new_v4().to_string();
+    json!({"requestId":id,"projectId":"acp-settings","taskId":engine,"turnId":attempt,
+        "itemId":format!("acp:elicitation:{id}"),"type":"mcp_elicitation","acp":true,
+        "status":"pending","createdAt":jiff::Timestamp::now().to_string(),"expiresAt":null,
+        "serverName":name,"message":if message.is_empty(){" "}else{message},"mode":mode})
+}
+
+struct Question {
+    view: Value,
+    bytes: usize,
+    external: Option<String>,
+    patterns: form::Patterns,
+    reply: Option<Reply>,
+}
+
+#[derive(Default)]
+pub(super) struct Attempt {
+    engine: String,
+    id: String,
+    owner: OnceLock<(Value, String)>,
+    questions: StateLock<Vec<Question>>,
+}
+
+impl Catalog {
+    pub(super) fn attempt(&self, engine: &str, id: &str) -> Arc<Attempt> {
+        let attempt = Arc::new(Attempt {
+            engine: engine.into(),
+            id: id.into(),
+            ..Default::default()
+        });
+        // 同一 Agent 的认证已串行化。登记表仅保留弱引用，退出、错误和取消均随连接释放。
+        let mut registry = self.attempts.borrow_mut();
+        registry.retain(|_, a| a.strong_count() != 0);
+        registry.insert(engine.into(), Arc::downgrade(&attempt));
+        attempt
+    }
+
+    pub(crate) fn auth_elicitation(&self, p: &Value) -> Result<Value> {
+        let engine = p["engine"]
+            .as_str()
+            .filter(|s| valid_agent_engine(s))
+            .ok_or(FAILED)?;
+        let input = &p["input"];
+        let id = connection::attempt_id(&input["attemptId"])?;
+        let fields = input.as_object().ok_or(FAILED)?.len();
+        if let Some(req) = input.get("requestId") {
+            if fields != 3
+                || req
+                    .as_str()
+                    .is_none_or(|s| s.is_empty() || s.encode_utf16().count() > 64)
+                || input["resolution"]
+                    .as_object()
+                    .is_none_or(|m| m.len() != 2 || !m.contains_key("content"))
+            {
+                return Err(FAILED);
+            }
+        } else if fields != 1 {
+            return Err(FAILED);
+        }
+        if engine == codefree::ENGINE {
+            return self.login.answer(input, id);
+        }
+        let active = self
+            .attempts
+            .borrow()
+            .get(engine)
+            .and_then(|a| a.upgrade())
+            .filter(|a| a.id == id);
+        match active {
+            Some(a) => a.answer(input),
+            None if fields == 1 => Ok(json!([])),
+            None => Err(FAILED),
+        }
+    }
+}
+
+impl Attempt {
+    pub(super) fn bind(&self, rpc: Value, name: &str) -> Result<()> {
+        self.owner.set((rpc, name.to_owned())).map_err(|_| FAILED)
+    }
+
+    fn questions(&self) -> Result<std::sync::MutexGuard<'_, Vec<Question>>> {
+        let mut pending = self.questions.lock().map_err(|_| FAILED)?;
+        pending.retain(|q| {
+            q.reply
+                .as_ref()
+                .is_none_or(|r| !r.cancellation().is_cancelled())
+        });
+        Ok(pending)
+    }
+
+    pub(super) fn create(&self, p: &Value, reply: Reply) -> Response {
+        let Some((rpc, name)) = self.owner.get() else {
+            return reply.respond(json!({"action":"cancel"}));
+        };
+        if p.get("sessionId").is_some() == p.get("requestId").is_some() {
+            return reply.respond_with_error(Error::invalid_params());
+        }
+        if p.get("requestId") != Some(rpc) {
+            return reply.respond(json!({"action":"cancel"}));
+        }
+        let mut items = self.questions().map_err(|_| Error::internal_error())?;
+        if items.iter().filter(|q| q.reply.is_some()).count() >= 64 {
+            return reply.respond_with_error(Error::invalid_params());
+        }
+        let build = || -> Option<Question> {
+            let mode = p["mode"].as_str()?;
+            let mut view = prompt(&self.engine, &self.id, name, mode, p["message"].as_str()?);
+            let mut patterns = HashMap::new();
+            let mut external = None;
+            match mode {
+                "url" => {
+                    let id = p["elicitationId"].as_str()?;
+                    let raw = p["url"].as_str()?;
+                    if items.iter().any(|q| q.external.as_deref() == Some(id))
+                        || !form::safe_url(raw)
+                    {
+                        return None;
+                    }
+                    external = Some(id.into());
+                    view["url"] = json!(raw);
+                }
+                "form" => patterns = form::map(&mut view, &p["requestedSchema"])?,
+                _ => return None,
+            }
+            // 公开列表必须能放进宿主的单帧预算，避免轮询时因超大问卷关闭整个宿主。
+            let bytes = serde_json::to_vec(&view).ok()?.len();
+            if bytes + items.iter().map(|q| q.bytes).sum::<usize>() > 4 * 1024 * 1024 {
+                return None;
+            }
+            Some(Question {
+                view,
+                bytes,
+                external,
+                patterns,
+                reply: None,
+            })
+        };
+        let Some(mut question) = build() else {
+            return reply.respond_with_error(Error::invalid_params());
+        };
+        question.reply = Some(reply);
+        items.push(question);
+        Ok(())
+    }
+
+    pub(super) fn notification(&self, msg: &agent_client_protocol::UntypedMessage) {
+        // SDK 已标记取消的响应器。即使用户不再轮询，也及时释放并向 Agent 回报取消。
+        if let Ok(mut items) = self.questions()
+            && msg.method() == "elicitation/complete"
+            && let Some(id) = msg.params()["elicitationId"].as_str()
+        {
+            items.retain(|q| q.reply.is_some() || q.external.as_deref() != Some(id));
+        }
+    }
+
+    fn answer(&self, input: &Value) -> Result<Value> {
+        let mut items = self.questions()?;
+        if let Some(id) = input.get("requestId") {
+            let index = items
+                .iter()
+                .position(|q| q.reply.is_some() && q.view["requestId"] == *id)
+                .ok_or(FAILED)?;
+            let q = &mut items[index];
+            let resolution = &input["resolution"];
+            let content = &resolution["content"];
+            let action = resolution["action"].as_str().ok_or(FAILED)?;
+            let response = match action {
+                "accept"
+                    if q.external.is_some()
+                        && content.as_object().is_some_and(|m| m.is_empty()) =>
+                {
+                    json!({"action":"accept"})
+                }
+                "accept" if q.external.is_none() && form::valid(&q.view, &q.patterns, content) => {
+                    resolution.clone()
+                }
+                "decline" | "cancel" if content.is_null() => json!({"action":action}),
+                _ => return Err(FAILED),
+            };
+            // 校验通过才消费答复权。URL 被接受后仅保留展示状态，直到同一连接通知完成。
+            q.reply
+                .take()
+                .ok_or(FAILED)?
+                .respond(response)
+                .map_err(|_| FAILED)?;
+            let mut q = items.remove(index);
+            if action == "accept" && q.external.is_some() {
+                q.view["status"] = json!("resolved");
+                q.view["externalStatus"] = json!("opened");
+                if items.iter().filter(|q| q.reply.is_none()).count() >= 64
+                    && let Some(i) = items.iter().position(|q| q.reply.is_none())
+                {
+                    items.remove(i);
+                }
+                items.push(q);
+            }
+        }
+        Ok(Value::Array(
+            items
+                .iter()
+                .filter(|q| q.reply.is_some())
+                .chain(items.iter().filter(|q| q.reply.is_none()))
+                .map(|q| q.view.clone())
+                .collect(),
+        ))
+    }
+}

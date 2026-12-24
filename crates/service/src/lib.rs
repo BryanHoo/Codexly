@@ -4,6 +4,7 @@ pub mod acp_process;
 pub mod acp_task_management;
 pub mod acp_transport;
 pub mod app_data_migration;
+pub mod browser;
 pub mod catalog_search;
 pub mod conversation;
 pub mod encoding;
