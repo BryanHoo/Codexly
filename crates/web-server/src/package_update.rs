@@ -173,27 +173,6 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-async fn prefer_fastest(sources: &mut Sources) {
-    let Some(client) = update_registry::client() else {
-        return;
-    };
-    let probe = |index: usize| {
-        let request = client
-            .head(format!("{}/@bryanhu%2fcodexly", sources.registries[index]))
-            .timeout(Duration::from_secs(3));
-        async move { request.send().await.is_ok_and(|r| r.status().is_success()) }
-    };
-    let (first, second) = (probe(0), probe(1));
-    tokio::pin!(first, second);
-    let mirror = tokio::select! {
-        ok=&mut first=>!ok && second.await,
-        ok=&mut second=>ok,
-    };
-    if mirror {
-        sources.registries.swap(0, 1);
-    }
-}
-
 struct Npm<'a> {
     node: &'a Path,
     work: &'a Path,
@@ -217,7 +196,11 @@ impl Npm<'_> {
             .map_err(|_| FAILED)?;
         let backup = self.bundle(&old, &current.to_string()).await?;
         progress("downloading", 30);
-        prefer_fastest(&mut sources).await;
+        codexly_service::npm_registry::prefer_fastest(
+            &mut sources.registries,
+            codexly_service::npm_registry::APP_METADATA,
+        )
+        .await;
         let new = self.download(&target, &sources).await?;
         Ok((target, backup, new))
     }

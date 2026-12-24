@@ -17,7 +17,7 @@ fn run(args: &[PathBuf]) -> ExitCode {
         eprintln!("ACP_HOST_DIRECTORY_FAILED");
         return ExitCode::FAILURE;
     }
-    execute(transport::run(args[0].join("agents")))
+    execute(transport::run(args[0].join("agents"), args.get(1).cloned()))
 }
 
 fn main() -> ExitCode {

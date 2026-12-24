@@ -25,7 +25,7 @@ pub(super) struct Update {
     after: String,
 }
 
-fn read(path: &Path) -> Result<Option<String>> {
+pub(super) fn read(path: &Path) -> Result<Option<String>> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Ok(m) if m.is_file() && m.len() <= LIMIT as u64 => (),
@@ -61,7 +61,7 @@ impl Update {
     }
 }
 
-fn variable(record: &Value, key: &str) -> Option<String> {
+pub(super) fn variable(record: &Value, key: &str) -> Option<String> {
     record["env"][key]
         .as_str()
         .map(str::to_owned)
@@ -69,7 +69,7 @@ fn variable(record: &Value, key: &str) -> Option<String> {
         .filter(|s| !s.trim().is_empty())
 }
 
-fn path(engine: &str, record: &Value) -> Result<PathBuf> {
+pub(super) fn path(engine: &str, record: &Value) -> Result<PathBuf> {
     let (key, folder, file) = if engine == "codex" {
         ("CODEX_HOME", ".codex", "config.toml")
     } else {

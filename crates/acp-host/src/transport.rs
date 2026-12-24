@@ -21,7 +21,9 @@ type Reply = oneshot::Sender<Option<Value>>;
 
 // 所有分派在同一个事件循环推进，回执表只在登记和移除时借用，不跨 await。
 pub struct Host {
-    agents: crate::agents::Catalog,
+    pub(crate) views: crate::task::Views,
+    pub(crate) agents: crate::agents::Catalog,
+    pub(crate) probes: mpsc::Sender<crate::agents::SnapshotProbe>,
     output: mpsc::Sender<Vec<u8>>,
     queued: Rc<Cell<usize>>,
     failed: CancellationToken,
@@ -96,16 +98,45 @@ impl Host {
                 return (id, self.agents.auth_elicitation(&message["params"]));
             }
             Some(
-                method @ ("agent.inspect" | "agent.authenticate" | "agent.logout"
-                | "providers.list" | "providers.set" | "providers.disable"),
+                method @ ("catalog.import"
+                | "settings.preview"
+                | "settings.cache.read"
+                | "settings.cache.refresh"
+                | "settings.snapshot.read"
+                | "settings.snapshot.refresh"
+                | "agent.models"
+                | "agent.legacyDefaults"
+                | "settings.read"
+                | "settings.write"
+                | "settings.config.write"
+                | "agent.quota"
+                | "agent.inspect"
+                | "agent.authenticate"
+                | "agent.logout"
+                | "providers.list"
+                | "providers.set"
+                | "providers.disable"),
             ) => {
                 return (
                     id,
                     self.agents
-                        .identity(self, method, &message["params"], cancel)
+                        .identity(self, method, &message["params"], &message["scope"], cancel)
                         .await,
                 );
             }
+            Some(
+                method @ ("task.read" | "task.retain" | "task.release" | "session.config.read"),
+            ) => self.views.request(self, method, &message, cancel).await,
+            Some(method @ "attachment.export") => {
+                return (
+                    id,
+                    self.views
+                        .request(self, method, &message, cancel)
+                        .await
+                        .ok_or("ATTACHMENT_NOT_FOUND"),
+                );
+            }
+            Some("project.release") => self.views.close(self, &message["params"]).await,
             Some("task.start") => crate::task::start(self, message, cancel).await,
             _ => None,
         };
@@ -123,10 +154,11 @@ impl Host {
         }
     }
 
-    async fn listen(&self) -> Status {
+    async fn listen(&self, mut probes: mpsc::Receiver<crate::agents::SnapshotProbe>) -> Status {
+        let mut active = FuturesUnordered::new();
         let mut input = BufReader::new(tokio::io::stdin());
         let mut line = Vec::new();
-        let mut requests = HashMap::<i64, CancellationToken>::new();
+        let mut requests = HashMap::<i64, (CancellationToken, bool)>::new();
         let mut jobs = FuturesUnordered::new();
         let prepare = self.agents.prepare(self);
         tokio::pin!(prepare);
@@ -138,11 +170,26 @@ impl Host {
                 biased;
                 _ = self.failed.cancelled() => return Err(OUTPUT),
                 Some((id, result)) = jobs.next(), if !jobs.is_empty() => {
-                    requests.remove(&id);
+                    let result: Result<Value, &str> = result;
+                    let snapshot = requests.remove(&id).is_some_and(|(_, snapshot)| snapshot);
                     self.send(match result {
-                        Ok(value) => json!({"id":id,"result":value}),
+                        Ok(value) => {
+                            let mut frame = json!({"id":id});
+                            // 由原生侧在收到本帧时捕获同一项目的事件检查点。
+                            if snapshot {
+                                frame["snapshotProjectId"] = value["projectId"].clone();
+                            }
+                            frame["result"] = value;
+                            frame
+                        }
                         Err(error) => json!({"id":id,"error":error}),
                     })?;
+                    continue;
+                }
+                // 快照就绪后允许原连接继续拉取历史目录。仍在同一事件循环推进，EOF 一并回收子进程。
+                Some(())=active.next(), if !active.is_empty()=>continue,
+                Some(probe)=probes.recv(), if active.len()<32=>{
+                    active.push(probe.run(self));
                     continue;
                 }
                 _ = &mut prepare, if !prepared => { prepared=true; continue; }
@@ -164,7 +211,7 @@ impl Host {
                 self.acknowledge(id.as_u64().ok_or(INVALID)?, frame);
             } else if let Some(id) = frame.get("cancelId") {
                 let id = id.as_i64().ok_or(INVALID)?;
-                if let Some(token) = requests.get(&id) {
+                if let Some((token, _)) = requests.get(&id) {
                     token.cancel();
                 }
             } else {
@@ -180,18 +227,21 @@ impl Host {
                     continue;
                 }
                 let cancel = CancellationToken::new();
-                requests.insert(id, cancel.clone());
+                requests.insert(id, (cancel.clone(), frame["method"] == "task.read"));
                 jobs.push(self.dispatch(id, frame, cancel));
             }
         }
     }
 }
 
-pub async fn run(directory: std::path::PathBuf) -> Status {
+pub async fn run(directory: std::path::PathBuf, application: Option<std::path::PathBuf>) -> Status {
     let (output, mut frames) = mpsc::channel(4096);
     let queued = Rc::new(Cell::new(0));
+    let (probes, pending) = mpsc::channel(32);
     let host = Host {
-        agents: crate::agents::Catalog::new(directory),
+        views: Default::default(),
+        probes,
+        agents: crate::agents::Catalog::new(directory, application),
         output,
         queued: queued.clone(),
         failed: CancellationToken::new(),
@@ -213,6 +263,6 @@ pub async fn run(directory: std::path::PathBuf) -> Status {
         Ok(())
     };
     // 正常 EOF 后释放唯一发送端，让写端排空已入队的响应。任一管道失败则立即终止。
-    tokio::try_join!(async move { host.listen().await }, writer)?;
+    tokio::try_join!(async move { host.listen(pending).await }, writer)?;
     Ok(())
 }

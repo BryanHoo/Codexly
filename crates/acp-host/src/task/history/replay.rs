@@ -1,0 +1,395 @@
+mod align;
+mod digest;
+mod items;
+pub(super) mod legacy;
+mod media;
+mod overflow;
+mod selective;
+mod steering;
+use super::*;
+use crate::agents::{Catalog, ReplayEvent, private_directory};
+pub(super) use selective::Repair;
+use std::{collections::VecDeque, io::Write};
+use tempfile::NamedTempFile;
+use tokio::sync::mpsc;
+use uuid::Uuid;
+
+// 全局指令长度按 JS UTF-16 码元计。只有完整匹配应用包络时才剥离，残缺前缀仍是用户正文。
+fn visible(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("<codexly-global-instructions length=\"")?;
+    let (digits, body) = rest.split_once("\">\n")?;
+    if digits.len() > 5 || digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let mut length = digits.parse::<usize>().ok()?;
+    if length > 65536 {
+        return None;
+    }
+    for (index, ch) in body.char_indices() {
+        if length == 0 {
+            return body[index..].strip_prefix("\n</codexly-global-instructions>\n\n");
+        }
+        length = length.checked_sub(ch.len_utf16())?;
+    }
+    None
+}
+
+#[derive(Default)]
+struct Turn {
+    user_id: Option<String>,
+    user: String,
+    media: media::Budget,
+    user_files: Vec<(usize, &'static str, Value)>,
+    items: items::Items,
+    replied: bool,
+    steering_count: usize,
+}
+
+impl Turn {
+    fn append_user(&mut self, text: &str) -> Option<()> {
+        if self.user.len() + text.len() > TURN {
+            return None;
+        }
+        self.user.push_str(text);
+        Some(())
+    }
+
+    fn start_reply(&mut self, number: usize) -> Option<()> {
+        if !self.replied {
+            let local = format!("local-{}", number * 2 - 1);
+            let id = self.user_id.as_deref().unwrap_or(&local);
+            // 只识别第一块媒体之前完整的附加段，不能跨越媒体拼成指令并吞掉用户输入。
+            let before = &self.user[..self.user_files.first().map_or(self.user.len(), |f| f.0)];
+            let skip = visible(before).map_or(0, |s| before.len() - s.len());
+            let user = &self.user[skip..];
+            self.items.message("user", Some(id), user)?;
+            if !self.user_files.is_empty() {
+                let mut anchor = String::new();
+                let mut start = skip;
+                for (offset, label, file) in self.user_files.drain(..) {
+                    anchor.push_str(self.user.get(start..offset)?);
+                    anchor.push_str(label);
+                    start = offset;
+                    self.items.attach("user", Some(id), file)?;
+                }
+                anchor.push_str(&self.user[start..]);
+                self.items.overflow.user_anchor = Some(anchor);
+            }
+            self.user = String::new();
+            self.replied = true;
+        }
+        Some(())
+    }
+
+    fn entry(mut self, number: usize, pending: &mut attachments::Pending) -> Option<Value> {
+        self.start_reply(number)?;
+        let local = format!("local-{}", number * 2 - 1);
+        let id = self.user_id.as_deref().unwrap_or(&local);
+        let overflow = std::mem::take(&mut self.items.overflow);
+        let mut items = self.items.finish();
+        let fingerprint = overflow.materialize(&mut items, pending, self.user_id.is_some())?;
+        let turn = json!({"id":format!("acp:history:{id}"),"startedAt":null,"completedAt":null,"status":"completed","error":null,"stopReason":"end_turn","items":items});
+        let entry = if let Some(fingerprint) = fingerprint {
+            let mut entry = json!({"version":2,"turn":turn,"replayFingerprint":fingerprint});
+            if let Some(native) = self.user_id {
+                entry["acpMessageId"] = Value::String(native);
+            }
+            entry
+        } else {
+            turn
+        };
+        Some(entry)
+    }
+}
+
+struct Staged {
+    pending: attachments::Pending,
+    data: NamedTempFile,
+    end: u64,
+    count: u64,
+    recent: VecDeque<Value>,
+    prior: Value,
+    repair: Option<Repair>,
+    changed: bool,
+}
+
+impl Staged {
+    fn append(&mut self, entry: &Value) -> Option<()> {
+        let mut line = serde_json::to_vec(entry).ok()?;
+        line.push(b'\n');
+        if line.len() > TURN {
+            return None;
+        }
+        self.data.write_all(&line).ok()?;
+        self.end += line.len() as u64;
+        self.count += 1;
+        let turn = align::body(entry);
+        if self.recent.len() == COUNT {
+            self.recent.pop_front();
+        }
+        self.recent
+            .push_back(json!({"id":turn["id"],"digest":digest::digest(turn)?}));
+        Some(())
+    }
+
+    fn push(
+        &mut self,
+        mut turn: Turn,
+        number: usize,
+        previous: &mut Option<align::Previous>,
+    ) -> Option<()> {
+        if let Some(mode) = self.repair {
+            turn.start_reply(number)?;
+            return previous.as_mut()?.select(self, mode, &turn.items.finish());
+        }
+        let entry = turn.entry(number, &mut self.pending)?;
+        match previous {
+            Some(old) => old.merge(self, entry),
+            None => self.append(&entry),
+        }
+    }
+}
+
+fn stage(
+    dir: &Path,
+    task: String,
+    plan: (Value, Option<Repair>),
+    mut rx: mpsc::Receiver<ReplayEvent>,
+) -> Option<Staged> {
+    let (prior, repair) = plan;
+    let mut previous = if prior.is_null() {
+        None
+    } else {
+        Some(align::Previous::open(dir, &prior)?)
+    };
+    let mut out = Staged {
+        pending: attachments::Pending::new(dir, task),
+        data: NamedTempFile::new_in(dir).ok()?,
+        end: 0,
+        count: 0,
+        recent: VecDeque::new(),
+        prior,
+        repair,
+        changed: false,
+    };
+    let mut current: Option<Turn> = None;
+    let mut number = 0;
+    let mut started = false;
+    let mut next = None;
+    loop {
+        let update = match next.take().or_else(|| steering::event(&mut rx))? {
+            ReplayEvent::Start => {
+                started = true;
+                continue;
+            }
+            ReplayEvent::Update(update) if started => update,
+            ReplayEvent::Update(_) => continue,
+            ReplayEvent::End => break,
+        };
+        let kind = match update["sessionUpdate"].as_str()? {
+            "user_message_chunk" => "user",
+            "agent_message_chunk" => "assistant",
+            "agent_thought_chunk" => "thought",
+            "tool_call" | "tool_call_update" => {
+                let turn = current.as_mut()?;
+                turn.start_reply(number)?;
+                turn.items.tool(&update)?;
+                continue;
+            }
+            // 尚未投影的附件等不能静默丢弃，否则会把部分正文发布为完整历史。
+            _ => return None,
+        };
+        let id = match &update["messageId"] {
+            Value::Null => None,
+            value => Some(
+                value
+                    .as_str()
+                    .filter(|s| !s.is_empty() && s.len() <= 1024)?,
+            ),
+        };
+        if kind == "user" {
+            if current
+                .as_ref()
+                .is_some_and(|t| t.user_id.as_deref() != id || (id.is_none() && t.replied))
+            {
+                let turn = current.as_mut()?;
+                if repair.is_none()
+                    && let (Some(old), Some(first), Some(incoming)) =
+                        (previous.as_mut(), turn.user_id.as_deref(), id)
+                    && let Some(message) =
+                        old.steering(&mut out, first, incoming, turn.steering_count)?
+                {
+                    // 同一条引导可拆成多个通知。完整核对后才复用本地消息，首条原生回执保持不变。
+                    next = Some(steering::consume(dir, message, &update, incoming, &mut rx)?);
+                    turn.start_reply(number)?;
+                    turn.items.steer(message)?;
+                    turn.steering_count += 1;
+                    continue;
+                }
+                out.push(current.take()?, number, &mut previous)?;
+            }
+            if current.is_none() {
+                number += 1;
+                current = Some(Turn {
+                    user_id: id.map(str::to_owned),
+                    ..Turn::default()
+                });
+            }
+        }
+        let turn = current.as_mut()?;
+        if kind == "thought" && update["content"]["type"] != "text" {
+            return None;
+        }
+        let block = turn.media.project(&update["content"], &mut out.pending)?;
+        if kind == "user" {
+            if turn.replied {
+                return None;
+            }
+            match block {
+                media::Block::Text(text) if update["content"]["type"] == "text" => {
+                    turn.user_text(&text, &mut out.pending)?;
+                }
+                media::Block::Text(text) => turn.append_user(&text)?,
+                media::Block::Attachment(label, file) => {
+                    turn.user_files.push((turn.user.len(), label, file))
+                }
+            }
+        } else {
+            turn.start_reply(number)?;
+            match block {
+                media::Block::Text(text) => turn.items.message(kind, id, &text)?,
+                media::Block::Attachment(_, file) => turn.items.attach(kind, id, file)?,
+            }
+        }
+    }
+    if let Some(turn) = current {
+        out.push(turn, number, &mut previous)?;
+    }
+    // 没有命中时直接丢弃暂存内容，不扫描剩余历史或切换代际。
+    if repair.is_some() && !out.changed {
+        return None;
+    }
+    if let Some(old) = previous {
+        old.finish(&mut out)?;
+    }
+    out.data.as_file().sync_all().ok()?;
+    Some(out)
+}
+
+impl Staged {
+    fn publish(self, dir: &Path, cancel: &CancellationToken) -> Option<()> {
+        let generation = Uuid::new_v4().to_string();
+        let mut head = NamedTempFile::new_in(dir).ok()?;
+        let mut next = json!({"generation":generation,"end":self.end,"recent":self.recent,"turnPending":false,"previous":[]});
+        if !self.prior.is_null() {
+            next["previous"] = json!([self.prior["generation"]]);
+            if let Some(prefix) = self.prior.get("forkPrefix") {
+                next["forkPrefix"] = prefix.clone();
+                next["forkPending"] =
+                    json!(self.prior["forkPending"] == true && self.count == prefix.as_u64()?);
+            }
+        }
+        serde_json::to_writer(&mut head, &next).ok()?;
+        head.as_file().sync_all().ok()?;
+        // 锁内复核完整历史头，拒绝覆盖回放期间出现的追加或换代。
+        if read_head(dir)? != self.prior || cancel.is_cancelled() {
+            return None;
+        }
+        if !self.prior.is_null() {
+            let (previous, committed) = pointer(&self.prior)?;
+            let file = fs::symlink_metadata(dir.join(format!("{previous}.jsonl"))).ok()?;
+            if !file.is_file() || file.len() != committed {
+                return None;
+            }
+        }
+        let path = dir.join(format!("{generation}.jsonl"));
+        drop(self.data.persist_noclobber(&path).ok()?);
+        // 选择性修复只引用本地已有附件，不发布原生回放里额外的媒体。
+        let publication = if self.repair.is_some() {
+            attachments::Publication::default()
+        } else if let Some(publication) = self.pending.publish(!self.prior.is_null()) {
+            publication
+        } else {
+            let _ = fs::remove_file(path);
+            return None;
+        };
+        let current = dir.join("current");
+        if cancel.is_cancelled()
+            || if self.prior.is_null() {
+                head.persist_noclobber(current).is_err()
+            } else {
+                head.persist(current).is_err()
+            }
+        {
+            let _ = fs::remove_file(path);
+            return None;
+        }
+        publication.commit();
+        // 新正文已可见后才能清除淘汰标志。绝不因清理失败回滚已发布的代际。
+        match fs::remove_file(dir.join("cache-evicted")) {
+            Ok(()) => Some(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Some(()),
+            _ => None,
+        }
+    }
+}
+
+pub(super) async fn load(
+    host: &Host,
+    scope: &Value,
+    task: &Value,
+    key: &str,
+    dir: &Path,
+    cancel: &CancellationToken,
+    plan: (Value, Option<Repair>),
+) -> Option<()> {
+    let id = task["id"].as_str()?;
+    if task["status"] != "idle"
+        || task["sessionId"].as_str()?.is_empty()
+        || scope["runtimeWorkspaceRoots"].as_array()?.len() != 1
+    {
+        return None;
+    }
+    let cwd = authorized_directory(host, scope, Some(absolute(&task["cwd"])?)).await?;
+    private_directory(dir.parent()?).await.ok()?;
+    if private_directory(dir).await.ok()? != dir {
+        return None;
+    }
+    let lock = format!("history:{}", project_path(dir));
+    let owner = Catalog::claim(host, &lock).await.ok()??;
+    let result = async {
+        if metadata(host, scope, id, cancel).await? != *task {
+            return None;
+        }
+        let (tx, rx) = mpsc::channel(1);
+        let path = dir.to_owned();
+        let stop = cancel.child_token();
+        // 文件消费者失败时中止上游。取消也须等写盘工作结束，再释放跨宿主租约。
+        let task_id = id.to_owned();
+        let writer = tokio::task::spawn_blocking(move || stage(&path, task_id, plan, rx));
+        let (response, staged) = tokio::join!(
+            host.agents
+                .restore_session(host, task, key, &cwd, &stop, Some(tx)),
+            async {
+                let staged = writer.await.ok().flatten();
+                if staged.is_none() {
+                    stop.cancel();
+                }
+                staged
+            }
+        );
+        response.ok()?;
+        let staged = staged?;
+        if metadata(host, scope, id, cancel).await? != *task {
+            return None;
+        }
+        let path = dir.to_owned();
+        let cancel = cancel.clone();
+        tokio::task::spawn_blocking(move || staged.publish(&path, &cancel))
+            .await
+            .ok()?
+    }
+    .await;
+    Catalog::release(host, &lock, &owner).await.ok()?;
+    result
+}

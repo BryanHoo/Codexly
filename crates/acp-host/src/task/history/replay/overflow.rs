@@ -1,0 +1,201 @@
+use super::*;
+use std::collections::HashMap;
+
+const OMITTED: &str = "\n\n[内容已达到保留上限]";
+
+pub(super) fn prefix(text: &str, mut units: usize) -> &str {
+    for (i, ch) in text.char_indices() {
+        if units < ch.len_utf16() {
+            return &text[..i];
+        }
+        units -= ch.len_utf16();
+    }
+    text
+}
+
+struct Field {
+    key: &'static str,
+    body: String,
+    structured: bool,
+    truncated: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Overflow {
+    pub(super) user_anchor: Option<String>,
+    fields: HashMap<String, Vec<Field>>,
+    bytes: usize,
+    inline: usize,
+}
+
+impl Overflow {
+    pub(super) fn update(
+        &mut self,
+        id: &str,
+        key: &'static str,
+        value: &Value,
+        previous: Option<&Value>,
+    ) -> Option<Value> {
+        // 工具更新替换原字段，不能反复扣减预算或把已过期的输出写进附件。
+        if let Some(previous) = previous {
+            self.inline -= digest::encode(previous)?.len();
+            if let Some(fields) = self.fields.get_mut(id)
+                && let Some(i) = fields.iter().position(|f| f.key == key)
+            {
+                self.bytes -= fields.remove(i).body.len();
+                if fields.is_empty() {
+                    self.fields.remove(id);
+                }
+            }
+        }
+        let encoded = digest::encode(value)?;
+        if encoded.len() <= 16 * 1024 && self.inline + encoded.len() <= 256 * 1024 {
+            self.inline += encoded.len();
+            return Some(value.clone());
+        }
+        let structured = !value.is_string();
+        let body = match value.as_str() {
+            Some(text) => text,
+            None => std::str::from_utf8(&encoded).ok()?,
+        };
+        let preview = if self.inline + 1600 <= 256 * 1024 && !body.is_empty() {
+            format!("{}\n…", prefix(body, 256))
+        } else {
+            "…".to_owned()
+        };
+        self.inline += serde_json::to_vec(&preview).ok()?.len();
+        let remaining = 4 * 1024 * 1024 - self.bytes;
+        let truncated = body.len() > remaining;
+        let kept = if truncated {
+            prefix(body, remaining / 4)
+        } else {
+            body
+        };
+        self.bytes += kept.len();
+        self.fields.entry(id.to_owned()).or_default().push(Field {
+            key,
+            body: kept.to_owned(),
+            structured,
+            truncated,
+        });
+        Some(Value::String(preview))
+    }
+
+    pub(super) fn materialize(
+        self,
+        items: &mut [Value],
+        pending: &mut attachments::Pending,
+        native: bool,
+    ) -> Option<Option<String>> {
+        if !native
+            && self.fields.is_empty()
+            && !items.iter().any(|item| item.get("attachments").is_some())
+        {
+            return Some(None);
+        }
+        let mut anchors = Vec::new();
+        for item in items {
+            if item["type"] == "file_change" {
+                continue;
+            }
+            // 只有首条用户消息使用原生媒体占位符。引导消息沿用本地正文，附件引用不参与指纹。
+            if item["type"] == "message" && item["role"] == "user" {
+                let text = if anchors.is_empty() {
+                    self.user_anchor
+                        .as_deref()
+                        .unwrap_or(item["text"].as_str()?)
+                } else {
+                    item["text"].as_str()?
+                };
+                anchors.push(json!({"type":"message","role":"user","text":text}));
+                continue;
+            }
+            let mut anchor = item.clone();
+            let id = anchor.as_object_mut()?.shift_remove("id")?;
+            // 用户媒体还原为原位置的占位符，助手媒体只将去重后的附件 ID 写入指纹。
+            if let Some(files) = anchor.as_object_mut()?.shift_remove("attachments") {
+                anchor["media"] = Value::Array(
+                    files
+                        .as_array()?
+                        .iter()
+                        .map(|file| file["id"].clone())
+                        .collect(),
+                );
+            }
+            if let Some(fields) = self.fields.get(id.as_str()?) {
+                let mut files = Vec::new();
+                let mut truncated = false;
+                for field in fields {
+                    // 指纹匹配完整的原始输入输出，不能把预览或本机附件编号写入锚点。
+                    anchor[field.key] = if field.truncated {
+                        json!(format!("{}{OMITTED}", field.body))
+                    } else if field.structured {
+                        serde_json::from_str(&field.body).ok()?
+                    } else {
+                        json!(field.body)
+                    };
+                    truncated |= field.truncated;
+                    let name = if field.key == "input" {
+                        "工具输入"
+                    } else {
+                        "工具输出"
+                    };
+                    let mut body = field.body.as_str();
+                    let mut part = 1;
+                    while !body.is_empty() {
+                        let text = prefix(body, 256 * 1024);
+                        files.push(pending.text(format!("{name}-{part}.txt"), text)?);
+                        body = &body[text.len()..];
+                        part += 1;
+                    }
+                }
+                if truncated {
+                    item["output"] = json!(format!(
+                        "{}{OMITTED}",
+                        item["output"].as_str().unwrap_or_default()
+                    ));
+                }
+                item["outputAttachments"] = Value::Array(files);
+            }
+            anchors.push(anchor);
+        }
+        Some(Some(digest::digest(&Value::Array(anchors))?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_tool_retention_tracks_replaced_and_truncated_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut pending = attachments::Pending::new(dir.path(), "test".to_owned());
+        let mut extra = Overflow::default();
+        let big = Value::String("a".repeat(4 * 1024 * 1024));
+        let old = extra.update("t", "input", &big, None).unwrap();
+        let input = extra
+            .update("t", "input", &json!(true), Some(&old))
+            .unwrap();
+        let output = extra
+            .update(
+                "t",
+                "output",
+                &Value::String("🙂".repeat(1024 * 1024 + 1)),
+                None,
+            )
+            .unwrap();
+        let mut items = [json!({"type":"tool","id":"t","input":input,"output":output})];
+        assert!(
+            extra
+                .materialize(&mut items, &mut pending, false)
+                .unwrap()
+                .is_some()
+        );
+        let files = items[0]["outputAttachments"].as_array().unwrap();
+        assert_eq!(files.len(), 4);
+        assert_eq!(files[0]["name"], "工具输出-1.txt");
+        assert_eq!(files[3]["size"], 524288);
+        assert!(items[0]["output"].as_str().unwrap().ends_with(OMITTED));
+    }
+}

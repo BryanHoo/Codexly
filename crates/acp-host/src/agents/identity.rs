@@ -158,6 +158,7 @@ pub(super) async fn antigravity(
     host: &Host,
     cwd: &Path,
     close: bool,
+    snapshot: Option<(&Value, &mut Option<Value>)>,
 ) -> Result<Value> {
     let session = match cx
         .send_request(NewSessionRequest::new(cwd))
@@ -170,25 +171,41 @@ pub(super) async fn antigravity(
         }
         Err(_) => return Err(FAILED),
     };
-    let registered = host
-        .call(
-            "acp.session.background",
-            json!({"engine":"acp-antigravity-acp","sessionId":session.session_id}),
-        )
-        .await;
-    if close {
-        cx.send_request(CloseSessionRequest::new(session.session_id))
-            .block_task()
-            .await
-            .map_err(|_| FAILED)?;
-    }
-    registered.ok_or(FAILED)?;
     let tier = session
         .meta
         .as_ref()
         .and_then(|m| m.get("antigravity"))
         .and_then(|v| v["tier"].as_str())
         .is_some_and(|t| !t.is_empty());
+    if let Some((saved, defaults)) = snapshot {
+        // 身份探测已打开会话，直接从该会话读取默认值，避免产生第二条历史记录。
+        *defaults = Some(
+            settings::from_session(
+                cx,
+                "acp-antigravity-acp",
+                settings::Request::inspect(host, cwd, &mut None),
+                saved,
+                close,
+                true,
+                session,
+            )
+            .await?,
+        );
+    } else {
+        let registered = host
+            .call(
+                "acp.session.background",
+                json!({"engine":"acp-antigravity-acp","sessionId":session.session_id}),
+            )
+            .await;
+        if close {
+            cx.send_request(CloseSessionRequest::new(session.session_id))
+                .block_task()
+                .await
+                .map_err(|_| FAILED)?;
+        }
+        registered.ok_or(FAILED)?;
+    }
     let kind = if tier { "account" } else { "external" };
     Ok(json!({"kind":kind,"label":"Google Antigravity"}))
 }

@@ -1,0 +1,409 @@
+pub(super) mod attachments;
+mod replay;
+use super::*;
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use codexly_service::encoding::encode_lower_hex;
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File},
+    io::{self, Read, Seek, SeekFrom},
+};
+
+const TURN: usize = 2 * 1024 * 1024;
+const PAGE: usize = 4 * 1024 * 1024;
+const COUNT: usize = 20;
+const SAFE: u64 = 9_007_199_254_740_991;
+
+fn hex(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn generation(s: &str) -> bool {
+    s.len() == 36
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b) || b == b'-')
+}
+
+fn pointer(v: &Value) -> Option<(&str, u64)> {
+    if v.get("incomplete").is_some_and(|x| x != true)
+        || ["turnPending", "forkPending"]
+            .iter()
+            .any(|k| v.get(*k).is_some_and(|x| !x.is_boolean()))
+        || v.get("forkPrefix")
+            .is_some_and(|x| !x.as_u64().is_some_and(|n| (1..=SAFE).contains(&n)))
+        || v.get("recent").is_some_and(|x| {
+            !x.as_array().is_some_and(|a| {
+                a.len() <= COUNT
+                    && a.iter()
+                        .all(|r| r["id"].is_string() && r["digest"].as_str().is_some_and(hex))
+            })
+        })
+        || v.get("previous").is_some_and(|x| {
+            !x.as_array().is_some_and(|a| {
+                a.len() <= 7 && a.iter().all(|g| g.as_str().is_some_and(generation))
+            })
+        })
+    {
+        return None;
+    }
+    Some((
+        v["generation"].as_str().filter(|s| generation(s))?,
+        v["end"].as_u64().filter(|n| *n <= SAFE)?,
+    ))
+}
+
+fn turn(line: &[u8]) -> Option<Value> {
+    if line.len() + 1 > TURN {
+        return None;
+    }
+    let mut value: Value = serde_json::from_slice(line).ok()?;
+    if value["version"] == 2 {
+        value["replayFingerprint"].as_str().filter(|s| hex(s))?;
+        value = value.get_mut("turn")?.take();
+    }
+    value["id"].as_str()?;
+    // 只在交付副本补齐旧工具标题，不改写原始 JSONL 或重新计算回放指纹。
+    for item in value.get_mut("items")?.as_array_mut()? {
+        if item["type"] == "tool" && item["name"].as_str()?.trim().is_empty() {
+            item["name"] = json!("Tool");
+        }
+    }
+    Some(value)
+}
+
+fn page(mut file: File, key: &str, generation: &str, end: u64) -> Option<(Vec<Value>, Value)> {
+    if end > file.metadata().ok()?.len() {
+        return None;
+    }
+    if end == 0 {
+        return Some((vec![], Value::Null));
+    }
+    // 只倒读提交边界以内的字节。遇到第 21 个换行即可停止，跨块的 UTF-8 留到整行齐全再解析。
+    let mut pos = end;
+    let mut data = Vec::new();
+    while pos > 0 && data.len() < PAGE {
+        let n = (pos.min(PAGE as u64) as usize).min((PAGE - data.len()).min(data.len().max(65536)));
+        pos -= n as u64;
+        let old = data.len();
+        data.resize(old + n, 0);
+        data.copy_within(..old, n);
+        file.seek(SeekFrom::Start(pos)).ok()?;
+        file.read_exact(&mut data[..n]).ok()?;
+        if data.last() != Some(&b'\n') {
+            return None;
+        }
+        let mut breaks = data
+            .iter()
+            .enumerate()
+            .rev()
+            .filter_map(|(i, &b)| (b == b'\n').then_some(i));
+        let last = breaks.next()?;
+        let offset = if let Some(boundary) = breaks.nth(COUNT - 1) {
+            boundary + 1
+        } else if pos == 0 {
+            0
+        } else if data.len() == PAGE {
+            data.iter().position(|&b| b == b'\n')? + 1
+        } else {
+            continue;
+        };
+        let lines = data.get(offset..last)?;
+        let turns = lines
+            .split(|&b| b == b'\n')
+            .map(turn)
+            .collect::<Option<Vec<_>>>()?;
+        let next = pos + offset as u64;
+        let cursor = if next == 0 {
+            Value::Null
+        } else {
+            json!(URL_SAFE_NO_PAD.encode(
+                serde_json::to_vec(&json!({"task":key,"generation":generation,"end":next})).ok()?
+            ))
+        };
+        return Some((turns, cursor));
+    }
+    None
+}
+
+// 缺失与损坏必须区分，只有前者允许首次建库。
+fn read_head(dir: &Path) -> Option<Value> {
+    let path = dir.join("current");
+    let meta = match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Some(Value::Null),
+        other => other.ok()?,
+    };
+    if !meta.is_file() || meta.len() > TURN as u64 {
+        return None;
+    }
+    let head: Value = serde_json::from_reader(io::BufReader::new(
+        File::open(path).ok()?.take(TURN as u64 + 1),
+    ))
+    .ok()?;
+    pointer(&head)?;
+    Some(head)
+}
+
+fn needs_replay(dir: &Path, head: &Value, codex_updated: Option<f64>) -> bool {
+    if head.is_null() || head["turnPending"] == true || head["incomplete"] == true {
+        return true;
+    }
+    // 旧版 Codex 历史没有待补回合标记，只有任务比非空历史更新时才回放。
+    // 不改写原始头，发布时仍需与磁盘上的版本完整比对。
+    if let Some(updated) = codex_updated
+        && head.get("turnPending").is_none()
+        && head["end"].as_u64().is_some_and(|end| end > 0)
+    {
+        return fs::symlink_metadata(dir.join("current"))
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .is_some_and(|time| updated > time.as_secs_f64());
+    }
+    false
+}
+
+fn disk(dir: &Path, key: &str, cursor: Option<&str>) -> Option<(Vec<Value>, Value)> {
+    // 申请租约期间目录可能刚刚创建，读取前再次排除符号链接。
+    for path in [dir.parent()?, dir] {
+        match fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_dir() => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound && cursor.is_none() => {
+                return Some((vec![], Value::Null));
+            }
+            _ => return None,
+        }
+    }
+    let head = read_head(dir)?;
+    if head.is_null() && cursor.is_none() {
+        return Some((vec![], Value::Null));
+    }
+    let (current, committed) = pointer(&head)?;
+    let decoded: Value;
+    let (generation, end) = if let Some(cursor) = cursor {
+        if cursor.len() > 256 {
+            return None;
+        }
+        decoded = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(cursor).ok()?).ok()?;
+        let (id, end) = pointer(&decoded)?;
+        // 游标不能扩大当前提交范围，旧代也必须仍由 current 引用。
+        if decoded["task"] != key
+            || (if id == current {
+                end > committed
+            } else {
+                !head["previous"].as_array()?.iter().any(|v| v == id)
+            })
+        {
+            return None;
+        }
+        (id, end)
+    } else {
+        (current, committed)
+    };
+    let path = dir.join(format!("{generation}.jsonl"));
+    if !fs::symlink_metadata(&path).ok()?.is_file() {
+        return None;
+    }
+    page(File::open(path).ok()?, key, generation, end)
+}
+
+async fn directory(path: PathBuf) -> Option<PathBuf> {
+    match tokio::fs::symlink_metadata(&path).await {
+        Ok(m) if m.is_dir() => tokio::fs::canonicalize(path).await.ok(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(path),
+        _ => None,
+    }
+}
+
+pub(super) async fn acquire(
+    host: &Host,
+    view: &mut views::View,
+    id: &str,
+) -> Option<(String, PathBuf, bool)> {
+    let key = encode_lower_hex(Sha256::digest(id.as_bytes()));
+    let history = host.agents.history_dir()?;
+    // 历史目录尚不存在时也用应用目录的真实路径，避免目录创建后同一视图改用另一个锁键。
+    let base = tokio::fs::canonicalize(history.parent()?).await.ok()?;
+    let root = directory(base.join(history.file_name()?)).await?;
+    let dir = directory(root.join(&key)).await?;
+    let lease = format!("history-cache:{}", project_path(&dir));
+    let acquired = view.acquire(host, lease).await?;
+    Some((key, dir, acquired))
+}
+
+enum FirstPage {
+    Cached(Vec<Value>, Value),
+    Replay(Value, Option<replay::Repair>),
+}
+
+pub(super) async fn read(
+    host: &Host,
+    view: &mut views::View,
+    scope: &Value,
+    p: &Value,
+    id: &str,
+    cancel: CancellationToken,
+) -> Option<Value> {
+    let cursor = match &p["cursor"] {
+        Value::Null => None,
+        v => Some(v.as_str()?.to_owned()),
+    };
+    if ["summary", "localOnly"]
+        .iter()
+        .any(|k| p.get(*k).is_some_and(|v| !v.is_boolean()))
+    {
+        return None;
+    }
+    let task = metadata(host, scope, id, &cancel).await?;
+    let engine = task["provider"].as_str()?;
+    let cwd = absolute(&task["cwd"])?;
+    let title = task["title"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| task["preview"].as_str())
+        .unwrap_or("新聊天");
+    let seconds = task["updatedAt"].as_f64()?;
+    let updated = jiff::Timestamp::from_millisecond((seconds * 1000.) as i64).ok()?;
+    let (key, dir, acquired) = acquire(host, view, id).await?;
+    let external = !acquired;
+    let mut cached = None;
+    if acquired && cursor.is_none() && p["localOnly"] != true && task["sessionId"].is_string() {
+        let path = dir.clone();
+        let codex_updated = (engine == "codex").then_some(seconds);
+        let mode = match engine {
+            "acp-codefree-o" => Some(replay::Repair::Tools),
+            "acp-antigravity-acp" => Some(replay::Repair::Boundaries),
+            _ => None,
+        }
+        .filter(|_| task["status"] == "idle");
+        let task_key = key.clone();
+        let first = tokio::task::spawn_blocking(move || {
+            let prior = read_head(&path)?;
+            // 断线或不完整历史优先整份恢复。仅完整首屏可触发针对旧格式的局部修复。
+            if needs_replay(&path, &prior, codex_updated) {
+                return Some(FirstPage::Replay(prior, None));
+            }
+            let (turns, next) = disk(&path, &task_key, None)?;
+            if let Some(mode) = mode
+                && turns.iter().any(|turn| mode.needed(turn))
+            {
+                return Some(FirstPage::Replay(prior, Some(mode)));
+            }
+            Some(FirstPage::Cached(turns, next))
+        })
+        .await
+        .ok()??;
+        match first {
+            FirstPage::Cached(turns, next) => cached = Some((turns, next)),
+            FirstPage::Replay(prior, mode) => {
+                let cold = prior.is_null();
+                let result =
+                    replay::load(host, scope, &task, &key, &dir, &cancel, (prior, mode)).await;
+                // 已有投影修复失败时继续展示最后一次提交的正文，下次首屏读取可重试。
+                if result.is_none() && (cold || metadata(host, scope, id, &cancel).await? != task) {
+                    return None;
+                }
+            }
+        }
+    }
+    let task_id = id.to_owned();
+    let stop = cancel.clone();
+    let (turns, cursor) = tokio::task::spawn_blocking(move || {
+        let (mut turns, next) = match cached {
+            Some(page) => page,
+            None => disk(&dir, &key, cursor.as_deref())?,
+        };
+        // 视图串行处理同一任务。仅缓存租约持有方可增补附件，不改动历史代际和游标。
+        if acquired {
+            replay::legacy::repair(&dir, &key, &task_id, &mut turns, &stop);
+        }
+        Some((turns, next))
+    })
+    .await
+    .ok()??;
+    if cancel.is_cancelled() {
+        return None;
+    }
+    let access = if p["localOnly"] == true {
+        "unavailable"
+    } else if external {
+        "external"
+    } else if task["sessionId"].is_null() {
+        "writable"
+    } else {
+        "unavailable"
+    };
+    let mut snapshot = json!({"runtime":"acp","id":id,"projectId":scope["id"],"engine":engine,"workspacePath":cwd,
+        "title":title,"pinned":task["pinned"].as_bool()?,"updatedAt":format!("{updated:.3}"),"status":"idle",
+        "turnsNextCursor":cursor,"contextUsage":null,"goal":null,"plan":null,"pendingRequests":[]});
+    // 追加旧页时不覆盖首屏的写入权，除非本次读取明确受限。
+    if p["cursor"].is_null() || external || p["localOnly"] == true {
+        snapshot["writeAccess"] = json!(access);
+    }
+    snapshot["turns"] = Value::Array(turns);
+    Some(snapshot)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn history_codex_legacy_pending_uses_only_newer_task_time() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let path = dir.join("current");
+        fs::write(&path, b"{}").unwrap();
+        let modified = fs::metadata(path)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
+        let newer = Some(modified + 1.);
+        let head = json!({"end":10});
+        assert!(needs_replay(dir, &head, newer));
+        assert!(!needs_replay(dir, &head, Some(modified)));
+        assert!(!needs_replay(dir, &head, None));
+        assert!(!needs_replay(dir, &json!({"end":0}), newer));
+        assert!(!needs_replay(
+            dir,
+            &json!({"end":10,"turnPending":false}),
+            newer
+        ));
+        assert!(needs_replay(dir, &json!({"turnPending":true}), None));
+        assert!(needs_replay(dir, &json!({"incomplete":true}), None));
+    }
+
+    #[test]
+    fn history_byte_limit_keeps_complete_utf8_records() {
+        let mut file = tempfile::tempfile().unwrap();
+        let line = format!(
+            "{}\n",
+            json!({"id":"x","items":[{"text":"中".repeat(500_000)}]})
+        );
+        file.write_all(line.repeat(3).as_bytes()).unwrap();
+        let end = (line.len() * 3) as u64;
+        assert!(page(file.try_clone().unwrap(), "key", "gen", end + 1).is_none());
+        let (turns, cursor) = page(file, "key", "gen", end).unwrap();
+        assert_eq!(turns.len(), 2);
+        let decoded: Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(cursor.as_str().unwrap()).unwrap())
+                .unwrap();
+        assert_eq!(decoded["end"], line.len());
+        assert!(
+            turn(
+                json!({"id":"x","items":[],"text":"a".repeat(TURN)})
+                    .to_string()
+                    .as_bytes()
+            )
+            .is_none()
+        );
+        assert!(
+            turn(br#"{"version":2,"turn":{"id":"x","items":[]},"replayFingerprint":"bad"}"#)
+                .is_none()
+        );
+    }
+}

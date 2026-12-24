@@ -6,9 +6,9 @@ use agent_client_protocol::{
         ConnectionTo,
         schema::{
             AuthMethod, AuthenticateRequest, BooleanConfigOptionCapabilities, ClientCapabilities,
-            ClientSessionCapabilities, ElicitationCapabilities, ElicitationFormCapabilities,
-            ElicitationUrlCapabilities, Implementation, InitializeRequest, LogoutRequest,
-            SessionConfigOptionsCapabilities,
+            ClientSessionCapabilities, CloseSessionRequest, ElicitationCapabilities,
+            ElicitationFormCapabilities, ElicitationUrlCapabilities, Implementation,
+            InitializeRequest, LoadSessionRequest, LogoutRequest, SessionConfigOptionsCapabilities,
         },
     },
 };
@@ -21,10 +21,27 @@ use tokio_util::codec::{FramedRead, FramedWrite, LinesCodec};
 const DOCTOR: &str = "ACP_HOST_DOCTOR_FAILED";
 use codefree::ENGINE as CODEFREE;
 
+pub(crate) enum ReplayEvent {
+    Start,
+    Update(Value),
+    End,
+}
+
+type ReplaySender = tokio::sync::mpsc::Sender<ReplayEvent>;
+
 enum Action<'a> {
+    Load(&'a str, &'a Path, ReplaySender),
     Doctor,
+    Settings(settings::Request<'a>),
+    Import(&'a Host),
+    Resume(&'a str, &'a Path, &'a Value),
+    Quota(watch::Sender<Option<Value>>),
     Providers(&'a providers::Edit, bool),
-    Inspect(&'a Host, &'a Path),
+    Inspect(
+        &'a Host,
+        &'a Path,
+        Option<(&'a Value, &'a mut SnapshotReply)>,
+    ),
     Authenticate(
         &'a str,
         Option<&'a str>,
@@ -191,6 +208,79 @@ async fn exchange(
         }
     }
     match action {
+        Action::Load(id, cwd, tx) => {
+            if !caps.load_session {
+                return Err(FAILED);
+            }
+            #[cfg(windows)]
+            let cwd = dunce::simplified(cwd);
+            let request = LoadSessionRequest::new(id.to_owned(), cwd);
+            // v1 以 load 响应划定回放终点，初始化和关闭期间的通知不属于历史。
+            tx.send(ReplayEvent::Start).await.map_err(|_| FAILED)?;
+            timeout(
+                Duration::from_secs(120),
+                cx.send_request(request).block_task(),
+            )
+            .await
+            .map_err(|_| FAILED)?
+            .map_err(|_| FAILED)?;
+            tx.send(ReplayEvent::End).await.map_err(|_| FAILED)?;
+            if caps.session_capabilities.close.is_some() {
+                timeout(
+                    Duration::from_secs(10),
+                    cx.send_request(CloseSessionRequest::new(id.to_owned()))
+                        .block_task(),
+                )
+                .await
+                .map_err(|_| FAILED)?
+                .map_err(|_| FAILED)?;
+            }
+            Ok(Value::Null)
+        }
+        Action::Resume(id, cwd, values) => {
+            if caps.session_capabilities.resume.is_none() {
+                return Err(FAILED);
+            }
+            settings::resume(
+                &cx,
+                id,
+                cwd,
+                values,
+                caps.session_capabilities.close.is_some(),
+                name == "Antigravity ACP Server",
+            )
+            .await
+        }
+        Action::Import(host) => {
+            if caps.session_capabilities.list.is_none() {
+                return Err(FAILED);
+            }
+            history::import(host, &cx, engine, history::Trigger::Manual).await?;
+            Ok(Value::Null)
+        }
+        Action::Settings(mut req) => {
+            let host = req.host;
+            let discover = caps.session_capabilities.list.is_some()
+                && matches!(
+                    req.method,
+                    "settings.read" | "settings.write" | "agent.models" | "agent.legacyDefaults"
+                );
+            req.refresh_model = codefree;
+            let page = settings::run(
+                &cx,
+                engine,
+                req,
+                saved,
+                caps.session_capabilities.close.is_some(),
+                name == "Antigravity ACP Server",
+            )
+            .await?;
+            if discover {
+                history::import(host, &cx, engine, history::Trigger::Defaults).await?;
+            }
+            Ok(page)
+        }
+        Action::Quota(updates) => quota::read(&cx, engine, caps, updates).await,
         Action::Providers(edit, restart) => {
             if !supported {
                 return Err(FAILED);
@@ -206,7 +296,7 @@ async fn exchange(
         }
         // 诊断不请求身份、不创建会话，也不触发登录或模型调用。
         Action::Doctor => Ok(json!({"engine":engine,"name":name,"protocolVersion":1})),
-        Action::Inspect(host, cwd) => {
+        Action::Inspect(host, cwd, mut snapshot) => {
             if failed {
                 let mut profile = identity::profile(engine, &init, None);
                 profile["providerRestoreFailed"] = json!(true);
@@ -224,7 +314,13 @@ async fn exchange(
                 status = Some(
                     timeout(
                         Duration::from_secs(15),
-                        identity::antigravity(&cx, host, cwd, close),
+                        identity::antigravity(
+                            &cx,
+                            host,
+                            cwd,
+                            close,
+                            snapshot.as_mut().map(|(_, out)| (saved, &mut out.defaults)),
+                        ),
                     )
                     .await
                     .map_err(|_| FAILED)??,
@@ -233,6 +329,29 @@ async fn exchange(
             let mut profile = identity::profile(engine, &init, status);
             if let Some(connection) = providers::connection(engine, saved) {
                 profile["connection"] = connection
+            }
+            if let Some((record, reply)) = snapshot {
+                let defaults = &mut reply.defaults;
+                native::project(engine, record, &mut profile).await;
+                if defaults.is_none() && has_connection(&profile) {
+                    *defaults = Some(
+                        settings::run(
+                            &cx,
+                            engine,
+                            settings::Request::inspect(host, cwd, &mut None),
+                            saved,
+                            caps.session_capabilities.close.is_some(),
+                            name == "Antigravity ACP Server",
+                        )
+                        .await?,
+                    );
+                }
+                if defaults.is_some() && caps.session_capabilities.list.is_some() {
+                    // 先交还设置结果，目录故障不能使可用的快照失败。探测进程由宿主继续驱动至导入结束。
+                    reply.finish(Ok(profile))?;
+                    let _ = history::import(host, &cx, engine, history::Trigger::Snapshot).await;
+                    return Ok(Value::Null);
+                }
             }
             Ok(profile)
         }
@@ -305,6 +424,142 @@ async fn exchange(
     }
 }
 
+// 原生额度命令与 ACP 进程共用启动环境、私有变量过滤及进程树回收策略。
+pub(super) fn spawn(
+    mut command: Command,
+    record: &Value,
+    cwd: &Path,
+    paths: Vec<PathBuf>,
+    monitor: bool,
+) -> Result<(tokio::process::Child, ProcessGuard)> {
+    command
+        .current_dir(cwd)
+        .env("PATH", env::join_paths(paths).map_err(|_| FAILED)?);
+    if let Some(vars) = record["env"].as_object() {
+        for (key, value) in vars {
+            command.env(key, value.as_str().ok_or(FAILED)?);
+        }
+    }
+    command
+        .env_remove("CODEXLY_LAN_PASSWORD")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(if monitor {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .kill_on_drop(true);
+    let guard = ProcessGuard::configure(&mut command, |_, _| {}).map_err(|_| FAILED)?;
+    let child = command.spawn().map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => "ACP_COMMAND_NOT_FOUND",
+        io::ErrorKind::PermissionDenied => "ACP_COMMAND_DENIED",
+        _ => FAILED,
+    })?;
+    let guard = guard.attach(&child).map_err(|_| FAILED)?;
+    Ok((child, guard))
+}
+
+fn has_connection(profile: &Value) -> bool {
+    profile.get("connection").is_some()
+        || matches!(
+            profile["authStatus"]["kind"].as_str(),
+            Some("account" | "api_key" | "gateway" | "external")
+        )
+}
+
+pub(super) async fn preview(
+    host: &Host,
+    launch_dir: &Path,
+    engine: &str,
+    record: &Value,
+    cwd: &Path,
+    saved: &Value,
+    params: &Value,
+) -> Result<Value> {
+    let action = Action::Settings(settings::Request {
+        host,
+        cwd,
+        method: "settings.preview",
+        params,
+        patch: &mut None,
+        native_model: if engine == CODEFREE {
+            codefree_models::native_model(record, cwd).await?
+        } else {
+            None
+        },
+        refresh_model: false,
+        commands: (params["includeCommands"] == true).then(|| watch::channel(HashMap::new()).0),
+    });
+    probe(engine, record, launch_dir, action, saved).await
+}
+
+struct SnapshotReply {
+    tx: Option<tokio::sync::oneshot::Sender<Result<Value>>>,
+    defaults: Option<Value>,
+}
+
+impl SnapshotReply {
+    fn finish(&mut self, result: Result<Value>) -> Result<()> {
+        let tx = self.tx.take().ok_or(FAILED)?;
+        tx.send(result.map(|profile| {
+            let mut page = json!({"profile":profile});
+            if let Some(defaults) = self.defaults.take() {
+                page["defaults"] = defaults;
+            }
+            page
+        }))
+        .map_err(|_| FAILED)
+    }
+}
+
+pub(crate) struct SnapshotProbe {
+    record: Value,
+    saved: Value,
+    reply: SnapshotReply,
+    cancel: CancellationToken,
+}
+
+impl SnapshotProbe {
+    pub(crate) async fn run(mut self, host: &Host) {
+        let Some(engine) = self.record["engine"].as_str() else {
+            return;
+        };
+        let Some(cwd) = host.agents.dir.parent() else {
+            return;
+        };
+        let action = Action::Inspect(host, cwd, Some((&self.record, &mut self.reply)));
+        let result = tokio::select! {
+            biased;
+            _=self.cancel.cancelled()=>return,
+            result=probe(engine,&self.record,cwd,action,&self.saved)=>result,
+        };
+        if self.reply.tx.is_some() {
+            let _ = self.reply.finish(result);
+        }
+    }
+}
+
+pub(super) async fn snapshot(host: &Host, record: Value, saved: Value) -> Result<Value> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let cancel = CancellationToken::new();
+    let guard = cancel.clone().drop_guard();
+    host.probes
+        .try_send(SnapshotProbe {
+            record,
+            saved,
+            reply: SnapshotReply {
+                tx: Some(tx),
+                defaults: None,
+            },
+            cancel,
+        })
+        .map_err(|_| FAILED)?;
+    let result = rx.await.map_err(|_| FAILED)?;
+    guard.disarm();
+    result
+}
+
 async fn probe(
     engine: &str,
     record: &Value,
@@ -312,23 +567,27 @@ async fn probe(
     action: Action<'_>,
     saved: &Value,
 ) -> Result<Value> {
-    if engine == CODEFREE && matches!(action, Action::Inspect(..)) {
-        let home = record["env"]["OPENCODE_TEST_HOME"]
-            .as_str()
-            .map(PathBuf::from)
-            .or_else(|| env::var_os("OPENCODE_TEST_HOME").map(PathBuf::from))
-            .or_else(env::home_dir)
-            .ok_or(FAILED)?;
-        if !tokio::fs::metadata(home.join(".codefree-o/.local/share/codefree.json"))
+    // 非交互式目录和预览操作不能触发浏览器授权。
+    let requires_account = engine == CODEFREE
+        && (matches!(
+            action,
+            Action::Import(_) | Action::Resume(..) | Action::Load(..)
+        ) || matches!(&action,Action::Settings(req) if req.method=="settings.preview"));
+    if engine == CODEFREE
+        && (requires_account || matches!(action, Action::Inspect(..)))
+        && !tokio::fs::metadata(codefree_models::home(record)?.join(".local/share/codefree.json"))
             .await
             .is_ok_and(|m| m.is_file())
-        {
-            return Ok(signed_out());
-        }
+    {
+        return if requires_account {
+            Err(FAILED)
+        } else {
+            Ok(signed_out())
+        };
     }
     let project_native = matches!(
         action,
-        Action::Inspect(..) | Action::Providers(providers::Edit::List, _)
+        Action::Inspect(_, _, None) | Action::Providers(providers::Edit::List, _)
     );
     let paths = discovery::directories().await;
     let mut executable = record["command"].as_str().ok_or(FAILED)?.to_owned();
@@ -349,37 +608,15 @@ async fn probe(
         }
     }
     let mut command = Command::new(executable);
-    command
-        .args(args)
-        .current_dir(cwd)
-        .env("PATH", env::join_paths(paths).map_err(|_| FAILED)?);
-    if let Some(vars) = record["env"].as_object() {
-        for (key, value) in vars {
-            command.env(key, value.as_str().ok_or(FAILED)?);
-        }
-    }
+    command.args(args);
     let login = match &action {
         Action::Codefree(login, attempt) => Some((*login, *attempt)),
         _ => None,
     };
-    let monitor = login.is_some() || (engine == CODEFREE && matches!(action, Action::Inspect(..)));
-    command
-        .env_remove("CODEXLY_LAN_PASSWORD")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(if monitor {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .kill_on_drop(true);
-    let guard = ProcessGuard::configure(&mut command, |_, _| {}).map_err(|_| FAILED)?;
-    let mut child = command.spawn().map_err(|e| match e.kind() {
-        io::ErrorKind::NotFound => "ACP_COMMAND_NOT_FOUND",
-        io::ErrorKind::PermissionDenied => "ACP_COMMAND_DENIED",
-        _ => FAILED,
-    })?;
-    let guard = guard.attach(&child).map_err(|_| FAILED)?;
+    let monitor = requires_account
+        || login.is_some()
+        || (engine == CODEFREE && matches!(action, Action::Inspect(..)));
+    let (mut child, guard) = spawn(command, record, cwd, paths, monitor)?;
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
     let input = FramedRead::new(
         child.stdout.take().ok_or(FAILED)?,
@@ -391,6 +628,18 @@ async fn probe(
     let (tx, rx) = watch::channel(identity::Status::default());
     let questions = match &action {
         Action::Authenticate(_, _, Some(a)) => Some(a.clone()),
+        _ => None,
+    };
+    let updates = match &action {
+        Action::Quota(tx) => Some(tx.clone()),
+        _ => None,
+    };
+    let commands = match &action {
+        Action::Settings(req) => req.commands.clone(),
+        _ => None,
+    };
+    let replay = match &action {
+        Action::Load(id, _, tx) => Some((id.to_string(), tx.clone())),
         _ => None,
     };
     let opened = questions.clone();
@@ -413,6 +662,27 @@ async fn probe(
             async move |msg: UntypedMessage, _cx| {
                 match (msg.method(), &opened) {
                     ("elicitation/complete" | "$/cancel_request", Some(a)) => a.notification(&msg),
+                    ("session/update", _) => {
+                        if let Some((id, tx)) = &replay
+                            && msg.params()["sessionId"] == *id
+                        {
+                            // 有界队列让写盘速度限制回放速度，不在内存累积完整会话。
+                            let _ = tx
+                                .send(ReplayEvent::Update(msg.params()["update"].clone()))
+                                .await;
+                        }
+                        if let Some(tx) = &commands {
+                            preview::notify(tx, msg.params());
+                        }
+                    }
+                    ("quota/status_update", _) => {
+                        if let Some(tx) = &updates
+                            && tx.receiver_count() > 0
+                            && let Some(view) = quota::notification(msg.params())
+                        {
+                            let _ = tx.send(Some(view));
+                        }
+                    }
                     ("auth/status_update" | "_auth/status_update", _) => {
                         tx.send_modify(|state| state.update(msg))
                     }
@@ -429,7 +699,7 @@ async fn probe(
     let result = if let Some(stderr) = child.stderr.take() {
         tokio::select! {
             result=exchange=>result,
-            result=codefree::monitor(stderr,login)=>result,
+            result=codefree::monitor(stderr,login)=>if requires_account{Err(FAILED)}else{result},
             _=tokio::time::sleep(Duration::from_secs(135)), if login.is_some()=>Err(FAILED),
         }
     } else {
@@ -445,7 +715,7 @@ async fn probe(
 
 impl Catalog {
     // 同一 Agent 的登录、退出和身份探测串行，不阻塞其他 Agent，也不占用目录写锁。
-    async fn identity_lock(
+    pub(super) async fn identity_lock(
         &self,
         engine: &str,
         cancel: &CancellationToken,
@@ -486,6 +756,40 @@ impl Catalog {
             .map_err(|_| FAILED)
     }
 
+    pub(crate) async fn restore_session(
+        &self,
+        host: &Host,
+        task: &Value,
+        key: &str,
+        cwd: &Path,
+        cancel: &CancellationToken,
+        replay: Option<ReplaySender>,
+    ) -> Result<Value> {
+        let engine = task["provider"].as_str().ok_or(FAILED)?;
+        let id = task["sessionId"].as_str().ok_or(FAILED)?;
+        let _foreground = self.foreground(engine);
+        let _guard = self.identity_lock(engine, cancel).await?;
+        let base = self.dir.parent().ok_or(FAILED)?;
+        let values = settings::confirmed(base, key, task, cwd).await?;
+        let mut stored = self.stored(engine).await?;
+        if stored["enabled"] != true {
+            return Err(FAILED);
+        }
+        let record = self
+            .launch_record(host, engine, &mut stored, cancel)
+            .await?;
+        let saved = providers::load(base, engine).await?;
+        let action = match replay {
+            Some(tx) => Action::Load(id, cwd, tx),
+            None => Action::Resume(id, cwd, &values),
+        };
+        tokio::select! {
+            biased;
+            _=cancel.cancelled()=>Err(FAILED),
+            result=probe(engine,&record,cwd,action,&saved)=>result,
+        }
+    }
+
     pub(super) async fn connected(
         &self,
         host: &Host,
@@ -499,13 +803,9 @@ impl Catalog {
         let profile = tokio::select! {
             biased;
             _=cancel.cancelled()=>return Err(FAILED),
-            result=probe(engine,record,cwd,Action::Inspect(host,cwd),&saved)=>result.map_err(|_|FAILED)?,
+            result=probe(engine,record,cwd,Action::Inspect(host,cwd,None),&saved)=>result.map_err(|_|FAILED)?,
         };
-        Ok(profile.get("connection").is_some()
-            || matches!(
-                profile["authStatus"]["kind"].as_str(),
-                Some("account" | "api_key" | "gateway" | "external")
-            ))
+        Ok(has_connection(&profile))
     }
 
     pub async fn identity(
@@ -513,6 +813,7 @@ impl Catalog {
         host: &Host,
         method: &str,
         p: &Value,
+        scope: &Value,
         cancel: CancellationToken,
     ) -> Result<Value> {
         let engine = p["engine"]
@@ -520,12 +821,127 @@ impl Catalog {
             .filter(|s| valid_agent_engine(s))
             .ok_or(FAILED)?;
         let cwd = self.dir.parent().ok_or(FAILED)?;
-        let _guard = self.identity_lock(engine, &cancel).await?;
-        let stored = self.stored(engine).await?;
-        let setup = self.setup.borrow().get(engine) == Some(&stored);
-        let record = release::active(stored, self.selected.get(engine).map(AsRef::as_ref));
-        if record["enabled"] != true && record["autoEnablePending"] != true && !setup {
+        if matches!(
+            method,
+            "settings.snapshot.read"
+                | "settings.snapshot.refresh"
+                | "settings.cache.read"
+                | "settings.cache.refresh"
+        ) {
+            if p.as_object().is_none_or(|p| p.len() != 1) {
+                return Err(FAILED);
+            }
+            return self.snapshot(host, engine, method, cancel).await;
+        }
+        if method == "catalog.import" && p.as_object().is_none_or(|p| p.len() != 1) {
             return Err(FAILED);
+        }
+        let is_settings = settings::validate(method, p)?;
+        let workspace = if method == "settings.preview" {
+            Some(tokio::select! {
+                biased;
+                _ = cancel.cancelled()=>return Err(FAILED),
+                cwd = crate::task::authorized_directory(host,scope,None)=>cwd.ok_or(FAILED)?,
+            })
+        } else {
+            None
+        };
+        if method == "agent.quota" {
+            if p.as_object().is_none_or(|p| p.len() != 1) {
+                return Err(FAILED);
+            }
+            if engine == "acp-antigravity-acp" {
+                return Ok(quota::unavailable("UNSUPPORTED"));
+            }
+        }
+        if engine == CODEFREE
+            && let Some(workspace) = &workspace
+            && p.get("change").is_none()
+            && p["values"].as_object().is_some_and(|m| m.is_empty())
+        {
+            return self
+                .codefree_preview(host, workspace, p["includeCommands"] == true, &cancel)
+                .await;
+        }
+        self.cancel_config_probe(engine);
+        let _guard = self.identity_lock(engine, &cancel).await?;
+        let mut stored = self.stored(engine).await?;
+        let setup = self.setup.borrow().get(engine) == Some(&stored);
+        if stored["enabled"] != true
+            && (method == "catalog.import"
+                || workspace.is_some()
+                || (stored["autoEnablePending"] != true && !setup))
+        {
+            return Err(FAILED);
+        }
+        let record = self
+            .launch_record(host, engine, &mut stored, &cancel)
+            .await?;
+        if method == "agent.quota" {
+            // 取消覆盖整个查询，不能在用户取消标准查询后再启动原生 CLI。
+            let query = async {
+                if engine != "acp-github-copilot-cli" {
+                    let saved = providers::load(cwd, engine).await?;
+                    let action = Action::Quota(watch::channel(None).0);
+                    let result = probe(engine, &record, cwd, action, &saved).await;
+                    if result.is_ok() || !matches!(engine, "codex" | "claude") {
+                        return result;
+                    }
+                }
+                if stored["enabled"] != true || cancel.is_cancelled() {
+                    return Err(FAILED);
+                }
+                quota::cli::read(engine, &record, cwd).await
+            };
+            return tokio::select! {biased; _=cancel.cancelled()=>Err(FAILED), result=query=>result};
+        }
+        if is_settings {
+            let dir = cwd.join("settings");
+            let app = self.application.clone();
+            let id = engine.to_owned();
+            let saved = spawn_blocking(move || settings::read(&dir, &id, app.as_deref()))
+                .await
+                .map_err(|_| FAILED)??;
+            if let Some(workspace) = workspace {
+                // 普通设置连接仍从宿主目录启动，避免项目中的同名相对路径改变登记命令。只有会话使用授权工作树。
+                let launch_dir = if engine == CODEFREE {
+                    workspace.as_path()
+                } else {
+                    cwd
+                };
+                return tokio::select! {biased;
+                    _=cancel.cancelled()=>Err(FAILED),
+                    page=preview(host,launch_dir,engine,&record,&workspace,&saved,p)=>page,
+                };
+            }
+            let mut patch = None;
+            let action = Action::Settings(settings::Request {
+                host,
+                cwd,
+                method,
+                params: p,
+                patch: &mut patch,
+                commands: None,
+                native_model: None,
+                refresh_model: false,
+            });
+            let page = tokio::select! {biased;
+                _=cancel.cancelled()=>return Err(FAILED),
+                result=probe(engine,&record,cwd,action,&saved)=>result?,
+            };
+            if let Some(patch) = patch {
+                self.locked_write(
+                    host,
+                    engine,
+                    Change::Defaults {
+                        before: saved,
+                        patch,
+                        cancel,
+                    },
+                )
+                .await?;
+            }
+            return Ok(page);
         }
         let saved = providers::load(cwd, engine).await?;
         let mut edit = None;
@@ -540,7 +956,8 @@ impl Catalog {
                     self.restart.borrow().contains(engine),
                 )
             }
-            "agent.inspect" => Action::Inspect(host, cwd),
+            "catalog.import" => Action::Import(host),
+            "agent.inspect" => Action::Inspect(host, cwd, None),
             "agent.authenticate" => authentication(self, engine, p)?,
             "agent.logout" if p.as_object().is_some_and(|m| m.len() == 1) => Action::Logout,
             _ => return Err(FAILED),

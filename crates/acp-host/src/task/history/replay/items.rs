@@ -1,0 +1,356 @@
+use super::*;
+use serde_json::Map;
+
+#[derive(Default)]
+pub(super) struct Items {
+    // preserve_order 保持首次出现的位置，后续更新按原生 ID 原位合并。
+    entries: Map<String, Value>,
+    group: &'static str,
+    index: usize,
+    bytes: usize,
+    pub(super) overflow: overflow::Overflow,
+    diff_bytes: usize,
+    thought_bytes: usize,
+}
+
+fn size(value: &Value) -> Option<usize> {
+    Some(serde_json::to_vec(value).ok()?.len())
+}
+
+impl Items {
+    fn put(&mut self, id: String, value: Value) -> Option<()> {
+        let len = size(&value)?;
+        if let Some(old) = self.entries.get(&id) {
+            if old["type"] != value["type"] {
+                return None;
+            }
+            self.bytes -= size(old)?;
+        }
+        self.bytes += len;
+        if self.bytes > TURN {
+            return None;
+        }
+        self.entries.insert(id, value);
+        Some(())
+    }
+
+    fn message_key(&mut self, kind: &'static str, id: Option<&str>) -> Option<String> {
+        if self.group != kind {
+            self.group = kind;
+            self.index += 1;
+        }
+        let prefix = if kind == "assistant" {
+            "segment"
+        } else {
+            "local"
+        };
+        let suffix = id
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("{prefix}-{}", self.index));
+        let key = format!("acp:message:{kind}:{suffix}");
+        let thought = kind == "thought";
+        if !self.entries.contains_key(&key) {
+            let item = if thought {
+                json!({"id":key,"type":"reasoning","content":"","summary":""})
+            } else {
+                json!({"id":key,"type":"message","role":kind,"text":""})
+            };
+            self.put(key.clone(), item)?;
+        }
+        Some(key)
+    }
+
+    pub(super) fn steer(&mut self, message: &Value) -> Option<()> {
+        let id = message["id"].as_str()?;
+        if id.is_empty() || self.entries.contains_key(id) {
+            return None;
+        }
+        // 引导切断匿名助手段，后续增量不能拼回引导之前的回答。
+        self.group = "user";
+        self.put(id.to_owned(), message.clone())
+    }
+
+    pub(super) fn attach(
+        &mut self,
+        kind: &'static str,
+        id: Option<&str>,
+        attachment: Value,
+    ) -> Option<()> {
+        let key = self.message_key(kind, id)?;
+        let item = self.entries.get_mut(&key)?;
+        if item.get("attachments").is_none() {
+            item["attachments"] = json!([]);
+        }
+        let files = item["attachments"].as_array_mut()?;
+        if !files.iter().any(|f| f["id"] == attachment["id"]) {
+            self.bytes += size(&attachment)?;
+            if self.bytes > TURN {
+                return None;
+            }
+            files.push(attachment);
+        }
+        Some(())
+    }
+
+    pub(super) fn message(
+        &mut self,
+        kind: &'static str,
+        id: Option<&str>,
+        text: &str,
+    ) -> Option<()> {
+        let key = self.message_key(kind, id)?;
+        let thought = kind == "thought";
+        // 与 TS 一样按 JSON 转义后的 UTF-8 字节限制公开摘要，跨过上限时只追加一次提示。
+        let mut omitted = false;
+        let mut text = text;
+        if thought {
+            const LIMIT: usize = 64 * 1024;
+            if self.thought_bytes > LIMIT {
+                return Some(());
+            }
+            let remaining = LIMIT - self.thought_bytes;
+            let bytes = serde_json::to_vec(text).ok()?.len() - 2;
+            self.thought_bytes += bytes;
+            if bytes > remaining {
+                let mut units = if remaining > 6 { remaining / 6 } else { 0 };
+                let end = text
+                    .char_indices()
+                    .find_map(|(i, ch)| {
+                        if ch.len_utf16() > units {
+                            return Some(i);
+                        }
+                        units -= ch.len_utf16();
+                        None
+                    })
+                    .unwrap_or(text.len());
+                text = &text[..end];
+                omitted = true;
+            }
+        }
+        self.bytes += text.len();
+        if self.bytes > TURN {
+            return None;
+        }
+        let field = if thought { "summary" } else { "text" };
+        let Value::String(body) = self.entries.get_mut(&key)?.get_mut(field)? else {
+            return None;
+        };
+        body.push_str(text);
+        if omitted {
+            body.push_str("\n\n[内容已达到保留上限]");
+        }
+        Some(())
+    }
+
+    pub(super) fn tool(&mut self, update: &Value) -> Option<()> {
+        if update["_meta"]
+            .get("codexly.dev/commandOutputDelta")
+            .is_some()
+        {
+            return None;
+        }
+        let call = update["toolCallId"]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 1024)?;
+        let id = format!("acp:tool:{call}");
+        let old = self.entries.get(&id);
+        if old.is_some_and(|item| item["type"] != "tool") {
+            return None;
+        }
+        // 仅新建工具切断匿名助手文本。状态、结果更新即使迟到也不会切开下一条回复。
+        if old.is_none() && update["sessionUpdate"] == "tool_call" && self.group == "assistant" {
+            self.group = "";
+        }
+        let status = match &update["status"] {
+            Value::Null => old.and_then(|v| v["status"].as_str()).unwrap_or("pending"),
+            v => match v.as_str()? {
+                "in_progress" => "running",
+                "pending" => "pending",
+                "completed" => "completed",
+                "failed" => "failed",
+                _ => return None,
+            },
+        };
+        let name = update["title"]
+            .as_str()
+            .or_else(|| update["name"].as_str())
+            .or_else(|| {
+                old.filter(|_| update.get("title").is_none())
+                    .and_then(|v| v["name"].as_str())
+            })
+            .unwrap_or(call);
+        if name.len() > TURN {
+            return None;
+        }
+        let mut tool = json!({"id":id,"type":"tool","name":name,"status":status});
+        let content = update.get("content");
+        for (key, next) in [
+            ("input", update.get("rawInput")),
+            ("output", update.get("rawOutput").or(content)),
+        ] {
+            let previous = old.and_then(|v| v.get(key));
+            if let Some(value) = next {
+                tool[key] = self.overflow.update(&id, key, value, previous)?;
+            } else if let Some(value) = previous {
+                tool[key] = value.clone();
+            }
+        }
+        self.put(id.clone(), tool)?;
+        if let Some(blocks) = content.filter(|v| !v.is_null()) {
+            self.files(format!("{id}:files"), blocks.as_array()?)?;
+        }
+        Some(())
+    }
+
+    fn files(&mut self, id: String, blocks: &[Value]) -> Option<()> {
+        let mut changes = Map::new();
+        let mut remaining = 256 * 1024_usize;
+        for block in blocks {
+            // 只为需要生成差异卡片的块保留解析预算。普通工具文本由附件策略限流。
+            if block["type"] == "diff" || block["_meta"].get("codexly.dev/filePatchPath").is_some()
+            {
+                remaining = remaining.checked_sub(size(block)?)?;
+            }
+            let (path, diff, kind) = match block["type"].as_str()? {
+                "diff" => {
+                    let path = block["path"].as_str()?;
+                    let old = match &block["oldText"] {
+                        Value::Null => None,
+                        v => Some(v.as_str()?),
+                    };
+                    (
+                        path,
+                        patch(path, old, block["newText"].as_str()?),
+                        if old.is_none() { "create" } else { "update" },
+                    )
+                }
+                "content" if block["content"]["type"] == "text" => {
+                    let Some(path) = block["_meta"]["codexly.dev/filePatchPath"].as_str() else {
+                        continue;
+                    };
+                    (
+                        path,
+                        block["content"]["text"].as_str()?.to_owned(),
+                        "update",
+                    )
+                }
+                "terminal" => continue,
+                _ => return None,
+            };
+            if path.is_empty() || path.encode_utf16().count() > 4096 || diff.len() > 64 * 1024 {
+                return None;
+            }
+            changes.insert(
+                path.to_owned(),
+                json!({"path":path,"diff":diff,"kind":kind}),
+            );
+            if changes.len() > 128 {
+                return None;
+            }
+        }
+        // 结束通知可能只有文本结果，不能清除先前已报告的修改。
+        if changes.is_empty() {
+            return Some(());
+        }
+        let changes = Value::Array(changes.into_iter().map(|(_, v)| v).collect());
+        if let Some(old) = self.entries.get(&id) {
+            // 原生工具 ID 可能恰好以 :files 结尾。先确认确有旧卡片，避免误扣其他条目的预算。
+            self.diff_bytes -= size(old.get("changes")?)?;
+        }
+        self.diff_bytes += size(&changes)?;
+        if self.diff_bytes > 256 * 1024 {
+            return None;
+        }
+        self.put(
+            id.clone(),
+            json!({"id":id,"type":"file_change","changes":changes,"status":"completed"}),
+        )
+    }
+
+    pub(super) fn finish(self) -> Vec<Value> {
+        self.entries
+            .into_iter()
+            .map(|(_, mut item)| {
+                // 回放成功只确认通知传输结束，缺少终态的工具不能报告成功。
+                if item["type"] == "tool"
+                    && matches!(item["status"].as_str(), Some("running" | "pending"))
+                {
+                    item["status"] = json!("failed");
+                }
+                item
+            })
+            .collect()
+    }
+}
+
+// ACP diff 传输整份前后正文。只保留变化行，末行换行符也参与比较。
+fn patch(path: &str, old: Option<&str>, new: &str) -> String {
+    let before = old.unwrap_or_default();
+    if before == new {
+        return String::new();
+    }
+    let mut left: Vec<_> = before.split_inclusive('\n').collect();
+    let mut right: Vec<_> = new.split_inclusive('\n').collect();
+    let start = left.iter().zip(&right).take_while(|(a, b)| a == b).count();
+    while left.len() > start && right.len() > start && left.last() == right.last() {
+        left.pop();
+        right.pop();
+    }
+    let range = |len: usize| format!("{},{}", start + usize::from(len > start), len - start);
+    let from = if old.is_some() { path } else { "/dev/null" };
+    let mut diff = format!(
+        "--- {from}\n+++ {path}\n@@ -{} +{} @@\n",
+        range(left.len()),
+        range(right.len())
+    );
+    for (sign, lines) in [('-', left), ('+', right)] {
+        for line in &lines[start..] {
+            diff.push(sign);
+            diff.push_str(line);
+            if !line.ends_with('\n') {
+                diff.push_str("\n\\ No newline at end of file\n");
+            }
+        }
+    }
+    diff
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_patch_preserves_empty_ranges_and_missing_final_newline() {
+        assert_eq!(
+            patch("新", None, "第一行"),
+            "--- /dev/null\n+++ 新\n@@ -0,0 +1,1 @@\n+第一行\n\\ No newline at end of file\n"
+        );
+        assert_eq!(
+            patch("a", Some("a\n\nb\n"), "a\nb\n"),
+            "--- a\n+++ a\n@@ -2,1 +1,0 @@\n-\n"
+        );
+        assert_eq!(patch("a", Some("a\n"), "a\n"), "");
+    }
+
+    #[test]
+    fn history_thought_limit_keeps_unicode_and_one_notice() {
+        let mut items = Items::default();
+        items.message("thought", None, &"x".repeat(65523)).unwrap();
+        items.message("thought", None, "🙂🙂🙂🙂").unwrap();
+        items.message("thought", None, "ignored").unwrap();
+        let thought = &items.finish()[0];
+        assert_eq!(
+            thought["summary"],
+            format!("{}🙂\n\n[内容已达到保留上限]", "x".repeat(65523))
+        );
+    }
+
+    #[test]
+    fn history_tool_rejects_collision_with_file_card() {
+        let mut items = Items::default();
+        items
+            .tool(&json!({"toolCallId":"edit:files","status":"completed"}))
+            .unwrap();
+        assert!(items.tool(&json!({"toolCallId":"edit","content":[{"type":"diff","path":"a","newText":"x"}]})).is_none());
+    }
+}

@@ -1,15 +1,25 @@
 mod archive;
 mod codefree;
+mod codefree_models;
 mod connection;
 mod elicitation;
+mod history;
 mod identity;
 pub use connection::doctor;
+pub(crate) use connection::{ReplayEvent, SnapshotProbe};
+pub(crate) use providers::private_directory;
 mod discovery;
 mod install;
 mod native;
+mod npm_progress;
+mod preview;
 mod providers;
+mod quota;
 mod records;
 mod release;
+mod repair;
+mod settings;
+mod snapshot;
 use crate::transport::Host;
 use codexly_service::valid_agent_engine;
 use records::{read, registration};
@@ -157,13 +167,18 @@ fn list(
     Ok(json!({"agents":rows}))
 }
 
-enum Change {
+enum Change<'a> {
     Native(native::Update),
     Routes(Box<providers::Update>),
+    Defaults {
+        before: Value,
+        patch: Value,
+        cancel: CancellationToken,
+    },
     InvalidateSnapshot,
+    Snapshot(snapshot::Entry<'a>),
     Record(records::Change),
-    Install(CancellationToken),
-    Automatic(CancellationToken),
+    Install(install::Mode<'a>, CancellationToken),
     Stage(String),
 }
 
@@ -174,21 +189,27 @@ struct Operation {
 
 pub struct Catalog {
     dir: PathBuf,
+    application: Option<PathBuf>,
     selected: std::sync::Arc<release::Selected>,
     scan: Mutex<bool>,
     checked: Cell<Option<usize>>,
     detected: RefCell<HashMap<&'static str, Detection>>,
     operations: RefCell<HashMap<String, Operation>>,
     setup: RefCell<HashMap<String, Value>>,
+    foreground: RefCell<HashMap<String, std::rc::Weak<()>>>,
+    snapshots: RefCell<HashMap<String, snapshot::Pending>>,
     login: codefree::Login,
+    models: codefree_models::Models,
+    imports: RefCell<HashMap<String, std::rc::Rc<Mutex<bool>>>>,
     attempts: RefCell<HashMap<String, std::sync::Weak<elicitation::Attempt>>>,
     restart: RefCell<BTreeSet<String>>,
     identity_locks: RefCell<HashMap<String, std::sync::Weak<Mutex<()>>>>,
 }
 
 impl Catalog {
-    pub fn new(dir: PathBuf) -> Self {
+    pub fn new(dir: PathBuf, application: Option<PathBuf>) -> Self {
         Self {
+            application,
             selected: std::sync::Arc::new(release::select(&dir)),
             dir,
             scan: Mutex::new(false),
@@ -196,7 +217,11 @@ impl Catalog {
             detected: RefCell::default(),
             operations: RefCell::default(),
             setup: RefCell::default(),
+            foreground: RefCell::default(),
+            snapshots: RefCell::default(),
             login: Default::default(),
+            models: Default::default(),
+            imports: RefCell::default(),
             attempts: Default::default(),
             restart: RefCell::default(),
             identity_locks: RefCell::default(),
@@ -210,9 +235,9 @@ impl Catalog {
         value
     }
 
-    async fn write(&self, host: &Host, engine: &str, change: Change) -> Result<()> {
+    async fn write(&self, host: &Host, engine: &str, change: Change<'_>) -> Result<()> {
         // 对同一引擎重复点击安装，共用一次下载和同一个发布结果。
-        if let Change::Install(token) = &change {
+        if let Change::Install(install::Mode::Manual, token) = &change {
             let pending = self
                 .operations
                 .borrow_mut()
@@ -231,8 +256,8 @@ impl Catalog {
             }
         }
         let action = match change {
-            Change::Automatic(_) => Some(("automatic", "preparing")),
-            Change::Install(_) => Some(("install", "preparing")),
+            Change::Install(install::Mode::Manual, _) => Some(("install", "preparing")),
+            Change::Install(..) => Some(("automatic", "preparing")),
             Change::Record(records::Change::Remove) => Some(("remove", "removing")),
             Change::Record(records::Change::Discover(_)) => Some(("automatic", "publishing")),
             _ => None,
@@ -266,26 +291,90 @@ impl Catalog {
         result
     }
 
-    async fn locked_write(&self, host: &Host, engine: &str, change: Change) -> Result<()> {
+    async fn locked_write(&self, host: &Host, engine: &str, change: Change<'_>) -> Result<()> {
         let target = match &change {
-            Change::Routes(_) => providers::directory(&self.dir).await?,
+            Change::Routes(_) | Change::Defaults { .. } => providers::directory(&self.dir).await?,
             Change::Stage(base) => release::slot(&self.dir, engine, base)?,
             _ => self.dir.clone(),
         };
         let key = if let Change::Native(update) = &change {
             format!("native-config:{}", update.path.display())
-        } else if matches!(change, Change::Routes(_)) {
+        } else if matches!(change, Change::Routes(_) | Change::Defaults { .. }) {
             #[cfg(windows)]
             let target = dunce::simplified(&target);
             format!(
                 "settings:{}",
                 target.join(format!("{engine}.json")).display()
             )
+        } else if let Change::Snapshot(entry) = &change {
+            entry.kind.key(engine)
         } else if matches!(change, Change::InvalidateSnapshot) {
             format!("acp-settings-snapshot:{engine}")
         } else {
             format!("agents:{}", target.join(engine).display())
         };
+        let owner = Self::claim(host, &key).await?.ok_or(FAILED)?;
+        let result = match change {
+            Change::Native(update) => spawn_blocking(move || update.commit())
+                .await
+                .unwrap_or(Err(FAILED)),
+            Change::Defaults {
+                before,
+                patch,
+                cancel,
+            } => {
+                let app = self.application.clone();
+                let id = engine.to_owned();
+                spawn_blocking(move || {
+                    if cancel.is_cancelled() {
+                        return Err(FAILED);
+                    }
+                    settings::commit(&target, &id, app.as_deref(), before, patch)
+                })
+                .await
+                .unwrap_or(Err(FAILED))
+            }
+            Change::Routes(update) => {
+                let id = engine.to_owned();
+                spawn_blocking(move || providers::commit(&target, &id, *update))
+                    .await
+                    .unwrap_or(Err(FAILED))
+            }
+            Change::Snapshot(entry) => self.publish_snapshot(engine, entry).await,
+            Change::InvalidateSnapshot => self.invalidate_snapshot(engine).await,
+            Change::Record(change) => {
+                let id = engine.to_owned();
+                let selected = self.selected.get(engine).cloned();
+                spawn_blocking(move || {
+                    records::apply(
+                        &target,
+                        &id,
+                        change,
+                        metadata(&id).is_some(),
+                        selected.as_deref(),
+                    )
+                })
+                .await
+                .map_err(|_| FAILED)
+                .and_then(|r| r.map_err(|_| FAILED))
+            }
+            Change::Install(mode, cancel) => self.install(engine, target, None, mode, cancel).await,
+            Change::Stage(base) => {
+                self.install(
+                    engine,
+                    target,
+                    Some(base),
+                    install::Mode::Manual,
+                    CancellationToken::new(),
+                )
+                .await
+            }
+        };
+        Self::release(host, &key, &owner).await?;
+        result
+    }
+
+    pub(crate) async fn claim(host: &Host, key: &str) -> Result<Option<String>> {
         let previous = host
             .call("acp.storage.read", json!({"key":key}))
             .await
@@ -302,7 +391,10 @@ impl Catalog {
                 == Err(nix::errno::Errno::ESRCH);
             #[cfg(windows)]
             let missing = windows_process_platform::process_missing(pid as u32);
-            if !missing || !previous["owner"].is_string() {
+            if !missing {
+                return Ok(None);
+            }
+            if !previous["owner"].is_string() {
                 return Err(FAILED);
             }
         }
@@ -310,47 +402,24 @@ impl Catalog {
         let claim = host.call("acp.storage.claim", json!({
             "key":key, "owner":owner, "pid":std::process::id(), "expectedOwner":previous["owner"]
         })).await;
-        if claim == Some(Value::Bool(false)) {
-            return Err(FAILED);
-        }
-        let result = if claim == Some(Value::Bool(true)) {
-            match change {
-                Change::Native(update) => spawn_blocking(move || update.commit())
+        match claim {
+            Some(Value::Bool(true)) => Ok(Some(owner)),
+            Some(Value::Bool(false)) => {
+                // 锁表满也会拒绝插入。确认有其他持有者后，读取方才能依赖对方的缓存保护。
+                let current = host
+                    .call("acp.storage.read", json!({"key":key}))
                     .await
-                    .unwrap_or(Err(FAILED)),
-                Change::Routes(update) => {
-                    let id = engine.to_owned();
-                    spawn_blocking(move || providers::commit(&target, &id, *update))
-                        .await
-                        .unwrap_or(Err(FAILED))
-                }
-                Change::InvalidateSnapshot => self.invalidate_snapshot(engine).await,
-                Change::Record(change) => {
-                    let id = engine.to_owned();
-                    let selected = self.selected.get(engine).cloned();
-                    spawn_blocking(move || {
-                        records::apply(
-                            &target,
-                            &id,
-                            change,
-                            metadata(&id).is_some(),
-                            selected.as_deref(),
-                        )
-                    })
-                    .await
-                    .map_err(|_| FAILED)
-                    .and_then(|r| r.map_err(|_| FAILED))
-                }
-                Change::Install(cancel) => self.install(engine, target, None, false, cancel).await,
-                Change::Automatic(cancel) => self.install(engine, target, None, true, cancel).await,
-                Change::Stage(base) => {
-                    self.install(engine, target, Some(base), false, CancellationToken::new())
-                        .await
-                }
+                    .ok_or(FAILED)?;
+                current["owner"].as_str().map(|_| None).ok_or(FAILED)
             }
-        } else {
-            Err(FAILED)
-        };
+            _ => {
+                Self::release(host, key, &owner).await?;
+                Err(FAILED)
+            }
+        }
+    }
+
+    pub(crate) async fn release(host: &Host, key: &str, owner: &str) -> Result<()> {
         // 即使领取报错也按本次 token 清理，不能误删其他宿主的锁。
         let released = host
             .call("acp.storage.release", json!({"key":key,"owner":owner}))
@@ -358,7 +427,11 @@ impl Catalog {
         if released != Some(Value::Bool(true)) {
             return Err(FAILED);
         }
-        result
+        Ok(())
+    }
+
+    pub(crate) fn history_dir(&self) -> Option<PathBuf> {
+        Some(self.dir.parent()?.join("history"))
     }
 
     pub async fn request(
@@ -374,7 +447,7 @@ impl Catalog {
                     .as_str()
                     .filter(|id| metadata(id).is_some())
                     .ok_or("ACP_AGENT_INSTALL_FAILED:仅支持安装精选 Agent")?;
-                self.write(host, engine, Change::Install(cancel))
+                self.write(host, engine, Change::Install(install::Mode::Manual, cancel))
                     .await
                     .map_err(|e| if e == FAILED { INSTALL_FAILED } else { e })?;
                 "ACP_AGENT_INSTALL_FAILED:安装操作已完成，但刷新 Agent 目录失败"
@@ -385,9 +458,10 @@ impl Catalog {
                     return Err(FAILED);
                 }
                 let engine = input["engine"].as_str().ok_or(FAILED)?;
+                let mut input = input.clone();
                 let mut verified = None;
                 if input["enabled"] == true {
-                    let stored = self.stored(engine).await?;
+                    let mut stored = self.stored(engine).await?;
                     let current = release::active(
                         stored.clone(),
                         self.selected.get(engine).map(AsRef::as_ref),
@@ -396,12 +470,22 @@ impl Catalog {
                         && input["args"] == current["args"]
                         && input.get("env").is_none_or(|env| env == &current["env"])
                     {
+                        let launch = self
+                            .launch_record(host, engine, &mut stored, &cancel)
+                            .await?;
+                        if launch["command"] != current["command"]
+                            || launch["args"] != current["args"]
+                        {
+                            input["command"] = launch["command"].clone();
+                            input["args"] = launch["args"].clone();
+                            input["env"] = stored["env"].clone();
+                        }
                         if current["enabled"] != true {
                             self.setup
                                 .borrow_mut()
                                 .insert(engine.to_owned(), stored.clone());
                         }
-                        if !self.connected(host, &current, &cancel).await? {
+                        if !self.connected(host, &launch, &cancel).await? {
                             return Err(FAILED);
                         }
                         verified = Some(stored);
@@ -410,7 +494,7 @@ impl Catalog {
                 self.write(
                     host,
                     engine,
-                    Change::Record(records::Change::Configure(input.clone(), verified)),
+                    Change::Record(records::Change::Configure(input, verified)),
                 )
                 .await?;
                 self.setup.borrow_mut().remove(engine);

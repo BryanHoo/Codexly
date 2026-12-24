@@ -98,7 +98,7 @@ pub(super) fn connection(engine: &str, saved: &Value) -> Option<Value> {
     )
 }
 
-fn values(v: &Value) -> bool {
+pub(super) fn values(v: &Value) -> bool {
     v.as_object().is_some_and(|m| {
         m.iter().all(|(k, x)| {
             !k.is_empty()
@@ -110,7 +110,7 @@ fn values(v: &Value) -> bool {
     })
 }
 
-fn read(dir: &Path, engine: &str) -> Result<Value> {
+pub(super) fn read(dir: &Path, engine: &str) -> Result<Value> {
     let Some(v) = records::read_json(dir, engine).map_err(|_| FAILED)? else {
         return Ok(json!({"version":1,"configured":false,"values":{}}));
     };
@@ -256,16 +256,19 @@ pub(super) struct Update {
 }
 
 pub(super) async fn directory(agents: &Path) -> Result<PathBuf> {
-    let dir = agents.parent().ok_or(FAILED)?.join("settings");
+    private_directory(&agents.parent().ok_or(FAILED)?.join("settings")).await
+}
+
+pub(crate) async fn private_directory(dir: &Path) -> Result<PathBuf> {
     let mut builder = tokio::fs::DirBuilder::new();
     #[cfg(unix)]
     builder.mode(0o700);
     builder
         .recursive(true)
-        .create(&dir)
+        .create(dir)
         .await
         .map_err(|_| FAILED)?;
-    if !tokio::fs::symlink_metadata(&dir)
+    if !tokio::fs::symlink_metadata(dir)
         .await
         .map_err(|_| FAILED)?
         .is_dir()
@@ -284,8 +287,16 @@ pub(super) fn commit(dir: &Path, engine: &str, update: Update) -> Result<()> {
         }
     }
     update.edit.apply(engine, &mut saved)?;
-    let bytes = serde_json::to_vec(&saved).map_err(|_| FAILED)?;
-    if bytes.len() > records::LIMIT {
+    publish(dir, engine, &saved)
+}
+
+pub(super) fn publish(dir: &Path, engine: &str, saved: &Value) -> Result<()> {
+    publish_limited(dir, engine, saved, records::LIMIT)
+}
+
+pub(super) fn publish_limited(dir: &Path, engine: &str, saved: &Value, limit: usize) -> Result<()> {
+    let bytes = serde_json::to_vec(saved).map_err(|_| FAILED)?;
+    if bytes.len() > limit {
         return Err(FAILED);
     }
     let mut temp = atomic_file::create(dir).map_err(|_| FAILED)?;

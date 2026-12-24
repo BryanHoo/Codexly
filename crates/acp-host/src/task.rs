@@ -1,14 +1,17 @@
+mod history;
+mod views;
 use crate::transport::Host;
 use codexly_service::{local_catalog::project_path, valid_agent_engine, workspace};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use tokio_util::sync::CancellationToken;
+pub(crate) use views::Views;
 
 fn absolute(value: &Value) -> Option<&str> {
     value.as_str().filter(|path| Path::new(path).is_absolute())
 }
 
-async fn authorized_directory(host: &Host, scope: &Value, requested: &str) -> Option<PathBuf> {
+fn project_scope(scope: &Value) -> Option<bool> {
     let id = scope["id"].as_str().filter(|s| !s.is_empty())?;
     let root = absolute(&scope["rootPath"])?;
     let roots = scope["runtimeWorkspaceRoots"].as_array()?;
@@ -23,26 +26,38 @@ async fn authorized_directory(host: &Host, scope: &Value, requested: &str) -> Op
         ("project", other) if other != "temporary" => true,
         _ => return None,
     };
-    let base = workspace::canonical_root(root).await.ok()?;
-    // 目录是项目归属的权威来源，不能仅凭调用方给出的工作树清单扩大授权。
-    if project {
-        let row = host.call("project.read", json!({"id":id})).await?;
-        if row["id"] != id
-            || workspace::canonical_root(absolute(&row["path"])?)
-                .await
-                .ok()?
-                != base
-        {
-            return None;
-        }
-    }
     if !roots.iter().any(|path| path == root) {
         return None;
     }
-    if requested == root {
-        return Some(base);
-    }
-    let cwd = workspace::canonical_root(requested).await.ok()?;
+    Some(project)
+}
+
+pub(crate) async fn authorized_directory(
+    host: &Host,
+    scope: &Value,
+    requested: Option<&str>,
+) -> Option<PathBuf> {
+    let project = project_scope(scope)?;
+    let id = scope["id"].as_str()?;
+    let root = absolute(&scope["rootPath"])?;
+    let scoped = workspace::canonical_root(root).await.ok()?;
+    // 任务的 scope 必须指向项目根。预览入口已将工作树放进 scope，仍要向目录核实其归属。
+    let base = if project {
+        let row = host.call("project.read", json!({"id":id})).await?;
+        let base = workspace::canonical_root(absolute(&row["path"])?)
+            .await
+            .ok()?;
+        if row["id"] != id || (requested.is_some() && scoped != base) {
+            return None;
+        }
+        base
+    } else {
+        scoped.clone()
+    };
+    let cwd = match requested {
+        Some(path) if path != root => workspace::canonical_root(path).await.ok()?,
+        _ => scoped,
+    };
     if cwd == base
         || (project
             && workspace::list_worktrees(&base, None)
@@ -67,8 +82,9 @@ pub async fn start(host: &Host, message: Value, cancel: CancellationToken) -> Op
     let cwd = tokio::select! {
         biased;
         _ = cancel.cancelled() => return None,
-        path = authorized_directory(host, scope, requested) => project_path(&path?),
+        path = authorized_directory(host, scope, Some(requested)) => project_path(&path?),
     };
+    let _foreground = host.agents.foreground(engine);
     let id = uuid::Uuid::new_v4().to_string();
     let seconds = jiff::Timestamp::now().as_second();
     let timestamp = jiff::Timestamp::from_second(seconds)
@@ -89,4 +105,25 @@ pub async fn start(host: &Host, message: Value, cancel: CancellationToken) -> Op
         json!({"id":id,"engine":engine,"projectId":scope["id"],"workspacePath":cwd,
         "title":"新聊天","pinned":false,"updatedAt":timestamp}),
     )
+}
+
+async fn metadata(
+    host: &Host,
+    scope: &Value,
+    id: &str,
+    cancel: &CancellationToken,
+) -> Option<Value> {
+    let task = tokio::select! {biased;_=cancel.cancelled()=>return None,row=host.call("task.read",json!({"id":id}))=>row?};
+    let project = if scope["kind"] == "project" {
+        &scope["id"]
+    } else {
+        &Value::Null
+    };
+    if task["id"] != id
+        || task.get("projectId")? != project
+        || !valid_agent_engine(task["provider"].as_str()?)
+    {
+        return None;
+    }
+    Some(task)
 }

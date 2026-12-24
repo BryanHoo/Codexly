@@ -219,7 +219,7 @@ impl Catalog {
             self.detected.borrow_mut().insert(engine, Detection::Found);
             if register {
                 let change = if adapter {
-                    Change::Automatic(cancel.clone())
+                    Change::Install(install::Mode::Automatic, cancel.clone())
                 } else {
                     let args = if engine == "acp-antigravity-acp" {
                         json!(["acp"])
@@ -242,10 +242,11 @@ impl Catalog {
                         .insert(engine, Detection::RegistrationFailed);
                 }
             }
-            let stored = self.stored(engine).await.map_err(|_| LIST_FAILED)?;
+            let mut stored = self.stored(engine).await.map_err(|_| LIST_FAILED)?;
             if stored["autoEnablePending"] == true
+                && let Ok(launch) = self.launch_record(host, engine, &mut stored, &cancel).await
                 && self
-                    .connected(host, &stored, &cancel)
+                    .connected(host, &launch, &cancel)
                     .await
                     .unwrap_or(false)
             {

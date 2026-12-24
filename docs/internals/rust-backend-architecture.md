@@ -67,11 +67,67 @@ flowchart TB
 
 [通用登录交互](../../crates/acp-host/src/agents/elicitation.rs)仅在认证带有 `attemptId` 时声明 URL 和表单能力。发送前绑定 SDK 分配的认证 RPC 编号，拒绝其他请求和会话借用登录交互。多个问卷可以乱序答复，每份只接受一次。已接受的 URL 保留到 `elicitation/complete` 或连接结束。[表单校验](../../crates/acp-host/src/agents/elicitation/form.rs)覆盖必填、类型、长度、范围、选项、格式及正则约束。正则使用 Rust `regex`，不支持的表达式和超出编译预算的模式会拒绝整份问卷。聊天会话中的交互仍待迁移。
 
+[`agent.quota`](../../crates/acp-host/src/agents/quota.rs) 优先读取 ACP v1 的 `quota/status`，查询期间的新通知优先于迟到的响应。只有首个池的 `PT5H` 和 `P7D` 进入主窗口，其他周期独立展示。第三方 Agent 声明能力后才调用 `_codexly/account/quota`，校验工作时段、时区、百分比和重置时间。Antigravity 直接返回不支持。
+
+Codex 和 Claude 缺少标准额度或查询失败时，使用[原生只读控制帧](../../crates/acp-host/src/agents/quota/cli.rs)。Copilot 直接使用带长度头的只读 RPC。[厂商额度转换](../../crates/acp-host/src/agents/quota/vendor.rs)区分秒和毫秒、仅日期和带时区时间，保留独立额度桶、模型限额和无限额度。取消后不再启动备用进程。当前通过隔离的模拟进程验证，真实账号验收仍待完成。
+
+[模型与默认设置](../../crates/acp-host/src/agents/settings.rs)接入 `agent.models`、`settings.read`、`settings.write`、`settings.config.write` 和 `agent.legacyDefaults`。每次协商先登记后台会话，按模型优先的顺序应用设置，以 Agent 返回的完整选项重新核对依赖。模型列表保留分组内顺序，只给当前模型附带推理档位。兼容仅公布 `modes` 的 v1 Agent。
+
+只有启动器明确提供应用目录才读取旧设置。Claude 偏好按精确值映射，Codex 旧副本只归档。读取不写设置文件，失效值通过 `invalidDefaults` 返回。单项写入保留被新模型替换的旧值，协商和会话关闭成功后才领取跨进程锁，重查原值并原子发布。
+
+[历史目录导入](../../crates/acp-host/src/agents/history.rs)接入 `catalog.import`，手动导入仅允许已启用且声明 `session/list` 的 Agent。首次读取或保存默认设置时复用原连接发现历史，完成后同一宿主不再自动重复扫描。刷新设置快照取得默认值后可先返回结果，由原连接在后台继续扫描。导入失败可重试，手动导入始终重新扫描。预览、单项配置写入和后台启动缓存不触发导入。
+
+按引擎与原生会话 ID 去重，沿用 TS 的确定性任务 ID 和共享目录的只插入语义。跳过已登记的后台会话及 CodeFree O 子代理，旧版误导入的子代理只隐藏自动绑定。工作目录优先精确匹配，仅将唯一对应项目的别名解析为真实路径。分页最多处理 10 万条会话和 1 万个不同游标，循环或中断后保留已写入记录。目录导入不加载或重放聊天正文。
+
+[本地历史读取](../../crates/acp-host/src/task/history.rs)接入候选宿主的 `task.read`。核对任务所属项目后，在缓存租约保护下从已提交位置倒读，兼容裸回合和 v2 包络。每页最多 20 回合和 4 MiB，单回合最多 2 MiB。游标绑定任务和代际，前代须仍在历史头中。快照响应携带 `snapshotProjectId`，供调用端捕获事件检查点。
+
+[视图订阅](../../crates/acp-host/src/task/views.rs)接入 `task.retain`、`task.release` 和 `project.release`。按项目和任务串行处理读取与订阅，最多保留 512 个任务，每个任务最多 64 个不同视图。重复登记同一视图只计一次，登记时只核对共享目录。已订阅任务从首次读取起共用缓存租约，最后一个视图退出或项目关闭时释放。未订阅的单次读取结束即释放。项目关闭等待在途操作，避免迟到的登记重新占用缓存。
+
+[首次历史回放](../../crates/acp-host/src/task/history/replay.rs)在已绑定的空闲任务没有本地历史头时，由首屏 `task.read` 触发。仅支持单工作目录和声明 `loadSession` 的 Agent。按原生会话 ID 隔离通知，使用容量为一的队列逐回合写盘。支持用户和助手的文本分块，保留重复回合和未知时间，按 UTF-16 长度识别应用附加指令。带原生用户消息 ID 时写入 v2 回放锚点。
+
+[回合投影](../../crates/acp-host/src/task/history/replay/items.rs)按消息 ID 合并助手正文与 Agent 公开的推理摘要。新工具切分匿名回复，后续工具更新原位合并，缺失终态的工具标为失败。文件修改支持 ACP 文本差异和已有统一补丁，保留末行换行语义。派生文件卡片不参与[回放指纹](../../crates/acp-host/src/task/history/replay/digest.rs)，工具输入输出按 JS 数字格式和键序计算摘要。命令流增量暂时中止回放。
+
+[工具输入输出](../../crates/acp-host/src/task/history/replay/overflow.rs)单字段内联上限 16 KiB，每回合合计 256 KiB。超限字段保留预览，正文按每片最多 256 Ki 个 UTF-16 码元写入文本附件。每回合溢出内容共用 4 MiB 保留预算，截断时追加提示。替换字段会回收旧预算。回放指纹按保留的原始内容计算，历史回执按包含附件引用的落盘回合计算。
+
+[媒体回放](../../crates/acp-host/src/task/history/replay/media.rs)支持用户和助手消息中的图片、音频、内嵌资源和资源链接。每回合最多尝试解码 50 块，合计最多 1 GiB，单次通知仍受 8 MiB 传输限制。无效 Base64 或超出预算时保留占位符。图片按文件头识别 PNG、JPEG、GIF 和 WebP，未知格式按普通文件下载。资源 URI 只用于显示，不读取其指向的文件或地址。用户文本块中的完整 `[@image](data:image/…;base64,…)` 标记经 Base64 和文件头校验后转为图片附件。残缺标记、类型冲突和助手文本保留原文。用户媒体按原位置还原占位符参与指纹，助手媒体按消息内去重后的附件 ID 参与指纹。
+
+[缓存附件](../../crates/acp-host/src/task/history/attachments.rs)沿用 TS 的正文摘要、任务引用和附件 ID。先暂存正文与引用，发布历史头后才允许导出。首次回放中断重试仅复用内容一致的附件。已有历史修复时，逐块比对现存文件，用同卷硬链接增补回放产生的正文与引用。冲突或取消时撤销本次新增文件。`attachment.export` 支持历史缓存的文本、图片、音频及通用二进制附件。核对项目和任务引用，流式复验大小、SHA-256 及图片类型后返回导出副本路径。导出扩展名由媒体类型决定。原始上传和队列附件尚未接入候选宿主。
+
+[历史对齐与修复](../../crates/acp-host/src/task/history/replay/align.rs)在首屏读取到 `incomplete` 或 `turnPending` 时触发。非空的旧版 Codex 历史缺少 `turnPending` 时，仅在任务更新时间晚于历史头修改时间时推断有待补回合。顺序匹配时只读一条，错位时最多向前查找 8 条本地回合，优先按原生消息 ID 匹配，错位的旧记录只接受唯一指纹。分支前缀和后台段保留原顺序。保留本地 ID、时间、用户附件、压缩和子代理条目，允许延长助手正文、补全工具明细与终态、补回缺失的差异卡片。缺行、错位指纹歧义或工具结果冲突时继续展示原历史，后续首屏可重试。
+
+[引导消息合并](../../crates/acp-host/src/task/history/replay/steering.rs)按首条原生回执定位本地回合，按顺序核对追加输入。窗口内有独立发送回执时优先保留独立回合。仅缓冲当前引导的回显，最多 2 MiB，忽略穿插的会话级状态通知。支持文本分块、自动续文、图片占位符、文件链接和上传文本展开，文件 URI 仅作字符串匹配。无法确认时保留上一代历史。接续任务缺少可比回执且回合顺序仍一致时，允许用完整提示词及附件回显匹配断线回答。只读目标任务自己的附件引用，校验正文长度和摘要，不按来源标识访问其他任务。
+
+[选择性历史修复](../../crates/acp-host/src/task/history/replay/selective.rs)仅检查已绑定空闲任务的首屏，整份历史恢复优先。Codefree 按原生工具调用 ID 补回占位标题和缺失的编辑差异，保留本地参数、输出、终态与附件。Antigravity 仅处理已完成、单条旧式助手回复后还有工具的回合，跳过带阶段、附件或问题的回复。核对完整用户及助手正文后，将进度段留在工具之前，最终回答沿用原消息 ID。两种模式都在 8 条回合内匹配，保留本地顺序、未命中回合与回放指纹，不导入原生额外回合和附件。无变更不切换代际。候选宿主目前在首屏同步修复，尚未接入后台摘要修复。
+
+[旧历史按页修复](../../crates/acp-host/src/task/history/replay/legacy.rs)仅在持有任务缓存租约时处理当前页 `acp:history:` 回合的用户消息。按连续编号拼接并校验「回答续文」附件，重组上限为 12.5 MiB，提取图片后可见正文不超过 512 KiB。完整的应用接续记录文件头可还原为「接续记录.md」，不推断来源任务。单页新增 JSON 最多 2 MiB。校验失败或超限时保留原消息。仅增补附件并转换返回副本，保留原始历史、指纹和游标。
+
+持有缓存和历史写入租约，收到 `session/load` 成功响应并完成写盘后复核任务绑定、历史头和旧代提交边界。首次创建不覆盖现有文件，修复时原子切换历史头并保留前代游标。取消或失败不发布部分正文。`localOnly`、分页及其他宿主占用缓存时只读本地，不启动 Agent。已绑定原生会话的任务首屏不声明可写。Web 和桌面生产入口仍使用 TS 宿主。
+
+[会话配置读取](../../crates/acp-host/src/agents/settings.rs)接入 `session.config.read`。仅处理单工作目录、已绑定且空闲的任务。核验项目、工作目录和缓存租约后重查任务，使用已启用 Agent 声明的 `session/resume` 恢复原会话。校验已有的初始化记录，优先恢复任务已确认的模型，再按最新选项恢复仍有效的配置。无记录时读取 Agent 返回的值。失败不调用 `session/new`，不改绑或覆盖初始化记录。
+
+本次连接只用于读取配置，结束时按能力关闭会话并回收进程。配置读取暂不支持仍带淘汰标记的历史、未完成的初始化和额外工作目录。常驻会话、活动回合写入及缓存淘汰尚未迁移。
+
+[设置快照](../../crates/acp-host/src/agents/snapshot.rs)接入 `settings.snapshot.read` 和 `settings.snapshot.refresh`。读取只检查磁盘，未命中返回 `null`。同一 Agent 的并发刷新共用一次身份探测和默认值协商，最后一名观察者取消或达到 38 秒时停止探测。刷新前后及取得存储锁后复核启动登记、原生文件和默认设置，探测失败或路由恢复失败保留旧快照。候选宿主的摘要还绑定快照内容，TS 宿主生成的旧缓存首次读取会未命中，刷新后重建。
+
+[草稿预览](../../crates/acp-host/src/agents/preview.rs)接入 `settings.preview`。宿主核对项目根和 Git 工作树，只从可信作用域取得工作目录。后台会话先恢复默认值，再按模型优先顺序应用草稿并严格校验本次选择，返回 Agent 确认的完整选项与当前值。仅请求命令时等待最多 500 毫秒，按会话隔离公告。预览不创建任务或写入默认值。
+
+`settings.cache.read` 和 `settings.cache.refresh` 使用独立的 `config-cache` 目录和跨进程锁，沿用候选宿主的快照摘要。刷新在隔离工作目录探测，预算 8 秒，同一 Agent 的并发请求共用一次探测。前台任务启动时取消同引擎的探测，刷新失败时读取仍与当前设置匹配的缓存。每个 Agent 最多保留 128 个模型的推理、速度等专属选项。真实任务会话回填模型能力仍待任务执行链路接入。
+
+[CodeFree O 模型预览](../../crates/acp-host/src/agents/codefree_models.rs)对空草稿优先调用独立适配器的 `models`，限制为 5 秒和 128 KiB。目录读取可与完整预览并行，第三方包装器或空目录回退到包含命令的 ACP 预览。默认预览按工作区、启动登记、原生配置、账号和设置区分，模型目录与完整预览分开缓存，共保留最多 12 项、每项 120 秒。
+
+完整预览和启动缓存按原生 CLI 顺序读取 JSON5 配置。同供应商下保留仍可用的完整模型 ID，切换供应商时采用配置明确指定的 ID。仅已登录且声明 CodeFree O 扩展的连接会在显式选择缺失模型时请求 `_codefree/refreshModel`，在原会话重新验证并应用返回的配置。预览仍使用短连接，真实任务复用项目进程及发送前的路由复核待任务执行链路接入。
+
 [应用侧供应商路由](../../crates/acp-host/src/agents/providers.rs)已接入 `providers.list`、`providers.set` 和 `providers.disable`。身份连接先按协商能力恢复路由。恢复失败时允许修复配置，禁止凭未恢复的身份启用。仅在供应商、协议和地址一致且未指定请求头时沿用原凭据，公开结果不含请求头和厂商元数据。路由写入复用共享存储锁，在锁内重读 `settings/<engine>.json`，保留并发修改的默认值并拒绝覆盖已变化的路由。写入后清理设置快照。Codex 与 Claude 的原生供应商跳过应用旧副本。
 
 [原生供应商配置](../../crates/acp-host/src/agents/native.rs)通过同一组 Provider 接口读取、设置和禁用。Codex 修改当前配置档的供应商选择并保留非托管表。Claude 在 settings.json 中映射 Anthropic、Bedrock 和 Vertex。宿主先保留文件原文，ACP 验证通过后再领取 `native-config` 锁，复核内容并原子替换。登录文件不参与写入，系统环境和钥匙串中的密钥不复制到配置文件。原生账号登录或登出时的路由重置、运行中会话的路由变更处理仍待迁移。
 
-[`agents.install`](../../crates/acp-host/src/agents/install.rs) 与本机发现共用托管安装流程。Codex、Claude 和 CodeFree O 按内置 npm 版本安装，Antigravity 按平台校验 SHA-512。手动安装可修复损坏的托管修订。已启用的旧版在后台顺序准备，按[主程序启动时间和原修订](../../crates/acp-host/src/agents/release.rs)选择完整版本。npm 目前按官方源、镜像的顺序尝试，提供阶段进度。源测速、npm 字节进度、开发版 CodeFree O 本地归档和启动连接时的旧配置修复仍待接入。
+[`agents.install`](../../crates/acp-host/src/agents/install.rs) 与本机发现共用托管安装流程。Codex、Claude 和 CodeFree O 按内置 npm 版本安装，Antigravity 按平台校验 SHA-512。手动安装可修复损坏的托管修订。已启用的旧版在后台顺序准备，按[主程序启动时间和原修订](../../crates/acp-host/src/agents/release.rs)选择完整版本。
+
+[连接前修复](../../crates/acp-host/src/agents/repair.rs)覆盖身份操作、手动启用和自动启用。旧 CodeFree O 原生入口迁移到托管适配器，外部 CLI 路径保留为覆盖项。托管 Codex 缺少配套 CLI 或 Code Mode 辅助程序时按需重装。锁内复核原登记和当前修订，失败保留旧记录。托管 Codex、Claude 和 CodeFree O 的可执行文件覆盖路径失效时，只在本次启动环境忽略该绝对路径。诊断模式不安装或改写登记。
+
+Agent 安装和 Web 更新共用 [npm 源测速](../../crates/service/src/npm_registry.rs)。安装前并行探测目标版本的元数据，本地归档使用应用元数据。探测不可用时优先尝试官方源。手动安装和自动发现通过 npm 子进程内的 [Node 观测脚本](../../crates/acp-host/src/agents/npm-progress.cjs)采集 tarball 下载字节，宿主只转发校验后的计数。未知总量时省略 `total`，下载结束后恢复安装阶段。后台预下载不加载脚本。
+
+开发时可用 `CODEXLY_LOCAL_CODEFREE=1 cargo test --locked --manifest-path crates/Cargo.toml -p acp-host --test stdio install` 验证 CodeFree O 本地安装。[构建脚本](../../crates/acp-host/build.rs)调用 pnpm 从工作区打包并将归档嵌入调试宿主。切换 npm 源时仍使用同一份归档，校验包名、版本和入口后发布修订。默认构建和 release 构建只使用固定版本，运行时环境无法更换来源。
 
 [跨进程测试](../../crates/acp-host/tests/stdio.rs)可用 `cargo test --locked --manifest-path crates/Cargo.toml -p acp-host` 运行。Web 和桌面仍使用同一个 TS 宿主，切换条件见[实施顺序](#实施顺序与退出条件)。
 

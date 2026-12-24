@@ -1,10 +1,16 @@
 use super::*;
-use codexly_service::{acp_process::ProcessGuard, local_catalog::project_path};
+use codexly_service::{acp_process::ProcessGuard, local_catalog::project_path, npm_registry};
 use std::{process::Stdio, time::Duration};
 use tokio::{
     process::Command,
     time::{Instant, timeout},
 };
+
+pub(super) enum Mode<'a> {
+    Manual,
+    Automatic,
+    Repair(&'a mut Value),
+}
 
 const CLI: &str = "0.178.0";
 const VERIFY: &str = "ACP_AGENT_INSTALL_FAILED:安装包版本或可执行入口无效";
@@ -163,6 +169,7 @@ impl Catalog {
         runtime: &Path,
         spec: &str,
         version: &str,
+        track: bool,
     ) -> Result<(tempfile::TempDir, Value)> {
         let (name, pin) = spec.rsplit_once('@').ok_or(VERIFY)?;
         if pin != version
@@ -197,16 +204,44 @@ impl Catalog {
         .await
         .map_err(|_| INSTALL_FAILED)??;
         let end = Instant::now() + Duration::from_secs(300);
-        for (index, registry) in [
-            "https://registry.npmjs.org",
-            "https://registry.npmmirror.com",
-        ]
-        .iter()
-        .enumerate()
-        {
+        if track {
+            self.report(engine, json!({"stage":"installing"}));
+        }
+        let local = cfg!(local_codefree) && engine == "acp-codefree-o";
+        // 本地归档尚未发布时也要能安装其依赖，沿用应用元数据测速。
+        let metadata = if local {
+            npm_registry::APP_METADATA.to_owned()
+        } else {
+            format!("/{}/{version}", name.replace('/', "%2f"))
+        };
+        let mut registries = npm_registry::REGISTRIES.map(String::from);
+        npm_registry::prefer_fastest(&mut registries, &metadata).await;
+        for (index, registry) in registries.iter().enumerate() {
             // 每次尝试拥有独立修订目录，失败时先回收进程树再清理，切源不复用部分依赖。
             let staging = revision(runtime)?;
+            // 运行时不能指定归档。切源时重新写入同一份内嵌包，禁止回退到线上适配器。
+            #[cfg(local_codefree)]
+            let spec = if local {
+                tokio::fs::write(
+                    staging.path().join("agent.tgz"),
+                    include_bytes!(concat!(env!("OUT_DIR"), "/codefree-o-acp.tgz")),
+                )
+                .await
+                .map_err(|_| INSTALL_FAILED)?;
+                "./agent.tgz"
+            } else {
+                spec
+            };
             let mut cmd = Command::new(&node);
+            let observer = staging.path().join("npm-progress.cjs");
+            if track {
+                tokio::fs::write(&observer, include_bytes!("npm-progress.cjs"))
+                    .await
+                    .map_err(|_| INSTALL_FAILED)?;
+                cmd.arg("--require").arg(&observer).stdout(Stdio::piped());
+            } else {
+                cmd.stdout(Stdio::null());
+            }
             let scope = name.split_once('/').ok_or(VERIFY)?.0;
             cmd.arg(&cli)
                 .arg("install")
@@ -218,26 +253,47 @@ impl Catalog {
                 .env("PATH", &path)
                 .current_dir(staging.path())
                 .stdin(Stdio::null())
-                .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .kill_on_drop(true);
             if engine == "codex" {
                 cmd.arg(format!("@openai/codex@{CLI}"));
             }
-            self.report(engine, json!({"stage":"installing"}));
+            if track {
+                self.report(engine, json!({"stage":"installing"}));
+            }
             let guard = ProcessGuard::configure(&mut cmd, |_, _| {}).map_err(|_| INSTALL_FAILED)?;
             let mut child = cmd.spawn().map_err(|_| NPM_ERROR)?;
             let guard = guard.attach(&child).map_err(|_| INSTALL_FAILED)?;
             let budget = end.saturating_duration_since(Instant::now()) / (2 - index as u32);
-            let status = timeout(budget, child.wait()).await;
+            // 以 npm 退出为准，子孙进程继承管道时不能等到 stdout 关闭。
+            let status = timeout(budget, async {
+                if let Some(stdout) = child.stdout.take() {
+                    tokio::select! {
+                        result = child.wait() => return result,
+                        () = self.npm_progress(engine,stdout) => {}
+                    }
+                }
+                child.wait().await
+            })
+            .await;
             drop(guard);
             if !matches!(status,Ok(Ok(s)) if s.success()) {
                 let _ = child.kill().await;
                 continue;
             }
-            self.report(engine, json!({"stage":"verifying"}));
+            if track {
+                self.report(engine, json!({"stage":"verifying"}));
+            }
             let (name, version) = (name.to_owned(), version.to_owned());
             return spawn_blocking(move || {
+                if track {
+                    fs::remove_file(observer).map_err(|_| INSTALL_FAILED)?;
+                }
+                #[cfg(local_codefree)]
+                if local {
+                    fs::remove_file(staging.path().join("agent.tgz"))
+                        .map_err(|_| INSTALL_FAILED)?;
+                }
                 let command = verify(staging.path(), &name, &version, &node)?;
                 Ok((staging, command))
             })
@@ -252,6 +308,7 @@ impl Catalog {
         engine: &str,
         runtime: &Path,
         entry: &Value,
+        track: bool,
     ) -> Result<(tempfile::TempDir, Value)> {
         if let Some(spec) = entry["distribution"]["npx"]["package"].as_str() {
             self.npm(
@@ -259,6 +316,7 @@ impl Catalog {
                 runtime,
                 spec,
                 entry["version"].as_str().ok_or(VERIFY)?,
+                track,
             )
             .await
         } else {
@@ -272,7 +330,7 @@ impl Catalog {
         engine: &str,
         target: PathBuf,
         base: Option<String>,
-        automatic: bool,
+        mode: Mode<'_>,
         cancel: CancellationToken,
     ) -> Result<()> {
         let entry = metadata(engine).ok_or(INSTALL_FAILED)?;
@@ -281,6 +339,12 @@ impl Catalog {
         let id = engine.to_owned();
         let slot = target.clone();
         let expected = base.clone();
+        let automatic = matches!(mode, Mode::Automatic);
+        let repair = match &mode {
+            Mode::Repair(record) => Some((**record).clone()),
+            _ => None,
+        };
+        let selected = self.selected.get(engine).cloned();
         let root = runtime.clone();
         let original = spawn_blocking(move || {
             let stored = read(&dir, &id).map_err(|_| INSTALL_FAILED)?;
@@ -291,6 +355,14 @@ impl Catalog {
                 if release::outdated(&stored, &id) != Some(base.clone())
                     || release::ready(&dir, &id, &base)
                 {
+                    return Ok(None);
+                }
+            } else if let Some(before) = repair {
+                if stored != before {
+                    return Err(INSTALL_FAILED);
+                }
+                let active = release::active(stored.clone(), selected.as_deref());
+                if !repair::needed(&root, &active)? {
                     return Ok(None);
                 }
             } else if stored["command"].is_string() {
@@ -312,7 +384,7 @@ impl Catalog {
         let (staging, mut record) = tokio::select! {
             biased;
             _=cancel.cancelled()=>return Err(INSTALL_FAILED),
-            result=self.download(engine,&runtime,entry)=>result?,
+            result=self.download(engine,&runtime,entry,base.is_none())=>result?,
         };
         let revision = staging
             .path()
@@ -323,11 +395,17 @@ impl Catalog {
         record["engine"] = json!(engine);
         record["name"] = original.get("name").unwrap_or(&entry["name"]).clone();
         record["enabled"] = json!(original["enabled"] == true);
-        if automatic {
+        if automatic || (base.is_none() && original["autoEnablePending"] == true) {
             record["autoEnablePending"] = json!(true);
         }
         if base.is_none() {
             record["env"] = original.get("env").cloned().unwrap_or_else(|| json!({}));
+            if engine == codefree::ENGINE
+                && repair::native_codefree(&original)
+                && !repair::managed(&runtime, &original)
+            {
+                record["env"]["CODEFREE_O_PATH"] = original["command"].clone();
+            }
             if engine == "codex"
                 && let Some(args) = original["args"].as_array()
                 && let Some(new) = record["args"].as_array_mut()
@@ -340,7 +418,8 @@ impl Catalog {
         }
         let dir = self.dir.clone();
         let id = engine.to_owned();
-        let setup = base.is_none() && !automatic;
+        let setup = base.is_none()
+            && (matches!(mode, Mode::Manual) || self.setup.borrow().get(engine) == Some(&original));
         let record = spawn_blocking(move || {
             // 下载期间允许主登记被停用、移除或重新安装。发布前核对原修订，取消后也不改主记录。
             let current = read(&dir, &id).map_err(|_| INSTALL_FAILED)?;
@@ -359,6 +438,9 @@ impl Catalog {
         })
         .await
         .map_err(|_| INSTALL_FAILED)??;
+        if let Mode::Repair(stored) = mode {
+            *stored = record.clone();
+        }
         if setup {
             self.setup.borrow_mut().insert(engine.to_owned(), record);
         }

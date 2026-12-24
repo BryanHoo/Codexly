@@ -12,10 +12,7 @@ pub struct Sources {
 impl Default for Sources {
     fn default() -> Self {
         Self {
-            registries: [
-                "https://registry.npmjs.org".into(),
-                "https://registry.npmmirror.com".into(),
-            ],
+            registries: codexly_service::npm_registry::REGISTRIES.map(String::from),
             changelog: "https://raw.githubusercontent.com/BryanHoo/Codexly/v".into(),
         }
     }

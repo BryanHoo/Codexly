@@ -1,0 +1,754 @@
+use super::*;
+use agent_client_protocol::{
+    Agent, UntypedMessage,
+    v1::{
+        ConnectionTo,
+        schema::{
+            CloseSessionRequest, NewSessionRequest, NewSessionResponse, ResumeSessionRequest,
+            SessionConfigOption, SessionConfigOptionValue, SessionId, SessionModeState,
+            SetSessionConfigOptionRequest, SetSessionModeRequest,
+        },
+    },
+};
+use tokio::time::{Duration, timeout};
+
+const MODE: &str = "_codexly_v1_mode";
+const APPROVAL: &str = "_codexly_antigravity_approval";
+
+pub(super) struct Request<'a> {
+    pub host: &'a Host,
+    pub cwd: &'a Path,
+    pub method: &'a str,
+    pub params: &'a Value,
+    pub patch: &'a mut Option<Value>,
+    pub commands: Option<preview::Commands>,
+    pub native_model: Option<String>,
+    pub refresh_model: bool,
+}
+
+impl<'a> Request<'a> {
+    pub(super) fn inspect(host: &'a Host, cwd: &'a Path, patch: &'a mut Option<Value>) -> Self {
+        Self {
+            host,
+            cwd,
+            method: "settings.snapshot.refresh",
+            params: &Value::Null,
+            patch,
+            commands: None,
+            native_model: None,
+            refresh_model: false,
+        }
+    }
+}
+
+fn valid_change(p: &Value) -> bool {
+    p["configId"]
+        .as_str()
+        .is_some_and(|s| !s.is_empty() && s.encode_utf16().count() <= 256)
+        && (p["value"].is_boolean()
+            || p["value"]
+                .as_str()
+                .is_some_and(|s| s.encode_utf16().count() <= 16384))
+}
+
+pub(super) fn validate(method: &str, p: &Value) -> Result<bool> {
+    let valid = match method {
+        "agent.models" | "settings.read" => true,
+        "settings.preview" => {
+            providers::values(&p["values"])
+                && p.as_object().is_some_and(|m| {
+                    m.keys().all(|k| {
+                        matches!(
+                            k.as_str(),
+                            "engine" | "values" | "change" | "includeCommands"
+                        )
+                    })
+                })
+                && p.get("includeCommands").is_none_or(Value::is_boolean)
+                && match p.get("change") {
+                    None => true,
+                    Some(change) => {
+                        change.as_object().is_some_and(|m| m.len() == 2) && valid_change(change)
+                    }
+                }
+        }
+        "settings.write" => providers::values(&p["values"]),
+        "agent.legacyDefaults" => p["changes"].is_object(),
+        "settings.config.write" => valid_change(p),
+        _ => return Ok(false),
+    };
+    valid.then_some(true).ok_or(FAILED)
+}
+
+fn choices(option: &Value) -> impl Iterator<Item = &Value> {
+    option["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|item| {
+            item["options"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_else(|| std::slice::from_ref(item))
+        })
+}
+
+fn accepts(option: &Value, value: &Value) -> bool {
+    if option["type"] == "boolean" {
+        value.is_boolean()
+    } else {
+        value.is_string() && choices(option).any(|item| item["value"] == *value)
+    }
+}
+
+fn models(options: &[Value]) -> Result<Value> {
+    let select = |category: &str| {
+        options
+            .iter()
+            .find(|o| o["type"] == "select" && o["category"] == category)
+    };
+    let mut data = Vec::new();
+    if let Some(model) = select("model") {
+        let effort = select("thought_level");
+        let mut ids = BTreeSet::new();
+        for item in choices(model) {
+            // 同一模型只能出现一次，避免歧义和重复展开整套推理档位。
+            if !ids.insert(item["value"].as_str().ok_or(FAILED)?) {
+                return Err(FAILED);
+            }
+            let current = item["value"] == model["currentValue"];
+            // 推理档位仅描述当前模型，不能把这组能力推断到其他模型。
+            let level = effort.filter(|_| current);
+            let levels: Vec<_> = level
+                .into_iter()
+                .flat_map(choices)
+                .map(|v| {
+                    let description = v["description"].as_str().or_else(|| v["name"].as_str());
+                    json!({"id":v["value"],"description":description})
+                })
+                .collect();
+            data.push(json!({"id":item["value"],"displayName":item["name"],
+                "description":item["description"].as_str().unwrap_or_default(),"isDefault":current,
+                "defaultReasoningEffort":level.and_then(|o|o["currentValue"].as_str()).unwrap_or_default(),
+                "supportedReasoningEfforts":levels}));
+        }
+    }
+    Ok(json!({"data":data,"nextCursor":null}))
+}
+
+fn migrate(source: &Value, options: &[Value]) -> Value {
+    let legacy = if source["format"] == "acp-settings-migration"
+        && source["version"] == 1
+        && source["legacy"].is_object()
+        && source["unmapped"].is_array()
+    {
+        &source["legacy"]
+    } else {
+        source
+    };
+    let by_id: HashMap<_, _> = options
+        .iter()
+        .filter_map(|o| Some((o["id"].as_str()?, o)))
+        .collect();
+    let mut values = json!({});
+    let mut unmapped = Vec::new();
+    for (key, value) in legacy.as_object().into_iter().flatten() {
+        let category = match key.as_str() {
+            "model" => Some("model"),
+            "reasoningEffort" => Some("thought_level"),
+            "permissionMode" => Some("mode"),
+            _ => None,
+        };
+        // 旧权限必须精确匹配，不能把未知枚举映射为更宽松的策略。
+        let target = by_id
+            .get(key.as_str())
+            .copied()
+            .or_else(|| category.and_then(|c| options.iter().find(|o| o["category"] == c)));
+        if let Some(option) = target.filter(|o| accepts(o, value))
+            && let Some(id) = option["id"].as_str()
+            && values.get(id).is_none_or(|old| old == value)
+        {
+            values[id] = value.clone();
+        } else {
+            unmapped.push(key);
+        }
+    }
+    json!({"format":"acp-settings-migration","version":1,"legacy":legacy,"values":values,"unmapped":unmapped})
+}
+
+struct Session<'a> {
+    cx: &'a ConnectionTo<Agent>,
+    id: SessionId,
+    options: Vec<Value>,
+    modes: bool,
+    approval: Option<Value>,
+    refresh_model: bool,
+}
+
+impl<'a> Session<'a> {
+    fn open(
+        cx: &'a ConnectionTo<Agent>,
+        id: SessionId,
+        config_options: Option<Vec<SessionConfigOption>>,
+        mode_state: Option<SessionModeState>,
+        refresh_model: bool,
+        agy: bool,
+    ) -> Result<Self> {
+        let modes = config_options.is_none() && mode_state.is_some();
+        let options = if let Some(options) = config_options {
+            options.into_iter().map(|o| json!(o)).collect()
+        } else if let Some(state) = mode_state {
+            let choices: Vec<_> = state
+                .available_modes
+                .into_iter()
+                .map(|m| {
+                    let mut item = json!(m);
+                    item["value"] = item
+                        .as_object_mut()
+                        .and_then(|o| o.remove("id"))
+                        .unwrap_or_default();
+                    item
+                })
+                .collect();
+            vec![
+                json!({"id":MODE,"category":"mode","name":"Mode","type":"select","currentValue":state.current_mode_id,"options":choices}),
+            ]
+        } else {
+            vec![]
+        };
+        let mut state = Self {
+            cx,
+            id,
+            options: vec![],
+            modes,
+            refresh_model,
+            approval: agy.then(|| json!("ask")),
+        };
+        state.publish(options)?;
+        Ok(state)
+    }
+
+    fn publish(&mut self, mut options: Vec<Value>) -> Result<()> {
+        if let Some(value) = &self.approval {
+            options.retain(|o| o["id"] != APPROVAL);
+            options.push(json!({"id":APPROVAL,"category":"permission","name":"Approval policy","type":"select","currentValue":value,
+                "options":[{"value":"ask","name":"Ask every time"},{"value":"never","name":"No approval required"}]}));
+        }
+        let mut ids = BTreeSet::new();
+        if options.iter().any(|o| {
+            o["id"].as_str().is_none_or(|id| {
+                id.is_empty() || id.encode_utf16().count() > 256 || !ids.insert(id)
+            })
+        }) {
+            return Err(FAILED);
+        }
+        self.options = options;
+        Ok(())
+    }
+
+    fn model(&self) -> Option<&Value> {
+        self.options
+            .iter()
+            .find(|o| o["type"] == "select" && (o["category"] == "model" || o["id"] == "model"))
+    }
+
+    fn route(&self, defaults: &mut Value, native: &str) -> Result<()> {
+        let Some(option) = self.model() else {
+            return Ok(());
+        };
+        let id = option["id"].as_str().ok_or(FAILED)?;
+        let previous = defaults.get(id).unwrap_or(&option["currentValue"]);
+        let (provider, _) = native.split_once('/').ok_or(FAILED)?;
+        // 只保留同供应商且仍在目录中的完整 ID。跨供应商时禁止按末尾模型名猜测目标。
+        if !previous
+            .as_str()
+            .is_some_and(|v| v.split_once('/').is_some_and(|(p, _)| p == provider))
+            || !accepts(option, previous)
+        {
+            defaults[id] = json!(native);
+        }
+        Ok(())
+    }
+
+    async fn refresh(&mut self, values: &Value) -> Result<()> {
+        let option = self.model();
+        let id = option.and_then(|o| o["id"].as_str()).unwrap_or("model");
+        let value = &values[id];
+        if !value.is_string() || option.is_some_and(|o| accepts(o, value)) {
+            return Ok(());
+        }
+        // 仅对声明 CodeFree 私有能力的已登录连接刷新原会话。完整替换后仍须按标准选项校验和设置。
+        let request = UntypedMessage::new(
+            "_codefree/refreshModel",
+            json!({"id":self.id,"model":value}),
+        )
+        .map_err(|_| FAILED)?;
+        let result = self
+            .cx
+            .send_request(request)
+            .block_task()
+            .await
+            .map_err(|_| FAILED)?;
+        if !result.is_null() {
+            let options: Vec<SessionConfigOption> =
+                serde_json::from_value(result).map_err(|_| FAILED)?;
+            self.publish(options.into_iter().map(|o| json!(o)).collect())?;
+            self.modes = false;
+        }
+        Ok(())
+    }
+
+    async fn apply(&mut self, values: &Value, mut invalid: Option<&mut Vec<String>>) -> Result<()> {
+        if self.refresh_model && invalid.is_none() {
+            self.refresh(values).await?;
+        }
+        let mut pending = values.as_object().ok_or(FAILED)?.clone();
+        while !pending.is_empty() {
+            // 每次响应替换整组选项。优先切模型，随后按新列表的声明顺序校验依赖项。
+            let available = self
+                .options
+                .iter_mut()
+                .filter(|o| o["id"].as_str().is_some_and(|id| pending.contains_key(id)));
+            let Some(option) = available.min_by_key(|o| o["category"] != "model") else {
+                invalid
+                    .ok_or(FAILED)?
+                    .extend(pending.into_iter().map(|(id, _)| id));
+                break;
+            };
+            let id = option["id"].as_str().ok_or(FAILED)?.to_owned();
+            let value = pending.remove(&id).ok_or(FAILED)?;
+            if !accepts(option, &value) {
+                invalid.as_deref_mut().ok_or(FAILED)?.push(id);
+                continue;
+            }
+            if value == option["currentValue"] {
+                continue;
+            }
+            if id == APPROVAL {
+                if self.approval.is_none() {
+                    return Err(FAILED);
+                }
+                self.approval = Some(value.clone());
+                option["currentValue"] = value;
+            } else if self.modes && id == MODE {
+                self.cx
+                    .send_request(SetSessionModeRequest::new(
+                        self.id.clone(),
+                        value.as_str().ok_or(FAILED)?.to_owned(),
+                    ))
+                    .block_task()
+                    .await
+                    .map_err(|_| FAILED)?;
+                option["currentValue"] = value;
+            } else {
+                let value = match value.as_bool() {
+                    Some(b) => SessionConfigOptionValue::boolean(b),
+                    None => {
+                        SessionConfigOptionValue::value_id(value.as_str().ok_or(FAILED)?.to_owned())
+                    }
+                };
+                let response = self
+                    .cx
+                    .send_request(SetSessionConfigOptionRequest::new(
+                        self.id.clone(),
+                        id,
+                        value,
+                    ))
+                    .block_task()
+                    .await
+                    .map_err(|_| FAILED)?;
+                self.modes = false;
+                self.publish(
+                    response
+                        .config_options
+                        .into_iter()
+                        .map(|o| json!(o))
+                        .collect(),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn configure(&mut self, req: Request<'_>, saved: &Value) -> Result<Value> {
+        let legacy = saved
+            .get("legacy")
+            .filter(|_| saved["legacyPolicy"] != "preserve");
+        let replace = req.method == "settings.write";
+        // 目标模型可能才公布旧思考档位。先切模型，再精确映射其余字段。
+        if !replace
+            && saved["configured"] == false
+            && let Some(source) = legacy
+            && let Some(id) = self
+                .options
+                .iter()
+                .find(|o| o["category"] == "model")
+                .and_then(|o| o["id"].as_str())
+            && let Some(value) = migrate(source, &self.options)["values"].get(id)
+        {
+            self.apply(&json!({(id):value}), None).await?;
+        }
+        let migration = legacy.map(|v| migrate(v, &self.options));
+        let mut defaults = if replace {
+            req.params["values"].clone()
+        } else if saved["configured"] == false
+            && let Some(m) = &migration
+        {
+            m["values"].clone()
+        } else {
+            saved["values"].clone()
+        };
+        if let Some(native) = req.native_model.as_deref() {
+            self.route(&mut defaults, native)?;
+        }
+        let mut invalid = Vec::new();
+        self.apply(&defaults, (!replace).then_some(&mut invalid))
+            .await?;
+        if req.method == "settings.preview" {
+            // 切换选项时旧草稿可以包含已消失的依赖项，但本次选择和直接提交的草稿必须严格校验。
+            let change = req.params.get("change");
+            self.apply(&req.params["values"], change.map(|_| &mut invalid))
+                .await?;
+            if let Some(change) = change {
+                let id = change["configId"].as_str().ok_or(FAILED)?;
+                self.apply(&json!({(id):change["value"]}), None).await?;
+            }
+            let values = self
+                .options
+                .iter()
+                .map(|o| {
+                    Ok((
+                        o["id"].as_str().ok_or(FAILED)?.to_owned(),
+                        o["currentValue"].clone(),
+                    ))
+                })
+                .collect::<Result<serde_json::Map<_, _>>>()?;
+            let mut page = json!({"configOptions":self.options,"values":values});
+            if let Some(tx) = req.commands {
+                page["availableCommands"] = preview::commands(&tx, self.id.0.as_ref()).await;
+            }
+            return Ok(page);
+        }
+        if req.method == "agent.models" {
+            return models(&self.options);
+        }
+        let mut retained = saved
+            .get("retainedValues")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        if req.method == "settings.config.write" {
+            let id = req.params["configId"].as_str().ok_or(FAILED)?;
+            defaults[id] = req.params["value"].clone();
+            self.apply(&json!({(id):req.params["value"]}), None).await?;
+            // 模型变更导致档位消失或被重置时，保留旧值供用户恢复，禁止重新发送。
+            let mut confirmed = json!({});
+            let by_id: HashMap<_, _> = self
+                .options
+                .iter()
+                .filter_map(|o| Some((o["id"].as_str()?, o)))
+                .collect();
+            for (key, previous) in defaults.as_object().ok_or(FAILED)? {
+                if let Some(o) = by_id
+                    .get(key.as_str())
+                    .filter(|o| accepts(o, &o["currentValue"]))
+                {
+                    confirmed[key] = o["currentValue"].clone();
+                    if *previous != o["currentValue"] {
+                        retained[key] = previous.clone();
+                    } else if key == id {
+                        retained.as_object_mut().ok_or(FAILED)?.remove(key);
+                    }
+                } else {
+                    retained[key] = previous.clone();
+                }
+            }
+            defaults = confirmed;
+            invalid.clear();
+        } else if req.method == "agent.legacyDefaults" {
+            let mapped = migrate(&req.params["changes"], &self.options);
+            if mapped["unmapped"] != json!([]) {
+                return Err(FAILED);
+            }
+            for (key, value) in mapped["values"].as_object().ok_or(FAILED)? {
+                defaults[key] = value.clone();
+            }
+            self.apply(&defaults, None).await?;
+            invalid.clear();
+        }
+        let mut unmapped: Vec<_> = migration
+            .as_ref()
+            .and_then(|m| m["unmapped"].as_array())
+            .cloned()
+            .unwrap_or_default();
+        let seen: BTreeSet<_> = unmapped
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        unmapped.extend(
+            retained
+                .as_object()
+                .ok_or(FAILED)?
+                .keys()
+                .filter(|key| !seen.contains(*key))
+                .map(|k| json!(k)),
+        );
+        if !matches!(req.method, "settings.read" | "settings.snapshot.refresh") {
+            if !providers::values(&defaults) || !providers::values(&retained) {
+                return Err(FAILED);
+            }
+            let mut patch = json!({"configured":true,"values":defaults});
+            if req.method == "settings.config.write" {
+                patch["retainedValues"] = retained;
+            }
+            if let Some(m) = migration {
+                patch["migration"] = m;
+            }
+            *req.patch = Some(patch);
+        }
+        Ok(
+            json!({"configOptions":self.options,"defaults":defaults,"unmappedLegacy":unmapped,"invalidDefaults":invalid}),
+        )
+    }
+}
+
+// 冷恢复只接受已完成且绑定一致的初始化记录。尚待首次发送或重新绑定的任务留给完整恢复流程。
+pub(super) async fn confirmed(base: &Path, key: &str, task: &Value, cwd: &Path) -> Result<Value> {
+    let dir = base.join("session-initialization");
+    let key = key.to_owned();
+    let Some(mut record) = spawn_blocking(move || records::read_limited(&dir, &key, 576 * 1024))
+        .await
+        .map_err(|_| FAILED)?
+        .map_err(|_| FAILED)?
+    else {
+        return Ok(json!({}));
+    };
+    if record["version"] != 1
+        || record["phase"] != "done"
+        || record["taskId"] != task["id"]
+        || record["provider"] != task["provider"]
+        || record.get("projectId") != task.get("projectId")
+        || record["sessionId"] != task["sessionId"]
+        || record
+            .get("additionalDirectories")
+            .is_some_and(|v| v != &json!([]))
+        || record
+            .get("replacesSessionId")
+            .is_some_and(|v| v.as_str().is_none_or(str::is_empty))
+        || record.as_object().ok_or(FAILED)?.keys().any(|k| {
+            !matches!(
+                k.as_str(),
+                "version"
+                    | "phase"
+                    | "taskId"
+                    | "provider"
+                    | "projectId"
+                    | "sessionId"
+                    | "cwd"
+                    | "configuration"
+                    | "additionalDirectories"
+                    | "replacesSessionId"
+            )
+        })
+    {
+        return Err(FAILED);
+    }
+    let previous = Path::new(record["cwd"].as_str().ok_or(FAILED)?);
+    if !previous.is_absolute()
+        || tokio::fs::canonicalize(previous)
+            .await
+            .map_err(|_| FAILED)?
+            != cwd
+    {
+        return Err(FAILED);
+    }
+    let values = record
+        .get_mut("configuration")
+        .map(Value::take)
+        .unwrap_or_else(|| json!({}));
+    providers::values(&values).then_some(values).ok_or(FAILED)
+}
+
+pub(super) async fn resume(
+    cx: &ConnectionTo<Agent>,
+    id: &str,
+    cwd: &Path,
+    values: &Value,
+    close: bool,
+    agy: bool,
+) -> Result<Value> {
+    #[cfg(windows)]
+    let cwd = dunce::simplified(cwd);
+    let request = ResumeSessionRequest::new(id.to_owned(), cwd);
+    let id = request.session_id.clone();
+    let session = timeout(
+        Duration::from_secs(30),
+        cx.send_request(request).block_task(),
+    )
+    .await
+    .map_err(|_| FAILED)?
+    .map_err(|_| FAILED)?;
+    // 恢复原会话只重用任务已确认的选项，忽略过期项。不能登记后台身份或套用新会话默认值。
+    let result = timeout(Duration::from_secs(60), async {
+        let mut state = Session::open(
+            cx,
+            id.clone(),
+            session.config_options,
+            session.modes,
+            false,
+            agy,
+        )?;
+        state.apply(values, Some(&mut vec![])).await?;
+        Ok(Value::Array(state.options))
+    })
+    .await;
+    if close {
+        timeout(
+            Duration::from_secs(10),
+            cx.send_request(CloseSessionRequest::new(id)).block_task(),
+        )
+        .await
+        .map_err(|_| FAILED)?
+        .map_err(|_| FAILED)?;
+    }
+    result.map_err(|_| FAILED)?
+}
+
+pub(super) async fn run(
+    cx: &ConnectionTo<Agent>,
+    engine: &str,
+    req: Request<'_>,
+    saved: &Value,
+    close: bool,
+    agy: bool,
+) -> Result<Value> {
+    #[cfg(windows)]
+    let cwd = dunce::simplified(req.cwd);
+    #[cfg(not(windows))]
+    let cwd = req.cwd;
+    let session = timeout(
+        Duration::from_secs(30),
+        cx.send_request(NewSessionRequest::new(cwd)).block_task(),
+    )
+    .await
+    .map_err(|_| FAILED)?
+    .map_err(|_| FAILED)?;
+    from_session(cx, engine, req, saved, close, agy, session).await
+}
+
+pub(super) async fn from_session(
+    cx: &ConnectionTo<Agent>,
+    engine: &str,
+    req: Request<'_>,
+    saved: &Value,
+    close: bool,
+    agy: bool,
+    session: NewSessionResponse,
+) -> Result<Value> {
+    let snapshot = req.method == "settings.snapshot.refresh";
+    let id = session.session_id;
+    let result = async {
+        req.host
+            .call(
+                "acp.session.background",
+                json!({"engine":engine,"sessionId":id}),
+            )
+            .await
+            .ok_or(FAILED)?;
+        let mut state = Session::open(
+            cx,
+            id.clone(),
+            session.config_options,
+            session.modes,
+            req.refresh_model,
+            agy,
+        )?;
+        state.configure(req, saved).await
+    };
+    let page = timeout(Duration::from_secs(60), result).await;
+    // 校验失败也要关闭后台会话。未声明 close 的 v1 Agent 随独占进程退出。
+    if close {
+        let closed = timeout(
+            Duration::from_secs(if snapshot { 1 } else { 10 }),
+            cx.send_request(CloseSessionRequest::new(id)).block_task(),
+        )
+        .await;
+        // 快照已经读完，关闭失败时回收独占进程即可。显式保存仍要求关闭成功。
+        if !snapshot {
+            closed.map_err(|_| FAILED)?.map_err(|_| FAILED)?;
+        }
+    }
+    page.map_err(|_| FAILED)?
+}
+
+// 只有启动器显式传入应用目录才读取旧偏好。查看时仅在内存合并，首次明确保存才归档。
+pub(super) fn read(dir: &Path, engine: &str, application: Option<&Path>) -> Result<Value> {
+    let mut saved = providers::read(dir, engine)?;
+    let Some(app) = application else {
+        return Ok(saved);
+    };
+    if saved["configured"] == true || saved.get("legacy").is_some() || engine.starts_with("acp-") {
+        return Ok(saved);
+    }
+    if engine == "claude" {
+        let legacy = records::read_json(&app.join("engines/claude"), "preferences")
+            .map_err(|_| FAILED)?
+            .unwrap_or_else(|| json!({}));
+        if !legacy.is_object() {
+            return Err(FAILED);
+        }
+        saved["legacy"] = legacy;
+    } else if engine == "codex" {
+        // Codex 的旧应用副本已由原生配置接管，不能当作新会话默认值或带回客户端。
+        let mut legacy = json!({});
+        if let Some(mut file) = records::read_json(app, "agent-settings").map_err(|_| FAILED)? {
+            if file["version"] != 1 {
+                return Err(FAILED);
+            }
+            legacy = file["global"].take();
+            legacy.as_object_mut().ok_or(FAILED)?.retain(|k, _| {
+                !matches!(
+                    k.as_str(),
+                    "taskTitlePrompt"
+                        | "promptOptimizationPrompt"
+                        | "defaultAgent"
+                        | "defaultModel"
+                        | "commitMessagePrompt"
+                        | "defaultOpenAppId"
+                        | "followUpBehavior"
+                        | "pet"
+                )
+            });
+        }
+        saved["legacy"] = legacy;
+        saved["legacyPolicy"] = json!("preserve");
+    }
+    Ok(saved)
+}
+
+pub(super) fn commit(
+    dir: &Path,
+    engine: &str,
+    application: Option<&Path>,
+    before: Value,
+    patch: Value,
+) -> Result<()> {
+    // 协商期间不持锁。锁内保留并发更新的路由，只拒绝已过期的默认值基线。
+    let mut current = read(dir, engine, application)?;
+    for key in [
+        "configured",
+        "values",
+        "retainedValues",
+        "legacy",
+        "legacyPolicy",
+    ] {
+        if current.get(key) != before.get(key) {
+            return Err(FAILED);
+        }
+    }
+    let Value::Object(fields) = patch else {
+        return Err(FAILED);
+    };
+    current.as_object_mut().ok_or(FAILED)?.extend(fields);
+    providers::publish(dir, engine, &current)
+}

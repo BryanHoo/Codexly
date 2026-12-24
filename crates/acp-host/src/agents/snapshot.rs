@@ -1,0 +1,470 @@
+use super::*;
+use sha2::{Digest, Sha256};
+use tokio::{sync::watch, time::Duration};
+
+const LIMIT: usize = 2 * 1024 * 1024;
+pub(super) struct Pending {
+    result: watch::Sender<Option<Result<Value>>>,
+    stop: CancellationToken,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    Settings,
+    Config,
+}
+
+impl Kind {
+    pub(super) fn key(self, engine: &str) -> String {
+        let prefix = match self {
+            Self::Settings => "acp-settings-snapshot",
+            Self::Config => "acp-config-cache",
+        };
+        format!("{prefix}:{engine}")
+    }
+    fn directory(self) -> &'static str {
+        match self {
+            Self::Settings => "settings-cache",
+            Self::Config => "config-cache",
+        }
+    }
+    fn field(self) -> &'static str {
+        match self {
+            Self::Settings => "snapshot",
+            Self::Config => "preview",
+        }
+    }
+    fn cached(self, dir: &Path, id: &str, key: &str) -> Value {
+        let Some(mut entry) = records::read_limited(dir, id, LIMIT).ok().flatten() else {
+            return Value::Null;
+        };
+        let page = &entry[self.field()];
+        if entry["version"] == 1
+            && page.is_object()
+            && (self == Self::Config || page["profile"]["engine"] == id)
+            && digest(serde_json::to_vec(&(key, page))).is_ok_and(|hash| entry["binding"] == hash)
+        {
+            return entry[self.field()].take();
+        }
+        Value::Null
+    }
+}
+
+pub(super) struct Entry<'a> {
+    pub kind: Kind,
+    binding: String,
+    page: &'a mut Value,
+    cancel: CancellationToken,
+}
+
+fn digest(bytes: serde_json::Result<Vec<u8>>) -> Result<String> {
+    let bytes = bytes.map_err(|_| FAILED)?;
+    Ok(codexly_service::encoding::encode_lower_hex(Sha256::digest(
+        bytes,
+    )))
+}
+
+fn stamp(path: &Path) -> Value {
+    let Ok(info) = fs::metadata(path) else {
+        return json!([path.to_string_lossy()]);
+    };
+    #[cfg(unix)]
+    let inode = std::os::unix::fs::MetadataExt::ino(&info);
+    #[cfg(not(unix))]
+    let inode = info
+        .created()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    let modified = info
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    json!([path.to_string_lossy(), inode, modified, info.len()])
+}
+
+fn codefree_account(dir: &Path) -> Value {
+    // 冷启动可能轮换令牌。只绑定稳定的账号和服务身份，旧版或损坏的文件退回文件指纹。
+    if let Ok(Some(v)) = records::read_limited(dir, "codefree", 16384)
+        && v["version"].is_number()
+        && v["baseUrlSnapshot"].is_string()
+        && ["userId", "encryptedRefreshCfToken"]
+            .iter()
+            .all(|key| v[*key].as_str().is_some_and(|s| !s.is_empty()))
+    {
+        return json!([
+            dir.to_string_lossy(),
+            v["version"],
+            v["userId"],
+            v["baseUrlSnapshot"]
+        ]);
+    }
+    stamp(&dir.join("codefree.json"))
+}
+
+fn binding(cwd: &Path, engine: &str, record: &Value, saved: &Value) -> Result<String> {
+    let var = |key| native::variable(record, key);
+    let home = || {
+        var("OPENCODE_TEST_HOME")
+            .or_else(|| var("HOME"))
+            .map(PathBuf::from)
+            .or_else(std::env::home_dir)
+            .ok_or(FAILED)
+    };
+    let command = record["command"].as_str().ok_or(FAILED)?;
+    let mut paths = vec![PathBuf::from(command)];
+    if !paths[0].is_absolute() {
+        let dirs = std::env::split_paths(&var("PATH").unwrap_or_default()).collect::<Vec<_>>();
+        if let Some((path, _)) = discovery::find(&[command], &dirs) {
+            paths[0] = path.into();
+        }
+    }
+    if let Some(arg) = record["args"][0]
+        .as_str()
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+    {
+        paths.push(arg);
+    }
+    let mut account = Value::Null;
+    let mut env = Vec::new();
+    match engine {
+        "codex" | "claude" => {
+            let config = native::path(engine, record)?;
+            let (exe, auth, keys) = if engine == "codex" {
+                (
+                    "CODEX_PATH",
+                    "auth.json",
+                    &["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"][..],
+                )
+            } else {
+                (
+                    "CLAUDE_CODE_EXECUTABLE",
+                    ".credentials.json",
+                    &[
+                        "ANTHROPIC_API_KEY",
+                        "ANTHROPIC_AUTH_TOKEN",
+                        "ANTHROPIC_BASE_URL",
+                        "CLAUDE_CODE_OAUTH_TOKEN",
+                    ][..],
+                )
+            };
+            paths.extend([config.with_file_name(auth), config]);
+            paths.extend(var(exe).map(PathBuf::from));
+            env.extend(keys.iter().map(|key| var(key)));
+        }
+        codefree::ENGINE => {
+            let base = codefree_models::home(record)?;
+            account = codefree_account(&base.join(".local/share"));
+            paths.extend(codefree_models::configs(record, &base));
+            paths.extend(var("CODEFREE_O_PATH").map(PathBuf::from));
+            env.push(Some(cwd.to_string_lossy().into_owned()));
+            env.push(var("OPENCODE_CONFIG_CONTENT"));
+        }
+        "acp-gemini" | "acp-qwen-code" => {
+            let dir = if engine == "acp-gemini" {
+                var("GEMINI_CLI_HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or(home()?)
+                    .join(".gemini")
+            } else {
+                var("QWEN_HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or(home()?.join(".qwen"))
+            };
+            paths.extend(["settings.json", "oauth_creds.json", ".env"].map(|name| dir.join(name)));
+        }
+        "acp-github-copilot-cli" => {
+            let dir = var("COPILOT_HOME")
+                .map(PathBuf::from)
+                .unwrap_or(home()?.join(".copilot"));
+            paths.extend([dir.join("config.json"), dir.join("hosts.json")]);
+        }
+        _ => (),
+    }
+    let files = paths
+        .iter()
+        .map(|path| stamp(&cwd.join(path)))
+        .collect::<Vec<_>>();
+    // 仅持久化摘要，启动环境、旧偏好和供应商请求头不能进入快照。
+    digest(serde_json::to_vec(&(record, saved, files, account, env)))
+}
+
+impl Catalog {
+    async fn snapshot_source(&self, engine: &str, kind: Kind) -> Result<(Value, Value, String)> {
+        // 相对 OPENCODE_CONFIG 路径由启动目录解析。读缓存、探测和锁内复核必须使用同一工作区。
+        let workspace = if engine == codefree::ENGINE && kind == Kind::Config {
+            Some(
+                self.dir
+                    .parent()
+                    .ok_or(FAILED)?
+                    .join(kind.directory())
+                    .join("workspace"),
+            )
+        } else {
+            None
+        };
+        self.source_at(engine, workspace.as_deref()).await
+    }
+
+    pub(super) async fn source_at(
+        &self,
+        engine: &str,
+        workspace: Option<&Path>,
+    ) -> Result<(Value, Value, String)> {
+        let dir = self.dir.clone();
+        let app = self.application.clone();
+        let selected = self.selected.get(engine).cloned();
+        let workspace = workspace.map(Path::to_owned);
+        let id = engine.to_owned();
+        spawn_blocking(move || {
+            let cwd = dir.parent().ok_or(FAILED)?;
+            let stored = read(&dir, &id).map_err(|_| FAILED)?;
+            if stored["enabled"] != true {
+                return Err(FAILED);
+            }
+            let active = release::active(stored.clone(), selected.as_deref());
+            let saved = settings::read(&cwd.join("settings"), &id, app.as_deref())?;
+            let launch_dir = workspace.as_deref().unwrap_or(cwd);
+            if id == codefree::ENGINE
+                && workspace.is_some()
+                && !codefree_models::home(&active)?
+                    .join(".local/share/codefree.json")
+                    .is_file()
+            {
+                return Err(FAILED);
+            }
+            let key = binding(launch_dir, &id, &active, &saved)?;
+            Ok((stored, saved, key))
+        })
+        .await
+        .map_err(|_| FAILED)?
+    }
+
+    async fn read_snapshot(&self, engine: &str, kind: Kind) -> Result<Value> {
+        let dir = self.dir.parent().ok_or(FAILED)?.join(kind.directory());
+        let id = engine.to_owned();
+        let Ok((_, _, key)) = self.snapshot_source(engine, kind).await else {
+            return Ok(Value::Null);
+        };
+        spawn_blocking(move || kind.cached(&dir, &id, &key))
+            .await
+            .map_err(|_| FAILED)
+    }
+
+    // 同一引擎可同时启动多个任务。最后一个前台操作离开后，才允许重新启动独立探测。
+    pub(crate) fn foreground(&self, engine: &str) -> std::rc::Rc<()> {
+        self.cancel_config_probe(engine);
+        let mut active = self.foreground.borrow_mut();
+        active.retain(|_, entry| entry.strong_count() > 0);
+        let entry = active.entry(engine.to_owned()).or_default();
+        entry.upgrade().unwrap_or_else(|| {
+            let guard = std::rc::Rc::new(());
+            *entry = std::rc::Rc::downgrade(&guard);
+            guard
+        })
+    }
+
+    pub(super) fn cancel_config_probe(&self, engine: &str) {
+        if let Some(pending) = self.snapshots.borrow().get(&Kind::Config.key(engine)) {
+            pending.stop.cancel();
+        }
+    }
+
+    pub(super) async fn snapshot(
+        &self,
+        host: &Host,
+        engine: &str,
+        method: &str,
+        cancel: CancellationToken,
+    ) -> Result<Value> {
+        let kind = match method {
+            "settings.snapshot.read" => return self.read_snapshot(engine, Kind::Settings).await,
+            "settings.cache.read" => return self.read_snapshot(engine, Kind::Config).await,
+            "settings.cache.refresh"
+                if self
+                    .foreground
+                    .borrow()
+                    .get(engine)
+                    .is_some_and(|entry| entry.strong_count() > 0) =>
+            {
+                return self.read_snapshot(engine, Kind::Config).await;
+            }
+            "settings.cache.refresh" => Kind::Config,
+            "settings.snapshot.refresh" => {
+                self.cancel_config_probe(engine);
+                Kind::Settings
+            }
+            _ => return Err(FAILED),
+        };
+        let key = kind.key(engine);
+        let pending = self
+            .snapshots
+            .borrow()
+            .get(&key)
+            .map(|p| p.result.subscribe());
+        if let Some(mut rx) = pending {
+            tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Err(FAILED),
+                result = rx.changed() => result.map_err(|_| FAILED)?,
+            }
+            return rx.borrow().clone().ok_or(FAILED)?;
+        }
+        let tx = watch::channel(None).0;
+        let token = CancellationToken::new();
+        self.snapshots.borrow_mut().insert(
+            key.clone(),
+            Pending {
+                result: tx.clone(),
+                stop: token.clone(),
+            },
+        );
+        // 首个请求驱动共享探测，最后一个观察者离开或超时时通知探测停止。
+        // 修复和缓存发布可能已领取存储锁，取消后仍须驱动它们完成释放。
+        let budget = if kind == Kind::Config { 8 } else { 38 };
+        let work = self.refresh_snapshot(host, engine, kind, &token);
+        tokio::pin!(work);
+        let abandoned = async {
+            cancel.cancelled().await;
+            tx.closed().await
+        };
+        let result = tokio::select! {
+            biased;
+            _ = tokio::time::timeout(Duration::from_secs(budget), abandoned) => {
+                token.cancel();
+                let _ = work.await;
+                Err(FAILED)
+            }
+            result = &mut work => result,
+        };
+        // 草稿缓存允许沿用上次有效结果，设置页刷新错误则必须传给调用方。
+        let result = if kind == Kind::Config && result.is_err() {
+            self.read_snapshot(engine, kind).await
+        } else {
+            result
+        };
+        self.snapshots.borrow_mut().remove(&key);
+        if tx.receiver_count() > 0 {
+            let _ = tx.send(Some(result.clone()));
+        }
+        if cancel.is_cancelled() {
+            Err(FAILED)
+        } else {
+            result
+        }
+    }
+
+    async fn refresh_snapshot(
+        &self,
+        host: &Host,
+        engine: &str,
+        kind: Kind,
+        cancel: &CancellationToken,
+    ) -> Result<Value> {
+        let _guard = self.identity_lock(engine, cancel).await?;
+        let mut stored = self.stored(engine).await?;
+        if stored["enabled"] != true || cancel.is_cancelled() {
+            return Err(FAILED);
+        }
+        let record = self
+            .launch_record(host, engine, &mut stored, cancel)
+            .await?;
+        let probe = async {
+            let (current, saved, key) = self.snapshot_source(engine, kind).await?;
+            if stored != current {
+                return Err(FAILED);
+            }
+            let base = self.dir.parent().ok_or(FAILED)?;
+            let page = match kind {
+                Kind::Settings => connection::snapshot(host, record, saved).await?,
+                Kind::Config => {
+                    let cwd = preview::workspace(base).await?;
+                    let params = json!({"values":{},"includeCommands":true});
+                    connection::preview(host, &cwd, engine, &record, &cwd, &saved, &params).await?
+                }
+            };
+            if self.snapshot_source(engine, kind).await?.2 != key {
+                return Err(FAILED);
+            }
+            Ok((key, page))
+        };
+        let (binding, mut page) = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(FAILED),
+            result = probe => result?,
+        };
+        if page["profile"]["providerRestoreFailed"] != true {
+            // 缓存写入失败不影响实时结果。领取存储锁后必须完成释放，不能直接丢弃写入 future。
+            let entry = Entry {
+                binding,
+                kind,
+                page: &mut page,
+                cancel: cancel.clone(),
+            };
+            let _ = self
+                .locked_write(host, engine, Change::Snapshot(entry))
+                .await;
+        }
+        if cancel.is_cancelled() {
+            return Err(FAILED);
+        }
+        Ok(page)
+    }
+
+    pub(super) async fn publish_snapshot(&self, engine: &str, entry: Entry<'_>) -> Result<()> {
+        let Entry {
+            kind,
+            binding,
+            page,
+            cancel,
+        } = entry;
+        if cancel.is_cancelled() || self.snapshot_source(engine, kind).await?.2 != binding {
+            return Err(FAILED);
+        }
+        let dir = self.dir.parent().ok_or(FAILED)?.join(kind.directory());
+        let id = engine.to_owned();
+        let mut next = page.clone();
+        *page = spawn_blocking(move || {
+            if fs::symlink_metadata(&dir).is_ok_and(|m| !m.is_dir()) {
+                return Err(FAILED);
+            }
+            let previous = kind.cached(&dir, &id, &binding);
+            if kind == Kind::Config {
+                preview::merge(&mut next, &previous)?;
+            }
+            if previous != next {
+                let key = digest(serde_json::to_vec(&(binding, &next)))?;
+                let mut value = json!({"version":1,"binding":key});
+                value[kind.field()] = next;
+                if cancel.is_cancelled() {
+                    return Err(FAILED);
+                }
+                providers::publish_limited(&dir, &id, &value, LIMIT)?;
+                return Ok(value[kind.field()].take());
+            }
+            Ok(next)
+        })
+        .await
+        .map_err(|_| FAILED)??;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_codefree_rotation_preserves_only_same_account_binding() {
+        let root = tempfile::tempdir().unwrap();
+        let revision = |user: &str, token: &str| {
+            let credentials = json!({"version":1,"userId":user,"baseUrlSnapshot":"fixture","encryptedRefreshCfToken":token});
+            fs::write(root.path().join("codefree.json"), credentials.to_string()).unwrap();
+            codefree_account(root.path())
+        };
+        let original = revision("one", "secret");
+        assert_eq!(original, revision("one", "rotated-secret"));
+        assert_ne!(original, revision("two", "rotated-secret"));
+        assert!(!original.to_string().contains("secret"));
+    }
+}

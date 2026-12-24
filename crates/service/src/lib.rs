@@ -13,6 +13,7 @@ pub mod file_change;
 mod file_patch;
 pub mod generation;
 pub mod local_catalog;
+pub mod npm_registry;
 pub mod project_root;
 pub mod runtime;
 pub mod search;

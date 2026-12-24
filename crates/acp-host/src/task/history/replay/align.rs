@@ -1,0 +1,416 @@
+use super::*;
+use std::io::{BufRead, BufReader};
+
+pub(super) fn body(entry: &Value) -> &Value {
+    if entry["version"] == 2 {
+        &entry["turn"]
+    } else {
+        entry
+    }
+}
+
+const WINDOW: usize = 8;
+
+fn derived(item: &Value) -> bool {
+    item["type"] == "file_change"
+        && item["id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("acp:tool:") && id.ends_with(":files"))
+}
+
+fn local_item(item: &Value) -> bool {
+    item["type"] == "compaction"
+        || item["id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("acp:child:") || id.starts_with("acp:delegation:"))
+        || derived(item)
+}
+
+fn fingerprint(entry: &Value) -> Option<String> {
+    if entry["version"] == 2 {
+        return Some(entry["replayFingerprint"].as_str()?.to_owned());
+    }
+    // 旧裸回合未记录指纹，按 TS 的投影去掉本地 ID、派生文件卡片和子代理条目。
+    let mut items = Vec::new();
+    for item in entry["items"].as_array()? {
+        item["id"].as_str()?;
+        if local_item(item) {
+            continue;
+        }
+        if item["type"] == "message" {
+            items.push(json!({"type":"message","role":item["role"].as_str()?,"text":item["text"].as_str()?}));
+        } else {
+            let mut copy = item.clone();
+            copy.as_object_mut()?.shift_remove("id");
+            items.push(copy);
+        }
+    }
+    digest::digest(&Value::Array(items))
+}
+
+struct Candidate {
+    entry: Value,
+    fingerprint: String,
+}
+
+// 正常按序时只读一条，错位时最多前看八条。匹配后仅移走命中的回合，漏行必须阻止发布。
+pub(super) struct Previous {
+    dir: PathBuf,
+    aligned: bool,
+    file: io::Take<BufReader<File>>,
+    inherited: u64,
+    candidates: VecDeque<Candidate>,
+    background: Option<Value>,
+}
+
+impl Previous {
+    pub(super) fn open(dir: &Path, head: &Value) -> Option<Self> {
+        let (generation, end) = pointer(head)?;
+        let path = dir.join(format!("{generation}.jsonl"));
+        if !fs::symlink_metadata(&path).ok()?.is_file() {
+            return None;
+        }
+        let file = File::open(path).ok()?;
+        // 旧代游标只能按文件长度校验，不能将未提交的尾部字节暴露为可翻页内容。
+        if file.metadata().ok()?.len() != end {
+            return None;
+        }
+        Some(Self {
+            dir: dir.to_owned(),
+            aligned: true,
+            file: BufReader::new(file).take(end),
+            inherited: head["forkPrefix"].as_u64().unwrap_or(0),
+            candidates: VecDeque::new(),
+            background: None,
+        })
+    }
+
+    fn fill(&mut self, out: &mut Staged, limit: usize) -> Option<()> {
+        loop {
+            // 后台回合是顺序边界，不能让前台重排跨过它。
+            if self.candidates.is_empty()
+                && let Some(entry) = self.background.take()
+            {
+                out.append(&entry)?;
+            }
+            if self.candidates.len() >= limit || self.background.is_some() {
+                break;
+            }
+            let mut line = Vec::new();
+            let n = (&mut self.file)
+                .take(TURN as u64)
+                .read_until(b'\n', &mut line)
+                .ok()?;
+            if n == 0 {
+                return (self.inherited == 0 && self.file.limit() == 0).then_some(());
+            }
+            if line.pop() != Some(b'\n') {
+                return None;
+            }
+            let entry: Value = serde_json::from_slice(&line).ok()?;
+            if entry["version"] == 2 && !entry["replayFingerprint"].as_str().is_some_and(hex) {
+                return None;
+            }
+            let turn = body(&entry);
+            turn["id"].as_str()?;
+            turn["items"].as_array()?;
+            // 分支继承段、应用后台回合没有对应的原生 prompt。
+            if self.inherited > 0 {
+                self.inherited -= 1;
+                out.append(&entry)?;
+            } else if turn["acpBackground"] == true && out.repair.is_none() {
+                self.background = Some(entry);
+            } else {
+                // 旧格式需要重算指纹。每条只计算一次，避免原生前缀很长时反复序列化整个窗口。
+                self.candidates.push_back(Candidate {
+                    fingerprint: if out.repair.is_some() {
+                        String::new()
+                    } else {
+                        fingerprint(&entry)?
+                    },
+                    entry,
+                });
+            }
+        }
+        Some(())
+    }
+
+    pub(super) fn steering(
+        &mut self,
+        out: &mut Staged,
+        first: &str,
+        incoming: &str,
+        index: usize,
+    ) -> Option<Option<&Value>> {
+        self.fill(out, 1)?;
+        if !self
+            .candidates
+            .front()
+            .is_some_and(|v| v.entry["acpMessageId"] == first)
+        {
+            self.fill(out, WINDOW)?;
+        }
+        let Some(position) = self
+            .candidates
+            .iter()
+            .position(|v| v.entry["acpMessageId"] == first)
+        else {
+            return Some(None);
+        };
+        let messages = body(&self.candidates[position].entry)["items"].as_array()?;
+        let Some((offset, _)) = messages
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v["type"] == "message" && v["role"] == "user")
+            .nth(index + 1)
+        else {
+            return Some(None);
+        };
+        // 同文的独立发送优先，不能用正文相似性覆盖其原生回执。
+        self.fill(out, WINDOW)?;
+        if self
+            .candidates
+            .iter()
+            .any(|v| v.entry["acpMessageId"] == incoming)
+        {
+            return Some(None);
+        }
+        Some(Some(
+            &body(&self.candidates[position].entry)["items"][offset],
+        ))
+    }
+
+    fn locate(&self, incoming: &Value, fp: &str) -> Option<Option<usize>> {
+        let id = incoming["acpMessageId"].as_str();
+        let entries = self.candidates.iter();
+        if let Some(id) = id
+            && let Some(index) = entries.clone().position(|v| v.entry["acpMessageId"] == id)
+        {
+            return Some(Some(index));
+        }
+        let mut found = None;
+        for (index, old) in entries.enumerate() {
+            if id.is_some() && old.entry["acpMessageId"].is_string() {
+                continue;
+            }
+            if old.fingerprint == fp {
+                // 顺序一致时重复内容逐条消费。错位后只接受唯一指纹，避免串用本地身份。
+                if index == 0 {
+                    return Some(Some(0));
+                }
+                if found.is_some() {
+                    return None;
+                }
+                found = Some(index);
+            }
+        }
+        Some(found)
+    }
+
+    pub(super) fn merge(&mut self, out: &mut Staged, mut incoming: Value) -> Option<()> {
+        self.fill(out, 1)?;
+        if self.candidates.is_empty() {
+            return out.append(&incoming);
+        }
+        let fp = fingerprint(&incoming)?;
+        let mut index = self.locate(&incoming, &fp)?;
+        if index != Some(0) {
+            self.fill(out, WINDOW)?;
+            index = self.locate(&incoming, &fp)?;
+        }
+        // 接续附件会被原生会话展开到提示词里，补回回答后整轮指纹也会变化。
+        // 仅在顺序仍对齐且没有可比较的双边回执时，允许逐字核验首个候选。
+        if index.is_none() && self.aligned {
+            let local = &self.candidates.front()?.entry;
+            if !(local["acpMessageId"].is_string() && incoming["acpMessageId"].is_string())
+                && steering::continuation(&self.dir, body(local), body(&incoming))
+            {
+                index = Some(0);
+            }
+        }
+        self.aligned = index.is_some();
+        let Some(index) = index else {
+            // 暂存新增原生回合。所有本地候选仍需在后续回放中逐一匹配。
+            return out.append(&incoming);
+        };
+        let candidate = self.candidates.remove(index)?;
+        let changed = candidate.fingerprint != fp;
+        let mut old = candidate.entry;
+        let native = body(&incoming);
+        let target = if old["version"] == 2 {
+            &mut old["turn"]
+        } else {
+            &mut old
+        };
+        reconcile(target, native, changed)?;
+        if changed || (old["acpMessageId"].is_null() && incoming["acpMessageId"].is_string()) {
+            // 匿名回放可能只产生裸回合。换代时统一封装，保留已知的原生身份。
+            if incoming["version"] != 2 {
+                incoming = json!({"version":2,"replayFingerprint":fp});
+            }
+            if incoming["acpMessageId"].is_null() && old["acpMessageId"].is_string() {
+                incoming["acpMessageId"] = old["acpMessageId"].take();
+            }
+            incoming["turn"] = if old["version"] == 2 {
+                old["turn"].take()
+            } else {
+                old
+            };
+            out.append(&incoming)
+        } else {
+            out.append(&old)
+        }
+    }
+
+    pub(super) fn select(&mut self, out: &mut Staged, mode: Repair, items: &[Value]) -> Option<()> {
+        let Some(native) = selective::Native::new(mode, items) else {
+            return Some(());
+        };
+        self.fill(out, 1)?;
+        let index = if self
+            .candidates
+            .front()
+            .is_some_and(|v| native.matches(body(&v.entry)))
+        {
+            0
+        } else {
+            self.fill(out, WINDOW)?;
+            let Some(index) = self
+                .candidates
+                .iter()
+                .position(|v| native.matches(body(&v.entry)))
+            else {
+                return Some(());
+            };
+            index
+        };
+        // 以本地历史为准，跳过的回合原样提交，原生多出的回合不导入。
+        for _ in 0..index {
+            out.append(&self.candidates.pop_front()?.entry)?;
+        }
+        let mut entry = self.candidates.pop_front()?.entry;
+        let target = if entry["version"] == 2 {
+            &mut entry["turn"]
+        } else {
+            &mut entry
+        };
+        out.changed |= native.apply(target, items)?;
+        out.append(&entry)
+    }
+
+    pub(super) fn finish(mut self, out: &mut Staged) -> Option<()> {
+        loop {
+            self.fill(out, 1)?;
+            let Some(candidate) = self.candidates.pop_front() else {
+                return Some(());
+            };
+            // 完整回放漏行时必须放弃换代，选择性修复则原样保留尾部。
+            out.repair?;
+            out.append(&candidate.entry)?;
+        }
+    }
+}
+
+// 同一原生回合只补齐缺失内容。压缩、子代理和文件卡片不消耗正文序号。
+fn reconcile(old: &mut Value, native: &Value, changed: bool) -> Option<()> {
+    let items = old["items"].as_array_mut()?;
+    let next = native["items"].as_array()?;
+    if changed {
+        let mut local = items.iter_mut().filter(|v| !local_item(v));
+        let mut replay = next.iter().filter(|v| !local_item(v));
+        if local.next()?["role"] != "user" || replay.next()?["role"] != "user" {
+            return None;
+        }
+        for before in local {
+            let after = replay.next()?;
+            if before == after {
+                continue;
+            }
+            if before["type"] == "message"
+                && before["role"] == "assistant"
+                && after["role"] == "assistant"
+                && after["text"]
+                    .as_str()?
+                    .starts_with(before["text"].as_str()?)
+                && (after.get("attachments").is_none()
+                    || before["attachments"] == after["attachments"])
+            {
+                before["text"] = after["text"].clone();
+            } else if before["type"] == "tool"
+                && after["type"] == "tool"
+                && before["id"] == after["id"]
+            {
+                merge_tool(before, after)?;
+            } else {
+                return None;
+            }
+        }
+        items.extend(replay.cloned());
+    }
+    supplement(items, next)
+}
+
+pub(super) fn supplement(items: &mut Vec<Value>, next: &[Value]) -> Option<()> {
+    // 差异卡片不参与回放指纹，正文一致时也可能需要补齐。
+    let mut missing: std::collections::HashMap<_, _> = next
+        .iter()
+        .filter(|v| derived(v))
+        .filter_map(|v| Some((v["id"].as_str()?.strip_suffix(":files")?, v)))
+        .collect();
+    if !missing.is_empty() {
+        for item in items.iter() {
+            if let Some(tool) = item["id"].as_str()?.strip_suffix(":files") {
+                missing.remove(tool);
+            }
+        }
+        if !missing.is_empty() {
+            let mut merged = Vec::with_capacity(items.len() + missing.len());
+            for item in items.drain(..) {
+                let card = missing.remove(item["id"].as_str()?);
+                merged.push(item);
+                if let Some(card) = card {
+                    merged.push(card.clone());
+                }
+            }
+            *items = merged;
+        }
+    }
+    Some(())
+}
+
+fn merge_tool(before: &mut Value, after: &Value) -> Option<()> {
+    // 只推进未终结的调用。已落盘的参数、输出或终态冲突时拒绝整次换代。
+    if matches!(before["status"].as_str()?, "running" | "pending") {
+        before["status"] = after["status"].clone();
+    }
+    if before["name"] == "Tool" || before["name"] == "" {
+        before["name"] = after["name"].clone();
+    }
+    for (key, value) in after.as_object()? {
+        if let Some(existing) = before.get(key)
+            && existing != value
+        {
+            return None;
+        }
+        before[key] = value.clone();
+    }
+    Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_equal_fingerprint_restores_missing_diff_once() {
+        let tool = json!({"id":"acp:tool:edit","type":"tool","name":"编辑","output":"本地输出"});
+        let card = json!({"id":"acp:tool:edit:files","type":"file_change","changes":[]});
+        let reply = json!({"id":"reply","type":"message","role":"assistant","text":"完成"});
+        let mut local = json!({"items":[tool,reply]});
+        let native = json!({"items":[tool,card,reply]});
+        for _ in 0..2 {
+            reconcile(&mut local, &native, false).unwrap();
+            assert_eq!(local, native);
+        }
+    }
+}
