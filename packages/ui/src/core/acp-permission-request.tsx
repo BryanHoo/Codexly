@@ -79,7 +79,9 @@ function PlanPreview({
     // 展开途中也能从当前位置收回，重复点击不会再次反转。
     if (animation.playbackRate < 0) return;
     animation.reverse();
-    animation.onfinish = animation.oncancel = () => setTrigger(null);
+    animation.onfinish = animation.oncancel = () => {
+      setTrigger(null);
+    };
   };
   // 挂在当前会话的滚动容器内，随中栏和输入框尺寸变化，避免跨分栏覆盖。
   const host = trigger?.closest<HTMLElement>('[data-slot="message-scroller"]');
@@ -87,14 +89,17 @@ function PlanPreview({
     const node = panel.current;
     if (!host || !node || !trigger) return;
     // 以卡片上沿为起点，消息区裁掉下方溢出部分，避免逐帧改变高度导致正文重排。
-    if (node.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (
+      typeof node.animate === "function" &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
       const card = trigger.closest("[data-ai-plan-card]") ?? trigger;
       const offset = Math.max(
         0,
         card.getBoundingClientRect().top - host.getBoundingClientRect().top,
       );
       motion.current = node.animate(
-        [{ transform: `translateY(${offset}px)` }, { transform: "translateY(0)" }],
+        [{ transform: `translateY(${String(offset)}px)` }, { transform: "translateY(0)" }],
         { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" },
       );
     }
@@ -117,24 +122,27 @@ function PlanPreview({
       });
       // 预览卸载后焦点可能已回到 body，若用户在输入框编辑则不抢焦点。
       if (document.activeElement === document.body || host.contains(document.activeElement)) {
-        trigger?.focus({ preventScroll: true });
+        trigger.focus({ preventScroll: true });
       }
     };
   }, [host, trigger]);
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-compact"
-        className="size-8 shrink-0 text-muted-foreground"
-        aria-label={labels.expand}
-        title={labels.expand}
-        aria-haspopup="dialog"
-        onClick={(event) => setTrigger(event.currentTarget)}
-      >
-        <Maximize2 aria-hidden="true" className="size-4" />
-      </Button>
+      <TooltipLabel tip={labels.expand}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-compact"
+          className="shrink-0 text-muted-foreground"
+          aria-label={labels.expand}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            setTrigger(event.currentTarget);
+          }}
+        >
+          <Maximize2 aria-hidden="true" className="size-4" />
+        </Button>
+      </TooltipLabel>
       {host &&
         createPortal(
           <div
@@ -151,17 +159,18 @@ function PlanPreview({
             <div className="flex shrink-0 items-center gap-2 border-b border-separator px-4 py-2">
               <FileText aria-hidden="true" className="size-4" />
               <h2 className="flex-1 text-heading font-semibold">{title}</h2>
-              <Button
-                autoFocus
-                type="button"
-                variant="ghost"
-                size="icon-compact"
-                aria-label={labels.restore}
-                title={labels.restore}
-                onClick={restore}
-              >
-                <Minimize2 aria-hidden="true" className="size-4" />
-              </Button>
+              <TooltipLabel tip={labels.restore}>
+                <Button
+                  autoFocus
+                  type="button"
+                  variant="ghost"
+                  size="icon-compact"
+                  aria-label={labels.restore}
+                  onClick={restore}
+                >
+                  <Minimize2 aria-hidden="true" className="size-4" />
+                </Button>
+              </TooltipLabel>
             </div>
             <div
               tabIndex={0}

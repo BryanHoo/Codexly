@@ -1,4 +1,4 @@
-import { methods, RequestError } from "@agentclientprotocol/sdk/unstable";
+import { RequestError } from "@agentclientprotocol/sdk/unstable";
 import type { LocalTask } from "@codexly/core";
 import type { AcpProviderConnection } from "./provider-connection.js";
 import type { AcpHistory } from "./history.js";
@@ -50,16 +50,16 @@ export async function rewindAcpTurn(
     const pending: { cursorId: string; confirmed?: boolean } = { cursorId };
     agent.forkCursors.pendingRewinds.set(sessionId, pending);
     try {
-      await agent.transport.agent.request(methods.agent.session.rewind, params, options);
+      await agent.transport.agent.request("session/rewind", params, options);
       await agent.drainUpdates();
       if (!pending.confirmed) throw new Error("未收到匹配的回退确认");
       return;
     } catch (error) {
-      // 仅明确未实现标准方法且已协商 AIR 时使用旧方法。超时或结果未知时禁止重复回退。
+      // 仅明确未实现草案方法且已协商 AIR 时使用旧方法。超时或结果未知时禁止重复回退。
       if (pending.confirmed !== undefined || !(error instanceof RequestError)) throw error;
       if (error.code === -32602 || error.code === -32601) attempt.uncertain = false;
       if (error.code !== -32601 || !supportsAirRewind(agent.initialization._meta)) throw error;
-      // 等待标准方法期间 Agent 可能撤销了游标，旧方法也必须服从最新声明。
+      // 等待草案方法期间 Agent 可能撤销了游标，旧方法也必须服从最新声明。
       if (agent.forkCursors.rewindPoint(sessionId, last.acpMessageId, after) !== cursorId)
         throw new Error("Agent 已撤销回退游标", { cause: error });
       attempt.uncertain = true;

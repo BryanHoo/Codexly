@@ -7,8 +7,8 @@ settings:
 catalogs:
   default:
     '@agentclientprotocol/sdk':
-      specifier: 2.15.0
-      version: 2.15.0
+      specifier: 2.16.0
+      version: 2.16.0
     '@base-ui/react':
       specifier: 1.9.0
       version: 1.9.0
@@ -608,7 +608,7 @@ importers:
     dependencies:
       '@agentclientprotocol/sdk':
         specifier: 'catalog:'
-        version: 2.15.0(zod@4.6.7)
+        version: 2.16.0(zod@4.6.7)
       '@sinclair/typebox':
         specifier: 'catalog:'
         version: 0.34.52
@@ -645,7 +645,7 @@ importers:
     dependencies:
       '@agentclientprotocol/sdk':
         specifier: 'catalog:'
-        version: 2.15.0(zod@4.6.7)
+        version: 2.16.0(zod@4.6.7)
       '@codexly/core':
         specifier: workspace:*
         version: link:../core
@@ -832,8 +832,8 @@ importers:
 
 packages:
 
-  '@agentclientprotocol/sdk@2.15.0':
-    resolution: {integrity: sha512-mB6TH8bRutv8sIO6/nfUzPbTGU+8wYgrK/YCl77CZppBw+LJngYIWVqho5W5ZdkUc7gApjw973HrRIAwfu6Cbg==}
+  '@agentclientprotocol/sdk@2.16.0':
+    resolution: {integrity: sha512-5OZ8Q5YBQDMjaPyn1K6L1VjnJpPMG8x3szl1a66mKMY3a70mKdyOGoyrwZO3pguxkuM6rvIhRuX+Qr91/lF+gA==}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.4.0
       zod: ^3.25.76 || ^4.0.0
@@ -7190,7 +7190,7 @@ packages:
 
 snapshots:
 
-  '@agentclientprotocol/sdk@2.15.0(zod@4.6.7)':
+  '@agentclientprotocol/sdk@2.16.0(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
 

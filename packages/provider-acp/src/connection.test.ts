@@ -2,6 +2,7 @@ import { projectAcpConfig } from "./session-options.js";
 import { testPrompt } from "./acp-v1-peer.test-support.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as acp from "@agentclientprotocol/sdk/unstable";
+import { acpClientCapabilities } from "./connection-callbacks.js";
 import { AcpConnection } from "./connection.js";
 import { acpGoalControls, requestAcpGoal } from "./goal.js";
 import type { AgentProviderEventListener } from "@codexly/core";
@@ -216,18 +217,17 @@ it("仅声明已实现的客户端能力，启用标准布尔配置但不声明�
   const f = fixture();
   await connect(f);
   expect(f.initialize.mock.calls[0]?.[0].params.protocolVersion).toBe(1);
-  expect(
-    f.initialize.mock.calls[0]?.[0].params.clientCapabilities?.session?.rewind,
-  ).toBeUndefined();
+  expect(acpClientCapabilities({}).session).not.toHaveProperty("rewind");
   expect(
     f.initialize.mock.calls[0]?.[0].params.clientCapabilities?.auth?.terminal,
   ).not.toBeTruthy();
 });
 
-it("处理主动回退的连接同时协商游标和回退能力", async () => {
-  const f = fixture();
-  await connect(f, { onUpdate: vi.fn(), onAgentRewind: vi.fn() });
-  expect(f.initialize.mock.calls[0]?.[0].params.clientCapabilities?.session).toMatchObject({
+it("处理主动回退的连接同时协商游标和回退能力", () => {
+  // 新版 SDK 作为接收端会过滤旧草案字段，检查发送端实际构造的握手参数。
+  expect(
+    acpClientCapabilities({ onUpdate: vi.fn(), onAgentRewind: vi.fn() }).session,
+  ).toMatchObject({
     cursors: {},
     rewind: {},
   });

@@ -1,6 +1,6 @@
 # `@codexly/provider-acp`（共享 ACP 运行时）
 
-Web 与桌面端共用官方 [`@agentclientprotocol/sdk@2.15.0`](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.15.0) 的 ACP v1 实现（Schema 1.38.0），握手固定为 `protocolVersion: 1`，不使用 v2 预览入口。基础传输及通用内容使用稳定 `@agentclientprotocol/sdk` 入口；供应商设置、布尔配置、无回放恢复及关闭等可选能力通过 `@agentclientprotocol/sdk/unstable` 入口接入，仅在 Agent 明确声明后调用。SDK 包版本与线上协议版本分别管理，两端均从 ACP Agent 目录按需安装适配器。
+Web 与桌面端共用官方 [`@agentclientprotocol/sdk@2.16.0`](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.16.0) 的 ACP v1 实现（Schema 1.39.0），握手固定为 `protocolVersion: 1`，不使用 v2 预览入口。基础传输及通用内容使用稳定 `@agentclientprotocol/sdk` 入口；供应商设置、布尔配置、无回放恢复及关闭等可选能力通过 `@agentclientprotocol/sdk/unstable` 入口接入，仅在 Agent 明确声明后调用。SDK 包版本与线上协议版本分别管理，两端均从 ACP Agent 目录按需安装适配器。
 
 Web CLI 通过 `AcpApplicationRuntime` 装配运行时，桌面端通过 Bun 编译的独立 `acp-host` 侧车与 Tauri IPC 调用同一套实现。Agent 负责会话执行与回放，Codexly 管理项目、任务身份和本地历史投影。
 

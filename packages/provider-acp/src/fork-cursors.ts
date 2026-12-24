@@ -21,7 +21,7 @@ export class AcpForkCursors {
       this.#sessions.set(sessionId, session);
     }
     const previous = session.get(update.cursorId);
-    const rewind = !!update.capabilities?.rewind;
+    const rewind = update._meta?.["codexly.dev/rewind"] === "available";
     if (previous) {
       if (Object.hasOwn(update, "capabilities")) {
         previous.fork = !!update.capabilities?.fork;

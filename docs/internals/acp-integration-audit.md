@@ -4,7 +4,7 @@
 
 ## 协议基线与官方参考
 
-- [ACP v1 概览](https://agentclientprotocol.com/protocol/v1/overview)：当前生产运行时固定握手 `protocolVersion: 1`，使用 [`@agentclientprotocol/sdk@2.15.0`](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.15.0)（Schema 1.38.0）。可选能力通过 `@agentclientprotocol/sdk/unstable` 入口接入，按声明启用。
+- [ACP v1 概览](https://agentclientprotocol.com/protocol/v1/overview)：当前生产运行时固定握手 `protocolVersion: 1`，使用 [`@agentclientprotocol/sdk@2.16.0`](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.16.0)（Schema 1.39.0）。可选能力通过 `@agentclientprotocol/sdk/unstable` 入口接入，按声明启用。 Schema 1.39 移除了会话回退草案，共享连接层仍兼容旧版通知。
 - [会话创建与加载](https://agentclientprotocol.com/protocol/v1/session-setup)：工作目录、历史回放与恢复边界。
 - [配置选项](https://agentclientprotocol.com/protocol/v1/session-config-options)：保留 Agent 返回顺序与原始值，优先于旧 `modes`；布尔选项按客户端能力声明。
 - [内容块](https://agentclientprotocol.com/protocol/v1/content)与[工具调用](https://agentclientprotocol.com/protocol/v1/tool-calls)：文本、嵌入资源、资源链接、文件差异与终端引用。
@@ -20,7 +20,7 @@
 | 历史目录分页发现                                                                                                    | `catalog-import.ts`；通过 `session/list` 发现，具备条目与游标上限及循环游标保护                                                                                                                                                              |
 | 单会话关闭与原生删除                                                                                                | `connection.ts`；能力门控，不支持关闭的会话继续计入连接容量，永久删除校验 `sessionCapabilities.delete`                                                                                                                                       |
 | 任务分支（`session/fork`）                                                                                          | `task-fork.ts`、`connection.ts`；仅允许从已完成非后台助手回复派生，Codex 仅用原生分支，其他 Agent 缺少分支能力时允许接续。原生分支按需回放校准历史                                                                                           |
-| [会话回退草案](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/rfds/session-rewind.mdx) | `session-rewind.ts` 仅对声明 `rewind` 的游标请求末轮回退。核对 `session_rewound` 与响应后提交历史。仅在标准方法返回 `-32601` 且已协商 AIR 时使用 `_session/rewind`。Agent 主动回退时通过 `session/load` 同步，无法同步时保留本地记录并提示。 |
+| [会话回退草案](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/rfds/session-rewind.mdx) | `session-rewind.ts` 仅对声明 `rewind` 的游标请求末轮回退。核对 `session_rewound` 与响应后提交历史。仅在草案方法返回 `-32601` 且已协商 AIR 时使用 `_session/rewind`。Agent 主动回退时通过 `session/load` 同步，无法同步时保留本地记录并提示。 |
 | 子 Agent 独立会话                                                                                                   | `connection.ts`（声明 `subagents: {}`）、`subagent-sessions.ts`、`subagent-background.ts`；单连接最多追踪 512 个子会话，主时间线隐藏子会话条目，在右栏「上下文」与独立弹窗查看并支持取消受支持的后台活动                                     |
 | 消息、思考、计划、工具与文件 diff                                                                                   | `event-projection.ts`、`file-changes.ts`、`packages/ui/src/agent/acp-tool-content.tsx`；逐增量投影，识别文本、嵌入文本资源与无凭据 HTTP(S) 资源链接，有界保留与附件溢出                                                                      |
 | 会话通知与上下文压缩                                                                                                | 支持 `session.notices` 与 `session.compaction`；原位更新压缩状态，按需展开 Agent 摘要并支持历史重放                                                                                                                                          |

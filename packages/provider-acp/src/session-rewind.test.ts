@@ -94,11 +94,14 @@ it.each(["confirmed", "missing", "wrong", "revoked", "rejected"] as const)(
         content: { type: "text", text: "不应展示的回显" },
       });
       if (sequence === 2) {
-        await notify({
-          sessionUpdate: "cursor_update",
-          cursorId: "before-2",
-          anchor: { type: "user_message", messageId, position: "before" },
-          capabilities: { rewind: {} },
+        await client.notify(acp.methods.client.session.update, {
+          sessionId,
+          update: {
+            sessionUpdate: "cursor_update",
+            cursorId: "before-2",
+            anchor: { type: "user_message", messageId, position: "before" },
+            capabilities: { rewind: {} },
+          },
         });
         await notify({
           sessionUpdate: "cursor_update",
@@ -111,10 +114,23 @@ it.each(["confirmed", "missing", "wrong", "revoked", "rejected"] as const)(
     const legacy = vi.fn(() => ({ rewound: true }));
     f.app.onRequest("_session/rewind", (value) => value, legacy);
     const request = vi.fn(
-      async ({ client, params }: acp.AgentRequestContext<acp.RewindSessionRequest>) => {
+      async ({
+        client,
+        params,
+      }: acp.AgentRequestContext<{ sessionId: string; cursorId: string }>) => {
         expect(params).toEqual({ sessionId: "native", cursorId: "before-2" });
         if (result === "rejected") throw acp.RequestError.invalidParams();
-        if (result !== "missing")
+        if (result === "missing") {
+          // 同一游标的普通更新即便携带同名元数据，也不构成删除历史所需的确认。
+          await client.notify(acp.methods.client.session.update, {
+            sessionId: params.sessionId,
+            update: {
+              sessionUpdate: "cursor_update",
+              cursorId: params.cursorId,
+              _meta: { "codexly.dev/rewind": "confirmed" },
+            },
+          });
+        } else
           await client.notify(acp.methods.client.session.update, {
             sessionId: params.sessionId,
             update: {
@@ -125,7 +141,11 @@ it.each(["confirmed", "missing", "wrong", "revoked", "rejected"] as const)(
         return {};
       },
     );
-    f.app.onRequest(acp.methods.agent.session.rewind, request);
+    f.app.onRequest(
+      "session/rewind",
+      (value) => value as { sessionId: string; cursorId: string },
+      request,
+    );
     const { id } = await f.provider.startTask();
     const send = async () => {
       const turn = await f.provider.startTurn(id, input, {} as AgentTurnOptions);
