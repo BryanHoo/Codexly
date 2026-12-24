@@ -241,6 +241,8 @@ export const workbench = {
     expired: "Request expired",
     toolApproval: "Tool approval",
     planReview: {
+      restore: "Restore plan preview",
+      expand: "Expand plan preview",
       title: "Plan approval",
       implement: "Yes, implement this plan",
       revise: "No, and tell Codex what to do differently",
