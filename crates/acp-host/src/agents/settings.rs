@@ -4,9 +4,9 @@ use agent_client_protocol::{
     v1::{
         ConnectionTo,
         schema::{
-            CloseSessionRequest, NewSessionRequest, NewSessionResponse, ResumeSessionRequest,
-            SessionConfigOption, SessionConfigOptionValue, SessionId, SessionModeState,
-            SetSessionConfigOptionRequest, SetSessionModeRequest,
+            CloseSessionRequest, NewSessionRequest, NewSessionResponse, PromptRequest,
+            ResumeSessionRequest, SessionConfigOption, SessionConfigOptionValue, SessionId,
+            SessionModeState, SetSessionConfigOptionRequest, SetSessionModeRequest,
         },
     },
 };
@@ -41,7 +41,7 @@ impl<'a> Request<'a> {
     }
 }
 
-fn valid_change(p: &Value) -> bool {
+pub(crate) fn valid_change(p: &Value) -> bool {
     p["configId"]
         .as_str()
         .is_some_and(|s| !s.is_empty() && s.encode_utf16().count() <= 256)
@@ -246,6 +246,31 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
+    fn update(&mut self, mut update: Value) -> Result<()> {
+        if update["sessionUpdate"] == "config_option_update" {
+            let options: Vec<SessionConfigOption> =
+                serde_json::from_value(update["configOptions"].take()).map_err(|_| FAILED)?;
+            self.publish(options.into_iter().map(|o| json!(o)).collect())?;
+            self.modes = false;
+        } else if self.modes {
+            let option = self
+                .options
+                .iter_mut()
+                .find(|o| o["id"] == MODE)
+                .ok_or(FAILED)?;
+            if !accepts(option, &update["currentModeId"]) {
+                return Err(FAILED);
+            }
+            option["currentValue"] = update["currentModeId"].take();
+        }
+        Ok(())
+    }
+
+    async fn change(&mut self, change: &Value) -> Result<()> {
+        let id = change["configId"].as_str().ok_or(FAILED)?;
+        self.apply(&json!({(id):change["value"]}), None).await
+    }
+
     fn model(&self) -> Option<&Value> {
         self.options
             .iter()
@@ -370,13 +395,16 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    async fn configure(&mut self, req: Request<'_>, saved: &Value) -> Result<Value> {
+    async fn defaults(
+        &mut self,
+        saved: &Value,
+        requested: Option<&Value>,
+    ) -> Result<(Value, Option<Value>)> {
         let legacy = saved
             .get("legacy")
             .filter(|_| saved["legacyPolicy"] != "preserve");
-        let replace = req.method == "settings.write";
         // 目标模型可能才公布旧思考档位。先切模型，再精确映射其余字段。
-        if !replace
+        if requested.is_none()
             && saved["configured"] == false
             && let Some(source) = legacy
             && let Some(id) = self
@@ -389,8 +417,8 @@ impl<'a> Session<'a> {
             self.apply(&json!({(id):value}), None).await?;
         }
         let migration = legacy.map(|v| migrate(v, &self.options));
-        let mut defaults = if replace {
-            req.params["values"].clone()
+        let defaults = if let Some(requested) = requested {
+            requested.clone()
         } else if saved["configured"] == false
             && let Some(m) = &migration
         {
@@ -398,6 +426,14 @@ impl<'a> Session<'a> {
         } else {
             saved["values"].clone()
         };
+        Ok((defaults, migration))
+    }
+
+    async fn configure(&mut self, req: Request<'_>, saved: &Value) -> Result<Value> {
+        let replace = req.method == "settings.write";
+        let (mut defaults, migration) = self
+            .defaults(saved, replace.then_some(&req.params["values"]))
+            .await?;
         if let Some(native) = req.native_model.as_deref() {
             self.route(&mut defaults, native)?;
         }
@@ -512,23 +548,39 @@ impl<'a> Session<'a> {
     }
 }
 
-// 冷恢复只接受已完成且绑定一致的初始化记录。尚待首次发送或重新绑定的任务留给完整恢复流程。
-pub(super) async fn confirmed(base: &Path, key: &str, task: &Value, cwd: &Path) -> Result<Value> {
+const INITIALIZATION_LIMIT: usize = 576 * 1024;
+
+// 只有首次登记中断时才允许目录缺少绑定。已有会话绝不能由恢复日志静默替换。
+pub(super) async fn initialization(
+    base: &Path,
+    key: &str,
+    task: &Value,
+    cwd: &Path,
+) -> Result<Option<Value>> {
     let dir = base.join("session-initialization");
     let key = key.to_owned();
-    let Some(mut record) = spawn_blocking(move || records::read_limited(&dir, &key, 576 * 1024))
-        .await
-        .map_err(|_| FAILED)?
-        .map_err(|_| FAILED)?
+    let Some(record) =
+        spawn_blocking(move || records::read_limited(&dir, &key, INITIALIZATION_LIMIT))
+            .await
+            .map_err(|_| FAILED)?
+            .map_err(|_| FAILED)?
     else {
-        return Ok(json!({}));
+        return Ok(None);
     };
+    let pending = record["phase"] == "pending";
+    let unsent = record["firstPromptUnsent"] == true;
     if record["version"] != 1
-        || record["phase"] != "done"
+        || (!pending && record["phase"] != "done")
+        || record["sessionId"]
+            .as_str()
+            .is_none_or(|s| s.is_empty() || s.len() > 1024)
+        || (record.get("firstPromptUnsent").is_some() && (!unsent || task["provider"] != "codex"))
+        || record.get("settings").is_some() != (pending || unsent)
+        || (task["sessionId"].is_null() && (!pending || record.get("replacesSessionId").is_some()))
         || record["taskId"] != task["id"]
         || record["provider"] != task["provider"]
         || record.get("projectId") != task.get("projectId")
-        || record["sessionId"] != task["sessionId"]
+        || (!task["sessionId"].is_null() && record["sessionId"] != task["sessionId"])
         || record
             .get("additionalDirectories")
             .is_some_and(|v| v != &json!([]))
@@ -540,6 +592,8 @@ pub(super) async fn confirmed(base: &Path, key: &str, task: &Value, cwd: &Path) 
                 k.as_str(),
                 "version"
                     | "phase"
+                    | "firstPromptUnsent"
+                    | "settings"
                     | "taskId"
                     | "provider"
                     | "projectId"
@@ -553,6 +607,9 @@ pub(super) async fn confirmed(base: &Path, key: &str, task: &Value, cwd: &Path) 
     {
         return Err(FAILED);
     }
+    if let Some(saved) = record.get("settings") {
+        providers::validate_stored(saved)?;
+    }
     let previous = Path::new(record["cwd"].as_str().ok_or(FAILED)?);
     if !previous.is_absolute()
         || tokio::fs::canonicalize(previous)
@@ -562,21 +619,189 @@ pub(super) async fn confirmed(base: &Path, key: &str, task: &Value, cwd: &Path) 
     {
         return Err(FAILED);
     }
-    let values = record
-        .get_mut("configuration")
-        .map(Value::take)
-        .unwrap_or_else(|| json!({}));
-    providers::values(&values).then_some(values).ok_or(FAILED)
+    if record
+        .get("configuration")
+        .is_some_and(|v| !providers::values(v))
+    {
+        return Err(FAILED);
+    }
+    Ok(Some(record))
+}
+
+pub(super) async fn claim_initialization(
+    host: &Host,
+    base: &Path,
+    key: &str,
+) -> Result<(PathBuf, String, String)> {
+    let dir = private_directory(&base.join("session-initialization")).await?;
+    let lock = format!(
+        "session:{}",
+        codexly_service::local_catalog::project_path(&dir.join(key))
+    );
+    let owner = Catalog::claim(host, &lock).await?.ok_or(FAILED)?;
+    Ok((dir, lock, owner))
+}
+
+// 先在初始化锁内复核原日志和任务，再用目录的不可改绑约束发布原生 ID。
+// 回执丢失时保留 pending，下一次从目录和日志重新判断，不重复创建会话。
+pub(super) async fn recover_binding(
+    host: &Host,
+    base: &Path,
+    key: &str,
+    task: &Value,
+    cwd: &Path,
+    record: &Value,
+    cancel: &CancellationToken,
+) -> Result<Value> {
+    let (_, lock, owner) = claim_initialization(host, base, key).await?;
+    let result = async {
+        if initialization(base, key, task, cwd).await?.as_ref() != Some(record) {
+            return Err(FAILED);
+        }
+        bind(host, task, record, cancel).await
+    }
+    .await;
+    Catalog::release(host, &lock, &owner).await?;
+    result
+}
+
+async fn bind(
+    host: &Host,
+    task: &Value,
+    record: &Value,
+    cancel: &CancellationToken,
+) -> Result<Value> {
+    if host
+        .call("task.read", json!({"id":task["id"]}))
+        .await
+        .as_ref()
+        != Some(task)
+        || cancel.is_cancelled()
+    {
+        return Err(FAILED);
+    }
+    let mut expected = task.clone();
+    expected["sessionId"] = record["sessionId"].clone();
+    let patch = json!({"id":task["id"],"provider":task["provider"],"projectId":task["projectId"],"sessionId":record["sessionId"]});
+    host.call("task.patch", patch)
+        .await
+        .filter(|row| row == &expected)
+        .ok_or(FAILED)
+}
+
+mod create;
+pub(super) use create::{Creation, create};
+
+pub(super) enum Save<'a> {
+    Config(&'a Value),
+    Prompt(&'a Value),
+}
+
+pub(super) async fn save_configuration(
+    host: &Host,
+    base: &Path,
+    key: &str,
+    task: &Value,
+    previous: Option<Value>,
+    save: Save<'_>,
+    cancel: &CancellationToken,
+) -> Result<Value> {
+    let (dir, lock, owner) = claim_initialization(host, base, key).await?;
+    // Agent 往返期间不占用初始化锁。拿锁后复核任务和完整旧记录，拒绝覆盖并发修改。
+    let result = async {
+        let current = host.call("task.read", json!({"id":task["id"]})).await;
+        if cancel.is_cancelled() || current.as_ref() != Some(task) {
+            return Err(FAILED);
+        }
+        let mut next = previous.clone().unwrap_or_else(|| {
+            json!({
+                "version":1, "phase":"done", "taskId":task["id"], "provider":task["provider"],
+                "projectId":task["projectId"], "cwd":task["cwd"], "sessionId":task["sessionId"]
+            })
+        });
+        if next["phase"] == "pending" {
+            next["phase"] = json!("done");
+            if next["firstPromptUnsent"] != true {
+                next.as_object_mut().ok_or(FAILED)?.remove("settings");
+            }
+            if next.get("configuration").is_none() {
+                next["configuration"] = json!({});
+            }
+        }
+        // 首次发送前持久化关闭空会话替换窗口。即便发送回执丢失，也不能重建后再发。
+        let options = match save {
+            Save::Config(options) => options,
+            Save::Prompt(options) => {
+                if next["firstPromptUnsent"] == true {
+                    next.as_object_mut()
+                        .ok_or(FAILED)?
+                        .remove("firstPromptUnsent");
+                    next.as_object_mut().ok_or(FAILED)?.remove("settings");
+                }
+                if next.get("configuration").is_none() {
+                    next["configuration"] = json!({});
+                }
+                options
+            }
+        };
+        // 模型切换可能重置其他选项。只合并 Agent 最新公布的值，暂时隐藏的选项继续保留。
+        for option in options.as_array().ok_or(FAILED)? {
+            let id = option["id"].as_str().ok_or(FAILED)?;
+            next["configuration"][id] = option["currentValue"].clone();
+        }
+        if !providers::values(&next["configuration"]) {
+            return Err(FAILED);
+        }
+        let key = key.to_owned();
+        let cancel = cancel.clone();
+        spawn_blocking(move || {
+            let current =
+                records::read_limited(&dir, &key, INITIALIZATION_LIMIT).map_err(|_| FAILED)?;
+            if current != previous || cancel.is_cancelled() {
+                return Err(FAILED);
+            }
+            if previous.as_ref() == Some(&next) {
+                return Ok(next);
+            }
+            providers::publish_limited(&dir, &key, &next, INITIALIZATION_LIMIT)?;
+            Ok(next)
+        })
+        .await
+        .map_err(|_| FAILED)?
+    }
+    .await;
+    Catalog::release(host, &lock, &owner).await?;
+    result
+}
+
+pub(super) struct Resume<'a> {
+    pub id: &'a str,
+    pub cwd: &'a Path,
+    pub frozen: Option<&'a Value>,
+    pub values: Option<&'a Value>,
+    pub change: Option<&'a Value>,
+    pub commands: Option<tokio::sync::mpsc::Receiver<connection::live::Request>>,
+    pub include_state: bool,
+    pub updates: connection::live::SharedUpdates,
 }
 
 pub(super) async fn resume(
     cx: &ConnectionTo<Agent>,
-    id: &str,
-    cwd: &Path,
-    values: &Value,
+    request: Resume<'_>,
+    codefree: bool,
     close: bool,
     agy: bool,
 ) -> Result<Value> {
+    let Resume {
+        id,
+        cwd,
+        frozen,
+        values,
+        change,
+        commands,
+        include_state,
+        updates,
+    } = request;
     #[cfg(windows)]
     let cwd = dunce::simplified(cwd);
     let request = ResumeSessionRequest::new(id.to_owned(), cwd);
@@ -595,13 +820,78 @@ pub(super) async fn resume(
             id.clone(),
             session.config_options,
             session.modes,
-            false,
+            codefree,
             agy,
         )?;
-        state.apply(values, Some(&mut vec![])).await?;
-        Ok(Value::Array(state.options))
+        // 恢复响应前的通知只描述初始状态，必须先于任务配置应用。
+        let early = updates.lock().map_err(|_| FAILED)?.config.take();
+        if let Some(update) = early {
+            state.update(update)?;
+        }
+        // 首次初始化严格应用冻结值，过期选项不能被静默跳过。历史确认值仍按兼容规则恢复。
+        if let Some(saved) = frozen {
+            let (defaults, _) = state.defaults(saved, None).await?;
+            state.apply(&defaults, None).await?;
+        }
+        if let Some(values) = values {
+            state.apply(values, Some(&mut vec![])).await?;
+        }
+        let pending = updates.lock().map_err(|_| FAILED)?.config.take();
+        if let Some(update) = pending {
+            state.update(update)?;
+        }
+        if let Some(change) = change {
+            state.change(change).await?;
+        }
+        Result::Ok(state)
     })
     .await;
+    // 在处理请求时取快照，避免 session/close 期间的通知更改已完成的读取。
+    let response = |options: Vec<Value>, full: bool| {
+        let options = Value::Array(options);
+        if full {
+            updates.lock().map_err(|_| FAILED)?.snapshot(options)
+        } else {
+            Ok(options)
+        }
+    };
+    let result = match result {
+        Ok(Ok(mut state)) => {
+            if let Some(mut commands) = commands {
+                while let Some(request) = commands.recv().await {
+                    let result = async {
+                        let update = updates.lock().map_err(|_| FAILED)?.config.take();
+                        if let Some(update) = update {
+                            state.update(update)?;
+                        }
+                        if let Some((text, output)) = request.prompt {
+                            updates.lock().map_err(|_| FAILED)?.output = Some(output);
+                            let result = cx
+                                .send_request(PromptRequest::new(id.clone(), vec![text.into()]))
+                                .block_task()
+                                .await;
+                            updates.lock().map_err(|_| FAILED)?.output = None;
+                            return result.map(|r| json!(r.stop_reason)).map_err(|_| FAILED);
+                        }
+                        if let Some(change) = request.change {
+                            timeout(Duration::from_secs(60), state.change(&change))
+                                .await
+                                .map_err(|_| FAILED)??;
+                        }
+                        response(state.options.clone(), request.include_state)
+                    }
+                    .await;
+                    let failed = result.is_err();
+                    if request.reply.send(result).is_err() || failed {
+                        break;
+                    }
+                }
+            }
+            response(state.options, include_state)
+        }
+        _ => Err(FAILED),
+    };
+
     if close {
         timeout(
             Duration::from_secs(10),
@@ -611,7 +901,7 @@ pub(super) async fn resume(
         .map_err(|_| FAILED)?
         .map_err(|_| FAILED)?;
     }
-    result.map_err(|_| FAILED)?
+    result
 }
 
 pub(super) async fn run(

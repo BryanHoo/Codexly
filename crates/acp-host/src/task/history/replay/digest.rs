@@ -63,7 +63,7 @@ pub(super) fn encode(value: &Value) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-pub(super) fn digest(value: &Value) -> Option<String> {
+pub(in crate::task::history) fn digest(value: &Value) -> Option<String> {
     Some(encode_lower_hex(Sha256::digest(encode(value)?)))
 }
 

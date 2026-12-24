@@ -18,24 +18,33 @@ pub(crate) struct Views {
 
 #[derive(Default)]
 pub(super) struct View {
+    pub(super) live: Option<crate::agents::Live>,
     leases: HashSet<String>,
-    cache: Option<(String, String)>,
+    cache: Option<(PathBuf, String)>,
 }
 
 impl View {
-    pub(super) async fn acquire(&mut self, host: &Host, key: String) -> Option<bool> {
+    pub(super) async fn acquire(&mut self, host: &Host, dir: &Path) -> Option<bool> {
         if let Some((held, _)) = &self.cache {
-            return (held == &key).then_some(true);
+            return (held == dir).then_some(true);
         }
+        let key = format!("history-cache:{}", project_path(dir));
         let owner = Catalog::claim(host, &key).await.ok()?;
-        self.cache = owner.map(|owner| (key, owner));
+        self.cache = owner.map(|owner| (dir.to_owned(), owner));
         Some(self.cache.is_some())
     }
 
+    pub(super) async fn close_session(&mut self) {
+        crate::agents::Live::close(&mut self.live).await;
+    }
     async fn release(&mut self, host: &Host) -> Option<()> {
-        if let Some((key, owner)) = &self.cache {
-            Catalog::release(host, key, owner).await.ok()?;
+        self.close_session().await;
+        if let Some((dir, owner)) = &self.cache {
+            let key = format!("history-cache:{}", project_path(dir));
+            update_policy(dir.clone(), true).await;
+            Catalog::release(host, &key, owner).await.ok()?;
             self.cache = None;
+            let _ = host.maintenance.try_send(());
         }
         Some(())
     }
@@ -55,36 +64,62 @@ impl View {
         if method == "task.read" {
             return history::read(host, self, scope, params, id, cancel).await;
         }
-        if method == "session.config.read" {
-            if params.as_object()?.len() != 1
-                || scope["runtimeWorkspaceRoots"].as_array()?.len() != 1
-            {
-                return None;
-            }
-            let task = metadata(host, scope, id, &cancel).await?;
-            let cwd = authorized_directory(host, scope, Some(absolute(&task["cwd"])?)).await?;
-            // 只恢复已绑定且空闲的会话。其他宿主持有缓存时不能争抢原生写入权。
-            if task["status"] != "idle" || task["sessionId"].as_str()?.is_empty() {
-                return None;
-            }
-            let (key, dir, acquired) = history::acquire(host, self, id).await?;
-            if !acquired {
-                return None;
-            }
-            // 已淘汰的历史必须通过 load 重放，resume 无法补齐正文。
-            match tokio::fs::symlink_metadata(dir.join("cache-evicted")).await {
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        if matches!(
+            method,
+            "session.state.read" | "session.config.read" | "session.config.write"
+        ) {
+            let change = match (method, params.as_object()?.len()) {
+                ("session.state.read" | "session.config.read", 1) => None,
+                ("session.config.write", 3) if crate::agents::valid_change(params) => Some(params),
                 _ => return None,
-            }
-            // 领取期间目录可能已改绑，迟到的快照不得用于恢复旧会话。
-            if metadata(host, scope, id, &cancel).await? != task {
+            };
+            if scope["runtimeWorkspaceRoots"].as_array()?.len() != 1 {
                 return None;
             }
-            return host
-                .agents
-                .restore_session(host, &task, &key, &cwd, &cancel, None)
-                .await
-                .ok();
+            let result = async {
+                let task = metadata(host, scope, id, &cancel).await?;
+                let cwd = authorized_directory(host, scope, Some(absolute(&task["cwd"])?)).await?;
+                // 只处理空闲任务，首次创建与中断恢复共用任务租约。其他宿主持有缓存时不能争抢原生写入权。
+                if task["status"] != "idle"
+                    || !matches!(task.get("sessionId"), Some(Value::Null | Value::String(_)))
+                {
+                    return None;
+                }
+                let (key, dir, acquired) = history::acquire(host, self, id).await?;
+                if !acquired {
+                    return None;
+                }
+                // 已淘汰的历史必须通过 load 重放，resume 无法补齐正文。
+                match tokio::fs::symlink_metadata(dir.join("cache-evicted")).await {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    _ => return None,
+                }
+                // 领取期间目录可能已改绑，迟到的快照不得用于恢复旧会话。
+                if metadata(host, scope, id, &cancel).await? != task {
+                    return None;
+                }
+                host.agents
+                    .restore_session(
+                        host,
+                        &task,
+                        &key,
+                        &cwd,
+                        &cancel,
+                        crate::agents::Restore::Config {
+                            change,
+                            state: method == "session.state.read",
+                            slot: (!self.leases.is_empty()).then_some(&mut self.live),
+                        },
+                    )
+                    .await
+                    .ok()
+            }
+            .await;
+            // 绑定校验失败或配置未能提交时，原进程可能仍持有旧身份或未确认值。
+            if result.is_none() {
+                self.close_session().await;
+            }
+            return result;
         }
         let lease = params["leaseId"].as_str()?;
         if params.as_object()?.len() != 2
@@ -138,10 +173,22 @@ impl Views {
             .entry(key.clone())
             .or_default()
             .clone();
-        let mut view = entry.lock().await;
-        let result = view.apply(host, method, scope, params, id, cancel).await;
+        let turn = matches!(method, "turn.start" | "prompt.start");
+        // 活动回合期间拒绝重复提交，不能排队到前一回合结束后再发送。
+        let mut view = if turn {
+            entry.try_lock().ok()?
+        } else {
+            entry.lock().await
+        };
+        let result = if turn {
+            history::turn::start(host, &mut view, message, &cancel).await
+        } else {
+            view.apply(host, method, scope, params, id, cancel).await
+        };
         if view.leases.is_empty() {
-            view.release(host).await?;
+            if view.release(host).await.is_none() {
+                return result.filter(|_| turn);
+            }
             // 除映射和当前请求外没有等待者，才可移除串行队列。
             if Rc::strong_count(&entry) == 2 {
                 self.tasks.borrow_mut().remove(&key);

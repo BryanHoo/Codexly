@@ -2,7 +2,7 @@ use super::*;
 use serde_json::Map;
 
 #[derive(Default)]
-pub(super) struct Items {
+pub(in crate::task::history) struct Items {
     // preserve_order 保持首次出现的位置，后续更新按原生 ID 原位合并。
     entries: Map<String, Value>,
     group: &'static str,
@@ -90,6 +90,23 @@ impl Items {
             files.push(attachment);
         }
         Some(())
+    }
+
+    // 活动回合复用回放的分组与摘要上限。仅交付新追加的部分，避免逐块复制全部正文。
+    pub(in crate::task::history) fn stream(
+        &mut self,
+        kind: &'static str,
+        id: Option<&str>,
+        text: &str,
+    ) -> Option<(String, Option<Value>, &str)> {
+        let count = self.entries.len();
+        let key = self.message_key(kind, id)?;
+        let field = if kind == "thought" { "summary" } else { "text" };
+        let initial = (self.entries.len() != count).then(|| self.entries[&key].clone());
+        let start = self.entries[&key][field].as_str()?.len();
+        self.message(kind, id, text)?;
+        let delta = self.entries[&key][field].as_str()?.get(start..)?;
+        Some((key, initial, delta))
     }
 
     pub(super) fn message(
@@ -267,7 +284,7 @@ impl Items {
         )
     }
 
-    pub(super) fn finish(self) -> Vec<Value> {
+    pub(in crate::task::history) fn finish(self) -> Vec<Value> {
         self.entries
             .into_iter()
             .map(|(_, mut item)| {

@@ -1,5 +1,7 @@
 pub(super) mod attachments;
+pub(super) mod cache;
 mod replay;
+pub(super) mod turn;
 use super::*;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use codexly_service::encoding::encode_lower_hex;
@@ -145,7 +147,11 @@ fn read_head(dir: &Path) -> Option<Value> {
 }
 
 fn needs_replay(dir: &Path, head: &Value, codex_updated: Option<f64>) -> bool {
-    if head.is_null() || head["turnPending"] == true || head["incomplete"] == true {
+    if head.is_null()
+        || head["turnPending"] == true
+        || head["incomplete"] == true
+        || fs::symlink_metadata(dir.join("cache-evicted")).is_ok()
+    {
         return true;
     }
     // 旧版 Codex 历史没有待补回合标记，只有任务比非空历史更新时才回放。
@@ -226,8 +232,7 @@ pub(super) async fn acquire(
     let base = tokio::fs::canonicalize(history.parent()?).await.ok()?;
     let root = directory(base.join(history.file_name()?)).await?;
     let dir = directory(root.join(&key)).await?;
-    let lease = format!("history-cache:{}", project_path(&dir));
-    let acquired = view.acquire(host, lease).await?;
+    let acquired = view.acquire(host, &dir).await?;
     Some((key, dir, acquired))
 }
 
@@ -296,6 +301,7 @@ pub(super) async fn read(
         match first {
             FirstPage::Cached(turns, next) => cached = Some((turns, next)),
             FirstPage::Replay(prior, mode) => {
+                view.close_session().await;
                 let cold = prior.is_null();
                 let result =
                     replay::load(host, scope, &task, &key, &dir, &cancel, (prior, mode)).await;

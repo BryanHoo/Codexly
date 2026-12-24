@@ -22,11 +22,19 @@ pub(super) fn notify(tx: &Commands, params: &Value) {
     else {
         return;
     };
-    let Some(items) = update["availableCommands"].as_array() else {
-        return;
-    };
+    if let Some(list) = project_commands(&update["availableCommands"]) {
+        tx.send_modify(|entries| {
+            if entries.len() < 16 || entries.contains_key(id) {
+                entries.insert(id.to_owned(), list);
+            }
+        });
+    }
+}
+
+pub(super) fn project_commands(value: &Value) -> Option<Value> {
+    let items = value.as_array()?;
     if !serde_json::to_vec(items).is_ok_and(|bytes| bytes.len() <= 256 * 1024) {
-        return;
+        return None;
     }
     let list: Option<Vec<_>> = items
         .iter()
@@ -42,13 +50,7 @@ pub(super) fn notify(tx: &Commands, params: &Value) {
             Some(command)
         })
         .collect();
-    if let Some(list) = list {
-        tx.send_modify(|entries| {
-            if entries.len() < 16 || entries.contains_key(id) {
-                entries.insert(id.to_owned(), Value::Array(list));
-            }
-        });
-    }
+    list.map(Value::Array)
 }
 
 pub(super) async fn commands(tx: &Commands, id: &str) -> Value {

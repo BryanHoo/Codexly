@@ -1,4 +1,5 @@
 mod history;
+pub(crate) use history::cache::{maintain, update_policy};
 mod views;
 use crate::transport::Host;
 use codexly_service::{local_catalog::project_path, valid_agent_engine, workspace};

@@ -21,6 +21,8 @@ type Reply = oneshot::Sender<Option<Value>>;
 
 // 所有分派在同一个事件循环推进，回执表只在登记和移除时借用，不跨 await。
 pub struct Host {
+    pub(crate) sessions: mpsc::Sender<crate::agents::SessionJob>,
+    pub(crate) maintenance: mpsc::Sender<()>,
     pub(crate) views: crate::task::Views,
     pub(crate) agents: crate::agents::Catalog,
     pub(crate) probes: mpsc::Sender<crate::agents::SnapshotProbe>,
@@ -29,10 +31,11 @@ pub struct Host {
     failed: CancellationToken,
     next: Cell<u64>,
     catalog: RefCell<HashMap<u64, Reply>>,
+    requests: RefCell<HashMap<i64, (CancellationToken, bool)>>,
 }
 
 impl Host {
-    fn send(&self, message: Value) -> Status {
+    pub(crate) fn send(&self, message: Value) -> Status {
         let mut bytes = serde_json::to_vec(&message).map_err(|_| OUTPUT)?;
         bytes.push(b'\n');
         let total = self.queued.get() + bytes.len();
@@ -42,6 +45,12 @@ impl Host {
         }
         self.queued.set(total);
         Ok(())
+    }
+
+    // 提交回执发出后允许复用请求编号，后台回合仍计入容量，但不能再接受该编号的取消。
+    pub(crate) fn submitted(&self, id: i64, turn: &Value) -> Status {
+        self.requests.borrow_mut().remove(&id).ok_or(INVALID)?;
+        self.send(json!({"id":id,"result":turn}))
     }
 
     pub async fn call(&self, operation: &'static str, payload: Value) -> Option<Value> {
@@ -125,7 +134,14 @@ impl Host {
                 );
             }
             Some(
-                method @ ("task.read" | "task.retain" | "task.release" | "session.config.read"),
+                method @ ("turn.start"
+                | "prompt.start"
+                | "task.read"
+                | "task.retain"
+                | "task.release"
+                | "session.state.read"
+                | "session.config.read"
+                | "session.config.write"),
             ) => self.views.request(self, method, &message, cancel).await,
             Some(method @ "attachment.export") => {
                 return (
@@ -154,12 +170,20 @@ impl Host {
         }
     }
 
-    async fn listen(&self, mut probes: mpsc::Receiver<crate::agents::SnapshotProbe>) -> Status {
+    async fn listen(
+        &self,
+        releases: mpsc::Receiver<()>,
+        mut sessions: mpsc::Receiver<crate::agents::SessionJob>,
+        mut probes: mpsc::Receiver<crate::agents::SnapshotProbe>,
+    ) -> Status {
         let mut active = FuturesUnordered::new();
+        let mut live = FuturesUnordered::new();
         let mut input = BufReader::new(tokio::io::stdin());
         let mut line = Vec::new();
-        let mut requests = HashMap::<i64, (CancellationToken, bool)>::new();
+
         let mut jobs = FuturesUnordered::new();
+        let maintenance = crate::task::maintain(self, releases);
+        tokio::pin!(maintenance);
         let prepare = self.agents.prepare(self);
         tokio::pin!(prepare);
         let mut prepared = false;
@@ -169,9 +193,10 @@ impl Host {
             tokio::select! {
                 biased;
                 _ = self.failed.cancelled() => return Err(OUTPUT),
-                Some((id, result)) = jobs.next(), if !jobs.is_empty() => {
+                Some((id, result, turn)) = jobs.next(), if !jobs.is_empty() => {
                     let result: Result<Value, &str> = result;
-                    let snapshot = requests.remove(&id).is_some_and(|(_, snapshot)| snapshot);
+                    if turn && result.is_ok(){continue;}
+                    let (_,snapshot)=self.requests.borrow_mut().remove(&id).ok_or(INVALID)?;
                     self.send(match result {
                         Ok(value) => {
                             let mut frame = json!({"id":id});
@@ -186,12 +211,16 @@ impl Host {
                     })?;
                     continue;
                 }
+                // SDK 连接需要持续轮询，但空闲会话不占前台请求名额和 Agent 身份锁。
+                Some(())=live.next(), if !live.is_empty()=>continue,
+                Some(session)=sessions.recv()=>{live.push(session.run());continue;}
                 // 快照就绪后允许原连接继续拉取历史目录。仍在同一事件循环推进，EOF 一并回收子进程。
                 Some(())=active.next(), if !active.is_empty()=>continue,
                 Some(probe)=probes.recv(), if active.len()<32=>{
                     active.push(probe.run(self));
                     continue;
                 }
+                _ = &mut maintenance => return Err(OUTPUT),
                 _ = &mut prepare, if !prepared => { prepared=true; continue; }
                 read = reader.read_until(b'\n', &mut line) => read.map_err(|_| "ACP_HOST_STDIN_FAILED")?,
             };
@@ -211,7 +240,7 @@ impl Host {
                 self.acknowledge(id.as_u64().ok_or(INVALID)?, frame);
             } else if let Some(id) = frame.get("cancelId") {
                 let id = id.as_i64().ok_or(INVALID)?;
-                if let Some((token, _)) = requests.get(&id) {
+                if let Some((token, ..)) = self.requests.borrow().get(&id) {
                     token.cancel();
                 }
             } else {
@@ -219,16 +248,25 @@ impl Host {
                     .as_i64()
                     .filter(|n| n.unsigned_abs() <= 9_007_199_254_740_991)
                     .ok_or(INVALID)?;
-                if requests.contains_key(&id) {
+                if self.requests.borrow().contains_key(&id) {
                     return Err(INVALID);
                 }
-                if requests.len() >= 32 {
+                if jobs.len() >= 32 {
                     self.send(json!({"id":id,"error":"ACP_HOST_CAPACITY"}))?;
                     continue;
                 }
                 let cancel = CancellationToken::new();
-                requests.insert(id, (cancel.clone(), frame["method"] == "task.read"));
-                jobs.push(self.dispatch(id, frame, cancel));
+                self.requests
+                    .borrow_mut()
+                    .insert(id, (cancel.clone(), frame["method"] == "task.read"));
+                jobs.push(async move {
+                    let turn = matches!(
+                        frame["method"].as_str(),
+                        Some("turn.start" | "prompt.start")
+                    );
+                    let (_, result) = self.dispatch(id, frame, cancel).await;
+                    (id, result, turn)
+                });
             }
         }
     }
@@ -238,7 +276,11 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
     let (output, mut frames) = mpsc::channel(4096);
     let queued = Rc::new(Cell::new(0));
     let (probes, pending) = mpsc::channel(32);
+    let (maintenance, releases) = mpsc::channel(1);
+    let (sessions, session_jobs) = mpsc::channel(crate::agents::SESSION_LIMIT);
     let host = Host {
+        sessions,
+        maintenance,
         views: Default::default(),
         probes,
         agents: crate::agents::Catalog::new(directory, application),
@@ -247,6 +289,7 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
         failed: CancellationToken::new(),
         next: Cell::new(1),
         catalog: RefCell::default(),
+        requests: Default::default(),
     };
     let writer = async {
         let mut stdout = tokio::io::stdout();
@@ -263,6 +306,9 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
         Ok(())
     };
     // 正常 EOF 后释放唯一发送端，让写端排空已入队的响应。任一管道失败则立即终止。
-    tokio::try_join!(async move { host.listen(pending).await }, writer)?;
+    tokio::try_join!(
+        async move { host.listen(releases, session_jobs, pending).await },
+        writer
+    )?;
     Ok(())
 }

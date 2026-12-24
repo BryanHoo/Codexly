@@ -26,7 +26,7 @@ fn local_item(item: &Value) -> bool {
         || derived(item)
 }
 
-fn fingerprint(entry: &Value) -> Option<String> {
+pub(in crate::task::history) fn fingerprint(entry: &Value) -> Option<String> {
     if entry["version"] == 2 {
         return Some(entry["replayFingerprint"].as_str()?.to_owned());
     }

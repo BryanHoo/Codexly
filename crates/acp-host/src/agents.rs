@@ -6,8 +6,11 @@ mod elicitation;
 mod history;
 mod identity;
 pub use connection::doctor;
-pub(crate) use connection::{ReplayEvent, SnapshotProbe};
+pub(crate) use connection::{
+    Live, ReplayEvent, Restore, SessionJob, SnapshotProbe, live::SESSION_LIMIT,
+};
 pub(crate) use providers::private_directory;
+pub(crate) use settings::valid_change;
 mod discovery;
 mod install;
 mod native;
@@ -188,6 +191,7 @@ struct Operation {
 }
 
 pub struct Catalog {
+    sessions: RefCell<Vec<(String, CancellationToken)>>,
     dir: PathBuf,
     application: Option<PathBuf>,
     selected: std::sync::Arc<release::Selected>,
@@ -212,6 +216,7 @@ impl Catalog {
             application,
             selected: std::sync::Arc::new(release::select(&dir)),
             dir,
+            sessions: RefCell::default(),
             scan: Mutex::new(false),
             checked: Cell::new(None),
             detected: RefCell::default(),
@@ -227,6 +232,14 @@ impl Catalog {
             identity_locks: RefCell::default(),
         }
     }
+    fn stop_sessions(&self, engine: &str) {
+        for (id, stop) in self.sessions.borrow().iter() {
+            if id == engine {
+                stop.cancel();
+            }
+        }
+    }
+
     pub fn progress(&self) -> Value {
         let mut value = json!({"operations":self.operations.borrow().values().map(|op|&op.progress).collect::<Vec<_>>()});
         if let Some(checked) = self.checked.get() {
@@ -314,6 +327,13 @@ impl Catalog {
             format!("agents:{}", target.join(engine).display())
         };
         let owner = Self::claim(host, &key).await?.ok_or(FAILED)?;
+        if matches!(
+            change,
+            Change::Record(records::Change::Remove | records::Change::Configure(..))
+                | Change::Install(..)
+        ) {
+            self.stop_sessions(engine);
+        }
         let result = match change {
             Change::Native(update) => spawn_blocking(move || update.commit())
                 .await

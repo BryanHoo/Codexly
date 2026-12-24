@@ -1,3 +1,4 @@
+pub(super) mod live;
 use super::*;
 use agent_client_protocol::{
     Agent, Client, Lines, UntypedMessage,
@@ -14,6 +15,7 @@ use agent_client_protocol::{
 };
 use codexly_service::acp_process::ProcessGuard;
 use futures_util::{SinkExt, TryStreamExt};
+pub(crate) use live::{Live, SessionJob};
 use std::{env, process::Stdio, time::Duration};
 use tokio::{process::Command, sync::watch, time::timeout};
 use tokio_util::codec::{FramedRead, FramedWrite, LinesCodec};
@@ -29,12 +31,22 @@ pub(crate) enum ReplayEvent {
 
 type ReplaySender = tokio::sync::mpsc::Sender<ReplayEvent>;
 
+pub(crate) enum Restore<'a> {
+    Replay(ReplaySender),
+    Config {
+        change: Option<&'a Value>,
+        state: bool,
+        slot: Option<&'a mut Option<Live>>,
+    },
+}
+
 enum Action<'a> {
-    Load(&'a str, &'a Path, ReplaySender),
+    Load(&'a str, &'a Path, ReplaySender, &'a mut bool),
     Doctor,
     Settings(settings::Request<'a>),
     Import(&'a Host),
-    Resume(&'a str, &'a Path, &'a Value),
+    Resume(settings::Resume<'a>, &'a mut bool),
+    Create(settings::Creation<'a>),
     Quota(watch::Sender<Option<Value>>),
     Providers(&'a providers::Edit, bool),
     Inspect(
@@ -208,7 +220,8 @@ async fn exchange(
         }
     }
     match action {
-        Action::Load(id, cwd, tx) => {
+        Action::Load(id, cwd, tx, replayable) => {
+            *replayable = caps.load_session;
             if !caps.load_session {
                 return Err(FAILED);
             }
@@ -237,15 +250,30 @@ async fn exchange(
             }
             Ok(Value::Null)
         }
-        Action::Resume(id, cwd, values) => {
+        Action::Create(request) => {
+            // 首次初始化使用短连接。没有 resume 时不能创建关闭后无法恢复的会话。
+            if caps.session_capabilities.resume.is_none() {
+                return Err(FAILED);
+            }
+            settings::create(
+                &cx,
+                request,
+                saved,
+                codefree,
+                caps.session_capabilities.close.is_some(),
+                name == "Antigravity ACP Server",
+            )
+            .await
+        }
+        Action::Resume(request, replayable) => {
+            *replayable = caps.load_session;
             if caps.session_capabilities.resume.is_none() {
                 return Err(FAILED);
             }
             settings::resume(
                 &cx,
-                id,
-                cwd,
-                values,
+                request,
+                codefree,
                 caps.session_capabilities.close.is_some(),
                 name == "Antigravity ACP Server",
             )
@@ -571,7 +599,7 @@ async fn probe(
     let requires_account = engine == CODEFREE
         && (matches!(
             action,
-            Action::Import(_) | Action::Resume(..) | Action::Load(..)
+            Action::Import(_) | Action::Create(_) | Action::Resume(..) | Action::Load(..)
         ) || matches!(&action,Action::Settings(req) if req.method=="settings.preview"));
     if engine == CODEFREE
         && (requires_account || matches!(action, Action::Inspect(..)))
@@ -639,7 +667,15 @@ async fn probe(
         _ => None,
     };
     let replay = match &action {
-        Action::Load(id, _, tx) => Some((id.to_string(), tx.clone())),
+        Action::Load(id, _, tx, _) => Some((id.to_string(), tx.clone())),
+        _ => None,
+    };
+    let opening = match &action {
+        Action::Create(req) => Some(req.updates.clone()),
+        _ => None,
+    };
+    let config = match &action {
+        Action::Resume(request, _) => Some((request.id.to_owned(), request.updates.clone())),
         _ => None,
     };
     let opened = questions.clone();
@@ -663,6 +699,33 @@ async fn probe(
                 match (msg.method(), &opened) {
                     ("elicitation/complete" | "$/cancel_request", Some(a)) => a.notification(&msg),
                     ("session/update", _) => {
+                        // new 响应前也可能收到命令公告。按 ID 暂存，限制未确认会话和单条通知的大小。
+                        if let Some(opening) = &opening
+                            && let Some(id) = msg.params()["sessionId"]
+                                .as_str()
+                                .filter(|id| !id.is_empty() && id.len() <= 1024)
+                            && let Ok(mut entries) = opening.lock()
+                            && (entries.len() < 16 || entries.contains_key(id))
+                            && serde_json::to_vec(&msg.params()["update"])
+                                .is_ok_and(|v| v.len() <= 256 * 1024)
+                        {
+                            entries
+                                .entry(id.to_owned())
+                                .or_default()
+                                .notify(&msg.params()["update"]);
+                        }
+                        if let Some((id, update)) = &config
+                            && msg.params()["sessionId"] == *id
+                        {
+                            // 不跨 await 持锁。容量一的通道让消费速度约束 Agent 的通知流。
+                            let output = update.lock().ok().and_then(|mut latest| {
+                                latest.notify(&msg.params()["update"]);
+                                latest.output.clone()
+                            });
+                            if let Some(tx) = output {
+                                let _ = tx.send(msg.params()["update"].clone()).await;
+                            }
+                        }
                         if let Some((id, tx)) = &replay
                             && msg.params()["sessionId"] == *id
                         {
@@ -763,14 +826,20 @@ impl Catalog {
         key: &str,
         cwd: &Path,
         cancel: &CancellationToken,
-        replay: Option<ReplaySender>,
+        restore: Restore<'_>,
     ) -> Result<Value> {
         let engine = task["provider"].as_str().ok_or(FAILED)?;
-        let id = task["sessionId"].as_str().ok_or(FAILED)?;
         let _foreground = self.foreground(engine);
         let _guard = self.identity_lock(engine, cancel).await?;
         let base = self.dir.parent().ok_or(FAILED)?;
-        let values = settings::confirmed(base, key, task, cwd).await?;
+        let previous = settings::initialization(base, key, task, cwd).await?;
+        let frozen = previous
+            .as_ref()
+            .filter(|v| v["phase"] == "pending")
+            .map(|v| &v["settings"]);
+        if task["sessionId"] == "" || (frozen.is_some() && matches!(restore, Restore::Replay(_))) {
+            return Err(FAILED);
+        }
         let mut stored = self.stored(engine).await?;
         if stored["enabled"] != true {
             return Err(FAILED);
@@ -778,16 +847,170 @@ impl Catalog {
         let record = self
             .launch_record(host, engine, &mut stored, cancel)
             .await?;
+        if task["sessionId"].is_null() && previous.is_none() {
+            let Restore::Config {
+                change,
+                state,
+                slot,
+            } = restore
+            else {
+                return Err(FAILED);
+            };
+            if let Some(slot) = slot {
+                Live::close(slot).await;
+            }
+            let settings_dir = base.join("settings");
+            let app = self.application.clone();
+            let provider = engine.to_owned();
+            let saved =
+                spawn_blocking(move || settings::read(&settings_dir, &provider, app.as_deref()))
+                    .await
+                    .map_err(|_| FAILED)??;
+            let (dir, lock, owner) = settings::claim_initialization(host, base, key).await?;
+            let mut bound = None;
+            let action = Action::Create(settings::Creation {
+                host,
+                task,
+                cwd,
+                dir: &dir,
+                key,
+                cancel,
+                change,
+                include_state: state,
+                updates: Default::default(),
+                bound: &mut bound,
+            });
+            let result = probe(engine, &record, cwd, action, &saved).await;
+            Catalog::release(host, &lock, &owner).await?;
+            let options = result?;
+            let (task, pending) = bound.ok_or(FAILED)?;
+            let confirmed = options.get("configOptions").unwrap_or(&options);
+            settings::save_configuration(
+                host,
+                base,
+                key,
+                &task,
+                Some(pending),
+                settings::Save::Config(confirmed),
+                cancel,
+            )
+            .await?;
+            return Ok(options);
+        }
         let saved = providers::load(base, engine).await?;
-        let action = match replay {
-            Some(tx) => Action::Load(id, cwd, tx),
-            None => Action::Resume(id, cwd, &values),
+        let recovered;
+        let task = if task["sessionId"].is_null() {
+            recovered = settings::recover_binding(
+                host,
+                base,
+                key,
+                task,
+                cwd,
+                previous.as_ref().ok_or(FAILED)?,
+                cancel,
+            )
+            .await?;
+            &recovered
+        } else {
+            task
         };
-        tokio::select! {
+        let id = task["sessionId"].as_str().ok_or(FAILED)?;
+        let completing = frozen.is_some();
+        let writing = matches!(
+            restore,
+            Restore::Config {
+                change: Some(_),
+                ..
+            }
+        );
+        let mut replayable = true;
+        let action = match restore {
+            Restore::Replay(tx) => Action::Load(id, cwd, tx, &mut replayable),
+            Restore::Config {
+                change,
+                state,
+                mut slot,
+            } => {
+                // pending 先用短连接完成初始化，落盘成功前不能发布可复用的会话。
+                if let Some(slot) = slot.as_deref_mut()
+                    && completing
+                {
+                    Live::close(slot).await;
+                }
+                if let Some(slot) = slot.filter(|_| !completing) {
+                    let binding = live::Binding {
+                        engine: engine.to_owned(),
+                        id: id.to_owned(),
+                        cwd: cwd.to_owned(),
+                        record: record.clone(),
+                        saved: saved.clone(),
+                    };
+                    if !slot
+                        .as_ref()
+                        .is_some_and(|live| live.matches(&binding, &previous))
+                    {
+                        Live::close(slot).await;
+                        *slot =
+                            Live::start(host, binding, &previous, base.join("history").join(key));
+                    }
+                    if let Some(live) = slot {
+                        let options = live.request(change, state, cancel).await?;
+                        if writing {
+                            live.confirmed = Some(
+                                settings::save_configuration(
+                                    host,
+                                    base,
+                                    key,
+                                    task,
+                                    previous,
+                                    settings::Save::Config(&options),
+                                    cancel,
+                                )
+                                .await?,
+                            );
+                        }
+                        return Ok(options);
+                    }
+                }
+                Action::Resume(
+                    settings::Resume {
+                        updates: Default::default(),
+                        include_state: state,
+                        id,
+                        cwd,
+                        frozen,
+                        values: previous.as_ref().and_then(|v| v.get("configuration")),
+                        change,
+                        commands: None,
+                    },
+                    &mut replayable,
+                )
+            }
+        };
+        let result = tokio::select! {
             biased;
             _=cancel.cancelled()=>Err(FAILED),
             result=probe(engine,&record,cwd,action,&saved)=>result,
+        };
+        // Agent 明确撤回 loadSession 时，即使恢复失败也要在释放缓存租约前撤销旧回收资格。
+        if !replayable {
+            crate::task::update_policy(base.join("history").join(key), false).await;
         }
+        let options = result?;
+        if writing || completing {
+            let confirmed = options.get("configOptions").unwrap_or(&options);
+            settings::save_configuration(
+                host,
+                base,
+                key,
+                task,
+                previous,
+                settings::Save::Config(confirmed),
+                cancel,
+            )
+            .await?;
+        }
+        Ok(options)
     }
 
     pub(super) async fn connected(
@@ -962,6 +1185,12 @@ impl Catalog {
             "agent.logout" if p.as_object().is_some_and(|m| m.len() == 1) => Action::Logout,
             _ => return Err(FAILED),
         };
+        if matches!(
+            method,
+            "agent.authenticate" | "agent.logout" | "providers.set" | "providers.disable"
+        ) {
+            self.stop_sessions(engine);
+        }
         let mut result = tokio::select! {
             biased;
             _=cancel.cancelled()=>Err(FAILED),

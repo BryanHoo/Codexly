@@ -1,6 +1,6 @@
-mod align;
-mod digest;
-mod items;
+pub(super) mod align;
+pub(super) mod digest;
+pub(super) mod items;
 pub(super) mod legacy;
 mod media;
 mod overflow;
@@ -304,10 +304,13 @@ impl Staged {
         }
         let path = dir.join(format!("{generation}.jsonl"));
         drop(self.data.persist_noclobber(&path).ok()?);
+        // 淘汰中断时 current 可能已删除、附件只删了一半。允许增补缺少的文件，仍禁止覆盖冲突正文。
+        let repair_files = !self.prior.is_null()
+            || fs::symlink_metadata(dir.join("cache-evicted")).is_ok_and(|m| m.is_file());
         // 选择性修复只引用本地已有附件，不发布原生回放里额外的媒体。
         let publication = if self.repair.is_some() {
             attachments::Publication::default()
-        } else if let Some(publication) = self.pending.publish(!self.prior.is_null()) {
+        } else if let Some(publication) = self.pending.publish(repair_files) {
             publication
         } else {
             let _ = fs::remove_file(path);
@@ -325,6 +328,9 @@ impl Staged {
             return None;
         }
         publication.commit();
+        if self.prior.is_null() {
+            cache::rebuilt(dir);
+        }
         // 新正文已可见后才能清除淘汰标志。绝不因清理失败回滚已发布的代际。
         match fs::remove_file(dir.join("cache-evicted")) {
             Ok(()) => Some(()),
@@ -368,8 +374,14 @@ pub(super) async fn load(
         let task_id = id.to_owned();
         let writer = tokio::task::spawn_blocking(move || stage(&path, task_id, plan, rx));
         let (response, staged) = tokio::join!(
-            host.agents
-                .restore_session(host, task, key, &cwd, &stop, Some(tx)),
+            host.agents.restore_session(
+                host,
+                task,
+                key,
+                &cwd,
+                &stop,
+                crate::agents::Restore::Replay(tx)
+            ),
             async {
                 let staged = writer.await.ok().flatten();
                 if staged.is_none() {

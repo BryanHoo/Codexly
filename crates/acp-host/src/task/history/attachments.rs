@@ -116,7 +116,7 @@ impl Pending {
         match fs::symlink_metadata(&path) {
             Ok(meta) if meta.is_dir() => {
                 let key = hash(self.task.as_bytes());
-                // 冷启动中断仅复用完整仓储。持有旧历史租约时才允许增补，先写正文再写引用。
+                // 首次建库中断只复用完整仓储，修复已有历史或淘汰中断时才允许增补。先写正文再写引用。
                 for kind in ["blobs", "references"] {
                     let existing = folder(&folder(&path, kind, repair)?, &key, repair)?;
                     let source = staged.path().join(kind).join(&key);

@@ -114,6 +114,11 @@ pub(super) fn read(dir: &Path, engine: &str) -> Result<Value> {
     let Some(v) = records::read_json(dir, engine).map_err(|_| FAILED)? else {
         return Ok(json!({"version":1,"configured":false,"values":{}}));
     };
+    validate_stored(&v)?;
+    Ok(v)
+}
+
+pub(super) fn validate_stored(v: &Value) -> Result<()> {
     // 复用 TS 设置格式，损坏的默认值和迁移记录也不能被一次路由写入掩盖。
     let mut seen = BTreeSet::new();
     if v["version"] != 1
@@ -147,15 +152,15 @@ pub(super) fn read(dir: &Path, engine: &str) -> Result<Value> {
         })
         || v.get("disabledProviders").is_some_and(|x| {
             !x.is_array()
-                || disabled(&v).len() > 128
-                || disabled(&v)
+                || disabled(v).len() > 128
+                || disabled(v)
                     .iter()
                     .any(|d| !id(d) || !seen.insert(d.as_str()))
         })
     {
         return Err(FAILED);
     }
-    Ok(v)
+    Ok(())
 }
 
 pub(super) async fn load(cwd: &Path, engine: &str) -> Result<Value> {

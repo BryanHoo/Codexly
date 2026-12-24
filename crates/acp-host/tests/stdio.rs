@@ -1423,6 +1423,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    send({id,result:{}});
  }else if(method==="session/set_config_option"){
    if(params.sessionId!=="hidden-session")process.exit(8);
+   if(mode==="resume-hold")return;
    if(mode==="resume-config-error"){send({id,error:{code:-32603,message:"private"}});return;}
    if(params.configId==="pick"){model=params.value;effort="low";}
    else if(params.configId==="effort"&&model==="b")effort=params.value;
@@ -1526,12 +1527,53 @@ createInterface({input:process.stdin}).on("line",line=>{
    }
    if(mode==="load-tool")send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"tool_call"}}});
    send(mode==="load-error"?{id,error:{code:-32603,message:"private"}}:{id,result:{}});
+ }else if(method==="session/prompt"){
+   if(params.sessionId!=="hidden-session" || params.prompt.length!==1 || params.prompt[0].text!=="你好" || params.prompt[0].type!=="text")process.exit(32);
+   const chunk=(sessionId,text,sessionUpdate="agent_message_chunk")=>send({method:"session/update",params:{sessionId,update:{sessionUpdate,content:{type:"text",text}}}});
+   chunk("other","private");
+   chunk(params.sessionId,"摘要","agent_thought_chunk");
+   chunk(params.sessionId,"你好");
+   chunk(params.sessionId,"🙂");
+   send(mode==="resume-prompt-error"?{id,error:{code:-32603,message:"private"}}:{id,result:{stopReason:"end_turn"}});
  }else if(method==="session/resume"){
-   if(params.sessionId!=="hidden-session" || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
+   if((mode!=="resume-cap" && params.sessionId!=="hidden-session") || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
+   if(mode==="resume-watch"){
+     const notify=(sessionId,update)=>send({method:"session/update",params:{sessionId,update}});
+     notify(params.sessionId,{sessionUpdate:"available_commands_update",availableCommands:[{name:"review",description:"test",input:{hint:"file",extra:"private"},extra:"private"}]});
+     notify(params.sessionId,{sessionUpdate:"session_info_update",updatedAt:"2026-12-23T00:00:00Z",title:"private"});
+     notify("other-session",{sessionUpdate:"available_commands_update",availableCommands:[]});
+     notify("other-session",{sessionUpdate:"session_info_update",updatedAt:null});
+   }
    if(mode==="resume-fail")send({id,error:{code:-32603,message:"private"}});
    else send({id,result:{configOptions:configOptions()}});
+   if(mode==="resume-watch"){
+     const push=sessionId=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"config_option_update",configOptions:configOptions()}}});
+     flag=true;
+     push(params.sessionId);
+     flag=false;
+     push("other-session");
+     send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"current_mode_update",currentModeId:"ask"}}});
+   }
  }else if(method==="session/new"){
    if(params.mcpServers.length!==0)process.exit(5);
+   if(mode==="resume-lost")process.exit(0);
+   if(mode==="resume-late"){
+     const wait=setInterval(()=>{
+       try{readFileSync(log+".release");}catch{return;}
+       clearInterval(wait);
+       send({id,result:{sessionId:"hidden-session",configOptions:configOptions()}});
+     },10);
+     return;
+   }
+   if(mode==="resume-first" || mode==="resume-config-error"){
+     if(params.cwd!==process.cwd())process.exit(31);
+     const notify=(sessionId,name)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"available_commands_update",availableCommands:[{name,description:"test"}]}}});
+     notify("hidden-session","review");
+     notify("other","private");
+     send({method:"session/update",params:{sessionId:"hidden-session",update:{sessionUpdate:"config_option_update",configOptions:configOptions()}}});
+     send({id,result:{sessionId:"hidden-session",configOptions:configOptions()}});
+     return;
+   }
    if(mode==="settings-preview"){
      appendFileSync(log+".cwd",params.cwd+"\n");
      const announce=(sessionId,name)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"available_commands_update",availableCommands:[{name,description:"test",input:{hint:"file",extra:"private"},extra:"private"}]}}});
@@ -1543,7 +1585,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    else if(mode==="signed-out")send({id,error:{code:-32000,message:"not signed in"}});
    else send({id,result:{sessionId:"hidden-session",_meta:{antigravity:{tier:"pro"}}}});
  }else if(method==="session/close"){
-   if(params.sessionId!=="hidden-session")process.exit(6);
+   if(mode!=="resume-cap" && params.sessionId!=="hidden-session")process.exit(6);
    if(mode==="settings-fail"){send({id,error:{code:-32603,message:"private"}});return;}
    send({id,result:{}});
  }else if(method==="auth/status"){
@@ -4479,6 +4521,113 @@ async fn history_view_late_retain_cannot_revive_release_or_bypass_full_lock_tabl
 }
 
 #[tokio::test]
+async fn session_config_write_saves_confirmed_options_and_preserves_hidden_values() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "acp-custom", "resume", true);
+    let mut peer = Peer::new(root);
+    db.call("task.put",json!({"id":"bound","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"已有","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"bound"));
+    let dir = base.join("session-initialization");
+    let file = dir.join(format!("{key}.json"));
+    let method = "session.config.write";
+    let change = |id: &str, value: Value| json!({"taskId":"bound","configId":id,"value":value});
+    let first = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        method,
+        change("flag", json!(true)),
+    )
+    .await;
+    assert_eq!(first["result"][2]["currentValue"], true, "{first}");
+    let read = || serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap();
+    let mut saved = read();
+    assert_eq!(
+        saved["configuration"],
+        json!({"flag":true,"pick":"a","effort":"low"})
+    );
+    saved["configuration"]["hidden"] = json!("keep");
+    std::fs::write(&file, saved.to_string()).unwrap();
+    for invalid in [
+        change("flag", json!("true")),
+        change("pick", json!("unknown")),
+        change("hidden", json!("new")),
+    ] {
+        let failed = task_request(&mut peer, &db, root, "temporary", method, invalid).await;
+        assert!(failed["error"].is_string());
+        assert_eq!(read(), saved);
+    }
+    let lock = format!(
+        "session:{}",
+        codexly_service::local_catalog::project_path(&dir.canonicalize().unwrap().join(key))
+    );
+    assert_eq!(
+        db.call(
+            "acp.storage.claim",
+            json!({"key":lock,"owner":"busy","pid":std::process::id(),"expectedOwner":null})
+        )
+        .await
+        .unwrap(),
+        true
+    );
+    let model = change("pick", json!("b"));
+    let busy = task_request(&mut peer, &db, root, "temporary", method, model.clone()).await;
+    assert!(busy["error"].is_string());
+    assert_eq!(read(), saved);
+    assert_eq!(
+        db.call("acp.storage.release", json!({"key":lock,"owner":"busy"}))
+            .await
+            .unwrap(),
+        true
+    );
+    // 在 Agent 回应后、宿主拿到初始化锁前模拟另一端更新，旧请求不得覆盖它。
+    let mut request = start(root, 1, "temporary");
+    request["method"] = json!(method);
+    request["params"] = model.clone();
+    peer.send(request).await;
+    saved["configuration"]["hidden"] = json!("newer");
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_none() {
+            assert!(frame["error"].is_string(), "{frame}");
+            break;
+        }
+        if frame["payload"]["key"] == lock && frame["payload"].get("owner").is_none() {
+            std::fs::write(&file, saved.to_string()).unwrap();
+        }
+        peer.send(db.acp_response(frame).await).await;
+    }
+    assert_eq!(read(), saved);
+    let changed = task_request(&mut peer, &db, root, "temporary", method, model).await;
+    assert_eq!(changed["result"][1]["currentValue"], "b", "{changed}");
+    saved["configuration"]["pick"] = json!("b");
+    assert_eq!(read(), saved);
+    let page = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.read",
+        json!({"taskId":"bound"}),
+    )
+    .await;
+    assert_eq!(page["result"], changed["result"]);
+    assert!(
+        db.call("acp.storage.read", json!({"key":lock}))
+            .await
+            .unwrap()
+            .is_null()
+    );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
 async fn session_config_resumes_bound_task_without_creating_or_rebinding() {
     use sha2::{Digest, Sha256};
     let tmp = tempfile::tempdir().unwrap();
@@ -4533,13 +4682,35 @@ async fn session_config_resumes_bound_task_without_creating_or_rebinding() {
     assert!(evicted["error"].is_string());
     std::fs::remove_file(marker).unwrap();
     assert!(!agents.join("methods").exists());
+    let policy = history.join("cache-policy.json");
+    std::fs::write(
+        &policy,
+        json!({"replayable":true,"accessedAt":1}).to_string(),
+    )
+    .unwrap();
     let page = task_request(&mut peer, &db, root, "temporary", method, params.clone()).await;
+    let revoked: Value = serde_json::from_slice(&std::fs::read(&policy).unwrap()).unwrap();
+    assert_eq!(revoked["replayable"], false);
     assert_eq!(page["result"][0]["currentValue"], "high", "{page}");
     assert_eq!(page["result"][1]["currentValue"], "b");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), record.to_string());
     assert_eq!(
         std::fs::read_to_string(agents.join("methods")).unwrap(),
         "initialize\nsession/resume\nsession/set_config_option\nsession/set_config_option\nsession/close\n"
+    );
+    let state = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.state.read",
+        params.clone(),
+    )
+    .await;
+    assert_eq!(
+        state["result"],
+        json!({"configOptions":page["result"],"availableCommands":[]}),
+        "{state}"
     );
     register_peer(&agents, "acp-custom", "resume-config-error", true);
     let failed = task_request(&mut peer, &db, root, "temporary", method, params.clone()).await;
@@ -4629,6 +4800,9 @@ async fn history_load_commits_only_complete_text_replay_and_reuses_pages() {
             assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
             continue;
         }
+        let policy: Value =
+            serde_json::from_slice(&std::fs::read(dir.join("cache-policy.json")).unwrap()).unwrap();
+        assert_eq!(policy["replayable"], true);
         assert!(!dir.join("cache-evicted").exists());
         let head: Value =
             serde_json::from_slice(&std::fs::read(dir.join("current")).unwrap()).unwrap();
@@ -4854,6 +5028,14 @@ async fn history_large_tool_attachments_are_committed_and_exported_by_task() {
     assert_eq!(result["result"]["attachment"]["mediaType"], "image/gif");
     assert_eq!(std::fs::read_to_string(&blob).unwrap(), "🙂尾");
     assert!(reference.is_file());
+    // 模拟淘汰进程刚移除历史头及部分附件就退出。冷重建要补回缺口并复用完整文件。
+    std::fs::write(dir.join("cache-evicted"), []).unwrap();
+    std::fs::remove_file(dir.join("current")).unwrap();
+    std::fs::remove_file(&blob).unwrap();
+    let rebuilt = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"large"})).await;
+    assert_eq!(rebuilt["result"]["turns"], repaired["result"]["turns"]);
+    assert_eq!(std::fs::read_to_string(&blob).unwrap(), "🙂尾");
+    assert!(!dir.join("cache-evicted").exists());
     peer.finish(true).await;
     let mut peer = Peer::new(root);
     let method = "attachment.export";
@@ -5427,5 +5609,944 @@ async fn history_steering_continuation_requires_verified_target_attachment_witho
             assert_eq!(turns[0], turn);
         }
     }
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn history_cache_prunes_only_replayable_unlocked_generations_and_rebuilds() {
+    use codexly_service::local_catalog::project_path;
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let history = base.join("history");
+    let dir = |id: &str| {
+        history.join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
+            id.as_bytes(),
+        )))
+    };
+    register_peer(&base.join("agents"), "acp-custom", "load-text", true);
+    let mut peer = Peer::new(root);
+    for id in ["cold", "recent"] {
+        db.call("task.put",json!({"id":id,"provider":"acp-custom","projectId":null,"cwd":root,"sessionId":if id=="cold" {"hidden-session"}else{"recent"},"title":"历史","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    }
+    let generation = uuid::Uuid::new_v4().to_string();
+    let filename = format!("{generation}.jsonl");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    for id in [
+        "busy",
+        "writer",
+        "fork",
+        "protected",
+        "stale",
+        "private",
+        "broken",
+        "cold",
+        "recent",
+    ] {
+        let path = dir(id);
+        std::fs::create_dir_all(&path).unwrap();
+        let mut head = json!({"generation":generation,"end":0});
+        if id == "fork" {
+            head["forkPrefix"] = json!(1);
+        }
+        std::fs::write(path.join("current"), head.to_string()).unwrap();
+        std::fs::write(path.join(&filename), []).unwrap();
+        let mut policy = json!({"replayable":id!="private","accessedAt":now-5000,"protectUntil":0});
+        if id == "cold" {
+            policy["accessedAt"] = json!(now - 2000);
+        }
+        if id == "protected" {
+            policy["protectUntil"] = json!(now + 30000);
+        }
+        if id == "broken" {
+            policy["replayable"] = json!("true");
+        }
+        std::fs::write(path.join("cache-policy.json"), policy.to_string()).unwrap();
+        std::fs::write(path.join(format!("{generation}.tmp")), b"tmp").unwrap();
+    }
+    let cold = dir("cold");
+    let blob = cold.join("content-attachments/blobs/key");
+    std::fs::create_dir_all(&blob).unwrap();
+    std::fs::File::create(blob.join("body"))
+        .unwrap()
+        .set_len(256 * 1024 * 1024)
+        .unwrap();
+    std::fs::write(cold.join("keep.tmp"), "保留").unwrap();
+    std::fs::create_dir_all(history.join("task-attachments")).unwrap();
+    std::fs::write(history.join("task-attachments/user"), "用户附件").unwrap();
+    for (id, kind) in [("busy", "history-cache"), ("writer", "history")] {
+        let key = format!("{kind}:{}", project_path(&dir(id).canonicalize().unwrap()));
+        assert_eq!(
+            db.call(
+                "acp.storage.claim",
+                json!({"key":key,"owner":"other","pid":std::process::id(),"expectedOwner":null})
+            )
+            .await
+            .unwrap(),
+            true
+        );
+    }
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":"recent","localOnly":true}),
+    )
+    .await;
+    assert_eq!(page["result"]["turns"], json!([]));
+    let policy: Value =
+        serde_json::from_slice(&std::fs::read(dir("recent").join("cache-policy.json")).unwrap())
+            .unwrap();
+    assert!(policy["accessedAt"].as_u64().unwrap() >= now);
+    let stale = format!(
+        "history:{}",
+        project_path(&dir("stale").canonicalize().unwrap())
+    );
+    loop {
+        let frame = peer.read().await;
+        let done = frame["operation"] == "acp.storage.release"
+            && frame["payload"]["key"]
+                .as_str()
+                .unwrap()
+                .ends_with("cache-maintenance");
+        if frame["operation"] == "acp.storage.claim" && frame["payload"]["key"] == stale {
+            std::fs::write(
+                dir("stale").join("cache-policy.json"),
+                json!({"replayable":false,"accessedAt":now}).to_string(),
+            )
+            .unwrap();
+        }
+        peer.send(db.acp_response(frame).await).await;
+        if done {
+            break;
+        }
+    }
+    for id in [
+        "busy",
+        "writer",
+        "fork",
+        "protected",
+        "stale",
+        "private",
+        "broken",
+        "recent",
+    ] {
+        assert!(dir(id).join("current").exists(), "{id}");
+        assert!(!dir(id).join("cache-evicted").exists(), "{id}");
+    }
+    let stale_policy: Value =
+        serde_json::from_slice(&std::fs::read(dir("stale").join("cache-policy.json")).unwrap())
+            .unwrap();
+    assert_eq!(stale_policy["replayable"], false);
+    assert!(cold.join("cache-evicted").exists());
+    for name in [
+        "current",
+        &filename,
+        &format!("{generation}.tmp"),
+        "content-attachments",
+    ] {
+        assert!(!cold.join(name).exists(), "{name}");
+    }
+    assert!(cold.join("keep.tmp").exists());
+    assert!(history.join("task-attachments/user").exists());
+    let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"cold"})).await;
+    assert_eq!(page["result"]["turns"][19]["id"], "acp:history:user-21");
+    assert!(!cold.join("cache-evicted").exists());
+    // 标记已发布但进程还没移除旧头就退出时，也必须重新加载。
+    std::fs::write(cold.join("cache-evicted"), []).unwrap();
+    let again = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"cold"})).await;
+    assert_eq!(again["result"]["turns"], page["result"]["turns"]);
+    assert!(!cold.join("cache-evicted").exists());
+    assert_eq!(
+        std::fs::read_to_string(base.join("agents/methods"))
+            .unwrap()
+            .matches("session/load")
+            .count(),
+        2
+    );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_config_retained_views_share_one_live_session_and_close_on_last_release() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "acp-custom", "resume", true);
+    db.call("task.put",json!({"id":"bound","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"已有","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let lease = |id: &str| json!({"taskId":"bound","leaseId":id});
+    for id in ["a", "b"] {
+        assert_eq!(
+            task_request(&mut peer, &db, root, "temporary", "task.retain", lease(id)).await["result"],
+            Value::Null
+        );
+    }
+    let read = json!({"taskId":"bound"});
+    let first = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.read",
+        read.clone(),
+    )
+    .await;
+    assert_eq!(first["result"][2]["currentValue"], false, "{first}");
+    let log = || std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log(), "initialize\nsession/resume\n");
+    let change = json!({"taskId":"bound","configId":"flag","value":true});
+    let written = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.write",
+        change,
+    )
+    .await;
+    assert_eq!(written["result"][2]["currentValue"], true, "{written}");
+    task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "task.release",
+        lease("a"),
+    )
+    .await;
+    let again = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.read",
+        read.clone(),
+    )
+    .await;
+    assert_eq!(again, written);
+    assert_eq!(
+        log(),
+        "initialize\nsession/resume\nsession/set_config_option\n"
+    );
+    task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "task.release",
+        lease("b"),
+    )
+    .await;
+    assert_eq!(
+        log(),
+        "initialize\nsession/resume\nsession/set_config_option\nsession/close\n"
+    );
+    let after = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.read",
+        read,
+    )
+    .await;
+    assert_eq!(after, written);
+    assert_eq!(log().matches("session/close").count(), 2);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_config_live_updates_are_scoped_and_uncommitted_writes_drop_the_connection() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    db.call(
+        "project.register",
+        json!({"id":"p","name":"项目","path":root,"createdAt":"2026-12-21"}),
+    )
+    .await
+    .unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "acp-custom", "resume-watch", true);
+    db.call("task.put",json!({"id":"bound","provider":"acp-custom","projectId":"p","cwd":root,"sessionId":"hidden-session","title":"已有","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let params = json!({"taskId":"bound"});
+    task_request(
+        &mut peer,
+        &db,
+        root,
+        "p",
+        "task.retain",
+        json!({"taskId":"bound","leaseId":"view"}),
+    )
+    .await;
+    let method = "session.config.read";
+    task_request(&mut peer, &db, root, "p", method, params.clone()).await;
+    let updated = task_request(&mut peer, &db, root, "p", method, params.clone()).await;
+    assert_eq!(updated["result"][2]["currentValue"], true, "{updated}");
+    let state = task_request(
+        &mut peer,
+        &db,
+        root,
+        "p",
+        "session.state.read",
+        params.clone(),
+    )
+    .await;
+    assert_eq!(
+        state["result"],
+        json!({"configOptions":updated["result"],"availableCommands":[{"name":"review","description":"test","input":{"hint":"file"}}],"updatedAt":"2026-12-23T00:00:00Z"}),
+        "{state}"
+    );
+    let dir = base.join("session-initialization");
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"bound"));
+    let lock = format!(
+        "session:{}",
+        codexly_service::local_catalog::project_path(&dir.canonicalize().unwrap().join(&key))
+    );
+    assert_eq!(
+        db.call(
+            "acp.storage.claim",
+            json!({"key":lock,"owner":"other","pid":std::process::id(),"expectedOwner":null})
+        )
+        .await
+        .unwrap(),
+        true
+    );
+    let failed = task_request(
+        &mut peer,
+        &db,
+        root,
+        "p",
+        "session.config.write",
+        json!({"taskId":"bound","configId":"pick","value":"b"}),
+    )
+    .await;
+    assert!(failed["error"].is_string());
+    assert!(!dir.join(&key).exists());
+    let log = || std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(
+        log(),
+        "initialize\nsession/resume\nsession/set_config_option\nsession/close\n"
+    );
+    let after = task_request(&mut peer, &db, root, "p", method, params).await;
+    assert_eq!(after["result"][1]["currentValue"], "a");
+    // 另一宿主停用登记后，复用前必须重新检查并回收原连接。
+    register_peer(&agents, "acp-custom", "resume-watch", false);
+    let denied = task_request(&mut peer, &db, root, "p", method, json!({"taskId":"bound"})).await;
+    assert!(denied["error"].is_string());
+    assert_eq!(log().matches("session/close").count(), 2);
+    register_peer(&agents, "acp-custom", "resume", true);
+    let reopened = task_request(&mut peer, &db, root, "p", method, json!({"taskId":"bound"})).await;
+    assert_eq!(reopened["result"][2]["currentValue"], false);
+    let closed = task_request(
+        &mut peer,
+        &db,
+        root,
+        "p",
+        "project.release",
+        json!({"projectId":"p"}),
+    )
+    .await;
+    assert_eq!(closed["result"], "p");
+    assert_eq!(log().matches("session/close").count(), 3);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_config_cancel_live_write_keeps_host_responsive_and_reopens() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "acp-custom", "resume-hold", true);
+    db.call("task.put",json!({"id":"bound","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"取消","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let lease = json!({"taskId":"bound","leaseId":"v"});
+    task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "task.retain",
+        lease.clone(),
+    )
+    .await;
+    let params = json!({"taskId":"bound"});
+    let method = "session.config.read";
+    let before = task_request(&mut peer, &db, root, "temporary", method, params.clone()).await;
+    assert_eq!(before["result"][2]["currentValue"], false);
+    let mut request = start(root, 2, "temporary");
+    request["method"] = json!("session.config.write");
+    request["params"] = json!({"taskId":"bound","configId":"flag","value":true});
+    peer.send(request).await;
+    for _ in 0..2 {
+        let frame = peer.read().await;
+        assert_eq!(frame["operation"], "task.read");
+        peer.send(db.acp_response(frame).await).await;
+    }
+    let log = || std::fs::read_to_string(agents.join("methods")).unwrap();
+    timeout(Duration::from_secs(5), async {
+        while !log().contains("session/set_config_option") {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    peer.send(json!({"id":3,"method":"agents.progress"})).await;
+    assert_eq!(peer.read().await["id"], 3);
+    peer.send(json!({"cancelId":2})).await;
+    assert_eq!(
+        peer.read().await,
+        json!({"id":2,"error":"ACP_HOST_REQUEST_FAILED"})
+    );
+    assert_eq!(
+        task_request(&mut peer, &db, root, "temporary", method, params).await,
+        before
+    );
+    assert_eq!(log().matches("session/resume").count(), 2);
+    task_request(&mut peer, &db, root, "temporary", "task.release", lease).await;
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_config_capacity_falls_back_and_reuses_released_slot() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "acp-custom", "resume-cap", true);
+    let mut peer = Peer::new(root);
+    let lease = |n| json!({"taskId":format!("t{n}"),"leaseId":"v"});
+    let method = "session.config.read";
+    for n in 0..9 {
+        let id = format!("t{n}");
+        db.call("task.put",json!({"id":id,"provider":"acp-custom","projectId":null,"cwd":root,"sessionId":id,"title":"订阅","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        task_request(&mut peer, &db, root, "temporary", "task.retain", lease(n)).await;
+        let page = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            method,
+            json!({"taskId":id}),
+        )
+        .await;
+        assert!(page["result"].is_array(), "{page}");
+    }
+    let log = || std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log().matches("session/close").count(), 1);
+    task_request(&mut peer, &db, root, "temporary", "task.release", lease(0)).await;
+    for _ in 0..2 {
+        let page = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            method,
+            json!({"taskId":"t8"}),
+        )
+        .await;
+        assert!(page["result"].is_array());
+    }
+    assert_eq!(log().matches("session/resume").count(), 10);
+    for n in 1..9 {
+        task_request(&mut peer, &db, root, "temporary", "task.release", lease(n)).await;
+    }
+    assert_eq!(log().matches("session/close").count(), 10);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_state_recovers_pending_binding_and_frozen_defaults_after_failure() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "acp-custom", "resume-config-error", true);
+    let mut peer = Peer::new(root);
+    let task = json!({"id":"first","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":null,"title":"已有","pinned":false,"archived":false,"updatedAt":1.0,"status":"idle"});
+    db.call("task.put", task.clone()).await.unwrap();
+    let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"first"));
+    let journal = base.join("session-initialization");
+    std::fs::create_dir_all(&journal).unwrap();
+    let file = journal.join(format!("{key}.json"));
+    let mut record = json!({"version":1,"taskId":"first","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","phase":"pending","settings":{"version":1,"configured":true,"values":{"pick":"b","effort":"high"}}});
+    let params = json!({"taskId":"first"});
+    let method = "session.state.read";
+    let read_task = || db.call("task.read", json!({"id":"first"}));
+    let read_record = || serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap();
+    record["settings"]["configured"] = json!("invalid");
+    std::fs::write(&file, record.to_string()).unwrap();
+    assert!(
+        task_request(&mut peer, &db, root, "temporary", method, params.clone()).await["error"]
+            .is_string()
+    );
+    assert_eq!(read_task().await.unwrap(), task);
+    assert!(!agents.join("methods").exists());
+    record["settings"]["configured"] = json!(true);
+    std::fs::write(&file, record.to_string()).unwrap();
+    let lock = format!(
+        "session:{}",
+        codexly_service::local_catalog::project_path(&journal.canonicalize().unwrap().join(&key))
+    );
+    assert_eq!(
+        db.call(
+            "acp.storage.claim",
+            json!({"key":lock,"owner":"other","pid":std::process::id(),"expectedOwner":null})
+        )
+        .await
+        .unwrap(),
+        true
+    );
+    assert!(
+        task_request(&mut peer, &db, root, "temporary", method, params.clone()).await["error"]
+            .is_string()
+    );
+    assert_eq!(read_task().await.unwrap(), task);
+    assert!(!agents.join("methods").exists());
+    assert_eq!(
+        db.call("acp.storage.release", json!({"key":lock,"owner":"other"}))
+            .await
+            .unwrap(),
+        true
+    );
+    assert!(
+        task_request(&mut peer, &db, root, "temporary", method, params.clone()).await["error"]
+            .is_string()
+    );
+    let mut bound = task;
+    bound["sessionId"] = json!("hidden-session");
+    assert_eq!(read_task().await.unwrap(), bound);
+    assert_eq!(read_record(), record);
+    register_peer(&agents, "acp-custom", "resume", true);
+    let page = task_request(&mut peer, &db, root, "temporary", method, params).await;
+    assert_eq!(
+        page["result"]["configOptions"][0]["currentValue"], "high",
+        "{page}"
+    );
+    let done = read_record();
+    assert_eq!(done["phase"], "done");
+    assert_eq!(done["configuration"]["pick"], "b");
+    assert_eq!(done["configuration"]["effort"], "high");
+    assert!(done.get("settings").is_none());
+    assert!(
+        !std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .contains("session/new")
+    );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_config_pending_codex_keeps_unsent_settings_and_rejects_stale_defaults() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "codex", "resume", true);
+    let mut peer = Peer::new(root);
+    db.call("task.put",json!({"id":"first","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"已有","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"first"));
+    let journal = base.join("session-initialization");
+    std::fs::create_dir_all(&journal).unwrap();
+    let file = journal.join(format!("{key}.json"));
+    let mut record = json!({"version":1,"taskId":"first","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","phase":"pending","firstPromptUnsent":true,"settings":{"version":1,"configured":true,"values":{"pick":"gone"}}});
+    std::fs::write(&file, record.to_string()).unwrap();
+    let params = json!({"taskId":"first"});
+    let method = "session.config.read";
+    let failed = task_request(&mut peer, &db, root, "temporary", method, params.clone()).await;
+    assert!(failed["error"].is_string(), "{failed}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), record.to_string());
+    record["settings"]["values"]["pick"] = json!("b");
+    std::fs::write(&file, record.to_string()).unwrap();
+    for _ in 0..2 {
+        let page = task_request(&mut peer, &db, root, "temporary", method, params.clone()).await;
+        assert_eq!(page["result"][1]["currentValue"], "b", "{page}");
+    }
+    let done: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(done["phase"], "done");
+    assert_eq!(done["firstPromptUnsent"], true);
+    assert_eq!(done["settings"], record["settings"]);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_state_first_creation_freezes_defaults_binds_and_resumes_once() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "acp-custom", "resume-first", true);
+    let settings = base.join("settings");
+    std::fs::create_dir_all(&settings).unwrap();
+    std::fs::write(
+        settings.join("acp-custom.json"),
+        json!({"version":1,"configured":true,"values":{"pick":"b","effort":"high"}}).to_string(),
+    )
+    .unwrap();
+    let mut peer = Peer::new(root);
+    let task = json!({"id":"new","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1.0,"status":"idle"});
+    db.call("task.put", task.clone()).await.unwrap();
+    let params = json!({"taskId":"new"});
+    let page = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.state.read",
+        params.clone(),
+    )
+    .await;
+    assert_eq!(
+        page["result"]["availableCommands"],
+        json!([{"name":"review","description":"test"}]),
+        "{page}"
+    );
+    assert_eq!(page["result"]["configOptions"][0]["currentValue"], "high");
+    let mut expected = task;
+    expected["sessionId"] = json!("hidden-session");
+    assert_eq!(
+        db.call("task.read", json!({"id":"new"})).await.unwrap(),
+        expected
+    );
+    let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"new"));
+    let file = base
+        .join("session-initialization")
+        .join(format!("{key}.json"));
+    let done: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(done["phase"], "done");
+    assert_eq!(done["configuration"]["pick"], "b");
+    assert!(done.get("settings").is_none());
+    let options = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.read",
+        params,
+    )
+    .await;
+    assert_eq!(options["result"], page["result"]["configOptions"]);
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("session/new").count(), 1);
+    assert_eq!(log.matches("session/resume").count(), 1);
+    assert_eq!(log.matches("session/close").count(), 2);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_state_first_creation_lost_response_blocks_duplicate_after_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "acp-custom", "resume-lost", true);
+    db.call("task.put",json!({"id":"new","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    for _ in 0..2 {
+        let mut peer = Peer::new(root);
+        let failed = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "session.state.read",
+            json!({"taskId":"new"}),
+        )
+        .await;
+        assert!(failed["error"].is_string(), "{failed}");
+        peer.finish(true).await;
+    }
+    assert!(db.call("task.read", json!({"id":"new"})).await.unwrap()["sessionId"].is_null());
+    assert_eq!(
+        std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .matches("session/new")
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn session_state_first_creation_cancel_quarantines_late_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "acp-custom", "resume-late", true);
+    db.call("task.put",json!({"id":"new","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let mut req = start(root, 1, "temporary");
+    req["method"] = json!("session.state.read");
+    req["params"] = json!({"taskId":"new"});
+    peer.send(req).await;
+    let log = || std::fs::read_to_string(agents.join("methods")).unwrap_or_default();
+    timeout(Duration::from_secs(8),async {
+        while !log().contains("session/new") {
+            tokio::select! {
+                _=peer.output.fill_buf()=>{let frame=peer.read().await;assert!(frame["catalogId"].is_number(),"{frame}");peer.send(db.acp_response(frame).await).await;}
+                _=tokio::time::sleep(Duration::from_millis(20))=>{}
+            }
+        }
+    }).await.unwrap();
+    peer.send(json!({"cancelId":1})).await;
+    peer.send(json!({"id":2,"method":"agents.progress"})).await;
+    assert_eq!(peer.read().await["id"], 2);
+    std::fs::write(agents.join("methods.release"), []).unwrap();
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_none() {
+            assert!(frame["error"].is_string());
+            break;
+        }
+        peer.send(db.acp_response(frame).await).await;
+    }
+    assert!(db.call("task.read", json!({"id":"new"})).await.unwrap()["sessionId"].is_null());
+    assert_eq!(
+        db.call(
+            "acp.session.background.list",
+            json!({"engine":"acp-custom"})
+        )
+        .await
+        .unwrap(),
+        json!(["hidden-session"])
+    );
+    assert!(log().ends_with("session/close\n"));
+    assert_eq!(
+        std::fs::read_dir(base.join("session-initialization"))
+            .unwrap()
+            .count(),
+        0
+    );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_config_first_creation_retries_original_defaults_without_recreating() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "acp-custom", "resume-config-error", true);
+    let settings = base.join("settings");
+    std::fs::create_dir_all(&settings).unwrap();
+    let defaults = settings.join("acp-custom.json");
+    std::fs::write(
+        &defaults,
+        json!({"version":1,"configured":true,"values":{"pick":"b"}}).to_string(),
+    )
+    .unwrap();
+    db.call("task.put",json!({"id":"new","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let failed = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.read",
+        json!({"taskId":"new"}),
+    )
+    .await;
+    assert!(failed["error"].is_string());
+    peer.finish(true).await;
+    let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"new"));
+    let file = base
+        .join("session-initialization")
+        .join(format!("{key}.json"));
+    let read = || serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(read()["phase"], "pending");
+    assert_eq!(read()["settings"]["values"]["pick"], "b");
+    assert_eq!(
+        db.call("task.read", json!({"id":"new"})).await.unwrap()["sessionId"],
+        "hidden-session"
+    );
+    std::fs::write(
+        defaults,
+        json!({"version":1,"configured":true,"values":{"pick":"a"}}).to_string(),
+    )
+    .unwrap();
+    register_peer(&agents, "acp-custom", "resume", true);
+    let mut peer = Peer::new(root);
+    let page = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.write",
+        json!({"taskId":"new","configId":"flag","value":true}),
+    )
+    .await;
+    assert_eq!(page["result"][1]["currentValue"], "b", "{page}");
+    assert_eq!(read()["phase"], "done");
+    assert_eq!(read()["configuration"]["flag"], true);
+    assert_eq!(
+        std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .matches("session/new")
+            .count(),
+        1
+    );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn text_turn_streams_and_commits_before_completion() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "acp-custom", "resume-first", true);
+    let mut peer = Peer::new(root);
+    db.call("task.put",json!({"id":"chat","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let input = json!({"text":"你好","skills":[],"files":[],"images":[],"textAttachments":[]});
+    let mut params = json!({"taskId":"chat","input":input,"options":{"approvalPolicy":"on-request","approvalsReviewer":"user","model":"a","reasoningEffort":"","sandboxMode":"workspace-write"}});
+    params["input"]["files"] = json!([{"path":"private"}]);
+    assert!(
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "turn.start",
+            params.clone()
+        )
+        .await["error"]
+            .is_string()
+    );
+    assert!(!agents.join("methods").exists());
+    params["input"] = input.clone();
+    // 目录拒绝进入 active 时不能发送，重试也不能被未发送的回合标记阻塞。
+    let mut rejected = start(root, 1, "temporary");
+    rejected["method"] = json!("turn.start");
+    rejected["params"] = params.clone();
+    peer.send(rejected).await;
+    let mut refused = false;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_none() {
+            assert!(frame["error"].is_string(), "{frame}");
+            break;
+        }
+        if frame["operation"] == "task.patch" && frame["payload"]["status"] == "active" {
+            refused = true;
+            peer.send(json!({"catalogId":frame["catalogId"],"error":"busy"}))
+                .await;
+        } else {
+            peer.send(db.acp_response(frame).await).await;
+        }
+    }
+    assert!(refused);
+    assert!(
+        !std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .contains("session/prompt")
+    );
+    for method in ["turn.start", "prompt.start"] {
+        if method == "prompt.start" {
+            register_peer(&agents, "acp-custom", "resume-prompt-error", true);
+            params = json!({"taskId":"chat","input":input});
+        }
+        let mut request = start(root, 1, "temporary");
+        request["method"] = json!(method);
+        request["params"] = params.clone();
+        peer.send(request.clone()).await;
+        let mut acknowledged = false;
+        let mut running = Value::Null;
+        let mut deltas = String::new();
+        let mut summary = String::new();
+        let completed = loop {
+            let f = peer.read().await;
+            assert!(!f.to_string().contains("\"private\""), "{f}");
+            if f.get("catalogId").is_some() {
+                if f["operation"] == "task.patch" && f["payload"]["status"] == "active" {
+                    let mut duplicate = request.clone();
+                    duplicate["id"] = json!(3);
+                    peer.send(duplicate).await;
+                    assert_eq!(
+                        peer.read().await,
+                        json!({"id":3,"error":"ACP_HOST_REQUEST_FAILED"})
+                    );
+                }
+                peer.send(db.acp_response(f).await).await;
+                continue;
+            }
+            if f.get("id").is_some() {
+                assert_eq!(f["result"]["status"], "running", "{f}");
+                assert!(!acknowledged);
+                acknowledged = true;
+                assert_eq!(f["result"], running);
+                continue;
+            }
+            assert_eq!(f["projectId"], "temporary");
+            let e = &f["event"];
+            if e["type"] == "message.delta" || e["type"] == "reasoning.delta" {
+                assert!(acknowledged);
+            }
+            assert_eq!(e["taskId"], "chat");
+            match e["type"].as_str().unwrap() {
+                "turn.started" => running = e["payload"]["turn"].clone(),
+                "message.delta" => deltas.push_str(e["payload"]["delta"].as_str().unwrap()),
+                "reasoning.delta" => summary.push_str(e["payload"]["delta"].as_str().unwrap()),
+                "turn.completed" => break e["payload"]["turn"].clone(),
+                "item.started" | "item.completed" => {}
+                _ => panic!("{f}"),
+            }
+        };
+        assert_eq!(deltas, "你好🙂");
+        assert_eq!(summary, "摘要");
+        assert_eq!(completed["id"], running["id"]);
+        assert_eq!(
+            completed["status"],
+            if method == "turn.start" {
+                "completed"
+            } else {
+                "failed"
+            }
+        );
+        assert_eq!(
+            db.call("task.read", json!({"id":"chat"})).await.unwrap()["status"],
+            "idle"
+        );
+        let page = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.read",
+            json!({"taskId":"chat","localOnly":true}),
+        )
+        .await;
+        assert_eq!(
+            page["result"]["turns"].as_array().unwrap().last(),
+            Some(&completed)
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .matches("session/prompt")
+            .count(),
+        2
+    );
     peer.finish(true).await;
 }
