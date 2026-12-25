@@ -34,8 +34,15 @@ Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux
 pnpm install --frozen-lockfile
 pnpm exec vitest run packages/codefree-o-acp packages/provider-acp
 pnpm --filter @bryanhu/codefree-o-acp pack --out codefree-o-acp.tgz
+CODEXLY_CODEFREE_ARCHIVE="$PWD/codefree-o-acp.tgz" cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored compiled_codefree_registry_install_and_handshake
 CODEXLY_CODEFREE_ARCHIVE="$PWD/codefree-o-acp.tgz" CODEXLY_REGISTRY_RELEASE_TEST=1 pnpm exec vitest run packages/provider-acp/src/registry-release.test.ts -t 'CodeFree O'
 npm publish ./codefree-o-acp.tgz --access public
+```
+
+发布后清除当前命令的本地归档和开发构建变量，从 Registry 复测。Rust 宿主在临时用户目录安装适配器，核对目录版本和未登录状态，再通过 `--doctor` 启动已安装的适配器，检查 `initialize` 返回的名称与协议版本。仅凭 `agent.inspect` 不能确认握手，因为缺少登录记录时宿主可直接返回未登录状态。
+
+```sh
+env -u CODEXLY_CODEFREE_ARCHIVE -u CODEXLY_LOCAL_CODEFREE cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored compiled_codefree_registry_install_and_handshake
 ```
 
 ## 更新日志写法

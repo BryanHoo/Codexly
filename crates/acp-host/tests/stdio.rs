@@ -127,22 +127,31 @@ impl Peer {
 #[ignore = "发布作业安装真实 CodeFree O 包，需要 npm 和网络"]
 async fn compiled_codefree_registry_install_and_handshake() {
     let root = tempfile::tempdir().unwrap();
-    let path = root.path();
-    let db = LocalCatalog::at(path).unwrap();
-    let mut command = Command::new(HOST);
-    command
-        .env("XDG_CONFIG_HOME", path)
-        .env("XDG_DATA_HOME", path)
-        .env("XDG_CACHE_HOME", path);
-    let search = std::env::var_os("PATH").unwrap();
-    let mut peer = Peer::with_path(
-        command,
-        path,
-        "",
-        &path.join("宿主 data"),
-        Path::new(&search),
+    // 防止开发构建内嵌的本地包冒充 Registry 实装，或发布前误测已上线版本。
+    assert_eq!(
+        cfg!(local_codefree),
+        std::env::var_os("CODEXLY_CODEFREE_ARCHIVE").is_some()
     );
-    // 通过编译宿主安装，目录回调交给真实 SQLite。未登录时只检查身份，不发起认证。
+    let home = root.path().join("宿主 data");
+    std::fs::create_dir(&home).unwrap();
+    let path = home.as_path();
+    let db = LocalCatalog::at(path).unwrap();
+    let host = || {
+        let mut command = Command::new(HOST);
+        command
+            .env("HOME", path)
+            .env("USERPROFILE", path)
+            .env("CODEXLY_HOME", path)
+            .env("OPENCODE_TEST_HOME", path)
+            .env_remove("CODEFREE_O_PATH")
+            .env("XDG_CONFIG_HOME", path)
+            .env("XDG_DATA_HOME", path)
+            .env("XDG_CACHE_HOME", path);
+        command
+    };
+    let search = std::env::var_os("PATH").unwrap();
+    let data = path.join("engines/acp");
+    let mut peer = Peer::with_path(host(), path, "", &data, Path::new(&search));
     let engine = "acp-codefree-o";
     peer.send(json!({"id":7,"method":"agents.install","params":{"engine":engine}}))
         .await;
@@ -168,6 +177,28 @@ async fn compiled_codefree_registry_install_and_handshake() {
     assert_eq!(page["result"]["authStatus"]["kind"], "none", "{page}");
     assert_eq!(page["result"]["protocolVersion"], 1);
     peer.finish(true).await;
+
+    // 未登录时 inspect 可直接返回本地状态。仅在临时目录启用安装记录，让 doctor 真正启动归档中的适配器。
+    let file = data.join("agents/acp-codefree-o.json");
+    let mut record: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    record["enabled"] = json!(true);
+    std::fs::write(file, record.to_string()).unwrap();
+    let output = timeout(
+        Duration::from_secs(60),
+        host().arg("--doctor").kill_on_drop(true).output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["agents"],
+        json!([{"engine":engine,"name":"CodeFree O","protocolVersion":1}])
+    );
 }
 
 fn start(path: &Path, id: i64, project: &str) -> Value {
@@ -2140,6 +2171,7 @@ async fn doctor_only_initializes_enabled_curated_agents_and_rejects_v2() {
     register_peer(&dir, "codex", "normal", true);
     register_peer(&dir, "claude", "v2", false);
     register_peer(&dir, "acp-custom", "v2", true);
+    register_peer(&dir, "acp-codefree-o", "codefree-out", true);
     let mut command = Command::new(HOST);
     command
         .arg("--doctor")
@@ -2160,11 +2192,14 @@ async fn doctor_only_initializes_enabled_curated_agents_and_rejects_v2() {
     );
     assert_eq!(
         serde_json::from_slice::<Value>(&output.stdout).unwrap(),
-        json!({"protocol":"codexly-acp-host/1","agents":[{"engine":"codex","name":"fixture","protocolVersion":1}]})
+        json!({"protocol":"codexly-acp-host/1","agents":[
+            {"engine":"codex","name":"fixture","protocolVersion":1},
+            {"engine":"acp-codefree-o","name":"acp-codefree-o","protocolVersion":1}
+        ]})
     );
     assert_eq!(
         std::fs::read_to_string(dir.join("methods")).unwrap(),
-        "initialize\n"
+        "initialize\ninitialize\n"
     );
     register_peer(&dir, "codex", "v2", true);
     let failed = command.output().await.unwrap();

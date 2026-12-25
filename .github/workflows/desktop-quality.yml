@@ -11,6 +11,9 @@ on:
     paths:
       - "desktop/**"
       - "crates/service/**"
+      - "crates/acp-host/**"
+      - "crates/Cargo.toml"
+      - "crates/Cargo.lock"
       - "packages/**"
       - ".github/workflows/desktop-quality.yml"
       - ".node-version"
@@ -25,6 +28,9 @@ on:
     paths:
       - "desktop/**"
       - "crates/service/**"
+      - "crates/acp-host/**"
+      - "crates/Cargo.toml"
+      - "crates/Cargo.lock"
       - "packages/**"
       - ".github/workflows/desktop-quality.yml"
       - ".node-version"

@@ -317,7 +317,8 @@ async fn exchange(
         .meta
         .as_ref()
         .is_some_and(|m| m.get("codexly.dev/signedIn") == Some(&Value::Bool(true)));
-    if codefree && !signed_in && !matches!(action, Action::Codefree(..)) {
+    // 诊断只验证 initialize 响应，未登录不影响协议可用性。
+    if codefree && !signed_in && !matches!(action, Action::Codefree(..) | Action::Doctor) {
         if matches!(action, Action::Logout) {
             return Ok(json!({}));
         }
