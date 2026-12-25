@@ -3,7 +3,8 @@ pub(super) mod digest;
 pub(super) mod items;
 pub(super) mod legacy;
 mod media;
-mod overflow;
+pub(super) mod overflow;
+pub(in crate::task) mod rewind;
 mod selective;
 mod steering;
 use super::*;
@@ -114,6 +115,18 @@ struct Staged {
 }
 
 impl Staged {
+    fn new(dir: &Path, task: String, prior: Value, repair: Option<Repair>) -> Option<Self> {
+        Some(Self {
+            pending: attachments::Pending::new(dir, task),
+            data: NamedTempFile::new_in(dir).ok()?,
+            end: 0,
+            count: 0,
+            recent: VecDeque::new(),
+            prior,
+            repair,
+            changed: false,
+        })
+    }
     fn append(&mut self, entry: &Value) -> Option<()> {
         let mut line = serde_json::to_vec(entry).ok()?;
         line.push(b'\n');
@@ -157,21 +170,13 @@ fn stage(
     mut rx: mpsc::Receiver<ReplayEvent>,
 ) -> Option<Staged> {
     let (prior, repair) = plan;
-    let mut previous = if prior.is_null() {
+    // 原生分支可重分配消息标识，来源快照不能参与新会话的回放对齐。
+    let mut previous = if prior.is_null() || prior["forkSnapshot"] == true {
         None
     } else {
         Some(align::Previous::open(dir, &prior)?)
     };
-    let mut out = Staged {
-        pending: attachments::Pending::new(dir, task),
-        data: NamedTempFile::new_in(dir).ok()?,
-        end: 0,
-        count: 0,
-        recent: VecDeque::new(),
-        prior,
-        repair,
-        changed: false,
-    };
+    let mut out = Staged::new(dir, task, prior, repair)?;
     let mut current: Option<Turn> = None;
     let mut number = 0;
     let mut started = false;
@@ -183,17 +188,33 @@ fn stage(
                 continue;
             }
             ReplayEvent::Update(update) if started => update,
-            ReplayEvent::Update(_) => continue,
+            ReplayEvent::Child(card, u) if started => {
+                let turn = current.as_mut()?;
+                turn.start_reply(number)?;
+                turn.items
+                    .content(Some(&card), &u, None, |_, _, _| Some(()))?;
+                continue;
+            }
+            ReplayEvent::Update(_) | ReplayEvent::Child(..) => continue,
             ReplayEvent::End => break,
         };
         let kind = match update["sessionUpdate"].as_str()? {
             "user_message_chunk" => "user",
             "agent_message_chunk" => "assistant",
             "agent_thought_chunk" => "thought",
+            "compaction_update"
+            | "compaction_summary_chunk"
+            | "session_message"
+            | "session_message_chunk" => {
+                let turn = current.as_mut()?;
+                turn.start_reply(number)?;
+                turn.items.notice(&update, |_, _, _| Some(()))?;
+                continue;
+            }
             "tool_call" | "tool_call_update" => {
                 let turn = current.as_mut()?;
                 turn.start_reply(number)?;
-                turn.items.tool(&update)?;
+                turn.items.tool(&update, None)?;
                 continue;
             }
             // 尚未投影的附件等不能静默丢弃，否则会把部分正文发布为完整历史。
@@ -266,7 +287,7 @@ fn stage(
         out.push(turn, number, &mut previous)?;
     }
     // 没有命中时直接丢弃暂存内容，不扫描剩余历史或切换代际。
-    if repair.is_some() && !out.changed {
+    if (repair.is_some() && !out.changed) || (out.prior["forkSnapshot"] == true && out.count == 0) {
         return None;
     }
     if let Some(old) = previous {

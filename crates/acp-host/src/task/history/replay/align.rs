@@ -18,7 +18,7 @@ fn derived(item: &Value) -> bool {
             .is_some_and(|id| id.starts_with("acp:tool:") && id.ends_with(":files"))
 }
 
-fn local_item(item: &Value) -> bool {
+pub(super) fn local_item(item: &Value) -> bool {
     item["type"] == "compaction"
         || item["id"]
             .as_str()
@@ -57,6 +57,7 @@ struct Candidate {
 pub(super) struct Previous {
     dir: PathBuf,
     aligned: bool,
+    after_rewind: bool,
     file: io::Take<BufReader<File>>,
     inherited: u64,
     candidates: VecDeque<Candidate>,
@@ -78,6 +79,7 @@ impl Previous {
         Some(Self {
             dir: dir.to_owned(),
             aligned: true,
+            after_rewind: false,
             file: BufReader::new(file).take(end),
             inherited: head["forkPrefix"].as_u64().unwrap_or(0),
             candidates: VecDeque::new(),
@@ -228,6 +230,15 @@ impl Previous {
                 index = Some(0);
             }
         }
+        if out.prior["incomplete"] == true && out.prior["rewindPending"].is_object() {
+            // 回退校准只能保留严格按序匹配的前缀，不能用错位或新增记录证明尾部已被删除。
+            if index != Some(0) {
+                return None;
+            }
+            self.after_rewind = out.prior["rewindPending"]["after"]
+                .as_str()
+                .is_some_and(|id| fork::native_reply(body(&incoming)) == Some(id));
+        }
         self.aligned = index.is_some();
         let Some(index) = index else {
             // 暂存新增原生回合。所有本地候选仍需在后续回放中逐一匹配。
@@ -304,6 +315,25 @@ impl Previous {
             let Some(candidate) = self.candidates.pop_front() else {
                 return Some(());
             };
+            // 仅回退后的完整重放可以缩短历史。请求结果不确定时最多移除指定末轮，
+            // Agent 主动回退则还须命中公告的原生边界。普通缺行继续拒绝换代。
+            let marker = &out.prior["rewindPending"];
+            if out.prior["incomplete"] == true
+                && out.count > 0
+                && out.repair.is_none()
+                && marker.is_object()
+            {
+                let last = marker["last"].is_string()
+                    && marker["last"] == body(&candidate.entry)["id"]
+                    && self.file.limit() == 0
+                    && self.candidates.is_empty()
+                    && self.background.is_none();
+                let before = marker["before"].is_string()
+                    && marker["before"] == candidate.entry["acpMessageId"];
+                if last || before || self.after_rewind {
+                    return Some(());
+                }
+            }
             // 完整回放漏行时必须放弃换代，选择性修复则原样保留尾部。
             out.repair?;
             out.append(&candidate.entry)?;
@@ -347,7 +377,73 @@ fn reconcile(old: &mut Value, native: &Value, changed: bool) -> Option<()> {
         }
         items.extend(replay.cloned());
     }
+    // 只有完整回放验证了正文对齐。按工具 ID 选择性修复时不引入其他原生条目。
+    merge_notices(items, next)?;
     supplement(items, next)
+}
+
+fn notice(item: &Value) -> bool {
+    item["type"] == "compaction"
+        || item["id"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("acp:delegation:") || s.starts_with("acp:child:"))
+}
+
+fn merge_notices(items: &mut Vec<Value>, next: &[Value]) -> Option<()> {
+    // 先按右侧已知 ID 定位插入点，旧版匿名正文的 ID 不同则按正文序号对齐。
+    if next.iter().any(notice) {
+        let mut positions = std::collections::HashMap::new();
+        let mut body = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            positions.insert(item["id"].as_str()?, i);
+            if !local_item(item) {
+                body.push(i);
+            }
+        }
+        let mut ordinal = next.iter().filter(|item| !local_item(item)).count();
+        let mut anchor = None;
+        let mut insertions = std::collections::HashMap::<usize, Vec<&Value>>::new();
+        let mut replacements = Vec::new();
+        for incoming in next.iter().rev() {
+            if !local_item(incoming) {
+                ordinal -= 1;
+            }
+            if let Some(&index) = positions.get(incoming["id"].as_str()?) {
+                anchor = Some(index);
+                if notice(incoming) {
+                    replacements.push((index, incoming));
+                }
+            } else if notice(incoming) {
+                let index = anchor
+                    .or_else(|| body.get(ordinal).copied())
+                    .unwrap_or(items.len());
+                insertions.entry(index).or_default().push(incoming);
+            }
+        }
+        for (index, item) in replacements {
+            if items[index]["type"] != item["type"] {
+                return None;
+            }
+            items[index]
+                .as_object_mut()?
+                .extend(item.as_object()?.clone());
+        }
+        if !insertions.is_empty() {
+            let mut merged = Vec::with_capacity(items.len() + insertions.len());
+            let end = items.len();
+            for (index, item) in items.drain(..).enumerate() {
+                if let Some(group) = insertions.remove(&index) {
+                    merged.extend(group.into_iter().rev().cloned());
+                }
+                merged.push(item);
+            }
+            if let Some(group) = insertions.remove(&end) {
+                merged.extend(group.into_iter().rev().cloned());
+            }
+            *items = merged;
+        }
+    }
+    Some(())
 }
 
 pub(super) fn supplement(items: &mut Vec<Value>, next: &[Value]) -> Option<()> {
@@ -400,6 +496,19 @@ fn merge_tool(before: &mut Value, after: &Value) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_compaction_merges_once_before_existing_notice() {
+        let mut local = json!({"items":[{"id":"q"},{"id":"acp:compaction:b","type":"compaction","summary":"保留"},{"id":"a"}]});
+        let native = json!({"items":[{"id":"user"},{"id":"acp:compaction:a","type":"compaction"},{"id":"acp:compaction:b","type":"compaction","status":"completed"},{"id":"reply"}]});
+        for _ in 0..2 {
+            reconcile(&mut local, &native, false).unwrap();
+            assert_eq!(local["items"].as_array().unwrap().len(), 4);
+            assert_eq!(local["items"][1]["id"], "acp:compaction:a");
+            assert_eq!(local["items"][2]["summary"], "保留");
+            assert_eq!(local["items"][2]["status"], "completed");
+        }
+    }
 
     #[test]
     fn history_equal_fingerprint_restores_missing_diff_once() {

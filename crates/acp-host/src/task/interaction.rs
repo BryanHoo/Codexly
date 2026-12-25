@@ -1,0 +1,316 @@
+use super::*;
+use crate::agents::ChatQuestion;
+use agent_client_protocol::{Responder, V1};
+use std::{cell::RefCell, collections::HashSet};
+use uuid::Uuid;
+
+type Reply = Responder<Value, V1>;
+
+struct Pending {
+    view: Value,
+    reply: Reply,
+    form: Option<ChatQuestion>,
+}
+
+fn cancel(reply: Reply, form: bool) {
+    let _ = reply.respond(if form {
+        json!({"action":"cancel"})
+    } else {
+        json!({"outcome":{"outcome":"cancelled"}})
+    });
+}
+
+pub(super) struct Active {
+    pub project: String,
+    pub task: String,
+    pub interrupt: CancellationToken,
+    pub sent: CancellationToken,
+    pub finished: CancellationToken,
+    pub projection: RefCell<history::turn::Projection>,
+    pending: RefCell<Vec<Pending>>,
+    opened: crate::agents::OpenUrls,
+}
+
+impl Host {
+    pub(crate) fn pending_event(&self, kind: &str, request: &Value) -> Option<()> {
+        self.send(
+            json!({"projectId":request["projectId"],"event":{"type":kind,"taskId":request["taskId"],
+            "turnId":request["turnId"],"itemId":request["itemId"],"payload":{"request":request}}}),
+        )
+        .ok()
+    }
+}
+
+impl Active {
+    pub fn new(project: &str, task: &str, opened: crate::agents::OpenUrls) -> Self {
+        Self {
+            project: project.into(),
+            task: task.into(),
+            interrupt: CancellationToken::new(),
+            sent: CancellationToken::new(),
+            finished: CancellationToken::new(),
+            projection: Default::default(),
+            pending: RefCell::default(),
+            opened,
+        }
+    }
+
+    pub fn pending(&self) -> Value {
+        Value::Array(
+            self.pending
+                .borrow()
+                .iter()
+                .filter(|q| !q.reply.cancellation().is_cancelled())
+                .map(|q| q.view.clone())
+                .collect(),
+        )
+    }
+
+    fn build(&self, turn: &str, p: &Value) -> Option<Value> {
+        let tool = &p["toolCall"];
+        let call = tool["toolCallId"]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 1024)?;
+        let options = p["options"].as_array()?;
+        if options.len() > 128 || serde_json::to_vec(p).ok()?.len() > 256 * 1024 {
+            return None;
+        }
+        let mut ids = HashSet::new();
+        let mut projected = Vec::new();
+        let mut allow = false;
+        for o in options {
+            let id = o["optionId"].as_str()?;
+            let kind = o["kind"].as_str()?;
+            if id.is_empty()
+                || !ids.insert(id)
+                || !matches!(
+                    kind,
+                    "allow_once" | "allow_always" | "reject_once" | "reject_always"
+                )
+            {
+                return None;
+            }
+            allow |= kind == "allow_once";
+            projected.push(json!({"optionId":id,"kind":kind,"name":o["name"].as_str()?}));
+        }
+        let name = tool["title"]
+            .as_str()
+            .or_else(|| tool["name"].as_str())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("ACP 工具");
+        Some(
+            json!({"requestId":Uuid::new_v4().to_string(),"projectId":self.project,"taskId":self.task,"turnId":turn,
+            "itemId":format!("acp:tool:{call}"),"status":"pending","type":"tool_approval",
+            "createdAt":jiff::Timestamp::now().to_string(),"expiresAt":null,"reason":null,
+            "toolName":name,"input":tool["rawInput"],"acpOptions":projected,
+            "availableDecisions":if allow{json!(["allow","deny"])}else{json!(["deny"])}}),
+        )
+    }
+
+    pub fn ask(
+        &self,
+        events: &history::turn::Events<'_>,
+        p: &Value,
+        child: Option<&Value>,
+        name: Option<&str>,
+        reply: Reply,
+    ) {
+        let host = events.host;
+        let turn = &events.id;
+        let mut pending = self.pending.borrow_mut();
+        if self.interrupt.is_cancelled()
+            || reply.cancellation().is_cancelled()
+            || pending.len() >= 64
+        {
+            return cancel(reply, name.is_some());
+        }
+        let (mut view, form) = if let Some(name) = name {
+            let Some((view, form)) = ChatQuestion::build(&self.project, &self.task, turn, name, p)
+            else {
+                let _ = reply.respond_with_error(agent_client_protocol::Error::invalid_params());
+                return;
+            };
+            if let ChatQuestion::Url(id) = &form
+                && (pending
+                    .iter()
+                    .any(|q| matches!(&q.form,Some(ChatQuestion::Url(key)) if key==id))
+                    || !self
+                        .opened
+                        .lock()
+                        .is_ok_and(|urls| urls.iter().all(|(key, _)| key != id)))
+            {
+                let _ = reply.respond_with_error(agent_client_protocol::Error::invalid_params());
+                return;
+            }
+            (view, Some(form))
+        } else {
+            let Some(view) = self.build(turn, p) else {
+                return cancel(reply, false);
+            };
+            (view, None)
+        };
+        if let Some(card) = child {
+            let mut identity = json!({"sessionId":card["sessionId"]});
+            if let Some(title) = card.get("title") {
+                identity["title"] = title.clone();
+            }
+            view["acpSubagent"] = identity;
+            if form.is_none() || p.get("toolCallId").is_some() {
+                let (Some(prefix), Value::String(id)) = (card["id"].as_str(), &mut view["itemId"])
+                else {
+                    return cancel(reply, form.is_some());
+                };
+                id.insert_str(0, prefix);
+            }
+            if form.is_none()
+                && events
+                    .approval(
+                        &mut self.projection.borrow_mut(),
+                        card,
+                        &p["toolCall"],
+                        &mut view,
+                    )
+                    .is_none()
+            {
+                return cancel(reply, false);
+            }
+        }
+        if host
+            .pending_event("pending_request.created", &view)
+            .is_some()
+        {
+            pending.push(Pending { view, reply, form });
+        } else {
+            cancel(reply, form.is_some());
+        }
+    }
+
+    pub fn expire(&self, host: &Host, matches: impl Fn(&Value) -> bool) {
+        let mut pending = self.pending.borrow_mut();
+        let mut i = 0;
+        while i < pending.len() {
+            if !matches(&pending[i].view) && !pending[i].reply.cancellation().is_cancelled() {
+                i += 1;
+                continue;
+            }
+            let Pending {
+                mut view,
+                reply,
+                form,
+            } = pending.remove(i);
+            view["status"] = json!("expired");
+            host.pending_event("pending_request.expired", &view);
+            cancel(reply, form.is_some());
+        }
+    }
+
+    pub fn resolve(&self, host: &Host, p: &Value) -> Option<Value> {
+        if self.interrupt.is_cancelled() || p.as_object()?.len() != 7 {
+            return None;
+        }
+        let mut pending = self.pending.borrow_mut();
+        let index = pending.iter().position(|Pending { view, reply, .. }| {
+            !reply.cancellation().is_cancelled()
+                && [
+                    "requestId",
+                    "projectId",
+                    "taskId",
+                    "turnId",
+                    "itemId",
+                    "type",
+                ]
+                .iter()
+                .all(|k| p[*k] == view[*k])
+        })?;
+        let question = &pending[index];
+        let response = if let Some(form) = &question.form {
+            form.answer(&question.view, &p["resolution"])?
+        } else {
+            json!({"outcome":decision(&question.view["acpOptions"],&p["resolution"])?})
+        };
+        // 校验后一次性取走应答句柄，桌面与 Web 同时提交时只有首个有效答复生效。
+        let Pending {
+            mut view,
+            reply,
+            form,
+        } = pending.remove(index);
+        view["status"] = json!("resolved");
+        if let Some(ChatQuestion::Url(id)) = form
+            && response["action"] == "accept"
+        {
+            // 同步登记后再释放锁，防止 Agent 立即回送完成通知时丢失关联。
+            let mut opened = self.opened.lock().ok()?;
+            reply.respond(response).ok()?;
+            view["externalStatus"] = json!("opened");
+            if opened.len() >= 64 {
+                opened.pop_front();
+            }
+            opened.push_back((id, view.clone()));
+        } else {
+            reply.respond(response).ok()?;
+        }
+        host.pending_event("pending_request.resolved", &view)?;
+        Some(view)
+    }
+}
+
+fn decision(options: &Value, resolution: &Value) -> Option<Value> {
+    let choice = resolution["decision"].as_str()?;
+    let id = resolution.get("optionId");
+    if resolution.as_object()?.len() != 1 + usize::from(id.is_some())
+        || !matches!(choice, "allow" | "deny" | "allow_for_session")
+    {
+        return None;
+    }
+    // 旧按钮只能匹配一次性选项。永久授权必须由调用方明确传入原始 optionId。
+    let option = options.as_array()?.iter().find(|o| match id {
+        Some(key) => o["optionId"] == *key,
+        None => match choice {
+            "allow" => o["kind"] == "allow_once",
+            "deny" => o["kind"] == "reject_once",
+            _ => false,
+        },
+    });
+    let Some(option) = option else {
+        return (choice == "deny" && id.is_none()).then(|| json!({"outcome":"cancelled"}));
+    };
+    if option["kind"].as_str()?.starts_with("allow") == (choice == "deny") {
+        return None;
+    }
+    Some(json!({"outcome":"selected","optionId":option["optionId"]}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn approval_never_infers_permanent_grants_or_accepts_duplicate_option_ids() {
+        let active = Active::new("p", "t", Default::default());
+        let mut input = json!({"toolCall":{"toolCallId":"run"},"options":[{"optionId":"all","name":"授权","kind":"allow_always"}]});
+        let view = active.build("turn", &input).unwrap();
+        assert_eq!(view["availableDecisions"], json!(["deny"]));
+        let options = &view["acpOptions"];
+        for resolution in [
+            json!({"decision":"allow"}),
+            json!({"decision":"allow_for_session"}),
+            json!({"decision":"allow","optionId":"other"}),
+            json!({"decision":"deny","optionId":"all"}),
+        ] {
+            assert!(decision(options, &resolution).is_none());
+        }
+        assert_eq!(
+            decision(options, &json!({"decision":"allow","optionId":"all"})),
+            Some(json!({"outcome":"selected","optionId":"all"}))
+        );
+        assert_eq!(
+            decision(options, &json!({"decision":"deny"})),
+            Some(json!({"outcome":"cancelled"}))
+        );
+        input["options"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"optionId":"all","name":"拒绝","kind":"reject_once"}));
+        assert!(active.build("turn", &input).is_none());
+    }
+}

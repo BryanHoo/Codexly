@@ -1,10 +1,15 @@
 mod history;
 pub(crate) use history::cache::{maintain, update_policy};
+pub(crate) use history::{Background, invalidate};
+mod interaction;
+mod output;
+mod title;
 mod views;
 use crate::transport::Host;
 use codexly_service::{local_catalog::project_path, valid_agent_engine, workspace};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+pub(crate) use title::Title;
 use tokio_util::sync::CancellationToken;
 pub(crate) use views::Views;
 

@@ -21,6 +21,7 @@ type Reply = oneshot::Sender<Option<Value>>;
 
 // 所有分派在同一个事件循环推进，回执表只在登记和移除时借用，不跨 await。
 pub struct Host {
+    pub(crate) titles: mpsc::Sender<crate::task::Title>,
     pub(crate) sessions: mpsc::Sender<crate::agents::SessionJob>,
     pub(crate) maintenance: mpsc::Sender<()>,
     pub(crate) views: crate::task::Views,
@@ -34,10 +35,20 @@ pub struct Host {
     requests: RefCell<HashMap<i64, (CancellationToken, bool)>>,
 }
 
+fn frame(message: Value, available: usize) -> Result<Vec<u8>, &'static str> {
+    let mut bytes = serde_json::to_vec(&message).map_err(|_| OUTPUT)?;
+    // 首屏还可能包含活动正文和多条待审批。预算不足时只拒绝本次读取，不确认事件检查点。
+    if bytes.len() >= available && message.get("snapshotProjectId").is_some() {
+        bytes = serde_json::to_vec(&json!({"id":message["id"],"error":"ACP_HOST_REQUEST_FAILED"}))
+            .map_err(|_| OUTPUT)?;
+    }
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+
 impl Host {
     pub(crate) fn send(&self, message: Value) -> Status {
-        let mut bytes = serde_json::to_vec(&message).map_err(|_| OUTPUT)?;
-        bytes.push(b'\n');
+        let bytes = frame(message, BUDGET - self.queued.get())?;
         let total = self.queued.get() + bytes.len();
         if total > BUDGET || self.output.try_send(bytes).is_err() {
             self.failed.cancel();
@@ -48,9 +59,12 @@ impl Host {
     }
 
     // 提交回执发出后允许复用请求编号，后台回合仍计入容量，但不能再接受该编号的取消。
-    pub(crate) fn submitted(&self, id: i64, turn: &Value) -> Status {
+    pub(crate) fn respond(&self, id: i64, result: Result<&Value, &str>) -> Status {
         self.requests.borrow_mut().remove(&id).ok_or(INVALID)?;
-        self.send(json!({"id":id,"result":turn}))
+        self.send(match result {
+            Ok(value) => json!({"id":id,"result":value}),
+            Err(error) => json!({"id":id,"error":error}),
+        })
     }
 
     pub async fn call(&self, operation: &'static str, payload: Value) -> Option<Value> {
@@ -91,6 +105,14 @@ impl Host {
     ) -> (i64, Result<Value, &'static str>) {
         let result = match message["method"].as_str() {
             _ if !message["params"].is_null() && !message["params"].is_object() => None,
+            Some("application.generate") => {
+                return (
+                    id,
+                    self.agents
+                        .generate(self, &message["scope"], &message["params"], cancel)
+                        .await,
+                );
+            }
             Some("agents.progress") => Some(self.agents.progress()),
             Some(
                 method @ ("agents.list" | "agents.install" | "agents.configure" | "agents.remove"),
@@ -133,12 +155,33 @@ impl Host {
                         .await,
                 );
             }
+            Some("turn.steer") if message["params"]["queuedSubmissionId"].is_string() => {
+                self.views
+                    .request(self, "queue.start", &message, cancel)
+                    .await
+            }
+            Some("turn.steer") => return (id, self.views.steer(self, &message, &cancel).await),
+            Some("prompt.start" | "prompt.stop") => {
+                return (id, self.views.prompt(self, &message, cancel).await);
+            }
             Some(
                 method @ ("turn.start"
-                | "prompt.start"
+                | "turn.interrupt"
+                | "request.resolve"
+                | "queue.add"
+                | "queue.update"
+                | "queue.start"
+                | "queue.delete"
+                | "queue.list"
+                | "queue.move"
+                | "queue.reorder"
                 | "task.read"
+                | "task.fork"
+                | "command-output.read"
                 | "task.retain"
                 | "task.release"
+                | "session.rewind"
+                | "session.goal.control"
                 | "session.state.read"
                 | "session.config.read"
                 | "session.config.write"),
@@ -174,10 +217,12 @@ impl Host {
         &self,
         releases: mpsc::Receiver<()>,
         mut sessions: mpsc::Receiver<crate::agents::SessionJob>,
+        mut titles: mpsc::Receiver<crate::task::Title>,
         mut probes: mpsc::Receiver<crate::agents::SnapshotProbe>,
     ) -> Status {
         let mut active = FuturesUnordered::new();
         let mut live = FuturesUnordered::new();
+        let mut naming = FuturesUnordered::new();
         let mut input = BufReader::new(tokio::io::stdin());
         let mut line = Vec::new();
 
@@ -212,8 +257,14 @@ impl Host {
                     continue;
                 }
                 // SDK 连接需要持续轮询，但空闲会话不占前台请求名额和 Agent 身份锁。
+                // 首发命名不占用聊天请求名额。饱和时保留目录预览，避免积压用户正文。
+                Some(_)=naming.next(), if !naming.is_empty()=>continue,
+                Some(title)=titles.recv()=>{
+                    if naming.len()<2 {naming.push(title.run(self));}
+                    continue;
+                }
                 Some(())=live.next(), if !live.is_empty()=>continue,
-                Some(session)=sessions.recv()=>{live.push(session.run());continue;}
+                Some(session)=sessions.recv()=>{live.push(session.run(self));continue;}
                 // 快照就绪后允许原连接继续拉取历史目录。仍在同一事件循环推进，EOF 一并回收子进程。
                 Some(())=active.next(), if !active.is_empty()=>continue,
                 Some(probe)=probes.recv(), if active.len()<32=>{
@@ -260,10 +311,19 @@ impl Host {
                     .borrow_mut()
                     .insert(id, (cancel.clone(), frame["method"] == "task.read"));
                 jobs.push(async move {
-                    let turn = matches!(
-                        frame["method"].as_str(),
-                        Some("turn.start" | "prompt.start")
-                    );
+                    let turn = (frame["method"] == "turn.steer"
+                        && frame["params"]["queuedSubmissionId"].is_string())
+                        || matches!(
+                            frame["method"].as_str(),
+                            Some(
+                                "turn.start"
+                                    | "prompt.start"
+                                    | "queue.add"
+                                    | "queue.update"
+                                    | "queue.delete"
+                                    | "queue.start"
+                            )
+                        );
                     let (_, result) = self.dispatch(id, frame, cancel).await;
                     (id, result, turn)
                 });
@@ -278,7 +338,9 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
     let (probes, pending) = mpsc::channel(32);
     let (maintenance, releases) = mpsc::channel(1);
     let (sessions, session_jobs) = mpsc::channel(crate::agents::SESSION_LIMIT);
+    let (titles, title_jobs) = mpsc::channel(2);
     let host = Host {
+        titles,
         sessions,
         maintenance,
         views: Default::default(),
@@ -307,8 +369,29 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
     };
     // 正常 EOF 后释放唯一发送端，让写端排空已入队的响应。任一管道失败则立即终止。
     tokio::try_join!(
-        async move { host.listen(releases, session_jobs, pending).await },
+        async move {
+            host.listen(releases, session_jobs, title_jobs, pending)
+                .await
+        },
         writer
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_budget_includes_newline_and_never_acknowledges_a_rejected_snapshot() {
+        let reply = json!({"id":7,"snapshotProjectId":"p","result":{"turns":["正文".repeat(64)]}});
+        let len = serde_json::to_vec(&reply).unwrap().len();
+        let accepted = frame(reply.clone(), len + 1).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&accepted).unwrap(), reply);
+        let rejected = frame(reply, len).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&rejected).unwrap(),
+            json!({"id":7,"error":"ACP_HOST_REQUEST_FAILED"})
+        );
+    }
 }

@@ -1,16 +1,25 @@
+mod content;
+mod notices;
 use super::*;
+pub(in crate::task::history) use notices::terminal;
 use serde_json::Map;
 
 #[derive(Default)]
 pub(in crate::task::history) struct Items {
     // preserve_order 保持首次出现的位置，后续更新按原生 ID 原位合并。
     entries: Map<String, Value>,
+    pub(in crate::task::history) native_user: Option<String>,
     group: &'static str,
     index: usize,
+    scope: String,
+    groups: std::collections::HashMap<String, (&'static str, usize)>,
     bytes: usize,
-    pub(super) overflow: overflow::Overflow,
+    steering_bytes: usize,
+    pub(in crate::task::history) overflow: overflow::Overflow,
     diff_bytes: usize,
     thought_bytes: usize,
+    summary_bytes: usize,
+    truncated: std::collections::HashSet<String>,
 }
 
 fn size(value: &Value) -> Option<usize> {
@@ -47,27 +56,43 @@ impl Items {
         let suffix = id
             .map(str::to_owned)
             .unwrap_or_else(|| format!("{prefix}-{}", self.index));
-        let key = format!("acp:message:{kind}:{suffix}");
+        let key = format!("{}acp:message:{kind}:{suffix}", self.scope);
         let thought = kind == "thought";
         if !self.entries.contains_key(&key) {
             let item = if thought {
                 json!({"id":key,"type":"reasoning","content":"","summary":""})
             } else {
-                json!({"id":key,"type":"message","role":kind,"text":""})
+                json!({"id":key,"type":"message","role":if self.scope.is_empty(){kind}else{"assistant"},"text":""})
             };
             self.put(key.clone(), item)?;
         }
         Some(key)
     }
 
-    pub(super) fn steer(&mut self, message: &Value) -> Option<()> {
+    // 活动快照保留引导全文，落盘时超出内联预算的部分单独保存。提前限制快照，避免已送达后才发现无法记录。
+    pub(in crate::task::history) fn check_steer(&self, message: &Value) -> Option<(usize, usize)> {
         let id = message["id"].as_str()?;
-        if id.is_empty() || self.entries.contains_key(id) {
+        let text = size(&message["text"])?;
+        let metadata = size(message)?.checked_sub(text)?;
+        if id.is_empty()
+            || self.entries.contains_key(id)
+            || self.steering_bytes + text > PAGE
+            || self.bytes + metadata > TURN
+        {
             return None;
         }
+        Some((text, metadata))
+    }
+
+    pub(in crate::task::history) fn steer(&mut self, message: &Value) -> Option<()> {
+        let (text, metadata) = self.check_steer(message)?;
+        self.steering_bytes += text;
+        self.bytes += metadata;
         // 引导切断匿名助手段，后续增量不能拼回引导之前的回答。
         self.group = "user";
-        self.put(id.to_owned(), message.clone())
+        self.entries
+            .insert(message["id"].as_str()?.to_owned(), message.clone());
+        Some(())
     }
 
     pub(super) fn attach(
@@ -159,17 +184,30 @@ impl Items {
         Some(())
     }
 
-    pub(super) fn tool(&mut self, update: &Value) -> Option<()> {
-        if update["_meta"]
-            .get("codexly.dev/commandOutputDelta")
-            .is_some()
+    pub(in crate::task::history) fn delta(
+        &self,
+        outputs: &output::Outputs,
+        update: &Value,
+        delta: &Value,
+    ) {
+        if let Some(call) = update["toolCallId"].as_str().filter(|s| s.len() <= 1024)
+            && let Some(tool) = self.entries.get(&format!("{}acp:tool:{call}", self.scope))
+            && let Some(id) = tool["liveOutputId"].as_str()
+            && let Some(text) = delta.as_str()
         {
-            return None;
+            outputs.append(id, text);
         }
+    }
+
+    pub(in crate::task::history) fn tool(
+        &mut self,
+        update: &Value,
+        live: Option<(&output::Outputs, &str, &str)>,
+    ) -> Option<(&Value, Option<&Value>)> {
         let call = update["toolCallId"]
             .as_str()
             .filter(|s| !s.is_empty() && s.len() <= 1024)?;
-        let id = format!("acp:tool:{call}");
+        let id = format!("{}acp:tool:{call}", self.scope);
         let old = self.entries.get(&id);
         if old.is_some_and(|item| item["type"] != "tool") {
             return None;
@@ -201,25 +239,68 @@ impl Items {
         }
         let mut tool = json!({"id":id,"type":"tool","name":name,"status":status});
         let content = update.get("content");
-        for (key, next) in [
-            ("input", update.get("rawInput")),
-            ("output", update.get("rawOutput").or(content)),
-        ] {
+        let done = matches!(status, "completed" | "failed");
+        let stream = old.and_then(|v| v["liveOutputId"].as_str());
+        let open = live.is_some()
+            && stream.is_none()
+            && !done
+            && update["kind"] == "execute"
+            && update["_meta"]["codexly.dev/commandOutput"] == true;
+        // 实时日志只能经详情接口或附件读取，完成通知中的原文不能混入项目事件。
+        let output = if let Some(key) = stream {
+            tool["liveOutputId"] = json!(key);
+            if done {
+                live?.0.finish(key, update["rawOutput"].as_str())
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let next = if stream.is_some() || open {
+            output.as_ref()
+        } else {
+            update.get("rawOutput").or(content)
+        };
+        for (key, next) in [("input", update.get("rawInput")), ("output", next)] {
             let previous = old.and_then(|v| v.get(key));
             if let Some(value) = next {
-                tool[key] = self.overflow.update(&id, key, value, previous)?;
+                tool[key] = self.overflow.update(
+                    &id,
+                    key,
+                    value,
+                    previous,
+                    key == "output" && stream.is_some(),
+                )?;
             } else if let Some(value) = previous {
                 tool[key] = value.clone();
             }
         }
-        self.put(id.clone(), tool)?;
-        if let Some(blocks) = content.filter(|v| !v.is_null()) {
-            self.files(format!("{id}:files"), blocks.as_array()?)?;
+        // 临时引用也计入回合预算。拒绝超限条目时立即结束刚分配的流，允许后续回收。
+        let opened = live
+            .filter(|_| open)
+            .and_then(|(hub, project, task)| hub.open(project, task));
+        if let Some(key) = &opened {
+            tool["liveOutputId"] = json!(key);
         }
-        Some(())
+        if self.put(id.clone(), tool).is_none() {
+            if let Some(key) = opened {
+                live?.0.finish(&key, None);
+            }
+            return None;
+        }
+        // 仅返回本次实际更新的卡片，纯状态通知不重复发布先前的差异。
+        let mut files = None;
+        if let Some(blocks) = content.filter(|v| !v.is_null()) {
+            let key = format!("{id}:files");
+            if self.files(&key, blocks.as_array()?)? {
+                files = self.entries.get(&key);
+            }
+        }
+        Some((self.entries.get(&id)?, files))
     }
 
-    fn files(&mut self, id: String, blocks: &[Value]) -> Option<()> {
+    fn files(&mut self, id: &str, blocks: &[Value]) -> Option<bool> {
         let mut changes = Map::new();
         let mut remaining = 256 * 1024_usize;
         for block in blocks {
@@ -251,7 +332,7 @@ impl Items {
                         "update",
                     )
                 }
-                "terminal" => continue,
+                "terminal" | "session" => continue,
                 _ => return None,
             };
             if path.is_empty() || path.encode_utf16().count() > 4096 || diff.len() > 64 * 1024 {
@@ -267,10 +348,10 @@ impl Items {
         }
         // 结束通知可能只有文本结果，不能清除先前已报告的修改。
         if changes.is_empty() {
-            return Some(());
+            return Some(false);
         }
         let changes = Value::Array(changes.into_iter().map(|(_, v)| v).collect());
-        if let Some(old) = self.entries.get(&id) {
+        if let Some(old) = self.entries.get(id) {
             // 原生工具 ID 可能恰好以 :files 结尾。先确认确有旧卡片，避免误扣其他条目的预算。
             self.diff_bytes -= size(old.get("changes")?)?;
         }
@@ -279,15 +360,27 @@ impl Items {
             return None;
         }
         self.put(
-            id.clone(),
+            id.to_owned(),
             json!({"id":id,"type":"file_change","changes":changes,"status":"completed"}),
-        )
+        )?;
+        Some(true)
     }
 
-    pub(in crate::task::history) fn finish(self) -> Vec<Value> {
-        self.entries
-            .into_iter()
-            .map(|(_, mut item)| {
+    pub(in crate::task::history) fn get(&self, id: &str) -> Option<&Value> {
+        self.entries.get(id)
+    }
+
+    pub(in crate::task::history) fn values(&self) -> impl Iterator<Item = &Value> {
+        self.entries.values()
+    }
+
+    pub(in crate::task::history) fn into_values(self) -> impl Iterator<Item = Value> {
+        self.entries.into_iter().map(|(_, item)| item)
+    }
+
+    pub(super) fn finish(self) -> Vec<Value> {
+        self.into_values()
+            .map(|mut item| {
                 // 回放成功只确认通知传输结束，缺少终态的工具不能报告成功。
                 if item["type"] == "tool"
                     && matches!(item["status"].as_str(), Some("running" | "pending"))
@@ -366,8 +459,11 @@ mod tests {
     fn history_tool_rejects_collision_with_file_card() {
         let mut items = Items::default();
         items
-            .tool(&json!({"toolCallId":"edit:files","status":"completed"}))
+            .tool(
+                &json!({"toolCallId":"edit:files","status":"completed"}),
+                None,
+            )
             .unwrap();
-        assert!(items.tool(&json!({"toolCallId":"edit","content":[{"type":"diff","path":"a","newText":"x"}]})).is_none());
+        assert!(items.tool(&json!({"toolCallId":"edit","content":[{"type":"diff","path":"a","newText":"x"}]}),None).is_none());
     }
 }

@@ -4,9 +4,9 @@ use agent_client_protocol::{
     v1::{
         ConnectionTo,
         schema::{
-            CloseSessionRequest, NewSessionRequest, NewSessionResponse, PromptRequest,
-            ResumeSessionRequest, SessionConfigOption, SessionConfigOptionValue, SessionId,
-            SessionModeState, SetSessionConfigOptionRequest, SetSessionModeRequest,
+            CancelNotification, CloseSessionRequest, NewSessionRequest, NewSessionResponse,
+            PromptRequest, ResumeSessionRequest, SessionConfigOption, SessionConfigOptionValue,
+            SessionId, SessionModeState, SetSessionConfigOptionRequest, SetSessionModeRequest,
         },
     },
 };
@@ -16,6 +16,7 @@ const MODE: &str = "_codexly_v1_mode";
 const APPROVAL: &str = "_codexly_antigravity_approval";
 
 pub(super) struct Request<'a> {
+    pub generation: Option<connection::generation::Job>,
     pub host: &'a Host,
     pub cwd: &'a Path,
     pub method: &'a str,
@@ -31,6 +32,7 @@ impl<'a> Request<'a> {
         Self {
             host,
             cwd,
+            generation: None,
             method: "settings.snapshot.refresh",
             params: &Value::Null,
             patch,
@@ -39,6 +41,11 @@ impl<'a> Request<'a> {
             refresh_model: false,
         }
     }
+}
+
+pub(super) fn change_values(change: &Value) -> Result<Value> {
+    let id = change["configId"].as_str().ok_or(FAILED)?;
+    Ok(json!({(id):change["value"]}))
 }
 
 pub(crate) fn valid_change(p: &Value) -> bool {
@@ -246,6 +253,28 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
+    async fn publish_goal(&mut self, updates: &connection::live::SharedUpdates) -> Result<()> {
+        self.apply_pending(updates)?;
+        let (tx, state) = {
+            let latest = updates.lock().map_err(|_| FAILED)?;
+            (
+                latest.events.clone().ok_or(FAILED)?,
+                latest.snapshot(Value::Array(self.options.clone()))?,
+            )
+        };
+        tx.send(connection::live::SessionEvent::State(state))
+            .await
+            .map_err(|_| FAILED)
+    }
+
+    fn apply_pending(&mut self, updates: &connection::live::SharedUpdates) -> Result<()> {
+        let update = updates.lock().map_err(|_| FAILED)?.config.take();
+        if let Some(update) = update {
+            self.update(update)?;
+        }
+        Ok(())
+    }
+
     fn update(&mut self, mut update: Value) -> Result<()> {
         if update["sessionUpdate"] == "config_option_update" {
             let options: Vec<SessionConfigOption> =
@@ -267,8 +296,7 @@ impl<'a> Session<'a> {
     }
 
     async fn change(&mut self, change: &Value) -> Result<()> {
-        let id = change["configId"].as_str().ok_or(FAILED)?;
-        self.apply(&json!({(id):change["value"]}), None).await
+        self.apply(&change_values(change)?, None).await
     }
 
     fn model(&self) -> Option<&Value> {
@@ -430,6 +458,13 @@ impl<'a> Session<'a> {
     }
 
     async fn configure(&mut self, req: Request<'_>, saved: &Value) -> Result<Value> {
+        if req
+            .generation
+            .as_ref()
+            .is_some_and(|job| job.stop.is_cancelled())
+        {
+            return Err(FAILED);
+        }
         let replace = req.method == "settings.write";
         let (mut defaults, migration) = self
             .defaults(saved, replace.then_some(&req.params["values"]))
@@ -440,6 +475,18 @@ impl<'a> Session<'a> {
         let mut invalid = Vec::new();
         self.apply(&defaults, (!replace).then_some(&mut invalid))
             .await?;
+        if let Some(job) = req.generation {
+            // 应用模型只覆盖本次临时会话，不能回写用户默认值。
+            if let Some(model) = req.params["preferences"]["defaultModel"].as_str() {
+                let id = self
+                    .model()
+                    .and_then(|m| m["id"].as_str())
+                    .ok_or(FAILED)?
+                    .to_owned();
+                self.apply(&json!({(id):model}), None).await?;
+            }
+            return job.send(self.cx, self.id.clone()).await;
+        }
         if req.method == "settings.preview" {
             // 切换选项时旧草稿可以包含已消失的依赖项，但本次选择和直接提交的草稿必须严格校验。
             let change = req.params.get("change");
@@ -550,6 +597,68 @@ impl<'a> Session<'a> {
 
 const INITIALIZATION_LIMIT: usize = 576 * 1024;
 
+// 目录来自两端已授权的上传引用或已核对归属的会话记录。保留首次选择顺序，工作目录内的链接不扩大权限。
+pub(super) fn session_roots(
+    cwd: &Path,
+    previous: Option<&Value>,
+    directories: Option<&Value>,
+) -> Result<Vec<PathBuf>> {
+    let mut seen = BTreeSet::new();
+    let mut roots = Vec::new();
+    let cwd = PathBuf::from(codexly_service::local_catalog::project_path(cwd));
+    for (list, stored) in [
+        (previous.and_then(|r| r.get("additionalDirectories")), true),
+        (directories, false),
+    ] {
+        let Some(list) = list else {
+            continue;
+        };
+        for entry in list.as_array().ok_or(FAILED)? {
+            let path = if stored { entry } else { &entry["path"] };
+            let raw = path.as_str().ok_or(FAILED)?;
+            let path = Path::new(raw);
+            if !path.is_absolute()
+                || raw.len() > 32768
+                || path
+                    .components()
+                    .any(|c| matches!(c, std::path::Component::ParentDir))
+            {
+                return Err(FAILED);
+            }
+            if !path.starts_with(&cwd) && seen.insert(raw) {
+                roots.push(path.to_owned());
+            }
+        }
+    }
+    if !roots.is_empty()
+        && serde_json::to_vec(&roots).map_err(|_| FAILED)?.len() > INITIALIZATION_LIMIT
+    {
+        return Err(FAILED);
+    }
+    Ok(roots)
+}
+
+// 原生握手可能耗时较长。发送授权前重新解析路径，拒绝已删除、变成文件或重定向到其他位置的目录。
+pub(super) async fn verified_roots(roots: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
+    if roots.is_empty() {
+        return Ok(roots);
+    }
+    spawn_blocking(move || {
+        for root in &roots {
+            let real = fs::canonicalize(root).map_err(|_| FAILED)?;
+            if !real.is_dir()
+                || codexly_service::local_catalog::project_path(&real)
+                    != root.to_str().ok_or(FAILED)?
+            {
+                return Err(FAILED);
+            }
+        }
+        Ok(roots)
+    })
+    .await
+    .map_err(|_| FAILED)?
+}
+
 // 只有首次登记中断时才允许目录缺少绑定。已有会话绝不能由恢复日志静默替换。
 pub(super) async fn initialization(
     base: &Path,
@@ -581,9 +690,6 @@ pub(super) async fn initialization(
         || record["provider"] != task["provider"]
         || record.get("projectId") != task.get("projectId")
         || (!task["sessionId"].is_null() && record["sessionId"] != task["sessionId"])
-        || record
-            .get("additionalDirectories")
-            .is_some_and(|v| v != &json!([]))
         || record
             .get("replacesSessionId")
             .is_some_and(|v| v.as_str().is_none_or(str::is_empty))
@@ -694,7 +800,7 @@ pub(super) use create::{Creation, create};
 
 pub(super) enum Save<'a> {
     Config(&'a Value),
-    Prompt(&'a Value),
+    Prompt(&'a Value, &'a [PathBuf]),
 }
 
 pub(super) async fn save_configuration(
@@ -731,7 +837,10 @@ pub(super) async fn save_configuration(
         // 首次发送前持久化关闭空会话替换窗口。即便发送回执丢失，也不能重建后再发。
         let options = match save {
             Save::Config(options) => options,
-            Save::Prompt(options) => {
+            Save::Prompt(options, roots) => {
+                if !roots.is_empty() {
+                    next["additionalDirectories"] = json!(roots);
+                }
                 if next["firstPromptUnsent"] == true {
                     next.as_object_mut()
                         .ok_or(FAILED)?
@@ -775,6 +884,7 @@ pub(super) async fn save_configuration(
 }
 
 pub(super) struct Resume<'a> {
+    pub roots: Vec<PathBuf>,
     pub id: &'a str,
     pub cwd: &'a Path,
     pub frozen: Option<&'a Value>,
@@ -793,6 +903,7 @@ pub(super) async fn resume(
     agy: bool,
 ) -> Result<Value> {
     let Resume {
+        roots,
         id,
         cwd,
         frozen,
@@ -804,7 +915,8 @@ pub(super) async fn resume(
     } = request;
     #[cfg(windows)]
     let cwd = dunce::simplified(cwd);
-    let request = ResumeSessionRequest::new(id.to_owned(), cwd);
+    let request = ResumeSessionRequest::new(id.to_owned(), cwd)
+        .additional_directories(verified_roots(roots).await?);
     let id = request.session_id.clone();
     let session = timeout(
         Duration::from_secs(30),
@@ -824,10 +936,7 @@ pub(super) async fn resume(
             agy,
         )?;
         // 恢复响应前的通知只描述初始状态，必须先于任务配置应用。
-        let early = updates.lock().map_err(|_| FAILED)?.config.take();
-        if let Some(update) = early {
-            state.update(update)?;
-        }
+        state.apply_pending(&updates)?;
         // 首次初始化严格应用冻结值，过期选项不能被静默跳过。历史确认值仍按兼容规则恢复。
         if let Some(saved) = frozen {
             let (defaults, _) = state.defaults(saved, None).await?;
@@ -836,10 +945,7 @@ pub(super) async fn resume(
         if let Some(values) = values {
             state.apply(values, Some(&mut vec![])).await?;
         }
-        let pending = updates.lock().map_err(|_| FAILED)?.config.take();
-        if let Some(update) = pending {
-            state.update(update)?;
-        }
+        state.apply_pending(&updates)?;
         if let Some(change) = change {
             state.change(change).await?;
         }
@@ -858,31 +964,129 @@ pub(super) async fn resume(
     let result = match result {
         Ok(Ok(mut state)) => {
             if let Some(mut commands) = commands {
-                while let Some(request) = commands.recv().await {
+                let mut goals = {
+                    let mut state = updates.lock().map_err(|_| FAILED)?;
+                    state.goal.ready = true;
+                    state.goal.current.subscribe()
+                };
+                loop {
+                    let request = tokio::select! {
+                        changed=goals.changed()=>{changed.map_err(|_|FAILED)?;state.publish_goal(&updates).await?;continue;}
+                        command=commands.recv()=>match command{Some(r)=>r,None=>break},
+                    };
+                    // 排队期间原回合可能已经结束。空闲连接绝不把引导转成新 prompt。
+                    if request.steer.is_some() {
+                        let _ = request.reply.send(Ok(Value::Bool(false)));
+                        continue;
+                    }
+                    if let Some(point) = request.rewind {
+                        let outcome = connection::cursors::rewind(cx, &id, &updates, point).await;
+                        let _ = request.reply.send(outcome.map(Value::Bool));
+                        continue;
+                    }
+                    if let Some(action) = request.goal {
+                        updates.lock().map_err(|_| FAILED)?.goal.control(
+                            cx,
+                            &id,
+                            action,
+                            request.reply,
+                        );
+                        continue;
+                    }
+                    let reading = request.prompt.is_none()
+                        && request.values.is_none()
+                        && request.include_state;
                     let result = async {
-                        let update = updates.lock().map_err(|_| FAILED)?.config.take();
-                        if let Some(update) = update {
-                            state.update(update)?;
+                        state.apply_pending(&updates)?;
+                        if let Some(prompt) = request.prompt {
+                            updates.lock().map_err(|_| FAILED)?.output = Some(prompt.output.clone());
+                            let prompt_response = cx.send_request(PromptRequest::new(id.clone(), prompt.blocks)).block_task();
+                            tokio::pin!(prompt_response);
+                            // 取消通知不能替代 prompt 终态。先发取消再结束审批，宽限期间继续消费合法的迟到更新。
+                            let wait=async {tokio::select! {
+                                biased;
+                                result=&mut prompt_response=>Some(result),
+                                _=prompt.interrupt.cancelled()=>{
+                                    let sent=cx.send_notification(CancelNotification::new(id.clone())).is_ok();
+                                    let _=prompt.output.send(PromptEvent::Interrupted).await;
+                                    if sent {timeout(Duration::from_secs(5),prompt_response).await.ok()}else{None}
+                                }
+                            }};
+                            tokio::pin!(wait);
+                            // 复用会话已经验证的配置和命令公告，绝不为快照发第二次 resume。
+                            let result=loop {
+                                tokio::select! {
+                                    biased;
+                                    result=&mut wait=>break result,
+                                    changed=goals.changed()=>{changed.map_err(|_|FAILED)?;state.publish_goal(&updates).await?;}
+                                    Some(read)=commands.recv()=>{
+                                        if let Some(blocks)=read.steer{
+                                            if prompt.interrupt.is_cancelled(){
+                                                let _=read.reply.send(Ok(Value::Bool(false)));
+                                                continue;
+                                            }
+                                            let Ok(req)=UntypedMessage::new("_session/steering",json!({"sessionId":id,"prompt":blocks,"_meta":{"steering":{"idleBehavior":"promptRequired"}}})) else {
+                                                let _=read.reply.send(Ok(Value::Bool(false)));
+                                                continue;
+                                            };
+                                            // 原回合可能先返回。继续轮询取消和终态，等待这一次引导确认后再释放连接。
+                                            let steering=async {
+                                                let response=timeout(Duration::from_secs(25),cx.send_request(req).block_task()).await;
+                                                let outcome=match response{
+                                                    Ok(Ok(v)) if v["outcome"]=="injected"=>Ok(Value::Bool(true)),
+                                                    Ok(Ok(v)) if v["outcome"]=="promptRequired" && v["reason"]=="noRunningTurn"=>Ok(Value::Bool(false)),
+                                                    _=>Err(FAILED)
+                                                };
+                                                let _=read.reply.send(outcome);
+                                            };
+                                            tokio::pin!(steering);
+                                            tokio::select!{
+                                                ()=&mut steering=>continue,
+                                                result=&mut wait=>{if result.is_some(){steering.await;}break result;}
+                                            }
+                                        }
+                                        if let Some(action)=read.goal{
+                                            updates.lock().map_err(|_|FAILED)?.goal.control(cx,&id,action,read.reply);
+                                            continue
+                                        }
+                                        let snapshot=(||{
+                                            if read.prompt.is_some() || read.values.is_some() || !read.include_state { return Err(FAILED); }
+                                            state.apply_pending(&updates)?;
+                                            response(state.options.clone(),true)
+                                        })();
+                                        let _=read.reply.send(snapshot);
+                                    }
+                                }
+                            };
+                            {
+                                let mut state=updates.lock().map_err(|_|FAILED)?;
+                                state.output=None;
+                                state.prompted=true;
+                            }
+                            return match result {
+                                Some(result)=>result.map(|r|json!(r.stop_reason)).map_err(|_|FAILED),
+                                None=>{
+                                    // 超时后废弃独占连接，绝不在未收敛的进程里提交下一回合。
+                                    commands.close();
+                                    Ok(json!("cancelled"))
+                                }
+                            };
                         }
-                        if let Some((text, output)) = request.prompt {
-                            updates.lock().map_err(|_| FAILED)?.output = Some(output);
-                            let result = cx
-                                .send_request(PromptRequest::new(id.clone(), vec![text.into()]))
-                                .block_task()
-                                .await;
-                            updates.lock().map_err(|_| FAILED)?.output = None;
-                            return result.map(|r| json!(r.stop_reason)).map_err(|_| FAILED);
-                        }
-                        if let Some(change) = request.change {
-                            timeout(Duration::from_secs(60), state.change(&change))
+                        if let Some(values) = request.values {
+                            timeout(Duration::from_secs(60), state.apply(&values,None))
                                 .await
                                 .map_err(|_| FAILED)??;
                         }
                         response(state.options.clone(), request.include_state)
                     }
                     .await;
+                    if commands.is_closed() {
+                        let _ = request.reply.send(result);
+                        return Err(FAILED);
+                    }
                     let failed = result.is_err();
-                    if request.reply.send(result).is_err() || failed {
+                    // 只读快照的调用方可能已切换任务，丢弃回执不能关闭仍在交付后台活动的连接。
+                    if (request.reply.send(result).is_err() && !reading) || failed {
                         break;
                     }
                 }
@@ -936,6 +1140,7 @@ pub(super) async fn from_session(
     session: NewSessionResponse,
 ) -> Result<Value> {
     let snapshot = req.method == "settings.snapshot.refresh";
+    let generating = req.generation.is_some();
     let id = session.session_id;
     let result = async {
         req.host
@@ -955,7 +1160,11 @@ pub(super) async fn from_session(
         )?;
         state.configure(req, saved).await
     };
-    let page = timeout(Duration::from_secs(60), result).await;
+    let page = timeout(
+        Duration::from_secs(if generating { 130 } else { 60 }),
+        result,
+    )
+    .await;
     // 校验失败也要关闭后台会话。未声明 close 的 v1 Agent 随独占进程退出。
     if close {
         let closed = timeout(

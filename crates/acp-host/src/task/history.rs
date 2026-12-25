@@ -1,6 +1,12 @@
 pub(super) mod attachments;
 pub(super) mod cache;
+mod continuation;
+pub(super) mod fork;
+mod input;
+pub(super) mod queue;
 mod replay;
+pub(crate) use replay::rewind::invalidate;
+pub(super) use replay::rewind::start as rewind;
 pub(super) mod turn;
 use super::*;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -10,6 +16,7 @@ use std::{
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom},
 };
+pub(crate) use turn::Background;
 
 const TURN: usize = 2 * 1024 * 1024;
 const PAGE: usize = 4 * 1024 * 1024;
@@ -65,13 +72,23 @@ fn turn(line: &[u8]) -> Option<Value> {
         value = value.get_mut("turn")?.take();
     }
     value["id"].as_str()?;
+    public_titles(&mut value)?;
+    Some(value)
+}
+
+fn public_titles(value: &mut Value) -> Option<()> {
     // 只在交付副本补齐旧工具标题，不改写原始 JSONL 或重新计算回放指纹。
     for item in value.get_mut("items")?.as_array_mut()? {
-        if item["type"] == "tool" && item["name"].as_str()?.trim().is_empty() {
-            item["name"] = json!("Tool");
-        }
+        public_title(item)?;
     }
-    Some(value)
+    Some(())
+}
+
+fn public_title(item: &mut Value) -> Option<()> {
+    if item["type"] == "tool" && item["name"].as_str()?.trim().is_empty() {
+        item["name"] = json!("Tool");
+    }
+    Some(())
 }
 
 fn page(mut file: File, key: &str, generation: &str, end: u64) -> Option<(Vec<Value>, Value)> {
@@ -270,9 +287,25 @@ pub(super) async fn read(
     let seconds = task["updatedAt"].as_f64()?;
     let updated = jiff::Timestamp::from_millisecond((seconds * 1000.) as i64).ok()?;
     let (key, dir, acquired) = acquire(host, view, id).await?;
+    let running = view.running.clone();
+    let background = view
+        .live
+        .as_ref()
+        .filter(|live| live.bound_to(&task))
+        .map(|live| live.background.clone());
+    // 固定后台提交边界，避免读盘后又把同一段当作活动快照重复插入。运行时前台已持有写入权。
+    let mut boundary = match &background {
+        Some(bg) if running.is_none() => Some(bg.writing.lock().await),
+        _ => None,
+    };
     let external = !acquired;
     let mut cached = None;
-    if acquired && cursor.is_none() && p["localOnly"] != true && task["sessionId"].is_string() {
+    if running.is_none()
+        && acquired
+        && cursor.is_none()
+        && p["localOnly"] != true
+        && task["sessionId"].is_string()
+    {
         let path = dir.clone();
         let codex_updated = (engine == "codex").then_some(seconds);
         let mode = match engine {
@@ -301,6 +334,7 @@ pub(super) async fn read(
         match first {
             FirstPage::Cached(turns, next) => cached = Some((turns, next)),
             FirstPage::Replay(prior, mode) => {
+                drop(boundary.take());
                 view.close_session().await;
                 let cold = prior.is_null();
                 let result =
@@ -312,6 +346,7 @@ pub(super) async fn read(
             }
         }
     }
+    let repair = acquired && running.is_none();
     let task_id = id.to_owned();
     let stop = cancel.clone();
     let (turns, cursor) = tokio::task::spawn_blocking(move || {
@@ -320,7 +355,7 @@ pub(super) async fn read(
             None => disk(&dir, &key, cursor.as_deref())?,
         };
         // 视图串行处理同一任务。仅缓存租约持有方可增补附件，不改动历史代际和游标。
-        if acquired {
+        if repair {
             replay::legacy::repair(&dir, &key, &task_id, &mut turns, &stop);
         }
         Some((turns, next))
@@ -334,7 +369,7 @@ pub(super) async fn read(
         "unavailable"
     } else if external {
         "external"
-    } else if task["sessionId"].is_null() {
+    } else if running.is_some() || task["sessionId"].is_null() {
         "writable"
     } else {
         "unavailable"
@@ -347,6 +382,32 @@ pub(super) async fn read(
         snapshot["writeAccess"] = json!(access);
     }
     snapshot["turns"] = Value::Array(turns);
+    // 仅查询当前绑定的内存状态。读取历史不创建连接，也不向 Agent 发送额外请求。
+    let live = view.live.as_ref().filter(|live| live.bound_to(&task));
+    if running.is_some() && live.is_none() {
+        return None;
+    }
+    if let Some(live) = live
+        && let Some(state) = live.session_state(&cancel).await
+    {
+        snapshot["goal"] = state["goal"].clone();
+        snapshot["acpSession"] = state;
+        snapshot["contextUsage"] = live.context_usage()?;
+    }
+    if cancel.is_cancelled() {
+        return None;
+    }
+    if let Some(active) = running {
+        // 所有异步工作已完成。采集投影、待审批及返回响应之间不再让出执行权。
+        active
+            .projection
+            .borrow()
+            .merge(&mut snapshot, p["cursor"].is_null())?;
+        snapshot["pendingRequests"] = active.pending();
+    }
+    if let Some(bg) = background.as_ref() {
+        bg.merge(&mut snapshot, p["cursor"].is_null())?;
+    }
     Some(snapshot)
 }
 

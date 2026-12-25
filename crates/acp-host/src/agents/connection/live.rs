@@ -2,20 +2,75 @@ use super::*;
 use std::rc::Rc;
 use tokio::sync::{mpsc, oneshot};
 
+pub(super) struct Capabilities {
+    pub image: bool,
+    pub steering: bool,
+    pub directories: bool,
+}
+// 能力与用量只属于当前原生连接。视图不持有 Updates 的事件发送端，关闭连接时队列才能排空。
+#[derive(Default)]
+pub(super) struct SessionState {
+    pub(super) capabilities: OnceLock<Capabilities>,
+    usage: std::sync::Mutex<Value>,
+}
+type SharedState = std::sync::Arc<SessionState>;
+
+pub(crate) fn context_usage(update: &Value) -> Option<Value> {
+    let count = |v: &Value| v.as_u64().filter(|n| *n <= 9_007_199_254_740_991);
+    let used = count(&update["used"])?;
+    let size = count(&update["size"])?;
+    Some(json!({"usedTokens":used,"contextWindow":(size>0).then_some(size)}))
+}
+
 pub(crate) const SESSION_LIMIT: usize = 8;
+
+// URL 确认可能在回合结束后才完成。只在原连接内保存关联，外部编号不进入公开事件。
+pub(crate) type OpenUrls =
+    std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(String, Value)>>>;
+
+pub(in crate::agents) enum SessionEvent {
+    State(Value),
+    UrlCompleted(Value),
+    Notice(Value),
+}
 
 // 只保留当前会话每类通知的最新值。命令和时间可能先于 resume 响应到达，读取后仍需保留。
 #[derive(Default)]
 pub(in crate::agents) struct Updates {
+    pub(super) state: SharedState,
+    pub opened: OpenUrls,
+    pub(in crate::agents) events: Option<mpsc::Sender<SessionEvent>>,
+    pub(in crate::agents) goal: goal::Goal,
+    pub(in crate::agents) rewind: cursors::Rewind,
+    pub(super) rewound: Option<watch::Sender<Value>>,
     pub config: Option<Value>,
-    pub output: Option<mpsc::Sender<Value>>,
+    pub agent_name: String,
+    pub output: Option<mpsc::Sender<PromptEvent>>,
+    pub(super) background: Option<mpsc::Sender<PromptEvent>>,
+    pub(in crate::agents) prompted: bool,
     commands: Option<Value>,
     updated_at: Option<Value>,
 }
 
 impl Updates {
+    // 目标自主运行期间可在父回合之外发起审批，恢复握手期间仍拒绝交互。
+    pub(super) fn channel(&self, child: bool) -> Option<mpsc::Sender<PromptEvent>> {
+        if self.output.is_none() && ((child && self.prompted) || self.goal.active()) {
+            self.background.clone()
+        } else {
+            self.output.clone()
+        }
+    }
+
     pub(super) fn notify(&mut self, update: &Value) {
         match update["sessionUpdate"].as_str() {
+            Some("usage_update") => {
+                if let Some(usage) = context_usage(update)
+                    && let Ok(mut current) = self.state.usage.lock()
+                {
+                    *current = usage;
+                }
+            }
             Some("config_option_update") => self.config = Some(update.clone()),
             // 已收到完整选项时，旧版模式不能覆盖尚未消费的快照。
             Some("current_mode_update")
@@ -32,6 +87,7 @@ impl Updates {
                 }
             }
             Some("session_info_update") => {
+                self.goal.notify(update);
                 // 应用标题由用户或应用生成，原生标题不参与同步。显式 null 表示清空时间。
                 if let Some(value) = update.get("updatedAt") {
                     if value.is_null() {
@@ -49,6 +105,15 @@ impl Updates {
     pub(in crate::agents) fn snapshot(&self, options: Value) -> Result<Value> {
         let mut state = json!({});
         state["configOptions"] = options;
+        self.goal.snapshot(&mut state);
+        if self.state.capabilities.get().is_some_and(|c| c.steering) {
+            state["canSteer"] = json!(true);
+        }
+        if self.output.is_some() {
+            state["foreground"] = json!("running");
+        } else if self.prompted {
+            state["foreground"] = json!("idle");
+        }
         state["availableCommands"] = self.commands.clone().unwrap_or_else(|| json!([]));
         if let Some(time) = &self.updated_at {
             state["updatedAt"] = time.clone();
@@ -62,15 +127,40 @@ impl Updates {
 
 pub(in crate::agents) type SharedUpdates = std::sync::Arc<std::sync::Mutex<Updates>>;
 
+pub(crate) enum PromptEvent {
+    Update(Value),
+    Child(std::sync::Arc<Value>, Value, bool),
+    Flush,
+    Interaction(
+        Value,
+        Option<std::sync::Arc<Value>>,
+        Option<String>,
+        Box<agent_client_protocol::Responder<Value, agent_client_protocol::V1>>,
+    ),
+    Withdraw,
+    Interrupted,
+}
+
+pub(crate) struct Prompt {
+    pub blocks: Vec<agent_client_protocol::v1::schema::ContentBlock>,
+    pub output: mpsc::Sender<PromptEvent>,
+    pub interrupt: CancellationToken,
+}
+
 pub(in crate::agents) struct Request {
-    pub prompt: Option<(String, mpsc::Sender<Value>)>,
-    pub change: Option<Value>,
+    pub goal: Option<String>,
+    pub rewind: Option<cursors::Point>,
+    pub steer: Option<Value>,
+    pub prompt: Option<Prompt>,
+    pub values: Option<Value>,
     pub include_state: bool,
     pub reply: oneshot::Sender<Result<Value>>,
 }
 
 #[derive(PartialEq)]
 pub(super) struct Binding {
+    pub project: String,
+    pub task: String,
     pub engine: String,
     pub id: String,
     pub cwd: PathBuf,
@@ -79,6 +169,10 @@ pub(super) struct Binding {
 }
 
 pub(crate) struct Live {
+    pub background: Rc<crate::task::Background>,
+    pub(super) state: SharedState,
+    pub opened: OpenUrls,
+    roots: Vec<PathBuf>,
     binding: Rc<Binding>,
     pub(super) confirmed: Option<Value>,
     requests: mpsc::Sender<Request>,
@@ -87,6 +181,10 @@ pub(crate) struct Live {
 }
 
 pub(crate) struct SessionJob {
+    background: Rc<crate::task::Background>,
+    state: SharedState,
+    opened: OpenUrls,
+    roots: Vec<PathBuf>,
     binding: Rc<Binding>,
     configuration: Option<Value>,
     dir: PathBuf,
@@ -96,8 +194,23 @@ pub(crate) struct SessionJob {
 }
 
 impl Live {
-    pub(super) fn matches(&self, binding: &Binding, confirmed: &Option<Value>) -> bool {
+    pub(crate) fn supports_images(&self) -> bool {
+        self.state.capabilities.get().is_some_and(|c| c.image)
+    }
+
+    fn supports_directories(&self) -> bool {
+        self.state.capabilities.get().is_some_and(|c| c.directories)
+    }
+
+    pub(super) fn matches(
+        &self,
+        binding: &Binding,
+        confirmed: &Option<Value>,
+        roots: &[PathBuf],
+    ) -> bool {
         !self.stop.is_cancelled()
+            && !self.requests.is_closed()
+            && (!self.supports_directories() || self.roots == roots)
             && self.binding.as_ref() == binding
             && &self.confirmed == confirmed
     }
@@ -105,6 +218,7 @@ impl Live {
     pub(super) fn start(
         host: &Host,
         binding: Binding,
+        roots: Vec<PathBuf>,
         confirmed: &Option<Value>,
         dir: PathBuf,
     ) -> Option<Self> {
@@ -118,8 +232,15 @@ impl Live {
         let stop = CancellationToken::new();
         let (tx, requests) = mpsc::channel(1);
         let (done, rx) = oneshot::channel();
+        let state = SharedState::default();
+        let opened = OpenUrls::default();
+        let background = Rc::new(crate::task::Background::default());
         host.sessions
             .try_send(SessionJob {
+                background: background.clone(),
+                state: state.clone(),
+                opened: opened.clone(),
+                roots: roots.clone(),
                 binding: binding.clone(),
                 configuration: confirmed
                     .as_ref()
@@ -133,7 +254,11 @@ impl Live {
             .ok()?;
         sessions.push((binding.engine.clone(), stop.clone()));
         Some(Self {
+            background,
+            state,
+            opened,
             binding,
+            roots,
             confirmed: confirmed.clone(),
             requests: tx,
             stop,
@@ -141,21 +266,35 @@ impl Live {
         })
     }
 
-    pub(super) async fn request(
+    fn enqueue(
         &self,
-        change: Option<&Value>,
+        goal: Option<String>,
+        prompt: Option<Prompt>,
+        values: Option<&Value>,
         include_state: bool,
-        cancel: &CancellationToken,
-    ) -> Result<Value> {
+    ) -> Result<oneshot::Receiver<Result<Value>>> {
         let (reply, rx) = oneshot::channel();
         self.requests
             .try_send(Request {
-                prompt: None,
-                change: change.cloned(),
+                steer: None,
+                rewind: None,
+                goal,
+                prompt,
+                values: values.cloned(),
                 include_state,
                 reply,
             })
             .map_err(|_| FAILED)?;
+        Ok(rx)
+    }
+
+    pub(crate) async fn request(
+        &self,
+        values: Option<&Value>,
+        include_state: bool,
+        cancel: &CancellationToken,
+    ) -> Result<Value> {
+        let rx = self.enqueue(None, None, values, include_state)?;
         tokio::select! {
             biased;
             _=cancel.cancelled()=>{ self.stop.cancel(); Err(FAILED) },
@@ -163,17 +302,87 @@ impl Live {
         }
     }
 
-    pub(crate) async fn prompt(&self, text: String, output: mpsc::Sender<Value>) -> Result<Value> {
+    pub(crate) fn bound_to(&self, task: &Value) -> bool {
+        task["provider"] == self.binding.engine && task["sessionId"] == self.binding.id
+    }
+
+    pub(crate) fn context_usage(&self) -> Option<Value> {
+        Some(self.state.usage.lock().ok()?.clone())
+    }
+
+    pub(crate) fn supports_steering(&self) -> bool {
+        self.state.capabilities.get().is_some_and(|c| c.steering)
+    }
+
+    pub(crate) async fn steer(&self, blocks: Value) -> Option<bool> {
         let (reply, rx) = oneshot::channel();
-        self.requests
+        if self
+            .requests
             .try_send(Request {
-                prompt: Some((text, output)),
-                change: None,
+                steer: Some(blocks),
+                rewind: None,
+                goal: None,
+                prompt: None,
+                values: None,
                 include_state: false,
                 reply,
             })
-            .map_err(|_| FAILED)?;
-        rx.await.map_err(|_| FAILED)?
+            .is_err()
+        {
+            return Some(false);
+        }
+        rx.await.ok()?.ok()?.as_bool()
+    }
+
+    pub(crate) async fn rewind(&self, user: Option<String>, after: Option<String>) -> Option<bool> {
+        let (reply, rx) = oneshot::channel();
+        if self
+            .requests
+            .try_send(Request {
+                steer: None,
+                rewind: Some(cursors::Point { user, after }),
+                goal: None,
+                prompt: None,
+                values: None,
+                include_state: false,
+                reply,
+            })
+            .is_err()
+        {
+            return Some(false);
+        }
+        // 已入队后不能因调用方取消而放弃核对，断连按原生结果未知处理。
+        rx.await.ok()?.ok()?.as_bool()
+    }
+
+    pub(crate) async fn control_goal(
+        &self,
+        action: &str,
+        cancel: &CancellationToken,
+    ) -> Option<Value> {
+        if cancel.is_cancelled() {
+            return None;
+        }
+        let rx = self
+            .enqueue(Some(action.to_owned()), None, None, false)
+            .ok()?;
+        tokio::select! {biased; _=cancel.cancelled()=>None,result=rx=>result.ok()?.ok()}
+    }
+
+    pub(crate) async fn session_state(&self, cancel: &CancellationToken) -> Option<Value> {
+        // 关闭详情只撤销当前读取。常驻连接仍在执行回合，不使用配置请求的进程取消路径。
+        let rx = self.enqueue(None, None, None, true).ok()?;
+        tokio::select! {
+            biased;
+            _=cancel.cancelled()=>None,
+            result=rx=>result.ok()?.ok(),
+        }
+    }
+
+    // 入队后只等待独立回执，让同一连接仍可服务快照读取。
+    pub(crate) fn prompt(&self, prompt: Prompt) -> impl Future<Output = Result<Value>> + use<> {
+        let sent = self.enqueue(None, Some(prompt), None, false);
+        async move { sent?.await.map_err(|_| FAILED)? }
     }
 
     pub(crate) async fn prepare_prompt(
@@ -184,6 +393,10 @@ impl Live {
         options: &Value,
         cancel: &CancellationToken,
     ) -> Result<()> {
+        // 常驻连接可能跨越多次提交。再次发送前拒绝已被重定向的历史授权。
+        if self.supports_directories() {
+            settings::verified_roots(self.roots.clone()).await?;
+        }
         let base = host.agents.dir.parent().ok_or(FAILED)?;
         let saved = settings::save_configuration(
             host,
@@ -191,7 +404,14 @@ impl Live {
             key,
             task,
             self.confirmed.clone(),
-            settings::Save::Prompt(options),
+            settings::Save::Prompt(
+                options,
+                if self.supports_directories() {
+                    &self.roots
+                } else {
+                    &[]
+                },
+            ),
             cancel,
         )
         .await?;
@@ -209,28 +429,79 @@ impl Live {
 }
 
 impl SessionJob {
-    pub(crate) async fn run(self) {
+    pub(crate) async fn run(self, host: &Host) {
+        let (tx, mut events) = mpsc::channel(1);
+        let (rewound, mut changes) = watch::channel(Value::Null);
+        let (background, rx) = mpsc::channel(1);
         let _finished = self.stop.clone().drop_guard();
         let binding = &self.binding;
         let mut replayable = true;
         let action = Action::Resume(
             settings::Resume {
+                roots: self.roots,
                 id: &binding.id,
                 cwd: &binding.cwd,
                 frozen: None,
                 values: self.configuration.as_ref(),
                 change: None,
-                updates: Default::default(),
+                updates: std::sync::Arc::new(std::sync::Mutex::new(Updates {
+                    state: self.state,
+                    opened: self.opened.clone(),
+                    background: Some(background),
+                    events: Some(tx),
+                    rewound: Some(rewound),
+                    ..Default::default()
+                })),
                 include_state: false,
                 commands: Some(self.requests),
             },
             &mut replayable,
         );
-        tokio::select! {
-            biased;
-            _=self.stop.cancelled()=>(),
-            _=probe(&binding.engine,&binding.record,&binding.cwd,action,&binding.saved)=>(),
-        }
+        let connection = async {
+            tokio::select! {
+                biased;
+                _=self.stop.cancelled()=>(),
+                _=probe(&binding.engine,&binding.record,&binding.cwd,action,&binding.saved)=>(),
+            }
+        };
+        // SDK 回调跨线程，只交出已匹配的请求。连接结束时排空最后一条通知。
+        let publish = async {
+            while let Some(event) = events.recv().await {
+                match event {
+                    SessionEvent::UrlCompleted(mut view) => {
+                        view["externalStatus"] = json!("completed");
+                        host.pending_event("pending_request.resolved", &view);
+                    }
+                    SessionEvent::State(state) => {
+                        let _=host.send(json!({"projectId":binding.project,"event":{"type":"acp.session.updated","taskId":binding.task,"payload":{"state":state}}}));
+                    }
+                    SessionEvent::Notice(update) => {
+                        host.task_notice(&binding.project, &binding.task, &update);
+                    }
+                }
+            }
+        };
+        let children = self.background.run(
+            host,
+            &binding.project,
+            &binding.task,
+            &self.dir,
+            self.opened,
+            rx,
+        );
+        // 主动回退可能发生在前台写锁内。单独等待提交，不能阻塞 SDK 消费后续通知及 prompt 响应。
+        let resync = async {
+            while changes.changed().await.is_ok() {
+                let anchor = changes.borrow_and_update().clone();
+                crate::task::invalidate(host, &self.dir, &self.background, anchor).await;
+                host.task_notice(
+                    &binding.project,
+                    &binding.task,
+                    &json!({"title":"Agent 已回退，请重新加载任务","severity":"warning"}),
+                );
+            }
+        };
+        tokio::join!(connection, publish, children, resync);
         if !replayable {
             crate::task::update_policy(self.dir, false).await;
         }

@@ -14,6 +14,67 @@ pub(super) fn prompt(engine: &str, attempt: &str, name: &str, mode: &str, messag
         "serverName":name,"message":if message.is_empty(){" "}else{message},"mode":mode})
 }
 
+// 会话问卷和登录问卷只共享字段校验，不共享请求身份、应答句柄或答案。
+pub(crate) enum ChatQuestion {
+    Form(form::Patterns),
+    Url(String),
+}
+
+impl ChatQuestion {
+    pub(crate) fn build(
+        project: &str,
+        task: &str,
+        turn: &str,
+        name: &str,
+        p: &Value,
+    ) -> Option<(Value, Self)> {
+        if p.get("requestId").is_some() || serde_json::to_vec(p).ok()?.len() > 256 * 1024 {
+            return None;
+        }
+        let mode = p["mode"].as_str()?;
+        let mut view = prompt(task, turn, name, mode, p["message"].as_str()?);
+        view["projectId"] = json!(project);
+        if let Some(tool) = p.get("toolCallId") {
+            let id = tool.as_str().filter(|s| !s.is_empty() && s.len() <= 1024)?;
+            view["itemId"] = json!(format!("acp:tool:{id}"));
+        }
+        if mode == "url" {
+            let url = p["url"].as_str()?;
+            if !form::safe_url(url) {
+                return None;
+            }
+            view["url"] = json!(url);
+            return Some((view, Self::Url(p["elicitationId"].as_str()?.into())));
+        }
+        if mode != "form" {
+            return None;
+        }
+        if p["_meta"]["codex"]["delivery"] == "async" {
+            view["codexAsyncQuestion"] = json!(true);
+        }
+        let patterns = form::map(&mut view, &p["requestedSchema"])?;
+        Some((view, Self::Form(patterns)))
+    }
+
+    pub(crate) fn answer(&self, view: &Value, resolution: &Value) -> Option<Value> {
+        if resolution.as_object()?.len() != 2 {
+            return None;
+        }
+        let content = resolution.get("content")?;
+        match resolution["action"].as_str()? {
+            "accept" => match self {
+                Self::Form(patterns) if form::valid(view, patterns, content) => {
+                    Some(resolution.clone())
+                }
+                Self::Url(_) if content.as_object()?.is_empty() => Some(json!({"action":"accept"})),
+                _ => None,
+            },
+            action @ ("decline" | "cancel") if content.is_null() => Some(json!({"action":action})),
+            _ => None,
+        }
+    }
+}
+
 struct Question {
     view: Value,
     bytes: usize,

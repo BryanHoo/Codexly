@@ -5,16 +5,25 @@ pub(super) fn event(rx: &mut mpsc::Receiver<ReplayEvent>) -> Option<ReplayEvent>
     loop {
         let event = rx.blocking_recv()?;
         if let ReplayEvent::Update(update) = &event
-            && matches!(
-                update["sessionUpdate"].as_str(),
-                Some(
-                    "session_info_update"
-                        | "usage_update"
-                        | "available_commands_update"
-                        | "config_option_update"
-                        | "current_mode_update"
-                )
-            )
+            && ((update["sessionUpdate"] == "tool_call_update"
+                && update["_meta"]
+                    .get("codexly.dev/commandOutputDelta")
+                    .is_some())
+                || matches!(
+                    update["sessionUpdate"].as_str(),
+                    Some(
+                        "notice"
+                            | "cursor_update"
+                            | "session_info_update"
+                            | "usage_update"
+                            | "plan"
+                            | "plan_update"
+                            | "plan_removed"
+                            | "available_commands_update"
+                            | "config_option_update"
+                            | "current_mode_update"
+                    )
+                ))
         {
             continue;
         }

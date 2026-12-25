@@ -1,3 +1,6 @@
+mod children;
+pub(super) mod cursors;
+pub(super) mod generation;
 pub(super) mod live;
 use super::*;
 use agent_client_protocol::{
@@ -7,9 +10,11 @@ use agent_client_protocol::{
         ConnectionTo,
         schema::{
             AuthMethod, AuthenticateRequest, BooleanConfigOptionCapabilities, ClientCapabilities,
-            ClientSessionCapabilities, CloseSessionRequest, ElicitationCapabilities,
-            ElicitationFormCapabilities, ElicitationUrlCapabilities, Implementation,
-            InitializeRequest, LoadSessionRequest, LogoutRequest, SessionConfigOptionsCapabilities,
+            ClientSessionCapabilities, CloseSessionRequest, CompactionCapabilities,
+            ElicitationCapabilities, ElicitationFormCapabilities, ElicitationUrlCapabilities,
+            Implementation, InitializeRequest, LoadSessionRequest, LogoutRequest,
+            NoticeCapabilities, PlanCapabilities, SessionConfigOptionsCapabilities,
+            SubagentCapabilities,
         },
     },
 };
@@ -26,6 +31,7 @@ use codefree::ENGINE as CODEFREE;
 pub(crate) enum ReplayEvent {
     Start,
     Update(Value),
+    Child(std::sync::Arc<Value>, Value),
     End,
 }
 
@@ -33,7 +39,9 @@ type ReplaySender = tokio::sync::mpsc::Sender<ReplayEvent>;
 
 pub(crate) enum Restore<'a> {
     Replay(ReplaySender),
+    Fork(Option<(&'a str, bool)>),
     Config {
+        directories: Option<&'a Value>,
         change: Option<&'a Value>,
         state: bool,
         slot: Option<&'a mut Option<Live>>,
@@ -41,7 +49,14 @@ pub(crate) enum Restore<'a> {
 }
 
 enum Action<'a> {
-    Load(&'a str, &'a Path, ReplaySender, &'a mut bool),
+    Load(&'a str, &'a Path, ReplaySender, &'a mut bool, Vec<PathBuf>),
+    Fork(
+        &'a str,
+        &'a Path,
+        Option<(&'a str, bool)>,
+        cursors::Window,
+        Vec<PathBuf>,
+    ),
     Doctor,
     Settings(settings::Request<'a>),
     Import(&'a Host),
@@ -143,16 +158,46 @@ async fn exchange(
 ) -> Result<Value> {
     let package: Value =
         serde_json::from_str(include_str!("../../../../package.json")).map_err(|_| FAILED)?;
-    let mut capabilities =
-        ClientCapabilities::new().session(ClientSessionCapabilities::new().config_options(
-            SessionConfigOptionsCapabilities::new().boolean(BooleanConfigOptionCapabilities::new()),
-        ));
-    if matches!(action, Action::Authenticate(_, _, Some(_))) {
+    let mut session = ClientSessionCapabilities::new().config_options(
+        SessionConfigOptionsCapabilities::new().boolean(BooleanConfigOptionCapabilities::new()),
+    );
+    if matches!(&action,Action::Resume(req,_) if req.commands.is_some()) {
+        session = session
+            .cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new())
+            .rewind(agent_client_protocol::v1::schema::SessionRewindCapabilities::new());
+    }
+    if matches!(action, Action::Fork(_, _, Some(_), ..)) {
+        session =
+            session.cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new());
+    }
+    let projecting = matches!(action, Action::Load(..))
+        || matches!(&action,Action::Resume(req,_) if req.commands.is_some());
+    if projecting {
+        session = session
+            .compaction(CompactionCapabilities::new())
+            .notices(NoticeCapabilities::new());
+    }
+    let mut capabilities = ClientCapabilities::new().session(session);
+    if projecting {
+        capabilities = capabilities
+            .plan(PlanCapabilities::new())
+            .subagents(SubagentCapabilities::new());
+    }
+    if matches!(action, Action::Authenticate(_, _, Some(_)))
+        || matches!(&action,Action::Resume(req,_) if req.commands.is_some())
+    {
         capabilities = capabilities.elicitation(
             ElicitationCapabilities::new()
                 .form(ElicitationFormCapabilities::new())
                 .url(ElicitationUrlCapabilities::new()),
         );
+    }
+    // 仅为支持 AIR 的内置引擎声明回退能力，实际回退仍优先走标准方法。
+    if matches!(engine, "codex" | "claude") && matches!(&action, Action::Resume(..)) {
+        capabilities = capabilities.meta(serde_json::Map::from_iter([(
+            "jetbrains".into(),
+            json!({"air":{"version":1,"capabilities":["sessionRewind"]}}),
+        )]));
     }
     let request = InitializeRequest::new(ProtocolVersion::V1)
         .client_info(Implementation::new(
@@ -177,6 +222,45 @@ async fn exchange(
     let name = init.agent_info.as_ref().map_or(engine, |v| &v.name);
     if name.is_empty() || name.len() > 4096 || name.chars().any(char::is_control) {
         return Err(FAILED);
+    }
+    let directories = init
+        .agent_capabilities
+        .session_capabilities
+        .additional_directories
+        .is_some();
+    if let Action::Resume(req, _) = &action {
+        let label = init
+            .agent_info
+            .as_ref()
+            .and_then(|i| i.title.as_deref())
+            .filter(|s| !s.trim().is_empty() && s.len() <= 4096)
+            .unwrap_or(name);
+        let mut updates = req.updates.lock().map_err(|_| FAILED)?;
+        updates.agent_name = label.to_owned();
+        updates.rewind.load = init.agent_capabilities.load_session;
+        if let Some(meta) = init.meta.as_ref().and_then(|m| m.get("jetbrains")) {
+            updates.goal.negotiate(meta);
+            let air = &meta["air"];
+            updates.rewind.air = air["version"] == 1
+                && air["capabilities"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|v| v == "sessionRewind"));
+        }
+        let _ = updates.state.capabilities.set(live::Capabilities {
+            // 引导是 Codex 适配器扩展，不能仅凭同名元数据对其他 Agent 开放。
+            steering: init.agent_info.as_ref().is_some_and(|info| {
+                info.name == "@agentclientprotocol/codex-acp"
+                    && semver::Version::parse(&info.version).is_ok_and(|v| {
+                        v.pre.is_empty() && v.build.is_empty() && (v.major, v.minor) >= (2, 8)
+                    })
+            }) && init
+                .meta
+                .as_ref()
+                .and_then(|m| m.get("steering"))
+                .is_some_and(|v| v["supported"] == true),
+            image: init.agent_capabilities.prompt_capabilities.image,
+            directories,
+        });
     }
     let codefree = engine == CODEFREE
         && init
@@ -220,14 +304,73 @@ async fn exchange(
         }
     }
     match action {
-        Action::Load(id, cwd, tx, replayable) => {
+        Action::Fork(id, cwd, point, window, roots) => {
+            // 子会话后续由独立连接恢复。没有 resume 能力时不能发布不可继续的原生任务。
+            if caps.session_capabilities.fork.is_none()
+                || caps.session_capabilities.resume.is_none()
+            {
+                return Ok(Value::Null);
+            }
+            #[cfg(windows)]
+            let cwd = dunce::simplified(cwd);
+            let mut req =
+                agent_client_protocol::v1::schema::ForkSessionRequest::new(id.to_owned(), cwd);
+            if let Some((reply, full)) = point {
+                if !caps.load_session || engine == CODEFREE {
+                    return Ok(Value::Null);
+                }
+                let load = LoadSessionRequest::new(id.to_owned(), cwd).additional_directories(
+                    if directories {
+                        settings::verified_roots(roots).await?
+                    } else {
+                        Vec::new()
+                    },
+                );
+                *window.lock().map_err(|_| FAILED)? = Some(cursors::Cursors::new(reply, full));
+                timeout(Duration::from_secs(120), cx.send_request(load).block_task())
+                    .await
+                    .map_err(|_| FAILED)?
+                    .map_err(|_| FAILED)?;
+                let cursors = window.lock().map_err(|_| FAILED)?.take().ok_or(FAILED)?;
+                // 历史分支不能退回无游标请求，否则 Agent 会复制整个会话。
+                let Some(cursor) = cursors.select() else {
+                    return Ok(Value::Null);
+                };
+                req = req.cursor_id(agent_client_protocol::v1::schema::CursorId::new(cursor));
+            }
+            let response = timeout(Duration::from_secs(120), cx.send_request(req).block_task())
+                .await
+                .map_err(|_| FAILED)?
+                .map_err(|_| FAILED)?;
+            let child: &str = response.session_id.0.as_ref();
+            if child.trim().is_empty() || child.len() > 1024 || child == id {
+                return Err(FAILED);
+            }
+            // 已收到新会话标识，关闭失败不能触发再建一次分支。
+            if caps.session_capabilities.close.is_some() {
+                let _ = timeout(
+                    Duration::from_secs(10),
+                    cx.send_request(CloseSessionRequest::new(child.to_owned()))
+                        .block_task(),
+                )
+                .await;
+            }
+            Ok(json!({"sessionId":child,"replay":caps.load_session}))
+        }
+        Action::Load(id, cwd, tx, replayable, roots) => {
             *replayable = caps.load_session;
             if !caps.load_session {
                 return Err(FAILED);
             }
             #[cfg(windows)]
             let cwd = dunce::simplified(cwd);
-            let request = LoadSessionRequest::new(id.to_owned(), cwd);
+            let request = LoadSessionRequest::new(id.to_owned(), cwd).additional_directories(
+                if directories {
+                    settings::verified_roots(roots).await?
+                } else {
+                    Vec::new()
+                },
+            );
             // v1 以 load 响应划定回放终点，初始化和关闭期间的通知不属于历史。
             tx.send(ReplayEvent::Start).await.map_err(|_| FAILED)?;
             timeout(
@@ -250,7 +393,10 @@ async fn exchange(
             }
             Ok(Value::Null)
         }
-        Action::Create(request) => {
+        Action::Create(mut request) => {
+            if !directories {
+                request.roots.clear();
+            }
             // 首次初始化使用短连接。没有 resume 时不能创建关闭后无法恢复的会话。
             if caps.session_capabilities.resume.is_none() {
                 return Err(FAILED);
@@ -265,7 +411,10 @@ async fn exchange(
             )
             .await
         }
-        Action::Resume(request, replayable) => {
+        Action::Resume(mut request, replayable) => {
+            if !directories {
+                request.roots.clear();
+            }
             *replayable = caps.load_session;
             if caps.session_capabilities.resume.is_none() {
                 return Err(FAILED);
@@ -506,6 +655,7 @@ pub(super) async fn preview(
     params: &Value,
 ) -> Result<Value> {
     let action = Action::Settings(settings::Request {
+        generation: None,
         host,
         cwd,
         method: "settings.preview",
@@ -599,8 +749,12 @@ async fn probe(
     let requires_account = engine == CODEFREE
         && (matches!(
             action,
-            Action::Import(_) | Action::Create(_) | Action::Resume(..) | Action::Load(..)
-        ) || matches!(&action,Action::Settings(req) if req.method=="settings.preview"));
+            Action::Import(_)
+                | Action::Create(_)
+                | Action::Resume(..)
+                | Action::Load(..)
+                | Action::Fork(..)
+        ) || matches!(&action,Action::Settings(req) if req.method=="settings.preview" || req.generation.is_some()));
     if engine == CODEFREE
         && (requires_account || matches!(action, Action::Inspect(..)))
         && !tokio::fs::metadata(codefree_models::home(record)?.join(".local/share/codefree.json"))
@@ -662,12 +816,20 @@ async fn probe(
         Action::Quota(tx) => Some(tx.clone()),
         _ => None,
     };
+    let answer = match &action {
+        Action::Settings(req) => req.generation.as_ref().map(|g| g.answer.clone()),
+        _ => None,
+    };
     let commands = match &action {
         Action::Settings(req) => req.commands.clone(),
         _ => None,
     };
+    let fork = match &action {
+        Action::Fork(id, _, Some(_), window, _) => Some((id.to_string(), window.clone())),
+        _ => None,
+    };
     let replay = match &action {
-        Action::Load(id, _, tx, _) => Some((id.to_string(), tx.clone())),
+        Action::Load(id, _, tx, ..) => Some((id.to_string(), tx.clone())),
         _ => None,
     };
     let opening = match &action {
@@ -678,11 +840,48 @@ async fn probe(
         Action::Resume(request, _) => Some((request.id.to_owned(), request.updates.clone())),
         _ => None,
     };
+    let permissions = config.clone();
+    let children = std::sync::Arc::new(std::sync::Mutex::new(children::Children::default()));
+    let owners = children.clone();
     let opened = questions.clone();
     let client = Client
         .v1()
         .on_receive_request(
             async move |msg: UntypedMessage, reply, _cx| {
+                let form = msg.method() == "elicitation/create" && questions.is_none();
+                if msg.method() == "session/request_permission" || form {
+                    // 只从当前连接已验证的会话树取归属和显示名，忽略请求中自报的身份。
+                    let channel = permissions.as_ref().and_then(|(root, state)| {
+                        let id = msg.params()["sessionId"].as_str()?;
+                        let child = if id == root {
+                            None
+                        } else {
+                            Some(owners.lock().ok()?.get(id)?)
+                        };
+                        let state = state.lock().ok()?;
+                        let name = form.then(|| match &child {
+                            Some(card) => card["title"].as_str().unwrap_or(id).to_owned(),
+                            None => state.agent_name.clone(),
+                        });
+                        Some((state.channel(child.is_some())?, child, name))
+                    });
+                    if let Some((tx, child, name)) = channel {
+                        let _ = tx
+                            .send(PromptEvent::Interaction(
+                                msg.params().clone(),
+                                child,
+                                name,
+                                Box::new(reply),
+                            ))
+                            .await;
+                        return Ok(());
+                    }
+                    return reply.respond(if form {
+                        json!({"action":"cancel"})
+                    } else {
+                        json!({"outcome":{"outcome":"cancelled"}})
+                    });
+                }
                 if msg.method() != "elicitation/create" {
                     return reply
                         .respond_with_error(agent_client_protocol::Error::method_not_found());
@@ -698,7 +897,45 @@ async fn probe(
             async move |msg: UntypedMessage, _cx| {
                 match (msg.method(), &opened) {
                     ("elicitation/complete" | "$/cancel_request", Some(a)) => a.notification(&msg),
+                    ("elicitation/complete", None) => {
+                        let completion = config.as_ref().and_then(|(session, state)| {
+                            let id = msg.params()["elicitationId"].as_str()?;
+                            let state = state.lock().ok()?;
+                            let mut opened = state.opened.lock().ok()?;
+                            let index = opened.iter().position(|(key, view)| {
+                                let owner =
+                                    view["acpSubagent"]["sessionId"].as_str().unwrap_or(session);
+                                key == id
+                                    && msg.params().get("sessionId").is_none_or(|v| v == owner)
+                            })?;
+                            Some((state.events.clone()?, opened.remove(index)?.1))
+                        });
+                        if let Some((tx, view)) = completion {
+                            let _ = tx.send(live::SessionEvent::UrlCompleted(view)).await;
+                        }
+                    }
+                    ("$/cancel_request", None) => {
+                        let channel = config
+                            .as_ref()
+                            .and_then(|(_, state)| state.lock().ok()?.channel(true));
+                        if let Some(tx) = channel {
+                            let _ = tx.send(PromptEvent::Withdraw).await;
+                        }
+                    }
                     ("session/update", _) => {
+                        if let Some(answer) = &answer {
+                            if let Ok(mut a) = answer.lock() {
+                                a.notify(msg.params());
+                            }
+                            return Ok(());
+                        }
+                        if let Some((id, window)) = &fork
+                            && msg.params()["sessionId"] == *id
+                            && let Ok(mut state) = window.lock()
+                            && let Some(cursors) = state.as_mut()
+                        {
+                            cursors.notify(&msg.params()["update"]);
+                        }
                         // new 响应前也可能收到命令公告。按 ID 暂存，限制未确认会话和单条通知的大小。
                         if let Some(opening) = &opening
                             && let Some(id) = msg.params()["sessionId"]
@@ -714,16 +951,110 @@ async fn probe(
                                 .or_default()
                                 .notify(&msg.params()["update"]);
                         }
+                        let incoming = &msg.params()["update"];
+                        if let Some(root) = config
+                            .as_ref()
+                            .map(|(id, _)| id)
+                            .or_else(|| replay.as_ref().map(|(id, _)| id))
+                            && let Some(parent) = msg.params()["sessionId"].as_str()
+                            && (parent != root
+                                || matches!(
+                                    incoming["sessionUpdate"].as_str(),
+                                    Some(
+                                        "subagent_update"
+                                            | "subagent_spawned"
+                                            | "subagent_state_update"
+                                    )
+                                ))
+                        {
+                            let routed = children.lock().ok().and_then(|mut c| {
+                                let (card, update) = c.route(root, parent, incoming)?;
+                                let idle = update.is_null()
+                                    && incoming.get("state").is_some()
+                                    && card["state"] == "idle";
+                                let flush = idle && !c.has_work();
+                                Some((card, update, idle, flush))
+                            });
+                            if let Some((card, update, idle, flush)) = routed {
+                                if update.is_null()
+                                    && let Some((_, state)) = &config
+                                {
+                                    let working =
+                                        children.lock().map(|c| c.has_work()).unwrap_or(true);
+                                    if let Ok(mut latest) = state.lock() {
+                                        latest.rewind.working = working;
+                                    }
+                                }
+                                if let Some((_, tx)) = &replay {
+                                    let _ = tx.send(ReplayEvent::Child(card, update)).await;
+                                } else if let Some((tx, background)) =
+                                    config.as_ref().and_then(|(_, state)| {
+                                        let state = state.lock().ok()?;
+                                        Some((
+                                            state.channel(true)?,
+                                            state.output.is_none() && !state.goal.active(),
+                                        ))
+                                    })
+                                {
+                                    let _ = tx.send(PromptEvent::Child(card, update, idle)).await;
+                                    if background && flush {
+                                        let _ = tx.send(PromptEvent::Flush).await;
+                                    }
+                                }
+                            }
+                            return Ok(());
+                        }
                         if let Some((id, update)) = &config
                             && msg.params()["sessionId"] == *id
                         {
                             // 不跨 await 持锁。容量一的通道让消费速度约束 Agent 的通知流。
-                            let output = update.lock().ok().and_then(|mut latest| {
-                                latest.notify(&msg.params()["update"]);
-                                latest.output.clone()
-                            });
+                            let incoming = &msg.params()["update"];
+                            if matches!(
+                                incoming["sessionUpdate"].as_str(),
+                                Some("cursor_update" | "session_rewound")
+                            ) {
+                                if let Ok(mut state) = update.lock()
+                                    && let Some(anchor) = state.rewind.notify(incoming)
+                                    && let Some(tx) = &state.rewound
+                                {
+                                    tx.send_replace(anchor);
+                                }
+                                return Ok(());
+                            }
+                            let (output, idle, flush) = update
+                                .lock()
+                                .map(|mut latest| {
+                                    let active = latest.goal.active();
+                                    latest.notify(incoming);
+                                    if latest.output.is_some() {
+                                        return (latest.output.clone(), None, None);
+                                    }
+                                    // 自主执行的根消息沿用后台段。用户回显可能包含应用指令，不能写进历史。
+                                    let kind =
+                                        incoming["sessionUpdate"].as_str().unwrap_or_default();
+                                    if kind == "notice" {
+                                        return (None, latest.events.clone(), None);
+                                    }
+                                    if active && !latest.goal.active() {
+                                        return (None, None, latest.background.clone());
+                                    }
+                                    if active
+                                        && kind != "user_message_chunk"
+                                        && children::content(kind)
+                                    {
+                                        return (latest.background.clone(), None, None);
+                                    }
+                                    (None, None, None)
+                                })
+                                .unwrap_or_default();
                             if let Some(tx) = output {
-                                let _ = tx.send(msg.params()["update"].clone()).await;
+                                let _ = tx.send(PromptEvent::Update(incoming.clone())).await;
+                            } else if let Some(tx) = idle {
+                                let _ = tx.send(live::SessionEvent::Notice(incoming.clone())).await;
+                            } else if let Some(tx) = flush
+                                && children.lock().is_ok_and(|c| !c.has_work())
+                            {
+                                let _ = tx.send(PromptEvent::Flush).await;
                             }
                         }
                         if let Some((id, tx)) = &replay
@@ -833,11 +1164,18 @@ impl Catalog {
         let _guard = self.identity_lock(engine, cancel).await?;
         let base = self.dir.parent().ok_or(FAILED)?;
         let previous = settings::initialization(base, key, task, cwd).await?;
+        let selected = match &restore {
+            Restore::Config { directories, .. } => *directories,
+            Restore::Replay(_) | Restore::Fork(_) => None,
+        };
+        let roots = settings::session_roots(cwd, previous.as_ref(), selected)?;
         let frozen = previous
             .as_ref()
             .filter(|v| v["phase"] == "pending")
             .map(|v| &v["settings"]);
-        if task["sessionId"] == "" || (frozen.is_some() && matches!(restore, Restore::Replay(_))) {
+        if task["sessionId"] == ""
+            || (frozen.is_some() && matches!(restore, Restore::Replay(_) | Restore::Fork(_)))
+        {
             return Err(FAILED);
         }
         let mut stored = self.stored(engine).await?;
@@ -852,6 +1190,7 @@ impl Catalog {
                 change,
                 state,
                 slot,
+                ..
             } = restore
             else {
                 return Err(FAILED);
@@ -869,6 +1208,7 @@ impl Catalog {
             let (dir, lock, owner) = settings::claim_initialization(host, base, key).await?;
             let mut bound = None;
             let action = Action::Create(settings::Creation {
+                roots,
                 host,
                 task,
                 cwd,
@@ -925,11 +1265,13 @@ impl Catalog {
         );
         let mut replayable = true;
         let action = match restore {
-            Restore::Replay(tx) => Action::Load(id, cwd, tx, &mut replayable),
+            Restore::Fork(point) => Action::Fork(id, cwd, point, Default::default(), roots),
+            Restore::Replay(tx) => Action::Load(id, cwd, tx, &mut replayable, roots),
             Restore::Config {
                 change,
                 state,
                 mut slot,
+                ..
             } => {
                 // pending 先用短连接完成初始化，落盘成功前不能发布可复用的会话。
                 if let Some(slot) = slot.as_deref_mut()
@@ -939,6 +1281,8 @@ impl Catalog {
                 }
                 if let Some(slot) = slot.filter(|_| !completing) {
                     let binding = live::Binding {
+                        project: task["projectId"].as_str().unwrap_or("temporary").to_owned(),
+                        task: task["id"].as_str().ok_or(FAILED)?.to_owned(),
                         engine: engine.to_owned(),
                         id: id.to_owned(),
                         cwd: cwd.to_owned(),
@@ -947,14 +1291,20 @@ impl Catalog {
                     };
                     if !slot
                         .as_ref()
-                        .is_some_and(|live| live.matches(&binding, &previous))
+                        .is_some_and(|live| live.matches(&binding, &previous, &roots))
                     {
                         Live::close(slot).await;
-                        *slot =
-                            Live::start(host, binding, &previous, base.join("history").join(key));
+                        *slot = Live::start(
+                            host,
+                            binding,
+                            roots.clone(),
+                            &previous,
+                            base.join("history").join(key),
+                        );
                     }
                     if let Some(live) = slot {
-                        let options = live.request(change, state, cancel).await?;
+                        let values = change.map(settings::change_values).transpose()?;
+                        let options = live.request(values.as_ref(), state, cancel).await?;
                         if writing {
                             live.confirmed = Some(
                                 settings::save_configuration(
@@ -974,6 +1324,7 @@ impl Catalog {
                 }
                 Action::Resume(
                     settings::Resume {
+                        roots,
                         updates: Default::default(),
                         include_state: state,
                         id,
@@ -1139,6 +1490,7 @@ impl Catalog {
             }
             let mut patch = None;
             let action = Action::Settings(settings::Request {
+                generation: None,
                 host,
                 cwd,
                 method,

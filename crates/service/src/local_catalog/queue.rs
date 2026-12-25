@@ -136,7 +136,11 @@ pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogEr
         }
         "update" => {
             let Some(i) = pos else { return Ok(Value::Null) };
-            if rows[i].get("execution").is_some() {
+            // 新宿主保留附件时必须再次核对输入，不能重新引入另一端刚删除的引用。
+            if rows[i].get("execution").is_some()
+                || p.get("expectedInput")
+                    .is_some_and(|v| *v != rows[i]["input"])
+            {
                 return Ok(Value::Null);
             }
             rows[i]["input"] = p["input"].clone();
@@ -145,6 +149,16 @@ pub(super) fn execute(db: &mut Connection, p: &Value) -> Result<Value, CatalogEr
         }
         "reorder" => {
             let ids = p["ids"].as_array().ok_or(CatalogError::InvalidMessage)?;
+            // 相邻移动依赖宿主刚读过的顺序。另一端已重排时拒绝旧交换，显式全量重排仍沿用原契约。
+            if let Some(expected) = p.get("expectedIds")
+                && expected
+                    .as_array()
+                    .ok_or(CatalogError::InvalidMessage)?
+                    .iter()
+                    .ne(rows.iter().map(|r| &r["id"]))
+            {
+                return Err(invalid);
+            }
             if ids.len() != rows.len() {
                 return Err(invalid);
             }
@@ -263,6 +277,9 @@ mod tests {
         let import = json!({"projectId":"temporary","taskId":"t","action":"import","web":web,"desktop":[desktop]});
         execute(&mut db, &import).unwrap();
         assert_eq!(execute(&mut db, &req).unwrap()[1], desktop);
+        let edit = json!({"projectId":"temporary","taskId":"t","action":"update","id":"2","expectedInput":{"type":"prompt","text":"stale"},"input":input,"status":"editing"});
+        assert_eq!(execute(&mut db, &edit).unwrap(), Value::Null);
+        assert_eq!(execute(&mut db, &req).unwrap()[1], desktop);
         req["action"] = json!("reorder");
         req["ids"] = json!(["1", "1"]);
         assert!(execute(&mut db, &req).is_err());
@@ -271,6 +288,8 @@ mod tests {
         req["ids"] = json!(["2", "1"]);
         execute(&mut db, &req).unwrap();
         let next = json!({"action":"next","projectId":"temporary","taskId":"t"});
+        let stale = json!({"projectId":"temporary","taskId":"t","action":"reorder","expectedIds":["1","2"],"ids":["1","2"]});
+        assert!(execute(&mut db, &stale).is_err());
         assert_eq!(execute(&mut db, &next).unwrap(), desktop);
         claim["automatic"] = json!(true);
         assert_eq!(execute(&mut db, &claim).unwrap(), false);

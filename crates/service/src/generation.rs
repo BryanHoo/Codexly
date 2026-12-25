@@ -17,6 +17,18 @@ pub fn enabled(preferences: &Value, purpose: &str) -> Result<bool, CatalogError>
         == Some(true))
 }
 
+pub fn validate_input(purpose: &str, text: &str) -> Result<(), CatalogError> {
+    let limit = match purpose {
+        "title" | "optimize" => 32_000,
+        "commit" => 524_288,
+        _ => return Err(CatalogError::InvalidMessage),
+    };
+    if text.trim().is_empty() || text.encode_utf16().take(limit + 1).count() > limit {
+        return Err(CatalogError::InvalidMessage);
+    }
+    Ok(())
+}
+
 pub fn prepare(
     project_id: &str,
     root: &Path,
@@ -24,16 +36,8 @@ pub fn prepare(
     text: &str,
     preferences: Value,
 ) -> Result<(Value, Value), CatalogError> {
-    let limit = match purpose {
-        "title" | "optimize" => 32_000,
-        "commit" => 524_288,
-        _ => return Err(CatalogError::InvalidMessage),
-    };
-    if project_id.is_empty()
-        || !root.is_absolute()
-        || text.trim().is_empty()
-        || text.encode_utf16().take(limit + 1).count() > limit
-    {
+    validate_input(purpose, text)?;
+    if project_id.is_empty() || !root.is_absolute() {
         return Err(CatalogError::InvalidMessage);
     }
     let scope = json!({"id":project_id,"kind":if project_id=="temporary" {"temporary"}else{"project"},"rootPath":root,"runtimeWorkspaceRoots":[root]});

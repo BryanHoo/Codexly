@@ -2,6 +2,7 @@ use super::*;
 use connection::live::Updates;
 
 pub(in crate::agents) struct Creation<'a> {
+    pub roots: Vec<PathBuf>,
     pub host: &'a Host,
     pub task: &'a Value,
     pub cwd: &'a Path,
@@ -60,6 +61,10 @@ pub(in crate::agents) async fn create(
     if task["provider"] == "codex" {
         intent["firstPromptUnsent"] = json!(true);
     }
+    let roots = verified_roots(req.roots.clone()).await?;
+    if !roots.is_empty() {
+        intent["additionalDirectories"] = json!(roots);
+    }
     req.publish(None, Some(intent.clone())).await?;
     if req.cancel.is_cancelled() {
         req.publish(Some(intent), None).await?;
@@ -71,7 +76,8 @@ pub(in crate::agents) async fn create(
     let cwd = req.cwd;
     let session = timeout(
         Duration::from_secs(30),
-        cx.send_request(NewSessionRequest::new(cwd)).block_task(),
+        cx.send_request(NewSessionRequest::new(cwd).additional_directories(roots))
+            .block_task(),
     )
     .await
     .map_err(|_| FAILED)?

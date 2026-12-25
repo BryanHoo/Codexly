@@ -5,7 +5,7 @@ const RECORD: &str =
 const INLINE: usize = 512 * 1024;
 const MAX_TEXT: usize = INLINE + 12 * 1024 * 1024;
 
-fn part(file: &Value) -> bool {
+pub(in crate::task::history) fn part(file: &Value) -> bool {
     file["kind"] == "text"
         && file["name"]
             .as_str()

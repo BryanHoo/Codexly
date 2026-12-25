@@ -8,7 +8,22 @@ fn hash(bytes: &[u8]) -> String {
     encode_lower_hex(Sha256::digest(bytes))
 }
 
-fn folder(parent: &Path, name: &str, create: bool) -> Option<PathBuf> {
+pub(super) fn identity(
+    task: &str,
+    kind: &str,
+    mime: &str,
+    name: &str,
+    size: usize,
+    blob: &str,
+) -> Option<String> {
+    let value = json!([task, kind, mime, name, size, blob]);
+    Some(format!(
+        "history-{}",
+        hash(&serde_json::to_vec(&value).ok()?)
+    ))
+}
+
+pub(super) fn folder(parent: &Path, name: &str, create: bool) -> Option<PathBuf> {
     let path = parent.join(name);
     if create {
         let mut builder = fs::DirBuilder::new();
@@ -26,7 +41,7 @@ fn folder(parent: &Path, name: &str, create: bool) -> Option<PathBuf> {
     fs::symlink_metadata(&path).ok()?.is_dir().then_some(path)
 }
 
-fn write(dir: &Path, name: &str, bytes: &[u8]) -> Option<()> {
+pub(super) fn write(dir: &Path, name: &str, bytes: &[u8]) -> Option<()> {
     let mut file = NamedTempFile::new_in(dir).ok()?;
     file.write_all(bytes).ok()?;
     file.as_file().sync_all().ok()?;
@@ -70,17 +85,20 @@ impl Pending {
         mime: &str,
         bytes: &[u8],
     ) -> Option<Value> {
-        if bytes.is_empty() || bytes.len() > workspace::max_content_bytes(kind).ok()? {
+        let limit = if kind == "directory" {
+            32768
+        } else {
+            workspace::max_content_bytes(kind).ok()?
+        };
+        if bytes.is_empty() || bytes.len() > limit {
             return None;
         }
-        let key = hash(self.task.as_bytes());
         let blob = hash(bytes);
-        let identity = json!([self.task, kind, mime, name, bytes.len(), blob]);
-        let id = format!("history-{}", hash(&serde_json::to_vec(&identity).ok()?));
-        let item = json!({"id":id,"kind":kind,"mediaType":mime,"name":name,"size":bytes.len()});
+        let (key, item) = self.metadata(name, kind, mime, bytes.len(), &blob)?;
+        let id = item["id"].as_str()?;
         // 分页反复读取同一旧消息时，校验引用和实际正文后直接复用，避免重复写盘和同步。
         if let Some(base) = &self.cache
-            && let Some(record) = reference(base, &key, &id)
+            && let Some(record) = reference(base, &key, id)
             && record["attachment"] == item
             && record["blobKey"] == blob
             && let Some(blobs) =
@@ -89,15 +107,134 @@ impl Pending {
         {
             return Some(item);
         }
+        self.stage(&key, &blob, item, |dir| write(dir, &blob, bytes))
+    }
+
+    fn metadata(
+        &self,
+        name: &str,
+        kind: &str,
+        mime: &str,
+        size: usize,
+        blob: &str,
+    ) -> Option<(String, Value)> {
+        let key = hash(self.task.as_bytes());
+        let id = identity(&self.task, kind, mime, name, size, blob)?;
+        let item = json!({"id":id,"kind":kind,"mediaType":mime,"name":name,"size":size});
+        Some((key, item))
+    }
+
+    // 大文件只用固定缓冲区。同一次读取同时写入独立历史副本和 Agent 副本，保证两端字节完全一致。
+    pub(super) fn file(
+        &mut self,
+        source: File,
+        size: usize,
+        name: &str,
+        mime: &str,
+        target: Option<&Path>,
+    ) -> Option<Value> {
+        let mut temp = NamedTempFile::new_in(&self.root).ok()?;
+        // 队列只保存仓储正文，实际出队时才生成 Agent 可读取的独立副本。
+        let mut copy = target.map(File::create_new).transpose().ok()?;
+        let mut reader = source.take(size as u64 + 1);
+        let mut digest = Sha256::new();
+        let mut buffer = [0u8; 65536];
+        let mut header = Vec::with_capacity(12);
+        let mut total = 0;
+        loop {
+            let n = reader.read(&mut buffer).ok()?;
+            if n == 0 {
+                break;
+            }
+            total += n;
+            digest.update(&buffer[..n]);
+            header.extend_from_slice(&buffer[..n.min(12 - header.len())]);
+            temp.write_all(&buffer[..n]).ok()?;
+            if let Some(file) = &mut copy {
+                file.write_all(&buffer[..n]).ok()?;
+            }
+        }
+        if total != size {
+            return None;
+        }
+        temp.as_file().sync_all().ok()?;
+        let blob = encode_lower_hex(digest.finalize());
+        // 文件预览使用历史引用的媒体类型。未知类型降为二进制，避免把任意上传内容作为活动文档交给 WebView。
+        let stored = if mime == workspace::media_type(name, &header) || audio_type(mime).is_some() {
+            mime
+        } else {
+            "application/octet-stream"
+        };
+        let (key, item) = self.metadata(name, "file", stored, size, &blob)?;
+        if let Some(file) = copy {
+            file.sync_all().ok()?;
+        }
+        self.stage(&key, &blob, item, |dir| {
+            temp.persist(dir.join(&blob)).ok()?;
+            Some(())
+        })
+    }
+
+    // 沿用消息中的引用 ID，但只复制来源任务确实持有且摘要匹配的正文。
+    pub(super) fn inherit(&mut self, dir: &Path, source: &str, item: &Value) -> Option<()> {
+        let mut stored = item.clone();
+        stored
+            .as_object_mut()?
+            .shift_remove("continuationSourceTaskId");
+        let id = stored["id"].as_str()?;
+        let (base, record) = [(dir, CONTENT), (dir.parent()?, "task-attachments")]
+            .into_iter()
+            .find_map(|(parent, name)| {
+                let base = folder(parent, name, false)?;
+                let record = reference(&base, source, id)?;
+                (record["attachment"] == stored).then_some((base, record))
+            })?;
+        let blob = record["blobKey"].as_str().filter(|s| hex(s))?;
+        let size = usize::try_from(stored["size"].as_u64()?).ok()?;
+        let blobs = folder(&folder(&base, "blobs", false)?, source, false)?;
+        let key = hash(self.task.as_bytes());
+        self.stage(&key, blob, stored, |target| {
+            let (file, len) = open(&blobs.join(blob), size)?;
+            if len != size {
+                return None;
+            }
+            let mut reader = file.take(size as u64);
+            let mut out = File::create_new(target.join(blob)).ok()?;
+            let mut digest = Sha256::new();
+            let mut buf = [0; 65536];
+            while reader.limit() > 0 {
+                let n = reader.read(&mut buf).ok()?;
+                if n == 0 {
+                    return None;
+                }
+                digest.update(&buf[..n]);
+                out.write_all(&buf[..n]).ok()?;
+            }
+            if encode_lower_hex(digest.finalize()) != blob {
+                return None;
+            }
+            out.sync_all().ok()
+        })?;
+        Some(())
+    }
+
+    fn stage(
+        &mut self,
+        key: &str,
+        blob: &str,
+        item: Value,
+        save: impl FnOnce(&Path) -> Option<()>,
+    ) -> Option<Value> {
+        let id = item["id"].as_str()?;
         if self.staged.is_none() {
             self.staged = Some(TempDir::new_in(&self.root).ok()?);
         }
         let base = self.staged.as_ref()?.path();
-        let blobs = folder(&folder(base, "blobs", true)?, &key, true)?;
-        let refs = folder(&folder(base, "references", true)?, &key, true)?;
+        let blobs = folder(&folder(base, "blobs", true)?, key, true)?;
+        let refs = folder(&folder(base, "references", true)?, key, true)?;
         // 本次回放独占临时目录，同一正文可能被多条消息引用，只需持久化一次。
-        if !blobs.join(&blob).try_exists().ok()? {
-            write(&blobs, &blob, bytes)?;
+        if !blobs.join(blob).try_exists().ok()? {
+            save(&blobs)?;
         }
         let reference_id = hash(id.as_bytes());
         if !refs.join(&reference_id).try_exists().ok()? {
@@ -105,6 +242,15 @@ impl Pending {
             write(&refs, &reference_id, &serde_json::to_vec(&reference).ok()?)?;
         }
         Some(item)
+    }
+
+    // 目录已为本次队列写入独占分配批次，两个子目录就绪后才允许写入队列引用。
+    pub(super) fn publish_batch(self) -> Option<()> {
+        let staged = self.staged?;
+        for kind in ["blobs", "references"] {
+            fs::rename(staged.path().join(kind), self.root.join(kind)).ok()?;
+        }
+        Some(())
     }
 
     pub(super) fn publish(self, repair: bool) -> Option<Publication> {
@@ -195,7 +341,7 @@ impl Drop for Publication {
     }
 }
 
-fn open(path: &Path, max: usize) -> Option<(File, usize)> {
+pub(super) fn open(path: &Path, max: usize) -> Option<(File, usize)> {
     let meta = fs::symlink_metadata(path).ok()?;
     if !meta.is_file() || meta.len() > max as u64 {
         return None;
@@ -220,7 +366,7 @@ fn open(path: &Path, max: usize) -> Option<(File, usize)> {
     Some((file, meta.len() as usize))
 }
 
-fn read(path: &Path, max: usize) -> Option<Vec<u8>> {
+pub(super) fn read(path: &Path, max: usize) -> Option<Vec<u8>> {
     let (file, len) = open(path, max)?;
     let mut bytes = Vec::with_capacity(len);
     file.take(len as u64 + 1).read_to_end(&mut bytes).ok()?;
@@ -237,7 +383,7 @@ pub(super) fn audio_type(mime: &str) -> Option<&str> {
     .then_some(sub)
 }
 
-fn reference(base: &Path, key: &str, id: &str) -> Option<Value> {
+pub(super) fn reference(base: &Path, key: &str, id: &str) -> Option<Value> {
     let refs = folder(&folder(base, "references", false)?, key, false)?;
     let record: Value =
         serde_json::from_slice(&read(&refs.join(hash(id.as_bytes())), 16384)?).ok()?;
@@ -249,13 +395,21 @@ pub(super) fn continuation(dir: &Path, key: &str, item: &Value, max: usize) -> O
 }
 
 pub(super) fn uploaded_text(dir: &Path, key: &str, item: &Value, max: usize) -> Option<String> {
-    let base = folder(dir.parent()?, "task-attachments", false)?;
     // 来源标识仅附在消息上，不属于附件仓储元数据。始终只读当前任务自己的引用。
     let mut stored = item.clone();
     stored
         .as_object_mut()?
         .shift_remove("continuationSourceTaskId");
-    text_body(&base, key, &stored, max)
+    // Rust 发送的附件与回放正文共用任务仓储，旧宿主的上传附件仍使用独立目录。
+    if let Some(text) = continuation(dir, key, &stored, max) {
+        return Some(text);
+    }
+    text_body(
+        &folder(dir.parent()?, "task-attachments", false)?,
+        key,
+        &stored,
+        max,
+    )
 }
 
 fn text_body(base: &Path, key: &str, item: &Value, max: usize) -> Option<String> {
@@ -270,6 +424,10 @@ fn text_body(base: &Path, key: &str, item: &Value, max: usize) -> Option<String>
     {
         return None;
     }
+    utf8_body(base, key, &record, size)
+}
+
+pub(super) fn utf8_body(base: &Path, key: &str, record: &Value, size: usize) -> Option<String> {
     let blob = record["blobKey"].as_str().filter(|v| hex(v))?;
     let blobs = folder(&folder(base, "blobs", false)?, key, false)?;
     let bytes = read(&blobs.join(blob), size)?;
@@ -285,7 +443,11 @@ fn export_cached(dir: &Path, key: &str, id: &str, max: u64) -> Option<Value> {
         return None;
     }
     let base = folder(dir, CONTENT, false)?;
-    let record = reference(&base, key, id)?;
+    export_from(&base, key, &reference(&base, key, id)?, max)
+}
+
+pub(super) fn export_from(base: &Path, key: &str, record: &Value, max: u64) -> Option<Value> {
+    let id = record["attachment"]["id"].as_str()?;
     let item = &record["attachment"];
     let blob = record["blobKey"].as_str().filter(|v| hex(v))?;
     let size = item["size"].as_u64()?;
@@ -302,7 +464,17 @@ fn export_cached(dir: &Path, key: &str, id: &str, max: u64) -> Option<Value> {
         ("file", "audio/mpeg") => "mp3",
         ("file", "audio/wav" | "audio/x-wav") => "wav",
         ("file", "audio/ogg") => "ogg",
-        ("file", value) if audio_type(value).is_some() => "bin",
+        ("file", value)
+            if audio_type(value).is_some()
+                || value == workspace::media_type(item["name"].as_str()?, &[])
+                || value == "application/pdf"
+                || matches!(
+                    value,
+                    "image/png" | "image/jpeg" | "image/webp" | "image/gif"
+                ) =>
+        {
+            "bin"
+        }
         _ => return None,
     };
     if size == 0
@@ -313,12 +485,12 @@ fn export_cached(dir: &Path, key: &str, id: &str, max: u64) -> Option<Value> {
         return None;
     }
     // 授权取决于该任务的引用。导出独立副本，不能把可修改的正文仓储路径交给调用端。
-    let blobs = folder(&folder(&base, "blobs", false)?, key, false)?;
+    let blobs = folder(&folder(base, "blobs", false)?, key, false)?;
     let (file, len) = open(&blobs.join(blob), size as usize)?;
     if len as u64 != size {
         return None;
     }
-    let exports = folder(&folder(&base, "exports", true)?, key, true)?;
+    let exports = folder(&folder(base, "exports", true)?, key, true)?;
     let path = exports.join(format!("{}.{extension}", hash(id.as_bytes())));
     // 流式复验，避免为旧缓存中的大文件分配与正文等大的缓冲区。
     let mut source = file.take(size + 1);
@@ -339,7 +511,8 @@ fn export_cached(dir: &Path, key: &str, id: &str, max: u64) -> Option<Value> {
     }
     if total != len
         || encode_lower_hex(hash.finalize()) != blob
-        || (kind == "image" && workspace::media_type("", &header) != mime)
+        || ((kind == "image" || mime.starts_with("image/") || mime == "application/pdf")
+            && workspace::media_type("", &header) != mime)
     {
         return None;
     }
@@ -356,13 +529,17 @@ pub(in crate::task) async fn export(
     cancel: &CancellationToken,
 ) -> Option<Value> {
     let attachment = params["attachmentId"].as_str()?;
-    if !hex(attachment.strip_prefix("history-")?) {
-        return None;
-    }
+
     let max = match params.get("maxBytes") {
         Some(n) => n.as_u64().filter(|n| *n <= SAFE)?,
         None => SAFE,
     };
+    if attachment.starts_with("queue-") || queue::legacy(attachment) {
+        return queue::media::export(host, scope, id, attachment, max, cancel).await;
+    }
+    if !hex(attachment.strip_prefix("history-")?) {
+        return None;
+    }
     metadata(host, scope, id, cancel).await?;
     let (key, dir, _) = acquire(host, view, id).await?;
     let attachment = attachment.to_owned();

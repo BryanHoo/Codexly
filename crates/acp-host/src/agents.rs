@@ -3,13 +3,16 @@ mod codefree;
 mod codefree_models;
 mod connection;
 mod elicitation;
+mod goal;
 mod history;
 mod identity;
 pub use connection::doctor;
 pub(crate) use connection::{
-    Live, ReplayEvent, Restore, SessionJob, SnapshotProbe, live::SESSION_LIMIT,
+    Live, ReplayEvent, Restore, SessionJob, SnapshotProbe,
+    live::{OpenUrls, Prompt, PromptEvent, SESSION_LIMIT, context_usage},
 };
-pub(crate) use providers::private_directory;
+pub(crate) use elicitation::ChatQuestion;
+pub(crate) use providers::{private_directory, values as valid_values};
 pub(crate) use settings::valid_change;
 mod discovery;
 mod install;
@@ -191,6 +194,7 @@ struct Operation {
 }
 
 pub struct Catalog {
+    generations: tokio::sync::Semaphore,
     sessions: RefCell<Vec<(String, CancellationToken)>>,
     dir: PathBuf,
     application: Option<PathBuf>,
@@ -216,6 +220,7 @@ impl Catalog {
             application,
             selected: std::sync::Arc::new(release::select(&dir)),
             dir,
+            generations: tokio::sync::Semaphore::new(2),
             sessions: RefCell::default(),
             scan: Mutex::new(false),
             checked: Cell::new(None),

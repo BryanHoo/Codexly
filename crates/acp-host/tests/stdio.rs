@@ -19,6 +19,9 @@ impl Peer {
         Self::started(path, "")
     }
     fn started(path: &Path, start: &str) -> Self {
+        Self::in_directory(path, start, &path.join("宿主 data"))
+    }
+    fn in_directory(path: &Path, start: &str, data: &Path) -> Self {
         let mut command = Command::new(HOST);
         if path.join("bin space/npm").exists() {
             // 模拟离线安装，禁止测试宿主访问真实 npm 源。
@@ -55,7 +58,7 @@ impl Peer {
             .env("OPENCODE_TEST_HOME", path)
             .env("HOME", path)
             .env("USERPROFILE", path)
-            .arg(path.join("宿主 data"))
+            .arg(data)
             .arg(path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -78,11 +81,18 @@ impl Peer {
     }
 
     async fn read(&mut self) -> Value {
+        self.read_with_timeout(5).await
+    }
+
+    async fn read_with_timeout(&mut self, seconds: u64) -> Value {
         let mut line = String::new();
-        timeout(Duration::from_secs(5), self.output.read_line(&mut line))
-            .await
-            .unwrap()
-            .unwrap();
+        timeout(
+            Duration::from_secs(seconds),
+            self.output.read_line(&mut line),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         serde_json::from_str(&line).unwrap()
     }
 
@@ -1314,10 +1324,129 @@ function configOptions(){
    {id:"flag",type:"boolean",name:"Flag",currentValue:flag}
  ];
 }
-let current=null;
+let sequence=0;
+let heldResume,firstClear=true;
+const goalMeta=goal=>({jetbrains:{air:{goal}}});
+function goalUpdate(status,sessionId="hidden-session"){
+ const goal=status===null?null:{objective:"核对变更",status,createdAt:0,updatedAt:1234,tokenBudget:null,tokensUsed:12,timeUsedSeconds:2,private:"private"};
+ send({method:"session/update",params:{sessionId,update:{sessionUpdate:"session_info_update",_meta:goalMeta(goal)}}});
+}
+let current=null,permissionDone=null,stopped=false,childDone=null;
 const send=msg=>console.log(JSON.stringify({jsonrpc:"2.0", ...msg}));
+function children(root){
+ const emit=(sessionId,update)=>send({method:"session/update",params:{sessionId,update}});
+ const msg=(session,text)=>emit(session,{sessionUpdate:"agent_message_chunk",messageId:"final",content:{type:"text",text}});
+ const child="子:1";
+ msg(child,"private");
+ emit("foreign",{sessionUpdate:"subagent_update",sessionId:"rogue"});
+ msg("rogue","private");
+ emit(root,{sessionUpdate:"subagent_update",sessionId:child,title:"  检查  ",state:{state:"running"}});
+ emit(child,{sessionUpdate:"subagent_spawned",subagentSessionId:"nested",name:"分析",task:"查看变动"});
+ emit("nested",{sessionUpdate:"subagent_update",sessionId:child,title:"private"});
+ emit(child,{sessionUpdate:"subagent_update",sessionId:root,title:"private"});
+ msg(child,"子回复");
+ msg("nested","嵌套回复");
+ emit(child,{sessionUpdate:"tool_call",toolCallId:"edit",title:"子工具",status:"completed",rawOutput:"成功"});
+ emit("nested",{sessionUpdate:"plan_update",plan:{planId:"removed",entries:[{status:"completed",content:"已处理"}]}});
+ emit("nested",{sessionUpdate:"plan_removed",planId:"removed"});
+ emit("nested",{sessionUpdate:"plan_update",plan:{type:"markdown",planId:"a",content:"嵌套计划"}});
+ emit("nested",{sessionUpdate:"session_message",messageId:"m",content:[{type:"text",text:"委派"}]});
+ emit(child,{sessionUpdate:"subagent_state_update",subagentSessionId:"nested",state:"completed"});
+ emit(child,{sessionUpdate:"subagent_state_update",subagentSessionId:"nested",state:"invalid"});
+ emit(root,{sessionUpdate:"subagent_update",sessionId:child,state:{state:"idle"}});
+}
+function notices(notify){
+ notify({sessionUpdate:"notice",severity:"warning",title:"  提醒  ",description:"切换上下文",_meta:{secret:"private"}});
+ const text=text=>({type:"text",text});
+ notify({sessionUpdate:"compaction_summary_chunk",compactionId:"c",content:text("片段")});
+ notify({sessionUpdate:"session_message_chunk",messageId:"m",content:text("旧消息")});
+ notify({sessionUpdate:"compaction_update",compactionId:"c",status:"completed",summary:[text("完整"),text("摘要")]});
+ notify({sessionUpdate:"session_message",messageId:"m",content:[text("进度"),text("已同步")]});
+}
 createInterface({input:process.stdin}).on("line",line=>{
  const {method,id,params,result,error}=JSON.parse(line);
+ const link={sessionId:"hidden-session",mode:"url",message:"确认链接",url:"https://example.invalid/confirm",elicitationId:"private-url-key"};
+ if(!method && id===509){
+   if(result?.outcome?.optionId!=="once")process.exit(63);
+   const emit=(sessionId,update)=>send({method:"session/update",params:{sessionId,update}});
+   emit("子:1",{sessionUpdate:"usage_update",used:555,size:600});
+   emit("子:1",{sessionUpdate:"tool_call_update",toolCallId:"late",status:"completed",rawOutput:"完成"});
+   emit("子:1",{sessionUpdate:"agent_message_chunk",content:{type:"text",text:"后台回复"}});
+   emit("hidden-session",{sessionUpdate:"subagent_update",sessionId:"子:1",state:{state:"idle"}});
+   const retry=setInterval(()=>{
+      try{readFileSync(log+".retry-background");}catch{return;}
+      clearInterval(retry);
+      emit("hidden-session",{sessionUpdate:"subagent_update",sessionId:"子:1",state:{state:"idle"}});
+   },10);
+   return;
+ }
+ if(!method && id>=506 && id<=508){
+   if(id===506 && result?.outcome?.outcome!=="cancelled")process.exit(60);
+   if(id===507 && result?.action!=="cancel")process.exit(61);
+   if(id===508 && result?.outcome?.optionId!=="child-once")process.exit(62);
+   childDone();
+   return;
+ }
+ if(!method && id===503){
+   if(result?.action!=="accept" || result.content?.code!=="secret-42")process.exit(49);
+   send({id:504,method:"elicitation/create",params:link});
+   return;
+ }
+ if(!method && id===504){
+   if(result?.action!=="accept" || "content" in result)process.exit(50);
+   send({id:505,method:"elicitation/create",params:link});
+   return;
+ }
+ if(!method && id===505){
+   if(error?.code!==-32602)process.exit(51);
+   permissionDone();
+   const timer=setInterval(()=>{
+     try{readFileSync(log+".complete");}catch{return;}
+     clearInterval(timer);
+     const later=setInterval(()=>{
+       try{readFileSync(log+".background");}catch{return;}
+       clearInterval(later);
+     send({method:"session/update",params:{sessionId:"hidden-session",update:{sessionUpdate:"subagent_update",sessionId:"子:1",state:{state:"running"}}}});
+     send({id:509,method:"session/request_permission",params:{sessionId:"子:1",toolCall:{toolCallId:"late",title:"后台调用"},options:[{optionId:"once",kind:"allow_once",name:"一次"}]}});
+     },10);
+     for(const elicitationId of ["unknown",link.elicitationId,link.elicitationId])
+       send({method:"elicitation/complete",params:{elicitationId}});
+   },10);
+   return;
+ }
+ if(!method && id===501 && permissionDone){
+   if(mode==="resume-first" && result?.outcome?.optionId==="once-原始"){
+     send({id:503,method:"elicitation/create",params:{sessionId:"hidden-session",mode:"form",message:"确认",toolCallId:"cmd",_meta:{codex:{delivery:"async"}},requestedSchema:{type:"object",required:["code"],properties:{code:{type:"string",pattern:"^secret-[0-9]+$"}}}}});
+     return;
+   }
+   if(mode==="resume-first" ? result?.outcome?.optionId!=="once-原始" : (!stopped || result?.outcome?.outcome!=="cancelled"))process.exit(43);
+   if(mode==="resume-cancelled"){
+     send({id:502,method:"session/request_permission",params:{sessionId:"hidden-session",toolCall:{toolCallId:"late"},options:[{optionId:"once",kind:"allow_once",name:"一次"}]}});
+   }else permissionDone();
+   return;
+ }
+ if(!method && id===502){
+   if(result?.outcome?.outcome!=="cancelled")process.exit(45);
+   permissionDone();
+   return;
+ }
+ if(mode==="settings-generation" && !method && id===811){
+   if(result?.outcome?.outcome!=="cancelled")process.exit(84);
+   const chunk=(sessionId,text,sessionUpdate="agent_message_chunk")=>send({method:"session/update",params:{sessionId,update:{sessionUpdate,messageId:"answer",content:{type:"text",text}}}});
+   chunk("other","private");
+   chunk("hidden-session","private","agent_thought_chunk");
+   chunk("hidden-session",globalThis.answer.slice(0,4));
+   chunk("hidden-session",globalThis.answer.slice(4));
+   send({id:current,result:{stopReason:globalThis.reason}});
+   return;
+ }
+ if(method==="session/cancel"){
+   if(mode==="settings-generation"){appendFileSync(log,"session/cancel\n");send({id:current,result:{stopReason:"cancelled"}});return;}
+   if(params.sessionId!=="hidden-session" || stopped || !["resume-cancelled","resume-stall"].includes(mode))process.exit(44);
+   stopped=true;
+   appendFileSync(log,"session/cancel\n");
+   return;
+ }
  if(mode==="parallel" && !method){
    if(id===102 && result?.action==="decline" && !("content" in result))appendFileSync(log,"declined\n");
    else if(id===101 && result?.action==="cancel" && !("content" in result))send({id:current,error:{code:-32800,message:"cancelled"}});
@@ -1350,9 +1479,12 @@ createInterface({input:process.stdin}).on("line",line=>{
    return;
  }
  appendFileSync(log,method+"\n");
+ if(["resume-roots","resume-links","load-text"].includes(mode) && ["session/new","session/resume","session/load"].includes(method))
+   appendFileSync(log+".roots",JSON.stringify([method,params.additionalDirectories??null])+"\n");
  if(process.env.CODEXLY_LAN_PASSWORD)process.exit(1);
  if(method==="initialize"){
    const c=params.clientCapabilities;
+   if(mode==="load-complex" && (!c.subagents || !c.plan || !c.session.notices || !c.session.compaction))process.exit(19);
    if(mode==="interactive" && (!c.elicitation?.form || !c.elicitation?.url))process.exit(18);
    if(params.protocolVersion!==1 || params.clientInfo.name!=="codexly" || !c.session.configOptions.boolean || c.terminal || c.fs?.readTextFile) process.exit(2);
    if(mode.startsWith("codefree")){
@@ -1369,10 +1501,18 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode.startsWith("quota-"))agentCapabilities._meta={"codexly/account-quota":1};
    if(mode.startsWith("settings"))agentCapabilities.sessionCapabilities={close:{}};
    if(mode==="settings-history")agentCapabilities.sessionCapabilities.list={};
-   if(mode==="replay")agentCapabilities.loadSession=true;
+   if(mode.startsWith("resume-rewind"))agentCapabilities.loadSession=true;
+   if(mode==="resume-first" || mode==="resume-queue")agentCapabilities.promptCapabilities={image:true};
+   if(mode==="replay" || mode==="resume-first")agentCapabilities.loadSession=true;
    if(mode.startsWith("load-")){agentCapabilities.loadSession=true;agentCapabilities.sessionCapabilities={close:{}};}
    if(mode.startsWith("resume"))agentCapabilities.sessionCapabilities={resume:{},close:{}};
+   if(mode.startsWith("resume-cursor") && !c.session.cursors)process.exit(63);
+   if(mode==="resume-fork" || mode.startsWith("resume-cursor")){agentCapabilities.sessionCapabilities.fork={};agentCapabilities.loadSession=true;}
+   if(mode==="resume-roots" || mode==="load-text")agentCapabilities.sessionCapabilities.additionalDirectories={};
    send({id,result:{protocolVersion:mode==="v2"?2:1,agentInfo:{name:"fixture",version:"1",_meta:{secret:"private"}},agentCapabilities,
+    ...(mode.startsWith("resume-steer")?{agentInfo:{name:"@agentclientprotocol/codex-acp",version:mode==="resume-steer-old"?"2.7.9":"2.8.0"},_meta:{steering:{supported:true}}}:{}),
+    ...(mode.startsWith("resume-rewind-air")?{_meta:{jetbrains:{air:{version:1,capabilities:["sessionRewind"]}}}}:{}),
+    ...(mode.startsWith("resume-goal")?{_meta:goalMeta({version:1,controlMethod:mode==="resume-goal"?"_session/goal":"private",actions:["clear","pause","unknown","pause","resume"]})}:{}),
     authMethods:[{id:"api-key",name:"key"},{id:"browser",name:"login",_meta:{secret:"private"}},{type:"terminal",id:"tty",name:"terminal",args:["private"]}]}});
    if(mode==="legacy")send({method:"_auth/status_update",params:{authStatus:{kind:"gateway",label:"Custom",token:"private",account:{email:"a@b",plan:"pro",id:"private"}}}});
  }else if(method==="quota/status"){
@@ -1435,10 +1575,44 @@ createInterface({input:process.stdin}).on("line",line=>{
    const page=JSON.parse(readFileSync(log+".pages","utf8"))[params.cursor??"first"];
    if(!page)process.exit(28);
    send({id,result:page});
+ }else if(method==="session/fork"){
+   if(mode.startsWith("resume-cursor")){
+     if(params.sessionId!=="hidden-session" || params.cursorId!==(mode==="resume-cursor-after"?"reply-point":"user-point"))process.exit(64);
+     send({id,result:{sessionId:"forked"}});
+     return;
+   }
+   if(mode!=="resume-fork" || params.sessionId!=="hidden-session" || params.cwd!==process.cwd() || params.cursorId)process.exit(61);
+   send({id,result:{sessionId:"forked"}});
  }else if(method==="session/load"){
+   if(mode==="resume-fork" && params.sessionId==="forked"){
+     for(const [sessionUpdate,messageId,text] of [["user_message_chunk","u","提问"],["agent_message_chunk","r","校准后的回复"]])
+       send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate,messageId,content:{type:"text",text}}}});
+     send({id,result:{}});
+     return;
+   }
    if(params.sessionId!=="hidden-session" || params.cwd!==process.cwd())process.exit(30);
    const chunk=(sessionUpdate,messageId,text,sessionId=params.sessionId)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate,messageId,content:{type:"text",text}}}});
    chunk("user_message_chunk","private","private","other-session");
+   if(mode==="resume-rewind-auto" || mode==="resume-rewind-missing"){
+     chunk("user_message_chunk","1","第一");
+     chunk("agent_message_chunk","1","回复1");
+     send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"cursor_update",cursorId:"ignore"}}});
+     send({id,result:{}});return;
+   }
+   if(mode.startsWith("resume-cursor")){
+     const cursor=(cursorId,anchor,capabilities,sessionId=params.sessionId)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"cursor_update",cursorId,anchor,capabilities}}});
+     const after={type:"agent_message",messageId:"first",position:"after"};
+     chunk("user_message_chunk","u1","提问");
+     chunk("agent_message_chunk","first","首条");
+     cursor("foreign",after,{fork:{}},"other");
+     cursor("reply-point",after,{fork:{}});
+     if(mode!=="resume-cursor-after")cursor("reply-point",undefined,{});
+     if(mode==="resume-cursor-gap")chunk("agent_message_chunk","extra","中间回复");
+     chunk("user_message_chunk","u2","跟进");
+     cursor("user-point",{type:"user_message",messageId:"u2",position:"before"},{fork:{}});
+     send({id,result:{}});
+     return;
+   }
    if(mode==="load-continuation"){
      chunk("user_message_chunk",undefined,"继续补测试接续记录.md\n历史正文");
      chunk("agent_message_chunk",undefined,"补回回答");
@@ -1511,11 +1685,14 @@ createInterface({input:process.stdin}).on("line",line=>{
      tool({sessionUpdate:"tool_call",toolCallId:"edit",title:"编辑",status:"in_progress",rawInput:{path:"a.txt",line:2}});
      tool({sessionUpdate:"tool_call_update",toolCallId:"edit",content:[{type:"diff",path:"a.txt",oldText:"a\nb\nc\n",newText:"a\nB\nc\n"}]});
      chunk("agent_message_chunk",undefined,"结");
+     tool({sessionUpdate:"tool_call_update",toolCallId:"edit",_meta:{"codexly.dev/commandOutputDelta":"临时日志"}});
      tool({sessionUpdate:"tool_call_update",toolCallId:"edit",status:"completed",rawOutput:"完成"});
      chunk("agent_message_chunk",undefined,"束");
      tool({sessionUpdate:"tool_call",toolCallId:"read",title:"未完成"});
      chunk("agent_message_chunk","final","尾");
      chunk("agent_message_chunk","final","声");
+     notices(tool);
+     children(params.sessionId);
      send({id,result:{}});
      return;
    }
@@ -1523,26 +1700,203 @@ createInterface({input:process.stdin}).on("line",line=>{
      chunk("user_message_chunk","user-"+i,'<codexly-global-instructions length="3">\n🙂a\n</codexly-global-instructions>\n\n');
      chunk("user_message_chunk","user-"+i,"重复问题");
      chunk("agent_message_chunk",undefined,"回复");
+     if(mode==="load-text" && i===0)send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"plan",entries:[]}}});
      chunk("agent_message_chunk",undefined,"🙂");
    }
    if(mode==="load-tool")send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"tool_call"}}});
    send(mode==="load-error"?{id,error:{code:-32603,message:"private"}}:{id,result:{}});
+ }else if(method==="session/rewind" || method==="_session/rewind"){
+   const {sessionId,cursorId}=params;
+   if(sessionId!=="hidden-session" || cursorId!==(mode.startsWith("resume-rewind-air")?"after":"before"))process.exit(76);
+   const update=update=>send({method:"session/update",params:{sessionId,update}});
+   if(method==="_session/rewind"){send({id,result:{rewound:mode==="resume-rewind-air"}});return;}
+   if(mode.endsWith("-withdraw"))update({sessionUpdate:"cursor_update",cursorId,capabilities:null});
+   if(mode.startsWith("resume-rewind-air")||mode.endsWith("-unsupported")){send({id,error:{code:-32601,message:"unsupported"}});return;}
+   if(mode.endsWith("-reject")){send({id,error:{code:-32602,message:"invalid"}});return;}
+   send({method:"session/update",params:{sessionId:"foreign",update:{sessionUpdate:"session_rewound",cursorId}}});
+   if(!mode.endsWith("-missing"))update({sessionUpdate:"session_rewound",cursorId:mode.endsWith("-wrong")?"wrong":cursorId});
+   send({id,result:{}});
+ }else if(method==="_session/steering"){
+   if(!globalThis.running || params.sessionId!=="hidden-session" || params._meta?.steering?.idleBehavior!=="promptRequired")process.exit(71);
+   const text=params.prompt[0].text;
+   if(text==="拒绝")send({id,result:{outcome:"promptRequired",reason:"noRunningTurn"}});
+   else if(text==="未知")send({id,result:{}});
+   else{
+     if(text==="结束")send({id:globalThis.running,result:{stopReason:"end_turn"}});
+     send({id,result:{outcome:"injected"}});
+   }
  }else if(method==="session/prompt"){
-   if(params.sessionId!=="hidden-session" || params.prompt.length!==1 || params.prompt[0].text!=="你好" || params.prompt[0].type!=="text")process.exit(32);
+   if(mode==="settings-generation"){
+     const text=params.prompt[0].text;
+     if(model!=="b" || params.sessionId!=="hidden-session" || params.prompt.length!==1 || !text.includes("素材"))process.exit(83);
+     current=id;
+     if(text.endsWith("等待"))return;
+     globalThis.reason=text.endsWith("拒绝")?"refusal":"end_turn";
+     globalThis.answer=text.includes('{"title"')?JSON.stringify({title:"“ 整理   任务。 ”"}):
+       text.endsWith("越界")?JSON.stringify({message:"x".repeat(131072)}):
+       text.endsWith("多字段")?JSON.stringify({message:"x",extra:true}):
+       JSON.stringify({message:text.includes("Conventional Commit")?"feat: 变更":" 优化结果 "});
+     send({id:811,method:"session/request_permission",params:{sessionId:"hidden-session",toolCall:{toolCallId:"private",title:"工具"},options:[{optionId:"allow",kind:"allow_once",name:"允许"}]}});
+     return;
+   }
+   if(mode.startsWith("resume-steer")){
+     globalThis.running=id;
+     return;
+   }
+   if(mode==="resume-queue"){
+     const [dir,text,image,file]=params.prompt;
+     if(dir.type!=="resource_link" || !dir.uri.endsWith("/") || text.text!=="note.txt\n内容" || image.data!=="iVBORw0KGgo=" || readFileSync(new URL(file.uri),"utf8")!=="%PDF-test")process.exit(75);
+     send({id,result:{stopReason:"end_turn"}});return;
+   }
+   if(mode.startsWith("resume-rewind")){
+     const notify=update=>send({method:"session/update",params:{sessionId:params.sessionId,update}});
+     const messageId=String(++sequence);
+     notify({sessionUpdate:"user_message_chunk",messageId,content:{type:"text",text:"private"}});
+     notify({sessionUpdate:"agent_message_chunk",messageId,content:{type:"text",text:"回复"+messageId}});
+     if(sequence===1 && mode.startsWith("resume-rewind-air"))notify({sessionUpdate:"cursor_update",cursorId:"after",anchor:{type:"agent_message",position:"after",messageId},capabilities:{rewind:{}}});
+     if(sequence===2 && !mode.startsWith("resume-rewind-air")){
+       notify({sessionUpdate:"cursor_update",cursorId:"before",anchor:{type:"user_message",position:"before",messageId},capabilities:{rewind:{}}});
+       notify({sessionUpdate:"cursor_update",cursorId:"before",...(mode.endsWith("-revoke")?{capabilities:{fork:{}}}:{})});
+     }
+     if(sequence===2 && mode==="resume-rewind-auto"){
+       const timer=setInterval(()=>{
+         try{readFileSync(log+".rewind");}catch{return;}
+         clearInterval(timer);
+         notify({sessionUpdate:"session_rewound",cursorId:"before"});
+       },10);
+     }
+     send({id,result:{stopReason:"end_turn"}});return;
+   }
+   if(mode==="resume-fork"){
+     if(params.sessionId!=="forked" || params.prompt.length!==1 || params.prompt[0].text!=="继续")process.exit(62);
+     send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:"分支新回复"}}}});
+     send({id,result:{stopReason:"end_turn"}});
+     return;
+   }
+   if(mode==="resume-context"){
+     const [user,excerpt,file]=params.prompt;
+     if(user.text!=="继续" || model!=="b" || effort!=="high" || !flag || !excerpt.text.includes("实现导出") || !excerpt.text.includes("最近回复"))process.exit(58);
+     if(file){
+       if(!excerpt.text.startsWith("接续摘录.md") || file.name!=="接续记录.md" || !file.description || file.type!=="resource_link")process.exit(59);
+       const data=readFileSync(new URL(file.uri),"utf8");
+       if(!data.includes('## 回合 22') || !data.includes("早期正文") || data.includes("未提交") || data.includes("内部输出") || Buffer.byteLength(data)!==file.size)process.exit(60);
+     }else if(!excerpt.text.startsWith("接续记录.md") || excerpt.text.includes("内部输出"))process.exit(61);
+     send({id,result:{stopReason:"end_turn"}});
+     return;
+   }
+   if(mode==="resume-roots" || mode==="resume-links"){
+     if(params.sessionId!=="hidden-session" || !params.prompt.every(p=>p.type==="resource_link" && p.uri.endsWith("/")))process.exit(57);
+     send({id,result:{stopReason:"end_turn"}});
+     return;
+   }
+   if(params.sessionId!=="hidden-session" || params.prompt.length!==(mode==="resume-first"?5:1) || params.prompt[0].text!=="你好" || params.prompt[0].type!=="text")process.exit(32);
+   if(mode==="resume-first" && (params.prompt[2].type!=="text" || params.prompt[2].text!=="资料.txt\n附件原文🌱"))process.exit(52);
    const chunk=(sessionId,text,sessionUpdate="agent_message_chunk")=>send({method:"session/update",params:{sessionId,update:{sessionUpdate,content:{type:"text",text}}}});
    chunk("other","private");
    chunk(params.sessionId,"摘要","agent_thought_chunk");
    chunk(params.sessionId,"你好");
+   const notify=update=>send({method:"session/update",params:{sessionId:params.sessionId,update}});
+   notify({sessionUpdate:"usage_update",used:12,size:0,cost:{amount:1,currency:"private"},_meta:{"codexly.dev/turnOutputTokens":0}});
+   notify({sessionUpdate:"plan",entries:[{content:"检查",status:"in_progress",priority:"high"}]});
+   notify({sessionUpdate:"plan_update",plan:{type:"markdown",planId:"a",content:"说明"}});
+   notify({sessionUpdate:"plan_update",plan:{type:"items",planId:"b",entries:[{content:"构建",status:"unknown"}]}});
+   notify({sessionUpdate:"plan_update",plan:{type:"items",planId:"a",entries:[{content:"检查",status:"completed"}]}});
+   notify({sessionUpdate:"plan_removed",planId:"a"});
+   notify({sessionUpdate:"plan_removed",planId:"a"});
+   notify({sessionUpdate:"plan_removed",planId:"b"});
+   notify({sessionUpdate:"usage_update",used:9007199254740992,size:100});
+   notify({sessionUpdate:"usage_update",used:20,size:100,_meta:{"codexly.dev/turnOutputTokens":-1}});
+   notify({sessionUpdate:"tool_call",toolCallId:"edit",title:"编辑",status:"in_progress",rawInput:{path:"a.txt"}});
+   notify({sessionUpdate:"tool_call_update",toolCallId:"edit",content:[{type:"diff",path:"a.txt",oldText:"a\n",newText:"b\n"}]});
    chunk(params.sessionId,"🙂");
-   send(mode==="resume-prompt-error"?{id,error:{code:-32603,message:"private"}}:{id,result:{stopReason:"end_turn"}});
+   notify({sessionUpdate:"tool_call_update",toolCallId:"edit",status:"completed",rawOutput:"长".repeat(6000)});
+   chunk(params.sessionId,"尾");
+   notify({sessionUpdate:"tool_call",toolCallId:"read",title:"  "});
+   notify({sessionUpdate:"tool_call",toolCallId:"cmd",title:"运行",kind:"execute",status:"in_progress",_meta:{"codexly.dev/commandOutput":true}});
+   const writeLog=text=>notify({sessionUpdate:"tool_call_update",toolCallId:"cmd",_meta:{"codexly.dev/commandOutputDelta":text}});
+   writeLog("日志🌱");
+   const finishPrompt=()=>{
+   writeLog("第二段");
+   if(mode==="resume-stall")return;
+   if(mode==="resume-first"){notices(notify); children(params.sessionId);}
+   const complete=()=>{
+   if(mode!=="resume-cancelled")notify({sessionUpdate:"tool_call_update",toolCallId:"cmd",status:"completed",rawOutput:"重复日志"});
+   send(mode==="resume-prompt-error"?{id,error:{code:-32603,message:"private"}}:{id,result:{stopReason:mode==="resume-cancelled"?"cancelled":"end_turn"}});
+   };
+   if(mode!=="resume-first")return complete();
+   let waiting=3;
+   childDone=()=>{if(--waiting===0)complete();};
+   const approval=(id,sessionId)=>send({id,method:"session/request_permission",params:{sessionId,toolCall:{toolCallId:"edit"},options:[{optionId:"child-once",kind:"allow_once",name:"一次"}]}});
+   approval(506,"foreign");
+   send({id:507,method:"elicitation/create",params:{sessionId:"nested",mode:"form",toolCallId:"edit",message:"确认",requestedSchema:{type:"object",properties:{code:{type:"string"}}}}});
+   approval(508,"子:1");
+   send({method:"session/update",params:{sessionId:"子:1",update:{sessionUpdate:"subagent_state_update",subagentSessionId:"nested",state:"completed"}}});
+   };
+   const ask=()=>{
+     notify({sessionUpdate:"available_commands_update",availableCommands:[{name:"review",description:"test"}]});
+     notify({sessionUpdate:"plan",entries:[{content:"审批",status:"in_progress"}]});
+     permissionDone=finishPrompt;
+     send({id:501,method:"session/request_permission",params:{sessionId:params.sessionId,toolCall:{toolCallId:"cmd",title:"执行",rawInput:{file:"test"}},options:[{optionId:"always",kind:"allow_always",name:"始终"},{optionId:"once-原始",kind:"allow_once",name:"一次"}]}});
+   };
+   if(mode==="resume-first"){
+     const timer=setInterval(()=>{
+       try{readFileSync(log+".continue");}catch{return;}
+       clearInterval(timer);
+       const [,folder,,image,file]=params.prompt;
+       if(folder.type!=="resource_link" || folder.name!=="目录 #1" || !folder.uri.startsWith("file:///") || !folder.uri.endsWith("/%E7%9B%AE%E5%BD%95%20%231/"))process.exit(56);
+       if(image.type!=="image" || image.mimeType!=="image/png" || image.data!=="iVBORw0KGgo=")process.exit(53);
+       if(file.type!=="resource_link" || file.name!=="示例.pdf" || file.mimeType!=="application/pdf")process.exit(54);
+       const copy=new URL(file.uri);
+       if(copy.protocol!=="file:" || readFileSync(copy,"utf8")!=="%PDF-fixture")process.exit(55);
+       appendFileSync(copy,"modified");
+       ask();
+     },10);
+   }else if(mode==="resume-cancelled"||mode==="resume-stall")ask();else finishPrompt();
+ }else if(method==="_session/goal"){
+   if(mode!=="resume-goal" || params.sessionId!=="hidden-session" || Object.keys(params).length!==2)process.exit(74);
+   if(params.action==="clear" && firstClear){
+     firstClear=false;
+     goalUpdate(null,"foreign");
+     goalUpdate("invalid");
+     send({id,result:{}});return;
+   }
+   if(params.action==="resume"){
+     heldResume=id;goalUpdate("active");
+     const chunk=(sessionId,text)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text}}}});
+     chunk("foreign","private");
+     chunk(params.sessionId,"自主执行");
+     return;
+   }
+   if(params.action==="pause")goalUpdate("paused");
+   else if(params.action==="clear")goalUpdate(null);
+   else process.exit(75);
+   send({id,result:{}});
+   if(heldResume){send({id:heldResume,result:{}});heldResume=null;}
  }else if(method==="session/resume"){
-   if((mode!=="resume-cap" && params.sessionId!=="hidden-session") || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
+   if((mode!=="resume-cap" && params.sessionId!==(mode==="resume-fork"?"forked":"hidden-session")) || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
+   if(mode.startsWith("resume-goal")){
+     goalUpdate("limited");
+     goalUpdate("bad");
+     goalUpdate(null,"foreign");
+   }
    if(mode==="resume-watch"){
      const notify=(sessionId,update)=>send({method:"session/update",params:{sessionId,update}});
      notify(params.sessionId,{sessionUpdate:"available_commands_update",availableCommands:[{name:"review",description:"test",input:{hint:"file",extra:"private"},extra:"private"}]});
      notify(params.sessionId,{sessionUpdate:"session_info_update",updatedAt:"2026-12-23T00:00:00Z",title:"private"});
      notify("other-session",{sessionUpdate:"available_commands_update",availableCommands:[]});
      notify("other-session",{sessionUpdate:"session_info_update",updatedAt:null});
+     notify(params.sessionId,{sessionUpdate:"usage_update",used:7,size:0,cost:{amount:3,currency:"private"}});
+     notify("other-session",{sessionUpdate:"usage_update",used:9,size:100});
+     notify(params.sessionId,{sessionUpdate:"usage_update",used:-1,size:1});
+     const wait=setInterval(()=>{
+       try{readFileSync(log+".notice");}catch{return;}
+       clearInterval(wait);
+       const notice=(session,title)=>notify(session,{sessionUpdate:"notice",title,severity:"info",_meta:{secret:"private"}});
+       notify(params.sessionId,{sessionUpdate:"usage_update",used:11,size:200});
+       notice("other-session","private");
+       notice(params.sessionId,"  ");
+       notice(params.sessionId," 空闲提醒 ");
+     },10);
    }
    if(mode==="resume-fail")send({id,error:{code:-32603,message:"private"}});
    else send({id,result:{configOptions:configOptions()}});
@@ -1565,7 +1919,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      },10);
      return;
    }
-   if(mode==="resume-first" || mode==="resume-config-error"){
+   if(["resume-first","resume-config-error","resume-roots","resume-links","resume-context"].includes(mode)){
      if(params.cwd!==process.cwd())process.exit(31);
      const notify=(sessionId,name)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"available_commands_update",availableCommands:[{name,description:"test"}]}}});
      notify("hidden-session","review");
@@ -1585,7 +1939,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    else if(mode==="signed-out")send({id,error:{code:-32000,message:"not signed in"}});
    else send({id,result:{sessionId:"hidden-session",_meta:{antigravity:{tier:"pro"}}}});
  }else if(method==="session/close"){
-   if(mode!=="resume-cap" && params.sessionId!=="hidden-session")process.exit(6);
+   if(mode!=="resume-cap" && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
    if(mode==="settings-fail"){send({id,error:{code:-32603,message:"private"}});return;}
    send({id,result:{}});
  }else if(method==="auth/status"){
@@ -4753,6 +5107,12 @@ async fn history_load_commits_only_complete_text_replay_and_reuses_pages() {
     let base = root.join("宿主 data");
     let agents = base.join("agents");
     let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"cold"));
+    let external = tempfile::tempdir().unwrap();
+    let folder =
+        codexly_service::local_catalog::project_path(&external.path().canonicalize().unwrap());
+    let journal = base.join("session-initialization");
+    std::fs::create_dir_all(&journal).unwrap();
+    std::fs::write(journal.join(format!("{key}.json")),json!({"version":1,"phase":"done","taskId":"cold","provider":"acp-custom","projectId":null,"sessionId":"hidden-session","cwd":root,"additionalDirectories":[folder]}).to_string()).unwrap();
     let dir = base.join("history").join(key);
     db.call("task.put",json!({"id":"cold","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"已有","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
     let mut peer = Peer::new(root);
@@ -4840,9 +5200,41 @@ async fn history_load_commits_only_complete_text_replay_and_reuses_pages() {
         );
     }
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    let roots = std::fs::read_to_string(agents.join("methods.roots")).unwrap();
+    assert_eq!(
+        roots.lines().last(),
+        Some(json!(["session/load", [folder]]).to_string().as_str())
+    );
     assert_eq!(log.matches("session/load").count(), 4);
     assert!(!log.contains("session/new"));
     peer.finish(true).await;
+}
+
+fn check_children(items: &Value) {
+    let items = &items.as_array().unwrap()[10..];
+    assert_eq!(items.len(), 7, "{items:?}");
+    assert_eq!(
+        items[0],
+        json!({"id":"acp:child:%E5%AD%90%3A1:","type":"acp_subagent","sessionId":"子:1","parentSessionId":"hidden-session","title":"检查","state":"idle"})
+    );
+    assert_eq!(
+        items[1],
+        json!({"id":"acp:child:nested:","type":"acp_subagent","sessionId":"nested","parentSessionId":"子:1","title":"分析","description":"查看变动","state":"idle"})
+    );
+    assert_eq!(
+        items[2]["id"],
+        "acp:child:%E5%AD%90%3A1:acp:message:assistant:final"
+    );
+    assert_eq!(items[2]["text"], "子回复");
+    assert_eq!(
+        items[3]["id"],
+        "acp:child:nested:acp:message:assistant:final"
+    );
+    assert_eq!(items[3]["text"], "嵌套回复");
+    assert_eq!(items[4]["id"], "acp:child:%E5%AD%90%3A1:acp:tool:edit");
+    assert_eq!(items[4]["output"], "成功");
+    assert_eq!(items[5]["text"], "嵌套计划");
+    assert_eq!(items[6]["text"], "委派");
 }
 
 #[tokio::test]
@@ -4882,6 +5274,13 @@ async fn history_load_merges_tool_updates_and_keeps_message_boundaries() {
     assert_eq!(items[5]["text"], "结束");
     assert_eq!(items[6]["status"], "failed");
     assert_eq!(items[7]["text"], "尾声");
+    assert_eq!(
+        items[8],
+        json!({"id":"acp:compaction:c","type":"compaction","status":"completed","summary":"完整摘要"})
+    );
+    assert_eq!(items[9]["phase"], "commentary");
+    assert_eq!(items[9]["text"], "进度\n已同步");
+    check_children(items);
     let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"complex"));
     let dir = base.join("history").join(key);
     let head: Value = serde_json::from_slice(&std::fs::read(dir.join("current")).unwrap()).unwrap();
@@ -4900,6 +5299,7 @@ async fn history_load_merges_tool_updates_and_keeps_message_boundaries() {
     interrupted["replayFingerprint"] = json!("0".repeat(64));
     interrupted["turn"]["id"] = json!("local-complex");
     let prior = interrupted["turn"]["items"].as_array_mut().unwrap();
+    prior.truncate(8);
     prior[7]["text"] = json!("尾");
     prior[3]["status"] = json!("running");
     prior[3]["name"] = json!("Tool");
@@ -4932,6 +5332,9 @@ async fn history_load_merges_tool_updates_and_keeps_message_boundaries() {
     assert_eq!(result[4], child);
     assert_eq!(result[5], items[3]);
     assert_eq!(result[9]["text"], "尾声");
+    assert_eq!(result[10], items[8]);
+    assert_eq!(result[11], items[9]);
+    assert_eq!(result[12], items[10]);
     assert_eq!(result[6], items[4]);
     // 同一工具已有相互矛盾的终态输出时，不得覆盖本地输出或清除待修复标记。
     let mut conflict = entry.clone();
@@ -5391,6 +5794,13 @@ async fn history_selective_repair_preserves_local_turns_tools_and_fingerprints()
         let params = json!({"taskId":"select"});
         let page = read_history(&mut peer, &db, root, "temporary", params.clone()).await;
         let turns = &page["result"]["turns"];
+        assert!(
+            !turns[1]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["type"] == "compaction" || item["id"] == "acp:delegation:m")
+        );
         assert_eq!(turns[0], skipped);
         assert_eq!(turns[1]["id"], "keep");
         assert_eq!(turns[2], tail);
@@ -5864,6 +6274,329 @@ async fn session_config_retained_views_share_one_live_session_and_close_on_last_
 }
 
 #[tokio::test]
+async fn session_rewind_commits_only_the_confirmed_last_turn() {
+    use sha2::{Digest, Sha256};
+    for suffix in [
+        "auto",
+        "ok",
+        "wrong",
+        "missing",
+        "reject",
+        "unsupported",
+        "revoke",
+        "air",
+        "air-withdraw",
+        "air-deny",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let base = root.join("宿主 data");
+        let agents = base.join("agents");
+        register_peer(
+            &agents,
+            "acp-custom",
+            &format!("resume-rewind-{suffix}"),
+            true,
+        );
+        db.call("task.put",json!({"id":"rw","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"回退","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut peer = Peer::new(root);
+        let lease = json!({"taskId":"rw","leaseId":"test"});
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.retain",
+            lease.clone(),
+        )
+        .await;
+        let mut ids = Vec::new();
+        for text in ["第一", "第二"] {
+            let mut request = start(root, 2, "temporary");
+            request["method"] = json!("prompt.start");
+            request["params"] = json!({"taskId":"rw","input":{"text":text,"images":[],"files":[],"skills":[],"textAttachments":[]}});
+            peer.send(request).await;
+            loop {
+                let f = peer.read().await;
+                if f.get("catalogId").is_some() {
+                    peer.send(db.acp_response(f).await).await;
+                    continue;
+                }
+                assert!(f.get("error").is_none(), "{f}");
+                if f["event"]["type"] == "turn.completed" {
+                    let turn = &f["event"]["payload"]["turn"];
+                    assert_eq!(turn["status"], "completed", "{turn}");
+                    assert!(!turn.to_string().contains("private"));
+                    ids.push(turn["id"].clone());
+                    break;
+                }
+            }
+        }
+        if suffix == "auto" {
+            std::fs::write(agents.join("methods.rewind"), []).unwrap();
+            loop {
+                let f = peer.read().await;
+                if f.get("catalogId").is_some() {
+                    peer.send(db.acp_response(f).await).await;
+                    continue;
+                }
+                assert_eq!(f["event"]["type"], "task.notice", "{f}");
+                break;
+            }
+            let page = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "task.read",
+                json!({"taskId":"rw"}),
+            )
+            .await;
+            let turns = page["result"]["turns"].as_array().unwrap();
+            assert_eq!(turns.len(), 1, "{page}");
+            assert_eq!(turns[0]["id"], ids[0]);
+            assert!(
+                !std::fs::read_to_string(agents.join("methods"))
+                    .unwrap()
+                    .contains("session/rewind")
+            );
+            task_request(&mut peer, &db, root, "temporary", "task.release", lease).await;
+            peer.finish(true).await;
+            continue;
+        }
+        let success = matches!(suffix, "ok" | "air");
+        for (index, expected) in [(0, false), (1, success)] {
+            let result = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "session.rewind",
+                json!({"taskId":"rw","expectedTurnId":ids[index]}),
+            )
+            .await;
+            assert_eq!(
+                result["result"] == json!({}),
+                expected,
+                "{suffix}: {result}"
+            );
+        }
+        let page = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.read",
+            json!({"taskId":"rw","localOnly":true}),
+        )
+        .await;
+        let turns = page["result"]["turns"].as_array().unwrap();
+        assert_eq!(turns.len(), if success { 1 } else { 2 }, "{suffix}");
+        assert_eq!(turns[0]["id"], ids[0]);
+        let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"rw"));
+        let head: Value = serde_json::from_slice(
+            &std::fs::read(base.join("history").join(key).join("current")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            head["incomplete"] == true,
+            matches!(suffix, "wrong" | "missing"),
+            "{suffix}"
+        );
+        if suffix == "missing" {
+            let replay = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "task.read",
+                json!({"taskId":"rw"}),
+            )
+            .await;
+            assert_eq!(replay["result"]["turns"].as_array().unwrap().len(), 1);
+            assert_eq!(replay["result"]["turns"][0]["id"], ids[0]);
+        }
+        if success {
+            let retry = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "session.rewind",
+                json!({"taskId":"rw","expectedTurnId":ids[1]}),
+            )
+            .await;
+            assert!(retry["error"].is_string());
+        }
+        let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+        assert_eq!(
+            log.lines().filter(|m| *m == "session/rewind").count(),
+            usize::from(suffix != "revoke"),
+            "{suffix} {log}"
+        );
+        assert_eq!(
+            log.lines().filter(|m| *m == "_session/rewind").count(),
+            usize::from(matches!(suffix, "air" | "air-deny"))
+        );
+        task_request(&mut peer, &db, root, "temporary", "task.release", lease).await;
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
+async fn session_goal_control_requires_negotiation_and_allows_pause_before_resume_reply() {
+    for mode in ["resume-goal", "resume-goal-disabled"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let agents = root.join("宿主 data/agents");
+        register_peer(&agents, "acp-custom", mode, true);
+        db.call("task.put",json!({"id":"goals","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"目标","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        use sha2::{Digest, Sha256};
+        let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"goals"));
+        let dir = root.join("宿主 data/history").join(key);
+        std::fs::create_dir_all(&dir).unwrap();
+        let generation = uuid::Uuid::new_v4().to_string();
+        std::fs::write(dir.join(format!("{generation}.jsonl")), []).unwrap();
+        std::fs::write(
+            dir.join("current"),
+            json!({"generation":generation,"end":0,"recent":[],"turnPending":false}).to_string(),
+        )
+        .unwrap();
+        let mut peer = Peer::new(root);
+        let lease = json!({"taskId":"goals","leaseId":"test"});
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.retain",
+            lease.clone(),
+        )
+        .await;
+        let state = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "session.state.read",
+            json!({"taskId":"goals"}),
+        )
+        .await;
+        let state = &state["result"];
+        assert!(state["configOptions"].is_array());
+        let method = "session.goal.control";
+        if mode == "resume-goal-disabled" {
+            assert!(state.get("goalActions").is_none());
+            let result = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                method,
+                json!({"taskId":"goals","action":"pause"}),
+            )
+            .await;
+            assert!(result.get("error").is_some());
+        } else {
+            assert_eq!(state["goalActions"], json!(["pause", "resume", "clear"]));
+            assert_eq!(
+                state["goal"],
+                json!({"objective":"核对变更","status":"usage_limited","createdAt":"1970-01-01T00:00:00.000Z","updatedAt":"1970-01-01T00:00:01.234Z","tokenBudget":null,"tokensUsed":12,"timeUsedSeconds":2})
+            );
+            for action in ["unknown", "stop", "clear"] {
+                assert!(
+                    task_request(
+                        &mut peer,
+                        &db,
+                        root,
+                        "temporary",
+                        method,
+                        json!({"taskId":"goals","action":action})
+                    )
+                    .await
+                    .get("error")
+                    .is_some()
+                );
+            }
+            for (action, status) in [("resume", "active"), ("pause", "paused"), ("clear", "")] {
+                let mut request = start(root, 4, "temporary");
+                request["method"] = json!(method);
+                request["params"] = json!({"taskId":"goals","action":action});
+                peer.send(request).await;
+                let mut result = None;
+                let mut updated = None;
+                let mut background = action == "clear";
+                while result.is_none() || updated.is_none() || !background {
+                    let frame = peer.read().await;
+                    if frame.get("catalogId").is_some() {
+                        peer.send(db.acp_response(frame).await).await;
+                        continue;
+                    }
+                    if frame["id"] == 4 {
+                        assert!(frame.get("error").is_none(), "{frame}");
+                        result = Some(frame["result"].clone());
+                    } else {
+                        let e = &frame["event"];
+                        match e["type"].as_str() {
+                            Some("message.delta") => {
+                                assert_eq!(e["payload"]["delta"], "自主执行");
+                                background = true;
+                                continue;
+                            }
+                            Some("item.started" | "item.completed") => continue,
+                            Some("acp.background.updated") => {
+                                if e["payload"]["completedAt"].is_string() {
+                                    assert_eq!(action, "pause");
+                                    background = true;
+                                }
+                                continue;
+                            }
+                            _ => (),
+                        }
+                        assert_eq!(frame["event"]["type"], "acp.session.updated", "{frame}");
+                        assert_eq!(frame["event"]["taskId"], "goals");
+                        updated = Some(frame["event"]["payload"]["state"]["goal"].clone());
+                    }
+                }
+                let goal = updated.unwrap();
+                if action == "clear" {
+                    assert!(goal.is_null());
+                    assert_eq!(result.unwrap(), json!({"cleared":true}));
+                } else {
+                    assert_eq!(goal["status"], status);
+                    assert_eq!(result.unwrap(), json!({"goal":goal}));
+                }
+                let page = task_request(
+                    &mut peer,
+                    &db,
+                    root,
+                    "temporary",
+                    "task.read",
+                    json!({"taskId":"goals","localOnly":true}),
+                )
+                .await;
+                assert_eq!(page["result"]["goal"], goal);
+                assert_eq!(page["result"]["acpSession"]["goal"], goal);
+                let turns = page["result"]["turns"].as_array().unwrap();
+                assert_eq!(turns.len(), 1);
+                assert_eq!(turns[0]["acpBackground"], true);
+                assert_eq!(turns[0]["items"][0]["text"], "自主执行");
+                assert_eq!(turns[0]["completedAt"].is_null(), action == "resume");
+            }
+        }
+        task_request(&mut peer, &db, root, "temporary", "task.release", lease).await;
+        let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
+        assert_eq!(
+            methods.matches("_session/goal").count(),
+            if mode == "resume-goal" { 4 } else { 0 }
+        );
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
 async fn session_config_live_updates_are_scoped_and_uncommitted_writes_drop_the_connection() {
     use sha2::{Digest, Sha256};
     let tmp = tempfile::tempdir().unwrap();
@@ -5908,6 +6641,40 @@ async fn session_config_live_updates_are_scoped_and_uncommitted_writes_drop_the_
         json!({"configOptions":updated["result"],"availableCommands":[{"name":"review","description":"test","input":{"hint":"file"}}],"updatedAt":"2026-12-23T00:00:00Z"}),
         "{state}"
     );
+    let page = task_request(
+        &mut peer,
+        &db,
+        root,
+        "p",
+        "task.read",
+        json!({"taskId":"bound","localOnly":true}),
+    )
+    .await;
+    assert_eq!(
+        page["result"]["contextUsage"],
+        json!({"usedTokens":7,"contextWindow":null})
+    );
+    assert_eq!(page["result"]["acpSession"], state["result"]);
+    let trigger = agents.join("methods.notice");
+    std::fs::write(&trigger, []).unwrap();
+    assert_eq!(
+        peer.read().await,
+        json!({"projectId":"p","event":{"type":"task.notice","taskId":"bound","payload":{"level":"info","code":"acp_notice","message":"空闲提醒","severity":"info"}}})
+    );
+    let page = task_request(
+        &mut peer,
+        &db,
+        root,
+        "p",
+        "task.read",
+        json!({"taskId":"bound","localOnly":true}),
+    )
+    .await;
+    assert_eq!(
+        page["result"]["contextUsage"],
+        json!({"usedTokens":11,"contextWindow":200})
+    );
+    std::fs::remove_file(trigger).unwrap();
     let dir = base.join("session-initialization");
     std::fs::create_dir_all(&dir).unwrap();
     let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"bound"));
@@ -5942,6 +6709,16 @@ async fn session_config_live_updates_are_scoped_and_uncommitted_writes_drop_the_
     );
     let after = task_request(&mut peer, &db, root, "p", method, params).await;
     assert_eq!(after["result"][1]["currentValue"], "a");
+    let page = task_request(
+        &mut peer,
+        &db,
+        root,
+        "p",
+        "task.read",
+        json!({"taskId":"bound","localOnly":true}),
+    )
+    .await;
+    assert_eq!(page["result"]["contextUsage"]["usedTokens"], 7);
     // 另一宿主停用登记后，复用前必须重新检查并回收原连接。
     register_peer(&agents, "acp-custom", "resume-watch", false);
     let denied = task_request(&mut peer, &db, root, "p", method, json!({"taskId":"bound"})).await;
@@ -6435,6 +7212,19 @@ async fn text_turn_streams_and_commits_before_completion() {
     );
     assert!(!agents.join("methods").exists());
     params["input"] = input.clone();
+    params["input"]["textAttachments"] = json!([{"name":"资料.txt","text":"附件原文🌱"}]);
+    let folder = root.join("目录 #1");
+    std::fs::create_dir(&folder).unwrap();
+    let folder = codexly_service::local_catalog::project_path(&folder.canonicalize().unwrap());
+    params["input"]["directories"] = json!([{"name":"目录 #1","path":folder}]);
+    let png = root.join("图片 #1");
+    let pdf = root.join("上传文件");
+    let image = b"\x89PNG\r\n\x1a\n";
+    std::fs::write(&png, image).unwrap();
+    std::fs::write(&pdf, b"%PDF-fixture").unwrap();
+    params["input"]["images"] = json!([{"path":png,"mediaType":"image/png","detail":"auto"}]);
+    params["input"]["files"] =
+        json!([{"path":pdf,"name":"示例.pdf","mediaType":"application/pdf"}]);
     // 目录拒绝进入 active 时不能发送，重试也不能被未发送的回合标记阻塞。
     let mut rejected = start(root, 1, "temporary");
     rejected["method"] = json!("turn.start");
@@ -6456,26 +7246,130 @@ async fn text_turn_streams_and_commits_before_completion() {
         }
     }
     assert!(refused);
+    use sha2::{Digest, Sha256};
+    let history = root
+        .join("宿主 data/history")
+        .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
+            b"chat",
+        )));
+    assert!(!history.join("content-attachments").exists());
+    assert!(
+        std::fs::read_dir(&history)
+            .unwrap()
+            .all(|e| !e.unwrap().path().is_dir())
+    );
+    let policy = history.join("cache-policy.json");
+    std::fs::write(
+        &policy,
+        json!({"replayable":true,"accessedAt":1}).to_string(),
+    )
+    .unwrap();
     assert!(
         !std::fs::read_to_string(agents.join("methods"))
             .unwrap()
             .contains("session/prompt")
     );
-    for method in ["turn.start", "prompt.start"] {
+    let invalid = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "prompt.stop",
+        json!({"idempotencyKey":"🌱".repeat(65)}),
+    )
+    .await;
+    assert_eq!(invalid["error"], "ACP_HOST_REQUEST_FAILED");
+    let stop = json!({"idempotencyKey":"before"});
+    for _ in 0..2 {
+        let stopped = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "prompt.stop",
+            stop.clone(),
+        )
+        .await;
+        assert_eq!(stopped["result"], json!({}));
+    }
+    let mut early = start(root, 12, "temporary");
+    early["method"] = json!("prompt.start");
+    early["params"] = json!({"taskId":"chat","input":input,"idempotencyKey":"before"});
+    peer.send(early.clone()).await;
+    assert_eq!(
+        peer.read().await,
+        json!({"id":12,"error":"ACP_HOST_PROMPT_NOT_SUBMITTED"})
+    );
+    early["params"]["idempotencyKey"] = json!("starting");
+    peer.send(early).await;
+    let lookup = peer.read().await;
+    assert_eq!(lookup["operation"], "task.read");
+    let mut stop = start(root, 13, "temporary");
+    stop["method"] = json!("prompt.stop");
+    stop["params"] = json!({"idempotencyKey":"starting"});
+    peer.send(stop).await;
+    assert_eq!(peer.read().await, json!({"id":13,"result":{}}));
+    assert_eq!(
+        peer.read().await,
+        json!({"id":12,"error":"ACP_HOST_PROMPT_NOT_SUBMITTED"})
+    );
+    peer.send(db.acp_response(lookup).await).await;
+    for (method, mode, expected) in [
+        ("turn.start", "resume-first", "completed"),
+        ("prompt.start", "resume-cancelled", "interrupted"),
+        ("prompt.start", "resume-stall", "interrupted"),
+        ("prompt.start", "resume-prompt-error", "failed"),
+    ] {
         if method == "prompt.start" {
-            register_peer(&agents, "acp-custom", "resume-prompt-error", true);
-            params = json!({"taskId":"chat","input":input});
+            register_peer(&agents, "acp-custom", mode, true);
+            if mode == "resume-cancelled" {
+                std::fs::write(&png, image).unwrap();
+                let mut unsupported = input.clone();
+                unsupported["images"] = params["input"]["images"].clone();
+                let rejected = task_request(
+                    &mut peer,
+                    &db,
+                    root,
+                    "temporary",
+                    "prompt.start",
+                    json!({"taskId":"chat","input":unsupported}),
+                )
+                .await;
+                assert!(rejected.get("error").is_some(), "{rejected}");
+            }
+            params = json!({"taskId":"chat","input":input,"idempotencyKey":mode});
         }
         let mut request = start(root, 1, "temporary");
         request["method"] = json!(method);
         request["params"] = params.clone();
         peer.send(request.clone()).await;
+        let mut pending = Value::Null;
+        let mut settled = false;
+        let mut answered = false;
+        let mut form_resolved = false;
+        let mut url = Value::Null;
+        let mut duplicate_rejected = false;
+        let mut interrupted_at = None;
         let mut acknowledged = false;
         let mut running = Value::Null;
+        let mut child_deltas = String::new();
+        let mut child_answer = Value::Null;
+        let mut child_requests = Vec::new();
+        let mut notices = vec![];
         let mut deltas = String::new();
         let mut summary = String::new();
+        let mut output = Value::Null;
+        let mut tools = Vec::new();
+        let mut plans = Vec::new();
+        let mut usage = Vec::new();
         let completed = loop {
-            let f = peer.read().await;
+            let f = peer.read_with_timeout(9).await;
+            assert!(!f.to_string().contains("iVBORw0KGgo="));
+            assert!(!f.to_string().contains("file:///"));
+            assert!(!f.to_string().contains("附件原文"));
+            assert!(!f.to_string().contains("secret-42"));
+            assert!(!f.to_string().contains("private-url-key"));
+            assert!(!f.to_string().contains("日志") && !f.to_string().contains("第二段"));
             assert!(!f.to_string().contains("\"private\""), "{f}");
             if f.get("catalogId").is_some() {
                 if f["operation"] == "task.patch" && f["payload"]["status"] == "active" {
@@ -6488,6 +7382,26 @@ async fn text_turn_streams_and_commits_before_completion() {
                     );
                 }
                 peer.send(db.acp_response(f).await).await;
+                continue;
+            }
+            if f["id"] == 8 {
+                assert_eq!(f["error"], "ACP_HOST_REQUEST_FAILED");
+                duplicate_rejected = true;
+                continue;
+            }
+            if f["id"] == 14 || f["id"] == 25 {
+                assert_eq!(f["result"]["status"], "resolved");
+                continue;
+            }
+            if f["id"] == 7 {
+                if mode == "resume-first" {
+                    assert_eq!(f["result"]["status"], "resolved");
+                } else if mode == "resume-cancelled" {
+                    assert_eq!(f["result"], json!({}));
+                } else {
+                    assert_eq!(f.get("result"), Some(&Value::Null));
+                }
+                answered = true;
                 continue;
             }
             if f.get("id").is_some() {
@@ -6503,26 +7417,539 @@ async fn text_turn_streams_and_commits_before_completion() {
                 assert!(acknowledged);
             }
             assert_eq!(e["taskId"], "chat");
+            if e["itemId"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("acp:child:"))
+            {
+                if e["type"].as_str().unwrap().starts_with("pending_request.") {
+                    let q = &e["payload"]["request"];
+                    child_requests.push((q["type"].clone(), q["status"].clone()));
+                    if q["type"] == "tool_approval" {
+                        assert_eq!(q["acpSubagent"], json!({"sessionId":"子:1","title":"检查"}));
+                        assert_eq!(q["itemId"], "acp:child:%E5%AD%90%3A1:acp:tool:edit");
+                        assert_eq!(q["toolName"], "子工具");
+                        if q["status"] == "pending" {
+                            let mut answer = start(root, 25, "temporary");
+                            answer["method"] = json!("request.resolve");
+                            answer["params"] = json!({"projectId":"temporary","taskId":"chat","turnId":running["id"],"itemId":q["itemId"],"type":q["type"],"requestId":q["requestId"],"resolution":{"decision":"allow"}});
+                            child_answer = answer;
+                        }
+                    } else {
+                        assert_eq!(
+                            q["acpSubagent"],
+                            json!({"sessionId":"nested","title":"分析"})
+                        );
+                        assert_eq!(q["itemId"], "acp:child:nested:acp:tool:edit");
+                        assert_eq!(q["serverName"], "分析");
+                        if q["status"] == "expired" {
+                            // 下级终态不能清除父级的同名审批，也不能用根工具 ID 代答。
+                            assert!(!child_answer.is_null());
+                            let mut wrong = child_answer.clone();
+                            wrong["params"]["itemId"] = json!("acp:tool:edit");
+                            peer.send(wrong).await;
+                            assert_eq!(peer.read().await["error"], "ACP_HOST_REQUEST_FAILED");
+                            peer.send(child_answer.take()).await;
+                        }
+                    }
+                }
+                if e["type"] == "message.delta" {
+                    child_deltas.push_str(e["payload"]["delta"].as_str().unwrap());
+                }
+                continue;
+            }
             match e["type"].as_str().unwrap() {
+                "usage.updated" | "plan.updated" => {
+                    assert!(acknowledged);
+                    assert_eq!(e["turnId"], running["id"]);
+                    if e["type"] == "usage.updated" {
+                        usage.push(e["payload"].clone());
+                    } else {
+                        plans.push(e["payload"]["plan"].clone());
+                    }
+                }
+                "pending_request.created" if e["payload"]["request"]["mode"] == "url" => {
+                    url = e["payload"]["request"].clone();
+                    assert_eq!(url["url"], "https://example.invalid/confirm");
+                    assert_eq!(url["status"], "pending");
+                    let mut answer = start(root, 15, "temporary");
+                    answer["method"] = json!("request.resolve");
+                    answer["params"] = json!({"projectId":"temporary","taskId":"chat","turnId":running["id"],"itemId":url["itemId"],"type":url["type"],"requestId":url["requestId"],"resolution":{"action":"accept","content":{"code":"invalid"}}});
+                    peer.send(answer.clone()).await;
+                    assert_eq!(peer.read().await["error"], "ACP_HOST_REQUEST_FAILED");
+                    answer["params"]["resolution"]["content"] = json!({});
+                    peer.send(answer).await;
+                    url["status"] = json!("resolved");
+                    url["externalStatus"] = json!("opened");
+                    let opened = peer.read().await;
+                    assert_eq!(opened["event"]["type"], "pending_request.resolved");
+                    assert_eq!(opened["event"]["payload"]["request"], url);
+                    assert_eq!(peer.read().await["result"], url);
+                }
+                "pending_request.created"
+                    if e["payload"]["request"]["type"] == "mcp_elicitation" =>
+                {
+                    let form = &e["payload"]["request"];
+                    assert_eq!(form["codexAsyncQuestion"], true);
+                    assert_eq!(form["serverName"], "fixture");
+                    assert_eq!(form["itemId"], "acp:tool:cmd");
+                    let snapshot = task_request(
+                        &mut peer,
+                        &db,
+                        root,
+                        "temporary",
+                        "task.read",
+                        json!({"taskId":"chat"}),
+                    )
+                    .await;
+                    assert_eq!(snapshot["result"]["pendingRequests"], json!([form]));
+                    let mut answer = start(root, 14, "temporary");
+                    answer["method"] = json!("request.resolve");
+                    answer["params"] = json!({"projectId":"temporary","taskId":"chat","turnId":running["id"],"itemId":form["itemId"],"type":form["type"],"requestId":form["requestId"],"resolution":{"action":"accept","content":{"code":"invalid"}}});
+                    peer.send(answer.clone()).await;
+                    assert_eq!(peer.read().await["error"], "ACP_HOST_REQUEST_FAILED");
+                    answer["params"]["resolution"]["content"]["code"] = json!("secret-42");
+                    peer.send(answer).await;
+                }
+                "pending_request.resolved"
+                    if e["payload"]["request"]["type"] == "mcp_elicitation" =>
+                {
+                    assert!(!form_resolved);
+                    form_resolved = true;
+                }
+                "pending_request.created" => {
+                    pending = e["payload"]["request"].clone();
+                    assert_eq!(pending["turnId"], running["id"]);
+                    assert_eq!(pending["itemId"], "acp:tool:cmd");
+                    assert_eq!(pending["acpOptions"][1]["optionId"], "once-原始");
+                    assert_eq!(pending["availableDecisions"], json!(["allow", "deny"]));
+                    // 审批未答复时重开任务，订阅与快照都必须先于 Agent 的最终响应返回。
+                    let lease = json!({"taskId":"chat","leaseId":"another-view"});
+                    let retained = task_request(
+                        &mut peer,
+                        &db,
+                        root,
+                        "temporary",
+                        "task.retain",
+                        lease.clone(),
+                    )
+                    .await;
+                    assert_eq!(retained.get("result"), Some(&Value::Null));
+                    if mode == "resume-first" {
+                        let mut read = start(root, 6, "temporary");
+                        read["method"] = json!("task.read");
+                        read["params"] = json!({"taskId":"chat"});
+                        peer.send(read).await;
+                        let lookup = peer.read().await;
+                        assert_eq!(lookup["operation"], "task.read");
+                        peer.send(json!({"cancelId":6})).await;
+                        assert_eq!(
+                            peer.read().await,
+                            json!({"id":6,"error":"ACP_HOST_REQUEST_FAILED"})
+                        );
+                        peer.send(db.acp_response(lookup).await).await;
+                    }
+                    let snapshot = task_request(
+                        &mut peer,
+                        &db,
+                        root,
+                        "temporary",
+                        "task.read",
+                        json!({"taskId":"chat"}),
+                    )
+                    .await;
+                    assert_eq!(snapshot["snapshotProjectId"], "temporary");
+                    let page = &snapshot["result"];
+                    assert_eq!(page["status"], "running");
+                    assert_eq!(
+                        page["plan"],
+                        json!({"explanation":null,"steps":[{"text":"审批","status":"in_progress"}]})
+                    );
+                    assert_eq!(page["acpSession"]["availableCommands"][0]["name"], "review");
+                    assert_eq!(page["acpSession"]["foreground"], "running");
+                    let state = task_request(
+                        &mut peer,
+                        &db,
+                        root,
+                        "temporary",
+                        "session.state.read",
+                        json!({"taskId":"chat"}),
+                    )
+                    .await;
+                    assert_eq!(state["result"], page["acpSession"]);
+                    let config = task_request(
+                        &mut peer,
+                        &db,
+                        root,
+                        "temporary",
+                        "session.config.read",
+                        json!({"taskId":"chat"}),
+                    )
+                    .await;
+                    assert_eq!(config["result"], state["result"]["configOptions"]);
+                    assert_eq!(config["result"][1]["currentValue"], "a");
+                    let mut duplicate = request.clone();
+                    duplicate["id"] = json!(9);
+                    peer.send(duplicate).await;
+                    assert_eq!(
+                        peer.read().await,
+                        json!({"id":9,"error":"ACP_HOST_REQUEST_FAILED"})
+                    );
+                    assert_eq!(page["writeAccess"], "writable");
+                    assert_eq!(
+                        page["contextUsage"],
+                        json!({"usedTokens":20,"contextWindow":100})
+                    );
+                    assert_eq!(page["pendingRequests"], json!([pending]));
+                    let turns = page["turns"].as_array().unwrap();
+                    assert_eq!(
+                        turns.len(),
+                        match mode {
+                            "resume-first" => 1,
+                            "resume-cancelled" => 3,
+                            _ => 4,
+                        }
+                    );
+                    let current = turns.last().unwrap();
+                    assert_eq!(current["id"], running["id"]);
+                    assert_eq!(current["status"], "running");
+                    assert_eq!(current["items"][0]["text"], "你好");
+                    assert_eq!(current["items"][1]["summary"], "摘要");
+                    assert_eq!(current["items"][5]["text"], "🙂尾");
+                    assert_eq!(current["items"][6]["name"], "Tool");
+                    assert_eq!(current["items"][7]["liveOutputId"], output);
+                    assert!(!snapshot.to_string().contains("日志"));
+                    if mode != "resume-first" {
+                        let released =
+                            task_request(&mut peer, &db, root, "temporary", "task.release", lease)
+                                .await;
+                        assert_eq!(released.get("result"), Some(&Value::Null));
+                    }
+                    let mut action = start(root, 7, "temporary");
+                    if mode == "resume-cancelled" {
+                        let foreign = task_request(
+                            &mut peer,
+                            &db,
+                            root,
+                            "foreign",
+                            "prompt.stop",
+                            json!({"idempotencyKey":mode}),
+                        )
+                        .await;
+                        assert_eq!(foreign["result"], json!({}));
+                    }
+                    if mode == "resume-first" {
+                        action["method"] = json!("request.resolve");
+                        action["params"] = json!({"requestId":pending["requestId"],"turnId":running["id"],"itemId":pending["itemId"],"projectId":"temporary","taskId":"chat","type":"tool_approval","resolution":{"decision":"deny","optionId":"once-原始"}});
+                        peer.send(action.clone()).await;
+                        assert_eq!(peer.read().await["error"], "ACP_HOST_REQUEST_FAILED");
+                        action["params"]["resolution"] = json!({"decision":"allow"});
+                        let mut mismatch = action.clone();
+                        mismatch["params"]["itemId"] = json!("acp:tool:other");
+                        peer.send(mismatch).await;
+                        assert_eq!(peer.read().await["error"], "ACP_HOST_REQUEST_FAILED");
+                    } else {
+                        action["method"] = json!("turn.interrupt");
+                        action["params"] = json!({"taskId":"chat","turnId":"stale"});
+                        peer.send(action.clone()).await;
+                        assert_eq!(peer.read().await.get("result"), Some(&Value::Null));
+                        action["params"]["turnId"] = running["id"].clone();
+                        if mode == "resume-cancelled" {
+                            action["method"] = json!("prompt.stop");
+                            action["params"] = json!({"idempotencyKey":mode});
+                        }
+                        interrupted_at = Some(std::time::Instant::now());
+                    }
+                    peer.send(action.clone()).await;
+                    if mode == "resume-first" {
+                        action["id"] = json!(8);
+                        peer.send(action).await;
+                    }
+                }
+                "pending_request.resolved" | "pending_request.expired" => {
+                    assert!(!settled);
+                    settled = true;
+                    pending["status"] = json!(if mode == "resume-first" {
+                        "resolved"
+                    } else {
+                        "expired"
+                    });
+                    assert_eq!(e["payload"]["request"], pending);
+                }
                 "turn.started" => running = e["payload"]["turn"].clone(),
+                "task.notice" => {
+                    assert_eq!(
+                        e["payload"],
+                        json!({"code":"acp_notice","level":"info","severity":"warning","message":"提醒","description":"切换上下文"})
+                    );
+                    assert!(e.get("turnId").is_none());
+                    notices.push(e["type"].clone());
+                }
+                "compaction.summary_delta" => notices.push(e["payload"]["delta"].clone()),
+                "message.delta" if e["itemId"] == "acp:delegation:m" => {
+                    notices.push(e["payload"]["delta"].clone())
+                }
                 "message.delta" => deltas.push_str(e["payload"]["delta"].as_str().unwrap()),
                 "reasoning.delta" => summary.push_str(e["payload"]["delta"].as_str().unwrap()),
                 "turn.completed" => break e["payload"]["turn"].clone(),
-                "item.started" | "item.completed" => {}
+                "item.started" | "item.completed" => {
+                    let item = &e["payload"]["item"];
+                    if item["type"] == "compaction" {
+                        notices.push(e["type"].clone());
+                    }
+                    if matches!(item["type"].as_str(), Some("tool" | "file_change")) {
+                        assert_eq!(e["itemId"], item["id"]);
+                        assert_eq!(e["turnId"], running["id"]);
+                        if item["id"] == "acp:tool:cmd" {
+                            if e["type"] == "item.started" {
+                                assert!(output.is_null());
+                                output = item["liveOutputId"].clone();
+                                assert!(output.is_string());
+                                if mode == "resume-first" {
+                                    // Agent 等待放行，读取若排在回合锁后面就会超时。
+                                    let mut read = start(root, 4, "temporary");
+                                    read["method"] = json!("command-output.read");
+                                    read["params"] =
+                                        json!({"taskId":"chat","outputId":output,"cursor":0});
+                                    peer.send(read.clone()).await;
+                                    assert_eq!(
+                                        peer.read().await,
+                                        json!({"id":4,"result":{"cursor":4,"text":"日志🌱","done":false}})
+                                    );
+                                    read["params"]["cursor"] = json!(4);
+                                    peer.send(read).await;
+                                    peer.send(json!({"cancelId":4})).await;
+                                    assert_eq!(
+                                        peer.read().await,
+                                        json!({"id":4,"error":"ACP_HOST_REQUEST_FAILED"})
+                                    );
+                                    std::fs::remove_file(&pdf).unwrap();
+                                    std::fs::remove_file(&png).unwrap();
+                                    std::fs::write(agents.join("methods.continue"), "").unwrap();
+                                }
+                            } else {
+                                assert_eq!(item["output"], "…");
+                                assert_eq!(item["liveOutputId"], output);
+                            }
+                            continue;
+                        }
+                        tools.push(json!([e["type"], item["id"], item["status"], item["name"]]));
+                    }
+                }
                 _ => panic!("{f}"),
             }
         };
-        assert_eq!(deltas, "你好🙂");
-        assert_eq!(summary, "摘要");
-        assert_eq!(completed["id"], running["id"]);
+        if mode == "resume-first" {
+            // 等回合真正结束后才允许原连接发完成通知，验证不依赖活动回合。
+            std::fs::write(agents.join("methods.complete"), "").unwrap();
+            let event = loop {
+                let frame = peer.read().await;
+                if frame.get("catalogId").is_none() {
+                    break frame;
+                }
+                peer.send(db.acp_response(frame).await).await;
+            };
+            url["externalStatus"] = json!("completed");
+            assert_eq!(
+                event["event"]["type"], "pending_request.resolved",
+                "{event}"
+            );
+            assert_eq!(event["event"]["payload"]["request"], url);
+            verify_background(&mut peer, &db, root, &agents, &completed).await;
+            let lease = json!({"taskId":"chat","leaseId":"another-view"});
+            let released =
+                task_request(&mut peer, &db, root, "temporary", "task.release", lease).await;
+            assert_eq!(released.get("result"), Some(&Value::Null));
+        }
+        assert_eq!(form_resolved, mode == "resume-first");
+        assert_eq!(duplicate_rejected, mode == "resume-first");
+        if mode == "resume-stall" {
+            assert!(interrupted_at.unwrap().elapsed() >= Duration::from_secs(5));
+        }
         assert_eq!(
-            completed["status"],
-            if method == "turn.start" {
-                "completed"
+            (settled, answered),
+            if mode == "resume-prompt-error" {
+                (false, false)
             } else {
-                "failed"
+                (true, true)
             }
         );
+        assert_eq!(
+            usage,
+            [
+                json!({"usage":{"usedTokens":12,"contextWindow":null},"outputTokens":0}),
+                json!({"usage":{"usedTokens":20,"contextWindow":100}})
+            ]
+        );
+        let check = json!({"text":"检查","status":"completed"});
+        let build = json!({"text":"构建","status":"pending"});
+        if mode != "resume-prompt-error" {
+            assert_eq!(
+                plans.pop(),
+                Some(json!({"explanation":null,"steps":[{"text":"审批","status":"in_progress"}]}))
+            );
+        }
+        assert_eq!(
+            plans,
+            [
+                json!({"explanation":null,"steps":[{"text":"检查","status":"in_progress"}]}),
+                json!({"explanation":"说明","steps":[]}),
+                json!({"explanation":"说明","steps":[build]}),
+                json!({"explanation":null,"steps":[check,build]}),
+                json!({"explanation":null,"steps":[build]}),
+                json!({"explanation":null,"steps":[]})
+            ]
+        );
+        let unfinished = if expected == "interrupted" {
+            "interrupted"
+        } else {
+            "failed"
+        };
+        assert_eq!(
+            Value::Array(tools),
+            json!([
+                ["item.started", "acp:tool:edit", "running", "编辑"],
+                ["item.started", "acp:tool:edit", "running", "编辑"],
+                ["item.completed", "acp:tool:edit:files", "completed", null],
+                ["item.completed", "acp:tool:edit", "completed", "编辑"],
+                ["item.started", "acp:tool:read", "pending", "Tool"],
+                ["item.completed", "acp:tool:read", unfinished, "Tool"]
+            ])
+        );
+        assert_eq!(deltas, "你好🙂尾");
+        let items = &completed["items"];
+        if mode == "resume-first" {
+            let saved: Value = serde_json::from_slice(&std::fs::read(&policy).unwrap()).unwrap();
+            assert_eq!(saved["replayable"], false);
+            for (n, kind, mime, bytes) in [
+                (1, "image", "image/png", image.as_slice()),
+                (3, "file", "application/pdf", b"%PDF-fixture".as_slice()),
+            ] {
+                let item = &items[0]["attachments"][n];
+                assert_eq!(item["kind"], kind);
+                assert_eq!(item["mediaType"], mime);
+                let export = task_request(
+                    &mut peer,
+                    &db,
+                    root,
+                    "temporary",
+                    "attachment.export",
+                    json!({"taskId":"chat","attachmentId":item["id"]}),
+                )
+                .await;
+                assert_eq!(
+                    std::fs::read(export["result"]["path"].as_str().unwrap()).unwrap(),
+                    bytes
+                );
+            }
+            let directory = &items[0]["attachments"][2];
+            assert_eq!(directory["kind"], "directory");
+            assert_eq!(directory["mediaType"], "inode/directory");
+            assert_eq!(directory["name"], "目录 #1");
+            assert!(!items.to_string().contains(&folder));
+            let denied = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "attachment.export",
+                json!({"taskId":"chat","attachmentId":directory["id"]}),
+            )
+            .await;
+            assert!(denied.get("error").is_some(), "{denied}");
+            let file = &items[0]["attachments"][0];
+            assert_eq!(file["name"], "资料.txt");
+            assert_eq!(file["size"], "附件原文🌱".len());
+            assert_eq!(running["items"][0], items[0]);
+            let export = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "attachment.export",
+                json!({"taskId":"chat","attachmentId":file["id"]}),
+            )
+            .await;
+            assert_eq!(
+                std::fs::read_to_string(export["result"]["path"].as_str().unwrap()).unwrap(),
+                "附件原文🌱"
+            );
+        }
+        if mode == "resume-first" {
+            assert_eq!(
+                json!(notices),
+                json!([
+                    "task.notice",
+                    "item.started",
+                    "片段",
+                    "旧消息",
+                    "item.completed"
+                ])
+            );
+            check_children(items);
+            assert_eq!(child_deltas, "子回复嵌套回复");
+            assert_eq!(child_requests.len(), 4);
+            assert!(child_requests.contains(&(json!("mcp_elicitation"), json!("expired"))));
+            assert!(child_requests.contains(&(json!("tool_approval"), json!("resolved"))));
+            assert_eq!(items[8]["summary"], "完整摘要");
+            assert_eq!(items[9]["text"], "进度\n已同步");
+        }
+        assert_eq!(items[2]["text"], "你好");
+        assert_eq!(items[3]["input"], json!({"path":"a.txt"}));
+        assert_eq!(items[4]["changes"][0]["path"], "a.txt");
+        assert_eq!(items[5]["text"], "🙂尾");
+        assert_eq!(items[6]["name"], "Tool");
+        assert!(output.is_string());
+        assert!(items[7].get("liveOutputId").is_none());
+        let read =
+            |task: &str, cursor: u64| json!({"taskId":task,"outputId":output,"cursor":cursor});
+        for (task, cursor, want) in [
+            ("chat", 4, json!({"cursor":7,"text":"第二段","done":true})),
+            ("other", 0, Value::Null),
+            ("chat", 8, Value::Null),
+        ] {
+            let result = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "command-output.read",
+                read(task, cursor),
+            )
+            .await;
+            assert_eq!(result.get("result"), Some(&want), "{result}");
+        }
+        let log = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "attachment.export",
+            json!({"taskId":"chat","attachmentId":items[7]["outputAttachments"][0]["id"]}),
+        )
+        .await;
+        assert_eq!(
+            std::fs::read_to_string(log["result"]["path"].as_str().unwrap()).unwrap(),
+            "日志🌱第二段"
+        );
+        let file = &items[3]["outputAttachments"][0];
+        assert_eq!(file["size"], 18000);
+        let export = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "attachment.export",
+            json!({"taskId":"chat","attachmentId":file["id"]}),
+        )
+        .await;
+        assert_eq!(
+            std::fs::read_to_string(export["result"]["path"].as_str().unwrap()).unwrap(),
+            "长".repeat(6000)
+        );
+        assert_eq!(summary, "摘要");
+        assert_eq!(completed["id"], running["id"]);
+        assert_eq!(completed["status"], expected);
+        assert_eq!(items[6]["status"], unfinished);
         assert_eq!(
             db.call("task.read", json!({"id":"chat"})).await.unwrap()["status"],
             "idle"
@@ -6536,11 +7963,870 @@ async fn text_turn_streams_and_commits_before_completion() {
             json!({"taskId":"chat","localOnly":true}),
         )
         .await;
-        assert_eq!(
-            page["result"]["turns"].as_array().unwrap().last(),
-            Some(&completed)
-        );
+        assert!(page["result"]["acpSession"].is_null());
+        assert!(page["result"]["contextUsage"].is_null());
+        let mut turns = page["result"]["turns"].as_array().unwrap().iter().rev();
+        if mode == "resume-first" {
+            let segment = turns.next().unwrap();
+            assert_eq!(segment["acpBackground"], true);
+            assert_eq!(segment["status"], "completed");
+            assert!(segment["completedAt"].is_string());
+            assert_eq!(segment["items"][0]["state"], "idle");
+            assert_eq!(segment["items"][1]["output"], "完成");
+            assert_eq!(segment["items"][2]["text"], "后台回复");
+        }
+        assert_eq!(turns.next(), Some(&completed));
     }
+    assert_eq!(
+        std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .matches("session/prompt")
+            .count(),
+        4
+    );
+    peer.finish(true).await;
+}
+
+async fn verify_background(
+    peer: &mut Peer,
+    db: &LocalCatalog,
+    root: &Path,
+    agents: &Path,
+    parent: &Value,
+) {
+    std::fs::write(agents.join("methods.background"), "").unwrap();
+    let mut id = Value::Null;
+    let mut delta = String::new();
+    let mut busy = false;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            if !busy && frame["operation"] == "acp.storage.read" && !delta.is_empty() {
+                busy = true;
+                peer.send(json!({"catalogId":frame["catalogId"],"result":{"owner":"other","pid":std::process::id()}})).await;
+            } else {
+                peer.send(db.acp_response(frame).await).await;
+            }
+            continue;
+        }
+        if frame["id"] == 31 {
+            assert_eq!(frame["result"]["status"], "resolved");
+            continue;
+        }
+        let e = &frame["event"];
+        assert_eq!(e["taskId"], "chat", "{frame}");
+        if id.is_null() {
+            assert_eq!(e["type"], "acp.background.updated");
+            assert!(e["payload"]["completedAt"].is_null());
+            id = e["turnId"].clone();
+            assert_ne!(id, parent["id"]);
+            continue;
+        }
+        assert_eq!(e["turnId"], id);
+        match e["type"].as_str().unwrap() {
+            "pending_request.created" => {
+                let q = &e["payload"]["request"];
+                assert_eq!(q["itemId"], "acp:child:%E5%AD%90%3A1:acp:tool:late");
+                let page = task_request(
+                    peer,
+                    db,
+                    root,
+                    "temporary",
+                    "task.read",
+                    json!({"taskId":"chat","localOnly":true}),
+                )
+                .await;
+                let snapshot = &page["result"];
+                assert_eq!(snapshot["acpSession"]["foreground"], "idle");
+                assert_eq!(
+                    snapshot["acpSession"]["availableCommands"][0]["name"],
+                    "review"
+                );
+                assert_eq!(
+                    snapshot["contextUsage"],
+                    json!({"usedTokens":20,"contextWindow":100})
+                );
+                assert_eq!(snapshot["status"], "idle");
+                assert_eq!(snapshot["pendingRequests"], json!([q]));
+                let last = snapshot["turns"].as_array().unwrap().last().unwrap();
+                assert_eq!(last["id"], id);
+                assert_eq!(last["acpBackground"], true);
+                // 后台段没有可中断的父 prompt，不能发送 session/cancel 或消费审批。
+                let rejected = task_request(
+                    peer,
+                    db,
+                    root,
+                    "temporary",
+                    "turn.interrupt",
+                    json!({"taskId":"chat","turnId":id}),
+                )
+                .await;
+                assert_eq!(rejected["error"], "ACP_HOST_REQUEST_FAILED");
+                let mut answer = start(root, 31, "temporary");
+                answer["method"] = json!("request.resolve");
+                answer["params"] = json!({"projectId":"temporary","taskId":"chat","turnId":id,"itemId":q["itemId"],"type":q["type"],"requestId":q["requestId"],"resolution":{"decision":"allow"}});
+                peer.send(answer).await;
+            }
+            "message.delta" => delta.push_str(e["payload"]["delta"].as_str().unwrap()),
+            "provider.error" => {
+                assert!(busy);
+                assert_eq!(e["payload"]["willRetry"], true);
+                let page = task_request(
+                    peer,
+                    db,
+                    root,
+                    "temporary",
+                    "task.read",
+                    json!({"taskId":"chat","localOnly":true}),
+                )
+                .await;
+                let last = page["result"]["turns"].as_array().unwrap().last().unwrap();
+                assert_eq!(last["id"], id);
+                assert_eq!(last["items"][2]["text"], "后台回复");
+                std::fs::write(agents.join("methods.retry-background"), "").unwrap();
+            }
+            "acp.background.updated" => {
+                assert!(e["payload"]["completedAt"].is_string());
+                break;
+            }
+            "pending_request.resolved" | "item.started" | "item.completed" => (),
+            _ => panic!("{frame}"),
+        }
+    }
+    assert!(busy);
+    assert_eq!(delta, "后台回复");
+}
+
+#[tokio::test]
+async fn external_directories_follow_capabilities_and_resume_the_same_session() {
+    use sha2::{Digest, Sha256};
+    for supported in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let base = root.join("宿主 data");
+        let agents = base.join("agents");
+        register_peer(
+            &agents,
+            "acp-custom",
+            if supported {
+                "resume-roots"
+            } else {
+                "resume-links"
+            },
+            true,
+        );
+        let extra = tempfile::tempdir().unwrap();
+        let make = |path: std::path::PathBuf| {
+            std::fs::create_dir(&path).unwrap();
+            codexly_service::local_catalog::project_path(&path.canonicalize().unwrap())
+        };
+        let first = make(extra.path().join("一"));
+        let second = make(extra.path().join("二"));
+        let inside = make(root.join("内部"));
+        db.call("task.put",json!({"id":"roots","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":null,"title":"测试","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut peer = Peer::new(root);
+        let lease = json!({"taskId":"roots","leaseId":"test"});
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.retain",
+            lease.clone(),
+        )
+        .await;
+        for path in [&first, &second, &second] {
+            let mut request = start(root, 1, "temporary");
+            request["method"] = json!("prompt.start");
+            request["params"] = json!({"taskId":"roots","input":{"text":"","images":[],"files":[],"skills":[],"textAttachments":[],"directories":[{"name":"工作区","path":inside},{"name":"其他","path":path},{"name":"重复","path":path}]}});
+            peer.send(request).await;
+            loop {
+                let frame = peer.read().await;
+                if frame.get("catalogId").is_some() {
+                    peer.send(db.acp_response(frame).await).await;
+                    continue;
+                }
+                assert!(frame.get("error").is_none(), "{frame}");
+                if frame["event"]["type"] == "turn.completed" {
+                    assert_eq!(frame["event"]["payload"]["turn"]["status"], "completed");
+                    break;
+                }
+            }
+        }
+        task_request(&mut peer, &db, root, "temporary", "task.release", lease).await;
+        let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"roots"));
+        let record: Value = serde_json::from_slice(
+            &std::fs::read(
+                base.join("session-initialization")
+                    .join(format!("{key}.json")),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(record["sessionId"], "hidden-session");
+        let read = json!({"taskId":"roots"});
+        let config = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "session.config.read",
+            read.clone(),
+        )
+        .await;
+        assert!(config["result"].is_array(), "{config}");
+        let calls = || std::fs::read_to_string(agents.join("methods.roots")).unwrap();
+        let history: Vec<Value> = calls()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        if supported {
+            assert_eq!(record["additionalDirectories"], json!([first, second]));
+            assert_eq!(
+                Value::Array(history.clone()),
+                json!([
+                    ["session/new", [first]],
+                    ["session/resume", [first]],
+                    ["session/resume", [first, second]],
+                    ["session/resume", [first, second]]
+                ])
+            );
+            // 旧目录被替换后禁止在恢复时沿用原有权限，不能静默重建会话。
+            std::fs::remove_dir(&first).unwrap();
+            std::fs::write(&first, "replaced").unwrap();
+            let failed = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "session.config.read",
+                read,
+            )
+            .await;
+            assert!(failed.get("error").is_some());
+            assert_eq!(calls().lines().count(), history.len());
+        } else {
+            assert!(record.get("additionalDirectories").is_none());
+            assert_eq!(history.len(), 3);
+            assert!(history.iter().all(|entry| entry[1].is_null()));
+        }
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
+async fn continuation_uses_committed_source_only_and_keeps_an_independent_target_copy() {
+    use sha2::{Digest, Sha256};
+    for long in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let base = root.join("宿主 data");
+        let agents = base.join("agents");
+        register_peer(&agents, "acp-custom", "resume-context", true);
+        let mut peer = Peer::new(root);
+        for (id, provider, status) in [
+            ("target", "acp-custom", "idle"),
+            ("source", "codex", "idle"),
+            ("same", "acp-custom", "idle"),
+            ("busy", "codex", "active"),
+        ] {
+            db.call("task.put",json!({"id":id,"provider":provider,"projectId":null,"cwd":root,"sessionId":null,"title":"来源","pinned":false,"archived":false,"updatedAt":1,"status":status})).await.unwrap();
+        }
+        let path = base
+            .join("history")
+            .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
+                b"source",
+            )));
+        std::fs::create_dir_all(&path).unwrap();
+        let generation = uuid::Uuid::new_v4().to_string();
+        let mut data = String::new();
+        let count = if long { 22 } else { 1 };
+        for i in 0..count {
+            let line = json!({"id":i.to_string(),"items":[{"type":"message","role":"user","text":if i==0{"实现导出"}else{"跟进"}},{"type":"tool","name":"terminal","output":"内部输出"},{"type":"message","role":"assistant","text":if i==count-1{"最近回复"}else{"早期正文"}}]});
+            data += &format!("{line}\n");
+        }
+        std::fs::write(
+            path.join("current"),
+            json!({"generation":generation,"end":data.len()}).to_string(),
+        )
+        .unwrap();
+        data += "{\"id\":\"未提交\",\"items\":[]}\n";
+        std::fs::write(path.join(format!("{generation}.jsonl")), &data).unwrap();
+        let mut params = json!({"taskId":"target","input":{"text":"继续","skills":[],"files":[],"images":[],"textAttachments":[]},"initialConfig":{"pick":"b","effort":"high"},"configOverrides":{"flag":true},"continuationSourceTaskId":"source"});
+        for invalid in ["target", "same", "busy", "missing"] {
+            let mut bad = params.clone();
+            bad["continuationSourceTaskId"] = json!(invalid);
+            let result = task_request(&mut peer, &db, root, "temporary", "prompt.start", bad).await;
+            assert!(result.get("error").is_some(), "{result}");
+        }
+        assert!(!agents.join("methods").exists());
+        if !long {
+            params["configOverrides"] = json!({"unknown":"invalid"});
+            let result = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "prompt.start",
+                params.clone(),
+            )
+            .await;
+            assert!(result.get("error").is_some(), "{result}");
+            params["configOverrides"] = json!({"flag":true});
+        }
+        let mut request = start(root, 1, "temporary");
+        request["method"] = json!("prompt.start");
+        request["params"] = params.clone();
+        peer.send(request).await;
+        let completed = loop {
+            let frame = peer.read().await;
+            if frame.get("catalogId").is_some() {
+                peer.send(db.acp_response(frame).await).await;
+                continue;
+            }
+            assert!(frame.get("error").is_none(), "{frame}");
+            assert!(!frame.to_string().contains("实现导出"));
+            if frame["event"]["type"] == "turn.completed" {
+                break frame["event"]["payload"]["turn"].clone();
+            }
+        };
+        assert_eq!(completed["status"], "completed", "{completed}");
+        let user = &completed["items"][0];
+        assert_eq!(user["text"], "继续");
+        let attachments = user["attachments"].as_array().unwrap();
+        assert_eq!(attachments.len(), if long { 2 } else { 1 });
+        let file = attachments.last().unwrap();
+        assert_eq!(file["name"], "接续记录.md");
+        assert_eq!(file["continuationSourceTaskId"], "source");
+        assert_eq!(
+            std::fs::read_to_string(path.join(format!("{generation}.jsonl"))).unwrap(),
+            data
+        );
+        let repeated =
+            task_request(&mut peer, &db, root, "temporary", "prompt.start", params).await;
+        assert!(repeated.get("error").is_some());
+        std::fs::remove_dir_all(path).unwrap();
+        let exported = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "attachment.export",
+            json!({"taskId":"target","attachmentId":file["id"]}),
+        )
+        .await;
+        let saved = std::fs::read_to_string(exported["result"]["path"].as_str().unwrap()).unwrap();
+        assert!(saved.contains("实现导出") && saved.contains("最近回复"));
+        let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+        assert_eq!(log.matches("session/prompt").count(), 1);
+        assert_eq!(log.matches("session/new").count(), 1);
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
+async fn task_fork_is_idempotent_and_only_uses_native_latest_for_whole_history() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "acp-custom", "resume-fork", true);
+    let mut peer = Peer::new(root);
+    db.call("task.put",json!({"id":"src","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":true,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let hash = |bytes: &[u8]| codexly_service::encoding::encode_lower_hex(Sha256::digest(bytes));
+    let key = hash(b"src");
+    let dir = base.join("history").join(&key);
+    let storage = dir.join("content-attachments");
+    let blobs = storage.join("blobs").join(&key);
+    let refs = storage.join("references").join(&key);
+    std::fs::create_dir_all(&blobs).unwrap();
+    std::fs::create_dir_all(&refs).unwrap();
+    let blob = hash(b"text");
+    let attachment =
+        json!({"id":"history-file","name":"a.txt","size":4,"kind":"text","mediaType":"text/plain"});
+    std::fs::write(
+        refs.join(hash(b"history-file")),
+        json!({"schemaVersion":1,"blobKey":blob,"attachment":attachment}).to_string(),
+    )
+    .unwrap();
+    let generation = uuid::Uuid::new_v4().to_string();
+    let body = json!({"id":"a","status":"completed","items":[
+        {"id":"u","role":"user","type":"message","attachments":[attachment]},
+        {"id":"reply","role":"assistant","type":"message","text":"第一段"},
+        {"id":"acp:child:1","role":"assistant","type":"message","text":"子任务"},
+        {"id":"tail","role":"assistant","type":"message","text":"最后一段"}],
+        "stopReason":"end_turn","itemTimings":{"reply":1,"tail":2}});
+    let line = format!("{body}\n");
+    std::fs::write(
+        dir.join("current"),
+        json!({"generation":generation,"end":line.len()}).to_string(),
+    )
+    .unwrap();
+    let path = dir.join(format!("{generation}.jsonl"));
+    let data = format!("{line}未提交");
+    std::fs::write(&path, &data).unwrap();
+    let params =
+        json!({"taskId":"src","idempotencyKey":"cut","lastTurnId":"a","lastItemId":"reply"});
+    for item in ["reply", "u", "acp:child:1", "missing"] {
+        let mut invalid = params.clone();
+        invalid["lastItemId"] = json!(item);
+        let failed = task_request(&mut peer, &db, root, "temporary", "task.fork", invalid).await;
+        assert!(failed.get("error").is_some(), "{failed}");
+        std::fs::write(blobs.join(&blob), b"text").unwrap();
+    }
+    let cut = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "task.fork",
+        params.clone(),
+    )
+    .await;
+    let task = &cut["result"]["task"];
+    let id = "fac88a7a-edd6-5cec-8e39-f91e7e3bd947";
+    assert_eq!(task["id"], id, "{cut}");
+    assert_eq!(task["title"], "来源 的复制");
+    assert_eq!(task["pinned"], false);
+    assert_eq!(
+        cut,
+        task_request(&mut peer, &db, root, "temporary", "task.fork", params).await
+    );
+    let read = read_history(&mut peer, &db, root, "temporary", json!({"taskId":id})).await;
+    let turn = &read["result"]["turns"][0];
+    assert_eq!(turn["items"].as_array().unwrap().len(), 2);
+    assert_eq!(turn["itemTimings"], json!({"reply":1}));
+    assert!(turn.get("stopReason").is_none());
+    let target = hash(id.as_bytes());
+    assert_eq!(
+        std::fs::read(
+            base.join("history")
+                .join(&target)
+                .join("content-attachments/blobs")
+                .join(&target)
+                .join(&blob)
+        )
+        .unwrap(),
+        b"text"
+    );
+    let latest = json!({"taskId":"src","idempotencyKey":"latest"});
+    let fork = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "task.fork",
+        latest.clone(),
+    )
+    .await;
+    assert!(fork["result"]["task"]["id"].is_string(), "{fork}");
+    assert!(!fork.to_string().contains("forked"));
+    assert_eq!(
+        fork,
+        task_request(&mut peer, &db, root, "temporary", "task.fork", latest).await
+    );
+    // 不经过 task.read，直接向分支首发也必须先校准原生历史。
+    let mut request = start(root, 1, "temporary");
+    request["method"] = json!("prompt.start");
+    request["params"] = json!({"taskId":fork["result"]["task"]["id"],"input":{"text":"继续","skills":[],"files":[],"images":[],"textAttachments":[]}});
+    peer.send(request).await;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+            continue;
+        }
+        assert!(frame.get("error").is_none(), "{frame}");
+        if frame["event"]["type"] == "turn.completed" {
+            assert_eq!(
+                frame["event"]["payload"]["turn"]["status"], "completed",
+                "{frame}"
+            );
+            break;
+        }
+    }
+    let replay = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":fork["result"]["task"]["id"]}),
+    )
+    .await;
+    assert!(replay.to_string().contains("分支新回复"), "{replay}");
+    assert!(replay.to_string().contains("校准后的回复"), "{replay}");
+    assert!(!replay.to_string().contains("最后一段"));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), data);
+    assert_eq!(
+        std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .matches("session/fork")
+            .count(),
+        1
+    );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
+    use sha2::{Digest, Sha256};
+    for mode in [
+        "resume-cursor-after",
+        "resume-cursor-before",
+        "resume-cursor-gap",
+        "resume-cursor-partial",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let base = root.join("宿主 data");
+        let agents = base.join("agents");
+        register_peer(&agents, "acp-custom", mode, true);
+        let mut peer = Peer::new(root);
+        db.call("task.put",json!({"id":"src","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let dir = base
+            .join("history")
+            .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
+                b"src",
+            )));
+        std::fs::create_dir_all(&dir).unwrap();
+        let generation = uuid::Uuid::new_v4().to_string();
+        let mut body = json!({"id":"a","status":"completed","items":[{"id":"acp:message:assistant:first","role":"assistant","type":"message","text":"首条"}]});
+        if matches!(mode, "resume-cursor-after" | "resume-cursor-partial") {
+            body["items"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":"second","role":"assistant","type":"message","text":"尾部"}));
+        }
+        let data = format!("{body}\n{}\n", json!({"id":"b","items":[]}));
+        std::fs::write(
+            dir.join("current"),
+            json!({"generation":generation,"end":data.len()}).to_string(),
+        )
+        .unwrap();
+        std::fs::write(dir.join(format!("{generation}.jsonl")), data).unwrap();
+        let params = json!({"taskId":"src","lastTurnId":"a","lastItemId":"acp:message:assistant:first","idempotencyKey":"retry"});
+        let mut request = start(root, 1, "temporary");
+        request["method"] = json!("task.fork");
+        request["params"] = params.clone();
+        peer.send(request).await;
+        let mut attempted = None;
+        loop {
+            let frame = peer.read().await;
+            if frame.get("catalogId").is_none() {
+                assert!(frame["error"].is_string(), "{frame}");
+                break;
+            }
+            if frame["operation"] == "task.put" {
+                attempted = Some(frame["payload"].clone());
+                peer.send(json!({"catalogId":frame["catalogId"],"error":"busy"}))
+                    .await;
+            } else {
+                peer.send(db.acp_response(frame).await).await;
+            }
+        }
+        let attempted = attempted.expect("分支必须到达目录写入");
+        let native = matches!(mode, "resume-cursor-after" | "resume-cursor-before");
+        assert_eq!(
+            attempted["sessionId"],
+            if native { json!("forked") } else { Value::Null }
+        );
+        peer.finish(true).await;
+        let mut peer = Peer::new(root);
+        let target = base
+            .join("history")
+            .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
+                attempted["id"].as_str().unwrap().as_bytes(),
+            )));
+        if mode == "resume-cursor-after" {
+            // 即使长度不变，正文被替换也不能把残留副本登记成可用分支。
+            let head: Value =
+                serde_json::from_slice(&std::fs::read(target.join("current")).unwrap()).unwrap();
+            let path = target.join(format!("{}.jsonl", head["generation"].as_str().unwrap()));
+            let original = std::fs::read_to_string(&path).unwrap();
+            std::fs::write(&path, original.replace("首条", "改写")).unwrap();
+            let rejected = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "task.fork",
+                params.clone(),
+            )
+            .await;
+            assert!(rejected.get("error").is_some(), "{rejected}");
+            assert!(
+                db.call("task.read", json!({"id":attempted["id"]}))
+                    .await
+                    .unwrap()
+                    .is_null()
+            );
+            std::fs::write(&path, original).unwrap();
+        }
+        let retry = task_request(&mut peer, &db, root, "temporary", "task.fork", params).await;
+        assert_eq!(retry["result"]["task"]["id"], attempted["id"], "{retry}");
+        let saved = db
+            .call("task.read", json!({"id":attempted["id"]}))
+            .await
+            .unwrap();
+        assert_eq!(saved["sessionId"], attempted["sessionId"]);
+        assert!(!target.join("fork-publication.json").exists());
+        let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
+        assert_eq!(methods.matches("session/load").count(), 1);
+        assert_eq!(methods.matches("session/fork").count(), usize::from(native));
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
+async fn queue_import_order_and_events_survive_restart() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    db.call("task.put",json!({"id":"t","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"排队","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let hash = |s: &str| codexly_service::encoding::encode_lower_hex(Sha256::digest(s.as_bytes()));
+    let dir = root.join("宿主 data/queues");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(hash("t"));
+    let batch = "cb61f4fd-05f1-482b-8e92-18ca0785477d";
+    let history = format!("history-{}", hash("item"));
+    let attachment = format!("queue-{batch}-{history}");
+    let refs = root
+        .join("宿主 data/queue-attachments")
+        .join(hash("t"))
+        .join(batch)
+        .join("references")
+        .join(hash("t"));
+    std::fs::create_dir_all(&refs).unwrap();
+    std::fs::write(refs.join(hash(&history)),json!({"schemaVersion":1,"attachment":{"id":history,"name":"note","size":3,"kind":"text","mediaType":"text/plain"},"blobKey":hash("abc")}).to_string()).unwrap();
+    let mut first = json!({"id":"a","projectId":"other","taskId":"t","clientUserMessageId":"m1","status":"editing","input":{"type":"prompt","text":"one","skills":[],"attachments":[{"id":attachment}]}});
+    let second = json!({"id":"b","projectId":"temporary","taskId":"t","clientUserMessageId":"m2","status":"queued","input":{"type":"prompt","text":"two","skills":[],"attachments":[{"id":batch}]},"execution":{"state":"starting"}});
+    let mut peer = Peer::new(root);
+    let list = json!({"taskId":"t"});
+    std::fs::write(&file, json!([first, second]).to_string()).unwrap();
+    assert!(
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "queue.list",
+            list.clone()
+        )
+        .await["error"]
+            .is_string()
+    );
+    first["projectId"] = json!("temporary");
+    let mut accepted = second.clone();
+    accepted["execution"] = json!({"state":"started","turn":{"id":"turn","items":[],"startedAt":"bad","completedAt":null,"status":"running","error":null}});
+    std::fs::write(&file, json!([first, accepted]).to_string()).unwrap();
+    assert!(
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "queue.list",
+            list.clone()
+        )
+        .await["error"]
+            .is_string()
+    );
+    std::fs::write(&file, json!([first, second]).to_string()).unwrap();
+    let page = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "queue.list",
+        list.clone(),
+    )
+    .await;
+    let data = &page["result"]["data"];
+    assert_eq!(data[0]["attachments"][0]["id"], attachment, "{page}");
+    assert_eq!(data[1]["attachments"][0]["size"], 0);
+    assert!(data[1].get("execution").is_none());
+    std::fs::write(&file, "[]").unwrap();
+    let up = json!({"taskId":"t","queuedSubmissionId":"a","offset":-1});
+    assert_eq!(
+        task_request(&mut peer, &db, root, "temporary", "queue.move", up).await["result"]["moved"],
+        false
+    );
+    assert!(
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "queue.reorder",
+            json!({"taskId":"t","queuedSubmissionIds":["b","b"]})
+        )
+        .await["error"]
+            .is_string()
+    );
+    for (method, params, head) in [
+        (
+            "queue.move",
+            json!({"taskId":"t","queuedSubmissionId":"b","offset":-1}),
+            "b",
+        ),
+        (
+            "queue.reorder",
+            json!({"taskId":"t","queuedSubmissionIds":["a","b"]}),
+            "a",
+        ),
+        (
+            "queue.move",
+            json!({"taskId":"t","queuedSubmissionId":"a","offset":1}),
+            "b",
+        ),
+    ] {
+        let event = task_request(&mut peer, &db, root, "temporary", method, params).await;
+        assert_eq!(
+            event,
+            json!({"projectId":"temporary","event":{"type":"queue.changed","provider":"codex","taskId":"t","payload":{}}})
+        );
+        loop {
+            let frame = peer.read().await;
+            if frame.get("catalogId").is_none() {
+                assert_eq!(frame["result"]["queue"]["data"][0]["id"], head);
+                break;
+            }
+            peer.send(db.acp_response(frame).await).await;
+        }
+    }
+    peer.finish(true).await;
+    let mut peer = Peer::new(root);
+    assert_eq!(
+        task_request(&mut peer, &db, root, "temporary", "queue.list", list).await["result"]["data"]
+            [0],
+        data[1]
+    );
+    assert_eq!(
+        db.call(
+            "acp.queue",
+            json!({"action":"next","projectId":"temporary","taskId":"t"})
+        )
+        .await
+        .unwrap(),
+        second
+    );
+    peer.finish(true).await;
+}
+
+async fn queue_call(
+    peer: &mut Peer,
+    db: &LocalCatalog,
+    root: &Path,
+    method: &str,
+    mut p: Value,
+) -> Value {
+    let mut m = start(root, 91, "temporary");
+    m["method"] = json!(method);
+    p["taskId"] = json!("q");
+    m["params"] = p;
+    peer.send(m).await;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+        } else if frame["id"] == 91 {
+            return frame;
+        } else {
+            assert!(frame["event"]["type"].is_string(), "{frame}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn queue_text_delivery_preserves_barriers_and_drains_after_completion() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "acp-custom", "resume-rewind-ok", true);
+    db.call("task.put",json!({"id":"q","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"队列","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let first = json!({"id":"first","taskId":"q","projectId":"temporary","status":"editing","clientUserMessageId":"m1","input":{"type":"prompt","text":"草稿","attachments":[],"skills":[]}});
+    db.call(
+        "acp.queue",
+        json!({"action":"import","projectId":"temporary","taskId":"q","web":[],"desktop":[first]}),
+    )
+    .await
+    .unwrap();
+    let input = json!({"text":"排队","skills":[],"images":[],"files":[],"textAttachments":[]});
+    let add = json!({"clientUserMessageId":"m2","input":input});
+    let reply = queue_call(&mut peer, &db, root, "queue.add", add.clone()).await;
+    let id = &reply["result"]["queuedSubmission"]["id"];
+    assert!(id.is_string(), "{reply}");
+    let duplicate = queue_call(&mut peer, &db, root, "queue.add", add).await;
+    assert_eq!(
+        duplicate["result"]["queue"]["data"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let target = json!({"queuedSubmissionId":id});
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "queue.start", target.clone()).await["error"],
+        "TURN_NOT_RUNNING"
+    );
+    let mut update = json!({"queuedSubmissionId":id,"input":input,"status":"editing"});
+    update["input"]["text"] = json!("已编辑");
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "queue.update", update.clone()).await["result"]["queuedSubmission"]
+            ["text"],
+        "已编辑"
+    );
+    assert_eq!(
+        queue_call(
+            &mut peer,
+            &db,
+            root,
+            "queue.delete",
+            json!({"queuedSubmissionId":"first"})
+        )
+        .await["result"]["deleted"],
+        true
+    );
+    assert!(!agents.join("methods").exists());
+    queue_call(
+        &mut peer,
+        &db,
+        root,
+        "queue.add",
+        json!({"clientUserMessageId":"m3","input":input}),
+    )
+    .await;
+    update["status"] = json!("queued");
+    let saved = queue_call(&mut peer, &db, root, "queue.update", update).await;
+    assert_eq!(
+        saved["result"]["queue"]["data"].as_array().unwrap().len(),
+        1,
+        "{saved}"
+    );
+    let mut delivered = Vec::new();
+    while delivered.len() < 2 {
+        let f = peer.read().await;
+        if f.get("catalogId").is_some() {
+            peer.send(db.acp_response(f).await).await;
+        } else if f["event"]["type"] == "turn.completed" {
+            let t = &f["event"]["payload"]["turn"];
+            assert_eq!(t["status"], "completed", "{t}");
+            delivered.push(t["items"][0]["text"].clone());
+        }
+    }
+    assert_eq!(delivered, vec![json!("已编辑"), json!("排队")]);
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "queue.list", json!({})).await["result"]["data"],
+        json!([])
+    );
     assert_eq!(
         std::fs::read_to_string(agents.join("methods"))
             .unwrap()
@@ -6549,4 +8835,670 @@ async fn text_turn_streams_and_commits_before_completion() {
         2
     );
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn queue_start_releases_only_unsent_and_recovers_lost_receipt() {
+    for fault in ["claim", "unsent", "starting", "started", "none"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let agents = root.join("宿主 data/agents");
+        register_peer(&agents, "acp-custom", "resume-rewind-ok", true);
+        db.call("task.put",json!({"id":"q","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"队列","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let row = json!({"id":"a","taskId":"q","projectId":"temporary","status":"queued","clientUserMessageId":"m","input":{"type":"prompt","text":"消息","attachments":[],"skills":[]}});
+        db.call("acp.queue",json!({"action":"import","projectId":"temporary","taskId":"q","web":[],"desktop":[row]})).await.unwrap();
+        let mut peer = Peer::new(root);
+        assert_eq!(
+            queue_call(
+                &mut peer,
+                &db,
+                root,
+                "queue.start",
+                json!({"expectedTurnId":"stale"})
+            )
+            .await["error"],
+            "TURN_NOT_RUNNING"
+        );
+        let mut m = start(root, 91, "temporary");
+        m["method"] = json!("queue.start");
+        m["params"] = json!({"taskId":"q","queuedSubmissionId":"a"});
+        peer.send(m).await;
+        let mut receipt = Value::Null;
+        let mut accepted = Value::Null;
+        let mut injected = false;
+        loop {
+            let frame = peer.read().await;
+            if frame.get("catalogId").is_some() {
+                let p = &frame["payload"];
+                if fault == "unsent"
+                    && frame["operation"] == "task.patch"
+                    && p["status"] == "active"
+                {
+                    injected = true;
+                    peer.send(json!({"catalogId":frame["catalogId"],"error":"busy"}))
+                        .await;
+                } else if fault == "claim" && p["execution"]["state"] == "starting" {
+                    assert_eq!(db.acp_response(frame.clone()).await["result"], true);
+                    injected = true;
+                    peer.send(json!({"catalogId":frame["catalogId"],"error":"lost"}))
+                        .await;
+                } else if matches!(fault, "starting" | "started")
+                    && p["execution"]["state"] == "started"
+                    && !injected
+                {
+                    // 模拟两种断线边界。目录可能还没提交，也可能已经写入但回执丢失。
+                    if fault == "started" {
+                        assert_eq!(db.acp_response(frame.clone()).await["result"], true);
+                    }
+                    injected = true;
+                    peer.send(json!({"catalogId":frame["catalogId"],"error":"lost"}))
+                        .await;
+                } else {
+                    peer.send(db.acp_response(frame).await).await;
+                }
+            } else if frame["id"] == 91 {
+                receipt = frame;
+                if matches!(fault, "claim" | "unsent") {
+                    break;
+                }
+            } else if frame["event"]["type"] == "turn.started" {
+                accepted = frame["event"]["payload"]["turn"].clone();
+            } else if frame["event"]["type"] == "turn.completed" {
+                break;
+            }
+        }
+        assert_eq!(injected, fault != "none");
+        peer.finish(true).await;
+        let next = db
+            .call(
+                "acp.queue",
+                json!({"projectId":"temporary","taskId":"q","action":"next"}),
+            )
+            .await
+            .unwrap();
+        let mut peer = Peer::new(root);
+        match fault {
+            "unsent" => {
+                assert!(receipt["error"].is_string());
+                assert_eq!(next, row);
+            }
+            "claim" | "starting" => {
+                assert_eq!(receipt["error"], "SUBMISSION_OUTCOME_UNKNOWN");
+                assert_eq!(next["execution"]["state"], "starting");
+                assert_eq!(
+                    queue_call(&mut peer, &db, root, "queue.start", json!({})).await["error"],
+                    "SUBMISSION_OUTCOME_UNKNOWN"
+                );
+            }
+            "started" => {
+                assert_eq!(receipt["error"], "SUBMISSION_OUTCOME_UNKNOWN");
+                assert!(next.is_null());
+            }
+            _ => {
+                assert_eq!(
+                    receipt["result"],
+                    json!({"taskId":"q","turn":accepted,"queue":{"data":[]}})
+                );
+                assert!(next.is_null());
+            }
+        }
+        assert_eq!(
+            std::fs::read_to_string(agents.join("methods"))
+                .unwrap_or_default()
+                .matches("session/prompt")
+                .count(),
+            usize::from(!matches!(fault, "claim" | "unsent"))
+        );
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
+async fn queue_attachments_survive_restart_and_transfer_to_history() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let data = root.join("engines/acp");
+    register_peer(&data.join("agents"), "acp-custom", "resume-queue", true);
+    db.call("task.put",json!({"id":"q","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"附件","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let first = json!({"id":"first","taskId":"q","projectId":"temporary","status":"editing","clientUserMessageId":"m1","input":{"type":"prompt","text":"草稿","attachments":[],"skills":[]}});
+    db.call(
+        "acp.queue",
+        json!({"action":"import","projectId":"temporary","taskId":"q","web":[],"desktop":[first]}),
+    )
+    .await
+    .unwrap();
+    let mut peer = Peer::in_directory(root, "", &data);
+    let png = root.join("a.png");
+    let pdf = root.join("b.pdf");
+    std::fs::write(&png, b"\x89PNG\r\n\x1a\n").unwrap();
+    std::fs::write(&pdf, b"%PDF-test").unwrap();
+    let path = codexly_service::local_catalog::project_path(&root.canonicalize().unwrap());
+    let input = json!({"text":"","skills":[],"images":[{"path":png,"mediaType":"image/png","detail":"auto"}],"files":[{"path":pdf,"name":"b.pdf","mediaType":"application/pdf"}],"textAttachments":[{"name":"note.txt","text":"内容"}],"directories":[{"name":"工作区","path":path}]});
+    let add = queue_call(
+        &mut peer,
+        &db,
+        root,
+        "queue.add",
+        json!({"input":input,"clientUserMessageId":"m2"}),
+    )
+    .await;
+    let stored = &add["result"]["queuedSubmission"];
+    let items = &stored["attachments"];
+    assert_eq!(items.as_array().map(Vec::len), Some(4), "{add}");
+    let mut edit = json!({"queuedSubmissionId":stored["id"],"status":"queued","input":{"text":"","skills":[],"images":[],"files":[],"textAttachments":[]},"retainedAttachmentIds":[items[0]["id"],items[0]["id"]]});
+    assert!(
+        queue_call(&mut peer, &db, root, "queue.update", edit.clone()).await["error"].is_string()
+    );
+    edit["retainedAttachmentIds"] = Value::Array(
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["id"].clone())
+            .collect(),
+    );
+    let kept = queue_call(&mut peer, &db, root, "queue.update", edit).await;
+    assert_eq!(kept["result"]["queuedSubmission"]["attachments"], *items);
+    let export = json!({"attachmentId":items[1]["id"]});
+    let preview = queue_call(&mut peer, &db, root, "attachment.export", export.clone()).await;
+    assert_eq!(
+        std::fs::read_to_string(preview["result"]["path"].as_str().unwrap()).unwrap(),
+        "内容"
+    );
+    assert_eq!(
+        queue_call(
+            &mut peer,
+            &db,
+            root,
+            "attachment.export",
+            json!({"attachmentId":items[1]["id"],"maxBytes":1})
+        )
+        .await["error"],
+        "ATTACHMENT_NOT_FOUND"
+    );
+    peer.finish(true).await;
+    std::fs::remove_file(png).unwrap();
+    std::fs::remove_file(pdf).unwrap();
+    let mut peer = Peer::in_directory(root, "", &data);
+    // 相同长度的内容被替换也必须拒绝投递，不能只检查文件大小。
+    use sha2::{Digest, Sha256};
+    let hash = |s: &str| codexly_service::encoding::encode_lower_hex(Sha256::digest(s.as_bytes()));
+    let batch = &items[1]["id"].as_str().unwrap()[6..42];
+    let blob = data
+        .join("queue-attachments")
+        .join(hash("q"))
+        .join(batch)
+        .join("blobs")
+        .join(hash("q"))
+        .join(hash("内容"));
+    std::fs::write(&blob, "损坏").unwrap();
+    let reply = queue_call(
+        &mut peer,
+        &db,
+        root,
+        "queue.delete",
+        json!({"queuedSubmissionId":"first"}),
+    )
+    .await;
+    assert_eq!(reply["result"]["queue"]["data"][0]["id"], stored["id"]);
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "queue.start", json!({})).await["error"],
+        "ATTACHMENT_NOT_FOUND"
+    );
+    assert!(!data.join("agents/methods").exists());
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "attachment.export", export.clone()).await["error"],
+        "ATTACHMENT_NOT_FOUND"
+    );
+    std::fs::write(&blob, "内容").unwrap();
+    let reply = queue_call(&mut peer, &db, root, "queue.start", json!({})).await;
+    assert_eq!(reply["result"]["queue"]["data"], json!([]), "{reply}");
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+        } else if frame["event"]["type"] == "turn.completed" {
+            let t = &frame["event"]["payload"]["turn"];
+            assert_eq!(t["status"], "completed", "{t}");
+            let file = &t["items"][0]["attachments"][0];
+            let history = queue_call(
+                &mut peer,
+                &db,
+                root,
+                "attachment.export",
+                json!({"attachmentId":file["id"]}),
+            )
+            .await;
+            assert_eq!(
+                std::fs::read_to_string(history["result"]["path"].as_str().unwrap()).unwrap(),
+                "内容"
+            );
+            break;
+        }
+    }
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "attachment.export", export).await["error"],
+        "ATTACHMENT_NOT_FOUND"
+    );
+    assert!(!Path::new(preview["result"]["path"].as_str().unwrap()).exists());
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn session_steering_targets_only_negotiated_running_prompt() {
+    for mode in ["resume-steer-old", "resume-steer"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let agents = root.join("宿主 data/agents");
+        register_peer(&agents, "acp-custom", mode, true);
+        db.call("task.put",json!({"id":"q","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"引导","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut peer = Peer::new(root);
+        let input = |text: &str| json!({"text":text,"skills":[],"images":[],"files":[],"textAttachments":[]});
+        let started = queue_call(
+            &mut peer,
+            &db,
+            root,
+            "prompt.start",
+            json!({"input":input("初始")}),
+        )
+        .await;
+        let turn = started["result"]["id"].as_str().unwrap();
+        let state = queue_call(&mut peer, &db, root, "session.state.read", json!({})).await;
+        assert_eq!(
+            state["result"]["canSteer"] == true,
+            mode == "resume-steer",
+            "{state}"
+        );
+        let steer =
+            |text: &str| json!({"turnId":turn,"input":input(text),"idempotencyKey":"键 /1"});
+        assert_eq!(
+            queue_call(
+                &mut peer,
+                &db,
+                root,
+                "turn.steer",
+                json!({"turnId":"stale","input":input("过期")})
+            )
+            .await["error"],
+            "ACP_HOST_PROMPT_NOT_SUBMITTED"
+        );
+        assert_eq!(
+            queue_call(&mut peer, &db, root, "turn.steer", steer("拒绝")).await["error"],
+            "ACP_HOST_PROMPT_NOT_SUBMITTED"
+        );
+        if mode == "resume-steer-old" {
+            assert!(
+                !std::fs::read_to_string(agents.join("methods"))
+                    .unwrap()
+                    .contains("_session/steering")
+            );
+            peer.finish(true).await;
+            continue;
+        }
+        assert_eq!(
+            queue_call(&mut peer, &db, root, "turn.steer", steer("未知")).await["error"],
+            "ACP_HOST_REQUEST_FAILED"
+        );
+        let rejected = queue_call(
+            &mut peer,
+            &db,
+            root,
+            "queue.add",
+            json!({"clientUserMessageId":"reject","input":input("拒绝")}),
+        )
+        .await;
+        let q = &rejected["result"]["queuedSubmission"]["id"];
+        assert_eq!(
+            queue_call(
+                &mut peer,
+                &db,
+                root,
+                "queue.start",
+                json!({"queuedSubmissionId":q,"expectedTurnId":turn})
+            )
+            .await["error"],
+            "TURN_NOT_RUNNING"
+        );
+        let next = db
+            .call(
+                "acp.queue",
+                json!({"action":"next","projectId":"temporary","taskId":"q"}),
+            )
+            .await
+            .unwrap();
+        assert!(next.get("execution").is_none());
+        assert_eq!(
+            queue_call(
+                &mut peer,
+                &db,
+                root,
+                "queue.delete",
+                json!({"queuedSubmissionId":q})
+            )
+            .await["result"]["deleted"],
+            true
+        );
+        let add = queue_call(
+            &mut peer,
+            &db,
+            root,
+            "queue.add",
+            json!({"clientUserMessageId":"m","input":input("队列")}),
+        )
+        .await;
+        let queued = add["result"]["queuedSubmission"]["id"].as_str().unwrap();
+        let accepted = json!({"taskId":"q","turnId":turn,"status":"accepted"});
+        assert_eq!(
+            queue_call(
+                &mut peer,
+                &db,
+                root,
+                "turn.steer",
+                json!({"queuedSubmissionId":queued,"turnId":turn})
+            )
+            .await["result"],
+            accepted
+        );
+        let long = "文".repeat(90_000);
+        for i in 0..8 {
+            let mut msg = steer(&long);
+            msg["idempotencyKey"] = json!(format!("long-{i}"));
+            assert_eq!(
+                queue_call(&mut peer, &db, root, "turn.steer", msg).await["result"],
+                accepted,
+                "{i}"
+            );
+        }
+        let mut last = steer("结束");
+        last["input"]["textAttachments"] = json!([{"name":"note.txt","text":"附加内容"}]);
+        assert_eq!(
+            queue_call(&mut peer, &db, root, "turn.steer", last).await["result"],
+            accepted
+        );
+        loop {
+            let frame = peer.read().await;
+            if frame.get("catalogId").is_some() {
+                peer.send(db.acp_response(frame).await).await;
+            } else if frame["event"]["type"] == "turn.completed" {
+                let items = &frame["event"]["payload"]["turn"]["items"];
+                assert_eq!(items.as_array().unwrap().len(), 11);
+                assert_eq!(items[10]["attachments"][0]["name"], "note.txt");
+                let part = &items[9];
+                let file = queue_call(
+                    &mut peer,
+                    &db,
+                    root,
+                    "attachment.export",
+                    json!({"attachmentId":part["attachments"][0]["id"]}),
+                )
+                .await;
+                let suffix =
+                    std::fs::read_to_string(file["result"]["path"].as_str().unwrap()).unwrap();
+                assert_eq!(
+                    format!("{}{}", part["text"].as_str().unwrap(), suffix),
+                    long
+                );
+                assert_eq!(
+                    items[1]["id"],
+                    format!("acp:message:user:steer:queue:{turn}:{queued}")
+                );
+                assert_eq!(
+                    items[10]["id"],
+                    format!("acp:message:user:steer:direct:{turn}:%E9%94%AE%20%2F1")
+                );
+                break;
+            }
+        }
+        assert_eq!(
+            queue_call(&mut peer, &db, root, "queue.list", json!({})).await["result"]["data"],
+            json!([])
+        );
+        assert_eq!(
+            std::fs::read_to_string(agents.join("methods"))
+                .unwrap()
+                .matches("session/prompt")
+                .count(),
+            1
+        );
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
+async fn application_generation_is_private_bounded_and_cancellable() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let dir = root.join("宿主 data/agents");
+    register_peer(&dir, "acp-custom", "settings-generation", true);
+    let file = root.join("宿主 data/settings/acp-custom.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let defaults = json!({"version":1,"configured":true,"values":{"pick":"a"}}).to_string();
+    std::fs::write(&file, &defaults).unwrap();
+    let mut peer = Peer::new(root);
+    let mut prefs =
+        codexly_service::local_catalog::application_preferences::contract().unwrap()["defaults"]
+            .clone();
+    prefs["defaultAgent"] = json!("acp-custom");
+    prefs["defaultModel"] = json!("b");
+    let make = |purpose: &str, text: &str| {
+        let mut frame = start(root, 88, "temporary");
+        frame["method"] = json!("application.generate");
+        frame["params"] = json!({"preferences":prefs,"request":{"purpose":purpose,"text":text}});
+        frame
+    };
+    let mut invalid = make("title", "素材");
+    invalid["params"]["request"]["cwd"] = json!("/private");
+    for frame in [invalid, make("optimize", "素材"), make("commit", " ")] {
+        peer.send(frame).await;
+        assert!(peer.read().await["error"].is_string());
+    }
+    assert!(!dir.join("methods").exists());
+    // 两次生成停在目录登记，第三次必须立即拒绝。取消后复用名额，旧请求不能发送素材。
+    let mut pending = Vec::new();
+    for id in 90..92 {
+        let mut frame = make("title", "素材");
+        frame["id"] = json!(id);
+        peer.send(frame).await;
+        let register = peer.read().await;
+        assert_eq!(register["operation"], "acp.session.background");
+        pending.push((id, register));
+    }
+    peer.send(make("commit", "素材")).await;
+    assert_eq!(
+        peer.read().await,
+        json!({"id":88,"error":"ACP_HOST_REQUEST_FAILED"})
+    );
+    for (id, register) in pending {
+        peer.send(json!({"cancelId":id})).await;
+        peer.send(db.acp_response(register).await).await;
+        assert_eq!(
+            peer.read().await,
+            json!({"id":id,"error":"ACP_HOST_REQUEST_FAILED"})
+        );
+    }
+    let log = || std::fs::read_to_string(dir.join("methods")).unwrap();
+    for (purpose, text, expected) in [
+        ("title", "素材", Some("整理 任务")),
+        ("optimize", "素材", Some("优化结果")),
+        ("commit", "素材", Some("feat: 变更")),
+        ("commit", "素材拒绝", None),
+        ("commit", "素材越界", None),
+        ("commit", "素材多字段", None),
+        ("commit", "素材等待", None),
+        ("commit", "素材登记失败", None),
+    ] {
+        let mut frame = make(purpose, text);
+        frame["params"]["preferences"]["promptOptimizationEnabled"] = json!(true);
+        peer.send(frame).await;
+        let register = peer.read().await;
+        assert_eq!(
+            register["operation"], "acp.session.background",
+            "{register}"
+        );
+        assert!(log().ends_with("session/new\n"));
+        if text.ends_with("登记失败") {
+            peer.send(json!({"catalogId":register["catalogId"],"error":"failed"}))
+                .await;
+        } else {
+            peer.send(db.acp_response(register).await).await;
+        }
+        if text.ends_with("等待") {
+            timeout(Duration::from_secs(5), async {
+                while !log().ends_with("session/prompt\n") {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            peer.send(json!({"cancelId":88})).await;
+        }
+        let reply = peer.read().await;
+        assert_eq!(reply["id"], 88, "{reply}");
+        if let Some(expected) = expected {
+            assert_eq!(reply["result"], expected, "{reply}");
+        } else {
+            assert_eq!(reply["error"], "ACP_HOST_REQUEST_FAILED", "{reply}");
+        }
+        assert!(log().ends_with("session/close\n"));
+    }
+    assert_eq!(log().matches("session/prompt").count(), 7);
+    assert!(log().contains("session/cancel\nsession/close"));
+    assert!(!root.join("宿主 data/history").exists());
+    assert_eq!(std::fs::read_to_string(file).unwrap(), defaults);
+    assert_eq!(
+        db.call(
+            "acp.session.background.list",
+            json!({"engine":"acp-custom"})
+        )
+        .await
+        .unwrap(),
+        json!(["hidden-session"])
+    );
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn automatic_title_respects_late_catalog_changes() {
+    for change in ["none", "rename", "archive", "delete", "disabled", "legacy"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let dir = root.join("宿主 data/agents");
+        register_peer(&dir, "acp-custom", "resume-rewind-ok", true);
+        register_peer(&dir, "acp-helper", "settings-generation", true);
+        let defaults = &codexly_service::local_catalog::application_preferences::contract()
+            .unwrap()["defaults"];
+        if change == "legacy" {
+            std::fs::write(root.join("agent-settings.json"),json!({"version":1,"global":{"defaultAgent":"acp-helper","commitMessageModel":"b"}}).to_string()).unwrap();
+        } else {
+            db.call("app.preferences.patch",json!({"baseline":defaults,"changes":{"defaultAgent":"acp-helper","defaultModel":"b","autoTaskTitleEnabled":change!="disabled"}})).await.unwrap();
+        }
+        db.call("task.put",json!({"id":"q","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":null,"title":"","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut peer = Peer::new(root);
+        let mut frame = start(root, 88, "temporary");
+        frame["method"] = json!("prompt.start");
+        frame["params"] = json!({"taskId":"q","input":{"text":"  素材\n后续行","images":[],"files":[],"skills":[],"textAttachments":[]}});
+        peer.send(frame.clone()).await;
+        let mut held = None;
+        let mut completed = false;
+        let mut preferences = false;
+        while !completed
+            || if change == "disabled" {
+                !preferences
+            } else {
+                held.is_none()
+            }
+        {
+            let f = peer.read().await;
+            if f["operation"] == "acp.session.background" {
+                held = Some(f);
+            } else if f.get("catalogId").is_some() {
+                preferences |= f["operation"] == "app.preferences.read";
+                assert!(change != "disabled" || f["operation"] != "acp.title.claim");
+                peer.send(db.acp_response(f).await).await;
+            } else if f["event"]["type"] == "turn.completed" {
+                assert_eq!(f["event"]["payload"]["turn"]["status"], "completed");
+                completed = true;
+                assert_eq!(
+                    db.call("task.read", json!({"id":"q"})).await.unwrap()["preview"],
+                    "素材"
+                );
+            } else {
+                assert!(f.get("error").is_none(), "{f}");
+            }
+        }
+        // 阻塞独立会话登记直到主回合落盘，再模拟另一端对同一目录的操作。
+        match change {
+            "rename" => {
+                db.call("task.patch", json!({"id":"q","title":"手动"}))
+                    .await
+                    .unwrap();
+            }
+            "archive" => {
+                db.call("task.patch", json!({"id":"q","archived":true}))
+                    .await
+                    .unwrap();
+            }
+            "delete" => {
+                db.call("task.remove", json!({"id":"q"})).await.unwrap();
+            }
+            "disabled" => {
+                // 首发时关闭，续聊前开启，也不能拿第二条消息补领标题或覆盖预览。
+                db.call(
+                    "app.preferences.patch",
+                    json!({"changes":{"autoTaskTitleEnabled":true}}),
+                )
+                .await
+                .unwrap();
+                frame["id"] = json!(89);
+                frame["params"]["input"]["text"] = json!("续聊");
+                peer.send(frame).await;
+                loop {
+                    let f = peer.read().await;
+                    assert!(f.get("error").is_none(), "{f}");
+                    if f["event"]["type"] == "turn.completed" {
+                        assert_eq!(f["event"]["payload"]["turn"]["status"], "completed");
+                        break;
+                    }
+                    if f.get("catalogId").is_some() {
+                        assert!(!matches!(
+                            f["operation"].as_str(),
+                            Some("acp.title.claim" | "app.preferences.read" | "task.preview")
+                        ));
+                        peer.send(db.acp_response(f).await).await;
+                    }
+                }
+                continue;
+            }
+            _ => (),
+        }
+        peer.send(db.acp_response(held.unwrap()).await).await;
+        loop {
+            let f = peer.read().await;
+            if f["operation"] == "acp.title.finish" {
+                assert_eq!(f["payload"]["title"], "整理 任务");
+                peer.send(db.acp_response(f).await).await;
+                break;
+            }
+            assert!(f.get("catalogId").is_some(), "{f}");
+            peer.send(db.acp_response(f).await).await;
+        }
+        let row = db.call("task.read", json!({"id":"q"})).await.unwrap();
+        match change {
+            "rename" => assert_eq!(row["title"], "手动"),
+            "archive" => assert_eq!(row["title"], ""),
+            "delete" => assert!(row.is_null()),
+            _ => {
+                assert_eq!(row["title"], "整理 任务");
+                assert_eq!(
+                    peer.read().await,
+                    json!({"projectId":"temporary","event":{"type":"task.metadata_changed","taskId":"q","payload":{"title":"整理 任务"}}})
+                );
+            }
+        }
+    }
 }

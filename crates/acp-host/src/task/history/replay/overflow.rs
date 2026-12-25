@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 const OMITTED: &str = "\n\n[内容已达到保留上限]";
 
-pub(super) fn prefix(text: &str, mut units: usize) -> &str {
+pub(in crate::task::history) fn prefix(text: &str, mut units: usize) -> &str {
     for (i, ch) in text.char_indices() {
         if units < ch.len_utf16() {
             return &text[..i];
@@ -21,20 +21,21 @@ struct Field {
 }
 
 #[derive(Default)]
-pub(super) struct Overflow {
-    pub(super) user_anchor: Option<String>,
+pub(in crate::task::history) struct Overflow {
+    pub(in crate::task::history) user_anchor: Option<String>,
     fields: HashMap<String, Vec<Field>>,
     bytes: usize,
     inline: usize,
 }
 
 impl Overflow {
-    pub(super) fn update(
+    pub(in crate::task::history) fn update(
         &mut self,
         id: &str,
         key: &'static str,
         value: &Value,
         previous: Option<&Value>,
+        store_only: bool,
     ) -> Option<Value> {
         // 工具更新替换原字段，不能反复扣减预算或把已过期的输出写进附件。
         if let Some(previous) = previous {
@@ -49,7 +50,7 @@ impl Overflow {
             }
         }
         let encoded = digest::encode(value)?;
-        if encoded.len() <= 16 * 1024 && self.inline + encoded.len() <= 256 * 1024 {
+        if !store_only && encoded.len() <= 16 * 1024 && self.inline + encoded.len() <= 256 * 1024 {
             self.inline += encoded.len();
             return Some(value.clone());
         }
@@ -58,7 +59,7 @@ impl Overflow {
             Some(text) => text,
             None => std::str::from_utf8(&encoded).ok()?,
         };
-        let preview = if self.inline + 1600 <= 256 * 1024 && !body.is_empty() {
+        let preview = if !store_only && self.inline + 1600 <= 256 * 1024 && !body.is_empty() {
             format!("{}\n…", prefix(body, 256))
         } else {
             "…".to_owned()
@@ -81,7 +82,7 @@ impl Overflow {
         Some(Value::String(preview))
     }
 
-    pub(super) fn materialize(
+    pub(in crate::task::history) fn materialize(
         self,
         items: &mut [Value],
         pending: &mut attachments::Pending,
@@ -95,7 +96,8 @@ impl Overflow {
         }
         let mut anchors = Vec::new();
         for item in items {
-            if item["type"] == "file_change" {
+            let local = align::local_item(item);
+            if local && item["type"] != "tool" {
                 continue;
             }
             // 只有首条用户消息使用原生媒体占位符。引导消息沿用本地正文，附件引用不参与指纹。
@@ -157,7 +159,9 @@ impl Overflow {
                 }
                 item["outputAttachments"] = Value::Array(files);
             }
-            anchors.push(anchor);
+            if !local {
+                anchors.push(anchor);
+            }
         }
         Some(Some(digest::digest(&Value::Array(anchors))?))
     }
@@ -173,9 +177,9 @@ mod tests {
         let mut pending = attachments::Pending::new(dir.path(), "test".to_owned());
         let mut extra = Overflow::default();
         let big = Value::String("a".repeat(4 * 1024 * 1024));
-        let old = extra.update("t", "input", &big, None).unwrap();
+        let old = extra.update("t", "input", &big, None, false).unwrap();
         let input = extra
-            .update("t", "input", &json!(true), Some(&old))
+            .update("t", "input", &json!(true), Some(&old), false)
             .unwrap();
         let output = extra
             .update(
@@ -183,6 +187,7 @@ mod tests {
                 "output",
                 &Value::String("🙂".repeat(1024 * 1024 + 1)),
                 None,
+                false,
             )
             .unwrap();
         let mut items = [json!({"type":"tool","id":"t","input":input,"output":output})];
