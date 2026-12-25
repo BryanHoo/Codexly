@@ -1,11 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 import { verifyWebAcp } from "./verify-web-acp.mjs";
 import { webTargets } from "../.pnpmfile.mjs";
@@ -248,77 +244,22 @@ try {
     throw new Error("Built autostart leaked the saved LAN password");
   }
 
-  // 旧仓储仅为下方兼容性测试构造样本，不进入发布包。
-  const { SqliteStateRepository } = await import("../.test-dist/server.js");
-  const repository = await SqliteStateRepository.open(join(stateRoot, "state.sqlite3"), {
-    workerUrl: new URL("../.test-dist/sqlite-state-worker.js", import.meta.url),
-  });
-  // 已有 Codex 索引时，恢复旧会话才会动态加载 node:sqlite。必须走构建后的默认启动器，
-  // 直接注入 AcpProcess 会跳过会话路径检查，无法发现打包后所有历史任务都被锁定的回归。
-  const { AcpRuntime } = await import("../.test-dist/acp.js");
-  const home = join(stateRoot, "codex");
-  mkdirSync(home);
-  const index = new DatabaseSync(join(home, "state_5.sqlite"));
-  index.exec("CREATE TABLE threads(id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)");
-  index.close();
-  const runtime = new AcpRuntime(stateRoot, repository, undefined, undefined, undefined, {
-    CODEX_HOME: home,
-    CODEX_SQLITE_HOME: home,
-  });
-  runtime.catalog.command = async () => ({
-    command: process.execPath,
-    args: [fileURLToPath(new URL("../tests/fixtures/fake-acp-agent.mjs", import.meta.url))],
-  });
-  try {
-    await repository.catalog("task.put", {
-      id: "package-task",
-      projectId: null,
-      title: "ACP",
-      cwd: stateRoot,
-      provider: "codex",
-      sessionId: "fixture-existing",
-      updatedAt: Math.floor(Date.now() / 1000),
-      pinned: false,
-      archived: false,
-      status: "idle",
+  // 使用与发布包相同的原生入口验证反向目录、原始附件和旧设置恢复。
+  const host = process.argv[2]
+    ? undefined
+    : fileURLToPath(
+        new URL(
+          "../.artifacts/acp/acp-host" + (process.platform === "win32" ? ".exe" : ""),
+          import.meta.url,
+        ),
+      );
+  if (host) {
+    const result = spawnSync(process.execPath, ["--test", "tools/acp-host.test.mjs"], {
+      stdio: "inherit",
+      env: { ...process.env, CODEXLY_COMPILED_ACP_HOST: host },
     });
-    const snapshot = await runtime
-      .forTemporary(stateRoot)
-      .readTask("package-task", { checkWriteAccess: true });
-    if (snapshot.writeAccess !== "writable" || !snapshot.turns.length)
-      throw new Error("Built Codex session did not restore writable history");
-  } finally {
-    await runtime.close();
-    await repository.close();
+    if (result.status !== 0) throw result.error ?? new Error("Rust ACP host verification failed");
   }
-
-  // 实际启动附件 Worker 并写入正文，覆盖打包后的相对 URL、共享模块及异步文件流程。
-  const attachmentWorker = new Worker(
-    new URL("../.test-dist/historical-attachment-worker.js", import.meta.url),
-  );
-  try {
-    const text = "附件持久化发布验证";
-    const response = once(attachmentWorker, "message", { signal: AbortSignal.timeout(5_000) });
-    attachmentWorker.postMessage({
-      operation: "persist",
-      source: { type: "text", value: text },
-      directory: join(stateRoot, "attachments"),
-      kind: "text",
-      maxBytes: 1_024,
-      mediaType: "text/plain",
-    });
-    const [message] = await response;
-    const result = message.result;
-    if (
-      result?.blobKey !== createHash("sha256").update(text).digest("hex") ||
-      readFileSync(result.path, "utf8") !== text
-    ) {
-      throw new Error("Built attachment worker failed to persist verified bytes");
-    }
-  } finally {
-    await attachmentWorker.terminate();
-  }
-
   process.stdout.write(`Package verified: ${manifest.filename} (${manifest.files.length} files)\n`);
 } finally {
   rmSync(packRoot, { force: true, recursive: true });

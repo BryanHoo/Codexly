@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdir, writeFile, rm, lstat, copyFile } from "node:fs/promises";
@@ -10,11 +9,9 @@ import {
   runtimeInventory,
   sha256,
   verifyAcpRuntime,
-  resolveRuntimePackage,
 } from "./acp-runtime-layout.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const require = createRequire(join(root, "packages/provider-acp/package.json"));
 const target = acpBuildTarget(
   process.env.CODEXLY_ACP_TARGET ?? process.env.TAURI_ENV_TARGET_TRIPLE,
 );
@@ -39,13 +36,9 @@ try {
   );
   if (build.status !== 0) throw build.error ?? new Error("ACP host build failed");
   const licenses = join(stage, "licenses");
-  const acpSdkRoot = await resolveRuntimePackage(require, "@agentclientprotocol/sdk");
   await mkdir(licenses);
-  await copyFile(join(acpSdkRoot, "LICENSE"), join(licenses, "ACP-SDK-LICENSE"));
-  await copyFile(
-    join(root, "tools/runtime-licenses/bun-LICENSE"),
-    join(licenses, "BUN-LICENSE.md"),
-  );
+  await copyFile(join(root, "tools/runtime-licenses/Apache-2.0"), join(licenses, "Apache-2.0"));
+  await copyFile(join(root, "LICENSE"), join(licenses, "Codexly-MIT"));
   const manifest = {
     schemaVersion: 1,
     platform: target.platform,

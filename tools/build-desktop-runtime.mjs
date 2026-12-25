@@ -27,7 +27,7 @@ try {
   if (built.status !== 0) throw built.error ?? new Error("ACP runtime build failed");
   const manifest = await verifyAcpRuntime(stage, target);
   await renameRuntimePath(join(stage, manifest.host.path), temporarySidecar);
-  // 自建 Bun 宿主必须作为 Tauri sidecar 签名；原厂程序保留原布局和签名，不复制第二份宿主。
+  // 自建 Rust 宿主必须作为 Tauri sidecar 签名；原厂程序保留原布局和签名，不复制第二份宿主。
   manifest.host.placement = "sidecar";
   manifest.files = (await runtimeInventory(stage)).filter(
     (entry) => entry.path !== "manifest.json",

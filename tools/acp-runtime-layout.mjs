@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { lstat, readFile, readdir, readlink, realpath, rename } from "node:fs/promises";
-import { join, relative, resolve, isAbsolute, dirname } from "node:path";
+import { join, relative, resolve, isAbsolute } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
 export async function renameRuntimePath(source, destination) {
@@ -106,28 +106,4 @@ export async function verifyAcpRuntime(directory, target, sidecar) {
     if (!files.some((file) => file.path === path && file.type === "file"))
       throw new Error("ACP runtime executable missing");
   return manifest;
-}
-
-/** 通过包的公开入口定位版本/许可，兼容仅 ESM 导出与不公开清单的包。 */
-export async function resolveRuntimePackage(require, name) {
-  let directory;
-  try {
-    directory = dirname(require.resolve(`${name}/package.json`));
-  } catch (error) {
-    if (error.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
-    directory = dirname(require.resolve(name));
-  }
-  while (true) {
-    try {
-      const manifest = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
-      if (manifest.name === name && typeof manifest.version === "string") {
-        return directory;
-      }
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-    const parent = dirname(directory);
-    if (parent === directory) throw new Error(`Package manifest not found: ${name}`);
-    directory = parent;
-  }
 }

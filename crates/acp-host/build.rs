@@ -3,9 +3,26 @@ use std::{env, path::PathBuf, process::Command};
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(local_codefree)");
     println!("cargo::rerun-if-env-changed=CODEXLY_LOCAL_CODEFREE");
+    println!("cargo::rerun-if-env-changed=CODEXLY_RELEASE_BUILD");
     println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rerun-if-env-changed=CODEXLY_CODEFREE_ARCHIVE");
+    // 发布前的隔离测试使用即将上传的确切归档。发布二进制不接收测试归档路径。
+    if env::var("PROFILE").as_deref() == Ok("debug")
+        && let Some(path) = env::var_os("CODEXLY_CODEFREE_ARCHIVE")
+    {
+        let path = PathBuf::from(path);
+        assert!(path.is_absolute() && path.is_file());
+        println!("cargo::rerun-if-changed={}", path.display());
+        std::fs::copy(
+            path,
+            PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("codefree-o-acp.tgz"),
+        )
+        .unwrap();
+        println!("cargo::rustc-cfg=local_codefree");
+        return;
+    }
     if env::var("CODEXLY_LOCAL_CODEFREE").as_deref() != Ok("1")
-        || env::var("PROFILE").as_deref() != Ok("debug")
+        || env::var("CODEXLY_RELEASE_BUILD").as_deref() == Ok("1")
     {
         return;
     }

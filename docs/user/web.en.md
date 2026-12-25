@@ -8,7 +8,7 @@ The Web server runs on the computer holding your projects. Computers, phones, an
 
 The host needs Node.js >=24.0.0. Supported browsers are Chrome / Chromium 116+, Firefox 124+, and Safari 17.4+. Mobile devices need only a compatible browser. The npm package installs Web dependencies and reads agent configuration on the host.
 
-Starting with 0.69.1, the npm installation includes the Rust Web server and installs the matching ACP host by default. Supported hosts are macOS (Apple Silicon and Intel), Windows x64, and Linux (glibc, x64 and arm64). The bundled runtime requires no separate Rust or Bun installation. If the host package is missing, reinstall with optional dependencies enabled.
+Starting with 0.69.1, the npm installation includes the Rust Web server and installs the matching ACP host by default. Supported hosts are macOS (Apple Silicon and Intel), Windows x64, and Linux (glibc, x64 and arm64). The bundled runtime requires no separate Rust toolchain. If the host package is missing, reinstall with optional dependencies enabled.
 
 Try without a global installation:
 

@@ -24,6 +24,7 @@ pub(crate) struct Views {
     pub(super) active: RefCell<HashMap<String, Rc<interaction::Active>>>,
     pub(super) outputs: output::Outputs,
     tasks: RefCell<HashMap<Key, Rc<Mutex<View>>>>,
+    pub(super) checking: RefCell<HashSet<Key>>,
     closing: RefCell<HashSet<String>>,
     retained: Cell<usize>,
     pub(crate) detached: tokio::sync::Notify,
@@ -218,7 +219,8 @@ impl View {
                             directories: None,
                             change,
                             state: method == "session.state.read",
-                            slot: (goal.is_some()
+                            slot: (task["sessionId"].is_null()
+                                || goal.is_some()
                                 || !self.leases.is_empty()
                                 || self.live.is_some())
                             .then_some(&mut self.live),
@@ -522,9 +524,18 @@ impl Views {
             .entry(key.clone())
             .or_default()
             .clone();
+        // 首屏已交付时，发送等待恢复完成，热搜索直接读取已提交历史。
+        let checking = self.checking.borrow().contains(&key);
+        if method == "search.occurrences"
+            && checking
+            && let Some(page) =
+                history::search::cached(host, scope, params, id, cancel.clone()).await
+        {
+            return Some(page);
+        }
         let turn = matches!(method, "turn.start" | "prompt.start");
         // 活动回合期间拒绝重复提交，不能排队到前一回合结束后再发送。
-        let mut guard = Some(if turn {
+        let mut guard = Some(if turn && !checking {
             entry.try_lock().ok()?
         } else {
             entry.lock().await

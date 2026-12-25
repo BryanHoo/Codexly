@@ -70,6 +70,8 @@ jobs:
         run: |
           pnpm --filter @bryanhu/codefree-o-acp pack --out "$RUNNER_TEMP/codefree-o-acp.tgz"
           echo "CODEXLY_CODEFREE_ARCHIVE=$RUNNER_TEMP/codefree-o-acp.tgz" >> "$GITHUB_ENV"
+      - name: Verify CodeFree O installation through Rust ACP host
+        run: cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored compiled_codefree_registry_install_and_handshake
       # 验证损坏的旧版托管运行时可恢复，并用目录快照的实际安装产物完成握手。
       - name: Verify registry installations, upgrades, and ACP handshakes
         env:

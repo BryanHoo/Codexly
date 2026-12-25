@@ -5,6 +5,14 @@ import { createInterface } from "node:readline";
 
 const prompts = new Map();
 const control = process.env["CODEXLY_FIXTURE_CONTROL"];
+const engine = process.argv[2];
+if (control && engine) {
+  if (process.platform === "win32") process.chdir(control);
+  appendFileSync(join(control, "launches"), engine + "\n");
+  if (engine === "codex" && existsSync(join(control, "codex-offline"))) process.exit(1);
+  while (engine === "claude" && existsSync(join(control, "claude-restore")))
+    await new Promise((resolve) => setTimeout(resolve, 20));
+}
 const configOptions = [
   {
     id: "model",

@@ -14,15 +14,21 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params } = JSON.parse(line);
   if (method === "initialize") {
     send({ id, result: { protocolVersion: 1, agentCapabilities: {
-      sessionCapabilities: { close: {}, list: {}, resume: {} }, _meta: { authStatus: true },
+      sessionCapabilities: { close: {}, list: {} }, _meta: { authStatus: true },
     } } });
     send({ method: "_auth/status_update", params: { authStatus: { kind: "account", label: "Test" } } });
   }
-  if (method === "session/new" || method === "session/resume") send({ id, result: {
-    ...(method === "session/new" ? { sessionId: randomUUID() } : {}),
+  if (method === "session/new") {
+    const sessionId = randomUUID();
+    send({ method: "session/update", params: { sessionId, update: {
+      sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review" }],
+    } } });
+    send({ id, result: {
+    sessionId,
     configOptions: [{ id: "model", name: "Model", category: "model", type: "select",
       currentValue: "test", options: [{ value: "test", name: "Test" }] }],
   } });
+  }
   if (method === "session/list") send({ id, result: { sessions: [] } });
   if (method === "session/prompt") {
     const input = params.prompt.find((block) => block.type === "text").text;
@@ -50,7 +56,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     let (catalog_sender, catalog_receiver) = mpsc::channel(64);
     let (event_sender, mut events) = mpsc::channel::<transport::Routed>(64);
     let mut tasks = JoinSet::new();
-    tasks.spawn(transport::writer_loop(
+    let writer = tasks.spawn(transport::writer_loop(
         child.stdin.take().unwrap(),
         writes,
         Arc::clone(&transport),
@@ -161,8 +167,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         .unwrap();
     assert_eq!(stored["preview"], "检查 README");
     assert_eq!(stored["title"], "自动任务标题");
-    tasks.abort_all();
-    while tasks.join_next().await.is_some() {}
+    let state = request("session.state.read", json!({"taskId":task["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(state["availableCommands"][0]["name"], "review");
+    // 关闭输入触发 EOF，保留读取端直到宿主退出，避免在途事件写入已关闭的管道。
+    writer.abort();
     assert!(
         tokio::time::timeout(Duration::from_secs(5), child.wait())
             .await

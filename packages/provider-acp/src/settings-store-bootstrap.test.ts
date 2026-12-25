@@ -1,4 +1,4 @@
-import { withStorageCatalog, storageCatalog } from "./storage-catalog.test-support.js";
+import { withStorageCatalog } from "./storage-catalog.test-support.js";
 import { expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -54,32 +54,15 @@ it("来源失败不保存空快照，后续读取可以重试且没有源配置�
   }
 });
 
-it("Web 运行时和桌面宿主共用旧来源注入，不启动 agent 或读取任务目录", async () => {
+it("旧版运行时共用旧来源注入，不启动 agent 或读取任务目录", async () => {
   const { AcpRuntime } = await import("./runtime.js");
   const { AcpApplicationRuntime } = await import("./application-runtime.js");
-  const { AcpHost } = await import("./host.js");
-  const { Writable } = await import("node:stream");
   const root = await mkdtemp(join(tmpdir(), "acp-legacy-runtime-"));
   const source = vi.fn(() =>
     Promise.resolve({ settings: { flag: false }, policy: "migrate" as const }),
   );
   const launch = vi.fn(() => Promise.reject(Error("no agent")));
   const catalog = vi.fn(() => Promise.reject(Error("no catalog")));
-  const storage = storageCatalog();
-  const output = new Writable({
-    write(chunk: Buffer, _encoding, callback) {
-      const frame = JSON.parse(chunk.toString()) as Record<string, unknown>;
-      if (typeof frame["catalogId"] === "number") {
-        const result = storage(frame["operation"], frame["payload"]);
-        queueMicrotask(() => {
-          host.receive(
-            Buffer.from(`${JSON.stringify({ catalogId: frame["catalogId"], result })}\n`),
-          );
-        });
-      }
-      callback();
-    },
-  });
   const runtime = new AcpRuntime(
     join(root, "runtime"),
     withStorageCatalog({ catalog }),
@@ -93,16 +76,14 @@ it("Web 运行时和桌面宿主共用旧来源注入，不启动 agent 或读�
     launch,
     source,
   );
-  const host = new AcpHost(join(root, "host"), output, launch, source);
   try {
-    for (const current of [runtime, application, host.runtime])
+    for (const current of [runtime, application])
       expect((await current.settings.read("codex")).legacy).toEqual({ flag: false });
-    expect(source).toHaveBeenCalledTimes(3);
+    expect(source).toHaveBeenCalledTimes(2);
     expect(launch).not.toHaveBeenCalled();
     expect(catalog).not.toHaveBeenCalled();
   } finally {
-    await Promise.all([runtime.close(), application.close(), host.close()]);
-    output.destroy();
+    await Promise.all([runtime.close(), application.close()]);
     await rm(root, { recursive: true, force: true });
   }
 });

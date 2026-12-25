@@ -4,7 +4,6 @@ import { SqliteStateRepository } from "@codexly/server";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { createRustWebServer } from "./rust-web-server.js";
 
@@ -93,7 +92,6 @@ test("旧 Node 队列、附件与偏好经 Rust HTTP 导入后，编辑屏障和
         { staticRoot: join(root, "web"), workspaceRoots: [root] },
         root,
         process.env,
-        fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
       );
       try {
         const origin = await server.listen({ host: "127.0.0.1", port: 0 });

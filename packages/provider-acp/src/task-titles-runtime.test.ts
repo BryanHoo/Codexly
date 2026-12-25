@@ -1,8 +1,7 @@
 import { testPrompt } from "./acp-v1-peer.test-support.js";
 import { storageCatalog } from "./storage-catalog.test-support.js";
 import { expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
-import { PassThrough, Writable } from "node:stream";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as acp from "@agentclientprotocol/sdk/unstable";
@@ -16,7 +15,6 @@ import {
 } from "@codexly/core";
 import { AcpRuntime, type AcpAgentLauncher } from "./runtime.js";
 import { AcpConnection } from "./connection.js";
-import { runAcpHost } from "./host-entry.js";
 
 async function fixture(engine: AgentEngine = "codex") {
   const root = await mkdtemp(join(tmpdir(), "acp-auto-title-"));
@@ -300,74 +298,6 @@ it("释放项目会取消在途标题并回收共享 ACP 连接", async () => {
     expect(f.events.filter((event) => event.type === "task.metadata_changed")).toHaveLength(0);
     await expect(f.provider.startTask()).rejects.toThrow("关闭");
   } finally {
-    await f.close();
-  }
-});
-
-it("原生宿主为 Antigravity 任务读取旧公共偏好，反向目录调用完成自动命名", async () => {
-  const f = await fixture("acp-antigravity-acp");
-  const directory = join(f.root, "application");
-  await mkdir(directory);
-  const original =
-    '{"version":1,"global":{"defaultAgent":"claude","defaultModel":null,"taskTitlePrompt":"只提取原生修复目标"},"projects":{}}\n';
-  await writeFile(join(directory, "agent-settings.json"), original);
-  const catalog = f.catalog.getMockImplementation();
-  if (!catalog) throw new Error("缺少目录夹具");
-  f.catalog.mockImplementation((operation, payload) =>
-    operation === "app.preferences.read" ? Promise.resolve(null) : catalog(operation, payload),
-  );
-  const input = new PassThrough();
-  const frames: Record<string, unknown>[] = [];
-  const output = new Writable({
-    write(chunk: Buffer, _encoding, callback) {
-      const frame = JSON.parse(chunk.toString()) as Record<string, unknown>;
-      if (typeof frame["catalogId"] === "number") {
-        void f.catalog(frame["operation"] as string, frame["payload"]).then(
-          (result) => {
-            input.write(`${JSON.stringify({ catalogId: frame["catalogId"], result })}\n`);
-          },
-          () => {
-            input.write(
-              `${JSON.stringify({ catalogId: frame["catalogId"], error: "rejected" })}\n`,
-            );
-          },
-        );
-      } else frames.push(frame);
-      callback();
-    },
-  });
-  const running = runAcpHost([join(f.root, "native-acp"), directory], { input, output }, f.launch);
-  try {
-    input.write(
-      `${JSON.stringify({ id: 1, method: "prompt.start", scope: { id: "temporary", kind: "temporary", rootPath: f.root, runtimeWorkspaceRoots: [f.root] }, params: { taskId: f.task.id, input: f.input } })}\n`,
-    );
-    await f.entered.promise;
-    f.output.resolve(undefined);
-    await vi.waitFor(() => {
-      expect(f.prompts).toHaveLength(2);
-    });
-    expect(f.prompts.map(({ engine }) => engine)).toEqual(["acp-antigravity-acp", "claude"]);
-    expect(f.prompts[1]?.text).toContain("只提取原生修复目标");
-    f.finishTitle.resolve(undefined);
-    f.finishMain.resolve(undefined);
-    await vi.waitFor(() => {
-      expect(
-        frames.some(
-          (frame) =>
-            (frame["event"] as AgentProviderEvent | undefined)?.type === "task.metadata_changed",
-        ),
-      ).toBe(true);
-    });
-    expect(f.tasks.get(f.task.id)?.title).toBe("修复并发状态更新");
-    expect(f.catalog.mock.calls.map(([operation]) => operation)).not.toContain("generation.title");
-    expect(await readFile(join(directory, "agent-settings.json"), "utf8")).toBe(original);
-  } finally {
-    f.output.resolve(undefined);
-    f.finishTitle.resolve(undefined);
-    f.finishMain.resolve(undefined);
-    input.end();
-    await running;
-    output.destroy();
     await f.close();
   }
 });

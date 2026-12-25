@@ -3,7 +3,7 @@ use std::rc::Rc;
 use tokio::sync::{mpsc, oneshot};
 
 pub(super) struct Capabilities {
-    pub close: bool,
+    pub keep_detached: bool,
     pub load: bool,
     pub image: bool,
     pub steering: bool,
@@ -58,6 +58,12 @@ pub(in crate::agents) struct Updates {
 }
 
 impl Updates {
+    // new 返回前的公告按会话隔离暂存。仅接管已确认的会话，保留常驻连接的事件通道和能力。
+    pub(in crate::agents) fn adopt_announcements(&mut self, early: &Self) {
+        self.commands.clone_from(&early.commands);
+        self.updated_at.clone_from(&early.updated_at);
+    }
+
     // 目标自主运行期间可在父回合之外发起审批，恢复握手期间仍拒绝交互。
     pub(super) fn channel(&self, child: bool) -> Option<mpsc::Sender<PromptEvent>> {
         if self.loading {
@@ -169,7 +175,7 @@ pub(in crate::agents) struct Request {
     pub reply: oneshot::Sender<Result<Value>>,
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone)]
 pub(super) struct Binding {
     pub revision: String,
     pub project: String,
@@ -193,7 +199,27 @@ pub(crate) struct Live {
     done: oneshot::Receiver<()>,
 }
 
+pub(super) struct Initial {
+    pub task: Value,
+    pub change: Option<Value>,
+    pub state: bool,
+    pub cancel: CancellationToken,
+    pub dir: PathBuf,
+    pub key: String,
+    pub reply: oneshot::Sender<(Value, Value, Value)>,
+}
+
+pub(in crate::agents) struct Dedicated {
+    pub routes: pool::Routes,
+    pub observer: Option<snapshot::Observer>,
+    pub stop: CancellationToken,
+    pub updates: SharedUpdates,
+    pub commands: mpsc::Receiver<Request>,
+    pub reply: oneshot::Sender<(Value, Value, Value)>,
+}
+
 pub(crate) struct SessionJob {
+    initial: Option<Initial>,
     background: Rc<crate::task::Background>,
     state: SharedState,
     opened: OpenUrls,
@@ -215,7 +241,11 @@ impl Live {
         !self.retiring()
             && !self.stop.is_cancelled()
             && !self.requests.is_closed()
-            && self.state.capabilities.get().is_some_and(|c| !c.close)
+            && self
+                .state
+                .capabilities
+                .get()
+                .is_some_and(|c| c.keep_detached)
     }
 
     pub(crate) fn supports_images(&self) -> bool {
@@ -246,6 +276,7 @@ impl Live {
         roots: Vec<PathBuf>,
         confirmed: &Option<Value>,
         dir: PathBuf,
+        initial: Option<Initial>,
     ) -> Option<Self> {
         let mut sessions = host.agents.sessions.borrow_mut();
         sessions.retain(|(_, token)| !token.is_cancelled());
@@ -262,6 +293,7 @@ impl Live {
         let background = Rc::new(crate::task::Background::default());
         host.sessions
             .try_send(SessionJob {
+                initial,
                 background: background.clone(),
                 state: state.clone(),
                 opened: opened.clone(),
@@ -325,6 +357,11 @@ impl Live {
             _=cancel.cancelled()=>{ self.stop.cancel(); Err(FAILED) },
             result=rx=>result.map_err(|_|FAILED)?,
         }
+    }
+
+    pub(super) fn bind(&mut self, id: &str, confirmed: Value) {
+        Rc::make_mut(&mut self.binding).id = id.to_owned();
+        self.confirmed = Some(confirmed);
     }
 
     pub(crate) fn bound_to(&self, task: &Value) -> bool {
@@ -470,26 +507,65 @@ impl SessionJob {
         let (background, rx) = mpsc::channel(1);
         let binding = &self.binding;
         let (finished, completion) = oneshot::channel();
-        let process = pool::Process::attach(
-            host,
-            pool::Job {
-                binding: binding.clone(),
-                roots: self.roots,
-                observer: snapshot::Observer::new(host, &binding.engine, binding.revision.clone()),
-                values: self.configuration,
-                updates: std::sync::Arc::new(std::sync::Mutex::new(Updates {
-                    state: self.state.clone(),
-                    opened: self.opened.clone(),
-                    background: Some(background),
-                    events: Some(tx),
-                    rewound: Some(rewound),
-                    ..Default::default()
+        let job = pool::Job {
+            binding: binding.clone(),
+            roots: self.roots,
+            observer: snapshot::Observer::new(host, &binding.engine, binding.revision.clone()),
+            values: self.configuration,
+            updates: std::sync::Arc::new(std::sync::Mutex::new(Updates {
+                state: self.state.clone(),
+                opened: self.opened.clone(),
+                background: Some(background),
+                events: Some(tx),
+                rewound: Some(rewound),
+                ..Default::default()
+            })),
+            requests: self.requests,
+            stop: self.stop.clone(),
+            finished,
+        };
+        let process = async {
+            let Some(initial) = self.initial else {
+                if let Some(process) = pool::Process::attach(host, job) {
+                    process.run().await;
+                }
+                return;
+            };
+            // 独占进程只服务这一个会话，不进入可跨任务复用的恢复池。
+            let mut bound = None;
+            let key = &initial.key;
+            let action = Action::Create(settings::Creation {
+                host,
+                task: &initial.task,
+                previous: None,
+                cwd: &binding.cwd,
+                dir: &initial.dir,
+                key,
+                cancel: &initial.cancel,
+                change: initial.change.as_ref(),
+                include_state: initial.state,
+                roots: job.roots,
+                updates: Default::default(),
+                bound: &mut bound,
+                dedicated: Some(Box::new(Dedicated {
+                    routes: Default::default(),
+                    observer: job.observer,
+                    stop: job.stop,
+                    updates: job.updates,
+                    commands: job.requests,
+                    reply: initial.reply,
                 })),
-                requests: self.requests,
-                stop: self.stop.clone(),
-                finished,
-            },
-        );
+            });
+            let _ = probe(
+                &binding.engine,
+                &binding.record,
+                &binding.cwd,
+                action,
+                &binding.saved,
+            )
+            .await;
+            drop(job.finished);
+        };
         // SDK 回调跨线程，只交出已匹配的请求。连接结束时排空最后一条通知。
         let publish = async {
             while let Some(event) = events.recv().await {
@@ -537,11 +613,7 @@ impl SessionJob {
             host.views.detached.notify_one();
         };
         // 首个任务驱动 SDK，但它的关闭回执不依赖其余任务退出。
-        tokio::join!(session, async move {
-            if let Some(process) = process {
-                process.run().await;
-            }
-        });
+        tokio::join!(session, process);
     }
 }
 

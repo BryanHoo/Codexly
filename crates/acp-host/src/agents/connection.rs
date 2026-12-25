@@ -26,6 +26,7 @@ use std::{env, process::Stdio, time::Duration};
 use tokio::{process::Command, sync::watch, time::timeout};
 use tokio_util::codec::{FramedRead, FramedWrite, LinesCodec};
 
+const NEEDS_LIVE: &str = "ACP_SESSION_REQUIRES_LIVE_CONNECTION";
 const DOCTOR: &str = "ACP_HOST_DOCTOR_FAILED";
 use codefree::ENGINE as CODEFREE;
 
@@ -198,7 +199,13 @@ fn initialize_session(
             .as_ref()
             .and_then(|m| m.get("steering"))
             .is_some_and(|v| v["supported"] == true),
-        close: init.agent_capabilities.session_capabilities.close.is_some(),
+        keep_detached: init.agent_capabilities.session_capabilities.close.is_none()
+            || (!init.agent_capabilities.load_session
+                && init
+                    .agent_capabilities
+                    .session_capabilities
+                    .resume
+                    .is_none()),
         load: init.agent_capabilities.load_session,
         image: init.agent_capabilities.prompt_capabilities.image,
         directories,
@@ -227,7 +234,8 @@ async fn exchange(
     let mut session = ClientSessionCapabilities::new().config_options(
         SessionConfigOptionsCapabilities::new().boolean(BooleanConfigOptionCapabilities::new()),
     );
-    if matches!(action, Action::Pool(_)) {
+    let dedicated = matches!(&action,Action::Create(r) if r.dedicated.is_some());
+    if dedicated || matches!(action, Action::Pool(_)) {
         session = session
             .cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new())
             .rewind(agent_client_protocol::v1::schema::SessionRewindCapabilities::new());
@@ -236,7 +244,8 @@ async fn exchange(
         session =
             session.cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new());
     }
-    let projecting = matches!(action, Action::Load(..)) || matches!(action, Action::Pool(_));
+    let projecting =
+        dedicated || matches!(action, Action::Load(..)) || matches!(action, Action::Pool(_));
     if projecting {
         session = session
             .compaction(CompactionCapabilities::new())
@@ -248,7 +257,10 @@ async fn exchange(
             .plan(PlanCapabilities::new())
             .subagents(SubagentCapabilities::new());
     }
-    if matches!(action, Action::Authenticate(_, _, Some(_))) || matches!(action, Action::Pool(_)) {
+    if dedicated
+        || matches!(action, Action::Authenticate(_, _, Some(_)))
+        || matches!(action, Action::Pool(_))
+    {
         capabilities = capabilities.elicitation(
             ElicitationCapabilities::new()
                 .form(ElicitationFormCapabilities::new())
@@ -463,9 +475,11 @@ async fn exchange(
             if !directories {
                 request.roots.clear();
             }
-            // 首次初始化使用短连接。只允许能恢复原生会话的 Agent 创建任务。
-            if !restorable {
-                return Err(FAILED);
+            // 在写入创建意图之前切到独占连接，不能关闭刚创建的唯一可用会话。
+            if let Some(live) = &request.dedicated {
+                initialize_session(&init, engine, &live.updates)?;
+            } else if !restorable {
+                return Err(NEEDS_LIVE);
             }
             settings::create(
                 &cx,
@@ -888,7 +902,8 @@ async fn probe(
     } else {
         None
     };
-    let pooled = matches!(action, Action::Pool(_));
+    let pooled = matches!(action, Action::Pool(_))
+        || matches!(&action,Action::Create(r) if r.dedicated.is_some());
     let (mut child, guard) = spawn(command, record, cwd, paths, monitor)?;
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
     let input = FramedRead::new(
@@ -929,6 +944,11 @@ async fn probe(
     };
     let routes = match &action {
         Action::Pool(process) => process.routes(),
+        Action::Create(req) => req
+            .dedicated
+            .as_ref()
+            .map(|d| d.routes.clone())
+            .unwrap_or_default(),
         Action::Resume(request, _) => {
             let routes = pool::Routes::default();
             routes.insert(request.id, &request.updates);
@@ -1026,6 +1046,7 @@ async fn probe(
                             && let Some(id) = msg.params()["sessionId"]
                                 .as_str()
                                 .filter(|id| !id.is_empty() && id.len() <= 1024)
+                            && routes.lookup(id).is_none()
                             && let Ok(mut entries) = opening.lock()
                             && (entries.len() < 16 || entries.contains_key(id))
                             && serde_json::to_vec(&msg.params()["update"])
@@ -1364,7 +1385,8 @@ impl Catalog {
                             previous: Option<&Value>,
                             roots: Vec<PathBuf>,
                             change: Option<&Value>,
-                            state: bool| {
+                            state: bool,
+                            mut slot: Option<&mut Option<Live>>| {
             let (current, defaults, revision) = self.source_at(engine, Some(cwd)).await?;
             if current != stored {
                 return Err(FAILED);
@@ -1382,11 +1404,12 @@ impl Catalog {
             } else {
                 defaults
             };
-            let observer = snapshot::Observer::new(host, engine, revision);
+            let observer = snapshot::Observer::new(host, engine, revision.clone());
             let (dir, lock, owner) = settings::claim_initialization(host, base, key).await?;
             let mut bound = None;
             let action = Action::Create(settings::Creation {
-                roots,
+                dedicated: None,
+                roots: roots.clone(),
                 host,
                 task,
                 previous,
@@ -1400,11 +1423,52 @@ impl Catalog {
                 bound: &mut bound,
             });
             let result = probe(engine, &record, cwd, action, &saved).await;
+            let result = if result == Err(NEEDS_LIVE)
+                && previous.is_none()
+                && let Some(target) = slot.as_deref_mut()
+            {
+                let (reply, rx) = tokio::sync::oneshot::channel();
+                let initial = live::Initial {
+                    task: task.clone(),
+                    change: change.cloned(),
+                    state,
+                    cancel: cancel.clone(),
+                    dir: dir.clone(),
+                    key: key.to_owned(),
+                    reply,
+                };
+                let binding = live::Binding {
+                    revision,
+                    project: task["projectId"].as_str().unwrap_or("temporary").to_owned(),
+                    task: task["id"].as_str().unwrap_or_default().to_owned(),
+                    engine: engine.to_owned(),
+                    id: String::new(),
+                    cwd: cwd.to_owned(),
+                    record: record.clone(),
+                    saved: saved.clone(),
+                };
+                *target = Live::start(
+                    host,
+                    binding,
+                    roots,
+                    &None,
+                    base.join("history").join(key),
+                    Some(initial),
+                );
+                rx.await
+                    .map_err(|_| FAILED)
+                    .map(|(options, task, pending)| {
+                        bound = Some((task, pending));
+                        options
+                    })
+            } else {
+                result
+            };
             Catalog::release(host, &lock, &owner).await?;
             let options = result?;
             let (task, pending) = bound.ok_or(FAILED)?;
             let confirmed = options.get("configOptions").unwrap_or(&options);
-            settings::save_configuration(
+            let stored = settings::save_configuration(
                 host,
                 base,
                 key,
@@ -1414,6 +1478,9 @@ impl Catalog {
                 cancel,
             )
             .await?;
+            if let Some(Some(live)) = slot {
+                live.bind(task["sessionId"].as_str().ok_or(FAILED)?, stored);
+            }
             if let Some(mut observer) = observer
                 && let Some(options) = confirmed.as_array()
             {
@@ -1431,10 +1498,11 @@ impl Catalog {
             else {
                 return Err(FAILED);
             };
-            if let Some(slot) = slot {
+            let mut slot = slot;
+            if let Some(slot) = slot.as_deref_mut() {
                 Live::close(slot).await;
             }
-            return create(task, None, roots, change, state).await;
+            return create(task, None, roots, change, state, slot).await;
         }
         // 连接身份与模型缓存使用同一份启动前快照。回放和分支仍只读取供应商配置。
         let (saved, revision) = if matches!(restore, Restore::Config { .. }) {
@@ -1526,6 +1594,7 @@ impl Catalog {
                             roots.clone(),
                             &previous,
                             base.join("history").join(key),
+                            None,
                         );
                     }
                     if let Some(live) = slot {
@@ -1533,7 +1602,8 @@ impl Catalog {
                         let response = live.request(values.as_ref(), state, cancel).await;
                         if response == Err(settings::MISSING) && retry.is_some() {
                             Live::close(slot).await;
-                            return create(task, previous.as_ref(), roots, change, state).await;
+                            return create(task, previous.as_ref(), roots, change, state, None)
+                                .await;
                         }
                         let options = response?;
                         if writing {
@@ -1583,7 +1653,7 @@ impl Catalog {
             && let Some((change, state)) = retry
         {
             let roots = settings::session_roots(cwd, previous.as_ref(), selected)?;
-            return create(task, previous.as_ref(), roots, change, state).await;
+            return create(task, previous.as_ref(), roots, change, state, None).await;
         }
         let options = result?;
         if writing || completing {

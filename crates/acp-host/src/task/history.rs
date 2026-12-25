@@ -300,14 +300,19 @@ pub(super) async fn acquire(
     view: &mut views::View,
     id: &str,
 ) -> Option<(String, PathBuf, bool)> {
+    let (key, dir) = location(host, id).await?;
+    let acquired = view.acquire(host, &dir).await?;
+    Some((key, dir, acquired))
+}
+
+async fn location(host: &Host, id: &str) -> Option<(String, PathBuf)> {
     let key = encode_lower_hex(Sha256::digest(id.as_bytes()));
     let history = host.agents.history_dir()?;
     // 历史目录尚不存在时也用应用目录的真实路径，避免目录创建后同一视图改用另一个锁键。
     let base = tokio::fs::canonicalize(history.parent()?).await.ok()?;
     let root = directory(base.join(history.file_name()?)).await?;
     let dir = directory(root.join(&key)).await?;
-    let acquired = view.acquire(host, &dir).await?;
-    Some((key, dir, acquired))
+    Some((key, dir))
 }
 
 // 调用方已持有任务视图和缓存租约。淘汰可能只完成了一半，必须按原头完整回放后才可恢复配置或发送。
@@ -445,9 +450,15 @@ pub(super) async fn read(
             }
         }
     }
+    let check_access = cached.is_some()
+        && p["localOnly"] == false
+        && p["summary"] != true
+        && task["status"] == "idle"
+        && !view.live.as_ref().is_some_and(|l| l.bound_to(&task));
     let pending = deferred.map(|plan| (plan, dir.clone(), key.clone()));
     let repair = acquired && running.is_none();
     let task_id = id.to_owned();
+    let access_key = key.clone();
     let stop = cancel.clone();
     let (turns, cursor) = tokio::task::spawn_blocking(move || {
         let (mut turns, next) = match cached {
@@ -469,7 +480,7 @@ pub(super) async fn read(
         "unavailable"
     } else if external {
         "external"
-    } else if running.is_some() || task["sessionId"].is_null() {
+    } else if running.is_some() || task["sessionId"].is_null() || background.is_some() {
         "writable"
     } else {
         "unavailable"
@@ -507,6 +518,42 @@ pub(super) async fn read(
     }
     if let Some(bg) = background.as_ref() {
         bg.merge(&mut snapshot, p["cursor"].is_null())?;
+    }
+    if check_access {
+        // 先显示已提交的缓存。恢复期间保持串行写入权，本地搜索仍可读取已提交代际。
+        snapshot["writeAccess"] = json!("checking");
+        host.complete(message["id"].as_i64()?, Ok(snapshot)).ok()?;
+        drop(boundary);
+        let identity = (scope["id"].as_str()?.to_owned(), id.to_owned());
+        host.views.checking.borrow_mut().insert(identity.clone());
+        let writable = async {
+            let cwd = authorized_directory(host, scope, Some(cwd)).await?;
+            if metadata(host, scope, id, &cancel).await? != task {
+                return None;
+            }
+            host.agents
+                .restore_session(
+                    host,
+                    &task,
+                    &access_key,
+                    &cwd,
+                    &cancel,
+                    crate::agents::Restore::Config {
+                        directories: None,
+                        change: None,
+                        state: true,
+                        slot: Some(&mut view.live),
+                    },
+                )
+                .await
+                .ok()
+        }
+        .await
+        .is_some();
+        host.views.checking.borrow_mut().remove(&identity);
+        let access = if writable { "writable" } else { "unavailable" };
+        let _=host.send(json!({"projectId":scope["id"],"event":{"provider":engine,"type":"acp.write_access.updated","taskId":id,"payload":{"access":access}}}));
+        return Some(Value::Null);
     }
     if let Some((plan, dir, key)) = pending {
         // 保持任务串行权与缓存租约，先交付已有正文，再修复同一绑定，避免后台任务覆盖新回合。

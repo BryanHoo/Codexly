@@ -292,7 +292,7 @@ turn.start  turn.steer
 
 ## Codexly 私有宿主协议
 
-下列 76 个名字来自 [host-dispatch.ts](../../packages/provider-acp/src/host-dispatch.ts) 和 [host-session.ts](../../packages/provider-acp/src/host-session.ts) 的方法判断和分支。每行按前缀分组。它们属于 Codexly 内部协议，有些只用于兼容或返回不支持。外部 Agent 只接收协商过的 ACP 方法。
+下列 76 个名字来自 冻结版的 `host-dispatch.ts` 和 `host-session.ts` 的方法判断和分支。每行按前缀分组。它们属于 Codexly 内部协议，有些只用于兼容或返回不支持。外部 Agent 只接收协商过的 ACP 方法。
 
 - `agent.authElicitation`、`agent.authenticate`、`agent.inspect`、`agent.legacyDefaults`、`agent.logout`、`agent.models`、`agent.quota`
 - `agents.configure`、`agents.install`、`agents.list`、`agents.progress`、`agents.remove`
@@ -321,7 +321,7 @@ turn.start  turn.steer
 - `project.list`、`project.read`
 - `task.bindings`、`task.list`、`task.patch`、`task.preview`、`task.put`、`task.read`、`task.remove`
 
-Rust 候选宿主直接发起其中 19 个操作。Web 和桌面端的任务列表由[共享目录搜索](../../crates/service/src/catalog_search.rs)直接查询。`task.list` 保留在反向协议中，由目录集成测试通过 `acp_response` 校验筛选和分页。
+Rust 宿主直接发起其中 19 个操作。Web 和桌面端的任务列表由[共享目录搜索](../../crates/service/src/catalog_search.rs)直接查询。`task.list` 保留在反向协议中，由目录集成测试通过 `acp_response` 校验筛选和分页。
 
 ## 共享事件契约
 
@@ -351,7 +351,7 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 
 ## 如何使用清单
 
-复查路由注册时，按 [Web 服务测试](../../src/rust-web-server.test.ts)的方式使用临时应用目录、环回端口和[模拟宿主](../../tests/fixtures/fake-acp-host.mjs)。将前两张表展开并去重，用 `sample` 替换路径占位符，逐条对照 `OPTIONS` 响应的 `Allow`。已停用入口使用原方法和示例任务 ID 断言 404。注册检查通过后，再使用具有不同权限的真实调用方验证业务行为。
+复查路由注册时，按 [Web 服务测试](../../src/rust-web-server.test.ts)的方式使用临时应用目录、环回端口和[传输故障夹具](../../src/rust-acp-transport.test.ts)。将前两张表展开并去重，用 `sample` 替换路径占位符，逐条对照 `OPTIONS` 响应的 `Allow`。已停用入口使用原方法和示例任务 ID 断言 404。注册检查通过后，再使用具有不同权限的真实调用方验证业务行为。
 
 迁移前将每行关联到实际调用方、前置状态、请求样本、响应与错误、事件和持久化结果。使用相同样本在隔离目录中分别跑冻结版本与候选版本。每项记录测试路径、平台、结果、差异解释。未运行标为待验。新增或下线入口须同步更新测试和决策记录。迁移完成后按本页提交号查阅已删除的旧源码。
 
@@ -368,12 +368,15 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 
 **待验**。逐路由授权后的完整业务结果、各窗口实际 IPC、SDK 的扩展字段与回放取消、Windows 占用文件更新及回滚、旧登录项跨版本启动、Web 与桌面混合版本互斥、真实手机和桌面端到端延迟及进程资源。静态集合比对依赖当前源码结构，迁移分派实现时须同步替换检查入口并保留预期集合。
 
-## 阶段 3 候选宿主复测
+## 阶段 3 双端切换与复测
 
-本轮在 macOS 上对照旧编译宿主与 Rust release 产物。测试通过 `CODEXLY_COMPILED_ACP_HOST` 指定候选路径，生产入口仍使用旧宿主。
+本轮在 macOS 上对照旧编译宿主与 Rust release 产物。测试通过 `CODEXLY_COMPILED_ACP_HOST` 指定编译路径，切换后生产入口和测试均使用 Rust 产物。
 
-- [静态契约](../../tests/rust-backend-contract.test.ts)核对两套分派中的 76 个方法、共享目录的 20 个允许操作和 30 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
+- Web 平台包与桌面 sidecar 使用同一 Cargo 构建入口。macOS arm64 已比对二进制、安装本地 npm 归档并验证协议，移除旧 TS 宿主入口和 Bun 构建依赖。旧队列和附件的兼容测试改用[冻结文件](../../tests/fixtures/legacy-acp)。
+- Playwright 与 Web 开发回放通过[原生目录夹具](../../crates/service/examples/seed_workspace.rs)初始化隔离库。Chromium、Firefox、WebKit 在 390px 和 1280px 下均通过首发、刷新和继续发送的界面测试。该组用例使用模拟会话，宿主通信由另行运行的原生集成测试覆盖。
+
+- [静态契约](../../tests/rust-backend-contract.test.ts)核对 Rust 分派与冻结清单中的 76 个方法、共享目录的 20 个允许操作和 30 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
 - 隔离目录临时对照覆盖 68 个方法。分别使用格式错误的输入、缺失任务、已存在的空闲任务，比较返回值和错误码。校验并归一化新任务 UUID、时间和临时路径后，三组结果一致。未覆盖 `agent.authenticate`、`agent.logout`、`agents.configure`、`agents.install`、`agents.list`、`application.instructions.save`、`providers.disable`、`providers.set`。这些样本以拒绝路径为主。[stdio 回归](../../crates/acp-host/tests/stdio.rs)保留了本轮发现的格式错误、任务归属和附件导出用例。
-- [Web](../../src/rust-web-server.test.ts)通过真实编译宿主和只声明 loadSession 的外部夹具验证临时目录切换。[桌面原生目录](../../desktop/src-tauri/src/application/acp_host/acp_tests.rs)用支持 resume 的夹具验证回合、标题、任务管理与事件。仅支持新建且不能恢复的 Agent 仍有兼容差异。Web 与 Tauri 实际应用同时运行、混合版本互相接管仍待验。
+- [Web](../../src/rust-web-server.test.ts)通过真实编译宿主和只声明 loadSession 的外部夹具验证临时目录切换。[桌面原生目录](../../desktop/src-tauri/src/application/acp_host/acp_tests.rs)用无恢复能力的夹具验证首发、标题、任务管理与事件。Web 与 Tauri 实际应用同时运行、混合版本互相接管仍待验。
 - 临时 HOME 下，本机 Codex 与 Antigravity 通过 v1 握手。CodeFree O 返回 v1 和未登录状态，两套宿主均拒绝 doctor。Codex 另通过进程复用与释放测试。未覆盖所有 Agent 的登录后生成与工具交互。
 - 本机微基准使用模拟目录回调、1,000 回合本地历史和每页 20 回合，交替执行 7 轮取中位数。旧宿主与 Rust 宿主从启动到第一次 retain 分别为 19.75 和 7.90 ms，首次读取 1.21 和 0.84 ms，后续 30 次读取的中位数为 0.48 和 0.46 ms，读取后 RSS 为 51.14 和 8.72 MiB。整轮子进程 CPU 时间为 31.65 和 17.01 ms。此项不包含 Agent 推理、界面首字延迟及跨平台长会话。

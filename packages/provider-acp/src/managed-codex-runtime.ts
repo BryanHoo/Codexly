@@ -5,12 +5,9 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 export const CODEX_ACP_PACKAGE = "@agentclientprotocol/codex-acp";
 
-declare const Bun: { resolveSync(specifier: string, directory: string): string };
-
 // Codex 随适配器安装在运行目录。只定位清单，不让编译宿主加载目录中的外部代码。
 export function resolveCodexManifest(entry: string, name: string): string {
   const specifier = `${name}/package.json`;
-  if (typeof Bun !== "undefined") return Bun.resolveSync(specifier, dirname(entry));
   return createRequire(entry).resolve(specifier);
 }
 

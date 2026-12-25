@@ -92,6 +92,5 @@ export {
   type AcpAgentServices,
 } from "./acp-service.js";
 
-export { HostOutput, createHostOutputStream, HOST_OUTPUT_BUDGET } from "./host-output.js";
 export { NPM_REGISTRIES, selectRegistryOrder, type RegistryOrder } from "./npm-registry.js";
 export { openSystemBrowser } from "./system-browser.js";

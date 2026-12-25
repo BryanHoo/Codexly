@@ -126,9 +126,6 @@ catalogs:
     better-sqlite3:
       specifier: 13.0.3
       version: 13.0.3
-    bun:
-      specifier: 1.4.5-canary.20261209.1
-      version: 1.4.5-canary.20261209.1
     class-variance-authority:
       specifier: 0.7.1
       version: 0.7.1
@@ -279,9 +276,6 @@ importers:
       better-sqlite3:
         specifier: 'catalog:'
         version: 13.0.3
-      bun:
-        specifier: 'catalog:'
-        version: 1.4.5-canary.20261209.1
       dependency-cruiser:
         specifier: 'catalog:'
         version: 18.1.0
@@ -1795,70 +1789,6 @@ packages:
   '@opentelemetry/api@1.9.1':
     resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
     engines: {node: '>=8.0.0'}
-
-  '@oven/bun-darwin-aarch64@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-YUpJlfKcO/EHkW8+zTIh/4zhLn6qI0EK28dRAQq+B53cBt/tMypioetbfG/2AXFtGVnhNfuBSG81/dcz5b6HuQ==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@oven/bun-darwin-x64@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-XAlpYoZuOwlKUCoP0U2A+M1A4C0lEnxnnHATS0lfMGp2r+UfyhPzIIkR32AwAnIrzxINnVEpmwFnqmX12ia/fw==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@oven/bun-freebsd-aarch64@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-bCsk7Vlkb/tkD6XKPaqUjVlCczpB168k+pW4k1bLg/iF6yAFEpv4QMfk6Xx0UNr42M8zGLDFi60n4cCu+nX6+Q==}
-    cpu: [arm64]
-    os: [freebsd]
-
-  '@oven/bun-freebsd-x64@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-otSaXEYxHJz4T18BwJ0LRa9JhtaBfPRZIZ/1Hmsi1SR7hwKnIQVzUEUIpaFu+ZQuJVVp4ZdpbZmXEqUd/QJskA==}
-    cpu: [x64]
-    os: [freebsd]
-
-  '@oven/bun-linux-aarch64-android@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-8cwBhf8buu1J4GQ3zO8p0byWeVbYn1p0Tyff7UG9zY9Tn8YiqHnA0x6YZUQyvNh46B7fvqtMyAs2SUqCJAZIHA==}
-    cpu: [arm64]
-    os: [android]
-
-  '@oven/bun-linux-aarch64-musl@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-RuNhDcB2Bq1bySdMuGuvKf/OhJRv12tEG6umfgBsW7hngoLZW93SKlqirW8LDdyt4/DDW2KEIv+ypV3sQYYkYA==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@oven/bun-linux-aarch64@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-ezkN6EAIYJkVB5prSBsPnaLglo14qamTiMVAPxx4JP6p8ebKKCsgLBfOTDDaw3p0TWIbEVnwFJZgk9uCPEQbMA==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@oven/bun-linux-x64-android@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-pgrshI2kxVbuJAVDilI8zorP/OTtU1S3u/PGFwUUaBfFwmD1vmDIet2ExO7hZTApwrULp6DHyvu2WuSlEyHlLQ==}
-    cpu: [x64]
-    os: [android]
-
-  '@oven/bun-linux-x64-musl@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-2V5644/mpVvupbUMebbHAZM0FxbzpnWnbG8+eCIHqG1QPmRiDjupRgPlkU72/2pY9Cvo4aDlclo0kf2430oTfA==}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@oven/bun-linux-x64@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-s8oc82Jv6TncnUmuBXW/5tkVNrfz1Gjv/NmQwKUO7ApV9TXqWRt1yEr9NP5R89rDfvVjhugXMYXwemyTizhODg==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@oven/bun-windows-aarch64@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-0ZPvVSZ1tQzMJQ6MfKx0B6ZbZom+AlQHpmb1mChOqLIxvnaU35kZJFNKoNIsDRP5tnBQCeYnpqMmlfLUAN5k9w==}
-    cpu: [arm64]
-    os: [win32]
-
-  '@oven/bun-windows-x64@1.4.5-canary.20261209.1':
-    resolution: {integrity: sha512-KjxP7I/I3nDMemkVc4jbt23IUsk4HAu+i7YJ/pAoTpsb0XRii43lXWYjycb4GSaszbagXF9sBi6TbRhTcecWAA==}
-    cpu: [x64]
-    os: [win32]
 
   '@oxc-parser/binding-android-arm-eabi@0.161.0':
     resolution: {integrity: sha512-7rZxHs0ZndC5wp8OAooueAJp+qMjycAvhGerKMg8Kc3y2x7pdvqJ6m9YxIwZ/cao0/w9R5/HL63zRMWrL7+PYQ==}
@@ -4280,12 +4210,6 @@ packages:
 
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
-
-  bun@1.4.5-canary.20261209.1:
-    resolution: {integrity: sha512-c1HbXkxSua84JQqDJ7LnUlOC9zdzN8lA/DTl9DvlOFhrPRtwS6Or8goMhgbkiJK2QyBBPDpd22GHYK69j1sPqA==}
-    cpu: [arm64, x64]
-    os: [darwin, linux, android, freebsd, win32]
-    hasBin: true
 
   bundle-require@5.1.0:
     resolution: {integrity: sha512-3WrrOuZiyaaZPWiEt4G3+IffISVC9HYlWueJEBWED4ZH4aIAC2PnkdnuRrR94M+w6yGWn4AglWtJtBI8YqvgoA==}
@@ -8055,42 +7979,6 @@ snapshots:
   '@opentelemetry/api@1.9.1':
     optional: true
 
-  '@oven/bun-darwin-aarch64@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-darwin-x64@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-freebsd-aarch64@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-freebsd-x64@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-linux-aarch64-android@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-linux-aarch64-musl@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-linux-aarch64@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-linux-x64-android@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-linux-x64-musl@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-linux-x64@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-windows-aarch64@1.4.5-canary.20261209.1':
-    optional: true
-
-  '@oven/bun-windows-x64@1.4.5-canary.20261209.1':
-    optional: true
-
   '@oxc-parser/binding-android-arm-eabi@0.161.0':
     optional: true
 
@@ -10436,21 +10324,6 @@ snapshots:
     dependencies:
       base64-js: 1.5.1
       ieee754: 1.2.1
-
-  bun@1.4.5-canary.20261209.1:
-    optionalDependencies:
-      '@oven/bun-darwin-aarch64': 1.4.5-canary.20261209.1
-      '@oven/bun-darwin-x64': 1.4.5-canary.20261209.1
-      '@oven/bun-freebsd-aarch64': 1.4.5-canary.20261209.1
-      '@oven/bun-freebsd-x64': 1.4.5-canary.20261209.1
-      '@oven/bun-linux-aarch64': 1.4.5-canary.20261209.1
-      '@oven/bun-linux-aarch64-android': 1.4.5-canary.20261209.1
-      '@oven/bun-linux-aarch64-musl': 1.4.5-canary.20261209.1
-      '@oven/bun-linux-x64': 1.4.5-canary.20261209.1
-      '@oven/bun-linux-x64-android': 1.4.5-canary.20261209.1
-      '@oven/bun-linux-x64-musl': 1.4.5-canary.20261209.1
-      '@oven/bun-windows-aarch64': 1.4.5-canary.20261209.1
-      '@oven/bun-windows-x64': 1.4.5-canary.20261209.1
 
   bundle-require@5.1.0(esbuild@0.27.7):
     dependencies:

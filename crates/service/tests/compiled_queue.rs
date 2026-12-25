@@ -92,25 +92,23 @@ async fn session(root: &Path, previous: Option<String>) -> String {
 async fn compiled_queue_survives_host_restart() {
     let root = tempfile::tempdir().unwrap();
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let seed = r#"
-        import {HistoricalTaskAttachments} from './packages/core/src/task-attachments.ts';
-        import {FileTaskQueueRepository} from './packages/core/src/file-task-queue.ts';
-        const root=process.env.QUEUE_FIXTURE;
-        const a=await new HistoricalTaskAttachments(root+'/history/task-attachments').prepare('t',{text:'',files:[],images:[],skills:[],textAttachments:[{name:'proof.txt',text:'proof'}]});
-        await new FileTaskQueueRepository(root+'/queues').addQueue({id:'q',taskId:'t',projectId:'p',clientUserMessageId:'message',input:{type:'prompt',text:'queued',skills:[],attachments:a.map(({id})=>({id}))},status:'editing'});
-    "#;
+    let fixture = repo.join("tests/fixtures/legacy-acp");
+    let target = root.path().join("engines/acp");
+    // 复制旧版生成的队列、正文和引用。每次测试只操作自己的临时目录。
+    fn copy_tree(source: &Path, target: &Path) {
+        std::fs::create_dir_all(target).unwrap();
+        for entry in std::fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let dest = target.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_tree(&entry.path(), &dest);
+            } else {
+                std::fs::copy(entry.path(), dest).unwrap();
+            }
+        }
+    }
+    copy_tree(&fixture, &target);
     tokio::time::timeout(Duration::from_secs(30), async {
-        assert!(
-            Command::new(repo.join("node_modules/bun/bin/bun.exe"))
-                .current_dir(repo)
-                .env("QUEUE_FIXTURE", root.path().join("engines/acp"))
-                .args(["--eval", seed])
-                .kill_on_drop(true)
-                .status()
-                .await
-                .unwrap()
-                .success()
-        );
         let old = session(root.path(), None).await;
         session(root.path(), Some(old)).await;
     })

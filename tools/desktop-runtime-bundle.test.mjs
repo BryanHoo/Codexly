@@ -19,8 +19,8 @@ void test("桌面资源只分发 ACP sidecar 与运行时清单和许可证", as
   assert.deepEqual(manifest.engines, {});
   assert.deepEqual((await readdir(runtime)).sort(), ["licenses", "manifest.json"]);
   assert.deepEqual((await readdir(join(runtime, "licenses"))).sort(), [
-    "ACP-SDK-LICENSE",
-    "BUN-LICENSE.md",
+    "Apache-2.0",
+    "Codexly-MIT",
   ]);
   assert.ok((await stat(host)).size > 0);
   if (manifest.platform === process.platform && manifest.arch === process.arch) {

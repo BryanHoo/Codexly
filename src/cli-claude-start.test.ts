@@ -1,5 +1,5 @@
+import { registerFixtureAgents } from "./rust-web-server.js";
 import { createRustWebServer } from "./rust-web-server.js";
-import { fileURLToPath } from "node:url";
 import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +23,7 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
     defaultAgent: "claude",
     defaultModel: "model-a",
   });
+  registerFixtureAgents(root);
   const offline = join(root, "codex-offline");
   const restore = join(root, "claude-restore");
   const launches = join(root, "launches");
@@ -51,7 +52,6 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
       { staticRoot: join(root, "web"), workspaceRoots: [root] },
       root,
       { ...process.env, CODEXLY_FIXTURE_CONTROL: root },
-      fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
     );
     address = await app.listen({ host: "127.0.0.1", port: 0 });
     return {

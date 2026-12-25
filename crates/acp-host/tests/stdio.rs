@@ -34,7 +34,16 @@ impl Peer {
         Self::spawn(command, path, start, data)
     }
 
-    fn spawn(mut command: Command, path: &Path, start: &str, data: &Path) -> Self {
+    fn spawn(command: Command, path: &Path, start: &str, data: &Path) -> Self {
+        Self::with_path(command, path, start, data, &path.join("bin space"))
+    }
+    fn with_path(
+        mut command: Command,
+        path: &Path,
+        start: &str,
+        data: &Path,
+        search: &Path,
+    ) -> Self {
         let mut child = command
             .env_remove("CODEXLY_GLOBAL_INSTRUCTIONS_FILE")
             .env_remove("CODEX_PATH")
@@ -52,7 +61,7 @@ impl Peer {
             .env_remove("ANTHROPIC_BEDROCK_BASE_URL")
             .env_remove("AWS_BEARER_TOKEN_BEDROCK")
             .env("CODEXLY_APP_STARTED_AT_MS", start)
-            .env("PATH", path.join("bin space"))
+            .env("PATH", search)
             .env("SHELL", path.join("test-shell"))
             .env("CODEX_HOME", path.join(".codex"))
             .env("CLAUDE_CONFIG_DIR", path.join(".claude"))
@@ -112,6 +121,53 @@ impl Peer {
             success
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "发布作业安装真实 CodeFree O 包，需要 npm 和网络"]
+async fn compiled_codefree_registry_install_and_handshake() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    let db = LocalCatalog::at(path).unwrap();
+    let mut command = Command::new(HOST);
+    command
+        .env("XDG_CONFIG_HOME", path)
+        .env("XDG_DATA_HOME", path)
+        .env("XDG_CACHE_HOME", path);
+    let search = std::env::var_os("PATH").unwrap();
+    let mut peer = Peer::with_path(
+        command,
+        path,
+        "",
+        &path.join("宿主 data"),
+        Path::new(&search),
+    );
+    // 通过编译宿主安装，目录回调交给真实 SQLite。未登录时只检查身份，不发起认证。
+    let engine = "acp-codefree-o";
+    peer.send(json!({"id":7,"method":"agents.install","params":{"engine":engine}}))
+        .await;
+    loop {
+        let frame = peer.read_with_timeout(330).await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+        } else if frame["id"] == 7 {
+            let row = frame["result"]["agents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["engine"] == engine)
+                .unwrap();
+            assert_eq!(row["installed"], true);
+            assert_eq!(row["installedVersion"], row["version"]);
+            break;
+        }
+    }
+    let page = peer
+        .agents(&db, "agent.inspect", json!({"engine":engine}))
+        .await;
+    assert_eq!(page["result"]["authStatus"]["kind"], "none", "{page}");
+    assert_eq!(page["result"]["protocolVersion"], 1);
+    peer.finish(true).await;
 }
 
 fn start(path: &Path, id: i64, project: &str) -> Value {

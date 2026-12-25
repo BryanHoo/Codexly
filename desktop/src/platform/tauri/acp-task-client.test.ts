@@ -57,7 +57,7 @@ it("ACP 历史与会话布尔配置使用任务身份，不初始化旧引擎", 
   expect(invoke).toHaveBeenCalledWith("acp_task_request", {
     projectId: "p",
     method: "task.read",
-    params: { taskId: "t" },
+    params: { taskId: "t", localOnly: false },
   });
   expect(invoke).toHaveBeenCalledWith("acp_task_request", {
     projectId: "p",

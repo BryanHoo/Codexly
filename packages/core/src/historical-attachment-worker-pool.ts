@@ -8,8 +8,6 @@ import { Worker } from "node:worker_threads";
 import type { AgentAttachmentKind } from "@codexly/protocol";
 import { estimateRetainedBytes, RetainedWorkBudget } from "./retained-work-budget.js";
 
-declare const Bun: unknown;
-
 export type AttachmentWorkerJob = Readonly<{
   operation: "persist" | "read";
   source: Readonly<{ type: "file" | "base64" | "text"; path?: string; value?: string }>;
@@ -200,11 +198,9 @@ export class HistoricalAttachmentWorkerPool {
   }
 
   #createSlot(): Slot {
-    // 编译宿主必须静态引用内嵌的 Worker，Node 调用方仍可指定自定义入口。
-    const worker =
-      typeof Bun === "undefined" && this.workerUrl
-        ? new Worker(this.workerUrl)
-        : new Worker(new URL("./historical-attachment-worker.js", import.meta.url));
+    const worker = new Worker(
+      this.workerUrl ?? new URL("./historical-attachment-worker.js", import.meta.url),
+    );
     const slot: Slot = { worker };
     this.#slots.add(slot);
     slot.worker.on(

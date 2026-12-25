@@ -17,10 +17,10 @@ struct Table {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Routes(Arc<Mutex<Table>>);
+pub(in crate::agents) struct Routes(Arc<Mutex<Table>>);
 
 impl Routes {
-    pub(super) fn insert(&self, id: &str, updates: &live::SharedUpdates) -> bool {
+    pub(in crate::agents) fn insert(&self, id: &str, updates: &live::SharedUpdates) -> bool {
         let Ok(mut table) = self.0.lock() else {
             return false;
         };

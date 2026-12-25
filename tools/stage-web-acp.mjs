@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { webTargets } from "../.pnpmfile.mjs";
 import { acpSidecarName } from "./acp-build-target.mjs";
@@ -20,6 +20,7 @@ const { host } = await verifyAcpRuntime(runtime, process, sidecar);
 const binary = platform === "win32" ? "acp-host.exe" : "acp-host";
 await mkdir(output, { recursive: true });
 await copyFile(sidecar ?? join(runtime, host.path), join(output, binary));
+await rm(join(output, "licenses"), { recursive: true, force: true });
 await cp(join(runtime, "licenses"), join(output, "licenses"), { recursive: true });
 await copyFile("LICENSE", join(output, "LICENSE"));
 const protocol = execFileSync(join(output, binary), ["--version"], {

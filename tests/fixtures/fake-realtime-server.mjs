@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,44 +6,24 @@ import { join } from "node:path";
 
 const runDirectory = process.env["CODEXLY_E2E_RUN_DIRECTORY"];
 if (!runDirectory) throw new Error("缺少 Playwright 构建目录，请通过测试配置启动夹具。");
-const { createRustWebServer } = await import(
+const { createRustWebServer, registerFixtureAgents } = await import(
   pathToFileURL(join(runDirectory, "dist/rust-web-server.js")).href
-);
-const { SqliteStateRepository } = await import(
-  pathToFileURL(join(runDirectory, "dist/server.js")).href
 );
 const persistenceRoot = await mkdtemp(join(tmpdir(), "codexly-e2e-acp-"));
 // 模拟真实部署，工作区与私有数据库目录平级，下载仍经过私有路径校验。
 const workspace = join(persistenceRoot, "项目 workspace");
 const data = join(persistenceRoot, "data");
 await Promise.all([mkdir(join(workspace, "示例项目"), { recursive: true }), mkdir(data)]);
-const persistence = await SqliteStateRepository.open(join(data, "state-v2.sqlite3"));
+const seed = process.platform === "win32" ? "seed_workspace.exe" : "seed_workspace";
+execFileSync(join(runDirectory, "dist", seed), ["e2e", data, workspace]);
 const staticRoot = join(runDirectory, "dist/web");
 const pairingCode = process.env["CODEXLY_E2E_PAIRING_CODE"];
-const project = {
-  createdAt: "2026-07-23T00:00:00.000Z",
-  id: "codexly",
-  name: "Codexly",
-  roots: [{ id: "root-codexly", path: workspace }],
-};
-await persistence.catalog("project.put", {
-  id: project.id,
-  name: project.name,
-  path: workspace,
-  createdAt: project.createdAt,
-});
-await persistence.catalog("task.put", {
-  id: "task-realtime",
-  projectId: project.id,
-  title: "ACP 历史任务",
-  cwd: workspace,
-  provider: "codex",
-  sessionId: "fixture-existing",
-  updatedAt: Math.floor(Date.now() / 1_000),
-  pinned: false,
-  archived: false,
-  status: "idle",
-});
+registerFixtureAgents(data, join(runDirectory, "dist/fake-acp-agent.mjs"));
+process.env.CODEXLY_COMPILED_ACP_HOST = join(
+  runDirectory,
+  "dist",
+  process.platform === "win32" ? "acp-host.exe" : "acp-host",
+);
 const server = createRustWebServer(
   {
     staticRoot,
@@ -53,12 +34,10 @@ const server = createRustWebServer(
   },
   data,
   process.env,
-  join(runDirectory, "dist/fake-acp-host.mjs"),
 );
 
 const close = async () => {
   await server.close();
-  await persistence.close();
   await rm(persistenceRoot, { recursive: true, force: true });
 };
 process.once("SIGINT", () => void close().finally(() => process.exit(0)));

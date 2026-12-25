@@ -1,3 +1,4 @@
+import { registerFixtureAgents } from "./rust-web-server.js";
 import { createAcpCapabilities } from "../packages/protocol/src/acp-capabilities.js";
 import { fileURLToPath } from "node:url";
 import type { AcpScheduledPlanDefinition } from "../packages/protocol/src/acp-scheduled-plan.js";
@@ -884,13 +885,13 @@ test("待办导入去重、并发更新、变更通知与项目附件归属", as
 
 test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复到期计划", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-plan-run-"));
+  registerFixtureAgents(directory);
   const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const start = () =>
     createRustWebServer(
       { staticRoot: join(directory, "web"), workspaceRoots: [directory] },
       directory,
       process.env,
-      fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
     );
   let app = start();
   try {
@@ -1261,15 +1262,14 @@ test("LAN 未配对时拒绝所有受保护的方法，已配对仍须验证来�
 
 test("批量轮询项目与临时目录时不启动 ACP 进程", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-poll-"));
+  registerFixtureAgents(directory);
   const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const projects = new LocalProjectRepository(store, store);
   const control = join(directory, "launches");
-  const server = createRustWebServer(
-    { staticRoot: join(directory, "web") },
-    directory,
-    { ...process.env, CODEXLY_FIXTURE_CONTROL: directory },
-    fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
-  );
+  const server = createRustWebServer({ staticRoot: join(directory, "web") }, directory, {
+    ...process.env,
+    CODEXLY_FIXTURE_CONTROL: directory,
+  });
   try {
     const origin = await server.listen({ host: "127.0.0.1", port: 0 });
     const scopes = ["temporary"];
@@ -1781,12 +1781,11 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
   const directory = await mkdtemp(join(tmpdir(), "acp-worktree-"));
   const repo = join(directory, "主仓库 main");
   const tree = join(directory, "关联工作树 other");
+  registerFixtureAgents(directory);
   const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const server = createRustWebServer(
     { staticRoot: directory, workspaceRoots: [directory] },
     directory,
-    process.platform === "win32" ? { ...process.env, CODEXLY_FIXTURE_CWD: directory } : process.env,
-    fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
   );
   try {
     await mkdir(repo);

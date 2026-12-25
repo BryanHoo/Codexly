@@ -18,13 +18,8 @@ function names(heading: string, count: number) {
 }
 
 test("ACP 宿主分派方法与冻结清单一致", () => {
-  const source = ["host-dispatch", "host-session"]
-    .map((file) => read(`packages/provider-acp/src/${file}.ts`))
-    .join("\n");
-  const methods = [...source.matchAll(/(?:method === |case )"([^"]+)"/gu)];
   const expected = names("## Codexly 私有宿主协议", 76);
-  expect(new Set(methods.map((match) => match[1]))).toEqual(expected);
-  // 同时约束候选宿主的实际分派表，不能把测试夹具、错误文案中的协议名算作已接入。
+  // 约束 Rust 宿主的实际分派表，不能把测试夹具、错误文案中的协议名算作已接入。
   const dispatch =
     read("crates/acp-host/src/transport.rs")
       .split("async fn dispatch(")[1]

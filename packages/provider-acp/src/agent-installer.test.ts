@@ -7,12 +7,10 @@ import { createHash } from "node:crypto";
 import { createServer, type ServerResponse } from "node:http";
 import { ZipFile } from "yazl";
 import { execFile } from "node:child_process";
-import { Writable } from "node:stream";
 import { promisify } from "node:util";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 import { installRegistryAgent, type RegistryAgent } from "./agent-installer.js";
 import * as executable from "./agent-executable.js";
-import { AcpHost } from "./host.js";
 import type { AcpAgentInstallationStage } from "@codexly/protocol";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -266,9 +264,9 @@ it.each(["success", "failure", "timeout"] as const)(
 );
 
 it.each(["npm-failed", "missing-node", "missing-npm"] as const)(
-  "桌面宿主回传安装器生成的诊断：%s",
+  "安装器生成可公开的诊断：%s",
   async (scenario) => {
-    const { directory, install } = await npmFixture("both-fail");
+    const { install } = await npmFixture("both-fail");
     if (scenario !== "npm-failed") {
       vi.spyOn(executable, "findAgentExecutable").mockImplementation((name) =>
         Promise.resolve(
@@ -284,48 +282,6 @@ it.each(["npm-failed", "missing-node", "missing-npm"] as const)(
       "missing-npm": "ACP_NPM_NOT_FOUND",
     }[scenario];
     expect(failure).toMatchObject({ message: summary });
-    const replies: unknown[] = [];
-    const host = new AcpHost(
-      directory,
-      new Writable({
-        write(chunk: Buffer, _encoding, callback) {
-          replies.push(JSON.parse(chunk.toString()));
-          callback();
-        },
-      }),
-    );
-    try {
-      // 将真实安装错误交给宿主，验证响应帧只包含脱敏文案。
-      vi.spyOn(host.runtime.catalog, "install")
-        .mockRejectedValueOnce(failure)
-        .mockRejectedValueOnce(
-          Object.assign(new Error(`${summary} private-token`), { code: "ENOSPC" }),
-        );
-      vi.spyOn(host.runtime.catalog, "remove").mockRejectedValue(failure);
-      for (const [id, method] of ["install", "update", "install", "remove"].entries()) {
-        host.receive(
-          Buffer.from(
-            `${JSON.stringify({ id, method: `agents.${method}`, params: { engine: "codex" } })}\n`,
-          ),
-        );
-      }
-      await vi.waitFor(() => {
-        expect(replies).toHaveLength(4);
-      });
-      expect(replies).toEqual(
-        expect.arrayContaining([
-          { id: 0, error: `ACP_AGENT_INSTALL_FAILED:${summary}` },
-          { id: 1, error: "ACP_HOST_REQUEST_FAILED" },
-          {
-            id: 2,
-            error: "ACP_AGENT_INSTALL_FAILED:ACP 宿主未能完成 Agent 安装：磁盘空间不足（ENOSPC）",
-          },
-          { id: 3, error: "ACP_HOST_REQUEST_FAILED" },
-        ]),
-      );
-    } finally {
-      await host.close();
-    }
   },
 );
 

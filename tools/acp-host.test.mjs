@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -198,22 +198,12 @@ test(
   { skip: !binary, timeout: 30_000 },
   async () => {
     const root = await mkdtemp(join(tmpdir(), "acp-compiled-attachment-"));
-    const { fileURLToPath } = await import("node:url");
-    const bun = fileURLToPath(new URL("../node_modules/bun/bin/bun.exe", import.meta.url));
-    const module = fileURLToPath(
-      new URL("../packages/core/src/task-attachments.ts", import.meta.url),
+    // 固定旧版真实落盘字节，避免新旧实现同时改动而掩盖兼容性回归。
+    await cp(
+      new URL("../tests/fixtures/legacy-acp/history", import.meta.url),
+      join(root, "history"),
+      { recursive: true },
     );
-    const directory = join(root, "history/task-attachments");
-    const prepared = spawnSync(
-      bun,
-      [
-        "--eval",
-        `import {HistoricalTaskAttachments} from ${JSON.stringify(module)}; const a=await new HistoricalTaskAttachments(${JSON.stringify(directory)}).prepare("task",{text:"",files:[],images:[],skills:[],textAttachments:[{name:"proof.txt",text:"proof"}]}); console.log(JSON.stringify(a));`,
-      ],
-      { encoding: "utf8", timeout: 15_000 },
-    );
-    assert.equal(prepared.status, 0, prepared.stderr);
-    const attachment = JSON.parse(prepared.stdout)[0];
     const child = spawn(binary, [root], {
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -230,7 +220,7 @@ test(
                 JSON.stringify({
                   catalogId: m.catalogId,
                   result: {
-                    id: "task",
+                    id: "t",
                     provider: "claude",
                     projectId: "p",
                     sessionId: null,
@@ -254,7 +244,11 @@ test(
           id: 1,
           method: "attachment.export",
           scope: { id: "p", kind: "project", rootPath: root, runtimeWorkspaceRoots: [root] },
-          params: { taskId: "task", attachmentId: attachment.id },
+          params: {
+            taskId: "t",
+            attachmentId:
+              "history-fbbcc7e191f4d7407a1bce3e75d6d31318d8cb10f1ef2c13d8a9c7e9f852adc1",
+          },
         }) + "\n",
       );
       const result = await response;

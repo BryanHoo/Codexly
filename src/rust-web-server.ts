@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { homedir } from "node:os";
 import { withoutLanPassword } from "./lan-access.js";
 import { spawn } from "node:child_process";
@@ -33,6 +35,29 @@ export function compiledAcpHost(): string {
       directory,
     ),
   );
+}
+
+// 仅在测试的独立应用目录登记外部夹具。宿主、目录回调和历史回放全部使用生产路径。
+export function registerFixtureAgents(
+  root: string,
+  script = fileURLToPath(new URL("../tests/fixtures/fake-acp-agent.mjs", import.meta.url)),
+) {
+  const directory = join(root, "engines/acp/agents");
+  mkdirSync(directory, { recursive: true });
+  for (const engine of ["codex", "claude"]) {
+    writeFileSync(
+      join(directory, engine + ".json"),
+      JSON.stringify({
+        engine,
+        name: engine,
+        enabled: true,
+        command: process.execPath,
+        args: [script, engine],
+        env: { CODEXLY_FIXTURE_CONTROL: root, CODEX_HOME: join(root, ".codex") },
+      }),
+      { flag: "wx" },
+    );
+  }
 }
 
 function serverConfig(options: WebOptions, applicationDirectory: string, acpHostScript?: string) {

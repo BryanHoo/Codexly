@@ -8,8 +8,7 @@
     "category": "DeveloperTool",
     "macOS": {
       "minimumSystemVersion": "14.5",
-      "hardenedRuntime": true,
-      "entitlements": "entitlements.plist"
+      "hardenedRuntime": true
     }
   }
 }

@@ -55,7 +55,7 @@
     "build": "pnpm run typecheck && pnpm --filter @codexly/web build && pnpm run build:node",
     "build:clean": "pnpm run clean && pnpm run build",
     "build:node": "tsup && pnpm build:rust && pnpm build:acp-host",
-    "build:rust": "cargo build --manifest-path crates/Cargo.toml --release --locked && node tools/stage-web-server.mjs",
+    "build:rust": "cargo build --manifest-path crates/Cargo.toml --release --locked -p codexly-web-server && node tools/stage-web-server.mjs",
     "bundle:check": "node ./tools/verify-web-bundle.mjs --report .artifacts/web-bundle-report.json",
     "bundle:report": "node ./tools/verify-web-bundle.mjs --read-report .artifacts/web-bundle-report.json",
     "check": "pnpm run audit:prod && pnpm run format:check && pnpm run lint && pnpm run lint:architecture && pnpm exec knip && pnpm run test && pnpm run test:release && pnpm run test:highlight && pnpm run test:performance && pnpm run build && pnpm run bundle:check && pnpm run package:check",
@@ -98,8 +98,7 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
-    "ws": "catalog:",
-    "bun": "catalog:"
+    "ws": "catalog:"
   },
   "license": "MIT"
 }

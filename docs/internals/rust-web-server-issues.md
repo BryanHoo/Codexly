@@ -2,7 +2,7 @@
 
 2026-12-18 · Node/Fastify `c413e9af` → Rust/Axum `4ba61ca7` · Web 与移动浏览器
 
-**建议保留 Rust Web Server、共享 Rust Service 和 Bun 版 TypeScript ACP Host。** 优先修复文件操作与请求重试，再补齐附件回收和移动端实时通信。本文不含独立 Rust ACP 实验分支的问题。
+**建议保留 Rust Web Server、共享 Rust Service 和共享 Rust ACP Host。** 优先修复文件操作与请求重试，再补齐附件回收和移动端实时通信。本文不含独立 Rust ACP 实验分支的问题。
 
 ## 已通过 HTTP 复现
 

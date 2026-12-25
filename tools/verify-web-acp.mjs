@@ -35,7 +35,11 @@ export async function verifyWebAcp(app, tarball, root, archives) {
     assert.ok(binary.isFile() && binary.size > 0);
     if (platform !== "win32") assert.ok(binary.mode & 0o111);
     if (platform === "linux") assert.deepEqual(manifest.libc, ["glibc"]);
-    for (const file of ["ACP-SDK-LICENSE", "BUN-LICENSE.md"]) {
+    assert.deepEqual(readdirSync(join(directory, "licenses")).sort(), [
+      "Apache-2.0",
+      "Codexly-MIT",
+    ]);
+    for (const file of ["Apache-2.0", "Codexly-MIT"]) {
       assert.ok(readFileSync(join(directory, "licenses", file)).length);
     }
   }
@@ -46,6 +50,12 @@ export async function verifyWebAcp(app, tarball, root, archives) {
   const directory = join(root, "package/node_modules", name);
   const acpHost = join(directory, process.platform === "win32" ? "acp-host.exe" : "acp-host");
 
+  // 发布检查必须运行解包后的宿主，禁止误用工作区产物。
+  const contract = spawnSync(process.execPath, ["--test", "tools/acp-host.test.mjs"], {
+    stdio: "inherit",
+    env: { ...process.env, CODEXLY_COMPILED_ACP_HOST: acpHost },
+  });
+  assert.equal(contract.status, 0);
   const args = [join(dist, "cli.js"), "start", "--no-open"];
   const env = {
     ...process.env,

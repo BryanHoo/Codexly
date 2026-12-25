@@ -121,6 +121,7 @@ jobs:
           pnpm exec vitest run packages/codefree-o-acp packages/provider-acp
           archive="$RUNNER_TEMP/codefree-o-acp.tgz"
           pnpm --filter @bryanhu/codefree-o-acp pack --out "$archive"
+          CODEXLY_CODEFREE_ARCHIVE="$archive" cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored compiled_codefree_registry_install_and_handshake
           CODEXLY_CODEFREE_ARCHIVE="$archive" CODEXLY_REGISTRY_RELEASE_TEST=1 pnpm exec vitest run packages/provider-acp/src/registry-release.test.ts -t 'CodeFree O'
           npm install --global npm@11.21.0
           npm publish "$archive" --access public --provenance

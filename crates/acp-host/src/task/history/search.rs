@@ -153,6 +153,27 @@ fn snippet(text: &str, start: usize, end: usize) -> Value {
     json!({"snippet":format!("{prefix}{}{suffix}",&text[left..right]),"snippetMatchRange":{"start":from,"end":to}})
 }
 
+// 并发恢复期间不抢租约、不启动第二个 Agent，也不修补磁盘。没有已提交记录时交还常规路径。
+pub(in crate::task) async fn cached(
+    host: &Host,
+    scope: &Value,
+    p: &Value,
+    id: &str,
+    cancel: CancellationToken,
+) -> Option<Value> {
+    let search = Search::parse(id, p)?;
+    metadata(host, scope, id, &cancel).await?;
+    let (key, dir) = location(host, id).await?;
+    tokio::task::spawn_blocking(move || {
+        if read_head(&dir)?["end"].as_u64()? == 0 {
+            return None;
+        }
+        search.scan(&dir, &key, false, &cancel)
+    })
+    .await
+    .ok()?
+}
+
 pub(in crate::task) async fn request(
     host: &Host,
     view: &mut views::View,

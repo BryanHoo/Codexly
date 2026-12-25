@@ -73,15 +73,15 @@ Web、移动浏览器与桌面宿主通过 stdio 接入独立安装的 [CodeFree
 
 ## 桌面宿主分发
 
-`pnpm build:desktop-runtime` 使用工作区锁定的 Bun Canary 原生 AOT 编译共享宿主及内嵌附件 Worker，并附带对应许可证。指定 Tauri 目标（`CODEXLY_ACP_TARGET` 或 `TAURI_ENV_TARGET_TRIPLE`）时，构建环境的平台和架构必须与目标一致。宿主作为 Tauri `externalBin` 参与签名与公证，通过 SHA-256 校验布局完整性后原子发布：
+`pnpm build:desktop-runtime` 按 Cargo 锁文件编译共享 Rust 宿主，并附带对应许可证。指定 Tauri 目标（`CODEXLY_ACP_TARGET` 或 `TAURI_ENV_TARGET_TRIPLE`）时，构建环境的平台和架构必须与目标一致。宿主作为 Tauri `externalBin` 参与签名与公证，通过 SHA-256 校验布局完整性后原子发布：
 
 ```text
 desktop/src-tauri/
 ├── resources/runtime/
 │   ├── manifest.json
 │   └── licenses/
-│       ├── ACP-SDK-LICENSE
-│       └── BUN-LICENSE.md
+│       ├── Apache-2.0
+│       └── Codexly-MIT
 └── binaries/
     └── acp-host-<target>[.exe]
 ```

@@ -28,5 +28,5 @@ test("ACP 原生构建提前拒绝不同平台的目标", () => {
     },
   });
   assert.equal(result.status, 1, result.error?.message);
-  assert.match(result.stderr, /ACP AOT requires a matching build host/);
+  assert.match(result.stderr, /Rust ACP requires a matching build host/);
 });

@@ -23,6 +23,8 @@ use uuid::Uuid;
 mod socket;
 
 const LIMIT: usize = 32 * 1024 * 1024;
+// 保留跨版本互斥锁，隔离旧 TS 端点。双方在转发业务帧前确认宿主实现、协议和数据库代际。
+const COMPATIBILITY: &[u8] = b"rust/acp-host/1/state-v2";
 const HANDSHAKE: Duration = Duration::from_secs(3);
 // 宿主使用 JS 安全整数。给转发请求独立编号，不能信任对端提供的请求 ID。
 const REMOTE: u64 = 1 << 48;
@@ -252,7 +254,9 @@ impl AcpLink {
             Ok(Ok(_))
         ) {
             job.abort();
-            return Err(io::Error::other("ACP IPC unavailable"));
+            return Err(io::Error::other(
+                "ACP IPC unavailable，请检查其他 Codexly 实例是否已升级并使用兼容宿主",
+            ));
         }
         Ok(job)
     }
@@ -269,7 +273,7 @@ impl AcpLink {
         I: Future<Output = Value> + Send,
     {
         // 旧版和新版沿用同一把宿主锁，但绝不能把请求转发给操作另一份数据库的进程。
-        let endpoint = root.join(".acp-endpoint-v2");
+        let endpoint = root.join(".acp-endpoint-rust-v1-db2");
         let lock = File::options()
             .create(true)
             .truncate(false)
@@ -285,7 +289,8 @@ impl AcpLink {
                 timeout(HANDSHAKE, async {
                     authenticate(&mut stream, keys[1]).await?;
                     stream.write_all(keys[2].as_bytes()).await?;
-                    authenticate(&mut stream, keys[0]).await
+                    authenticate(&mut stream, keys[0]).await?;
+                    check_compatibility(&mut stream).await
                 })
                 .await??;
                 let (mut input, out) = tokio::io::split(stream);
@@ -374,14 +379,15 @@ impl AcpLink {
     {
         timeout(HANDSHAKE, async {
             stream.write_all(keys[1].as_bytes()).await?;
-            authenticate(&mut stream, keys[2]).await
+            authenticate(&mut stream, keys[2]).await?;
+            stream.write_all(keys[0].as_bytes()).await?;
+            check_compatibility(&mut stream).await
         })
         .await??;
         let (peer, rx) = Peer::new();
         let weak = Arc::downgrade(&peer);
         self.peers.lock().unwrap().push(weak.clone());
         let process = async {
-            stream.write_all(keys[0].as_bytes()).await?;
             let (mut input, out) = tokio::io::split(stream);
             let receive = async {
                 loop {
@@ -437,6 +443,16 @@ impl AcpLink {
         Ok(Some(request))
     }
 }
+async fn check_compatibility(stream: &mut (impl AsyncRead + AsyncWrite + Unpin)) -> io::Result<()> {
+    stream.write_all(COMPATIBILITY).await?;
+    let mut actual = [0; COMPATIBILITY.len()];
+    stream.read_exact(&mut actual).await?;
+    if actual != COMPATIBILITY {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(())
+}
+
 fn keys(path: &Path) -> io::Result<[Uuid; 3]> {
     let mut file = File::open(path)?;
     let mut result = [Uuid::nil(); 3];
@@ -459,6 +475,16 @@ async fn authenticate(stream: &mut (impl AsyncRead + Unpin), key: Uuid) -> io::R
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn handshake_rejects_an_incompatible_peer_before_forwarding() {
+        let (mut left, mut right) = tokio::io::duplex(128);
+        right.write_all(&[0; COMPATIBILITY.len()]).await.unwrap();
+        assert_eq!(
+            check_compatibility(&mut left).await.unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
     #[tokio::test]
     async fn stopped_link_should_not_route_as_owner_after_lock_handoff() {
         let directory = tempfile::tempdir().unwrap();

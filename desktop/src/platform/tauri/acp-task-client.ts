@@ -129,7 +129,7 @@ export class TauriAcpTaskClient extends TauriWorkspaceClient {
       {
         projectId,
         method: "task.read",
-        params: { taskId,
+        params: { taskId, localOnly: false,
           ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
           ...(options.summary === undefined ? {} : { summary: options.summary }) },
       },

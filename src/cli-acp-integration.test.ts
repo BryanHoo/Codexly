@@ -2,12 +2,12 @@ import { expect, it } from "vitest";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createCliAcpRuntime } from "./cli-acp-runtime.js";
+import { importAcpLegacyGlobalInstructions } from "@codexly/provider-acp";
 import { SqliteStateRepository } from "@codexly/server";
 
 const instructionSources = ["override", "codex", "claude", "managed"] as const;
 
-it.each(instructionSources)("Web 启动只迁移优先来源 %s", async (source) => {
+it.each(instructionSources)("旧版 Web 夹具只迁移优先来源 %s", async (source) => {
   const directory = await mkdtemp(join(tmpdir(), "cli-acp-instructions-"));
   const codex = join(directory, "codex-home");
   const claude = join(directory, "claude-home");
@@ -40,17 +40,15 @@ it.each(instructionSources)("Web 启动只迁移优先来源 %s", async (source)
     pet: { enabled: false, selectedPetId: null },
   } as const;
   const start = () =>
-    createCliAcpRuntime({
-      applicationDirectory: directory,
-      store,
-      environment: { CODEX_HOME: codex, CLAUDE_CONFIG_DIR: claude },
-    });
+    importAcpLegacyGlobalInstructions(store, { CODEX_HOME: codex, CLAUDE_CONFIG_DIR: claude }, () =>
+      store.readGlobalSettings(),
+    );
   try {
     await store.catalog("app.preferences.patch", {
       baseline,
       changes: { followUpBehavior: "steer" },
     });
-    await (await start()).close();
+    await start();
     const migrated = await store.catalog("app.preferences.read", {});
     expect(migrated?.taskTitlePrompt).toBe("保留现有偏好");
     expect(migrated?.followUpBehavior).toBe("steer");
@@ -60,14 +58,14 @@ it.each(instructionSources)("Web 启动只迁移优先来源 %s", async (source)
     expect(await readFile(claudeFile, "utf8")).toBe(claudeBody);
 
     await writeFile(join(codex, "AGENTS.override.md"), "后续改动");
-    await (await start()).close();
+    await start();
     expect((await store.catalog("app.preferences.read", {}))?.globalInstructions).toBe(expected);
 
     await store.catalog("app.preferences.patch", {
       baseline,
       changes: { globalInstructions: "" },
     });
-    await (await start()).close();
+    await start();
     expect((await store.catalog("app.preferences.read", {}))?.globalInstructions).toBe("");
   } finally {
     await store.close();

@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,13 +10,22 @@ if (!["web", "desktop"].includes(surface) || !Number.isInteger(port) || port < 0
   throw new Error("用法：node tools/replay-dev.mjs web [port] | desktop");
 }
 const directory = await realpath(await mkdtemp(join(tmpdir(), "codexly-replay-")));
-const replayEnvironment = {
-  CODEXLY_DEV_REPLAY_NODE: process.execPath,
-  CODEXLY_DEV_REPLAY_SCRIPT: fileURLToPath(new URL("./replay-agent.mjs", import.meta.url)),
-  CODEXLY_DEV_REPLAY_DATA: directory,
-};
+const replayEnvironment = { CODEXLY_DEV_REPLAY_DATA: directory };
 
 try {
+  // 外部回放 Agent 仅注册在本次临时目录，生产宿主不接受脚本注入环境变量。
+  const agents = join(directory, "engines/acp/agents");
+  await mkdir(agents, { recursive: true });
+  await writeFile(
+    join(agents, "acp-replay-dev.json"),
+    JSON.stringify({
+      engine: "acp-replay-dev",
+      name: "Replay (dev)",
+      command: process.execPath,
+      args: [fileURLToPath(new URL("./replay-agent.mjs", import.meta.url))],
+      enabled: true,
+    }),
+  );
   if (surface === "desktop") {
     console.info(`Replay 项目目录：${directory}`);
     const child = spawn(process.execPath, ["scripts/run-tauri.mjs", "dev"], {
@@ -40,13 +49,25 @@ try {
 
 async function serveWeb() {
   const { createRustWebServer } = await import("../.test-dist/rust-web-server.js");
-  const { SqliteStateRepository } = await import("../.test-dist/server.js");
   Object.assign(process.env, replayEnvironment);
   const workspace = join(directory, "workspace");
   await mkdir(workspace);
-  const state = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"), {
-    workerUrl: new URL("../.test-dist/sqlite-state-worker.js", import.meta.url),
-  });
+  execFileSync(
+    "cargo",
+    [
+      "run",
+      "--manifest-path",
+      fileURLToPath(new URL("../crates/Cargo.toml", import.meta.url)),
+      "--locked",
+      "--example",
+      "seed_workspace",
+      "--",
+      "replay",
+      directory,
+      workspace,
+    ],
+    { stdio: "inherit" },
+  );
   const server = createRustWebServer(
     {
       workspaceRoots: [workspace],
@@ -55,12 +76,6 @@ async function serveWeb() {
     directory,
   );
   try {
-    await state.catalog("project.put", {
-      id: "replay",
-      name: "Replay",
-      path: workspace,
-      createdAt: "2026-01-01T00:00:00.000Z",
-    });
     const url = await server.listen({ host: "127.0.0.1", port });
     console.info(`Replay Web: ${url}/p/replay`);
     await new Promise((resolve) => {
@@ -72,6 +87,5 @@ async function serveWeb() {
     server.stopped.throwIfAborted();
   } finally {
     await server.close();
-    await state.close();
   }
 }

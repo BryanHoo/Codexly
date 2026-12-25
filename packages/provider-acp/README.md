@@ -1,8 +1,8 @@
-# `@codexly/provider-acp`（共享 ACP 运行时）
+# ACP 兼容测试与适配器代码
 
-Web 与桌面端共用官方 [`@agentclientprotocol/sdk@2.15.0`](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.15.0) 的 ACP v1 实现（Schema 1.38.0），握手固定为 `protocolVersion: 1`，不使用 v2 预览入口。基础传输及通用内容使用稳定 `@agentclientprotocol/sdk` 入口；供应商设置、布尔配置、无回放恢复及关闭等可选能力通过 `@agentclientprotocol/sdk/unstable` 入口接入，仅在 Agent 明确声明后调用。SDK 包版本与线上协议版本分别管理，两端均从 ACP Agent 目录按需安装适配器。
+Web 与桌面共用 [Rust ACP 宿主](../../crates/acp-host/src/main.rs)。运行时通过私有 stdio 协议调用，构建方式见[宿主分发](../../docs/internals/agent-engines.md#桌面宿主分发)。
 
-Web CLI 通过 `AcpApplicationRuntime` 装配运行时，桌面端通过 Bun 编译的独立 `acp-host` 侧车与 Tauri IPC 调用同一套实现。Agent 负责会话执行与回放，Codexly 管理项目、任务身份和本地历史投影。
+此目录保留旧版行为对照测试、目录快照和独立 CodeFree O 适配器所需的 TypeScript 模块。以下内容记录旧版行为，生产构建不包含 TypeScript 宿主。
 
 实现依据：[v1 初始化](https://agentclientprotocol.com/protocol/v1/initialization)、[v1 回合](https://agentclientprotocol.com/protocol/v1/prompt-turn)、[v1 会话恢复](https://agentclientprotocol.com/protocol/v1/session-setup)、[v1 子会话](https://agentclientprotocol.com/protocol/v1/subagents)和[官方 TypeScript 客户端示例](https://github.com/agentclientprotocol/typescript-sdk/blob/main/src/examples/client.ts)。保持流式背压和能力协商，不自动重试已提交的 prompt。
 
@@ -28,7 +28,6 @@ Web CLI 通过 `AcpApplicationRuntime` 装配运行时，桌面端通过 Bun 编
 - **`AcpHistory` & `AcpHistoryCache`**：逐回合写入 JSONL 并通过原子指针发布，分页读取上限 20 回合 / 4 MiB；支持旧版本代际清理（仅保留当前与上一代）、SQLite 存储租约保护与 256 MiB 同机 LRU 淘汰（仅淘汰确认支持 `loadSession` 的闲置正文缓存，用户上传附件独立保留）。
 - **`AcpQueue`**：复用 `@codexly/core` 持久队列，支持入队、编辑、重排、删除与跨重启恢复；明确未提交时释放占用，结果未知时保留持久标记不盲目重发。
 - **`AcpConnection` & `AcpProcess` & `AcpEventProjection` & `AcpPermissions` & `steering`**：管理 stdio 进程树生命周期与消息流背压；投影消息、思考、计划、工具调用、文件差异、通知与压缩状态；保留原始 `optionId`；`steering.ts` 仅在适配器显式协商 `_session/steering` 扩展时启用。
-- **`AcpHost`（`host.ts`、`host-dispatch.ts`、`main.ts`）**：Web 与桌面共用的 stdio JSON-lines 宿主（`ACP_HOST_VERSION = "codexly-acp-host/1"`），严格白名单分发 `agents.*`、`agent.*`、`settings.*`、`providers.*`、`application.*`、`catalog.import`、`attachment.export`、`search.occurrences` 及项目/任务/回合/队列方法；入站帧上限 8 MiB，内嵌历史附件 Worker。
 
 ## HTTP 交付路由（`crates/web-server`）
 
@@ -42,7 +41,7 @@ Web CLI 通过 `AcpApplicationRuntime` 装配运行时，桌面端通过 Bun 编
 ## 独立宿主与桌面打包
 
 - `pnpm test:acp-host`：编译真实 `acp-host` 并验证传输、目录回调、附件、队列恢复与协议边界。
-- `pnpm build:desktop-runtime`：按 Tauri 目标（`CODEXLY_ACP_TARGET` / `TAURI_ENV_TARGET_TRIPLE`）用工作区锁定的 Bun 生成 `desktop/src-tauri/binaries/acp-host-<target>[.exe]` sidecar 与 `desktop/src-tauri/resources/runtime/{manifest.json,licenses/}`。
+- `pnpm build:desktop-runtime`：按 Tauri 目标（`CODEXLY_ACP_TARGET` / `TAURI_ENV_TARGET_TRIPLE`）用 Cargo 生成 `desktop/src-tauri/binaries/acp-host-<target>[.exe]` sidecar 与 `desktop/src-tauri/resources/runtime/{manifest.json,licenses/}`。
 - `node --test tools/desktop-runtime-bundle.test.mjs`：校验当前平台真实产物、SHA-256 清单与版本输出。
 
 POSIX 平台由 Rust 原生进程守卫注入 Unix 生命周期通道（`CODEXLY_ACP_LIFETIME_SOCKET`），宿主回收或硬退出时自动清理子进程组；Windows 使用原生 Job Object。

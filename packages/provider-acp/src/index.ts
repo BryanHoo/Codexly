@@ -17,4 +17,3 @@ export { readAcpLegacyApplicationSettings } from "./legacy-settings.js";
 export { AcpAgentService } from "./agent-service.js";
 export { importAcpCatalog } from "./catalog-import.js";
 export { AcpApplicationRuntime } from "./application-runtime.js";
-export { AcpHost } from "./host.js";

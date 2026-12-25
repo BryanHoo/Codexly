@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { SqliteStateRepository } from "@codexly/server";
-import { createRustWebServer } from "./rust-web-server.js";
+import { createRustWebServer, registerFixtureAgents } from "./rust-web-server.js";
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "queue-upgrade-"));
+  registerFixtureAgents(root);
   const store = await SqliteStateRepository.open(join(root, "state.sqlite3"));
   for (const id of ["t", "other"])
     await store.catalog("task.put", {
@@ -23,12 +23,12 @@ async function fixture() {
       archived: false,
       status: "idle",
     });
-  const app = createRustWebServer(
-    { staticRoot: join(root, "web"), standaloneCwd: root },
-    root,
-    { ...process.env, TMPDIR: root, TEMP: root, TMP: root },
-    fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
-  );
+  const app = createRustWebServer({ staticRoot: join(root, "web"), standaloneCwd: root }, root, {
+    ...process.env,
+    TMPDIR: root,
+    TEMP: root,
+    TMP: root,
+  });
   const queue = async (id: string, attachment?: string) =>
     store.addQueue({
       projectId: "temporary",

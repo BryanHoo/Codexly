@@ -1,26 +1,7 @@
-// 桌面 AOT 自带异步图像编码器；Node 服务只在超出内联预算时加载原生模块。
-interface DesktopImage {
-  resize(
-    width: number,
-    height: number,
-    options: { fit: "inside"; withoutEnlargement: boolean },
-  ): DesktopImage;
-  webp(options: { lossless: boolean } | { quality: number }): DesktopImage;
-  toBuffer(): Promise<Buffer>;
-}
-declare const Bun: {
-  Image: new (data: Buffer, options: { maxPixels: number }) => DesktopImage;
-};
-
 const maxPixels = 32 * 1024 * 1024;
 
 async function encode(data: Buffer, edge: number, lossless: boolean) {
   const options = lossless ? { lossless: true } : { quality: 88 };
-  if (typeof Bun !== "undefined") {
-    const image = new Bun.Image(data, { maxPixels });
-    if (edge) image.resize(edge, edge, { fit: "inside", withoutEnlargement: true });
-    return image.webp(options).toBuffer();
-  }
   const { default: sharp } = await import("sharp");
   const image = sharp(data, { limitInputPixels: maxPixels }).autoOrient();
   if (edge) image.resize(edge, edge, { fit: "inside", withoutEnlargement: true });

@@ -1,6 +1,6 @@
 # Codexly 自有后端迁移到 Rust
 
-**阶段 1 已统一存储，阶段 2 已迁移 Web CLI，阶段 3 正在开发 Rust ACP 宿主。** 以 0.71.2（Git `9a4660e49516`）为基线，包含 `35b2333ae5f4` 修复的 Codex 重启回放。配套的[接口清单](./rust-backend-inventory.md)列出了两个前端的入口、宿主双向调用和事件。实现时先补齐基线之后的增量。
+**阶段 1 已统一存储，阶段 2 已迁移 Web CLI，阶段 3 已将 Web 与桌面构建切换至 Rust ACP 宿主，发布验收单独跟踪。** 以 0.71.2（Git `9a4660e49516`）为基线，包含 `35b2333ae5f4` 修复的 Codex 重启回放。配套的[接口清单](./rust-backend-inventory.md)列出了两个前端的入口、宿主双向调用和事件。实现时先补齐基线之后的增量。
 
 [运行时边界](#现状和改动边界) · [进程和协议](#进程和协议) · [分发与启动](#安装布局和启动) · [ACP](#acp-宿主的迁移契约) · [数据兼容](#数据和副作用) · [能力验收](#端到端能力验收) · [性能](#性能与故障验收) · [迁移顺序](#实施顺序与退出条件)
 
@@ -55,7 +55,7 @@ flowchart TB
 
 ## 进程和协议
 
-阶段 3 的[候选宿主](../../crates/acp-host/src/main.rs)只在隔离环境运行。已实现版本探测、私有 stdio 请求与取消。`task.start` 通过 `project.read` 核对项目、通过 `task.put` 持久化，不启动 Agent。
+阶段 3 的[共享宿主](../../crates/acp-host/src/main.rs)由 Cargo 编译，Web 平台包和桌面 sidecar 使用同一入口。已实现版本探测、私有 stdio 请求与取消。`task.start` 通过 `project.read` 核对项目、通过 `task.put` 持久化，不启动 Agent。
 
 [全局指令](../../crates/acp-host/src/agents/instructions.rs)接入 `application.instructions.targets` 和 `application.instructions.save`。按已启用且已安装的 Agent 计算用户级文件，合并真实路径并生成确认版本。保存时持有应用级租约，复核版本和文件位置，在目标磁盘准备替换文件和备份，再调用 `app.preferences.patch`。目录回执丢失时复查已保存值。失败时逆序回滚，出现外部编辑冲突时保留备份。版本只在同一宿主实现中确认，切换宿主后应重新查询。
 
@@ -115,7 +115,7 @@ Codex 和 Claude 缺少标准额度或查询失败时，使用[原生只读控�
 
 [会话配置](../../crates/acp-host/src/agents/settings.rs)接入 `session.config.read` 和 `session.config.write`。仅处理单工作目录的空闲任务。核验项目、工作目录和缓存租约后重查任务，优先用 `session/resume` 恢复原会话。仅声明 `loadSession` 时用 `session/load` 恢复，隔离历史消息和工具通知。校验已有的初始化记录，优先恢复任务已确认的模型，再按最新选项恢复仍有效的配置。已绑定且无记录时读取 Agent 返回的值。
 
-[首次创建](../../crates/acp-host/src/agents/settings/create.rs)由空闲任务首次读取会话状态、读取或写入配置触发。首次创建要求目录没有绑定、初始化日志不存在且 Agent 声明支持 `session/resume` 或 `loadSession`，由候选宿主通过短连接调用 `session/new`。在初始化锁内先冻结设置并写入 `creating`，收到原生 ID 后发布 `pending`，再登记任务绑定、应用设置并保存确认值。提前到达的通知按原生 ID 隔离，先处理初始选项，再应用默认值。创建请求取消后才返回的会话须先登记为后台身份，再清除标记。Agent 明确返回认证拒绝（`-32000`）时回滚本次创建意图，首次创建可重试，Codex 改绑则恢复旧日志。超时、断连或其他未获得有效 ID 的情况保留 `creating`，阻止重启后重复创建。该中间状态需要人工核对，旧 TS 宿主也会拒绝读取。
+[首次创建](../../crates/acp-host/src/agents/settings/create.rs)由空闲任务首次读取会话状态、读取或写入配置触发。首次创建要求目录没有绑定且初始化日志不存在。能恢复的 Agent 使用短连接创建。仅支持新建的 Agent 在独占连接中创建并直接进入命令循环，连接退出后不自动重建已绑定的会话。在初始化锁内先冻结设置并写入 `creating`，收到原生 ID 后发布 `pending`，再登记任务绑定、应用设置并保存确认值。提前到达的通知按原生 ID 隔离，先处理初始选项，再应用默认值。创建请求取消后才返回的会话须先登记为后台身份，再清除标记。Agent 明确返回认证拒绝（`-32000`）时回滚本次创建意图，首次创建可重试，Codex 改绑则恢复旧日志。超时、断连或其他未获得有效 ID 的情况保留 `creating`，阻止重启后重复创建。该中间状态需要人工核对，旧 TS 宿主也会拒绝读取。
 
 隔离验证使用本机 Codex 和 Antigravity 的已安装程序、临时用户目录和模拟目录回调。两者均声明支持 `resume`、`close` 和 `loadSession`。无凭据时，首次创建与宿主重启后重试均未留下初始化日志或任务绑定，目录锁已释放。此项仅验证认证拒绝路径。CodeFree O 的 `settings.preview` 在缺少凭据或适配器报告未登录时返回 `ACP_AUTH_REQUIRED`，不启动登录。
 
@@ -169,7 +169,7 @@ Agent 主动回退时，宿主等待当前写入完成，标记历史不完整�
 
 最后一个视图释放时，支持 `session/close` 的连接在后台审批和写入结束后关闭。未声明 `close` 的常驻连接保留 30 秒，期间继续保护缓存租约。常驻连接同时监听进程退出和 ACP 输出流结束。即使 Agent 关闭标准输出后仍在运行，连接池也会停止接收新任务并回收连接。已退订的失效连接在后台工作收尾后释放缓存租约，无需等待保留期结束。同一任务再次打开时复核原生绑定、启动配置及授权目录后复用。重复退订返回 `notLoaded`，不延长保留时间。名额已满时优先回收最早到期的空闲连接，跳过正在处理请求、运行回合或写入后台历史的任务。完成本会话清理后释放缓存租约，最后一个会话还须等待进程回收。没有可回收连接时，普通配置请求仍可使用短连接。
 
-[前台回合](../../crates/acp-host/src/task/history/turn.rs)接入候选宿主的 `turn.start` 和 `prompt.start`。限单工作目录、未归档、空闲且能取得常驻连接的任务。首次创建后用 `session/resume` 或 `session/load` 取得可发送连接。`turn.start` 仅接受当前模型和空推理档位。`prompt.start` 支持首轮 `initialConfig` 和逐轮 `configOverrides`，按此顺序严格校验并应用，先切换模型再检查依赖选项。配置失败时丢弃连接并撤销待发送标记。技能输入仍在启动 Agent 前拒绝。提交幂等仍由上层负责。
+[前台回合](../../crates/acp-host/src/task/history/turn.rs)接入候选宿主的 `turn.start` 和 `prompt.start`。限单工作目录、未归档、空闲且能取得常驻连接的任务。首次创建后优先恢复，不能恢复的 Agent 直接沿用创建时的连接。`turn.start` 仅接受当前模型和空推理档位。`prompt.start` 支持首轮 `initialConfig` 和逐轮 `configOverrides`，按此顺序严格校验并应用，先切换模型再检查依赖选项。配置失败时丢弃连接并撤销待发送标记。技能输入仍在启动 Agent 前拒绝。提交幂等仍由上层负责。
 
 [任务管理](../../crates/acp-host/src/task/views/management.rs)在同一任务的视图锁内处理改名、置顶、归档、取消归档和删除。手动改名按 Agent 的标题能力同步原生会话。删除先取得历史租约，再通过 `task.remove` 事务隐藏原生会话。即使本地文件清理失败也会发送移除事件。原生删除在有界后台队列中尽力执行，队列满或宿主退出时可能跳过。
 
@@ -254,7 +254,7 @@ Agent 安装和 Web 更新共用 [npm 源测速](../../crates/service/src/npm_re
 | 边界                     | 必须保留的契约                                                                                                                                                                                                                                                                                                            |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 浏览器 / WebView 与 Rust | HTTP `/v1`、WS v3、Tauri 命令和事件、Channel 与 ACK、`task-attachment` URI。沿用 [Web 客户端](../../packages/client/src/event-client.ts) 和 [桌面客户端](../../desktop/src/platform/tauri/runtime-client.ts) 的解码及重连语义                                                                                             |
-| Rust 应用与 Rust 宿主    | [现有私有协议](../../packages/provider-acp/src/host-entry.ts) `codexly-acp-host/1`。保留版本探测、目录参数、换行分帧、请求和取消 ID、反向目录回执、事件和快照屏障。对端进程之间继续走 [AcpLink](../../crates/service/src/acp_link.rs) 的长度前缀帧。外部 Agent 不接触这些方法                                             |
+| Rust 应用与 Rust 宿主    | [现有私有协议](../../crates/acp-host/src/main.rs) `codexly-acp-host/1`。保留版本探测、目录参数、换行分帧、请求和取消 ID、反向目录回执、事件和快照屏障。对端进程之间继续走 [AcpLink](../../crates/service/src/acp_link.rs) 的长度前缀帧。外部 Agent 不接触这些方法                                                         |
 | Rust 宿主与外部 Agent    | [ACP v1 初始化和能力协商](https://agentclientprotocol.com/protocol/v1/initialization)、[stdio 传输](https://agentclientprotocol.com/protocol/v1/transports)。按 UTF-8 行传 JSON-RPC，标准输出专用于协议。MCP 由所选 Agent 按其支持的[独立传输](https://modelcontextprotocol.io/specification/latest/basic/transports)接入 |
 
 ### 启动、并发和退出
@@ -340,7 +340,7 @@ codeagent doctor
 
 新版主库使用 `~/.codexly/state-v2.sqlite3`，原 `state.sqlite3` 留给旧版，Windows 使用用户主目录下的同名路径。`CODEX_HOME` 仅用于发现遗留应用数据和 Agent 自身配置。Web 与桌面各进程按规范化路径共享本进程的 `LocalCatalog` 连接。两端都必须能作为首次启动者，不允许依赖用户先运行 Web CLI。
 
-阶段 1 已将[目录合并和只读快照](../../crates/service/src/app_data_migration.rs)、[版本升级和设置修复](../../crates/service/src/sqlite_migrations.rs)移至共享 service。Web 和桌面首次建库检查 `.acp-owner`，使用独立的 `.acp-endpoint-v2`，只在 `state-v2.sqlite3` 上升级。两库没有增量同步，回退旧版看不到新版写入。文件目录仍共享，切换时需核对队列和计划。
+阶段 1 已将[目录合并和只读快照](../../crates/service/src/app_data_migration.rs)、[版本升级和设置修复](../../crates/service/src/sqlite_migrations.rs)移至共享 service。Web 和桌面首次建库检查 `.acp-owner`，使用独立的 `.acp-endpoint-rust-v1-db2`，只在 `state-v2.sqlite3` 上升级。两库没有增量同步，回退旧版看不到新版写入。文件目录仍共享，切换时需核对队列和计划。
 
 Web 启动时由 Rust 服务直接执行迁移。CLI 通过 `--doctor-storage` 诊断实际业务连接。SQLite Worker 仅构建到 `.test-dist`，与 `better-sqlite3` 一起供测试和回放使用。[原生表初始化](../../crates/service/src/local_catalog/mod.rs)在启动锁内执行，表、回填、视图和变更触发器在同一事务提交。业务连接重新打开已升级数据库时跳过建表。
 
@@ -417,7 +417,7 @@ HTTP 回执、持久提交记录和 Agent 实际执行是三类不同证据。�
 | 3 Rust 宿主  | 先完成双向协议、目录安装、连接与身份，再完成会话、扩展、事件、历史附件、交付队列和辅助生成。在迁移分支用固定样本对照旧宿主                                                                             | 76 个方法和 20 个反向操作含拒绝语义逐项核对。真实 Agent 与模拟故障均通过，重启、旧格式、选主及性能通过后，两端在同一变更中替换宿主并删除 TS 执行实现            |
 | 4 发布验证   | 验证五个 Web 目标、四个桌面目标、外部适配器独立发包、旧版本升级及回滚。同步维护文档和用户运行要求                                                                                                      | 主包/平台包与桌面安装物来自同一提交，所有必测证据齐全。先发候选并从 Registry 实装，满足下述条件才发布稳定版                                                     |
 
-阶段 1 和 2 若尚有未迁移的 TS 调用方，先让调用方通过同一原生入口获取结果。[doctor](../../crates/web-server/src/doctor.rs) 通过[现有宿主](../../packages/provider-acp/src/host-entry.ts)的私有 `--doctor` 入口逐个握手已启用且已安装的精选 Agent，[跨进程测试](../../tests/rust-doctor.test.ts)验证只发送初始化请求。不能用 `agents.progress` 代替协议握手。若阶段 2 时 Rust 宿主的探测入口尚未完成，将阶段 2 和 3 合并交付，避免在 CLI 中再写一套 ACP 客户端。每阶段删除对应的旧实现后才算完成。保留旧版 Git 提交、发布包、隔离夹具和行为样本供比对。
+阶段 1 和 2 若尚有未迁移的 TS 调用方，先让调用方通过同一原生入口获取结果。[doctor](../../crates/web-server/src/doctor.rs) 通过[现有宿主](../../crates/acp-host/src/main.rs)的私有 `--doctor` 入口逐个握手已启用且已安装的精选 Agent，[跨进程测试](../../tests/rust-doctor.test.ts)验证只发送初始化请求。不能用 `agents.progress` 代替协议握手。若阶段 2 时 Rust 宿主的探测入口尚未完成，将阶段 2 和 3 合并交付，避免在 CLI 中再写一套 ACP 客户端。每阶段删除对应的旧实现后才算完成。保留旧版 Git 提交、发布包、隔离夹具和行为样本供比对。
 
 ### 需要同步修改的工程入口
 
@@ -433,7 +433,7 @@ HTTP 回执、持久提交记录和 Agent 实际执行是三类不同证据。�
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 单元与契约 | `cargo test --locked --manifest-path crates/Cargo.toml`，补共享校验、错误分类、路径、日期、回执、权限和事件样本。将原 `connection-v1`、`provider-lifecycle`、`session-rewind`、`provider-subagents`、`host-queue` 等关键断言移入 Rust 或跨进程用例                                                                                                                                                   |
 | 迁移与故障 | 复用 [旧队列](../../src/rust-queue-upgrade.test.ts)、[跨版本导入](../../src/rust-migration.test.ts)、[宿主传输](../../src/rust-acp-transport.test.ts)、[Web 集成](../../src/rust-web-server.test.ts)及[桌面合库](../../crates/service/src/app_data_migration_tests.rs)。用真实 SQLite、临时 HOME、独立工作树和固定时钟。在预留前后、Agent 接受后、落盘前后、ACK 前后中断，核对最终数据和外部执行记录 |
-| 跨端       | [模拟 Agent](../../tests/fixtures/fake-acp-agent.mjs)提供可重复的协议流。[模拟宿主](../../tests/fixtures/fake-acp-host.mjs)只用于传输故障。补真实 Web + Tauri 同时运行，分别由 Web 和桌面先持锁，旧版与新版交叉启动，比较快照、序号、审批、发送和接管。两个 Web 进程不能代替此项                                                                                                                     |
+| 跨端       | [模拟 Agent](../../tests/fixtures/fake-acp-agent.mjs)提供可重复的协议流。[传输故障夹具](../../src/rust-acp-transport.test.ts)只用于传输故障。补真实 Web + Tauri 同时运行，分别由 Web 和桌面先持锁，旧版与新版交叉启动，比较快照、序号、审批、发送和接管。两个 Web 进程不能代替此项                                                                                                                   |
 | 界面和资源 | `pnpm test:e2e`、`pnpm test:performance`、`pnpm test:performance:browser`，桌面执行 `pnpm --dir desktop check` 和现有 WebView 作业。覆盖 Chromium、Firefox、WebKit、真实手机及三种桌面 WebView。检查原生窗口授权、终端和无障碍交互                                                                                                                                                                   |
 | 安装物     | 运行更新后的 `pnpm test:acp-host`、`pnpm package:check`、`pnpm check` 和桌面安装测试。检查实际 npm tarball、依赖树、二进制构建来源与运行进程。全局安装、npx、缺包、坏包、权限、路径、自动更新、断网、回滚、卸载重装都要测                                                                                                                                                                            |
 

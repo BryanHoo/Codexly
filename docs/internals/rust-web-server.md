@@ -11,7 +11,7 @@ Web 和移动端唯一的 HTTP / WebSocket 服务是 Rust 可执行文件。桌�
 - 浏览器和移动浏览器直接访问 [Axum](https://docs.rs/axum/latest/axum/) 的 HTTP 和 WebSocket 入口。Rust 校验 Host、Origin 和局域网会话，限制配对失败次数。退出会话、过期和容量淘汰会通知对应 WebSocket。
 - 桌面使用 [Tauri IPC](https://v2.tauri.app/develop/calling-rust/)，无需监听 Web 端口。两端编译同一份 `crates/service` 目录服务，复用共享 SQL、项目与任务投影、提示词、应用偏好、计划和提交记录。两端保留各自的 SQLite 连接和前端事件序号，共享运行中的 ACP 会话。
 - 使用 `~/.codexly/state-v2.sqlite3`，首次从旧库[只读导入](local-catalog.md#旧版数据升级与只读兼容)，保留 [SQLite WAL](https://www.sqlite.org/wal.html) 和忙等待机制。同步查询通过 [Tokio 阻塞线程池](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) 执行。Web 文件与 Git 接口沿用路径摘要作为根目录 ID，桌面保留项目 ID 加后缀的格式。
-- Web 必须使用与桌面共用的 Bun ACP Host。CLI 校验平台包版本和可执行文件，Rust 在报告就绪前通过共享连接请求 `agents.progress`，等待最多 5 秒。宿主不可用时启动失败，终端提示原因，退出码为 1。仅嵌入测试显式注入 JS 夹具。请求通过有界通道发送，宿主通过反向调用访问 Rust 目录。Web 在处理宿主响应帧时固定快照水位，按项目维护有界历史，超出保留窗口时请求前端重新同步。
+- Web 必须使用与桌面共用的 Rust ACP Host。CLI 校验平台包版本和可执行文件，Rust 在报告就绪前通过共享连接请求 `agents.progress`，等待最多 5 秒。宿主不可用时启动失败，终端提示原因，退出码为 1。仅嵌入测试显式注入 JS 夹具。请求通过有界通道发送，宿主通过反向调用访问 Rust 目录。Web 在处理宿主响应帧时固定快照水位，按项目维护有界历史，超出保留窗口时请求前端重新同步。
 
 ## 一致性与兼容性
 
@@ -56,9 +56,9 @@ Web 的工作区入口核对注册目录，拒绝外部路径、父目录跳转�
 
 ## Web 宿主分发
 
-主包使用 [pnpm 打包钩子](https://pnpm.io/pnpmfile#hooksbeforepackingpkg-dir-context-pkg--promisepkg)在 `optionalDependencies` 中声明五个同版本的平台包 `@bryanhu/codexly-acp-host-<平台>-<架构>`。[npm 按操作系统、架构和 libc 筛选](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#os)，Linux 构建面向 glibc。当前平台包是 Web 启动的必需依赖。CLI 需要 Node.js 24 及以上。源码构建通过 `pnpm build:node` 生成本机宿主，用户无需安装 Bun。
+主包使用 [pnpm 打包钩子](https://pnpm.io/pnpmfile#hooksbeforepackingpkg-dir-context-pkg--promisepkg)在 `optionalDependencies` 中声明五个同版本的平台包 `@bryanhu/codexly-acp-host-<平台>-<架构>`。[npm 按操作系统、架构和 libc 筛选](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#os)，Linux 构建面向 glibc。当前平台包是 Web 启动的必需依赖。CLI 需要 Node.js 24 及以上。源码构建通过 `pnpm build:node` 生成本机宿主，用户无需安装 Rust 工具链。
 
-macOS arm64、macOS x64、Windows x64 和 Linux x64 直接取桌面构建的 sidecar。Linux arm64 单独运行同一套原生编译脚本。各平台核对运行时清单、摘要和协议，随包提供 Bun 与 ACP SDK 许可。发布作业汇总并验证五个压缩包，在 Linux x64 验证编译宿主的实际响应和缺包、版本不符、文件缺失及损坏时的终端报错，先发平台包再发主包。首次发布需为五个包分别配置 [npm Trusted Publisher](https://docs.npmjs.com/trusted-publishers/)，工作流为 `release.yml`，环境为 `npm`。
+macOS arm64、macOS x64、Windows x64 和 Linux x64 直接取桌面构建的 sidecar。Linux arm64 单独运行同一套原生编译脚本。各平台核对运行时清单、摘要和协议，随包提供 项目与 Rust ACP SDK 许可。发布作业汇总并验证五个压缩包，在 Linux x64 验证编译宿主的实际响应和缺包、版本不符、文件缺失及损坏时的终端报错，先发平台包再发主包。首次发布需为五个包分别配置 [npm Trusted Publisher](https://docs.npmjs.com/trusted-publishers/)，工作流为 `release.yml`，环境为 `npm`。
 
 本机可在 `pnpm build` 后验证当前平台的发布包。
 

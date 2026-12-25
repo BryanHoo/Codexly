@@ -2,6 +2,7 @@ use super::*;
 use connection::live::Updates;
 
 pub(in crate::agents) struct Creation<'a> {
+    pub dedicated: Option<Box<connection::live::Dedicated>>,
     pub roots: Vec<PathBuf>,
     pub host: &'a Host,
     pub task: &'a Value,
@@ -171,14 +172,41 @@ pub(in crate::agents) async fn create(
         if let Some(update) = updates.config.take() {
             state.update(update)?;
         }
-        let options = Value::Array(state.options);
+        if let Some(live) = &req.dedicated {
+            live.updates
+                .lock()
+                .map_err(|_| FAILED)?
+                .adopt_announcements(&updates);
+            if !live.routes.insert(name, &live.updates) {
+                return Err(FAILED);
+            }
+        }
+        let options = Value::Array(state.options.clone());
         if req.include_state {
-            updates.snapshot(options)
+            Ok((updates.snapshot(options)?, state))
+        } else {
+            Ok((options, state))
+        }
+    };
+    // 取消、配置失败及常驻命令循环退出都必须走下方的 session/close。
+    let opened = timeout(Duration::from_secs(60), result).await;
+    let result = async {
+        let (options, state) = opened.map_err(|_| FAILED)??;
+        if let Some(live) = req.dedicated {
+            let (task, pending) = req.bound.take().ok_or(FAILED)?;
+            live.reply
+                .send((options, task, pending))
+                .map_err(|_| FAILED)?;
+            tokio::select! {
+                biased;
+                _ = live.stop.cancelled() => Err(FAILED),
+                result = serve(state, live.updates, live.observer, Some(live.commands), false) => result,
+            }
         } else {
             Ok(options)
         }
-    };
-    let result = timeout(Duration::from_secs(60), result).await;
+    }
+    .await;
     if close {
         timeout(
             Duration::from_secs(10),
@@ -188,5 +216,5 @@ pub(in crate::agents) async fn create(
         .map_err(|_| FAILED)?
         .map_err(|_| FAILED)?;
     }
-    result.map_err(|_| FAILED)?
+    result
 }

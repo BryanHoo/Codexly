@@ -20,6 +20,13 @@ export default async function prepareE2e() {
       ["build", "--manifest-path", "crates/Cargo.toml", "--locked", "--features", "e2e"],
       { stdio: "inherit" },
     );
+    execFileSync(
+      "cargo",
+      ["build", "--manifest-path", "crates/Cargo.toml", "--locked", "--example", "seed_workspace"],
+      { stdio: "inherit" },
+    );
+    const seed = process.platform === "win32" ? "seed_workspace.exe" : "seed_workspace";
+    await cp(join("crates", "target", "debug", "examples", seed), join(runDirectory, "dist", seed));
     const binary = process.platform === "win32" ? "codexly-web-server.exe" : "codexly-web-server";
     await cp(
       join("crates", "target", "debug", binary),
@@ -29,7 +36,8 @@ export default async function prepareE2e() {
         `codexly-web-server-${process.platform}-${process.arch}${process.platform === "win32" ? ".exe" : ""}`,
       ),
     );
-    await cp("tests/fixtures/fake-acp-host.mjs", join(runDirectory, "dist/fake-acp-host.mjs"));
+    const host = process.platform === "win32" ? "acp-host.exe" : "acp-host";
+    await cp(join(".artifacts", "acp", host), join(runDirectory, "dist", host));
     await cp("tests/fixtures/fake-acp-agent.mjs", join(runDirectory, "dist/fake-acp-agent.mjs"));
     // Playwright 将全局准备阶段设置的路径传给各 worker，LAN 夹具也使用同一份构建。
     process.env["CODEXLY_E2E_RUN_DIRECTORY"] = runDirectory;

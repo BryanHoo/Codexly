@@ -8,12 +8,6 @@ import type { RegistryAgent } from "./agent-installer.js";
 import codefreePackage from "../../codefree-o-acp/package.json" with { type: "json" };
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 
-// 只信任编译进宿主的本地归档，工作目录或运行时环境无法替换安装来源。
-declare const Bun: { embeddedFiles: File[] };
-const archive =
-  typeof Bun === "undefined"
-    ? undefined
-    : Bun.embeddedFiles.find((file) => basename(file.name) === "codefree-o-acp.tgz");
 // 目录跟踪独立适配器版本，厂商 CLI 版本由适配器自行固定。
 const { name: codefreeName, version: codefreeVersion } = codefreePackage;
 export const codefreeAgent: RegistryAgent & { description: string } = {
@@ -22,7 +16,7 @@ export const codefreeAgent: RegistryAgent & { description: string } = {
   version: codefreeVersion,
   description: "CodeFree O coding agent",
   distribution: {
-    npx: { package: `${codefreeName}@${codefreeVersion}`, ...(archive && { archive }) },
+    npx: { package: `${codefreeName}@${codefreeVersion}` },
   },
 };
 

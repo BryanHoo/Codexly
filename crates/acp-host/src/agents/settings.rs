@@ -1076,6 +1076,32 @@ pub(super) async fn resume(
         Result::Ok(state)
     })
     .await;
+    let result = match result {
+        Ok(Ok(state)) => serve(state, updates, observer, commands, include_state).await,
+        _ => Err(FAILED),
+    };
+    if close {
+        timeout(
+            Duration::from_secs(10),
+            cx.send_request(CloseSessionRequest::new(id)).block_task(),
+        )
+        .await
+        .map_err(|_| FAILED)?
+        .map_err(|_| FAILED)?;
+    }
+    result
+}
+
+// 创建后不能恢复的 Agent 与恢复连接共用同一命令循环，保留配置、审批和取消语义。
+async fn serve(
+    mut state: Session<'_>,
+    updates: connection::live::SharedUpdates,
+    observer: Option<snapshot::Observer>,
+    commands: Option<tokio::sync::mpsc::Receiver<connection::live::Request>>,
+    include_state: bool,
+) -> Result<Value> {
+    let cx = state.cx;
+    let id = state.id.clone();
     // 在处理请求时取快照，避免 session/close 期间的通知更改已完成的读取。
     let response = |options: Vec<Value>, full: bool| {
         let mut latest = updates.lock().map_err(|_| FAILED)?;
@@ -1089,44 +1115,40 @@ pub(super) async fn resume(
             Ok(options)
         }
     };
-    let result = match result {
-        Ok(Ok(mut state)) => {
-            // 仅在目标会话恢复并确认初始选项后接受实时公告。
-            updates.lock().map_err(|_| FAILED)?.observer = observer;
-            if let Some(mut commands) = commands {
-                let mut goals = {
-                    let mut state = updates.lock().map_err(|_| FAILED)?;
-                    state.goal.ready = true;
-                    state.goal.current.subscribe()
-                };
-                loop {
-                    let request = tokio::select! {
-                        changed=goals.changed()=>{changed.map_err(|_|FAILED)?;state.publish_goal(&updates).await?;continue;}
-                        command=commands.recv()=>match command{Some(r)=>r,None=>break},
-                    };
-                    // 排队期间原回合可能已经结束。空闲连接绝不把引导转成新 prompt。
-                    if request.steer.is_some() {
-                        let _ = request.reply.send(Ok(Value::Bool(false)));
-                        continue;
-                    }
-                    if let Some(point) = request.rewind {
-                        let outcome = connection::cursors::rewind(cx, &id, &updates, point).await;
-                        let _ = request.reply.send(outcome.map(Value::Bool));
-                        continue;
-                    }
-                    if let Some(action) = request.goal {
-                        updates.lock().map_err(|_| FAILED)?.goal.control(
-                            cx,
-                            &id,
-                            action,
-                            request.reply,
-                        );
-                        continue;
-                    }
-                    let reading = request.prompt.is_none()
-                        && request.values.is_none()
-                        && request.include_state;
-                    let result = async {
+    // 仅在目标会话恢复并确认初始选项后接受实时公告。
+    updates.lock().map_err(|_| FAILED)?.observer = observer;
+    if let Some(mut commands) = commands {
+        let mut goals = {
+            let mut state = updates.lock().map_err(|_| FAILED)?;
+            state.goal.ready = true;
+            state.goal.current.subscribe()
+        };
+        loop {
+            let request = tokio::select! {
+                changed=goals.changed()=>{changed.map_err(|_|FAILED)?;state.publish_goal(&updates).await?;continue;}
+                command=commands.recv()=>match command{Some(r)=>r,None=>break},
+            };
+            // 排队期间原回合可能已经结束。空闲连接绝不把引导转成新 prompt。
+            if request.steer.is_some() {
+                let _ = request.reply.send(Ok(Value::Bool(false)));
+                continue;
+            }
+            if let Some(point) = request.rewind {
+                let outcome = connection::cursors::rewind(cx, &id, &updates, point).await;
+                let _ = request.reply.send(outcome.map(Value::Bool));
+                continue;
+            }
+            if let Some(action) = request.goal {
+                updates
+                    .lock()
+                    .map_err(|_| FAILED)?
+                    .goal
+                    .control(cx, &id, action, request.reply);
+                continue;
+            }
+            let reading =
+                request.prompt.is_none() && request.values.is_none() && request.include_state;
+            let result = async {
                         state.apply_pending(&updates)?;
                         if let Some(prompt) = request.prompt {
                             updates.lock().map_err(|_| FAILED)?.output = Some(prompt.output.clone());
@@ -1210,32 +1232,18 @@ pub(super) async fn resume(
                         response(state.options.clone(), request.include_state)
                     }
                     .await;
-                    if commands.is_closed() {
-                        let _ = request.reply.send(result);
-                        return Err(FAILED);
-                    }
-                    let failed = result.is_err();
-                    // 只读快照的调用方可能已切换任务，丢弃回执不能关闭仍在交付后台活动的连接。
-                    if (request.reply.send(result).is_err() && !reading) || failed {
-                        break;
-                    }
-                }
+            if commands.is_closed() {
+                let _ = request.reply.send(result);
+                return Err(FAILED);
             }
-            response(state.options, include_state)
+            let failed = result.is_err();
+            // 只读快照的调用方可能已切换任务，丢弃回执不能关闭仍在交付后台活动的连接。
+            if (request.reply.send(result).is_err() && !reading) || failed {
+                break;
+            }
         }
-        _ => Err(FAILED),
-    };
-
-    if close {
-        timeout(
-            Duration::from_secs(10),
-            cx.send_request(CloseSessionRequest::new(id)).block_task(),
-        )
-        .await
-        .map_err(|_| FAILED)?
-        .map_err(|_| FAILED)?;
     }
-    result
+    response(state.options, include_state)
 }
 
 pub(super) async fn run(
