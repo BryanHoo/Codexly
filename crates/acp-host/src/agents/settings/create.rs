@@ -174,21 +174,22 @@ pub(in crate::agents) async fn create(
         if let Some(update) = updates.config.take() {
             state.update(update)?;
         }
+        let mut options = Value::Array(state.options.clone());
         if let Some(live) = &req.dedicated {
-            live.updates
-                .lock()
-                .map_err(|_| FAILED)?
-                .adopt_announcements(&updates);
+            // 初始化能力保存在握手连接上，早到公告里只有会话数据。合并后再生成首屏快照。
+            let mut shared = live.updates.lock().map_err(|_| FAILED)?;
+            shared.adopt_announcements(updates);
+            if req.include_state {
+                options = shared.snapshot(options)?;
+            }
+            drop(shared);
             if !live.routes.insert(name, &live.updates) {
                 return Err(FAILED);
             }
+        } else if req.include_state {
+            options = updates.snapshot(options)?;
         }
-        let options = Value::Array(state.options.clone());
-        if req.include_state {
-            Ok((updates.snapshot(options)?, state))
-        } else {
-            Ok((options, state))
-        }
+        Ok((options, state))
     };
     // 取消、配置失败及常驻命令循环退出都必须走下方的 session/close。
     let opened = timeout(Duration::from_secs(60), result).await;
@@ -210,13 +211,7 @@ pub(in crate::agents) async fn create(
     }
     .await;
     if close {
-        timeout(
-            Duration::from_secs(10),
-            cx.send_request(CloseSessionRequest::new(id)).block_task(),
-        )
-        .await
-        .map_err(|_| FAILED)?
-        .map_err(|_| FAILED)?;
+        connection::close_session(cx, id).await?;
     }
     result
 }

@@ -26,7 +26,6 @@ use std::{env, process::Stdio, time::Duration};
 use tokio::{process::Command, sync::watch, time::timeout};
 use tokio_util::codec::{FramedRead, FramedWrite, LinesCodec};
 
-const NEEDS_LIVE: &str = "ACP_SESSION_REQUIRES_LIVE_CONNECTION";
 const DOCTOR: &str = "ACP_HOST_DOCTOR_FAILED";
 use codefree::ENGINE as CODEFREE;
 
@@ -238,6 +237,32 @@ fn codefree_auth_error(action: &Action<'_>) -> &'static str {
     }
 }
 
+// ACP v1 的 close 和 delete 都是幂等操作。仅这两类请求可将会话不存在视为成功，
+// load/resume 仍须保留原始错误，以免把恢复失败当成一次新的绑定。
+async fn finish_session<T>(
+    response: impl Future<Output = std::result::Result<T, agent_client_protocol::Error>>,
+    seconds: u64,
+) -> Result<()> {
+    match timeout(Duration::from_secs(seconds), response).await {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(error)) if error.code == agent_client_protocol::ErrorCode::RESOURCE_NOT_FOUND => {
+            Ok(())
+        }
+        _ => Err(FAILED),
+    }
+}
+
+pub(super) async fn close_session(
+    cx: &ConnectionTo<Agent>,
+    id: agent_client_protocol::v1::schema::SessionId,
+) -> Result<()> {
+    finish_session(
+        cx.send_request(CloseSessionRequest::new(id)).block_task(),
+        10,
+    )
+    .await
+}
+
 async fn exchange(
     cx: ConnectionTo<Agent>,
     engine: &str,
@@ -246,8 +271,11 @@ async fn exchange(
     saved: &Value,
     native_model: Option<&str>,
 ) -> Result<Value> {
-    let package: Value =
-        serde_json::from_str(include_str!("../../../../package.json")).map_err(|_| FAILED)?;
+    static VERSION: OnceLock<Option<String>> = OnceLock::new();
+    let version = VERSION.get_or_init(|| {
+        let package: Value = serde_json::from_str(include_str!("../../../../package.json")).ok()?;
+        Some(package["version"].as_str()?.to_owned())
+    });
     let mut session = ClientSessionCapabilities::new().config_options(
         SessionConfigOptionsCapabilities::new().boolean(BooleanConfigOptionCapabilities::new()),
     );
@@ -282,7 +310,7 @@ async fn exchange(
     }
     // 仅为支持 AIR 的内置引擎声明回退能力，实际回退仍优先走标准方法。
     if matches!(engine, "codex" | "claude")
-        && matches!(&action, Action::Resume(..) | Action::Pool(_))
+        && (dedicated || matches!(&action, Action::Resume(..) | Action::Pool(_)))
     {
         capabilities = capabilities.meta(serde_json::Map::from_iter([(
             "jetbrains".into(),
@@ -292,7 +320,7 @@ async fn exchange(
     let request = InitializeRequest::new(ProtocolVersion::V1)
         .client_info(Implementation::new(
             "codexly",
-            package["version"].as_str().ok_or(FAILED)?,
+            version.as_deref().ok_or(FAILED)?,
         ))
         .client_capabilities(capabilities);
     let init = timeout(
@@ -388,13 +416,7 @@ async fn exchange(
             if caps.session_capabilities.delete.is_some() {
                 let request =
                     agent_client_protocol::v1::schema::DeleteSessionRequest::new(id.to_owned());
-                timeout(
-                    Duration::from_secs(5),
-                    cx.send_request(request).block_task(),
-                )
-                .await
-                .map_err(|_| FAILED)?
-                .map_err(|_| FAILED)?;
+                finish_session(cx.send_request(request).block_task(), 5).await?;
             }
             Ok(Value::Null)
         }
@@ -423,14 +445,7 @@ async fn exchange(
             .map_err(|e| settings::restore_error(e, id, mismatch))?;
             tx.send(ReplayEvent::End).await.map_err(|_| FAILED)?;
             if caps.session_capabilities.close.is_some() {
-                timeout(
-                    Duration::from_secs(10),
-                    cx.send_request(CloseSessionRequest::new(id.to_owned()))
-                        .block_task(),
-                )
-                .await
-                .map_err(|_| FAILED)?
-                .map_err(|_| FAILED)?;
+                close_session(&cx, id.to_owned().into()).await?;
             }
             Ok(Value::Null)
         }
@@ -442,7 +457,7 @@ async fn exchange(
             if let Some(live) = &request.dedicated {
                 initialize_session(&init, engine, &live.updates)?;
             } else if !restorable {
-                return Err(NEEDS_LIVE);
+                return Err(FAILED);
             }
             settings::create(
                 &cx,
@@ -656,14 +671,37 @@ async fn exchange(
     }
 }
 
+// 取消握手或宿主 EOF 时，调用方可能来不及执行正常的 shutdown。
+// ProcessGuard 负责终止整棵进程树，仍需对直接子进程执行 wait，避免留下僵尸进程。
+pub(super) struct AgentChild(Option<tokio::process::Child>);
+
+impl AgentChild {
+    pub(super) fn child(&mut self) -> Result<&mut tokio::process::Child> {
+        self.0.as_mut().ok_or(FAILED)
+    }
+}
+
+impl Drop for AgentChild {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take()
+            && child.id().is_some()
+        {
+            let _ = child.start_kill();
+            crate::REAPERS.spawn(async move {
+                let _ = child.wait().await;
+            });
+        }
+    }
+}
+
 // 原生额度命令与 ACP 进程共用启动环境、私有变量过滤及进程树回收策略。
 pub(super) fn spawn(
     mut command: Command,
     record: &Value,
     cwd: &Path,
-    paths: Vec<PathBuf>,
+    paths: &[PathBuf],
     monitor: bool,
-) -> Result<(tokio::process::Child, ProcessGuard)> {
+) -> Result<(AgentChild, ProcessGuard)> {
     command
         .current_dir(cwd)
         .env("PATH", env::join_paths(paths).map_err(|_| FAILED)?);
@@ -698,7 +736,7 @@ pub(super) fn spawn(
         _ => FAILED,
     })?;
     let guard = guard.attach(&child).map_err(|_| FAILED)?;
-    Ok((child, guard))
+    Ok((AgentChild(Some(child)), guard))
 }
 
 pub(super) fn has_connection(profile: &Value) -> bool {
@@ -897,7 +935,7 @@ async fn probe(
     };
     let pooled = matches!(action, Action::Pool(_))
         || matches!(&action,Action::Create(r) if r.dedicated.is_some());
-    let (mut child, guard) = match spawn(command, record, cwd, paths, monitor) {
+    let (mut process, guard) = match spawn(command, record, cwd, &paths, monitor) {
         Ok(child) => child,
         Err(error) => {
             // 独占连接的创建者只等首发回执，不能让进程启动错误变成通道关闭。
@@ -909,6 +947,7 @@ async fn probe(
             return Err(error);
         }
     };
+    let child = process.child()?;
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
     let input = FramedRead::new(
         child.stdout.take().ok_or(FAILED)?,
@@ -988,7 +1027,7 @@ async fn probe(
                     if let Some((tx, child, name)) = channel {
                         let _ = tx
                             .send(PromptEvent::Interaction(
-                                msg.params().clone(),
+                                msg.params,
                                 child,
                                 name,
                                 Box::new(reply),
@@ -1014,7 +1053,7 @@ async fn probe(
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_notification(
-            async move |msg: UntypedMessage, _cx| {
+            async move |mut msg: UntypedMessage, _cx| {
                 match (msg.method(), &opened) {
                     ("elicitation/complete" | "$/cancel_request", Some(a)) => a.notification(&msg),
                     ("elicitation/complete", None) => {
@@ -1039,39 +1078,54 @@ async fn probe(
                             }
                             return Ok(());
                         }
+                        if let Some(tx) = &commands {
+                            preview::notify(tx, msg.params());
+                            return Ok(());
+                        }
+                        let Some(parent) = msg.params["sessionId"].as_str() else {
+                            return Ok(());
+                        };
+                        let route = routes.lookup(parent);
+                        let incoming = &msg.params["update"];
                         if let Some((id, window)) = &fork
-                            && msg.params()["sessionId"] == *id
+                            && parent == id
                             && let Ok(mut state) = window.lock()
                             && let Some(cursors) = state.as_mut()
                         {
-                            cursors.notify(&msg.params()["update"]);
+                            cursors.notify(incoming);
                         }
-                        // new 响应前也可能收到命令公告。按 ID 暂存，限制未确认会话和单条通知的大小。
-                        if let Some(opening) = &opening
-                            && let Some(id) = msg.params()["sessionId"]
-                                .as_str()
-                                .filter(|id| !id.is_empty() && id.len() <= 1024)
-                            && routes.lookup(id).is_none()
-                            && let Ok(mut entries) = opening.lock()
-                            && (entries.len() < 16 || entries.contains_key(id))
-                            && serde_json::to_vec(&msg.params()["update"])
-                                .is_ok_and(|v| v.len() <= 256 * 1024)
-                        {
-                            entries
-                                .entry(id.to_owned())
-                                .or_default()
-                                .notify(&msg.params()["update"]);
+                        // new/fork 响应前只暂存可用于初始化的公告。未知会话的正文不能占用
+                        // 公告名额，也无需为每个正文块重新序列化计算大小。
+                        if route.is_none() && replay.is_none() {
+                            if let Some(opening) = &opening
+                                && !parent.is_empty()
+                                && parent.len() <= 1024
+                                && matches!(
+                                    incoming["sessionUpdate"].as_str(),
+                                    Some(
+                                        "available_commands_update"
+                                            | "config_option_update"
+                                            | "current_mode_update"
+                                            | "session_info_update"
+                                    )
+                                )
+                                && let Ok(mut entries) = opening.lock()
+                                && (entries.len() < 16 || entries.contains_key(parent))
+                                && serde_json::to_vec(incoming).is_ok_and(|v| v.len() <= 256 * 1024)
+                            {
+                                entries
+                                    .entry(parent.to_owned())
+                                    .or_default()
+                                    .notify(incoming);
+                            }
+                            return Ok(());
                         }
-                        let incoming = &msg.params()["update"];
-                        let route = msg.params()["sessionId"]
-                            .as_str()
-                            .and_then(|id| routes.lookup(id));
                         // 仅为恢复配置而 load 时，历史消息、工具和子任务不能再次进入实时事件。
                         if let Some((root, state, _)) = &route
                             && let Ok(mut state) = state.lock()
                             && state.loading
                         {
-                            if msg.params()["sessionId"] == root.as_ref() {
+                            if parent == root.as_ref() {
                                 state.rewind.replay(incoming);
                                 state.notify(incoming);
                             }
@@ -1086,7 +1140,6 @@ async fn probe(
                             .as_ref()
                             .map(|(id, _)| *id)
                             .or_else(|| replay.as_ref().map(|(id, _)| id.as_str()))
-                            && let Some(parent) = msg.params()["sessionId"].as_str()
                             && (parent != root
                                 || matches!(
                                     incoming["sessionUpdate"].as_str(),
@@ -1132,11 +1185,8 @@ async fn probe(
                             }
                             return Ok(());
                         }
-                        if let Some((id, update)) = &config
-                            && msg.params()["sessionId"] == *id
-                        {
+                        if let Some((_, update)) = &config {
                             // 不跨 await 持锁。容量一的通道让消费速度约束 Agent 的通知流。
-                            let incoming = &msg.params()["update"];
                             if matches!(
                                 incoming["sessionUpdate"].as_str(),
                                 Some("cursor_update" | "session_rewound")
@@ -1176,25 +1226,25 @@ async fn probe(
                                 })
                                 .unwrap_or_default();
                             if let Some(tx) = output {
-                                let _ = tx.send(PromptEvent::Update(incoming.clone())).await;
+                                let _ = tx
+                                    .send(PromptEvent::Update(msg.params["update"].take()))
+                                    .await;
                             } else if let Some(tx) = idle {
-                                let _ = tx.send(live::SessionEvent::Notice(incoming.clone())).await;
+                                let _ = tx
+                                    .send(live::SessionEvent::Notice(msg.params["update"].take()))
+                                    .await;
                             } else if let Some(tx) = flush
                                 && children.lock().is_ok_and(|c| !c.has_work())
                             {
                                 let _ = tx.send(PromptEvent::Flush).await;
                             }
-                        }
-                        if let Some((id, tx)) = &replay
-                            && msg.params()["sessionId"] == *id
+                        } else if let Some((id, tx)) = &replay
+                            && parent == id
                         {
                             // 有界队列让写盘速度限制回放速度，不在内存累积完整会话。
                             let _ = tx
-                                .send(ReplayEvent::Update(msg.params()["update"].clone()))
+                                .send(ReplayEvent::Update(msg.params["update"].take()))
                                 .await;
-                        }
-                        if let Some(tx) = &commands {
-                            preview::notify(tx, msg.params());
                         }
                     }
                     ("quota/status_update", _) => {
@@ -1236,7 +1286,7 @@ async fn probe(
     } else {
         exchange.await
     };
-    guard.shutdown(&mut child).await;
+    guard.shutdown(child).await;
     let mut page = result?;
     if project_native {
         native::project(engine, record, &mut page).await;
@@ -1432,31 +1482,9 @@ impl Catalog {
             let observer = snapshot::Observer::new(host, engine, revision.clone());
             let (dir, lock, owner) = settings::claim_initialization(host, base, key).await?;
             let mut bound = None;
-            let action = Action::Create(settings::Creation {
-                dedicated: None,
-                overrides,
-                roots: roots.clone(),
-                host,
-                task,
-                previous,
-                cwd,
-                dir: &dir,
-                key,
-                cancel,
-                change,
-                include_state: state,
-                updates: Default::default(),
-                bound: &mut bound,
-            });
-            // Codex 首次 prompt 前尚未写入 rollout。新建和未发送会话的重绑都要保留创建连接。
-            let result = if engine == "codex" && slot.is_some() {
-                Err(NEEDS_LIVE)
-            } else {
-                probe(engine, &record, cwd, action, &saved).await
-            };
-            let result = if result == Err(NEEDS_LIVE)
-                && let Some(target) = slot.as_deref_mut()
-            {
+            // 首发直接在 session/new 所在连接上执行，保留初始化公告与已确认配置。
+            // 独立历史修复没有常驻视图，只有这种情况才使用短连接。
+            let result = if let Some(target) = slot.as_deref_mut() {
                 let (reply, rx) = tokio::sync::oneshot::channel();
                 let initial = live::Initial {
                     overrides: overrides.map(|v| v.cloned()),
@@ -1497,7 +1525,23 @@ impl Catalog {
                         options
                     })
             } else {
-                result
+                let action = Action::Create(settings::Creation {
+                    dedicated: None,
+                    overrides,
+                    roots,
+                    host,
+                    task,
+                    previous,
+                    cwd,
+                    dir: &dir,
+                    key,
+                    cancel,
+                    change,
+                    include_state: state,
+                    updates: Default::default(),
+                    bound: &mut bound,
+                });
+                probe(engine, &record, cwd, action, &saved).await
             };
             Catalog::release(host, &lock, &owner).await?;
             let options = result?;

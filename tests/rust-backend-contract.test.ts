@@ -32,7 +32,7 @@ test("反向目录访问只允许基线内的操作", () => {
   const source = read("crates/service/src/local_catalog/mod.rs");
   const allowed = source.split("operation @ (")[1]?.split("),")[0] ?? "";
   const operations = [...allowed.matchAll(/"([^"]+)"/gu)].map((match) => match[1]);
-  expect(new Set(operations)).toEqual(names("### 宿主向目录发起的", 20));
+  expect(new Set(operations)).toEqual(names("### 宿主向目录发起的", 19));
 });
 
 test("共享事件联合保留全部事件类型", () => {

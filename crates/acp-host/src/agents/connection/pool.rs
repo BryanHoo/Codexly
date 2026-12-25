@@ -248,7 +248,7 @@ impl Process {
                 return None;
             }
         }
-        let (tx, jobs) = mpsc::channel(live::SESSION_LIMIT);
+        let (tx, jobs) = mpsc::channel(host.sessions.max_capacity());
         let group = Rc::new(Group {
             binding: b.clone(),
             roots: job.roots.clone(),
@@ -364,19 +364,15 @@ impl Process {
                         job.updates
                             .lock()
                             .map_err(|_| FAILED)?
-                            .adopt_announcements(&early);
+                            .adopt_announcements(early);
                     }
                     if !routes.insert(child, &job.updates) {
                         return Err(FAILED);
                     }
                     active_id = child.to_owned();
                     if fork.point.is_some() && close {
-                        let _ = timeout(
-                            Duration::from_secs(10),
-                            cx.send_request(CloseSessionRequest::new(fork.source))
-                                .block_task(),
-                        )
-                        .await;
+                        // 分支已经创建。源会话清理失败不能吞掉新 ID，否则重试会创建重复分支。
+                        let _ = close_session(cx, fork.source.into()).await;
                     }
                     let _ = fork.reply.send(child.to_owned());
                     let result = tokio::select! {
@@ -384,12 +380,7 @@ impl Process {
                         result = settings::serve(state, job.updates, job.observer, Some(job.requests), false) => result,
                     };
                     if close {
-                        timeout(
-                            Duration::from_secs(10),
-                            cx.send_request(CloseSessionRequest::new(response.session_id))
-                                .block_task(),
-                        )
-                        .await.map_err(|_|FAILED)?.map_err(|_|FAILED)?;
+                        close_session(cx, response.session_id).await?;
                     }
                     return result;
                 }

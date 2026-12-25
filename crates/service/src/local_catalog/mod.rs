@@ -133,8 +133,7 @@ impl LocalCatalog {
                 // 项目首次预览模型时，宿主按 ID 读取已登记的主目录来复用聊天连接。
                 | "project.read"
                 | "project.list"
-                | "task.bindings"
-                | "acp.session.background.list"
+                | "acp.session.bindings"
                 | "acp.session.rebind"
                 | "acp.storage.read"
                 | "acp.storage.claim"
@@ -146,7 +145,11 @@ impl LocalCatalog {
             _ => Err("Unsupported ACP catalog operation".to_owned()),
         };
         match result {
-            Ok(result) => json!({"catalogId":message["catalogId"],"result":result}),
+            Ok(result) => {
+                let mut reply = json!({"catalogId":message["catalogId"]});
+                reply["result"] = result;
+                reply
+            }
             Err(error) => json!({"catalogId":message["catalogId"],"error":error}),
         }
     }
@@ -353,7 +356,13 @@ mod tests {
         let project = json!({
             "id":"p", "name":"项目", "path":dir.path(), "createdAt":"2026-10-15T00:00:00Z"
         });
-        for operation in ["project.put", "acp.plan.set", "acp.submission.retry"] {
+        for operation in [
+            "project.put",
+            "acp.plan.set",
+            "acp.submission.retry",
+            "task.bindings",
+            "acp.session.background.list",
+        ] {
             let response = store
                 .acp_response(json!({
                     "catalogId":41, "operation":operation, "payload":project
@@ -443,6 +452,18 @@ mod tests {
         collision["id"] = json!("codex-task");
         collision["sessionId"] = json!("native");
         store.execute("task.put", &collision).unwrap();
+        store
+            .execute(
+                "acp.session.background",
+                &json!({"engine":"claude","sessionId":"background"}),
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .execute("acp.session.bindings", &json!({"engine":"claude"}))
+                .unwrap(),
+            json!({"native":false, "background":false})
+        );
         drop(store);
         let reopened = LocalCatalog::at(dir.path()).unwrap();
         let actual = reopened

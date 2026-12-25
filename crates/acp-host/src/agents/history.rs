@@ -79,30 +79,6 @@ impl Projects {
     }
 }
 
-fn bindings(engine: &str, tasks: Value, background: Value) -> Result<HashMap<String, bool>> {
-    let rows = tasks
-        .as_array()
-        .filter(|rows| rows.len() <= MAX_SESSIONS)
-        .ok_or(FAILED)?;
-    let mut known = HashMap::new();
-    for row in rows {
-        if row["provider"] == engine
-            && let Some(id) = row["sessionId"].as_str()
-        {
-            let imported = row["id"].as_str().ok_or(FAILED)?.starts_with("acp-import-");
-            // 同一会话若还存在手工绑定，后台清理不能将其隐藏。
-            known
-                .entry(id.to_owned())
-                .and_modify(|value| *value &= imported)
-                .or_insert(imported);
-        }
-    }
-    for id in background.as_array().ok_or(FAILED)? {
-        known.insert(id.as_str().ok_or(FAILED)?.to_owned(), false);
-    }
-    Ok(known)
-}
-
 pub(super) enum Trigger {
     Manual,
     Defaults,
@@ -134,13 +110,14 @@ pub(super) async fn import(
     if *done && !matches!(trigger, Trigger::Manual) {
         return Ok(());
     }
-    let (projects, tasks, background) = tokio::join!(
+    let (projects, bindings) = tokio::join!(
         host.call("project.list", Value::Null),
-        host.call("task.bindings", Value::Null),
-        host.call("acp.session.background.list", json!({"engine":engine}))
+        host.call("acp.session.bindings", json!({"engine":engine}))
     );
     let mut projects = Projects::new(&projects.ok_or(FAILED)?)?;
-    let mut known = bindings(engine, tasks.ok_or(FAILED)?, background.ok_or(FAILED)?)?;
+    let Some(Value::Object(mut known)) = bindings else {
+        return Err(FAILED);
+    };
     let mut cursors = HashSet::new();
     let mut cursor = None;
     let mut count = 0;
@@ -168,14 +145,14 @@ pub(super) async fn import(
                     .and_then(Value::as_str)
                     .is_some_and(|s| !s.is_empty())
             {
-                if known.get(id) == Some(&true) {
+                if known.get(id) == Some(&Value::Bool(true)) {
                     host.call(
                         "acp.session.background",
                         json!({"engine":engine,"sessionId":id}),
                     )
                     .await
                     .ok_or(FAILED)?;
-                    known.insert(id.to_owned(), false);
+                    known.insert(id.to_owned(), Value::Bool(false));
                 }
                 continue;
             }
@@ -201,9 +178,10 @@ pub(super) async fn import(
                 "pinned":false,"archived":false,"status":"idle","updatedAt":timestamp
             });
             host.call("task.put", task).await.ok_or(FAILED)?;
-            known.insert(id.to_owned(), true);
+            known.insert(id.to_owned(), Value::Bool(true));
         }
-        let Some(next) = page.next_cursor.filter(|s| !s.is_empty()) else {
+        // ACP 游标是不透明字符串，空串也必须原样传回。只在字段缺失或为 null 时结束。
+        let Some(next) = page.next_cursor else {
             break;
         };
         if cursors.len() >= MAX_CURSORS || !cursors.insert(Sha256::digest(next.as_bytes())) {

@@ -33,6 +33,9 @@ fn main() -> ExitCode {
     run(&args)
 }
 
+static REAPERS: std::sync::LazyLock<tokio_util::task::TaskTracker> =
+    std::sync::LazyLock::new(tokio_util::task::TaskTracker::new);
+
 fn execute(task: impl Future<Output = Result<(), &'static str>>) -> ExitCode {
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -40,7 +43,14 @@ fn execute(task: impl Future<Output = Result<(), &'static str>>) -> ExitCode {
     else {
         return ExitCode::FAILURE;
     };
-    let result = runtime.block_on(task);
+    let result = runtime.block_on(async {
+        let result = task.await;
+        // EOF 会直接丢弃仍在处理请求的连接。退出前等待这些子进程完成回收，
+        // 避免新宿主接管时旧适配器仍持有原生会话。
+        REAPERS.close();
+        REAPERS.wait().await;
+        result
+    });
     // stdout 故障时 stdin 可能仍在等待持锁进程，不能让阻塞读阻止宿主退出。
     runtime.shutdown_background();
     match result {

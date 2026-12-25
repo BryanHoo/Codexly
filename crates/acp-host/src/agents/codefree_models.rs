@@ -127,8 +127,9 @@ async fn catalog(record: &Value, cwd: &Path, saved: &Value) -> Option<Value> {
     let mut cmd = Command::new(command);
     cmd.args(args.iter().filter_map(Value::as_str))
         .arg("models");
-    let (mut child, guard) =
-        connection::spawn(cmd, record, cwd, discovery::directories().await, false).ok()?;
+    let (mut process, guard) =
+        connection::spawn(cmd, record, cwd, &discovery::directories().await, false).ok()?;
+    let child = process.child().ok()?;
     drop(child.stdin.take());
     let output = async {
         const LIMIT: u64 = 128 * 1024;
@@ -146,7 +147,7 @@ async fn catalog(record: &Value, cwd: &Path, saved: &Value) -> Option<Value> {
         parse(&text, saved)
     };
     let page = timeout(Duration::from_secs(5), output).await.ok().flatten();
-    guard.shutdown(&mut child).await;
+    guard.shutdown(child).await;
     page
 }
 

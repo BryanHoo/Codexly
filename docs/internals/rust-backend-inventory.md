@@ -312,16 +312,16 @@ turn.start  turn.steer
 - `turn.interrupt`、`turn.start`、`turn.steer`
 - `validate.claude`、`validate.global`、`validate.project`、`validate.task`、`validate.turn`
 
-### 宿主向目录发起的 20 个操作
+### 宿主向目录发起的 19 个操作
 
 以 [LocalCatalog::acp_response](../../crates/service/src/local_catalog/mod.rs) 的白名单为准。`acp.queue` 还需覆盖分配、旧附件导入、回收、读写及领取子操作。另测 `catalogId` 回执、`cancelId`、`diagnostic`、`projectId + event`、`snapshotProjectId`、错误分类和 EOF。
 
-- `acp.queue`、`acp.session.background`、`acp.session.background.list`、`acp.session.rebind`、`acp.storage.claim`、`acp.storage.read`、`acp.storage.release`、`acp.title.claim`、`acp.title.finish`
+- `acp.queue`、`acp.session.background`、`acp.session.bindings`、`acp.session.rebind`、`acp.storage.claim`、`acp.storage.read`、`acp.storage.release`、`acp.title.claim`、`acp.title.finish`
 - `app.preferences.patch`、`app.preferences.read`
 - `project.list`、`project.read`
-- `task.bindings`、`task.list`、`task.patch`、`task.preview`、`task.put`、`task.read`、`task.remove`
+- `task.list`、`task.patch`、`task.preview`、`task.put`、`task.read`、`task.remove`
 
-Rust 宿主直接发起其中 19 个操作。Web 和桌面端的任务列表由[共享目录搜索](../../crates/service/src/catalog_search.rs)直接查询。`task.list` 保留在反向协议中，由目录集成测试通过 `acp_response` 校验筛选和分页。
+Rust 宿主直接发起其中 18 个操作。历史发现通过 `acp.session.bindings` 按引擎查询会话 ID 和自动导入标记。Web 和桌面端的任务列表由[共享目录搜索](../../crates/service/src/catalog_search.rs)直接查询。`task.list` 保留在反向协议中，由目录集成测试通过 `acp_response` 校验筛选和分页。
 
 ## 共享事件契约
 
@@ -361,7 +361,7 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 
 - **Web 与移动端共用 HTTP**。运行 `pnpm exec vitest run src/rust-web-server.test.ts src/rust-acp-transport.test.ts tests/project-relink-http.test.ts`。测试直接展开本页的路径表，对照历史夹具，检查 260 组 Allow、257 组未配对拒绝及 6 组旧入口 404。安装和移除通过模拟宿主核对转发方法和参数，多余字段返回 400。重新关联用真实目录验证冲突及项目保留。另有 WS 回放、超窗、取消和转发测试。
 - **桌面**。运行 `node --test desktop/scripts/tauri-acl.test.mjs desktop/scripts/git-remote-acl.test.mjs`。对照生产处理器和三个窗口的授权集合，静态核对 Agent、任务、计划和应用偏好的子操作。共享 Git 测试验证过期快照可检查，push、publish、branch、configure、integrate 和 fetch 均拒绝。
-- **双向协议和事件**。运行 `pnpm exec vitest run tests/rust-backend-contract.test.ts`。按源码检查 76 个宿主方法和 20 个目录操作，读取运行时 Schema 核对 30 种事件。运行 `cargo test --locked --manifest-path crates/Cargo.toml` 验证真实 SQLite 拒绝越权回调、回执编号以及共享服务行为。另运行 `pnpm test:acp-host` 验证编译宿主、旧队列和重启。
+- **双向协议和事件**。运行 `pnpm exec vitest run tests/rust-backend-contract.test.ts`。按源码检查 76 个宿主方法和 19 个目录操作，读取运行时 Schema 核对 30 种事件。运行 `cargo test --locked --manifest-path crates/Cargo.toml` 验证真实 SQLite 拒绝越权回调、回执编号以及共享服务行为。另运行 `pnpm test:acp-host` 验证编译宿主、旧队列和重启。
 - **旧库、会话与启动**。运行 `pnpm exec vitest run src/rust-migration.test.ts src/rust-queue-upgrade.test.ts src/cli-*.test.ts src/rust-web-server.test.ts`，覆盖旧附件、未决队列、CLI 进程交接、更新进度与登录启动配置。Unix 上运行 `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-web-server package_update`，通过本机临时 Registry 和隔离的 npm 安装前缀验证更新、宿主打包与失败回滚。另在 `packages/provider-acp/src` 复测 connection-v1、provider-lifecycle、session-rewind、provider-subagents、host-queue、host 测试。
 - **SDK 初验**。从本仓库根目录运行 `cargo run --locked --manifest-path "$SDK/Cargo.toml" --example yolo_one_shot_client --features process -- --command "node tests/fixtures/fake-acp-agent.mjs" baseline`，其中 SDK 指向独立的 agent-client-protocol 5.9.0 源码目录。该示例自动处理授权，仅对仓库模拟 Agent 运行。v1 初始化及新建会话成功，依次收到“流式”和“回复完成”，两段 messageId 均为 assistant，最终为 EndTurn。
 - **性能**。`pnpm test:performance` 的 8 项通过。另执行三次 `cargo test --release --locked --manifest-path crates/Cargo.toml -p codexly-service --lib burst_preserves_all_text_and_checkpoint -- --nocapture`。冻结调度时钟，实测同步发布 10 万条增量至检查点分别耗时 90.27、86.85、86.26 ms，每次保留首条和合并后的尾部两条事件，正文完整。此项只测服务内发布。
@@ -375,7 +375,7 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 - Web 平台包与桌面 sidecar 使用同一 Cargo 构建入口。macOS arm64 已比对二进制、安装本地 npm 归档并验证协议，移除旧 TS 宿主入口和 Bun 构建依赖。旧队列和附件的兼容测试改用[冻结文件](../../tests/fixtures/legacy-acp)。
 - Playwright 与 Web 开发回放通过[原生目录夹具](../../crates/service/examples/seed_workspace.rs)初始化隔离库。Chromium、Firefox、WebKit 在 390px 和 1280px 下均通过首发、刷新和继续发送的界面测试。该组用例使用模拟会话，宿主通信由另行运行的原生集成测试覆盖。
 
-- [静态契约](../../tests/rust-backend-contract.test.ts)核对 Rust 分派与冻结清单中的 76 个方法、共享目录的 20 个允许操作和 30 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
+- [静态契约](../../tests/rust-backend-contract.test.ts)核对 Rust 分派与冻结清单中的 76 个方法、共享目录的 19 个允许操作和 30 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
 - 隔离目录临时对照覆盖 68 个方法。分别使用格式错误的输入、缺失任务、已存在的空闲任务，比较返回值和错误码。校验并归一化新任务 UUID、时间和临时路径后，三组结果一致。未覆盖 `agent.authenticate`、`agent.logout`、`agents.configure`、`agents.install`、`agents.list`、`application.instructions.save`、`providers.disable`、`providers.set`。这些样本以拒绝路径为主。[stdio 回归](../../crates/acp-host/tests/stdio.rs)保留了本轮发现的格式错误、任务归属和附件导出用例。
 - [Web](../../src/rust-web-server.test.ts)通过真实编译宿主和只声明 loadSession 的外部夹具验证临时目录切换。[桌面原生目录](../../desktop/src-tauri/src/application/acp_host/acp_tests.rs)用无恢复能力的夹具验证首发、标题、任务管理与事件。Web 与 Tauri 实际应用同时运行、混合版本互相接管仍待验。
 - 临时 HOME 下，本机 Codex 与 Antigravity 通过 v1 握手。CodeFree O 返回 v1 和未登录状态，两套宿主均拒绝 doctor。Codex 另通过进程复用与释放测试。未覆盖所有 Agent 的登录后生成与工具交互。

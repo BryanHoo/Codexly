@@ -375,11 +375,15 @@ impl Events<'_> {
     }
 
     fn frame(&self, kind: &str, item: Option<&Value>, payload: Value) -> Value {
-        let mut event = json!({"provider":self.provider,"type":kind,"taskId":self.task,"turnId":self.id,"payload":payload});
+        let mut event =
+            json!({"provider":self.provider,"type":kind,"taskId":self.task,"turnId":self.id});
+        event["payload"] = payload;
         if let Some(id) = item {
             event["itemId"] = id.clone();
         }
-        json!({"projectId":self.project,"event":event})
+        let mut frame = json!({"projectId":self.project});
+        frame["event"] = event;
+        frame
     }
 
     fn emit(&self, kind: &str, item: Option<&Value>, payload: Value) -> Option<()> {

@@ -3,10 +3,7 @@ use agent_client_protocol::{
     Agent, UntypedMessage,
     v1::{
         ConnectionTo,
-        schema::{
-            AuthMethod, AuthStatusRequest, CloseSessionRequest, InitializeResponse,
-            NewSessionRequest,
-        },
+        schema::{AuthMethod, AuthStatusRequest, InitializeResponse, NewSessionRequest},
     },
 };
 use tokio::{
@@ -199,10 +196,7 @@ pub(super) async fn antigravity(
             )
             .await;
         if close {
-            cx.send_request(CloseSessionRequest::new(session.session_id))
-                .block_task()
-                .await
-                .map_err(|_| FAILED)?;
+            connection::close_session(cx, session.session_id).await?;
         }
         registered.ok_or(FAILED)?;
     }

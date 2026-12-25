@@ -190,7 +190,7 @@ impl Catalog {
             return Err(VERIFY);
         }
         let dirs = discovery::directories().await;
-        let path = std::env::join_paths(&dirs).map_err(|_| NPM_ERROR)?;
+        let path = std::env::join_paths(dirs.iter()).map_err(|_| NPM_ERROR)?;
         let (node, cli) = spawn_blocking(move || {
             let node = discovery::find(&["node"], &dirs)
                 .map(|p| p.0)

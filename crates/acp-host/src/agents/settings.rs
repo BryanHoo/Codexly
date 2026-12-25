@@ -4,10 +4,9 @@ use agent_client_protocol::{
     v1::{
         ConnectionTo,
         schema::{
-            CancelNotification, CloseSessionRequest, LoadSessionRequest, NewSessionRequest,
-            NewSessionResponse, PromptRequest, ResumeSessionRequest, SessionConfigOption,
-            SessionConfigOptionValue, SessionId, SessionModeState, SetSessionConfigOptionRequest,
-            SetSessionModeRequest,
+            CancelNotification, LoadSessionRequest, NewSessionRequest, NewSessionResponse,
+            PromptRequest, ResumeSessionRequest, SessionConfigOption, SessionConfigOptionValue,
+            SessionId, SessionModeState, SetSessionConfigOptionRequest, SetSessionModeRequest,
         },
     },
 };
@@ -1174,13 +1173,7 @@ pub(super) async fn resume(
         _ => Err(FAILED),
     };
     if close {
-        timeout(
-            Duration::from_secs(10),
-            cx.send_request(CloseSessionRequest::new(id)).block_task(),
-        )
-        .await
-        .map_err(|_| FAILED)?
-        .map_err(|_| FAILED)?;
+        connection::close_session(cx, id).await?;
     }
     result
 }
@@ -1418,14 +1411,12 @@ pub(super) async fn from_session(
     .await;
     // 校验失败也要关闭后台会话。未声明 close 的 v1 Agent 随独占进程退出。
     if close {
-        let closed = timeout(
-            Duration::from_secs(if snapshot { 1 } else { 10 }),
-            cx.send_request(CloseSessionRequest::new(id)).block_task(),
-        )
-        .await;
         // 快照已经读完，关闭失败时回收独占进程即可。显式保存仍要求关闭成功。
-        if !snapshot {
-            closed.map_err(|_| FAILED)?.map_err(|_| FAILED)?;
+        let closed = connection::close_session(cx, id);
+        if snapshot {
+            let _ = timeout(Duration::from_secs(1), closed).await;
+        } else {
+            closed.await?;
         }
     }
     page.map_err(|_| FAILED)?

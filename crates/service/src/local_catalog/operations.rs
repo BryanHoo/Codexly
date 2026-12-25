@@ -162,18 +162,38 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         "acp.storage.read" | "acp.storage.claim" | "acp.storage.release" => {
             super::acp_storage_locks::execute(db, op, p)
         }
+        "acp.session.bindings" => {
+            let engine = string(p, "engine")?;
+            if !crate::valid_agent_engine(engine) {
+                return Err(CatalogError::InvalidMessage);
+            }
+            // 在同一 SQLite 快照里读取本引擎的绑定。只传会话 ID 和自动导入标记，
+            // 避免预览、目录和其他引擎的聊天内容挤占宿主帧预算。后台身份始终禁止再次导入。
+            let mut query = db
+                .prepare_cached(
+                    "SELECT session_id, id GLOB 'acp-import-*' FROM visible_project_tasks
+                     WHERE provider = ?1 AND session_id IS NOT NULL
+                     UNION ALL SELECT session_id, 0 FROM acp_background_sessions WHERE engine = ?1",
+                )
+                .map_err(db_error)?;
+            let entries = query
+                .query_map([engine], |row| {
+                    Ok((row.get::<_, String>(0)?, Value::Bool(row.get(1)?)))
+                })
+                .map_err(db_error)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(db_error)?;
+            Ok(Value::Object(entries))
+        }
         "acp.session.background" | "acp.session.background.list" => {
             let engine = string(p, "engine")?;
             if !crate::valid_agent_engine(engine) {
                 return Err(CatalogError::InvalidMessage);
             }
-            let schema: Value = serde_json::from_str(include_str!(
-                "../../../../packages/protocol/src/local-catalog-schema.json"
-            ))
-            .map_err(|_| CatalogError::InvalidMessage)?;
+            let schema = project_schema()?;
             if op == "acp.session.background.list" {
                 let mut list = db
-                    .prepare_cached(string(&schema, "acpListBackgroundSql")?)
+                    .prepare_cached(string(schema, "acpListBackgroundSql")?)
                     .map_err(db_error)?;
                 let ids = list
                     .query_map([engine], |row| row.get::<_, String>(0))
@@ -187,7 +207,7 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
                 return Err(CatalogError::InvalidMessage);
             }
             db.execute(
-                string(&schema, "acpMarkBackgroundSql")?,
+                string(schema, "acpMarkBackgroundSql")?,
                 params![engine, session_id],
             )
             .map_err(db_error)?;
@@ -206,13 +226,9 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             if session_id == expected {
                 return Ok(json!(false));
             }
-            let schema: Value = serde_json::from_str(include_str!(
-                "../../../../packages/protocol/src/local-catalog-schema.json"
-            ))
-            .map_err(|_| CatalogError::InvalidMessage)?;
-            // 使用与 Web 相同的条件更新；普通 task.patch 仍禁止改绑。
+            // 使用与 Web 相同的条件更新，普通 task.patch 仍禁止改绑。
             db.execute(
-                string(&schema, "acpRebindSessionSql")?,
+                string(project_schema()?, "acpRebindSessionSql")?,
                 params![session_id, id, expected],
             )
             .map(|changed| json!(changed == 1))

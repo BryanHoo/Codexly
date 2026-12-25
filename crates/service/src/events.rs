@@ -182,12 +182,10 @@ impl Stream {
         );
         // 重同步也会推进序号。只在事件实际发布时计数，重放和空序号都不重复计入。
         self.published += 1;
-        let encoded = json!(event).to_string();
-        if BATCH_START.len() + encoded.len() + BATCH_END.len() > MAX_FRAME_BYTES {
-            // 单帧超限形成缺口，要求所有落后的连接重新读取快照。
-            self.history.clear();
-            self.bytes = 0;
-        } else {
+        // AgentEvent 已实现 Serialize，无需在项目锁内再构造一份完整的 JSON 树。
+        if let Ok(encoded) = serde_json::to_string(&event)
+            && BATCH_START.len() + encoded.len() + BATCH_END.len() <= MAX_FRAME_BYTES
+        {
             self.bytes += encoded.len();
             self.history.push_back(Arc::from(encoded));
             while self.bytes > MAX_HISTORY_BYTES || self.history.len() > MAX_HISTORY_EVENTS {
@@ -195,6 +193,10 @@ impl Stream {
                     self.bytes -= old.len()
                 }
             }
+        } else {
+            // 编码失败或单帧超限形成缺口，要求所有落后的连接重新读取快照。
+            self.history.clear();
+            self.bytes = 0;
         }
         self.changed.send_replace(self.sequence);
         changed

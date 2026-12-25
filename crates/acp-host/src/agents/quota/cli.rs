@@ -169,8 +169,9 @@ pub(crate) async fn read(engine: &str, record: &Value, cwd: &Path) -> Result<Val
         }
         cmd
     };
-    let (mut child, guard) = connection::spawn(command, record, cwd, dirs, false)?;
-    let result = timeout(Duration::from_secs(15), query(engine, &mut child)).await;
-    guard.shutdown(&mut child).await;
+    let (mut process, guard) = connection::spawn(command, record, cwd, &dirs, false)?;
+    let child = process.child()?;
+    let result = timeout(Duration::from_secs(15), query(engine, child)).await;
+    guard.shutdown(child).await;
     result.map_err(|_| FAILED)?
 }

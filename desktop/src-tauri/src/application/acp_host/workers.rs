@@ -305,13 +305,9 @@ mod tests {
         use tokio::io::{AsyncBufReadExt, BufReader};
         let root = tempfile::tempdir().unwrap();
         let catalog = LocalCatalog::at(root.path()).unwrap();
-        catalog.call("task.put", json!({"id":"new","provider":"codex","projectId":null,"title":"","cwd":"/workspace","sessionId":null,"updatedAt":1,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
+        catalog.call("task.put", json!({"id":"new","provider":"acp-test","projectId":null,"title":"","cwd":"/workspace","sessionId":null,"updatedAt":1,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
         catalog
             .call("task.patch", json!({"id":"new","sessionId":"native"}))
-            .await
-            .unwrap();
-        let task = catalog
-            .call("task.read", json!({"id":"new"}))
             .await
             .unwrap();
         let (transport, outbound) = Transport::new();
@@ -343,17 +339,21 @@ mod tests {
                 json!({"engine":"acp-test","sessionId":"helper"}),
                 serde_json::Value::Null,
             ),
-            // 常规 Rust 测试也经宿主桥接验证历史发现的三项查询，无需预先编译 sidecar。
+            // 通过桌面桥接验证历史发现只读取当前引擎的绑定和后台会话。
             ("project.list", serde_json::Value::Null, json!([])),
-            ("task.bindings", serde_json::Value::Null, json!([task])),
             (
-                "acp.session.background.list",
+                "acp.session.bindings",
                 json!({"engine":"acp-test"}),
-                json!(["helper"]),
+                json!({"helper":false,"native":false}),
+            ),
+            (
+                "acp.session.bindings",
+                json!({"engine":"acp-other"}),
+                json!({}),
             ),
             (
                 "acp.title.claim",
-                json!({"id":"new","token":"one","engine":"codex","projectId":null}),
+                json!({"id":"new","token":"one","engine":"acp-test","projectId":null}),
                 json!(true),
             ),
             (

@@ -13,6 +13,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+const MAX_REQUESTS: usize = 32;
 const BUDGET: usize = 8 * 1024 * 1024;
 const INVALID: &str = "ACP_HOST_TRANSPORT_INVALID_INPUT_FRAME";
 const OUTPUT: &str = "ACP_HOST_TRANSPORT_STDOUT_FAILED";
@@ -103,8 +104,9 @@ impl Host {
             }
         }
         let _pending = Pending(self, id);
-        self.send(json!({"catalogId":id,"operation":operation,"payload":payload}))
-            .ok()?;
+        let mut frame = json!({"catalogId":id,"operation":operation});
+        frame["payload"] = payload;
+        self.send(frame).ok()?;
         match timeout(Duration::from_secs(30), rx).await {
             Ok(reply) => reply.ok()?,
             Err(_) => {
@@ -236,7 +238,7 @@ impl Host {
                 | "session.config.read"
                 | "session.config.write"),
             ) => return (id, self.views.request(self, method, &message, cancel).await),
-            // 旧 ACP 适配器没有这些扩展。v1 单项后台取消也必须拒绝，不能改为中断整个回合。
+            // 宿主协议保留这些拒绝项。单项后台取消不能改为中断整个回合。
             Some(
                 "project.skills"
                 | "session.stop"
@@ -363,7 +365,7 @@ impl Host {
                 if self.requests.borrow().contains_key(&id) {
                     return Err(INVALID);
                 }
-                if jobs.len() >= 32 {
+                if jobs.len() >= MAX_REQUESTS {
                     self.send(json!({"id":id,"error":"ACP_HOST_CAPACITY"}))?;
                     continue;
                 }
@@ -401,8 +403,12 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
     let queued = Rc::new(Cell::new(0));
     let (probes, pending) = mpsc::channel(32);
     let (maintenance, releases) = mpsc::channel(1);
-    let (observations, observed) = mpsc::channel(crate::agents::SESSION_LIMIT);
-    let (sessions, session_jobs) = mpsc::channel(crate::agents::SESSION_LIMIT);
+    // 只在启动时查询有效并行度。空闲缓存仍按原预算回收，忙时每个可用核心
+    // 允许多保留一个会话，避免仅运行中的回合就占满前台请求名额。
+    let parallelism = std::thread::available_parallelism().map_or(1, usize::from);
+    let capacity = (crate::agents::WARM_SESSIONS + parallelism).min(MAX_REQUESTS - 1);
+    let (observations, observed) = mpsc::channel(capacity);
+    let (sessions, session_jobs) = mpsc::channel(capacity);
     let (deletions, delete_jobs) = mpsc::channel(32);
     let (titles, title_jobs) = mpsc::channel(2);
     let host = Host {
@@ -423,16 +429,22 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
         requests: Default::default(),
     };
     let writer = async {
-        let mut stdout = tokio::io::stdout();
-        while let Some(bytes) = frames.recv().await {
+        let mut batch = Vec::new();
+        let mut stdout = tokio::io::BufWriter::with_capacity(64 * 1024, tokio::io::stdout());
+        while frames.recv_many(&mut batch, 64).await != 0 {
+            // 只合并已就绪的整帧，不等下一条或定时器。刷新完成前仍计入输出预算。
+            let mut written = 0;
             timeout(Duration::from_secs(45), async {
-                stdout.write_all(&bytes).await?;
+                for bytes in batch.drain(..) {
+                    written += bytes.len();
+                    stdout.write_all(&bytes).await?;
+                }
                 stdout.flush().await
             })
             .await
             .map_err(|_| OUTPUT)?
             .map_err(|_| OUTPUT)?;
-            queued.set(queued.get() - bytes.len());
+            queued.set(queued.get() - written);
         }
         Ok(())
     };

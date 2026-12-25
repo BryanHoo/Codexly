@@ -26,7 +26,7 @@ pub(crate) fn context_usage(update: &Value) -> Option<Value> {
     Some(json!({"usedTokens":used,"contextWindow":(size>0).then_some(size)}))
 }
 
-pub(crate) const SESSION_LIMIT: usize = 8;
+pub(crate) const WARM_SESSIONS: usize = 8;
 
 // URL 确认可能在回合结束后才完成。只在原连接内保存关联，外部编号不进入公开事件。
 pub(crate) type OpenUrls =
@@ -61,9 +61,9 @@ pub(in crate::agents) struct Updates {
 
 impl Updates {
     // new 返回前的公告按会话隔离暂存。仅接管已确认的会话，保留常驻连接的事件通道和能力。
-    pub(in crate::agents) fn adopt_announcements(&mut self, early: &Self) {
-        self.commands.clone_from(&early.commands);
-        self.updated_at.clone_from(&early.updated_at);
+    pub(in crate::agents) fn adopt_announcements(&mut self, early: Self) {
+        self.commands = early.commands;
+        self.updated_at = early.updated_at;
     }
 
     // 目标自主运行期间可在父回合之外发起审批，恢复握手期间仍拒绝交互。
@@ -316,14 +316,13 @@ impl Live {
             .iter()
             .filter(|(_, stop)| !stop.is_cancelled())
             .count()
-            >= SESSION_LIMIT
+            >= WARM_SESSIONS
         {
             host.views.reclaim_idle(host).await;
         }
         let mut sessions = host.agents.sessions.borrow_mut();
         sessions.retain(|(_, token)| !token.is_cancelled());
-        // 名额按会话计算，共享进程也不能绕过宿主容量限制。
-        if sessions.len() >= SESSION_LIMIT {
+        if sessions.len() >= host.sessions.max_capacity() {
             return None;
         }
         let forked = matches!(initial, Some(Startup::Fork(_)));

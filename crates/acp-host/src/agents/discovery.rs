@@ -1,5 +1,5 @@
 use super::*;
-use std::env;
+use std::{env, sync::Arc};
 
 #[cfg(unix)]
 async fn shell_path(shell: &Path, flags: &str, home: &Path) -> Option<String> {
@@ -36,7 +36,15 @@ async fn shell_path(shell: &Path, flags: &str, home: &Path) -> Option<String> {
     result.ok().flatten()
 }
 
-pub(super) async fn directories() -> Vec<PathBuf> {
+// 宿主进程的环境不变。并发握手共享一次登录 Shell 探测，用户刷新 Agent
+// 列表时重新读取启动脚本。仅缓存搜索目录，命令本身仍在每次发现时核对。
+static DIRECTORIES: Mutex<Option<Arc<[PathBuf]>>> = Mutex::const_new(None);
+
+pub(super) async fn directories() -> Arc<[PathBuf]> {
+    let mut cache = DIRECTORIES.lock().await;
+    if let Some(dirs) = &*cache {
+        return dirs.clone();
+    }
     let mut dirs: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
     let home = env::home_dir();
     #[cfg(unix)]
@@ -128,7 +136,7 @@ pub(super) async fn directories() -> Vec<PathBuf> {
     }
     let mut seen = BTreeSet::new();
     dirs.retain(|d| d.is_absolute() && seen.insert(d.clone()));
-    dirs
+    cache.insert(dirs.into()).clone()
 }
 
 pub(super) fn find(names: &[&str], dirs: &[PathBuf]) -> Option<(String, bool)> {
@@ -178,6 +186,9 @@ impl Catalog {
                 return if !*guard { Err(LIST_FAILED) } else { Ok(()) };
             }
         };
+        if refresh {
+            DIRECTORIES.lock().await.take();
+        }
         self.checked.set(Some(0));
         self.detected.borrow_mut().clear();
         let result = self.scan_path(host, cancel).await;
@@ -187,7 +198,7 @@ impl Catalog {
     }
 
     async fn scan_path(&self, host: &Host, cancel: CancellationToken) -> Result<()> {
-        let dirs = std::sync::Arc::new(directories().await);
+        let dirs = directories().await;
         for (index, (engine, names)) in CURATED.into_iter().enumerate() {
             if cancel.is_cancelled() {
                 return Err(LIST_FAILED);

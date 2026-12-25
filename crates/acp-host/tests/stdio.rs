@@ -803,6 +803,7 @@ async fn shell_discovery_is_lazy_and_removal_rejects_redirected_runtimes() {
     std::fs::write(
         &shell,
         r#"#!/bin/sh
+if [ "$0" = "$HOME/test-shell" ]; then echo probe >> "$HOME/probes"; fi
 printf 'startup noise\036relative:%s\037' "$HOME/shell bin"
 "#,
     )
@@ -822,6 +823,16 @@ printf 'startup noise\036relative:%s\037' "$HOME/shell bin"
         page["result"]["agents"][0]["command"],
         json!(bin.canonicalize().unwrap().join("codex-acp"))
     );
+    let probes = || {
+        std::fs::read_to_string(root.path().join("probes"))
+            .unwrap()
+            .lines()
+            .count()
+    };
+    assert_eq!(probes(), 1);
+    peer.agents(&db, "agents.list", json!({"refresh":true}))
+        .await;
+    assert_eq!(probes(), 2);
     std::fs::create_dir_all(bin.join("codex")).unwrap();
     symlink(&bin, dir.join("runtimes")).unwrap();
     let result = peer
@@ -2216,6 +2227,8 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(["resume-save","resume-missing","resume-first","resume-config-error","resume-roots","resume-links","resume-context"].includes(mode)){
      if(params.cwd!==process.cwd())process.exit(31);
      const notify=(sessionId,name)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"available_commands_update",availableCommands:[{name,description:"test"}]}}});
+     // 无关会话的正文不能挤掉早于 new 响应到达的真实命令公告。
+     for(let n=0;n<20;n++)send({method:"session/update",params:{sessionId:"other"+n,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:"private"}}}});
      notify("hidden-session","review");
      notify("other","private");
      send({method:"session/update",params:{sessionId:"hidden-session",update:{sessionUpdate:"config_option_update",configOptions:configOptions()}}});
@@ -2234,6 +2247,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    else send({id,result:{sessionId:"hidden-session",_meta:{antigravity:{tier:"pro"}}}});
  }else if(method==="session/close"){
    if(!(mode==="resume-route" && params.sessionId==="fresh") && mode!=="resume-cap" && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
+   if(mode==="settings-closed"){send({id,error:{code:-32002,message:"already closed"}});return;}
    if(mode==="settings-fail"){send({id,error:{code:-32603,message:"private"}});return;}
    send({id,result:{}});
  }else if(method==="auth/status"){
@@ -2704,9 +2718,10 @@ async fn defaults_commit_only_after_close_and_retain_displaced_values() {
     register_peer(&dir, engine, "settings-fail", true);
     assert!(peer.agents(&db, "settings.write", write.clone()).await["error"].is_string());
     assert!(!file.exists());
-    register_peer(&dir, engine, "settings", true);
+    register_peer(&dir, engine, "settings-closed", true);
     let page = peer.agents(&db, "settings.write", write.clone()).await;
     assert_eq!(page["result"]["defaults"], write["values"], "{page}");
+    register_peer(&dir, engine, "settings", true);
     let page = peer
         .agents(
             &db,
@@ -4506,8 +4521,8 @@ async fn history_settings_imports_once_and_explicit_scan_preserves_user_state() 
     history_pages(
         &dir,
         json!({
-            "first":{"sessions":[{"sessionId":"existing","cwd":cwd,"title":"旧标题"},{"sessionId":"hidden-session","cwd":cwd},{"sessionId":"new","cwd":cwd,"title":"新任务","updatedAt":"2026-01-02T08:00:00.125+08:00"}],"nextCursor":"two"},
-            "two":{"sessions":[{"sessionId":"new","cwd":cwd,"title":"重复"},{"sessionId":"offline","cwd":cwd.join("missing"),"updatedAt":"invalid"}]}
+            "first":{"sessions":[{"sessionId":"existing","cwd":cwd,"title":"旧标题"},{"sessionId":"hidden-session","cwd":cwd},{"sessionId":"new","cwd":cwd,"title":"新任务","updatedAt":"2026-01-02T08:00:00.125+08:00"}],"nextCursor":""},
+            "":{"sessions":[{"sessionId":"new","cwd":cwd,"title":"重复"},{"sessionId":"offline","cwd":cwd.join("missing"),"updatedAt":"invalid"}]}
         }),
     );
     let params = json!({"engine":engine});
@@ -4729,7 +4744,7 @@ async fn history_cancellation_rejects_late_replies_and_does_not_mark_complete() 
     peer.send(json!({"id":1,"method":"catalog.import","params":params}))
         .await;
     let mut pending = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..2 {
         let frame = peer.read().await;
         assert!(frame["catalogId"].is_number(), "{frame}");
         pending.push(frame);
@@ -7518,7 +7533,7 @@ async fn detached_sessions_without_close_reuse_and_evict_only_idle_bindings() {
 }
 
 #[tokio::test]
-async fn session_config_capacity_falls_back_and_reuses_released_slot() {
+async fn session_config_shares_a_negotiated_process_beyond_eight_subscriptions() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
@@ -7543,9 +7558,9 @@ async fn session_config_capacity_falls_back_and_reuses_released_slot() {
         assert!(page["result"].is_array(), "{page}");
     }
     let log = || std::fs::read_to_string(agents.join("methods")).unwrap();
-    // 8 个订阅任务共用一次握手，第九个因常驻名额已满走短连接。
-    assert_eq!(log().matches("initialize").count(), 2);
-    assert_eq!(log().matches("session/close").count(), 1);
+    // 同一工作区已经协商单会话关闭，第九个订阅不应再启动一次 Agent。
+    assert_eq!(log().matches("initialize").count(), 1);
+    assert_eq!(log().matches("session/close").count(), 0);
     task_request(&mut peer, &db, root, "temporary", "task.release", lease(0)).await;
     for _ in 0..2 {
         let page = task_request(
@@ -7559,12 +7574,12 @@ async fn session_config_capacity_falls_back_and_reuses_released_slot() {
         .await;
         assert!(page["result"].is_array());
     }
-    assert_eq!(log().matches("session/resume").count(), 10);
-    assert_eq!(log().matches("initialize").count(), 2);
+    assert_eq!(log().matches("session/resume").count(), 9);
+    assert_eq!(log().matches("initialize").count(), 1);
     for n in 1..9 {
         task_request(&mut peer, &db, root, "temporary", "task.release", lease(n)).await;
     }
-    assert_eq!(log().matches("session/close").count(), 10);
+    assert_eq!(log().matches("session/close").count(), 9);
     peer.finish(true).await;
 }
 
@@ -8998,7 +9013,6 @@ async fn external_directories_follow_capabilities_and_resume_the_same_session() 
                 Value::Array(history.clone()),
                 json!([
                     ["session/new", [first]],
-                    ["session/resume", [first]],
                     ["session/resume", [first, second]],
                     ["session/resume", [first, second]]
                 ])
@@ -9019,8 +9033,13 @@ async fn external_directories_follow_capabilities_and_resume_the_same_session() 
             assert_eq!(calls().lines().count(), history.len());
         } else {
             assert!(record.get("additionalDirectories").is_none());
-            assert_eq!(history.len(), 3);
-            assert!(history.iter().all(|entry| entry[1].is_null()));
+            assert_eq!(
+                history,
+                [
+                    json!(["session/new", null]),
+                    json!(["session/resume", null])
+                ]
+            );
         }
         peer.finish(true).await;
     }
@@ -10029,8 +10048,13 @@ async fn session_steering_targets_only_negotiated_running_prompt() {
         let db = LocalCatalog::at(root).unwrap();
         let agents = root.join("宿主 data/agents");
         register_peer(&agents, engine, mode, true);
-        db.call("task.put",json!({"id":"q","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"引导","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let session = (mode != "resume-steer").then_some("hidden-session");
+        db.call("task.put",json!({"id":"q","provider":engine,"projectId":null,"cwd":root,"sessionId":session,"title":"引导","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
         let mut peer = Peer::new(root);
+        if session.is_none() {
+            let state = queue_call(&mut peer, &db, root, "session.state.read", json!({})).await;
+            assert_eq!(state["result"]["canSteer"], true, "{state}");
+        }
         let input = |text: &str| json!({"text":text,"skills":[],"images":[],"files":[],"textAttachments":[]});
         let started = queue_call(
             &mut peer,
@@ -11041,20 +11065,26 @@ async fn global_instructions_detect_stale_targets_and_roll_back_failed_catalog_u
 }
 
 #[tokio::test]
-async fn codex_first_prompt_keeps_new_session_until_delivery() {
+async fn first_prompt_keeps_new_session_until_delivery() {
+    for engine in ["codex", "acp-custom"] {
+        first_prompt(engine).await;
+    }
+}
+
+async fn first_prompt(engine: &str) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
     let agents = root.join("宿主 data/agents");
-    register_peer(&agents, "codex", "resume-missing", true);
+    register_peer(&agents, engine, "resume-missing", true);
     let settings = root.join("宿主 data/settings");
     std::fs::create_dir_all(&settings).unwrap();
     std::fs::write(
-        settings.join("codex.json"),
+        settings.join(format!("{engine}.json")),
         json!({"version":1,"configured":true,"values":{"pick":"b"}}).to_string(),
     )
     .unwrap();
-    db.call("task.put",json!({"id":"t","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    db.call("task.put",json!({"id":"t","provider":engine,"projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
     let mut peer = Peer::new(root);
     let mut request = start(root, 1, "temporary");
     request["method"] = json!("turn.start");
@@ -11070,22 +11100,26 @@ async fn codex_first_prompt_keeps_new_session_until_delivery() {
             assert!(frame.get("error").is_none(), "{frame}");
         }
     }
-    // 终态后即使页面刚退订，马上切回也应复用已确认的会话和模型。
-    let page = read_history(
-        &mut peer,
-        &db,
-        root,
-        "temporary",
-        json!({"taskId":"t","summary":true,"localOnly":false}),
-    )
-    .await;
-    assert_eq!(page["result"]["writeAccess"], "writable");
-    assert_eq!(
-        page["result"]["acpSession"]["configOptions"][1]["currentValue"],
-        "b"
-    );
+    if engine == "codex" {
+        // 终态后即使页面刚退订，马上切回也应复用已确认的会话和模型。
+        let page = read_history(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            json!({"taskId":"t","summary":true,"localOnly":false}),
+        )
+        .await;
+        assert_eq!(page["result"]["writeAccess"], "writable");
+        assert_eq!(
+            page["result"]["acpSession"]["configOptions"][1]["currentValue"],
+            "b"
+        );
+    }
     peer.finish(true).await;
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("initialize").count(), 1, "{log}");
+    assert_eq!(log.matches("session/new").count(), 1, "{log}");
     assert_eq!(log.matches("session/prompt").count(), 1, "{log}");
     assert!(!log.contains("session/resume"), "{log}");
 }
@@ -11700,7 +11734,8 @@ async fn codefree_task_routes_defaults_and_rechecks_project_model_on_resume() {
     }
     let methods = std::fs::read_to_string(agents.join("log")).unwrap();
     assert_eq!(methods.matches("session/new").count(), 1);
-    assert_eq!(methods.matches("session/resume").count(), 3);
+    // 首次配置写入沿用创建连接。仅两次原生项目配置变更需要重新恢复。
+    assert_eq!(methods.matches("session/resume").count(), 2);
     assert!(
         !root
             .join("宿主 data/config-cache/acp-codefree-o.json")
