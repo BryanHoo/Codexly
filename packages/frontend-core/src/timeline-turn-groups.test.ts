@@ -141,6 +141,10 @@ it("历史分支只使用可定位的原生回复，末尾分支允许本地消�
   const native = "acp:message:assistant:first";
   expect(canForkReply(turn, "codex", local, false)).toBe(false);
   expect(canForkReply(turn, "codex", native, false)).toBe(true);
+  expect(canForkReply(turn, "claude", local, false)).toBe(false);
+  expect(canForkReply(turn, "claude", native, false)).toBe(true);
+  expect(canForkReply({ ...turn, forkable: true }, "acp-codefree-o", native, false)).toBe(false);
+  expect(canForkReply(turn, "acp-codefree-o", local, true)).toBe(true);
   expect(canForkReply(turn, "acp-antigravity-acp", native, false)).toBe(false);
   expect(canForkReply(turn, "acp-antigravity-acp", local, true)).toBe(true);
   expect(canForkReply({ ...turn, acpBackground: true }, "codex", native, true)).toBe(false);

@@ -9139,22 +9139,31 @@ async fn continuation_uses_committed_source_only_and_keeps_an_independent_target
 
 #[tokio::test]
 async fn task_fork_is_idempotent_and_only_uses_native_latest_for_whole_history() {
+    #[cfg(unix)]
+    check_native_latest_fork("acp-antigravity-acp").await;
+    check_native_latest_fork("acp-codefree-o").await;
+    check_native_latest_fork("claude").await;
+}
+
+async fn check_native_latest_fork(engine: &str) {
     use sha2::{Digest, Sha256};
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
     let base = root.join("宿主 data");
     let agents = base.join("agents");
-    #[cfg(unix)]
-    let engine = {
-        register_agy_peer(&agents, "resume-fork");
-        "acp-antigravity-acp"
-    };
-    #[cfg(not(unix))]
-    let engine = {
-        register_peer(&agents, "acp-custom", "resume-fork", true);
-        "acp-custom"
-    };
+    match engine {
+        #[cfg(unix)]
+        "acp-antigravity-acp" => register_agy_peer(&agents, "resume-fork"),
+        _ => {
+            register_peer(&agents, engine, "resume-fork", true);
+        }
+    }
+    if engine == "acp-codefree-o" {
+        let home = root.join(".codefree-o/.local/share");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("codefree.json"), "{}").unwrap();
+    }
     let mut peer = Peer::new(root);
     db.call("task.put",json!({"id":"src","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":true,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
     let hash = |bytes: &[u8]| codexly_service::encoding::encode_lower_hex(Sha256::digest(bytes));
@@ -9395,9 +9404,15 @@ async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
         let db = LocalCatalog::at(root).unwrap();
         let base = root.join("宿主 data");
         let agents = base.join("agents");
-        register_peer(&agents, "acp-custom", mode, true);
+        // Claude v1 回放把分支游标锚定在下一条用户消息之前。
+        let engine = if mode == "resume-cursor-before" {
+            "claude"
+        } else {
+            "acp-custom"
+        };
+        register_peer(&agents, engine, mode, true);
         let mut peer = Peer::new(root);
-        db.call("task.put",json!({"id":"src","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        db.call("task.put",json!({"id":"src","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
         let dir = base
             .join("history")
             .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(

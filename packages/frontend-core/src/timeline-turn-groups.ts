@@ -1,8 +1,7 @@
 import type { AgentTurn } from "@codexly/protocol";
 import type { TimelineNavigationState } from "./timeline-navigation.js";
 
-// 会话级 fork 不代表支持任意历史位置。Codex 可在回放时按原生消息 ID 确认游标，
-// 其他适配器只有明确标出可分支的回合才显示历史入口。
+// 会话末尾可省略游标。历史分支需在回放时用原生回复 ID 确认游标，不能使用本地编号。
 export function canForkReply(
   turn: Pick<AgentTurn, "status" | "acpBackground" | "forkable"> | undefined,
   engine: string | undefined,
@@ -10,8 +9,10 @@ export function canForkReply(
   atEnd: boolean,
 ) {
   if (turn?.status !== "completed" || turn.acpBackground || !replyId) return false;
-  if (atEnd || turn.forkable === true) return true;
-  return engine === "codex" && /^acp:message:assistant:(?!(?:local|segment)-[0-9]+$).+/.test(replyId);
+  if (atEnd) return true;
+  if (engine === "acp-codefree-o" || engine === "acp-antigravity-acp") return false;
+  if (engine !== "codex" && engine !== "claude") return turn.forkable === true;
+  return /^acp:message:assistant:(?!(?:local|segment)-[0-9]+$).+/.test(replyId);
 }
 
 export interface TimelineTurnGroup {

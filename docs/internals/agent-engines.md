@@ -53,7 +53,7 @@ Web、移动浏览器与桌面宿主通过 stdio 接入独立安装的 [CodeFree
 
 ## 历史重放、跨进程租约与缓存淘汰
 
-- **任务分支与跨智能体接续**：仅允许从已完成的非后台助手回复创建分支。复制任务调用原生 [session/fork](https://agentclientprotocol.com/rfds/session-fork)，绑定返回的活动会话。当前 Antigravity ACP 只在会话末尾显示「复制任务」。Codex 历史位置需通过回放确认可用游标。游标缺失、撤销或分支失败时不创建接续任务。跨智能体接续把短对话内联为 `接续记录.md`，长对话发送 `接续摘录.md` 并附完整 Markdown 附件，与其他文件共享 50 MiB 额度；项目接续沿用原工作目录，桌面临时接续使用独立临时目录。
+- **任务分支与跨智能体接续**：仅允许从已完成的非后台助手回复创建分支。复制任务调用原生 [session/fork](https://agentclientprotocol.com/rfds/session-fork)，绑定返回的活动会话。CodeFree O 和 Antigravity ACP 只在会话末尾显示「复制任务」。Codex 和 [Claude Agent ACP](https://github.com/agentclientprotocol/claude-agent-acp/tree/v0.119.2) 支持从具有原生消息 ID 的历史回复分支，宿主通过回放确认可用游标。游标缺失、撤销或分支失败时不创建接续任务。跨智能体接续把短对话内联为 `接续记录.md`，长对话发送 `接续摘录.md` 并附完整 Markdown 附件，与其他文件共享 50 MiB 额度；项目接续沿用原工作目录，桌面临时接续使用独立临时目录。
 - **子代理会话**：支持 ACP v1 `subagents`，按原生子会话路由并收拢到右栏上下文与详情弹窗。
 - **目录与重放边界**：项目、任务侧栏与已缓存历史直接读本地目录，不启动模型。原厂历史通过 `session/list` 发现，不解析厂商私有文件；打开未缓存旧任务通过 `session/load` 重放，不重新发送旧问题。历史按有界页读取（每页最多 20 回合 / 4 MiB）；重放只有在位置和正文指纹同时匹配时才复用已有回合、消息身份与附件。冷历史搜索使用独立受限连接（最多 4 并发），支持取消并回收迟到连接。
 - **跨进程租约（`AcpStorageLeases`）**：Web 与桌面共用 SQLite 租约协议，领取与释放按 owner 校验，只在确认原进程退出后回收死进程锁；超时或未知状态直接失败，防止并发覆盖历史。
