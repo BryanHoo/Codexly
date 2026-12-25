@@ -88,11 +88,11 @@ export class AcpConnection {
           const root = callbacks.subagentRoot?.(sessionId);
           const historical = replaying.has(root ?? sessionId);
           if (params.update.sessionUpdate === "cursor_update") {
-            if (root === undefined && callbacks.onUpdate)
-              forkCursors.update(sessionId, params.update);
-            return;
-          }
-          if (params.update.sessionUpdate === "session_rewound") {
+            if (params.update._meta?.["codexly.dev/rewind"] !== "confirmed") {
+              if (root === undefined && callbacks.onUpdate)
+                forkCursors.update(sessionId, params.update);
+              return;
+            }
             // 请求回执与主动回退共用通知。按会话和游标核对，不能让其他通知确认本地删改。
             forkCursors.delete(sessionId);
             const pending = forkCursors.pendingRewinds.get(sessionId);

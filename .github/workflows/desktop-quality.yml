@@ -6,24 +6,6 @@ on:
       release_sha:
         type: string
         required: false
-  push:
-    branches: [main]
-    paths:
-      - "desktop/**"
-      - "crates/service/**"
-      - "crates/acp-host/**"
-      - "crates/Cargo.toml"
-      - "crates/Cargo.lock"
-      - "packages/**"
-      - ".github/workflows/desktop-quality.yml"
-      - ".node-version"
-      - "package.json"
-      - "tools/*runtime*"
-      - "tools/*acp*"
-      - "tools/runtime-licenses/**"
-      - "tools/oxlint-plugin/**"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
   pull_request:
     paths:
       - "desktop/**"
@@ -51,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -76,8 +58,8 @@ jobs:
         run: |
           pnpm --filter @bryanhu/codefree-o-acp pack --out "$RUNNER_TEMP/codefree-o-acp.tgz"
           echo "CODEXLY_CODEFREE_ARCHIVE=$RUNNER_TEMP/codefree-o-acp.tgz" >> "$GITHUB_ENV"
-      - name: Verify CodeFree O installation through Rust ACP host
-        run: cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored compiled_codefree_registry_install_and_handshake
+      - name: Verify curated installations and handshakes through Rust ACP host
+        run: cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored registry_install_and_handshake --test-threads=1
       # 验证损坏的旧版托管运行时可恢复，并用目录快照的实际安装产物完成握手。
       - name: Verify registry installations, upgrades, and ACP handshakes
         env:
@@ -93,7 +75,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, macos-15-intel, windows-latest]
+        os: [ubuntu-24.04, macos-15, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout

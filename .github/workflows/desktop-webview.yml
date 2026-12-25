@@ -11,22 +11,6 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 18 * * 6"
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/desktop-webview.yml"
-      - "desktop/**"
-      - "crates/service/**"
-      - "crates/acp-host/**"
-      - "crates/Cargo.toml"
-      - "crates/Cargo.lock"
-      - "packages/**"
-      - "tools/*runtime*"
-      - "tools/*acp*"
-      - ".node-version"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
   pull_request:
     paths:
       - ".github/workflows/desktop-webview.yml"
@@ -66,7 +50,7 @@ jobs:
             renderBudgetMs: 500
             startupBudgetMs: 5000
           - name: macOS WKWebView
-            platform: macos-latest
+            platform: macos-15
             renderBudgetMs: 400
             startupBudgetMs: 4000
 

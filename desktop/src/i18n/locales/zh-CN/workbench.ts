@@ -237,6 +237,8 @@ export const workbench = {
     expired: "请求已过期",
     toolApproval: "工具审批",
     planReview: {
+      restore: "还原计划预览",
+      expand: "放大预览计划",
       title: "计划审批",
       implement: "实施此计划",
       revise: "要求 Codex 修改计划",

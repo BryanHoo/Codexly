@@ -358,6 +358,8 @@ function AcpApprovalRequestCard(props: PendingRequestCardProps & { request: Extr
         plan: t("timeline.plan", { ns: "conversation" }),
         planReview: {
           title: t("pending.planReview.title"),
+          expand: t("pending.planReview.expand"),
+          restore: t("pending.planReview.restore"),
           implement: t("pending.planReview.implement"),
           revise: t("pending.planReview.revise"),
         },

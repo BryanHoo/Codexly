@@ -10,7 +10,7 @@ Web（含移动端）与桌面应用共用同一套 ACP v1 运行时。应用自
 - **私有托管路径**：托管安装写入 `~/.codexly/engines/acp/agents/runtimes/` 私有修订目录或 uv 缓存，不改写全局安装。确认移除只清理托管副本，保留历史记录、本机 CLI 与共享 uv 缓存。
 - **按需启动与独立故障域**：应用只为需要执行任务的智能体启动进程；各 Agent 独立启动与诊断，单个连接不可用不阻塞其他 Agent。
 - **Google Antigravity 探测**：官方 `agy acp` 初始化握手在未登录时仍可能返回成功，应用通过有时限的临时后台会话探测登录状态与账号层级（`account` / `external`），完成后立即释放探测会话。
-- **托管版本随 Codexly 发布**。首次安装、重装与修复使用 `registry-snapshot.json` 和内置 CodeFree O 条目。发布前同时核对 `agent-installer.ts` 固定的 Codex CLI 版本，并运行 `registry-release.test.ts` 的真实安装和握手测试。
+- **托管版本随 Codexly 发布**。首次安装、重装与修复使用 `registry-snapshot.json` 和内置 CodeFree O 条目。发布前核对 Rust 宿主 `agents/install.rs` 与兼容测试 `agent-installer.ts` 固定的 Codex CLI 版本。桌面质量检查通过 Rust 宿主安装四个精选 Agent 并执行握手，`registry-release.test.ts` 补充验证适配器和其他分发路径。
 - **后台准备与重启切换**。桌面主进程和 Web 服务进程分别提供启动时间，ACP 宿主仅选择此前已完整落盘的配套版本。后台按顺序准备已启用的旧托管版本，单独持锁并原子写入就绪记录。重建子进程沿用主程序启动时间。宿主不再请求在线更新目录，也不调用本机 CLI 的升级命令。
 
 ## 配置快照与会话初始化

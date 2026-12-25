@@ -141,15 +141,29 @@ impl Peer {
 #[tokio::test]
 #[ignore = "发布作业安装真实 CodeFree O 包，需要 npm 和网络"]
 async fn compiled_codefree_registry_install_and_handshake() {
-    let root = tempfile::tempdir().unwrap();
     // 防止开发构建内嵌的本地包冒充 Registry 实装，或发布前误测已上线版本。
     assert_eq!(
         cfg!(local_codefree),
         std::env::var_os("CODEXLY_CODEFREE_ARCHIVE").is_some()
     );
+    registry_handshake("acp-codefree-o").await;
+}
+
+#[tokio::test]
+#[ignore = "发布作业安装固定版本的 npm 包和平台归档，需要网络"]
+async fn compiled_curated_registry_install_and_handshake() {
+    for engine in ["codex", "claude", "acp-antigravity-acp"] {
+        registry_handshake(engine).await;
+    }
+}
+
+async fn registry_handshake(engine: &str) {
+    let root = tempfile::tempdir().unwrap();
     let home = root.path().join("宿主 data");
     std::fs::create_dir(&home).unwrap();
     let path = home.as_path();
+    std::fs::create_dir(path.join(".codex")).unwrap();
+    std::fs::create_dir(path.join(".claude")).unwrap();
     let db = LocalCatalog::at(path).unwrap();
     let host = || {
         let mut command = Command::new(HOST);
@@ -157,6 +171,13 @@ async fn compiled_codefree_registry_install_and_handshake() {
             .env("HOME", path)
             .env("USERPROFILE", path)
             .env("CODEXLY_HOME", path)
+            .env("CODEX_HOME", path.join(".codex"))
+            .env("CLAUDE_CONFIG_DIR", path.join(".claude"))
+            .env_remove("CODEX_PATH")
+            .env_remove("CLAUDE_CODE_EXECUTABLE")
+            .env_remove("OPENAI_API_KEY")
+            .env_remove("ANTHROPIC_API_KEY")
+            .env_remove("ANTHROPIC_AUTH_TOKEN")
             .env("OPENCODE_TEST_HOME", path)
             .env_remove("CODEFREE_O_PATH")
             .env("XDG_CONFIG_HOME", path)
@@ -167,7 +188,6 @@ async fn compiled_codefree_registry_install_and_handshake() {
     let search = std::env::var_os("PATH").unwrap();
     let data = path.join("engines/acp");
     let mut peer = Peer::with_path(host(), path, "", &data, Path::new(&search));
-    let engine = "acp-codefree-o";
     peer.send(json!({"id":7,"method":"agents.install","params":{"engine":engine}}))
         .await;
     loop {
@@ -175,6 +195,7 @@ async fn compiled_codefree_registry_install_and_handshake() {
         if frame.get("catalogId").is_some() {
             peer.send(db.acp_response(frame).await).await;
         } else if frame["id"] == 7 {
+            assert!(frame.get("error").is_none(), "{engine}: {}", frame["error"]);
             let row = frame["result"]["agents"]
                 .as_array()
                 .unwrap()
@@ -186,15 +207,17 @@ async fn compiled_codefree_registry_install_and_handshake() {
             break;
         }
     }
-    let page = peer
-        .agents(&db, "agent.inspect", json!({"engine":engine}))
-        .await;
-    assert_eq!(page["result"]["authStatus"]["kind"], "none", "{page}");
-    assert_eq!(page["result"]["protocolVersion"], 1);
+    if engine == "acp-codefree-o" {
+        let page = peer
+            .agents(&db, "agent.inspect", json!({"engine":engine}))
+            .await;
+        assert_eq!(page["result"]["authStatus"]["kind"], "none", "{page}");
+        assert_eq!(page["result"]["protocolVersion"], 1);
+    }
     peer.finish(true).await;
 
     // 未登录时 inspect 可直接返回本地状态。仅在临时目录启用安装记录，让 doctor 真正启动归档中的适配器。
-    let file = data.join("agents/acp-codefree-o.json");
+    let file = data.join(format!("agents/{engine}.json"));
     let mut record: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     record["enabled"] = json!(true);
     std::fs::write(file, record.to_string()).unwrap();
@@ -207,13 +230,18 @@ async fn compiled_codefree_registry_install_and_handshake() {
     .unwrap();
     assert!(
         output.status.success(),
-        "{}",
+        "{engine}: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(
-        serde_json::from_slice::<Value>(&output.stdout).unwrap()["agents"],
-        json!([{"engine":engine,"name":"CodeFree O","protocolVersion":1}])
-    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let agents = report["agents"].as_array().unwrap();
+    assert_eq!(agents.len(), 1);
+    assert_eq!(agents[0]["engine"], engine);
+    assert_eq!(agents[0]["protocolVersion"], 1);
+    assert!(agents[0]["name"].as_str().is_some_and(|s| !s.is_empty()));
+    if engine == "acp-codefree-o" {
+        assert_eq!(agents[0]["name"], "CodeFree O");
+    }
 }
 
 fn start(path: &Path, id: i64, project: &str) -> Value {
@@ -964,7 +992,7 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
     let calls = std::fs::read_to_string(root.path().join("calls")).unwrap();
     let install = calls
         .lines()
-        .find(|line| line.contains("@openai/codex@0.178.0"))
+        .find(|line| line.contains("@openai/codex@0.179.0"))
         .unwrap();
     assert!(install.contains("--@openai:registry="));
     peer.finish(true).await;
@@ -1381,7 +1409,7 @@ async fn connection_repairs_managed_codex_and_only_skips_missing_override_at_lau
     std::fs::create_dir_all(modules.join("codex")).unwrap();
     std::fs::write(
         modules.join("codex/package.json"),
-        r#"{"version":"0.178.0"}"#,
+        r#"{"version":"0.179.0"}"#,
     )
     .unwrap();
     std::fs::write(native.join("package.json"), "{}").unwrap();
@@ -1926,7 +1954,9 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode.startsWith("resume-rewind-air")||mode.endsWith("-unsupported")){send({id,error:{code:-32601,message:"unsupported"}});return;}
    if(mode.endsWith("-reject")){send({id,error:{code:-32602,message:"invalid"}});return;}
    send({method:"session/update",params:{sessionId:"foreign",update:{sessionUpdate:"session_rewound",cursorId}}});
-   if(!mode.endsWith("-missing"))update({sessionUpdate:"session_rewound",cursorId:mode.endsWith("-wrong")?"wrong":cursorId});
+   // 同名元数据不能替代原生回退确认。
+   if(mode.endsWith("-missing"))update({sessionUpdate:"cursor_update",cursorId,_meta:{"codexly.dev/rewind":"confirmed"}});
+   else update({sessionUpdate:"session_rewound",cursorId:mode.endsWith("-wrong")?"wrong":cursorId});
    send({id,result:{}});
  }else if(method==="_session/steering"){
    if(!globalThis.running || params.sessionId!=="hidden-session" || params._meta?.steering?.idleBehavior!=="promptRequired")process.exit(71);

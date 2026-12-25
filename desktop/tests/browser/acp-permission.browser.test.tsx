@@ -1,5 +1,6 @@
+import { Conversation } from "@codexly/ui/agent/conversation";
 import { expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "./render-component.js";
 import type { PendingRequest } from "@codexly/protocol";
 import { PendingRequestCard as WebCard } from "../../../apps/web/src/features/workbench/components/pending-request.js";
@@ -106,7 +107,16 @@ for (const [platform, Card] of [
       ],
     } satisfies PendingRequest;
     const onResolve = vi.fn().mockResolvedValue(undefined);
-    await using screen = await render(<Card request={planRequest} interactive onResolve={onResolve} />);
+    await using screen = await render(
+      <div style={{ marginInline: 24, display: "flex", height: 640, flexDirection: "column" }}>
+        <header>任务标题</header>
+        <Conversation conversationId="plan-review" aria-label="对话">
+          <div style={{ height: 200 }} />
+          <Card request={planRequest} interactive onResolve={onResolve} />
+        </Conversation>
+        <input aria-label="后续要求" />
+      </div>,
+    );
     await expect.element(screen.getByRole("button", { name: "实施此计划" }), { timeout: 2500 })
       .toBeVisible();
     await expect.element(screen.getByRole("button", { name: "要求 Codex 修改计划" })).toBeEnabled();
@@ -117,6 +127,29 @@ for (const [platform, Card] of [
     expect(preview.scrollHeight).toBeGreaterThan(preview.clientHeight);
     expect(getComputedStyle(preview).overflowY).toBe("auto");
     await expect.element(screen.getByRole("listitem").last()).toHaveTextContent("验证迁移步骤 24");
+    preview.scrollTop = 60;
+    const expand = screen.getByRole("button", { name: "放大预览计划" });
+    await expand.click();
+    const dialog = page.getByRole("dialog", { name: "计划" });
+    await expect.element(dialog.getByRole("heading", { name: "桌面迁移方案" })).toBeVisible();
+    expect(preview.closest("[inert]")).not.toBeNull();
+    const timeline = preview.closest('[data-slot="message-scroller"]')!;
+    const bounds = timeline.getBoundingClientRect();
+    await expect.poll(() => dialog.element().getBoundingClientRect().toJSON()).toEqual(bounds.toJSON());
+    expect(bounds.top).toBeGreaterThanOrEqual(screen.getByText("任务标题").element().getBoundingClientRect().bottom);
+    const composer = screen.getByRole("textbox", { name: "后续要求" });
+    await composer.fill("调整步骤");
+    await expect.element(composer).toHaveValue("调整步骤");
+    await expect.element(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "还原计划预览" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(expand).toHaveFocus();
+    expect(preview.scrollTop).toBe(60);
+    await expand.click();
+    await expect.element(dialog).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(onResolve).not.toHaveBeenCalled();
     await screen.getByRole("button", { name: "参考文档" }).click();
     await expect.element(screen.getByRole("link", { name: /example\.com\/plan/u }))
       .toHaveAttribute("href", "https://example.com/plan");

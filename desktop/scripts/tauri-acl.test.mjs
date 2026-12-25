@@ -218,11 +218,12 @@ void test("桌面 ACP 子操作白名单与迁移基线一致", () => {
     }
     assert.deepEqual(new Set(methods), baseline("[" + command + "]"), command);
   }
+  const byName = (a, b) => a.localeCompare(b);
   const variants = (source) => [...source.split("enum Request {")[1].split("\n}")[0]
     .matchAll(/^    (\w+) \{/gmu)].map(([, name]) => name.toLowerCase());
-  assert.deepEqual(variants(application("acp_plan_delivery")).sort(), ["delete", "history", "list", "read", "run", "save", "stage"]);
+  assert.deepEqual(variants(application("acp_plan_delivery")).sort(byName), ["delete", "history", "list", "read", "run", "save", "stage"]);
   const preferences = application("application_preferences_commands");
   const instructions = [...preferences.split('match request["type"]')[1].split("_ => None")[0]
     .matchAll(/Some\("([a-zA-Z]+)"\)/gu)].map(([, name]) => name);
-  assert.deepEqual([...variants(preferences), ...instructions].sort(), ["instructionsTargets", "patch", "read", "saveInstructions"]);
+  assert.deepEqual([...variants(preferences), ...instructions].sort(byName), ["instructionsTargets", "patch", "read", "saveInstructions"]);
 });

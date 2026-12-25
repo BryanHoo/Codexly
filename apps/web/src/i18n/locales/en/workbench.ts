@@ -15,6 +15,7 @@ import { splitWorkspaceEnglish } from "@codexly/frontend-core/split-workspace-la
 import { newProject } from "./new-project.js";
 import { scheduledTasks } from "./scheduled-tasks.js";
 import { globalSearch } from "./global-search.js";
+import { taskBoard } from "./task-board.js";
 export const workbench = {
   sidebarFooter: sidebarFooterEnglish,
   engine: engineEnglish,
@@ -255,6 +256,8 @@ export const workbench = {
     expired: "Request expired",
     toolApproval: "Tool approval",
     planReview: {
+      restore: "Restore plan preview",
+      expand: "Expand plan preview",
       title: "Plan approval",
       implement: "Yes, implement this plan",
       revise: "No, and tell Codex what to do differently",
@@ -469,30 +472,7 @@ export const workbench = {
     toggleProject: "Toggle project {{project}}",
     unpin: "Unpin",
   },
-  taskBoard: {
-    allProjects: "All projects",
-    approval: "Awaiting approval",
-    completed: "Completed",
-    completedLoadError: "Failed to load completed tasks",
-    copyTaskSessionId: "Copy Agent session ID for task {{id}}",
-    emptyApproval: "No tasks awaiting approval",
-    emptyCompleted: "No completed tasks",
-    emptyRunning: "No running tasks",
-    emptyTodos: "No todos",
-    label: "Task board",
-    loading: "Loading task board",
-    loadingMore: "Loading more tasks",
-    newCompleted: "Newly completed",
-    openTask: "Open task: {{task}}",
-    openTodo: "Open todo: {{todo}}",
-    pinned: "Pinned",
-    projectFilter: "Project filter",
-    retryCompleted: "Reload completed tasks",
-    running: "Running",
-    runningFor: "Running for {{duration}}",
-    title: "Task board",
-    todo: "Todo",
-  },
+  taskBoard,
   taskDialog: {
     name: "Task name",
     rename: "Rename task",

@@ -12,7 +12,7 @@ pub(super) enum Mode<'a> {
     Repair(&'a mut Value),
 }
 
-const CLI: &str = "0.178.0";
+const CLI: &str = "0.179.0";
 const VERIFY: &str = "ACP_AGENT_INSTALL_FAILED:安装包版本或可执行入口无效";
 const NPM_ERROR: &str = "ACP_AGENT_INSTALL_FAILED:npm 安装失败（已尝试官方源和国内镜像）";
 
@@ -513,7 +513,7 @@ mod tests {
         assert!(codex_complete(root.path(), &entry, true));
         let nested = adapter.join("node_modules/@openai/codex");
         fs::create_dir_all(&nested).unwrap();
-        fs::write(nested.join("package.json"), r#"{"version":"0.179.0"}"#).unwrap();
+        fs::write(nested.join("package.json"), r#"{"version":"0.178.0"}"#).unwrap();
         assert!(!codex_complete(root.path(), &entry, true));
     }
 }
