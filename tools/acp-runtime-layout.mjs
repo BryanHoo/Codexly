@@ -1,7 +1,16 @@
 import { createReadStream } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { lstat, readFile, readdir, readlink, realpath, rename } from "node:fs/promises";
+import {
+  copyFile,
+  rm,
+  lstat,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  rename,
+} from "node:fs/promises";
 import { join, relative, resolve, isAbsolute } from "node:path";
 import { setTimeout } from "node:timers/promises";
 
@@ -15,6 +24,17 @@ export async function renameRuntimePath(source, destination) {
       if (attempt === 8 || !["EBUSY", "EPERM", "EACCES"].includes(error.code)) throw error;
       await setTimeout((attempt + 1) * 100);
     }
+  }
+}
+
+// 正在运行的 Web 服务和宿主仍映射旧文件。原地覆盖会让 macOS 拒绝启动替换后的程序。
+export async function publishExecutable(source, destination) {
+  const stage = destination + ".stage-" + randomUUID();
+  try {
+    await copyFile(source, stage);
+    await renameRuntimePath(stage, destination);
+  } finally {
+    await rm(stage, { force: true });
   }
 }
 

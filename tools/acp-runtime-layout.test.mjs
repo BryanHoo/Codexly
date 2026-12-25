@@ -1,12 +1,29 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readdir, writeFile, symlink, rm } from "node:fs/promises";
+import { link, readFile, mkdtemp, mkdir, readdir, writeFile, symlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { acpBuildTarget } from "./acp-build-target.mjs";
-import { runtimeInventory, verifyAcpRuntime } from "./acp-runtime-layout.mjs";
+import { publishExecutable, runtimeInventory, verifyAcpRuntime } from "./acp-runtime-layout.mjs";
+
+test("重建时保留运行中进程映射的旧文件", async () => {
+  const root = await mkdtemp(join(tmpdir(), "binary-stage-"));
+  try {
+    const binary = join(root, "host");
+    const source = join(root, "new");
+    const running = join(root, "running");
+    await writeFile(binary, "old");
+    await link(binary, running);
+    await writeFile(source, "new");
+    await publishExecutable(source, binary);
+    assert.equal(await readFile(binary, "utf8"), "new");
+    assert.equal(await readFile(running, "utf8"), "old");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("ACP 运行时构建可在短暂文件占用解除后发布已校验的产物", async () => {
   const root = await mkdtemp(join(tmpdir(), "acp-runtime-publish-"));

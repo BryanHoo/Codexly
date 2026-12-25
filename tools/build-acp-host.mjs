@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir } from "node:fs/promises";
+import { publishExecutable } from "./acp-runtime-layout.mjs";
+import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { acpBuildTarget } from "./acp-build-target.mjs";
@@ -37,7 +38,7 @@ const source = resolve(
   "release",
   "acp-host" + suffix,
 );
-if (source !== outfile) await copyFile(source, outfile);
+if (source !== outfile) await publishExecutable(source, outfile);
 const version = spawnSync(outfile, ["--version"], { encoding: "utf8", timeout: 30_000 });
 if (version.status !== 0 || version.stdout.trim() !== "codexly-acp-host/1")
   throw version.error ?? new Error("Compiled ACP host verification failed");
