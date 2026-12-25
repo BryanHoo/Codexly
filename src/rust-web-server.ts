@@ -23,6 +23,8 @@ export interface WebOptions {
 
 // 仅供源码集成测试。发布入口由 Rust 校验同平台、同版本的可选依赖。
 export function compiledAcpHost(): string {
+  const candidate = process.env["CODEXLY_COMPILED_ACP_HOST"];
+  if (candidate) return candidate;
   return fileURLToPath(
     new URL(
       process.platform === "win32"

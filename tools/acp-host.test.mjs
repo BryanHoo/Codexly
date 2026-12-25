@@ -40,7 +40,7 @@ test(
     const exited = once(child, "exit");
     const lines = createInterface({ input: child.stdout });
     const backgroundSessions = [];
-    const storage = storageCallbacks(child, backgroundSessions);
+    const storage = storageCallbacks(child, backgroundSessions, root);
     const scope = { id: "p", kind: "project", rootPath: root, runtimeWorkspaceRoots: [root] };
     let next = 0;
     async function request(method, params) {
@@ -98,13 +98,16 @@ test(
 );
 
 // 宿主已将设置写入协调交给原生目录；此处模拟精确锁端口，完整 SQLite 桥接另有集成测试。
-function storageCallbacks(child, backgroundSessions) {
+function storageCallbacks(child, backgroundSessions, root) {
   const owners = new Map();
   return (frame) => {
     if (!frame.catalogId) return false;
     const { key, owner, expectedOwner } = frame.payload;
     let result;
-    if (frame.operation === "acp.session.background" && backgroundSessions) {
+    if (frame.operation === "project.read" && root) {
+      assert.deepEqual(frame.payload, { id: "p" });
+      result = { id: "p", path: root };
+    } else if (frame.operation === "acp.session.background" && backgroundSessions) {
       backgroundSessions.push(frame.payload);
       result = null;
     } else if (frame.operation === "acp.storage.read") result = owners.get(key) ?? null;
@@ -146,6 +149,16 @@ test(
           try {
             const message = JSON.parse(line);
             if (message.catalogId) {
+              if (message.operation === "project.read") {
+                assert.deepEqual(message.payload, { id: "项目" });
+                child.stdin.write(
+                  JSON.stringify({
+                    catalogId: message.catalogId,
+                    result: { id: "项目", path: root },
+                  }) + "\n",
+                );
+                return;
+              }
               assert.equal(message.operation, "task.put");
               created = message.payload;
               child.stdin.write(
@@ -181,7 +194,7 @@ test(
 );
 
 test(
-  "compiled ACP host reads task attachments through the embedded worker",
+  "compiled ACP host exports original task attachments from the legacy store",
   { skip: !binary, timeout: 30_000 },
   async () => {
     const root = await mkdtemp(join(tmpdir(), "acp-compiled-attachment-"));

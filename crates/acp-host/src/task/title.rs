@@ -74,6 +74,6 @@ impl Title {
                 json!({"id":self.id,"token":token,"title":title}),
             )
             .await?;
-        host.send(json!({"projectId":project,"event":{"type":"task.metadata_changed","taskId":self.id,"payload":{"title":stored.as_str()?}}})).ok()
+        host.send(json!({"projectId":project,"event":{"provider":self.engine,"type":"task.metadata_changed","taskId":self.id,"payload":{"title":stored.as_str()?}}})).ok()
     }
 }

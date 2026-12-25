@@ -2008,13 +2008,27 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
   const data = join(directory, "data");
   await mkdir(data);
   const store = await SqliteStateRepository.open(join(data, "state-v2.sqlite3"));
+  // 使用真正的编译宿主，只替换外部 Agent。夹具仅声明 loadSession，续聊必须恢复原绑定。
+  const agents = join(data, "engines/acp/agents");
+  await mkdir(agents, { recursive: true });
+  await writeFile(
+    join(agents, "codex.json"),
+    JSON.stringify({
+      name: "Codex",
+      engine: "codex",
+      enabled: true,
+      command: process.execPath,
+      args: [fileURLToPath(new URL("../tests/fixtures/fake-acp-agent.mjs", import.meta.url))],
+      env: { CODEXLY_FIXTURE_CONTROL: directory, CODEX_HOME: join(data, ".codex") },
+    }),
+  );
   const server = (...workspaceRoots: string[]) =>
-    createRustWebServer(
-      { staticRoot: join(directory, "web"), workspaceRoots },
-      data,
-      { ...process.env, CODEXLY_FIXTURE_CONTROL: directory },
-      fileURLToPath(new URL("../tests/fixtures/fake-acp-host.mjs", import.meta.url)),
-    );
+    createRustWebServer({ staticRoot: join(directory, "web"), workspaceRoots }, data, {
+      ...process.env,
+      HOME: directory,
+      USERPROFILE: directory,
+      CODEX_HOME: join(data, ".codex"),
+    });
   const first = server(alias);
   const second = server(after, before);
   const restricted = server(after);

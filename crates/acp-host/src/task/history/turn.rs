@@ -281,7 +281,13 @@ impl Projection {
 }
 
 impl Host {
-    pub(crate) fn task_notice(&self, project: &str, task: &str, u: &Value) -> Option<()> {
+    pub(crate) fn task_notice(
+        &self,
+        project: &str,
+        task: &str,
+        provider: &str,
+        u: &Value,
+    ) -> Option<()> {
         // 会话提示不归属某一条消息，严重级别也不能改变回合的提交状态。
         let Some(title) = u["title"].as_str().map(str::trim).filter(|s| !s.is_empty()) else {
             return Some(());
@@ -292,13 +298,14 @@ impl Host {
                 payload[key] = json!(replay::overflow::prefix(value, 8192));
             }
         }
-        self.send(json!({"projectId":project,"event":{"type":"task.notice","taskId":task,"payload":payload}})).ok()
+        self.send(json!({"projectId":project,"event":{"provider":provider,"type":"task.notice","taskId":task,"payload":payload}})).ok()
     }
 }
 
 pub(in crate::task) struct Events<'a> {
     pub(in crate::task) host: &'a Host,
     project: &'a Value,
+    provider: &'a str,
     task: &'a str,
     pub(in crate::task) id: String,
 }
@@ -326,7 +333,7 @@ impl Events<'_> {
     }
 
     fn frame(&self, kind: &str, item: Option<&Value>, payload: Value) -> Value {
-        let mut event = json!({"type":kind,"taskId":self.task,"turnId":self.id,"payload":payload});
+        let mut event = json!({"provider":self.provider,"type":kind,"taskId":self.task,"turnId":self.id,"payload":payload});
         if let Some(id) = item {
             event["itemId"] = id.clone();
         }
@@ -357,7 +364,9 @@ impl Events<'_> {
                 }
                 Some(())
             }
-            "notice" => self.host.task_notice(self.project.as_str()?, self.task, u),
+            "notice" => self
+                .host
+                .task_notice(self.project.as_str()?, self.task, self.provider, u),
             "usage_update" => {
                 // 上下文占用和本回合累计输出是两个独立计数。无效采样不影响正文提交。
                 let Some(usage) = crate::agents::context_usage(u) else {
@@ -582,6 +591,7 @@ pub(in crate::task) async fn start<'a>(
         host,
         project: &scope["id"],
         task: id,
+        provider: task["provider"].as_str()?,
         id: Uuid::new_v4().to_string(),
     };
     let mut submitted = false;
@@ -664,7 +674,7 @@ pub(in crate::task) async fn start<'a>(
         if let Some(dir)=retained{let _=dir.keep();}
         submitted=true;
         use crate::agents::{Prompt,PromptEvent};
-        let control=std::rc::Rc::new(interaction::Active::new(scope["id"].as_str()?,id,view.live.as_ref()?.opened.clone()));
+        let control=std::rc::Rc::new(interaction::Active::new(scope["id"].as_str()?,id,events.provider,view.live.as_ref()?.opened.clone()));
         host.views.submitted(&control,&message["params"]);
         host.views.active.borrow_mut().insert(events.id.clone(),control.clone());
         let (tx,mut rx)=tokio::sync::mpsc::channel(1);

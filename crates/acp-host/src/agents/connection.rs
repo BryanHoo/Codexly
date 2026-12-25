@@ -315,6 +315,7 @@ async fn exchange(
         };
     }
     let caps = &init.agent_capabilities;
+    let restorable = caps.load_session || caps.session_capabilities.resume.is_some();
     let supported = caps.providers.is_some();
     let editing = match action {
         Action::Providers(edit, _) => Some(edit),
@@ -372,10 +373,8 @@ async fn exchange(
             Ok(Value::Null)
         }
         Action::Fork(id, cwd, point, window, roots) => {
-            // 子会话后续由独立连接恢复。没有 resume 能力时不能发布不可继续的原生任务。
-            if caps.session_capabilities.fork.is_none()
-                || caps.session_capabilities.resume.is_none()
-            {
+            // 子会话后续由独立连接恢复。没有恢复能力时不能发布不可继续的原生任务。
+            if caps.session_capabilities.fork.is_none() || !restorable {
                 return Ok(Value::Null);
             }
             #[cfg(windows)]
@@ -464,8 +463,8 @@ async fn exchange(
             if !directories {
                 request.roots.clear();
             }
-            // 首次初始化使用短连接。没有 resume 时不能创建关闭后无法恢复的会话。
-            if caps.session_capabilities.resume.is_none() {
+            // 首次初始化使用短连接。只允许能恢复原生会话的 Agent 创建任务。
+            if !restorable {
                 return Err(FAILED);
             }
             settings::create(
@@ -495,7 +494,7 @@ async fn exchange(
                 request.roots.clear();
             }
             *replayable = caps.load_session;
-            if caps.session_capabilities.resume.is_none() {
+            if !restorable {
                 return Err(FAILED);
             }
             settings::resume(
@@ -503,6 +502,7 @@ async fn exchange(
                 request,
                 native_model,
                 codefree,
+                caps.session_capabilities.resume.is_some(),
                 caps.session_capabilities.close.is_some(),
                 name == "Antigravity ACP Server",
             )
@@ -542,11 +542,7 @@ async fn exchange(
             if !supported {
                 return Err(FAILED);
             }
-            let restart = if edit.changed() {
-                !caps.load_session && caps.session_capabilities.resume.is_none()
-            } else {
-                restart
-            };
+            let restart = if edit.changed() { !restorable } else { restart };
             timeout(Duration::from_secs(30), providers::page(&cx, edit, restart))
                 .await
                 .map_err(|_| FAILED)?
@@ -1044,6 +1040,16 @@ async fn probe(
                         let route = msg.params()["sessionId"]
                             .as_str()
                             .and_then(|id| routes.lookup(id));
+                        // 仅为恢复配置而 load 时，历史消息、工具和子任务不能再次进入实时事件。
+                        if let Some((root, state, _)) = &route
+                            && let Ok(mut state) = state.lock()
+                            && state.loading
+                        {
+                            if msg.params()["sessionId"] == root.as_ref() {
+                                state.notify(incoming);
+                            }
+                            return Ok(());
+                        }
                         let children = route
                             .as_ref()
                             .map(|(_, _, tree)| tree)

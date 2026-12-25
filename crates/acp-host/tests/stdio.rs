@@ -4550,6 +4550,46 @@ async fn read_history(
     task_request(peer, db, root, project, "task.read", params).await
 }
 
+#[tokio::test]
+async fn malformed_requests_and_unknown_tasks_do_not_report_retry_or_attachment_misses() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let mut peer = Peer::new(root);
+    for (method, params) in [
+        ("prompt.start", json!({"taskId":"missing","input":[]})),
+        (
+            "turn.steer",
+            json!({"taskId":"missing","input":[], "turnId":"t"}),
+        ),
+        (
+            "turn.steer",
+            json!({"taskId":"missing","queuedSubmissionId":"q"}),
+        ),
+        ("turn.interrupt", json!({"taskId":"missing","turnId":"t"})),
+        (
+            "turn.steer",
+            json!({"taskId":"missing","turnId":"t","idempotencyKey":"retry","input":{"text":"继续","files":[],"skills":[],"images":[],"textAttachments":[]}}),
+        ),
+        (
+            "attachment.export",
+            json!({"taskId":"missing","attachmentId":format!("history-{}","a".repeat(64))}),
+        ),
+        ("attachment.export", json!({"taskId":"missing"})),
+        (
+            "attachment.export",
+            json!({"taskId":"missing","attachmentId":"file","maxBytes":-1}),
+        ),
+    ] {
+        let reply = task_request(&mut peer, &db, root, "temporary", method, params).await;
+        assert_eq!(
+            reply["error"], "ACP_HOST_REQUEST_FAILED",
+            "{method}: {reply}"
+        );
+    }
+    peer.finish(true).await;
+}
+
 async fn task_request(
     peer: &mut Peer,
     db: &LocalCatalog,
@@ -5199,7 +5239,8 @@ async fn session_config_resumes_bound_task_without_creating_or_rebinding() {
             .is_null()
     );
     std::fs::remove_file(file).unwrap();
-    for mode in ["resume-fail", "replay"] {
+    // loadSession 也支持恢复。分别验证恢复失败和未声明任何恢复能力时不重建。
+    for mode in ["resume-fail", "settings"] {
         register_peer(&agents, "acp-custom", mode, true);
         let failed = task_request(&mut peer, &db, root, "temporary", method, params.clone()).await;
         assert_eq!(failed, json!({"id":1,"error":"ACP_HOST_REQUEST_FAILED"}));
@@ -5909,6 +5950,31 @@ async fn history_selective_repair_preserves_local_turns_tools_and_fingerprints()
         .await;
         assert_eq!(local["result"]["turns"][1], entry["turn"]);
         assert!(!agents.join("methods").exists());
+        if codefree {
+            let summary = read_history(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                json!({"taskId":"select","summary":true}),
+            )
+            .await;
+            assert_eq!(summary["snapshotProjectId"], "temporary");
+            assert_eq!(summary["result"]["writeAccess"], "checking");
+            assert_eq!(summary["result"]["turns"], local["result"]["turns"]);
+            loop {
+                let frame = peer.read().await;
+                if frame.get("catalogId").is_some() {
+                    peer.send(db.acp_response(frame).await).await;
+                    continue;
+                }
+                assert_eq!(
+                    frame,
+                    json!({"projectId":"temporary","event":{"provider":"acp-codefree-o","type":"acp.write_access.updated","taskId":"select","payload":{"access":"writable","historyChanged":true}}})
+                );
+                break;
+            }
+        }
         let params = json!({"taskId":"select"});
         let page = read_history(&mut peer, &db, root, "temporary", params.clone()).await;
         let turns = &page["result"]["turns"];
@@ -6119,6 +6185,25 @@ async fn history_steering_continuation_requires_verified_target_attachment_witho
     let mut peer = Peer::new(root);
     for content in ["错误正文", text] {
         std::fs::write(blobs.join(&blob), content).unwrap();
+        for max in [text.len() - 1, text.len()] {
+            let reply = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "attachment.export",
+                json!({"taskId":"target","attachmentId":id,"maxBytes":max}),
+            )
+            .await;
+            if content == text && max == text.len() {
+                assert_eq!(
+                    std::fs::read_to_string(reply["result"]["path"].as_str().unwrap()).unwrap(),
+                    text
+                );
+            } else {
+                assert_eq!(reply["error"], "ATTACHMENT_NOT_FOUND");
+            }
+        }
         let page = read_history(
             &mut peer,
             &db,
@@ -6777,7 +6862,7 @@ async fn session_config_live_updates_are_scoped_and_uncommitted_writes_drop_the_
     std::fs::write(&trigger, []).unwrap();
     assert_eq!(
         peer.read_task_frame(&db).await,
-        json!({"projectId":"p","event":{"type":"task.notice","taskId":"bound","payload":{"level":"info","code":"acp_notice","message":"空闲提醒","severity":"info"}}})
+        json!({"projectId":"p","event":{"provider":"acp-custom","type":"task.notice","taskId":"bound","payload":{"level":"info","code":"acp_notice","message":"空闲提醒","severity":"info"}}})
     );
     let page = task_request(
         &mut peer,
@@ -7878,8 +7963,16 @@ async fn text_turn_streams_and_commits_before_completion() {
                     } else {
                         action["method"] = json!("turn.interrupt");
                         action["params"] = json!({"taskId":"chat","turnId":"stale"});
-                        peer.send(action.clone()).await;
-                        assert_eq!(peer.read().await.get("result"), Some(&Value::Null));
+                        let stale = task_request(
+                            &mut peer,
+                            &db,
+                            root,
+                            "temporary",
+                            "turn.interrupt",
+                            action["params"].clone(),
+                        )
+                        .await;
+                        assert_eq!(stale.get("result"), Some(&Value::Null));
                         action["params"]["turnId"] = running["id"].clone();
                         if mode == "resume-cancelled" {
                             action["method"] = json!("prompt.stop");
@@ -9765,7 +9858,7 @@ async fn automatic_title_respects_late_catalog_changes() {
                 assert_eq!(row["title"], "整理 任务");
                 assert_eq!(
                     peer.read().await,
-                    json!({"projectId":"temporary","event":{"type":"task.metadata_changed","taskId":"q","payload":{"title":"整理 任务"}}})
+                    json!({"projectId":"temporary","event":{"provider":"acp-custom","type":"task.metadata_changed","taskId":"q","payload":{"title":"整理 任务"}}})
                 );
             }
         }
@@ -9899,7 +9992,7 @@ async fn task_management_persists_before_events_and_hides_deleted_sessions() {
         let event = task_request(&mut peer, &db, root, "temporary", method, params).await;
         assert_eq!(
             event,
-            json!({"projectId":"temporary","event":{"type":kind,"taskId":"t","payload":payload}}),
+            json!({"projectId":"temporary","event":{"provider":"acp-custom","type":kind,"taskId":"t","payload":payload}}),
             "{method}"
         );
         let row = db.call("task.read", json!({"id":"t"})).await.unwrap();

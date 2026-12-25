@@ -98,7 +98,10 @@ impl View {
             return history::queue::request(host, method, scope, params, id, &cancel).await;
         }
         if method == "attachment.export" {
-            return history::attachments::export(host, self, scope, params, id, &cancel).await;
+            // 任务不存在或跨项目时返回协议错误。只有通过归属校验后，空结果才表示附件不可用。
+            metadata(host, scope, id, &cancel).await?;
+            let file = history::attachments::export(host, self, scope, params, id, &cancel).await;
+            return Some(file.unwrap_or(Value::Null));
         }
         if method == "session.memory" {
             metadata(host, scope, id, &cancel).await?;
@@ -140,9 +143,6 @@ impl View {
         }
         if method == "search.occurrences" {
             return history::search::request(host, self, scope, params, id, cancel).await;
-        }
-        if method == "task.read" {
-            return history::read(host, self, scope, params, id, cancel).await;
         }
         if matches!(
             method,
@@ -356,8 +356,13 @@ impl Views {
             .tasks
             .borrow()
             .get(&(project.to_owned(), task.to_owned()))
-            .cloned()
-            .ok_or(UNSENT)?;
+            .cloned();
+        let Some(entry) = entry else {
+            metadata(host, scope, task, cancel)
+                .await
+                .ok_or("ACP_HOST_REQUEST_FAILED")?;
+            return Err(UNSENT);
+        };
         // 与回合收尾共用视图锁。即使 prompt 先返回，也要等引导确认落入当前投影才保存历史。
         let view = entry.lock().await;
         history::turn::steer(host, &view, scope, p, None, cancel).await?;
@@ -381,7 +386,7 @@ impl Views {
             return self
                 .request(host, "prompt.start", message, cancel)
                 .await
-                .ok_or(FAILED);
+                .ok_or(UNSENT);
         }
         let key = p["idempotencyKey"]
             .as_str()
@@ -451,7 +456,8 @@ impl Views {
             // 已发运行中回执的请求始终返回 Some，绝不能因后续停止而允许上层重新投递。
             return result.ok_or(UNSENT);
         }
-        result.ok_or(FAILED)
+        // 已接受的提交即使后续执行失败也返回终态事件。仅未发出回执的启动失败允许重试。
+        result.ok_or(UNSENT)
     }
 
     pub(super) fn submitted(&self, active: &Rc<interaction::Active>, params: &Value) {
@@ -480,7 +486,12 @@ impl Views {
             let turn = params["turnId"].as_str().filter(|s| !s.is_empty())?;
             let active = self.active.borrow().get(turn).cloned();
             let Some(active) = active else {
-                return (method == "turn.interrupt").then_some(Value::Null);
+                if method != "turn.interrupt" {
+                    return None;
+                }
+                // 迟到的中断只对仍属于当前项目的任务幂等。
+                metadata(host, scope, id, &cancel).await?;
+                return Some(Value::Null);
             };
             if active.project != project || active.task != id || cancel.is_cancelled() {
                 return None;
@@ -523,6 +534,8 @@ impl Views {
                 return None;
             }
             history::turn::start(host, &entry, &mut guard, message, &cancel, None).await
+        } else if method == "task.read" {
+            history::read(host, guard.as_mut()?, message, id, cancel.clone()).await
         } else {
             guard
                 .as_mut()?
@@ -560,7 +573,11 @@ impl Views {
                 .release(host, method != "search.occurrences")
                 .await
                 .is_some();
-            if !released && !turn && !delivery {
+            if !released
+                && !turn
+                && !delivery
+                && !(method == "task.read" && result == Some(Value::Null))
+            {
                 return None;
             }
             // 除映射和当前请求外没有等待者，才可移除串行队列。

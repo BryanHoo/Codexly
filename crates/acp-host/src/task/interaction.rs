@@ -23,6 +23,7 @@ fn cancel(reply: Reply, form: bool) {
 pub(super) struct Active {
     pub project: String,
     pub task: String,
+    pub provider: String,
     pub interrupt: CancellationToken,
     pub sent: CancellationToken,
     pub finished: CancellationToken,
@@ -32,9 +33,9 @@ pub(super) struct Active {
 }
 
 impl Host {
-    pub(crate) fn pending_event(&self, kind: &str, request: &Value) -> Option<()> {
+    pub(crate) fn pending_event(&self, provider: &str, kind: &str, request: &Value) -> Option<()> {
         self.send(
-            json!({"projectId":request["projectId"],"event":{"type":kind,"taskId":request["taskId"],
+            json!({"projectId":request["projectId"],"event":{"provider":provider,"type":kind,"taskId":request["taskId"],
             "turnId":request["turnId"],"itemId":request["itemId"],"payload":{"request":request}}}),
         )
         .ok()
@@ -42,10 +43,11 @@ impl Host {
 }
 
 impl Active {
-    pub fn new(project: &str, task: &str, opened: crate::agents::OpenUrls) -> Self {
+    pub fn new(project: &str, task: &str, provider: &str, opened: crate::agents::OpenUrls) -> Self {
         Self {
             project: project.into(),
             task: task.into(),
+            provider: provider.into(),
             interrupt: CancellationToken::new(),
             sent: CancellationToken::new(),
             finished: CancellationToken::new(),
@@ -176,7 +178,7 @@ impl Active {
             }
         }
         if host
-            .pending_event("pending_request.created", &view)
+            .pending_event(&self.provider, "pending_request.created", &view)
             .is_some()
         {
             pending.push(Pending { view, reply, form });
@@ -199,7 +201,7 @@ impl Active {
                 form,
             } = pending.remove(i);
             view["status"] = json!("expired");
-            host.pending_event("pending_request.expired", &view);
+            host.pending_event(&self.provider, "pending_request.expired", &view);
             cancel(reply, form.is_some());
         }
     }
@@ -249,7 +251,7 @@ impl Active {
         } else {
             reply.respond(response).ok()?;
         }
-        host.pending_event("pending_request.resolved", &view)?;
+        host.pending_event(&self.provider, "pending_request.resolved", &view)?;
         Some(view)
     }
 }
@@ -286,7 +288,7 @@ mod tests {
 
     #[test]
     fn approval_never_infers_permanent_grants_or_accepts_duplicate_option_ids() {
-        let active = Active::new("p", "t", Default::default());
+        let active = Active::new("p", "t", "codex", Default::default());
         let mut input = json!({"toolCall":{"toolCallId":"run"},"options":[{"optionId":"all","name":"授权","kind":"allow_always"}]});
         let view = active.build("turn", &input).unwrap();
         assert_eq!(view["availableDecisions"], json!(["deny"]));

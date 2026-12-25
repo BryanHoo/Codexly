@@ -62,7 +62,12 @@ pub async fn owned_workspace(
         if !catalog::allowed(state, &root).await {
             return Err(invalid());
         }
-        return Ok((submissions::project(state, id).await?, cwd.to_owned()));
+        // 将本次已授权的旧目录交给宿主复核。新任务仍走 task_workspace 的默认目录限制。
+        let root = codexly_service::local_catalog::project_path(&root);
+        return Ok((
+            json!({"kind":"temporary","id":id,"rootPath":root,"runtimeWorkspaceRoots":[root]}),
+            cwd.to_owned(),
+        ));
     }
     task_workspace(state, id, Some(cwd)).await
 }

@@ -22,7 +22,15 @@ test("ACP 宿主分派方法与冻结清单一致", () => {
     .map((file) => read(`packages/provider-acp/src/${file}.ts`))
     .join("\n");
   const methods = [...source.matchAll(/(?:method === |case )"([^"]+)"/gu)];
-  expect(new Set(methods.map((match) => match[1]))).toEqual(names("## Codexly 私有宿主协议", 76));
+  const expected = names("## Codexly 私有宿主协议", 76);
+  expect(new Set(methods.map((match) => match[1]))).toEqual(expected);
+  // 同时约束候选宿主的实际分派表，不能把测试夹具、错误文案中的协议名算作已接入。
+  const dispatch =
+    read("crates/acp-host/src/transport.rs")
+      .split("async fn dispatch(")[1]
+      ?.split("fn acknowledge(")[0] ?? "";
+  const rust = [...dispatch.matchAll(/"([a-z][a-zA-Z-]*(?:\.[a-zA-Z]+)+)"/gu)];
+  expect(new Set(rust.map((match) => match[1]))).toEqual(expected);
 });
 
 test("反向目录访问只允许基线内的操作", () => {

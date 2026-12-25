@@ -244,7 +244,7 @@ impl Process {
         agy: bool,
     ) -> Result<Value> {
         let caps = &init.agent_capabilities.session_capabilities;
-        if caps.resume.is_none() {
+        if caps.resume.is_none() && !init.agent_capabilities.load_session {
             return Err(FAILED);
         }
         let close = caps.close.is_some();
@@ -274,7 +274,7 @@ impl Process {
                 tokio::select! {
                     biased;
                     _=job.stop.cancelled()=>Err(FAILED),
-                    result=settings::resume(cx,request,native,codefree,close,agy)=>result,
+                    result=settings::resume(cx,request,native,codefree,caps.resume.is_some(),close,agy)=>result,
                 }
             }
             .await;

@@ -39,6 +39,13 @@ jobs:
           cargo test --locked --manifest-path crates/Cargo.toml
           pnpm build:node
           pnpm exec vitest run src/rust-web-server.test.ts src/rust-acp-transport.test.ts
+      - name: Verify Rust ACP host against compiled host contracts
+        env:
+          CODEXLY_COMPILED_ACP_HOST: ${{ github.workspace }}/crates/target/debug/acp-host${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: |
+          pnpm test:acp-host
+          pnpm exec vitest run tests/rust-doctor.test.ts tests/rust-backend-contract.test.ts
+          pnpm exec vitest run src/rust-web-server.test.ts -t "切换临时目录后"
       - name: Run quality gates
         run: pnpm check
       # 覆盖率阈值只在 Linux 执行，避免 Windows 矩阵重复生成报告。

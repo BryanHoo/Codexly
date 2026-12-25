@@ -22,7 +22,7 @@ pub(crate) use turn::Background;
 const TURN: usize = 2 * 1024 * 1024;
 const PAGE: usize = 4 * 1024 * 1024;
 const COUNT: usize = 20;
-const SAFE: u64 = 9_007_199_254_740_991;
+pub(super) const SAFE: u64 = 9_007_199_254_740_991;
 
 fn hex(s: &str) -> bool {
     s.len() == 64
@@ -349,11 +349,12 @@ enum FirstPage {
 pub(super) async fn read(
     host: &Host,
     view: &mut views::View,
-    scope: &Value,
-    p: &Value,
+    message: &Value,
     id: &str,
     cancel: CancellationToken,
 ) -> Option<Value> {
+    let scope = &message["scope"];
+    let p = &message["params"];
     let cursor = match &p["cursor"] {
         Value::Null => None,
         v => Some(v.as_str()?.to_owned()),
@@ -388,8 +389,10 @@ pub(super) async fn read(
     };
     let external = !acquired;
     let mut cached = None;
+    let mut deferred = None;
     if running.is_none()
         && acquired
+        && !background.as_ref().is_some_and(|b| b.busy())
         && cursor.is_none()
         && p["localOnly"] != true
         && task["sessionId"].is_string()
@@ -421,6 +424,14 @@ pub(super) async fn read(
         .ok()??;
         match first {
             FirstPage::Cached(turns, next) => cached = Some((turns, next)),
+            FirstPage::Replay(prior, mode)
+                if task["status"] == "idle"
+                    && prior["end"].as_u64().is_some_and(|end| end > 0)
+                    && (engine == "codex"
+                        || (engine == "acp-codefree-o" && p["summary"] == true)) =>
+            {
+                deferred = Some((prior, mode));
+            }
             FirstPage::Replay(prior, mode) => {
                 drop(boundary.take());
                 view.close_session().await;
@@ -434,6 +445,7 @@ pub(super) async fn read(
             }
         }
     }
+    let pending = deferred.map(|plan| (plan, dir.clone(), key.clone()));
     let repair = acquired && running.is_none();
     let task_id = id.to_owned();
     let stop = cancel.clone();
@@ -495,6 +507,36 @@ pub(super) async fn read(
     }
     if let Some(bg) = background.as_ref() {
         bg.merge(&mut snapshot, p["cursor"].is_null())?;
+    }
+    if let Some((plan, dir, key)) = pending {
+        // 保持任务串行权与缓存租约，先交付已有正文，再修复同一绑定，避免后台任务覆盖新回合。
+        snapshot["writeAccess"] = json!("checking");
+        host.complete(message["id"].as_i64()?, Ok(snapshot)).ok()?;
+        drop(boundary);
+        view.close_session().await;
+        let before = plan.0["generation"].clone();
+        let load = replay::load(host, scope, &task, &key, &dir, &cancel, plan);
+        tokio::pin!(load);
+        let restored = tokio::select! {
+            result=&mut load=>result,
+            _=tokio::time::sleep(std::time::Duration::from_secs(20)),if engine=="acp-codefree-o"=>{
+                // 取消后仍等待回放清理临时文件并归还跨进程锁。
+                cancel.cancel();
+                load.await
+            }
+        };
+        let mut payload = json!({"access":"unavailable"});
+        if restored.is_some() {
+            let path = dir.clone();
+            if let Ok(Some(head)) = tokio::task::spawn_blocking(move || read_head(&path)).await {
+                payload["access"] = json!("writable");
+                if head["generation"] != before {
+                    payload["historyChanged"] = json!(true);
+                }
+            }
+        }
+        let _=host.send(json!({"projectId":scope["id"],"event":{"provider":engine,"type":"acp.write_access.updated","taskId":id,"payload":payload}}));
+        return Some(Value::Null);
     }
     Some(snapshot)
 }

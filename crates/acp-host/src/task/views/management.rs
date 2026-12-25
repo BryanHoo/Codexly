@@ -65,7 +65,7 @@ impl View {
                 let cleaned = tokio::task::spawn_blocking(move || clear(&dir, &key)).await;
                 let sent = host.send(json!({
                     "projectId":project,
-                    "event":{"type":"task.removed","taskId":id,"payload":{"reason":"deleted"}}
+                    "event":{"provider":task["provider"],"type":"task.removed","taskId":id,"payload":{"reason":"deleted"}}
                 }));
                 if task["sessionId"].is_string() {
                     let _ = host.deletions.try_send(task);
@@ -82,7 +82,7 @@ impl View {
             "task.rename" => ("task.metadata_changed", json!({"title":saved["title"]})),
             _ => ("task.metadata_changed", json!({})),
         };
-        host.send(json!({"projectId":project,"event":{"type":kind,"taskId":id,"payload":payload}}))
+        host.send(json!({"projectId":project,"event":{"provider":task["provider"],"type":kind,"taskId":id,"payload":payload}}))
             .ok()?;
         if !matches!(method, "task.pin" | "task.unarchive") {
             return Some(Value::Null);

@@ -98,22 +98,6 @@ pub(super) fn stage(
     Some(refs)
 }
 
-// 不只检查引用文件名。目录授权、正文摘要与任务必须共同匹配原始附件 ID。
-fn verified(base: &Path, key: &str, task: &str, stored: &str) -> Option<Value> {
-    let record = reference(base, key, stored)?;
-    let item = &record["attachment"];
-    let size = usize::try_from(item["size"].as_u64()?).ok()?;
-    let expected = attachments::identity(
-        task,
-        item["kind"].as_str()?,
-        item["mediaType"].as_str()?,
-        item["name"].as_str()?,
-        size,
-        record["blobKey"].as_str()?,
-    )?;
-    (size > 0 && expected == stored).then_some(record)
-}
-
 pub(in crate::task::history) async fn export(
     host: &Host,
     scope: &Value,
@@ -123,7 +107,6 @@ pub(in crate::task::history) async fn export(
     cancel: &CancellationToken,
 ) -> Option<Value> {
     // 即使回收失败，已删除或被编辑移除的队列附件也不能继续导出。
-    metadata(host, scope, id, cancel).await?;
     let root = host.agents.history_dir()?.parent()?.to_owned();
     let key = encode_lower_hex(Sha256::digest(id.as_bytes()));
     let list = json!({"action":"list","taskId":id,"projectId":scope["id"]});
@@ -157,7 +140,7 @@ pub(in crate::task::history) async fn export(
     let name = attachment.to_owned();
     tokio::task::spawn_blocking(move || {
         let (dir, stored) = location(&root, &key, &name)?;
-        let record = verified(&dir, &key, &task, stored)?;
+        let record = attachments::verified(&dir, &key, &task, stored)?;
         let mut result = attachments::export_from(&dir, &key, &record, max)?;
         result["attachment"]["id"] = json!(name);
         Some(result)
@@ -202,7 +185,7 @@ pub(super) async fn resolve(host: &Host, row: &Value) -> Option<Value> {
                 )
             } else {
                 let (dir, stored) = location(&root, &key, id)?;
-                let record = verified(&dir, &key, &task, stored)?;
+                let record = attachments::verified(&dir, &key, &task, stored)?;
                 let item = &record["attachment"];
                 let kind = item["kind"].as_str()?;
                 let size = usize::try_from(item["size"].as_u64()?).ok()?;

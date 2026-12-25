@@ -13,6 +13,40 @@ pub(crate) use title::Title;
 use tokio_util::sync::CancellationToken;
 pub(crate) use views::Views;
 
+// 先区分协议格式错误与业务拒绝。只有合法提交才能向调用方确认未发送，允许按原键重试。
+pub(crate) fn valid_request(method: &str, p: &Value) -> bool {
+    let text = |key: &str| p[key].as_str().is_some_and(|s| !s.is_empty());
+    if !text("taskId") {
+        return false;
+    }
+    if method == "attachment.export" {
+        return text("attachmentId")
+            && p.get("maxBytes")
+                .is_none_or(|n| n.as_u64().is_some_and(|n| n <= history::SAFE));
+    }
+    if method == "turn.steer" {
+        if !text("turnId") {
+            return false;
+        }
+        if p["queuedSubmissionId"].is_string() {
+            return text("queuedSubmissionId");
+        }
+    } else if p.get("options").is_some() {
+        return false;
+    }
+    let input = &p["input"];
+    input["text"].is_string()
+        && ["files", "skills", "images", "textAttachments"]
+            .iter()
+            .all(|key| input[*key].is_array())
+        && input
+            .get("directories")
+            .is_none_or(|dirs| dirs.as_array().is_some_and(|d| d.len() <= 1500))
+        && input
+            .as_object()
+            .is_some_and(|o| o.len() == 5 + usize::from(input.get("directories").is_some()))
+}
+
 fn absolute(value: &Value) -> Option<&str> {
     value.as_str().filter(|path| Path::new(path).is_absolute())
 }

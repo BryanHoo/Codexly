@@ -40,6 +40,7 @@ pub(in crate::agents) enum SessionEvent {
 // 只保留当前会话每类通知的最新值。命令和时间可能先于 resume 响应到达，读取后仍需保留。
 #[derive(Default)]
 pub(in crate::agents) struct Updates {
+    pub(in crate::agents) loading: bool,
     pub(super) state: SharedState,
     pub opened: OpenUrls,
     pub(in crate::agents) events: Option<mpsc::Sender<SessionEvent>>,
@@ -59,6 +60,9 @@ pub(in crate::agents) struct Updates {
 impl Updates {
     // 目标自主运行期间可在父回合之外发起审批，恢复握手期间仍拒绝交互。
     pub(super) fn channel(&self, child: bool) -> Option<mpsc::Sender<PromptEvent>> {
+        if self.loading {
+            return None;
+        }
         if self.output.is_none() && ((child && self.prompted) || self.goal.active()) {
             self.background.clone()
         } else {
@@ -492,21 +496,20 @@ impl SessionJob {
                 match event {
                     SessionEvent::UrlCompleted(mut view) => {
                         view["externalStatus"] = json!("completed");
-                        host.pending_event("pending_request.resolved", &view);
+                        host.pending_event(&binding.engine, "pending_request.resolved", &view);
                     }
                     SessionEvent::State(state) => {
-                        let _=host.send(json!({"projectId":binding.project,"event":{"type":"acp.session.updated","taskId":binding.task,"payload":{"state":state}}}));
+                        let _=host.send(json!({"projectId":binding.project,"event":{"provider":binding.engine,"type":"acp.session.updated","taskId":binding.task,"payload":{"state":state}}}));
                     }
                     SessionEvent::Notice(update) => {
-                        host.task_notice(&binding.project, &binding.task, &update);
+                        host.task_notice(&binding.project, &binding.task, &binding.engine, &update);
                     }
                 }
             }
         };
         let children = self.background.run(
             host,
-            &binding.project,
-            &binding.task,
+            (&binding.project, &binding.task, &binding.engine),
             &self.dir,
             self.opened,
             rx,
@@ -519,6 +522,7 @@ impl SessionJob {
                 host.task_notice(
                     &binding.project,
                     &binding.task,
+                    &binding.engine,
                     &json!({"title":"Agent 已回退，请重新加载任务","severity":"warning"}),
                 );
             }

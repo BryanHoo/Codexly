@@ -250,5 +250,11 @@ jobs:
         working-directory: .
         run: pnpm build:desktop-runtime && node --test tools/desktop-runtime-bundle.test.mjs
 
+      - name: Build Rust ACP host for native catalog integration
+        working-directory: .
+        run: cargo build --locked --manifest-path crates/Cargo.toml -p acp-host
+
       - name: Check Rust
+        env:
+          CODEXLY_COMPILED_ACP_HOST: ${{ github.workspace }}/crates/target/debug/acp-host
         run: pnpm check:rust

@@ -38,8 +38,7 @@ impl Background {
     pub(crate) async fn run(
         &self,
         host: &Host,
-        project: &str,
-        task: &str,
+        (project, task, provider): (&str, &str, &str),
         dir: &Path,
         opened: OpenUrls,
         mut rx: mpsc::Receiver<PromptEvent>,
@@ -48,6 +47,7 @@ impl Background {
         let mut events = Events {
             host,
             project: &scope,
+            provider,
             task,
             id: String::new(),
         };
@@ -93,7 +93,12 @@ impl Background {
             let active = current.get_or_insert_with(|| {
                 plans = Plans::default();
                 events.id = Uuid::new_v4().to_string();
-                let active = Rc::new(interaction::Active::new(project, task, opened.clone()));
+                let active = Rc::new(interaction::Active::new(
+                    project,
+                    task,
+                    provider,
+                    opened.clone(),
+                ));
                 let start = jiff::Timestamp::now().to_string();
                 active.projection.borrow_mut().turn = json!({
                     "id":events.id, "acpBackground":true, "status":"completed",
@@ -160,6 +165,7 @@ impl Background {
             host,
             project,
             task,
+            provider: &active.provider,
             id,
         };
         let lock = format!("history:{}", project_path(dir));

@@ -367,3 +367,13 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 - **性能**。`pnpm test:performance` 的 8 项通过。另执行三次 `cargo test --release --locked --manifest-path crates/Cargo.toml -p codexly-service --lib burst_preserves_all_text_and_checkpoint -- --nocapture`。冻结调度时钟，实测同步发布 10 万条增量至检查点分别耗时 90.27、86.85、86.26 ms，每次保留首条和合并后的尾部两条事件，正文完整。此项只测服务内发布。
 
 **待验**。逐路由授权后的完整业务结果、各窗口实际 IPC、SDK 的扩展字段与回放取消、Windows 占用文件更新及回滚、旧登录项跨版本启动、Web 与桌面混合版本互斥、真实手机和桌面端到端延迟及进程资源。静态集合比对依赖当前源码结构，迁移分派实现时须同步替换检查入口并保留预期集合。
+
+## 阶段 3 候选宿主复测
+
+本轮在 macOS 上对照旧编译宿主与 Rust release 产物。测试通过 `CODEXLY_COMPILED_ACP_HOST` 指定候选路径，生产入口仍使用旧宿主。
+
+- [静态契约](../../tests/rust-backend-contract.test.ts)核对两套分派中的 76 个方法、共享目录的 20 个允许操作和 30 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
+- 隔离目录临时对照覆盖 68 个方法。分别使用格式错误的输入、缺失任务、已存在的空闲任务，比较返回值和错误码。校验并归一化新任务 UUID、时间和临时路径后，三组结果一致。未覆盖 `agent.authenticate`、`agent.logout`、`agents.configure`、`agents.install`、`agents.list`、`application.instructions.save`、`providers.disable`、`providers.set`。这些样本以拒绝路径为主。[stdio 回归](../../crates/acp-host/tests/stdio.rs)保留了本轮发现的格式错误、任务归属和附件导出用例。
+- [Web](../../src/rust-web-server.test.ts)通过真实编译宿主和只声明 loadSession 的外部夹具验证临时目录切换。[桌面原生目录](../../desktop/src-tauri/src/application/acp_host/acp_tests.rs)用支持 resume 的夹具验证回合、标题、任务管理与事件。仅支持新建且不能恢复的 Agent 仍有兼容差异。Web 与 Tauri 实际应用同时运行、混合版本互相接管仍待验。
+- 临时 HOME 下，本机 Codex 与 Antigravity 通过 v1 握手。CodeFree O 返回 v1 和未登录状态，两套宿主均拒绝 doctor。Codex 另通过进程复用与释放测试。未覆盖所有 Agent 的登录后生成与工具交互。
+- 本机微基准使用模拟目录回调、1,000 回合本地历史和每页 20 回合，交替执行 7 轮取中位数。旧宿主与 Rust 宿主从启动到第一次 retain 分别为 19.75 和 7.90 ms，首次读取 1.21 和 0.84 ms，后续 30 次读取的中位数为 0.48 和 0.46 ms，读取后 RSS 为 51.14 和 8.72 MiB。整轮子进程 CPU 时间为 31.65 和 17.01 ms。此项不包含 Agent 推理、界面首字延迟及跨平台长会话。

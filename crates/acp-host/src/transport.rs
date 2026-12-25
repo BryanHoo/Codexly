@@ -70,6 +70,23 @@ impl Host {
         })
     }
 
+    // 首屏可以在后台修复前先交付。先释放请求编号，响应和修复事件共用同一输出队列。
+    pub(crate) fn complete(&self, id: i64, result: Result<Value, &str>) -> Status {
+        let (_, snapshot) = self.requests.borrow_mut().remove(&id).ok_or(INVALID)?;
+        self.send(match result {
+            Ok(value) => {
+                let mut frame = json!({"id":id});
+                // 由原生侧在收到本帧时捕获同一项目的事件检查点。
+                if snapshot {
+                    frame["snapshotProjectId"] = value["projectId"].clone();
+                }
+                frame["result"] = value;
+                frame
+            }
+            Err(error) => json!({"id":id,"error":error}),
+        })
+    }
+
     pub async fn call(&self, operation: &'static str, payload: Value) -> Option<Value> {
         if self.catalog.borrow().len() >= 64 {
             return None;
@@ -172,6 +189,11 @@ impl Host {
                         .await,
                 );
             }
+            Some(method @ ("prompt.start" | "turn.steer" | "attachment.export"))
+                if !crate::task::valid_request(method, &message["params"]) =>
+            {
+                None
+            }
             Some("turn.steer") if message["params"]["queuedSubmissionId"].is_string() => {
                 self.views
                     .request(self, "queue.start", &message, cancel)
@@ -225,13 +247,10 @@ impl Host {
                 | "session.feedback",
             ) => return (id, Err("ACP_HOST_REQUEST_FAILED")),
             Some(method @ "attachment.export") => {
-                return (
-                    id,
-                    self.views
-                        .request(self, method, &message, cancel)
-                        .await
-                        .ok_or("ATTACHMENT_NOT_FOUND"),
-                );
+                match self.views.request(self, method, &message, cancel).await {
+                    Some(Value::Null) => return (id, Err("ATTACHMENT_NOT_FOUND")),
+                    result => result,
+                }
             }
             Some("project.release") => self.views.close(self, &message["params"]).await,
             Some("task.start") => crate::task::start(self, message, cancel).await,
@@ -280,22 +299,10 @@ impl Host {
             tokio::select! {
                 biased;
                 _ = self.failed.cancelled() => return Err(OUTPUT),
-                Some((id, result, turn)) = jobs.next(), if !jobs.is_empty() => {
+                Some((id, result, responded)) = jobs.next(), if !jobs.is_empty() => {
                     let result: Result<Value, &str> = result;
-                    if turn && result.is_ok(){continue;}
-                    let (_,snapshot)=self.requests.borrow_mut().remove(&id).ok_or(INVALID)?;
-                    self.send(match result {
-                        Ok(value) => {
-                            let mut frame = json!({"id":id});
-                            // 由原生侧在收到本帧时捕获同一项目的事件检查点。
-                            if snapshot {
-                                frame["snapshotProjectId"] = value["projectId"].clone();
-                            }
-                            frame["result"] = value;
-                            frame
-                        }
-                        Err(error) => json!({"id":id,"error":error}),
-                    })?;
+                    if responded && result.is_ok(){continue;}
+                    self.complete(id,result)?;
                     continue;
                 }
                 // SDK 连接需要持续轮询，但空闲会话不占前台请求名额和 Agent 身份锁。
@@ -375,8 +382,11 @@ impl Host {
                                     | "queue.start"
                             )
                         );
+                    let snapshot = frame["method"] == "task.read";
                     let (_, result) = self.dispatch(id, frame, cancel).await;
-                    (id, result, turn)
+                    // 正常 task.read 返回快照对象。已提前交付的快照只返回空值，不能再次消费复用后的编号。
+                    let responded = turn || (snapshot && matches!(result, Ok(Value::Null)));
+                    (id, result, responded)
                 });
             }
         }

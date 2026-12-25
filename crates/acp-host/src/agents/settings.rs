@@ -4,9 +4,10 @@ use agent_client_protocol::{
     v1::{
         ConnectionTo,
         schema::{
-            CancelNotification, CloseSessionRequest, NewSessionRequest, NewSessionResponse,
-            PromptRequest, ResumeSessionRequest, SessionConfigOption, SessionConfigOptionValue,
-            SessionId, SessionModeState, SetSessionConfigOptionRequest, SetSessionModeRequest,
+            CancelNotification, CloseSessionRequest, LoadSessionRequest, NewSessionRequest,
+            NewSessionResponse, PromptRequest, ResumeSessionRequest, SessionConfigOption,
+            SessionConfigOptionValue, SessionId, SessionModeState, SetSessionConfigOptionRequest,
+            SetSessionModeRequest,
         },
     },
 };
@@ -1006,6 +1007,7 @@ pub(super) async fn resume(
     request: Resume<'_>,
     native_model: Option<&str>,
     codefree: bool,
+    can_resume: bool,
     close: bool,
     agy: bool,
 ) -> Result<Value> {
@@ -1023,17 +1025,33 @@ pub(super) async fn resume(
     } = request;
     #[cfg(windows)]
     let cwd = dunce::simplified(cwd);
-    let request = ResumeSessionRequest::new(id.to_owned(), cwd)
-        .additional_directories(verified_roots(roots).await?);
-    let id = request.session_id.clone();
-    let session = timeout(
-        Duration::from_secs(30),
-        cx.send_request(request).block_task(),
-    )
-    .await
-    .map_err(|_| FAILED)?
+    let roots = verified_roots(roots).await?;
+    let id = SessionId::new(id);
+    // 只支持 loadSession 的 v1 Agent 也能续聊。恢复失败必须保留原绑定，不能静默新建会话。
+    let session = if can_resume {
+        let request = ResumeSessionRequest::new(id.clone(), cwd).additional_directories(roots);
+        timeout(
+            Duration::from_secs(30),
+            cx.send_request(request).block_task(),
+        )
+        .await
+        .map_err(|_| FAILED)?
+        .map(|s| (s.config_options, s.modes))
+    } else {
+        let request = LoadSessionRequest::new(id.clone(), cwd).additional_directories(roots);
+        updates.lock().map_err(|_| FAILED)?.loading = true;
+        let result = timeout(
+            Duration::from_secs(120),
+            cx.send_request(request).block_task(),
+        )
+        .await;
+        updates.lock().map_err(|_| FAILED)?.loading = false;
+        result
+            .map_err(|_| FAILED)?
+            .map(|s| (s.config_options, s.modes))
+    }
     .map_err(|e| restore_error(e, id.0.as_ref()));
-    let session = match session {
+    let (options, modes) = match session {
         Ok(session) => session,
         Err(error) => {
             // 常驻连接的首个配置请求已入队，保留恢复失败类别给持有任务锁的调用方。
@@ -1047,14 +1065,7 @@ pub(super) async fn resume(
     };
     // 恢复原会话只重用任务已确认的选项，忽略过期项。不能登记后台身份或套用新会话默认值。
     let result = timeout(Duration::from_secs(60), async {
-        let mut state = Session::open(
-            cx,
-            id.clone(),
-            session.config_options,
-            session.modes,
-            codefree,
-            agy,
-        )?;
+        let mut state = Session::open(cx, id.clone(), options, modes, codefree, agy)?;
         // 恢复响应前的通知只描述初始状态，必须先于任务配置应用。
         state.apply_pending(&updates)?;
         state.restore_options(frozen, values, native_model).await?;

@@ -437,6 +437,22 @@ pub(super) fn utf8_body(base: &Path, key: &str, record: &Value, size: usize) -> 
     String::from_utf8(bytes).ok()
 }
 
+// 不只检查引用文件名。目录授权、正文摘要与任务必须共同匹配原始附件 ID。
+pub(super) fn verified(base: &Path, key: &str, task: &str, stored: &str) -> Option<Value> {
+    let record = reference(base, key, stored)?;
+    let item = &record["attachment"];
+    let size = usize::try_from(item["size"].as_u64()?).ok()?;
+    let expected = identity(
+        task,
+        item["kind"].as_str()?,
+        item["mediaType"].as_str()?,
+        item["name"].as_str()?,
+        size,
+        record["blobKey"].as_str()?,
+    )?;
+    (size > 0 && expected == stored).then_some(record)
+}
+
 fn export_cached(dir: &Path, key: &str, id: &str, max: u64) -> Option<Value> {
     // 附件先于历史头发布。无 current 时即使磁盘已有引用也不能对外导出。
     if !fs::symlink_metadata(dir.join("current")).ok()?.is_file() {
@@ -540,7 +556,25 @@ pub(in crate::task) async fn export(
     if !hex(attachment.strip_prefix("history-")?) {
         return None;
     }
-    metadata(host, scope, id, cancel).await?;
+    // 旧版原始上传独立于可淘汰的历史代际。只按当前任务的引用导出，不依赖历史头。
+    let history = host.agents.history_dir()?;
+    let task = id.to_owned();
+    let name = attachment.to_owned();
+    let original = tokio::task::spawn_blocking(move || {
+        let base = folder(
+            &folder(history.parent()?, "history", false)?,
+            "task-attachments",
+            false,
+        )?;
+        let key = hash(task.as_bytes());
+        let record = verified(&base, &key, &task, &name)?;
+        export_from(&base, &key, &record, max)
+    })
+    .await
+    .ok()?;
+    if original.is_some() || cancel.is_cancelled() {
+        return original;
+    }
     let (key, dir, _) = acquire(host, view, id).await?;
     let attachment = attachment.to_owned();
     tokio::task::spawn_blocking(move || export_cached(&dir, &key, &attachment, max))

@@ -14,12 +14,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params } = JSON.parse(line);
   if (method === "initialize") {
     send({ id, result: { protocolVersion: 1, agentCapabilities: {
-      sessionCapabilities: { close: {}, list: {} }, _meta: { authStatus: true },
+      sessionCapabilities: { close: {}, list: {}, resume: {} }, _meta: { authStatus: true },
     } } });
     send({ method: "_auth/status_update", params: { authStatus: { kind: "account", label: "Test" } } });
   }
-  if (method === "session/new") send({ id, result: {
-    sessionId: randomUUID(),
+  if (method === "session/new" || method === "session/resume") send({ id, result: {
+    ...(method === "session/new" ? { sessionId: randomUUID() } : {}),
     configOptions: [{ id: "model", name: "Model", category: "model", type: "select",
       currentValue: "test", options: [{ value: "test", name: "Test" }] }],
   } });

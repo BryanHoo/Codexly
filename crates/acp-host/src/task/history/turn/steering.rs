@@ -117,6 +117,7 @@ pub(in crate::task) async fn steer(
         host,
         project: &scope["id"],
         task,
+        provider: &active.provider,
         id: turn,
     }
     .item("item.started", &item)

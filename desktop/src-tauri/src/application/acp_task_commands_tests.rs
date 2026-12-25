@@ -150,3 +150,37 @@ fn continuation_prompt_requires_initial_config_and_a_valid_source() {
     request["continuationSourceTaskId"] = serde_json::json!(" ");
     assert!(super::validate_request("prompt.start", &request).is_err());
 }
+
+#[tokio::test]
+async fn temporary_scope_should_follow_the_registered_task_after_root_change() {
+    use crate::infrastructure::{temporary_workspace, temporary_workspace_settings};
+    let data = tempfile::tempdir().unwrap();
+    let pending = temporary_workspace::create(data.path()).await.unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    let bound = temporary_workspace::bind_task(data.path(), &pending, &id)
+        .await
+        .unwrap();
+    let new_root = tempfile::tempdir().unwrap();
+    let root = new_root.path().canonicalize().unwrap();
+    temporary_workspace_settings::save_root(data.path(), &root)
+        .await
+        .unwrap();
+    assert_eq!(
+        super::temporary_root(data.path(), None).await.unwrap(),
+        root
+    );
+    let foreign = tempfile::tempdir().unwrap();
+    assert_eq!(
+        super::temporary_root(data.path(), foreign.path().to_str())
+            .await
+            .unwrap(),
+        root
+    );
+    assert_eq!(
+        // 分支与原任务共用 cwd，分支自身没有同名索引。
+        super::temporary_root(data.path(), bound.to_str())
+            .await
+            .unwrap(),
+        bound
+    );
+}

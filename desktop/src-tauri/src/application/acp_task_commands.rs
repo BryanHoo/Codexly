@@ -3,6 +3,30 @@ use crate::infrastructure::{app_data, local_catalog::LocalCatalog, temporary_wor
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
+async fn temporary_root(
+    directory: &std::path::Path,
+    cwd: Option<&str>,
+) -> Result<std::path::PathBuf, AppError> {
+    // 分支沿用父任务的工作区。只接受私有索引或旧版受管目录确认的路径，不能直接信任任务 cwd。
+    if let Some(path) = cwd
+        && let Ok(root) = crate::infrastructure::temporary_workspace::canonical_workspace(
+            directory,
+            std::path::Path::new(path),
+        )
+        .await
+    {
+        return Ok(root);
+    }
+    // 旧任务可能直接使用当前默认根。宿主会再次核对任务 cwd 与授权根是否一致。
+    let root = temporary_workspace_settings::read_root(directory)
+        .await
+        .map_err(|_| AppError::FilesystemRequestFailed)?;
+    tokio::fs::create_dir_all(&root)
+        .await
+        .map_err(|_| AppError::FilesystemRequestFailed)?;
+    Ok(root)
+}
+
 fn has_prompt_input(method: &str, params: &Value) -> bool {
     matches!(
         method,
@@ -247,15 +271,9 @@ async fn request_with_input(
     let operation = async {
         let directory = app_data::directory(&app).map_err(|_| AppError::FilesystemRequestFailed)?;
         let catalog = LocalCatalog::at(&directory)?;
-        let scope = async {
+        let scope = async |cwd: Option<&str>| {
             let root = if project_id == "temporary" {
-                let root = temporary_workspace_settings::read_root(&directory)
-                    .await
-                    .map_err(|_| AppError::FilesystemRequestFailed)?;
-                tokio::fs::create_dir_all(&root)
-                    .await
-                    .map_err(|_| AppError::FilesystemRequestFailed)?;
-                root
+                temporary_root(&directory, cwd).await?
             } else {
                 let project = catalog
                     .call("project.read", json!({"id":project_id}))
@@ -276,7 +294,7 @@ async fn request_with_input(
             return state
                 .acp
                 .host
-                .request(&app, &method, Some(scope.await?), params)
+                .request(&app, &method, Some(scope(None).await?), params)
                 .await;
         }
         let task_id = params["taskId"]
@@ -313,7 +331,7 @@ async fn request_with_input(
         } else {
             None
         };
-        let scope = scope.await?;
+        let scope = scope(owned_task["cwd"].as_str()).await?;
         // 队列与立即发送共用附件授权，不能让排队接口绕过上传和历史引用校验。
         if has_prompt_input(&method, &params) {
             let (mut input, references) = super::acp_input::prepare(
