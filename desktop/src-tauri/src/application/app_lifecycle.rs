@@ -153,6 +153,23 @@ pub(crate) fn handle_window_event(window: &Window, event: &WindowEvent) {
     super::app_close::request_close_confirmation(window.app_handle());
 }
 
+pub(crate) fn report_startup_failure(app: &AppHandle, error: std::io::Error) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+    // Tauri 会将 setup 返回的错误升级为 panic。后端未就绪时关闭业务窗口，
+    // 不抢占其他版本的宿主锁，也不让未初始化的界面写回空配置。
+    crate::infrastructure::diagnostics::record_error("backend_startup_failed", &error);
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = window.destroy();
+    }
+    let handle = app.clone();
+    app.dialog()
+        .message(error.to_string())
+        .title("Codexly 无法启动")
+        .kind(MessageDialogKind::Error)
+        .show(move |_| request_storage_exit(&handle, 1, false));
+}
+
 pub(crate) fn handle_run_event(app: &AppHandle, event: RunEvent) {
     let RunEvent::ExitRequested { code, api, .. } = event else {
         return;

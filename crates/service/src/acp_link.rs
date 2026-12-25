@@ -1,4 +1,4 @@
-//! 同一数据目录只允许一个 Rust 进程启动 ACP。对端只交换请求、响应和实时事件，
+//! 同一数据目录和协议代际内只允许一个 Rust 进程启动 ACP。对端只交换请求、响应和实时事件，
 //! 不转发宿主的反向目录操作，也不把正文写入 SQLite 变更日志。
 use serde_json::{Value, json};
 use std::{
@@ -23,7 +23,7 @@ use uuid::Uuid;
 mod socket;
 
 const LIMIT: usize = 32 * 1024 * 1024;
-// 保留跨版本互斥锁，隔离旧 TS 端点。双方在转发业务帧前确认宿主实现、协议和数据库代际。
+// 双方在转发业务帧前确认宿主实现、协议和数据库代际。
 const COMPATIBILITY: &[u8] = b"rust/acp-host/1/state-v2";
 const HANDSHAKE: Duration = Duration::from_secs(3);
 // 宿主使用 JS 安全整数。给转发请求独立编号，不能信任对端提供的请求 ID。
@@ -272,14 +272,14 @@ impl AcpLink {
         G: Fn(Option<Value>) -> I + Sync,
         I: Future<Output = Value> + Send,
     {
-        // 旧版和新版沿用同一把宿主锁，但绝不能把请求转发给操作另一份数据库的进程。
+        // 宿主锁与端点使用相同的协议和数据库版本，跨版本只共享资源租约。
         let endpoint = root.join(".acp-endpoint-rust-v1-db2");
         let lock = File::options()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
-            .open(root.join(".acp-owner"))?;
+            .open(root.join(".acp-owner-rust-v1-db2"))?;
         match lock.try_lock() {
             Ok(()) => (),
             Err(TryLockError::Error(e)) => return Err(e),
@@ -496,6 +496,8 @@ mod tests {
             )
             .await
         };
+        let legacy = File::create(directory.path().join(".acp-owner")).unwrap();
+        legacy.try_lock().unwrap();
         let old = Arc::new(AcpLink::default());
         let first = start(&old).await.unwrap();
         first.abort();

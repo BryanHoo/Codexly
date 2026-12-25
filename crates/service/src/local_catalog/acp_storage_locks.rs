@@ -85,6 +85,33 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
 mod tests {
     use super::*;
     #[test]
+    fn legacy_and_current_hosts_share_only_resource_locks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut old = Connection::open(tmp.path().join("state.sqlite3")).unwrap();
+        initialize(&old).unwrap();
+        let new = super::super::LocalCatalog::at(tmp.path()).unwrap();
+        let mut claim =
+            json!({"key":"history-cache:a","owner":"old","pid":123,"expectedOwner":null});
+        assert_eq!(
+            execute(&mut old, "acp.storage.claim", &claim).unwrap(),
+            true
+        );
+        claim["owner"] = json!("new");
+        assert_eq!(new.execute("acp.storage.claim", &claim).unwrap(), false);
+        claim["key"] = json!("history-cache:b");
+        assert_eq!(new.execute("acp.storage.claim", &claim).unwrap(), true);
+        assert_eq!(
+            execute(
+                &mut old,
+                "acp.storage.read",
+                &json!({"key":"history-cache:b"})
+            )
+            .unwrap()["owner"],
+            "new"
+        );
+        assert!(!old.table_exists(None, "managed_tasks").unwrap());
+    }
+    #[test]
     fn storage_locks_should_fence_reclaim_and_keep_old_schema() {
         let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch(

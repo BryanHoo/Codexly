@@ -180,6 +180,8 @@ fn upgrade_snapshots_committed_wal_once_and_keeps_old_database_writable() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let old = seed(&root.join("state.sqlite3"), "p", "t", "codex");
+    let owner = fs::File::create(root.join(".acp-owner")).unwrap();
+    owner.try_lock().unwrap();
     old.execute_batch("BEGIN IMMEDIATE; UPDATE managed_tasks SET title='later';")
         .unwrap();
     prepare(root, &[]).unwrap();
@@ -201,17 +203,12 @@ fn upgrade_snapshots_committed_wal_once_and_keeps_old_database_writable() {
 }
 
 #[test]
-fn migration_refuses_active_owner_future_schema_and_aliased_target() {
+fn migration_refuses_future_schema_and_aliased_target() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let path = root.join("state.sqlite3");
     let target = root.join(DATABASE);
     let old = seed(&path, "p", "t", "codex");
-    let owner = fs::File::create(root.join(".acp-owner")).unwrap();
-    owner.try_lock().unwrap();
-    assert!(prepare(root, &[]).is_err());
-    assert!(!target.exists());
-    drop(owner);
     old.execute_batch("CREATE TABLE schema_migrations(version INTEGER); INSERT INTO schema_migrations VALUES (36);").unwrap();
     assert!(prepare(root, &[]).is_err());
     assert!(!target.exists());

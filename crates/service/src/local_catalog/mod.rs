@@ -66,6 +66,7 @@ pub struct LocalCatalog {
     path: PathBuf,
 }
 struct SharedConnection {
+    legacy_locks: Mutex<Option<Connection>>,
     database: Mutex<Option<Connection>>,
 }
 static STORES: OnceLock<Mutex<HashMap<PathBuf, Weak<SharedConnection>>>> = OnceLock::new();
@@ -93,6 +94,7 @@ impl LocalCatalog {
         // The registry shares live stores without keeping SQLite files open after their users exit.
         stores.retain(|_, store| store.strong_count() > 0);
         let inner = Arc::new(SharedConnection {
+            legacy_locks: Mutex::new(None),
             database: Mutex::new(None),
         });
         stores.insert(path.clone(), Arc::downgrade(&inner));
@@ -157,6 +159,47 @@ impl LocalCatalog {
             .map_err(|_| CatalogError::StateUnavailable)?
     }
     fn execute(&self, operation: &str, payload: &Value) -> Result<Value, CatalogError> {
+        // 两版的任务目录独立，但历史和会话文件共用。旧库存在时只借用其租约表，
+        // 让两版在同一个 SQLite 事务中竞争资源。打开失败不能退回独立锁表。
+        if matches!(
+            operation,
+            "acp.storage.read" | "acp.storage.claim" | "acp.storage.release"
+        ) {
+            let mut locks = self
+                .inner
+                .legacy_locks
+                .lock()
+                .map_err(|_| CatalogError::StateUnavailable)?;
+            if locks.is_none() {
+                let path = self.path.with_file_name("state.sqlite3");
+                if path
+                    .try_exists()
+                    .map_err(|_| CatalogError::StateUnavailable)?
+                {
+                    // macOS 的 /var 等上级目录可能是系统别名，仅禁止跟随数据库文件本身的链接。
+                    let root = path
+                        .parent()
+                        .ok_or(CatalogError::StateUnavailable)?
+                        .canonicalize()
+                        .map_err(|_| CatalogError::StateUnavailable)?;
+                    let db = Connection::open_with_flags(
+                        root.join("state.sqlite3"),
+                        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+                            | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+                    )
+                    .map_err(db_error)?;
+                    if db
+                        .table_exists(None, "acp_storage_locks")
+                        .map_err(db_error)?
+                    {
+                        *locks = Some(db);
+                    }
+                }
+            }
+            if let Some(db) = locks.as_mut() {
+                return acp_storage_locks::execute(db, operation, payload);
+            }
+        }
         if operation == "acp.queue"
             && matches!(
                 payload["action"].as_str(),

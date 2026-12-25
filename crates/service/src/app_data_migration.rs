@@ -144,20 +144,7 @@ pub fn prepare(root: &Path, sources: &[PathBuf]) -> io::Result<()> {
     let target = root.join(DATABASE);
     let directories = std::iter::once(root).chain(sources.iter().map(PathBuf::as_path));
     if !target.try_exists()? {
-        // 旧进程可能仍会提交队列和计划。首次快照前检查同一把宿主锁，
-        // 避免创建一份无法启动、下次却会被误认为已迁移的过期快照。
-        let owner = fs::File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(root.join(".acp-owner"))?;
-        owner.try_lock().map_err(|error| match error {
-            fs::TryLockError::WouldBlock => {
-                io::Error::other("请先退出正在使用旧数据库的 Codexly 实例，再进行首次迁移")
-            }
-            fs::TryLockError::Error(error) => error,
-        })?;
+        // 旧宿主可继续运行，VACUUM INTO 仅读取一致的已提交快照。
         for source in directories.clone() {
             let original = source.join("state.sqlite3");
             if original.try_exists()? {

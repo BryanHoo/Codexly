@@ -70,6 +70,37 @@ use application::{
 };
 use infrastructure::diagnostics;
 
+async fn start_backend(app: &tauri::AppHandle) -> std::io::Result<()> {
+    let storage_app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        infrastructure::app_data::initialize(&storage_app)
+    })
+    .await
+    .map_err(std::io::Error::other)??;
+    // 先建立游标再开放窗口，保证首次读取与监听之间没有漏掉另一进程的提交。
+    let directory = infrastructure::app_data::directory(app)?;
+    let catalog = codexly_service::local_catalog::LocalCatalog::at(&directory)
+        .map_err(|_| std::io::Error::other("Catalog unavailable"))?;
+    let cursor = catalog
+        .change_cursor()
+        .await
+        .map_err(|_| std::io::Error::other("Catalog unavailable"))?;
+    app.state::<AppState>()
+        .acp
+        .start_link(app, &directory)
+        .await?;
+    let main_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        use tauri::Emitter;
+        catalog
+            .observe_changes(cursor, |change| {
+                let _ = main_app.emit_to("main", "catalog://changed", change);
+            })
+            .await;
+    });
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     application::acp_host::app_started_at_ms();
@@ -122,31 +153,10 @@ pub fn run() {
         .manage(application::terminal_lifecycle::TerminalLifecycle::default())
         .setup(|app| {
             diagnostics::initialize(app.handle())?;
-            // 业务入口开放前在阻塞池执行一次迁移；运行阶段不扫描旧目录、不持有迁移锁。
-            let storage_app = app.handle().clone();
-            tauri::async_runtime::block_on(tauri::async_runtime::spawn_blocking(move || {
-                infrastructure::app_data::initialize(&storage_app)
-            }))??;
-            // 先建立游标再开放窗口，保证首次读取与监听之间没有漏掉另一进程的提交。
-            let directory = infrastructure::app_data::directory(app.handle())?;
-            let catalog = codexly_service::local_catalog::LocalCatalog::at(&directory)
-                .map_err(|_| std::io::Error::other("Catalog unavailable"))?;
-            let cursor = tauri::async_runtime::block_on(catalog.change_cursor())
-                .map_err(|_| std::io::Error::other("Catalog unavailable"))?;
-            tauri::async_runtime::block_on(
-                app.state::<AppState>()
-                    .acp
-                    .start_link(app.handle(), &directory),
-            )?;
-            let main_app = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                use tauri::Emitter;
-                catalog
-                    .observe_changes(cursor, |change| {
-                        let _ = main_app.emit_to("main", "catalog://changed", change);
-                    })
-                    .await;
-            });
+            if let Err(error) = tauri::async_runtime::block_on(start_backend(app.handle())) {
+                application::app_lifecycle::report_startup_failure(app.handle(), error);
+                return Ok(());
+            }
             // 首个设置查询、聊天回合和计划任务都能读取已提交的应用指令。
             if tauri::async_runtime::block_on(
                 application::application_preferences_commands::migrate_global_instructions(

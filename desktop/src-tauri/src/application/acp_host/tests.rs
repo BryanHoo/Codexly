@@ -38,7 +38,7 @@ async fn failed_exit_save_should_keep_plan_requests_and_acp_owner_lock() {
     let rival = File::options()
         .read(true)
         .write(true)
-        .open(root.path().join(".acp-owner"))
+        .open(root.path().join(".acp-owner-rust-v1-db2"))
         .unwrap();
 
     // 用同名目录阻断原子写盘，复用真实的偏好队列和落盘屏障。
