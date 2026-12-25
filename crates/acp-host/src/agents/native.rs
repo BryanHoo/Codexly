@@ -107,7 +107,26 @@ fn profile(doc: &DocumentMut) -> Option<&Item> {
     doc.get("profiles")?.get(doc.get("profile")?.as_str()?)
 }
 
-fn codex_route(doc: &DocumentMut) -> Value {
+fn configured_variable(record: &Value, key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    !key.is_empty()
+        && !key.contains(['=', '\0'])
+        && !upper.starts_with("CODEXLY_")
+        && !matches!(
+            upper.as_str(),
+            "MODEL_PROVIDER" | "CODEX_CONFIG" | "CODEX_HOME" | "CODEX_SQLITE_HOME"
+        )
+        && variable(record, key).is_some()
+}
+
+fn credential_header(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "authorization" | "x-api-key" | "api-key"
+    )
+}
+
+fn codex_route(doc: &DocumentMut, record: &Value) -> Value {
     let effective = |key: &str| {
         profile(doc)
             .and_then(|p| p.get(key))
@@ -132,10 +151,23 @@ fn codex_route(doc: &DocumentMut) -> Value {
     if let Some(token) = get("experimental_bearer_token").and_then(Item::as_str) {
         headers["Authorization"] = json!(format!("Bearer {token}"));
     }
-    json!({"apiType":"openai","baseUrl":url,"headers":headers,"requiresAccount":get("requires_openai_auth").and_then(Item::as_bool)==Some(true)})
+    // 身份页只公开凭据是否可用。环境变量的值不参与配置回写，也不进入 ACP 请求。
+    let env_auth = get("env_key")
+        .and_then(Item::as_str)
+        .is_some_and(|key| configured_variable(record, key))
+        || get("env_http_headers")
+            .and_then(Item::as_table_like)
+            .is_some_and(|h| {
+                h.iter().any(|(name, v)| {
+                    credential_header(name)
+                        && v.as_str()
+                            .is_some_and(|key| configured_variable(record, key))
+                })
+            });
+    json!({"apiType":"openai","baseUrl":url,"headers":headers,"envAuth":env_auth,"requiresAccount":get("requires_openai_auth").and_then(Item::as_bool)==Some(true)})
 }
 
-fn codex(text: &str, input: Option<&Value>) -> Result<String> {
+fn codex(text: &str, input: Option<&Value>, reuse_env: bool) -> Result<String> {
     let mut doc = text.parse::<DocumentMut>().map_err(|_| FAILED)?;
     if doc.get("profile").is_some_and(|p| !p.is_str())
         || doc.get("model_provider").is_some_and(|p| !p.is_str())
@@ -171,6 +203,13 @@ fn codex(text: &str, input: Option<&Value>) -> Result<String> {
             .find(|s| providers.get(s).is_none_or(managed))
             .ok_or(FAILED)?;
         let mut route = Table::new();
+        if reuse_env && let Some(old) = providers.get(&active) {
+            for field in ["env_key", "env_http_headers"] {
+                if let Some(reference) = old.get(field) {
+                    route[field] = reference.clone();
+                }
+            }
+        }
         route["name"] = value("Codexly");
         route["base_url"] = value(input["baseUrl"].as_str().ok_or(FAILED)?);
         route["wire_api"] = value("responses");
@@ -357,6 +396,7 @@ fn route(engine: &str, text: &str, record: &Value, inherit: bool) -> Result<Valu
     if engine == "codex" {
         return Ok(codex_route(
             &text.parse::<DocumentMut>().map_err(|_| FAILED)?,
+            record,
         ));
     }
     let mut config = claude_json(text)?;
@@ -372,20 +412,44 @@ fn route(engine: &str, text: &str, record: &Value, inherit: bool) -> Result<Valu
     Ok(claude_route(&config["env"]))
 }
 
-async fn source(engine: &str, record: &Value) -> Result<(PathBuf, Option<String>)> {
+async fn source(engine: &str, record: &Value) -> Result<(PathBuf, Option<String>, Value)> {
     if engine == "codex"
-        && ["CODEX_CONFIG", "MODEL_PROVIDER", "OPENAI_BASE_URL"]
+        && ["MODEL_PROVIDER", "OPENAI_BASE_URL"]
             .iter()
             .any(|k| variable(record, k).is_some())
     {
         return Err(FAILED);
+    }
+    // 仅允许明确不改变供应商的模型选项。路径型键或 profile 覆盖可能改变实际路由。
+    let mut overrides = json!({});
+    if engine == "codex"
+        && let Some(raw) = variable(record, "CODEX_CONFIG")
+    {
+        if raw.len() > LIMIT {
+            return Err(FAILED);
+        }
+        overrides = serde_json::from_str(&raw).map_err(|_| FAILED)?;
+        if overrides.as_object().is_none_or(|m| {
+            m.iter().any(|(k, v)| {
+                !v.is_string()
+                    || !matches!(
+                        k.as_str(),
+                        "model"
+                            | "model_reasoning_effort"
+                            | "model_reasoning_summary"
+                            | "model_verbosity"
+                    )
+            })
+        }) {
+            return Err(FAILED);
+        }
     }
     let path = path(engine, record)?;
     let source = path.clone();
     let before = spawn_blocking(move || read(&source))
         .await
         .map_err(|_| FAILED)??;
-    Ok((path, before))
+    Ok((path, before, overrides))
 }
 
 pub(super) struct Route {
@@ -405,7 +469,7 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route>
     {
         return Err(FAILED);
     }
-    let (_, text) = source("codex", record).await?;
+    let (_, text, mut overrides) = source("codex", record).await?;
     let doc = text
         .unwrap_or_default()
         .parse::<DocumentMut>()
@@ -450,6 +514,7 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route>
                     | "experimental_bearer_token"
                     | "http_headers"
                     | "env_key"
+                    | "env_http_headers"
                     | "requires_openai_auth"
             )
         }) || current
@@ -457,7 +522,7 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route>
             .is_some_and(|v| v.as_str() != Some("responses"))
             || current
                 .get("requires_openai_auth")
-                .is_some_and(|v| v.as_bool() != Some(false))
+                .is_some_and(|v| !v.is_bool())
         {
             return Err(FAILED);
         }
@@ -481,24 +546,48 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route>
             provider["env_key"] = json!("CODEXLY_PROVIDER_TOKEN");
         } else if let Some(key) = current.get("env_key") {
             let key = key.as_str().ok_or(FAILED)?;
-            if key.starts_with("CODEXLY_") || variable(record, key).is_none() {
+            if !configured_variable(record, key) {
                 return Err(FAILED);
             }
             provider["env_key"] = json!(key);
         }
-        if let Some(headers) = current.get("http_headers") {
+        // 旧配置可能同时声明账号认证和网关密钥。跨 ID 恢复只使用显式网关密钥，绝不回退到个人账号。
+        if current.get("requires_openai_auth").and_then(Item::as_bool) == Some(true)
+            && provider.get("env_key").is_none()
+        {
+            return Err(FAILED);
+        }
+        let mut names = BTreeSet::new();
+        for field in ["env_http_headers", "http_headers"] {
+            let Some(headers) = current.get(field) else {
+                continue;
+            };
             for (i, (name, value)) in headers.as_table_like().ok_or(FAILED)?.iter().enumerate() {
-                if i >= 128 {
+                if !names.insert(name.to_ascii_lowercase()) || names.len() > 128 {
                     return Err(FAILED);
                 }
-                let key = format!("CODEXLY_PROVIDER_HEADER_{i}");
-                env[&key] = json!(value.as_str().ok_or(FAILED)?);
+                let value = value.as_str().ok_or(FAILED)?;
+                let key = if field == "env_http_headers" {
+                    if !configured_variable(record, value) {
+                        return Err(FAILED);
+                    }
+                    value.to_owned()
+                } else {
+                    let key = format!("CODEXLY_PROVIDER_HEADER_{i}");
+                    env[&key] = json!(value);
+                    key
+                };
                 provider["env_http_headers"][name] = json!(key);
             }
         }
         provider
     };
     env["MODEL_PROVIDER"] = json!(target);
+    overrides["model_provider"] = json!(target);
+    if !isolate {
+        overrides["model_providers"] = json!({(target):provider});
+    }
+    env["CODEX_CONFIG"] = json!(overrides.to_string());
     if isolate {
         let target = target.to_owned();
         return spawn_blocking(move || {
@@ -511,8 +600,6 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route>
         .await
         .map_err(|_| FAILED)?;
     }
-    env["CODEX_CONFIG"] =
-        json!(json!({"model_provider":target,"model_providers":{(target):provider}}).to_string());
     Ok(Route {
         record: launch,
         home: None,
@@ -521,7 +608,7 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route>
 
 // 登录前记录旧路由，成功后再由 native-config 锁内的原文比较保护并发编辑。
 pub(super) async fn reset(engine: &str, record: &Value) -> Result<Option<Update>> {
-    let (path, before) = source(engine, record).await?;
+    let (path, before, _) = source(engine, record).await?;
     let Some(text) = before.as_deref() else {
         return Ok(None);
     };
@@ -538,7 +625,7 @@ pub(super) async fn reset(engine: &str, record: &Value) -> Result<Option<Update>
         {
             return Ok(None);
         }
-        codex(text, None)?
+        codex(text, None, false)?
     } else {
         if !route(engine, text, record, false)?["baseUrl"]
             .as_str()
@@ -580,8 +667,9 @@ pub(super) async fn prepare(
     if engine == "codex" && !valid_key {
         return Err(FAILED);
     }
-    let (path, before) = source(engine, record).await?;
+    let (path, before, _) = source(engine, record).await?;
     let text = before.as_deref().unwrap_or_default();
+    let mut reuse_env = false;
     if let Some(c) = input {
         if !endpoint(c["baseUrl"].as_str().ok_or(FAILED)?)
             || (engine == "codex" && c["apiType"] != "openai")
@@ -592,6 +680,7 @@ pub(super) async fn prepare(
         if c.get("headers").is_none() {
             let old = route(engine, text, record, false)?;
             c["headers"] = if old["baseUrl"] == c["baseUrl"] && old["apiType"] == c["apiType"] {
+                reuse_env = true;
                 old["headers"].clone()
             } else {
                 json!({})
@@ -612,7 +701,7 @@ pub(super) async fn prepare(
         None
     };
     let after = if engine == "codex" {
-        codex(text, config)?
+        codex(text, config, reuse_env)?
     } else {
         claude(text, config, record)?
     };
@@ -661,14 +750,10 @@ pub(super) async fn project(engine: &str, record: &Value, page: &mut Value) {
             }
         }
     } else {
-        let credentials = route["headers"].as_object().is_some_and(|h| {
-            h.keys().any(|k| {
-                matches!(
-                    k.to_ascii_lowercase().as_str(),
-                    "authorization" | "x-api-key" | "api-key"
-                )
-            })
-        });
+        let credentials = route["envAuth"] == true
+            || route["headers"]
+                .as_object()
+                .is_some_and(|h| h.keys().any(|k| credential_header(k)));
         if route["requiresAccount"] == true && !credentials && page["authStatus"]["kind"] == "none"
         {
             return;
@@ -704,6 +789,69 @@ mod tests {
         assert!(resume_record(&record, "previous").await.is_err());
     }
 
+    #[tokio::test]
+    async fn resume_preserves_model_overrides_and_current_environment_references() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("config.toml"),
+            r#"model_provider="current"
+[model_providers.current]
+base_url="https://current.example"
+env_key="GATEWAY_KEY"
+requires_openai_auth=true
+env_http_headers={X-Team="TEAM_HEADER"}
+"#,
+        )
+        .unwrap();
+        let mut record = json!({"env":{"CODEX_HOME":root.path(),"MODEL_PROVIDER":"","OPENAI_BASE_URL":"","GATEWAY_KEY":"private-key","TEAM_HEADER":"private-team","CODEX_CONFIG":r#"{"model":"example","model_reasoning_effort":"high"}"#}});
+        for target in ["previous", "old.gateway"] {
+            let route = resume_record(&record, target).await.unwrap();
+            let env = &route.record["env"];
+            let raw = env["CODEX_CONFIG"].as_str().unwrap();
+            assert!(!raw.contains("private-"));
+            let config: Value = serde_json::from_str(raw).unwrap();
+            assert_eq!(config["model"], "example");
+            assert_eq!(config["model_reasoning_effort"], "high");
+            assert_eq!(config["model_provider"], target);
+            if route.home.is_some() {
+                let text = fs::read_to_string(
+                    Path::new(env["CODEX_HOME"].as_str().unwrap()).join("config.toml"),
+                )
+                .unwrap();
+                assert!(!text.contains("private-"));
+                let doc = text.parse::<DocumentMut>().unwrap();
+                assert_eq!(
+                    doc["model_providers"][target]["env_http_headers"]["X-Team"].as_str(),
+                    Some("TEAM_HEADER")
+                );
+            } else {
+                assert_eq!(
+                    config["model_providers"][target]["requires_openai_auth"],
+                    false
+                );
+                assert_eq!(config["model_providers"][target]["env_key"], "GATEWAY_KEY");
+                assert_eq!(
+                    config["model_providers"][target]["env_http_headers"]["X-Team"],
+                    "TEAM_HEADER"
+                );
+            }
+        }
+        for key in ["GATEWAY_KEY", "TEAM_HEADER"] {
+            let mut missing = record.clone();
+            missing["env"][key] = json!("");
+            assert!(resume_record(&missing, "previous").await.is_err());
+        }
+        for invalid in [
+            "{",
+            "[]",
+            r#"{"model_provider":"foreign"}"#,
+            r#"{"model_providers":{"old":{}}}"#,
+        ] {
+            record["env"]["CODEX_CONFIG"] = json!(invalid);
+            assert!(resume_record(&record, "previous").await.is_err());
+        }
+    }
+
     #[test]
     fn codex_preserves_foreign_slots_and_rejects_malformed_config() {
         let config = json!({"baseUrl":"https://gateway.example","headers":{"X-Route":"qa"}});
@@ -712,15 +860,16 @@ mod tests {
             "model_provider = 42",
             "[model_providers.OpenAI]\nname='user'\n[model_providers.Codexly]\nname='other'",
         ] {
-            assert!(codex(original, Some(&config)).is_err());
+            assert!(codex(original, Some(&config), false).is_err());
         }
         let updated = codex(
             "# preserved\r\nmodel_provider='openai' # active\r\n",
             Some(&config),
+            false,
         )
         .unwrap();
         assert!(updated.contains("# preserved\r\n") && updated.contains("# active\r\n"));
-        let route = codex_route(&updated.parse().unwrap());
+        let route = codex_route(&updated.parse().unwrap(), &Value::Null);
         assert_eq!(route["headers"], config["headers"]);
     }
 

@@ -12339,3 +12339,69 @@ experimental_bearer_token = "secret-old"
         "keep"
     );
 }
+
+#[tokio::test]
+async fn codex_resave_keeps_environment_references_only_at_the_same_endpoint() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    let mut record = register_peer(&agents, "codex", "native", true);
+    record["env"] = json!({"GATEWAY_KEY":"test-secret-key","TEAM_HEADER":"test-secret-team"});
+    std::fs::write(agents.join("codex.json"), record.to_string()).unwrap();
+    let home = root.join(".codex");
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("config.toml");
+    let original = r#"model_provider = "OpenAI"
+[model_providers.OpenAI]
+name = "Codexly"
+wire_api = "responses"
+base_url = "https://current.example"
+env_key = "GATEWAY_KEY"
+env_http_headers = { X-Team = "TEAM_HEADER" }
+"#;
+    let mut peer = Peer::new(root);
+    for (url, clear, keep) in [
+        ("https://current.example", false, true),
+        ("https://current.example", true, false),
+        ("https://second.example", false, false),
+    ] {
+        std::fs::write(&path, original).unwrap();
+        let mut config = json!({"providerId":"openai","apiType":"openai","baseUrl":url});
+        if clear {
+            config["headers"] = json!({});
+        }
+        let reply = peer
+            .agents(
+                &db,
+                "providers.set",
+                json!({"engine":"codex","config":config}),
+            )
+            .await;
+        assert!(reply.get("result").is_some(), "{reply}");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let doc = text.parse::<toml_edit::DocumentMut>().unwrap();
+        assert_eq!(doc["model_provider"].as_str(), Some("OpenAI"));
+        let provider = &doc["model_providers"]["OpenAI"];
+        assert_eq!(
+            provider.get("env_key").and_then(toml_edit::Item::as_str),
+            keep.then_some("GATEWAY_KEY")
+        );
+        assert_eq!(
+            provider
+                .get("env_http_headers")
+                .and_then(|h| h.get("X-Team"))
+                .and_then(toml_edit::Item::as_str),
+            keep.then_some("TEAM_HEADER")
+        );
+        let page = peer
+            .agents(&db, "agent.inspect", json!({"engine":"codex"}))
+            .await;
+        assert_eq!(
+            page["result"]["connection"]["hasCredentials"], keep,
+            "{page}"
+        );
+        assert!(!format!("{reply}{page}{text}").contains("test-secret"));
+    }
+    peer.finish(true).await;
+}

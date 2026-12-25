@@ -118,7 +118,6 @@ pub(super) fn create(
     fs::write(home.join("config.toml"), doc.to_string()).map_err(|_| FAILED)?;
     launch["env"]["CODEX_HOME"] = json!(home);
     launch["env"]["CODEX_SQLITE_HOME"] = json!(sqlite);
-    launch["env"]["CODEX_CONFIG"] = json!(json!({"model_provider":target}).to_string());
     Ok(Home {
         temp,
         original,
