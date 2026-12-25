@@ -32,6 +32,7 @@ async function renderComposer(
   historyRead?: Promise<AcpSessionState>,
   engine: AgentEngine = "codex",
   listQueuedSubmissions: () => Promise<{data:unknown[]}> = () => Promise.resolve({ data: [] }),
+  checking = false,
 ) {
   await changeAppLanguage("zh-CN");
   const initial: AcpSessionState = {
@@ -74,7 +75,7 @@ async function renderComposer(
   const store = createTaskStore({ projectId: "project-1", taskId: "task-1" });
   const response = historyRead
     ? createResponse({ engine: "acp-codefree-o" })
-    : createResponse({ acpSession: initial, engine });
+    : checking ? createResponse({ engine }) : createResponse({ acpSession: initial, engine });
   const { settings: _legacySettings, ...snapshot } = response.snapshot;
   store.getState().hydrate({ ...response, snapshot: { ...snapshot, runtime: "acp" } });
   const configChanges = new Map<string, string>();
@@ -179,6 +180,7 @@ async function renderComposer(
       metadata: fromCapability ? undefined : selectTaskRuntimeMetadata(store.getState()),
       activeTurnId: undefined,
       connectionState: "connected",
+      ...(checking ? { writeAccess: "checking" as const } : {}),
       error: null,
       hasOlderHistory: false,
       isLoadingOlderHistory: false,
@@ -190,6 +192,7 @@ async function renderComposer(
     },
   };
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (checking) await warmAcpPreviews(query, [engine], async () => ({ configOptions: initial.configOptions, values: { "native-model": "one" } }));
   if (historyRead)
     await warmAcpPreviews(query, ["acp-codefree-o"], () =>
       Promise.resolve({ configOptions: initial.configOptions, values: { "native-model": "one" } }),
@@ -208,6 +211,16 @@ async function renderComposer(
   );
   return { screen, query, ref, props, store, config, submit, profile, legacySettings, initial };
 }
+
+it("确认写入权时立即显示缓存模型并保留发送限制", async () => {
+  const { screen, ref, submit, query } = await renderComposer(true, false, undefined, "codex", undefined, true);
+  await expect.element(screen.getByText("模型一", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("正在连接智能体")).toBeVisible();
+  await expect(ref.current!.submitCurrent()).resolves.toBe(false);
+  expect(submit).not.toHaveBeenCalled();
+  await screen.unmount();
+  query.clear();
+});
 
 it("刷新后只在明确确认继续编辑时回填排队消息", async () => {
   const read = async () => ({ data: [{

@@ -528,7 +528,7 @@ pub(super) async fn read(
         drop(boundary);
         let identity = (scope["id"].as_str()?.to_owned(), id.to_owned());
         host.views.checking.borrow_mut().insert(identity.clone());
-        let writable = async {
+        let restored = async {
             let cwd = authorized_directory(host, scope, Some(cwd)).await?;
             if metadata(host, scope, id, &cancel).await? != task {
                 return None;
@@ -550,10 +550,17 @@ pub(super) async fn read(
                 .await
                 .ok()
         }
-        .await
-        .is_some();
+        .await;
         host.views.checking.borrow_mut().remove(&identity);
-        let access = if writable { "writable" } else { "unavailable" };
+        // 首屏快照已经发出。先交付恢复出的真实配置，再开放发送，避免沿用草稿默认模型。
+        let access = if let Some((state, _)) = restored {
+            if state["configOptions"].is_array() {
+                let _ = host.send(json!({"projectId":scope["id"],"event":{"provider":engine,"type":"acp.session.updated","taskId":id,"payload":{"state":state}}}));
+            }
+            "writable"
+        } else {
+            "unavailable"
+        };
         let _=host.send(json!({"projectId":scope["id"],"event":{"provider":engine,"type":"acp.write_access.updated","taskId":id,"payload":{"access":access}}}));
         return Some(Value::Null);
     }

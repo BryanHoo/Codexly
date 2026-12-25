@@ -165,7 +165,7 @@ export function ComposerConfigurationToolbar({
         moreLabel={t("composer.moreSettings")}
         title={t("composer.settingsTitle")}
         leading={leading}
-        model={checking ? <ComposerAgentLoading label={t("composer.connectingAgent")} /> : acp?.controls}
+        model={checking ? <ComposerAgentLoading label={t("composer.connectingAgent")} options={props.acp?.configOptions} /> : acp?.controls}
         items={[
           ...(acp?.leadingControls
             ? [{ id: "acp-config", label: "", control: acp.leadingControls, priority: 10 }]

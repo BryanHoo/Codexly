@@ -199,7 +199,10 @@ fn initialize_session(
             .as_ref()
             .and_then(|m| m.get("steering"))
             .is_some_and(|v| v["supported"] == true),
-        keep_detached: init.agent_capabilities.session_capabilities.close.is_none()
+        // Codex 即便支持 close，恢复也需要重新启动 CLI 和加载模型。复用已有的有界空闲期，
+        // 让首发到订阅之间的间隙和短时间切换不再重复恢复。发送前仍会核验绑定与配置。
+        keep_detached: engine == "codex"
+            || init.agent_capabilities.session_capabilities.close.is_none()
             || (!init.agent_capabilities.load_session
                 && init
                     .agent_capabilities
@@ -1462,7 +1465,8 @@ impl Catalog {
                     &None,
                     base.join("history").join(key),
                     Some(initial),
-                );
+                )
+                .await;
                 rx.await
                     .map_err(|_| FAILED)
                     .map(|(options, task, pending)| {
@@ -1586,16 +1590,6 @@ impl Catalog {
                             return Err(FAILED);
                         }
                         Live::close(slot).await;
-                        if self
-                            .sessions
-                            .borrow()
-                            .iter()
-                            .filter(|(_, stop)| !stop.is_cancelled())
-                            .count()
-                            >= live::SESSION_LIMIT
-                        {
-                            host.views.reclaim_idle(host).await;
-                        }
                         *slot = Live::start(
                             host,
                             binding,
@@ -1603,7 +1597,8 @@ impl Catalog {
                             &previous,
                             base.join("history").join(key),
                             None,
-                        );
+                        )
+                        .await;
                     }
                     if let Some(live) = slot {
                         let values = change.map(settings::change_values).transpose()?;

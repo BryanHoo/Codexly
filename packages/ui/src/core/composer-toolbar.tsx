@@ -1,3 +1,5 @@
+import type { AcpConfigOption } from "@codexly/protocol";
+import { isAcpModelOption } from "./acp-preview-cache.js";
 import { observeResize } from "./observe-resize.js";
 import * as Popover from "radix-ui/popover";
 import { LoaderCircle, SlidersHorizontal } from "lucide-react";
@@ -15,13 +17,22 @@ type ToolbarItem = Readonly<{
   pinned?: boolean;
 }>;
 
-export function ComposerAgentLoading({ label }: Readonly<{ label: string }>) {
+export function ComposerAgentLoading({
+  label,
+  options,
+}: Readonly<{ label: string; options?: readonly AcpConfigOption[] | undefined }>) {
+  // 等待写入权时只展示预览，不挂载可切换的控件。恢复后由当前任务的配置接管。
+  const model = options?.find(isAcpModelOption);
+  const selected = model?.options
+    .flatMap((item) => ("group" in item ? item.options : [item]))
+    .find((item) => item.value === model.currentValue);
   return (
     <TooltipLabel tip={label}>
       <span
         className="flex h-8 min-w-0 items-center gap-1.5 px-2 text-caption text-muted-foreground"
         role="status"
       >
+        {selected?.name && <span className="truncate">{selected.name}</span>}
         <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 motion-safe:animate-spin" />
         <span className="truncate">{label}</span>
       </span>

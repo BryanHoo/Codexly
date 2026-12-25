@@ -181,7 +181,10 @@ export function ComposerConfigurationToolbar({
               {t("composer.liveDisconnected")}
             </span>
           ) : (
-            <ComposerAgentLoading label={t(status)} />
+            <ComposerAgentLoading
+              label={t(status)}
+              options={status === "composer.connectingAgent" ? props.acp?.configOptions : undefined}
+            />
           )
         }
         items={[

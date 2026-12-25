@@ -271,7 +271,7 @@ impl Live {
             && &self.confirmed == confirmed
     }
 
-    pub(super) fn start(
+    pub(super) async fn start(
         host: &Host,
         binding: Binding,
         roots: Vec<PathBuf>,
@@ -279,6 +279,18 @@ impl Live {
         dir: PathBuf,
         initial: Option<Initial>,
     ) -> Option<Self> {
+        // 新建与恢复共用容量限制。只回收已退订且无后台写入的连接，等待后再次检查名额。
+        if host
+            .agents
+            .sessions
+            .borrow()
+            .iter()
+            .filter(|(_, stop)| !stop.is_cancelled())
+            .count()
+            >= SESSION_LIMIT
+        {
+            host.views.reclaim_idle(host).await;
+        }
         let mut sessions = host.agents.sessions.borrow_mut();
         sessions.retain(|(_, token)| !token.is_cancelled());
         // 名额按会话计算，共享进程也不能绕过宿主容量限制。

@@ -4913,14 +4913,21 @@ async fn chat_summary_checks_cached_session_before_allowing_writes() {
         )
         .await;
         assert_eq!(page["result"]["writeAccess"], "checking", "{page}");
+        let mut restored = false;
         loop {
             let frame = peer.read().await;
             if frame.get("catalogId").is_some() {
                 peer.send(db.acp_response(frame).await).await;
                 continue;
             }
+            if frame["event"]["type"] == "acp.session.updated" {
+                restored = frame["event"]["payload"]["state"]["configOptions"]
+                    .as_array()
+                    .is_some_and(|options| !options.is_empty());
+            }
             if frame["event"]["type"] == "acp.write_access.updated" {
                 assert_eq!(frame["event"]["payload"]["access"], expected);
+                assert_eq!(restored, expected == "writable");
                 break;
             }
         }
@@ -7212,6 +7219,7 @@ async fn detached_sessions_without_close_reuse_and_evict_only_idle_bindings() {
     let db = LocalCatalog::at(root).unwrap();
     let agents = root.join("宿主 data/agents");
     register_peer(&agents, "acp-custom", "resume-warm", true);
+    register_peer(&agents, "codex", "resume-first", true);
     let mut peer = Peer::new(root);
     let lease = |n| json!({"taskId":format!("t{n}"),"leaseId":"v"});
     let task = |n| json!({"taskId":format!("t{n}")});
@@ -7284,6 +7292,19 @@ async fn detached_sessions_without_close_reuse_and_evict_only_idle_bindings() {
             .unwrap()
             .contains("session/close")
     );
+    // 已满时新建 Codex 也必须能回收空闲名额，不能关闭刚创建、尚无历史的会话。
+    task_request(&mut peer, &db, root, "temporary", "task.release", lease(0)).await;
+    db.call("task.put",json!({"id":"new","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"新建","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let page = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.state.read",
+        json!({"taskId":"new"}),
+    )
+    .await;
+    assert!(page["result"]["configOptions"].is_array(), "{page}");
     peer.finish(true).await;
 }
 
@@ -10689,6 +10710,20 @@ async fn codex_first_prompt_keeps_new_session_until_delivery() {
             assert!(frame.get("error").is_none(), "{frame}");
         }
     }
+    // 终态后即使页面刚退订，马上切回也应复用已确认的会话和模型。
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":"t","summary":true,"localOnly":false}),
+    )
+    .await;
+    assert_eq!(page["result"]["writeAccess"], "writable");
+    assert_eq!(
+        page["result"]["acpSession"]["configOptions"][1]["currentValue"],
+        "b"
+    );
     peer.finish(true).await;
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
     assert_eq!(log.matches("session/prompt").count(), 1, "{log}");
@@ -11707,7 +11742,9 @@ async fn local_codex_process_reuse_and_release() {
     assert!(kill(pid, None).is_ok());
     request(&mut peer, "b", "session.state.read").await;
     request(&mut peer, "b", "task.release").await;
-    assert_eq!(kill(pid, None), Err(Errno::ESRCH));
+    request(&mut peer, "a", "task.retain").await;
+    request(&mut peer, "a", "session.state.read").await;
     assert_eq!(std::fs::read_to_string(log).unwrap(), starts);
     peer.finish(true).await;
+    assert_eq!(kill(pid, None), Err(Errno::ESRCH));
 }

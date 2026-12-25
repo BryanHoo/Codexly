@@ -57,7 +57,7 @@ impl View {
 
     fn detach(&mut self) -> bool {
         let Some(live) = &self.live else { return false };
-        // 未声明 close 的连接允许短时复用。其余连接只等后台审批和写入结束。
+        // Codex 和无法单独关闭的会话短时复用，其余连接只等后台审批和写入结束。
         let delay = if live.keep_detached() {
             Duration::from_secs(30)
         } else if live.background.busy() {
