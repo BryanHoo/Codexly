@@ -44,7 +44,15 @@ impl Kind {
             && (self == Self::Config || page["profile"]["engine"] == id)
             && digest(serde_json::to_vec(&(key, page))).is_ok_and(|hash| entry["binding"] == hash)
         {
-            return entry[self.field()].take();
+            let mut page = entry[self.field()].take();
+            // 先用原始内容验证绑定，再清理旧宿主误写的空字段，保留其余字段供协议校验。
+            if self == Self::Settings
+                && let Some(profile) = page["profile"].as_object_mut()
+                && profile.get("providers").is_some_and(Value::is_null)
+            {
+                profile.shift_remove("providers");
+            }
+            return page;
         }
         Value::Null
     }
@@ -72,6 +80,14 @@ pub(super) struct Observer {
     last: Option<Value>,
 }
 
+fn config_page(options: &[Value]) -> Value {
+    let values: Value = options
+        .iter()
+        .filter_map(|o| Some((o["id"].as_str()?.to_owned(), o["currentValue"].clone())))
+        .collect();
+    json!({"configOptions":options,"values":values})
+}
+
 impl Observer {
     pub(super) fn new(host: &Host, engine: &str, binding: String) -> Option<Self> {
         // CodeFree 按工作目录解析相对配置，项目能力不能写进隔离工作区的全局快照。
@@ -91,13 +107,7 @@ impl Observer {
         if !defaults && (model.is_none() || model == self.last) {
             return;
         }
-        let defaults = defaults.then(|| {
-            let values: Value = options
-                .iter()
-                .filter_map(|o| Some((o["id"].as_str()?.to_owned(), o["currentValue"].clone())))
-                .collect();
-            json!({"configOptions":options,"values":values})
-        });
+        let defaults = defaults.then(|| config_page(options));
         // 旁路写入不能阻塞协议流。队列满时允许下一次相同公告重试。
         if self
             .tx
@@ -326,9 +336,34 @@ impl Catalog {
         let Ok((_, _, key)) = self.snapshot_source(engine, kind).await else {
             return Ok(Value::Null);
         };
-        spawn_blocking(move || kind.cached(&dir, &id, &key))
-            .await
-            .map_err(|_| FAILED)
+        spawn_blocking(move || {
+            let mut page = kind.cached(&dir, &id, &key);
+            // Codex 的启动预览可能被前台恢复抢占。仅复用同一绑定下已确认的全局选项，
+            // 不从任务恢复权限或模式，也不把身份字段带入聊天菜单。
+            if kind == Kind::Config
+                && id == "codex"
+                && page["configOptions"].as_array().is_none_or(Vec::is_empty)
+            {
+                let settings = Kind::Settings.cached(
+                    &dir.with_file_name(Kind::Settings.directory()),
+                    &id,
+                    &key,
+                );
+                if let Some(options) = settings["defaults"]["configOptions"]
+                    .as_array()
+                    .filter(|o| !o.is_empty())
+                {
+                    let mut fallback = config_page(options);
+                    if let Some(models) = page.get_mut("modelOptions") {
+                        fallback["modelOptions"] = models.take();
+                    }
+                    return fallback;
+                }
+            }
+            page
+        })
+        .await
+        .map_err(|_| FAILED)
     }
 
     // 同一引擎可同时启动多个任务。最后一个前台操作离开后，才允许重新启动独立探测。
@@ -473,7 +508,12 @@ impl Catalog {
             _ = cancel.cancelled() => return Err(FAILED),
             result = probe => result?,
         };
-        if page["profile"]["providerRestoreFailed"] != true {
+        // 模型探测失败时保留上一次完整快照，未连接的身份仍按原规则落盘。
+        let incomplete = kind == Kind::Settings
+            && engine == "codex"
+            && page.get("defaults").is_none()
+            && connection::has_connection(&page["profile"]);
+        if !incomplete && page["profile"]["providerRestoreFailed"] != true {
             // 缓存写入失败不影响实时结果。领取存储锁后必须完成释放，不能直接丢弃写入 future。
             let entry = Entry {
                 task: None,
@@ -550,6 +590,24 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_native_profile_drops_legacy_null_providers_after_binding_check() {
+        let root = tempfile::tempdir().unwrap();
+        let page = json!({"profile":{"engine":"codex","providers":null}});
+        let binding = digest(serde_json::to_vec(&("key", &page))).unwrap();
+        let entry = json!({"version":1,"binding":binding,"snapshot":page});
+        fs::write(root.path().join("codex.json"), entry.to_string()).unwrap();
+        assert!(
+            Kind::Settings
+                .cached(root.path(), "codex", "other")
+                .is_null()
+        );
+        assert_eq!(
+            Kind::Settings.cached(root.path(), "codex", "key"),
+            json!({"profile":{"engine":"codex"}})
+        );
+    }
 
     #[test]
     fn snapshot_codefree_rotation_preserves_only_same_account_binding() {

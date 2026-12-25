@@ -2075,6 +2075,10 @@ createInterface({input:process.stdin}).on("line",line=>{
    }
  }else if(method==="session/new"){
    if(params.mcpServers.length!==0)process.exit(5);
+   if(mode==="settings-no-models"){
+     send({id,error:{code:-32603,message:"Internal error",data:{details:"Codex did not return any models"}}});
+     return;
+   }
    if(mode==="resume-lost")process.exit(0);
    if(mode==="resume-late"){
      const wait=setInterval(()=>{
@@ -3525,6 +3529,7 @@ async fn native_routes_preserve_accounts_profiles_and_unrelated_settings() {
             let profile = peer
                 .agents(&db, "agent.inspect", json!({"engine":engine}))
                 .await;
+            assert!(profile["result"].get("providers").is_none(), "{engine}");
             assert_eq!(
                 profile["result"]["connection"],
                 json!({"source":"native","apiType":api,"baseUrl":url,"hasCredentials":url.contains("first")})
@@ -3776,6 +3781,27 @@ async fn snapshot_rechecks_native_files_after_probe_and_inside_storage_lock() {
 }
 
 #[tokio::test]
+async fn snapshot_codex_model_failure_keeps_identity_without_caching_incomplete_defaults() {
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let base = root.path().join("宿主 data");
+    register_peer(&base.join("agents"), "codex", "settings-no-models", true);
+    let mut peer = Peer::new(root.path());
+    let params = json!({"engine":"codex"});
+    let page = peer
+        .agents(&db, "settings.snapshot.refresh", params.clone())
+        .await;
+    assert_eq!(
+        page["result"]["profile"]["authStatus"]["label"], "current",
+        "{page}"
+    );
+    assert!(page["result"].get("defaults").is_none());
+    assert!(!base.join("settings-cache/codex.json").exists());
+    assert!(peer.agents(&db, "settings.read", params).await["error"].is_string());
+    peer.finish(true).await;
+}
+
+#[tokio::test]
 async fn snapshot_without_connection_does_not_open_a_session() {
     let root = tempfile::tempdir().unwrap();
     let db = LocalCatalog::at(root.path()).unwrap();
@@ -3885,6 +3911,34 @@ async fn preview_reconciles_draft_in_trusted_workspace_without_saving() {
         2
     );
     assert!(!base.join("settings/acp-custom.json").exists());
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn chat_menu_can_use_bound_settings_before_preview_finishes() {
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let base = root.path().join("宿主 data");
+    register_peer(&base.join("agents"), "codex", "settings", true);
+    let mut peer = Peer::new(root.path());
+    let params = json!({"engine":"codex"});
+    let page = peer
+        .agents(&db, "settings.snapshot.refresh", params.clone())
+        .await;
+    let menu = peer
+        .agents(&db, "settings.cache.read", params.clone())
+        .await;
+    assert_eq!(menu["result"]["values"]["pick"], "a", "{menu}");
+    assert_eq!(
+        menu["result"]["configOptions"],
+        page["result"]["defaults"]["configOptions"]
+    );
+    std::fs::create_dir_all(root.path().join(".codex")).unwrap();
+    std::fs::write(root.path().join(".codex/config.toml"), "# changed").unwrap();
+    assert_eq!(
+        peer.agents(&db, "settings.cache.read", params).await["result"],
+        Value::Null
+    );
     peer.finish(true).await;
 }
 
@@ -4826,6 +4880,55 @@ async fn history_legacy_page_restores_split_images_and_continuation_without_rewr
 }
 
 #[tokio::test]
+async fn chat_summary_checks_cached_session_before_allowing_writes() {
+    use sha2::{Digest, Sha256};
+    for (mode, expected) in [("resume", "writable"), ("resume-fail", "unavailable")] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let base = root.join("宿主 data");
+        register_peer(&base.join("agents"), "codex", mode, true);
+        db.call("task.put",json!({"id":"chat","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"已有","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let dir = base
+            .join("history")
+            .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
+                b"chat",
+            )));
+        std::fs::create_dir_all(&dir).unwrap();
+        let generation = uuid::Uuid::new_v4().to_string();
+        let data = format!("{}\n", json!({"id":"turn","items":[]}));
+        std::fs::write(dir.join(format!("{generation}.jsonl")), &data).unwrap();
+        std::fs::write(
+            dir.join("current"),
+            json!({"generation":generation,"end":data.len(),"turnPending":false}).to_string(),
+        )
+        .unwrap();
+        let mut peer = Peer::new(root);
+        let page = read_history(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            json!({"taskId":"chat","summary":true,"localOnly":false}),
+        )
+        .await;
+        assert_eq!(page["result"]["writeAccess"], "checking", "{page}");
+        loop {
+            let frame = peer.read().await;
+            if frame.get("catalogId").is_some() {
+                peer.send(db.acp_response(frame).await).await;
+                continue;
+            }
+            if frame["event"]["type"] == "acp.write_access.updated" {
+                assert_eq!(frame["event"]["payload"]["access"], expected);
+                break;
+            }
+        }
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
 async fn local_history_reads_committed_pages_and_retained_cursor_without_launching() {
     use sha2::{Digest, Sha256};
     let root = tempfile::tempdir().unwrap();
@@ -5402,7 +5505,14 @@ async fn history_load_commits_only_complete_text_replay_and_reuses_pages() {
     std::fs::write(dir.join("cache-evicted"), []).unwrap();
     for mode in ["load-error", "load-tool", "load-text"] {
         register_peer(&agents, "acp-custom", mode, true);
-        let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"cold"})).await;
+        let page = read_history(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            json!({"taskId":"cold","summary":true,"localOnly":false}),
+        )
+        .await;
         if mode != "load-text" {
             assert_eq!(page["error"], "ACP_HOST_REQUEST_FAILED", "{page}");
             assert!(!dir.join("current").exists());
@@ -5430,6 +5540,7 @@ async fn history_load_commits_only_complete_text_replay_and_reuses_pages() {
         );
         assert_eq!(first["acpMessageId"], "user-0");
         let result = &page["result"];
+        assert_eq!(result["writeAccess"], "writable");
         assert_eq!(result["turns"][0]["id"], "acp:history:user-2", "{page}");
         assert_eq!(result["turns"][19]["items"][0]["text"], "重复问题");
         assert_eq!(result["turns"][19]["items"][1]["text"], "回复🙂");
@@ -5444,9 +5555,12 @@ async fn history_load_commits_only_complete_text_replay_and_reuses_pages() {
         .await;
         assert_eq!(older["result"]["turns"].as_array().unwrap().len(), 2);
         assert_eq!(older["result"]["turns"][0]["id"], "acp:history:user-0");
+        // 未请求写入权的缓存读取不再启动 Agent，正文及分页游标保持一致。
+        let mut expected = page;
+        expected["result"]["writeAccess"] = json!("unavailable");
         assert_eq!(
             read_history(&mut peer, &db, root, "temporary", json!({"taskId":"cold"})).await,
-            page
+            expected
         );
     }
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
@@ -10543,6 +10657,42 @@ async fn global_instructions_detect_stale_targets_and_roll_back_failed_catalog_u
     );
     assert!(!agents.join("methods").exists());
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn codex_first_prompt_keeps_new_session_until_delivery() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "codex", "resume-missing", true);
+    let settings = root.join("宿主 data/settings");
+    std::fs::create_dir_all(&settings).unwrap();
+    std::fs::write(
+        settings.join("codex.json"),
+        json!({"version":1,"configured":true,"values":{"pick":"b"}}).to_string(),
+    )
+    .unwrap();
+    db.call("task.put",json!({"id":"t","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let mut request = start(root, 1, "temporary");
+    request["method"] = json!("turn.start");
+    request["params"] = json!({"taskId":"t","input":{"text":"第一条","skills":[],"files":[],"images":[],"textAttachments":[]},"options":{"approvalPolicy":"on-request","approvalsReviewer":"user","model":"b","reasoningEffort":"","sandboxMode":"workspace-write"}});
+    peer.send(request).await;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+        } else if frame["event"]["type"] == "turn.completed" {
+            break;
+        } else {
+            assert!(frame.get("error").is_none(), "{frame}");
+        }
+    }
+    peer.finish(true).await;
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("session/prompt").count(), 1, "{log}");
+    assert!(!log.contains("session/resume"), "{log}");
 }
 
 #[tokio::test]

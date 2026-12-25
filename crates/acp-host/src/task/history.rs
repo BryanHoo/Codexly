@@ -395,6 +395,7 @@ pub(super) async fn read(
     let external = !acquired;
     let mut cached = None;
     let mut deferred = None;
+    let mut replayed = false;
     if running.is_none()
         && acquired
         && !background.as_ref().is_some_and(|b| b.busy())
@@ -443,6 +444,7 @@ pub(super) async fn read(
                 let cold = prior.is_null();
                 let result =
                     replay::load(host, scope, &task, &key, &dir, &cancel, (prior, mode)).await;
+                replayed = result.is_some() && p["localOnly"] == false;
                 // 已有投影修复失败时继续展示最后一次提交的正文，下次首屏读取可重试。
                 if result.is_none() && (cold || metadata(host, scope, id, &cancel).await? != task) {
                     return None;
@@ -450,9 +452,9 @@ pub(super) async fn read(
             }
         }
     }
+    // 两端打开聊天时都请求摘要。缓存只证明历史可读，必须后台恢复原会话才能解除只读。
     let check_access = cached.is_some()
         && p["localOnly"] == false
-        && p["summary"] != true
         && task["status"] == "idle"
         && !view.live.as_ref().is_some_and(|l| l.bound_to(&task));
     let pending = deferred.map(|plan| (plan, dir.clone(), key.clone()));
@@ -480,7 +482,7 @@ pub(super) async fn read(
         "unavailable"
     } else if external {
         "external"
-    } else if running.is_some() || task["sessionId"].is_null() || background.is_some() {
+    } else if replayed || running.is_some() || task["sessionId"].is_null() || background.is_some() {
         "writable"
     } else {
         "unavailable"

@@ -602,17 +602,19 @@ async fn exchange(
                 let defaults = &mut reply.defaults;
                 native::project(engine, record, &mut profile).await;
                 if defaults.is_none() && has_connection(&profile) {
-                    *defaults = Some(
-                        settings::run(
-                            &cx,
-                            engine,
-                            settings::Request::inspect(host, cwd, &mut None),
-                            saved,
-                            caps.session_capabilities.close.is_some(),
-                            name == "Antigravity ACP Server",
-                        )
-                        .await?,
-                    );
+                    let page = settings::run(
+                        &cx,
+                        engine,
+                        settings::Request::inspect(host, cwd, &mut None),
+                        saved,
+                        caps.session_capabilities.close.is_some(),
+                        name == "Antigravity ACP Server",
+                    )
+                    .await?;
+                    if page.is_null() {
+                        return Ok(profile);
+                    }
+                    *defaults = Some(page);
                 }
                 if defaults.is_some() && caps.session_capabilities.list.is_some() {
                     // 先交还设置结果，目录故障不能使可用的快照失败。探测进程由宿主继续驱动至导入结束。
@@ -728,7 +730,7 @@ pub(super) fn spawn(
     Ok((child, guard))
 }
 
-fn has_connection(profile: &Value) -> bool {
+pub(super) fn has_connection(profile: &Value) -> bool {
     profile.get("connection").is_some()
         || matches!(
             profile["authStatus"]["kind"].as_str(),
@@ -1423,13 +1425,18 @@ impl Catalog {
                 updates: Default::default(),
                 bound: &mut bound,
             });
-            let result = probe(engine, &record, cwd, action, &saved).await;
+            // Codex 首次 prompt 前尚未写入 rollout。新建和未发送会话的重绑都要保留创建连接。
+            let result = if engine == "codex" && slot.is_some() {
+                Err(NEEDS_LIVE)
+            } else {
+                probe(engine, &record, cwd, action, &saved).await
+            };
             let result = if result == Err(NEEDS_LIVE)
-                && previous.is_none()
                 && let Some(target) = slot.as_deref_mut()
             {
                 let (reply, rx) = tokio::sync::oneshot::channel();
                 let initial = live::Initial {
+                    previous: previous.cloned(),
                     task: task.clone(),
                     change: change.cloned(),
                     state,
@@ -1603,8 +1610,15 @@ impl Catalog {
                         let response = live.request(values.as_ref(), state, cancel).await;
                         if response == Err(settings::MISSING) && retry.is_some() {
                             Live::close(slot).await;
-                            return create(task, previous.as_ref(), roots, change, state, None)
-                                .await;
+                            return create(
+                                task,
+                                previous.as_ref(),
+                                roots,
+                                change,
+                                state,
+                                Some(slot),
+                            )
+                            .await;
                         }
                         let options = response?;
                         if writing {

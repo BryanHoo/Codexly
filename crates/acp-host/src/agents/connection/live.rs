@@ -200,6 +200,7 @@ pub(crate) struct Live {
 }
 
 pub(super) struct Initial {
+    pub previous: Option<Value>,
     pub task: Value,
     pub change: Option<Value>,
     pub state: bool,
@@ -537,7 +538,7 @@ impl SessionJob {
             let action = Action::Create(settings::Creation {
                 host,
                 task: &initial.task,
-                previous: None,
+                previous: initial.previous.as_ref(),
                 cwd: &binding.cwd,
                 dir: &initial.dir,
                 key,

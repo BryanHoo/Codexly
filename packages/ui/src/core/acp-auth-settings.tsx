@@ -7,6 +7,7 @@ import {
   acpSettingsRefreshKey,
   acpSettingsSnapshotKey,
   invalidateAcpPreviews,
+  updateAcpPreviewOptions,
 } from "./acp-preview-cache.js";
 import { v4 as createUuid } from "uuid";
 import {
@@ -94,9 +95,13 @@ export function AcpAuthSettings({
           : undefined);
       signal.throwIfAborted();
       if (!value || value.profile.engine !== engine) throw new Error("ACP settings unavailable");
+      // 设置检测会抢占启动预览，直接把同一次会话确认的全局选项交给新聊天。
+      if (engine === "codex" && refreshed?.defaults?.configOptions.length)
+        updateAcpPreviewOptions(cache, engine, refreshed.defaults.configOptions);
       cache.setQueryData(snapshotKey, value);
       cache.setQueryData(["acp-agent-profile", engine], value.profile);
-      return true;
+      // 空快照会回退到独立身份查询，仍须由默认配置面板自行加载选项。
+      return { missingDefaults: engine === "codex" && !!refreshed && !refreshed.defaults };
     },
     staleTime: 30_000,
     retry: false,
@@ -249,6 +254,8 @@ export function AcpAuthSettings({
       />
     );
   const connected = hasAcpAgentConnection(profileData);
+  const missingDefaults =
+    connected && supportsSnapshots && live.isSuccess && live.data.missingDefaults;
   const failed = profileData.providerRestoreFailed ?? (providers.isError || profileFailed);
   return (
     <>
@@ -304,7 +311,15 @@ export function AcpAuthSettings({
           />
         ) : null}
       </SettingsGroup>
-      {connected && !inspectOnly ? connectedContent?.(snapshot.data?.defaults) : null}
+      {missingDefaults ? (
+        <p role="status" className="text-label text-muted-foreground">
+          {chinese
+            ? "未能读取 Codex 会话默认配置，请稍后重新检测模型列表。"
+            : "Could not load Codex session defaults. Check again later to reload the model list."}
+        </p>
+      ) : connected && !inspectOnly ? (
+        connectedContent?.(snapshot.data?.defaults)
+      ) : null}
     </>
   );
 }

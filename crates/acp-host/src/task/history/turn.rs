@@ -538,7 +538,7 @@ pub(in crate::task) async fn start<'a>(
         }
     }
     let context = continuation::prepare(host, scope, &task, params, &dir, cancel).await?;
-    // 首次创建或 pending 恢复通过短连接完成。仅初始化成功后才在常驻连接发送一次。
+    // 优先沿用创建时的常驻连接。短连接初始化完成后最多再恢复一次，避免重复投递。
     let mut retried = false;
     let mut options = loop {
         let restore = Restore::Config {

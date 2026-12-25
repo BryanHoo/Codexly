@@ -1258,13 +1258,29 @@ pub(super) async fn run(
     let cwd = dunce::simplified(req.cwd);
     #[cfg(not(windows))]
     let cwd = req.cwd;
-    let session = timeout(
+    // Codex 在新会话内读取模型目录。仅连接检测可单独交付已核实的身份，
+    // 不重试可能已创建的会话，显式读取、保存及其他错误仍须向调用方报告。
+    let inspecting = engine == "codex" && req.method == "settings.snapshot.refresh";
+    let session = match timeout(
         Duration::from_secs(30),
         cx.send_request(NewSessionRequest::new(cwd)).block_task(),
     )
     .await
-    .map_err(|_| FAILED)?
-    .map_err(|_| FAILED)?;
+    {
+        Ok(Ok(session)) => session,
+        Err(_) if inspecting => return Ok(Value::Null),
+        Ok(Err(error))
+            if inspecting
+                && i32::from(error.code) == -32603
+                && error
+                    .data
+                    .as_ref()
+                    .is_some_and(|d| d["details"] == "Codex did not return any models") =>
+        {
+            return Ok(Value::Null);
+        }
+        _ => return Err(FAILED),
+    };
     from_session(cx, engine, req, saved, close, agy, session).await
 }
 

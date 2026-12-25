@@ -1,9 +1,35 @@
+import { warmAcpPreviews, readCachedAcpPreview } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { page, userEvent } from "vitest/browser";
 import { expect, it, vi } from "vitest";
 import type { AcpSettingsSnapshot } from "@codexly/protocol";
 import { fixture } from "./acp-auth-settings-fixture.js";
 
 for (const platform of ["web", "desktop"] as const) {
+  it(`${platform} 模型列表暂不可用时单独显示连接状态，重新检测可恢复`, async () => {
+    const first = Promise.withResolvers<AcpSettingsSnapshot | null>();
+    const refresh = vi.fn(() => first.promise);
+    const f = await fixture(platform, "zh-CN", "native", refresh);
+    try {
+      const profile = await f.client.getAcpAgent("codex");
+      await warmAcpPreviews(f.query, ["codex"], async () => null);
+      first.resolve({ profile });
+      const warning = page.getByText(/未能读取 Codex 会话默认配置/u);
+      await expect.element(warning).toBeVisible();
+      await expect.element(page.getByRole("status", { name: "连接状态" })).toHaveTextContent("已连接");
+      const defaults = await f.client.getAcpDefaults();
+      defaults.configOptions.push({
+        id: "model", name: "Model", type: "select", category: "model", currentValue: "sol",
+        options: [{ value: "sol", name: "Sol" }],
+      });
+      refresh.mockResolvedValueOnce({ profile, defaults });
+      await page.getByRole("button", { name: "重新检测" }).click();
+      await expect.element(warning).not.toBeInTheDocument();
+      expect(readCachedAcpPreview(f.query, "codex")?.values.model).toBe("sol");
+      await expect.element(page.getByRole("combobox", { name: "推理强度" })).toBeVisible();
+    } finally {
+      await f.close();
+    }
+  });
   it(`${platform} 供应商恢复失败时可直接换地址，保存后重新确认连接`, async () => {
     const first = Promise.withResolvers<AcpSettingsSnapshot | null>();
     const refresh = vi.fn(() => first.promise);

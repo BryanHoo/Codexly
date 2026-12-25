@@ -467,7 +467,8 @@ pub(super) async fn project(engine: &str, record: &Value, page: &mut Value) {
     let Some(url) = route["baseUrl"].as_str().filter(|s| endpoint(s)) else {
         return;
     };
-    if let Some(list) = page["providers"].as_array_mut() {
+    // 只有供应商列表包含 providers。可变索引会给身份页插入 null，导致客户端拒绝整份配置。
+    if let Some(list) = page.get_mut("providers").and_then(Value::as_array_mut) {
         for item in list {
             let key = item["providerId"].as_str().unwrap_or_default();
             if (if engine == "codex" {
