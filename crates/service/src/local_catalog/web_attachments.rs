@@ -70,6 +70,39 @@ fn remove_upload(root: &Path, project: &str, folder: &str) -> io::Result<()> {
     fs::remove_dir_all(path)
 }
 
+// 已迁移的 v2 也可能保存了旧版上传目录。旧库仍登记该目录时只回收新版引用，
+// 无法确认旧库归属时保留过期行，等下一轮重试。
+fn legacy_upload(root: &Path, project: &str, folder: &str) -> Result<bool, CatalogError> {
+    let path = root
+        .canonicalize()
+        .map_err(|_| CatalogError::StateUnavailable)?
+        .join("state.sqlite3");
+    match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Ok(meta) if meta.is_file() => (),
+        _ => return Err(CatalogError::StateUnavailable),
+    }
+    let old = Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .map_err(db_error)?;
+    if !old
+        .prepare(
+            "SELECT 1 FROM pragma_table_info('native_web_attachments') WHERE name='upload_dir'",
+        )
+        .map_err(db_error)?
+        .exists([])
+        .map_err(db_error)?
+    {
+        return Ok(false);
+    }
+    old.prepare("SELECT 1 FROM native_web_attachments WHERE project_id=? AND upload_dir=?")
+        .map_err(db_error)?
+        .exists([project, folder])
+        .map_err(db_error)
+}
+
 // 与登记、待办更新串行复查归属。文件删除失败时保留已过期行，下一轮继续回收。
 fn reap(db: &Connection, root: &Path, project: &str, id: &str) -> Result<(), CatalogError> {
     let expired: Option<Option<String>> = db.query_row(
@@ -80,7 +113,9 @@ fn reap(db: &Connection, root: &Path, project: &str, id: &str) -> Result<(), Cat
     if pinned(db, project, id)? {
         return Ok(());
     }
-    if let Some(folder) = folder {
+    if let Some(folder) = folder
+        && !legacy_upload(root, project, &folder)?
+    {
         remove_upload(root, project, &folder).map_err(|_| CatalogError::StateUnavailable)?;
     }
     db.execute(

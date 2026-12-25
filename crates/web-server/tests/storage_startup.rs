@@ -27,17 +27,17 @@ async fn web_process_and_desktop_storage_share_first_launch_and_restarts() {
         let root = dir.path();
         // 对应桌面 setup 的迁移和游标读取，Web 另起真实进程以覆盖文件锁。
         let desktop = || prepare(root, &[]).unwrap();
-        match order {
+        let _owner = match order {
             "desktop" => desktop(),
             "web" => {
                 web(root);
-                desktop();
+                desktop()
             }
             _ => std::thread::scope(|scope| {
                 scope.spawn(|| web(root));
-                desktop();
+                desktop()
             }),
-        }
+        };
         let catalog = LocalCatalog::at(root).unwrap();
         let before = catalog.change_cursor().await.unwrap();
         catalog

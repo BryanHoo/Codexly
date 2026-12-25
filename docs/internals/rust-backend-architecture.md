@@ -340,7 +340,7 @@ codeagent doctor
 
 新版主库使用 `~/.codexly/state-v2.sqlite3`，原 `state.sqlite3` 留给旧版，Windows 使用用户主目录下的同名路径。`CODEX_HOME` 仅用于发现遗留应用数据和 Agent 自身配置。Web 与桌面各进程按规范化路径共享本进程的 `LocalCatalog` 连接。两端都必须能作为首次启动者，不允许依赖用户先运行 Web CLI。
 
-阶段 1 已将[目录合并和只读快照](../../crates/service/src/app_data_migration.rs)、[版本升级和设置修复](../../crates/service/src/sqlite_migrations.rs)移至共享 service。Web 和桌面首次建库读取旧库的已提交快照，旧宿主可同时运行，已有旧库时两版共用其 `acp_storage_locks` 表保护同一任务，使用独立的 `.acp-endpoint-rust-v1-db2`，只在 `state-v2.sqlite3` 上升级。两库没有增量同步，回退旧版看不到新版写入。文件目录仍共享，切换时需核对队列和计划。
+阶段 1 已将[目录合并和只读快照](../../crates/service/src/app_data_migration.rs)、[版本升级和设置修复](../../crates/service/src/sqlite_migrations.rs)移至共享 service。Web 和桌面在迁移前取得 `.acp-owner` 共享锁并持有到退出，与旧版独占锁互斥，避免两个数据库的调度器同时领取计划。新版通过 `.acp-owner-rust-v1-db2` 选主，使用独立的 `.acp-endpoint-rust-v1-db2`。首次建库读取旧库的已提交快照，只在 `state-v2.sqlite3` 上升级。首次申请资源租约时按需创建 `state.sqlite3` 和 `acp_storage_locks` 表，后续始终在同一张表上领取和释放。旧库仍登记的上传目录只清理新版过期记录，保留原文件。两库没有增量同步，回退旧版看不到新版写入。文件目录仍共享，切换时需核对队列和计划。
 
 Web 启动时由 Rust 服务直接执行迁移。CLI 通过 `--doctor-storage` 诊断实际业务连接。SQLite Worker 仅构建到 `.test-dist`，与 `better-sqlite3` 一起供测试和回放使用。[原生表初始化](../../crates/service/src/local_catalog/mod.rs)在启动锁内执行，表、回填、视图和变更触发器在同一事务提交。业务连接重新打开已升级数据库时跳过建表。
 

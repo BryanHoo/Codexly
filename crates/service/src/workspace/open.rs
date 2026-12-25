@@ -240,6 +240,7 @@ pub async fn open_path(app_id: &str, path: &Path) -> Result<(), WorkspaceError> 
     let mut command = platform_command(app_id, path, metadata.is_dir())?;
     #[cfg(not(target_os = "macos"))]
     let mut command = platform_command(app_id, path)?;
+    command.env_remove("CODEXLY_LAN_PASSWORD");
     if !should_wait_for_exit(std::env::consts::OS, app_id) {
         // Brokers and interactive shells finish this request when the process is created.
         command.spawn()?;

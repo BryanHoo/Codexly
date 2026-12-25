@@ -239,6 +239,8 @@ pub(super) fn configured_command(
         .args(["--no-pager", "-c", "color.ui=false"])
         .args(args)
         .current_dir(repo)
+        // Git、认证助手和仓库钩子均不应继承 Web 配对密码。
+        .env_remove("CODEXLY_LAN_PASSWORD")
         .env_remove("GIT_INDEX_FILE")
         // 固定机器可解析的 Git 错误语言，界面文案由应用本地化层负责。
         .env("LC_ALL", "C")
@@ -426,6 +428,7 @@ async fn terminate_child(
     #[cfg(unix)]
     if let Some(process_id) = process_id {
         let status = Command::new("/bin/kill")
+            .env_remove("CODEXLY_LAN_PASSWORD")
             .args(unix_kill_process_group_args(process_id))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -442,6 +445,7 @@ async fn terminate_child(
     #[cfg(windows)]
     if let Some(process_id) = process_id {
         let status = Command::new("taskkill")
+            .env_remove("CODEXLY_LAN_PASSWORD")
             .args(["/PID", &process_id.to_string(), "/T", "/F"])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())

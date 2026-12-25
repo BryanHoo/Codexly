@@ -182,9 +182,25 @@ fn upgrade_snapshots_committed_wal_once_and_keeps_old_database_writable() {
     let old = seed(&root.join("state.sqlite3"), "p", "t", "codex");
     let owner = fs::File::create(root.join(".acp-owner")).unwrap();
     owner.try_lock().unwrap();
+    assert!(prepare(root, &[]).is_err());
+    assert!(!root.join(DATABASE).exists());
+    owner.unlock().unwrap();
     old.execute_batch("BEGIN IMMEDIATE; UPDATE managed_tasks SET title='later';")
         .unwrap();
-    prepare(root, &[]).unwrap();
+    let web = prepare(root, &[]).unwrap();
+    let desktop = prepare(root, &[]).unwrap();
+    assert!(matches!(
+        owner.try_lock(),
+        Err(fs::TryLockError::WouldBlock)
+    ));
+    drop(web);
+    assert!(matches!(
+        owner.try_lock(),
+        Err(fs::TryLockError::WouldBlock)
+    ));
+    drop(desktop);
+    owner.try_lock().unwrap();
+    owner.unlock().unwrap();
     old.execute_batch("COMMIT").unwrap();
     let new = Connection::open(root.join(DATABASE)).unwrap();
     let title = |db: &Connection| {
@@ -343,5 +359,63 @@ fn read_only_and_full_database_resume_from_the_last_committed_version() {
         db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
             .unwrap(),
         "ok"
+    );
+}
+
+#[test]
+fn migration_and_doctor_reject_orphan_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let old = seed(&root.join("state.sqlite3"), "p", "t", "codex");
+    let damage = "PRAGMA foreign_keys=OFF; UPDATE managed_tasks SET project_id='missing'";
+    old.execute_batch(damage).unwrap();
+    assert!(prepare(root, &[]).is_err());
+    assert!(!root.join(DATABASE).exists());
+    old.execute_batch("UPDATE managed_tasks SET project_id='p'")
+        .unwrap();
+    prepare(root, &[]).unwrap();
+    Connection::open(root.join(DATABASE))
+        .unwrap()
+        .execute_batch(damage)
+        .unwrap();
+    assert!(
+        crate::local_catalog::LocalCatalog::at(root)
+            .unwrap()
+            .diagnose()
+            .is_err()
+    );
+    assert!(prepare(root, &[]).is_err());
+}
+
+#[tokio::test]
+async fn migration_does_not_transfer_legacy_upload_deletion_rights() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let old = seed(&root.join("state.sqlite3"), "p", "t", "codex");
+    let folder = root.join("attachments/p/web-upload-sample");
+    fs::create_dir_all(&folder).unwrap();
+    old.execute_batch("CREATE TABLE IF NOT EXISTS native_web_attachments(project_id TEXT,id TEXT,metadata TEXT,PRIMARY KEY(project_id,id));").unwrap();
+    old.execute_batch(
+        "ALTER TABLE native_web_attachments ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE native_web_attachments ADD COLUMN upload_dir TEXT;
+        INSERT INTO native_web_attachments VALUES('p','shared','{}',0,'web-upload-sample')",
+    )
+    .unwrap();
+    prepare(root, &[]).unwrap();
+    let catalog = crate::local_catalog::LocalCatalog::at(root).unwrap();
+    catalog.collect_uploads().await.unwrap();
+    assert!(folder.exists());
+    let new = Connection::open(root.join(DATABASE)).unwrap();
+    assert_eq!(
+        new.query_row("SELECT count(*) FROM native_web_attachments", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        old.query_row("SELECT count(*) FROM native_web_attachments", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
     );
 }

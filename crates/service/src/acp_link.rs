@@ -272,7 +272,7 @@ impl AcpLink {
         G: Fn(Option<Value>) -> I + Sync,
         I: Future<Output = Value> + Send,
     {
-        // 宿主锁与端点使用相同的协议和数据库版本，跨版本只共享资源租约。
+        // 启动阶段已通过 .acp-owner 排除旧宿主。此处仅在兼容的新版实例之间选主。
         let endpoint = root.join(".acp-endpoint-rust-v1-db2");
         let lock = File::options()
             .create(true)
@@ -496,8 +496,7 @@ mod tests {
             )
             .await
         };
-        let legacy = File::create(directory.path().join(".acp-owner")).unwrap();
-        legacy.try_lock().unwrap();
+        let _owner = crate::app_data_migration::prepare(directory.path(), &[]).unwrap();
         let old = Arc::new(AcpLink::default());
         let first = start(&old).await.unwrap();
         first.abort();

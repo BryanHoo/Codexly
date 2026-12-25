@@ -100,7 +100,7 @@ pub async fn run(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<(
         );
     }
     let sources: Vec<PathBuf> = args.map(PathBuf::from).collect();
-    app_data_migration::prepare(&root, &sources)?;
+    let _owner = app_data_migration::prepare(&root, &sources)?;
     let db = LocalCatalog::at(&root)?.diagnose()?;
     validate(&db)?;
     println!(

@@ -159,8 +159,7 @@ impl LocalCatalog {
             .map_err(|_| CatalogError::StateUnavailable)?
     }
     fn execute(&self, operation: &str, payload: &Value) -> Result<Value, CatalogError> {
-        // 两版的任务目录独立，但历史和会话文件共用。旧库存在时只借用其租约表，
-        // 让两版在同一个 SQLite 事务中竞争资源。打开失败不能退回独立锁表。
+        // 首次领取就固定使用旧版能识别的租约表。不得因为旧库稍后出现而切换锁源。
         if matches!(
             operation,
             "acp.storage.read" | "acp.storage.claim" | "acp.storage.release"
@@ -171,34 +170,27 @@ impl LocalCatalog {
                 .lock()
                 .map_err(|_| CatalogError::StateUnavailable)?;
             if locks.is_none() {
-                let path = self.path.with_file_name("state.sqlite3");
-                if path
-                    .try_exists()
-                    .map_err(|_| CatalogError::StateUnavailable)?
-                {
-                    // macOS 的 /var 等上级目录可能是系统别名，仅禁止跟随数据库文件本身的链接。
-                    let root = path
-                        .parent()
-                        .ok_or(CatalogError::StateUnavailable)?
-                        .canonicalize()
-                        .map_err(|_| CatalogError::StateUnavailable)?;
-                    let db = Connection::open_with_flags(
-                        root.join("state.sqlite3"),
-                        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
-                            | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
-                    )
-                    .map_err(db_error)?;
-                    if db
-                        .table_exists(None, "acp_storage_locks")
-                        .map_err(db_error)?
-                    {
-                        *locks = Some(db);
-                    }
-                }
+                let root = self.path.parent().ok_or(CatalogError::StateUnavailable)?;
+                std::fs::create_dir_all(root).map_err(|_| CatalogError::StateUnavailable)?;
+                // macOS 的 /var 等上级目录可能是系统别名，仅禁止跟随数据库文件本身的链接。
+                let root = root
+                    .canonicalize()
+                    .map_err(|_| CatalogError::StateUnavailable)?;
+                let db = Connection::open_with_flags(
+                    root.join("state.sqlite3"),
+                    rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+                        | rusqlite::OpenFlags::SQLITE_OPEN_CREATE
+                        | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+                )
+                .map_err(db_error)?;
+                acp_storage_locks::initialize(&db)?;
+                *locks = Some(db);
             }
-            if let Some(db) = locks.as_mut() {
-                return acp_storage_locks::execute(db, operation, payload);
-            }
+            return acp_storage_locks::execute(
+                locks.as_mut().ok_or(CatalogError::StateUnavailable)?,
+                operation,
+                payload,
+            );
         }
         if operation == "acp.queue"
             && matches!(
@@ -217,6 +209,7 @@ impl LocalCatalog {
             let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(db_error)?;
             tx.execute("INSERT INTO schema_migrations VALUES(-1,'doctor',datetime('now'))", []).map_err(db_error)?;
             tx.rollback().map_err(db_error)?;
+            crate::app_data_migration::check_foreign_keys(db).map_err(|_| CatalogError::StateUnavailable)?;
             db.query_row(
                 "SELECT (SELECT max(version) FROM schema_migrations), integrity_check, journal_mode,
                     foreign_keys, synchronous, timeout FROM pragma_integrity_check,

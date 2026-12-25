@@ -424,7 +424,7 @@ async fn run() -> entry::Result<()> {
         // doctor 与正常启动共用迁移及连接配置，完成后仅输出诊断结果。
         let root = PathBuf::from(args.next().ok_or("Missing application directory")?);
         let sources: Vec<PathBuf> = args.map(PathBuf::from).collect();
-        codexly_service::app_data_migration::prepare(&root, &sources)?;
+        let _owner = codexly_service::app_data_migration::prepare(&root, &sources)?;
         println!("{}", LocalCatalog::at(&root)?.diagnose()?);
         return Ok(());
     }
@@ -478,7 +478,7 @@ async fn serve(
     // 嵌入式调用默认不扫描用户主目录。迁移结束前不开放任何业务请求。
     let root = config.application_directory.clone();
     let sources = std::mem::take(&mut config.legacy_directories);
-    tokio::task::spawn_blocking(move || {
+    let _owner = tokio::task::spawn_blocking(move || {
         codexly_service::app_data_migration::prepare(&root, &sources)
     })
     .await?

@@ -101,7 +101,20 @@ fn snapshot(root: &Path, original: &Path) -> io::Result<tempfile::TempPath> {
     if integrity != "ok" {
         return Err(io::Error::other(integrity));
     }
+    check_foreign_keys(&copy)?;
     Ok(temp)
+}
+
+// integrity_check 不覆盖外键。只读第一个错误，不把任务内容带到日志。
+pub(crate) fn check_foreign_keys(db: &Connection) -> io::Result<()> {
+    if db
+        .prepare("PRAGMA foreign_key_check")
+        .and_then(|mut stmt| stmt.exists([]))
+        .map_err(sql_error)?
+    {
+        return Err(io::Error::other("数据库存在无效外键引用"));
+    }
+    Ok(())
 }
 
 fn check_version(db: &Connection) -> io::Result<()> {
@@ -124,13 +137,27 @@ fn check_version(db: &Connection) -> io::Result<()> {
 }
 
 /// 迁移发生在任何业务连接打开之前。保留源文件，失败不标记完成，可在下次启动继续。
-pub fn prepare(root: &Path, sources: &[PathBuf]) -> io::Result<()> {
+/// 返回的共享锁必须由应用持有到退出，旧版使用同一文件的独占锁。
+pub fn prepare(root: &Path, sources: &[PathBuf]) -> io::Result<fs::File> {
     fs::create_dir_all(root)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
     }
+    // 旧版独占宿主时禁止复制仍可投递的计划。新版两端可并行运行，使用 v2 库中的同一份领取状态。
+    let owner = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(root.join(".acp-owner"))?;
+    owner.try_lock_shared().map_err(|error| match error {
+        fs::TryLockError::WouldBlock => {
+            io::Error::other("旧版 Codexly 正在运行，请退出旧版 Web 和桌面端后重试")
+        }
+        fs::TryLockError::Error(error) => error,
+    })?;
     // Web 与桌面共用新版启动锁。等待锁后再判定是否需要复制，
     // 已发布的新版库是唯一数据源，重启绝不重新导入同目录的旧库。
     let mut startup =
@@ -144,7 +171,7 @@ pub fn prepare(root: &Path, sources: &[PathBuf]) -> io::Result<()> {
     let target = root.join(DATABASE);
     let directories = std::iter::once(root).chain(sources.iter().map(PathBuf::as_path));
     if !target.try_exists()? {
-        // 旧宿主可继续运行，VACUUM INTO 仅读取一致的已提交快照。
+        // VACUUM INTO 包含已提交的 WAL，保留旧库供回退。
         for source in directories.clone() {
             let original = source.join("state.sqlite3");
             if original.try_exists()? {
@@ -288,6 +315,7 @@ pub fn prepare(root: &Path, sources: &[PathBuf]) -> io::Result<()> {
     }
     // 所有来源都成功导入，且项目列表可读后才确认 v16 的重试。保留恢复标志供旧数据核对。
     crate::local_catalog::initialize_native(&mut db, &schema).map_err(io::Error::other)?;
+    check_foreign_keys(&db)?;
     let pending: bool = db
         .query_row(
             "SELECT completed=0 FROM project_source_migration WHERE id=1",
@@ -302,7 +330,7 @@ pub fn prepare(root: &Path, sources: &[PathBuf]) -> io::Result<()> {
         )
         .map_err(sql_error)?;
     }
-    Ok(())
+    Ok(owner)
 }
 
 #[cfg(test)]

@@ -92,3 +92,13 @@ async fn timeout_should_kill_git_descendants_holding_pipes() {
 
     assert!(result.is_err());
 }
+
+#[test]
+fn git_children_never_inherit_lan_password() {
+    let git = super::configured_command(Path::new("."), &["status"], None, false, true).unwrap();
+    assert!(
+        git.as_std()
+            .get_envs()
+            .any(|(name, value)| name == "CODEXLY_LAN_PASSWORD" && value.is_none())
+    );
+}

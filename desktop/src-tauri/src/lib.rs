@@ -72,11 +72,12 @@ use infrastructure::diagnostics;
 
 async fn start_backend(app: &tauri::AppHandle) -> std::io::Result<()> {
     let storage_app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let owner = tauri::async_runtime::spawn_blocking(move || {
         infrastructure::app_data::initialize(&storage_app)
     })
     .await
     .map_err(std::io::Error::other)??;
+    app.manage(owner);
     // 先建立游标再开放窗口，保证首次读取与监听之间没有漏掉另一进程的提交。
     let directory = infrastructure::app_data::directory(app)?;
     let catalog = codexly_service::local_catalog::LocalCatalog::at(&directory)

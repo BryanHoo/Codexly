@@ -15,7 +15,7 @@ pub fn directory<R: Runtime>(app: &AppHandle<R>) -> io::Result<PathBuf> {
         .map_err(io::Error::other)
 }
 
-pub fn initialize<R: Runtime>(app: &AppHandle<R>) -> io::Result<()> {
+pub fn initialize<R: Runtime>(app: &AppHandle<R>) -> io::Result<std::fs::File> {
     #[cfg(debug_assertions)]
     if let Some(path) = replay_directory()? {
         // 回放工作区从空目录开始，不能导入当前账号的旧任务或助手配置。

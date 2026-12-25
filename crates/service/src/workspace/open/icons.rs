@@ -45,6 +45,7 @@ async fn read_icons(platform: &str, paths: &AppPaths) -> Option<Icons> {
     let script = scripts.get(platform)?.join("\n");
     let input = serde_json::to_string(paths).ok()?;
     let mut command = platform_command(&script, &input);
+    command.env_remove("CODEXLY_LAN_PASSWORD");
     // 读取超时或取消时回收子进程，菜单仍可使用已有应用条目。
     let output = timeout(Duration::from_secs(2), command.kill_on_drop(true).output())
         .await

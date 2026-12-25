@@ -85,6 +85,30 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
 mod tests {
     use super::*;
     #[test]
+    fn new_first_lease_survives_legacy_initialization() {
+        let tmp = tempfile::tempdir().unwrap();
+        let new = super::super::LocalCatalog::at(tmp.path()).unwrap();
+        let mut claim =
+            json!({"key":"history-cache:a","owner":"new","pid":123,"expectedOwner":null});
+        assert_eq!(new.execute("acp.storage.claim", &claim).unwrap(), true);
+        let mut old = Connection::open(tmp.path().join("state.sqlite3")).unwrap();
+        initialize(&old).unwrap();
+        claim["owner"] = json!("other");
+        assert_eq!(new.execute("acp.storage.claim", &claim).unwrap(), false);
+        assert_eq!(
+            execute(&mut old, "acp.storage.claim", &claim).unwrap(),
+            false
+        );
+        assert_eq!(
+            new.execute(
+                "acp.storage.release",
+                &json!({"key":"history-cache:a","owner":"new"})
+            )
+            .unwrap(),
+            true
+        );
+    }
+    #[test]
     fn legacy_and_current_hosts_share_only_resource_locks() {
         let tmp = tempfile::tempdir().unwrap();
         let mut old = Connection::open(tmp.path().join("state.sqlite3")).unwrap();
