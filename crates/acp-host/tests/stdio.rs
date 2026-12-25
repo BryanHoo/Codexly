@@ -1611,6 +1611,21 @@ createInterface({input:process.stdin}).on("line",line=>{
    return;
  }
  appendFileSync(log,method+"\n");
+ if(mode.startsWith("resume-deny-") && method==="session/resume"){
+   const reason=mode==="resume-deny-policy"?"model_provider_policy_conflict":"model_provider_not_configured";
+   const sessionId=mode==="resume-deny-other"?"other":params.sessionId;
+   send({id,error:{code:-32600,message:"This chat uses model provider “previous”, which is no longer configured.",data:{reason,sessionId,modelProvider:"previous"}}});return;
+ }
+ if(mode==="resume-route" && ["session/load","session/resume"].includes(method)){
+   if(!process.env.MODEL_PROVIDER){
+     if(method==="session/load"){
+       send({id,error:{code:-32603,message:"Internal error",data:{details:"This chat uses model provider “previous”, which is no longer configured."}}});return;
+     }
+     send({id,error:{code:-32600,message:"provider mismatch",data:{reason:"model_provider_mismatch",sessionId:params.sessionId,modelProvider:"previous"}}});return;
+   }
+   const config=JSON.parse(process.env.CODEX_CONFIG),p=config.model_providers.previous;
+   if(process.env.MODEL_PROVIDER!=="previous" || config.model_provider!=="previous" || p.base_url!=="https://current.example/v1" || p.requires_openai_auth || process.env.CODEX_CONFIG.includes("secret") || process.env[p.env_key]!=="secret-key" || process.env[p.env_http_headers["X-Test"]]!=="secret-header")process.exit(93);
+ }
  if(mode.startsWith("resume-missing") && ["session/load","session/resume"].includes(method) && params.sessionId==="lost"){
    const details=mode==="resume-missing-other"?"no rollout found for thread id other":"no rollout found for thread id lost";
    send({id,error:{code:-32603,message:"Internal error",data:{details}}});return;
@@ -1643,7 +1658,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode==="settings-history")agentCapabilities.sessionCapabilities.list={};
    if(mode.startsWith("resume-rewind") || mode==="resume-busy-load")agentCapabilities.loadSession=true;
    if(mode==="resume-first" || mode==="resume-queue")agentCapabilities.promptCapabilities={image:true};
-   if(mode==="replay" || mode==="resume-first" || mode==="resume-missing" || mode==="resume-evicted")agentCapabilities.loadSession=true;
+   if(mode==="resume-route" || mode==="replay" || mode==="resume-first" || mode==="resume-missing" || mode==="resume-evicted")agentCapabilities.loadSession=true;
    if(mode.startsWith("load-")){agentCapabilities.loadSession=true;agentCapabilities.sessionCapabilities={close:{}};}
    if(mode.startsWith("resume"))agentCapabilities.sessionCapabilities={resume:{},close:{}};
    if(mode.startsWith("resume-warm"))delete agentCapabilities.sessionCapabilities.close;
@@ -1666,7 +1681,7 @@ createInterface({input:process.stdin}).on("line",line=>{
     ...(mode.startsWith("resume-steer")?{agentInfo:{name:"@agentclientprotocol/codex-acp",version:mode==="resume-steer-old"?"2.7.9":"2.8.0"},_meta:{steering:{supported:true}}}:{}),
     ...(mode.startsWith("resume-rewind-air")?{_meta:{jetbrains:{air:{version:1,capabilities:["sessionRewind"]}}}}:{}),
     ...(mode.startsWith("resume-goal")?{_meta:goalMeta({version:1,controlMethod:mode==="resume-goal"?"_session/goal":"private",actions:["clear","pause","unknown","pause","resume"]})}:{}),
-    authMethods:[{id:"api-key",name:"key"},{id:"browser",name:"login",_meta:{secret:"private"}},{type:"terminal",id:"tty",name:"terminal",args:["private"]}]}});
+    authMethods:[...(mode==="gateway-login"?[{id:"gateway-login",name:"gateway"}]:[]),{id:"api-key",name:"key"},{id:"browser",name:"login",_meta:{secret:"private"}},{type:"terminal",id:"tty",name:"terminal",args:["private"]}]}});
    if(mode==="legacy")send({method:"_auth/status_update",params:{authStatus:{kind:"gateway",label:"Custom",token:"private",account:{email:"a@b",plan:"pro",id:"private"}}}});
  }else if(method==="quota/status"){
    if(mode==="quota-wait")return;
@@ -1883,7 +1898,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      send({id,result:{outcome:"injected"}});
    }
  }else if(method==="session/prompt"){
-   if(mode==="resume-save"){
+   if(mode==="resume-route" || mode==="resume-save" || mode==="resume-refresh"){
      const text=params.prompt[0].text;
      send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text}}}});
      if(text==="first"){
@@ -2055,6 +2070,11 @@ createInterface({input:process.stdin}).on("line",line=>{
    send({id,result:{}});
    if(heldResume){send({id:heldResume,result:{}});heldResume=null;}
  }else if(method==="session/resume"){
+   if(mode==="resume-refresh" && readFileSync(log,"utf8").split("session/resume").length===2){
+     const options=configOptions();
+     options[1].options[0].options.pop();
+     send({id,result:{configOptions:options}});return;
+   }
    if((mode!=="resume-cap" && !mode.startsWith("resume-warm") && params.sessionId!==(mode==="resume-fork"?"forked":"hidden-session")) || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
    if(mode.startsWith("resume-goal")){
      goalUpdate("limited");
@@ -2115,7 +2135,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      },10);
      return;
    }
-   if(["resume-missing","resume-first","resume-config-error","resume-roots","resume-links","resume-context"].includes(mode)){
+   if(["resume-save","resume-missing","resume-first","resume-config-error","resume-roots","resume-links","resume-context"].includes(mode)){
      if(params.cwd!==process.cwd())process.exit(31);
      const notify=(sessionId,name)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"available_commands_update",availableCommands:[{name,description:"test"}]}}});
      notify("hidden-session","review");
@@ -2183,6 +2203,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      });
      return;
    }
+   if(mode==="gateway-login" && params.methodId===mode){send({id,result:{}});return;}
    if(params.methodId!=="api-key"||params._meta["api-key"].apiKey!=="test-key")process.exit(3);
    if(mode==="fail")send({id,error:{code:-32603,message:"private test-key"}});
    else send({id,result:{}});
@@ -11972,4 +11993,239 @@ async fn failed_append_is_visible_and_recovers_before_next_prompt() {
             .count(),
         2
     );
+}
+
+#[tokio::test]
+async fn explicit_model_recovers_from_removed_default_and_stale_catalog() {
+    for (field, stale) in [
+        ("initialConfig", false),
+        ("configOverrides", false),
+        ("configOverrides", true),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let base = root.join("宿主 data");
+        let agents = base.join("agents");
+        register_peer(
+            &agents,
+            "acp-custom",
+            if stale {
+                "resume-refresh"
+            } else {
+                "resume-save"
+            },
+            true,
+        );
+        let session = stale.then_some("hidden-session");
+        std::fs::create_dir_all(base.join("settings")).unwrap();
+        std::fs::write(
+            base.join("settings/acp-custom.json"),
+            r#"{"version":1,"configured":true,"values":{"pick":"gone","effort":"high"}}"#,
+        )
+        .unwrap();
+        db.call("task.put",json!({"id":"chat","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":session,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut peer = Peer::new(root);
+        let mut request = start(root, 1, "temporary");
+        request["method"] = json!("prompt.start");
+        request["params"] = json!({"taskId":"chat",(field):{"pick":"b"},"input":{"text":"case","skills":[],"files":[],"images":[],"textAttachments":[]}});
+        peer.send(request).await;
+        loop {
+            let f = peer.read().await;
+            if f.get("catalogId").is_some() {
+                peer.send(db.acp_response(f).await).await;
+            } else if f["event"]["type"] == "turn.completed" {
+                break;
+            } else {
+                assert!(
+                    f.get("error").is_none() && f["event"]["type"] != "provider.error",
+                    "{field} {f}"
+                );
+            }
+        }
+        peer.finish(true).await;
+        assert_eq!(
+            std::fs::read_to_string(agents.join("methods"))
+                .unwrap()
+                .matches("session/prompt")
+                .count(),
+            1
+        );
+    }
+}
+
+#[tokio::test]
+async fn native_account_reset_preserves_unrelated_settings_and_failed_login() {
+    for (engine, file, config) in [
+        (
+            "codex",
+            ".codex/config.toml",
+            "model_provider = \"custom\"\nmodel = \"keep\"\n[model_providers.custom]\nbase_url = \"https://gateway.example\"\n",
+        ),
+        (
+            "claude",
+            ".claude/settings.json",
+            r#"{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example","ANTHROPIC_API_KEY":"secret","OTHER":"keep"}}"#,
+        ),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let dir = root.join("宿主 data/agents");
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut peer = Peer::new(root);
+        if engine == "claude" {
+            register_peer(&dir, engine, "gateway-login", true);
+            std::fs::write(&path, config).unwrap();
+            let reply = peer
+                .agents(
+                    &db,
+                    "agent.authenticate",
+                    json!({"engine":engine,"methodId":"gateway-login"}),
+                )
+                .await;
+            assert_eq!(reply["result"], json!({}), "{reply}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), config);
+        }
+        for (method, mode) in [
+            ("agent.authenticate", "fail"),
+            ("agent.authenticate", "normal"),
+            ("agent.logout", "normal"),
+        ] {
+            register_peer(&dir, engine, mode, true);
+            std::fs::write(&path, config).unwrap();
+            let mut params = json!({"engine":engine});
+            if method == "agent.authenticate" {
+                params["methodId"] = json!("api-key");
+                params["credentials"] = json!({"apiKey":"test-key"});
+            }
+            let reply = peer.agents(&db, method, params).await;
+            let after = std::fs::read_to_string(&path).unwrap();
+            if mode == "fail" {
+                assert!(reply.get("error").is_some());
+                assert_eq!(after, config);
+            } else {
+                assert_eq!(reply["result"], json!({}), "{reply}");
+                if engine == "codex" {
+                    assert!(
+                        after.contains("model_provider = \"openai\"")
+                            && after.contains("[model_providers.custom]")
+                            && after.contains("keep"),
+                        "{after}"
+                    );
+                } else {
+                    assert_eq!(
+                        serde_json::from_str::<Value>(&after).unwrap(),
+                        json!({"env":{"OTHER":"keep"}})
+                    );
+                }
+            }
+        }
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
+async fn codex_resume_routes_only_the_old_session_to_the_current_gateway() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "codex", "resume-route", true);
+    let home = root.join(".codex");
+    std::fs::create_dir_all(&home).unwrap();
+    let config = r#"model_provider = "OpenAI"
+[model_providers.OpenAI]
+name = "Codexly"
+base_url = "https://current.example/v1"
+wire_api = "responses"
+experimental_bearer_token = "secret-key"
+[model_providers.OpenAI.http_headers]
+X-Test = "secret-header"
+"#;
+    std::fs::write(home.join("config.toml"), config).unwrap();
+    db.call("task.put",json!({"id":"chat","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"chat"})).await;
+    assert!(
+        page["result"]["turns"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty()),
+        "{page}"
+    );
+    let reply = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.read",
+        json!({"taskId":"chat"}),
+    )
+    .await;
+    assert!(reply.get("result").is_some(), "{reply}");
+    for n in 1..=2 {
+        let mut request = start(root, n, "temporary");
+        request["method"] = json!("prompt.start");
+        request["params"] = json!({"taskId":"chat","input":{"text":"case","skills":[],"files":[],"images":[],"textAttachments":[]}});
+        peer.send(request).await;
+        loop {
+            let f = peer.read().await;
+            if f.get("catalogId").is_some() {
+                peer.send(db.acp_response(f).await).await;
+            } else if f["event"]["type"] == "turn.completed" {
+                break;
+            } else {
+                assert!(
+                    f.get("error").is_none() && f["event"]["type"] != "provider.error",
+                    "{f}"
+                );
+            }
+        }
+    }
+    peer.finish(true).await;
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("session/prompt").count(), 2);
+    assert_eq!(log.matches("session/load").count(), 2);
+    assert_eq!(log.matches("session/resume").count(), 4, "{log}");
+    assert_eq!(
+        std::fs::read_to_string(home.join("config.toml")).unwrap(),
+        config
+    );
+}
+
+#[tokio::test]
+async fn provider_retry_is_bound_to_the_engine_session_and_reason() {
+    for (engine, mode, attempts) in [
+        ("codex", "resume-deny-policy", 1),
+        ("codex", "resume-deny-other", 1),
+        ("acp-custom", "resume-deny-repeat", 1),
+        ("codex", "resume-deny-repeat", 2),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let agents = root.join("宿主 data/agents");
+        register_peer(&agents, engine, mode, true);
+        db.call("task.put",json!({"id":"chat","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut peer = Peer::new(root);
+        let reply = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "session.config.read",
+            json!({"taskId":"chat"}),
+        )
+        .await;
+        assert!(reply.get("error").is_some(), "{reply}");
+        peer.finish(true).await;
+        let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+        assert_eq!(
+            log.matches("session/resume").count(),
+            attempts,
+            "{engine} {mode} {log}"
+        );
+        assert!(!log.contains("session/new"));
+    }
 }

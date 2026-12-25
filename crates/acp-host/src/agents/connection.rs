@@ -43,6 +43,7 @@ pub(crate) enum Restore<'a> {
     Replay(ReplaySender),
     Fork(Option<(&'a str, bool)>),
     Config {
+        overrides: [Option<&'a Value>; 2],
         directories: Option<&'a Value>,
         change: Option<&'a Value>,
         state: bool,
@@ -58,7 +59,14 @@ pub(crate) enum SessionEdit<'a> {
 enum Action<'a> {
     Rename(&'a str, &'a str),
     Delete(&'a str),
-    Load(&'a str, &'a Path, ReplaySender, &'a mut bool, Vec<PathBuf>),
+    Load(
+        &'a str,
+        &'a Path,
+        ReplaySender,
+        &'a mut bool,
+        Vec<PathBuf>,
+        &'a OnceLock<String>,
+    ),
     Fork(
         &'a str,
         &'a Path,
@@ -85,7 +93,9 @@ enum Action<'a> {
         Option<std::sync::Arc<elicitation::Attempt>>,
     ),
     Codefree(&'a codefree::Login, &'a str),
-    Logout,
+    Logout {
+        native: bool,
+    },
 }
 
 pub(super) fn attempt_id(attempt: &Value) -> Result<&str> {
@@ -322,7 +332,7 @@ async fn exchange(
         .is_some_and(|m| m.get("codexly.dev/signedIn") == Some(&Value::Bool(true)));
     // 诊断只验证 initialize 响应，未登录不影响协议可用性。
     if codefree && !signed_in && !matches!(action, Action::Codefree(..) | Action::Doctor) {
-        if matches!(action, Action::Logout) {
+        if matches!(action, Action::Logout { .. }) {
             return Ok(json!({}));
         }
         return match action {
@@ -439,7 +449,7 @@ async fn exchange(
             }
             Ok(json!({"sessionId":child,"replay":caps.load_session}))
         }
-        Action::Load(id, cwd, tx, replayable, roots) => {
+        Action::Load(id, cwd, tx, replayable, roots, mismatch) => {
             *replayable = caps.load_session;
             if !caps.load_session {
                 return Err(FAILED);
@@ -461,7 +471,7 @@ async fn exchange(
             )
             .await
             .map_err(|_| FAILED)?
-            .map_err(|e| settings::restore_error(e, id))?;
+            .map_err(|e| settings::restore_error(e, id, mismatch))?;
             tx.send(ReplayEvent::End).await.map_err(|_| FAILED)?;
             if caps.session_capabilities.close.is_some() {
                 timeout(
@@ -670,8 +680,8 @@ async fn exchange(
                 .map_err(|_| FAILED)?;
             Ok(json!({}))
         }
-        Action::Logout => {
-            let application = providers::connection(engine, saved).is_some();
+        Action::Logout { native } => {
+            let application = native || providers::connection(engine, saved).is_some();
             if caps.auth.logout.is_none() {
                 return if application {
                     Ok(json!({}))
@@ -1343,9 +1353,13 @@ impl Catalog {
         }
         let base = self.dir.parent().ok_or(FAILED)?;
         let previous = settings::initialization(base, key, task, cwd).await?;
-        let selected = match &restore {
-            Restore::Config { directories, .. } => *directories,
-            Restore::Replay(_) | Restore::Fork(_) => None,
+        let (selected, overrides) = match &restore {
+            Restore::Config {
+                directories,
+                overrides,
+                ..
+            } => (*directories, *overrides),
+            Restore::Replay(_) | Restore::Fork(_) => (None, [None; 2]),
         };
         let roots = settings::session_roots(cwd, previous.as_ref(), selected)?;
         let frozen = previous
@@ -1366,6 +1380,7 @@ impl Catalog {
                 return Err(FAILED);
             }
             Restore::Config {
+                overrides,
                 directories: None,
                 change: None,
                 state: false,
@@ -1415,6 +1430,7 @@ impl Catalog {
             let mut bound = None;
             let action = Action::Create(settings::Creation {
                 dedicated: None,
+                overrides,
                 roots: roots.clone(),
                 host,
                 task,
@@ -1439,6 +1455,7 @@ impl Catalog {
             {
                 let (reply, rx) = tokio::sync::oneshot::channel();
                 let initial = live::Initial {
+                    overrides: overrides.map(|v| v.cloned()),
                     previous: previous.cloned(),
                     task: task.clone(),
                     change: change.cloned(),
@@ -1465,6 +1482,7 @@ impl Catalog {
                     &None,
                     base.join("history").join(key),
                     Some(initial),
+                    None,
                 )
                 .await;
                 rx.await
@@ -1554,121 +1572,165 @@ impl Catalog {
             _ => None,
         };
         let mut replayable = true;
-        let action = match restore {
-            Restore::Fork(point) => Action::Fork(id, cwd, point, Default::default(), roots),
-            Restore::Replay(tx) => Action::Load(id, cwd, tx, &mut replayable, roots),
-            Restore::Config {
-                change,
-                state,
-                mut slot,
-                ..
-            } => {
-                let revision = revision.ok_or(FAILED)?;
-                // pending 先用短连接完成初始化，落盘成功前不能发布可复用的会话。
-                if let Some(slot) = slot.as_deref_mut()
-                    && completing
-                {
-                    Live::close(slot).await;
+        let mut restore = restore;
+        let mut routed = None;
+        // 仅在 load/resume 明确报告供应商不匹配时重试一次。此时尚未提交配置或消息。
+        let result = loop {
+            let mismatch = OnceLock::new();
+            let action = match &mut restore {
+                Restore::Fork(point) => {
+                    Action::Fork(id, cwd, *point, Default::default(), roots.clone())
                 }
-                if let Some(slot) = slot.filter(|_| !completing) {
-                    let binding = live::Binding {
-                        revision: revision.clone(),
-                        project: task["projectId"].as_str().unwrap_or("temporary").to_owned(),
-                        task: task["id"].as_str().ok_or(FAILED)?.to_owned(),
-                        engine: engine.to_owned(),
-                        id: id.to_owned(),
-                        cwd: cwd.to_owned(),
-                        record: record.clone(),
-                        saved: saved.clone(),
-                    };
-                    if !slot
-                        .as_ref()
-                        .is_some_and(|live| live.matches(&binding, &previous, &roots))
+                Restore::Replay(tx) => Action::Load(
+                    id,
+                    cwd,
+                    tx.clone(),
+                    &mut replayable,
+                    roots.clone(),
+                    &mismatch,
+                ),
+                Restore::Config {
+                    change,
+                    state,
+                    slot,
+                    ..
+                } => {
+                    let (change, state) = (*change, *state);
+                    let revision = revision.clone().ok_or(FAILED)?;
+                    // pending 先用短连接完成初始化，落盘成功前不能发布可复用的会话。
+                    if let Some(slot) = slot.as_deref_mut()
+                        && completing
                     {
-                        // 路由已变时不能关闭仍有子任务等待审批的连接，也不能转发新请求。
-                        if slot.as_ref().is_some_and(|live| live.background.busy()) {
-                            return Err(FAILED);
-                        }
                         Live::close(slot).await;
-                        *slot = Live::start(
-                            host,
-                            binding,
-                            roots.clone(),
-                            &previous,
-                            base.join("history").join(key),
-                            None,
-                        )
-                        .await;
                     }
-                    if let Some(live) = slot {
-                        let values = change.map(settings::change_values).transpose()?;
-                        let response = live.request(values.as_ref(), state, cancel).await;
-                        if response == Err(settings::MISSING) && retry.is_some() {
+                    if let Some(slot) = slot.as_deref_mut().filter(|_| !completing) {
+                        let binding = live::Binding {
+                            revision: revision.clone(),
+                            project: task["projectId"].as_str().unwrap_or("temporary").to_owned(),
+                            task: task["id"].as_str().ok_or(FAILED)?.to_owned(),
+                            engine: engine.to_owned(),
+                            id: id.to_owned(),
+                            cwd: cwd.to_owned(),
+                            record: record.clone(),
+                            saved: saved.clone(),
+                        };
+                        if !slot
+                            .as_ref()
+                            .is_some_and(|live| live.matches(&binding, &previous, &roots))
+                        {
+                            // 路由已变时不能关闭仍有子任务等待审批的连接，也不能转发新请求。
+                            if slot.as_ref().is_some_and(|live| live.background.busy()) {
+                                return Err(FAILED);
+                            }
                             Live::close(slot).await;
-                            return create(
-                                task,
-                                previous.as_ref(),
-                                roots,
-                                change,
-                                state,
-                                Some(slot),
+                            *slot = Live::start(
+                                host,
+                                binding,
+                                roots.clone(),
+                                &previous,
+                                base.join("history").join(key),
+                                None,
+                                routed.as_ref(),
                             )
                             .await;
                         }
-                        let options = match response {
-                            Ok(options) => options,
-                            Err(error) => {
-                                // 预留的连接槽不代表恢复成功，失败后下次读取必须重新确认写入权。
-                                if !live.background.busy() {
-                                    Live::close(slot).await;
-                                }
-                                return Err(error);
+                        if let Some(live) = slot {
+                            let values = change.map(settings::change_values).transpose()?;
+                            let response = live.request(values.as_ref(), state, cancel).await;
+                            if engine == "codex"
+                                && routed.is_none()
+                                && response == Err(FAILED)
+                                && let Some(target) = live.state.mismatch.get().cloned()
+                                && !live.background.busy()
+                                && !cancel.is_cancelled()
+                            {
+                                Live::close(slot).await;
+                                routed = Some(native::resume_record(&record, &target).await?);
+                                continue;
                             }
-                        };
-                        if writing {
-                            live.confirmed = Some(
-                                settings::save_configuration(
-                                    host,
-                                    base,
-                                    key,
+                            if routed.is_none()
+                                && response == Err(settings::MISSING)
+                                && retry.is_some()
+                            {
+                                Live::close(slot).await;
+                                return create(
                                     task,
-                                    previous,
-                                    settings::Save::Config(&options),
-                                    cancel,
+                                    previous.as_ref(),
+                                    roots,
+                                    change,
+                                    state,
+                                    Some(slot),
                                 )
-                                .await?,
-                            );
+                                .await;
+                            }
+                            let options = match response {
+                                Ok(options) => options,
+                                Err(error) => {
+                                    // 预留的连接槽不代表恢复成功，失败后下次读取必须重新确认写入权。
+                                    if !live.background.busy() {
+                                        Live::close(slot).await;
+                                    }
+                                    return Err(error);
+                                }
+                            };
+                            if writing {
+                                live.confirmed = Some(
+                                    settings::save_configuration(
+                                        host,
+                                        base,
+                                        key,
+                                        task,
+                                        previous,
+                                        settings::Save::Config(&options),
+                                        cancel,
+                                    )
+                                    .await?,
+                                );
+                            }
+                            return Ok((options, recovered));
                         }
-                        return Ok((options, recovered));
                     }
+                    Action::Resume(
+                        settings::Resume {
+                            mismatch: &mismatch,
+                            overrides,
+                            roots: roots.clone(),
+                            observer: snapshot::Observer::new(host, engine, revision),
+                            updates: Default::default(),
+                            include_state: state,
+                            id,
+                            cwd,
+                            frozen,
+                            values: previous.as_ref().and_then(|v| v.get("configuration")),
+                            change,
+                            commands: None,
+                        },
+                        &mut replayable,
+                    )
                 }
-                Action::Resume(
-                    settings::Resume {
-                        roots,
-                        observer: snapshot::Observer::new(host, engine, revision),
-                        updates: Default::default(),
-                        include_state: state,
-                        id,
-                        cwd,
-                        frozen,
-                        values: previous.as_ref().and_then(|v| v.get("configuration")),
-                        change,
-                        commands: None,
-                    },
-                    &mut replayable,
-                )
+            };
+            let result = tokio::select! {
+                biased;
+                _=cancel.cancelled()=>Err(FAILED),
+                result=probe(engine,routed.as_ref().unwrap_or(&record),cwd,action,&saved)=>result,
+            };
+            if engine == "codex"
+                && routed.is_none()
+                && result == Err(FAILED)
+                && let Some(target) = mismatch.get()
+                && !cancel.is_cancelled()
+            {
+                routed = Some(native::resume_record(&record, target).await?);
+                continue;
             }
-        };
-        let result = tokio::select! {
-            biased;
-            _=cancel.cancelled()=>Err(FAILED),
-            result=probe(engine,&record,cwd,action,&saved)=>result,
+            break result;
         };
         // Agent 明确撤回 loadSession 时，即使恢复失败也要在释放缓存租约前撤销旧回收资格。
         if !replayable {
             crate::task::update_policy(base.join("history").join(key), false).await;
         }
-        if result == Err(settings::MISSING)
+        if routed.is_none()
+            && result == Err(settings::MISSING)
             && let Some((change, state)) = retry
         {
             let roots = settings::session_roots(cwd, previous.as_ref(), selected)?;
@@ -1863,8 +1925,26 @@ impl Catalog {
             }
             "catalog.import" => Action::Import(host),
             "agent.inspect" => Action::Inspect(host, cwd, None),
-            "agent.authenticate" => authentication(self, engine, p)?,
-            "agent.logout" if p.as_object().is_some_and(|m| m.len() == 1) => Action::Logout,
+            "agent.authenticate" => {
+                let action = authentication(self, engine, p)?;
+                if engine == "codex"
+                    || (engine == "claude"
+                        && !p["methodId"]
+                            .as_str()
+                            .is_some_and(|id| id.starts_with("gateway")))
+                {
+                    native_update = native::reset(engine, &record).await?;
+                }
+                action
+            }
+            "agent.logout" if p.as_object().is_some_and(|m| m.len() == 1) => {
+                if matches!(engine, "codex" | "claude") {
+                    native_update = native::reset(engine, &record).await?;
+                }
+                Action::Logout {
+                    native: native_update.is_some(),
+                }
+            }
             _ => return Err(FAILED),
         };
         if matches!(
@@ -1884,9 +1964,15 @@ impl Catalog {
         if let (Ok(page), Some(update)) = (&mut result, native_update) {
             self.locked_write(host, engine, Change::Native(update))
                 .await?;
-            page["restartRequired"] = json!(false);
+            if edit.is_some() {
+                page["restartRequired"] = json!(false);
+            }
             self.restart.borrow_mut().remove(engine);
-        } else if let Ok(page) = &result
+            if method != "agent.logout" {
+                edit = None;
+            }
+        }
+        if let Ok(page) = &result
             && let Some(edit) = edit.filter(providers::Edit::changed)
         {
             let update = providers::Update {

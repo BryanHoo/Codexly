@@ -2,6 +2,7 @@ use super::*;
 use connection::live::Updates;
 
 pub(in crate::agents) struct Creation<'a> {
+    pub overrides: [Option<&'a Value>; 2],
     pub dedicated: Option<Box<connection::live::Dedicated>>,
     pub roots: Vec<PathBuf>,
     pub host: &'a Host,
@@ -156,6 +157,7 @@ pub(in crate::agents) async fn create(
         state
             .restore_options(
                 Some(saved),
+                req.overrides,
                 req.previous.and_then(|p| p.get("configuration")),
                 native_model,
             )

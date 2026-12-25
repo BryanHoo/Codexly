@@ -12,6 +12,7 @@ pub(super) struct Capabilities {
 // 能力与用量只属于当前原生连接。视图不持有 Updates 的事件发送端，关闭连接时队列才能排空。
 #[derive(Default)]
 pub(super) struct SessionState {
+    pub(super) mismatch: OnceLock<String>,
     pub(super) capabilities: OnceLock<Capabilities>,
     pub(super) retire: CancellationToken,
     usage: std::sync::Mutex<Value>,
@@ -200,6 +201,7 @@ pub(crate) struct Live {
 }
 
 pub(super) struct Initial {
+    pub overrides: [Option<Value>; 2],
     pub previous: Option<Value>,
     pub task: Value,
     pub change: Option<Value>,
@@ -278,6 +280,7 @@ impl Live {
         confirmed: &Option<Value>,
         dir: PathBuf,
         initial: Option<Initial>,
+        routed: Option<&Value>,
     ) -> Option<Self> {
         // 新建与恢复共用容量限制。只回收已退订且无后台写入的连接，等待后再次检查名额。
         if host
@@ -311,7 +314,14 @@ impl Live {
                 state: state.clone(),
                 opened: opened.clone(),
                 roots: roots.clone(),
-                binding: binding.clone(),
+                // 进程池按实际启动环境隔离。视图仍按原始配置和摘要判断能否继续复用此会话。
+                binding: match routed {
+                    None => binding.clone(),
+                    Some(record) => Rc::new(Binding {
+                        record: record.clone(),
+                        ..(*binding).clone()
+                    }),
+                },
                 configuration: confirmed
                     .as_ref()
                     .and_then(|v| v.get("configuration"))
@@ -550,6 +560,7 @@ impl SessionJob {
             let mut bound = None;
             let key = &initial.key;
             let action = Action::Create(settings::Creation {
+                overrides: initial.overrides.each_ref().map(Option::as_ref),
                 host,
                 task: &initial.task,
                 previous: initial.previous.as_ref(),

@@ -109,6 +109,32 @@ fn accepts(option: &Value, value: &Value) -> bool {
     }
 }
 
+fn model_option(options: &[Value]) -> Option<&Value> {
+    options
+        .iter()
+        .find(|o| o["type"] == "select" && (o["category"] == "model" || o["id"] == "model"))
+}
+
+pub(crate) fn missing_prompt_model(
+    engine: &Value,
+    options: &Value,
+    overrides: [Option<&Value>; 2],
+) -> bool {
+    // CodeFree O 在原连接内刷新模型，普通 ACP 只能在提交前重新读取会话目录。
+    let Some(option) = options.as_array().and_then(|items| model_option(items)) else {
+        return false;
+    };
+    let Some(id) = option["id"].as_str() else {
+        return false;
+    };
+    engine != codefree::ENGINE
+        && overrides
+            .into_iter()
+            .flatten()
+            .find_map(|v| v.get(id))
+            .is_some_and(|v| v.is_string() && !accepts(option, v))
+}
+
 fn models(options: &[Value]) -> Result<Value> {
     let select = |category: &str| {
         options
@@ -328,9 +354,7 @@ impl<'a> Session<'a> {
     }
 
     fn model(&self) -> Option<&Value> {
-        self.options
-            .iter()
-            .find(|o| o["type"] == "select" && (o["category"] == "model" || o["id"] == "model"))
+        model_option(&self.options)
     }
 
     fn route(&self, defaults: &mut Value, native: &str) -> Result<()> {
@@ -488,12 +512,21 @@ impl<'a> Session<'a> {
     async fn restore_options(
         &mut self,
         frozen: Option<&Value>,
+        overrides: [Option<&Value>; 2],
         confirmed: Option<&Value>,
         native: Option<&str>,
     ) -> Result<()> {
         // 首次初始化严格应用冻结值，恢复时仅沿用该任务已确认的选项。
         if let Some(saved) = frozen {
             let (mut defaults, _) = self.defaults(saved, None).await?;
+            // 默认模型已下架时，先按本次显式选择校验依赖档位。冻结记录保持原样，失败后仍能重试。
+            if let Some(model) = self.model()
+                && let Some(id) = model["id"].as_str()
+                && defaults.get(id).is_some_and(|old| !accepts(model, old))
+                && let Some(value) = overrides.into_iter().flatten().find_map(|v| v.get(id))
+            {
+                defaults[id] = value.clone();
+            }
             if let Some(model) = native {
                 self.route(&mut defaults, model)?;
             }
@@ -963,6 +996,8 @@ pub(super) async fn save_configuration(
 }
 
 pub(super) struct Resume<'a> {
+    pub mismatch: &'a OnceLock<String>,
+    pub overrides: [Option<&'a Value>; 2],
     pub observer: Option<snapshot::Observer>,
     pub roots: Vec<PathBuf>,
     pub id: &'a str,
@@ -977,8 +1012,31 @@ pub(super) struct Resume<'a> {
 
 pub(super) const MISSING: &str = "ACP_SESSION_MISSING";
 
+// 旧适配器只在首行返回诊断。完整匹配两种已知格式，禁止从普通错误的附加说明提取路由。
+fn legacy_provider(detail: &str) -> Option<&str> {
+    let line = detail.lines().next()?;
+    let line = line
+        .strip_prefix("failed to load configuration: ")
+        .unwrap_or(line);
+    if let Some(rest) = line.strip_prefix("Cannot change this thread's model provider from `") {
+        let (old, new) = rest.strip_suffix("` on resume.")?.split_once("` to `")?;
+        return (!new.is_empty() && !new.contains('`')).then_some(old);
+    }
+    let quoted = line
+        .strip_prefix("This chat uses model provider ")?
+        .strip_suffix(", which is no longer configured.")?;
+    quoted
+        .strip_prefix('“')
+        .and_then(|s| s.strip_suffix('”'))
+        .or_else(|| quoted.strip_prefix('"')?.strip_suffix('"'))
+}
+
 // 只接受 ACP 规定的错误码或 Codex 适配器明确指向本会话的诊断，不能按模糊字符串重建。
-pub(super) fn restore_error(error: agent_client_protocol::Error, id: &str) -> &'static str {
+pub(super) fn restore_error(
+    error: agent_client_protocol::Error,
+    id: &str,
+    mismatch: &OnceLock<String>,
+) -> &'static str {
     let detail = match i32::from(error.code) {
         -32002 => return MISSING,
         -32603 => error.data.as_ref().and_then(|d| d["details"].as_str()),
@@ -1000,6 +1058,27 @@ pub(super) fn restore_error(error: agent_client_protocol::Error, id: &str) -> &'
         }
         _ => None,
     };
+    let data = error.data.as_ref().unwrap_or(&Value::Null);
+    if matches!(i32::from(error.code), -32600 | -32603)
+        && data.get("sessionId").is_none_or(|s| s == id)
+    {
+        let target = match data.get("reason") {
+            Some(reason)
+                if matches!(
+                    reason.as_str(),
+                    Some("model_provider_mismatch" | "model_provider_not_configured")
+                ) =>
+            {
+                data["modelProvider"].as_str()
+            }
+            None => detail.and_then(legacy_provider),
+            _ => None,
+        };
+        if let Some(target) = target.filter(|v| v.len() <= 128) {
+            let _ = mismatch.set(target.to_owned());
+            return FAILED;
+        }
+    }
     if detail.is_some_and(|s| {
         s == format!("no rollout found for thread id {id}")
             || s == format!("thread not found: {id}")
@@ -1020,6 +1099,8 @@ pub(super) async fn resume(
     agy: bool,
 ) -> Result<Value> {
     let Resume {
+        mismatch,
+        overrides,
         observer,
         roots,
         id,
@@ -1058,7 +1139,7 @@ pub(super) async fn resume(
             .map_err(|_| FAILED)?
             .map(|s| (s.config_options, s.modes))
     }
-    .map_err(|e| restore_error(e, id.0.as_ref()));
+    .map_err(|e| restore_error(e, id.0.as_ref(), mismatch));
     let (options, modes) = match session {
         Ok(session) => session,
         Err(error) => {
@@ -1076,7 +1157,9 @@ pub(super) async fn resume(
         let mut state = Session::open(cx, id.clone(), options, modes, codefree, agy)?;
         // 恢复响应前的通知只描述初始状态，必须先于任务配置应用。
         state.apply_pending(&updates)?;
-        state.restore_options(frozen, values, native_model).await?;
+        state
+            .restore_options(frozen, overrides, values, native_model)
+            .await?;
         state.apply_pending(&updates)?;
         if let Some(change) = change {
             state.change(change).await?;

@@ -255,7 +255,10 @@ impl Process {
             let binding = &job.binding;
             let result = async {
                 initialize_session(init, &binding.engine, &job.updates)?;
+                let state=job.updates.lock().map_err(|_|FAILED)?.state.clone();
                 let request = settings::Resume {
+                    mismatch:&state.mismatch,
+                    overrides: [None; 2],
                     roots: if caps.additional_directories.is_some() {
                         job.roots
                     } else {

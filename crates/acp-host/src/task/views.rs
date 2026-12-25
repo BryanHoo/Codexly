@@ -218,6 +218,7 @@ impl View {
                         &cwd,
                         &cancel,
                         crate::agents::Restore::Config {
+                            overrides: [None; 2],
                             directories: None,
                             change,
                             state: method == "session.state.read",

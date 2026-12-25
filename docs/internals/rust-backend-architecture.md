@@ -237,7 +237,11 @@ Agent 主动回退时，宿主等待当前写入完成，标记历史不完整�
 
 [应用侧供应商路由](../../crates/acp-host/src/agents/providers.rs)已接入 `providers.list`、`providers.set` 和 `providers.disable`。身份连接先按协商能力恢复路由。恢复失败时允许修复配置，禁止凭未恢复的身份启用。仅在供应商、协议和地址一致且未指定请求头时沿用原凭据，公开结果不含请求头和厂商元数据。路由写入复用共享存储锁，在锁内重读 `settings/<engine>.json`，保留并发修改的默认值并拒绝覆盖已变化的路由。写入后清理设置快照。Codex 与 Claude 的原生供应商跳过应用旧副本。
 
-[原生供应商配置](../../crates/acp-host/src/agents/native.rs)通过同一组 Provider 接口读取、设置和禁用。Codex 修改当前配置档的供应商选择并保留非托管表。Claude 在 settings.json 中映射 Anthropic、Bedrock 和 Vertex。宿主先保留文件原文，ACP 验证通过后再领取 `native-config` 锁，复核内容并原子替换。登录文件不参与写入，系统环境和钥匙串中的密钥不复制到配置文件。常驻连接复用前复核启动登记、原生文件和设置摘要。摘要变化时，空闲连接重启并恢复原生会话，后台仍在写入或等待审批时拒绝切换。提交回合配置前再次复核，变化时拒绝发送。原生账号登录或登出时的路由重置、已发送回合期间的路由变更处理仍待迁移。
+[原生供应商配置](../../crates/acp-host/src/agents/native.rs)通过同一组 Provider 接口读取、设置和禁用。Codex 修改当前配置档的供应商选择并保留非托管表。Claude 在 settings.json 中映射 Anthropic、Bedrock 和 Vertex。宿主先保留文件原文，ACP 验证通过后再领取 `native-config` 锁，复核内容并原子替换。登录文件不参与写入，系统环境和钥匙串中的密钥不复制到配置文件。常驻连接复用前复核启动登记、原生文件和设置摘要。摘要变化时，空闲连接重启并恢复原生会话，后台仍在写入或等待审批时拒绝切换。提交回合配置前再次复核，变化时拒绝发送。Codex 和 Claude 在原生账号登录或登出成功后重置文件路由，Claude 的 gateway 登录保留路由。已发送回合期间的路由变更处理仍待迁移。
+
+Codex 恢复旧会话遇到明确的供应商冲突时，宿主可用当前供应商替代已移除的旧 ID，最多重试一次。进程池按实际启动环境隔离，内联令牌和请求头仅通过环境变量引用。旧 ID 为内置 openai、与现有表冲突或需要隔离配置目录时拒绝恢复。外部路由覆盖和无法完整转换的供应商配置暂不支持重映射。
+
+首次发送时，显式模型可替代已经下架的冻结默认模型，依赖选项仍按新模型校验。普通 ACP 的模型列表缺少显式选择时，宿主在提交前最多重连一次，CodeFree O 继续在原连接刷新。
 
 [`agents.install`](../../crates/acp-host/src/agents/install.rs) 与本机发现共用托管安装流程。Codex、Claude 和 CodeFree O 按内置 npm 版本安装，Antigravity 按平台校验 SHA-512。手动安装可修复损坏的托管修订。已启用的旧版在后台顺序准备，按[主程序启动时间和原修订](../../crates/acp-host/src/agents/release.rs)选择完整版本。
 

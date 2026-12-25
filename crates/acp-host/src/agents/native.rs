@@ -371,6 +371,164 @@ fn route(engine: &str, text: &str, record: &Value, inherit: bool) -> Result<Valu
     Ok(claude_route(&config["env"]))
 }
 
+async fn source(engine: &str, record: &Value) -> Result<(PathBuf, Option<String>)> {
+    if engine == "codex"
+        && ["CODEX_CONFIG", "MODEL_PROVIDER", "OPENAI_BASE_URL"]
+            .iter()
+            .any(|k| variable(record, k).is_some())
+    {
+        return Err(FAILED);
+    }
+    let path = path(engine, record)?;
+    let source = path.clone();
+    let before = spawn_blocking(move || read(&source))
+        .await
+        .map_err(|_| FAILED)??;
+    Ok((path, before))
+}
+
+// 旧 ID 只用于通过 Codex 的线程校验。拒绝内置名称、配置深合并和无法无损转换的认证方式。
+pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Value> {
+    if matches!(target, "openai" | "__proto__" | "constructor" | "prototype")
+        || target.is_empty()
+        || target.len() > 128
+        || !target
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return Err(FAILED);
+    }
+    let (_, text) = source("codex", record).await?;
+    let doc = text
+        .unwrap_or_default()
+        .parse::<DocumentMut>()
+        .map_err(|_| FAILED)?;
+    let providers = doc.get("model_providers");
+    if providers.is_some_and(|p| !p.is_table_like() || p.get(target).is_some())
+        || doc.get("openai_base_url").is_some()
+        || profile(&doc)
+            .and_then(|p| p.get("openai_base_url"))
+            .is_some()
+    {
+        return Err(FAILED);
+    }
+    let active = profile(&doc)
+        .and_then(|p| p.get("model_provider"))
+        .or_else(|| doc.get("model_provider"));
+    let mut launch = record.clone();
+    let env = &mut launch["env"];
+    let provider = if active.is_none_or(|id| id.as_str() == Some("openai")) {
+        if providers.is_some_and(|p| p.get("openai").is_some()) {
+            return Err(FAILED);
+        }
+        json!({"name":"OpenAI","wire_api":"responses","requires_openai_auth":true,"supports_websockets":true})
+    } else {
+        let current = providers
+            .and_then(|p| p.get(active?.as_str()?))
+            .and_then(Item::as_table_like)
+            .ok_or(FAILED)?;
+        if current.iter().any(|(k, _)| {
+            !matches!(
+                k,
+                "name"
+                    | "base_url"
+                    | "wire_api"
+                    | "experimental_bearer_token"
+                    | "http_headers"
+                    | "env_key"
+                    | "requires_openai_auth"
+            )
+        }) || current
+            .get("wire_api")
+            .is_some_and(|v| v.as_str() != Some("responses"))
+            || current
+                .get("requires_openai_auth")
+                .is_some_and(|v| v.as_bool() != Some(false))
+        {
+            return Err(FAILED);
+        }
+        let url = current
+            .get("base_url")
+            .and_then(Item::as_str)
+            .filter(|s| endpoint(s))
+            .ok_or(FAILED)?;
+        let mut provider = json!({"name":"Codexly","base_url":url,"wire_api":"responses","requires_openai_auth":false});
+        // ACP 会把 CODEX_CONFIG 展开为命令行参数，只传环境变量名，不传令牌或请求头原文。
+        if let Some(token) = current.get("experimental_bearer_token") {
+            if current.get("env_key").is_some() {
+                return Err(FAILED);
+            }
+            env["CODEXLY_PROVIDER_TOKEN"] = json!(
+                token
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or(FAILED)?
+            );
+            provider["env_key"] = json!("CODEXLY_PROVIDER_TOKEN");
+        } else if let Some(key) = current.get("env_key") {
+            let key = key.as_str().ok_or(FAILED)?;
+            if key.starts_with("CODEXLY_") || variable(record, key).is_none() {
+                return Err(FAILED);
+            }
+            provider["env_key"] = json!(key);
+        }
+        if let Some(headers) = current.get("http_headers") {
+            for (i, (name, value)) in headers.as_table_like().ok_or(FAILED)?.iter().enumerate() {
+                if i >= 128 {
+                    return Err(FAILED);
+                }
+                let key = format!("CODEXLY_PROVIDER_HEADER_{i}");
+                env[&key] = json!(value.as_str().ok_or(FAILED)?);
+                provider["env_http_headers"][name] = json!(key);
+            }
+        }
+        provider
+    };
+    env["MODEL_PROVIDER"] = json!(target);
+    env["CODEX_CONFIG"] =
+        json!(json!({"model_provider":target,"model_providers":{(target):provider}}).to_string());
+    Ok(launch)
+}
+
+// 登录前记录旧路由，成功后再由 native-config 锁内的原文比较保护并发编辑。
+pub(super) async fn reset(engine: &str, record: &Value) -> Result<Option<Update>> {
+    let (path, before) = source(engine, record).await?;
+    let Some(text) = before.as_deref() else {
+        return Ok(None);
+    };
+    let after = if engine == "codex" {
+        let doc = text.parse::<DocumentMut>().map_err(|_| FAILED)?;
+        let active = profile(&doc)
+            .and_then(|p| p.get("model_provider"))
+            .or_else(|| doc.get("model_provider"));
+        if active.is_none_or(|v| v.as_str() == Some("openai"))
+            && doc.get("openai_base_url").is_none()
+            && profile(&doc)
+                .and_then(|p| p.get("openai_base_url"))
+                .is_none()
+        {
+            return Ok(None);
+        }
+        codex(text, None)?
+    } else {
+        if !route(engine, text, record, false)?["baseUrl"]
+            .as_str()
+            .is_some_and(endpoint)
+        {
+            return Ok(None);
+        }
+        claude(text, None, record)?
+    };
+    if after.len() > LIMIT {
+        return Err(FAILED);
+    }
+    Ok(Some(Update {
+        path,
+        before,
+        after,
+    }))
+}
+
 pub(super) async fn prepare(
     engine: &str,
     record: &Value,
@@ -390,19 +548,10 @@ pub(super) async fn prepare(
         providers::Edit::Disable(id) if providers::native(engine, id, None) => None,
         _ => return Ok(None),
     };
-    if engine == "codex"
-        && (!valid_key
-            || ["CODEX_CONFIG", "MODEL_PROVIDER", "OPENAI_BASE_URL"]
-                .iter()
-                .any(|k| variable(record, k).is_some()))
-    {
+    if engine == "codex" && !valid_key {
         return Err(FAILED);
     }
-    let path = path(engine, record)?;
-    let source = path.clone();
-    let before = spawn_blocking(move || read(&source))
-        .await
-        .map_err(|_| FAILED)??;
+    let (path, before) = source(engine, record).await?;
     let text = before.as_deref().unwrap_or_default();
     if let Some(c) = input {
         if !endpoint(c["baseUrl"].as_str().ok_or(FAILED)?)
@@ -502,6 +651,29 @@ pub(super) async fn project(engine: &str, record: &Value, page: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn resume_never_merges_a_previous_route_or_forwards_account_auth_to_a_gateway() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("config.toml");
+        let record = json!({"env":{"CODEX_HOME":tmp.path(),"CODEX_CONFIG":"","MODEL_PROVIDER":"","OPENAI_BASE_URL":""}});
+        fs::write(
+            &file,
+            "[model_providers.old]\nbase_url='https://old.example'",
+        )
+        .unwrap();
+        for target in ["openai", "old", "bad.key", "bad\nid", "__proto__"] {
+            assert!(resume_record(&record, target).await.is_err());
+        }
+        let launch = resume_record(&record, "previous").await.unwrap();
+        let config: Value =
+            serde_json::from_str(launch["env"]["CODEX_CONFIG"].as_str().unwrap()).unwrap();
+        let provider = &config["model_providers"]["previous"];
+        assert_eq!(provider["requires_openai_auth"], true);
+        assert!(provider.get("base_url").is_none());
+        fs::write(file,"model_provider='new'\n[model_providers.new]\nbase_url='https://current.example'\nrequires_openai_auth=true").unwrap();
+        assert!(resume_record(&record, "previous").await.is_err());
+    }
 
     #[test]
     fn codex_preserves_foreign_slots_and_rejects_malformed_config() {

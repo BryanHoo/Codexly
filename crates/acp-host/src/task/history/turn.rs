@@ -666,8 +666,10 @@ pub(in crate::task) async fn start<'a>(
     let context = continuation::prepare(host, scope, &task, params, &dir, cancel).await?;
     // 优先沿用创建时的常驻连接。短连接初始化完成后最多再恢复一次，避免重复投递。
     let mut retried = false;
+    let overrides = [params.get("initialConfig"), params.get("configOverrides")];
     let mut options = loop {
         let restore = Restore::Config {
+            overrides,
             directories: message["params"]["input"].get("directories"),
             change: None,
             state: false,
@@ -681,8 +683,15 @@ pub(in crate::task) async fn start<'a>(
         if let Some(bound) = bound {
             task = bound;
         }
-        if view.live.is_some() {
-            break options;
+        if let Some(live) = &view.live {
+            if retried
+                || live.background.busy()
+                || !crate::agents::missing_prompt_model(&task["provider"], &options, overrides)
+            {
+                break options;
+            }
+            // 只在发送前重读同一会话。关闭后仍要核对任务身份，绝不重放 prompt。
+            view.close_session().await;
         }
         if retried {
             return None;

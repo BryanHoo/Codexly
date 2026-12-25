@@ -554,6 +554,7 @@ pub(super) async fn read(
                         &cwd,
                         &cancel,
                         crate::agents::Restore::Config {
+                            overrides: [None; 2],
                             directories: None,
                             change: None,
                             state: true,

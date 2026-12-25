@@ -184,6 +184,10 @@ fn stage(
     loop {
         let update = match next.take().or_else(|| steering::event(&mut rx))? {
             ReplayEvent::Start => {
+                // 供应商重试不能把两次 load 的内容拼接为同一份历史。
+                if started && (current.is_some() || number != 0) {
+                    return None;
+                }
                 started = true;
                 continue;
             }

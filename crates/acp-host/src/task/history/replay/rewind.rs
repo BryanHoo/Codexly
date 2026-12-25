@@ -108,6 +108,7 @@ pub(in crate::task) async fn start(
             &cwd,
             cancel,
             Restore::Config {
+                overrides: [None; 2],
                 directories: None,
                 change: None,
                 state: false,
