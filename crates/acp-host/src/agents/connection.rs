@@ -1112,6 +1112,7 @@ async fn probe(
                             && state.loading
                         {
                             if msg.params()["sessionId"] == root.as_ref() {
+                                state.rewind.replay(incoming);
                                 state.notify(incoming);
                             }
                             return Ok(());
@@ -1715,7 +1716,9 @@ impl Catalog {
                                         key,
                                         task,
                                         previous,
-                                        settings::Save::Config(&options),
+                                        settings::Save::Config(
+                                            options.get("configOptions").unwrap_or(&options),
+                                        ),
                                         cancel,
                                     )
                                     .await?,

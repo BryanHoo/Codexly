@@ -243,13 +243,24 @@ impl Catalog {
                 cmd.stdout(Stdio::null());
             }
             let scope = name.split_once('/').ok_or(VERIFY)?.0;
-            cmd.arg(&cli)
-                .arg("install")
-                .arg(format!("--registry={registry}"))
+            // 适配器与原生 CLI 必须一起切源，避免用户的 scope 配置把依赖拉回故障源。
+            cmd.arg(&cli).arg("install");
+            if engine == "codex" {
+                cmd.arg(format!("--@openai:registry={registry}"));
+            }
+            cmd.arg(format!("--registry={registry}"))
                 .arg(format!("--{scope}:registry={registry}"))
                 .args(["--fetch-retries=0", "--fetch-timeout=30000", "--prefix"])
                 .arg(staging.path())
-                .args(["--no-audit", "--no-fund", "--omit=dev", "--", spec])
+                .args([
+                    "--no-audit",
+                    "--no-fund",
+                    "--omit=dev",
+                    "--include=optional",
+                    "--",
+                    spec,
+                ])
+                .env_remove("CODEXLY_LAN_PASSWORD")
                 .env("PATH", &path)
                 .current_dir(staging.path())
                 .stdin(Stdio::null())

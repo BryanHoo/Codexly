@@ -395,6 +395,7 @@ export const AgentMutationErrorCodeSchema = Type.Union([
   Type.Literal("UPDATE_NOT_AVAILABLE"),
   Type.Literal("UPDATE_CHECK_FAILED"),
   Type.Literal("UPDATE_INSTALL_FAILED"),
+  Type.Literal("UPDATE_ROLLBACK_FAILED"),
   Type.Literal("PET_NOT_FOUND"),
   Type.Literal("PET_ASSET_INVALID"),
   Type.Literal("PET_DOWNLOAD_FAILED"),

@@ -42,6 +42,7 @@ pub(in crate::agents) enum SessionEvent {
 #[derive(Default)]
 pub(in crate::agents) struct Updates {
     pub(in crate::agents) loading: bool,
+    pub(in crate::agents) changed: watch::Sender<()>,
     pub(super) state: SharedState,
     pub opened: OpenUrls,
     pub(in crate::agents) events: Option<mpsc::Sender<SessionEvent>>,
@@ -85,6 +86,7 @@ impl Updates {
                 {
                     *current = usage;
                 }
+                return;
             }
             Some("config_option_update") => {
                 self.config = Some(settings::ConfigUpdate::options(
@@ -101,12 +103,16 @@ impl Updates {
                 ));
             }
             Some("available_commands_update") => {
-                if let Some(list) = preview::project_commands(&update["availableCommands"]) {
-                    self.commands = Some(list);
+                let Some(list) = preview::project_commands(&update["availableCommands"]) else {
+                    return;
+                };
+                if self.commands.as_ref() == Some(&list) {
+                    return;
                 }
+                self.commands = Some(list);
             }
             Some("session_info_update") => {
-                self.goal.notify(update);
+                let goal_changed = self.goal.notify(update);
                 // 应用标题由用户或应用生成，原生标题不参与同步。显式 null 表示清空时间。
                 if let Some(value) = update.get("updatedAt") {
                     if value.is_null() {
@@ -115,9 +121,15 @@ impl Updates {
                         let units: Vec<_> = text.encode_utf16().take(16384).collect();
                         self.updated_at = Some(Value::String(String::from_utf16_lossy(&units)));
                     }
+                } else if !goal_changed {
+                    return;
                 }
             }
-            _ => {}
+            _ => return,
+        }
+        // 同一轮突发公告只唤醒一次命令循环。不能复用目标确认信号，避免普通配置更新确认目标操作。
+        if self.goal.ready {
+            self.changed.send_replace(());
         }
     }
 

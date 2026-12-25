@@ -22,6 +22,7 @@ use tokio::{
 
 const PACKAGE: &str = "@bryanhu/codexly";
 const FAILED: &str = "UPDATE_INSTALL_FAILED";
+pub(super) const ROLLBACK_FAILED: &str = "UPDATE_ROLLBACK_FAILED";
 const UNAVAILABLE: &str = "UPDATE_NOT_AVAILABLE";
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -138,8 +139,9 @@ async fn prepare(
         || verify(root, &target, true).await.is_err()
     {
         progress("rolling-back", 90);
-        if npm.replace(prefix, &backup, elevated).await.is_err()
-            || verify(root, &current.to_string(), true).await.is_err()
+        if let Err(code) = npm
+            .rollback(root, prefix, &backup, &current.to_string(), elevated)
+            .await
         {
             let _ = work.keep();
             let _ = writeln!(
@@ -147,6 +149,7 @@ async fn prepare(
                 "更新失败且回滚未完成，旧包保留在 {}",
                 backup.display()
             );
+            return Err(code);
         }
         return Err(FAILED);
     }
@@ -347,6 +350,22 @@ impl Npm<'_> {
         })
         .await
         .map_err(|_| FAILED)?
+    }
+
+    async fn rollback(
+        &self,
+        root: &Path,
+        prefix: &Path,
+        backup: &Path,
+        version: &str,
+        elevated: bool,
+    ) -> Result<()> {
+        if self.replace(prefix, backup, elevated).await.is_err()
+            || verify(root, version, true).await.is_err()
+        {
+            return Err(ROLLBACK_FAILED);
+        }
+        Ok(())
     }
 
     async fn replace(&self, prefix: &Path, archive: &Path, elevated: bool) -> Result<()> {
@@ -661,5 +680,12 @@ else {{
                 assert!(home.join("bin/codexly").exists(), "必须真正执行回滚安装");
             }
         }
+        // npm 能安装备份，但恢复后的服务无法启动，不能提示用户直接重试。
+        let broken = home.join("bryanhu-codexly-100.0.1.tgz");
+        assert!(broken.exists());
+        assert_eq!(
+            npm.rollback(&root, home, &broken, "100.0.1", false).await,
+            Err("UPDATE_ROLLBACK_FAILED")
+        );
     }
 }

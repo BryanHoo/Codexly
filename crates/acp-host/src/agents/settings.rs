@@ -305,14 +305,15 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    async fn publish_goal(&mut self, updates: &connection::live::SharedUpdates) -> Result<()> {
+    async fn publish_state(&mut self, updates: &connection::live::SharedUpdates) -> Result<()> {
         self.apply_pending(updates)?;
         let (tx, state) = {
             let latest = updates.lock().map_err(|_| FAILED)?;
-            (
-                latest.events.clone().ok_or(FAILED)?,
-                latest.snapshot(Value::Array(self.options.clone()))?,
-            )
+            // 快照超过广播上限时仍须交付回合结果，显式读取继续按原契约报错。
+            let Ok(state) = latest.snapshot(Value::Array(self.options.clone())) else {
+                return Ok(());
+            };
+            (latest.events.clone().ok_or(FAILED)?, state)
         };
         tx.send(connection::live::SessionEvent::State(state))
             .await
@@ -1210,14 +1211,14 @@ async fn serve(
     // 仅在目标会话恢复并确认初始选项后接受实时公告。
     updates.lock().map_err(|_| FAILED)?.observer = observer;
     if let Some(mut commands) = commands {
-        let mut goals = {
+        let mut changes = {
             let mut state = updates.lock().map_err(|_| FAILED)?;
             state.goal.ready = true;
-            state.goal.current.subscribe()
+            state.changed.subscribe()
         };
         loop {
             let request = tokio::select! {
-                changed=goals.changed()=>{changed.map_err(|_|FAILED)?;state.publish_goal(&updates).await?;continue;}
+                changed=changes.changed()=>{changed.map_err(|_|FAILED)?;state.publish_state(&updates).await?;continue;}
                 command=commands.recv()=>match command{Some(r)=>r,None=>break},
             };
             // 排队期间原回合可能已经结束。空闲连接绝不把引导转成新 prompt。
@@ -1244,6 +1245,7 @@ async fn serve(
                         state.apply_pending(&updates)?;
                         if let Some(prompt) = request.prompt {
                             updates.lock().map_err(|_| FAILED)?.output = Some(prompt.output.clone());
+                            state.publish_state(&updates).await?;
                             let prompt_response = cx.send_request(PromptRequest::new(id.clone(), prompt.blocks)).block_task();
                             tokio::pin!(prompt_response);
                             // 取消通知不能替代 prompt 终态。先发取消再结束审批，宽限期间继续消费合法的迟到更新。
@@ -1262,7 +1264,7 @@ async fn serve(
                                 tokio::select! {
                                     biased;
                                     result=&mut wait=>break result,
-                                    changed=goals.changed()=>{changed.map_err(|_|FAILED)?;state.publish_goal(&updates).await?;}
+                                    changed=changes.changed()=>{changed.map_err(|_|FAILED)?;state.publish_state(&updates).await?;}
                                     Some(read)=commands.recv()=>{
                                         if let Some(blocks)=read.steer{
                                             if prompt.interrupt.is_cancelled(){
@@ -1307,6 +1309,7 @@ async fn serve(
                                 state.output=None;
                                 state.prompted=true;
                             }
+                            state.publish_state(&updates).await?;
                             return match result {
                                 Some(result)=>result.map(|r|json!(r.stop_reason)).map_err(|_|FAILED),
                                 None=>{

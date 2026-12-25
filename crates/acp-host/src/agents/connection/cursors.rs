@@ -128,6 +128,15 @@ pub(in crate::agents) struct Rewind {
 }
 
 impl Rewind {
+    // load 回放只重建当前连接的游标。历史回退撤销旧锚点，不能触发实时裁剪或令新游标失效。
+    pub(super) fn replay(&mut self, u: &Value) {
+        match u["sessionUpdate"].as_str() {
+            Some("cursor_update") => self.cursors.cursor(u, "rewind"),
+            Some("session_rewound") => self.cursors = Cursors::default(),
+            _ => (),
+        }
+    }
+
     pub(super) fn notify(&mut self, u: &Value) -> Option<Value> {
         if u["sessionUpdate"] == "cursor_update" {
             self.cursors.cursor(u, "rewind");

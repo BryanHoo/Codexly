@@ -75,13 +75,15 @@ impl Goal {
                 .is_some_and(|goal| goal["status"] == "active")
     }
 
-    pub fn notify(&self, update: &Value) {
+    pub fn notify(&self, update: &Value) -> bool {
         if !self.actions.is_empty()
             && let Some(raw) = update["_meta"]["jetbrains"]["air"].get("goal")
             && let Some(goal) = project(raw)
         {
             self.current.send_replace(Some(goal));
+            return true;
         }
+        false
     }
     pub fn snapshot(&self, state: &mut Value) {
         if let Some(goal) = self.current.borrow().as_ref() {

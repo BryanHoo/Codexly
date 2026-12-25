@@ -221,7 +221,7 @@ impl View {
                             overrides: [None; 2],
                             directories: None,
                             change,
-                            state: method == "session.state.read",
+                            state: change.is_some() || method == "session.state.read",
                             slot: (task["sessionId"].is_null()
                                 || goal.is_some()
                                 || !self.leases.is_empty()
@@ -231,7 +231,12 @@ impl View {
                     )
                     .await
                     .ok()
-                    .map(|(options, _)| options)
+                    .map(|(mut state, _)| {
+                        if change.is_none() {return state}
+                        // 完成配置落盘后再通知其他视图。写入回执仍只包含选项数组。
+                        let _=host.send(json!({"projectId":scope["id"],"event":{"provider":task["provider"],"type":"acp.session.updated","taskId":id,"payload":{"state":state}}}));
+                        state["configOptions"].take()
+                    })
             }
             .await;
             // 绑定校验失败或配置未能提交时，原进程可能仍持有旧身份或未确认值。

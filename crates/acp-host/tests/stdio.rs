@@ -12,6 +12,7 @@ const HOST: &str = env!("CARGO_BIN_EXE_acp-host");
 struct Peer {
     child: Child,
     output: BufReader<ChildStdout>,
+    foreground: Vec<Value>,
 }
 
 impl Peer {
@@ -81,7 +82,11 @@ impl Peer {
             .spawn()
             .unwrap();
         let output = BufReader::new(child.stdout.take().unwrap());
-        Self { child, output }
+        Self {
+            child,
+            output,
+            foreground: Vec::new(),
+        }
     }
 
     async fn send(&mut self, frame: Value) {
@@ -100,15 +105,24 @@ impl Peer {
     }
 
     async fn read_with_timeout(&mut self, seconds: u64) -> Value {
-        let mut line = String::new();
-        timeout(
-            Duration::from_secs(seconds),
-            self.output.read_line(&mut line),
-        )
+        timeout(Duration::from_secs(seconds), async {
+            loop {
+                let mut line = String::new();
+                self.output.read_line(&mut line).await.unwrap();
+                let frame: Value = serde_json::from_str(&line).unwrap();
+                // 前台状态与命令回执分开收集，避免异步广播占用下一个请求的回执。
+                let event = &frame["event"];
+                if event["type"] == "acp.session.updated"
+                    && event["payload"]["state"]["foreground"].is_string()
+                {
+                    self.foreground.push(frame);
+                } else {
+                    return frame;
+                }
+            }
+        })
         .await
         .unwrap()
-        .unwrap();
-        serde_json::from_str(&line).unwrap()
     }
 
     async fn finish(&mut self, success: bool) {
@@ -916,6 +930,11 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
     let calls = std::fs::read_to_string(root.path().join("calls")).unwrap();
     assert_eq!(calls.lines().count(), 2);
     assert!(calls.contains("registry.npmmirror.com"));
+    assert!(
+        calls
+            .lines()
+            .all(|line| line.contains("--include=optional"))
+    );
     std::fs::remove_file(row["args"][0].as_str().unwrap()).unwrap();
     std::fs::write(root.path().join("broken"), "").unwrap();
     let failed = peer.agents(&db, "agents.install", params.clone()).await;
@@ -942,11 +961,12 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
             .starts_with("ACP_AGENT_INSTALL_FAILED:")
     );
     assert!(!dir.join("codex.json").exists());
-    assert!(
-        std::fs::read_to_string(root.path().join("calls"))
-            .unwrap()
-            .contains("@openai/codex@0.178.0")
-    );
+    let calls = std::fs::read_to_string(root.path().join("calls")).unwrap();
+    let install = calls
+        .lines()
+        .find(|line| line.contains("@openai/codex@0.178.0"))
+        .unwrap();
+    assert!(install.contains("--@openai:registry="));
     peer.finish(true).await;
 }
 
@@ -1674,6 +1694,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode==="resume-route" || mode==="replay" || mode==="resume-first" || mode==="resume-missing" || mode==="resume-evicted")agentCapabilities.loadSession=true;
    if(mode.startsWith("load-")){agentCapabilities.loadSession=true;agentCapabilities.sessionCapabilities={close:{}};}
    if(mode.startsWith("resume"))agentCapabilities.sessionCapabilities={resume:{},close:{}};
+   if(mode==="resume-rewind-load")delete agentCapabilities.sessionCapabilities.resume;
    if(mode.startsWith("resume-warm"))delete agentCapabilities.sessionCapabilities.close;
    if(mode==="resume-warm-crash" || mode==="resume-multi-crash" || mode.endsWith("-eof")){
      const crash=setInterval(()=>{
@@ -1768,6 +1789,12 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode!=="resume-fork" || params.sessionId!=="hidden-session" || params.cwd!==process.cwd() || params.cursorId)process.exit(61);
    send({id,result:{sessionId:"forked"}});
  }else if(method==="session/load"){
+   if(mode==="resume-rewind-load"){
+     const notify=update=>send({method:"session/update",params:{sessionId:params.sessionId,update}});
+     notify({sessionUpdate:"session_rewound",cursorId:"historical"});
+     notify({sessionUpdate:"cursor_update",cursorId:"before",anchor:{type:"user_message",position:"before",messageId:"2"},capabilities:{rewind:{}}});
+     send({id,result:{configOptions:configOptions()}});return;
+   }
    if(mode==="resume-busy-load"){send({id,error:{code:-32600,message:"busy",data:{reason:"thread_active_writer",threadId:params.sessionId}}});return;}
    if(mode==="resume-fork" && params.sessionId==="forked"){
      for(const [sessionUpdate,messageId,text] of [["user_message_chunk","u","提问"],["agent_message_chunk","r","校准后的回复"]])
@@ -1964,7 +1991,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      notify({sessionUpdate:"user_message_chunk",messageId,content:{type:"text",text:"private"}});
      notify({sessionUpdate:"agent_message_chunk",messageId,content:{type:"text",text:"回复"+messageId}});
      if(sequence===1 && mode.startsWith("resume-rewind-air"))notify({sessionUpdate:"cursor_update",cursorId:"after",anchor:{type:"agent_message",position:"after",messageId},capabilities:{rewind:{}}});
-     if(sequence===2 && !mode.startsWith("resume-rewind-air")){
+     if(sequence===2 && mode!=="resume-rewind-load" && !mode.startsWith("resume-rewind-air")){
        notify({sessionUpdate:"cursor_update",cursorId:"before",anchor:{type:"user_message",position:"before",messageId},capabilities:{rewind:{}}});
        notify({sessionUpdate:"cursor_update",cursorId:"before",...(mode.endsWith("-revoke")?{capabilities:{fork:{}}}:{})});
      }
@@ -4811,10 +4838,23 @@ async fn task_request(
     let mut request = start(root, 1, project);
     request["method"] = json!(method);
     request["params"] = params;
+    let mut published = None;
     peer.send(request).await;
     loop {
         let frame = peer.read().await;
+        if method == "session.config.write" && frame["event"]["type"] == "acp.session.updated" {
+            assert_eq!(frame["projectId"], project);
+            published = Some(frame["event"]["payload"]["state"]["configOptions"].clone());
+            continue;
+        }
         if frame.get("catalogId").is_none() {
+            if method == "session.config.write" {
+                assert_eq!(
+                    published.as_ref(),
+                    frame.get("result"),
+                    "只广播已确认的选项"
+                );
+            }
             return frame;
         }
         peer.send(db.acp_response(frame).await).await;
@@ -6774,6 +6814,7 @@ async fn session_config_retained_views_share_one_live_session_and_close_on_last_
 async fn session_rewind_commits_only_the_confirmed_last_turn() {
     use sha2::{Digest, Sha256};
     for suffix in [
+        "load",
         "auto",
         "ok",
         "wrong",
@@ -6862,7 +6903,7 @@ async fn session_rewind_commits_only_the_confirmed_last_turn() {
             peer.finish(true).await;
             continue;
         }
-        let success = matches!(suffix, "ok" | "air");
+        let success = matches!(suffix, "load" | "ok" | "air");
         for (index, expected) in [(0, false), (1, success)] {
             let result = task_request(
                 &mut peer,
@@ -8383,6 +8424,20 @@ async fn text_turn_streams_and_commits_before_completion() {
                 "{event}"
             );
             assert_eq!(event["event"]["payload"]["request"], url);
+            assert!(peer.foreground.iter().all(
+                |frame| frame["projectId"] == "temporary" && frame["event"]["taskId"] == "chat"
+            ));
+            let states: Vec<_> = peer
+                .foreground
+                .iter()
+                .map(|f| &f["event"]["payload"]["state"])
+                .collect();
+            assert_eq!(states[0]["foreground"], "running");
+            assert!(
+                states.iter().any(|s| s["foreground"] == "running"
+                    && s["availableCommands"][0]["name"] == "review")
+            );
+            assert_eq!(states.last().unwrap()["foreground"], "idle");
             verify_background(&mut peer, &db, root, &agents, &completed).await;
         }
         assert_eq!(form_resolved, mode == "resume-first");
@@ -11282,6 +11337,9 @@ async fn idle_model_updates_use_launch_binding_and_recheck_after_claim() {
             let mut changed = false;
             loop {
                 let frame = peer.read().await;
+                if frame["event"]["type"] == "acp.session.updated" {
+                    continue;
+                }
                 let config = frame["payload"]["key"] == "acp-config-cache:acp-custom";
                 if config && frame["operation"] == "acp.storage.claim" {
                     let dir = base.join("settings");
@@ -11305,6 +11363,16 @@ async fn idle_model_updates_use_launch_binding_and_recheck_after_claim() {
                 .await;
             assert_eq!(frame.get("result"), Some(&Value::Null));
         } else {
+            let frame = timeout(Duration::from_secs(3), peer.read_task_frame(&db))
+                .await
+                .expect("模型变化应主动广播");
+            assert_eq!(frame["projectId"], "temporary");
+            assert_eq!(frame["event"]["type"], "acp.session.updated");
+            assert_eq!(frame["event"]["taskId"], "t");
+            assert_eq!(
+                frame["event"]["payload"]["state"]["configOptions"][1]["currentValue"],
+                "b"
+            );
             let page = wait_for_model(&mut peer, &db, "b", "high").await;
             assert_eq!(page["modelOptions"].as_array().unwrap().len(), 2);
             assert!(!page.to_string().contains("foreign"));

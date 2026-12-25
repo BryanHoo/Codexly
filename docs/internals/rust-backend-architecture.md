@@ -153,7 +153,7 @@ Codex 明确报告当前原生会话丢失时，只有空闲任务的初始化�
 
 领取先写 `starting`，只有确认未发送才能撤销。手动领取回执丢失或重启遇到未决记录时返回 `SUBMISSION_OUTCOME_UNKNOWN`，不重发。宿主接受回合后保存 `started` 和运行中回执，再删除条目。恢复时只清理已接受记录。该回执表示宿主接受发送，不保证外部 Agent 已执行。
 
-[末轮回退](../../crates/acp-host/src/task/history/replay/rewind.rs)通过 `session.rewind` 校验已绑定的空闲会话、历史完整性和 `expectedTurnId`。首轮、后台段、归档任务及带继承前缀的分支不能回退。活动回合只保存首次用户回显的原生消息 ID，优先定位末轮用户输入之前的游标，也可使用上一轮助手回复之后的游标。[游标表](../../crates/acp-host/src/agents/connection/cursors.rs)只使用当前连接公布且仍允许回退的锚点，最多保留 4096 项。
+[末轮回退](../../crates/acp-host/src/task/history/replay/rewind.rs)通过 `session.rewind` 校验已绑定的空闲会话、历史完整性和 `expectedTurnId`。首轮、后台段、归档任务及带继承前缀的分支不能回退。活动回合只保存首次用户回显的原生消息 ID，优先定位末轮用户输入之前的游标，也可使用上一轮助手回复之后的游标。[游标表](../../crates/acp-host/src/agents/connection/cursors.rs)只使用当前连接公布且仍允许回退的锚点，最多保留 4096 项。恢复连接时接收根会话在 `session/load` 期间公布的回退游标。回放中的 `session_rewound` 只清空此前的游标，不裁剪本地历史。
 
 在历史写锁内逐行暂存前缀，发送请求前标记历史待校准。标准 `session/rewind` 须同时收到成功回执和唯一匹配的 `session_rewound` 通知。仅在标准方法明确返回 `-32601`、Agent 已声明 AIR `sessionRewind` 且游标仍有效时尝试 `_session/rewind`。两种方法各限 15 秒。确认后原子切换历史代际，明确拒绝时恢复旧头，未知结果保留旧正文和待校准标记。
 
@@ -204,6 +204,8 @@ Agent 主动回退时，宿主等待当前写入完成，标记历史不完整�
 [压缩摘要与会话消息](../../crates/acp-host/src/task/history/replay/items/notices.rs)由活动回合与历史回放共用。按原生 ID 原位更新，独立于普通助手回复分组。压缩分块通过 `compaction.summary_delta` 交付，每回合共用 32 KiB UTF-8 预算，截断保留完整字符并计入提示。完整摘要覆盖分块，字段省略保留原值，显式 `null` 清空。会话消息以 `commentary` 展示，完整消息替换旧分块，图片和音频暂以占位符展示。两类条目均不参与回放指纹。历史修复优先按相邻条目 ID 定位，旧版匿名消息按正文序号补齐。
 
 当前原生会话的 `notice` 在活动回合和空闲常驻连接上均可触发 `task.notice`。项目和任务取自连接绑定，仅交付标题、描述和严重级别。空标题与其他会话的提示不交付，历史回放忽略提示。
+
+常驻连接通过 `acp.session.updated` 向同一项目和任务的视图广播配置、可用命令、更新时间、目标和前台运行状态。回合开始和结束分别发布 `running` 和 `idle`。配置写入在保存成功后广播完整状态，调用方仍收到选项数组。
 
 [活动快照](../../crates/acp-host/src/task/views.rs)允许生成和等待审批期间订阅、退订及读取任务。回合持续持有缓存租约和历史写锁，最后一个视图退订不会关闭运行中的进程。读取只使用已提交历史，不触发回放或修复。首屏追加运行中回合，旧页保留原游标范围。历史读取后同步采集正文、计划、上下文占用及待审批请求，快照和事件按同一顺序写出。输出预算不足时拒绝快照，不确认事件检查点。
 
@@ -310,7 +312,7 @@ codeagent doctor
 - 读取旧 v1 配置，保留登记路径、主目录、平台目标及选项。macOS LaunchAgent、Ubuntu systemd 用户服务改为执行原生入口。Windows 用[无控制台的 Rust 入口](../../crates/web-server/windows_login.rs)承接计划任务，保留普通用户登录、隐藏窗口、等待服务退出及原退出码。旧 `--autostart <node> <cli> autostart run --config …` 仅按旧格式读取并验证私有配置路径，绝不执行传入的 Node 或脚本。校验并原子替换登记，失败恢复旧配置和登记，路径变化可用 `repair --now` 修复。保留 [v1 配置与权限规则](../user/web-autostart.zh-CN.md)。
 - [启动检查](../../crates/web-server/src/entry.rs)、[独立更新进程](../../crates/web-server/src/package_update.rs)和 [Web 更新接口](../../crates/web-server/src/updates.rs)使用同一个 [Rust 版本检查模块](../../crates/web-server/src/update_registry.rs)。Web 查询直接访问 Registry，CLI 和 Web 通过同一 Rust 更新进程重新核验安装前缀与目标版本。更新进程在临时目录中用 npm 打包旧版和同版 ACP 宿主，验收新包后离线替换，启动探测失败时从本地备份回滚。只有带发行标记的构建在非托管启动时才自动检查。检查失败继续启动，交互式确认默认拒绝，成功后带原参数重启一次。保留更新日志、镜像回退、超时、进度、同一检查复用、并发安装互斥、`restart-required` 和错误码。桌面继续用 [Tauri 签名更新](https://v2.tauri.app/plugin/updater/)。
 - 更新校验和编排全部在 Rust。复用当前语义，目标版本须高于本地且不高于核实的最新版本。仅在实际 npm 安装管理动作调用外部 npm，限定包名、目标版本、当前全局前缀、参数和授权方式，不接受远端提供的命令或路径。区分 npx 临时安装与全局安装，禁止误改另一套 Node 前缀。先缓存并验证原主包与当前平台宿主、下载并验证新包，再开始替换。使用安装目录外的短时 Rust 更新进程执行替换和回滚，浏览器断开不取消已开始的替换。Windows 须先验证[正在使用的文件限制](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew)，若需退出后替换，先安全收尾并记录可恢复进度。不能结束其他用户任务来取得文件锁。
-- 新进程须验证同版宿主、静态资源和启动就绪，失败回滚原包与登记。回滚失败保留备份、单独报告并提供恢复位置。更新器只回滚程序，不自动恢复旧数据库。分别验证旧 JS 更新器升级到 Rust 版，以及 Rust 版后续自更新。
+- 新进程须验证同版宿主、静态资源和启动就绪，失败回滚原包与登记。回滚失败保留备份并报告不可重试的 `UPDATE_ROLLBACK_FAILED`，备份路径只写入服务器终端。更新器只回滚程序，不自动恢复旧数据库。分别验证旧 JS 更新器升级到 Rust 版，以及 Rust 版后续自更新。
 
 ## ACP 宿主的迁移契约
 

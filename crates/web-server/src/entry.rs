@@ -273,6 +273,7 @@ impl Runtime {
         let (worker_dir, mut child) = package_update::launch(&self.node, latest, true).await?;
         let mut lines = BufReader::new(child.stdout.take().ok_or("无法读取更新进度")?).lines();
         let mut done = false;
+        let mut rollback_failed = false;
         while let Some(line) = lines.next_line().await? {
             let msg: Value = serde_json::from_str(&line)?;
             if let Some(p) = msg.get("progress") {
@@ -287,9 +288,13 @@ impl Runtime {
                 };
                 println!("[更新] {}% {}", p["percent"], label);
             }
+            rollback_failed |= msg["error"] == package_update::ROLLBACK_FAILED;
             done = msg["result"]["status"] == "restart-required";
         }
         if !child.wait().await?.success() || !done {
+            if rollback_failed {
+                return Err("更新失败，未能恢复原版本。请按终端提示查找备份。".into());
+            }
             return Err("更新安装失败".into());
         }
         // exec 不运行析构函数，先回收已退出的独立更新进程副本。

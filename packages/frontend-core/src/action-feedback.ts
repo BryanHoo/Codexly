@@ -323,6 +323,10 @@ function guidance(reason: string, zh: boolean): string | undefined {
       return zh
         ? "无法检查更新。请检查网络连接，稍后再试。"
         : "Cannot check for updates. Check the network and try later.";
+    case "UPDATE_ROLLBACK_FAILED":
+      return zh
+        ? "更新失败，未能恢复原版本。请勿重复安装，请在服务器终端查看备份位置。"
+        : "The update and rollback failed. Do not retry. Check the server logs for the backup location.";
     case "UPDATE_INSTALL_FAILED":
     case "failed to install the Codexly update":
       return zh

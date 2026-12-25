@@ -173,6 +173,11 @@ async fn invoke(state: &Server, version: &str) -> Result<Value, Response> {
             "UPDATE_NOT_AVAILABLE",
             "The requested update is not available",
         )),
+        Some(package_update::ROLLBACK_FAILED) => Err(error(
+            StatusCode::BAD_GATEWAY,
+            package_update::ROLLBACK_FAILED,
+            "Rollback failed. Check the server logs for the backup location.",
+        )),
         Some(code @ ("UPDATE_INSTALL_FAILED" | "UPDATE_CHECK_FAILED")) => Err((
             StatusCode::BAD_GATEWAY,
             Json(json!({"code":code,"message":"Package update failed","retryable":true})),
