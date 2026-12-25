@@ -294,6 +294,7 @@ async fn create(
             )
             .await
             .ok()?
+            .0
     } else {
         Value::Null
     };

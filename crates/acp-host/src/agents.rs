@@ -8,7 +8,7 @@ mod history;
 mod identity;
 pub use connection::doctor;
 pub(crate) use connection::{
-    Live, ReplayEvent, Restore, SessionJob, SnapshotProbe,
+    Live, ReplayEvent, Restore, SessionEdit, SessionJob, SnapshotProbe,
     live::{OpenUrls, Prompt, PromptEvent, SESSION_LIMIT, context_usage},
 };
 pub(crate) use elicitation::ChatQuestion;
@@ -16,6 +16,7 @@ pub(crate) use providers::{private_directory, values as valid_values};
 pub(crate) use settings::valid_change;
 mod discovery;
 mod install;
+mod instructions;
 mod native;
 mod npm_progress;
 mod preview;
@@ -30,6 +31,7 @@ use crate::transport::Host;
 use codexly_service::valid_agent_engine;
 use records::{read, registration};
 use serde_json::{Value, json};
+pub(crate) use snapshot::Observation;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeSet, HashMap},
@@ -196,6 +198,7 @@ struct Operation {
 pub struct Catalog {
     generations: tokio::sync::Semaphore,
     sessions: RefCell<Vec<(String, CancellationToken)>>,
+    groups: RefCell<Vec<std::rc::Weak<connection::pool::Group>>>,
     dir: PathBuf,
     application: Option<PathBuf>,
     selected: std::sync::Arc<release::Selected>,
@@ -222,6 +225,7 @@ impl Catalog {
             dir,
             generations: tokio::sync::Semaphore::new(2),
             sessions: RefCell::default(),
+            groups: RefCell::default(),
             scan: Mutex::new(false),
             checked: Cell::new(None),
             detected: RefCell::default(),

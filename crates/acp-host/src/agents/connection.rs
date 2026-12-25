@@ -2,6 +2,7 @@ mod children;
 pub(super) mod cursors;
 pub(super) mod generation;
 pub(super) mod live;
+pub(super) mod pool;
 use super::*;
 use agent_client_protocol::{
     Agent, Client, Lines, UntypedMessage,
@@ -12,8 +13,8 @@ use agent_client_protocol::{
             AuthMethod, AuthenticateRequest, BooleanConfigOptionCapabilities, ClientCapabilities,
             ClientSessionCapabilities, CloseSessionRequest, CompactionCapabilities,
             ElicitationCapabilities, ElicitationFormCapabilities, ElicitationUrlCapabilities,
-            Implementation, InitializeRequest, LoadSessionRequest, LogoutRequest,
-            NoticeCapabilities, PlanCapabilities, SessionConfigOptionsCapabilities,
+            Implementation, InitializeRequest, InitializeResponse, LoadSessionRequest,
+            LogoutRequest, NoticeCapabilities, PlanCapabilities, SessionConfigOptionsCapabilities,
             SubagentCapabilities,
         },
     },
@@ -48,7 +49,14 @@ pub(crate) enum Restore<'a> {
     },
 }
 
+pub(crate) enum SessionEdit<'a> {
+    Rename(&'a str),
+    Delete,
+}
+
 enum Action<'a> {
+    Rename(&'a str, &'a str),
+    Delete(&'a str),
     Load(&'a str, &'a Path, ReplaySender, &'a mut bool, Vec<PathBuf>),
     Fork(
         &'a str,
@@ -57,6 +65,7 @@ enum Action<'a> {
         cursors::Window,
         Vec<PathBuf>,
     ),
+    Pool(&'a mut pool::Process),
     Doctor,
     Settings(settings::Request<'a>),
     Import(&'a Host),
@@ -149,19 +158,76 @@ pub(super) fn signed_out() -> Value {
         "authStatus":{"kind":"none","label":"CodeFree O"},"authMethods":[{"id":"codefree-browser","name":"CodeFree O"}]})
 }
 
+fn initialize_session(
+    init: &InitializeResponse,
+    engine: &str,
+    shared: &live::SharedUpdates,
+) -> Result<()> {
+    let name = init.agent_info.as_ref().map_or(engine, |i| &i.name);
+    let directories = init
+        .agent_capabilities
+        .session_capabilities
+        .additional_directories
+        .is_some();
+    let label = init
+        .agent_info
+        .as_ref()
+        .and_then(|i| i.title.as_deref())
+        .filter(|s| !s.trim().is_empty() && s.len() <= 4096)
+        .unwrap_or(name);
+    let mut updates = shared.lock().map_err(|_| FAILED)?;
+    updates.agent_name = label.to_owned();
+    updates.rewind.load = init.agent_capabilities.load_session;
+    if let Some(meta) = init.meta.as_ref().and_then(|m| m.get("jetbrains")) {
+        updates.goal.negotiate(meta);
+        let air = &meta["air"];
+        updates.rewind.air = air["version"] == 1
+            && air["capabilities"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|v| v == "sessionRewind"));
+    }
+    let _ = updates.state.capabilities.set(live::Capabilities {
+        // 引导是 Codex 适配器扩展，不能仅凭同名元数据对其他 Agent 开放。
+        steering: init.agent_info.as_ref().is_some_and(|info| {
+            info.name == "@agentclientprotocol/codex-acp"
+                && semver::Version::parse(&info.version).is_ok_and(|v| {
+                    v.pre.is_empty() && v.build.is_empty() && (v.major, v.minor) >= (2, 8)
+                })
+        }) && init
+            .meta
+            .as_ref()
+            .and_then(|m| m.get("steering"))
+            .is_some_and(|v| v["supported"] == true),
+        close: init.agent_capabilities.session_capabilities.close.is_some(),
+        load: init.agent_capabilities.load_session,
+        image: init.agent_capabilities.prompt_capabilities.image,
+        directories,
+    });
+    Ok(())
+}
+
+// 只有预览协议区分未登录。凭据缺失、握手未登录和授权提示应给两端相同的错误。
+fn codefree_auth_error(action: &Action<'_>) -> &'static str {
+    match action {
+        Action::Settings(req) if req.method == "settings.preview" => codefree::AUTH_REQUIRED,
+        _ => FAILED,
+    }
+}
+
 async fn exchange(
     cx: ConnectionTo<Agent>,
     engine: &str,
     action: Action<'_>,
     rx: watch::Receiver<identity::Status>,
     saved: &Value,
+    native_model: Option<&str>,
 ) -> Result<Value> {
     let package: Value =
         serde_json::from_str(include_str!("../../../../package.json")).map_err(|_| FAILED)?;
     let mut session = ClientSessionCapabilities::new().config_options(
         SessionConfigOptionsCapabilities::new().boolean(BooleanConfigOptionCapabilities::new()),
     );
-    if matches!(&action,Action::Resume(req,_) if req.commands.is_some()) {
+    if matches!(action, Action::Pool(_)) {
         session = session
             .cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new())
             .rewind(agent_client_protocol::v1::schema::SessionRewindCapabilities::new());
@@ -170,8 +236,7 @@ async fn exchange(
         session =
             session.cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new());
     }
-    let projecting = matches!(action, Action::Load(..))
-        || matches!(&action,Action::Resume(req,_) if req.commands.is_some());
+    let projecting = matches!(action, Action::Load(..)) || matches!(action, Action::Pool(_));
     if projecting {
         session = session
             .compaction(CompactionCapabilities::new())
@@ -183,9 +248,7 @@ async fn exchange(
             .plan(PlanCapabilities::new())
             .subagents(SubagentCapabilities::new());
     }
-    if matches!(action, Action::Authenticate(_, _, Some(_)))
-        || matches!(&action,Action::Resume(req,_) if req.commands.is_some())
-    {
+    if matches!(action, Action::Authenticate(_, _, Some(_))) || matches!(action, Action::Pool(_)) {
         capabilities = capabilities.elicitation(
             ElicitationCapabilities::new()
                 .form(ElicitationFormCapabilities::new())
@@ -193,7 +256,9 @@ async fn exchange(
         );
     }
     // 仅为支持 AIR 的内置引擎声明回退能力，实际回退仍优先走标准方法。
-    if matches!(engine, "codex" | "claude") && matches!(&action, Action::Resume(..)) {
+    if matches!(engine, "codex" | "claude")
+        && matches!(&action, Action::Resume(..) | Action::Pool(_))
+    {
         capabilities = capabilities.meta(serde_json::Map::from_iter([(
             "jetbrains".into(),
             json!({"air":{"version":1,"capabilities":["sessionRewind"]}}),
@@ -229,38 +294,7 @@ async fn exchange(
         .additional_directories
         .is_some();
     if let Action::Resume(req, _) = &action {
-        let label = init
-            .agent_info
-            .as_ref()
-            .and_then(|i| i.title.as_deref())
-            .filter(|s| !s.trim().is_empty() && s.len() <= 4096)
-            .unwrap_or(name);
-        let mut updates = req.updates.lock().map_err(|_| FAILED)?;
-        updates.agent_name = label.to_owned();
-        updates.rewind.load = init.agent_capabilities.load_session;
-        if let Some(meta) = init.meta.as_ref().and_then(|m| m.get("jetbrains")) {
-            updates.goal.negotiate(meta);
-            let air = &meta["air"];
-            updates.rewind.air = air["version"] == 1
-                && air["capabilities"]
-                    .as_array()
-                    .is_some_and(|a| a.iter().any(|v| v == "sessionRewind"));
-        }
-        let _ = updates.state.capabilities.set(live::Capabilities {
-            // 引导是 Codex 适配器扩展，不能仅凭同名元数据对其他 Agent 开放。
-            steering: init.agent_info.as_ref().is_some_and(|info| {
-                info.name == "@agentclientprotocol/codex-acp"
-                    && semver::Version::parse(&info.version).is_ok_and(|v| {
-                        v.pre.is_empty() && v.build.is_empty() && (v.major, v.minor) >= (2, 8)
-                    })
-            }) && init
-                .meta
-                .as_ref()
-                .and_then(|m| m.get("steering"))
-                .is_some_and(|v| v["supported"] == true),
-            image: init.agent_capabilities.prompt_capabilities.image,
-            directories,
-        });
+        initialize_session(&init, engine, &req.updates)?;
     }
     let codefree = engine == CODEFREE
         && init
@@ -275,10 +309,9 @@ async fn exchange(
         if matches!(action, Action::Logout) {
             return Ok(json!({}));
         }
-        return if matches!(action, Action::Inspect(..)) {
-            Ok(signed_out())
-        } else {
-            Err(FAILED)
+        return match action {
+            Action::Inspect(..) => Ok(signed_out()),
+            _ => Err(codefree_auth_error(&action)),
         };
     }
     let caps = &init.agent_capabilities;
@@ -304,6 +337,40 @@ async fn exchange(
         }
     }
     match action {
+        Action::Rename(id, title) => {
+            if caps.session_capabilities.title.is_none() {
+                return Ok(json!(title));
+            }
+            let request = agent_client_protocol::v1::schema::SetSessionTitleRequest::new(
+                id.to_owned(),
+                title,
+            );
+            let stored = timeout(
+                Duration::from_secs(5),
+                cx.send_request(request).block_task(),
+            )
+            .await
+            .map_err(|_| FAILED)?
+            .map_err(|_| FAILED)?;
+            if stored.title.trim().is_empty() {
+                return Err(FAILED);
+            }
+            Ok(json!(stored.title))
+        }
+        Action::Delete(id) => {
+            if caps.session_capabilities.delete.is_some() {
+                let request =
+                    agent_client_protocol::v1::schema::DeleteSessionRequest::new(id.to_owned());
+                timeout(
+                    Duration::from_secs(5),
+                    cx.send_request(request).block_task(),
+                )
+                .await
+                .map_err(|_| FAILED)?
+                .map_err(|_| FAILED)?;
+            }
+            Ok(Value::Null)
+        }
         Action::Fork(id, cwd, point, window, roots) => {
             // 子会话后续由独立连接恢复。没有 resume 能力时不能发布不可继续的原生任务。
             if caps.session_capabilities.fork.is_none()
@@ -379,7 +446,7 @@ async fn exchange(
             )
             .await
             .map_err(|_| FAILED)?
-            .map_err(|_| FAILED)?;
+            .map_err(|e| settings::restore_error(e, id))?;
             tx.send(ReplayEvent::End).await.map_err(|_| FAILED)?;
             if caps.session_capabilities.close.is_some() {
                 timeout(
@@ -405,11 +472,23 @@ async fn exchange(
                 &cx,
                 request,
                 saved,
+                native_model,
                 codefree,
                 caps.session_capabilities.close.is_some(),
                 name == "Antigravity ACP Server",
             )
             .await
+        }
+        Action::Pool(process) => {
+            process
+                .serve(
+                    &cx,
+                    &init,
+                    native_model,
+                    codefree,
+                    name == "Antigravity ACP Server",
+                )
+                .await
         }
         Action::Resume(mut request, replayable) => {
             if !directories {
@@ -422,6 +501,7 @@ async fn exchange(
             settings::resume(
                 &cx,
                 request,
+                native_model,
                 codefree,
                 caps.session_capabilities.close.is_some(),
                 name == "Antigravity ACP Server",
@@ -750,11 +830,15 @@ async fn probe(
         && (matches!(
             action,
             Action::Import(_)
+                | Action::Rename(..)
+                | Action::Delete(_)
                 | Action::Create(_)
                 | Action::Resume(..)
+                | Action::Pool(_)
                 | Action::Load(..)
                 | Action::Fork(..)
         ) || matches!(&action,Action::Settings(req) if req.method=="settings.preview" || req.generation.is_some()));
+    let auth_error = codefree_auth_error(&action);
     if engine == CODEFREE
         && (requires_account || matches!(action, Action::Inspect(..)))
         && !tokio::fs::metadata(codefree_models::home(record)?.join(".local/share/codefree.json"))
@@ -762,7 +846,7 @@ async fn probe(
             .is_ok_and(|m| m.is_file())
     {
         return if requires_account {
-            Err(FAILED)
+            Err(auth_error)
         } else {
             Ok(signed_out())
         };
@@ -798,6 +882,17 @@ async fn probe(
     let monitor = requires_account
         || login.is_some()
         || (engine == CODEFREE && matches!(action, Action::Inspect(..)));
+    // 启动前按实际项目目录解析相对配置，损坏时不向旧供应商发起会话。
+    let native_model = if engine == CODEFREE
+        && matches!(
+            action,
+            Action::Create(_) | Action::Resume(..) | Action::Pool(_)
+        ) {
+        codefree_models::native_model(record, cwd).await?
+    } else {
+        None
+    };
+    let pooled = matches!(action, Action::Pool(_));
     let (mut child, guard) = spawn(command, record, cwd, paths, monitor)?;
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
     let input = FramedRead::new(
@@ -836,13 +931,17 @@ async fn probe(
         Action::Create(req) => Some(req.updates.clone()),
         _ => None,
     };
-    let config = match &action {
-        Action::Resume(request, _) => Some((request.id.to_owned(), request.updates.clone())),
-        _ => None,
+    let routes = match &action {
+        Action::Pool(process) => process.routes(),
+        Action::Resume(request, _) => {
+            let routes = pool::Routes::default();
+            routes.insert(request.id, &request.updates);
+            routes
+        }
+        _ => pool::Routes::default(),
     };
-    let permissions = config.clone();
-    let children = std::sync::Arc::new(std::sync::Mutex::new(children::Children::default()));
-    let owners = children.clone();
+    let permissions = routes.clone();
+    let replay_children = std::sync::Arc::new(std::sync::Mutex::new(children::Children::default()));
     let opened = questions.clone();
     let client = Client
         .v1()
@@ -851,9 +950,9 @@ async fn probe(
                 let form = msg.method() == "elicitation/create" && questions.is_none();
                 if msg.method() == "session/request_permission" || form {
                     // 只从当前连接已验证的会话树取归属和显示名，忽略请求中自报的身份。
-                    let channel = permissions.as_ref().and_then(|(root, state)| {
-                        let id = msg.params()["sessionId"].as_str()?;
-                        let child = if id == root {
+                    let channel = msg.params()["sessionId"].as_str().and_then(|id| {
+                        let (root, state, owners) = permissions.lookup(id)?;
+                        let child = if id == root.as_ref() {
                             None
                         } else {
                             Some(owners.lock().ok()?.get(id)?)
@@ -898,28 +997,18 @@ async fn probe(
                 match (msg.method(), &opened) {
                     ("elicitation/complete" | "$/cancel_request", Some(a)) => a.notification(&msg),
                     ("elicitation/complete", None) => {
-                        let completion = config.as_ref().and_then(|(session, state)| {
-                            let id = msg.params()["elicitationId"].as_str()?;
-                            let state = state.lock().ok()?;
-                            let mut opened = state.opened.lock().ok()?;
-                            let index = opened.iter().position(|(key, view)| {
-                                let owner =
-                                    view["acpSubagent"]["sessionId"].as_str().unwrap_or(session);
-                                key == id
-                                    && msg.params().get("sessionId").is_none_or(|v| v == owner)
-                            })?;
-                            Some((state.events.clone()?, opened.remove(index)?.1))
-                        });
+                        let completion = routes.completion(msg.params());
                         if let Some((tx, view)) = completion {
                             let _ = tx.send(live::SessionEvent::UrlCompleted(view)).await;
                         }
                     }
                     ("$/cancel_request", None) => {
-                        let channel = config
-                            .as_ref()
-                            .and_then(|(_, state)| state.lock().ok()?.channel(true));
-                        if let Some(tx) = channel {
-                            let _ = tx.send(PromptEvent::Withdraw).await;
+                        // SDK 已按请求编号标记取消。仅唤醒各会话检查自身的 responder。
+                        for (_, state) in routes.active() {
+                            let channel = state.lock().ok().and_then(|s| s.channel(true));
+                            if let Some(tx) = channel {
+                                let _ = tx.send(PromptEvent::Withdraw).await;
+                            }
                         }
                     }
                     ("session/update", _) => {
@@ -952,10 +1041,18 @@ async fn probe(
                                 .notify(&msg.params()["update"]);
                         }
                         let incoming = &msg.params()["update"];
+                        let route = msg.params()["sessionId"]
+                            .as_str()
+                            .and_then(|id| routes.lookup(id));
+                        let children = route
+                            .as_ref()
+                            .map(|(_, _, tree)| tree)
+                            .unwrap_or(&replay_children);
+                        let config = route.as_ref().map(|(id, state, _)| (id.as_ref(), state));
                         if let Some(root) = config
                             .as_ref()
-                            .map(|(id, _)| id)
-                            .or_else(|| replay.as_ref().map(|(id, _)| id))
+                            .map(|(id, _)| *id)
+                            .or_else(|| replay.as_ref().map(|(id, _)| id.as_str()))
                             && let Some(parent) = msg.params()["sessionId"].as_str()
                             && (parent != root
                                 || matches!(
@@ -967,15 +1064,13 @@ async fn probe(
                                     )
                                 ))
                         {
-                            let routed = children.lock().ok().and_then(|mut c| {
-                                let (card, update) = c.route(root, parent, incoming)?;
+                            if let Some((card, update)) =
+                                routes.child(children, root, parent, incoming)
+                            {
                                 let idle = update.is_null()
                                     && incoming.get("state").is_some()
                                     && card["state"] == "idle";
-                                let flush = idle && !c.has_work();
-                                Some((card, update, idle, flush))
-                            });
-                            if let Some((card, update, idle, flush)) = routed {
+                                let flush = idle && children.lock().is_ok_and(|c| !c.has_work());
                                 if update.is_null()
                                     && let Some((_, state)) = &config
                                 {
@@ -1087,13 +1182,22 @@ async fn probe(
             agent_client_protocol::on_receive_notification!(),
         )
         .connect_with(Lines::new(output, input), async move |cx| {
-            Ok(exchange(cx, engine, action, rx, saved).await)
+            Ok(exchange(cx, engine, action, rx, saved, native_model.as_deref()).await)
         });
-    let exchange = async { client.await.map_err(|_| FAILED)? };
-    let result = if let Some(stderr) = child.stderr.take() {
+    let stderr = child.stderr.take();
+    // 空闲常驻连接可能只在等下一条宿主命令，Agent 退出后不能等到下次读写才发现断连。
+    // 优先消费已就绪的 SDK 响应，短连接仍由 SDK 读完最后一帧。
+    let exchange = async {
+        tokio::select! {
+            biased;
+            result=client=>result.map_err(|_| FAILED)?,
+            _=child.wait(),if pooled=>Err(FAILED),
+        }
+    };
+    let result = if let Some(stderr) = stderr {
         tokio::select! {
             result=exchange=>result,
-            result=codefree::monitor(stderr,login)=>if requires_account{Err(FAILED)}else{result},
+            result=codefree::monitor(stderr,login)=>if requires_account{Err(auth_error)}else{result},
             _=tokio::time::sleep(Duration::from_secs(135)), if login.is_some()=>Err(FAILED),
         }
     } else {
@@ -1150,6 +1254,37 @@ impl Catalog {
             .map_err(|_| FAILED)
     }
 
+    // 只操作目录已绑定的会话 ID，不加载历史或初始化新会话。
+    pub(crate) async fn manage_session(
+        &self,
+        host: &Host,
+        task: &Value,
+        edit: SessionEdit<'_>,
+        cancel: &CancellationToken,
+    ) -> Result<Value> {
+        let id = task["sessionId"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or(FAILED)?;
+        let action = match edit {
+            SessionEdit::Rename(title) => Action::Rename(id, title),
+            SessionEdit::Delete => Action::Delete(id),
+        };
+        let engine = task["provider"].as_str().ok_or(FAILED)?;
+        let _guard = self.identity_lock(engine, cancel).await?;
+        let cwd = self.dir.parent().ok_or(FAILED)?;
+        let mut stored = self.stored(engine).await?;
+        if stored["enabled"] != true {
+            return Err(FAILED);
+        }
+        let record = self
+            .launch_record(host, engine, &mut stored, cancel)
+            .await?;
+        let saved = providers::load(cwd, engine).await?;
+        probe(engine, &record, cwd, action, &saved).await
+    }
+
+    /// 返回 Agent 响应。若本次创建或恢复了绑定，同时返回已核对的任务，供调用方在发送前复核。
     pub(crate) async fn restore_session(
         &self,
         host: &Host,
@@ -1158,10 +1293,21 @@ impl Catalog {
         cwd: &Path,
         cancel: &CancellationToken,
         restore: Restore<'_>,
-    ) -> Result<Value> {
+    ) -> Result<(Value, Option<Value>)> {
         let engine = task["provider"].as_str().ok_or(FAILED)?;
         let _foreground = self.foreground(engine);
         let _guard = self.identity_lock(engine, cancel).await?;
+        // 被取消但未确认停止的原生会话，必须等旧进程完全退出才能再次恢复。
+        if let Some(id) = task["sessionId"].as_str()
+            && self
+                .groups
+                .borrow()
+                .iter()
+                .filter_map(|g| g.upgrade())
+                .any(|group| group.blocks(engine, id))
+        {
+            return Err(FAILED);
+        }
         let base = self.dir.parent().ok_or(FAILED)?;
         let previous = settings::initialization(base, key, task, cwd).await?;
         let selected = match &restore {
@@ -1173,6 +1319,28 @@ impl Catalog {
             .as_ref()
             .filter(|v| v["phase"] == "pending")
             .map(|v| &v["settings"]);
+        let unsent = previous
+            .as_ref()
+            .is_some_and(|r| r["firstPromptUnsent"] == true);
+        // 空会话的 load 也可能报告丢失。替换完成前保留发送端，避免回放消费者误把断流当成取消。
+        let replay_guard = match &restore {
+            Restore::Replay(tx) if unsent => Some(tx.clone()),
+            _ => None,
+        };
+        let resume_pending = replay_guard.is_some() && frozen.is_some();
+        let restore = if resume_pending {
+            if !crate::task::empty_for_rebind(base.join("history").join(key)).await {
+                return Err(FAILED);
+            }
+            Restore::Config {
+                directories: None,
+                change: None,
+                state: false,
+                slot: None,
+            }
+        } else {
+            restore
+        };
         if task["sessionId"] == ""
             || (frozen.is_some() && matches!(restore, Restore::Replay(_) | Restore::Fork(_)))
         {
@@ -1185,32 +1353,37 @@ impl Catalog {
         let record = self
             .launch_record(host, engine, &mut stored, cancel)
             .await?;
-        if task["sessionId"].is_null() && previous.is_none() {
-            let Restore::Config {
-                change,
-                state,
-                slot,
-                ..
-            } = restore
-            else {
+        // 保持身份锁直至写入替换日志及目录，避免错误分类和重建使用不同的 Agent 路由。
+        let create = async |task: &Value,
+                            previous: Option<&Value>,
+                            roots: Vec<PathBuf>,
+                            change: Option<&Value>,
+                            state: bool| {
+            let (current, defaults, revision) = self.source_at(engine, Some(cwd)).await?;
+            if current != stored {
                 return Err(FAILED);
-            };
-            if let Some(slot) = slot {
-                Live::close(slot).await;
             }
-            let settings_dir = base.join("settings");
-            let app = self.application.clone();
-            let provider = engine.to_owned();
-            let saved =
-                spawn_blocking(move || settings::read(&settings_dir, &provider, app.as_deref()))
-                    .await
-                    .map_err(|_| FAILED)??;
+            let saved = if let Some(old) = previous {
+                if engine != "codex"
+                    || task["status"] != "idle"
+                    || old["firstPromptUnsent"] != true
+                    || old["sessionId"] != task["sessionId"]
+                    || !crate::task::empty_for_rebind(base.join("history").join(key)).await
+                {
+                    return Err(FAILED);
+                }
+                old["settings"].clone()
+            } else {
+                defaults
+            };
+            let observer = snapshot::Observer::new(host, engine, revision);
             let (dir, lock, owner) = settings::claim_initialization(host, base, key).await?;
             let mut bound = None;
             let action = Action::Create(settings::Creation {
                 roots,
                 host,
                 task,
+                previous,
                 cwd,
                 dir: &dir,
                 key,
@@ -1235,25 +1408,51 @@ impl Catalog {
                 cancel,
             )
             .await?;
-            return Ok(options);
-        }
-        let saved = providers::load(base, engine).await?;
-        let recovered;
-        let task = if task["sessionId"].is_null() {
-            recovered = settings::recover_binding(
-                host,
-                base,
-                key,
-                task,
-                cwd,
-                previous.as_ref().ok_or(FAILED)?,
-                cancel,
-            )
-            .await?;
-            &recovered
-        } else {
-            task
+            if let Some(mut observer) = observer
+                && let Some(options) = confirmed.as_array()
+            {
+                observer.observe(options, previous.is_none() && change.is_none());
+            }
+            Ok((options, Some(task)))
         };
+        if task["sessionId"].is_null() && previous.is_none() {
+            let Restore::Config {
+                change,
+                state,
+                slot,
+                ..
+            } = restore
+            else {
+                return Err(FAILED);
+            };
+            if let Some(slot) = slot {
+                Live::close(slot).await;
+            }
+            return create(task, None, roots, change, state).await;
+        }
+        // 连接身份与模型缓存使用同一份启动前快照。回放和分支仍只读取供应商配置。
+        let (saved, revision) = if matches!(restore, Restore::Config { .. }) {
+            let (current, saved, revision) = self.source_at(engine, Some(cwd)).await?;
+            if current != stored {
+                return Err(FAILED);
+            }
+            (saved, Some(revision))
+        } else {
+            (providers::load(base, engine).await?, None)
+        };
+        let mut recovered = None;
+        if let Some(old) = &previous
+            && old["sessionId"] != task["sessionId"]
+        {
+            if !task["sessionId"].is_null()
+                && !crate::task::empty_for_rebind(base.join("history").join(key)).await
+            {
+                return Err(FAILED);
+            }
+            recovered =
+                Some(settings::recover_binding(host, base, key, task, cwd, old, cancel).await?);
+        }
+        let task = recovered.as_ref().unwrap_or(task);
         let id = task["sessionId"].as_str().ok_or(FAILED)?;
         let completing = frozen.is_some();
         let writing = matches!(
@@ -1263,6 +1462,11 @@ impl Catalog {
                 ..
             }
         );
+        let retry = match &restore {
+            Restore::Config { change, state, .. } if unsent => Some((*change, *state)),
+            Restore::Replay(_) if unsent => Some((None, false)),
+            _ => None,
+        };
         let mut replayable = true;
         let action = match restore {
             Restore::Fork(point) => Action::Fork(id, cwd, point, Default::default(), roots),
@@ -1273,6 +1477,7 @@ impl Catalog {
                 mut slot,
                 ..
             } => {
+                let revision = revision.ok_or(FAILED)?;
                 // pending 先用短连接完成初始化，落盘成功前不能发布可复用的会话。
                 if let Some(slot) = slot.as_deref_mut()
                     && completing
@@ -1281,6 +1486,7 @@ impl Catalog {
                 }
                 if let Some(slot) = slot.filter(|_| !completing) {
                     let binding = live::Binding {
+                        revision: revision.clone(),
                         project: task["projectId"].as_str().unwrap_or("temporary").to_owned(),
                         task: task["id"].as_str().ok_or(FAILED)?.to_owned(),
                         engine: engine.to_owned(),
@@ -1293,7 +1499,21 @@ impl Catalog {
                         .as_ref()
                         .is_some_and(|live| live.matches(&binding, &previous, &roots))
                     {
+                        // 路由已变时不能关闭仍有子任务等待审批的连接，也不能转发新请求。
+                        if slot.as_ref().is_some_and(|live| live.background.busy()) {
+                            return Err(FAILED);
+                        }
                         Live::close(slot).await;
+                        if self
+                            .sessions
+                            .borrow()
+                            .iter()
+                            .filter(|(_, stop)| !stop.is_cancelled())
+                            .count()
+                            >= live::SESSION_LIMIT
+                        {
+                            host.views.reclaim_idle(host).await;
+                        }
                         *slot = Live::start(
                             host,
                             binding,
@@ -1304,7 +1524,12 @@ impl Catalog {
                     }
                     if let Some(live) = slot {
                         let values = change.map(settings::change_values).transpose()?;
-                        let options = live.request(values.as_ref(), state, cancel).await?;
+                        let response = live.request(values.as_ref(), state, cancel).await;
+                        if response == Err(settings::MISSING) && retry.is_some() {
+                            Live::close(slot).await;
+                            return create(task, previous.as_ref(), roots, change, state).await;
+                        }
+                        let options = response?;
                         if writing {
                             live.confirmed = Some(
                                 settings::save_configuration(
@@ -1319,12 +1544,13 @@ impl Catalog {
                                 .await?,
                             );
                         }
-                        return Ok(options);
+                        return Ok((options, recovered));
                     }
                 }
                 Action::Resume(
                     settings::Resume {
                         roots,
+                        observer: snapshot::Observer::new(host, engine, revision),
                         updates: Default::default(),
                         include_state: state,
                         id,
@@ -1347,6 +1573,12 @@ impl Catalog {
         if !replayable {
             crate::task::update_policy(base.join("history").join(key), false).await;
         }
+        if result == Err(settings::MISSING)
+            && let Some((change, state)) = retry
+        {
+            let roots = settings::session_roots(cwd, previous.as_ref(), selected)?;
+            return create(task, previous.as_ref(), roots, change, state).await;
+        }
         let options = result?;
         if writing || completing {
             let confirmed = options.get("configOptions").unwrap_or(&options);
@@ -1361,7 +1593,10 @@ impl Catalog {
             )
             .await?;
         }
-        Ok(options)
+        if resume_pending && recovered.is_none() {
+            return Ok((options, Some(task.clone())));
+        }
+        Ok((options, recovered))
     }
 
     pub(super) async fn connected(

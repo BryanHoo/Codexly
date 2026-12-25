@@ -5,6 +5,7 @@ pub(super) mod fork;
 mod input;
 pub(super) mod queue;
 mod replay;
+pub(super) mod search;
 pub(crate) use replay::rewind::invalidate;
 pub(super) use replay::rewind::start as rewind;
 pub(super) mod turn;
@@ -91,58 +92,80 @@ fn public_title(item: &mut Value) -> Option<()> {
     Some(())
 }
 
-fn page(mut file: File, key: &str, generation: &str, end: u64) -> Option<(Vec<Value>, Value)> {
-    if end > file.metadata().ok()?.len() {
-        return None;
-    }
-    if end == 0 {
-        return Some((vec![], Value::Null));
-    }
-    // 只倒读提交边界以内的字节。遇到第 21 个换行即可停止，跨块的 UTF-8 留到整行齐全再解析。
-    let mut pos = end;
-    let mut data = Vec::new();
-    while pos > 0 && data.len() < PAGE {
-        let n = (pos.min(PAGE as u64) as usize).min((PAGE - data.len()).min(data.len().max(65536)));
-        pos -= n as u64;
-        let old = data.len();
-        data.resize(old + n, 0);
-        data.copy_within(..old, n);
-        file.seek(SeekFrom::Start(pos)).ok()?;
-        file.read_exact(&mut data[..n]).ok()?;
-        if data.last() != Some(&b'\n') {
+struct Pages {
+    file: File,
+    generation: String,
+    pos: u64,
+    data: Vec<u8>,
+}
+
+impl Pages {
+    fn new(file: File, generation: &str, end: u64) -> Option<Self> {
+        if end > file.metadata().ok()?.len() {
             return None;
         }
-        let mut breaks = data
-            .iter()
-            .enumerate()
-            .rev()
-            .filter_map(|(i, &b)| (b == b'\n').then_some(i));
-        let last = breaks.next()?;
-        let offset = if let Some(boundary) = breaks.nth(COUNT - 1) {
-            boundary + 1
-        } else if pos == 0 {
-            0
-        } else if data.len() == PAGE {
-            data.iter().position(|&b| b == b'\n')? + 1
-        } else {
-            continue;
-        };
-        let lines = data.get(offset..last)?;
-        let turns = lines
-            .split(|&b| b == b'\n')
-            .map(turn)
-            .collect::<Option<Vec<_>>>()?;
-        let next = pos + offset as u64;
-        let cursor = if next == 0 {
-            Value::Null
-        } else {
-            json!(URL_SAFE_NO_PAD.encode(
-                serde_json::to_vec(&json!({"task":key,"generation":generation,"end":next})).ok()?
-            ))
-        };
-        return Some((turns, cursor));
+        Some(Self {
+            file,
+            generation: generation.to_owned(),
+            pos: end,
+            data: Vec::new(),
+        })
     }
-    None
+
+    fn cursor(&self, key: &str) -> Option<Value> {
+        let end = self.pos + self.data.len() as u64;
+        if end == 0 {
+            return Some(Value::Null);
+        }
+        Some(json!(URL_SAFE_NO_PAD.encode(
+            serde_json::to_vec(&json!({"task":key,"generation":self.generation,"end":end})).ok()?
+        )))
+    }
+
+    // 倒读时只消费完整回合，页首预读的字节留给下一页。首次读取和连续搜索共用相同的字节边界。
+    fn next(&mut self, key: &str) -> Option<(Vec<Value>, Value)> {
+        let data = &mut self.data;
+        loop {
+            if data.is_empty() && self.pos == 0 {
+                return Some((vec![], Value::Null));
+            }
+            if !data.is_empty() && data.last() != Some(&b'\n') {
+                return None;
+            }
+            let boundary = data.split_last().and_then(|(_, prior)| {
+                prior
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .filter_map(|(i, &b)| (b == b'\n').then_some(i))
+                    .nth(COUNT - 1)
+            });
+            let offset = if let Some(boundary) = boundary {
+                boundary + 1
+            } else if self.pos == 0 {
+                0
+            } else if data.len() == PAGE {
+                data.iter().position(|&b| b == b'\n')? + 1
+            } else {
+                let n = (self.pos.min(PAGE as u64) as usize)
+                    .min((PAGE - data.len()).min(data.len().max(65536)));
+                self.pos -= n as u64;
+                let old = data.len();
+                data.resize(old + n, 0);
+                data.copy_within(..old, n);
+                self.file.seek(SeekFrom::Start(self.pos)).ok()?;
+                self.file.read_exact(&mut data[..n]).ok()?;
+                continue;
+            };
+            let turns = data
+                .get(offset..data.len() - 1)?
+                .split(|&b| b == b'\n')
+                .map(turn)
+                .collect::<Option<Vec<_>>>()?;
+            data.truncate(offset);
+            return Some((turns, self.cursor(key)?));
+        }
+    }
 }
 
 // 缺失与损坏必须区分，只有前者允许首次建库。
@@ -161,6 +184,33 @@ fn read_head(dir: &Path) -> Option<Value> {
     .ok()?;
     pointer(&head)?;
     Some(head)
+}
+
+// 绑定丢失时，历史缺口、未决回合或淘汰标记都不能当作“从未发送”的证据。
+pub(crate) async fn empty_for_rebind(dir: PathBuf) -> bool {
+    tokio::task::spawn_blocking(move || {
+        for path in [dir.parent()?, &dir] {
+            match fs::symlink_metadata(path) {
+                Ok(m) if m.is_dir() => (),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Some(true),
+                _ => return None,
+            }
+        }
+        match fs::symlink_metadata(dir.join("cache-evicted")) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            _ => return None,
+        }
+        let head = read_head(&dir)?;
+        Some(
+            continuation::empty(&dir, &head)
+                && head["forkPending"] != true
+                && head["forkSnapshot"] != true,
+        )
+    })
+    .await
+    .ok()
+    .flatten()
+        == Some(true)
 }
 
 fn needs_replay(dir: &Path, head: &Value, codex_updated: Option<f64>) -> bool {
@@ -187,19 +237,26 @@ fn needs_replay(dir: &Path, head: &Value, codex_updated: Option<f64>) -> bool {
 }
 
 fn disk(dir: &Path, key: &str, cursor: Option<&str>) -> Option<(Vec<Value>, Value)> {
+    match open_pages(dir, key, cursor)? {
+        Some(mut pages) => pages.next(key),
+        None => Some((vec![], Value::Null)),
+    }
+}
+
+fn open_pages(dir: &Path, key: &str, cursor: Option<&str>) -> Option<Option<Pages>> {
     // 申请租约期间目录可能刚刚创建，读取前再次排除符号链接。
     for path in [dir.parent()?, dir] {
         match fs::symlink_metadata(path) {
             Ok(meta) if meta.is_dir() => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound && cursor.is_none() => {
-                return Some((vec![], Value::Null));
+                return Some(None);
             }
             _ => return None,
         }
     }
     let head = read_head(dir)?;
     if head.is_null() && cursor.is_none() {
-        return Some((vec![], Value::Null));
+        return Some(None);
     }
     let (current, committed) = pointer(&head)?;
     let decoded: Value;
@@ -227,7 +284,7 @@ fn disk(dir: &Path, key: &str, cursor: Option<&str>) -> Option<(Vec<Value>, Valu
     if !fs::symlink_metadata(&path).ok()?.is_file() {
         return None;
     }
-    page(File::open(path).ok()?, key, generation, end)
+    Some(Some(Pages::new(File::open(path).ok()?, generation, end)?))
 }
 
 async fn directory(path: PathBuf) -> Option<PathBuf> {
@@ -251,6 +308,37 @@ pub(super) async fn acquire(
     let dir = directory(root.join(&key)).await?;
     let acquired = view.acquire(host, &dir).await?;
     Some((key, dir, acquired))
+}
+
+// 调用方已持有任务视图和缓存租约。淘汰可能只完成了一半，必须按原头完整回放后才可恢复配置或发送。
+pub(super) async fn restore_evicted(
+    host: &Host,
+    view: &mut views::View,
+    scope: &Value,
+    task: &Value,
+    key: &str,
+    dir: &Path,
+    cancel: &CancellationToken,
+) -> Option<()> {
+    match tokio::fs::symlink_metadata(dir.join("cache-evicted")).await {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Some(()),
+        Ok(meta) if meta.is_file() => (),
+        _ => return None,
+    }
+    if view.running.is_some()
+        || view
+            .live
+            .as_ref()
+            .is_some_and(|live| live.background.busy())
+    {
+        return None;
+    }
+    let path = dir.to_owned();
+    let prior = tokio::task::spawn_blocking(move || read_head(&path))
+        .await
+        .ok()??;
+    view.close_session().await;
+    replay::load(host, scope, task, key, dir, cancel, (prior, None)).await
 }
 
 enum FirstPage {
@@ -453,8 +541,12 @@ mod tests {
         );
         file.write_all(line.repeat(3).as_bytes()).unwrap();
         let end = (line.len() * 3) as u64;
-        assert!(page(file.try_clone().unwrap(), "key", "gen", end + 1).is_none());
-        let (turns, cursor) = page(file, "key", "gen", end).unwrap();
+        assert!(Pages::new(file.try_clone().unwrap(), "gen", end + 1).is_none());
+        let mut pages = Pages::new(file, "gen", end).unwrap();
+        let (turns, cursor) = pages.next("key").unwrap();
+        let (older, last) = pages.next("key").unwrap();
+        assert_eq!(older.len(), 1);
+        assert!(last.is_null());
         assert_eq!(turns.len(), 2);
         let decoded: Value =
             serde_json::from_slice(&URL_SAFE_NO_PAD.decode(cursor.as_str().unwrap()).unwrap())

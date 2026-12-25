@@ -91,6 +91,12 @@ impl Outputs {
         (!stream.text.is_empty()).then(|| Value::String(stream.text.clone()))
     }
 
+    pub(super) fn remove_task(&self, project: &str, task: &str) {
+        self.0
+            .borrow_mut()
+            .retain(|s| s.project != project || s.task != task);
+    }
+
     pub(super) fn release(&self, project: &str) {
         self.0.borrow_mut().retain(|s| s.project != project);
     }

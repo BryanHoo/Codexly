@@ -321,6 +321,8 @@ turn.start  turn.steer
 - `project.list`、`project.read`
 - `task.bindings`、`task.list`、`task.patch`、`task.preview`、`task.put`、`task.read`、`task.remove`
 
+Rust 候选宿主直接发起其中 19 个操作。Web 和桌面端的任务列表由[共享目录搜索](../../crates/service/src/catalog_search.rs)直接查询。`task.list` 保留在反向协议中，由目录集成测试通过 `acp_response` 校验筛选和分页。
+
 ## 共享事件契约
 
 [AgentEventSchema](../../packages/protocol/src/agent-event.ts) 及其[公共事件](../../packages/protocol/src/event-common.ts)、[会话事件](../../packages/protocol/src/acp-session.ts) 共 30 个联合分支。测试按真实能力声明选择可触发事件，其余验证解码兼容。

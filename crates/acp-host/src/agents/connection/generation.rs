@@ -162,7 +162,7 @@ impl Job {
 }
 
 impl Catalog {
-    pub(crate) async fn title_preferences(&self, host: &Host) -> Option<Value> {
+    pub(crate) async fn application_preferences(&self, host: &Host) -> Option<Value> {
         let saved = host.call("app.preferences.read", json!({})).await?;
         if !saved.is_null() {
             return Some(saved);

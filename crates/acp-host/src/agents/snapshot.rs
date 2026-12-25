@@ -52,9 +52,66 @@ impl Kind {
 
 pub(super) struct Entry<'a> {
     pub kind: Kind,
+    task: Option<Observation>,
     binding: String,
     page: &'a mut Value,
     cancel: CancellationToken,
+}
+
+pub(crate) struct Observation {
+    engine: String,
+    binding: String,
+    model: Option<Value>,
+    defaults: Option<Value>,
+}
+
+pub(super) struct Observer {
+    engine: String,
+    binding: String,
+    tx: tokio::sync::mpsc::Sender<Observation>,
+    last: Option<Value>,
+}
+
+impl Observer {
+    pub(super) fn new(host: &Host, engine: &str, binding: String) -> Option<Self> {
+        // CodeFree 按工作目录解析相对配置，项目能力不能写进隔离工作区的全局快照。
+        (engine != codefree::ENGINE).then(|| Self {
+            engine: engine.to_owned(),
+            binding,
+            tx: host.observations.clone(),
+            last: None,
+        })
+    }
+
+    pub(super) fn observe(&mut self, options: &[Value], defaults: bool) {
+        if options.is_empty() {
+            return;
+        }
+        let model = preview::model(options);
+        if !defaults && (model.is_none() || model == self.last) {
+            return;
+        }
+        let defaults = defaults.then(|| {
+            let values: Value = options
+                .iter()
+                .filter_map(|o| Some((o["id"].as_str()?.to_owned(), o["currentValue"].clone())))
+                .collect();
+            json!({"configOptions":options,"values":values})
+        });
+        // 旁路写入不能阻塞协议流。队列满时允许下一次相同公告重试。
+        if self
+            .tx
+            .try_send(Observation {
+                engine: self.engine.clone(),
+                binding: self.binding.clone(),
+                model: model.clone(),
+                defaults,
+            })
+            .is_ok()
+        {
+            self.last = model;
+        }
+    }
 }
 
 fn digest(bytes: serde_json::Result<Vec<u8>>) -> Result<String> {
@@ -190,6 +247,27 @@ fn binding(cwd: &Path, engine: &str, record: &Value, saved: &Value) -> Result<St
 }
 
 impl Catalog {
+    pub(crate) async fn learn(
+        &self,
+        host: &Host,
+        mut rx: tokio::sync::mpsc::Receiver<Observation>,
+    ) {
+        while let Some(task) = rx.recv().await {
+            let engine = task.engine.clone();
+            let mut page = Value::Null;
+            let entry = Entry {
+                kind: Kind::Config,
+                binding: task.binding.clone(),
+                page: &mut page,
+                cancel: CancellationToken::new(),
+                task: Some(task),
+            };
+            let _ = self
+                .locked_write(host, &engine, Change::Snapshot(entry))
+                .await;
+        }
+    }
+
     async fn snapshot_source(&self, engine: &str, kind: Kind) -> Result<(Value, Value, String)> {
         // 相对 OPENCODE_CONFIG 路径由启动目录解析。读缓存、探测和锁内复核必须使用同一工作区。
         let workspace = if engine == codefree::ENGINE && kind == Kind::Config {
@@ -203,7 +281,9 @@ impl Catalog {
         } else {
             None
         };
-        self.source_at(engine, workspace.as_deref()).await
+        self.source_at(engine, workspace.as_deref())
+            .await
+            .map_err(|_| FAILED)
     }
 
     pub(super) async fn source_at(
@@ -231,7 +311,7 @@ impl Catalog {
                     .join(".local/share/codefree.json")
                     .is_file()
             {
-                return Err(FAILED);
+                return Err(codefree::AUTH_REQUIRED);
             }
             let key = binding(launch_dir, &id, &active, &saved)?;
             Ok((stored, saved, key))
@@ -396,6 +476,7 @@ impl Catalog {
         if page["profile"]["providerRestoreFailed"] != true {
             // 缓存写入失败不影响实时结果。领取存储锁后必须完成释放，不能直接丢弃写入 future。
             let entry = Entry {
+                task: None,
                 binding,
                 kind,
                 page: &mut page,
@@ -413,6 +494,7 @@ impl Catalog {
 
     pub(super) async fn publish_snapshot(&self, engine: &str, entry: Entry<'_>) -> Result<()> {
         let Entry {
+            task,
             kind,
             binding,
             page,
@@ -430,7 +512,22 @@ impl Catalog {
             }
             let previous = kind.cached(&dir, &id, &binding);
             if kind == Kind::Config {
-                preview::merge(&mut next, &previous)?;
+                if let Some(task) = task {
+                    // 从锁内重读的快照合并，避免并发任务覆盖其他模型和独立探测得到的命令。
+                    next = if previous.is_null() {
+                        json!({"configOptions":[],"values":{}})
+                    } else {
+                        previous.clone()
+                    };
+                    if let Some(defaults) = task.defaults
+                        && next["configOptions"].as_array().is_some_and(Vec::is_empty)
+                    {
+                        next = defaults;
+                    }
+                    preview::merge(&mut next, &previous, task.model)?;
+                } else {
+                    preview::merge(&mut next, &previous, None)?;
+                }
             }
             if previous != next {
                 let key = digest(serde_json::to_vec(&(binding, &next)))?;

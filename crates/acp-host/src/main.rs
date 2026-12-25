@@ -1,6 +1,7 @@
 mod agents;
 mod task;
 mod transport;
+mod validation;
 
 use std::{path::PathBuf, process::ExitCode};
 

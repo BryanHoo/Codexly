@@ -192,6 +192,38 @@ struct Session<'a> {
     refresh_model: bool,
 }
 
+pub(super) enum ConfigUpdate {
+    Options(Result<Vec<Value>>),
+    Mode(Value),
+}
+
+fn validate_ids(options: &[Value]) -> Result<()> {
+    let mut ids = BTreeSet::new();
+    if options.iter().any(|o| {
+        o["id"]
+            .as_str()
+            .is_none_or(|id| id.is_empty() || id.encode_utf16().count() > 256 || !ids.insert(id))
+    }) {
+        return Err(FAILED);
+    }
+    Ok(())
+}
+
+impl ConfigUpdate {
+    // 在协议边界只解码一次。空闲公告也要按会话的规则校验，错误仍交给下一次读取处理。
+    pub(super) fn options(value: &Value, observer: Option<&mut snapshot::Observer>) -> Self {
+        let result = serde_json::from_value::<Vec<SessionConfigOption>>(value.clone())
+            .map(|items| items.into_iter().map(|o| json!(o)).collect::<Vec<_>>())
+            .map_err(|_| FAILED);
+        if let (Some(observer), Ok(options)) = (observer, &result)
+            && validate_ids(options).is_ok()
+        {
+            observer.observe(options, false);
+        }
+        Self::Options(result)
+    }
+}
+
 impl<'a> Session<'a> {
     fn open(
         cx: &'a ConnectionTo<Agent>,
@@ -241,14 +273,7 @@ impl<'a> Session<'a> {
             options.push(json!({"id":APPROVAL,"category":"permission","name":"Approval policy","type":"select","currentValue":value,
                 "options":[{"value":"ask","name":"Ask every time"},{"value":"never","name":"No approval required"}]}));
         }
-        let mut ids = BTreeSet::new();
-        if options.iter().any(|o| {
-            o["id"].as_str().is_none_or(|id| {
-                id.is_empty() || id.encode_utf16().count() > 256 || !ids.insert(id)
-            })
-        }) {
-            return Err(FAILED);
-        }
+        validate_ids(&options)?;
         self.options = options;
         Ok(())
     }
@@ -275,22 +300,24 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    fn update(&mut self, mut update: Value) -> Result<()> {
-        if update["sessionUpdate"] == "config_option_update" {
-            let options: Vec<SessionConfigOption> =
-                serde_json::from_value(update["configOptions"].take()).map_err(|_| FAILED)?;
-            self.publish(options.into_iter().map(|o| json!(o)).collect())?;
-            self.modes = false;
-        } else if self.modes {
-            let option = self
-                .options
-                .iter_mut()
-                .find(|o| o["id"] == MODE)
-                .ok_or(FAILED)?;
-            if !accepts(option, &update["currentModeId"]) {
-                return Err(FAILED);
+    fn update(&mut self, update: ConfigUpdate) -> Result<()> {
+        match update {
+            ConfigUpdate::Options(options) => {
+                self.publish(options?)?;
+                self.modes = false;
             }
-            option["currentValue"] = update["currentModeId"].take();
+            ConfigUpdate::Mode(mode) if self.modes => {
+                let option = self
+                    .options
+                    .iter_mut()
+                    .find(|o| o["id"] == MODE)
+                    .ok_or(FAILED)?;
+                if !accepts(option, &mode) {
+                    return Err(FAILED);
+                }
+                option["currentValue"] = mode;
+            }
+            ConfigUpdate::Mode(_) => (),
         }
         Ok(())
     }
@@ -455,6 +482,39 @@ impl<'a> Session<'a> {
             saved["values"].clone()
         };
         Ok((defaults, migration))
+    }
+
+    async fn restore_options(
+        &mut self,
+        frozen: Option<&Value>,
+        confirmed: Option<&Value>,
+        native: Option<&str>,
+    ) -> Result<()> {
+        // 首次初始化严格应用冻结值，恢复时仅沿用该任务已确认的选项。
+        if let Some(saved) = frozen {
+            let (mut defaults, _) = self.defaults(saved, None).await?;
+            if let Some(model) = native {
+                self.route(&mut defaults, model)?;
+            }
+            self.apply(&defaults, None).await?;
+        }
+        if let Some(model) = native {
+            let mut values = confirmed.cloned().unwrap_or_else(|| json!({}));
+            self.route(&mut values, model)?;
+            // 同供应商保留任务选择。跨供应商时必须先确认新模型，不能把它当作普通过期项跳过。
+            if let Some(id) = self
+                .model()
+                .and_then(|o| o["id"].as_str())
+                .map(str::to_owned)
+                && let Some(value) = values.as_object_mut().ok_or(FAILED)?.remove(&id)
+            {
+                self.apply(&json!({(id):value}), None).await?;
+            }
+            self.apply(&values, Some(&mut vec![])).await?;
+        } else if let Some(values) = confirmed {
+            self.apply(values, Some(&mut vec![])).await?;
+        }
+        Ok(())
     }
 
     async fn configure(&mut self, req: Request<'_>, saved: &Value) -> Result<Value> {
@@ -689,7 +749,9 @@ pub(super) async fn initialization(
         || record["taskId"] != task["id"]
         || record["provider"] != task["provider"]
         || record.get("projectId") != task.get("projectId")
-        || (!task["sessionId"].is_null() && record["sessionId"] != task["sessionId"])
+        || (!task["sessionId"].is_null()
+            && record["sessionId"] != task["sessionId"]
+            && !(pending && unsent && record["replacesSessionId"] == task["sessionId"]))
         || record
             .get("replacesSessionId")
             .is_some_and(|v| v.as_str().is_none_or(str::is_empty))
@@ -788,6 +850,22 @@ async fn bind(
     }
     let mut expected = task.clone();
     expected["sessionId"] = record["sessionId"].clone();
+    if !task["sessionId"].is_null() {
+        // 替换只允许从日志明确记载的旧绑定切换。回执丢失时由下次读取判定是否已提交，不重试创建。
+        if task["provider"] != "codex"
+            || task["status"] != "idle"
+            || record["firstPromptUnsent"] != true
+            || record["replacesSessionId"] != task["sessionId"]
+            || record["sessionId"] == task["sessionId"]
+        {
+            return Err(FAILED);
+        }
+        let change = json!({"id":task["id"],"expectedSessionId":task["sessionId"],"sessionId":record["sessionId"]});
+        if host.call("acp.session.rebind", change).await != Some(Value::Bool(true)) {
+            return Err(FAILED);
+        }
+        return Ok(expected);
+    }
     let patch = json!({"id":task["id"],"provider":task["provider"],"projectId":task["projectId"],"sessionId":record["sessionId"]});
     host.call("task.patch", patch)
         .await
@@ -884,6 +962,7 @@ pub(super) async fn save_configuration(
 }
 
 pub(super) struct Resume<'a> {
+    pub observer: Option<snapshot::Observer>,
     pub roots: Vec<PathBuf>,
     pub id: &'a str,
     pub cwd: &'a Path,
@@ -895,14 +974,43 @@ pub(super) struct Resume<'a> {
     pub updates: connection::live::SharedUpdates,
 }
 
+pub(super) const MISSING: &str = "ACP_SESSION_MISSING";
+
+// 只接受 ACP 规定的错误码或 Codex 适配器明确指向本会话的诊断，不能按模糊字符串重建。
+pub(super) fn restore_error(error: agent_client_protocol::Error, id: &str) -> &'static str {
+    let detail = match i32::from(error.code) {
+        -32002 => return MISSING,
+        -32603 => error.data.as_ref().and_then(|d| d["details"].as_str()),
+        -32600 => Some(error.message.as_str()),
+        1001 if error.message
+            == format!(
+                "Session {id} had no messages yet and was lost when the Codex app-server restarted. Start a new session."
+            ) =>
+        {
+            return MISSING;
+        }
+        _ => None,
+    };
+    if detail.is_some_and(|s| {
+        s == format!("no rollout found for thread id {id}")
+            || s == format!("thread not found: {id}")
+    }) {
+        MISSING
+    } else {
+        FAILED
+    }
+}
+
 pub(super) async fn resume(
     cx: &ConnectionTo<Agent>,
     request: Resume<'_>,
+    native_model: Option<&str>,
     codefree: bool,
     close: bool,
     agy: bool,
 ) -> Result<Value> {
     let Resume {
+        observer,
         roots,
         id,
         cwd,
@@ -924,7 +1032,19 @@ pub(super) async fn resume(
     )
     .await
     .map_err(|_| FAILED)?
-    .map_err(|_| FAILED)?;
+    .map_err(|e| restore_error(e, id.0.as_ref()));
+    let session = match session {
+        Ok(session) => session,
+        Err(error) => {
+            // 常驻连接的首个配置请求已入队，保留恢复失败类别给持有任务锁的调用方。
+            if let Some(mut requests) = commands
+                && let Ok(first) = requests.try_recv()
+            {
+                let _ = first.reply.send(Err(error));
+            }
+            return Err(error);
+        }
+    };
     // 恢复原会话只重用任务已确认的选项，忽略过期项。不能登记后台身份或套用新会话默认值。
     let result = timeout(Duration::from_secs(60), async {
         let mut state = Session::open(
@@ -937,14 +1057,7 @@ pub(super) async fn resume(
         )?;
         // 恢复响应前的通知只描述初始状态，必须先于任务配置应用。
         state.apply_pending(&updates)?;
-        // 首次初始化严格应用冻结值，过期选项不能被静默跳过。历史确认值仍按兼容规则恢复。
-        if let Some(saved) = frozen {
-            let (defaults, _) = state.defaults(saved, None).await?;
-            state.apply(&defaults, None).await?;
-        }
-        if let Some(values) = values {
-            state.apply(values, Some(&mut vec![])).await?;
-        }
+        state.restore_options(frozen, values, native_model).await?;
         state.apply_pending(&updates)?;
         if let Some(change) = change {
             state.change(change).await?;
@@ -954,15 +1067,21 @@ pub(super) async fn resume(
     .await;
     // 在处理请求时取快照，避免 session/close 期间的通知更改已完成的读取。
     let response = |options: Vec<Value>, full: bool| {
+        let mut latest = updates.lock().map_err(|_| FAILED)?;
+        if let Some(observer) = &mut latest.observer {
+            observer.observe(&options, false);
+        }
         let options = Value::Array(options);
         if full {
-            updates.lock().map_err(|_| FAILED)?.snapshot(options)
+            latest.snapshot(options)
         } else {
             Ok(options)
         }
     };
     let result = match result {
         Ok(Ok(mut state)) => {
+            // 仅在目标会话恢复并确认初始选项后接受实时公告。
+            updates.lock().map_err(|_| FAILED)?.observer = observer;
             if let Some(mut commands) = commands {
                 let mut goals = {
                     let mut state = updates.lock().map_err(|_| FAILED)?;
@@ -1066,7 +1185,7 @@ pub(super) async fn resume(
                             return match result {
                                 Some(result)=>result.map(|r|json!(r.stop_reason)).map_err(|_|FAILED),
                                 None=>{
-                                    // 超时后废弃独占连接，绝不在未收敛的进程里提交下一回合。
+                                    // 超时后隔离该会话，由共享进程等待其余任务收尾。
                                     commands.close();
                                     Ok(json!("cancelled"))
                                 }

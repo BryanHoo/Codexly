@@ -71,35 +71,43 @@ pub(super) async fn commands(tx: &Commands, id: &str) -> Value {
         .unwrap_or_else(|_| json!([]))
 }
 
-// 独立启动探测只能补充尚未记录的模型。保留真实会话学到的能力，权限和模式不随模型传播。
-pub(super) fn merge(page: &mut Value, previous: &Value) -> Result<()> {
-    let options = page["configOptions"].as_array().ok_or(FAILED)?;
+// 任务只贡献模型专属能力，不能把权限、模式或其他任务选项写入全局草稿。
+pub(super) fn model(options: &[Value]) -> Option<Value> {
+    let model = options
+        .iter()
+        .find(|o| o["type"] == "select" && (o["category"] == "model" || o["id"] == "model"))?;
+    let id = model["currentValue"]
+        .as_str()
+        .filter(|s| !s.is_empty() && s.encode_utf16().count() <= 16384)?;
+    let scoped: Vec<_> = options
+        .iter()
+        .filter(|o| {
+            matches!(
+                o["category"].as_str(),
+                Some("thought_level" | "model_config" | "speed")
+            ) || matches!(
+                o["id"].as_str(),
+                Some("thinking" | "reasoning_effort" | "thought_level")
+            )
+        })
+        .collect();
+    Some(json!({"modelId":id,"configOptions":scoped}))
+}
+
+// 独立探测只补缺，真实会话的最新确认值覆盖同模型并移到末尾。
+pub(super) fn merge(page: &mut Value, previous: &Value, observed: Option<Value>) -> Result<()> {
     let mut models = previous
         .get("modelOptions")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    if let Some(model) = options
-        .iter()
-        .find(|o| o["type"] == "select" && (o["category"] == "model" || o["id"] == "model"))
-        && let Some(id) = model["currentValue"]
-            .as_str()
-            .filter(|s| !s.is_empty() && s.encode_utf16().count() <= 16384)
-        && !models.iter().any(|m| m["modelId"] == id)
+    if let Some(next) = observed {
+        models.retain(|m| m["modelId"] != next["modelId"]);
+        models.push(next);
+    } else if let Some(next) = model(page["configOptions"].as_array().ok_or(FAILED)?)
+        && !models.iter().any(|m| m["modelId"] == next["modelId"])
     {
-        let scoped: Vec<_> = options
-            .iter()
-            .filter(|o| {
-                matches!(
-                    o["category"].as_str(),
-                    Some("thought_level" | "model_config" | "speed")
-                ) || matches!(
-                    o["id"].as_str(),
-                    Some("thinking" | "reasoning_effort" | "thought_level")
-                )
-            })
-            .collect();
-        models.push(json!({"modelId":id,"configOptions":scoped}));
+        models.push(next);
     }
     models.drain(..models.len().saturating_sub(128));
     page["modelOptions"] = Value::Array(models);
@@ -121,10 +129,10 @@ mod tests {
             .collect();
         let previous = json!({"modelOptions":models});
         let mut page = json!({"configOptions":[{"id":"model","type":"select","currentValue":"17"},{"id":"reasoning_effort"},{"id":"permission","category":"mode"}]});
-        merge(&mut page, &previous).unwrap();
+        merge(&mut page, &previous, None).unwrap();
         assert_eq!(page["modelOptions"], previous["modelOptions"]);
         page["configOptions"][0]["currentValue"] = json!("new");
-        merge(&mut page, &previous).unwrap();
+        merge(&mut page, &previous, None).unwrap();
         assert_eq!(page["modelOptions"].as_array().unwrap().len(), 128);
         assert_eq!(page["modelOptions"][0]["modelId"], "1");
         assert_eq!(

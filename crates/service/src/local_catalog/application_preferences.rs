@@ -24,6 +24,30 @@ fn text(v: &Value, min: usize, max: usize) -> bool {
         n >= min && n <= max
     })
 }
+pub fn valid_open_app(value: &Value) -> bool {
+    value.is_null()
+        || matches!(
+            value.as_str(),
+            Some(
+                "iterm2"
+                    | "visual-studio-code"
+                    | "zed"
+                    | "windsurf"
+                    | "finder"
+                    | "terminal"
+                    | "ghostty"
+                    | "xcode"
+                    | "android-studio"
+                    | "file-manager"
+                    | "gnome-terminal"
+                    | "konsole"
+                    | "xfce-terminal"
+                    | "explorer"
+                    | "windows-terminal"
+                    | "command-prompt"
+            )
+        )
+}
 fn valid_field(key: &str, value: &Value, prompt_limit: usize) -> bool {
     match key {
         "defaultAgent" => value.as_str().is_some_and(crate::valid_agent_engine),
@@ -35,30 +59,7 @@ fn valid_field(key: &str, value: &Value, prompt_limit: usize) -> bool {
         "commitMessagePrompt" | "taskTitlePrompt" | "promptOptimizationPrompt" => {
             text(value, 0, prompt_limit)
         }
-        "defaultOpenAppId" => {
-            value.is_null()
-                || matches!(
-                    value.as_str(),
-                    Some(
-                        "iterm2"
-                            | "visual-studio-code"
-                            | "zed"
-                            | "windsurf"
-                            | "finder"
-                            | "terminal"
-                            | "ghostty"
-                            | "xcode"
-                            | "android-studio"
-                            | "file-manager"
-                            | "gnome-terminal"
-                            | "konsole"
-                            | "xfce-terminal"
-                            | "explorer"
-                            | "windows-terminal"
-                            | "command-prompt"
-                    )
-                )
-        }
+        "defaultOpenAppId" => valid_open_app(value),
         "followUpBehavior" => matches!(value.as_str(), Some("queue" | "steer")),
         "pet" => value.as_object().is_some_and(|v| {
             v.len() == 2

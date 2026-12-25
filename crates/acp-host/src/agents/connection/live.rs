@@ -3,6 +3,8 @@ use std::rc::Rc;
 use tokio::sync::{mpsc, oneshot};
 
 pub(super) struct Capabilities {
+    pub close: bool,
+    pub load: bool,
     pub image: bool,
     pub steering: bool,
     pub directories: bool,
@@ -11,6 +13,7 @@ pub(super) struct Capabilities {
 #[derive(Default)]
 pub(super) struct SessionState {
     pub(super) capabilities: OnceLock<Capabilities>,
+    pub(super) retire: CancellationToken,
     usage: std::sync::Mutex<Value>,
 }
 type SharedState = std::sync::Arc<SessionState>;
@@ -43,7 +46,8 @@ pub(in crate::agents) struct Updates {
     pub(in crate::agents) goal: goal::Goal,
     pub(in crate::agents) rewind: cursors::Rewind,
     pub(super) rewound: Option<watch::Sender<Value>>,
-    pub config: Option<Value>,
+    pub config: Option<settings::ConfigUpdate>,
+    pub(in crate::agents) observer: Option<snapshot::Observer>,
     pub agent_name: String,
     pub output: Option<mpsc::Sender<PromptEvent>>,
     pub(super) background: Option<mpsc::Sender<PromptEvent>>,
@@ -71,15 +75,19 @@ impl Updates {
                     *current = usage;
                 }
             }
-            Some("config_option_update") => self.config = Some(update.clone()),
+            Some("config_option_update") => {
+                self.config = Some(settings::ConfigUpdate::options(
+                    &update["configOptions"],
+                    self.observer.as_mut(),
+                ));
+            }
             // 已收到完整选项时，旧版模式不能覆盖尚未消费的快照。
             Some("current_mode_update")
-                if !self
-                    .config
-                    .as_ref()
-                    .is_some_and(|v| v["sessionUpdate"] == "config_option_update") =>
+                if !matches!(self.config, Some(settings::ConfigUpdate::Options(_))) =>
             {
-                self.config = Some(update.clone())
+                self.config = Some(settings::ConfigUpdate::Mode(
+                    update["currentModeId"].clone(),
+                ));
             }
             Some("available_commands_update") => {
                 if let Some(list) = preview::project_commands(&update["availableCommands"]) {
@@ -159,6 +167,7 @@ pub(in crate::agents) struct Request {
 
 #[derive(PartialEq)]
 pub(super) struct Binding {
+    pub revision: String,
     pub project: String,
     pub task: String,
     pub engine: String,
@@ -194,6 +203,17 @@ pub(crate) struct SessionJob {
 }
 
 impl Live {
+    pub(crate) fn retiring(&self) -> bool {
+        self.state.retire.is_cancelled()
+    }
+
+    pub(crate) fn keep_detached(&self) -> bool {
+        !self.retiring()
+            && !self.stop.is_cancelled()
+            && !self.requests.is_closed()
+            && self.state.capabilities.get().is_some_and(|c| !c.close)
+    }
+
     pub(crate) fn supports_images(&self) -> bool {
         self.state.capabilities.get().is_some_and(|c| c.image)
     }
@@ -208,7 +228,8 @@ impl Live {
         confirmed: &Option<Value>,
         roots: &[PathBuf],
     ) -> bool {
-        !self.stop.is_cancelled()
+        !self.retiring()
+            && !self.stop.is_cancelled()
             && !self.requests.is_closed()
             && (!self.supports_directories() || self.roots == roots)
             && self.binding.as_ref() == binding
@@ -224,7 +245,7 @@ impl Live {
     ) -> Option<Self> {
         let mut sessions = host.agents.sessions.borrow_mut();
         sessions.retain(|(_, token)| !token.is_cancelled());
-        // 每个保留任务独占进程，达到上限后仍可走短连接，不阻塞其他视图。
+        // 名额按会话计算，共享进程也不能绕过宿主容量限制。
         if sessions.len() >= SESSION_LIMIT {
             return None;
         }
@@ -397,6 +418,16 @@ impl Live {
         if self.supports_directories() {
             settings::verified_roots(self.roots.clone()).await?;
         }
+        // Agent 握手和本轮配置可能耗时较长。跨越首发提交边界前再次核验，拒绝将消息发送到过期路由。
+        if host
+            .agents
+            .source_at(&self.binding.engine, Some(&self.binding.cwd))
+            .await?
+            .2
+            != self.binding.revision
+        {
+            return Err(FAILED);
+        }
         let base = host.agents.dir.parent().ok_or(FAILED)?;
         let saved = settings::save_configuration(
             host,
@@ -433,37 +464,28 @@ impl SessionJob {
         let (tx, mut events) = mpsc::channel(1);
         let (rewound, mut changes) = watch::channel(Value::Null);
         let (background, rx) = mpsc::channel(1);
-        let _finished = self.stop.clone().drop_guard();
         let binding = &self.binding;
-        let mut replayable = true;
-        let action = Action::Resume(
-            settings::Resume {
+        let (finished, completion) = oneshot::channel();
+        let process = pool::Process::attach(
+            host,
+            pool::Job {
+                binding: binding.clone(),
                 roots: self.roots,
-                id: &binding.id,
-                cwd: &binding.cwd,
-                frozen: None,
-                values: self.configuration.as_ref(),
-                change: None,
+                observer: snapshot::Observer::new(host, &binding.engine, binding.revision.clone()),
+                values: self.configuration,
                 updates: std::sync::Arc::new(std::sync::Mutex::new(Updates {
-                    state: self.state,
+                    state: self.state.clone(),
                     opened: self.opened.clone(),
                     background: Some(background),
                     events: Some(tx),
                     rewound: Some(rewound),
                     ..Default::default()
                 })),
-                include_state: false,
-                commands: Some(self.requests),
+                requests: self.requests,
+                stop: self.stop.clone(),
+                finished,
             },
-            &mut replayable,
         );
-        let connection = async {
-            tokio::select! {
-                biased;
-                _=self.stop.cancelled()=>(),
-                _=probe(&binding.engine,&binding.record,&binding.cwd,action,&binding.saved)=>(),
-            }
-        };
         // SDK 回调跨线程，只交出已匹配的请求。连接结束时排空最后一条通知。
         let publish = async {
             while let Some(event) = events.recv().await {
@@ -501,11 +523,21 @@ impl SessionJob {
                 );
             }
         };
-        tokio::join!(connection, publish, children, resync);
-        if !replayable {
-            crate::task::update_policy(self.dir, false).await;
-        }
-        let _ = self.done.send(());
+        let session = async {
+            let _finished = self.stop.drop_guard();
+            let _ = tokio::join!(completion, publish, children, resync);
+            if self.state.capabilities.get().is_some_and(|c| !c.load) {
+                crate::task::update_policy(self.dir.clone(), false).await;
+            }
+            let _ = self.done.send(());
+            host.views.detached.notify_one();
+        };
+        // 首个任务驱动 SDK，但它的关闭回执不依赖其余任务退出。
+        tokio::join!(session, async move {
+            if let Some(process) = process {
+                process.run().await;
+            }
+        });
     }
 }
 

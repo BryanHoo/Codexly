@@ -514,14 +514,15 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(page["data"][0]["id"], "match");
+        // 两端直接查询目录得到的分页游标也可由旧宿主通过反向协议继续读取。
         let next = store
-            .call(
-                "task.list",
-                json!({"providers":["claude"],"limit":1,"cursor":page["nextCursor"]}),
-            )
-            .await
-            .unwrap();
-        assert_eq!(next["data"][0]["id"], "older");
+            .acp_response(json!({"catalogId":43,"operation":"task.list","payload":{
+                "providers":["claude"],"limit":1,"cursor":page["nextCursor"]
+            }}))
+            .await;
+        assert_eq!(next["catalogId"], 43);
+        assert_eq!(next["result"]["data"][0]["id"], "older");
+        assert_eq!(next["result"]["nextCursor"], Value::Null);
     }
 }
 

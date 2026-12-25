@@ -50,7 +50,7 @@ impl Title {
     }
 
     pub(crate) async fn run(self, host: &Host) -> Option<()> {
-        let prefs = host.agents.title_preferences(host).await?;
+        let prefs = host.agents.application_preferences(host).await?;
         if !generation::enabled(&prefs, "title").ok()? {
             return None;
         }

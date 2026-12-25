@@ -411,7 +411,10 @@ pub(super) async fn load(
                 staged
             }
         );
-        response.ok()?;
+        if let Some(bound) = response.ok()?.1 {
+            // 空会话恢复没有原生回放终帧，不能把旧连接的残余通知发布为新会话历史。
+            return (metadata(host, scope, id, cancel).await? == bound).then_some(());
+        }
         let staged = staged?;
         if metadata(host, scope, id, cancel).await? != *task {
             return None;

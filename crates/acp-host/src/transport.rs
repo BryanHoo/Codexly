@@ -21,7 +21,10 @@ type Reply = oneshot::Sender<Option<Value>>;
 
 // 所有分派在同一个事件循环推进，回执表只在登记和移除时借用，不跨 await。
 pub struct Host {
+    pub(crate) cold_searches: tokio::sync::Semaphore,
+    pub(crate) deletions: mpsc::Sender<Value>,
     pub(crate) titles: mpsc::Sender<crate::task::Title>,
+    pub(crate) observations: mpsc::Sender<crate::agents::Observation>,
     pub(crate) sessions: mpsc::Sender<crate::agents::SessionJob>,
     pub(crate) maintenance: mpsc::Sender<()>,
     pub(crate) views: crate::task::Views,
@@ -105,6 +108,20 @@ impl Host {
     ) -> (i64, Result<Value, &'static str>) {
         let result = match message["method"].as_str() {
             _ if !message["params"].is_null() && !message["params"].is_object() => None,
+            Some(
+                method @ ("validate.claude" | "validate.global" | "validate.project"
+                | "validate.task" | "validate.turn"),
+            ) => Some(Value::Bool(crate::validation::check(
+                method,
+                &message["params"],
+            ))),
+            Some(
+                method @ ("application.instructions.targets" | "application.instructions.save"),
+            ) => {
+                self.agents
+                    .instructions(self, method, &message["params"], &cancel)
+                    .await
+            }
             Some("application.generate") => {
                 return (
                     id,
@@ -175,17 +192,38 @@ impl Host {
                 | "queue.list"
                 | "queue.move"
                 | "queue.reorder"
+                | "search.occurrences"
                 | "task.read"
+                | "task.rename"
+                | "task.pin"
+                | "task.archive"
+                | "task.unarchive"
+                | "task.delete"
                 | "task.fork"
                 | "command-output.read"
                 | "task.retain"
                 | "task.release"
+                | "session.unsubscribe"
+                | "session.memory"
                 | "session.rewind"
                 | "session.goal.control"
                 | "session.state.read"
                 | "session.config.read"
                 | "session.config.write"),
             ) => self.views.request(self, method, &message, cancel).await,
+            // 旧 ACP 适配器没有这些扩展。v1 单项后台取消也必须拒绝，不能改为中断整个回合。
+            Some(
+                "project.skills"
+                | "session.stop"
+                | "session.background.cancel"
+                | "session.mcp"
+                | "session.reload"
+                | "session.terminals"
+                | "session.terminate"
+                | "session.compact"
+                | "session.review"
+                | "session.feedback",
+            ) => return (id, Err("ACP_HOST_REQUEST_FAILED")),
             Some(method @ "attachment.export") => {
                 return (
                     id,
@@ -217,11 +255,13 @@ impl Host {
         &self,
         releases: mpsc::Receiver<()>,
         mut sessions: mpsc::Receiver<crate::agents::SessionJob>,
+        mut deletions: mpsc::Receiver<Value>,
         mut titles: mpsc::Receiver<crate::task::Title>,
         mut probes: mpsc::Receiver<crate::agents::SnapshotProbe>,
     ) -> Status {
         let mut active = FuturesUnordered::new();
         let mut live = FuturesUnordered::new();
+        let mut deleting = FuturesUnordered::new();
         let mut naming = FuturesUnordered::new();
         let mut input = BufReader::new(tokio::io::stdin());
         let mut line = Vec::new();
@@ -229,6 +269,8 @@ impl Host {
         let mut jobs = FuturesUnordered::new();
         let maintenance = crate::task::maintain(self, releases);
         tokio::pin!(maintenance);
+        let idle = self.views.expire_idle(self);
+        tokio::pin!(idle);
         let prepare = self.agents.prepare(self);
         tokio::pin!(prepare);
         let mut prepared = false;
@@ -257,6 +299,14 @@ impl Host {
                     continue;
                 }
                 // SDK 连接需要持续轮询，但空闲会话不占前台请求名额和 Agent 身份锁。
+                // 原生清理失败不回滚目录删除。限制短连接数，避免批量删除耗尽进程。
+                Some(_)=deleting.next(), if !deleting.is_empty()=>continue,
+                Some(task)=deletions.recv(), if deleting.len()<2=>{
+                    deleting.push(async move {
+                        self.agents.manage_session(self, &task, crate::agents::SessionEdit::Delete, &CancellationToken::new()).await
+                    });
+                    continue;
+                }
                 // 首发命名不占用聊天请求名额。饱和时保留目录预览，避免积压用户正文。
                 Some(_)=naming.next(), if !naming.is_empty()=>continue,
                 Some(title)=titles.recv()=>{
@@ -272,6 +322,7 @@ impl Host {
                     continue;
                 }
                 _ = &mut maintenance => return Err(OUTPUT),
+                _ = &mut idle => return Err(OUTPUT),
                 _ = &mut prepare, if !prepared => { prepared=true; continue; }
                 read = reader.read_until(b'\n', &mut line) => read.map_err(|_| "ACP_HOST_STDIN_FAILED")?,
             };
@@ -337,11 +388,16 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
     let queued = Rc::new(Cell::new(0));
     let (probes, pending) = mpsc::channel(32);
     let (maintenance, releases) = mpsc::channel(1);
+    let (observations, observed) = mpsc::channel(crate::agents::SESSION_LIMIT);
     let (sessions, session_jobs) = mpsc::channel(crate::agents::SESSION_LIMIT);
+    let (deletions, delete_jobs) = mpsc::channel(32);
     let (titles, title_jobs) = mpsc::channel(2);
     let host = Host {
+        cold_searches: tokio::sync::Semaphore::new(4),
+        deletions,
         titles,
         sessions,
+        observations,
         maintenance,
         views: Default::default(),
         probes,
@@ -370,8 +426,10 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
     // 正常 EOF 后释放唯一发送端，让写端排空已入队的响应。任一管道失败则立即终止。
     tokio::try_join!(
         async move {
-            host.listen(releases, session_jobs, title_jobs, pending)
-                .await
+            tokio::select! {
+                result = host.listen(releases, session_jobs, delete_jobs, title_jobs, pending) => result,
+                _ = host.agents.learn(&host, observed) => Err(OUTPUT),
+            }
         },
         writer
     )?;

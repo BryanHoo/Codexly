@@ -493,9 +493,7 @@ pub(in crate::task) async fn start<'a>(
     }
     let cwd = authorized_directory(host, scope, Some(absolute(&task["cwd"])?)).await?;
     let (key, dir, held) = acquire(host, view, id).await?;
-    if !held
-        || !matches!(tokio::fs::symlink_metadata(dir.join("cache-evicted")).await,Err(e) if e.kind()==io::ErrorKind::NotFound)
-    {
+    if !held {
         return None;
     }
     private_directory(dir.parent()?).await.ok()?;
@@ -504,6 +502,7 @@ pub(in crate::task) async fn start<'a>(
     {
         return None;
     }
+    restore_evicted(host, view, scope, &task, &key, &dir, cancel).await?;
     let params = &message["params"];
     let first =
         params.get("initialConfig").is_some() || params.get("continuationSourceTaskId").is_some();
@@ -539,11 +538,14 @@ pub(in crate::task) async fn start<'a>(
             state: false,
             slot: Some(&mut view.live),
         };
-        let options = host
+        let (options, bound) = host
             .agents
             .restore_session(host, &task, &key, &cwd, cancel, restore)
             .await
             .ok()?;
+        if let Some(bound) = bound {
+            task = bound;
+        }
         if view.live.is_some() {
             break options;
         }
@@ -552,9 +554,6 @@ pub(in crate::task) async fn start<'a>(
         }
         retried = true;
         let current = metadata(host, scope, id, cancel).await?;
-        if task["sessionId"].is_null() {
-            task["sessionId"] = current["sessionId"].clone();
-        }
         if task != current {
             return None;
         }

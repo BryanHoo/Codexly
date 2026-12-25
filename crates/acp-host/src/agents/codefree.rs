@@ -10,6 +10,7 @@ use tokio::{process::ChildStderr, sync::oneshot, time::timeout};
 use tokio_util::codec::{FramedRead, LinesCodec};
 
 pub(super) const ENGINE: &str = "acp-codefree-o";
+pub(super) const AUTH_REQUIRED: &str = "ACP_AUTH_REQUIRED";
 pub(super) const METHOD: &str = "codefree-browser";
 const ORIGIN: &str = "https://www.srdcloud.cn";
 const PREFIX: &str = "https://www.srdcloud.cn/login/oauth/authorize?";

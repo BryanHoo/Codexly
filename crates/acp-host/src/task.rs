@@ -1,6 +1,6 @@
 mod history;
 pub(crate) use history::cache::{maintain, update_policy};
-pub(crate) use history::{Background, invalidate};
+pub(crate) use history::{Background, empty_for_rebind, invalidate};
 mod interaction;
 mod output;
 mod title;

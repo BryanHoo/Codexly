@@ -73,7 +73,7 @@ impl Children {
         parent: &str,
         u: &Value,
     ) -> Option<(Arc<Value>, Value)> {
-        // 每条连接仅绑定一个根会话。先确认父级再接受公告，禁止重挂已有节点或引用根节点形成环。
+        // 每棵子会话树仅绑定一个根会话。先确认父级再接受公告，禁止重挂已有节点或引用根节点形成环。
         if parent != root && !self.0.contains_key(parent) {
             return None;
         }

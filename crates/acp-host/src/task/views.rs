@@ -1,3 +1,4 @@
+mod management;
 use super::*;
 use crate::agents::Catalog;
 use std::{
@@ -25,6 +26,7 @@ pub(crate) struct Views {
     tasks: RefCell<HashMap<Key, Rc<Mutex<View>>>>,
     closing: RefCell<HashSet<String>>,
     retained: Cell<usize>,
+    pub(crate) detached: tokio::sync::Notify,
 }
 
 #[derive(Default)]
@@ -32,6 +34,7 @@ pub(super) struct View {
     pub(super) running: Option<Rc<interaction::Active>>,
     pub(super) live: Option<crate::agents::Live>,
     leases: HashSet<String>,
+    expires_at: Option<Instant>,
     pub(super) cache: Option<(PathBuf, String)>,
 }
 
@@ -47,13 +50,34 @@ impl View {
     }
 
     pub(super) async fn close_session(&mut self) {
+        self.expires_at = None;
         crate::agents::Live::close(&mut self.live).await;
     }
-    async fn release(&mut self, host: &Host) -> Option<()> {
+
+    fn detach(&mut self) -> bool {
+        let Some(live) = &self.live else { return false };
+        // 未声明 close 的连接允许短时复用。其余连接只等后台审批和写入结束。
+        let delay = if live.keep_detached() {
+            Duration::from_secs(30)
+        } else if live.background.busy() {
+            Duration::ZERO
+        } else {
+            return false;
+        };
+        // 重复退订和无关的元数据查询不能延长空闲期限。
+        self.expires_at
+            .get_or_insert_with(|| Instant::now() + delay);
+        true
+    }
+
+    async fn release(&mut self, host: &Host, touch: bool) -> Option<()> {
         self.close_session().await;
         if let Some((dir, owner)) = &self.cache {
             let key = format!("history-cache:{}", project_path(dir));
-            update_policy(dir.clone(), true).await;
+            // 批量搜索已单独保护命中项，未命中的任务不应挤掉用户最近打开的历史。
+            if touch {
+                update_policy(dir.clone(), true).await;
+            }
             Catalog::release(host, &key, owner).await.ok()?;
             self.cache = None;
             let _ = host.maintenance.try_send(());
@@ -76,11 +100,46 @@ impl View {
         if method == "attachment.export" {
             return history::attachments::export(host, self, scope, params, id, &cancel).await;
         }
+        if method == "session.memory" {
+            metadata(host, scope, id, &cancel).await?;
+            return Some(json!({"status":"unsupported","summary":null}));
+        }
+        if method == "session.unsubscribe" {
+            let task = metadata(host, scope, id, &cancel).await?;
+            // 退订不撤销其他窗口的 lease，活动回合和后台写入必须先完成。
+            let status = if self.running.is_some()
+                || self
+                    .live
+                    .as_ref()
+                    .is_some_and(|live| live.background.busy())
+            {
+                "busy"
+            } else if self.expires_at.is_none()
+                && self.live.as_ref().is_some_and(|live| live.bound_to(&task))
+            {
+                if !self.detach() {
+                    self.release(host, true).await?;
+                }
+                "unsubscribed"
+            } else {
+                "notLoaded"
+            };
+            return Some(json!({"taskId":id,"status":status}));
+        }
         if method == "session.rewind" {
             return history::rewind(host, self, scope, params, id, &cancel).await;
         }
+        if matches!(
+            method,
+            "task.rename" | "task.pin" | "task.archive" | "task.unarchive" | "task.delete"
+        ) {
+            return self.manage(host, method, scope, params, id, &cancel).await;
+        }
         if method == "task.fork" {
             return history::fork::start(host, self, scope, params, id, &cancel).await;
+        }
+        if method == "search.occurrences" {
+            return history::search::request(host, self, scope, params, id, cancel).await;
         }
         if method == "task.read" {
             return history::read(host, self, scope, params, id, cancel).await;
@@ -143,15 +202,11 @@ impl View {
                 if !acquired {
                     return None;
                 }
-                // 已淘汰的历史必须通过 load 重放，resume 无法补齐正文。
-                match tokio::fs::symlink_metadata(dir.join("cache-evicted")).await {
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                    _ => return None,
-                }
                 // 领取期间目录可能已改绑，迟到的快照不得用于恢复旧会话。
                 if metadata(host, scope, id, &cancel).await? != task {
                     return None;
                 }
+                history::restore_evicted(host, self, scope, &task, &key, &dir, &cancel).await?;
                 host.agents
                     .restore_session(
                         host,
@@ -163,17 +218,28 @@ impl View {
                             directories: None,
                             change,
                             state: method == "session.state.read",
-                            slot: (goal.is_some() || !self.leases.is_empty())
-                                .then_some(&mut self.live),
+                            slot: (goal.is_some()
+                                || !self.leases.is_empty()
+                                || self.live.is_some())
+                            .then_some(&mut self.live),
                         },
                     )
                     .await
                     .ok()
+                    .map(|(options, _)| options)
             }
             .await;
             // 绑定校验失败或配置未能提交时，原进程可能仍持有旧身份或未确认值。
             if result.is_none() {
-                self.close_session().await;
+                if !self
+                    .live
+                    .as_ref()
+                    .is_some_and(|live| live.background.busy())
+                {
+                    self.close_session().await;
+                }
+                // 仍在审批的后台会话可以完成原工作，但不能借旧连接执行本次目标控制。
+                return None;
             }
             if let Some(action) = goal {
                 return self.live.as_ref()?.control_goal(action, &cancel).await;
@@ -209,6 +275,64 @@ impl View {
 }
 
 impl Views {
+    // 共享进程出现未收敛的会话时，其他任务在空闲后释放连接。不能抢占活动回合或后台审批。
+    fn oldest_idle(&self) -> Option<(Key, Instant)> {
+        self.tasks
+            .borrow()
+            .iter()
+            .filter_map(|(key, entry)| {
+                let view = entry.try_lock().ok()?;
+                let live = view.live.as_ref()?;
+                // 暖会话进程退出时会唤醒回收循环。失效连接无需等满保留期，仍订阅的视图继续保护缓存。
+                let deadline =
+                    if live.retiring() || (view.expires_at.is_some() && !live.keep_detached()) {
+                        Instant::now()
+                    } else {
+                        view.expires_at?
+                    };
+                if view.running.is_some() || live.background.busy() {
+                    return None;
+                }
+                Some((key.clone(), deadline))
+            })
+            .min_by_key(|(_, deadline)| *deadline)
+    }
+
+    pub(crate) async fn reclaim_idle(&self, host: &Host) {
+        let Some((key, _)) = self.oldest_idle() else {
+            return;
+        };
+        let entry = self.tasks.borrow()[&key].clone();
+        let Ok(mut view) = entry.try_lock() else {
+            return;
+        };
+        // 取候选和锁定之间没有让出事件循环。先关闭进程再交还缓存，避免迟到的通知写入已淘汰的历史。
+        if view.release(host, true).await.is_some()
+            && view.leases.is_empty()
+            && Rc::strong_count(&entry) == 2
+        {
+            self.tasks.borrow_mut().remove(&key);
+        }
+    }
+
+    pub(crate) async fn expire_idle(&self, host: &Host) {
+        loop {
+            if let Some((_, deadline)) = self.oldest_idle() {
+                let delay = deadline.saturating_duration_since(Instant::now());
+                if delay.is_zero() {
+                    self.reclaim_idle(host).await;
+                    continue;
+                }
+                tokio::select! {
+                    _ = tokio::time::sleep(delay) => (),
+                    _ = self.detached.notified() => (),
+                }
+            } else {
+                self.detached.notified().await;
+            }
+        }
+    }
+
     pub(super) fn is_closing(&self, project: &str) -> bool {
         self.closing.borrow().contains(project)
     }
@@ -417,8 +541,25 @@ impl Views {
             result
         };
         let mut view = guard?;
-        if view.running.is_none() && view.leases.is_empty() {
-            let released = view.release(host).await.is_some();
+        if result.is_some()
+            && (turn
+                || matches!(
+                    method,
+                    "task.retain"
+                        | "session.config.read"
+                        | "session.config.write"
+                        | "session.state.read"
+                        | "session.goal.control"
+                        | "session.rewind"
+                ))
+        {
+            view.expires_at = None;
+        }
+        if view.running.is_none() && view.leases.is_empty() && !view.detach() {
+            let released = view
+                .release(host, method != "search.occurrences")
+                .await
+                .is_some();
             if !released && !turn && !delivery {
                 return None;
             }
@@ -426,6 +567,9 @@ impl Views {
             if released && Rc::strong_count(&entry) == 2 {
                 self.tasks.borrow_mut().remove(&key);
             }
+        }
+        if view.expires_at.is_some() || view.live.as_ref().is_some_and(|l| l.retiring()) {
+            self.detached.notify_one();
         }
         drop(view);
         // 客户端收到终态后可立即提交下一条。先完成历史和视图租约释放，活动期间仍用 try_lock 拒绝并发提交。
@@ -464,7 +608,7 @@ impl Views {
                 running.finished.cancelled().await;
                 view = entry.lock().await;
             }
-            if view.release(host).await.is_none() {
+            if view.release(host, true).await.is_none() {
                 ok = false;
                 continue;
             }

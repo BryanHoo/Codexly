@@ -5,6 +5,7 @@ pub(in crate::agents) struct Creation<'a> {
     pub roots: Vec<PathBuf>,
     pub host: &'a Host,
     pub task: &'a Value,
+    pub previous: Option<&'a Value>,
     pub cwd: &'a Path,
     pub dir: &'a Path,
     pub key: &'a str,
@@ -41,6 +42,7 @@ pub(in crate::agents) async fn create(
     cx: &ConnectionTo<Agent>,
     req: Creation<'_>,
     saved: &Value,
+    native_model: Option<&str>,
     codefree: bool,
     close: bool,
     agy: bool,
@@ -57,17 +59,36 @@ pub(in crate::agents) async fn create(
         return Err(FAILED);
     }
     // 在原生调用前冻结设置。若进程在收到 ID 前退出，creating 会阻止重试误建第二个会话。
-    let mut intent = json!({"version":1,"phase":"creating","taskId":task["id"],"provider":task["provider"],"projectId":task["projectId"],"cwd":task["cwd"],"settings":saved});
-    if task["provider"] == "codex" {
-        intent["firstPromptUnsent"] = json!(true);
-    }
+    let mut intent = if let Some(previous) = req.previous {
+        if previous["sessionId"] != task["sessionId"]
+            || previous["firstPromptUnsent"] != true
+            || task["provider"] != "codex"
+            || task["status"] != "idle"
+        {
+            return Err(FAILED);
+        }
+        let mut intent = previous.clone();
+        intent["replacesSessionId"] = task["sessionId"].clone();
+        intent
+    } else {
+        let mut intent = json!({
+            "version": 1, "taskId": task["id"], "provider": task["provider"],
+            "projectId": task["projectId"], "cwd": task["cwd"], "settings": saved
+        });
+        if task["provider"] == "codex" {
+            intent["firstPromptUnsent"] = json!(true);
+        }
+        intent
+    };
+    intent["phase"] = json!("creating");
     let roots = verified_roots(req.roots.clone()).await?;
     if !roots.is_empty() {
         intent["additionalDirectories"] = json!(roots);
     }
-    req.publish(None, Some(intent.clone())).await?;
+    req.publish(req.previous.cloned(), Some(intent.clone()))
+        .await?;
     if req.cancel.is_cancelled() {
-        req.publish(Some(intent), None).await?;
+        req.publish(Some(intent), req.previous.cloned()).await?;
         return Err(FAILED);
     }
     #[cfg(windows)]
@@ -80,11 +101,18 @@ pub(in crate::agents) async fn create(
             .block_task(),
     )
     .await
-    .map_err(|_| FAILED)?
     .map_err(|_| FAILED)?;
+    // 认证拒绝是明确的未执行结果。只回滚本次意图，保留重绑前的记录。
+    // 超时、断连和其他错误无法排除原生会话已落盘，仍用 creating 阻止重复创建。
+    if matches!(&session, Err(error) if error.code == agent_client_protocol::ErrorCode::AUTH_REQUIRED)
+    {
+        req.publish(Some(intent), req.previous.cloned()).await?;
+        return Err(FAILED);
+    }
+    let session = session.map_err(|_| FAILED)?;
     let id = session.session_id;
     let name: &str = id.0.as_ref();
-    if name.is_empty() || name.len() > 1024 {
+    if name.is_empty() || name.len() > 1024 || task["sessionId"] == name {
         return Err(FAILED);
     }
     let result = async {
@@ -97,7 +125,7 @@ pub(in crate::agents) async fn create(
                 )
                 .await
                 .ok_or(FAILED)?;
-            req.publish(Some(intent), None).await?;
+            req.publish(Some(intent), req.previous.cloned()).await?;
             return Err(FAILED);
         }
         let mut pending = intent.clone();
@@ -124,8 +152,13 @@ pub(in crate::agents) async fn create(
         if let Some(update) = early {
             state.update(update)?;
         }
-        let (defaults, _) = state.defaults(saved, None).await?;
-        state.apply(&defaults, None).await?;
+        state
+            .restore_options(
+                Some(saved),
+                req.previous.and_then(|p| p.get("configuration")),
+                native_model,
+            )
+            .await?;
         if let Some(change) = req.change {
             state.change(change).await?;
         }

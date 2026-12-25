@@ -11,7 +11,7 @@ pub(crate) struct Background {
 }
 
 impl Background {
-    pub(in crate::task::history) fn busy(&self) -> bool {
+    pub(crate) fn busy(&self) -> bool {
         self.active.borrow().is_some()
     }
 
@@ -60,6 +60,8 @@ impl Background {
                 biased;
                 _guard=self.writing.lock(),if flush=>{
                     self.finish(host,&scope,task,dir,false).await;
+                    // 空闲回收会跳过后台写入，完成后重新检查已退订的连接。
+                    host.views.detached.notify_one();
                     flush=false;
                     continue
                 }
@@ -73,6 +75,7 @@ impl Background {
                         host.views.active.borrow_mut().remove(&events.id);
                         active.expire(host, |_| true);
                     }
+                    host.views.detached.notify_one();
                 }
                 break;
             };

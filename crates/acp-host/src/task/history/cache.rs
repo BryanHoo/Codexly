@@ -92,6 +92,17 @@ pub(super) fn rebuilt(dir: &Path) {
     }
 }
 
+// 命中后给页面跳转留出时间，未命中的批量扫描不延长保护期。
+pub(super) fn protect_hit(dir: &Path) {
+    if let Some(p) = policy(dir)
+        && now()
+            .and_then(|t| save(dir, p.replayable, t + GRACE))
+            .is_none()
+    {
+        eprintln!("ACP_HISTORY_POLICY_FAILED");
+    }
+}
+
 pub(crate) async fn update_policy(dir: PathBuf, allow_replay: bool) {
     let result = tokio::task::spawn_blocking(move || {
         if directory(dir.parent()?)
