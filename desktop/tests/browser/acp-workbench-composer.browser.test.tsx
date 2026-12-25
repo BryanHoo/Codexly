@@ -212,12 +212,12 @@ async function renderComposer(
   return { screen, query, ref, props, store, config, submit, profile, legacySettings, initial };
 }
 
-it("确认写入权时立即显示缓存模型并保留发送限制", async () => {
+it("检查期间可以使用缓存模型并发送消息", async () => {
   const { screen, ref, submit, query } = await renderComposer(true, false, undefined, "codex", undefined, true);
   await expect.element(screen.getByText("模型一", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("正在连接智能体")).toBeVisible();
-  await expect(ref.current!.submitCurrent()).resolves.toBe(false);
-  expect(submit).not.toHaveBeenCalled();
+  await screen.getByRole("textbox").fill("发出消息");
+  await expect(ref.current!.submitCurrent()).resolves.toBe(true);
+  expect(submit).toHaveBeenCalledOnce();
   await screen.unmount();
   query.clear();
 });

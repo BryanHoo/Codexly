@@ -210,7 +210,7 @@ fn migrate(source: &Value, options: &[Value]) -> Value {
     json!({"format":"acp-settings-migration","version":1,"legacy":legacy,"values":values,"unmapped":unmapped})
 }
 
-struct Session<'a> {
+pub(super) struct Session<'a> {
     cx: &'a ConnectionTo<Agent>,
     id: SessionId,
     options: Vec<Value>,
@@ -252,7 +252,7 @@ impl ConfigUpdate {
 }
 
 impl<'a> Session<'a> {
-    fn open(
+    pub(super) fn open(
         cx: &'a ConnectionTo<Agent>,
         id: SessionId,
         config_options: Option<Vec<SessionConfigOption>>,
@@ -328,7 +328,7 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    fn update(&mut self, update: ConfigUpdate) -> Result<()> {
+    pub(super) fn update(&mut self, update: ConfigUpdate) -> Result<()> {
         match update {
             ConfigUpdate::Options(options) => {
                 self.publish(options?)?;
@@ -1186,7 +1186,7 @@ pub(super) async fn resume(
 }
 
 // 创建后不能恢复的 Agent 与恢复连接共用同一命令循环，保留配置、审批和取消语义。
-async fn serve(
+pub(super) async fn serve(
     mut state: Session<'_>,
     updates: connection::live::SharedUpdates,
     observer: Option<snapshot::Observer>,

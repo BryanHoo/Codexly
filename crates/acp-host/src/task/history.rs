@@ -455,7 +455,7 @@ pub(super) async fn read(
             }
         }
     }
-    // 两端打开聊天时都请求摘要。缓存只证明历史可读，必须后台恢复原会话才能解除只读。
+    // 两端打开聊天时都请求摘要。缓存命中后后台恢复原会话，获取实际配置及占用状态。
     let check_access = cached.is_some()
         && p["localOnly"] == false
         && task["status"] == "idle"
@@ -566,7 +566,7 @@ pub(super) async fn read(
         }
         .await;
         host.views.checking.borrow_mut().remove(&identity);
-        // 首屏快照已经发出。先交付恢复出的真实配置，再开放发送，避免沿用草稿默认模型。
+        // 首屏快照已经发出。先交付恢复出的真实配置，再通知前端刷新占用状态。
         let access = if let Some(Ok((state, _))) = restored {
             if state["configOptions"].is_array() {
                 let _ = host.send(json!({"projectId":scope["id"],"event":{"provider":engine,"type":"acp.session.updated","taskId":id,"payload":{"state":state}}}));
@@ -586,6 +586,8 @@ pub(super) async fn read(
         snapshot["writeAccess"] = json!("checking");
         host.complete(message["id"].as_i64()?, Ok(snapshot)).ok()?;
         drop(boundary);
+        let identity = (scope["id"].as_str()?.to_owned(), id.to_owned());
+        host.views.checking.borrow_mut().insert(identity.clone());
         view.close_session().await;
         let before = plan.0["generation"].clone();
         let load = replay::load_access(host, scope, &task, &key, &dir, &cancel, plan);
@@ -598,6 +600,7 @@ pub(super) async fn read(
                 load.await
             }
         };
+        host.views.checking.borrow_mut().remove(&identity);
         let mut payload = json!({"access":"unavailable"});
         if restored == Some(replay::Access::External) {
             payload["access"] = json!("external");

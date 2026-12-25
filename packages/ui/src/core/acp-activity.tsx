@@ -82,10 +82,7 @@ export function AcpBackgroundSection({
     const state = current();
     if (!state) return false;
     const snapshotAccess = state.snapshotMetadata?.writeAccess;
-    return (
-      (state.writeAccess === undefined || state.writeAccess === "writable") &&
-      (snapshotAccess === undefined || snapshotAccess === "writable")
-    );
+    return state.writeAccess !== "external" && snapshotAccess !== "external";
   }, [current]);
   const background = useSyncExternalStore(source.subscribe, readBackground, readBackground);
   const writable = useSyncExternalStore(source.subscribe, canWrite, canWrite);

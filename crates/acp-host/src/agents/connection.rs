@@ -41,7 +41,12 @@ type ReplaySender = tokio::sync::mpsc::Sender<ReplayEvent>;
 
 pub(crate) enum Restore<'a> {
     Replay(ReplaySender),
-    Fork(Option<(&'a str, bool)>),
+    Fork {
+        point: Option<(String, bool)>,
+        child: &'a str,
+        dir: &'a Path,
+        slot: &'a mut Option<Live>,
+    },
     Config {
         overrides: [Option<&'a Value>; 2],
         directories: Option<&'a Value>,
@@ -56,6 +61,12 @@ pub(crate) enum SessionEdit<'a> {
     Delete,
 }
 
+struct Fork {
+    source: String,
+    point: Option<(String, bool)>,
+    reply: tokio::sync::oneshot::Sender<String>,
+}
+
 enum Action<'a> {
     Rename(&'a str, &'a str),
     Delete(&'a str),
@@ -66,13 +77,6 @@ enum Action<'a> {
         &'a mut bool,
         Vec<PathBuf>,
         &'a OnceLock<String>,
-    ),
-    Fork(
-        &'a str,
-        &'a Path,
-        Option<(&'a str, bool)>,
-        cursors::Window,
-        Vec<PathBuf>,
     ),
     Pool(&'a mut pool::Process),
     Doctor,
@@ -253,10 +257,6 @@ async fn exchange(
             .cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new())
             .rewind(agent_client_protocol::v1::schema::SessionRewindCapabilities::new());
     }
-    if matches!(action, Action::Fork(_, _, Some(_), ..)) {
-        session =
-            session.cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new());
-    }
     let projecting =
         dedicated || matches!(action, Action::Load(..)) || matches!(action, Action::Pool(_));
     if projecting {
@@ -397,57 +397,6 @@ async fn exchange(
                 .map_err(|_| FAILED)?;
             }
             Ok(Value::Null)
-        }
-        Action::Fork(id, cwd, point, window, roots) => {
-            // 子会话后续由独立连接恢复。没有恢复能力时不能发布不可继续的原生任务。
-            if caps.session_capabilities.fork.is_none() || !restorable {
-                return Ok(Value::Null);
-            }
-            #[cfg(windows)]
-            let cwd = dunce::simplified(cwd);
-            let mut req =
-                agent_client_protocol::v1::schema::ForkSessionRequest::new(id.to_owned(), cwd);
-            if let Some((reply, full)) = point {
-                if !caps.load_session || engine == CODEFREE {
-                    return Ok(Value::Null);
-                }
-                let load = LoadSessionRequest::new(id.to_owned(), cwd).additional_directories(
-                    if directories {
-                        settings::verified_roots(roots).await?
-                    } else {
-                        Vec::new()
-                    },
-                );
-                *window.lock().map_err(|_| FAILED)? = Some(cursors::Cursors::new(reply, full));
-                timeout(Duration::from_secs(120), cx.send_request(load).block_task())
-                    .await
-                    .map_err(|_| FAILED)?
-                    .map_err(|_| FAILED)?;
-                let cursors = window.lock().map_err(|_| FAILED)?.take().ok_or(FAILED)?;
-                // 历史分支不能退回无游标请求，否则 Agent 会复制整个会话。
-                let Some(cursor) = cursors.select() else {
-                    return Ok(Value::Null);
-                };
-                req = req.cursor_id(agent_client_protocol::v1::schema::CursorId::new(cursor));
-            }
-            let response = timeout(Duration::from_secs(120), cx.send_request(req).block_task())
-                .await
-                .map_err(|_| FAILED)?
-                .map_err(|_| FAILED)?;
-            let child: &str = response.session_id.0.as_ref();
-            if child.trim().is_empty() || child.len() > 1024 || child == id {
-                return Err(FAILED);
-            }
-            // 已收到新会话标识，关闭失败不能触发再建一次分支。
-            if caps.session_capabilities.close.is_some() {
-                let _ = timeout(
-                    Duration::from_secs(10),
-                    cx.send_request(CloseSessionRequest::new(child.to_owned()))
-                        .block_task(),
-                )
-                .await;
-            }
-            Ok(json!({"sessionId":child,"replay":caps.load_session}))
         }
         Action::Load(id, cwd, tx, replayable, roots, mismatch) => {
             *replayable = caps.load_session;
@@ -891,7 +840,6 @@ async fn probe(
                 | Action::Resume(..)
                 | Action::Pool(_)
                 | Action::Load(..)
-                | Action::Fork(..)
         ) || matches!(&action,Action::Settings(req) if req.method=="settings.preview" || req.generation.is_some()));
     let auth_error = codefree_auth_error(&action);
     if engine == CODEFREE
@@ -987,7 +935,7 @@ async fn probe(
         _ => None,
     };
     let fork = match &action {
-        Action::Fork(id, _, Some(_), window, _) => Some((id.to_string(), window.clone())),
+        Action::Pool(process) => process.window.clone(),
         _ => None,
     };
     let replay = match &action {
@@ -996,6 +944,7 @@ async fn probe(
     };
     let opening = match &action {
         Action::Create(req) => Some(req.updates.clone()),
+        Action::Pool(process) => Some(process.opening.clone()),
         _ => None,
     };
     let routes = match &action {
@@ -1297,22 +1246,24 @@ async fn probe(
 
 impl Catalog {
     // 同一 Agent 的登录、退出和身份探测串行，不阻塞其他 Agent，也不占用目录写锁。
+    fn identity_gate(&self, engine: &str) -> std::sync::Arc<tokio::sync::RwLock<()>> {
+        let mut locks = self.identity_locks.borrow_mut();
+        locks.retain(|_, lock| lock.strong_count() != 0);
+        let entry = locks.entry(engine.to_owned()).or_default();
+        entry.upgrade().unwrap_or_else(|| {
+            let lock = std::sync::Arc::new(tokio::sync::RwLock::new(()));
+            *entry = std::sync::Arc::downgrade(&lock);
+            lock
+        })
+    }
+
     pub(super) async fn identity_lock(
         &self,
         engine: &str,
         cancel: &CancellationToken,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>> {
-        let lock = {
-            let mut locks = self.identity_locks.borrow_mut();
-            locks.retain(|_, lock| lock.strong_count() != 0);
-            let entry = locks.entry(engine.to_owned()).or_default();
-            entry.upgrade().unwrap_or_else(|| {
-                let lock = std::sync::Arc::new(Mutex::new(()));
-                *entry = std::sync::Arc::downgrade(&lock);
-                lock
-            })
-        };
-        tokio::select! {biased; _=cancel.cancelled()=>Err(FAILED),guard=lock.lock_owned()=>Ok(guard)}
+    ) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>> {
+        let lock = self.identity_gate(engine);
+        tokio::select! {biased; _=cancel.cancelled()=>Err(FAILED),guard=lock.write_owned()=>Ok(guard)}
     }
 
     pub(super) async fn invalidate_snapshot(&self, engine: &str) -> Result<()> {
@@ -1380,7 +1331,19 @@ impl Catalog {
     ) -> Result<(Value, Option<Value>)> {
         let engine = task["provider"].as_str().ok_or(FAILED)?;
         let _foreground = self.foreground(engine);
-        let _guard = self.identity_lock(engine, cancel).await?;
+        // 已绑定的 Codex 任务各自持有视图锁和历史租约。分支和回放只共享登录身份，
+        // 不应在等待 Agent 响应时阻塞其他任务。登录、切换供应商和新建仍需独占身份。
+        let (_shared, _exclusive);
+        if engine == "codex" && task["sessionId"].is_string() {
+            let gate = self.identity_gate(engine);
+            _shared = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Err(FAILED),
+                guard = gate.read_owned() => guard,
+            };
+        } else {
+            _exclusive = self.identity_lock(engine, cancel).await?;
+        }
         // 被取消但未确认停止的原生会话，必须等旧进程完全退出才能再次恢复。
         if let Some(id) = task["sessionId"].as_str()
             && self
@@ -1400,7 +1363,7 @@ impl Catalog {
                 overrides,
                 ..
             } => (*directories, *overrides),
-            Restore::Replay(_) | Restore::Fork(_) => (None, [None; 2]),
+            Restore::Replay(_) | Restore::Fork { .. } => (None, [None; 2]),
         };
         let roots = settings::session_roots(cwd, previous.as_ref(), selected)?;
         let frozen = previous
@@ -1431,7 +1394,7 @@ impl Catalog {
             restore
         };
         if task["sessionId"] == ""
-            || (frozen.is_some() && matches!(restore, Restore::Replay(_) | Restore::Fork(_)))
+            || (frozen.is_some() && matches!(restore, Restore::Replay(_) | Restore::Fork { .. }))
         {
             return Err(FAILED);
         }
@@ -1523,7 +1486,7 @@ impl Catalog {
                     roots,
                     &None,
                     base.join("history").join(key),
-                    Some(initial),
+                    Some(live::Startup::Create(Box::new(initial))),
                     None,
                 )
                 .await;
@@ -1576,8 +1539,9 @@ impl Catalog {
             }
             return create(task, None, roots, change, state, slot).await;
         }
-        // 连接身份与模型缓存使用同一份启动前快照。回放和分支仍只读取供应商配置。
-        let (saved, revision) = if matches!(restore, Restore::Config { .. }) {
+        // 连接身份与模型缓存使用同一份启动前快照。独立回放只读取供应商配置。
+        let (saved, revision) = if matches!(restore, Restore::Config { .. } | Restore::Fork { .. })
+        {
             let (current, saved, revision) = self.source_at(engine, Some(cwd)).await?;
             if current != stored {
                 return Err(FAILED);
@@ -1620,8 +1584,47 @@ impl Catalog {
         let result = loop {
             let mismatch = OnceLock::new();
             let action = match &mut restore {
-                Restore::Fork(point) => {
-                    Action::Fork(id, cwd, *point, Default::default(), roots.clone())
+                Restore::Fork {
+                    point,
+                    child,
+                    dir,
+                    slot,
+                } => {
+                    let (reply, rx) = tokio::sync::oneshot::channel();
+                    let binding = live::Binding {
+                        route: None,
+                        revision: revision.ok_or(FAILED)?,
+                        project: task["projectId"].as_str().unwrap_or("temporary").to_owned(),
+                        task: child.to_string(),
+                        engine: engine.to_owned(),
+                        id: String::new(),
+                        cwd: cwd.to_owned(),
+                        record,
+                        saved,
+                    };
+                    let startup = live::Startup::Fork(Fork {
+                        source: id.to_owned(),
+                        point: point.take(),
+                        reply,
+                    });
+                    let mut active = Live::start(
+                        host,
+                        binding,
+                        roots,
+                        &None,
+                        dir.to_path_buf(),
+                        Some(startup),
+                        None,
+                    )
+                    .await
+                    .ok_or(FAILED)?;
+                    let session = tokio::select! {
+                        _ = cancel.cancelled() => return Err(FAILED),
+                        result = rx => result.map_err(|_| FAILED)?,
+                    };
+                    active.bind_fork(&session);
+                    **slot = Some(active);
+                    return Ok((Value::String(session), None));
                 }
                 Restore::Replay(tx) => Action::Load(
                     id,

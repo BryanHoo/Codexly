@@ -212,9 +212,7 @@ function ActiveTaskTimeline({
       />
       <TaskStoreTimeline
         pendingRequestsExternal={pendingRequestsExternal}
-        // 等待任务写入权确认后再启用审批，确保 inert 解除时重新触发主操作聚焦。
-        connected={runtime.connectionState === "connected"
-          && (runtime.writeAccess === undefined || runtime.writeAccess === "writable")}
+        connected={runtime.connectionState === "connected" && runtime.writeAccess !== "external"}
         hasOlderHistory={runtime.hasOlderHistory}
         isLoadingOlderHistory={runtime.isLoadingOlderHistory}
         olderHistoryError={runtime.olderHistoryError}

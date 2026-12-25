@@ -1,6 +1,6 @@
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import { describe, expect, it } from "vitest";
-import { groupTimelineTurns, mergeTimelineTurns } from "./timeline-turn-groups.js";
+import { canForkReply, groupTimelineTurns, mergeTimelineTurns } from "./timeline-turn-groups.js";
 
 function state(inputs: ("user" | "assistant" | "review" | undefined)[]) {
   const itemStoresByKey = new Map<string, { peek: () => AgentItem }>();
@@ -133,4 +133,15 @@ describe("timeline reply grouping", () => {
     });
     expect(mergeTimelineTurns([first])).toBe(first);
   });
+});
+
+it("历史分支只使用可定位的原生回复，末尾分支允许本地消息标识", () => {
+  const turn = { status: "completed" } as const;
+  const local = "acp:message:assistant:local-1";
+  const native = "acp:message:assistant:first";
+  expect(canForkReply(turn, "codex", local, false)).toBe(false);
+  expect(canForkReply(turn, "codex", native, false)).toBe(true);
+  expect(canForkReply(turn, "acp-antigravity-acp", native, false)).toBe(false);
+  expect(canForkReply(turn, "acp-antigravity-acp", local, true)).toBe(true);
+  expect(canForkReply({ ...turn, acpBackground: true }, "codex", native, true)).toBe(false);
 });

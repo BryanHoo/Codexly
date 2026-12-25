@@ -167,6 +167,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
           />
         ) : (
           <StoredAssistantGroup
+            hasNextSubmission={hasNextSubmission}
             itemKeys={group.itemKeys}
             key={group.key}
             lastTurnItemKey={lastTurnItemKey}

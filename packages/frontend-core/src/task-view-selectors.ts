@@ -76,7 +76,7 @@ export function createInspectorTaskSelector<TItem extends ViewItem = AgentItem>(
     if (metadata === null) return undefined;
     const goalActions =
       metadata.runtime === "acp"
-        ? metadata.writeAccess && metadata.writeAccess !== "writable"
+        ? metadata.writeAccess === "external"
           ? noGoalActions
           : (metadata.acpSession?.goalActions ?? noGoalActions)
         : undefined;

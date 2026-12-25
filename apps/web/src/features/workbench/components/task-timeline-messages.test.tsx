@@ -224,6 +224,30 @@ describe("task timeline messages", () => {
     expect(markup.indexOf('aria-label="复制任务"')).toBeGreaterThan(markup.indexOf("最新的回复。"));
   });
 
+  it("Antigravity 仅在末条回复提供任务分支，历史消息仍可复制文本", () => {
+    const markup = renderToStaticMarkup(
+      <TaskSnapshotTimeline
+        onForkTask={() => Promise.resolve()}
+        snapshot={{
+          ...snapshot,
+          runtime: "acp",
+          engine: "acp-antigravity-acp",
+          turns: ["历史", "最后"].map((id) => ({
+            ...completedTurn,
+            id,
+            items: [
+              { id: "user", type: "message", role: "user", text: id + "问题" },
+              { id: "assistant", type: "message", role: "assistant", text: id + "回复" },
+            ],
+          })),
+        }}
+      />,
+    );
+    expect(markup.match(/aria-label="复制消息"/g)).toHaveLength(4);
+    expect(markup.match(/aria-label="复制任务"/g)).toHaveLength(1);
+    expect(markup.indexOf('aria-label="复制任务"')).toBeGreaterThan(markup.indexOf("最后回复"));
+  });
+
   it.each(["completed", "interrupted", "failed"] as const)(
     "shows a fork beside the ACP reply copy button only for completed turns (%s)",
     (status) => {

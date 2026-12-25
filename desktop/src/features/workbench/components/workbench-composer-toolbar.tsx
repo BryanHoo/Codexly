@@ -157,7 +157,7 @@ export function ComposerConfigurationToolbar({
   children: ReactNode;
 }>) {
   const { t } = useTranslation(["workbench", "settings"]);
-  const checking = props.writeAccess === "checking";
+  const checking = props.writeAccess === "checking" && !props.acp?.configOptions?.length;
   const acp = checking ? undefined : props.acp;
   if (checking || acp)
     return (

@@ -174,8 +174,7 @@ export function useTaskRuntime(
   const taskQuery =
     activeRuntime !== undefined && taskQueryState.scope === taskScope ? taskQueryState : undefined;
   const taskQueryPending = taskId !== undefined && (taskQuery?.isPending ?? true);
-  // 权限确认期间保留缓存历史，但先禁用发送，避免旧可写状态绕过本次检查。
-  const writeAccess = taskQueryPending ? "checking" : storedWriteAccess;
+  const writeAccess = taskQueryPending && storedWriteAccess !== "external" ? "checking" : storedWriteAccess;
   const error = !hasHydratedSnapshot
     ? (taskQuery?.error ?? null)
     : connectionState === "closed"

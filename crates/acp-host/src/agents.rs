@@ -215,7 +215,7 @@ pub struct Catalog {
     imports: RefCell<HashMap<String, std::rc::Rc<Mutex<bool>>>>,
     attempts: RefCell<HashMap<String, std::sync::Weak<elicitation::Attempt>>>,
     restart: RefCell<BTreeSet<String>>,
-    identity_locks: RefCell<HashMap<String, std::sync::Weak<Mutex<()>>>>,
+    identity_locks: RefCell<HashMap<String, std::sync::Weak<tokio::sync::RwLock<()>>>>,
 }
 
 impl Catalog {

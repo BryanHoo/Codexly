@@ -157,7 +157,7 @@ export function ComposerConfigurationToolbar({
   children: ReactNode;
 }>) {
   const { t } = useTranslation(["workbench", "settings"]);
-  const checking = props.writeAccess === "checking";
+  const checking = props.writeAccess === "checking" && !props.acp?.configOptions?.length;
   const acp = checking ? undefined : props.acp;
   const runtime = props.generationRuntime;
   // 写入权依赖项目事件流，只有实时连接就绪后才把等待归因于智能体。

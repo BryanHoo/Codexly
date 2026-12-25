@@ -10,7 +10,7 @@ export function ComposerInteractionBoundary({
   message: string;
   children: ReactNode;
 }>) {
-  const disabled = access === "external" || access === "unavailable";
+  const disabled = access === "external";
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   useLayoutEffect(() => {
     if (!disabled) return;
@@ -34,18 +34,12 @@ export function ComposerInteractionBoundary({
         inert={disabled}
         onClickCapture={blockInteraction}
         onKeyDownCapture={blockInteraction}
-        onSubmitCapture={(event) => {
-          // 会话恢复期间接收草稿输入，拦截浏览器触发的表单提交。
-          if (access === "checking") {
-            event.preventDefault();
-            event.stopPropagation();
-          } else blockInteraction(event);
-        }}
+        onSubmitCapture={blockInteraction}
         onChangeCapture={blockInteraction}
       >
         {children}
       </fieldset>
-      {access === "external" || access === "unavailable" ? (
+      {disabled ? (
         <span className="sr-only" role="status" data-composer-write-announcement="">
           {message}
         </span>
@@ -62,7 +56,7 @@ export function ComposerWriteAccessNotice({
   access?: "checking" | "writable" | "external" | "unavailable" | undefined;
   message: string;
 }>) {
-  if (access !== "external" && access !== "unavailable") return null;
+  if (access !== "external") return null;
   return (
     <div
       aria-hidden="true"

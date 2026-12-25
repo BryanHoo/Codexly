@@ -145,7 +145,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
       />
     ) : null;
   const editingIndex = props.queuedPrompts.findIndex((prompt) => prompt.status === "editing");
-  const queueActionsDisabled = props.isSubmitting || props.writeAccess === "checking";
+  const queueActionsDisabled = props.isSubmitting || props.writeAccess === "external";
   const sendLabel = i18n.language.startsWith("zh") ? "发送" : "Send";
   const submitButton = (
     <PromptInputSubmit
@@ -488,7 +488,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
               </>
             </ComposerConfigurationToolbar>
             <ComposerWriteAccessNotice access={props.writeAccess}
-              message={t(props.writeAccess === "unavailable" ? "composer.writeAccessUnavailable" : "composer.threadBusy")} />
+              message={t("composer.threadBusy")} />
           </PromptInput>
         </div>
       </SplitComposer>

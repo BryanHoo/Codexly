@@ -108,13 +108,10 @@ async function prepareWorkbench(width: number, writeAccess: "checking" | "writab
 }
 
 test("连接智能体期间可以向上滚动查看历史", async () => {
-  const { view, startTurn } = await prepareWorkbench(1280, "checking");
+  const { view, startTurn, resolveStart } = await prepareWorkbench(1280, "checking");
   await using screen = await render(view);
   await expect.element(screen.getByText("正在连接智能体")).toBeVisible();
   await screen.getByRole("textbox").fill("连接期间的草稿");
-  await userEvent.keyboard("{Enter}");
-  expect(startTurn).not.toHaveBeenCalled();
-
   const viewport = screen.getByRole("region", { name: "会话内容" }).element() as HTMLElement;
   await expect.poll(() => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight).toBeLessThan(1);
   expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight * 2);
@@ -122,7 +119,10 @@ test("连接智能体期间可以向上滚动查看历史", async () => {
   viewport.focus();
   await userEvent.keyboard("{PageUp}");
   await expect.poll(() => viewport.scrollTop, { timeout: 2_000 }).toBeLessThan(bottom - 100);
-  await expect.element(screen.getByText("正在连接智能体")).toBeVisible();
+  await screen.getByRole("textbox").click();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => startTurn.mock.calls.length).toBe(1);
+  resolveStart();
 });
 
 // 用例覆盖多轮真实点击、输入与逐帧采样，为 CI WebKit 冷启动预留总预算；帧位移断言保持独立。

@@ -114,7 +114,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
   onReviewFileChanges: (changes: readonly AgentFileChange[]) => void;
 }>) {
   const taskScope = `${projectId}:${taskId}`;
-  const writeBlocked = runtime.writeAccess !== undefined && runtime.writeAccess !== "writable";
+  const writeBlocked = runtime.writeAccess === "external";
   const runTaskAction = async <T,>(action: () => Promise<T>): Promise<T> => {
     if (writeBlocked || runtime.store?.getState().writeAccess === "external") {
       throw new NativeCommandError("CODEX_THREAD_BUSY", i18n.t("composer.threadBusy", { ns: "workbench" }));

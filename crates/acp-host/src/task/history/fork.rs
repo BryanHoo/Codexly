@@ -81,9 +81,7 @@ pub(super) fn native_reply(body: &Value) -> Option<&str> {
 struct Snapshot {
     stage: TempDir,
     head: Value,
-    count: u64,
     digest: String,
-    whole: bool,
     point: Option<(String, bool)>,
 }
 
@@ -112,12 +110,11 @@ fn copy_prefix(
         File::create_new(stage.path().join(format!("{generation}.jsonl"))).ok()?,
     );
     let mut recent = VecDeque::new();
-    let mut count = 0;
     let mut bytes = 0;
     let mut digest = Sha256::new();
     let mut line = Vec::new();
     // 逐行读取提交范围，完整回合保留原生指纹。裁剪后旧指纹不再代表这段正文。
-    let (whole, point) = loop {
+    let point = loop {
         if cancel.is_cancelled() {
             return None;
         }
@@ -147,7 +144,6 @@ fn copy_prefix(
         }
         out.write_all(&line).ok()?;
         digest.update(&line);
-        count += 1;
         bytes += line.len() as u64;
         if recent.len() == COUNT {
             recent.pop_front();
@@ -155,14 +151,13 @@ fn copy_prefix(
         recent.push_back(json!({"id":body["id"],"digest":replay::digest::digest(&body)?}));
         if matched {
             if prior.get("forkPrefix").is_some() {
-                break (false, None);
+                return None;
             }
             if full && input.limit() == 0 {
-                break (true, None);
+                break None;
             }
             // 本地生成的消息序号会跨回合重复，不能作为原生分支身份。
-            let reply = native_reply(&body);
-            break (false, reply.map(|id| (id.to_owned(), full)));
+            break Some((native_reply(&body)?.to_owned(), full));
         }
     };
     out.into_inner().ok()?.sync_all().ok()?;
@@ -171,9 +166,7 @@ fn copy_prefix(
     Some(Snapshot {
         stage,
         head,
-        count,
         digest: encode_lower_hex(digest.finalize()),
-        whole,
         point,
     })
 }
@@ -222,6 +215,10 @@ async fn create(
         return Some(existing);
     }
     if view.running.is_some()
+        || view
+            .live
+            .as_ref()
+            .is_some_and(|live| live.background.busy())
         || task["status"] != "idle"
         || scope["runtimeWorkspaceRoots"].as_array()?.len() != 1
     {
@@ -269,47 +266,38 @@ async fn create(
     let stop = cancel.clone();
     let child = id.to_owned();
     let source_key = key.clone();
-    let mut snapshot =
+    let snapshot =
         tokio::task::spawn_blocking(move || copy_prefix(&dir, &source_key, child, &params, &stop))
             .await
             .ok()??;
     if metadata(host, scope, source, cancel).await? != *task {
         return None;
     }
-    let native = if (snapshot.whole || snapshot.point.is_some()) && task["sessionId"].is_string() {
+    task["sessionId"].as_str()?;
+    if snapshot.point.is_some() {
         view.close_session().await;
-        host.agents
-            .restore_session(
-                host,
-                task,
-                &key,
-                &cwd,
-                cancel,
-                Restore::Fork(
-                    snapshot
-                        .point
-                        .as_ref()
-                        .map(|(id, full)| (id.as_str(), *full)),
-                ),
-            )
-            .await
-            .ok()?
-            .0
-    } else {
-        Value::Null
-    };
-    if native.is_null() {
-        if codex {
-            return None;
-        }
-        snapshot.head["forkPrefix"] = json!(snapshot.count);
-        snapshot.head["forkPending"] = json!(true);
-    } else if native["replay"] == true {
-        snapshot.head["incomplete"] = json!(true);
-        snapshot.head["forkSnapshot"] = json!(true);
     }
+    let mut live = None;
+    let session = host
+        .agents
+        .restore_session(
+            host,
+            task,
+            &key,
+            &cwd,
+            cancel,
+            Restore::Fork {
+                point: snapshot.point,
+                child: id,
+                dir: &target,
+                slot: &mut live,
+            },
+        )
+        .await
+        .ok()?
+        .0;
     // 正文、头和待登记信息一起可见。仅目录确认成功后才清除待登记信息。
-    let receipt = json!({"binding":binding,"sessionId":native["sessionId"],"head":snapshot.head,"digest":snapshot.digest});
+    let receipt = json!({"binding":binding,"sessionId":session,"head":snapshot.head,"digest":snapshot.digest});
     let path = target.clone();
     tokio::task::spawn_blocking(move || {
         cache::preserve_inputs(snapshot.stage.path())?;
@@ -323,7 +311,12 @@ async fn create(
     })
     .await
     .ok()??;
-    register(host, task, id, native["sessionId"].clone(), &target).await
+    // 目录一旦可见，另一个读取请求就可能尝试恢复子会话。先锁住新任务，登记成功后再交接。
+    let child = host.views.fork_target(scope["id"].as_str()?, id);
+    let mut child = child.lock().await;
+    let saved = register(host, task, id, session, &target).await?;
+    host.views.bind_fork(&mut child, live?);
+    Some(saved)
 }
 
 const PENDING: &str = "fork-publication.json";
@@ -337,14 +330,7 @@ fn recover(dir: &Path, binding: &Value, cancel: &CancellationToken) -> Option<Va
         return None;
     }
     let session = receipt.get_mut("sessionId")?.take();
-    if session.is_null() {
-        if binding["provider"] == "codex"
-            || head["forkPending"] != true
-            || head.get("forkPrefix").is_none()
-        {
-            return None;
-        }
-    } else if session.as_str()?.trim().is_empty()
+    if session.as_str()?.trim().is_empty()
         || session.as_str()?.len() > 1024
         || session == binding["sessionId"]
         || head.get("forkPrefix").is_some()

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
 import { hashKey, QueryClientContext, type QueryClient } from "@tanstack/react-query";
 import {
   isAcpModelScopedOption,
@@ -216,6 +216,49 @@ export function warmAcpPreviews(
     current.tail = current.tail ? current.tail.then(job) : job();
   }
   return current.tail ?? Promise.resolve();
+}
+
+function missingPreview(preview: AcpConfigPreview | undefined) {
+  const options = preview?.configOptions;
+  if (!options?.length) return true;
+  // 真实任务补入的模型目录没有默认值，仍需向宿主获取独立的默认模型、思考和权限。
+  const [only] = options;
+  return options.length === 1 && only && isAcpModelOption(only) && only.currentValue === "";
+}
+
+/** 每次进入草稿或任务都重新检查，当前页面持续失败时不轮询。 */
+export function useMissingAcpPreviewRetry(engine: AgentEngine, scope: object, enabled: boolean) {
+  const cache = useContext(QueryClientContext);
+  useEffect(() => {
+    if (!enabled || !cache || !missingPreview(readCachedAcpPreview(cache, engine))) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void retryMissingAcpPreview(cache, engine, controller.signal);
+    }, 1_000);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cache, engine, scope, enabled]);
+}
+
+/** 等待启动探测结束，分屏共享同一轮补读。 */
+export async function retryMissingAcpPreview(
+  cache: QueryClient,
+  engine: AgentEngine,
+  signal: AbortSignal,
+) {
+  const queue = queues.get(cache);
+  const attempt = queue?.attempts.get(engine);
+  if (!queue || !attempt) return;
+  await queue.tail;
+  if (
+    signal.aborted ||
+    queue.attempts.get(engine) !== attempt ||
+    !missingPreview(readCachedAcpPreview(cache, engine))
+  )
+    return;
+  await invalidateAcpPreviews(cache, engine);
 }
 
 /** 保存设置或重新登录后只刷新受影响的 Agent。 */

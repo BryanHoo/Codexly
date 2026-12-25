@@ -6,6 +6,7 @@ import {
   overlayAcpConfig,
   readCachedAcpPreview,
   resetAcpModelOverrides,
+  useMissingAcpPreviewRetry,
   useAcpPreviewCatalog,
 } from "./acp-preview-cache.js";
 import { bindAcpDraft, type AcpDraftView } from "@codexly/frontend-core/acp-draft-binding";
@@ -57,6 +58,7 @@ export function useAcpDraft({
     () => ({ binding: undefined as ReturnType<typeof bindAcpDraft> | undefined }),
     [projectId, draftId, engine, workspace, enabled, allowDefaultSubmit, planConfig],
   );
+  useMissingAcpPreviewRetry(engine, scope, enabled);
   const [state, setState] = useState<{ scope: object; view: AcpDraftView }>();
   useEffect(() => {
     if (!enabled) return;

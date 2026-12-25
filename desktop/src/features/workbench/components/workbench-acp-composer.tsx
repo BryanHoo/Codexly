@@ -39,7 +39,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     ...(props.runtime?.store ? { source: props.runtime.store } : {}),
   });
   const locked =
-    props.runtime?.writeAccess !== undefined && props.runtime.writeAccess !== "writable";
+    props.runtime?.writeAccess === "external";
   const { options, missingModel } = useAcpSessionConfigOptions(engine, session);
   const configuration = {
     engine,

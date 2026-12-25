@@ -1660,6 +1660,10 @@ createInterface({input:process.stdin}).on("line",line=>{
    return;
  }
  appendFileSync(log,method+"\n");
+ if(mode==="resume-busy" && params?.sessionId==="sibling"){
+   if(method==="session/resume"){send({id,result:{configOptions:configOptions()}});return;}
+   if(method==="session/close"){send({id,result:{}});return;}
+ }
  if(mode.startsWith("resume-deny-") && method==="session/resume"){
    const reason=mode==="resume-deny-policy"?"model_provider_policy_conflict":"model_provider_not_configured";
    const sessionId=mode==="resume-deny-other"?"other":params.sessionId;
@@ -1735,7 +1739,7 @@ createInterface({input:process.stdin}).on("line",line=>{
        process.exit(42);
      },25).unref();
    }
-   if(mode.startsWith("resume-cursor") && !c.session.cursors)process.exit(63);
+   if(mode.startsWith("resume-cursor") && !c.session.cursors && !(mode==="resume-cursor-after" && c.plan))process.exit(63);
    if(mode==="resume-management")agentCapabilities.sessionCapabilities={title:{},delete:{}};
    if(mode==="resume-fork" || mode.startsWith("resume-cursor")){agentCapabilities.sessionCapabilities.fork={};agentCapabilities.loadSession=true;}
    if(mode==="resume-roots" || mode==="load-text")agentCapabilities.sessionCapabilities.additionalDirectories={};
@@ -1815,7 +1819,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      return;
    }
    if(mode!=="resume-fork" || params.sessionId!=="hidden-session" || params.cwd!==process.cwd() || params.cursorId)process.exit(61);
-   send({id,result:{sessionId:"forked"}});
+   send({id,result:{sessionId:"forked",configOptions:configOptions()}});
  }else if(method==="session/load"){
    if(mode==="resume-rewind-load"){
      const notify=update=>send({method:"session/update",params:{sessionId:params.sessionId,update}});
@@ -2145,7 +2149,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      options[1].options[0].options.pop();
      send({id,result:{configOptions:options}});return;
    }
-   if((mode!=="resume-cap" && !mode.startsWith("resume-warm") && params.sessionId!==(mode==="resume-fork"?"forked":"hidden-session")) || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
+   if((mode!=="resume-cap" && !mode.startsWith("resume-warm") && params.sessionId!=="hidden-session") || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
    if(mode.startsWith("resume-goal")){
      goalUpdate("limited");
      goalUpdate("bad");
@@ -5022,6 +5026,47 @@ async fn history_legacy_page_restores_split_images_and_continuation_without_rewr
     std::fs::write(blobs.join(blob), "ODlh)坏坏").unwrap();
     let damaged = read_history(&mut peer, &db, root, "temporary", params).await;
     assert_eq!(damaged["result"]["turns"][0]["items"][0], message);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn codex_external_writer_does_not_retire_sibling_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "codex", "resume-busy", true);
+    let mut peer = Peer::new(root);
+    for id in ["sibling", "hidden-session"] {
+        db.call("task.put",json!({"id":id,"provider":"codex","projectId":null,"cwd":root,"sessionId":id,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.retain",
+            json!({"taskId":id,"leaseId":"v"}),
+        )
+        .await;
+    }
+    for id in ["sibling", "hidden-session", "sibling"] {
+        let result = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "session.state.read",
+            json!({"taskId":id}),
+        )
+        .await;
+        assert_eq!(
+            result["result"]["configOptions"].is_array(),
+            id == "sibling",
+            "{result}"
+        );
+    }
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("session/resume").count(), 2, "{log}");
     peer.finish(true).await;
 }
 
@@ -9100,9 +9145,18 @@ async fn task_fork_is_idempotent_and_only_uses_native_latest_for_whole_history()
     let db = LocalCatalog::at(root).unwrap();
     let base = root.join("宿主 data");
     let agents = base.join("agents");
-    register_peer(&agents, "acp-custom", "resume-fork", true);
+    #[cfg(unix)]
+    let engine = {
+        register_agy_peer(&agents, "resume-fork");
+        "acp-antigravity-acp"
+    };
+    #[cfg(not(unix))]
+    let engine = {
+        register_peer(&agents, "acp-custom", "resume-fork", true);
+        "acp-custom"
+    };
     let mut peer = Peer::new(root);
-    db.call("task.put",json!({"id":"src","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":true,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    db.call("task.put",json!({"id":"src","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":true,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
     let hash = |bytes: &[u8]| codexly_service::encoding::encode_lower_hex(Sha256::digest(bytes));
     let key = hash(b"src");
     let dir = base.join("history").join(&key);
@@ -9144,41 +9198,29 @@ async fn task_fork_is_idempotent_and_only_uses_native_latest_for_whole_history()
         assert!(failed.get("error").is_some(), "{failed}");
         std::fs::write(blobs.join(&blob), b"text").unwrap();
     }
-    let cut = task_request(
+    // 无精确原生锚点时拒绝创建，禁止把截断历史变成接续前缀。
+    let cut = task_request(&mut peer, &db, root, "temporary", "task.fork", params).await;
+    assert!(cut.get("error").is_some(), "{cut}");
+    // 在活动来源上分支，整个过程只应存在一次握手和一次来源恢复。
+    task_request(
         &mut peer,
         &db,
         root,
         "temporary",
-        "task.fork",
-        params.clone(),
+        "task.retain",
+        json!({"taskId":"src","leaseId":"v"}),
     )
     .await;
-    let task = &cut["result"]["task"];
-    let id = "fac88a7a-edd6-5cec-8e39-f91e7e3bd947";
-    assert_eq!(task["id"], id, "{cut}");
-    assert_eq!(task["title"], "来源 的复制");
-    assert_eq!(task["pinned"], false);
-    assert_eq!(
-        cut,
-        task_request(&mut peer, &db, root, "temporary", "task.fork", params).await
-    );
-    let read = read_history(&mut peer, &db, root, "temporary", json!({"taskId":id})).await;
-    let turn = &read["result"]["turns"][0];
-    assert_eq!(turn["items"].as_array().unwrap().len(), 2);
-    assert_eq!(turn["itemTimings"], json!({"reply":1}));
-    assert!(turn.get("stopReason").is_none());
-    let target = hash(id.as_bytes());
-    assert_eq!(
-        std::fs::read(
-            base.join("history")
-                .join(&target)
-                .join("content-attachments/blobs")
-                .join(&target)
-                .join(&blob)
-        )
-        .unwrap(),
-        b"text"
-    );
+    let state = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.state.read",
+        json!({"taskId":"src"}),
+    )
+    .await;
+    assert!(state.get("result").is_some(), "{state}");
     let latest = json!({"taskId":"src","idempotencyKey":"latest"});
     let fork = task_request(
         &mut peer,
@@ -9195,7 +9237,35 @@ async fn task_fork_is_idempotent_and_only_uses_native_latest_for_whole_history()
         fork,
         task_request(&mut peer, &db, root, "temporary", "task.fork", latest).await
     );
-    // 不经过 task.read，直接向分支首发也必须先校准原生历史。
+    let child = fork["result"]["task"]["id"].as_str().unwrap();
+    assert_eq!(
+        std::fs::read(
+            base.join("history")
+                .join(hash(child.as_bytes()))
+                .join("content-attachments/blobs")
+                .join(hash(child.as_bytes()))
+                .join(&blob)
+        )
+        .unwrap(),
+        b"text"
+    );
+    let state = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.state.read",
+        json!({"taskId":child}),
+    )
+    .await;
+    assert!(
+        state["result"]["configOptions"]
+            .as_array()
+            .is_some_and(|values| !values.is_empty()),
+        "{state}"
+    );
+    // 首发直接使用 fork 返回的活动会话，不再关闭、回放和恢复。
+
     let mut request = start(root, 1, "temporary");
     request["method"] = json!("prompt.start");
     request["params"] = json!({"taskId":fork["result"]["task"]["id"],"input":{"text":"继续","skills":[],"files":[],"images":[],"textAttachments":[]}});
@@ -9224,8 +9294,14 @@ async fn task_fork_is_idempotent_and_only_uses_native_latest_for_whole_history()
     )
     .await;
     assert!(replay.to_string().contains("分支新回复"), "{replay}");
-    assert!(replay.to_string().contains("校准后的回复"), "{replay}");
-    assert!(!replay.to_string().contains("最后一段"));
+    assert!(replay.to_string().contains("最后一段"), "{replay}");
+    let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert!(
+        !methods.contains("session/load")
+            && methods.matches("session/resume").count() == 1
+            && methods.matches("initialize").count() == 1,
+        "{methods}"
+    );
     assert_eq!(std::fs::read_to_string(path).unwrap(), data);
     assert_eq!(
         std::fs::read_to_string(agents.join("methods"))
@@ -9235,6 +9311,74 @@ async fn task_fork_is_idempotent_and_only_uses_native_latest_for_whole_history()
         1
     );
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn codex_task_fork_checks_child_ownership_without_blocking_source() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "codex", "resume-cursor-after", true);
+    let mut peer = Peer::new(root);
+    db.call("task.put",json!({"id":"src","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let dir = base
+        .join("history")
+        .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
+            b"src",
+        )));
+    std::fs::create_dir_all(&dir).unwrap();
+    let generation = uuid::Uuid::new_v4().to_string();
+    let reply = "acp:message:assistant:first";
+    let body = json!({"id":"a","status":"completed","items":[{"id":reply,"role":"assistant","type":"message","text":"首条"}]});
+    let data = format!("{body}\n{}\n", json!({"id":"b","items":[]}));
+    std::fs::write(
+        dir.join("current"),
+        json!({"generation":generation,"end":data.len()}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(dir.join(format!("{generation}.jsonl")), data).unwrap();
+    task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "task.retain",
+        json!({"taskId":"src","leaseId":"v"}),
+    )
+    .await;
+    let state = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.state.read",
+        json!({"taskId":"src"}),
+    )
+    .await;
+    assert!(state.get("result").is_some(), "{state}");
+    let params =
+        json!({"taskId":"src","lastTurnId":"a","lastItemId":reply,"idempotencyKey":"live"});
+    let fork = task_request(&mut peer, &db, root, "temporary", "task.fork", params).await;
+    assert!(fork["result"]["task"]["id"].is_string(), "{fork}");
+    let child = &fork["result"]["task"]["id"];
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":child,"summary":true,"localOnly":false}),
+    )
+    .await;
+    assert_eq!(page["result"]["writeAccess"], "writable", "{page}");
+    assert!(page.to_string().contains("首条"));
+    let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(methods.matches("session/load").count(), 1, "{methods}");
+    peer.finish(true).await;
+    let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(methods.matches("session/fork").count(), 1, "{methods}");
 }
 
 #[tokio::test]
@@ -9295,8 +9439,13 @@ async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
                 peer.send(db.acp_response(frame).await).await;
             }
         }
-        let attempted = attempted.expect("分支必须到达目录写入");
         let native = matches!(mode, "resume-cursor-after" | "resume-cursor-before");
+        if !native {
+            assert!(attempted.is_none(), "不能为失效游标创建接续任务");
+            peer.finish(true).await;
+            continue;
+        }
+        let attempted = attempted.expect("分支必须到达目录写入");
         assert_eq!(
             attempted["sessionId"],
             if native { json!("forked") } else { Value::Null }

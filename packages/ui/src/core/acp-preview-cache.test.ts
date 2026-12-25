@@ -6,6 +6,7 @@ import {
   readCachedAcpPreview,
   rememberAcpModelOptions,
   resetAcpModelOverrides,
+  retryMissingAcpPreview,
   updateAcpPreviewOptions,
   warmAcpPreviews,
 } from "./acp-preview-cache.js";
@@ -141,4 +142,27 @@ it("禁用时取消在途预热并跳过排队项，重新启用后恢复", asyn
   await warmAcpPreviews(cache, ["codex"], load);
   expect(load.mock.calls.map(([engine]) => engine)).toEqual(["claude", "codex"]);
   cache.clear();
+});
+
+it("草稿等待启动探测时可取消，多个分屏只补读一次", async () => {
+  const cache = new QueryClient();
+  const pending = Promise.withResolvers<null>();
+  const load = vi.fn(() => pending.promise);
+  const closed = new AbortController();
+  const active = new AbortController();
+  try {
+    const warm = warmAcpPreviews(cache, ["codex"], load);
+    const retry = retryMissingAcpPreview(cache, "codex", closed.signal);
+    closed.abort();
+    pending.resolve(null);
+    await Promise.all([warm, retry]);
+    expect(load).toHaveBeenCalledTimes(1);
+    await Promise.all([
+      retryMissingAcpPreview(cache, "codex", active.signal),
+      retryMissingAcpPreview(cache, "codex", active.signal),
+    ]);
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    cache.clear();
+  }
 });

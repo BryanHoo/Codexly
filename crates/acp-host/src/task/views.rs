@@ -285,6 +285,21 @@ impl View {
 }
 
 impl Views {
+    pub(super) fn fork_target(&self, project: &str, id: &str) -> Rc<Mutex<View>> {
+        self.tasks
+            .borrow_mut()
+            .entry((project.to_owned(), id.to_owned()))
+            .or_default()
+            .clone()
+    }
+
+    pub(super) fn bind_fork(&self, view: &mut View, live: crate::agents::Live) {
+        view.live = Some(live);
+        if view.leases.is_empty() && view.detach() {
+            self.detached.notify_one();
+        }
+    }
+
     // 共享进程出现未收敛的会话时，其他任务在空闲后释放连接。不能抢占活动回合或后台审批。
     fn oldest_idle(&self) -> Option<(Key, Instant)> {
         self.tasks

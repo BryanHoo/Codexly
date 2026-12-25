@@ -132,6 +132,7 @@ impl Routes {
 }
 
 pub(super) struct Job {
+    pub fork: Option<Fork>,
     pub binding: Rc<live::Binding>,
     pub roots: Vec<PathBuf>,
     pub updates: live::SharedUpdates,
@@ -158,10 +159,66 @@ impl Group {
 }
 
 pub(super) struct Process {
+    pub(super) window: Option<(String, cursors::Window)>,
+    pub(super) opening: Arc<Mutex<HashMap<String, live::Updates>>>,
     first: CancellationToken,
     group: Rc<Group>,
     jobs: mpsc::Receiver<Job>,
     last: Option<oneshot::Sender<()>>,
+}
+
+impl Fork {
+    async fn request(
+        &self,
+        cx: &ConnectionTo<Agent>,
+        init: &InitializeResponse,
+        cwd: &Path,
+        roots: Vec<PathBuf>,
+        window: Option<&(String, cursors::Window)>,
+    ) -> Result<agent_client_protocol::v1::schema::ForkSessionResponse> {
+        let id = self.source.as_str();
+        let caps = &init.agent_capabilities.session_capabilities;
+        if caps.fork.is_none() {
+            return Err(FAILED);
+        }
+
+        let roots = if caps.additional_directories.is_some() {
+            settings::verified_roots(roots).await?
+        } else {
+            Vec::new()
+        };
+        #[cfg(windows)]
+        let cwd = dunce::simplified(cwd);
+        let mut req =
+            agent_client_protocol::v1::schema::ForkSessionRequest::new(id.to_owned(), cwd);
+        if let Some((anchor, full)) = &self.point {
+            if !init.agent_capabilities.load_session {
+                return Err(FAILED);
+            }
+            let (_, window) = window.ok_or(FAILED)?;
+            let load =
+                LoadSessionRequest::new(id.to_owned(), cwd).additional_directories(roots.clone());
+            *window.lock().map_err(|_| FAILED)? = Some(cursors::Cursors::new(anchor, *full));
+            timeout(Duration::from_secs(120), cx.send_request(load).block_task())
+                .await
+                .map_err(|_| FAILED)?
+                .map_err(|_| FAILED)?;
+            let cursors = window.lock().map_err(|_| FAILED)?.take().ok_or(FAILED)?;
+            // 历史分支不能退回无游标请求，否则 Agent 会复制整个会话。
+            let cursor = cursors.select().ok_or(FAILED)?;
+            req = req.cursor_id(agent_client_protocol::v1::schema::CursorId::new(cursor));
+        }
+        let req = req.additional_directories(roots);
+        let response = timeout(Duration::from_secs(120), cx.send_request(req).block_task())
+            .await
+            .map_err(|_| FAILED)?
+            .map_err(|_| FAILED)?;
+        let child: &str = response.session_id.0.as_ref();
+        if child.trim().is_empty() || child.len() > 1024 || child == id {
+            return Err(FAILED);
+        }
+        Ok(response)
+    }
 }
 
 impl Process {
@@ -181,7 +238,11 @@ impl Process {
                 && old.record == b.record
                 && old.route == b.route
                 && group.roots == job.roots
-                && group.routes.insert(&b.id, &job.updates)
+                // 末尾分支直接交给来源连接。历史分支需独立回放，不能覆盖其他任务的游标。
+                && match &job.fork {
+                    Some(fork) => fork.point.is_none() && group.routes.lookup(&fork.source).is_some(),
+                    None => group.routes.insert(&b.id, &job.updates),
+                }
             {
                 let _ = group.tx.try_send(job);
                 return None;
@@ -196,11 +257,22 @@ impl Process {
             abandoned: RefCell::default(),
             routes: Routes::default(),
         });
-        group.routes.insert(&b.id, &job.updates);
+        let window = match &job.fork {
+            Some(fork) => fork
+                .point
+                .as_ref()
+                .map(|_| (fork.source.clone(), Default::default())),
+            None => {
+                group.routes.insert(&b.id, &job.updates);
+                None
+            }
+        };
         groups.push(Rc::downgrade(&group));
         let first = job.stop.clone();
         let _ = group.tx.try_send(job);
         Some(Self {
+            window,
+            opening: Default::default(),
             first,
             group,
             jobs,
@@ -254,17 +326,73 @@ impl Process {
         agy: bool,
     ) -> Result<Value> {
         let caps = &init.agent_capabilities.session_capabilities;
-        if caps.resume.is_none() && !init.agent_capabilities.load_session {
+        if caps.resume.is_none()
+            && !init.agent_capabilities.load_session
+            && !self.group.binding.id.is_empty()
+        {
             return Err(FAILED);
         }
         let close = caps.close.is_some();
-        self.group.accepting.set(close);
+        self.group
+            .accepting
+            .set(close && (caps.resume.is_some() || init.agent_capabilities.load_session));
         let mut sessions = FuturesUnordered::new();
         let routes = &self.group.routes;
-        let run = async |job: Job| {
-            let binding = &job.binding;
+        let window = &self.window;
+        let opening = &self.opening;
+        let run = |mut job: Job| async move {
+            let binding = job.binding.clone();
+            let mut active_id = binding.id.clone();
             let result = async {
                 initialize_session(init, &binding.engine, &job.updates)?;
+                if let Some(fork) = job.fork.take() {
+                    let response = fork.request(cx, init, &binding.cwd, job.roots, window.as_ref()).await?;
+                    let child: &str = response.session_id.0.as_ref();
+                    // fork 返回的会话已经激活。直接挂接原连接，不关闭子会话或再次 load/resume。
+                    let mut state = settings::Session::open(
+                        cx,
+                        response.session_id.clone(),
+                        response.config_options,
+                        response.modes,
+                        codefree,
+                        agy,
+                    )?;
+                    if let Some(mut early) = opening.lock().map_err(|_| FAILED)?.remove(child) {
+                        if let Some(config) = early.config.take() {
+                            state.update(config)?;
+                        }
+                        job.updates
+                            .lock()
+                            .map_err(|_| FAILED)?
+                            .adopt_announcements(&early);
+                    }
+                    if !routes.insert(child, &job.updates) {
+                        return Err(FAILED);
+                    }
+                    active_id = child.to_owned();
+                    if fork.point.is_some() && close {
+                        let _ = timeout(
+                            Duration::from_secs(10),
+                            cx.send_request(CloseSessionRequest::new(fork.source))
+                                .block_task(),
+                        )
+                        .await;
+                    }
+                    let _ = fork.reply.send(child.to_owned());
+                    let result = tokio::select! {
+                        _ = job.stop.cancelled() => Err(FAILED),
+                        result = settings::serve(state, job.updates, job.observer, Some(job.requests), false) => result,
+                    };
+                    if close {
+                        timeout(
+                            Duration::from_secs(10),
+                            cx.send_request(CloseSessionRequest::new(response.session_id))
+                                .block_task(),
+                        )
+                        .await.map_err(|_|FAILED)?.map_err(|_|FAILED)?;
+                    }
+                    return result;
+                }
                 let state=job.updates.lock().map_err(|_|FAILED)?.state.clone();
                 let request = settings::Resume {
                     mismatch:&state.mismatch,
@@ -291,8 +419,15 @@ impl Process {
                 }
             }
             .await;
-            routes.finish(&binding.id);
-            (job.finished, result.err().map(|_| binding.id.clone()))
+            routes.finish(&active_id);
+            // 明确拒绝恢复说明本连接从未获得该线程的写入权，无需隔离同进程的其他任务。
+            // 取消、断流等无法确认原生状态的错误仍走整组退役流程。
+            let abandoned = match result {
+                Ok(_) | Err(EXTERNAL_WRITER) => None,
+                Err(_) if active_id.is_empty() => None,
+                Err(_) => Some(active_id),
+            };
+            (job.finished, abandoned)
         };
         loop {
             tokio::select! {

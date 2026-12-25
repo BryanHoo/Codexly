@@ -5,6 +5,7 @@ import {
   rememberAcpModelOptions,
   resetAcpModelOverrides,
   useAcpPreviewCatalog,
+  useMissingAcpPreviewRetry,
 } from "./acp-preview-cache.js";
 import { QueryClientContext } from "@tanstack/react-query";
 import type { AcpProfileClient } from "./acp-fast-mode-gate.js";
@@ -74,6 +75,8 @@ export function useAcpSession({
     [client, engine, projectId, taskId, source, defer],
   );
   const [state, setState] = useState<{ scope: object; view: AcpSessionView }>();
+  const view = state?.scope === scope ? state.view : pendingView;
+  useMissingAcpPreviewRetry(engine, scope, defer && !view.session?.configOptions.length);
   useEffect(() => {
     // 在 effect 内创建绑定，StrictMode 的清理与重挂载不会复用已关闭的控制器。
     const binding = bindAcpSessionState({
@@ -82,7 +85,8 @@ export function useAcpSession({
       deferConfiguration: defer,
       prepareOverrides: (view, id, value) => {
         const cached = readCachedAcpPreview(queryCache, engine);
-        const options = view.session?.configOptions ?? cached?.configOptions ?? [];
+        const live = view.session?.configOptions;
+        const options = live?.length ? live : (cached?.configOptions ?? []);
         return resetAcpModelOverrides(
           modelScopedAcpOptions(options, cached, view.displayedOverrides ?? {}).options,
           cached,
@@ -119,7 +123,7 @@ export function useAcpSession({
     [scope],
   );
   // 切换后的首帧即隔离旧任务，不能等待 effect 清理再隐藏旧值。
-  return { ...(state?.scope === scope ? state.view : pendingView), setConfig, runConfigured };
+  return { ...view, setConfig, runConfigured };
 }
 
 /** CodeFree O 历史会话加载时只展示真实会话配置，避免将全局模型误显示为当前模型。 */
@@ -131,7 +135,7 @@ export function useAcpSessionConfigOptions(engine: AgentEngine, view: AcpSession
   useEffect(() => {
     if (cache && live) rememberAcpModelOptions(cache, engine, live);
   }, [cache, engine, live]);
-  const options = live ?? (engine === "acp-codefree-o" ? undefined : cached?.configOptions);
+  const options = live?.length || engine === "acp-codefree-o" ? live : cached?.configOptions;
   return useMemo(() => {
     if (!view.overrides && !view.displayedOverrides) return { options: options ?? [] };
     const values = { ...view.displayedOverrides, ...view.overrides };

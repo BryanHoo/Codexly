@@ -209,6 +209,7 @@ pub(super) struct Binding {
 }
 
 pub(crate) struct Live {
+    forked: bool,
     pub background: Rc<crate::task::Background>,
     pub(super) state: SharedState,
     pub opened: OpenUrls,
@@ -218,6 +219,11 @@ pub(crate) struct Live {
     requests: mpsc::Sender<Request>,
     stop: CancellationToken,
     done: oneshot::Receiver<()>,
+}
+
+pub(super) enum Startup {
+    Create(Box<Initial>),
+    Fork(Fork),
 }
 
 pub(super) struct Initial {
@@ -242,7 +248,7 @@ pub(in crate::agents) struct Dedicated {
 }
 
 pub(crate) struct SessionJob {
-    initial: Option<Initial>,
+    initial: Option<Startup>,
     background: Rc<crate::task::Background>,
     state: SharedState,
     opened: OpenUrls,
@@ -268,7 +274,7 @@ impl Live {
                 .state
                 .capabilities
                 .get()
-                .is_some_and(|c| c.keep_detached)
+                .is_some_and(|c| self.forked || c.keep_detached)
     }
 
     pub(crate) fn supports_images(&self) -> bool {
@@ -299,7 +305,7 @@ impl Live {
         roots: Vec<PathBuf>,
         confirmed: &Option<Value>,
         dir: PathBuf,
-        initial: Option<Initial>,
+        initial: Option<Startup>,
         routed: Option<&str>,
     ) -> Option<Self> {
         // 新建与恢复共用容量限制。只回收已退订且无后台写入的连接，等待后再次检查名额。
@@ -320,6 +326,7 @@ impl Live {
         if sessions.len() >= SESSION_LIMIT {
             return None;
         }
+        let forked = matches!(initial, Some(Startup::Fork(_)));
         let binding = Rc::new(binding);
         let stop = CancellationToken::new();
         let (tx, requests) = mpsc::channel(1);
@@ -354,6 +361,7 @@ impl Live {
             .ok()?;
         sessions.push((binding.engine.clone(), stop.clone()));
         Some(Self {
+            forked,
             background,
             state,
             opened,
@@ -393,6 +401,10 @@ impl Live {
             _=cancel.cancelled()=>{ self.stop.cancel(); Err(FAILED) },
             result=rx=>result.map_err(|_|FAILED)?,
         }
+    }
+
+    pub(super) fn bind_fork(&mut self, id: &str) {
+        Rc::make_mut(&mut self.binding).id = id.to_owned();
     }
 
     pub(super) fn bind(&mut self, id: &str, confirmed: Value) {
@@ -524,7 +536,8 @@ impl SessionJob {
         let (background, rx) = mpsc::channel(1);
         let binding = &self.binding;
         let (finished, completion) = oneshot::channel();
-        let job = pool::Job {
+        let mut job = pool::Job {
+            fork: None,
             binding: binding.clone(),
             roots: self.roots,
             observer: snapshot::Observer::new(host, &binding.engine, binding.revision.clone()),
@@ -542,11 +555,17 @@ impl SessionJob {
             finished,
         };
         let process = async {
-            let Some(initial) = self.initial else {
-                if let Some(process) = pool::Process::attach(host, job) {
-                    process.run().await;
+            let initial = match self.initial {
+                Some(Startup::Create(initial)) => initial,
+                other => {
+                    if let Some(Startup::Fork(fork)) = other {
+                        job.fork = Some(fork);
+                    }
+                    if let Some(process) = pool::Process::attach(host, job) {
+                        process.run().await;
+                    }
+                    return;
                 }
-                return;
             };
             // 独占进程只服务这一个会话，不进入可跨任务复用的恢复池。
             let mut bound = None;

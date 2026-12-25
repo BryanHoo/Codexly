@@ -1,3 +1,4 @@
+import { canForkReply } from "@codexly/frontend-core/timeline-turn-groups";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
@@ -12,6 +13,7 @@ import { StoredRunningReplyStatus } from "./task-timeline-store-items.js";
 import { MessageMetadata, TurnProcessingTime } from "./task-timeline-status.js";
 
 export function StoredAssistantGroup({
+  hasNextSubmission,
   itemKeys,
   lastTurnItemKey,
   onOpenFileDiff,
@@ -32,6 +34,7 @@ export function StoredAssistantGroup({
   taskId,
   turn,
 }: Readonly<{
+  hasNextSubmission: boolean;
   itemKeys: readonly string[];
   lastTurnItemKey: string | undefined;
   onOpenFileDiff: (change: AgentFileChange) => void;
@@ -76,8 +79,12 @@ export function StoredAssistantGroup({
   const [replyTurnId, replyId] = replyKey === undefined ? [] : JSON.parse(replyKey) as [string, string];
   // 组合展示可能跨多个 ACP 回合，分支必须使用末条可见回答所属的原始回合。
   const replyTurn = replyTurnId === undefined ? undefined : store.getState().turnsById[replyTurnId];
-  const canFork = replyTurn?.status === "completed" && !replyTurn.acpBackground &&
-    (replyTurn.forkable !== false || store.getState().snapshotMetadata?.runtime === "acp");
+  const canFork = canForkReply(
+    replyTurn,
+    store.getState().snapshotMetadata?.engine,
+    replyId,
+    !hasNextSubmission && replyKey === lastTurnItemKey,
+  );
   return (
     <Message from="assistant">
       {showProcessingTime ? (

@@ -1,4 +1,4 @@
-import { warmAcpPreviews, invalidateAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
+import { warmAcpPreviews, invalidateAcpPreviews, rememberAcpModelOptions } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { page, userEvent } from "vitest/browser";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -12,7 +12,7 @@ import { useAcpDraftComposer } from "@codexly/ui/core/acp-draft-composer";
 import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
-import type { AcpConfigOption, AcpConfigPreviewRequest, AgentEngine } from "@codexly/protocol";
+import type { AcpConfigOption, AcpConfigPreview, AcpConfigPreviewRequest, AgentEngine } from "@codexly/protocol";
 import "../../src/shared/styles/globals.css";
 const options: AcpConfigOption[] = [
   {
@@ -471,4 +471,56 @@ it.each([360, 1280])("%s px 配置工具栏保持紧凑且收起后仍可选择"
   expect(change).toHaveBeenCalledWith("mode", "agent");
   await screen.unmount();
   await page.viewport(1440, 900);
+});
+
+it("启动和补读均失败后，从其他任务返回新聊天仍恢复模型、思考和权限", async () => {
+  const cache = new QueryClient();
+  const empty = { configOptions: [], values: {} };
+  const mode: AcpConfigOption = {
+    id: "mode",
+    name: "Mode",
+    type: "select",
+    currentValue: "agent",
+    options: [
+      { value: "agent", name: "Auto review" },
+      { value: "agent-full-access", name: "Full access" },
+    ],
+  };
+  const refresh = vi.fn<() => Promise<AcpConfigPreview | null>>(async () => ({
+    configOptions: [...options, mode],
+    values: { mode: "agent" },
+  })).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+  await warmAcpPreviews(cache, ["codex"], refresh, 1000, async () => empty);
+  function Composer() {
+    const draft = useAcpDraftComposer({
+      projectId: "interrupted-startup",
+      workspace: "/work",
+      initialEngine: "codex",
+      configurationLabel: "配置",
+      engineLabel: "Agent",
+      retryLabel: "重试",
+    });
+    return (
+      <>
+        {draft.leadingControls}
+        {draft.controls}
+        {draft.trailingControls}
+        <output>{JSON.stringify(draft.preview.values)}</output>
+      </>
+    );
+  }
+  const view = (draft: boolean) => (
+    <QueryClientProvider client={cache}>{draft ? <Composer /> : <div>其他任务</div>}</QueryClientProvider>
+  );
+  await using screen = await render(view(true));
+  await expect.poll(() => refresh.mock.calls.length).toBe(2);
+  await screen.rerender(view(false));
+  // 其他任务只能提供模型目录，不能作为新聊天的默认配置。
+  rememberAcpModelOptions(cache, "codex", options);
+  await screen.rerender(view(true));
+  await expect.element(screen.getByRole("button", { name: "6.1 Sol" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "思考强度" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "权限模式" })).toBeVisible();
+  await expect.element(screen.getByRole("status")).toHaveTextContent("{}");
+  cache.clear();
 });
