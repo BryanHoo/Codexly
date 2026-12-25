@@ -949,7 +949,18 @@ async fn probe(
     };
     let pooled = matches!(action, Action::Pool(_))
         || matches!(&action,Action::Create(r) if r.dedicated.is_some());
-    let (mut child, guard) = spawn(command, record, cwd, paths, monitor)?;
+    let (mut child, guard) = match spawn(command, record, cwd, paths, monitor) {
+        Ok(child) => child,
+        Err(error) => {
+            // 独占连接的创建者只等首发回执，不能让进程启动错误变成通道关闭。
+            if let Action::Create(request) = action
+                && let Some(live) = request.dedicated
+            {
+                let _ = live.reply.send(Err(error));
+            }
+            return Err(error);
+        }
+    };
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
     let input = FramedRead::new(
         child.stdout.take().ok_or(FAILED)?,
@@ -1517,7 +1528,7 @@ impl Catalog {
                 )
                 .await;
                 rx.await
-                    .map_err(|_| FAILED)
+                    .unwrap_or(Err(FAILED))
                     .map(|(options, task, pending)| {
                         bound = Some((task, pending));
                         options

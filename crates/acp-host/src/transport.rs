@@ -195,9 +195,12 @@ impl Host {
                 None
             }
             Some("turn.steer") if message["params"]["queuedSubmissionId"].is_string() => {
-                self.views
-                    .request(self, "queue.start", &message, cancel)
-                    .await
+                return (
+                    id,
+                    self.views
+                        .request(self, "queue.start", &message, cancel)
+                        .await,
+                );
             }
             Some("turn.steer") => return (id, self.views.steer(self, &message, &cancel).await),
             Some("prompt.start" | "prompt.stop") => {
@@ -232,7 +235,7 @@ impl Host {
                 | "session.state.read"
                 | "session.config.read"
                 | "session.config.write"),
-            ) => self.views.request(self, method, &message, cancel).await,
+            ) => return (id, self.views.request(self, method, &message, cancel).await),
             // 旧 ACP 适配器没有这些扩展。v1 单项后台取消也必须拒绝，不能改为中断整个回合。
             Some(
                 "project.skills"
@@ -248,8 +251,8 @@ impl Host {
             ) => return (id, Err("ACP_HOST_REQUEST_FAILED")),
             Some(method @ "attachment.export") => {
                 match self.views.request(self, method, &message, cancel).await {
-                    Some(Value::Null) => return (id, Err("ATTACHMENT_NOT_FOUND")),
-                    result => result,
+                    Ok(Value::Null) => return (id, Err("ATTACHMENT_NOT_FOUND")),
+                    result => return (id, result),
                 }
             }
             Some("project.release") => self.views.close(self, &message["params"]).await,

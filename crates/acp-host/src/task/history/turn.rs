@@ -142,8 +142,21 @@ fn prepare(dir: &Path, key: &str, task: &Value, mut head: Value) -> Option<Value
         if needs_replay(dir, &head, updated) {
             return None;
         }
-        let (turns, _) = disk(dir, key, None)?;
-        if head.get("recent").is_none() {
+        if head.get("recent").is_some() {
+            // 摘要已保存时只核对提交边界，避免每次发送都在写锁内解析整页历史。
+            let (generation, end) = pointer(&head)?;
+            let (mut file, _) =
+                attachments::open(&dir.join(format!("{generation}.jsonl")), usize::MAX)?;
+            if end > 0 {
+                file.seek(SeekFrom::Start(end - 1)).ok()?;
+                let mut last = [0];
+                file.read_exact(&mut last).ok()?;
+                if last[0] != b'\n' {
+                    return None;
+                }
+            }
+        } else {
+            let (turns, _) = disk(dir, key, None)?;
             head["recent"] = Value::Array(
                 turns
                     .iter()
@@ -606,6 +619,22 @@ async fn recover(
     events.emit("turn.completed", None, json!({"turn":saved?}))
 }
 
+pub(in crate::task) enum StartError {
+    Unsent,
+    Agent(&'static str),
+}
+
+impl From<&'static str> for StartError {
+    fn from(code: &'static str) -> Self {
+        // 只透传目录协议认可的确定性错误，不能把内部诊断或不确定的执行结果暴露为可重试。
+        if codexly_service::local_catalog::confirmed_not_submitted(code) {
+            Self::Agent(code)
+        } else {
+            Self::Unsent
+        }
+    }
+}
+
 pub(in crate::task) async fn start<'a>(
     host: &Host,
     entry: &'a tokio::sync::Mutex<views::View>,
@@ -613,31 +642,44 @@ pub(in crate::task) async fn start<'a>(
     message: &Value,
     cancel: &CancellationToken,
     delivery: Option<&mut queue::Delivery>,
-) -> Option<Value> {
-    let view = guard.as_deref_mut()?;
-    let text = validate(message)?;
+) -> Result<Value, StartError> {
+    use StartError::Unsent;
+    let view = guard.as_deref_mut().ok_or(Unsent)?;
+    let text = validate(message).ok_or(Unsent)?;
     let scope = &message["scope"];
-    let id = message["params"]["taskId"].as_str()?;
-    let mut task = metadata(host, scope, id, cancel).await?;
+    let id = message["params"]["taskId"].as_str().ok_or(Unsent)?;
+    let mut task = metadata(host, scope, id, cancel).await.ok_or(Unsent)?;
     if task["status"] != "idle"
         || task["archived"] != false
-        || scope["runtimeWorkspaceRoots"].as_array()?.len() != 1
+        || scope["runtimeWorkspaceRoots"]
+            .as_array()
+            .ok_or(Unsent)?
+            .len()
+            != 1
     {
-        return None;
+        return Err(Unsent);
     }
-    let cwd = authorized_directory(host, scope, Some(absolute(&task["cwd"])?)).await?;
-    let (key, dir, held) = acquire(host, view, id).await?;
+    let cwd = authorized_directory(host, scope, Some(absolute(&task["cwd"]).ok_or(Unsent)?))
+        .await
+        .ok_or(Unsent)?;
+    let (key, dir, held) = acquire(host, view, id).await.ok_or(Unsent)?;
     if !held {
-        return None;
+        return Err(Unsent);
     }
-    private_directory(dir.parent()?).await.ok()?;
-    if private_directory(&dir).await.ok()? != dir
-        || metadata(host, scope, id, cancel).await? != task
+    private_directory(dir.parent().ok_or(Unsent)?)
+        .await
+        .map_err(|_| Unsent)?;
+    if private_directory(&dir).await.map_err(|_| Unsent)? != dir
+        || metadata(host, scope, id, cancel).await.ok_or(Unsent)? != task
     {
-        return None;
+        return Err(Unsent);
     }
-    recover(host, view, scope, &task, &dir).await?;
-    restore_evicted(host, view, scope, &task, &key, &dir, cancel).await?;
+    recover(host, view, scope, &task, &dir)
+        .await
+        .ok_or(Unsent)?;
+    restore_evicted(host, view, scope, &task, &key, &dir, cancel)
+        .await
+        .ok_or(Unsent)?;
     let params = &message["params"];
     let first =
         params.get("initialConfig").is_some() || params.get("continuationSourceTaskId").is_some();
@@ -647,9 +689,9 @@ pub(in crate::task) async fn start<'a>(
             read_head(&path).is_some_and(|head| continuation::empty(&path, &head))
         })
         .await
-        .ok()?
+        .map_err(|_| Unsent)?
         {
-            return None;
+            return Err(Unsent);
         }
     }
     // 创建分支后可能直接发送，须先用新会话校准来源快照，避免向旧消息标识追加正文。
@@ -657,13 +699,18 @@ pub(in crate::task) async fn start<'a>(
         let path = dir.clone();
         let head = tokio::task::spawn_blocking(move || read_head(&path))
             .await
-            .ok()??;
+            .map_err(|_| Unsent)?
+            .ok_or(Unsent)?;
         if head["forkSnapshot"] == true {
             view.close_session().await;
-            replay::load(host, scope, &task, &key, &dir, cancel, (head, None)).await?;
+            replay::load(host, scope, &task, &key, &dir, cancel, (head, None))
+                .await
+                .ok_or(Unsent)?;
         }
     }
-    let context = continuation::prepare(host, scope, &task, params, &dir, cancel).await?;
+    let context = continuation::prepare(host, scope, &task, params, &dir, cancel)
+        .await
+        .ok_or(Unsent)?;
     // 优先沿用创建时的常驻连接。短连接初始化完成后最多再恢复一次，避免重复投递。
     let mut retried = false;
     let overrides = [params.get("initialConfig"), params.get("configOverrides")];
@@ -678,8 +725,7 @@ pub(in crate::task) async fn start<'a>(
         let (options, bound) = host
             .agents
             .restore_session(host, &task, &key, &cwd, cancel, restore)
-            .await
-            .ok()?;
+            .await?;
         if let Some(bound) = bound {
             task = bound;
         }
@@ -694,41 +740,49 @@ pub(in crate::task) async fn start<'a>(
             view.close_session().await;
         }
         if retried {
-            return None;
+            return Err(Unsent);
         }
         retried = true;
-        let current = metadata(host, scope, id, cancel).await?;
+        let current = metadata(host, scope, id, cancel).await.ok_or(Unsent)?;
         if task != current {
-            return None;
+            return Err(Unsent);
         }
     };
-    if !message["params"]["input"]["images"].as_array()?.is_empty()
-        && !view.live.as_ref()?.supports_images()
+    if !message["params"]["input"]["images"]
+        .as_array()
+        .ok_or(Unsent)?
+        .is_empty()
+        && !view.live.as_ref().ok_or(Unsent)?.supports_images()
     {
-        return None;
+        return Err(Unsent);
     }
     if let Some(model) = message["params"]["options"].get("model")
-        && !options.as_array()?.iter().any(|o| {
+        && !options.as_array().ok_or(Unsent)?.iter().any(|o| {
             (o["category"] == "model" || o["id"] == "model") && o["currentValue"] == *model
         })
     {
-        return None;
+        return Err(Unsent);
     }
     // 与同连接的后台写入串行。前台仍在提交时，后台可以消费事件和答复请求。
-    let background = view.live.as_ref()?.background.clone();
+    let background = view.live.as_ref().ok_or(Unsent)?.background.clone();
     let mut writing = Some(background.writing.lock().await);
     background
         .finish(host, &scope["id"], id, &dir, false)
-        .await?;
+        .await
+        .ok_or(Unsent)?;
     let lock = format!("history:{}", project_path(&dir));
-    let owner = Catalog::claim(host, &lock).await.ok()??;
+    let owner = Catalog::claim(host, &lock)
+        .await
+        .map_err(|_| Unsent)?
+        .ok_or(Unsent)?;
     let events = Events {
         host,
         project: &scope["id"],
         task: id,
-        provider: task["provider"].as_str()?,
+        provider: task["provider"].as_str().ok_or(Unsent)?,
         id: Uuid::new_v4().to_string(),
     };
+    let mut pending_files = None;
     let mut submitted = false;
     let mut active = false;
     let result = async {
@@ -756,6 +810,7 @@ pub(in crate::task) async fn start<'a>(
             let staged=input::stage(&path,task_id,&input)?;
             Some((prepare(&path,&name,&prior,head)?,staged))
         }).await.ok()??;
+        pending_files=Some((publication,retained));
         let running=host.call("task.patch",patch("active")).await;
         active=running.is_some();
         let prepared=async {
@@ -805,9 +860,10 @@ pub(in crate::task) async fn start<'a>(
         }else{
             host.respond(message["id"].as_i64()?,Ok(&turn)).ok()?;
         }
+        submitted=true;
+        let (publication,retained)=pending_files.take()?;
         publication.commit();
         if let Some(dir)=retained{let _=dir.keep();}
-        submitted=true;
         use crate::agents::{Prompt,PromptEvent};
         let control=std::rc::Rc::new(interaction::Active::new(scope["id"].as_str()?,id,events.provider,view.live.as_ref()?.opened.clone()));
         host.views.submitted(&control,&message["params"]);
@@ -871,6 +927,9 @@ pub(in crate::task) async fn start<'a>(
         active=false;
         Some(events.frame("turn.completed",None,json!({"turn":saved})))
     }.await;
+    if let Some((publication, retained)) = pending_files {
+        publication.rollback(retained).await;
+    }
     if active {
         host.call(
             "task.patch",
@@ -879,12 +938,41 @@ pub(in crate::task) async fn start<'a>(
         .await;
     }
     Catalog::release(host, &lock, &owner).await.ok();
-    submitted.then(||result.unwrap_or_else(||events.frame("provider.error",None,json!({"code":"internal_error","message":"回合保存失败，请重新加载任务","willRetry":false}))))
+    if !submitted {
+        return Err(Unsent);
+    }
+    // 已发回执后只交付终态事件，不能让上层将保存失败视为允许重发。
+    Ok(result.unwrap_or_else(|| {
+        events.frame(
+            "provider.error",
+            None,
+            json!({
+                "code":"internal_error","message":"回合保存失败，请重新加载任务","willRetry":false
+            }),
+        )
+    }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_append_checks_committed_boundary_before_marking_pending() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let generation = Uuid::new_v4().to_string();
+        let path = dir.join(format!("{generation}.jsonl"));
+        let head = json!({"generation":generation,"end":3,"recent":[]});
+        let start = || prepare(dir, "t", &Value::Null, head.clone());
+        for data in [b"{}".as_slice(), b"{}x"] {
+            fs::write(&path, data).unwrap();
+            assert!(start().is_none());
+            assert!(!dir.join("current").exists());
+        }
+        fs::write(&path, b"{}\npartial").unwrap();
+        assert_eq!(start().unwrap()["turnPending"], true);
+    }
 
     #[test]
     fn history_retries_only_transient_errors_and_stops_after_three_attempts() {

@@ -65,9 +65,9 @@ impl Catalog {
         &self,
         engine: &str,
         entry: &Value,
-        staging: tempfile::TempDir,
-    ) -> Result<(tempfile::TempDir, Value)> {
-        let dir = staging.path();
+        pending: &mut Option<tempfile::TempDir>,
+    ) -> Result<install::Verification> {
+        let dir = pending.as_ref().ok_or(INVALID)?.path();
         let spec = &entry["distribution"]["binary"][target()];
         let url = spec["archive"]
             .as_str()
@@ -132,8 +132,10 @@ impl Catalog {
         }
         self.report(engine, json!({"stage":"extracting"}));
         let root = dir.to_owned();
+        let staging = pending.take().ok_or(INVALID)?;
         // 解包任务持有修订目录，取消请求也不会在写入途中并发删除目录。
-        let (staging, command) = spawn_blocking(move || {
+        let args = spec["args"].clone();
+        Ok(spawn_blocking(move || {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
@@ -146,11 +148,8 @@ impl Catalog {
             if !install::inside(&root, &command) {
                 return Err(INVALID);
             }
-            Ok((staging, command))
-        })
-        .await
-        .map_err(|_| INVALID)??;
-        Ok((staging, json!({"command":command,"args":spec["args"]})))
+            Ok((staging, json!({"command":command,"args":args})))
+        }))
     }
 }
 

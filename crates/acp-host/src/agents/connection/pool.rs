@@ -230,7 +230,16 @@ impl Process {
         };
         tokio::select! {
             _=cancelled=>(),
-            _=probe_session(&b.engine,&b.record,&b.cwd,Action::Pool(&mut self),&b.saved,b.route.as_deref())=>(),
+            result=probe_session(&b.engine,&b.record,&b.cwd,Action::Pool(&mut self),&b.saved,b.route.as_deref())=>{
+                // 进程未能启动时，首个恢复请求还在队列里。交还真实原因，已执行的会话由各自的命令循环收尾。
+                if let Err(error) = result {
+                    while let Ok(mut job) = self.jobs.try_recv() {
+                        if let Ok(first) = job.requests.try_recv() {
+                            let _ = first.reply.send(Err(error));
+                        }
+                    }
+                }
+            },
         }
         // 最后一个使用者必须等进程真正退出后才能交还缓存租约。
         drop(self.last.take());

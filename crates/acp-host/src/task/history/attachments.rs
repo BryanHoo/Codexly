@@ -323,6 +323,13 @@ pub(super) struct Publication {
 }
 
 impl Publication {
+    // 发送取消和引导拒绝都在宿主线程收尾。等阻塞池撤销文件后，调用方才可交还锁。
+    pub(super) async fn rollback(self, retained: Option<TempDir>) {
+        if retained.is_some() || self.directory.is_some() || !self.files.is_empty() {
+            let _ = tokio::task::spawn_blocking(move || drop((self, retained))).await;
+        }
+    }
+
     pub(super) fn commit(mut self) {
         self.directory = None;
         self.files.clear();
@@ -605,8 +612,8 @@ mod tests {
         assert!(export_cached(dir.path(), &hash(b"test"), &id, bytes.len() as u64).is_none());
     }
 
-    #[test]
-    fn history_attachment_repair_rolls_back_only_new_files() {
+    #[tokio::test]
+    async fn history_attachment_repair_rolls_back_only_new_files() {
         let dir = tempfile::tempdir().unwrap();
         let stage = || {
             let mut pending = Pending::new(dir.path(), "t".to_owned());
@@ -626,7 +633,11 @@ mod tests {
             .join(hash(file["id"].as_str().unwrap().as_bytes()));
         let publication = pending.publish(true).unwrap();
         assert!(added.is_file() && reference.is_file());
-        drop(publication);
+        let retained = TempDir::new_in(dir.path()).unwrap();
+        let copy = retained.path().join("copy");
+        fs::write(&copy, b"test").unwrap();
+        publication.rollback(Some(retained)).await;
+        assert!(!copy.exists());
         assert!(!added.exists() && !reference.exists());
 
         // 正文先落盘，随后发现旧引用冲突，回滚必须保留冲突文件供后续诊断。

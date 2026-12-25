@@ -197,7 +197,7 @@ pub(in crate::agents) async fn create(
         if let Some(live) = req.dedicated {
             let (task, pending) = req.bound.take().ok_or(FAILED)?;
             live.reply
-                .send((options, task, pending))
+                .send(Ok((options, task, pending)))
                 .map_err(|_| FAILED)?;
             tokio::select! {
                 biased;

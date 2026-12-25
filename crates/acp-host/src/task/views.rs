@@ -387,17 +387,13 @@ impl Views {
         cancel: CancellationToken,
     ) -> Result<Value, &'static str> {
         const FAILED: &str = "ACP_HOST_REQUEST_FAILED";
-        const UNSENT: &str = "ACP_HOST_PROMPT_NOT_SUBMITTED";
         let scope = &message["scope"];
         project_scope(scope).ok_or(FAILED)?;
         let project = scope["id"].as_str().ok_or(FAILED)?;
         let p = &message["params"];
         let stop = message["method"] == "prompt.stop";
         if !stop && p.get("idempotencyKey").is_none() {
-            return self
-                .request(host, "prompt.start", message, cancel)
-                .await
-                .ok_or(UNSENT);
+            return self.request(host, "prompt.start", message, cancel).await;
         }
         let key = p["idempotencyKey"]
             .as_str()
@@ -441,7 +437,7 @@ impl Views {
                 }
             } else {
                 match entries.get(&identity) {
-                    Some(Submission::Stopped(_)) => return Err(UNSENT),
+                    Some(Submission::Stopped(_)) => return Err(history::turn::UNSENT),
                     Some(_) => return Err(FAILED),
                     None => {
                         entries.insert(identity.clone(), Submission::Starting(cancel.clone()));
@@ -464,11 +460,9 @@ impl Views {
                 identity,
                 Submission::Stopped(Instant::now() + Duration::from_secs(60)),
             );
-            // 已发运行中回执的请求始终返回 Some，绝不能因后续停止而允许上层重新投递。
-            return result.ok_or(UNSENT);
         }
         // 已接受的提交即使后续执行失败也返回终态事件。仅未发出回执的启动失败允许重试。
-        result.ok_or(UNSENT)
+        result
     }
 
     pub(super) fn submitted(&self, active: &Rc<interaction::Active>, params: &Value) {
@@ -486,44 +480,59 @@ impl Views {
         method: &str,
         message: &Value,
         cancel: CancellationToken,
-    ) -> Option<Value> {
+    ) -> Result<Value, &'static str> {
+        let failure = if method == "prompt.start" {
+            history::turn::UNSENT
+        } else {
+            "ACP_HOST_REQUEST_FAILED"
+        };
         let scope = &message["scope"];
-        project_scope(scope)?;
-        let project = scope["id"].as_str()?;
+        project_scope(scope).ok_or(failure)?;
+        let project = scope["id"].as_str().ok_or(failure)?;
         let params = &message["params"];
-        let id = params["taskId"].as_str().filter(|s| !s.is_empty())?;
+        let id = params["taskId"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or(failure)?;
         // 审批和中断不能等待活动回合持有的任务锁。旧回合的中断只确认，不转发给新回合。
         if matches!(method, "turn.interrupt" | "request.resolve") {
-            let turn = params["turnId"].as_str().filter(|s| !s.is_empty())?;
+            let turn = params["turnId"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or(failure)?;
             let active = self.active.borrow().get(turn).cloned();
             let Some(active) = active else {
                 if method != "turn.interrupt" {
-                    return None;
+                    return Err(failure);
                 }
                 // 迟到的中断只对仍属于当前项目的任务幂等。
-                metadata(host, scope, id, &cancel).await?;
-                return Some(Value::Null);
+                metadata(host, scope, id, &cancel).await.ok_or(failure)?;
+                return Ok(Value::Null);
             };
             if active.project != project || active.task != id || cancel.is_cancelled() {
-                return None;
+                return Err(failure);
             }
             if method == "request.resolve" {
-                return active.resolve(host, params);
+                return active.resolve(host, params).ok_or(failure);
             }
             // 后台段没有独立的 prompt。不能把后台 ID 路由成父会话的取消通知。
             if active.projection.borrow().background() {
-                return None;
+                return Err(failure);
             }
             active.interrupt.cancel();
             active.sent.cancelled().await;
-            return Some(Value::Null);
+            return Ok(Value::Null);
         }
         if self.closing.borrow().contains(project) {
-            return None;
+            return Err(failure);
         }
         // 日志长轮询不占视图锁，避免拖慢快照与回合收尾。
         if method == "command-output.read" {
-            return self.outputs.read(project, id, params, cancel).await;
+            return self
+                .outputs
+                .read(project, id, params, cancel)
+                .await
+                .ok_or(failure);
         }
         let key = (project.to_owned(), id.to_owned());
         // 先登记再等目录回执，避免迟到的 retain 越过 release。不同任务可并行读盘。
@@ -540,41 +549,58 @@ impl Views {
             && let Some(page) =
                 history::search::cached(host, scope, params, id, cancel.clone()).await
         {
-            return Some(page);
+            return Ok(page);
         }
         let turn = matches!(method, "turn.start" | "prompt.start");
         // 活动回合期间拒绝重复提交，不能排队到前一回合结束后再发送。
         let mut guard = Some(if turn && !checking {
-            entry.try_lock().ok()?
+            entry.try_lock().map_err(|_| failure)?
         } else {
             entry.lock().await
         });
         let result = if turn {
-            if guard.as_ref()?.running.is_some() {
-                return None;
+            if guard.as_ref().ok_or(failure)?.running.is_some() {
+                return Err(failure);
             }
-            history::turn::start(host, &entry, &mut guard, message, &cancel, None).await
+            history::turn::start(host, &entry, &mut guard, message, &cancel, None)
+                .await
+                .map_err(|error| match error {
+                    history::turn::StartError::Agent(code) => code,
+                    history::turn::StartError::Unsent => failure,
+                })
         } else if method == "task.read" {
-            history::read(host, guard.as_mut()?, message, id, cancel.clone()).await
+            history::read(
+                host,
+                guard.as_mut().ok_or(failure)?,
+                message,
+                id,
+                cancel.clone(),
+            )
+            .await
+            .ok_or(failure)
         } else {
             guard
-                .as_mut()?
+                .as_mut()
+                .ok_or(failure)?
                 .apply(host, method, scope, params, id, cancel.clone())
                 .await
+                .ok_or(failure)
         };
         let delivery = matches!(
             method,
             "queue.add" | "queue.update" | "queue.start" | "queue.delete"
         );
         let result = if (turn || delivery)
-            && let Some(initial) = result
+            && let Ok(initial) = result
         {
-            history::queue::run(host, &entry, &mut guard, message, initial, &cancel).await
+            history::queue::run(host, &entry, &mut guard, message, initial, &cancel)
+                .await
+                .ok_or(failure)
         } else {
             result
         };
-        let mut view = guard?;
-        if result.is_some()
+        let mut view = guard.ok_or(failure)?;
+        if result.is_ok()
             && (turn
                 || matches!(
                     method,
@@ -596,9 +622,9 @@ impl Views {
             if !released
                 && !turn
                 && !delivery
-                && !(method == "task.read" && result == Some(Value::Null))
+                && !(method == "task.read" && result == Ok(Value::Null))
             {
-                return None;
+                return Err(failure);
             }
             // 除映射和当前请求外没有等待者，才可移除串行队列。
             if released && view.failed.is_none() && Rc::strong_count(&entry) == 2 {
@@ -613,9 +639,9 @@ impl Views {
         if turn || delivery {
             let frame = result?;
             if !frame.is_null() {
-                host.send(frame).ok()?;
+                host.send(frame).map_err(|_| failure)?;
             }
-            return Some(Value::Null);
+            return Ok(Value::Null);
         }
         result
     }

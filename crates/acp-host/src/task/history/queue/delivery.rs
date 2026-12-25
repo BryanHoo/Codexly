@@ -289,9 +289,9 @@ pub(in crate::task) async fn run<'a>(
             host.send(terminal.take()).ok()?;
         }
         let stop = if manual { cancel } else { &fresh };
-        let Some(done) = turn::start(host, entry, guard, &prompt, stop, Some(&mut delivery)).await
+        let Ok(done) = turn::start(host, entry, guard, &prompt, stop, Some(&mut delivery)).await
         else {
-            // start 仅在确认尚未交给 Agent 时返回 None。未知结果始终保留 starting。
+            // start 仅在确认尚未交给 Agent 时返回 Err。未知结果始终保留 starting。
             let cleared = delivery.execution(host, Value::Null).await == Some(true);
             if cleared && let Some(task) = metadata(host, scope, id, &fresh).await {
                 changed_event(host, project, id, &task["provider"])?;

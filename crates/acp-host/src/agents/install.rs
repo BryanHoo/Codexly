@@ -147,6 +147,14 @@ fn private(path: &Path) -> Result<()> {
     }
 }
 
+pub(super) type Verification = tokio::task::JoinHandle<Result<(tempfile::TempDir, Value)>>;
+
+async fn discard(staging: Option<tempfile::TempDir>) {
+    if let Some(dir) = staging {
+        let _ = spawn_blocking(move || drop(dir)).await;
+    }
+}
+
 fn revision(runtime: &Path) -> Result<tempfile::TempDir> {
     let mut builder = tempfile::Builder::new();
     let name = format!("revision-{}", Uuid::new_v4());
@@ -170,7 +178,8 @@ impl Catalog {
         spec: &str,
         version: &str,
         track: bool,
-    ) -> Result<(tempfile::TempDir, Value)> {
+        pending: &mut Option<tempfile::TempDir>,
+    ) -> Result<Verification> {
         let (name, pin) = spec.rsplit_once('@').ok_or(VERIFY)?;
         if pin != version
             || !name.starts_with('@')
@@ -218,7 +227,7 @@ impl Catalog {
         npm_registry::prefer_fastest(&mut registries, &metadata).await;
         for (index, registry) in registries.iter().enumerate() {
             // 每次尝试拥有独立修订目录，失败时先回收进程树再清理，切源不复用部分依赖。
-            let staging = revision(runtime)?;
+            let staging = pending.insert(revision(runtime)?);
             // 运行时不能指定归档。切源时重新写入同一份内嵌包，禁止回退到线上适配器。
             #[cfg(local_codefree)]
             let spec = if local {
@@ -290,13 +299,15 @@ impl Catalog {
             drop(guard);
             if !matches!(status,Ok(Ok(s)) if s.success()) {
                 let _ = child.kill().await;
+                discard(pending.take()).await;
                 continue;
             }
             if track {
                 self.report(engine, json!({"stage":"verifying"}));
             }
             let (name, version) = (name.to_owned(), version.to_owned());
-            return spawn_blocking(move || {
+            let staging = pending.take().ok_or(INSTALL_FAILED)?;
+            return Ok(spawn_blocking(move || {
                 if track {
                     fs::remove_file(observer).map_err(|_| INSTALL_FAILED)?;
                 }
@@ -307,9 +318,7 @@ impl Catalog {
                 }
                 let command = verify(staging.path(), &name, &version, &node)?;
                 Ok((staging, command))
-            })
-            .await
-            .map_err(|_| VERIFY)?;
+            }));
         }
         Err(NPM_ERROR)
     }
@@ -320,7 +329,8 @@ impl Catalog {
         runtime: &Path,
         entry: &Value,
         track: bool,
-    ) -> Result<(tempfile::TempDir, Value)> {
+        pending: &mut Option<tempfile::TempDir>,
+    ) -> Result<Verification> {
         if let Some(spec) = entry["distribution"]["npx"]["package"].as_str() {
             self.npm(
                 engine,
@@ -328,11 +338,12 @@ impl Catalog {
                 spec,
                 entry["version"].as_str().ok_or(VERIFY)?,
                 track,
+                pending,
             )
             .await
         } else {
-            let staging = revision(runtime)?;
-            self.binary(engine, entry, staging).await
+            *pending = Some(revision(runtime)?);
+            self.binary(engine, entry, pending).await
         }
     }
 
@@ -392,11 +403,16 @@ impl Catalog {
         let Some(original) = original else {
             return Ok(());
         };
-        let (staging, mut record) = tokio::select! {
+        // 取消会丢弃下载 future。外层持有未交给校验线程的目录，先结束子进程，再清理依赖树。
+        let mut pending = None;
+        let result = tokio::select! {
             biased;
-            _=cancel.cancelled()=>return Err(INSTALL_FAILED),
-            result=self.download(engine,&runtime,entry,base.is_none())=>result?,
+            _=cancel.cancelled()=>Err(INSTALL_FAILED),
+            result=self.download(engine,&runtime,entry,base.is_none(), &mut pending)=>result,
         };
+        discard(pending).await;
+        // 校验或解包已在阻塞池运行时，必须等它结束再交还安装锁。发布前仍会复核取消状态。
+        let (staging, mut record) = result?.await.map_err(|_| VERIFY)??;
         let revision = staging
             .path()
             .file_name()

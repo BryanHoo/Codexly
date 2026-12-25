@@ -1208,6 +1208,7 @@ async fn serve(
             Ok(options)
         }
     };
+    use connection::live::SessionCommand;
     // 仅在目标会话恢复并确认初始选项后接受实时公告。
     updates.lock().map_err(|_| FAILED)?.observer = observer;
     if let Some(mut commands) = commands {
@@ -1221,112 +1222,113 @@ async fn serve(
                 changed=changes.changed()=>{changed.map_err(|_|FAILED)?;state.publish_state(&updates).await?;continue;}
                 command=commands.recv()=>match command{Some(r)=>r,None=>break},
             };
-            // 排队期间原回合可能已经结束。空闲连接绝不把引导转成新 prompt。
-            if request.steer.is_some() {
-                let _ = request.reply.send(Ok(Value::Bool(false)));
-                continue;
-            }
-            if let Some(point) = request.rewind {
-                let outcome = connection::cursors::rewind(cx, &id, &updates, point).await;
-                let _ = request.reply.send(outcome.map(Value::Bool));
-                continue;
-            }
-            if let Some(action) = request.goal {
-                updates
-                    .lock()
-                    .map_err(|_| FAILED)?
-                    .goal
-                    .control(cx, &id, action, request.reply);
-                continue;
-            }
-            let reading =
-                request.prompt.is_none() && request.values.is_none() && request.include_state;
-            let result = async {
-                        state.apply_pending(&updates)?;
-                        if let Some(prompt) = request.prompt {
-                            updates.lock().map_err(|_| FAILED)?.output = Some(prompt.output.clone());
-                            state.publish_state(&updates).await?;
-                            let prompt_response = cx.send_request(PromptRequest::new(id.clone(), prompt.blocks)).block_task();
-                            tokio::pin!(prompt_response);
-                            // 取消通知不能替代 prompt 终态。先发取消再结束审批，宽限期间继续消费合法的迟到更新。
-                            let wait=async {tokio::select! {
-                                biased;
-                                result=&mut prompt_response=>Some(result),
-                                _=prompt.interrupt.cancelled()=>{
-                                    let sent=cx.send_notification(CancelNotification::new(id.clone())).is_ok();
-                                    let _=prompt.output.send(PromptEvent::Interrupted).await;
-                                    if sent {timeout(Duration::from_secs(5),prompt_response).await.ok()}else{None}
-                                }
-                            }};
-                            tokio::pin!(wait);
-                            // 复用会话已经验证的配置和命令公告，绝不为快照发第二次 resume。
-                            let result=loop {
-                                tokio::select! {
-                                    biased;
-                                    result=&mut wait=>break result,
-                                    changed=changes.changed()=>{changed.map_err(|_|FAILED)?;state.publish_state(&updates).await?;}
-                                    Some(read)=commands.recv()=>{
-                                        if let Some(blocks)=read.steer{
-                                            if prompt.interrupt.is_cancelled(){
-                                                let _=read.reply.send(Ok(Value::Bool(false)));
-                                                continue;
-                                            }
-                                            let Ok(req)=UntypedMessage::new("_session/steering",json!({"sessionId":id,"prompt":blocks,"_meta":{"steering":{"idleBehavior":"promptRequired"}}})) else {
-                                                let _=read.reply.send(Ok(Value::Bool(false)));
-                                                continue;
-                                            };
-                                            // 原回合可能先返回。继续轮询取消和终态，等待这一次引导确认后再释放连接。
-                                            let steering=async {
-                                                let response=timeout(Duration::from_secs(25),cx.send_request(req).block_task()).await;
-                                                let outcome=match response{
-                                                    Ok(Ok(v)) if v["outcome"]=="injected"=>Ok(Value::Bool(true)),
-                                                    Ok(Ok(v)) if v["outcome"]=="promptRequired" && v["reason"]=="noRunningTurn"=>Ok(Value::Bool(false)),
-                                                    _=>Err(FAILED)
-                                                };
-                                                let _=read.reply.send(outcome);
-                                            };
-                                            tokio::pin!(steering);
-                                            tokio::select!{
-                                                ()=&mut steering=>continue,
-                                                result=&mut wait=>{if result.is_some(){steering.await;}break result;}
-                                            }
-                                        }
-                                        if let Some(action)=read.goal{
-                                            updates.lock().map_err(|_|FAILED)?.goal.control(cx,&id,action,read.reply);
-                                            continue
-                                        }
-                                        let snapshot=(||{
-                                            if read.prompt.is_some() || read.values.is_some() || !read.include_state { return Err(FAILED); }
-                                            state.apply_pending(&updates)?;
-                                            response(state.options.clone(),true)
-                                        })();
-                                        let _=read.reply.send(snapshot);
+            let reading = matches!(request.command, SessionCommand::ReadState);
+            let result = match request.command {
+                // 排队期间原回合可能已经结束，空闲连接绝不把引导转成新 prompt。
+                SessionCommand::Steer(_) => {
+                    let _ = request.reply.send(Ok(Value::Bool(false)));
+                    continue;
+                }
+                SessionCommand::Rewind(point) => {
+                    let outcome = connection::cursors::rewind(cx, &id, &updates, point).await;
+                    let _ = request.reply.send(outcome.map(Value::Bool));
+                    continue;
+                }
+                SessionCommand::Goal(action) => {
+                    updates.lock().map_err(|_| FAILED)?.goal.control(
+                        cx,
+                        &id,
+                        action,
+                        request.reply,
+                    );
+                    continue;
+                }
+                SessionCommand::ReadState => state.apply_pending(&updates).and_then(|()| response(state.options.clone(),true)),
+                SessionCommand::Config {values,include_state} => async {
+                    state.apply_pending(&updates)?;
+                    if let Some(values) = values {
+                        timeout(Duration::from_secs(60), state.apply(&values,None)).await.map_err(|_|FAILED)??;
+                    }
+                    response(state.options.clone(),include_state)
+                }.await,
+                SessionCommand::Prompt(prompt) => async {
+                    state.apply_pending(&updates)?;
+                    updates.lock().map_err(|_| FAILED)?.output = Some(prompt.output.clone());
+                    state.publish_state(&updates).await?;
+                    let prompt_response = cx.send_request(PromptRequest::new(id.clone(), prompt.blocks)).block_task();
+                    tokio::pin!(prompt_response);
+                    // 取消通知不能替代 prompt 终态。先发取消再结束审批，宽限期间继续消费合法的迟到更新。
+                    let wait=async {tokio::select! {
+                        biased;
+                        result=&mut prompt_response=>Some(result),
+                        _=prompt.interrupt.cancelled()=>{
+                            let sent=cx.send_notification(CancelNotification::new(id.clone())).is_ok();
+                            let _=prompt.output.send(PromptEvent::Interrupted).await;
+                            if sent {timeout(Duration::from_secs(5),prompt_response).await.ok()}else{None}
+                        }
+                    }};
+                    tokio::pin!(wait);
+                    // 复用会话已经验证的配置和命令公告，绝不为快照发第二次 resume。
+                    let result=loop {
+                        tokio::select! {
+                            biased;
+                            result=&mut wait=>break result,
+                            changed=changes.changed()=>{changed.map_err(|_|FAILED)?;state.publish_state(&updates).await?;}
+                            Some(read)=commands.recv()=>{
+                                if let SessionCommand::Steer(blocks)=read.command{
+                                    if prompt.interrupt.is_cancelled(){
+                                        let _=read.reply.send(Ok(Value::Bool(false)));
+                                        continue;
+                                    }
+                                    let Ok(req)=UntypedMessage::new("_session/steering",json!({"sessionId":id,"prompt":blocks,"_meta":{"steering":{"idleBehavior":"promptRequired"}}})) else {
+                                        let _=read.reply.send(Ok(Value::Bool(false)));
+                                        continue;
+                                    };
+                                    // 原回合可能先返回。继续轮询取消和终态，等待这一次引导确认后再释放连接。
+                                    let steering=async {
+                                        let response=timeout(Duration::from_secs(25),cx.send_request(req).block_task()).await;
+                                        let outcome=match response{
+                                            Ok(Ok(v)) if v["outcome"]=="injected"=>Ok(Value::Bool(true)),
+                                            Ok(Ok(v)) if v["outcome"]=="promptRequired" && v["reason"]=="noRunningTurn"=>Ok(Value::Bool(false)),
+                                            _=>Err(FAILED)
+                                        };
+                                        let _=read.reply.send(outcome);
+                                    };
+                                    tokio::pin!(steering);
+                                    tokio::select!{
+                                        ()=&mut steering=>continue,
+                                        result=&mut wait=>{if result.is_some(){steering.await;}break result;}
                                     }
                                 }
-                            };
-                            {
-                                let mut state=updates.lock().map_err(|_|FAILED)?;
-                                state.output=None;
-                                state.prompted=true;
-                            }
-                            state.publish_state(&updates).await?;
-                            return match result {
-                                Some(result)=>result.map(|r|json!(r.stop_reason)).map_err(|_|FAILED),
-                                None=>{
-                                    // 超时后隔离该会话，由共享进程等待其余任务收尾。
-                                    commands.close();
-                                    Ok(json!("cancelled"))
+                                if let SessionCommand::Goal(action)=read.command{
+                                    updates.lock().map_err(|_|FAILED)?.goal.control(cx,&id,action,read.reply);
+                                    continue
                                 }
-                            };
+                                let snapshot=(||{
+                                    if !matches!(read.command,SessionCommand::ReadState) { return Err(FAILED); }
+                                    state.apply_pending(&updates)?;
+                                    response(state.options.clone(),true)
+                                })();
+                                let _=read.reply.send(snapshot);
+                            }
                         }
-                        if let Some(values) = request.values {
-                            timeout(Duration::from_secs(60), state.apply(&values,None))
-                                .await
-                                .map_err(|_| FAILED)??;
-                        }
-                        response(state.options.clone(), request.include_state)
+                    };
+                    {
+                        let mut state=updates.lock().map_err(|_|FAILED)?;
+                        state.output=None;
+                        state.prompted=true;
                     }
-                    .await;
+                    state.publish_state(&updates).await?;
+                    match result {
+                        Some(result)=>result.map(|r|json!(r.stop_reason)).map_err(|_|FAILED),
+                        None=>{
+                            // 超时后隔离该会话，由共享进程等待其余任务收尾。
+                            commands.close();
+                            Ok(json!("cancelled"))
+                        }
+                    }
+                }.await,
+            };
             if commands.is_closed() {
                 let _ = request.reply.send(result);
                 return Err(FAILED);

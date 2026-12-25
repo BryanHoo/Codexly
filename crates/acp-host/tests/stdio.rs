@@ -4837,11 +4837,22 @@ async fn task_request(
 ) -> Value {
     let mut request = start(root, 1, project);
     request["method"] = json!(method);
+    let task = params["taskId"].clone();
     request["params"] = params;
     let mut published = None;
     peer.send(request).await;
     loop {
         let frame = peer.read().await;
+        // 恢复响应后的配置公告可能与下一次读取交错，必须按任务核对后继续等请求回执。
+        if matches!(
+            method,
+            "session.config.read" | "session.state.read" | "task.read"
+        ) && frame["event"]["type"] == "acp.session.updated"
+        {
+            assert_eq!(frame["projectId"], project);
+            assert_eq!(frame["event"]["taskId"], task);
+            continue;
+        }
         if method == "session.config.write" && frame["event"]["type"] == "acp.session.updated" {
             assert_eq!(frame["projectId"], project);
             published = Some(frame["event"]["payload"]["state"]["configOptions"].clone());
@@ -12472,4 +12483,29 @@ env_http_headers = { X-Team = "TEAM_HEADER" }
         assert!(!format!("{reply}{page}{text}").contains("test-secret"));
     }
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn prompt_reports_missing_executable_before_submission() {
+    for (engine, session) in [
+        ("acp-custom", None),
+        ("acp-custom", Some("previous")),
+        ("codex", None),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let agents = root.join("宿主 data/agents");
+        let mut record = register_peer(&agents, engine, "resume", true);
+        record["command"] = json!(root.join("missing-agent"));
+        std::fs::write(agents.join(format!("{engine}.json")), record.to_string()).unwrap();
+        db.call("task.put",json!({"id":"t","provider":engine,"projectId":null,"cwd":root,"sessionId":session,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut peer = Peer::new(root);
+        let frame = task_request(&mut peer,&db,root,"temporary","prompt.start",json!({"taskId":"t","idempotencyKey":"once","input":{"text":"你好","skills":[],"files":[],"images":[],"textAttachments":[]}})).await;
+        assert_eq!(
+            frame["error"], "ACP_COMMAND_NOT_FOUND",
+            "{engine} {session:?} {frame}"
+        );
+        peer.finish(true).await;
+    }
 }

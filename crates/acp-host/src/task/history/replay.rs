@@ -354,6 +354,17 @@ impl Staged {
             return None;
         }
         publication.commit();
+        // 先发布新指针，再回收已经失效的旧游标文件。只删除旧头验证过的代际。
+        if let Some(expired) = self.prior["previous"].as_array() {
+            for old in expired {
+                if let Some(id) = old.as_str()
+                    && id != generation
+                    && old != &self.prior["generation"]
+                {
+                    let _ = fs::remove_file(dir.join(format!("{id}.jsonl")));
+                }
+            }
+        }
         if self.prior.is_null() {
             cache::rebuilt(dir);
         }
@@ -466,4 +477,37 @@ pub(super) async fn load_access(
     .await;
     Catalog::release(host, &lock, &owner).await.ok()?;
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn successful_publish_retires_only_expired_generation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let publish = |cancel: CancellationToken| {
+            Staged::new(dir, "t".into(), read_head(dir).unwrap(), None)
+                .unwrap()
+                .publish(dir, &cancel)
+        };
+        let current = || {
+            dir.join(format!(
+                "{}.jsonl",
+                read_head(dir).unwrap()["generation"].as_str().unwrap()
+            ))
+        };
+        publish(CancellationToken::new()).unwrap();
+        let first = current();
+        publish(CancellationToken::new()).unwrap();
+        let second = current();
+        let stop = CancellationToken::new();
+        stop.cancel();
+        assert!(publish(stop).is_none());
+        assert!(first.exists());
+        publish(CancellationToken::new()).unwrap();
+        assert!(!first.exists());
+        assert!(second.exists() && current().exists());
+    }
 }

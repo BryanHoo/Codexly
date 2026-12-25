@@ -88,8 +88,8 @@ pub(in crate::task) async fn steer(
     if !staged.files.is_empty() {
         item["attachments"] = Value::Array(staged.files);
     }
-    live.verify_route(host).await.map_err(|_| UNSENT)?;
-    if cancel.is_cancelled()
+    if live.verify_route(host).await.is_err()
+        || cancel.is_cancelled()
         || active.interrupt.is_cancelled()
         || active
             .projection
@@ -98,10 +98,12 @@ pub(in crate::task) async fn steer(
             .check_steer(&item)
             .is_none()
     {
+        staged.publication.rollback(staged.retained).await;
         return Err(UNSENT);
     }
     let result = live.steer(json!(staged.blocks)).await;
     if result == Some(false) {
+        staged.publication.rollback(staged.retained).await;
         return Err(UNSENT);
     }
     // 未知结果可能已经交付了文件链接。保留独立副本，但只把明确 injected 的消息加入时间线。

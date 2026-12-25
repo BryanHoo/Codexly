@@ -178,13 +178,20 @@ pub(crate) struct Prompt {
     pub interrupt: CancellationToken,
 }
 
+pub(in crate::agents) enum SessionCommand {
+    Goal(String),
+    Rewind(cursors::Point),
+    Steer(Value),
+    Prompt(Prompt),
+    ReadState,
+    Config {
+        values: Option<Value>,
+        include_state: bool,
+    },
+}
+
 pub(in crate::agents) struct Request {
-    pub goal: Option<String>,
-    pub rewind: Option<cursors::Point>,
-    pub steer: Option<Value>,
-    pub prompt: Option<Prompt>,
-    pub values: Option<Value>,
-    pub include_state: bool,
+    pub command: SessionCommand,
     pub reply: oneshot::Sender<Result<Value>>,
 }
 
@@ -222,7 +229,7 @@ pub(super) struct Initial {
     pub cancel: CancellationToken,
     pub dir: PathBuf,
     pub key: String,
-    pub reply: oneshot::Sender<(Value, Value, Value)>,
+    pub reply: oneshot::Sender<Result<(Value, Value, Value)>>,
 }
 
 pub(in crate::agents) struct Dedicated {
@@ -231,7 +238,7 @@ pub(in crate::agents) struct Dedicated {
     pub stop: CancellationToken,
     pub updates: SharedUpdates,
     pub commands: mpsc::Receiver<Request>,
-    pub reply: oneshot::Sender<(Value, Value, Value)>,
+    pub reply: oneshot::Sender<Result<(Value, Value, Value)>>,
 }
 
 pub(crate) struct SessionJob {
@@ -359,24 +366,10 @@ impl Live {
         })
     }
 
-    fn enqueue(
-        &self,
-        goal: Option<String>,
-        prompt: Option<Prompt>,
-        values: Option<&Value>,
-        include_state: bool,
-    ) -> Result<oneshot::Receiver<Result<Value>>> {
+    fn enqueue(&self, command: SessionCommand) -> Result<oneshot::Receiver<Result<Value>>> {
         let (reply, rx) = oneshot::channel();
         self.requests
-            .try_send(Request {
-                steer: None,
-                rewind: None,
-                goal,
-                prompt,
-                values: values.cloned(),
-                include_state,
-                reply,
-            })
+            .try_send(Request { command, reply })
             .map_err(|_| FAILED)?;
         Ok(rx)
     }
@@ -387,7 +380,14 @@ impl Live {
         include_state: bool,
         cancel: &CancellationToken,
     ) -> Result<Value> {
-        let rx = self.enqueue(None, None, values, include_state)?;
+        let command = match (values, include_state) {
+            (None, true) => SessionCommand::ReadState,
+            _ => SessionCommand::Config {
+                values: values.cloned(),
+                include_state,
+            },
+        };
+        let rx = self.enqueue(command)?;
         tokio::select! {
             biased;
             _=cancel.cancelled()=>{ self.stop.cancel(); Err(FAILED) },
@@ -415,43 +415,19 @@ impl Live {
     }
 
     pub(crate) async fn steer(&self, blocks: Value) -> Option<bool> {
-        let (reply, rx) = oneshot::channel();
-        if self
-            .requests
-            .try_send(Request {
-                steer: Some(blocks),
-                rewind: None,
-                goal: None,
-                prompt: None,
-                values: None,
-                include_state: false,
-                reply,
-            })
-            .is_err()
-        {
-            return Some(false);
-        }
-        rx.await.ok()?.ok()?.as_bool()
+        self.confirm(SessionCommand::Steer(blocks)).await
     }
 
     pub(crate) async fn rewind(&self, user: Option<String>, after: Option<String>) -> Option<bool> {
-        let (reply, rx) = oneshot::channel();
-        if self
-            .requests
-            .try_send(Request {
-                steer: None,
-                rewind: Some(cursors::Point { user, after }),
-                goal: None,
-                prompt: None,
-                values: None,
-                include_state: false,
-                reply,
-            })
-            .is_err()
-        {
+        self.confirm(SessionCommand::Rewind(cursors::Point { user, after }))
+            .await
+    }
+
+    async fn confirm(&self, command: SessionCommand) -> Option<bool> {
+        // 未入队可以确定未执行。入队后必须等回执，断连表示结果未知，不能重发。
+        let Ok(rx) = self.enqueue(command) else {
             return Some(false);
-        }
-        // 已入队后不能因调用方取消而放弃核对，断连按原生结果未知处理。
+        };
         rx.await.ok()?.ok()?.as_bool()
     }
 
@@ -463,15 +439,13 @@ impl Live {
         if cancel.is_cancelled() {
             return None;
         }
-        let rx = self
-            .enqueue(Some(action.to_owned()), None, None, false)
-            .ok()?;
+        let rx = self.enqueue(SessionCommand::Goal(action.to_owned())).ok()?;
         tokio::select! {biased; _=cancel.cancelled()=>None,result=rx=>result.ok()?.ok()}
     }
 
     pub(crate) async fn session_state(&self, cancel: &CancellationToken) -> Option<Value> {
         // 关闭详情只撤销当前读取。常驻连接仍在执行回合，不使用配置请求的进程取消路径。
-        let rx = self.enqueue(None, None, None, true).ok()?;
+        let rx = self.enqueue(SessionCommand::ReadState).ok()?;
         tokio::select! {
             biased;
             _=cancel.cancelled()=>None,
@@ -481,7 +455,7 @@ impl Live {
 
     // 入队后只等待独立回执，让同一连接仍可服务快照读取。
     pub(crate) fn prompt(&self, prompt: Prompt) -> impl Future<Output = Result<Value>> + use<> {
-        let sent = self.enqueue(None, Some(prompt), None, false);
+        let sent = self.enqueue(SessionCommand::Prompt(prompt));
         async move { sent?.await.map_err(|_| FAILED)? }
     }
 
