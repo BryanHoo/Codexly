@@ -14,6 +14,7 @@ pub(crate) use connection::{
 pub(crate) use elicitation::ChatQuestion;
 pub(crate) use providers::{private_directory, values as valid_values};
 pub(crate) use settings::valid_change;
+pub(crate) const EXTERNAL_WRITER: &str = "ACP_EXTERNAL_WRITER";
 mod discovery;
 mod install;
 mod instructions;

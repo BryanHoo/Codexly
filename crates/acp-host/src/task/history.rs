@@ -392,11 +392,12 @@ pub(super) async fn read(
         Some(bg) if running.is_none() => Some(bg.writing.lock().await),
         _ => None,
     };
-    let external = !acquired;
+    let mut external = !acquired;
     let mut cached = None;
     let mut deferred = None;
     let mut replayed = false;
     if running.is_none()
+        && view.failed.is_none()
         && acquired
         && !background.as_ref().is_some_and(|b| b.busy())
         && cursor.is_none()
@@ -443,8 +444,10 @@ pub(super) async fn read(
                 view.close_session().await;
                 let cold = prior.is_null();
                 let result =
-                    replay::load(host, scope, &task, &key, &dir, &cancel, (prior, mode)).await;
-                replayed = result.is_some() && p["localOnly"] == false;
+                    replay::load_access(host, scope, &task, &key, &dir, &cancel, (prior, mode))
+                        .await;
+                external = result == Some(replay::Access::External);
+                replayed = result == Some(replay::Access::Writable) && p["localOnly"] == false;
                 // 已有投影修复失败时继续展示最后一次提交的正文，下次首屏读取可重试。
                 if result.is_none() && (cold || metadata(host, scope, id, &cancel).await? != task) {
                     return None;
@@ -495,6 +498,15 @@ pub(super) async fn read(
         snapshot["writeAccess"] = json!(access);
     }
     snapshot["turns"] = Value::Array(turns);
+    if let Some(failed) = &view.failed
+        && failed.session == task["sessionId"]
+        && p["cursor"].is_null()
+    {
+        let mut turn = failed.turn.clone();
+        public_titles(&mut turn)?;
+        snapshot["status"] = json!("failed");
+        snapshot["turns"].as_array_mut()?.push(turn);
+    }
     // 仅查询当前绑定的内存状态。读取历史不创建连接，也不向 Agent 发送额外请求。
     let live = view.live.as_ref().filter(|live| live.bound_to(&task));
     if running.is_some() && live.is_none() {
@@ -533,31 +545,35 @@ pub(super) async fn read(
             if metadata(host, scope, id, &cancel).await? != task {
                 return None;
             }
-            host.agents
-                .restore_session(
-                    host,
-                    &task,
-                    &access_key,
-                    &cwd,
-                    &cancel,
-                    crate::agents::Restore::Config {
-                        directories: None,
-                        change: None,
-                        state: true,
-                        slot: Some(&mut view.live),
-                    },
-                )
-                .await
-                .ok()
+            Some(
+                host.agents
+                    .restore_session(
+                        host,
+                        &task,
+                        &access_key,
+                        &cwd,
+                        &cancel,
+                        crate::agents::Restore::Config {
+                            directories: None,
+                            change: None,
+                            state: true,
+                            slot: Some(&mut view.live),
+                        },
+                    )
+                    .await,
+            )
         }
         .await;
         host.views.checking.borrow_mut().remove(&identity);
         // 首屏快照已经发出。先交付恢复出的真实配置，再开放发送，避免沿用草稿默认模型。
-        let access = if let Some((state, _)) = restored {
+        let access = if let Some(Ok((state, _))) = restored {
             if state["configOptions"].is_array() {
                 let _ = host.send(json!({"projectId":scope["id"],"event":{"provider":engine,"type":"acp.session.updated","taskId":id,"payload":{"state":state}}}));
             }
             "writable"
+        } else if engine == "codex" && matches!(restored, Some(Err(crate::agents::EXTERNAL_WRITER)))
+        {
+            "external"
         } else {
             "unavailable"
         };
@@ -571,7 +587,7 @@ pub(super) async fn read(
         drop(boundary);
         view.close_session().await;
         let before = plan.0["generation"].clone();
-        let load = replay::load(host, scope, &task, &key, &dir, &cancel, plan);
+        let load = replay::load_access(host, scope, &task, &key, &dir, &cancel, plan);
         tokio::pin!(load);
         let restored = tokio::select! {
             result=&mut load=>result,
@@ -582,7 +598,9 @@ pub(super) async fn read(
             }
         };
         let mut payload = json!({"access":"unavailable"});
-        if restored.is_some() {
+        if restored == Some(replay::Access::External) {
+            payload["access"] = json!("external");
+        } else if restored.is_some() {
             let path = dir.clone();
             if let Ok(Some(head)) = tokio::task::spawn_blocking(move || read_head(&path)).await {
                 payload["access"] = json!("writable");

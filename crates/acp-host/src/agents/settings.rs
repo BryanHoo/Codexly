@@ -982,6 +982,14 @@ pub(super) fn restore_error(error: agent_client_protocol::Error, id: &str) -> &'
     let detail = match i32::from(error.code) {
         -32002 => return MISSING,
         -32603 => error.data.as_ref().and_then(|d| d["details"].as_str()),
+        // 只接受明确指向本次恢复线程的占用报告，调用方还会核对引擎身份。
+        -32600
+            if error.data.as_ref().is_some_and(|data| {
+                data["reason"] == "thread_active_writer" && data["threadId"] == id
+            }) =>
+        {
+            return EXTERNAL_WRITER;
+        }
         -32600 => Some(error.message.as_str()),
         1001 if error.message
             == format!(

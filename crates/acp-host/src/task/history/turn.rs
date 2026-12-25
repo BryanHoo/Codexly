@@ -94,11 +94,36 @@ fn validate(message: &Value) -> Option<&str> {
 }
 
 pub(super) fn publish(dir: &Path, head: &Value) -> Option<()> {
-    let mut temp = NamedTempFile::new_in(dir).ok()?;
-    serde_json::to_writer(&mut temp, head).ok()?;
-    temp.as_file().sync_all().ok()?;
-    temp.persist(dir.join("current")).ok()?;
-    Some(())
+    write_head(dir, head).ok()
+}
+
+fn write_head(dir: &Path, head: &Value) -> io::Result<()> {
+    let mut temp = NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(&mut temp, head)?;
+    temp.as_file().sync_all()?;
+    temp.persist(dir.join("current"))?;
+    Ok(())
+}
+
+// 仅在阻塞池中重试瞬时文件错误。每次都从原始提交边界重写，绝不重发 prompt。
+fn retry_write(mut write: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    for delay in [25, 100] {
+        match write() {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::Interrupted
+                        | io::ErrorKind::WouldBlock
+                        | io::ErrorKind::ResourceBusy
+                        | io::ErrorKind::TimedOut
+                ) =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(delay))
+            }
+            result => return result,
+        }
+    }
+    write()
 }
 
 // 在持有历史写锁时确认已提交边界。上次中断或回放留下的缺口不能被新回合掩盖。
@@ -139,15 +164,8 @@ fn append(
     fingerprint: String,
     native: Option<String>,
 ) -> Option<()> {
-    if read_head(dir)? != head {
-        return None;
-    }
     let (generation, end) = pointer(&head)?;
     let path = dir.join(format!("{generation}.jsonl"));
-    let meta = fs::symlink_metadata(&path).ok()?;
-    if !meta.is_file() || meta.len() < end {
-        return None;
-    }
     let mut entry = json!({"version":2,"turn":turn,"replayFingerprint":fingerprint});
     if let Some(native) = native {
         entry["acpMessageId"] = Value::String(native);
@@ -157,14 +175,7 @@ fn append(
     if data.len() > TURN || end + data.len() as u64 > SAFE {
         return None;
     }
-    // 未提交的半行可以截去。先同步正文，再原子发布新偏移、回执和待补标记。
-    let mut file = File::options().write(true).open(path).ok()?;
-    if meta.len() > end {
-        file.set_len(end).ok()?;
-    }
-    file.seek(SeekFrom::Start(end)).ok()?;
-    file.write_all(&data).ok()?;
-    file.sync_all().ok()?;
+    let previous = head.clone();
     let recent = head["recent"].as_array_mut()?;
     if recent.len() == COUNT {
         recent.remove(0);
@@ -178,7 +189,24 @@ fn append(
     if turn["status"] == "failed" {
         head["incomplete"] = json!(true);
     }
-    publish(dir, &head)
+    retry_write(|| {
+        if read_head(dir).as_ref() != Some(&previous) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let meta = fs::symlink_metadata(&path)?;
+        if !meta.is_file() || meta.len() < end {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let mut file = File::options().write(true).open(&path)?;
+        if meta.len() > end {
+            file.set_len(end)?;
+        }
+        file.seek(SeekFrom::Start(end))?;
+        file.write_all(&data)?;
+        file.sync_all()?;
+        write_head(dir, &head)
+    })
+    .ok()
 }
 
 // 计划只在当前回合有效。保留首次出现的顺序，替换和删除不能重排其他计划。
@@ -257,6 +285,7 @@ impl Plans {
 pub(in crate::task) struct Projection {
     turn: Value,
     items: replay::items::Items,
+    media: replay::media::Budget,
     plan: Value,
 }
 
@@ -321,7 +350,7 @@ impl Events<'_> {
         // 审批可能先于工具通知到达，也可能只带调用 ID。沿用本子会话已投影的工具名称和输入。
         let mut patch = tool.clone();
         patch["sessionUpdate"] = json!("tool_call_update");
-        self.content(projection, Some(card), &patch)?;
+        self.content(projection, Some(card), &patch, None)?;
         let projected = projection.items.get(view["itemId"].as_str()?)?;
         if tool.get("title").is_none() && tool.get("name").is_none() {
             view["toolName"] = projected["name"].clone();
@@ -348,6 +377,30 @@ impl Events<'_> {
         let mut payload = json!({"item":item});
         public_title(&mut payload["item"])?;
         self.emit(kind, Some(&item["id"]), payload)
+    }
+
+    async fn ingest(
+        &self,
+        active: &interaction::Active,
+        plans: &mut Plans,
+        dir: &Path,
+        card: Option<&Value>,
+        mut u: Value,
+    ) -> Option<()> {
+        let file = if replay::media::Budget::rich(&u) {
+            let mut budget = std::mem::take(&mut active.projection.borrow_mut().media);
+            let file = budget.live(dir, self.task, &mut u).await?;
+            active.projection.borrow_mut().media = budget;
+            file
+        } else {
+            None
+        };
+        let mut projection = active.projection.borrow_mut();
+        if card.is_some() || file.is_some() {
+            self.content(&mut projection, card, &u, file)
+        } else {
+            self.update(plans, &mut projection, &u)
+        }
     }
 
     fn update(&self, plans: &mut Plans, projection: &mut Projection, u: &Value) -> Option<()> {
@@ -395,13 +448,20 @@ impl Events<'_> {
             | "config_option_update"
             | "current_mode_update"
             | "session_info_update" => Some(()),
-            _ => self.content(projection, None, u),
+            _ => self.content(projection, None, u, None),
         }
     }
-    fn content(&self, projection: &mut Projection, card: Option<&Value>, u: &Value) -> Option<()> {
+    fn content(
+        &self,
+        projection: &mut Projection,
+        card: Option<&Value>,
+        u: &Value,
+        file: Option<Value>,
+    ) -> Option<()> {
         projection.items.content(
             card,
             u,
+            file,
             Some((&self.host.views.outputs, self.project.as_str()?, self.task)),
             |kind, item, delta| {
                 if let Some(delta) = delta {
@@ -418,13 +478,21 @@ impl Events<'_> {
     }
 }
 
-async fn save(
+pub(in crate::task) struct Commit {
+    head: Value,
+    pub(super) turn: Value,
+    overflow: replay::overflow::Overflow,
+    native: Option<String>,
+    pub(super) session: Value,
+}
+
+fn prepare_commit(
     events: &Events<'_>,
-    dir: PathBuf,
+    session: Value,
     head: Value,
     mut turn: Value,
     mut items: replay::items::Items,
-) -> Option<Value> {
+) -> Option<Box<Commit>> {
     let native = items.native_user.take();
     let mut overflow = std::mem::take(&mut items.overflow);
 
@@ -457,12 +525,23 @@ async fn save(
         events.item("item.completed", item)?;
         item.as_object_mut()?.shift_remove("liveOutputId");
     }
-    let task_id = events.task.to_owned();
-    tokio::task::spawn_blocking(move || {
-        // 用原始工具字段计算指纹。附件先落盘，历史头发布失败时由 Publication 撤销新增文件。
-        let mut pending = attachments::Pending::new(&dir, task_id);
+    Some(Box::new(Commit {
+        head,
+        turn,
+        overflow,
+        native,
+        session,
+    }))
+}
+
+impl Commit {
+    // 失败后保留原始正文，下次发送前重新取得租约并核对历史头，只补交同一个回合。
+    fn write(&self, dir: &Path, task: String) -> Option<Value> {
+        let mut turn = self.turn.clone();
+        let mut pending = attachments::Pending::new(dir, task);
         let fingerprint =
-            overflow.materialize(turn["items"].as_array_mut()?, &mut pending, true)??;
+            self.overflow
+                .materialize(turn["items"].as_array_mut()?, &mut pending, true)??;
         steering::split_users(&mut turn, &mut pending)?;
         let publication = pending.publish(true)?;
         if turn["items"]
@@ -470,15 +549,61 @@ async fn save(
             .iter()
             .any(|v| v["role"] == "user" && v.get("attachments").is_some())
         {
-            cache::preserve_inputs(&dir)?;
+            cache::preserve_inputs(dir)?;
         }
-        append(&dir, head, &turn, fingerprint, native)?;
+        append(
+            dir,
+            self.head.clone(),
+            &turn,
+            fingerprint,
+            self.native.clone(),
+        )?;
         publication.commit();
         public_titles(&mut turn)?;
         Some(turn)
-    })
-    .await
-    .ok()?
+    }
+
+    async fn save(slot: &mut Option<Box<Self>>, dir: PathBuf, task: &str) -> Option<Value> {
+        let commit = slot.take()?;
+        let task = task.to_owned();
+        let (saved, failed) = tokio::task::spawn_blocking(move || {
+            let result = commit.write(&dir, task);
+            let failed = result.is_none().then_some(commit);
+            (result, failed)
+        })
+        .await
+        .ok()?;
+        *slot = failed;
+        saved
+    }
+}
+
+async fn recover(
+    host: &Host,
+    view: &mut views::View,
+    scope: &Value,
+    task: &Value,
+    dir: &Path,
+) -> Option<()> {
+    let Some(failed) = &view.failed else {
+        return Some(());
+    };
+    if failed.session != task["sessionId"] {
+        return None;
+    }
+    let id = task["id"].as_str()?;
+    let events = Events {
+        host,
+        project: &scope["id"],
+        provider: task["provider"].as_str()?,
+        task: id,
+        id: failed.turn["id"].as_str()?.to_owned(),
+    };
+    let lock = format!("history:{}", project_path(dir));
+    let owner = Catalog::claim(host, &lock).await.ok()??;
+    let saved = Commit::save(&mut view.failed, dir.to_owned(), id).await;
+    Catalog::release(host, &lock, &owner).await.ok()?;
+    events.emit("turn.completed", None, json!({"turn":saved?}))
 }
 
 pub(in crate::task) async fn start<'a>(
@@ -511,6 +636,7 @@ pub(in crate::task) async fn start<'a>(
     {
         return None;
     }
+    recover(host, view, scope, &task, &dir).await?;
     restore_evicted(host, view, scope, &task, &key, &dir, cancel).await?;
     let params = &message["params"];
     let first =
@@ -691,10 +817,10 @@ pub(in crate::task) async fn start<'a>(
             while let Some(update)=rx.recv().await {
                 match update {
                     PromptEvent::Child(card,u,idle)=>{
-                        if valid {valid=events.content(&mut control.projection.borrow_mut(),Some(&card),&u).is_some();}
+                        if valid {valid=events.ingest(&control,&mut plans,&dir,Some(&card),u).await.is_some();}
                         if idle {control.expire(host,|view|view["acpSubagent"]["sessionId"]==card["sessionId"]);}
                     }
-                    PromptEvent::Update(u)=>if valid {valid=events.update(&mut plans,&mut control.projection.borrow_mut(),&u).is_some();},
+                    PromptEvent::Update(u)=>if valid {valid=events.ingest(&control,&mut plans,&dir,None,u).await.is_some();},
                     PromptEvent::Interaction(p,child,name,reply)=>control.ask(&events,&p,child.as_deref(),name.as_deref(),*reply),
                     PromptEvent::Flush=>(),
                     PromptEvent::Withdraw=>control.expire(host,|_|false),
@@ -729,7 +855,9 @@ pub(in crate::task) async fn start<'a>(
             turn["error"]=json!("Agent 回合未能完整执行");
         }
         items.overflow.user_anchor=user_anchor;
-        let saved=save(&events,dir,head,turn,items).await?;
+        let slot=&mut guard.as_deref_mut()?.failed;
+        *slot=Some(prepare_commit(&events,task["sessionId"].clone(),head,turn,items)?);
+        let saved=Commit::save(slot,dir,id).await?;
         host.call("task.patch",patch("idle")).await?;
         active=false;
         Some(events.frame("turn.completed",None,json!({"turn":saved})))
@@ -748,6 +876,37 @@ pub(in crate::task) async fn start<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_retries_only_transient_errors_and_stops_after_three_attempts() {
+        let mut attempts = 0;
+        retry_write(|| {
+            attempts += 1;
+            if attempts == 1 {
+                Err(io::ErrorKind::WouldBlock.into())
+            } else {
+                Ok(())
+            }
+        })
+        .unwrap();
+        assert_eq!(attempts, 2);
+        for (error, expected) in [
+            (io::ErrorKind::TimedOut, 3),
+            (io::ErrorKind::StorageFull, 1),
+        ] {
+            attempts = 0;
+            assert_eq!(
+                retry_write(|| {
+                    attempts += 1;
+                    Err(error.into())
+                })
+                .unwrap_err()
+                .kind(),
+                error
+            );
+            assert_eq!(attempts, expected);
+        }
+    }
 
     #[test]
     fn text_attachment_budget_counts_names_and_utf8_without_requiring_inline_text() {

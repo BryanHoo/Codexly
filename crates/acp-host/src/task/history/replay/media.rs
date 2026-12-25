@@ -3,7 +3,7 @@ use base64::engine::general_purpose::STANDARD_PAD_INDIFFERENT;
 use std::borrow::Cow;
 
 #[derive(Default)]
-pub(super) struct Budget {
+pub(in crate::task::history) struct Budget {
     count: u64,
     bytes: u64,
 }
@@ -77,6 +77,53 @@ impl Turn {
 }
 
 impl Budget {
+    // 附件引用只能由本地仓储生成，不能信任 Agent 发送的路径和附件编号。
+    pub(in crate::task::history) fn rich(u: &Value) -> bool {
+        u["sessionUpdate"] == "agent_message_chunk" && u["content"]["type"] != "text"
+    }
+
+    pub(super) fn message(
+        &mut self,
+        u: &mut Value,
+        pending: &mut attachments::Pending,
+    ) -> Option<Option<Value>> {
+        if !Self::rich(u) {
+            return Some(None);
+        }
+        match self.project(&u["content"], pending)? {
+            Block::Text(text) => {
+                u["content"] = json!({"type":"text","text":text});
+                Some(None)
+            }
+            Block::Attachment(_, file) => {
+                u["content"] = Value::Null;
+                Some(Some(file))
+            }
+        }
+    }
+
+    pub(in crate::task::history) async fn live(
+        &mut self,
+        dir: &Path,
+        task: &str,
+        u: &mut Value,
+    ) -> Option<Option<Value>> {
+        // 普通文本不切换线程。媒体按通知顺序解码并发布，客户端收到引用时即可读取。
+        let mut update = u.take();
+        let mut budget = std::mem::take(self);
+        let mut pending = attachments::Pending::new(dir, task.to_owned());
+        let (next, update, file) = tokio::task::spawn_blocking(move || {
+            let file = budget.message(&mut update, &mut pending)?;
+            pending.publish(true)?.commit();
+            Some((budget, update, file))
+        })
+        .await
+        .ok()??;
+        *self = next;
+        *u = update;
+        Some(file)
+    }
+
     pub(super) fn project<'a>(
         &mut self,
         block: &'a Value,

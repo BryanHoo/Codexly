@@ -1641,7 +1641,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode.startsWith("quota-"))agentCapabilities._meta={"codexly/account-quota":1};
    if(mode.startsWith("settings"))agentCapabilities.sessionCapabilities={close:{}};
    if(mode==="settings-history")agentCapabilities.sessionCapabilities.list={};
-   if(mode.startsWith("resume-rewind"))agentCapabilities.loadSession=true;
+   if(mode.startsWith("resume-rewind") || mode==="resume-busy-load")agentCapabilities.loadSession=true;
    if(mode==="resume-first" || mode==="resume-queue")agentCapabilities.promptCapabilities={image:true};
    if(mode==="replay" || mode==="resume-first" || mode==="resume-missing" || mode==="resume-evicted")agentCapabilities.loadSession=true;
    if(mode.startsWith("load-")){agentCapabilities.loadSession=true;agentCapabilities.sessionCapabilities={close:{}};}
@@ -1740,6 +1740,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode!=="resume-fork" || params.sessionId!=="hidden-session" || params.cwd!==process.cwd() || params.cursorId)process.exit(61);
    send({id,result:{sessionId:"forked"}});
  }else if(method==="session/load"){
+   if(mode==="resume-busy-load"){send({id,error:{code:-32600,message:"busy",data:{reason:"thread_active_writer",threadId:params.sessionId}}});return;}
    if(mode==="resume-fork" && params.sessionId==="forked"){
      for(const [sessionUpdate,messageId,text] of [["user_message_chunk","u","提问"],["agent_message_chunk","r","校准后的回复"]])
        send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate,messageId,content:{type:"text",text}}}});
@@ -1882,6 +1883,31 @@ createInterface({input:process.stdin}).on("line",line=>{
      send({id,result:{outcome:"injected"}});
    }
  }else if(method==="session/prompt"){
+   if(mode==="resume-save"){
+     const text=params.prompt[0].text;
+     send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text}}}});
+     if(text==="first"){
+       const timer=setInterval(()=>{
+         try{readFileSync(log+".finish");}catch{return;}
+         clearInterval(timer);send({id,result:{stopReason:"end_turn"}});
+       },10);
+     }else send({id,result:{stopReason:"end_turn"}});
+     return;
+   }
+   if(mode==="resume-answer"){
+     const chunk=content=>send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"agent_message_chunk",messageId:"answer",content}}});
+     chunk({type:"text",text:"before"});
+     if(params.prompt[0].text==="media"){
+       send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"future_status"}}});
+       chunk({type:"image",mimeType:"image/gif",data:"R0lGODlh"});
+       chunk({type:"audio",mimeType:"audio/wav",data:"YWJj"});
+       chunk({type:"resource",resource:{uri:"file:///sample.bin",blob:"eHl6"}});
+     }else{
+       for(let i=0;i<30;i++)chunk({type:"text",text:"回答😀\n".repeat(8000)});
+     }
+     chunk({type:"text",text:"after"});
+     send({id,result:{stopReason:"end_turn"}});return;
+   }
    if(mode==="settings-generation"){
      const text=params.prompt[0].text;
      if(model!=="b" || params.sessionId!=="hidden-session" || params.prompt.length!==1 || !text.includes("素材"))process.exit(83);
@@ -2063,7 +2089,8 @@ createInterface({input:process.stdin}).on("line",line=>{
        notice(params.sessionId," 空闲提醒 ");
      },10);
    }
-   if(mode==="resume-fail")send({id,error:{code:-32603,message:"private"}});
+   if(mode.startsWith("resume-busy"))send({id,error:{code:-32600,message:"busy",data:{reason:"thread_active_writer",threadId:mode==="resume-busy"?params.sessionId:"other"}}});
+   else if(mode==="resume-fail")send({id,error:{code:-32603,message:"private"}});
    else send({id,result:{configOptions:configOptions()}});
    if(mode==="resume-watch"){
      const push=sessionId=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"config_option_update",configOptions:configOptions()}}});
@@ -4882,7 +4909,13 @@ async fn history_legacy_page_restores_split_images_and_continuation_without_rewr
 #[tokio::test]
 async fn chat_summary_checks_cached_session_before_allowing_writes() {
     use sha2::{Digest, Sha256};
-    for (mode, expected) in [("resume", "writable"), ("resume-fail", "unavailable")] {
+    for (mode, expected) in [
+        ("resume", "writable"),
+        ("resume-fail", "unavailable"),
+        ("resume-busy", "external"),
+        ("resume-busy-load", "external"),
+        ("resume-busy-other", "unavailable"),
+    ] {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         let db = LocalCatalog::at(root).unwrap();
@@ -4900,35 +4933,46 @@ async fn chat_summary_checks_cached_session_before_allowing_writes() {
         std::fs::write(dir.join(format!("{generation}.jsonl")), &data).unwrap();
         std::fs::write(
             dir.join("current"),
-            json!({"generation":generation,"end":data.len(),"turnPending":false}).to_string(),
+            json!({"generation":generation,"end":data.len(),"turnPending":mode=="resume-busy-load"}).to_string(),
         )
         .unwrap();
         let mut peer = Peer::new(root);
-        let page = read_history(
+        task_request(
             &mut peer,
             &db,
             root,
             "temporary",
-            json!({"taskId":"chat","summary":true,"localOnly":false}),
+            "task.retain",
+            json!({"taskId":"chat","leaseId":"open"}),
         )
         .await;
-        assert_eq!(page["result"]["writeAccess"], "checking", "{page}");
-        let mut restored = false;
-        loop {
-            let frame = peer.read().await;
-            if frame.get("catalogId").is_some() {
-                peer.send(db.acp_response(frame).await).await;
-                continue;
-            }
-            if frame["event"]["type"] == "acp.session.updated" {
-                restored = frame["event"]["payload"]["state"]["configOptions"]
-                    .as_array()
-                    .is_some_and(|options| !options.is_empty());
-            }
-            if frame["event"]["type"] == "acp.write_access.updated" {
-                assert_eq!(frame["event"]["payload"]["access"], expected);
-                assert_eq!(restored, expected == "writable");
-                break;
+        for _ in 0..if expected == "writable" { 1 } else { 2 } {
+            let page = read_history(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                json!({"taskId":"chat","summary":true,"localOnly":false}),
+            )
+            .await;
+            assert_eq!(page["result"]["writeAccess"], "checking", "{page}");
+            let mut restored = false;
+            loop {
+                let frame = peer.read().await;
+                if frame.get("catalogId").is_some() {
+                    peer.send(db.acp_response(frame).await).await;
+                    continue;
+                }
+                if frame["event"]["type"] == "acp.session.updated" {
+                    restored = frame["event"]["payload"]["state"]["configOptions"]
+                        .as_array()
+                        .is_some_and(|options| !options.is_empty());
+                }
+                if frame["event"]["type"] == "acp.write_access.updated" {
+                    assert_eq!(frame["event"]["payload"]["access"], expected);
+                    assert_eq!(restored, expected == "writable");
+                    break;
+                }
             }
         }
         peer.finish(true).await;
@@ -11747,4 +11791,185 @@ async fn local_codex_process_reuse_and_release() {
     assert_eq!(std::fs::read_to_string(log).unwrap(), starts);
     peer.finish(true).await;
     assert_eq!(kill(pid, None), Err(Errno::ESRCH));
+}
+
+#[tokio::test]
+async fn live_answer_survives_restart_with_media_and_continuations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register_peer(
+        &root.join("宿主 data/agents"),
+        "acp-custom",
+        "resume-answer",
+        true,
+    );
+    db.call("task.put",json!({"id":"answer","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"回复","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let mut live_media = false;
+    for text in ["large", "media"] {
+        let mut request = start(root, 2, "temporary");
+        request["method"] = json!("prompt.start");
+        request["params"] = json!({"taskId":"answer","input":{"text":text,"images":[],"files":[],"skills":[],"textAttachments":[]}});
+        peer.send(request).await;
+        loop {
+            let f = peer.read().await;
+            if f.get("catalogId").is_some() {
+                peer.send(db.acp_response(f).await).await;
+                continue;
+            }
+            assert!(f.get("error").is_none() && f["event"]["type"] != "provider.error");
+            if text == "media" {
+                assert!(!f.to_string().contains("R0lGODlh"));
+                if f["event"]["type"] == "item.started"
+                    && f["event"]["payload"]["item"]["attachments"]
+                        .as_array()
+                        .is_some_and(|files| files.len() == 3)
+                {
+                    live_media = true;
+                }
+            }
+            if f["event"]["type"] == "turn.completed" {
+                assert_eq!(
+                    f["event"]["payload"]["turn"]["status"], "completed",
+                    "{text}"
+                );
+                break;
+            }
+        }
+    }
+    assert!(live_media);
+    peer.finish(true).await;
+    let mut peer = Peer::new(root);
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":"answer","localOnly":true}),
+    )
+    .await;
+    let turns = page["result"]["turns"].as_array().unwrap();
+    assert_eq!(turns.len(), 2);
+    for (i, turn) in turns.iter().enumerate() {
+        let answer = &turn["items"][1];
+        let mut parts = Vec::new();
+        for file in answer["attachments"].as_array().unwrap() {
+            let export = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "attachment.export",
+                json!({"taskId":"answer","attachmentId":file["id"]}),
+            )
+            .await;
+            parts
+                .push(std::fs::read_to_string(export["result"]["path"].as_str().unwrap()).unwrap());
+        }
+        if i == 0 {
+            let body = answer["text"].as_str().unwrap().to_owned() + &parts.concat();
+            assert!(body == format!("before{}after", "回答😀\n".repeat(240000)));
+        } else {
+            assert_eq!(parts, ["GIF89a", "abc", "xyz"]);
+            assert_eq!(answer["text"], "beforeafter");
+        }
+    }
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn failed_append_is_visible_and_recovers_before_next_prompt() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let base = root.join("宿主 data");
+    let agents = base.join("agents");
+    register_peer(&agents, "acp-custom", "resume-save", true);
+    db.call("task.put",json!({"id":"save","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"回复","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let dir = base
+        .join("history")
+        .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
+            b"save",
+        )));
+    let mut peer = Peer::new(root);
+    let mut first = Value::Null;
+    let mut completed = Vec::new();
+    for text in ["first", "next"] {
+        let mut request = start(root, 2, "temporary");
+        request["method"] = json!("prompt.start");
+        request["params"] = json!({"taskId":"save","input":{"text":text,"images":[],"files":[],"skills":[],"textAttachments":[]}});
+        peer.send(request).await;
+        let mut file = dir.clone();
+        loop {
+            let f = peer.read().await;
+            if f.get("catalogId").is_some() {
+                peer.send(db.acp_response(f).await).await;
+                continue;
+            }
+            assert!(f.get("error").is_none(), "{f}");
+            let event = &f["event"];
+            match event["type"].as_str() {
+                Some("message.delta") if text == "first" => {
+                    first = event["turnId"].clone();
+                    let head: Value =
+                        serde_json::from_slice(&std::fs::read(dir.join("current")).unwrap())
+                            .unwrap();
+                    file = dir.join(format!("{}.jsonl", head["generation"].as_str().unwrap()));
+                    std::fs::rename(&file, dir.join("backup")).unwrap();
+                    std::fs::write(agents.join("methods.finish"), []).unwrap();
+                }
+                Some("provider.error") => {
+                    assert_eq!(text, "first");
+                    std::fs::rename(dir.join("backup"), &file).unwrap();
+                    let page = read_history(
+                        &mut peer,
+                        &db,
+                        root,
+                        "temporary",
+                        json!({"taskId":"save","localOnly":true}),
+                    )
+                    .await;
+                    assert_eq!(page["result"]["turns"][0]["id"], first);
+                    assert_eq!(page["result"]["turns"][0]["items"][1]["text"], "first");
+                    break;
+                }
+                Some("turn.completed") => {
+                    assert_eq!(text, "next");
+                    completed.push(event["turnId"].clone());
+                    if completed.len() == 2 {
+                        break;
+                    }
+                }
+                _ => (),
+            }
+        }
+    }
+    assert_eq!(completed[0], first);
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":"save","localOnly":true}),
+    )
+    .await;
+    assert_eq!(
+        page["result"]["turns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].clone())
+            .collect::<Vec<_>>(),
+        completed
+    );
+    peer.finish(true).await;
+    assert_eq!(
+        std::fs::read_to_string(agents.join("methods"))
+            .unwrap()
+            .matches("session/prompt")
+            .count(),
+        2
+    );
 }

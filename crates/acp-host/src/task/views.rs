@@ -32,6 +32,7 @@ pub(crate) struct Views {
 
 #[derive(Default)]
 pub(super) struct View {
+    pub(super) failed: Option<Box<history::turn::Commit>>,
     pub(super) running: Option<Rc<interaction::Active>>,
     pub(super) live: Option<crate::agents::Live>,
     leases: HashSet<String>,
@@ -111,7 +112,8 @@ impl View {
         if method == "session.unsubscribe" {
             let task = metadata(host, scope, id, &cancel).await?;
             // 退订不撤销其他窗口的 lease，活动回合和后台写入必须先完成。
-            let status = if self.running.is_some()
+            let status = if self.failed.is_some()
+                || self.running.is_some()
                 || self
                     .live
                     .as_ref()
@@ -311,6 +313,7 @@ impl Views {
         // 取候选和锁定之间没有让出事件循环。先关闭进程再交还缓存，避免迟到的通知写入已淘汰的历史。
         if view.release(host, true).await.is_some()
             && view.leases.is_empty()
+            && view.failed.is_none()
             && Rc::strong_count(&entry) == 2
         {
             self.tasks.borrow_mut().remove(&key);
@@ -592,7 +595,7 @@ impl Views {
                 return None;
             }
             // 除映射和当前请求外没有等待者，才可移除串行队列。
-            if released && Rc::strong_count(&entry) == 2 {
+            if released && view.failed.is_none() && Rc::strong_count(&entry) == 2 {
                 self.tasks.borrow_mut().remove(&key);
             }
         }

@@ -378,7 +378,9 @@ impl Live {
     }
 
     pub(crate) fn bound_to(&self, task: &Value) -> bool {
-        task["provider"] == self.binding.engine && task["sessionId"] == self.binding.id
+        !self.requests.is_closed()
+            && task["provider"] == self.binding.engine
+            && task["sessionId"] == self.binding.id
     }
 
     pub(crate) fn context_usage(&self) -> Option<Value> {

@@ -1615,7 +1615,16 @@ impl Catalog {
                             )
                             .await;
                         }
-                        let options = response?;
+                        let options = match response {
+                            Ok(options) => options,
+                            Err(error) => {
+                                // 预留的连接槽不代表恢复成功，失败后下次读取必须重新确认写入权。
+                                if !live.background.busy() {
+                                    Live::close(slot).await;
+                                }
+                                return Err(error);
+                            }
+                        };
                         if writing {
                             live.confirmed = Some(
                                 settings::save_configuration(

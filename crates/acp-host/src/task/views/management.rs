@@ -55,6 +55,7 @@ impl View {
                 {
                     return None;
                 }
+                self.failed = None;
                 self.close_session().await;
                 if !self.leases.is_empty() {
                     self.leases.clear();

@@ -5,11 +5,12 @@ impl Items {
         &mut self,
         card: Option<&Value>,
         u: &Value,
+        file: Option<Value>,
         live: Option<(&output::Outputs, &str, &str)>,
         mut emit: impl FnMut(&str, &Value, Option<&str>) -> Option<()>,
     ) -> Option<()> {
         let Some(card) = card else {
-            return self.apply(u, live, emit);
+            return self.apply(u, file, live, emit);
         };
         let prefix = card["id"].as_str()?;
         if self.entries.get(prefix) != Some(card) {
@@ -23,7 +24,7 @@ impl Items {
         let root = (self.group, self.index);
         (self.group, self.index) = self.groups.get(prefix).copied().unwrap_or_default();
         self.scope = prefix.to_owned();
-        let result = self.apply(u, live, emit);
+        let result = self.apply(u, file, live, emit);
         self.groups
             .insert(std::mem::take(&mut self.scope), (self.group, self.index));
         (self.group, self.index) = root;
@@ -33,6 +34,7 @@ impl Items {
     fn apply(
         &mut self,
         u: &Value,
+        file: Option<Value>,
         live: Option<(&output::Outputs, &str, &str)>,
         mut emit: impl FnMut(&str, &Value, Option<&str>) -> Option<()>,
     ) -> Option<()> {
@@ -70,8 +72,15 @@ impl Items {
             "agent_message_chunk" => "assistant",
             "agent_thought_chunk" => "thought",
             "user_message_chunk" => "user",
-            _ => return None,
+            // 未协商的扩展通知不应使其后的正文失效。
+            _ => return Some(()),
         };
+        if let Some(file) = file {
+            let id = u["messageId"].as_str();
+            self.attach(kind, id, file)?;
+            let key = self.message_key(kind, id)?;
+            return emit("item.started", self.entries.get(&key)?, None);
+        }
         if u["content"]["type"] != "text" {
             return None;
         }

@@ -169,6 +169,9 @@ impl Items {
                 omitted = true;
             }
         }
+        if kind == "assistant" {
+            text = self.overflow.answer(&key, text)?;
+        }
         self.bytes += text.len();
         if self.bytes > TURN {
             return None;

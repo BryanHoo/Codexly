@@ -13,6 +13,23 @@ pub(in crate::task::history) fn prefix(text: &str, mut units: usize) -> &str {
     text
 }
 
+// 单个附件限制为 1 MiB，按 UTF-16 码元分段以保持旧仓储的命名和边界。
+fn parts(
+    pending: &mut attachments::Pending,
+    files: &mut Vec<Value>,
+    name: &str,
+    mut body: &str,
+) -> Option<()> {
+    let mut part = 1;
+    while !body.is_empty() {
+        let text = prefix(body, 256 * 1024);
+        files.push(pending.text(format!("{name}-{part}.txt"), text)?);
+        body = &body[text.len()..];
+        part += 1;
+    }
+    Some(())
+}
+
 struct Field {
     key: &'static str,
     body: String,
@@ -26,9 +43,41 @@ pub(in crate::task::history) struct Overflow {
     fields: HashMap<String, Vec<Field>>,
     bytes: usize,
     inline: usize,
+    answer_inline: usize,
+    answer_bytes: usize,
+    answers: HashMap<String, (String, bool)>,
 }
 
 impl Overflow {
+    // 仅展示可内联的前缀。某条消息开始写续文后，即使后续增量很短也不能插回前缀。
+    pub(super) fn answer<'a>(&mut self, id: &str, text: &'a str) -> Option<&'a str> {
+        let remaining = 512 * 1024 - self.answer_inline;
+        if !self.answers.contains_key(id) {
+            let bytes = serde_json::to_vec(text).ok()?.len() - 2;
+            if bytes <= remaining {
+                self.answer_inline += bytes;
+                return Some(text);
+            }
+        }
+        let (body, truncated) = self.answers.entry(id.to_owned()).or_default();
+        if *truncated {
+            return Some("");
+        }
+        let visible = if body.is_empty() {
+            prefix(text, remaining / 6)
+        } else {
+            ""
+        };
+        self.answer_inline += serde_json::to_vec(visible).ok()?.len() - 2;
+        let suffix = &text[visible.len()..];
+        let available = 12 * 1024 * 1024 - self.answer_bytes;
+        let end = suffix.floor_char_boundary(available.min(suffix.len()));
+        body.push_str(&suffix[..end]);
+        *truncated = end < suffix.len();
+        self.answer_bytes += end;
+        Some(visible)
+    }
+
     pub(in crate::task::history) fn update(
         &mut self,
         id: &str,
@@ -83,13 +132,14 @@ impl Overflow {
     }
 
     pub(in crate::task::history) fn materialize(
-        self,
+        &self,
         items: &mut [Value],
         pending: &mut attachments::Pending,
         native: bool,
     ) -> Option<Option<String>> {
         if !native
             && self.fields.is_empty()
+            && self.answers.is_empty()
             && !items.iter().any(|item| item.get("attachments").is_some())
         {
             return Some(None);
@@ -97,7 +147,7 @@ impl Overflow {
         let mut anchors = Vec::new();
         for item in items {
             let local = align::local_item(item);
-            if local && item["type"] != "tool" {
+            if local && item["type"] != "tool" && item["type"] != "message" {
                 continue;
             }
             // 只有首条用户消息使用原生媒体占位符。引导消息沿用本地正文，附件引用不参与指纹。
@@ -124,6 +174,28 @@ impl Overflow {
                         .collect(),
                 );
             }
+            // 用完整回答对齐回放，续文附件的分块位置不参与指纹。
+            if let Some((suffix, truncated)) = self.answers.get(id.as_str()?) {
+                let Value::String(text) = &mut anchor["text"] else {
+                    return None;
+                };
+                text.push_str(suffix);
+                if *truncated {
+                    text.push_str(OMITTED);
+                    item["text"] = json!(format!("{}{OMITTED}", item["text"].as_str()?));
+                }
+                if !suffix.is_empty() {
+                    if item.get("attachments").is_none() {
+                        item["attachments"] = json!([]);
+                    }
+                    parts(
+                        pending,
+                        item["attachments"].as_array_mut()?,
+                        "回答续文",
+                        suffix,
+                    )?;
+                }
+            }
             if let Some(fields) = self.fields.get(id.as_str()?) {
                 let mut files = Vec::new();
                 let mut truncated = false;
@@ -142,14 +214,7 @@ impl Overflow {
                     } else {
                         "工具输出"
                     };
-                    let mut body = field.body.as_str();
-                    let mut part = 1;
-                    while !body.is_empty() {
-                        let text = prefix(body, 256 * 1024);
-                        files.push(pending.text(format!("{name}-{part}.txt"), text)?);
-                        body = &body[text.len()..];
-                        part += 1;
-                    }
+                    parts(pending, &mut files, name, &field.body)?;
                 }
                 if truncated {
                     item["output"] = json!(format!(
@@ -170,6 +235,34 @@ impl Overflow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answer_fingerprint_ignores_stream_boundaries_and_counts_json_escapes() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = "\n😀".repeat(100_000);
+        let digest = |chunks: &[&str]| {
+            let mut turn = Turn::default();
+            turn.append_user("问题").unwrap();
+            turn.start_reply(1).unwrap();
+            for chunk in chunks {
+                turn.items.message("assistant", Some("a"), chunk).unwrap();
+            }
+            let mut pending = attachments::Pending::new(dir.path(), "task".into());
+            let entry = turn.entry(1, &mut pending).unwrap();
+            let reply = &entry["turn"]["items"][1];
+            assert!(
+                reply["attachments"]
+                    .as_array()
+                    .is_some_and(|a| !a.is_empty())
+            );
+            assert!(serde_json::to_vec(&reply["text"]).unwrap().len() <= 512 * 1024 + 2);
+            entry["replayFingerprint"].clone()
+        };
+        assert_eq!(
+            digest(&[&text]),
+            digest(&[&text[..400_000], &text[400_000..]])
+        );
+    }
 
     #[test]
     fn history_tool_retention_tracks_replaced_and_truncated_values() {

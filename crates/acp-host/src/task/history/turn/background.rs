@@ -7,6 +7,7 @@ use tokio::sync::{Mutex, mpsc};
 pub(crate) struct Background {
     pub(in crate::task::history) writing: Mutex<()>,
     invalid: std::cell::Cell<bool>,
+    ingesting: std::cell::Cell<bool>,
     active: RefCell<Option<Rc<interaction::Active>>>,
 }
 
@@ -89,39 +90,44 @@ impl Background {
                 flush = self.active.borrow().is_some();
                 continue;
             }
-            let mut current = self.active.borrow_mut();
-            let active = current.get_or_insert_with(|| {
-                plans = Plans::default();
-                events.id = Uuid::new_v4().to_string();
-                let active = Rc::new(interaction::Active::new(
-                    project,
-                    task,
-                    provider,
-                    opened.clone(),
-                ));
-                let start = jiff::Timestamp::now().to_string();
-                active.projection.borrow_mut().turn = json!({
-                    "id":events.id, "acpBackground":true, "status":"completed",
-                    "startedAt":start, "completedAt":null, "error":null, "items":[]
-                });
-                host.views
-                    .active
-                    .borrow_mut()
-                    .insert(events.id.clone(), active.clone());
-                events.emit(
-                    "acp.background.updated",
-                    None,
-                    json!({"startedAt":start,"completedAt":null}),
-                );
-                active
-            });
+            let active = self
+                .active
+                .borrow_mut()
+                .get_or_insert_with(|| {
+                    plans = Plans::default();
+                    events.id = Uuid::new_v4().to_string();
+                    let active = Rc::new(interaction::Active::new(
+                        project,
+                        task,
+                        provider,
+                        opened.clone(),
+                    ));
+                    let start = jiff::Timestamp::now().to_string();
+                    active.projection.borrow_mut().turn = json!({
+                        "id":events.id, "acpBackground":true, "status":"completed",
+                        "startedAt":start, "completedAt":null, "error":null, "items":[]
+                    });
+                    host.views
+                        .active
+                        .borrow_mut()
+                        .insert(events.id.clone(), active.clone());
+                    events.emit(
+                        "acp.background.updated",
+                        None,
+                        json!({"startedAt":start,"completedAt":null}),
+                    );
+                    active
+                })
+                .clone();
             flush = false;
+            self.ingesting.set(true);
             match event {
                 PromptEvent::Update(u) => {
                     if !self.invalid.get() {
                         self.invalid.set(
                             events
-                                .update(&mut plans, &mut active.projection.borrow_mut(), &u)
+                                .ingest(&active, &mut plans, dir, None, u)
+                                .await
                                 .is_none(),
                         );
                     }
@@ -130,7 +136,8 @@ impl Background {
                     if !self.invalid.get() {
                         self.invalid.set(
                             events
-                                .content(&mut active.projection.borrow_mut(), Some(&card), &u)
+                                .ingest(&active, &mut plans, dir, Some(&card), u)
+                                .await
                                 .is_none(),
                         );
                     }
@@ -145,6 +152,7 @@ impl Background {
                 }
                 _ => unreachable!(),
             }
+            self.ingesting.set(false);
         }
     }
 
@@ -157,6 +165,10 @@ impl Background {
         dir: &Path,
         closing: bool,
     ) -> Option<()> {
+        // 媒体解码期间不能提前取走活动投影，避免下一条前台发送截断后台消息。
+        if self.ingesting.get() {
+            return None;
+        }
         let Some(active) = self.active.borrow().clone() else {
             return Some(());
         };
@@ -206,7 +218,8 @@ impl Background {
                 mut turn, items, ..
             } = active.projection.take();
             turn["completedAt"] = json!(jiff::Timestamp::now().to_string());
-            save(&events, dir.to_owned(), head, turn, items).await
+            let mut commit = Some(prepare_commit(&events, Value::Null, head, turn, items)?);
+            Commit::save(&mut commit, dir.to_owned(), task).await
         }
         .await;
         Catalog::release(host, &lock, &owner).await.ok();

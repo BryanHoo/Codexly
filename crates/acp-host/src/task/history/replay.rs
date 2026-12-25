@@ -2,7 +2,7 @@ pub(super) mod align;
 pub(super) mod digest;
 pub(super) mod items;
 pub(super) mod legacy;
-mod media;
+pub(super) mod media;
 pub(super) mod overflow;
 pub(in crate::task) mod rewind;
 mod selective;
@@ -188,11 +188,12 @@ fn stage(
                 continue;
             }
             ReplayEvent::Update(update) if started => update,
-            ReplayEvent::Child(card, u) if started => {
+            ReplayEvent::Child(card, mut u) if started => {
                 let turn = current.as_mut()?;
                 turn.start_reply(number)?;
+                let file = turn.media.message(&mut u, &mut out.pending)?;
                 turn.items
-                    .content(Some(&card), &u, None, |_, _, _| Some(()))?;
+                    .content(Some(&card), &u, file, None, |_, _, _| Some(()))?;
                 continue;
             }
             ReplayEvent::Update(_) | ReplayEvent::Child(..) => continue,
@@ -361,6 +362,12 @@ impl Staged {
     }
 }
 
+#[derive(PartialEq)]
+pub(super) enum Access {
+    Writable,
+    External,
+}
+
 pub(super) async fn load(
     host: &Host,
     scope: &Value,
@@ -370,6 +377,21 @@ pub(super) async fn load(
     cancel: &CancellationToken,
     plan: (Value, Option<Repair>),
 ) -> Option<()> {
+    match load_access(host, scope, task, key, dir, cancel, plan).await? {
+        Access::Writable => Some(()),
+        Access::External => None,
+    }
+}
+
+pub(super) async fn load_access(
+    host: &Host,
+    scope: &Value,
+    task: &Value,
+    key: &str,
+    dir: &Path,
+    cancel: &CancellationToken,
+    plan: (Value, Option<Repair>),
+) -> Option<Access> {
     let id = task["id"].as_str()?;
     if task["status"] != "idle"
         || task["sessionId"].as_str()?.is_empty()
@@ -395,14 +417,22 @@ pub(super) async fn load(
         let task_id = id.to_owned();
         let writer = tokio::task::spawn_blocking(move || stage(&path, task_id, plan, rx));
         let (response, staged) = tokio::join!(
-            host.agents.restore_session(
-                host,
-                task,
-                key,
-                &cwd,
-                &stop,
-                crate::agents::Restore::Replay(tx)
-            ),
+            async {
+                // 保留发送端直到恢复错误返回。否则 SDK 清理进程时，写入端会把通道关闭误判为写盘失败并取消恢复。
+                let result = host
+                    .agents
+                    .restore_session(
+                        host,
+                        task,
+                        key,
+                        &cwd,
+                        &stop,
+                        crate::agents::Restore::Replay(tx.clone()),
+                    )
+                    .await;
+                drop(tx);
+                result
+            },
             async {
                 let staged = writer.await.ok().flatten();
                 if staged.is_none() {
@@ -411,9 +441,12 @@ pub(super) async fn load(
                 staged
             }
         );
+        if task["provider"] == "codex" && matches!(response, Err(crate::agents::EXTERNAL_WRITER)) {
+            return (metadata(host, scope, id, cancel).await? == *task).then_some(Access::External);
+        }
         if let Some(bound) = response.ok()?.1 {
             // 空会话恢复没有原生回放终帧，不能把旧连接的残余通知发布为新会话历史。
-            return (metadata(host, scope, id, cancel).await? == bound).then_some(());
+            return (metadata(host, scope, id, cancel).await? == bound).then_some(Access::Writable);
         }
         let staged = staged?;
         if metadata(host, scope, id, cancel).await? != *task {
@@ -423,7 +456,8 @@ pub(super) async fn load(
         let cancel = cancel.clone();
         tokio::task::spawn_blocking(move || staged.publish(&path, &cancel))
             .await
-            .ok()?
+            .ok()??;
+        Some(Access::Writable)
     }
     .await;
     Catalog::release(host, &lock, &owner).await.ok()?;
