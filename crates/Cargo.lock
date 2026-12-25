@@ -18,6 +18,7 @@ dependencies = [
  "nix",
  "regex",
  "reqwest",
+ "rusqlite",
  "semver",
  "serde_json",
  "sha2",

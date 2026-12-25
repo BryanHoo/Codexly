@@ -179,6 +179,7 @@ impl Process {
                 && old.cwd == b.cwd
                 && old.revision == b.revision
                 && old.record == b.record
+                && old.route == b.route
                 && group.roots == job.roots
                 && group.routes.insert(&b.id, &job.updates)
             {
@@ -229,7 +230,7 @@ impl Process {
         };
         tokio::select! {
             _=cancelled=>(),
-            _=probe(&b.engine,&b.record,&b.cwd,Action::Pool(&mut self),&b.saved)=>(),
+            _=probe_session(&b.engine,&b.record,&b.cwd,Action::Pool(&mut self),&b.saved,b.route.as_deref())=>(),
         }
         // 最后一个使用者必须等进程真正退出后才能交还缓存租约。
         drop(self.last.take());

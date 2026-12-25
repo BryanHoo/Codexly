@@ -1024,7 +1024,8 @@ fn legacy_provider(detail: &str) -> Option<&str> {
     }
     let quoted = line
         .strip_prefix("This chat uses model provider ")?
-        .strip_suffix(", which is no longer configured.")?;
+        .split_once(", which is no longer configured.")?
+        .0;
     quoted
         .strip_prefix('“')
         .and_then(|s| s.strip_suffix('”'))
@@ -1074,7 +1075,7 @@ pub(super) fn restore_error(
             None => detail.and_then(legacy_provider),
             _ => None,
         };
-        if let Some(target) = target.filter(|v| v.len() <= 128) {
+        if let Some(target) = target.filter(|v| v.chars().take(129).count() <= 128) {
             let _ = mismatch.set(target.to_owned());
             return FAILED;
         }

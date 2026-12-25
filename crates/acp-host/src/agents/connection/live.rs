@@ -178,6 +178,7 @@ pub(in crate::agents) struct Request {
 
 #[derive(PartialEq, Clone)]
 pub(super) struct Binding {
+    pub route: Option<String>,
     pub revision: String,
     pub project: String,
     pub task: String,
@@ -280,7 +281,7 @@ impl Live {
         confirmed: &Option<Value>,
         dir: PathBuf,
         initial: Option<Initial>,
-        routed: Option<&Value>,
+        routed: Option<&str>,
     ) -> Option<Self> {
         // 新建与恢复共用容量限制。只回收已退订且无后台写入的连接，等待后再次检查名额。
         if host
@@ -314,11 +315,11 @@ impl Live {
                 state: state.clone(),
                 opened: opened.clone(),
                 roots: roots.clone(),
-                // 进程池按实际启动环境隔离。视图仍按原始配置和摘要判断能否继续复用此会话。
+                // 进程池按旧供应商标识隔离。视图仍按原始配置和摘要判断能否继续复用此会话。
                 binding: match routed {
                     None => binding.clone(),
-                    Some(record) => Rc::new(Binding {
-                        record: record.clone(),
+                    Some(target) => Rc::new(Binding {
+                        route: Some(target.to_owned()),
                         ..(*binding).clone()
                     }),
                 },
@@ -472,6 +473,20 @@ impl Live {
         async move { sent?.await.map_err(|_| FAILED)? }
     }
 
+    // 正常发送和回合内追加消息都可能发生在路由变更之后。无法确认身份时禁止向原连接发送新内容。
+    pub(crate) async fn verify_route(&self, host: &Host) -> Result<()> {
+        if host
+            .agents
+            .source_at(&self.binding.engine, Some(&self.binding.cwd))
+            .await?
+            .2
+            != self.binding.revision
+        {
+            return Err(FAILED);
+        }
+        Ok(())
+    }
+
     pub(crate) async fn prepare_prompt(
         &mut self,
         host: &Host,
@@ -484,16 +499,7 @@ impl Live {
         if self.supports_directories() {
             settings::verified_roots(self.roots.clone()).await?;
         }
-        // Agent 握手和本轮配置可能耗时较长。跨越首发提交边界前再次核验，拒绝将消息发送到过期路由。
-        if host
-            .agents
-            .source_at(&self.binding.engine, Some(&self.binding.cwd))
-            .await?
-            .2
-            != self.binding.revision
-        {
-            return Err(FAILED);
-        }
+        self.verify_route(host).await?;
         let base = host.agents.dir.parent().ok_or(FAILED)?;
         let saved = settings::save_configuration(
             host,

@@ -88,6 +88,7 @@ pub(in crate::task) async fn steer(
     if !staged.files.is_empty() {
         item["attachments"] = Value::Array(staged.files);
     }
+    live.verify_route(host).await.map_err(|_| UNSENT)?;
     if cancel.is_cancelled()
         || active.interrupt.is_cancelled()
         || active

@@ -720,7 +720,16 @@ pub(super) fn spawn(
         .env("PATH", env::join_paths(paths).map_err(|_| FAILED)?);
     if let Some(vars) = record["env"].as_object() {
         for (key, value) in vars {
-            command.env(key, value.as_str().ok_or(FAILED)?);
+            if value.is_null()
+                && matches!(
+                    key.as_str(),
+                    "OPENAI_API_KEY" | "CODEX_API_KEY" | "CODEXLY_PROVIDER_TOKEN"
+                )
+            {
+                command.env_remove(key);
+            } else {
+                command.env(key, value.as_str().ok_or(FAILED)?);
+            }
         }
     }
     command
@@ -841,6 +850,26 @@ pub(super) async fn snapshot(host: &Host, record: Value, saved: Value) -> Result
         .map_err(|_| FAILED)?;
     let result = rx.await.map_err(|_| FAILED)?;
     guard.disarm();
+    result
+}
+
+// 临时配置的生命周期覆盖整个 ACP 进程，常驻连接和短连接走同一套释放逻辑。
+async fn probe_session(
+    engine: &str,
+    record: &Value,
+    cwd: &Path,
+    action: Action<'_>,
+    saved: &Value,
+    target: Option<&str>,
+) -> Result<Value> {
+    let Some(target) = target else {
+        return probe(engine, record, cwd, action, saved).await;
+    };
+    let route = native::resume_record(record, target).await?;
+    let result = probe(engine, &route.record, cwd, action, saved).await;
+    if let Some(home) = route.home {
+        home.finish().await
+    }
     result
 }
 
@@ -1466,6 +1495,7 @@ impl Catalog {
                     reply,
                 };
                 let binding = live::Binding {
+                    route: None,
                     revision,
                     project: task["projectId"].as_str().unwrap_or("temporary").to_owned(),
                     task: task["id"].as_str().unwrap_or_default().to_owned(),
@@ -1605,6 +1635,7 @@ impl Catalog {
                     }
                     if let Some(slot) = slot.as_deref_mut().filter(|_| !completing) {
                         let binding = live::Binding {
+                            route: None,
                             revision: revision.clone(),
                             project: task["projectId"].as_str().unwrap_or("temporary").to_owned(),
                             task: task["id"].as_str().ok_or(FAILED)?.to_owned(),
@@ -1623,6 +1654,9 @@ impl Catalog {
                                 return Err(FAILED);
                             }
                             Live::close(slot).await;
+                            if engine == "codex" && routed.is_none() {
+                                native::isolated::prepare(&record, id).await;
+                            }
                             *slot = Live::start(
                                 host,
                                 binding,
@@ -1630,7 +1664,7 @@ impl Catalog {
                                 &previous,
                                 base.join("history").join(key),
                                 None,
-                                routed.as_ref(),
+                                routed.as_deref(),
                             )
                             .await;
                         }
@@ -1645,7 +1679,7 @@ impl Catalog {
                                 && !cancel.is_cancelled()
                             {
                                 Live::close(slot).await;
-                                routed = Some(native::resume_record(&record, &target).await?);
+                                routed = Some(target);
                                 continue;
                             }
                             if routed.is_none()
@@ -1709,10 +1743,13 @@ impl Catalog {
                     )
                 }
             };
+            if engine == "codex" && routed.is_none() {
+                native::isolated::prepare(&record, id).await;
+            }
             let result = tokio::select! {
                 biased;
                 _=cancel.cancelled()=>Err(FAILED),
-                result=probe(engine,routed.as_ref().unwrap_or(&record),cwd,action,&saved)=>result,
+                result=probe_session(engine,&record,cwd,action,&saved,routed.as_deref())=>result,
             };
             if engine == "codex"
                 && routed.is_none()
@@ -1720,7 +1757,7 @@ impl Catalog {
                 && let Some(target) = mismatch.get()
                 && !cancel.is_cancelled()
             {
-                routed = Some(native::resume_record(&record, target).await?);
+                routed = Some(target.clone());
                 continue;
             }
             break result;

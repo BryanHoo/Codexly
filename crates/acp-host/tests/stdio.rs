@@ -48,6 +48,7 @@ impl Peer {
             .env_remove("CODEXLY_GLOBAL_INSTRUCTIONS_FILE")
             .env_remove("CODEX_PATH")
             .env_remove("CODEX_CONFIG")
+            .env_remove("CODEX_SQLITE_HOME")
             .env_remove("MODEL_PROVIDER")
             .env_remove("OPENAI_BASE_URL")
             .env_remove("ANTHROPIC_API_KEY")
@@ -1614,12 +1615,24 @@ createInterface({input:process.stdin}).on("line",line=>{
  if(mode.startsWith("resume-deny-") && method==="session/resume"){
    const reason=mode==="resume-deny-policy"?"model_provider_policy_conflict":"model_provider_not_configured";
    const sessionId=mode==="resume-deny-other"?"other":params.sessionId;
-   send({id,error:{code:-32600,message:"This chat uses model provider “previous”, which is no longer configured.",data:{reason,sessionId,modelProvider:"previous"}}});return;
+   send({id,error:{code:-32600,message:"This chat uses model provider “previous”, which is no longer configured. Check your config.toml.",data:{reason,sessionId,modelProvider:"previous"}}});return;
+ }
+ if(mode==="resume-isolated" && method==="session/resume"){
+   const target=readFileSync(log+".target","utf8");
+   if(!process.env.MODEL_PROVIDER){
+     send({id,error:{code:-32600,message:"provider mismatch",data:{reason:"model_provider_mismatch",sessionId:params.sessionId,modelProvider:target}}});return;
+   }
+   const home=process.env.CODEX_HOME,config=readFileSync(home+"/config.toml","utf8");
+   appendFileSync(log+".homes",home+"\n");
+   if(process.env.MODEL_PROVIDER!==target || config.includes("old.example") || config.includes("secret") || !config.includes("current.example") || readFileSync(home+"/sessions/history","utf8")!=="keep")process.exit(93);
+   if(target==="openai"){
+     if(process.env.CODEX_API_KEY || process.env.OPENAI_API_KEY || JSON.parse(readFileSync(home+"/auth.json","utf8")).OPENAI_API_KEY!=="secret-current")process.exit(94);
+   }else if(process.env.CODEXLY_PROVIDER_TOKEN!=="secret-current")process.exit(95);
  }
  if(mode==="resume-route" && ["session/load","session/resume"].includes(method)){
    if(!process.env.MODEL_PROVIDER){
      if(method==="session/load"){
-       send({id,error:{code:-32603,message:"Internal error",data:{details:"This chat uses model provider “previous”, which is no longer configured."}}});return;
+       send({id,error:{code:-32603,message:"Internal error",data:{details:"This chat uses model provider “previous”, which is no longer configured. Check your config.toml."}}});return;
      }
      send({id,error:{code:-32600,message:"provider mismatch",data:{reason:"model_provider_mismatch",sessionId:params.sessionId,modelProvider:"previous"}}});return;
    }
@@ -2121,6 +2134,10 @@ createInterface({input:process.stdin}).on("line",line=>{
      send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"current_mode_update",currentModeId:"ask"}}});
    }
  }else if(method==="session/new"){
+   if(mode==="resume-route"){
+     if(process.env.MODEL_PROVIDER || process.env.CODEX_CONFIG)process.exit(96);
+     send({id,result:{sessionId:"fresh",configOptions:configOptions()}});return;
+   }
    if(params.mcpServers.length!==0)process.exit(5);
    if(mode==="settings-no-models"){
      send({id,error:{code:-32603,message:"Internal error",data:{details:"Codex did not return any models"}}});
@@ -2155,7 +2172,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    else if(["signed-out","resume-auth","resume-missing-auth"].includes(mode))send({id,error:{code:-32000,message:"not signed in"}});
    else send({id,result:{sessionId:"hidden-session",_meta:{antigravity:{tier:"pro"}}}});
  }else if(method==="session/close"){
-   if(mode!=="resume-cap" && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
+   if(!(mode==="resume-route" && params.sessionId==="fresh") && mode!=="resume-cap" && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
    if(mode==="settings-fail"){send({id,error:{code:-32603,message:"private"}});return;}
    send({id,result:{}});
  }else if(method==="auth/status"){
@@ -9741,13 +9758,18 @@ async fn queue_attachments_survive_restart_and_transfer_to_history() {
 
 #[tokio::test]
 async fn session_steering_targets_only_negotiated_running_prompt() {
-    for mode in ["resume-steer-old", "resume-steer"] {
+    for mode in ["resume-steer-old", "resume-steer", "resume-steer-change"] {
+        let engine = if mode == "resume-steer-change" {
+            "codex"
+        } else {
+            "acp-custom"
+        };
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         let db = LocalCatalog::at(root).unwrap();
         let agents = root.join("宿主 data/agents");
-        register_peer(&agents, "acp-custom", mode, true);
-        db.call("task.put",json!({"id":"q","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"引导","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        register_peer(&agents, engine, mode, true);
+        db.call("task.put",json!({"id":"q","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"引导","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
         let mut peer = Peer::new(root);
         let input = |text: &str| json!({"text":text,"skills":[],"images":[],"files":[],"textAttachments":[]});
         let started = queue_call(
@@ -9762,11 +9784,24 @@ async fn session_steering_targets_only_negotiated_running_prompt() {
         let state = queue_call(&mut peer, &db, root, "session.state.read", json!({})).await;
         assert_eq!(
             state["result"]["canSteer"] == true,
-            mode == "resume-steer",
+            mode != "resume-steer-old",
             "{state}"
         );
         let steer =
             |text: &str| json!({"turnId":turn,"input":input(text),"idempotencyKey":"键 /1"});
+        if mode == "resume-steer-change" {
+            std::fs::create_dir_all(root.join(".codex")).unwrap();
+            std::fs::write(root.join(".codex/config.toml"), "model_provider='changed'").unwrap();
+            let reply = queue_call(&mut peer, &db, root, "turn.steer", steer("新路由")).await;
+            assert_eq!(reply["error"], "ACP_HOST_PROMPT_NOT_SUBMITTED", "{reply}");
+            assert!(
+                !std::fs::read_to_string(agents.join("methods"))
+                    .unwrap()
+                    .contains("_session/steering")
+            );
+            peer.finish(true).await;
+            continue;
+        }
         assert_eq!(
             queue_call(
                 &mut peer,
@@ -12132,21 +12167,29 @@ async fn codex_resume_routes_only_the_old_session_to_the_current_gateway() {
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
     let agents = root.join("宿主 data/agents");
-    register_peer(&agents, "codex", "resume-route", true);
+    register_peer(&agents, "codex", "native", true);
+    let mut peer = Peer::new(root);
     let home = root.join(".codex");
     std::fs::create_dir_all(&home).unwrap();
-    let config = r#"model_provider = "OpenAI"
-[model_providers.OpenAI]
-name = "Codexly"
-base_url = "https://current.example/v1"
-wire_api = "responses"
-experimental_bearer_token = "secret-key"
-[model_providers.OpenAI.http_headers]
-X-Test = "secret-header"
-"#;
-    std::fs::write(home.join("config.toml"), config).unwrap();
+    std::fs::write(
+        home.join("config.toml"),
+        "profile='work'\n[profiles.work]\nmodel_provider='previous'\n",
+    )
+    .unwrap();
+    let reply=peer.agents(&db,"providers.set",json!({"engine":"codex","config":{"providerId":"openai","apiType":"openai","baseUrl":"https://current.example/v1","headers":{"Authorization":"Bearer secret-key","X-Test":"secret-header"}}})).await;
+    assert_eq!(reply["result"]["restartRequired"], false, "{reply}");
+    let config = std::fs::read_to_string(home.join("config.toml")).unwrap();
+    let doc = config.parse::<toml_edit::DocumentMut>().unwrap();
+    assert_eq!(
+        doc["profiles"]["work"]["model_provider"].as_str(),
+        Some("OpenAI")
+    );
+    assert_eq!(
+        doc["model_providers"]["OpenAI"]["base_url"].as_str(),
+        Some("https://current.example/v1")
+    );
+    register_peer(&agents, "codex", "resume-route", true);
     db.call("task.put",json!({"id":"chat","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
-    let mut peer = Peer::new(root);
     let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"chat"})).await;
     assert!(
         page["result"]["turns"]
@@ -12183,8 +12226,21 @@ X-Test = "secret-header"
             }
         }
     }
+    // 旧会话临时使用 previous 续聊，不得把该 ID 带给随后创建的会话。
+    db.call("task.put",json!({"id":"fresh","provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"新任务","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let fresh = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.read",
+        json!({"taskId":"fresh"}),
+    )
+    .await;
+    assert!(fresh.get("result").is_some(), "{fresh}");
     peer.finish(true).await;
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("session/new").count(), 1, "{log}");
     assert_eq!(log.matches("session/prompt").count(), 2);
     assert_eq!(log.matches("session/load").count(), 2);
     assert_eq!(log.matches("session/resume").count(), 4, "{log}");
@@ -12228,4 +12284,58 @@ async fn provider_retry_is_bound_to_the_engine_session_and_reason() {
         );
         assert!(!log.contains("session/new"));
     }
+}
+
+#[tokio::test]
+async fn codex_isolated_resume_preserves_the_original_account_and_history() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "codex", "resume-isolated", true);
+    let home = root.join(".codex");
+    std::fs::create_dir_all(home.join("sessions")).unwrap();
+    std::fs::write(home.join("sessions/history"), "keep").unwrap();
+    std::fs::write(home.join("auth.json"), "original").unwrap();
+    let config = r#"profile = "work"
+[profiles.work]
+model_provider = "current"
+[model_providers.current]
+base_url = "https://current.example/v1"
+experimental_bearer_token = "secret-current"
+[model_providers.old]
+base_url = "https://old.example"
+experimental_bearer_token = "secret-old"
+"#;
+    std::fs::write(home.join("config.toml"), config).unwrap();
+    db.call("task.put",json!({"id":"chat","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    for target in ["old", "openai", "old.gateway", "旧网关"] {
+        std::fs::write(agents.join("methods.target"), target).unwrap();
+        let reply = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "session.config.read",
+            json!({"taskId":"chat"}),
+        )
+        .await;
+        assert!(reply.get("result").is_some(), "{target} {reply}");
+        let homes = std::fs::read_to_string(agents.join("methods.homes")).unwrap();
+        assert!(homes.lines().all(|h| !Path::new(h).exists()));
+    }
+    peer.finish(true).await;
+    assert_eq!(
+        std::fs::read_to_string(home.join("auth.json")).unwrap(),
+        "original"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.join("config.toml")).unwrap(),
+        config
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.join("sessions/history")).unwrap(),
+        "keep"
+    );
 }

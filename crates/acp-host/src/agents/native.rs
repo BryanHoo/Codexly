@@ -1,3 +1,4 @@
+pub(super) mod isolated;
 use super::*;
 use codexly_service::atomic_file;
 use std::{
@@ -387,14 +388,20 @@ async fn source(engine: &str, record: &Value) -> Result<(PathBuf, Option<String>
     Ok((path, before))
 }
 
-// 旧 ID 只用于通过 Codex 的线程校验。拒绝内置名称、配置深合并和无法无损转换的认证方式。
-pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Value> {
-    if matches!(target, "openai" | "__proto__" | "constructor" | "prototype")
-        || target.is_empty()
-        || target.len() > 128
-        || !target
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+pub(super) struct Route {
+    pub record: Value,
+    pub home: Option<isolated::Home>,
+}
+
+// 旧 ID 只用于通过 Codex 的线程校验，地址和凭据只取自当前配置。
+pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route> {
+    // 与旧宿主一致，长度按 Unicode 字符计算。非 ASCII 名称走独立 TOML 表，避免 CLI 展开键名。
+    static ID: OnceLock<regex::Regex> = OnceLock::new();
+    if matches!(target, "__proto__" | "constructor" | "prototype")
+        || !ID
+            .get_or_init(|| regex::Regex::new(r"^[\p{L}\p{N}_.-]+$").unwrap())
+            .is_match(target)
+        || target.chars().count() > 128
     {
         return Err(FAILED);
     }
@@ -404,7 +411,7 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Value>
         .parse::<DocumentMut>()
         .map_err(|_| FAILED)?;
     let providers = doc.get("model_providers");
-    if providers.is_some_and(|p| !p.is_table_like() || p.get(target).is_some())
+    if providers.is_some_and(|p| !p.is_table_like())
         || doc.get("openai_base_url").is_some()
         || profile(&doc)
             .and_then(|p| p.get("openai_base_url"))
@@ -415,6 +422,13 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Value>
     let active = profile(&doc)
         .and_then(|p| p.get("model_provider"))
         .or_else(|| doc.get("model_provider"));
+    if active.map_or(Some("openai"), Item::as_str) == Some(target) {
+        return Err(FAILED);
+    }
+    let isolate = !target.is_ascii()
+        || target == "openai"
+        || target.contains('.')
+        || providers.is_some_and(|p| p.get(target).is_some());
     let mut launch = record.clone();
     let env = &mut launch["env"];
     let provider = if active.is_none_or(|id| id.as_str() == Some("openai")) {
@@ -485,9 +499,24 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Value>
         provider
     };
     env["MODEL_PROVIDER"] = json!(target);
+    if isolate {
+        let target = target.to_owned();
+        return spawn_blocking(move || {
+            let home = isolated::create(doc, &mut launch, &target, &provider)?;
+            Ok(Route {
+                record: launch,
+                home: Some(home),
+            })
+        })
+        .await
+        .map_err(|_| FAILED)?;
+    }
     env["CODEX_CONFIG"] =
         json!(json!({"model_provider":target,"model_providers":{(target):provider}}).to_string());
-    Ok(launch)
+    Ok(Route {
+        record: launch,
+        home: None,
+    })
 }
 
 // 登录前记录旧路由，成功后再由 native-config 锁内的原文比较保护并发编辑。
@@ -662,12 +691,12 @@ mod tests {
             "[model_providers.old]\nbase_url='https://old.example'",
         )
         .unwrap();
-        for target in ["openai", "old", "bad.key", "bad\nid", "__proto__"] {
+        for target in ["openai", "bad/key", "bad\nid", "__proto__"] {
             assert!(resume_record(&record, target).await.is_err());
         }
         let launch = resume_record(&record, "previous").await.unwrap();
         let config: Value =
-            serde_json::from_str(launch["env"]["CODEX_CONFIG"].as_str().unwrap()).unwrap();
+            serde_json::from_str(launch.record["env"]["CODEX_CONFIG"].as_str().unwrap()).unwrap();
         let provider = &config["model_providers"]["previous"];
         assert_eq!(provider["requires_openai_auth"], true);
         assert!(provider.get("base_url").is_none());
