@@ -1,11 +1,10 @@
-import { createRustWebServer } from "../src/rust-web-server.js";
+import { createRustWebServer, registerFixtureAgents } from "../src/rust-web-server.js";
 import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
 import { CodexlyClient } from "@codexly/client";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
@@ -18,11 +17,10 @@ it("refreshes overlapping snapshots after an HTTP commit and pushes the new HEAD
   const temporaryRoot = await realpath(await mkdtemp(join(tmpdir(), "codexly-http-post-commit-")));
   const root = join(temporaryRoot, "repository");
   const remote = join(temporaryRoot, "remote.git");
+  registerFixtureAgents(temporaryRoot);
   const app = createRustWebServer(
     { staticRoot: join(temporaryRoot, "web"), workspaceRoots: [root] },
     temporaryRoot,
-    { ...process.env, CODEXLY_FIXTURE_CONTROL: temporaryRoot },
-    fileURLToPath(new URL("./fixtures/fake-acp-host.mjs", import.meta.url)),
   );
   const store = await SqliteStateRepository.open(join(temporaryRoot, "state-v2.sqlite3"));
   try {
@@ -183,12 +181,11 @@ it("commits a large HTTP selection in one commit and keeps the unselected index 
 it("keeps task worktrees under the original project until opened independently", async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "codexly-worktree-test-")));
   const root = join(directory, "source");
+  registerFixtureAgents(directory);
   const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const app = createRustWebServer(
     { staticRoot: join(directory, "web"), workspaceRoots: [root] },
     directory,
-    process.env,
-    fileURLToPath(new URL("./fixtures/fake-acp-host.mjs", import.meta.url)),
   );
   try {
     await executeFile("git", ["init", "--initial-branch=main", root]);

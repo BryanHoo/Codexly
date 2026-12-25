@@ -1,6 +1,5 @@
-import { createRustWebServer } from "../src/rust-web-server.js";
+import { createRustWebServer, registerFixtureAgents } from "../src/rust-web-server.js";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { SqliteStateRepository } from "@codexly/server";
 import { CodexlyClient } from "@codexly/client";
@@ -43,12 +42,10 @@ it.each(["codex", "claude"] as const)(
       archived: false,
       status: "idle",
     });
-    const host = fileURLToPath(new URL("./fixtures/fake-acp-host.mjs", import.meta.url));
+    registerFixtureAgents(root);
     const app = createRustWebServer(
       { staticRoot: join(root, "web"), workspaceRoots: [root] },
       root,
-      process.env,
-      host,
     );
     try {
       const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
