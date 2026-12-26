@@ -45,10 +45,11 @@ syncBuiltinESMExports();
 `,
     );
     const script = fileURLToPath(new URL("./build-acp-runtime.mjs", import.meta.url));
+    // 这里会执行真实的 Cargo 发布构建。冷编译和等待构建锁由 CI 作业统一限时，文件占用重试由发布器控制。
     const built = spawnSync(
       process.execPath,
       ["--import", pathToFileURL(preload).href, script, destination],
-      { encoding: "utf8", timeout: 60_000 },
+      { encoding: "utf8" },
     );
     assert.equal(built.status, 0, built.error?.message ?? built.stderr);
     const target = acpBuildTarget(

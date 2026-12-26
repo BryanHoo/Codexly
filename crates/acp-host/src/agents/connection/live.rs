@@ -49,7 +49,7 @@ pub(in crate::agents) struct Updates {
     pub(in crate::agents) goal: goal::Goal,
     pub(in crate::agents) rewind: cursors::Rewind,
     pub(super) rewound: Option<watch::Sender<Value>>,
-    pub config: Option<settings::ConfigUpdate>,
+    pub config: settings::PendingConfig,
     pub(in crate::agents) observer: Option<snapshot::Observer>,
     pub agent_name: String,
     pub output: Option<mpsc::Sender<PromptEvent>>,
@@ -62,6 +62,7 @@ pub(in crate::agents) struct Updates {
 impl Updates {
     // new 返回前的公告按会话隔离暂存。仅接管已确认的会话，保留常驻连接的事件通道和能力。
     pub(in crate::agents) fn adopt_announcements(&mut self, early: Self) {
+        self.config = early.config;
         self.commands = early.commands;
         self.updated_at = early.updated_at;
     }
@@ -89,18 +90,23 @@ impl Updates {
                 return;
             }
             Some("config_option_update") => {
-                self.config = Some(settings::ConfigUpdate::options(
+                let options = settings::ConfigUpdate::options(
                     &update["configOptions"],
                     self.observer.as_mut(),
-                ));
+                );
+                if let Ok(mut config) = self.config.lock() {
+                    *config = Some(options);
+                }
             }
             // 已收到完整选项时，旧版模式不能覆盖尚未消费的快照。
-            Some("current_mode_update")
-                if !matches!(self.config, Some(settings::ConfigUpdate::Options(_))) =>
-            {
-                self.config = Some(settings::ConfigUpdate::Mode(
-                    update["currentModeId"].clone(),
-                ));
+            Some("current_mode_update") => {
+                if let Ok(mut config) = self.config.lock()
+                    && !matches!(*config, Some(settings::ConfigUpdate::Options(_)))
+                {
+                    *config = Some(settings::ConfigUpdate::Mode(
+                        update["currentModeId"].clone(),
+                    ));
+                }
             }
             Some("available_commands_update") => {
                 let Some(list) = preview::project_commands(&update["availableCommands"]) else {
@@ -406,7 +412,7 @@ impl Live {
         Rc::make_mut(&mut self.binding).id = id.to_owned();
     }
 
-    pub(super) fn bind(&mut self, id: &str, confirmed: Value) {
+    pub(crate) fn bind(&mut self, id: &str, confirmed: Value) {
         Rc::make_mut(&mut self.binding).id = id.to_owned();
         self.confirmed = Some(confirmed);
     }

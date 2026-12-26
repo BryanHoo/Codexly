@@ -136,6 +136,14 @@ pub(in crate::agents) async fn create(
         req.publish(Some(intent), Some(pending.clone())).await?;
         let task = bind(req.host, task, &pending, req.cancel).await?;
         *req.bound = Some((task, pending));
+        let config = req
+            .updates
+            .lock()
+            .map_err(|_| FAILED)?
+            .entry(name.to_owned())
+            .or_default()
+            .config
+            .clone();
         let mut state = Session::open(
             cx,
             id.clone(),
@@ -143,17 +151,8 @@ pub(in crate::agents) async fn create(
             session.modes,
             codefree,
             agy,
+            Some(config),
         )?;
-        // 先消费创建期间的旧快照，再切换模型。否则早到的选项会覆盖稍后确认的默认值。
-        let early = req
-            .updates
-            .lock()
-            .map_err(|_| FAILED)?
-            .get_mut(name)
-            .and_then(|updates| updates.config.take());
-        if let Some(update) = early {
-            state.update(update)?;
-        }
         state
             .restore_options(
                 Some(saved),
@@ -165,15 +164,13 @@ pub(in crate::agents) async fn create(
         if let Some(change) = req.change {
             state.change(change).await?;
         }
-        let mut updates = req
+        let updates = req
             .updates
             .lock()
             .map_err(|_| FAILED)?
             .remove(name)
-            .unwrap_or_default();
-        if let Some(update) = updates.config.take() {
-            state.update(update)?;
-        }
+            .ok_or(FAILED)?;
+        state.apply_pending()?;
         let mut options = Value::Array(state.options.clone());
         if let Some(live) = &req.dedicated {
             // 初始化能力保存在握手连接上，早到公告里只有会话数据。合并后再生成首屏快照。

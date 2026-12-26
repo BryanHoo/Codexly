@@ -28,12 +28,21 @@ fn standard(v: &Value) -> Option<Value> {
                 .find(|a| a["active"] == true)
                 .or_else(|| accounts.iter().find(|a| a["active"].is_null()))
                 .unwrap_or(&Value::Null);
+            // Claude 将多种凭据统一标为 authenticated。只从当前账号提取展示字段，登录状态仍由 ACP 决定。
+            let claude = &active["_meta"]["claudeCode"];
+            let kind = claude["kind"]
+                .as_str()
+                .filter(|v| matches!(*v, "api_key" | "gateway" | "external"))
+                .unwrap_or("account");
             let mut status =
-                json!({"kind":"account","label":text(&active["label"]).unwrap_or("已登录")});
+                json!({"kind":kind,"label":text(&active["label"]).unwrap_or("已登录")});
             if let Some(detail) = text(&active["description"]).filter(|s| !s.is_empty()) {
                 status["detail"] = json!(detail);
             }
             account(&mut status, active, &["email", "organization"]);
+            if claude["kind"] == "account" {
+                account(&mut status, claude, &["plan"]);
+            }
             Some(status)
         }
         "unauthenticated" => Some(json!({"kind":"none","label":"未登录"})),
@@ -172,8 +181,9 @@ pub(super) async fn antigravity(
         .meta
         .as_ref()
         .and_then(|m| m.get("antigravity"))
-        .and_then(|v| v["tier"].as_str())
-        .is_some_and(|t| !t.is_empty());
+        // agy 以对象返回订阅信息。只读取档位标识，不把升级链接等账号元数据传给客户端。
+        .and_then(|v| text(&v["tier"]["id"]))
+        .is_some_and(|id| !id.trim().is_empty());
     if let Some((saved, defaults)) = snapshot {
         // 身份探测已打开会话，直接从该会话读取默认值，避免产生第二条历史记录。
         *defaults = Some(

@@ -236,13 +236,14 @@ async fn create(
         Ok(meta) if meta.is_dir() => {
             let path = target.clone();
             let stop = cancel.clone();
-            let session = tokio::task::spawn_blocking(move || recover(&path, &binding, &stop))
-                .await
-                .ok()??;
+            let (session, configuration) =
+                tokio::task::spawn_blocking(move || recover(&path, &binding, &stop))
+                    .await
+                    .ok()??;
             if metadata(host, scope, source, cancel).await? != *task {
                 return None;
             }
-            return register(host, task, id, session, &target).await;
+            return register(host, task, id, session, &target, configuration, None).await;
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         _ => return None,
@@ -278,7 +279,7 @@ async fn create(
         view.close_session().await;
     }
     let mut live = None;
-    let session = host
+    let (session, configuration) = host
         .agents
         .restore_session(
             host,
@@ -294,10 +295,9 @@ async fn create(
             },
         )
         .await
-        .ok()?
-        .0;
+        .ok()?;
     // 正文、头和待登记信息一起可见。仅目录确认成功后才清除待登记信息。
-    let receipt = json!({"binding":binding,"sessionId":session,"head":snapshot.head,"digest":snapshot.digest});
+    let receipt = json!({"binding":binding,"sessionId":session,"configuration":configuration,"head":snapshot.head,"digest":snapshot.digest});
     let path = target.clone();
     tokio::task::spawn_blocking(move || {
         cache::preserve_inputs(snapshot.stage.path())?;
@@ -314,14 +314,27 @@ async fn create(
     // 目录一旦可见，另一个读取请求就可能尝试恢复子会话。先锁住新任务，登记成功后再交接。
     let child = host.views.fork_target(scope["id"].as_str()?, id);
     let mut child = child.lock().await;
-    let saved = register(host, task, id, session, &target).await?;
+    let saved = register(
+        host,
+        task,
+        id,
+        session,
+        &target,
+        configuration,
+        live.as_mut(),
+    )
+    .await?;
     host.views.bind_fork(&mut child, live?);
     Some(saved)
 }
 
 const PENDING: &str = "fork-publication.json";
 
-fn recover(dir: &Path, binding: &Value, cancel: &CancellationToken) -> Option<Value> {
+fn recover(
+    dir: &Path,
+    binding: &Value,
+    cancel: &CancellationToken,
+) -> Option<(Value, Option<Value>)> {
     // 旧目录、绑定变化或副本受损均不能覆盖，也不能再次向 Agent 发起 fork。
     let mut receipt: Value =
         serde_json::from_slice(&attachments::read(&dir.join(PENDING), TURN)?).ok()?;
@@ -354,7 +367,11 @@ fn recover(dir: &Path, binding: &Value, cancel: &CancellationToken) -> Option<Va
         }
         digest.update(&buffer[..n]);
     }
-    (receipt["digest"] == encode_lower_hex(digest.finalize())).then_some(session)
+    let configuration = receipt
+        .get_mut("configuration")
+        .filter(|v| !v.is_null())
+        .map(Value::take);
+    (receipt["digest"] == encode_lower_hex(digest.finalize())).then_some((session, configuration))
 }
 
 async fn register(
@@ -363,6 +380,8 @@ async fn register(
     id: &str,
     session: Value,
     target: &Path,
+    configuration: Option<Value>,
+    live: Option<&mut crate::agents::Live>,
 ) -> Option<Value> {
     let mut remaining = 196;
     let mut title: String = map_task(task)
@@ -375,11 +394,21 @@ async fn register(
         })
         .collect();
     title.push_str(" 的复制");
-    let saved=host.call("task.put",json!({
+    let child = json!({
         "id":id,"title":title,"provider":task["provider"],"projectId":task["projectId"],
         "cwd":task["cwd"],"sessionId":session,"status":"idle","pinned":false,"archived":false,
         "updatedAt":jiff::Timestamp::now().as_second()
-    })).await?;
+    });
+    if let Some(configuration) = configuration {
+        let key = target.file_name()?.to_str()?;
+        let record = crate::agents::save_fork_configuration(host, key, &child, configuration)
+            .await
+            .ok()?;
+        if let Some(live) = live {
+            live.bind(session.as_str()?, record);
+        }
+    }
+    let saved = host.call("task.put", child).await?;
     if saved["id"] != id
         || saved["sessionId"] != session
         || saved["cwd"] != task["cwd"]

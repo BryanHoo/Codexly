@@ -5,8 +5,9 @@ use agent_client_protocol::{
         ConnectionTo,
         schema::{
             CancelNotification, LoadSessionRequest, NewSessionRequest, NewSessionResponse,
-            PromptRequest, ResumeSessionRequest, SessionConfigOption, SessionConfigOptionValue,
-            SessionId, SessionModeState, SetSessionConfigOptionRequest, SetSessionModeRequest,
+            PromptRequest, ResumeSessionRequest, SessionCapabilities, SessionConfigOption,
+            SessionConfigOptionValue, SessionId, SessionModeState, SessionOptionsRequest,
+            SetSessionConfigOptionRequest, SetSessionModeRequest,
         },
     },
 };
@@ -14,6 +15,7 @@ use tokio::time::{Duration, timeout};
 
 const MODE: &str = "_codexly_v1_mode";
 const APPROVAL: &str = "_codexly_antigravity_approval";
+pub(super) const CLAUDE_FORK_OPTIONS: [&str; 2] = ["model", "effort"];
 
 pub(super) struct Request<'a> {
     pub generation: Option<connection::generation::Job>,
@@ -216,6 +218,18 @@ pub(super) struct Session<'a> {
     modes: bool,
     approval: Option<Value>,
     refresh_model: bool,
+    pending: Option<PendingConfig>,
+}
+
+pub(super) type PendingConfig = std::sync::Arc<std::sync::Mutex<Option<ConfigUpdate>>>;
+
+// 注册回调后请求由 SDK 持有，调用方超时或取消时仍要撤销写入。已响应的请求自动解除取消。
+struct CancelWrite(agent_client_protocol::RequestCancellationHandle);
+
+impl Drop for CancelWrite {
+    fn drop(&mut self) {
+        let _ = self.0.cancel();
+    }
 }
 
 pub(super) enum ConfigUpdate {
@@ -250,6 +264,87 @@ impl ConfigUpdate {
     }
 }
 
+fn initial_options(
+    config_options: Option<Vec<SessionConfigOption>>,
+    mode_state: Option<SessionModeState>,
+) -> Vec<Value> {
+    if let Some(options) = config_options {
+        options.into_iter().map(|o| json!(o)).collect()
+    } else if let Some(state) = mode_state {
+        let choices: Vec<_> = state
+            .available_modes
+            .into_iter()
+            .map(|m| {
+                let mut item = json!(m);
+                item["value"] = item
+                    .as_object_mut()
+                    .and_then(|o| o.remove("id"))
+                    .unwrap_or_default();
+                item
+            })
+            .collect();
+        vec![
+            json!({"id":MODE,"category":"mode","name":"Mode","type":"select","currentValue":state.current_mode_id,"options":choices}),
+        ]
+    } else {
+        vec![]
+    }
+}
+
+fn checked_options(mut options: Vec<Value>, approval: Option<&Value>) -> Result<Vec<Value>> {
+    if let Some(value) = approval {
+        options.retain(|o| o["id"] != APPROVAL);
+        options.push(json!({"id":APPROVAL,"category":"permission","name":"Approval policy","type":"select","currentValue":value,
+                "options":[{"value":"ask","name":"Ask every time"},{"value":"never","name":"No approval required"}]}));
+    }
+    validate_ids(&options)?;
+    Ok(options)
+}
+
+fn preview_page(options: Vec<Value>) -> Result<Value> {
+    let values = options
+        .iter()
+        .map(|o| {
+            Ok((
+                o["id"].as_str().ok_or(FAILED)?.to_owned(),
+                o["currentValue"].clone(),
+            ))
+        })
+        .collect::<Result<serde_json::Map<_, _>>>()?;
+    let mut page = json!({"values":values});
+    page["configOptions"] = Value::Array(options);
+    Ok(page)
+}
+
+fn defaults_page(
+    options: Vec<Value>,
+    defaults: &Value,
+    invalid: Vec<String>,
+    migration: Option<&Value>,
+    retained: &Value,
+) -> Result<Value> {
+    let mut unmapped: Vec<_> = migration
+        .and_then(|m| m["unmapped"].as_array())
+        .cloned()
+        .unwrap_or_default();
+    let seen: BTreeSet<_> = unmapped
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    unmapped.extend(
+        retained
+            .as_object()
+            .ok_or(FAILED)?
+            .keys()
+            .filter(|key| !seen.contains(*key))
+            .map(|k| json!(k)),
+    );
+    let mut page = json!({"defaults":defaults,"unmappedLegacy":unmapped,"invalidDefaults":invalid});
+    page["configOptions"] = Value::Array(options);
+    Ok(page)
+}
+
 impl<'a> Session<'a> {
     pub(super) fn open(
         cx: &'a ConnectionTo<Agent>,
@@ -258,54 +353,32 @@ impl<'a> Session<'a> {
         mode_state: Option<SessionModeState>,
         refresh_model: bool,
         agy: bool,
+        pending: Option<PendingConfig>,
     ) -> Result<Self> {
         let modes = config_options.is_none() && mode_state.is_some();
-        let options = if let Some(options) = config_options {
-            options.into_iter().map(|o| json!(o)).collect()
-        } else if let Some(state) = mode_state {
-            let choices: Vec<_> = state
-                .available_modes
-                .into_iter()
-                .map(|m| {
-                    let mut item = json!(m);
-                    item["value"] = item
-                        .as_object_mut()
-                        .and_then(|o| o.remove("id"))
-                        .unwrap_or_default();
-                    item
-                })
-                .collect();
-            vec![
-                json!({"id":MODE,"category":"mode","name":"Mode","type":"select","currentValue":state.current_mode_id,"options":choices}),
-            ]
-        } else {
-            vec![]
-        };
+        let options = initial_options(config_options, mode_state);
         let mut state = Self {
             cx,
             id,
             options: vec![],
             modes,
             refresh_model,
+            pending,
             approval: agy.then(|| json!("ask")),
         };
         state.publish(options)?;
+        // new、resume 和 fork 响应前的公告属于初始状态，必须先于任务配置应用。
+        state.apply_pending()?;
         Ok(state)
     }
 
-    fn publish(&mut self, mut options: Vec<Value>) -> Result<()> {
-        if let Some(value) = &self.approval {
-            options.retain(|o| o["id"] != APPROVAL);
-            options.push(json!({"id":APPROVAL,"category":"permission","name":"Approval policy","type":"select","currentValue":value,
-                "options":[{"value":"ask","name":"Ask every time"},{"value":"never","name":"No approval required"}]}));
-        }
-        validate_ids(&options)?;
-        self.options = options;
+    fn publish(&mut self, options: Vec<Value>) -> Result<()> {
+        self.options = checked_options(options, self.approval.as_ref())?;
         Ok(())
     }
 
     async fn publish_state(&mut self, updates: &connection::live::SharedUpdates) -> Result<()> {
-        self.apply_pending(updates)?;
+        self.apply_pending()?;
         let (tx, state) = {
             let latest = updates.lock().map_err(|_| FAILED)?;
             // 快照超过广播上限时仍须交付回合结果，显式读取继续按原契约报错。
@@ -319,15 +392,13 @@ impl<'a> Session<'a> {
             .map_err(|_| FAILED)
     }
 
-    fn apply_pending(&mut self, updates: &connection::live::SharedUpdates) -> Result<()> {
-        let update = updates.lock().map_err(|_| FAILED)?.config.take();
-        if let Some(update) = update {
-            self.update(update)?;
-        }
-        Ok(())
-    }
-
-    pub(super) fn update(&mut self, update: ConfigUpdate) -> Result<()> {
+    fn apply_pending(&mut self) -> Result<()> {
+        let Some(pending) = &self.pending else {
+            return Ok(());
+        };
+        let Some(update) = pending.lock().map_err(|_| FAILED)?.take() else {
+            return Ok(());
+        };
         match update {
             ConfigUpdate::Options(options) => {
                 self.publish(options?)?;
@@ -351,6 +422,52 @@ impl<'a> Session<'a> {
 
     async fn change(&mut self, change: &Value) -> Result<()> {
         self.apply(&change_values(change)?, None).await
+    }
+
+    async fn set_option(
+        &self,
+        request: SetSessionConfigOptionRequest,
+    ) -> Result<Vec<SessionConfigOption>> {
+        let Some(pending) = self.pending.clone() else {
+            return self
+                .cx
+                .send_request(request)
+                .block_task()
+                .await
+                .map(|r| r.config_options)
+                .map_err(|_| FAILED);
+        };
+        // 切模型后，旧档位公告可能晚于下一次请求。完整响应取代它之前的公告，
+        // 必须在 SDK 分发下一帧前清除，不能在等待任务恢复执行后误删更新的公告。
+        let request = self.cx.prepare_request(request);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let _cancel = CancelWrite(request.cancellation_handle());
+        request
+            .on_receiving_result(async move |result| {
+                let options = result.map_err(|_| FAILED).and_then(|response| {
+                    pending.lock().map_err(|_| FAILED)?.take();
+                    Ok(response.config_options)
+                });
+                let _ = tx.send(options);
+                Ok(())
+            })
+            .map_err(|_| FAILED)?;
+        rx.await.map_err(|_| FAILED)?
+    }
+
+    pub(super) fn fork_configuration(&self) -> Option<Value> {
+        // Agent 可忽略过期选项。只接受分支实际公布的模型与推理档位，不能直接复制来源配置。
+        let mut values = serde_json::Map::new();
+        for option in &self.options {
+            if let Some(id) = option["id"].as_str()
+                && CLAUDE_FORK_OPTIONS.contains(&id)
+                && option["currentValue"].is_string()
+                && accepts(option, &option["currentValue"])
+            {
+                values.insert(id.to_owned(), option["currentValue"].clone());
+            }
+        }
+        (!values.is_empty()).then_some(Value::Object(values))
     }
 
     fn model(&self) -> Option<&Value> {
@@ -452,24 +569,15 @@ impl<'a> Session<'a> {
                         SessionConfigOptionValue::value_id(value.as_str().ok_or(FAILED)?.to_owned())
                     }
                 };
-                let response = self
-                    .cx
-                    .send_request(SetSessionConfigOptionRequest::new(
+                let options = self
+                    .set_option(SetSessionConfigOptionRequest::new(
                         self.id.clone(),
                         id,
                         value,
                     ))
-                    .block_task()
-                    .await
-                    .map_err(|_| FAILED)?;
+                    .await?;
                 self.modes = false;
-                self.publish(
-                    response
-                        .config_options
-                        .into_iter()
-                        .map(|o| json!(o))
-                        .collect(),
-                )?;
+                self.publish(options.into_iter().map(|o| json!(o)).collect())?;
             }
         }
         Ok(())
@@ -551,7 +659,7 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    async fn configure(&mut self, req: Request<'_>, saved: &Value) -> Result<Value> {
+    async fn configure(mut self, req: Request<'_>, saved: &Value) -> Result<Value> {
         if req
             .generation
             .as_ref()
@@ -590,17 +698,7 @@ impl<'a> Session<'a> {
                 let id = change["configId"].as_str().ok_or(FAILED)?;
                 self.apply(&json!({(id):change["value"]}), None).await?;
             }
-            let values = self
-                .options
-                .iter()
-                .map(|o| {
-                    Ok((
-                        o["id"].as_str().ok_or(FAILED)?.to_owned(),
-                        o["currentValue"].clone(),
-                    ))
-                })
-                .collect::<Result<serde_json::Map<_, _>>>()?;
-            let mut page = json!({"configOptions":self.options,"values":values});
+            let mut page = preview_page(self.options)?;
             if let Some(tx) = req.commands {
                 page["availableCommands"] = preview::commands(&tx, self.id.0.as_ref()).await;
             }
@@ -652,24 +750,13 @@ impl<'a> Session<'a> {
             self.apply(&defaults, None).await?;
             invalid.clear();
         }
-        let mut unmapped: Vec<_> = migration
-            .as_ref()
-            .and_then(|m| m["unmapped"].as_array())
-            .cloned()
-            .unwrap_or_default();
-        let seen: BTreeSet<_> = unmapped
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_owned)
-            .collect();
-        unmapped.extend(
-            retained
-                .as_object()
-                .ok_or(FAILED)?
-                .keys()
-                .filter(|key| !seen.contains(*key))
-                .map(|k| json!(k)),
-        );
+        let page = defaults_page(
+            self.options,
+            &defaults,
+            invalid,
+            migration.as_ref(),
+            &retained,
+        )?;
         if !matches!(req.method, "settings.read" | "settings.snapshot.refresh") {
             if !providers::values(&defaults) || !providers::values(&retained) {
                 return Err(FAILED);
@@ -683,9 +770,7 @@ impl<'a> Session<'a> {
             }
             *req.patch = Some(patch);
         }
-        Ok(
-            json!({"configOptions":self.options,"defaults":defaults,"unmappedLegacy":unmapped,"invalidDefaults":invalid}),
-        )
+        Ok(page)
     }
 }
 
@@ -910,6 +995,49 @@ async fn bind(
 mod create;
 pub(super) use create::{Creation, create};
 
+fn confirmed_record(task: &Value) -> Value {
+    json!({
+        "version":1, "phase":"done", "taskId":task["id"], "provider":task["provider"],
+        "projectId":task["projectId"], "cwd":task["cwd"], "sessionId":task["sessionId"]
+    })
+}
+
+// 分支历史已发布且仍持有分支锁。目录登记前先保存已确认的会话配置，
+// 这样首发前退出也能恢复。登记失败后的重试仅可复用完全相同的记录。
+pub(crate) async fn save_fork_configuration(
+    host: &Host,
+    key: &str,
+    task: &Value,
+    configuration: Value,
+) -> Result<Value> {
+    if task["provider"] != "claude"
+        || !providers::values(&configuration)
+        || !configuration
+            .as_object()
+            .ok_or(FAILED)?
+            .iter()
+            .all(|(id, value)| CLAUDE_FORK_OPTIONS.contains(&id.as_str()) && value.is_string())
+    {
+        return Err(FAILED);
+    }
+    let mut next = confirmed_record(task);
+    next["configuration"] = configuration;
+    let base = host.agents.dir.parent().ok_or(FAILED)?;
+    let (dir, lock, owner) = claim_initialization(host, base, key).await?;
+    let key = key.to_owned();
+    let result = spawn_blocking(move || {
+        match records::read_limited(&dir, &key, INITIALIZATION_LIMIT).map_err(|_| FAILED)? {
+            Some(existing) if existing != next => return Err(FAILED),
+            Some(_) => (),
+            None => providers::publish_limited(&dir, &key, &next, INITIALIZATION_LIMIT)?,
+        }
+        Ok(next)
+    })
+    .await;
+    Catalog::release(host, &lock, &owner).await?;
+    result.map_err(|_| FAILED)?
+}
+
 pub(super) enum Save<'a> {
     Config(&'a Value),
     Prompt(&'a Value, &'a [PathBuf]),
@@ -931,12 +1059,7 @@ pub(super) async fn save_configuration(
         if cancel.is_cancelled() || current.as_ref() != Some(task) {
             return Err(FAILED);
         }
-        let mut next = previous.clone().unwrap_or_else(|| {
-            json!({
-                "version":1, "phase":"done", "taskId":task["id"], "provider":task["provider"],
-                "projectId":task["projectId"], "cwd":task["cwd"], "sessionId":task["sessionId"]
-            })
-        });
+        let mut next = previous.clone().unwrap_or_else(|| confirmed_record(task));
         if next["phase"] == "pending" {
             next["phase"] = json!("done");
             if next["firstPromptUnsent"] != true {
@@ -1155,13 +1278,13 @@ pub(super) async fn resume(
     };
     // 恢复原会话只重用任务已确认的选项，忽略过期项。不能登记后台身份或套用新会话默认值。
     let result = timeout(Duration::from_secs(60), async {
-        let mut state = Session::open(cx, id.clone(), options, modes, codefree, agy)?;
-        // 恢复响应前的通知只描述初始状态，必须先于任务配置应用。
-        state.apply_pending(&updates)?;
+        let pending = updates.lock().map_err(|_| FAILED)?.config.clone();
+        let mut state =
+            Session::open(cx, id.clone(), options, modes, codefree, agy, Some(pending))?;
         state
             .restore_options(frozen, overrides, values, native_model)
             .await?;
-        state.apply_pending(&updates)?;
+        state.apply_pending()?;
         if let Some(change) = change {
             state.change(change).await?;
         }
@@ -1236,16 +1359,16 @@ pub(super) async fn serve(
                     );
                     continue;
                 }
-                SessionCommand::ReadState => state.apply_pending(&updates).and_then(|()| response(state.options.clone(),true)),
+                SessionCommand::ReadState => state.apply_pending().and_then(|()| response(state.options.clone(),true)),
                 SessionCommand::Config {values,include_state} => async {
-                    state.apply_pending(&updates)?;
+                    state.apply_pending()?;
                     if let Some(values) = values {
                         timeout(Duration::from_secs(60), state.apply(&values,None)).await.map_err(|_|FAILED)??;
                     }
                     response(state.options.clone(),include_state)
                 }.await,
                 SessionCommand::Prompt(prompt) => async {
-                    state.apply_pending(&updates)?;
+                    state.apply_pending()?;
                     updates.lock().map_err(|_| FAILED)?.output = Some(prompt.output.clone());
                     state.publish_state(&updates).await?;
                     let prompt_response = cx.send_request(PromptRequest::new(id.clone(), prompt.blocks)).block_task();
@@ -1299,7 +1422,7 @@ pub(super) async fn serve(
                                 }
                                 let snapshot=(||{
                                     if !matches!(read.command,SessionCommand::ReadState) { return Err(FAILED); }
-                                    state.apply_pending(&updates)?;
+                                    state.apply_pending()?;
                                     response(state.options.clone(),true)
                                 })();
                                 let _=read.reply.send(snapshot);
@@ -1341,13 +1464,57 @@ pub(super) async fn run(
     engine: &str,
     req: Request<'_>,
     saved: &Value,
-    close: bool,
+    caps: &SessionCapabilities,
     agy: bool,
 ) -> Result<Value> {
     #[cfg(windows)]
     let cwd = dunce::simplified(req.cwd);
     #[cfg(not(windows))]
     let cwd = req.cwd;
+    // session/options 不创建会话，也不发送命令公告。只有无需应用配置的只读请求才能使用它。
+    let read_only = match req.method {
+        "settings.read" | "settings.snapshot.refresh" | "agent.models" => true,
+        "settings.preview" => {
+            req.commands.is_none()
+                && req.params.get("change").is_none()
+                && req.params["values"]
+                    .as_object()
+                    .is_some_and(|v| v.is_empty())
+        }
+        _ => false,
+    };
+    if caps.options.is_some()
+        && read_only
+        && req.native_model.is_none()
+        && saved["values"].as_object().is_some_and(|v| v.is_empty())
+        && saved
+            .get("legacy")
+            .is_none_or(|v| v.as_object().is_some_and(|m| m.is_empty()))
+    {
+        let response = timeout(
+            Duration::from_secs(30),
+            cx.send_request(SessionOptionsRequest::new(cwd))
+                .block_task(),
+        )
+        .await
+        .map_err(|_| FAILED)?
+        .map_err(|_| FAILED)?;
+        let options = checked_options(
+            initial_options(response.config_options, response.modes),
+            agy.then(|| json!("ask")).as_ref(),
+        )?;
+        return match req.method {
+            "agent.models" => models(&options),
+            "settings.preview" => preview_page(options),
+            _ => defaults_page(
+                options,
+                &saved["values"],
+                vec![],
+                None,
+                saved.get("retainedValues").unwrap_or(&json!({})),
+            ),
+        };
+    }
     // Codex 在新会话内读取模型目录。仅连接检测可单独交付已核实的身份，
     // 不重试可能已创建的会话，显式读取、保存及其他错误仍须向调用方报告。
     let inspecting = engine == "codex" && req.method == "settings.snapshot.refresh";
@@ -1371,7 +1538,7 @@ pub(super) async fn run(
         }
         _ => return Err(FAILED),
     };
-    from_session(cx, engine, req, saved, close, agy, session).await
+    from_session(cx, engine, req, saved, caps.close.is_some(), agy, session).await
 }
 
 pub(super) async fn from_session(
@@ -1394,13 +1561,14 @@ pub(super) async fn from_session(
             )
             .await
             .ok_or(FAILED)?;
-        let mut state = Session::open(
+        let state = Session::open(
             cx,
             id.clone(),
             session.config_options,
             session.modes,
             req.refresh_model,
             agy,
+            None,
         )?;
         state.configure(req, saved).await
     };

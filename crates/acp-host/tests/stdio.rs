@@ -898,7 +898,7 @@ async fn busy_registration_does_not_prevent_discovering_other_agents() {
 }
 
 #[cfg(unix)]
-fn npm_fixture(path: &Path) {
+fn npm_fixture(path: &Path) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let bin = path.join("bin space");
     std::fs::create_dir_all(&bin).unwrap();
@@ -933,6 +933,10 @@ version=${1##*@}
 if [ -f "$HOME/broken" ]; then version=0.0.0; fi
 /bin/mkdir -p "node_modules/$name"
 printf '{"name":"%s","version":"%s","bin":{"agent":"index.js"}}' "$name" "$version" > "node_modules/$name/package.json"
+if [ "$name" = "@agentclientprotocol/claude-agent-acp" ]; then
+  printf '{"name":"%s","version":"%s","bin":"index.js","dependencies":{"@anthropic-ai/claude-agent-sdk":"0.3.355"}}' "$name" "$version" > "node_modules/$name/package.json"
+  /bin/cp -R "$HOME/anthropic" node_modules/@anthropic-ai
+fi
 if [ -d "$HOME/dependencies" ]; then
   /bin/cp -R "$HOME/dependencies" node_modules/@openai
   echo 'echo "${CODEX_PATH:-missing}" > "$HOME/override"
@@ -944,6 +948,70 @@ fi
     for name in ["node", "npm"] {
         std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o700)).unwrap();
     }
+    let sdk = path.join("anthropic/claude-agent-sdk");
+    let os = if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    };
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "x64"
+    };
+    let libc = if cfg!(target_env = "musl") {
+        "-musl"
+    } else {
+        ""
+    };
+    let native = sdk.with_file_name(format!("claude-agent-sdk-{os}-{arch}{libc}"));
+    for dir in [&sdk, &native] {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("package.json"), r#"{"version":"0.3.355"}"#).unwrap();
+    }
+    std::fs::write(sdk.join("sdk.mjs"), "").unwrap();
+    std::fs::copy(bin.join("node"), native.join("claude")).unwrap();
+    native
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn claude_install_rejects_missing_or_mismatched_native_sdk_and_repairs_incomplete_revision() {
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let native = npm_fixture(root.path());
+    let dir = root.path().join("宿主 data/agents");
+    let mut peer = Peer::new(root.path());
+    let params = json!({"engine":"claude"});
+    let exe = native.join("claude");
+    std::fs::remove_file(&exe).unwrap();
+    for mismatch in [false, true] {
+        if mismatch {
+            std::fs::copy(root.path().join("bin space/node"), &exe).unwrap();
+            std::fs::write(native.join("package.json"), r#"{"version":"0.3.354"}"#).unwrap();
+        }
+        let result = peer.agents(&db, "agents.install", params.clone()).await;
+        assert!(result["error"].is_string(), "{result}");
+        assert!(!dir.join("claude.json").exists());
+    }
+    std::fs::write(native.join("package.json"), r#"{"version":"0.3.355"}"#).unwrap();
+    let install = peer.agents(&db, "agents.install", params.clone()).await;
+    let entry = &install["result"]["agents"][1]["args"][0];
+    let modules = Path::new(entry.as_str().unwrap())
+        .ancestors()
+        .find(|p| p.ends_with("node_modules"))
+        .unwrap();
+    std::fs::remove_file(
+        modules
+            .join("@anthropic-ai")
+            .join(native.file_name().unwrap())
+            .join("claude"),
+    )
+    .unwrap();
+    let repaired = peer.agents(&db, "agents.install", params).await;
+    assert!(repaired["result"]["agents"][1]["args"][0].is_string());
+    assert_ne!(repaired["result"]["agents"][1]["args"][0], *entry);
+    peer.finish(true).await;
 }
 
 #[cfg(unix)]
@@ -969,6 +1037,11 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
     let calls = std::fs::read_to_string(root.path().join("calls")).unwrap();
     assert_eq!(calls.lines().count(), 2);
     assert!(calls.contains("registry.npmmirror.com"));
+    assert!(
+        calls
+            .lines()
+            .all(|line| line.contains("--@anthropic-ai:registry="))
+    );
     assert!(
         calls
             .lines()
@@ -1735,6 +1808,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode==="quota"||mode==="quota-fallback"||mode==="quota-wait")agentCapabilities.quota={};
    if(mode.startsWith("quota-"))agentCapabilities._meta={"codexly/account-quota":1};
    if(mode.startsWith("settings"))agentCapabilities.sessionCapabilities={close:{}};
+   if(mode.startsWith("settings-options"))agentCapabilities.sessionCapabilities.options={};
    if(mode==="settings-history")agentCapabilities.sessionCapabilities.list={};
    if(mode.startsWith("resume-rewind") || mode==="resume-busy-load")agentCapabilities.loadSession=true;
    if(mode==="resume-first" || mode==="resume-queue")agentCapabilities.promptCapabilities={image:true};
@@ -1757,6 +1831,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode.startsWith("resume-cursor") && !c.session.cursors && !(mode==="resume-cursor-after" && c.plan))process.exit(63);
    if(mode==="resume-management")agentCapabilities.sessionCapabilities={title:{},delete:{}};
    if(mode==="resume-fork" || mode.startsWith("resume-cursor")){agentCapabilities.sessionCapabilities.fork={};agentCapabilities.loadSession=true;}
+   if(mode==="resume-fork" || mode==="resume-cursor-before")agentCapabilities.sessionCapabilities.options={};
    if(mode==="resume-roots" || mode==="load-text")agentCapabilities.sessionCapabilities.additionalDirectories={};
    send({id,result:{protocolVersion:mode==="v2"?2:1,agentInfo:{name:"fixture",version:"1",_meta:{secret:"private"}},agentCapabilities,
     ...(mode.startsWith("resume-steer")?{agentInfo:{name:"@agentclientprotocol/codex-acp",version:mode==="resume-steer-old"?"2.7.9":"2.8.0"},_meta:{steering:{supported:true}}}:{}),
@@ -1814,6 +1889,9 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(params.sessionId!=="hidden-session")process.exit(8);
    if(mode==="resume-hold")return;
    if(mode==="resume-config-error"){send({id,error:{code:-32603,message:"private"}});return;}
+   // agy 切换模型后异步公告默认档位，公告可能夹在下一次档位请求和响应之间。
+   if((mode==="resume-interleaved" || mode==="resume-first") && params.configId==="effort")
+     send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"config_option_update",configOptions:configOptions()}}});
    if(params.configId==="pick"){model=params.value;effort="low";}
    else if(params.configId==="effort"&&model==="b")effort=params.value;
    else if(params.configId==="flag"&&params.type==="boolean")flag=params.value;
@@ -1830,11 +1908,14 @@ createInterface({input:process.stdin}).on("line",line=>{
  }else if(method==="session/fork"){
    if(mode.startsWith("resume-cursor")){
      if(params.sessionId!=="hidden-session" || params.cursorId!==(mode==="resume-cursor-after"?"reply-point":"user-point"))process.exit(64);
-     send({id,result:{sessionId:"forked"}});
-     return;
+   }else if(mode!=="resume-fork" || params.sessionId!=="hidden-session" || params.cwd!==process.cwd() || params.cursorId)process.exit(61);
+   const options=configOptions();
+   if(params.configOptions?.length){
+     appendFileSync(log+".fork",JSON.stringify(params.configOptions.map(o=>[o.configId,o.value])));
+     const selected=mode==="resume-cursor-before"?"sonnet":"haiku";
+     options[1]={...options[1],id:"model",currentValue:selected,options:[{value:selected,name:selected}]};
    }
-   if(mode!=="resume-fork" || params.sessionId!=="hidden-session" || params.cwd!==process.cwd() || params.cursorId)process.exit(61);
-   send({id,result:{sessionId:"forked",configOptions:configOptions()}});
+   send({id,result:{sessionId:"forked",configOptions:options}});
  }else if(method==="session/load"){
    if(mode==="resume-rewind-load"){
      const notify=update=>send({method:"session/update",params:{sessionId:params.sessionId,update}});
@@ -2209,6 +2290,10 @@ createInterface({input:process.stdin}).on("line",line=>{
      push("other-session");
      send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"current_mode_update",currentModeId:"ask"}}});
    }
+ }else if(method==="session/options" && mode.startsWith("settings-options")){
+   if(!params.cwd || params.sessionId!=null || params.mcpServers!=null)process.exit(92);
+   if(mode==="settings-options-error")send({id,error:{code:-32603,message:"private"}});
+   else send({id,result:{configOptions:configOptions()}});
  }else if(method==="session/new"){
    if(mode==="resume-route"){
      if(process.env.MODEL_PROVIDER || process.env.CODEX_CONFIG)process.exit(96);
@@ -2239,7 +2324,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      send({id,result:{sessionId:"hidden-session",configOptions:configOptions()}});
      return;
    }
-   if(mode==="settings-preview"){
+   if(mode==="settings-preview" || mode==="settings-options"){
      appendFileSync(log+".cwd",params.cwd+"\n");
      const announce=(sessionId,name)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"available_commands_update",availableCommands:[{name,description:"test",input:{hint:"file",extra:"private"},extra:"private"}]}}});
      announce("hidden-session","review");
@@ -2248,13 +2333,19 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode==="modes")send({id,result:{sessionId:"hidden-session",modes:{currentModeId:"ask",availableModes:[{id:"ask",name:"Ask"},{id:"plan",name:"Plan"}]}}});
    else if(mode.startsWith("settings"))send({id,result:{sessionId:"hidden-session",configOptions:configOptions()}});
    else if(["signed-out","resume-auth","resume-missing-auth"].includes(mode))send({id,error:{code:-32000,message:"not signed in"}});
-   else send({id,result:{sessionId:"hidden-session",_meta:{antigravity:{tier:"pro"}}}});
+   else send({id,result:{sessionId:"hidden-session",_meta:{antigravity:{tier:{id:"pro",name:"Pro"}}}}});
  }else if(method==="session/close"){
    if(!(mode==="resume-route" && params.sessionId==="fresh") && mode!=="resume-cap" && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
    if(mode==="settings-closed"){send({id,error:{code:-32002,message:"already closed"}});return;}
    if(mode==="settings-fail"){send({id,error:{code:-32603,message:"private"}});return;}
    send({id,result:{}});
  }else if(method==="auth/status"){
+   if(mode==="claude-key" || mode==="claude-plan"){
+     const claudeCode=mode==="claude-key"?{kind:"api_key",token:"private"}:{kind:"account",plan:"max",token:"private"};
+     const result={state:"authenticated",accounts:[{active:true,label:"Claude",_meta:{claudeCode}}]};
+     if(mode==="claude-plan")send({method:"auth/status_update",params:result});
+     send({id,result});return;
+   }
    if(mode==="unknown"){
      send({method:"_auth/status_update",params:{authStatus:{kind:"account",label:"old"}}});
      send({id,result:{state:"unknown"}});
@@ -2788,6 +2879,28 @@ async fn inspection_preserves_notification_order_and_redacts_vendor_fields() {
             ),
             _ => assert!(profile.get("authStatus").is_none()),
         }
+    }
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn claude_standard_auth_retains_kind_and_plan_without_private_metadata() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("宿主 data/agents");
+    let mut peer = Peer::new(root.path());
+    for (mode, expected) in [
+        ("claude-key", json!({"kind":"api_key","label":"Claude"})),
+        (
+            "claude-plan",
+            json!({"kind":"account","label":"Claude","account":{"plan":"max"}}),
+        ),
+    ] {
+        register_peer(&dir, "claude", mode, true);
+        peer.send(json!({"id":1,"method":"agent.inspect","params":{"engine":"claude"}}))
+            .await;
+        let frame = peer.read().await;
+        assert_eq!(frame["result"]["authStatus"], expected);
+        assert!(!frame.to_string().contains("private"));
     }
     peer.finish(true).await;
 }
@@ -3764,6 +3877,67 @@ async fn native_provider_rejects_concurrent_changes_and_invalid_files() {
         assert_eq!(reply, json!({"id":7,"error":"ACP_HOST_REQUEST_FAILED"}));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), previous);
     }
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn settings_options_reads_do_not_create_sessions_or_mask_agent_errors() {
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let dir = root.path().join("宿主 data/agents");
+    let params = json!({"engine":"claude"});
+    register_peer(&dir, "claude", "settings-options", true);
+    let mut peer = Peer::new(root.path());
+    let snapshot = peer
+        .agents(&db, "settings.snapshot.refresh", params.clone())
+        .await;
+    let page = peer.agents(&db, "settings.read", params.clone()).await;
+    assert_eq!(
+        page["result"]["configOptions"][1]["currentValue"], "a",
+        "{page}"
+    );
+    assert_eq!(snapshot["result"]["defaults"], page["result"]);
+    let models = peer.agents(&db, "agent.models", params.clone()).await;
+    assert_eq!(models["result"]["data"][0]["isDefault"], true);
+    assert_eq!(
+        db.call("acp.session.background.list", params.clone())
+            .await
+            .unwrap(),
+        json!([])
+    );
+    let mut request = start(root.path(), 1, "temporary");
+    request["method"] = json!("settings.preview");
+    request["params"] = json!({"engine":"claude","values":{}});
+    peer.send(request.clone()).await;
+    let preview = peer.read().await;
+    assert_eq!(
+        preview["result"]["values"],
+        json!({"pick":"a","effort":"low","flag":false}),
+        "{preview}"
+    );
+    register_peer(&dir, "claude", "settings-options-error", true);
+    let failed = peer.agents(&db, "settings.read", params.clone()).await;
+    assert!(failed["error"].is_string() && !failed.to_string().contains("private"));
+    assert!(
+        !std::fs::read_to_string(dir.join("methods"))
+            .unwrap()
+            .contains("session/new")
+    );
+    register_peer(&dir, "claude", "settings-options", true);
+    request["params"]["includeCommands"] = json!(true);
+    peer.send(request).await;
+    let frame = peer.read().await;
+    assert_eq!(frame["operation"], "acp.session.background");
+    peer.send(db.acp_response(frame).await).await;
+    assert_eq!(
+        peer.read().await["result"]["availableCommands"][0]["name"],
+        "review"
+    );
+    let write = json!({"engine":"claude","values":{"pick":"b","effort":"high"}});
+    let saved = peer.agents(&db, "settings.write", write.clone()).await;
+    assert_eq!(saved["result"]["defaults"], write["values"], "{saved}");
+    let read = peer.agents(&db, "settings.read", params).await;
+    assert_eq!(read["result"]["configOptions"][0]["currentValue"], "high");
     peer.finish(true).await;
 }
 
@@ -5605,7 +5779,7 @@ async fn session_config_resumes_bound_task_without_creating_or_rebinding() {
     let db = LocalCatalog::at(root).unwrap();
     let base = root.join("宿主 data");
     let agents = base.join("agents");
-    register_peer(&agents, "acp-custom", "resume", true);
+    register_peer(&agents, "acp-custom", "resume-interleaved", true);
     let mut peer = Peer::new(root);
     let task = json!({"id":"bound","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"已有","pinned":false,"archived":false,"updatedAt":1,"status":"idle"});
     db.call("task.put", task).await.unwrap();
@@ -9202,6 +9376,13 @@ async fn task_fork_is_idempotent_and_only_uses_native_latest_for_whole_history()
     check_native_latest_fork("claude").await;
 }
 
+fn claude_fork_source(base: &Path, root: &Path, key: &str) {
+    let journal = base.join("session-initialization");
+    std::fs::create_dir_all(&journal).unwrap();
+    let record = json!({"version":1,"taskId":"src","provider":"claude","projectId":null,"cwd":root,"sessionId":"hidden-session","phase":"done","configuration":{"model":"haiku","effort":"low","mode":"bypassPermissions"}});
+    std::fs::write(journal.join(format!("{key}.json")), record.to_string()).unwrap();
+}
+
 async fn check_native_latest_fork(engine: &str) {
     use sha2::{Digest, Sha256};
     let tmp = tempfile::tempdir().unwrap();
@@ -9225,6 +9406,9 @@ async fn check_native_latest_fork(engine: &str) {
     db.call("task.put",json!({"id":"src","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":true,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
     let hash = |bytes: &[u8]| codexly_service::encoding::encode_lower_hex(Sha256::digest(bytes));
     let key = hash(b"src");
+    if engine == "claude" {
+        claude_fork_source(&base, root, &key);
+    }
     let dir = base.join("history").join(&key);
     let storage = dir.join("content-attachments");
     let blobs = storage.join("blobs").join(&key);
@@ -9298,12 +9482,30 @@ async fn check_native_latest_fork(engine: &str) {
     )
     .await;
     assert!(fork["result"]["task"]["id"].is_string(), "{fork}");
+    if engine == "claude" {
+        assert_eq!(
+            std::fs::read_to_string(agents.join("methods.fork")).unwrap(),
+            r#"[["model","haiku"],["effort","low"]]"#
+        );
+    }
     assert!(!fork.to_string().contains("forked"));
     assert_eq!(
         fork,
         task_request(&mut peer, &db, root, "temporary", "task.fork", latest).await
     );
     let child = fork["result"]["task"]["id"].as_str().unwrap();
+    if engine == "claude" {
+        // 首次发消息前就应能重启恢复。只落盘分支实际确认的选项，不能带入来源权限。
+        let file = base
+            .join("session-initialization")
+            .join(format!("{}.json", hash(child.as_bytes())));
+        let record: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        assert_eq!(
+            record["configuration"],
+            json!({"model":"haiku","effort":"low"})
+        );
+        assert_eq!(record["sessionId"], "forked");
+    }
     assert_eq!(
         std::fs::read(
             base.join("history")
@@ -9475,6 +9677,9 @@ async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
             .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
                 b"src",
             )));
+        if engine == "claude" {
+            claude_fork_source(&base, root, dir.file_name().unwrap().to_str().unwrap());
+        }
         std::fs::create_dir_all(&dir).unwrap();
         let generation = uuid::Uuid::new_v4().to_string();
         let mut body = json!({"id":"a","status":"completed","items":[{"id":"acp:message:assistant:first","role":"assistant","type":"message","text":"首条"}]});
@@ -9554,6 +9759,14 @@ async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
             );
             std::fs::write(&path, original).unwrap();
         }
+        let journal = base
+            .join("session-initialization")
+            .join(target.file_name().unwrap())
+            .with_extension("json");
+        if engine == "claude" {
+            // 模拟历史副本已发布、配置尚未发布时退出。重试应恢复分支实际接受的值，不能再次调用 fork。
+            std::fs::remove_file(&journal).unwrap();
+        }
         let retry = task_request(&mut peer, &db, root, "temporary", "task.fork", params).await;
         assert_eq!(retry["result"]["task"]["id"], attempted["id"], "{retry}");
         let saved = db
@@ -9561,6 +9774,13 @@ async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
             .await
             .unwrap();
         assert_eq!(saved["sessionId"], attempted["sessionId"]);
+        if engine == "claude" {
+            let record: Value = serde_json::from_slice(&std::fs::read(journal).unwrap()).unwrap();
+            assert_eq!(
+                record["configuration"],
+                json!({"model":"sonnet","effort":"low"})
+            );
+        }
         assert!(!target.join("fork-publication.json").exists());
         let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
         assert_eq!(methods.matches("session/load").count(), 1);

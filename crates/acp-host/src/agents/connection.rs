@@ -13,9 +13,9 @@ use agent_client_protocol::{
             AuthMethod, AuthenticateRequest, BooleanConfigOptionCapabilities, ClientCapabilities,
             ClientSessionCapabilities, CloseSessionRequest, CompactionCapabilities,
             ElicitationCapabilities, ElicitationFormCapabilities, ElicitationUrlCapabilities,
-            Implementation, InitializeRequest, InitializeResponse, LoadSessionRequest,
-            LogoutRequest, NoticeCapabilities, PlanCapabilities, SessionConfigOptionsCapabilities,
-            SubagentCapabilities,
+            Implementation, InitialSessionConfigOption, InitializeRequest, InitializeResponse,
+            LoadSessionRequest, LogoutRequest, NoticeCapabilities, PlanCapabilities,
+            SessionConfigOptionValue, SessionConfigOptionsCapabilities, SubagentCapabilities,
         },
     },
 };
@@ -63,7 +63,8 @@ pub(crate) enum SessionEdit<'a> {
 struct Fork {
     source: String,
     point: Option<(String, bool)>,
-    reply: tokio::sync::oneshot::Sender<String>,
+    initial: Vec<InitialSessionConfigOption>,
+    reply: tokio::sync::oneshot::Sender<(String, Option<Value>)>,
 }
 
 enum Action<'a> {
@@ -520,7 +521,7 @@ async fn exchange(
                 engine,
                 req,
                 saved,
-                caps.session_capabilities.close.is_some(),
+                &caps.session_capabilities,
                 name == "Antigravity ACP Server",
             )
             .await?;
@@ -584,7 +585,7 @@ async fn exchange(
                         engine,
                         settings::Request::inspect(host, cwd, &mut None),
                         saved,
-                        caps.session_capabilities.close.is_some(),
+                        &caps.session_capabilities,
                         name == "Antigravity ACP Server",
                     )
                     .await?;
@@ -1666,9 +1667,25 @@ impl Catalog {
                         record,
                         saved,
                     };
+                    // Claude 复制的是会话记录，可能丢失当前模型。按依赖顺序传入已确认的选择，
+                    // 让 Agent 决定是否接受；不复制权限模式或其他工具授权。
+                    let mut initial = Vec::new();
+                    if engine == "claude"
+                        && let Some(saved) = &previous
+                    {
+                        for key in settings::CLAUDE_FORK_OPTIONS {
+                            if let Some(value) = saved["configuration"][key].as_str() {
+                                initial.push(InitialSessionConfigOption::new(
+                                    key,
+                                    SessionConfigOptionValue::value_id(value.to_owned()),
+                                ));
+                            }
+                        }
+                    }
                     let startup = live::Startup::Fork(Fork {
                         source: id.to_owned(),
                         point: point.take(),
+                        initial,
                         reply,
                     });
                     let mut active = Live::start(
@@ -1682,13 +1699,13 @@ impl Catalog {
                     )
                     .await
                     .ok_or(FAILED)?;
-                    let session = tokio::select! {
+                    let (session, configuration) = tokio::select! {
                         _ = cancel.cancelled() => return Err(FAILED),
                         result = rx => result.map_err(|_| FAILED)?,
                     };
                     active.bind_fork(&session);
                     **slot = Some(active);
-                    return Ok((Value::String(session), None));
+                    return Ok((Value::String(session), configuration));
                 }
                 Restore::Replay(tx) => Action::Load(
                     id,

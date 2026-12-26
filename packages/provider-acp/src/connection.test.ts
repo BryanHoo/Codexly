@@ -103,6 +103,29 @@ it("标准认证按能力查询，推送覆盖完整快照且不从账号列表�
   expect(await connection.readAuthStatus()).toMatchObject({ kind: "none" });
 });
 
+it("Claude 标准身份只读取认证类型和套餐，不带出私有元数据", async () => {
+  const f = fixture({ auth: { status: {} } });
+  f.app.onRequest(acp.methods.agent.auth.status, () => ({
+    state: "authenticated",
+    accounts: [{ label: "Key", _meta: { claudeCode: { kind: "api_key", token: "secret" } } }],
+  }));
+  f.create.mockImplementationOnce(async ({ client }) => {
+    await client.notify(acp.methods.client.auth.statusUpdate, {
+      state: "authenticated",
+      accounts: [{ label: "Claude", _meta: { claudeCode: { kind: "account", plan: "max" } } }],
+    });
+    return { sessionId: "new" };
+  });
+  const connection = await connect(f);
+  expect(await connection.readAuthStatus()).toEqual({ kind: "api_key", label: "Key" });
+  await connection.newSession({ cwd: "/tmp", mcpServers: [] });
+  expect(await connection.readAuthStatus()).toEqual({
+    kind: "account",
+    label: "Claude",
+    account: { plan: "max" },
+  });
+});
+
 it("标准认证的未知状态等待后续通知，不根据账号列表放行", async () => {
   const f = fixture({ auth: { status: {} } });
   f.app.onRequest(acp.methods.agent.auth.status, ({ client }) => {

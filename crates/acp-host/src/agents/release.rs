@@ -80,7 +80,11 @@ pub(super) fn usable(runtime: &Path, record: &Value) -> bool {
     {
         return false;
     }
-    record["engine"] != "codex" || install::codex_complete(&root, path, false)
+    match record["engine"].as_str() {
+        Some("codex") => install::codex_complete(&root, path, false),
+        Some("claude") => install::claude_complete(&root, path),
+        _ => true,
+    }
 }
 
 // 只在宿主启动时扫描一次；预下载在应用启动之后完成时，宿主重建仍使用原版本。

@@ -50,13 +50,20 @@ export class AcpAuthStatusTracker {
       const email = text(active?.email);
       const organization = text(active?.organization);
       const detail = text(active?.description);
+      // Claude 的标准账号元数据只用于区分凭据类型和展示套餐，不能改变 ACP 登录状态。
+      const claude = record(active?._meta?.["claudeCode"]);
+      const kind = claude?.["kind"];
+      const plan = kind === "account" ? text(claude?.["plan"]) : undefined;
+      const account = {
+        ...(email && { email }),
+        ...(organization && { organization }),
+        ...(plan && { plan }),
+      };
       this.#standard = {
-        kind: "account",
+        kind: kind === "api_key" || kind === "gateway" || kind === "external" ? kind : "account",
         label: text(active?.label) ?? "已登录",
         ...(detail && { detail }),
-        ...((email ?? organization) && {
-          account: { ...(email && { email }), ...(organization && { organization }) },
-        }),
+        ...(Object.keys(account).length > 0 && { account }),
       };
     } else if (state === "unauthenticated") {
       this.#standard = { kind: "none", label: "未登录" };

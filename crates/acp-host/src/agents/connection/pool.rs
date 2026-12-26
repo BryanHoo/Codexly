@@ -169,7 +169,7 @@ pub(super) struct Process {
 
 impl Fork {
     async fn request(
-        &self,
+        &mut self,
         cx: &ConnectionTo<Agent>,
         init: &InitializeResponse,
         cwd: &Path,
@@ -191,6 +191,9 @@ impl Fork {
         let cwd = dunce::simplified(cwd);
         let mut req =
             agent_client_protocol::v1::schema::ForkSessionRequest::new(id.to_owned(), cwd);
+        if caps.options.is_some() {
+            req.config_options = std::mem::take(&mut self.initial);
+        }
         if let Some((anchor, full)) = &self.point {
             if !init.agent_capabilities.load_session {
                 return Err(FAILED);
@@ -345,27 +348,28 @@ impl Process {
             let mut active_id = binding.id.clone();
             let result = async {
                 initialize_session(init, &binding.engine, &job.updates)?;
-                if let Some(fork) = job.fork.take() {
+                if let Some(mut fork) = job.fork.take() {
+                    let configured = caps.options.is_some() && !fork.initial.is_empty();
                     let response = fork.request(cx, init, &binding.cwd, job.roots, window.as_ref()).await?;
                     let child: &str = response.session_id.0.as_ref();
                     // fork 返回的会话已经激活。直接挂接原连接，不关闭子会话或再次 load/resume。
-                    let mut state = settings::Session::open(
+                    let config = {
+                        let early = opening.lock().map_err(|_| FAILED)?.remove(child);
+                        let mut shared = job.updates.lock().map_err(|_| FAILED)?;
+                        if let Some(early) = early {
+                            shared.adopt_announcements(early);
+                        }
+                        shared.config.clone()
+                    };
+                    let state = settings::Session::open(
                         cx,
                         response.session_id.clone(),
                         response.config_options,
                         response.modes,
                         codefree,
                         agy,
+                        Some(config),
                     )?;
-                    if let Some(mut early) = opening.lock().map_err(|_| FAILED)?.remove(child) {
-                        if let Some(config) = early.config.take() {
-                            state.update(config)?;
-                        }
-                        job.updates
-                            .lock()
-                            .map_err(|_| FAILED)?
-                            .adopt_announcements(early);
-                    }
                     if !routes.insert(child, &job.updates) {
                         return Err(FAILED);
                     }
@@ -374,7 +378,8 @@ impl Process {
                         // 分支已经创建。源会话清理失败不能吞掉新 ID，否则重试会创建重复分支。
                         let _ = close_session(cx, fork.source.into()).await;
                     }
-                    let _ = fork.reply.send(child.to_owned());
+                    let configuration = if configured { state.fork_configuration() } else { None };
+                    let _ = fork.reply.send((child.to_owned(), configuration));
                     let result = tokio::select! {
                         _ = job.stop.cancelled() => Err(FAILED),
                         result = settings::serve(state, job.updates, job.observer, Some(job.requests), false) => result,
