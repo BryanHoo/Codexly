@@ -5,8 +5,12 @@ pub const BLOCK_BYTES: usize = 16 * 1024;
 pub const OUTPUT_HIGH_BYTES: u64 = 256 * 1024;
 pub const OUTPUT_LOW_BYTES: u64 = 64 * 1024;
 pub const INPUT_QUEUE_BYTES: usize = 64 * 1024;
-pub const PROJECT_SESSIONS: usize = 4;
-pub const GLOBAL_SESSIONS: usize = 12;
+// 只在创建时判断可用并行度，不回收正在运行的 shell。快照还会保留最近 12 个退出记录。
+pub fn project_sessions() -> usize {
+    std::thread::available_parallelism()
+        .map_or(4, usize::from)
+        .clamp(4, 8)
+}
 pub const MAX_COLS: u16 = 500;
 pub const MAX_ROWS: u16 = 200;
 
@@ -102,7 +106,9 @@ pub struct TerminalControlEvent {
     pub event: TerminalEvent,
 }
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TerminalSnapshot {
+    pub project_limit: usize,
     pub generation: String,
     pub sequence: DecimalU64,
     pub terminals: Vec<TerminalMetadata>,

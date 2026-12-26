@@ -36,7 +36,10 @@ export class TerminalRuntime {
     if (pending !== undefined) return pending;
     if (this.disposed) return Promise.reject(new Error("TERMINAL_OWNER_CLOSING"));
     const live = [...this.records.values()].filter(({ metadata }) => metadata.state === "running" || metadata.state === "closing");
-    if (this.creating.size + live.length >= 12 || this.store.liveCount(projectId) >= 4) return Promise.reject(new Error("TERMINAL_LIMIT_REACHED"));
+    const limit = this.store.projectLimit;
+    if (this.creating.size + live.length >= limit * 3 || this.store.liveCount(projectId) >= limit) {
+      return Promise.reject(new Error("TERMINAL_LIMIT_REACHED"));
+    }
     const creation = this.createInner(projectId, rootId, rootPath).finally(() => { this.creating.delete(projectId); this.store.update(projectId, { creating: false }); });
     this.creating.set(projectId, creation);
     return creation;

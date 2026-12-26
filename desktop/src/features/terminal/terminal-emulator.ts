@@ -20,7 +20,26 @@ export async function createTerminalEmulator(callbacks: EmulatorCallbacks): Prom
   const [{ Terminal }, { FitAddon }, { WebglAddon }] = await Promise.all([
     import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/addon-webgl"), import("@xterm/xterm/css/xterm.css"),
   ]);
-  return new Emulator(new Terminal({ cols: 80, rows: 24, scrollback: TERMINAL_LIMITS.scrollback, fontSize: 13, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", cursorBlink: false, allowTransparency: false }), new FitAddon(), WebglAddon, callbacks);
+  // 只在创建终端时读取浏览器公开的粗粒度内存档位，未公开时保留原来的历史深度。
+  const memory =
+    "deviceMemory" in navigator && typeof navigator.deviceMemory === "number"
+      ? navigator.deviceMemory
+      : 4;
+  const scrollback = Math.min(12000, Math.max(3000, Math.floor(memory * 750)));
+  return new Emulator(
+    new Terminal({
+      cols: 80,
+      rows: 24,
+      scrollback,
+      fontSize: 13,
+      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+      cursorBlink: false,
+      allowTransparency: false,
+    }),
+    new FitAddon(),
+    WebglAddon,
+    callbacks,
+  );
 }
 
 class Emulator implements TerminalEmulator {

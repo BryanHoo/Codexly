@@ -11,7 +11,7 @@ function setup() {
   let callbacks: EmulatorCallbacks | undefined;
   const release = vi.fn();
   const client = {
-    connect: vi.fn(async (snapshot, receive) => { event = receive; snapshot({ generation: "g", sequence: "0", terminals: [] }); return vi.fn(); }),
+    connect: vi.fn(async (snapshot, receive) => { event = receive; snapshot({ generation: "g", sequence: "0", projectLimit: 6, terminals: [] }); return vi.fn(); }),
     create: vi.fn(async () => ({ metadata, dispose: release })),
     write: vi.fn(async (): Promise<void> => undefined), ack: vi.fn(async () => undefined), resize: vi.fn(async () => undefined),
     close: vi.fn(async () => undefined), remove: vi.fn(async () => undefined),
@@ -24,6 +24,23 @@ function setup() {
 }
 
 describe("terminal closing", () => {
+  it("honors the native session budget without closing active shells", async () => {
+    const { runtime, client, store } = setup();
+    let next = 0;
+    client.create.mockImplementation(async () => ({
+      metadata: { ...metadata, terminalId: String(next++) },
+      dispose: vi.fn(),
+    }));
+    try {
+      for (let index = 0; index < 6; index++) await runtime.create("p", "r");
+      await expect(runtime.create("p", "r")).rejects.toThrow("TERMINAL_LIMIT_REACHED");
+      expect(store.liveCount("p")).toBe(6);
+      expect(client.close).not.toHaveBeenCalled();
+    } finally {
+      runtime.dispose();
+    }
+  });
+
   it("clears a confirmed close without an exit event and ignores delayed closing events", async () => {
     const test = setup();
     await test.runtime.create("p", "r");

@@ -5,14 +5,10 @@ export const TERMINAL_LIMITS = {
   outputHighBytes: 256 * 1024,
   outputLowBytes: 64 * 1024,
   inputQueueBytes: 64 * 1024,
-  pasteBytes: 1024 * 1024,
   ackBytes: 32 * 1024,
   ackDelayMs: 8,
-  scrollback: 3000,
   maxCols: 500,
   maxRows: 200,
-  projectSessions: 4,
-  globalSessions: 12,
   frameHeaderBytes: 16,
 } as const;
 
@@ -40,7 +36,12 @@ export const TerminalControlEventSchema = Type.Union([
   Type.Object({ sequence: offsetSchema, type: Type.Literal("removed"), data: TerminalScopeSchema }),
 ]);
 export type TerminalControlEvent = Static<typeof TerminalControlEventSchema>;
-export const TerminalSnapshotSchema = Type.Object({ generation: id, sequence: offsetSchema, terminals: Type.Array(TerminalMetadataSchema, { maxItems: 24 }) });
+export const TerminalSnapshotSchema = Type.Object({
+  generation: id,
+  sequence: offsetSchema,
+  projectLimit: Type.Optional(Type.Integer({ minimum: 4, maximum: 8 })),
+  terminals: Type.Array(TerminalMetadataSchema, { maxItems: 36 }),
+});
 export type TerminalSnapshot = Static<typeof TerminalSnapshotSchema>;
 export type CreateTerminalRequest = {
   projectId: string; rootId: string; rootPath?: string; requestId: string; generation: string; cols: number; rows: number;

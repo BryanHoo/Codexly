@@ -373,6 +373,7 @@ impl Registry {
             .collect();
         terminals.sort_by(|left, right| left.scope.terminal_id.cmp(&right.scope.terminal_id));
         TerminalSnapshot {
+            project_limit: crate::domain::project_terminal::project_sessions(),
             generation: self.generation.clone(),
             sequence: DecimalU64(self.sequence),
             terminals,

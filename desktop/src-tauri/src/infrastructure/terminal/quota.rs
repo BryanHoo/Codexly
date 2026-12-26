@@ -1,4 +1,4 @@
-use crate::domain::project_terminal::{GLOBAL_SESSIONS, PROJECT_SESSIONS, TerminalError};
+use crate::domain::project_terminal::{TerminalError, project_sessions};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -9,9 +9,8 @@ pub(super) struct Quotas {
 
 impl Quotas {
     pub fn reserve(&mut self, project: &str) -> Result<(), TerminalError> {
-        if self.total >= GLOBAL_SESSIONS
-            || self.projects.get(project).copied().unwrap_or(0) >= PROJECT_SESSIONS
-        {
+        let limit = project_sessions();
+        if self.total >= limit * 3 || self.projects.get(project).copied().unwrap_or(0) >= limit {
             return Err(TerminalError::LimitReached);
         }
         *self.projects.entry(project.to_owned()).or_default() += 1;

@@ -166,7 +166,7 @@ export function TerminalPanel({
         <Tool
           label={t("terminal.new")}
           disabled={
-            state.creating || rootId === undefined || terminalStore.liveCount(projectId) >= 4
+            state.creating || rootId === undefined || terminalStore.liveCount(projectId) >= terminalStore.projectLimit
           }
           onClick={() => void createTerminal(projectId, rootId, rootPath)}
         >

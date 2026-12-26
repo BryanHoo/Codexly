@@ -19,6 +19,7 @@ export function removeTerminalMetadata(store: TerminalStore, scope: TerminalScop
 }
 
 export function applyTerminalSnapshot(store: TerminalStore, snapshot: TerminalSnapshot): void {
+  store.projectLimit = snapshot.projectLimit ?? 4;
   const grouped = new Map<string, TerminalMetadata[]>();
   for (const metadata of snapshot.terminals) {
     const terminals = grouped.get(metadata.projectId) ?? [];

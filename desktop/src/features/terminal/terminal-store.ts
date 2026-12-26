@@ -12,6 +12,8 @@ export type TerminalProjectState = Readonly<{
 const EMPTY: TerminalProjectState = { terminals: [], selectedId: null, visible: false, height: 280, creating: false, error: null };
 
 export class TerminalStore {
+  // 首次连接前和旧版宿主沿用原额度。连接后创建入口都使用原生快照，避免前端提前拦截。
+  projectLimit = 4;
   private readonly projects = new Map<string, TerminalProjectState>();
   private readonly listeners = new Map<string, Set<() => void>>();
 

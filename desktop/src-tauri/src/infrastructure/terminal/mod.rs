@@ -208,18 +208,19 @@ mod tests {
     #[test]
     fn reserves_project_and_global_limits_and_rolls_back_failed_creation() {
         let mut quotas = Quotas::default();
-        for _ in 0..4 {
+        let limit = crate::domain::project_terminal::project_sessions();
+        for _ in 0..limit {
             quotas.reserve("a").unwrap();
         }
         assert_eq!(quotas.reserve("a"), Err(TerminalError::LimitReached));
-        for _ in 0..4 {
+        for _ in 0..limit {
             quotas.reserve("b").unwrap();
             quotas.reserve("c").unwrap();
         }
         assert_eq!(quotas.reserve("d"), Err(TerminalError::LimitReached));
         quotas.release("a");
         quotas.reserve("d").unwrap();
-        assert_eq!(quotas.total(), 12);
+        assert_eq!(quotas.total(), limit * 3);
     }
 
     #[cfg(target_os = "macos")]
