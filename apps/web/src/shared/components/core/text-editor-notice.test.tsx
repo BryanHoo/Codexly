@@ -31,7 +31,7 @@ it("explains capacity protection persistently and offers an editing retry", () =
 it("explains rejected input and confirms the user can still edit", () => {
   const html = render("input-limit");
   expect(html).toContain('role="alert"');
-  expect(html).toContain("2 MiB");
+  expect(html).toContain("8 MiB");
   expect(html).toContain("继续编辑");
   expect(html).toContain("减少");
   expect(html).toContain("知道了");

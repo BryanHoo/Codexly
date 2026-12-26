@@ -42,7 +42,7 @@ export async function generateAcpText(
       .flatMap((item) => (item.type === "message" && item.role === "assistant" ? [item.text] : []))
       .join("\n")
       .trim();
-    if (Buffer.byteLength(answer) > 128 * 1024) result.reject(new Error("ACP 辅助回答超过预算"));
+    if (Buffer.byteLength(answer) > 640 * 1024) result.reject(new Error("ACP 辅助回答超过预算"));
     else result.resolve(answer);
   });
   // 提前接管拒绝，避免终态先于提交响应到达时出现未处理 Promise。

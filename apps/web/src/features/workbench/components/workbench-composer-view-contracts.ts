@@ -72,6 +72,7 @@ export type WorkbenchComposerViewProps = Readonly<{
   fileMenuOpen: boolean;
   fileSearchError: Error | null;
   fileSearchPending: boolean;
+  filePageActions: readonly { key: "previousPage" | "nextPage"; run: () => void }[];
   fileSearchResults: readonly ProjectFileSearchEntry[];
   fastModeAvailable: boolean;
   fastModeEnabled: boolean;

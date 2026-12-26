@@ -1,3 +1,4 @@
+import { GitDiffPages } from "@codexly/ui/core/git-diff-pages";
 import { useTranslation } from "../../i18n/i18n.js";
 import {
   PatchDiffViewer as SharedPatchDiffViewer,
@@ -23,6 +24,9 @@ export default function PatchDiffViewer({ change }: Readonly<{ change: AgentFile
         >
           {i18n.t("gitHistory.diffTruncated", { ns: "conversation" })}
         </p>
+      ) : null}
+      {change.readPage ? (
+        <GitDiffPages read={change.readPage} path={change.path} language={i18n.language} />
       ) : null}
       <SharedPatchDiffViewer
         unavailableLabel={t("diff.previewUnavailable")}

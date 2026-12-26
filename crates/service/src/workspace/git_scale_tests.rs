@@ -43,20 +43,25 @@ async fn large_status_should_not_fail_when_metadata_exceeds_two_megabytes() {
 }
 
 #[tokio::test]
-async fn large_selection_should_commit_more_than_five_hundred_paths() {
+async fn large_selection_should_commit_more_than_one_thousand_paths() {
     let repo = Repository::new();
-    populate_index(&repo, 600);
+    populate_index(&repo, 1100);
     let status = get_git_status(&repo.0, None, false).await.unwrap();
     let paths: Vec<_> = status
         .staged
         .iter()
         .map(|change| change.path.clone())
         .collect();
+    let context = super::prepare_commit_message(&repo.0, None, &paths, &status.snapshot)
+        .await
+        .unwrap();
+    assert!(context.changes.contains(&paths[1099]));
+    assert!(context.changes.len() <= 512 * 1024);
     super::commit_changes(
         &repo.0,
         None,
         &paths,
-        "large selection",
+        &"提交".repeat(2000),
         "commit",
         &status.snapshot,
     )
@@ -64,7 +69,7 @@ async fn large_selection_should_commit_more_than_five_hundred_paths() {
     .unwrap();
     let after = get_git_status(&repo.0, None, false).await.unwrap();
     assert!(after.staged.is_empty());
-    assert_eq!(after.unstaged.len(), 600);
+    assert_eq!(after.unstaged.len(), 1100);
 }
 
 #[tokio::test]

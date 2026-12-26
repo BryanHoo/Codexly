@@ -46,9 +46,7 @@ pub(super) async fn generate(
         .await?;
     result
         .as_str()
-        .filter(|text| {
-            !text.trim().is_empty() && text.encode_utf16().take(10_001).count() <= 10_000
-        })
+        .filter(|text| codexly_service::generation::valid_output(purpose, text))
         .map(str::to_owned)
         .ok_or_else(|| AppError::Acp("Invalid application generation output".into()))
 }

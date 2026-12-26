@@ -31,6 +31,7 @@ export const ProjectFileSearchSessionIdSchema = Type.String({
 export const ProjectFileSearchQuerySchema = Type.Object(
   {
     query: Type.String({ maxLength: 256 }),
+    cursor: Type.Optional(ProjectRelativePathSchema),
     rootPath: Type.Optional(ProjectRootPathSchema),
     sessionId: ProjectFileSearchSessionIdSchema,
   },
@@ -52,7 +53,10 @@ export const ProjectFileSearchEntrySchema = Type.Object(
 export type ProjectFileSearchEntry = Readonly<Static<typeof ProjectFileSearchEntrySchema>>;
 
 export const ProjectFileSearchPageSchema = Type.Object(
-  { data: Type.Array(ProjectFileSearchEntrySchema, { maxItems: 50 }) },
+  {
+    data: Type.Array(ProjectFileSearchEntrySchema, { maxItems: 50 }),
+    nextCursor: Type.Optional(ProjectRelativePathSchema),
+  },
   { additionalProperties: false },
 );
 

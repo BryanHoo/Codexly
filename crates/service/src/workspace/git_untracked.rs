@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use super::path_guard::WorkspaceError;
 
@@ -8,6 +8,15 @@ use super::path_guard::WorkspaceError;
 pub(super) async fn read_content(
     path: &Path,
     repo: &Path,
+    limit: usize,
+) -> Result<Vec<u8>, WorkspaceError> {
+    read_window(path, repo, 0, limit).await
+}
+
+pub(super) async fn read_window(
+    path: &Path,
+    repo: &Path,
+    offset: usize,
     limit: usize,
 ) -> Result<Vec<u8>, WorkspaceError> {
     if limit == 0 {
@@ -33,9 +42,12 @@ pub(super) async fn read_content(
     options.custom_flags(nix::libc::O_NOFOLLOW);
     #[cfg(windows)]
     options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
-    let file = options.open(path).await?;
+    let mut file = options.open(path).await?;
     if !file.metadata().await?.is_file() {
         return Err(WorkspaceError::InvalidPath);
+    }
+    if offset > 0 {
+        file.seek(std::io::SeekFrom::Start(offset as u64)).await?;
     }
     let mut bytes = Vec::with_capacity(limit.min(8 * 1024));
     file.take(limit as u64).read_to_end(&mut bytes).await?;

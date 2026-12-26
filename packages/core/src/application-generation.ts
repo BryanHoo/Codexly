@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import {
   buildPromptOptimizationInput,
   PROMPT_OPTIMIZATION_SYSTEM,
+  MAX_OPTIMIZE_LENGTH,
   type AgentEngine,
 } from "@codexly/protocol";
 import {
@@ -47,8 +48,8 @@ function promptFor(
   ].join("\n\n");
 }
 
-function parseMessage(output: string): string {
-  if (Buffer.byteLength(output, "utf8") > 128 * 1024)
+function parseMessage(output: string, optimize: boolean): string {
+  if (Buffer.byteLength(output, "utf8") > (optimize ? 640 : 128) * 1024)
     throw new Error("Application generation output exceeds limit");
   const value: unknown = JSON.parse(output);
   if (
@@ -61,7 +62,7 @@ function parseMessage(output: string): string {
   )
     throw new Error("Invalid application generation output");
   const message = value.message.trim();
-  if (!message || value.message.length > 10_000)
+  if (!message || value.message.length > (optimize ? MAX_OPTIMIZE_LENGTH : 10_000))
     throw new Error("Invalid application generation message");
   return message;
 }
@@ -91,5 +92,7 @@ export async function generateApplicationText(
     combined,
   );
   combined.throwIfAborted();
-  return request.purpose === "title" ? parseTaskTitle(output) : parseMessage(output);
+  return request.purpose === "title"
+    ? parseTaskTitle(output)
+    : parseMessage(output, request.purpose === "optimize");
 }

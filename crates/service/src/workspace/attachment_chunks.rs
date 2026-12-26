@@ -83,11 +83,7 @@ pub async fn store_chunk(
         upload
     } else {
         let kind = super::validate_content(kind, name, bytes)?;
-        let max = if kind == "file" && super::is_audio_name(name) {
-            super::MAX_AUDIO_BYTES
-        } else {
-            super::max_content_bytes(kind)?
-        };
+        let max = super::max_content_bytes(kind)?;
         super::validate_size(total, max, kind)?;
         let (directory, file, path) = tokio::task::spawn_blocking(move || {
             std::fs::create_dir_all(&directory)?;

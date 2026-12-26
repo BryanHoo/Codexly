@@ -8,7 +8,6 @@ export const globalSearch = {
   empty: "没有找到匹配结果",
   error: "搜索失败，请重试",
   fileHint: "按文件名和路径搜索",
-  fileLimit: "仅显示前 50 个文件，请细化关键词",
   files: "项目文件",
   hint: "输入关键词，搜索所有项目和临时任务",
   history: "历史记录",

@@ -3,7 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import { notifyActionError } from "../../notifications/action-notifications.js";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
-import { classifyMessageAttachment } from "../project-file-reference.js";
+import {
+  classifyMessageAttachment,
+  MAX_MESSAGE_SOURCE_ATTACHMENT_BYTES,
+} from "../project-file-reference.js";
 import type { AgentMessageAttachment } from "@/protocol/index.js";
 import type { ReactNode } from "react";
 
@@ -39,7 +42,12 @@ export function MessageFileAttachment({
         data={{ ...attachment, previewUrl: "" }}
         data-message-attachment="directory"
       >
-        {children ?? <><AttachmentPreview /><AttachmentInfo /></>}
+        {children ?? (
+          <>
+            <AttachmentPreview />
+            <AttachmentInfo />
+          </>
+        )}
       </Attachment>
     );
   }
@@ -54,7 +62,11 @@ export function MessageFileAttachment({
   );
   const kind = classifyMessageAttachment(attachment);
   // 大型历史文件不要经自定义 URI 整份拷进 WebView，交给已校验任务归属的系统打开入口。
-  const openNative = projectId && taskId && attachment.id.startsWith("history-") && attachment.size > 16 * 1024 * 1024;
+  const openNative =
+    projectId &&
+    taskId &&
+    attachment.id.startsWith("history-") &&
+    attachment.size > 16 * 1024 * 1024;
   if (kind === "pdf" && !openNative) {
     return (
       <PdfAttachment
@@ -70,9 +82,13 @@ export function MessageFileAttachment({
           className,
         )}
         onOpen={() => {
-          const open = projectId && taskId && attachment.id.startsWith("history-")
-            ? nativeClient.openTaskAttachment(projectId, taskId, attachment.id)
-            : nativeClient.openProject("temporary", undefined, { appId: "system-default", path: attachment.id });
+          const open =
+            projectId && taskId && attachment.id.startsWith("history-")
+              ? nativeClient.openTaskAttachment(projectId, taskId, attachment.id)
+              : nativeClient.openProject("temporary", undefined, {
+                  appId: "system-default",
+                  path: attachment.id,
+                });
           void open.catch(notifyActionError);
         }}
       >
@@ -80,44 +96,70 @@ export function MessageFileAttachment({
       </PdfAttachment>
     );
   }
-  // WebView 可能忽略 download 并替换整个窗口。Markdown 走受控预览，大文件沿用平台打开方式。
+  // 大源码只按页预览，下载或系统打开仍走原来的授权入口。
   const markdown = /\.md$/iu.test(attachment.name);
   const triggerClassName = cn("block h-auto max-w-full rounded-control p-0 text-left", className);
-  const card = markdown && kind === "source" ? (
-    <MessageSourceAttachment
-      name={attachment.name}
-      triggerChildren={content}
-      triggerClassName={triggerClassName}
-      url={url}
-    />
-  ) : (markdown || openNative) && projectId && taskId ? (
-    <button
-      type="button"
-      className={triggerClassName}
-      aria-label={i18n.t("timeline.openAttachment", { name: attachment.name, ns: "conversation" })}
-      onClick={() => {
-        void nativeClient.openTaskAttachment(projectId, taskId, attachment.id).catch(notifyActionError);
-      }}
-    >
-      {content}
-    </button>
-  ) : (
-    <a
-      aria-label={i18n.t("timeline.downloadAttachment", {
-        name: attachment.name,
-        ns: "conversation",
-      })}
-      className={cn(
-        "block max-w-full rounded-control transition-opacity hover:opacity-90 focus-visible:shadow-focus",
-        className,
-      )}
-      data-message-attachment={attachment.kind}
-      download={attachment.name}
-      href={url}
-    >
-      {content}
-    </a>
-  );
+  const card =
+    (markdown || attachment.size > MAX_MESSAGE_SOURCE_ATTACHMENT_BYTES) && kind === "source" ? (
+      <MessageSourceAttachment
+        size={attachment.size}
+        fallback={
+          projectId && taskId && attachment.id.startsWith("history-") ? (
+            <button
+              className="truncate text-brand"
+              type="button"
+              onClick={() => {
+                void nativeClient
+                  .openTaskAttachment(projectId, taskId, attachment.id)
+                  .catch(notifyActionError);
+              }}
+            >
+              {i18n.t("timeline.openAttachment", { name: attachment.name, ns: "conversation" })}
+            </button>
+          ) : (
+            <a className="truncate text-brand" href={url} download={attachment.name}>
+              {i18n.t("timeline.downloadAttachment", { name: attachment.name, ns: "conversation" })}
+            </a>
+          )
+        }
+        name={attachment.name}
+        triggerChildren={content}
+        triggerClassName={triggerClassName}
+        url={url}
+      />
+    ) : (markdown || openNative) && projectId && taskId ? (
+      <button
+        type="button"
+        className={triggerClassName}
+        aria-label={i18n.t("timeline.openAttachment", {
+          name: attachment.name,
+          ns: "conversation",
+        })}
+        onClick={() => {
+          void nativeClient
+            .openTaskAttachment(projectId, taskId, attachment.id)
+            .catch(notifyActionError);
+        }}
+      >
+        {content}
+      </button>
+    ) : (
+      <a
+        aria-label={i18n.t("timeline.downloadAttachment", {
+          name: attachment.name,
+          ns: "conversation",
+        })}
+        className={cn(
+          "block max-w-full rounded-control transition-opacity hover:opacity-90 focus-visible:shadow-focus",
+          className,
+        )}
+        data-message-attachment={attachment.kind}
+        download={attachment.name}
+        href={url}
+      >
+        {content}
+      </a>
+    );
 
   const sourceId = attachment.continuationSourceTaskId;
   if (!sourceId || !projectId) return card;

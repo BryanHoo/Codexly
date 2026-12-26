@@ -72,7 +72,7 @@ pub async fn write(
         };
         let files = draft["attachments"]
             .as_array()
-            .filter(|a| a.len() <= 32)
+            .filter(|a| a.len() <= codexly_service::workspace::MAX_ATTACHMENT_REFS)
             .ok_or_else(invalid)?;
         for file in files {
             let key = file["id"].as_str().ok_or_else(invalid)?;

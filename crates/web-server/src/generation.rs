@@ -46,7 +46,6 @@ pub async fn generate(
         if input
             .engine
             .is_some_and(|e| !matches!(e.as_str(), "codex" | "claude"))
-            || input.paths.len() > 1000
         {
             return Err(invalid());
         }
@@ -77,7 +76,7 @@ pub async fn generate(
     let generated = host::call(&state, "application.generate", params, scope).await?;
     let text = generated
         .as_str()
-        .filter(|s| !s.trim().is_empty() && s.encode_utf16().count() <= 10000)
+        .filter(|s| generation::valid_output(purpose, s))
         .ok_or_else(|| {
             error(
                 StatusCode::BAD_GATEWAY,

@@ -273,6 +273,8 @@ export const conversation = {
     copied: "Copied",
     copyMarkdown: "Copy Markdown",
     downloadAttachment: "Download attachment {{name}}",
+    previousPage: "Previous page",
+    nextPage: "Next page",
     openAttachment: "Open attachment {{name}}",
     emptyAfter: "?",
     emptyBefore: "What should we do in",

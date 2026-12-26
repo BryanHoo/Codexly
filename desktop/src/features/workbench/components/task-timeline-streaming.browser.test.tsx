@@ -1,3 +1,5 @@
+import "../../../shared/styles/globals.css";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
@@ -33,9 +35,16 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
 
 it("大日志从当前任务授权的系统入口打开", async () => {
   await changeAppLanguage("zh-CN");
+  using fetchPage = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    const data = new Uint8Array(131075).fill(97);
+    return new Response(data, {
+      status: 206,
+      headers: { "Content-Range": "bytes 0-131074/17825792" },
+    });
+  });
   using open = vi.spyOn(nativeClient, "openTaskAttachment").mockResolvedValue({ attachmentId: "history-log", status: "opened" });
   await using screen = await render(
-    <TooltipProvider>
+    <QueryClientProvider client={new QueryClient()}><TooltipProvider>
       <TimelineItemContent
         isLastTurnItem
         item={{
@@ -50,12 +59,18 @@ it("大日志从当前任务授权的系统入口打开", async () => {
         taskId="task"
         turnStatus="completed"
       />
-    </TooltipProvider>,
+    </TooltipProvider></QueryClientProvider>,
   );
   await screen.getByRole("button", { name: /已保存日志/u }).click();
   const original = screen.getByRole("button", { name: "打开附件 完整命令输出-1.txt" });
   await expect.element(original).toBeVisible();
   await original.click();
+  await expect.element(screen.getByRole("button", { name: "下一页" })).toBeVisible();
+  expect(fetchPage.mock.calls.at(-1)?.[1]?.headers).toEqual({ Range: "bytes=0-131074" });
+  await screen
+    .getByRole("dialog")
+    .getByRole("button", { name: "打开附件 完整命令输出-1.txt" })
+    .click();
   expect(open).toHaveBeenCalledWith("project", "task", "history-log");
 });
 

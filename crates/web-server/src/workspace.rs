@@ -31,7 +31,7 @@ pub fn routes(app: Router<App>, prefix: &str) -> Router<App> {
         .route(&format!("{prefix}/files/download"), get(download))
         .route(
             &format!("{prefix}/files/text"),
-            post(save).layer(DefaultBodyLimit::max(12 * 1024 * 1024 + 8192)),
+            post(save).layer(DefaultBodyLimit::max(6 * service::MAX_TEXT_BYTES + 8192)),
         )
 }
 
@@ -367,8 +367,8 @@ async fn git(
                         .await
                         .map_err(failure)?
                 ),
-                (false, false, None, Some(path), Some(staged)) => json!(
-                    service::get_git_file_status(&root, repository, path, staged)
+                (false, false, cursor, Some(path), Some(staged)) => json!(
+                    service::get_git_file_page(&root, repository, path, staged, cursor)
                         .await
                         .map_err(failure)?
                 ),
@@ -396,11 +396,12 @@ async fn git(
                 .map_err(failure)?
         ),
         Some("commit-diff") => json!(
-            service::get_commit_diff(
+            service::get_commit_diff_page(
                 &root,
                 repository,
                 field("sha").ok_or_else(invalid)?,
-                field("path").ok_or_else(invalid)?
+                field("path").ok_or_else(invalid)?,
+                cursor
             )
             .await
             .map_err(failure)?
@@ -433,7 +434,11 @@ pub fn writes(mut app: Router<App>, prefix: &str) -> Router<App> {
     for action in ["create", "rename", "delete"] {
         app = app.route(&format!("{prefix}/files/{action}"), post(edit));
     }
-    for action in ["branches", "branch", "discard", "commits"] {
+    app = app.route(
+        &format!("{prefix}/git/commits"),
+        post(change_git).layer(DefaultBodyLimit::max(mutations::GIT_BODY_LIMIT)),
+    );
+    for action in ["branches", "branch", "discard"] {
         app = app.route(&format!("{prefix}/git/{action}"), post(change_git));
     }
     for action in ["task-worktrees", "worktrees", "worktree"] {
@@ -573,7 +578,7 @@ async fn change_git(
                 .await
                 .map_err(failure)?;
         }
-        Some("commits") if paths.len() <= 1000 => {
+        Some("commits") => {
             let commit = service::commit_changes(
                 &root,
                 repo,
@@ -661,7 +666,13 @@ async fn search_files(
     }
     let page = state
         .file_search
-        .search(&root, &catalog::root_id(path), query, &session)
+        .search_page(
+            &root,
+            &catalog::root_id(path),
+            query,
+            &session,
+            q.get("cursor").map(String::as_str),
+        )
         .await
         .map_err(failure)?;
     // 缓存中的路径可能已被替换为符号链接，返回结果前重新检查。
@@ -672,7 +683,11 @@ async fn search_files(
             data.push(item);
         }
     }
-    Ok(Json(json!({"data":data})))
+    let mut response = json!({"data":data});
+    if let Some(cursor) = page.next_cursor {
+        response["nextCursor"] = json!(cursor);
+    }
+    Ok(Json(response))
 }
 
 async fn cancel_search(State(state): State<App>, Path(path): Path<Params>, body: Input) -> Reply {

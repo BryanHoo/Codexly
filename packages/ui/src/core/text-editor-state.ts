@@ -6,7 +6,9 @@ import {
   type Transaction,
 } from "@codemirror/state";
 
-export const MAX_TEXT_EDITOR_BYTES = 2 * 1024 * 1024;
+import { MAX_TEXT_FILE_BYTES } from "@codexly/protocol";
+
+export const MAX_TEXT_EDITOR_BYTES = MAX_TEXT_FILE_BYTES;
 export const MAX_TEXT_EDITOR_PARSE_BYTES = 256 * 1024;
 
 function utf8Bytes(value: string): number {

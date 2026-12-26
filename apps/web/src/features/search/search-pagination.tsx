@@ -11,7 +11,7 @@ export function SearchPagination({
   setCursors,
 }: Readonly<{
   cursors: (string | undefined)[];
-  kind: "tasks" | "history";
+  kind: "tasks" | "history" | "files";
   nextCursor: string | null | undefined;
   setCursors: Dispatch<SetStateAction<(string | undefined)[]>>;
 }>) {

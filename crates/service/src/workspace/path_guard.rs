@@ -4,7 +4,7 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum WorkspaceError {
-    #[error("Only project UTF-8 text files up to 2 MiB with consistent line endings can be edited")]
+    #[error("Only project UTF-8 text files up to 8 MiB with consistent line endings can be edited")]
     TextFileUnsupported,
     #[error("File changed on disk; reload before saving")]
     TextFileConflict,

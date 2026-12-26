@@ -33,10 +33,10 @@ export const textFileEditorChinese: TextFileEditorLabels = {
   fileNotFound: "当前工作区找不到此文件。请检查文件路径，或切换到包含该文件的工作区后重新打开。",
   saveError: "保存失败，修改已保留。请重试保存或按 ⌘/Ctrl+S。",
   conflict: "磁盘已更新，草稿已保留。请比较内容后处理冲突。",
-  inputLimit: "输入会超过 2 MiB，未应用，原文未变。请减少粘贴量后继续编辑。",
+  inputLimit: "输入会超过 8 MiB，未应用，原文未变。请减少粘贴量后继续编辑。",
   capacity:
     "为保护未保存草稿，编辑容量已满。当前只读，仍可查看和复制；请保存草稿或关闭已保存文件后重试编辑。",
-  unsupported: "仅支持 2 MiB 内的 UTF-8 文本。当前只读，可查看和复制。",
+  unsupported: "仅支持 8 MiB 内的 UTF-8 文本。当前只读，可查看和复制。",
   plainText: "大文件已暂停语法高亮，编辑和保存正常；缩小后恢复高亮。",
   retryEdit: "重试编辑",
   retrySave: "重试保存",
@@ -58,11 +58,11 @@ export const textFileEditorEnglish: TextFileEditorLabels = {
   conflict:
     "Another program changed this file. Your draft is retained. Compare with disk to choose a version, or return to editing to merge your changes.",
   inputLimit:
-    "This input would make the file exceed 2 MiB, so it was not applied. Your existing content is unchanged and you can keep editing. Paste less text or remove some content first.",
+    "This input would make the file exceed 8 MiB, so it was not applied. Your existing content is unchanged and you can keep editing. Paste less text or remove some content first.",
   capacity:
     "To protect your unsaved edits, no more files can be opened for editing right now. This file is read-only; you can still view and copy it. Save or resolve other drafts, or close saved editors, then retry editing.",
   unsupported:
-    "Editing currently supports UTF-8 text files up to 2 MiB. This file is shown read-only, so you can still view and copy its contents.",
+    "Editing currently supports UTF-8 text files up to 8 MiB. This file is shown read-only, so you can still view and copy its contents.",
   plainText:
     "Syntax highlighting is paused to keep this large file responsive. You can still edit and save normally. Highlighting returns automatically when the content is smaller.",
   retryEdit: "Retry editing",

@@ -164,6 +164,24 @@ async fn git_read_should_mark_large_patch_as_truncated() {
     let change = serde_json::to_value(&status.unstaged[0]).unwrap();
     assert_eq!(change["truncated"], true);
     assert!(status.unstaged[0].diff.len() <= 512 * 1024);
+    let mut cursor = Some("0".to_owned());
+    let mut patch = String::new();
+    let mut previous = String::new();
+    while let Some(next) = cursor {
+        let page = super::get_git_file_page(&repo.0, None, "old.txt", false, Some(&next))
+            .await
+            .unwrap();
+        patch.push_str(&page.unstaged[0].diff);
+        previous = next;
+        cursor = page.next_cursor;
+    }
+    assert_eq!(patch.matches("+new\n").count(), 150_000);
+    fs::write(repo.0.join("old.txt"), "changed").unwrap();
+    assert!(
+        super::get_git_file_page(&repo.0, None, "old.txt", false, Some(&previous))
+            .await
+            .is_err()
+    );
 }
 
 #[cfg(unix)]

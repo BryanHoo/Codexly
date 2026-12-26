@@ -416,6 +416,18 @@ test("大批 Git 变更完整显示并按需读取最后一个文件", async ({ 
     expect(query.has("includeDiff")).toBe(false);
     const path = query.get("diffPath");
     const metadata = query.has("paged");
+    const cursor = query.get("cursor");
+    if (path && cursor) {
+      return route.fulfill({
+        json: {
+          ...projectGitStatus,
+          unstaged: [
+            { path, kind: "update", diff: cursor === "0" ? "第一页正文" : "后续补丁正文" },
+          ],
+          nextCursor: cursor === "0" ? projectGitStatus.snapshot + ":131072" : null,
+        },
+      });
+    }
     if (path) {
       expect(query.get("diffStaged")).toBe("false");
       previews.push(path);
@@ -453,4 +465,12 @@ test("大批 Git 变更完整显示并按需读取最后一个文件", async ({ 
   await expect(content).toContainText("preview-file-499.ts");
   await expect(content.getByRole("status")).toBeVisible();
   expect(previews).toEqual(["file-000.ts", "file-499.ts"]);
+  await content.getByRole("button", { name: "分页查看完整差异" }).click();
+  const dialog = page.getByRole("dialog", { name: "file-499.ts" });
+  await expect(dialog).toContainText("第一页正文");
+  await dialog.getByRole("button", { name: "下一页" }).click();
+  await expect(dialog).toContainText("后续补丁正文");
+  await expect(dialog.getByRole("button", { name: "下一页" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "上一页" }).click();
+  await expect(dialog).toContainText("第一页正文");
 });

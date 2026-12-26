@@ -31,10 +31,9 @@ export const ApplicationPreferencesSchema = Type.Object(
     autoTaskTitleEnabled: Type.Optional(Type.Boolean()),
     commitMessageGenerationEnabled: Type.Optional(Type.Boolean()),
     promptOptimizationEnabled: Type.Optional(Type.Boolean()),
-    // 已保存的长提示词继续可读，新的编辑只接受 500 字符以内的内容。
-    commitMessagePrompt: Type.String({ maxLength: 4000 }),
-    taskTitlePrompt: Type.String({ maxLength: 4000 }),
-    promptOptimizationPrompt: Type.String({ maxLength: 4000 }),
+    commitMessagePrompt: Type.String({ maxLength: GENERATION_PROMPT_MAX_LENGTH }),
+    taskTitlePrompt: Type.String({ maxLength: GENERATION_PROMPT_MAX_LENGTH }),
+    promptOptimizationPrompt: Type.String({ maxLength: GENERATION_PROMPT_MAX_LENGTH }),
     defaultOpenAppId: Type.Union([
       Type.Exclude(ProjectOpenAppIdSchema, Type.Literal("system-default")),
       // 原生旧版本已有该应用；跨端私有偏好必须无损保留，实际打开仍核对宿主能力。
@@ -84,12 +83,10 @@ export const SaveAgentInstructionsSchema = Type.Object(
 );
 export type SaveAgentInstructions = Static<typeof SaveAgentInstructionsSchema>;
 
-const editablePreferences = Type.Object({
-  ...Type.Omit(ApplicationPreferencesSchema, ["defaultAgent", "defaultModel"]).properties,
-  commitMessagePrompt: Type.String({ maxLength: GENERATION_PROMPT_MAX_LENGTH }),
-  taskTitlePrompt: Type.String({ maxLength: GENERATION_PROMPT_MAX_LENGTH }),
-  promptOptimizationPrompt: Type.String({ maxLength: GENERATION_PROMPT_MAX_LENGTH }),
-});
+const editablePreferences = Type.Omit(ApplicationPreferencesSchema, [
+  "defaultAgent",
+  "defaultModel",
+]);
 
 // 引擎和模型必须作为一组修改，避免把旧引擎的原始模型 ID 绑定给新引擎。
 export const ApplicationPreferencesPatchSchema = Type.Union([

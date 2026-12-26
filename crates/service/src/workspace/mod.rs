@@ -53,9 +53,9 @@ mod git_tests;
 mod git_workflow_tests;
 
 pub use attachments::{
-    AttachmentBudget, InlineTextBudget, MAX_FILE_TOTAL_BYTES, MAX_IMAGE_TOTAL_BYTES, MAX_IMAGES,
-    import_attachment, import_web_attachment, max_content_bytes, media_type, store_attachment,
-    store_chunk, validate_attachment,
+    AttachmentBudget, InlineTextBudget, MAX_ATTACHMENT_REFS, MAX_FILE_TOTAL_BYTES,
+    MAX_IMAGE_TOTAL_BYTES, MAX_IMAGES, import_attachment, import_web_attachment, max_content_bytes,
+    media_type, store_attachment, store_chunk, validate_attachment,
 };
 pub use file_search::ProjectFileSearch;
 pub use files::{
@@ -64,7 +64,10 @@ pub use files::{
 };
 pub use git_commit_context::prepare_commit_message;
 pub use git_discard::discard_changes;
-pub use git_read::{get_commit_diff, get_commit_files, get_git_file_status, get_git_history};
+pub use git_history::get_commit_diff_page;
+pub use git_read::{
+    get_commit_diff, get_commit_files, get_git_file_page, get_git_file_status, get_git_history,
+};
 pub use git_remote::{PushMutationInput, RemoteAction, operate_project_remote};
 pub use git_status_page::get_git_status_page;
 pub use git_worktree::{create_worktree, list_worktrees, switch_worktree};
@@ -72,7 +75,8 @@ pub use git_write::{commit_changes, create_branch, git_lock, push_commits, switc
 pub use open::{open_path, platform_apps};
 pub use path_guard::{WorkspaceError, canonical_root, resolve_existing};
 pub use text_files::{
-    SaveTextInput, read_text_file, read_text_file_revision, revision_of, save_text_file,
+    MAX_TEXT_BYTES, SaveTextInput, read_text_file, read_text_file_revision, revision_of,
+    save_text_file,
 };
 
 pub use git_read::get_git_status;

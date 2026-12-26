@@ -8,7 +8,7 @@ import { useTranslation } from "../../../i18n/i18n.js";
 
 type Props = Pick<
   MessageSourceAttachmentProps,
-  "name" | "triggerChildren" | "triggerClassName" | "url"
+  "name" | "size" | "fallback" | "triggerChildren" | "triggerClassName" | "url"
 >;
 
 export function MessageSourceAttachment(props: Props) {
@@ -18,6 +18,8 @@ export function MessageSourceAttachment(props: Props) {
     <SharedMessageSourceAttachment
       {...props}
       labels={{
+        previous: t("timeline.previousPage", { ns: "conversation" }),
+        next: t("timeline.nextPage", { ns: "conversation" }),
         open: t("timeline.openAttachment", { name: props.name, ns: "conversation" }),
         close: t("projectDialog.closeSource", { ns: "workbench" }),
         loading: t("projectDialog.loadingSource", { ns: "workbench" }),

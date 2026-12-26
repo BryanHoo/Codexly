@@ -81,11 +81,15 @@ function ComposerAttachmentTrigger({
   if (kind === "source" && url) {
     return (
       <MessageSourceAttachment
+        size={file.size}
+        file={file.source === "browser" ? file.file : undefined}
         name={name}
         url={url}
         triggerChildren={children}
         triggerClassName={triggerClassName}
         labels={{
+          previous: t("conversation:timeline.previousPage"),
+          next: t("conversation:timeline.nextPage"),
           open: openLabel,
           close: t("workbench:projectDialog.closeSource"),
           loading: t("workbench:projectDialog.loadingSource"),

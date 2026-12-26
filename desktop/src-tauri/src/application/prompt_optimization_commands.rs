@@ -16,7 +16,7 @@ pub async fn optimize_prompt(
     super::application_generation::validate(agent_runtime.as_deref(), request_id.as_deref())?;
     state
         .run_cancellable(request_id.as_deref(), async {
-            if text.trim().is_empty() || text.chars().count() > 32_000 {
+            if codexly_service::generation::validate_input("optimize", &text).is_err() {
                 return Err(AppError::FilesystemRequestFailed);
             }
             let directory = crate::infrastructure::app_data::directory(&app)

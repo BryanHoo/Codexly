@@ -11,6 +11,15 @@ fn paste_budget_counts_utf8_names_and_preserves_remaining_space() {
     assert!(!budget.reserve("a", 1));
 }
 
+#[test]
+fn linked_audio_uses_the_file_budget() {
+    let bytes = vec![0; 50 * 1024 * 1024 + 1];
+    assert_eq!(
+        super::validate_content("file", "recording.wav", &bytes).unwrap(),
+        "file"
+    );
+}
+
 #[tokio::test]
 async fn oversized_host_file_should_report_the_attachment_limit() {
     let unique = SystemTime::now()

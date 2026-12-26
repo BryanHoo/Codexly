@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, LazyLock, Mutex, Weak},
 };
 
-const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_TEXT_BYTES: usize = 8 * 1024 * 1024;
 type SaveLocks = Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>;
 static SAVE_LOCKS: LazyLock<SaveLocks> = LazyLock::new(|| Mutex::new(HashMap::new()));
 

@@ -1,6 +1,6 @@
 import { Type, type Static } from "@sinclair/typebox";
 
-export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+export const MAX_TEXT_FILE_BYTES = 8 * 1024 * 1024;
 export const ProjectTextFileRevisionSchema = Type.Object(
   { revision: Type.String({ pattern: "^[a-f0-9]{64}$" }) },
   { additionalProperties: false },

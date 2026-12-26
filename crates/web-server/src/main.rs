@@ -214,7 +214,7 @@ fn router(state: App) -> Router {
             )
             .route(
                 &format!("{prefix}/git/commit-message"),
-                post(generation::generate),
+                post(generation::generate).layer(DefaultBodyLimit::max(mutations::GIT_BODY_LIMIT)),
             )
             .route(
                 &format!("{task}/async-questions/dismiss"),

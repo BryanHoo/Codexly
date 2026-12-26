@@ -129,7 +129,7 @@ it("keeps the save failure visible when an input-limit notice is dismissed", asy
   session.update(session.state.update({ changes: { from: 0, insert: "保留" } }).state);
   await session.flush();
   session.update(
-    session.state.update({ changes: { from: 0, insert: "a".repeat(2 * 1024 * 1024) } }).state,
+    session.state.update({ changes: { from: 0, insert: "a".repeat(8 * 1024 * 1024) } }).state,
   );
   expect(session.feedback).toBe("input-limit");
   session.dismissInputLimit();
@@ -140,7 +140,7 @@ it("keeps the save failure visible when an input-limit notice is dismissed", asy
 it("clears the input-limit notice on the next accepted edit and keeps ordinary editing available", () => {
   const { session } = setup();
   session.update(
-    session.state.update({ changes: { from: 0, insert: "a".repeat(2 * 1024 * 1024) } }).state,
+    session.state.update({ changes: { from: 0, insert: "a".repeat(8 * 1024 * 1024) } }).state,
   );
   expect(session.feedback).toBe("input-limit");
   session.update(session.state.update({ changes: { from: 0, insert: "可以继续" } }).state);
@@ -180,7 +180,7 @@ it("restores a failed draft after changing files and releases it after a success
 
 it("rejects an oversized edit without calling the file service", async () => {
   const { session, edit, save, notify } = setup();
-  edit("a".repeat(2 * 1024 * 1024 + 1));
+  edit("a".repeat(8 * 1024 * 1024 + 1));
   expect(await session.flush()).toBe(false);
   expect(save).not.toHaveBeenCalled();
   expect(session.dirty).toBe(true);

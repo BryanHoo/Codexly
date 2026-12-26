@@ -10,7 +10,7 @@ use crate::encoding::encode_lower_hex;
 use super::path_guard::WorkspaceError;
 
 const MAX_TEXT_BYTES: usize = 1024 * 1024;
-const MAX_AUDIO_BYTES: usize = 50 * 1024 * 1024;
+pub const MAX_ATTACHMENT_REFS: usize = 1500;
 const MAX_FILE_BYTES: usize = 512 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 50 * 1024 * 1024;
 static TEMP_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -165,11 +165,7 @@ async fn import_into(
     } else {
         kind
     };
-    let max_bytes = if kind == "file" && is_audio_name(name_from_path(&source)?) {
-        MAX_AUDIO_BYTES
-    } else {
-        max_content_bytes(kind)?
-    };
+    let max_bytes = max_content_bytes(kind)?;
     if size > max_bytes {
         return Err(WorkspaceError::AttachmentTooLarge {
             maximum_bytes: max_bytes,
@@ -249,15 +245,7 @@ fn validate_content(kind: &str, name: &str, bytes: &[u8]) -> Result<&'static str
         return Err(WorkspaceError::InvalidPath);
     }
     match kind {
-        "file" => validate_size(
-            bytes.len(),
-            if is_audio_name(name) {
-                MAX_AUDIO_BYTES
-            } else {
-                MAX_FILE_BYTES
-            },
-            "file",
-        ),
+        "file" => validate_size(bytes.len(), MAX_FILE_BYTES, "file"),
         "text" if std::str::from_utf8(bytes).is_ok() => {
             validate_size(bytes.len(), MAX_TEXT_BYTES, "text")
         }
@@ -283,18 +271,6 @@ fn name_from_path(path: &Path) -> Result<&str, WorkspaceError> {
     path.file_name()
         .and_then(|value| value.to_str())
         .ok_or(WorkspaceError::InvalidPath)
-}
-
-fn is_audio_name(name: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .and_then(|value| value.to_str())
-        .is_some_and(|value| {
-            matches!(
-                value.to_ascii_lowercase().as_str(),
-                "m4a" | "mp3" | "ogg" | "wav" | "webm"
-            )
-        })
 }
 
 pub fn max_content_bytes(kind: &str) -> Result<usize, WorkspaceError> {

@@ -590,6 +590,18 @@ test("Rust file and Git writes use the registered directory and reject stale sna
     });
     expect(await branch.json()).toMatchObject({ branch: "topic" });
     await writeFile(join(repo, "a.txt"), "first");
+    // 超过 1 MiB 的真实路径清单也应到达快照校验，不能被公共写入层拒绝或产生提交。
+    const stale = await write("/git/commits", {
+      action: "commit",
+      message: "stale",
+      paths: Array.from(
+        { length: 12_000 },
+        (_, index) => "src/" + "a".repeat(80) + String(index) + ".ts",
+      ),
+      expectedSnapshot: initial.snapshot,
+    });
+    expect(stale.status, await stale.text()).toBe(409);
+    expect(git("log", "-1", "--format=%s")).toBe("initial");
     const commit = await write("/git/commits", {
       action: "commit",
       message: "test commit",
@@ -863,7 +875,19 @@ test("待办导入去重、并发更新、变更通知与项目附件归属", as
       headers: { "idempotency-key": "upload" },
     });
     const { attachment } = (await uploaded.json()) as { attachment: { id: string } };
-    const save = { ...draft, attachments: [attachment] };
+    // 超过旧待办门槛的附件仍须逐个校验项目归属。
+    const attachments = [attachment];
+    for (let i = 1; i < 33; i++) {
+      const body = new FormData();
+      body.set("attachment", new Blob(["abc"], { type: "text/plain" }), String(i) + ".txt");
+      const next = await fetch(prefix + "/attachments/text", {
+        method: "POST",
+        body,
+        headers: { "idempotency-key": "upload-" + String(i) },
+      });
+      attachments.push(((await next.json()) as { attachment: { id: string } }).attachment);
+    }
+    const save = { ...draft, attachments };
     const result = await write("POST", "", save, "create");
     expect(result.status).toBe(201);
     expect(await (await write("POST", "", save, "create")).json()).toEqual(await result.json());
@@ -1533,6 +1557,14 @@ test("异步回答明确未投递后可改答，结果未知时仍禁止重复�
       const { id, method, params } = JSON.parse(line);
       const send = data => console.log(JSON.stringify({ id, ...data }));
       if (method === "task.read") {
+        if (params.summary === false) {
+          send({snapshotProjectId:"temporary", result:{
+            id:params.taskId,projectId:"temporary",title:"test",engine:"codex",status:"idle",updatedAt:"now",
+            turns:[{id:params.cursor?"old":"new",items:[{id:"item",text:"你好 🐈"}]}],
+            turnsNextCursor:params.cursor?null:"older"
+          }});
+          continue;
+        }
         const items = ["A", "B"].map(title => ({
           type: "message", role: "assistant", questions: [{ title, options: null }]
         }));
@@ -1564,6 +1596,16 @@ test("异步回答明确未投递后可改答，结果未知时仍禁止重复�
     const { taskId } = (await created.json()) as { taskId: string };
     const taskUrl = origin + "/v1/temporary/tasks/" + taskId;
     expect((await fetch(taskUrl + "/attachments/unavailable")).status).toBe(502);
+    const download = await fetch(taskUrl + "?export=conversation");
+    expect(download.status).toBe(200);
+    expect(download.headers.get("cache-control")).toBe("no-store");
+    expect(download.headers.get("content-disposition")).toContain("attachment");
+    expect(await download.json()).toMatchObject({
+      format: "codexly-conversation",
+      version: 1,
+      task: { id: taskId, projectId: "temporary" },
+      turns: [{ id: "old" }, { id: "new", items: [{ text: "你好 🐈" }] }],
+    });
     const url = taskUrl + "/async-questions";
     const list = async () =>
       (await (await fetch(url)).json()) as { data: { id: string; status: string }[] };

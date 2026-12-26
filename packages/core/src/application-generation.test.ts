@@ -39,6 +39,30 @@ it("三类生成只使用选定 ACP 引擎和私有偏好，null 不发送模型
   expect(generate.mock.calls[1]?.[2]).toContain("提交规则");
   expect(generate.mock.calls[2]?.[2]).toContain("优化规则");
 });
+it("长草稿可以完整优化，提交说明仍有独立上限", async () => {
+  const text = "文".repeat(50_000);
+  const generate = vi.fn().mockResolvedValue(JSON.stringify({ message: text }));
+  const signal = new AbortController().signal;
+  await expect(
+    core.generateApplicationText(
+      preferences,
+      "/workspace",
+      { purpose: "optimize", text },
+      signal,
+      generate,
+    ),
+  ).resolves.toBe(text);
+  await expect(
+    core.generateApplicationText(
+      preferences,
+      "/workspace",
+      { purpose: "commit", text },
+      signal,
+      generate,
+    ),
+  ).rejects.toThrow();
+});
+
 it("保留原始模型标识，错误或超限输出明确失败，不写入任务目录", async () => {
   const generate = vi.fn().mockResolvedValue('{"message":"结果"}');
   const signal = new AbortController().signal;
@@ -52,10 +76,10 @@ it("保留原始模型标识，错误或超限输出明确失败，不写入任�
   expect(generate.mock.calls[0]?.[3]).toBe("provider/raw/model");
   for (const output of [
     "raw text",
-    " ".repeat(128 * 1024) + '{"message":"ok"}',
+    " ".repeat(640 * 1024) + '{"message":"ok"}',
     '{"message":""}',
     '{"message":"ok","extra":1}',
-    JSON.stringify({ message: "字".repeat(10001) }),
+    JSON.stringify({ message: "字".repeat(100001) }),
   ]) {
     generate.mockResolvedValue(output);
     await expect(
@@ -96,7 +120,7 @@ it("保留原生已有 512 KiB Git 素材预算，并拒绝非法用途和前端
   generate.mockClear();
   for (const request of [
     { purpose: "optimize", text: " " },
-    { purpose: "optimize", text: "a".repeat(32001) },
+    { purpose: "optimize", text: "a".repeat(100001) },
     { purpose: "commit", text: "diff", model: "override" },
   ])
     await expect(

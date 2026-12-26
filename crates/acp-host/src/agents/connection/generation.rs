@@ -43,7 +43,7 @@ fn prompt(prefs: &Value, purpose: &str, text: &str) -> Result<String> {
     }
 }
 
-fn parse(raw: &str, title: bool) -> Result<Value> {
+fn parse(raw: &str, title: bool, optimize: bool) -> Result<Value> {
     let value: Value = serde_json::from_str(raw).map_err(|_| FAILED)?;
     let result = if title {
         let s = value["title"]
@@ -61,7 +61,8 @@ fn parse(raw: &str, title: bool) -> Result<Value> {
             .collect::<String>()
     } else {
         let message = value["message"].as_str().ok_or(FAILED)?;
-        if value.as_object().is_none_or(|v| v.len() != 1) || message.encode_utf16().count() > 10000
+        if value.as_object().is_none_or(|v| v.len() != 1)
+            || !contract::valid_output(if optimize { "optimize" } else { "commit" }, message)
         {
             return Err(FAILED);
         }
@@ -121,6 +122,7 @@ pub(in crate::agents) struct Job {
     pub(super) answer: Arc<StdMutex<Answer>>,
     prompt: String,
     title: bool,
+    optimize: bool,
     pub(in crate::agents) stop: CancellationToken,
 }
 
@@ -157,7 +159,7 @@ impl Job {
             .filter_map(Value::as_str)
             .collect::<Vec<_>>()
             .join("\n");
-        parse(raw.trim(), self.title)
+        parse(raw.trim(), self.title, self.optimize)
     }
 }
 
@@ -245,9 +247,14 @@ impl Catalog {
             let job = Job {
                 prompt: prompt(prefs, purpose, text)?,
                 title,
+                optimize: purpose == "optimize",
                 stop: stop.clone(),
                 answer: Arc::new(StdMutex::new(Answer {
-                    limit: if title { 8192 } else { 128 * 1024 },
+                    limit: match purpose {
+                        "title" => 8192,
+                        "optimize" => 640 * 1024,
+                        _ => 128 * 1024,
+                    },
                     ..Default::default()
                 })),
             };

@@ -256,9 +256,9 @@ describe("project mutation protocol", () => {
     expect(Value.Check(CommitProjectChangesRequestSchema, commit)).toBe(true);
     expect(
       Value.Check(CommitProjectChangesRequestSchema, { ...commit, paths: [...paths, "extra.ts"] }),
-    ).toBe(false);
+    ).toBe(true);
     const largeSelection = { ...selection, paths: paths.slice(0, 501) };
-    expect(Value.Check(GenerateCommitMessageRequestSchema, largeSelection)).toBe(false);
+    expect(Value.Check(GenerateCommitMessageRequestSchema, largeSelection)).toBe(true);
     expect(Value.Check(DiscardProjectChangesRequestSchema, largeSelection)).toBe(false);
   });
 

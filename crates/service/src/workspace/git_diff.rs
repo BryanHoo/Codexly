@@ -198,3 +198,62 @@ fn split_patch_chunks(output: &[u8]) -> Vec<&[u8]> {
         })
         .collect()
 }
+
+pub(super) const PAGE_BYTES: usize = 128 * 1024;
+
+/// 补丁按原始字节续读，优先在完整行结束。超长单行只在 UTF-8 码点边界拆开。
+pub(super) fn raw_page(
+    mut data: Vec<u8>,
+    more: bool,
+    offset: usize,
+) -> Result<super::git_models::CommitDiff, WorkspaceError> {
+    if offset > 0 && data.is_empty() {
+        return Err(WorkspaceError::SnapshotMismatch);
+    }
+    if more {
+        if let Some(newline) = data
+            .iter()
+            .rposition(|b| *b == b'\n')
+            .filter(|n| *n >= PAGE_BYTES / 2)
+        {
+            data.truncate(newline + 1);
+        } else if let Err(e) = std::str::from_utf8(&data)
+            && e.error_len().is_none()
+        {
+            data.truncate(e.valid_up_to());
+        }
+    }
+    let next_cursor = more.then(|| (offset + data.len()).to_string());
+    Ok(super::git_models::CommitDiff {
+        diff: String::from_utf8_lossy(&data).into_owned(),
+        truncated: more,
+        next_cursor,
+    })
+}
+
+pub(super) async fn file_page(
+    repo: &Path,
+    change: &GitChange,
+    staged: bool,
+    offset: usize,
+) -> Result<super::git_models::CommitDiff, WorkspaceError> {
+    if !staged && change.kind == "create" {
+        // 新文件没有 Git 补丁，直接读取当前页原文。沿用不跟随符号链接的文件读取保护。
+        let mut bytes = super::git_untracked::read_window(
+            &repo.join(&change.path),
+            repo,
+            offset,
+            PAGE_BYTES + 1,
+        )
+        .await?;
+        let more = bytes.len() > PAGE_BYTES;
+        bytes.truncate(PAGE_BYTES);
+        return raw_page(bytes, more, offset);
+    }
+    let path = super::git_protocol::literal_path(&change.path);
+    let mut args = vec!["diff"];
+    args.extend_from_slice(PATCH_ARGS);
+    args.extend([if staged { "--cached" } else { "--base" }, "--", &path]);
+    let (bytes, more) = super::git_process::run_git_window(repo, &args, offset, PAGE_BYTES).await?;
+    raw_page(bytes, more, offset)
+}

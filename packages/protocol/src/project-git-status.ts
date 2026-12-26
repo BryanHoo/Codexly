@@ -57,7 +57,7 @@ export type ProjectGitStatus = Readonly<Static<typeof ProjectGitStatusSchema>>;
 
 export const ProjectGitStatusQuerySchema = Type.Object(
   {
-    cursor: Type.Optional(GitStatusCursorSchema),
+    cursor: Type.Optional(Type.Union([GitStatusCursorSchema, Type.Literal("0")])),
     diffPath: Type.Optional(ProjectRelativePathSchema),
     diffStaged: Type.Optional(Type.Boolean()),
     includeDiff: Type.Optional(Type.Boolean()),

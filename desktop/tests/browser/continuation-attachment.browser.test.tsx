@@ -44,27 +44,35 @@ it.each([
   },
 );
 
-it("桌面端超出预览上限的接续记录通过任务授权入口打开", async () => {
+it("桌面端接续记录分页失败后仍可通过任务授权入口打开原件", async () => {
   await desktopI18n.changeLanguage("zh-CN");
+  using request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 416 }));
   const open = vi
     .spyOn(nativeClient, "openTaskAttachment")
     .mockResolvedValue({ attachmentId: "history-record", status: "opened" });
   try {
     await using screen = await render(
-      <DesktopAttachment
-        attachment={{
-          id: "history-record",
-          kind: "file",
-          name: "接续记录.md",
-          mediaType: "text/markdown",
-          size: 2 * 1024 * 1024,
-        }}
-        projectId="project"
-        taskId="task"
-        url="task-attachment://localhost/read"
-      />,
+      <QueryClientProvider client={new QueryClient()}>
+        <DesktopAttachment
+          attachment={{
+            id: "history-record",
+            kind: "file",
+            name: "接续记录.md",
+            mediaType: "text/markdown",
+            size: 2 * 1024 * 1024,
+          }}
+          projectId="project"
+          taskId="task"
+          url="task-attachment://localhost/read"
+        />
+      </QueryClientProvider>,
     );
-    await screen.getByRole("button", { name: "打开附件 接续记录.md" }).click();
+    const button = { name: "打开附件 接续记录.md" };
+    await screen.getByRole("button", button).click();
+    await expect.element(screen.getByRole("alert")).toBeVisible();
+    expect(request).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+    await screen.getByRole("dialog").getByRole("button", button).click();
     expect(open).toHaveBeenCalledWith("project", "task", "history-record");
   } finally {
     open.mockRestore();

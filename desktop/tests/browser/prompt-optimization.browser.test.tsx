@@ -53,7 +53,7 @@ it("失败保留原文并允许重试，空输入不可优化", async () => {
   await expect.element(screen.getByRole("button", { name: "AI 优化提示词" })).toBeEnabled();
 });
 
-it("辅助生成设置默认开启标题和提交信息，优化可独立开启并编辑 500 字", async () => {
+it("辅助生成设置默认开启标题和提交信息，优化可独立开启并编辑 4000 字", async () => {
   const onChange = vi.fn();
   function Settings() {
     const [settings, setSettings] = useState({});
@@ -70,7 +70,7 @@ it("辅助生成设置默认开启标题和提交信息，优化可独立开启�
   await expect.element(toggle).not.toBeChecked();
   await expect.element(input).not.toBeInTheDocument();
   await toggle.click();
-  await expect.element(input).toHaveAttribute("maxLength", "500");
+  await expect.element(input).toHaveAttribute("maxLength", "4000");
   await expect.element(input).toHaveAttribute("placeholder", "留空时使用应用内置提示词。");
   await input.fill("保留原文语言");
   expect(onChange).toHaveBeenLastCalledWith({ promptOptimizationPrompt: "保留原文语言" });

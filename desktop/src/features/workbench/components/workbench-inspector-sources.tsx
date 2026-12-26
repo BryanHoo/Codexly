@@ -149,6 +149,12 @@ function InspectorSourceRow({
     if (openKind === "source") {
       return (
         <MessageSourceAttachment
+          size={source.attachment.size}
+          fallback={
+            <Button onClick={() => onOpenAttachment(source.attachment.id)}>
+              {i18n.t("timeline.openAttachment", { name: source.name, ns: "conversation" })}
+            </Button>
+          }
           name={source.name}
           triggerChildren={content}
           triggerClassName={interactiveSourceClassName}

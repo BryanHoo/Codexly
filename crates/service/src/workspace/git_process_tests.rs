@@ -80,7 +80,7 @@ async fn timeout_should_kill_git_descendants_holding_pipes() {
         run_git_command(
             Path::new("/"),
             &args,
-            1024,
+            (0, 1024),
             None,
             None,
             Duration::from_millis(100),

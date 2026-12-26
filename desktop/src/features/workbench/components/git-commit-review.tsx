@@ -67,7 +67,20 @@ function CommitDiffContent({
     );
   }
 
-  const loadedChange = { ...change, diff: query.data.diff };
+  const loadedChange: AgentFileChange = {
+    ...change,
+    diff: query.data.diff,
+    ...(query.data.truncated
+      ? {
+          readPage: (cursor, signal) =>
+            client.getProjectGitCommitFileDiff(
+              projectId,
+              { rootPath, sha, path: change.path, cursor, ...(repository ? { repository } : {}) },
+              { signal },
+            ),
+        }
+      : {}),
+  };
   return (
     <div className="min-h-full min-w-max">
       {query.data.truncated ? (

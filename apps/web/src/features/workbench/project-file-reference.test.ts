@@ -73,7 +73,13 @@ describe("classifyMessageAttachment", () => {
     ).toBe("system");
   });
 
-  it("opens source files above the preview limit with the system application", () => {
+  it.each(["recording.webm", "music.m4a", "data.bin"])("opens large %s directly", (name) => {
+    expect(
+      classifyMessageAttachment({ ...attachment, kind: "file", name, size: 80 * 1024 * 1024 }),
+    ).toBe("system");
+  });
+
+  it("keeps large source files available for paged preview", () => {
     expect(
       classifyMessageAttachment({
         ...attachment,
@@ -81,7 +87,7 @@ describe("classifyMessageAttachment", () => {
         name: "large.log",
         size: 1024 * 1024 + 1,
       }),
-    ).toBe("system");
+    ).toBe("source");
   });
 });
 

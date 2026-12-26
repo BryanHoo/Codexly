@@ -41,17 +41,25 @@ pub async fn prepare_commit_message(
         staged.len(),
         unstaged.len()
     );
+    // 先覆盖选区清单，再为补丁保留至少一半预算。遗漏条目和截断的补丁明确告知模型。
+    let mut listed = 0;
     for (area, change) in staged
         .iter()
         .map(|change| ("staged", *change))
         .chain(unstaged.iter().map(|change| ("unstaged", *change)))
-        .take(128)
     {
-        append_bounded(
-            &mut changes,
-            &format!("## {area}: {} ({})\n", change.path, change.kind),
-            MAX_COMMIT_CONTEXT_BYTES,
-        );
+        let line = format!("## {area}: {} ({})\n", change.path, change.kind);
+        if changes.len() + line.len() > MAX_COMMIT_CONTEXT_BYTES / 2 {
+            break;
+        }
+        changes.push_str(&line);
+        listed += 1;
+    }
+    let omitted = staged.len() + unstaged.len() - listed;
+    if omitted > 0 {
+        changes.push_str(&format!(
+            "Omitted {omitted} selected paths from the list.\n"
+        ));
     }
 
     append_selected_diff(
@@ -89,6 +97,12 @@ pub async fn prepare_commit_message(
         if changes.len() >= MAX_COMMIT_CONTEXT_BYTES {
             break;
         }
+    }
+    if changes.len() >= MAX_COMMIT_CONTEXT_BYTES - 3 {
+        const NOTE: &str =
+            "\n[Diff content omitted due to size. Use the selected changes summary.]\n";
+        changes.truncate(changes.floor_char_boundary(MAX_COMMIT_CONTEXT_BYTES - NOTE.len()));
+        changes.push_str(NOTE);
     }
     Ok(CommitMessageContext {
         changes,

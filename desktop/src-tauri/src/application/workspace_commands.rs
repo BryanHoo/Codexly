@@ -123,13 +123,14 @@ pub async fn search_project_files(
     project_id: String,
     root_path: String,
     query: String,
+    cursor: Option<String>,
     session_id: String,
     state: State<'_, AppState>,
 ) -> Result<Value, AppError> {
     let (root, root_id) = project_root(&app, &project_id, &root_path).await?;
     let response = state
         .project_file_search()
-        .search(&root, &root_id, &query, &session_id)
+        .search_page(&root, &root_id, &query, &session_id, cursor.as_deref())
         .await
         .map_err(|_| AppError::FilesystemRequestFailed)?;
     serde_json::to_value(response).map_err(|_| AppError::FilesystemRequestFailed)
@@ -251,11 +252,12 @@ pub async fn get_project_git_status(
         .run_cancellable(request_id.as_deref(), async {
             let (root, _) = project_root(&app, &project_id, &input.root_path).await?;
             let response = if let Some(path) = input.diff_path.as_deref() {
-                workspace::get_git_file_status(
+                workspace::get_git_file_page(
                     &root,
                     input.repository.as_deref(),
                     path,
                     input.diff_staged.unwrap_or(false),
+                    input.cursor.as_deref(),
                 )
                 .await
             } else {
@@ -331,10 +333,15 @@ pub async fn get_project_git_commit_file_diff(
         .run_cancellable(request_id.as_deref(), async {
             let (root, _) = project_root(&app, &project_id, &input.root_path).await?;
             let path = input.path.ok_or(AppError::FilesystemRequestFailed)?;
-            let response =
-                workspace::get_commit_diff(&root, input.repository.as_deref(), &input.sha, &path)
-                    .await
-                    .map_err(AppError::from)?;
+            let response = workspace::get_commit_diff_page(
+                &root,
+                input.repository.as_deref(),
+                &input.sha,
+                &path,
+                input.cursor.as_deref(),
+            )
+            .await
+            .map_err(AppError::from)?;
             serde_json::to_value(response).map_err(|_| AppError::FilesystemRequestFailed)
         })
         .await

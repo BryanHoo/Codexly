@@ -1,7 +1,10 @@
 import { MessageSourceAttachment } from "./message-source-attachment.js";
 import { Link } from "@tanstack/react-router";
 import { PdfAttachment } from "@codexly/ui/core/pdf-attachment";
-import { classifyMessageAttachment } from "../project-file-reference.js";
+import {
+  classifyMessageAttachment,
+  MAX_MESSAGE_SOURCE_ATTACHMENT_BYTES,
+} from "../project-file-reference.js";
 import type { AgentMessageAttachment } from "@codexly/protocol";
 import type { ReactNode } from "react";
 
@@ -81,12 +84,18 @@ export function MessageFileAttachment({
       </PdfAttachment>
     );
   }
-  // WebView 可能忽略 download 并替换整个窗口。Markdown 走受控预览，大文件沿用平台打开方式。
+  // 大源码只按页预览，下载或系统打开仍走原来的授权入口。
   const markdown = /\.md$/iu.test(attachment.name);
   const triggerClassName = cn("block h-auto max-w-full rounded-control p-0 text-left", className);
   const card =
-    markdown && kind === "source" ? (
+    (markdown || attachment.size > MAX_MESSAGE_SOURCE_ATTACHMENT_BYTES) && kind === "source" ? (
       <MessageSourceAttachment
+        size={attachment.size}
+        fallback={
+          <a className="truncate text-brand" href={url} download={attachment.name}>
+            {i18n.t("timeline.downloadAttachment", { name: attachment.name, ns: "conversation" })}
+          </a>
+        }
         name={attachment.name}
         triggerChildren={
           <LanDownloadContextMenu enabled={isLanAccess} name={attachment.name} url={url}>

@@ -14,7 +14,7 @@ import {
   MAX_TEXT_EDITOR_PARSE_BYTES,
   TextEditorSession,
 } from "./text-editor-state.js";
-import { textEditorCapacity } from "./text-editor-capacity.js";
+import { textEditorCapacity, type DraftReservation } from "./text-editor-capacity.js";
 
 export type TextEditorSaveResult = "saved" | "error" | "conflict" | "input-limit";
 export class TextEditorAutosave {
@@ -187,6 +187,7 @@ export class TextEditorAutosave {
     };
   }
   private emit(): void {
+    capacityLeases.get(this)?.lease.resize(this.byteLength);
     for (const listener of this.listeners) listener();
   }
   flush(): Promise<boolean> {
@@ -240,22 +241,21 @@ const drafts = new Map<object, Map<string, TextEditorAutosave>>();
 const retainedDrafts = new WeakSet<TextEditorAutosave>();
 const capacityLeases = new WeakMap<
   TextEditorAutosave,
-  { release: () => void; active: () => boolean }
+  { lease: DraftReservation; active: () => boolean }
 >();
-export function getTextEditorSessionCapacity(
-  session: TextEditorAutosave,
-): (() => void) | undefined {
-  return capacityLeases.get(session)?.release;
+export function getTextEditorSessionCapacity(session: TextEditorAutosave) {
+  return capacityLeases.get(session)?.lease;
 }
 export function reserveTextEditorSession(
   session: TextEditorAutosave,
-  release: () => void,
+  lease: DraftReservation,
   active: () => boolean,
 ): void {
-  capacityLeases.set(session, { release, active });
+  lease.resize(session.byteLength);
+  capacityLeases.set(session, { lease, active });
 }
 export function releaseTextEditorSession(session: TextEditorAutosave): void {
-  capacityLeases.get(session)?.release();
+  capacityLeases.get(session)?.lease.release();
   capacityLeases.delete(session);
 }
 const protectDrafts = (event: BeforeUnloadEvent) => {

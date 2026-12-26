@@ -24,6 +24,7 @@ export function ComposerFileMenu<FileEntry extends { name: string; path: string 
     fileMenuOpen: boolean;
     fileSearchError: Error | null;
     fileSearchPending: boolean;
+    filePageActions: readonly { key: "previousPage" | "nextPage"; run: () => void }[];
     fileSearchResults: readonly FileEntry[];
     onSelectFileReference: (file: FileEntry) => void;
     turnControlsDisabled: boolean;
@@ -68,6 +69,16 @@ export function ComposerFileMenu<FileEntry extends { name: string; path: string 
             ))}
           </PromptInputCommandGroup>
         )}
+        {props.filePageActions.map(({ key, run }, offset) => (
+          <PromptInputCommandItem
+            key={key}
+            id={props.commandMenuId + "-item-" + String(props.fileSearchResults.length + offset)}
+            active={props.activeCommandIndex === props.fileSearchResults.length + offset}
+            onClick={run}
+          >
+            {t("composer." + key)}
+          </PromptInputCommandItem>
+        ))}
       </PromptInputCommandList>
     </PromptInputCommand>
   );

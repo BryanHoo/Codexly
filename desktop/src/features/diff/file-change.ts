@@ -1,8 +1,10 @@
+import type { ReadGitPage } from "@codexly/ui/core/git-diff-pages";
 import { isEmptyFileUpdate } from "@codexly/frontend-core/file-change-visibility";
 import { isVisibleProjectPath } from "@codexly/frontend-core/project-file-visibility";
 import type { AgentItem } from "@/protocol/index.js";
 
-export type AgentFileChange = Extract<AgentItem, { type: "file_change" }>["changes"][number] & Readonly<{ statsAvailable?: boolean }>;
+export type AgentFileChange = Extract<AgentItem, { type: "file_change" }>["changes"][number] &
+  Readonly<{ statsAvailable?: boolean; readPage?: ReadGitPage }>;
 
 export type FileChangeStats = Readonly<{
   additions: number;

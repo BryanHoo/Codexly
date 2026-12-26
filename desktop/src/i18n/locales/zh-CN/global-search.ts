@@ -22,7 +22,6 @@ export const globalSearch = {
   occurrences: "消息中的匹配位置",
   back: "返回搜索结果",
   openTask: "打开任务",
-  fileLimit: "仅显示前 50 个文件，请细化关键词",
   partial: "部分搜索失败，请重试",
   latest: "返回最新消息",
   location: "搜索命中位置",

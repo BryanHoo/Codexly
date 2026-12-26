@@ -1,5 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { AgentMessageAttachmentSchema } from "./agent-attachments.js";
+import { AgentMessageAttachmentSchema, MAX_AGENT_HISTORY_IMAGES } from "./agent-attachments.js";
 import { AgentSkillSchema } from "./agent-task.js";
 import { ProjectFileSearchEntrySchema } from "./project-files.js";
 
@@ -21,7 +21,7 @@ export type PromptDocumentPart = Readonly<Static<typeof PromptDocumentPartSchema
 export const ProjectTodoDraftSchema = Type.Object(
   {
     content: Type.Array(PromptDocumentPartSchema, { maxItems: 2000 }),
-    attachments: Type.Array(AgentMessageAttachmentSchema, { maxItems: 32 }),
+    attachments: Type.Array(AgentMessageAttachmentSchema, { maxItems: MAX_AGENT_HISTORY_IMAGES }),
   },
   { additionalProperties: false },
 );

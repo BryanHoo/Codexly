@@ -107,9 +107,11 @@ export function classifyMessageAttachment(
   if (attachment.kind === "text") {
     return "source";
   }
-  // 超出受控源码弹窗读取上限的文件直接交给系统应用，避免打开后才显示失败。
-  if (attachment.size > MAX_MESSAGE_SOURCE_ATTACHMENT_BYTES) {
+  // 音视频和已知二进制文件保留直接打开入口，不为它们额外请求文本预览。
+  if (
+    /^(?:audio|video)\//iu.test(attachment.mediaType) ||
+    /\.(?:bin|m4a|ogg|webm)$/iu.test(attachment.name)
+  )
     return "system";
-  }
   return classifyProjectFileReference(attachment.name) === "source" ? "source" : "system";
 }

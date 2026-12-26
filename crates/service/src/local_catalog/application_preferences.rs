@@ -79,14 +79,9 @@ pub fn encode(value: &Value, partial: bool) -> Result<String, CatalogError> {
     let defaults = contract()?["defaults"]
         .as_object()
         .ok_or(CatalogError::InvalidMessage)?;
-    // 旧记录保留完整内容，只对用户新提交的提示词执行较短上限。
-    let prompt_limit = if partial {
-        contract()?["generationPromptMaxLength"]
-            .as_u64()
-            .ok_or(CatalogError::InvalidMessage)? as usize
-    } else {
-        4000
-    };
+    let prompt_limit = contract()?["generationPromptMaxLength"]
+        .as_u64()
+        .ok_or(CatalogError::InvalidMessage)? as usize;
     if object.is_empty()
         || (!partial && !defaults.keys().all(|key| object.contains_key(key)))
         || !object.iter().all(|(k, v)| valid_field(k, v, prompt_limit))

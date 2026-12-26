@@ -12,12 +12,7 @@ export function buildCommitMessageRequest(
   draft: CommitDraft,
   claudeOnly: boolean,
 ): GenerateCommitMessageRequest {
-  // 按勾选顺序读取前 500 项，提交仍使用完整的勾选范围。
-  const paths: string[] = [];
-  for (const path of draft.selectedPaths) {
-    paths.push(path);
-    if (paths.length === 500) break;
-  }
+  const paths = [...draft.selectedPaths];
   return {
     ...(claudeOnly ? { engine: "claude" as const } : {}),
     expectedSnapshot: draft.snapshot,

@@ -17,9 +17,21 @@ pub fn enabled(preferences: &Value, purpose: &str) -> Result<bool, CatalogError>
         == Some(true))
 }
 
+const OPTIMIZE_LIMIT: usize = 100_000;
+
+pub fn valid_output(purpose: &str, text: &str) -> bool {
+    let limit = if purpose == "optimize" {
+        OPTIMIZE_LIMIT
+    } else {
+        10_000
+    };
+    !text.trim().is_empty() && text.encode_utf16().take(limit + 1).count() <= limit
+}
+
 pub fn validate_input(purpose: &str, text: &str) -> Result<(), CatalogError> {
     let limit = match purpose {
-        "title" | "optimize" => 32_000,
+        "title" => 32_000,
+        "optimize" => OPTIMIZE_LIMIT,
         "commit" => 524_288,
         _ => return Err(CatalogError::InvalidMessage),
     };

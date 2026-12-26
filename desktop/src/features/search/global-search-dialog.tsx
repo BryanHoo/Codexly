@@ -55,6 +55,7 @@ function GlobalSearchDialogContent({
   const [archived, setArchived] = useState(false);
   const [composing, setComposing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [fileCursors, setFileCursors] = useState<(string | undefined)[]>([undefined]);
   const [taskCursors, setTaskCursors] = useState<(string | undefined)[]>([undefined]);
   const [historyCursors, setHistoryCursors] = useState<(string | undefined)[]>([undefined]);
   const [historyTask, setHistoryTask] = useState<AgentTask | null>(null);
@@ -76,6 +77,7 @@ function GlobalSearchDialogContent({
     taskCursors.at(-1),
     historyCursors.at(-1),
     open,
+    category === "files" ? fileCursors.at(-1) : undefined,
   );
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
   const preview = category === "all";
@@ -194,6 +196,7 @@ function GlobalSearchDialogContent({
     setSelectedId(null);
     setTaskCursors([undefined]);
     setHistoryCursors([undefined]);
+    setFileCursors([undefined]);
     setHistoryTask(null);
   };
   return (
@@ -364,15 +367,16 @@ function GlobalSearchDialogContent({
                   </div>
                 </div>
               ) : null}
-              {category === "files" && results.files.data?.truncated ? (
-                <p className="p-3 text-caption text-muted-foreground">
-                  {t("globalSearch.fileLimit")}
-                </p>
-              ) : null}
-              {(["tasks", "history"] as const).map((kind) => {
+              {(["tasks", "history", "files"] as const).map((kind) => {
                 if (category !== kind) return null;
-                const cursors = kind === "tasks" ? taskCursors : historyCursors;
-                const setCursors = kind === "tasks" ? setTaskCursors : setHistoryCursors;
+                const cursors =
+                  kind === "files" ? fileCursors : kind === "tasks" ? taskCursors : historyCursors;
+                const setCursors =
+                  kind === "files"
+                    ? setFileCursors
+                    : kind === "tasks"
+                      ? setTaskCursors
+                      : setHistoryCursors;
                 const next = results[kind].data?.nextCursor;
                 if (cursors.length === 1 && !next) return null;
                 return (

@@ -279,6 +279,8 @@ export const conversation = {
     copied: "已复制",
     copyMessage: "复制消息",
     downloadAttachment: "下载附件 {{name}}",
+    previousPage: "上一页",
+    nextPage: "下一页",
     openAttachment: "打开附件 {{name}}",
     emptyAfter: "中做些什么？",
     emptyBefore: "我们应该在",

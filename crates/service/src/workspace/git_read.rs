@@ -167,6 +167,16 @@ pub async fn get_git_file_status(
     path: &str,
     staged: bool,
 ) -> Result<GitStatus, WorkspaceError> {
+    get_git_file_page(root, repository, path, staged, None).await
+}
+
+pub async fn get_git_file_page(
+    root: &Path,
+    repository: Option<&str>,
+    path: &str,
+    staged: bool,
+    cursor: Option<&str>,
+) -> Result<GitStatus, WorkspaceError> {
     static DIFF_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     let _permit = DIFF_SLOTS
         .acquire()
@@ -196,16 +206,46 @@ pub async fn get_git_file_status(
         &mut parsed.unstaged
     };
     changes.retain(|change| change.path == path);
-    super::git_diff::add_file_diff(&repo, changes, staged).await?;
+    let mut snapshot = hash_parts([output.as_slice()]);
+    let mut next_cursor = None;
+    if let Some(cursor) = cursor {
+        // 原始分页与常规高亮预览分开。续页绑定单文件的索引和工作区版本，避免把不同版本拼接展示。
+        if changes.len() != 1 || path.ends_with('/') {
+            return Err(WorkspaceError::InvalidPath);
+        }
+        if !staged {
+            let fingerprint =
+                super::git_snapshot::content_fingerprint(&repo, changes, &[], false).await?;
+            snapshot = hash_parts([output.as_slice(), fingerprint.as_bytes()]);
+        }
+        let offset = if cursor == "0" {
+            0
+        } else {
+            let (version, offset) = cursor.split_once(':').ok_or(WorkspaceError::InvalidPath)?;
+            if version != snapshot {
+                return Err(WorkspaceError::SnapshotMismatch);
+            }
+            super::git_protocol::parse_cursor(Some(offset))?
+        };
+        let change = &mut changes[0];
+        let page = super::git_diff::file_page(&repo, change, staged, offset).await?;
+        change.diff = page.diff;
+        change.truncated = page.truncated;
+        next_cursor = page
+            .next_cursor
+            .map(|offset| format!("{snapshot}:{offset}"));
+    } else {
+        super::git_diff::add_file_diff(&repo, changes, staged).await?;
+    }
     Ok(GitStatus {
         stats: None,
-        next_cursor: None,
+        next_cursor,
         total_changes: None,
         base_branches: Vec::new(),
         branch: None,
         branches: Vec::new(),
         repository_mode: "root",
-        snapshot: hash_parts([output.as_slice()]),
+        snapshot,
         staged: if staged { parsed.staged } else { Vec::new() },
         unstaged: if staged { Vec::new() } else { parsed.unstaged },
     })

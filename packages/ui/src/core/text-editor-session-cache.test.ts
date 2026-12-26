@@ -179,48 +179,66 @@ it("keeps active entries pinned and isolates caches for distinct clients", async
   isolated.release();
 });
 
+it("shares draft space across many small files and accounts for growth and shrinkage", async () => {
+  const { callbacks } = fixture();
+  const cache = new TextEditorSessionCache(
+    {},
+    16,
+    64 * 1024 * 1024,
+    new TextEditorCapacity(2 * 1024 * 1024),
+  );
+  const leases = Array.from({ length: 20 }, (_, i) => cache.acquire(String(i), callbacks));
+  const [first] = await Promise.all(leases.map((lease) => lease.ready));
+  if (!first) throw new Error("missing session");
+  const before = first.state;
+  first.update(before.update({ changes: { from: 0, insert: "a".repeat(1024 * 1024) } }).state);
+  const blocked = cache.acquire("next", callbacks);
+  await expect(blocked.ready).rejects.toMatchObject({ code: "TEXT_EDITOR_CAPACITY" });
+  blocked.release();
+  first.update(before);
+  const next = cache.acquire("next", callbacks);
+  await next.ready;
+  next.release();
+  for (const lease of leases) lease.release();
+});
+
 it("reserves draft capacity across clients, blocks new reads and recovers the failed draft", async () => {
-  for (const [count, bytes] of [
-    [1, 32 * 1024 * 1024],
-    [16, 2 * 1024 * 1024],
-  ]) {
-    const capacity = new TextEditorCapacity(count, bytes);
-    const { callbacks } = fixture();
-    callbacks.save.mockRejectedValue(new Error("offline"));
-    const cache = new TextEditorSessionCache({}, 16, 64 * 1024 * 1024, capacity);
-    const first = cache.acquire("draft", callbacks);
-    const session = await first.ready;
-    session.update(session.state.update({ changes: { from: 0, insert: "不能丢" } }).state);
-    first.release();
-    await vi.waitFor(() => {
-      expect(session.saving).toBe(false);
-    });
-    const other = new TextEditorSessionCache({}, 16, 64 * 1024 * 1024, capacity);
-    const blocked = other.acquire("next", callbacks);
-    await expect(blocked.ready).rejects.toMatchObject({ code: "TEXT_EDITOR_CAPACITY" });
-    blocked.release();
-    expect(callbacks.read).toHaveBeenCalledTimes(1);
-    const recovered = cache.acquire("draft", callbacks);
-    expect(await recovered.ready).toBe(session);
-    expect(session.state.sliceDoc()).toBe("不能丢原文\r\n");
-    expect(undo({ state: session.state, dispatch: () => undefined })).toBe(true);
-    expect(callbacks.save).not.toHaveBeenCalled();
-    callbacks.save.mockResolvedValue({ version: "v2", revision: "r2" });
-    await session.flush();
-    // 草稿已保存但编辑器仍活动时继续预留，以免下一次输入重新变脏后失去名额。
-    const activeBlocked = other.acquire("next", callbacks);
-    await expect(activeBlocked.ready).rejects.toMatchObject({ code: "TEXT_EDITOR_CAPACITY" });
-    activeBlocked.release();
-    recovered.release();
-    const next = other.acquire("next", callbacks);
-    await next.ready;
-    next.release();
-  }
+  const capacity = new TextEditorCapacity(64 * 1024);
+  const { callbacks } = fixture();
+  callbacks.save.mockRejectedValue(new Error("offline"));
+  const cache = new TextEditorSessionCache({}, 16, 64 * 1024 * 1024, capacity);
+  const first = cache.acquire("draft", callbacks);
+  const session = await first.ready;
+  session.update(session.state.update({ changes: { from: 0, insert: "不能丢" } }).state);
+  first.release();
+  await vi.waitFor(() => {
+    expect(session.saving).toBe(false);
+  });
+  const other = new TextEditorSessionCache({}, 16, 64 * 1024 * 1024, capacity);
+  const blocked = other.acquire("next", callbacks);
+  await expect(blocked.ready).rejects.toMatchObject({ code: "TEXT_EDITOR_CAPACITY" });
+  blocked.release();
+  expect(callbacks.read).toHaveBeenCalledTimes(1);
+  const recovered = cache.acquire("draft", callbacks);
+  expect(await recovered.ready).toBe(session);
+  expect(session.state.sliceDoc()).toBe("不能丢原文\r\n");
+  expect(undo({ state: session.state, dispatch: () => undefined })).toBe(true);
+  expect(callbacks.save).not.toHaveBeenCalled();
+  callbacks.save.mockResolvedValue({ version: "v2", revision: "r2" });
+  await session.flush();
+  // 草稿已保存但编辑器仍活动时继续预留，以免下一次输入重新变脏后失去名额。
+  const activeBlocked = other.acquire("next", callbacks);
+  await expect(activeBlocked.ready).rejects.toMatchObject({ code: "TEXT_EDITOR_CAPACITY" });
+  activeBlocked.release();
+  recovered.release();
+  const next = other.acquire("next", callbacks);
+  await next.ready;
+  next.release();
 });
 
 it("releases a reserved slot after failed reads and shares it during concurrent acquisition", async () => {
   const { callbacks } = fixture();
-  const capacity = new TextEditorCapacity(1, 2 * 1024 * 1024);
+  const capacity = new TextEditorCapacity(64 * 1024);
   const cache = new TextEditorSessionCache({}, 16, 64 * 1024 * 1024, capacity);
   callbacks.read.mockRejectedValueOnce(new Error("read failed"));
   const failed = cache.acquire("a", callbacks);

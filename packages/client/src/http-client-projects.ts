@@ -305,6 +305,7 @@ export class ProjectHttpClient extends FileCreationHttpClient {
   ): Promise<ProjectGitCommitFileDiff> {
     return this.read(
       appendQuery(`${projectPath(projectId)}/git/commit-diff`, {
+        cursor: query.cursor,
         path: query.path,
         repository: query.repository,
         rootPath: query.rootPath,
@@ -457,10 +458,11 @@ export class ProjectHttpClient extends FileCreationHttpClient {
     rootPath: string,
     query: string,
     sessionId: string,
-    options: ReadOptions = {},
+    options: ReadOptions & { cursor?: string } = {},
   ): Promise<ProjectFileSearchPage> {
     const requestPath = appendQuery(`/v1/projects/${encodeURIComponent(projectId)}/files/search`, {
       query,
+      cursor: options.cursor,
       rootPath,
       sessionId,
     });

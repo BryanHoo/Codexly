@@ -207,7 +207,7 @@ pub async fn queue_prompt(
 ) -> Result<(), Response> {
     let refs = input["attachments"]
         .as_array()
-        .filter(|a| a.len() <= 1500)
+        .filter(|a| a.len() <= codexly_service::workspace::MAX_ATTACHMENT_REFS)
         .ok_or_else(invalid)?;
     let mut retained = Vec::new();
     for reference in refs {
@@ -248,7 +248,7 @@ async fn prepare(
     let skills = input["skills"].as_array().ok_or_else(invalid)?;
     if input["type"] != "prompt"
         || (text.is_empty() && attachments.is_empty() && skills.is_empty())
-        || attachments.len() > 1500
+        || attachments.len() > codexly_service::workspace::MAX_ATTACHMENT_REFS
     {
         return Err(invalid());
     }

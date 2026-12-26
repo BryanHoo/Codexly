@@ -328,7 +328,7 @@ export class TauriWorkspaceClient extends TauriNativeClient {
     rootPath: string,
     query: string,
     sessionId: string,
-    options: ReadOptions = {},
+    options: ReadOptions & { cursor?: string } = {},
   ): Promise<ProjectFileSearchPage> {
     options.signal?.throwIfAborted();
     const stopSearch = () => {
@@ -339,7 +339,13 @@ export class TauriWorkspaceClient extends TauriNativeClient {
     };
     options.signal?.addEventListener("abort", stopSearch, { once: true });
     try {
-      return await this.call("search_project_files", { projectId, query, rootPath, sessionId });
+      return await this.call("search_project_files", {
+        projectId,
+        query,
+        rootPath,
+        sessionId,
+        ...(options.cursor ? { cursor: options.cursor } : {}),
+      });
     } finally {
       options.signal?.removeEventListener("abort", stopSearch);
     }

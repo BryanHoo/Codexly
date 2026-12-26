@@ -13,7 +13,9 @@ use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    file_search_index::{IndexedFile, MAX_INDEX_BYTES, ScanResult, scan, search_index},
+    file_search_index::{
+        IndexedFile, MAX_INDEX_BYTES, ScanResult, SearchQuery, scan, search_index,
+    },
     path_guard::WorkspaceError,
 };
 
@@ -26,6 +28,17 @@ pub(super) const MAX_SEARCH_RESULTS: usize = 50;
 #[derive(Debug, Serialize)]
 pub struct FileSearchPage {
     pub data: Vec<FileSearchEntry>,
+    #[serde(rename = "nextCursor", skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+impl FileSearchPage {
+    fn new(mut data: Vec<FileSearchEntry>) -> Self {
+        let next_cursor =
+            (data.len() > MAX_SEARCH_RESULTS).then(|| data[MAX_SEARCH_RESULTS - 1].path.clone());
+        data.truncate(MAX_SEARCH_RESULTS);
+        Self { data, next_cursor }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -50,7 +63,7 @@ pub(super) struct RootScan {
 }
 
 pub(super) struct WaitingQuery {
-    pub query: String,
+    pub query: SearchQuery,
     pub token: Arc<CancellationToken>,
     pub result: OnceLock<(u64, Vec<IndexedFile>)>,
 }
@@ -116,13 +129,28 @@ impl ProjectFileSearch {
         query: &str,
         session_id: &str,
     ) -> Result<FileSearchPage, WorkspaceError> {
+        self.search_page(root, root_id, query, session_id, None)
+            .await
+    }
+
+    pub async fn search_page(
+        &self,
+        root: &Path,
+        root_id: &str,
+        query: &str,
+        session_id: &str,
+        after: Option<&str>,
+    ) -> Result<FileSearchPage, WorkspaceError> {
+        if after.is_some_and(|s| s.is_empty() || s.len() > 32768) {
+            return Err(WorkspaceError::InvalidPath);
+        }
         let token = self.start_session(session_id)?;
         let _session = SearchSession {
             search: self,
             id: session_id,
             token: Arc::clone(&token),
         };
-        let query = query.trim().to_lowercase();
+        let query = SearchQuery::new(query, after);
         let mut cached = self.cached_index(root);
         let mut root_guard = None;
         if cached.is_none() {
@@ -140,22 +168,22 @@ impl ProjectFileSearch {
             }
             let guard = tokio::select! {
                 guard = Arc::clone(&group.gate).lock_owned() => guard,
-                _ = token.cancelled() => return Ok(FileSearchPage { data: Vec::new() }),
+                _ = token.cancelled() => return Ok(FileSearchPage::new(Vec::new())),
             };
             if token.is_cancelled() {
-                return Ok(FileSearchPage { data: Vec::new() });
+                return Ok(FileSearchPage::new(Vec::new()));
             }
             if let Some((generation, files)) = waiting.result.get()
                 && *generation == self.generation.load(Ordering::Relaxed)
             {
                 // 扫描只共享相对路径，返回时使用请求自己的目录身份。
                 let root_path = root.to_string_lossy();
-                return Ok(FileSearchPage {
-                    data: files
+                return Ok(FileSearchPage::new(
+                    files
                         .iter()
                         .map(|file| file.entry(root_id, &root_path))
                         .collect(),
-                });
+                ));
             }
             // 等待者复查其他请求刚发布的索引。只让真正的构建者持锁至发布结束。
             cached = self.cached_index(root);
@@ -165,13 +193,14 @@ impl ProjectFileSearch {
         }
         // 只在当前线程检查一页。小目录和首屏全命中无需唤醒阻塞线程，长尾匹配仍交给工作线程。
         if let Some(files) = &cached
-            && (files.len() <= MAX_SEARCH_RESULTS
-                || files[..MAX_SEARCH_RESULTS]
-                    .iter()
-                    .all(|f| f.lower_path().contains(&query)))
+            && (files.len() <= MAX_SEARCH_RESULTS + 1
+                || (query.after.is_none()
+                    && files[..=MAX_SEARCH_RESULTS]
+                        .iter()
+                        .all(|f| f.lower_path().contains(&query.needle))))
         {
             let data = search_index(files, &query, root_id, &root.to_string_lossy(), &token);
-            return Ok(FileSearchPage { data });
+            return Ok(FileSearchPage::new(data));
         }
         let generation = self.generation.load(Ordering::Relaxed);
         let slots = if cached.is_some() {
@@ -181,7 +210,7 @@ impl ProjectFileSearch {
         };
         let permit = tokio::select! {
             permit = Arc::clone(slots).acquire_owned() => permit.map_err(|_| std::io::Error::other("file search is closed"))?,
-            _ = token.cancelled() => return Ok(FileSearchPage { data: Vec::new() }),
+            _ = token.cancelled() => return Ok(FileSearchPage::new(Vec::new())),
         };
         #[cfg(test)]
         if cached.is_none() {
@@ -221,7 +250,7 @@ impl ProjectFileSearch {
         .map_err(|_| std::io::Error::other("project file search task failed"))?;
         let result = result?;
         if token.is_cancelled() {
-            return Ok(FileSearchPage { data: Vec::new() });
+            return Ok(FileSearchPage::new(Vec::new()));
         }
         if let Some(files) = result.index {
             let mut indexes = write_lock(&self.indexes);
@@ -230,7 +259,7 @@ impl ProjectFileSearch {
                 store_index(&mut indexes, root.to_owned(), files);
             }
         }
-        Ok(FileSearchPage { data: result.data })
+        Ok(FileSearchPage::new(result.data))
     }
 
     pub fn cancel(&self, session_id: &str) {

@@ -175,6 +175,7 @@ export type ProjectGitCommitFilesPage = Readonly<Static<typeof ProjectGitCommitF
 
 export const ProjectGitCommitFileDiffQuerySchema = Type.Object(
   {
+    cursor: Type.Optional(GitCommitFilesCursorSchema),
     path: GitPathSchema,
     repository: Type.Optional(ProjectRelativePathSchema),
     rootPath: ProjectRootPathSchema,
@@ -189,6 +190,7 @@ export type ProjectGitCommitFileDiffQuery = Readonly<
 export const ProjectGitCommitFileDiffSchema = Type.Object(
   {
     diff: Type.String({ maxLength: 512 * 1024 }),
+    nextCursor: Type.Optional(GitCommitFilesCursorSchema),
     truncated: Type.Boolean(),
   },
   { additionalProperties: false },

@@ -11,6 +11,21 @@ use std::{
 };
 use tokio::sync::OnceCell;
 
+// Git 服务按路径正文累计 32 MiB，为数组、转义和其余字段留出传输余量。
+pub const GIT_BODY_LIMIT: usize = 36 * 1024 * 1024;
+
+fn request_digest(bytes: &[u8]) -> [u8; 32] {
+    // 工作区一起构建时 ACP 启用 preserve_order，显式排序才能让字段顺序不同的重试命中同一回执。
+    match serde_json::from_slice::<Value>(bytes) {
+        Ok(mut value) => {
+            value.sort_all_objects();
+            Sha256::digest(value.to_string())
+        }
+        Err(_) => Sha256::digest(bytes),
+    }
+    .into()
+}
+
 type Entry = ([u8; 32], Arc<OnceCell<(Instant, StatusCode, Bytes)>>);
 #[derive(Default)]
 pub struct Receipts(Mutex<HashMap<(String, String, String), Entry>>);
@@ -38,20 +53,31 @@ pub async fn run(State(state): State<App>, req: Request, next: Next) -> Response
         _ => req.uri().to_string(),
     };
     let key = (req.method().to_string(), target, key.to_owned());
+    let limit = if route
+        .is_some_and(|path| path.ends_with("/git/commits") || path.ends_with("/git/commit-message"))
+    {
+        GIT_BODY_LIMIT
+    } else {
+        1024 * 1024
+    };
     let (parts, body) = req.into_parts();
-    let Ok(bytes) = to_bytes(body, 1024 * 1024).await else {
+    let Ok(bytes) = to_bytes(body, limit).await else {
         return error(
             StatusCode::PAYLOAD_TOO_LARGE,
             "INVALID_REQUEST",
             "Request is too large",
         );
     };
-    // serde_json 默认按键排序各层对象并保留数组顺序。只规范化指纹，原始正文仍交给路由校验。
-    let digest: [u8; 32] = match serde_json::from_slice::<Value>(&bytes) {
-        Ok(value) => Sha256::digest(value.to_string()),
-        Err(_) => Sha256::digest(&bytes),
-    }
-    .into();
+    // 大清单的解析和摘要计算交给阻塞线程，避免拖慢同一执行器上的交互请求。
+    let digest = if bytes.len() > 1024 * 1024 {
+        let input = bytes.clone();
+        let Ok(digest) = tokio::task::spawn_blocking(move || request_digest(&input)).await else {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        digest
+    } else {
+        request_digest(&bytes)
+    };
     let cell = {
         let mut items = state.receipts.0.lock().await;
         items.retain(|_, (_, cell)| match cell.get() {

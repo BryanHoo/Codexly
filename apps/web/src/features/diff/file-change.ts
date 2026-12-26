@@ -1,3 +1,4 @@
+import type { ReadGitPage } from "@codexly/ui/core/git-diff-pages";
 import { isEmptyFileUpdate } from "@codexly/frontend-core/file-change-visibility";
 import { isVisibleProjectPath } from "@codexly/frontend-core/project-file-visibility";
 import type { AgentItem } from "@codexly/protocol";
@@ -6,6 +7,7 @@ export type AgentFileChange = Extract<AgentItem, { type: "file_change" }>["chang
   Readonly<{
     stats?: FileChangeStats;
     truncated?: boolean;
+    readPage?: ReadGitPage;
     git?: Readonly<{ snapshot: string; side: "staged" | "unstaged" | "both" }>;
   }>;
 

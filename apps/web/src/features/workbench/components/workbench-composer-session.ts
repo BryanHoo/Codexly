@@ -28,7 +28,7 @@ import {
   resolveThreadComposerSettings,
 } from "../composer-state.js";
 import { useWorkbenchComposerController } from "../hooks/use-workbench-composer-controller.js";
-import { useProjectFileSearch } from "../hooks/use-project-file-search.js";
+import { useProjectFileSearch } from "@codexly/ui/core/use-project-file-search";
 import {
   getPromptCommandItems,
   resolvePromptFileMention,
@@ -211,6 +211,7 @@ export function useComposerSession({
     projectPath,
     fileQuery,
     codexEnabled && fileMenuOpen && projectToolsEnabled && !turnControlsDisabled,
+    setActiveCommandIndex,
   );
   const { filteredCommands, filteredSkills } = usePromptSuggestions(
     getPromptCommandItems({
@@ -226,7 +227,7 @@ export function useComposerSession({
   const fileSearchResults = fileSearch.data?.data ?? emptyProjectFileSearchResults;
   const baseBranches = gitStatus?.baseBranches ?? [];
   const menuItemCount = fileMenuOpen
-    ? fileSearchResults.length
+    ? fileSearchResults.length + fileSearch.actions.length
     : reviewMenuMode === "scopes"
       ? 2
       : reviewMenuMode === "branches"
@@ -313,7 +314,7 @@ export function useComposerSession({
     const file = fileSearchResults[activeCommandIndex];
     if (file !== undefined) {
       selectFileReference(file);
-    }
+    } else fileSearch.actions[activeCommandIndex - fileSearchResults.length]?.run();
     return true;
   };
   const handlePromptChange = (
@@ -436,6 +437,7 @@ export function useComposerSession({
     fileQuery,
     fileSearchError: fileSearch.error,
     fileSearchPending: fileSearch.isPending,
+    filePageActions: fileSearch.actions,
     fileSearchResults,
     handleAttachmentsChange,
     handlePromptChange: useStableCallback(handlePromptChange),

@@ -142,22 +142,55 @@ fn oversized_scan_should_find_late_matches_with_bounded_results() {
     let token = CancellationToken::new();
     let group = RootScan::default();
     let waiter = Arc::new(WaitingQuery {
-        query: "match".to_owned(),
+        query: SearchQuery::new("match", None),
         token: Arc::new(CancellationToken::new()),
         result: OnceLock::new(),
     });
     mutex_lock(&group.waiting).push(Arc::downgrade(&waiter));
-    let result = scan(&root, "target", "root", &token, 1024, Some((&group, 1))).unwrap();
+    let result = scan(
+        &root,
+        &SearchQuery::new("target", None),
+        "root",
+        &token,
+        1024,
+        Some((&group, 1)),
+    )
+    .unwrap();
     assert!(result.index.is_none());
     assert_eq!(result.data[0].path, "zzz-target.txt");
-    let result = scan(&root, "match", "root", &token, 1, None).unwrap();
-    assert_eq!(result.data.len(), MAX_SEARCH_RESULTS);
+    let result = scan(
+        &root,
+        &SearchQuery::new("match", None),
+        "root",
+        &token,
+        1,
+        None,
+    )
+    .unwrap();
+    assert_eq!(result.data.len(), MAX_SEARCH_RESULTS + 1);
+    let next = scan(
+        &root,
+        &SearchQuery::new("match", Some(&result.data[49].path)),
+        "root",
+        &token,
+        1,
+        None,
+    )
+    .unwrap();
+    assert_eq!(next.data.len(), 50);
+    assert_eq!(next.data[0].path, "match-050.txt");
     assert_eq!(result.data[0].path, "match-000.txt");
     assert_eq!(result.data[49].path, "match-049.txt");
     // 共用扫描必须覆盖溢出前后的全部路径，排序与独立全量查询一致。
     let (generation, matches) = waiter.result.get().unwrap();
     assert_eq!(*generation, 1);
-    let shared = search_index(matches, "match", "other", &root.to_string_lossy(), &token);
+    let shared = search_index(
+        matches,
+        &SearchQuery::new("match", None),
+        "other",
+        &root.to_string_lossy(),
+        &token,
+    );
     assert!(
         shared
             .iter()
@@ -303,4 +336,32 @@ async fn long_path_search(prefix: &str) {
         started.elapsed()
     );
     assert_eq!(builds, 1);
+}
+
+#[tokio::test]
+async fn exact_path_precedes_substrings_and_cached_pages_resume_without_duplicates() {
+    let root = tempfile::tempdir().unwrap();
+    for i in 0..60 {
+        fs::write(root.path().join(format!("a-{i:03}-log")), "").unwrap();
+    }
+    fs::write(root.path().join("log"), "").unwrap();
+    let search = ProjectFileSearch::default();
+    let first = search
+        .search(root.path(), "root", "log", "one")
+        .await
+        .unwrap();
+    assert_eq!(first.data[0].path, "log");
+    let next = search
+        .search_page(
+            root.path(),
+            "root",
+            "log",
+            "two",
+            first.next_cursor.as_deref(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(next.data[0].path, "a-049-log");
+    assert_eq!(next.data.len(), 11);
+    assert!(next.next_cursor.is_none());
 }

@@ -1,33 +1,37 @@
-import { MAX_TEXT_EDITOR_BYTES } from "./text-editor-state.js";
+const minimum = 64 * 1024;
 
 export class TextEditorCapacity {
-  private entries = 0;
-  private maxEntries: number;
+  private used = 0;
   private maxBytes: number;
-  constructor(maxEntries = 16, maxBytes = 32 * 1024 * 1024) {
-    this.maxEntries = maxEntries;
+  constructor(maxBytes = 32 * 1024 * 1024) {
     this.maxBytes = maxBytes;
   }
 
-  reserve(): () => void {
-    // 每个活动/失败会话预留最大正文容量，避免输入增长或保存失败后才发现无处保留草稿。
-    // 这是 UTF-8 正文预算，不宣称是 JS 堆或撤销历史的精确字节上限。
-    if (
-      this.entries >= this.maxEntries ||
-      (this.entries + 1) * MAX_TEXT_EDITOR_BYTES > this.maxBytes
-    )
+  reserve() {
+    // 读取前只占一个小文件的空间。正文按增量统计的 UTF-8 字节数加 25% 余量计费。
+    // 已打开的文件可以继续增长，超预算只影响新读取，绝不因输入或保存失败丢弃草稿。
+    if (this.used + minimum > this.maxBytes)
       throw Object.assign(new Error("Text editor draft capacity exhausted"), {
         code: "TEXT_EDITOR_CAPACITY",
       });
-    this.entries++;
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.entries--;
+    let charged = minimum;
+    this.used += charged;
+    return {
+      resize: (bytes: number) => {
+        if (!charged) return;
+        const next = Math.max(minimum, Math.ceil(bytes * 1.25));
+        this.used += next - charged;
+        charged = next;
+      },
+      release: () => {
+        this.used -= charged;
+        charged = 0;
+      },
     };
   }
 }
+
+export type DraftReservation = ReturnType<TextEditorCapacity["reserve"]>;
 
 // 同一页面的所有客户端共用预算，切换项目或主机不能绕过容量保护。
 export const textEditorCapacity = new TextEditorCapacity();

@@ -175,6 +175,16 @@ pub async fn get_commit_diff(
     sha: &str,
     relative: &str,
 ) -> Result<CommitDiff, WorkspaceError> {
+    get_commit_diff_page(root, repository, sha, relative, None).await
+}
+
+pub async fn get_commit_diff_page(
+    root: &Path,
+    repository: Option<&str>,
+    sha: &str,
+    relative: &str,
+    cursor: Option<&str>,
+) -> Result<CommitDiff, WorkspaceError> {
     validate_sha(sha)?;
     valid_relative(relative)?;
     let repo = repository_path(root, repository).await?;
@@ -187,8 +197,16 @@ pub async fn get_commit_diff(
     ];
     args.extend_from_slice(PATCH_ARGS);
     args.extend([sha, "--", &path]);
+    if let Some(cursor) = cursor {
+        let offset = parse_cursor(Some(cursor))?;
+        let (data, more) =
+            super::git_process::run_git_window(&repo, &args, offset, super::git_diff::PAGE_BYTES)
+                .await?;
+        return super::git_diff::raw_page(data, more, offset);
+    }
     let (output, truncated) = run_git_read(&repo, &args, MAX_DIFF_BYTES).await?;
     Ok(CommitDiff {
+        next_cursor: None,
         diff: super::git_diff::patch_text(&output, MAX_DIFF_BYTES),
         truncated,
     })

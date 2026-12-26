@@ -20,7 +20,7 @@ To look up an agent's native session, open **More actions → Copy Agent session
 
 In the archive list, choose all archived tasks, tasks last updated more than 1, 3, 6, or 12 months ago, or tasks updated before a custom date. The cutoff uses midnight in your device's local calendar and excludes the cutoff date itself; the confirmation shows the exact date. Cleanup covers all archived tasks regardless of the current search. Check the scope and export conversations as needed before permanent deletion.
 
-Open a sidebar task's **More actions → Export conversation** to save JSON with task information, all historical turns, messages, execution items, and attachment metadata. Earlier history is fetched automatically. Web and mobile browsers download to the current device; the desktop app opens a native save dialog. Attachment binaries are excluded, and exports are limited to 64 MiB. Running tasks include content available while reading; the file is intended for inspection and processing and cannot be imported to restore a conversation.
+Open a sidebar task's **More actions → Export conversation** to save JSON with task information, all historical turns, messages, execution items, and attachment metadata. Earlier history is fetched automatically. Web and mobile browsers download to the current device; the desktop app opens a native save dialog. The export excludes attachment binaries and uses temporary disk space to assemble long conversations. Running tasks include content available while reading; the file is intended for inspection and processing and cannot be imported to restore a conversation.
 
 Switch the sidebar between projects and a timeline grouped by Today, Yesterday, the last seven days, and Earlier. The task board follows New Task. Scheduled tasks are in the sidebar footer. Task row icons distinguish running, awaiting approval, awaiting an answer, completed, and failed states. Select a row to open its task. Visible foreground panes acknowledge corresponding system alerts. An asynchronous question shows the awaiting-answer state until it is answered or closed.
 
@@ -114,7 +114,7 @@ Switching between chat and document tabs preserves their reading positions withi
 
 On a phone or another LAN device, download files that cannot be previewed and open them with an app on that device. Choosing the system default from the file tree, chat file links, or search results first shows a download prompt; transfer starts when you select Download. Local Web access and desktop can still open files with applications on the host.
 
-Edit text in source mode; switch Markdown to source first. UTF-8 files up to 2 MiB are editable, preserving line endings and BOM. Other files remain read-only. Unsaved tabs show a dot. Click Save or press `⌘/Ctrl+S` to write changes; blur, file navigation, and window switching do not save automatically. Use undo and redo, `⌘/Ctrl+F` for search and replace, and `Alt+Z` to toggle line wrapping.
+Edit text in source mode; switch Markdown to source first. UTF-8 files up to 8 MiB are editable, preserving line endings and BOM. Other files remain read-only. Unsaved tabs show a dot. Click Save or press `⌘/Ctrl+S` to write changes; blur, file navigation, and window switching do not save automatically. Use undo and redo, `⌘/Ctrl+F` for search and replace, and `Alt+Z` to toggle line wrapping.
 
 Failed saves keep your draft and offer retry. When the disk file changes, compare it with your draft and choose to continue editing, use the disk version, or save your draft. The latter two require confirmation, and another disk change after comparison still prevents overwriting. Pasting text preserves the file's original LF or CRLF line endings. Drafts are held in memory and may not survive refreshes, forced exits, or crashes. Confirm save status before leaving.
 
@@ -149,7 +149,7 @@ Existing ACP scheduled plans remain available after upgrading. Recreate legacy n
 Settings are organized into three groups:
 
 - **Shared** includes General (appearance, language, background, editor, notifications, plus desktop autostart, tray icon, and temporary workspace folder), Saved prompts, and Workbench pet.
-- In **AI generation**, set the default agent and model and control task titles, Git commit messages, and prompt optimization independently. Leave custom instructions blank to use the built-in prompts. Existing rules above 500 characters remain usable. Shorten them to 500 characters or fewer to save edits.
+- In **AI generation**, set the default agent and model and control task titles, Git commit messages, and prompt optimization independently. Leave custom instructions blank to use the built-in prompts. Each custom instruction can contain up to 4,000 characters.
 - **Agents**: ACP (install, update, remove, authenticate, custom API routing, enable switch, and session defaults) and Global instructions (preview and sync native global instruction files such as `AGENTS.md` and `CLAUDE.md` for enabled agents).
 - **Application**: LAN access (Web LAN mode only, to log out of the current pairing) and About (versions, update checks, and diagnostic ZIP export).
 

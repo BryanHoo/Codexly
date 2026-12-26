@@ -172,6 +172,10 @@ pub async fn respond(
     });
     // 文本/PDF 预览使用 fetch；仅返回已按任务鉴权的正文，禁止浏览器长期缓存已撤销的引用。
     if main_webview && let Some(Some(origin)) = origin {
+        response.headers_mut().insert(
+            http::header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            http::HeaderValue::from_static("Content-Range"),
+        );
         response
             .headers_mut()
             .insert(http::header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());

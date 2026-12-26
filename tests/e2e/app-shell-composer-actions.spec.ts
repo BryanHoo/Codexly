@@ -265,6 +265,28 @@ test("submits the visible text after partially editing selected references", asy
   });
 });
 
+test("文件提及可翻页选择并插入后续路径", async ({ page }) => {
+  await page.route("**/v1/projects/codexly/files/search?*", (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    const name = cursor === "first.ts" ? "last.ts" : "first.ts";
+    return route.fulfill({
+      json: {
+        data: [{ name, path: name, rootId: "root-codexly", rootPath: "/workspace/Codexly" }],
+        ...(cursor ? {} : { nextCursor: name }),
+      },
+    });
+  });
+  await page.goto("/p/codexly/t/task-1");
+  const prompt = page.getByRole("textbox", { name: "任务输入" });
+  await prompt.fill("查看 ");
+  await page.keyboard.type("@ts");
+  const menu = page.getByRole("listbox", { name: "搜索项目文件" });
+  await menu.getByRole("option", { name: "下一页" }).click();
+  await expect(menu.getByRole("option", { name: /last\.ts/u })).toBeVisible();
+  await prompt.press("Enter");
+  await expect(prompt).toHaveAttribute("data-serialized-value", /last\.ts/u);
+});
+
 test("selects and submits a project file reference from an inline @ mention", async ({ page }) => {
   let turnRequest: Record<string, unknown> | undefined;
   const fileSearchQueries: string[] = [];

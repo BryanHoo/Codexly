@@ -8,7 +8,6 @@ export const globalSearch = {
   empty: "No matching results",
   error: "Search failed. Please retry.",
   fileHint: "Search file names and paths",
-  fileLimit: "Showing the first 50 files. Refine your search.",
   files: "Project files",
   hint: "Search all projects and temporary tasks",
   history: "History",

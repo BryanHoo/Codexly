@@ -22,7 +22,6 @@ export const globalSearch = {
   occurrences: "Matching messages",
   back: "Back to results",
   openTask: "Open task",
-  fileLimit: "Showing the first 50 files. Refine your search.",
   partial: "Some searches failed. Please try again.",
   latest: "Back to latest messages",
   location: "Search match",

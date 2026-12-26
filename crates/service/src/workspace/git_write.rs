@@ -113,7 +113,7 @@ pub async fn commit_changes(
     expected_snapshot: &str,
 ) -> Result<CommitChangesResponse, WorkspaceError> {
     validate_paths(paths)?;
-    if message.trim().is_empty() || message.len() > 10_000 {
+    if message.trim().is_empty() || message.encode_utf16().take(10_001).count() > 10_000 {
         return Err(WorkspaceError::InvalidPath);
     }
     if !matches!(action, "commit" | "commit_and_push") {

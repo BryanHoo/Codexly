@@ -26,6 +26,30 @@ function clientWithResults(count: number) {
 }
 
 describe("global file search result limit", () => {
+  it("resumes inside the next root without dropping the rest of its page", async () => {
+    const client = clientWithResults(30);
+    const signal = new AbortController().signal;
+    const page = await searchFiles(client, projects, "ts", signal);
+    expect(page.nextCursor).toBe("1:19.ts");
+    client.searchProjectFiles.mockClear();
+    await searchFiles(client, projects, "ts", signal, page.nextCursor);
+    expect(client.searchProjectFiles).toHaveBeenCalledWith("p1", "/p1", "ts", expect.any(String), {
+      signal,
+      cursor: "19.ts",
+    });
+  });
+  it("keeps exact matches first and cancels unused prefetches", async () => {
+    const client = clientWithResults(50);
+    const page = await searchFiles(client, projects, " 9.TS ", new AbortController().signal);
+    expect(page.files[0]?.path).toBe("9.ts");
+    expect(client.searchProjectFiles.mock.lastCall).toMatchObject([
+      "p1",
+      "/p1",
+      " 9.TS ",
+      expect.any(String),
+      { signal: { aborted: true } },
+    ]);
+  });
   it("stops dispatching roots after one root fills the result limit", async () => {
     const client = clientWithResults(50);
     const page = await searchFiles(client, projects, "ts", new AbortController().signal);

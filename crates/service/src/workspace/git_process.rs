@@ -44,7 +44,16 @@ pub(super) async fn run_git(
     args: &[&str],
     max_bytes: usize,
 ) -> Result<(Vec<u8>, bool), WorkspaceError> {
-    run_git_command(repo, args, max_bytes, None, None, LOCAL_GIT_TIMEOUT, false).await
+    run_git_command(
+        repo,
+        args,
+        (0, max_bytes),
+        None,
+        None,
+        LOCAL_GIT_TIMEOUT,
+        false,
+    )
+    .await
 }
 
 /// 所有查询统一走无可选锁入口；写操作显式使用 run_git 或隔离 index 入口。
@@ -53,7 +62,35 @@ pub(super) async fn run_git_read(
     args: &[&str],
     max_bytes: usize,
 ) -> Result<(Vec<u8>, bool), WorkspaceError> {
-    run_git_command(repo, args, max_bytes, None, None, LOCAL_GIT_TIMEOUT, true).await
+    run_git_command(
+        repo,
+        args,
+        (0, max_bytes),
+        None,
+        None,
+        LOCAL_GIT_TIMEOUT,
+        true,
+    )
+    .await
+}
+
+// 续页仍通过统一的超时、取消与子进程回收路径，跳过的字节不在内存中累积。
+pub(super) async fn run_git_window(
+    repo: &Path,
+    args: &[&str],
+    offset: usize,
+    limit: usize,
+) -> Result<(Vec<u8>, bool), WorkspaceError> {
+    run_git_command(
+        repo,
+        args,
+        (offset, limit),
+        None,
+        None,
+        LOCAL_GIT_TIMEOUT,
+        true,
+    )
+    .await
 }
 
 pub(super) async fn run_git_with_input(
@@ -65,7 +102,7 @@ pub(super) async fn run_git_with_input(
     run_git_command(
         repo,
         args,
-        max_bytes,
+        (0, max_bytes),
         None,
         Some(input),
         LOCAL_GIT_TIMEOUT,
@@ -82,7 +119,7 @@ pub(super) async fn run_network_git(
     run_git_command(
         repo,
         args,
-        max_bytes,
+        (0, max_bytes),
         None,
         None,
         NETWORK_GIT_TIMEOUT,
@@ -101,7 +138,7 @@ pub(super) async fn run_git_with_index(
     run_git_command(
         repo,
         args,
-        max_bytes,
+        (0, max_bytes),
         Some(index_path),
         input,
         LOCAL_GIT_TIMEOUT,
@@ -113,7 +150,7 @@ pub(super) async fn run_git_with_index(
 async fn run_git_command(
     repo: &Path,
     args: &[&str],
-    max_bytes: usize,
+    (offset, max_bytes): (usize, usize),
     index_path: Option<&Path>,
     input: Option<&[u8]>,
     timeout: Duration,
@@ -133,9 +170,16 @@ async fn run_git_command(
     let stdout = child.stdout.take().ok_or(WorkspaceError::InvalidPath)?;
     let stderr = child.stderr.take().ok_or(WorkspaceError::InvalidPath)?;
     let (event_tx, event_rx) = mpsc::unbounded_channel();
-    let stdout_task = drain_stream(stdout, max_bytes, StopReason::StdoutLimit, event_tx.clone());
+    let stdout_task = drain_stream(
+        stdout,
+        offset,
+        max_bytes,
+        StopReason::StdoutLimit,
+        event_tx.clone(),
+    );
     let stderr_task = drain_stream(
         stderr,
+        0,
         STDERR_CAPTURE_BYTES,
         StopReason::StderrLimit,
         event_tx.clone(),
@@ -341,6 +385,7 @@ fn common_git_paths(executable: &str) -> Vec<PathBuf> {
 
 async fn drain_stream<R>(
     mut reader: R,
+    mut skip: usize,
     limit: usize,
     reason: StopReason,
     event_tx: mpsc::UnboundedSender<ProcessEvent>,
@@ -362,7 +407,9 @@ where
             if read == 0 {
                 return Ok(capture);
             }
-            if capture.push(&buffer[..read]) && !limit_reported {
+            let start = skip.min(read);
+            skip -= start;
+            if capture.push(&buffer[start..read]) && !limit_reported {
                 let _ = event_tx.send(ProcessEvent::LimitExceeded(reason));
                 limit_reported = true;
             }

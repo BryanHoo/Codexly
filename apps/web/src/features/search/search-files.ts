@@ -13,8 +13,13 @@ export function searchFiles(
   projects: readonly Project[],
   query: string,
   signal: AbortSignal,
+  cursor?: string,
 ) {
-  return coordinateSearchFiles(projects, query, signal, (...args) =>
-    client.searchProjectFiles(...args),
+  return coordinateSearchFiles(
+    projects,
+    query,
+    signal,
+    (...args) => client.searchProjectFiles(...args),
+    cursor,
   );
 }

@@ -125,6 +125,7 @@ export function WorkbenchComposerBase({
     fileSearchError,
     fileSearchPending,
     fileSearchResults,
+    filePageActions,
     handleAttachmentsChange,
     handlePromptChange,
     isSubmitting,
@@ -378,6 +379,7 @@ export function WorkbenchComposerBase({
       fileSearchError={fileSearchError}
       fileSearchPending={fileSearchPending}
       fileSearchResults={fileSearchResults}
+      filePageActions={filePageActions}
       fastModeAvailable={fastModeAvailable}
       fastModeEnabled={fastModeEnabled}
       footerVisible={footerVisible}

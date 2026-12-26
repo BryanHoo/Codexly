@@ -126,6 +126,7 @@ test("shows context only after a task has been created", async ({ page }) => {
 
 test("keeps Git tabs for clean repositories without loading detailed diffs", async ({ page }) => {
   let detailedStatusRequestCount = 0;
+  let metadataRequestCount = 0;
   let gitStatus: typeof projectGitStatus = {
     ...projectGitStatus,
     repositoryMode: "none",
@@ -133,7 +134,9 @@ test("keeps Git tabs for clean repositories without loading detailed diffs", asy
     unstaged: [],
   };
   await page.route("**/v1/projects/codexly/git/status*", async (route) => {
-    if (new URL(route.request().url()).searchParams.get("includeDiff") === "true") {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("paged") === "true") metadataRequestCount++;
+    if (params.get("includeDiff") === "true" || params.has("diffPath")) {
       detailedStatusRequestCount += 1;
     }
     await route.fulfill({ contentType: "application/json", json: gitStatus });
@@ -158,16 +161,19 @@ test("keeps Git tabs for clean repositories without loading detailed diffs", asy
   await expect(panel.getByRole("textbox", { name: "提交信息" })).toHaveCount(0);
   await expect(panel.getByRole("tree")).toHaveCount(0);
   expect(detailedStatusRequestCount).toBe(0);
+  expect(metadataRequestCount).toBe(0);
 
   gitStatus = { ...projectGitStatus };
   await page.reload();
   await page.getByRole("button", { name: "展开上下文面板" }).click();
   await expect.poll(readTabs).toEqual(["项目", "上下文", "变更", "历史"]);
 
-  detailedStatusRequestCount = 0;
+  metadataRequestCount = 0;
   await page.goto("/p/codexly");
   await page.getByRole("button", { name: "展开上下文面板" }).click();
-  await expect.poll(() => detailedStatusRequestCount).toBeGreaterThan(0);
+  // 有改动时仅分页读取路径和统计，必须等用户选中文件后才加载补丁。
+  await expect.poll(() => metadataRequestCount).toBeGreaterThan(0);
+  expect(detailedStatusRequestCount).toBe(0);
 });
 
 test("restores search focus and opens primary sidebar destinations", async ({ page }) => {

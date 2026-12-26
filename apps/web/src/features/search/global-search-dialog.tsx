@@ -58,6 +58,7 @@ function GlobalSearchDialogContent({
   const [archived, setArchived] = useState(false);
   const [composing, setComposing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [fileCursors, setFileCursors] = useState<(string | undefined)[]>([undefined]);
   const [taskCursors, setTaskCursors] = useState<(string | undefined)[]>([undefined]);
   const [historyCursors, setHistoryCursors] = useState<(string | undefined)[]>([undefined]);
   const [historyTask, setHistoryTask] = useState<AgentTask | null>(null);
@@ -79,6 +80,7 @@ function GlobalSearchDialogContent({
     taskCursors.at(-1),
     historyCursors.at(-1),
     open,
+    category === "files" ? fileCursors.at(-1) : undefined,
   );
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
   const preview = category === "all";
@@ -202,6 +204,7 @@ function GlobalSearchDialogContent({
     setSelectedId(null);
     setTaskCursors([undefined]);
     setHistoryCursors([undefined]);
+    setFileCursors([undefined]);
     setHistoryTask(null);
   };
 
@@ -382,10 +385,13 @@ function GlobalSearchDialogContent({
                   </div>
                 </div>
               ) : null}
-              {category === "files" && results.files.data?.truncated ? (
-                <p className="p-3 text-caption text-muted-foreground">
-                  {t("globalSearch.fileLimit")}
-                </p>
+              {category === "files" ? (
+                <SearchPagination
+                  cursors={fileCursors}
+                  kind="files"
+                  nextCursor={results.files.data?.nextCursor}
+                  setCursors={setFileCursors}
+                />
               ) : null}
               {category === "tasks" ? (
                 <SearchPagination

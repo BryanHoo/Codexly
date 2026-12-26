@@ -12,7 +12,7 @@ it.each([
   ["Web", WebPanel, webLanguage, 390],
   ["桌面", DesktopPanel, desktopLanguage, 900],
 ] as const)(
-  "%s AI 生成只提交选中顺序的前 500 个文件",
+  "%s AI 生成提交全部选中文件",
   async (platform, Panel, setLanguage, width) => {
     await setLanguage("zh-CN");
     const paths = Array.from(
@@ -33,7 +33,7 @@ it.each([
               repositoryMode: "root",
               snapshot,
               staged: [],
-              // 反向提供 Git 状态，验证生成按面板的选中顺序取前 500 项。
+              // 反向提供 Git 状态，验证生成保留面板的选中顺序。
               unstaged: paths.toReversed().map((path) => ({
                 path,
                 diff: "",
@@ -55,7 +55,7 @@ it.each([
       .toHaveValue("fix(git): 更新文件");
     expect(onGenerateMessage).toHaveBeenCalledExactlyOnceWith({
       expectedSnapshot: snapshot,
-      paths: paths.slice(0, 500),
+      paths,
     }, expect.any(AbortSignal));
   },
 );

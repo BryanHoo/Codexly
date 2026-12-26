@@ -7,7 +7,7 @@ it("rejects oversized input before it reaches the document or undo history", () 
   const rejected: string[] = [];
   let state = editor.createTextEditorState("原文", history(), () => rejected.push("limit"));
   const before = state;
-  state = state.update({ changes: { from: 0, insert: "a".repeat(2 * 1024 * 1024) } }).state;
+  state = state.update({ changes: { from: 0, insert: "a".repeat(8 * 1024 * 1024) } }).state;
   expect(state.doc === before.doc).toBe(true);
   expect(rejected).toEqual(["limit"]);
   expect(undo({ state, dispatch: () => undefined })).toBe(false);
@@ -35,10 +35,10 @@ it("counts UTF-8, CRLF and surrogate boundaries across adjacent and multiple edi
   }
 });
 
-it("accepts exactly 2 MiB and rejects a multibyte edit beyond that boundary", () => {
-  let state = editor.createTextEditorState("a".repeat(2 * 1024 * 1024 - 3));
+it("accepts exactly 8 MiB and rejects a multibyte edit beyond that boundary", () => {
+  let state = editor.createTextEditorState("a".repeat(8 * 1024 * 1024 - 3));
   state = state.update({ changes: { from: state.doc.length, insert: "中" } }).state;
-  expect(editor.getTextEditorByteLength(state)).toBe(2 * 1024 * 1024);
+  expect(editor.getTextEditorByteLength(state)).toBe(8 * 1024 * 1024);
   const doc = state.doc;
   state = state.update({ changes: { from: 0, to: 1, insert: "😀" } }).state;
   expect(state.doc === doc).toBe(true);

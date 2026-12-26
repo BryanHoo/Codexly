@@ -34,7 +34,7 @@ export const AgentFileChangeSchema = Type.Object(
   { additionalProperties: false },
 );
 
-/** Web 状态读取和提交共用上限，提交可覆盖工作区列表中的全部路径。 */
+/** Web 状态的单页大小，提交可以跨页选择。 */
 export const MAX_WEB_GIT_STATUS_FILES = 1_000;
 
 const gitPathSelectionConstraints = {
@@ -43,7 +43,6 @@ const gitPathSelectionConstraints = {
 };
 const SelectedGitPathsSchema = Type.Array(ProjectRelativePathSchema, {
   ...gitPathSelectionConstraints,
-  maxItems: 500,
 });
 const CommitMessageSchema = Type.String({ maxLength: 10_000, minLength: 1, pattern: "\\S" });
 export const ProjectGitCommitSchema = Type.Object(
@@ -126,6 +125,7 @@ export type ProjectGitCommitFilesPage = Readonly<Static<typeof ProjectGitCommitF
 
 export const ProjectGitCommitFileDiffQuerySchema = Type.Object(
   {
+    cursor: Type.Optional(GitCommitFilesCursorSchema),
     path: ProjectRelativePathSchema,
     repository: Type.Optional(ProjectRelativePathSchema),
     rootPath: ProjectRootPathSchema,
@@ -140,6 +140,7 @@ export type ProjectGitCommitFileDiffQuery = Readonly<
 export const ProjectGitCommitFileDiffSchema = Type.Object(
   {
     diff: Type.String({ maxLength: 512 * 1024 }),
+    nextCursor: Type.Optional(GitCommitFilesCursorSchema),
     truncated: Type.Boolean(),
   },
   { additionalProperties: false },
@@ -251,10 +252,14 @@ export type GenerateCommitMessageRequest = Readonly<
   Static<typeof GenerateCommitMessageRequestSchema>
 >;
 
-/** 丢弃与生成共用快照和选择校验，但不接受引擎参数。 */
-export const DiscardProjectChangesRequestSchema = /* @__PURE__ */ Type.Omit(
-  GenerateCommitMessageRequestSchema,
-  ["engine"],
+/** 破坏性操作保留批量保护，提交和生成按所选路径总字节数校验。 */
+export const DiscardProjectChangesRequestSchema = /* @__PURE__ */ Type.Object(
+  {
+    expectedSnapshot: GitSnapshotSchema,
+    paths: Type.Array(ProjectRelativePathSchema, { ...gitPathSelectionConstraints, maxItems: 500 }),
+    repository: Type.Optional(GitChildRepositorySchema),
+  },
+  { additionalProperties: false },
 );
 export type DiscardProjectChangesRequest = Readonly<
   Static<typeof DiscardProjectChangesRequestSchema>
@@ -276,10 +281,7 @@ export const CommitProjectChangesRequestSchema = /* @__PURE__ */ Type.Object(
     ]),
     expectedSnapshot: GitSnapshotSchema,
     message: CommitMessageSchema,
-    paths: /* @__PURE__ */ Type.Array(ProjectRelativePathSchema, {
-      ...gitPathSelectionConstraints,
-      maxItems: MAX_WEB_GIT_STATUS_FILES,
-    }),
+    paths: SelectedGitPathsSchema,
     repository: /* @__PURE__ */ Type.Optional(GitChildRepositorySchema),
   },
   { additionalProperties: false },

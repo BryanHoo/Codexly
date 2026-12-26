@@ -8,7 +8,11 @@ import {
   TextEditorAutosave,
   type TextEditorSaveResult,
 } from "./text-editor-autosave.js";
-import { textEditorCapacity, type TextEditorCapacity } from "./text-editor-capacity.js";
+import {
+  textEditorCapacity,
+  type DraftReservation,
+  type TextEditorCapacity,
+} from "./text-editor-capacity.js";
 
 type Callbacks = Readonly<{
   read: (signal: AbortSignal) => Promise<ProjectTextFile>;
@@ -23,7 +27,7 @@ interface Entry {
   pending?: Promise<TextEditorAutosave> | undefined;
   controller?: AbortController | undefined;
   unlisten?: (() => void) | undefined;
-  releaseCapacity?: (() => void) | undefined;
+  reservation?: DraftReservation | undefined;
 }
 
 export class TextEditorSessionCache {
@@ -58,7 +62,7 @@ export class TextEditorSessionCache {
       // 已挂载或未保存的状态直接复用；草稿不能被外部磁盘版本覆盖。
       entry.pending = (async () => {
         // 读取前占位，在途请求、活动编辑和失败草稿共用同一份预留，容量满时回退只读。
-        entry.releaseCapacity ??=
+        entry.reservation ??=
           (cached && getTextEditorSessionCapacity(cached)) ?? this.capacity.reserve();
         let session = cached;
         if (!session || (!wasActive && !session.dirty && !session.saving)) {
@@ -82,7 +86,7 @@ export class TextEditorSessionCache {
         if (!session) throw new Error("Missing text editor session");
         signal.throwIfAborted();
         session.setCallbacks(callbacks.save, callbacks.onSaved, callbacks.notify);
-        reserveTextEditorSession(session, entry.releaseCapacity, () => entry.users > 0);
+        reserveTextEditorSession(session, entry.reservation, () => entry.users > 0);
         entry.unlisten?.();
         entry.session = session;
         entry.unlisten = session.subscribe(() => {
@@ -95,8 +99,8 @@ export class TextEditorSessionCache {
           entry.unlisten?.();
           entry.unlisten = undefined;
           entry.session = undefined;
-          entry.releaseCapacity?.();
-          entry.releaseCapacity = undefined;
+          entry.reservation?.release();
+          entry.reservation = undefined;
           throw error;
         })
         .finally(() => {
@@ -130,8 +134,8 @@ export class TextEditorSessionCache {
     for (const entry of this.entries.values()) {
       bytes += entry.session?.retainedBytes ?? 64 * 1024;
       if (!entry.users && !entry.pending && !entry.session?.dirty && !entry.session?.saving) {
-        entry.releaseCapacity?.();
-        entry.releaseCapacity = undefined;
+        entry.reservation?.release();
+        entry.reservation = undefined;
         if (entry.session) releaseTextEditorSession(entry.session);
       }
     }

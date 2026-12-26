@@ -1,3 +1,4 @@
+import { MAX_OPTIMIZE_LENGTH } from "@codexly/protocol";
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, PencilLine } from "lucide-react";
 import { Button } from "./button.js";
@@ -88,7 +89,12 @@ export function PromptOptimizationButton(
           className="size-8 shrink-0 text-muted-foreground"
           aria-label={label}
           aria-busy={pending}
-          disabled={props.disabled || pending || !props.text.trim() || props.text.length > 32_000}
+          disabled={
+            props.disabled ||
+            pending ||
+            !props.text.trim() ||
+            props.text.length > MAX_OPTIMIZE_LENGTH
+          }
           onClick={() => {
             void optimize();
           }}

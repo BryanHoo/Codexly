@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   projectFileSearchQueryOptions,
   stopProjectFileSearchSession,
-} from "./use-project-file-search.js";
+} from "@codexly/ui/core/use-project-file-search";
 
 describe("projectFileSearchQueryOptions", () => {
   it("scopes file search by Project and forwards query cancellation", async () => {

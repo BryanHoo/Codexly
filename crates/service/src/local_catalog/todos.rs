@@ -70,7 +70,9 @@ pub(super) fn execute(db: &mut Connection, op: &str, input: &Value) -> Result<Va
             || draft["content"]
                 .as_array()
                 .is_none_or(|parts| parts.len() > 2000 || !parts.iter().all(valid_part))
-            || draft["attachments"].as_array().is_none_or(|a| a.len() > 32))
+            || draft["attachments"]
+                .as_array()
+                .is_none_or(|a| a.len() > crate::workspace::MAX_ATTACHMENT_REFS))
     {
         return Err(CatalogError::InvalidMessage);
     }

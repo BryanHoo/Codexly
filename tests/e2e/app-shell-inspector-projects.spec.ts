@@ -240,11 +240,13 @@ test("shows ten results per type in the global search overview", async ({ page }
     });
   });
   await page.route("**/v1/projects/*/files/search?*", async (route) => {
+    const continued = new URL(route.request().url()).searchParams.get("cursor") === "match-11.txt";
     await route.fulfill({
       json: {
-        data: Array.from({ length: 12 }, (_, index) => ({
-          name: `match-${String(index)}.txt`,
-          path: `match-${String(index)}.txt`,
+        ...(continued ? {} : { nextCursor: "match-11.txt" }),
+        data: Array.from({ length: continued ? 1 : 12 }, (_, index) => ({
+          name: continued ? "continued.txt" : `match-${String(index)}.txt`,
+          path: continued ? "continued.txt" : `match-${String(index)}.txt`,
           rootId: "root-codexly",
           rootPath: "/workspace/Codexly",
         })),
@@ -262,6 +264,11 @@ test("shows ten results per type in the global search overview", async ({ page }
   }
   await expect(dialog.getByText("30 个结果", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: /上一页|下一页/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "项目文件", exact: true }).click();
+  await dialog.getByRole("button", { name: "下一页" }).click();
+  await expect(dialog.getByText("continued.txt", { exact: true }).first()).toBeVisible();
+  await dialog.getByRole("button", { name: "上一页" }).click();
+  await expect(dialog.getByText("match-0.txt", { exact: true }).first()).toBeVisible();
   await dialog.getByRole("button", { name: "任务", exact: true }).click();
   await expect(dialog.getByRole("option")).toHaveCount(12);
   await dialog.getByRole("button", { name: "下一页" }).click();

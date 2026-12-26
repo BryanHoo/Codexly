@@ -34,7 +34,7 @@ fn text_files_preserve_bom_crlf_and_reject_stale_writes() {
     assert_eq!(original.content, "\u{feff}中文\r\n");
     let input = SaveTextInput {
         path: "a.md".into(),
-        content: "\u{feff}修改\r\n".into(),
+        content: format!("\u{feff}修改\r\n{}", "中".repeat(800_000)),
         expected_version: original.version,
     };
     let saved = save_text_file(root.path(), &input).unwrap();
@@ -53,7 +53,7 @@ fn text_files_reject_invalid_content_and_paths() {
         vec![0, 1],
         vec![255],
         b"a\r\nb\n".to_vec(),
-        vec![b'x'; 2 * 1024 * 1024 + 1],
+        vec![b'x'; 8 * 1024 * 1024 + 1],
     ] {
         fs::write(root.path().join("a.txt"), content).unwrap();
         assert!(read_text_file(root.path(), "a.txt").is_err());

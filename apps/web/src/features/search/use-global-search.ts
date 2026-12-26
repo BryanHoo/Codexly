@@ -19,6 +19,7 @@ export function useGlobalSearch(
   taskCursor?: string,
   historyCursor?: string,
   active = true,
+  fileCursor?: string,
 ) {
   const engines = searchEngineFilter(useSelectedEngines());
   const [settled, setSettled] = useState("");
@@ -72,8 +73,14 @@ export function useGlobalSearch(
   const files = useQuery({
     ...common,
     enabled: enabled && (category === "all" || category === "files"),
-    queryFn: ({ signal }) => searchFiles(client, projects, query, signal),
-    queryKey: ["global-search", "files", query, projects.map(({ id, roots }) => [id, roots])],
+    queryFn: ({ signal }) => searchFiles(client, projects, query, signal, fileCursor),
+    queryKey: [
+      "global-search",
+      "files",
+      query,
+      fileCursor,
+      projects.map(({ id, roots }) => [id, roots]),
+    ],
   });
   return { files, history, tasks, waiting: query.length > 0 && !enabled };
 }

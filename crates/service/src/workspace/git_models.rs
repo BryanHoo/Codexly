@@ -70,6 +70,8 @@ pub struct CommitFile {
 
 #[derive(Debug, Serialize)]
 pub struct CommitDiff {
+    #[serde(rename = "nextCursor", skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
     pub diff: String,
     pub truncated: bool,
 }

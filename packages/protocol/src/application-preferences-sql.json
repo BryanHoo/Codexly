@@ -17,7 +17,7 @@
     "commitMessageGenerationEnabled": true,
     "promptOptimizationEnabled": false
   },
-  "generationPromptMaxLength": 500,
+  "generationPromptMaxLength": 4000,
   "legacyInstructions": {
     "blockStart": "<!-- codexly:global-instructions:start -->",
     "blockEnd": "<!-- codexly:global-instructions:end -->",
