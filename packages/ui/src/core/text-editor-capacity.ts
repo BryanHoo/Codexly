@@ -1,9 +1,13 @@
+import { deviceCacheBudget } from "@codexly/frontend-core/byte-lru";
+
 const minimum = 64 * 1024;
+const defaultBytes = 32 * 1024 * 1024;
 
 export class TextEditorCapacity {
   private used = 0;
   private maxBytes: number;
-  constructor(maxBytes = 32 * 1024 * 1024) {
+  // 小内存设备只缩小可重建缓存，不能因此减少可打开的草稿。
+  constructor(maxBytes = Math.max(defaultBytes, deviceCacheBudget(defaultBytes))) {
     this.maxBytes = maxBytes;
   }
 

@@ -207,12 +207,11 @@ export class TextEditorAutosave {
   private async drain(expectedVersion: string): Promise<boolean> {
     try {
       const submitted = this.state.doc;
-      const content = this.state.sliceDoc();
-      if (new TextEncoder().encode(content).byteLength > MAX_TEXT_EDITOR_BYTES)
-        throw new Error("File too large");
+      // 当前不可变快照已按最终换行格式增量计量，保存时避免再编码一份完整字节数组。
+      if (this.byteLength > MAX_TEXT_EDITOR_BYTES) throw new Error("File too large");
       const result = await this.save({
         path: this.file.path,
-        content,
+        content: this.state.sliceDoc(),
         expectedVersion,
       });
       this.snapshot.markSaved(submitted, result.version);

@@ -17,6 +17,22 @@ describe("installInactiveSnapshotMemoryLimit", () => {
   afterEach(() => {
     uninstall();
     queryClient.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [2, 6],
+    [undefined, 12],
+    [4, 12],
+    [8, 18],
+  ] as const)("sizes the inactive cache for a client reporting %s GiB", (deviceMemory, count) => {
+    vi.stubGlobal("navigator", { deviceMemory });
+    uninstall = installInactiveSnapshotMemoryLimit(queryClient);
+    for (let i = 0; i < 20; i++) {
+      queryClient.setQueryData(["projects", "p", "tasks", String(i)], { text: "短消息" });
+    }
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(count);
+    expect(queryClient.getQueryData(["projects", "p", "tasks", "19"])).toBeDefined();
   });
 
   it("evicts least-recently-updated inactive task snapshots by bytes", () => {
@@ -61,6 +77,20 @@ describe("installInactiveSnapshotMemoryLimit", () => {
     queryClient.setQueryData(nextKey, smallSnapshot);
     expect(queryClient.getQueryData(firstKey)).toEqual(smallSnapshot);
     expect(queryClient.getQueryData(nextKey)).toEqual(smallSnapshot);
+  });
+
+  it("does not scan later turns after an inactive snapshot exceeds its byte budget", () => {
+    uninstall = installInactiveSnapshotMemoryLimit(queryClient, 1024, 12);
+    const queryKey = ["projects", "project-1", "tasks", "large"] as const;
+    const readTail = vi.fn(() => "unused");
+    const tail = {
+      get text() {
+        return readTail();
+      },
+    };
+    queryClient.setQueryData(queryKey, { turns: [{ text: "你".repeat(512) }, tail] });
+    expect(queryClient.getQueryData(queryKey)).toBeUndefined();
+    expect(readTail).not.toHaveBeenCalled();
   });
 
   it("retains an oversized observed snapshot until its last observer unsubscribes", () => {

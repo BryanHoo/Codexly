@@ -50,7 +50,7 @@ Long-lived chat views and composers use the shared [`useStableCallback`](../../p
 - **关闭分屏或离开任务**：该时间线的根 Store、Item Store 界面订阅归零，回合 DOM 从文档移除；其他分屏订阅数保持不变。反复开关 3 轮后，每次挂载的订阅数应与首轮一致。该测试保留 Store 以持续计数，不能把它当作堆释放证明。
 - **隐藏工作台**：React Activity 暂停界面副作用但保留 DOM 和组件状态；退出设置后恢复，不能将隐藏称为释放正文。后台运行事件接收与界面生命周期分开。
 - **关闭详情**：卸载大型工具、执行过程和子代理详情；其观察器、监听、动画及待执行帧应随边界清理。会话滚动容器的观察器与监听随时间线卸载清理，不为每个历史回合增加轮询。
-- **运行时与快照**：界面退订不等于停止任务。运行回合、在途提交、队列和后台终端仍按既有规则保留运行时；空闲、无消费者后才释放传输资源。非活跃快照按下文的 12 份 / 48 MiB 预算回收，重新打开可读取磁盘历史。
+- 界面退订后，运行回合、在途提交、队列和后台终端仍按既有规则保留**运行时**。空闲且无消费者后才释放传输资源。**非活跃快照**按下文的客户端预算回收，重新打开可读取磁盘历史。
 - **内存专项验收**：生产构建先预热，固定同一批任务与正文，记录基线；重复打开、输出、关闭，等待详情退出与任务退订，执行 GC 后比较堆快照。分别记录活跃正文、允许保留的非活跃缓存、脱离文档 DOM 的引用链、监听/观察器和进程内存；超过缓存预算的任务须被淘汰，已淘汰任务不得仍被 UI、观察器或帧回调引用。固定数据重复开关不得按轮次持续累积可达对象。此项需要真实浏览器/WebView 与目标系统测量，订阅归零和 DOM 移除只能证明各自的边界。
 
 Active transcripts have no hard heap limit. Pagination bounds reads, while loaded DOM and subscriptions grow with history. Capacity targets cover 1,000 shared rows and four real timelines of 250 turns each; mobile capacity and post-GC heap reclamation require separate device measurements. Closing a timeline must remove its DOM and all UI store subscriptions without affecting other panes or stopping background task execution.
@@ -99,9 +99,19 @@ Both editions share a code viewer that loads grammars on demand, highlights in b
 
 ## 缓存与后台更新 / Caches and Background Updates
 
-非活跃任务快照最多保留 12 份，估算容量预算为 48 MiB；超过任一限制就释放最久未使用的非活跃快照，单份超预算快照直接释放。活跃任务不计入此预算，因此它不是整个应用的内存上限。重新打开被释放的任务会重新读取历史。
+Web、移动端和桌面在创建缓存时读取本机浏览器或 WebView 报告的内存档位。各项上限按需使用，不预分配，也不轮询系统内存。表内分别列出条目数和估算容量。
 
-The cache retains at most 12 inactive task snapshots within an estimated 48 MiB budget. Exceeding either limit evicts the least recently used inactive snapshots; a snapshot that exceeds the entire budget is released immediately. Active tasks are outside this budget, so it is not a total application memory limit. Reopening an evicted task reads its history again.
+Web, mobile and desktop clients use the local memory tier reported by the browser or WebView at cache creation. Each cell lists the entry count and estimated size. Caches grow on demand without polling or preallocation.
+
+| 客户端内存 / Client memory      | 非活跃快照 / Inactive snapshots | 代码高亮 / Highlighted code | 闲置编辑器 / Idle editors |
+| ------------------------------- | ------------------------------- | --------------------------- | ------------------------- |
+| ≤ 2 GiB                         | 6 / 24 MiB                      | 64 / 12 MiB                 | 8 / 32 MiB                |
+| 默认或未知 / Default or unknown | 12 / 48 MiB                     | 128 / 24 MiB                | 16 / 64 MiB               |
+| ≥ 8 GiB                         | 18 / 72 MiB                     | 192 / 36 MiB                | 24 / 96 MiB               |
+
+容量或条目数超限时，优先释放最久未使用的条目。单项放不下时跳过该项，快照和高亮结果确认超限后立即停止估算。高亮缓存连续一分钟没有命中或写入就释放。当前显示的代码、活跃任务和未保存草稿由各自的视图或会话保留。
+
+Each cache evicts the least recently used entries when either limit is exceeded. Oversized entries bypass the cache. Snapshot and token estimates stop once the entry exceeds its budget. A minute without a hit or insertion releases the highlight cache. Views and sessions retain displayed code, active tasks and unsaved drafts.
 
 两端在页面或 WebView 隐藏时立即暂停 CSS 动画、看板分钟时钟和 Git 周期轮询。可见分屏按帧合并增量，隐藏后首条增量仍立即提交，后续增量按 250 ms 合并，恢复可见时切回下一帧。非增量事件会先按序提交积压内容。桌面持续隐藏 60 秒后暂停详情提交，恢复时合并回放，溢出则从快照恢复。任务通知和状态事件独立处理。空闲任务不保留事件提交的周期定时器。
 

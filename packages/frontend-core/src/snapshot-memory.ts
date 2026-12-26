@@ -1,4 +1,4 @@
-import { ByteLru, estimateRetainedBytes } from "./byte-lru.js";
+import { ByteLru, deviceCacheBudget, estimateRetainedBytes } from "./byte-lru.js";
 
 export const MAX_INACTIVE_SNAPSHOT_BYTES = 48 * 1_048_576;
 export const MAX_INACTIVE_SNAPSHOT_ENTRIES = 12;
@@ -42,17 +42,17 @@ function isTaskSnapshotQueryKey(queryKey: unknown): queryKey is TaskSnapshotQuer
 
 export function installInactiveSnapshotMemoryLimit(
   queryClient: SnapshotMemoryQueryClient,
-  maxBytes = MAX_INACTIVE_SNAPSHOT_BYTES,
-  maxEntries = MAX_INACTIVE_SNAPSHOT_ENTRIES,
+  maxBytes = deviceCacheBudget(MAX_INACTIVE_SNAPSHOT_BYTES),
+  maxEntries = deviceCacheBudget(MAX_INACTIVE_SNAPSHOT_ENTRIES),
 ): () => void {
   const queryCache = queryClient.getQueryCache();
   // 任务切回前台会从 LRU 移除。按不可变正文引用复用估算，不延长快照的生命周期。
   const estimates = new WeakMap<object, number>();
   function snapshotBytes(data: unknown): number {
-    if (typeof data !== "object" || data === null) return estimateRetainedBytes(data);
+    if (typeof data !== "object" || data === null) return estimateRetainedBytes(data, maxBytes);
     const cached = estimates.get(data);
     if (cached !== undefined) return cached;
-    const bytes = estimateRetainedBytes(data);
+    const bytes = estimateRetainedBytes(data, maxBytes);
     estimates.set(data, bytes);
     return bytes;
   }

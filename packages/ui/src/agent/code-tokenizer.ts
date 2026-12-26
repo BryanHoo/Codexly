@@ -2,7 +2,17 @@ import { CodeTokenCache } from "./code-token-cache.js";
 import type { HighlightLanguage } from "./code-languages.js";
 import type { TokenizedCode } from "./code-tokens.js";
 
-const tokenCache = new CodeTokenCache();
+let tokenCache: CodeTokenCache | undefined;
+let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+
+function releaseAfterIdle() {
+  // 只在命中或写入后延后一次回收。页面仍持有自己的高亮结果，回收不会触发重绘。
+  clearTimeout(releaseTimer);
+  releaseTimer = setTimeout(() => {
+    tokenCache = undefined;
+    releaseTimer = undefined;
+  }, 60_000);
+}
 
 interface HighlightJob {
   controller: AbortController;
@@ -15,7 +25,8 @@ async function highlight(code: string, language: HighlightLanguage, signal: Abor
   const { highlightCode } = await import("./code-highlighter.js");
   const tokenized = await highlightCode(code, language, signal);
   signal.throwIfAborted();
-  tokenCache.set(language, code, tokenized);
+  tokenCache ??= new CodeTokenCache();
+  if (tokenCache.set(language, code, tokenized)) releaseAfterIdle();
   return tokenized;
 }
 
@@ -25,8 +36,11 @@ export async function tokenizeCode(
   signal?: AbortSignal,
 ): Promise<TokenizedCode> {
   signal?.throwIfAborted();
-  const cached = tokenCache.get(language, code);
-  if (cached !== undefined) return cached;
+  const cached = tokenCache?.get(language, code);
+  if (cached !== undefined) {
+    releaseAfterIdle();
+    return cached;
+  }
 
   // 仅在计算期间按完整源码共享任务，最后一个查看器离开才取消，重新打开可立即重试。
   const key = language + ":" + code;

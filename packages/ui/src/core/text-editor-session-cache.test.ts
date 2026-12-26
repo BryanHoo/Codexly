@@ -129,26 +129,99 @@ it("evicts the oldest idle session by entry count and separately by byte budget"
   }
 });
 
+it("keeps the last clean file reusable while a different file has a draft", async () => {
+  const { cache, callbacks } = fixture(1);
+  const clean = cache.acquire("clean", callbacks);
+  const original = await clean.ready;
+  clean.release();
+  const other = cache.acquire("draft", callbacks);
+  const draft = await other.ready;
+  draft.update(draft.state.update({ changes: { from: 0, insert: "未保存" } }).state);
+  other.release();
+  const reopened = cache.acquire("clean", callbacks);
+  expect(await reopened.ready).toBe(original);
+  reopened.release();
+  const recovered = cache.acquire("draft", callbacks);
+  expect((await recovered.ready).state.sliceDoc()).toBe("未保存原文\r\n");
+  draft.discardChanges();
+  recovered.release();
+});
+
+it("skips an oversized idle file without flushing smaller cached documents", async () => {
+  const { cache, callbacks } = fixture(16, 128 * 1024);
+  const small = cache.acquire("small", callbacks);
+  const original = await small.ready;
+  small.release();
+  const file = { path: "large.txt", content: "x".repeat(32 * 1024), version: "v1", revision: "r1" };
+  callbacks.read.mockResolvedValueOnce(file);
+  const large = cache.acquire("large", callbacks);
+  const firstLarge = await large.ready;
+  large.release();
+  const reopened = cache.acquire("small", callbacks);
+  expect(await reopened.ready).toBe(original);
+  reopened.release();
+  callbacks.read.mockResolvedValueOnce(file);
+  const reload = cache.acquire("large", callbacks);
+  expect(await reload.ready).not.toBe(firstLarge);
+  reload.release();
+});
+
+it("reuses a background save after completion and releases the shared draft reservation", async () => {
+  const { callbacks } = fixture();
+  const cache = new TextEditorSessionCache({}, 1, 1024 * 1024, new TextEditorCapacity(64 * 1024));
+  const first = cache.acquire("draft", callbacks);
+  const session = await first.ready;
+  session.update(session.state.update({ changes: { from: 0, insert: "保存" } }).state);
+  const saving = session.flush();
+  first.release();
+  expect(await saving).toBe(true);
+  callbacks.checkRevision.mockResolvedValue({ revision: "r2" });
+  const next = cache.acquire("draft", callbacks);
+  expect(await next.ready).toBe(session);
+  next.release();
+  const other = cache.acquire("other", callbacks);
+  await other.ready;
+  other.release();
+});
+
 it("pins failed drafts outside the idle budget and does not read or validate over them", async () => {
   const { cache, callbacks } = fixture(1, 1);
-  callbacks.save.mockRejectedValue(new Error("offline"));
+  callbacks.save.mockRejectedValueOnce(new Error("offline"));
   const first = cache.acquire("a", callbacks);
   const session = await first.ready;
   session.update(session.state.update({ changes: { from: 0, insert: "保留" } }).state);
+  const saving = session.flush();
   first.release();
-  await vi.waitFor(() => {
-    expect(session.saving).toBe(false);
-  });
+  expect(await saving).toBe(false);
   const other = cache.acquire("b", callbacks);
   await other.ready;
   other.release();
   const again = cache.acquire("a", callbacks);
   expect(await again.ready).toBe(session);
+  expect(session.state.sliceDoc()).toBe("保留原文\r\n");
   expect(callbacks.read).toHaveBeenCalledTimes(2);
   expect(callbacks.checkRevision).not.toHaveBeenCalled();
-  callbacks.save.mockResolvedValue({ version: "v2", revision: "r2" });
-  await session.flush();
+  expect(await session.flush()).toBe(true);
   again.release();
+});
+
+it("preserves idle history if a draft temporarily occupies the last editing slot", async () => {
+  const { callbacks } = fixture();
+  const cache = new TextEditorSessionCache({}, 2, 1024 * 1024, new TextEditorCapacity(64 * 1024));
+  const first = cache.acquire("a", callbacks);
+  const original = await first.ready;
+  first.release();
+  const second = cache.acquire("b", callbacks);
+  const draft = await second.ready;
+  draft.update(draft.state.update({ changes: { from: 0, insert: "草稿" } }).state);
+  second.release();
+  const blocked = cache.acquire("a", callbacks);
+  await expect(blocked.ready).rejects.toMatchObject({ code: "TEXT_EDITOR_CAPACITY" });
+  blocked.release();
+  draft.discardChanges();
+  const retry = cache.acquire("a", callbacks);
+  expect(await retry.ready).toBe(original);
+  retry.release();
 });
 
 it("does not display a stale saved session after a failed revision check and permits retry", async () => {
@@ -201,6 +274,22 @@ it("shares draft space across many small files and accounts for growth and shrin
   next.release();
   for (const lease of leases) lease.release();
 });
+
+it.each([2, 8])(
+  "keeps draft capacity on small devices and expands it on larger ones (%i GiB)",
+  (deviceMemory) => {
+    vi.stubGlobal("navigator", { deviceMemory });
+    try {
+      const capacity = new TextEditorCapacity();
+      // 每份 8 MiB 的草稿加上增长余量占 10 MiB。
+      const count = deviceMemory === 2 ? 3 : 4;
+      for (let i = 0; i < count; i++) capacity.reserve().resize(8 * 1024 * 1024);
+      expect(() => capacity.reserve()).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it("reserves draft capacity across clients, blocks new reads and recovers the failed draft", async () => {
   const capacity = new TextEditorCapacity(64 * 1024);

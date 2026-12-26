@@ -7,6 +7,18 @@ const OBJECT_BASE_BYTES = 48;
 const OBJECT_PROPERTY_BYTES = 16;
 const STRING_BASE_BYTES = 16;
 
+// 只在创建缓存时读取当前客户端的粗粒度内存档位。远程手机不沿用服务器容量，
+// 未公开设备内存的 WebView 仍使用原预算。调整的是上限，不预分配内存。
+export function deviceCacheBudget(base: number): number {
+  const memory =
+    typeof navigator !== "undefined" && "deviceMemory" in navigator
+      ? navigator.deviceMemory
+      : undefined;
+  if (typeof memory !== "number" || !Number.isFinite(memory) || memory <= 0) return base;
+  if (memory <= 2) return Math.floor(base / 2);
+  return memory >= 8 ? Math.floor(base * 1.5) : base;
+}
+
 export function getUtf8ByteLength(value: string): number {
   let bytes = 0;
   // 属性名和流式片段通常很短，直接计数。长文本复用固定缓冲区，避免按全文大小分配临时副本。
@@ -40,16 +52,19 @@ export function getUtf8ByteLength(value: string): number {
 }
 
 /**
- * 以可序列化 Payload 为主体进行保守估算，避免为了容量统计创建完整 JSON 副本。
+ * 以可序列化 Payload 为主体进行估算。指定预算时，确认超限就返回大于预算的值，
+ * 避免切换任务时继续遍历已确定无法缓存的长历史。未传预算的运行时统计仍完整计量。
  */
-export function estimateRetainedBytes(value: unknown): number {
+export function estimateRetainedBytes(value: unknown, maxBytes = Infinity): number {
   const visitedObjects = new WeakSet<object>();
 
-  function estimate(currentValue: unknown): number {
+  function estimate(currentValue: unknown, remaining: number): number {
     if (currentValue === null || currentValue === undefined) {
       return 8;
     }
     if (typeof currentValue === "string") {
+      // UTF-8 至少占用与 UTF-16 码元数相同的字节数。
+      if (STRING_BASE_BYTES + currentValue.length > remaining) return remaining + 1;
       return STRING_BASE_BYTES + getUtf8ByteLength(currentValue);
     }
     if (typeof currentValue === "number" || typeof currentValue === "bigint") {
@@ -68,8 +83,8 @@ export function estimateRetainedBytes(value: unknown): number {
 
     if (Array.isArray(currentValue)) {
       let retainedBytes = ARRAY_BASE_BYTES + currentValue.length * ARRAY_SLOT_BYTES;
-      for (const item of currentValue) {
-        retainedBytes += estimate(item);
+      for (let i = 0; i < currentValue.length && retainedBytes <= remaining; i++) {
+        retainedBytes += estimate(currentValue[i], remaining - retainedBytes);
       }
       return retainedBytes;
     }
@@ -77,13 +92,14 @@ export function estimateRetainedBytes(value: unknown): number {
     let retainedBytes = OBJECT_BASE_BYTES;
     const record = currentValue as Record<string, unknown>;
     for (const propertyName of Object.keys(record)) {
-      retainedBytes +=
-        OBJECT_PROPERTY_BYTES + getUtf8ByteLength(propertyName) + estimate(record[propertyName]);
+      retainedBytes += OBJECT_PROPERTY_BYTES + getUtf8ByteLength(propertyName);
+      if (retainedBytes > remaining) break;
+      retainedBytes += estimate(record[propertyName], remaining - retainedBytes);
     }
     return retainedBytes;
   }
 
-  return estimate(value);
+  return estimate(value, maxBytes);
 }
 
 type ByteLruEntry<Value> = Readonly<{

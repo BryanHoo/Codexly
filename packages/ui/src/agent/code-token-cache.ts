@@ -2,7 +2,12 @@ import type { TokenizedCode } from "./code-tokens.js";
 
 export type { TokenizedCode } from "./code-tokens.js";
 
-import { ByteLru, estimateRetainedBytes, getUtf8ByteLength } from "@codexly/frontend-core/byte-lru";
+import {
+  ByteLru,
+  deviceCacheBudget,
+  estimateRetainedBytes,
+  getUtf8ByteLength,
+} from "@codexly/frontend-core/byte-lru";
 import type { HighlightLanguage } from "./code-languages.js";
 
 export const MAX_TOKEN_CACHE_BYTES = 24 * 1_024 * 1_024;
@@ -32,13 +37,14 @@ export class CodeTokenCache {
   public readonly maxSourceBytes: number;
 
   public constructor(
-    maxBytes = MAX_TOKEN_CACHE_BYTES,
-    maxEntries = MAX_TOKEN_CACHE_ENTRIES,
+    maxBytes = deviceCacheBudget(MAX_TOKEN_CACHE_BYTES),
+    maxEntries = deviceCacheBudget(MAX_TOKEN_CACHE_ENTRIES),
     maxSourceBytes = MAX_TOKEN_CACHE_SOURCE_BYTES,
   ) {
     this.maxSourceBytes = maxSourceBytes;
     this.#cache = new ByteLru({
-      getRetainedBytes: (key, value) => getUtf8ByteLength(key) + estimateRetainedBytes(value),
+      getRetainedBytes: (key, value) =>
+        getUtf8ByteLength(key) + estimateRetainedBytes(value, maxBytes),
       maxBytes,
       maxEntries,
     });

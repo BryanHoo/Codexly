@@ -1,3 +1,4 @@
+import { ByteLru, deviceCacheBudget } from "@codexly/frontend-core/byte-lru";
 import type { ProjectTextFile } from "@codexly/frontend-core/text-file-editor";
 import {
   getTextEditorDraft,
@@ -25,45 +26,49 @@ interface Entry {
   users: number;
   session?: TextEditorAutosave | undefined;
   pending?: Promise<TextEditorAutosave> | undefined;
-  controller?: AbortController | undefined;
   unlisten?: (() => void) | undefined;
   reservation?: DraftReservation | undefined;
 }
 
 export class TextEditorSessionCache {
   private entries = new Map<string, Entry>();
+  private idle: ByteLru<string, TextEditorAutosave>;
   private scope: object;
-  private maxEntries: number;
-  private maxBytes: number;
   private capacity: TextEditorCapacity;
   constructor(
     scope: object,
-    maxEntries = 16,
-    maxBytes = 64 * 1024 * 1024,
+    maxEntries = deviceCacheBudget(16),
+    maxBytes = deviceCacheBudget(64 * 1024 * 1024),
     capacity: TextEditorCapacity = textEditorCapacity,
   ) {
     this.scope = scope;
-    this.maxEntries = maxEntries;
-    this.maxBytes = maxBytes;
+    this.idle = new ByteLru({
+      maxEntries,
+      maxBytes,
+      getRetainedBytes: (_key, session) => session.retainedBytes,
+    });
     this.capacity = capacity;
   }
 
   acquire(key: string, callbacks: Callbacks) {
-    const entry = this.entries.get(key) ?? { users: 0 };
+    const entry: Entry = this.entries.get(key) ?? { users: 0 };
     const wasActive = entry.users > 0;
     entry.users++;
-    this.entries.delete(key);
     this.entries.set(key, entry);
     if (!entry.pending) {
-      entry.controller = new AbortController();
-      const signal = entry.controller.signal;
+      entry.unlisten?.();
+      entry.unlisten = undefined;
+      // 读取由同一文件的所有视图共享，短暂切屏不会取消在途请求。
+      const signal = new AbortController().signal;
       const draft = getTextEditorDraft(this.scope, key);
-      const cached = draft ?? entry.session;
+      const cached = draft ?? entry.session ?? this.idle.peek(key);
       // 已挂载或未保存的状态直接复用；草稿不能被外部磁盘版本覆盖。
       entry.pending = (async () => {
         // 读取前占位，在途请求、活动编辑和失败草稿共用同一份预留，容量满时回退只读。
         entry.reservation ??=
           (cached && getTextEditorSessionCapacity(cached)) ?? this.capacity.reserve();
+        // 容量暂时不足时仍保留原闲置会话，释放其他草稿后重试可以继续撤销。
+        this.idle.delete(key);
         let session = cached;
         if (!session || (!wasActive && !session.dirty && !session.saving)) {
           const unchanged =
@@ -87,17 +92,11 @@ export class TextEditorSessionCache {
         signal.throwIfAborted();
         session.setCallbacks(callbacks.save, callbacks.onSaved, callbacks.notify);
         reserveTextEditorSession(session, entry.reservation, () => entry.users > 0);
-        entry.unlisten?.();
         entry.session = session;
-        entry.unlisten = session.subscribe(() => {
-          this.prune();
-        });
         return session;
       })()
         .catch((error: unknown) => {
           // 版本检查失败时不展示旧的已保存文本，下一次打开允许重新尝试。
-          entry.unlisten?.();
-          entry.unlisten = undefined;
           entry.session = undefined;
           entry.reservation?.release();
           entry.reservation = undefined;
@@ -105,8 +104,7 @@ export class TextEditorSessionCache {
         })
         .finally(() => {
           entry.pending = undefined;
-          entry.controller = undefined;
-          this.prune();
+          this.cacheIfIdle(key, entry);
         });
     }
     const ready = entry.pending;
@@ -117,36 +115,31 @@ export class TextEditorSessionCache {
         if (released) return;
         released = true;
         entry.users--;
-        if (!entry.users && entry.session) {
-          // 普通未保存文件切标签仍保留撤销；仅高占用草稿释放历史，正文和版本始终保留。
-          if (entry.session.dirty && entry.session.retainedBytes > 4 * 1024 * 1024)
-            entry.session.compactDraft();
-          retainTextEditorDraft(this.scope, key, entry.session);
-        }
-        // 失焦不取消共享读取；原生读取无法撤回，短暂切走再回来仍等待同一结果。
-        this.prune();
+        this.cacheIfIdle(key, entry);
       },
     };
   }
 
-  private prune(): void {
-    let bytes = 0;
-    for (const entry of this.entries.values()) {
-      bytes += entry.session?.retainedBytes ?? 64 * 1024;
-      if (!entry.users && !entry.pending && !entry.session?.dirty && !entry.session?.saving) {
-        entry.reservation?.release();
-        entry.reservation = undefined;
-        if (entry.session) releaseTextEditorSession(entry.session);
+  private cacheIfIdle(key: string, entry: Entry): void {
+    if (entry.users || entry.pending) return;
+    const { session } = entry;
+    if (session && (session.dirty || session.saving)) {
+      // 只监听已离开视图的草稿，等保存完成或明确放弃后再转入闲置缓存。
+      // 活动文件逐键更新时无需扫描其他文档，也不会挤掉它们的撤销记录。
+      if (!entry.unlisten) {
+        if (session.dirty && session.retainedBytes > 4 * 1024 * 1024) session.compactDraft();
+        retainTextEditorDraft(this.scope, key, session);
+        entry.unlisten = session.subscribe(() => {
+          this.cacheIfIdle(key, entry);
+        });
       }
+      return;
     }
-    for (const [key, entry] of this.entries) {
-      if (this.entries.size <= this.maxEntries && bytes <= this.maxBytes) break;
-      // 活动会话和未保存草稿不参与淘汰；预算只约束可丢弃的闲置缓存。
-      if (entry.users || entry.pending || entry.session?.dirty || entry.session?.saving) continue;
-      bytes -= entry.session?.retainedBytes ?? 64 * 1024;
-      entry.controller?.abort();
-      entry.unlisten?.();
-      this.entries.delete(key);
+    entry.unlisten?.();
+    this.entries.delete(key);
+    if (session) {
+      releaseTextEditorSession(session);
+      this.idle.set(key, session);
     }
   }
 }

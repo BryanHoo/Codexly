@@ -47,6 +47,16 @@ describe("ByteLru", () => {
 });
 
 describe("estimateRetainedBytes", () => {
+  it("keeps exact estimates within budget, including repeated objects and cycles", () => {
+    const shared = { text: "中文".repeat(60) };
+    const items: unknown[] = [shared, shared];
+    items.push(items);
+    const bytes = estimateRetainedBytes(items);
+    expect(estimateRetainedBytes(items, bytes)).toBe(bytes);
+    expect(estimateRetainedBytes(items, bytes - 1)).toBeGreaterThan(bytes - 1);
+    expect(estimateRetainedBytes(items, 64)).toBeGreaterThan(64);
+  });
+
   it("counts UTF-8 strings and shared object references without recursion loops", () => {
     const sharedValue = { text: "中文" };
     const value = { first: sharedValue, second: sharedValue };
