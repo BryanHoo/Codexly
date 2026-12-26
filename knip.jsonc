@@ -35,6 +35,8 @@
         "tools/generate-application-preferences-schema.ts",
         "tools/replay-dev.mjs",
         "vitest.performance.config.ts",
+        // 回放性能测试通过同名 .mjs 加载探针，TypeScript 另从声明文件取得 Window 扩展。
+        "tests/performance/replay-render-probe.d.mts",
       ],
     },
     "desktop": {
