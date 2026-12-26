@@ -179,6 +179,58 @@ async fn cancelled_waiter_should_not_consume_worker_capacity() {
 }
 
 #[tokio::test]
+async fn search_can_find_files_beyond_twenty_directories() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let dir = root.join("src/".repeat(21));
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("deep.rs"), "").unwrap();
+    let page = ProjectFileSearch::default()
+        .search(&root, "root", "deep", "query")
+        .await
+        .unwrap();
+    assert_eq!(page.data[0].name, "deep.rs");
+}
+
+#[tokio::test]
+async fn cached_query_does_not_wait_for_a_directory_scan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    fs::write(root.join("ready.txt"), "").unwrap();
+    for i in 0..MAX_SEARCH_RESULTS {
+        fs::write(root.join(format!("early-{i}.txt")), "").unwrap();
+    }
+    let search = ProjectFileSearch::default();
+    search
+        .search(&root, "root", "ready", "first")
+        .await
+        .unwrap();
+    let _scan = search.root_lock(&root).lock_owned().await;
+    let _slots = search.slots.acquire_many(2).await.unwrap();
+    let page = tokio::time::timeout(
+        Duration::from_secs(1),
+        search.search(&root, "root", "ready", "second"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(page.data[0].name, "ready.txt");
+    let _queries = search
+        .query_slots
+        .acquire_many(search.query_slots.available_permits() as u32)
+        .await
+        .unwrap();
+    let page = tokio::time::timeout(
+        Duration::from_secs(1),
+        search.search(&root, "root", "early", "third"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(page.data.len(), MAX_SEARCH_RESULTS);
+}
+
+#[tokio::test]
 async fn concurrent_queries_should_reuse_one_directory_index() {
     let root = test_root("concurrent");
     fs::create_dir_all(&root).unwrap();

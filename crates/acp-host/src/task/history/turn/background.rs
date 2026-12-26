@@ -1,22 +1,77 @@
 use super::*;
 use crate::agents::{OpenUrls, PromptEvent};
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{Arc, atomic::Ordering},
+};
 use tokio::sync::{Mutex, mpsc};
 
 #[derive(Default)]
 pub(crate) struct Background {
     pub(in crate::task::history) writing: Mutex<()>,
+    // 与 SDK 回调共享活动标记。即使尚未收到正文，也不能回收已开始工作的子会话或自主目标。
+    pub(crate) state: Arc<crate::agents::SessionState>,
     invalid: std::cell::Cell<bool>,
     ingesting: std::cell::Cell<bool>,
     active: RefCell<Option<Rc<interaction::Active>>>,
+    waiting: RefCell<Vec<(String, std::rc::Weak<interaction::Active>)>>,
+    pub(super) closed: std::cell::Cell<bool>,
 }
 
 impl Background {
+    pub(in crate::task::history) fn working(&self) -> bool {
+        self.state.working.load(Ordering::Relaxed)
+    }
+
     pub(crate) fn busy(&self) -> bool {
-        self.active.borrow().is_some()
+        self.working()
+            || self.active.borrow().is_some()
+            || self
+                .waiting
+                .borrow()
+                .iter()
+                .any(|(_, active)| active.strong_count() > 0)
+    }
+
+    // 父回合结束不代表子会话停止。沿用原 turnId 及请求句柄，不重发审批，也不保留已提交的正文。
+    pub(super) fn finish_turn(&self, host: &Host, id: &str, active: &Rc<interaction::Active>) {
+        let background = active.projection.borrow().background();
+        active.expire(host, |q| {
+            self.closed.get() || (!background && q.get("acpSubagent").is_none())
+        });
+        self.expire(host, |_| false);
+        if active.waiting() {
+            self.waiting
+                .borrow_mut()
+                .push((id.to_owned(), Rc::downgrade(active)));
+        } else {
+            host.views.active.borrow_mut().remove(id);
+        }
+    }
+
+    pub(super) fn expire(&self, host: &Host, matches: impl Fn(&Value) -> bool) {
+        self.waiting.borrow_mut().retain(|(id, reference)| {
+            let Some(active) = reference.upgrade() else {
+                return false;
+            };
+            active.expire(host, &matches);
+            if active.waiting() {
+                return true;
+            }
+            host.views.active.borrow_mut().remove(id);
+            false
+        });
     }
 
     pub(in crate::task::history) fn merge(&self, snapshot: &mut Value, first: bool) -> Option<()> {
+        for (_, active) in self.waiting.borrow().iter() {
+            if let Some(active) = active.upgrade() {
+                snapshot["pendingRequests"]
+                    .as_array_mut()?
+                    .append(active.pending().as_array_mut()?);
+            }
+        }
         let current = self.active.borrow();
         let Some(active) = current.as_ref() else {
             return Some(());
@@ -54,24 +109,36 @@ impl Background {
         };
         let mut plans = Plans::default();
         let mut flush = false;
+        let mut report = false;
 
         loop {
             // 父回合可能尚未发布历史头。等待写入权时仍排空有界队列，避免阻塞同连接的 RPC。
             let next = tokio::select! {
                 biased;
-                _guard=self.writing.lock(),if flush=>{
-                    self.finish(host,&scope,task,dir,false).await;
+                _guard = self.writing.lock(), if flush => {
+                    self.finish(host, &scope, task, false).await;
                     // 空闲回收会跳过后台写入，完成后重新检查已退订的连接。
                     host.views.detached.notify_one();
-                    flush=false;
+                    flush = false;
+                    report = false;
                     continue
                 }
-                next=rx.recv()=>next,
+                next = rx.recv() => next,
+                // 子会话空闲后父级仍可继续汇报，没有新的 prompt 响应作为结束信号。
+                // 静默后只提交历史段，保留审批句柄，后续通知仍可继续写入。
+                _ = tokio::time::sleep(std::time::Duration::from_secs(30)), if report && !flush => {
+                    flush = !self.working();
+                    report = false;
+                    continue
+                }
             };
             let Some(event) = next else {
+                self.closed.set(true);
+                self.state.working.store(false, Ordering::Relaxed);
+                self.expire(host, |_| true);
                 if self.active.borrow().is_some() {
                     let _guard = self.writing.lock().await;
-                    self.finish(host, &scope, task, dir, true).await;
+                    self.finish(host, &scope, task, true).await;
                     if let Some(active) = self.active.take() {
                         host.views.active.borrow_mut().remove(&events.id);
                         active.expire(host, |_| true);
@@ -81,6 +148,7 @@ impl Background {
                 break;
             };
             if matches!(event, PromptEvent::Withdraw) {
+                self.expire(host, |_| false);
                 if let Some(active) = self.active.borrow().as_ref() {
                     active.expire(host, |_| false);
                 }
@@ -132,7 +200,7 @@ impl Background {
                         );
                     }
                 }
-                PromptEvent::Child(card, u, idle) => {
+                PromptEvent::Child(card, u, cancelled) => {
                     if !self.invalid.get() {
                         self.invalid.set(
                             events
@@ -141,18 +209,25 @@ impl Background {
                                 .is_none(),
                         );
                     }
-                    if idle {
-                        active.expire(host, |view| {
-                            view["acpSubagent"]["sessionId"] == card["sessionId"]
-                        });
+                    if cancelled {
+                        let stopped =
+                            |view: &Value| view["acpSubagent"]["sessionId"] == card["sessionId"];
+                        self.expire(host, stopped);
+                        active.expire(host, stopped);
                     }
                 }
-                PromptEvent::Interaction(p, child, name, reply) => {
-                    active.ask(&events, &p, child.as_deref(), name.as_deref(), *reply)
-                }
+                PromptEvent::Interaction(p, child, name, auto_approve, reply) => active.ask(
+                    &events,
+                    &p,
+                    child.as_deref(),
+                    name.as_deref(),
+                    auto_approve,
+                    *reply,
+                ),
                 _ => unreachable!(),
             }
             self.ingesting.set(false);
+            report = !self.working();
         }
     }
 
@@ -162,7 +237,6 @@ impl Background {
         host: &Host,
         project: &Value,
         task: &str,
-        dir: &Path,
         closing: bool,
     ) -> Option<()> {
         // 媒体解码期间不能提前取走活动投影，避免下一条前台发送截断后台消息。
@@ -180,6 +254,9 @@ impl Background {
             provider: &active.provider,
             id,
         };
+        // 复用前台的规范路径及写锁键，避免 macOS 的 /var 别名或 Windows 扩展路径绕开互斥。
+        let (_, path) = location(host, task).await?;
+        let dir = path.as_path();
         let lock = format!("history:{}", project_path(dir));
         let Ok(Some(owner)) = Catalog::claim(host, &lock).await else {
             let message = if closing {
@@ -195,22 +272,59 @@ impl Background {
             return None;
         };
         let saved = async {
-            // 后台只追加到已有的已提交历史，不能清除前台的待补标记或重建丢失的目录。
+            // 只收到 resume 实时公告时，本机可能从未加载过历史。创建目录前复核任务归属。
+            if !tokio::fs::try_exists(dir).await.ok()? {
+                let kind = if project == "temporary" {
+                    "temporary"
+                } else {
+                    "project"
+                };
+                let scope = json!({"kind":kind,"id":project});
+                let row = metadata(host, &scope, task, &CancellationToken::new()).await?;
+                if row["provider"] != active.provider || !row["sessionId"].is_string() {
+                    return None;
+                }
+                private_directory(dir.parent()?).await.ok()?;
+                if private_directory(dir).await.ok()? != dir {
+                    return None;
+                }
+            }
             let path = dir.to_path_buf();
+            let load = self.state.can_load();
             let head = tokio::task::spawn_blocking(move || {
                 if !fs::symlink_metadata(&path).ok()?.is_dir() {
                     return None;
                 }
-                read_head(&path)
+                let head = read_head(&path)?;
+                if !head.is_null() {
+                    return Some(head);
+                }
+                // 缺失头文件但留有历史代际时不能用空头掩盖损坏。可回放的会话下次读取仍须补齐原生历史。
+                for entry in fs::read_dir(&path).ok()? {
+                    if entry
+                        .ok()?
+                        .path()
+                        .extension()
+                        .is_some_and(|ext| ext == "jsonl")
+                    {
+                        return None;
+                    }
+                }
+                let mut head = empty_head(&path)?;
+                if load {
+                    head["incomplete"] = json!(true);
+                }
+                publish(&path, &head)?;
+                Some(head)
             })
             .await
             .ok()??;
-            if head.is_null() || head["turnPending"] == true || head["forkPending"] == true {
+            if head["turnPending"] == true || head["forkPending"] == true {
                 return None;
             }
             self.active.take();
-            host.views.active.borrow_mut().remove(&events.id);
-            active.expire(host, |_| true);
+            active.finished.cancel();
+            self.finish_turn(host, &events.id, &active);
             if self.invalid.replace(false) {
                 return None;
             }
@@ -218,7 +332,14 @@ impl Background {
                 mut turn, items, ..
             } = active.projection.take();
             turn["completedAt"] = json!(jiff::Timestamp::now().to_string());
-            let mut commit = Some(prepare_commit(&events, Value::Null, head, turn, items)?);
+            let mut commit = Some(prepare_commit(
+                &events,
+                Value::Null,
+                head,
+                turn,
+                items,
+                closing,
+            )?);
             Commit::save(&mut commit, dir.to_owned(), task).await
         }
         .await;

@@ -110,10 +110,12 @@ fn accepts(option: &Value, value: &Value) -> bool {
     }
 }
 
+fn is_model(option: &Value) -> bool {
+    option["type"] == "select" && (option["category"] == "model" || option["id"] == "model")
+}
+
 fn model_option(options: &[Value]) -> Option<&Value> {
-    options
-        .iter()
-        .find(|o| o["type"] == "select" && (o["category"] == "model" || o["id"] == "model"))
+    options.iter().find(|o| is_model(o))
 }
 
 pub(crate) fn missing_prompt_model(
@@ -137,14 +139,11 @@ pub(crate) fn missing_prompt_model(
 }
 
 fn models(options: &[Value]) -> Result<Value> {
-    let select = |category: &str| {
-        options
-            .iter()
-            .find(|o| o["type"] == "select" && o["category"] == category)
-    };
     let mut data = Vec::new();
-    if let Some(model) = select("model") {
-        let effort = select("thought_level");
+    if let Some(model) = model_option(options) {
+        let effort = options
+            .iter()
+            .find(|o| o["type"] == "select" && o["category"] == "thought_level");
         let mut ids = BTreeSet::new();
         for item in choices(model) {
             // 同一模型只能出现一次，避免歧义和重复展开整套推理档位。
@@ -252,9 +251,14 @@ fn validate_ids(options: &[Value]) -> Result<()> {
 impl ConfigUpdate {
     // 在协议边界只解码一次。空闲公告也要按会话的规则校验，错误仍交给下一次读取处理。
     pub(super) fn options(value: &Value, observer: Option<&mut snapshot::Observer>) -> Self {
-        let result = serde_json::from_value::<Vec<SessionConfigOption>>(value.clone())
-            .map(|items| items.into_iter().map(|o| json!(o)).collect::<Vec<_>>())
-            .map_err(|_| FAILED);
+        // 与 SDK 的初始化响应一样逐项跳过无法识别的控件，仍拒绝错误的容器和重复 ID。
+        let result = value.as_array().ok_or(FAILED).map(|items| {
+            items
+                .iter()
+                .filter_map(|item| serde_json::from_value::<SessionConfigOption>(item.clone()).ok())
+                .map(|option| json!(option))
+                .collect::<Vec<_>>()
+        });
         if let (Some(observer), Ok(options)) = (observer, &result)
             && validate_ids(options).is_ok()
         {
@@ -531,7 +535,7 @@ impl<'a> Session<'a> {
                 .options
                 .iter_mut()
                 .filter(|o| o["id"].as_str().is_some_and(|id| pending.contains_key(id)));
-            let Some(option) = available.min_by_key(|o| o["category"] != "model") else {
+            let Some(option) = available.min_by_key(|o| !is_model(o)) else {
                 invalid
                     .ok_or(FAILED)?
                     .extend(pending.into_iter().map(|(id, _)| id));
@@ -595,11 +599,7 @@ impl<'a> Session<'a> {
         if requested.is_none()
             && saved["configured"] == false
             && let Some(source) = legacy
-            && let Some(id) = self
-                .options
-                .iter()
-                .find(|o| o["category"] == "model")
-                .and_then(|o| o["id"].as_str())
+            && let Some(id) = self.model().and_then(|o| o["id"].as_str())
             && let Some(value) = migrate(source, &self.options)["values"].get(id)
         {
             self.apply(&json!({(id):value}), None).await?;
@@ -1128,7 +1128,10 @@ pub(super) struct Resume<'a> {
     pub frozen: Option<&'a Value>,
     pub values: Option<&'a Value>,
     pub change: Option<&'a Value>,
-    pub commands: Option<tokio::sync::mpsc::Receiver<connection::live::Request>>,
+    pub live: Option<(
+        &'a connection::pool::Group,
+        tokio::sync::mpsc::Receiver<connection::live::Request>,
+    )>,
     pub include_state: bool,
     pub updates: connection::live::SharedUpdates,
 }
@@ -1232,10 +1235,11 @@ pub(super) async fn resume(
         frozen,
         values,
         change,
-        commands,
+        live,
         include_state,
         updates,
     } = request;
+    let (group, commands) = live.unzip();
     #[cfg(windows)]
     let cwd = dunce::simplified(cwd);
     let roots = verified_roots(roots).await?;
@@ -1296,6 +1300,11 @@ pub(super) async fn resume(
         _ => Err(FAILED),
     };
     if close {
+        if result.is_err()
+            && let Some(group) = group
+        {
+            group.quarantine(id.0.as_ref());
+        }
         connection::close_session(cx, id).await?;
     }
     result
@@ -1331,6 +1340,7 @@ pub(super) async fn serve(
         let mut changes = {
             let mut state = updates.lock().map_err(|_| FAILED)?;
             state.goal.ready = true;
+            state.publish_activity();
             state.changed.subscribe()
         };
         loop {
@@ -1369,7 +1379,11 @@ pub(super) async fn serve(
                 }.await,
                 SessionCommand::Prompt(prompt) => async {
                     state.apply_pending()?;
-                    updates.lock().map_err(|_| FAILED)?.output = Some(prompt.output.clone());
+                    {
+                        let mut active = updates.lock().map_err(|_| FAILED)?;
+                        active.output = Some(prompt.output.clone());
+                        active.auto_approve = state.approval.as_ref().is_some_and(|v| v == "never");
+                    }
                     state.publish_state(&updates).await?;
                     let prompt_response = cx.send_request(PromptRequest::new(id.clone(), prompt.blocks)).block_task();
                     tokio::pin!(prompt_response);
@@ -1432,6 +1446,7 @@ pub(super) async fn serve(
                     {
                         let mut state=updates.lock().map_err(|_|FAILED)?;
                         state.output=None;
+                        state.auto_approve=false;
                         state.prompted=true;
                     }
                     state.publish_state(&updates).await?;
@@ -1660,4 +1675,26 @@ pub(super) fn commit(
     };
     current.as_object_mut().ok_or(FAILED)?.extend(fields);
     providers::publish(dir, engine, &current)
+}
+
+#[cfg(test)]
+mod option_tests {
+    use super::*;
+
+    #[test]
+    fn option_updates_skip_unknown_controls_and_keep_uncategorized_models() {
+        let model = json!({"id":"model","name":"模型","type":"select","currentValue":"m","options":[{"value":"m","name":"M"}]});
+        let update = json!({"sessionUpdate":"config_option_update","configOptions":[{"type":"future","id":"other"},model]});
+        let ConfigUpdate::Options(Ok(options)) =
+            ConfigUpdate::options(&update["configOptions"], None)
+        else {
+            panic!("未知控件不应使整组配置失效")
+        };
+        assert_eq!(models(&options).unwrap()["data"][0]["id"], "m");
+        assert!(checked_options(vec![model.clone(), model], None).is_err());
+        assert!(matches!(
+            ConfigUpdate::options(&Value::Null, None),
+            ConfigUpdate::Options(Err(_))
+        ));
+    }
 }

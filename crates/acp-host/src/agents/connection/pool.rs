@@ -24,10 +24,7 @@ impl Routes {
         let Ok(mut table) = self.0.lock() else {
             return false;
         };
-        if table.roots.len() >= 64
-            || table.roots.contains_key(id)
-            || table.children.contains_key(id)
-        {
+        if table.roots.contains_key(id) || table.children.contains_key(id) {
             return false;
         }
         table
@@ -97,7 +94,7 @@ impl Routes {
         root: &str,
         parent: &str,
         update: &Value,
-    ) -> Option<(Arc<Value>, Value)> {
+    ) -> Option<Arc<Value>> {
         let id = match update["sessionUpdate"].as_str() {
             Some("subagent_update") => update["sessionId"].as_str()?,
             Some("subagent_spawned" | "subagent_state_update") => {
@@ -146,13 +143,19 @@ pub(super) struct Job {
 pub(in crate::agents) struct Group {
     binding: Rc<live::Binding>,
     roots: Vec<PathBuf>,
-    accepting: Cell<bool>,
+    remaining: Cell<usize>,
     abandoned: RefCell<BTreeSet<String>>,
     tx: mpsc::Sender<Job>,
     routes: Routes,
 }
 
 impl Group {
+    // 必须先隔离再等待 session/close。取消回执发出后，客户端可能立刻重新打开同一个任务。
+    pub(in crate::agents) fn quarantine(&self, id: &str) {
+        self.remaining.set(0);
+        self.abandoned.borrow_mut().insert(id.to_owned());
+    }
+
     pub(super) fn blocks(&self, engine: &str, id: &str) -> bool {
         self.binding.engine == engine && self.abandoned.borrow().contains(id)
     }
@@ -232,8 +235,7 @@ impl Process {
         let b = &job.binding;
         for group in groups.iter().filter_map(|g| g.upgrade()) {
             let old = &group.binding;
-            if group.accepting.get()
-                && !group.tx.is_closed()
+            if group.remaining.get() > 0
                 && old.engine == b.engine
                 && old.project == b.project
                 && old.cwd == b.cwd
@@ -241,13 +243,16 @@ impl Process {
                 && old.record == b.record
                 && old.route == b.route
                 && group.roots == job.roots
+                && let Ok(permit) = group.tx.try_reserve()
                 // 末尾分支直接交给来源连接。历史分支需独立回放，不能覆盖其他任务的游标。
                 && match &job.fork {
                     Some(fork) => fork.point.is_none() && group.routes.lookup(&fork.source).is_some(),
                     None => group.routes.insert(&b.id, &job.updates),
                 }
             {
-                let _ = group.tx.try_send(job);
+                // fork 的新 ID 只有响应后才知道。入队时就占用名额，避免原生分支已创建却无法登记。
+                group.remaining.set(group.remaining.get() - 1);
+                permit.send(job);
                 return None;
             }
         }
@@ -256,7 +261,7 @@ impl Process {
             binding: b.clone(),
             roots: job.roots.clone(),
             tx,
-            accepting: Cell::new(false),
+            remaining: Cell::new(0),
             abandoned: RefCell::default(),
             routes: Routes::default(),
         });
@@ -336,11 +341,13 @@ impl Process {
             return Err(FAILED);
         }
         let close = caps.close.is_some();
-        self.group
-            .accepting
-            .set(close && (caps.resume.is_some() || init.agent_capabilities.load_session));
+        if close && (caps.resume.is_some() || init.agent_capabilities.load_session) {
+            // 首个任务已占用一个根 ID，已关闭会话也不能复用其 ID。
+            self.group.remaining.set(64 - 1);
+        }
         let mut sessions = FuturesUnordered::new();
         let routes = &self.group.routes;
+        let group = &*self.group;
         let window = &self.window;
         let opening = &self.opening;
         let run = |mut job: Job| async move {
@@ -385,6 +392,9 @@ impl Process {
                         result = settings::serve(state, job.updates, job.observer, Some(job.requests), false) => result,
                     };
                     if close {
+                        if result.is_err() {
+                            group.quarantine(child);
+                        }
                         close_session(cx, response.session_id).await?;
                     }
                     return result;
@@ -406,7 +416,7 @@ impl Process {
                     observer: job.observer,
                     updates: job.updates,
                     include_state: false,
-                    commands: Some(job.requests),
+                    live: Some((group,job.requests)),
                 };
                 tokio::select! {
                     biased;
@@ -432,14 +442,13 @@ impl Process {
                 Some((finished,abandoned))=sessions.next(),if !sessions.is_empty()=>{
                     // 单项异常后隔离整个进程，不再分配新任务。其余已接收的会话仍可正常收尾。
                     if let Some(id)=abandoned {
-                        self.group.accepting.set(false);
-                        self.group.abandoned.borrow_mut().insert(id);
+                        self.group.quarantine(&id);
                         for (_,updates) in self.group.routes.active(){
                             if let Ok(state)=updates.lock(){state.state.retire.cancel();}
                         }
                     }
                     if sessions.is_empty(){
-                        self.group.accepting.set(false);
+                        self.group.remaining.set(0);
                         self.last=Some(finished);
                         return Ok(Value::Null);
                     }
@@ -448,7 +457,7 @@ impl Process {
                 // Agent 可能只关闭 stdout 而继续运行。SDK 会拒绝在途请求，但空闲会话
                 // 没有响应可等待，必须主动结束连接，避免在进程清理期间继续分配任务。
                 _=cx.incoming_closed()=>{
-                    self.group.accepting.set(false);
+                    self.group.remaining.set(0);
                     return Err(FAILED);
                 }
             }

@@ -71,9 +71,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
   const editingIndex = props.queuedPrompts.findIndex((prompt) => prompt.status === "editing");
   const queueActionsDisabled = props.isSubmitting || props.writeAccess === "external";
   const sendLabel = i18n.language.startsWith("zh") ? "发送" : "Send";
-  const writeAccessMessage = t(
-    "composer.threadBusy",
-  );
+  const writeAccessMessage = t("composer.threadBusy");
   const submitButton = (
     <PromptInputSubmit
       aria-label={

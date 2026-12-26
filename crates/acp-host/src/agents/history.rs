@@ -110,14 +110,7 @@ pub(super) async fn import(
     if *done && !matches!(trigger, Trigger::Manual) {
         return Ok(());
     }
-    let (projects, bindings) = tokio::join!(
-        host.call("project.list", Value::Null),
-        host.call("acp.session.bindings", json!({"engine":engine}))
-    );
-    let mut projects = Projects::new(&projects.ok_or(FAILED)?)?;
-    let Some(Value::Object(mut known)) = bindings else {
-        return Err(FAILED);
-    };
+    let mut projects = Projects::new(&host.call("project.list", Value::Null).await.ok_or(FAILED)?)?;
     let mut cursors = HashSet::new();
     let mut cursor = None;
     let mut count = 0;
@@ -134,51 +127,68 @@ pub(super) async fn import(
         if count > MAX_SESSIONS {
             return Err(FAILED);
         }
-        for session in page.sessions {
-            let id: &str = session.session_id.0.as_ref();
-            // CodeFree 子代理不进入聊天目录。只修复旧版自动导入的记录，不触碰原生历史。
-            if engine == codefree::ENGINE
-                && session
-                    .meta
-                    .as_ref()
-                    .and_then(|m| m.get("parentID"))
-                    .and_then(Value::as_str)
-                    .is_some_and(|s| !s.is_empty())
-            {
-                if known.get(id) == Some(&Value::Bool(true)) {
-                    host.call(
-                        "acp.session.background",
-                        json!({"engine":engine,"sessionId":id}),
-                    )
-                    .await
-                    .ok_or(FAILED)?;
-                    known.insert(id.to_owned(), Value::Bool(false));
-                }
-                continue;
-            }
-            if known.contains_key(id) {
-                continue;
-            }
-            if id.is_empty() || !session.cwd.is_absolute() {
+        // 只查询本批次实际出现的 ID。长历史不再让单帧或宿主常驻内存随整个目录增长。
+        for batch in page.sessions.chunks(256) {
+            let ids: Vec<&str> = batch.iter().map(|s| s.session_id.0.as_ref()).collect();
+            // 与创建、恢复及分支使用同一 ID 约束，不能导入无法恢复的会话或让异常 ID 撑爆反向请求。
+            if ids.iter().any(|id| id.is_empty() || id.len() > 1024) {
                 return Err(FAILED);
             }
-            let (cwd, project) = projects
-                .workspace(session.cwd.to_str().ok_or(FAILED)?.to_owned())
-                .await;
-            let timestamp = session
-                .updated_at
-                .as_deref()
-                .and_then(|s| s.parse::<jiff::Timestamp>().ok())
-                .map_or(0.0, |t| t.as_millisecond() as f64 / 1000.0);
-            // 稳定 ID 与 TS 宿主兼容。task.put 只插入，部分成功后重试也不覆盖用户管理状态。
-            let hash = encode_lower_hex(Sha256::digest(id.as_bytes()));
-            let task = json!({
-                "id":format!("acp-import-{engine}-{hash}"),"provider":engine,"projectId":project,
-                "sessionId":id,"cwd":cwd,"title":session.title.unwrap_or_default(),
-                "pinned":false,"archived":false,"status":"idle","updatedAt":timestamp
-            });
-            host.call("task.put", task).await.ok_or(FAILED)?;
-            known.insert(id.to_owned(), Value::Bool(true));
+            let Some(Value::Object(mut known)) = host
+                .call(
+                    "acp.session.bindings",
+                    json!({"engine":engine,"sessionIds":ids}),
+                )
+                .await
+            else {
+                return Err(FAILED);
+            };
+            for session in batch {
+                let id: &str = session.session_id.0.as_ref();
+                // CodeFree 子代理不进入聊天目录。只修复旧版自动导入的记录，不触碰原生历史。
+                if engine == codefree::ENGINE
+                    && session
+                        .meta
+                        .as_ref()
+                        .and_then(|m| m.get("parentID"))
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.is_empty())
+                {
+                    if known.get(id) == Some(&Value::Bool(true)) {
+                        host.call(
+                            "acp.session.background",
+                            json!({"engine":engine,"sessionId":id}),
+                        )
+                        .await
+                        .ok_or(FAILED)?;
+                        known.insert(id.to_owned(), Value::Bool(false));
+                    }
+                    continue;
+                }
+                if known.contains_key(id) {
+                    continue;
+                }
+                if !session.cwd.is_absolute() {
+                    return Err(FAILED);
+                }
+                let (cwd, project) = projects
+                    .workspace(session.cwd.to_str().ok_or(FAILED)?.to_owned())
+                    .await;
+                let timestamp = session
+                    .updated_at
+                    .as_deref()
+                    .and_then(|s| s.parse::<jiff::Timestamp>().ok())
+                    .map_or(0.0, |t| t.as_millisecond() as f64 / 1000.0);
+                // 稳定 ID 与 TS 宿主兼容。task.put 只插入，部分成功后重试也不覆盖用户管理状态。
+                let hash = encode_lower_hex(Sha256::digest(id.as_bytes()));
+                let task = json!({
+                    "id":format!("acp-import-{engine}-{hash}"),"provider":engine,"projectId":project,
+                    "sessionId":id,"cwd":cwd,"title":session.title.as_deref().unwrap_or_default(),
+                    "pinned":false,"archived":false,"status":"idle","updatedAt":timestamp
+                });
+                host.call("task.put", task).await.ok_or(FAILED)?;
+                known.insert(id.to_owned(), Value::Bool(true));
+            }
         }
         // ACP 游标是不透明字符串，空串也必须原样传回。只在字段缺失或为 null 时结束。
         let Some(next) = page.next_cursor else {

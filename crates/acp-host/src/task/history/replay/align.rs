@@ -120,7 +120,10 @@ impl Previous {
             if self.inherited > 0 {
                 self.inherited -= 1;
                 out.append(&entry)?;
-            } else if turn["acpBackground"] == true && out.repair.is_none() {
+            } else if turn["acpBackground"] == true
+                && turn["id"] != PREFIX_ID
+                && out.repair.is_none()
+            {
                 self.background = Some(entry);
             } else {
                 // 旧格式需要重算指纹。每条只计算一次，避免原生前缀很长时反复序列化整个窗口。

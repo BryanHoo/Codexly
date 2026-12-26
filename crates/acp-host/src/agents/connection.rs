@@ -369,6 +369,8 @@ async fn exchange(
             _ => Err(codefree_auth_error(&action)),
         };
     }
+    // 本地免审批策略只属于内置引擎。其他 Agent 自报同名不能启用该策略。
+    let agy = engine == "acp-antigravity-acp" && name == "Antigravity ACP Server";
     let caps = &init.agent_capabilities;
     let restorable = caps.load_session || caps.session_capabilities.resume.is_some();
     let supported = caps.providers.is_some();
@@ -467,21 +469,11 @@ async fn exchange(
                 native_model,
                 codefree,
                 caps.session_capabilities.close.is_some(),
-                name == "Antigravity ACP Server",
+                agy,
             )
             .await
         }
-        Action::Pool(process) => {
-            process
-                .serve(
-                    &cx,
-                    &init,
-                    native_model,
-                    codefree,
-                    name == "Antigravity ACP Server",
-                )
-                .await
-        }
+        Action::Pool(process) => process.serve(&cx, &init, native_model, codefree, agy).await,
         Action::Resume(mut request, replayable) => {
             if !directories {
                 request.roots.clear();
@@ -497,7 +489,7 @@ async fn exchange(
                 codefree,
                 caps.session_capabilities.resume.is_some(),
                 caps.session_capabilities.close.is_some(),
-                name == "Antigravity ACP Server",
+                agy,
             )
             .await
         }
@@ -516,15 +508,8 @@ async fn exchange(
                     "settings.read" | "settings.write" | "agent.models" | "agent.legacyDefaults"
                 );
             req.refresh_model = codefree;
-            let page = settings::run(
-                &cx,
-                engine,
-                req,
-                saved,
-                &caps.session_capabilities,
-                name == "Antigravity ACP Server",
-            )
-            .await?;
+            let page =
+                settings::run(&cx, engine, req, saved, &caps.session_capabilities, agy).await?;
             if discover {
                 history::import(host, &cx, engine, history::Trigger::Defaults).await?;
             }
@@ -586,7 +571,7 @@ async fn exchange(
                         settings::Request::inspect(host, cwd, &mut None),
                         saved,
                         &caps.session_capabilities,
-                        name == "Antigravity ACP Server",
+                        agy,
                     )
                     .await?;
                     if page.is_null() {
@@ -1043,14 +1028,15 @@ async fn probe(
                             Some(card) => card["title"].as_str().unwrap_or(id).to_owned(),
                             None => state.agent_name.clone(),
                         });
-                        Some((state.channel(child.is_some())?, child, name))
+                        Some((state.channel()?, child, name, state.auto_approve))
                     });
-                    if let Some((tx, child, name)) = channel {
+                    if let Some((tx, child, name, auto_approve)) = channel {
                         let _ = tx
                             .send(PromptEvent::Interaction(
                                 msg.params,
                                 child,
                                 name,
+                                auto_approve,
                                 Box::new(reply),
                             ))
                             .await;
@@ -1086,7 +1072,7 @@ async fn probe(
                     ("$/cancel_request", None) => {
                         // SDK 已按请求编号标记取消。仅唤醒各会话检查自身的 responder。
                         for (_, state) in routes.active() {
-                            let channel = state.lock().ok().and_then(|s| s.channel(true));
+                            let channel = state.lock().ok().and_then(|s| s.channel());
                             if let Some(tx) = channel {
                                 let _ = tx.send(PromptEvent::Withdraw).await;
                             }
@@ -1141,14 +1127,34 @@ async fn probe(
                             }
                             return Ok(());
                         }
+                        let announcement = matches!(
+                            incoming["sessionUpdate"].as_str(),
+                            Some("subagent_update" | "subagent_spawned" | "subagent_state_update")
+                        );
                         // 仅为恢复配置而 load 时，历史消息、工具和子任务不能再次进入实时事件。
-                        if let Some((root, state, _)) = &route
-                            && let Ok(mut state) = state.lock()
-                            && state.loading
+                        if let Some((root, state, tree)) = &route
+                            && state.lock().is_ok_and(|s| s.loading)
                         {
-                            if parent == root.as_ref() {
+                            if parent == root.as_ref()
+                                && let Ok(mut state) = state.lock()
+                            {
                                 state.rewind.replay(incoming);
                                 state.notify(incoming);
+                            }
+                            // load 中的公告仍登记归属，但历史工作状态不能当作实时活动或授权。
+                            if announcement {
+                                let mut announcement = incoming.clone();
+                                announcement["sessionUpdate"] = json!("subagent_update");
+                                if incoming["sessionUpdate"] != "subagent_update" {
+                                    announcement["sessionId"] =
+                                        incoming["subagentSessionId"].clone();
+                                }
+                                announcement["state"] = Value::Null;
+                                if routes.child(tree, root, parent, &announcement).is_some()
+                                    && let Ok(mut state) = state.lock()
+                                {
+                                    state.has_children = true;
+                                }
                             }
                             return Ok(());
                         }
@@ -1161,44 +1167,46 @@ async fn probe(
                             .as_ref()
                             .map(|(id, _)| *id)
                             .or_else(|| replay.as_ref().map(|(id, _)| id.as_str()))
-                            && (parent != root
-                                || matches!(
-                                    incoming["sessionUpdate"].as_str(),
-                                    Some(
-                                        "subagent_update"
-                                            | "subagent_spawned"
-                                            | "subagent_state_update"
-                                    )
-                                ))
+                            && (parent != root || announcement)
                         {
-                            if let Some((card, update)) =
-                                routes.child(children, root, parent, incoming)
-                            {
-                                let idle = update.is_null()
+                            if let Some(card) = routes.child(children, root, parent, incoming) {
+                                let idle = announcement
                                     && incoming.get("state").is_some()
                                     && card["state"] == "idle";
-                                let flush = idle && children.lock().is_ok_and(|c| !c.has_work());
-                                if update.is_null()
-                                    && let Some((_, state)) = &config
-                                {
+                                // 普通 idle 只说明前台工作已停止，不能撤销该子会话的其他待答请求。
+                                let cancelled = idle
+                                    && (incoming["state"]["stopReason"] == "cancelled"
+                                        || incoming["state"] == "cancelled");
+                                let mut flush = false;
+                                if announcement && let Some((_, state)) = &config {
                                     let working =
                                         children.lock().map(|c| c.has_work()).unwrap_or(true);
                                     if let Ok(mut latest) = state.lock() {
+                                        latest.has_children = true;
                                         latest.rewind.working = working;
+                                        latest.publish_activity();
+                                        flush = idle && !working;
                                     }
                                 }
+                                // 路由只借用通知来验证归属。媒体与工具正文直接移入队列，避免在热路径深拷贝。
+                                let update = if announcement {
+                                    Value::Null
+                                } else {
+                                    msg.params["update"].take()
+                                };
                                 if let Some((_, tx)) = &replay {
                                     let _ = tx.send(ReplayEvent::Child(card, update)).await;
                                 } else if let Some((tx, background)) =
                                     config.as_ref().and_then(|(_, state)| {
                                         let state = state.lock().ok()?;
                                         Some((
-                                            state.channel(true)?,
+                                            state.channel()?,
                                             state.output.is_none() && !state.goal.active(),
                                         ))
                                     })
                                 {
-                                    let _ = tx.send(PromptEvent::Child(card, update, idle)).await;
+                                    let _ =
+                                        tx.send(PromptEvent::Child(card, update, cancelled)).await;
                                     if background && flush {
                                         let _ = tx.send(PromptEvent::Flush).await;
                                     }
@@ -1237,7 +1245,7 @@ async fn probe(
                                     if active && !latest.goal.active() {
                                         return (None, None, latest.background.clone());
                                     }
-                                    if active
+                                    if (active || latest.has_children)
                                         && kind != "user_message_chunk"
                                         && children::content(kind)
                                     {
@@ -1316,6 +1324,14 @@ async fn probe(
 }
 
 impl Catalog {
+    fn blocked(&self, engine: &str, id: &str) -> bool {
+        self.groups
+            .borrow()
+            .iter()
+            .filter_map(|g| g.upgrade())
+            .any(|group| group.blocks(engine, id))
+    }
+
     // 同一 Agent 的登录、退出和身份探测串行，不阻塞其他 Agent，也不占用目录写锁。
     fn identity_gate(&self, engine: &str) -> std::sync::Arc<tokio::sync::RwLock<()>> {
         let mut locks = self.identity_locks.borrow_mut();
@@ -1417,12 +1433,7 @@ impl Catalog {
         }
         // 被取消但未确认停止的原生会话，必须等旧进程完全退出才能再次恢复。
         if let Some(id) = task["sessionId"].as_str()
-            && self
-                .groups
-                .borrow()
-                .iter()
-                .filter_map(|g| g.upgrade())
-                .any(|group| group.blocks(engine, id))
+            && self.blocked(engine, id)
         {
             return Err(FAILED);
         }
@@ -1835,7 +1846,7 @@ impl Catalog {
                             frozen,
                             values: previous.as_ref().and_then(|v| v.get("configuration")),
                             change,
-                            commands: None,
+                            live: None,
                         },
                         &mut replayable,
                     )

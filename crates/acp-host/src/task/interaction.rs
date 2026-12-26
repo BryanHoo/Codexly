@@ -57,6 +57,10 @@ impl Active {
         }
     }
 
+    pub fn waiting(&self) -> bool {
+        !self.pending.borrow().is_empty()
+    }
+
     pub fn pending(&self) -> Value {
         Value::Array(
             self.pending
@@ -115,12 +119,13 @@ impl Active {
         p: &Value,
         child: Option<&Value>,
         name: Option<&str>,
+        auto_approve: bool,
         reply: Reply,
     ) {
         let host = events.host;
         let turn = &events.id;
         let mut pending = self.pending.borrow_mut();
-        if self.interrupt.is_cancelled()
+        if (self.interrupt.is_cancelled() && child.is_none())
             || reply.cancellation().is_cancelled()
             || pending.len() >= 64
         {
@@ -149,6 +154,18 @@ impl Active {
             let Some(view) = self.build(turn, p) else {
                 return cancel(reply, false);
             };
+            // 仅使用已校验且 ID 唯一的一次性选项。绝不将免审批推断为持久授权或表单确认。
+            if auto_approve
+                && self.provider == "acp-antigravity-acp"
+                && !self.interrupt.is_cancelled()
+            {
+                if let Some(outcome) = decision(&view["acpOptions"], &json!({"decision":"allow"})) {
+                    let _ = reply.respond(json!({"outcome":outcome}));
+                } else {
+                    cancel(reply, false);
+                }
+                return;
+            }
             (view, None)
         };
         if let Some(card) = child {
@@ -207,7 +224,7 @@ impl Active {
     }
 
     pub fn resolve(&self, host: &Host, p: &Value) -> Option<Value> {
-        if self.interrupt.is_cancelled() || p.as_object()?.len() != 7 {
+        if p.as_object()?.len() != 7 {
             return None;
         }
         let mut pending = self.pending.borrow_mut();
@@ -225,6 +242,9 @@ impl Active {
                 .all(|k| p[*k] == view[*k])
         })?;
         let question = &pending[index];
+        if self.interrupt.is_cancelled() && question.view.get("acpSubagent").is_none() {
+            return None;
+        }
         let response = if let Some(form) = &question.form {
             form.answer(&question.view, &p["resolution"])?
         } else {
@@ -250,6 +270,13 @@ impl Active {
             opened.push_back((id, view.clone()));
         } else {
             reply.respond(response).ok()?;
+        }
+        if self.finished.is_cancelled() && pending.is_empty() {
+            host.views
+                .active
+                .borrow_mut()
+                .remove(view["turnId"].as_str()?);
+            host.views.detached.notify_one();
         }
         host.pending_event(&self.provider, "pending_request.resolved", &view)?;
         Some(view)

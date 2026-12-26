@@ -15,6 +15,8 @@ use tempfile::NamedTempFile;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
+const PREFIX_ID: &str = "acp:history-prefix";
+
 // 全局指令长度按 JS UTF-16 码元计。只有完整匹配应用包络时才剥离，残缺前缀仍是用户正文。
 fn visible(text: &str) -> Option<&str> {
     let rest = text.strip_prefix("<codexly-global-instructions length=\"")?;
@@ -84,12 +86,21 @@ impl Turn {
 
     fn entry(mut self, number: usize, pending: &mut attachments::Pending) -> Option<Value> {
         self.start_reply(number)?;
-        let local = format!("local-{}", number * 2 - 1);
-        let id = self.user_id.as_deref().unwrap_or(&local);
+        let id = if number == 0 {
+            PREFIX_ID.to_owned()
+        } else if let Some(id) = &self.user_id {
+            format!("acp:history:{id}")
+        } else {
+            format!("acp:history:local-{}", number * 2 - 1)
+        };
         let overflow = std::mem::take(&mut self.items.overflow);
         let mut items = self.items.finish();
         let fingerprint = overflow.materialize(&mut items, pending, self.user_id.is_some())?;
-        let turn = json!({"id":format!("acp:history:{id}"),"startedAt":null,"completedAt":null,"status":"completed","error":null,"stopReason":"end_turn","items":items});
+        let mut turn = json!({"id":id,"startedAt":null,"completedAt":null,"status":"completed","error":null,"stopReason":"end_turn"});
+        if number == 0 {
+            turn["acpBackground"] = Value::Bool(true);
+        }
+        turn["items"] = Value::Array(items);
         let entry = if let Some(fingerprint) = fingerprint {
             let mut entry = json!({"version":2,"turn":turn,"replayFingerprint":fingerprint});
             if let Some(native) = self.user_id {
@@ -193,7 +204,11 @@ fn stage(
             }
             ReplayEvent::Update(update) if started => update,
             ReplayEvent::Child(card, mut u) if started => {
-                let turn = current.as_mut()?;
+                // 子会话公告可能早于首条用户消息。单独记录第零段，不生成虚构输入或改变后续回合编号。
+                let turn = current.get_or_insert_with(|| Turn {
+                    replied: true,
+                    ..Turn::default()
+                });
                 turn.start_reply(number)?;
                 let file = turn.media.message(&mut u, &mut out.pending)?;
                 turn.items
@@ -482,6 +497,30 @@ pub(super) async fn load_access(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn child_history_can_precede_the_first_user_message() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        for _ in 0..2 {
+            let (tx, rx) = mpsc::channel(4);
+            tx.try_send(ReplayEvent::Start).unwrap();
+            let child = json!({"type":"acp_subagent","id":"acp:child:c:","sessionId":"c","parentSessionId":"p"});
+            tx.try_send(ReplayEvent::Child(child.clone().into(), Value::Null))
+                .unwrap();
+            tx.try_send(ReplayEvent::Update(json!({"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"继续"}}))).unwrap();
+            tx.try_send(ReplayEvent::End).unwrap();
+            stage(dir, "t".into(), (read_head(dir).unwrap(), None), rx)
+                .unwrap()
+                .publish(dir, &CancellationToken::new())
+                .unwrap();
+            let (turns, _) = disk(dir, "t", None).unwrap();
+            assert_eq!(turns.len(), 2);
+            assert_eq!(turns[0]["items"], json!([child]));
+            assert_eq!(turns[0]["acpBackground"], true);
+            assert_eq!(turns[1]["items"][0]["text"], "继续");
+        }
+    }
 
     #[test]
     fn successful_publish_retires_only_expired_generation() {

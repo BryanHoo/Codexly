@@ -332,11 +332,16 @@ mod tests {
         let registry = Registry::new().await;
         let cache = Default::default();
         let check = |refresh| read(std::sync::Arc::clone(&cache), refresh, registry.sources());
-        let (result, ()) = tokio::join!(check(false), async {
-            registry.reply(NPM, 503, "").await;
-            registry.reply(MIRROR, 404, "").await;
-        });
+        let (result, concurrent, ()) = tokio::join!(
+            check(false),
+            timeout(Duration::from_secs(3), check(true)),
+            async {
+                registry.reply(NPM, 503, "").await;
+                registry.reply(MIRROR, 404, "").await;
+            }
+        );
         let info = result.unwrap().0;
+        assert_eq!(concurrent.unwrap().unwrap().0, info);
         assert_eq!(info["status"], "check-failed");
         assert!(info["latestVersion"].is_null());
         assert!(info["releaseNotes"].as_str().unwrap().starts_with("### "));

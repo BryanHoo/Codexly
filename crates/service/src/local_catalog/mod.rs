@@ -460,7 +460,19 @@ mod tests {
             .unwrap();
         assert_eq!(
             store
-                .execute("acp.session.bindings", &json!({"engine":"claude"}))
+                .execute(
+                    "acp.session.bindings",
+                    &json!({"engine":"claude","sessionIds":["native","missing"]})
+                )
+                .unwrap(),
+            json!({"native":false})
+        );
+        assert_eq!(
+            store
+                .execute(
+                    "acp.session.bindings",
+                    &json!({"engine":"claude","sessionIds":["native","background"]})
+                )
                 .unwrap(),
             json!({"native":false, "background":false})
         );

@@ -62,7 +62,7 @@ impl Host {
         Ok(())
     }
 
-    // 提交回执发出后允许复用请求编号，后台回合仍计入容量，但不能再接受该编号的取消。
+    // 提交回执发出后释放前台名额和请求编号，后台回合不能再接受该编号的取消。
     pub(crate) fn respond(&self, id: i64, result: Result<&Value, &str>) -> Status {
         self.requests.borrow_mut().remove(&id).ok_or(INVALID)?;
         self.send(match result {
@@ -349,7 +349,7 @@ impl Host {
                 });
             }
             let frame: Value = serde_json::from_slice(&line).map_err(|_| INVALID)?;
-            line.clear();
+            codexly_service::acp_transport::clear_frame(&mut line);
             if let Some(id) = frame.get("catalogId") {
                 self.acknowledge(id.as_u64().ok_or(INVALID)?, frame);
             } else if let Some(id) = frame.get("cancelId") {
@@ -365,7 +365,10 @@ impl Host {
                 if self.requests.borrow().contains_key(&id) {
                     return Err(INVALID);
                 }
-                if jobs.len() >= MAX_REQUESTS {
+                // 已响应的回合与快照修复仍由事件循环驱动，单独限制总量，避免挤占前台审批和中断名额。
+                if self.requests.borrow().len() >= MAX_REQUESTS
+                    || jobs.len() >= MAX_REQUESTS + self.sessions.max_capacity()
+                {
                     self.send(json!({"id":id,"error":"ACP_HOST_CAPACITY"}))?;
                     continue;
                 }
@@ -403,10 +406,9 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
     let queued = Rc::new(Cell::new(0));
     let (probes, pending) = mpsc::channel(32);
     let (maintenance, releases) = mpsc::channel(1);
-    // 只在启动时查询有效并行度。空闲缓存仍按原预算回收，忙时每个可用核心
-    // 允许多保留一个会话，避免仅运行中的回合就占满前台请求名额。
+    // 只在启动时查询有效并行度。空闲缓存按原预算回收，忙时每个可用核心允许多保留一个会话。
     let parallelism = std::thread::available_parallelism().map_or(1, usize::from);
-    let capacity = (crate::agents::WARM_SESSIONS + parallelism).min(MAX_REQUESTS - 1);
+    let capacity = (crate::agents::WARM_SESSIONS + parallelism).min(MAX_REQUESTS);
     let (observations, observed) = mpsc::channel(capacity);
     let (sessions, session_jobs) = mpsc::channel(capacity);
     let (deletions, delete_jobs) = mpsc::channel(32);

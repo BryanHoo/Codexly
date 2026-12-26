@@ -48,6 +48,7 @@ pub struct ProjectFileSearch {
     sessions: Mutex<HashMap<String, Arc<CancellationToken>>>,
     roots: Mutex<HashMap<PathBuf, Weak<AsyncMutex<()>>>>,
     slots: Arc<Semaphore>,
+    query_slots: Arc<Semaphore>,
     generation: AtomicU64,
     #[cfg(test)]
     build_count: AtomicU64,
@@ -55,11 +56,16 @@ pub struct ProjectFileSearch {
 
 impl Default for ProjectFileSearch {
     fn default() -> Self {
+        // 冷扫描会读磁盘并构建索引。已缓存的查询只读共享切片，按可用核心数并行，给前台保留余量。
+        let parallelism = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
             indexes: RwLock::default(),
             sessions: Mutex::default(),
             roots: Mutex::default(),
             slots: Arc::new(Semaphore::new(2)),
+            query_slots: Arc::new(Semaphore::new(
+                parallelism.saturating_sub(1).clamp(1, MAX_SESSIONS),
+            )),
             generation: AtomicU64::new(0),
             #[cfg(test)]
             build_count: AtomicU64::new(0),
@@ -94,16 +100,38 @@ impl ProjectFileSearch {
             id: session_id,
             token: Arc::clone(&token),
         };
-        let root_lock = self.root_lock(root);
-        let root_guard = tokio::select! {
-            guard = root_lock.lock_owned() => guard,
-            _ = token.cancelled() => return Ok(FileSearchPage { data: Vec::new() }),
-        };
-        // 同目录等待者在获得锁后复查缓存，禁止重复冷启动扫描。
-        let cached = self.cached_index(root);
+        let mut cached = self.cached_index(root);
+        let mut root_guard = None;
+        if cached.is_none() {
+            let guard = tokio::select! {
+                guard = self.root_lock(root).lock_owned() => guard,
+                _ = token.cancelled() => return Ok(FileSearchPage { data: Vec::new() }),
+            };
+            // 等待者复查其他请求刚发布的索引。只让真正的构建者持锁至发布结束。
+            cached = self.cached_index(root);
+            if cached.is_none() {
+                root_guard = Some(guard);
+            }
+        }
+        let query = query.trim().to_lowercase();
+        // 只在当前线程检查一页。小目录和首屏全命中无需唤醒阻塞线程，长尾匹配仍交给工作线程。
+        if let Some(files) = &cached
+            && (files.len() <= MAX_SEARCH_RESULTS
+                || files[..MAX_SEARCH_RESULTS]
+                    .iter()
+                    .all(|f| f.lower_path.contains(&query)))
+        {
+            let data = search_index(files, &query, root_id, &root.to_string_lossy(), &token);
+            return Ok(FileSearchPage { data });
+        }
         let generation = self.generation.load(Ordering::Relaxed);
+        let slots = if cached.is_some() {
+            &self.query_slots
+        } else {
+            &self.slots
+        };
         let permit = tokio::select! {
-            permit = Arc::clone(&self.slots).acquire_owned() => permit.map_err(|_| std::io::Error::other("file search is closed"))?,
+            permit = Arc::clone(slots).acquire_owned() => permit.map_err(|_| std::io::Error::other("file search is closed"))?,
             _ = token.cancelled() => return Ok(FileSearchPage { data: Vec::new() }),
         };
         #[cfg(test)]
@@ -111,7 +139,6 @@ impl ProjectFileSearch {
             self.build_count.fetch_add(1, Ordering::Relaxed);
         }
         let worker_root = root.to_owned();
-        let query = query.trim().to_lowercase();
         let root_id = root_id.to_owned();
         let worker_token = Arc::clone(&token);
         let (result, _root_guard) = tokio::task::spawn_blocking(move || {
@@ -204,10 +231,11 @@ impl ProjectFileSearch {
     }
 
     fn cached_index(&self, root: &Path) -> Option<Arc<[IndexedFile]>> {
-        // 查询顺带释放过期数据，无后台轮询；空闲保留仍受总字节预算约束。
-        let mut indexes = write_lock(&self.indexes);
-        indexes.retain(|_, cached| cached.created_at.elapsed() < INDEX_CACHE_TTL);
-        indexes.get(root).map(|cached| Arc::clone(&cached.files))
+        // 过期索引在下一次发布时统一清理，命中时不独占缓存锁。
+        read_lock(&self.indexes)
+            .get(root)
+            .filter(|cached| cached.created_at.elapsed() < INDEX_CACHE_TTL)
+            .map(|cached| Arc::clone(&cached.files))
     }
 
     #[cfg(test)]
@@ -261,7 +289,6 @@ fn store_index(
 fn mutex_lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|error| error.into_inner())
 }
-#[cfg(test)]
 fn read_lock<T>(lock: &RwLock<T>) -> std::sync::RwLockReadGuard<'_, T> {
     lock.read().unwrap_or_else(|error| error.into_inner())
 }

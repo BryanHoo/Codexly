@@ -126,15 +126,19 @@ fn retry_write(mut write: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     write()
 }
 
+fn empty_head(dir: &Path) -> Option<Value> {
+    let generation = Uuid::new_v4().to_string();
+    NamedTempFile::new_in(dir)
+        .ok()?
+        .persist_noclobber(dir.join(format!("{generation}.jsonl")))
+        .ok()?;
+    Some(json!({"generation":generation,"end":0,"recent":[]}))
+}
+
 // 在持有历史写锁时确认已提交边界。上次中断或回放留下的缺口不能被新回合掩盖。
 fn prepare(dir: &Path, key: &str, task: &Value, mut head: Value) -> Option<Value> {
     if head.is_null() {
-        let generation = Uuid::new_v4().to_string();
-        NamedTempFile::new_in(dir)
-            .ok()?
-            .persist_noclobber(dir.join(format!("{generation}.jsonl")))
-            .ok()?;
-        head = json!({"generation":generation,"end":0,"recent":[]});
+        head = empty_head(dir)?;
     } else {
         let updated = task["updatedAt"]
             .as_f64()
@@ -509,6 +513,7 @@ fn prepare_commit(
     head: Value,
     mut turn: Value,
     mut items: replay::items::Items,
+    disconnected: bool,
 ) -> Option<Box<Commit>> {
     let native = items.native_user.take();
     let mut overflow = std::mem::take(&mut items.overflow);
@@ -517,6 +522,9 @@ fn prepare_commit(
     let entries = turn["items"].as_array_mut()?;
     entries.extend(items.into_values());
     for item in entries {
+        if disconnected {
+            unconfirm_child(item);
+        }
         // 工具终态与文件卡片已实时交付。未确认结束的工具只能标记为失败或中断。
         if item["type"] == "file_change" || replay::items::terminal(item) {
             continue;
@@ -771,7 +779,7 @@ pub(in crate::task) async fn start<'a>(
     let background = view.live.as_ref().ok_or(Unsent)?.background.clone();
     let mut writing = Some(background.writing.lock().await);
     background
-        .finish(host, &scope["id"], id, &dir, false)
+        .finish(host, &scope["id"], id, false)
         .await
         .ok_or(Unsent)?;
     let lock = format!("history:{}", project_path(&dir));
@@ -885,15 +893,25 @@ pub(in crate::task) async fn start<'a>(
         let consume=async {
             while let Some(update)=rx.recv().await {
                 match update {
-                    PromptEvent::Child(card,u,idle)=>{
+                    PromptEvent::Child(card,u,cancelled)=>{
                         if valid {valid=events.ingest(&control,&mut plans,&dir,Some(&card),u).await.is_some();}
-                        if idle {control.expire(host,|view|view["acpSubagent"]["sessionId"]==card["sessionId"]);}
+                        if cancelled {
+                            let stopped=|view:&Value|view["acpSubagent"]["sessionId"]==card["sessionId"];
+                            control.expire(host,stopped);
+                            background.expire(host,stopped);
+                        }
                     }
                     PromptEvent::Update(u)=>if valid {valid=events.ingest(&control,&mut plans,&dir,None,u).await.is_some();},
-                    PromptEvent::Interaction(p,child,name,reply)=>control.ask(&events,&p,child.as_deref(),name.as_deref(),*reply),
+                    PromptEvent::Interaction(p,child,name,auto_approve,reply)=>control.ask(&events,&p,child.as_deref(),name.as_deref(),auto_approve,*reply),
                     PromptEvent::Flush=>(),
-                    PromptEvent::Withdraw=>control.expire(host,|_|false),
-                    PromptEvent::Interrupted=>{control.sent.cancel();control.expire(host,|_|true);}
+                    PromptEvent::Withdraw=>{
+                        control.expire(host,|_|false);
+                        background.expire(host,|_|false);
+                    }
+                    PromptEvent::Interrupted=>{
+                        control.sent.cancel();
+                        control.expire(host,|q|q.get("acpSubagent").is_none());
+                    }
                 }
                 // 用户回显和状态通知不代表 Agent 已开始回复。没有输出时等成功终态再触发。
                 if valid && title.is_some() && control.projection.borrow().items.values().any(|i| i["role"]!="user")
@@ -903,10 +921,9 @@ pub(in crate::task) async fn start<'a>(
             }
         };
         let (response,())=tokio::join!(response,consume);
-        host.views.active.borrow_mut().remove(&events.id);
         control.sent.cancel();
-        control.expire(host,|_|true);
         let mut locked=entry.lock().await;
+        background.finish_turn(host,&events.id,&control);
         locked.running=None;
         *guard=Some(locked);
         control.finished.cancel();
@@ -925,7 +942,7 @@ pub(in crate::task) async fn start<'a>(
         }
         items.overflow.user_anchor=user_anchor;
         let slot=&mut guard.as_deref_mut()?.failed;
-        *slot=Some(prepare_commit(&events,task["sessionId"].clone(),head,turn,items)?);
+        *slot=Some(prepare_commit(&events,task["sessionId"].clone(),head,turn,items,background.closed.get())?);
         let saved=Commit::save(slot,dir,id).await?;
         host.call("task.patch",patch("idle")).await?;
         active=false;

@@ -77,6 +77,15 @@ fn turn(line: &[u8]) -> Option<Value> {
     Some(value)
 }
 
+// 历史中的运行态只对原连接有效。失去连接不能推断子会话已成功、失败或被取消。
+fn unconfirm_child(item: &mut Value) {
+    if item["type"] == "acp_subagent"
+        && matches!(item["state"].as_str(), Some("running" | "requires_action"))
+    {
+        item["state"] = json!("unknown");
+    }
+}
+
 fn public_titles(value: &mut Value) -> Option<()> {
     // 只在交付副本补齐旧工具标题，不改写原始 JSONL 或重新计算回放指纹。
     for item in value.get_mut("items")?.as_array_mut()? {
@@ -464,6 +473,7 @@ pub(super) async fn read(
     let repair = acquired && running.is_none();
     let task_id = id.to_owned();
     let access_key = key.clone();
+    let active = background.as_ref().is_some_and(|bg| bg.working());
     let stop = cancel.clone();
     let (turns, cursor) = tokio::task::spawn_blocking(move || {
         let (mut turns, next) = match cached {
@@ -473,6 +483,13 @@ pub(super) async fn read(
         // 视图串行处理同一任务。仅缓存租约持有方可增补附件，不改动历史代际和游标。
         if repair {
             replay::legacy::repair(&dir, &key, &task_id, &mut turns, &stop);
+        }
+        if !active {
+            for turn in &mut turns {
+                for item in turn["items"].as_array_mut()? {
+                    unconfirm_child(item);
+                }
+            }
         }
         Some((turns, next))
     })

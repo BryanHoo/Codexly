@@ -343,12 +343,12 @@ mod tests {
             ("project.list", serde_json::Value::Null, json!([])),
             (
                 "acp.session.bindings",
-                json!({"engine":"acp-test"}),
+                json!({"engine":"acp-test","sessionIds":["native","helper","unknown"]}),
                 json!({"helper":false,"native":false}),
             ),
             (
                 "acp.session.bindings",
-                json!({"engine":"acp-other"}),
+                json!({"engine":"acp-other","sessionIds":["native","helper"]}),
                 json!({}),
             ),
             (

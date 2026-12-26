@@ -164,20 +164,23 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         }
         "acp.session.bindings" => {
             let engine = string(p, "engine")?;
-            if !crate::valid_agent_engine(engine) {
+            let ids = p["sessionIds"]
+                .as_array()
+                .ok_or(CatalogError::InvalidMessage)?;
+            if !crate::valid_agent_engine(engine) || ids.iter().any(|v| !v.is_string()) {
                 return Err(CatalogError::InvalidMessage);
             }
-            // 在同一 SQLite 快照里读取本引擎的绑定。只传会话 ID 和自动导入标记，
-            // 避免预览、目录和其他引擎的聊天内容挤占宿主帧预算。后台身份始终禁止再次导入。
+            // 两个索引都按引擎和原生 ID 查找。只返回本批命中的绑定，后台身份优先于自动导入标记。
             let mut query = db
                 .prepare_cached(
                     "SELECT session_id, id GLOB 'acp-import-*' FROM visible_project_tasks
-                     WHERE provider = ?1 AND session_id IS NOT NULL
-                     UNION ALL SELECT session_id, 0 FROM acp_background_sessions WHERE engine = ?1",
+                     WHERE provider = ?1 AND session_id IN (SELECT value FROM json_each(?2))
+                     UNION ALL SELECT session_id, 0 FROM acp_background_sessions
+                     WHERE engine = ?1 AND session_id IN (SELECT value FROM json_each(?2))",
                 )
                 .map_err(db_error)?;
             let entries = query
-                .query_map([engine], |row| {
+                .query_map(params![engine, p["sessionIds"].to_string()], |row| {
                     Ok((row.get::<_, String>(0)?, Value::Bool(row.get(1)?)))
                 })
                 .map_err(db_error)?

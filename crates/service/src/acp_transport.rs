@@ -299,13 +299,22 @@ pub async fn writer_loop<W: AsyncWrite + Unpin>(
     }
 }
 
+/// 连续大帧复用分配，恢复小消息后释放附件和历史快照撑大的缓冲区。
+pub fn clear_frame(line: &mut Vec<u8>) {
+    let release = line.capacity() > 256 * 1024 && line.len() < 64 * 1024;
+    line.clear();
+    if release {
+        line.shrink_to(8192);
+    }
+}
+
 /// 按行限制原始帧长度，超限或截断均不能继续解释后续字节。
 pub async fn read_frame<R: AsyncRead + Unpin>(
     reader: &mut BufReader<R>,
     line: &mut Vec<u8>,
     limit: usize,
 ) -> Result<Value, &'static str> {
-    line.clear();
+    clear_frame(line);
     let size = reader
         .take((limit + 1) as u64)
         .read_until(b'\n', line)
@@ -371,6 +380,16 @@ pub async fn catalog_loop(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn large_frames_reuse_storage_until_small_messages_resume() {
+        let mut line = vec![0; 1024 * 1024];
+        clear_frame(&mut line);
+        assert!(line.is_empty() && line.capacity() >= 1024 * 1024);
+        line.extend_from_slice(b"{}\n");
+        clear_frame(&mut line);
+        assert!(line.is_empty() && line.capacity() < 1024 * 1024);
+    }
 
     #[tokio::test]
     async fn stopped_catalog_worker_should_finish_accepted_write_and_skip_queued_write() {

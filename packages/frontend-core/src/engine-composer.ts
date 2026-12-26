@@ -12,13 +12,11 @@ export function deriveComposerInputAvailability(
   writeAccess?: AgentTaskSnapshot["writeAccess"],
 ) {
   // 恢复期间草稿与附件仍是本地编辑，保留当前焦点和 IME 上下文。
-  const draftInputDisabled =
-    state === "submitting" || writeAccess === "external";
+  const draftInputDisabled = state === "submitting" || writeAccess === "external";
   return {
     attachmentsDisabled: draftInputDisabled,
     draftInputDisabled,
-    turnControlsDisabled:
-      draftInputDisabled || state === "reconnecting",
+    turnControlsDisabled: draftInputDisabled || state === "reconnecting",
   };
 }
 

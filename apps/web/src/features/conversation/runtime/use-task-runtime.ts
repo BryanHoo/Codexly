@@ -174,7 +174,8 @@ export function useTaskRuntime(
   const taskQuery =
     activeRuntime !== undefined && taskQueryState.scope === taskScope ? taskQueryState : undefined;
   const taskQueryPending = taskId !== undefined && (taskQuery?.isPending ?? true);
-  const writeAccess = taskQueryPending && storedWriteAccess !== "external" ? "checking" : storedWriteAccess;
+  const writeAccess =
+    taskQueryPending && storedWriteAccess !== "external" ? "checking" : storedWriteAccess;
   const error = !hasHydratedSnapshot
     ? (taskQuery?.error ?? null)
     : connectionState === "closed"

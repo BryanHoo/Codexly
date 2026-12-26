@@ -145,13 +145,11 @@ pub(super) fn split_users(turn: &mut Value, pending: &mut attachments::Pending) 
             continue;
         }
         let text = item["text"].as_str()?;
-        let size = serde_json::to_vec(text).ok()?.len() - 2;
-        if size <= remaining {
-            remaining -= size;
+        let (visible, size) = replay::overflow::json_prefix(text, remaining);
+        remaining -= size;
+        if visible.len() == text.len() {
             continue;
         }
-        let visible = replay::overflow::prefix(text, 256.min(remaining / 6));
-        remaining -= serde_json::to_vec(visible).ok()?.len() - 2;
         let suffix = pending.text("用户消息续文.txt".into(), &text[visible.len()..])?;
         item["text"] = json!(visible);
         if item.get("attachments").is_none() {

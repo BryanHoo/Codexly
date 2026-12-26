@@ -11,11 +11,17 @@ pub(super) struct Capabilities {
 }
 // 能力与用量只属于当前原生连接。视图不持有 Updates 的事件发送端，关闭连接时队列才能排空。
 #[derive(Default)]
-pub(super) struct SessionState {
+pub(crate) struct SessionState {
+    pub(crate) working: std::sync::atomic::AtomicBool,
     pub(super) mismatch: OnceLock<String>,
     pub(super) capabilities: OnceLock<Capabilities>,
     pub(super) retire: CancellationToken,
     usage: std::sync::Mutex<Value>,
+}
+impl SessionState {
+    pub(crate) fn can_load(&self) -> bool {
+        self.capabilities.get().is_some_and(|caps| caps.load)
+    }
 }
 type SharedState = std::sync::Arc<SessionState>;
 
@@ -55,11 +61,20 @@ pub(in crate::agents) struct Updates {
     pub output: Option<mpsc::Sender<PromptEvent>>,
     pub(super) background: Option<mpsc::Sender<PromptEvent>>,
     pub(in crate::agents) prompted: bool,
+    pub(super) has_children: bool,
+    pub(in crate::agents) auto_approve: bool,
     commands: Option<Value>,
     updated_at: Option<Value>,
 }
 
 impl Updates {
+    pub(in crate::agents) fn publish_activity(&self) {
+        self.state.working.store(
+            self.rewind.working || self.goal.active(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+
     // new 返回前的公告按会话隔离暂存。仅接管已确认的会话，保留常驻连接的事件通道和能力。
     pub(in crate::agents) fn adopt_announcements(&mut self, early: Self) {
         self.config = early.config;
@@ -67,12 +82,13 @@ impl Updates {
         self.updated_at = early.updated_at;
     }
 
-    // 目标自主运行期间可在父回合之外发起审批，恢复握手期间仍拒绝交互。
-    pub(super) fn channel(&self, child: bool) -> Option<mpsc::Sender<PromptEvent>> {
+    // 子任务回报时父级也可继续工作。仅在已登记子会话或目标自主运行时接收父级后台请求。
+    pub(super) fn channel(&self) -> Option<mpsc::Sender<PromptEvent>> {
         if self.loading {
             return None;
         }
-        if self.output.is_none() && ((child && self.prompted) || self.goal.active()) {
+        // resume 从第一条公告起就是实时活动，不需要等用户在本连接再次发送。
+        if self.output.is_none() && (self.has_children || self.goal.active()) {
             self.background.clone()
         } else {
             self.output.clone()
@@ -119,6 +135,9 @@ impl Updates {
             }
             Some("session_info_update") => {
                 let goal_changed = self.goal.notify(update);
+                if goal_changed {
+                    self.publish_activity();
+                }
                 // 应用标题由用户或应用生成，原生标题不参与同步。显式 null 表示清空时间。
                 if let Some(value) = update.get("updatedAt") {
                     if value.is_null() {
@@ -172,6 +191,7 @@ pub(crate) enum PromptEvent {
         Value,
         Option<std::sync::Arc<Value>>,
         Option<String>,
+        bool,
         Box<agent_client_protocol::Responder<Value, agent_client_protocol::V1>>,
     ),
     Withdraw,
@@ -256,7 +276,6 @@ pub(in crate::agents) struct Dedicated {
 pub(crate) struct SessionJob {
     initial: Option<Startup>,
     background: Rc<crate::task::Background>,
-    state: SharedState,
     opened: OpenUrls,
     roots: Vec<PathBuf>,
     binding: Rc<Binding>,
@@ -328,7 +347,10 @@ impl Live {
         }
         let mut sessions = host.agents.sessions.borrow_mut();
         sessions.retain(|(_, token)| !token.is_cancelled());
-        if sessions.len() >= host.sessions.max_capacity() {
+        // 等待回收旧连接期间，另一个回合可能刚刚超时并隔离了原生会话。
+        if sessions.len() >= host.sessions.max_capacity()
+            || host.agents.blocked(&binding.engine, &binding.id)
+        {
             return None;
         }
         let forked = matches!(initial, Some(Startup::Fork(_)));
@@ -336,14 +358,12 @@ impl Live {
         let stop = CancellationToken::new();
         let (tx, requests) = mpsc::channel(1);
         let (done, rx) = oneshot::channel();
-        let state = SharedState::default();
         let opened = OpenUrls::default();
         let background = Rc::new(crate::task::Background::default());
         host.sessions
             .try_send(SessionJob {
                 initial,
                 background: background.clone(),
-                state: state.clone(),
                 opened: opened.clone(),
                 roots: roots.clone(),
                 // 进程池按旧供应商标识隔离。视图仍按原始配置和摘要判断能否继续复用此会话。
@@ -367,8 +387,8 @@ impl Live {
         sessions.push((binding.engine.clone(), stop.clone()));
         Some(Self {
             forked,
+            state: background.state.clone(),
             background,
-            state,
             opened,
             binding,
             roots,
@@ -548,7 +568,7 @@ impl SessionJob {
             observer: snapshot::Observer::new(host, &binding.engine, binding.revision.clone()),
             values: self.configuration,
             updates: std::sync::Arc::new(std::sync::Mutex::new(Updates {
-                state: self.state.clone(),
+                state: self.background.state.clone(),
                 opened: self.opened.clone(),
                 background: Some(background),
                 events: Some(tx),
@@ -648,7 +668,13 @@ impl SessionJob {
         let session = async {
             let _finished = self.stop.drop_guard();
             let _ = tokio::join!(completion, publish, children, resync);
-            if self.state.capabilities.get().is_some_and(|c| !c.load) {
+            if self
+                .background
+                .state
+                .capabilities
+                .get()
+                .is_some_and(|c| !c.load)
+            {
                 crate::task::update_policy(self.dir.clone(), false).await;
             }
             let _ = self.done.send(());

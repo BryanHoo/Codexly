@@ -9,7 +9,7 @@ mod identity;
 pub use connection::doctor;
 pub(crate) use connection::{
     Live, ReplayEvent, Restore, SessionEdit, SessionJob, SnapshotProbe,
-    live::{OpenUrls, Prompt, PromptEvent, WARM_SESSIONS, context_usage},
+    live::{OpenUrls, Prompt, PromptEvent, SessionState, WARM_SESSIONS, context_usage},
 };
 pub(crate) use elicitation::ChatQuestion;
 pub(crate) use providers::{private_directory, values as valid_values};

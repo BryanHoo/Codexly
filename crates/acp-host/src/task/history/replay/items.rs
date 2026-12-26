@@ -53,10 +53,10 @@ impl Items {
         } else {
             "local"
         };
-        let suffix = id
-            .map(str::to_owned)
-            .unwrap_or_else(|| format!("{prefix}-{}", self.index));
-        let key = format!("{}acp:message:{kind}:{suffix}", self.scope);
+        let key = match id {
+            Some(id) => format!("{}acp:message:{kind}:{id}", self.scope),
+            None => format!("{}acp:message:{kind}:{prefix}-{}", self.scope, self.index),
+        };
         let thought = kind == "thought";
         if !self.entries.contains_key(&key) {
             let item = if thought {
@@ -126,11 +126,8 @@ impl Items {
     ) -> Option<(String, Option<Value>, &str)> {
         let count = self.entries.len();
         let key = self.message_key(kind, id)?;
-        let field = if kind == "thought" { "summary" } else { "text" };
         let initial = (self.entries.len() != count).then(|| self.entries[&key].clone());
-        let start = self.entries[&key][field].as_str()?.len();
-        self.message(kind, id, text)?;
-        let delta = self.entries[&key][field].as_str()?.get(start..)?;
+        let delta = self.append_text(kind, &key, text)?;
         Some((key, initial, delta))
     }
 
@@ -141,6 +138,10 @@ impl Items {
         text: &str,
     ) -> Option<()> {
         let key = self.message_key(kind, id)?;
+        self.append_text(kind, &key, text).map(|_| ())
+    }
+
+    fn append_text(&mut self, kind: &str, key: &str, text: &str) -> Option<&str> {
         let thought = kind == "thought";
         // 与 TS 一样按 JSON 转义后的 UTF-8 字节限制公开摘要，跨过上限时只追加一次提示。
         let mut omitted = false;
@@ -148,43 +149,34 @@ impl Items {
         if thought {
             const LIMIT: usize = 64 * 1024;
             if self.thought_bytes > LIMIT {
-                return Some(());
+                return Some("");
             }
-            let remaining = LIMIT - self.thought_bytes;
-            let bytes = serde_json::to_vec(text).ok()?.len() - 2;
-            self.thought_bytes += bytes;
-            if bytes > remaining {
-                let mut units = if remaining > 6 { remaining / 6 } else { 0 };
-                let end = text
-                    .char_indices()
-                    .find_map(|(i, ch)| {
-                        if ch.len_utf16() > units {
-                            return Some(i);
-                        }
-                        units -= ch.len_utf16();
-                        None
-                    })
-                    .unwrap_or(text.len());
-                text = &text[..end];
-                omitted = true;
-            }
+            let (visible, bytes) = overflow::json_prefix(text, LIMIT - self.thought_bytes);
+            omitted = visible.len() < text.len();
+            self.thought_bytes = if omitted {
+                LIMIT + 1
+            } else {
+                self.thought_bytes + bytes
+            };
+            text = visible;
         }
         if kind == "assistant" {
-            text = self.overflow.answer(&key, text)?;
+            text = self.overflow.answer(key, text)?;
         }
         self.bytes += text.len();
         if self.bytes > TURN {
             return None;
         }
         let field = if thought { "summary" } else { "text" };
-        let Value::String(body) = self.entries.get_mut(&key)?.get_mut(field)? else {
+        let Value::String(body) = self.entries.get_mut(key)?.get_mut(field)? else {
             return None;
         };
+        let start = body.len();
         body.push_str(text);
         if omitted {
             body.push_str("\n\n[内容已达到保留上限]");
         }
-        Some(())
+        Some(&body[start..])
     }
 
     pub(in crate::task::history) fn delta(
@@ -232,16 +224,15 @@ impl Items {
         let name = update["title"]
             .as_str()
             .or_else(|| update["name"].as_str())
-            .or_else(|| {
-                old.filter(|_| update.get("title").is_none())
-                    .and_then(|v| v["name"].as_str())
-            })
+            .or_else(|| old.and_then(|v| v["name"].as_str()))
             .unwrap_or(call);
         if name.len() > TURN {
             return None;
         }
         let mut tool = json!({"id":id,"type":"tool","name":name,"status":status});
-        let content = update.get("content");
+        // ACP 增量中 null 与省略等价，不能清空已有参数或挡住同帧的内容块。
+        let field = |key: &str| update.get(key).filter(|v| !v.is_null());
+        let content = field("content");
         let done = matches!(status, "completed" | "failed");
         let stream = old.and_then(|v| v["liveOutputId"].as_str());
         let open = live.is_some()
@@ -263,9 +254,9 @@ impl Items {
         let next = if stream.is_some() || open {
             output.as_ref()
         } else {
-            update.get("rawOutput").or(content)
+            field("rawOutput").or(content)
         };
-        for (key, next) in [("input", update.get("rawInput")), ("output", next)] {
+        for (key, next) in [("input", field("rawInput")), ("output", next)] {
             let previous = old.and_then(|v| v.get(key));
             if let Some(value) = next {
                 tool[key] = self.overflow.update(
@@ -294,7 +285,7 @@ impl Items {
         }
         // 仅返回本次实际更新的卡片，纯状态通知不重复发布先前的差异。
         let mut files = None;
-        if let Some(blocks) = content.filter(|v| !v.is_null()) {
+        if let Some(blocks) = content {
             let key = format!("{id}:files");
             if self.files(&key, blocks.as_array()?)? {
                 files = self.entries.get(&key);
@@ -305,48 +296,72 @@ impl Items {
 
     fn files(&mut self, id: &str, blocks: &[Value]) -> Option<bool> {
         let mut changes = Map::new();
-        let mut remaining = 256 * 1024_usize;
+        // 仅对最终发给两端的卡片计费。原始前后全文已经由工具输出和附件策略处理。
+        let previous = match self.entries.get(id) {
+            Some(old) => size(old.get("changes")?)?,
+            None => 0,
+        };
+        let retained = self.diff_bytes - previous;
+        let mut remaining = (256 * 1024 - retained).saturating_sub(2);
         for block in blocks {
-            // 只为需要生成差异卡片的块保留解析预算。普通工具文本由附件策略限流。
-            if block["type"] == "diff" || block["_meta"].get("codexly.dev/filePatchPath").is_some()
-            {
-                remaining = remaining.checked_sub(size(block)?)?;
-            }
-            let (path, diff, kind) = match block["type"].as_str()? {
-                "diff" => {
-                    let path = block["path"].as_str()?;
-                    let old = match &block["oldText"] {
-                        Value::Null => None,
-                        v => Some(v.as_str()?),
-                    };
-                    (
-                        path,
-                        patch(path, old, block["newText"].as_str()?),
-                        if old.is_none() { "create" } else { "update" },
-                    )
-                }
+            let path = match block["type"].as_str()? {
+                "diff" => block["path"].as_str()?,
                 "content" if block["content"]["type"] == "text" => {
                     let Some(path) = block["_meta"]["codexly.dev/filePatchPath"].as_str() else {
                         continue;
                     };
-                    (
-                        path,
-                        block["content"]["text"].as_str()?.to_owned(),
-                        "update",
-                    )
+                    path
+                }
+                // 资源和媒体已由工具输出保留，不能作为文件补丁解析或导致整个回合失败。
+                "content"
+                    if matches!(
+                        block["content"]["type"].as_str(),
+                        Some("resource" | "resource_link" | "image" | "audio")
+                    ) =>
+                {
+                    continue;
                 }
                 "terminal" | "session" => continue,
                 _ => return None,
             };
-            if path.is_empty() || path.encode_utf16().count() > 4096 || diff.len() > 64 * 1024 {
-                return None;
+            if path.is_empty() || path.encode_utf16().take(4097).count() > 4096 {
+                continue;
             }
-            changes.insert(
-                path.to_owned(),
-                json!({"path":path,"diff":diff,"kind":kind}),
-            );
-            if changes.len() > 128 {
-                return None;
+            let available = match changes.get(path) {
+                Some(old) => remaining + size(old)?,
+                None if changes.len() >= 128 => continue,
+                None => remaining.saturating_sub(usize::from(!changes.is_empty())),
+            };
+            let (diff, kind) = if block["type"] == "diff" {
+                let old = match &block["oldText"] {
+                    Value::Null => None,
+                    v => Some(v.as_str()?),
+                };
+                (
+                    patch(path, old, block["newText"].as_str()?),
+                    if old.is_none() { "create" } else { "update" },
+                )
+            } else {
+                let text = block["content"]["text"].as_str()?;
+                (
+                    if text.len() <= MAX_PATCH {
+                        text.to_owned()
+                    } else {
+                        String::new()
+                    },
+                    "update",
+                )
+            };
+            let mut change = json!({"path":path,"kind":kind});
+            change["diff"] = Value::String(diff);
+            let mut bytes = size(&change)?;
+            if bytes > available {
+                change["diff"] = json!("");
+                bytes = size(&change)?;
+            }
+            if bytes <= available {
+                remaining = available - bytes;
+                changes.insert(path.to_owned(), change);
             }
         }
         // 结束通知可能只有文本结果，不能清除先前已报告的修改。
@@ -354,18 +369,10 @@ impl Items {
             return Some(false);
         }
         let changes = Value::Array(changes.into_iter().map(|(_, v)| v).collect());
-        if let Some(old) = self.entries.get(id) {
-            // 原生工具 ID 可能恰好以 :files 结尾。先确认确有旧卡片，避免误扣其他条目的预算。
-            self.diff_bytes -= size(old.get("changes")?)?;
-        }
-        self.diff_bytes += size(&changes)?;
-        if self.diff_bytes > 256 * 1024 {
-            return None;
-        }
-        self.put(
-            id.to_owned(),
-            json!({"id":id,"type":"file_change","changes":changes,"status":"completed"}),
-        )?;
+        self.diff_bytes = retained + size(&changes)?;
+        let mut card = json!({"id":id,"type":"file_change","status":"completed"});
+        card["changes"] = changes;
+        self.put(id.to_owned(), card)?;
         Some(true)
     }
 
@@ -396,32 +403,49 @@ impl Items {
     }
 }
 
-// ACP diff 传输整份前后正文。只保留变化行，末行换行符也参与比较。
+const MAX_PATCH: usize = 64 * 1024;
+
+// 双端迭代跳过相同的整行，不为每行分配索引。过大的补丁保留文件路径，不能中断后续回答。
 fn patch(path: &str, old: Option<&str>, new: &str) -> String {
     let before = old.unwrap_or_default();
     if before == new {
         return String::new();
     }
-    let mut left: Vec<_> = before.split_inclusive('\n').collect();
-    let mut right: Vec<_> = new.split_inclusive('\n').collect();
-    let start = left.iter().zip(&right).take_while(|(a, b)| a == b).count();
-    while left.len() > start && right.len() > start && left.last() == right.last() {
-        left.pop();
-        right.pop();
+    let mut left = before.split_inclusive('\n');
+    let mut right = new.split_inclusive('\n');
+    let mut start = 0;
+    while let (Some(a), Some(b)) = (left.clone().next(), right.clone().next())
+        && a == b
+    {
+        left.next();
+        right.next();
+        start += 1;
     }
-    let range = |len: usize| format!("{},{}", start + usize::from(len > start), len - start);
+    while let (Some(a), Some(b)) = (left.clone().next_back(), right.clone().next_back())
+        && a == b
+    {
+        left.next_back();
+        right.next_back();
+    }
+    let range = |len: usize| format!("{},{}", start + usize::from(len != 0), len);
     let from = if old.is_some() { path } else { "/dev/null" };
     let mut diff = format!(
         "--- {from}\n+++ {path}\n@@ -{} +{} @@\n",
-        range(left.len()),
-        range(right.len())
+        range(left.clone().count()),
+        range(right.clone().count())
     );
     for (sign, lines) in [('-', left), ('+', right)] {
-        for line in &lines[start..] {
+        for line in lines {
+            if diff.len() + line.len() + 1 > MAX_PATCH {
+                return String::new();
+            }
             diff.push(sign);
             diff.push_str(line);
             if !line.ends_with('\n') {
                 diff.push_str("\n\\ No newline at end of file\n");
+                if diff.len() > MAX_PATCH {
+                    return String::new();
+                }
             }
         }
     }
@@ -454,8 +478,55 @@ mod tests {
         let thought = &items.finish()[0];
         assert_eq!(
             thought["summary"],
-            format!("{}🙂\n\n[内容已达到保留上限]", "x".repeat(65523))
+            format!("{}🙂🙂🙂\n\n[内容已达到保留上限]", "x".repeat(65523))
         );
+    }
+
+    #[test]
+    fn tool_updates_preserve_null_fields_and_accept_rich_content() {
+        let mut items = Items::default();
+        let initial = json!({"toolCallId":"read","title":"读取","rawInput":{"path":"a"},"rawOutput":"旧结果"});
+        items.tool(&initial, None).unwrap();
+        let (tool, _) = items
+            .tool(
+                &json!({"toolCallId":"read","title":null,"rawInput":null,"rawOutput":null}),
+                None,
+            )
+            .unwrap();
+        assert_eq!(tool["input"], initial["rawInput"]);
+        assert_eq!(tool["output"], "旧结果");
+        assert_eq!(tool["name"], "读取");
+        let blocks = json!([
+            {"type":"content","content":{"type":"resource_link","name":"文档","uri":"https://example.org"}},
+            {"type":"content","content":{"type":"resource","resource":{"uri":"file:///a","text":"示例"}}},
+            {"type":"content","content":{"type":"image","mimeType":"image/png","data":"AA=="}},
+            {"type":"content","content":{"type":"audio","mimeType":"audio/wav","data":"AA=="}},
+            {"type":"diff","path":"a","newText":"新增"}
+        ]);
+        let (tool, files) = items.tool(&json!({"toolCallId":"read","status":"completed","rawOutput":null,"content":blocks}),None).unwrap();
+        assert_eq!(tool["output"], blocks);
+        assert_eq!(files.unwrap()["changes"][0]["path"], "a");
+    }
+
+    #[test]
+    fn large_file_changes_preserve_small_edits_and_following_answers() {
+        let mut items = Items::default();
+        let lines = "不变\n".repeat(30000);
+        let change = json!({"toolCallId":"edit","status":"completed","content":[
+            {"type":"diff","path":"a","oldText":format!("{lines}原文\n{lines}"),"newText":format!("{lines}新文\n{lines}")},
+            {"type":"diff","path":"b","newText":lines},
+            {"type":"content","content":{"type":"text","text":lines},"_meta":{"codexly.dev/filePatchPath":"c"}}
+        ]});
+        let (_, files) = items.tool(&change, None).unwrap();
+        let changes = &files.unwrap()["changes"];
+        assert_eq!(
+            changes[0]["diff"],
+            "--- a\n+++ a\n@@ -30001,1 +30001,1 @@\n-原文\n+新文\n"
+        );
+        assert_eq!(changes[1], json!({"path":"b","kind":"create","diff":""}));
+        assert_eq!(changes[2]["diff"], "");
+        items.message("assistant", None, "完成").unwrap();
+        assert_eq!(items.finish().last().unwrap()["text"], "完成");
     }
 
     #[test]

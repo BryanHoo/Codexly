@@ -51,7 +51,10 @@ pub(super) async fn read(
             if value["status"] == "restart-required" || *at >= started {
                 return Ok(Json(value.clone()));
             }
-            if !refresh && at.elapsed() < Duration::from_secs(300) {
+            if !refresh
+                && value["status"] != "check-failed"
+                && at.elapsed() < Duration::from_secs(300)
+            {
                 if value["status"] == "available"
                     && value["releaseNotes"].is_null()
                     && let Some(version) = value["latestVersion"]
@@ -74,11 +77,8 @@ pub(super) async fn read(
             false,
         )
         .await;
-        if result["status"] != "check-failed" {
-            *cache = Some((Instant::now(), result.clone()));
-        } else {
-            *cache = None;
-        }
+        // 离线时也向本轮等待者分发同一个结果。下一次独立检查仍可立即重试。
+        *cache = Some((Instant::now(), result.clone()));
         Ok(Json(result))
     })
     .await

@@ -67,12 +67,7 @@ impl Children {
         self.0.get(id).cloned()
     }
 
-    pub(super) fn route(
-        &mut self,
-        root: &str,
-        parent: &str,
-        u: &Value,
-    ) -> Option<(Arc<Value>, Value)> {
+    pub(super) fn route(&mut self, root: &str, parent: &str, u: &Value) -> Option<Arc<Value>> {
         // 每棵子会话树仅绑定一个根会话。先确认父级再接受公告，禁止重挂已有节点或引用根节点形成环。
         if parent != root && !self.0.contains_key(parent) {
             return None;
@@ -81,7 +76,7 @@ impl Children {
         let id = match kind {
             "subagent_update" => u["sessionId"].as_str()?,
             "subagent_spawned" | "subagent_state_update" => u["subagentSessionId"].as_str()?,
-            _ if content(kind) => return Some((self.0.get(parent)?.clone(), u.clone())),
+            _ if content(kind) => return self.get(parent),
             _ => return None,
         };
         if id.is_empty() || id == root || id == parent || id.encode_utf16().count() > 1024 {
@@ -116,6 +111,6 @@ impl Children {
         }
         let card = Arc::new(item);
         self.0.insert(id.to_owned(), card.clone());
-        Some((card, Value::Null))
+        Some(card)
     }
 }

@@ -242,7 +242,12 @@ describe("task timeline messages", () => {
             id,
             items: [
               { id: "user", type: "message", role: "user", text: id + "问题" },
-              { id: "acp:message:assistant:" + id, type: "message", role: "assistant", text: id + "回复" },
+              {
+                id: "acp:message:assistant:" + id,
+                type: "message",
+                role: "assistant",
+                text: id + "回复",
+              },
             ],
           })),
         }}

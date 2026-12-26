@@ -13,6 +13,24 @@ pub(in crate::task::history) fn prefix(text: &str, mut units: usize) -> &str {
     text
 }
 
+// 按 serde_json 的字符串转义计费，不为每个增量分配临时 JSON。只在预算耗尽处回退至完整字符。
+pub(in crate::task::history) fn json_prefix(text: &str, budget: usize) -> (&str, usize) {
+    let mut bytes = 0;
+    for (index, byte) in text.bytes().enumerate() {
+        let cost = match byte {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' | 8 | 12 => 2,
+            0..=31 => 6,
+            _ => 1,
+        };
+        if bytes + cost > budget {
+            let end = text.floor_char_boundary(index);
+            return (&text[..end], bytes - (index - end));
+        }
+        bytes += cost;
+    }
+    (text, bytes)
+}
+
 // 单个附件限制为 1 MiB，按 UTF-16 码元分段以保持旧仓储的命名和边界。
 fn parts(
     pending: &mut attachments::Pending,
@@ -51,24 +69,19 @@ pub(in crate::task::history) struct Overflow {
 impl Overflow {
     // 仅展示可内联的前缀。某条消息开始写续文后，即使后续增量很短也不能插回前缀。
     pub(super) fn answer<'a>(&mut self, id: &str, text: &'a str) -> Option<&'a str> {
-        let remaining = 512 * 1024 - self.answer_inline;
+        let mut visible = "";
         if !self.answers.contains_key(id) {
-            let bytes = serde_json::to_vec(text).ok()?.len() - 2;
-            if bytes <= remaining {
-                self.answer_inline += bytes;
+            let (prefix, bytes) = json_prefix(text, 512 * 1024 - self.answer_inline);
+            self.answer_inline += bytes;
+            if prefix.len() == text.len() {
                 return Some(text);
             }
+            visible = prefix;
         }
         let (body, truncated) = self.answers.entry(id.to_owned()).or_default();
         if *truncated {
             return Some("");
         }
-        let visible = if body.is_empty() {
-            prefix(text, remaining / 6)
-        } else {
-            ""
-        };
-        self.answer_inline += serde_json::to_vec(visible).ok()?.len() - 2;
         let suffix = &text[visible.len()..];
         let available = 12 * 1024 * 1024 - self.answer_bytes;
         let end = suffix.floor_char_boundary(available.min(suffix.len()));
@@ -116,11 +129,8 @@ impl Overflow {
         self.inline += serde_json::to_vec(&preview).ok()?.len();
         let remaining = 4 * 1024 * 1024 - self.bytes;
         let truncated = body.len() > remaining;
-        let kept = if truncated {
-            prefix(body, remaining / 4)
-        } else {
-            body
-        };
+        // 预算按实际 UTF-8 字节计，截断点退到完整字符边界。附件分片再按 UTF-16 码元处理。
+        let kept = &body[..body.floor_char_boundary(remaining.min(body.len()))];
         self.bytes += kept.len();
         self.fields.entry(id.to_owned()).or_default().push(Field {
             key,
@@ -237,6 +247,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn json_prefix_matches_serialized_control_characters_and_utf8() {
+        let text = (0..=127).map(char::from).collect::<String>() + "测试😀";
+        for budget in 0..=serde_json::to_vec(&text).unwrap().len() {
+            let (prefix, bytes) = json_prefix(&text, budget);
+            assert_eq!(bytes, serde_json::to_vec(prefix).unwrap().len() - 2);
+            assert!(bytes <= budget);
+            if let Some(next) = text[prefix.len()..].chars().next() {
+                assert!(
+                    serde_json::to_vec(&text[..prefix.len() + next.len_utf8()])
+                        .unwrap()
+                        .len()
+                        - 2
+                        > budget
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn inline_answer_uses_the_same_json_budget_for_any_chunk_size() {
+        let text = "x".repeat(512 * 1024 - 6);
+        let mut overflow = Overflow::default();
+        assert_eq!(overflow.answer("a", &text), Some(text.as_str()));
+        assert_eq!(overflow.answer("a", "\n😀x"), Some("\n😀"));
+        assert_eq!(overflow.answer("a", "z"), Some(""));
+        assert_eq!(overflow.answers["a"].0, "xz");
+    }
+
+    #[test]
     fn answer_fingerprint_ignores_stream_boundaries_and_counts_json_escapes() {
         let dir = tempfile::tempdir().unwrap();
         let text = "\n😀".repeat(100_000);
@@ -291,9 +330,9 @@ mod tests {
                 .is_some()
         );
         let files = items[0]["outputAttachments"].as_array().unwrap();
-        assert_eq!(files.len(), 4);
+        assert_eq!(files.len(), 8);
         assert_eq!(files[0]["name"], "工具输出-1.txt");
-        assert_eq!(files[3]["size"], 524288);
+        assert_eq!(files[7]["size"], 524288);
         assert!(items[0]["output"].as_str().unwrap().ends_with(OMITTED));
     }
 }

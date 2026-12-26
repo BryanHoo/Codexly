@@ -1608,9 +1608,54 @@ function notices(notify){
 }
 createInterface({input:process.stdin}).on("line",line=>{
  const {method,id,params,result,error}=JSON.parse(line);
+ if(mode==="resume-agy-approval"){
+   if(method==="session/prompt"){
+     globalThis.turn=id;
+     send({id:730,method:"session/request_permission",params:{sessionId:params.sessionId,toolCall:{toolCallId:"edit"},options:[{optionId:"always",kind:"allow_always",name:"永久"},{optionId:"once",kind:"allow_once",name:"本次"}]}});
+     return;
+   }
+   if(!method && id===730){
+     if(result?.outcome?.optionId!=="once")process.exit(91);
+     send({id:731,method:"session/request_permission",params:{sessionId:"hidden-session",toolCall:{toolCallId:"other"},options:[{optionId:"always",kind:"allow_always",name:"永久"}]}});
+     return;
+   }
+   if(!method && id===731){
+     if(result?.outcome?.outcome!=="cancelled")process.exit(92);
+     send({id:globalThis.turn,result:{stopReason:"end_turn"}});
+     return;
+   }
+ }
  if(mode.startsWith("resume-multi") && method!=="initialize"){
    const notify=(sessionId,update)=>send({method:"session/update",params:{sessionId,update}});
    const text=(id,value)=>notify(id,{sessionUpdate:"agent_message_chunk",content:{type:"text",text:value}});
+   if(mode==="resume-multi-child"){
+     if(!method && id===710){
+       if(result?.outcome?.optionId!=="once")process.exit(95);
+       notify("a",{sessionUpdate:"subagent_update",sessionId:"child",state:{state:"idle"}});
+       text("a","后台汇总");
+       send({id:712,method:"session/request_permission",params:{sessionId:"a",toolCall:{toolCallId:"summary"},options:[{optionId:"no",kind:"reject_once",name:"拒绝"}]}});
+       return;
+     }
+     if(!method && id===712){
+       if(result?.outcome?.optionId!=="no")process.exit(96);
+       text("a","已拒绝");
+       return;
+     }
+     if(method==="session/prompt"){
+       if(params.sessionId==="a"){
+         notify("a",{sessionUpdate:"subagent_update",sessionId:"child",state:{state:"requires_action"}});
+         send({id:710,method:"session/request_permission",params:{sessionId:"child",toolCall:{toolCallId:"edit"},options:[{optionId:"once",kind:"allow_once",name:"允许"}]}});
+         // 普通 idle 不撤销仍然有效的独立请求，只有明确取消才应代答。
+         notify("a",{sessionUpdate:"subagent_update",sessionId:"child",state:{state:"idle",stopReason:"end_turn"}});
+         globalThis.waiting=id;
+       }else send({id,result:{stopReason:"end_turn"}});
+       return;
+     }
+     if(method==="session/cancel"){
+       send({id:globalThis.waiting,result:{stopReason:"cancelled"}});
+       return;
+     }
+   }
    if(!method && id===711 && result?.outcome?.optionId==="once"){
      text("b","乙完成");
      send({id:globalThis.prompts.b,result:{stopReason:"end_turn"}});
@@ -1618,8 +1663,18 @@ createInterface({input:process.stdin}).on("line",line=>{
    }
    appendFileSync(log,method+" "+params.sessionId+"\n");
    if(method==="$/cancel_request")return;
-   if(method==="session/resume")send({id,result:{configOptions:configOptions()}});
-   else if(method==="session/close")send({id,result:{}});
+   if(method==="session/resume"){
+     if(mode==="resume-multi-early"){
+       notify("a",{sessionUpdate:"subagent_update",sessionId:"kid",state:{state:"running"}});
+       text("kid","恢复后的实时消息");
+     }
+     send({id,result:{configOptions:configOptions()}});
+   }
+   else if(method==="session/close"){
+     // 故意推迟关闭确认，让取消回执与下次恢复请求交错。
+     if(mode==="resume-multi-stall" && params.sessionId==="a")setTimeout(()=>send({id,result:{}}),400);
+     else send({id,result:{}});
+   }
    else if(method==="session/prompt"){
      const jobs=globalThis.prompts??={};
      jobs[params.sessionId]=id;
@@ -1817,7 +1872,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode.startsWith("resume"))agentCapabilities.sessionCapabilities={resume:{},close:{}};
    if(mode==="resume-rewind-load")delete agentCapabilities.sessionCapabilities.resume;
    if(mode.startsWith("resume-warm"))delete agentCapabilities.sessionCapabilities.close;
-   if(mode==="resume-warm-crash" || mode==="resume-multi-crash" || mode.endsWith("-eof")){
+   if(mode==="resume-warm-crash" || mode==="resume-multi-crash" || mode==="resume-multi-early" || mode.endsWith("-eof")){
      const crash=setInterval(()=>{
        try{readFileSync(log+".crash");}catch{return;}
        if(mode.endsWith("-eof")){
@@ -1834,6 +1889,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode==="resume-fork" || mode==="resume-cursor-before")agentCapabilities.sessionCapabilities.options={};
    if(mode==="resume-roots" || mode==="load-text")agentCapabilities.sessionCapabilities.additionalDirectories={};
    send({id,result:{protocolVersion:mode==="v2"?2:1,agentInfo:{name:"fixture",version:"1",_meta:{secret:"private"}},agentCapabilities,
+    ...(mode==="resume-agy-approval"?{agentInfo:{name:"Antigravity ACP Server",version:"1"}}:{}),
     ...(mode.startsWith("resume-steer")?{agentInfo:{name:"@agentclientprotocol/codex-acp",version:mode==="resume-steer-old"?"2.7.9":"2.8.0"},_meta:{steering:{supported:true}}}:{}),
     ...(mode.startsWith("resume-rewind-air")?{_meta:{jetbrains:{air:{version:1,capabilities:["sessionRewind"]}}}}:{}),
     ...(mode.startsWith("resume-goal")?{_meta:goalMeta({version:1,controlMethod:mode==="resume-goal"?"_session/goal":"private",actions:["clear","pause","unknown","pause","resume"]})}:{}),
@@ -2197,7 +2253,8 @@ createInterface({input:process.stdin}).on("line",line=>{
    approval(506,"foreign");
    send({id:507,method:"elicitation/create",params:{sessionId:"nested",mode:"form",toolCallId:"edit",message:"确认",requestedSchema:{type:"object",properties:{code:{type:"string"}}}}});
    approval(508,"子:1");
-   send({method:"session/update",params:{sessionId:"子:1",update:{sessionUpdate:"subagent_state_update",subagentSessionId:"nested",state:"completed"}}});
+   // 普通完成不撤销无关问卷。只在下级明确报告被取消后，才期待客户端回复 cancel。
+   send({method:"session/update",params:{sessionId:"子:1",update:{sessionUpdate:"subagent_update",sessionId:"nested",state:{state:"idle",stopReason:"cancelled"}}}});
    };
    const ask=()=>{
      notify({sessionUpdate:"available_commands_update",availableCommands:[{name:"review",description:"test"}]});
@@ -2245,7 +2302,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      options[1].options[0].options.pop();
      send({id,result:{configOptions:options}});return;
    }
-   if((mode!=="resume-cap" && !mode.startsWith("resume-warm") && params.sessionId!=="hidden-session") || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
+   if((mode!=="resume-cap" && mode!=="resume-fork" && !mode.startsWith("resume-warm") && params.sessionId!=="hidden-session") || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
    if(mode.startsWith("resume-goal")){
      goalUpdate("limited");
      goalUpdate("bad");
@@ -2335,7 +2392,7 @@ createInterface({input:process.stdin}).on("line",line=>{
    else if(["signed-out","resume-auth","resume-missing-auth"].includes(mode))send({id,error:{code:-32000,message:"not signed in"}});
    else send({id,result:{sessionId:"hidden-session",_meta:{antigravity:{tier:{id:"pro",name:"Pro"}}}}});
  }else if(method==="session/close"){
-   if(!(mode==="resume-route" && params.sessionId==="fresh") && mode!=="resume-cap" && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
+   if(!(mode==="resume-route" && params.sessionId==="fresh") && mode!=="resume-cap" && !(mode==="resume-fork" && params.sessionId.startsWith("extra-")) && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
    if(mode==="settings-closed"){send({id,error:{code:-32002,message:"already closed"}});return;}
    if(mode==="settings-fail"){send({id,error:{code:-32603,message:"private"}});return;}
    send({id,result:{}});
@@ -3075,6 +3132,50 @@ fn register_agy_peer(dir: &Path, mode: &str) {
     ]);
     input["command"] = json!(wrapper);
     std::fs::write(dir.join(format!("{engine}.json")), input.to_string()).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn antigravity_restores_explicit_one_shot_approval_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register_agy_peer(&root.join("宿主 data/agents"), "resume-agy-approval");
+    db.call("task.put",json!({"id":"t","provider":"acp-antigravity-acp","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"测试","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let config = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.config.write",
+        json!({"taskId":"t","configId":"_codexly_antigravity_approval","value":"never"}),
+    )
+    .await;
+    assert_eq!(
+        config["result"].as_array().unwrap().last().unwrap()["currentValue"],
+        "never"
+    );
+    peer.finish(true).await;
+    let mut peer = Peer::new(root);
+    let mut req = start(root, 1, "temporary");
+    req["method"] = json!("prompt.start");
+    req["params"] = json!({"taskId":"t","input":{"text":"测试","images":[],"files":[],"textAttachments":[],"skills":[]}});
+    peer.send(req).await;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+            continue;
+        }
+        assert!(frame.get("error").is_none(), "{frame}");
+        assert_ne!(frame["event"]["type"], "pending_request.created");
+        if frame["event"]["type"] == "turn.completed" {
+            assert_eq!(frame["event"]["payload"]["turn"]["status"], "completed");
+            break;
+        }
+    }
+    peer.finish(true).await;
 }
 
 #[cfg(unix)]
@@ -4730,11 +4831,14 @@ async fn history_settings_imports_once_and_explicit_scan_preserves_user_state() 
     .unwrap();
     let old = json!({"id":"old","provider":engine,"sessionId":"existing","projectId":"p","cwd":cwd,"title":"用户名称","updatedAt":10.5,"pinned":true,"archived":true,"status":"idle"});
     db.call("task.put", old.clone()).await.unwrap();
+    // 同一个原生会话跨批次、跨分页重复出现，也只能导入一次。
+    let mut rest = vec![json!({"sessionId":"new","cwd":cwd,"title":"重复"}); 257];
+    rest.push(json!({"sessionId":"offline","cwd":cwd.join("missing"),"updatedAt":"invalid"}));
     history_pages(
         &dir,
         json!({
             "first":{"sessions":[{"sessionId":"existing","cwd":cwd,"title":"旧标题"},{"sessionId":"hidden-session","cwd":cwd},{"sessionId":"new","cwd":cwd,"title":"新任务","updatedAt":"2026-01-02T08:00:00.125+08:00"}],"nextCursor":""},
-            "":{"sessions":[{"sessionId":"new","cwd":cwd,"title":"重复"},{"sessionId":"offline","cwd":cwd.join("missing"),"updatedAt":"invalid"}]}
+            "":{"sessions":rest}
         }),
     );
     let params = json!({"engine":engine});
@@ -4955,20 +5059,14 @@ async fn history_cancellation_rejects_late_replies_and_does_not_mark_complete() 
     let params = json!({"engine":"acp-custom"});
     peer.send(json!({"id":1,"method":"catalog.import","params":params}))
         .await;
-    let mut pending = Vec::new();
-    for _ in 0..2 {
-        let frame = peer.read().await;
-        assert!(frame["catalogId"].is_number(), "{frame}");
-        pending.push(frame);
-    }
+    let pending = peer.read().await;
+    assert_eq!(pending["operation"], "project.list");
     peer.send(json!({"cancelId":1})).await;
     assert_eq!(
         peer.read().await,
         json!({"id":1,"error":"ACP_HOST_REQUEST_FAILED"})
     );
-    for frame in pending {
-        peer.send(db.acp_response(frame).await).await;
-    }
+    peer.send(db.acp_response(pending).await).await;
     let failed = peer.agents(&db, "settings.read", params.clone()).await;
     assert_eq!(failed["error"], "ACP_HOST_REQUEST_FAILED", "{failed}");
     assert_eq!(
@@ -8407,7 +8505,7 @@ async fn text_turn_streams_and_commits_before_completion() {
                         assert_eq!(q["itemId"], "acp:child:nested:acp:tool:edit");
                         assert_eq!(q["serverName"], "分析");
                         if q["status"] == "expired" {
-                            // 下级终态不能清除父级的同名审批，也不能用根工具 ID 代答。
+                            // 下级取消不能清除父级的同名审批，也不能用根工具 ID 代答。
                             assert!(!child_answer.is_null());
                             let mut wrong = child_answer.clone();
                             wrong["params"]["itemId"] = json!("acp:tool:edit");
@@ -9471,6 +9569,35 @@ async fn check_native_latest_fork(engine: &str) {
     )
     .await;
     assert!(state.get("result").is_some(), "{state}");
+    // 同一进程累计登记 64 个根会话后，分支必须在创建之前选用新连接。
+    let rotate = engine == "acp-codefree-o";
+    if rotate {
+        for i in 1..64 {
+            let id = format!("extra-{i}");
+            db.call("task.put",json!({"id":id,"provider":engine,"projectId":null,"cwd":root,"sessionId":id,"title":"复用","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+            let lease = json!({"taskId":id,"leaseId":"v"});
+            task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "task.retain",
+                lease.clone(),
+            )
+            .await;
+            let read = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "session.config.read",
+                json!({"taskId":id}),
+            )
+            .await;
+            assert!(read["result"].is_array(), "{i} {read}");
+            task_request(&mut peer, &db, root, "temporary", "task.release", lease).await;
+        }
+    }
     let latest = json!({"taskId":"src","idempotencyKey":"latest"});
     let fork = task_request(
         &mut peer,
@@ -9566,8 +9693,8 @@ async fn check_native_latest_fork(engine: &str) {
     let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
     assert!(
         !methods.contains("session/load")
-            && methods.matches("session/resume").count() == 1
-            && methods.matches("initialize").count() == 1,
+            && methods.matches("session/resume").count() == if rotate { 64 } else { 1 }
+            && methods.matches("initialize").count() == if rotate { 2 } else { 1 },
         "{methods}"
     );
     assert_eq!(std::fs::read_to_string(path).unwrap(), data);
@@ -12029,6 +12156,234 @@ async fn start_shared_prompts(root: &Path, db: &LocalCatalog) -> Peer {
         peer.send(req).await;
     }
     peer
+}
+
+#[tokio::test]
+async fn acknowledged_turns_leave_room_for_foreground_requests() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register_peer(
+        &root.join("宿主 data/agents"),
+        "acp-custom",
+        "resume-multi",
+        true,
+    );
+    let mut peer = start_shared_prompts(root, &db).await;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+        } else if frame["event"]["type"] == "pending_request.created" {
+            break;
+        }
+    }
+    // 两个回合已确认，仍在等待 Agent 和审批。填满 31 个前台名额后还能交付最后一个请求。
+    for id in 10..41 {
+        peer.send(start(root, id, "p")).await;
+        let frame = peer.read().await;
+        assert_eq!(frame["operation"], "project.read", "{id} {frame}");
+    }
+    peer.send(json!({"id":41,"method":"agents.progress"})).await;
+    assert_eq!(peer.read().await["result"], json!({"operations":[]}));
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn resumed_child_delivers_live_updates_without_a_new_prompt() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register_peer(
+        &root.join("宿主 data/agents"),
+        "acp-custom",
+        "resume-multi-early",
+        true,
+    );
+    db.call("task.put",json!({"id":"a","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"a","title":"测试","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "task.retain",
+        json!({"taskId":"a","leaseId":"v"}),
+    )
+    .await;
+    let mut req = start(root, 2, "temporary");
+    req["method"] = json!("session.state.read");
+    req["params"] = json!({"taskId":"a"});
+    peer.send(req).await;
+    let mut received = false;
+    let mut restored = false;
+    while !received || !restored {
+        let f = peer.read().await;
+        if f.get("catalogId").is_some() {
+            peer.send(db.acp_response(f).await).await;
+        } else if f["id"] == 2 {
+            assert!(f["result"]["configOptions"].is_array(), "{f}");
+            restored = true;
+        } else if f["event"]["type"] == "message.delta" {
+            assert_eq!(f["event"]["payload"]["delta"], "恢复后的实时消息");
+            received = true;
+        }
+    }
+    let page = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "session.unsubscribe",
+        json!({"taskId":"a"}),
+    )
+    .await;
+    assert_eq!(page["result"]["status"], "busy");
+    // 本机还没有历史头的远端会话也要保留已交付的正文。断流后不能继续显示子会话正在运行。
+    std::fs::write(root.join("宿主 data/agents/methods.crash"), []).unwrap();
+    let mut disconnected = false;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+            continue;
+        }
+        let event = &frame["event"];
+        assert_ne!(event["type"], "provider.error", "{event}");
+        if event["payload"]["item"]["state"] == "unknown" {
+            disconnected = true;
+        }
+        if event["type"] == "acp.background.updated" && event["payload"]["completedAt"].is_string()
+        {
+            break;
+        }
+    }
+    assert!(disconnected);
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":"a","localOnly":true}),
+    )
+    .await;
+    let items = &page["result"]["turns"][0]["items"];
+    assert_eq!(items[0]["state"], "unknown");
+    assert_eq!(items[1]["text"], "恢复后的实时消息");
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn child_permission_survives_parent_cancel_and_parent_can_report_back() {
+    verify_parent_report(false).await;
+}
+
+#[tokio::test]
+#[ignore = "等待真实 30 秒后台静默期，验证父级回报能够落盘"]
+async fn child_report_is_committed_after_quiet_period() {
+    verify_parent_report(true).await;
+}
+
+async fn verify_parent_report(wait: bool) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register_peer(
+        &root.join("宿主 data/agents"),
+        "acp-custom",
+        "resume-multi-child",
+        true,
+    );
+    let mut peer = start_shared_prompts(root, &db).await;
+    let mut child = Value::Null;
+    let mut text = String::new();
+    let mut resolved = 0;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+            continue;
+        }
+        assert!(frame.get("error").is_none(), "{frame}");
+        let e = &frame["event"];
+        if e["taskId"] != "a" {
+            continue;
+        }
+        let mut action = start(root, 3, "temporary");
+        let (q, decision) = match e["type"].as_str() {
+            Some("pending_request.created") => {
+                let q = &e["payload"]["request"];
+                if q["acpSubagent"]["sessionId"] == "child" {
+                    child = q.clone();
+                    action["method"] = json!("turn.interrupt");
+                    action["params"] = json!({"taskId":"a","turnId":q["turnId"]});
+                    peer.send(action).await;
+                    continue;
+                }
+                assert_eq!(q["itemId"], "acp:tool:summary");
+                (q, "deny")
+            }
+            Some("pending_request.expired") => panic!("意外过期 {e}"),
+            Some("turn.completed") => {
+                assert_eq!(e["payload"]["turn"]["status"], "interrupted");
+                assert!(!child.is_null());
+                (&child, "allow")
+            }
+            Some("pending_request.resolved") => {
+                resolved += 1;
+                continue;
+            }
+            Some("message.delta") => {
+                text.push_str(e["payload"]["delta"].as_str().unwrap());
+                if text.ends_with("已拒绝") {
+                    break;
+                }
+                continue;
+            }
+            _ => continue,
+        };
+        action["id"] = json!(4 + resolved);
+        action["method"] = json!("request.resolve");
+        action["params"] = json!({"requestId":q["requestId"],"turnId":q["turnId"],"itemId":q["itemId"],"projectId":"temporary","taskId":"a","type":"tool_approval","resolution":{"decision":decision}});
+        peer.send(action).await;
+    }
+    assert_eq!(resolved, 2);
+    assert_eq!(text, "后台汇总已拒绝");
+    if wait {
+        loop {
+            let frame = peer.read_with_timeout(38).await;
+            if frame.get("catalogId").is_some() {
+                peer.send(db.acp_response(frame).await).await;
+            } else if frame["event"]["type"] == "acp.background.updated"
+                && frame["event"]["payload"]["completedAt"].is_string()
+            {
+                break;
+            }
+        }
+        let page = read_history(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            json!({"taskId":"a","localOnly":true}),
+        )
+        .await;
+        assert!(
+            page["result"]["turns"].to_string().contains("已拒绝"),
+            "{page}"
+        );
+        let page = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "session.unsubscribe",
+            json!({"taskId":"a"}),
+        )
+        .await;
+        assert_eq!(page["result"]["status"], "unsubscribed");
+    }
+    peer.finish(true).await;
 }
 
 #[tokio::test]
