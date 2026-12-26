@@ -99,9 +99,20 @@ async fn dropped_search_should_cancel_worker_and_release_session() {
 }
 
 #[test]
+fn pagination_can_borrow_unused_cache_without_exceeding_total_budget() {
+    let search = ProjectFileSearch::default();
+    let root = PathBuf::from("/large");
+    let large = IndexedFile::new("x".repeat(MAX_INDEX_BYTES));
+    assert!(large.retained_bytes() <= search.available_index_bytes());
+    search.store_index(root.clone(), Arc::from([large]));
+    assert!(search.cached_index(&root).is_some());
+    assert_eq!(search.available_index_bytes(), MAX_INDEX_BYTES);
+}
+
+#[test]
 fn oversized_index_should_not_remain_cached() {
     let search = ProjectFileSearch::default();
-    let file = IndexedFile::new("x".repeat(17 * 1024 * 1024));
+    let file = IndexedFile::new("x".repeat(MAX_CACHE_BYTES));
     search.store_index(PathBuf::from("/oversized"), Arc::from([file]));
     assert!(search.cached_index(Path::new("/oversized")).is_none());
 }
@@ -198,6 +209,56 @@ fn oversized_scan_should_find_late_matches_with_bounded_results() {
             .eq(result.data.iter().map(|file| &file.path))
     );
     fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn idle_search_releases_expired_index_and_keeps_newer_scan() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("match.txt"), "").unwrap();
+    let search = ProjectFileSearch::default();
+    search.search(root.path(), "r", "", "first").await.unwrap();
+    tokio::time::advance(INDEX_CACHE_TTL / 2).await;
+    search.invalidate(root.path());
+    search.search(root.path(), "r", "", "second").await.unwrap();
+    tokio::time::advance(INDEX_CACHE_TTL / 2).await;
+    tokio::task::yield_now().await;
+    assert!(search.cached_index(root.path()).is_some());
+    tokio::time::advance(INDEX_CACHE_TTL).await;
+    tokio::task::yield_now().await;
+    assert_eq!(search.retained_index_bytes(), 0);
+}
+
+#[tokio::test]
+async fn saturated_search_waits_and_cancels_without_blocking_an_index_hit() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("match.txt"), "").unwrap();
+    let search = ProjectFileSearch::default();
+    search.search(root.path(), "r", "", "warm").await.unwrap();
+    let cold = tempfile::tempdir().unwrap();
+    fs::write(cold.path().join("found.rs"), "").unwrap();
+    let permits = search.slots.acquire_many(2).await.unwrap();
+    let ids: Vec<_> = (0..MAX_SESSIONS).map(|i| i.to_string()).collect();
+    let mut held = Vec::new();
+    for id in &ids {
+        let mut pending = Box::pin(search.search(cold.path(), "r", "", id));
+        tokio::select! {biased; _ = &mut pending => panic!("cold search must wait"), _ = std::future::ready(()) => {}}
+        held.push(pending);
+    }
+    let mut queued = Box::pin(search.search(cold.path(), "r", "", "queued"));
+    tokio::select! {biased; _ = &mut queued => panic!("capacity must not reject the next search"), _ = std::future::ready(()) => {}}
+    let hot = search
+        .search(root.path(), "r", "match", "hot")
+        .await
+        .unwrap();
+    assert_eq!(hot.data.len(), 1);
+    search.cancel("queued");
+    assert!(queued.await.unwrap().data.is_empty());
+    let mut resumed = Box::pin(search.search(cold.path(), "r", "", "next"));
+    tokio::select! {biased; _ = &mut resumed => panic!("cold search must wait"), _ = std::future::ready(()) => {}}
+    drop(held);
+    drop(permits);
+    assert_eq!(resumed.await.unwrap().data[0].path, "found.rs");
+    assert!(mutex_lock(&search.sessions).is_empty());
 }
 
 #[tokio::test]

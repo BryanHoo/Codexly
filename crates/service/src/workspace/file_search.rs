@@ -5,11 +5,14 @@ use std::{
         Arc, Mutex, MutexGuard, OnceLock, RwLock, RwLockWriteGuard, Weak,
         atomic::{AtomicU64, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use serde::Serialize;
-use tokio::sync::{Mutex as AsyncMutex, Semaphore};
+use tokio::{
+    sync::{Mutex as AsyncMutex, Semaphore},
+    time::Instant,
+};
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -79,7 +82,8 @@ impl RootScan {
 }
 
 pub struct ProjectFileSearch {
-    indexes: RwLock<HashMap<PathBuf, CachedIndex>>,
+    indexes: Arc<RwLock<HashMap<PathBuf, CachedIndex>>>,
+    cold_sessions: Semaphore,
     sessions: Mutex<HashMap<String, Arc<CancellationToken>>>,
     roots: Mutex<HashMap<PathBuf, Weak<RootScan>>>,
     slots: Arc<Semaphore>,
@@ -94,7 +98,8 @@ impl Default for ProjectFileSearch {
         // 冷扫描会读磁盘并构建索引。已缓存的查询只读共享切片，按可用核心数并行，给前台保留余量。
         let parallelism = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
-            indexes: RwLock::default(),
+            indexes: Arc::default(),
+            cold_sessions: Semaphore::new(MAX_SESSIONS),
             sessions: Mutex::default(),
             roots: Mutex::default(),
             slots: Arc::new(Semaphore::new(2)),
@@ -150,8 +155,20 @@ impl ProjectFileSearch {
             id: session_id,
             token: Arc::clone(&token),
         };
-        let query = SearchQuery::new(query, after);
         let mut cached = self.cached_index(root);
+        // 只限制参与磁盘扫描和合并匹配的请求数。排队期间仍可取消，缓存命中不排在慢扫描后面。
+        let _admission = if cached.is_none() {
+            let permit = tokio::select! {
+                biased;
+                _ = token.cancelled() => return Ok(FileSearchPage::new(Vec::new())),
+                permit = self.cold_sessions.acquire() => permit.map_err(|_| std::io::Error::other("file search is closed"))?,
+            };
+            cached = self.cached_index(root);
+            Some(permit)
+        } else {
+            None
+        };
+        let query = SearchQuery::new(query, after);
         let mut root_guard = None;
         if cached.is_none() {
             let group = self.root_lock(root);
@@ -216,6 +233,12 @@ impl ProjectFileSearch {
         if cached.is_none() {
             self.build_count.fetch_add(1, Ordering::Relaxed);
         }
+        // 翻页说明用户仍在查找。允许大项目借用空余缓存，减少后续每页重复扫盘。
+        let budget = if cached.is_none() && after.is_some() {
+            self.available_index_bytes()
+        } else {
+            MAX_INDEX_BYTES
+        };
         let worker_root = root.to_owned();
         let root_id = root_id.to_owned();
         let worker_token = Arc::clone(&token);
@@ -238,7 +261,7 @@ impl ProjectFileSearch {
                     &query,
                     &root_id,
                     &worker_token,
-                    MAX_INDEX_BYTES,
+                    budget,
                     root_guard
                         .as_ref()
                         .map(|(_, group)| (group.as_ref(), generation)),
@@ -252,11 +275,12 @@ impl ProjectFileSearch {
         if token.is_cancelled() {
             return Ok(FileSearchPage::new(Vec::new()));
         }
-        if let Some(files) = result.index {
+        if let Some((files, bytes)) = result.index {
             let mut indexes = write_lock(&self.indexes);
             // invalidate 与发布使用同一锁，旧扫描不得重新装入失效缓存。
             if self.generation.load(Ordering::Relaxed) == generation {
-                store_index(&mut indexes, root.to_owned(), files);
+                store_index(&mut indexes, root.to_owned(), files, bytes);
+                self.expire_index(root.to_owned());
             }
         }
         Ok(FileSearchPage::new(result.data))
@@ -286,14 +310,10 @@ impl ProjectFileSearch {
     }
 
     fn start_session(&self, id: &str) -> Result<Arc<CancellationToken>, WorkspaceError> {
-        let mut sessions = mutex_lock(&self.sessions);
-        if id.len() > 1024 || (sessions.len() >= MAX_SESSIONS && !sessions.contains_key(id)) {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::WouldBlock,
-                "file search capacity exceeded",
-            )
-            .into());
+        if id.len() > 1024 {
+            return Err(WorkspaceError::InvalidPath);
         }
+        let mut sessions = mutex_lock(&self.sessions);
         let token = Arc::new(CancellationToken::new());
         if let Some(previous) = sessions.insert(id.to_owned(), Arc::clone(&token)) {
             previous.cancel();
@@ -311,8 +331,44 @@ impl ProjectFileSearch {
         }
     }
 
+    fn available_index_bytes(&self) -> usize {
+        let used = read_lock(&self.indexes)
+            .values()
+            .filter(|index| index.created_at.elapsed() < INDEX_CACHE_TTL)
+            .map(|index| index.bytes)
+            .sum();
+        MAX_CACHE_BYTES.saturating_sub(used).max(MAX_INDEX_BYTES)
+    }
+
+    fn expire_index(&self, root: PathBuf) {
+        // 仅在发布后安排一次回收。空闲时无需轮询，旧定时器也不能移除刚重建的索引。
+        let indexes = Arc::downgrade(&self.indexes);
+        let deadline = Instant::now() + INDEX_CACHE_TTL;
+        tokio::spawn(async move {
+            tokio::time::sleep_until(deadline).await;
+            let Some(indexes) = indexes.upgrade() else {
+                return;
+            };
+            let expired = {
+                let mut indexes = write_lock(&indexes);
+                if !indexes
+                    .get(&root)
+                    .is_some_and(|entry| entry.created_at.elapsed() >= INDEX_CACHE_TTL)
+                {
+                    return;
+                }
+                indexes.remove(&root)
+            };
+            // 大索引析构可能释放数十万条路径，离开锁和异步调度线程后再释放。
+            if let Some(entry) = expired
+                && entry.files.len() > MAX_SEARCH_RESULTS
+            {
+                tokio::task::spawn_blocking(move || drop(entry));
+            }
+        });
+    }
+
     fn cached_index(&self, root: &Path) -> Option<Arc<[IndexedFile]>> {
-        // 过期索引在下一次发布时统一清理，命中时不独占缓存锁。
         read_lock(&self.indexes)
             .get(root)
             .filter(|cached| cached.created_at.elapsed() < INDEX_CACHE_TTL)
@@ -329,7 +385,8 @@ impl ProjectFileSearch {
 
     #[cfg(test)]
     fn store_index(&self, root: PathBuf, files: Arc<[IndexedFile]>) {
-        store_index(&mut write_lock(&self.indexes), root, files);
+        let bytes = files.iter().map(IndexedFile::retained_bytes).sum();
+        store_index(&mut write_lock(&self.indexes), root, files, bytes);
     }
 }
 
@@ -337,10 +394,10 @@ fn store_index(
     indexes: &mut HashMap<PathBuf, CachedIndex>,
     root: PathBuf,
     files: Arc<[IndexedFile]>,
+    bytes: usize,
 ) {
     indexes.remove(&root);
-    let bytes = files.iter().map(IndexedFile::retained_bytes).sum::<usize>();
-    if bytes > MAX_INDEX_BYTES {
+    if bytes > MAX_CACHE_BYTES {
         return;
     }
     indexes.retain(|_, cached| cached.created_at.elapsed() < INDEX_CACHE_TTL);

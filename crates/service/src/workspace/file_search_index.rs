@@ -92,7 +92,7 @@ impl IndexedFile {
 }
 
 pub(super) struct ScanResult {
-    pub index: Option<Arc<[IndexedFile]>>,
+    pub index: Option<(Arc<[IndexedFile]>, usize)>,
     pub data: Vec<FileSearchEntry>,
 }
 
@@ -192,7 +192,7 @@ pub(super) fn scan(
     }
     let index = cacheable.then(|| {
         files.sort_unstable_by(IndexedFile::compare);
-        Arc::from(files)
+        (Arc::from(files), bytes)
     });
     let root_path = root.to_string_lossy();
     Ok(ScanResult {
