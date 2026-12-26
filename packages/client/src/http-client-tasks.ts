@@ -206,6 +206,10 @@ export class TaskHttpClient extends SessionHttpClient {
     );
   }
 
+  public getTaskExportUrl(projectId: string, taskId: string): string {
+    return this.baseUrl + taskPath(projectId, taskId) + "?export=conversation";
+  }
+
   public getTaskAttachmentUrl(projectId: string, taskId: string, attachmentId: string): string {
     return buildTaskAttachmentUrl(this.baseUrl, projectId, taskId, attachmentId);
   }

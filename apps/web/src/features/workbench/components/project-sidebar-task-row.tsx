@@ -283,7 +283,6 @@ export function TaskActionMenu({
           exporting: t("sidebar.exportingConversation"),
           succeeded: t("sidebar.conversationExported"),
           failed: t("sidebar.conversationExportFailed"),
-          tooLarge: t("sidebar.conversationExportTooLarge"),
         }}
       />
       <DropdownMenuSeparator />

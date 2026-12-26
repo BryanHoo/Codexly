@@ -7,6 +7,7 @@ pub mod app_data_migration;
 pub mod browser;
 pub mod catalog_search;
 pub mod conversation;
+pub mod conversation_export;
 pub mod encoding;
 pub mod events;
 pub mod file_change;

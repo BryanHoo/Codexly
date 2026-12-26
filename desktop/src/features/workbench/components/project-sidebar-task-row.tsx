@@ -271,7 +271,12 @@ export function TaskActionMenu({
         disabled={isPending}
         onExport={onExport}
         className={taskActionClassName}
-        labels={{ export: t("sidebar.exportConversation"), exporting: t("sidebar.exportingConversation"), succeeded: t("sidebar.conversationExported"), failed: t("sidebar.conversationExportFailed"), tooLarge: t("sidebar.conversationExportTooLarge") }}
+        labels={{
+          export: t("sidebar.exportConversation"),
+          exporting: t("sidebar.exportingConversation"),
+          succeeded: t("sidebar.conversationExported"),
+          failed: t("sidebar.conversationExportFailed"),
+        }}
       />
       <DropdownMenuSeparator />
       <DropdownMenuItem className={taskActionClassName} disabled={managementDisabled} onSelect={onArchive}>

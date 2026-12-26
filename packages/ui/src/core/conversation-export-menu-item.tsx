@@ -31,7 +31,6 @@ export function ConversationExportMenuItem({
     exporting: string;
     succeeded: string;
     failed: string;
-    tooLarge: string;
   };
   className?: string;
 }>) {
@@ -54,8 +53,8 @@ export function ConversationExportMenuItem({
           try {
             const fileName = await onExport();
             if (fileName !== null) toast.success(labels.succeeded);
-          } catch (error) {
-            toast.error(error instanceof RangeError ? labels.tooLarge : labels.failed);
+          } catch {
+            toast.error(labels.failed);
           } finally {
             pendingTasks.delete(taskKey);
             notify();

@@ -373,23 +373,64 @@ pub async fn task(
     Path(path): Path<HashMap<String, String>>,
     uri: axum::http::Uri,
     Query(q): Query<HashMap<String, String>>,
-) -> Result<Json<Value>, Response> {
+) -> Result<Response, Response> {
     let id = catalog::scope(&path).ok_or_else(missing)?;
     let task = &path["task"];
     if uri.path().ends_with("/queue") {
         let scope = tasks::scope(&state, id, task).await?;
         return call(&state, "queue.list", json!({"taskId":task}), scope)
             .await
-            .map(Json);
+            .map(|v| Json(v).into_response());
     }
     let (scope, local_only) = tasks::catalog_scope(&state, id, task).await?;
+    if q.get("export").is_some_and(|v| v == "conversation") {
+        let failed = || {
+            error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "INTERNAL_ERROR",
+                "Conversation export failed",
+            )
+        };
+        let file = codexly_service::conversation_export::export(id, task, None, |cursor| {
+            let response = call(
+                &state,
+                "task.read",
+                json!({"taskId":task,"localOnly":local_only,"cursor":cursor,"summary":false}),
+                scope.clone(),
+            );
+            async move {
+                let mut result = response
+                    .await
+                    .map_err(|_| io::Error::other("Cannot read history"))?;
+                Ok(result["snapshot"].take())
+            }
+        })
+        .await
+        .map_err(|_| failed())?;
+        let file = tokio::fs::File::from_std(file);
+        let size = file.metadata().await.map_err(|_| failed())?.len();
+        return Response::builder()
+            .header("content-type", "application/json")
+            .header(
+                "content-disposition",
+                "attachment; filename=codexly-conversation.json",
+            )
+            .header("cache-control", "no-store")
+            .header("content-length", size)
+            .body(axum::body::Body::from_stream(
+                tokio_util::io::ReaderStream::new(file),
+            ))
+            .map_err(|_| failed());
+    }
     let params = json!({
         "taskId": task,
         "localOnly": local_only,
         "cursor": q.get("cursor"),
         "summary": q.get("summary").is_some_and(|v| v == "true")
     });
-    call(&state, "task.read", params, scope).await.map(Json)
+    call(&state, "task.read", params, scope)
+        .await
+        .map(|v| Json(v).into_response())
 }
 
 pub async fn models(State(state): State<App>) -> Response {

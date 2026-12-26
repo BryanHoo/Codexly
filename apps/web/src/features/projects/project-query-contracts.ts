@@ -142,6 +142,7 @@ export type CodexlyScheduledTaskClient = Pick<
 export type CodexlyWorkbenchClient = Partial<Pick<CodexlyClient, "cancelAcpBackground">> &
   Pick<
     CodexlyClient,
+    | "getTaskExportUrl"
     | "subscribeAcpPlans"
     | "readAcpPlanHistory"
     | "listAcpPlans"

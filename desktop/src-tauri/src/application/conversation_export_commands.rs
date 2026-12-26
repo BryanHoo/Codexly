@@ -3,26 +3,24 @@ use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::oneshot;
 
-const MAX_EXPORT_BYTES: usize = 64 * 1_048_576;
-
-fn valid_export(file_name: &str, content: &str) -> bool {
-    // 建议名只允许单个 JSON 文件名，不允许前端借此控制保存路径；字节上限与共享导出器一致。
+fn valid_export(file_name: &str) -> bool {
+    // 建议名不能穿越目录，实际路径只来自用户确认的原生保存窗口。
     !file_name.is_empty()
         && file_name.len() <= 255
         && file_name.ends_with(".json")
         && !file_name
             .chars()
             .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
-        && content.len() <= MAX_EXPORT_BYTES
 }
 
 #[tauri::command]
 pub async fn save_conversation_export(
     app: AppHandle,
     file_name: String,
-    content: String,
+    project_id: String,
+    task_id: String,
 ) -> Result<Option<String>, AppError> {
-    if !valid_export(&file_name, &content) {
+    if !valid_export(&file_name) {
         return Err(AppError::FilesystemRequestFailed);
     }
     let (sender, receiver) = oneshot::channel();
@@ -43,9 +41,29 @@ pub async fn save_conversation_export(
     let path = selected
         .into_path()
         .map_err(|_| AppError::FilesystemRequestFailed)?;
-    tokio::fs::write(&path, content)
-        .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
+    codexly_service::conversation_export::export(
+        &project_id,
+        &task_id,
+        Some(path.clone()),
+        |cursor| {
+            // 每页经与工作台相同的任务归属和临时目录校验，不允许前端传入任意宿主路径。
+            let response = super::acp_task_commands::acp_task_request(
+                app.clone(),
+                project_id.clone(),
+                "task.read".into(),
+                serde_json::json!({"taskId":task_id,"cursor":cursor,"summary":false}),
+                None,
+            );
+            async move {
+                let mut result = response
+                    .await
+                    .map_err(|_| std::io::Error::other("Cannot read history"))?;
+                Ok(result["snapshot"].take())
+            }
+        },
+    )
+    .await
+    .map_err(|_| AppError::FilesystemRequestFailed)?;
     Ok(Some(
         path.file_name()
             .and_then(|name| name.to_str())
@@ -59,8 +77,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_unicode_json_and_rejects_path_or_oversized_input() {
-        assert!(valid_export("对话.json", "{\"text\":\"你好 🐈\"}"));
+    fn accepts_unicode_json_and_rejects_paths() {
+        assert!(valid_export("对话.json"));
         for name in [
             "../record.json",
             "C:\\record.json",
@@ -68,11 +86,7 @@ mod tests {
             "file.txt",
             "bad\n.json",
         ] {
-            assert!(!valid_export(name, "{}"));
+            assert!(!valid_export(name));
         }
-        assert!(!valid_export(
-            "record.json",
-            &"x".repeat(MAX_EXPORT_BYTES + 1)
-        ));
     }
 }

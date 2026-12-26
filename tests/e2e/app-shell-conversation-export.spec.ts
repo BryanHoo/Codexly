@@ -1,42 +1,22 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, taskSnapshotResponse } from "./fixtures/app-shell.js";
+import { expect, test } from "./fixtures/app-shell.js";
 
 for (const mobile of [false, true]) {
   test(`导出完整 JSON 对话 ${mobile ? "窄屏" : "宽屏"} @cross-browser`, async ({ page }) => {
     if (mobile) await page.setViewportSize({ width: 390, height: 844 });
-    const cursors: (string | null)[] = [];
-    await page.route("**/v1/projects/codexly/tasks/task-1?*", (route) => {
-      const url = new URL(route.request().url());
-      if (url.searchParams.get("summary") !== "false") return route.fallback();
-      const cursor = url.searchParams.get("cursor");
-      cursors.push(cursor);
-      return route.fulfill({
+    await page.route("**/v1/projects/codexly/tasks/task-1?export=conversation", (route) =>
+      route.fulfill({
         json: {
-          ...taskSnapshotResponse,
-          snapshot: {
-            ...taskSnapshotResponse.snapshot,
-            turns: [
-              {
-                id: cursor === null ? "new" : "old",
-                status: "completed",
-                startedAt: null,
-                completedAt: null,
-                error: null,
-                items: [
-                  {
-                    id: cursor === null ? "answer" : "question",
-                    type: "message",
-                    role: cursor === null ? "assistant" : "user",
-                    text: cursor === null ? "你好 🐈\n```ts\nconst n = 1;\n```" : "完整历史问题",
-                  },
-                ],
-              },
-            ],
-            turnsNextCursor: cursor === null ? "older" : null,
-          },
+          format: "codexly-conversation",
+          version: 1,
+          task: { id: "task-1", projectId: "codexly" },
+          turns: [
+            { id: "old" },
+            { id: "new", items: [{ text: "你好 🐈\n```ts\nconst n = 1;\n```" }] },
+          ],
         },
-      });
-    });
+      }),
+    );
     await page.goto("/p/codexly");
     if (mobile) await page.getByRole("button", { name: "展开项目侧栏" }).click();
     await page
@@ -55,14 +35,13 @@ for (const mobile of [false, true]) {
       task: { id: "task-1", projectId: "codexly" },
       turns: [{ id: "old" }, { id: "new", items: [{ text: "你好 🐈\n```ts\nconst n = 1;\n```" }] }],
     });
-    expect(cursors).toEqual([null, "older"]);
   });
 }
 
 test("导出中禁止重复执行，失败后允许重试", async ({ page }) => {
   const { promise, resolve } = Promise.withResolvers<undefined>();
   let calls = 0;
-  await page.route("**/v1/projects/codexly/tasks/task-1?summary=false", async (route) => {
+  await page.route("**/v1/projects/codexly/tasks/task-1?export=conversation", async (route) => {
     calls++;
     if (calls === 1) {
       await promise;
@@ -70,7 +49,7 @@ test("导出中禁止重复执行，失败后允许重试", async ({ page }) => 
         status: 503,
         json: { code: "INTERNAL_ERROR", message: "offline", retryable: true },
       });
-    } else await route.fulfill({ json: taskSnapshotResponse });
+    } else await route.fulfill({ json: { format: "codexly-conversation", version: 1, turns: [] } });
   });
   await page.goto("/p/codexly");
   await page

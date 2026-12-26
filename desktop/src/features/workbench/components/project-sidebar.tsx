@@ -367,7 +367,11 @@ export function ProjectSidebar({
       </nav>
 
       <ProjectSidebarTaskList
-          exportTask={(task) => import("../export-task-conversation.js").then(({ exportTaskConversation }) => exportTaskConversation(client, task))}
+        exportTask={(task) =>
+          import("../export-task-conversation.js").then(({ exportTaskConversation }) =>
+            exportTaskConversation(task),
+          )
+        }
         archiveTask={archiveTask}
         deleteTask={taskDeletion.requestTaskDeletion}
         expandedProjects={expandedProjects}
