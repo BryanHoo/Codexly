@@ -251,6 +251,10 @@ test("任务运行时入队的消息由共享队列保留，重复添加不会�
   });
   expect((await request.get(url + "/mcp-servers")).status()).toBe(502);
   const endpoint = url + "/attachments/" + id;
+  const page = await request.get(endpoint, { headers: { range: "bytes=-6" } });
+  expect(page.status()).toBe(206);
+  expect(page.headers()["content-range"]).toBe("bytes 6-11/12");
+  expect(await page.text()).toBe("正文");
   const download = await request.get(endpoint);
   expect(download.status(), await download.text()).toBe(200);
   expect(await download.text()).toBe("队列正文");

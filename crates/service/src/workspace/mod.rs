@@ -1,5 +1,7 @@
 mod file_creation;
 pub use file_creation::create_project_file;
+mod attachment_range;
+pub use attachment_range::{AttachmentRange, attachment_range};
 mod attachments;
 mod file_search;
 mod file_search_index;

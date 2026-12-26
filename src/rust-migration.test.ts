@@ -111,7 +111,20 @@ test("旧 Node 队列、附件与偏好经 Rust HTTP 导入后，编辑屏障和
         };
         for (const result of await Promise.all([read(), read()]))
           expect(result).toMatchObject(expected);
-        const file = await fetch(task + "/attachments/" + attachment.id);
+        const url = task + "/attachments/" + attachment.id;
+        const part = await fetch(url, { headers: { range: "bytes=3-8" } });
+        expect(part.status).toBe(206);
+        expect(part.headers.get("content-range")).toBe("bytes 3-8/12");
+        expect(part.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+        expect(await part.text()).toBe("版正");
+        const file = await fetch(url);
+        expect(part.headers.get("etag")).toBe(file.headers.get("etag"));
+        const tag = file.headers.get("etag");
+        if (!tag) throw new Error("缺少附件 ETag");
+        expect(
+          (await fetch(url, { headers: { range: "bytes=0-2", "if-none-match": tag } })).status,
+        ).toBe(304);
+        expect((await fetch(url, { headers: { range: "bytes=12-" } })).status).toBe(416);
         expect(file.status).toBe(200);
         expect(await file.text()).toBe("旧版正文");
         if (first) {

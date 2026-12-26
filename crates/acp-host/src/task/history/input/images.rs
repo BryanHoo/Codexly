@@ -10,11 +10,16 @@ fn webp(image: &DynamicImage, limit: usize) -> Option<Vec<u8>> {
 
 fn decode(
     source: impl std::io::BufRead + std::io::Seek,
+    cancel: Option<&CancellationToken>,
     render: impl FnOnce(&DynamicImage, u32) -> Option<Vec<u8>>,
 ) -> Option<Vec<u8>> {
     // 多个会话可能同时提交超大截图，限制宿主内同时解码的数量，普通内联图片不经过此锁。
     static DECODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = DECODE.lock().ok()?;
+    // 解码可能等待别的会话释放像素预算，离开预览的请求无需继续解码。
+    if cancel.is_some_and(CancellationToken::is_cancelled) {
+        return None;
+    }
     let mut decoder = ImageReader::new(source)
         .with_guessed_format()
         .ok()?
@@ -30,18 +35,25 @@ fn decode(
     render(&image, width.max(height))
 }
 
-pub(in crate::task::history) fn thumbnail(file: File) -> Option<Vec<u8>> {
-    decode(std::io::BufReader::new(file), |image, longest| {
-        if longest <= 480 {
-            webp(image, 1024 * 1024)
-        } else {
-            webp(&image.thumbnail(480, 480), 1024 * 1024)
-        }
-    })
+pub(in crate::task::history) fn thumbnail(
+    file: File,
+    cancel: &CancellationToken,
+) -> Option<Vec<u8>> {
+    decode(
+        std::io::BufReader::new(file),
+        Some(cancel),
+        |image, longest| {
+            if longest <= 480 {
+                webp(image, 1024 * 1024)
+            } else {
+                webp(&image.thumbnail(480, 480), 1024 * 1024)
+            }
+        },
+    )
 }
 
 fn preview(data: &[u8], png: bool, limit: usize) -> Option<Vec<u8>> {
-    decode(Cursor::new(data), |image, longest| {
+    decode(Cursor::new(data), None, |image, longest| {
         // 截图先保留原始分辨率。其余预览只缩小一次，不在上一档的缩略图上反复采样。
         if (png || longest <= 2048)
             && longest <= 16383

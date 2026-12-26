@@ -43,12 +43,37 @@ async fn read_exported(
 ) -> Result<http::Response<Vec<u8>>, AppError> {
     let invalid = || AppError::FilesystemRequestFailed;
     let item = &exported["attachment"];
-    let path = Path::new(exported["path"].as_str().ok_or_else(invalid)?);
     let size = item["size"].as_u64().ok_or_else(invalid)?;
     let limit =
         codexly_service::workspace::max_content_bytes(item["kind"].as_str().ok_or_else(invalid)?)
             .map_err(|_| invalid())?;
-    if item["id"] != attachment_id || !path.is_absolute() || size == 0 || size > limit as u64 {
+    if item["id"] != attachment_id || size == 0 || size > limit as u64 {
+        return Err(invalid());
+    }
+    let media_type = item["mediaType"]
+        .as_str()
+        .and_then(|value| http::HeaderValue::from_str(value).ok())
+        .unwrap_or_else(|| http::HeaderValue::from_static("application/octet-stream"));
+    let mut response = http::Response::builder()
+        .header("accept-ranges", "bytes")
+        .header("content-type", media_type);
+    // 小段预览由宿主按块复验后直接返回。未请求 Range 时不得接受局部正文。
+    if let Some(part) = exported.get("range") {
+        let header = range.and_then(|v| v.to_str().ok()).ok_or_else(invalid)?;
+        let page = codexly_service::workspace::AttachmentRange::decode(part, header, size)
+            .ok_or_else(invalid)?;
+        return response
+            .status(http::StatusCode::PARTIAL_CONTENT)
+            .header(
+                "content-range",
+                format!("bytes {}-{}/{size}", page.start, page.end),
+            )
+            .header("content-length", page.bytes.len())
+            .body(page.bytes)
+            .map_err(|_| invalid());
+    }
+    let path = Path::new(exported["path"].as_str().ok_or_else(invalid)?);
+    if !path.is_absolute() {
         return Err(invalid());
     }
     let root = tokio::fs::canonicalize(directory)
@@ -80,7 +105,6 @@ async fn read_exported(
     if !metadata.is_file() || metadata.len() != size {
         return Err(invalid());
     }
-    let mut response = http::Response::builder().header("accept-ranges", "bytes");
     let len = if let Some(header) = range {
         let Some((start, end)) = header
             .to_str()
@@ -114,12 +138,7 @@ async fn read_exported(
     if file.metadata().await.map_err(|_| invalid())?.len() != size {
         return Err(invalid());
     }
-    let media_type = item["mediaType"]
-        .as_str()
-        .and_then(|value| http::HeaderValue::from_str(value).ok())
-        .unwrap_or_else(|| http::HeaderValue::from_static("application/octet-stream"));
     response
-        .header("content-type", media_type)
         .header("content-length", len)
         .body(bytes)
         .map_err(|_| invalid())
@@ -154,15 +173,34 @@ pub async fn respond(
             selectors(request.uri()).ok_or(AppError::FilesystemRequestFailed)?;
         let directory = crate::infrastructure::app_data::directory(app)
             .map_err(|_| AppError::FilesystemRequestFailed)?;
+        let thumbnail = request
+            .uri()
+            .query()
+            .is_some_and(|q| q.split('&').any(|s| s == "thumbnail=1"));
+        let mut params = json!({"taskId":task,"attachmentId":attachment,"thumbnail":thumbnail});
+        let range = request.headers().get(http::header::RANGE);
+        if !thumbnail
+            && let Some(header) = range
+                .and_then(|v| v.to_str().ok())
+                .filter(|v| v.len() <= 128)
+        {
+            params["range"] = json!(header);
+        }
         let exported = super::acp_task_commands::acp_task_request(
             app.clone(),
             project,
             "attachment.export".into(),
-            json!({"taskId":task,"attachmentId":attachment,"thumbnail":request.uri().query().is_some_and(|q| q.split('&').any(|s|s == "thumbnail=1"))}),
+            params,
             None,
         )
         .await?;
-        read_exported(&directory.join("engines/acp"), &attachment, &exported,request.headers().get(http::header::RANGE)).await
+        read_exported(
+            &directory.join("engines/acp"),
+            &attachment,
+            &exported,
+            range,
+        )
+        .await
     }
     .await;
     let mut response = result.unwrap_or_else(|_| {
@@ -221,6 +259,28 @@ mod tests {
         assert_eq!(response.headers()["content-type"], "application/pdf");
         assert!(
             read_exported(root.path(), "history-b", &valid, None)
+                .await
+                .is_err()
+        );
+
+        let mut inline = valid.clone();
+        inline.as_object_mut().unwrap().remove("path");
+        inline["range"] = json!({"start":1, "data":"UERG", "prefix":"JVBERi0"});
+        let range = http::HeaderValue::from_static("bytes=1-3");
+        let part = read_exported(root.path(), "history-a", &inline, Some(&range))
+            .await
+            .unwrap();
+        assert_eq!(part.status(), 206);
+        assert_eq!(part.headers()["content-range"], "bytes 1-3/5");
+        assert_eq!(part.headers()["content-type"], "application/pdf");
+        assert_eq!(part.body(), b"PDF");
+        assert!(
+            read_exported(root.path(), "history-a", &inline, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            read_exported(root.path(), "history-b", &inline, Some(&range))
                 .await
                 .is_err()
         );

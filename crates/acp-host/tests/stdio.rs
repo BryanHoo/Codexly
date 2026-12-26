@@ -6359,12 +6359,21 @@ async fn history_large_tool_attachments_are_committed_and_exported_by_task() {
             "ATTACHMENT_NOT_FOUND"
         );
     }
+    let range = json!({"taskId":"large","attachmentId":id,"maxBytes":7,"range":"bytes=4-6"});
+    let part = task_request(&mut peer, &db, root, "temporary", method, range.clone()).await;
+    assert_eq!(part["result"]["attachment"], files[2]);
+    assert_eq!(part["result"]["range"]["start"], 4);
+    assert_eq!(part["result"]["range"]["data"], "5bC-");
+    assert!(part["result"].get("path").is_none());
     let p = json!({"taskId":"large","attachmentId":id,"maxBytes":7});
     let exported = task_request(&mut peer, &db, root, "temporary", method, p.clone()).await;
     assert_eq!(exported["result"]["attachment"], files[2]);
     let path = Path::new(exported["result"]["path"].as_str().unwrap());
     assert_eq!(std::fs::read_to_string(path).unwrap(), "🙂尾");
     std::fs::write(&blob, "1234567").unwrap();
+    assert!(
+        task_request(&mut peer, &db, root, "temporary", method, range).await["error"].is_string()
+    );
     assert!(task_request(&mut peer, &db, root, "temporary", method, p).await["error"].is_string());
     assert_eq!(std::fs::read_to_string(path).unwrap(), "🙂尾");
     peer.finish(true).await;
@@ -11490,11 +11499,25 @@ async fn first_prompt(engine: &str) {
     let mut request = start(root, 1, "temporary");
     request["method"] = json!("turn.start");
     request["params"] = json!({"taskId":"t","input":{"text":"第一条","skills":[],"files":[],"images":[],"textAttachments":[]},"options":{"approvalPolicy":"on-request","approvalsReviewer":"user","model":"b","reasoningEffort":"","sandboxMode":"workspace-write"}});
-    peer.send(request).await;
+    // 在附件归属校验未完成时发送。预览失败也不能让空闲任务拒绝正常提交。
+    if engine == "codex" {
+        let mut preview = start(root, 2, "temporary");
+        preview["method"] = json!("attachment.export");
+        preview["params"] = json!({"taskId":"t","attachmentId":"missing"});
+        peer.send(preview).await;
+        let lookup = peer.read().await;
+        assert!(lookup.get("catalogId").is_some());
+        peer.send(request).await;
+        peer.send(db.acp_response(lookup).await).await;
+    } else {
+        peer.send(request).await;
+    }
     loop {
         let frame = peer.read().await;
         if frame.get("catalogId").is_some() {
             peer.send(db.acp_response(frame).await).await;
+        } else if frame["id"] == 2 {
+            assert_eq!(frame["error"], "ATTACHMENT_NOT_FOUND");
         } else if frame["event"]["type"] == "turn.completed" {
             break;
         } else {

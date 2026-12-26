@@ -103,7 +103,7 @@ pub(in crate::task::history) async fn export(
     scope: &Value,
     id: &str,
     attachment: &str,
-    max: u64,
+    request: attachments::Export,
     cancel: &CancellationToken,
 ) -> Option<Value> {
     // 即使回收失败，已删除或被编辑移除的队列附件也不能继续导出。
@@ -131,7 +131,9 @@ pub(in crate::task::history) async fn export(
                 .iter_mut()
                 .find(|f| {
                     f["attachment"]["id"] == attachment
-                        && f["attachment"]["size"].as_u64().is_some_and(|n| n <= max)
+                        && f["attachment"]["size"]
+                            .as_u64()
+                            .is_some_and(|n| n <= request.max)
                 })?
                 .take(),
         );
@@ -141,7 +143,7 @@ pub(in crate::task::history) async fn export(
     tokio::task::spawn_blocking(move || {
         let (dir, stored) = location(&root, &key, &name)?;
         let record = attachments::verified(&dir, &key, &task, stored)?;
-        let mut result = attachments::export_from(&dir, &key, &record, max, false)?;
+        let mut result = attachments::export_from(&dir, &key, &record, &request)?;
         result["attachment"]["id"] = json!(name);
         Some(result)
     })
@@ -212,7 +214,15 @@ pub(super) async fn resolve(host: &Host, row: &Value) -> Option<Value> {
                     continue;
                 }
                 budget.add(kind, size as u64).ok()?;
-                let exported = attachments::export_from(&dir, &key, &record, size as u64, false)?;
+                let exported = attachments::export_from(
+                    &dir,
+                    &key,
+                    &record,
+                    &attachments::Export {
+                        max: size as u64,
+                        ..Default::default()
+                    },
+                )?;
                 (item.clone(), PathBuf::from(absolute(&exported["path"])?))
             };
             let name = &item["name"];

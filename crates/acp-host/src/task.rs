@@ -22,6 +22,8 @@ pub(crate) fn valid_request(method: &str, p: &Value) -> bool {
     if method == "attachment.export" {
         return text("attachmentId")
             && p.get("thumbnail").is_none_or(Value::is_boolean)
+            && p.get("range")
+                .is_none_or(|v| v.as_str().is_some_and(|s| s.len() <= 128))
             && p.get("maxBytes")
                 .is_none_or(|n| n.as_u64().is_some_and(|n| n <= history::SAFE));
     }

@@ -423,7 +423,8 @@ async fn export(
     state: &Server,
     params: &HashMap<String, String>,
     thumbnail: bool,
-) -> Result<(PathBuf, Value), Response> {
+    range: Option<&str>,
+) -> Result<Value, Response> {
     let project = catalog::scope(params).ok_or_else(missing)?;
     let task = &params["task"];
     let id = &params["attachment"];
@@ -432,24 +433,28 @@ async fn export(
     }
     let scope = tasks::scope(state, project, task).await?;
     // 必须由宿主在任务作用域内核对历史或队列引用，不能用项目级公开上传 ID 代替任务授权。
-    let exported = host::call(
-        state,
-        "attachment.export",
-        json!({"taskId":task,"attachmentId":id,"thumbnail":thumbnail}),
-        scope,
-    )
-    .await?;
+    let mut request = json!({"taskId":task,"attachmentId":id,"thumbnail":thumbnail});
+    if let Some(range) = range {
+        request["range"] = json!(range);
+    }
+    let exported = host::call(state, "attachment.export", request, scope).await?;
+    if exported["attachment"]["id"] != *id {
+        return Err(attachment_missing());
+    }
+    Ok(exported)
+}
+
+async fn exported_path(exported: &Value) -> Result<PathBuf, Response> {
     let file = PathBuf::from(exported["path"].as_str().ok_or_else(attachment_missing)?);
     let item = &exported["attachment"];
-    if item["id"] != *id
-        || !file.is_absolute()
+    if !file.is_absolute()
         || !tokio::fs::symlink_metadata(&file)
             .await
             .is_ok_and(|m| m.is_file() && item["size"] == m.len())
     {
         return Err(attachment_missing());
     }
-    Ok((file, item.clone()))
+    Ok(file)
 }
 
 pub async fn history(
@@ -459,28 +464,20 @@ pub async fn history(
     headers: HeaderMap,
 ) -> Result<Response, Response> {
     let thumbnail = query.get("thumbnail").is_some_and(|v| v == "1");
-    let (path, item) = export(&state, &params, thumbnail).await?;
+    // 条件请求仍交给文件流处理 304，旧宿主或大范围返回路径时也沿用原有校验。
+    let range = headers
+        .get("range")
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| s.len() <= 128 && !thumbnail && !headers.contains_key("if-none-match"));
+    let exported = export(&state, &params, thumbnail, range).await?;
+    let item = &exported["attachment"];
     let kind = item["kind"].as_str().ok_or_else(invalid)?;
     let limit = workspace::max_content_bytes(kind).map_err(|_| invalid())?;
     let size = item["size"]
         .as_u64()
         .filter(|v| *v <= limit as u64)
         .ok_or_else(too_large)?;
-    let mut file = tokio::fs::File::open(&path)
-        .await
-        .map_err(|_| attachment_missing())?;
-    let metadata = file.metadata().await.map_err(|_| attachment_missing())?;
-    if !metadata.is_file() || metadata.len() != size {
-        return Err(attachment_missing());
-    }
     let name = item["name"].as_str().unwrap_or("attachment");
-    let mime = if kind == "text" {
-        "text/plain; charset=utf-8"
-    } else {
-        super::workspace::sniff(&mut file, size)
-            .await
-            .map_err(|_| attachment_missing())?
-    };
     // 任务授权和摘要核验由宿主完成，历史 ID 含内容摘要，旧队列 ID 仍按不可变引用隔离。
     let etag = format!(
         "\"{}\"",
@@ -489,7 +486,46 @@ pub async fn history(
             params["attachment"]
         )))
     );
-    let mut response = super::workspace::stream_file(file, size, &headers, Some(&etag)).await?;
+    let (mut response, mime) = if let Some(part) = exported.get("range") {
+        let page =
+            workspace::AttachmentRange::decode(part, range.ok_or_else(attachment_missing)?, size)
+                .ok_or_else(attachment_missing)?;
+        let mime = workspace::media_type("", &page.prefix);
+        let response = Response::builder()
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header("etag", &etag)
+            .header("x-content-type-options", "nosniff")
+            .header("accept-ranges", "bytes")
+            .header("content-length", page.bytes.len())
+            .header(
+                "content-range",
+                format!("bytes {}-{}/{size}", page.start, page.end),
+            )
+            .body(axum::body::Body::from(page.bytes))
+            .map_err(|_| invalid())?;
+        (response, mime)
+    } else {
+        let path = exported_path(&exported).await?;
+        let mut file = tokio::fs::File::open(path)
+            .await
+            .map_err(|_| attachment_missing())?;
+        let metadata = file.metadata().await.map_err(|_| attachment_missing())?;
+        if !metadata.is_file() || metadata.len() != size {
+            return Err(attachment_missing());
+        }
+        let mime = super::workspace::sniff(&mut file, size)
+            .await
+            .map_err(|_| attachment_missing())?;
+        (
+            super::workspace::stream_file(file, size, &headers, Some(&etag)).await?,
+            mime,
+        )
+    };
+    let mime = if kind == "text" {
+        "text/plain; charset=utf-8"
+    } else {
+        mime
+    };
     let h = response.headers_mut();
     h.insert("content-type", HeaderValue::from_static(mime));
     h.insert(
@@ -513,8 +549,9 @@ pub async fn open(
     if body.map_err(|_| invalid())?.0 != json!({}) {
         return Err(invalid());
     }
-    let (path, item) = export(&state, &params, false).await?;
-    if item["kind"] != "file" {
+    let exported = export(&state, &params, false, None).await?;
+    let path = exported_path(&exported).await?;
+    if exported["attachment"]["kind"] != "file" {
         return Err(invalid());
     }
     workspace::open_path("system-default", &path)

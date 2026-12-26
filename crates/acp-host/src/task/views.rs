@@ -25,6 +25,7 @@ pub(crate) struct Views {
     pub(super) outputs: output::Outputs,
     tasks: RefCell<HashMap<Key, Rc<Mutex<View>>>>,
     pub(super) checking: RefCell<HashSet<Key>>,
+    exporting: RefCell<HashSet<Key>>,
     closing: RefCell<HashSet<String>>,
     retained: Cell<usize>,
     pub(crate) detached: tokio::sync::Notify,
@@ -568,11 +569,24 @@ impl Views {
         }
         let turn = matches!(method, "turn.start" | "prompt.start");
         // 活动回合期间拒绝重复提交，不能排队到前一回合结束后再发送。
-        let mut guard = Some(if turn && !checking {
+        // 空闲任务可能仅因附件预览持锁。只允许一次发送等待该次读取，取消时不提交。
+        let wait_for_export = turn && self.exporting.borrow_mut().remove(&key);
+        let mut guard = Some(if turn && !checking && !wait_for_export {
             entry.try_lock().map_err(|_| failure)?
+        } else if wait_for_export {
+            tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Err(failure),
+                view = entry.lock() => view,
+            }
         } else {
             entry.lock().await
         });
+        let exporting =
+            method == "attachment.export" && guard.as_ref().is_some_and(|v| v.running.is_none());
+        if exporting {
+            self.exporting.borrow_mut().insert(key.clone());
+        }
         let result = if turn {
             if guard.as_ref().ok_or(failure)?.running.is_some() {
                 return Err(failure);
@@ -629,11 +643,16 @@ impl Views {
         {
             view.expires_at = None;
         }
-        if view.running.is_none() && view.leases.is_empty() && !view.detach() {
-            let released = view
+        let release = view.running.is_none() && view.leases.is_empty() && !view.detach();
+        let released = release
+            && view
                 .release(host, method != "search.occurrences")
                 .await
                 .is_some();
+        if exporting {
+            self.exporting.borrow_mut().remove(&key);
+        }
+        if release {
             if !released
                 && !turn
                 && !delivery

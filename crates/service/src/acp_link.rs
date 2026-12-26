@@ -106,6 +106,7 @@ pub fn cancel_on_drop(method: &str) -> bool {
         || matches!(
             method,
             "search.occurrences"
+                | "attachment.export"
                 | "task.read"
                 | "session.config.read"
                 | "session.state.read"
@@ -136,6 +137,7 @@ enum Role {
 }
 pub struct AcpLink {
     readers: Arc<Semaphore>,
+    attachments: Arc<Semaphore>,
     requests: Arc<Semaphore>,
     controls: Arc<Semaphore>,
     role: watch::Sender<Role>,
@@ -145,8 +147,12 @@ pub struct AcpLink {
 }
 impl Default for AcpLink {
     fn default() -> Self {
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
             readers: Arc::new(Semaphore::new(MAX_REQUESTS / 2)),
+            attachments: Arc::new(Semaphore::new(
+                cores.saturating_sub(1).clamp(2, MAX_REQUESTS / 4),
+            )),
             requests: Arc::new(Semaphore::new(MAX_REQUESTS)),
             controls: Arc::new(Semaphore::new(CONTROL_REQUESTS)),
             role: watch::Sender::default(),
@@ -163,11 +169,12 @@ impl AcpLink {
         &self,
         request: &Value,
     ) -> Result<RequestSlot, tokio::sync::AcquireError> {
-        // 长轮询只占普通名额的一半。先等读者许可，不让多开的详情挡住其他前台操作。
-        let reader = if request["method"] == "command-output.read" {
-            Some(self.readers.clone().acquire_owned().await?)
-        } else {
-            None
+        // 先等各自的许可再占普通名额。日志长轮询和附件读盘相互独立，
+        // 两者都繁忙时仍为任务发送、切换和其他操作保留至少四分之一的通道。
+        let reader = match request["method"].as_str() {
+            Some("command-output.read") => Some(self.readers.clone().acquire_owned().await?),
+            Some("attachment.export") => Some(self.attachments.clone().acquire_owned().await?),
+            _ => None,
         };
         let slots = if is_control(&request["method"]) {
             &self.controls
@@ -613,9 +620,39 @@ mod tests {
             route(&a, json!({"cancelId":1})).unwrap()["cancelId"],
             first["id"]
         );
+        let preview = route(&a, json!({"id":3,"method":"attachment.export"})).unwrap();
+        assert!(route(&b, json!({"cancelId":3})).is_none());
+        assert_eq!(
+            route(&a, json!({"cancelId":3})).unwrap()["cancelId"],
+            preview["id"]
+        );
         route(&b, json!({"id":2,"method":"prompt.start"}));
         assert!(route(&b, json!({"cancelId":2})).is_none());
     }
+    #[tokio::test]
+    async fn attachment_burst_leaves_room_for_foreground_actions() {
+        let link = AcpLink::default();
+        let preview = json!({"method":"attachment.export"});
+        let mut reads = Vec::new();
+        for _ in 0..=MAX_REQUESTS / 4 {
+            tokio::select! {
+                biased;
+                read = link.slot(&preview) => reads.push(read.unwrap()),
+                _ = std::future::ready(()) => break,
+            }
+        }
+        assert!(!reads.is_empty() && reads.len() <= MAX_REQUESTS / 4);
+        let mut pending = std::pin::pin!(link.slot(&preview));
+        let prompt = json!({"method":"prompt.start"});
+        tokio::select! {
+            biased;
+            _ = &mut pending => panic!("预览应排队"),
+            result = link.slot(&prompt) => {result.unwrap();}
+        }
+        reads.pop();
+        timeout(HANDSHAKE, pending).await.unwrap().unwrap();
+    }
+
     #[tokio::test]
     async fn waiting_log_readers_leave_capacity_for_task_actions() {
         let link = AcpLink::default();

@@ -2,6 +2,16 @@ use super::*;
 use std::io::Write;
 use tempfile::{NamedTempFile, TempDir};
 
+mod preview;
+
+#[derive(Clone, Default)]
+pub(super) struct Export {
+    pub max: u64,
+    pub thumbnail: bool,
+    pub range: Option<String>,
+    pub cancel: CancellationToken,
+}
+
 const CONTENT: &str = "content-attachments";
 
 fn hash(bytes: &[u8]) -> String {
@@ -460,21 +470,20 @@ pub(super) fn verified(base: &Path, key: &str, task: &str, stored: &str) -> Opti
     (size > 0 && expected == stored).then_some(record)
 }
 
-fn export_cached(dir: &Path, key: &str, id: &str, max: u64, thumbnail: bool) -> Option<Value> {
+fn export_cached(dir: &Path, key: &str, id: &str, request: &Export) -> Option<Value> {
     // 附件先于历史头发布。无 current 时即使磁盘已有引用也不能对外导出。
     if !fs::symlink_metadata(dir.join("current")).ok()?.is_file() {
         return None;
     }
     let base = folder(dir, CONTENT, false)?;
-    export_from(&base, key, &reference(&base, key, id)?, max, thumbnail)
+    export_from(&base, key, &reference(&base, key, id)?, request)
 }
 
 pub(super) fn export_from(
     base: &Path,
     key: &str,
     record: &Value,
-    max: u64,
-    thumbnail: bool,
+    request: &Export,
 ) -> Option<Value> {
     let id = record["attachment"]["id"].as_str()?;
     let item = &record["attachment"];
@@ -508,7 +517,8 @@ pub(super) fn export_from(
     };
     if size == 0
         || item["name"].as_str()?.is_empty()
-        || size > max
+        || size > request.max
+        || request.cancel.is_cancelled()
         || size > workspace::max_content_bytes(kind).ok()? as u64
     {
         return None;
@@ -519,18 +529,38 @@ pub(super) fn export_from(
     if len as u64 != size {
         return None;
     }
+    let thumbnail = request.thumbnail && kind == "image";
+    let valid_header = |header: &[u8]| {
+        !(kind == "image" || mime.starts_with("image/") || mime == "application/pdf")
+            || workspace::media_type("", header) == mime
+    };
+    if !thumbnail
+        && let Some(bounds) = request
+            .range
+            .as_deref()
+            .and_then(|r| workspace::attachment_range(r, size))
+    {
+        let part = preview::range(file, blob, len, bounds, &request.cancel, valid_header)?;
+        return Some(json!({"attachment": item, "range": part}));
+    }
     let exports = folder(&folder(base, "exports", true)?, key, true)?;
-    let thumbnail = thumbnail && kind == "image";
     let extension = if thumbnail { "thumb.webp" } else { extension };
     let path = exports.join(format!("{}.{extension}", hash(id.as_bytes())));
     // 流式复验，避免为旧缓存中的大文件分配与正文等大的缓冲区。
     let mut source = file.take(size + 1);
-    let mut temp = NamedTempFile::new_in(&exports).ok()?;
+    let mut temp = if thumbnail {
+        None
+    } else {
+        Some(NamedTempFile::new_in(&exports).ok()?)
+    };
     let mut hash = Sha256::new();
     let mut buf = [0u8; 65536];
     let mut total = 0;
     let mut header = Vec::with_capacity(12);
     loop {
+        if request.cancel.is_cancelled() {
+            return None;
+        }
         let n = source.read(&mut buf).ok()?;
         if n == 0 {
             break;
@@ -538,32 +568,27 @@ pub(super) fn export_from(
         header.extend_from_slice(&buf[..n.min(12 - header.len())]);
         total += n;
         hash.update(&buf[..n]);
-        if !thumbnail {
+        if let Some(temp) = &mut temp {
             temp.write_all(&buf[..n]).ok()?;
         }
     }
     if total != len
         || encode_lower_hex(hash.finalize()) != blob
-        || ((kind == "image" || mime.starts_with("image/") || mime == "application/pdf")
-            && workspace::media_type("", &header) != mime)
+        || !valid_header(&header)
+        || request.cancel.is_cancelled()
     {
         return None;
     }
     if thumbnail {
-        // 只解码已核对任务引用、签名和摘要的图像，原图和缩略图使用不同导出路径。
-        let mut file = source.into_inner();
-        file.rewind().ok()?;
-        let bytes = input::images::thumbnail(file)?;
-        temp.write_all(&bytes).ok()?;
-        temp.persist(&path).ok()?;
+        let size = preview::thumbnail(source.into_inner(), &path, blob, &request.cancel)?;
         let mut preview = item.clone();
         preview["mediaType"] = json!("image/webp");
-        preview["size"] = json!(bytes.len());
+        preview["size"] = json!(size);
         return Some(
             json!({"path":project_path(&path),"mediaType":"image/webp","attachment":preview}),
         );
     }
-    temp.persist(&path).ok()?;
+    temp?.persist(&path).ok()?;
     Some(json!({"path":project_path(&path),"mediaType":mime,"attachment":item}))
 }
 
@@ -582,8 +607,14 @@ pub(in crate::task) async fn export(
         Some(n) => n.as_u64().filter(|n| *n <= SAFE)?,
         None => SAFE,
     };
+    let request = Export {
+        max,
+        thumbnail,
+        range: params["range"].as_str().map(str::to_owned),
+        cancel: cancel.clone(),
+    };
     if attachment.starts_with("queue-") || queue::legacy(attachment) {
-        return queue::media::export(host, scope, id, attachment, max, cancel).await;
+        return queue::media::export(host, scope, id, attachment, request, cancel).await;
     }
     if !hex(attachment.strip_prefix("history-")?) {
         return None;
@@ -592,6 +623,7 @@ pub(in crate::task) async fn export(
     let history = host.agents.history_dir()?;
     let task = id.to_owned();
     let name = attachment.to_owned();
+    let upload = request.clone();
     let original = tokio::task::spawn_blocking(move || {
         let base = folder(
             &folder(history.parent()?, "history", false)?,
@@ -600,7 +632,7 @@ pub(in crate::task) async fn export(
         )?;
         let key = hash(task.as_bytes());
         let record = verified(&base, &key, &task, &name)?;
-        export_from(&base, &key, &record, max, thumbnail)
+        export_from(&base, &key, &record, &upload)
     })
     .await
     .ok()?;
@@ -609,7 +641,7 @@ pub(in crate::task) async fn export(
     }
     let (key, dir, _) = acquire(host, view, id).await?;
     let attachment = attachment.to_owned();
-    tokio::task::spawn_blocking(move || export_cached(&dir, &key, &attachment, max, thumbnail))
+    tokio::task::spawn_blocking(move || export_cached(&dir, &key, &attachment, &request))
         .await
         .ok()?
 }
@@ -635,8 +667,11 @@ mod tests {
                 dir.path(),
                 &hash(task),
                 item["id"].as_str().unwrap(),
-                SAFE,
-                thumb,
+                &Export {
+                    max: SAFE,
+                    thumbnail: thumb,
+                    ..Default::default()
+                },
             )
         };
         assert!(export(b"other", true).is_none());
@@ -645,9 +680,30 @@ mod tests {
         assert_eq!(preview["attachment"]["mediaType"], "image/webp");
         let data = fs::read(preview["path"].as_str().unwrap()).unwrap();
         assert_eq!(preview["attachment"]["size"], data.len());
+        let path = Path::new(preview["path"].as_str().unwrap());
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000))
+            .unwrap();
+        let original = fs::metadata(path).unwrap().modified().unwrap();
+        assert_eq!(export(b"t", true).unwrap(), preview);
+        assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), original);
+        fs::write(path, vec![0; data.len()]).unwrap();
+        assert_eq!(export(b"t", true).unwrap(), preview);
+        assert_eq!(fs::read(path).unwrap(), data);
         let image = image::load_from_memory(&data).unwrap();
         assert_eq!((image.width(), image.height()), (480, 120));
         assert_eq!(fs::read(full["path"].as_str().unwrap()).unwrap(), bytes);
+        let blob = dir
+            .path()
+            .join(CONTENT)
+            .join("blobs")
+            .join(hash(b"t"))
+            .join(hash(&bytes));
+        fs::write(blob, vec![0; bytes.len()]).unwrap();
+        assert!(export(b"t", true).is_none());
     }
 
     #[test]
@@ -667,7 +723,16 @@ mod tests {
         }
         fs::write(dir.path().join("current"), "{}").unwrap();
         assert!(
-            export_cached(dir.path(), &hash(b"test"), &id, bytes.len() as u64, false).is_none()
+            export_cached(
+                dir.path(),
+                &hash(b"test"),
+                &id,
+                &Export {
+                    max: bytes.len() as u64,
+                    ..Default::default()
+                }
+            )
+            .is_none()
         );
     }
 
@@ -724,7 +789,18 @@ mod tests {
         first.publish(false).unwrap().commit();
         let key = hash(b"t");
         let id = item["id"].as_str().unwrap();
-        assert!(export_cached(dir.path(), &key, id, 100, false).is_none());
+        assert!(
+            export_cached(
+                dir.path(),
+                &key,
+                id,
+                &Export {
+                    max: 100,
+                    ..Default::default()
+                }
+            )
+            .is_none()
+        );
         let (retry, _) = stage("内容");
         retry.publish(false).unwrap().commit();
         let (changed, _) = stage("变动");
