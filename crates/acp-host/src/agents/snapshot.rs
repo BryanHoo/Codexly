@@ -436,7 +436,13 @@ impl Catalog {
         );
         // 首个请求驱动共享探测，最后一个观察者离开或超时时通知探测停止。
         // 修复和缓存发布可能已领取存储锁，取消后仍须驱动它们完成释放。
-        let budget = if kind == Kind::Config { 8 } else { 38 };
+        // CodeFree O 的本地服务冷启动最多等 12 秒，随后还要读取模型和模式（最多 8 秒）。
+        // 前台任务仍可立即取消探测，不必等到超时。
+        let budget = match kind {
+            Kind::Config if engine == codefree::ENGINE => 20,
+            Kind::Config => 8,
+            Kind::Settings => 38,
+        };
         let work = self.refresh_snapshot(host, engine, kind, &token);
         tokio::pin!(work);
         let abandoned = async {

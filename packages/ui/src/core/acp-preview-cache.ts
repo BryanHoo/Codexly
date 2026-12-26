@@ -1,4 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { hashKey, QueryClientContext, type QueryClient } from "@tanstack/react-query";
 import {
   isAcpModelScopedOption,
@@ -26,6 +33,7 @@ const queues = new WeakMap<
     load: Load;
   }
 >();
+const retries = new WeakMap<AbortController, Promise<void>>();
 
 export function readCachedAcpPreview(cache: QueryClient | undefined, engine: AgentEngine) {
   return cache?.getQueryData<Catalog>(queryKey)?.[engine];
@@ -140,7 +148,7 @@ export function warmAcpPreviews(
   cache: QueryClient,
   engines: readonly AgentEngine[],
   load: Load,
-  timeoutMs = 8_000,
+  timeoutMs?: number,
   readCached?: Load,
 ): Promise<void> {
   let queue = queues.get(cache);
@@ -185,14 +193,19 @@ export function warmAcpPreviews(
       published = catalog?.[engine]?.modelOptions;
     };
     if (readCached)
-      void readCached(engine, AbortSignal.any([attempt.signal, AbortSignal.timeout(timeoutMs)]))
+      void readCached(
+        engine,
+        AbortSignal.any([attempt.signal, AbortSignal.timeout(timeoutMs ?? 8_000)]),
+      )
         .then((preview) => {
           if (preview && !refreshed && current.attempts.get(engine) === attempt) publish(preview);
         })
         .catch(() => undefined);
     const job = async () => {
       if (current.attempts.get(engine) !== attempt) return;
-      const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(timeoutMs)]);
+      // CodeFree O 的宿主冷启动探测最多 20 秒，额外留出传输与回收时间。
+      const budget = timeoutMs ?? (engine === "acp-codefree-o" ? 22_000 : 8_000);
+      const signal = AbortSignal.any([attempt.signal, AbortSignal.timeout(budget)]);
       // 即使传输没有响应取消，也要让队列按时前进。超时或设置更新后的结果不能写回。
       const timeout = new Promise<undefined>((resolve) => {
         signal.addEventListener(
@@ -242,6 +255,24 @@ export function useMissingAcpPreviewRetry(engine: AgentEngine, scope: object, en
   }, [cache, engine, scope, enabled]);
 }
 
+/** 浏览其他 Agent 时草稿引擎不变，空菜单也需要主动等待一次探测。 */
+export function useAcpMenuRefresh(engine: AgentEngine, enabled: boolean) {
+  const cache = useContext(QueryClientContext);
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    if (!enabled || !cache) return;
+    const controller = new AbortController();
+    setPending(true);
+    void retryMissingAcpPreview(cache, engine, controller.signal).finally(() => {
+      if (!controller.signal.aborted) setPending(false);
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [cache, engine, enabled]);
+  return enabled && pending;
+}
+
 /** 等待启动探测结束，分屏共享同一轮补读。 */
 export async function retryMissingAcpPreview(
   cache: QueryClient,
@@ -251,14 +282,16 @@ export async function retryMissingAcpPreview(
   const queue = queues.get(cache);
   const attempt = queue?.attempts.get(engine);
   if (!queue || !attempt) return;
+  const pending = retries.get(attempt);
+  if (pending) return pending;
   await queue.tail;
-  if (
-    signal.aborted ||
-    queue.attempts.get(engine) !== attempt ||
-    !missingPreview(readCachedAcpPreview(cache, engine))
-  )
-    return;
-  await invalidateAcpPreviews(cache, engine);
+  // 设置检测会取消同一引擎的探测。等它释放身份锁再计时，避免补读也在排队时超时。
+  const settings = cache.getQueryCache().find({ queryKey: acpSettingsRefreshKey(engine) });
+  if (settings?.state.fetchStatus === "fetching") await settings.promise?.catch(() => undefined);
+  if (signal.aborted || !missingPreview(readCachedAcpPreview(cache, engine))) return;
+  if (queue.attempts.get(engine) !== attempt) return queue.tail;
+  void invalidateAcpPreviews(cache, engine);
+  return queue.tail;
 }
 
 /** 保存设置或重新登录后只刷新受影响的 Agent。 */
@@ -268,7 +301,15 @@ export function invalidateAcpPreviews(cache: QueryClient, engine: AgentEngine): 
     const engines = [...queue.attempts.keys()];
     queue.attempts.get(engine)?.abort();
     queue.attempts.delete(engine);
-    void warmAcpPreviews(cache, engines, queue.load);
+    const pending = warmAcpPreviews(cache, engines, queue.load);
+    const attempt = queue.attempts.get(engine);
+    // 只合并本轮正在进行的补读。完成后再次进入空菜单仍可重试。
+    if (attempt) {
+      retries.set(attempt, pending);
+      void pending.finally(() => {
+        retries.delete(attempt);
+      });
+    }
   }
   return Promise.resolve();
 }

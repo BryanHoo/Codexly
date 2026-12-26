@@ -10,6 +10,7 @@ import { EngineSetupGate as NativeGate } from "../../src/features/runtime/compon
 import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";
 import { useSelectedEngines } from "@codexly/ui/core/engine-selection";
+import { readCachedAcpPreview } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { toast } from "@codexly/ui/core/notifications";
 import "../../src/shared/styles/globals.css";
 const PRIVATE_KEY = "codexly:acp-engine-setup:v1";
@@ -21,7 +22,7 @@ for (const [platform, Gate, client] of [
   ["web", WebGate, codexlyClient],
   ["desktop", NativeGate, nativeClient],
 ] as const) {
-  it(`${platform} 首次启用及重新启用 CodeFree O 时都同步历史`, async () => {
+  it(`${platform} 启用 CodeFree O 时同步历史，启动刷新被中断后自动补齐模型`, async () => {
     const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const agent = {
       engine: "acp-codefree-o" as const,
@@ -42,7 +43,13 @@ for (const [platform, Gate, client] of [
     });
     const catalog = vi.spyOn(client, "getAcpAgentCatalog").mockResolvedValue({ agents: [agent] });
     const read = vi.spyOn(client, "getAcpConfigCache").mockResolvedValue(null);
-    const refresh = vi.spyOn(client, "refreshAcpConfigCache").mockResolvedValue(null);
+    const refresh = vi.spyOn(client, "refreshAcpConfigCache").mockResolvedValueOnce(null).mockResolvedValue({
+      values: { model: "codefree/one" },
+      configOptions: [{
+        id: "model", name: "Model", type: "select", currentValue: "codefree/one",
+        options: [{ value: "codefree/one", name: "One" }],
+      }],
+    });
     const importHistory = vi.spyOn(client, "importAcpHistory").mockResolvedValue(undefined);
     const taskKey = ["projects", "temporary", "tasks"] as const;
     query.setQueryData(taskKey, []);
@@ -69,6 +76,7 @@ for (const [platform, Gate, client] of [
         await waitForSelection(true);
         await expect.poll(() => importHistory.mock.calls.length).toBe(count);
         await expect.poll(() => query.getQueryState(taskKey)?.isInvalidated).toBe(true);
+        await expect.poll(() => readCachedAcpPreview(query, "acp-codefree-o")?.values.model).toBe("codefree/one");
         await waitForSelection(false);
         query.setQueryData(taskKey, []);
       }

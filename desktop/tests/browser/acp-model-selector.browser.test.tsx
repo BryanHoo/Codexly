@@ -1,4 +1,4 @@
-import { warmAcpPreviews, invalidateAcpPreviews, rememberAcpModelOptions } from "../../../packages/ui/src/core/acp-preview-cache.js";
+import { warmAcpPreviews, rememberAcpModelOptions } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { page, userEvent } from "vitest/browser";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -140,48 +140,6 @@ it("CodeFree O 模型未返回时仍可选择其他 Agent 的模型", async () =
   expect(resolve).toHaveBeenCalledWith("codex", "model", "sol");
 });
 
-it("重开模型浮层并切回 CodeFree O 时跨工作区复用启动读取", async () => {
-  const previewAcpConfig = vi.fn(async () => ({ values: { model: "sol" }, configOptions: options }));
-  const cache = new QueryClient();
-  function CachedDraft({workspace}: {workspace: string}) {
-    return useAcpDraftComposer({
-      projectId: "preview-cache", workspace,
-      initialEngine: "codex", configurationLabel: "配置", engineLabel: "Agent", retryLabel: "重试",
-    }).controls;
-  }
-  const view = (workspace: string) => (
-    <QueryClientProvider client={cache}>
-      <SelectedEnginesContext value={["codex", "acp-codefree-o"]}>
-        <CachedDraft workspace={workspace} />
-      </SelectedEnginesContext>
-    </QueryClientProvider>
-  );
-  await warmAcpPreviews(cache, ["codex", "acp-codefree-o"], previewAcpConfig);
-  await using screen = await render(view("/work/a"));
-  const browse = async () => {
-    await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
-    await screen.getByRole("tab", { name: "codefree-o", exact: true }).click();
-    await expect.element(screen.getByRole("option", { name: /6.1 Sol/ })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-  };
-  try {
-    await browse();
-    await browse();
-    expect(previewAcpConfig).toHaveBeenCalledTimes(2);
-    await screen.rerender(view("/work/b"));
-    await browse();
-    expect(previewAcpConfig).toHaveBeenCalledTimes(2);
-    await screen.rerender(view("/work/a"));
-    await browse();
-    expect(previewAcpConfig).toHaveBeenCalledTimes(2);
-    await invalidateAcpPreviews(cache, "acp-codefree-o");
-    await browse();
-    await expect.poll(() => previewAcpConfig.mock.calls.length).toBe(3);
-  } finally {
-    await screen.unmount();
-    cache.clear();
-  }
-});
 it("合并 Agent 与模型入口，保留原始模型值并支持搜索和收藏", async () => {
   sessionStorage.clear();
   localStorage.removeItem("codexly:acp-model-favorites:v1");

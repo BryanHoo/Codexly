@@ -3,7 +3,7 @@ import { agentEngineName, isAgentEngine } from "@codexly/protocol";
 import type { AcpDraftClient } from "./use-acp-draft.js";
 import { useSelectedEngines } from "./engine-selection.js";
 import { AcpModelOptionsLoader } from "./acp-model-options-loader.js";
-import type { AcpModelChange } from "./acp-preview-cache.js";
+import { isAcpModelOption, useAcpMenuRefresh, type AcpModelChange } from "./acp-preview-cache.js";
 import { useContext, useEffect, useEffectEvent, useState } from "react";
 import * as Popover from "radix-ui/popover";
 import * as Tabs from "radix-ui/tabs";
@@ -155,9 +155,7 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
       controller.abort();
     };
   }, [open, tab, engine, load, language]);
-  const model = options.find(
-    (option): option is SelectOption => isModel(option) && option.type === "select",
-  );
+  const model = options.find(isAcpModelOption);
   const defaultModelName = zh ? "默认" : "Default";
   const selected = choices(model).find((item) => item.value === model?.currentValue);
   const selectedName = selected ? selected.name || defaultModelName : model?.currentValue;
@@ -170,15 +168,19 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
         : remote?.engine === target
           ? remote.options
           : undefined;
-  const targetModel = targetOptions?.find(
-    (option): option is SelectOption => isModel(option) && option.type === "select",
+  const targetModel = targetOptions?.find(isAcpModelOption);
+  const refreshing = useAcpMenuRefresh(
+    target,
+    open &&
+      tab !== "favorites" &&
+      !!props.catalog &&
+      !targetOptions?.length &&
+      engines.includes(target),
   );
   const favoriteUnavailable = (favorite: Favorite) => {
     const source =
       favorite.engine === engine ? options : props.catalog?.[favorite.engine]?.configOptions;
-    const model = source?.find(
-      (option): option is SelectOption => option.type === "select" && isModel(option),
-    );
+    const model = source?.find(isAcpModelOption);
     // 目录仍在加载时保留收藏。已确认下架的模型可取消收藏，但不能重新选中。
     return (
       model !== undefined &&
@@ -231,7 +233,10 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
   const failure = target === engine ? error : remote?.engine === target ? remote.error : undefined;
   const loading =
     tab !== "favorites" &&
-    (target === engine ? props.loadingCurrent === true : targetOptions === undefined && !failure);
+    (refreshing ||
+      (target === engine
+        ? props.loadingCurrent === true
+        : targetOptions === undefined && !failure));
   // 当前 Agent 的配置状态只作用于自己的模型行，包括收藏里的模型。
   const selectionDisabled = (entryEngine: AgentEngine) =>
     (locked === true && entryEngine !== engine) ||

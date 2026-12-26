@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { AcpConfigOption, AcpConfigPreview, AgentEngine } from "@codexly/protocol";
 import { expect, it, vi } from "vitest";
 import {
+  acpSettingsRefreshKey,
   modelScopedAcpOptions,
   readCachedAcpPreview,
   rememberAcpModelOptions,
@@ -110,6 +111,23 @@ it("按顺序跳过超时和掉线的 Agent，同次启动只读取一次", asyn
   }
 });
 
+it("CodeFree O 冷启动超过八秒仍能写入模型，其他 Agent 保持原超时", async () => {
+  const cache = new QueryClient();
+  // 模拟第 9 秒返回的预览，避免在单测里实际等待冷启动。
+  const timeout = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockImplementation((ms) => (ms <= 9_000 ? AbortSignal.abort() : new AbortController().signal));
+  try {
+    const preview = { configOptions: [], values: { model: "one" } };
+    await warmAcpPreviews(cache, ["claude", "acp-codefree-o"], () => Promise.resolve(preview));
+    expect(readCachedAcpPreview(cache, "claude")).toBeUndefined();
+    expect(readCachedAcpPreview(cache, "acp-codefree-o")).toEqual(preview);
+  } finally {
+    timeout.mockRestore();
+    cache.clear();
+  }
+});
+
 it("修改默认配置后直接更新选项，迟到的启动读取不能覆盖保存回执", async () => {
   const cache = new QueryClient();
   const response = Promise.withResolvers<NonNullable<ReturnType<typeof readCachedAcpPreview>>>();
@@ -161,6 +179,36 @@ it("草稿等待启动探测时可取消，多个分屏只补读一次", async (
       retryMissingAcpPreview(cache, "codex", active.signal),
       retryMissingAcpPreview(cache, "codex", active.signal),
     ]);
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    cache.clear();
+  }
+});
+
+it("设置检测抢占启动探测时先等它结束，补读期间打开菜单也只尝试一次", async () => {
+  const cache = new QueryClient();
+  const engine = "acp-codefree-o";
+  const settings = Promise.withResolvers<boolean>();
+  const result = Promise.withResolvers<null>();
+  const load = vi.fn(() => result.promise).mockResolvedValueOnce(null);
+  const retry = () => retryMissingAcpPreview(cache, engine, new AbortController().signal);
+  try {
+    await warmAcpPreviews(cache, [engine], load);
+    const checking = cache.fetchQuery({
+      queryKey: acpSettingsRefreshKey(engine),
+      queryFn: () => settings.promise,
+    });
+    const startup = retry();
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(1);
+    settings.resolve(true);
+    await checking;
+    await vi.waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+    const menu = retry();
+    result.resolve(null);
+    await Promise.all([startup, menu]);
     expect(load).toHaveBeenCalledTimes(2);
   } finally {
     cache.clear();

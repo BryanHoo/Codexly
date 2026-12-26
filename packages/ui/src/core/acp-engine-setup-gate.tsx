@@ -23,7 +23,11 @@ import {
   type AcpDefaults,
   type AgentEngine,
 } from "@codexly/protocol";
-import { AcpStartupCacheContext, warmAcpPreviews } from "./acp-preview-cache.js";
+import {
+  AcpStartupCacheContext,
+  retryMissingAcpPreview,
+  warmAcpPreviews,
+} from "./acp-preview-cache.js";
 import type { AcpDraftClient } from "./use-acp-draft.js";
 import { ENGINE_SETUP_KEY, readEngineSetup } from "@codexly/frontend-core/engine-setup";
 import { createAcpEngineSetupStorage } from "@codexly/frontend-core/acp-engine-setup";
@@ -71,6 +75,7 @@ function AcpStartupPreview({
     }
     const importHistory = client.importAcpHistory?.bind(client);
     if (!importHistory) return;
+    const controller = new AbortController();
     // 历史同步独立于模型预热，旧任务可以在设置快照已缓存时照常进入侧栏。
     void cache
       .fetchQuery({
@@ -87,7 +92,12 @@ function AcpStartupPreview({
           return true;
         },
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      // 历史导入和模型探测共用宿主的身份锁。两者结束后只补读缺失的目录，避免后台轮询。
+      .then(() => retryMissingAcpPreview(cache, "acp-codefree-o", controller.signal));
+    return () => {
+      controller.abort();
+    };
   }, [cache, client, codefreeEnabled]);
   useEffect(() => {
     if (!engines) return;
