@@ -51,12 +51,25 @@ for (const access of ["writable", "external", "unavailable"] as const) {
       disconnected = false;
       await expect(notice).toHaveCount(0, { timeout: 10_000 });
     }
-    await expect(agentStatus).toHaveText("正在连接智能体");
+    // 有本地配置的 Codex 可以先显示缓存模型，冷启动的 Claude 才需要显示连接状态。
+    if (engine === "codex") {
+      await expect(page.getByRole("button", { name: "GPT-5.6 Sol" })).toBeVisible();
+    } else {
+      await expect(agentStatus).toHaveText("正在连接智能体");
+    }
+    await expect(page.locator('[data-composer-write-access="checking"]')).toBeVisible();
     await expect(editor).toBeEditable();
     await editor.fill("恢复期间写下的草稿");
-    await editor.press("Enter");
-    await expect(editor).toHaveValue("恢复期间写下的草稿");
-    expect(submissions).toBe(0);
+    // 检查期间由宿主裁决发送权。模拟请求失败，确认没有丢掉草稿或自动重发。
+    if (access === "external") {
+      const failed = page.waitForEvent("requestfailed", (request) =>
+        request.url().endsWith("/v1/projects/codexly/submissions"),
+      );
+      await editor.press("Enter");
+      await failed;
+      await expect(editor).toBeEditable();
+      await expect(editor).toHaveValue("恢复期间写下的草稿");
+    }
     await expect.poll(() => socket !== undefined).toBe(true);
     socket?.send(
       JSON.stringify({
@@ -79,9 +92,13 @@ for (const access of ["writable", "external", "unavailable"] as const) {
     await expect(page.locator(`[data-composer-write-access="${access}"]`)).toBeVisible();
     await expect(agentStatus).toHaveCount(0);
     await expect(editor).toHaveValue("恢复期间写下的草稿");
-    if (access === "writable") await expect(editor).toBeFocused();
-    else await expect(editor).toBeDisabled();
+    if (access === "external") await expect(editor).toBeDisabled();
+    else {
+      await expect(editor).toBeEditable();
+      await expect(editor).toBeFocused();
+    }
     await expect(answer).toBeVisible();
+    expect(submissions).toBe(access === "external" ? 1 : 0);
   });
 }
 

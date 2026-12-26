@@ -257,6 +257,17 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         "acp.plan.read" | "acp.plan.set" | "acp.plan.delete" => {
             super::acp_scheduled_plans::execute(db, op, p)
         }
+        "web.submission.legacy" => {
+            let record: Option<String> = db
+                .query_row(
+                    "SELECT record_json FROM task_submissions WHERE project_id=? AND submission_key=?",
+                    params![string(p, "projectId")?, string(p, "key")?],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(db_error)?;
+            Ok(record.map_or(Value::Null, Value::String))
+        }
         "acp.submission.task"
         | "acp.submission.inspect"
         | "acp.submission.prepare"

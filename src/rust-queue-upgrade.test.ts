@@ -60,6 +60,90 @@ function start(url: string, queuedSubmissionId: string) {
   });
 }
 
+test("0.68.0 Web 升级后保留未知状态、完成回执和已转交的首发任务", async () => {
+  const f = await fixture();
+  try {
+    const input = {
+      engine: "codex" as const,
+      input: { attachments: [], skills: [], text: "旧消息", type: "prompt" },
+      taskId: "t",
+      type: "acp-prompt",
+    };
+    const fingerprint = JSON.stringify(input);
+    const result = {
+      taskId: "t",
+      checkpoint: { sessionId: "old", sequence: 3 },
+      turn: {
+        id: "old-turn",
+        status: "completed" as const,
+        items: [],
+        error: null,
+        startedAt: null,
+        completedAt: null,
+      },
+    };
+    await f.store.writeSubmission("temporary", "pending", { fingerprint, stage: "starting" });
+    await f.store.writeSubmission("temporary", "done", { fingerprint, stage: "completed", result });
+    const first = {
+      engine: input.engine,
+      initialConfig: null,
+      input: input.input,
+      type: input.type,
+    };
+    const intent = { engine: input.engine, workspacePath: null };
+    const original = {
+      fingerprint: JSON.stringify(first),
+      stage: "ready" as const,
+      task: {
+        id: "other",
+        projectId: "temporary",
+        title: "legacy",
+        pinned: false,
+        updatedAt: "2026-12-01T00:00:00Z",
+      },
+    };
+    await f.store.writeAcpSubmission("temporary", "original", original, intent);
+    const retry = { ...first, recoveryKey: "original" };
+    await f.store.recoverAcpSubmission(
+      "temporary",
+      "original",
+      "ready",
+      JSON.stringify(retry),
+      intent,
+    );
+    let turnId: string | undefined;
+    for (let i = 0; i < 2; i++) {
+      const url = (await f.listen()).replace("/tasks/t", "/submissions");
+      const submit = (key: string, body: object = input) =>
+        fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", "idempotency-key": key },
+          body: JSON.stringify(body),
+        });
+      const pending = await submit("pending");
+      expect(pending.status).toBe(409);
+      expect(await pending.json()).toMatchObject({ code: "SUBMISSION_OUTCOME_UNKNOWN" });
+      const replay = await submit("done");
+      expect(replay.status).toBe(201);
+      expect(await replay.json()).toEqual(result);
+      const changed = await submit("done", { ...input, taskId: "other" });
+      expect(await changed.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+      const superseded = await submit("original", first);
+      expect(await superseded.json()).toMatchObject({ code: "SUBMISSION_OUTCOME_UNKNOWN" });
+      const ready = await submit("ready", retry);
+      expect(ready.status, await ready.clone().text()).toBe(201);
+      const accepted = (await ready.json()) as { taskId: string; turn: { id: string } };
+      expect(accepted.taskId).toBe("other");
+      turnId ??= accepted.turn.id;
+      expect(turnId).toBeTruthy();
+      expect(accepted.turn.id).toBe(turnId);
+      await f.app.close();
+    }
+  } finally {
+    await f.close();
+  }
+});
+
 test("旧队列 starting 重试必须报告未知结果并保留记录", async () => {
   const f = await fixture();
   try {

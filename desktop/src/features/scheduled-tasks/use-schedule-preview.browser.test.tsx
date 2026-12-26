@@ -43,8 +43,14 @@ it("allows retry after a failed preview and releases requests on unmount", async
   await expect.element(screen.getByRole("button", { name: "save" })).toBeDisabled();
   await screen.getByRole("button", { name: "retry" }).click();
   await expect.poll(() => screen.container.querySelector("output")!.textContent).toBe("333");
-  await screen.getByRole("button", { name: "weekly" }).click();
-  await screen.unmount();
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  expect(preview).toHaveBeenCalledTimes(2);
+  // 浏览器驱动返回点击结果时可能已经超过防抖窗口，固定时钟以确保卸载发生在计时器到期前。
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await screen.getByRole("button", { name: "weekly" }).click();
+    await screen.unmount();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(preview).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

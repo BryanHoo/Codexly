@@ -144,17 +144,65 @@ pub async fn start(
     } else {
         None
     };
-    let (scope, cwd) = if first {
+    // 0.68.0 Web 在旧表中按项目和提交键保留完整请求与回执。必须先核对旧记录，
+    // 否则升级前已发送但未收到响应的请求会分配新任务，再次调用智能体。
+    let store = &state.catalog;
+    let legacy = store
+        .call("web.submission.legacy", json!({"projectId":id,"key":key}))
+        .await
+        .map_err(|_| conflict())?;
+    let mut previous_task = None;
+    if let Some(raw) = legacy.as_str() {
+        let mut record: Value = serde_json::from_str(raw).map_err(|_| conflict())?;
+        // 旧指纹是按键排序的 JSON，直接比较字段，避免因序列化顺序不同误判。
+        if record["fingerprint"]
+            .as_str()
+            .and_then(|s| serde_json::from_str::<Value>(s).ok())
+            .as_ref()
+            != Some(&input)
+        {
+            return Err(conflict());
+        }
+        match record["stage"].as_str() {
+            Some("started" | "completed") => {
+                let result = record["result"].take();
+                let task = result["taskId"].as_str().ok_or_else(conflict)?;
+                if input.get("taskId").is_some_and(|v| v != task)
+                    || result["turn"]["id"].as_str().is_none_or(str::is_empty)
+                {
+                    return Err(conflict());
+                }
+                tasks::owned_workspace(state, id, task).await?;
+                return Ok(result);
+            }
+            Some("ready") if record.get("result").is_none() => {
+                // 只有明确尚未投递的记录可以重试，已建好的首发任务不能再创建一次。
+                if first && let Some(task) = record.get("task") {
+                    previous_task = Some(task["id"].as_str().ok_or_else(conflict)?.to_owned());
+                }
+            }
+            _ => return Err(unknown_outcome()),
+        }
+    }
+    let (scope, cwd) = if first && previous_task.is_none() {
         tasks::task_workspace(state, id, continuation.as_deref().or(workspace)).await?
     } else {
-        let task = input["taskId"].as_str().ok_or_else(invalid)?;
+        // 旧首发可能已绑定 macOS 目录别名，按历史任务重新验证目录权限并沿用原 cwd。
+        let task = previous_task
+            .as_deref()
+            .or_else(|| input["taskId"].as_str())
+            .ok_or_else(invalid)?;
         let (scope, cwd) = tasks::owned_workspace(state, id, task).await?;
         if workspace.is_some_and(|p| p != cwd) {
             return Err(invalid());
         }
         (scope, cwd)
     };
+    // 旧记录已按完整请求（含 recoveryKey）核对并绑定任务，说明旧库已完成转交，
+    // 不再向新账本申请第二次转交。后续投递仍需在新账本中独占当前提交键。
+    let source = source.filter(|_| previous_task.is_none());
     // 首发在调用宿主之前固定任务身份，跨进程重试也只能占用同一个 SQLite 回执。
+    let create = first && source.is_none() && previous_task.is_none();
     let task = if let Some(source) = source {
         state
             .catalog
@@ -164,6 +212,8 @@ pub async fn start(
             .as_str()
             .ok_or_else(conflict)?
             .to_owned()
+    } else if let Some(task) = previous_task {
+        task
     } else if first {
         task_id(id, key)
     } else {
@@ -185,8 +235,7 @@ pub async fn start(
         None if completed.is_some() => Value::Null,
         None => attachments::prompt(state, id, &input["input"]).await?,
     };
-    let store = &state.catalog;
-    if first && source.is_none() {
+    if create {
         let row = json!({"id":task,"projectId":(id!="temporary").then_some(id),"provider":engine,"title":"","cwd":cwd,"updatedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_|invalid())?.as_secs(),"sessionId":null,"archived":false,"pinned":false,"status":"idle"});
         if store
             .call("task.read", json!({"id":task}))
@@ -258,13 +307,17 @@ pub async fn replay(state: &Server, identity: &Value) -> Result<Option<Value>, R
     }
 }
 
+fn unknown_outcome() -> Response {
+    error(
+        StatusCode::CONFLICT,
+        "SUBMISSION_OUTCOME_UNKNOWN",
+        "Submission outcome is unknown",
+    )
+}
+
 fn receipt_error(receipt: &Value) -> Response {
     if receipt["status"] == "unknown" {
-        error(
-            StatusCode::CONFLICT,
-            "SUBMISSION_OUTCOME_UNKNOWN",
-            "Submission outcome is unknown",
-        )
+        unknown_outcome()
     } else {
         conflict()
     }
