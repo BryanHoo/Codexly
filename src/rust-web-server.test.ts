@@ -23,6 +23,40 @@ import WebSocket from "ws";
 import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
 import { binary, createRustWebServer } from "./rust-web-server.js";
 
+test("大文件上传保留完整内容，重复登记和无效表单不残留副本", async () => {
+  const root = await mkdtemp(join(tmpdir(), "multipart-"));
+  const server = createRustWebServer({ staticRoot: join(root, "web") }, root);
+  try {
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const prefix = origin + "/v1/temporary/attachments/";
+    const bytes = new Uint8Array(2 * 1024 * 1024 + 17).fill(128);
+    bytes[bytes.length - 1] = 42;
+    const form = new FormData();
+    form.set("attachment", new Blob([bytes]), "data.bin");
+    const send = (kind: string) =>
+      fetch(prefix + kind, {
+        method: "POST",
+        headers: { "idempotency-key": "binary-upload" },
+        body: form,
+      });
+    const uploaded = await send("file");
+    expect(uploaded.status).toBe(201);
+    const { attachment } = (await uploaded.json()) as { attachment: { id: string; size: number } };
+    expect(attachment.size).toBe(bytes.length);
+    expect(
+      Buffer.from(await (await fetch(prefix + attachment.id)).arrayBuffer()).equals(bytes),
+    ).toBe(true);
+    expect((await send("file")).status).toBe(201);
+    expect((await send("text")).status).toBe(413);
+    form.append("unexpected", "extra");
+    expect((await send("file")).status).toBe(400);
+    expect(await readdir(join(root, "attachments", "temporary"))).toHaveLength(1);
+  } finally {
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("LAN 超长有效期仍能配对并保留 Max-Age", async () => {
   const root = await mkdtemp(join(tmpdir(), "lan-ttl-"));
   const code = "ttl-pairing-code";

@@ -1,6 +1,6 @@
-import {promptInputError, uploadOnce} from "@codexly/frontend-core/composer-submission";
+import { mapPromptAttachments, promptInputError } from "@codexly/frontend-core/composer-submission";
 import type { useAcpPromptStop } from "@codexly/ui/core/acp-prompt-stop";
-import { beginTaskPrompt, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
+import { beginTaskPrompt, createPromptUploader, taskPromptScope } from "@codexly/ui/core/task-prompt-submission";
 import type {
   AgentGlobalSettings,
   AgentMessageAttachment,
@@ -119,7 +119,6 @@ export function createComposerSubmission({
 }: ComposerSubmissionOptions) {
   const {
     actionLock: composerActionLock,
-    attachmentUploadPromises,
     isCurrentScope,
     setIsSubmitting,
     setMutationError,
@@ -222,39 +221,21 @@ export function createComposerSubmission({
       return true;
     };
     let input: AgentPromptInput;
-    let messageAttachments: readonly AgentMessageAttachment[];
+    let messageAttachments: readonly AgentMessageAttachment[] = [];
     try {
-      const uploads = Promise.all(
-        message.files.map((attachment) =>
-          resolvePromptAttachment(attachment, async (browserAttachment) => {
-            const uploaded = uploadedAttachments.current.get(browserAttachment.id);
-            if (uploaded !== undefined) {
-              return uploaded;
-            }
-            return uploadOnce(attachmentUploadPromises.current, browserAttachment.id, async () => {
-              const idempotencyKey =
-                submission?.uploadKey(browserAttachment.id, createUuid) ??
-                uploadAttempts.current.get(browserAttachment.id) ??
-                createUuid();
-              if (!submission) uploadAttempts.current.set(browserAttachment.id, idempotencyKey);
-              const response = await client.uploadAttachment(
-                projectId,
-                {
-                  content: browserAttachment.file,
-                  kind: browserAttachment.kind,
-                  name: browserAttachment.name,
-                },
-                { idempotencyKey },
-              );
-              if (isCurrentScope(requestScope)) {
-                uploadedAttachments.current.set(browserAttachment.id, response.attachment);
-              }
-              return response.attachment;
-            });
-          }),
-        ),
-      );
-      messageAttachments = await (stop?.wait(uploads) ?? uploads);
+      if (message.files.length) {
+        const upload = createPromptUploader(
+          controller,
+          (input, idempotencyKey) => client.uploadAttachment(projectId, input, { idempotencyKey }),
+          submission,
+        );
+        const uploads = mapPromptAttachments(
+          message.files,
+          (attachment) => resolvePromptAttachment(attachment, upload),
+          stop?.signal,
+        );
+        messageAttachments = await (stop?.wait(uploads) ?? uploads);
+      }
       input = {
         attachments: [...messageAttachments],
         skills: skills.map((skill) => ({ id: skill.id, name: skill.name })),

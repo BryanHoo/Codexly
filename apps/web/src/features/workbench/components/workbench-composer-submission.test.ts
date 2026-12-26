@@ -142,6 +142,44 @@ function createHarness(overrides: Partial<ComposerSubmissionOptions> = {}) {
 }
 
 describe("createComposerSubmission", () => {
+  it("批量发附件时只并行上传一部分，完成顺序不改变消息中的文件顺序", async () => {
+    const h = createHarness();
+    const files = Array.from({ length: 9 }, (_, i) => {
+      const file = new File(["data"], String(i) + ".txt", { type: "text/plain" });
+      return {
+        file,
+        id: file.name,
+        kind: "file",
+        mediaType: file.type,
+        name: file.name,
+        previewUrl: "",
+        size: file.size,
+        source: "browser",
+      } as const;
+    });
+    const first = Promise.withResolvers<undefined>();
+    let active = 0;
+    let peak = 0;
+    h.uploadAttachment.mockImplementation(async (_, { name }) => {
+      peak = Math.max(peak, ++active);
+      if (name === files[0]?.name) await first.promise;
+      else await Promise.resolve();
+      active--;
+      return { attachment: { id: name, name, size: 4, kind: "file", mediaType: "text/plain" } };
+    });
+    const pending = h.submit({ files, text: "检查文件" });
+    await vi.waitFor(() => {
+      expect(h.uploadAttachment).toHaveBeenCalledTimes(files.length);
+    });
+    first.resolve(undefined);
+    await pending;
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(4);
+    expect(h.submitTask.mock.calls[0]?.[1]).toMatchObject({
+      input: { attachments: files.map(({ id }) => ({ id })) },
+    });
+  });
+
   it("上传前拒绝模型不支持的图片，同一附件并发解析只上传一次", async () => {
     const file = new File(["image"], "image.png", { type: "image/png" });
     const image = {

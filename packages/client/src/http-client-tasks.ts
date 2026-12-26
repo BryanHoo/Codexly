@@ -412,6 +412,9 @@ export class TaskHttpClient extends SessionHttpClient {
   ): Promise<AgentAttachmentUploadResponse> {
     const body = new FormData();
     body.set("attachment", input.content, input.name);
+    // 默认给超过 1 MiB 的部分按每 MiB 4 秒留出传输时间，避免大附件与小请求共用截止时间。
+    // 显式设置的超时和调用方取消信号仍然优先，超时后不自动重发写请求。
+    const extraMiB = Math.max(0, Math.ceil(input.content.size / 1_048_576) - 1);
     return this.request(
       `${projectPath(projectId)}/attachments/${input.kind}`,
       AgentAttachmentUploadResponseSchema,
@@ -425,7 +428,7 @@ export class TaskHttpClient extends SessionHttpClient {
       AgentMutationErrorSchema,
       {
         ...(options.signal === undefined ? {} : { signal: options.signal }),
-        timeoutMs: this.requestTimeouts.mutationMs,
+        timeoutMs: this.uploadTimeoutOverride ?? this.requestTimeouts.mutationMs + extraMiB * 4_000,
       },
     );
   }

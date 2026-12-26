@@ -1,4 +1,37 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { v4 as createUuid } from "uuid";
+import type { AgentAttachment, AgentAttachmentUploadResponse } from "@codexly/protocol";
+import type { BrowserPromptInputAttachment } from "../agent/prompt-input-context.js";
+import { uploadOnce } from "@codexly/frontend-core/composer-submission";
+
+export function createPromptUploader(
+  scope: {
+    attachmentUploadPromises: { current: Map<string, Promise<AgentAttachment>> };
+    uploadedAttachments: { current: Map<string, AgentAttachment> };
+    uploadAttempts: { current: Map<string, string> };
+  },
+  upload: (
+    input: { content: File; kind: AgentAttachment["kind"]; name: string },
+    key: string,
+  ) => Promise<AgentAttachmentUploadResponse>,
+  submission?: ReturnType<typeof beginTaskPrompt>,
+) {
+  // 排队期间可能切换项目。捕获本次批次的三个映射，后续文件不会读写新任务的上传记录。
+  const pending = scope.attachmentUploadPromises.current;
+  const uploaded = scope.uploadedAttachments.current;
+  const attempts = scope.uploadAttempts.current;
+  return async ({ id, file, kind, name }: BrowserPromptInputAttachment) => {
+    const cached = uploaded.get(id);
+    if (cached) return cached;
+    return uploadOnce(pending, id, async () => {
+      const key = submission?.uploadKey(id, createUuid) ?? attempts.get(id) ?? createUuid();
+      if (!submission) attempts.set(id, key);
+      const { attachment } = await upload({ content: file, kind, name }, key);
+      uploaded.set(id, attachment);
+      return attachment;
+    });
+  };
+}
 
 type Attempt = Readonly<{ fingerprint: string; key: string }>;
 type Submission = Readonly<{

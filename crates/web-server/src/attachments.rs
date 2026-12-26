@@ -6,7 +6,6 @@ use axum::{
 use codexly_service::{encoding::encode_lower_hex, workspace};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use tokio::io::AsyncWriteExt;
 
 fn too_large() -> Response {
     error(
@@ -36,8 +35,7 @@ pub async fn upload(
         .filter(|k| !k.trim().is_empty() && k.len() <= 256)
         .ok_or_else(invalid)?;
     let kind = &path["kind"];
-    let limit = workspace::max_content_bytes(kind).map_err(|_| invalid())?;
-    let mut field = form
+    let field = form
         .next_field()
         .await
         .map_err(|_| invalid())?
@@ -53,27 +51,20 @@ pub async fn upload(
         })
         .ok_or_else(invalid)?
         .to_owned();
-    // 先流式写入独占临时目录。断开连接或验证失败时由 TempDir 清理未完成文件。
-    let temp = tempfile::tempdir().map_err(|_| unavailable())?;
-    let source = temp.path().join(&name);
-    let mut output = tokio::fs::File::create_new(&source)
-        .await
-        .map_err(|_| unavailable())?;
-    let mut size = 0;
-    while let Some(chunk) = field.chunk().await.map_err(|_| invalid())? {
-        size += chunk.len();
-        if size > limit {
-            return Err(too_large());
-        }
-        output.write_all(&chunk).await.map_err(|_| unavailable())?;
-    }
-    drop(field);
-    if size == 0 || form.next_field().await.map_err(|_| invalid())?.is_some() {
+    let upload = workspace::store_web_attachment(
+        &state.config.application_directory,
+        project,
+        kind,
+        &name,
+        field,
+    )
+    .await
+    .map_err(upload_error)?;
+    // 确认表单没有额外字段才移交目录，断连或拒收时自动清理半成品。
+    if form.next_field().await.map_err(|_| invalid())?.is_some() {
         return Err(invalid());
     }
-    output.flush().await.map_err(|_| unavailable())?;
-    drop(output);
-    register(&state, project, kind, key, &source).await
+    register(&state, project, key, upload).await
 }
 
 pub async fn import_host(
@@ -109,28 +100,31 @@ pub async fn import_host(
     if !catalog::allowed(&state, &source).await {
         return Err(invalid());
     }
-    register(&state, project, kind, key, &source).await
-}
-
-async fn register(
-    state: &Server,
-    project: &str,
-    kind: &str,
-    key: &str,
-    source: &std::path::Path,
-) -> Result<Response, Response> {
-    let (imported, dir) = workspace::import_web_attachment(
+    let upload = workspace::import_web_attachment(
         &state.config.application_directory,
         project,
         kind,
         source.to_str().ok_or_else(invalid)?,
     )
     .await
-    .map_err(|e| match e {
+    .map_err(upload_error)?;
+    register(&state, project, key, upload).await
+}
+
+fn upload_error(error: workspace::WorkspaceError) -> Response {
+    match error {
         workspace::WorkspaceError::AttachmentTooLarge { .. } => too_large(),
         workspace::WorkspaceError::InvalidPath => invalid(),
         _ => unavailable(),
-    })?;
+    }
+}
+
+async fn register(
+    state: &Server,
+    project: &str,
+    key: &str,
+    (imported, dir): (workspace::AttachmentResponse, tempfile::TempDir),
+) -> Result<Response, Response> {
     let mut item = imported.attachment;
     // Web 只公开不含本地路径的标识。实际路径由 Rust 生成并按项目登记，禁止客户端指定。
     let public = encode_lower_hex(Sha256::digest(json!([project, key]).to_string()));

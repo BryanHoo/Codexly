@@ -1,5 +1,5 @@
 import type { AgentAttachment } from "@/protocol/index.js";
-import { v4 as createUuid } from "uuid";
+import { createPromptUploader } from "@codexly/ui/core/task-prompt-submission";
 
 import type {
   PromptInputAttachment,
@@ -88,38 +88,13 @@ export function createProjectDraftComposerActions({
   uploadAttempts,
   uploadedAttachments,
 }: ProjectDraftComposerActionsOptions) {
-  const uploadAttachment = async (
-    attachment: Parameters<Parameters<typeof persistPromptAttachments>[1]>[0],
-  ) => {
-    const cached = uploadedAttachments.current.get(attachment.id);
-    if (cached !== undefined) return cached;
-    const pendingUpload = attachmentUploadPromises.current.get(attachment.id);
-    if (pendingUpload !== undefined) return pendingUpload;
-    const idempotencyKey = uploadAttempts.current.get(attachment.id) ?? createUuid();
-    uploadAttempts.current.set(attachment.id, idempotencyKey);
-    const uploadPromise = client
-      .uploadAttachment(
-        projectId,
-        {
-          content: attachment.file,
-          kind: attachment.kind,
-          name: attachment.name,
-        },
-        { idempotencyKey },
-      )
-      .then((response) => {
-        uploadedAttachments.current.set(attachment.id, response.attachment);
-        return response.attachment;
-      });
-    attachmentUploadPromises.current.set(attachment.id, uploadPromise);
-    try {
-      return await uploadPromise;
-    } finally {
-      if (attachmentUploadPromises.current.get(attachment.id) === uploadPromise) {
-        attachmentUploadPromises.current.delete(attachment.id);
-      }
-    }
-  };
+  const persist = (files: readonly PromptInputAttachment[]) => persistPromptAttachments(
+    files,
+    createPromptUploader(
+      { attachmentUploadPromises, uploadAttempts, uploadedAttachments },
+      (input, idempotencyKey) => client.uploadAttachment(projectId, input, { idempotencyKey }),
+    ),
+  );
 
   const changeAttachments = (files: readonly PromptInputAttachment[]) => {
     onAttachmentsChange(files);
@@ -134,7 +109,7 @@ export function createProjectDraftComposerActions({
     }
     if (projectDraftStore.readWorking(projectId, draftId) === undefined) return;
     // 选择后立即稳定化浏览器附件，工作副本可跨任务和重启继续恢复。
-    void persistPromptAttachments(files, uploadAttachment)
+    void persist(files)
       .then((persisted) => {
         const current = projectDraftStore.readWorking(projectId, draftId);
         if (current === undefined || !hasSameAttachmentSelection(current.attachments, files)) return;
@@ -170,10 +145,7 @@ export function createProjectDraftComposerActions({
       setIsSubmitting(true);
       setMutationError(null);
       try {
-        const persistedAttachments = await persistPromptAttachments(
-          attachments,
-          uploadAttachment,
-        );
+        const persistedAttachments = await persist(attachments);
         const draft = {
           attachments: persistedAttachments,
           content: skillEditorRef.current?.getContent() ?? promptContent,

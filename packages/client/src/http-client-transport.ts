@@ -183,6 +183,7 @@ export class CodexlyTransport {
   protected readonly baseUrl: string;
   protected readonly fetchImplementation: typeof globalThis.fetch;
   protected readonly requestTimeouts: CodexlyRequestTimeouts;
+  protected readonly uploadTimeoutOverride: number | undefined;
   protected readonly webSocketFactory: WebSocketFactory;
   protected readonly unauthorizedListeners = new Set<UnauthorizedListener>();
   #projectCapacityListener: (() => void) | undefined;
@@ -190,6 +191,7 @@ export class CodexlyTransport {
   public constructor(options: CodexlyClientOptions = {}) {
     this.baseUrl = options.baseUrl?.replace(/\/$/u, "") ?? "";
     this.fetchImplementation = options.fetch ?? globalThis.fetch.bind(globalThis);
+    this.uploadTimeoutOverride = options.requestTimeouts?.mutationMs;
     this.requestTimeouts = {
       mutationMs: options.requestTimeouts?.mutationMs ?? 60_000,
       queryMs: options.requestTimeouts?.queryMs ?? 30_000,

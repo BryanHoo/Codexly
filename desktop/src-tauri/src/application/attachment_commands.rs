@@ -8,10 +8,6 @@ use super::{error::AppError, state::AppState, task_workspace};
 use crate::infrastructure::filesystem::list_host_files as read_host_files;
 use crate::{domain::conversation::AgentPromptInput, infrastructure::workspace};
 
-const MAX_TEXT_BYTES: u64 = 1024 * 1024;
-const MAX_AUDIO_BYTES: u64 = 50 * 1024 * 1024;
-const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
-const MAX_IMAGE_BYTES: u64 = 50 * 1024 * 1024;
 use workspace::AttachmentBudget;
 #[cfg(test)]
 use workspace::{MAX_FILE_TOTAL_BYTES, MAX_IMAGE_TOTAL_BYTES, MAX_IMAGES};
@@ -207,11 +203,12 @@ pub async fn resolve_prompt_attachments(
                         matches!(value, "auto" | "low" | "high" | "original")
                     }) =>
             {
-                MAX_IMAGE_BYTES
+                workspace::max_content_bytes("image")? as u64
             }
-            Some("text") if detail.is_none() => MAX_TEXT_BYTES,
-            Some("file") if detail.is_none() && is_audio_path(&path) => MAX_AUDIO_BYTES,
-            Some("file") if detail.is_none() => MAX_FILE_BYTES,
+            // 音视频在 ACP 中作为普通文件链接传递，发送与上传使用同一份大小校验。
+            Some(kind @ ("text" | "file")) if detail.is_none() => {
+                workspace::max_content_bytes(kind)? as u64
+            }
             _ => return Err(AppError::FilesystemRequestFailed),
         };
         if metadata.len() > max_bytes
@@ -248,17 +245,6 @@ pub async fn resolve_prompt_attachments(
         );
     }
     Ok(())
-}
-
-fn is_audio_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|value| value.to_str())
-        .is_some_and(|value| {
-            matches!(
-                value.to_ascii_lowercase().as_str(),
-                "m4a" | "mp3" | "ogg" | "wav" | "webm"
-            )
-        })
 }
 
 fn is_image_path(path: &Path) -> bool {
@@ -331,7 +317,7 @@ mod tests {
         let source = root.join("archive.zip");
         fs::File::create(&source)
             .unwrap()
-            .set_len(MAX_FILE_BYTES + 1)
+            .set_len(workspace::max_content_bytes("file").unwrap() as u64 + 1)
             .unwrap();
 
         let error = import_attachment_without_codex(

@@ -1,3 +1,4 @@
+import { mapPromptAttachments } from "@codexly/frontend-core/composer-submission";
 import type { ApplicationPreferences } from "@codexly/protocol/application-preferences";
 import type { AcpPromptStopAttempt } from "@codexly/ui/core/acp-prompt-stop";
 import type { AcpPlanPromptProps } from "@codexly/ui/core/acp-plan-contract";
@@ -196,22 +197,13 @@ export async function persistPromptAttachments(
   attachments: readonly PromptInputAttachment[],
   uploadBrowserAttachment: (attachment: BrowserPromptInputAttachment) => Promise<AgentAttachment>,
 ): Promise<readonly PromptInputAttachment[]> {
-  const persisted = new Array<PromptInputAttachment>(attachments.length);
-  let nextIndex = 0;
-  const persistNext = async (): Promise<void> => {
-    while (nextIndex < attachments.length) {
-      // 固定两路并发，避免多个大附件同时复制到 WebView 与 Rust 堆。
-      const index = nextIndex;
-      nextIndex += 1;
-      const resolved = await resolvePromptAttachment(attachments[index]!, uploadBrowserAttachment);
-      persisted[index] = {
-        attachment: resolved,
-        ...resolved,
-        previewUrl: resolved.kind === "image" ? buildNativeAssetUrl(resolved.id) : "",
-        source: "host",
-      };
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(2, attachments.length) }, persistNext));
-  return persisted;
+  return mapPromptAttachments(attachments, async (attachment): Promise<PromptInputAttachment> => {
+    const resolved = await resolvePromptAttachment(attachment, uploadBrowserAttachment);
+    return {
+      attachment: resolved,
+      ...resolved,
+      previewUrl: resolved.kind === "image" ? buildNativeAssetUrl(resolved.id) : "",
+      source: "host",
+    };
+  });
 }

@@ -95,9 +95,9 @@ export function useWorkbenchComposerController(
       startTurnAttempt.current = undefined;
       steerTurnAttempt.current = undefined;
       interruptAttempt.current = undefined;
-      attachmentUploadPromises.current.clear();
-      uploadedAttachments.current.clear();
-      uploadAttempts.current.clear();
+      attachmentUploadPromises.current = new Map();
+      uploadedAttachments.current = new Map();
+      uploadAttempts.current = new Map();
       commandAttempts.current.clear();
     },
     [setIsSubmitting, setMutationError],

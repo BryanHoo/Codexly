@@ -79,6 +79,34 @@ pub(super) async fn provider_input(input: AgentPromptInput) -> Result<Value, App
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    #[tokio::test]
+    async fn large_recording_is_sent_as_an_authorized_file_without_reading_audio() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("attachments/p");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("recording.webm");
+        let size = 50 * 1024 * 1024 + 1;
+        std::fs::File::create(&file).unwrap().set_len(size).unwrap();
+        let mut prompt = json!({"text":"","skills":[],"attachments":[{
+            "id":file,"kind":"file","name":"recording.webm","size":size,"mediaType":"audio/webm"
+        }]});
+        let (input, _) = super::prepare(root.path(), "p", "task", prompt.clone())
+            .await
+            .unwrap();
+        let payload = super::provider_input(input).await.unwrap();
+        assert_eq!(payload["files"][0]["name"], "recording.webm");
+        assert_eq!(
+            payload["files"][0]["path"],
+            file.canonicalize().unwrap().to_str().unwrap()
+        );
+        prompt["attachments"][0]["size"] = json!(size - 1);
+        assert!(
+            super::prepare(root.path(), "p", "task", prompt)
+                .await
+                .is_err()
+        );
+    }
     #[tokio::test]
     async fn dropped_directory_preserves_original_path_and_project_ownership() {
         let root = tempfile::tempdir().unwrap();

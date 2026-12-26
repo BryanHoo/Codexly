@@ -6,12 +6,20 @@ use std::{
 };
 
 use sha2::{Digest, Sha256};
-use tokio::{io::AsyncWriteExt, time::Instant};
+use tokio::{
+    io::AsyncWriteExt,
+    sync::{Semaphore, SemaphorePermit, oneshot},
+    time::Instant,
+};
 use uuid::Uuid;
 
 use super::{Attachment, AttachmentResponse, WorkspaceError};
 
+static UPLOAD_SLOTS: Semaphore = Semaphore::const_new(8);
+
 struct Upload {
+    _slot: SemaphorePermit<'static>,
+    _lifetime: oneshot::Sender<()>,
     expires: Instant,
     file: tokio::fs::File,
     path: tempfile::TempPath,
@@ -56,35 +64,26 @@ pub async fn store_chunk(
     if bytes.is_empty() || bytes.len() > 2 * 1024 * 1024 || end > total {
         return Err(WorkspaceError::InvalidPath);
     }
-    let pending = {
-        let mut uploads = uploads();
-        if offset == 0 {
-            if uploads.len() >= 8 || uploads.contains_key(&id) || kind == "text" {
+    let mut reservation = Reservation(None);
+    let mut upload = if offset == 0 {
+        if kind == "text" || uploads().contains_key(&id) {
+            return Err(WorkspaceError::InvalidPath);
+        }
+        let kind = super::validate_content(kind, name, bytes)?;
+        super::validate_size(total, super::max_content_bytes(kind)?, kind)?;
+        // 只有首片排队，续片沿用原名额。等待时不持有会话锁，否则满载时无法完成已有上传。
+        let slot = UPLOAD_SLOTS
+            .acquire()
+            .await
+            .map_err(std::io::Error::other)?;
+        {
+            let mut uploads = uploads();
+            if uploads.contains_key(&id) {
                 return Err(WorkspaceError::InvalidPath);
             }
             uploads.insert(id, None);
-            None
-        } else {
-            let slot = uploads.get_mut(&id).ok_or(WorkspaceError::InvalidPath)?;
-            let pending = slot.as_ref().ok_or(WorkspaceError::InvalidPath)?;
-            if pending.directory != directory
-                || pending.attachment.kind != kind
-                || pending.attachment.name != name
-                || pending.total != total
-                || pending.attachment.size != offset
-            {
-                return Err(WorkspaceError::InvalidPath);
-            }
-            slot.take()
         }
-    };
-    let mut reservation = Reservation(Some(id));
-    let mut upload = if let Some(upload) = pending {
-        upload
-    } else {
-        let kind = super::validate_content(kind, name, bytes)?;
-        let max = super::max_content_bytes(kind)?;
-        super::validate_size(total, max, kind)?;
+        reservation.0 = Some(id);
         let (directory, file, path) = tokio::task::spawn_blocking(move || {
             std::fs::create_dir_all(&directory)?;
             let (file, path) = tempfile::NamedTempFile::new_in(&directory)?.into_parts();
@@ -92,39 +91,14 @@ pub async fn store_chunk(
         })
         .await
         .map_err(std::io::Error::other)??;
-        Upload {
-            expires: Instant::now() + Duration::from_secs(1800),
-            file: tokio::fs::File::from_std(file),
-            path,
-            hash: super::content_hasher(project_id, name),
-            total,
-            directory,
-            attachment: Attachment {
-                id: String::new(),
-                kind,
-                media_type: super::media_type(name, bytes).to_owned(),
-                name: name.to_owned(),
-                size: 0,
-            },
-        }
-    };
-    upload.hash.update(bytes);
-    upload.file.write_all(bytes).await?;
-    upload.attachment.size = end;
-    if end < total {
-        let expires = upload.expires;
-        {
-            let mut uploads = uploads();
-            if Instant::now() >= expires {
-                return Err(WorkspaceError::InvalidPath);
-            }
-            uploads.insert(id, Some(upload));
-            reservation.0 = None;
-        }
-        if offset == 0 {
+        let expires = Instant::now() + Duration::from_secs(1800);
+        let (lifetime, done) = oneshot::channel();
+        if end < total {
             tokio::spawn(async move {
-                tokio::time::sleep_until(expires).await;
-                // ID 可复用，旧定时器不能清除新会话。解锁后再删除临时文件。
+                // 上传完成或失败时发送端随会话销毁，立即撤销超时等待。
+                if tokio::time::timeout_at(expires, done).await.is_ok() {
+                    return;
+                }
                 let expired = {
                     let mut uploads = uploads();
                     if uploads
@@ -140,6 +114,48 @@ pub async fn store_chunk(
                 drop(expired);
             });
         }
+        Upload {
+            _slot: slot,
+            _lifetime: lifetime,
+            expires,
+            file: tokio::fs::File::from_std(file),
+            path,
+            hash: super::content_hasher(project_id, name),
+            total,
+            directory,
+            attachment: Attachment {
+                id: String::new(),
+                kind,
+                media_type: super::media_type(name, bytes).to_owned(),
+                name: name.to_owned(),
+                size: 0,
+            },
+        }
+    } else {
+        let mut uploads = uploads();
+        let slot = uploads.get_mut(&id).ok_or(WorkspaceError::InvalidPath)?;
+        let pending = slot.as_ref().ok_or(WorkspaceError::InvalidPath)?;
+        if pending.directory != directory
+            || pending.attachment.kind != kind
+            || pending.attachment.name != name
+            || pending.total != total
+            || pending.attachment.size != offset
+        {
+            return Err(WorkspaceError::InvalidPath);
+        }
+        reservation.0 = Some(id);
+        slot.take().ok_or(WorkspaceError::InvalidPath)?
+    };
+    upload.hash.update(bytes);
+    upload.file.write_all(bytes).await?;
+    upload.attachment.size = end;
+    if end < total {
+        let mut uploads = uploads();
+        if Instant::now() >= upload.expires {
+            return Err(WorkspaceError::InvalidPath);
+        }
+        uploads.insert(id, Some(upload));
+        reservation.0 = None;
         return Ok(None);
     }
     upload.file.flush().await?;
@@ -154,6 +170,33 @@ pub async fn store_chunk(
     Ok(Some(AttachmentResponse {
         attachment: upload.attachment,
     }))
+}
+
+#[tokio::test]
+async fn busy_uploads_should_wait_without_blocking_remaining_chunks() {
+    let root = tempfile::tempdir().unwrap();
+    let send = |id, offset| store_chunk(root.path(), "p", "file", "a.dat", (id, offset, 2), b"x");
+    let mut ids = Vec::new();
+    for _ in 0..8 {
+        let id = Uuid::new_v4();
+        assert!(send(id, 0).await.unwrap().is_none());
+        ids.push(id);
+    }
+    let next = Uuid::new_v4();
+    let start = send(next, 0);
+    tokio::pin!(start);
+    tokio::select! {
+        biased;
+        result = &mut start => panic!("应等待可用上传名额，实际返回 {result:?}"),
+        _ = std::future::ready(()) => {}
+    }
+    assert!(send(ids.pop().unwrap(), 1).await.unwrap().is_some());
+    assert!(start.await.unwrap().is_none());
+    ids.push(next);
+    for id in ids {
+        let file = send(id, 1).await.unwrap().unwrap().attachment;
+        assert_eq!(std::fs::read(file.id).unwrap(), b"xx");
+    }
 }
 
 #[tokio::test]

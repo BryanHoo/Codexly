@@ -1,6 +1,5 @@
-import { uploadOnce } from "@codexly/frontend-core/composer-submission";
 import type { AgentAttachment } from "@codexly/protocol";
-import { v4 as createUuid } from "uuid";
+import { createPromptUploader } from "@codexly/ui/core/task-prompt-submission";
 
 import type {
   PromptInputAttachment,
@@ -59,24 +58,6 @@ export function createProjectTodoComposerActions({
   uploadAttempts = { current: new Map() },
   uploadedAttachments = { current: new Map() },
 }: ProjectTodoComposerActionsOptions) {
-  const uploadAttachment = async (
-    attachment: Extract<PromptInputAttachment, { source: "browser" }>,
-  ) => {
-    const cached = uploadedAttachments.current.get(attachment.id);
-    if (cached !== undefined) return cached;
-    return uploadOnce(attachmentUploadPromises.current, attachment.id, async () => {
-      const idempotencyKey = uploadAttempts.current.get(attachment.id) ?? createUuid();
-      uploadAttempts.current.set(attachment.id, idempotencyKey);
-      const response = await client.uploadAttachment(
-        projectId,
-        { content: attachment.file, kind: attachment.kind, name: attachment.name },
-        { idempotencyKey },
-      );
-      uploadedAttachments.current.set(attachment.id, response.attachment);
-      return response.attachment;
-    });
-  };
-
   const save = async () => {
     if (!hasComposerInput || isSubmitting) return;
     await actionLock.run(async () => {
@@ -86,7 +67,11 @@ export function createProjectTodoComposerActions({
         const persistedAttachments = await persistPromptAttachments(
           projectId,
           attachments,
-          uploadAttachment,
+          createPromptUploader(
+            { attachmentUploadPromises, uploadAttempts, uploadedAttachments },
+            (input, idempotencyKey) =>
+              client.uploadAttachment(projectId, input, { idempotencyKey }),
+          ),
         );
         const draft = {
           attachments: persistedAttachments,

@@ -44,6 +44,34 @@ export function promptInputError(
   if (unsupported === "audio") return "composer.modelAudioInputUnsupported";
 }
 
+// 发送和暂存共用同一批处理策略。给输入与控制请求留出资源，按原选择顺序组装结果。
+export async function mapPromptAttachments<T, R>(
+  files: readonly T[],
+  resolve: (file: T) => Promise<R>,
+  signal?: AbortSignal,
+): Promise<R[]> {
+  const cores = typeof navigator === "undefined" ? 4 : navigator.hardwareConcurrency || 4;
+  const concurrency = Math.min(files.length, 4, Math.max(2, Math.floor(cores / 2)));
+  const results = new Array<R>(files.length);
+  const queue = files.entries();
+  let failed = false;
+  async function worker() {
+    for (const [index, file] of queue) {
+      if (failed) return;
+      signal?.throwIfAborted();
+      try {
+        results[index] = await resolve(file);
+      } catch (error) {
+        // 已开始的上传可能同时被草稿引用，保留其回执，只停止派发本批剩余文件。
+        failed = true;
+        throw error;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  return results;
+}
+
 // 草稿保存和发送可同时请求同一附件。切换任务后，旧请求不得清掉新作用域的上传。
 export async function uploadOnce<T>(
   pending: Map<string, Promise<T>>,

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use futures_util::{Stream, StreamExt};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -101,14 +102,71 @@ pub async fn import_web_attachment(
     kind: &str,
     source: &str,
 ) -> Result<(AttachmentResponse, tempfile::TempDir), WorkspaceError> {
+    let dir = web_upload_directory(app_data, project_id).await?;
+    let item = import_into(dir.path(), project_id, kind, source).await?;
+    Ok((item, dir))
+}
+
+async fn web_upload_directory(
+    app_data: &Path,
+    project_id: &str,
+) -> Result<tempfile::TempDir, WorkspaceError> {
     validate_project_id(project_id)?;
     let root = attachment_directory(app_data, project_id);
     tokio::fs::create_dir_all(&root).await?;
-    let dir = tempfile::Builder::new()
+    Ok(tempfile::Builder::new()
         .prefix("web-upload-")
-        .tempdir_in(root)?;
-    let item = import_into(dir.path(), project_id, kind, source).await?;
-    Ok((item, dir))
+        .tempdir_in(root)?)
+}
+
+/// 网络上传直接写入登记用的独占目录，避免先落到系统临时盘，再整份读回、复制。
+pub async fn store_web_attachment<B: AsRef<[u8]>, E>(
+    app_data: &Path,
+    project_id: &str,
+    kind: &str,
+    name: &str,
+    mut stream: impl Stream<Item = Result<B, E>> + Unpin,
+) -> Result<(AttachmentResponse, tempfile::TempDir), WorkspaceError> {
+    validate_name(name)?;
+    let maximum_bytes = max_content_bytes(kind)?;
+    let dir = web_upload_directory(app_data, project_id).await?;
+    let path = dir.path().join("body");
+    let file = tokio::fs::File::create_new(&path).await?;
+    let mut output = tokio::io::BufWriter::with_capacity(64 * 1024, file);
+    let mut hash = content_hasher(project_id, name);
+    let mut size = 0usize;
+    // 分片边界可能落在魔数或多字节字符中。只有受限的文本附件需要校验完整 UTF-8。
+    let keep = if kind == "text" { maximum_bytes } else { 16 };
+    let mut sample = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| WorkspaceError::InvalidPath)?;
+        let bytes = chunk.as_ref();
+        if bytes.len() > maximum_bytes - size {
+            return Err(WorkspaceError::AttachmentTooLarge { maximum_bytes });
+        }
+        size += bytes.len();
+        sample.extend_from_slice(&bytes[..bytes.len().min(keep - sample.len())]);
+        hash.update(bytes);
+        output.write_all(bytes).await?;
+    }
+    let kind = validate_content(kind, name, &sample)?;
+    output.flush().await?;
+    output.get_ref().sync_data().await?;
+    drop(output);
+    let target = dir.path().join(format!(
+        "{}{}",
+        encode_lower_hex(hash.finalize()),
+        safe_extension(name)
+    ));
+    tokio::fs::rename(path, &target).await?;
+    let attachment = Attachment {
+        id: target.to_string_lossy().into_owned(),
+        kind,
+        media_type: media_type(name, &sample).to_owned(),
+        name: name.to_owned(),
+        size,
+    };
+    Ok((AttachmentResponse { attachment }, dir))
 }
 
 async fn import_into(

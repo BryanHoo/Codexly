@@ -11,6 +11,31 @@ import {
 } from "./http-client.test-support.js";
 
 describe("CodexlyClient task mutations", () => {
+  it("allows more time for large uploads while respecting cancellation and explicit timeouts", async () => {
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation(() => new AbortController().signal);
+    const fetch = vi.fn<typeof globalThis.fetch>(() =>
+      Promise.resolve(jsonResponse({ attachment })),
+    );
+    const client = new CodexlyClient({ fetch });
+    const large = {
+      content: new Blob([new Uint8Array(2 * 1024 * 1024)]),
+      kind: "file",
+      name: "a.dat",
+    } as const;
+    const controller = new AbortController();
+    await client.uploadAttachment("p", { ...large, content: new Blob(["abc"]) });
+    await client.uploadAttachment("p", large, { signal: controller.signal });
+    const configured = new CodexlyClient({ fetch, requestTimeouts: { mutationMs: 5000 } });
+    await configured.uploadAttachment("p", large);
+    expect(timeout.mock.calls[0]?.[0]).toBe(60_000);
+    expect(timeout.mock.calls[1]?.[0]).toBeGreaterThan(60_000);
+    expect(timeout.mock.calls[2]?.[0]).toBe(5000);
+    controller.abort();
+    expect(fetch.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+  });
+
   it("sends typed task and turn mutations with idempotency keys", async () => {
     const runningTurn = {
       completedAt: null,
