@@ -39,15 +39,15 @@ describe("runtime warning lifetime", () => {
   });
 
   it.each([
-    { type: "message.delta", itemId: "reply", payload: { text: "继续" } },
-    { type: "plan.delta", itemId: "plan", payload: { text: "继续" } },
+    { type: "message.delta", itemId: "reply", payload: { delta: "继续" } },
+    { type: "plan.delta", itemId: "plan", payload: { delta: "继续" } },
     { type: "command.output_delta", itemId: "command", payload: { delta: "继续" } },
   ] as const)("keeps runtime warnings after $type", (output) => {
     const store = createTaskStore({ projectId: "project", taskId: "task" }, response);
     store.getState().applyEvents([warning(1, "runtime_warning"), warning(2, "model_verification")]);
     expect(store.getState().notices).toHaveLength(2);
 
-    store.getState().applyEvents([{ ...eventBase, ...output, turnId: "turn", sequence: 3 } as AgentEvent]);
+    store.getState().applyEvents([{ ...eventBase, ...output, turnId: "turn", sequence: 3 }]);
 
     expect(store.getState().notices.map((notice) => notice.payload.code)).toEqual(["runtime_warning", "model_verification"]);
   });
