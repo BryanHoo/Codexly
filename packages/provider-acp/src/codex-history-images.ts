@@ -1,4 +1,3 @@
-import type { ContentBlock } from "@agentclientprotocol/sdk/unstable";
 import { detectImageMediaType } from "@codexly/core/historical-attachment-files";
 import type { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
 import {
@@ -16,8 +15,15 @@ const continuation = /^回答续文-[1-9][0-9]*\.txt$/u;
 const maxEncoded = Math.ceil(MAX_AGENT_IMAGE_BYTES / 3) * 4;
 // 旧回合最多保留 512 KiB 内联文字和 12 MiB 续文。
 const maxLegacyText = (12 * 1024 + 512) * 1024;
-type ImageBlock = Extract<ContentBlock, { type: "image" }>;
-type TextBlock = Extract<ContentBlock, { type: "text" }>;
+interface ImageBlock {
+  type: "image";
+  data: string;
+  mimeType: string;
+}
+interface TextBlock {
+  type: "text";
+  text: string;
+}
 
 /** Codex 回放把原生 input_image 拼入同一条用户文字。只识别完整的媒体标记。 */
 export function codexHistoryImageBlocks(text: string): (TextBlock | ImageBlock)[] | undefined {

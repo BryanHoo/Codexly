@@ -1,0 +1,31 @@
+[package]
+name = "codefree-o-acp"
+version = "0.1.5"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[dependencies]
+agent-client-protocol = { version = "=5.10.0", default-features = false, features = ["unstable_session_fork", "unstable_session_cursors"] }
+futures-util = { version = "0.3.32", features = ["sink"] }
+getrandom = "0.4.3"
+jiff = { version = "0.2.35", default-features = false, features = ["std"] }
+percent-encoding = "2.3.2"
+reqwest = { version = "0.13.2", default-features = false, features = ["stream"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+tokio = { version = "1.50.0", features = ["process", "io-std", "io-util", "rt", "sync", "macros", "time", "fs", "signal"] }
+tokio-util = { version = "0.7.18", features = ["codec", "io", "rt"] }
+uuid = { version = "1.28.0", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "=0.32.0", features = ["signal"] }
+
+[target.'cfg(windows)'.dependencies]
+dunce = "1.0.5"
+windows-process-platform = { path = "../../desktop/src-tauri/native/windows-process-platform", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dev-dependencies]
+tempfile = "3.27.0"

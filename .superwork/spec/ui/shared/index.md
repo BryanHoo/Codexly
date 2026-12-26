@@ -14,7 +14,7 @@
 ## 契约与检查项
 
 - 回合运行期间在输入框上方显示耗时、工具调用次数与平均输出速率，引导消息和问答卡片保留各自空间。输出速率等于当前回合累计输出 Token 数除以累计生成秒数。首个前台回复或推理分块开始计时，工具、命令或审批开始时暂停并保留读数，下一段前台输出恢复累计。普通流式间隔继续计时。已收到的分块使用服务端事件间隔，复用页内秒级时钟刷新。有效生成时间不足一秒、速率不可计算或一位小数显示为零时隐藏速率及分隔点。同一会话同步快照时保留运行回合的累计值，回合结束时隐藏状态行。回归入口为 [双端计时与速率](../../../../desktop/tests/browser/turn-processing-alignment.browser.test.tsx) 和 [Web 输入区布局](../../../../tests/e2e/app-shell-composer-drafts.spec.ts)。
-- ACP Agent 可通过 `usage_update` 的 `update._meta["codexly.dev/turnOutputTokens"]` 上报当前回合的累计输出 Token 数，取非负安全整数。用量上报校正已接收正文的估算，新增正文每四个 UTF-8 字节估算一个 Token，计数回退时回到整回合文本估算。只统计前台助手的回复和推理。标准 `used` 和 `size` 用于上下文展示。回归入口为 [共享计量回归](../../../../apps/web/src/features/conversation/runtime/task-store-timing.test.ts) 和 [ACP 事件投影](../../../../packages/provider-acp/src/event-projection.test.ts)。
+- ACP Agent 可通过 `usage_update` 的 `update._meta["codexly.dev/turnOutputTokens"]` 上报当前回合的累计输出 Token 数，取非负安全整数。用量上报校正已接收正文的估算，新增正文每四个 UTF-8 字节估算一个 Token，计数回退时回到整回合文本估算。只统计前台助手的回复和推理。标准 `used` 和 `size` 用于上下文展示。回归入口为 [共享计量回归](../../../../apps/web/src/features/conversation/runtime/task-store-timing.test.ts) 和 [ACP 事件投影](../../../../crates/acp-host/tests/stdio.rs)。
 - [ ] 通过 props 接收翻译与平台动作，不反向导入两端应用或服务运行时。
 - [ ] 共享 Dialog 的非模态入口（`modal={false}`）不渲染遮罩，保留后台工作台交互；懒加载完成后再读取弹窗 DOM，浏览器交互测试须加载实际样式。回归入口为桌面 `project-sidebar-actions.browser.test.tsx`、`pdf-preview.browser.test.tsx`、`subagent.browser.test.tsx` 和 `task-timeline-operation-groups.browser.test.tsx`。
 - [ ] 模态弹窗统一复用 `Dialog` / `Drawer`，共享内容组件默认提供固定右上角关闭按钮；业务必须传入本地化 `closeLabel`，不得另写重复的关闭图标。操作期间使用 `closeDisabled` 统一保护按钮、Escape 与遮罩关闭，`onOpenChange` 保留提交锁和未保存草稿保护。按钮命中区域为 32px 方形、图标为 16px，与弹窗右上边缘间隔 16px；`DialogTitle` 自动预留右侧空间，预览和搜索工具栏中的其他操作也须避让按钮。关闭与焦点恢复复用 Base UI，草稿/待办锚点浮层复用 `Popover` / `PopoverClose`。回归入口为 `tools/dialog-contract.test.mjs`（纳入 `lint:architecture`）、桌面 `dialog-close.browser.test.tsx`（宽窄屏、长标题、默认关闭入口、提交保护和嵌套焦点恢复）、`acp-catalog.browser.test.tsx`（添加与安装保护）、`saved-prompts.browser.test.tsx`（脏草稿）和 Web `app-shell-new-project.spec.ts`（嵌套选择器）。
@@ -94,7 +94,7 @@
 - Web、移动浏览器与桌面设置导航统一使用 ACP；不再展示 Codex / Claude 的独立模型服务、智能体配置和个性化子菜单。旧 section 跳转通过 `resolveSettingsSection` 保留引擎归属并进入统一页面。
 - 共用 `core/acp-settings-panel.tsx`：左侧选择和开关 Agent，右侧以紧凑设置行展示原生认证、自定义供应商和新会话默认值，版本收进标题行。仅呈现实际支持的 Agent，不虚构安装、登录或注销状态。
 - 全局指令在设置的「智能体」分组中与「ACP」并列，可通过设置搜索直接进入。缺少应用偏好时，启动导入按 Codex 覆盖文件、Codex 普通指令、Claude 用户级指令的顺序选择首份非空指令。带标记的文件仅导入 Codexly 区块。已保存或清空的应用偏好优先。
-- 两端保存前列出已启用 Agent 的原生文件及同步区块、创建文件或移除区块动作。确认后由共享 ACP 适配器校验文件版本，仅追加、更新或移除 Codexly 管理的 Markdown 区块，保留区块外的用户正文。Agent 按原生机制加载文件。回归见 [原生文件同步](../../../../packages/provider-acp/src/native-global-instructions.test.ts) 和 [跨端全局指令](../../../../desktop/tests/browser/acp-global-instructions.browser.test.tsx)。
+- 两端保存前列出已启用 Agent 的原生文件及同步区块、创建文件或移除区块动作。确认后由共享 ACP 适配器校验文件版本，仅追加、更新或移除 Codexly 管理的 Markdown 区块，保留区块外的用户正文。Agent 按原生机制加载文件。回归见 [原生文件同步](../../../../crates/acp-host/tests/stdio.rs) 和 [跨端全局指令](../../../../desktop/tests/browser/acp-global-instructions.browser.test.tsx)。
 - 同一个 ACP 连接上的同一个会话，在成功完成包含全局指令的回合后沿用上下文。更新指令、重新绑定会话或执行原生斜杠命令后，下一个普通回合重新发送当前指令。首次发送若失败或取消，下一轮重试。
 - 自动发现、目录安装和自定义登记的 Agent 默认关闭。关闭时仍可打开连接配置，确认账号或自定义 API 后才允许启用；目录宿主在启用时再次核验。选中 Agent 才发起检测请求。配置按 Agent 返回的 `configOptions` 原始顺序、类型和选项呈现，不硬编码模型或权限。
 - 会话默认配置仅在检测到原生认证或生效的 API 配置后显示并请求。安装完成、明确未登录或认证状态未知且无 API 配置时，保留连接设置。登录或保存自定义 API 后复用刷新后的连接状态更新界面。
@@ -107,8 +107,8 @@
 - `authMethods` 仅表示可用动作，不能推导登录结果。共享 ACP 连接订阅官方适配器的 `_auth/status_update`，`AcpAgentProfile.authStatus` 只公开有界的 kind / label / detail 和账号展示信息，不转发 vendor、token 或请求头。
 - 连接配置标题最右侧以主题化小标识显示「已连接」等状态。账号名称、邮箱和 API 类型保留在状态提示中。未报告认证状态时显示未知。
 - 首次检测最多等待 5.5 秒的原生通知。常规 Agent 未报告状态时保留未知。登录成功后重新探测，刷新仅重建专用设置连接。
-- Google Antigravity 未报告原生身份时，通过设置连接发起有时限的 `session/new` 校验现有凭据。成功即允许启用，认证错误 `-32000` 显示未登录，其他错误沿用检测失败。探测会话登记为后台会话后释放，全程只进行会话协商。见 [共享适配器回归](../../../../packages/provider-acp/src/agent-service.test.ts) 和 [Antigravity ACP 认证](https://antigravity.google/docs/ide/extensions/acp/)。
-- CodeFree O 登录接口提供授权链接，Web 和桌面共用的 ACP 宿主在用户发起的每次登录中打开一次默认浏览器。系统浏览器启动失败时，连接表单仍提供同一次授权的备用链接及授权码输入。自动回调和手动提交并发时保留原进程，登录结果以 ACP 握手确认。取消或离开设置即终止本次授权，完成后刷新账号状态。回归入口为 `acp-codefree-sign-in.browser.test.tsx` 和 `codefree-authorization.test.ts`。
+- Google Antigravity 未报告原生身份时，通过设置连接发起有时限的 `session/new` 校验现有凭据。成功即允许启用，认证错误 `-32000` 显示未登录，其他错误沿用检测失败。探测会话登记为后台会话后释放，全程只进行会话协商。见 [共享适配器回归](../../../../crates/acp-host/tests/stdio.rs) 和 [Antigravity ACP 认证](https://antigravity.google/docs/ide/extensions/acp/)。
+- CodeFree O 登录接口提供授权链接，Web 和桌面共用的 ACP 宿主在用户发起的每次登录中打开一次默认浏览器。系统浏览器启动失败时，连接表单仍提供同一次授权的备用链接及授权码输入。自动回调和手动提交并发时保留原进程，登录结果以 ACP 握手确认。取消或离开设置即终止本次授权，完成后刷新账号状态。回归入口为 `acp-codefree-sign-in.browser.test.tsx` 和 `crates/acp-host/tests/stdio.rs`。
 - 应用覆盖仍优先于 CLI 全局配置，表单不单独显示配置来源；原生账号身份与自定义 API 分开读取，不得以账号摘要或适配器默认端点覆盖实际生效的地址。秘密仅留宿主，API Key 表单留空保留已有凭据，填写后通过认证请求体传递给适配器，不能进入查询缓存。
 - ACP 页面移除“指令与扩展”及重复说明，使用项目主题和紧凑主从布局。回归包含原生 account / api_key / gateway、外部登出后刷新、登录后重读，以及明暗主题和 390px / 1280px 截图。
 
@@ -153,7 +153,7 @@
 - CodeFree O 新草稿并行读取原生模型目录和完整 ACP 配置。会话预热失败时继续读取并保留模型目录，用户仍可选择模型。重试成功后按原始模型 ID 校验并应用，校验完成后允许发送。原生目录不可用时复用完整预览。回归见 `desktop/tests/browser/acp-draft-composer.browser.test.tsx`。
 - CodeFree O 未登录或在 ACP 握手时请求重新授权，草稿提示从「配置 Agent」登录后重试。预热进程只向 UI 返回固定错误码，授权地址和输入继续由专用登录流程处理。
 - 模型选择器与新草稿共用按 Agent、项目和工作目录隔离的前端预览缓存。重复打开、切换标签或重新挂载草稿可在有效期内复用查询结果。更新连接、默认设置或 Agent 安装记录后，使对应 Agent 的预览失效。草稿恢复和显式配置变更携带的选项由宿主实时校验。
-- 新聊天按所选 Agent 的全局配置初始化权限、计划模式、模型和思考量。发送前的临时选择作用于当前草稿。历史任务展示 Agent 恢复确认的任务配置，命令和前台状态更新期间仍接收配置保存结果。回归入口为 `acp-draft-binding.test.ts`、`acp-session-state.test.ts` 和 `provider-lifecycle.test.ts`。
+- 新聊天按所选 Agent 的全局配置初始化权限、计划模式、模型和思考量。发送前的临时选择作用于当前草稿。历史任务展示 Agent 恢复确认的任务配置，命令和前台状态更新期间仍接收配置保存结果。回归入口为 `acp-draft-binding.test.ts`、`acp-session-state.test.ts` 和 `crates/acp-host/tests/stdio.rs`。
 - 两端的 ACP 输入框按主动发送动作分配提交键。新聊天和接续在同一次发送内共用创建任务与首发的键。收到提交结果未知提示后，用户可以原样发送，新的请求使用独立的键。旧版草稿提交记录不会参与新发送。回归见 `desktop/tests/browser/acp-draft-composer.browser.test.tsx`。
 - 模型、分组和思考量消费 Agent 返回的原始配置与值；不硬编码模型目录。收藏按 Agent、配置项 ID 与模型值区分，只持久化有界展示元数据，不保存认证信息或改写默认设置。收藏在同源分屏与窗口间同步。
 - 浮层底部“配置 Agent”通过轻量共享上下文打开所属工作台的“设置 → ACP”。普通聊天与分屏窗格共用外层工作台的设置导航，关闭设置后保留未发送的草稿。上下文模块保持独立，模型列表与 cmdk 按需加载。

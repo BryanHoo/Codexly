@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { AcpStorageLeases, AcpRuntime, AcpHistory } from "@codexly/provider-acp";
+import { AcpStorageLeases, AcpSettingsStore, AcpHistory } from "@codexly/provider-acp";
 import {
   createWorkspace,
   openRepository,
@@ -68,33 +68,33 @@ it("存活判断权限不足时拒绝接管，不修改原 owner", async () => {
   });
 });
 
-it("生产运行时配置写入遵守共享锁，异常后释放且不覆盖已保存值", async () => {
+it("配置写入遵守共享锁，异常后释放且不覆盖已保存值", async () => {
   const root = await createWorkspace();
   const store = await openRepository(root);
-  const runtime = new AcpRuntime(root, store);
+  const settings = new AcpSettingsStore(
+    join(root, "settings"),
+    undefined,
+    new AcpStorageLeases(store),
+  );
   await mkdir(join(root, "settings"), { recursive: true });
   const key = `settings:${join(await realpath(root), "settings", "codex.json")}`;
   const release = await new AcpStorageLeases(store).acquire(key);
   try {
     await expect(
-      runtime.settings.update("codex", (current) => ({ ...current, configured: true })),
+      settings.update("codex", (current) => ({ ...current, configured: true })),
     ).rejects.toThrow("正在写入");
-    expect((await runtime.settings.read("codex")).configured).toBe(false);
+    expect((await settings.read("codex")).configured).toBe(false);
   } finally {
     await release();
   }
-  try {
-    await expect(
-      runtime.settings.update("codex", () => {
-        throw new Error("配置校验失败");
-      }),
-    ).rejects.toThrow("配置校验失败");
-    await runtime.settings.update("codex", (current) => ({ ...current, configured: true }));
-    expect((await runtime.settings.read("codex")).configured).toBe(true);
-    expect(await store.catalog("acp.storage.read", { key })).toBeNull();
-  } finally {
-    await runtime.close();
-  }
+  await expect(
+    settings.update("codex", () => {
+      throw new Error("配置校验失败");
+    }),
+  ).rejects.toThrow("配置校验失败");
+  await settings.update("codex", (current) => ({ ...current, configured: true }));
+  expect((await settings.read("codex")).configured).toBe(true);
+  expect(await store.catalog("acp.storage.read", { key })).toBeNull();
 });
 
 it("历史重放竞争保留原指针，失败后可由另一连接写入", async () => {

@@ -5,7 +5,58 @@ import { describe, expect, it } from "vitest";
 import snapshot from "./registry-snapshot.json" with { type: "json" };
 import { codefreeAgent } from "./agent-registry.js";
 import { agentBinaryTarget, installRegistryAgent, type RegistryAgent } from "./agent-installer.js";
-import { AcpProcess } from "./process.js";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { once } from "node:events";
+import type { AgentCommand } from "./agent-executable.js";
+
+// 安装测试只验证公开的首帧，完整交互由 Rust 宿主和适配器的 stdio 测试覆盖。
+async function initialize(
+  spec: AgentCommand & { cwd: string; env: NodeJS.ProcessEnv },
+  timeout = 30_000,
+) {
+  const child = spawn(spec.command, spec.args, {
+    cwd: spec.cwd,
+    env: { ...process.env, ...spec.env },
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "ignore"],
+    timeout,
+  });
+  const closed = once(child, "close");
+  try {
+    const lines = createInterface({ input: child.stdout });
+    child.stdin.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: 1, clientCapabilities: {} },
+      }) + "\n",
+    );
+    for await (const line of lines) {
+      const frame = JSON.parse(line) as {
+        id?: number;
+        result?: {
+          protocolVersion: number;
+          agentInfo?: { name: string; version: string };
+          authMethods?: unknown[];
+          _meta?: Record<string, unknown>;
+          agentCapabilities?: { sessionCapabilities?: unknown };
+        };
+      };
+      if (frame.id === 1 && frame.result) return frame.result;
+    }
+    throw new Error("未完成 ACP 握手");
+  } finally {
+    child.stdin.end();
+    const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
+    try {
+      await closed;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
 
 const registry: RegistryAgent[] = snapshot.agents;
 const official = registry.filter((agent) => ["codex-acp", "claude-acp"].includes(agent.id));
@@ -35,16 +86,12 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
       if (archive && agent.distribution.npx)
         agent.distribution.npx.archive = new Blob([await readFile(archive)]);
       const installed = await installRegistryAgent(agent, join(root, "runtime"), env);
-      const handle = await AcpProcess.start({ ...installed, cwd: root, env });
-      try {
-        expect(handle.connection.initialization.agentInfo?.version).toBe(codefreeAgent.version);
-        expect(handle.connection.initialization.authMethods).toContainEqual(
-          expect.objectContaining({ id: "codefree-browser" }),
-        );
-        expect(handle.connection.initialization._meta?.["codexly.dev/signedIn"]).toBe(false);
-      } finally {
-        await handle.close();
-      }
+      const initialization = await initialize({ ...installed, cwd: root, env });
+      expect(initialization.agentInfo?.version).toBe(codefreeAgent.version);
+      expect(initialization.authMethods).toContainEqual(
+        expect.objectContaining({ id: "codefree-browser" }),
+      );
+      expect(initialization._meta?.["codexly.dev/signedIn"]).toBe(false);
     } finally {
       // Windows 可能在版本进程退出后短暂持有可执行文件。
       await rm(root, { recursive: true, force: true, maxRetries: 8 });
@@ -78,7 +125,6 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
       `${agent.id}@${agent.version} %s 安装后握手`,
       async (kind) => {
         const root = await mkdtemp(join(tmpdir(), "acp-registry-release-"));
-        let handle: AcpProcess | undefined;
         try {
           const distribution = { [kind]: agent.distribution[kind] };
           expect(distribution[kind]).toBeDefined();
@@ -90,7 +136,7 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
           const claude = join(root, "claude");
           await Promise.all([mkdir(codex), mkdir(claude)]);
           const isCopilot = agent.id === "github-copilot-cli";
-          handle = await AcpProcess.start(
+          const initialization = await initialize(
             {
               ...installed,
               cwd: root,
@@ -112,19 +158,15 @@ describe.skipIf(process.env["CODEXLY_REGISTRY_RELEASE_TEST"] !== "1")("目录发
                   : {}),
               },
             },
-            {},
             // Windows CI 上 Copilot 冷启动曾耗尽默认 30 秒，发布测试单独给出有界等待。
-            isCopilot ? { handshakeTimeoutMs: 60_000 } : {},
+            isCopilot ? 60_000 : 30_000,
           );
-          expect(handle.connection.initialization.protocolVersion).toBe(1);
-          expect(handle.connection.initialization.agentInfo?.name).toBeTruthy();
+          expect(initialization.protocolVersion).toBe(1);
+          expect(initialization.agentInfo?.name).toBeTruthy();
           // 基础 v1 Agent 可以省略可选能力；第三方握手只校验稳定版本与身份。
           if (official.includes(agent))
-            expect(
-              handle.connection.initialization.agentCapabilities?.sessionCapabilities,
-            ).toBeDefined();
+            expect(initialization.agentCapabilities?.sessionCapabilities).toBeDefined();
         } finally {
-          await handle?.close();
           // Windows 上原生进程退出后，系统可能稍晚释放可执行文件和工作目录的句柄。
           // Codex 配置目录可能在原有 3.6 秒退避后仍被占用，仅在 Windows 延长清理等待。
           await rm(root, {

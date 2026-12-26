@@ -1,4 +1,3 @@
-import type { AcpConnection } from "./connection.js";
 import { AcpStorageOccupiedError } from "./storage-lease.js";
 import { AcpHistoryCorruptionError, type AcpHistory } from "./history.js";
 import type { HistoricalTaskAttachments } from "@codexly/core/task-attachments";
@@ -14,7 +13,11 @@ export class AcpHistoryUse {
     this.#users.set(id, release);
     return true;
   }
-  async connect(id: string, get: () => Promise<AcpConnection>, ephemeral: boolean) {
+  async connect(
+    id: string,
+    get: () => Promise<{ canReplaySessions: boolean }>,
+    ephemeral: boolean,
+  ) {
     // 恢复会话和发送必须独占缓存，只读视图不会写入本地使用登记。
     if (!(await this.retain(id, ephemeral)))
       throw new AcpStorageOccupiedError("ACP 历史缓存正在使用");

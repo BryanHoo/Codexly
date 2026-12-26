@@ -4,7 +4,7 @@
 
 ## 协议基线与官方参考
 
-- Web 和桌面端共用 [Rust ACP 宿主](../../crates/acp-host/src/agents/connection.rs)，使用 [Rust SDK 5.10.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.10.0)（Schema 1.26.1）。兼容测试和 CodeFree O 适配器使用 [TypeScript SDK 2.16.1](https://github.com/agentclientprotocol/typescript-sdk/releases/tag/v2.16.1)（Schema 1.39.1）。两端按 [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) 握手，固定 `protocolVersion: 1`。
+- Web 和桌面端共用的 [Rust ACP 宿主](../../crates/acp-host/src/agents/connection.rs)与 [CodeFree O 适配器](../../crates/codefree-o-acp/src/main.rs)均使用 [Rust SDK 5.10.0](https://github.com/agentclientprotocol/rust-sdk/releases/tag/v5.10.0)（Schema 1.26.1）。双方按 [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) 握手，固定 `protocolVersion: 1`。
 - [会话创建与加载](https://agentclientprotocol.com/protocol/v1/session-setup)：工作目录、历史回放与恢复边界。
 - [配置选项](https://agentclientprotocol.com/protocol/v1/session-config-options)：保留 Agent 返回顺序与原始值，优先于旧 `modes`；布尔选项按客户端能力声明。
 - [内容块](https://agentclientprotocol.com/protocol/v1/content)与[工具调用](https://agentclientprotocol.com/protocol/v1/tool-calls)：文本、嵌入资源、资源链接、文件差异与终端引用。
@@ -46,7 +46,7 @@
 
 ## 验证入口
 
-- ACP 运行时与适配器单测：`pnpm exec vitest run packages/provider-acp/src`
+- 运行 `cargo test --locked --manifest-path crates/Cargo.toml -p acp-host -p codefree-o-acp` 验证宿主与适配器。
 - 工具富内容与前端展示：`pnpm exec vitest run packages/ui/src/agent/acp-tool-content.test.tsx` 与 `pnpm --dir desktop test:browser tests/browser/acp-tool-content.browser.test.tsx`
 - 独立宿主编译与协议测试：`pnpm test:acp-host`
 - 官方目录与真机握手测试：见[ACP Agent 与连接参考 — 验证入口](agent-engines.md#验证入口)

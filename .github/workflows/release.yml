@@ -77,9 +77,40 @@ jobs:
             test -n "${!credential}" || { echo "${credential} is required" >&2; exit 1; }
           done
 
+  build-codefree:
+    name: CodeFree O ACP (${{ matrix.os }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-latest, windows-11-arm]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+      - name: Test and stage native CodeFree O ACP
+        run: |
+          cargo test --manifest-path crates/Cargo.toml --locked -p codefree-o-acp
+          cd packages/codefree-o-acp
+          node build.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codefree-native-${{ matrix.os }}
+          path: packages/codefree-o-acp/dist/codefree-o-acp-*
+          if-no-files-found: error
+
   publish-codefree:
     name: Publish CodeFree O ACP if missing
-    needs: prepare
+    needs: [prepare, build-codefree]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: npm
@@ -100,6 +131,11 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
           registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: codefree-native-*
+          path: ${{ runner.temp }}/codefree-native
+          merge-multiple: true
       - name: Check CodeFree O ACP version
         id: registry
         shell: bash
@@ -118,9 +154,9 @@ jobs:
         shell: bash
         run: |
           pnpm install --frozen-lockfile
-          pnpm exec vitest run packages/codefree-o-acp packages/provider-acp
+          pnpm exec vitest run packages/provider-acp
           archive="$RUNNER_TEMP/codefree-o-acp.tgz"
-          pnpm --filter @bryanhu/codefree-o-acp pack --out "$archive"
+          CODEXLY_CODEFREE_BINARIES="$RUNNER_TEMP/codefree-native" pnpm --filter @bryanhu/codefree-o-acp pack --out "$archive"
           CODEXLY_CODEFREE_ARCHIVE="$archive" cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored compiled_codefree_registry_install_and_handshake
           CODEXLY_CODEFREE_ARCHIVE="$archive" CODEXLY_REGISTRY_RELEASE_TEST=1 pnpm exec vitest run packages/provider-acp/src/registry-release.test.ts -t 'CodeFree O'
           npm install --global npm@11.21.0

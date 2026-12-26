@@ -30,6 +30,8 @@
       "entry": [
         // Rust 安装器通过 include_bytes! 将下载进度观察脚本传给 npm。
         "crates/acp-host/src/agents/npm-progress.cjs",
+        // Rust 适配器的 stdio 测试将此文件作为原生 serve 子进程启动。
+        "crates/codefree-o-acp/tests/serve.mjs",
         "evals/*.test.ts",
         "tools/generate-acp-plan-schema.ts",
         "tools/generate-application-preferences-schema.ts",

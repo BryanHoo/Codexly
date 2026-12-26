@@ -11,6 +11,7 @@ on:
       - "desktop/**"
       - "crates/service/**"
       - "crates/acp-host/**"
+      - "crates/codefree-o-acp/**"
       - "crates/Cargo.toml"
       - "crates/Cargo.lock"
       - "packages/**"

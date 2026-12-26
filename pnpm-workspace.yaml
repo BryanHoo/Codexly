@@ -16,7 +16,6 @@ allowBuilds:
   geckodriver: false
 
 catalog:
-  "@agentclientprotocol/sdk": 2.16.1
   "@shadcn/react": 0.3.1
   "@headless-tree/core": 1.7.0
   "@headless-tree/react": 1.7.0
@@ -91,7 +90,6 @@ catalog:
   smol-toml: 1.9.1
   cmdk: 1.1.1
   knip: 6.51.1
-  json5: 2.2.3
 
 catalogMode: strict
 cleanupUnusedCatalogs: true

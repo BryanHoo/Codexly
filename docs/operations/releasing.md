@@ -24,16 +24,19 @@ Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux
 
 ## CodeFree O ACP
 
-`@bryanhu/codefree-o-acp` 的版本取自 `packages/codefree-o-acp/package.json`，独立于 Codexly 和厂商 CLI。适配器有变更时单独递增稳定版本号，联合发布不会自动改写该版本。
+`@bryanhu/codefree-o-acp` 的版本取自 `packages/codefree-o-acp/package.json`，独立于 Codexly 和厂商 CLI。适配器有变更时同步递增该清单与 `crates/codefree-o-acp/Cargo.toml` 的稳定版本号并更新 Cargo 锁文件，联合发布不会自动改写该版本。
 
-`release.yml` 在准备完成后查询 npm 的精确版本。已存在则跳过发布，只有 HTTP 404 才会执行测试、打包、安装握手并发布同一份 tarball。其他错误会中止发布。随后桌面质量检查在 Linux、macOS 和 Windows 从 npm 安装并握手，通过后才允许发布 Codexly。PR 的桌面质量检查使用本地打包产物完成安装验证。
+`release.yml` 在查询 npm 精确版本前，分别在 macOS、Linux、Windows 的 x64 与 arm64 环境测试和构建 Rust 适配器。已存在则跳过发布，只有 HTTP 404 才会合并六个产物、执行安装握手并发布同一份 tarball。其他错误会中止发布。随后桌面质量检查在 Linux、macOS 和 Windows 从 npm 安装并握手，通过后才允许发布 Codexly。PR 的桌面质量检查使用本地打包产物完成安装验证。
 
 配置 npm Trusted Publisher 时使用仓库 `BryanHoo/Codexly`、工作流 `release.yml` 和环境 `npm`。如果首次发布尚未授权，或需要独立发布，可由有权限的维护者在仓库根目录执行以下步骤。首次发布后配置该包的 Trusted Publisher，再重跑联合发布。
 
+单独发布前，从同一提交的 `build-codefree` 矩阵下载六份 `codefree-native-*` 产物，将解压后的程序平铺到 `codefree-native/`。指定 `CODEXLY_CODEFREE_BINARIES` 后，缺少任何一个平台都会导致打包失败。未指定时只构建本机版本，仅供本地验证。
+
 ```sh
 pnpm install --frozen-lockfile
-pnpm exec vitest run packages/codefree-o-acp packages/provider-acp
-pnpm --filter @bryanhu/codefree-o-acp pack --out codefree-o-acp.tgz
+cargo test --locked --manifest-path crates/Cargo.toml -p codefree-o-acp
+pnpm exec vitest run packages/provider-acp
+CODEXLY_CODEFREE_BINARIES="$PWD/codefree-native" pnpm --filter @bryanhu/codefree-o-acp pack --out codefree-o-acp.tgz
 CODEXLY_CODEFREE_ARCHIVE="$PWD/codefree-o-acp.tgz" cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored compiled_codefree_registry_install_and_handshake
 CODEXLY_CODEFREE_ARCHIVE="$PWD/codefree-o-acp.tgz" CODEXLY_REGISTRY_RELEASE_TEST=1 pnpm exec vitest run packages/provider-acp/src/registry-release.test.ts -t 'CodeFree O'
 npm publish ./codefree-o-acp.tgz --access public

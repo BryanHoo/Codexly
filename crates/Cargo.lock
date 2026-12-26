@@ -357,6 +357,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "codefree-o-acp"
+version = "0.1.5"
+dependencies = [
+ "agent-client-protocol",
+ "dunce",
+ "futures-util",
+ "getrandom 0.4.3",
+ "jiff 0.2.35",
+ "nix",
+ "percent-encoding",
+ "reqwest",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "windows-process-platform",
+]
+
+[[package]]
 name = "codexly-service"
 version = "0.1.0"
 dependencies = [

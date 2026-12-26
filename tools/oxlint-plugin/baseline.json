@@ -634,24 +634,9 @@
       "29aedda8cbfae49f": 1
     }
   },
-  "packages/provider-acp/src/account-quota.test.ts": {
-    "no-untracked-skip": {
-      "09012b646d3441f5": 1
-    }
-  },
   "packages/provider-acp/src/agent-catalog.test.ts": {
     "no-untracked-skip": {
       "989907f3ecb784a4": 2
-    }
-  },
-  "packages/provider-acp/src/codefree-adapter.test.ts": {
-    "no-untracked-skip": {
-      "09012b646d3441f5": 2
-    }
-  },
-  "packages/provider-acp/src/connection.test.ts": {
-    "no-test-waits": {
-      "a5f00b93fe5c2bd1": 1
     }
   },
   "packages/provider-acp/src/history.test.ts": {
@@ -659,40 +644,10 @@
       "a0403eee611351ab": 1
     }
   },
-  "packages/provider-acp/src/official-agents.test.ts": {
-    "no-untracked-skip": {
-      "845404ff7ae1cbef": 1
-    }
-  },
-  "packages/provider-acp/src/process.test.ts": {
-    "no-untracked-skip": {
-      "09012b646d3441f5": 2
-    }
-  },
-  "packages/provider-acp/src/provider-cancellation.test.ts": {
-    "no-test-waits": {
-      "f95529c445328dd6": 1
-    }
-  },
-  "packages/provider-acp/src/provider.test.ts": {
-    "no-test-waits": {
-      "a5f00b93fe5c2bd1": 2
-    }
-  },
   "packages/provider-acp/src/registry-release.test.ts": {
     "no-untracked-skip": {
       "09012b646d3441f5": 1,
       "845404ff7ae1cbef": 1
-    }
-  },
-  "packages/provider-acp/src/replay.test.ts": {
-    "no-test-waits": {
-      "e47dc0bb63c8ddce": 1
-    }
-  },
-  "packages/provider-acp/src/turn-persistence.test.ts": {
-    "no-test-waits": {
-      "e2f77c288cb0af29": 1
     }
   },
   "packages/server/src/app-storage-migration.test.ts": {
@@ -917,17 +872,6 @@
   "packages/ui/src/core/user-input-questionnaire.tsx": {
     "no-atomic-style-overrides": {
       "0f0ffbe0104d9951": 1
-    }
-  },
-  "src/acp-real-history.test.ts": {
-    "no-untracked-skip": {
-      "09012b646d3441f5": 1
-    }
-  },
-  "src/acp-search.test.ts": {
-    "no-test-waits": {
-      "6df2a714daa80e1c": 1,
-      "f9f7ae2c51130908": 1
     }
   },
   "src/cli-acp-integration.test.ts": {

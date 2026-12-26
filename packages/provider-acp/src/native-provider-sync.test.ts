@@ -2,9 +2,7 @@ import { it, expect } from "vitest";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { AcpRuntime } from "./runtime.js";
 import { AcpSettingsStore } from "./settings-store.js";
-import { withStorageCatalog } from "./storage-catalog.test-support.js";
 
 it.each(["codex", "claude"] as const)(
   "%s 始终以原生配置为准，删除或损坏后也不会恢复旧应用凭据",
@@ -35,21 +33,12 @@ it.each(["codex", "claude"] as const)(
               '"\nenv_key="MY_KEY"'
           : JSON.stringify({ env: { ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "native-key" } }),
       );
-    const catalog = withStorageCatalog({
-      catalog: () => Promise.reject(new Error("unexpected operation")),
-    });
-    const boot = async () => {
-      const runtime = new AcpRuntime(root, catalog, undefined, undefined, undefined, {
+    const boot = () =>
+      new AcpSettingsStore(dir, undefined, undefined, {
         CODEX_HOME: root,
         CLAUDE_CONFIG_DIR: root,
         MY_KEY: "native-key",
-      });
-      try {
-        return await runtime.settings.inspect(engine);
-      } finally {
-        await runtime.close();
-      }
-    };
+      }).inspect(engine);
     try {
       await save();
       await write("https://first.example");

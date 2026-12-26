@@ -1,11 +1,10 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import type { AgentTurn } from "@codexly/protocol";
 import { AcpHistory } from "./history.js";
-import { AcpReplay } from "./replay.js";
-import { routeAcpUpdate } from "./provider-session-events.js";
+import { codexHistoryImageBlocks } from "./codex-history-images.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -23,44 +22,13 @@ async function historyFixture() {
   return new AcpHistory(directory);
 }
 
-it("Codex 回放在正文预算前还原内嵌图片并保留前后的文字", async () => {
-  const history = await historyFixture();
-  const replay = new AcpReplay(history, "task");
-  await routeAcpUpdate(
-    {
-      sessionId: "session",
-      update: {
-        sessionUpdate: "user_message_chunk",
-        messageId: "native-user",
-        content: {
-          type: "text",
-          text: `图片前[@image](data:image/png;base64,${png.toString("base64")})图片后`,
-        },
-      },
-    },
-    true,
-    new Map(),
-    new Map([["session", replay]]),
-    new Map(),
-    () => undefined,
-  );
-  await replay.complete();
-  const cursor = await history.currentCursor("task");
-  if (!cursor) throw new Error("缺少回放代际");
-  const { task, generation } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as {
-    task: string;
-    generation: string;
-  };
-  // 直接检查落盘记录，防止读取旧记录的修复逻辑掩盖回放入口的退化。
-  const saved = await readFile(join(history.directory, task, generation + ".jsonl"), "utf8");
-  expect(saved).not.toContain("[@image]");
-  expect(saved).not.toContain("回答续文");
-  const message = (await history.read("task")).turns[0]?.items[0];
-  expect(message).toMatchObject({
-    role: "user",
-    text: "图片前图片后",
-    attachments: [{ kind: "image", mediaType: "image/png" }],
-  });
+it("还原内嵌图片并保留前后的文字", () => {
+  const data = png.toString("base64");
+  expect(codexHistoryImageBlocks(`图片前[@image](data:image/png;base64,${data})图片后`)).toEqual([
+    { type: "text", text: "图片前" },
+    { type: "image", data, mimeType: "image/png" },
+    { type: "text", text: "图片后" },
+  ]);
 });
 
 it("读取已有分页时用续文重组图片，保留回合 ID 和附件正文", async () => {

@@ -3,7 +3,6 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { readNativeConnection } from "./native-connection.js";
-import { projectAcpConnectionSettings } from "./agent-auth-profile.js";
 it("读取选中的 Codex profile 和环境密钥，保持原生文件不变", async () => {
   const home = await mkdtemp(join(tmpdir(), "acp-native-"));
   try {
@@ -26,7 +25,7 @@ it("读取选中的 Codex profile 和环境密钥，保持原生文件不变", a
     await rm(home, { recursive: true, force: true });
   }
 });
-it("需要账号的 Codex 自定义地址在退出后仍可回填，连接状态显示为未登录", async () => {
+it("需要账号的 Codex 自定义地址可从本机配置读取", async () => {
   const home = await mkdtemp(join(tmpdir(), "acp-native-"));
   try {
     await mkdir(join(home, ".codex"));
@@ -35,14 +34,7 @@ it("需要账号的 Codex 自定义地址在退出后仍可回填，连接状态
       'model_provider = "custom"\n[model_providers.custom]\nbase_url = "https://custom.example/v1"\nrequires_openai_auth = true\n',
     );
     const read = () => readNativeConnection("codex", {}, home);
-    const saved = { version: 1 as const, configured: false, values: {} };
     expect((await read())?.baseUrl).toBe("https://custom.example/v1");
-    expect(
-      await projectAcpConnectionSettings(saved, read, { kind: "account", label: "Codex" }),
-    ).toMatchObject({ source: "native", baseUrl: "https://custom.example/v1" });
-    expect(
-      await projectAcpConnectionSettings(saved, read, { kind: "none", label: "Codex" }),
-    ).toBeUndefined();
   } finally {
     await rm(home, { recursive: true, force: true });
   }

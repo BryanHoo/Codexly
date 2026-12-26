@@ -6,9 +6,6 @@ settings:
 
 catalogs:
   default:
-    '@agentclientprotocol/sdk':
-      specifier: 2.16.1
-      version: 2.16.1
     '@base-ui/react':
       specifier: 1.9.0
       version: 1.9.0
@@ -144,9 +141,6 @@ catalogs:
     i18next:
       specifier: 26.3.6
       version: 26.3.6
-    json5:
-      specifier: 2.2.3
-      version: 2.2.3
     knip:
       specifier: 6.51.1
       version: 6.51.1
@@ -599,22 +593,9 @@ importers:
 
   packages/codefree-o-acp:
     dependencies:
-      '@agentclientprotocol/sdk':
-        specifier: 'catalog:'
-        version: 2.16.1(zod@4.6.7)
-      '@sinclair/typebox':
-        specifier: 'catalog:'
-        version: 0.34.52
       '@srdcloud/codefree-o':
         specifier: 1.13.0
         version: 1.13.0
-    devDependencies:
-      '@codexly/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      tsup:
-        specifier: 'catalog:'
-        version: 8.5.1(jiti@2.7.0)(postcss@8.5.28)(supports-color@8.1.1)(tsx@4.23.15)(typescript@6.0.3)(yaml@2.9.1)
 
   packages/core:
     dependencies:
@@ -636,9 +617,6 @@ importers:
 
   packages/provider-acp:
     dependencies:
-      '@agentclientprotocol/sdk':
-        specifier: 'catalog:'
-        version: 2.16.1(zod@4.6.7)
       '@codexly/core':
         specifier: workspace:*
         version: link:../core
@@ -648,12 +626,6 @@ importers:
       '@sinclair/typebox':
         specifier: 'catalog:'
         version: 0.34.52
-      json5:
-        specifier: 'catalog:'
-        version: 2.2.3
-      sharp:
-        specifier: 'catalog:'
-        version: 0.35.6(@types/node@24.13.3)
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
@@ -824,15 +796,6 @@ importers:
         version: 6.0.3
 
 packages:
-
-  '@agentclientprotocol/sdk@2.16.1':
-    resolution: {integrity: sha512-3+rJtBJ5DIKW6pqMV1Ny1rLi3SNlnOrvOZleS5TzFHpj/kvzqhrqIjW6duuroxxy0Wluiykw6uOM487Qda78QA==}
-    peerDependencies:
-      '@modelcontextprotocol/server': ^2.4.0
-      zod: ^3.25.76 || ^4.0.0
-    peerDependenciesMeta:
-      '@modelcontextprotocol/server':
-        optional: true
 
   '@antfu/install-pkg@1.1.0':
     resolution: {integrity: sha512-MGQsmw10ZyI+EJo45CdSER4zEb+p31LpDAFp2Z3gkSd1yqVZGi0Ebx++YTEMonJy4oChEMLsxZ64j8FH6sSqtQ==}
@@ -7112,10 +7075,6 @@ packages:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
 snapshots:
-
-  '@agentclientprotocol/sdk@2.16.1(zod@4.6.7)':
-    dependencies:
-      zod: 4.6.7
 
   '@antfu/install-pkg@1.1.0':
     dependencies:

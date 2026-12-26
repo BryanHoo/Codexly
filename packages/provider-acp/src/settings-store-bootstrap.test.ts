@@ -1,4 +1,3 @@
-import { withStorageCatalog } from "./storage-catalog.test-support.js";
 import { expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -54,40 +53,6 @@ it("来源失败不保存空快照，后续读取可以重试且没有源配置�
   }
 });
 
-it("旧版运行时共用旧来源注入，不启动 agent 或读取任务目录", async () => {
-  const { AcpRuntime } = await import("./runtime.js");
-  const { AcpApplicationRuntime } = await import("./application-runtime.js");
-  const root = await mkdtemp(join(tmpdir(), "acp-legacy-runtime-"));
-  const source = vi.fn(() =>
-    Promise.resolve({ settings: { flag: false }, policy: "migrate" as const }),
-  );
-  const launch = vi.fn(() => Promise.reject(Error("no agent")));
-  const catalog = vi.fn(() => Promise.reject(Error("no catalog")));
-  const runtime = new AcpRuntime(
-    join(root, "runtime"),
-    withStorageCatalog({ catalog }),
-    launch,
-    source,
-  );
-  const application = new AcpApplicationRuntime(
-    join(root, "application"),
-    withStorageCatalog({ catalog }),
-    () => Promise.resolve(undefined),
-    launch,
-    source,
-  );
-  try {
-    for (const current of [runtime, application])
-      expect((await current.settings.read("codex")).legacy).toEqual({ flag: false });
-    expect(source).toHaveBeenCalledTimes(2);
-    expect(launch).not.toHaveBeenCalled();
-    expect(catalog).not.toHaveBeenCalled();
-  } finally {
-    await Promise.all([runtime.close(), application.close()]);
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 it("已经明确保存的 ACP 设置不依赖旧来源仍可读取，不因旧文件损坏而报错", async () => {
   const root = await mkdtemp(join(tmpdir(), "acp-legacy-configured-"));
   try {
@@ -103,22 +68,6 @@ it("已经明确保存的 ACP 设置不依赖旧来源仍可读取，不因旧�
     });
     expect(source).not.toHaveBeenCalled();
   } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-it("旧来源失败先于 agent 启动且不记录空快照", async () => {
-  const { AcpAgentService } = await import("./agent-service.js");
-  const root = await mkdtemp(join(tmpdir(), "acp-legacy-before-agent-"));
-  const source = vi.fn(() => Promise.reject(Error("source unreadable")));
-  const launch = vi.fn(() => Promise.reject(Error("agent started")));
-  const service = new AcpAgentService("codex", root, new AcpSettingsStore(root, source), launch);
-  try {
-    await expect(service.inspect()).rejects.toThrow("source unreadable");
-    expect(launch).not.toHaveBeenCalled();
-    await expect(readFile(join(root, "codex.json"))).rejects.toMatchObject({ code: "ENOENT" });
-  } finally {
-    await service.close();
     await rm(root, { recursive: true, force: true });
   }
 });

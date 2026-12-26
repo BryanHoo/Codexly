@@ -21,7 +21,7 @@
 - ACP 新生成的补丁用零行范围表示空原文，正文空行须保留增删前缀。读取旧版 ACP 新建文件或修改空文件的记录时，修复首个新增行前多出的无前缀空行，保留记录中的新增正文。
 - 流式 Markdown 的延迟预览只能独立保留已结束的段落，不能把“我”等未结束前缀渲染成额外段落。共享 `streaming-prefix.test.ts` 与跨端 `desktop/tests/browser/stream-prefix.browser.test.tsx` 覆盖长段落追加、最终解析和权威正文替换。
 - 助手正文中的行内文件名复用聊天文件引用。点击缩写路径才查询当前工作区，优先选择根目录精确路径，其次选择唯一后缀或聊天工具、差异能唯一确认的候选。代码块、显式链接和普通代码标识保持自己的 Markdown 语义。见 [查找规则回归](../../../../packages/frontend-core/src/project-file-reference.test.ts) 和 [双端渲染回归](../../../../desktop/tests/browser/stream-prefix.browser.test.tsx)。
-- CodeFree O 旧历史通过原生工具调用 ID 对齐，补回缺失的工具名和修改补丁，并保留本地消息、回合状态及原始工具输出。见 [共享 ACP 回放回归](../../../../packages/provider-acp/src/replay.test.ts)。
+- CodeFree O 旧历史通过原生工具调用 ID 对齐，补回缺失的工具名和修改补丁，并保留本地消息、回合状态及原始工具输出。见 [共享 ACP 回放回归](../../../../crates/acp-host/tests/stdio.rs)。
 
 - [ ] 不导入具体 Web / 桌面应用、Client、Core、Provider、Server 或根 CLI，传输与原生副作用由平台适配器承接。
 - [ ] 文档、分屏、草稿与任务选择保持两端一致；修改共享规则时检查全部消费者。
@@ -71,7 +71,7 @@
 
 - ACP v1 使用 `clientCapabilities.session.notices` 和 `clientCapabilities.session.compaction`。通知按会话路由，保留严重级别并允许本地关闭。通知仅保留在当前运行时的有界任务视图，不进入会话历史或任务状态判定。
 - 压缩条目保留在时间线首次出现的位置。后续状态更新和摘要分块按原 ID 原位应用，摘要显式清空和省略遵循 ACP 的补丁语义。完成后条目仍可见，摘要默认折叠。两端共用 [会话更新组件](../../../../packages/ui/src/agent/acp-session-updates.tsx)。
-- 摘要以文本增量传输，只唤醒所属条目。历史使用原有回合匹配锚点，重放可补回压缩条目而保留应用侧回合身份。回归覆盖 [ACP 回放](../../../../packages/provider-acp/src/replay.test.ts) 与 [桌面浏览器时间线](../../../../desktop/src/features/workbench/components/task-timeline-context-compaction.browser.test.tsx)。协议依据为 [Session Notices](https://agentclientprotocol.com/rfds/session-notices) 与 [Session Compaction](https://agentclientprotocol.com/rfds/session-compaction)。
+- 摘要以文本增量传输，只唤醒所属条目。历史使用原有回合匹配锚点，重放可补回压缩条目而保留应用侧回合身份。回归覆盖 [ACP 回放](../../../../crates/acp-host/tests/stdio.rs) 与 [桌面浏览器时间线](../../../../desktop/src/features/workbench/components/task-timeline-context-compaction.browser.test.tsx)。协议依据为 [Session Notices](https://agentclientprotocol.com/rfds/session-notices) 与 [Session Compaction](https://agentclientprotocol.com/rfds/session-compaction)。
 
 ## ACP 新聊天首发
 
@@ -79,14 +79,14 @@
 - 首次发送在应用任务落库后即更新两端侧栏，默认标题为「新聊天」。Web 通过工作台事件刷新项目任务目录，桌面使用创建回执更新目录。ACP 会话初始化、发送与首屏快照沿用该应用任务 ID。回归覆盖 [Web 端首发接管](../../../../tests/e2e/app-shell-acp-task-handoff.spec.ts) 和 [桌面草稿首发](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx)。
 - Web 与桌面启动时并行读取已启用 Agent 的宿主持久快照，再按顺序后台刷新。单个请求失败或在 8 秒内未完成时继续下一个。快照按 Agent 跨项目、分屏和应用重启复用，登录和连接设置保存等显式变动可刷新对应 Agent。
 - 同一 Agent 的真实发送可立即取消独立刷新连接。真实会话上报的思考、速度等配置按模型补入快照。用户切换模型时重新选择该模型的参数，权限和模式继续沿用当前选择。
-- 草稿读取启动快照，已有会话优先展示会话状态，两者均本地切换模型、思考和权限。真实发送在任务锁内应用用户明确改过的配置，未改动的值沿用真实会话设置。失败重试保留配置意图和请求身份，用户改选后仍复用原任务。回归覆盖 [启动顺序与超时](../../../../packages/ui/src/core/acp-preview-cache.test.ts)、[双端草稿](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx) 和 [宿主应用配置](../../../../packages/provider-acp/src/initial-config.test.ts)。
+- 草稿读取启动快照，已有会话优先展示会话状态，两者均本地切换模型、思考和权限。真实发送在任务锁内应用用户明确改过的配置，未改动的值沿用真实会话设置。失败重试保留配置意图和请求身份，用户改选后仍复用原任务。回归覆盖 [启动顺序与超时](../../../../packages/ui/src/core/acp-preview-cache.test.ts)、[双端草稿](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx) 和 [宿主应用配置](../../../../crates/acp-host/tests/stdio.rs)。
 
 ## ACP 斜杠命令
 
 - 输入框以当前 Agent 会话上报的命令清单为来源，空清单清除旧建议。新草稿及跨 Agent 接续读取应用启动缓存中对应 Agent 的命令。项目初始化沿用应用入口，Agent 公布同名命令时选择原生命令。
 - Codex 菜单隐藏只修改 Agent 会话标题的 `/rename`。当前配置提供计划模式时，菜单复用协作模式控件并隐藏 `/plan`。中文界面翻译已知命令的菜单文案，技能补全使用 `$技能名`。实现见 [共享命令菜单](../../../../packages/frontend-core/src/acp-command-items.ts)，命令语义见 [Codex ACP](https://github.com/agentclientprotocol/codex-acp/blob/v2.8.0/src/CodexCommands.ts) 和 [Codex 技能](https://learn.chatgpt.com/docs/build-skills)。
 - 所有 ACP 菜单按命令名称去重，保留首项、原始发送名称和顺序。精选 Agent 的任务标题沿用应用入口。Antigravity、Claude、CodeFree O 和 OpenCode 的已知命令提供中文搜索和简短说明，Agent 公告的有效参数提示优先。CodeFree O 与 OpenCode 内置命令仅给出 `$ARGUMENTS` 时展示已确认的参数用法。见 [Antigravity 计划命令](https://antigravity.google/docs/plan/)、[Claude ACP 命令](https://github.com/agentclientprotocol/claude-agent-acp/blob/v0.109.0/src/slash-commands.ts) 和 [OpenCode ACP](https://opencode.ai/docs/cli/acp/)。
-- 原生命令名称和参数按普通 `session/prompt` 与附件一同提交，输出沿用现有聊天增量、会话配置和结构化事件。回归入口为 [双端草稿浏览器测试](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx)、[共享连接测试](../../../../packages/provider-acp/src/connection.test.ts) 和 [编译宿主测试](../../../../tools/acp-host.test.mjs)。协议依据为 [ACP v1 Slash Commands](https://agentclientprotocol.com/protocol/v1/slash-commands)。
+- 原生命令名称和参数按普通 `session/prompt` 与附件一同提交，输出沿用现有聊天增量、会话配置和结构化事件。回归入口为 [双端草稿浏览器测试](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx)、[共享连接测试](../../../../crates/acp-host/tests/stdio.rs) 和 [编译宿主测试](../../../../tools/acp-host.test.mjs)。协议依据为 [ACP v1 Slash Commands](https://agentclientprotocol.com/protocol/v1/slash-commands)。
 - 草稿以已公告的 ACP 命令开头时，命令名后的空白结束补全。参数中的 `#` 与路径保留在原文中。候选为空时 Enter 继续使用普通提交行为。
 - Codex 目标随会话推送到右栏上下文，`null` 清除目标。右栏按 Agent 声明显示暂停、恢复和清除操作，状态以 Agent 公告为准。恢复可跨越后台回合，收到确认的状态公告即可结束按钮等待。协议依据见 [Codex ACP 目标扩展](https://github.com/agentclientprotocol/codex-acp/blob/v2.8.0/docs/air-extensions.md#goal)。
 

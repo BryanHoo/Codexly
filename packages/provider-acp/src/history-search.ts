@@ -4,90 +4,9 @@ import {
   searchTextMatches,
   searchTextSnippet,
   type AgentCancellationSignal,
-  type AgentTaskScope,
-  type LocalCatalogStore,
-  type LocalTask,
 } from "@codexly/core";
-import {
-  isAgentEngine,
-  type SearchOccurrencesPage,
-  type SearchOccurrencesQuery,
-} from "@codexly/protocol";
-import type { AcpAgentHandle, AcpAgentLauncher } from "./agent-launcher.js";
+import type { SearchOccurrencesPage, SearchOccurrencesQuery } from "@codexly/protocol";
 import type { AcpHistory } from "./history.js";
-import { AcpAgentProvider } from "./provider.js";
-import { AcpProviderRouting } from "./provider-routing.js";
-import type { AcpSettingsStore } from "./settings-store.js";
-import { codexResumeProvider } from "./codex-session-routing.js";
-
-/** 冷搜索用短连接回放正文，调用方在建立搜索游标前应持续持有历史缓存。 */
-export async function replayAcpHistoryForSearch(
-  task: LocalTask,
-  source: {
-    history: AcpHistory;
-    store: LocalCatalogStore;
-    settings: AcpSettingsStore;
-    launch: AcpAgentLauncher;
-  },
-  signal: AbortSignal,
-): Promise<void> {
-  const engine = task.provider;
-  if (!isAgentEngine(engine)) throw new Error("未知 ACP 搜索引擎");
-  const scope: AgentTaskScope = {
-    id: task.projectId ?? "temporary",
-    kind: task.projectId === null ? "temporary" : "project",
-    rootPath: task.cwd,
-    runtimeWorkspaceRoots: [task.cwd],
-  };
-  const replay = async (previous?: string) => {
-    signal.throwIfAborted();
-    let handle: AcpAgentHandle | undefined;
-    const stop = () => {
-      void handle?.close().catch(() => undefined);
-    };
-    const provider = new AcpAgentProvider(
-      engine,
-      scope,
-      source.store,
-      source.history,
-      async (callbacks) => {
-        handle = await new AcpProviderRouting(engine, source.settings).launchTask(
-          async (options) => {
-            handle = await source.launch(engine, scope, callbacks, options);
-            return handle;
-          },
-          previous,
-          signal,
-        );
-        return handle.connection;
-      },
-    );
-    signal.addEventListener("abort", stop, { once: true });
-    try {
-      if (engine === "codex" && task.sessionId && (await provider.readStoredHistory(task, signal)))
-        return;
-      const snapshot = await provider.readTask(task.id, { signal });
-      if (snapshot.writeAccess === "external" && snapshot.turns.length === 0)
-        throw new Error("会话被其他客户端占用，历史尚未同步");
-    } finally {
-      signal.removeEventListener("abort", stop);
-      try {
-        await provider.close();
-      } finally {
-        await handle?.close();
-      }
-    }
-  };
-  try {
-    await replay();
-  } catch (error) {
-    signal.throwIfAborted();
-    if (engine !== "codex" || !task.sessionId) throw error;
-    const previous = codexResumeProvider(error, task.sessionId);
-    if (!previous) throw error;
-    await replay(previous);
-  }
-}
 
 interface Cursor {
   task: string;

@@ -1,6 +1,6 @@
 # CodeFree O ACP
 
-`@bryanhu/codefree-o-acp` 是 Codexly 仓库维护的独立 ACP Agent。安装包固定依赖已验证的 CodeFree O CLI。需要复用指定的 CLI 时，将 `CODEFREE_O_PATH` 设为其可执行文件的绝对路径。
+`@bryanhu/codefree-o-acp` 是 Codexly 仓库维护的独立 ACP Agent。[适配器](../../crates/codefree-o-acp)使用官方 Rust ACP SDK。Node.js 启动器选择当前平台的原生程序并定位安装包固定依赖的 CodeFree O CLI。需要复用指定的 CLI 时，将 `CODEFREE_O_PATH` 设为其可执行文件的绝对路径。
 
 ## 安装与接入
 
@@ -14,9 +14,10 @@
 npm install -g @bryanhu/codefree-o-acp
 ```
 
-验证当前仓库源码时，也可在仓库根目录单独打包并安装。
+验证当前仓库源码时，使用 Rust 工具链和 pnpm 在仓库根目录运行以下命令。本地归档只包含当前平台和架构，发布时需要合并全部平台产物。
 
 ```sh
+cargo test --locked --manifest-path crates/Cargo.toml -p codefree-o-acp
 pnpm --filter @bryanhu/codefree-o-acp pack --out codefree-o-acp.tgz
 npm install -g ./codefree-o-acp.tgz
 ```
@@ -31,4 +32,4 @@ Codexly 会校验链接并提供浏览器与手动授权码两种交互。凭据
 
 ## 发布
 
-适配器独立使用 `x.y.z` 版本。发布新代码时递增本目录 `package.json` 的版本，宿主目录直接读取该版本。Codexly 联合发布时自动检查 npm，已存在的版本会跳过发布。单独发版与首次授权见[发布说明](../../docs/operations/releasing.md#codefree-o-acp)。
+适配器独立使用 `x.y.z` 版本。发布新代码时同步递增本目录 `package.json` 和 `crates/codefree-o-acp/Cargo.toml` 的版本并更新 Cargo 锁文件，宿主目录直接读取该版本。Codexly 联合发布时自动检查 npm，已存在的版本会跳过发布。单独发版与首次授权见[发布说明](../../docs/operations/releasing.md#codefree-o-acp)。

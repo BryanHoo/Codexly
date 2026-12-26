@@ -1,6 +1,6 @@
 {
   "name": "@bryanhu/codefree-o-acp",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/BryanHoo/Codexly.git",
@@ -17,16 +17,18 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "node build.mjs",
     "prepack": "pnpm run build"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "catalog:",
-    "@sinclair/typebox": "catalog:",
     "@srdcloud/codefree-o": "1.13.0"
   },
-  "devDependencies": {
-    "@codexly/protocol": "workspace:*",
-    "tsup": "catalog:"
+  "publishConfig": {
+    "executableFiles": [
+      "dist/codefree-o-acp-darwin-arm64",
+      "dist/codefree-o-acp-darwin-x64",
+      "dist/codefree-o-acp-linux-arm64",
+      "dist/codefree-o-acp-linux-x64"
+    ]
   }
 }
