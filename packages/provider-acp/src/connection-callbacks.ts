@@ -28,7 +28,9 @@ export function acpClientCapabilities(callbacks: AcpClientCallbacks): acp.Client
   return {
     session: {
       configOptions: { boolean: {} },
-      ...(callbacks.onUpdate && callbacks.onAgentRewind ? { rewind: {} } : {}),
+      ...(callbacks.onUpdate && callbacks.onAgentRewind && !callbacks.supportsGoals
+        ? { rewind: {} }
+        : {}),
       // ACP v1 通过显式能力对象启用实时通知和压缩历史回放。
       ...(callbacks.onUpdate ? { notices: {}, compaction: {}, cursors: {} } : {}),
     },

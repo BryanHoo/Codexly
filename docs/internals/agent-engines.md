@@ -11,12 +11,12 @@ Web（含移动端）与桌面应用共用同一套 ACP v1 运行时。应用自
 - Claude 的托管版本使用适配器锁定的 Agent SDK。发布和复用修订前，宿主按 Node 的依赖解析顺序核对 SDK、平台包版本和 Claude Code 可执行文件，防止 npm 跳过可选依赖后误报安装成功。
 - **按需启动与独立故障域**：应用只为需要执行任务的智能体启动进程；各 Agent 独立启动与诊断，单个连接不可用不阻塞其他 Agent。
 - **Google Antigravity 探测**。[官方 `agy acp`](https://antigravity.google/docs/cli/acp/) 未登录时也可能完成握手。没有标准身份状态时，宿主通过限时后台会话确认登录，完成后立即关闭会话。原生会话提供有效的 `_meta.antigravity.tier.id` 时显示账号登录，成功建立会话但缺少档位标识时显示外部凭据。
-- **托管版本随 Codexly 发布**。首次安装、重装与修复使用 `registry-snapshot.json` 和内置 CodeFree O 条目。发布前核对 Rust 宿主 `agents/install.rs` 与兼容测试 `agent-installer.ts` 固定的 Codex CLI 版本。桌面质量检查通过 Rust 宿主安装四个精选 Agent 并执行握手，`registry-release.test.ts` 补充验证适配器和其他分发路径。
+- **托管版本随 Codexly 发布**。首次安装、重装与修复使用 `registry-snapshot.json` 和内置 CodeFree O 条目。Antigravity 按 [Google 官方安装脚本](https://antigravity.google/cli/install.sh)使用的六个平台清单核对版本、下载地址和 SHA-512。发布前核对 Rust 宿主 `agents/install.rs` 与兼容测试 `agent-installer.ts` 固定的 Codex CLI 版本。桌面质量检查通过 Rust 宿主安装四个精选 Agent 并执行握手，`registry-release.test.ts` 补充验证适配器和其他分发路径。
 - **后台准备与重启切换**。桌面主进程和 Web 服务进程分别提供启动时间，ACP 宿主仅选择此前已完整落盘的配套版本。后台按顺序准备已启用的旧托管版本，单独持锁并原子写入就绪记录。重建子进程沿用主程序启动时间。宿主不再请求在线更新目录，也不调用本机 CLI 的升级命令。
 
 ## 配置快照与会话初始化
 
-- Agent 声明 [`session/options`](https://agentclientprotocol.com/rfds/session-options) 时，读取原始配置、模型目录和空白预览无需创建后台会话。应用默认值、切换选项、获取命令仍使用真实会话。只读查询失败时直接报告错误，避免重复启动会话。
+- Agent 声明 [`session/options`](https://agentclientprotocol.com/protocol/v1/session-config-options#options-before-a-session-exists) 时，读取原始配置、模型目录和空白预览无需创建后台会话。应用默认值、切换选项、获取命令仍使用真实会话。只读查询失败时直接报告错误，避免重复启动会话。
 - Claude 声明会话选项能力时，宿主按模型、推理档位的顺序传入 [`session/fork`](https://agentclientprotocol.com/rfds/session-fork) 的初始配置。分支在登记前保存 Agent 实际确认的值，首次发送前重启或重试登记也能恢复。宿主不会从来源配置复制权限模式。
 - Claude 的标准认证响应和通知共用同一套解析规则。登录状态取自 ACP 的 `state`，当前账号的 `_meta.claudeCode` 只用于识别 API 密钥、网关、外部凭据和订阅套餐。
 - 切换模型后，宿主按新模型公布的 [ACP 配置选项](https://agentclientprotocol.com/protocol/v1/session-config-options) 设置思考档位。每次成功写入的完整响应取代此前的配置通知，后到的通知继续生效。分支使用 `session/fork` 返回的会话配置，模型和档位可能与来源任务不同。

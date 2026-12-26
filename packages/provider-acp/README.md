@@ -2,7 +2,7 @@
 
 Web 与桌面共用 [Rust ACP 宿主](../../crates/acp-host/src/main.rs)。运行时通过私有 stdio 协议调用，构建方式见[宿主分发](../../docs/internals/agent-engines.md#桌面宿主分发)。
 
-此目录保留旧版行为对照测试、目录快照和独立 CodeFree O 适配器所需的 TypeScript 模块。TypeScript 侧使用 SDK 2.16.0（Schema 1.39.0）。以下内容记录旧版行为，生产构建不包含 TypeScript 宿主。
+此目录保留旧版行为对照测试、目录快照和独立 CodeFree O 适配器所需的 TypeScript 模块。TypeScript 侧使用 SDK 2.16.1（Schema 1.39.1）。以下内容记录旧版行为，生产构建不包含 TypeScript 宿主。
 
 实现依据：[v1 初始化](https://agentclientprotocol.com/protocol/v1/initialization)、[v1 回合](https://agentclientprotocol.com/protocol/v1/prompt-turn)、[v1 会话恢复](https://agentclientprotocol.com/protocol/v1/session-setup)、[v1 子会话](https://agentclientprotocol.com/protocol/v1/subagents)和[官方 TypeScript 客户端示例](https://github.com/agentclientprotocol/typescript-sdk/blob/main/src/examples/client.ts)。保持流式背压和能力协商，不自动重试已提交的 prompt。
 

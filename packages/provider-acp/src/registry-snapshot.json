@@ -51,44 +51,44 @@
     {
       "id": "antigravity-acp",
       "name": "Google Antigravity",
-      "version": "1.6.3",
+      "version": "1.6.4",
       "description": "Google’s AI coding agent",
       "distribution": {
         "binary": {
           "darwin-aarch64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/darwin-arm/cli_mac_arm64.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/darwin-arm/cli_mac_arm64.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "715a299e17b68ae6231e33f5759cc96d8f96294bee14b2774d62559e42a97e65cb9663bf8aeb79f50aaadf0277fc1a013a750a180f8fbe42e607bcf22f65e78d",
+            "sha512": "e250fdfbb7203499e66f1516668378a42695ce4500808cfc2bed571579c0f567d66fd7918c60782021685642cf4ac1ccb371f8785e5b3c69b6ea97b6b43c31e9",
             "args": ["acp", "--process-per-session"]
           },
           "darwin-x86_64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/darwin-x64/cli_mac_x64.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/darwin-x64/cli_mac_x64.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "ddf391a886e021effcdbeee9eabaee4650c76c6211a42c7b0031596a04fe36709b34b8a626974e2b4c832851b6f92b8d6ab4487a7eeeb896bdd5bf5f478dd4b1",
+            "sha512": "722eef2cb110c311eda0ea161cc87234d87591f52c3af3c87f4f1c64071fd4cbcf273ac4f4670f06d2f17dfc2dfaa493c0eccf3b672d58e97453da4eddc68d3e",
             "args": ["acp", "--process-per-session"]
           },
           "linux-x86_64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/linux-x64/cli_linux_x64.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "f54007ef7aaafea36535459780c4450f86bf37c402503a87d880363645400eab63fda19fcf2deb55e451bbf901968ece1590e648a91e43be3ac072314ce1104f",
+            "sha512": "ec5844c3130cd78b9ccdb10ec9bf6f6ec960933b4cc3efe7c23c6a80b4635591d2a4b3cc9d8e25c5afe0b60adddca3452cbea67112bade42f09240ad5e1d3272",
             "args": ["acp", "--process-per-session"]
           },
           "linux-aarch64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/linux-arm/cli_linux_arm64.tar.gz",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-arm/cli_linux_arm64.tar.gz",
             "cmd": "./antigravity",
-            "sha512": "2dfabab22d081f94d9b6abfddd2a06dc2afacbd64fc13889d128f644c1cdc1742db510351c38925a12d1f5da2c7c9bab5ce88f938df62517d8205e4e25b741a6",
+            "sha512": "4ccca64dd7eb8aafcc0513350f4d7f3b46c71c2a71751eca329a0c492b4c59fe627d9e741786dcba0fb02c70143747392eb1380573ce0629690868afee409265",
             "args": ["acp", "--process-per-session"]
           },
           "windows-x86_64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/windows-x64/cli_windows_x64.exe",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/windows-x64/cli_windows_x64.exe",
             "cmd": "./agy.exe",
-            "sha512": "b9948976bc16b9afd21d15c049c57402741eabf16510ed892760c706e2474d82004bdf1f72a9adf730b9ace56e01fffd60005a4f11e00f691210c0d87d1b06f8",
+            "sha512": "23a63ac81eac53b55b62f41638b684a38c80a961a875999e71a14279e6e338582264a270c1fa09871006522839c3af8dd1e22a980f14e6e6728c90fced14bb2c",
             "args": ["acp", "--process-per-session"]
           },
           "windows-aarch64": {
-            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.3-6436761342181376/windows-arm/cli_windows_arm64.exe",
+            "archive": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/windows-arm/cli_windows_arm64.exe",
             "cmd": "./agy.exe",
-            "sha512": "b18727277d55f9572ef7772cdd2ff83689a416bf49c7a379d95178dc9c8213acc95baf802f3028d98b7e7d43afd2ce9a71d3a0d1f6223ab3adc61b2085682da4",
+            "sha512": "341f64047dc01d631ff023af9f739989812cd476f9d5137e1e986a286154308f57fdf298b05fe659db6fb5d92cc0cde8ef722db683bce0fc1a2c5f8f05a6ab2d",
             "args": ["acp", "--process-per-session"]
           }
         }
@@ -243,11 +243,11 @@
     {
       "id": "codex-acp",
       "name": "Codex",
-      "version": "2.17.0",
+      "version": "2.18.0",
       "description": "ACP adapter for OpenAI's coding assistant",
       "distribution": {
         "npx": {
-          "package": "@agentclientprotocol/codex-acp@2.17.0"
+          "package": "@agentclientprotocol/codex-acp@2.18.0"
         }
       }
     },

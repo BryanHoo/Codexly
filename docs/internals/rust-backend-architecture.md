@@ -155,7 +155,7 @@ Codex 明确报告当前原生会话丢失时，只有空闲任务的初始化�
 
 [末轮回退](../../crates/acp-host/src/task/history/replay/rewind.rs)通过 `session.rewind` 校验已绑定的空闲会话、历史完整性和 `expectedTurnId`。首轮、后台段、归档任务及带继承前缀的分支不能回退。活动回合只保存首次用户回显的原生消息 ID，优先定位末轮用户输入之前的游标，也可使用上一轮助手回复之后的游标。[游标表](../../crates/acp-host/src/agents/connection/cursors.rs)只使用当前连接公布且仍允许回退的锚点，最多保留 4096 项。恢复连接时接收根会话在 `session/load` 期间公布的回退游标。回放中的 `session_rewound` 只清空此前的游标，不裁剪本地历史。
 
-在历史写锁内逐行暂存前缀，发送请求前标记历史待校准。标准 `session/rewind` 须同时收到成功回执和唯一匹配的 `session_rewound` 通知。仅在标准方法明确返回 `-32601`、Agent 已声明 AIR `sessionRewind` 且游标仍有效时尝试 `_session/rewind`。两种方法各限 15 秒。确认后原子切换历史代际，明确拒绝时恢复旧头，未知结果保留旧正文和待校准标记。
+在历史写锁内逐行暂存前缀，发送请求前标记历史待校准。[SDK 5.10.0](https://github.com/agentclientprotocol/rust-sdk/blob/v5.10.0/md/features.md) 仅在 v2 提供标准回退。v1 的 [Codex](https://github.com/agentclientprotocol/codex-acp/blob/v2.18.0/docs/air-extensions.md#session-rewind) 和 [Claude](https://github.com/agentclientprotocol/claude-agent-acp/blob/v0.119.2/docs/air-extensions.md#session-rewind) 协商 AIR `sessionRewind` 后直接发送 `_session/rewind`，要求响应中 `rewound` 明确为 `true`。旧 v1 草案的 `session/rewind` 须同时收到成功回执和唯一匹配的 `session_rewound` 通知。每次只发一个请求，限时 15 秒。确认后原子切换历史代际，明确拒绝时恢复旧头，未知结果保留旧正文和待校准标记。
 
 Agent 主动回退时，宿主等待当前写入完成，标记历史不完整并提示重新加载。下次非本地首屏读取时按原生会话完整回放。只有已保存的前缀按序匹配且回退边界可核对，才允许缩短历史。确认缺失时最多移除请求指定的末轮。普通回放缺行仍保留本地历史。
 
@@ -345,7 +345,7 @@ codeagent doctor
 2. **绑定**。首次执行先持久化冻结的设置和初始化阶段，按配置创建原生会话，记录会话绑定和应用配置的结果。崩溃后用已有日志恢复，未确定绑定前禁止创建替代会话。区分 `session/list` 的发现、`load` 的历史重放、`resume` 的续聊、`close` 的释放与 `delete` 的永久删除。保留不支持 close 的暖绑定和容量回收。按[配置协议](https://agentclientprotocol.com/protocol/v1/session-config-options)保留选项 ID、类型、顺序、布尔值及旧 modes 回退。
 3. **执行**。校验消息、图片、文件、资源链接、目录、文本附件和模型能力。流式投影可见回答、推理摘要、命令、工具进度、文件差异、计划、用量、通知、压缩、命令列表、会话标题与配置。工具详情溢出按原格式落盘、按需读取。保留 [子 Agent](https://agentclientprotocol.com/protocol/v1/subagents)独立会话归属、后台活动与取消、AIR 通知兼容，不能将子会话正文重复写入主时间线。
 4. **交互和中断**。保持原始 `optionId`、项目、任务、会话、请求与回合身份，处理审批、异步问题、登录和聊天中的 [elicitation](https://agentclientprotocol.com/protocol/v1/elicitation)。多端竞争回复只接受一次。主动中断发送 `session/cancel`，结束待审批并处理合法迟到更新。沿用 [5 秒宽限](../../packages/provider-acp/src/connection-cancellation.ts)，本地显示中断后仍隔离未收敛会话。[ACP 回合规范](https://agentclientprotocol.com/protocol/v1/prompt-turn)要求区分取消通知和最终响应。取消读取、停止等待、撤销发送与确认未提交必须分开处理。
-5. **分支与接续**。仅从已完成的非后台助手回复派生。保留游标定位、原生 fork、临时快照校准和显式错误。允许接续时保留短上下文内联、长上下文摘录与完整 Markdown 附件，共享 50 MiB 额度。末轮回退核对期望回合、游标、通知和响应，标准方法返回 `-32601` 且协商 AIR 后才走扩展。Agent 主动回退后重新同步，失败保留本地记录。
+5. **分支与接续**。仅从已完成的非后台助手回复派生。保留游标定位、原生 fork、临时快照校准和显式错误。允许接续时保留短上下文内联、长上下文摘录与完整 Markdown 附件，共享 50 MiB 额度。末轮回退核对期望回合、游标和协商方式对应的确认，结果不明时不重发。Agent 主动回退后重新同步，失败保留本地记录。
 6. **能力限制**。保留[公共能力声明](../../packages/protocol/src/acp-capabilities.ts)和按会话协商的区别。直接引导、队列引导、目标暂停/恢复/清除只在相应扩展可用时开放。默认不启用通用引导、目标、旧技能市场、审查、压缩或反馈上传。保留 Agent 自己公布的斜杠命令。客户端未实现的 `fs/*` 和 `terminal/*` 不声明，桌面项目终端独立运行。
 
 ## 数据和副作用

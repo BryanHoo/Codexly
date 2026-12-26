@@ -186,8 +186,8 @@ pub(in crate::agents) async fn rewind(
     updates: &live::SharedUpdates,
     point: Point,
 ) -> Result<bool> {
-    use agent_client_protocol::{ErrorCode, v1::schema::RewindSessionRequest};
-    let cursor = {
+    use agent_client_protocol::ErrorCode;
+    let (cursor, air) = {
         let mut state = updates.lock().map_err(|_| FAILED)?;
         if state.goal.active() {
             return Ok(false);
@@ -198,42 +198,45 @@ pub(in crate::agents) async fn rewind(
         };
         r.pending = Some(cursor.clone());
         r.confirmed = None;
-        cursor
+        (cursor, r.air)
     };
-    let request = RewindSessionRequest::new(id.clone(), cursor.clone());
+    // 每次回退只发一个请求。AIR 以响应中的布尔值确认，旧 v1 草案还要求同一游标的通知。
+    let method = if air {
+        "_session/rewind"
+    } else {
+        "session/rewind"
+    };
+    let request = UntypedMessage::new(method, json!({"sessionId":id,"cursorId":cursor}))
+        .map_err(|_| FAILED)?;
     let result = timeout(
         Duration::from_secs(15),
         cx.send_request(request).block_task(),
     )
     .await;
-    {
-        let mut state = updates.lock().map_err(|_| FAILED)?;
-        let active = state.goal.active();
-        let r = &mut state.rewind;
-        r.pending = None;
-        match (result, r.confirmed) {
-            (Ok(Ok(_)), Some(true)) => return Ok(true),
-            (Ok(Err(e)), None) if e.code == ErrorCode::INVALID_PARAMS => return Ok(false),
-            (Ok(Err(e)), None) if e.code == ErrorCode::METHOD_NOT_FOUND => {
-                // 明确不支持标准方法才回退到 AIR。等待过程中被撤销的游标不能再次使用。
-                if active || !r.air || r.point(&point) != Some(cursor.as_str()) {
-                    return Ok(false);
-                }
+    let mut state = updates.lock().map_err(|_| FAILED)?;
+    let r = &mut state.rewind;
+    r.pending = None;
+    match (result, r.confirmed) {
+        (Ok(Ok(response)), None) if air => {
+            let rewound = response["rewound"].as_bool().ok_or(FAILED)?;
+            if rewound {
+                r.cursors = Cursors::default();
             }
-            _ => return Err(FAILED),
+            Ok(rewound)
         }
+        (Ok(Ok(response)), Some(true)) if !air && (response.is_object() || response.is_null()) => {
+            Ok(true)
+        }
+        (Ok(Err(e)), None)
+            if matches!(
+                e.code,
+                ErrorCode::INVALID_PARAMS | ErrorCode::METHOD_NOT_FOUND
+            ) =>
+        {
+            Ok(false)
+        }
+        _ => Err(FAILED),
     }
-    let req = UntypedMessage::new("_session/rewind", json!({"sessionId":id,"cursorId":cursor}))
-        .map_err(|_| FAILED)?;
-    let result = timeout(Duration::from_secs(15), cx.send_request(req).block_task())
-        .await
-        .map_err(|_| FAILED)?
-        .map_err(|_| FAILED)?;
-    let rewound = result["rewound"].as_bool().ok_or(FAILED)?;
-    if rewound {
-        updates.lock().map_err(|_| FAILED)?.rewind.cursors = Cursors::default();
-    }
-    Ok(rewound)
 }
 
 #[cfg(test)]

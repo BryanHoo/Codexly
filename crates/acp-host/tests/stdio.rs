@@ -1165,7 +1165,7 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
     let calls = std::fs::read_to_string(root.path().join("calls")).unwrap();
     let install = calls
         .lines()
-        .find(|line| line.contains("@openai/codex@0.179.0"))
+        .find(|line| line.contains("@openai/codex@0.180.0"))
         .unwrap();
     assert!(install.contains("--@openai:registry="));
     peer.finish(true).await;
@@ -1582,7 +1582,7 @@ async fn connection_repairs_managed_codex_and_only_skips_missing_override_at_lau
     std::fs::create_dir_all(modules.join("codex")).unwrap();
     std::fs::write(
         modules.join("codex/package.json"),
-        r#"{"version":"0.179.0"}"#,
+        r#"{"version":"0.180.0"}"#,
     )
     .unwrap();
     std::fs::write(native.join("package.json"), "{}").unwrap();
@@ -1981,6 +1981,12 @@ createInterface({input:process.stdin}).on("line",line=>{
      },25).unref();
    }
    if(mode.startsWith("resume-cursor") && !c.session.cursors && !(mode==="resume-cursor-after" && c.plan))process.exit(63);
+   if(mode.startsWith("resume-rewind") && c.session.cursors){
+     const air=c._meta?.jetbrains?.air;
+     if(mode.startsWith("resume-rewind-air")){
+       if(c.session.rewind || air?.version!==1 || !air.capabilities.includes("sessionRewind"))process.exit(76);
+     }else if(!c.session.rewind)process.exit(76);
+   }
    if(mode==="resume-management")agentCapabilities.sessionCapabilities={title:{},delete:{}};
    if(mode==="resume-fork" || mode.startsWith("resume-cursor")){agentCapabilities.sessionCapabilities.fork={};agentCapabilities.loadSession=true;}
    if(mode==="resume-fork" || mode==="resume-cursor-before")agentCapabilities.sessionCapabilities.options={};
@@ -2203,14 +2209,13 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(sessionId!=="hidden-session" || cursorId!==(mode.startsWith("resume-rewind-air")?"after":"before"))process.exit(76);
    const update=update=>send({method:"session/update",params:{sessionId,update}});
    if(method==="_session/rewind"){send({id,result:{rewound:mode==="resume-rewind-air"}});return;}
-   if(mode.endsWith("-withdraw"))update({sessionUpdate:"cursor_update",cursorId,capabilities:null});
    if(mode.startsWith("resume-rewind-air")||mode.endsWith("-unsupported")){send({id,error:{code:-32601,message:"unsupported"}});return;}
    if(mode.endsWith("-reject")){send({id,error:{code:-32602,message:"invalid"}});return;}
    send({method:"session/update",params:{sessionId:"foreign",update:{sessionUpdate:"session_rewound",cursorId}}});
    // 同名元数据不能替代原生回退确认。
    if(mode.endsWith("-missing"))update({sessionUpdate:"cursor_update",cursorId,_meta:{"codexly.dev/rewind":"confirmed"}});
    else update({sessionUpdate:"session_rewound",cursorId:mode.endsWith("-wrong")?"wrong":cursorId});
-   send({id,result:{}});
+   send({id,result:mode.endsWith("-malformed")?false:{}});
  }else if(method==="_session/steering"){
    if(!globalThis.running || params.sessionId!=="hidden-session" || params._meta?.steering?.idleBehavior!=="promptRequired")process.exit(71);
    const text=params.prompt[0].text;
@@ -2277,6 +2282,7 @@ createInterface({input:process.stdin}).on("line",line=>{
      notify({sessionUpdate:"user_message_chunk",messageId,content:{type:"text",text:"private"}});
      notify({sessionUpdate:"agent_message_chunk",messageId,content:{type:"text",text:"回复"+messageId}});
      if(sequence===1 && mode.startsWith("resume-rewind-air"))notify({sessionUpdate:"cursor_update",cursorId:"after",anchor:{type:"agent_message",position:"after",messageId},capabilities:{rewind:{}}});
+     if(sequence===2 && mode==="resume-rewind-air-withdraw")notify({sessionUpdate:"cursor_update",cursorId:"after",capabilities:null});
      if(sequence===2 && mode!=="resume-rewind-load" && !mode.startsWith("resume-rewind-air")){
        notify({sessionUpdate:"cursor_update",cursorId:"before",anchor:{type:"user_message",position:"before",messageId},capabilities:{rewind:{}}});
        notify({sessionUpdate:"cursor_update",cursorId:"before",...(mode.endsWith("-revoke")?{capabilities:{fork:{}}}:{})});
@@ -7339,6 +7345,7 @@ async fn session_rewind_commits_only_the_confirmed_last_turn() {
         "ok",
         "wrong",
         "missing",
+        "malformed",
         "reject",
         "unsupported",
         "revoke",
@@ -7351,13 +7358,13 @@ async fn session_rewind_commits_only_the_confirmed_last_turn() {
         let db = LocalCatalog::at(root).unwrap();
         let base = root.join("宿主 data");
         let agents = base.join("agents");
-        register_peer(
-            &agents,
-            "acp-custom",
-            &format!("resume-rewind-{suffix}"),
-            true,
-        );
-        db.call("task.put",json!({"id":"rw","provider":"acp-custom","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"回退","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let engine = if suffix.starts_with("air") {
+            "codex"
+        } else {
+            "acp-custom"
+        };
+        register_peer(&agents, engine, &format!("resume-rewind-{suffix}"), true);
+        db.call("task.put",json!({"id":"rw","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"回退","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
         let mut peer = Peer::new(root);
         let lease = json!({"taskId":"rw","leaseId":"test"});
         task_request(
@@ -7459,7 +7466,7 @@ async fn session_rewind_commits_only_the_confirmed_last_turn() {
         .unwrap();
         assert_eq!(
             head["incomplete"] == true,
-            matches!(suffix, "wrong" | "missing"),
+            matches!(suffix, "wrong" | "missing" | "malformed"),
             "{suffix}"
         );
         if suffix == "missing" {
@@ -7490,7 +7497,7 @@ async fn session_rewind_commits_only_the_confirmed_last_turn() {
         let log = std::fs::read_to_string(agents.join("methods")).unwrap();
         assert_eq!(
             log.lines().filter(|m| *m == "session/rewind").count(),
-            usize::from(suffix != "revoke"),
+            usize::from(suffix != "revoke" && !suffix.starts_with("air")),
             "{suffix} {log}"
         );
         assert_eq!(

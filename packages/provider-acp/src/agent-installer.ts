@@ -19,7 +19,7 @@ import { npmDownloadObserver, reportNpmDownload } from "./npm-download-progress.
 import { CODEX_ACP_PACKAGE, resolveCodexManifest } from "./managed-codex-runtime.js";
 const execute = promisify(execFile);
 // codex-acp 的依赖范围允许补丁版本漂移，随适配器一起验证并固定实际运行的 CLI。
-const codexCliVersion = "0.179.0";
+const codexCliVersion = "0.180.0";
 const INSTALL_TIMEOUT_MS = 300_000;
 const DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
 const DOWNLOAD_BASE_TIMEOUT_MS = 30 * 60_000;

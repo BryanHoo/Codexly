@@ -12,7 +12,7 @@ pub(super) enum Mode<'a> {
     Repair(&'a mut Value),
 }
 
-const CLI: &str = "0.179.0";
+const CLI: &str = "0.180.0";
 const VERIFY: &str = "ACP_AGENT_INSTALL_FAILED:安装包版本或可执行入口无效";
 const NPM_ERROR: &str = "ACP_AGENT_INSTALL_FAILED:npm 安装失败（已尝试官方源和国内镜像）";
 

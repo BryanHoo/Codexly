@@ -43,6 +43,11 @@ it.each([true, false, "revoked", "unknown"] as const)(
       undefined,
       { rewind: true },
     );
+    // 新版适配器的 v1 连接只协商 AIR。不要先发仅在 v2 提供的标准请求。
+    const draft = vi.fn(() => {
+      throw acp.RequestError.methodNotFound("session/rewind");
+    });
+    f.app.onRequest("session/rewind", (value) => value, draft);
     const request = vi.fn((params: unknown) => ({ rewound, params }));
     f.app.onRequest(
       "_session/rewind",
@@ -73,6 +78,7 @@ it.each([true, false, "revoked", "unknown"] as const)(
       await expect(f.provider.rewindLastTurn(id, last)).rejects.toThrow();
     } else await expect(result).rejects.toThrow("拒绝");
     expect(request).toHaveBeenCalledExactlyOnceWith({ sessionId: "native", cursorId: "after-1" });
+    expect(draft).not.toHaveBeenCalled();
     expect((await f.history.read(id)).turns.map((t) => t.id)).toEqual(
       rewound === true ? [first] : [first, last],
     );

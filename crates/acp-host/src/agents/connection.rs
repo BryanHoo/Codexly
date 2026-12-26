@@ -5,7 +5,7 @@ pub(super) mod live;
 pub(super) mod pool;
 use super::*;
 use agent_client_protocol::{
-    Agent, Client, Lines, UntypedMessage,
+    Agent, Client, JsonRpcMessage, JsonRpcResponse, Lines, UntypedMessage,
     schema::ProtocolVersion,
     v1::{
         ConnectionTo,
@@ -196,7 +196,8 @@ fn initialize_session(
     if let Some(meta) = init.meta.as_ref().and_then(|m| m.get("jetbrains")) {
         updates.goal.negotiate(meta);
         let air = &meta["air"];
-        updates.rewind.air = air["version"] == 1
+        updates.rewind.air = matches!(engine, "codex" | "claude")
+            && air["version"] == 1
             && air["capabilities"]
                 .as_array()
                 .is_some_and(|a| a.iter().any(|v| v == "sessionRewind"));
@@ -281,13 +282,12 @@ async fn exchange(
         SessionConfigOptionsCapabilities::new().boolean(BooleanConfigOptionCapabilities::new()),
     );
     let dedicated = matches!(&action,Action::Create(r) if r.dedicated.is_some());
-    if dedicated || matches!(action, Action::Pool(_)) {
-        session = session
-            .cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new())
-            .rewind(agent_client_protocol::v1::schema::SessionRewindCapabilities::new());
+    let cursors = dedicated || matches!(action, Action::Pool(_));
+    if cursors {
+        session =
+            session.cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new());
     }
-    let projecting =
-        dedicated || matches!(action, Action::Load(..)) || matches!(action, Action::Pool(_));
+    let projecting = cursors || matches!(action, Action::Load(..));
     if projecting {
         session = session
             .compaction(CompactionCapabilities::new())
@@ -299,20 +299,16 @@ async fn exchange(
             .plan(PlanCapabilities::new())
             .subagents(SubagentCapabilities::new());
     }
-    if dedicated
-        || matches!(action, Action::Authenticate(_, _, Some(_)))
-        || matches!(action, Action::Pool(_))
-    {
+    if cursors || matches!(action, Action::Authenticate(_, _, Some(_))) {
         capabilities = capabilities.elicitation(
             ElicitationCapabilities::new()
                 .form(ElicitationFormCapabilities::new())
                 .url(ElicitationUrlCapabilities::new()),
         );
     }
-    // 仅为支持 AIR 的内置引擎声明回退能力，实际回退仍优先走标准方法。
-    if matches!(engine, "codex" | "claude")
-        && (dedicated || matches!(&action, Action::Resume(..) | Action::Pool(_)))
-    {
+    // Codex 和 Claude 在 v1 通过 AIR 协商回退，标准回退方法仅用于 v2。
+    let air = matches!(engine, "codex" | "claude");
+    if air && (cursors || matches!(action, Action::Resume(..))) {
         capabilities = capabilities.meta(serde_json::Map::from_iter([(
             "jetbrains".into(),
             json!({"air":{"version":1,"capabilities":["sessionRewind"]}}),
@@ -330,7 +326,18 @@ async fn exchange(
         } else {
             30
         }),
-        cx.send_request(request).block_task(),
+        async {
+            if cursors && !air {
+                // Schema 1.26 移除了 v1 回退草案。旧 Agent 需看到该字段才会下发回退游标，
+                // 仅补充这个握手字段，响应仍由 SDK 按 v1 校验。
+                let mut message = request.to_untyped_message()?;
+                message.params["clientCapabilities"]["session"]["rewind"] = json!({});
+                let response = cx.send_request(message).block_task().await?;
+                InitializeResponse::from_json(request.method(), response)
+            } else {
+                cx.send_request(request).block_task().await
+            }
+        },
     )
     .await
     .map_err(|_| FAILED)?

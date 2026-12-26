@@ -6,7 +6,7 @@ rust-version = "1.97"
 publish = false
 
 [dependencies]
-agent-client-protocol = { version = "=5.9.0", default-features = false, features = ["unstable_llm_providers", "unstable_quota", "unstable_session_fork", "unstable_session_options", "unstable_session_cursors", "unstable_session_rewind"] }
+agent-client-protocol = { version = "=5.10.0", default-features = false, features = ["unstable_llm_providers", "unstable_quota", "unstable_session_fork", "unstable_session_cursors"] }
 base64 = "0.23.1"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 codexly-service = { path = "../service" }

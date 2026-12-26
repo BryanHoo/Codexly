@@ -47,33 +47,47 @@ export async function rewindAcpTurn(
     attempt.uncertain = true;
     const params = { sessionId, cursorId };
     const options = { cancellationSignal: AbortSignal.timeout(15000), stopWaitingOnCancel: true };
+    // v1 的 AIR 扩展与旧草案使用不同确认方式。选定后只发一次，超时或确认不明必须重放。
+    const air =
+      (task.provider === "codex" || task.provider === "claude") &&
+      supportsAirRewind(agent.initialization._meta);
     const pending: { cursorId: string; confirmed?: boolean } = { cursorId };
     agent.forkCursors.pendingRewinds.set(sessionId, pending);
     try {
-      await agent.transport.agent.request("session/rewind", params, options);
+      const response = await agent.transport.agent.request(
+        air ? "_session/rewind" : "session/rewind",
+        params,
+        options,
+      );
       await agent.drainUpdates();
-      if (!pending.confirmed) throw new Error("未收到匹配的回退确认");
-      return;
+      if (!air) {
+        if (!pending.confirmed || typeof response !== "object" || Array.isArray(response))
+          throw new Error("未收到匹配的回退确认");
+        return;
+      }
+      if (
+        pending.confirmed !== undefined ||
+        !response ||
+        typeof response !== "object" ||
+        !("rewound" in response)
+      )
+        throw new Error("未收到回退确认");
+      if (response.rewound !== true) {
+        if (response.rewound === false) attempt.uncertain = false;
+        throw new Error("Agent 拒绝回退");
+      }
+      agent.forkCursors.delete(sessionId);
     } catch (error) {
-      // 仅明确未实现草案方法且已协商 AIR 时使用旧方法。超时或结果未知时禁止重复回退。
-      if (pending.confirmed !== undefined || !(error instanceof RequestError)) throw error;
-      if (error.code === -32602 || error.code === -32601) attempt.uncertain = false;
-      if (error.code !== -32601 || !supportsAirRewind(agent.initialization._meta)) throw error;
-      // 等待草案方法期间 Agent 可能撤销了游标，旧方法也必须服从最新声明。
-      if (agent.forkCursors.rewindPoint(sessionId, last.acpMessageId, after) !== cursorId)
-        throw new Error("Agent 已撤销回退游标", { cause: error });
-      attempt.uncertain = true;
+      if (
+        pending.confirmed === undefined &&
+        error instanceof RequestError &&
+        (error.code === -32602 || error.code === -32601)
+      )
+        attempt.uncertain = false;
+      throw error;
     } finally {
       agent.forkCursors.pendingRewinds.delete(sessionId);
     }
-    const response = await agent.transport.agent.request("_session/rewind", params, options);
-    if (!response || typeof response !== "object" || !("rewound" in response))
-      throw new Error("未收到回退确认");
-    if (response.rewound !== true) {
-      if (response.rewound === false) attempt.uncertain = false;
-      throw new Error("Agent 拒绝回退");
-    }
-    agent.forkCursors.delete(sessionId);
   }
   try {
     // 持历史写锁逐轮复制前缀，只有原生确认后才提交新指针；拒绝时旧投影不变。
