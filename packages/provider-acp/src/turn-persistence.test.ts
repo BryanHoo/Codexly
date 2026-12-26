@@ -236,7 +236,7 @@ it("超长回答和工具输出保存为受控附件，刷新后仍可读且可�
 it("错误详情本身超过行预算时保留完整记录并释放运行态", async () => {
   const f = await fixture("codex");
   const projection = new AcpEventProjection("task", "turn", () => undefined, true);
-  const final = projection.fail("错误详情".repeat(180_000));
+  const final = projection.fail("错误详情".repeat(350_000));
   const active = new Map([["task", projection]]);
   const idle = vi.fn(() => Promise.resolve());
   await settleAcpTurn(f.history, projection, final, [], false, idle, new Map(), active);

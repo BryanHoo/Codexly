@@ -168,7 +168,7 @@ fn excerpt(
 
 fn next(reader: &mut io::Take<BufReader<File>>) -> Option<Value> {
     let mut line = Vec::new();
-    reader.take(TURN as u64).read_until(b'\n', &mut line).ok()?;
+    reader.take(PAGE as u64).read_until(b'\n', &mut line).ok()?;
     if line.pop() != Some(b'\n') {
         return None;
     }

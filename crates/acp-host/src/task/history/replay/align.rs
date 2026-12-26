@@ -100,7 +100,7 @@ impl Previous {
             }
             let mut line = Vec::new();
             let n = (&mut self.file)
-                .take(TURN as u64)
+                .take(PAGE as u64)
                 .read_until(b'\n', &mut line)
                 .ok()?;
             if n == 0 {

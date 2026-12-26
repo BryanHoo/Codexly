@@ -120,7 +120,7 @@ fn copy_prefix(
         }
         line.clear();
         (&mut input)
-            .take(TURN as u64)
+            .take(PAGE as u64)
             .read_until(b'\n', &mut line)
             .ok()?;
         let mut body = turn(line.strip_suffix(b"\n")?)?;
@@ -129,7 +129,7 @@ fn copy_prefix(
         if !full {
             line = serde_json::to_vec(&body).ok()?;
             line.push(b'\n');
-            if line.len() > TURN {
+            if line.len() > PAGE {
                 return None;
             }
         }

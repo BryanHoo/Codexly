@@ -83,7 +83,7 @@ Codex 和 Claude 缺少标准额度或查询失败时，使用[原生只读控�
 
 按引擎与原生会话 ID 去重，沿用 TS 的确定性任务 ID 和共享目录的只插入语义。跳过已登记的后台会话及 CodeFree O 子代理，旧版误导入的子代理只隐藏自动绑定。工作目录优先精确匹配，仅将唯一对应项目的别名解析为真实路径。分页最多处理 10 万条会话和 1 万个不同游标，循环或中断后保留已写入记录。目录导入不加载或重放聊天正文。
 
-[本地历史读取](../../crates/acp-host/src/task/history.rs)接入候选宿主的 `task.read`。核对任务所属项目后，在缓存租约保护下从已提交位置倒读，兼容裸回合和 v2 包络。每页最多 20 回合和 4 MiB，单回合最多 2 MiB。游标绑定任务和代际，前代须仍在历史头中。快照响应携带 `snapshotProjectId`，供调用端捕获事件检查点。
+[本地历史读取](../../crates/acp-host/src/task/history.rs)接入候选宿主的 `task.read`。核对任务所属项目后，在缓存租约保护下从已提交位置倒读，兼容裸回合和 v2 包络。每页最多 20 回合和 4 MiB，单条记录含换行可独占一页。游标绑定任务和代际，前代须仍在历史头中。快照响应携带 `snapshotProjectId`，供调用端捕获事件检查点。
 
 [视图订阅](../../crates/acp-host/src/task/views.rs)接入 `task.retain`、`task.release` 和 `project.release`。按项目和任务串行处理读取与订阅，最多保留 512 个任务，每个任务最多 64 个不同视图。重复登记同一视图只计一次，登记时只核对共享目录。已订阅任务从首次读取起共用缓存租约，最后一个视图退出或项目关闭时释放。未订阅的单次读取结束即释放。项目关闭等待在途操作，避免迟到的登记重新占用缓存。
 
@@ -368,7 +368,7 @@ Web 启动时由 Rust 服务直接执行迁移。CLI 通过 `--doctor-storage` �
 ### 历史、附件与可回放性
 
 - 原厂会话由 Agent 管理，应用目录决定任务 ID、引擎、标题、归属、绑定、置顶、归档及运行状态。保留 `engines/acp/` 下的注册记录、私有运行时、settings、冷启动快照、`session-initialization`、历史、旧队列和附件。历史文件写入和回收按 [SQLite 存储租约](../../crates/service/src/local_catalog/acp_storage_locks.rs)核对 owner。只有确认旧进程退出才能回收，超时或状态不明一律报忙。
-- [历史头与正文](../../packages/provider-acp/src/history.ts)兼容旧裸回合与 v2 包络、JSONL 字节偏移、当前和前代游标、`incomplete`、`turnPending`、`recent`、分支标记及缺省字段。保留当前单回合 2 MiB、每页最多 20 回合和 4 MiB 读取约束。回放匹配同时检查位置与[内容指纹](../../packages/provider-acp/src/replay-anchor.ts)。同一段内容出现两次不能合并。逐回合等待写盘，成功后再切换代际，损坏和过期游标显式处理。
+- [历史头与正文](../../packages/provider-acp/src/history.ts)兼容旧裸回合与 v2 包络、JSONL 字节偏移、当前和前代游标、`incomplete`、`turnPending`、`recent`、分支标记及缺省字段。单条记录和整页共用 4 MiB 读取预算，每页最多 20 回合。回放匹配同时检查位置与[内容指纹](../../packages/provider-acp/src/replay-anchor.ts)。同一段内容出现两次不能合并。逐回合等待写盘，成功后再切换代际，损坏和过期游标显式处理。
 - 升级前冻结含中文、emoji、换行、空值、浮点数和不同键序的字节样本。单独验证 JS `JSON.stringify` 对历史回执、回放锚点、配置摘要和提交指纹的序列化。Rust 默认对象顺序、数值格式和字符串字节数可能不同。对旧摘要必须复现原字节语义或按已知格式验证旧值，禁止直接重排历史 JSON 后判断为新消息。
 - [重启回归](../../packages/provider-acp/src/provider-lifecycle.test.ts)要覆盖 Codex 发送后尚未持久化、完整落盘、失败、旧缓存没有标记和仅能 resume。按已有修复判据决定是否 load，只有历史完整时清理待提交标记。恢复不重发问题，不因新回合掩盖旧缺口。历史检索、导出、回放和新回合同时进行时禁止淘汰仍在读取的文件。
 - 共用 256 MiB 可淘汰正文目标。只回收已确认能 load 的闲置历史，保留不可重放、能力未知、仅能 resume 的记录、原厂目录和用户独有附件。[缓存策略](../../packages/provider-acp/src/history-cache.ts)允许在租约保护下短暂超额。冷加载与导出按页处理，禁止一次读取全部会话。

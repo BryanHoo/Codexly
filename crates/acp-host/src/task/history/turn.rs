@@ -210,7 +210,7 @@ fn append(
     }
     let mut data = serde_json::to_vec(&entry).ok()?;
     data.push(b'\n');
-    if data.len() > TURN || end + data.len() as u64 > SAFE {
+    if data.len() > PAGE || end + data.len() as u64 > SAFE {
         return None;
     }
     let previous = head.clone();
@@ -1018,6 +1018,21 @@ pub(in crate::task) async fn start<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_append_large_turn_allows_following_turn() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let head = empty_head(dir).unwrap();
+        publish(dir, &head).unwrap();
+        let big = json!({"id":"long","status":"completed","items":[{"type":"message","role":"assistant","id":"a","text":"中".repeat(800_000)}]});
+        append(dir, head, &big, "a".repeat(64), None).unwrap();
+        let next = json!({"id":"next","status":"completed","items":[]});
+        append(dir, read_head(dir).unwrap(), &next, "b".repeat(64), None).unwrap();
+        let (turns, cursor) = disk(dir, "task", None).unwrap();
+        assert_eq!(turns, [big, next]);
+        assert!(cursor.is_null());
+    }
 
     #[test]
     fn history_append_checks_committed_boundary_before_marking_pending() {

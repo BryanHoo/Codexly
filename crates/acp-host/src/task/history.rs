@@ -19,6 +19,7 @@ use std::{
 };
 pub(crate) use turn::Background;
 
+// 运行中的摘要、引导和指针各有独立预算。完整 JSONL 记录含转义、附件引用和换行，可独占一页。
 const TURN: usize = 2 * 1024 * 1024;
 const PAGE: usize = 4 * 1024 * 1024;
 const COUNT: usize = 20;
@@ -64,7 +65,7 @@ fn pointer(v: &Value) -> Option<(&str, u64)> {
 }
 
 fn turn(line: &[u8]) -> Option<Value> {
-    if line.len() + 1 > TURN {
+    if line.len() + 1 > PAGE {
         return None;
     }
     let mut value: Value = serde_json::from_slice(line).ok()?;
@@ -151,13 +152,14 @@ impl Pages {
             });
             let offset = if let Some(boundary) = boundary {
                 boundary + 1
-            } else if self.pos == 0 {
+            } else if self.pos == 0 && data.len() <= PAGE {
                 0
-            } else if data.len() == PAGE {
+            } else if data.len() > PAGE {
+                // 额外预读一个字节来辨认恰好占满一页的行。前一行的换行符留在缓冲中。
                 data.iter().position(|&b| b == b'\n')? + 1
             } else {
                 let n = (self.pos.min(PAGE as u64) as usize)
-                    .min((PAGE - data.len()).min(data.len().max(65536)));
+                    .min((PAGE + 1 - data.len()).min((data.len() + 1).max(65536)));
                 self.pos -= n as u64;
                 let old = data.len();
                 data.resize(old + n, 0);
@@ -676,6 +678,25 @@ mod tests {
     }
 
     #[test]
+    fn history_full_page_turn_preserves_both_neighbors() {
+        let mut file = tempfile::tempfile().unwrap();
+        let small = "{\"id\":\"tail\",\"items\":[]}\n";
+        let mut line = "{\"id\":\"large\",\"items\":[],\"text\":\"".to_owned();
+        line.push_str(&"a".repeat(PAGE - line.len() - 3));
+        line.push_str("\"}\n");
+        file.write_all(small.as_bytes()).unwrap();
+        file.write_all(line.as_bytes()).unwrap();
+        file.write_all(small.as_bytes()).unwrap();
+        let mut pages = Pages::new(file, "gen", (PAGE + small.len() * 2) as u64).unwrap();
+        for (id, more) in [("tail", true), ("large", true), ("tail", false)] {
+            let (turns, cursor) = pages.next("task").unwrap();
+            assert_eq!(turns.len(), 1);
+            assert_eq!(turns[0]["id"], id);
+            assert_eq!(cursor.is_string(), more);
+        }
+    }
+
+    #[test]
     fn history_byte_limit_keeps_complete_utf8_records() {
         let mut file = tempfile::tempfile().unwrap();
         let line = format!(
@@ -697,7 +718,7 @@ mod tests {
         assert_eq!(decoded["end"], line.len());
         assert!(
             turn(
-                json!({"id":"x","items":[],"text":"a".repeat(TURN)})
+                json!({"id":"x","items":[],"text":"a".repeat(PAGE)})
                     .to_string()
                     .as_bytes()
             )

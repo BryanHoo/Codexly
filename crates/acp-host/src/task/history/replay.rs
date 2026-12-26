@@ -142,7 +142,7 @@ impl Staged {
     fn append(&mut self, entry: &Value) -> Option<()> {
         let mut line = serde_json::to_vec(entry).ok()?;
         line.push(b'\n');
-        if line.len() > TURN {
+        if line.len() > PAGE {
             return None;
         }
         self.data.write_all(&line).ok()?;

@@ -3,15 +3,20 @@ import { mkdir, open, opendir, readFile, realpath, rm, stat } from "node:fs/prom
 import { join } from "node:path";
 import type { AgentTurn } from "@codexly/protocol";
 import type { AcpStorageLeases } from "./storage-lease.js";
-import { constants, createReadStream } from "node:fs";
+import { constants } from "node:fs";
 import { renameStorageFile } from "@codexly/core/task-attachments";
 import { decodeHistoryEntry, replayFingerprint, type AcpHistoryEntry } from "./replay-anchor.js";
 import { AcpHistoryCache, ACP_HISTORY_CACHE_BYTES } from "./history-cache.js";
 import { AcpHistoryAttachmentRepair } from "./codex-history-images.js";
 
-import { AcpHistoryCorruptionError, readHistoryPages, RECENT_TURNS } from "./history-pages.js";
+import {
+  AcpHistoryCorruptionError,
+  readHistoryLines,
+  readHistoryPages,
+  RECENT_TURNS,
+  PAGE_BYTES,
+} from "./history-pages.js";
 export { AcpHistoryCorruptionError };
-const TURN_BYTES = 2 * 1024 * 1024;
 interface Receipt {
   id: string;
   digest: string;
@@ -170,7 +175,7 @@ export class AcpHistory {
     const value =
       "turn" in entry ? (entry.replayFingerprint ? { version: 2, ...entry } : entry.turn) : entry;
     const data = Buffer.from(`${JSON.stringify(value)}\n`);
-    if (data.length > TURN_BYTES) throw new AcpHistorySizeError("ACP 单回合历史超过存储预算");
+    if (data.length > PAGE_BYTES) throw new AcpHistorySizeError("ACP 单回合历史超过存储预算");
     return data;
   }
   async replace(
@@ -397,39 +402,18 @@ export class AcpHistory {
       }
     }
     if (!end) return;
-    const stream = createReadStream(path, {
-      end: end - 1,
-      highWaterMark: 64 * 1024,
-    });
-    let carry: Buffer = Buffer.alloc(0);
     try {
-      for await (const chunk of stream) {
-        const data: Buffer = carry.length
-          ? Buffer.concat([carry, chunk as Buffer])
-          : (chunk as Buffer);
-        let start = 0,
-          end: number;
-        while ((end = data.indexOf(10, start)) >= 0) {
-          if (end - start > TURN_BYTES)
-            throw new AcpHistoryCorruptionError("ACP 单回合历史超过存储预算");
-          try {
-            const entry = decodeEntry(data.subarray(start, end).toString("utf8"));
-            const turn = this.#attachmentRepair.read(task, head.generation, entry.turn);
-            yield turn === entry.turn ? entry : { ...entry, turn: await turn };
-          } catch (error) {
-            if (!reconciling || !(error instanceof AcpHistoryCorruptionError)) throw error;
-          }
-          start = end + 1;
+      for await (const line of readHistoryLines(path, end)) {
+        try {
+          const entry = decodeEntry(line.toString("utf8"));
+          const turn = this.#attachmentRepair.read(task, head.generation, entry.turn);
+          yield turn === entry.turn ? entry : { ...entry, turn: await turn };
+        } catch (error) {
+          if (!reconciling || !(error instanceof AcpHistoryCorruptionError)) throw error;
         }
-        carry = data.subarray(start);
-        if (carry.length > TURN_BYTES)
-          throw new AcpHistoryCorruptionError("ACP 单回合历史超过存储预算");
       }
-      if (carry.length) throw new AcpHistoryCorruptionError("ACP 历史记录不完整");
     } catch (error) {
       if (!reconciling || !(error instanceof AcpHistoryCorruptionError)) throw error;
-    } finally {
-      stream.destroy();
     }
   }
   async read(

@@ -33,7 +33,7 @@ fn prefix(dir: &Path, task: &Value, expected: &str, cancel: &CancellationToken) 
     while input.limit() > 0 && !cancel.is_cancelled() {
         line.clear();
         (&mut input)
-            .take(TURN as u64)
+            .take(PAGE as u64)
             .read_until(b'\n', &mut line)
             .ok()?;
         let entry: Value = serde_json::from_slice(line.strip_suffix(b"\n")?).ok()?;

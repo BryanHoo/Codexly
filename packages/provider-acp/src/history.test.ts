@@ -129,10 +129,26 @@ describe("ACP 历史分页", () => {
     gate.resolve(undefined);
     await write;
   });
+  it("完整一页大小的回合可在正向、倒序和游标读取时独立返回", async () => {
+    const h = await fixture();
+    const large = { ...turn(1), error: "" };
+    large.error = "a".repeat(4 * 1024 * 1024 - Buffer.byteLength(JSON.stringify(large)) - 1);
+    await h.replace("task", [turn(0)]);
+    await h.append("task", large);
+    await h.append("task", turn(2));
+    const ids = [];
+    for await (const entry of h.entries("task")) ids.push(entry.turn.id);
+    expect(ids).toEqual(["0", "1", "2"]);
+    const latest = await h.read("task");
+    expect(latest.turns).toEqual([turn(2)]);
+    const middle = await h.read("task", latest.cursor ?? undefined);
+    expect(middle.turns).toEqual([large]);
+    expect((await h.read("task", middle.cursor ?? undefined)).turns).toEqual([turn(0)]);
+  });
   it("超出单回合预算时拒绝，原记录保持可读", async () => {
     const h = await fixture();
     await h.replace("task", turns(1));
-    const huge = { ...turn(1), error: "字".repeat(1024 * 1024) };
+    const huge = { ...turn(1), error: "字".repeat(1_400_000) };
     await expect(h.append("task", huge)).rejects.toThrow("预算");
     expect((await h.read("task")).turns).toHaveLength(1);
   });
