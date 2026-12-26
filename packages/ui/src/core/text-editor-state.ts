@@ -6,36 +6,17 @@ import {
   type Transaction,
 } from "@codemirror/state";
 
+import { getUtf8ByteLength } from "@codexly/frontend-core/byte-lru";
 import { MAX_TEXT_FILE_BYTES } from "@codexly/protocol";
 
 export const MAX_TEXT_EDITOR_BYTES = MAX_TEXT_FILE_BYTES;
 export const MAX_TEXT_EDITOR_PARSE_BYTES = 256 * 1024;
 
-function utf8Bytes(value: string): number {
-  let bytes = 0;
-  for (let index = 0; index < value.length; index++) {
-    const code = value.charCodeAt(index);
-    if (code < 0x80) bytes++;
-    else if (code < 0x800) bytes += 2;
-    else if (
-      code >= 0xd800 &&
-      code <= 0xdbff &&
-      index + 1 < value.length &&
-      value.charCodeAt(index + 1) >= 0xdc00 &&
-      value.charCodeAt(index + 1) <= 0xdfff
-    ) {
-      bytes += 4;
-      index++;
-    } else bytes += 3;
-  }
-  return bytes;
-}
-
 function rangeBytes(doc: Text, from: number, to: number, separator: string): number {
   let bytes = 0;
   const iterator = doc.iterRange(from, to);
   while (!iterator.next().done)
-    bytes += iterator.lineBreak ? separator.length : utf8Bytes(iterator.value);
+    bytes += iterator.lineBreak ? separator.length : getUtf8ByteLength(iterator.value);
   return bytes;
 }
 

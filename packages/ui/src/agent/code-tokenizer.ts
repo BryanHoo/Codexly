@@ -4,16 +4,55 @@ import type { TokenizedCode } from "./code-tokens.js";
 
 const tokenCache = new CodeTokenCache();
 
+interface HighlightJob {
+  controller: AbortController;
+  result: Promise<TokenizedCode>;
+  viewers: number;
+}
+const pending = new Map<string, HighlightJob>();
+
+async function highlight(code: string, language: HighlightLanguage, signal: AbortSignal) {
+  const { highlightCode } = await import("./code-highlighter.js");
+  const tokenized = await highlightCode(code, language, signal);
+  signal.throwIfAborted();
+  tokenCache.set(language, code, tokenized);
+  return tokenized;
+}
+
 export async function tokenizeCode(
   code: string,
   language: HighlightLanguage,
+  signal?: AbortSignal,
 ): Promise<TokenizedCode> {
+  signal?.throwIfAborted();
   const cached = tokenCache.get(language, code);
   if (cached !== undefined) return cached;
 
-  // 所有查看器共用字节缓存；只有需要高亮时才加载 Shiki，保持首屏轻量。
-  const { highlightCode } = await import("./code-highlighter.js");
-  const tokenized = await highlightCode(code, language);
-  tokenCache.set(language, code, tokenized);
-  return tokenized;
+  // 仅在计算期间按完整源码共享任务，最后一个查看器离开才取消，重新打开可立即重试。
+  const key = language + ":" + code;
+  let job = pending.get(key);
+  if (!job) {
+    const controller = new AbortController();
+    const result = highlight(code, language, controller.signal).finally(() => {
+      if (!controller.signal.aborted) pending.delete(key);
+    });
+    job = { controller, result, viewers: 0 };
+    pending.set(key, job);
+  }
+  const active = job;
+  active.viewers++;
+  const leave = () => {
+    if (--active.viewers === 0) {
+      if (pending.get(key) === active) pending.delete(key);
+      active.controller.abort();
+    }
+  };
+  signal?.addEventListener("abort", leave, { once: true });
+  try {
+    const result = await active.result;
+    signal?.throwIfAborted();
+    return result;
+  } finally {
+    signal?.removeEventListener("abort", leave);
+  }
 }

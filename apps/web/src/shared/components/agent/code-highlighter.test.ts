@@ -56,6 +56,21 @@ describe("highlightCode", () => {
     }
   });
 
+  it("stops on cancellation at the next interaction break", async () => {
+    await highlightCode("const warm = true;", "typescript");
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, 0);
+    try {
+      await expect(
+        highlightCode("const x = 1;\n".repeat(500), "typescript", controller.signal),
+      ).rejects.toMatchObject({ name: "AbortError" });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
   it("falls back to plain text for UTF-8 sources above 128 KiB", async () => {
     const code = "中".repeat(44_000);
     const highlighted = await highlightCode(code, "typescript");

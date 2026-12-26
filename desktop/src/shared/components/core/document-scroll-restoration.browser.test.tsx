@@ -8,6 +8,31 @@ import "@codexly/ui/core/document-workspace.css";
 import { CodeBlockContent } from "../../../../../packages/ui/src/agent/code-block-content.js";
 
 describe("文件标签阅读位置", () => {
+  it("切换源码时保留新页的纯文本，取消离开的页面，关闭后停止高亮", async () => {
+    const signals: AbortSignal[] = [];
+    function source(code: string) {
+      return <CodeBlockContent
+        pages={[{ key: "page", code }]}
+        language="typescript"
+        tokenizeCode={(_code, _language, signal) => {
+          signals.push(signal!);
+          return new Promise((_, reject) => {
+            signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+          });
+        }}
+        style={{ overflow: "auto", height: 180, width: 300 }}
+      />;
+    }
+    await using view = await render(source("const oldPage = 1;"));
+    const first = signals.at(-1)!;
+    await view.rerender(source("const newPage = 2;"));
+    expect(first.aborted).toBe(true);
+    expect(document.body.textContent).toContain("const newPage = 2;");
+    expect(signals.at(-1)?.aborted).toBe(false);
+    await view.unmount();
+    expect(signals.at(-1)?.aborted).toBe(true);
+  });
+
   it("只读源码返回标签后保留阅读位置，不被原始行号定位覆盖", async () => {
     let workspace: ReturnType<typeof useDocumentWorkspace<{ id: string }>>;
     const pages = [{ key: "source", code: "源码\n".repeat(300) }];

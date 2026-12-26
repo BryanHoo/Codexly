@@ -3,6 +3,17 @@ import { describe, expect, it, vi } from "vitest";
 import { ByteLru, estimateRetainedBytes, getUtf8ByteLength } from "./byte-lru.js";
 
 describe("ByteLru", () => {
+  it("counts UTF-8 bytes across chunks, including isolated surrogates", () => {
+    for (const text of [
+      "",
+      "a中é🪴\ud800b\udc00",
+      "x".repeat(65_535) + "🪴中\ud800",
+      "中🪴\udc00".repeat(40_000),
+    ]) {
+      expect(getUtf8ByteLength(text)).toBe(new TextEncoder().encode(text).byteLength);
+    }
+  });
+
   it("evicts the least recently used entries by retained bytes", () => {
     const cache = new ByteLru<string, string>({
       getRetainedBytes: (_key, value) => getUtf8ByteLength(value),

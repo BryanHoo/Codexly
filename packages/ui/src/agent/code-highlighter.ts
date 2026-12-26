@@ -52,10 +52,13 @@ function getHighlighter(language: HighlightLanguage): Promise<HighlighterCore> {
 export async function highlightCode(
   code: string,
   language: HighlightLanguage,
+  signal?: AbortSignal,
 ): Promise<TokenizedCode> {
+  signal?.throwIfAborted();
   // 在加载语法和运行正则前拒绝超限输入，移动端也只保留完整纯文本。
   if (!shouldHighlightCode(language, code)) return createRawTokens(code);
   const highlighter = await getHighlighter(language);
+  signal?.throwIfAborted();
   const sourceLines = code.split("\n");
   const lines: ThemedToken[][] = [];
   let grammarState: GrammarState | undefined;
@@ -74,6 +77,8 @@ export async function highlightCode(
       end += 1;
     }
     await yieldToInteraction();
+    // 用户切换文件或关闭预览后，在进入下一批正则计算前停止。
+    signal?.throwIfAborted();
     const batchSource = sourceLines.slice(start, end).join("\n");
     // CRLF 的 CR 不能作为批次末行正文交给语法；完整源码偏移仍计入它。
     const batch =

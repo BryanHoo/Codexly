@@ -131,6 +131,30 @@ describe("installInactiveSnapshotMemoryLimit", () => {
     expect(queryClient.getQueryData(secondKey)).toEqual({ text: "second" });
   });
 
+  it("reuses the estimate after reopening an unchanged task and rechecks new data", () => {
+    uninstall = installInactiveSnapshotMemoryLimit(queryClient, 1024, 2);
+    const queryKey = ["projects", "project-1", "tasks", "reopen"] as const;
+    let scans = 0;
+    const data = {
+      get text() {
+        scans += 1;
+        return "first";
+      },
+    };
+    queryClient.setQueryData(queryKey, data);
+    const observer = new QueryObserver(queryClient, { queryKey, enabled: false });
+    const unsubscribe = observer.subscribe(vi.fn());
+    const before = scans;
+    unsubscribe();
+    expect(queryClient.getQueryData(queryKey)).toBe(data);
+    expect(scans).toBe(before);
+
+    const close = observer.subscribe(vi.fn());
+    queryClient.setQueryData(queryKey, { text: "中".repeat(400) });
+    close();
+    expect(queryClient.getQueryData(queryKey)).toBeUndefined();
+  });
+
   it("refreshes recency without rescanning structurally shared data", () => {
     uninstall = installInactiveSnapshotMemoryLimit(queryClient, 10_000, 2);
     const firstKey = ["projects", "project-1", "tasks", "first"] as const;

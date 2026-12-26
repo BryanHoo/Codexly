@@ -46,6 +46,17 @@ export function installInactiveSnapshotMemoryLimit(
   maxEntries = MAX_INACTIVE_SNAPSHOT_ENTRIES,
 ): () => void {
   const queryCache = queryClient.getQueryCache();
+  // 任务切回前台会从 LRU 移除。按不可变正文引用复用估算，不延长快照的生命周期。
+  const estimates = new WeakMap<object, number>();
+  function snapshotBytes(data: unknown): number {
+    if (typeof data !== "object" || data === null) return estimateRetainedBytes(data);
+    const cached = estimates.get(data);
+    if (cached !== undefined) return cached;
+    const bytes = estimateRetainedBytes(data);
+    estimates.set(data, bytes);
+    return bytes;
+  }
+
   const inactiveSnapshots = new ByteLru<string, InactiveSnapshotEntry>({
     getRetainedBytes: (_queryHash, entry) => entry.retainedBytes,
     maxBytes,
@@ -80,8 +91,7 @@ export function installInactiveSnapshotMemoryLimit(
       data,
       dataUpdatedAt: query.state.dataUpdatedAt,
       queryKey,
-      // 成功刷新可能复用原正文引用：更新最近使用顺序，但直接复用已有大小估算。
-      retainedBytes: existing?.data === data ? existing.retainedBytes : estimateRetainedBytes(data),
+      retainedBytes: snapshotBytes(data),
     });
     if (!retained && query.getObserversCount() === 0) {
       // 超大快照或零容量会被 LRU 拒收，此时没有淘汰回调，必须主动释放。

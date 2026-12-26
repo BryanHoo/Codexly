@@ -1,4 +1,5 @@
 const textEncoder = new TextEncoder();
+let utf8Scratch: Uint8Array | undefined;
 
 const ARRAY_BASE_BYTES = 32;
 const ARRAY_SLOT_BYTES = 8;
@@ -7,7 +8,35 @@ const OBJECT_PROPERTY_BYTES = 16;
 const STRING_BASE_BYTES = 16;
 
 export function getUtf8ByteLength(value: string): number {
-  return textEncoder.encode(value).byteLength;
+  let bytes = 0;
+  // 属性名和流式片段通常很短，直接计数。长文本复用固定缓冲区，避免按全文大小分配临时副本。
+  if (value.length > 32) {
+    utf8Scratch ??= new Uint8Array(64 * 1024);
+    let offset = 0;
+    while (offset < value.length) {
+      // read 按 UTF-16 单元计数且不会拆开代理对，下一段从实际消费的位置继续。
+      const { read, written } = textEncoder.encodeInto(value.slice(offset), utf8Scratch);
+      offset += read;
+      bytes += written;
+    }
+    return bytes;
+  }
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code < 0x80) bytes++;
+    else if (code < 0x800) bytes += 2;
+    else if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      index + 1 < value.length &&
+      value.charCodeAt(index + 1) >= 0xdc00 &&
+      value.charCodeAt(index + 1) <= 0xdfff
+    ) {
+      bytes += 4;
+      index++;
+    } else bytes += 3;
+  }
+  return bytes;
 }
 
 /**
@@ -46,9 +75,10 @@ export function estimateRetainedBytes(value: unknown): number {
     }
 
     let retainedBytes = OBJECT_BASE_BYTES;
-    for (const [propertyName, propertyValue] of Object.entries(currentValue)) {
+    const record = currentValue as Record<string, unknown>;
+    for (const propertyName of Object.keys(record)) {
       retainedBytes +=
-        OBJECT_PROPERTY_BYTES + getUtf8ByteLength(propertyName) + estimate(propertyValue);
+        OBJECT_PROPERTY_BYTES + getUtf8ByteLength(propertyName) + estimate(record[propertyName]);
     }
     return retainedBytes;
   }
