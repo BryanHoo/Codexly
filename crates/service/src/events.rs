@@ -28,7 +28,48 @@ pub fn apply_delivery(
 }
 
 #[derive(Default)]
-pub struct Events(Arc<Mutex<HashMap<String, Stream>>>);
+pub struct Events(Arc<Mutex<Streams>>);
+
+#[derive(Default)]
+struct Streams {
+    projects: HashMap<String, Stream>,
+    bytes: usize,
+}
+
+impl Streams {
+    // 所有产生新序号的路径都要计入总预算，包括定时冲刷和读取快照时的尾段。
+    fn update<R>(&mut self, project: &str, action: impl FnOnce(&mut Stream) -> R) -> R {
+        let stream = self.projects.entry(project.to_owned()).or_default();
+        let previous = stream.bytes;
+        let result = action(stream);
+        self.bytes = self.bytes - previous + stream.bytes;
+        while self.bytes > MAX_TOTAL_HISTORY_BYTES {
+            // 优先回收已断开且最久未发布的项目。只删除前缀，保留活动、审批与会话水位，
+            // 落后于窗口的客户端仍按 event_retention_exceeded 重新读取快照。
+            let Some(oldest) = self
+                .projects
+                .values_mut()
+                .filter(|stream| stream.bytes > 0)
+                .min_by_key(|stream| (stream.changed.receiver_count() > 0, stream.last_published))
+            else {
+                break;
+            };
+            // 分批释放，避免预算刚满时每个增量都要遍历项目表。
+            let target = oldest.bytes.saturating_sub(MAX_DELTA_BYTES);
+            while oldest.bytes > target
+                && let Some(event) = oldest.history.pop_front()
+            {
+                oldest.bytes -= event.len();
+                self.bytes -= event.len();
+            }
+            if oldest.history.is_empty() {
+                oldest.history = VecDeque::new();
+            }
+        }
+        result
+    }
+}
+
 struct Stream {
     activity: TaskActivityState,
     session: String,
@@ -36,6 +77,7 @@ struct Stream {
     slow: u64,
     received: u64,
     published: u64,
+    last_published: Instant,
     coalesced: u64,
     deadline: Option<Instant>,
     pending: Option<Value>,
@@ -57,6 +99,7 @@ impl Default for Stream {
             slow: 0,
             received: 0,
             published: 0,
+            last_published: Instant::now(),
             coalesced: 0,
             deadline: None,
             pending: None,
@@ -76,6 +119,7 @@ pub struct Replay {
 }
 // 每个项目按事件 JSON 的 UTF-8 字节淘汰；数量上限额外约束小事件的索引和分配开销。
 const MAX_HISTORY_BYTES: usize = 4 * 1024 * 1024;
+const MAX_TOTAL_HISTORY_BYTES: usize = 32 * 1024 * 1024;
 const MAX_HISTORY_EVENTS: usize = 16 * 1024;
 const MAX_FRAME_BYTES: usize = 512 * 1024;
 const BATCH_START: &str = r#"{"type":"events.batch","version":3,"events":["#;
@@ -182,6 +226,7 @@ impl Stream {
         );
         // 重同步也会推进序号。只在事件实际发布时计数，重放和空序号都不重复计入。
         self.published += 1;
+        self.last_published = Instant::now();
         // AgentEvent 已实现 Serialize，无需在项目锁内再构造一份完整的 JSON 树。
         if let Ok(encoded) = serde_json::to_string(&event)
             && BATCH_START.len() + encoded.len() + BATCH_END.len() <= MAX_FRAME_BYTES
@@ -205,13 +250,14 @@ impl Stream {
 
 impl Events {
     pub async fn slow_client(&self, project: &str) {
-        if let Some(stream) = self.0.lock().await.get_mut(project) {
+        if let Some(stream) = self.0.lock().await.projects.get_mut(project) {
             stream.slow += 1;
         }
     }
     pub async fn metrics(&self) -> Value {
         let streams = self.0.lock().await;
         let projects: Vec<_> = streams
+            .projects
             .iter()
             .map(|(id, s)| {
                 json!({
@@ -235,55 +281,63 @@ impl Events {
         if !event.is_object() {
             return false;
         }
-        let mut streams = self.0.lock().await;
-        let stream = streams.entry(project.to_owned()).or_default();
-        stream.received += 1;
-        if event.get("provider").is_none() {
-            event["provider"] = json!("codex");
-        }
-        let Some(bytes) = delta_bytes(&event) else {
-            // 终态、审批等必须立即交付，不能越过前面的增量。
-            stream.flush(project);
-            stream.deadline = None;
-            return stream.deliver(project, event);
-        };
-        let now = Instant::now();
-        if let Some(deadline) = stream.deadline.filter(|end| *end > now) {
-            if let Some(previous) = stream.pending.as_mut() {
-                if stream.pending_bytes + bytes <= MAX_DELTA_BYTES && merge(previous, &mut event) {
-                    stream.pending_bytes += bytes;
-                    stream.coalesced += 1;
-                    return false;
-                }
-                // A-B-A 不能跨过 B 拼接。切换时立即发布旧尾段，复用本窗口的定时器。
-                stream.flush(project);
-            } else {
-                let streams = Arc::downgrade(&self.0);
-                let id = project.to_owned();
-                tokio::spawn(async move {
-                    tokio::time::sleep_until(deadline).await;
-                    if let Some(streams) = streams.upgrade()
-                        && let Some(stream) = streams.lock().await.get_mut(&id)
-                        && stream.deadline == Some(deadline)
-                    {
-                        stream.flush(&id);
-                        stream.deadline = None;
-                    }
-                });
+        self.0.lock().await.update(project, |stream| {
+            stream.received += 1;
+            if event.get("provider").is_none() {
+                event["provider"] = json!("codex");
             }
-            stream.pending = Some(event);
-            stream.pending_bytes = bytes;
-            return false;
-        }
-        // 首段零等待，只有同一窗口出现第二段才需要定时唤醒。
-        stream.flush(project);
-        stream.deadline = Some(now + Duration::from_millis(16));
-        stream.deliver(project, event)
+            let Some(bytes) = delta_bytes(&event) else {
+                // 终态、审批等必须立即交付，不能越过前面的增量。
+                stream.flush(project);
+                stream.deadline = None;
+                return stream.deliver(project, event);
+            };
+            let now = Instant::now();
+            if let Some(deadline) = stream.deadline.filter(|end| *end > now) {
+                if let Some(previous) = stream.pending.as_mut() {
+                    if stream.pending_bytes + bytes <= MAX_DELTA_BYTES
+                        && merge(previous, &mut event)
+                    {
+                        stream.pending_bytes += bytes;
+                        stream.coalesced += 1;
+                        return false;
+                    }
+                    // A-B-A 不能跨过 B 拼接。切换时立即发布旧尾段，复用本窗口的定时器。
+                    stream.flush(project);
+                } else {
+                    let streams = Arc::downgrade(&self.0);
+                    let id = project.to_owned();
+                    tokio::spawn(async move {
+                        tokio::time::sleep_until(deadline).await;
+                        if let Some(streams) = streams.upgrade() {
+                            let mut streams = streams.lock().await;
+                            if streams
+                                .projects
+                                .get(&id)
+                                .is_some_and(|s| s.deadline == Some(deadline))
+                            {
+                                streams.update(&id, |stream| {
+                                    stream.flush(&id);
+                                    stream.deadline = None;
+                                });
+                            }
+                        }
+                    });
+                }
+                stream.pending = Some(event);
+                stream.pending_bytes = bytes;
+                return false;
+            }
+            // 首段零等待，只有同一窗口出现第二段才需要定时唤醒。
+            stream.flush(project);
+            stream.deadline = Some(now + Duration::from_millis(16));
+            stream.deliver(project, event)
+        })
     }
     pub async fn activities(&self) -> Value {
         let streams = self.0.lock().await;
         let mut data = vec![];
-        for stream in streams.values() {
+        for stream in streams.projects.values() {
             for activity in stream.activity.snapshot() {
                 let sequence = activity.terminal_sequence.unwrap_or(stream.sequence);
                 let mut item = json!(activity);
@@ -296,7 +350,7 @@ impl Events {
     }
     pub async fn acknowledge(&self, project: &str, task: &str, version: u64) -> bool {
         let mut streams = self.0.lock().await;
-        let Some(stream) = streams.get_mut(project) else {
+        let Some(stream) = streams.projects.get_mut(project) else {
             return false;
         };
         // 无终态序号时只接受当前水位，过期页面不能清除随后到达的完成通知。
@@ -308,7 +362,10 @@ impl Events {
         stream.activity.acknowledge_at(project, task, Some(version))
     }
     pub async fn forget(&self, project: &str) {
-        self.0.lock().await.remove(project);
+        let mut streams = self.0.lock().await;
+        if let Some(removed) = streams.projects.remove(project) {
+            streams.bytes -= removed.bytes;
+        }
     }
     pub async fn observe_snapshot(&self, project: &str, snapshot: &Value) {
         let (Some(id), Some(title), Some(status)) = (
@@ -336,25 +393,28 @@ impl Events {
         self.0
             .lock()
             .await
+            .projects
             .entry(project.to_owned())
             .or_default()
             .activity
             .remember_task_snapshot(project, id, title, status, pending, started);
     }
     pub async fn checkpoint(&self, project: &str) -> Value {
-        let mut streams = self.0.lock().await;
-        let stream = streams.entry(project.to_owned()).or_default();
-        // 快照只能确认此前的内容，后续增量必须获得新的序号。
-        stream.flush(project);
-        stream.deadline = None;
-        json!({"sessionId":stream.session,"sequence":stream.sequence})
+        self.0.lock().await.update(project, |stream| {
+            // 快照只能确认此前的内容，后续增量必须获得新的序号。
+            stream.flush(project);
+            stream.deadline = None;
+            json!({"sessionId":stream.session,"sequence":stream.sequence})
+        })
     }
     pub async fn invalidate(&self) {
-        for stream in self.0.lock().await.values_mut() {
+        let mut streams = self.0.lock().await;
+        streams.bytes = 0;
+        for stream in streams.projects.values_mut() {
             // 留一个没有事件内容的序号，旧连接和重连均走现有的重同步协议。
             stream.pending = None;
             stream.deadline = None;
-            stream.history.clear();
+            stream.history = VecDeque::new();
             stream.bytes = 0;
             stream.sequence += 1;
             stream.changed.send_replace(stream.sequence);
@@ -370,37 +430,37 @@ impl Events {
     }
 
     async fn read(&self, project: &str, after: u64, reconnect: bool) -> Replay {
-        let mut streams = self.0.lock().await;
-        let stream = streams.entry(project.to_owned()).or_default();
-        if reconnect && stream.pending.is_some() {
-            stream.flush(project);
-            stream.deadline = None;
-        }
-        let floor = stream.sequence - stream.history.len() as u64;
-        let reason = if after > stream.sequence {
-            Some("session_changed")
-        } else if after < floor {
-            Some("event_retention_exceeded")
-        } else {
-            None
-        };
-        let events = if reason.is_some() {
-            vec![]
-        } else {
-            stream
-                .history
-                .iter()
-                .skip((after - floor) as usize)
-                .cloned()
-                .collect()
-        };
-        Replay {
-            latest: stream.sequence,
-            session: stream.session.clone(),
-            events,
-            changed: stream.changed.subscribe(),
-            reason,
-        }
+        self.0.lock().await.update(project, |stream| {
+            if reconnect && stream.pending.is_some() {
+                stream.flush(project);
+                stream.deadline = None;
+            }
+            let floor = stream.sequence - stream.history.len() as u64;
+            let reason = if after > stream.sequence {
+                Some("session_changed")
+            } else if after < floor {
+                Some("event_retention_exceeded")
+            } else {
+                None
+            };
+            let events = if reason.is_some() {
+                vec![]
+            } else {
+                stream
+                    .history
+                    .iter()
+                    .skip((after - floor) as usize)
+                    .cloned()
+                    .collect()
+            };
+            Replay {
+                latest: stream.sequence,
+                session: stream.session.clone(),
+                events,
+                changed: stream.changed.subscribe(),
+                reason,
+            }
+        })
     }
 }
 #[cfg(test)]
@@ -427,6 +487,45 @@ mod tests {
             Some("event_retention_exceeded")
         );
     }
+    #[tokio::test]
+    async fn replay_budget_preserves_live_subscriptions_and_checkpoints() {
+        let events = Events::default();
+        let live = events.replay("0", 0).await;
+        let payload = "a".repeat(128 * 1024);
+        for id in 0..16 {
+            for _ in 0..30 {
+                events
+                    .publish(
+                        &id.to_string(),
+                        json!({"type":"message.delta","payload":{"delta":payload}}),
+                    )
+                    .await;
+            }
+            events.checkpoint(&id.to_string()).await;
+        }
+        let mut bytes = 0;
+        for id in 0..16 {
+            let project = id.to_string();
+            let checkpoint = events.checkpoint(&project).await;
+            let sequence = checkpoint["sequence"].as_u64().unwrap();
+            for after in 0..sequence {
+                let replay = events.replay(&project, after).await;
+                if replay.reason.is_none() {
+                    bytes += replay.events.iter().map(|event| event.len()).sum::<usize>();
+                    break;
+                }
+            }
+        }
+        assert!(bytes <= MAX_TOTAL_HISTORY_BYTES, "{bytes} retained bytes");
+        let oldest = events.replay("1", 0).await;
+        assert_eq!(oldest.reason, Some("event_retention_exceeded"));
+        assert!(oldest.latest > 0);
+        assert_eq!(events.replay("1", oldest.latest).await.reason, None);
+        assert_eq!(events.replay("0", 0).await.session, live.session);
+        assert_eq!(events.replay("0", 0).await.reason, None);
+        assert_eq!(events.replay("15", 0).await.reason, None);
+    }
+
     fn delta(text: &str) -> Value {
         json!({"type":"message.delta","itemId":"i","taskId":"t","turnId":"r","payload":{"delta":text}})
     }

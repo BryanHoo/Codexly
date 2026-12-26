@@ -349,17 +349,36 @@ async fn git(
     let cursor = field("cursor");
     let value = match uri.path().rsplit('/').next() {
         Some("status") => {
-            let diff = field("includeDiff")
-                .map(str::parse::<bool>)
-                .transpose()
-                .map_err(|_| invalid())?
-                .unwrap_or(false);
-            let status = json!(
-                service::get_git_status(&root, repository, diff)
-                    .await
-                    .map_err(failure)?
-            );
-            web_status(status)
+            let [Ok(diff), Ok(paged), Ok(staged)] = ["includeDiff", "paged", "diffStaged"]
+                .map(|key| field(key).map(str::parse::<bool>).transpose())
+            else {
+                return Err(invalid());
+            };
+            // 旧客户端严格校验原有字段。只有显式请求分页或单文件时才返回统计和截断标志。
+            match (
+                diff.unwrap_or(false),
+                paged.unwrap_or(false),
+                cursor,
+                field("diffPath"),
+                staged,
+            ) {
+                (false, true, cursor, None, None) => json!(
+                    service::get_git_status_page(&root, repository, cursor)
+                        .await
+                        .map_err(failure)?
+                ),
+                (false, false, None, Some(path), Some(staged)) => json!(
+                    service::get_git_file_status(&root, repository, path, staged)
+                        .await
+                        .map_err(failure)?
+                ),
+                (diff, false, None, None, None) => web_status(json!(
+                    service::get_git_status(&root, repository, diff)
+                        .await
+                        .map_err(failure)?
+                )),
+                _ => return Err(invalid()),
+            }
         }
         Some("worktrees") => json!(
             service::list_worktrees(&root, repository)

@@ -47,15 +47,21 @@ test("opens project review while showing Git stats in the Inspector project tree
       ...projectGitStatus,
       unstaged: [...projectGitStatus.unstaged, reviewListChange],
     };
-    const includeDiff = new URL(route.request().url()).searchParams.get("includeDiff") === "true";
+    const query = new URL(route.request().url()).searchParams;
+    const path = query.get("diffPath");
+    const metadata = query.get("paged") === "true";
     await route.fulfill({
-      contentType: "application/json",
-      json: includeDiff
-        ? detailedStatus
-        : {
-            ...detailedStatus,
-            unstaged: detailedStatus.unstaged.map((change) => ({ ...change, diff: "" })),
-          },
+      json: {
+        ...detailedStatus,
+        ...(metadata ? { totalChanges: 2, stats: { additions: 2, removals: 1 } } : {}),
+        unstaged: path
+          ? detailedStatus.unstaged.filter((change) => change.path === path)
+          : detailedStatus.unstaged.map((change, i) => ({
+              ...change,
+              diff: "",
+              ...(metadata ? { stats: { additions: 1, removals: i === 0 ? 1 : 0 } } : {}),
+            })),
+      },
     });
   });
   page.on("console", (message) => {
@@ -397,3 +403,54 @@ for (const scenario of [
     await remoteInfo.locator('[data-slot="dialog-close"]').click();
   });
 }
+
+test("大批 Git 变更完整显示并按需读取最后一个文件", async ({ page }) => {
+  const files = Array.from({ length: 500 }, (_, i) => ({
+    path: "file-" + String(i).padStart(3, "0") + ".ts",
+    kind: "update",
+    diff: "",
+  }));
+  const previews: string[] = [];
+  await page.route("**/v1/projects/codexly/git/status*", async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.has("includeDiff")).toBe(false);
+    const path = query.get("diffPath");
+    const metadata = query.has("paged");
+    if (path) {
+      expect(query.get("diffStaged")).toBe("false");
+      previews.push(path);
+    }
+    await route.fulfill({
+      json: {
+        ...projectGitStatus,
+        ...(metadata ? { totalChanges: 500, stats: { additions: 450000, removals: 500 } } : {}),
+        unstaged: path
+          ? [
+              {
+                path,
+                kind: "update",
+                diff: "@@ -1 +1 @@\n-before\n+preview-" + path,
+                truncated: true,
+              },
+            ]
+          : metadata
+            ? files.map((change) => ({ ...change, stats: { additions: 900, removals: 1 } }))
+            : files,
+      },
+    });
+  });
+  await page.goto("/p/codexly/t/task-1");
+  await page.getByRole("button", { name: "展开上下文面板" }).click();
+  await expect(page.locator("[data-git-change-stats]")).toHaveText("+450000-500");
+  await expect(page.locator("[data-git-change-count]")).toHaveText("500 个文件");
+  expect(previews).toEqual([]);
+  await page.getByRole("button", { name: "审核 500 个未提交变更" }).click();
+  const review = page.getByRole("tabpanel", { name: "文件审核" });
+  const content = review.getByRole("region", { name: "审核文件内容" });
+  await expect(content).toContainText("preview-file-000.ts");
+  await review.getByRole("button", { name: "展开变更文件导航" }).click();
+  await review.getByRole("treeitem", { name: /file-499\.ts/ }).click();
+  await expect(content).toContainText("preview-file-499.ts");
+  await expect(content.getByRole("status")).toBeVisible();
+  expect(previews).toEqual(["file-000.ts", "file-499.ts"]);
+});

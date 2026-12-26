@@ -18,7 +18,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { classifyProjectFileReference } from "../project-file-reference.js";
 
 import type { AgentFileChange } from "../../diff/file-change.js";
-import { notifyActionError } from "../../notifications/action-notifications.js";
 import {
   cacheRenamedProjectTask,
   updateNewTaskTitleFromSnapshotInInfiniteData,
@@ -29,7 +28,6 @@ import {
 } from "../../projects/project-queries.js";
 import type { TaskStoreState } from "../../conversation/runtime/task-store.js";
 import { getTaskStoreUserMessageIds } from "../composer-queue-state.js";
-import { loadProjectGitFileDiff } from "../project-git-file-diff.js";
 import { fileDocumentId } from "./workbench-inspector-documents.js";
 import {
   createTaskLaunchSnapshot,
@@ -73,7 +71,6 @@ export function useWorkbenchShellController(
     client,
     getNewChatSubmissionStartedAt,
     globalSettingsQuery,
-    gitStatusQuery,
     markTaskRunning,
     modelsQuery,
     navigate,
@@ -85,7 +82,6 @@ export function useWorkbenchShellController(
     queryClient,
     renameMutation,
     runtime,
-    selectedRootPath,
     openInspectorDocument,
     setInspectorOpen,
     workbenchShellRef,
@@ -99,30 +95,6 @@ export function useWorkbenchShellController(
       openInspectorDocument({ id: fileDocumentId("diff", change.path), change, kind: "diff" });
     },
     [openInspectorDocument],
-  );
-  const openProjectFileDiff = useCallback(
-    (change: AgentFileChange) => {
-      if (selectedRootPath === undefined) return;
-      void loadProjectGitFileDiff(
-        queryClient,
-        client,
-        projectId,
-        selectedRootPath,
-        gitStatusQuery.data,
-        change,
-      )
-        .then((loadedChange) => {
-          openInspectorDocument({
-            id: fileDocumentId("diff", loadedChange.path),
-            change: loadedChange,
-            kind: "diff",
-          });
-        })
-        .catch((error: unknown) => {
-          notifyActionError(error instanceof Error ? error : new Error("Git diff is unavailable"));
-        });
-    },
-    [client, gitStatusQuery.data, projectId, queryClient, selectedRootPath, openInspectorDocument],
   );
   const openMessageFileReference = useMessageFileReference(shell, projectId, taskId);
   const openProjectFile = useCallback(
@@ -408,7 +380,6 @@ export function useWorkbenchShellController(
     handleTaskStarted,
     models,
     openFileDiff,
-    openProjectFileDiff,
     openFileReview,
     openMessageFileReference,
     openProjectFile,

@@ -185,7 +185,7 @@ describe("project Git queries", () => {
         branch: "main",
         branches: ["main"],
         repositoryMode: "root",
-        snapshot: "b".repeat(64),
+        snapshot: "a".repeat(64),
         staged: [],
         unstaged: [],
       }),
@@ -210,7 +210,52 @@ describe("project Git queries", () => {
       null,
       "a".repeat(64),
     ]);
-    expect(getProjectGitStatus.mock.calls[0]?.[1]).toEqual({ includeDiff: true, rootPath });
+    expect(getProjectGitStatus.mock.calls[0]?.[1]).toEqual({ paged: true, rootPath });
+  });
+
+  it("joins pages only within the requested Git snapshot", async () => {
+    const snapshot = "a".repeat(64);
+    const file = { kind: "update" as const, path: "one", diff: "" };
+    const first = {
+      baseBranches: [],
+      branch: "main",
+      branches: ["main"],
+      repositoryMode: "root" as const,
+      snapshot,
+      totalChanges: 2,
+      nextCursor: snapshot + ":1",
+      staged: [file],
+      unstaged: [],
+    };
+    const last = { ...first, staged: [], unstaged: [{ ...file, path: "two" }] };
+    const getProjectGitStatus = vi
+      .fn<CodexlyGitStatusClient["getProjectGitStatus"]>()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ ...last, nextCursor: snapshot + ":2" })
+      .mockResolvedValueOnce({ ...first, snapshot: "b".repeat(64) });
+    const client = new QueryClient();
+    const options = projectGitDetailedStatusQueryOptions(
+      "codexly",
+      rootPath,
+      null,
+      snapshot,
+      true,
+      { getProjectGitStatus },
+    );
+    await expect(client.fetchQuery({ ...options, retry: false })).rejects.toThrow(
+      "Git status changed",
+    );
+    expect(getProjectGitStatus.mock.calls[1]?.[1]).toEqual({
+      rootPath,
+      paged: true,
+      cursor: first.nextCursor,
+    });
+    const { nextCursor: _cursor, ...end } = last;
+    getProjectGitStatus.mockResolvedValueOnce(first).mockResolvedValueOnce(end);
+    const status = await client.fetchQuery(options);
+    expect(status.staged).toEqual(first.staged);
+    expect(status.unstaged).toEqual(end.unstaged);
+    expect(status.nextCursor).toBeUndefined();
   });
 
   it("loads a selected child repository status into an isolated query", async () => {

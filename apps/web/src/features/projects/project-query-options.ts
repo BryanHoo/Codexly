@@ -260,17 +260,36 @@ export function projectGitDetailedStatusQueryOptions(
 ) {
   return queryOptions({
     enabled,
-    queryFn: ({ signal }) =>
-      client.getProjectGitStatus(
-        projectId,
-        {
-          includeDiff: true,
-          rootPath,
-          ...(repository === null ? {} : { repository }),
-        },
-        { signal },
-      ),
-    // 详情只服务触发它的仓库快照，状态变化后不会复用旧 Diff。
+    gcTime: 0,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async ({ signal }) => {
+      // 面板只拉取路径和行数，补丁由当前预览单独加载。切换工作树或关闭面板时取消续页。
+      const query = { paged: true, rootPath, ...(repository === null ? {} : { repository }) };
+      const first = await client.getProjectGitStatus(projectId, query, { signal });
+      if (first.snapshot !== snapshot) throw new Error("Git status changed during pagination");
+      if (!first.nextCursor) return first;
+      const { nextCursor, ...status } = first;
+      const staged = [...first.staged];
+      const unstaged = [...first.unstaged];
+      let cursor: string | null | undefined = nextCursor;
+      while (cursor) {
+        // 快照失效后服务端会返回新首页，不能把它追加到旧清单，或反复读取同一页。
+        if (cursor !== snapshot + ":" + String(staged.length + unstaged.length)) {
+          throw new Error("Invalid Git status cursor");
+        }
+        const page = await client.getProjectGitStatus(projectId, { ...query, cursor }, { signal });
+        if (page.snapshot !== snapshot || page.staged.length + page.unstaged.length === 0) {
+          throw new Error("Git status changed during pagination");
+        }
+        staged.push(...page.staged);
+        unstaged.push(...page.unstaged);
+        cursor = page.nextCursor;
+      }
+      if (status.totalChanges !== staged.length + unstaged.length) {
+        throw new Error("Incomplete Git status");
+      }
+      return { ...status, staged, unstaged };
+    },
     queryKey: ["projects", projectId, rootPath, "git-status-detail", repository, snapshot] as const,
     retry: 1,
   });

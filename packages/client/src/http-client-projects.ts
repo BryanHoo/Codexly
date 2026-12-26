@@ -256,12 +256,10 @@ export class ProjectHttpClient extends FileCreationHttpClient {
     query: ProjectGitStatusQuery,
     options: ReadOptions = {},
   ): Promise<ProjectGitStatus> {
+    const { cursor, diffPath, diffStaged, includeDiff, paged, repository, rootPath } = query;
+    const params = { cursor, diffPath, diffStaged, includeDiff, paged, repository, rootPath };
     return this.read(
-      appendQuery(`/v1/projects/${encodeURIComponent(projectId)}/git/status`, {
-        includeDiff: query.includeDiff === true ? "true" : undefined,
-        repository: query.repository,
-        rootPath: query.rootPath,
-      }),
+      appendQuery(`/v1/projects/${encodeURIComponent(projectId)}/git/status`, params),
       ProjectGitStatusSchema,
       options,
     );

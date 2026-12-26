@@ -138,6 +138,9 @@ pub(super) async fn content_fingerprint(
         let mut hasher = Sha256::new();
         hasher.update(index);
         let mut buffer = [0_u8; 64 * 1024];
+        // 路径有序，固定缓存前一批普通文件。超额部分仍参与指纹和行数统计，
+        // 但不逐出下一次扫描即将命中的条目，否则超出一个文件就会整轮失效。
+        let mut cache_slots = MAX_CACHE_FILES;
         for relative in paths {
             check_cancelled(&cancellation)?;
             hasher.update([0]);
@@ -167,8 +170,15 @@ pub(super) async fn content_fingerprint(
                     return Err(WorkspaceError::InvalidPath);
                 }
                 hasher.update(b"file");
-                let fingerprint =
-                    file_fingerprint(&path, &metadata, strict, &cancellation, &mut buffer)?;
+                let fingerprint = file_fingerprint(
+                    &path,
+                    &metadata,
+                    strict,
+                    cache_slots > 0,
+                    &cancellation,
+                    &mut buffer,
+                )?;
+                cache_slots = cache_slots.saturating_sub(1);
                 hasher.update(fingerprint.digest);
                 lines = fingerprint.lines;
             } else if metadata.is_dir() {
@@ -210,12 +220,14 @@ fn file_fingerprint(
     path: &Path,
     metadata: &fs::Metadata,
     strict: bool,
+    cacheable: bool,
     cancellation: &CancellationToken,
     buffer: &mut [u8],
 ) -> Result<FileFingerprint, WorkspaceError> {
     let stamp = FileStamp::read(metadata)?;
     // 元数据仅用于刷新缓存失效；写入前必须重新读取全部内容，不能信任缓存。
-    if !strict
+    if cacheable
+        && !strict
         && let Some((cached_stamp, digest)) = CACHE
             .lock()
             .map_err(|_| WorkspaceError::InvalidPath)?
@@ -234,10 +246,12 @@ fn file_fingerprint(
         return Err(WorkspaceError::SnapshotMismatch);
     }
     check_cancelled(cancellation)?;
-    CACHE
-        .lock()
-        .map_err(|_| WorkspaceError::InvalidPath)?
-        .insert(path.to_owned(), stamp, digest);
+    if cacheable {
+        CACHE
+            .lock()
+            .map_err(|_| WorkspaceError::InvalidPath)?
+            .insert(path.to_owned(), stamp, digest);
+    }
     Ok(digest)
 }
 

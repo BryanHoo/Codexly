@@ -33,7 +33,7 @@ export function WorkbenchShellInspector({
     inspectorOpen,
     inspectorTab,
     inspectorTask,
-    openProjectFileDiff,
+    openFileDiff,
     openFileReview,
     openProjectFile,
     projectName,
@@ -89,7 +89,7 @@ export function WorkbenchShellInspector({
       gitStatusRefreshing={gitStatusQuery.isFetching}
       gitClient={client}
       onClose={closeInspector}
-      onOpenLoadedDiff={openProjectFileDiff}
+      onOpenLoadedDiff={openFileDiff}
       onOpenCommit={(commit, repository) => {
         openInspectorDocument({
           id: `commit:${repository ?? "root"}:${commit.sha}`,
@@ -115,7 +115,7 @@ export function WorkbenchShellInspector({
           : client.updateTaskGoal(projectId, taskId, { status }).then(() => undefined)
       }
 
-      onOpenFileDiff={openProjectFileDiff}
+      onOpenFileDiff={openFileDiff}
       onOpenProjectPath={(appId, path) => {
         projectPathOpenMutation.reset();
         void projectPathOpenLockRef.current

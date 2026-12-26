@@ -183,12 +183,14 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
     resolution: PendingRequestResolution,
     idempotencyKey: string,
   ) => runTaskAction(() => client.resolvePendingRequest(request, resolution, { idempotencyKey })).then(() => undefined);
-  const forkTask = async (lastTurnId: string, idempotencyKey: string, lastItemId?: string) => {
+  // 历史回合共享操作入口，保持引用稳定以复用已渲染的行，调用时仍读取当前任务。
+  const forkTask = useStableCallback(async (lastTurnId: string, idempotencyKey: string, lastItemId?: string) => {
     const response = await runTaskAction(() => client.forkTask(projectId, taskId, { lastTurnId, ...(lastItemId === undefined ? {} : { lastItemId }) }, { idempotencyKey }));
     // 复用统一的新任务入口，保证列表缓存先于路由切换更新。
     onTaskStarted(response.task);
-  };
+  });
 
+  const buildPlan = useStableCallback(() => composerRef.current?.buildPlan() ?? Promise.resolve(false));
   const selectFollowup = useStableCallback((prompt: string) =>
     composerRef.current?.insertFollowup(prompt),
   );
@@ -208,7 +210,7 @@ export const ActiveTaskWorkbench = memo(function ActiveTaskWorkbench({
       >
         <TaskTimeline
           pendingRequestsExternal
-          {...(writeBlocked ? {} : { onBuildPlan: () => composerRef.current?.buildPlan() ?? Promise.resolve(false) })}
+          {...(writeBlocked ? {} : { onBuildPlan: buildPlan })}
           {...(!writeBlocked && capabilities?.tasks.fork === true ? { onForkTask: forkTask } : {})}
           // Timeline 已携带 Diff 或受控文件引用，普通与临时 Task 共用同一套查看入口。
           onOpenFileDiff={onOpenFileDiff}

@@ -2,7 +2,12 @@ import { isEmptyFileUpdate } from "@codexly/frontend-core/file-change-visibility
 import { isVisibleProjectPath } from "@codexly/frontend-core/project-file-visibility";
 import type { AgentItem } from "@codexly/protocol";
 
-export type AgentFileChange = Extract<AgentItem, { type: "file_change" }>["changes"][number];
+export type AgentFileChange = Extract<AgentItem, { type: "file_change" }>["changes"][number] &
+  Readonly<{
+    stats?: FileChangeStats;
+    truncated?: boolean;
+    git?: Readonly<{ snapshot: string; side: "staged" | "unstaged" | "both" }>;
+  }>;
 
 export type FileChangeStats = Readonly<{
   additions: number;
@@ -20,6 +25,7 @@ export function getFileName(filePath: string): string {
 }
 
 export function countFileChangeLines(change: AgentFileChange): FileChangeStats {
+  if (change.stats !== undefined) return change.stats;
   let additions = 0;
   let removals = 0;
 

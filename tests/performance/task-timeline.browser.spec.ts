@@ -1,3 +1,4 @@
+import { installRenderProbe } from "./replay-render-probe.mjs";
 import performanceBudgets from "../performance-budgets.json" with { type: "json" };
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -117,8 +118,7 @@ test("reports paginated long history browser diagnostics", async ({ page }) => {
   );
 });
 
-test("reports 100 turn soak and next message paint", async ({ page }) => {
-  const errors = watchPageErrors(page);
+async function openSoakTimeline(page: Page) {
   const soakSnapshot = {
     ...taskSnapshot,
     status: "idle" as const,
@@ -137,7 +137,36 @@ test("reports 100 turn soak and next message paint", async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() => typeof Reflect.get(globalThis, "__codexlyPerfEmitEvents")))
     .toBe("function");
+}
 
+// 单独注入探针，不把遍历 React 树的开销算入百轮耗时。
+test("adding a turn reuses unrelated completed turns with fork enabled", async ({ page }) => {
+  await page.addInitScript(installRenderProbe);
+  await openSoakTimeline(page);
+  const observeFirstTurn = () =>
+    page.evaluate(() => {
+      window.__codexlyReplayProbe.start("soak-turn-1");
+    });
+  const stop = () => page.evaluate(() => window.__codexlyReplayProbe.stop());
+  await observeFirstTurn();
+  let sequence = await emitCompletedTurn(page, 1, 0);
+  await expect(page.getByText("SOAK_ASSISTANT_1", { exact: false }).last()).toBeVisible();
+  expect((await stop()).turnRenders).toBeGreaterThan(0);
+  // 新消息会改变紧邻的上一轮的末尾状态，因此先将第一轮推入稳定历史区。
+  sequence = await emitCompletedTurn(page, 2, sequence);
+  await expect(page.getByText("SOAK_ASSISTANT_2", { exact: false }).last()).toBeVisible();
+  await observeFirstTurn();
+  await emitCompletedTurn(page, 3, sequence);
+  await expect(page.getByText("SOAK_ASSISTANT_3", { exact: false }).last()).toBeVisible();
+  const result = await stop();
+  expect(result.renders).toBeGreaterThan(0);
+  expect(result.turnRenders).toBe(0);
+  recordScenario(page, { scenario: "task-timeline-stable-history", ...result });
+});
+
+test("reports 100 turn soak and next message paint", async ({ page }) => {
+  const errors = watchPageErrors(page);
+  await openSoakTimeline(page);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
   const retainedBefore = await retainedBrowserState(cdp, page);

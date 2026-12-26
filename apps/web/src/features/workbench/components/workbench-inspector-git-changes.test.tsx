@@ -161,3 +161,35 @@ it("保留未加载的 Git 摘要，已确认空更新不进入右栏变更和�
   expect(result.displayChanges).toEqual([]);
   expect(result.fileChangesByPath.size).toBe(0);
 });
+
+it("分页统计保留所有摘要路径和零行变更，合并同路径的两侧统计", () => {
+  const change = { ...appChange, diff: "" };
+  const status = {
+    baseBranches: [],
+    branch: "main",
+    branches: ["main"],
+    repositoryMode: "root" as const,
+    snapshot: "a".repeat(64),
+    staged: [change],
+    unstaged: Array.from({ length: 500 }, (_, i) => ({
+      ...change,
+      path: i === 0 ? change.path : "file-" + String(i),
+    })),
+  };
+  const result = deriveInspectorGitChangeState(status, {
+    ...status,
+    totalChanges: 501,
+    staged: [{ ...change, stats: { additions: 1, removals: 1 } }],
+    unstaged: status.unstaged.map((entry, i) => ({
+      ...entry,
+      stats: { additions: i === 499 ? 0 : 900, removals: i === 499 ? 0 : 1 },
+    })),
+  });
+  expect(result.displayChanges).toHaveLength(500);
+  expect(result.changeStats).toEqual({ additions: 449101, removals: 500 });
+  expect(result.fileChangesByPath.get(change.path)).toMatchObject({
+    stats: { additions: 901, removals: 2 },
+    git: { side: "both" },
+  });
+  expect(result.fileChangesByPath.get("file-499")).toMatchObject({ git: { side: "unstaged" } });
+});

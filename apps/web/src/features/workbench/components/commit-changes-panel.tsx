@@ -97,7 +97,18 @@ export function CommitChangesPanel(props: CommitChangesPanelProps) {
               discardLabel={i18n.language.startsWith("zh") ? "丢弃变更" : "Discard changes"}
               label={t("commit.changes")}
               disabled={disabled}
-              onOpenFileDiff={onOpenFileDiff}
+              statsAvailable={gitStatus.stats !== undefined}
+              onOpenFileDiff={(change) => {
+                const staged = gitStatus.staged.some((entry) => entry.path === change.path);
+                onOpenFileDiff(
+                  change.diff
+                    ? change
+                    : {
+                        ...change,
+                        git: { snapshot: gitStatus.snapshot, side: staged ? "staged" : "unstaged" },
+                      },
+                );
+              }}
               onSelectedPathsChange={onChange}
               selectedPaths={selected}
               viewMode={fileViewMode}

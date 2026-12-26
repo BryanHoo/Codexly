@@ -1,5 +1,5 @@
 import { isEmptyFileUpdate } from "@codexly/frontend-core/file-change-visibility";
-import { filterVisibleProjectFiles } from "@codexly/frontend-core/project-file-visibility";
+import { isVisibleProjectPath } from "@codexly/frontend-core/project-file-visibility";
 import type { ProjectGitStatus } from "@codexly/protocol";
 
 import { countFileChangeLines, type AgentFileChange } from "../../diff/file-change.js";
@@ -10,58 +10,59 @@ export type InspectorGitChangeState = Readonly<{
   fileChangesByPath: ReadonlyMap<string, AgentFileChange>;
 }>;
 
-function mergeDisplayChanges(changes: readonly AgentFileChange[]): readonly AgentFileChange[] {
-  const mergedChanges = new Map<string, AgentFileChange>();
-  for (const change of changes) {
-    const existing = mergedChanges.get(change.path);
-    if (existing === undefined) {
-      mergedChanges.set(change.path, change);
-      continue;
-    }
-    // staged 与 unstaged 可能同时包含同一路径，合并后只计为一个变更文件。
-    mergedChanges.set(change.path, {
-      diff: [existing.diff, change.diff].filter((value) => value !== "").join("\n"),
-      kind: existing.kind === change.kind ? existing.kind : "update",
-      path: change.path,
-    });
-  }
-  return [...mergedChanges.values()];
-}
-
 export function deriveInspectorGitChangeState(
   gitStatus: ProjectGitStatus | undefined,
   gitStatusDetails: ProjectGitStatus | undefined,
 ): InspectorGitChangeState {
-  const allChanges = filterVisibleProjectFiles([
-    ...(gitStatus?.unstaged ?? []),
-    ...(gitStatus?.staged ?? []),
-  ]);
-  // 详情必须属于当前轻量快照，避免刷新竞态把旧行数展示到新文件集合上。
-  const statsChanges =
-    gitStatusDetails !== undefined && gitStatusDetails.snapshot === gitStatus?.snapshot
-      ? filterVisibleProjectFiles([
-          ...gitStatusDetails.unstaged,
-          ...gitStatusDetails.staged,
-        ]).filter((change) => !isEmptyFileUpdate(change))
-      : allChanges.every((change) => change.diff !== "")
-        ? allChanges
-        : undefined;
-  const changeStats = statsChanges?.reduce(
-    (total, change) => {
-      const stats = countFileChangeLines(change);
-      return {
-        additions: total.additions + stats.additions,
-        removals: total.removals + stats.removals,
-      };
-    },
-    { additions: 0, removals: 0 },
-  );
-  const displayChanges = mergeDisplayChanges(statsChanges ?? allChanges);
-  const fileChangesByPath = new Map(displayChanges.map((change) => [change.path, change] as const));
+  const fileChangesByPath = new Map<string, AgentFileChange>();
+  if (!gitStatus) return { changeStats: undefined, displayChanges: [], fileChangesByPath };
 
+  const details = gitStatusDetails?.snapshot === gitStatus.snapshot ? gitStatusDetails : undefined;
+  let complete = true;
+  let additions = 0;
+  let removals = 0;
+  // 摘要决定文件集合。分页只提供统计，空补丁可能是未加载、二进制或仅权限变化。
+  for (const side of ["unstaged", "staged"] as const) {
+    const byPath = details && new Map(details[side].map((entry) => [entry.path, entry]));
+    for (const entry of gitStatus[side]) {
+      if (!isVisibleProjectPath(entry.path)) continue;
+      const detail = byPath?.get(entry.path);
+      const change = detail ?? entry;
+      // 仅兼容旧版已加载完整正文且明确报告零行的空更新。
+      if (details?.totalChanges === undefined && detail?.stats && isEmptyFileUpdate(detail))
+        continue;
+      const needsDiff = change.diff === "" || change.truncated === true;
+      if (needsDiff && !change.stats) complete = false;
+      const stats = countFileChangeLines(change);
+      additions += stats.additions;
+      removals += stats.removals;
+      const existing = fileChangesByPath.get(entry.path);
+      if (!existing) {
+        fileChangesByPath.set(
+          entry.path,
+          needsDiff ? { ...change, git: { snapshot: gitStatus.snapshot, side } } : change,
+        );
+        continue;
+      }
+      // 项目审核按路径合并两侧，预览时并行读取两个版本，提交面板则保留暂存优先语义。
+      const previous = countFileChangeLines(existing);
+      fileChangesByPath.set(entry.path, {
+        path: entry.path,
+        kind: existing.kind === change.kind ? existing.kind : "update",
+        diff: [existing.diff, change.diff].filter(Boolean).join("\n"),
+        stats: {
+          additions: previous.additions + stats.additions,
+          removals: previous.removals + stats.removals,
+        },
+        ...(existing.git || needsDiff
+          ? { git: { snapshot: gitStatus.snapshot, side: "both" as const } }
+          : {}),
+      });
+    }
+  }
   return {
-    changeStats,
-    displayChanges,
+    changeStats: complete ? { additions, removals } : undefined,
+    displayChanges: [...fileChangesByPath.values()],
     fileChangesByPath,
   };
 }

@@ -9,6 +9,20 @@ import {
 import { AcpFileChangeDetailsSchema } from "./acp-file-change.js";
 import { ProjectRootPathSchema } from "./project-root.js";
 
+import {
+  GitSnapshotSchema,
+  GitChildRepositorySchema,
+  GitBranchNameSchema,
+  ProjectGitStatusSchema,
+} from "./project-git-status.js";
+
+export {
+  ProjectGitStatusSchema,
+  ProjectGitStatusQuerySchema,
+  type ProjectGitStatus,
+  type ProjectGitStatusQuery,
+} from "./project-git-status.js";
+
 export const AgentFileChangeSchema = Type.Object(
   {
     diff: Type.String(),
@@ -20,13 +34,6 @@ export const AgentFileChangeSchema = Type.Object(
   { additionalProperties: false },
 );
 
-const GitSnapshotSchema = Type.String({ maxLength: 64, minLength: 64, pattern: "^[a-f0-9]{64}$" });
-const GitBranchNameSchema = Type.String({ maxLength: 1_024, minLength: 1, pattern: "\\S" });
-const GitChildRepositorySchema = Type.String({
-  maxLength: 1_024,
-  minLength: 1,
-  pattern: "^(?!\\.{1,2}$)(?!.*[\\u0000\\r\\n])[^/\\\\]+$",
-});
 /** Web 状态读取和提交共用上限，提交可覆盖工作区列表中的全部路径。 */
 export const MAX_WEB_GIT_STATUS_FILES = 1_000;
 
@@ -39,45 +46,6 @@ const SelectedGitPathsSchema = Type.Array(ProjectRelativePathSchema, {
   maxItems: 500,
 });
 const CommitMessageSchema = Type.String({ maxLength: 10_000, minLength: 1, pattern: "\\S" });
-const ProjectGitFileChangeSchema = Type.Object(
-  {
-    diff: Type.String(),
-    kind: Type.Union([Type.Literal("create"), Type.Literal("update"), Type.Literal("delete")]),
-    path: ProjectRelativePathSchema,
-  },
-  { additionalProperties: false },
-);
-
-export const ProjectGitStatusSchema = Type.Object(
-  {
-    baseBranches: Type.Array(Type.String({ minLength: 1 }), { uniqueItems: true }),
-    branch: Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
-    branches: Type.Array(GitBranchNameSchema, { uniqueItems: true }),
-    repositoryMode: Type.Union([
-      Type.Literal("root"),
-      Type.Literal("children"),
-      Type.Literal("none"),
-    ]),
-    snapshot: GitSnapshotSchema,
-    staged: Type.Array(ProjectGitFileChangeSchema),
-    unstaged: Type.Array(ProjectGitFileChangeSchema),
-  },
-  { additionalProperties: false },
-);
-
-export type ProjectGitStatus = Readonly<Static<typeof ProjectGitStatusSchema>>;
-
-export const ProjectGitStatusQuerySchema = Type.Object(
-  {
-    includeDiff: Type.Optional(Type.Boolean()),
-    repository: Type.Optional(GitChildRepositorySchema),
-    rootPath: ProjectRootPathSchema,
-  },
-  { additionalProperties: false },
-);
-
-export type ProjectGitStatusQuery = Readonly<Static<typeof ProjectGitStatusQuerySchema>>;
-
 export const ProjectGitCommitSchema = Type.Object(
   {
     authoredAt: Type.String({ format: "date-time" }),

@@ -18,18 +18,43 @@ const LazyGitCommitReview = lazy(async () => {
   return { default: module.GitCommitReview };
 });
 
+const LazyProjectGitDiff = lazy(async () => {
+  const module = await import("./git-commit-review.js");
+  return { default: module.ProjectGitDiff };
+});
+
 function ReviewDocument({
+  client,
+  projectId,
+  rootPath,
   document,
   onClose,
 }: Readonly<{
+  client: CodexlyWorkbenchClient;
+  projectId: string;
+  rootPath: string;
   document: Extract<InspectorDocument, { kind: "review" }>;
   onClose: () => void;
 }>) {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const git = document.changes[currentIndex]?.git;
   return (
     <Suspense fallback={null}>
       <LazyFileReviewWorkspace
         changes={document.changes}
+        {...(git
+          ? {
+              renderContent: (change: AgentFileChange) => (
+                <LazyProjectGitDiff
+                  change={change}
+                  git={git}
+                  client={client}
+                  projectId={projectId}
+                  rootPath={rootPath}
+                />
+              ),
+            }
+          : {})}
         compact
         currentIndex={currentIndex}
         onClose={onClose}
@@ -53,8 +78,33 @@ export function WorkbenchInspectorDocument(
 ) {
   const { client, document, onClose, onOpenDiff, projectId, rootPath: selectedRootPath } = props;
   const rootPath = document.rootPath ?? selectedRootPath;
-  if (document.kind === "diff") return <FileDiffPanel change={document.change} />;
-  if (document.kind === "review") return <ReviewDocument document={document} onClose={onClose} />;
+  if (document.kind === "diff") {
+    const { change } = document;
+    return change.git ? (
+      <Suspense fallback={null}>
+        <LazyProjectGitDiff
+          panel
+          change={change}
+          git={change.git}
+          client={client}
+          projectId={projectId}
+          rootPath={rootPath ?? ""}
+        />
+      </Suspense>
+    ) : (
+      <FileDiffPanel change={change} />
+    );
+  }
+  if (document.kind === "review")
+    return (
+      <ReviewDocument
+        client={client}
+        projectId={projectId}
+        rootPath={rootPath ?? ""}
+        document={document}
+        onClose={onClose}
+      />
+    );
   if (document.kind === "commit")
     return (
       <Suspense fallback={null}>

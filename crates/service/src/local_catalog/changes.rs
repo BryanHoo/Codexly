@@ -143,8 +143,16 @@ impl LocalCatalog {
     }
 
     pub async fn observe_changes(&self, mut cursor: i64, mut publish: impl FnMut(Value)) {
+        const INTERVAL: Duration = Duration::from_millis(350);
+        let mut delay = INTERVAL;
         loop {
-            tokio::time::sleep(Duration::from_millis(350)).await;
+            // 保持繁忙时的合并窗口。空闲时逐步退避至 1.4 秒，本进程写入可跳过额外等待；
+            // 其他进程写入和休眠期间的变化仍通过同一持久游标补读。
+            let earliest = tokio::time::Instant::now() + INTERVAL;
+            tokio::select! {
+                _ = tokio::time::sleep(delay) => {},
+                _ = self.inner.changed.notified() => tokio::time::sleep_until(earliest).await,
+            }
             let store = self.clone();
             // 锁冲突后保留原游标；每进程仅一个观察者，Web 连接共享同一个广播通道。
             if let Ok(Ok((next, event))) =
@@ -153,8 +161,13 @@ impl LocalCatalog {
             {
                 cursor = next;
                 if let Some(event) = event {
-                    publish(event)
+                    delay = INTERVAL;
+                    publish(event);
+                } else {
+                    delay = (delay * 2).min(INTERVAL * 4);
                 }
+            } else {
+                delay = INTERVAL;
             }
         }
     }
@@ -163,6 +176,44 @@ impl LocalCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test(start_paused = true)]
+    async fn idle_observer_wakes_on_local_writes_and_catches_external_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let store = LocalCatalog::at(root.path()).unwrap();
+        let cursor = store.change_cursor().await.unwrap();
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let observer = store.clone();
+        let task = tokio::spawn(async move {
+            observer
+                .observe_changes(cursor, |event| sender.send(event).unwrap())
+                .await;
+        });
+        // 让空闲轮询达到上限。独立连接模拟另一个进程，不会触发本地 Notify。
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        let external = Connection::open(&store.path).unwrap();
+        external
+            .execute_batch("INSERT INTO managed_projects VALUES ('p','name','/project','now',0);")
+            .unwrap();
+        let event = tokio::time::timeout(Duration::from_millis(1500), receiver.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(event["projects"], true);
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        store
+            .with_database(|db| {
+                db.execute_batch("UPDATE managed_projects SET name='new' WHERE id='p';")
+                    .map_err(db_error)
+            })
+            .unwrap();
+        let event = tokio::time::timeout(Duration::from_millis(400), receiver.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(event["projects"], true);
+        task.abort();
+    }
+
     #[test]
     fn changes_are_committed_coalesced_and_bounded() {
         let root = tempfile::tempdir().unwrap();

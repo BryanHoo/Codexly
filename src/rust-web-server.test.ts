@@ -591,6 +591,20 @@ test("Rust file and Git writes use the registered directory and reject stale sna
     expect(commit.status, await commit.text()).toBe(201);
     expect(git("log", "-1", "--format=%s")).toBe("test commit");
     await writeFile(join(repo, "a.txt"), "uncommitted");
+    const stats = { additions: 1, removals: 1 };
+    const page = await fetch(base + "/git/status?paged=true");
+    expect(await page.json()).toMatchObject({
+      snapshot: (await status()).snapshot,
+      stats,
+      totalChanges: 1,
+      unstaged: [{ path: "a.txt", diff: "", stats }],
+    });
+    const preview = await fetch(base + "/git/status?diffPath=a.txt&diffStaged=false");
+    const file = (await preview.json()) as { unstaged: { path: string; diff: string }[] };
+    expect(file.unstaged[0]?.path).toBe("a.txt");
+    expect(file.unstaged[0]?.diff).toContain("+uncommitted");
+    expect((await fetch(base + "/git/status?diffPath=../a.txt&diffStaged=true")).status).toBe(400);
+    expect((await fetch(base + "/git/status?diffPath=a.txt")).status).toBe(400);
     const discard = await write("/git/discard", {
       paths: ["a.txt"],
       expectedSnapshot: (await status()).snapshot,

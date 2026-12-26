@@ -35,7 +35,7 @@ export function WorkbenchInspectorChanges({
         client={client}
         detailsError={detailsError}
         detailsPending={detailsPending}
-        gitStatus={detailsStatus ?? gitStatus}
+        gitStatus={detailsStatus?.snapshot === gitStatus.snapshot ? detailsStatus : gitStatus}
         onOpenFileDiff={onOpenFileDiff}
         onOpenHistory={onOpenHistory}
         projectId={projectId}

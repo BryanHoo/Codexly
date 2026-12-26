@@ -117,3 +117,31 @@ async fn refresh_should_reuse_unchanged_large_untracked_file() {
         "unchanged refresh must not reread file content"
     );
 }
+
+#[tokio::test]
+#[ignore = "manual performance baseline"]
+async fn performance_baseline_git_cache_boundary() {
+    let repo = super::super::git_integrity_tests::Repository::new();
+    for index in 0..=MAX_CACHE_FILES {
+        fs::write(repo.0.join(format!("file-{index:05}")), [42; 4096]).unwrap();
+    }
+    let refresh = || super::super::get_git_status(&repo.0, None, false);
+    let reads = || {
+        READS
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(path, _)| path.starts_with(&repo.0))
+            .map(|(_, count)| *count)
+            .sum::<usize>()
+    };
+    let initial = refresh().await.unwrap();
+    for _ in 0..2 {
+        let before = reads();
+        let start = std::time::Instant::now();
+        assert_eq!(refresh().await.unwrap().snapshot, initial.snapshot);
+        let bytes = reads() - before;
+        println!("Git cache boundary: {bytes} bytes in {:?}", start.elapsed());
+        assert_eq!(bytes, 4096);
+    }
+}

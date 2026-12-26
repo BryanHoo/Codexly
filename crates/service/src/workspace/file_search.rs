@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, MutexGuard, RwLock, RwLockWriteGuard, Weak,
+        Arc, Mutex, MutexGuard, OnceLock, RwLock, RwLockWriteGuard, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -43,10 +43,32 @@ struct CachedIndex {
     bytes: usize,
 }
 
+#[derive(Default)]
+pub(super) struct RootScan {
+    gate: Arc<AsyncMutex<()>>,
+    waiting: Mutex<Vec<Weak<WaitingQuery>>>,
+}
+
+pub(super) struct WaitingQuery {
+    pub query: String,
+    pub token: Arc<CancellationToken>,
+    pub result: OnceLock<(u64, Vec<IndexedFile>)>,
+}
+
+impl RootScan {
+    pub fn waiters(&self) -> Vec<Arc<WaitingQuery>> {
+        mutex_lock(&self.waiting)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .filter(|query| !query.token.is_cancelled() && query.result.get().is_none())
+            .collect()
+    }
+}
+
 pub struct ProjectFileSearch {
     indexes: RwLock<HashMap<PathBuf, CachedIndex>>,
     sessions: Mutex<HashMap<String, Arc<CancellationToken>>>,
-    roots: Mutex<HashMap<PathBuf, Weak<AsyncMutex<()>>>>,
+    roots: Mutex<HashMap<PathBuf, Weak<RootScan>>>,
     slots: Arc<Semaphore>,
     query_slots: Arc<Semaphore>,
     generation: AtomicU64,
@@ -100,26 +122,53 @@ impl ProjectFileSearch {
             id: session_id,
             token: Arc::clone(&token),
         };
+        let query = query.trim().to_lowercase();
         let mut cached = self.cached_index(root);
         let mut root_guard = None;
         if cached.is_none() {
+            let group = self.root_lock(root);
+            let waiting = Arc::new(WaitingQuery {
+                query: query.clone(),
+                token: Arc::clone(&token),
+                result: OnceLock::new(),
+            });
+            {
+                let mut queue = mutex_lock(&group.waiting);
+                // 弱引用不持有已取消的请求；连续输入期间队列也受活动会话数量约束。
+                queue.retain(|query| query.strong_count() > 0);
+                queue.push(Arc::downgrade(&waiting));
+            }
             let guard = tokio::select! {
-                guard = self.root_lock(root).lock_owned() => guard,
+                guard = Arc::clone(&group.gate).lock_owned() => guard,
                 _ = token.cancelled() => return Ok(FileSearchPage { data: Vec::new() }),
             };
+            if token.is_cancelled() {
+                return Ok(FileSearchPage { data: Vec::new() });
+            }
+            if let Some((generation, files)) = waiting.result.get()
+                && *generation == self.generation.load(Ordering::Relaxed)
+            {
+                // 扫描只共享相对路径，返回时使用请求自己的目录身份。
+                let root_path = root.to_string_lossy();
+                return Ok(FileSearchPage {
+                    data: files
+                        .iter()
+                        .map(|file| file.entry(root_id, &root_path))
+                        .collect(),
+                });
+            }
             // 等待者复查其他请求刚发布的索引。只让真正的构建者持锁至发布结束。
             cached = self.cached_index(root);
             if cached.is_none() {
-                root_guard = Some(guard);
+                root_guard = Some((guard, group));
             }
         }
-        let query = query.trim().to_lowercase();
         // 只在当前线程检查一页。小目录和首屏全命中无需唤醒阻塞线程，长尾匹配仍交给工作线程。
         if let Some(files) = &cached
             && (files.len() <= MAX_SEARCH_RESULTS
                 || files[..MAX_SEARCH_RESULTS]
                     .iter()
-                    .all(|f| f.lower_path.contains(&query)))
+                    .all(|f| f.lower_path().contains(&query)))
         {
             let data = search_index(files, &query, root_id, &root.to_string_lossy(), &token);
             return Ok(FileSearchPage { data });
@@ -161,6 +210,9 @@ impl ProjectFileSearch {
                     &root_id,
                     &worker_token,
                     MAX_INDEX_BYTES,
+                    root_guard
+                        .as_ref()
+                        .map(|(_, group)| (group.as_ref(), generation)),
                 ),
             };
             (result, root_guard)
@@ -193,13 +245,13 @@ impl ProjectFileSearch {
         indexes.remove(root);
     }
 
-    fn root_lock(&self, root: &Path) -> Arc<AsyncMutex<()>> {
+    fn root_lock(&self, root: &Path) -> Arc<RootScan> {
         let mut roots = mutex_lock(&self.roots);
         roots.retain(|_, lock| lock.strong_count() > 0);
         if let Some(lock) = roots.get(root).and_then(Weak::upgrade) {
             return lock;
         }
-        let lock = Arc::new(AsyncMutex::new(()));
+        let lock = Arc::new(RootScan::default());
         roots.insert(root.to_owned(), Arc::downgrade(&lock));
         lock
     }

@@ -66,6 +66,7 @@ pub struct LocalCatalog {
     path: PathBuf,
 }
 struct SharedConnection {
+    changed: tokio::sync::Notify,
     legacy_locks: Mutex<Option<Connection>>,
     database: Mutex<Option<Connection>>,
 }
@@ -94,6 +95,7 @@ impl LocalCatalog {
         // The registry shares live stores without keeping SQLite files open after their users exit.
         stores.retain(|_, store| store.strong_count() > 0);
         let inner = Arc::new(SharedConnection {
+            changed: tokio::sync::Notify::new(),
             legacy_locks: Mutex::new(None),
             database: Mutex::new(None),
         });
@@ -269,7 +271,14 @@ impl LocalCatalog {
             }
             *guard = Some(db);
         }
-        action(guard.as_mut().ok_or(CatalogError::StateUnavailable)?)
+        let db = guard.as_mut().ok_or(CatalogError::StateUnavailable)?;
+        let previous = db.total_changes();
+        let result = action(db);
+        // 只把本连接的写入作为唤醒信号。回滚等情况由观察者按已提交的日志判定。
+        if db.total_changes() != previous {
+            self.inner.changed.notify_one();
+        }
+        result
     }
 }
 

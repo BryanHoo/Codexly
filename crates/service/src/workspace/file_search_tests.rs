@@ -101,11 +101,7 @@ async fn dropped_search_should_cancel_worker_and_release_session() {
 #[test]
 fn oversized_index_should_not_remain_cached() {
     let search = ProjectFileSearch::default();
-    let file = IndexedFile {
-        name: String::new(),
-        path: "x".repeat(17 * 1024 * 1024),
-        lower_path: String::new(),
-    };
+    let file = IndexedFile::new("x".repeat(17 * 1024 * 1024));
     search.store_index(PathBuf::from("/oversized"), Arc::from([file]));
     assert!(search.cached_index(Path::new("/oversized")).is_none());
 }
@@ -122,11 +118,7 @@ fn test_root(label: &str) -> PathBuf {
 fn cache_should_enforce_total_retained_bytes() {
     let search = ProjectFileSearch::default();
     for index in 0..4 {
-        let file = IndexedFile {
-            name: String::new(),
-            path: "x".repeat(10 * 1024 * 1024),
-            lower_path: String::new(),
-        };
+        let file = IndexedFile::new("x".repeat(10 * 1024 * 1024));
         search.store_index(PathBuf::from(format!("/bytes-{index}")), Arc::from([file]));
     }
     assert!(
@@ -148,13 +140,30 @@ fn oversized_scan_should_find_late_matches_with_bounded_results() {
     }
     fs::write(root.join("zzz-target.txt"), "").unwrap();
     let token = CancellationToken::new();
-    let result = scan(&root, "target", "root", &token, 1).unwrap();
+    let group = RootScan::default();
+    let waiter = Arc::new(WaitingQuery {
+        query: "match".to_owned(),
+        token: Arc::new(CancellationToken::new()),
+        result: OnceLock::new(),
+    });
+    mutex_lock(&group.waiting).push(Arc::downgrade(&waiter));
+    let result = scan(&root, "target", "root", &token, 1024, Some((&group, 1))).unwrap();
     assert!(result.index.is_none());
     assert_eq!(result.data[0].path, "zzz-target.txt");
-    let result = scan(&root, "match", "root", &token, 1).unwrap();
+    let result = scan(&root, "match", "root", &token, 1, None).unwrap();
     assert_eq!(result.data.len(), MAX_SEARCH_RESULTS);
     assert_eq!(result.data[0].path, "match-000.txt");
     assert_eq!(result.data[49].path, "match-049.txt");
+    // 共用扫描必须覆盖溢出前后的全部路径，排序与独立全量查询一致。
+    let (generation, matches) = waiter.result.get().unwrap();
+    assert_eq!(*generation, 1);
+    let shared = search_index(matches, "match", "other", &root.to_string_lossy(), &token);
+    assert!(
+        shared
+            .iter()
+            .map(|file| &file.path)
+            .eq(result.data.iter().map(|file| &file.path))
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -184,12 +193,12 @@ async fn search_can_find_files_beyond_twenty_directories() {
     let root = tmp.path().canonicalize().unwrap();
     let dir = root.join("src/".repeat(21));
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("deep.rs"), "").unwrap();
+    fs::write(dir.join("Deep.rs"), "").unwrap();
     let page = ProjectFileSearch::default()
         .search(&root, "root", "deep", "query")
         .await
         .unwrap();
-    assert_eq!(page.data[0].name, "deep.rs");
+    assert_eq!(page.data[0].name, "Deep.rs");
 }
 
 #[tokio::test]
@@ -205,7 +214,8 @@ async fn cached_query_does_not_wait_for_a_directory_scan() {
         .search(&root, "root", "ready", "first")
         .await
         .unwrap();
-    let _scan = search.root_lock(&root).lock_owned().await;
+    let group = search.root_lock(&root);
+    let _scan = Arc::clone(&group.gate).lock_owned().await;
     let _slots = search.slots.acquire_many(2).await.unwrap();
     let page = tokio::time::timeout(
         Duration::from_secs(1),
@@ -244,4 +254,53 @@ async fn concurrent_queries_should_reuse_one_directory_index() {
     assert_eq!(second.unwrap().data.len(), 1);
     assert_eq!(search.build_count.load(Ordering::Relaxed), 1);
     fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+#[ignore = "manual performance baseline"]
+async fn performance_baseline_long_path_search() {
+    // 第二组大小写混合路径需要保留独立搜索键，压缩后仍超出单目录预算。
+    for prefix in ["d".repeat(168), "Mixed".repeat(40)] {
+        long_path_search(&prefix).await;
+    }
+}
+
+async fn long_path_search(prefix: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    for i in 0..100 {
+        let module = root.join(format!("{prefix}-{i:03}"));
+        fs::create_dir(&module).unwrap();
+        for j in 0..400 {
+            fs::write(module.join(format!("file-{j:04}.ts")), "").unwrap();
+        }
+    }
+    let search = Arc::new(ProjectFileSearch::default());
+    let mut workers = Vec::new();
+    let started = std::time::Instant::now();
+    for i in 0..8 {
+        let search = Arc::clone(&search);
+        let root = root.clone();
+        workers.push(tokio::spawn(async move {
+            let query = format!("file-{i:04}");
+            let page = search.search(&root, &query, &query, &query).await.unwrap();
+            assert!(page.data.iter().all(|file| file.root_id == query));
+            assert_eq!(page.data.len(), MAX_SEARCH_RESULTS);
+            assert!(
+                page.data
+                    .iter()
+                    .all(|file| file.name == format!("{query}.ts"))
+            );
+        }));
+    }
+    for worker in workers {
+        worker.await.unwrap();
+    }
+    let builds = search.build_count.load(Ordering::Relaxed);
+    println!(
+        "Long path: {builds} scans, {} bytes in {:?}",
+        search.retained_index_bytes(),
+        started.elapsed()
+    );
+    assert_eq!(builds, 1);
 }

@@ -1,5 +1,5 @@
-import type { ProjectGitCommit } from "@codexly/protocol";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import type { ProjectGitCommit, ProjectGitCommitFileDiff } from "@codexly/protocol";
+import { useInfiniteQuery, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { LoaderCircle, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
@@ -7,7 +7,12 @@ import { i18n, useTranslation } from "../../../i18n/i18n.js";
 import { Button } from "../../../shared/components/core/button.js";
 import type { AgentFileChange } from "../../diff/file-change.js";
 import { FileReviewWorkspace } from "../../diff/file-review-dialog.js";
-import type { CodexlyGitCommitReviewClient } from "../../projects/project-queries.js";
+import { FileDiffPanel } from "../../diff/file-diff-panel.js";
+import { projectGitFileDiffQueryOptions } from "../project-git-file-diff.js";
+import type {
+  CodexlyGitCommitReviewClient,
+  CodexlyGitStatusClient,
+} from "../../projects/project-queries.js";
 import {
   projectGitCommitFileDiffQueryOptions,
   projectGitCommitFilesInfiniteQueryOptions,
@@ -44,6 +49,39 @@ function CommitDiffContent({
     ),
   );
 
+  return <GitDiffContent change={change} query={query} />;
+}
+
+export function ProjectGitDiff({
+  change,
+  git,
+  client,
+  projectId,
+  rootPath,
+  panel = false,
+}: Readonly<{
+  change: AgentFileChange;
+  git: NonNullable<AgentFileChange["git"]>;
+  client: CodexlyGitStatusClient;
+  projectId: string;
+  rootPath: string;
+  panel?: boolean;
+}>) {
+  const query = useQuery(
+    projectGitFileDiffQueryOptions(client, projectId, rootPath, change.path, git),
+  );
+  return <GitDiffContent change={change} query={query} panel={panel} />;
+}
+
+function GitDiffContent({
+  change,
+  query,
+  panel,
+}: Readonly<{
+  change: AgentFileChange;
+  query: UseQueryResult<ProjectGitCommitFileDiff>;
+  panel?: boolean;
+}>) {
   if (query.isPending) {
     return (
       <div
@@ -67,17 +105,10 @@ function CommitDiffContent({
     );
   }
 
-  const loadedChange = { ...change, diff: query.data.diff };
+  const loadedChange = { ...change, ...query.data };
+  if (panel) return <FileDiffPanel change={loadedChange} />;
   return (
-    <div className="min-h-full min-w-max">
-      {query.data.truncated ? (
-        <p
-          className="sticky left-0 top-0 z-10 border-b border-separator bg-warning px-3 py-2 text-caption text-warning-foreground"
-          role="status"
-        >
-          {i18n.t("gitHistory.diffTruncated", { ns: "conversation" })}
-        </p>
-      ) : null}
+    <div className={change.git ? "min-h-full min-w-0" : "min-h-full min-w-max"}>
       <Suspense
         fallback={
           <div

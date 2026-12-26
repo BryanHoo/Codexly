@@ -59,6 +59,27 @@ describe("CodexlyClient Git routes", () => {
       "/v1/projects/project%20one/git/status?includeDiff=true&repository=frontend&rootPath=%2Fworkspace%2FCodexly",
     );
 
+    const stats = { additions: 42, removals: 3 };
+    const page = {
+      ...gitStatus,
+      stats,
+      totalChanges: 1,
+      unstaged: [{ ...gitStatus.unstaged[0], diff: "", stats }],
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse(page));
+    const cursor = gitStatus.snapshot + ":1000";
+    await expect(
+      client.getProjectGitStatus("project", { rootPath: projectRootPath, paged: true, cursor }),
+    ).resolves.toEqual(page);
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("cursor=" + encodeURIComponent(cursor));
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("paged=true");
+    fetchMock.mockResolvedValueOnce(jsonResponse(gitStatus));
+    await client.getProjectGitStatus("project", {
+      rootPath: projectRootPath,
+      diffPath: "a b.ts",
+      diffStaged: false,
+    });
+    expect(fetchMock.mock.calls[2]?.[0]).toContain("diffPath=a+b.ts&diffStaged=false");
     fetchMock.mockResolvedValueOnce(jsonResponse({ staged: [], unstaged: [] }));
     await expect(
       client.getProjectGitStatus("project one", { rootPath: projectRootPath }),

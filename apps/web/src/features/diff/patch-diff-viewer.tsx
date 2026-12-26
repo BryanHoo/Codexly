@@ -13,14 +13,24 @@ import type { AgentFileChange } from "./file-change.js";
 configureDiffLanguages(projectLanguageByExtension, projectLanguageByFileName);
 
 export default function PatchDiffViewer({ change }: Readonly<{ change: AgentFileChange }>) {
-  const { t } = useTranslation("workbench");
+  const { t, i18n } = useTranslation("workbench");
   return (
-    <SharedPatchDiffViewer
-      unavailableLabel={t("diff.previewUnavailable")}
-      emptyLabel={t("diff.noTextChanges")}
-      path={change.path}
-      kind={change.kind}
-      patch={change.diff}
-    />
+    <>
+      {change.truncated ? (
+        <p
+          className="sticky left-0 top-0 z-10 border-b border-separator bg-warning px-3 py-2 text-caption text-warning-foreground"
+          role="status"
+        >
+          {i18n.t("gitHistory.diffTruncated", { ns: "conversation" })}
+        </p>
+      ) : null}
+      <SharedPatchDiffViewer
+        unavailableLabel={t("diff.previewUnavailable")}
+        emptyLabel={t("diff.noTextChanges")}
+        path={change.path}
+        kind={change.kind}
+        patch={change.diff}
+      />
+    </>
   );
 }
