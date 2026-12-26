@@ -652,6 +652,12 @@ impl Views {
         if exporting {
             self.exporting.borrow_mut().remove(&key);
         }
+        // 释放租约可能异步等待目录回执。移除任务映射前重新检查余量，避免下一回合抢在终态前入队。
+        if (turn || delivery || (release && method == "task.read"))
+            && result.as_ref().is_ok_and(|frame| !frame.is_null())
+        {
+            host.wait_output().await;
+        }
         if release {
             if !released
                 && !turn

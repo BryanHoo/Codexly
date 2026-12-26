@@ -547,7 +547,7 @@ pub(in crate::task) struct Commit {
     pub(super) session: Value,
 }
 
-fn prepare_commit(
+async fn prepare_commit(
     events: &Events<'_>,
     session: Value,
     head: Value,
@@ -587,6 +587,8 @@ fn prepare_commit(
             }
             item["status"] = json!(if interrupted { "interrupted" } else { "failed" });
         }
+        // 收尾时可能一次补齐大量未结束的条目。逐条检查余量，不在持有投影借用时等待。
+        events.host.wait_output().await;
         events.item("item.completed", item)?;
         item.as_object_mut()?.shift_remove("liveOutputId");
     }
@@ -669,6 +671,7 @@ async fn recover(
     let owner = Catalog::claim(host, &lock).await.ok()??;
     let saved = Commit::save(&mut view.failed, dir.to_owned(), id).await;
     Catalog::release(host, &lock, &owner).await.ok()?;
+    host.wait_output().await;
     events.emit("turn.completed", None, json!({"turn":saved?}))
 }
 
@@ -883,6 +886,13 @@ pub(in crate::task) async fn start<'a>(
                 job=crate::task::Title::prepare(host,scope,&task,&params["input"])=>job,
             }
         }else{None};
+        // 用户消息、回合开始和提交回执必须连续入队。等待期间仍可取消尚未交付的请求。
+        if prepared {
+            tokio::select! {
+                _ = cancel.cancelled() => (),
+                _ = host.wait_output() => (),
+            }
+        }
         if !prepared || cancel.is_cancelled(){
             drop(writing.take());
             if params.get("initialConfig").is_some() || params.get("configOverrides").is_some(){
@@ -933,27 +943,32 @@ pub(in crate::task) async fn start<'a>(
         // 提交后取消等待不等于撤回发送。消费完所有已接收通知才允许提交终态。
         let consume=async {
             while let Some(update)=rx.recv().await {
+                let mut expired=interaction::Expired::default();
                 match update {
                     PromptEvent::Child(card,u,cancelled)=>{
                         if valid {valid=events.ingest(&control,&mut plans,&dir,Some(&card),u).await.is_some();}
                         if cancelled {
                             let stopped=|view:&Value|view["acpSubagent"]["sessionId"]==card["sessionId"];
-                            control.expire(host,stopped);
-                            background.expire(host,stopped);
+                            control.expire(&mut expired,stopped);
+                            background.expire(host,&mut expired,stopped);
                         }
                     }
                     PromptEvent::Update(u)=>if valid {valid=events.ingest(&control,&mut plans,&dir,None,u).await.is_some();},
-                    PromptEvent::Interaction(p,child,name,auto_approve,reply)=>control.ask(&events,&p,child.as_deref(),name.as_deref(),auto_approve,*reply),
+                    PromptEvent::Interaction(p,child,name,auto_approve,reply)=>{
+                        host.wait_reply().await;
+                        control.ask(&events,&p,child.as_deref(),name.as_deref(),auto_approve,*reply);
+                    }
                     PromptEvent::Flush=>(),
                     PromptEvent::Withdraw=>{
-                        control.expire(host,|_|false);
-                        background.expire(host,|_|false);
+                        control.expire(&mut expired,|_|false);
+                        background.expire(host,&mut expired,|_|false);
                     }
                     PromptEvent::Interrupted=>{
                         control.sent.cancel();
-                        control.expire(host,|q|q.get("acpSubagent").is_none());
+                        control.expire(&mut expired,|q|q.get("acpSubagent").is_none());
                     }
                 }
+                expired.publish(host).await;
                 // 用户回显和状态通知不代表 Agent 已开始回复。没有输出时等成功终态再触发。
                 if valid && title.is_some() && control.projection.borrow().items.values().any(|i| i["role"]!="user")
                     && let Some(job)=title.take(){
@@ -964,10 +979,11 @@ pub(in crate::task) async fn start<'a>(
         let (response,())=tokio::join!(response,consume);
         control.sent.cancel();
         let mut locked=entry.lock().await;
-        background.finish_turn(host,&events.id,&control);
+        let expired=background.finish_turn(host,&events.id,&control);
         locked.running=None;
         *guard=Some(locked);
         control.finished.cancel();
+        expired.publish(host).await;
         let Projection{mut turn,mut items,..}=control.projection.take();
         turn["completedAt"]=json!(jiff::Timestamp::now().to_string());
         if let Ok(reason)=response && valid {
@@ -983,7 +999,7 @@ pub(in crate::task) async fn start<'a>(
         }
         items.overflow.user_anchor=user_anchor;
         let slot=&mut guard.as_deref_mut()?.failed;
-        *slot=Some(prepare_commit(&events,task["sessionId"].clone(),head,turn,items,background.closed.get())?);
+        *slot=Some(prepare_commit(&events,task["sessionId"].clone(),head,turn,items,background.closed.get()).await?);
         let saved=Commit::save(slot,dir,id).await?;
         host.call("task.patch",patch("idle")).await?;
         active=false;

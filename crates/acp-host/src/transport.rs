@@ -18,6 +18,7 @@ use codexly_service::acp_transport::{
 };
 const INVALID: &str = "ACP_HOST_TRANSPORT_INVALID_INPUT_FRAME";
 const OUTPUT: &str = "ACP_HOST_TRANSPORT_STDOUT_FAILED";
+const OUTPUT_FRAMES: usize = 4096;
 type Status = Result<(), &'static str>;
 type Reply = oneshot::Sender<Option<Value>>;
 
@@ -43,6 +44,10 @@ pub struct Host {
 
 fn frame(message: Value, available: usize) -> Result<Vec<u8>, &'static str> {
     let mut bytes = serde_json::to_vec(&message).map_err(|_| OUTPUT)?;
+    // 反向目录请求还未写出，单次超限可直接交给调用方处理，无需拆掉整个连接。
+    if bytes.len() >= available && message["catalogId"].is_u64() {
+        return Err("ACP_HOST_TRANSPORT_CATALOG_FRAME_BUDGET_EXCEEDED");
+    }
     // 首屏还可能包含活动正文和多条待审批。预算不足时只拒绝本次读取，不确认事件检查点。
     if bytes.len() >= available && message["id"].is_i64() {
         bytes = serde_json::to_vec(&json!({"id":message["id"],"error":"ACP_HOST_REQUEST_FAILED"}))
@@ -53,9 +58,18 @@ fn frame(message: Value, available: usize) -> Result<Vec<u8>, &'static str> {
 }
 
 impl Host {
-    // 只暂停大流量生产者。主循环仍能处理取消、审批和目录回执，写端刷完一批后再唤醒。
+    // 正文先让路，控制回执可继续入队。两类生产者都预留至少一个最大帧，
+    // 同一事件循环中唤醒后重新检查余量，检查通过到同步入队之间不让出执行权。
     pub(crate) async fn wait_output(&self) {
-        while self.queued.get() >= BUDGET / 2 || self.output.capacity() < 2048 {
+        self.wait_below(BUDGET / 2, OUTPUT_FRAMES / 2).await;
+    }
+
+    pub(crate) async fn wait_reply(&self) {
+        self.wait_below(BUDGET, OUTPUT_FRAMES / 4).await;
+    }
+
+    async fn wait_below(&self, bytes: usize, reserved: usize) {
+        while self.queued.get() >= bytes || self.output.capacity() <= reserved {
             self.drained.notified().await;
         }
     }
@@ -98,6 +112,13 @@ impl Host {
     }
 
     pub async fn call(&self, operation: &'static str, payload: Value) -> Option<Value> {
+        // 目录写入可能包含整份排队输入。先等输出空间，再登记编号和启动回执超时。
+        // 释放跨进程写锁不能排在普通正文后面。
+        if operation == "acp.storage.release" {
+            self.wait_reply().await;
+        } else {
+            self.wait_output().await;
+        }
         if self.catalog.borrow().len() >= 64 {
             return None;
         }
@@ -307,12 +328,18 @@ impl Host {
         let prepare = self.agents.prepare(self);
         tokio::pin!(prepare);
         let mut prepared = false;
+        let mut rejected = None;
         loop {
             // read_until 可被完成的请求打断，已读部分仍计入本帧预算，LF 自身不计入。
             let mut reader = (&mut input).take((BUDGET + 1 - line.len()) as u64);
             tokio::select! {
                 biased;
                 _ = self.failed.cancelled() => return Err(OUTPUT),
+                // 超额请求也会产生回执。最多挂起一个编号，暂停继续读入，仍推进已接收的任务和写端。
+                _ = self.wait_reply(), if rejected.is_some() => {
+                    self.send(json!({"id":rejected.take(),"error":"ACP_HOST_CAPACITY"}))?;
+                    continue;
+                }
                 Some((id, result, responded)) = jobs.next(), if !jobs.is_empty() => {
                     let result: Result<Value, &str> = result;
                     if responded && result.is_ok(){continue;}
@@ -346,7 +373,7 @@ impl Host {
                 _ = &mut maintenance => return Err(OUTPUT),
                 _ = &mut idle => return Err(OUTPUT),
                 _ = &mut prepare, if !prepared => { prepared=true; continue; }
-                read = reader.read_until(b'\n', &mut line) => read.map_err(|_| "ACP_HOST_STDIN_FAILED")?,
+                read = reader.read_until(b'\n', &mut line), if rejected.is_none() => read.map_err(|_| "ACP_HOST_STDIN_FAILED")?,
             };
             if line.is_empty() {
                 return Ok(());
@@ -391,7 +418,7 @@ impl Host {
                     >= limit
                     || jobs.len() >= MAX_REQUESTS + CONTROL_REQUESTS + self.sessions.max_capacity()
                 {
-                    self.send(json!({"id":id,"error":"ACP_HOST_CAPACITY"}))?;
+                    rejected = Some(id);
                     continue;
                 }
                 let cancel = CancellationToken::new();
@@ -416,7 +443,9 @@ impl Host {
                     let snapshot = frame["method"] == "task.read";
                     let (_, result) = self.dispatch(id, frame, cancel).await;
                     // 快照在采集之前已等待，采集后不能让事件越过检查点。其他普通读取在这里让出主循环。
-                    if !snapshot && !turn && !control {
+                    if control || ((snapshot || turn) && result.is_err()) {
+                        self.wait_reply().await;
+                    } else if !snapshot && !turn {
                         self.wait_output().await;
                     }
                     // 正常 task.read 返回快照对象。已提前交付的快照只返回空值，不能再次消费复用后的编号。
@@ -429,7 +458,7 @@ impl Host {
 }
 
 pub async fn run(directory: std::path::PathBuf, application: Option<std::path::PathBuf>) -> Status {
-    let (output, mut frames) = mpsc::channel(4096);
+    let (output, mut frames) = mpsc::channel(OUTPUT_FRAMES);
     let queued = Rc::new(Cell::new(0));
     let drained = Rc::new(tokio::sync::Notify::new());
     let (probes, pending) = mpsc::channel(32);
@@ -513,5 +542,11 @@ mod tests {
             serde_json::from_slice::<Value>(&rejected).unwrap(),
             json!({"id":7,"error":"ACP_HOST_REQUEST_FAILED"})
         );
+    }
+
+    #[test]
+    fn oversized_catalog_call_fails_before_enqueue() {
+        let call = json!({"catalogId":1,"operation":"acp.queue","payload":"x".repeat(512)});
+        assert!(frame(call, 512).is_err());
     }
 }

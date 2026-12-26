@@ -441,6 +441,95 @@ async fn input_budget_excludes_lf_and_rejects_oversized_unterminated_frames() {
 }
 
 #[tokio::test]
+async fn slow_reader_allows_control_and_cancellation_during_large_catalog_writes() {
+    let root = tempfile::tempdir().unwrap();
+    let mut peer = Peer::new(root.path());
+    // project.read 回传标识符，借此构造合法单帧但总量超过输出预算的目录调用。
+    let project = "p".repeat(5 * 1024 * 1024);
+    for id in 1..=5 {
+        peer.send(start(root.path(), id, &project)).await;
+    }
+    peer.send(json!({"cancelId":5})).await;
+    let mut stop = start(root.path(), 6, "temporary");
+    stop["method"] = json!("prompt.stop");
+    stop["params"] = json!({"idempotencyKey":"stop-before-start"});
+    peer.send(stop).await;
+    let first = peer.read_with_timeout(15).await;
+    assert_eq!(first["operation"], "project.read");
+    // 取消的读取不能再送往目录。控制回执可以先于仍在等输出空间的普通请求返回。
+    let mut calls = vec![first["catalogId"].clone()];
+    let mut replies = Vec::new();
+    for _ in 0..5 {
+        let frame = peer.read_with_timeout(15).await;
+        if frame["catalogId"].is_number() {
+            assert_eq!(
+                frame["payload"]["id"].as_str().map(str::len),
+                Some(project.len())
+            );
+            calls.push(frame["catalogId"].clone());
+        } else {
+            replies.push(frame);
+        }
+    }
+    assert_eq!(
+        replies,
+        [
+            json!({"id":6,"result":{}}),
+            json!({"id":5,"error":"ACP_HOST_REQUEST_FAILED"})
+        ]
+    );
+    assert_eq!(calls.len(), 4);
+    for id in calls {
+        peer.send(json!({"catalogId":id,"error":"not found"})).await;
+    }
+    let mut ids = Vec::new();
+    for _ in 0..4 {
+        ids.push(peer.read().await["id"].as_i64().unwrap());
+    }
+    ids.sort_unstable();
+    assert_eq!(ids, [1, 2, 3, 4]);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn slow_reader_preserves_capacity_replies_and_can_cancel_after_the_burst() {
+    let root = tempfile::tempdir().unwrap();
+    let mut peer = Peer::new(root.path());
+    for id in 1..=32 {
+        peer.send(start(root.path(), id, "p")).await;
+        assert_eq!(peer.read().await["operation"], "project.read");
+    }
+    // 先让父进程暂停读取，连续写入超过管道和输出队列总容量的回执请求。
+    // 读写端必须能互相让出，不能等写完所有请求才恢复读取。
+    let mut input = peer.child.stdin.take().unwrap();
+    let mut requests = String::new();
+    for id in 33..=8192 {
+        requests.push_str(&format!("{{\"id\":{id},\"method\":\"agents.progress\"}}\n"));
+    }
+    requests.push_str("{\"cancelId\":32}\n");
+    let write = input.write_all(requests.as_bytes());
+    let read = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        for id in 33..=8192 {
+            assert_eq!(
+                peer.read().await,
+                json!({"id":id,"error":"ACP_HOST_CAPACITY"})
+            );
+        }
+        assert_eq!(peer.read().await["id"], 32);
+    };
+    let (sent, ()) = timeout(Duration::from_secs(15), async { tokio::join!(write, read) })
+        .await
+        .unwrap();
+    sent.unwrap();
+    peer.child.stdin = Some(input);
+    peer.send(json!({"id":8193,"method":"agents.progress"}))
+        .await;
+    assert_eq!(peer.read().await["result"], json!({"operations":[]}));
+    peer.finish(true).await;
+}
+
+#[tokio::test]
 async fn capacity_rejection_does_not_block_cancellation_or_allow_duplicate_ids() {
     let root = tempfile::tempdir().unwrap();
     let mut peer = Peer::new(root.path());
@@ -1682,7 +1771,15 @@ createInterface({input:process.stdin}).on("line",line=>{
        // b 不能把另一个根会话 a 注册为自己的子会话。
        notify("b",{sessionUpdate:"subagent_spawned",subagentSessionId:"a",name:"错误归属"});
        text("a","甲回复");text("b","乙回复");
-       send({id:711,method:"session/request_permission",params:{sessionId:"b",toolCall:{toolCallId:"confirm",title:"乙确认"},options:[{optionId:"once",kind:"allow_once",name:"允许"}]}});
+       const approval={sessionId:"b",toolCall:{toolCallId:"confirm",title:"乙确认"},options:[{optionId:"once",kind:"allow_once",name:"允许"}]};
+       if(mode==="resume-multi-crash"){
+         // 单个请求在合法范围内，整批过期通知加上事件元数据会超过 16 MiB。
+         approval.toolCall.rawInput="x".repeat(256*1024-256);
+         for(let i=0;i<64;i++){
+           approval.toolCall.toolCallId="confirm-"+i;
+           send({id:711+i,method:"session/request_permission",params:approval});
+         }
+       }else send({id:711,method:"session/request_permission",params:approval});
      }
    }else if(method==="session/cancel" && params.sessionId==="a"){
      if(mode!=="resume-multi-stall")send({id:globalThis.prompts.a,result:{stopReason:"cancelled"}});
@@ -12444,8 +12541,9 @@ async fn verify_shared_disconnect(mode: &str) {
     register_peer(&agents, "acp-custom", mode, true);
     let mut peer = start_shared_prompts(root, &db).await;
     let trigger = agents.join("methods.crash");
-    let mut pending = Value::Null;
-    let mut expired = false;
+    let count = if mode == "resume-multi-crash" { 64 } else { 1 };
+    let mut pending = std::collections::VecDeque::new();
+    let mut expired = 0;
     let mut saved = std::collections::HashMap::new();
     while saved.len() < 2 {
         let frame = peer.read().await;
@@ -12457,16 +12555,22 @@ async fn verify_shared_disconnect(mode: &str) {
         let event = &frame["event"];
         match event["type"].as_str() {
             Some("pending_request.created") => {
-                pending = event["payload"]["request"].clone();
+                pending.push_back(event["payload"]["request"].clone());
                 assert_eq!(event["taskId"], "b");
-                // 等宿主公开审批后再中断进程，确保两个任务都在执行，且有待答请求。
-                std::fs::write(&trigger, []).unwrap();
+                // 等宿主公开全部审批后再中断进程，确保两项任务在同一次断连中收尾。
+                if pending.len() == count {
+                    std::fs::write(&trigger, []).unwrap();
+                }
             }
             Some("pending_request.expired") => {
-                pending["status"] = json!("expired");
-                assert_eq!(event["payload"]["request"], pending);
-                assert!(!expired);
-                expired = true;
+                let mut expected = pending.pop_front().unwrap();
+                expected["status"] = json!("expired");
+                assert!(
+                    event["payload"]["request"] == expected,
+                    "第 {} 条审批过期通知不匹配",
+                    expired + 1
+                );
+                expired += 1;
             }
             Some("turn.completed") => {
                 let turn = &event["payload"]["turn"];
@@ -12477,7 +12581,8 @@ async fn verify_shared_disconnect(mode: &str) {
             _ => (),
         }
     }
-    assert!(expired);
+    assert_eq!(expired, count);
+    assert!(pending.is_empty());
     std::fs::remove_file(trigger).unwrap();
     for (id, text) in [("a", "甲回复"), ("b", "乙回复")] {
         let row = db.call("task.read", json!({"id":id})).await.unwrap();

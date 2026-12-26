@@ -23,8 +23,14 @@ impl Delivery {
         host.call("acp.queue", payload).await?.as_bool()
     }
 
-    fn respond(&mut self, host: &Host, error: Option<&str>) {
+    async fn respond(&mut self, host: &Host, error: Option<&str>) {
         if let Some((id, reply)) = self.reply.take() {
+            // 成功回执可包含完整队列页，不能在目录操作完成后直接挤占控制请求的余量。
+            if error.is_none() {
+                host.wait_output().await;
+            } else {
+                host.wait_reply().await;
+            }
             let _ = host.respond(
                 id,
                 match error {
@@ -80,7 +86,8 @@ impl Delivery {
     ) {
         let failed = self.finish(host, turn, provider).await.is_none();
         // 新增和删除已经提交，自动续发的故障不能诱导调用方再次执行原写入。
-        self.respond(host, (failed && self.manual).then_some(UNKNOWN));
+        self.respond(host, (failed && self.manual).then_some(UNKNOWN))
+            .await;
     }
 }
 
@@ -147,7 +154,7 @@ pub(in crate::task) async fn run<'a>(
             || initial["queuedSubmission"]["status"] == "queued";
         delivery.reply = Some((message["id"].as_i64()?, initial));
         if !resume {
-            delivery.respond(host, None);
+            delivery.respond(host, None).await;
             return Some(Value::Null);
         }
     } else {
@@ -165,13 +172,13 @@ pub(in crate::task) async fn run<'a>(
             || view.live.as_ref().is_some_and(|l| l.background.busy())
             || host.views.is_closing(project.as_str()?)
         {
-            delivery.respond(host, error);
+            delivery.respond(host, error).await;
             break;
         }
         let action = if manual { "list" } else { "next" };
         let lookup = json!({"action":action,"projectId":project,"taskId":id});
         let Some(mut rows) = host.call("acp.queue", lookup.clone()).await else {
-            delivery.respond(host, manual.then_some(FAILED));
+            delivery.respond(host, manual.then_some(FAILED)).await;
             break;
         };
         if rows.get("legacy").is_some() {
@@ -191,7 +198,7 @@ pub(in crate::task) async fn run<'a>(
             match select(&mut rows, p) {
                 Ok(row) => row,
                 Err(code) => {
-                    delivery.respond(host, Some(code));
+                    delivery.respond(host, Some(code)).await;
                     break;
                 }
             }
@@ -203,7 +210,7 @@ pub(in crate::task) async fn run<'a>(
         }
         let mut batch = Value::Array(vec![selected]);
         if records(&batch, project.as_str()?, id).is_none() {
-            delivery.respond(host, manual.then_some(FAILED));
+            delivery.respond(host, manual.then_some(FAILED)).await;
             break;
         }
         delivery.row = batch[0].take();
@@ -217,10 +224,12 @@ pub(in crate::task) async fn run<'a>(
             break;
         }
         if row.get("execution").is_some() {
-            delivery.respond(
-                host,
-                (manual || method == "queue.update").then_some(UNKNOWN),
-            );
+            delivery
+                .respond(
+                    host,
+                    (manual || method == "queue.update").then_some(UNKNOWN),
+                )
+                .await;
             break;
         }
         if row["status"] != "queued"
@@ -228,15 +237,17 @@ pub(in crate::task) async fn run<'a>(
                 && ((p.get("expectedTurnId").is_some() && view.running.is_none())
                     || cancel.is_cancelled()))
         {
-            delivery.respond(host, error);
+            delivery.respond(host, error).await;
             break;
         }
         if !row["input"]["skills"].as_array()?.is_empty() {
-            delivery.respond(host, error);
+            delivery.respond(host, error).await;
             break;
         }
         let Some(input) = media::resolve(host, row).await else {
-            delivery.respond(host, manual.then_some("ATTACHMENT_NOT_FOUND"));
+            delivery
+                .respond(host, manual.then_some("ATTACHMENT_NOT_FOUND"))
+                .await;
             break;
         };
         let mut prompt =
@@ -246,7 +257,7 @@ pub(in crate::task) async fn run<'a>(
                 prompt["params"]["turnId"] = turn.clone();
             }
             let Some(task) = metadata(host, scope, id, cancel).await else {
-                delivery.respond(host, error);
+                delivery.respond(host, error).await;
                 break;
             };
             Some(task)
@@ -256,11 +267,11 @@ pub(in crate::task) async fn run<'a>(
         match delivery.execution(host, json!({"state":"starting"})).await {
             Some(true) => (),
             Some(false) => {
-                delivery.respond(host, error);
+                delivery.respond(host, error).await;
                 break;
             }
             None => {
-                delivery.respond(host, manual.then_some(UNKNOWN));
+                delivery.respond(host, manual.then_some(UNKNOWN)).await;
                 break;
             }
         }
@@ -279,13 +290,14 @@ pub(in crate::task) async fn run<'a>(
                 Ok(turn) => delivery.accept(host, &turn, &task["provider"]).await,
                 Err(turn::UNSENT) if delivery.execution(host, Value::Null).await == Some(true) => {
                     changed_event(host, project, id, &task["provider"])?;
-                    delivery.respond(host, error);
+                    delivery.respond(host, error).await;
                 }
-                Err(_) => delivery.respond(host, Some(UNKNOWN)),
+                Err(_) => delivery.respond(host, Some(UNKNOWN)).await,
             }
             break;
         }
         if !terminal.is_null() {
+            host.wait_output().await;
             host.send(terminal.take()).ok()?;
         }
         let stop = if manual { cancel } else { &fresh };
@@ -296,15 +308,19 @@ pub(in crate::task) async fn run<'a>(
             if cleared && let Some(task) = metadata(host, scope, id, &fresh).await {
                 changed_event(host, project, id, &task["provider"])?;
             }
-            delivery.respond(
-                host,
-                manual.then_some(if cleared { FAILED } else { UNKNOWN }),
-            );
+            delivery
+                .respond(
+                    host,
+                    manual.then_some(if cleared { FAILED } else { UNKNOWN }),
+                )
+                .await;
             break;
         };
         terminal = done;
         delivery.manual = false;
     }
-    delivery.respond(host, delivery.manual.then_some(FAILED));
+    delivery
+        .respond(host, delivery.manual.then_some(FAILED))
+        .await;
     Some(terminal)
 }

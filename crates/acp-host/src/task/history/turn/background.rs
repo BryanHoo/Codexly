@@ -35,12 +35,18 @@ impl Background {
     }
 
     // 父回合结束不代表子会话停止。沿用原 turnId 及请求句柄，不重发审批，也不保留已提交的正文。
-    pub(super) fn finish_turn(&self, host: &Host, id: &str, active: &Rc<interaction::Active>) {
+    pub(super) fn finish_turn(
+        &self,
+        host: &Host,
+        id: &str,
+        active: &Rc<interaction::Active>,
+    ) -> interaction::Expired {
+        let mut expired = interaction::Expired::default();
         let background = active.projection.borrow().background();
-        active.expire(host, |q| {
+        active.expire(&mut expired, |q| {
             self.closed.get() || (!background && q.get("acpSubagent").is_none())
         });
-        self.expire(host, |_| false);
+        self.expire(host, &mut expired, |_| false);
         if active.waiting() {
             self.waiting
                 .borrow_mut()
@@ -48,20 +54,35 @@ impl Background {
         } else {
             host.views.active.borrow_mut().remove(id);
         }
+        expired
     }
 
-    pub(super) fn expire(&self, host: &Host, matches: impl Fn(&Value) -> bool) {
+    pub(super) fn expire(
+        &self,
+        host: &Host,
+        expired: &mut interaction::Expired,
+        matches: impl Fn(&Value) -> bool,
+    ) {
         self.waiting.borrow_mut().retain(|(id, reference)| {
             let Some(active) = reference.upgrade() else {
                 return false;
             };
-            active.expire(host, &matches);
+            active.expire(expired, &matches);
             if active.waiting() {
                 return true;
             }
             host.views.active.borrow_mut().remove(id);
             false
         });
+    }
+
+    async fn expire_background(&self, host: &Host, matches: impl Fn(&Value) -> bool) {
+        let mut expired = interaction::Expired::default();
+        self.expire(host, &mut expired, &matches);
+        if let Some(active) = self.active.borrow().as_ref() {
+            active.expire(&mut expired, matches);
+        }
+        expired.publish(host).await;
     }
 
     pub(in crate::task::history) fn merge(&self, snapshot: &mut Value, first: bool) -> Option<()> {
@@ -135,23 +156,19 @@ impl Background {
             let Some(event) = next else {
                 self.closed.set(true);
                 self.state.working.store(false, Ordering::Relaxed);
-                self.expire(host, |_| true);
+                self.expire_background(host, |_| true).await;
                 if self.active.borrow().is_some() {
                     let _guard = self.writing.lock().await;
                     self.finish(host, &scope, task, true).await;
-                    if let Some(active) = self.active.take() {
+                    if self.active.take().is_some() {
                         host.views.active.borrow_mut().remove(&events.id);
-                        active.expire(host, |_| true);
                     }
                     host.views.detached.notify_one();
                 }
                 break;
             };
             if matches!(event, PromptEvent::Withdraw) {
-                self.expire(host, |_| false);
-                if let Some(active) = self.active.borrow().as_ref() {
-                    active.expire(host, |_| false);
-                }
+                self.expire_background(host, |_| false).await;
                 continue;
             }
             if matches!(event, PromptEvent::Flush) {
@@ -212,18 +229,20 @@ impl Background {
                     if cancelled {
                         let stopped =
                             |view: &Value| view["acpSubagent"]["sessionId"] == card["sessionId"];
-                        self.expire(host, stopped);
-                        active.expire(host, stopped);
+                        self.expire_background(host, stopped).await;
                     }
                 }
-                PromptEvent::Interaction(p, child, name, auto_approve, reply) => active.ask(
-                    &events,
-                    &p,
-                    child.as_deref(),
-                    name.as_deref(),
-                    auto_approve,
-                    *reply,
-                ),
+                PromptEvent::Interaction(p, child, name, auto_approve, reply) => {
+                    host.wait_reply().await;
+                    active.ask(
+                        &events,
+                        &p,
+                        child.as_deref(),
+                        name.as_deref(),
+                        auto_approve,
+                        *reply,
+                    );
+                }
                 _ => unreachable!(),
             }
             self.ingesting.set(false);
@@ -324,7 +343,9 @@ impl Background {
             }
             self.active.take();
             active.finished.cancel();
-            self.finish_turn(host, &events.id, &active);
+            self.finish_turn(host, &events.id, &active)
+                .publish(host)
+                .await;
             if self.invalid.replace(false) {
                 return None;
             }
@@ -332,14 +353,8 @@ impl Background {
                 mut turn, items, ..
             } = active.projection.take();
             turn["completedAt"] = json!(jiff::Timestamp::now().to_string());
-            let mut commit = Some(prepare_commit(
-                &events,
-                Value::Null,
-                head,
-                turn,
-                items,
-                closing,
-            )?);
+            let mut commit =
+                Some(prepare_commit(&events, Value::Null, head, turn, items, closing).await?);
             Commit::save(&mut commit, dir.to_owned(), task).await
         }
         .await;

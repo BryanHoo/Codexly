@@ -631,6 +631,8 @@ impl SessionJob {
         // SDK 回调跨线程，只交出已匹配的请求。连接结束时排空最后一条通知。
         let publish = async {
             while let Some(event) = events.recv().await {
+                // 会话状态和通知可在没有前台回合时持续产生，同样要随宿主写端减速。
+                host.wait_output().await;
                 match event {
                     SessionEvent::UrlCompleted(mut view) => {
                         view["externalStatus"] = json!("completed");

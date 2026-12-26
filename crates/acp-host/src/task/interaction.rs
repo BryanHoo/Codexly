@@ -12,6 +12,20 @@ struct Pending {
     form: Option<ChatQuestion>,
 }
 
+// 先同步撤销整批审批、移除对应句柄，再按输出余量通知客户端。
+// 慢读端不能延长审批的有效期，也不能让 pending 的借用跨过等待点。
+#[derive(Default)]
+pub(super) struct Expired(Vec<(String, Value)>);
+
+impl Expired {
+    pub async fn publish(self, host: &Host) {
+        for (provider, view) in self.0 {
+            host.wait_reply().await;
+            host.pending_event(&provider, "pending_request.expired", &view);
+        }
+    }
+}
+
 fn cancel(reply: Reply, form: bool) {
     let _ = reply.respond(if form {
         json!({"action":"cancel"})
@@ -204,7 +218,7 @@ impl Active {
         }
     }
 
-    pub fn expire(&self, host: &Host, matches: impl Fn(&Value) -> bool) {
+    pub fn expire(&self, expired: &mut Expired, matches: impl Fn(&Value) -> bool) {
         let mut pending = self.pending.borrow_mut();
         let mut i = 0;
         while i < pending.len() {
@@ -218,7 +232,7 @@ impl Active {
                 form,
             } = pending.remove(i);
             view["status"] = json!("expired");
-            host.pending_event(&self.provider, "pending_request.expired", &view);
+            expired.0.push((self.provider.clone(), view));
             cancel(reply, form.is_some());
         }
     }
