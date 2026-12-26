@@ -1,4 +1,5 @@
 import { clearMocks, mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
+import { encodeMessageClipboard } from "@codexly/frontend-core/message-clipboard";
 import { TooltipProvider } from "@codexly/ui/core/tooltip";
 import { expect, test, vi } from "vitest";
 import { render } from "./render-component.js";
@@ -13,6 +14,89 @@ import {
 } from "../../src/shared/components/agent/prompt-input.js";
 import "../../src/shared/styles/globals.css";
 import "../../src/shared/styles/workbench.css";
+
+function paste(editor: Element, text: string) {
+  const clipboard = new DataTransfer();
+  clipboard.setData("text/plain", text);
+  editor.dispatchEvent(
+    new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: clipboard }),
+  );
+}
+
+function copiedFile(id: string) {
+  return encodeMessageClipboard({
+    projectId: "project",
+    taskId: "source",
+    text: id,
+    attachments: [{ id, name: id + ".txt", kind: "file", mediaType: "text/plain", size: 1 }],
+  });
+}
+
+test("连续粘贴立即插入两段文字，等附件按顺序恢复完再发送", async () => {
+  const first = Promise.withResolvers<Response>();
+  const second = Promise.withResolvers<Response>();
+  const fetchAttachment = vi.spyOn(globalThis, "fetch").mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const submit = vi.fn();
+  try {
+    await using screen = await render(
+      <PromptInput multiple copiedAttachmentUrl={(_, __, id) => id} onSubmit={submit}>
+        <PromptInputTextarea name="message" aria-label="草稿" />
+        <PromptInputSubmit aria-label="发送" status="idle" />
+      </PromptInput>,
+    );
+    const editor = screen.getByRole("textbox", { name: "草稿" });
+    const send = screen.getByRole("button", { name: "发送" });
+    paste(editor.element(), copiedFile("A"));
+    paste(editor.element(), copiedFile("B"));
+    await expect.element(editor).toHaveValue("AB");
+    first.resolve(new Response("1"));
+    await expect.poll(() => fetchAttachment.mock.calls.length).toBe(2);
+    await expect.element(send).toBeDisabled();
+    second.resolve(new Response("2"));
+    await expect.element(send).toBeEnabled();
+    await send.click();
+    expect(submit.mock.calls[0]?.[0]).toMatchObject({
+      text: "AB",
+      files: [{ name: "A.txt" }, { name: "B.txt" }],
+    });
+  } finally {
+    fetchAttachment.mockRestore();
+  }
+});
+
+test("换任务会取消正在读取与等待中的附件，迟到的响应不会影响新草稿", async () => {
+  const slow = Promise.withResolvers<Response>();
+  const fetchAttachment = vi.spyOn(globalThis, "fetch")
+    .mockReturnValueOnce(slow.promise)
+    .mockImplementation(() => Promise.resolve(new Response("3")));
+  const submit = vi.fn();
+  const failed = vi.fn();
+  const view = (scope: string) => (
+    <PromptInput multiple resetKey={scope} copiedAttachmentUrl={(_, __, id) => id} onSubmit={submit} onCopiedAttachmentError={failed}>
+      <PromptInputTextarea key={scope} aria-label="草稿" />
+      <PromptInputSubmit aria-label="发送" status="idle" />
+    </PromptInput>
+  );
+  try {
+    await using screen = await render(view("old"));
+    const editor = screen.getByRole("textbox", { name: "草稿" });
+    paste(editor.element(), copiedFile("A"));
+    paste(editor.element(), copiedFile("B"));
+    const signal = fetchAttachment.mock.calls[0]?.[1]?.signal;
+    await screen.rerender(view("new"));
+    expect(signal?.aborted).toBe(true);
+    slow.resolve(new Response("1"));
+    paste(editor.element(), copiedFile("C"));
+    const send = screen.getByRole("button", { name: "发送" });
+    await expect.element(send).toBeEnabled();
+    await send.click();
+    expect(submit.mock.calls[0]?.[0]).toMatchObject({ text: "C", files: [{ name: "C.txt" }] });
+    expect(fetchAttachment.mock.calls.map(([url]) => url)).toEqual(["A", "C"]);
+    expect(failed).not.toHaveBeenCalled();
+  } finally {
+    fetchAttachment.mockRestore();
+  }
+});
 
 test("桌面复制仅含附件的用户消息，通过来源任务读取后粘贴到另一任务", async () => {
   await i18n.changeLanguage("zh-CN");
@@ -84,13 +168,7 @@ test("桌面复制仅含附件的用户消息，通过来源任务读取后粘�
     await screen.getByRole("button", { name: "复制 Markdown" }).click();
     await expect.poll(() => copiedText).not.toBe("");
     const editor = screen.getByRole("textbox", { name: "目标任务输入" });
-    const clipboard = new DataTransfer();
-    clipboard.setData("text/plain", copiedText);
-    editor
-      .element()
-      .dispatchEvent(
-        new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: clipboard }),
-      );
+    paste(editor.element(), copiedText);
     const send = screen.getByRole("button", { name: "发送到目标任务" });
     await expect.element(send).toBeDisabled();
     expect(fetchAttachment).toHaveBeenCalledWith(

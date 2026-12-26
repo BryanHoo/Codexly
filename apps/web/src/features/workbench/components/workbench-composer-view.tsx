@@ -339,8 +339,8 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             multiple
             resetKey={props.composerScope}
             onAttachmentsChange={props.onAttachmentsChange}
-            onCopiedAttachmentError={() => {
-              props.onViewError(new Error(t("composer.attachmentReadFailed")));
+            onCopiedAttachmentError={(count) => {
+              props.onViewError(new Error(t("composer.pasteAttachmentsFailed", { count })));
             }}
             onError={(error) => {
               props.onViewError(new Error(error.message));

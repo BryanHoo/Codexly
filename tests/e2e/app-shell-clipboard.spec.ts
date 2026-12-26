@@ -11,6 +11,68 @@ test.describe.configure({ mode: "default" });
 
 const originalText = "# Clipboard regression\n\n**original Markdown**\n\n  keep whitespace\n";
 
+test("窄屏取消附件粘贴后可继续输入，下一次粘贴保留可用文件 @cross-browser", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/tasks/source/attachments/*", async (route) => {
+    const id = route.request().url().split("/").at(-1);
+    if (id === "slow") await release.promise;
+    await route.fulfill({
+      status: id === "gone" ? 404 : 200,
+      body: "ok",
+      contentType: "text/plain",
+    });
+  });
+  await page.goto("/p/codexly/t/task-1");
+  const input = page.getByRole("textbox", { name: "任务输入" });
+  const paste = (text: string, ids: string[]) =>
+    input.evaluate(
+      (editor, value) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData(
+          "text/plain",
+          "Codexly message v1\n" +
+            JSON.stringify({
+              projectId: "codexly",
+              taskId: "source",
+              text: value.text,
+              attachments: value.ids.map((id) => ({
+                id,
+                kind: "file",
+                name: id + ".txt",
+                size: 2,
+                mediaType: "text/plain",
+              })),
+            }),
+        );
+        const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "clipboardData", { value: clipboardData });
+        editor.dispatchEvent(event);
+      },
+      { text, ids },
+    );
+  await input.click();
+  const submit = page.getByRole("button", { name: "提交", exact: true });
+  try {
+    await paste("第一段", ["slow"]);
+    await expect(submit).toBeDisabled();
+    const cancel = page.getByRole("button", { name: "取消粘贴附件" });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await cancel.press("Enter");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("第一段");
+    await expect(submit).toBeEnabled();
+  } finally {
+    release.resolve(undefined);
+  }
+  await paste("第二段", ["gone", "kept"]);
+  await expect(input).toHaveValue("第一段第二段");
+  await expect(page.getByRole("button", { name: "打开附件 kept.txt" })).toBeVisible();
+  await expect(page.getByText("有 1 个附件未能粘贴，请检查草稿并重新添加。")).toBeVisible();
+  await expect(page.getByText("slow.txt", { exact: true })).toHaveCount(0);
+  await expect(submit).toBeEnabled();
+});
+
 test("pastes copied user text, image and file into another task @cross-browser", async ({
   page,
 }) => {

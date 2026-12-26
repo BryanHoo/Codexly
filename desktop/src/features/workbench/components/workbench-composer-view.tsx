@@ -380,8 +380,8 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             maxTextSize={MAX_AGENT_TEXT_BYTES}
             multiple
             onAttachmentsChange={props.onAttachmentsChange}
-            onCopiedAttachmentError={() => {
-              props.onViewError(new Error(t("composer.attachmentReadFailed")));
+            onCopiedAttachmentError={(count) => {
+              props.onViewError(new Error(t("composer.pasteAttachmentsFailed", { count })));
             }}
             onError={(error) => {
               props.onViewError(new Error(error.message));

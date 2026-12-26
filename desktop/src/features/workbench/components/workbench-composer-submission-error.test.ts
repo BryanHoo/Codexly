@@ -61,7 +61,7 @@ describe("findUnsupportedInputModality", () => {
     ];
     expect(findUnsupportedInputModality(attachments, undefined)).toBeUndefined();
     expect(findUnsupportedInputModality(attachments, [])).toBe("image");
-    expect(findUnsupportedInputModality(attachments.slice(1), [])).toBe("audio");
+    expect(findUnsupportedInputModality(attachments.slice(1), [])).toBeUndefined();
   });
 
   it("uses model/list input modalities for structured media", () => {
@@ -76,7 +76,7 @@ describe("findUnsupportedInputModality", () => {
         [{ kind: "file", mediaType: "audio/mpeg", name: "recording.mp3" }],
         ["text", "image"],
       ),
-    ).toBe("audio");
+    ).toBeUndefined();
     expect(
       findUnsupportedInputModality(
         [{ kind: "file", mediaType: "application/pdf", name: "report.pdf" }],

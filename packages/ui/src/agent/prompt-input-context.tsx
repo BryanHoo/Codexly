@@ -48,6 +48,7 @@ export type PromptInputError = Readonly<{
 export type PromptInputAttachmentKind = "file" | "image";
 
 export type PromptInputAttachmentsContextValue = Readonly<{
+  cancelRestore: () => void;
   clear: () => void;
   disabled: boolean;
   files: readonly PromptInputAttachment[];

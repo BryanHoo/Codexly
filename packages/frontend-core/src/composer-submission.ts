@@ -7,22 +7,15 @@ type AttachmentModalityInput = Readonly<{
 export function findUnsupportedInputModality(
   attachments: readonly AttachmentModalityInput[],
   inputModalities: readonly string[] | undefined,
-): "audio" | "image" | undefined {
-  // 自定义 /models 目录允许省略输入能力，缺省表示未知，交由供应商校验。
-  // 只有明确声明的能力列表才用于拦截，避免发送前抛出异常且没有任何界面反馈。
-  if (inputModalities === undefined) return undefined;
-  for (const attachment of attachments) {
-    if (attachment.kind === "image" && !inputModalities.includes("image")) {
-      return "image";
-    }
-    const isAudio =
-      attachment.mediaType.startsWith("audio/") ||
-      /\.(?:m4a|mp3|ogg|wav|webm)$/iu.test(attachment.name);
-    if (isAudio && !inputModalities.includes("audio")) {
-      return "audio";
-    }
-  }
-  return undefined;
+): "image" | undefined {
+  // ACP 仅将图片作为原生媒体输入。录音等普通文件传递授权链接，扩展名和 MIME 不代表模型输入类型。
+  // 自定义 /models 目录可以省略输入能力，此时仍由供应商校验。
+  if (
+    inputModalities &&
+    !inputModalities.includes("image") &&
+    attachments.some(({ kind }) => kind === "image")
+  )
+    return "image";
 }
 
 export function promptInputError(
@@ -41,10 +34,9 @@ export function promptInputError(
   }
   const unsupported = findUnsupportedInputModality(files, modalities);
   if (unsupported === "image") return "composer.modelImageInputUnsupported";
-  if (unsupported === "audio") return "composer.modelAudioInputUnsupported";
 }
 
-// 发送和暂存共用同一批处理策略。给输入与控制请求留出资源，按原选择顺序组装结果。
+// 发送、暂存和恢复共用同一批处理策略。给输入与控制请求留出资源，按原选择顺序组装结果。
 export async function mapPromptAttachments<T, R>(
   files: readonly T[],
   resolve: (file: T) => Promise<R>,

@@ -8,6 +8,7 @@ import {
   MAX_AGENT_TEXT_BYTES,
   type AgentMessageAttachment,
 } from "@codexly/protocol";
+import { mapPromptAttachments } from "./composer-submission.js";
 
 const prefix = "Codexly message v1\n";
 
@@ -38,7 +39,7 @@ function isAttachment(value: unknown): value is AgentMessageAttachment {
   const { id, kind, mediaType, name, size } = value as Record<string, unknown>;
   return (
     isIdentifier(id) &&
-    (kind === "file" || kind === "image" || kind === "text") &&
+    (kind === "file" || kind === "image" || kind === "text" || kind === "directory") &&
     typeof mediaType === "string" &&
     mediaType.length > 0 &&
     mediaType.length <= 255 &&
@@ -86,28 +87,74 @@ export async function readCopiedAttachments(
   message: CopiedMessage,
   buildUrl: (projectId: string, taskId: string, id: string) => string,
   signal: AbortSignal,
+  existing: readonly Pick<AgentMessageAttachment, "kind" | "size">[] = [],
 ) {
-  const images = message.attachments.filter(({ kind }) => kind === "image");
-  const files = message.attachments.filter(({ kind }) => kind !== "image");
-  // 校验剪贴板声明的总量后再发起读取，并限制并发，避免批量粘贴同时占用宿主和 WebView 的内存。
-  if (
-    images.length > MAX_AGENT_IMAGES ||
-    images.some(({ size }) => size > MAX_AGENT_IMAGE_BYTES) ||
-    files.some(
-      ({ kind, size }) => size > (kind === "text" ? MAX_AGENT_TEXT_BYTES : MAX_AGENT_FILE_BYTES),
-    ) ||
-    images.reduce((total, { size }) => total + size, 0) > MAX_AGENT_IMAGE_TOTAL_BYTES ||
-    files.reduce((total, { size }) => total + size, 0) > MAX_AGENT_FILE_TOTAL_BYTES
-  )
-    throw new Error("Copied attachments exceed the composer limits");
-
-  const result: { file: File; kind: AgentMessageAttachment["kind"] }[] = [];
-  for (const { id, kind, mediaType, name, size } of message.attachments) {
-    const response = await fetch(buildUrl(message.projectId, message.taskId, id), { signal });
-    if (!response.ok) throw new Error(`Unable to read attachment: ${name}`);
-    const blob = await response.blob();
-    if (blob.size !== size) throw new Error(`Unexpected attachment size: ${name}`);
-    result.push({ file: new File([blob], name, { type: blob.type || mediaType }), kind });
+  let images = 0;
+  let imageBytes = 0;
+  let fileBytes = 0;
+  for (const { kind, size } of existing) {
+    if (kind === "image") {
+      images++;
+      imageBytes += size;
+    } else fileBytes += size;
   }
+  // 先按草稿剩余容量筛选，跳过异常项仍可恢复后续小文件。目录必须由用户在目标任务重新授权。
+  const accepted = message.attachments.filter(({ kind, size }) => {
+    if (kind === "directory") return false;
+    if (kind === "image") {
+      if (
+        images >= MAX_AGENT_IMAGES ||
+        size > MAX_AGENT_IMAGE_BYTES ||
+        imageBytes + size > MAX_AGENT_IMAGE_TOTAL_BYTES
+      )
+        return false;
+      images++;
+      imageBytes += size;
+    } else {
+      if (size > MAX_AGENT_FILE_BYTES || fileBytes + size > MAX_AGENT_FILE_TOTAL_BYTES)
+        return false;
+      fileBytes += size;
+    }
+    return true;
+  });
+  const read = async ({ id, kind, mediaType, name, size }: AgentMessageAttachment) => {
+    try {
+      const response = await fetch(buildUrl(message.projectId, message.taskId, id), { signal });
+      // 大小声明来自剪贴板。未压缩响应如已知长度，在构建 Blob 前拒绝不匹配的正文。
+      const length = response.headers.get("content-length");
+      if (
+        !response.ok ||
+        (length !== null && !response.headers.has("content-encoding") && Number(length) !== size)
+      ) {
+        await response.body?.cancel();
+        return;
+      }
+      const blob = await response.blob();
+      if (blob.size !== size) return;
+      return {
+        file: new File([blob], name, { type: blob.type || mediaType }),
+        kind: kind === "text" && size > MAX_AGENT_TEXT_BYTES ? ("file" as const) : kind,
+      };
+    } catch {
+      // 单个附件失效不影响同批其他项，切换任务则立即停止派发整批读取。
+      signal.throwIfAborted();
+    }
+  };
+  const result: { file: File; kind: AgentMessageAttachment["kind"] }[] = [];
+  // 小附件按设备并发读取，大附件独占一批，避免 WebView 同时构建多份大 Blob。
+  let batch: AgentMessageAttachment[] = [];
+  let bytes = 0;
+  const flush = async () => {
+    const files = await mapPromptAttachments(batch, read, signal);
+    for (const entry of files) if (entry) result.push(entry);
+    batch = [];
+    bytes = 0;
+  };
+  for (const item of accepted) {
+    if (batch.length && bytes + item.size > MAX_AGENT_TEXT_BYTES) await flush();
+    batch.push(item);
+    bytes += item.size;
+  }
+  if (batch.length) await flush();
   return result;
 }

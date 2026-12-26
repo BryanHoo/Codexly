@@ -1,5 +1,16 @@
 import { expect, it, vi } from "vitest";
-import { mapPromptAttachments } from "./composer-submission.js";
+import { mapPromptAttachments, promptInputError } from "./composer-submission.js";
+
+it("普通文件只发链接，音频类型和扩展名不要求模型支持原生音频", () => {
+  const files = [
+    { kind: "file", mediaType: "audio/mpeg", name: "recording.mp3" },
+    { kind: "file", mediaType: "application/octet-stream", name: "demo.webm" },
+  ];
+  expect(promptInputError(false, "", files, 0, ["text"])).toBeUndefined();
+  expect(promptInputError(true, "目标", files, 0, ["text"])).toBe(
+    "composer.goalStructuredInputUnsupported",
+  );
+});
 
 it.each([2, 8])(
   "stops dispatching queued files on cancellation or failure (%i cores)",

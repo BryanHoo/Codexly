@@ -36,7 +36,7 @@ type PromptInputProps = Omit<FormHTMLAttributes<HTMLFormElement>, "onError" | "o
   nativeDrop?: NativeAttachmentDrop | undefined;
   onDropError?: (error: Error) => void;
   copiedAttachmentUrl?: (projectId: string, taskId: string, attachmentId: string) => string;
-  onCopiedAttachmentError?: () => void;
+  onCopiedAttachmentError?: (count: number) => void;
   imageAccept?: string;
   maxFileTotalSize?: number;
   maxFileSize?: number;
@@ -127,7 +127,9 @@ export function PromptInput({
   const reveal = useRevealSplitComposer();
   const [internalFiles, setInternalFiles] = useState<PromptInputAttachment[]>([]);
   const [restoringAttachments, setRestoringAttachments] = useState(false);
-  const attachmentRestoreRef = useRef<AbortController | null>(null);
+  const attachmentRestoreRef = useRef<{ controller: AbortController; done: Promise<void> } | null>(
+    null,
+  );
   const files = attachments ?? internalFiles;
   const filesRef = useRef(files);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -260,15 +262,15 @@ export function PromptInput({
   };
 
   const addRestoredFiles = useStableCallback(addFiles);
-  useLayoutEffect(() => {
+  const cancelRestore = useStableCallback(() => {
+    attachmentRestoreRef.current?.controller.abort();
+    attachmentRestoreRef.current = null;
     setRestoringAttachments(false);
-    return () => {
-      attachmentRestoreRef.current?.abort();
-      attachmentRestoreRef.current = null;
-    };
-  }, [disabled, resetKey]);
+  });
+  useLayoutEffect(() => cancelRestore, [cancelRestore, disabled, resetKey]);
 
   const clear = useStableCallback(() => {
+    cancelRestore();
     updateFiles((current) => {
       current.forEach(revokePreview);
       return [];
@@ -328,6 +330,7 @@ export function PromptInput({
 
   const context = useMemo<PromptInputAttachmentsContextValue>(
     () => ({
+      cancelRestore,
       clear,
       disabled,
       files,
@@ -335,7 +338,7 @@ export function PromptInput({
       remove,
       restoringAttachments,
     }),
-    [clear, disabled, files, openFilePicker, remove, restoringAttachments],
+    [cancelRestore, clear, disabled, files, openFilePicker, remove, restoringAttachments],
   );
 
   const handleFileSelection = (input: HTMLInputElement) => {
@@ -365,16 +368,37 @@ export function PromptInput({
             const message = decodeMessageClipboard(text);
             if (message !== undefined) {
               event.preventDefault();
-              if (
-                attachmentRestoreRef.current !== null ||
-                event.target.disabled ||
-                event.target.readOnly
-              )
-                return;
-              const controller = new AbortController();
-              attachmentRestoreRef.current = controller;
+              if (event.target.disabled || event.target.readOnly) return;
+              const previous = attachmentRestoreRef.current;
+              const controller = previous?.controller ?? new AbortController();
               setRestoringAttachments(true);
-              // 先把原文插入光标处。附件读取期间锁住提交，换任务时取消读取和迟到回填。
+              // 正文立即插入光标处。连续粘贴只排队读取附件，共享同一取消信号，最后一批完成才解锁提交。
+              const restore = async () => {
+                if (previous) await previous.done;
+                controller.signal.throwIfAborted();
+                const files = await readCopiedAttachments(
+                  message,
+                  copiedAttachmentUrl,
+                  controller.signal,
+                  filesRef.current,
+                );
+                if (controller.signal.aborted) return;
+                if (files.length) addRestoredFiles(files);
+                const missing = message.attachments.length - files.length;
+                if (missing) onCopiedAttachmentError?.(missing);
+              };
+              const done = restore()
+                .catch(() => {
+                  if (!controller.signal.aborted)
+                    onCopiedAttachmentError?.(message.attachments.length);
+                })
+                .finally(() => {
+                  if (attachmentRestoreRef.current?.done === done) {
+                    attachmentRestoreRef.current = null;
+                    setRestoringAttachments(false);
+                  }
+                });
+              attachmentRestoreRef.current = { controller, done };
               const input = event.target;
               if (message.text !== "") {
                 input.setRangeText(message.text, input.selectionStart, input.selectionEnd, "end");
@@ -382,19 +406,6 @@ export function PromptInput({
                   new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }),
                 );
               }
-              void readCopiedAttachments(message, copiedAttachmentUrl, controller.signal)
-                .then((files) => {
-                  if (!controller.signal.aborted) addRestoredFiles(files);
-                })
-                .catch(() => {
-                  if (!controller.signal.aborted) onCopiedAttachmentError?.();
-                })
-                .finally(() => {
-                  if (attachmentRestoreRef.current === controller) {
-                    attachmentRestoreRef.current = null;
-                    setRestoringAttachments(false);
-                  }
-                });
               return;
             }
           }

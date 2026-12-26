@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { classifyMessageAttachment } from "@codexly/frontend-core/project-file-reference";
 
+import { Button } from "../core/button.js";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../core/dialog.js";
 import { ImagePreview } from "../core/image-preview.js";
 import {
@@ -29,10 +30,27 @@ export function ComposerAttachments({
   getHostUrl: (id: string) => string;
   t: AgentTranslate;
 }>) {
-  const { files, remove, disabled } = usePromptInputAttachments();
-  if (files.length === 0) return null;
+  const { files, remove, disabled, restoringAttachments, cancelRestore } =
+    usePromptInputAttachments();
+  if (files.length === 0 && !restoringAttachments) return null;
   return (
-    <PromptInputHeader>
+    <PromptInputHeader className="flex-col items-start">
+      {restoringAttachments && (
+        <div className="flex w-full items-center justify-between gap-2 text-label text-muted-foreground">
+          <span role="status">{t("workbench:composer.pastingAttachments")}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="compact"
+            onClick={(event) => {
+              cancelRestore();
+              event.currentTarget.form?.querySelector("textarea")?.focus();
+            }}
+          >
+            {t("workbench:composer.cancelAttachmentPaste")}
+          </Button>
+        </div>
+      )}
       <Attachments aria-label={t("workbench:composer.addedAttachments")}>
         {files.map((file) => {
           // 旧草稿和宿主选取的普通文件可能没有预览 URL，沿用当前平台的附件读取入口。
