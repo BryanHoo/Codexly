@@ -191,10 +191,7 @@ fn verify(root: &Path, name: &str, version: &str, node: &Path) -> Result<Value> 
 }
 
 fn private(path: &Path) -> Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    match builder.create(path) {
+    match crate::create_private_dir(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists && release::private_dir(path) => Ok(()),
         _ => Err(INSTALL_FAILED),
@@ -266,6 +263,10 @@ impl Catalog {
         })
         .await
         .map_err(|_| INSTALL_FAILED)??;
+        // Windows 的 canonicalize 会加扩展路径前缀，Node 解析此类脚本入口会报 EISDIR。
+        let cli = cli.as_path();
+        #[cfg(windows)]
+        let cli = dunce::simplified(cli);
         let end = Instant::now() + Duration::from_secs(300);
         if track {
             self.report(engine, json!({"stage":"installing"}));
@@ -307,7 +308,7 @@ impl Catalog {
             }
             let scope = name.split_once('/').ok_or(VERIFY)?.0;
             // 适配器与原生 CLI 必须一起切源，避免用户的 scope 配置把依赖拉回故障源。
-            cmd.arg(&cli).arg("install");
+            cmd.arg(cli).arg("install");
             match engine {
                 "codex" => {
                     cmd.arg(format!("--@openai:registry={registry}"));

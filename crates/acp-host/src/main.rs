@@ -5,6 +5,16 @@ mod validation;
 
 use std::{path::PathBuf, process::ExitCode};
 
+fn create_private_dir(path: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new().mode(0o700).create(path)
+    }
+    #[cfg(not(unix))]
+    std::fs::create_dir(path)
+}
+
 fn run(args: &[PathBuf]) -> ExitCode {
     if !(1..=2).contains(&args.len()) || !args.iter().all(|p| p.is_absolute()) {
         eprintln!("ACP 宿主需要应用数据目录的绝对路径");

@@ -957,7 +957,11 @@ async fn busy_registration_does_not_prevent_discovering_other_agents() {
     let mut peer = Peer::new(root.path());
     let key = format!(
         "agents:{}",
-        root.path().join("宿主 data/agents/codex").display()
+        root.path()
+            .join("宿主 data")
+            .join("agents")
+            .join("codex")
+            .display()
     );
     assert_eq!(
         db.call(
@@ -983,6 +987,44 @@ async fn busy_registration_does_not_prevent_discovering_other_agents() {
         .await;
     assert_eq!(page["result"]["agents"][0]["installed"], true);
     assert!(page["result"]["agents"][0].get("error").is_none());
+    peer.finish(true).await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_npm_install_runs_the_script_in_a_path_with_spaces() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    let db = LocalCatalog::at(path).unwrap();
+    let bin = path.join("测试 npm");
+    let scripts = bin.join("node_modules/npm/bin");
+    std::fs::create_dir_all(&scripts).unwrap();
+    std::fs::write(bin.join("npm.cmd"), "").unwrap();
+    // 让真实 Node 加载隔离的 npm 入口。两次都主动报错，确认切源前后均已进入脚本。
+    let calls = scripts.join("calls");
+    std::fs::write(
+        scripts.join("npm-cli.js"),
+        r#"require("node:fs").appendFileSync(__dirname + "/calls", process.argv[2] + "\n");
+           process.exitCode = 1;"#,
+    )
+    .unwrap();
+    let node = node_executable();
+    let search = std::env::join_paths([bin.as_path(), Path::new(&node).parent().unwrap()]).unwrap();
+    let mut peer = Peer::with_path(
+        Command::new(HOST),
+        path,
+        "",
+        &path.join("宿主 data"),
+        Path::new(&search),
+    );
+    let result = peer
+        .agents(&db, "agents.install", json!({"engine":"claude"}))
+        .await;
+    assert!(result.get("error").is_some(), "{result}");
+    assert_eq!(
+        std::fs::read_to_string(calls).unwrap(),
+        "install\ninstall\n"
+    );
     peer.finish(true).await;
 }
 

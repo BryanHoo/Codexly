@@ -100,6 +100,53 @@ fn migrates_both_wal_sources_and_does_not_resurrect_deleted_tasks() {
 }
 
 #[test]
+fn merged_project_remaps_only_its_copied_desktop_queue() {
+    use sha2::{Digest, Sha256};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("新版");
+    let desktop = dir.path().join("旧 桌面");
+    let _web = seed(&root.join("state.sqlite3"), "web", "web-task", "codex");
+    let db = seed(&desktop.join("catalog.sqlite3"), "old", "draft", "claude");
+    db.execute_batch(
+        "INSERT INTO managed_tasks VALUES
+         ('edited','old','edited','/workspace','claude','edited',1,0,0,'idle'),
+         ('web-task','old','shared','/workspace','codex','web-task',1,0,0,'idle')",
+    )
+    .unwrap();
+    let queue = |base: &Path, task: &str| {
+        let parent = base.join("engines/acp/queues");
+        fs::create_dir_all(&parent).unwrap();
+        parent.join(crate::encoding::encode_lower_hex(Sha256::digest(
+            task.as_bytes(),
+        )))
+    };
+    let record = |task: &str, project: &str, text: &str| {
+        json!([{"taskId":task,"projectId":project,"id":"q","clientUserMessageId":"msg",
+            "status":"editing","input":{"type":"prompt","text":text,"skills":[],"attachments":[]}}])
+        .to_string()
+    };
+    for task in ["draft", "edited", "web-task"] {
+        fs::write(queue(&desktop, task), record(task, "old", "原文")).unwrap();
+    }
+    let edited = record("edited", "web", "修改后");
+    fs::write(queue(&root, "edited"), &edited).unwrap();
+    for _ in 0..2 {
+        prepare(&root, std::slice::from_ref(&desktop)).unwrap();
+        for task in ["draft", "web-task"] {
+            assert_eq!(
+                fs::read_to_string(queue(&root, task)).unwrap(),
+                record(task, "web", "原文")
+            );
+            assert_eq!(
+                fs::read_to_string(queue(&desktop, task)).unwrap(),
+                record(task, "old", "原文")
+            );
+        }
+        assert_eq!(fs::read_to_string(queue(&root, "edited")).unwrap(), edited);
+    }
+}
+
+#[test]
 fn first_launch_waits_for_a_writer_before_enabling_wal() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(DATABASE);

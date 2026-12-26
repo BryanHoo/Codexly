@@ -47,10 +47,40 @@ pub fn publish(temporary: tempfile::NamedTempFile, destination: &Path) -> io::Re
     #[cfg(target_os = "windows")]
     {
         let mut temporary = temporary;
-        atomicwrites::replace_atomic(&temporary, destination)?;
+        replace_windows(&temporary, destination)?;
         // 已成功移走的路径不再清理，避免额外系统调用和误删后续同名文件。
         temporary.disable_cleanup(true);
         Ok(())
+    }
+}
+
+#[cfg(windows)]
+fn replace_windows(source: &Path, destination: &Path) -> io::Result<()> {
+    // MoveFileExW 不会自动补长路径前缀。只解析父目录，保留替换目标自身的语义。
+    fn extended(path: &Path) -> io::Result<std::borrow::Cow<'_, Path>> {
+        if path.as_os_str().len() < 260 || path.as_os_str().as_encoded_bytes().starts_with(br"\\?\")
+        {
+            return Ok(std::borrow::Cow::Borrowed(path));
+        }
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return Err(io::ErrorKind::InvalidInput.into());
+        };
+        Ok(std::borrow::Cow::Owned(parent.canonicalize()?.join(name)))
+    }
+    let source = extended(source)?;
+    let destination = extended(destination)?;
+    // 并发替换时，上一写入者的句柄可能尚未释放。仅重试发布，不重复写入正文。
+    let mut delays = [1, 2, 4, 8].into_iter();
+    loop {
+        match atomicwrites::replace_atomic(&source, &destination) {
+            Err(error) if matches!(error.raw_os_error(), Some(5 | 32)) => {
+                let Some(ms) = delays.next() else {
+                    return Err(error);
+                };
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+            }
+            result => return result,
+        }
     }
 }
 
@@ -65,6 +95,22 @@ pub async fn write_bytes(path: &Path, bytes: Vec<u8>) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn replaces_a_long_queue_path_without_leaving_temporary_files() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root
+            .path()
+            .join("中文 目录".repeat(32))
+            .join("engines/acp/queues");
+        let path = dir.join("a".repeat(64));
+        for value in [b"first", b"again"] {
+            write_with(&path, |file| file.write_all(value)).unwrap();
+            assert_eq!(fs::read(&path).unwrap(), value);
+        }
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+    }
 
     #[test]
     fn failed_writer_should_preserve_target_and_remove_partial_file() {

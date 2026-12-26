@@ -38,11 +38,14 @@ for (const width of [390, 1280]) {
       await expect(link).toHaveAttribute("href", url);
       await expect(link).toHaveAttribute("target", "_blank");
       await expect(page.locator('[data-role="user"] [data-inline-citation]')).toHaveCount(0);
-      await page.route("https://github.com/**", (route) => route.fulfill({ body: "项目页面" }));
+      // 新标签页的首次导航只经过浏览器上下文，不能依赖外网返回后才收到 popup。
+      await page.context().route(url, (route) => route.fulfill({ body: "项目页面" }));
       const popup = page.waitForEvent("popup");
       if (width === 390) await link.tap();
       else await link.click();
-      await (await popup).close();
+      const project = await popup;
+      await expect(project).toHaveURL(url);
+      await project.close();
     });
 
     test(`@cross-browser 流式来源引用支持预览和外链 width=${String(width)}`, async ({ page }) => {
@@ -115,10 +118,13 @@ for (const width of [390, 1280]) {
         await trigger.evaluate((node) => node === Reflect.get(window, "__citationTrigger")),
       ).toBe(true);
       await expect(card).toBeVisible();
+      await page.context().route(url, (route) => route.fulfill({ body: "官方文档" }));
       const popup = page.waitForEvent("popup");
       if (width === 390) await link.tap();
       else await link.click();
-      await (await popup).close();
+      const source = await popup;
+      await expect(source).toHaveURL(url);
+      await source.close();
     });
   });
 }

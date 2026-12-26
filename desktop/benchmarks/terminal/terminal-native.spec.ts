@@ -142,7 +142,14 @@ describe("Release native terminal measurements", () => {
       outputMetrics = await nativeMetrics();
       renderer = await browser.execute(() => (window as TestWindow).__CODEAGENT_TERMINAL_METRICS__());
       expect(renderer.reduce((total, value) => total + value.parsedBytes, 0)).toBeGreaterThan(4 * 1024 * 1024);
-      expect(renderer.every((value) => value.peakPendingBytes <= 272 * 1024 && value.lines <= 3200)).toBe(true);
+      // 使用 WebView 实际公开的内存档位，未公开时按 3000 行验收。活跃视口不计入回滚历史。
+      const memory = await browser.execute(() => "deviceMemory" in navigator && typeof navigator.deviceMemory === "number" ? navigator.deviceMemory : 4);
+      const historyLimit = Math.min(12000, Math.max(3000, Math.floor(memory * 750)));
+      for (const value of renderer) {
+        expect(value.peakPendingBytes).toBeLessThanOrEqual(272 * 1024);
+        expect(value.rows).toBeLessThanOrEqual(200);
+        expect(value.lines - value.rows).toBeLessThanOrEqual(historyLimit);
+      }
       expect(outputMetrics.sessions.every((value) => value.outstandingBytes <= 256 * 1024 && value.queuedInputBytes <= 64 * 1024)).toBe(true);
       if (process.platform === "win32") {
         const beforeOutput = renderer.reduce((total, value) => total + value.parsedBytes, 0);

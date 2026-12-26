@@ -14,6 +14,16 @@ pub(super) struct Export {
 
 const CONTENT: &str = "content-attachments";
 
+// tempfile 在 Windows 直接调用 MoveFileExW。两级摘要会把文件路径推过 MAX_PATH，
+// 在创建临时文件前取得带扩展前缀的目录，保证源和目标都能原子重命名。
+fn storage_dir(dir: &Path) -> Option<std::borrow::Cow<'_, Path>> {
+    #[cfg(windows)]
+    if !dir.as_os_str().as_encoded_bytes().starts_with(br"\\?\") {
+        return fs::canonicalize(dir).ok().map(std::borrow::Cow::Owned);
+    }
+    Some(std::borrow::Cow::Borrowed(dir))
+}
+
 fn hash(bytes: &[u8]) -> String {
     encode_lower_hex(Sha256::digest(bytes))
 }
@@ -36,13 +46,7 @@ pub(super) fn identity(
 pub(super) fn folder(parent: &Path, name: &str, create: bool) -> Option<PathBuf> {
     let path = parent.join(name);
     if create {
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        match builder.create(&path) {
+        match crate::create_private_dir(&path) {
             Ok(()) => (),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
             _ => return None,
@@ -143,7 +147,7 @@ impl Pending {
         mime: &str,
         target: Option<&Path>,
     ) -> Option<Value> {
-        let mut temp = NamedTempFile::new_in(&self.root).ok()?;
+        let mut temp = NamedTempFile::new_in(storage_dir(&self.root)?).ok()?;
         // 队列只保存仓储正文，实际出队时才生成 Agent 可读取的独立副本。
         let mut copy = target.map(File::create_new).transpose().ok()?;
         let mut reader = source.take(size as u64 + 1);
@@ -237,7 +241,7 @@ impl Pending {
     ) -> Option<Value> {
         let id = item["id"].as_str()?;
         if self.staged.is_none() {
-            self.staged = Some(TempDir::new_in(&self.root).ok()?);
+            self.staged = Some(TempDir::new_in(storage_dir(&self.root)?).ok()?);
         }
         let base = self.staged.as_ref()?.path();
         let blobs = folder(&folder(base, "blobs", true)?, key, true)?;
@@ -545,6 +549,7 @@ pub(super) fn export_from(
     }
     let exports = folder(&folder(base, "exports", true)?, key, true)?;
     let extension = if thumbnail { "thumb.webp" } else { extension };
+    let exports = storage_dir(&exports)?;
     let path = exports.join(format!("{}.{extension}", hash(id.as_bytes())));
     // 流式复验，避免为旧缓存中的大文件分配与正文等大的缓冲区。
     let mut source = file.take(size + 1);
@@ -649,6 +654,40 @@ pub(in crate::task) async fn export(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn long_queue_path_preserves_attachment_across_publish_and_export() {
+        let temp = tempfile::tempdir().unwrap();
+        let key = hash(b"task");
+        let dir = temp
+            .path()
+            .join("中文 工作区".repeat(12))
+            .join("engines/acp/queue-attachments")
+            .join(&key)
+            .join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir_all(&dir).unwrap();
+        let mut pending = Pending::new(&dir, "task".into());
+        let item = pending
+            .file(&b"proof"[..], 5, "proof.txt", "text/plain", None)
+            .unwrap();
+        pending.publish_batch().unwrap();
+        let record = verified(&dir, &key, "task", item["id"].as_str().unwrap()).unwrap();
+        let result = export_from(
+            &dir,
+            &key,
+            &record,
+            &Export {
+                max: SAFE,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read(result["path"].as_str().unwrap()).unwrap(),
+            b"proof"
+        );
+    }
 
     #[test]
     fn history_thumbnail_checks_task_and_preserves_original() {

@@ -1,6 +1,7 @@
 use super::{copy_files, publish, temporary};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::{self, Write},
@@ -17,7 +18,79 @@ fn read(path: &Path) -> io::Result<Option<Value>> {
     }
 }
 
-/// 项目按文件夹去重时同步复制 ID 关联的附件与偏好，源文件继续保留作备份。
+// 文件队列按任务摘要命名，记录内仍保留原项目 ID。只改写本次复制的队列，
+// 不能让旧目录里的同名任务覆盖目标端已编辑的消息。
+fn remap_queues(db: &Connection, source: &Path, root: &Path) -> io::Result<()> {
+    for dir in ["engines", "engines/acp", "engines/acp/queues"] {
+        for parent in [source, root] {
+            let path = parent.join(dir);
+            if !path.try_exists()? || !fs::symlink_metadata(path)?.is_dir() {
+                return Ok(());
+            }
+        }
+    }
+    let queues = Path::new("engines/acp/queues");
+    let mut mapping = db
+        .prepare(
+            "SELECT m.new_id FROM legacy.managed_tasks t
+             JOIN storage_project_map m ON m.old_id=t.project_id
+             WHERE t.id=? AND t.project_id=? AND m.old_id<>m.new_id
+               AND NOT EXISTS (
+                 SELECT 1 FROM main.managed_tasks a WHERE a.id=t.id AND
+                   (a.project_id IS NOT m.new_id OR a.provider<>t.provider
+                    OR a.session_id IS NOT t.session_id)
+               )",
+        )
+        .map_err(io::Error::other)?;
+    for entry in fs::read_dir(source.join(queues))? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name.len() != 64 || !entry.file_type()?.is_file() {
+            continue;
+        }
+        let size = entry.metadata()?.len();
+        if size > 2 * 1024 * 1024 {
+            continue;
+        }
+        let bytes = fs::read(entry.path())?;
+        let Ok(mut records) = serde_json::from_slice::<Vec<Value>>(&bytes) else {
+            continue;
+        };
+        let Some(first) = records.first() else {
+            continue;
+        };
+        let (Some(task), Some(old)) = (first["taskId"].as_str(), first["projectId"].as_str())
+        else {
+            continue;
+        };
+        if name != crate::encoding::encode_lower_hex(Sha256::digest(task.as_bytes())).as_str()
+            || records
+                .iter()
+                .any(|r| r["taskId"] != task || r["projectId"] != old)
+        {
+            continue;
+        }
+        let Some(new) = mapping
+            .query_row([task, old], |r| r.get::<_, String>(0))
+            .optional()
+            .map_err(io::Error::other)?
+        else {
+            continue;
+        };
+        let target = root.join(queues).join(name);
+        let meta = fs::symlink_metadata(&target)?;
+        if !meta.is_file() || meta.len() != size || fs::read(&target)? != bytes {
+            continue;
+        }
+        for record in &mut records {
+            record["projectId"] = Value::String(new.clone());
+        }
+        crate::atomic_file::write_with(&target, |file| Ok(serde_json::to_writer(file, &records)?))?;
+    }
+    Ok(())
+}
+
+/// 项目按文件夹去重时同步复制 ID 关联的附件、队列与偏好，源文件继续保留作备份。
 pub(super) fn remap(db: &Connection, sql: &str, source: &Path, root: &Path) -> io::Result<()> {
     let mut statement = db.prepare(sql).map_err(io::Error::other)?;
     let rows = statement
@@ -29,8 +102,10 @@ pub(super) fn remap(db: &Connection, sql: &str, source: &Path, root: &Path) -> i
     let mut preferences = read(&preferences_path)?;
     let original = read(&source.join("agent-settings.json"))?;
     let mut changed = false;
+    let mut mapped = false;
     for row in rows {
         let (old, new) = row.map_err(io::Error::other)?;
+        mapped = true;
         if [&old, &new].iter().any(|id| {
             id.is_empty()
                 || id.len() > 256
@@ -78,6 +153,9 @@ pub(super) fn remap(db: &Connection, sql: &str, source: &Path, root: &Path) -> i
             projects.insert(new, value.clone());
             changed = true;
         }
+    }
+    if mapped {
+        remap_queues(db, source, root)?;
     }
     if changed {
         crate::atomic_file::write_with(&preferences_path, |file| {

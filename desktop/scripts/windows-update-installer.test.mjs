@@ -42,7 +42,7 @@ async function runningProcess(directory, relativePath = "runtime/codex/bin/codex
   return { binary, child };
 }
 
-void test("Windows updates and uninstalls release legacy runtimes only in their own installation", {
+void test("Windows updates and uninstalls release ACP and legacy runtimes only in their own installation", {
   skip: process.platform !== "win32",
   timeout: 60_000,
 }, async (context) => {
@@ -56,10 +56,13 @@ void test("Windows updates and uninstalls release legacy runtimes only in their 
   const root = await mkdtemp(join(tmpdir(), "Codexly 更新测试 "));
   const installation = join(root, "installed");
   const other = await runningProcess(join(root, "other installation"));
-  let agent, app;
+  let agent, app, host, otherHost;
   try {
     agent = await runningProcess(installation);
+    host = await runningProcess(installation, "acp-host.exe");
+    otherHost = await runningProcess(join(root, "other installation"), "acp-host.exe");
     await assert.rejects(open(agent.binary, "r+"), { code: "EBUSY" });
+    await assert.rejects(open(host.binary, "r+"), { code: "EBUSY" });
     const sentinel = join(installation, "user-data.txt");
     await writeFile(sentinel, "preserve user data");
     await writeFile(join(root, "payload"), "updated runtime");
@@ -86,12 +89,14 @@ Section
   !insertmacro NSIS_HOOK_PREINSTALL
   SetOutPath "$INSTDIR"
   File "/oname=codexly.exe" "${join(root, "payload")}"
+  File "/oname=acp-host.exe" "${join(root, "payload")}"
   SetOutPath "$INSTDIR\\runtime\\codex\\bin"
   File "/oname=codex.exe" "${join(root, "payload")}"
   WriteUninstaller "$INSTDIR\\uninstall.exe"
 SectionEnd
 Section Uninstall
   !insertmacro NSIS_HOOK_PREUNINSTALL
+  Delete "$INSTDIR\\acp-host.exe"
   Delete "$INSTDIR\\runtime\\codex\\bin\\codex.exe"
 SectionEnd
 `);
@@ -100,11 +105,14 @@ SectionEnd
     app = await runningProcess(installation, "codexly.exe");
     await assert.rejects(run(installer, ["/S"]), { code: "ERR_ASSERTION" });
     assert.equal(agent.child.exitCode, null);
+    assert.equal(host.child.exitCode, null);
     assert.equal(app.child.exitCode, null);
     // 等同一安装包重新启动后再退出主程序，避免依赖机器启动速度。
     await run(installer, ["/S"], { onSpawn: () => app.child.kill() });
     assert.equal(await readFile(app.binary, "utf8"), "updated runtime");
     assert.equal(await readFile(agent.binary, "utf8"), "updated runtime");
+    assert.equal(await readFile(host.binary, "utf8"), "updated runtime");
+    assert.equal(otherHost.child.exitCode, null);
     assert.equal(await readFile(sentinel, "utf8"), "preserve user data");
     assert.equal(other.child.exitCode, null);
     agent = await runningProcess(installation);
@@ -115,15 +123,18 @@ SectionEnd
     assert.equal(await readFile(sentinel, "utf8"), "preserve user data");
     assert.equal(other.child.exitCode, null);
     agent = await runningProcess(installation);
+    host = await runningProcess(installation, "acp-host.exe");
     // _?= keeps NSIS in the original process so the test awaits the real uninstall.
     await run(join(installation, "uninstall.exe"), ["/S", `_?=${installation}`], {
       windowsVerbatimArguments: true,
     });
     await assert.rejects(access(agent.binary), { code: "ENOENT" });
+    await assert.rejects(access(host.binary), { code: "ENOENT" });
+    assert.equal(otherHost.child.exitCode, null);
     assert.equal(await readFile(sentinel, "utf8"), "preserve user data");
     assert.equal(other.child.exitCode, null);
   } finally {
-    for (const child of [app?.child, agent?.child, other.child]) {
+    for (const child of [app?.child, agent?.child, host?.child, other.child, otherHost?.child]) {
       if (child && child.exitCode === null) {
         child.kill();
         await Promise.race([once(child, "exit"), delay(2000)]);

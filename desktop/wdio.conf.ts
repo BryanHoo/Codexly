@@ -11,6 +11,7 @@ const appBinaryPath = process.env.CODEAGENT_WEBVIEW_APP_BINARY
   ? resolve(process.env.CODEAGENT_WEBVIEW_APP_BINARY)
   : resolve("src-tauri", ...targetPath, buildProfile, executable);
 const performanceEnabled = process.env.CODEAGENT_WEBVIEW_PERFORMANCE_TEST === "1";
+const testRoot = mkdtempSync(resolve(tmpdir(), "codexly-wdio-"));
 
 export const config: Options.Testrunner = {
   bail: 0,
@@ -39,9 +40,13 @@ export const config: Options.Testrunner = {
         driverProvider: "embedded",
         env: {
           CODEAGENT_WEBVIEW_TEST: "1",
+          // 原生测试也会在窗口创建前迁移数据库。隔离旧版锁、用户任务和计划。
+          CODEXLY_DEV_REPLAY_DATA: resolve(testRoot, "data"),
+          CODEX_HOME: resolve(testRoot, ".codex"),
+          CLAUDE_CONFIG_DIR: resolve(testRoot, ".claude"),
           // A shared WebView2 profile can reuse the installed app's browser/GPU
           // processes, contaminating resource measurements and test isolation.
-          ...(process.platform === "win32" ? { WEBVIEW2_USER_DATA_FOLDER: mkdtempSync(resolve(tmpdir(), "codeagent-webview-")) } : {}),
+          ...(process.platform === "win32" ? { WEBVIEW2_USER_DATA_FOLDER: resolve(testRoot, "WebView2") } : {}),
         },
       },
     ],

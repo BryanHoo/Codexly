@@ -1,6 +1,16 @@
 use std::{env, path::PathBuf};
 
 fn main() {
+    // Windows 主线程承载整个异步分派链。未优化的 Future 在默认栈上会溢出。
+    // 仅扩大地址空间预留，仍由系统按需提交内存。
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        let stack = if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+            "/STACK:8388608"
+        } else {
+            "-Wl,--stack,8388608"
+        };
+        println!("cargo::rustc-link-arg-bin=acp-host={stack}");
+    }
     println!("cargo::rustc-check-cfg=cfg(local_codefree)");
     for key in [
         "CODEXLY_LOCAL_CODEFREE",

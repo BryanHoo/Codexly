@@ -105,19 +105,21 @@ pub fn has_hidden_console() -> bool {
     false
 }
 
-/// 仅 PID 已不存在时允许回收目录锁。拒绝访问或 PID 已复用均视为仍被占用。
+/// 仅进程已退出或 PID 不存在时回收目录锁。拒绝访问或仍有活动进程时保留锁。
 #[cfg(windows)]
 pub fn process_missing(pid: u32) -> bool {
     use windows::Win32::{
-        Foundation::{CloseHandle, ERROR_INVALID_PARAMETER},
-        System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+        Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0},
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
     };
-    // SAFETY: 只申请查询权限，不继承句柄，成功时由当前调用释放一次。
+    // SAFETY: 只申请同步权限，不继承句柄，成功时由当前调用释放一次。
     unsafe {
-        match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+        match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
             Ok(handle) => {
+                // 父进程仍持有句柄时，已退出的宿主仍能被打开。零超时检查不会阻塞事件循环。
+                let exited = WaitForSingleObject(handle, 0) == WAIT_OBJECT_0;
                 let _ = CloseHandle(handle);
-                false
+                exited
             }
             Err(error) => pid != 0 && error.code() == ERROR_INVALID_PARAMETER.to_hresult(),
         }

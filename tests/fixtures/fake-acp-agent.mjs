@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 
 const prompts = new Map();
+const workspaces = new Map();
 const control = process.env["CODEXLY_FIXTURE_CONTROL"];
 const engine = process.argv[2];
 if (control && engine) {
@@ -59,10 +60,14 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         params: { authStatus: { kind: "account", label: "Fixture ACP" } },
       });
       break;
-    case "session/new":
-      reply({ sessionId: randomUUID(), configOptions });
+    case "session/new": {
+      const sessionId = randomUUID();
+      workspaces.set(sessionId, params.cwd);
+      reply({ sessionId, configOptions });
       break;
+    }
     case "session/load":
+      workspaces.set(params.sessionId, params.cwd);
       if (process.env["CODEXLY_FIXTURE_CONTROL"])
         appendFileSync(
           join(process.env["CODEXLY_FIXTURE_CONTROL"], "loaded"),
@@ -82,6 +87,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       reply({ configOptions });
       break;
     case "session/close":
+      workspaces.delete(params.sessionId);
       reply({});
       break;
     case "session/prompt": {
@@ -106,6 +112,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         return;
       }
       if (input === "迁移验收长回复") {
+        // Windows 会切换进程工作目录以释放文件锁，输出应跟随 ACP 会话目录。
+        const report = join(workspaces.get(sessionId), "验收报告.txt");
         // 覆盖两分钟离线窗口，拆开发送代码围栏，让真实客户端处理未闭合的 Markdown。
         let index = 0;
         const timer = setInterval(() => {
@@ -116,7 +124,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           text(sessionId, "const value = " + index + ";\n```\n\n");
           if (++index === 135) {
             clearInterval(timer);
-            writeFileSync("验收报告.txt", "完整报告\n");
+            writeFileSync(report, "完整报告\n");
             text(sessionId, "[验收报告.txt](验收报告.txt)");
             reply({ stopReason: "end_turn" });
           }
