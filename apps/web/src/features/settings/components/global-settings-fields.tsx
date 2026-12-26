@@ -158,7 +158,6 @@ export function ReasoningSelect({
   onChange: (effort: string) => void;
   value: string;
 }>) {
-  const { t } = useTranslation("settings");
   return (
     <SettingsSelect
       aria-label={ariaLabel}
@@ -170,7 +169,7 @@ export function ReasoningSelect({
     >
       {model?.supportedReasoningEfforts.map((effort) => (
         <option key={effort.id} value={effort.id}>
-          {t(`effort.${effort.id}`, { defaultValue: effort.id })}
+          {effort.id}
         </option>
       ))}
     </SettingsSelect>

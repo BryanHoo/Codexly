@@ -54,6 +54,46 @@ it("只呈现ACP公布的布尔与分组选项，忽略未知类型及无效字�
   expect(markup).not.toContain("损坏配置");
 });
 
+it("分组思考档位显示原始值，同名的回复详细程度仍按界面语言显示", () => {
+  const markup = renderToStaticMarkup(
+    <AcpConfigOptions
+      language="zh-CN"
+      Field={Field}
+      Select={Select}
+      onChange={() => undefined}
+      options={[
+        {
+          id: "agent-effort",
+          category: "thought_level",
+          name: "Thinking",
+          type: "select",
+          currentValue: "xhigh",
+          options: [
+            {
+              group: "levels",
+              name: "Levels",
+              options: [
+                { value: "high", name: "High" },
+                { value: "xhigh", name: "Extra high" },
+              ],
+            },
+          ],
+        },
+        {
+          id: "verbosity",
+          name: "Verbosity",
+          type: "select",
+          currentValue: "high",
+          options: [{ value: "high", name: "High" }],
+        },
+      ]}
+    />,
+  );
+  expect(markup).toContain('value="high">high</option>');
+  expect(markup).toContain('value="xhigh" selected="">xhigh</option>');
+  expect(markup).toContain('value="high" selected="">高</option>');
+});
+
 it("当前值已不在可选列表时仍展示原值，不假装选择第一项", () => {
   const markup = renderToStaticMarkup(
     <AcpConfigOptions

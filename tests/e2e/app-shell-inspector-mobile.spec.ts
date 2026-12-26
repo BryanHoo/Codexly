@@ -106,7 +106,7 @@ test("keeps the compact mobile workbench inside the dynamic viewport @cross-brow
   await mobileModelMenu.getByRole("menuitemradio", { name: "GPT-5.6 Terra" }).click();
   await expect(mobileModelMenu).not.toBeVisible();
   await expect(modelSelector).toHaveAccessibleName("选择模型：GPT-5.6 Terra");
-  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：中");
+  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：medium");
   await reasoningSelector.click();
   await expect(
     page.getByRole("menu", { name: "选择思考量" }).getByRole("menuitemradio"),

@@ -408,10 +408,10 @@ it("已有任务切换模型后可重试读取思考选项，发送时一并提�
   await screen.getByRole("option", { name: /模型二/ }).click();
   await screen.getByRole("button", { name: "重试加载选项" }).click();
   const reasoning = screen.getByRole("button", { name: "推理强度" });
-  await expect.element(reasoning).toHaveTextContent("低");
+  await expect.element(reasoning).toHaveTextContent("low");
   await reasoning.click();
-  await screen.getByRole("menuitemradio", { name: "中", exact: true }).click();
-  await expect.element(reasoning).toHaveTextContent("中");
+  await screen.getByRole("menuitemradio", { name: "medium", exact: true }).click();
+  await expect.element(reasoning).toHaveTextContent("medium");
   expect(config).not.toHaveBeenCalled();
   await expect(ref.current?.submitCurrent()).resolves.toBe(true);
   expect(submit).toHaveBeenCalledExactlyOnceWith(

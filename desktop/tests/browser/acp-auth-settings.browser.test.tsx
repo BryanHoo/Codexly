@@ -218,7 +218,7 @@ for (const platform of ["web", "desktop"] as const) {
         .not.toBeInTheDocument();
       await expect
         .element(f.screen.getByRole("combobox", { name: "推理强度", exact: true }))
-        .toHaveTextContent("高");
+        .toHaveTextContent("high");
     } finally {
       await f.close();
     }
@@ -325,7 +325,7 @@ for (const platform of ["web", "desktop"] as const) {
       expect(f.client.authenticateAcpAgent).toHaveBeenCalledTimes(2);
       await expect
         .element(f.screen.getByRole("combobox", { name: "推理强度", exact: true }))
-        .toHaveTextContent("高");
+        .toHaveTextContent("high");
       const signOut = f.screen.getByRole("button", { name: "退出", exact: true });
       await expect.element(signOut).toBeEnabled();
       await userEvent.keyboard("{Escape}");
@@ -405,18 +405,17 @@ for (const platform of ["web", "desktop"] as const) {
     }
   });
   for (const language of ["zh-CN", "en"] as const) {
-    it(`${platform}：${language} 配置标签和选项按语言显示，写入仍使用 ACP 原始值`, async () => {
+    it(`${platform}：${language} 配置标签按语言显示，思考强度显示和写入 ACP 原始值`, async () => {
       const f = await fixture(platform, language);
       try {
         const reasoning = f.screen.getByRole("combobox", {
           name: language === "zh-CN" ? "推理强度" : "Reasoning effort",
           exact: true,
         });
-        await expect.element(reasoning).toHaveTextContent(language === "zh-CN" ? "高" : "High");
+        await expect.element(reasoning).toHaveTextContent("high");
         await reasoning.click();
-        await page
-          .getByRole("option", { name: language === "zh-CN" ? "低" : "Low", exact: true })
-          .click();
+        await page.getByRole("option", { name: "low", exact: true }).click();
+        await expect.element(reasoning).toHaveTextContent("low");
         expect(f.client.setAcpDefaultConfig).not.toHaveBeenCalled();
         await f.screen
           .getByRole("heading", {

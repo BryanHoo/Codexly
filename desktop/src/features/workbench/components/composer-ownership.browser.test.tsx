@@ -308,10 +308,10 @@ test("keeps a long model name and actions inside a narrow desktop composer", asy
       }
     });
     await expect.element(screen.getByRole("button", { name: /^选择模型：/ })).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "选择思考量：高", exact: true })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "选择思考量：high", exact: true })).toBeVisible();
     expect(input.value).toBe("保留未发送草稿");
   }
-  await expect.element(screen.getByRole("button", { name: "选择思考量：高", exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "选择思考量：high", exact: true })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "更多配置" })).not.toBeInTheDocument();
   // 收起配置只改变可见性；拉宽后字段和键盘导航必须恢复原有顺序。
   const orderedControls = [...toolbar.querySelectorAll("button")]

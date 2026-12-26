@@ -97,13 +97,6 @@ export const settings = {
     uploadInput: "Upload custom background image",
     uploadRequired: "Image required",
   },
-  effort: {
-    high: "High",
-    low: "Low",
-    medium: "Medium",
-    minimal: "Minimal",
-    xhigh: "Extra high",
-  },
   errors: {
     appInfo: "Unable to load version information",
     load: "Unable to load global settings",

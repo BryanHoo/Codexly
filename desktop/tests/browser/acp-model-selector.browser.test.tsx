@@ -99,16 +99,16 @@ it("首次切换模型后可选择新模型的思考强度，切回时复用配�
     await screen.getByRole("option", { name: target }).click();
   };
   const thinking = screen.getByRole("button", { name: "思考强度", exact: true });
-  await expect.element(thinking).toHaveTextContent("关闭");
+  await expect.element(thinking).toHaveTextContent("off");
   await select("6.1 Sol", /5.6 Luna/);
-  await expect.element(thinking).toHaveTextContent("低");
+  await expect.element(thinking).toHaveTextContent("low");
   await thinking.click();
-  await screen.getByRole("menuitemradio", { name: "中", exact: true }).click();
+  await screen.getByRole("menuitemradio", { name: "medium", exact: true }).click();
   await expect.element(screen.getByRole("status")).toHaveTextContent('{"model":"luna","thinking":"medium"}');
   await select("5.6 Luna", /6.1 Sol/);
-  await expect.element(thinking).toHaveTextContent("关闭");
+  await expect.element(thinking).toHaveTextContent("off");
   await select("6.1 Sol", /5.6 Luna/);
-  await expect.element(thinking).toHaveTextContent("低");
+  await expect.element(thinking).toHaveTextContent("low");
   await expect.element(screen.getByRole("status")).toHaveTextContent('{"model":"luna"}');
   expect(previewAcpConfig).toHaveBeenCalledExactlyOnceWith(
     "model-switch", "codex", { values: {}, change: { configId: "model", value: "luna" } }, expect.anything(),
@@ -255,9 +255,9 @@ it.each([
   const thinking = screen.getByRole("button", { name: "思考强度", exact: true });
   // 翻译依照 Agent 原始名称映射；当前 Thinking 显示为“思考强度”。
   const leading = document.querySelector("[data-composer-leading]")!;
-  expect(leading.textContent).not.toContain("关闭");
+  expect(leading.textContent).not.toContain("off");
   const trailing = document.querySelector("[data-composer-trailing]")!;
-  expect(trailing.textContent).toContain("关闭");
+  expect(trailing.textContent).toContain("off");
   expect(thinking.element().getBoundingClientRect().right).toBeLessThanOrEqual(
     document.querySelector("[data-composer-actions]")!.getBoundingClientRect().left,
   );

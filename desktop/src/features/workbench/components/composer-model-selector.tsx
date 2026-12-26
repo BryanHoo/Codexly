@@ -94,16 +94,11 @@ export function ComposerModelSelector({
   selectedModel,
   selectedReasoningEffort,
 }: ComposerModelSelectorProps) {
-  const { t } = useTranslation(["workbench", "settings"]);
+  const { t } = useTranslation("workbench");
   const modelLabel =
     selectedModel?.displayName ??
     (modelsPending ? t("composer.modelLoading") : t("composer.noModels"));
-  const effortLabel =
-    selectedReasoningEffort === undefined
-      ? ""
-      : t(`settings:effort.${selectedReasoningEffort}`, {
-          defaultValue: selectedReasoningEffort,
-        });
+  const effortLabel = selectedReasoningEffort ?? "";
   const selectorDisabled = disabled || modelsPending || selectedModel === undefined;
 
   const selectModel = (modelId: string) => {
@@ -180,9 +175,7 @@ export function ComposerModelSelector({
             >
               {selectedModel.supportedReasoningEfforts.map((option) => (
                 <DropdownMenuRadioItem indicator="check" key={option.id} value={option.id}>
-                  <span className="min-w-0 truncate">
-                    {t(`settings:effort.${option.id}`, { defaultValue: option.id })}
-                  </span>
+                  <span className="min-w-0 truncate">{option.id}</span>
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

@@ -1,4 +1,5 @@
 import { displayError } from "@codexly/frontend-core/action-feedback";
+import { isAcpThinkingOption } from "@codexly/frontend-core/acp-config-visibility";
 import { agentEngineName, isAgentEngine } from "@codexly/protocol";
 import type { AcpDraftClient } from "./use-acp-draft.js";
 import { useSelectedEngines } from "./engine-selection.js";
@@ -25,9 +26,6 @@ import {
 import { AcpComposerSettingsContext } from "./acp-composer-settings.js";
 type SelectOption = Extract<AcpConfigOption, { type: "select" }>;
 const isModel = (option: AcpConfigOption) => option.category === "model" || option.id === "model";
-const isThinking = (option: AcpConfigOption) =>
-  option.category === "thought_level" ||
-  /^(thinking|reasoning_effort|thought_level)$/.test(option.id);
 const choices = (option: SelectOption | undefined) =>
   option?.options.flatMap((choice) =>
     "group" in choice
@@ -467,7 +465,7 @@ export function AcpComposerLeading(props: AcpComposerControlsProps) {
   return (
     <AcpComposerConfiguration
       {...props}
-      options={props.options.filter((option) => !isModel(option) && !isThinking(option))}
+      options={props.options.filter((option) => !isModel(option) && !isAcpThinkingOption(option))}
     />
   );
 }
@@ -490,5 +488,7 @@ export function AcpComposerReasoning(
         english={props.language === "en"}
       />
     );
-  return <AcpComposerConfiguration {...props} options={props.options.filter(isThinking)} />;
+  return (
+    <AcpComposerConfiguration {...props} options={props.options.filter(isAcpThinkingOption)} />
+  );
 }

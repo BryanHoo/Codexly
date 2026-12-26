@@ -1,4 +1,5 @@
 import type { AcpConfigOption, AgentEngine } from "@codexly/protocol";
+import { isAcpThinkingOption } from "./acp-config-visibility.js";
 
 /** 仅翻译已知的协议展示文案，模型名、扩展名称及所有原始 ID/值保持不变。 */
 const chinese: Record<string, string> = {
@@ -83,6 +84,22 @@ export function acpConfigLabel(text: string, language?: string): string {
   if (language !== "zh-CN") return text;
   return chinese[text.trim().toLowerCase()] ?? text;
 }
+
+export function acpConfigChoiceLabel(
+  option: AcpConfigOption,
+  { value, name }: { value: string; name: string },
+  language?: string,
+): string {
+  const defaultLabel = language === "zh-CN" ? "默认" : "Default";
+  // 思考档位按协议值展示，兼容未声明分类的旧配置。其他字段也可能使用 High 等同名选项。
+  if (isAcpThinkingOption(option) || option.id === "reasoning" || option.id === "effort") {
+    return value || name || defaultLabel;
+  }
+  if (!name.trim()) return defaultLabel;
+  if (option.category === "model" || option.id === "model") return name;
+  return acpConfigLabel(name, language);
+}
+
 export function acpConfigDescription(
   text: string | null | undefined,
   language?: string,

@@ -56,13 +56,13 @@ describe("ComposerModelSelector", () => {
     );
 
     expect(markup).toContain('aria-label="选择模型：GPT-5.6 Sol"');
-    expect(markup).toContain('aria-label="选择思考量：高"');
+    expect(markup).toContain('aria-label="选择思考量：high"');
     expect(markup).toContain('data-slot="composer-model-selector"');
     expect(markup).toContain('data-slot="composer-reasoning-selector"');
     expect(markup.match(/aria-haspopup="menu"/gu)).toHaveLength(2);
     expect(markup).not.toContain("dropdown-menu-sub-trigger");
     expect(markup).toContain("GPT-5.6 Sol");
-    expect(markup).toContain("高");
+    expect(markup).toContain(">high</span>");
     expect(markup).toContain("模型");
     expect(markup).toContain("思考量");
   });

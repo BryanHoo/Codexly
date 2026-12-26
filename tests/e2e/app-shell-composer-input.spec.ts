@@ -41,7 +41,7 @@ test("keeps every mobile composer action accessible on one row", async ({ page }
   expect(boxes[1]?.width).toBeGreaterThan(24);
   await expect(modelSelector.locator("span").first()).toHaveCSS("text-overflow", "ellipsis");
   await expect(modelSelector).toHaveAccessibleName("选择模型：GPT-5.6 Sol");
-  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：高");
+  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：high");
   const footerSize = await page.locator(".composer-toolbar").evaluate((element) => ({
     clientWidth: element.clientWidth,
     scrollWidth: element.scrollWidth,
@@ -88,7 +88,7 @@ test("switches composer task settings without success toasts", async ({ page }) 
 
   await page.getByRole("button", { name: /^选择思考量：/u }).click();
   const reasoningUpdate = waitForSettingsUpdate();
-  await page.getByRole("menuitemradio", { name: /低/u }).click();
+  await page.getByRole("menuitemradio", { name: "low", exact: true }).click();
   await reasoningUpdate;
   await expect(successToast).toHaveCount(0);
   expect(settingsWrites).toEqual(

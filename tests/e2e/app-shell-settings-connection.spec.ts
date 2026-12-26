@@ -84,11 +84,11 @@ test("saves a custom API and session defaults from ACP settings", async ({ page 
   await page.getByRole("option", { name: "custom-coder", exact: true }).click();
   await dialog.getByRole("heading", { name: "会话默认配置", exact: true }).click();
   const reasoning = dialog.getByRole("combobox", { name: "思考强度", exact: true });
-  await expect(reasoning).toHaveText("中");
+  await expect(reasoning).toHaveText("medium");
   await reasoning.click();
-  await page.getByRole("option", { name: "高", exact: true }).click();
+  await page.getByRole("option", { name: "high", exact: true }).click();
   await dialog.getByRole("heading", { name: "会话默认配置", exact: true }).click();
-  await expect(reasoning).toHaveText("高");
+  await expect(reasoning).toHaveText("high");
 });
 
 test("redirects the root route to the default project workbench @smoke", async ({ page }) => {
@@ -328,7 +328,7 @@ test("edits global defaults on a page without overriding task settings", async (
   await page.goto("/p/codexly/t/task-1");
   const workbenchUrl = page.url();
   const taskApproval = page.getByRole("button", { name: "批准模式" });
-  await expectComposerSelection(page, "GPT-5.6 Sol", "高");
+  await expectComposerSelection(page, "GPT-5.6 Sol", "high");
   await expect(taskApproval).toHaveAttribute("value", "on-request");
 
   await page.getByRole("button", { exact: true, name: "设置" }).click();
@@ -355,7 +355,9 @@ test("edits global defaults on a page without overriding task settings", async (
     await dialog.getByRole("heading", { name: "会话默认配置", exact: true }).click();
     await expect(dialog.getByRole("combobox", { name: label, exact: true })).toBeEnabled();
   }
-  await expect(dialog.getByRole("combobox", { name: "思考强度", exact: true })).toHaveText("中");
+  await expect(dialog.getByRole("combobox", { name: "思考强度", exact: true })).toHaveText(
+    "medium",
+  );
   await dialog.getByRole("button", { name: "辅助生成" }).click();
   // 共享辅助生成设置使用 Radix Select，按可访问角色完成真实选择。
   await dialog.getByRole("combobox", { name: "默认模型" }).click();
@@ -369,7 +371,7 @@ test("edits global defaults on a page without overriding task settings", async (
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page).toHaveURL(workbenchUrl);
-  await expectComposerSelection(page, "GPT-5.6 Sol", "高");
+  await expectComposerSelection(page, "GPT-5.6 Sol", "high");
   await expect(taskApproval).toHaveAttribute("value", "on-request");
 
   await page.getByRole("button", { exact: true, name: "设置" }).click();

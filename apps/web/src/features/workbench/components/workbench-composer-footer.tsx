@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { useRevealSplitComposer } from "@codexly/ui/core/split-composer";
 import { ComposerModelStatus } from "@codexly/ui/core/composer-model-status";
-import { useTranslation } from "../../../i18n/i18n.js";
 import { Context, ContextTrigger } from "../../../shared/components/agent/context.js";
 import { ComposerBranchSwitcher } from "./composer-branch-switcher.js";
 import { ProjectTodoList } from "./project-todo-controls.js";
@@ -19,7 +18,6 @@ export function WorkbenchComposerFooter({
   collapsed: boolean;
 }>) {
   const revealComposer = useRevealSplitComposer();
-  const { t } = useTranslation(["workbench", "settings"]);
   if (!props.footerVisible) return null;
   return (
     <div className="workbench-status-bar mx-auto w-full max-w-content min-w-0 gap-3 px-1 text-caption text-muted-foreground">
@@ -42,12 +40,7 @@ export function WorkbenchComposerFooter({
       {collapsed && props.activeSettings ? (
         <ComposerModelStatus
           modelLabel={props.selectedModel?.displayName ?? props.activeSettings.model}
-          effortLabel={t(
-            `settings:effort.${props.selectedReasoningEffort ?? props.activeSettings.reasoningEffort}`,
-            {
-              defaultValue: props.selectedReasoningEffort ?? props.activeSettings.reasoningEffort,
-            },
-          )}
+          effortLabel={props.selectedReasoningEffort ?? props.activeSettings.reasoningEffort}
         />
       ) : null}
       <div className="ml-auto flex shrink-0 items-center gap-1">

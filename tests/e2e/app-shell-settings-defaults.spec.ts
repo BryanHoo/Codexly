@@ -53,7 +53,7 @@ test("uses global defaults throughout a new task composer", async ({ page }) => 
     "value",
     "danger-full-access",
   );
-  await expectComposerSelection(page, "GPT-5.6 Terra", "中");
+  await expectComposerSelection(page, "GPT-5.6 Terra", "medium");
   await expect(page.getByRole("button", { name: "在 Finder 中打开" })).toBeVisible();
 });
 

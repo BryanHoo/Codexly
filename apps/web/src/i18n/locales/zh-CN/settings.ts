@@ -125,13 +125,6 @@ export const settings = {
     uploadInput: "上传自定义背景图片",
     uploadRequired: "需要上传图片",
   },
-  effort: {
-    high: "高",
-    low: "低",
-    medium: "中",
-    minimal: "最低",
-    xhigh: "极高",
-  },
   errors: {
     appInfo: "无法加载版本信息",
     load: "加载失败，请重试",

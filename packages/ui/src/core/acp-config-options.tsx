@@ -5,7 +5,11 @@ import { SettingsDropdown } from "./settings-dropdown.js";
 import { Switch } from "./switch.js";
 import { memo, type ComponentType, type ReactNode, type SelectHTMLAttributes } from "react";
 import { isAcpConfigOption } from "@codexly/protocol/acp-config-validation";
-import { acpConfigLabel, acpConfigField } from "@codexly/frontend-core/acp-config-labels";
+import {
+  acpConfigChoiceLabel,
+  acpConfigField,
+  acpConfigLabel,
+} from "@codexly/frontend-core/acp-config-labels";
 import { Checkbox } from "./checkbox.js";
 interface FieldProps {
   label: string;
@@ -42,14 +46,6 @@ export const AcpConfigOptions = memo(function AcpConfigOptions({
     <>
       {options.filter(isAcpConfigOption).map((option) => {
         const { label, description } = acpConfigField(option, engine, language);
-        const choiceLabel = (name: string) =>
-          !name.trim()
-            ? language === "zh-CN"
-              ? "默认"
-              : "Default"
-            : option.category === "model" || option.id === "model"
-              ? name
-              : acpConfigLabel(name, language);
         const field = (
           <Field
             key={option.id}
@@ -104,10 +100,15 @@ export const AcpConfigOptions = memo(function AcpConfigOptions({
                     "group" in choice
                       ? choice.options.map((item) => ({
                           value: item.value,
-                          label: choiceLabel(item.name),
+                          label: acpConfigChoiceLabel(option, item, language),
                           group: acpConfigLabel(choice.name, language),
                         }))
-                      : [{ value: choice.value, label: choiceLabel(choice.name) }],
+                      : [
+                          {
+                            value: choice.value,
+                            label: acpConfigChoiceLabel(option, choice, language),
+                          },
+                        ],
                   )}
                 />
               ) : (
@@ -133,13 +134,13 @@ export const AcpConfigOptions = memo(function AcpConfigOptions({
                       <optgroup key={choice.group} label={acpConfigLabel(choice.name, language)}>
                         {choice.options.map((item) => (
                           <option key={item.value} value={item.value}>
-                            {choiceLabel(item.name)}
+                            {acpConfigChoiceLabel(option, item, language)}
                           </option>
                         ))}
                       </optgroup>
                     ) : (
                       <option key={choice.value} value={choice.value}>
-                        {choiceLabel(choice.name)}
+                        {acpConfigChoiceLabel(option, choice, language)}
                       </option>
                     ),
                   )}

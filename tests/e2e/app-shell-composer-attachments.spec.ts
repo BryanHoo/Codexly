@@ -365,7 +365,7 @@ test("submits host attachments, approval policy, model, and reasoning effort thr
   const modelSelector = page.getByRole("button", { name: /^选择模型：/u });
   const reasoningSelector = page.getByRole("button", { name: /^选择思考量：/u });
   await expect(modelSelector).toHaveAccessibleName("选择模型：GPT-5.6 Sol");
-  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：高");
+  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：high");
   await modelSelector.click();
   const modelMenu = page.getByRole("menu", { name: "选择模型" });
   await expect(modelMenu.getByRole("menuitemradio")).toHaveCount(2);
@@ -373,15 +373,15 @@ test("submits host attachments, approval policy, model, and reasoning effort thr
   expect((await modelMenu.boundingBox())?.width).toBeLessThanOrEqual(160);
   await modelMenu.getByRole("menuitemradio", { name: /GPT-5\.6 Terra/u }).click();
   await expect(modelSelector).toHaveAccessibleName("选择模型：GPT-5.6 Terra");
-  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：中");
+  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：medium");
 
   await reasoningSelector.click();
   const reasoningMenu = page.getByRole("menu", { name: "选择思考量" });
   await expect(reasoningMenu.getByRole("menuitemradio")).toHaveCount(2);
-  await expect(reasoningMenu.getByRole("menuitemradio")).toHaveText(["低", "中"]);
+  await expect(reasoningMenu.getByRole("menuitemradio")).toHaveText(["low", "medium"]);
   expect((await reasoningMenu.boundingBox())?.width).toBeLessThanOrEqual(112);
-  await reasoningMenu.getByRole("menuitemradio", { name: /低/u }).click();
-  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：低");
+  await reasoningMenu.getByRole("menuitemradio", { name: "low", exact: true }).click();
+  await expect(reasoningSelector).toHaveAccessibleName("选择思考量：low");
   const approvalSelect = page.getByRole("button", { name: "批准模式" });
   const sandboxSelect = page.getByRole("button", { name: "沙盒模式" });
   await expect(

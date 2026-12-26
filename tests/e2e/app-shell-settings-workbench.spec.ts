@@ -36,7 +36,7 @@ test("renders the AI workbench landmarks with an enabled composer", async ({ pag
   await expect(approvalSelect).toHaveAttribute("value", "on-request");
   await expect(approvalSelect).toHaveAttribute("aria-haspopup", "menu");
   await expect(modelSelector).toHaveAttribute("data-slot", "composer-model-selector");
-  await expectComposerSelection(page, "GPT-5.6 Sol", "高");
+  await expectComposerSelection(page, "GPT-5.6 Sol", "high");
   const composerForm = page.getByRole("region", { name: "消息编辑器" }).locator("form");
   const composerControls = [
     prompt,
@@ -501,7 +501,7 @@ test("restores task settings after a page refresh", async ({ page }) => {
     page.waitForResponse(
       (response) => response.url().endsWith("/tasks/task-1/settings-and-defaults") && response.ok(),
     ),
-    selectComposerReasoning(page, "低"),
+    selectComposerReasoning(page, "low"),
   ]);
   await Promise.all([
     page.waitForResponse(
@@ -512,7 +512,7 @@ test("restores task settings after a page refresh", async ({ page }) => {
 
   await page.reload();
 
-  await expectComposerSelection(page, "GPT-5.6 Terra", "低");
+  await expectComposerSelection(page, "GPT-5.6 Terra", "low");
   await expect(page.getByRole("button", { name: "批准模式" })).toHaveAttribute(
     "value",
     "auto-review",
@@ -529,7 +529,7 @@ test("restores the project's complete last task configuration", async ({ page })
   ]);
   await Promise.all([
     page.waitForResponse((response) => response.url().endsWith("/defaults") && response.ok()),
-    selectComposerReasoning(page, "低"),
+    selectComposerReasoning(page, "low"),
   ]);
   await Promise.all([
     page.waitForResponse((response) => response.url().endsWith("/defaults") && response.ok()),
@@ -538,6 +538,6 @@ test("restores the project's complete last task configuration", async ({ page })
 
   await page.reload();
 
-  await expectComposerSelection(page, "GPT-5.6 Terra", "低");
+  await expectComposerSelection(page, "GPT-5.6 Terra", "low");
   await expect(page.getByRole("button", { name: "批准模式" })).toHaveAttribute("value", "never");
 });

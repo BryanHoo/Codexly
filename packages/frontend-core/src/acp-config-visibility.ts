@@ -23,3 +23,10 @@ export function canShowAcpFastMode(profile: AcpAgentProfile | undefined): boolea
 export function isAcpFastModeOption(option: AcpConfigOption): boolean {
   return /^(fast[-_]?mode|service[-_]?tier)$/iu.test(option.id);
 }
+
+export function isAcpThinkingOption(option: AcpConfigOption): boolean {
+  return (
+    option.category === "thought_level" ||
+    /^(thinking|reasoning_effort|thought_level)$/u.test(option.id)
+  );
+}

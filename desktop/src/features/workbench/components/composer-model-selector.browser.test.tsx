@@ -56,7 +56,7 @@ it("selects model and reasoning effort from separate dropdowns", async () => {
   await i18n.changeLanguage("zh-CN");
   await using screen = await render(<SelectorHarness />);
   const modelTrigger = screen.getByRole("button", { name: "选择模型：Model A" });
-  const effortTrigger = screen.getByRole("button", { name: "选择思考量：高" });
+  const effortTrigger = screen.getByRole("button", { name: "选择思考量：high" });
   await expect.element(modelTrigger).toBeVisible();
   await expect.element(effortTrigger).toBeVisible();
 
@@ -66,13 +66,13 @@ it("selects model and reasoning effort from separate dropdowns", async () => {
     .getByRole("menuitemradio", { name: "Model B" })
     .click();
   await expect.element(screen.getByRole("button", { name: "选择模型：Model B" })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "选择思考量：中" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "选择思考量：medium" })).toBeVisible();
 
-  await screen.getByRole("button", { name: "选择思考量：中" }).click();
+  await screen.getByRole("button", { name: "选择思考量：medium" }).click();
   const effortMenu = screen.getByRole("menu", { name: "选择思考量" });
   await expect
-    .element(effortMenu.getByRole("menuitemradio", { name: "高" }))
+    .element(effortMenu.getByRole("menuitemradio", { name: "high" }))
     .not.toBeInTheDocument();
-  await effortMenu.getByRole("menuitemradio", { name: "低" }).click();
-  await expect.element(screen.getByRole("button", { name: "选择思考量：低" })).toBeVisible();
+  await effortMenu.getByRole("menuitemradio", { name: "low" }).click();
+  await expect.element(screen.getByRole("button", { name: "选择思考量：low" })).toBeVisible();
 });
