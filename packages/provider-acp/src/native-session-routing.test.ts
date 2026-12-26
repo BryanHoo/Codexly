@@ -88,6 +88,8 @@ it.each([
   ["claude", "settings.json"],
   ["claude", ".credentials.json"],
   ["acp-codefree-o", "opencode.jsonc"],
+  ["acp-codefree-o", "codefree.json"],
+  ["acp-codefree-o", "codefree.jsonc"],
   ["acp-qwen-code", "settings.json"],
 ] as const)("%s %s 更改和删除都会刷新配置身份", async (engine, name) => {
   const f = await fixture(engine);

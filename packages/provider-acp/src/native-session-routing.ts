@@ -43,10 +43,20 @@ function paths(engine: AgentEngine, env: NodeJS.ProcessEnv, cwd: string) {
     };
   if (engine !== CODEFREE_ENGINE) return;
   const dir = join(home, ".codefree-o", ".config");
-  const configs = files(dir, "config.json", "opencode.json", "opencode.jsonc");
+  // 与 Rust 宿主保持相同的 CLI 读取顺序，配置变化时重新核对会话路由。
+  const names = ["codefree.json", "codefree.jsonc", "opencode.json", "opencode.jsonc"];
+  const configs = files(
+    dir,
+    "config.json",
+    "codefree.jsonc",
+    "codefree.json",
+    "opencode.json",
+    "opencode.jsonc",
+  );
   if (env["OPENCODE_CONFIG"]) configs.push(resolve(cwd, env["OPENCODE_CONFIG"]));
-  if (env["OPENCODE_CONFIG_DIR"])
-    configs.push(...files(env["OPENCODE_CONFIG_DIR"], "opencode.json", "opencode.jsonc"));
+  if (!/^(1|true)$/i.test(env["OPENCODE_DISABLE_PROJECT_CONFIG"] ?? ""))
+    configs.push(...files(".", ...names));
+  if (env["OPENCODE_CONFIG_DIR"]) configs.push(...files(env["OPENCODE_CONFIG_DIR"], ...names));
   return { files: configs, configs };
 }
 

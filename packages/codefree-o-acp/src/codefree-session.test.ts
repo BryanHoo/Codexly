@@ -1,8 +1,15 @@
 import { expect, it, vi } from "vitest";
 import { resolve } from "node:path";
-import { directoryPatch } from "./codefree-session.js";
+import { directoryPatch, listSessions } from "./codefree-session.js";
+import type { CodefreeServer } from "./codefree-server.js";
 import { CodefreeOutput } from "./codefree-turn.js";
 import { promptPart } from "./codefree-prompt-part.js";
+
+it("历史分页原样转发空字符串游标", async () => {
+  const json = vi.fn().mockResolvedValue({ data: [], cursor: {} });
+  await listSessions({ json } as unknown as CodefreeServer, { cursor: "" });
+  expect(json).toHaveBeenCalledWith(expect.stringContaining("&cursor="), "");
+});
 
 it("原生 MCP 标题空白或为 Tool 时保留原生工具名", async () => {
   const notify = vi.fn(() => Promise.resolve());

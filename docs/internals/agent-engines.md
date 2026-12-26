@@ -25,6 +25,10 @@ Web（含移动端）与桌面应用共用同一套 ACP v1 运行时。应用自
 
 Web、移动浏览器与桌面宿主通过 stdio 接入独立安装的 [CodeFree O ACP 包](../../packages/codefree-o-acp/README.md)。适配器拉起 `codefree-o serve`，通过带随机凭据的环回 HTTP 通信并将原生事件转换为 ACP 更新。普通会话复用连接；携带客户端指定 MCP 服务的会话使用独立进程，会话关闭时释放。
 
+启用 CodeFree O 时，Web 和桌面会在启动后导入历史并预取配置。预取的工作目录为 `engines/acp/config-cache/workspace`，未发消息时也可能短暂看到 `codefree-o serve`。预取取消后，宿主会先关闭输入流，让适配器清理服务。macOS 和 Linux 下，托管服务与适配器共用宿主管理的进程组，生命周期通道断开时一并回收。Windows 使用 Job Object。
+
+模型路由和缓存校验按 CodeFree O 1.13 的配置优先级读取全局配置、`OPENCODE_CONFIG`、工作目录配置、`OPENCODE_CONFIG_DIR` 和内联配置。支持 `codefree.json`、`codefree.jsonc` 以及对应的 `opencode` 文件，禁用项目配置时跳过工作目录。
+
 审批策略在 CodeFree O 原生权限规则之后生效：逐次审批展示待审批请求；「自动批准待审批操作」与「无需审批」为每项待审批请求授予一次许可；拒绝模式直接拒绝。文件、网络与进程隔离由 CLI 及宿主环境负责。
 
 | 能力       | 实现约束                                                                                                               |
@@ -90,7 +94,7 @@ Windows 便携版必须保持主程序、`acp-host.exe` 与 `runtime/` 目录同
 
 ## 验证入口
 
-- `CODEXLY_CODEFREE_LIVE=1 pnpm exec vitest run packages/provider-acp/src/codefree-adapter.test.ts`：用本机已登录的 CodeFree O 验证发送、命令、压缩、历史与 MCP（会消耗额度）。
+- `CODEXLY_CODEFREE_LIVE=1 pnpm exec vitest run packages/provider-acp/src/codefree-adapter.test.ts`：用本机已登录的 CodeFree O 验证发送、命令、压缩、历史与 MCP（会消耗额度）。使用原生登录目录，测试会话放在独立工作区。不要复制登录凭据给另一套 CLI 实例，刷新令牌轮换可能使原登录失效。
 - `pnpm test:acp-host`：编译真实 ACP 宿主并验证传输、配置、目录与事件协议。
 - `pnpm build:desktop-runtime` 后执行 `node --test tools/desktop-runtime-bundle.test.mjs` 与 `cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib acp_runtime --locked`：校验目标资源、sidecar 单份布局与原生宿主接线。
 - `CODEXLY_REAL_RUNTIME_TEST=1 pnpm exec vitest run packages/provider-acp/src/official-agents.test.ts`：在隔离环境验证官方 adapter 握手。

@@ -4,6 +4,7 @@ import { Readable, Writable } from "node:stream";
 import { spawnSync } from "node:child_process";
 import { ndJsonStream } from "@agentclientprotocol/sdk";
 import { CodefreeStartupTimeout } from "./codefree-server.js";
+import { connectAcpLifetime } from "../../provider-acp/src/process-lifetime.js";
 import { serveCodefree } from "./codefree-adapter.js";
 
 const command =
@@ -25,6 +26,8 @@ if (process.argv[2] === "models") {
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
   try {
+    // Rust 非正常退出也会关闭生命周期通道，连接完成后再启动原生服务。
+    await connectAcpLifetime(process.env["CODEXLY_ACP_LIFETIME_SOCKET"]);
     const agent = await serveCodefree(
       ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)),
       { command, args: process.argv.slice(2), cwd: process.cwd() },

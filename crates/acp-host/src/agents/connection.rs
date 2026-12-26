@@ -671,26 +671,43 @@ async fn exchange(
     }
 }
 
-// 取消握手或宿主 EOF 时，调用方可能来不及执行正常的 shutdown。
-// ProcessGuard 负责终止整棵进程树，仍需对直接子进程执行 wait，避免留下僵尸进程。
-pub(super) struct AgentChild(Option<tokio::process::Child>);
+// 取消预取、握手失败和宿主 EOF 都可能直接丢弃连接。将进程和守卫一起交给回收任务，
+// 先通过 stdin EOF 让适配器关闭原生服务，再由守卫限时终止进程树并等待子进程退出。
+pub(super) struct AgentChild {
+    process: Option<(tokio::process::Child, ProcessGuard)>,
+    close_server: bool,
+}
 
 impl AgentChild {
     pub(super) fn child(&mut self) -> Result<&mut tokio::process::Child> {
-        self.0.as_mut().ok_or(FAILED)
+        self.process.as_mut().map(|(child, _)| child).ok_or(FAILED)
+    }
+
+    fn reap(&mut self) -> Option<tokio::task::JoinHandle<()>> {
+        let (mut child, guard) = self.process.take()?;
+        Some(crate::REAPERS.spawn(async move {
+            guard.shutdown(&mut child).await;
+        }))
+    }
+
+    pub(super) async fn shutdown(mut self) {
+        // 等待期间上层请求仍可能被取消，独立的回收任务必须继续执行。
+        if let Some(job) = self.reap() {
+            let _ = job.await;
+        }
     }
 }
 
 impl Drop for AgentChild {
     fn drop(&mut self) {
-        if let Some(mut child) = self.0.take()
-            && child.id().is_some()
+        // 只有 CodeFree O 适配器需要通过 EOF 回收独立的 serve。其余 Agent
+        // 取消时立即终止，避免卡住的握手或工具在请求取消后继续执行。
+        if !self.close_server
+            && let Some((child, _)) = &mut self.process
         {
             let _ = child.start_kill();
-            crate::REAPERS.spawn(async move {
-                let _ = child.wait().await;
-            });
         }
+        self.reap();
     }
 }
 
@@ -701,7 +718,7 @@ pub(super) fn spawn(
     cwd: &Path,
     paths: &[PathBuf],
     monitor: bool,
-) -> Result<(AgentChild, ProcessGuard)> {
+) -> Result<AgentChild> {
     command
         .current_dir(cwd)
         .env("PATH", env::join_paths(paths).map_err(|_| FAILED)?);
@@ -736,7 +753,10 @@ pub(super) fn spawn(
         _ => FAILED,
     })?;
     let guard = guard.attach(&child).map_err(|_| FAILED)?;
-    Ok((AgentChild(Some(child)), guard))
+    Ok(AgentChild {
+        process: Some((child, guard)),
+        close_server: record["engine"] == CODEFREE,
+    })
 }
 
 pub(super) fn has_connection(profile: &Value) -> bool {
@@ -935,7 +955,7 @@ async fn probe(
     };
     let pooled = matches!(action, Action::Pool(_))
         || matches!(&action,Action::Create(r) if r.dedicated.is_some());
-    let (mut process, guard) = match spawn(command, record, cwd, &paths, monitor) {
+    let mut process = match spawn(command, record, cwd, &paths, monitor) {
         Ok(child) => child,
         Err(error) => {
             // 独占连接的创建者只等首发回执，不能让进程启动错误变成通道关闭。
@@ -1286,7 +1306,7 @@ async fn probe(
     } else {
         exchange.await
     };
-    guard.shutdown(child).await;
+    process.shutdown().await;
     let mut page = result?;
     if project_native {
         native::project(engine, record, &mut page).await;

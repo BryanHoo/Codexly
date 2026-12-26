@@ -151,10 +151,10 @@ export function observeAcpProcess(
     startFailed() {
       report({ event: "acp_agent_start_failed" });
     },
-    async cleanup(exited: Promise<void>) {
+    async cleanup(exited: Promise<void>, ownGroup = true) {
       phase = "cleanup";
       try {
-        await terminateAcpProcess(child, exited);
+        await terminateAcpProcess(child, exited, ownGroup);
       } catch (error) {
         report({ event: "acp_agent_cleanup_failed" });
         throw error;
@@ -167,6 +167,7 @@ export function observeAcpProcess(
 export async function terminateAcpProcess(
   child: ChildProcessWithoutNullStreams,
   exited: Promise<void>,
+  ownGroup = true,
 ): Promise<void> {
   const pid = child.pid;
   if (!pid) {
@@ -196,7 +197,12 @@ export async function terminateAcpProcess(
     await exited;
     return;
   }
-  const signalGroup = (signal: NodeJS.Signals) => {
+  const terminate = (signal: NodeJS.Signals) => {
+    // 共享宿主进程组时只通知本服务，不能影响仍在使用其他会话的适配器。
+    if (!ownGroup) {
+      child.kill(signal);
+      return;
+    }
     try {
       process.kill(-pid, signal);
     } catch (error) {
@@ -210,7 +216,7 @@ export async function terminateAcpProcess(
     }
   };
   try {
-    signalGroup("SIGTERM");
+    terminate("SIGTERM");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
     // 硬退出时管道 EOF 可先于 child.close，等待确认后才能忽略 macOS 的已退出组错误。
@@ -228,7 +234,7 @@ export async function terminateAcpProcess(
   const forced = Promise.withResolvers<undefined>();
   const force = setTimeout(() => {
     try {
-      signalGroup("SIGKILL");
+      terminate("SIGKILL");
     } catch (error) {
       forced.reject(error);
     }
@@ -239,9 +245,10 @@ export async function terminateAcpProcess(
   } finally {
     clearTimeout(force);
   }
+  if (!ownGroup) return;
   // 主 adapter 退出后，仍可能有忽略 SIGTERM 的后代，不能把它们遗留到下一次连接。
   try {
-    signalGroup("SIGKILL");
+    terminate("SIGKILL");
   } catch (error) {
     // macOS 真实握手测试中，组长 close 已确认后可能返回 EPERM；运行中的权限错误仍向上传播。
     if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;

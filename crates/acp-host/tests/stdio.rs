@@ -1480,6 +1480,10 @@ fn register_peer(dir: &Path, engine: &str, mode: &str, enabled: bool) -> Value {
 import {createInterface} from "node:readline";
 import {appendFileSync,readFileSync,closeSync} from "node:fs";
 import {createServer} from "node:http";
+import {createConnection} from "node:net";
+// 测试失败时宿主会被强制终止。此时等待断言信号的轮询定时器也要退出，不能留在开发机上。
+const lifetime=process.env.CODEXLY_ACP_LIFETIME_SOCKET;
+if(lifetime)createConnection(lifetime).once("error",()=>process.exit(1)).once("close",()=>process.exit(0)).unref();
 const [mode,log]=process.argv.slice(2);
 let model="a",effort="low",flag=false;
 function configOptions(){
@@ -4393,6 +4397,40 @@ async fn codefree_models_startup_binds_relative_configs_to_probe_workspace() {
     assert_eq!(page["result"]["values"]["model"], "old/team/base", "{page}");
     assert_eq!(std::fs::read_to_string(settings).unwrap(), saved);
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn cancelled_codefree_preview_allows_the_adapter_to_stop_its_server() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let dir = model_adapter(root);
+    // 已安装的适配器可能独立启动 serve。取消配置预取后必须先交付 EOF，让它回收原生服务。
+    std::fs::write(
+        dir.join("@bryanhu/codefree-o-acp/dist/cli.js"),
+        r#"
+const fs = require("node:fs");
+process.stdin.once("end", () => fs.writeFileSync(process.env.LOG, "closed"));
+process.stdin.resume();
+fs.writeFileSync(process.env.LOG, "ready");
+"#,
+    )
+    .unwrap();
+    let mut peer = Peer::new(root);
+    peer.send(
+        json!({"id":1,"method":"settings.cache.refresh","params":{"engine":"acp-codefree-o"}}),
+    )
+    .await;
+    let marker = dir.join("log");
+    timeout(Duration::from_secs(5), async {
+        while !marker.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    peer.send(json!({"cancelId":1})).await;
+    peer.finish(true).await;
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "closed");
 }
 
 #[tokio::test]

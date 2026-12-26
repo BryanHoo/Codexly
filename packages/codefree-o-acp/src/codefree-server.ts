@@ -86,12 +86,15 @@ export async function startCodefreeServer(
   // 支持 node launcher.js 等包装命令。旧配置里的 acp 子命令在启动边界截断。
   const index = spec.args.findIndex((arg) => arg === "acp" || arg === "serve");
   const prefix = index < 0 ? spec.args : spec.args.slice(0, index);
+  // Rust 已给适配器分配独立进程组。serve 再自行建组会逃过宿主取消和崩溃回收。
+  // 独立 ACP 客户端没有原生守卫，仍由适配器负责整个服务进程组。
+  const detached = process.platform !== "win32" && !process.env["CODEXLY_ACP_LIFETIME_SOCKET"];
   const child = spawn(
     spec.command,
     [...prefix, "serve", "--hostname", "127.0.0.1", "--port", "0"],
     {
       cwd: spec.cwd,
-      detached: process.platform !== "win32",
+      detached,
       windowsHide: true,
       env: {
         ...process.env,
@@ -123,7 +126,7 @@ export async function startCodefreeServer(
   let closing: Promise<void> | undefined;
   const close = () => {
     life.abort();
-    return (closing ??= observe.cleanup(exited));
+    return (closing ??= observe.cleanup(exited, detached));
   };
   const deadline = AbortSignal.timeout(options.handshakeTimeoutMs ?? 12_000);
   const startup = AbortSignal.any([

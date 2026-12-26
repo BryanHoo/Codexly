@@ -112,7 +112,7 @@ export async function attachMcp(
 }
 export async function listSessions(server: CodefreeServer, params: acp.ListSessionsRequest) {
   const query = new URLSearchParams({ limit: "100", order: "desc" });
-  if (params.cursor) query.set("cursor", params.cursor);
+  if (params.cursor != null) query.set("cursor", params.cursor);
   const page = await server.json<{
     data: {
       id: string;

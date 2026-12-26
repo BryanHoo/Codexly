@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { buildCodefreeFixture } from "./codefree-test-support.js";
 import { AcpProcess } from "./process.js";
 
 const roots: string[] = [];
@@ -44,15 +45,17 @@ describe("ACP 子进程", () => {
   it.skipIf(process.platform === "win32")(
     "原生生命周期断开时回收独立 agent 及其后代进程组",
     async () => {
-      const f = await script(
-        `
-import {connectAcpLifetime} from ${JSON.stringify(new URL("./process-lifetime.ts", import.meta.url).href)};
-await connectAcpLifetime(process.env.CODEXLY_ACP_LIFETIME_SOCKET);
-import {spawn} from "node:child_process"; import {writeFileSync} from "node:fs";
-const worker=spawn(process.execPath,["-e","setInterval(()=>{},1000)"],{stdio:"ignore"});
-writeFileSync("worker-pid",String(worker.pid));
-` + agentSource,
-      );
+      // 用真实 CodeFree O 适配器和不响应管道 EOF 的服务，验证原生守卫能回收整个进程组。
+      const f = await script(`
+import {createServer} from "node:http";
+import {writeFileSync} from "node:fs";
+writeFileSync("worker-pid",String(process.pid));
+const server=createServer((req,res)=>res.end(JSON.stringify(
+  req.url.startsWith("/global/health") ? {version:"1.13.0"} : {authenticated:true}
+)));
+server.listen(0,"127.0.0.1",()=>console.log("listening on http://127.0.0.1:"+server.address().port));
+`);
+      const fixture = await buildCodefreeFixture();
       const accepted = Promise.withResolvers<Socket>();
       const server = createServer((socket) => {
         accepted.resolve(socket);
@@ -66,14 +69,14 @@ writeFileSync("worker-pid",String(worker.pid));
       try {
         const agent = await AcpProcess.start({
           command: process.execPath,
-          args: [f.path],
+          args: [fixture.cli, f.path],
           cwd: f.root,
-          env: { CODEXLY_ACP_LIFETIME_SOCKET: path },
+          env: { CODEFREE_O_PATH: process.execPath, CODEXLY_ACP_LIFETIME_SOCKET: path },
         });
         running.push(agent);
-        socket = await accepted.promise;
         const worker = Number(await readFile(join(f.root, "worker-pid"), "utf8"));
         workers.push(worker);
+        socket = await accepted.promise;
         socket.destroy();
         await expect.poll(() => agent.child.signalCode, { timeout: 2000 }).toBe("SIGKILL");
         await expect
@@ -91,6 +94,7 @@ writeFileSync("worker-pid",String(worker.pid));
           .toBe(true);
       } finally {
         socket?.destroy();
+        await fixture.cleanup();
         await new Promise<void>((resolve) => {
           server.close(() => {
             resolve();

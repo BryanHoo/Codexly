@@ -21,12 +21,27 @@ pub(super) fn configs(record: &Value, base: &Path) -> Vec<PathBuf> {
     let dir = base.join(".config");
     let mut files = vec![
         dir.join("config.json"),
+        dir.join("codefree.jsonc"),
+        dir.join("codefree.json"),
         dir.join("opencode.json"),
         dir.join("opencode.jsonc"),
     ];
     files.extend(native::variable(record, "OPENCODE_CONFIG").map(PathBuf::from));
+    // CodeFree O 1.13 的工作目录与自定义目录使用同一覆盖顺序，和全局目录不同。
+    // 保留相对路径，配置读取与快照校验都在实际会话目录下解析。
+    let names = [
+        "codefree.json",
+        "codefree.jsonc",
+        "opencode.json",
+        "opencode.jsonc",
+    ];
+    if !native::variable(record, "OPENCODE_DISABLE_PROJECT_CONFIG")
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    {
+        files.extend(names.map(PathBuf::from));
+    }
     if let Some(dir) = native::variable(record, "OPENCODE_CONFIG_DIR").map(PathBuf::from) {
-        files.extend([dir.join("opencode.json"), dir.join("opencode.jsonc")]);
+        files.extend(names.map(|name| dir.join(name)));
     }
     files
 }
@@ -127,7 +142,7 @@ async fn catalog(record: &Value, cwd: &Path, saved: &Value) -> Option<Value> {
     let mut cmd = Command::new(command);
     cmd.args(args.iter().filter_map(Value::as_str))
         .arg("models");
-    let (mut process, guard) =
+    let mut process =
         connection::spawn(cmd, record, cwd, &discovery::directories().await, false).ok()?;
     let child = process.child().ok()?;
     drop(child.stdin.take());
@@ -147,7 +162,7 @@ async fn catalog(record: &Value, cwd: &Path, saved: &Value) -> Option<Value> {
         parse(&text, saved)
     };
     let page = timeout(Duration::from_secs(5), output).await.ok().flatten();
-    guard.shutdown(child).await;
+    process.shutdown().await;
     page
 }
 
@@ -286,12 +301,40 @@ mod tests {
             Some("override/m")
         );
         fs::create_dir(root.path().join("project")).unwrap();
+        fs::write(
+            root.path().join("project/codefree.jsonc"),
+            "{ model: 'custom/m' }",
+        )
+        .unwrap();
+        assert_eq!(
+            native_model(&record, root.path()).await.unwrap().as_deref(),
+            Some("custom/m")
+        );
         let last = root.path().join("project/opencode.jsonc");
         fs::write(&last, "{ /* [ */ model: 'project/nested/m', note:'}', }").unwrap();
         assert_eq!(
             native_model(&record, root.path()).await.unwrap().as_deref(),
             Some("project/nested/m")
         );
+        fs::write(
+            root.path().join("codefree.json"),
+            "{ model: 'workspace/m' }",
+        )
+        .unwrap();
+        record["env"]
+            .as_object_mut()
+            .unwrap()
+            .remove("OPENCODE_CONFIG_DIR");
+        assert_eq!(
+            native_model(&record, root.path()).await.unwrap().as_deref(),
+            Some("workspace/m")
+        );
+        record["env"]["OPENCODE_DISABLE_PROJECT_CONFIG"] = json!("true");
+        assert_eq!(
+            native_model(&record, root.path()).await.unwrap().as_deref(),
+            Some("override/m")
+        );
+        record["env"]["OPENCODE_CONFIG_DIR"] = json!("project");
         fs::write(&last, format!("{}{}", "[".repeat(100), "]".repeat(100))).unwrap();
         assert!(native_model(&record, root.path()).await.is_err());
     }
