@@ -180,7 +180,7 @@ impl Items {
     }
 
     pub(in crate::task::history) fn delta(
-        &self,
+        &mut self,
         outputs: &output::Outputs,
         update: &Value,
         delta: &Value,
@@ -188,9 +188,12 @@ impl Items {
         if let Some(call) = update["toolCallId"].as_str().filter(|s| s.len() <= 1024)
             && let Some(tool) = self.entries.get(&format!("{}acp:tool:{call}", self.scope))
             && let Some(id) = tool["liveOutputId"].as_str()
+            && let Some(key) = tool["id"].as_str()
             && let Some(text) = delta.as_str()
         {
-            outputs.append(id, text);
+            outputs.append(id, text, |body| {
+                self.overflow.archives.append(key, "output", body)
+            });
         }
     }
 
@@ -244,7 +247,9 @@ impl Items {
         let output = if let Some(key) = stream {
             tool["liveOutputId"] = json!(key);
             if done {
-                live?.0.finish(key, update["rawOutput"].as_str())
+                live?.0.finish(key, update["rawOutput"].as_str(), |body| {
+                    self.overflow.archives.append(&id, "output", body)
+                })
             } else {
                 None
             }
@@ -279,7 +284,7 @@ impl Items {
         }
         if self.put(id.clone(), tool).is_none() {
             if let Some(key) = opened {
-                live?.0.finish(&key, None);
+                live?.0.finish(&key, None, |_| {});
             }
             return None;
         }

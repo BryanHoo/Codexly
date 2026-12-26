@@ -5,6 +5,7 @@ import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { getToolTitle } from "@codexly/frontend-core/tool-presentation";
 import { resolveTimelineActivityStatus } from "@codexly/frontend-core/turn-process";
 import { buildNativeTaskAttachmentUrl } from "@/platform/native-asset-url.js";
+import { notifyActionError } from "../../notifications/action-notifications.js";
 import { nativeClient } from "../../projects/project-query-contracts.js";
 import type { AgentItem, AgentTurn } from "@/protocol/index.js";
 import { FileText } from "lucide-react";
@@ -172,6 +173,12 @@ export function TimelineItemContent({
                   <MessageImageAttachment
                     key={attachment.id}
                     name={attachment.name}
+                    {...(attachment.id.startsWith("history-") && {
+                      thumbnail: attachment.size > 64 * 1024,
+                      openOriginal: () => {
+                        void nativeClient.openTaskAttachment(projectId, taskId, attachment.id).catch(notifyActionError);
+                      },
+                    })}
                     url={attachmentUrl}
                   />
                 );
@@ -323,6 +330,7 @@ export function TimelineItemContent({
                   nativeClient.readAcpCommandOutput(projectId, taskId, outputId, cursor, signal),
               })}
               attachmentUrl={(attachment) => buildNativeTaskAttachmentUrl(projectId, taskId, attachment.id)}
+              attachmentScope={{ projectId, taskId }}
               Attachment={MessageFileAttachment}
             />
           </ToolContent>

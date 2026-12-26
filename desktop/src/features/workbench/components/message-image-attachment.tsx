@@ -1,4 +1,5 @@
 import { useId, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { ExternalLink } from "lucide-react";
 import { MessageMarkdownImage } from "@codexly/ui/core/message-markdown-image";
 
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -13,6 +14,8 @@ import {
 
 type MessageImageAttachmentProps = Readonly<{
   name: string;
+  thumbnail?: boolean;
+  openOriginal?: () => void;
   triggerChildren?: ReactNode;
   triggerClassName?: string;
   url: string;
@@ -20,6 +23,8 @@ type MessageImageAttachmentProps = Readonly<{
 
 export function MessageImageAttachment({
   name,
+  thumbnail,
+  openOriginal,
   triggerChildren,
   triggerClassName,
   url,
@@ -49,7 +54,7 @@ export function MessageImageAttachment({
               decoding="async"
               height={160}
               loading="lazy"
-              src={url}
+              src={thumbnail ? `${url}&thumbnail=1` : url}
               width={160}
             />
           )}
@@ -66,6 +71,18 @@ export function MessageImageAttachment({
             <DialogTitle className="min-w-0 flex-1 truncate text-body-small" id={titleId}>
               {name}
             </DialogTitle>
+            {openOriginal && (
+              <Button
+                aria-label={t("timeline.openAttachment", { name })}
+                className="me-10"
+                onClick={openOriginal}
+                size="icon"
+                type="button"
+                variant="ghost"
+              >
+                <ExternalLink aria-hidden="true" />
+              </Button>
+            )}
           </header>
           <ImagePreview alt={name} src={url} />
         </section>

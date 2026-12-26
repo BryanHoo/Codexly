@@ -8442,10 +8442,13 @@ async fn text_turn_streams_and_commits_before_completion() {
                     let mut duplicate = request.clone();
                     duplicate["id"] = json!(3);
                     peer.send(duplicate).await;
-                    assert_eq!(
-                        peer.read().await,
-                        json!({"id":3,"error":"ACP_HOST_REQUEST_FAILED"})
-                    );
+                    // 缓存维护可在任何回执间发起目录请求，先处理它，仍要求重复提交被拒绝。
+                    let mut reply = peer.read().await;
+                    while reply.get("catalogId").is_some() {
+                        peer.send(db.acp_response(reply).await).await;
+                        reply = peer.read().await;
+                    }
+                    assert_eq!(reply, json!({"id":3,"error":"ACP_HOST_REQUEST_FAILED"}));
                 }
                 peer.send(db.acp_response(f).await).await;
                 continue;
@@ -10657,7 +10660,7 @@ async fn application_generation_is_private_bounded_and_cancellable() {
         assert!(peer.read().await["error"].is_string());
     }
     assert!(!dir.join("methods").exists());
-    // 两次生成停在目录登记，第三次必须立即拒绝。取消后复用名额，旧请求不能发送素材。
+    // 两次生成停在目录登记。第三次等待，第四次排队期间取消，只有等到名额的请求可以发送素材。
     let mut pending = Vec::new();
     for id in 90..92 {
         let mut frame = make("title", "素材");
@@ -10668,9 +10671,13 @@ async fn application_generation_is_private_bounded_and_cancellable() {
         pending.push((id, register));
     }
     peer.send(make("commit", "素材")).await;
+    let mut cancelled = make("title", "已取消的素材");
+    cancelled["id"] = json!(89);
+    peer.send(cancelled).await;
+    peer.send(json!({"cancelId":89})).await;
     assert_eq!(
         peer.read().await,
-        json!({"id":88,"error":"ACP_HOST_REQUEST_FAILED"})
+        json!({"id":89,"error":"ACP_HOST_REQUEST_FAILED"})
     );
     for (id, register) in pending {
         peer.send(json!({"cancelId":id})).await;
@@ -10679,6 +10686,12 @@ async fn application_generation_is_private_bounded_and_cancellable() {
             peer.read().await,
             json!({"id":id,"error":"ACP_HOST_REQUEST_FAILED"})
         );
+        if id == 90 {
+            let waiting = peer.read().await;
+            assert_eq!(waiting["operation"], "acp.session.background");
+            peer.send(db.acp_response(waiting).await).await;
+            assert_eq!(peer.read().await, json!({"id":88,"result":"feat: 变更"}));
+        }
     }
     let log = || std::fs::read_to_string(dir.join("methods")).unwrap();
     for (purpose, text, expected) in [
@@ -10725,7 +10738,7 @@ async fn application_generation_is_private_bounded_and_cancellable() {
         }
         assert!(log().ends_with("session/close\n"));
     }
-    assert_eq!(log().matches("session/prompt").count(), 7);
+    assert_eq!(log().matches("session/prompt").count(), 8);
     assert!(log().contains("session/cancel\nsession/close"));
     assert!(!root.join("宿主 data/history").exists());
     assert_eq!(std::fs::read_to_string(file).unwrap(), defaults);

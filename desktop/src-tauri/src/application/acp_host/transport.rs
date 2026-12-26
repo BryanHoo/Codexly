@@ -18,7 +18,7 @@ use crate::infrastructure::{
     diagnostics::{self, DiagnosticLevel},
 };
 
-pub(super) const MAX_FRAME: usize = 8 * 1024 * 1024;
+pub(super) use acp_transport::MAX_FRAME;
 pub(super) const QUEUE_BYTES: usize = 16 * 1024 * 1024;
 pub(super) const LANES: usize = 8;
 const EVENT_QUEUE_STALL: Duration = Duration::from_secs(3);

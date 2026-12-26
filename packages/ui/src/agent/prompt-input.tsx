@@ -406,7 +406,24 @@ export function PromptInput({
           if (pastedTextFile !== undefined) {
             // capture 阶段先阻止编辑器写入全文，再交给统一附件约束处理。
             event.preventDefault();
-            addFiles([{ file: pastedTextFile, kind: "text" }]);
+            // File 已有 UTF-8 字节数，只测量短文件名和当前正文。超出内联额度时复用普通文件上传。
+            const encoder = new TextEncoder();
+            const message = new FormData(event.currentTarget).get("message");
+            let used = typeof message === "string" ? encoder.encode(message).length : 0;
+            for (const entry of filesRef.current) {
+              if (entry.kind === "text") used += entry.size + encoder.encode(entry.name).length;
+            }
+            if (
+              used + pastedTextFile.size + encoder.encode(pastedTextFile.name).length >
+              maxTextSize
+            ) {
+              const file = new File([pastedTextFile], t("agentComponents.pasteAsFile"), {
+                type: pastedTextFile.type,
+              });
+              addFiles([{ file, kind: "file" }]);
+            } else {
+              addFiles([{ file: pastedTextFile, kind: "text" }]);
+            }
           }
         }}
         onPaste={(event) => {

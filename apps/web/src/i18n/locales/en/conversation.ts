@@ -48,6 +48,7 @@ export const conversation = {
     copyOutput: "Copy command output",
     copiedCode: "Code copied",
     copiedOutput: "Command output copied",
+    pasteAsFile: "Pasted text (sent as file).txt",
     fileTooLarge: "{{name}} exceeds the size limit",
     folderCollapse: "Collapse folder {{name}}",
     folderExpand: "Expand folder {{name}}",

@@ -3,7 +3,7 @@ use axum::extract::{Path, Query};
 use codexly_service::{
     acp_link::Route,
     acp_process::ProcessGuard,
-    acp_transport::{self, Transport},
+    acp_transport::{self, MAX_FRAME, Transport},
 };
 use std::{collections::HashMap, process::Stdio, time::Duration};
 use tokio::{
@@ -14,7 +14,6 @@ use tokio::{
     time::Instant,
 };
 
-const MAX_FRAME: usize = 32 * 1024 * 1024;
 struct Running {
     transport: Arc<Transport>,
     worker: JoinHandle<()>,
@@ -182,7 +181,7 @@ async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
         let (transport, writes) = Transport::new(
             state.link.clone(),
             MAX_FRAME,
-            MAX_FRAME,
+            32 * 1024 * 1024,
             |failed, reason, _| {
                 if failed {
                     eprintln!("{reason}");

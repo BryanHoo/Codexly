@@ -17,6 +17,17 @@ use tokio_util::sync::CancellationToken;
 
 type Reply = oneshot::Sender<Result<Value, String>>;
 
+pub const MAX_FRAME: usize = 8 * 1024 * 1024;
+pub const MAX_REQUESTS: usize = 32;
+pub const CONTROL_REQUESTS: usize = 4;
+
+pub fn is_control(method: &Value) -> bool {
+    matches!(
+        method.as_str(),
+        Some("turn.interrupt" | "prompt.stop" | "request.resolve" | "session.background.cancel")
+    )
+}
+
 pub struct Outbound {
     bytes: Vec<u8>,
     deadline: Instant,
@@ -43,7 +54,7 @@ impl Transport {
         queue_bytes: usize,
         report: fn(bool, &str, usize),
     ) -> (Arc<Self>, mpsc::Receiver<Outbound>) {
-        let (writer, receiver) = mpsc::channel(64);
+        let (writer, receiver) = mpsc::channel(2 * (MAX_REQUESTS + CONTROL_REQUESTS) + 1);
         (
             Arc::new(Self {
                 link,
@@ -149,8 +160,21 @@ impl Transport {
     pub async fn write(&self, message: &Value, deadline: Instant) -> Result<(), String> {
         // 先计算有限长度并取得字节许可，再分配序列化缓冲，避免排队者在队列外各留一份大帧。
         let mut length = FrameLength(1, self.max_frame);
-        serde_json::to_writer(&mut length, message)
-            .map_err(|_| "ACP frame exceeds transport budget")?;
+        let rejected;
+        let message = if serde_json::to_writer(&mut length, message).is_err() {
+            // 超大目录回执只拒绝对应调用，不能让已排队的其他会话一同断线。
+            let id = message["catalogId"]
+                .as_u64()
+                .ok_or("ACP frame exceeds transport budget")?;
+            rejected =
+                serde_json::json!({"catalogId":id,"error":"ACP frame exceeds transport budget"});
+            length = FrameLength(1, self.max_frame);
+            serde_json::to_writer(&mut length, &rejected)
+                .map_err(|_| "ACP frame exceeds transport budget")?;
+            &rejected
+        } else {
+            message
+        };
         let operation = async {
             let budget = Arc::clone(&self.write_budget)
                 .acquire_many_owned(length.0 as u32)
@@ -182,16 +206,26 @@ impl Transport {
     }
 
     pub async fn request(&self, mut message: Value, deadline: Instant) -> Result<Value, String> {
+        // 等待期间不分配编号、写队列和回执。撤销等待不会发出请求，审批与停止独享名额。
+        let _slot = tokio::select! {
+            biased;
+            _ = self.stopped.cancelled() => return Err("ACP host disconnected".into()),
+            slot = timeout_at(deadline, self.link.slot(&message)) => slot
+                .map_err(|_| "ACP host request timed out")?
+                .map_err(|_| "ACP host closed")?,
+        };
         // 每个可取消请求预留一个队列位置。控制帧只有数字 ID，不争用可能被大帧耗尽的字节额度。
         let cancel = if message["method"]
             .as_str()
             .is_some_and(crate::acp_link::cancel_on_drop)
         {
-            Some(
-                self.writer
-                    .try_reserve()
-                    .map_err(|_| "ACP request capacity exceeded")?,
-            )
+            Some(tokio::select! {
+                biased;
+                _ = self.stopped.cancelled() => return Err("ACP host disconnected".into()),
+                slot = timeout_at(deadline, self.writer.reserve()) => slot
+                    .map_err(|_| "ACP host request timed out")?
+                    .map_err(|_| "ACP host closed")?,
+            })
         } else {
             None
         };
@@ -201,9 +235,6 @@ impl Transport {
             let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
             if self.stopped.is_cancelled() {
                 return Err("ACP host disconnected".into());
-            }
-            if pending.len() >= 32 {
-                return Err("ACP request capacity exceeded".into());
             }
             pending.insert(id, sender);
         }
@@ -428,6 +459,68 @@ mod tests {
             .unwrap();
         assert_eq!(accepted["status"], "active");
         assert!(queued.is_null());
+    }
+
+    #[tokio::test]
+    async fn saturation_waits_and_keeps_interrupts_available() {
+        let (transport, mut writes) = Transport::new(Arc::default(), 16384, 16384, |_, _, _| {});
+        let start = |method: &'static str| {
+            let transport = transport.clone();
+            tokio::spawn(async move {
+                transport
+                    .request(
+                        json!({"method":method}),
+                        Instant::now() + Duration::from_secs(2),
+                    )
+                    .await
+            })
+        };
+        let mut reads = Vec::new();
+        for _ in 0..32 {
+            reads.push(start("task.read"));
+            writes.recv().await.unwrap().written.send(()).unwrap();
+        }
+        let waiting = start("task.read");
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+        let stop = start("turn.interrupt");
+        let next = writes.recv().await.unwrap();
+        let msg: Value = serde_json::from_slice(&next.bytes).unwrap();
+        assert_eq!(msg["method"], "turn.interrupt");
+        next.written.send(()).unwrap();
+        transport.respond(msg);
+        stop.await.unwrap().unwrap();
+        transport.respond(json!({"id":1}));
+        reads.remove(0).await.unwrap().unwrap();
+        let next = writes.recv().await.unwrap();
+        let msg: Value = serde_json::from_slice(&next.bytes).unwrap();
+        assert_eq!(msg["method"], "task.read");
+        next.written.send(()).unwrap();
+        transport.respond(msg);
+        waiting.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn oversized_frames_do_not_disconnect_unrelated_tasks() {
+        let (transport, mut writes) = Transport::new(Arc::default(), 128, 128, |_, _, _| {});
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let body = "\n".repeat(90);
+        assert!(
+            transport
+                .write(&json!({"id":1,"params":body}), deadline)
+                .await
+                .is_err()
+        );
+        let reply = json!({"catalogId":2,"result":body});
+        let (sent, ()) = tokio::join!(transport.write(&reply, deadline), async {
+            let next = writes.recv().await.unwrap();
+            let msg: Value = serde_json::from_slice(&next.bytes).unwrap();
+            assert_eq!(msg["catalogId"], 2);
+            assert!(msg["error"].is_string());
+            next.written.send(()).unwrap();
+        });
+        sent.unwrap();
+        assert!(!transport.stopped.is_cancelled());
     }
 
     #[tokio::test]

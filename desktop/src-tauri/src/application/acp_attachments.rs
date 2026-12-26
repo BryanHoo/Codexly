@@ -1,12 +1,13 @@
 use serde_json::{Value, json};
 use std::path::Path;
 use tauri::{AppHandle, http};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use super::error::AppError;
 
-// URI 响应必须整块交给 WebView，预览预算独立于附件上传和系统打开。
-const MAX_PREVIEW_BYTES: u64 = 16 * 1024 * 1024;
+// 自定义 URI 需要把每段完整交给 WebView。按请求范围读取，大图只允许一份在途缓冲。
+const RANGE_BYTES: u64 = 2 * 1024 * 1024;
+static LARGE_READ: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 fn selectors(uri: &http::Uri) -> Option<(String, String, String)> {
     let url = tauri::Url::parse(&format!("http://localhost/?{}", uri.query()?)).ok()?;
@@ -38,12 +39,16 @@ async fn read_exported(
     directory: &Path,
     attachment_id: &str,
     exported: &Value,
-) -> Result<(Vec<u8>, http::HeaderValue), AppError> {
+    range: Option<&http::HeaderValue>,
+) -> Result<http::Response<Vec<u8>>, AppError> {
     let invalid = || AppError::FilesystemRequestFailed;
     let item = &exported["attachment"];
     let path = Path::new(exported["path"].as_str().ok_or_else(invalid)?);
     let size = item["size"].as_u64().ok_or_else(invalid)?;
-    if item["id"] != attachment_id || !path.is_absolute() || size > MAX_PREVIEW_BYTES {
+    let limit =
+        codexly_service::workspace::max_content_bytes(item["kind"].as_str().ok_or_else(invalid)?)
+            .map_err(|_| invalid())?;
+    if item["id"] != attachment_id || !path.is_absolute() || size == 0 || size > limit as u64 {
         return Err(invalid());
     }
     let root = tokio::fs::canonicalize(directory)
@@ -70,24 +75,54 @@ async fn read_exported(
     options.custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK);
     #[cfg(windows)]
     options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
-    let file = options.open(&path).await.map_err(|_| invalid())?;
+    let mut file = options.open(&path).await.map_err(|_| invalid())?;
     let metadata = file.metadata().await.map_err(|_| invalid())?;
     if !metadata.is_file() || metadata.len() != size {
         return Err(invalid());
     }
-    let mut bytes = Vec::with_capacity(size as usize + 1);
-    file.take(size + 1)
-        .read_to_end(&mut bytes)
-        .await
-        .map_err(|_| invalid())?;
-    if bytes.len() as u64 != size {
+    let mut response = http::Response::builder().header("accept-ranges", "bytes");
+    let len = if let Some(header) = range {
+        let Some((start, end)) = header
+            .to_str()
+            .ok()
+            .and_then(|r| codexly_service::workspace::byte_range(r, size))
+        else {
+            return response
+                .status(http::StatusCode::RANGE_NOT_SATISFIABLE)
+                .header("content-range", format!("bytes */{size}"))
+                .body(Vec::new())
+                .map_err(|_| invalid());
+        };
+        let end = end.min(start + RANGE_BYTES - 1);
+        file.seek(std::io::SeekFrom::Start(start))
+            .await
+            .map_err(|_| invalid())?;
+        response = response
+            .status(http::StatusCode::PARTIAL_CONTENT)
+            .header("content-range", format!("bytes {start}-{end}/{size}"));
+        end - start + 1
+    } else {
+        size
+    };
+    let _slot = if len > RANGE_BYTES {
+        Some(LARGE_READ.acquire().await.map_err(|_| invalid())?)
+    } else {
+        None
+    };
+    let mut bytes = vec![0; len as usize];
+    file.read_exact(&mut bytes).await.map_err(|_| invalid())?;
+    if file.metadata().await.map_err(|_| invalid())?.len() != size {
         return Err(invalid());
     }
     let media_type = item["mediaType"]
         .as_str()
         .and_then(|value| http::HeaderValue::from_str(value).ok())
         .unwrap_or_else(|| http::HeaderValue::from_static("application/octet-stream"));
-    Ok((bytes, media_type))
+    response
+        .header("content-type", media_type)
+        .header("content-length", len)
+        .body(bytes)
+        .map_err(|_| invalid())
 }
 
 pub async fn respond(
@@ -123,14 +158,18 @@ pub async fn respond(
             app.clone(),
             project,
             "attachment.export".into(),
-            json!({"taskId":task,"attachmentId":attachment,"maxBytes":MAX_PREVIEW_BYTES}),
+            json!({"taskId":task,"attachmentId":attachment,"thumbnail":request.uri().query().is_some_and(|q| q.split('&').any(|s|s == "thumbnail=1"))}),
             None,
         )
         .await?;
-        read_exported(&directory.join("engines/acp"), &attachment, &exported).await
+        read_exported(&directory.join("engines/acp"), &attachment, &exported,request.headers().get(http::header::RANGE)).await
     }
     .await;
-    let mut response = http::Response::new(Vec::new());
+    let mut response = result.unwrap_or_else(|_| {
+        let mut response = http::Response::new(Vec::new());
+        *response.status_mut() = http::StatusCode::NOT_FOUND;
+        response
+    });
     // 文本/PDF 预览使用 fetch；仅返回已按任务鉴权的正文，禁止浏览器长期缓存已撤销的引用。
     if main_webview && let Some(Some(origin)) = origin {
         response
@@ -153,15 +192,6 @@ pub async fn respond(
         http::header::CONTENT_SECURITY_POLICY,
         http::HeaderValue::from_static("default-src 'none'; base-uri 'none'; form-action 'none'"),
     );
-    match result {
-        Ok((bytes, media_type)) => {
-            *response.body_mut() = bytes;
-            response
-                .headers_mut()
-                .insert(http::header::CONTENT_TYPE, media_type);
-        }
-        Err(_) => *response.status_mut() = http::StatusCode::NOT_FOUND,
-    }
     response
 }
 
@@ -171,7 +201,7 @@ mod tests {
 
     fn exported(path: &Path, size: u64) -> Value {
         json!({"path":path, "mediaType":"application/octet-stream",
-            "attachment":{"id":"history-a","size":size,"mediaType":"application/pdf"}})
+            "attachment":{"id":"history-a","kind":"file","size":size,"mediaType":"application/pdf"}})
     }
 
     #[tokio::test]
@@ -180,13 +210,13 @@ mod tests {
         let path = root.path().join("preview.pdf");
         std::fs::write(&path, b"%PDF-").unwrap();
         let valid = exported(&path, 5);
-        let (body, content_type) = read_exported(root.path(), "history-a", &valid)
+        let response = read_exported(root.path(), "history-a", &valid, None)
             .await
             .unwrap();
-        assert_eq!(body, b"%PDF-");
-        assert_eq!(content_type, "application/pdf");
+        assert_eq!(response.body(), b"%PDF-");
+        assert_eq!(response.headers()["content-type"], "application/pdf");
         assert!(
-            read_exported(root.path(), "history-b", &valid)
+            read_exported(root.path(), "history-b", &valid, None)
                 .await
                 .is_err()
         );
@@ -200,7 +230,7 @@ mod tests {
             exported(&path, 4),
         ] {
             assert!(
-                read_exported(root.path(), "history-a", &invalid)
+                read_exported(root.path(), "history-a", &invalid, None)
                     .await
                     .is_err()
             );
@@ -210,13 +240,23 @@ mod tests {
             .write(true)
             .open(&path)
             .unwrap()
-            .set_len(MAX_PREVIEW_BYTES + 1)
+            .set_len(17 * 1024 * 1024)
             .unwrap();
-        let oversized = exported(&path, MAX_PREVIEW_BYTES + 1);
-        assert!(
-            read_exported(root.path(), "history-a", &oversized)
+        let large = exported(&path, 17 * 1024 * 1024);
+        let range = http::HeaderValue::from_static("bytes=1-3");
+        let part = read_exported(root.path(), "history-a", &large, Some(&range))
+            .await
+            .unwrap();
+        assert_eq!(part.status(), 206);
+        assert_eq!(part.headers()["content-range"], "bytes 1-3/17825792");
+        assert_eq!(part.body(), b"PDF");
+        let bad = http::HeaderValue::from_static("bytes=17825792-");
+        assert_eq!(
+            read_exported(root.path(), "history-a", &large, Some(&bad))
                 .await
-                .is_err()
+                .unwrap()
+                .status(),
+            416
         );
     }
 
@@ -233,7 +273,7 @@ mod tests {
         std::os::unix::fs::symlink(outside.path(), &parent_link).unwrap();
         for path in [link, parent_link.join("preview.pdf")] {
             assert!(
-                read_exported(root.path(), "history-a", &exported(&path, 5))
+                read_exported(root.path(), "history-a", &exported(&path, 5), None)
                     .await
                     .is_err()
             );

@@ -13,8 +13,9 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-const MAX_REQUESTS: usize = 32;
-const BUDGET: usize = 8 * 1024 * 1024;
+use codexly_service::acp_transport::{
+    CONTROL_REQUESTS, MAX_FRAME as BUDGET, MAX_REQUESTS, is_control,
+};
 const INVALID: &str = "ACP_HOST_TRANSPORT_INVALID_INPUT_FRAME";
 const OUTPUT: &str = "ACP_HOST_TRANSPORT_STDOUT_FAILED";
 type Status = Result<(), &'static str>;
@@ -33,16 +34,17 @@ pub struct Host {
     pub(crate) probes: mpsc::Sender<crate::agents::SnapshotProbe>,
     output: mpsc::Sender<Vec<u8>>,
     queued: Rc<Cell<usize>>,
+    drained: Rc<tokio::sync::Notify>,
     failed: CancellationToken,
     next: Cell<u64>,
     catalog: RefCell<HashMap<u64, Reply>>,
-    requests: RefCell<HashMap<i64, (CancellationToken, bool)>>,
+    requests: RefCell<HashMap<i64, (CancellationToken, bool, bool)>>,
 }
 
 fn frame(message: Value, available: usize) -> Result<Vec<u8>, &'static str> {
     let mut bytes = serde_json::to_vec(&message).map_err(|_| OUTPUT)?;
     // 首屏还可能包含活动正文和多条待审批。预算不足时只拒绝本次读取，不确认事件检查点。
-    if bytes.len() >= available && message.get("snapshotProjectId").is_some() {
+    if bytes.len() >= available && message["id"].is_i64() {
         bytes = serde_json::to_vec(&json!({"id":message["id"],"error":"ACP_HOST_REQUEST_FAILED"}))
             .map_err(|_| OUTPUT)?;
     }
@@ -51,10 +53,17 @@ fn frame(message: Value, available: usize) -> Result<Vec<u8>, &'static str> {
 }
 
 impl Host {
+    // 只暂停大流量生产者。主循环仍能处理取消、审批和目录回执，写端刷完一批后再唤醒。
+    pub(crate) async fn wait_output(&self) {
+        while self.queued.get() >= BUDGET / 2 || self.output.capacity() < 2048 {
+            self.drained.notified().await;
+        }
+    }
+
     pub(crate) fn send(&self, message: Value) -> Status {
-        let bytes = frame(message, BUDGET - self.queued.get())?;
+        let bytes = frame(message, BUDGET)?;
         let total = self.queued.get() + bytes.len();
-        if total > BUDGET || self.output.try_send(bytes).is_err() {
+        if bytes.len() > BUDGET || total > 2 * BUDGET || self.output.try_send(bytes).is_err() {
             self.failed.cancel();
             return Err(OUTPUT);
         }
@@ -73,7 +82,7 @@ impl Host {
 
     // 首屏可以在后台修复前先交付。先释放请求编号，响应和修复事件共用同一输出队列。
     pub(crate) fn complete(&self, id: i64, result: Result<Value, &str>) -> Status {
-        let (_, snapshot) = self.requests.borrow_mut().remove(&id).ok_or(INVALID)?;
+        let (_, snapshot, _) = self.requests.borrow_mut().remove(&id).ok_or(INVALID)?;
         self.send(match result {
             Ok(value) => {
                 let mut frame = json!({"id":id});
@@ -321,8 +330,9 @@ impl Host {
                 }
                 // 首发命名不占用聊天请求名额。饱和时保留目录预览，避免积压用户正文。
                 Some(_)=naming.next(), if !naming.is_empty()=>continue,
-                Some(title)=titles.recv()=>{
-                    if naming.len()<2 {naming.push(title.run(self));}
+                // 自动命名最多占一个生成名额，为用户主动发起的辅助生成保留另一个。
+                Some(title)=titles.recv(), if naming.is_empty()=>{
+                    naming.push(title.run(self));
                     continue;
                 }
                 Some(())=live.next(), if !live.is_empty()=>continue,
@@ -366,16 +376,29 @@ impl Host {
                     return Err(INVALID);
                 }
                 // 已响应的回合与快照修复仍由事件循环驱动，单独限制总量，避免挤占前台审批和中断名额。
-                if self.requests.borrow().len() >= MAX_REQUESTS
-                    || jobs.len() >= MAX_REQUESTS + self.sessions.max_capacity()
+                let control = is_control(&frame["method"]);
+                let limit = if control {
+                    CONTROL_REQUESTS
+                } else {
+                    MAX_REQUESTS
+                };
+                if self
+                    .requests
+                    .borrow()
+                    .values()
+                    .filter(|(_, _, c)| *c == control)
+                    .count()
+                    >= limit
+                    || jobs.len() >= MAX_REQUESTS + CONTROL_REQUESTS + self.sessions.max_capacity()
                 {
                     self.send(json!({"id":id,"error":"ACP_HOST_CAPACITY"}))?;
                     continue;
                 }
                 let cancel = CancellationToken::new();
-                self.requests
-                    .borrow_mut()
-                    .insert(id, (cancel.clone(), frame["method"] == "task.read"));
+                self.requests.borrow_mut().insert(
+                    id,
+                    (cancel.clone(), frame["method"] == "task.read", control),
+                );
                 jobs.push(async move {
                     let turn = (frame["method"] == "turn.steer"
                         && frame["params"]["queuedSubmissionId"].is_string())
@@ -392,6 +415,10 @@ impl Host {
                         );
                     let snapshot = frame["method"] == "task.read";
                     let (_, result) = self.dispatch(id, frame, cancel).await;
+                    // 快照在采集之前已等待，采集后不能让事件越过检查点。其他普通读取在这里让出主循环。
+                    if !snapshot && !turn && !control {
+                        self.wait_output().await;
+                    }
                     // 正常 task.read 返回快照对象。已提前交付的快照只返回空值，不能再次消费复用后的编号。
                     let responded = turn || (snapshot && matches!(result, Ok(Value::Null)));
                     (id, result, responded)
@@ -404,6 +431,7 @@ impl Host {
 pub async fn run(directory: std::path::PathBuf, application: Option<std::path::PathBuf>) -> Status {
     let (output, mut frames) = mpsc::channel(4096);
     let queued = Rc::new(Cell::new(0));
+    let drained = Rc::new(tokio::sync::Notify::new());
     let (probes, pending) = mpsc::channel(32);
     let (maintenance, releases) = mpsc::channel(1);
     // 只在启动时查询有效并行度。空闲缓存按原预算回收，忙时每个可用核心允许多保留一个会话。
@@ -425,6 +453,7 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
         agents: crate::agents::Catalog::new(directory, application),
         output,
         queued: queued.clone(),
+        drained: drained.clone(),
         failed: CancellationToken::new(),
         next: Cell::new(1),
         catalog: RefCell::default(),
@@ -447,6 +476,7 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
             .map_err(|_| OUTPUT)?
             .map_err(|_| OUTPUT)?;
             queued.set(queued.get() - written);
+            drained.notify_waiters();
         }
         Ok(())
     };
@@ -471,6 +501,11 @@ mod tests {
     fn snapshot_budget_includes_newline_and_never_acknowledges_a_rejected_snapshot() {
         let reply = json!({"id":7,"snapshotProjectId":"p","result":{"turns":["正文".repeat(64)]}});
         let len = serde_json::to_vec(&reply).unwrap().len();
+        let ordinary = frame(json!({"id":8,"result":"x".repeat(1024)}), 512).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&ordinary).unwrap(),
+            json!({"id":8,"error":"ACP_HOST_REQUEST_FAILED"})
+        );
         let accepted = frame(reply.clone(), len + 1).unwrap();
         assert_eq!(serde_json::from_slice::<Value>(&accepted).unwrap(), reply);
         let rejected = frame(reply, len).unwrap();

@@ -37,6 +37,49 @@ test("keeps pasted images in attachments instead of the text editor @cross-brows
   expect(pasteWasCanceled).toBe(true);
 });
 
+test("keeps consecutive UTF-8 pastes when their combined size needs a file link", async ({
+  page,
+}) => {
+  await page.goto("/p/codexly/t/task-1");
+  const prompt = page.getByRole("textbox", { name: "任务输入" });
+  for (const char of ["中", "文"]) {
+    await prompt.evaluate((element, value) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", value.repeat(180_000));
+      const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: clipboardData });
+      element.dispatchEvent(event);
+    }, char);
+  }
+  await expect(page.getByText("Pasted text.txt", { exact: true })).toBeVisible();
+  await expect(page.getByText("粘贴内容（作为文件发送）.txt", { exact: true })).toBeVisible();
+  await expect(prompt).toHaveAttribute("data-serialized-value", "");
+  const uploads = new Map<string, string>();
+  await page.route("**/v1/projects/codexly/attachments/*", async (route) => {
+    const kind = route.request().url().endsWith("/text") ? "text" : "file";
+    uploads.set(kind, route.request().postData() ?? "");
+    await route.fulfill({
+      status: 201,
+      json: {
+        attachment: {
+          id: "paste-" + kind,
+          name: kind + ".txt",
+          mediaType: "text/plain",
+          size: 540000,
+          kind,
+        },
+      },
+    });
+  });
+  const submitted = page.waitForRequest("**/v1/projects/codexly/submissions");
+  await page.getByRole("button", { exact: true, name: "提交" }).click();
+  expect((await submitted).postDataJSON()).toMatchObject({
+    input: { attachments: [{ id: "paste-text" }, { id: "paste-file" }] },
+  });
+  expect(uploads.get("text")?.includes("中".repeat(180_000))).toBe(true);
+  expect(uploads.get("file")?.includes("文".repeat(180_000))).toBe(true);
+});
+
 test("converts large pasted text into a submitted file attachment", async ({ page }) => {
   let uploadRequest:
     { contentType: string | undefined; postData: string | null; url: string } | undefined;

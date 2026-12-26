@@ -540,6 +540,8 @@ pub(super) async fn read(
         snapshot["acpSession"] = state;
         snapshot["contextUsage"] = live.context_usage()?;
     }
+    // 在采集活动投影之前等待，快照与对应的事件检查点之间不能插入新的增量。
+    host.wait_output().await;
     if cancel.is_cancelled() {
         return None;
     }

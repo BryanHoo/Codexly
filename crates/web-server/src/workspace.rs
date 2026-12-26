@@ -884,27 +884,70 @@ pub async fn open(
     Ok(Json(input))
 }
 
-fn byte_range(header: &str, size: u64) -> Option<(u64, u64)> {
-    let (left, right) = header.strip_prefix("bytes=")?.split_once('-')?;
-    if !left
-        .bytes()
-        .chain(right.bytes())
-        .all(|b| b.is_ascii_digit())
-    {
-        return None;
+/// 从同一打开句柄嗅探类型并分段读取，避免重复打开或在响应前分配整份正文。
+pub(super) async fn sniff(file: &mut tokio::fs::File, size: u64) -> io::Result<&'static str> {
+    use tokio::io::AsyncReadExt;
+    let mut header = [0u8; 16];
+    let n = size.min(header.len() as u64) as usize;
+    file.read_exact(&mut header[..n]).await?;
+    Ok(service::media_type("", &header[..n]))
+}
+
+pub(super) async fn stream_file(
+    mut file: tokio::fs::File,
+    size: u64,
+    headers: &axum::http::HeaderMap,
+    etag: Option<&str>,
+) -> Result<Response, Response> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+    let mut response = Response::builder()
+        .header("accept-ranges", "bytes")
+        .header("x-content-type-options", "nosniff");
+    if let Some(tag) = etag {
+        response = response.header("etag", tag);
+        if headers
+            .get("if-none-match")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|s| {
+                s.split(',').any(|v| {
+                    let v = v.trim();
+                    v == "*" || v.trim_start_matches("W/") == tag.trim_start_matches("W/")
+                })
+            })
+        {
+            return response
+                .status(StatusCode::NOT_MODIFIED)
+                .body(axum::body::Body::empty())
+                .map_err(|_| invalid());
+        }
     }
-    let last = size.checked_sub(1)?;
-    if left.is_empty() {
-        let length = right.parse::<u64>().ok()?;
-        return (length > 0).then_some((size.saturating_sub(length), last));
-    }
-    let start = left.parse().ok()?;
-    let end = if right.is_empty() {
-        last
+    let (start, length) = if let Some(range) = headers.get("range") {
+        let Some((start, end)) = range
+            .to_str()
+            .ok()
+            .and_then(|s| service::byte_range(s, size))
+        else {
+            return response
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header("content-range", format!("bytes */{size}"))
+                .body(axum::body::Body::empty())
+                .map_err(|_| invalid());
+        };
+        response = response
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header("content-range", format!("bytes {start}-{end}/{size}"));
+        (start, end - start + 1)
     } else {
-        right.parse::<u64>().ok()?.min(last)
+        (0, size)
     };
-    (start <= end).then_some((start, end))
+    file.seek(io::SeekFrom::Start(start))
+        .await
+        .map_err(|_| missing())?;
+    let body = axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(file.take(length)));
+    response
+        .header("content-length", length)
+        .body(body)
+        .map_err(|_| invalid())
 }
 
 async fn preview(
@@ -914,8 +957,6 @@ async fn preview(
     uri: Uri,
     headers: axum::http::HeaderMap,
 ) -> Result<Response, Response> {
-    use sha2::{Digest, Sha256};
-    use tokio::io::{AsyncReadExt, AsyncSeekExt};
     let root = file_root(&state, &path, &q).await?;
     let pdf = uri.path().ends_with("/pdf");
     let unavailable = || {
@@ -951,70 +992,36 @@ async fn preview(
         return Err(unavailable());
     }
     let size = metadata.len();
-    if !pdf {
-        let max = 20 * 1024 * 1024;
-        if size > max {
-            return Err(unavailable());
-        }
-        let mut bytes = Vec::with_capacity(size as usize);
-        file.take(max + 1)
-            .read_to_end(&mut bytes)
-            .await
-            .map_err(|_| unavailable())?;
-        let mime = service::media_type("", &bytes);
-        if bytes.len() as u64 > max
-            || !matches!(
-                mime,
-                "image/jpeg" | "image/png" | "image/webp" | "image/gif"
-            )
-        {
-            return Err(unavailable());
-        }
-        let etag = format!(
-            "\"{}\"",
-            codexly_service::encoding::encode_lower_hex(Sha256::digest(&bytes))
-        );
-        let matches = headers
-            .get("if-none-match")
-            .and_then(|s| s.to_str().ok())
-            .is_some_and(|s| {
-                s.split(',').any(|tag| {
-                    let tag = tag.trim();
-                    tag == "*" || tag.strip_prefix("W/").unwrap_or(tag) == etag
-                })
-            });
-        let mut response = if matches {
-            StatusCode::NOT_MODIFIED.into_response()
-        } else {
-            bytes.into_response()
-        };
-        let h = response.headers_mut();
-        h.insert("etag", HeaderValue::from_str(&etag).map_err(|_| invalid())?);
-        h.insert("content-type", HeaderValue::from_static(mime));
-        h.insert(
-            "cache-control",
-            HeaderValue::from_static("private, max-age=60"),
-        );
-        h.insert(
-            "x-content-type-options",
-            HeaderValue::from_static("nosniff"),
-        );
-        return Ok(response);
-    }
-    // 签名检查、范围定位和流式读取使用同一文件句柄，避免文件替换令校验失效。
-    let mut signature = [0u8; 5];
-    file.read_exact(&mut signature)
-        .await
-        .map_err(|_| unavailable())?;
-    if &signature != b"%PDF-" {
+    let mime = sniff(&mut file, size).await.map_err(|_| unavailable())?;
+    let supported = if pdf {
+        mime == "application/pdf"
+    } else {
+        matches!(
+            mime,
+            "image/jpeg" | "image/png" | "image/webp" | "image/gif"
+        )
+    };
+    if !supported {
         return Err(unavailable());
     }
-    let mut response = Response::builder()
-        .header("accept-ranges", "bytes")
-        .header("cache-control", "private, no-cache")
-        .header("content-type", "application/pdf")
-        .header("x-content-type-options", "nosniff")
-        .header(
+    // 用文件修订信息作为弱验证器，缓存命中时不再读完整张图片计算哈希。
+    let tag = (!pdf)
+        .then(|| service::revision_of(&metadata).map(|r| format!("W/\"{r}\"")))
+        .transpose()
+        .map_err(failure)?;
+    let mut response = stream_file(file, size, &headers, tag.as_deref()).await?;
+    let h = response.headers_mut();
+    h.insert("content-type", HeaderValue::from_static(mime));
+    h.insert(
+        "cache-control",
+        HeaderValue::from_static(if pdf {
+            "private, no-cache"
+        } else {
+            "private, max-age=60"
+        }),
+    );
+    if pdf {
+        h.insert(
             "content-disposition",
             disposition(
                 "inline",
@@ -1024,30 +1031,8 @@ async fn preview(
             )
             .ok_or_else(invalid)?,
         );
-    let (start, end) = if let Some(range) = headers.get("range") {
-        let Some((start, end)) = range.to_str().ok().and_then(|s| byte_range(s, size)) else {
-            return response
-                .status(StatusCode::RANGE_NOT_SATISFIABLE)
-                .header("content-range", format!("bytes */{size}"))
-                .body(axum::body::Body::empty())
-                .map_err(|_| invalid());
-        };
-        response = response
-            .status(StatusCode::PARTIAL_CONTENT)
-            .header("content-range", format!("bytes {start}-{end}/{size}"));
-        (start, end)
-    } else {
-        (0, size - 1)
-    };
-    file.seek(io::SeekFrom::Start(start))
-        .await
-        .map_err(|_| unavailable())?;
-    let length = end - start + 1;
-    let body = axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(file.take(length)));
-    response
-        .header("content-length", length)
-        .body(body)
-        .map_err(|_| invalid())
+    }
+    Ok(response)
 }
 
 pub fn disposition(kind: &str, name: &str) -> Option<HeaderValue> {

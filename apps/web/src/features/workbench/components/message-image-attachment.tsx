@@ -1,4 +1,5 @@
 import { useId, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { Download } from "lucide-react";
 import { MessageMarkdownImage } from "@codexly/ui/core/message-markdown-image";
 
 import { useTranslation } from "../../../i18n/i18n.js";
@@ -15,6 +16,7 @@ import { LanDownloadContextMenu } from "./lan-download-context-menu.js";
 
 type MessageImageAttachmentProps = Readonly<{
   name: string;
+  thumbnail?: boolean;
   triggerChildren?: ReactNode;
   triggerClassName?: string;
   url: string;
@@ -22,6 +24,7 @@ type MessageImageAttachmentProps = Readonly<{
 
 export function MessageImageAttachment({
   name,
+  thumbnail,
   triggerChildren,
   triggerClassName,
   url,
@@ -53,7 +56,7 @@ export function MessageImageAttachment({
                 decoding="async"
                 height={160}
                 loading="lazy"
-                src={url}
+                src={thumbnail ? `${url}?thumbnail=1` : url}
                 width={160}
               />
             )}
@@ -71,6 +74,17 @@ export function MessageImageAttachment({
             <DialogTitle className="min-w-0 flex-1 truncate text-body-small" id={titleId}>
               {name}
             </DialogTitle>
+            {triggerChildren === undefined && (
+              <Button asChild className="me-10" size="icon" variant="ghost">
+                <a
+                  href={url}
+                  download={name}
+                  aria-label={t("timeline.downloadAttachment", { name })}
+                >
+                  <Download aria-hidden="true" />
+                </a>
+              </Button>
+            )}
           </header>
           <ImagePreview alt={name} src={url} />
         </section>

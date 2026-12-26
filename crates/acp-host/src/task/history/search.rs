@@ -200,7 +200,11 @@ pub(in crate::task) async fn request(
             {
                 return None;
             }
-            let _slot = host.cold_searches.try_acquire().ok()?;
+            let _slot = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return None,
+                slot = host.cold_searches.acquire() => slot.ok()?,
+            };
             view.close_session().await;
             replay::load(host, scope, &task, &key, &dir, &cancel, (head, None)).await?;
         }

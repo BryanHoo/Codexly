@@ -34,6 +34,8 @@ Choose a model and the permission, reasoning, and session options published by t
 
 In a computer browser or desktop, drop files or images onto the center area of the intended task pane to attach them there. Other panes are unaffected, and nothing is sent automatically. Desktop accepts files from the system file manager; browsers use files from the current device. On mobile, use the attachment picker or supported paste actions. If import fails, check the reported file type or size before retrying.
 
+Long pastes become text attachments. When the message, file names and inline text would exceed 1 MiB together, Codexly sends the extra text as a file. The agent needs access to that file to use its contents.
+
 A message can include up to 1 GiB of regular files, with a limit of 512 MiB per file. Each message can also include up to 50 images, with a limit of 50 MiB per image and 256 MiB total. When images exceed the ACP inline transfer limit, Codexly sends compressed previews with links to the originals.
 
 Select **Add folder** from the attachment menu to reference a directory on the computer running Codexly. When accessing Web over the LAN, choose the folder under **Deployment host**. On desktop, you can also drag in a folder from the file manager. A folder attachment sends a directory reference. Agents that support additional working directories can add it to the session workspace.

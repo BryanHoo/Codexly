@@ -1,6 +1,6 @@
 use super::*;
 use axum::{
-    extract::{Multipart, Path},
+    extract::{Multipart, Path, Query},
     http::HeaderMap,
 };
 use codexly_service::{encoding::encode_lower_hex, workspace};
@@ -255,13 +255,7 @@ async fn prepare(
     let mut budget = workspace::AttachmentBudget::default();
     let (mut files, mut images, mut texts) = (vec![], vec![], vec![]);
     let mut directories = Vec::new();
-    let mut text_bytes = 0;
-    let mut within_budget = |kind: &str, size: u64| {
-        if kind == "text" {
-            text_bytes += size;
-        }
-        text_bytes <= 6 * 1024 * 1024 && (kind == "directory" || budget.add(kind, size).is_ok())
-    };
+    let mut inline = workspace::InlineTextBudget::new(text);
     for reference in attachments {
         let (item, path, size) = if let Some((state, project)) = upload {
             let id = reference["id"].as_str().ok_or_else(invalid)?;
@@ -276,7 +270,7 @@ async fn prepare(
                     .ok_or_else(attachment_missing)?;
                 let kind = item["kind"].as_str().ok_or_else(invalid)?;
                 let size = item["size"].as_u64().ok_or_else(invalid)?;
-                if !within_budget(kind, size) {
+                if kind != "directory" && budget.add(kind, size).is_err() {
                     return Err(too_large());
                 }
                 continue;
@@ -306,18 +300,23 @@ async fn prepare(
             directories.push(json!({"path":target,"name":item["name"]}));
             continue;
         }
-        if !within_budget(kind, size) {
+        if budget.add(kind, size).is_err() {
             return Err(too_large());
         }
         match kind {
-            "text" => {
-                let content = tokio::fs::read_to_string(&path)
-                    .await
-                    .map_err(|_| invalid())?;
-                texts.push(json!({"name":item["name"],"text":content}));
-            }
-            "file" => {
-                files.push(json!({"name":item["name"],"mediaType":item["mediaType"],"path":path}))
+            "file" | "text" => {
+                if kind == "text"
+                    && let Some(content) = inline
+                        .read(&path, item["name"].as_str().ok_or_else(invalid)?, size)
+                        .await
+                        .map_err(|_| invalid())?
+                {
+                    texts.push(json!({"name":item["name"],"text":content}));
+                } else {
+                    files.push(
+                        json!({"name":item["name"],"mediaType":item["mediaType"],"path":path}),
+                    )
+                }
             }
             "image" => {
                 images.push(json!({"detail":"auto","mediaType":item["mediaType"],"path":path}))
@@ -423,6 +422,7 @@ pub async fn read(
 async fn export(
     state: &Server,
     params: &HashMap<String, String>,
+    thumbnail: bool,
 ) -> Result<(PathBuf, Value), Response> {
     let project = catalog::scope(params).ok_or_else(missing)?;
     let task = &params["task"];
@@ -435,7 +435,7 @@ async fn export(
     let exported = host::call(
         state,
         "attachment.export",
-        json!({"taskId":task,"attachmentId":id}),
+        json!({"taskId":task,"attachmentId":id,"thumbnail":thumbnail}),
         scope,
     )
     .await?;
@@ -455,10 +455,11 @@ async fn export(
 pub async fn history(
     State(state): State<App>,
     Path(params): Path<HashMap<String, String>>,
+    Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
-    use tokio::io::AsyncReadExt;
-    let (path, item) = export(&state, &params).await?;
+    let thumbnail = query.get("thumbnail").is_some_and(|v| v == "1");
+    let (path, item) = export(&state, &params, thumbnail).await?;
     let kind = item["kind"].as_str().ok_or_else(invalid)?;
     let limit = workspace::max_content_bytes(kind).map_err(|_| invalid())?;
     let size = item["size"]
@@ -467,37 +468,34 @@ pub async fn history(
         .ok_or_else(too_large)?;
     let mut file = tokio::fs::File::open(&path)
         .await
-        .map_err(|_| attachment_missing())?
-        .take(size + 1);
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)
-        .await
         .map_err(|_| attachment_missing())?;
-    if bytes.len() as u64 != size {
+    let metadata = file.metadata().await.map_err(|_| attachment_missing())?;
+    if !metadata.is_file() || metadata.len() != size {
         return Err(attachment_missing());
     }
     let name = item["name"].as_str().unwrap_or("attachment");
     let mime = if kind == "text" {
         "text/plain; charset=utf-8"
     } else {
-        workspace::media_type("", &bytes)
+        super::workspace::sniff(&mut file, size)
+            .await
+            .map_err(|_| attachment_missing())?
     };
-    let etag = format!("\"{}\"", encode_lower_hex(Sha256::digest(&bytes)));
-    let mut response = if headers
-        .get("if-none-match")
-        .is_some_and(|v| v == etag.as_str())
-    {
-        StatusCode::NOT_MODIFIED.into_response()
-    } else {
-        bytes.into_response()
-    };
+    // 任务授权和摘要核验由宿主完成，历史 ID 含内容摘要，旧队列 ID 仍按不可变引用隔离。
+    let etag = format!(
+        "\"{}\"",
+        encode_lower_hex(Sha256::digest(format!(
+            "{}:{thumbnail}",
+            params["attachment"]
+        )))
+    );
+    let mut response = super::workspace::stream_file(file, size, &headers, Some(&etag)).await?;
     let h = response.headers_mut();
     h.insert("content-type", HeaderValue::from_static(mime));
     h.insert(
         "cache-control",
         HeaderValue::from_static("private, max-age=300"),
     );
-    h.insert("etag", HeaderValue::from_str(&etag).map_err(|_| invalid())?);
     if mime == "application/pdf" {
         h.insert(
             "content-disposition",
@@ -515,7 +513,7 @@ pub async fn open(
     if body.map_err(|_| invalid())?.0 != json!({}) {
         return Err(invalid());
     }
-    let (path, item) = export(&state, &params).await?;
+    let (path, item) = export(&state, &params, false).await?;
     if item["kind"] != "file" {
         return Err(invalid());
     }

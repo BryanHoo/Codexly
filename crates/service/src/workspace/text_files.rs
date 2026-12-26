@@ -38,7 +38,7 @@ pub struct SavedTextFile {
     pub revision: Option<String>,
 }
 
-fn revision_of(metadata: &Metadata) -> Result<String, WorkspaceError> {
+pub fn revision_of(metadata: &Metadata) -> Result<String, WorkspaceError> {
     // 元数据标记用于缓存校验，不代替保存时的全文 SHA-256；忽略读取导致变化的 atime。
     let mut fingerprint = format!(
         "{}:{:?}:{:?}",

@@ -141,7 +141,7 @@ pub(in crate::task::history) async fn export(
     tokio::task::spawn_blocking(move || {
         let (dir, stored) = location(&root, &key, &name)?;
         let record = attachments::verified(&dir, &key, &task, stored)?;
-        let mut result = attachments::export_from(&dir, &key, &record, max)?;
+        let mut result = attachments::export_from(&dir, &key, &record, max, false)?;
         result["attachment"]["id"] = json!(name);
         Some(result)
     })
@@ -169,9 +169,7 @@ pub(super) async fn resolve(host: &Host, row: &Value) -> Option<Value> {
     tokio::task::spawn_blocking(move || {
         let key = encode_lower_hex(Sha256::digest(task.as_bytes()));
         let mut budget = workspace::AttachmentBudget::default();
-        let mut remaining = workspace::max_content_bytes("text")
-            .ok()?
-            .checked_sub(input["text"].as_str()?.len())?;
+        let mut inline = workspace::InlineTextBudget::new(input["text"].as_str()?);
         for file in refs {
             let id = file["id"].as_str()?;
             let (item, path) = if legacy(id) {
@@ -190,7 +188,7 @@ pub(super) async fn resolve(host: &Host, row: &Value) -> Option<Value> {
                 let kind = item["kind"].as_str()?;
                 let size = usize::try_from(item["size"].as_u64()?).ok()?;
                 let name = item["name"].as_str()?;
-                if kind == "directory" || kind == "text" {
+                if kind == "directory" || (kind == "text" && inline.reserve(name, size as u64)) {
                     if kind == "directory" {
                         if size > 32768 || item["mediaType"] != "inode/directory" {
                             return None;
@@ -203,7 +201,6 @@ pub(super) async fn resolve(host: &Host, row: &Value) -> Option<Value> {
                             .as_array_mut()?
                             .push(json!({"name":name,"path":path}));
                     } else {
-                        remaining = remaining.checked_sub(size)?.checked_sub(name.len())?;
                         if item["mediaType"] != "text/plain" {
                             return None;
                         }
@@ -215,7 +212,7 @@ pub(super) async fn resolve(host: &Host, row: &Value) -> Option<Value> {
                     continue;
                 }
                 budget.add(kind, size as u64).ok()?;
-                let exported = attachments::export_from(&dir, &key, &record, size as u64)?;
+                let exported = attachments::export_from(&dir, &key, &record, size as u64, false)?;
                 (item.clone(), PathBuf::from(absolute(&exported["path"])?))
             };
             let name = &item["name"];
@@ -224,16 +221,19 @@ pub(super) async fn resolve(host: &Host, row: &Value) -> Option<Value> {
                 "image" => input["images"]
                     .as_array_mut()?
                     .push(json!({"path":path,"mediaType":mime,"detail":"auto"})),
-                "file" => input["files"]
-                    .as_array_mut()?
-                    .push(json!({"path":path,"mediaType":mime,"name":name})),
-                "text" => {
-                    let bytes = attachments::read(&path, remaining)?;
-                    remaining = remaining.checked_sub(bytes.len() + name.as_str()?.len())?;
+                "text" if legacy(id) && inline.reserve(name.as_str()?, item["size"].as_u64()?) => {
+                    let bytes =
+                        attachments::read(&path, workspace::max_content_bytes("text").ok()?)?;
+                    if item["size"] != bytes.len() {
+                        return None;
+                    }
                     input["textAttachments"]
                         .as_array_mut()?
                         .push(json!({"name":name,"text":String::from_utf8(bytes).ok()?}));
                 }
+                "file" | "text" => input["files"]
+                    .as_array_mut()?
+                    .push(json!({"path":path,"mediaType":mime,"name":name})),
                 _ => return None,
             }
         }

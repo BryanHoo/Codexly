@@ -8,11 +8,14 @@ fn webp(image: &DynamicImage, limit: usize) -> Option<Vec<u8>> {
     (encoded.get_ref().len() <= limit).then(|| encoded.into_inner())
 }
 
-fn preview(data: &[u8], png: bool, limit: usize) -> Option<Vec<u8>> {
+fn decode(
+    source: impl std::io::BufRead + std::io::Seek,
+    render: impl FnOnce(&DynamicImage, u32) -> Option<Vec<u8>>,
+) -> Option<Vec<u8>> {
     // 多个会话可能同时提交超大截图，限制宿主内同时解码的数量，普通内联图片不经过此锁。
     static DECODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = DECODE.lock().ok()?;
-    let mut decoder = ImageReader::new(Cursor::new(data))
+    let mut decoder = ImageReader::new(source)
         .with_guessed_format()
         .ok()?
         .into_decoder()
@@ -24,23 +27,38 @@ fn preview(data: &[u8], png: bool, limit: usize) -> Option<Vec<u8>> {
     let orientation = decoder.orientation().ok()?;
     let mut image = DynamicImage::from_decoder(decoder).ok()?;
     image.apply_orientation(orientation);
-    // 截图先保留原始分辨率。其余预览只缩小一次，不在上一档的缩略图上反复采样。
-    let longest = width.max(height);
-    if (png || longest <= 2048)
-        && longest <= 16383
-        && let Some(bytes) = webp(&image, limit)
-    {
-        return Some(bytes);
-    }
-    for edge in [2048, 1280, 768, 384] {
-        if longest <= edge {
-            continue;
+    render(&image, width.max(height))
+}
+
+pub(in crate::task::history) fn thumbnail(file: File) -> Option<Vec<u8>> {
+    decode(std::io::BufReader::new(file), |image, longest| {
+        if longest <= 480 {
+            webp(image, 1024 * 1024)
+        } else {
+            webp(&image.thumbnail(480, 480), 1024 * 1024)
         }
-        if let Some(bytes) = webp(&image.thumbnail(edge, edge), limit) {
+    })
+}
+
+fn preview(data: &[u8], png: bool, limit: usize) -> Option<Vec<u8>> {
+    decode(Cursor::new(data), |image, longest| {
+        // 截图先保留原始分辨率。其余预览只缩小一次，不在上一档的缩略图上反复采样。
+        if (png || longest <= 2048)
+            && longest <= 16383
+            && let Some(bytes) = webp(image, limit)
+        {
             return Some(bytes);
         }
-    }
-    None
+        for edge in [2048, 1280, 768, 384] {
+            if longest <= edge {
+                continue;
+            }
+            if let Some(bytes) = webp(&image.thumbnail(edge, edge), limit) {
+                return Some(bytes);
+            }
+        }
+        None
+    })
 }
 
 pub(super) fn append(

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 export type ReadLiveCommandOutput = (cursor: number, signal: AbortSignal) => Promise<unknown>;
 
-type Page = Readonly<{ text: string; cursor: number; done: boolean }>;
+type Page = Readonly<{ text: string; cursor: number; done: boolean; reset?: true }>;
 const outputLimit = 256 * 1024;
 
 function isPage(value: unknown, cursor: number): value is Page {
@@ -12,8 +12,12 @@ function isPage(value: unknown, cursor: number): value is Page {
     "text" in value &&
     typeof value.text === "string" &&
     "cursor" in value &&
-    value.cursor === cursor + value.text.length &&
-    value.cursor <= outputLimit &&
+    typeof value.cursor === "number" &&
+    Number.isSafeInteger(value.cursor) &&
+    value.text.length <= outputLimit &&
+    ("reset" in value
+      ? value.reset === true && value.cursor > cursor
+      : value.cursor === cursor + value.text.length) &&
     "done" in value &&
     typeof value.done === "boolean"
   );
@@ -54,7 +58,9 @@ export function LiveCommandOutput({
         if (!isPage(page, cursor)) throw new Error("Invalid command output page");
         request.signal.throwIfAborted();
         cursor = page.cursor;
-        text += page.text;
+        // 游标记录原文位置。宿主滚动窗口后替换首尾预览，避免重复拼接和持续持有旧正文。
+        text = page.reset ? page.text : text + page.text;
+        if (text.length > outputLimit) throw new Error("Invalid command output window");
         if (page.text || page.done) setState({ text, done: page.done });
         if (page.done) return;
       }

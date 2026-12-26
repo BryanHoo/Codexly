@@ -17,6 +17,7 @@ import {
   MAX_AGENT_IMAGES,
   MAX_AGENT_IMAGE_BYTES,
   MAX_AGENT_IMAGE_TOTAL_BYTES,
+  MAX_AGENT_TEXT_BYTES,
 } from "@codexly/protocol";
 import { ArrowDown, ArrowUp, LoaderCircle, Pencil, SendHorizontal, X } from "lucide-react";
 
@@ -330,6 +331,7 @@ export function WorkbenchComposerView(props: WorkbenchComposerViewProps) {
             imageAccept={AGENT_IMAGE_ACCEPT}
             largePasteCharacterThreshold={LARGE_PASTE_CHARACTER_THRESHOLD}
             maxFileSize={MAX_AGENT_FILE_BYTES}
+            maxTextSize={MAX_AGENT_TEXT_BYTES}
             maxFileTotalSize={MAX_AGENT_FILE_TOTAL_BYTES}
             maxImageSize={MAX_AGENT_IMAGE_BYTES}
             maxImages={MAX_AGENT_IMAGES}

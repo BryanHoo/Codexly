@@ -53,7 +53,9 @@ export function MessageFileAttachment({
     </Attachment>
   );
   const kind = classifyMessageAttachment(attachment);
-  if (kind === "pdf") {
+  // 大型历史文件不要经自定义 URI 整份拷进 WebView，交给已校验任务归属的系统打开入口。
+  const openNative = projectId && taskId && attachment.id.startsWith("history-") && attachment.size > 16 * 1024 * 1024;
+  if (kind === "pdf" && !openNative) {
     return (
       <PdfAttachment
         name={attachment.name}
@@ -68,9 +70,10 @@ export function MessageFileAttachment({
           className,
         )}
         onOpen={() => {
-          void nativeClient
-            .openProject("temporary", undefined, { appId: "system-default", path: attachment.id })
-            .catch(notifyActionError);
+          const open = projectId && taskId && attachment.id.startsWith("history-")
+            ? nativeClient.openTaskAttachment(projectId, taskId, attachment.id)
+            : nativeClient.openProject("temporary", undefined, { appId: "system-default", path: attachment.id });
+          void open.catch(notifyActionError);
         }}
       >
         {content}
@@ -87,7 +90,7 @@ export function MessageFileAttachment({
       triggerClassName={triggerClassName}
       url={url}
     />
-  ) : markdown && projectId && taskId ? (
+  ) : (markdown || openNative) && projectId && taskId ? (
     <button
       type="button"
       className={triggerClassName}

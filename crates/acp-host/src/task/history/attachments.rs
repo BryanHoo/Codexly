@@ -127,7 +127,7 @@ impl Pending {
     // 大文件只用固定缓冲区。同一次读取同时写入独立历史副本和 Agent 副本，保证两端字节完全一致。
     pub(super) fn file(
         &mut self,
-        source: File,
+        source: impl Read,
         size: usize,
         name: &str,
         mime: &str,
@@ -460,16 +460,22 @@ pub(super) fn verified(base: &Path, key: &str, task: &str, stored: &str) -> Opti
     (size > 0 && expected == stored).then_some(record)
 }
 
-fn export_cached(dir: &Path, key: &str, id: &str, max: u64) -> Option<Value> {
+fn export_cached(dir: &Path, key: &str, id: &str, max: u64, thumbnail: bool) -> Option<Value> {
     // 附件先于历史头发布。无 current 时即使磁盘已有引用也不能对外导出。
     if !fs::symlink_metadata(dir.join("current")).ok()?.is_file() {
         return None;
     }
     let base = folder(dir, CONTENT, false)?;
-    export_from(&base, key, &reference(&base, key, id)?, max)
+    export_from(&base, key, &reference(&base, key, id)?, max, thumbnail)
 }
 
-pub(super) fn export_from(base: &Path, key: &str, record: &Value, max: u64) -> Option<Value> {
+pub(super) fn export_from(
+    base: &Path,
+    key: &str,
+    record: &Value,
+    max: u64,
+    thumbnail: bool,
+) -> Option<Value> {
     let id = record["attachment"]["id"].as_str()?;
     let item = &record["attachment"];
     let blob = record["blobKey"].as_str().filter(|v| hex(v))?;
@@ -478,19 +484,19 @@ pub(super) fn export_from(base: &Path, key: &str, record: &Value, max: u64) -> O
     let mime = item["mediaType"].as_str()?;
     // 导出扩展名只来自允许的媒体类型，URI 中的文件名不能让系统执行下载内容。
     let extension = match (kind, mime) {
-        ("text", "text/plain") => "txt",
+        ("text", "text/plain") | ("file", "text/plain") => "txt",
         ("image", "image/png") => "png",
         ("image", "image/jpeg") => "jpg",
         ("image", "image/gif") => "gif",
         ("image", "image/webp") => "webp",
         ("file", "application/octet-stream") => "bin",
+        ("file", "application/pdf") => "pdf",
         ("file", "audio/mpeg") => "mp3",
         ("file", "audio/wav" | "audio/x-wav") => "wav",
         ("file", "audio/ogg") => "ogg",
         ("file", value)
             if audio_type(value).is_some()
                 || value == workspace::media_type(item["name"].as_str()?, &[])
-                || value == "application/pdf"
                 || matches!(
                     value,
                     "image/png" | "image/jpeg" | "image/webp" | "image/gif"
@@ -514,6 +520,8 @@ pub(super) fn export_from(base: &Path, key: &str, record: &Value, max: u64) -> O
         return None;
     }
     let exports = folder(&folder(base, "exports", true)?, key, true)?;
+    let thumbnail = thumbnail && kind == "image";
+    let extension = if thumbnail { "thumb.webp" } else { extension };
     let path = exports.join(format!("{}.{extension}", hash(id.as_bytes())));
     // 流式复验，避免为旧缓存中的大文件分配与正文等大的缓冲区。
     let mut source = file.take(size + 1);
@@ -530,7 +538,9 @@ pub(super) fn export_from(base: &Path, key: &str, record: &Value, max: u64) -> O
         header.extend_from_slice(&buf[..n.min(12 - header.len())]);
         total += n;
         hash.update(&buf[..n]);
-        temp.write_all(&buf[..n]).ok()?;
+        if !thumbnail {
+            temp.write_all(&buf[..n]).ok()?;
+        }
     }
     if total != len
         || encode_lower_hex(hash.finalize()) != blob
@@ -538,6 +548,20 @@ pub(super) fn export_from(base: &Path, key: &str, record: &Value, max: u64) -> O
             && workspace::media_type("", &header) != mime)
     {
         return None;
+    }
+    if thumbnail {
+        // 只解码已核对任务引用、签名和摘要的图像，原图和缩略图使用不同导出路径。
+        let mut file = source.into_inner();
+        file.rewind().ok()?;
+        let bytes = input::images::thumbnail(file)?;
+        temp.write_all(&bytes).ok()?;
+        temp.persist(&path).ok()?;
+        let mut preview = item.clone();
+        preview["mediaType"] = json!("image/webp");
+        preview["size"] = json!(bytes.len());
+        return Some(
+            json!({"path":project_path(&path),"mediaType":"image/webp","attachment":preview}),
+        );
     }
     temp.persist(&path).ok()?;
     Some(json!({"path":project_path(&path),"mediaType":mime,"attachment":item}))
@@ -552,6 +576,7 @@ pub(in crate::task) async fn export(
     cancel: &CancellationToken,
 ) -> Option<Value> {
     let attachment = params["attachmentId"].as_str()?;
+    let thumbnail = params["thumbnail"] == true;
 
     let max = match params.get("maxBytes") {
         Some(n) => n.as_u64().filter(|n| *n <= SAFE)?,
@@ -575,7 +600,7 @@ pub(in crate::task) async fn export(
         )?;
         let key = hash(task.as_bytes());
         let record = verified(&base, &key, &task, &name)?;
-        export_from(&base, &key, &record, max)
+        export_from(&base, &key, &record, max, thumbnail)
     })
     .await
     .ok()?;
@@ -584,7 +609,7 @@ pub(in crate::task) async fn export(
     }
     let (key, dir, _) = acquire(host, view, id).await?;
     let attachment = attachment.to_owned();
-    tokio::task::spawn_blocking(move || export_cached(&dir, &key, &attachment, max))
+    tokio::task::spawn_blocking(move || export_cached(&dir, &key, &attachment, max, thumbnail))
         .await
         .ok()?
 }
@@ -592,6 +617,38 @@ pub(in crate::task) async fn export(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_thumbnail_checks_task_and_preserves_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut stage = Pending::new(dir.path(), "t".into());
+        let mut png = io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(960, 240)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let bytes = png.into_inner();
+        let item = stage.save("s.png", "image", "image/png", &bytes).unwrap();
+        stage.publish(false).unwrap().commit();
+        fs::write(dir.path().join("current"), "{}").unwrap();
+        let export = |task: &[u8], thumb| {
+            export_cached(
+                dir.path(),
+                &hash(task),
+                item["id"].as_str().unwrap(),
+                SAFE,
+                thumb,
+            )
+        };
+        assert!(export(b"other", true).is_none());
+        let full = export(b"t", false).unwrap();
+        let preview = export(b"t", true).unwrap();
+        assert_eq!(preview["attachment"]["mediaType"], "image/webp");
+        let data = fs::read(preview["path"].as_str().unwrap()).unwrap();
+        assert_eq!(preview["attachment"]["size"], data.len());
+        let image = image::load_from_memory(&data).unwrap();
+        assert_eq!((image.width(), image.height()), (480, 120));
+        assert_eq!(fs::read(full["path"].as_str().unwrap()).unwrap(), bytes);
+    }
 
     #[test]
     fn history_media_retry_and_export_rejects_incorrect_image_type() {
@@ -609,7 +666,9 @@ mod tests {
             published.commit();
         }
         fs::write(dir.path().join("current"), "{}").unwrap();
-        assert!(export_cached(dir.path(), &hash(b"test"), &id, bytes.len() as u64).is_none());
+        assert!(
+            export_cached(dir.path(), &hash(b"test"), &id, bytes.len() as u64, false).is_none()
+        );
     }
 
     #[tokio::test]
@@ -665,7 +724,7 @@ mod tests {
         first.publish(false).unwrap().commit();
         let key = hash(b"t");
         let id = item["id"].as_str().unwrap();
-        assert!(export_cached(dir.path(), &key, id, 100).is_none());
+        assert!(export_cached(dir.path(), &key, id, 100, false).is_none());
         let (retry, _) = stage("内容");
         retry.publish(false).unwrap().commit();
         let (changed, _) = stage("变动");

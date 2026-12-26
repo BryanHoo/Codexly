@@ -545,6 +545,52 @@ pub const MAX_FILE_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 pub const MAX_IMAGE_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_IMAGES: u64 = 50;
 
+/// 内联正文、文件名、附件按 UTF-8 合计。放不下的文本走已授权的普通文件链接，
+/// 不提前读入内存，也不占用后续较小文本的额度。
+pub struct InlineTextBudget(usize);
+
+impl InlineTextBudget {
+    pub fn new(prompt: &str) -> Self {
+        Self(MAX_TEXT_BYTES.saturating_sub(prompt.len()))
+    }
+
+    pub fn reserve(&mut self, name: &str, size: u64) -> bool {
+        let Some(left) = self
+            .0
+            .checked_sub(name.len())
+            .and_then(|n| n.checked_sub(usize::try_from(size).ok()?))
+        else {
+            return false;
+        };
+        self.0 = left;
+        true
+    }
+
+    pub async fn read(
+        &mut self,
+        path: &Path,
+        name: &str,
+        size: u64,
+    ) -> Result<Option<String>, WorkspaceError> {
+        if size == 0 || size > MAX_TEXT_BYTES as u64 {
+            return Err(WorkspaceError::InvalidPath);
+        }
+        if !self.reserve(name, size) {
+            return Ok(None);
+        }
+        let mut text = String::with_capacity(size as usize);
+        tokio::fs::File::open(path)
+            .await?
+            .take(size + 1)
+            .read_to_string(&mut text)
+            .await?;
+        if text.len() as u64 != size {
+            return Err(WorkspaceError::InvalidPath);
+        }
+        Ok(Some(text))
+    }
+}
+
 #[derive(Default)]
 pub struct AttachmentBudget {
     file_bytes: u64,

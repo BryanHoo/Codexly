@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
@@ -10,6 +10,19 @@ const imageUrl = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://ww
 
 beforeEach(async () => {
   await changeAppLanguage("zh-CN");
+});
+
+test("缩略图不可用时仍可打开原始附件", async () => {
+  const openOriginal = vi.fn();
+  await using screen = await render(
+    <TooltipProvider>
+      <MessageImageAttachment name="large.png" url="data:image/png,invalid?acp=1" thumbnail openOriginal={openOriginal} />
+    </TooltipProvider>,
+  );
+  await expect.element(screen.getByRole("img", { name: "large.png" })).toHaveAttribute("src", "data:image/png,invalid?acp=1&thumbnail=1");
+  await screen.getByRole("button", { name: "查看图片 large.png" }).click();
+  await screen.getByRole("button", { name: "打开附件 large.png" }).click();
+  expect(openOriginal).toHaveBeenCalledOnce();
 });
 
 test("图片弹窗支持放大、缩小、复位，重新打开时恢复完整图片", async () => {

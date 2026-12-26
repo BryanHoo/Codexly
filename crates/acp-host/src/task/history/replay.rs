@@ -1,4 +1,5 @@
 pub(super) mod align;
+mod archives;
 pub(super) mod digest;
 pub(super) mod items;
 pub(super) mod legacy;
@@ -193,6 +194,12 @@ fn stage(
     let mut started = false;
     let mut next = None;
     loop {
+        // 冷回放已在阻塞线程中。大段续文或工具结果在消费下一条通知前落盘。
+        if let Some(turn) = &mut current
+            && turn.items.overflow.archives.needs_flush()
+        {
+            turn.items.overflow.archives.flush(dir);
+        }
         let update = match next.take().or_else(|| steering::event(&mut rx))? {
             ReplayEvent::Start => {
                 // 供应商重试不能把两次 load 的内容拼接为同一份历史。

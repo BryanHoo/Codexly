@@ -213,7 +213,11 @@ impl Catalog {
         {
             return Err(FAILED);
         }
-        let _slot = self.generations.try_acquire().map_err(|_| FAILED)?;
+        let _slot = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(FAILED),
+            slot = self.generations.acquire() => slot.map_err(|_| FAILED)?,
+        };
         let engine = prefs["defaultAgent"].as_str().ok_or(FAILED)?;
         let title = purpose == "title";
         let stop = cancel.child_token();

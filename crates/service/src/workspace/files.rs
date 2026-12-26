@@ -189,6 +189,30 @@ pub async fn read_source_target(
     })
 }
 
+/// 两端对单段 Range 请求采用相同的闭区间和越界语义。
+pub fn byte_range(header: &str, size: u64) -> Option<(u64, u64)> {
+    let (left, right) = header.strip_prefix("bytes=")?.split_once('-')?;
+    if !left
+        .bytes()
+        .chain(right.bytes())
+        .all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let last = size.checked_sub(1)?;
+    if left.is_empty() {
+        let length = right.parse::<u64>().ok()?;
+        return (length > 0).then_some((size.saturating_sub(length), last));
+    }
+    let start = left.parse().ok()?;
+    let end = if right.is_empty() {
+        last
+    } else {
+        right.parse::<u64>().ok()?.min(last)
+    };
+    (start <= end).then_some((start, end))
+}
+
 #[cfg(test)]
 #[path = "files_symlink_tests.rs"]
 mod symlink_tests;

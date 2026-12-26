@@ -200,11 +200,11 @@ test("opens message images in a preview dialog @cross-browser", async ({ context
                     ...item,
                     attachments: [
                       {
-                        id: "history/image-1",
+                        id: "history-dir/image-1",
                         kind: "image",
                         mediaType: "image/png",
                         name: "diagram.png",
-                        size: 68,
+                        size: 70000,
                       },
                     ],
                     skills: [],
@@ -217,7 +217,7 @@ test("opens message images in a preview dialog @cross-browser", async ({ context
       },
     });
   });
-  await page.route("**/attachments/history%2Fimage-1", async (route) => {
+  await page.route("**/attachments/history-dir%2Fimage-1*", async (route) => {
     await route.fulfill({
       body: Buffer.from(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -255,9 +255,16 @@ test("opens message images in a preview dialog @cross-browser", async ({ context
   expect(attachmentBounds?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(textBounds?.y ?? 0);
   expect((attachmentBounds?.x ?? 0) + (attachmentBounds?.width ?? 0)).toBeLessThanOrEqual(390);
 
+  await expect(attachment.getByRole("img")).toHaveAttribute("src", /[?]thumbnail=1$/u);
   await attachment.click();
   const imagePreview = page.getByRole("dialog", { name: "diagram.png" });
   await expect(imagePreview).toBeVisible();
+  const original = /attachments\/history-dir%2Fimage-1$/u;
+  await expect(imagePreview.getByRole("img")).toHaveAttribute("src", original);
+  await expect(imagePreview.getByRole("link", { name: "下载附件 diagram.png" })).toHaveAttribute(
+    "href",
+    original,
+  );
   // 右键必须直接命中图片，浏览器才会提供复制图片和图片另存为。
   await imagePreview.getByRole("img", { name: "diagram.png" }).click({ button: "right" });
   expect(context.pages()).toHaveLength(1);

@@ -5,6 +5,7 @@ import type { AcpScheduledPlanDefinition } from "../packages/protocol/src/acp-sc
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
+  truncate,
   mkdtemp,
   rm,
   mkdir,
@@ -197,6 +198,13 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
         })
       ).status,
     ).toBe(304);
+    await truncate(join(directory, "test.png"), 21 * 1024 * 1024);
+    const largeImage = await fetch(origin + base + image, {
+      headers: { cookie, range: "bytes=0-7" },
+    });
+    expect(largeImage.status).toBe(206);
+    expect(largeImage.headers.get("content-range")).toBe("bytes 0-7/22020096");
+    expect(Buffer.from(await largeImage.arrayBuffer()).toString("hex")).toBe("89504e470d0a1a0a");
     expect((await get("/files/image" + root + "&path=sample.pdf")).status).toBe(404);
     expect((await get("/open-capabilities")).status).toBe(200);
     const original = (await (await get(file + "&path=" + relative)).json()) as {

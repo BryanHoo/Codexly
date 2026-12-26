@@ -168,4 +168,4 @@ node tests/performance/replay-ab.mjs ab /path/to/A /path/to/B .artifacts/replay-
 
 ### ACP 适配器的实时日志契约
 
-工具开始时在 `kind: "execute"` 的 `tool_call` 上设置 `_meta["codexly.dev/commandOutput"] = true`。日志使用同一会话、同一工具 ID 的 `tool_call_update`，只携带 `_meta["codexly.dev/commandOutputDelta"]` 字符串。完成或失败状态在独立更新中发送。每条流最多保留 128 KiB 的 UTF-8 正文，超过上限显示截断提示。沿用标准工具输出字段的适配器仍可通过原详情入口展示其结果。
+工具开始时在 `kind: "execute"` 的 `tool_call` 上设置 `_meta["codexly.dev/commandOutput"] = true`。日志使用同一会话、同一工具 ID 的 `tool_call_update`，只携带 `_meta["codexly.dev/commandOutputDelta"]` 字符串。完成或失败状态在独立更新中发送。实时窗口超过 128 KiB 时折叠中段，原文随任务保存。收到 `reset: true` 时用返回的首尾预览替换旧窗口，下一次读取仍使用返回的 UTF-16 原文游标。沿用标准工具输出字段的适配器仍可通过原详情入口展示其结果。

@@ -3,7 +3,10 @@ import { expect, it, vi } from "vitest";
 import { render } from "../../../../tests/browser/render-component.js";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
 import { TaskEventTarget } from "../../conversation/runtime/project-runtime-recovery.js";
+import { changeAppLanguage } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
+import { TimelineItemContent } from "./task-timeline-items.js";
+import { nativeClient } from "../../projects/project-query-contracts.js";
 import { TaskStoreTimeline } from "./task-timeline-store.js";
 import { createProjectRuntimeManager } from "../../conversation/runtime/project-runtime.js";
 import type { NativeRuntimeClient } from "../../projects/project-queries.js";
@@ -22,6 +25,64 @@ function splitTaskSnapshot(taskId: string): AgentTaskSnapshotResponse {
     },
   };
 }
+
+vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+  convertFileSrc: (path: string, protocol: string) => `http://${protocol}.localhost/${path}`,
+}));
+
+it("大日志从当前任务授权的系统入口打开", async () => {
+  await changeAppLanguage("zh-CN");
+  using open = vi.spyOn(nativeClient, "openTaskAttachment").mockResolvedValue({ attachmentId: "history-log", status: "opened" });
+  await using screen = await render(
+    <TooltipProvider>
+      <TimelineItemContent
+        isLastTurnItem
+        item={{
+          type: "tool", id: "acp:tool:c", name: "已保存日志", status: "completed",
+          outputAttachments: [{
+            kind: "file", id: "history-log", name: "完整命令输出-1.txt", mediaType: "text/plain", size: 17 * 1024 * 1024,
+          }],
+        }}
+        onOpenFileDiff={vi.fn()}
+        onOpenSourceFile={vi.fn()}
+        projectId="project"
+        taskId="task"
+        turnStatus="completed"
+      />
+    </TooltipProvider>,
+  );
+  await screen.getByRole("button", { name: /已保存日志/u }).click();
+  const original = screen.getByRole("button", { name: "打开附件 完整命令输出-1.txt" });
+  await expect.element(original).toBeVisible();
+  await original.click();
+  expect(open).toHaveBeenCalledWith("project", "task", "history-log");
+});
+
+it("展开日志后以首尾预览替换旧窗口，并从新游标继续接收末尾错误", async () => {
+  using read = vi.spyOn(nativeClient, "readAcpCommandOutput").mockImplementation(async (_p, _t, _id, cursor) => {
+    if (cursor === 0) return { cursor: 3, text: "旧窗口", done: false };
+    if (cursor === 3) return { cursor: 500000, text: "开头…末尾", reset: true, done: false };
+    if (cursor === 500000) return { cursor: 500002, text: "错误", done: true };
+    throw new Error("Unexpected cursor");
+  });
+  await using screen = await render(
+    <TooltipProvider>
+      <TimelineItemContent
+        isLastTurnItem
+        item={{ type: "tool", id: "acp:tool:c", name: "测试日志", liveOutputId: "log", status: "running" }}
+        onOpenFileDiff={vi.fn()}
+        onOpenSourceFile={vi.fn()}
+        projectId="project"
+        taskId="task"
+        turnStatus="running"
+      />
+    </TooltipProvider>,
+  );
+  expect(read).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: /测试日志/u }).click();
+  await expect.element(screen.getByText("开头…末尾错误", { exact: true })).toBeVisible();
+});
 
 it("flushes a batched preamble before showing a command in the live timeline", async () => {
   const full = "我会检查服务器上的升级、重启脚本，确认它们是否会覆盖刚修改的参数。";

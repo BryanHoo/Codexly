@@ -2,6 +2,15 @@ use std::{fs, time::SystemTime};
 
 use super::{MAX_FILE_BYTES, import_attachment, store_attachment, validate_attachment};
 
+#[test]
+fn paste_budget_counts_utf8_names_and_preserves_remaining_space() {
+    let mut budget = super::InlineTextBudget::new("问");
+    assert!(budget.reserve("a", 1024 * 1024 - 10));
+    assert!(!budget.reserve("文", 4));
+    assert!(budget.reserve("文", 3));
+    assert!(!budget.reserve("a", 1));
+}
+
 #[tokio::test]
 async fn oversized_host_file_should_report_the_attachment_limit() {
     let unique = SystemTime::now()

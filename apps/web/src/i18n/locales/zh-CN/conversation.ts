@@ -48,6 +48,7 @@ export const conversation = {
     copyOutput: "复制命令输出",
     copiedCode: "代码已复制",
     copiedOutput: "命令输出已复制",
+    pasteAsFile: "粘贴内容（作为文件发送）.txt",
     fileTooLarge: "{{name}} 超过大小限制",
     folderCollapse: "收起文件夹 {{name}}",
     folderExpand: "展开文件夹 {{name}}",

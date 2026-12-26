@@ -233,8 +233,8 @@ pub async fn output(
     }
     let cursor = q
         .get("cursor")
-        .and_then(|s| s.parse::<u32>().ok())
-        .filter(|n| *n <= 256 * 1024)
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|n| *n <= 9_007_199_254_740_991)
         .ok_or_else(invalid)?;
     let scope = tasks::scope(&state, id, task).await?;
     let result = host::call(

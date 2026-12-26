@@ -1,4 +1,4 @@
-mod images;
+pub(super) mod images;
 use super::*;
 use agent_client_protocol::v1::schema::{ContentBlock, ImageContent, ResourceLink};
 use base64::engine::general_purpose::STANDARD;

@@ -438,12 +438,30 @@ impl Events<'_> {
         } else {
             None
         };
-        let mut projection = active.projection.borrow_mut();
-        if card.is_some() || file.is_some() {
-            self.content(&mut projection, card, &u, file)
-        } else {
-            self.update(plans, &mut projection, &u)
-        }
+        self.host.wait_output().await;
+        let mut archives = {
+            let mut projection = active.projection.borrow_mut();
+            if card.is_some() || file.is_some() {
+                self.content(&mut projection, card, &u, file)
+            } else {
+                self.update(plans, &mut projection, &u)
+            }?;
+            let archives = &mut projection.items.overflow.archives;
+            if !archives.needs_flush() {
+                return Some(());
+            }
+            std::mem::take(archives)
+        };
+        // 同一回合串行消费，写盘期间允许其他请求读取快照或中断，不持有投影借用。
+        let dir = dir.to_owned();
+        let saved = tokio::task::spawn_blocking(move || {
+            archives.flush(&dir);
+            archives
+        })
+        .await
+        .ok()?;
+        active.projection.borrow_mut().items.overflow.archives = saved;
+        Some(())
     }
 
     fn update(&self, plans: &mut Plans, projection: &mut Projection, u: &Value) -> Option<()> {
@@ -557,7 +575,7 @@ fn prepare_commit(
                 continue;
             }
             if let Some(id) = item["liveOutputId"].as_str()
-                && let Some(text) = events.host.views.outputs.finish(id, None)
+                && let Some(text) = events.host.views.outputs.finish(id, None, |_| {})
             {
                 item["output"] = overflow.update(
                     item["id"].as_str()?,
@@ -591,10 +609,11 @@ impl Commit {
                 .materialize(turn["items"].as_array_mut()?, &mut pending, true)??;
         steering::split_users(&mut turn, &mut pending)?;
         let publication = pending.publish(true)?;
-        if turn["items"]
-            .as_array()?
-            .iter()
-            .any(|v| v["role"] == "user" && v.get("attachments").is_some())
+        if !self.overflow.archives.is_empty()
+            || turn["items"]
+                .as_array()?
+                .iter()
+                .any(|v| v["role"] == "user" && v.get("attachments").is_some())
         {
             cache::preserve_inputs(dir)?;
         }

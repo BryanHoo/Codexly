@@ -172,6 +172,7 @@ export function TimelineItemContent({
                   <MessageImageAttachment
                     key={attachment.id}
                     name={attachment.name}
+                    thumbnail={attachment.id.startsWith("history-") && attachment.size > 64 * 1024}
                     url={attachmentUrl}
                   />
                 );

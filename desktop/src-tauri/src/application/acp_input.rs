@@ -41,18 +41,19 @@ pub(super) async fn provider_input(input: AgentPromptInput) -> Result<Value, App
     let mut files = Vec::new();
     let mut texts = Vec::new();
     let mut directories = Vec::new();
-    let mut text_bytes = 0;
+    let mut inline = codexly_service::workspace::InlineTextBudget::new(&input.text);
     for a in input.attachments {
         let path = a["id"].as_str().ok_or(AppError::FilesystemRequestFailed)?;
         match a["kind"].as_str() {
             Some("image")=>images.push(json!({"path":path,"mediaType":a["mediaType"],"detail":a["detail"].as_str().unwrap_or("auto")})),
             Some("text")=>{
-                let mut bytes=Vec::new();
-                tokio::fs::File::open(path).await.map_err(|_|AppError::FilesystemRequestFailed)?.take(1024*1024+1).read_to_end(&mut bytes).await.map_err(|_|AppError::FilesystemRequestFailed)?;
-                text_bytes+=bytes.len();
-                if text_bytes>1024*1024 {return Err(AppError::FilesystemRequestFailed);}
-                let text=String::from_utf8(bytes).map_err(|_|AppError::FilesystemRequestFailed)?;
-                texts.push(json!({"name":a["name"],"text":text}));
+                let name = a["name"].as_str().ok_or(AppError::FilesystemRequestFailed)?;
+                let size = a["size"].as_u64().ok_or(AppError::FilesystemRequestFailed)?;
+                if let Some(text) = inline.read(Path::new(path), name, size).await.map_err(|_| AppError::FilesystemRequestFailed)? {
+                    texts.push(json!({"name":name,"text":text}));
+                } else {
+                    files.push(json!({"path":path,"name":name,"mediaType":a["mediaType"]}));
+                }
             }
             Some("directory") => {
                 let mut bytes = Vec::new();

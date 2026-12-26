@@ -28,7 +28,13 @@ type ToolPayload = Readonly<{
 
 type AttachmentActions = Readonly<{
   attachmentUrl: (attachment: AgentMessageAttachment) => string;
-  Attachment: ComponentType<{ attachment: AgentMessageAttachment; url: string }>;
+  attachmentScope?: { projectId: string; taskId: string };
+  Attachment: ComponentType<{
+    attachment: AgentMessageAttachment;
+    url: string;
+    projectId?: string;
+    taskId?: string;
+  }>;
 }>;
 
 type LoadingLabels = Readonly<{ loading: string; error: string }>;
@@ -38,6 +44,7 @@ export function ToolInvocationContent({
   failed,
   labels,
   attachmentUrl,
+  attachmentScope,
   Attachment,
   liveOutputUrl,
   readLiveOutput,
@@ -69,7 +76,12 @@ export function ToolInvocationContent({
     else otherFiles.push(attachment);
   }
   const renderAttachment = (attachment: AgentMessageAttachment) => (
-    <Attachment key={attachment.id} attachment={attachment} url={attachmentUrl(attachment)} />
+    <Attachment
+      key={attachment.id}
+      attachment={attachment}
+      url={attachmentUrl(attachment)}
+      {...attachmentScope}
+    />
   );
   const renderField = (field: Field) => {
     const attachments = fields[field];
