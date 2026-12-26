@@ -223,9 +223,13 @@ pub(crate) async fn empty_for_rebind(dir: PathBuf) -> bool {
 }
 
 fn needs_replay(dir: &Path, head: &Value, codex_updated: Option<f64>) -> bool {
+    head["incomplete"] == true || requires_replay_before_append(dir, head, codex_updated)
+}
+
+fn requires_replay_before_append(dir: &Path, head: &Value, codex_updated: Option<f64>) -> bool {
     if head.is_null()
         || head["turnPending"] == true
-        || head["incomplete"] == true
+        || head.get("rewindPending").is_some()
         || fs::symlink_metadata(dir.join("cache-evicted")).is_ok()
     {
         return true;

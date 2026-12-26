@@ -2127,6 +2127,9 @@ createInterface({input:process.stdin}).on("line",line=>{
    if(mode==="resume-route" || mode==="resume-save" || mode==="resume-refresh"){
      const text=params.prompt[0].text;
      send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text}}}});
+     if(mode==="resume-save" && text==="限流"){
+       send({id,error:{code:-32603,message:"429 Too Many Requests"}});return;
+     }
      if(text==="first"){
        const timer=setInterval(()=>{
          try{readFileSync(log+".finish");}catch{return;}
@@ -12853,6 +12856,60 @@ async fn live_answer_survives_restart_with_media_and_continuations() {
         }
     }
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn codex_failed_prompt_allows_followups_without_repeating_or_losing_the_failed_turn() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "codex", "resume-save", true);
+    db.call("task.put",json!({"id":"retry","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"已有","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let mut saved = Vec::new();
+    for (text, status) in [
+        ("限流", "failed"),
+        ("继续", "completed"),
+        ("下一步", "completed"),
+    ] {
+        if text == "下一步" {
+            peer.finish(true).await;
+            peer = Peer::new(root);
+        }
+        let mut request = start(root, 1, "temporary");
+        request["method"] = json!("prompt.start");
+        request["params"] = json!({"taskId":"retry","input":{"text":text,"images":[],"files":[],"skills":[],"textAttachments":[]}});
+        peer.send(request).await;
+        loop {
+            let frame = peer.read().await;
+            if frame.get("catalogId").is_some() {
+                peer.send(db.acp_response(frame).await).await;
+                continue;
+            }
+            assert!(frame.get("error").is_none(), "{text}: {frame}");
+            if frame["event"]["type"] == "turn.completed" {
+                let turn = &frame["event"]["payload"]["turn"];
+                assert_eq!(turn["status"], status);
+                assert_eq!(turn["items"][1]["text"], text);
+                saved.push(turn.clone());
+                break;
+            }
+        }
+    }
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":"retry","localOnly":true}),
+    )
+    .await;
+    assert_eq!(page["result"]["turns"], json!(saved));
+    peer.finish(true).await;
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("session/prompt").count(), 3);
+    assert!(!log.contains("session/new"));
 }
 
 #[tokio::test]

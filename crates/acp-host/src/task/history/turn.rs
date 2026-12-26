@@ -143,8 +143,29 @@ fn prepare(dir: &Path, key: &str, task: &Value, mut head: Value) -> Option<Value
         let updated = task["updatedAt"]
             .as_f64()
             .filter(|_| task["provider"] == "codex");
-        if needs_replay(dir, &head, updated) {
+        if requires_replay_before_append(dir, &head, updated) {
             return None;
+        }
+        if head["incomplete"] == true {
+            // 失败提示可能只存在于本地，原生回放无法逐项对齐。只允许沿已提交的失败历史续写，
+            // 保留 incomplete 供下次读取修复，后续成功回合也不能掩盖旧缺口。
+            let recent = head["recent"].as_array()?;
+            if head["turnPending"] != false || head["end"] == 0 || recent.is_empty() {
+                return None;
+            }
+            if head.get("incompleteReason").is_none() {
+                // 旧宿主未记录缺口来源。仅首次续发读取末页，核实最近的前台回合及其提交回执。
+                let (turns, _) = disk(dir, key, None)?;
+                let last = turns.iter().rfind(|t| t["acpBackground"] != true)?;
+                let receipt = recent.iter().find(|r| r["id"] == last["id"])?;
+                if last["status"] != "failed" || receipt["digest"] != replay::digest::digest(last)?
+                {
+                    return None;
+                }
+                head["incompleteReason"] = json!("failed");
+            } else if head["incompleteReason"] != "failed" {
+                return None;
+            }
         }
         if head.get("recent").is_some() {
             // 摘要已保存时只核对提交边界，避免每次发送都在写锁内解析整页历史。
@@ -205,6 +226,7 @@ fn append(
     }
     if turn["status"] == "failed" {
         head["incomplete"] = json!(true);
+        head["incompleteReason"] = json!("failed");
     }
     retry_write(|| {
         if read_head(dir).as_ref() != Some(&previous) {
@@ -993,6 +1015,45 @@ mod tests {
         }
         fs::write(&path, b"{}\npartial").unwrap();
         assert_eq!(start().unwrap()["turnPending"], true);
+    }
+
+    #[test]
+    fn history_legacy_failure_requires_a_committed_turn_and_no_pending_changes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let mut head = empty_head(dir).unwrap();
+        let path = dir.join(format!("{}.jsonl", head["generation"].as_str().unwrap()));
+        let start = |h: &Value| prepare(dir, "t", &Value::Null, h.clone());
+        for status in ["completed", "failed"] {
+            let turn = json!({"id":"t1","status":status,"items":[]});
+            let data = format!("{turn}\n");
+            fs::write(&path, &data).unwrap();
+            head["end"] = json!(data.len());
+            head["recent"] = json!([{"id":"t1","digest":replay::digest::digest(&turn).unwrap()}]);
+            head["incomplete"] = json!(true);
+            head["turnPending"] = json!(false);
+            publish(dir, &head).unwrap();
+            if status == "completed" {
+                assert!(start(&head).is_none());
+            }
+        }
+        for (key, value) in [
+            ("turnPending", json!(true)),
+            ("recent", json!([{"id":"t1","digest":"a".repeat(64)}])),
+            ("rewindPending", json!({"last":"t1"})),
+            ("rewindPending", Value::Null),
+        ] {
+            let mut pending = head.clone();
+            pending[key] = value;
+            assert!(start(&pending).is_none(), "{pending}");
+        }
+        fs::write(dir.join("cache-evicted"), []).unwrap();
+        assert!(start(&head).is_none());
+        fs::remove_file(dir.join("cache-evicted")).unwrap();
+        assert_eq!(read_head(dir).unwrap(), head);
+        let pending = start(&head).unwrap();
+        assert_eq!(pending["turnPending"], true);
+        assert_eq!(pending["incomplete"], true);
     }
 
     #[test]

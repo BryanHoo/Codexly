@@ -196,7 +196,8 @@ pub(crate) async fn invalidate(host: &Host, dir: &Path, background: &Background,
                 {
                     head["rewindPending"] = anchor;
                 } else {
-                    head.as_object_mut()?.shift_remove("rewindPending");
+                    // 没有可核对的锚点也必须阻止续写。null 不授权回放裁剪任何旧回合。
+                    head["rewindPending"] = Value::Null;
                 }
                 head["incomplete"] = json!(true);
                 turn::publish(&dir, &head)?;
