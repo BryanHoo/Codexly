@@ -46,21 +46,33 @@ describe("terminal emulator rendering", () => {
     await vi.waitFor(() => expect(previous.textureAtlas).toBeDefined());
     const atlas = previous.textureAtlas;
     const next = await createTerminalEmulator({ data: vi.fn(), resize: vi.fn() });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldClearNativeTimers: true });
     try {
       emulator.detach();
       next.attach(host);
       const current = activate.mock.contexts[1] as WebglAddon;
       expect(current.textureAtlas).toBe(atlas);
-      await vi.waitFor(() => expect(dispose.mock.contexts).toContain(previous));
+      // 跨事件循环切回最近的标签，仍应复用同一个上下文。
+      vi.advanceTimersByTime(100);
+      next.detach();
+      emulator.attach(host);
+      vi.advanceTimersByTime(100);
+      emulator.detach();
+      next.attach(host);
+      expect(activate).toHaveBeenCalledTimes(2);
+      expect(dispose.mock.contexts).not.toContain(previous);
+      vi.advanceTimersByTime(500);
+      expect(dispose.mock.contexts).toContain(previous);
       expect(dispose.mock.contexts).not.toContain(current);
       next.detach();
       next.attach(host);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      vi.advanceTimersByTime(500);
       expect(dispose.mock.contexts).not.toContain(current);
       next.detach();
       next.dispose();
       expect(dispose.mock.contexts).toContain(current);
     } finally {
+      vi.useRealTimers();
       next.dispose();
     }
   });

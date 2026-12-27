@@ -43,6 +43,7 @@ export async function createTerminalEmulator(callbacks: EmulatorCallbacks): Prom
 }
 
 class Emulator implements TerminalEmulator {
+  private static retained: Emulator | undefined;
   private readonly terminal: Terminal;
   private readonly fit: FitAddon;
   private readonly Webgl: typeof WebglAddon;
@@ -103,9 +104,13 @@ class Emulator implements TerminalEmulator {
     this.stopObserving?.(); this.stopObserving = undefined;
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
-    // Let the next tab acquire xterm's shared glyph atlas before its last owner releases it.
+    // 等下一标签接管共享字形图集后，仅短暂保留上一个渲染器，避免来回切换时反复创建 GPU 上下文。
     if (this.webgl !== undefined && this.webglRelease === undefined) {
-      this.webglRelease = setTimeout(() => this.releaseWebgl(), 0);
+      this.webglRelease = setTimeout(() => {
+        Emulator.retained?.releaseWebgl();
+        Emulator.retained = this;
+        this.webglRelease = setTimeout(() => this.releaseWebgl(), 350);
+      }, 0);
     }
     this.terminal.element?.remove();
     this.host = undefined;
@@ -131,12 +136,18 @@ class Emulator implements TerminalEmulator {
       } catch { this.releaseWebgl(); }
     }
     const style = this.host === undefined ? undefined : getComputedStyle(this.host);
-    this.terminal.options.theme = { background: style?.backgroundColor ?? "#181818", foreground: style?.color ?? "#f5f5f5", cursor: style?.color ?? "#f5f5f5" };
+    const background = style?.backgroundColor ?? "#181818";
+    const foreground = style?.color ?? "#f5f5f5";
+    const theme = this.terminal.options.theme;
+    if (theme?.background !== background || theme.foreground !== foreground) {
+      this.terminal.options.theme = { background, foreground, cursor: foreground };
+    }
     this.scheduleFit();
     this.terminal.refresh(0, this.terminal.rows - 1);
   }
 
   private cancelWebglRelease(): void {
+    if (Emulator.retained === this) Emulator.retained = undefined;
     if (this.webglRelease !== undefined) clearTimeout(this.webglRelease);
     this.webglRelease = undefined;
   }

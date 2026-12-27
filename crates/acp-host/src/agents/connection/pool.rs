@@ -12,7 +12,7 @@ type Route = (Weak<Mutex<live::Updates>>, Tree);
 // 根会话和子会话共用进程内的 ID 空间。关闭后只保留 ID，拒绝旧通知重挂到新会话。
 #[derive(Default)]
 struct Table {
-    roots: HashMap<Arc<str>, Route>,
+    roots: HashMap<Arc<str>, Option<Route>>,
     children: HashMap<String, Arc<str>>,
 }
 
@@ -27,16 +27,18 @@ impl Routes {
         if table.roots.contains_key(id) || table.children.contains_key(id) {
             return false;
         }
-        table
-            .roots
-            .insert(Arc::from(id), (Arc::downgrade(updates), Tree::default()));
+        table.roots.insert(
+            Arc::from(id),
+            Some((Arc::downgrade(updates), Tree::default())),
+        );
         true
     }
 
     pub(super) fn lookup(&self, id: &str) -> Option<(Arc<str>, live::SharedUpdates, Tree)> {
         let table = self.0.lock().ok()?;
         let root = table.children.get(id).map_or(id, AsRef::as_ref);
-        let (root, (state, tree)) = table.roots.get_key_value(root)?;
+        let (root, route) = table.roots.get_key_value(root)?;
+        let (state, tree) = route.as_ref()?;
         Some((root.clone(), state.upgrade()?, tree.clone()))
     }
 
@@ -47,7 +49,7 @@ impl Routes {
                 table
                     .roots
                     .iter()
-                    .filter_map(|(id, (state, _))| Some((id.clone(), state.upgrade()?)))
+                    .filter_map(|(id, route)| Some((id.clone(), route.as_ref()?.0.upgrade()?)))
                     .collect()
             })
             .unwrap_or_default()
@@ -123,7 +125,7 @@ impl Routes {
         if let Ok(mut table) = self.0.lock()
             && let Some(route) = table.roots.get_mut(id)
         {
-            *route = Route::default();
+            *route = None;
         }
     }
 }
@@ -144,6 +146,7 @@ pub(in crate::agents) struct Group {
     binding: Rc<live::Binding>,
     roots: Vec<PathBuf>,
     remaining: Cell<usize>,
+    shutting_down: Cell<bool>,
     abandoned: RefCell<BTreeSet<String>>,
     tx: mpsc::Sender<Job>,
     routes: Routes,
@@ -159,13 +162,31 @@ impl Group {
     pub(super) fn blocks(&self, engine: &str, id: &str) -> bool {
         self.binding.engine == engine && self.abandoned.borrow().contains(id)
     }
+
+    pub(super) fn begin_shutdown(&self) {
+        self.remaining.set(0);
+        self.shutting_down.set(true);
+        // SDK 断流可能直接丢弃会话 future，弱引用失效不代表原生会话已关闭。
+        // 只有正常处理到 finish 的路由才能跳过退出等待。
+        if let Ok(table) = self.routes.0.lock() {
+            for (id, route) in &table.roots {
+                if route.is_some() {
+                    self.abandoned.borrow_mut().insert(id.to_string());
+                }
+            }
+        }
+    }
+
+    pub(super) fn retiring_session(&self, engine: &str, id: &str) -> Option<mpsc::Sender<Job>> {
+        (self.shutting_down.get() && self.blocks(engine, id)).then(|| self.tx.clone())
+    }
 }
 
 pub(super) struct Process {
     pub(super) window: Option<(String, cursors::Window)>,
     pub(super) opening: Arc<Mutex<HashMap<String, live::Updates>>>,
     first: CancellationToken,
-    group: Rc<Group>,
+    pub(super) group: Rc<Group>,
     jobs: mpsc::Receiver<Job>,
     last: Option<oneshot::Sender<()>>,
 }
@@ -262,6 +283,7 @@ impl Process {
             roots: job.roots.clone(),
             tx,
             remaining: Cell::new(0),
+            shutting_down: Cell::new(false),
             abandoned: RefCell::default(),
             routes: Routes::default(),
         });

@@ -65,7 +65,8 @@ export function TerminalWorkbench({ children, enabled, projectId, rootId, rootPa
   }, [captureFocus, enabled, active, toggle]);
 
   if (!enabled) return <main aria-label={label} className="flex min-h-0 min-w-0 flex-col bg-content">{children}</main>;
-  return <main aria-label={label} className="flex min-h-0 min-w-0 flex-1 flex-col bg-content">
+  // 分屏窗格是普通块容器。让工作台按窗格定高，避免终端根据自身撑开的高度反复缩小。
+  return <main aria-label={label} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-content">
     <TerminalContext.Provider value={{ projectId, rootId, footer, toggle, captureFocus }}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
       <div data-terminal-footer="" className="shrink-0 bg-content px-1 sm:px-5" ref={setFooter} />

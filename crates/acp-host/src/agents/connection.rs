@@ -999,6 +999,10 @@ async fn probe(
         Action::Pool(process) => Some(process.opening.clone()),
         _ => None,
     };
+    let group = match &action {
+        Action::Pool(process) => Some(process.group.clone()),
+        _ => None,
+    };
     let routes = match &action {
         Action::Pool(process) => process.routes(),
         Action::Create(req) => req
@@ -1322,6 +1326,9 @@ async fn probe(
     } else {
         exchange.await
     };
+    if let Some(group) = group {
+        group.begin_shutdown();
+    }
     process.shutdown().await;
     let mut page = result?;
     if project_native {
@@ -1425,6 +1432,21 @@ impl Catalog {
     ) -> Result<(Value, Option<Value>)> {
         let engine = task["provider"].as_str().ok_or(FAILED)?;
         let _foreground = self.foreground(engine);
+        // 共享进程断流时，回合终态可能先于子进程退出到达。仅等待已在回收的
+        // 进程交还该会话，不占用身份锁，也不等待仍在处理其他任务的隔离组。
+        if let Some(id) = task["sessionId"].as_str() {
+            let retiring = self
+                .groups
+                .borrow()
+                .iter()
+                .find_map(|weak| weak.upgrade()?.retiring_session(engine, id));
+            if let Some(tx) = retiring {
+                tokio::select! {
+                    _ = cancel.cancelled() => return Err(FAILED),
+                    _ = tx.closed() => (),
+                }
+            }
+        }
         // 已绑定的 Codex 任务各自持有视图锁和历史租约。分支和回放只共享登录身份，
         // 不应在等待 Agent 响应时阻塞其他任务。登录、切换供应商和新建仍需独占身份。
         let (_shared, _exclusive);

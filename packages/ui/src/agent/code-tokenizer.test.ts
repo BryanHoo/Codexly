@@ -4,6 +4,9 @@ import { tokenizeCode } from "./code-tokenizer.js";
 
 describe("tokenizeCode", () => {
   it("reuses recently viewed tokens and releases the cache after a minute of inactivity", async () => {
+    // Shiki 首次编译 TypeScript 语法可能耗尽单行时间预算。用不同源码预热，
+    // 让缓存前后的比较都在相同的语法加载状态下进行。
+    await tokenizeCode("const warmup = true;", "typescript");
     const code = "const cached = true;";
     const first = await tokenizeCode(code, "typescript");
     vi.useFakeTimers({ shouldClearNativeTimers: true });

@@ -76,16 +76,17 @@ pub(super) fn range(
         return None;
     }
     let first = start as usize / BLOCK;
+    let blocks = index.blocks.get(first..=end as usize / BLOCK)?;
     file.seek(SeekFrom::Start((first * BLOCK) as u64)).ok()?;
     let mut bytes = Vec::with_capacity((end - start + 1) as usize);
-    for block in first..=end as usize / BLOCK {
+    for (block, expected) in blocks.iter().enumerate() {
         if cancel.is_cancelled() {
             return None;
         }
-        let offset = block * BLOCK;
+        let offset = (first + block) * BLOCK;
         let chunk = &mut buffer[..BLOCK.min(size - offset)];
         file.read_exact(chunk).ok()?;
-        if Sha256::digest(&*chunk)[..] != index.blocks[block] {
+        if Sha256::digest(&*chunk)[..] != *expected {
             return None;
         }
         bytes.extend_from_slice(

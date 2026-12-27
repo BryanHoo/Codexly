@@ -1737,7 +1737,8 @@ function notices(notify){
  notify({sessionUpdate:"compaction_update",compactionId:"c",status:"completed",summary:[text("完整"),text("摘要")]});
  notify({sessionUpdate:"session_message",messageId:"m",content:[text("进度"),text("已同步")]});
 }
-createInterface({input:process.stdin}).on("line",line=>{
+const commands=createInterface({input:process.stdin});
+commands.on("line",line=>{
  const {method,id,params,result,error}=JSON.parse(line);
  if(mode==="resume-agy-approval"){
    if(method==="session/prompt"){
@@ -2016,6 +2017,14 @@ createInterface({input:process.stdin}).on("line",line=>{
        try{readFileSync(log+".crash");}catch{return;}
        if(mode.endsWith("-eof")){
          clearInterval(crash);
+         // stdout 已断开但进程还在做退出清理，恢复会话不能抢在旧进程之前。
+         if(mode==="resume-multi-eof"){
+           commands.close();
+           setTimeout(()=>{
+             appendFileSync(log,"eof-exit\n");
+             process.exit(0);
+           },300);
+         }
          closeSync(1);
          return;
        }
@@ -12657,10 +12666,13 @@ async fn verify_shared_disconnect(mode: &str) {
             json!({"taskId":id}),
         )
         .await;
-        assert!(read["result"].is_array(), "{read}");
+        assert!(read["result"].is_array(), "{id} {read}");
     }
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
     assert_eq!(log.matches("initialize").count(), 2);
+    if mode == "resume-multi-eof" {
+        assert!(log.contains("eof-exit\ninitialize\n"), "{log}");
+    }
     for id in ["a", "b"] {
         assert_eq!(log.matches(&format!("session/prompt {id}")).count(), 1);
         assert_eq!(log.matches(&format!("session/resume {id}")).count(), 2);

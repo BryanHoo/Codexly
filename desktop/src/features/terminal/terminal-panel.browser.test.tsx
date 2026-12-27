@@ -54,6 +54,9 @@ describe("project terminal panel", () => {
     await userEvent.keyboard(`{${modifier}>}j{/${modifier}}`);
     const tab = screen.getByRole("tab", { name: "zsh" });
     await expect.element(tab).toBeVisible();
+    const main = screen.getByRole("main", { name: "工作区" }).element();
+    expect(main.clientHeight).toBe(pane.clientHeight);
+    expect(screen.getByRole("region", { name: "项目终端" }).element().clientHeight).toBeGreaterThan(0);
     (tab.element() as HTMLElement).focus();
 
     // 模拟宿主报告最后一个会话退出后，运行时从工作台移除该会话。
