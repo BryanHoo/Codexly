@@ -52,6 +52,82 @@ afterEach(() => {
 });
 
 describe("ProjectGitStatusCoordinator", () => {
+  it("并发手动刷新等待同一轮补读，上一轮的失败不影响新结果", async () => {
+    const { coordinator, getProjectGitStatus, queryClient } = createHarness();
+    const first = Promise.withResolvers<ProjectGitStatus>();
+    const next = Promise.withResolvers<ProjectGitStatus>();
+    getProjectGitStatus.mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise);
+    try {
+      const request = coordinator.refreshProject("project-1", rootPath);
+      const refreshed = Promise.all([
+        coordinator.refreshProject("project-1", rootPath),
+        coordinator.refreshProject("project-1", rootPath),
+      ]);
+      const done = vi.fn();
+      void refreshed.then(done, done);
+      first.reject(new Error("first"));
+      await expect(request).rejects.toThrow("first");
+      await vi.waitFor(() => {
+        expect(getProjectGitStatus).toHaveBeenCalledTimes(2);
+      });
+      expect(done).not.toHaveBeenCalled();
+      next.resolve(gitStatus);
+      await refreshed;
+      expect(queryClient.getQueryData(["projects", "project-1", rootPath, "git-status"])).toEqual(
+        gitStatus,
+      );
+      expect(getProjectGitStatus).toHaveBeenCalledTimes(2);
+    } finally {
+      coordinator.dispose();
+      queryClient.clear();
+    }
+  });
+
+  it("首屏读取期间发生变更，手动刷新与回合结束共用一次补读", async () => {
+    const { coordinator, getProjectGitStatus, queryClient } = createHarness();
+    const first = Promise.withResolvers<ProjectGitStatus>();
+    const latest = { ...gitStatus, snapshot: "c".repeat(64) };
+    getProjectGitStatus.mockReturnValueOnce(first.promise).mockResolvedValueOnce(latest);
+    const options = projectGitStatusQueryOptions("p", rootPath, { getProjectGitStatus });
+    try {
+      const initial = queryClient.fetchQuery(options);
+      coordinator.handleActivity("p", rootPath, "t", "turn_completed");
+      const manual = coordinator.refreshProject("p", rootPath);
+      first.resolve(gitStatus);
+      await Promise.all([initial, manual]);
+      expect(queryClient.getQueryData(options.queryKey)).toEqual(latest);
+      expect(getProjectGitStatus).toHaveBeenCalledTimes(2);
+    } finally {
+      coordinator.dispose();
+      queryClient.clear();
+    }
+  });
+
+  it("慢仓库按上次读取耗时合并文件变化，回合结束立即补读", async () => {
+    vi.useFakeTimers();
+    const { coordinator, getProjectGitStatus, queryClient } = createHarness();
+    const first = Promise.withResolvers<ProjectGitStatus>();
+    getProjectGitStatus.mockReturnValueOnce(first.promise);
+    const activity = (reason: "turn_started" | "file_changed" | "turn_completed") => {
+      coordinator.handleActivity("p", rootPath, "t", reason);
+    };
+    try {
+      activity("turn_started");
+      await vi.advanceTimersByTimeAsync(1200);
+      first.resolve(gitStatus);
+      await vi.advanceTimersByTimeAsync(0);
+      activity("file_changed");
+      await vi.advanceTimersByTimeAsync(500);
+      expect(getProjectGitStatus).toHaveBeenCalledTimes(1);
+      activity("turn_completed");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(getProjectGitStatus).toHaveBeenCalledTimes(2);
+    } finally {
+      coordinator.dispose();
+      queryClient.clear();
+    }
+  });
+
   it("removes its single focus listener when disposed", () => {
     const target = new EventTarget();
     const removeListener = vi.spyOn(target, "removeEventListener");

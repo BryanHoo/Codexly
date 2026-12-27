@@ -11,6 +11,25 @@ const status: ProjectGitStatus = {
 
 afterEach(() => vi.useRealTimers());
 
+it("手动刷新等待补读，补读失败不会被上一轮成功掩盖", async () => {
+  let finish!: (status: ProjectGitStatus) => void;
+  const getProjectGitStatus = vi.fn()
+    .mockReturnValueOnce(new Promise<ProjectGitStatus>((resolve) => { finish = resolve; }))
+    .mockRejectedValueOnce(new Error("follow-up"));
+  const queryClient = new QueryClient();
+  const coordinator = new ProjectGitStatusCoordinator(queryClient, { getProjectGitStatus });
+  try {
+    const previous = coordinator.refreshProject("p", "/repo");
+    const manual = coordinator.refreshProject("p", "/repo");
+    finish(status);
+    await previous;
+    await expect(manual).rejects.toThrow("follow-up");
+  } finally {
+    coordinator.dispose();
+    queryClient.clear();
+  }
+});
+
 it.each(["none", "children"] as const)("非 Git 项目停止活动刷新、元数据刷新和轮询（%s）", async (repositoryMode) => {
   vi.useFakeTimers();
   const getProjectGitStatus = vi.fn().mockResolvedValue({ ...status, repositoryMode });

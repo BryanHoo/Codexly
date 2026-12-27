@@ -45,6 +45,8 @@ describe("installProjectGitStatusFocusRefresh", () => {
 
     const dispose = installProjectGitStatusFocusRefresh(queryClient, target);
     target.focus();
+    // 读取尚未完成时重复聚焦，不能取消手动刷新或重新发起同一查询。
+    target.focus();
 
     await vi.waitFor(() =>
       expect(gitObserver.getCurrentResult().data).toEqual({

@@ -26,7 +26,7 @@ export function installProjectGitStatusFocusRefresh(
     void queryClient.refetchQueries({
       predicate: isProjectGitStatusQuery,
       type: "active",
-    });
+    }, { cancelRefetch: false });
   };
   target.addEventListener("focus", refreshActiveGitStatus);
   return () => target.removeEventListener("focus", refreshActiveGitStatus);
