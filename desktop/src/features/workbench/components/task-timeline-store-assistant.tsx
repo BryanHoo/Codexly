@@ -66,7 +66,10 @@ export function StoredAssistantGroup({
   );
   if (turn.status !== "running") {
     for (const itemKey of visibleItemKeys) {
-      const item = itemStoresByKey.get(itemKey)?.read();
+      const itemStore = itemStoresByKey.get(itemKey);
+      const base = itemStore?.peek();
+      // 汇总时只有消息正文需要合入流式增量，避免顺带拼接折叠的命令日志。
+      const item = base?.type === "message" ? itemStore?.read() : base;
       if (item?.type === "message" && item.role === "assistant") {
         assistantTextParts.push(item.text);
         replyKey = itemKey;

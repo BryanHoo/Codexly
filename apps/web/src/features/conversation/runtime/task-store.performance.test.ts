@@ -6,7 +6,8 @@ import type { AgentEvent, AgentTaskSnapshotResponse } from "@codexly/protocol";
 import { describe, expect, it, vi } from "vitest";
 
 import performanceBudgets from "../../../../../../tests/performance-budgets.json" with { type: "json" };
-import { createTaskItemKey, createTaskStore } from "./task-store.js";
+import { CommandOutputBuffer } from "./command-output-buffer.js";
+import { createTaskItemKey, createTaskStore, MAX_TASK_COMMAND_OUTPUT_BYTES } from "./task-store.js";
 
 const timestamp = "2026-08-02T00:00:00.000Z";
 
@@ -250,6 +251,55 @@ describe("TaskStore performance", () => {
       outputOmitted: { bytes: 0, lines: 0 },
     });
     expect(durationMs).toBeLessThan(performanceBudgets.delta.maxClientReplayMs);
+  });
+
+  it("drops truncated bytes even when no more output arrives", () => {
+    const limit = 1_048_576;
+    const output = "x".repeat(2.5 * limit);
+    collectHeap();
+    const before = memoryUsage().arrayBuffers;
+    // 即使最后一次写入后不再追加数据，也只保留首尾窗口，不持有省略的中段。
+    const buffers = Array.from(
+      { length: 4 },
+      () => new CommandOutputBuffer(output, { bytes: 0, lines: 0 }, { maxBytes: limit }),
+    );
+    collectHeap();
+    const growth = memoryUsage().arrayBuffers - before;
+    expect(buffers.map((buffer) => buffer.getView().outputBytes)).toEqual(Array(4).fill(limit));
+    expect(growth).toBeLessThanOrEqual((buffers.length + 1) * limit);
+  });
+
+  it("releases materialized command output when the live task evicts it", () => {
+    const response = createResponse();
+    const taskId = response.snapshot.id;
+    const store = createTaskStore({ projectId: response.snapshot.projectId, taskId }, response);
+    const delta = "x".repeat(MAX_TASK_COMMAND_OUTPUT_BYTES / 8);
+    function appendAndRead(sequence: number) {
+      const itemId = `command-${String(sequence)}`;
+      store.getState().applyEvents([
+        {
+          version: 2,
+          provider: "codex",
+          sessionId: response.checkpoint.sessionId,
+          taskId,
+          turnId: "turn-performance",
+          timestamp,
+          itemId,
+          sequence,
+          type: "command.output_delta",
+          payload: { delta },
+        },
+      ]);
+      // 模拟读取详情后收起。后续淘汰不能依赖用户再次打开旧命令来释放全文。
+      const item = store.getState().getItem(itemId, "turn-performance");
+      expect(item?.type === "command" && item.output?.length).toBe(delta.length);
+    }
+    for (let i = 1; i <= 10; i++) appendAndRead(i);
+    const before = collectHeap();
+    for (let i = 11; i <= 30; i++) appendAndRead(i);
+    const growth = collectHeap() - before;
+    expect(store.getState().commandOutputBytes).toBeLessThanOrEqual(MAX_TASK_COMMAND_OUTPUT_BYTES);
+    expect(growth).toBeLessThan(MAX_TASK_COMMAND_OUTPUT_BYTES);
   });
 
   it("releases repeated Store lifecycles without sustained Heap growth", () => {

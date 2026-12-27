@@ -23,11 +23,29 @@ const MAX_CHUNK_LINES = 256;
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
 
-interface RetainedTextChunk extends TextChunk {
-  byteLength: number;
-  encodedValue: Uint8Array;
-  mergeLevel: number;
-  newlineCount: number;
+class RetainedTextChunk implements TextChunk {
+  public readonly id: number;
+  public readonly encodedValue: Uint8Array;
+  public readonly newlineCount: number;
+  public readonly mergeLevel: number;
+  #text: string | undefined;
+
+  public constructor(id: number, encodedValue: Uint8Array, newlineCount: number, mergeLevel = 0) {
+    this.id = id;
+    this.encodedValue = encodedValue;
+    this.newlineCount = newlineCount;
+    this.mergeLevel = mergeLevel;
+  }
+
+  public get byteLength(): number {
+    return this.encodedValue.byteLength;
+  }
+
+  // 合并、裁剪和折叠展示只需要字节。展开终端或读取全文时才解码保留下来的分块。
+  public get text(): string {
+    this.#text ??= textDecoder.decode(this.encodedValue);
+    return this.#text;
+  }
 }
 
 export interface CommandOutputView extends ChunkedText {
@@ -48,17 +66,14 @@ export class CommandOutputBuffer {
   #headClosed = false;
   #headNewlines = 0;
   #hasOutput = false;
-  #materializedOutput = "";
-  #materializedVersion = -1;
+  #materializedOutput: string | undefined;
   #nextChunkId = 1;
   #outputOmitted: AgentCommandOutputOmission = { bytes: 0, lines: 0 };
   #tailBytes = 0;
   #tailChunks: RetainedTextChunk[] = [];
-  #tailHeadIndex = 0;
   #tailNewlines = 0;
   #version = 0;
-  #viewChunks: readonly RetainedTextChunk[] = [];
-  #viewChunksVersion = -1;
+  #viewChunks: readonly RetainedTextChunk[] | undefined;
 
   public constructor(
     output: string | undefined,
@@ -79,6 +94,13 @@ export class CommandOutputBuffer {
   public append(delta: string): void {
     this.#hasOutput = true;
     this.#appendEncoded(textEncoder.encode(delta));
+    this.#invalidate();
+  }
+
+  #invalidate(): void {
+    // 旧视图仍由正在显示它的调用方持有，缓冲区自身只缓存当前版本。
+    this.#viewChunks = undefined;
+    this.#materializedOutput = undefined;
     this.#version += 1;
   }
 
@@ -96,13 +118,10 @@ export class CommandOutputBuffer {
   }
 
   public materialize(): string {
-    if (this.#materializedVersion === this.#version) return this.#materializedOutput;
-    const output = this.#readChunks()
+    this.#materializedOutput ??= this.#readChunks()
       .map((chunk) => chunk.text)
       .join("");
-    this.#materializedOutput = output;
-    this.#materializedVersion = this.#version;
-    return output;
+    return this.#materializedOutput;
   }
 
   public replace(output: string | undefined, outputOmitted: AgentCommandOutputOmission): void {
@@ -114,10 +133,9 @@ export class CommandOutputBuffer {
     this.#outputOmitted = outputOmitted;
     this.#tailBytes = 0;
     this.#tailChunks = [];
-    this.#tailHeadIndex = 0;
     this.#tailNewlines = 0;
     if (output !== undefined && output.length > 0) this.#appendEncoded(textEncoder.encode(output));
-    this.#version += 1;
+    this.#invalidate();
   }
 
   #appendEncoded(encodedValue: Uint8Array): void {
@@ -144,7 +162,6 @@ export class CommandOutputBuffer {
       const appended = this.#appendEncodedChunks(
         this.#tailChunks,
         encodedValue.subarray(tailStart),
-        this.#tailHeadIndex,
       );
       this.#tailBytes += appended.bytes;
       this.#tailNewlines += appended.newlines;
@@ -155,7 +172,6 @@ export class CommandOutputBuffer {
   #appendEncodedChunks(
     chunks: RetainedTextChunk[],
     encodedValue: Uint8Array,
-    activeStartIndex = 0,
   ): Readonly<{ bytes: number; newlines: number }> {
     let startIndex = 0;
     let totalNewlines = 0;
@@ -174,30 +190,17 @@ export class CommandOutputBuffer {
           if (newlineCount >= MAX_CHUNK_LINES) break;
         }
       }
-      const encodedChunk = encodedValue.subarray(startIndex, endIndex).slice();
-      chunks.push(this.#createChunk(encodedChunk, newlineCount));
+      const encodedChunk = encodedValue.slice(startIndex, endIndex);
+      chunks.push(new RetainedTextChunk(this.#nextChunkId++, encodedChunk, newlineCount));
       totalNewlines += newlineCount;
-      this.#mergeTailChunks(chunks, activeStartIndex);
+      this.#mergeTailChunks(chunks);
       startIndex = endIndex;
     }
     return { bytes: encodedValue.byteLength, newlines: totalNewlines };
   }
 
-  #createChunk(encodedValue: Uint8Array, newlineCount: number, mergeLevel = 0): RetainedTextChunk {
-    const chunk = {
-      byteLength: encodedValue.byteLength,
-      encodedValue,
-      id: this.#nextChunkId,
-      mergeLevel,
-      newlineCount,
-      text: textDecoder.decode(encodedValue),
-    };
-    this.#nextChunkId += 1;
-    return chunk;
-  }
-
-  #mergeTailChunks(chunks: RetainedTextChunk[], activeStartIndex: number): void {
-    while (chunks.length - activeStartIndex >= 2) {
+  #mergeTailChunks(chunks: RetainedTextChunk[]): void {
+    while (chunks.length >= 2) {
       const rightChunk = chunks.at(-1);
       const leftChunk = chunks.at(-2);
       if (
@@ -214,7 +217,8 @@ export class CommandOutputBuffer {
       chunks.splice(
         -2,
         2,
-        this.#createChunk(
+        new RetainedTextChunk(
+          this.#nextChunkId++,
           encodedValue,
           leftChunk.newlineCount + rightChunk.newlineCount,
           leftChunk.mergeLevel + 1,
@@ -224,8 +228,9 @@ export class CommandOutputBuffer {
   }
 
   #enforceTailLimits(): void {
+    let removed = 0;
     while (this.#tailBytes > this.#tailByteLimit || this.#tailNewlines > this.#tailNewlineLimit) {
-      const chunk = this.#tailChunks[this.#tailHeadIndex];
+      const chunk = this.#tailChunks[removed];
       if (chunk === undefined) break;
       const cut = findEvictionLength(
         chunk.encodedValue,
@@ -239,28 +244,22 @@ export class CommandOutputBuffer {
         lines: this.#outputOmitted.lines + cut.newlines,
       };
       if (cut.bytes === chunk.byteLength) {
-        this.#tailHeadIndex += 1;
+        removed += 1;
       } else {
-        const retained = chunk.encodedValue.subarray(cut.bytes).slice();
-        this.#tailChunks[this.#tailHeadIndex] = this.#createChunk(
-          retained,
+        this.#tailChunks[removed] = new RetainedTextChunk(
+          this.#nextChunkId++,
+          chunk.encodedValue.slice(cut.bytes),
           chunk.newlineCount - cut.newlines,
         );
       }
     }
 
-    // 批量压实已淘汰前缀，避免流式热路径反复 Array.shift()。
-    if (this.#tailHeadIndex >= 128 && this.#tailHeadIndex * 2 >= this.#tailChunks.length) {
-      this.#tailChunks = this.#tailChunks.slice(this.#tailHeadIndex);
-      this.#tailHeadIndex = 0;
-    }
+    // 每批最多裁一次。命令可能随时结束，不能等下一批输出才释放已省略的文本和字节。
+    if (removed > 0) this.#tailChunks = this.#tailChunks.slice(removed);
   }
 
   #readChunks(): readonly RetainedTextChunk[] {
-    if (this.#viewChunksVersion !== this.#version) {
-      this.#viewChunks = [...this.#headChunks, ...this.#tailChunks.slice(this.#tailHeadIndex)];
-      this.#viewChunksVersion = this.#version;
-    }
+    this.#viewChunks ??= this.#headChunks.concat(this.#tailChunks);
     return this.#viewChunks;
   }
 }

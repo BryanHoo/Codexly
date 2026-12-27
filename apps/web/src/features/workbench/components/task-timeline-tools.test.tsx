@@ -166,8 +166,11 @@ describe("task timeline tools", () => {
       ],
     };
 
+    // 折叠时即使 DOM 没有输出，也不能为摘要预先解码和拼接日志正文。
+    using decode = vi.spyOn(TextDecoder.prototype, "decode");
     const markup = renderToStaticMarkup(<TaskSnapshotTimeline snapshot={commandSnapshot} />);
 
+    expect(decode).not.toHaveReturnedWith(ansiOutput);
     expect(markup).toContain("pnpm check");
     expect(markup).toContain("已完成");
     expect(markup).not.toContain('data-terminal=""');

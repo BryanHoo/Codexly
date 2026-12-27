@@ -43,9 +43,8 @@ export function createTaskItemStore(initialItem: AgentItem): TaskItemStore {
   let baseItem = createBaseItem(initialItem);
   // Delta 热路径只追加 Chunk；完整字符串仅在目标 Item 被读取时延迟物化并缓存。
   const chunksByField = new Map<StreamedTextField, AppendOnlyTextBuffer>();
-  let contentGeneration = 0;
-  let materializedGeneration = initialItem.type === "command" ? -1 : 0;
-  let materializedItem = baseItem;
+  // 缓存失效时立即断开旧正文引用。命令被预算淘汰后，可能再也不会触发 read()。
+  let materializedItem = initialItem.type === "command" ? undefined : baseItem;
   let commandOutputBuffer =
     initialItem.type === "command"
       ? new CommandOutputBuffer(initialItem.output, initialItem.outputOmitted)
@@ -70,7 +69,7 @@ export function createTaskItemStore(initialItem: AgentItem): TaskItemStore {
   function appendChunk(field: StreamedTextField, delta: string): void {
     textBuffer(field).append(delta);
     retainedBytes += getUtf8ByteLength(delta);
-    contentGeneration += 1;
+    materializedItem = undefined;
   }
 
   return Object.assign(store, {
@@ -113,7 +112,7 @@ export function createTaskItemStore(initialItem: AgentItem): TaskItemStore {
       const previousOutputBytes = commandOutputBuffer?.getView().outputBytes ?? 0;
       commandOutputBuffer?.append(event.payload.delta);
       retainedBytes += (commandOutputBuffer?.getView().outputBytes ?? 0) - previousOutputBytes;
-      contentGeneration += 1;
+      materializedItem = undefined;
       return true;
     },
     getRetainedBytes: (): number => retainedBytes,
@@ -122,7 +121,7 @@ export function createTaskItemStore(initialItem: AgentItem): TaskItemStore {
       store.setState((state) => ({ revision: state.revision + 1 }));
     },
     read(): AgentItem {
-      if (materializedGeneration === contentGeneration) {
+      if (materializedItem !== undefined) {
         return materializedItem;
       }
       let nextItem = baseItem;
@@ -145,7 +144,6 @@ export function createTaskItemStore(initialItem: AgentItem): TaskItemStore {
         }
       }
       materializedItem = nextItem;
-      materializedGeneration = contentGeneration;
       return materializedItem;
     },
     readCommandOutput(): CommandOutputView | undefined {
@@ -167,7 +165,7 @@ export function createTaskItemStore(initialItem: AgentItem): TaskItemStore {
           : undefined;
       retainedBytes =
         estimateRetainedBytes(baseItem) + (commandOutputBuffer?.getView().outputBytes ?? 0);
-      contentGeneration += 1;
+      materializedItem = undefined;
     },
   });
 }
