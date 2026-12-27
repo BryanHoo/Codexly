@@ -99,7 +99,8 @@ jobs:
           node-version-file: .node-version
       - name: Test and stage native CodeFree O ACP
         run: |
-          cargo test --manifest-path crates/Cargo.toml --locked -p codefree-o-acp
+          # 发布只验证离线行为和安装握手，真实会话需要本机登录并消耗模型额度。
+          cargo test --manifest-path crates/Cargo.toml --locked -p codefree-o-acp -- --skip live_codefree_session
           cd packages/codefree-o-acp
           node build.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -234,7 +235,7 @@ jobs:
         env:
           CODEXLY_RELEASE_BUILD: "1"
         run: |
-          cargo test --manifest-path crates/Cargo.toml --locked
+          cargo test --manifest-path crates/Cargo.toml --locked -- --skip live_codefree_session
           cargo build --manifest-path crates/Cargo.toml --release --locked
           node tools/stage-web-server.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

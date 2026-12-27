@@ -92,8 +92,11 @@ describe("terminal emulator rendering", () => {
     expect(render).not.toHaveBeenCalled();
     const lines = Array.from({ length: terminal.buffer.active.length }, (_, index) => terminal.buffer.active.getLine(index)?.translateToString(true)).join("\n");
     expect(lines).toContain("HIDDEN_PARSED");
-    emulator.attach(host);
-    await vi.waitFor(() => expect(render).toHaveBeenCalled());
+    // 重新挂载后 xterm 要先收到可见性通知。提前订阅首帧，避免在浏览器繁忙时轮询超时。
+    await new Promise<void>((resolve) => {
+      render.mockImplementationOnce(() => resolve());
+      emulator.attach(host);
+    });
     await page.screenshot({ path: "../../../test-results/project-terminal-emulator.png" });
     subscription.dispose();
   });

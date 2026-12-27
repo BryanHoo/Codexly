@@ -133,9 +133,13 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
         turns: [expect.objectContaining({ status: "completed" })],
       },
     });
-    await vi.waitFor(async () => {
-      expect(await readLines(launches)).toEqual(["claude"]);
-    });
+    // 首屏返回时后台进程可能尚未启动，按会话恢复的时限等待夹具写入启动记录。
+    await vi.waitFor(
+      async () => {
+        expect(await readLines(launches)).toEqual(["claude"]);
+      },
+      { timeout: 10_000 },
+    );
     expect(
       await request("/v1/search/tasks?query=hello&kind=history&archived=false&engines=claude"),
     ).toMatchObject({ data: [{ task: { engine: "claude" } }] });
