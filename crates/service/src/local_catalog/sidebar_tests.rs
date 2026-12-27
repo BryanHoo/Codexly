@@ -188,7 +188,10 @@ async fn relink_preserves_identity_and_only_moves_tasks_under_the_missing_root()
         Err(CatalogError::ProjectRootChanged)
     ));
     let mut expected = before.clone();
+    // 项目和会话身份不变，根标识绑定新路径，旧的目录选择不能指向另一个文件夹。
     expected.data[1].roots[0].path = project_path(&new);
+    expected.data[1].roots[0].id = crate::project_root::root_id(&project_path(&new));
+    assert_ne!(expected.data[1].roots[0].id, project.roots[0].id);
     assert_eq!(store.project_page().await.unwrap(), expected);
     for (id, path) in [("a", new.clone()), ("b", new.join("sub")), ("c", other)] {
         let task = store.owned_task(&project.id, id).await.unwrap();
@@ -265,4 +268,148 @@ async fn removal_hides_history_until_registration_and_permanent_deletion_resets_
         .unwrap();
     assert_ne!(store.add_project(vec![path]).await.unwrap().id, project.id);
     assert!(store.call("task.read", task).await.unwrap().is_null());
+}
+
+#[tokio::test]
+async fn sidebar_limits_follow_the_public_contract() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LocalCatalog::at(dir.path()).unwrap();
+    let project = store
+        .add_project(vec![dir.path().to_string_lossy().into_owned()])
+        .await
+        .unwrap();
+    for name in ["x".repeat(201), "😀".repeat(101)] {
+        assert!(matches!(
+            store
+                .call("project.rename", json!({"id":project.id,"name":name}))
+                .await,
+            Err(CatalogError::InvalidMessage)
+        ));
+    }
+    let name = "😀".repeat(100);
+    assert_eq!(
+        store
+            .call("project.rename", json!({"id":project.id,"name":name}))
+            .await
+            .unwrap()["name"],
+        name
+    );
+    for limit in [0, 101] {
+        let input = ListTasksInput {
+            project_id: project.id.clone(),
+            limit: Some(limit),
+            ..Default::default()
+        };
+        assert!(matches!(
+            store.task_page(input.clone()).await,
+            Err(CatalogError::InvalidMessage)
+        ));
+        assert!(matches!(
+            store.task_catalog(input).await,
+            Err(CatalogError::InvalidMessage)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn bulk_removal_rechecks_archive_and_cutoff_inside_the_write_transaction() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LocalCatalog::at(dir.path()).unwrap();
+    store.call("task.put",json!({"id":"t","projectId":null,"title":"t","cwd":"/work","provider":"codex","sessionId":"session","updatedAt":100,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
+    let remove = json!({"id":"t","hideNativeSession":true,"archivedFilter":{"updatedBefore":"1970-01-01T00:01:40Z"}});
+    for archived in [false, true] {
+        store
+            .call("task.patch", json!({"id":"t","archived":archived}))
+            .await
+            .unwrap();
+        assert_eq!(
+            store.call("task.remove", remove.clone()).await.unwrap(),
+            false
+        );
+        assert_eq!(store.owned_task("temporary", "t").await.unwrap()["id"], "t");
+    }
+    store
+        .call("task.patch", json!({"id":"t","updatedAt":99}))
+        .await
+        .unwrap();
+    assert_eq!(store.call("task.remove", remove).await.unwrap(), true);
+}
+
+#[tokio::test]
+async fn history_navigation_skips_inaccessible_tasks_and_rechecks_after_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LocalCatalog::at(dir.path()).unwrap();
+    store.call("task.put",json!({"id":"t","projectId":null,"title":"t","cwd":"/work","provider":"codex","sessionId":null,"updatedAt":100,"pinned":true,"archived":false,"status":"idle"})).await.unwrap();
+    for (project, task) in [("other", "t"), ("temporary", "deleted")] {
+        assert!(
+            store
+                .read_navigable(project, task, async { panic!("不可读取任务内容") })
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert_eq!(
+        store
+            .read_navigable("temporary", "t", async {
+                Err::<(), _>("connection failed")
+            })
+            .await
+            .unwrap(),
+        Some(Err("connection failed"))
+    );
+    let read = async {
+        store
+            .call("task.patch", json!({"id":"t","archived":true}))
+            .await
+            .unwrap();
+        "snapshot"
+    };
+    assert_eq!(
+        store.read_navigable("temporary", "t", read).await.unwrap(),
+        None
+    );
+    assert!(
+        store
+            .read_navigable("temporary", "t", async {
+                panic!("归档不应打开宿主")
+            })
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn completed_pages_skip_exhausted_projects_and_require_matching_cursors() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LocalCatalog::at(dir.path()).unwrap();
+    let project = store
+        .add_project(vec![dir.path().to_string_lossy().into_owned()])
+        .await
+        .unwrap();
+    for i in 0..7 {
+        store.call("task.put",json!({"id":i.to_string(),"projectId":if i==0 {None} else {Some(&project.id)},"title":"t","cwd":"/work","provider":"codex","sessionId":null,"updatedAt":i,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
+    }
+    let mut request = json!({"projectIds":["temporary",project.id]});
+    let first = store.completed_tasks(&request).await.unwrap();
+    assert_eq!(first["data"].as_array().unwrap().len(), 6);
+    assert_eq!(first["data"][0]["id"], "6");
+    assert_eq!(first["nextCursor"].get("temporary"), Some(&Value::Null));
+    assert!(first["nextCursor"][&project.id].is_string());
+    request["cursor"] = first["nextCursor"].clone();
+    let last = store.completed_tasks(&request).await.unwrap();
+    assert_eq!(last["data"].as_array().unwrap().len(), 1);
+    assert_eq!(last["data"][0]["id"], "1");
+    assert!(last["nextCursor"].is_null());
+    for cursor in [
+        json!({"temporary":null}),
+        json!({"other":"x","temporary":null}),
+    ] {
+        request["cursor"] = cursor;
+        assert!(matches!(
+            store.completed_tasks(&request).await,
+            Err(CatalogError::InvalidMessage)
+        ));
+    }
 }

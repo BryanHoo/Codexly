@@ -98,17 +98,7 @@ pub(super) fn connection(engine: &str, saved: &Value) -> Option<Value> {
     )
 }
 
-pub(crate) fn values(v: &Value) -> bool {
-    v.as_object().is_some_and(|m| {
-        m.iter().all(|(k, x)| {
-            !k.is_empty()
-                && k.encode_utf16().count() <= 256
-                && (x.is_boolean()
-                    || x.as_str()
-                        .is_some_and(|s| s.encode_utf16().count() <= 16384))
-        })
-    })
-}
+pub(super) use codexly_service::acp_task_management::valid_config_values as values;
 
 pub(super) fn read(dir: &Path, engine: &str) -> Result<Value> {
     let Some(v) = records::read_json(dir, engine).map_err(|_| FAILED)? else {

@@ -1,3 +1,4 @@
+import type { DeleteArchivedTasksRequest, DeleteArchivedTasksResponse } from "@codexly/protocol";
 import type {
   PinAgentTaskResponse,
   RenameAgentTaskResponse,
@@ -31,6 +32,18 @@ export class TauriTaskManagementClient extends TauriTaskLifecycleClient {
   }
   public deleteTask(projectId: string, taskId: string): Promise<DeleteAgentTaskResponse> {
     return this.#mutate(projectId, taskId, "delete");
+  }
+
+  public async deleteArchivedTasks(
+    projectId: string,
+    input: DeleteArchivedTasksRequest = {},
+  ): Promise<DeleteArchivedTasksResponse> {
+    const { deletedIds, failedCount } = await this.call<{ deletedIds: string[]; failedCount: number }>(
+      "delete_archived_tasks", { projectId, input },
+    );
+    // 部分失败时保留尚未删除任务的订阅，避免后续无法正常释放。
+    for (const id of deletedIds) await this.forgetTaskSubscription(projectId, id);
+    return { deletedCount: deletedIds.length, failedCount };
   }
 
   async #mutate<T>(

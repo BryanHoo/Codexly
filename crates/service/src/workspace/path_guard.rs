@@ -70,6 +70,22 @@ impl WorkspaceError {
     }
 }
 
+/// 调用方传入已规范化的目标路径。空根列表表示此入口不另加工作区范围限制。
+pub async fn allowed_in(roots: &[PathBuf], path: &Path) -> bool {
+    if roots.is_empty() {
+        return true;
+    }
+    for root in roots {
+        if tokio::fs::canonicalize(root)
+            .await
+            .is_ok_and(|root| path.starts_with(root))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 pub async fn canonical_root(path: &str) -> Result<PathBuf, WorkspaceError> {
     let root = tokio::fs::canonicalize(path).await?;
     if !tokio::fs::metadata(&root).await?.is_dir() {

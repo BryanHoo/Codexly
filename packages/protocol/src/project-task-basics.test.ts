@@ -27,6 +27,32 @@ describe("project task basics protocol", () => {
     expect(AgentTaskSchema.required).toEqual(["id", "pinned", "projectId", "title", "updatedAt"]);
   });
 
+  it("两端共享历史图片细节、技能展开标记和追问限制", () => {
+    const image = { id: "photo", name: "a.png", mediaType: "image/png", kind: "image", size: 10 };
+    const message = {
+      id: "m",
+      role: "assistant",
+      text: "继续？",
+      type: "message",
+      skillExpansion: true,
+      attachments: [{ ...image, detail: "original" }],
+      questions: [{ title: "选择", options: Array<string>(100).fill("继续") }],
+    };
+    expect(Value.Check(AgentMessageItemSchema, message)).toBe(true);
+    expect(
+      Value.Check(AgentMessageItemSchema, {
+        ...message,
+        attachments: [{ ...image, detail: "invalid" }],
+      }),
+    ).toBe(false);
+    expect(
+      Value.Check(AgentMessageItemSchema, {
+        ...message,
+        questions: Array(101).fill(message.questions[0]),
+      }),
+    ).toBe(false);
+  });
+
   it("carries bounded attachment metadata without snapshot content", () => {
     expect(
       Value.Check(AgentMessageItemSchema, {

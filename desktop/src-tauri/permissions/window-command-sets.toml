@@ -60,6 +60,7 @@ permissions = [
   "allow-reorder-projects",
   "allow-list-project-directories",
   "allow-create-project-directory",
+  "allow-delete-archived-tasks",
   "allow-list-completed-tasks",
   "allow-list-tasks",
   "allow-search-tasks",

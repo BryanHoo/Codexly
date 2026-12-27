@@ -13,7 +13,7 @@ pub(super) fn validate_input(input: &Value, retained: usize) -> Option<&str> {
     let files = input["textAttachments"].as_array()?;
     let mut bytes = text.len();
     let count = retained + files.len() + input::valid_media(input)?;
-    if count > 1500 {
+    if count > workspace::MAX_ATTACHMENT_REFS {
         return None;
     }
     for file in files {
@@ -73,12 +73,8 @@ fn validate(message: &Value) -> Option<&str> {
         }) {
             return None;
         }
-        for config in ["initialConfig", "configOverrides"] {
-            if p.get(config)
-                .is_some_and(|v| !crate::agents::valid_values(v))
-            {
-                return None;
-            }
+        if !codexly_service::acp_task_management::valid_prompt_config(p) {
+            return None;
         }
         if let Some(value) = p.get("continuationSourceTaskId") {
             let id = value.as_str()?;

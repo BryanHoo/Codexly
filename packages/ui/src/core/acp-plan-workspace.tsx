@@ -1,3 +1,5 @@
+import { requestSplitTaskNavigation } from "@codexly/frontend-core/split-task-navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { displayError } from "@codexly/frontend-core/action-feedback";
 import { toast } from "./notifications.js";
 import {
@@ -46,14 +48,25 @@ const AcpPlanHistory = lazy(() =>
 const filters = ["all", "active", "inactive"] as const;
 
 interface Props {
-  client: AcpPlanUiClient;
+  client: AcpPlanUiClient & {
+    readNavigableTask(
+      projectId: string,
+      taskId: string,
+      options: { signal: AbortSignal },
+    ): Promise<{ task: object | null }>;
+  };
   projectId: string;
   projects: readonly { id: string; name: string }[];
   language?: string;
   ScheduleField: AcpPlanScheduleField;
   preview: ComponentProps<AcpPlanScheduleField>["preview"];
   renderPrompt: (props: AcpPlanPromptProps) => ReactNode;
-  onOpenTask: OpenAcpPlanTask;
+  runUnavailable: string;
+  navigate: (
+    route:
+      | { params: { taskId: string }; to: "/temporary/t/$taskId" }
+      | { params: { projectId: string; taskId: string }; to: "/p/$projectId/t/$taskId" },
+  ) => Promise<void>;
 }
 export function AcpPlanWorkspace({
   client,
@@ -63,8 +76,23 @@ export function AcpPlanWorkspace({
   ScheduleField,
   preview,
   renderPrompt,
-  onOpenTask,
+  runUnavailable,
+  navigate,
 }: Props) {
+  const queryClient = useQueryClient();
+  const onOpenTask: OpenAcpPlanTask = async (runProjectId, taskId, signal) => {
+    const { task } = await client.readNavigableTask(runProjectId, taskId, { signal });
+    // 关闭历史或切换计划后，迟到的快照不能预热缓存或触发分屏跳转。
+    if (signal.aborted) return;
+    if (task === null) throw new Error(runUnavailable);
+    queryClient.setQueryData(["projects", runProjectId, "tasks", taskId], task);
+    if (requestSplitTaskNavigation({ projectId: runProjectId, taskId })) return;
+    await navigate(
+      runProjectId === TEMPORARY_TASK_SCOPE_ID
+        ? { params: { taskId }, to: "/temporary/t/$taskId" }
+        : { params: { projectId: runProjectId, taskId }, to: "/p/$projectId/t/$taskId" },
+    );
+  };
   const l = language?.startsWith("en") ? planLabels.en : planLabels["zh-CN"];
   const [page, setPage] = useState<AcpPlanPage>({ data: [], nextCursor: null });
   const [listPending, setListPending] = useState(false);

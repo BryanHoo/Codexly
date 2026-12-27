@@ -58,8 +58,21 @@ pub async fn upload(
         &name,
         field,
     )
-    .await
-    .map_err(upload_error)?;
+    .await;
+    if let Err(workspace::WorkspaceError::AttachmentTooLarge { maximum_bytes }) = &upload {
+        // 小幅超限时客户端仍可能正在写最后几个分片。短暂排空表单，防止连接重置吞掉 413。
+        // 不继续落盘，也不等待未知长度或明显超限的请求体。
+        if headers
+            .get("content-length")
+            .and_then(|v| v.to_str().ok()?.parse::<usize>().ok())
+            .is_some_and(|n| n.saturating_sub(*maximum_bytes) <= 2 * 1024 * 1024)
+        {
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(250), form.next_field())
+                .await;
+        }
+        return Err(too_large());
+    }
+    let upload = upload.map_err(upload_error)?;
     // 确认表单没有额外字段才移交目录，断连或拒收时自动清理半成品。
     if form.next_field().await.map_err(|_| invalid())?.is_some() {
         return Err(invalid());
@@ -234,24 +247,16 @@ async fn prepare(
     input: &Value,
     owned: Option<&[Value]>,
 ) -> Result<Value, Response> {
-    let text = input["text"]
-        .as_str()
-        .filter(|s| s.encode_utf16().count() <= 100000)
-        .ok_or_else(invalid)?;
+    let text = input["text"].as_str().ok_or_else(invalid)?;
     let attachments = input["attachments"].as_array().ok_or_else(invalid)?;
     let skills = input["skills"].as_array().ok_or_else(invalid)?;
-    if input["type"] != "prompt"
-        || (text.is_empty() && attachments.is_empty() && skills.is_empty())
-        || attachments.len() > codexly_service::workspace::MAX_ATTACHMENT_REFS
-    {
+    if input["type"] != "prompt" || !workspace::valid_prompt(text, attachments, skills) {
         return Err(invalid());
     }
     let mut budget = workspace::AttachmentBudget::default();
-    let (mut files, mut images, mut texts) = (vec![], vec![], vec![]);
-    let mut directories = Vec::new();
-    let mut inline = workspace::InlineTextBudget::new(text);
+    let mut resolved = Vec::with_capacity(attachments.len());
     for reference in attachments {
-        let (item, path, size) = if let Some((state, project)) = upload {
+        let (mut item, path, size) = if let Some((state, project)) = upload {
             let id = reference["id"].as_str().ok_or_else(invalid)?;
             if reference != &json!({"id":id}) {
                 return Err(invalid());
@@ -264,7 +269,7 @@ async fn prepare(
                     .ok_or_else(attachment_missing)?;
                 let kind = item["kind"].as_str().ok_or_else(invalid)?;
                 let size = item["size"].as_u64().ok_or_else(invalid)?;
-                if kind != "directory" && budget.add(kind, size).is_err() {
+                if budget.add(kind, size).is_err() {
                     return Err(too_large());
                 }
                 continue;
@@ -278,52 +283,20 @@ async fn prepare(
             )
         };
         let kind = item["kind"].as_str().ok_or_else(invalid)?;
-        if kind == "directory" {
-            let (state, _) = upload.ok_or_else(invalid)?;
-            let target = tokio::fs::read_to_string(&path)
-                .await
-                .map_err(|_| invalid())?;
-            let target = tokio::fs::canonicalize(target)
-                .await
-                .map_err(|_| invalid())?;
-            if !catalog::allowed(state, &target).await
-                || !tokio::fs::metadata(&target).await.is_ok_and(|m| m.is_dir())
-            {
-                return Err(invalid());
-            }
-            directories.push(json!({"path":target,"name":item["name"]}));
-            continue;
+        if kind == "directory" && upload.is_none() {
+            return Err(invalid());
         }
-        if budget.add(kind, size).is_err() {
-            return Err(too_large());
-        }
-        match kind {
-            "file" | "text" => {
-                if kind == "text"
-                    && let Some(content) = inline
-                        .read(&path, item["name"].as_str().ok_or_else(invalid)?, size)
-                        .await
-                        .map_err(|_| invalid())?
-                {
-                    texts.push(json!({"name":item["name"],"text":content}));
-                } else {
-                    files.push(
-                        json!({"name":item["name"],"mediaType":item["mediaType"],"path":path}),
-                    )
-                }
-            }
-            "image" => {
-                images.push(json!({"detail":"auto","mediaType":item["mediaType"],"path":path}))
-            }
-            _ => return Err(invalid()),
-        }
+        // Web 在读取附件内容前计入队列保留项，超限时维持 HTTP 413。
+        budget.add(kind, size).map_err(|_| too_large())?;
+        item["id"] = json!(path);
+        resolved.push(item);
     }
-    let mut result =
-        json!({"text":text,"skills":skills,"files":files,"images":images,"textAttachments":texts});
-    if !directories.is_empty() {
-        result["directories"] = json!(directories)
-    }
-    Ok(result)
+    let roots = upload.map_or(&[][..], |(state, _)| {
+        state.config.workspace_roots.as_slice()
+    });
+    workspace::provider_input(text, &resolved, roots)
+        .await
+        .map_err(|_| invalid())
 }
 
 fn attachment_missing() -> Response {

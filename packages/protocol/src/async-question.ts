@@ -2,21 +2,14 @@ import { Type, type Static } from "@sinclair/typebox";
 import { AgentPromptInputSchema, AgentTurnSchema } from "./agent-task.js";
 import { EventCheckpointSchema } from "./event-checkpoint.js";
 
-export const AsyncQuestionSchema = Type.Object(
-  {
-    title: Type.String({ minLength: 1, maxLength: 100000 }),
-    options: Type.Union([
-      Type.Array(Type.String({ maxLength: 100000 }), { maxItems: 100 }),
-      Type.Null(),
-    ]),
-  },
-  { additionalProperties: false },
-);
+import { AgentAsyncQuestionsSchema } from "./agent-attachments.js";
+export { AgentAsyncQuestionSchema as AsyncQuestionSchema } from "./agent-attachments.js";
+
 export const AsyncQuestionGroupSchema = Type.Object(
   {
     id: Type.String({ minLength: 1, maxLength: 128 }),
     turnId: Type.String({ minLength: 1 }),
-    questions: Type.Array(AsyncQuestionSchema, { minItems: 1, maxItems: 100 }),
+    questions: AgentAsyncQuestionsSchema,
     createdAt: Type.String(),
     status: Type.Union([
       Type.Literal("pending"),

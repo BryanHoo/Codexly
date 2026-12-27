@@ -1,3 +1,4 @@
+import { useCompletedTaskPages } from "@codexly/ui/core/completed-task-pages";
 import {
   TEMPORARY_TASK_SCOPE_ID,
   type AgentCapabilities,
@@ -11,7 +12,6 @@ import { createContext, useContext, useEffect, useMemo } from "react";
 import type { ProjectRuntimeManager } from "../conversation/runtime/project-runtime.js";
 import type { TaskActivityMap } from "../conversation/runtime/task-activity.js";
 import {
-  completedTasksInfiniteQueryOptions,
   flattenProjectTaskPages,
   projectPinnedTasksQueryOptions,
   type NativeWorkbenchClient,
@@ -195,24 +195,14 @@ export function useProjectRootSelection() {
 
 
 export function useCompletedTasks(projectId: string | null) {
-  const { client } = useProjectData();
-  const query = useInfiniteQuery(completedTasksInfiniteQueryOptions(projectId, client));
-  const tasks = useMemo(() => flattenProjectTaskPages(query.data), [query.data]);
-  return {
-    error: query.error,
-    fetchNextPage: query.fetchNextPage,
-    hasNextPage: query.hasNextPage,
-    isFetchingNextPage: query.isFetchingNextPage,
-    isPending: query.isPending,
-    refetch: query.refetch,
-    tasks,
-  } as const;
+  const { client, projects } = useProjectData();
+  return useCompletedTaskPages(client, projects, projectId);
 }
 
 export function usePinnedProjectTasks(engines?: string) {
   const { client, projects } = useProjectData();
   const taskScopeIds = [TEMPORARY_TASK_SCOPE_ID, ...projects.map((project) => project.id)];
-  // 各 Project 并行读取原生固定列表，单个 Project 内由 Query 顺序追踪全部 Cursor。
+  // 项目间可并行查询，每个项目只传输一次完整置顶目录。
   return useQueries({
     combine: combinePinnedTasks,
     queries: (engines === "" ? [] : taskScopeIds).map((projectId) =>

@@ -23,19 +23,7 @@ export type ReadOptions = Readonly<{ signal?: AbortSignal }>;
 export type ProjectFileReadOptions = ReadOptions & Readonly<{ taskId?: string }>;
 export type ReadTaskOptions = ReadOptions & Readonly<{ cursor?: string; summary?: boolean }>;
 export type MutationOptions = Readonly<{ idempotencyKey?: string; signal?: AbortSignal }>;
-export type ListTasksOptions = Readonly<{
-  engines?: string;
-  archived?: true;
-  cursor?: string;
-  limit?: number;
-  pinned?: true;
-  searchTerm?: string;
-}>;
-export type ListCompletedTasksOptions = Readonly<{
-  cursor?: string;
-  limit?: number;
-  projectId?: string;
-}>;
+export type { ListTasksOptions } from "@codexly/protocol";
 export type ListFilesystemEntriesOptions = ReadOptions & Readonly<{ includeHidden?: boolean }>;
 export type AgentAttachmentUploadInput = Readonly<{
   content: Blob;

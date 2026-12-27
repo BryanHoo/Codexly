@@ -446,34 +446,28 @@ pub async fn navigation(
     let id = catalog::scope(&path).ok_or_else(missing)?;
     let task = &path["task"];
     submissions::project(&state, id).await?;
-    // 归档和跨项目任务都按不可导航处理，避免先读取内容再判定归属。
-    let visible = || async {
-        match state.catalog.owned_task(id, task).await {
-            Ok(row) => Ok(row["archived"] == false),
-            Err(codexly_service::local_catalog::CatalogError::InvalidMessage) => Ok(false),
-            Err(_) => Err(error(
+    let snapshot = state
+        .catalog
+        .read_navigable(id, task, async {
+            let (scope, local_only) = tasks::catalog_scope(&state, id, task).await?;
+            call(
+                &state,
+                "task.read",
+                json!({"taskId":task,"localOnly":local_only}),
+                scope,
+            )
+            .await
+        })
+        .await
+        .map_err(|_| {
+            error(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "PROVIDER_ERROR",
                 "Task catalog unavailable",
-            )),
-        }
-    };
-    if !visible().await? {
-        return Ok(Json(json!({"task":null})));
-    }
-    let (scope, local_only) = tasks::catalog_scope(&state, id, task).await?;
-    let snapshot = call(
-        &state,
-        "task.read",
-        json!({"taskId":task,"localOnly":local_only}),
-        scope,
-    )
-    .await;
-    // 宿主读取会话期间仍可能收到另一个客户端的归档或删除。
-    if !visible().await? {
-        return Ok(Json(json!({"task":null})));
-    }
-    Ok(Json(json!({"task":snapshot?})))
+            )
+        })?
+        .transpose()?;
+    Ok(Json(json!({"task":snapshot})))
 }
 
 pub async fn action(

@@ -103,6 +103,15 @@ export const AgentAttachmentKindSchema = Type.Union([
 
 export type AgentAttachmentKind = Readonly<Static<typeof AgentAttachmentKindSchema>>;
 
+export const AgentImageDetailSchema = Type.Union([
+  Type.Literal("auto"),
+  Type.Literal("low"),
+  Type.Literal("high"),
+  Type.Literal("original"),
+]);
+
+export type AgentImageDetail = Readonly<Static<typeof AgentImageDetailSchema>>;
+
 export const AgentMessageSkillSchema = Type.Object(
   { name: Type.String({ minLength: 1 }) },
   { additionalProperties: false },
@@ -136,12 +145,13 @@ export function stripLeadingAgentSkillReferences(
 // Snapshot 只保存可授权读取的附件元数据，避免历史二进制随消息缓存复制。
 export const AgentMessageAttachmentSchema = Type.Object(
   {
+    detail: Type.Optional(AgentImageDetailSchema),
     continuationSourceTaskId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     id: Type.String({ minLength: 1 }),
     kind: AgentAttachmentKindSchema,
     mediaType: AgentAttachmentMediaTypeSchema,
     name: Type.String({ maxLength: 255, minLength: 1 }),
-    size: Type.Integer({ maximum: MAX_AGENT_HISTORY_IMAGE_TOTAL_BYTES, minimum: 1 }),
+    size: Type.Integer({ maximum: MAX_AGENT_ATTACHMENT_BYTES, minimum: 1 }),
   },
   { additionalProperties: false },
 );
@@ -178,6 +188,22 @@ export const AgentMessagePhaseSchema = Type.Union([
 
 export type AgentMessagePhase = Readonly<Static<typeof AgentMessagePhaseSchema>>;
 
+export const AgentAsyncQuestionSchema = Type.Object(
+  {
+    title: Type.String({ minLength: 1, maxLength: 100000 }),
+    options: Type.Union([
+      Type.Array(Type.String({ maxLength: 100000 }), { maxItems: 100 }),
+      Type.Null(),
+    ]),
+  },
+  { additionalProperties: false },
+);
+export type AgentAsyncQuestion = Readonly<Static<typeof AgentAsyncQuestionSchema>>;
+export const AgentAsyncQuestionsSchema = Type.Array(AgentAsyncQuestionSchema, {
+  minItems: 1,
+  maxItems: 100,
+});
+
 export const AgentMessageItemSchema = Type.Object(
   {
     // Node 确认同一实体的旧 ID，客户端仅据此迁移渲染键，不再猜测消息身份。
@@ -189,17 +215,9 @@ export const AgentMessageItemSchema = Type.Object(
     ),
     id: Type.String({ minLength: 1 }),
     phase: Type.Optional(AgentMessagePhaseSchema),
-    questions: Type.Optional(
-      Type.Array(
-        Type.Object(
-          {
-            title: Type.String(),
-            options: Type.Union([Type.Array(Type.String()), Type.Null()]),
-          },
-          { additionalProperties: false },
-        ),
-      ),
-    ),
+    questions: Type.Optional(AgentAsyncQuestionsSchema),
+    // 按规范化前的消息分类，不能从空正文反推是否为技能展开。
+    skillExpansion: Type.Optional(Type.Literal(true)),
     role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]),
     skills: Type.Optional(Type.Array(AgentMessageSkillSchema)),
     text: Type.String(),

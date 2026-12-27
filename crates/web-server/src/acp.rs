@@ -144,8 +144,7 @@ async fn configure(
     global(&state, op, input).await
 }
 fn valid_config(v: &Value) -> bool {
-    v["configId"].as_str().is_some_and(|s| !s.is_empty())
-        && (v["value"].is_boolean() || v["value"].is_string())
+    codexly_service::acp_task_management::valid_config_change(v)
         && v.as_object().is_some_and(|m| m.len() == 2)
 }
 
@@ -169,7 +168,7 @@ pub async fn session(
     let op = match uri.path().rsplit('/').next() {
         Some("session") => "session.state.read",
         Some("config") if method == Method::GET => "session.config.read",
-        Some("config") if valid_config(&input) => "session.config.write",
+        Some("config") => "session.config.write",
         Some("goal") => {
             let action = match (method, input["status"].as_str()) {
                 (Method::DELETE, None) if input == json!({}) => "clear",
@@ -183,14 +182,7 @@ pub async fn session(
             input = json!({"action":action});
             "session.goal.control"
         }
-        Some("rewind")
-            if input["expectedTurnId"]
-                .as_str()
-                .is_some_and(|s| !s.trim().is_empty() && s.encode_utf16().count() <= 512)
-                && input == json!({"expectedTurnId":input["expectedTurnId"]}) =>
-        {
-            "session.rewind"
-        }
+        Some("rewind") => "session.rewind",
         Some("cancel") => {
             input = json!({"target":input});
             "session.background.cancel"
@@ -211,7 +203,11 @@ pub async fn session(
         }
         _ => return Err(invalid()),
     };
+    if op != "request.resolve" && input.get("taskId").is_some() {
+        return Err(invalid());
+    }
     input["taskId"] = json!(task);
+    codexly_service::acp_task_management::validate(op, &input).map_err(|_| invalid())?;
     let scope = tasks::scope(&state, id, task).await?;
     let result = host::call(&state, op, input, scope).await?;
     Ok(Json(if op == "request.resolve" {

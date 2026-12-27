@@ -31,7 +31,7 @@ pub async fn acp_plan_request(
             let catalog = LocalCatalog::at(&directory)?;
             let notify = runtime.inner().clone();
             let events = app.clone();
-            let service = AcpPlanService::new(&directory, catalog.clone(), move || {
+            let service = AcpPlanService::new(&directory, catalog, move || {
                 notify.wake();
                 super::acp_plan_changes::publish(&events);
             });
@@ -39,7 +39,6 @@ pub async fn acp_plan_request(
             let preview_cancel = cancel.clone();
             super::acp_plan_delivery::deliver(
                 &service,
-                &catalog,
                 request,
                 move |project, engine, values| async move {
                     // 只取消尚未提交的临时预览；不嵌套注册同一个 requestId，避免覆盖外层取消令牌。

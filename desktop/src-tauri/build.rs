@@ -83,6 +83,7 @@ fn main() {
         "reorder_projects",
         "list_project_directories",
         "create_project_directory",
+        "delete_archived_tasks",
         "list_completed_tasks",
         "list_tasks",
         "search_tasks",

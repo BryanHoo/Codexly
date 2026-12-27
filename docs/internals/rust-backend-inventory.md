@@ -216,9 +216,9 @@ PUT /v1/scheduled-tasks/:taskId
 
 ## 桌面命令与窗口权限
 
-从 [generate_handler!](../../desktop/src-tauri/src/lib.rs) 排除仅 `webview-tests` 启用的 `probe_terminal_protocol` 和 `inspect_project_terminal_test`，生产共 100 个应用命令。对照 [AppManifest](../../desktop/src-tauri/build.rs)、[手写诊断权限](../../desktop/src-tauri/permissions/diagnostics.toml)、[窗口命令集](../../desktop/src-tauri/permissions/window-command-sets.toml)和 [capabilities](../../desktop/src-tauri/capabilities)。下列集合有交集，按窗口分别做允许与拒绝测试。另测插件权限、`task-attachment` URI、原生事件、Channel、页面重载与退出。
+从 [generate_handler!](../../desktop/src-tauri/src/lib.rs) 排除仅 `webview-tests` 启用的 `probe_terminal_protocol` 和 `inspect_project_terminal_test`，生产共 101 个应用命令。对照 [AppManifest](../../desktop/src-tauri/build.rs)、[手写诊断权限](../../desktop/src-tauri/permissions/diagnostics.toml)、[窗口命令集](../../desktop/src-tauri/permissions/window-command-sets.toml)和 [capabilities](../../desktop/src-tauri/capabilities)。下列集合有交集，按窗口分别做允许与拒绝测试。另测插件权限、`task-attachment` URI、原生事件、Channel、页面重载与退出。
 
-### `main` 窗口的 91 个命令
+### `main` 窗口的 92 个命令
 
 ```text
 ack_project_terminal  acknowledge_runtime_events  acknowledge_task_activity  acp_agent_request
@@ -226,7 +226,7 @@ acp_plan_request  acp_task_request  add_project  application_preferences_request
 cache_project_image  cancel_native_request  choose_temporary_workspace_root
 close_project_terminal  commit_project_changes  configure_desktop_pet  connect_project_terminals
 connect_runtime  create_acp_task  create_project_branch  create_project_directory
-create_project_file  create_project_terminal  create_task_worktree  delete_project_file
+create_project_file  create_project_terminal  create_task_worktree  delete_archived_tasks  delete_project_file
 discard_project_changes  dismiss_task_notifications  download_workbench_background
 download_workbench_pet  enable_autostart  export_diagnostics  generate_commit_message
 get_app_info  get_project_git_commit_file_diff  get_project_git_commit_files

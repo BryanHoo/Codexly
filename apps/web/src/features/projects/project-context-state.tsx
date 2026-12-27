@@ -1,3 +1,4 @@
+import { useCompletedTaskPages } from "@codexly/ui/core/completed-task-pages";
 import {
   TEMPORARY_TASK_SCOPE_ID,
   type AgentCapabilities,
@@ -14,7 +15,6 @@ import { createContext, useContext, useEffect, useMemo } from "react";
 import type { ProjectRuntimeManager } from "../conversation/runtime/project-runtime.js";
 import type { TaskActivityMap } from "../conversation/runtime/task-activity.js";
 import {
-  completedTasksInfiniteQueryOptions,
   flattenProjectTaskPages,
   projectPinnedTasksQueryOptions,
   projectTaskSearchSourceQueryOptions,
@@ -226,40 +226,17 @@ export function useProjectTaskSearch(normalizedQuery: string) {
   return { error, isPending, tasks } as const;
 }
 
-export function useCompletedTasks(projectId: string | null) {
+export function useCompletedTasks(
+  projectId: string | null,
+): ReturnType<typeof useCompletedTaskPages> {
   const { client, projects } = useProjectData();
-  const projectIds = useMemo(
-    () =>
-      projectId === null
-        ? [TEMPORARY_TASK_SCOPE_ID, ...projects.map((project) => project.id)]
-        : [projectId],
-    [projectId, projects],
-  );
-  const query = useInfiniteQuery(completedTasksInfiniteQueryOptions(projectIds, client));
-  const tasks = useMemo(() => {
-    const byId = new Map<string, AgentTask>();
-    for (const page of query.data?.pages ?? []) {
-      for (const task of page.data) byId.set(`${task.projectId}\u0000${task.id}`, task);
-    }
-    return [...byId.values()].sort(
-      (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt),
-    );
-  }, [query.data]);
-  return {
-    error: query.error,
-    fetchNextPage: query.fetchNextPage,
-    hasNextPage: query.hasNextPage,
-    isFetchingNextPage: query.isFetchingNextPage,
-    isPending: query.isPending,
-    refetch: query.refetch,
-    tasks,
-  } as const;
+  return useCompletedTaskPages(client, projects, projectId);
 }
 
 export function usePinnedProjectTasks(engines?: string) {
   const { client, projects } = useProjectData();
   const taskScopeIds = [TEMPORARY_TASK_SCOPE_ID, ...projects.map((project) => project.id)];
-  // 各 Project 并行读取原生固定列表，单个 Project 内由 Query 顺序追踪全部 Cursor。
+  // 项目间可并行查询，每个项目只传输一次完整置顶目录。
   return useQueries({
     combine: combinePinnedTasks,
     queries: (engines === "" ? [] : taskScopeIds).map((projectId) =>

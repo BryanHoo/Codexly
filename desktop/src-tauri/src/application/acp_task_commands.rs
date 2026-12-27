@@ -84,37 +84,8 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
     }
     super::acp_task_management::validate(method, params)
         .map_err(|_| AppError::Acp("Invalid ACP task management input".into()))?;
-    if method == "session.rewind"
-        && (!params["expectedTurnId"]
-            .as_str()
-            .is_some_and(|id| !id.trim().is_empty() && id.len() <= 512)
-            || !params.as_object().is_some_and(|value| value.len() == 2))
-    {
-        return Err(AppError::Acp("Invalid ACP rewind target".into()));
-    }
     if method == "task.session_id.read" && !params.as_object().is_some_and(|p| p.len() == 1) {
         return Err(AppError::Acp("Invalid task session ID request".into()));
-    }
-    if method == "session.goal.control"
-        && (!matches!(
-            params["action"].as_str(),
-            Some("pause" | "resume" | "clear")
-        ) || !params.as_object().is_some_and(|value| value.len() == 2))
-    {
-        return Err(AppError::Acp("Invalid ACP goal action".into()));
-    }
-    // 单项停止只接受会话内的实体标识，实际控制能力由共享宿主再次核验。
-    if method == "session.background.cancel" {
-        let target = &params["target"];
-        if !matches!(target["kind"].as_str(), Some("terminal" | "tool_call"))
-            || !target["id"]
-                .as_str()
-                .is_some_and(|id| !id.is_empty() && id.chars().count() <= 1024)
-            || !target.as_object().is_some_and(|value| value.len() == 2)
-            || !params.as_object().is_some_and(|value| value.len() == 2)
-        {
-            return Err(AppError::Acp("Invalid ACP background target".into()));
-        }
     }
     // 订阅只消费应用生成的稳定身份，不允许前端夹带执行目录或宿主作用域。
     if matches!(method, "task.retain" | "task.release")
@@ -159,23 +130,7 @@ fn validate_request(method: &str, params: &Value) -> Result<(), AppError> {
     if method == "prompt.start" && params.get("recoveryKey").is_some() && !valid_id("recoveryKey") {
         return Err(AppError::Acp("Invalid ACP recovery identity".into()));
     }
-    if method == "prompt.start"
-        && ["initialConfig", "configOverrides"]
-            .iter()
-            .filter_map(|key| params.get(*key))
-            .any(|config| {
-                config.as_object().is_none_or(|values| {
-                    values.iter().any(|(key, value)| {
-                        key.is_empty()
-                            || key.encode_utf16().take(257).count() > 256
-                            || !(value.is_boolean()
-                                || value.as_str().is_some_and(|text| {
-                                    text.encode_utf16().take(16385).count() <= 16384
-                                }))
-                    })
-                })
-            })
-    {
+    if method == "prompt.start" && !super::acp_task_management::valid_prompt_config(params) {
         return Err(AppError::Acp("Invalid ACP initial config".into()));
     }
     if method == "turn.steer" {
@@ -250,6 +205,18 @@ async fn request_with_input(
     request_id: Option<String>,
     prepared_input: Option<Value>,
 ) -> Result<Value, AppError> {
+    // 导航只是一次带可见性复核的读取，取消请求同时覆盖目录查询和宿主读取。
+    let navigation = method == "task.navigation.read";
+    let method = if navigation {
+        if !params.as_object().is_some_and(|p| p.len() == 1) {
+            return Err(AppError::Acp("Invalid task navigation request".into()));
+        }
+        // 与普通打开会话一致，显式允许宿主核实写入权限，不能把未指定当成 false。
+        params["localOnly"] = json!(false);
+        "task.read".to_owned()
+    } else {
+        method
+    };
     validate_request(&method, &params)?;
     let cancellable = matches!(
         method.as_str(),
@@ -268,6 +235,8 @@ async fn request_with_input(
     }
     let state = app.state::<AppState>();
     // 先登记取消身份，再执行目录查询，避免查询期间取消却继续启动宿主。
+    let navigation_task =
+        navigation.then(|| params["taskId"].as_str().unwrap_or_default().to_owned());
     let operation = async {
         let directory = app_data::directory(&app).map_err(|_| AppError::FilesystemRequestFailed)?;
         let catalog = LocalCatalog::at(&directory)?;
@@ -450,7 +419,17 @@ async fn request_with_input(
     };
     if cancellable {
         state
-            .run_cancellable(request_id.as_deref(), operation)
+            .run_cancellable(request_id.as_deref(), async {
+                if let Some(task_id) = navigation_task {
+                    let catalog = super::sidebar_commands::local_catalog(&app)?;
+                    let snapshot = catalog
+                        .read_navigable(&project_id, &task_id, operation)
+                        .await?
+                        .transpose()?;
+                    return Ok(json!({"task":snapshot}));
+                }
+                operation.await
+            })
             .await
     } else {
         operation.await

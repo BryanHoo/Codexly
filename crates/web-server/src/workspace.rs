@@ -631,19 +631,6 @@ async fn push(
     Ok(Json(json!(result)))
 }
 
-fn search_session(id: &str, session: &str) -> Option<String> {
-    if session.is_empty()
-        || session.len() > 128
-        || !session
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b':' | b'-'))
-    {
-        return None;
-    }
-    // Web 客户端的会话标识由浏览器生成，按项目隔离同名搜索，避免跨项目取消。
-    Some(format!("{id}\0{session}"))
-}
-
 async fn search_files(
     State(state): State<App>,
     Path(path): Path<Params>,
@@ -652,12 +639,9 @@ async fn search_files(
     let id = catalog::scope(&path).ok_or_else(missing)?;
     let session = q
         .get("sessionId")
-        .and_then(|s| search_session(id, s))
+        .and_then(|s| service::search_session(id, s))
         .ok_or_else(invalid)?;
-    let query = q
-        .get("query")
-        .filter(|s| s.encode_utf16().count() <= 256)
-        .ok_or_else(invalid)?;
+    let query = q.get("query").ok_or_else(invalid)?;
     let scope = tasks::workspace_scope(&state, id, q.get("rootPath").map(String::as_str)).await?;
     let path = scope["rootPath"].as_str().ok_or_else(invalid)?;
     let root = service::canonical_root(path).await.map_err(failure)?;
@@ -668,7 +652,7 @@ async fn search_files(
         .file_search
         .search_page(
             &root,
-            &catalog::root_id(path),
+            &codexly_service::project_root::root_id(path),
             query,
             &session,
             q.get("cursor").map(String::as_str),
@@ -695,7 +679,7 @@ async fn cancel_search(State(state): State<App>, Path(path): Path<Params>, body:
     let Json(value) = body.map_err(|_| invalid())?;
     let session = value["sessionId"]
         .as_str()
-        .and_then(|s| search_session(id, s))
+        .and_then(|s| service::search_session(id, s))
         .ok_or_else(invalid)?;
     tasks::workspace_scope(&state, id, value["rootPath"].as_str()).await?;
     state.file_search.cancel(&session);
@@ -821,14 +805,12 @@ async fn worktree(
     if uri.path().ends_with("/task-worktrees") {
         return Ok(Json(json!({"worktree":worktree})));
     }
-    let mut project = state
+    let project = state
         .catalog
         .add_project(vec![worktree.path.clone()])
         .await
         .map_err(|_| invalid())?;
-    catalog::web_ids(&mut project);
-    let mut page = state.catalog.project_page().await.map_err(|_| missing())?;
-    page.data.iter_mut().for_each(catalog::web_ids);
+    let page = state.catalog.project_page().await.map_err(|_| missing())?;
     let mut result = json!({"project":project,"projects":page,"worktree":worktree,"worktrees":service::list_worktrees(&root,None).await.map_err(failure)?});
     if !switching {
         result["status"] = web_status(json!(

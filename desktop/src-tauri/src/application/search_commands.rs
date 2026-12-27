@@ -46,6 +46,7 @@ pub async fn search_task_occurrences(
     state: State<'_, AppState>,
 ) -> Result<SearchOccurrencesPage, AppError> {
     require_acp(agent_runtime.as_deref())?;
+    catalog_search::validate_query(&query, cursor.as_deref())?;
     state
         .run_cancellable(request_id.as_deref(), async {
             let catalog = LocalCatalog::at(

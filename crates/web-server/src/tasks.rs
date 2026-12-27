@@ -144,7 +144,11 @@ pub async fn start(State(state): State<App>, Path(path): Path<Params>, body: Inp
     let (scope, cwd) = task_workspace(&state, id, input.worktree_path.as_deref()).await?;
     let engine = match input.engine {
         Some(engine) => engine,
-        None => catalog::read(&state).await.map_err(|_| missing())?["defaultAgent"]
+        None => state
+            .catalog
+            .preferences()
+            .await
+            .map_err(catalog::failure)?["defaultAgent"]
             .as_str()
             .unwrap_or("codex")
             .to_owned(),
@@ -173,6 +177,7 @@ pub async fn manage(
     let Json(mut params) = body.map_err(|_| invalid())?;
     if !params.is_object()
         || params.get("taskId").is_some()
+        || params.get("archivedFilter").is_some()
         || params.get("idempotencyKey").is_some()
     {
         return Err(invalid());
@@ -306,38 +311,22 @@ pub async fn delete_archived(
 ) -> Reply {
     let id = catalog::scope(&path).ok_or_else(missing)?;
     let Json(input) = body.map_err(|_| invalid())?;
-    let filter = acp_task_management::ArchiveFilter::parse(&input).map_err(|_| invalid())?;
     submissions::project(&state, id).await?;
-    // 分页完成后才开始删除，防止跳页。逐项复核状态，已恢复、越界和失败的条目只计入失败数。
-    let page = catalog::archived(&state, id).await?;
-    let tasks = page["data"].as_array().ok_or_else(invalid)?;
-    let mut deleted = 0;
-    let mut failed = 0;
-    for task in tasks {
-        if !task["updatedAt"]
-            .as_str()
-            .is_some_and(|t| filter.matches(t))
-        {
-            continue;
-        }
-        let task = task["id"].as_str().ok_or_else(invalid)?;
-        let result = async {
-            let (scope, _) = catalog_scope(&state, id, task).await.ok()?;
-            let record = state.catalog.owned_task(id, task).await.ok()?;
-            let metadata = codexly_service::local_catalog::sidebar::map_task(&record).ok()?;
-            if record["archived"] != true || !filter.matches(&metadata.updated_at) {
-                return None;
-            }
-            host::call(&state, "task.delete", json!({"taskId":task}), scope)
+    let state = state.as_ref();
+    let (deleted, failed) = acp_task_management::delete_archived(
+        &state.catalog,
+        id,
+        &input,
+        |task, params| async move {
+            let Ok((scope, _)) = catalog_scope(state, id, &task).await else {
+                return false;
+            };
+            host::call(state, "task.delete", params, scope)
                 .await
-                .ok()
-        }
-        .await;
-        if result.is_some() {
-            deleted += 1;
-        } else {
-            failed += 1;
-        }
-    }
-    Ok(Json(json!({"deletedCount":deleted,"failedCount":failed})).into_response())
+                .is_ok()
+        },
+    )
+    .await
+    .map_err(catalog::failure)?;
+    Ok(Json(json!({"deletedCount":deleted.len(),"failedCount":failed})).into_response())
 }

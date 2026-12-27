@@ -11,7 +11,17 @@ fn invalid() -> CatalogError {
     CatalogError::InvalidMessage
 }
 
-/// 与共享 CatalogSearchService 使用相同目录契约、游标身份和四路并发预算。
+pub fn validate_query(query: &str, cursor: Option<&str>) -> Result<(), CatalogError> {
+    if query.trim().is_empty()
+        || query.encode_utf16().take(1025).count() > 1024
+        || cursor.is_some_and(|s| s.is_empty() || s.encode_utf16().take(8193).count() > 8192)
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+/// 标题和历史共用目录游标，历史正文最多四路并发。
 pub async fn search<F, R>(
     catalog: &LocalCatalog,
     input: TaskSearchInput,
@@ -51,10 +61,8 @@ where
     let query = input.query.trim();
     let kind = input.kind.as_deref().unwrap_or("history");
     let engines = input.engines.as_deref();
-    if query.is_empty()
-        || query.encode_utf16().count() > 1024
-        || !matches!(kind, "tasks" | "history")
-    {
+    validate_query(&input.query, input.cursor.as_deref())?;
+    if !matches!(kind, "tasks" | "history") {
         return Err(invalid());
     }
     let mut params = json!({"archived":input.archived,"limit":if kind == "tasks" {30}else{10}});
@@ -72,9 +80,6 @@ where
         params["searchTerm"] = json!(query);
     }
     if let Some(cursor) = &input.cursor {
-        if cursor.encode_utf16().count() > 8192 {
-            return Err(invalid());
-        }
         let cursor: Value = serde_json::from_str(cursor).map_err(|_| invalid())?;
         if cursor["version"] != 1
             || cursor["query"] != input.query

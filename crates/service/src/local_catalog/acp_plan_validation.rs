@@ -35,14 +35,7 @@ pub fn valid(v: &Value) -> bool {
     {
         return false;
     }
-    let Some(values) = v["values"].as_object() else {
-        return false;
-    };
-    if !values.iter().all(|(id, value)| {
-        !id.is_empty()
-            && id.encode_utf16().count() <= 256
-            && (value.is_boolean() || text(value, 0, 16384))
-    }) {
+    if !crate::acp_task_management::valid_config_values(&v["values"]) {
         return false;
     }
     let p = &v["prompt"];

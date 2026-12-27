@@ -26,22 +26,75 @@ pub async fn continuation_workspace(
     ))
 }
 
+// 协议字符串按前端的 UTF-16 单元计数。预览、首次提交、会话更新和定时计划共用同一边界。
+fn valid_config_pair(id: &str, value: &Value) -> bool {
+    !id.is_empty()
+        && id.encode_utf16().take(257).count() <= 256
+        && (value.is_boolean()
+            || value
+                .as_str()
+                .is_some_and(|v| v.encode_utf16().take(16385).count() <= 16384))
+}
+
+pub fn valid_config_change(input: &Value) -> bool {
+    input["configId"]
+        .as_str()
+        .is_some_and(|id| valid_config_pair(id, &input["value"]))
+}
+
+pub fn valid_config_values(values: &Value) -> bool {
+    values.as_object().is_some_and(|values| {
+        values
+            .iter()
+            .all(|(key, value)| valid_config_pair(key, value))
+    })
+}
+
+pub fn valid_prompt_config(input: &Value) -> bool {
+    // Web 首发以 null 表示沿用默认值，旧版重试的指纹也保留这个字段。宿主请求会省略它。
+    input
+        .get("initialConfig")
+        .is_none_or(|v| (v.is_null() && input.get("taskId").is_none()) || valid_config_values(v))
+        && input.get("configOverrides").is_none_or(valid_config_values)
+}
+
 pub fn validate(method: &str, params: &Value) -> Result<(), CatalogError> {
     let keys: &[&str] = match method {
+        "session.rewind" => &["taskId", "expectedTurnId"],
+        "session.config.write" => &["taskId", "configId", "value"],
+        "session.goal.control" => &["taskId", "action"],
+        "session.background.cancel" => &["taskId", "target"],
         "task.fork" => &["taskId", "lastTurnId", "lastItemId", "idempotencyKey"],
         "task.pin" => &["taskId", "pinned"],
         "task.rename" => &["taskId", "title"],
-        "task.archive" | "task.unarchive" | "task.delete" => &["taskId"],
+        "task.archive" | "task.unarchive" => &["taskId"],
+        "task.delete" => &["taskId", "archivedFilter"],
         _ => return Ok(()),
     };
     let valid_keys = params
         .as_object()
         .is_some_and(|values| values.keys().all(|key| keys.contains(&key.as_str())));
     let valid_input = match method {
+        "session.rewind" => params["expectedTurnId"]
+            .as_str()
+            .is_some_and(|id| !id.trim().is_empty() && id.encode_utf16().take(513).count() <= 512),
+        "session.goal.control" => matches!(
+            params["action"].as_str(),
+            Some("pause" | "resume" | "clear")
+        ),
+        "session.config.write" => valid_config_change(params),
+        "session.background.cancel" => {
+            let target = &params["target"];
+            matches!(target["kind"].as_str(), Some("terminal" | "tool_call"))
+                && target["id"].as_str().is_some_and(|id| {
+                    !id.is_empty() && id.encode_utf16().take(1025).count() <= 1024
+                })
+                && target.as_object().is_some_and(|obj| obj.len() == 2)
+        }
         "task.fork" => {
             let valid_text = |key: &str, limit: usize| {
                 params[key].as_str().is_some_and(|text| {
-                    !text.trim().is_empty() && text.chars().take(limit + 1).count() <= limit
+                    !text.trim().is_empty() && text.encode_utf16().take(limit + 1).count() <= limit
                 })
             };
             valid_text("idempotencyKey", 128)
@@ -49,6 +102,9 @@ pub fn validate(method: &str, params: &Value) -> Result<(), CatalogError> {
                 && (params.get("lastItemId").is_none()
                     || (valid_text("lastTurnId", 1024) && valid_text("lastItemId", 2048)))
         }
+        "task.delete" => params
+            .get("archivedFilter")
+            .is_none_or(|filter| ArchiveFilter::parse(filter).is_ok()),
         "task.pin" => params["pinned"].is_boolean(),
         // 与前端及共享 Schema 的 UTF-16 长度一致，不把表情字符算成单个单元。
         "task.rename" => params["title"].as_str().is_some_and(|title| {
@@ -88,6 +144,69 @@ pub async fn response(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn configuration_and_session_commands_use_protocol_limits() {
+        assert!(valid_prompt_config(&json!({"initialConfig":null})));
+        assert!(!valid_prompt_config(
+            &json!({"taskId":"t","initialConfig":null})
+        ));
+        assert!(!valid_prompt_config(&json!({"configOverrides":null})));
+        assert!(valid_prompt_config(
+            &json!({"initialConfig":{"model":"😀".repeat(8192)}})
+        ));
+        assert!(!valid_prompt_config(
+            &json!({"configOverrides":{"model":"😀".repeat(8193)}})
+        ));
+        assert!(
+            validate(
+                "session.config.write",
+                &json!({"taskId":"t","configId":"enabled","value":false})
+            )
+            .is_ok()
+        );
+        assert!(
+            validate(
+                "session.rewind",
+                &json!({"taskId":"t","expectedTurnId":"😀".repeat(257)})
+            )
+            .is_err()
+        );
+        assert!(
+            validate(
+                "session.background.cancel",
+                &json!({"taskId":"t","target":{"kind":"terminal","id":"x","extra":true}})
+            )
+            .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn bulk_deletion_preserves_scope_cutoff_and_individual_failures_across_pages() {
+        let directory = tempfile::tempdir().unwrap();
+        let catalog = LocalCatalog::at(directory.path()).unwrap();
+        for i in 1..=102 {
+            catalog.call("task.put",json!({"id":i.to_string(),"projectId":null,"title":"t","cwd":"/work","provider":"codex","sessionId":null,"updatedAt":i,"pinned":i%2==0,"archived":true,"status":"idle"})).await.unwrap();
+        }
+        let cutoff = json!({"updatedBefore":"1970-01-01T00:01:42Z"});
+        let (deleted, failed) = delete_archived(&catalog, "temporary", &cutoff, |id, params| {
+            assert_eq!(params, json!({"taskId":id,"archivedFilter":cutoff}));
+            async move { id != "2" }
+        })
+        .await
+        .unwrap();
+        assert_eq!(failed, 1);
+        assert_eq!(deleted.len(), 100);
+        assert!(deleted.iter().any(|id| id == "1"));
+        assert!(deleted.iter().all(|id| id != "102" && id != "2"));
+        assert!(
+            delete_archived(&catalog, "temporary", &Value::Null, |_, _| async {
+                panic!()
+            })
+            .await
+            .is_err()
+        );
+    }
 
     #[tokio::test]
     async fn management_response_should_wrap_authoritative_catalog_and_preserve_identity() {
@@ -204,4 +323,36 @@ fn archive_filter_rejects_unknown_keys_and_preserves_exclusive_cutoff() {
     assert!(!filter.matches("2026-01-01T00:00:00Z"));
     assert!(!filter.matches("invalid"));
     assert!(filter.matches("2025-12-31T23:59:59Z"));
+}
+
+/// 先完整读取候选集，再串行投递；真正删除时由目录在写事务内重新检查同一条件。
+/// 只返回确实删除成功的 ID，供桌面释放对应订阅，失败不影响其余条目。
+pub async fn delete_archived<F: Future<Output = bool>>(
+    catalog: &LocalCatalog,
+    project: &str,
+    input: &Value,
+    delete: impl Fn(String, Value) -> F,
+) -> Result<(Vec<String>, usize), CatalogError> {
+    let filter = ArchiveFilter::parse(input)?;
+    let tasks = catalog
+        .task_catalog(crate::sidebar::ListTasksInput {
+            project_id: project.to_owned(),
+            archived: Some(true),
+            ..Default::default()
+        })
+        .await?;
+    let mut deleted = Vec::new();
+    let mut failed = 0;
+    for task in tasks {
+        if !filter.matches(&task.updated_at) {
+            continue;
+        }
+        let params = json!({"taskId":task.id,"archivedFilter":input});
+        if delete(task.id.clone(), params).await {
+            deleted.push(task.id);
+        } else {
+            failed += 1;
+        }
+    }
+    Ok((deleted, failed))
 }

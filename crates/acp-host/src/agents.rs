@@ -12,7 +12,7 @@ pub(crate) use connection::{
     live::{OpenUrls, Prompt, PromptEvent, SessionState, WARM_SESSIONS, context_usage},
 };
 pub(crate) use elicitation::ChatQuestion;
-pub(crate) use providers::{private_directory, values as valid_values};
+pub(crate) use providers::private_directory;
 pub(crate) use settings::{missing_prompt_model, save_fork_configuration, valid_change};
 pub(crate) const EXTERNAL_WRITER: &str = "ACP_EXTERNAL_WRITER";
 mod discovery;

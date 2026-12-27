@@ -30,6 +30,23 @@ pub fn validate_and_resolve_next_run(
         .ok_or(ScheduledTaskStoreError::InvalidSchedule)
 }
 
+/// 两个入口都要先按公开协议拒绝越界时间和未知字段，再交给同一个有界预览计算。
+pub async fn preview(
+    schedule: serde_json::Value,
+) -> Result<serde_json::Value, ScheduledTaskStoreError> {
+    if !crate::local_catalog::valid_plan_schedule(&schedule) {
+        return Err(ScheduledTaskStoreError::InvalidSchedule);
+    }
+    let schedule =
+        serde_json::from_value(schedule).map_err(|_| ScheduledTaskStoreError::InvalidSchedule)?;
+    let dates = tokio::task::spawn_blocking(move || {
+        resolve_schedule_runs(&schedule, Timestamp::now().as_millisecond(), 5)
+    })
+    .await
+    .map_err(|_| ScheduledTaskStoreError::InvalidSchedule)??;
+    Ok(serde_json::json!({"dates":dates}))
+}
+
 /// 预览和调度共用同一解析入口；空结果表示计划已结束，畸形规则仍返回错误。
 pub fn resolve_schedule_runs(
     schedule: &ScheduledTaskSchedule,

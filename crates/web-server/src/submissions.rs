@@ -105,7 +105,9 @@ pub async fn start(
     input: Value,
     restored: Option<Value>,
 ) -> Result<Value, Response> {
-    if input["type"] != "acp-prompt" {
+    if input["type"] != "acp-prompt"
+        || !codexly_service::acp_task_management::valid_prompt_config(&input)
+    {
         return Err(invalid());
     }
     let first = input.get("taskId").is_none();

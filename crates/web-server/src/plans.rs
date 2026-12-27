@@ -26,65 +26,42 @@ pub async fn list(
     params: Result<Query<Page>, axum::extract::rejection::QueryRejection>,
 ) -> Reply {
     let Query(params) = params.map_err(|_| invalid())?;
-    let raw = params.limit.as_deref().unwrap_or("20");
-    let limit = raw.parse::<u32>().map_err(|_| invalid())?;
-    if !(1..=100).contains(&limit)
-        || raw != limit.to_string()
-        || params
-            .after
-            .as_ref()
-            .is_some_and(|a| a.encode_utf16().count() > 256)
-    {
-        return Err(invalid());
-    }
-    // 旧数据库按来源保存两类计划。来源只能由入口选择，避免跨端误操作。
-    let mut input = json!({"source":"web","limit":limit});
-    if let Some(after) = params.after {
-        input["after"] = json!(after);
-    }
-    Ok(Json(
-        state
-            .catalog
-            .call("acp.plan.list", input)
-            .await
-            .map_err(failure)?,
-    ))
+    // HTTP 查询参数保留十进制原文检查，分页范围、来源和查询语义由服务统一处理。
+    let limit = if let Some(raw) = params.limit {
+        let n = raw.parse::<u32>().map_err(|_| invalid())?;
+        if raw != n.to_string() {
+            return Err(invalid());
+        }
+        Some(n)
+    } else {
+        None
+    };
+    service(&state)
+        .list(params.after, limit)
+        .await
+        .map(Json)
+        .map_err(problem)
 }
 
 pub async fn read(State(state): State<App>, Path(id): Path<String>) -> Reply {
-    query(&state, &id, "acp.plan.view").await
+    service(&state)
+        .require(&id)
+        .await
+        .map(Json)
+        .map_err(problem)
 }
 
 pub async fn history(State(state): State<App>, Path(id): Path<String>) -> Reply {
-    // 项目移除后仍允许查看历史，只查询有界元数据，不加载附件或启动宿主。
-    query(&state, &id, "acp.plan.history").await
-}
-
-async fn query(state: &Server, id: &str, op: &str) -> Reply {
-    if id.is_empty() || id.encode_utf16().count() > 256 {
-        return Err(invalid());
-    }
-    let result = state
-        .catalog
-        .call(op, json!({"source":"web","scheduleId":id}))
+    service(&state)
+        .history(&id)
         .await
-        .map_err(failure)?;
-    if result.is_null() {
-        return Err(error(
-            StatusCode::NOT_FOUND,
-            "TASK_NOT_FOUND",
-            "ACP plan not found",
-        ));
-    }
-    Ok(Json(result))
+        .map(Json)
+        .map_err(problem)
 }
 
 pub async fn delete(State(state): State<App>, Path(id): Path<String>, body: Input) -> Reply {
     let Json(body) = body.map_err(|_| invalid())?;
-    let revision = body["expectedRevision"]
-        .as_u64()
-        .filter(|n| (1..=9_007_199_254_740_991).contains(n))
-        .ok_or_else(invalid)?;
+    let revision = body["expectedRevision"].as_u64().ok_or_else(invalid)?;
     if body.as_object().is_none_or(|v| v.len() != 1) {
         return Err(invalid());
     }
@@ -157,18 +134,10 @@ pub async fn preview(body: Input) -> Reply {
     if input.as_object().is_none_or(|o| o.len() != 1) {
         return Err(invalid());
     }
-    let schedule = input["schedule"].take();
-    if !codexly_service::local_catalog::valid_plan_schedule(&schedule) {
-        return Err(invalid());
-    }
-    let schedule = serde_json::from_value(schedule).map_err(|_| invalid())?;
-    let dates = tokio::task::spawn_blocking(move || {
-        codexly_service::scheduled_tasks::resolve_schedule_runs(&schedule, now(), 5)
-    })
-    .await
-    .map_err(|_| invalid())?
-    .map_err(|_| invalid())?;
-    Ok(Json(json!({"dates":dates})))
+    codexly_service::scheduled_tasks::preview(input["schedule"].take())
+        .await
+        .map(Json)
+        .map_err(|_| invalid())
 }
 
 pub async fn save(State(state): State<App>, Path(id): Path<String>, body: Input) -> Reply {
@@ -213,14 +182,6 @@ pub async fn run_now(
     body: Result<Json<Run>, JsonRejection>,
 ) -> Reply {
     let Json(run) = body.map_err(|_| invalid())?;
-    if [run.expected_revision, run.expected_state_revision]
-        .iter()
-        .any(|n| !(1..=9_007_199_254_740_991).contains(n))
-        || run.run_id.is_empty()
-        || run.run_id.encode_utf16().count() > 256
-    {
-        return Err(invalid());
-    }
     service(&state)
         .run_now(
             &id,

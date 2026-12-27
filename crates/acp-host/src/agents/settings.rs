@@ -50,15 +50,7 @@ pub(super) fn change_values(change: &Value) -> Result<Value> {
     Ok(json!({(id):change["value"]}))
 }
 
-pub(crate) fn valid_change(p: &Value) -> bool {
-    p["configId"]
-        .as_str()
-        .is_some_and(|s| !s.is_empty() && s.encode_utf16().count() <= 256)
-        && (p["value"].is_boolean()
-            || p["value"]
-                .as_str()
-                .is_some_and(|s| s.encode_utf16().count() <= 16384))
-}
+pub(crate) use codexly_service::acp_task_management::valid_config_change as valid_change;
 
 pub(super) fn validate(method: &str, p: &Value) -> Result<bool> {
     let valid = match method {

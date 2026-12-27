@@ -47,12 +47,11 @@ impl View {
                     return None;
                 }
                 let task = metadata(host, scope, id, cancel).await?;
-                if task["status"] == "active"
-                    || host
-                        .call("task.remove", json!({"id":id,"hideNativeSession":true}))
-                        .await?
-                        != true
-                {
+                let mut removal = json!({"id":id,"hideNativeSession":true});
+                if let Some(filter) = p.get("archivedFilter") {
+                    removal["archivedFilter"] = filter.clone();
+                }
+                if task["status"] == "active" || host.call("task.remove", removal).await? != true {
                     return None;
                 }
                 self.failed = None;

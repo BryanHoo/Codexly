@@ -1,5 +1,14 @@
-import { PROJECT_TASK_PAGE_SIZE, projectTasksInfiniteQueryOptions } from "@codexly/frontend-core";
-import type { AgentTask, AgentTaskPage } from "@codexly/protocol";
+import {
+  PROJECT_PINNED_TASKS_KEY,
+  PROJECT_TASK_PAGE_SIZE,
+  projectTasksInfiniteQueryOptions,
+} from "@codexly/frontend-core";
+import type {
+  AgentTask,
+  AgentTaskCatalog,
+  AgentTaskPage,
+  TaskCatalogQuery,
+} from "@codexly/protocol";
 import { useInfiniteQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 
@@ -92,4 +101,73 @@ export function combinePinnedTasks(queries: readonly UseQueryResult<readonly Age
     isPending: queries.some((query) => query.isPending),
     tasks: queries.flatMap((query) => query.data ?? []),
   } as const;
+}
+
+interface TaskCatalogClient {
+  listTaskCatalog(
+    projectId: string,
+    input: TaskCatalogQuery,
+    options?: { signal: AbortSignal },
+  ): Promise<AgentTaskCatalog>;
+}
+
+async function readProjectTaskCatalog(
+  projectId: string,
+  client: TaskCatalogClient,
+  options: TaskCatalogQuery,
+  signal?: AbortSignal,
+): Promise<readonly AgentTask[]> {
+  // 完整性和去重由共享服务保证，客户端只传递筛选与取消信号。
+  const catalog =
+    signal === undefined
+      ? await client.listTaskCatalog(projectId, options)
+      : await client.listTaskCatalog(projectId, options, { signal });
+  return catalog.data;
+}
+
+export function listProjectTasksForSearch(
+  projectId: string,
+  client: TaskCatalogClient,
+  signal?: AbortSignal,
+  engines?: string,
+) {
+  return readProjectTaskCatalog(
+    projectId,
+    client,
+    engines === undefined ? {} : { engines },
+    signal,
+  );
+}
+
+export function listPinnedProjectTasks(
+  projectId: string,
+  client: TaskCatalogClient,
+  signal?: AbortSignal,
+  engines?: string,
+) {
+  return readProjectTaskCatalog(
+    projectId,
+    client,
+    { pinned: true, ...(engines === undefined ? {} : { engines }) },
+    signal,
+  );
+}
+
+export function projectPinnedTasksQueryOptions(
+  projectId: string,
+  client: TaskCatalogClient,
+  engines?: string,
+) {
+  return {
+    gcTime: 30_000,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      listPinnedProjectTasks(projectId, client, signal, engines),
+    queryKey: [
+      "projects",
+      projectId,
+      "tasks",
+      PROJECT_PINNED_TASKS_KEY,
+      ...(engines === undefined ? [] : ["engines", engines]),
+    ] as const,
+  };
 }

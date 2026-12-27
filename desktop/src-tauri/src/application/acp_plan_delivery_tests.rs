@@ -19,7 +19,6 @@ async fn acp_plan_delivery_should_fix_source_and_reject_unknown_fields() {
     let body = json!({"type":"save","planId":"plan","input":{"definition":definition,"resources":[],"expectedRevision":0,"expectedStateRevision":0}});
     let saved = deliver(
         &service,
-        &catalog,
         body,
         |_, _, _| async { panic!("disabled draft") },
         &cancel,
@@ -29,7 +28,6 @@ async fn acp_plan_delivery_should_fix_source_and_reject_unknown_fields() {
     assert_eq!(saved["source"], "desktop");
     let page = deliver(
         &service,
-        &catalog,
         json!({"type":"list","limit":1}),
         |_, _, _| async { panic!("read must not preview") },
         &cancel,
@@ -40,7 +38,6 @@ async fn acp_plan_delivery_should_fix_source_and_reject_unknown_fields() {
     assert!(page["data"][0].get("prompt").is_none());
     let history = deliver(
         &service,
-        &catalog,
         json!({"type":"history","planId":"plan"}),
         |_, _, _| async { panic!("history must not preview") },
         &cancel,
@@ -51,7 +48,6 @@ async fn acp_plan_delivery_should_fix_source_and_reject_unknown_fields() {
     assert!(matches!(
         deliver(
             &service,
-            &catalog,
             json!({"type":"history","planId":"missing"}),
             |_, _, _| async { panic!("history must not preview") },
             &cancel
@@ -71,7 +67,6 @@ async fn acp_plan_delivery_should_fix_source_and_reject_unknown_fields() {
         assert!(matches!(
             deliver(
                 &service,
-                &catalog,
                 request,
                 |_, _, _| async { panic!("invalid") },
                 &cancel
@@ -82,7 +77,6 @@ async fn acp_plan_delivery_should_fix_source_and_reject_unknown_fields() {
     }
     let conflict = deliver(
         &service,
-        &catalog,
         json!({"type":"delete","planId":"plan","expectedRevision":2}),
         |_, _, _| async { panic!("delete") },
         &cancel,
@@ -95,7 +89,6 @@ async fn acp_plan_delivery_should_fix_source_and_reject_unknown_fields() {
     assert_eq!(
         deliver(
             &service,
-            &catalog,
             json!({"type":"delete","planId":"plan","expectedRevision":1}),
             |_, _, _| async { panic!("delete") },
             &cancel
@@ -131,7 +124,6 @@ async fn acp_plan_delivery_should_stage_project_uploads_and_cancel_without_write
     let attachment = serde_json::to_value(upload).unwrap()["attachment"].clone();
     let resource = deliver(
         &service,
-        &catalog,
         json!({"type":"stage","planId":"plan","projectId":"temporary","attachment":attachment}),
         |_, _, _| async { panic!("stage") },
         &cancel,
@@ -144,11 +136,10 @@ async fn acp_plan_delivery_should_stage_project_uploads_and_cancel_without_write
     .unwrap();
     definition["projectId"] = json!("temporary");
     definition["prompt"]["attachments"] = json!([{"id":resource["attachment"]["id"]}]);
-    let saved=deliver(&service,&catalog,json!({"type":"save","planId":"plan","input":{"definition":definition,"resources":[resource["token"]],"expectedRevision":0,"expectedStateRevision":0}}),|_,_,_|async{panic!("disabled")},&cancel).await.unwrap();
+    let saved=deliver(&service,json!({"type":"save","planId":"plan","input":{"definition":definition,"resources":[resource["token"]],"expectedRevision":0,"expectedStateRevision":0}}),|_,_,_|async{panic!("disabled")},&cancel).await.unwrap();
     assert_eq!(saved["resources"].as_array().unwrap().len(), 1);
     let foreign = deliver(
         &service,
-        &catalog,
         json!({"type":"stage","planId":"plan","projectId":"foreign","attachment":attachment}),
         |_, _, _| async { panic!("stage") },
         &cancel,
@@ -162,7 +153,6 @@ async fn acp_plan_delivery_should_stage_project_uploads_and_cancel_without_write
     assert!(matches!(
         deliver(
             &service,
-            &catalog,
             json!({"type":"delete","planId":"plan","expectedRevision":1}),
             |_, _, _| async { panic!("cancelled") },
             &cancel

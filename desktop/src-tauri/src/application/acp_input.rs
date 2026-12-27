@@ -1,8 +1,8 @@
 use super::error::AppError;
 use crate::domain::conversation::AgentPromptInput;
-use serde_json::{Value, json};
+use codexly_service::workspace;
+use serde_json::Value;
 use std::path::Path;
-use tokio::io::AsyncReadExt;
 
 /// 上传引用复用应用授权器；历史引用单独交由 ACP 宿主按任务读取，不能作为本机路径使用。
 pub(super) async fn prepare(
@@ -13,7 +13,7 @@ pub(super) async fn prepare(
 ) -> Result<(AgentPromptInput, Vec<String>), AppError> {
     let mut input: AgentPromptInput =
         serde_json::from_value(value).map_err(|_| AppError::FilesystemRequestFailed)?;
-    if !input.skills.is_empty() || input.attachments.len() > 1500 {
+    if !workspace::valid_prompt(&input.text, &input.attachments, &input.skills) {
         return Err(AppError::FilesystemRequestFailed);
     }
     let mut references = Vec::new();
@@ -35,45 +35,10 @@ pub(super) async fn prepare(
     Ok((input, references))
 }
 
-/// 此函数只消费已授权上传 / 已验证导出；文本定长读取，路径不来自任意前端字段。
 pub(super) async fn provider_input(input: AgentPromptInput) -> Result<Value, AppError> {
-    let mut images = Vec::new();
-    let mut files = Vec::new();
-    let mut texts = Vec::new();
-    let mut directories = Vec::new();
-    let mut inline = codexly_service::workspace::InlineTextBudget::new(&input.text);
-    for a in input.attachments {
-        let path = a["id"].as_str().ok_or(AppError::FilesystemRequestFailed)?;
-        match a["kind"].as_str() {
-            Some("image")=>images.push(json!({"path":path,"mediaType":a["mediaType"],"detail":a["detail"].as_str().unwrap_or("auto")})),
-            Some("text")=>{
-                let name = a["name"].as_str().ok_or(AppError::FilesystemRequestFailed)?;
-                let size = a["size"].as_u64().ok_or(AppError::FilesystemRequestFailed)?;
-                if let Some(text) = inline.read(Path::new(path), name, size).await.map_err(|_| AppError::FilesystemRequestFailed)? {
-                    texts.push(json!({"name":name,"text":text}));
-                } else {
-                    files.push(json!({"path":path,"name":name,"mediaType":a["mediaType"]}));
-                }
-            }
-            Some("directory") => {
-                let mut bytes = Vec::new();
-                tokio::fs::File::open(path).await.map_err(|_| AppError::FilesystemRequestFailed)?
-                    .take(32 * 1024 + 1).read_to_end(&mut bytes).await.map_err(|_| AppError::FilesystemRequestFailed)?;
-                let target = String::from_utf8(bytes).map_err(|_| AppError::FilesystemRequestFailed)?;
-                if target.len() > 32 * 1024 || !Path::new(&target).is_absolute() {
-                    return Err(AppError::FilesystemRequestFailed);
-                }
-                directories.push(json!({"path":target,"name":a["name"]}));
-            }
-            Some("file")=>files.push(json!({"path":path,"name":a["name"],"mediaType":a["mediaType"]})),
-            _=>return Err(AppError::FilesystemRequestFailed),
-        }
-    }
-    let mut result = json!({"text":input.text,"skills":[],"files":files,"images":images,"textAttachments":texts});
-    if !directories.is_empty() {
-        result["directories"] = json!(directories);
-    }
-    Ok(result)
+    workspace::provider_input(&input.text, &input.attachments, &[])
+        .await
+        .map_err(|_| AppError::FilesystemRequestFailed)
 }
 
 #[cfg(test)]

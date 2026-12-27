@@ -1,7 +1,6 @@
 import { CodexlyClient } from "@codexly/client";
 import type { AgentTaskPage, AgentTaskSnapshot } from "@codexly/protocol";
 import type { InfiniteData } from "@tanstack/react-query";
-import type { CompletedTasksCursor, CompletedTasksPage } from "@codexly/protocol";
 
 export type CodexlyReadClient = Pick<CodexlyClient, "listProjects" | "listTasks" | "readTask">;
 export type CodexlyGlobalSearchClient = Pick<
@@ -191,11 +190,6 @@ export const PROJECT_TASK_SEARCH_SOURCE_KEY = "search-source";
 export const codexlyClient = new CodexlyClient();
 
 export type ProjectTaskInfiniteData = InfiniteData<AgentTaskPage, string | undefined>;
-export type { CompletedTasksCursor, CompletedTasksPage } from "@codexly/protocol";
-export type CompletedTasksInfiniteData = InfiniteData<
-  CompletedTasksPage,
-  CompletedTasksCursor | undefined
->;
 export type TaskTitleSnapshot = Pick<
   AgentTaskSnapshot,
   "id" | "projectId" | "title" | "turns" | "updatedAt"

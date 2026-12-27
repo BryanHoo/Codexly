@@ -1,7 +1,4 @@
-use crate::infrastructure::local_catalog::{
-    LocalCatalog,
-    sidebar::{map_project, map_task},
-};
+use crate::infrastructure::local_catalog::{LocalCatalog, sidebar::map_task};
 use serde_json::json;
 use tauri::{AppHandle, State};
 
@@ -56,12 +53,9 @@ pub async fn rename_project(
     state: State<'_, AppState>,
 ) -> Result<ProjectMutationResponse, AppError> {
     let response = ProjectMutationResponse {
-        project: codexly_service::local_catalog::sidebar::check_root(map_project(
-            &local_catalog(&app)?
-                .call("project.rename", json!({"id":project_id,"name":name}))
-                .await?,
-        )?)
-        .await,
+        project: local_catalog(&app)?
+            .rename_project(&project_id, &name)
+            .await?,
     };
     state.remember_project(&response.project).await;
     Ok(response)
@@ -124,13 +118,22 @@ pub async fn reorder_projects(
 pub async fn list_tasks(
     app: AppHandle,
     input: ListTasksInput,
+    full: Option<bool>,
     request_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<AgentTaskPage, AppError> {
     state
         .run_cancellable(request_id.as_deref(), async {
             let project_id = input.project_id.clone();
-            let response = local_catalog(&app)?.task_page(input).await?;
+            let catalog = local_catalog(&app)?;
+            let response = if full == Some(true) {
+                AgentTaskPage {
+                    data: catalog.task_catalog(input).await?,
+                    next_cursor: None,
+                }
+            } else {
+                catalog.task_page(input).await?
+            };
             state
                 .remember_task_metadata(
                     &project_id,

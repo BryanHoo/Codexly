@@ -19,7 +19,7 @@ pub(super) async fn read_enabled_preferences(
     purpose: &str,
 ) -> Result<Value, AppError> {
     let catalog = LocalCatalog::at(directory)?;
-    let preferences = super::application_preferences_commands::read(&catalog, directory).await?;
+    let preferences = catalog.preferences().await?;
     if !codexly_service::generation::enabled(&preferences, purpose)? {
         return Err(AppError::Acp("Application generation is disabled".into()));
     }

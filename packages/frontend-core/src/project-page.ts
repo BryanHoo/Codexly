@@ -17,3 +17,27 @@ export function upsertProjectInPage<Project extends { id: string }>(
     ),
   };
 }
+
+export function reorderProjectPage<Project extends { id: string }>(
+  currentPage: Page<Project> | undefined,
+  projectIds: readonly string[],
+): Page<Project> | undefined {
+  if (currentPage === undefined) {
+    return undefined;
+  }
+  if (
+    currentPage.data.length !== projectIds.length ||
+    new Set(projectIds).size !== projectIds.length
+  ) {
+    return undefined;
+  }
+  const projectById = new Map(currentPage.data.map((project) => [project.id, project]));
+  const reorderedProjects = projectIds.flatMap((projectId) => {
+    const project = projectById.get(projectId);
+    return project === undefined ? [] : [project];
+  });
+  if (reorderedProjects.length !== currentPage.data.length) {
+    return undefined;
+  }
+  return { ...currentPage, data: reorderedProjects };
+}

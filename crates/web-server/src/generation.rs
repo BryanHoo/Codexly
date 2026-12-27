@@ -27,7 +27,7 @@ pub async fn generate(
     let Json(body) = body.map_err(|_| invalid())?;
     let commit = uri.path().ends_with("/commit-message");
     let purpose = if commit { "commit" } else { "optimize" };
-    let preferences = catalog::read(&state).await.map_err(|_| {
+    let preferences = state.catalog.preferences().await.map_err(|_| {
         error(
             StatusCode::BAD_GATEWAY,
             "PROVIDER_ERROR",

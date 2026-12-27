@@ -153,3 +153,29 @@ it("其他任务的订阅操作饱和时，不把已经确认的删除误报为�
     await Promise.all(retaining);
   }
 });
+
+it("批量删除只释放实际删除的订阅并报告部分失败", async () => {
+  const invoke = vi.fn().mockResolvedValue(null);
+  const client = new AcpClient({ invoke: invoke as InvokeImplementation, connectEvents: async () => undefined });
+  await client.retainTaskSubscription("p", "removed");
+  await client.retainTaskSubscription("p", "restored");
+  invoke.mockResolvedValueOnce({ deletedIds: ["removed"], failedCount: 1 });
+  const input = { updatedBefore: "2026-07-24T00:00:00.000Z" };
+  expect(await client.deleteArchivedTasks("p", input)).toEqual({ deletedCount: 1, failedCount: 1 });
+  expect(invoke).toHaveBeenLastCalledWith("delete_archived_tasks", { projectId: "p", input });
+  invoke.mockClear();
+  await client.releaseTaskSubscription("p", "removed");
+  await client.releaseTaskSubscription("p", "restored");
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("acp_task_request", {
+    method: "task.release", projectId: "p", params: { taskId: "restored", leaseId: expect.any(String) },
+  });
+});
+
+it("历史导航只按任务身份读取可见快照，归档任务不翻页", async () => {
+  const invoke = vi.fn().mockResolvedValue({ task: null });
+  const client = new AcpClient({ invoke: invoke as InvokeImplementation, ensureRuntime: vi.fn() });
+  await expect(client.readNavigableTask("p", "t")).resolves.toEqual({ task: null });
+  expect(invoke).toHaveBeenCalledWith("acp_task_request", {
+    projectId: "p", method: "task.navigation.read", params: { taskId: "t" },
+  });
+});

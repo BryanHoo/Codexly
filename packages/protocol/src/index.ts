@@ -472,7 +472,14 @@ export {
 } from "./workbench-change.js";
 export * from "./agent-engine.js";
 export * from "./engine-profile.js";
-export { AgentThreadConfigurationSchema, type AgentTask } from "./agent-attachments.js";
+export {
+  AgentThreadConfigurationSchema,
+  type AgentTask,
+  AgentImageDetailSchema,
+  type AgentImageDetail,
+  AgentAsyncQuestionSchema,
+  type AgentAsyncQuestion,
+} from "./agent-attachments.js";
 export { AgentTaskSessionIdResponseSchema } from "./task-common.js";
 export * from "./task-activity.js";
 export { AgentThreadMemorySchema, type AgentThreadMemory } from "./thread-memory.js";

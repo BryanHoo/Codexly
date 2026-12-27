@@ -6,11 +6,11 @@ import { TauriApplicationClient } from "../../platform/tauri/application-client.
 
 export type NativeReadClient = Pick<
   NativeClient,
-  "listCompletedTasks" | "listProjects" | "listTasks" | "readTask" | "searchTasks" | "searchTaskOccurrences"
+  "queryCompletedTasks" | "listTaskCatalog" | "listProjects" | "listTasks" | "readTask" | "searchTasks" | "searchTaskOccurrences"
 >;
 export type NativeArchivedTaskClient = Pick<
   NativeClient,
-  "deleteTask" | "listTasks" | "unarchiveTask"
+  "deleteArchivedTasks" | "deleteTask" | "listTasks" | "unarchiveTask"
 >;
 export type NativeGitStatusClient = Pick<NativeClient, "getProjectGitStatus">;
 export type NativeGitHistoryClient = Pick<NativeClient, "getProjectGitHistory">;
@@ -79,6 +79,7 @@ export type NativeMutationClient = Pick<
   | "archiveTask"
   | "compactTask"
   | "clearTaskGoal"
+  | "deleteArchivedTasks"
   | "deleteTask"
   | "deleteQueuedSubmission"
   | "forkTask"
@@ -104,7 +105,7 @@ export type NativeMutationClient = Pick<
   | "updateTaskGoal"
 >;
 export type NativePendingRequestClient = Pick<NativeClient, "resolvePendingRequest">;
-export type NativeWorkbenchClient = Partial<Pick<NativeClient, "cancelAcpBackground" | "controlAcpGoal">> & Pick<NativeClient, "subscribeAcpPlans" | "readAcpPlanHistory" | "listAcpPlans" | "readAcpPlan" | "saveAcpPlan" | "runAcpPlan" | "deleteAcpPlan" | "stageAcpPlanAttachment"> & NativeReadClient &
+export type NativeWorkbenchClient = Partial<Pick<NativeClient, "cancelAcpBackground" | "controlAcpGoal">> & Pick<NativeClient, "readNavigableTask" | "subscribeAcpPlans" | "readAcpPlanHistory" | "listAcpPlans" | "readAcpPlan" | "saveAcpPlan" | "runAcpPlan" | "deleteAcpPlan" | "stageAcpPlanAttachment"> & NativeReadClient &
   NativeScheduledTaskClient &
   NativeGitStatusClient &
   NativeGitHistoryClient &
@@ -132,8 +133,6 @@ export type NativeScheduledTaskClient = Pick<
 >;
 
 export { PROJECT_TASK_PAGE_SIZE, ARCHIVED_TASK_PAGE_SIZE, PROJECT_PINNED_TASKS_KEY, TASK_BOARD_COMPLETED_TASKS_QUERY_KEY, TASK_SNAPSHOT_GC_TIME_MS, taskQueueQueryKey } from "@codexly/frontend-core";
-export const COMPLETED_TASK_PAGE_SIZE = 10;
-export const PROJECT_PINNED_TASK_PAGE_SIZE = 100;
 
 // 左栏运行时直接调用 Rust/Tauri，保留现有视图 Client 契约以避免组件交互漂移。
 export const nativeClient = new TauriApplicationClient();

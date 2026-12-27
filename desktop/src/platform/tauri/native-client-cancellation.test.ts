@@ -63,7 +63,7 @@ describe("Tauri native request cancellation", () => {
     const signal = new AbortController().signal;
 
     await client.listTasks("project-a", {}, { signal });
-    await client.listCompletedTasks({}, { signal });
+    await client.queryCompletedTasks({ projectIds: ["project-a"] }, { signal });
     await client.listProjectDirectories("/work", { signal });
 
     for (const [, args] of invoke.mock.calls) {

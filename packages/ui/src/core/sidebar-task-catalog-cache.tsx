@@ -1,5 +1,8 @@
-import { PROJECT_PINNED_TASKS_KEY } from "@codexly/frontend-core/task-queries";
-import type { AgentTask, AgentTaskPage } from "@codexly/protocol";
+import {
+  PROJECT_PINNED_TASKS_KEY,
+  TASK_BOARD_COMPLETED_TASKS_QUERY_KEY,
+} from "@codexly/frontend-core/task-queries";
+import type { AgentTask, AgentTaskPage, CompletedTasksPage } from "@codexly/protocol";
 import { sidebarFilteredTaskQueryKey } from "./sidebar-filtered-task-pages.js";
 
 type FilteredPages = Readonly<{
@@ -8,9 +11,13 @@ type FilteredPages = Readonly<{
 }>;
 
 // 只约束所需方法，避免两端 NodeNext/Bundler 的 QueryClient 私有类型跨包耦合。
-interface CatalogCacheClient {
+export interface CatalogCacheClient {
   cancelQueries(filters: { exact: boolean; queryKey: readonly unknown[] }): Promise<unknown>;
-  invalidateQueries(filters: { exact: boolean; queryKey: readonly unknown[] }): Promise<unknown>;
+  invalidateQueries(filters: {
+    exact?: boolean;
+    queryKey: readonly unknown[];
+    refetchType?: "none";
+  }): Promise<unknown>;
   getQueriesData<T>(filters: {
     queryKey: readonly unknown[];
   }): [readonly unknown[], T | undefined][];
@@ -87,7 +94,7 @@ export function upsertSidebarTaskCatalog(client: CatalogCacheClient, task: Agent
   );
 }
 
-interface ProjectTaskInfiniteData {
+export interface ProjectTaskInfiniteData {
   pages: AgentTaskPage[];
   pageParams: (string | undefined)[];
 }
@@ -194,4 +201,39 @@ export async function refreshStartedProjectTask(
       ? currentData
       : upsertProjectTaskInInfiniteData(currentData, { ...startedTask, updatedAt });
   });
+}
+
+export async function cacheCompletedProjectTask(queryClient: CatalogCacheClient, task: AgentTask) {
+  const matchingQueryKeys = queryClient
+    .getQueriesData<{ pages: CompletedTasksPage[] }>({
+      queryKey: TASK_BOARD_COMPLETED_TASKS_QUERY_KEY,
+    })
+    .flatMap(([queryKey, currentData]) => {
+      const projectIds = queryKey[2];
+      return currentData !== undefined &&
+        Array.isArray(projectIds) &&
+        projectIds.includes(task.projectId)
+        ? [queryKey]
+        : [];
+    });
+  await Promise.all(
+    matchingQueryKeys.map((queryKey) => queryClient.cancelQueries({ exact: true, queryKey })),
+  );
+  for (const queryKey of matchingQueryKeys) {
+    queryClient.setQueryData<{ pages: CompletedTasksPage[] }>(queryKey, (currentData) => {
+      if (currentData === undefined || currentData.pages.length === 0) return currentData;
+      const pages = currentData.pages.map((page) => ({
+        ...page,
+        data: page.data.filter(
+          (currentTask) => currentTask.id !== task.id || currentTask.projectId !== task.projectId,
+        ),
+      }));
+      const firstPage = pages[0];
+      if (firstPage === undefined) return currentData;
+      return {
+        ...currentData,
+        pages: [{ ...firstPage, data: [task, ...firstPage.data] }, ...pages.slice(1)],
+      };
+    });
+  }
 }

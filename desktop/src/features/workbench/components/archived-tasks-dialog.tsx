@@ -29,15 +29,12 @@ import {
 } from "../../../shared/components/core/tooltip.js";
 import { createAsyncActionLock } from "../../../shared/utils/async-action-lock.js";
 import {
-  replaceProjectTaskInQueryCaches,
+  cacheUnarchivedProjectTask,
   taskDeleteMutationOptions,
   taskUnarchiveMutationOptions,
-  upsertProjectTaskInInfiniteData,
   type NativeArchivedTaskClient,
-  type ProjectTaskInfiniteData,
 } from "../../projects/project-queries.js";
 import { archivedProjectTasksQueryOptions } from "../../projects/project-task-query-options.js";
-import { deleteAllArchivedTasks } from "./archived-task-delete-all.js";
 import { TaskDeleteConfirmationDialog } from "./task-delete-dialog.js";
 
 export type ArchivedTaskScope = Readonly<Pick<Project, "id" | "name">>;
@@ -231,8 +228,12 @@ export function ArchivedTasksDialog({
   const unarchiveMutation = useMutation(taskUnarchiveMutationOptions(client));
   const deleteMutation = useMutation(taskDeleteMutationOptions(client));
   const deleteAllMutation = useMutation({
-    mutationFn: (selection: DeleteArchivedTasksRequest) =>
-      deleteAllArchivedTasks(client, project.id, selection),
+    mutationFn: async (selection: DeleteArchivedTasksRequest) => {
+      const result = await client.deleteArchivedTasks(project.id, selection);
+      if (result.failedCount > 0)
+        throw new Error(t("archivedTasks.deleteAllPartialFailure", result));
+      return result;
+    },
     mutationKey: ["tasks", "delete-all-archived", project.id] as const,
   });
   const mutationPending =
@@ -262,15 +263,8 @@ export function ArchivedTasksDialog({
   const restoreTask = (task: AgentTask) =>
     actionLockRef.current.run(async () => {
       try {
-        const response = await unarchiveMutation.mutateAsync({
-          projectId: project.id,
-          taskId: task.id,
-        });
-        queryClient.setQueryData<ProjectTaskInfiniteData>(
-          ["projects", project.id, "tasks"],
-          (currentData) => upsertProjectTaskInInfiniteData(currentData, response.task),
-        );
-        replaceProjectTaskInQueryCaches(queryClient, response.task);
+        await unarchiveMutation.mutateAsync({ projectId: project.id, taskId: task.id });
+        cacheUnarchivedProjectTask(queryClient, project.id);
         resetArchivedPages();
       } catch {
         // 根级 MutationCache 已展示 Provider 原始错误。

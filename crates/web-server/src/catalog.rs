@@ -1,11 +1,16 @@
 use super::*;
 use axum::http::HeaderMap;
-use codexly_service::local_catalog::{CatalogError, application_preferences};
-use sha2::{Digest, Sha256};
+use codexly_service::local_catalog::CatalogError;
+use codexly_service::workspace::allowed_in;
 
-fn failure(e: CatalogError) -> Response {
+pub fn failure(e: CatalogError) -> Response {
     match e {
         CatalogError::InvalidMessage => invalid(),
+        CatalogError::ProjectNotFound => error(
+            StatusCode::NOT_FOUND,
+            "PROJECT_NOT_FOUND",
+            "Project not found",
+        ),
         CatalogError::ProjectPathInUse | CatalogError::ProjectRootChanged => {
             error(StatusCode::CONFLICT, &e.to_string(), &e.to_string())
         }
@@ -29,34 +34,15 @@ pub async fn prompts(State(state): State<App>, input: Input) -> Response {
         }
         _ => return invalid(),
     };
-    if input["action"] == "remove"
-        && input["id"]
-            .as_str()
-            .is_none_or(|s| s.is_empty() || s.encode_utf16().count() > 200)
-    {
-        return invalid();
-    }
     match state.catalog.call("prompts.sync", input).await {
         Ok(value) => Json(value).into_response(),
         Err(e) => failure(e),
     }
 }
 
-pub fn web_ids(project: &mut codexly_service::sidebar::Project) {
-    // Web 文件与 Git 路由使用路径摘要，桌面仍使用既有 IPC 标识。
-    for root in &mut project.roots {
-        root.id = root_id(&root.path);
-    }
-}
-pub fn root_id(path: &str) -> String {
-    codexly_service::encoding::encode_lower_hex(&Sha256::digest(path.as_bytes())[..16])
-}
 pub async fn projects(State(state): State<App>) -> Response {
     match state.catalog.project_page().await {
-        Ok(mut page) => {
-            page.data.iter_mut().for_each(web_ids);
-            Json(page).into_response()
-        }
+        Ok(page) => Json(page).into_response(),
         Err(e) => failure(e),
     }
 }
@@ -124,35 +110,20 @@ async fn register(
             .add_project(vec![codexly_service::local_catalog::project_path(&path)])
             .await
     };
-    let mut project = match result {
+    let project = match result {
         Ok(p) => p,
         Err(e) => return failure(e),
     };
     if let Some(id) = relink {
         host::release_project(&state, &id).await;
     }
-    web_ids(&mut project);
     match state.catalog.project_page().await {
-        Ok(mut page) => {
-            page.data.iter_mut().for_each(web_ids);
-            Json(json!({"project":project,"projects":page})).into_response()
-        }
+        Ok(page) => Json(json!({"project":project,"projects":page})).into_response(),
         Err(e) => failure(e),
     }
 }
-pub async fn read(state: &Server) -> Result<Value, CatalogError> {
-    let value = state
-        .catalog
-        .call("app.preferences.read", Value::Null)
-        .await?;
-    if value.is_null() {
-        Ok(application_preferences::contract()?["defaults"].clone())
-    } else {
-        Ok(value)
-    }
-}
 pub async fn preferences(State(state): State<App>) -> Response {
-    match read(&state).await {
+    match state.catalog.preferences().await {
         Ok(value) => Json(value).into_response(),
         Err(e) => failure(e),
     }
@@ -167,25 +138,15 @@ pub async fn patch(State(state): State<App>, headers: HeaderMap, input: Input) -
     {
         return invalid();
     }
-    let baseline = match read(&state).await {
-        Ok(v) => v,
-        Err(e) => return failure(e),
-    };
-    match state
-        .catalog
-        .call(
-            "app.preferences.patch",
-            json!({"changes":changes,"baseline":baseline}),
-        )
-        .await
-    {
+    match state.catalog.patch_preferences(changes).await {
         Ok(value) => Json(value).into_response(),
         Err(e) => failure(e),
     }
 }
 
 use axum::extract::{Path, Query};
-use std::collections::{HashMap, HashSet};
+use codexly_service::sidebar::ListTasksInput;
+use std::collections::HashMap;
 type Params = HashMap<String, String>;
 
 pub fn scope(params: &Params) -> Option<&str> {
@@ -232,28 +193,7 @@ pub async fn tasks(
     let Some(id) = scope(&params) else {
         return missing();
     };
-    if id != "temporary" {
-        match state.catalog.call("project.read", json!({"id":id})).await {
-            Ok(p) if p.is_null() => {
-                return error(
-                    StatusCode::NOT_FOUND,
-                    "PROJECT_NOT_FOUND",
-                    "Project not found",
-                );
-            }
-            Err(e) => return failure(e),
-            _ => {}
-        }
-    }
     let full = uri.path().ends_with("/catalog");
-    if filters.limit.is_some_and(|v| !(1..=100).contains(&v))
-        || filters
-            .search_term
-            .as_ref()
-            .is_some_and(|s| s.is_empty() || s.encode_utf16().count() > 200)
-    {
-        return invalid();
-    }
     match page(&state, id, filters, full).await {
         Ok(value) => Json(value).into_response(),
         Err(e) => failure(e),
@@ -280,62 +220,29 @@ pub async fn after_mutation(
     Ok(())
 }
 
-pub async fn archived(state: &Server, id: &str) -> Result<Value, Response> {
-    page(
-        state,
-        id,
-        Filters {
-            archived: Some(true),
-            ..Default::default()
-        },
-        true,
-    )
-    .await
-    .map_err(failure)
-}
-
 async fn page(
     state: &Server,
     id: &str,
     filters: Filters,
     full: bool,
 ) -> Result<Value, CatalogError> {
-    let mut query = json!({"projectId":(id!="temporary").then_some(id),"archived":filters.archived,"completed":filters.completed,"pinned":filters.pinned,"searchTerm":filters.search_term,"limit":if full{100}else{filters.limit.unwrap_or(50)},"cursor":filters.cursor});
-    if let Some(engines) = filters.engines {
-        query["providers"] = json!(engines.split(',').collect::<Vec<_>>());
+    let input = ListTasksInput {
+        project_id: id.to_owned(),
+        archived: filters.archived,
+        completed: filters.completed,
+        pinned: filters.pinned,
+        search_term: filters.search_term,
+        limit: filters.limit,
+        cursor: filters.cursor,
+        providers: filters
+            .engines
+            .map(|engines| engines.split(',').map(str::to_owned).collect()),
+    };
+    if full {
+        Ok(json!({"data":state.catalog.task_catalog(input).await?}))
+    } else {
+        Ok(json!(state.catalog.task_page(input).await?))
     }
-    let mut data = Vec::new();
-    let mut seen = HashSet::new();
-    // 搜索和置顶目录需要完整结果，跨页更新时保留先出现的较新记录。
-    for _ in 0..1000 {
-        let page = state.catalog.call("task.list", query.clone()).await?;
-        let Some(rows) = page["data"].as_array() else {
-            return Err(CatalogError::StateUnavailable);
-        };
-        for row in rows {
-            let task = codexly_service::local_catalog::sidebar::map_task(row)?;
-            if task.project_id != id {
-                return Err(CatalogError::InvalidMessage);
-            }
-            if !full || seen.insert(task.id.clone()) {
-                data.push(task)
-            }
-            if data.len() > 10000 {
-                return Err(CatalogError::StateUnavailable);
-            }
-        }
-        if !full {
-            return Ok(json!({"data":data,"nextCursor":page["nextCursor"]}));
-        }
-        if page["nextCursor"].is_null() {
-            return Ok(json!({"data":data}));
-        }
-        if query["cursor"] == page["nextCursor"] {
-            break;
-        }
-        query["cursor"] = page["nextCursor"].clone();
-    }
-    Err(CatalogError::StateUnavailable)
 }
 
 #[derive(Deserialize)]
@@ -428,31 +335,16 @@ pub async fn rename(State(state): State<App>, Path(id): Path<String>, input: Inp
     let Ok(Json(input)) = input else {
         return invalid();
     };
-    let Some(name) = input["name"]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && s.chars().count() <= 256)
-    else {
+    let Some(name) = input["name"].as_str() else {
         return invalid();
     };
-    let value = match state
-        .catalog
-        .call("project.rename", json!({"id":id,"name":name}))
-        .await
-    {
-        Ok(v) if v.is_null() => return missing(),
-        Ok(v) => v,
+    let project = match state.catalog.rename_project(&id, name).await {
+        Ok(project) => project,
+        Err(CatalogError::ProjectNotFound) => return missing(),
         Err(e) => return failure(e),
     };
-    let Ok(mut project) = codexly_service::local_catalog::sidebar::map_project(&value) else {
-        return invalid();
-    };
-    web_ids(&mut project);
     match state.catalog.project_page().await {
-        Ok(mut page) => {
-            page.data.iter_mut().for_each(web_ids);
-            Json(json!({"project":project,"projects":page})).into_response()
-        }
+        Ok(page) => Json(json!({"project":project,"projects":page})).into_response(),
         Err(e) => failure(e),
     }
 }
@@ -493,8 +385,7 @@ pub async fn remove(State(state): State<App>, Path(id): Path<String>, body: Inpu
             state.streams.forget(&id).await;
             let _ = state.events.send(json!({"type":"task-activity.changed"}));
             match state.catalog.project_page().await {
-                Ok(mut page) => {
-                    page.data.iter_mut().for_each(web_ids);
+                Ok(page) => {
                     Json(json!({"projectId":id,"projects":page,"status":"removed"})).into_response()
                 }
                 Err(e) => failure(e),
@@ -563,21 +454,6 @@ pub async fn allowed_missing_worktree(roots: &[PathBuf], path: &std::path::Path)
     false
 }
 
-async fn allowed_in(roots: &[PathBuf], path: &std::path::Path) -> bool {
-    if roots.is_empty() {
-        return true;
-    }
-    for root in roots {
-        if tokio::fs::canonicalize(root)
-            .await
-            .is_ok_and(|root| path.starts_with(root))
-        {
-            return true;
-        }
-    }
-    false
-}
-
 pub async fn completed(State(state): State<App>, input: Input) -> Result<Json<Value>, Response> {
     let bad = || {
         error(
@@ -587,92 +463,15 @@ pub async fn completed(State(state): State<App>, input: Input) -> Result<Json<Va
         )
     };
     let Json(input) = input.map_err(|_| bad())?;
-    let ids = input["projectIds"]
-        .as_array()
-        .filter(|v| v.len() <= 100)
-        .ok_or_else(bad)?;
-    let cursor = match input.get("cursor") {
-        Some(value) => Some(value.as_object().ok_or_else(bad)?),
-        None => None,
-    };
-    if cursor.is_some_and(|c| c.len() != ids.len())
-        || input
-            .as_object()
-            .is_none_or(|v| v.len() != 1 + usize::from(cursor.is_some()))
-    {
-        return Err(bad());
-    }
-    let mut active = Vec::new();
-    let mut next = serde_json::Map::new();
-    for id in ids {
-        let id = id
-            .as_str()
-            .filter(|s| !s.is_empty() && s.encode_utf16().count() <= 256)
-            .ok_or_else(bad)?;
-        if next.insert(id.to_owned(), Value::Null).is_some() {
-            return Err(bad());
-        }
-        let after = if let Some(cursor) = cursor {
-            let value = cursor.get(id).ok_or_else(bad)?;
-            if value.is_null() {
-                continue;
-            }
-            Some(
-                value
-                    .as_str()
-                    .filter(|s| !s.is_empty() && s.encode_utf16().count() <= 4096)
-                    .ok_or_else(bad)?
-                    .to_owned(),
-            )
-        } else {
-            None
-        };
-        active.push((id, after));
-    }
-    // SQLite 目录共用同一个连接，依次读取各项目，避免同时占用多个阻塞线程等同一把锁。
-    let limit = 10u32.div_ceil(active.len().max(1) as u32);
-    let mut tasks = Vec::new();
-    for (id, cursor) in active {
-        if id != "temporary"
-            && state
-                .catalog
-                .call("project.read", json!({"id":id}))
-                .await
-                .map_err(failure)?
-                .is_null()
-        {
-            return Err(error(
-                StatusCode::NOT_FOUND,
-                "PROJECT_NOT_FOUND",
-                "Project not found",
-            ));
-        }
-        let mut result = page(
-            &state,
-            id,
-            Filters {
-                completed: Some(true),
-                limit: Some(limit),
-                cursor,
-                ..Default::default()
-            },
-            false,
-        )
+    state
+        .catalog
+        .completed_tasks(&input)
         .await
-        .map_err(|err| {
-            if matches!(err, CatalogError::InvalidMessage) {
-                bad()
-            } else {
-                failure(err)
-            }
-        })?;
-        next[id] = result["nextCursor"].take();
-        tasks.append(result["data"].as_array_mut().ok_or_else(bad)?);
-    }
-    tasks.sort_by(|a, b| b["updatedAt"].as_str().cmp(&a["updatedAt"].as_str()));
-    Ok(Json(
-        json!({"data":tasks,"nextCursor":next.values().any(|v|!v.is_null()).then_some(&next)}),
-    ))
+        .map(Json)
+        .map_err(|e| match e {
+            CatalogError::InvalidMessage => bad(),
+            _ => failure(e),
+        })
 }
 
 #[cfg(test)]

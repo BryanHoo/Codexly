@@ -5,6 +5,7 @@ import {
   NavigableAgentTaskResponseSchema,
   UpdateTaskSettingsAndDefaultsResponseSchema,
   type AgentTaskCatalog,
+  type TaskCatalogQuery,
   type CompletedTasksQuery,
   type CompletedTasksPage,
   type NavigableAgentTaskResponse,
@@ -72,7 +73,7 @@ export class TaskCatalogHttpClient extends TaskGoalHttpClient {
   }
   public listTaskCatalog(
     projectId: string,
-    input: Readonly<{ engines?: string; pinned?: true }> = {},
+    input: TaskCatalogQuery = {},
     options: ReadOptions = {},
   ): Promise<AgentTaskCatalog> {
     return this.read(

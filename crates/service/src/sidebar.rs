@@ -104,6 +104,7 @@ pub struct AgentTaskPage {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListTasksInput {
+    pub completed: Option<bool>,
     pub archived: Option<bool>,
     pub cursor: Option<String>,
     pub limit: Option<u32>,
@@ -111,14 +112,6 @@ pub struct ListTasksInput {
     pub project_id: String,
     pub providers: Option<Vec<String>>,
     pub search_term: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ListCompletedTasksInput {
-    pub cursor: Option<String>,
-    pub limit: Option<u32>,
-    pub project_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

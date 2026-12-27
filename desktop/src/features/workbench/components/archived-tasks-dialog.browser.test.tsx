@@ -23,6 +23,12 @@ test("confirms a fixed range and deletes only older archived tasks through the n
         data: tasks.filter((task) => !deleted.has(task.id)),
         nextCursor: null,
       })),
+    deleteArchivedTasks: vi.fn<NativeArchivedTaskClient["deleteArchivedTasks"]>()
+      .mockImplementation(async (_project, input) => {
+        const cutoff = Date.parse(input?.updatedBefore ?? "");
+        for (const task of tasks) if (Date.parse(task.updatedAt) < cutoff) deleted.add(task.id);
+        return { deletedCount: deleted.size, failedCount: 0 };
+      }),
     deleteTask: vi
       .fn<NativeArchivedTaskClient["deleteTask"]>()
       .mockImplementation(async (_project, id) => {
@@ -51,12 +57,13 @@ test("confirms a fixed range and deletes only older archived tasks through the n
   await expect.element(screen.getByLabelText("删除此日期之前的归档任务")).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "按日期删除" }).click();
   await expect.element(screen.getByText("按日期永久删除已归档任务", { exact: true })).toBeVisible();
-  expect(client.deleteTask).not.toHaveBeenCalled();
+  expect(client.deleteArchivedTasks).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "取消", exact: true }).click();
-  expect(client.deleteTask).not.toHaveBeenCalled();
+  expect(client.deleteArchivedTasks).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "按日期删除" }).click();
   await screen.getByRole("button", { name: "永久删除", exact: true }).click();
-  await expect.poll(() => client.deleteTask.mock.calls).toEqual([["project", "old"]]);
+  await expect.poll(() => client.deleteArchivedTasks.mock.calls).toEqual([["project", {updatedBefore: expect.any(String)}]]);
+  expect(client.deleteTask).not.toHaveBeenCalled();
   await expect.element(screen.getByText("近期归档", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("旧归档", { exact: true })).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "关闭", exact: true }).click();

@@ -1,9 +1,8 @@
 import { v4 as createUuid } from "uuid";
-import type { StopAgentSessionResponse } from "@codexly/protocol";
+import type { AgentTaskCatalog, TaskCatalogQuery, CompletedTasksPage, CompletedTasksQuery, StopAgentSessionResponse } from "@codexly/protocol";
 import type { TaskSearchInput } from "@/protocol/global-search.js";
 import type { CreateProjectDirectoryRequest, CreateProjectDirectoryResponse } from "@codexly/protocol";
 import {
-  type ListCompletedTasksOptions,
   type ListTasksOptions,
   type ListFilesystemEntriesOptions,
   type PendingRequestResolution,
@@ -93,9 +92,29 @@ export class TauriSidebarClient extends TauriTaskManagementClient {
     options: ListTasksOptions = {},
     requestOptions: ReadOptions = {},
   ): Promise<AgentTaskPage> {
-    const response = await this.callCancellable<AgentTaskPage>("list_tasks", {
+    return this.readTaskPage(projectId, options, requestOptions, false);
+  }
+
+  public async listTaskCatalog(
+    projectId: string,
+    options: TaskCatalogQuery = {},
+    requestOptions: ReadOptions = {},
+  ): Promise<AgentTaskCatalog> {
+    const { data } = await this.readTaskPage(projectId, options, requestOptions, true);
+    return { data };
+  }
+
+  private async readTaskPage(
+    projectId: string,
+    options: ListTasksOptions,
+    requestOptions: ReadOptions,
+    full: boolean,
+  ) {
+    const response = await this.callCancellable<AgentTaskCatalog & { nextCursor: string | null }>("list_tasks", {
+      ...(full ? { full } : {}),
       input: {
         ...(options.archived === true ? { archived: true } : {}),
+        ...(options.completed === true ? { completed: true } : {}),
         ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
         ...(options.limit === undefined ? {} : { limit: options.limit }),
         ...(options.engines === undefined ? {} : { providers: options.engines.split(",") }),
@@ -108,21 +127,11 @@ export class TauriSidebarClient extends TauriTaskManagementClient {
     return response;
   }
 
-  public async listCompletedTasks(
-    options: ListCompletedTasksOptions = {},
-    requestOptions: ReadOptions = {},
-  ): Promise<AgentTaskPage> {
-    return this.callCancellable<AgentTaskPage>(
-      "list_completed_tasks",
-      {
-        input: {
-          ...(options.cursor === undefined ? {} : { cursor: options.cursor }),
-          ...(options.limit === undefined ? {} : { limit: options.limit }),
-          ...(options.projectId === undefined ? {} : { projectId: options.projectId }),
-        },
-      },
-      requestOptions.signal,
-    );
+  public queryCompletedTasks(
+    input: CompletedTasksQuery,
+    options: ReadOptions = {},
+  ): Promise<CompletedTasksPage> {
+    return this.callCancellable("list_completed_tasks", { input }, options.signal);
   }
 
   public async addProject(

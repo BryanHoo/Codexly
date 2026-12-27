@@ -1,6 +1,5 @@
 import { focusWorkbenchInspectorToggle } from "@codexly/ui/core/workbench-inspector-toggle";
 import { useCurrentView } from "@codexly/ui/core/use-current-view";
-import { upsertSidebarTaskCatalog } from "@codexly/ui/core/sidebar-task-catalog-cache";
 import { useNavigateSplitTask, useOpenSplitDraft } from "@codexly/ui/core/split-workspace";
 import {
   TEMPORARY_TASK_SCOPE_ID,
@@ -21,7 +20,7 @@ import type { AgentFileChange } from "../../diff/file-change.js";
 import {
   cacheRenamedProjectTask,
   updateNewTaskTitleFromSnapshotInInfiniteData,
-  upsertProjectTaskInInfiniteData,
+  cacheCreatedProjectTask,
   type ProjectTaskInfiniteData,
   type TaskTitleSnapshot,
   taskSnapshotQueryOptions,
@@ -144,19 +143,13 @@ export function useWorkbenchShellController(
       }
     });
   const cacheProjectTask = useCallback(
-    (startedTask: AgentTask) => {
-      queryClient.setQueryData<ProjectTaskInfiniteData>(
-        ["projects", startedTask.projectId, "tasks"],
-        (currentData) => upsertProjectTaskInInfiniteData(currentData, startedTask),
-      );
-      upsertSidebarTaskCatalog(queryClient, startedTask);
-    },
+    (startedTask: AgentTask) => cacheCreatedProjectTask(queryClient, startedTask),
     [queryClient],
   );
   const handleTaskCreated = useCallback(
     (startedTask: AgentTask) => {
       // 真实 taskId 返回后立即展示并选中，但保持 Project Composer 以支持失败重试。
-      cacheProjectTask(startedTask);
+      void cacheProjectTask(startedTask);
       if (!isCurrentView()) return;
       setPendingTaskSelection({ projectId: startedTask.projectId, taskId: startedTask.id });
     },
@@ -172,7 +165,7 @@ export function useWorkbenchShellController(
       checkpoint?: EventCheckpoint,
       acpSnapshot?: AgentTaskSnapshotResponse,
     ) => {
-      cacheProjectTask(startedTask);
+      void cacheProjectTask(startedTask);
       const launchSource =
         acpSnapshot?.snapshot.runtime === "acp"
           ? {

@@ -87,7 +87,8 @@ pub(super) fn execute(db: &mut Connection, input: &Value) -> Result<Value, Catal
             }
         }
         "remove" => {
-            if string(input, "id")?.is_empty() {
+            let id = string(input, "id")?;
+            if id.is_empty() || id.encode_utf16().take(201).count() > 200 {
                 return Err(CatalogError::InvalidMessage);
             }
             let payload = input.to_string();

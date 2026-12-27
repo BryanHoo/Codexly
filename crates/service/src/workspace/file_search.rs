@@ -22,6 +22,19 @@ use super::{
     path_guard::WorkspaceError,
 };
 
+pub fn search_session(id: &str, session: &str) -> Option<String> {
+    if session.is_empty()
+        || session.len() > 128
+        || !session
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b':' | b'-'))
+    {
+        return None;
+    }
+    // 搜索与取消共用项目身份，两个窗口的同名搜索不能互相取消。
+    Some(format!("{id}\0{session}"))
+}
+
 const INDEX_CACHE_TTL: Duration = Duration::from_secs(5);
 const MAX_CACHED_PROJECTS: usize = 8;
 const MAX_CACHE_BYTES: usize = 32 * 1024 * 1024;
@@ -146,7 +159,9 @@ impl ProjectFileSearch {
         session_id: &str,
         after: Option<&str>,
     ) -> Result<FileSearchPage, WorkspaceError> {
-        if after.is_some_and(|s| s.is_empty() || s.len() > 32768) {
+        if query.encode_utf16().take(257).count() > 256
+            || after.is_some_and(|s| s.is_empty() || s.len() > 32768)
+        {
             return Err(WorkspaceError::InvalidPath);
         }
         let token = self.start_session(session_id)?;

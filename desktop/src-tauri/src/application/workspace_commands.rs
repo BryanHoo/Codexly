@@ -127,10 +127,12 @@ pub async fn search_project_files(
     session_id: String,
     state: State<'_, AppState>,
 ) -> Result<Value, AppError> {
+    let session = workspace::search_session(&project_id, &session_id)
+        .ok_or(AppError::FilesystemRequestFailed)?;
     let (root, root_id) = project_root(&app, &project_id, &root_path).await?;
     let response = state
         .project_file_search()
-        .search_page(&root, &root_id, &query, &session_id, cursor.as_deref())
+        .search_page(&root, &root_id, &query, &session, cursor.as_deref())
         .await
         .map_err(|_| AppError::FilesystemRequestFailed)?;
     serde_json::to_value(response).map_err(|_| AppError::FilesystemRequestFailed)
@@ -144,8 +146,10 @@ pub async fn stop_project_file_search(
     session_id: String,
     state: State<'_, AppState>,
 ) -> Result<Value, AppError> {
-    state.project_file_search().cancel(&session_id);
+    let session = workspace::search_session(&project_id, &session_id)
+        .ok_or(AppError::FilesystemRequestFailed)?;
     project_root(&app, &project_id, &root_path).await?;
+    state.project_file_search().cancel(&session);
     Ok(json!({}))
 }
 

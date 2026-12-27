@@ -42,14 +42,14 @@ pub async fn occurrences(
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<Json<SearchOccurrencesPage>, Response> {
     let id = catalog::scope(&path).ok_or_else(missing)?;
-    if q.keys().any(|k| !matches!(k.as_str(), "query" | "cursor"))
-        || q.get("query")
-            .is_none_or(|v| v.trim().is_empty() || v.encode_utf16().count() > 1024)
-        || q.get("cursor")
-            .is_some_and(|v| v.is_empty() || v.encode_utf16().count() > 8192)
-    {
+    if q.keys().any(|k| !matches!(k.as_str(), "query" | "cursor")) {
         return Err(invalid());
     }
+    catalog_search::validate_query(
+        q.get("query").ok_or_else(invalid)?,
+        q.get("cursor").map(String::as_str),
+    )
+    .map_err(|_| invalid())?;
     lookup(&state, id, &path["task"], json!(q), 30)
         .await
         .map(Json)

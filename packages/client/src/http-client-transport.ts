@@ -88,15 +88,7 @@ export type AgentAttachmentUploadInput = Readonly<{
   name: string;
 }>;
 
-export type ListTasksOptions = Readonly<{
-  engines?: string;
-  archived?: true;
-  completed?: true;
-  cursor?: string;
-  limit?: number;
-  pinned?: true;
-  searchTerm?: string;
-}>;
+export type { ListTasksOptions } from "@codexly/protocol";
 
 export type UnauthorizedListener = () => void;
 

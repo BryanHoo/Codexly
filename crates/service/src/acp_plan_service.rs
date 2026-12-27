@@ -44,6 +44,20 @@ struct SaveInput {
     expected_revision: u64,
     expected_state_revision: u64,
 }
+// 停用草稿保留旧定义，启用或手动运行时必须满足与即时发送一致的约束。
+fn executable_prompt(prompt: &Value) -> bool {
+    match (
+        prompt["text"].as_str(),
+        prompt["attachments"].as_array(),
+        prompt["skills"].as_array(),
+    ) {
+        (Some(text), Some(attachments), Some(skills)) => {
+            crate::workspace::valid_prompt(text, attachments, skills)
+        }
+        _ => false,
+    }
+}
+
 fn validate(input: Value) -> Result<SaveInput, PlanError> {
     if serde_json::to_vec(&input)
         .map_err(|_| PlanError::ScheduledTaskInvalid)?
@@ -61,7 +75,7 @@ fn validate(input: Value) -> Result<SaveInput, PlanError> {
             .is_none_or(|s| s.trim().is_empty())
         || input.expected_revision > 9_007_199_254_740_991
         || input.expected_state_revision > 9_007_199_254_740_991
-        || input.resources.len() > 1500
+        || input.resources.len() > crate::workspace::MAX_ATTACHMENT_REFS
         || input.resources.iter().any(|token| {
             token.is_empty() || token.encode_utf16().count() > 128 || !tokens.insert(token)
         })
@@ -70,6 +84,14 @@ fn validate(input: Value) -> Result<SaveInput, PlanError> {
     }
     Ok(input)
 }
+fn require_plan(value: Value) -> Result<Value, PlanError> {
+    if value.is_null() {
+        Err(PlanError::ScheduledTaskNotFound)
+    } else {
+        Ok(value)
+    }
+}
+
 fn key(source: Source, id: &str) -> Result<Value, PlanError> {
     if id.is_empty() || id.encode_utf16().count() > 256 {
         return Err(PlanError::ScheduledTaskInvalid);
@@ -117,6 +139,41 @@ impl AcpPlanService {
             ..Self::new(directory, catalog, wake)
         }
     }
+    pub async fn list(
+        &self,
+        after: Option<String>,
+        limit: Option<u32>,
+    ) -> Result<Value, PlanError> {
+        let limit = limit.unwrap_or(20);
+        if !(1..=100).contains(&limit)
+            || after
+                .as_ref()
+                .is_some_and(|s| s.encode_utf16().take(257).count() > 256)
+        {
+            return Err(PlanError::ScheduledTaskInvalid);
+        }
+        // 来源由可信入口绑定。历史计划的领取键和资源归属依赖该字段，不能由请求覆盖。
+        let mut input = json!({"source":self.source,"limit":limit});
+        if let Some(after) = after {
+            input["after"] = json!(after);
+        }
+        Ok(self.catalog.call("acp.plan.list", input).await?)
+    }
+
+    pub async fn history(&self, id: &str) -> Result<Value, PlanError> {
+        // 项目移除后仍可查看运行记录，不加载附件或启动智能体。
+        require_plan(
+            self.catalog
+                .call("acp.plan.history", key(self.source, id)?)
+                .await?,
+        )
+    }
+
+    pub async fn require(&self, id: &str) -> Result<Value, PlanError> {
+        require_plan(self.read(id).await?)
+    }
+
+    // 创建及暂存资源时允许计划尚未保存。用户读取详情、历史和运行时统一报告计划不存在。
     pub async fn read(&self, id: &str) -> Result<Value, PlanError> {
         Ok(self
             .catalog
@@ -194,16 +251,7 @@ impl AcpPlanService {
         let root = self.project_root(project).await?;
         let enabled = definition["enabled"] == true;
         if enabled {
-            if (definition["prompt"]["text"]
-                .as_str()
-                .is_none_or(|s| s.trim().is_empty())
-                && definition["prompt"]["attachments"]
-                    .as_array()
-                    .is_none_or(Vec::is_empty))
-                || definition["prompt"]["skills"]
-                    .as_array()
-                    .is_none_or(|a| !a.is_empty())
-            {
+            if !executable_prompt(&definition["prompt"]) {
                 return Err(PlanError::ScheduledTaskInvalid);
             }
             if before["definition"]["enabled"] != true
@@ -277,19 +325,17 @@ impl AcpPlanService {
         run_id: &str,
         cancel: &CancellationToken,
     ) -> Result<Value, PlanError> {
-        let view = self.read(id).await?;
-        if view.is_null() {
-            return Err(PlanError::ScheduledTaskNotFound);
-        }
-        let prompt = &view["definition"]["prompt"];
-        if (prompt["text"]
-            .as_str()
-            .is_none_or(|text| text.trim().is_empty())
-            && prompt["attachments"].as_array().is_none_or(Vec::is_empty))
-            || prompt["skills"]
-                .as_array()
-                .is_none_or(|skills| !skills.is_empty())
+        if [revision, state_revision]
+            .iter()
+            .any(|n| !(1..=9_007_199_254_740_991).contains(n))
+            || run_id.is_empty()
+            || run_id.encode_utf16().take(257).count() > 256
         {
+            return Err(PlanError::ScheduledTaskInvalid);
+        }
+        let view = self.require(id).await?;
+        let prompt = &view["definition"]["prompt"];
+        if !executable_prompt(prompt) {
             return Err(PlanError::ScheduledTaskInvalid);
         }
         let project = view["definition"]["projectId"]
@@ -316,6 +362,9 @@ impl AcpPlanService {
         Ok(json!({"runId":run_id}))
     }
     pub async fn delete(&self, id: &str, revision: u64) -> Result<bool, PlanError> {
+        if !(1..=9_007_199_254_740_991).contains(&revision) {
+            return Err(PlanError::ScheduledTaskInvalid);
+        }
         let mut request = key(self.source, id)?;
         request["expectedRevision"] = json!(revision);
         let deleted = self.catalog.call("acp.plan.delete", request).await? == true;
@@ -331,6 +380,9 @@ impl AcpPlanService {
         attachment: &Value,
         cancel: &CancellationToken,
     ) -> Result<Value, PlanError> {
+        if project.is_empty() || project.encode_utf16().take(129).count() > 128 {
+            return Err(PlanError::ScheduledTaskInvalid);
+        }
         let before = self.read(id).await?;
         if !before.is_null() && before["definition"]["projectId"] != project {
             return Err(PlanError::ScheduledTaskConfigConflict);

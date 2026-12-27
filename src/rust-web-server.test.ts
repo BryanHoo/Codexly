@@ -2123,3 +2123,63 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("首次读取和修改偏好沿用旧版桌面模型，保留原始文件", async () => {
+  const root = await mkdtemp(join(tmpdir(), "shared-preferences-"));
+  const server = createRustWebServer({ staticRoot: join(root, "web") }, root);
+  const legacy = JSON.stringify({
+    version: 1,
+    global: { defaultAgent: "claude", commitMessageModel: "legacy-model" },
+  });
+  const path = join(root, "agent-settings.json");
+  try {
+    await writeFile(path, legacy);
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const endpoint = origin + "/v1/application-preferences";
+    const expected = { defaultAgent: "claude", defaultModel: "legacy-model" };
+    expect(await (await fetch(endpoint)).json()).toMatchObject(expected);
+    const patched = await fetch(endpoint, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", "idempotency-key": "save" },
+      body: JSON.stringify({ followUpBehavior: "steer" }),
+    });
+    expect(await patched.json()).toMatchObject({ ...expected, followUpBehavior: "steer" });
+    expect(await readFile(path, "utf8")).toBe(legacy);
+    await writeFile(path, "broken");
+    expect(await (await fetch(endpoint)).json()).toMatchObject(expected);
+  } finally {
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("共享宿主批量删除按排他日期筛选，只删除仍在归档的任务", async () => {
+  const root = await mkdtemp(join(tmpdir(), "shared-archive-"));
+  const store = legacyDatabase(join(root, "state-v2.sqlite3"));
+  const server = createRustWebServer({ staticRoot: join(root, "web"), standaloneCwd: root }, root);
+  try {
+    const insert = store.prepare(
+      "INSERT INTO managed_tasks VALUES(?,NULL,'ACP',?,'codex',NULL,?,0,?,'idle')",
+    );
+    insert.run("old", root, 99, 1);
+    insert.run("boundary", root, 100, 1);
+    insert.run("active", root, 98, 0);
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const remove = (body: unknown, key: string) =>
+      fetch(origin + "/v1/temporary/tasks/archived", {
+        method: "DELETE",
+        headers: { "content-type": "application/json", "idempotency-key": key },
+        body: JSON.stringify(body),
+      });
+    expect((await remove({ updatedBefore: null }, "invalid")).status).toBe(400);
+    const result = await remove({ updatedBefore: "1970-01-01T00:01:40Z" }, "archive");
+    expect(await result.json()).toEqual({ deletedCount: 1, failedCount: 0 });
+    expect(readTask(store, "old")).toBeUndefined();
+    expect(readTask(store, "boundary")).toBeDefined();
+    expect(readTask(store, "active")).toBeDefined();
+  } finally {
+    await server.close();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

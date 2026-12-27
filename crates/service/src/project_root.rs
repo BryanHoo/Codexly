@@ -1,3 +1,4 @@
+use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 use crate::{
@@ -14,6 +15,11 @@ pub enum RootError {
     Invalid,
     #[error(transparent)]
     Catalog(#[from] CatalogError),
+}
+
+/// 根标识沿用 Web 的路径摘要。项目重关联或切换工作树时，旧标识不能选中新目录。
+pub fn root_id(path: &str) -> String {
+    crate::encoding::encode_lower_hex(&Sha256::digest(path.as_bytes())[..16])
 }
 
 pub async fn resolve(
@@ -48,7 +54,8 @@ pub async fn resolve(
             .await
             .is_ok()
         {
-            return Ok((canonical, "worktree".to_owned()));
+            let id = root_id(&crate::local_catalog::project_path(&canonical));
+            return Ok((canonical, id));
         }
     }
     Err(RootError::Invalid)
@@ -71,6 +78,9 @@ mod tests {
             .add_project(vec![root.to_str().unwrap().to_owned()])
             .await
             .unwrap();
+        // 延续公开的路径摘要契约，项目列表和文件搜索必须返回相同的根标识。
+        let id = &project.roots[0].id;
+        assert!(id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()));
         let mut paths = vec![root.join(".").to_str().unwrap().to_owned()];
         #[cfg(windows)]
         paths.extend([

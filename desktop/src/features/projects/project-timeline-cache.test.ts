@@ -18,6 +18,23 @@ describe("桌面时间线缓存与既有任务操作同步", () => {
     client.clear();
   });
 
+  it("重命名保留普通列表、时间线和置顶列表中的原位置", () => {
+    const client = new QueryClient();
+    const newer = { ...task, id: "two", pinned: true, updatedAt: "2026-10-22T12:00:00Z" };
+    const older = { ...task, pinned: true };
+    const renamed = { ...older, title: "新标题" };
+    const tasksKey = ["projects", "a", "tasks"];
+    const pinnedKey = [...tasksKey, "pinned"];
+    client.setQueryData(key, [newer, older]);
+    client.setQueryData(pinnedKey, [newer, older]);
+    client.setQueryData(tasksKey, { pages: [{ data: [newer, older], nextCursor: "next" }], pageParams: [undefined] });
+    replaceProjectTaskInQueryCaches(client, renamed);
+    expect(client.getQueryData(key)).toEqual([newer, renamed]);
+    expect(client.getQueryData(pinnedKey)).toEqual([newer, renamed]);
+    expect(client.getQueryData(tasksKey)).toMatchObject({ pages: [{ data: [newer, renamed], nextCursor: "next" }] });
+    client.clear();
+  });
+
   it("启动回合刷新更新时间，归档移除任务，不创建不完整的目录", async () => {
     const client = new QueryClient();
     client.setQueryData(key, [task]);
@@ -58,12 +75,10 @@ describe("桌面时间线缓存与既有任务操作同步", () => {
     client.clear();
   });
 
-  it("原生完整目录追踪分页、去重重叠任务，并保留取消信号", async () => {
+  it("时间线按筛选条件一次读取共享目录，并传递取消信号", async () => {
     const signal = new AbortController().signal;
-    const second = { ...task, id: "second" };
-    const listTasks = vi.fn().mockResolvedValueOnce({ data: [task], nextCursor: "next" })
-      .mockResolvedValueOnce({ data: [task, second], nextCursor: null });
-    expect(await listProjectTasksForTimeline("a", { listTasks }, signal)).toEqual([task, second]);
-    expect(listTasks).toHaveBeenNthCalledWith(2, "a", { limit: 100, cursor: "next" }, { signal });
+    const listTaskCatalog = vi.fn().mockResolvedValue({ data: [task] });
+    expect(await listProjectTasksForTimeline("a", { listTaskCatalog }, signal, "codex")).toEqual([task]);
+    expect(listTaskCatalog).toHaveBeenCalledExactlyOnceWith("a", { engines: "codex" }, { signal });
   });
 });

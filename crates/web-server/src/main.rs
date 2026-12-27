@@ -488,6 +488,18 @@ async fn serve(
         }
     })?;
     let catalog = LocalCatalog::at(&config.application_directory)?;
+    // 正常启动与桌面使用一致的旧指令优先级；嵌入调用的自定义数据目录不扫描用户主目录。
+    if cli.is_some()
+        && let Some(home) = config.application_directory.parent()
+        && codexly_service::local_catalog::migrate_global_instructions(
+            &config.application_directory,
+            home,
+        )
+        .await
+        .is_err()
+    {
+        eprintln!("旧全局指令导入失败，原文件已保留");
+    }
     // 首次提交直接写入 cwd，需与 ACP 创建任务使用的真实路径一致。保留配置原值以识别旧链接。
     // 目录暂不可用时沿用原配置，交给具体接口处理，避免阻断其他项目启动。
     let temporary_cwd = tokio::fs::canonicalize(&config.standalone_cwd)

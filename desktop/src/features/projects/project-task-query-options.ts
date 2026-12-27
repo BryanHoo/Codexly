@@ -4,9 +4,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import {
   ARCHIVED_TASK_PAGE_SIZE,
-  COMPLETED_TASK_PAGE_SIZE,
   PROJECT_TASK_PAGE_SIZE,
-  TASK_BOARD_COMPLETED_TASKS_QUERY_KEY,
   nativeClient,
   type NativeReadClient,
   type NativeArchivedTaskClient,
@@ -50,34 +48,7 @@ export function projectTasksInfiniteQueryOptions(
   ));
 }
 
-export function completedTasksInfiniteQueryOptions(
-  projectId: string | null,
-  client: NativeReadClient = nativeClient,
-) {
-  return infiniteQueryOptions<
-    AgentTaskPage,
-    Error,
-    ProjectTaskInfiniteData,
-    readonly ["task-board", "completed", string | null],
-    string | undefined
-  >({
-    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
-      lastPage.nextCursor === null || lastPage.nextCursor === lastPageParam
-        ? undefined
-        : lastPage.nextCursor,
-    initialPageParam: undefined,
-    queryFn: ({ pageParam, signal }) =>
-      client.listCompletedTasks(
-        {
-          ...(pageParam === undefined ? {} : { cursor: pageParam }),
-          limit: COMPLETED_TASK_PAGE_SIZE,
-          ...(projectId === null ? {} : { projectId }),
-        },
-        { signal },
-      ),
-    queryKey: [...TASK_BOARD_COMPLETED_TASKS_QUERY_KEY, projectId] as const,
-  });
-}
+export { completedTasksInfiniteQueryOptions } from "@codexly/ui/core/completed-task-pages";
 
 export function taskSnapshotQueryOptions(
   projectId: string,

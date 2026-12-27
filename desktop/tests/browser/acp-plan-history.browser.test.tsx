@@ -36,8 +36,6 @@ function fixture() {
       ],
     })),
     readNavigableTask: vi.fn(async () => ({ task })),
-    readTask: vi.fn(async () => task),
-    listTasks: vi.fn(async () => ({ data: [], nextCursor: null })),
   };
   const navigate = vi.fn();
   const cache = new QueryClient();
@@ -103,7 +101,6 @@ for (const [name, Container] of [
   it(`${name} 不可导航任务保留历史并提示，刷新失败可重试，关闭丢弃迟到历史`, async () => {
     const h = fixture();
     h.client.readNavigableTask.mockResolvedValue({ task: null } as never);
-    h.client.listTasks.mockResolvedValue({ data: [{ id: "task/id" }], nextCursor: null } as never);
     await using screen = await render(
       <QueryClientProvider client={h.cache}>
         <Toaster />
@@ -182,20 +179,12 @@ for (const [name, Container] of [
   it(`${name} 关闭历史阻止迟到任务导航`, async () => {
     const h = fixture();
     let resolveTask!: (value: never) => void;
-    if (name === "Web")
-      h.client.readNavigableTask.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveTask = resolve;
-          }),
-      );
-    else
-      h.client.readTask.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveTask = resolve;
-          }),
-      );
+    h.client.readNavigableTask.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveTask = resolve;
+        }),
+    );
     await using screen = await render(
       <QueryClientProvider client={h.cache}>
         <Toaster />
@@ -207,11 +196,7 @@ for (const [name, Container] of [
     await screen.getByRole("button", { name: "打开任务", exact: true }).click();
     await screen.getByRole("button", { name: "关闭", exact: true }).click();
     await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-    resolveTask(
-      (name === "Web"
-        ? { task: { id: "task/id", projectId: "p" } }
-        : { id: "task/id", projectId: "p" }) as never,
-    );
+    resolveTask({ task: { id: "task/id", projectId: "p" } } as never);
     // 从键盘重新打开菜单，直接验证关闭弹窗后任务操作仍可访问。
     const actions = screen.getByRole("button", { name: "任务操作 · 巡检", exact: true });
     (actions.element() as HTMLButtonElement).focus();

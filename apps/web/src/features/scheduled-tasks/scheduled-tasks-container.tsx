@@ -203,7 +203,6 @@ export function ScheduledTasksContainer(
   props: Parameters<typeof ExistingScheduledTasksContainer>[0],
 ) {
   const { i18n } = useTranslation("workbench");
-  const queryClient = useQueryClient();
   const { client } = props.context;
   const preview = useCallback(
     (schedule: ScheduledTaskSchedule) => client.previewScheduledTask(schedule),
@@ -229,22 +228,8 @@ export function ScheduledTasksContainer(
           {...prompt}
         />
       )}
-      onOpenTask={async (runProjectId, taskId, signal) => {
-        const response = await props.context.client.readNavigableTask(runProjectId, taskId, {
-          signal,
-        });
-        if (signal.aborted) return;
-        if (response.task === null)
-          throw new Error(props.context.t("scheduledTasks.runUnavailable"));
-        // 复用已核对归属及归档状态的快照，目标任务页可以继续原会话。
-        queryClient.setQueryData(["projects", runProjectId, "tasks", taskId], response.task);
-        if (requestSplitTaskNavigation({ projectId: runProjectId, taskId })) return;
-        await props.context.navigate(
-          runProjectId === TEMPORARY_TASK_SCOPE_ID
-            ? { params: { taskId }, to: "/temporary/t/$taskId" }
-            : { params: { projectId: runProjectId, taskId }, to: "/p/$projectId/t/$taskId" },
-        );
-      }}
+      runUnavailable={props.context.t("scheduledTasks.runUnavailable")}
+      navigate={props.context.navigate}
     />
   );
 }

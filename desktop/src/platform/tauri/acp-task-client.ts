@@ -117,6 +117,16 @@ export class TauriAcpTaskClient extends TauriWorkspaceClient {
     });
   }
 
+  async readNavigableTask(projectId: string, taskId: string, options: ReadOptions = {}) {
+    const response = await this.callCancellable<{ task: AcpNativeTaskSnapshot | null }>(
+      "acp_task_request",
+      { projectId, method: "task.navigation.read", params: { taskId } },
+      options.signal,
+    );
+    if (response.task !== null) this.taskProjects.set(taskId, projectId);
+    return response;
+  }
+
   getAcpTask(
     projectId: string,
     taskId: string,

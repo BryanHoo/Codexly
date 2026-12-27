@@ -49,7 +49,7 @@ use application::{
     sidebar_directory_commands::{create_project_directory, list_project_directories},
     state::AppState,
     task_activity_commands::{acknowledge_task_activity, get_task_activities},
-    task_board_commands::list_completed_tasks,
+    task_board_commands::{delete_archived_tasks, list_completed_tasks},
     temporary_workspace_commands::{
         choose_temporary_workspace_root, get_temporary_workspace_settings,
     },
@@ -283,6 +283,7 @@ pub fn run() {
             reorder_projects,
             list_project_directories,
             create_project_directory,
+            delete_archived_tasks,
             list_completed_tasks,
             preview_scheduled_task,
             list_tasks,

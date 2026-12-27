@@ -154,7 +154,7 @@ async fn effective(
             }
             v.as_object_mut().unwrap().remove("fastMode");
         }
-    } else if let Ok(prefs) = state.catalog.call("app.preferences.read", json!({})).await
+    } else if let Ok(Some(prefs)) = state.catalog.stored_preferences().await
         && matches!(prefs["defaultAgent"].as_str(), Some("codex" | "claude"))
     {
         v["defaultAgent"] = prefs["defaultAgent"].clone();

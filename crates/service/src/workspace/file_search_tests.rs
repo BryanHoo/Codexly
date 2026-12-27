@@ -426,3 +426,36 @@ async fn exact_path_precedes_substrings_and_cached_pages_resume_without_duplicat
     assert_eq!(next.data.len(), 11);
     assert!(next.next_cursor.is_none());
 }
+
+#[tokio::test]
+async fn project_search_rejects_overlong_queries_before_scanning() {
+    let dir = tempfile::tempdir().unwrap();
+    let search = ProjectFileSearch::default();
+    assert!(
+        search
+            .search_page(dir.path(), "root", &"😀".repeat(128), "ok", None)
+            .await
+            .is_ok()
+    );
+    assert!(matches!(
+        search
+            .search_page(dir.path(), "root", &"😀".repeat(129), "large", None)
+            .await,
+        Err(WorkspaceError::InvalidPath)
+    ));
+}
+
+#[test]
+fn cancelling_file_search_is_scoped_to_the_project() {
+    let search = ProjectFileSearch::default();
+    let a = search_session("a", "search-1").unwrap();
+    let b = search_session("b", "search-1").unwrap();
+    let first = search.start_session(&a).unwrap();
+    let second = search.start_session(&b).unwrap();
+    assert!(!first.is_cancelled());
+    search.cancel(&a);
+    assert!(first.is_cancelled());
+    assert!(!second.is_cancelled());
+    assert!(search_session("b", r"a\b").is_none());
+    assert!(search_session("b", &"s".repeat(129)).is_none());
+}

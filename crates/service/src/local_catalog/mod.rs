@@ -28,6 +28,8 @@ mod acp_plan_validation;
 #[cfg(test)]
 mod acp_task_titles_tests;
 pub mod application_preferences;
+mod legacy_preferences;
+pub use legacy_preferences::migrate_global_instructions;
 #[cfg(test)]
 mod application_preferences_tests;
 pub use acp_plan_validation::{valid as valid_plan_definition, valid_plan_schedule};
@@ -608,6 +610,8 @@ pub mod sidebar;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogError {
+    #[error("PROJECT_NOT_FOUND")]
+    ProjectNotFound,
     #[error("duplicate")]
     DuplicatePrompt,
     #[error("PROJECT_PATH_IN_USE")]

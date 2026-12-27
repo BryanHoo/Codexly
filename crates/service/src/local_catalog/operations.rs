@@ -316,13 +316,13 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
         }
         "project.put" => put_project(db, p),
         "project.rename" => {
-            let name = string(p, "name")?.trim();
-            if name.is_empty() {
+            let name = string(p, "name")?;
+            if name.trim().is_empty() || name.encode_utf16().take(201).count() > 200 {
                 return Err(CatalogError::InvalidMessage);
             }
             db.execute(
                 "UPDATE managed_projects SET name=? WHERE id=?",
-                params![name, string(p, "id")?],
+                params![name.trim(), string(p, "id")?],
             )
             .map_err(db_error)?;
             read(db, "managed_projects", string(p, "id")?)
@@ -424,6 +424,16 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
             let task = read(&transaction, "managed_tasks", id)?;
             if task["status"] == "active" {
                 return Err(CatalogError::TaskRunning);
+            }
+            // 列表读取和真正删除之间可能已在另一端恢复任务。必须在同一个写事务内
+            // 复核归档日期和状态，且在隐藏原生会话、删除历史等任何副作用之前退出。
+            if let Some(filter) = p.get("archivedFilter") {
+                let filter = crate::acp_task_management::ArchiveFilter::parse(filter)?;
+                if task["archived"] != true
+                    || !filter.matches(&super::sidebar::map_task(&task)?.updated_at)
+                {
+                    return Ok(json!(false));
+                }
             }
             if p["hideNativeSession"] == true
                 && let Some(session_id) = task["sessionId"].as_str()

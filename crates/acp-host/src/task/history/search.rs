@@ -25,15 +25,10 @@ impl Search {
             return None;
         }
         let raw = input["query"].as_str()?;
+        codexly_service::catalog_search::validate_query(raw, input["cursor"].as_str()).ok()?;
         let query = raw.trim();
-        if query.is_empty() || raw.encode_utf16().take(1025).count() > 1024 {
-            return None;
-        }
         let (cursor, offset) = if let Some(cursor) = input.get("cursor") {
             let raw = cursor.as_str()?;
-            if raw.encode_utf16().take(8193).count() > 8192 {
-                return None;
-            }
             let state: Value = serde_json::from_str(raw).ok()?;
             if state["task"] != id || state["query"] != query {
                 return None;

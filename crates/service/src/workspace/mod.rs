@@ -29,6 +29,8 @@ mod git_worktree;
 mod git_write;
 mod open;
 mod path_guard;
+mod prompt;
+pub use prompt::{provider_input, valid_prompt};
 #[cfg(test)]
 mod performance_baseline_tests;
 mod text_files;
@@ -60,7 +62,7 @@ pub use attachments::{
     import_web_attachment, max_content_bytes, media_type, store_attachment, store_chunk,
     store_web_attachment, validate_attachment,
 };
-pub use file_search::ProjectFileSearch;
+pub use file_search::{ProjectFileSearch, search_session};
 pub use files::{
     byte_range, delete_project_file, list_project_files, read_source_file, read_source_target,
     rename_project_file,
@@ -76,7 +78,7 @@ pub use git_status_page::get_git_status_page;
 pub use git_worktree::{create_worktree, list_worktrees, switch_worktree};
 pub use git_write::{commit_changes, create_branch, git_lock, push_commits, switch_branch};
 pub use open::{open_path, platform_apps};
-pub use path_guard::{WorkspaceError, canonical_root, resolve_existing};
+pub use path_guard::{WorkspaceError, allowed_in, canonical_root, resolve_existing};
 pub use text_files::{
     MAX_TEXT_BYTES, SaveTextInput, read_text_file, read_text_file_revision, revision_of,
     save_text_file,

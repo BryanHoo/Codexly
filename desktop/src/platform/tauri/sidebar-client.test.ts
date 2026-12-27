@@ -28,13 +28,14 @@ describe("TauriSidebarClient", () => {
     await client.listProjects();
     await client.listTasks("project-a", {
       archived: true,
+      completed: true,
       cursor: "cursor-a",
       engines: "codex,acp-antigravity-acp",
       limit: 20,
       pinned: true,
       searchTerm: "fix",
     });
-    await client.listCompletedTasks({ cursor: "cursor-b", limit: 10, projectId: "project-a" });
+    await client.queryCompletedTasks({ cursor: { "project-a": "cursor-b" }, projectIds: ["project-a"] });
     await client.addProject(["/work/a", "/work/shared"]);
 
     expect(ensureRuntime).toHaveBeenCalledTimes(4);
@@ -42,6 +43,7 @@ describe("TauriSidebarClient", () => {
     expect(invoke).toHaveBeenNthCalledWith(2, "list_tasks", {
       input: {
         archived: true,
+        completed: true,
         cursor: "cursor-a",
         limit: 20,
         pinned: true,
@@ -51,7 +53,7 @@ describe("TauriSidebarClient", () => {
       },
     });
     expect(invoke).toHaveBeenNthCalledWith(3, "list_completed_tasks", {
-      input: { cursor: "cursor-b", limit: 10, projectId: "project-a" },
+      input: { cursor: { "project-a": "cursor-b" }, projectIds: ["project-a"] },
     });
     expect(invoke).toHaveBeenNthCalledWith(4, "add_project", {
       rootPaths: ["/work/a", "/work/shared"],
