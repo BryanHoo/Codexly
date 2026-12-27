@@ -190,10 +190,31 @@ async fn registry_handshake(engine: &str) {
     let mut peer = Peer::with_path(host(), path, "", &data, Path::new(&search));
     peer.send(json!({"id":7,"method":"agents.install","params":{"engine":engine}}))
         .await;
+    // 大型平台归档可能下载数十分钟。宿主按需提供进度，只有实际收到新字节才续期。
+    let mut received = 0;
+    let mut last_progress = tokio::time::Instant::now();
     loop {
-        let frame = peer.read_with_timeout(330).await;
+        // 只等待缓冲区可读，避免取消 read_line 时丢弃半条协议帧。
+        if timeout(Duration::from_secs(30), peer.output.fill_buf())
+            .await
+            .is_err()
+        {
+            peer.send(json!({"id":8,"method":"agents.progress"})).await;
+        }
+        let frame = peer.read_with_timeout(30).await;
         if frame.get("catalogId").is_some() {
             peer.send(db.acp_response(frame).await).await;
+        } else if frame["id"] == 8 {
+            let progress = &frame["result"]["operations"][0]["progress"];
+            eprintln!("{engine} {progress}");
+            if let Some(bytes) = progress["received"].as_u64().filter(|n| *n > received) {
+                received = bytes;
+                last_progress = tokio::time::Instant::now();
+            }
+            assert!(
+                last_progress.elapsed() < Duration::from_secs(330),
+                "{engine} installation stalled at {progress}"
+            );
         } else if frame["id"] == 7 {
             assert!(frame.get("error").is_none(), "{engine}: {}", frame["error"]);
             let row = frame["result"]["agents"]
