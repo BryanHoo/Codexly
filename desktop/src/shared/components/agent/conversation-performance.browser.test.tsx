@@ -44,17 +44,19 @@ it("测量 207 轮动态高度会话的跳转窗口", async () => {
   let maxMountedTurns = 0;
   let maxMountedTimelineItems = 0;
   let blankFrames = 0;
+  let firstJump: string | undefined;
 
   for (const ratio of [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1]) {
     const jumpStartedAt = performance.now();
+    container.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     container.scrollTop = (container.scrollHeight - container.clientHeight) * ratio;
-    container.dispatchEvent(new Event("scroll", { bubbles: true }));
     await nextFrame();
     jumpDurations.push(performance.now() - jumpStartedAt);
     const containerRect = container.getBoundingClientRect();
     const turns = Array.from(
       container.querySelectorAll<HTMLElement>('[data-conversation-row="turn"]'),
     );
+    if (ratio === 0) firstJump = turns[0]?.dataset["messageId"];
     maxMountedTurns = Math.max(maxMountedTurns, turns.length);
     maxMountedTimelineItems = Math.max(
       maxMountedTimelineItems,
@@ -85,7 +87,8 @@ it("测量 207 轮动态高度会话的跳转窗口", async () => {
       ),
     }),
   );
+  expect(firstJump).toBe("turn-0");
   expect(blankFrames).toBe(0);
-  expect(maxMountedTimelineItems).toBe(items.reduce((count, _, index) => count + getTimelineItemCount(index), 0));
-  expect(maxMountedTurns).toBe(items.length);
+  expect(maxMountedTimelineItems).toBeLessThan(2500);
+  expect(maxMountedTurns).toBeLessThan(25);
 });

@@ -21,20 +21,6 @@ import { TooltipProvider } from "../core/tooltip.js";
 import { renderWithTooltipProvider } from "./agent-components.test-support.js";
 
 describe("agent core components", () => {
-  it("keeps every loaded turn in the DOM for selection and native find", () => {
-    const items = Array.from({ length: 40 }, (_, index) => `turn-${String(index)}`);
-    const markup = renderToStaticMarkup(
-      <Conversation conversationId="loaded-history">
-        <ConversationItems
-          items={items}
-          getItemKey={(item) => item}
-          renderItem={(item) => <p>{item}</p>}
-        />
-      </Conversation>,
-    );
-    for (const item of items) expect(markup).toContain(`<p>${item}</p>`);
-  });
-
   it("composes user messages with the new message and bubble primitives", () => {
     const markup = renderToStaticMarkup(
       <Message from="user">
@@ -209,7 +195,7 @@ describe("agent core components", () => {
     expect(markup).toContain("正在修改文件");
   });
 
-  it("renders every loaded Turn with stable identity", () => {
+  it("renders only the initial tail with its original Turn numbers", () => {
     const turns = Array.from({ length: 100 }, (_, index) => `turn-${String(index + 1)}`);
     const markup = renderToStaticMarkup(
       <Conversation aria-label="长会话" conversationId="long-conversation">
@@ -223,9 +209,9 @@ describe("agent core components", () => {
       </Conversation>,
     );
 
-    expect(markup).toContain("turn-1");
+    expect(markup).not.toContain(">turn-1<");
     expect(markup).toContain("turn-100");
-    expect(markup.match(/aria-label="Turn /g)?.length).toBe(turns.length);
+    expect(markup.match(/aria-label="Turn /g)?.length).toBeLessThan(10);
   });
 
   it("renders a polymorphic running Shimmer with an accessible status", () => {

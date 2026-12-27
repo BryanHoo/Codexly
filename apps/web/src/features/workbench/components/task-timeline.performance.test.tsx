@@ -101,7 +101,8 @@ describe("TaskTimeline performance", () => {
       performanceBudgets.longHistory.items / performanceBudgets.longHistory.itemsPerTurn,
     );
     expect(mountedTurns).toBeGreaterThan(0);
-    expect(mountedTurns).toBe(loadedTurns.length);
+    expect(mountedTurns).toBeLessThan(loadedTurns.length);
+    expect(markup).toContain(`aria-label="Turn ${String(loadedTurns.length)}"`);
     expect(new TextEncoder().encode(markup).byteLength).toBeLessThanOrEqual(
       performanceBudgets.longHistory.maxMarkupBytes,
     );

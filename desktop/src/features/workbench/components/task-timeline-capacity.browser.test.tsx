@@ -141,11 +141,15 @@ for (const platform of [
         const pane = platform.create(taskId, engine);
         const { store } = pane;
         const subscriptions = [trackSubscriptions(store)];
+        let firstSubscriptions: Set<symbol> | undefined;
         let historyReads = 0;
         const lastReplyId = `reply-${String(capacity.turnsPerSplitPane - 1)}`;
         for (const item of store.getState().itemStoresByKey.values()) {
-          subscriptions.push(trackSubscriptions(item));
-          if (index === 0 && item.peek().id === lastReplyId) continue;
+          const active = trackSubscriptions(item);
+          subscriptions.push(active);
+          const id = item.peek().id;
+          if (id === "reply-0") firstSubscriptions = active;
+          if (index === 0 && id === lastReplyId) continue;
           const observed: { read: () => unknown } = item;
           const read = observed.read;
           observed.read = () => {
@@ -158,6 +162,7 @@ for (const platform of [
           store,
           render: pane.render,
           active: () => subscriptions.reduce((total, listeners) => total + listeners.size, 0),
+          firstSubscriptions,
           reads: () => historyReads,
           resetReads: () => {
             historyReads = 0;
@@ -182,11 +187,15 @@ for (const platform of [
       for (let cycle = 0; cycle < capacity.reopenCycles; cycle++) {
         probe.factories = [];
         await screen.rerender(view(panes.length));
-        await expect
-          .poll(() => screen.container.querySelectorAll('[data-conversation-row="turn"]').length)
-          .toBe(capacity.splitPanes * capacity.turnsPerSplitPane);
+        // 每个分屏都应落在最新回合，屏外首条回复不再订阅 Store。
+        await expect.poll(() => screen.container.querySelectorAll(
+          `[data-conversation-row="turn"][data-index="${String(capacity.turnsPerSplitPane - 1)}"]`,
+        ).length).toBe(capacity.splitPanes);
+        const mounted = screen.container.querySelectorAll('[data-conversation-row="turn"]').length;
+        expect(mounted).toBeLessThan(capacity.splitPanes * 20);
         // 正文 DOM 已存在时，Suspense/StrictMode 仍可能在恢复订阅；先等待四个真实 Store 均完成挂载。
         await expect.poll(() => panes.every((pane) => pane.active() > 0)).toBe(true);
+        expect(panes.every((pane) => pane.firstSubscriptions?.size === 0)).toBe(true);
         const counts = panes.map((pane) => pane.active());
         expect(counts.every((count) => count > 0)).toBe(true);
         mountedSubscriptions ??= counts;

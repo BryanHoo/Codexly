@@ -240,7 +240,8 @@ const longColdTurnText = Array.from(
   { length: 120 },
   (_, index) => `冷 Turn 延迟布局段落 ${String(index + 1)}`,
 ).join("\n\n");
-const longTaskItemCounts = [114, 85, 4, 85, 78] as const;
+// 为不同高度的原生窗口留出足够历史，让最早的长回合落在首屏预渲染范围之外。
+const longTaskItemCounts = [114, 2, 2, 2, 2, 85, 4, 85, 78] as const;
 
 function createLongTaskItem(turnIndex: number, itemIndex: number, itemCount: number) {
   const itemId = `item-scroll-${String(turnIndex)}-${String(itemIndex)}`;

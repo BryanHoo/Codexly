@@ -3,12 +3,14 @@ import { TooltipLabel } from "../core/tooltip.js";
 import { AgentMotionProvider } from "./motion.js";
 import { MessageActionTooltips } from "./message.js";
 import { useConversationLayout } from "./conversation-anchor.js";
+import { useConversationWindow } from "./conversation-window.js";
 import { ConversationReadingSpace } from "./conversation-reading-space.js";
 import {
   ConversationPromptProvider,
   ConversationStickyPrompt,
 } from "./conversation-sticky-prompt.js";
 import {
+  Fragment,
   createContext,
   useContext,
   useCallback,
@@ -75,7 +77,12 @@ export function Conversation({
                 style={{ ...style, overflow: "hidden" }}
               >
                 <SubmissionSignalContext.Provider value={scrollToBottomSignal}>
-                  <MessageScrollerViewport ref={viewportRef} {...props}>
+                  {/* 窗口切换也会在首行前挂载节点。前插由虚拟列表按回合键补偿，避免滚动器误把跳转当作补页。 */}
+                  <MessageScrollerViewport
+                    ref={viewportRef}
+                    preserveScrollOnPrepend={false}
+                    {...props}
+                  >
                     {/* 关闭时卸载摘要及其监听；用户消息注册仍供发送定位与阅读留白复用。 */}
                     {stickyPromptEnabled ? (
                       <ConversationStickyPrompt
@@ -186,64 +193,111 @@ export function ConversationItems<T>({
     return observeResize(viewport, sync);
     // 导航工厂可以随父级更新；观察器只跟随入口的有无，避免每次更新反复退订与订阅。
   }, [hasNavigation]);
+  const keyAt = useCallback(
+    (index: number) => String(getItemKey(items[index] as T, index)),
+    [items, getItemKey],
+  );
+  const [jump, setJump] = useState<{ index: number; anchorId: string } | null>(null);
+  const { virtualizer, gap } = useConversationWindow(
+    items.length,
+    keyAt,
+    contentRef,
+    containerRef,
+    jump?.index,
+  );
+  const turns = virtualizer.getVirtualItems();
+  const measure = virtualizer.measureElement;
   const navigate = useCallback(
     (index: number, anchorId: string) => {
-      const item = items[index];
-      if (item === undefined) return;
-      // 先通过官方命令解除跟随并定位回合，再定位其内部稳定锚点；真实 DOM 无需等待虚拟挂载。
-      layoutActions.current.pause();
-      scrollToMessage(String(getItemKey(item, index)), { behavior: "instant", align: "start" });
-      const anchor = Array.from(
-        containerRef.current?.querySelectorAll<HTMLElement>("[data-conversation-anchor]") ?? [],
-      ).find((node) => node.dataset["conversationAnchor"] === anchorId);
-      anchor?.scrollIntoView({ block: "start", behavior: "instant" });
+      if (index < 0 || index >= items.length) return;
+      setJump({ index, anchorId });
     },
-    [items, getItemKey, scrollToMessage, layoutActions],
+    [items.length],
   );
-  const committedRows = useRef<{
+  useLayoutEffect(() => {
+    const viewport = containerRef.current;
+    if (!jump || !viewport || jump.index >= items.length) return;
+    layoutActions.current.pause();
+    // 滚动中虚拟列表会延迟测量。跳转前一次读完目标窗口的高度，防止超长回合的估算差把目标挤出窗口。
+    const sizes = Array.from(
+      viewport.querySelectorAll<HTMLElement>('[data-conversation-row="turn"]'),
+      (row) => [Number(row.dataset["index"]), row.offsetHeight] as const,
+    );
+    for (const [index, size] of sizes) virtualizer.resizeItem(index, size);
+    // 目标回合已经提交，先解除官方滚动器的尾部跟随，再对准回合内部的消息。
+    scrollToMessage(keyAt(jump.index), { behavior: "instant", align: "start" });
+    const anchor = Array.from(
+      contentRef.current?.querySelectorAll<HTMLElement>("[data-conversation-anchor]") ?? [],
+    ).find((node) => node.dataset["conversationAnchor"] === jump.anchorId);
+    anchor?.scrollIntoView({ block: "start", behavior: "instant" });
+    // WebKit 的原生 scroll 可能晚于下一帧。窗口收到实际位置后才能释放临时固定的跳转目标。
+    const release = () => {
+      setJump(null);
+    };
+    if (Math.abs(viewport.scrollTop - (virtualizer.scrollOffset ?? 0)) < 1) {
+      release();
+      return;
+    }
+    viewport.addEventListener("scroll", release, { once: true });
+    return () => {
+      viewport.removeEventListener("scroll", release);
+    };
+  }, [jump, items.length, keyAt, layoutActions, scrollToMessage, virtualizer]);
+
+  const committed = useRef<{
     items: readonly T[];
-    rows: readonly ReactElement[];
+    rows: Map<number, ReactElement>;
     renderer: typeof renderItem;
     keyOf: typeof getItemKey;
   } | null>(null);
-  // 仅复用上次提交的元素。并发渲染取消时不污染缓存，插入前页时仍按新位置重算行号。
+  // 只缓存窗口内已提交的行。移出窗口时释放正文与订阅，前插后按新位置重算回合编号。
   const rows = useMemo(() => {
-    const previous = committedRows.current;
+    const previous = committed.current;
     const reusable = previous?.renderer === renderItem && previous.keyOf === getItemKey;
-    return items.map((item, index) => {
-      const fixedLayout = index >= items.length - 2;
-      const key = getItemKey(item, index);
-      if (reusable) {
-        const previousRow = previous.rows[index];
-        if (
-          previousRow?.key === String(key) &&
-          fixedLayout === index >= previous.items.length - 2 &&
-          areItemsEqual(previous.items[index] as T, item)
-        ) {
-          return previousRow;
-        }
+    const next = new Map<number, ReactElement>();
+    for (const { index, key } of turns) {
+      const item = items[index] as T;
+      const row = reusable ? previous.rows.get(index) : undefined;
+      if (row?.key === key && previous && areItemsEqual(previous.items[index] as T, item)) {
+        next.set(index, row);
+      } else {
+        next.set(
+          index,
+          <MessageScrollerItem
+            key={key}
+            messageId={String(key)}
+            data-index={index}
+            ref={measure}
+            style={{ contentVisibility: "visible" }}
+            data-conversation-row="turn"
+          >
+            {renderItem(item, index)}
+          </MessageScrollerItem>,
+        );
       }
-      return (
-        <MessageScrollerItem
-          key={key}
-          messageId={String(key)}
-          style={fixedLayout ? { contentVisibility: "visible" } : undefined}
-          data-conversation-row="turn"
-        >
-          {renderItem(item, index)}
-        </MessageScrollerItem>
-      );
-    });
-  }, [items, getItemKey, renderItem, areItemsEqual]);
+    }
+    return next;
+  }, [turns, items, getItemKey, renderItem, areItemsEqual, measure]);
   useLayoutEffect(() => {
-    committedRows.current = { items, rows, renderer: renderItem, keyOf: getItemKey };
+    committed.current = { items, rows, renderer: renderItem, keyOf: getItemKey };
   }, [items, rows, renderItem, getItemKey]);
   return (
     <>
       {renderNavigation?.(navigate, scrollbarWidth, containerRef)}
       <ConversationContent ref={contentRef} {...props}>
         {header}
-        {rows}
+        {turns.map((turn, i) => {
+          const previous = turns[i - 1];
+          // 每段连续的屏外回合只保留一个占位，扣除 flex 自带的行间距，正文仍由正常文档流排版。
+          const skipped = turn.index > (previous?.index ?? -1) + 1;
+          const height = turn.start - (previous ? previous.end + gap : 0) - gap;
+          return (
+            <Fragment key={turn.key}>
+              {skipped && <div aria-hidden="true" className="shrink-0" style={{ height }} />}
+              {rows.get(turn.index)}
+            </Fragment>
+          );
+        })}
         {footer === undefined ? null : (
           <div className="space-y-6" data-conversation-row="footer">
             {footer}

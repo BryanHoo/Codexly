@@ -100,7 +100,10 @@ test("reports paginated long history browser diagnostics", async ({ page }) => {
   });
   const retained = await retainedBrowserState(cdp, page);
 
-  expect(opened.value).toBe(snapshot.turns.length);
+  expect(opened.value).toBeLessThan(snapshot.turns.length);
+  await expect(
+    page.getByLabel(`Turn ${String(snapshot.turns.length)}`, { exact: true }),
+  ).toBeInViewport();
   expect(errors).toEqual([]);
   recordScenario(page, {
     fixture: {
@@ -197,9 +200,9 @@ test("reports 100 turn soak and next message paint", async ({ page }) => {
   }
 
   const postSoakPaint = await measureNextUserPaint(page, cdp, sequence);
-  expect(await page.locator('[aria-label^="Turn "]').count()).toBeGreaterThanOrEqual(
-    performanceBudgets.browserDiagnostics.soakTurns,
-  );
+  const mounted = await page.locator('[aria-label^="Turn "]').count();
+  expect(mounted).toBeGreaterThan(0);
+  expect(mounted).toBeLessThan(20);
   expect(postSoakPaint.timing.trustedClick).toBe(true);
   expect(errors).toEqual([]);
   recordScenario(page, {

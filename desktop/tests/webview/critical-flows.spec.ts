@@ -101,7 +101,7 @@ describe("桌面原生 WebView 关键流程", () => {
     expect(await commandCallCount("acp_task_request", "queue.add")).toBeGreaterThan(0);
   });
 
-  it("切换到巨型任务后保留已加载回合并保持置底", async () => {
+  it("切换到巨型任务后置底，滚到顶部再挂载首个回合", async () => {
     await openTask(
       "推送GitHub打包，发布 GitHub Draft Release，本机gh可用",
       longScrollTaskResponse,
@@ -109,32 +109,20 @@ describe("桌面原生 WebView 关键流程", () => {
     await waitForText("最新回复标记");
     await browser.waitUntil(
       async () =>
-        browser.execute(
-          (expectedTurns) => {
-            // 共享 Message Scroller 保留已加载回合，历史规模由分页控制。
-            const turns = document.querySelectorAll('[data-conversation-row="turn"]');
-            return turns.length === expectedTurns;
-          },
-          longScrollTaskResponse.snapshot.turns.length,
-        ),
-      { timeoutMsg: "巨型任务未保留完整的已加载回合" },
-    );
-
-    await browser.waitUntil(
-      async () =>
         browser.execute(() => {
           const container = document.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]');
-          if (container === null) return false;
+          if (!container || container.querySelector('[data-conversation-row="turn"][data-index="0"]')) return false;
           return container.scrollHeight - container.scrollTop - container.clientHeight < 24;
         }),
-      { timeoutMsg: "共享会话滚动器未保持最新信息置底" },
+      { timeoutMsg: "巨型任务未置底或仍挂载屏外首回合" },
     );
-    const distanceFromBottom = await browser.execute(() => {
-      const container = document.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]');
-      if (container === null) return Number.POSITIVE_INFINITY;
-      return container.scrollHeight - container.scrollTop - container.clientHeight;
+    await browser.execute(() => {
+      const container = document.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!;
+      container.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+      container.scrollTop = 0;
     });
-    expect(distanceFromBottom).toBeLessThan(24);
+    await waitForText("滚动回归输入 1");
+    await expect($('[data-conversation-row="turn"][data-index="0"]')).toBeDisplayed();
   });
 
   it("在项目和任务之间切换且保持正确选中项", async () => {

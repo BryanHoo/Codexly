@@ -453,7 +453,7 @@ describe("task timeline submission", () => {
     expect(markup).toContain('data-approval-id="number:expired-21"');
   });
 
-  it("renders all loaded Turn sections from the normalized store", () => {
+  it("renders the latest Turn sections from the normalized store", () => {
     const longSnapshot: RuntimeTaskSnapshot = {
       ...snapshot,
       turns: Array.from({ length: 100 }, (_, index) => ({
@@ -483,7 +483,7 @@ describe("task timeline submission", () => {
       />,
     );
 
-    expect(markup).toContain('aria-label="Turn 1"');
+    expect(markup).not.toContain('aria-label="Turn 1"');
     expect(markup).toContain('aria-label="Turn 100"');
   });
 

@@ -230,14 +230,16 @@ test("scrolls the conversation area to the bottom whenever the active task chang
     .poll(() => conversation.evaluate((element) => element.scrollHeight))
     .toBeGreaterThan(800);
   const mountedTurns = conversation.locator('section[aria-label^="Turn "]');
-  // 已加载回合保留真实 DOM，历史仍由服务端分页控制。
-  await expect(mountedTurns).toHaveCount(longTurns.length);
+  // 首屏只构造尾部窗口，滚回顶部后才能访问首条历史。
+  await expect.poll(() => mountedTurns.count()).toBeLessThan(longTurns.length);
   await expect(conversation.locator('section[aria-label="Turn 24"]')).toBeVisible();
 
   await conversation.evaluate((element) => {
+    element.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
     element.scrollTop = 120;
     element.dispatchEvent(new Event("scroll", { bubbles: true }));
   });
+  await expect(conversation.locator('section[aria-label="Turn 1"]')).toBeInViewport();
   await page.getByRole("link", { name: /优化输入框交互/u }).click();
   await expect(page).toHaveURL(/\/p\/codexly\/t\/input-design$/u);
   await expect(conversation).toContainText("工作台界面已按统一的 项目 Agent 组件 结构重新组织。");

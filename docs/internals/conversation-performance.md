@@ -1,8 +1,8 @@
 # 会话加载与性能 / Conversation Loading and Performance
 
-本文说明当前 Codexly 的会话加载与资源管理行为，适用于 ACP 任务，以及 Web（含移动端）和 Windows、Ubuntu、macOS 桌面应用。引擎历史读取细节可不同，界面共用按需加载与增量渲染；活跃会话的正文驻留量随已加载历史增长。
+本文说明当前 Codexly 的会话加载与资源管理行为，适用于 ACP 任务，以及 Web（含移动端）和 Windows、Ubuntu、macOS 桌面应用。各端共用按需加载、回合虚拟滚动与增量渲染。
 
-This document describes current conversation loading and resource management for ACP tasks across Web (including mobile) and Windows, Ubuntu, and macOS desktop apps. Both interfaces share on-demand loading and incremental rendering; active transcript residency grows with loaded history.
+This document describes current conversation loading and resource management for ACP tasks across Web (including mobile) and Windows, Ubuntu, and macOS desktop apps. All clients share on-demand loading, turn virtualization and incremental rendering.
 
 ## 会话历史 / Conversation History
 
@@ -20,15 +20,19 @@ Web、移动浏览器与桌面共用新版 [shadcn/ui AI Elements](https://ui.sh
 
 Both editions compose messages, traces, code, input, attachments and approvals from the current shadcn/ui primitives, sharing one implementation while retaining the project's theme and platform adapters.
 
-会话使用官方 `@shadcn/react` Message Scroller，不再采用回合虚拟列表。已经加载的回合全部保留在 DOM 中，支持原生查找与选择；`content-visibility` 可以跳过屏外布局和绘制，但保留 React 组件、DOM、正文与订阅，不是回收机制。最后两个回合始终采用实际布局，避免新消息从估算高度切换时回弹。滚动跟随、边缘状态与导航由官方 primitive 管理；共享阅读锚点补偿 WebKit 等浏览器在 prepend 或上方内容尺寸变化时的位移，滚动处理不更新 React 状态。只有主动发送才恢复跟随，阅读历史时增量输出不抢走位置。
+会话从首屏开始按回合虚拟滚动。`@tanstack/react-virtual` 计算可见范围，上下各预渲染 3 个回合，最后 2 个回合常驻，保证流式回答和新提交能及时显示。每段连续的屏外回合合并为一个高度占位，卸载正文、工具卡片和对应的界面订阅。未测量的高度先估算，挂载后按实际布局更新。20 回合是历史分页大小，短会话也使用同一套窗口逻辑。
 
-Conversation rows stay in the DOM and use browser content visibility instead of turn virtualization. Skipping offscreen layout and paint retains components, DOM, text and subscriptions. The two latest turns retain real layout to avoid estimate corrections. The official Message Scroller owns following and navigation; a shared reading anchor compensates layout shifts across browsers. Scrolling does not update transcript React state. Sending resumes following, while background output preserves the reader's position.
+Turn virtualization starts on the first page. The shared virtualizer renders the visible range, three extra turns on each side and the last two turns. Each contiguous gap uses one spacer. Offscreen content and its UI subscriptions unmount. Measured heights replace estimates as turns enter the window. The 20-turn history page size is independent of rendering.
+
+滚动容器沿用 `@shadcn/react` Message Scroller。上滚暂停跟随，回到底部或主动发送恢复跟随。加载更早历史时按回合键保留阅读位置。目录和应用内搜索先挂载并测量目标窗口，再定位具体消息。焦点和当前选区所在的已挂载行临时保留，焦点移开或选区清除后按窗口回收。浏览器原生查找、全选和跨回合复制仅覆盖已挂载内容。查找更早的消息请使用应用内历史搜索，获取完整对话可使用导出功能。
+
+Message Scroller manages following and navigation. Scrolling up pauses following. Returning to the bottom or sending resumes it. Stable turn keys preserve reading position on prepend. Navigation and in-app search mount the target before locating the message. Focused and selected rows stay mounted until released. Native find, select all and copy cover mounted content only. Use history search to locate earlier messages and export to retrieve the full conversation.
 
 ### 活跃长会话的容量与回收验收
 
-分页仅限制单次读取，不限制累计加载或持续运行的回合数。保留原生查找、选择的代价是正文 DOM、组件和订阅随已加载内容增长；四个不同任务的分屏分别承担这份成本。当前没有活跃会话的总堆内存硬上限，不会自动删除、折叠或卸载较早的问题与答复，也不以虚拟滚动优化会话。
+分页限制每次读取量。已加载的原始数据、索引和测量缓存仍会随历史增长，单个超长回合也可能包含大量内容。每个分屏独立维护可见窗口，活跃会话没有固定堆内存上限。
 
-共享列表复用已提交且位置、键、行显示状态均一致的元素。尾部追加只重建新增和显示状态变化的行，前插历史会按新位置重算回合编号。分页状态、页脚通知、发送信号与导航宽度更新复用已有行，正文增量由目标 Item Store 发布。阅读锚点在回合节点增删或换序后更新索引，滚动捕获对索引做二分定位。行元素复用和索引只覆盖当前会话，活跃正文与订阅的驻留规模取决于实际挂载内容。
+共享列表仅缓存当前窗口内已提交的行。页脚通知、发送信号和导航宽度变化复用未变的行。正文增量由目标 Item Store 发布，重新进入窗口时读取最新状态。阅读留白在同一帧合并问题节点的批量增删，正式消息接替临时消息时立即校准。首次显示时已结束生成的简单单段文本直接渲染为段落，含标记、链接、文件引用或多块快照的内容继续使用 Markdown 渲染器。流式输出结束时复用原来的段落。
 
 长驻聊天视图和输入框在向子组件、Context 或 Effect 暴露需要稳定引用的事件回调时，使用共享 [`useStableCallback`](../../packages/ui/src/core/use-stable-callback.ts)。对外函数只持有一个 ref，提交时替换实现，避免 V8 的共享闭包作用域把旧渲染串联起来。渲染期间调用的函数应从模块级工厂按需创建，只捕获所需输入。发送与失败恢复使用发起操作时的草稿绑定，跨过 `await` 后仍指向原会话。
 
@@ -38,7 +42,7 @@ Long-lived chat views and composers use the shared [`useStableCallback`](../../p
 
 | 场景       | 目标规模                                 | 验证范围                                                                                                                                     |
 | ---------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| 单窗长会话 | 1,000 个已加载回合                       | 共享列表真实 DOM、页脚/发送信号更新的回合工厂零重复调用、屏外文本 Range 选择；完整富文本与附件压力需另测                                     |
+| 单窗长会话 | 1,000 个已加载回合                       | 首屏限制挂载量、页脚更新复用正文、跳转至屏外回合内的消息、返回最新后卸载目标                                                                 |
 | 多分屏     | 4 个任务，每屏 250 回合，总计 1,000 回合 | Web 与桌面真实时间线及 Store；ACP 智能体（夹具覆盖 Codex / Claude）；每回合一问一答，每条正文至少 256 字；120 批目标消息增量；关闭/重开 3 轮 |
 | 移动 Web   | 单任务 250 回合                          | 容量目标；真实触屏设备的内存、查找和选择尚需专项验收，不能由桌面浏览器测试替代                                                               |
 
@@ -46,18 +50,18 @@ Long-lived chat views and composers use the shared [`useStableCallback`](../../p
 
 回收按资源所有者验收：
 
-- **仍打开的分屏**：正文和订阅允许随已加载内容增长；120 批增量不得重读无关历史正文，其他分屏的订阅数不得增长。新增、补页或权威条目替换仍应正确显示，不能靠冻结历史换取低计数。
+- **仍打开的分屏**：每个分屏只订阅窗口内及临时保留的回合正文。120 批增量不得重读无关历史正文，其他分屏的订阅数不得增长。新增、补页或权威条目替换仍应正确显示，不能靠冻结历史换取低计数。
 - **关闭分屏或离开任务**：该时间线的根 Store、Item Store 界面订阅归零，回合 DOM 从文档移除；其他分屏订阅数保持不变。反复开关 3 轮后，每次挂载的订阅数应与首轮一致。该测试保留 Store 以持续计数，不能把它当作堆释放证明。
 - **隐藏工作台**：React Activity 暂停界面副作用但保留 DOM 和组件状态；退出设置后恢复，不能将隐藏称为释放正文。后台运行事件接收与界面生命周期分开。
 - **关闭详情**：卸载大型工具、执行过程和子代理详情；其观察器、监听、动画及待执行帧应随边界清理。会话滚动容器的观察器与监听随时间线卸载清理，不为每个历史回合增加轮询。
 - 界面退订后，运行回合、在途提交、队列和后台终端仍按既有规则保留**运行时**。空闲且无消费者后才释放传输资源。**非活跃快照**按下文的客户端预算回收，重新打开可读取磁盘历史。
 - **内存专项验收**：生产构建先预热，固定同一批任务与正文，记录基线；重复打开、输出、关闭，等待详情退出与任务退订，执行 GC 后比较堆快照。分别记录活跃正文、允许保留的非活跃缓存、脱离文档 DOM 的引用链、监听/观察器和进程内存；超过缓存预算的任务须被淘汰，已淘汰任务不得仍被 UI、观察器或帧回调引用。固定数据重复开关不得按轮次持续累积可达对象。此项需要真实浏览器/WebView 与目标系统测量，订阅归零和 DOM 移除只能证明各自的边界。
 
-Active transcripts have no hard heap limit. Pagination bounds reads, while loaded DOM and subscriptions grow with history. Capacity targets cover 1,000 shared rows and four real timelines of 250 turns each; mobile capacity and post-GC heap reclamation require separate device measurements. Closing a timeline must remove its DOM and all UI store subscriptions without affecting other panes or stopping background task execution.
+Virtualization bounds the number of mounted rows. Loaded data and measurement caches still grow with history. Capacity tests cover 1,000 turns and four real timelines of 250 turns each. Mobile capacity and post-GC heap reclamation require separate device measurements. Closing a timeline must remove its DOM and all UI store subscriptions without affecting other panes or stopping background task execution.
 
-工具和任务的折叠详情只在展开时挂载，关闭后不解析大型输出。历史仍按页读取，移除会话虚拟化不代表自动读取完整历史；文件树及超长代码的专用虚拟化保持独立。
+工具和任务的折叠详情只在展开时挂载，关闭后不解析大型输出。开启独立文件差异时，一个运行中的回合可以包含多张卡片。文件名和统计随回合挂载，补丁正文接近视口时才解析和高亮，离开后保留实测高度。已在内部滚动、持有焦点或选区的预览保留阅读状态。历史按页读取，文件树及超长代码的专用虚拟化保持独立。
 
-Collapsed tool and task details unmount their expensive content. History remains paginated; removing conversation virtualization does not fetch the complete transcript. File-tree and long-code virtualization remain independent.
+Collapsed tool and task details unmount their expensive content. Inline file diffs retain their headers and statistics while patch previews load near the viewport. Offscreen previews keep their measured height. Focused, selected or internally scrolled previews retain their reading state. History remains paginated. File-tree and long-code virtualization remain independent.
 
 连续命令、工具与查看图片操作共用最多五行的摘要窗口，完整参数与输出只在用户打开独立详情弹窗时挂载。详情标题固定，终端与其他正文共用一个纵向滚动区；用户上滚暂停跟随，回到底部后恢复。主动发送新问题时按当前视口和本轮内容测量尾部留白，向上阅读时保留位置，吸顶摘要可返回最近滚过的问题。
 

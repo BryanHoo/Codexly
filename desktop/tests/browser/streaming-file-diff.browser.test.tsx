@@ -100,6 +100,27 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
       { timeout: 10000 },
     ).toContain("preview11");
     expect(bottomGap()).toBeLessThan(2);
+    // 同一个回合也可能连续改很多文件，首屏应只加载靠近视口的差异正文。
+    const previews = () => document.querySelectorAll("[data-file-diff-card] .file-diff-renderer");
+    await expect.poll(() => previews().length).toBeLessThan(changes.length);
+    await expect.poll(() => document.querySelector("[data-file-diff-card]:first-child .file-diff-renderer")).toBeNull();
+    await expect.poll(() => viewport.hasAttribute("data-autoscrolling")).toBe(false);
+    // 拖动滚动条时，当前文件上方的占位会换成较短的真实补丁。
+    const scrollTo = (top: number) => {
+      viewport.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      viewport.scrollTop = top;
+    };
+    const middle = document.querySelectorAll<HTMLElement>("[data-file-diff-card]")[5]!;
+    scrollTo(viewport.scrollTop + middle.getBoundingClientRect().top - viewport.getBoundingClientRect().top);
+    await expect.poll(() => middle.querySelector(".file-diff-renderer")?.shadowRoot?.textContent ?? "").toContain("preview5");
+    await expect.poll(() => Math.abs(middle.getBoundingClientRect().top - viewport.getBoundingClientRect().top)).toBeLessThan(2);
+    scrollTo(0);
+    await expect.poll(ready, { timeout: 10000 }).toContain("preview0");
+    await expect.poll(() => document.querySelector("[data-file-diff-card]:last-child .file-diff-renderer")).toBeNull();
+    expect(viewport.scrollTop).toBeLessThan(2);
+    scrollTo(viewport.scrollHeight);
+    await expect.poll(() => document.querySelector('[data-file-diff-card]:last-child .file-diff-renderer')?.shadowRoot?.textContent ?? "").toContain("preview11");
+    await expect.poll(bottomGap).toBeLessThan(2);
     await screen.unmount();
   });
 

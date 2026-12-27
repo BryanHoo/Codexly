@@ -53,15 +53,22 @@ export function ConversationReadingSpace({
       viewport.style.setProperty("--conversation-reading-space", `${String(padding)}px`);
     };
     const schedule = () => {
-      cancelAnimationFrame(frame);
-      const latest = registry.getNodes().at(-1);
       // 临时气泡由正式消息接管时，必须在同一布局阶段恢复留白，不能等下一帧再移动输入。
-      // 注销旧节点时可能短暂只剩上一轮输入，等待真实替代节点，避免把历史问题误当接管对象。
-      if (focusedUser && !focusedUser.isConnected && latest && latest !== previousTurnUser) {
-        sync();
-        return;
+      if (focusedUser && !focusedUser.isConnected) {
+        const latest = registry.getNodes().at(-1);
+        if (latest && latest !== previousTurnUser) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+          sync();
+          return;
+        }
       }
-      frame = requestAnimationFrame(sync);
+      // 注册表有变化时 getNodes 会重新排序。批量前插、关闭会话时合并到一帧，避免逐条重排。
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        sync();
+      });
     };
     submitAction.current = () => {
       previousTurnUser = lastKnownUser;

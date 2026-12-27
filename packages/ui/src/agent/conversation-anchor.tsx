@@ -36,7 +36,7 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
     };
     const capture = () => {
       if (following || resumeAtBottom()) return;
-      const top = viewport.getBoundingClientRect().top;
+      const { top, left, width } = viewport.getBoundingClientRect();
       // 回合是正文容器的直接子节点。行结构变化后才重建索引，滚动只二分测量节点。
       const rows = (turnRows ??= Array.from(content.children).filter(
         (node): node is HTMLElement =>
@@ -50,7 +50,12 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
         if (row !== undefined && row.getBoundingClientRect().bottom <= top) low = mid + 1;
         else high = mid;
       }
-      const node = rows[low];
+      // 同一回合里的补丁预览也会换成实测高度。用视口上沿的卡片作为阅读锚点，
+      // 避免上方预览缩短时把当前文件推走。命中测试可穿过吸顶摘要，无需遍历整轮的卡片。
+      const card = content.ownerDocument
+        .elementsFromPoint(left + width / 2, top + 8)
+        .find((element) => element.hasAttribute("data-file-diff-card"));
+      const node = card instanceof HTMLElement && rows[low]?.contains(card) ? card : rows[low];
       anchor = node ? { node, top: node.getBoundingClientRect().top - top } : null;
     };
     const syncLayout = () => {
@@ -150,7 +155,8 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
     restoreAction.current = () => {
       if (following) return;
       // 官方 Provider 的布局 effect 也会恢复状态，需在它完成后再同步阅读锚点。
-      const messageId = anchor?.node.dataset["messageId"];
+      const messageId =
+        anchor?.node.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"];
       if (messageId !== undefined)
         scrollToMessage(messageId, { behavior: "instant", align: "start", scrollMargin: 0 });
       viewport.scrollTop = top;

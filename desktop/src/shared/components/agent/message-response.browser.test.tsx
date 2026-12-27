@@ -3,8 +3,37 @@ import { render } from "../../../../tests/browser/render-component.js";
 
 import { i18n } from "../../../i18n/i18n.js";
 import { MessageResponse } from "./message-response.js";
+import { LazyMessageResponse } from "./lazy-message-response.js";
 import { TimelineImageProvider } from "../../../features/workbench/components/timeline-image-provider.js";
 import { AppendOnlyTextBuffer } from "../../lib/append-only-text.js";
+
+describe("时间线正文渲染", () => {
+  it("快照有额外分块时以快照为准，不能只显示传入的纯文本", async () => {
+    const buffer = new AppendOnlyTextBuffer("第一段");
+    buffer.append(" **第二段**");
+    await using screen = await render(
+      <LazyMessageResponse textSource={buffer.getSnapshot()} mode="static" isAnimating={false}>
+        第一段
+      </LazyMessageResponse>,
+    );
+    await expect.element(screen.getByText("第二段")).toBeInTheDocument();
+  });
+
+  it("时间线流式纯文本结束时保留已挂载的段落", async () => {
+    const text = "Initial words";
+    const source = new AppendOnlyTextBuffer(text).getSnapshot();
+    const view = (streaming: boolean) => (
+      <LazyMessageResponse textSource={source} mode={streaming ? "streaming" : "static"} isAnimating={streaming}>
+        {text}
+      </LazyMessageResponse>
+    );
+    await using screen = await render(view(true));
+    await expect.poll(() => screen.container.querySelector("[data-streaming-text-reveal]")?.textContent).toBe(text);
+    const paragraph = screen.container.querySelector("p");
+    await screen.rerender(view(false));
+    expect(screen.container.querySelector("p")).toBe(paragraph);
+  });
+});
 
 describe("MessageResponse file reference menu", () => {
   it("separates a bold title from a continuing numbered list while streaming", async () => {

@@ -83,7 +83,7 @@ describe("task timeline process", () => {
     expect(resolveCompletedTurnProcessItemIds(items, "running")).toEqual([]);
     expect(resolveCompletedTurnProcessItemIds(items, "completed")).toEqual(["progress"]);
   });
-  it("keeps loaded turns mounted with browser content visibility", () => {
+  it("renders the latest turns and omits earlier history on the first render", () => {
     const longSnapshot: RuntimeTaskSnapshot = {
       ...snapshot,
       turns: Array.from({ length: 51 }, (_, index) => ({
@@ -95,11 +95,9 @@ describe("task timeline process", () => {
 
     const markup = renderToStaticMarkup(<TaskSnapshotTimeline snapshot={longSnapshot} />);
 
-    expect(markup.match(/data-slot="message-scroller-item"/g)?.length).toBe(
-      longSnapshot.turns.length,
-    );
-    expect(markup).toContain("content-visibility:auto");
-    expect(markup).not.toContain("contain-intrinsic-size:auto_300px");
+    expect(markup.match(/data-slot="message-scroller-item"/g)?.length).toBeLessThan(10);
+    expect(markup).toContain('aria-label="Turn 51"');
+    expect(markup).not.toContain('aria-label="Turn 1"');
   });
 
   it("renders only the raw failed turn error after its partial assistant reply", () => {

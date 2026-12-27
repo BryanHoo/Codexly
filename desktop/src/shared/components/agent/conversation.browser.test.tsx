@@ -22,6 +22,72 @@ async function settleConversationScroll(): Promise<void> {
 }
 
 describe("Conversation visual anchor", () => {
+  it("长会话卸载屏外正文，保留已选正文和键盘焦点直到释放", async () => {
+    const items = Array.from({ length: 100 }, (_, index) => `问题 ${index + 1}`);
+    let copied = "";
+    await using screen = await render(
+      <TooltipProvider delayDuration={0}>
+        <ConversationList
+          conversationId="long-actions"
+          items={items}
+          getItemKey={(item) => item}
+          renderItem={(item) => (
+            <div style={{ height: 160 }}>
+              <p>{item}</p>
+              <MessageAction tooltip={`复制${item}`} onClick={() => { copied = item; }}>复制</MessageAction>
+            </div>
+          )}
+          style={{ height: 360 }}
+        />
+      </TooltipProvider>,
+    );
+    const viewport = screen.getByRole("region").element() as HTMLElement;
+    const count = () => viewport.querySelectorAll('[data-conversation-row] [data-slot="tooltip-trigger"]').length;
+    await settleConversationScroll();
+    expect(count()).toBeGreaterThan(0);
+    expect(count()).toBeLessThan(30);
+    const question = screen.getByText("问题 1", { exact: true });
+    await expect.element(question).not.toBeInTheDocument();
+    const scroll = async (top: number) => {
+      viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+      viewport.scrollTop = top;
+      await settleConversationScroll();
+    };
+    await scroll(0);
+    const first = question.element();
+    const second = screen.getByText("问题 2", { exact: true }).element();
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(second, 1);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    await nextFrames();
+    await scroll(viewport.scrollHeight);
+    expect(first.isConnected).toBe(true);
+    expect(second.isConnected).toBe(true);
+    await scroll(0);
+    const copy = screen.getByRole("button", { name: "复制问题 1", exact: true });
+    await expect.element(copy).toHaveAttribute("data-slot", "tooltip-trigger");
+    expect(selection.toString()).toMatch(/问题 1[\s\S]*问题 2/u);
+    selection.removeAllRanges();
+    await copy.hover();
+    await expect.element(page.getByRole("tooltip")).toHaveTextContent("复制问题 1");
+    await copy.click();
+    expect(copied).toBe("问题 1");
+    const focused = copy.element() as HTMLElement;
+    focused.focus();
+    // WebKit 在聚焦后异步将按钮滚到视口内，等这次定位结束再模拟用户翻页。
+    await settleConversationScroll();
+    viewport.scrollTop = viewport.scrollHeight;
+    await settleConversationScroll();
+    expect(document.activeElement).toBe(focused);
+    expect(viewport.scrollTop).toBeGreaterThan(viewport.clientHeight);
+    focused.blur();
+    await expect.element(question).not.toBeInTheDocument();
+    expect(count()).toBeLessThan(30);
+  });
+
   it("不同回合的消息操作提示跟随悬停与键盘焦点，切换会话时关闭", async () => {
     const view = (conversationId: string) => (
       <TooltipProvider delayDuration={0}>
@@ -176,7 +242,7 @@ describe("Conversation visual anchor", () => {
     expect(container.scrollHeight - container.scrollTop - container.clientHeight).toBeLessThan(1);
   });
 
-  it("保留全部已加载回合并通过浏览器跳过屏外绘制", async () => {
+  it("使用合并占位保留长历史滚动范围，屏外回合没有正文和行外壳", async () => {
     const items = Array.from({ length: 207 }, (_, index) => `turn-${String(index)}`);
     await using screen = await render(
       <ConversationList
@@ -194,7 +260,10 @@ describe("Conversation visual anchor", () => {
     const turns = container.querySelectorAll<HTMLElement>('[data-conversation-row="turn"]');
 
     expect(turns.length).toBeGreaterThan(0);
-    expect(turns.length).toBe(items.length);
+    expect(turns.length).toBeLessThan(20);
+    expect(container.querySelectorAll("[data-message-id]").length).toBe(turns.length);
+    expect(container.querySelector("[data-conversation-content]")!.children.length).toBeLessThan(25);
+    expect(container.scrollHeight).toBeGreaterThan(10_000);
     expect(container.textContent).toContain("turn-206");
     for (const turn of turns) {
       expect(turn.style.position).toBe("");

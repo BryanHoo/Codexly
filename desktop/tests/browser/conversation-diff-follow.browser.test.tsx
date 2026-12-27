@@ -59,6 +59,8 @@ it.each(
   const viewport = document.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!;
   const gap = () => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
   await expect.poll(gap).toBeLessThan(2);
+  // 差异正文在卡片进入预加载范围之后才挂载。
+  await expect.poll(() => document.querySelector("[data-diff-lines]")).not.toBeNull();
   const host = document.querySelector<HTMLElement>("[data-diff-lines]")!;
   // 真实补丁使用 Shadow DOM；事件路径必须能穿过影子边界识别内部阅读区域。
   const shadow = host.attachShadow({ mode: "open" });
