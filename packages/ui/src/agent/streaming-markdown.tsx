@@ -1,5 +1,14 @@
 import { MarkdownSource } from "./message-table.js";
-import { createContext, memo, useContext, useLayoutEffect, useMemo, useRef } from "react";
+import { markdownTailStart, useMarkdownChunk } from "./markdown-window.js";
+import {
+  createContext,
+  memo,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 import {
   Block,
   CodeBlockContainer,
@@ -101,7 +110,42 @@ function TreeBridge(props: BlockProps) {
     () => ({ ...props, shouldParseIncompleteMarkdown: parseIncomplete }),
     [props, parseIncomplete],
   );
-  return <BlockTree tree={tree} options={options} offset={0} fast={fast} />;
+  return (
+    <BlockTree
+      tree={tree}
+      options={options}
+      offset={0}
+      fast={fast}
+      tailStart={markdownTailStart(tree)}
+    />
+  );
+}
+
+function MarkdownChunk({
+  page,
+  tail,
+  children,
+}: {
+  page: NonNullable<MarkdownBlockTree>;
+  tail: boolean;
+  children: ReactNode;
+}) {
+  const { ref, height } = useMarkdownChunk(page, tail);
+  const animate = useContext(AnimationContext);
+  const hidden = height !== undefined;
+  return (
+    <div
+      ref={ref}
+      data-markdown-chunk=""
+      aria-hidden={hidden || undefined}
+      style={hidden ? { height } : undefined}
+    >
+      {/* 滚回历史分块时直接显示正文，只有流式尾部的新文字需要入场。 */}
+      <AnimationContext.Provider value={tail && animate}>
+        {hidden ? null : children}
+      </AnimationContext.Provider>
+    </div>
+  );
 }
 
 const BlockTree = memo(function BlockTree({
@@ -109,14 +153,24 @@ const BlockTree = memo(function BlockTree({
   options,
   offset,
   fast,
+  tailStart,
 }: {
   tree: MarkdownBlockTree;
   options: BlockProps;
   offset: number;
   fast: boolean;
+  tailStart?: number | undefined;
 }) {
   if (tree === null) return null;
   if (tree.items !== undefined) {
+    if (tailStart !== undefined) {
+      // 直接以不可变叶页为分块。占位时不创建页内的 Markdown 组件，恢复时沿用原始块索引。
+      return (
+        <MarkdownChunk page={tree} tail={offset >= tailStart}>
+          <BlockTree tree={tree} options={options} offset={offset} fast={fast} />
+        </MarkdownChunk>
+      );
+    }
     return tree.items.map((block, index) => (
       <StreamingBlock
         key={offset + index}
@@ -127,14 +181,23 @@ const BlockTree = memo(function BlockTree({
       />
     ));
   }
+  // 尾页向右推进后，整个左子树的边界保持不变，避免每次跨页都遍历已完成的部分。
+  const middle = offset + tree.capacity / 2;
   return (
     <>
-      <BlockTree tree={tree.left} options={options} offset={offset} fast={fast} />
+      <BlockTree
+        tree={tree.left}
+        options={options}
+        offset={offset}
+        fast={fast}
+        tailStart={tailStart === undefined ? undefined : Math.min(tailStart, middle)}
+      />
       <BlockTree
         tree={tree.right}
         options={options}
-        offset={offset + tree.capacity / 2}
+        offset={middle}
         fast={fast}
+        tailStart={tailStart}
       />
     </>
   );

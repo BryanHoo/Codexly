@@ -1,4 +1,4 @@
-const PAGE_SIZE = 32;
+export const SEQUENCE_PAGE_SIZE = 32;
 
 export type SequenceNode<T> = Readonly<{
   capacity: number;
@@ -31,7 +31,7 @@ export function replaceSequenceTail<T>(
   ): SequenceNode<T> | null {
     if (offset >= size) return null;
     if (offset + limit <= prefixSize) return node;
-    if (limit === PAGE_SIZE) {
+    if (limit === SEQUENCE_PAGE_SIZE) {
       const kept = Math.max(0, prefixSize - offset);
       const items = [
         ...(node?.items?.slice(0, kept) ?? []),

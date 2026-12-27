@@ -51,12 +51,16 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
         if (row !== undefined && row.getBoundingClientRect().bottom <= top) low = mid + 1;
         else high = mid;
       }
-      // 同一回合里的补丁预览也会换成实测高度。用视口上沿的卡片作为阅读锚点，
-      // 避免上方预览缩短时把当前文件推走。命中测试可穿过吸顶摘要，无需遍历整轮的卡片。
-      const card = content.ownerDocument
+      // 上方的补丁或 Markdown 分块替换为实测高度时，以视口上沿的块为锚点保住阅读位置。
+      // 命中测试可穿过吸顶摘要，无需遍历整轮的内容。
+      const block = content.ownerDocument
         .elementsFromPoint(left + width / 2, top + 8)
-        .find((element) => element.hasAttribute("data-file-diff-card"));
-      const node = card instanceof HTMLElement && rows[low]?.contains(card) ? card : rows[low];
+        .find(
+          (element) =>
+            element.hasAttribute("data-file-diff-card") ||
+            element.hasAttribute("data-markdown-chunk"),
+        );
+      const node = block instanceof HTMLElement && rows[low]?.contains(block) ? block : rows[low];
       anchor = node ? { node, top: node.getBoundingClientRect().top - top } : null;
     };
     const syncLayout = () => {

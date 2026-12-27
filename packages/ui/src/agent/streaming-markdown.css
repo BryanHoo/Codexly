@@ -6,11 +6,16 @@
   text-align: start;
 }
 
+/* 分块独立容纳子元素外边距，卸载前测得的高度才能原样用于占位。 */
+[data-markdown-chunk] {
+  display: flow-root;
+}
+
 /* 统一静态、增量和未闭合语法预览的块间距，覆盖上游 space-y，避免完成时跳变。 */
-.markdown-typography > * {
+:is(.markdown-typography, [data-markdown-chunk]) > * {
   margin-block: 0;
 }
-.markdown-typography > * + * {
+:is(.markdown-typography, [data-markdown-chunk]) > * + * {
   margin-block-start: 1em;
 }
 .markdown-typography :where(p, ul, ol, blockquote, [data-streaming-markdown-preview]) {
@@ -36,7 +41,7 @@
 .markdown-typography h3 {
   font-size: var(--ui-font-size-heading);
 }
-.markdown-typography > :is(h1, h2, h3, h4, h5, h6) + * {
+:is(.markdown-typography, [data-markdown-chunk]) > :is(h1, h2, h3, h4, h5, h6) + * {
   margin-block-start: 0;
 }
 
@@ -177,10 +182,10 @@
   height: auto;
 }
 /* 首尾不积累空白，流式预览也遵循相同边界。 */
-.markdown-typography > :first-child {
+:is(.markdown-typography, [data-markdown-chunk]) > :first-child {
   margin-block-start: 0;
 }
-.markdown-typography > :last-child {
+:is(.markdown-typography, [data-markdown-chunk]) > :last-child {
   margin-block-end: 0;
 }
 
