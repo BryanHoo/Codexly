@@ -1,5 +1,9 @@
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
-import { normalizeFileChangePatch } from "@codexly/frontend-core/file-change-patch";
+import {
+  INLINE_PATCH_LINES,
+  limitInlinePatch,
+  normalizeFileChangePatch,
+} from "@codexly/frontend-core/file-change-patch";
 import {
   disposeHighlighter,
   getFiletypeFromFileName,
@@ -10,7 +14,12 @@ import {
   setCustomExtension,
   type FileDiffMetadata,
 } from "@pierre/diffs";
-import { FileDiff, type FileDiffProps } from "@pierre/diffs/react";
+import { FileDiff, WorkerPoolContext, type FileDiffProps } from "@pierre/diffs/react";
+import {
+  getOrCreateWorkerPoolSingleton,
+  terminateWorkerPoolSingleton,
+  type WorkerPoolManager,
+} from "@pierre/diffs/worker";
 import type { ReactNode, WheelEvent } from "react";
 import { Component, useEffect, useLayoutEffect, useMemo, useState } from "react";
 
@@ -83,6 +92,7 @@ type PatchDiffViewerProps = Readonly<{
   preloadLanguage?: boolean;
   unavailableLabel?: string;
   emptyLabel?: string;
+  inlineLimitLabel?: string | undefined;
   staged?: { patch: string; stagedLabel: string; unstagedLabel: string } | undefined;
 }>;
 
@@ -108,15 +118,46 @@ function retainDiffHighlighter() {
   };
 }
 
+let largePreviews = 0;
+let stopWorkerTimer: ReturnType<typeof setTimeout> | undefined;
+
+function BackgroundDiff({ fileDiff }: ParsedDiffProps) {
+  const [pool, setPool] = useState<WorkerPoolManager>();
+  useLayoutEffect(() => {
+    // 只在实际挂载后启动线程，所有分屏共享。切换文件时会短暂卸载预览，保留已加载的语法。
+    clearTimeout(stopWorkerTimer);
+    setPool(
+      getOrCreateWorkerPoolSingleton({
+        poolOptions: {
+          poolSize: 1,
+          totalASTLRUCacheSize: 1,
+          workerFactory: () =>
+            new Worker(new URL("@pierre/diffs/worker/worker-portable.js", import.meta.url), {
+              type: "module",
+            }),
+        },
+        highlighterOptions: { theme: diffOptions.theme },
+      }),
+    );
+    largePreviews++;
+    return () => {
+      if (--largePreviews === 0) {
+        stopWorkerTimer = setTimeout(terminateWorkerPoolSingleton, 5_000);
+      }
+    };
+  }, []);
+  if (!pool) return null;
+  return (
+    <WorkerPoolContext.Provider value={pool}>
+      <DiffContent fileDiff={fileDiff} />
+    </WorkerPoolContext.Provider>
+  );
+}
+
 function DiffContent({ fileDiff }: ParsedDiffProps) {
   return (
     <div className="min-w-0" onWheel={handleDiffWheel}>
-      <FileDiff
-        className="file-diff-renderer"
-        disableWorkerPool
-        options={diffOptions}
-        fileDiff={fileDiff}
-      />
+      <FileDiff className="file-diff-renderer" options={diffOptions} fileDiff={fileDiff} />
     </div>
   );
 }
@@ -198,6 +239,7 @@ export function PatchDiffViewer({ staged, ...props }: PatchDiffViewerProps) {
 }
 
 function SinglePatch({
+  inlineLimitLabel,
   path,
   patch,
   kind = "update",
@@ -206,10 +248,11 @@ function SinglePatch({
   emptyLabel = unavailableLabel,
 }: PatchDiffViewerProps) {
   // 每次正文变化仅解析一次，直接传递解析结果，避免 PatchDiff 内部重复扫描全文。
-  const fileDiff = useMemo(
-    () => parsePreviewPatch(normalizeFileChangePatch({ diff: patch, kind, path })),
-    [kind, patch, path],
-  );
+  const { fileDiff, limited } = useMemo(() => {
+    const normalized = normalizeFileChangePatch({ diff: patch, kind, path });
+    const preview = inlineLimitLabel === undefined ? normalized : limitInlinePatch(normalized);
+    return { fileDiff: parsePreviewPatch(preview), limited: preview !== normalized };
+  }, [inlineLimitLabel, kind, patch, path]);
   const hasPreview = fileDiff !== undefined;
   useLayoutEffect(() => {
     if (hasPreview) return retainDiffHighlighter();
@@ -225,14 +268,27 @@ function SinglePatch({
       {formatDisplayPath(empty ? emptyLabel : unavailableLabel)}
     </div>
   );
-  if (fileDiff === undefined) return fallback;
+  const notice = limited ? (
+    <p className="px-3 py-2 text-caption text-muted-foreground" role="status">
+      {inlineLimitLabel}
+    </p>
+  ) : null;
+  if (fileDiff === undefined) return notice ?? fallback;
+  // Worker 可先显示纯文本并自行加载语法，桌面端无需在主线程重复等待预加载。
+  const background =
+    fileDiff.unifiedLineCount > INLINE_PATCH_LINES && typeof Worker !== "undefined";
   return (
-    <DiffPreviewBoundary fileDiff={fileDiff} fallback={fallback}>
-      {preloadLanguage ? (
-        <PreloadedDiff path={path} fileDiff={fileDiff} />
-      ) : (
-        <DiffContent fileDiff={fileDiff} />
-      )}
-    </DiffPreviewBoundary>
+    <>
+      {notice}
+      <DiffPreviewBoundary fileDiff={fileDiff} fallback={fallback}>
+        {background ? (
+          <BackgroundDiff fileDiff={fileDiff} />
+        ) : preloadLanguage ? (
+          <PreloadedDiff path={path} fileDiff={fileDiff} />
+        ) : (
+          <DiffContent fileDiff={fileDiff} />
+        )}
+      </DiffPreviewBoundary>
+    </>
   );
 }

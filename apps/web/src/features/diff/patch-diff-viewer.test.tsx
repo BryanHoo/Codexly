@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { PatchDiffViewer } from "@codexly/ui/agent/patch-diff-viewer";
-import { normalizeFileChangePatch } from "@codexly/frontend-core/file-change-patch";
+import {
+  limitInlinePatch,
+  normalizeFileChangePatch,
+} from "@codexly/frontend-core/file-change-patch";
 import { parsePatchFiles } from "@pierre/diffs";
 
 it.each(["/Users/example/project with spaces/中文.ts", "C:/Users/example/project/file.ts"])(
@@ -74,4 +77,44 @@ it.each([
 ])("历史和流式补丁缺少标准头部时仍可预览", (patch) => {
   const markup = renderToStaticMarkup(<PatchDiffViewer path="a.ts" patch={patch} />);
   expect(markup).toContain("diffs-container");
+});
+
+it("行内预览在块内截断时保留起始行、上下文和真实行数，不影响原补丁", () => {
+  const lines = Array.from({ length: 201 }, (_, index) => "+line" + String(index));
+  const patch = [
+    "--- a/a.ts",
+    "+++ b/a.ts",
+    "@@ -7 +7 @@",
+    "-old",
+    "+new",
+    "@@ -42,2 +42,202 @@ example",
+    " context",
+    "-remove",
+    ...lines,
+    "",
+  ].join("\n");
+  const preview = limitInlinePatch(patch);
+  expect(preview).toContain("@@ -42,2 +42,197 @@ example");
+  const file = parsePatchFiles(preview, undefined, true)[0]?.files[0];
+  expect(file?.additionLines.at(-1)).toBe("line195\n");
+  expect(file?.deletionLines.at(-1)).toBe("remove\n");
+  expect(patch).toContain("line200");
+});
+
+it("超长单行不进入行内高亮，短补丁保留末尾无换行标记", () => {
+  const header = "--- /dev/null\n+++ b/a.ts\n@@ -0,0 +1 @@\n";
+  const short = header + "+added\n\\ No newline at end of file\n";
+  expect(limitInlinePatch(short)).toBe(short);
+  expect(limitInlinePatch(header + "+" + "x".repeat(5000))).toBe("");
+});
+
+it("刚好 200 行时保留首块并移除没有正文的下一块", () => {
+  const first = "--- a/a.ts\n+++ b/a.ts\n@@ -0,0 +1,200 @@\n" + "+new\n".repeat(200);
+  expect(limitInlinePatch(first)).toBe(first);
+  expect(limitInlinePatch(first + "@@ -9 +209 @@\n-old\n+changed\n")).toBe(first);
+});
+
+it("代码中的 Unicode 分隔符不会让后面的行绕过长度上限", () => {
+  const first = "--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\u2028text\n+new\n";
+  expect(limitInlinePatch(first + "@@ -9 +9 @@\n+" + "x".repeat(4001))).toBe(first);
 });

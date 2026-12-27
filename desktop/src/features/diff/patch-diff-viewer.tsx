@@ -13,7 +13,7 @@ import type { AgentFileChange } from "./file-change.js";
 
 configureDiffLanguages(projectLanguageByExtension, projectLanguageByFileName);
 
-export default function PatchDiffViewer({ change }: Readonly<{ change: AgentFileChange }>) {
+export default function PatchDiffViewer({ change, inline }: Readonly<{ change: AgentFileChange; inline?: boolean }>) {
   // 桌面端预加载当前语言，避免首次挂载时高亮结果无法重放。
   const { t, i18n } = useTranslation("workbench");
   const unavailableLabel = t("diff.previewUnavailable");
@@ -32,6 +32,7 @@ export default function PatchDiffViewer({ change }: Readonly<{ change: AgentFile
         path={change.path}
         kind={change.kind}
         patch={change.diff}
+        inlineLimitLabel={inline ? t("diff.inlineLimit") : undefined}
         staged={change.stagedDiff === undefined ? undefined : {
           patch: change.stagedDiff,
           stagedLabel: t("commit.staged"),

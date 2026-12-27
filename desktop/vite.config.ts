@@ -53,6 +53,8 @@ export default defineConfig({
       ignored: ["**/src-tauri/**"],
     },
   },
+  // 保留 Worker 的动态导入，使用 JS 高亮时无需下载备用 WASM 引擎。
+  worker: { format: "es" },
   build: {
     outDir: "dist",
     manifest: true,

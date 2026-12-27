@@ -1,9 +1,53 @@
 type PatchKind = "create" | "delete" | "update";
 
-const properHunk = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/u;
+const properHunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u;
 const fragmentHunk = /^@@(?: (?![-+@])([^\r\n]+))?\r?$/u;
 const noNewlineMarker = /^\\ No newline at end of file\r?$/u;
 const legacyAcpEmptyBefore = /^--- ([^\r\n]+)\n\+\+\+ \1\n@@ -1,0 \+1,(\d+) @@\n\n(?=\+)/u;
+
+export const INLINE_PATCH_LINES = 200;
+
+/** 只裁剪已规范化的行内预览。完整审阅、复制和统计仍使用原始补丁。 */
+export function limitInlinePatch(patch: string): string {
+  let shown = 0;
+  let oldLines = 0;
+  let newLines = 0;
+  let header = "";
+  let start = 0;
+  let firstHunk = true;
+  let changed = false;
+  // 不拆分整份大补丁。达到预算后只需修正当前块的行数，前面所有块原样保留。
+  for (const match of patch.matchAll(/[^\n]+/gu)) {
+    const line = match[0];
+    if (line.startsWith("@@ ")) {
+      if (!properHunk.test(line)) return patch;
+      firstHunk = header === "";
+      header = line;
+      start = match.index;
+      oldLines = newLines = 0;
+      changed = false;
+      continue;
+    }
+    if (!header || noNewlineMarker.test(line)) continue;
+    // 去掉开头的补丁标记和可选的回车后，超长代码行直接留给完整视图。
+    const length = line.length - (line.endsWith("\r") ? 2 : 1);
+    if (shown === INLINE_PATCH_LINES || length > 4_000) {
+      if (!changed) return firstHunk ? "" : patch.slice(0, start);
+      const body = start + header.length + 1;
+      const adjusted = header.replace(
+        properHunk,
+        `@@ -$1,${String(oldLines)} +$2,${String(newLines)} @@`,
+      );
+      return patch.slice(0, start) + adjusted + "\n" + patch.slice(body, match.index);
+    }
+    if (!/^[+ -]/u.test(line)) return patch;
+    if (!line.startsWith("+")) oldLines++;
+    if (!line.startsWith("-")) newLines++;
+    if (!line.startsWith(" ")) changed = true;
+    shown++;
+  }
+  return patch;
+}
 
 function normalizeFragment(lines: readonly string[]): string {
   const patch: string[] = [];

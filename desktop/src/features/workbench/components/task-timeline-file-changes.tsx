@@ -124,7 +124,7 @@ const TimelineFileDiff = memo(function TimelineFileDiff({ change, status, onOpen
           }
         >
           {change.diff.trim() ? (
-            <InlinePatchPreview change={change} />
+            <InlinePatchPreview change={change} inline />
           ) : (
             <div className="px-3 py-2 text-body-small text-muted-foreground">{unavailable}</div>
           )}

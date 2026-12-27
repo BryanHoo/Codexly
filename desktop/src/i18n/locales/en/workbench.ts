@@ -34,6 +34,7 @@ export const workbench = {
   commit: gitCommit,
   diff: {
     noTextChanges: "This operation made no text changes",
+    inlineLimit: "Preview shortened. Open the file diff to see more.",
     previewUnavailable: "Text differences cannot be previewed for this file",
     reviewTitle: "Review",
     truncated: "Diff truncated; counts cover displayed content.",

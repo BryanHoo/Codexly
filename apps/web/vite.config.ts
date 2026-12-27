@@ -34,6 +34,8 @@ export default defineConfig({
       },
     ],
   },
+  // 保留 Worker 的动态导入，使用 JS 高亮时无需下载备用 WASM 引擎。
+  worker: { format: "es" },
   build: {
     // Mermaid Core 与 C++ Grammar 是不可继续切分的单模块；传输体积继续由 bundle:check 约束。
     chunkSizeWarningLimit: 700,

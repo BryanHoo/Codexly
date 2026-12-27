@@ -9,7 +9,8 @@ vi.mock("@pierre/diffs", async () => ({
   preloadHighlighter: async () => undefined,
   setCustomExtension: () => undefined,
 }));
-vi.mock("@pierre/diffs/react", () => ({
+vi.mock("@pierre/diffs/react", async () => ({
+  ...await vi.importActual<typeof import("@pierre/diffs/react")>("@pierre/diffs/react"),
   FileDiff: ({ fileDiff }: { fileDiff: { additionLines: string[] } }) => <pre data-testid="native-patch">{fileDiff.additionLines.join("")}</pre>,
 }));
 

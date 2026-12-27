@@ -41,6 +41,7 @@ export default defineConfig({
       "tailwind-merge",
       "vitest-browser-react",
       "zustand/vanilla",
+      "@codexly/ui > @pierre/diffs/worker",
       "@codexly/ui > @codemirror/search",
       "@codexly/ui > @codemirror/merge",
       "@codexly/ui > @codemirror/autocomplete",

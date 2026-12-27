@@ -13,7 +13,10 @@ import type { AgentFileChange } from "./file-change.js";
 
 configureDiffLanguages(projectLanguageByExtension, projectLanguageByFileName);
 
-export default function PatchDiffViewer({ change }: Readonly<{ change: AgentFileChange }>) {
+export default function PatchDiffViewer({
+  change,
+  inline,
+}: Readonly<{ change: AgentFileChange; inline?: boolean }>) {
   const { t, i18n } = useTranslation("workbench");
   return (
     <>
@@ -34,6 +37,7 @@ export default function PatchDiffViewer({ change }: Readonly<{ change: AgentFile
         path={change.path}
         kind={change.kind}
         patch={change.diff}
+        inlineLimitLabel={inline ? t("diff.inlineLimit") : undefined}
         staged={
           change.stagedDiff === undefined
             ? undefined

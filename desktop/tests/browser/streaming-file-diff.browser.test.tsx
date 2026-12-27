@@ -22,14 +22,14 @@ const time = "2026-11-05T00:00:00Z";
 const diff = "diff --git /repo/profile.js /repo/profile.js\n--- /repo/profile.js\n+++ /repo/profile.js\n@@ -19 +19 @@\n-oldValue\n+newValue\n@@ -91 +91 @@\n-oldTail\n+newTail";
 const change = { path: "/Users/bryanhu/Develop/person/FeedFuse/src/features/reader/components/src/profile.js", kind: "update" as const, diff, stats: { additions: 1, removals: 1 } };
 const file = { id: "file", type: "file_change" as const, status: "running" as const, changes: [change] };
-function response(status: "running" | "completed" | "interrupted" | "failed" = "running") {
+function response(status: "running" | "completed" | "interrupted" | "failed" = "running", changes = file.changes) {
   const completed = status !== "running";
   return { checkpoint: { sessionId: "session", sequence: 0 }, snapshot: {
     id: "task", projectId: "project", title: "Task", pinned: false, status: completed ? "completed" as const : "running" as const,
     updatedAt: time, pendingRequests: [], turnsNextCursor: null, contextUsage: null, goal: null, plan: null,
     settings: { approvalPolicy: "on-request" as const, approvalsReviewer: "user" as const, model: "model", reasoningEffort: "high" as const, sandboxMode: "workspace-write" as const },
     turns: [{ id: "turn", status, startedAt: time, completedAt: completed ? time : null, error: null,
-      items: [{ id: "user", type: "message" as const, role: "user" as const, text: "修改文件" }, { id: "acp:tool:edit", type: "tool" as const, name: "Editing files", status: "completed" as const }, { ...file, status: completed ? "completed" as const : "running" as const }] },
+      items: [{ id: "user", type: "message" as const, role: "user" as const, text: "修改文件" }, { id: "acp:tool:edit", type: "tool" as const, name: "Editing files", status: "completed" as const }, { ...file, changes, status: completed ? "completed" as const : "running" as const }] },
       ...(status === "interrupted" || status === "failed" ? [{ id: "next", status: "completed" as const, startedAt: time, completedAt: time, error: null,
         items: [{ id: "followup", type: "message" as const, role: "user" as const, text: "继续" }] }] : [])],
   } };
@@ -97,6 +97,27 @@ it("分页切换到暂存区和返回时，标题标明当前补丁来源", asyn
   }
 });
 
+it("连续切换大型差异复用高亮线程，关闭后空闲五秒释放", async () => {
+  const large = (text: string) => "--- /dev/null\n+++ b/profile.js\n@@ -0,0 +1,201 @@\n" + ("+const " + text + " = 1;\n").repeat(201);
+  const stopped = vi.spyOn(Worker.prototype, "terminate");
+  const current = () => document.querySelector(".file-diff-renderer")?.shadowRoot;
+  try {
+    await using screen = await render(<SharedPatchDiffViewer path="profile.js" patch={large("first")} />);
+    await expect.poll(() => current()?.querySelector("pre [style*='--diffs-token']")?.textContent, { timeout: 10000 }).toBe("const");
+    await screen.rerender(<></>);
+    await screen.rerender(<SharedPatchDiffViewer path="profile.js" patch={large("second")} />);
+    await expect.poll(() => current()?.querySelector("pre")?.textContent).toContain("second");
+    expect(stopped).not.toHaveBeenCalled();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldClearNativeTimers: true });
+    await screen.unmount();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(stopped).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+    stopped.mockRestore();
+  }
+});
+
 for (const platform of platforms) describe(`${platform.name} 文件差异`, () => {
   it("项目审阅独立显示工作区和暂存区，即使改动互相抵消", async () => {
     const patch = (before: string, after: string) =>
@@ -108,6 +129,27 @@ for (const platform of platforms) describe(`${platform.name} 文件差异`, () =
     await expect.poll(content, { timeout: 10000 }).toEqual([expect.stringMatching(/index.*original/s), expect.stringMatching(/original.*index/s)]);
     expect(Array.from(document.querySelectorAll("h3"), (node) => node.textContent))
       .toEqual([expect.stringMatching(/^(未暂存|Unstaged)$/), expect.stringMatching(/^(已暂存|Staged)$/)]);
+    await screen.unmount();
+  });
+
+  it("行内只渲染前 200 行，打开完整文件差异仍包含尾部", async () => {
+    platform.preferences.set("independentFileDiffs", true);
+    const additions = Array.from({ length: 250 }, (_, i) => "+const value" + String(i) + " = 1;").join("\n");
+    const large = { ...change, diff: `--- /dev/null\n+++ b/profile.js\n@@ -0,0 +1,250 @@\n${additions}\n` };
+    const { element } = platform.create(response("running", [large]));
+    await using screen = await render(<TooltipProvider><div style={{ height: 600 }}>{element}</div></TooltipProvider>);
+    const text = () => document.querySelector(".file-diff-renderer")?.shadowRoot?.querySelector("pre")?.textContent ?? "";
+    await expect.poll(text, { timeout: 10000 }).toContain("value199");
+    expect(text()).not.toContain("value249");
+    document.querySelector<HTMLButtonElement>(".agent-file-diff-open")!.click();
+    expect(actions.onOpenFileDiff).toHaveBeenCalledWith(expect.objectContaining({ diff: large.diff }));
+    const Panel = platform.name === "web" ? WebFileDiffPanel : DesktopFileDiffPanel;
+    await screen.rerender(<TooltipProvider><Panel change={large} /></TooltipProvider>);
+    await expect.poll(text, { timeout: 10000 }).toContain("value249");
+    // 先显示完整正文，后台高亮完成后仍能看到最后一行。
+    await expect.poll(() => document.querySelector(".file-diff-renderer")?.shadowRoot
+      ?.querySelector("pre [style*='--diffs-token']")?.textContent, { timeout: 10000 }).toBe("const");
+    expect(text()).toContain("value249");
     await screen.unmount();
   });
 

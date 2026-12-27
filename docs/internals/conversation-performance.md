@@ -59,9 +59,9 @@ Long-lived chat views and composers use the shared [`useStableCallback`](../../p
 
 Virtualization bounds the number of mounted rows. Loaded data and measurement caches still grow with history. Capacity tests cover 1,000 turns and four real timelines of 250 turns each. Mobile capacity and post-GC heap reclamation require separate device measurements. Closing a timeline must remove its DOM and all UI store subscriptions without affecting other panes or stopping background task execution.
 
-工具和任务的折叠详情只在展开时挂载，关闭后不解析大型输出。开启独立文件差异时，一个运行中的回合可以包含多张卡片。文件名和统计随回合挂载，补丁正文接近视口时才解析和高亮，离开后保留实测高度。已在内部滚动、持有焦点或选区的预览保留阅读状态。历史按页读取，文件树及超长代码的专用虚拟化保持独立。
+工具和任务的折叠详情只在展开时挂载，关闭后不解析大型输出。开启独立文件差异时，一个运行中的回合可以包含多张卡片。文件名和统计随回合挂载，补丁正文接近视口时才解析和高亮，离开后保留实测高度。行内最多显示 200 行正文，遇到超过 4,000 字符的代码行提前停止。完整视图使用原始补丁，大于 200 行时由一个共享 Worker 异步高亮，关闭最后一份大补丁后空闲 5 秒释放。已在内部滚动、持有焦点或选区的预览保留阅读状态。历史按页读取，文件树及超长代码的专用虚拟化保持独立。
 
-Collapsed tool and task details unmount their expensive content. Inline file diffs retain their headers and statistics while patch previews load near the viewport. Offscreen previews keep their measured height. Focused, selected or internally scrolled previews retain their reading state. History remains paginated. File-tree and long-code virtualization remain independent.
+Collapsed tool and task details unmount their expensive content. Inline file diffs retain their headers and statistics while patch previews load near the viewport. Offscreen previews keep their measured height. Inline previews show up to 200 lines and stop before a line longer than 4,000 characters. Full views use the original patch. Diffs over 200 lines share one worker for highlighting that shuts down five seconds after the last large view closes. Focused, selected or internally scrolled previews retain their reading state. History remains paginated. File-tree and long-code virtualization remain independent.
 
 连续命令、工具与查看图片操作共用最多五行的摘要窗口，完整参数与输出只在用户打开独立详情弹窗时挂载。详情标题固定，终端与其他正文共用一个纵向滚动区；用户上滚暂停跟随，回到底部后恢复。主动发送新问题时按当前视口和本轮内容测量尾部留白，向上阅读时保留位置，吸顶摘要可返回最近滚过的问题。
 
