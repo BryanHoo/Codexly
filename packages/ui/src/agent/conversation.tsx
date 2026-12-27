@@ -1,6 +1,7 @@
 import { observeResize } from "../core/observe-resize.js";
 import { TooltipLabel } from "../core/tooltip.js";
 import { AgentMotionProvider } from "./motion.js";
+import { MessageActionTooltips } from "./message.js";
 import { useConversationLayout } from "./conversation-anchor.js";
 import { ConversationReadingSpace } from "./conversation-reading-space.js";
 import {
@@ -82,7 +83,7 @@ export function Conversation({
                         pauseAction={pauseAction}
                       />
                     ) : null}
-                    {children}
+                    <MessageActionTooltips>{children}</MessageActionTooltips>
                   </MessageScrollerViewport>
                 </SubmissionSignalContext.Provider>
                 <ConversationReadingSpace viewportRef={viewportRef} signal={scrollToBottomSignal} />

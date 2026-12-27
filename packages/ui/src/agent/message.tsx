@@ -11,6 +11,7 @@ import {
   type ComponentProps,
   type HTMLAttributes,
   type ReactElement,
+  type ReactNode,
 } from "react";
 
 import {
@@ -87,6 +88,24 @@ export type MessageActionProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   tooltip?: string;
 };
 
+const SharedActionTooltip = createContext(false);
+
+/** 同一会话同时只显示一个操作提示，避免每条历史消息都保留多套浮层状态。 */
+export function MessageActionTooltips({ children }: { children: ReactNode }) {
+  return (
+    <SharedActionTooltip.Provider value>
+      <Tooltip>
+        {({ payload }) => (
+          <>
+            {children}
+            {typeof payload === "string" ? <TooltipContent>{payload}</TooltipContent> : null}
+          </>
+        )}
+      </Tooltip>
+    </SharedActionTooltip.Provider>
+  );
+}
+
 export function MessageAction({
   className = "",
   label,
@@ -94,20 +113,24 @@ export function MessageAction({
   type = "button",
   ...props
 }: MessageActionProps) {
-  const accessibleLabel = label ?? tooltip;
-
-  return (
+  const shared = useContext(SharedActionTooltip);
+  const button = (
+    <Button
+      variant="ghost"
+      aria-label={label ?? tooltip}
+      className={`agent-pressable grid size-7 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-control-hover hover:text-foreground ${className}`}
+      type={type}
+      {...props}
+    />
+  );
+  if (!tooltip) return button;
+  const trigger = <TooltipTrigger render={button} payload={tooltip} />;
+  return shared ? (
+    trigger
+  ) : (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          aria-label={accessibleLabel}
-          className={`agent-pressable grid size-7 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-control-hover hover:text-foreground ${className}`}
-          type={type}
-          {...props}
-        />
-      </TooltipTrigger>
-      {tooltip === undefined ? null : <TooltipContent>{tooltip}</TooltipContent>}
+      {trigger}
+      <TooltipContent>{tooltip}</TooltipContent>
     </Tooltip>
   );
 }

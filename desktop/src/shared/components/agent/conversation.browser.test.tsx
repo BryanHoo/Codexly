@@ -3,10 +3,12 @@ import "../../styles/globals.css";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "../../../../tests/browser/render-component.js";
 
 import { ConversationList } from "./conversation.js";
+import { MessageAction } from "./message.js";
+import { TooltipProvider } from "../core/tooltip.js";
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -20,6 +22,38 @@ async function settleConversationScroll(): Promise<void> {
 }
 
 describe("Conversation visual anchor", () => {
+  it("不同回合的消息操作提示跟随悬停与键盘焦点，切换会话时关闭", async () => {
+    const view = (conversationId: string) => (
+      <TooltipProvider delayDuration={0}>
+        <ConversationList
+          conversationId={conversationId}
+          items={["复制", "编辑"]}
+          getItemKey={(label) => label}
+          renderItem={(label) => <MessageAction tooltip={label}>{label}</MessageAction>}
+          style={{ height: 320 }}
+        />
+      </TooltipProvider>
+    );
+    await using screen = await render(view("first"));
+    const tooltip = page.getByRole("tooltip");
+    const copy = screen.getByRole("button", { name: "复制" });
+    const edit = screen.getByRole("button", { name: "编辑" });
+    await copy.hover();
+    await expect.element(tooltip).toHaveTextContent("复制");
+    await edit.hover();
+    await expect.element(tooltip).toHaveTextContent("编辑");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(tooltip).not.toBeInTheDocument();
+    // 移走指针，否则切换会话后相同位置的新按钮会再次触发悬停。
+    await edit.unhover();
+    await userEvent.keyboard("{Tab}");
+    (copy.element() as HTMLElement).focus();
+    await expect.element(copy).toHaveFocus();
+    await expect.element(tooltip).toHaveTextContent("复制");
+    await screen.rerender(view("second"));
+    await expect.element(tooltip).not.toBeInTheDocument();
+  });
+
   it("焦点切回聊天滚动区时不显示整圈外框，消息内按钮保留键盘焦点提示", async () => {
     await using screen = await render(
       <ConversationList
