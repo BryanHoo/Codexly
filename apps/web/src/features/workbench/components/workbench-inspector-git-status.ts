@@ -49,7 +49,8 @@ export function deriveInspectorGitChangeState(
       fileChangesByPath.set(entry.path, {
         path: entry.path,
         kind: existing.kind === change.kind ? existing.kind : "update",
-        diff: [existing.diff, change.diff].filter(Boolean).join("\n"),
+        diff: existing.diff,
+        stagedDiff: change.diff,
         stats: {
           additions: previous.additions + stats.additions,
           removals: previous.removals + stats.removals,

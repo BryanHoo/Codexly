@@ -4,7 +4,7 @@ import { isVisibleProjectPath } from "@codexly/frontend-core/project-file-visibi
 import type { AgentItem } from "@/protocol/index.js";
 
 export type AgentFileChange = Extract<AgentItem, { type: "file_change" }>["changes"][number] &
-  Readonly<{ statsAvailable?: boolean; readPage?: ReadGitPage }>;
+  Readonly<{ statsAvailable?: boolean; stagedDiff?: string; readPage?: ReadGitPage }>;
 
 export type FileChangeStats = Readonly<{
   additions: number;

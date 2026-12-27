@@ -25,7 +25,8 @@ function mergeDisplayChanges(changes: readonly AgentFileChange[]): readonly Agen
         additions: existing.stats.additions + change.stats.additions,
         removals: existing.stats.removals + change.stats.removals,
       },
-      diff: [existing.diff, change.diff].filter((value) => value !== "").join("\n"),
+      diff: existing.diff,
+      stagedDiff: change.diff,
       kind: existing.kind === change.kind ? existing.kind : "update",
       path: change.path,
     });

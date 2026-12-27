@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./dialog.js";
 
 interface Page {
   diff: string;
+  staged?: boolean;
   nextCursor?: string | null | undefined;
 }
 export type ReadGitPage = (cursor: string, signal: AbortSignal) => Promise<Page>;
@@ -33,6 +34,8 @@ export function GitDiffPages({
     queryFn: ({ signal }) => read(cursor, signal),
   });
   const next = page.data?.nextCursor;
+  const staged = page.data?.staged;
+  const side = staged ? (zh ? "已暂存" : "Staged") : zh ? "未暂存" : "Unstaged";
   return (
     <Dialog
       open={open}
@@ -50,7 +53,10 @@ export function GitDiffPages({
         closeLabel={zh ? "关闭" : "Close"}
         className="grid h-[82dvh] max-w-[72rem] grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto]"
       >
-        <DialogTitle className="truncate pr-10">{path}</DialogTitle>
+        <DialogTitle className="truncate pr-10">
+          {staged === undefined ? null : side + " · "}
+          {path}
+        </DialogTitle>
         {page.isError ? (
           <div role="alert">
             {zh

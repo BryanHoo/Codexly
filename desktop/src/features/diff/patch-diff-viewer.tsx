@@ -32,6 +32,11 @@ export default function PatchDiffViewer({ change }: Readonly<{ change: AgentFile
         path={change.path}
         kind={change.kind}
         patch={change.diff}
+        staged={change.stagedDiff === undefined ? undefined : {
+          patch: change.stagedDiff,
+          stagedLabel: t("commit.staged"),
+          unstagedLabel: t("commit.unstaged"),
+        }}
         preloadLanguage
       />
     </>

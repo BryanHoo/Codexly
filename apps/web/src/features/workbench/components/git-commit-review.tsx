@@ -1,3 +1,4 @@
+import { readGitFilePage } from "@codexly/frontend-core/project-git-file-diff";
 import type { ProjectGitCommit, ProjectGitCommitFileDiff } from "@codexly/protocol";
 import { useInfiniteQuery, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { LoaderCircle, X } from "lucide-react";
@@ -84,30 +85,14 @@ export function ProjectGitDiff({
   const source: AgentFileChange = query.data?.truncated
     ? {
         ...change,
-        readPage: async (cursor, signal) => {
-          // 同一路径两侧都有改动时，与首屏一致先展示工作区，再从暂存区的第一页继续。
-          const staged = git.side === "staged" || cursor.startsWith("staged/");
-          const page = await client.getProjectGitStatus(
-            projectId,
-            {
-              rootPath,
-              diffPath: change.path,
-              diffStaged: staged,
-              cursor: cursor.replace(/^staged\//u, ""),
-            },
-            { signal },
-          );
-          const entry = page[staged ? "staged" : "unstaged"].find(
-            (item) => item.path === change.path,
-          );
-          if (!entry) throw new Error("Missing Git diff");
-          const nextCursor = page.nextCursor
-            ? (staged ? "staged/" : "") + page.nextCursor
-            : git.side === "both" && !staged
-              ? "staged/0"
-              : undefined;
-          return { diff: entry.diff, nextCursor };
-        },
+        readPage: (cursor, signal) =>
+          readGitFilePage(change.path, git.side, cursor, (diffStaged, offset) =>
+            client.getProjectGitStatus(
+              projectId,
+              { rootPath, diffPath: change.path, diffStaged, cursor: offset },
+              { signal },
+            ),
+          ),
       }
     : change;
   return <GitDiffContent change={source} query={query} panel={panel} />;

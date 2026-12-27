@@ -83,6 +83,7 @@ type PatchDiffViewerProps = Readonly<{
   preloadLanguage?: boolean;
   unavailableLabel?: string;
   emptyLabel?: string;
+  staged?: { patch: string; stagedLabel: string; unstagedLabel: string } | undefined;
 }>;
 
 type ParsedDiffProps = Readonly<{ fileDiff: FileDiffMetadata }>;
@@ -184,7 +185,19 @@ function PreloadedDiff({ path, fileDiff }: ParsedDiffProps & Readonly<{ path: st
   return <DiffContent fileDiff={fileDiff} />;
 }
 
-export function PatchDiffViewer({
+export function PatchDiffViewer({ staged, ...props }: PatchDiffViewerProps) {
+  if (!staged) return <SinglePatch {...props} />;
+  return (
+    <>
+      <h3 className="px-3 py-2 text-label text-muted-foreground">{staged.unstagedLabel}</h3>
+      <SinglePatch {...props} />
+      <h3 className="px-3 py-2 text-label text-muted-foreground">{staged.stagedLabel}</h3>
+      <SinglePatch {...props} patch={staged.patch} />
+    </>
+  );
+}
+
+function SinglePatch({
   path,
   patch,
   kind = "update",

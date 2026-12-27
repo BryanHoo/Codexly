@@ -1,3 +1,4 @@
+import { readGitFileDiff, readGitFilePage } from "@codexly/frontend-core/project-git-file-diff";
 import type { ProjectGitStatus } from "@/protocol/index.js";
 import type { QueryClient } from "@tanstack/react-query";
 
@@ -15,66 +16,39 @@ export async function loadProjectGitFileDiff(
   change: AgentFileChange,
   repository: string | null = null,
 ): Promise<AgentFileChange> {
-  if (summary === undefined || change.diff !== "" || loadedDiffs.has(change)) return change;
+  if (summary === undefined || loadedDiffs.has(change)) return change;
+  if (change.diff !== "" && change.stagedDiff !== "") return change;
 
-  const location = summary.unstaged.some(
-    (entry) => entry === change || (entry.path === change.path && !summary.staged.includes(change)),
-  )
-    ? "unstaged"
-    : "staged";
-  const details = await queryClient.fetchQuery({
-    // 每个快照按文件隔离缓存，避免打开一个文件时读取整仓补丁。
-    queryKey: [
-      "projects",
-      projectId,
-      rootPath,
-      "git-file-diff",
-      repository,
-      summary.snapshot,
-      location,
-      change.path,
-    ],
-    queryFn: ({ signal }) =>
-      client.getProjectGitStatus(
-        projectId,
-        {
-          rootPath,
-          diffPath: change.path,
-          diffStaged: location === "staged",
-          ...(repository === null ? {} : { repository }),
-        },
-        { signal },
-      ),
+  // 只有审阅列表会合并两侧。提交面板传入单侧条目，同路径始终按已暂存优先。
+  const { path } = change;
+  const side = change.stagedDiff !== undefined
+    ? "both"
+    : summary.staged.some((entry) => entry.path === path)
+      ? "staged"
+      : "unstaged";
+  const read = (diffStaged: boolean, signal: AbortSignal, cursor?: string) =>
+    client.getProjectGitStatus(projectId, {
+      rootPath, diffPath: path, diffStaged,
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(repository === null ? {} : { repository }),
+    }, { signal });
+  const loaded = await queryClient.fetchQuery({
+    queryKey: ["projects", projectId, rootPath, "git-file-diff", repository, summary.snapshot, side, path],
+    queryFn: ({ signal }) => readGitFileDiff(path, side, (staged) => read(staged, signal)),
     staleTime: 30_000,
     gcTime: 30_000,
     retry: false,
   });
-  const loaded = details[location].find((candidate) => candidate.path === change.path) ?? {
+  const result: AgentFileChange = {
     ...change,
+    ...loaded,
+    ...(loaded.truncated ? {
+      readPage: (cursor: string, signal: AbortSignal) =>
+        readGitFilePage(path, side, cursor, (staged, offset) => read(staged, signal, offset)),
+    } : {}),
   };
-  const result: AgentFileChange = loaded.truncated
-    ? {
-        ...loaded,
-        readPage: async (cursor, signal) => {
-          const page = await client.getProjectGitStatus(
-            projectId,
-            {
-              rootPath,
-              diffPath: change.path,
-              diffStaged: location === "staged",
-              cursor,
-              ...(repository === null ? {} : { repository }),
-            },
-            { signal },
-          );
-          const entry = page[location].find((item) => item.path === change.path);
-          if (!entry) throw new Error("Missing Git diff");
-          return { diff: entry.diff, nextCursor: page.nextCursor };
-        },
-      }
-    : loaded;
   loadedDiffs.add(result);
-  // 缓存正文最多保留 16 个文件（约 8 MiB），不能只靠时间淘汰积累大量补丁。
+  // 每侧单独占用一份 512 KiB 预算，合并审阅不能让原有 16 份补丁的缓存翻倍。
   const cached = queryClient
     .getQueryCache()
     .findAll({
@@ -84,7 +58,10 @@ export async function loadProjectGitFileDiff(
         !query.isActive(),
     })
     .sort((left, right) => right.state.dataUpdatedAt - left.state.dataUpdatedAt);
-  for (const query of cached.slice(16))
-    queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+  let remaining = 16;
+  for (const query of cached) {
+    remaining -= query.queryKey[6] === "both" ? 2 : 1;
+    if (remaining < 0) queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+  }
   return result;
 }

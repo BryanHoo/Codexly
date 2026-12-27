@@ -43,7 +43,7 @@ describe("projectGitFileDiffQueryOptions", () => {
     expect(getProjectGitStatus.mock.calls[0]?.[2]?.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it("merges both versions and reports a missing file as unavailable", async () => {
+  it("同一路径的两个 Git 补丁独立交给单文件预览，缺失任一侧都报告不可用", async () => {
     const getProjectGitStatus = vi.fn<CodexlyGitStatusClient["getProjectGitStatus"]>(
       (_, { diffStaged }) =>
         Promise.resolve({
@@ -61,9 +61,16 @@ describe("projectGitFileDiffQueryOptions", () => {
     );
     const client = new QueryClient();
     await expect(client.fetchQuery(options)).resolves.toEqual({
-      diff: "+working\n+index",
+      diff: "+working",
+      stagedDiff: "+index",
       truncated: false,
     });
+    getProjectGitStatus.mockResolvedValueOnce({
+      ...summary,
+      snapshot: "b".repeat(64),
+      unstaged: [{ ...summaryChange, diff: "+other" }],
+    });
+    await expect(client.fetchQuery(options)).rejects.toThrow("Git diff changed");
     getProjectGitStatus.mockResolvedValueOnce({ ...summary, unstaged: [] });
     await expect(client.fetchQuery(options)).rejects.toThrow("Git diff is unavailable");
   });

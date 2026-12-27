@@ -1,3 +1,5 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { GitDiffPages } from "@codexly/ui/core/git-diff-pages";
 import { PatchDiffViewer as SharedPatchDiffViewer } from "@codexly/ui/agent/patch-diff-viewer";
 import { getHighlighterIfLoaded } from "@pierre/diffs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -73,7 +75,42 @@ it("最后一份差异关闭一分钟后回收共享高亮器，重新打开仍�
   await expect.poll(content, { timeout: 10000 }).toContain("newValue");
   await reopened.unmount();
 });
+it("分页切换到暂存区和返回时，标题标明当前补丁来源", async () => {
+  const client = new QueryClient();
+  const read = async (cursor: string) => cursor === "0"
+    ? { diff: "+worktree", staged: false, nextCursor: "staged/0" }
+    : { diff: "+index", staged: true };
+  try {
+    await using screen = await render(<QueryClientProvider client={client}>
+      <GitDiffPages path="large.ts" language="zh-CN" read={read} />
+    </QueryClientProvider>);
+    await screen.getByRole("button", { name: "分页查看完整差异" }).click();
+    const heading = page.getByRole("heading");
+    await expect.element(heading).toHaveTextContent("未暂存 · large.ts");
+    await page.getByRole("button", { name: "下一页" }).click();
+    await expect.element(heading).toHaveTextContent(/^已暂存 · large.ts$/);
+    await expect.element(page.getByText("+index")).toBeVisible();
+    await page.getByRole("button", { name: "上一页" }).click();
+    await expect.element(heading).toHaveTextContent("未暂存 · large.ts");
+  } finally {
+    client.clear();
+  }
+});
+
 for (const platform of platforms) describe(`${platform.name} 文件差异`, () => {
+  it("项目审阅独立显示工作区和暂存区，即使改动互相抵消", async () => {
+    const patch = (before: string, after: string) =>
+      `diff --git a/view.ts b/view.ts\n--- a/view.ts\n+++ b/view.ts\n@@ -1 +1 @@\n-${before}\n+${after}\n`;
+    const reviewed = { ...change, path: "view.ts", diff: patch("index", "original"), stagedDiff: patch("original", "index") };
+    const Panel = platform.name === "web" ? WebFileDiffPanel : DesktopFileDiffPanel;
+    await using screen = await render(<TooltipProvider><Panel change={reviewed} /></TooltipProvider>);
+    const content = () => Array.from(document.querySelectorAll(".file-diff-renderer"), (node) => node.shadowRoot?.querySelector("pre")?.textContent);
+    await expect.poll(content, { timeout: 10000 }).toEqual([expect.stringMatching(/index.*original/s), expect.stringMatching(/original.*index/s)]);
+    expect(Array.from(document.querySelectorAll("h3"), (node) => node.textContent))
+      .toEqual([expect.stringMatching(/^(未暂存|Unstaged)$/), expect.stringMatching(/^(已暂存|Staged)$/)]);
+    await screen.unmount();
+  });
+
   it("空操作隐藏文件卡片，随后完整补丁正常预览且空标签有提示", async () => {
     await i18n.changeLanguage("zh-CN");
     platform.preferences.set("independentFileDiffs", true);

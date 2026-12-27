@@ -12,7 +12,7 @@
 
 变更工作区顶部显示当前分支、推送目标与待推送/待拉取数量，中间审查文件，底部编辑提交信息。顶部推送入口始终可见，未提交文件不影响推送已有提交。主按钮执行「提交」；从「更多 Git 操作」选择「提交并推送」，独立推送统一使用顶部入口。
 
-提交信息草稿按项目、工作树和分支保存在当前设备，刷新或重新打开后保留。每次打开「变更」默认全选当前文件，包含已暂存和未暂存文件；打开后可取消勾选，普通刷新保留本次选择。部分暂存文件只提交已暂存内容，差异预览和 AI 使用相同范围。桌面分页中的全选仅针对已加载文件，后续新增文件或继续加载不自动扩大提交范围。
+提交信息草稿按项目、工作树和分支保存在当前设备，刷新或重新打开后保留。每次打开「变更」默认全选当前文件，包含已暂存和未暂存文件；打开后可取消勾选，普通刷新保留本次选择。项目审阅将部分暂存文件的未暂存和已暂存改动分段展示。提交面板只提交该文件的已暂存内容，面板内的差异预览和 AI 使用相同范围。桌面分页中的全选仅针对已加载文件，后续新增文件或继续加载不自动扩大提交范围。
 
 提交信息使用单一输入框，支持多行内容。可在「设置 → AI 生成」控制「生成 Git 提交信息」。启用后，点击「AI 生成」，结果会直接替换当前提交信息。生成期间可取消并保留草稿，完成后可通过「撤销生成」恢复替换前的内容。修改所选文件后，迟到结果会被丢弃。成功提交后清除已使用的草稿，失败后可继续编辑。
 
@@ -48,7 +48,7 @@ This guide applies to Web, including mobile, and desktop. Select a project root 
 | Commit and push       | Create a local commit, then push the current branch's local commits                |
 | Push existing commits | Push saved commits without creating a commit or changing the index or working tree |
 
-The workspace keeps remote actions at the top, file review in the middle and the commit editor at the bottom. Messages survive refreshes and reopening on the same device, scoped by project, worktree and branch. Each opening selects all current files by default; manual exclusions survive refreshes within that opening. Partially staged files include the staged version only, consistently across preview, AI and commit. Newly discovered or paged files are not silently selected.
+The workspace keeps remote actions at the top, file review in the middle and the commit editor at the bottom. Messages survive refreshes and reopening on the same device, scoped by project, worktree and branch. Each opening selects all current files by default; manual exclusions survive refreshes within that opening. Project review shows unstaged and staged changes in separate sections for each partially staged file. The commit panel uses only the staged version for its preview, AI message and commit. Newly discovered or paged files are not silently selected.
 
 The footer uses one message field, including multiline content, and commit actions only. Control the feature with **Generate Git commit messages** in **Settings → AI generation**. When enabled, AI generation replaces the current message on success. You can cancel a pending request and keep your draft, or undo a completed generation to restore the previous message. Responses for an outdated selection are discarded. Only a successful commit clears the draft. Push existing commits from the persistent remote toolbar, even with working changes.
 

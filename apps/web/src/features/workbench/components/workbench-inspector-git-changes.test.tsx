@@ -92,6 +92,7 @@ describe("InspectorGitChangesSection", () => {
 
     expect(state.displayChanges).toHaveLength(1);
     expect(state.displayChanges[0]?.diff).toContain("before");
+    expect(state.displayChanges[0]?.stagedDiff).toBe(appChange.diff);
     expect(state.changeStats).toEqual({ additions: 3, removals: 2 });
   });
 
