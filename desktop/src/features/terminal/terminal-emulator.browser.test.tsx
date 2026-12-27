@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import { Terminal } from "@xterm/xterm";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { createTerminalEmulator, type TerminalEmulator } from "./terminal-emulator.js";
+import "../../shared/styles/globals.css";
 import "./components/terminal.css";
 
 let emulator: TerminalEmulator | undefined;
@@ -25,6 +26,18 @@ async function setup(fallback = false) {
 }
 
 describe("terminal emulator rendering", () => {
+  it("keeps the last row fully visible after resizing to a whole number of rows", async () => {
+    const { terminal, host } = await setup();
+    await vi.waitFor(() => expect(terminal.cols).toBeGreaterThan(80));
+    const screen = host.querySelector(".xterm-screen")!;
+    const rows = terminal.rows;
+    // 按实际字体度量缩小一行，让高度恰好落在整行边界。
+    const rowHeight = screen.getBoundingClientRect().height / rows;
+    host.style.height = `${Math.ceil(rowHeight * (rows - 1))}px`;
+    await vi.waitFor(() => expect(terminal.rows).toBeLessThan(rows));
+    expect(screen.getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom);
+  });
+
   it("shares the glyph atlas during a tab handoff and releases the detached renderer", async () => {
     const activate = vi.spyOn(WebglAddon.prototype, "activate");
     const dispose = vi.spyOn(WebglAddon.prototype, "dispose");

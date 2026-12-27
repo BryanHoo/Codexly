@@ -1,4 +1,6 @@
 .project-terminal-viewport {
+  /* xterm 的 FitAddon 直接读取父元素的计算宽高，内边距不能计入可用行列空间。 */
+  box-sizing: content-box;
   flex: 1;
   min-height: 0;
   overflow: hidden;
