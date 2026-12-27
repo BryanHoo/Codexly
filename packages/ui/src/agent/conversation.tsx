@@ -203,6 +203,7 @@ export function ConversationItems<T>({
     keyAt,
     contentRef,
     containerRef,
+    layoutActions,
     jump?.index,
   );
   const turns = virtualizer.getVirtualItems();

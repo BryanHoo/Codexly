@@ -21,6 +21,25 @@ fn unavailable() -> Response {
         "Attachment storage unavailable",
     )
 }
+
+// 客户端可能仍在写入表单尾部。只在剩余数据有界时短暂排空，避免 Windows 重置连接吞掉 400/413。
+async fn drain_rejected_upload(form: &mut Multipart, headers: &HeaderMap, consumed: usize) {
+    let Some(length) = headers
+        .get("content-length")
+        .and_then(|value| value.to_str().ok()?.parse::<usize>().ok())
+    else {
+        return;
+    };
+    if length.saturating_sub(consumed) > 2 * 1024 * 1024 {
+        return;
+    }
+    let _ = tokio::time::timeout(std::time::Duration::from_millis(250), async {
+        // next_field 会跳过前一字段尚未读取的内容，无需把额外字段保存到内存或磁盘。
+        while let Ok(Some(_)) = form.next_field().await {}
+    })
+    .await;
+}
+
 pub async fn upload(
     State(state): State<App>,
     Path(path): Path<HashMap<String, String>>,
@@ -60,21 +79,13 @@ pub async fn upload(
     )
     .await;
     if let Err(workspace::WorkspaceError::AttachmentTooLarge { maximum_bytes }) = &upload {
-        // 小幅超限时客户端仍可能正在写最后几个分片。短暂排空表单，防止连接重置吞掉 413。
-        // 不继续落盘，也不等待未知长度或明显超限的请求体。
-        if headers
-            .get("content-length")
-            .and_then(|v| v.to_str().ok()?.parse::<usize>().ok())
-            .is_some_and(|n| n.saturating_sub(*maximum_bytes) <= 2 * 1024 * 1024)
-        {
-            let _ = tokio::time::timeout(std::time::Duration::from_millis(250), form.next_field())
-                .await;
-        }
+        drain_rejected_upload(&mut form, &headers, *maximum_bytes).await;
         return Err(too_large());
     }
     let upload = upload.map_err(upload_error)?;
     // 确认表单没有额外字段才移交目录，断连或拒收时自动清理半成品。
     if form.next_field().await.map_err(|_| invalid())?.is_some() {
+        drain_rejected_upload(&mut form, &headers, upload.0.attachment.size).await;
         return Err(invalid());
     }
     register(&state, project, key, upload).await

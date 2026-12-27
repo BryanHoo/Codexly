@@ -52,6 +52,9 @@ test("大文件上传保留完整内容，重复登记和无效表单不残留�
     expect((await send("text")).status).toBe(413);
     form.append("unexpected", "extra");
     expect((await send("file")).status).toBe(400);
+    // 额外字段跨越多个网络分片时，也应收到 400，不能因提前关闭连接而丢失响应。
+    form.append("second", new Blob([bytes.subarray(0, 1024 * 1024)]), "second.bin");
+    expect((await send("file")).status).toBe(400);
     expect(await readdir(join(root, "attachments", "temporary"))).toHaveLength(1);
   } finally {
     await server.close();

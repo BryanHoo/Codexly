@@ -15,9 +15,19 @@ export default async function prepareE2e() {
       recursive: true,
     });
     // 只给隔离的浏览器测试副本加入取消探针，发行二进制不编译该路由。
+    // 宿主从 .artifacts 复制，避免重建整个工作区时覆盖 Windows 上正在运行的调试宿主。
     execFileSync(
       "cargo",
-      ["build", "--manifest-path", "crates/Cargo.toml", "--locked", "--features", "e2e"],
+      [
+        "build",
+        "--manifest-path",
+        "crates/Cargo.toml",
+        "--locked",
+        "-p",
+        "codexly-web-server",
+        "--features",
+        "e2e",
+      ],
       { stdio: "inherit" },
     );
     execFileSync(

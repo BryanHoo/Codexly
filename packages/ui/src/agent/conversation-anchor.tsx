@@ -3,12 +3,13 @@ import { observeResize } from "../core/observe-resize.js";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useMessageScroller } from "../core/message-scroller.js";
 
-type LayoutActions = Readonly<{ pause: () => void; follow: () => void }>;
+export type LayoutActions = Readonly<{ pause: () => void; follow: () => void; following: boolean }>;
 const idle = () => undefined;
+const idleActions: LayoutActions = { pause: idle, follow: idle, following: true };
 
 /** 官方命令负责滚动；此适配在绘制前补齐布局，避免 WebKit 锚点缺失和 RO 延迟一帧造成跳动。 */
 export function useConversationLayout(contentRef: RefObject<HTMLDivElement | null>) {
-  const actions = useRef<LayoutActions>({ pause: idle, follow: idle });
+  const actions = useRef<LayoutActions>(idleActions);
   // Activity 隐藏会清理并重建 effect，但仍保留 ref；阅读状态必须跨这次重建保存。
   const reading = useRef<{
     following: boolean;
@@ -131,7 +132,13 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
       )
         onReadingIntent(event);
     };
-    actions.current = { pause, follow };
+    actions.current = {
+      pause,
+      follow,
+      get following() {
+        return following;
+      },
+    };
     const onResume = (event: Event) => {
       // WebView 恢复时可能恢复旧 scrollTop 而不改变尺寸，需主动校准仍在跟随的视口。
       if (!following && event.type === "focus") return;
@@ -180,7 +187,7 @@ export function useConversationLayout(contentRef: RefObject<HTMLDivElement | nul
       viewport.removeEventListener("touchmove", onTouchMove);
       viewport.removeEventListener("keydown", onKeyDown);
       viewport.removeEventListener("pointerdown", onPointerDown);
-      actions.current = { pause: idle, follow: idle };
+      actions.current = idleActions;
       restoreAction.current = idle;
     };
   }, [contentRef, scrollToEnd, scrollToMessage]);

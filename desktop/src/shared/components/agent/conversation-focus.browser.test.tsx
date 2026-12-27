@@ -42,6 +42,44 @@ it("阅读留白随输入框显隐和流式增长保持可视区四分之一", a
   await expect.poll(gap).toBeCloseTo(150, 0);
 });
 
+it("跟随底部时，屏外回合缩短后仍保留四分之一视口的阅读留白", async () => {
+  const conversation = (items: string[]) => (
+    <ConversationList
+      conversationId="reading-space-remeasure"
+      items={items}
+      getItemKey={(id) => id}
+      renderItem={(id) => <div data-answer={id} style={{ height: 900 }} />}
+      style={{ height: 600, width: 390 }}
+    />
+  );
+  // 工作台先挂载滚动区，再异步填充会话快照。
+  await using screen = await render(conversation([]));
+  await screen.rerender(conversation(["first", "middle", "last"]));
+  const viewport = screen.getByRole("region").element();
+  const first = viewport.querySelector<HTMLElement>('[data-answer="first"]')!;
+  const middle = viewport.querySelector<HTMLElement>('[data-answer="middle"]')!;
+  const last = viewport.querySelector<HTMLElement>('[data-answer="last"]')!;
+  const gap = () => viewport.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
+  await nextFrames();
+  expect(gap()).toBeCloseTo(150, 0);
+  // 同一帧的另一次置底可能掩盖错误补偿，也检查中途是否曾把末行推到视口外。
+  const gaps: number[] = [];
+  const scrollTo = viewport.scrollTo.bind(viewport);
+  viewport.scrollTo = (...args: [options?: ScrollToOptions | undefined] | [number, number]) => {
+    if (args.length === 2) scrollTo(args[0], args[1]);
+    else scrollTo(args[0]);
+    gaps.push(gap());
+  };
+  for (const row of [first, middle, last]) row.style.height = "740px";
+  viewport.style.height = "560px";
+  // WebKit 会在行高测量回调前先收紧滚动范围，并通知新的底部位置。
+  viewport.scrollTop = viewport.scrollHeight;
+  viewport.dispatchEvent(new Event("scroll"));
+  await nextFrames();
+  expect(gap()).toBeCloseTo(140, 0);
+  expect(gaps.every((value) => value >= 0)).toBe(true);
+});
+
 it("阅读留白不使短回复产生多余滚动", async () => {
   await using screen = await render(
     <ConversationList stickyPromptEnabled

@@ -6,6 +6,7 @@ import {
   type Range,
 } from "@tanstack/react-virtual";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { LayoutActions } from "./conversation-anchor.js";
 
 const estimateSize = () => 280;
 const initialHeight = 640;
@@ -52,6 +53,7 @@ export function useConversationWindow(
   keyAt: (index: number) => string,
   contentRef: RefObject<HTMLDivElement | null>,
   viewportRef: RefObject<HTMLDivElement | null>,
+  layoutActions: RefObject<LayoutActions>,
   target: number | undefined,
 ) {
   const [gap, setGap] = useState(24);
@@ -116,8 +118,11 @@ export function useConversationWindow(
       }),
     rangeExtractor,
   });
-  // 阅读留白可能把本轮顶部推到视口上方。尾部行高变化必须交给已有跟随逻辑，避免重复补偿。
+  // 跟随时滚动器已按实际内容高度置底。虚拟列表再补偿屏外行的高度差会把视口拉离底部。
+  // 阅读历史时仍补偿上方的行，尾部两行交给阅读留白和提交定位处理。
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _, list) =>
-    item.index < list.options.count - 2 && item.end <= (list.scrollOffset ?? 0);
+    !layoutActions.current.following &&
+    item.index < list.options.count - 2 &&
+    item.end <= (list.scrollOffset ?? 0);
   return { virtualizer, gap };
 }
