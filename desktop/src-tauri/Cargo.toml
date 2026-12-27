@@ -26,6 +26,7 @@ codexly-service = { path = "../../crates/service", version = "=0.1.0" }
 base64 = "0.23.1"
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 log = "0.4.34"
+open = { version = "5.4.2", features = ["shellexecute-on-windows"] }
 tempfile = "3.27.0"
 portable-pty = "=0.9.0"
 
@@ -35,8 +36,6 @@ sha2 = "0.11.0"
 tauri = { version = "2.11.5", features = ["macos-private-api", "protocol-asset", "tray-icon"] }
 tauri-plugin-dialog = "2.7.3"
 tauri-plugin-log = "2.9.1"
-tauri-plugin-notification = "2.3.3"
-tauri-plugin-opener = "2.5.4"
 tauri-plugin-wdio = { version = "1.3.0", optional = true }
 tauri-plugin-wdio-webdriver = { version = "1.3.0", optional = true }
 thiserror = "2.0.20"
@@ -78,7 +77,7 @@ unsafe_code = "forbid"
 all = "warn"
 
 [patch.crates-io]
-# 外链插件的系统识别仅使用内核信息，复用本地无额外依赖的适配。
+# 外链打开程序仅使用内核信息识别 WSL，复用本地无额外依赖的适配。
 is-wsl = { path = "native/is-wsl" }
 
 [profile.release]

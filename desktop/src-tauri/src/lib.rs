@@ -36,7 +36,9 @@ use application::{
     },
     diagnostic_commands::{export_diagnostics, record_frontend_diagnostic},
     notification_commands::NotificationRuntime,
-    open_commands::{get_project_open_capabilities, open_project, open_task_attachment},
+    open_commands::{
+        get_project_open_capabilities, open_external_url, open_project, open_task_attachment,
+    },
     pet_commands::{download_workbench_pet, list_workbench_pets},
     project_file_window_commands::open_project_file_window,
     project_pdf_commands::get_project_pdf_file,
@@ -137,8 +139,6 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_updater::Builder::new()
                 .headers(updater_headers)
@@ -321,6 +321,7 @@ pub fn run() {
             get_project_pdf_file,
             list_host_files,
             get_project_open_capabilities,
+            open_external_url,
             open_project,
             open_task_attachment,
             rename_task,

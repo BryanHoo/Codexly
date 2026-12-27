@@ -11,9 +11,6 @@
     "clipboard-manager:allow-write-text",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    {
-      "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "http://*" }, { "url": "https://*" }]
-    }
+    "allow-open-external-url"
   ]
 }

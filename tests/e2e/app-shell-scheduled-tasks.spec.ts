@@ -216,11 +216,13 @@ test("preserves custom recurrence on rename and refreshes an automatic run", asy
       legacyArchiveReads += 1;
     }
   });
-  await page.getByRole("button", { name: "automatic-task", exact: true }).click();
+  const run = page.getByRole("button", { name: "automatic-task", exact: true });
+  await run.click();
   await expect(page.getByText("任务已删除、归档或不可用。", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/scheduled$/u);
-  await page.getByRole("button", { name: "automatic-task", exact: true }).click();
-  expect(navigationReads).toBe(2);
+  // 通知可能覆盖运行记录，且悬停会暂停消失计时。用键盘重试，验证再次访问确实重新查询。
+  await run.press("Enter");
+  await expect.poll(() => navigationReads).toBe(2);
   expect(legacyArchiveReads).toBe(0);
   await expect(page).toHaveURL(/\/scheduled$/u);
 });

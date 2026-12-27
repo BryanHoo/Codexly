@@ -118,9 +118,10 @@ export function useConversationWindow(
       }),
     rangeExtractor,
   });
-  // 跟随时滚动器已按实际内容高度置底。虚拟列表再补偿屏外行的高度差会把视口拉离底部。
+  // 跳转和置底由滚动器直接定位。WebKit 可能尚未派发 scroll，按旧偏移补偿行高会覆盖新位置。
   // 阅读历史时仍补偿上方的行，尾部两行交给阅读留白和提交定位处理。
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _, list) =>
+    target === undefined &&
     !layoutActions.current.following &&
     item.index < list.options.count - 2 &&
     item.end <= (list.scrollOffset ?? 0);

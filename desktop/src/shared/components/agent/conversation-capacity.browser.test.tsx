@@ -80,6 +80,11 @@ it("千回合只挂载可见窗口，页脚更新复用正文，屏外变更在�
   const rows = () => viewport.querySelectorAll('[data-conversation-row="turn"]');
   const last = screen.getByText(items.at(-1)!, { exact: true }).element();
   await expect.poll(() => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight).toBeLessThan(2);
+  // WebKit 可能在 scrollTop 更新后才派发 scroll。等可视窗口与常驻尾行相连，再统计页脚引起的重绘。
+  await expect.poll(() => {
+    const mounted = rows();
+    return Number(mounted[0]?.getAttribute("data-index")) + mounted.length;
+  }).toBe(items.length);
   expect(rows().length).toBeLessThan(20);
   expect(renderItem.mock.calls.length).toBeLessThan(20);
   renderItem.mockClear();

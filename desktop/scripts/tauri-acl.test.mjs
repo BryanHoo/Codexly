@@ -109,10 +109,10 @@ void test("main-only directory creation, cancellation and Git writes stay isolat
 });
 
 void test("independent file windows can persist Markdown preview preferences and open web links", () => {
-  const fileWindow = capabilities.find((capability) => capability.identifier === "project-file");
   assert.ok(allowedByWindow("project-file-test").has("update_app_preferences"), "file preview preference writes are denied");
-  const opener = fileWindow.permissions.find((entry) => entry.identifier === "opener:allow-open-url");
-  assert.deepEqual(opener?.allow, [{ url: "http://*" }, { url: "https://*" }]);
+  assert.ok(allowedByWindow("project-file-test").has("open_external_url"));
+  assert.ok(allowedByWindow("main").has("open_external_url"));
+  assert.ok(!allowedByWindow("desktop-pet").has("open_external_url"));
 });
 
 void test("window entry points retain their required app and plugin permissions", () => {
@@ -134,7 +134,7 @@ void test("window entry points retain their required app and plugin permissions"
       assert.ok(enabled.has("core:event:allow-listen"), capability.identifier);
       assert.ok(enabled.has("core:event:allow-unlisten"), capability.identifier);
     if (capability.identifier === "default") {
-      for (const permission of ["autostart:allow-disable", "autostart:allow-is-enabled", "clipboard-manager:allow-write-text", "opener:allow-open-url"]) {
+      for (const permission of ["autostart:allow-disable", "autostart:allow-is-enabled", "clipboard-manager:allow-write-text"]) {
         assert.ok(enabled.has(permission), permission);
       }
     }
@@ -201,7 +201,7 @@ void test("生产命令和每个窗口的授权与 Rust 迁移基线一致", () 
     assert.deepEqual(allowedByWindow(label.replace("*", "test")), commands, label);
     for (const command of commands) expected.add(command);
   }
-  assert.equal(expected.size, 101);
+  assert.equal(expected.size, 102);
   assert.deepEqual(production, expected);
 });
 

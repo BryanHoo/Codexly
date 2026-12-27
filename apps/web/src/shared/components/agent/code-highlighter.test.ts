@@ -35,6 +35,8 @@ describe("highlightCode", () => {
         const expected = reference.codeToTokens(code, {
           lang: "typescript",
           themes: { dark: "github-dark-dimmed", light: "github-light" },
+          // 固定样例必须生成完整的参考结果，避免冷启动耗尽单行时限后用截断的颜色判断分批高亮。
+          tokenizeTimeLimit: 0,
         });
         expect((await highlightCode(code, "typescript")).lines).toEqual(expected.tokens);
       } finally {

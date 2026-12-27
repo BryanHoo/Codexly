@@ -39,10 +39,16 @@ test("移动页面离开两分钟后接续长回复，另一页面持续渲染�
     await expect(phone.locator("body")).toContainText("const value = 121;");
     await expect(phone.getByRole("button", { name: "停止" })).toBeVisible();
     for (const page of [desktop, phone]) {
-      await expect(page.locator('[data-file-reference="true"]')).toContainText("验收报告.txt", {
+      const report = page.locator('[data-file-reference="true"]');
+      await expect(report).toContainText("验收报告.txt", {
         timeout: 25000,
       });
-      await expect(page.locator("pre code")).toHaveCount(135);
+      // 长回复只挂载可见分块。选中整条消息触发跨分块回填，逐段验证离线前后的内容和顺序。
+      const response = page.locator("[data-conversation-anchor]").filter({ has: report });
+      await response.evaluate((node) => window.getSelection()?.selectAllChildren(node));
+      await expect(response.locator("pre code")).toHaveText(
+        Array.from({ length: 135 }, (_, index) => `const value = ${String(index)};`),
+      );
     }
     await desktop.reload();
     await desktop.locator('[data-file-reference="true"]').click({ button: "right" });

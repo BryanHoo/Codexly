@@ -128,11 +128,22 @@ pub enum Route {
     Local(Value),
     Reply(Value),
 }
+
+struct OwnerLock(File);
+
+impl Drop for OwnerLock {
+    fn drop(&mut self) {
+        // 并行启动的子进程可能暂时继承文件描述符，单靠关闭文件不能及时交接锁。
+        // 恢复任务也持有 Arc，等最后一个使用者退出后再解锁，避免误清新宿主的任务。
+        let _ = self.0.unlock();
+    }
+}
+
 #[derive(Clone, Default)]
 enum Role {
     #[default]
     Waiting,
-    Owner(Weak<File>),
+    Owner(Weak<OwnerLock>),
     Client(mpsc::Sender<(Value, oneshot::Sender<Value>)>),
 }
 pub struct AcpLink {
@@ -335,8 +346,8 @@ impl AcpLink {
             .read(true)
             .write(true)
             .open(root.join(".acp-owner-rust-v1-db2"))?;
-        match lock.try_lock() {
-            Ok(()) => (),
+        let lock = match lock.try_lock() {
+            Ok(()) => OwnerLock(lock),
             Err(TryLockError::Error(e)) => return Err(e),
             Err(TryLockError::WouldBlock) => {
                 let keys = keys(&endpoint)?;
@@ -388,7 +399,7 @@ impl AcpLink {
                     }
                 }
             }
-        }
+        };
         // 只有拿到独占锁且尚未接受请求时，才能确定 active 全部来自上任宿主。
         // 锁随数据库操作一起移动，避免启动超时取消后，后台恢复误清新宿主的任务。
         let catalog = crate::local_catalog::LocalCatalog::at(root).map_err(io::Error::other)?;
@@ -585,6 +596,12 @@ mod tests {
         let _owner = crate::app_data_migration::prepare(directory.path(), &[]).unwrap();
         let old = Arc::new(AcpLink::default());
         let first = start(&old).await.unwrap();
+        // 模拟并行启动的子进程在 exec 前仍持有同一打开文件的描述符。
+        #[cfg(unix)]
+        let _inherited = match &*old.role.borrow() {
+            Role::Owner(lock) => lock.upgrade().unwrap().0.try_clone().unwrap(),
+            _ => panic!("expected the first link to own the lock"),
+        };
         first.abort();
         assert!(first.await.unwrap_err().is_cancelled());
 

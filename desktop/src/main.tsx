@@ -9,6 +9,7 @@ import {
   recordApplicationStartFailure,
 } from "./platform/tauri/application-diagnostics.js";
 import { recordFrontendDiagnostic } from "./platform/tauri/diagnostics.js";
+import { handleExternalLink } from "./platform/tauri/external-url.js";
 import { installPerformanceMonitoring } from "./shared/performance/performance-monitoring.js";
 import { PerformanceProfiler } from "./shared/performance/performance-profiler.js";
 import "./shared/styles/globals.css";
@@ -27,6 +28,7 @@ const appSurface =
 document.documentElement.dataset.appSurface = appSurface;
 installPerformanceMonitoring();
 installGlobalDiagnostics();
+if (appSurface !== "desktop-pet") window.addEventListener("click", handleExternalLink);
 const reactDiagnosticHandlers = createReactDiagnosticHandlers();
 
 async function initializeAppStorageSafely(): Promise<void> {

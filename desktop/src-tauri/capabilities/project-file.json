@@ -5,9 +5,6 @@
   "windows": ["project-file-*"],
   "permissions": [
     "project-file-window-commands",
-    {
-      "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "http://*" }, { "url": "https://*" }]
-    }
+    "allow-open-external-url"
   ]
 }

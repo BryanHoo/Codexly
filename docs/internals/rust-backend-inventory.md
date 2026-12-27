@@ -216,9 +216,9 @@ PUT /v1/scheduled-tasks/:taskId
 
 ## 桌面命令与窗口权限
 
-从 [generate_handler!](../../desktop/src-tauri/src/lib.rs) 排除仅 `webview-tests` 启用的 `probe_terminal_protocol` 和 `inspect_project_terminal_test`，生产共 101 个应用命令。对照 [AppManifest](../../desktop/src-tauri/build.rs)、[手写诊断权限](../../desktop/src-tauri/permissions/diagnostics.toml)、[窗口命令集](../../desktop/src-tauri/permissions/window-command-sets.toml)和 [capabilities](../../desktop/src-tauri/capabilities)。下列集合有交集，按窗口分别做允许与拒绝测试。另测插件权限、`task-attachment` URI、原生事件、Channel、页面重载与退出。
+从 [generate_handler!](../../desktop/src-tauri/src/lib.rs) 排除仅 `webview-tests` 启用的 `probe_terminal_protocol` 和 `inspect_project_terminal_test`，生产共 102 个应用命令。对照 [AppManifest](../../desktop/src-tauri/build.rs)、[手写诊断权限](../../desktop/src-tauri/permissions/diagnostics.toml)、[窗口命令集](../../desktop/src-tauri/permissions/window-command-sets.toml)和 [capabilities](../../desktop/src-tauri/capabilities)。下列集合有交集，按窗口分别做允许与拒绝测试。另测插件权限、`task-attachment` URI、原生事件、Channel、页面重载与退出。
 
-### `main` 窗口的 92 个命令
+### `main` 窗口的 93 个命令
 
 ```text
 ack_project_terminal  acknowledge_runtime_events  acknowledge_task_activity  acp_agent_request
@@ -236,7 +236,7 @@ get_temporary_workspace_settings  get_tray_icon_visible  get_workbench_backgroun
 import_host_attachment  initialize_app_storage  install_app_update  list_completed_tasks
 list_custom_backgrounds  list_host_files  list_project_directories  list_project_files
 list_project_worktrees  list_projects  list_tasks  list_workbench_backgrounds
-list_workbench_pets  open_project  open_project_file_window  open_task_attachment
+list_workbench_pets  open_external_url  open_project  open_project_file_window  open_task_attachment
 optimize_prompt  pin_task  preview_scheduled_task  push_project_commits  read_acp_agent
 read_custom_background  read_project_source_file  read_project_text_file
 read_project_text_file_revision  record_frontend_diagnostic  remove_project
@@ -248,10 +248,10 @@ switch_project_branch  sync_saved_prompts  update_app_preferences  update_custom
 upload_attachment  write_project_terminal
 ```
 
-### `project-file-*` 窗口的 10 个命令
+### `project-file-*` 窗口的 11 个命令
 
 ```text
-cache_project_image  get_project_pdf_file  initialize_app_storage  open_project
+cache_project_image  get_project_pdf_file  initialize_app_storage  open_external_url  open_project
 read_project_source_file  read_project_text_file  read_project_text_file_revision
 record_frontend_diagnostic  save_project_text_file  update_app_preferences
 ```

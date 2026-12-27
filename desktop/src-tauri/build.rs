@@ -121,6 +121,7 @@ fn main() {
         "get_project_pdf_file",
         "list_host_files",
         "get_project_open_capabilities",
+        "open_external_url",
         "open_project",
         "open_task_attachment",
         "preview_scheduled_task",
