@@ -33,16 +33,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Check shared Rust service and Web transport
-        run: |
-          cargo test --locked --manifest-path crates/Cargo.toml
-          pnpm build:node
-          pnpm exec vitest run src/rust-web-server.test.ts src/rust-acp-transport.test.ts
-      - name: Verify packaged Rust ACP host contracts
-        run: |
-          pnpm test:acp-host
-          pnpm exec vitest run tests/rust-doctor.test.ts tests/rust-backend-contract.test.ts src/rust-migration.test.ts src/rust-queue-upgrade.test.ts src/cli-claude-start.test.ts
+        run: cargo test --locked --manifest-path crates/Cargo.toml
+      # 根门禁先构建本机服务和宿主，再运行全部 Vitest 集成测试。
       - name: Run quality gates
         run: pnpm check
+      - name: Verify packaged Rust ACP host contracts
+        run: pnpm test:acp-host
       # 覆盖率阈值只在 Linux 执行，避免 Windows 矩阵重复生成报告。
       - name: Enforce coverage thresholds
         if: matrix.os == 'ubuntu-latest'
@@ -67,22 +63,11 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      # 在真实 Darwin runner 上验证 Web 目录浏览、ACP 稳定协议与宿主命令分支，不重复完整 E2E。
       - name: Run macOS smoke tests
         run: |
-          test_files=(
-            apps/web/src/features/projects/components/project-directory-picker-dialog.test.tsx
-            packages/core/src/system-browser.test.ts
-          )
-          # Vitest 会忽略不存在的过滤项，运行前必须逐项校验。
-          for test_file in "${test_files[@]}"; do
-            if [[ ! -f "${test_file}" ]]; then
-              echo "::error file=${test_file}::Missing macOS smoke test file"
-              exit 1
-            fi
-          done
-          pnpm exec vitest run "${test_files[@]}"
-          cargo test --locked --manifest-path crates/Cargo.toml -p codefree-o-acp
+          test -f apps/web/src/features/projects/components/project-directory-picker-dialog.test.tsx
+          pnpm exec vitest run apps/web/src/features/projects/components/project-directory-picker-dialog.test.tsx
+          cargo test --locked --manifest-path crates/Cargo.toml -p codefree-o-acp -p codexly-web-server
 
   e2e:
     name: E2E (${{ matrix.os }})

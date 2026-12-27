@@ -629,37 +629,6 @@
       "048eb28ff6863259": 1
     }
   },
-  "packages/core/src/task-snapshot-checkpoint.test.ts": {
-    "no-test-waits": {
-      "29aedda8cbfae49f": 1
-    }
-  },
-  "packages/provider-acp/src/agent-catalog.test.ts": {
-    "no-untracked-skip": {
-      "989907f3ecb784a4": 2
-    }
-  },
-  "packages/provider-acp/src/history.test.ts": {
-    "no-test-waits": {
-      "a0403eee611351ab": 1
-    }
-  },
-  "packages/provider-acp/src/registry-release.test.ts": {
-    "no-untracked-skip": {
-      "09012b646d3441f5": 1,
-      "845404ff7ae1cbef": 1
-    }
-  },
-  "packages/server/src/app-storage-migration.test.ts": {
-    "no-test-waits": {
-      "efa95046dbf4e8f8": 1
-    }
-  },
-  "packages/server/src/sqlite-state-lifecycle.test.ts": {
-    "no-test-waits": {
-      "6cc933352971a5f2": 1
-    }
-  },
   "packages/ui/src/agent/code-block.tsx": {
     "no-atomic-style-overrides": {
       "e53fd9a9ecdc0585": 1
@@ -872,12 +841,6 @@
   "packages/ui/src/core/user-input-questionnaire.tsx": {
     "no-atomic-style-overrides": {
       "0f0ffbe0104d9951": 1
-    }
-  },
-  "src/cli-acp-integration.test.ts": {
-    "no-test-waits": {
-      "2221ca8f7212198f": 1,
-      "76fe151f5ae9f06c": 1
     }
   },
   "tests/e2e/app-shell-composer-actions.spec.ts": {

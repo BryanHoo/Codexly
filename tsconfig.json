@@ -8,16 +8,10 @@
       "path": "./packages/protocol"
     },
     {
-      "path": "./packages/core"
-    },
-    {
       "path": "./packages/frontend-core"
     },
     {
       "path": "./packages/ui"
-    },
-    {
-      "path": "./packages/server"
     },
     {
       "path": "./packages/client"
@@ -27,9 +21,6 @@
     },
     {
       "path": "./tests"
-    },
-    {
-      "path": "./packages/provider-acp"
     }
   ]
 }

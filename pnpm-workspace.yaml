@@ -5,11 +5,8 @@ packages:
 
 allowBuilds:
   "@srdcloud/codefree-o": true
-  # SQLite Adapter 通过独立 Worker 加载原生驱动。
-  better-sqlite3: true
   # esbuild 是 Vite、Vitest 与 tsup 的构建器，只允许其安装本机二进制。
   esbuild: true
-  sharp: false
   # 桌面端 WebDriverIO 的可选浏览器驱动不执行安装脚本。
   core-js: false
   edgedriver: false
@@ -28,12 +25,10 @@ catalog:
   "@types/node": 24.13.3
   "@types/react": 19.2.18
   "@types/react-dom": 19.2.5
-  "@types/better-sqlite3": 7.6.13
   "@types/ws": 8.18.1
   "@vitejs/plugin-react": 6.1.0
   "@vitest/coverage-v8": 4.1.11
   anser: 2.3.5
-  better-sqlite3: 13.0.3
   class-variance-authority: 0.7.1
   clsx: 2.1.1
   dependency-cruiser: 18.1.0
@@ -44,7 +39,6 @@ catalog:
   react: 19.2.8
   react-dom: 19.2.8
   radix-ui: 1.6.7
-  sharp: 0.35.6
   tsup: 8.5.1
   tailwindcss: 4.3.3
   typescript: 6.0.3
@@ -54,7 +48,6 @@ catalog:
   ws: 8.23.0
   streamdown: 2.5.0
   tailwind-merge: 3.6.0
-  tw-animate-css: 1.4.0
   shiki: 4.4.3
   "@pierre/diffs": 1.2.12
   zustand: 5.0.14
@@ -82,12 +75,7 @@ catalog:
   "@codemirror/lang-sql": 6.10.0
   "@codemirror/lang-xml": 6.1.0
   marked: 17.0.6
-  yazl: 3.3.1
-  yauzl: 3.4.0
-  "@types/yauzl": 3.4.0
-  "@types/yazl": 3.3.1
   "@base-ui/react": 1.9.0
-  smol-toml: 1.9.1
   cmdk: 1.1.1
   knip: 6.51.1
 
@@ -118,9 +106,6 @@ patchedDependencies:
 overrides:
   # 统一修复两端 Markdown 原始 HTML 解析链中的拒绝服务漏洞。
   "parse5@>=7.0.0 <8.1.1": 8.1.1
-  # 固定官方已修复的兼容版本，覆盖 ACP adapter / MCP SDK 的间接 HTTP 依赖。
-  "hono@<4.13.16": 4.13.16
-  "@hono/node-server@>=2.0.0 <2.1.6": 2.1.6
   # 只升级静态交付的文件匹配链，修复 ignore 模式放大漏洞并保留旧工具的 glob API。
   "minimatch@>=11.0.6 <11.0.10": 11.0.10
   # WebSocket 客户端使用修复 CVE-2026-140009 的版本。
@@ -133,10 +118,6 @@ overrides:
   "brace-expansion@>=4.0.0 <5.0.12": 5.0.12
   "dompurify@<3.5.1": 3.5.1
   "ip-address@<10.7.4": 10.7.4
-  "body-parser@>=2.0.0 <2.4.0": 2.4.0
-  "fast-uri@>=3.0.0 <3.1.9": 3.1.9
-  "fast-uri@>=4.0.0 <4.2.3": 4.2.3
-  "find-my-way@>=9.0.0 <9.6.1": 9.7.0
   "mermaid@>=11.0.0-alpha.1 <11.16.1": 11.16.1
   # Web 与桌面的 Mermaid 共用修复 CVE-2026-144776 的模板依赖。
   "es-toolkit@>=1.26.0 <1.53.1": 1.53.1

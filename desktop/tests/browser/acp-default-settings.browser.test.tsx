@@ -3,8 +3,13 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { render } from "./render-component.js";
 import type { AcpDefaults, AcpConfigPreviewRequest } from "@codexly/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AgentSettingsPanel as WebPanel } from "../../../apps/web/src/features/settings/components/agent-settings-panel.js";
-import { AgentSettingsPanel as DesktopPanel } from "../../src/features/settings/components/agent-settings-panel.js";
+import {
+  AcpDefaultSettings,
+  acpDefaultSettingsLabels,
+  type AcpDefaultsClient,
+} from "@codexly/ui/core/acp-default-settings";
+import * as webFields from "../../../apps/web/src/features/settings/components/global-settings-fields.js";
+import * as desktopFields from "../../src/features/settings/components/global-settings-fields.js";
 import { changeAppLanguage as webLanguage } from "../../../apps/web/src/i18n/i18n.js";
 import { changeAppLanguage as nativeLanguage } from "../../src/i18n/i18n.js";
 import "../../src/shared/styles/globals.css";
@@ -81,10 +86,23 @@ beforeEach(async () => {
   await webLanguage("zh-CN");
   await nativeLanguage("zh-CN");
 });
-for (const [platform, Panel] of [
-  ["web", WebPanel],
-  ["desktop", DesktopPanel],
+for (const [platform, fields] of [
+  ["web", webFields],
+  ["desktop", desktopFields],
 ] as const) {
+  const defaultsPanel = (client: AcpDefaultsClient) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <h2>会话默认配置</h2>
+      <AcpDefaultSettings
+        client={client}
+        engine="codex"
+        Field={fields.SettingsField}
+        Select={fields.SettingsSelect}
+        labels={acpDefaultSettingsLabels["zh-CN"]}
+      />
+    </QueryClientProvider>
+  );
+
   it(`${platform}：会话默认值失焦保存，不显示内部字段与手动保存按钮`, async () => {
     const client = clientFixture();
     client.getAcpDefaults.mockResolvedValue({
@@ -92,11 +110,7 @@ for (const [platform, Panel] of [
       unmappedLegacy: ["loadProjectSettings"],
       invalidDefaults: ["internal-key"],
     });
-    await using screen = await render(
-      <QueryClientProvider client={new QueryClient()}>
-        <Panel client={client} />
-      </QueryClientProvider>,
-    );
+    await using screen = await render(defaultsPanel(client));
     await screen.getByRole("switch", { name: "快速模式" }).click();
     expect(client.setAcpDefaultConfig).not.toHaveBeenCalled();
     await screen.getByRole("heading").click();
@@ -118,11 +132,7 @@ for (const [platform, Panel] of [
   it(`${platform}：保存失败保留草稿，重试复用提交身份`, async () => {
     const client = clientFixture();
     client.setAcpDefaultConfig.mockRejectedValueOnce(new Error("offline"));
-    await using screen = await render(
-      <QueryClientProvider client={new QueryClient()}>
-        <Panel client={client} />
-      </QueryClientProvider>,
-    );
+    await using screen = await render(defaultsPanel(client));
     await screen.getByRole("switch", { name: "快速模式" }).click();
     await screen.getByRole("heading").click();
     await expect.element(screen.getByRole("alert")).toBeVisible();
@@ -156,11 +166,7 @@ for (const [platform, Panel] of [
       ...defaults,
       configOptions: [{ ...option, currentValue: "" }],
     }));
-    await using screen = await render(
-      <QueryClientProvider client={new QueryClient()}>
-        <Panel client={client} />
-      </QueryClientProvider>,
-    );
+    await using screen = await render(defaultsPanel(client));
     await screen.getByRole("combobox", { name: "回复详细程度", exact: true }).click();
     await page.getByRole("option", { name: "默认", exact: true }).click();
     await screen.getByRole("heading").click();
@@ -177,11 +183,7 @@ for (const [platform, Panel] of [
   });
   it(`${platform}：只读渲染不自动保存`, async () => {
     const client = clientFixture();
-    await using screen = await render(
-      <QueryClientProvider client={new QueryClient()}>
-        <Panel client={client} />
-      </QueryClientProvider>,
-    );
+    await using screen = await render(defaultsPanel(client));
     await expect.element(screen.getByRole("switch", { name: "快速模式" })).toBeVisible();
     await screen.unmount();
     expect(client.setAcpDefaultConfig).not.toHaveBeenCalled();

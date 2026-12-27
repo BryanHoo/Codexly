@@ -16,7 +16,7 @@
 ## ACP 账号额度刷新时间
 
 - 标准窗口的 `fiveHourResetAt`、`sevenDayResetAt` 和扩展窗口的 `meters[].resetAt` 均为可选字段。按窗口透传供应商公布的带时区时间或日期，日期保留原精度。字段定义和第三方接入方式见 [账号额度扩展协议](../../../../docs/internals/agent-engines.md#账号额度扩展协议)。
-- Web 与桌面共享可选的 `tier` 与 `workdaySchedule`。工作日时段保留供应商的当地时刻和时区。没有可展示窗口时隐藏额度入口，保留真实的 0% 和不限额。验证入口为 [ACP HTTP 回归](../../../../packages/server/src/app-acp.test.ts) 和 [双端卡片浏览器测试](../../../../desktop/tests/browser/codefree-quota-control.browser.test.tsx)。
+- Web 与桌面共享可选的 `tier` 与 `workdaySchedule`。工作日时段保留供应商的当地时刻和时区。没有可展示窗口时隐藏额度入口，保留真实的 0% 和不限额。验证入口为 [ACP 适配器回归](../../../../crates/codefree-o-acp/tests/stdio.rs) 和 [双端卡片浏览器测试](../../../../desktop/tests/browser/codefree-quota-control.browser.test.tsx)。
 
 ## 侧栏任务按 Agent 分页
 
@@ -40,8 +40,8 @@
 ## ACP Agent 更新进度
 
 - Web 和桌面共用 `AcpAgentCatalogProgress`。手动更新从 `checking` 开始，宿主持安装锁比较目标版本和已安装版本，仅在发现更高版本时进入安装。更新操作返回保存后的目录快照，界面从其中读取已安装版本。
-- `downloading` 仅在知道真实字节总量时提供 `total`，界面据此计算百分比。npm 与 uv 的依赖安装使用 `installing` 并显示不定量进度。回归覆盖 `agent-catalog.test.ts` 和 `acp-catalog.browser.test.tsx`。
-- 目录读取、安装和更新失败通过 `ACP_AGENT_INSTALL_FAILED` 传递操作阶段和可公开的诊断信息。桌面沿用字符串错误帧，Web 沿用 HTTP 错误体。共用界面显示失败阶段、依赖缺失、系统错误、网络或安装源状态等已知原因。异常堆栈、文件路径和子进程原始输出留在宿主。回归覆盖 `agent-installer.test.ts`、`app-acp.test.ts` 和 `acp-agent-picker.browser.test.tsx`。
+- `downloading` 仅在知道真实字节总量时提供 `total`，界面据此计算百分比。npm 安装进度使用宿主返回的下载信息，未知总量时显示不定量进度。回归覆盖 `crates/acp-host/tests/stdio.rs` 和 `acp-catalog.browser.test.tsx`。
+- 目录读取、安装和更新失败通过 `ACP_AGENT_INSTALL_FAILED` 传递操作阶段和可公开的诊断信息。桌面沿用字符串错误帧，Web 沿用 HTTP 错误体。共用界面显示失败阶段、依赖缺失、系统错误、网络或安装源状态等已知原因。异常堆栈、文件路径和子进程原始输出留在宿主。回归覆盖 `crates/acp-host/tests/stdio.rs` 和 `acp-agent-picker.browser.test.tsx`。
 
 ## ACP 原生用户交互
 
@@ -67,8 +67,8 @@
 
 - `DeleteArchivedTasksRequestSchema` 支持可选 ISO 日期时间 `updatedBefore`；省略表示全部归档，提供时仅删除最后更新时间严格早于截止点的任务。界面选择日期时，两端按用户本地日历零点转换，不含截止日期当天；月份快捷选项按自然月并截断月底日期。
 - 删除范围覆盖全部归档分页，不受当前搜索影响；确认弹窗固定截止点，空白或无效自定义日期不得回退为全部删除。HTTP 在 AJV 移除额外字段前拒绝未知筛选，幂等指纹包含截止点。
-- 先收集目标再按最多 4 项并发删除。Core 在执行前复查更新时间，防止收集后新更新的任务误删；桌面保持原生删除链路。两端复用 `packages/frontend-core/src/archived-task-deletion.ts` 与 `packages/ui/src/core/archived-task-delete-control.tsx`，搜索加载不能重置日期范围。
-- 验证入口：`packages/core/src/archived-task-deletion.test.ts`、`packages/server/src/app-archived-task-deletion.test.ts`、`tests/e2e/app-shell-archived-tasks.spec.ts` 及桌面 `archived-task-delete-all.test.ts`、`archived-tasks-dialog.browser.test.tsx`。
+- 先收集目标再按最多 4 项并发删除。共享服务在执行前复查更新时间，防止收集后新更新的任务误删；桌面保持原生删除链路。两端复用 `packages/frontend-core/src/archived-task-deletion.ts` 与 `packages/ui/src/core/archived-task-delete-control.tsx`，搜索加载不能重置日期范围。
+- 验证入口：`tests/e2e/app-shell-archived-tasks.spec.ts` 及桌面 `archived-task-delete-all.test.ts`、`archived-tasks-dialog.browser.test.tsx`。
 
 ## 项目树创建文件与文件夹
 
@@ -76,12 +76,12 @@
 - 新建操作使用可移植名称子集，拒绝分隔符、控制字符、Windows 保留名和末尾点/空格；父目录必须在真实项目根内，不能经符号链接逃出。使用 Node 独占 `wx`、Tokio `create_new` / `create_dir`，同名报 `PROJECT_FILE_CONFLICT` 并保留原内容，不能先检查存在再写入。
 - 创建弹窗与菜单共用 `packages/ui/src/core/project-file-creation.tsx` 和 `project-file-creation-menu.tsx`；校验、同步提交锁、错误保留名称及焦点行为一致。菜单进入弹窗时阻止菜单关闭抢回焦点；取消不写入，提交期间锁定关闭，关闭后回到对应目录。
 - 创建响应直接更新父目录缓存，等待 Headless Tree 子项刷新完成后再展开目录；不能在 loading 期间调用 expand，因为会被忽略。保留其他目录展开状态，不轮询或重载整树。
-- 回归入口：`packages/server/src/project-file-creation.test.ts`、`app-file-creation.test.ts`，Rust `workspace::file_creation`，桌面 `project-file-creation.browser.test.tsx`，Web `tests/e2e/app-shell-file-creation.spec.ts`。覆盖独占创建、越界、中文名、根/子目录菜单、提交互斥、错误恢复，以及三浏览器与真实触屏。
+- 回归入口：Rust `workspace::file_creation`，桌面 `project-file-creation.browser.test.tsx`，Web `tests/e2e/app-shell-file-creation.spec.ts`。覆盖独占创建、越界、中文名、根/子目录菜单、提交互斥、错误恢复，以及三浏览器与真实触屏。
 
 ## 选择器条目的修改时间
 
 - Web 和桌面的文件、图片及项目文件夹列表通过可选字段 `modifiedAtMs` 传递宿主文件系统的最后修改时间，单位为 Unix 毫秒。属性无法读取时保留条目并省略字段。
-- 两端的共享文件树按查看设备的本地时区显示 `YYYY-MM-DD HH:mm`，月、日、小时和分钟补齐为两位，时间列右对齐。回归覆盖 [HTTP 响应](../../../../packages/server/src/app-projects.test.ts)、[原生序列化](../../../../desktop/src-tauri/src/infrastructure/filesystem.rs) 和 [桌面浏览器渲染](../../../../desktop/src/features/workbench/components/host-attachment-picker-dialog.browser.test.tsx)。
+- 两端的共享文件树按查看设备的本地时区显示 `YYYY-MM-DD HH:mm`，月、日、小时和分钟补齐为两位，时间列右对齐。回归覆盖 [共享文件系统](../../../../crates/service/src/filesystem.rs) 和 [桌面浏览器渲染](../../../../desktop/src/features/workbench/components/host-attachment-picker-dialog.browser.test.tsx)。
 
 ## 已移除的统计契约
 
@@ -102,14 +102,14 @@
 - 保留优先级、确定性与约束强度，不能将推测改成事实或将建议升级为强制要求。复杂提示词保护已有结构与示例；只使用提供的文本，保留对历史、附件及仓库的引用，不臆测未提供内容或声称已验证。不默认添加角色、分步推理或自检流程。
 - HTTP `POST /v1/projects/:projectId/prompt-optimization` 与原生命令 `optimize_prompt` 接收有界正文，返回 `{ text }`；原生通道不绕行 HTTP，Claude 单引擎不启动 Codex。临时会话同样支持。
 - 成功只替换当前未发生编辑的草稿正文并恢复焦点，保留附件；失败保留原文。请求互斥，空输入禁用；会话切换、卸载或编辑后丢弃迟到结果。
-- 配置沿用各端应用偏好持久化，与 Codex 原生配置独立。验证入口：Server `app-prompt-optimization.test.ts`、`sqlite-state-settings.test.ts`，桌面双浏览器 `tests/browser/prompt-optimization.browser.test.tsx` 及 Rust `local_settings`。
+- 配置沿用各端应用偏好持久化，与 Codex 原生配置独立。验证入口：`pnpm eval:prompts`，桌面双浏览器 `tests/browser/prompt-optimization.browser.test.tsx` 及 Rust `local_settings`。
 
 ## 按文件丢弃 Git 变更
 
 - `DiscardProjectChangesRequest` 固定 `expectedSnapshot`、1–500 个唯一相对 `paths` 及可选 `repository`。Web `POST /v1/projects/:projectId/git/discard` 复用授权根、幂等及 Git 写锁；桌面 `discard_project_changes` 使用本地链路、主窗口 ACL，不启动模型。响应均为更新后的 Git 状态。
 - 丢弃恢复所选文件的暂存区及工作区，并删除所选新增文件；重命名包含源路径。已暂存删除在 index 中没有条目，必须显式从 HEAD 恢复。未选文件及其暂存内容保留。批量路径按字面量处理，NUL stdin 或有界批次传输；子模块交由外部工具，不清理忽略文件或嵌套仓库。
 - 两端共用 Git 工作区的确认流程，弹窗固定路径及快照；取消不写入，过期快照拒绝执行，成功保留提交信息，失败也刷新实际状态。桌面分页不自动扩大选择范围。
-- 回归入口：`packages/server/src/git-discard.test.ts`、`app-git-discard.test.ts`、客户端 `http-client-git.test.ts`、原生 `git_discard.rs` 与 `desktop/tests/browser/git-discard.browser.test.tsx`（两端、Chromium / WebKit）。用户说明见 [Git 工作流](../../../../docs/user/git-workflow.md)。
+- 回归入口：客户端 `http-client-git.test.ts`、原生 `git_discard.rs` 与 `desktop/tests/browser/git-discard.browser.test.tsx`（两端、Chromium / WebKit）。用户说明见 [Git 工作流](../../../../docs/user/git-workflow.md)。
 
 - 丢弃入口遵循文件上下文层级：单文件在文件行尾显示恢复图标（悬停/键盘聚焦显示，触屏常显），批量操作收进列表更多菜单，显示所选数量，无选择时禁用。单文件丢弃仅移除该文件的勾选，不清空其他选择，不触发 diff 导航；两类入口共用固定快照确认。
 

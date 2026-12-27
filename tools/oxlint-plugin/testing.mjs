@@ -1,5 +1,5 @@
 const testFunctions = new Set(["test", "it", "describe", "suite"]);
-const runners = new Set(["vitest", "@playwright/test", "node:test", "bun:test"]);
+const runners = new Set(["vitest", "@playwright/test", "node:test"]);
 const realWaits = new Set(["sleep", "waitForTimeout"]);
 const frameWaits = new Set(["requestAnimationFrame", "setTimeout", "setInterval", "setImmediate"]);
 const manualRenderImports = new Set([

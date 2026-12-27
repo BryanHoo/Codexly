@@ -133,10 +133,9 @@ impl Peer {
 #[tokio::test]
 async fn sessions_authentication_quota_commands_and_replay() {
     let mut peer = Peer::start(true, false);
-    assert_eq!(
-        peer.initialize().await["_meta"]["codexly.dev/signedIn"],
-        false
-    );
+    let init = peer.initialize().await;
+    assert_eq!(init["_meta"]["codexly.dev/signedIn"], false);
+    assert_eq!(init["authMethods"][0]["id"], "codefree-browser");
     peer.send(
         json!({"id":2,"method":"session/new","params":{"cwd":peer.root.path(),"mcpServers":[]}}),
     )

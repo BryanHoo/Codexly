@@ -1,3 +1,5 @@
+import planSql from "../packages/protocol/src/acp-scheduled-plan-sql.json" with { type: "json" };
+import stateSql from "../packages/protocol/src/acp-plan-state-sql.json" with { type: "json" };
 import { registerFixtureAgents } from "./rust-web-server.js";
 import { createAcpCapabilities } from "../packages/protocol/src/acp-capabilities.js";
 import { fileURLToPath } from "node:url";
@@ -20,7 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import WebSocket from "ws";
-import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
+import { legacyDatabase, readTask, seedProject } from "./sqlite-fixture.js";
 import { binary, createRustWebServer } from "./rust-web-server.js";
 
 test("大文件上传保留完整内容，重复登记和无效表单不残留副本", async () => {
@@ -86,12 +88,8 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-"));
   const data = join(directory, "data");
   await mkdir(data);
-  // Windows CI 首次启动 SQLite Worker 时会与 ACP 进程并发冷启动，仅给该测试留出额外时间。
-  const store = await SqliteStateRepository.open(join(data, "state-v2.sqlite3"), {
-    requestTimeoutMs: 30_000,
-  });
+  const store = legacyDatabase(join(data, "state-v2.sqlite3"));
   const code = "test-pairing-code";
-  const projectRepository = new LocalProjectRepository(store, store);
   const server = createRustWebServer(
     { staticRoot: join(directory, "web"), access: { pairingCode: code } },
     data,
@@ -111,11 +109,7 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     const pair = await post("/v1/access/pair", { code });
     const cookie = pair.headers.get("set-cookie")?.split(";")[0];
     if (!cookie) throw new Error("Missing session cookie");
-    const project = await projectRepository.register({
-      idempotencyKey: "register",
-      name: "项目",
-      roots: [{ path: directory }],
-    });
+    const project = seedProject(store, "项目", directory);
     const projects = await fetch(origin + "/v1/projects", { headers: { cookie } });
     expect(await projects.json()).toEqual({ data: [project], nextCursor: null });
     const base = "/v1/projects/" + project.id;
@@ -335,15 +329,15 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     }
     expect((await post(path, save, cookie, "https://other.invalid")).status).toBe(403);
     expect((await post(path, { action: "save" }, cookie)).status).toBe(400);
-    expect(await store.catalog("prompts.sync", { action: "list" })).toEqual([]);
+    expect(store.prepare("SELECT id,name,content FROM saved_prompts").all()).toEqual([]);
     const saved = await post(path, save, cookie);
     expect(saved.headers.get("cache-control")).toBe("no-store");
     expect(await saved.json()).toEqual([prompt]);
-    expect(await store.catalog("prompts.sync", { action: "list" })).toEqual([prompt]);
+    expect(store.prepare("SELECT id,name,content FROM saved_prompts").all()).toEqual([prompt]);
     expect(
       (await post(path, { action: "save", prompt: { ...prompt, id: "second" } }, cookie)).status,
     ).toBe(409);
-    await store.catalog("prompts.sync", { action: "remove", id: prompt.id });
+    store.prepare("DELETE FROM saved_prompts WHERE id=?").run(prompt.id);
     expect(
       await (await post(path, { action: "import", prompts: [prompt] }, cookie)).json(),
     ).toEqual([]);
@@ -370,7 +364,7 @@ test("HTTP and WebSocket share pairing, revocation and SQLite state", async () =
     }
   } finally {
     await server.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -422,7 +416,7 @@ test.each(["local", "lan", "lan-enabled", "restricted", "proxy"])(
     const code = "test-pairing-code";
     const data = join(home, "data");
     await mkdir(data);
-    const store = await SqliteStateRepository.open(join(data, "state-v2.sqlite3"));
+    const store = legacyDatabase(join(data, "state-v2.sqlite3"));
     const server = createRustWebServer(
       {
         staticRoot: join(home, "web"),
@@ -449,11 +443,7 @@ test.each(["local", "lan", "lan-enabled", "restricted", "proxy"])(
         windows ? '@echo opened>"%~1\\opened"' : '#!/bin/sh\nprintf "%s\\n" "$@" > "$RECORD"\n',
         { mode: 0o755 },
       );
-      const project = await new LocalProjectRepository(store, store).register({
-        idempotencyKey: "register",
-        name: "项目",
-        roots: [{ path: repo }],
-      });
+      const project = seedProject(store, "项目", repo);
       const origin = await server.listen({ host: "127.0.0.1", port: 0 });
       const base = origin + "/v1/projects/" + project.id;
       const root = "?rootPath=" + encodeURIComponent(repo);
@@ -568,7 +558,7 @@ test.each(["local", "lan", "lan-enabled", "restricted", "proxy"])(
       });
     } finally {
       await server.close();
-      await store.close();
+      store.close();
       await rm(home, { recursive: true, force: true });
     }
   },
@@ -678,7 +668,7 @@ test("Rust file and Git writes use the registered directory and reject stale sna
 
 test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面计划", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-plans-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
   const sockets: WebSocket[] = [];
   try {
@@ -688,36 +678,21 @@ test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面�
         "utf8",
       ),
     ) as AcpScheduledPlanDefinition;
-    for (const source of ["web", "desktop"] as const) {
-      await store.catalog("acp.plan.set", {
-        source,
-        scheduleId: "test",
-        definition,
-        expectedRevision: 0,
-      });
-    }
-    const key = { source: "web" as const, scheduleId: "unavailable" };
-    await store.catalog("acp.plan.commit", {
-      ...key,
-      definition: { ...definition, enabled: true },
-      resources: [],
-      expectedRevision: 0,
-      expectedStateRevision: 0,
-      nextRunAt: 10,
-    });
-    await store.catalog("acp.plan.claim", {
-      ...key,
-      expectedRevision: 1,
-      expectedStateRevision: 1,
-      runId: "recover",
-      now: 10,
-      nextRunAt: null,
-    });
+    // 冻结一条已领取但尚未完成的旧计划，由 Rust 启动恢复并回填索引。
+    store.exec(planSql.schema + stateSql.schema);
+    const insert = store.prepare(planSql.insert);
+    for (const source of ["web", "desktop"]) insert.run(source, "test", JSON.stringify(definition));
+    insert.run("web", "unavailable", JSON.stringify({ ...definition, enabled: true }));
+    store.exec("INSERT INTO acp_plan_state VALUES('web','unavailable',1,NULL,2)");
+    store.prepare(stateSql.claimInsert).run("recover", 10, "web", "unavailable");
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
     const url = origin + "/v1/acp/plans";
     await expect
       .poll(
-        async () => (await store.catalog("acp.plan.readRun", { ...key, runId: "recover" }))?.status,
+        () =>
+          store
+            .prepare("SELECT status FROM acp_plan_runs WHERE source='web' AND run_id='recover'")
+            .get()?.["status"],
       )
       .toBe("failed");
     const recovered = await fetch(url + "/unavailable/history");
@@ -770,12 +745,12 @@ test("Web 计划从旧 SQLite 分页，删除核对修订号且不改变桌面�
     expect(new Set(messages.flat())).toEqual(new Set(['{"type":"acp-plans.changed"}']));
     expect((await fetch(url + "/test")).status).toBe(404);
     expect(
-      await store.catalog("acp.plan.read", { source: "desktop", scheduleId: "test" }),
-    ).toMatchObject({ definition });
+      JSON.parse(String(store.prepare(planSql.read).get("desktop", "test")?.["definition_json"])),
+    ).toEqual(definition);
   } finally {
     for (const socket of sockets) socket.terminate();
     await app.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -852,16 +827,11 @@ test("Rust HTTP 入口保留已迁移的方法与路径", async () => {
 
 test("待办导入去重、并发更新、变更通知与项目附件归属", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-rust-todos-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const app = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
   let socket: WebSocket | undefined;
   try {
-    const repo = new LocalProjectRepository(store, store);
-    const project = await repo.register({
-      name: "项目",
-      roots: [{ path: directory }],
-      idempotencyKey: "project",
-    });
+    const project = seedProject(store, "项目", directory);
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
     const prefix = origin + "/v1/projects/" + project.id;
     const url = prefix + "/todos";
@@ -933,7 +903,17 @@ test("待办导入去重、并发更新、变更通知与项目附件归属", as
       (await write("POST", "", { ...draft, attachments: [{ ...attachment, name: "fake.txt" }] }))
         .status,
     ).toBe(400);
-    expect((await store.listProjectTodos(project.id))[0]?.draft).toEqual(save);
+    expect(
+      JSON.parse(
+        String(
+          store
+            .prepare(
+              "SELECT record_json FROM project_todos WHERE project_id=? ORDER BY updated_at DESC,id LIMIT 1",
+            )
+            .get(project.id)?.["record_json"],
+        ),
+      ),
+    ).toMatchObject({ draft: save });
     const legacy = {
       id: "previous",
       name: "input.txt",
@@ -949,7 +929,16 @@ test("待办导入去重、并发更新、变更通知与项目附件归属", as
       version: 1,
       draft: { content: [{ type: "text" as const, text: "旧版" }], attachments: [legacy] },
     };
-    await store.saveProjectTodo(old, null, [{ attachment: legacy, content: Buffer.from("abc") }]);
+    store
+      .prepare(
+        "INSERT INTO project_todos(project_id,id,version,updated_at,record_json) VALUES(?,?,?,?,?)",
+      )
+      .run(project.id, old.id, old.version, old.updatedAt, JSON.stringify(old));
+    store
+      .prepare(
+        "INSERT INTO project_todo_attachments(project_id,todo_id,attachment_id,metadata,content) VALUES(?,?,?,?,?)",
+      )
+      .run(project.id, old.id, legacy.id, JSON.stringify(legacy), Buffer.from("abc"));
     const getLegacy = () => fetch(prefix + "/attachments/previous");
     expect(await (await getLegacy()).text()).toBe("abc");
     expect((await write("PUT", "/old", { expectedVersion: 1, draft: old.draft })).status).toBe(200);
@@ -958,7 +947,7 @@ test("待办导入去重、并发更新、变更通知与项目附件归属", as
   } finally {
     socket?.terminate();
     await app.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -966,7 +955,7 @@ test("待办导入去重、并发更新、变更通知与项目附件归属", as
 test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复到期计划", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-plan-run-"));
   registerFixtureAgents(directory);
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const start = () =>
     createRustWebServer(
       { staticRoot: join(directory, "web"), workspaceRoots: [directory] },
@@ -975,11 +964,7 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
     );
   let app = start();
   try {
-    const project = await new LocalProjectRepository(store, store).register({
-      name: "项目",
-      roots: [{ path: directory }],
-      idempotencyKey: "project",
-    });
+    const project = seedProject(store, "项目", directory);
     let origin = await app.listen({ host: "127.0.0.1", port: 0 });
     const plan = "/v1/acp/plans/manual";
     const send = (
@@ -1095,24 +1080,17 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
     await app.close();
     // 模拟服务停止期间到期的独立计划，定义的日历与持久化游标必须一致。
     const due = Date.now() - 1000;
-    await store.catalog("acp.plan.set", {
-      source: "web",
-      scheduleId: "due",
-      expectedRevision: 0,
-      definition: {
+    store.prepare(planSql.insert).run(
+      "web",
+      "due",
+      JSON.stringify({
         ...definition,
         engine: "codex",
         schedule: { type: "once", atUnixMs: due },
         prompt: { ...definition.prompt, type: "prompt", attachments: [] },
-      },
-    });
-    await store.catalog("acp.plan.arm", {
-      source: "web",
-      scheduleId: "due",
-      expectedRevision: 1,
-      expectedStateRevision: 0,
-      nextRunAt: due,
-    });
+      }),
+    );
+    store.prepare(stateSql.armInsert).run(due, "web", "due", 1);
     app = start();
     origin = await app.listen({ host: "127.0.0.1", port: 0 });
     await expect
@@ -1123,37 +1101,32 @@ test("Rust 计划暂存资源、校验版本、手动触发并在重启后恢复
     expect(await history()).toMatchObject({ data: [{ runId: "first", status: "started" }] });
   } finally {
     await app.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 }, 20000);
 
 test("跨项目已完成任务按时间排序，翻页只查询仍有数据的项目", async () => {
   const directory = await mkdtemp(join(tmpdir(), "completed-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const server = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
   try {
-    const repo = new LocalProjectRepository(store, store);
     const register = async (name: string) => {
       const path = join(directory, name);
       await mkdir(path);
-      return (await repo.register({ name, idempotencyKey: name, roots: [{ path }] })).id;
+      return seedProject(store, name, path).id;
     };
     const a = await register("one"),
       b = await register("two");
     for (let index = 0; index < 8; index++) {
-      await store.catalog("task.put", {
-        id: "t" + String(index),
-        projectId: index === 7 ? null : index === 6 ? b : a,
-        title: "ACP",
-        cwd: directory,
-        provider: "codex",
-        sessionId: null,
-        updatedAt: 1000 + index,
-        pinned: false,
-        archived: false,
-        status: "idle",
-      });
+      store
+        .prepare("INSERT INTO managed_tasks VALUES(?,?,'ACP',?,'codex',NULL,?,0,0,'idle')")
+        .run(
+          "t" + String(index),
+          index === 7 ? null : index === 6 ? b : a,
+          directory,
+          1000 + index,
+        );
     }
     const origin = await server.listen({ host: "127.0.0.1", port: 0 });
     const query = (body: unknown) =>
@@ -1189,14 +1162,13 @@ test("跨项目已完成任务按时间排序，翻页只查询仍有数据的�
     });
   } finally {
     await server.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
 test("诊断令牌绑定会话且只能领取一次，更新拒绝非法版本", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-operations-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
   const code = "private-pairing-code";
   const server = createRustWebServer(
     { staticRoot: directory, access: { pairingCode: code } },
@@ -1264,7 +1236,6 @@ test("诊断令牌绑定会话且只能领取一次，更新拒绝非法版本",
     expect(await (await send("app-update/progress", cookie)).json()).toEqual({ progress: null });
   } finally {
     await server.close();
-    await store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -1343,8 +1314,7 @@ test("LAN 未配对时拒绝所有受保护的方法，已配对仍须验证来�
 test("批量轮询项目与临时目录时不启动 ACP 进程", async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-poll-"));
   registerFixtureAgents(directory);
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
-  const projects = new LocalProjectRepository(store, store);
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const control = join(directory, "launches");
   const server = createRustWebServer({ staticRoot: join(directory, "web") }, directory, {
     ...process.env,
@@ -1357,7 +1327,7 @@ test("批量轮询项目与临时目录时不启动 ACP 进程", async () => {
       const name = "project-" + String(i);
       const path = join(directory, name);
       await mkdir(path);
-      const project = await projects.register({ name, idempotencyKey: name, roots: [{ path }] });
+      const project = seedProject(store, name, path);
       scopes.push("projects/" + project.id);
     }
     for (const scope of scopes) {
@@ -1367,24 +1337,20 @@ test("批量轮询项目与临时目录时不启动 ACP 进程", async () => {
     await expect(readFile(control)).rejects.toMatchObject({ code: "ENOENT" });
   } finally {
     await server.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
 test("另一端接入不能解除项目删除保护，持锁宿主退出时恢复中断任务", async () => {
   const directory = await mkdtemp(join(tmpdir(), "project-removal-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const options = { staticRoot: join(directory, "web") };
   const owner = createRustWebServer(options, directory);
   const peer = createRustWebServer(options, directory);
   const listen = { host: "127.0.0.1", port: 0 };
   try {
-    const project = await new LocalProjectRepository(store, store).register({
-      name: "project",
-      idempotencyKey: "create",
-      roots: [{ path: directory }],
-    });
+    const project = seedProject(store, "project", directory);
     const remove = (origin: string) =>
       fetch(origin + "/v1/projects/" + project.id + "/remove", {
         method: "POST",
@@ -1393,50 +1359,37 @@ test("另一端接入不能解除项目删除保护，持锁宿主退出时恢�
       });
     const ownerOrigin = await owner.listen(listen);
     expect((await fetch(ownerOrigin + "/v1/acp/registry/progress")).status).toBe(200);
-    await store.catalog("task.put", {
-      id: "task",
-      projectId: project.id,
-      title: "ACP",
-      cwd: directory,
-      provider: "codex",
-      sessionId: "session",
-      updatedAt: 1000,
-      pinned: false,
-      archived: false,
-      status: "active",
-    });
+    store
+      .prepare("INSERT INTO managed_tasks VALUES('task',?, ?,?,'codex','session',?,0,0,'active')")
+      .run(project.id, "ACP", directory, 1000);
     const blocked = await remove(await peer.listen(listen));
     expect(blocked.status).toBe(409);
     expect(await blocked.json()).toMatchObject({ code: "TASK_RUNNING", retryable: false });
     await peer.close();
     await owner.close();
     // 在下一任持锁进程启动前检查，避免接管时的恢复掩盖退出遗漏。
-    expect(await store.catalog("task.read", { id: "task" })).toMatchObject({
+    expect(readTask(store, "task")).toMatchObject({
       status: "idle",
       sessionId: "session",
       updatedAt: 1000,
     });
     // 模拟进程异常终止遗留的状态，接管时仍需兜底恢复。
-    await store.catalog("task.patch", { id: "task", status: "active" });
+    store.exec("UPDATE managed_tasks SET status='active' WHERE id='task'");
     const origin = await owner.listen(listen);
     expect(await (await remove(origin)).json()).toMatchObject({ status: "removed" });
-    expect(await store.catalog("task.read", { id: "task" })).toBeNull();
+    expect(readTask(store, "task")).toBeUndefined();
   } finally {
     await Promise.all([owner.close(), peer.close()]);
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
 test("两个 Rust 进程共享 SQLite，另一端提交后只广播目录标识", async () => {
   const directory = await mkdtemp(join(tmpdir(), "catalog-sync-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
-  const project = await new LocalProjectRepository(store, store).register({
-    name: "private-name",
-    idempotencyKey: "create",
-    roots: [{ path: directory }],
-  });
-  await store.close();
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
+  const project = seedProject(store, "private-name", directory);
+  store.close();
   const first = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
   const second = createRustWebServer({ staticRoot: join(directory, "web") }, directory);
   let socket: WebSocket | undefined;
@@ -1477,8 +1430,6 @@ test("两个 Rust 进程共享 SQLite，另一端提交后只广播目录标识"
 
 test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再次发送", async () => {
   const directory = await mkdtemp(join(tmpdir(), "retry-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
-  await store.close();
   const host = join(directory, "host.mjs");
   await writeFile(
     host,
@@ -1579,8 +1530,6 @@ test("宿主明确拒绝允许原键重试，不确定结果跨重启禁止再�
 
 test("异步回答明确未投递后可改答，结果未知时仍禁止重复投递", async () => {
   const directory = await mkdtemp(join(tmpdir(), "questions-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
-  await store.close();
   const host = join(directory, "host.mjs");
   await writeFile(
     host,
@@ -1664,8 +1613,6 @@ test("异步回答明确未投递后可改答，结果未知时仍禁止重复�
 
 test("引导回执跨重启保留，只有确认未投递才允许原键重试", async () => {
   const directory = await mkdtemp(join(tmpdir(), "steer-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
-  await store.close();
   const host = join(directory, "host.mjs");
   await writeFile(
     host,
@@ -1732,8 +1679,6 @@ test("引导回执跨重启保留，只有确认未投递才允许原键重试",
 
 test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端可接管", { timeout: 20000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "codexly-ipc-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
-  await store.close();
   const host = join(directory, "host.mjs");
   await writeFile(
     host,
@@ -1880,7 +1825,7 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
   const repo = join(directory, "主仓库 main");
   const tree = join(directory, "关联工作树 other");
   registerFixtureAgents(directory);
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const server = createRustWebServer(
     { staticRoot: directory, workspaceRoots: [directory] },
     directory,
@@ -1902,11 +1847,7 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
       "initial",
     );
     git("worktree", "add", "-q", "-b", "other", tree);
-    const project = await new LocalProjectRepository(store, store).register({
-      name: "repo",
-      idempotencyKey: "repo",
-      roots: [{ path: repo }],
-    });
+    const project = seedProject(store, "repo", repo);
     const base =
       (await server.listen({ host: "127.0.0.1", port: 0 })) + "/v1/projects/" + project.id;
     const post = (path: string, data: object, key = crypto.randomUUID()) =>
@@ -1929,7 +1870,7 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
       createdTask: { workspacePath: string };
     };
     await expect
-      .poll(() => store.catalog("task.read", { id: taskId }), { timeout: 10000 })
+      .poll(() => readTask(store, taskId), { timeout: 10000 })
       .toMatchObject({ status: "idle", preview: "hello" });
     expect((await fetch(base + "/tasks/" + taskId)).status).toBe(200);
     const next = {
@@ -1992,17 +1933,17 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
       body: "{}",
     });
     expect(deleted.status).toBe(200);
-    expect(await store.catalog("task.read", { id: taskId })).toBeNull();
+    expect(readTask(store, taskId)).toBeUndefined();
   } finally {
     await server.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
 test("Web 宿主退出超时期间禁止接管，强制退出后恢复中断任务", { timeout: 15000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "host-timeout-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const script = join(directory, "host.mjs");
   const start = () =>
     createRustWebServer({ staticRoot: directory }, directory, process.env, script);
@@ -2031,18 +1972,9 @@ test("Web 宿主退出超时期间禁止接管，强制退出后恢复中断任�
     const origin = await owner.listen(listen);
     const response = await fetch(origin + progress);
     const { pid } = (await response.json()) as { pid: number };
-    await store.catalog("task.put", {
-      id: "task",
-      projectId: null,
-      provider: "codex",
-      sessionId: "session",
-      title: "test",
-      cwd: directory,
-      updatedAt: 1,
-      pinned: false,
-      archived: false,
-      status: "active",
-    });
+    store
+      .prepare("INSERT INTO managed_tasks VALUES('task',?, ?,?,'codex','session',?,0,0,'active')")
+      .run(null, "test", directory, 1);
     // 保留未完成的 HTTP 请求，确保父进程的强杀时限也覆盖请求收尾和宿主回收。
     const pending = fetch(origin + "/v1/acp/agents/codex").catch(() => null);
     await expect
@@ -2054,45 +1986,36 @@ test("Web 宿主退出超时期间禁止接管，强制退出后恢复中断任�
       .toBe("ready");
     const forwarded = await fetch((await peer.listen(listen)) + progress);
     expect(forwarded.status).toBe(503);
-    expect(await store.catalog("task.read", { id: "task" })).toMatchObject({ status: "active" });
+    expect(readTask(store, "task")).toMatchObject({ status: "active" });
     await peer.close();
     await Promise.all([closing, pending]);
     expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
-    expect(await store.catalog("task.read", { id: "task" })).toMatchObject({ status: "idle" });
+    expect(readTask(store, "task")).toMatchObject({ status: "idle" });
   } finally {
     await Promise.all([owner.close(), peer.close()]);
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
 test("Web 持锁进程不退出时宿主崩溃也能解除运行状态", async () => {
   const directory = await mkdtemp(join(tmpdir(), "host-exit-"));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const script = join(directory, "exit.mjs");
   const server = createRustWebServer({ staticRoot: directory }, directory, process.env, script);
   try {
     await writeFile(script, 'process.stdin.once("data",()=>process.exit(1))');
     const origin = await server.listen({ host: "127.0.0.1", port: 0 });
-    await store.catalog("task.put", {
-      id: "task",
-      projectId: null,
-      provider: "codex",
-      sessionId: "session",
-      title: "test",
-      cwd: directory,
-      updatedAt: 1,
-      pinned: false,
-      archived: false,
-      status: "active",
-    });
+    store
+      .prepare("INSERT INTO managed_tasks VALUES('task',?, ?,?,'codex','session',?,0,0,'active')")
+      .run(null, "test", directory, 1);
     expect((await fetch(origin + "/v1/acp/registry/progress")).status).toBe(503);
     await expect
-      .poll(() => store.catalog("task.read", { id: "task" }), { timeout: 5000 })
+      .poll(() => readTask(store, "task"), { timeout: 5000 })
       .toMatchObject({ status: "idle", sessionId: "session" });
   } finally {
     await server.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -2104,7 +2027,7 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
   const after = join(directory, "after");
   const data = join(directory, "data");
   await mkdir(data);
-  const store = await SqliteStateRepository.open(join(data, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(data, "state-v2.sqlite3"));
   // 使用真正的编译宿主，只替换外部 Agent。夹具仅声明 loadSession，续聊必须恢复原绑定。
   const agents = join(data, "engines/acp/agents");
   await mkdir(agents, { recursive: true });
@@ -2159,9 +2082,9 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
     });
     expect(created.status).toBe(201);
     const { taskId } = (await created.json()) as { taskId: string };
-    const read = () => store.catalog("task.read", { id: taskId });
+    const read = () => readTask(store, taskId);
     await expect.poll(read, { timeout: 10000 }).toMatchObject({ status: "idle", cwd: before });
-    const sessionId = (await read())?.sessionId;
+    const sessionId = read()?.["sessionId"];
     expect(sessionId).toBeTypeOf("string");
     await first.close();
 
@@ -2196,7 +2119,7 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
     });
   } finally {
     await Promise.all([first.close(), second.close(), restricted.close()]);
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 });

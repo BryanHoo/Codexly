@@ -33,7 +33,6 @@
     "react-i18next": "catalog:",
     "streamdown": "catalog:",
     "tailwind-merge": "catalog:",
-    "tw-animate-css": "catalog:",
     "uuid": "catalog:",
     "zustand": "catalog:"
   },

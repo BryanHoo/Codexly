@@ -1,28 +1,26 @@
+import preferences from "../packages/protocol/src/application-preferences-sql.json" with { type: "json" };
 import { registerFixtureAgents } from "./rust-web-server.js";
 import { createRustWebServer } from "./rust-web-server.js";
 import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { ApplicationPreferencesService } from "@codexly/core";
 import type { TaskSearchPage, SearchOccurrencesPage } from "@codexly/protocol";
-import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
+import { legacyDatabase, readTask, seedProject } from "./sqlite-fixture.js";
 
 it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、搜索和重启恢复", async ({
   onTestFinished,
 }) => {
   const root = await mkdtemp(join(tmpdir(), "codexly-acp-start-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
-  let store = await SqliteStateRepository.open(join(root, "state-v2.sqlite3"));
-  const project = await new LocalProjectRepository(store, store).register({
-    name: "Claude 项目",
-    roots: [{ path: root }],
-    idempotencyKey: "project",
-  });
-  await new ApplicationPreferencesService(store, () => Promise.resolve(undefined)).patch({
-    defaultAgent: "claude",
-    defaultModel: "model-a",
-  });
+  const store = legacyDatabase(join(root, "state-v2.sqlite3"));
+  const project = seedProject(store, "Claude 项目", root);
+  store.exec(preferences.schema);
+  store
+    .prepare(preferences.write)
+    .run(
+      JSON.stringify({ ...preferences.defaults, defaultAgent: "claude", defaultModel: "model-a" }),
+    );
   registerFixtureAgents(root);
   const offline = join(root, "codex-offline");
   const restore = join(root, "claude-restore");
@@ -54,12 +52,7 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
       { ...process.env, CODEXLY_FIXTURE_CONTROL: root },
     );
     address = await app.listen({ host: "127.0.0.1", port: 0 });
-    return {
-      stop: async () => {
-        await app.close();
-        await store.close();
-      },
-    };
+    return app;
   };
   let running = await start(),
     historyPath = "";
@@ -71,7 +64,9 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
     const created = (await request(`/v1/projects/${project.id}/tasks`, { engine: "claude" })) as {
       task: { id: string };
     };
-    await store.catalog("task.patch", { id: created.task.id, title: "保留手动标题" });
+    store
+      .prepare("UPDATE managed_tasks SET title=? WHERE id=?")
+      .run("保留手动标题", created.task.id);
     historyPath = `/v1/projects/${project.id}/tasks/${created.task.id}`;
     await request(`/v1/projects/${project.id}/submissions`, {
       type: "acp-prompt",
@@ -92,8 +87,8 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
       { timeout: 10_000 },
     );
     await vi.waitFor(
-      async () => {
-        expect((await store.catalog("task.read", { id: created.task.id }))?.status).toBe("idle");
+      () => {
+        expect(readTask(store, created.task.id)?.["status"]).toBe("idle");
       },
       { timeout: 10_000 },
     );
@@ -115,13 +110,11 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
     const codexTask = (await request(`/v1/projects/${project.id}/tasks`, { engine: "codex" })) as {
       task: { id: string };
     };
-    await store.catalog("task.patch", {
-      id: codexTask.task.id,
-      sessionId: "external-codex-history",
-    });
+    store
+      .prepare("UPDATE managed_tasks SET session_id=? WHERE id=?")
+      .run("external-codex-history", codexTask.task.id);
     // 尚无本地投影的离线引擎必须明确报不可用，不能把旧 SDK 当作回退搜索源。
-    await running.stop();
-    store = await SqliteStateRepository.open(join(root, "state-v2.sqlite3"));
+    await running.close();
     address = undefined;
     await writeFile(offline, "");
     await writeFile(launches, "");
@@ -154,15 +147,16 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
     ).toMatchObject({ data: [{ task: { engine: "claude" } }], unavailableEngines: ["codex"] });
     expect(await readLines(loaded)).toEqual([]);
     await rm(restore);
-    const binding = await store.catalog("task.read", { id: created.task.id });
+    const binding = readTask(store, created.task.id);
     await vi.waitFor(
       async () => {
-        expect(await readLines(loaded)).toEqual([binding?.sessionId]);
+        expect(await readLines(loaded)).toEqual([binding?.["sessionId"]]);
       },
       { timeout: 10_000 },
     );
   } finally {
     await rm(restore, { force: true });
-    await running.stop();
+    await running.close();
+    store.close();
   }
 });

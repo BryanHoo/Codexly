@@ -16,8 +16,7 @@ export function isGenerationEnabled(
   return preferences?.[field] ?? generationDefaults[field];
 }
 
-export const legacyGlobalInstructions = contract.legacyInstructions;
-export const MAX_ACP_GLOBAL_INSTRUCTIONS_LENGTH = legacyGlobalInstructions.maxLength;
+export const MAX_ACP_GLOBAL_INSTRUCTIONS_LENGTH = contract.legacyInstructions.maxLength;
 
 /** 应用偏好不包含模型运行参数；null 模型表示沿用 ACP agent 当前默认值。 */
 export const ApplicationPreferencesSchema = Type.Object(
@@ -103,6 +102,3 @@ export const ApplicationPreferencesPatchSchema = Type.Union([
 export type ApplicationPreferencesPatch = Static<typeof ApplicationPreferencesPatchSchema>;
 export const isApplicationPreferences = (value: unknown): value is ApplicationPreferences =>
   Value.Check(ApplicationPreferencesSchema, value);
-export const isApplicationPreferencesPatch = (
-  value: unknown,
-): value is ApplicationPreferencesPatch => Value.Check(ApplicationPreferencesPatchSchema, value);

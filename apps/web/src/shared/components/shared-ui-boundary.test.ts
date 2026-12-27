@@ -22,6 +22,13 @@ const primitives = [
   "tooltip",
 ];
 
+// 平台可以直接导入共享包。需要保留本地入口时，只允许原样转发。
+function checkReExport(file: string, shared: string) {
+  if (existsSync(file)) {
+    expect(readFileSync(file, "utf8").trim()).toBe(`export * from "${shared}";`);
+  }
+}
+
 describe("共享 UI 边界", () => {
   it("缓存策略与代码查看器只保留一份实现，平台只注入文案和兼容参数", () => {
     for (const app of ["desktop", "apps/web"]) {
@@ -30,9 +37,7 @@ describe("共享 UI 边界", () => {
         ["app/snapshot-memory.ts", "@codexly/frontend-core/snapshot-memory"],
         ["shared/components/agent/code-token-cache.ts", "@codexly/ui/agent/code-token-cache"],
       ] as const) {
-        expect(readFileSync(join(root, app, `src/${path}`), "utf8").trim()).toBe(
-          `export * from "${shared}";`,
-        );
+        checkReExport(join(root, app, "src", path), shared);
       }
       const viewer = readFileSync(
         join(root, app, "src/shared/components/agent/code-block.tsx"),
@@ -58,11 +63,10 @@ describe("共享 UI 边界", () => {
     for (const name of primitives) {
       expect(existsSync(join(uiRoot, `src/core/${name}.tsx`))).toBe(true);
       for (const app of ["desktop", "apps/web"]) {
-        const local = readFileSync(
+        checkReExport(
           join(root, app, `src/shared/components/core/${name}.tsx`),
-          "utf8",
+          `@codexly/ui/core/${name}`,
         );
-        expect(local.trim()).toBe(`export * from "@codexly/ui/core/${name}";`);
       }
     }
   });

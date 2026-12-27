@@ -1,5 +1,5 @@
 import { createRustWebServer, registerFixtureAgents } from "../src/rust-web-server.js";
-import { LocalProjectRepository, SqliteStateRepository } from "@codexly/server";
+import { legacyDatabase, readTask, seedProject } from "../src/sqlite-fixture.js";
 import { CodexlyClient } from "@codexly/client";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -22,7 +22,7 @@ it("refreshes overlapping snapshots after an HTTP commit and pushes the new HEAD
     { staticRoot: join(temporaryRoot, "web"), workspaceRoots: [root] },
     temporaryRoot,
   );
-  const store = await SqliteStateRepository.open(join(temporaryRoot, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(temporaryRoot, "state-v2.sqlite3"));
   try {
     await executeFile("git", ["init", "--initial-branch=main", root]);
     await executeFile("git", ["init", "--bare", remote]);
@@ -33,11 +33,7 @@ it("refreshes overlapping snapshots after an HTTP commit and pushes the new HEAD
     await git(root, "commit", "-m", "chore(test): 初始化仓库");
     await git(root, "remote", "add", "origin", remote);
     await git(root, "push", "--set-upstream", "origin", "main");
-    const project = await new LocalProjectRepository(store, store).register({
-      idempotencyKey: "register",
-      name: "repo",
-      roots: [{ path: root }],
-    });
+    const project = seedProject(store, "repo", root);
     const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const client = new CodexlyClient({ baseUrl });
     await writeFile(join(root, "change.txt"), "after\n");
@@ -123,14 +119,14 @@ it("refreshes overlapping snapshots after an HTTP commit and pushes the new HEAD
     expect((await git(remote, "rev-parse", "main")).stdout.trim()).toBe(committed.commitSha);
   } finally {
     await app.close();
-    await store.close();
+    store.close();
     await rm(temporaryRoot, { force: true, recursive: true });
   }
 });
 
 it("commits a large HTTP selection in one commit and keeps the unselected index entry", async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "codexly-large-commit-")));
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const root = join(directory, "repository");
   const app = createRustWebServer(
     { staticRoot: join(directory, "web"), workspaceRoots: [root] },
@@ -153,11 +149,7 @@ it("commits a large HTTP selection in one commit and keeps the unselected index 
     await git(root, "add", "--", "staged", "unselected.txt");
     const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const client = new CodexlyClient({ baseUrl });
-    const project = await new LocalProjectRepository(store, store).register({
-      name: "large",
-      roots: [{ path: root }],
-      idempotencyKey: "add",
-    });
+    const project = seedProject(store, "large", root);
     const status = await client.getProjectGitStatus(project.id, { rootPath: root });
     await client.commitProjectChanges(project.id, root, {
       action: "commit",
@@ -173,7 +165,7 @@ it("commits a large HTTP selection in one commit and keeps the unselected index 
     );
   } finally {
     await app.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);
@@ -182,7 +174,7 @@ it("keeps task worktrees under the original project until opened independently",
   const directory = await realpath(await mkdtemp(join(tmpdir(), "codexly-worktree-test-")));
   const root = join(directory, "source");
   registerFixtureAgents(directory);
-  const store = await SqliteStateRepository.open(join(directory, "state-v2.sqlite3"));
+  const store = legacyDatabase(join(directory, "state-v2.sqlite3"));
   const app = createRustWebServer(
     { staticRoot: join(directory, "web"), workspaceRoots: [root] },
     directory,
@@ -192,11 +184,7 @@ it("keeps task worktrees under the original project until opened independently",
     await git(root, "config", "user.name", "Codexly Test");
     await git(root, "config", "user.email", "codexly@example.invalid");
     await git(root, "commit", "--allow-empty", "-m", "initial");
-    const project = await new LocalProjectRepository(store, store).register({
-      name: "source",
-      roots: [{ path: root }],
-      idempotencyKey: "add",
-    });
+    const project = seedProject(store, "source", root);
     const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const client = new CodexlyClient({ baseUrl });
     const status = () => client.getProjectGitStatus(project.id, { rootPath: root });
@@ -215,7 +203,7 @@ it("keeps task worktrees under the original project until opened independently",
       engine: "claude",
     });
     expect(task.task.projectId).toBe(project.id);
-    expect(await store.catalog("task.read", { id: task.task.id })).toMatchObject({
+    expect(readTask(store, task.task.id)).toMatchObject({
       cwd: worktreePath,
       projectId: project.id,
     });
@@ -237,7 +225,7 @@ it("keeps task worktrees under the original project until opened independently",
     ).rejects.toMatchObject({ status: 409 });
   } finally {
     await app.close();
-    await store.close();
+    store.close();
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);

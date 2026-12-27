@@ -100,10 +100,10 @@
 
 ## 常用提示词契约
 
-- Web、移动浏览器和桌面共用服务宿主用户的 `~/.codexly/state.sqlite3`；共享 SQL 在 `packages/protocol/src/saved-prompts-sql.json`，Node 通过 SQLite Worker、桌面通过 Tauri 原生目录命令执行，不启动引擎，不让桌面绕行 HTTP。
+- Web、移动浏览器和桌面共用服务宿主用户的 `~/.codexly/state-v2.sqlite3`；共享 SQL 在 `packages/protocol/src/saved-prompts-sql.json`，Web 与桌面均通过 Rust 目录服务执行，不启动引擎，不让桌面绕行 HTTP。
 - 两端装配统一的 `saved-prompts-sync.ts` 协调器，按单条提示词保存或删除，禁止以旧列表覆盖另一端数据。首次按 ID 分批迁移旧 localStorage；成功导入后才清理源数据，失败可重试且保留可见快照。持久导入回执独立于记录保留，避免重试复活已删除提示词。
 - 多分屏共用一份快照和一组前台监听；首个订阅、窗口聚焦及恢复可见时刷新，无后台轮询。迟到读取与保存串行，失败保留当前快照和编辑草稿；项目删除由数据库触发器清理该项目的提示词。
-- 同步回归入口：Server `saved-prompts.test.ts`、Client `http-client-saved-prompts.test.ts`、Frontend Core `saved-prompts-sync.test.ts`、Rust `local_catalog::saved_prompts::tests`、桌面双浏览器 `saved-prompts-sync.browser.test.tsx`，Web 三浏览器 `app-shell-saved-prompts.spec.ts`。
+- 同步回归入口：Client `http-client-saved-prompts.test.ts`、Frontend Core `saved-prompts-sync.test.ts`、Rust `local_catalog::saved_prompts::tests`、桌面双浏览器 `saved-prompts-sync.browser.test.tsx`，Web 三浏览器 `app-shell-saved-prompts.spec.ts`。
 
 - 标题（`name`）是唯一搜索依据；`/` 保留命令与 Skills，`#` 仅列出当前项目可用的自定义提示词。两端复用 [触发解析](../../../../packages/frontend-core/src/prompt-trigger.ts) 与 [提示词存储](../../../../packages/frontend-core/src/saved-prompts.ts)，标题支持内部空格。
 - 同范围标题去除首尾空白后按大小写不敏感规则去重；项目同名标题覆盖全局标题，其他项目不可见。旧存储的 `shortcut` 不再参与匹配，旧版同名记录按 ID 全部保留，允许在原范围内编辑正文；写入仅保留当前字段。
@@ -126,7 +126,7 @@
 - 异步问题的本地处理身份由回合、完整问题及选项和同文出现次序确定，不绑定可能重建的原生消息 ID。已回答、已关闭与在途草稿均使用稳定身份；原生活动通知仍使用原生 ID，并兼容旧版原生 ID 记录。真正再次提出的同文问题保持独立。
 - Web 回答或关闭成功后，先取消在途问题查询，再写入最新集合，避免较晚返回的旧查询复活问题。持久回答补回历史时，只在对应问题与下一次同文提问之间识别原生回执，不复用后一次回答。
 - 同一运行时合并历史快照、`item.started` / `item.completed` 和 `turn.completed` 时均保留已确认的 `identityAliases`；实时事件或终态摘要省略别名不能撤销身份关系，否则随后补回的持久回答会重复出现在助手回复之后。原生回答与持久回答交替使用各自 ID 时仍在原位置接管为唯一实体。仅依据明确 ID 关系合并，不因正文相同合并独立消息。两端真实 Store 共用 `testing/task-identity-contract.ts` 验证三类事件后反复恢复及顺序稳定；新 session 继续丢弃旧身份。
-- 回归入口：共享 `prompt-delivery.test.ts`、两端 `composer-queue-state.test.ts`、Web `use-async-questions.test.tsx`、Core `async-question.test.ts` 及桌面 `async-question-projection.test.ts`、`async-question-dock.browser.test.tsx`。聊天流式连续性继续由 Web `app-shell-async-questions.spec.ts` / `app-shell-runtime-queue.spec.ts` 与桌面 `task-timeline-running.browser.test.tsx` 验证。
+- 回归入口：共享 `prompt-delivery.test.ts`、两端 `composer-queue-state.test.ts`、Web `use-async-questions.test.tsx` 及桌面 `async-question-projection.test.ts`、`async-question-dock.browser.test.tsx`。聊天流式连续性继续由 Web `app-shell-async-questions.spec.ts` / `app-shell-runtime-queue.spec.ts` 与桌面 `task-timeline-running.browser.test.tsx` 验证。
 - 即时引导受 ACP 会话公布的能力约束。提交生命周期沿用 TanStack Query 的查询取消与缓存写入约定。
 
 ## 任务事件消费与双端回放

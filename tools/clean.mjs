@@ -13,12 +13,9 @@ await Promise.all(
     "apps/web/tsconfig.app.tsbuildinfo",
     "apps/web/tsconfig.node.tsbuildinfo",
     "packages/client/tsconfig.tsbuildinfo",
-    "packages/core/tsconfig.tsbuildinfo",
     "packages/protocol/tsconfig.tsbuildinfo",
     "packages/frontend-core/tsconfig.tsbuildinfo",
-    "packages/provider-acp/tsconfig.tsbuildinfo",
     "packages/ui/tsconfig.tsbuildinfo",
-    "packages/server/tsconfig.tsbuildinfo",
     "tests/tsconfig.tsbuildinfo",
   ].map((path) => rm(path, { force: true, recursive: true })),
 );

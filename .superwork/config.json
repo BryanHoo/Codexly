@@ -24,7 +24,7 @@
     },
     {
       "name": "core",
-      "path": "packages/core",
+      "path": "crates/service",
       "layers": ["shared"]
     },
     {
@@ -44,12 +44,12 @@
     },
     {
       "name": "provider-acp",
-      "path": "packages/provider-acp",
+      "path": "crates/acp-host",
       "layers": ["backend"]
     },
     {
       "name": "server",
-      "path": "packages/server",
+      "path": "crates/web-server",
       "layers": ["backend"]
     }
   ],

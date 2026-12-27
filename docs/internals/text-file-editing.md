@@ -66,7 +66,7 @@ Web 编辑的是**服务端机器上的项目文件**。Windows 浏览器访问 
 - 目录根选择按完整目录边界匹配，嵌套时选择最长根；只对 Windows 路径忽略大小写，不能把 Linux 的 `Work` 与 `work` 合并。
 - JSON 请求与响应传递原始 UTF-8 文本。保存沿用文件的 LF/CRLF、BOM 和版本校验，不按浏览器系统转换换行；中文、表情以及路径中的空格、`#`、`&`、`+`、`%` 均需往返保真。UTF-16、GBK 等编码仍按不支持编辑处理，不进行隐式转码。
 
-HTTP 边界回归为 `packages/server/src/routes/project-text-file-routes.test.ts`，分别携带 Windows/Linux 浏览器标识并验证 LF/CRLF、BOM、特殊路径字符和旧版本冲突。共享路径及身份回归为 `host-path.test.ts`、`document-presentation.test.ts`；原生对应 `workspace::text_files` 和 `workspace::files`。浏览器标识测试不能替代 Windows/Linux 真机的文件系统权限、锁占用及原生 WebView 验证。
+HTTP 边界回归为 `src/rust-web-server.test.ts`，覆盖授权目录和版本冲突。共享路径及身份回归为 `host-path.test.ts`、`document-presentation.test.ts`；原生对应 `workspace::text_files` 和 `workspace::files`。浏览器标识测试不能替代 Windows/Linux 真机的文件系统权限、锁占用及原生 WebView 验证。
 
 ## 数据与性能约束
 

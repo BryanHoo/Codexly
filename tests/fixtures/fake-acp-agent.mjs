@@ -39,7 +39,7 @@ const text = (sessionId, value) =>
   });
 
 // 测试 Agent 使用与生产宿主相同的 ACP v1 stdio 通道，事件由共享 Provider 投影。
-createInterface({ input: process.stdin }).on("line", (line) => {
+createInterface({ input: process.stdin }).on("line", async (line) => {
   const { id, method, params } = JSON.parse(line);
   const reply = (result) => send({ id, result });
   switch (method) {
@@ -96,6 +96,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         .filter(({ type }) => type === "text")
         .map(({ text }) => text)
         .join("\n");
+      if (engine === "acp-eval" && control) {
+        // 只在评测专用登记下接收合成素材，普通测试不会触发模型请求。
+        const model = process.env.CODEXLY_EVAL_MODEL?.trim();
+        const output = model ? await generateLocally(model, input) : process.argv[3];
+        writeFileSync(join(control, "sample.json"), JSON.stringify({ prompt: input, output }));
+        text(sessionId, output);
+        reply({ stopReason: "end_turn" });
+        return;
+      }
       if (input.includes("Selected changes:") || input.includes("测试优化请求")) {
         if (control && existsSync(join(control, "hold-generation"))) {
           prompts.set(sessionId, id);
@@ -157,3 +166,23 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       if (id !== undefined) send({ id, error: { code: -32601, message: "Method not found" } });
   }
 });
+
+async function generateLocally(model, prompt) {
+  // Ollama 只接收合成素材和生产 Prompt。保持自由输出，才能测出模型是否遵守 JSON 约定。
+  const result = await fetch("http://127.0.0.1:11434/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "user", content: prompt }],
+      stream: false,
+      options: { temperature: 0 },
+    }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!result.ok) throw new Error(`Ollama ${model} 返回 HTTP ${String(result.status)}`);
+  const body = await result.json();
+  if (typeof body.message?.content !== "string" || body.message.tool_calls?.length)
+    throw new Error("本地模型必须返回文本且不能调用工具");
+  return body.message.content;
+}

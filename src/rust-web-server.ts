@@ -4,7 +4,6 @@ import { homedir } from "node:os";
 import { withoutLanPassword } from "./lan-access.js";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import type { CodexlyAccessOptions } from "@codexly/server";
 
 const directory = new URL("../dist/", import.meta.url);
 export const binary = fileURLToPath(
@@ -15,7 +14,7 @@ export const binary = fileURLToPath(
 );
 
 export interface WebOptions {
-  access?: CodexlyAccessOptions;
+  access?: { pairingCode: string; sessionTtlMs?: number };
   allowExternalFiles?: boolean;
   allowedHosts?: readonly string[];
   staticRoot: string;

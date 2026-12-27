@@ -7,8 +7,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync as Database } from "node:sqlite";
 import { afterEach, expect, it } from "vitest";
 import schema from "../packages/protocol/src/local-catalog-schema.json" with { type: "json" };
-import { SQLITE_MIGRATIONS } from "../packages/server/src/sqlite-state-migrations.js";
-import { SqliteStateRepository } from "@codexly/server";
+import { legacyDatabase, readTask } from "../src/sqlite-fixture.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -30,29 +29,25 @@ async function migrate(target: string, sources: string[]) {
     synchronous: "full",
     writable: true,
   });
-  return SqliteStateRepository.open(target);
+  return new Database(target);
 }
 
 it("同目录 v16 旧库保持原样，只有新库执行后续迁移", async () => {
   const root = await mkdtemp(join(tmpdir(), "codexly-v16-"));
   roots.push(root);
   const legacy = join(root, "state.sqlite3");
-  const options = { migrations: SQLITE_MIGRATIONS.filter(({ version }) => version <= 16) };
-  const original = await SqliteStateRepository.open(legacy, options);
-  await original.close();
+  legacyDatabase(legacy, 16).close();
   const before = await readFile(legacy);
-  const upgraded = await migrate(join(root, "state-v2.sqlite3"), []);
-  try {
-    expect(await upgraded.diagnose()).toMatchObject({ migrationVersion: 35, integrityCheck: "ok" });
-  } finally {
-    await upgraded.close();
-  }
+  (await migrate(join(root, "state-v2.sqlite3"), [])).close();
   expect((await readFile(legacy)).equals(before)).toBe(true);
-  const reopened = await SqliteStateRepository.open(legacy, options);
+  const reopened = new Database(legacy);
   try {
-    expect(await reopened.diagnose()).toMatchObject({ migrationVersion: 16, writable: true });
+    expect(reopened.prepare("SELECT max(version) AS v FROM schema_migrations").get()).toEqual({
+      v: 16,
+    });
+    reopened.exec("BEGIN IMMEDIATE; ROLLBACK");
   } finally {
-    await reopened.close();
+    reopened.close();
   }
 });
 
@@ -61,7 +56,7 @@ it("merges Windows extended paths with the corresponding Web project", async () 
   roots.push(root);
   const sources = [join(root, "web"), join(root, "desktop")];
   const databases: Database[] = [];
-  let repository: SqliteStateRepository | undefined;
+  let repository: Database | undefined;
   try {
     for (const [index, source] of sources.entries()) {
       await mkdir(source);
@@ -76,9 +71,9 @@ it("merges Windows extended paths with the corresponding Web project", async () 
       );
     }
     repository = await migrate(join(root, ".codexly", "state-v2.sqlite3"), sources);
-    expect(await repository.catalog("project.list", undefined)).toHaveLength(1);
+    expect(repository.prepare("SELECT id FROM managed_projects").all()).toHaveLength(1);
   } finally {
-    await repository?.close();
+    repository?.close();
     for (const db of databases) db.close();
   }
 });
@@ -91,7 +86,7 @@ it("merges Web and desktop WAL histories once and shares subsequent commits", as
   const target = join(root, ".codexly", "state-v2.sqlite3");
   await mkdir(web);
   await mkdir(desktop);
-  const oldWeb = await SqliteStateRepository.open(join(web, "state.sqlite3"));
+  const oldWeb = legacyDatabase(join(web, "state.sqlite3"));
   const oldDesktop = new Database(join(desktop, "catalog.sqlite3"));
   oldDesktop.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;");
   oldDesktop.exec(schema.sql);
@@ -112,24 +107,8 @@ it("merges Web and desktop WAL histories once and shares subsequent commits", as
       0,
       "idle",
     );
-  await oldWeb.catalog("project.put", {
-    id: "web-project",
-    name: "Web",
-    path: "/workspace",
-    createdAt: "2026-01-01",
-  });
-  await oldWeb.catalog("task.put", {
-    id: "web-task",
-    projectId: "web-project",
-    title: "Codex 历史",
-    cwd: "/workspace",
-    provider: "codex",
-    sessionId: "codex-session",
-    updatedAt: 1,
-    pinned: false,
-    archived: false,
-    status: "idle",
-  });
+  oldWeb.exec(`INSERT INTO managed_projects VALUES('web-project','Web','/workspace','2026-01-01',0);
+    INSERT INTO managed_tasks VALUES ('web-task','web-project','Codex 历史','/workspace','codex','codex-session',1,0,0,'idle')`);
   await writeFile(join(desktop, "app.json"), '{"version":1,"preferences":{}}');
   await mkdir(join(desktop, "attachments", "desktop-project"), { recursive: true });
   await writeFile(join(desktop, "attachments", "desktop-project", "image.png"), "image");
@@ -153,15 +132,16 @@ it("merges Web and desktop WAL histories once and shares subsequent commits", as
   );
   await mkdir(join(web, "engines", "claude"), { recursive: true });
   await writeFile(join(web, "engines", "claude", "history.json"), "history");
-  let repository: SqliteStateRepository | undefined;
+  let repository: Database | undefined;
   try {
     repository = await migrate(target, [web, desktop]);
     expect(
-      (await repository.catalog("task.bindings", undefined)).map((task) => task.id).sort(),
+      repository
+        .prepare("SELECT id FROM managed_tasks ORDER BY id")
+        .all()
+        .map((task) => task["id"]),
     ).toEqual(["desktop-task", "web-task"]);
-    expect((await repository.catalog("task.read", { id: "desktop-task" }))?.projectId).toBe(
-      "web-project",
-    );
+    expect(readTask(repository, "desktop-task")?.["projectId"]).toBe("web-project");
     expect(await readFile(join(root, ".codexly", "app.json"), "utf8")).toContain('"version":1');
     expect(
       await readFile(join(root, ".codexly", "attachments", "web-project", "image.png"), "utf8"),
@@ -187,16 +167,20 @@ it("merges Web and desktop WAL histories once and shares subsequent commits", as
       .run("external-project", "外部创建", "/external", "2026-01-01", 1);
     external.prepare("UPDATE managed_tasks SET title=? WHERE id=?").run("跨进程修改", "web-task");
     external.close();
-    expect((await repository.catalog("task.read", { id: "web-task" }))?.title).toBe("跨进程修改");
-    expect((await repository.read("external-project"))?.name).toBe("外部创建");
-    await repository.catalog("task.remove", { id: "desktop-task" });
-    await repository.close();
+    expect(readTask(repository, "web-task")?.["title"]).toBe("跨进程修改");
+    expect(
+      repository.prepare("SELECT name FROM managed_projects WHERE id='external-project'").get()?.[
+        "name"
+      ],
+    ).toBe("外部创建");
+    repository.exec("DELETE FROM managed_tasks WHERE id='desktop-task'");
+    repository.close();
     repository = await migrate(target, [web, desktop]);
-    expect(await repository.catalog("task.read", { id: "desktop-task" })).toBeNull();
-    expect(await oldWeb.catalog("task.read", { id: "web-task" })).not.toBeNull();
+    expect(readTask(repository, "desktop-task")).toBeUndefined();
+    expect(oldWeb.prepare("SELECT id FROM managed_tasks WHERE id='web-task'").get()).toBeDefined();
   } finally {
-    await repository?.close();
-    await oldWeb.close();
+    repository?.close();
+    oldWeb.close();
     oldDesktop.close();
   }
 });
@@ -243,13 +227,13 @@ it.each(["state.sqlite3", "catalog.sqlite3"])(
       try {
         for (const [index, path] of paths.entries()) {
           const id = `p${String(index)}`;
-          expect((await repository.catalog("project.read", { id }))?.path).toBe(
-            index === 4 ? "D:\\Other" : path,
-          );
-          expect((await repository.catalog("task.read", { id }))?.projectId).toBe(id);
+          expect(
+            repository.prepare("SELECT path FROM managed_projects WHERE id=?").get(id)?.["path"],
+          ).toBe(index === 4 ? "D:\\Other" : path);
+          expect(readTask(repository, id)?.["projectId"]).toBe(id);
         }
       } finally {
-        await repository.close();
+        repository.close();
       }
     }
   },
@@ -259,11 +243,7 @@ it("从 v14 恢复缺失的设置列，再完成项目来源迁移", async () =>
   const root = await mkdtemp(join(tmpdir(), "codexly-v14-"));
   roots.push(root);
   const legacy = join(root, "state.sqlite3");
-  const original = await SqliteStateRepository.open(legacy, {
-    migrations: SQLITE_MIGRATIONS.filter(({ version }) => version <= 14),
-  });
-  await original.close();
-  const seed = new Database(legacy);
+  const seed = legacyDatabase(legacy, 14);
   try {
     seed.exec(`INSERT INTO global_settings(id,approval_policy,approvals_reviewer,model,reasoning_effort,sandbox_mode,updated_at)
       VALUES(1,'untrusted','user','test','high','read-only','2026-01-01');
@@ -298,16 +278,8 @@ it("v26 写入版本记录失败时回滚增列，重启后只升级一次并保
   const root = await mkdtemp(join(tmpdir(), "codexly-v25-"));
   roots.push(root);
   const target = join(root, "state-v2.sqlite3");
-  // 当前 Worker 的预编译语句依赖 v31 的列，直接执行冻结 SQL 构造真实的 v25。
-  const db = new Database(target);
+  const db = legacyDatabase(target, 25);
   try {
-    db.exec(
-      "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,name TEXT NOT NULL,applied_at TEXT NOT NULL) STRICT",
-    );
-    for (const { version, name, sql } of SQLITE_MIGRATIONS.slice(0, 25)) {
-      db.exec(sql);
-      db.prepare("INSERT INTO schema_migrations VALUES(?,?,datetime('now'))").run(version, name);
-    }
     db.exec(`INSERT INTO task_queue VALUES('temporary','t','q','m','{}','editing',0,'2026-01-01');
       CREATE TRIGGER interrupt BEFORE INSERT ON schema_migrations WHEN NEW.version=26
       BEGIN SELECT RAISE(ABORT,'injected interruption'); END;`);

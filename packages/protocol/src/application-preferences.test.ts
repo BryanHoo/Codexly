@@ -1,8 +1,17 @@
 import { expect, it } from "vitest";
 import { Value } from "@sinclair/typebox/value";
-import { ApplicationPreferencesPatchSchema } from "./application-preferences.js";
-import { ApplicationPreferencesSchema } from "./application-preferences.js";
-import workerSchema from "./application-preferences-schema.js";
+import {
+  ApplicationPreferencesPatchSchema,
+  isGenerationEnabled,
+} from "./application-preferences.js";
+
+it("旧偏好缺少开关时沿用生成默认值，显式禁用优先", () => {
+  expect(isGenerationEnabled(undefined, "autoTaskTitleEnabled")).toBe(true);
+  expect(isGenerationEnabled({}, "commitMessageGenerationEnabled")).toBe(true);
+  expect(isGenerationEnabled({}, "promptOptimizationEnabled")).toBe(false);
+  expect(isGenerationEnabled({ autoTaskTitleEnabled: false }, "autoTaskTitleEnabled")).toBe(false);
+});
+
 it("应用偏好保留原始模型和 null，拒绝缺失宠物身份、未知字段及未配对修改", () => {
   for (const value of [
     { defaultAgent: "claude", defaultModel: "raw/model" },
@@ -18,9 +27,6 @@ it("应用偏好保留原始模型和 null，拒绝缺失宠物身份、未知�
     { pet: { enabled: true, selectedPetId: null } },
   ])
     expect(Value.Check(ApplicationPreferencesPatchSchema, value)).toBe(false);
-});
-it("Node Worker 校验与公开 Schema 完全一致", () => {
-  expect(workerSchema).toEqual(ApplicationPreferencesSchema);
 });
 it("原生已有 iTerm2 偏好可以在共享私有记录保留", () => {
   expect(Value.Check(ApplicationPreferencesPatchSchema, { defaultOpenAppId: "iterm2" })).toBe(true);

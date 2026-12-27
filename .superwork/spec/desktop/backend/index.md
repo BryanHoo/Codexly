@@ -41,11 +41,11 @@
 
 ## ACP 分发与 macOS 支持
 
-- 编译后的 ACP 宿主通过有界异步 stdout 写入传递正文、工具更新和回合终态。写入回调确认背压前的帧已送入管道，不能只等待运行时发出 `drain`。回归入口为 `host-output.test.ts` 和 `pnpm test:acp-host`。
+- 宿主通过有界通道输出正文、工具更新和回合终态。通过 `pnpm test:acp-host` 验证编译产物的协议和背压行为。
 
 - macOS 仅 Modern 14.5 / Safari 17.5，禁止恢复 Legacy 构建、兼容渲染器或独立更新清单。
-- 共享 ACP Bun 宿主只能有一份，使用 Tauri externalBin 参与签名 / 公证；资源只携带共享宿主及许可，Agent 按本机发现和用户选择安装。旧版包含引擎的资源清单继续可读。安装后不能用签名前摘要判断签名后的程序损坏。
-- 桌面 ACP 宿主使用锁定的 Bun Canary 原生 AOT，构建环境的平台和架构须与目标匹配。CI 在 macOS Apple Silicon / Intel、Windows 与 Ubuntu 运行编译产物的协议及附件 Worker 测试。
+- 共享 ACP Rust 宿主只能有一份，使用 Tauri externalBin 参与签名 / 公证；资源只携带共享宿主及许可，Agent 按本机发现和用户选择安装。旧版包含引擎的资源清单继续可读。安装后不能用签名前摘要判断签名后的程序损坏。
+- 桌面与 Web 从 `crates/acp-host` 构建目标平台的宿主。CI 在 macOS Apple Silicon / Intel、Windows 与 Ubuntu 运行编译产物的协议、队列和附件测试。
 - 生产加载必须使用声明 sidecar 布局的清单和应用同级宿主，缺失时明确失败，禁止回退资源目录中的未签名宿主。
 - 桌面调度器只加载 ACP 计划。旧版计划和运行记录不参与调度或迁移。
 

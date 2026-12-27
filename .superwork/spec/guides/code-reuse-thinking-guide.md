@@ -3,11 +3,11 @@
 ## 代码归属
 
 - `packages/protocol` 维护公开 Schema、事件与共享 SQL 契约，不依赖其他内部包。
-- `packages/core` 维护领域规则、Provider 与 Repository 端口，只依赖 Protocol。
+- `crates/service` 维护两端共用的存储、任务、文件、Git 和调度逻辑。
 - `packages/frontend-core` 维护与平台无关的视图模型、增量处理和状态推导。
 - `packages/ui` 维护两端共用 React 组件，复用 Frontend Core，通过 props 接收平台行为和文案。
 - `packages/client` 维护 Web HTTP/WebSocket 传输；桌面传输留在 `desktop/src/platform/tauri`，避免为复用界面绕行 Web 服务。
-- Provider 实现 Core 端口，Server 负责交付装配；依赖边界以根 `dependency-cruiser.config.cjs` 与各包 README 为准。
+- `crates/acp-host` 负责智能体接入，`crates/web-server` 和桌面应用各自负责传输、授权与装配。
 
 ## 可复用示例
 

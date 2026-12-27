@@ -6,7 +6,11 @@ import type { ReactNode } from "react";
 import { changeAppLanguage } from "../../../i18n/i18n.js";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { GlobalSettingsPage } from "./global-settings-page.js";
-import { AgentSettingsPanel } from "./agent-settings-panel.js";
+import {
+  AcpDefaultSettings,
+  acpDefaultSettingsLabels,
+} from "@codexly/ui/core/acp-default-settings";
+import { SettingsField, SettingsSelect } from "./global-settings-fields.js";
 import { resolveGlobalSettingsModel } from "./global-settings-model.js";
 import { CodexlyClient } from "@codexly/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -145,7 +149,15 @@ describe("GlobalSettingsPage", () => {
   );
 
   it("智能体设置只呈现 ACP 公布的原始控件，不添加厂商参数", async () => {
-    const markup = await renderSettingsDialog(<AgentSettingsPanel client={new CodexlyClient()} />);
+    const markup = await renderSettingsDialog(
+      <AcpDefaultSettings
+        client={new CodexlyClient()}
+        engine="codex"
+        Field={SettingsField}
+        Select={SettingsSelect}
+        labels={acpDefaultSettingsLabels["zh-CN"]}
+      />,
+    );
     expect(markup).toContain('aria-label="ACP 模型"');
     expect(markup).toContain("原始模型");
     expect(markup).not.toContain('type="number"');

@@ -30,7 +30,7 @@ pnpm tauri:local        # 本地无签名测试打包（跳过自动更新产物
 
 增量检查包含受影响项目和下游的类型检查、变更源码的 lint、同目录同名前缀的单元测试，以及 Knip 的未引用文件检查。桌面 Rust 变更会触发 `cargo check`。修改自动标题、提交说明或提示词优化时，可运行 `pnpm eval:prompts`，模型评测步骤见 [Prompt 离线评测](evals/README.md)。
 
-提交前必须通过 `pnpm check`。涉及浏览器工作流时，另行运行：
+提交前必须通过 `pnpm check`。涉及[共享 Rust 后端](docs/internals/rust-backend-architecture.md)时，在根目录执行 `cargo test --locked --manifest-path crates/Cargo.toml` 和 `pnpm test:acp-host`。涉及浏览器工作流时，另行运行：
 
 ```bash
 pnpm exec playwright install chromium

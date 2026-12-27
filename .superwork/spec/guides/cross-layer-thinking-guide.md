@@ -2,8 +2,8 @@
 
 ## 两条执行链路
 
-- Web / 移动浏览器：`apps/web` → `packages/client` → `packages/server` → Core 端口 → 共享 ACP 适配器。
-- 桌面：`desktop/src` → Tauri IPC → `desktop/src-tauri/src/application` → `domain` / `infrastructure`；智能体通过共享适配器的 ACP stdio 宿主执行。
+- Web / 移动浏览器从 `apps/web` 经 `packages/client` 访问 `crates/web-server`，由 `crates/service` 连接共享 ACP 宿主。
+- 桌面从 `desktop/src` 经 Tauri IPC 访问 `desktop/src-tauri/src/application`，通过同一服务库连接 ACP 宿主。
 
 ## 长期契约
 
@@ -17,5 +17,5 @@
 
 - [ ] 从输入 Schema 跟踪到执行、存储、事件投影和两端展示，核对取消、错误与重试。
 - [ ] 按 ACP 握手与会话能力处理配置和审批。
-- [ ] 修改共享存储时同时检查 Node 与 Rust 实现，覆盖迁移、幂等与并发读取。
+- [ ] 修改共享存储时同时检查 Web 和桌面入口，覆盖迁移、幂等与并发读取。
 - [ ] 运行相关协议 / Provider / 交付测试、`pnpm lint:architecture` 和两端类型检查；ACP 协议变化补充 `pnpm test:acp-host`。

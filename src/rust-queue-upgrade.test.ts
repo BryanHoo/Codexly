@@ -3,54 +3,42 @@ import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { SqliteStateRepository } from "@codexly/server";
+import { legacyDatabase } from "./sqlite-fixture.js";
 import { createRustWebServer, registerFixtureAgents } from "./rust-web-server.js";
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "queue-upgrade-"));
   registerFixtureAgents(root);
-  const store = await SqliteStateRepository.open(join(root, "state.sqlite3"));
+  const db = legacyDatabase(join(root, "state.sqlite3"));
   for (const id of ["t", "other"])
-    await store.catalog("task.put", {
-      id,
-      projectId: null,
-      title: "legacy",
-      cwd: root,
-      provider: "codex",
-      sessionId: null,
-      updatedAt: 1000,
-      pinned: false,
-      archived: false,
-      status: "idle",
-    });
+    db.prepare(
+      "INSERT INTO managed_tasks VALUES(?,NULL,'legacy',?,'codex',NULL,1000,0,0,'idle')",
+    ).run(id, root);
   const app = createRustWebServer({ staticRoot: join(root, "web"), standaloneCwd: root }, root, {
     ...process.env,
     TMPDIR: root,
     TEMP: root,
     TMP: root,
   });
-  const queue = async (id: string, attachment?: string) =>
-    store.addQueue({
-      projectId: "temporary",
-      taskId: "t",
-      clientUserMessageId: id,
-      id,
-      status: "queued",
-      input: {
-        type: "prompt",
-        text: id,
-        skills: [],
-        attachments: attachment ? [{ id: attachment }] : [],
-      },
-    });
+  const queue = (id: string, attachment?: string) => {
+    const input = {
+      type: "prompt",
+      text: id,
+      skills: [],
+      attachments: attachment ? [{ id: attachment }] : [],
+    };
+    db.prepare(
+      "INSERT INTO task_queue VALUES('temporary','t',?,?,?,'queued',(SELECT count(*) FROM task_queue),datetime('now'),NULL)",
+    ).run(id, id, JSON.stringify(input));
+  };
   const listen = async () =>
     (await app.listen({ host: "127.0.0.1", port: 0 })) + "/v1/temporary/tasks/t";
   const close = async () => {
     await app.close();
-    await store.close();
+    db.close();
     await rm(root, { force: true, recursive: true });
   };
-  return { root, store, queue, listen, app, close };
+  return { root, db, queue, listen, app, close };
 }
 function start(url: string, queuedSubmissionId: string) {
   return fetch(url + "/queue/start", {
@@ -82,15 +70,17 @@ test("0.68.0 Web 升级后保留未知状态、完成回执和已转交的首发
         completedAt: null,
       },
     };
-    await f.store.writeSubmission("temporary", "pending", { fingerprint, stage: "starting" });
-    await f.store.writeSubmission("temporary", "done", { fingerprint, stage: "completed", result });
+    const insert = f.db.prepare(
+      "INSERT INTO task_submissions(project_id,submission_key,record_json,completed,updated_at) VALUES('temporary',?,?,?,?)",
+    );
+    insert.run("pending", JSON.stringify({ fingerprint, stage: "starting" }), 0, Date.now());
+    insert.run("done", JSON.stringify({ fingerprint, stage: "completed", result }), 1, Date.now());
     const first = {
       engine: input.engine,
       initialConfig: null,
       input: input.input,
       type: input.type,
     };
-    const intent = { engine: input.engine, workspacePath: null };
     const original = {
       fingerprint: JSON.stringify(first),
       stage: "ready" as const,
@@ -102,15 +92,21 @@ test("0.68.0 Web 升级后保留未知状态、完成回执和已转交的首发
         updatedAt: "2026-12-01T00:00:00Z",
       },
     };
-    await f.store.writeAcpSubmission("temporary", "original", original, intent);
+    // 旧 Worker 转交完成后，源键保持 starting，新键指向同一任务且可继续投递。
     const retry = { ...first, recoveryKey: "original" };
-    await f.store.recoverAcpSubmission(
-      "temporary",
-      "original",
+    insert.run("original", JSON.stringify({ ...original, stage: "starting" }), 0, Date.now());
+    insert.run(
       "ready",
-      JSON.stringify(retry),
-      intent,
+      JSON.stringify({ ...original, fingerprint: JSON.stringify(retry) }),
+      0,
+      Date.now(),
     );
+    f.db.exec(`CREATE TABLE acp_submission_intents (
+      project_id TEXT NOT NULL, submission_key TEXT NOT NULL, engine TEXT NOT NULL, workspace_path TEXT,
+      PRIMARY KEY(project_id,submission_key),
+      FOREIGN KEY(project_id,submission_key) REFERENCES task_submissions(project_id,submission_key) ON DELETE CASCADE
+    );
+    INSERT INTO acp_submission_intents VALUES ('temporary','original','codex',NULL),('temporary','ready','codex',NULL);`);
     let turnId: string | undefined;
     for (let i = 0; i < 2; i++) {
       const url = (await f.listen()).replace("/tasks/t", "/submissions");
@@ -147,8 +143,8 @@ test("0.68.0 Web 升级后保留未知状态、完成回执和已转交的首发
 test("旧队列 starting 重试必须报告未知结果并保留记录", async () => {
   const f = await fixture();
   try {
-    const entry = await f.queue("pending");
-    expect(await f.store.setQueueExecution(entry, { state: "starting" })).toBe(true);
+    f.queue("pending");
+    f.db.exec(`UPDATE task_queue SET execution_json='{"state":"starting"}' WHERE id='pending'`);
     const url = await f.listen();
     for (let i = 0; i < 2; i++) {
       const response = await start(url, "pending");
@@ -172,9 +168,9 @@ test("旧队列恢复残留 UUID 正文，缺失附件不影响其他条目或�
     const legacy = join(f.root, "codexly-attachments-" + randomUUID());
     await mkdir(legacy);
     await writeFile(join(legacy, Buffer.from(id).toString("base64url") + ".txt"), "历史正文");
-    await f.queue("plain");
-    await f.queue("saved", id);
-    await f.queue("missing", missing);
+    f.queue("plain");
+    f.queue("saved", id);
+    f.queue("missing", missing);
     let url = await f.listen();
     const page = await fetch(url + "/queue");
     expect(page.status, await page.clone().text()).toBe(200);

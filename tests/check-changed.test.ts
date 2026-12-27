@@ -25,9 +25,9 @@ test("从合并基点选择下游项目和邻近测试，并保留暂存、删�
     git("init", "-q");
     git("config", "user.name", "Fixture");
     git("config", "user.email", "fixture@example.test");
-    project("tsconfig.json", "./packages/core", "./packages/protocol", "./apps/web");
+    project("tsconfig.json", "./packages/frontend-core", "./packages/protocol", "./apps/web");
     project("packages/protocol/tsconfig.json");
-    project("packages/core/tsconfig.json", "../protocol");
+    project("packages/frontend-core/tsconfig.json", "../protocol");
     project("apps/web/tsconfig.json");
     project("desktop/tsconfig.json");
     write("packages/protocol/package.json", '{"name":"@example/protocol"}');
@@ -54,7 +54,7 @@ test("从合并基点选择下游项目和邻近测试，并保留暂存、删�
     expect(changed.files).toContain("packages/protocol/src/旧 名.ts");
     expect(changed.steps).toContainEqual({
       tool: "typescript",
-      args: ["-b", "--pretty", "false", "packages/core", "packages/protocol", "desktop"],
+      args: ["-b", "--pretty", "false", "packages/frontend-core", "packages/protocol", "desktop"],
     });
     expect(changed.steps).toContainEqual({
       tool: "vitest",
@@ -70,11 +70,20 @@ test("从合并基点选择下游项目和邻近测试，并保留暂存、删�
     write("evals/prompts.test.ts");
     git("add", "evals");
     git("commit", "-qm", "add eval");
-    write("evals/cases.ts", "export {};");
-    expect(plan("HEAD").steps).toContainEqual({
-      tool: "vitest",
-      args: ["run", "evals/prompts.test.ts"],
-    });
+    for (const source of [
+      "evals/cases.ts",
+      "crates/acp-host/src/agents/connection/generation.rs",
+    ]) {
+      write(source, "// changed");
+      const generation = plan("HEAD").steps;
+      expect(generation).toContainEqual({ tool: "node", args: ["tools/build-acp-host.mjs"] });
+      expect(generation).toContainEqual({
+        tool: "vitest",
+        args: ["run", "evals/prompts.test.ts"],
+      });
+      git("add", source);
+      git("commit", "-qm", "update " + source);
+    }
     expect(() =>
       execFileSync(process.execPath, [script, "--dry-run", "missing-base"], {
         cwd,

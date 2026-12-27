@@ -1,7 +1,7 @@
-import { FileTaskQueueRepository } from "../packages/core/src/file-task-queue.js";
-import { HistoricalTaskAttachments } from "../packages/core/src/task-attachments.js";
-import { SqliteStateRepository } from "@codexly/server";
-import { mkdtemp, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import preferences from "../packages/protocol/src/application-preferences-sql.json" with { type: "json" };
+import { legacyDatabase } from "./sqlite-fixture.js";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -10,82 +10,79 @@ import { createRustWebServer } from "./rust-web-server.js";
 test("旧 Node 队列、附件与偏好经 Rust HTTP 导入后，编辑屏障和修改跨重启保留", async () => {
   const root = await mkdtemp(join(tmpdir(), "codexly-升级-"));
   try {
-    // 用旧仓储写入 task_queue，关闭连接后仅通过公开 HTTP 接口验收迁移结果。
+    // 取自旧版 Node 仓储的隔离样本，固定引用、正文与文件队列的磁盘布局。
     const taskId = "task-realtime";
-    const projectId = "p";
-    const history = new HistoricalTaskAttachments(
-      join(root, "engines", "acp", "history", "task-attachments"),
-    );
-    const [attachment] = await history.prepare(taskId, {
-      text: "",
-      images: [],
-      files: [],
-      skills: [],
-      textAttachments: [{ name: "资料.txt", text: "旧版正文" }],
-    });
-    if (!attachment) throw new Error("附件缺失");
+    const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+    const key = digest(taskId);
+    const base = join(root, "engines", "acp");
+    const history = join(base, "history", "task-attachments");
+    const content = "旧版正文";
+    const blobKey = digest(content);
+    const attachment = {
+      id: "history-4e8c42254a20fd57f6398c1d83051aeed88569b8f472022d3b74f3afa7ae5da1",
+      kind: "text",
+      mediaType: "text/plain",
+      name: "资料.txt",
+      size: 12,
+    };
     const attachments = [{ id: attachment.id }];
-    const desktop = new FileTaskQueueRepository(join(root, "engines", "acp", "queues"));
-    const store = await SqliteStateRepository.open(join(root, "state.sqlite3"));
+    const blobs = join(history, "blobs", key);
+    const references = join(history, "references", key);
+    const queues = join(base, "queues");
+    for (const path of [blobs, references, queues]) await mkdir(path, { recursive: true });
+    await writeFile(join(blobs, blobKey), content);
+    await writeFile(
+      join(references, digest(attachment.id)),
+      JSON.stringify({ attachment, blobKey, schemaVersion: 1 }),
+    );
+    const prompt = (text: string) => ({
+      type: "prompt",
+      text,
+      skills: [],
+      attachments: text === "editing" ? attachments : [],
+    });
+    // 同一条消息在 Web 与桌面均存在，合并时须去重，且桌面独有的草稿排在最后。
+    await writeFile(
+      join(queues, key),
+      JSON.stringify(
+        ["queued", "desktop"].map((id) => ({
+          id,
+          taskId,
+          projectId: "p",
+          clientUserMessageId: "client-" + id,
+          status: "queued",
+          input: prompt(id === "desktop" ? "桌面草稿" : id),
+        })),
+      ),
+    );
+    const db = legacyDatabase(join(root, "state.sqlite3"));
     try {
-      await store.catalog("project.put", {
-        id: projectId,
-        name: "升级",
-        path: root,
-        createdAt: "2026-07-23T00:00:00.000Z",
-      });
-      await store.catalog("task.put", {
-        id: taskId,
-        projectId,
-        title: "历史",
-        cwd: root,
-        provider: "codex",
-        sessionId: "fixture-existing",
-        updatedAt: 1,
-        pinned: false,
-        archived: false,
-        status: "idle",
-      });
-      await store.catalog("app.preferences.patch", {
-        baseline: {
-          defaultAgent: "codex",
-          defaultModel: null,
-          commitMessagePrompt: "",
+      db.prepare("INSERT INTO managed_projects VALUES('p','升级',?,'2026-07-23',0)").run(root);
+      db.prepare(
+        "INSERT INTO managed_tasks VALUES(?,'p','历史',?,'codex','fixture-existing',1,0,0,'idle')",
+      ).run(taskId, root);
+      db.exec(preferences.schema);
+      db.prepare(preferences.write).run(
+        JSON.stringify({
+          ...preferences.defaults,
           taskTitlePrompt: "旧标题规则",
-          promptOptimizationPrompt: "",
-          defaultOpenAppId: null,
-          followUpBehavior: "queue",
-          pet: { enabled: false, selectedPetId: null },
-        },
-        changes: { followUpBehavior: "steer" },
-      });
-      for (const status of ["editing", "queued"] as const) {
-        const record = await store.addQueue({
-          projectId,
+          followUpBehavior: "steer",
+        }),
+      );
+      const insert = db.prepare(
+        "INSERT INTO task_queue VALUES('p',?,?,?,?,?,?,datetime('now'),NULL)",
+      );
+      for (const [position, status] of ["editing", "queued"].entries())
+        insert.run(
           taskId,
           status,
-          id: status,
-          clientUserMessageId: "client-" + status,
-          input: {
-            type: "prompt",
-            text: status,
-            skills: [],
-            attachments: status === "editing" ? attachments : [],
-          },
-        });
-        // 两端都有的记录只导入一次，桌面独有的消息排在旧 Web 队列后。
-        if (status === "queued") {
-          await desktop.addQueue(record);
-          await desktop.addQueue({
-            ...record,
-            id: "desktop",
-            clientUserMessageId: "client-desktop",
-            input: { ...record.input, text: "桌面草稿" },
-          });
-        }
-      }
+          "client-" + status,
+          JSON.stringify(prompt(status)),
+          status,
+          position,
+        );
     } finally {
-      await store.close();
+      db.close();
     }
     for (const first of [true, false]) {
       const server = createRustWebServer(

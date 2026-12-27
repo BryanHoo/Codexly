@@ -12,7 +12,7 @@ Codexly 是项目目录、任务、定时计划与应用偏好的唯一权威数
 | Ubuntu  | `/home/<用户>/.codexly`  |
 | Windows | `%USERPROFILE%\.codexly` |
 
-Node 使用 [os.homedir()](https://nodejs.org/api/os.html#oshomedir)，桌面端使用 [Tauri homeDir](https://v2.tauri.app/reference/javascript/api/namespacepath/#homedir) 对应的原生接口，避免创建第二份业务数据。平台日志、系统登录自启动配置与可再生缓存仍留在对应操作系统专用目录。远程浏览器访问 Web 主机数据，不在浏览器端建立第二份数据库。
+Web 与桌面端通过 Rust 服务访问同一系统用户的数据目录。平台日志、系统登录自启动配置与可再生缓存仍留在对应操作系统专用目录。远程浏览器访问 Web 主机数据，不在浏览器端建立第二份数据库。
 
 目录布局：
 
@@ -43,7 +43,7 @@ Node 使用 [os.homedir()](https://nodejs.org/api/os.html#oshomedir)，桌面端
 
 - **单文件夹项目**：协议中 `roots` 要求恰好一项。仓储保存磁盘真实路径并保留大小写与平台分隔符；删除应用目录仅移除应用记录，不删除磁盘文件夹。Git worktree 作为任务的执行工作区，不增加项目根目录。
 - **项目顺序**。「聊天」固定在侧栏顶部。新添加的项目排在「聊天」下方的第一位，已有项目保留相对顺序。重复添加已有目录会沿用该项目的位置。
-- **任务标题优先级**：列表、置顶、详情与搜索按 **`正式名称（手动改名或自动生成） → 持久首条预览 → 新聊天`** 展示。`AcpTaskTitles` 仅在新建空名称任务收到首轮 Agent 接受/响应后后台生成一次标题，并通过 SQLite `acp.title.claim` / `acp.title.finish` 保证手动改名、归档和删除始终优先。
+- **任务标题优先级**：列表、置顶、详情与搜索按 **`正式名称（手动改名或自动生成） → 持久首条预览 → 新聊天`** 展示。宿主仅在新建空名称任务收到首轮 Agent 接受/响应后后台生成一次标题，并通过 SQLite `acp.title.claim` / `acp.title.finish` 保证手动改名、归档和删除始终优先。
 - Web 和桌面端左栏的项目任务、固定任务和时间线按设置中的 Agent 启用列表筛选。已启用 Agent 的任务在退出登录或连接失败期间仍可见，停用后重新启用即可恢复显示。
 - **后台辅助会话隔离**：提交信息、自动标题和提示词优化在发送前登记原生后台会话身份，聊天目录与 ACP 历史导入均自动排除后台会话。
 - **归档、恢复与永久删除**：归档和恢复直接更新应用目录；永久删除已绑定任务时，先核对 Agent 是否公布 `sessionCapabilities.delete`，调用 `session/delete` 成功或确认会话不存在后，再清理应用历史、附件与任务记录。
@@ -57,7 +57,7 @@ Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite
 - **定义与索引**：`acp_scheduled_plans` 保存项目身份、名称、提示词、重复规则与原始 ACP 配置（最多 1,000 项、单项 512 KiB、总计 32 MiB）；`acp_plan_index` 由 SQLite 触发器事务维护，供分页列表和到期查询快速读取而不加载正文。
 - **状态、运行与完成意图**：`acp_plan_state` 保存定义修订、下次运行游标与状态修订；`acp_plan_runs` 记录最近 20 次运行（`claimed` / `unknown` / `started` / `failed`）；`acp_plan_completions` 独立保存已确认的启动或失败完成意图，确保清理临时副本与落盘终态可幂等恢复。
 - **附件资源**：`acp_plan_resources` 与 `acp_plan_resource_chunks` 以二进制分块（单块最多 256 KiB，校验 SHA-256）独立保存计划附件，不与临时上传混淆。暂存上限 3,000 项 / 128 MiB，绑定上限 20,000 项 / 512 MiB；删除计划时通过外键级联回收资源，已生成的聊天任务保留。
-- **双修订原子提交**：新建与编辑通过 `acp.plan.commit` 在同一事务中核对定义修订与状态修订，防止编辑与后台调度领取互相覆盖。TypeScript 契约位于 `packages/protocol/src/acp-scheduled-plan.ts`，修改后须运行 `pnpm exec tsx tools/generate-acp-plan-schema.ts` 同步 Node Worker 使用的 Schema 文件。
+- **双修订原子提交**：新建与编辑通过 `acp.plan.commit` 在同一事务中核对定义修订与状态修订，防止编辑与后台调度领取互相覆盖。TypeScript 契约位于 `packages/protocol/src/acp-scheduled-plan.ts`，变更时同步校验 Rust 服务的读写与调度行为。
 
 调度恢复、立即运行与写接口幂等细节见[定时任务调度与幂等](scheduled-task-idempotency.md)。
 
@@ -65,7 +65,7 @@ Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite
 
 纯应用偏好与各智能体的原始 ACP 配置彻底分离：
 
-- **`acp_application_preferences`**：通过 `GET|PATCH /v1/application-preferences`（Web）和 `application_preferences_request`（桌面）读写，不启动任何智能体，不读取厂商原生配置。保存辅助生成默认智能体/模型、三类生成提示词（Git 提交信息、任务标题、提示词优化）、默认打开应用、跟进方式与宠物设置。写入在 `IMMEDIATE` 事务内按字段合并，单行上限 256 KiB。修改契约后须运行 `pnpm exec tsx tools/generate-application-preferences-schema.ts`。
+- **`acp_application_preferences`**：通过 `GET|PATCH /v1/application-preferences`（Web）和 `application_preferences_request`（桌面）读写，不启动任何智能体，不读取厂商原生配置。保存辅助生成默认智能体/模型、三类生成提示词（Git 提交信息、任务标题、提示词优化）、默认打开应用、跟进方式与宠物设置。写入在 `IMMEDIATE` 事务内按字段合并，单行上限 256 KiB。
 - **原生全局指令**：由 `GET /v1/application-preferences/instructions/targets` 与 `POST /v1/application-preferences/instructions`（及桌面对应端口）统一管理，带乐观修订校验与回滚，按已启用智能体原子写入对应的原生指令文件（如 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md` 等）。
 
 ## 旧版数据升级与只读兼容
@@ -77,13 +77,13 @@ Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite
 从早期非 ACP 版本升级时，首次启动会自动检测并按需导入以下遗留目录，已在目标库中记录完成标记的源目录不会重复导入：
 
 - 遗留 Web 目录（`<CODEX_HOME>/codexly` 或 `~/.codex/codexly`）通过 `VACUUM INTO` 生成一致快照并原子发布；遗留桌面目录（`com.codexly.desktop` 应用数据目录）在共享事务内按规范化路径合并项目与任务，保留原文件便于恢复。
-- **旧设置只读采集**：尚未显式配置 ACP 默认值时，`AcpSettingsStore` 只读采集旧版应用设置（单文件上限 512 KiB），在冷启动智能体前完成一次导入，之后以用户显式保存的 ACP 配置为准，不修改原文件。
+- **旧设置只读采集**：尚未显式配置 ACP 默认值时，宿主只读采集旧版应用设置（单文件上限 512 KiB），在冷启动智能体前完成一次导入，之后以用户显式保存的 ACP 配置为准，不修改原文件。
 - **旧空标题任务预览回填**：仅对缺少正式名称与持久预览的旧 Codex 绑定任务，以只读方式查询 `state_5.sqlite`（位于 `CODEX_SQLITE_HOME`、`CODEX_HOME` 或 `~/.codex`）补齐预览，不调用模型，不改变排序或归档状态。
 
 ## 验证入口
 
 - 共享迁移测试运行 `cargo test --locked --manifest-path crates/Cargo.toml app_data_migration`。跨进程启动测试运行 `cargo test --locked --manifest-path crates/Cargo.toml --test storage_startup`。运行 `pnpm build:node` 后执行 `pnpm exec vitest run tests/rust-storage.test.ts src/rust-migration.test.ts src/rust-queue-upgrade.test.ts`。
 
-- `pnpm exec vitest run packages/server/src/local-catalog*.test.ts`：目录持久化、迁移合并、任务预览、重启恢复与 HTTP 管理流程。
-- `pnpm exec vitest run packages/server/src/acp-plan*.test.ts`：ACP 定时计划定义、资源分块、调度与恢复。
+- `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-service local_catalog`：目录持久化、迁移合并与任务预览。
+- `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-service acp_plan`：ACP 定时计划定义、资源分块、调度与恢复。
 - `cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib local_catalog --locked`：桌面端目录、预览与 ACP 计划存储测试。

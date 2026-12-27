@@ -175,7 +175,7 @@
 - 后台目录结果同步到同一个 EngineActivation store，不能使用 key 或条件分支重挂载工作区。同步不握手、不启动模型、不改写旧浏览器偏好，保留用户正在编辑的状态。
 - 使用共享 Base UI Toast manager 的同一通知 ID 更新后台进度、成功及失败。检测中通知不过期；失败支持显式刷新重试，快速完成的重试也必须产生结果通知。两端共享轻量进度查询，仅发现或变更进行期间读取，根组件卸载回收通知。
 - 初始化成功后在 ACP 私有初始化记录中保存完成状态，“Agent 已就绪”只提示一次；后续刷新和入口重挂载静默检测，不重复显示进度或成功通知。只有存在可用 Agent 且没有准备错误才标记完成；检测失败、部分失败仍保留错误通知与显式重试，不改写旧引擎初始化记录。两端入口回归覆盖新查询缓存重挂载、持久完成状态与初始化后的检测故障。
-- Web、移动浏览器和桌面共用启动版本检查。工作台可用后，在后台批量检查已启用且支持更新的 Agent，与 ACP 设置复用版本缓存。每个有新版的 Agent 在本次启动只提醒一次，显示当前和目标版本。点击 Toast 的「更新」打开对应 Agent 的 ACP 详情，并沿用现有维护流程启动更新和展示进度。关闭仅影响本次提醒，停用 Agent 或已安装版本变化后旧提醒立即失效。双端回归见 [启动更新提醒](../../../../desktop/tests/browser/acp-agent-updates.browser.test.tsx)。
+- Web、移动浏览器和桌面共用启动版本检查。工作台可用后，在后台批量检查已启用且支持更新的 Agent，与 ACP 设置复用版本缓存。每个有新版的 Agent 在本次启动只提醒一次，显示当前和目标版本。点击 Toast 的「更新」打开对应 Agent 的 ACP 详情，并沿用现有维护流程启动更新和展示进度。关闭仅影响本次提醒，停用 Agent 或已安装版本变化后旧提醒立即失效。
 - 回归：`engine-activation.test.ts` 验证目录同步与空列表；`desktop/tests/browser/acp-catalog.browser.test.tsx` 在 Chromium/WebKit、390px/1280px 验证 pending 期间可操作、原通知更新、状态保留、失败重试和空目录；`acp-engine-setup.browser.test.tsx` 验证两端真实入口。
 
 ## ACP 设置布局与添加入口
@@ -184,11 +184,11 @@
 - 添加完成后更新左侧列表并选择新增 Agent；右侧继续复用原有配置组件及保存屏障。添加流程不展示平台原理、发现机制等解释段落，保留必要的字段、状态和错误反馈。
 - 添加弹窗的搜索框不放入列表滚动容器，宽窄屏均保留完整边框和聚焦描边。
 - 版本、更新和移除集中在 Agent 标题右侧，更新和移除提供提示与可访问名称。进度或错误另占一行，不挤压标题和图标。安装和更新显示真实阶段及已知下载进度，移除需二次确认，成功后同步工作区可用列表，允许目录为空。
-- ACP 设置在目录可用后批量检查支持更新的已安装 Agent。确认有新版时，当前版本和上箭头合成单个可点击的更新胶囊，悬停或聚焦时提示当前版本和目标版本。已安装版本变化后旧提醒失效。回归入口为 `agent-catalog.test.ts` 和 `acp-catalog.browser.test.tsx`。
+- ACP 设置在目录可用后批量检查支持更新的已安装 Agent。确认有新版时，当前版本和上箭头合成单个可点击的更新胶囊，悬停或聚焦时提示当前版本和目标版本。已安装版本变化后旧提醒失效。回归入口为 `crates/acp-host/tests/stdio.rs` 和 `acp-catalog.browser.test.tsx`。
 - `acp-catalog.browser.test.tsx` 验证添加按钮归属左栏、原配置区保留、弹窗安装、指定目录及自定义添加入口关闭；`acp-settings-panel.browser.test.tsx` 继续覆盖原有保存和布局。
 
 ## ACP 可添加目录与未选择时的默认值
 
-- Web、移动浏览器与桌面共用添加弹窗；只允许展示 Codex、Claude、Google Antigravity（`acp-antigravity-acp`）、CodeFree O（`acp-codefree-o`）、OpenCode（`acp-opencode`），按此顺序排列。搜索和已安装过滤不能改变其相对顺序；不开放自定义 Agent 添加入口。
+- Web、移动浏览器与桌面共用添加弹窗；只允许展示 Codex、Claude、Google Antigravity（`acp-antigravity-acp`）、CodeFree O（`acp-codefree-o`），按此顺序排列。搜索和已安装过滤不能改变其相对顺序；不开放自定义 Agent 添加入口。
 - 未保存 Agent 选择时，优先使用已启用的 Codex；Codex 不可用时使用当前已启用列表首项，空目录继续禁止提交。用户明确保存的选择、接续来源及历史会话身份优先，不因默认值变化改写。
 - 回归入口：`packages/frontend-core/src/acp-draft-engine.test.ts` 和 `desktop/tests/browser/acp-catalog.browser.test.tsx`，后者覆盖乱序目录、额外 Agent 排除、搜索、安装及 Chromium/WebKit 宽窄屏。

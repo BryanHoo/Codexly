@@ -35,10 +35,8 @@ Linux 与 macOS 的平台覆盖配置分别位于 `desktop/src-tauri/tauri.linux
 ```sh
 pnpm install --frozen-lockfile
 cargo test --locked --manifest-path crates/Cargo.toml -p codefree-o-acp
-pnpm exec vitest run packages/provider-acp
 CODEXLY_CODEFREE_BINARIES="$PWD/codefree-native" pnpm --filter @bryanhu/codefree-o-acp pack --out codefree-o-acp.tgz
 CODEXLY_CODEFREE_ARCHIVE="$PWD/codefree-o-acp.tgz" cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored compiled_codefree_registry_install_and_handshake
-CODEXLY_CODEFREE_ARCHIVE="$PWD/codefree-o-acp.tgz" CODEXLY_REGISTRY_RELEASE_TEST=1 pnpm exec vitest run packages/provider-acp/src/registry-release.test.ts -t 'CodeFree O'
 npm publish ./codefree-o-acp.tgz --access public
 ```
 

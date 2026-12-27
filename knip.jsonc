@@ -1,30 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "include": ["files"],
-  // 这些历史路径在启用检查前已经存在，保留基线以便新出现的孤立文件能使检查失败。
-  "ignoreFiles": [
-    "tools/app-recovery-plugin.d.mts",
-    "tools/extract-release-notes.d.mts",
-    "tools/project-language-plugin.d.mts",
-    "apps/web/src/features/conversation/runtime/task-store-identity.ts",
-    "apps/web/src/features/conversation/runtime/task-store-timing.ts",
-    "apps/web/src/i18n/settings-provider.ts",
-    "desktop/src/features/workbench/components/commit-change-tree-model.ts",
-    "desktop/src/features/workbench/components/create-branch-dialog.tsx",
-    "desktop/src/features/workbench/components/create-worktree-dialog.tsx",
-    "desktop/src/i18n/settings-personalization.ts",
-    "desktop/src/i18n/settings-provider.ts",
-    "desktop/src/shared/components/agent/code-highlighter.ts",
-    "desktop/src/shared/components/agent/code-token-cache.ts",
-    "desktop/src/shared/components/agent/shimmer.tsx",
-    "desktop/src/shared/components/agent/streaming-markdown.tsx",
-    "desktop/src/shared/components/agent/terminal-ansi.ts",
-    "desktop/src/shared/components/core/collapsible.tsx",
-    "desktop/src/shared/components/core/input-group.tsx",
-    "desktop/src/shared/components/core/sheet.tsx",
-    "desktop/src/shared/components/core/textarea.tsx",
-    "desktop/src/shared/lib/chunked-text.ts",
-  ],
   "workspaces": {
     ".": {
       "entry": [
@@ -33,9 +9,9 @@
         // Rust 适配器的 stdio 测试将此文件作为原生 serve 子进程启动。
         "crates/codefree-o-acp/tests/serve.mjs",
         "evals/*.test.ts",
-        "tools/generate-acp-plan-schema.ts",
-        "tools/generate-application-preferences-schema.ts",
         "tools/replay-dev.mjs",
+        // TypeScript 通过同名声明文件解析构建工具的 .mjs 接口。
+        "tools/*.d.mts",
         "vitest.performance.config.ts",
         // 回放性能测试通过同名 .mjs 加载探针，TypeScript 另从声明文件取得 Window 扩展。
         "tests/performance/replay-render-probe.d.mts",

@@ -154,11 +154,9 @@ jobs:
         shell: bash
         run: |
           pnpm install --frozen-lockfile
-          pnpm exec vitest run packages/provider-acp
           archive="$RUNNER_TEMP/codefree-o-acp.tgz"
           CODEXLY_CODEFREE_BINARIES="$RUNNER_TEMP/codefree-native" pnpm --filter @bryanhu/codefree-o-acp pack --out "$archive"
           CODEXLY_CODEFREE_ARCHIVE="$archive" cargo test --manifest-path crates/Cargo.toml --locked -p acp-host --test stdio -- --ignored compiled_codefree_registry_install_and_handshake
-          CODEXLY_CODEFREE_ARCHIVE="$archive" CODEXLY_REGISTRY_RELEASE_TEST=1 pnpm exec vitest run packages/provider-acp/src/registry-release.test.ts -t 'CodeFree O'
           npm install --global npm@11.21.0
           npm publish "$archive" --access public --provenance
 
@@ -314,9 +312,7 @@ jobs:
           install -m 755 "$RUNNER_TEMP"/web-native/codexly-web-server-* dist/
           # 分组结束后释放 Vitest 与原生模块进程，避免长套件在托管 runner 尾段崩溃。
           CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests apps/web
-          CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests packages/client packages/core packages/protocol
-          CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests packages/provider-acp
-          CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests packages/server
+          CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests packages/client packages/protocol packages/frontend-core packages/ui evals
           CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests "$PWD"/src/*.test.ts "$PWD"/tests/*.test.ts --exclude packages/protocol/src/app-update.test.ts
           pnpm run test:release
           pnpm run test:highlight

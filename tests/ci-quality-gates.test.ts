@@ -173,9 +173,7 @@ describe("CI 质量门禁", () => {
       "CI='' pnpm exec vitest run --pool forks --maxWorkers 1 --no-file-parallelism --passWithNoTests";
     const testGroups = [
       "apps/web",
-      "packages/client packages/core packages/protocol",
-      "packages/provider-acp",
-      "packages/server",
+      "packages/client packages/protocol packages/frontend-core packages/ui evals",
       '"$PWD"/src/*.test.ts "$PWD"/tests/*.test.ts --exclude packages/protocol/src/app-update.test.ts',
     ];
 

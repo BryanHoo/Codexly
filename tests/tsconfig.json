@@ -6,11 +6,7 @@
     "noEmit": true,
     "paths": {
       "@codexly/client": ["../packages/client/src/index.ts"],
-      "@codexly/core/app-storage-paths": ["../packages/core/src/app-storage-paths.ts"],
-      "@codexly/core": ["../packages/core/src/index.ts"],
-      "@codexly/protocol": ["../packages/protocol/src/index.ts"],
-      "@codexly/provider-acp": ["../packages/provider-acp/src/index.ts"],
-      "@codexly/server": ["../packages/server/src/index.ts"]
+      "@codexly/protocol": ["../packages/protocol/src/index.ts"]
     },
     "tsBuildInfoFile": "../.cache/types/tests.tsbuildinfo",
     "types": ["node", "@playwright/test", "vitest"]
@@ -20,14 +16,17 @@
     "performance/**/*.ts",
     "*.test.ts",
     "../src/rust-web-server.ts",
+    "../src/sqlite-fixture.ts",
     "../src/lan-access.ts",
     "../apps/web/vite.proxy.test.ts",
     "../apps/web/vite.config.ts"
   ],
   "references": [
-    { "path": "../packages/protocol" },
-    { "path": "../packages/provider-acp" },
-    { "path": "../packages/server" },
-    { "path": "../packages/client" }
+    {
+      "path": "../packages/protocol"
+    },
+    {
+      "path": "../packages/client"
+    }
   ]
 }

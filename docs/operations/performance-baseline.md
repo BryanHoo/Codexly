@@ -83,7 +83,7 @@ Web 可见 worktree 连续两次轮询返回相同快照后，轮询间隔从 10
 
 ### 场景与口径
 
-在 macOS arm64（Apple M1 Pro、Git 2.56.1、Node 24.19.0）上，对比基线 `8918f97f` 和当前实现。每组预热后采样 25 次，P95 取升序第 24 项。Web 测服务端只读状态读取。桌面测 Rust Release 首页刷新，交替场景测两个已打开 worktree 的续页。
+在 macOS arm64（Apple M1 Pro、Git 2.56.1、Node 24.19.0）上，对比基线 `8918f97f` 和迁移前的实现。每组预热后采样 25 次，P95 取升序第 24 项。Web 测服务端只读状态读取。桌面测 Rust Release 首页刷新，交替场景测两个已打开 worktree 的续页。
 
 | 场景               | 夹具                                                                     |
 | ------------------ | ------------------------------------------------------------------------ |
@@ -162,12 +162,9 @@ for i in range(12_000):
     path.write_bytes(b"line\n" * 800)
 PY
 
-pnpm test:performance packages/server/src/performance.performance.test.ts \
-  -t 'records Git status refresh'
-cat "$CODEXLY_GIT_BENCH_ROOT/web-results.json"
-
-GIT_TRACE2_EVENT="$CODEXLY_GIT_BENCH_ROOT/desktop-trace.jsonl" \
-  cargo test --manifest-path desktop/src-tauri/Cargo.toml --lib --release --locked \
+# Web 和桌面现在共用 Rust 工作区实现。
+GIT_TRACE2_EVENT="$CODEXLY_GIT_BENCH_ROOT/service-trace.jsonl" \
+  cargo test --manifest-path crates/Cargo.toml -p codexly-service --lib --release --locked \
     performance_baseline_git_status_refresh -- --ignored --nocapture --test-threads=1
 ```
 

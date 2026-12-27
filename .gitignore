@@ -1,6 +1,7 @@
 # 依赖与包管理器
 node_modules/
 .pnpm-store/
+.bun-cache/
 .pnpm-debug.log*
 npm-debug.log*
 
@@ -104,9 +105,8 @@ $RECYCLE.BIN/
 .directory
 .Trash-*
 
-
 desktop/src-tauri/resources/runtime/
-desktop/src-tauri/resources/.runtime-*/
+desktop/src-tauri/resources/.acp-runtime-*/
 desktop/src-tauri/binaries/
 
 /crates/target/

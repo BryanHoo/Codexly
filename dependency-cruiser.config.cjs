@@ -22,35 +22,21 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/protocol/src" },
       to: {
-        path: "^(packages/(core|provider-acp|server|client)|apps/web|src)",
+        path: "^(packages/(client|frontend-core|ui)|apps|desktop|src)/",
       },
-    },
-    {
-      name: "core-only-depends-on-protocol",
-      severity: "error",
-      from: { path: "^packages/core/src" },
-      to: {
-        path: "^(packages/(provider-acp|server|client)|apps/web|src)",
-      },
-    },
-    {
-      name: "provider-does-not-depend-on-delivery",
-      severity: "error",
-      from: { path: "^packages/provider-acp/src" },
-      to: { path: "^(packages/(server|client)|apps/web|src)" },
     },
     {
       name: "client-is-independent-from-server-runtime",
       severity: "error",
       from: { path: "^packages/client/src" },
-      to: { path: "^packages/(core|provider-acp|server)/src" },
+      to: { path: "^(crates|src)/" },
     },
     {
       name: "frontend-core-is-platform-independent",
       severity: "error",
       from: { path: "^packages/frontend-core/src" },
       to: {
-        path: "^(apps|desktop|src|packages/(client|core|provider-acp|server))/",
+        path: "^(apps|desktop|src|packages/client|crates)/",
       },
     },
     {
@@ -58,14 +44,14 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/ui/src" },
       to: {
-        path: "^(apps|desktop|src|packages/(client|core|provider-acp|server))/",
+        path: "^(apps|desktop|src|packages/client|crates)/",
       },
     },
     {
-      name: "web-only-uses-client-and-protocol",
+      name: "web-is-independent-from-server-runtime",
       severity: "error",
       from: { path: "^apps/web/src" },
-      to: { path: "^packages/(core|provider-acp|server)/src" },
+      to: { path: "^(crates|src)/" },
     },
   ],
   options: {

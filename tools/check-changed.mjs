@@ -175,7 +175,7 @@ function selectSteps() {
   }
   if (
     files.some((file) =>
-      /^(?:evals\/.*\.ts|packages\/core\/src\/(?:application-generation|application-preferences|task-title)\.ts|packages\/protocol\/src\/prompt-optimization[^/]*)$/u.test(
+      /^(?:evals\/.*\.ts|crates\/(?:acp-host\/src\/agents\/connection|service\/src)\/generation\.rs|packages\/protocol\/src\/(?:prompt-optimization-defaults|application-preferences-sql)\.json)$/u.test(
         file,
       ),
     ) &&
@@ -197,6 +197,9 @@ function selectSteps() {
   const nodeTests = [...tests].filter((file) =>
     /^(?:tools|desktop\/scripts)\/.*\.test\.mjs$/u.test(file),
   );
+  // 评测从编译后的宿主读取实际提示词，不能沿用上次构建的旧实现。
+  if (tests.has("evals/prompts.test.ts"))
+    steps.push({ tool: "node", args: ["tools/build-acp-host.mjs"] });
   if (rootTests.length > 0) steps.push({ tool: "vitest", args: ["run", ...rootTests] });
   if (desktopTests.length > 0)
     steps.push({

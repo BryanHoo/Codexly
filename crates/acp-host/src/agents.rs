@@ -62,24 +62,16 @@ fn metadata(engine: &str) -> Option<&'static Value> {
     static ENTRIES: OnceLock<Option<Vec<Value>>> = OnceLock::new();
     let entries = ENTRIES
         .get_or_init(|| {
-            let mut snapshot: Value = serde_json::from_str(include_str!(
-                "../../../packages/provider-acp/src/registry-snapshot.json"
-            ))
-            .ok()?;
+            let mut entries: Vec<Value> =
+                serde_json::from_str(include_str!("agents/registry-snapshot.json")).ok()?;
             let codefree: Value = serde_json::from_str(include_str!(
                 "../../../packages/codefree-o-acp/package.json"
             ))
             .ok()?;
-            let mut entries = vec![json!({
+            entries.push(json!({
                 "id":"codefree-o", "name":"CodeFree O", "version":codefree["version"],
                 "description":"CodeFree O coding agent",
                 "distribution":{"npx":{"package":format!("{}@{}",codefree["name"].as_str()?,codefree["version"].as_str()?)}}
-            })];
-            entries.extend(snapshot["agents"].as_array_mut()?.drain(..).filter(|v| {
-                matches!(
-                    v["id"].as_str(),
-                    Some("codex-acp" | "claude-acp" | "antigravity-acp")
-                )
             }));
             Some(entries)
         })
@@ -554,5 +546,14 @@ impl Catalog {
             .await
             .map_err(|_| error)?
             .map_err(|_| error)
+    }
+}
+
+#[test]
+fn curated_npm_packages_pin_the_catalog_version() {
+    for engine in ["codex", "claude", "acp-codefree-o"] {
+        let entry = metadata(engine).unwrap();
+        let package = entry["distribution"]["npx"]["package"].as_str().unwrap();
+        assert_eq!(package.rsplit_once('@').unwrap().1, entry["version"]);
     }
 }

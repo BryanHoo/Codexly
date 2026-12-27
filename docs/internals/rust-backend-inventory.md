@@ -1,6 +1,6 @@
 # Rust 后端迁移接口基线
 
-对应[架构方案](./rust-backend-architecture.md)，冻结于 0.71.2（Git `9a4660e49516`）。接口命中、类型存在和业务验收分别计数。后续变更需解释差异，禁止仅重生成清单就判定通过。
+对应[Rust 后端架构](./rust-backend-architecture.md)，冻结于 0.71.2（Git `9a4660e49516`）。接口命中、类型存在和业务验收分别计数。后续变更需解释差异，禁止仅重生成清单就判定通过。
 
 已在 macOS arm64 本地构建当前 Axum 程序，用隔离目录逐条检查下表展开的 260 组方法与路径。OPTIONS 响应的 Allow 均包含预期方法，6 组已停用入口用原方法访问均返回 404。桌面权限、宿主分派和事件联合按源码静态核对。上述结果未覆盖每条路径的完整业务行为。
 
@@ -362,7 +362,7 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 - **Web 与移动端共用 HTTP**。运行 `pnpm exec vitest run src/rust-web-server.test.ts src/rust-acp-transport.test.ts tests/project-relink-http.test.ts`。测试直接展开本页的路径表，对照历史夹具，检查 260 组 Allow、257 组未配对拒绝及 6 组旧入口 404。安装和移除通过模拟宿主核对转发方法和参数，多余字段返回 400。重新关联用真实目录验证冲突及项目保留。另有 WS 回放、超窗、取消和转发测试。
 - **桌面**。运行 `node --test desktop/scripts/tauri-acl.test.mjs desktop/scripts/git-remote-acl.test.mjs`。对照生产处理器和三个窗口的授权集合，静态核对 Agent、任务、计划和应用偏好的子操作。共享 Git 测试验证过期快照可检查，push、publish、branch、configure、integrate 和 fetch 均拒绝。
 - **双向协议和事件**。运行 `pnpm exec vitest run tests/rust-backend-contract.test.ts`。按源码检查 76 个宿主方法和 19 个目录操作，读取运行时 Schema 核对 30 种事件。运行 `cargo test --locked --manifest-path crates/Cargo.toml` 验证真实 SQLite 拒绝越权回调、回执编号以及共享服务行为。另运行 `pnpm test:acp-host` 验证编译宿主、旧队列和重启。
-- **旧库、会话与启动**。运行 `pnpm exec vitest run src/rust-migration.test.ts src/rust-queue-upgrade.test.ts src/cli-*.test.ts src/rust-web-server.test.ts`，覆盖旧附件、未决队列、CLI 进程交接、更新进度与登录启动配置。Unix 上运行 `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-web-server package_update`，通过本机临时 Registry 和隔离的 npm 安装前缀验证更新、宿主打包与失败回滚。另在 `packages/provider-acp/src` 复测 connection-v1、provider-lifecycle、session-rewind、provider-subagents、host-queue、host 测试。
+- **旧库、会话与启动**。运行 `pnpm exec vitest run src/rust-migration.test.ts src/rust-queue-upgrade.test.ts src/cli-*.test.ts src/rust-web-server.test.ts`，覆盖旧附件、未决队列、CLI 进程交接、更新进度与登录启动配置。Unix 上运行 `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-web-server package_update`，通过本机临时 Registry 和隔离的 npm 安装前缀验证更新、宿主打包与失败回滚。旧宿主的复测记录以冻结提交为准，当前宿主的会话与回放回归见 [stdio 测试](../../crates/acp-host/tests/stdio.rs)。
 - **SDK 初验**。从本仓库根目录运行 `cargo run --locked --manifest-path "$SDK/Cargo.toml" --example yolo_one_shot_client --features process -- --command "node tests/fixtures/fake-acp-agent.mjs" baseline`，其中 SDK 指向独立的 agent-client-protocol 5.9.0 源码目录。该示例自动处理授权，仅对仓库模拟 Agent 运行。v1 初始化及新建会话成功，依次收到“流式”和“回复完成”，两段 messageId 均为 assistant，最终为 EndTurn。
 - **性能**。`pnpm test:performance` 的 8 项通过。另执行三次 `cargo test --release --locked --manifest-path crates/Cargo.toml -p codexly-service --lib burst_preserves_all_text_and_checkpoint -- --nocapture`。冻结调度时钟，实测同步发布 10 万条增量至检查点分别耗时 90.27、86.85、86.26 ms，每次保留首条和合并后的尾部两条事件，正文完整。此项只测服务内发布。
 

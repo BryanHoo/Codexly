@@ -4,4 +4,4 @@
 
 该客户端承载与具体智能体解耦的共享 ACP 协议；桌面应用直接通过 Tauri 原生传输与内置 `acp-host` 交互，不绕行 Web 服务。
 
-该包内部仅依赖 `@codexly/protocol`（搭配 `@sinclair/typebox` 与 `uuid`），不得导入 `@codexly/server`、`@codexly/core` 或 `@codexly/provider-acp`。
+该包内部仅依赖 `@codexly/protocol`（搭配 `@sinclair/typebox` 与 `uuid`），不依赖后端或具体智能体实现。

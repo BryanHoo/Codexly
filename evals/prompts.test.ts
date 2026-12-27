@@ -1,61 +1,102 @@
 import { expect, test } from "vitest";
 
-import { applicationPreferencesFromLegacy, generateApplicationText } from "@codexly/core";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import preferences from "../packages/protocol/src/application-preferences-sql.json" with { type: "json" };
+import { compiledAcpHost } from "../src/rust-web-server.js";
 
 import { cases } from "./cases.js";
 
 const model = process.env["CODEXLY_EVAL_MODEL"]?.trim();
 
-async function generateLocally(
-  model: string,
-  prompt: string,
-  signal: AbortSignal,
-): Promise<string> {
-  // Ollama 只接收合成素材和生产 Prompt。保持自由输出，才能测出模型是否遵守 JSON 约定。
-  const result = await fetch("http://127.0.0.1:11434/api/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "user", content: prompt }],
-      stream: false,
-      options: { temperature: 0 },
+// 通过两端实际使用的宿主组装提示词、解析模型输出。隔离目录只登记评测 Agent。
+async function generate(root: string, scenario: (typeof cases)[number]) {
+  const engine = "acp-eval";
+  const dir = join(root, "agents");
+  await mkdir(dir);
+  const script = fileURLToPath(new URL("../tests/fixtures/fake-acp-agent.mjs", import.meta.url));
+  await writeFile(
+    join(dir, engine + ".json"),
+    JSON.stringify({
+      engine,
+      name: "Eval",
+      command: process.execPath,
+      args: [script, engine, scenario.fixture],
+      enabled: true,
+      env: { CODEXLY_FIXTURE_CONTROL: root, CODEXLY_EVAL_MODEL: model },
     }),
-    signal,
+  );
+  const host = spawn(compiledAcpHost(), [root, root], {
+    stdio: ["pipe", "pipe", "inherit"],
+    timeout: 127_000,
   });
-  if (!result.ok) throw new Error(`Ollama ${model} 返回 HTTP ${String(result.status)}`);
-  const body = (await result.json()) as {
-    message?: { content?: unknown; tool_calls?: unknown[] };
-  };
-  if (typeof body.message?.content !== "string" || body.message.tool_calls?.length)
-    throw new Error("本地模型必须返回文本且不能调用工具");
-  return body.message.content;
+  const closed = once(host, "close");
+  try {
+    host.stdin.write(
+      JSON.stringify({
+        id: 1,
+        method: "application.generate",
+        scope: {
+          id: "temporary",
+          kind: "temporary",
+          rootPath: root,
+          runtimeWorkspaceRoots: [root],
+        },
+        params: {
+          preferences: {
+            ...preferences.defaults,
+            defaultAgent: engine,
+            promptOptimizationEnabled: true,
+          },
+          request: scenario.request,
+        },
+      }) + "\n",
+    );
+    for await (const line of createInterface({ input: host.stdout })) {
+      const frame = JSON.parse(line) as {
+        catalogId?: number;
+        operation?: string;
+        result?: string;
+        error?: string;
+      };
+      if (frame.catalogId !== undefined) {
+        expect(frame.operation).toBe("acp.session.background");
+        host.stdin.write(JSON.stringify({ catalogId: frame.catalogId, result: null }) + "\n");
+        continue;
+      }
+      if (typeof frame.result !== "string") throw new Error(frame.error ?? "生成结果缺失");
+      return frame.result;
+    }
+    throw new Error("评测宿主意外退出");
+  } finally {
+    host.stdin.end();
+    await closed;
+  }
 }
 
 for (const scenario of cases) {
-  test(scenario.id, { timeout: 130_000 }, async ({ task }) => {
-    let output = "";
-    const result = await generateApplicationText(
-      { ...applicationPreferencesFromLegacy(undefined), promptOptimizationEnabled: true },
-      "/workspace",
-      scenario.request,
-      new AbortController().signal,
-      async (_engine, _cwd, prompt, _defaultModel, signal) => {
-        for (const fragment of scenario.promptIncludes) {
-          if (typeof fragment === "string") expect(prompt).toContain(fragment);
-          else expect(prompt).toMatch(fragment);
-        }
-        for (const fragment of scenario.promptExcludes ?? [])
-          expect(prompt).not.toContain(fragment);
-        output = model ? await generateLocally(model, prompt, signal) : scenario.fixture;
-        if (model) {
-          const sample = { id: scenario.id, model, output };
-          Object.assign(task.meta, sample);
-          console.info(JSON.stringify(sample));
-        }
-        return output;
-      },
-    );
+  test(scenario.id, { timeout: 130_000 }, async ({ task, onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), "codexly-eval-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true, maxRetries: 3 }));
+    const result = await generate(root, scenario);
+    const { prompt, output } = JSON.parse(await readFile(join(root, "sample.json"), "utf8")) as {
+      prompt: string;
+      output: string;
+    };
+    for (const fragment of scenario.promptIncludes) {
+      if (typeof fragment === "string") expect(prompt).toContain(fragment);
+      else expect(prompt).toMatch(fragment);
+    }
+    if (model) {
+      const sample = { id: scenario.id, model, output };
+      Object.assign(task.meta, sample);
+      console.info(JSON.stringify(sample));
+    }
 
     // 生产解析会修整标题。额外检查原始输出才能检出超长、多行或带包裹符号的回答。
     const key = scenario.request.purpose === "title" ? "title" : "message";
