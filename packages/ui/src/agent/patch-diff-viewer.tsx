@@ -1,15 +1,18 @@
 import { formatDisplayPath } from "@codexly/frontend-core/display-path";
 import { normalizeFileChangePatch } from "@codexly/frontend-core/file-change-patch";
 import {
+  disposeHighlighter,
   getFiletypeFromFileName,
+  hasResolvedThemes,
   parsePatchFiles,
   preloadHighlighter,
+  ResolvingLanguages,
   setCustomExtension,
   type FileDiffMetadata,
 } from "@pierre/diffs";
 import { FileDiff, type FileDiffProps } from "@pierre/diffs/react";
 import type { ReactNode, WheelEvent } from "react";
-import { Component, useEffect, useMemo, useState } from "react";
+import { Component, useEffect, useLayoutEffect, useMemo, useState } from "react";
 
 const diffOptions = {
   diffIndicators: "bars",
@@ -29,6 +32,7 @@ const diffOptions = {
     }
   `,
 } satisfies NonNullable<FileDiffProps<undefined>["options"]>;
+const diffThemes = Object.values(diffOptions.theme);
 
 export function configureDiffLanguages(
   byExtension: Readonly<Record<string, string>>,
@@ -82,6 +86,26 @@ type PatchDiffViewerProps = Readonly<{
 }>;
 
 type ParsedDiffProps = Readonly<{ fileDiff: FileDiffMetadata }>;
+
+let activePreviews = 0;
+let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+
+// 行内卡片、独立面板和所有分屏共用高亮器。只在最后一份预览离开后计时，滚回时复用语法。
+function retainDiffHighlighter() {
+  clearTimeout(releaseTimer);
+  activePreviews++;
+  return () => {
+    if (--activePreviews > 0) return;
+    releaseTimer = setTimeout(() => {
+      releaseTimer = undefined;
+      // 未完成的动态导入仍会把语法和主题写入原实例，不能在此时销毁它。
+      if (ResolvingLanguages.size > 0 || !hasResolvedThemes(diffThemes)) return;
+      void disposeHighlighter().catch(() => {
+        // 仅释放可重建的缓存，清理失败不应打断用户正在查看的其他内容。
+      });
+    }, 60_000);
+  };
+}
 
 function DiffContent({ fileDiff }: ParsedDiffProps) {
   return (
@@ -140,7 +164,7 @@ function PreloadedDiff({ path, fileDiff }: ParsedDiffProps & Readonly<{ path: st
     // Pierre 首次挂载时不会重放异步高亮结果，预加载当前语言可避免首个 Diff 空白。
     void preloadHighlighter({
       langs: [language],
-      themes: ["github-dark", "github-light"],
+      themes: diffThemes,
     })
       .catch(() => {
         // 高亮不可用时仍允许渲染文本差异，并消费 Promise 拒绝，避免未处理异常。
@@ -173,6 +197,10 @@ export function PatchDiffViewer({
     () => parsePreviewPatch(normalizeFileChangePatch({ diff: patch, kind, path })),
     [kind, patch, path],
   );
+  const hasPreview = fileDiff !== undefined;
+  useLayoutEffect(() => {
+    if (hasPreview) return retainDiffHighlighter();
+  }, [hasPreview]);
   // Codex 的无内容修改返回空串；桌面规范化后只剩文件头，两者都不是解析失败。
   const empty =
     patch.trim().length === 0 || /^--- [^\r\n]+\r?\n\+\+\+ [^\r\n]+\r?\n?$/u.test(patch);

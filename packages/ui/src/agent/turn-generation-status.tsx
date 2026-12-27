@@ -75,7 +75,7 @@ export function TurnGenerationStatus({
   if (!isRunning) return null;
 
   const duration = totalSeconds === null ? null : formatTurnProcessingDuration(totalSeconds);
-  // 状态项以输入框为基准整体居中，保留无框轻量排版，仅对生成中文案叠加柔和扫光。
+  // 状态项以输入框为基准整体居中，计时和速率文字保持静止。
   return (
     <div
       className="agent-generation-status mb-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-2 text-xs leading-5 text-muted-foreground tabular-nums"

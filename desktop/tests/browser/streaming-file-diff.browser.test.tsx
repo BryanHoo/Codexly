@@ -1,4 +1,5 @@
 import { PatchDiffViewer as SharedPatchDiffViewer } from "@codexly/ui/agent/patch-diff-viewer";
+import { getHighlighterIfLoaded } from "@pierre/diffs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "./render-component.js";
@@ -44,6 +45,33 @@ it("完整差异预览保留默认的分隔行密度", async () => {
   expect(root()!.querySelector('[data-separator="line-info-basic"]')!.getBoundingClientRect().height).toBe(32);
   expect(parseFloat(getComputedStyle(root()!.querySelector('[data-code]')!).paddingTop)).toBeGreaterThan(0);
   await screen.unmount();
+});
+it("最后一份差异关闭一分钟后回收共享高亮器，重新打开仍能显示补丁", async () => {
+  const preview = <SharedPatchDiffViewer path="profile.js" patch={diff} preloadLanguage />;
+  const content = () => document.querySelector(".file-diff-renderer")?.shadowRoot?.textContent ?? "";
+  await using screen = await render(<>{preview}<SharedPatchDiffViewer path="profile.js" patch={diff} /></>);
+  await expect.poll(content, { timeout: 10000 }).toContain("newValue");
+  const highlighter = getHighlighterIfLoaded();
+  expect(highlighter).toBeDefined();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldClearNativeTimers: true });
+  try {
+    await screen.rerender(<>{preview}</>);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getHighlighterIfLoaded()).toBe(highlighter);
+    await screen.rerender(<></>);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await screen.rerender(<>{preview}</>);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(getHighlighterIfLoaded()).toBe(highlighter);
+    await screen.unmount();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getHighlighterIfLoaded()).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+  await using reopened = await render(preview);
+  await expect.poll(content, { timeout: 10000 }).toContain("newValue");
+  await reopened.unmount();
 });
 for (const platform of platforms) describe(`${platform.name} 文件差异`, () => {
   it("空操作隐藏文件卡片，随后完整补丁正常预览且空标签有提示", async () => {

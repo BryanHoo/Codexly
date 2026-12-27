@@ -81,42 +81,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Shimmer 只用于持续生成状态，并尊重系统的减弱动态效果设置。 */
-.agent-shimmer {
-  color: transparent;
-  background-image:
-    linear-gradient(
-      90deg,
-      transparent calc(50% - var(--ui-shimmer-spread)),
-      var(--ui-color-text),
-      transparent calc(50% + var(--ui-shimmer-spread))
-    ),
-    linear-gradient(var(--ui-color-text-muted), var(--ui-color-text-muted));
-  background-position:
-    100% center,
-    center;
-  background-repeat: no-repeat;
-  background-size:
-    250% 100%,
-    auto;
-  background-clip: text;
-  animation: agent-shimmer var(--ui-shimmer-duration) linear infinite;
-}
-
-@keyframes agent-shimmer {
-  to {
-    background-position:
-      0% center,
-      center;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .agent-shimmer {
-    animation: none;
-  }
-}
-
 @theme inline {
   /* 组件只暴露 Codexly 自有语义，不经过外部设计系统 Token 中转。 */
   --color-background: var(--ui-color-window);

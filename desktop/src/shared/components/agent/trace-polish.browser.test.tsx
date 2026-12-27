@@ -57,9 +57,9 @@ it("连续执行步骤保持紧凑行高和一致的图标基线", async () => {
   const line = screen.container.querySelector<HTMLElement>('[data-slot="trace-line"]')!;
   expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(30);
   expect(line.querySelector(".lucide-loader-circle")).not.toBeNull();
-  expect(getComputedStyle(line.querySelector('[data-slot="trace-title"]')!).animationName).toBe(
-    "agent-shimmer",
-  );
+  const title = line.querySelector('[data-slot="trace-title"]')!;
+  const opacity = getComputedStyle(title).opacity;
+  await expect.poll(() => getComputedStyle(title).opacity).not.toBe(opacity);
 });
 
 it("思考过程随流式状态展开和收起，用户手动选择优先", async () => {

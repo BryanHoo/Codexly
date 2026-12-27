@@ -115,9 +115,13 @@ it("在下方项目启动任务再滚回顶部时，首个项目的悬停、点�
   expect(click).toHaveBeenCalledOnce();
   const spinner = link.querySelector(".sidebar-status-spinner")!;
   const slot = spinner.parentElement!.getBoundingClientRect();
-  expect(spinner.getBoundingClientRect().width).toBeCloseTo(slot.width);
-  const offset = getComputedStyle(spinner).strokeDashoffset;
-  await expect.poll(() => getComputedStyle(spinner).strokeDashoffset).not.toBe(offset);
+  // 旋转时 SVG 外接矩形会变化，图标的布局尺寸和圆心必须始终对齐操作槽。
+  expect(spinner.clientWidth).toBeCloseTo(slot.width);
+  const icon = spinner.getBoundingClientRect();
+  expect(icon.left + icon.width / 2).toBeCloseTo(slot.left + slot.width / 2);
+  expect(icon.top + icon.height / 2).toBeCloseTo(slot.top + slot.height / 2);
+  const rotation = getComputedStyle(spinner).transform;
+  await expect.poll(() => getComputedStyle(spinner).transform).not.toBe(rotation);
 });
 
 it("keeps the exhausted pagination label left of collapse", async () => {

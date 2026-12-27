@@ -196,28 +196,20 @@
   min-height: 1.5rem;
   line-height: 1.5rem;
 }
+/* 长时间等待输出时只改变文字透明度，避免 WebKit 每帧为渐变重新绘制文字蒙版。 */
+.agent-shimmer,
 .agent-trace-line[data-status="running"] [data-slot="trace-title"] {
-  --ui-shimmer-duration: 2s;
-  --ui-shimmer-spread: 2em;
-  color: transparent;
-  background-image:
-    linear-gradient(
-      90deg,
-      transparent calc(50% - var(--ui-shimmer-spread)),
-      var(--ui-color-text),
-      transparent calc(50% + var(--ui-shimmer-spread))
-    ),
-    linear-gradient(var(--ui-color-text-muted), var(--ui-color-text-muted));
-  background-position:
-    100% center,
-    center;
-  background-repeat: no-repeat;
-  background-size:
-    250% 100%,
-    auto;
-  background-clip: text;
-  -webkit-background-clip: text;
-  animation: agent-shimmer 2s linear infinite;
+  color: var(--ui-color-text);
+  animation: agent-shimmer 2s ease-in-out infinite;
+}
+@keyframes agent-shimmer {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .agent-trace-content[data-state="open"] {
@@ -456,7 +448,6 @@ button.agent-process-header:hover {
     transform: none;
   }
   .agent-trace-content[data-state],
-  .agent-trace-line[data-status="running"] [data-slot="trace-title"],
   .agent-generation-status,
   .agent-engine-pulse,
   .agent-welcome-emblem,
@@ -466,9 +457,10 @@ button.agent-process-header:hover {
   .agent-submit-icon {
     animation: none;
   }
+  .agent-shimmer,
   .agent-trace-line[data-status="running"] [data-slot="trace-title"] {
     color: var(--ui-color-text-muted);
-    background: none;
+    animation: none;
   }
   .agent-trace-trigger,
   button.agent-process-header,

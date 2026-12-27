@@ -64,11 +64,7 @@ export function PlanTitle({
   const streaming = useContext(PlanContext);
   return (
     <TraceTitle
-      className={cn(
-        "text-body-small font-medium",
-        streaming && "agent-shimmer [--ui-shimmer-duration:2s] [--ui-shimmer-spread:2em]",
-        className,
-      )}
+      className={cn("text-body-small font-medium", streaming && "agent-shimmer", className)}
       {...props}
     />
   );

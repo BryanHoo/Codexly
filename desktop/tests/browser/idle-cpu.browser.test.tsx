@@ -52,8 +52,10 @@ it("200 个运行任务只有视口内的加载动画播放，滚动后切换", 
     return style.animationName !== "none" && style.animationPlayState === "running" ? [index] : [];
   });
   await expect.poll(running).toEqual([0, 1, 2, 3]);
-  // 仅覆盖播放状态，保持 DOM、滚动位置和可见面积一致，模拟优化前的全量播放。
-  for (const spinner of spinners) spinner.setAttribute("style", "animation-play-state: running");
+  expect(spinners.at(-1)!.getAnimations()).toHaveLength(0);
+  // 用首个可见徽标的动画模拟全量播放，保持 DOM、滚动位置和可见面积一致。
+  const animation = getComputedStyle(spinners[0]!).animation;
+  for (const spinner of spinners) spinner.setAttribute("style", `animation: ${animation}`);
   expect(running()).toHaveLength(200);
   await sampleIdleWork("全部播放");
   for (const spinner of spinners) spinner.removeAttribute("style");

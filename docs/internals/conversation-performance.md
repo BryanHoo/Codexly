@@ -67,9 +67,9 @@ Collapsed tool and task details unmount their expensive content. Inline file dif
 
 Consecutive commands, tools, and image-view operations share a summary window showing up to five rows. Complete parameters and output mount only when a detail dialog opens. Its title stays fixed while terminal output and other content share one vertical scroll area; scrolling upward pauses following, and returning to the bottom resumes it. Sending measures reading space from the viewport and current turn. Reading earlier content preserves your position, with a sticky summary linking back to the latest question you scrolled past.
 
-新增执行步骤以轻量淡入呈现，运行标题使用扫光，状态变化及详情展开、收起带短过渡。初始历史、逐 token 更新和重新展开不会重复播放入场；动效不会延迟接收或提交事件。系统启用“减弱动态效果”时关闭这些动画。思考摘要运行时自动展开，结束后收起，并尊重用户手动展开或关闭。
+新增执行步骤以轻量淡入呈现，运行标题和生成提示使用轻微的透明度变化，状态变化及详情展开、收起带短过渡。初始历史、逐 token 更新和重新展开不会重复播放入场；动效不会延迟接收或提交事件。系统启用“减弱动态效果”时关闭这些动画。思考摘要运行时自动展开，结束后收起，并尊重用户手动展开或关闭。
 
-New execution steps use lightweight entry transitions, with shimmer for running titles and brief status and disclosure transitions. Initial history, token updates and reopened details do not replay entry animations. Motion never delays event ingestion or commits, and respects reduced-motion preferences. Reasoning opens while streaming and closes afterward unless the user has made a manual choice.
+New execution steps use lightweight entry transitions, with a subtle opacity pulse for running titles and generation labels and brief transitions for status changes and disclosures. Initial history, token updates and reopened details do not replay entry animations. Motion never delays event ingestion or commits, and respects reduced-motion preferences. Reasoning opens while streaming and closes afterward unless the user has made a manual choice.
 
 流式正文每次只为本批新增文字淡入，段落和已完成块保持原有身份；新文字从可读亮度开始，在 180ms 内完成透明度过渡，不逐字排队、不改变布局。新增执行步骤同样立即显示，取消阶梯延迟及其额外动画帧调度。切换到后台时取消尚未结束的步骤入场，后台新步骤不启动动画，回到前台不补播；这些规则不暂停接收或提交事件。静态模式始终关闭增量文字动效，即使调用者还保留运行标记。
 
@@ -113,9 +113,9 @@ Web, mobile and desktop clients use the local memory tier reported by the browse
 | 默认或未知 / Default or unknown | 12 / 48 MiB                     | 128 / 24 MiB                | 16 / 64 MiB               |
 | ≥ 8 GiB                         | 18 / 72 MiB                     | 192 / 36 MiB                | 24 / 96 MiB               |
 
-容量或条目数超限时，优先释放最久未使用的条目。单项放不下时跳过该项，快照和高亮结果确认超限后立即停止估算。高亮缓存连续一分钟没有命中或写入就释放。当前显示的代码、活跃任务和未保存草稿由各自的视图或会话保留。
+容量或条目数超限时，优先释放最久未使用的条目。单项放不下时跳过该项，快照和高亮结果确认超限后立即停止估算。高亮缓存连续一分钟没有命中或写入就释放。文件差异另有共享高亮器，最后一份预览卸载一分钟后，若语法和主题已加载完毕则释放，期间重新打开可继续复用。当前显示的代码、活跃任务和未保存草稿由各自的视图或会话保留。
 
-Each cache evicts the least recently used entries when either limit is exceeded. Oversized entries bypass the cache. Snapshot and token estimates stop once the entry exceeds its budget. A minute without a hit or insertion releases the highlight cache. Views and sessions retain displayed code, active tasks and unsaved drafts.
+Each cache evicts the least recently used entries when either limit is exceeded. Oversized entries bypass the cache. Snapshot and token estimates stop once the entry exceeds its budget. A minute without a hit or insertion releases the highlight cache. Diff previews reuse a separate highlighter for one minute after the last preview unmounts. Once that minute has elapsed, the app releases it if languages and themes have finished loading. Views and sessions retain displayed code, active tasks and unsaved drafts.
 
 两端在页面或 WebView 隐藏时立即暂停 CSS 动画、看板分钟时钟和 Git 周期轮询。可见分屏按帧合并增量，隐藏后首条增量仍立即提交，后续增量按 250 ms 合并，恢复可见时切回下一帧。非增量事件会先按序提交积压内容。桌面持续隐藏 60 秒后暂停详情提交，恢复时合并回放，溢出则从快照恢复。任务通知和状态事件独立处理。空闲任务不保留事件提交的周期定时器。
 
