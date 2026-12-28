@@ -178,7 +178,7 @@ impl Staged {
 fn stage(
     dir: &Path,
     task: String,
-    codex: bool,
+    provider: String,
     plan: (Value, Option<Repair>),
     mut rx: mpsc::Receiver<ReplayEvent>,
 ) -> Option<Staged> {
@@ -187,7 +187,7 @@ fn stage(
     let mut previous = if prior.is_null() || prior["forkSnapshot"] == true {
         None
     } else {
-        Some(align::Previous::open(dir, &prior, codex)?)
+        Some(align::Previous::open(dir, &prior, provider)?)
     };
     let mut out = Staged::new(dir, task, prior, repair)?;
     let mut current: Option<Turn> = None;
@@ -453,8 +453,8 @@ pub(super) async fn load_access(
         let stop = cancel.child_token();
         // 文件消费者失败时中止上游。取消也须等写盘工作结束，再释放跨宿主租约。
         let task_id = id.to_owned();
-        let codex = task["provider"] == "codex";
-        let writer = tokio::task::spawn_blocking(move || stage(&path, task_id, codex, plan, rx));
+        let provider = task["provider"].as_str()?.to_owned();
+        let writer = tokio::task::spawn_blocking(move || stage(&path, task_id, provider, plan, rx));
         let (response, staged) = tokio::join!(
             async {
                 // 保留发送端直到恢复错误返回。否则 SDK 清理进程时，写入端会把通道关闭误判为写盘失败并取消恢复。
@@ -521,10 +521,16 @@ mod tests {
             tx.try_send(ReplayEvent::Child(child.into(), update))
                 .unwrap();
             tx.try_send(ReplayEvent::End).unwrap();
-            stage(dir, "t".into(), true, (read_head(dir).unwrap(), None), rx)
-                .unwrap()
-                .publish(dir, &CancellationToken::new())
-                .unwrap();
+            stage(
+                dir,
+                "t".into(),
+                "codex".into(),
+                (read_head(dir).unwrap(), None),
+                rx,
+            )
+            .unwrap()
+            .publish(dir, &CancellationToken::new())
+            .unwrap();
             let (turns, _) = disk(dir, "t", None).unwrap();
             turns[0]["items"].as_array().unwrap().len()
         };
@@ -546,10 +552,16 @@ mod tests {
                 .unwrap();
             tx.try_send(ReplayEvent::Update(json!({"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"继续"}}))).unwrap();
             tx.try_send(ReplayEvent::End).unwrap();
-            stage(dir, "t".into(), false, (read_head(dir).unwrap(), None), rx)
-                .unwrap()
-                .publish(dir, &CancellationToken::new())
-                .unwrap();
+            stage(
+                dir,
+                "t".into(),
+                "acp-custom".into(),
+                (read_head(dir).unwrap(), None),
+                rx,
+            )
+            .unwrap()
+            .publish(dir, &CancellationToken::new())
+            .unwrap();
             let (turns, _) = disk(dir, "t", None).unwrap();
             assert_eq!(turns.len(), 2);
             assert_eq!(turns[0]["items"], json!([child]));

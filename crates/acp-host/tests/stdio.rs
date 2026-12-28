@@ -1964,6 +1964,38 @@ commands.on("line",line=>{
    return;
  }
  appendFileSync(log,method+"\n");
+ if(mode.startsWith("resume-pool")){
+   if(method==="initialize"){
+     appendFileSync(log+".launch",process.cwd()+"\n");
+     // 延迟握手，让并发恢复在连接可用前到达。
+     const sessionCapabilities={resume:{},options:{},additionalDirectories:{}};
+     if(mode!=="resume-pool-no-close")sessionCapabilities.close={};
+     const name=mode==="resume-pool-claude"?"@agentclientprotocol/claude-agent-acp":mode==="resume-pool-codefree"?"CodeFree O":"@agentclientprotocol/codex-acp";
+     const _meta=mode==="resume-pool-codefree"?{"codexly.dev/codefree":1,"codexly.dev/signedIn":true}:undefined;
+     const ready=()=>send({id,result:{protocolVersion:1,_meta,agentInfo:{name,version:mode==="resume-pool-old"?"2.17.0":"2.18.0"},
+       agentCapabilities:{sessionCapabilities,auth:{status:{},logout:{}}}}});
+     if(mode==="resume-pool-hold"){
+       const wait=setInterval(()=>{
+         try{readFileSync(log+".release");}catch{return;}
+         clearInterval(wait);
+         ready();
+       },10);
+     }else setTimeout(ready,100);
+     return;
+   }
+   if(method==="session/new" || method==="session/resume"){
+     if(mode==="resume-pool-duplicate" && method==="session/new"){
+       send({id,result:{sessionId:"active",configOptions:configOptions()}});return;
+     }
+     const sessionId=params.sessionId??("new-"+process.pid+"-"+(++sequence));
+     const name=params.cwd.endsWith("workspace")?"cache":readFileSync(params.cwd+"/marker","utf8");
+     send({method:"session/update",params:{sessionId,update:{sessionUpdate:"available_commands_update",availableCommands:[{name,description:"test"}]}}});
+     send({id,result:{...(method==="session/new"?{sessionId}:{}),configOptions:configOptions()}});
+     return;
+   }
+   if(method==="session/options"){send({id,result:{configOptions:configOptions()}});return;}
+   if(method==="session/close"){send({id,result:{}});return;}
+ }
  if(mode==="resume-busy" && params?.sessionId==="sibling"){
    if(method==="session/resume"){send({id,result:{configOptions:configOptions()}});return;}
    if(method==="session/close"){send({id,result:{}});return;}
@@ -2166,6 +2198,24 @@ commands.on("line",line=>{
    if(params.sessionId!=="hidden-session" || params.cwd!==process.cwd())process.exit(30);
    const chunk=(sessionUpdate,messageId,text,sessionId=params.sessionId)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate,messageId,content:{type:"text",text}}}});
    chunk("user_message_chunk","private","private","other-session");
+   if(mode==="load-claude-children"){
+     const root=params.sessionId,child="leaf";
+     const emit=(sessionId,update)=>send({method:"session/update",params:{sessionId,update}});
+     const pair=(senderSessionId,recipientSessionId,messageId,text)=>{
+       const message={sessionUpdate:"session_message",senderSessionId,recipientSessionId,messageId,content:[{type:"text",text}]};
+       emit(senderSessionId,{...message,recipientMessageId:messageId});
+       emit(recipientSessionId,{...message,senderMessageId:messageId});
+     };
+     chunk("user_message_chunk","q","检查");
+     emit(root,{sessionUpdate:"subagent_update",sessionId:child,title:"检查文件",description:"Explore",state:{state:"running"}});
+     pair(root,child,"launch","读取文件");
+     emit(child,{sessionUpdate:"tool_call",toolCallId:"read",title:"Read",status:"completed",rawOutput:"文件内容"});
+     pair(child,root,"report","子报告");
+     emit(root,{sessionUpdate:"session_message",messageId:"other",content:[{type:"text",text:"独立消息"}]});
+     chunk("agent_message_chunk","answer","父答复");
+     emit(root,{sessionUpdate:"subagent_update",sessionId:child,state:{state:"idle",stopReason:"end_turn"}});
+     send({id,result:{}});return;
+   }
    if(mode==="load-codex-children"){
      const emit=update=>send({method:"session/update",params:{sessionId:params.sessionId,update}});
      chunk("user_message_chunk","q","检查");
@@ -6355,6 +6405,36 @@ fn check_children(items: &Value, nested_stop_reason: &str) {
     assert_eq!(items[4]["output"], "成功");
     assert_eq!(items[5]["text"], "嵌套计划");
     assert_eq!(items[6]["text"], "委派");
+}
+
+#[tokio::test]
+async fn claude_history_keeps_linked_messages_in_the_child_transcript() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register_peer(
+        &root.join("宿主 data/agents"),
+        "claude",
+        "load-claude-children",
+        true,
+    );
+    db.call("task.put",json!({"id":"chat","provider":"claude","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"chat"})).await;
+    let items = &page["result"]["turns"][0]["items"];
+    assert_eq!(items.as_array().unwrap().len(), 6, "{items}");
+    assert_eq!(items[1]["description"], "读取文件");
+    assert_eq!(items[1]["parentToolCallId"], "launch");
+    assert_eq!(items[1]["stopReason"], "end_turn");
+    assert_eq!(items[2]["output"], "文件内容");
+    assert_eq!(
+        items[3]["id"],
+        "acp:child:leaf:acp:message:assistant:report"
+    );
+    assert_eq!(items[3]["text"], "子报告");
+    assert_eq!(items[4]["text"], "独立消息");
+    assert_eq!(items[5]["text"], "父答复");
+    peer.finish(true).await;
 }
 
 #[tokio::test]
@@ -13061,6 +13141,367 @@ async fn process_reuse_is_scoped_to_project_and_config_revision() {
     peer.finish(true).await;
 }
 
+#[tokio::test]
+async fn workspace_pool_shares_new_sessions_only_in_the_same_project() {
+    for (engine, mode) in [
+        ("claude", "resume-pool-claude"),
+        ("acp-codefree-o", "resume-pool-codefree"),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        let agents = root.join("宿主 data/agents");
+        register_peer(&agents, engine, mode, true);
+        if engine == "acp-codefree-o" {
+            let account = root.join(".codefree-o/.local/share");
+            std::fs::create_dir_all(&account).unwrap();
+            std::fs::write(account.join("codefree.json"), "{}").unwrap();
+        }
+        std::fs::write(root.join("marker"), "workspace").unwrap();
+        db.call(
+            "project.register",
+            json!({"id":"p","name":"项目","path":root,"createdAt":"2026-12-21"}),
+        )
+        .await
+        .unwrap();
+        let mut peer = Peer::new(root);
+        // 即使 cwd 相同，临时会话也不能加入另一项目的连接。
+        for (id, project, count) in [("one", "p", 1), ("two", "p", 1), ("three", "temporary", 2)] {
+            db.call("task.put",json!({"id":id,"provider":engine,"projectId":(project=="p").then_some(project),"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+            task_request(
+                &mut peer,
+                &db,
+                root,
+                project,
+                "task.retain",
+                json!({"taskId":id,"leaseId":"v"}),
+            )
+            .await;
+            let frame = task_request(
+                &mut peer,
+                &db,
+                root,
+                project,
+                "session.state.read",
+                json!({"taskId":id}),
+            )
+            .await;
+            assert_eq!(
+                frame["result"]["availableCommands"][0]["name"], "workspace",
+                "{engine} {frame}"
+            );
+            let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+            assert_eq!(log.matches("initialize").count(), count, "{engine} {log}");
+        }
+        peer.finish(true).await;
+    }
+}
+
+fn register_codex_pool(root: &Path, mode: &str) {
+    let agents = root.join("宿主 data/agents");
+    let mut record = register_peer(&agents, "codex", mode, true);
+    let entry = root.join("node_modules/@agentclientprotocol/codex-acp/dist/index.js");
+    std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+    std::fs::write(entry.with_file_name("package.json"), r#"{"type":"module"}"#).unwrap();
+    std::fs::copy(record["args"][0].as_str().unwrap(), &entry).unwrap();
+    record["args"][0] = json!(entry);
+    std::fs::write(agents.join("codex.json"), record.to_string()).unwrap();
+    std::fs::write(root.join("marker"), "temporary").unwrap();
+}
+
+#[tokio::test]
+async fn codex_pool_cancelling_first_creation_during_handshake_keeps_waiting_task() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_codex_pool(root, "resume-pool-hold");
+    let mut peer = Peer::new(root);
+    let log = || std::fs::read_to_string(agents.join("methods")).unwrap_or_default();
+    for id in [1, 2] {
+        let task = format!("new-{id}");
+        db.call("task.put",json!({"id":task,"provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let mut req = start(root, id, "temporary");
+        req["method"] = json!("session.state.read");
+        req["params"] = json!({"taskId":task});
+        peer.send(req).await;
+        // 先让首项启动，再驱动第二项完成目录和租约请求，握手始终由文件闸门控制。
+        timeout(Duration::from_secs(8), async {
+            loop {
+                tokio::select! {
+                    _ = peer.output.fill_buf() => {
+                        let frame = peer.read().await;
+                        assert!(frame["catalogId"].is_number(), "{frame}");
+                        peer.send(db.acp_response(frame).await).await;
+                    }
+                    _ = tokio::time::sleep(Duration::from_millis(150)) => {
+                        if log().contains("initialize") {break;}
+                    }
+                }
+            }
+        })
+        .await
+        .unwrap();
+    }
+    peer.send(json!({"cancelId":1})).await;
+    std::fs::write(agents.join("methods.release"), []).unwrap();
+    let mut done = [false; 2];
+    while done != [true; 2] {
+        let frame = peer.read().await;
+        if frame["catalogId"].is_number() {
+            peer.send(db.acp_response(frame).await).await;
+        } else if frame["id"] == 1 {
+            assert!(frame["error"].is_string(), "{frame}");
+            done[0] = true;
+        } else {
+            assert_eq!(frame["id"], 2, "{frame}");
+            assert_eq!(
+                frame["result"]["availableCommands"][0]["name"], "temporary",
+                "{frame}"
+            );
+            done[1] = true;
+        }
+    }
+    assert!(db.call("task.read", json!({"id":"new-1"})).await.unwrap()["sessionId"].is_null());
+    assert_eq!(log().matches("session/new").count(), 1);
+    assert_eq!(log().matches("initialize").count(), 1);
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn codex_pool_requires_verified_version_and_close_and_rejects_duplicate_ids() {
+    for mode in [
+        "resume-pool-old",
+        "resume-pool-no-close",
+        "resume-pool-duplicate",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let db = LocalCatalog::at(root).unwrap();
+        register_codex_pool(root, mode);
+        let mut peer = Peer::new(root);
+        let duplicate = mode == "resume-pool-duplicate";
+        for (task, session) in [("first", Some("active")), ("second", None)] {
+            db.call("task.put",json!({"id":task,"provider":"codex","projectId":null,"cwd":root,"sessionId":session,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+            task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "task.retain",
+                json!({"taskId":task,"leaseId":"v"}),
+            )
+            .await;
+            let frame = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "session.state.read",
+                json!({"taskId":task}),
+            )
+            .await;
+            if duplicate && task == "second" {
+                assert!(frame["error"].is_string(), "{frame}");
+                assert!(
+                    db.call("task.read", json!({"id":task})).await.unwrap()["sessionId"].is_null()
+                );
+            } else {
+                assert_eq!(
+                    frame["result"]["availableCommands"][0]["name"], "temporary",
+                    "{frame}"
+                );
+            }
+        }
+        let log = std::fs::read_to_string(root.join("宿主 data/agents/methods")).unwrap();
+        assert_eq!(
+            log.matches("initialize").count(),
+            if duplicate { 1 } else { 2 },
+            "{mode} {log}"
+        );
+        assert!(!log.contains("session/close"), "{mode} {log}");
+        peer.finish(true).await;
+    }
+}
+
+#[tokio::test]
+async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_codex_pool(root, "resume-pool");
+    let mut peer = Peer::new(root);
+    let mut requests = Vec::new();
+    for (n, project) in [(1, "a"), (2, "b")] {
+        let cwd = root.join(project);
+        std::fs::create_dir_all(&cwd).unwrap();
+        std::fs::write(cwd.join("marker"), project).unwrap();
+        db.call(
+            "project.register",
+            json!({"id":project,"name":project,"path":cwd,"createdAt":"2026-12-21"}),
+        )
+        .await
+        .unwrap();
+        for (offset, session) in [(0, Some(project)), (2, None)] {
+            let id = format!("{project}-{offset}");
+            db.call("task.put",json!({"id":id,"provider":"codex","projectId":project,"cwd":cwd,"sessionId":session,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+            task_request(
+                &mut peer,
+                &db,
+                &cwd,
+                project,
+                "task.retain",
+                json!({"taskId":id,"leaseId":"v"}),
+            )
+            .await;
+            let mut req = start(&cwd, n + offset, project);
+            req["method"] = json!("session.state.read");
+            req["params"] = json!({"taskId":id});
+            requests.push(req);
+        }
+    }
+    for req in &requests {
+        peer.send(req.clone()).await;
+    }
+    while !requests.is_empty() {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+            continue;
+        }
+        let index = requests
+            .iter()
+            .position(|r| r["id"] == frame["id"])
+            .unwrap();
+        let req = requests.remove(index);
+        assert_eq!(
+            frame["result"]["availableCommands"][0]["name"], req["scope"]["id"],
+            "{frame}"
+        );
+    }
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("initialize").count(), 1, "{log}");
+    assert_eq!(log.matches("session/new").count(), 2, "{log}");
+    assert_eq!(log.matches("session/resume").count(), 2, "{log}");
+    let launch = std::fs::read_to_string(agents.join("methods.launch")).unwrap();
+    for project in ["a", "b"] {
+        assert_ne!(Path::new(launch.trim()), root.join(project));
+    }
+    let a = db.call("task.read", json!({"id":"a-2"})).await.unwrap();
+    let b = db.call("task.read", json!({"id":"b-2"})).await.unwrap();
+    assert_ne!(a["sessionId"], b["sessionId"]);
+    let preview = task_request(
+        &mut peer,
+        &db,
+        &root.join("a"),
+        "a",
+        "settings.preview",
+        json!({"engine":"codex","values":{}}),
+    )
+    .await;
+    assert_eq!(preview["result"]["values"]["pick"], "a", "{preview}");
+    let cache = peer
+        .agents(&db, "settings.cache.refresh", json!({"engine":"codex"}))
+        .await;
+    assert_eq!(
+        cache["result"]["availableCommands"][0]["name"], "cache",
+        "{cache}"
+    );
+    // 临时预览的早到公告不能占满待绑定队列，后续聊天仍须收到自己的命令列表。
+    let previews = codexly_service::acp_transport::MAX_REQUESTS;
+    for _ in 0..previews {
+        let page = task_request(
+            &mut peer,
+            &db,
+            &root.join("a"),
+            "a",
+            "settings.preview",
+            json!({"engine":"codex","values":{},"includeCommands":true}),
+        )
+        .await;
+        assert_eq!(
+            page["result"]["availableCommands"][0]["name"], "a",
+            "{page}"
+        );
+    }
+    for project in ["a", "b"] {
+        let cwd = root.join(project);
+        let state = task_request(
+            &mut peer,
+            &db,
+            &cwd,
+            project,
+            "session.state.read",
+            json!({"taskId":format!("{project}-2")}),
+        )
+        .await;
+        assert_eq!(state["result"]["availableCommands"][0]["name"], project);
+        let released = task_request(
+            &mut peer,
+            &db,
+            &cwd,
+            project,
+            "project.release",
+            json!({"projectId":project}),
+        )
+        .await;
+        assert_eq!(released["result"], project);
+    }
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("session/close").count(), 5 + previews, "{log}");
+    assert_eq!(log.matches("session/options").count(), 1, "{log}");
+    assert_eq!(log.matches("initialize").count(), 1, "{log}");
+    // 两个项目全部释放后，另一个新任务仍可使用已关闭所有原生会话的暖进程。
+    let cwd = root.join("a");
+    db.call("task.put",json!({"id":"next","provider":"codex","projectId":"a","cwd":cwd,"sessionId":null,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let state = task_request(
+        &mut peer,
+        &db,
+        &cwd,
+        "a",
+        "session.state.read",
+        json!({"taskId":"next"}),
+    )
+    .await;
+    assert_eq!(
+        state["result"]["availableCommands"][0]["name"], "a",
+        "{state}"
+    );
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("initialize").count(), 1, "{log}");
+    // 即使登记文件和摘要没变，显式登出也必须撤销已经没有会话的暖进程。
+    task_request(
+        &mut peer,
+        &db,
+        &cwd,
+        "a",
+        "project.release",
+        json!({"projectId":"a"}),
+    )
+    .await;
+    let logout = peer
+        .agents(&db, "agent.logout", json!({"engine":"codex"}))
+        .await;
+    assert_eq!(logout["result"], json!({}), "{logout}");
+    let preview = task_request(
+        &mut peer,
+        &db,
+        &cwd,
+        "a",
+        "settings.preview",
+        json!({"engine":"codex","values":{}}),
+    )
+    .await;
+    assert_eq!(preview["result"]["values"]["pick"], "a", "{preview}");
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert!(
+        log.ends_with("logout\ninitialize\nsession/options\n"),
+        "{log}"
+    );
+    peer.finish(true).await;
+}
+
 #[cfg(unix)]
 #[tokio::test]
 #[ignore = "需要 CODEXLY_TEST_CODEX_ACP 指向本机已安装的 codex-acp JS 入口"]
@@ -13078,10 +13519,10 @@ async fn local_codex_process_reuse_and_release() {
     let log = agents.join("pids");
     std::fs::write(
         &hook,
-        r#"require("node:fs").appendFileSync(__dirname+"/pids",process.pid+"\n")"#,
+        r#"if (process.argv[1]?.endsWith("/codex-acp/dist/index.js")) require("node:fs").appendFileSync(__dirname+"/pids",process.pid+"\n")"#,
     )
     .unwrap();
-    let record = json!({"engine":"codex","enabled":true,"name":"Codex","command":node_executable(),"args":["--require",hook,entry]});
+    let record = json!({"engine":"codex","enabled":true,"name":"Codex","command":node_executable(),"args":[entry]});
     std::fs::write(agents.join("codex.json"), record.to_string()).unwrap();
     let home = root.join(".codex");
     std::fs::create_dir(&home).unwrap();
@@ -13095,12 +13536,13 @@ async fn local_codex_process_reuse_and_release() {
         command
             .env_clear()
             .current_dir(root)
+            .env("NODE_OPTIONS", format!("--require \"{}\"", hook.display()))
             .env("TMPDIR", root)
             .env("CODEXLY_HOME", root);
         Peer::spawn(command, root, "", &data)
     };
     let request = async |peer: &mut Peer, id: &str, method: &str| {
-        let mut frame = start(root, 1, "temporary");
+        let mut frame = start(&root.join(id), 1, id);
         frame["method"] = json!(method);
         frame["params"] = if method == "session.state.read" {
             json!({"taskId":id})
@@ -13128,7 +13570,15 @@ async fn local_codex_process_reuse_and_release() {
     let mut peer = start_peer();
     let mut sessions = Vec::new();
     for id in ["a", "b"] {
-        db.call("task.put",json!({"id":id,"provider":"codex","projectId":null,"cwd":root,"sessionId":null,"title":"本地验证","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        let cwd = root.join(id);
+        std::fs::create_dir(&cwd).unwrap();
+        db.call(
+            "project.register",
+            json!({"id":id,"name":id,"path":cwd,"createdAt":"2026-12-21"}),
+        )
+        .await
+        .unwrap();
+        db.call("task.put",json!({"id":id,"provider":"codex","projectId":id,"cwd":cwd,"sessionId":null,"title":"本地验证","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
         request(&mut peer, id, "session.state.read").await;
         let row = db.call("task.read", json!({"id":id})).await.unwrap();
         sessions.push(row["sessionId"].as_str().unwrap().to_owned());
@@ -13138,9 +13588,9 @@ async fn local_codex_process_reuse_and_release() {
     // Codex 首次发送前不会持久化空会话。补入隔离的旧版历史样本，不向模型发送消息。
     let dir = home.join("sessions/2026/12/14");
     std::fs::create_dir_all(&dir).unwrap();
-    for id in &sessions {
+    for (project, id) in ["a", "b"].into_iter().zip(&sessions) {
         let time = "2026-12-14T14:36:11.000Z";
-        let meta = json!({"timestamp":time,"type":"session_meta","payload":{"id":id,"timestamp":time,"cwd":root,"originator":"codex_cli_rs","cli_version":"0.1.0","source":"cli","model_provider":"openai"}});
+        let meta = json!({"timestamp":time,"type":"session_meta","payload":{"id":id,"timestamp":time,"cwd":root.join(project),"originator":"codex_cli_rs","cli_version":"0.1.0","source":"cli","model_provider":"openai"}});
         let message = json!({"timestamp":time,"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"历史样本"}]}});
         std::fs::write(
             dir.join(format!("rollout-2026-12-14T14-36-11-{id}.jsonl")),
@@ -13159,7 +13609,8 @@ async fn local_codex_process_reuse_and_release() {
         );
     }
     let starts = std::fs::read_to_string(&log).unwrap();
-    assert_eq!(starts.lines().count(), 3);
+    // 重启前新建两次、重启后恢复两次，每代宿主各启动一个适配器。
+    assert_eq!(starts.lines().count(), 2);
     let pid = Pid::from_raw(starts.lines().last().unwrap().parse().unwrap());
     request(&mut peer, "a", "task.release").await;
     assert!(kill(pid, None).is_ok());
@@ -13168,8 +13619,28 @@ async fn local_codex_process_reuse_and_release() {
     request(&mut peer, "a", "task.retain").await;
     request(&mut peer, "a", "session.state.read").await;
     assert_eq!(std::fs::read_to_string(log).unwrap(), starts);
+    for project in ["a", "b"] {
+        let frame = task_request(
+            &mut peer,
+            &db,
+            &root.join(project),
+            project,
+            "project.release",
+            json!({"projectId":project}),
+        )
+        .await;
+        assert_eq!(frame["result"], project, "{frame}");
+    }
+    // 释放全部项目会先关闭原生会话。宿主继续运行，空闲适配器到期后应自行退出。
+    assert!(kill(pid, None).is_ok());
+    timeout(Duration::from_secs(40), async {
+        while kill(pid, None) != Err(Errno::ESRCH) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
     peer.finish(true).await;
-    assert_eq!(kill(pid, None), Err(Errno::ESRCH));
 }
 
 #[tokio::test]

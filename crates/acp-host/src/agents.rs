@@ -235,6 +235,10 @@ impl Catalog {
         }
     }
     fn stop_sessions(&self, engine: &str) {
+        // 账号或启动配置变更时，已无会话的暖进程也不能再接收请求。
+        for group in self.groups.borrow().iter().filter_map(|g| g.upgrade()) {
+            group.stop(engine);
+        }
         for (id, stop) in self.sessions.borrow().iter() {
             if id == engine {
                 stop.cancel();

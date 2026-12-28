@@ -480,6 +480,7 @@ pub(super) async fn read(
     let task_id = id.to_owned();
     let access_key = key.clone();
     let active = background.as_ref().is_some_and(|bg| bg.working());
+    let claude = engine == "claude";
     let stop = cancel.clone();
     let (turns, cursor) = tokio::task::spawn_blocking(move || {
         let (mut turns, next) = match cached {
@@ -490,9 +491,13 @@ pub(super) async fn read(
         if repair {
             replay::legacy::repair(&dir, &key, &task_id, &mut turns, &stop);
         }
-        if !active {
-            for turn in &mut turns {
-                for item in turn["items"].as_array_mut()? {
+        for turn in &mut turns {
+            let items = turn["items"].as_array_mut()?;
+            if claude {
+                replay::legacy::hide_claude_mirrors(items);
+            }
+            if !active {
+                for item in items {
                     unconfirm_child(item);
                 }
             }

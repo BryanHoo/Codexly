@@ -34,8 +34,12 @@ pub(in crate::task::history) fn fingerprint(entry: &Value) -> Option<String> {
         return Some(entry["replayFingerprint"].as_str()?.to_owned());
     }
     // 旧裸回合未记录指纹，按 TS 的投影去掉本地 ID、派生文件卡片和子代理条目。
+    projected_fingerprint(entry["items"].as_array()?.iter())
+}
+
+fn projected_fingerprint<'a>(entries: impl Iterator<Item = &'a Value>) -> Option<String> {
     let mut items = Vec::new();
-    for item in entry["items"].as_array()? {
+    for item in entries {
         item["id"].as_str()?;
         if local_item(item) {
             continue;
@@ -51,6 +55,54 @@ pub(in crate::task::history) fn fingerprint(entry: &Value) -> Option<String> {
     digest::digest(&Value::Array(items))
 }
 
+// Claude 实时授权产生的 Agent 工具只存在于本地。回放必须同时确认原有子会话和
+// 父调用，且排除这些工具后主对话指纹完全一致，才能保留本地回执并补齐子会话。
+fn matches_delegation(local: &Value, native: &Value, fp: &str) -> bool {
+    fn child_key(item: &Value) -> Option<(&str, &str)> {
+        if item["type"] != "acp_subagent" {
+            return None;
+        }
+        Some((
+            item["parentSessionId"].as_str()?,
+            item["sessionId"].as_str()?,
+        ))
+    }
+    let (Some(old), Some(next)) = (local["items"].as_array(), native["items"].as_array()) else {
+        return false;
+    };
+    let mut children: HashMap<_, _> = next
+        .iter()
+        .filter_map(|item| Some((child_key(item)?, item["parentToolCallId"].as_str()?)))
+        .collect();
+    if children.is_empty() {
+        return false;
+    }
+    let mut calls = std::collections::HashSet::new();
+    for item in old {
+        // 裸正文无法验证媒体占位符或续文，含附件时保留原来的严格匹配。
+        if item.get("attachments").is_some() && !local_item(item) {
+            return false;
+        }
+        if let Some(call) = child_key(item).and_then(|key| children.remove(&key)) {
+            if item.get("parentToolCallId").is_some_and(|old| old != call) {
+                return false;
+            }
+            calls.insert(call);
+        }
+    }
+    let receipt = |item: &Value| {
+        item["type"] == "tool"
+            && item["status"] == "completed"
+            && item["input"]["subagent_type"].is_string()
+            && item["id"]
+                .as_str()
+                .and_then(|id| id.strip_prefix("acp:tool:"))
+                .is_some_and(|id| calls.contains(id))
+    };
+    old.iter().any(receipt)
+        && projected_fingerprint(old.iter().filter(|v| !receipt(v))).as_deref() == Some(fp)
+}
+
 struct Candidate {
     entry: Value,
     fingerprint: String,
@@ -59,7 +111,7 @@ struct Candidate {
 // 正常按序时只读一条，错位时最多前看八条。匹配后仅移走命中的回合，漏行必须阻止发布。
 pub(super) struct Previous {
     dir: PathBuf,
-    codex: bool,
+    provider: String,
     aligned: bool,
     after_rewind: bool,
     file: io::Take<BufReader<File>>,
@@ -69,7 +121,7 @@ pub(super) struct Previous {
 }
 
 impl Previous {
-    pub(super) fn open(dir: &Path, head: &Value, codex: bool) -> Option<Self> {
+    pub(super) fn open(dir: &Path, head: &Value, provider: String) -> Option<Self> {
         let (generation, end) = pointer(head)?;
         let path = dir.join(format!("{generation}.jsonl"));
         if !fs::symlink_metadata(&path).ok()?.is_file() {
@@ -82,7 +134,7 @@ impl Previous {
         }
         Some(Self {
             dir: dir.to_owned(),
-            codex,
+            provider,
             aligned: true,
             after_rewind: false,
             file: BufReader::new(file).take(end),
@@ -228,11 +280,17 @@ impl Previous {
             self.fill(out, WINDOW)?;
             index = self.locate(&incoming, &fp)?;
         }
-        // 接续附件会被原生会话展开到提示词里，补回回答后整轮指纹也会变化。
         // 仅在顺序仍对齐且没有可比较的双边回执时，允许逐字核验首个候选。
+        let mut delegation = false;
         if index.is_none() && self.aligned {
             let local = &self.candidates.front()?.entry;
-            if !(local["acpMessageId"].is_string() && incoming["acpMessageId"].is_string())
+            if self.provider == "claude"
+                && local["acpMessageId"].is_null()
+                && matches_delegation(body(local), body(&incoming), &fp)
+            {
+                delegation = true;
+                index = Some(0);
+            } else if !(local["acpMessageId"].is_string() && incoming["acpMessageId"].is_string())
                 && steering::continuation(&self.dir, body(local), body(&incoming))
             {
                 index = Some(0);
@@ -253,14 +311,15 @@ impl Previous {
             return out.append(&incoming);
         };
         let candidate = self.candidates.remove(index)?;
-        let changed = candidate.fingerprint != fp;
+        // 已核对的委派只补子会话，逐项替换主对话会误删本地的授权回执。
+        let changed = !delegation && candidate.fingerprint != fp;
         let mut old = candidate.entry;
         let target = if old["version"] == 2 {
             &mut old["turn"]
         } else {
             &mut old
         };
-        if self.codex {
+        if self.provider == "codex" {
             let native = if incoming["version"] == 2 {
                 &mut incoming["turn"]
             } else {
@@ -594,6 +653,35 @@ fn merge_tool(before: &mut Value, after: &Value) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_replay_matches_the_same_child_and_launch_without_a_parent_receipt() {
+        let child = json!({"id":"acp:child:leaf:","type":"acp_subagent","sessionId":"leaf","parentSessionId":"root"});
+        let user = json!({"id":"q","type":"message","role":"user","text":"检查"});
+        let receipt = json!({"id":"acp:tool:launch","type":"tool","status":"completed","input":{"subagent_type":"Explore","prompt":"读取文件"}});
+        let mut local = json!({"items":[user,receipt,child]});
+        let mut native = json!({"items":[user,child]});
+        native["items"][1]["parentToolCallId"] = json!("launch");
+        let fp = fingerprint(&native).unwrap();
+        assert_ne!(fingerprint(&local).unwrap(), fp);
+        assert!(matches_delegation(&local, &native, &fp));
+        local["items"][0]["text"] = json!("不同的问题");
+        assert!(!matches_delegation(&local, &native, &fp));
+        local["items"][0] = user;
+        local["items"][2]["parentToolCallId"] = json!("launch");
+        assert!(matches_delegation(&local, &native, &fp));
+        local["items"][2]["parentToolCallId"] = json!("conflict");
+        assert!(!matches_delegation(&local, &native, &fp));
+        local["items"][2]["parentToolCallId"] = json!("launch");
+        native["items"][1]["parentSessionId"] = json!("unrelated");
+        assert!(!matches_delegation(&local, &native, &fp));
+        native["items"][1]["parentSessionId"] = json!("root");
+        native["items"][1]["sessionId"] = json!("other");
+        assert!(!matches_delegation(&local, &native, &fp));
+        native["items"][1]["sessionId"] = json!("leaf");
+        native["items"][1]["parentToolCallId"] = json!("other");
+        assert!(!matches_delegation(&local, &native, &fp));
+    }
 
     #[test]
     fn history_compaction_merges_once_before_existing_notice() {

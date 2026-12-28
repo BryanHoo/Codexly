@@ -36,7 +36,7 @@ export function subagentPrefix(id: string) {
 }
 
 // ACP 工具结果可能是原始文本，也可能是 SDK 的单段文本内容块。
-export function subagentToolText(output: unknown): string | undefined {
+function subagentToolText(output: unknown): string | undefined {
   if (typeof output === "string") return output;
   const block: unknown = Array.isArray(output) && output.length === 1 ? output[0] : output;
   if (typeof block !== "object" || block === null) return;
@@ -51,6 +51,53 @@ export function subagentToolText(output: unknown): string | undefined {
     typeof content.text === "string"
   )
     return content.text;
+}
+
+// 部分引擎会把启动回执再次编码成 JSON。只解析有界的小对象，绝不序列化完整工具输出。
+export function delegationResult(item: Extract<AgentItem, { type: "tool" }>) {
+  const result = codefreeTaskResult(item);
+  if (result !== undefined) return { text: result };
+  const { output } = item;
+  const text = subagentToolText(output);
+  let data = output;
+  if (text && text.length <= 8192 && text.trimStart().startsWith("{")) {
+    try {
+      data = JSON.parse(text) as unknown;
+    } catch {
+      return { text };
+    }
+  }
+  if (data && typeof data === "object" && "metadata" in data) {
+    const meta = data.metadata;
+    const session =
+      meta && typeof meta === "object" && "sessionID" in meta ? meta.sessionID : undefined;
+    return {
+      session: typeof session === "string" ? session : undefined,
+      text: "output" in data ? subagentToolText(data.output) : undefined,
+    };
+  }
+  return { text };
+}
+
+// Claude 申请 Agent 授权时提前发出 pending 工具，审批仍由独立请求展示。
+// 无子工具的委派也会收到交接回执。仅核对整条固定回执和本轮已有会话，不从正文建立路由。
+const claudeHandback =
+  /^This agent's report was delivered to you as a message from "([^"\r\n]{1,1024})" \(its SubagentHandback call\)\. Read it there; it is not repeated here\.$/u;
+
+export function isClaudeAgentReceipt(
+  item: Extract<AgentItem, { type: "tool" }>,
+  children: ReadonlySet<string>,
+): boolean {
+  if (!children.size || item.outputAttachments?.length) return false;
+  const text = subagentToolText(item.output);
+  if (!text) return false;
+  if (item.status === "pending") {
+    const input = item.input;
+    return !!input && typeof input === "object" && "prompt" in input && input.prompt === text;
+  }
+  if (item.status !== "completed" || text.length > 2048) return false;
+  const id = claudeHandback.exec(text.trim())?.[1];
+  return !!id && children.has(id);
 }
 
 export function isAcpSubagentLaunchReceipt(item: TimelineItem): boolean {

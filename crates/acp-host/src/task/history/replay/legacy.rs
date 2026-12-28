@@ -92,6 +92,61 @@ fn restore(
     Some(())
 }
 
+// 老缓存没有收发双方字段。只在交付副本中移除同回合、同 ID、同正文的父级镜像。
+// 重新回放后还可能有新版说明和回复，必须核对同一子会话才可省略对应的旧消息。
+pub(in crate::task::history) fn hide_claude_mirrors(items: &mut Vec<Value>) {
+    fn scope(id: &str) -> (&str, &str) {
+        id.strip_prefix("acp:child:")
+            .and_then(|id| id.split_once(':'))
+            .unwrap_or(("", id))
+    }
+    if !items.iter().any(|item| {
+        item["id"]
+            .as_str()
+            .is_some_and(|id| id.contains(":acp:delegation:"))
+    }) {
+        return;
+    }
+    let mut copies = std::collections::HashSet::new();
+    for item in items.iter() {
+        let Some(id) = item["id"].as_str() else {
+            continue;
+        };
+        let (child, message) = scope(id);
+        if child.is_empty() {
+            continue;
+        }
+        if item["type"] == "acp_subagent"
+            && let Some(call) = item["parentToolCallId"].as_str()
+            && let Some(prompt) = item["description"].as_str()
+        {
+            copies.insert((child, call, prompt));
+        } else if let Some(text) = item["text"].as_str() {
+            if let Some(call) = message.strip_prefix("acp:delegation:") {
+                copies.insert(("", call, text));
+            } else if let Some(call) = message.strip_prefix("acp:message:assistant:") {
+                copies.insert((child, call, text));
+            }
+        }
+    }
+    let duplicates: Vec<_> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| {
+            let (child, message) = scope(item["id"].as_str()?);
+            let call = message.strip_prefix("acp:delegation:")?;
+            (item["type"] == "message"
+                && item.get("attachments").is_none()
+                && copies.contains(&(child, call, item["text"].as_str()?)))
+            .then_some(i)
+        })
+        .collect();
+    for index in duplicates {
+        items[index] = Value::Null;
+    }
+    items.retain(|item| !item.is_null());
+}
+
 pub(in crate::task::history) fn repair(
     dir: &Path,
     key: &str,
@@ -124,6 +179,39 @@ pub(in crate::task::history) fn repair(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_cache_only_hides_matching_parent_copies() {
+        let message = |id: &str, text: &str| json!({"id":id,"type":"message","text":text});
+        let child = message("acp:child:one:acp:delegation:q", "检查");
+        let other = message("acp:delegation:r", "检查");
+        let changed = message("acp:delegation:q", "另一个问题");
+        let mut items = vec![
+            message("acp:delegation:q", "检查"),
+            child.clone(),
+            other.clone(),
+            changed.clone(),
+        ];
+        hide_claude_mirrors(&mut items);
+        assert_eq!(items, vec![child, other, changed]);
+    }
+
+    #[test]
+    fn claude_rebuilt_cache_keeps_one_copy_of_each_child_message() {
+        let card = json!({"id":"acp:child:one:","type":"acp_subagent","description":"检查","parentToolCallId":"launch"});
+        let reply = json!({"id":"acp:child:one:acp:message:assistant:report","type":"message","text":"完成"});
+        let other =
+            json!({"id":"acp:child:two:acp:delegation:report","type":"message","text":"完成"});
+        let mut items = vec![
+            card.clone(),
+            json!({"id":"acp:child:one:acp:delegation:launch","type":"message","text":"检查"}),
+            json!({"id":"acp:child:one:acp:delegation:report","type":"message","text":"完成"}),
+            reply.clone(),
+            other.clone(),
+        ];
+        hide_claude_mirrors(&mut items);
+        assert_eq!(items, vec![card, reply, other]);
+    }
 
     #[test]
     fn history_legacy_expansion_preserves_original_when_page_budget_is_full() {

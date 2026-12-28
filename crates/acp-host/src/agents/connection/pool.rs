@@ -1,5 +1,6 @@
 use super::*;
 use futures_util::{StreamExt, stream::FuturesUnordered};
+use live::Startup;
 use std::{
     rc::Rc,
     sync::{Arc, Mutex, Weak},
@@ -14,32 +15,82 @@ type Route = (Weak<Mutex<live::Updates>>, Tree);
 struct Table {
     roots: HashMap<Arc<str>, Option<Route>>,
     children: HashMap<String, Arc<str>>,
+    opening: HashMap<String, live::Updates>,
 }
 
 #[derive(Clone, Default)]
 pub(in crate::agents) struct Routes(Arc<Mutex<Table>>);
 
 impl Routes {
-    pub(in crate::agents) fn insert(&self, id: &str, updates: &live::SharedUpdates) -> bool {
-        let Ok(mut table) = self.0.lock() else {
-            return false;
-        };
-        if table.roots.contains_key(id) || table.children.contains_key(id) {
-            return false;
+    pub(super) fn insert(&self, id: &str, updates: &live::SharedUpdates) -> bool {
+        self.register(id, Some(updates), false).is_ok()
+    }
+
+    pub(in crate::agents) fn open(&self, id: &str, updates: &live::SharedUpdates) -> Result<()> {
+        self.register(id, Some(updates), true)
+    }
+
+    fn register(&self, id: &str, updates: Option<&live::SharedUpdates>, adopt: bool) -> Result<()> {
+        let mut table = self.0.lock().map_err(|_| FAILED)?;
+        if id.trim().is_empty()
+            || id.len() > 1024
+            || table.roots.contains_key(id)
+            || table.children.contains_key(id)
+        {
+            return Err(FAILED);
         }
-        table.roots.insert(
-            Arc::from(id),
-            Some((Arc::downgrade(updates), Tree::default())),
-        );
-        true
+        // 登记与接管公告共用一把锁。预览也消费自己的暂存项，避免连续刷新挤掉新建会话的公告。
+        let early = table.opening.remove(id);
+        if adopt && let (Some(early), Some(shared)) = (early, updates) {
+            shared
+                .lock()
+                .map_err(|_| FAILED)?
+                .adopt_announcements(early);
+        }
+        let route = updates.map(|state| (Arc::downgrade(state), Tree::default()));
+        table.roots.insert(Arc::from(id), route);
+        Ok(())
     }
 
     pub(super) fn lookup(&self, id: &str) -> Option<(Arc<str>, live::SharedUpdates, Tree)> {
-        let table = self.0.lock().ok()?;
+        self.incoming(id, None)
+    }
+
+    pub(super) fn incoming(
+        &self,
+        id: &str,
+        early: Option<&Value>,
+    ) -> Option<(Arc<str>, live::SharedUpdates, Tree)> {
+        let mut table = self.0.lock().ok()?;
         let root = table.children.get(id).map_or(id, AsRef::as_ref);
-        let (root, route) = table.roots.get_key_value(root)?;
-        let (state, tree) = route.as_ref()?;
-        Some((root.clone(), state.upgrade()?, tree.clone()))
+        if let Some((root, route)) = table.roots.get_key_value(root) {
+            let (state, tree) = route.as_ref()?;
+            return Some((root.clone(), state.upgrade()?, tree.clone()));
+        }
+        // new/fork 响应前只保留初始化公告。未知会话正文不能挤占名额，已关闭的 ID 也不能重挂。
+        if let Some(update) = early
+            && !id.is_empty()
+            && id.len() <= 1024
+            && matches!(
+                update["sessionUpdate"].as_str(),
+                Some(
+                    "available_commands_update"
+                        | "config_option_update"
+                        | "current_mode_update"
+                        | "session_info_update"
+                )
+            )
+            && (table.opening.len() < codexly_service::acp_transport::MAX_REQUESTS
+                || table.opening.contains_key(id))
+            && serde_json::to_vec(update).is_ok_and(|v| v.len() <= 256 * 1024)
+        {
+            table
+                .opening
+                .entry(id.to_owned())
+                .or_default()
+                .notify(update);
+        }
+        None
     }
 
     pub(super) fn active(&self) -> Vec<(Arc<str>, live::SharedUpdates)> {
@@ -131,7 +182,7 @@ impl Routes {
 }
 
 pub(super) struct Job {
-    pub fork: Option<Fork>,
+    pub initial: Option<Startup>,
     pub binding: Rc<live::Binding>,
     pub roots: Vec<PathBuf>,
     pub updates: live::SharedUpdates,
@@ -142,17 +193,168 @@ pub(super) struct Job {
     pub finished: oneshot::Sender<()>,
 }
 
+impl Job {
+    fn cancel(&self) -> &CancellationToken {
+        match &self.initial {
+            Some(Startup::Create(initial)) => &initial.cancel,
+            _ => &self.stop,
+        }
+    }
+
+    fn fail(mut self, error: &'static str) {
+        if let Some(Startup::Create(initial)) = self.initial {
+            let _ = initial.reply.send(Err(error));
+        } else if let Ok(first) = self.requests.try_recv() {
+            let _ = first.reply.send(Err(error));
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Scope {
+    // 未验证的适配器仅延续原有的同项目恢复和末尾分支复用。
+    Resume,
+    Workspace,
+    Agent,
+}
+
+// 跨项目共享依赖适配器为每个线程单独传入 cwd。升级后须重新验证目录、审批和取消隔离。
+const SHARED_CODEX: &str = "2.18.0";
+
+impl live::Binding {
+    // 仅给可识别的 Codex ACP 启动器换工作目录。相对路径、自定义包装器和
+    // 恢复历史供应商使用的隔离 HOME 都必须保留原有的启动语义。
+    fn neutral(&self) -> bool {
+        if self.engine != "codex"
+            || self.route.is_some()
+            || self.record["managed"]
+                .get("version")
+                .is_some_and(|v| v != SHARED_CODEX)
+        {
+            return false;
+        }
+        let Some(command) = self.record["command"].as_str().map(Path::new) else {
+            return false;
+        };
+        let launcher = match command.file_name().and_then(|s| s.to_str()) {
+            Some("node" | "node.exe") => self.record["args"][0]
+                .as_str()
+                .map(Path::new)
+                .is_some_and(|p| {
+                    p.is_absolute() && p.ends_with("@agentclientprotocol/codex-acp/dist/index.js")
+                }),
+            Some("codex-acp" | "codex-acp.exe") => true,
+            _ => false,
+        };
+        command.is_absolute()
+            && launcher
+            && ["CODEX_PATH", "CODEX_SQLITE_HOME", "CODEX_HOME"]
+                .iter()
+                .all(|key| {
+                    native::variable(&self.record, key).is_none_or(|v| Path::new(&v).is_absolute())
+                })
+    }
+}
+
+struct Preview {
+    cwd: PathBuf,
+    params: Value,
+    reply: oneshot::Sender<Result<Value>>,
+}
+
 pub(in crate::agents) struct Group {
     binding: Rc<live::Binding>,
     roots: Vec<PathBuf>,
+    ready: watch::Sender<Option<Result<Scope>>>,
+    stop: CancellationToken,
     remaining: Cell<usize>,
     shutting_down: Cell<bool>,
     abandoned: RefCell<BTreeSet<String>>,
     tx: mpsc::Sender<Job>,
+    previews: mpsc::Sender<Preview>,
+    idle: Cell<bool>,
     routes: Routes,
 }
 
 impl Group {
+    // 只复用已完成握手的当前身份。预览一旦入队，由进程驱动到关闭，调用方取消不会泄漏临时会话。
+    pub(super) async fn preview(
+        host: &Host,
+        record: &Value,
+        cwd: &Path,
+        saved: &Value,
+        params: &Value,
+    ) -> Option<Result<Value>> {
+        if host
+            .agents
+            .groups
+            .borrow()
+            .iter()
+            .all(|g| g.strong_count() == 0)
+        {
+            return None;
+        }
+        let (_, _, revision) = host.agents.source_at("codex", Some(cwd)).await.ok()?;
+        let rx = host
+            .agents
+            .groups
+            .borrow()
+            .iter()
+            .filter_map(|g| g.upgrade())
+            .find_map(|g| {
+                if g.remaining.get() == 0
+                    || !matches!(*g.ready.borrow(), Some(Ok(Scope::Agent)))
+                    || g.binding.revision != revision
+                    || &g.binding.record != record
+                    || &g.binding.saved != saved
+                {
+                    return None;
+                }
+                let (reply, rx) = oneshot::channel();
+                g.previews
+                    .try_send(Preview {
+                        cwd: cwd.to_owned(),
+                        params: params.clone(),
+                        reply,
+                    })
+                    .ok()?;
+                g.idle.set(false);
+                Some(rx)
+            })?;
+        Some(rx.await.unwrap_or(Err(FAILED)))
+    }
+
+    pub(in crate::agents) fn reserve_preview(&self) -> Result<()> {
+        let remaining = self.remaining.get().checked_sub(1).ok_or(FAILED)?;
+        self.remaining.set(remaining);
+        Ok(())
+    }
+
+    pub(in crate::agents) fn register_preview(&self, id: &str) -> Result<()> {
+        // 预览无需聊天路由，仍须保留 ID，重复 ID 不能登记为后台会话或关闭。
+        self.routes.register(id, None, false)
+    }
+
+    pub(in crate::agents) fn stop(&self, engine: &str) {
+        if self.binding.engine == engine {
+            self.remaining.set(0);
+            self.stop.cancel();
+        }
+    }
+
+    fn matches(&self, job: &Job, across_projects: bool) -> bool {
+        let old = &self.binding;
+        let b = &job.binding;
+        !self.stop.is_cancelled()
+            && old.engine == b.engine
+            && old.revision == b.revision
+            && old.record == b.record
+            && old.route == b.route
+            && old.saved == b.saved
+            && (across_projects
+                || (old.project == b.project && old.cwd == b.cwd && self.roots == job.roots))
+    }
+
     // 必须先隔离再等待 session/close。取消回执发出后，客户端可能立刻重新打开同一个任务。
     pub(in crate::agents) fn quarantine(&self, id: &str) {
         self.remaining.set(0);
@@ -184,10 +386,12 @@ impl Group {
 
 pub(super) struct Process {
     pub(super) window: Option<(String, cursors::Window)>,
-    pub(super) opening: Arc<Mutex<HashMap<String, live::Updates>>>,
     first: CancellationToken,
+    first_is_fork: bool,
     pub(super) group: Rc<Group>,
     jobs: mpsc::Receiver<Job>,
+    previews: mpsc::Receiver<Preview>,
+    pub(super) commands: preview::Commands,
     last: Option<oneshot::Sender<()>>,
 }
 
@@ -249,46 +453,82 @@ impl Fork {
 }
 
 impl Process {
-    // 只有完成握手、恢复供应商且能单独关闭会话的连接才可接收其他任务。
-    pub(super) fn attach(host: &Host, job: Job) -> Option<Self> {
-        let mut groups = host.agents.groups.borrow_mut();
-        groups.retain(|g| g.strong_count() > 0);
+    pub(super) async fn attach(host: &Host, job: Job) -> Option<Self> {
         let b = &job.binding;
-        for group in groups.iter().filter_map(|g| g.upgrade()) {
-            let old = &group.binding;
-            if group.remaining.get() > 0
-                && old.engine == b.engine
-                && old.project == b.project
-                && old.cwd == b.cwd
-                && old.revision == b.revision
-                && old.record == b.record
-                && old.route == b.route
-                && group.roots == job.roots
-                && let Ok(permit) = group.tx.try_reserve()
-                // 末尾分支直接交给来源连接。历史分支需独立回放，不能覆盖其他任务的游标。
-                && match &job.fork {
-                    Some(fork) => fork.point.is_none() && group.routes.lookup(&fork.source).is_some(),
-                    None => group.routes.insert(&b.id, &job.updates),
-                }
+        if matches!(&job.initial, Some(Startup::Fork(f)) if f.point.is_some()) {
+            return Some(Self::start(host, job));
+        }
+        let neutral = b.neutral();
+        // 只等待一次冷启动，握手后重新检查能力、容量和路由。不支持共享的适配器
+        // 可并行启动各自的连接，避免依次等待所有其他请求握手。
+        for can_wait in [true, false] {
+            let mut waiting = None;
             {
-                // fork 的新 ID 只有响应后才知道。入队时就占用名额，避免原生分支已创建却无法登记。
-                group.remaining.set(group.remaining.get() - 1);
-                permit.send(job);
+                let mut groups = host.agents.groups.borrow_mut();
+                groups.retain(|g| g.strong_count() > 0);
+                for group in groups.iter().filter_map(|g| g.upgrade()) {
+                    let scope = match *group.ready.borrow() {
+                        Some(Ok(scope)) => scope,
+                        None if can_wait && group.matches(&job, neutral) => {
+                            waiting = Some(group.ready.subscribe());
+                            continue;
+                        }
+                        _ => continue,
+                    };
+                    if group.remaining.get() > 0
+                        && group.matches(&job, scope == Scope::Agent)
+                        && let Ok(permit) = group.tx.try_reserve()
+                        && match &job.initial {
+                            Some(Startup::Fork(fork)) => {
+                                group.routes.lookup(&fork.source).is_some()
+                            }
+                            Some(Startup::Create(_)) => scope != Scope::Resume,
+                            None => group.routes.insert(&b.id, &job.updates),
+                        }
+                    {
+                        // new/fork 的 ID 要等响应才能登记，入队就先占用根路由预算。
+                        group.remaining.set(group.remaining.get() - 1);
+                        group.idle.set(false);
+                        permit.send(job);
+                        return None;
+                    }
+                }
+            }
+            let Some(mut ready) = waiting else { break };
+            tokio::select! {
+                _ = job.cancel().cancelled() => return None,
+                _ = ready.changed() => (),
+            }
+            if let Some(Err(error)) = *ready.borrow() {
+                job.fail(error);
                 return None;
             }
         }
+        Some(Self::start(host, job))
+    }
+
+    fn start(host: &Host, job: Job) -> Self {
+        let b = &job.binding;
+        let mut groups = host.agents.groups.borrow_mut();
+        groups.retain(|g| g.strong_count() > 0);
         let (tx, jobs) = mpsc::channel(host.sessions.max_capacity());
+        let (previews, requests) = mpsc::channel(1);
         let group = Rc::new(Group {
             binding: b.clone(),
             roots: job.roots.clone(),
             tx,
+            previews,
+            idle: Cell::new(false),
+            ready: watch::channel(None).0,
+            stop: CancellationToken::new(),
             remaining: Cell::new(0),
             shutting_down: Cell::new(false),
             abandoned: RefCell::default(),
             routes: Routes::default(),
         });
-        let window = match &job.fork {
-            Some(fork) => fork
+        let window = match &job.initial {
+            Some(Startup::Create(_)) => None,
+            Some(Startup::Fork(fork)) => fork
                 .point
                 .as_ref()
                 .map(|_| (fork.source.clone(), Default::default())),
@@ -298,50 +538,77 @@ impl Process {
             }
         };
         groups.push(Rc::downgrade(&group));
-        let first = job.stop.clone();
+        let first = job.cancel().clone();
+        let first_is_fork = matches!(job.initial, Some(Startup::Fork(_)));
         let _ = group.tx.try_send(job);
-        Some(Self {
+        Self {
             window,
-            opening: Default::default(),
             first,
+            first_is_fork,
             group,
             jobs,
+            previews: requests,
+            commands: watch::channel(HashMap::new()).0,
             last: None,
-        })
+        }
     }
 
     pub(super) fn routes(&self) -> Routes {
         self.group.routes.clone()
     }
 
-    pub(super) async fn run(mut self) {
-        let b = self.group.binding.clone();
-        let first = self.first.clone();
+    pub(super) async fn run(mut self, host: &Host) {
         let group = self.group.clone();
-        // 首次握手期间取消仍应立即终止进程。已有其他会话时，只撤销对应的任务。
+        let b = &group.binding;
+        let first = self.first.clone();
+        // 首个任务仅在独自等待握手时拥有进程的取消权。就绪后由各会话自行收尾。
         let cancelled = async {
             first.cancelled().await;
-            if group
-                .routes
-                .0
-                .lock()
-                .is_ok_and(|entries| entries.roots.len() > 1)
-            {
+            group.ready.closed().await;
+            if group.ready.borrow().is_some() {
                 std::future::pending::<()>().await;
             }
         };
-        tokio::select! {
-            _=cancelled=>(),
-            result=probe_session(&b.engine,&b.record,&b.cwd,Action::Pool(&mut self),&b.saved,b.route.as_deref())=>{
-                // 进程未能启动时，首个恢复请求还在队列里。交还真实原因，已执行的会话由各自的命令循环收尾。
-                if let Err(error) = result {
-                    while let Ok(mut job) = self.jobs.try_recv() {
-                        if let Ok(first) = job.requests.try_recv() {
-                            let _ = first.reply.send(Err(error));
-                        }
-                    }
-                }
-            },
+        let connect = async {
+            // 进程不能继承首个项目的本地配置，各会话仍显式传入自己的授权目录。
+            let neutral = if self.window.is_none() && b.neutral() {
+                Some(
+                    spawn_blocking(|| {
+                        let mut builder = tempfile::Builder::new();
+                        #[cfg(unix)]
+                        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+                        builder.tempdir()
+                    })
+                    .await
+                    .map_err(|_| FAILED)?
+                    .map_err(|_| FAILED)?,
+                )
+            } else {
+                None
+            };
+            let cwd = neutral.as_ref().map_or(b.cwd.as_path(), |dir| dir.path());
+            probe_session(
+                &b.engine,
+                &b.record,
+                cwd,
+                Action::Pool(&mut self, host),
+                &b.saved,
+                b.route.as_deref(),
+            )
+            .await
+        };
+        let result = tokio::select! {
+            _ = cancelled => Err(FAILED),
+            result = connect => result,
+        };
+        if let Err(error) = result {
+            group.remaining.set(0);
+            if group.ready.borrow().is_none() {
+                group.ready.send_replace(Some(Err(error)));
+            }
+            while let Ok(job) = self.jobs.try_recv() {
+                job.fail(error);
+            }
         }
         // 最后一个使用者必须等进程真正退出后才能交还缓存租约。
         drop(self.last.take());
@@ -349,6 +616,7 @@ impl Process {
 
     pub(super) async fn serve(
         &mut self,
+        host: &Host,
         cx: &ConnectionTo<Agent>,
         init: &InitializeResponse,
         native: Option<&str>,
@@ -356,40 +624,96 @@ impl Process {
         agy: bool,
     ) -> Result<Value> {
         let caps = &init.agent_capabilities.session_capabilities;
-        if caps.resume.is_none()
-            && !init.agent_capabilities.load_session
-            && !self.group.binding.id.is_empty()
-        {
-            return Err(FAILED);
-        }
+        let restorable = caps.resume.is_some() || init.agent_capabilities.load_session;
         let close = caps.close.is_some();
-        if close && (caps.resume.is_some() || init.agent_capabilities.load_session) {
+        let binding = &self.group.binding;
+        let info = init.agent_info.as_ref();
+        let scope = if self.window.is_none()
+            && binding.neutral()
+            && info.is_some_and(|i| {
+                i.name == "@agentclientprotocol/codex-acp" && i.version == SHARED_CODEX
+            }) {
+            Scope::Agent
+        } else if codefree
+            || (binding.engine == "claude"
+                && info.is_some_and(|i| {
+                    i.name == "@agentclientprotocol/claude-agent-acp"
+                        || i.name == "claude-agent-acp"
+                }))
+        {
+            Scope::Workspace
+        } else {
+            Scope::Resume
+        };
+        if close
+            && restorable
+            && (scope != Scope::Resume || !binding.id.is_empty() || self.first_is_fork)
+            && self.window.is_none()
+            && !self.group.stop.is_cancelled()
+        {
             // 首个任务已占用一个根 ID，已关闭会话也不能复用其 ID。
             self.group.remaining.set(64 - 1);
+        }
+        self.group.ready.send_replace(Some(Ok(scope)));
+        if !restorable && !binding.id.is_empty() {
+            return Err(FAILED);
         }
         let mut sessions = FuturesUnordered::new();
         let routes = &self.group.routes;
         let group = &*self.group;
         let window = &self.window;
-        let opening = &self.opening;
         let run = |mut job: Job| async move {
+            // 被取消的首个任务可能仍有同批握手的等待者。尚未向 Agent 发请求时
+            // 只撤销自己的占位，不能把其他会话一起隔离。
+            if job.cancel().is_cancelled() || job.stop.is_cancelled() {
+                routes.finish(&job.binding.id);
+                return (job.finished, None);
+            }
+            if caps.additional_directories.is_none() {
+                job.roots.clear();
+            }
             let binding = job.binding.clone();
             let mut active_id = binding.id.clone();
             let result = async {
                 initialize_session(init, &binding.engine, &job.updates)?;
-                if let Some(mut fork) = job.fork.take() {
+                if let Some(Startup::Create(initial)) = job.initial {
+                    let request = settings::Creation {
+                        overrides: initial.overrides.each_ref().map(Option::as_ref),
+                        host,
+                        task: &initial.task,
+                        previous: initial.previous.as_ref(),
+                        cwd: &binding.cwd,
+                        dir: &initial.dir,
+                        key: &initial.key,
+                        cancel: &initial.cancel,
+                        change: initial.change.as_ref(),
+                        include_state: initial.state,
+                        roots: job.roots,
+                        routes: routes.clone(),
+                        bound: &mut None,
+                        live: Some(Box::new(live::Opening {
+                            active_id: &mut active_id,
+                            observer: job.observer,
+                            stop: job.stop,
+                            updates: job.updates,
+                            commands: job.requests,
+                            reply: initial.reply,
+                        })),
+                    };
+                    return settings::create(
+                        cx, request, &binding.saved, native, codefree, close, agy,
+                    ).await;
+                }
+                if let Some(Startup::Fork(mut fork)) = job.initial {
                     let configured = caps.options.is_some() && !fork.initial.is_empty();
-                    let response = fork.request(cx, init, &binding.cwd, job.roots, window.as_ref()).await?;
+                    let response = fork
+                        .request(cx, init, &binding.cwd, job.roots, window.as_ref())
+                        .await?;
                     let child: &str = response.session_id.0.as_ref();
                     // fork 返回的会话已经激活。直接挂接原连接，不关闭子会话或再次 load/resume。
-                    let config = {
-                        let early = opening.lock().map_err(|_| FAILED)?.remove(child);
-                        let mut shared = job.updates.lock().map_err(|_| FAILED)?;
-                        if let Some(early) = early {
-                            shared.adopt_announcements(early);
-                        }
-                        shared.config.clone()
-                    };
+                    routes.open(child, &job.updates)?;
+                    active_id = child.to_owned();
+                    let config = job.updates.lock().map_err(|_| FAILED)?.config.clone();
                     let state = settings::Session::open(
                         cx,
                         response.session_id.clone(),
@@ -399,15 +723,11 @@ impl Process {
                         agy,
                         Some(config),
                     )?;
-                    if !routes.insert(child, &job.updates) {
-                        return Err(FAILED);
-                    }
-                    active_id = child.to_owned();
                     if fork.point.is_some() && close {
                         // 分支已经创建。源会话清理失败不能吞掉新 ID，否则重试会创建重复分支。
                         let _ = close_session(cx, fork.source.into()).await;
                     }
-                    let configuration = if configured { state.fork_configuration() } else { None };
+                    let configuration = configured.then(|| state.fork_configuration()).flatten();
                     let _ = fork.reply.send((child.to_owned(), configuration));
                     let result = tokio::select! {
                         _ = job.stop.cancelled() => Err(FAILED),
@@ -421,15 +741,11 @@ impl Process {
                     }
                     return result;
                 }
-                let state=job.updates.lock().map_err(|_|FAILED)?.state.clone();
+                let state = job.updates.lock().map_err(|_| FAILED)?.state.clone();
                 let request = settings::Resume {
-                    mismatch:&state.mismatch,
+                    mismatch: &state.mismatch,
                     overrides: [None; 2],
-                    roots: if caps.additional_directories.is_some() {
-                        job.roots
-                    } else {
-                        vec![]
-                    },
+                    roots: job.roots,
                     id: &binding.id,
                     cwd: &binding.cwd,
                     frozen: None,
@@ -438,12 +754,12 @@ impl Process {
                     observer: job.observer,
                     updates: job.updates,
                     include_state: false,
-                    live: Some((group,job.requests)),
+                    live: Some((group, job.requests)),
                 };
                 tokio::select! {
                     biased;
-                    _=job.stop.cancelled()=>Err(FAILED),
-                    result=settings::resume(cx,request,native,codefree,caps.resume.is_some(),close,agy)=>result,
+                    _ = job.stop.cancelled() => Err(FAILED),
+                    result = settings::resume(cx, request, native, codefree, caps.resume.is_some(), close, agy) => result,
                 }
             }
             .await;
@@ -452,38 +768,98 @@ impl Process {
             // 取消、断流等无法确认原生状态的错误仍走整组退役流程。
             let abandoned = match result {
                 Ok(_) | Err(EXTERNAL_WRITER) => None,
-                Err(_) if active_id.is_empty() => None,
+                Err(_) if active_id.is_empty() => {
+                    // 原生创建结果不明确，不能接收新任务，也不能误关已有会话。
+                    group.remaining.set(0);
+                    None
+                }
                 Err(_) => Some(active_id),
             };
             (job.finished, abandoned)
         };
+        let commands = &self.commands;
+        let preview = |request: Preview| async move {
+            if request.reply.is_closed() || group.remaining.get() == 0 {
+                return;
+            }
+            // 同时只探测一份草稿。只在本次请求期间接收未认领 ID 的命令公告，
+            // 临时会话和并发新建会话各自按响应 ID 取值。
+            let include = request.params["includeCommands"] == true;
+            let _listening = include.then(|| commands.subscribe());
+            let mut patch = None;
+            let req = settings::Request::preview(
+                host,
+                &request.cwd,
+                &request.params,
+                &mut patch,
+                include.then(|| commands.clone()),
+            );
+            let result =
+                settings::run(cx, "codex", req, &binding.saved, caps, false, Some(group)).await;
+            commands.send_modify(HashMap::clear);
+            // 预览失败可能伴随未知的创建结果、重复 ID 或关闭失败。保留已在运行的任务，
+            // 不再向该进程分配新会话，也不在另一进程重试本次预览。
+            if result.is_err() {
+                group.remaining.set(0);
+            }
+            let _ = request.reply.send(result);
+        };
+        let mut previews = FuturesUnordered::new();
         loop {
+            let idle = sessions.is_empty() && previews.is_empty();
             tokio::select! {
                 biased;
-                Some(job)=self.jobs.recv()=>sessions.push(run(job)),
-                Some((finished,abandoned))=sessions.next(),if !sessions.is_empty()=>{
+                Some(job) = self.jobs.recv() => sessions.push(run(job)),
+                Some(request) = self.previews.recv(), if previews.is_empty() => previews.push(preview(request)),
+                Some(()) = previews.next(), if !previews.is_empty() => (),
+                Some((finished, abandoned)) = sessions.next(), if !sessions.is_empty() => {
                     // 单项异常后隔离整个进程，不再分配新任务。其余已接收的会话仍可正常收尾。
-                    if let Some(id)=abandoned {
-                        self.group.quarantine(&id);
-                        for (_,updates) in self.group.routes.active(){
-                            if let Ok(state)=updates.lock(){state.state.retire.cancel();}
+                    if let Some(id) = abandoned {
+                        group.quarantine(&id);
+                        for (_, updates) in routes.active() {
+                            if let Ok(state) = updates.lock() {
+                                state.state.retire.cancel();
+                            }
                         }
                     }
-                    if sessions.is_empty(){
-                        self.group.remaining.set(0);
-                        self.last=Some(finished);
-                        return Ok(Value::Null);
+                    if sessions.is_empty() && (scope != Scope::Agent || group.remaining.get() == 0) {
+                        self.last = Some(finished);
                     }
-                    drop(finished);
                 }
+                _ = group.stop.cancelled(), if sessions.is_empty() => break,
+                _ = tokio::time::sleep(Duration::from_secs(30)), if idle => break,
                 // Agent 可能只关闭 stdout 而继续运行。SDK 会拒绝在途请求，但空闲会话
                 // 没有响应可等待，必须主动结束连接，避免在进程清理期间继续分配任务。
-                _=cx.incoming_closed()=>{
-                    self.group.remaining.set(0);
+                _ = cx.incoming_closed() => {
+                    group.remaining.set(0);
                     return Err(FAILED);
                 }
             }
+            if sessions.is_empty()
+                && previews.is_empty()
+                && self.jobs.is_empty()
+                && self.previews.is_empty()
+            {
+                if scope != Scope::Agent || group.remaining.get() == 0 {
+                    break;
+                }
+                // 只保留最近空闲的一个 Codex 进程，避免切换配置或重开已关闭 ID 时堆积。
+                for other in host
+                    .agents
+                    .groups
+                    .borrow()
+                    .iter()
+                    .filter_map(|g| g.upgrade())
+                {
+                    if other.idle.get() {
+                        other.stop(&binding.engine);
+                    }
+                }
+                group.idle.set(true);
+            }
         }
+        group.remaining.set(0);
+        Ok(Value::Null)
     }
 }
 

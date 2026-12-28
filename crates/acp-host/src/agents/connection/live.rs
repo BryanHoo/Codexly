@@ -275,8 +275,8 @@ pub(super) struct Initial {
     pub reply: oneshot::Sender<Result<(Value, Value, Value)>>,
 }
 
-pub(in crate::agents) struct Dedicated {
-    pub routes: pool::Routes,
+pub(in crate::agents) struct Opening<'a> {
+    pub active_id: &'a mut String,
     pub observer: Option<snapshot::Observer>,
     pub stop: CancellationToken,
     pub updates: SharedUpdates,
@@ -573,8 +573,8 @@ impl SessionJob {
         let (background, rx) = mpsc::channel(1);
         let binding = &self.binding;
         let (finished, completion) = oneshot::channel();
-        let mut job = pool::Job {
-            fork: None,
+        let job = pool::Job {
+            initial: self.initial,
             binding: binding.clone(),
             roots: self.roots,
             observer: snapshot::Observer::new(host, &binding.engine, binding.revision.clone()),
@@ -592,53 +592,9 @@ impl SessionJob {
             finished,
         };
         let process = async {
-            let initial = match self.initial {
-                Some(Startup::Create(initial)) => initial,
-                other => {
-                    if let Some(Startup::Fork(fork)) = other {
-                        job.fork = Some(fork);
-                    }
-                    if let Some(process) = pool::Process::attach(host, job) {
-                        process.run().await;
-                    }
-                    return;
-                }
-            };
-            // 独占进程只服务这一个会话，不进入可跨任务复用的恢复池。
-            let mut bound = None;
-            let key = &initial.key;
-            let action = Action::Create(settings::Creation {
-                overrides: initial.overrides.each_ref().map(Option::as_ref),
-                host,
-                task: &initial.task,
-                previous: initial.previous.as_ref(),
-                cwd: &binding.cwd,
-                dir: &initial.dir,
-                key,
-                cancel: &initial.cancel,
-                change: initial.change.as_ref(),
-                include_state: initial.state,
-                roots: job.roots,
-                updates: Default::default(),
-                bound: &mut bound,
-                dedicated: Some(Box::new(Dedicated {
-                    routes: Default::default(),
-                    observer: job.observer,
-                    stop: job.stop,
-                    updates: job.updates,
-                    commands: job.requests,
-                    reply: initial.reply,
-                })),
-            });
-            let _ = probe(
-                &binding.engine,
-                &binding.record,
-                &binding.cwd,
-                action,
-                &binding.saved,
-            )
-            .await;
-            drop(job.finished);
+            if let Some(process) = pool::Process::attach(host, job).await {
+                process.run(host).await;
+            }
         };
         // SDK 回调跨线程，只交出已匹配的请求。连接结束时排空最后一条通知。
         let publish = async {

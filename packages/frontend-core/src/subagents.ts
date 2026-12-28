@@ -1,11 +1,11 @@
 import type { AgentItem } from "@codexly/protocol";
 import {
-  codefreeTaskResult,
+  delegationResult,
+  isClaudeAgentReceipt,
   getAcpSubagentStatus,
   isAcpSubagentItemId,
   isAcpSubagentLaunchReceipt,
   subagentPrefix,
-  subagentToolText,
   type SubagentStatus,
 } from "./acp-subagent-presentation.js";
 import {
@@ -153,7 +153,7 @@ function scanTurn(state: SubagentState, id: string, keys: readonly string[]): Tu
     const item = store.peek();
     if (item.type === "acp_subagent") {
       list.push({ key, item });
-      // CodeFree O 的原生调用 ID 只在当前回合内关联，回执仍是普通文本。
+      // 原生调用 ID 只在当前回合内关联，回执仍是普通文本。
       if (item.parentToolCallId)
         (calls ??= new Map()).set("acp:tool:" + item.parentToolCallId, item.sessionId);
     } else if (isAcpSubagentItemId(item.id)) {
@@ -243,32 +243,6 @@ export function subagentIndex(state: SubagentState): SubagentIndex {
   return index;
 }
 
-// 部分引擎会把启动回执再次编码成 JSON。只解析有界的小对象，绝不序列化完整工具输出。
-function delegationResult(item: ToolItem) {
-  const result = codefreeTaskResult(item);
-  if (result !== undefined) return { text: result };
-  const { output } = item;
-  const text = subagentToolText(output);
-  let data = output;
-  if (text && text.length <= 8192 && text.trimStart().startsWith("{")) {
-    try {
-      data = JSON.parse(text) as unknown;
-    } catch {
-      return { text };
-    }
-  }
-  if (data && typeof data === "object" && "metadata" in data) {
-    const meta = data.metadata;
-    const session =
-      meta && typeof meta === "object" && "sessionID" in meta ? meta.sessionID : undefined;
-    return {
-      session: typeof session === "string" ? session : undefined,
-      text: "output" in data ? subagentToolText(data.output) : undefined,
-    };
-  }
-  return { text };
-}
-
 function projectSubagents(sources: TurnSignals[], state: SubagentState): SubagentIndex {
   const turns = new Map<string, SubagentTurn>();
   const byOrigin = new Map<string, SubagentContextEntry>();
@@ -314,6 +288,7 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
     const turn: SubagentTurn = { hidden: new Set(), entries: [] };
     if (list.length) turns.set(id, turn);
     let waitParents: Set<string> | undefined;
+    let claudeChildren: Set<string> | undefined;
     for (const signal of list) {
       const { key } = signal;
       if ("waitSender" in signal) {
@@ -351,9 +326,20 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
         continue;
       }
       const { op, item } = signal;
+      const call = calls?.get(item.id);
+      let receipt = false;
+      if (state.snapshotMetadata?.engine === "claude" && op.agents[0]?.embedded) {
+        claudeChildren ??= new Set(
+          list.flatMap(({ item }) => (item.type === "acp_subagent" ? [item.sessionId] : [])),
+        );
+        receipt = isClaudeAgentReceipt(item, claudeChildren);
+        if (receipt && !call) {
+          turn.hidden.add(key);
+          continue;
+        }
+      }
       const embedded = getEmbeddedSubagentReference(item);
       // 只有明确的来源关联才把工具回执和原生公告归为同一项委派。昵称和任务描述不参与匹配。
-      const call = calls?.get(item.id);
       const result = !call && op.agents[0]?.embedded ? delegationResult(item) : undefined;
       const session = call ?? result?.session;
       const linked = session && announcements.get(session);
@@ -362,7 +348,7 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
         // 原生公告可能比工具回执晚到，已打开的工具详情也要接续到原生记录。
         byOrigin.set(JSON.stringify([key, item.id]), entry);
         if (op.prompt) entry.prompt ??= op.prompt;
-        (entry.operations ??= []).push({ key, item });
+        if (!receipt) (entry.operations ??= []).push({ key, item });
         turn.hidden.add(key);
         continue;
       }

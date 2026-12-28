@@ -14,6 +14,14 @@ Web（含移动端）与桌面应用共用同一套 ACP v1 运行时。应用自
 - **托管版本随 Codexly 发布**。首次安装、重装与修复使用[宿主目录快照](../../crates/acp-host/src/agents/registry-snapshot.json)与 [CodeFree O 包版本](../../packages/codefree-o-acp/package.json)。Antigravity 按 [Google 官方安装脚本](https://antigravity.google/cli/install.sh)使用的六个平台清单核对版本、下载地址和 SHA-512。Codex CLI 版本由[Rust 安装器](../../crates/acp-host/src/agents/install.rs)固定。桌面质量检查通过[宿主集成测试](../../crates/acp-host/tests/stdio.rs)安装四个精选 Agent 并执行握手。
 - **后台准备与重启切换**。桌面主进程和 Web 服务进程分别提供启动时间，ACP 宿主仅选择此前已完整落盘的配套版本。后台按顺序准备已启用的旧托管版本，单独持锁并原子写入就绪记录。重建子进程沿用主程序启动时间。宿主不再请求在线更新目录，也不调用本机 CLI 的升级命令。
 
+## 进程复用与会话隔离
+
+Web、移动浏览器与桌面端共用 [ACP 宿主的进程池](../../crates/acp-host/src/agents/connection/pool.rs)。同一启动配置的并发请求先等一次握手，再核对能力、账号及配置摘要、启动记录和历史供应商路由。只有同时支持单会话关闭以及恢复或加载的连接才能接收其他任务。
+
+- **Codex** 使用已验证的 `@agentclientprotocol/codex-acp` 2.18.0 时，从独立临时目录启动。不同项目可以共用适配器及其 app-server，每个会话单独传入工作目录和获授权的附加目录。草稿预览和配置缓存刷新优先使用相同身份的现有连接，临时会话单独登记和关闭。
+- **Claude 和 CodeFree O** 在同一项目、工作目录和附加目录下复用新建及恢复连接。其他适配器沿用同项目恢复和末尾分支的复用规则。带历史游标的分支和冷重放使用独立连接。
+- **回收** 按会话 ID 路由通知、审批和取消。关闭后保留 ID 以拒绝迟到的通知，每个进程累计最多接收 64 个根会话。最后一个会话关闭后，最多额外保留一个空闲的跨项目 Codex 进程 30 秒。账号或启动配置切换时立即停止分配旧进程。
+
 ## 配置快照与会话初始化
 
 - Agent 声明 [`session/options`](https://agentclientprotocol.com/protocol/v1/session-config-options#options-before-a-session-exists) 时，读取原始配置、模型目录和空白预览无需创建后台会话。应用默认值、切换选项、获取命令仍使用真实会话。只读查询失败时直接报告错误，避免重复启动会话。
@@ -65,6 +73,7 @@ Web、移动浏览器与桌面宿主通过 stdio 接入独立安装的 [CodeFree
 
 - **任务分支与跨智能体接续**：仅允许从已完成的非后台助手回复创建分支。复制任务调用原生 [session/fork](https://agentclientprotocol.com/rfds/session-fork)，绑定返回的活动会话。CodeFree O 和 Antigravity ACP 只在会话末尾显示「复制任务」。Codex 和 [Claude Agent ACP](https://github.com/agentclientprotocol/claude-agent-acp/tree/v0.119.2) 支持从具有原生消息 ID 的历史回复分支，宿主通过回放确认可用游标。游标缺失、撤销或分支失败时不创建接续任务。跨智能体接续把短对话内联为 `接续记录.md`，长对话发送 `接续摘录.md` 并附完整 Markdown 附件，与其他文件共享 50 MiB 额度；项目接续沿用原工作目录，桌面临时接续使用独立临时目录。
 - **子代理会话**按原生会话路由。宿主保留工作状态和可选的 `stopReason`、`errorMessage`，前端依据停止原因区分成功、失败、取消和中断。主对话摘要和右栏树共用委派索引及详情，审批与提问仍通过父任务原有队列处理。
+- **Claude 子代理**在 Claude Code 2.1.352 和 Claude Agent ACP 0.119.2 实测中，实时授权占位和 `SubagentHandback` 交接回执会与子会话公告同时出现。两端只计一次委派，保留独立的审批请求。历史回放按父子会话和消息 ID 识别收发双方的副本，任务说明和报告归入子会话，主对话保留父代理的答复。
 - **Antigravity 子代理**在 `agy acp` 1.6.4 实测中，实时通知和历史回放都只提供了 `invoke_subagent` 的角色和任务，未提供子会话 ID 或独立结果。启动成功时显示「已派发」，父会话的汇总答复留在主对话。同回合启动后的空 `manage_subagents(list)` 查询不单独展示，失败或带结果的查询仍可查看。
 - **目录与重放边界**：项目、任务侧栏与已缓存历史直接读本地目录，不启动模型。原厂历史通过 `session/list` 发现，不解析厂商私有文件；打开未缓存旧任务通过 `session/load` 重放，不重新发送旧问题。历史按有界页读取（每页最多 20 回合 / 4 MiB）；重放只有在位置和正文指纹同时匹配时才复用已有回合、消息身份与附件。冷历史搜索使用独立受限连接（最多 4 并发），支持取消并回收迟到连接。
 - **跨进程租约（`AcpStorageLeases`）**：Web 与桌面共用 SQLite 租约协议，领取与释放按 owner 校验，只在确认原进程退出后回收死进程锁；超时或未知状态直接失败，防止并发覆盖历史。

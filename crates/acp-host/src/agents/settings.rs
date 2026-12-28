@@ -32,6 +32,21 @@ pub(super) struct Request<'a> {
 }
 
 impl<'a> Request<'a> {
+    pub(super) fn preview(
+        host: &'a Host,
+        cwd: &'a Path,
+        params: &'a Value,
+        patch: &'a mut Option<Value>,
+        commands: Option<preview::Commands>,
+    ) -> Self {
+        Self {
+            method: "settings.preview",
+            params,
+            commands,
+            ..Self::inspect(host, cwd, patch)
+        }
+    }
+
     pub(super) fn inspect(host: &'a Host, cwd: &'a Path, patch: &'a mut Option<Value>) -> Self {
         Self {
             host,
@@ -1507,6 +1522,7 @@ pub(super) async fn run(
     saved: &Value,
     caps: &SessionCapabilities,
     agy: bool,
+    pool: Option<&connection::pool::Group>,
 ) -> Result<Value> {
     #[cfg(windows)]
     let cwd = dunce::simplified(req.cwd);
@@ -1559,6 +1575,9 @@ pub(super) async fn run(
     // Codex 在新会话内读取模型目录。仅连接检测可单独交付已核实的身份，
     // 不重试可能已创建的会话，显式读取、保存及其他错误仍须向调用方报告。
     let inspecting = engine == "codex" && req.method == "settings.snapshot.refresh";
+    if let Some(group) = pool {
+        group.reserve_preview()?;
+    }
     let session = match timeout(
         Duration::from_secs(30),
         cx.send_request(NewSessionRequest::new(cwd)).block_task(),
@@ -1579,6 +1598,9 @@ pub(super) async fn run(
         }
         _ => return Err(FAILED),
     };
+    if let Some(group) = pool {
+        group.register_preview(session.session_id.0.as_ref())?;
+    }
     from_session(cx, engine, req, saved, caps.close.is_some(), agy, session).await
 }
 

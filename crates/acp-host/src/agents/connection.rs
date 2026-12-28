@@ -78,7 +78,7 @@ enum Action<'a> {
         Vec<PathBuf>,
         &'a OnceLock<String>,
     ),
-    Pool(&'a mut pool::Process),
+    Pool(&'a mut pool::Process, &'a Host),
     Doctor,
     Settings(settings::Request<'a>),
     Import(&'a Host),
@@ -294,8 +294,7 @@ async fn exchange(
     let mut session = ClientSessionCapabilities::new().config_options(
         SessionConfigOptionsCapabilities::new().boolean(BooleanConfigOptionCapabilities::new()),
     );
-    let dedicated = matches!(&action,Action::Create(r) if r.dedicated.is_some());
-    let cursors = dedicated || matches!(action, Action::Pool(_));
+    let cursors = matches!(action, Action::Pool(..));
     if cursors {
         session =
             session.cursors(agent_client_protocol::v1::schema::SessionCursorsCapabilities::new());
@@ -480,10 +479,8 @@ async fn exchange(
             if !directories {
                 request.roots.clear();
             }
-            // 在写入创建意图之前切到独占连接，不能关闭刚创建的唯一可用会话。
-            if let Some(live) = &request.dedicated {
-                initialize_session(&init, engine, &live.updates)?;
-            } else if !restorable {
+            // 只有无常驻视图的历史修复走短连接，必须保证随后能恢复。
+            if !restorable {
                 return Err(FAILED);
             }
             settings::create(
@@ -497,7 +494,11 @@ async fn exchange(
             )
             .await
         }
-        Action::Pool(process) => process.serve(&cx, &init, native_model, codefree, agy).await,
+        Action::Pool(process, host) => {
+            process
+                .serve(host, &cx, &init, native_model, codefree, agy)
+                .await
+        }
         Action::Resume(mut request, replayable) => {
             if !directories {
                 request.roots.clear();
@@ -532,8 +533,16 @@ async fn exchange(
                     "settings.read" | "settings.write" | "agent.models" | "agent.legacyDefaults"
                 );
             req.refresh_model = codefree;
-            let page =
-                settings::run(&cx, engine, req, saved, &caps.session_capabilities, agy).await?;
+            let page = settings::run(
+                &cx,
+                engine,
+                req,
+                saved,
+                &caps.session_capabilities,
+                agy,
+                None,
+            )
+            .await?;
             if discover {
                 history::import(host, &cx, engine, history::Trigger::Defaults).await?;
             }
@@ -596,6 +605,7 @@ async fn exchange(
                         saved,
                         &caps.session_capabilities,
                         agy,
+                        None,
                     )
                     .await?;
                     if page.is_null() {
@@ -786,22 +796,18 @@ pub(super) async fn preview(
     saved: &Value,
     params: &Value,
 ) -> Result<Value> {
-    let action = Action::Settings(settings::Request {
-        generation: None,
-        host,
-        cwd,
-        method: "settings.preview",
-        params,
-        patch: &mut None,
-        native_model: if engine == CODEFREE {
-            codefree_models::native_model(record, cwd).await?
-        } else {
-            None
-        },
-        refresh_model: false,
-        commands: (params["includeCommands"] == true).then(|| watch::channel(HashMap::new()).0),
-    });
-    probe(engine, record, launch_dir, action, saved).await
+    if engine == "codex"
+        && let Some(result) = pool::Group::preview(host, record, cwd, saved, params).await
+    {
+        return result;
+    }
+    let mut patch = None;
+    let commands = (params["includeCommands"] == true).then(|| watch::channel(HashMap::new()).0);
+    let mut request = settings::Request::preview(host, cwd, params, &mut patch, commands);
+    if engine == CODEFREE {
+        request.native_model = codefree_models::native_model(record, cwd).await?;
+    }
+    probe(engine, record, launch_dir, Action::Settings(request), saved).await
 }
 
 struct SnapshotReply {
@@ -906,7 +912,7 @@ async fn probe(
                 | Action::Delete(_)
                 | Action::Create(_)
                 | Action::Resume(..)
-                | Action::Pool(_)
+                | Action::Pool(..)
                 | Action::Load(..)
         ) || matches!(&action,Action::Settings(req) if req.method=="settings.preview" || req.generation.is_some()));
     let auth_error = codefree_auth_error(&action);
@@ -957,26 +963,14 @@ async fn probe(
     let native_model = if engine == CODEFREE
         && matches!(
             action,
-            Action::Create(_) | Action::Resume(..) | Action::Pool(_)
+            Action::Create(_) | Action::Resume(..) | Action::Pool(..)
         ) {
         codefree_models::native_model(record, cwd).await?
     } else {
         None
     };
-    let pooled = matches!(action, Action::Pool(_))
-        || matches!(&action,Action::Create(r) if r.dedicated.is_some());
-    let mut process = match spawn(command, record, cwd, &paths, monitor) {
-        Ok(child) => child,
-        Err(error) => {
-            // 独占连接的创建者只等首发回执，不能让进程启动错误变成通道关闭。
-            if let Action::Create(request) = action
-                && let Some(live) = request.dedicated
-            {
-                let _ = live.reply.send(Err(error));
-            }
-            return Err(error);
-        }
-    };
+    let pooled = matches!(action, Action::Pool(..));
+    let mut process = spawn(command, record, cwd, &paths, monitor)?;
     let child = process.child()?;
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
     let input = FramedRead::new(
@@ -1003,30 +997,26 @@ async fn probe(
         Action::Settings(req) => req.commands.clone(),
         _ => None,
     };
+    let preview_commands = match &action {
+        Action::Pool(process, _) => Some(process.commands.clone()),
+        _ => None,
+    };
     let fork = match &action {
-        Action::Pool(process) => process.window.clone(),
+        Action::Pool(process, _) => process.window.clone(),
         _ => None,
     };
     let replay = match &action {
         Action::Load(id, _, tx, ..) => Some((id.to_string(), tx.clone())),
         _ => None,
     };
-    let opening = match &action {
-        Action::Create(req) => Some(req.updates.clone()),
-        Action::Pool(process) => Some(process.opening.clone()),
-        _ => None,
-    };
+    let opening = matches!(action, Action::Create(_) | Action::Pool(..));
     let group = match &action {
-        Action::Pool(process) => Some(process.group.clone()),
+        Action::Pool(process, _) => Some(process.group.clone()),
         _ => None,
     };
     let routes = match &action {
-        Action::Pool(process) => process.routes(),
-        Action::Create(req) => req
-            .dedicated
-            .as_ref()
-            .map(|d| d.routes.clone())
-            .unwrap_or_default(),
+        Action::Pool(process, _) => process.routes(),
+        Action::Create(request) => request.routes.clone(),
         Action::Resume(request, _) => {
             let routes = pool::Routes::default();
             routes.insert(request.id, &request.updates);
@@ -1035,6 +1025,7 @@ async fn probe(
         _ => pool::Routes::default(),
     };
     let permissions = routes.clone();
+    let claude_replay = engine == "claude" && replay.is_some();
     let replay_children = std::sync::Arc::new(std::sync::Mutex::new(children::Children::default()));
     let opened = questions.clone();
     let client = Client
@@ -1117,11 +1108,19 @@ async fn probe(
                             preview::notify(tx, msg.params());
                             return Ok(());
                         }
+                        if claude_replay
+                            && msg.params["update"]["sessionUpdate"] == "session_message"
+                            && replay_children
+                                .lock()
+                                .is_ok_and(|tree| tree.claude_mirror(&mut msg.params))
+                        {
+                            return Ok(());
+                        }
                         let Some(parent) = msg.params["sessionId"].as_str() else {
                             return Ok(());
                         };
-                        let route = routes.lookup(parent);
                         let incoming = &msg.params["update"];
+                        let route = routes.incoming(parent, opening.then_some(incoming));
                         if let Some((id, window)) = &fork
                             && parent == id
                             && let Ok(mut state) = window.lock()
@@ -1129,29 +1128,11 @@ async fn probe(
                         {
                             cursors.notify(incoming);
                         }
-                        // new/fork 响应前只暂存可用于初始化的公告。未知会话的正文不能占用
-                        // 公告名额，也无需为每个正文块重新序列化计算大小。
                         if route.is_none() && replay.is_none() {
-                            if let Some(opening) = &opening
-                                && !parent.is_empty()
-                                && parent.len() <= 1024
-                                && matches!(
-                                    incoming["sessionUpdate"].as_str(),
-                                    Some(
-                                        "available_commands_update"
-                                            | "config_option_update"
-                                            | "current_mode_update"
-                                            | "session_info_update"
-                                    )
-                                )
-                                && let Ok(mut entries) = opening.lock()
-                                && (entries.len() < 16 || entries.contains_key(parent))
-                                && serde_json::to_vec(incoming).is_ok_and(|v| v.len() <= 256 * 1024)
+                            if let Some(tx) = &preview_commands
+                                && tx.receiver_count() > 0
                             {
-                                entries
-                                    .entry(parent.to_owned())
-                                    .or_default()
-                                    .notify(incoming);
+                                preview::notify(tx, msg.params());
                             }
                             return Ok(());
                         }
@@ -1464,10 +1445,10 @@ impl Catalog {
                 }
             }
         }
-        // 已绑定的 Codex 任务各自持有视图锁和历史租约。分支和回放只共享登录身份，
-        // 不应在等待 Agent 响应时阻塞其他任务。登录、切换供应商和新建仍需独占身份。
+        // Codex 的任务各自持有视图锁、初始化和历史租约，创建和恢复均可并行。
+        // 登录、切换供应商仍需独占身份，防止握手与绑定使用不同账号。
         let (_shared, _exclusive);
-        if engine == "codex" && task["sessionId"].is_string() {
+        if engine == "codex" {
             let gate = self.identity_gate(engine);
             _shared = tokio::select! {
                 biased;
@@ -1604,7 +1585,7 @@ impl Catalog {
                     })
             } else {
                 let action = Action::Create(settings::Creation {
-                    dedicated: None,
+                    live: None,
                     overrides,
                     roots,
                     host,
@@ -1616,7 +1597,7 @@ impl Catalog {
                     cancel,
                     change,
                     include_state: state,
-                    updates: Default::default(),
+                    routes: Default::default(),
                     bound: &mut bound,
                 });
                 probe(engine, &record, cwd, action, &saved).await

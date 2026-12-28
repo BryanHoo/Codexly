@@ -1,9 +1,8 @@
 use super::*;
-use connection::live::Updates;
 
 pub(in crate::agents) struct Creation<'a> {
     pub overrides: [Option<&'a Value>; 2],
-    pub dedicated: Option<Box<connection::live::Dedicated>>,
+    pub live: Option<Box<connection::live::Opening<'a>>>,
     pub roots: Vec<PathBuf>,
     pub host: &'a Host,
     pub task: &'a Value,
@@ -14,7 +13,7 @@ pub(in crate::agents) struct Creation<'a> {
     pub cancel: &'a CancellationToken,
     pub change: Option<&'a Value>,
     pub include_state: bool,
-    pub updates: std::sync::Arc<std::sync::Mutex<HashMap<String, Updates>>>,
+    pub routes: connection::pool::Routes,
     pub bound: &'a mut Option<(Value, Value)>,
 }
 
@@ -42,7 +41,7 @@ impl Creation<'_> {
 
 pub(in crate::agents) async fn create(
     cx: &ConnectionTo<Agent>,
-    req: Creation<'_>,
+    mut req: Creation<'_>,
     saved: &Value,
     native_model: Option<&str>,
     codefree: bool,
@@ -117,6 +116,17 @@ pub(in crate::agents) async fn create(
     if name.is_empty() || name.len() > 1024 || task["sessionId"] == name {
         return Err(FAILED);
     }
+    // new 的 ID 在响应前未知。先核对整个进程内的归属再落盘，重复 ID 绝不能
+    // 绑定给第二个任务，也不能向它发送 close（会误关原任务）。
+    let updates = req
+        .live
+        .as_ref()
+        .map(|live| live.updates.clone())
+        .unwrap_or_default();
+    req.routes.open(name, &updates)?;
+    if let Some(live) = &mut req.live {
+        *live.active_id = name.to_owned();
+    }
     let result = async {
         // 取消后迟到的原生会话可能已经进入 Agent 历史。先登记后台身份，再允许任务重新创建。
         if req.cancel.is_cancelled() {
@@ -136,14 +146,7 @@ pub(in crate::agents) async fn create(
         req.publish(Some(intent), Some(pending.clone())).await?;
         let task = bind(req.host, task, &pending, req.cancel).await?;
         *req.bound = Some((task, pending));
-        let config = req
-            .updates
-            .lock()
-            .map_err(|_| FAILED)?
-            .entry(name.to_owned())
-            .or_default()
-            .config
-            .clone();
+        let config = updates.lock().map_err(|_| FAILED)?.config.clone();
         let mut state = Session::open(
             cx,
             id.clone(),
@@ -164,35 +167,20 @@ pub(in crate::agents) async fn create(
         if let Some(change) = req.change {
             state.change(change).await?;
         }
-        let updates = req
-            .updates
-            .lock()
-            .map_err(|_| FAILED)?
-            .remove(name)
-            .ok_or(FAILED)?;
         state.apply_pending()?;
         let mut options = Value::Array(state.options.clone());
-        if let Some(live) = &req.dedicated {
-            // 初始化能力保存在握手连接上，早到公告里只有会话数据。合并后再生成首屏快照。
-            let mut shared = live.updates.lock().map_err(|_| FAILED)?;
-            shared.adopt_announcements(updates);
-            if req.include_state {
-                options = shared.snapshot(options)?;
-            }
-            drop(shared);
-            if !live.routes.insert(name, &live.updates) {
-                return Err(FAILED);
-            }
-        } else if req.include_state {
-            options = updates.snapshot(options)?;
+        if req.include_state {
+            options = updates.lock().map_err(|_| FAILED)?.snapshot(options)?;
         }
         Ok((options, state))
     };
     // 取消、配置失败及常驻命令循环退出都必须走下方的 session/close。
     let opened = timeout(Duration::from_secs(60), result).await;
+    drop(updates);
+    let failed_open = req.live.is_some() && !matches!(opened, Ok(Ok(_)));
     let result = async {
         let (options, state) = opened.map_err(|_| FAILED)??;
-        if let Some(live) = req.dedicated {
+        if let Some(live) = req.live {
             let (task, pending) = req.bound.take().ok_or(FAILED)?;
             live.reply
                 .send(Ok((options, task, pending)))
@@ -209,6 +197,10 @@ pub(in crate::agents) async fn create(
     .await;
     if close {
         connection::close_session(cx, id).await?;
+        // 新建失败已通过首发通道返回。未进入命令循环且已确认关闭时，其他会话仍可继续使用进程。
+        if failed_open {
+            return Ok(Value::Null);
+        }
     }
     result
 }

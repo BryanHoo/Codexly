@@ -278,6 +278,46 @@ it("同名工具按回合隔离，只有明确的原生会话标识才能合并�
   expect(index.turns.get("a")?.entries).toHaveLength(1);
 });
 
+it("Claude 的授权占位和交接回执不重复计数，保留失败、真实输出和缺少原生公告的调用", () => {
+  const input = { description: "检查文件", subagent_type: "Explore", prompt: "读取文件" };
+  const call = { ...delegate, name: input.description, input };
+  const text = `This agent's report was delivered to you as a message from "leaf" (its SubagentHandback call). Read it there; it is not repeated here.\n`;
+  const receipt = { ...call, output: [{ type: "content", content: { type: "text", text } }] };
+  const child = { ...native("leaf", "idle"), stopReason: "completed" };
+  const index = subagentIndex({
+    ...task({
+      a: [{ ...call, status: "pending", output: input.prompt }, native("working", "running")],
+      b: [
+        receipt,
+        child,
+        { id: child.id + "reply", type: "message", role: "assistant", text: "子报告" },
+        { ...call, id: "acp:tool:failed", status: "failed", output: "启动失败" },
+        { ...call, id: "acp:tool:result", output: text + "其他结果" },
+      ],
+      c: [receipt],
+    }),
+    snapshotMetadata: { engine: "claude" },
+  });
+  expect(index.turns.get("a")?.entries).toMatchObject([{ status: "running" }]);
+  expect(index.turns.get("b")?.entries).toMatchObject([
+    { taskId: child.id, status: "completed", message: "子报告" },
+    { status: "failed", message: "启动失败" },
+    { status: "completed", message: text.trim() + " 其他结果" },
+  ]);
+  expect(index.turns.get("c")?.entries).toHaveLength(1);
+  for (const id of ["a", "b"]) {
+    expect(index.turns.get(id)?.hidden.has(JSON.stringify([id, call.id]))).toBe(true);
+  }
+  const linked = subagentIndex({
+    ...task({ a: [receipt, { ...child, parentToolCallId: "delegate" }] }),
+    snapshotMetadata: { engine: "claude" },
+  });
+  const origin = JSON.stringify([JSON.stringify(["a", call.id]), call.id]);
+  expect(linked.byOrigin.get(origin)).toBe(linked.roots[0]);
+  expect(linked.roots).toMatchObject([{ taskId: child.id, prompt: input.prompt }]);
+  expect(linked.roots[0]?.operations).toBeUndefined();
+});
+
 it("CodeFree O 只按本回合的父工具调用关联子会话，原始回执不重复显示为委派", () => {
   const input = { description: "查找标记", subagent_type: "explore", prompt: "读取文件" };
   const call = {
