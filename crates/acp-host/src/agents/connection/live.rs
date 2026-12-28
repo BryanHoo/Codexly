@@ -5,7 +5,7 @@ use tokio::sync::{mpsc, oneshot};
 
 #[derive(Clone, Copy)]
 pub(in crate::agents) enum Steering {
-    Codex,
+    Extension,
     Antigravity,
 }
 
@@ -702,6 +702,29 @@ impl SessionJob {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codefree_steering_requires_the_builtin_adapter_and_explicit_support() {
+        for (engine, meta) in [
+            (CODEFREE, json!({"codexly.dev/codefree":1})),
+            (
+                CODEFREE,
+                json!({"codexly.dev/codefree":1,"steering":{"supported":false}}),
+            ),
+            (CODEFREE, json!({"steering":{"supported":true}})),
+            (
+                "acp-custom",
+                json!({"codexly.dev/codefree":1,"steering":{"supported":true}}),
+            ),
+        ] {
+            let init = serde_json::from_value(json!({
+                "protocolVersion":1, "agentInfo":{"name":"CodeFree O","version":"0.1.6"},
+                "agentCapabilities":{}, "_meta":meta
+            }))
+            .unwrap();
+            assert!(steering(&init, engine).is_none());
+        }
+    }
 
     #[test]
     fn antigravity_steering_requires_the_builtin_engine_and_a_supported_release() {

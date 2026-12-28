@@ -182,6 +182,57 @@ async fn sessions_authentication_quota_commands_and_replay() {
 }
 
 #[tokio::test]
+async fn steering_requires_a_running_turn_and_a_matching_native_receipt() {
+    let mut peer = Peer::start(false, false);
+    let init = peer.initialize().await;
+    assert_eq!(init["_meta"]["steering"]["supported"], true);
+    peer.new_session().await;
+    let steer = |id: &str, text: &str| {
+        json!({
+            "sessionId":id, "_meta":{"steering":{"idleBehavior":"promptRequired"}},
+            "prompt":[{"type":"text","text":text},{"type":"image","mimeType":"image/png","data":"eA=="}]
+        })
+    };
+    let idle = json!({"outcome":"promptRequired","reason":"noRunningTurn"});
+    let method = "_session/steering";
+    assert_eq!(peer.call(method, steer("s1", "引导")).await, idle);
+    peer.send(json!({"id":2,"method":"session/prompt","params":{"sessionId":"s1","prompt":[{"type":"text","text":"steer"}]}})).await;
+    let ask = peer.next().await;
+    assert_eq!(ask["method"], "session/request_permission");
+    assert!(
+        peer.updates
+            .iter()
+            .any(|u| u["sessionUpdate"] == "user_message_chunk" && u["messageId"] == "u1")
+    );
+    assert_eq!(peer.call(method, steer("other", "引导")).await, idle);
+    peer.send(json!({"id":3,"method":method,"params":steer("s1","wrong")}))
+        .await;
+    assert_eq!(peer.next().await["error"]["code"], -32603);
+    assert_eq!(
+        peer.call(method, steer("s1", "引导")).await["outcome"],
+        "injected"
+    );
+    peer.send(
+        json!({"id":ask["id"],"result":{"outcome":{"outcome":"selected","optionId":"once"}}}),
+    )
+    .await;
+    let done = peer.next().await;
+    assert_eq!(done["id"], 2);
+    assert_eq!(done["result"]["stopReason"], "end_turn");
+    assert_eq!(peer.call(method, steer("s1", "引导")).await, idle);
+    // 首发尚在启动时即可请求引导。原生终态抢先到达，写入结果未知不能被当成空闲拒绝。
+    peer.send(json!({"id":4,"method":"session/prompt","params":{"sessionId":"s1","prompt":[{"type":"text","text":"busy"}]}})).await;
+    peer.send(json!({"id":5,"method":method,"params":steer("s1","late")}))
+        .await;
+    let mut replies = [peer.next().await, peer.next().await];
+    replies.sort_by_key(|r| r["id"].as_u64());
+    assert_eq!(replies[0]["result"]["stopReason"], "end_turn");
+    assert_eq!(replies[1]["error"]["code"], -32603);
+    assert_eq!(peer.prompt("s1", "model").await["stopReason"], "end_turn");
+    peer.finish().await;
+}
+
+#[tokio::test]
 async fn interaction_and_cancellation_do_not_block_dispatch() {
     let mut peer = Peer::start(false, false);
     peer.initialize().await;

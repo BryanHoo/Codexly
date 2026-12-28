@@ -24,6 +24,10 @@ npm install -g ./codefree-o-acp.tgz
 
 将 ACP 客户端的启动命令设为 `codefree-o-acp`，参数留空。stdin 和 stdout 使用逐行 JSON-RPC。Agent 在本机启动仅监听环回地址的 `codefree-o serve`，退出时回收服务。可单独执行 `codefree-o-acp models` 读取模型列表。
 
+## 运行中引导
+
+搭配 CodeFree O CLI 1.13.0 时，适配器在握手中声明 `_meta.steering.supported`。客户端可在 `session/prompt` 执行期间向同一会话发送 `_session/steering`，沿用 `sessionId` 和 `prompt`。原生服务确认追加后返回 `injected`，原请求继续负责本轮输出和结束通知。空闲时返回 `promptRequired`，不会启动新回合。需要排队时，请在本轮结束后再发送 `session/prompt`。
+
 ## 认证
 
 握手只检查当前账号。未登录时，客户端可以发送 `authenticate`，选择 `codefree-browser`。客户端应将 stderr 中的一次性授权链接仅展示给当前用户，避免记录或转发到日志。浏览器回调完成前请保持同一进程运行。也可以先使用原生 CLI 登录再启动 Agent。

@@ -170,6 +170,11 @@ impl Server {
         self.authenticated.load(Ordering::Relaxed)
     }
 
+    pub fn supports_steering(&self) -> bool {
+        // 只为实测过的原生执行循环声明引导，覆盖 CLI 路径时不能假定其他版本的 noReply 语义一致。
+        self.version == "1.13.0"
+    }
+
     pub fn check_auth(&self) -> Result<()> {
         if self.signed_in() {
             Ok(())

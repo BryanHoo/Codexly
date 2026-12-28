@@ -1,9 +1,20 @@
 use crate::*;
-use agent_client_protocol::v1::schema::ContentBlock;
+use agent_client_protocol::v1::schema::{ContentBlock, PromptRequest};
 use futures_util::StreamExt;
 use reqwest::Method;
 use std::collections::HashSet;
+use tokio::sync::{Notify, oneshot};
 use tokio_util::io::StreamReader;
+
+pub struct Running {
+    pub cancel: CancellationToken,
+    pub steer: mpsc::Sender<Steer>,
+}
+
+pub struct Steer {
+    parts: Vec<Value>,
+    reply: oneshot::Sender<Result<Value>>,
+}
 
 struct Turn<'a> {
     cx: &'a Connection,
@@ -21,13 +32,46 @@ fn stop(reason: &str) -> Value {
     json!({"stopReason":reason})
 }
 
+fn prompt_parts(blocks: Vec<ContentBlock>) -> Result<Vec<Value>> {
+    blocks.into_iter().map(output::prompt_part).collect()
+}
+
 impl State {
+    pub async fn steer(&self, prompt: PromptRequest) -> Result<Value> {
+        let idle = || json!({"outcome":"promptRequired","reason":"noRunningTurn"});
+        let (tx, cancel) = {
+            let turns = self.turns.lock().await;
+            let Some(turn) = turns.get(prompt.session_id.0.as_ref()) else {
+                return Ok(idle());
+            };
+            (turn.steer.clone(), turn.cancel.clone())
+        };
+        if cancel.is_cancelled() || !self.server().supports_steering() {
+            return Ok(idle());
+        }
+        if prompt.prompt.is_empty() {
+            return Err(Error::invalid_params());
+        }
+        let parts = prompt_parts(prompt.prompt)?;
+        let (reply, receipt) = oneshot::channel();
+        if tx.send(Steer { parts, reply }).await.is_err() {
+            return Ok(idle());
+        }
+        match receipt.await {
+            Ok(result) => result,
+            // 中断可能与原生写入重叠，此时不能让宿主把消息当作未发送而重试。
+            Err(_) if cancel.is_cancelled() => Err(Error::request_cancelled()),
+            Err(_) => Ok(idle()),
+        }
+    }
+
     pub async fn prompt(
         &self,
         cx: &Connection,
         id: &str,
         blocks: Vec<ContentBlock>,
         cancel: &CancellationToken,
+        requests: mpsc::Receiver<Steer>,
     ) -> Result<Value> {
         self.server().check_auth()?;
         let handle = self.session(id).await?;
@@ -48,7 +92,9 @@ impl State {
         let variant = session.value("thought_level").to_owned();
         let catalog = session.catalog.clone();
         drop(session);
-        let result = turn.submit(blocks, &model, &mode, &variant, &catalog).await;
+        let result = turn
+            .submit(blocks, &model, &mode, &variant, &catalog, requests)
+            .await;
         if cancel.is_cancelled() {
             return Ok(stop("cancelled"));
         }
@@ -87,11 +133,9 @@ impl Turn<'_> {
         mode: &str,
         variant: &str,
         catalog: &session::Catalog,
+        mut requests: mpsc::Receiver<Steer>,
     ) -> Result<Value> {
-        let mut parts = blocks
-            .into_iter()
-            .map(output::prompt_part)
-            .collect::<Result<Vec<_>>>()?;
+        let mut parts = prompt_parts(blocks)?;
         let joined = parts
             .iter()
             .filter_map(|p| p["text"].as_str())
@@ -103,6 +147,7 @@ impl Turn<'_> {
             .map(|s| s.split_once(char::is_whitespace).unwrap_or((s, "")));
         let (provider, name) = model.split_once('/').unwrap_or(("", ""));
         if parts.len() == 1 && input == "/usage" {
+            drop(requests);
             let snapshot = tokio::select! {
                 _ = self.cancel.cancelled() => return Ok(stop("cancelled")),
                 result = self.server.get(quota::PATH,&self.cwd) => result?,
@@ -116,6 +161,7 @@ impl Turn<'_> {
             return Ok(stop("end_turn"));
         }
         if matches!(slash, Some(("compact", _))) {
+            drop(requests);
             return self.compact(provider, name).await;
         }
         let command = if let Some((cmd, args)) = slash
@@ -138,7 +184,20 @@ impl Turn<'_> {
             _ = self.cancel.cancelled() => return Ok(stop("cancelled")),
             result = self.server.request(Method::GET,"/event",&self.cwd,None) => result?,
         };
-        let mut body = json!({});
+        let prompt_config = || {
+            let mut body = json!({});
+            if !model.is_empty() {
+                body["model"] = json!({"providerID":provider,"modelID":name});
+            }
+            if !mode.is_empty() {
+                body["agent"] = json!(mode);
+            }
+            if !variant.is_empty() {
+                body["variant"] = json!(variant);
+            }
+            body
+        };
+        let mut body = prompt_config();
         if let Some((cmd, args)) = command {
             body["command"] = json!(cmd);
             body["arguments"] = json!(args);
@@ -146,16 +205,8 @@ impl Turn<'_> {
             if !model.is_empty() {
                 body["model"] = json!(model);
             }
-        } else if !model.is_empty() {
-            body["model"] = json!({"providerID":provider,"modelID":name});
         }
         body["parts"] = Value::Array(parts);
-        if !mode.is_empty() {
-            body["agent"] = json!(mode);
-        }
-        if !variant.is_empty() {
-            body["variant"] = json!(variant);
-        }
         if self.cancel.is_cancelled() {
             return Ok(stop("cancelled"));
         }
@@ -176,17 +227,40 @@ impl Turn<'_> {
         if command.is_none() {
             submit.as_mut().await?;
         }
+        let busy = Notify::new();
         let work = async {
-            let events = self.events(stream);
+            let events = self.events(stream, &busy);
             tokio::pin!(events);
-            if command.is_some() {
+            let mut wait_command = command.is_some();
+            // 等原生循环进入 busy 再放行。权限和问卷可能挂起事件处理，引导仍需独立响应。
+            let mut ready = false;
+            loop {
                 tokio::select! {
                     biased;
-                    result = &mut submit => { result?; }
+                    result = &mut submit, if wait_command => {
+                        result?;
+                        wait_command = false;
+                    }
                     result = &mut events => return result,
+                    _ = busy.notified(), if !ready => ready = true,
+                    Some(request) = requests.recv(), if ready && !self.cancel.is_cancelled() => {
+                        if request.reply.is_closed() {
+                            continue;
+                        }
+                        // 写入附件可能触发审批，期间继续消费事件。先收到终态时无法确认交付，禁止重发。
+                        tokio::select! {
+                            biased;
+                            result = &mut events => {
+                                let _ = request.reply.send(Err(failure("CodeFree O 引导结果未知")));
+                                return result;
+                            }
+                            receipt = self.inject(prompt_config(), request.parts) => {
+                                let _ = request.reply.send(receipt);
+                            }
+                        }
+                    }
                 }
             }
-            events.await
         };
         tokio::pin!(work);
         tokio::select! {
@@ -205,6 +279,25 @@ impl Turn<'_> {
                 result
             }
         }
+    }
+
+    async fn inject(&self, mut body: Value, parts: Vec<Value>) -> Result<Value> {
+        // 与首发共用 v1 消息历史。noReply 只追加输入，下一步由正在执行的循环读取；
+        // 即便在提交边界变为空闲，也不会另起一轮。v2 的 delivery 写入独立的消息历史。
+        body["parts"] = Value::Array(parts);
+        body["noReply"] = json!(true);
+        let message = timeout(
+            Duration::from_secs(20),
+            self.server
+                .post(&format!("{}/message", self.path), &self.cwd, &body),
+        )
+        .await
+        .map_err(|_| failure("CodeFree O 引导回执超时"))??;
+        let info = &message["info"];
+        if info["role"] != "user" || info["sessionID"] != self.id || text(&info["id"]).is_empty() {
+            return Err(failure("CodeFree O 未确认引导消息"));
+        }
+        Ok(json!({"outcome":"injected"}))
     }
 
     async fn compact(&self, provider: &str, name: &str) -> Result<Value> {
@@ -259,11 +352,12 @@ impl Turn<'_> {
         }
     }
 
-    async fn events(&self, stream: reqwest::Response) -> Result<Value> {
+    async fn events(&self, stream: reqwest::Response, busy: &Notify) -> Result<Value> {
         let reader = StreamReader::new(stream.bytes_stream().map_err(io::Error::other));
         let mut lines = FramedRead::new(reader, LinesCodec::new_with_max_length(64 * 1024 * 1024));
         let mut output = output::Output::new(self.cx, self.id, &self.cwd);
         let mut assistants = HashSet::new();
+        let mut anchored = false;
         let mut warnings = HashSet::new();
         let mut reason = "end_turn";
         let mut approval = self.approval.clone();
@@ -293,6 +387,17 @@ impl Turn<'_> {
             let info = &p["info"];
             let kind = text(&event["type"]);
             match kind {
+                "session.status" if p["status"]["type"] == "busy" => busy.notify_one(),
+                "message.updated"
+                    if info["role"] == "user" && !anchored && !text(&info["id"]).is_empty() =>
+                {
+                    // 回放靠首条用户消息的原生 ID 归并引导。只回传标识，避免重复传输正文和大附件。
+                    self.notify(
+                        json!({"sessionUpdate":"user_message_chunk","messageId":info["id"],
+                        "content":{"type":"text","text":""}}),
+                    )?;
+                    anchored = true;
+                }
                 "codefree.quota.warning" | "codefree.quota.exhausted" if self.caps.notices => {
                     if let Some(notice) = quota::notice(kind, p) {
                         if let Ok(id) = string(&p["notification"]["eventId"])

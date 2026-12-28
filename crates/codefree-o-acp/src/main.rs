@@ -25,7 +25,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    sync::{Mutex, watch},
+    sync::{Mutex, mpsc, watch},
     time::{Instant, timeout},
 };
 use tokio_util::{
@@ -91,7 +91,7 @@ struct State {
     refresh: Mutex<Option<Instant>>,
     caps: Mutex<Capabilities>,
     sessions: Mutex<HashMap<String, Arc<Mutex<Session>>>>,
-    turns: Mutex<HashMap<String, CancellationToken>>,
+    turns: Mutex<HashMap<String, turn::Running>>,
 }
 
 impl State {
@@ -124,6 +124,7 @@ impl State {
                     "_meta": {
                         "codexly.dev/codefree": 1,
                         "codexly.dev/signedIn": server.signed_in(),
+                        "steering": {"supported": server.supports_steering()},
                         "codexly.dev/cliVersion": server.version
                     },
                     "agentInfo": {"name": "CodeFree O", "version": env!("CARGO_PKG_VERSION")},
@@ -246,6 +247,11 @@ impl State {
             ExtMethodRequest(p) if &*p.method == "_codexly/account/quota" => Ok(quota::view(
                 &self.server().get(quota::PATH, &self.cwd).await?,
             )),
+            ExtMethodRequest(p) if &*p.method == "_session/steering" => {
+                let prompt =
+                    serde_json::from_str(p.params.get()).map_err(|_| Error::invalid_params())?;
+                self.steer(prompt).await
+            }
             ExtMethodRequest(p) if &*p.method == "_codefree/refreshModel" => {
                 let p: Value =
                     serde_json::from_str(p.params.get()).map_err(|_| Error::invalid_params())?;
@@ -307,10 +313,18 @@ async fn run() -> Result<()> {
                     if turns.contains_key(&id) {
                         return reply.respond_with_error(failure("CodeFree O 会话正在执行"));
                     }
-                    turns.insert(id.clone(), token.clone());
+                    // 引导只投递给这一次 prompt。回合结束后接收端随之销毁，迟到的请求不能进入下一轮。
+                    let (steer, requests) = mpsc::channel(1);
+                    turns.insert(
+                        id.clone(),
+                        turn::Running {
+                            cancel: token.clone(),
+                            steer,
+                        },
+                    );
                     drop(turns);
                     return cx.spawn(async move {
-                        let turn = state.prompt(&client, &id, prompt.prompt, &token);
+                        let turn = state.prompt(&client, &id, prompt.prompt, &token, requests);
                         tokio::pin!(turn);
                         let result = tokio::select! {
                             result = &mut turn => result,
@@ -335,8 +349,8 @@ async fn run() -> Result<()> {
         )
         .on_receive_notification(
             async move |p: CancelNotification, _cx| {
-                if let Some(token) = cancel.turns.lock().await.get(p.session_id.0.as_ref()) {
-                    token.cancel();
+                if let Some(turn) = cancel.turns.lock().await.get(p.session_id.0.as_ref()) {
+                    turn.cancel.cancel();
                 }
                 Ok(())
             },

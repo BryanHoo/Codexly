@@ -2066,6 +2066,7 @@ commands.on("line",line=>{
    send({id,result:{protocolVersion:mode==="v2"?2:1,agentInfo:{name:"fixture",version:"1",_meta:{secret:"private"}},agentCapabilities,
     ...(mode.startsWith("resume-agy-")?{agentInfo:{name:"Antigravity ACP Server",version:mode==="resume-agy-steer"?"1.6.4":"1"}}:{}),
     ...(mode.startsWith("resume-steer")?{agentInfo:{name:"@agentclientprotocol/codex-acp",version:mode==="resume-steer-old"?"2.7.9":"2.8.0"},_meta:{steering:{supported:true}}}:{}),
+    ...(mode==="resume-steer-codefree"?{agentInfo:{name:"CodeFree O",version:"0.1.6"},_meta:{"codexly.dev/codefree":1,"codexly.dev/signedIn":true,steering:{supported:true}}}:{}),
     ...(mode.startsWith("resume-rewind-air")?{_meta:{jetbrains:{air:{version:1,capabilities:["sessionRewind"]}}}}:{}),
     ...(mode.startsWith("resume-goal")?{_meta:goalMeta({version:1,controlMethod:mode==="resume-goal"?"_session/goal":"private",actions:["clear","pause","unknown","pause","resume"]})}:{}),
     authMethods:[...(mode==="gateway-login"?[{id:"gateway-login",name:"gateway"}]:[]),{id:"api-key",name:"key"},{id:"browser",name:"login",_meta:{secret:"private"}},{type:"terminal",id:"tty",name:"terminal",args:["private"]}]}});
@@ -10729,17 +10730,27 @@ async fn antigravity_steering_keeps_one_turn_until_the_latest_prompt_stops() {
 
 #[tokio::test]
 async fn session_steering_targets_only_negotiated_running_prompt() {
-    for mode in ["resume-steer-old", "resume-steer", "resume-steer-change"] {
-        let engine = if mode == "resume-steer-change" {
-            "codex"
-        } else {
-            "acp-custom"
+    for mode in [
+        "resume-steer-old",
+        "resume-steer",
+        "resume-steer-change",
+        "resume-steer-codefree",
+    ] {
+        let engine = match mode {
+            "resume-steer-change" => "codex",
+            "resume-steer-codefree" => "acp-codefree-o",
+            _ => "acp-custom",
         };
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         let db = LocalCatalog::at(root).unwrap();
         let agents = root.join("宿主 data/agents");
         register_peer(&agents, engine, mode, true);
+        if engine == "acp-codefree-o" {
+            let account = root.join(".codefree-o/.local/share");
+            std::fs::create_dir_all(&account).unwrap();
+            std::fs::write(account.join("codefree.json"), "{}").unwrap();
+        }
         let session = (mode != "resume-steer").then_some("hidden-session");
         db.call("task.put",json!({"id":"q","provider":engine,"projectId":null,"cwd":root,"sessionId":session,"title":"引导","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
         let mut peer = Peer::new(root);

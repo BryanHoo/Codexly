@@ -188,10 +188,12 @@ fn steering(init: &InitializeResponse, engine: &str) -> Option<live::Steering> {
     if antigravity(engine, &info.name) && release >= (1, 5) {
         return Some(live::Steering::Antigravity);
     }
-    (info.name == "@agentclientprotocol/codex-acp"
-        && release >= (2, 8)
-        && init.meta.as_ref()?.get("steering")?["supported"] == true)
-        .then_some(live::Steering::Codex)
+    let meta = init.meta.as_ref()?;
+    let codex = info.name == "@agentclientprotocol/codex-acp" && release >= (2, 8);
+    let codefree =
+        engine == CODEFREE && info.name == "CodeFree O" && meta.get("codexly.dev/codefree")? == 1;
+    ((codex || codefree) && meta.get("steering")?["supported"] == true)
+        .then_some(live::Steering::Extension)
 }
 
 fn initialize_session(

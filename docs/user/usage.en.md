@@ -56,7 +56,7 @@ Check session context usage beneath the composer. When the agent reports account
 
 Follow streaming replies, turn generation status and live output rate, commands, tools, plans, and file changes. Respond to approvals and interactive questions above the composer, or queue follow-ups persistently (reorder, withdraw for editing, or cancel before execution).
 
-Follow-up messages queue by default. Choose **Settings → General → Follow-up messages → Steer** to send instructions into the current turn in supported Codex and Google Antigravity sessions. To steer once and keep the default, select **Send as a steer now** beside a queued message.
+Follow-up messages queue by default. Choose **Settings → General → Follow-up messages → Steer** to send instructions into the current turn in supported Codex, Google Antigravity, and CodeFree O sessions. To steer once and keep the default, select **Send as a steer now** beside a queued message.
 
 Select the edit button on a queued message to bring its text and attachments back into the composer. If the composer already contains text or attachments, confirm to replace the current draft. After switching tasks, return to the original task and choose **Resume editing** in the queue to continue.
 

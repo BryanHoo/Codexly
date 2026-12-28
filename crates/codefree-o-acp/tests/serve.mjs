@@ -94,6 +94,22 @@ const server = createServer(async (req, res) => {
     stream.write(
       "data:" + JSON.stringify({ type, properties: { sessionID, ...properties } }) + "\n\n",
     );
+  if (path.endsWith("/message") && req.method === "POST") {
+    assert.equal(data.noReply, true);
+    assert.equal(data.agent, "build");
+    assert.deepEqual(data.model, { providerID: "p", modelID: model });
+    if (data.parts[0].text === "late") {
+      event("session.idle");
+      return;
+    }
+    if (data.parts[0].text === "wrong")
+      return send({ info: { role: "user", sessionID: "other", id: "u2" } });
+    assert.deepEqual(data.parts, [
+      { type: "text", text: "引导" },
+      { type: "file", mime: "image/png", url: "data:image/png;base64,eA==" },
+    ]);
+    return send({ info: { role: "user", sessionID: id, id: "u2" } });
+  }
   if (path.endsWith("/message"))
     return send([
       { info: { role: "user" }, parts: [{ type: "text", messageID: "m", text: "历史" }] },
@@ -113,6 +129,17 @@ const server = createServer(async (req, res) => {
       });
     res.writeHead(204).end();
     event("permission.asked", {}, "other");
+    if (action === "steer") {
+      event("message.updated", { info: { id: "u1", role: "user" } });
+      event("message.part.updated", { part: { type: "text", messageID: "u1", text: action } });
+      event("session.status", { status: { type: "busy" } });
+      event("permission.asked", { id, permission: "bash", patterns: ["pwd"] });
+      return;
+    }
+    if (action === "busy") {
+      event("session.status", { status: { type: "busy" } });
+      return;
+    }
     if (action === "permission" || action === "hold") {
       event("permission.asked", { id, permission: "bash", patterns: ["pwd"] });
       return;
