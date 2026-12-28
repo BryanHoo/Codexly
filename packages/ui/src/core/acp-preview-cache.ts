@@ -231,9 +231,15 @@ export function warmAcpPreviews(
   return current.tail ?? Promise.resolve();
 }
 
-function missingPreview(preview: AcpConfigPreview | undefined) {
-  const options = preview?.configOptions;
+export function needsAcpModelCatalog(engine: AgentEngine, options?: readonly AcpConfigOption[]) {
   if (!options?.length) return true;
+  // Codex 恢复期间可能只公布权限和模式，其他 Agent 则可能本来就不提供模型选择。
+  return engine === "codex" && !options.find(isAcpModelOption)?.options.length;
+}
+
+function missingPreview(engine: AgentEngine, preview: AcpConfigPreview | undefined) {
+  const options = preview?.configOptions;
+  if (!options || needsAcpModelCatalog(engine, options)) return true;
   // 真实任务补入的模型目录没有默认值，仍需向宿主获取独立的默认模型、思考和权限。
   const [only] = options;
   return options.length === 1 && only && isAcpModelOption(only) && only.currentValue === "";
@@ -243,7 +249,7 @@ function missingPreview(preview: AcpConfigPreview | undefined) {
 export function useMissingAcpPreviewRetry(engine: AgentEngine, scope: object, enabled: boolean) {
   const cache = useContext(QueryClientContext);
   useEffect(() => {
-    if (!enabled || !cache || !missingPreview(readCachedAcpPreview(cache, engine))) return;
+    if (!enabled || !cache || !missingPreview(engine, readCachedAcpPreview(cache, engine))) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       void retryMissingAcpPreview(cache, engine, controller.signal);
@@ -288,7 +294,7 @@ export async function retryMissingAcpPreview(
   // 设置检测会取消同一引擎的探测。等它释放身份锁再计时，避免补读也在排队时超时。
   const settings = cache.getQueryCache().find({ queryKey: acpSettingsRefreshKey(engine) });
   if (settings?.state.fetchStatus === "fetching") await settings.promise?.catch(() => undefined);
-  if (signal.aborted || !missingPreview(readCachedAcpPreview(cache, engine))) return;
+  if (signal.aborted || !missingPreview(engine, readCachedAcpPreview(cache, engine))) return;
   if (queue.attempts.get(engine) !== attempt) return queue.tail;
   void invalidateAcpPreviews(cache, engine);
   return queue.tail;

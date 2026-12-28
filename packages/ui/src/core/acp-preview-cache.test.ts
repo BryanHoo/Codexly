@@ -214,3 +214,23 @@ it("设置检测抢占启动探测时先等它结束，补读期间打开菜单�
     cache.clear();
   }
 });
+
+it("Codex 只返回模式时允许补读模型目录", async () => {
+  const cache = new QueryClient();
+  const mode: AcpConfigOption = { id: "flag", name: "开关", type: "boolean", currentValue: true };
+  const model: AcpConfigOption = {
+    id: "model",
+    name: "模型",
+    type: "select",
+    currentValue: "one",
+    options: [{ value: "one", name: "One" }],
+  };
+  const load = vi
+    .fn<() => Promise<AcpConfigPreview>>()
+    .mockResolvedValueOnce({ configOptions: [mode], values: {} })
+    .mockResolvedValue({ configOptions: [mode, model], values: {} });
+  await warmAcpPreviews(cache, ["codex"], load);
+  await retryMissingAcpPreview(cache, "codex", new AbortController().signal);
+  expect(readCachedAcpPreview(cache, "codex")?.configOptions).toContainEqual(model);
+  cache.clear();
+});

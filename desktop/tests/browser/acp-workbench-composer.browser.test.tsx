@@ -222,6 +222,32 @@ it("检查期间可以使用缓存模型并发送消息", async () => {
   query.clear();
 });
 
+it.each([true, false])("Codex 历史任务只更新独立配置后仍可选择模型和推理强度，冷启动 %s", async (cold) => {
+  const { screen, store, initial, query, ref, submit } =
+    await renderComposer(true, true, undefined, "codex", undefined, cold);
+  store.getState().applyEvents([{
+    version: 2, provider: "codex", projectId: "project-1", taskId: "task-1",
+    sessionId: "session-1", sequence: 100, timestamp: "2026-11-26T00:00:00.000Z",
+    type: "acp.session.updated", payload: { state: {
+      ...initial,
+      configOptions: [{ id: "native-switch", name: "原生布尔", type: "boolean", currentValue: true }],
+    } },
+  }]);
+  await expect.element(screen.getByRole("button", { name: "原生布尔" })).toHaveTextContent("开启");
+  await expect.element(screen.getByRole("button", { name: "推理强度" })).toBeVisible();
+  await screen.getByRole("button", { name: "模型一", exact: true }).click();
+  await screen.getByRole("option", { name: /模型二/ }).click();
+  await screen.getByRole("button", { name: "推理强度", exact: true }).click();
+  await screen.getByRole("menuitemradio", { name: "medium", exact: true }).click();
+  await screen.getByRole("textbox").fill("继续");
+  await expect(ref.current!.submitCurrent()).resolves.toBe(true);
+  expect(submit.mock.calls[0]?.[1]).toMatchObject({
+    configOverrides: { "native-model": "two", reasoning_effort: "medium" },
+  });
+  await screen.unmount();
+  query.clear();
+});
+
 it("刷新后只在明确确认继续编辑时回填排队消息", async () => {
   const read = async () => ({ data: [{
     id: "q", clientUserMessageId: "m", status: "editing", text: "排队正文", attachments: [], skills: [],

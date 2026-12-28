@@ -4,7 +4,12 @@ import { agentEngineName, isAgentEngine } from "@codexly/protocol";
 import type { AcpDraftClient } from "./use-acp-draft.js";
 import { useSelectedEngines } from "./engine-selection.js";
 import { AcpModelOptionsLoader } from "./acp-model-options-loader.js";
-import { isAcpModelOption, useAcpMenuRefresh, type AcpModelChange } from "./acp-preview-cache.js";
+import {
+  isAcpModelOption,
+  needsAcpModelCatalog,
+  useAcpMenuRefresh,
+  type AcpModelChange,
+} from "./acp-preview-cache.js";
 import { useContext, useEffect, useEffectEvent, useState } from "react";
 import * as Popover from "radix-ui/popover";
 import * as Tabs from "radix-ui/tabs";
@@ -172,7 +177,7 @@ export function AcpModelSelector(props: AcpModelSelectorProps) {
     open &&
       tab !== "favorites" &&
       !!props.catalog &&
-      !targetOptions?.length &&
+      needsAcpModelCatalog(target, targetOptions) &&
       engines.includes(target),
   );
   const favoriteUnavailable = (favorite: Favorite) => {

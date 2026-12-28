@@ -1,5 +1,7 @@
 import {
+  isAcpModelOption,
   modelScopedAcpOptions,
+  needsAcpModelCatalog,
   overlayAcpConfig,
   readCachedAcpPreview,
   rememberAcpModelOptions,
@@ -15,6 +17,7 @@ import {
   type AcpSessionSource,
   type AcpSessionView,
 } from "@codexly/frontend-core/acp-session-binding";
+import { isAcpModelScopedOption, type AcpConfigPreview } from "@codexly/protocol";
 import type {
   AcpBackgroundTarget,
   AcpConfigOption,
@@ -43,12 +46,39 @@ export interface AcpSessionClient extends AcpProfileClient {
     options: { signal: AbortSignal },
   ) => Promise<readonly AcpConfigOption[]>;
 }
-const pendingView: AcpSessionView = {
+type SessionView = AcpSessionView & { lastModelOptions?: AcpConfigOption[] | undefined };
+const pendingView: SessionView = {
   session: undefined,
   isPending: true,
   isSaving: false,
   error: null,
 };
+
+function sessionOptions(
+  engine: AgentEngine,
+  live: AcpConfigOption[] | undefined,
+  cached: AcpConfigPreview | undefined,
+  lastModelOptions: AcpConfigOption[] | undefined,
+) {
+  if (engine === "acp-codefree-o") return live ?? [];
+  if (!live?.length && !lastModelOptions) return cached?.configOptions ?? [];
+  live ??= [];
+  const defaults = lastModelOptions ?? cached?.configOptions ?? [];
+  if (!needsAcpModelCatalog(engine, live)) return live;
+  const model = defaults.find(isAcpModelOption);
+  if (!model?.options.length) return live;
+  // 只补模型及关联选项，权限、模式等始终由当前任务决定。已有模型值时沿用该模型的档位。
+  const current = live.find(isAcpModelOption);
+  const scoped =
+    current?.currentValue && current.currentValue !== model.currentValue
+      ? cached?.modelOptions?.find((entry) => entry.modelId === current.currentValue)?.configOptions
+      : defaults.filter(isAcpModelScopedOption);
+  return [
+    ...live.filter((option) => !isAcpModelOption(option)),
+    current ? { ...current, options: model.options } : model,
+    ...(scoped ?? []).filter((option) => !live.some(({ id }) => id === option.id)),
+  ];
+}
 
 export function useAcpSession({
   client,
@@ -74,11 +104,23 @@ export function useAcpSession({
     }),
     [client, engine, projectId, taskId, source, defer],
   );
-  const [state, setState] = useState<{ scope: object; view: AcpSessionView }>();
+  const [state, setState] = useState<{ scope: object; view: SessionView }>();
   const view = state?.scope === scope ? state.view : pendingView;
-  useMissingAcpPreviewRetry(engine, scope, defer && !view.session?.configOptions.length);
+  useMissingAcpPreviewRetry(
+    engine,
+    scope,
+    defer && needsAcpModelCatalog(engine, view.session?.configOptions),
+  );
   useEffect(() => {
     // 在 effect 内创建绑定，StrictMode 的清理与重挂载不会复用已关闭的控制器。
+    // 上次完整配置只在本次任务绑定内有效，切换任务时不能把它当成全局默认值。
+    let lastModelOptions: AcpConfigOption[] | undefined;
+    const publish = (view: AcpSessionView) => {
+      const live = view.session?.configOptions;
+      if (engine === "codex" && live && !needsAcpModelCatalog(engine, live))
+        lastModelOptions = live;
+      setState({ scope, view: { ...view, lastModelOptions } });
+    };
     const binding = bindAcpSessionState({
       projectId,
       taskId,
@@ -86,7 +128,7 @@ export function useAcpSession({
       prepareOverrides: (view, id, value) => {
         const cached = readCachedAcpPreview(queryCache, engine);
         const live = view.session?.configOptions;
-        const options = live?.length ? live : (cached?.configOptions ?? []);
+        const options = sessionOptions(engine, live, cached, lastModelOptions);
         return resetAcpModelOverrides(
           modelScopedAcpOptions(options, cached, view.displayedOverrides ?? {}).options,
           cached,
@@ -99,12 +141,10 @@ export function useAcpSession({
       read: (signal) => client.getAcpSessionState(projectId, taskId, { signal }),
       write: (id, value, signal) =>
         client.setAcpSessionConfig(projectId, taskId, id, value, { signal }),
-      onChange: (view) => {
-        setState({ scope, view });
-      },
+      onChange: publish,
     });
     scope.binding = binding;
-    setState({ scope, view: binding.getSnapshot() });
+    publish(binding.getSnapshot());
     return () => {
       scope.binding = undefined;
       binding.dispose();
@@ -127,19 +167,20 @@ export function useAcpSession({
 }
 
 /** CodeFree O 历史会话加载时只展示真实会话配置，避免将全局模型误显示为当前模型。 */
-export function useAcpSessionConfigOptions(engine: AgentEngine, view: AcpSessionView) {
+export function useAcpSessionConfigOptions(engine: AgentEngine, view: SessionView) {
   const catalog = useAcpPreviewCatalog();
   const cache = useContext(QueryClientContext);
   const cached = catalog[engine];
   const live = view.session?.configOptions;
   useEffect(() => {
-    if (cache && live) rememberAcpModelOptions(cache, engine, live);
+    if (cache && live && !needsAcpModelCatalog(engine, live))
+      rememberAcpModelOptions(cache, engine, live);
   }, [cache, engine, live]);
-  const options = live?.length || engine === "acp-codefree-o" ? live : cached?.configOptions;
   return useMemo(() => {
-    if (!view.overrides && !view.displayedOverrides) return { options: options ?? [] };
+    const options = sessionOptions(engine, live, cached, view.lastModelOptions);
+    if (!view.overrides && !view.displayedOverrides) return { options };
     const values = { ...view.displayedOverrides, ...view.overrides };
-    const scoped = modelScopedAcpOptions(options ?? [], cached, values);
+    const scoped = modelScopedAcpOptions(options, cached, values);
     return { ...scoped, options: overlayAcpConfig(scoped.options, values) };
-  }, [options, cached, view.overrides, view.displayedOverrides]);
+  }, [engine, live, cached, view.lastModelOptions, view.overrides, view.displayedOverrides]);
 }
