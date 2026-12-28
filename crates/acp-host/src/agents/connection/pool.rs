@@ -796,6 +796,7 @@ impl Process {
             let binding = job.binding.clone();
             let native = job.native_model.as_deref();
             let mut active_id = binding.id.clone();
+            let mut provider_mismatch = false;
             let result = async {
                 initialize_session(init, &binding.engine, &job.updates, scope == Scope::Agent)?;
                 if let Some(Startup::Create(initial)) = job.initial {
@@ -878,11 +879,15 @@ impl Process {
                     include_state: false,
                     live: Some((group, job.requests)),
                 };
-                tokio::select! {
+                let result = tokio::select! {
                     biased;
                     _ = job.stop.cancelled() => Err(FAILED),
                     result = settings::resume(cx, request, native, codefree, caps.resume.is_some(), close, agy) => result,
-                }
+                };
+                // 旧线程的供应商 ID 不匹配时，宿主会另开兼容连接重试。
+                // 当前连接没有接管该线程，不能因此退役其他项目正在共用的进程。
+                provider_mismatch = binding.engine == "codex" && state.mismatch.get().is_some();
+                result
             }
             .await;
             routes.finish(&active_id);
@@ -890,6 +895,7 @@ impl Process {
             // 取消、断流等无法确认原生状态的错误仍走整组退役流程。
             let abandoned = match result {
                 Ok(_) | Err(EXTERNAL_WRITER) => None,
+                Err(FAILED) if provider_mismatch => None,
                 Err(_) if active_id.is_empty() => {
                     // 原生创建结果不明确，不能接收新任务，也不能误关已有会话。
                     group.remaining.set(0);

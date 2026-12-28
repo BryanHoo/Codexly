@@ -167,7 +167,8 @@ fn codex_route(doc: &DocumentMut, record: &Value) -> Value {
     json!({"apiType":"openai","baseUrl":url,"headers":headers,"envAuth":env_auth,"requiresAccount":get("requires_openai_auth").and_then(Item::as_bool)==Some(true)})
 }
 
-fn codex(text: &str, input: Option<&Value>, reuse_env: bool) -> Result<String> {
+fn codex(text: &str, edit: &providers::Edit, reuse_env: bool) -> Result<String> {
+    use providers::Edit;
     let mut doc = text.parse::<DocumentMut>().map_err(|_| FAILED)?;
     if doc.get("profile").is_some_and(|p| !p.is_str())
         || doc.get("model_provider").is_some_and(|p| !p.is_str())
@@ -185,9 +186,15 @@ fn codex(text: &str, input: Option<&Value>, reuse_env: bool) -> Result<String> {
         .and_then(Item::as_str)
         .unwrap_or("openai")
         .to_owned();
-    let managed = |item: &Item| item.get("name").and_then(Item::as_str) == Some("Codexly");
-    let mut slot = "openai";
-    if let Some(input) = input {
+    // Codex 用供应商 ID 绑定会话。编辑已有网关时原地更新，只有首次配置
+    // 或从内置 openai 切到自定义 API 时才选用区分大小写的 OpenAI。
+    let slot = match edit {
+        Edit::Set(_) if active == "openai" || active.trim().is_empty() => "OpenAI",
+        Edit::Set(_) => active.as_str(),
+        Edit::Disable(_) | Edit::Clear => "openai",
+        Edit::List => return Err(FAILED),
+    };
+    if let Edit::Set(input) = edit {
         if doc.get("model_providers").is_none() {
             let mut table = Table::new();
             table.set_implicit(true);
@@ -197,20 +204,29 @@ fn codex(text: &str, input: Option<&Value>, reuse_env: bool) -> Result<String> {
             .get_mut("model_providers")
             .and_then(Item::as_table_mut)
             .ok_or(FAILED)?;
-        // 只复用宿主管理的槽位，用户自己的同名供应商保持原样。
-        slot = ["OpenAI", "Codexly"]
-            .into_iter()
-            .find(|s| providers.get(s).is_none_or(managed))
-            .ok_or(FAILED)?;
         let mut route = Table::new();
-        if reuse_env && let Some(old) = providers.get(&active) {
-            for field in ["env_key", "env_http_headers"] {
-                if let Some(reference) = old.get(field) {
-                    route[field] = reference.clone();
+        route["name"] = value("Codexly");
+        if let Some(old) = providers.get(slot) {
+            // 保留原名称和连接选项。换地址或显式替换密钥时不继承认证信息，
+            // 也不从未选中的同名表里取凭据。
+            for (key, item) in old.as_table_like().ok_or(FAILED)?.iter() {
+                if matches!(
+                    key,
+                    "name"
+                        | "capabilities"
+                        | "supports_websockets"
+                        | "request_max_retries"
+                        | "stream_max_retries"
+                        | "stream_idle_timeout_ms"
+                        | "websocket_connect_timeout_ms"
+                ) || (reuse_env
+                    && slot == active
+                    && matches!(key, "env_key" | "env_http_headers"))
+                {
+                    route[key] = item.clone();
                 }
             }
         }
-        route["name"] = value("Codexly");
         route["base_url"] = value(input["baseUrl"].as_str().ok_or(FAILED)?);
         route["wire_api"] = value("responses");
         let mut custom = Table::new();
@@ -226,10 +242,15 @@ fn codex(text: &str, input: Option<&Value>, reuse_env: bool) -> Result<String> {
             route["http_headers"] = Item::Table(custom)
         }
         providers.insert(slot, Item::Table(route));
-    } else if matches!(active.as_str(), "OpenAI" | "Codexly")
+    } else if (matches!(edit, Edit::Disable(_)) || matches!(active.as_str(), "OpenAI" | "Codexly"))
         && let Some(table) = doc.get_mut("model_providers").and_then(Item::as_table_mut)
-        && table.get(&active).is_some_and(managed)
+        && table
+            .get(&active)
+            .and_then(|p| p.get("name"))
+            .and_then(Item::as_str)
+            == Some("Codexly")
     {
+        // 登录或退出官方账号时，只清理原有的托管槽位，其他自定义 ID 可能也叫 Codexly。
         table.remove(&active);
         if table.is_empty() {
             doc.remove("model_providers");
@@ -242,7 +263,7 @@ fn codex(text: &str, input: Option<&Value>, reuse_env: bool) -> Result<String> {
         p.as_table_like_mut()
             .ok_or(FAILED)?
             .remove("openai_base_url");
-        if scoped {
+        if scoped && slot != active {
             let old = p
                 .get_mut("model_provider")
                 .and_then(Item::as_value_mut)
@@ -252,7 +273,7 @@ fn codex(text: &str, input: Option<&Value>, reuse_env: bool) -> Result<String> {
             *old.decor_mut() = decor;
         }
     }
-    if !scoped {
+    if !scoped && (slot != active || doc.get("model_provider").is_none()) {
         let mut next = value(slot);
         if let Some(old) = doc.get("model_provider") {
             *next.as_value_mut().ok_or(FAILED)?.decor_mut() =
@@ -625,7 +646,7 @@ pub(super) async fn reset(engine: &str, record: &Value) -> Result<Option<Update>
         {
             return Ok(None);
         }
-        codex(text, None, false)?
+        codex(text, &providers::Edit::Clear, false)?
     } else {
         if !route(engine, text, record, false)?["baseUrl"]
             .as_str()
@@ -695,15 +716,12 @@ pub(super) async fn prepare(
             return Err(FAILED);
         }
     }
-    let config = if let providers::Edit::Set(c) = edit {
-        Some(&*c)
-    } else {
-        None
-    };
     let after = if engine == "codex" {
-        codex(text, config, reuse_env)?
+        codex(text, edit, reuse_env)?
+    } else if let providers::Edit::Set(c) = edit {
+        claude(text, Some(c), record)?
     } else {
-        claude(text, config, record)?
+        claude(text, None, record)?
     };
     if after.len() > LIMIT {
         return Err(FAILED);
@@ -853,24 +871,87 @@ env_http_headers={X-Team="TEAM_HEADER"}
     }
 
     #[test]
-    fn codex_preserves_foreign_slots_and_rejects_malformed_config() {
-        let config = json!({"baseUrl":"https://gateway.example","headers":{"X-Route":"qa"}});
+    fn codex_first_custom_save_uses_openai_and_preserves_other_providers() {
+        let headers = json!({"X-Route":"qa"});
+        let config =
+            providers::Edit::Set(json!({"baseUrl":"https://gateway.example","headers":headers}));
         for original in [
             "profile = [",
             "model_provider = 42",
-            "[model_providers.OpenAI]\nname='user'\n[model_providers.Codexly]\nname='other'",
+            "model_provider='work'\n[model_providers]\nwork=42",
         ] {
-            assert!(codex(original, Some(&config), false).is_err());
+            assert!(codex(original, &config, false).is_err());
+        }
+        for original in [
+            "",
+            "model='keep'",
+            "model_provider='openai'",
+            "model_provider=''",
+        ] {
+            let updated = codex(original, &config, false).unwrap();
+            let doc = updated.parse::<DocumentMut>().unwrap();
+            assert_eq!(doc["model_provider"].as_str(), Some("OpenAI"));
+            assert_eq!(
+                doc["model_providers"]["OpenAI"]["base_url"].as_str(),
+                Some("https://gateway.example")
+            );
         }
         let updated = codex(
-            "# preserved\r\nmodel_provider='openai' # active\r\n",
-            Some(&config),
+            "# preserved\r\nmodel_provider='openai' # active\r\n[model_providers.OpenAI]\r\nname='user'\r\nexperimental_bearer_token='stale'\r\n[model_providers.Codexly]\r\nname='other'\r\n",
+            &config,
             false,
         )
         .unwrap();
         assert!(updated.contains("# preserved\r\n") && updated.contains("# active\r\n"));
-        let route = codex_route(&updated.parse().unwrap(), &Value::Null);
-        assert_eq!(route["headers"], config["headers"]);
+        let doc = updated.parse::<DocumentMut>().unwrap();
+        assert_eq!(doc["model_provider"].as_str(), Some("OpenAI"));
+        assert_eq!(
+            doc["model_providers"]["OpenAI"]["name"].as_str(),
+            Some("user")
+        );
+        assert_eq!(
+            doc["model_providers"]["Codexly"]["name"].as_str(),
+            Some("other")
+        );
+        assert!(!updated.contains("stale"));
+        let route = codex_route(&doc, &Value::Null);
+        assert_eq!(route["headers"], headers);
+    }
+
+    #[test]
+    fn codex_edit_keeps_the_selected_id_and_transport_settings() {
+        for id in ["Codexly", "OpenAI", "company.gateway", "公司网关"] {
+            let original = format!(
+                r#"model_provider="{id}"
+[model_providers."{id}"]
+name="My gateway"
+base_url="https://current.example"
+env_key="OLD_KEY"
+supports_websockets=false
+request_max_retries=3
+"#
+            );
+            let key = json!({"baseUrl":"https://current.example","headers":{"Authorization":"Bearer new-key"}});
+            let updated = codex(&original, &providers::Edit::Set(key), false).unwrap();
+            let doc = updated.parse::<DocumentMut>().unwrap();
+            assert_eq!(doc["model_provider"].as_str(), Some(id));
+            let provider = &doc["model_providers"][id];
+            assert_eq!(
+                provider["experimental_bearer_token"].as_str(),
+                Some("new-key")
+            );
+            assert!(provider.get("env_key").is_none());
+            let url = json!({"baseUrl":"https://next.example","headers":{}});
+            let updated = codex(&updated, &providers::Edit::Set(url), false).unwrap();
+            let doc = updated.parse::<DocumentMut>().unwrap();
+            assert_eq!(doc["model_provider"].as_str(), Some(id));
+            let provider = &doc["model_providers"][id];
+            assert_eq!(provider["base_url"].as_str(), Some("https://next.example"));
+            assert_eq!(provider["name"].as_str(), Some("My gateway"));
+            assert_eq!(provider["request_max_retries"].as_integer(), Some(3));
+            assert_eq!(provider["supports_websockets"].as_bool(), Some(false));
+            assert!(!updated.contains("new-key"));
+        }
     }
 
     #[cfg(unix)]

@@ -51,12 +51,17 @@ pub(super) fn create(
     for name in [
         "sessions",
         "archived_sessions",
+        "thread-writer-locks",
         "skills",
         "rules",
         "memories",
     ] {
         let source = original.join(name);
-        if matches!(name, "sessions" | "archived_sessions") {
+        // 隔离的适配器也必须与其他进程竞争同一份原生写锁。
+        if matches!(
+            name,
+            "sessions" | "archived_sessions" | "thread-writer-locks"
+        ) {
             let mut dir = fs::DirBuilder::new();
             #[cfg(unix)]
             std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
@@ -65,6 +70,12 @@ pub(super) fn create(
             continue;
         }
         link(&source, &home.join(name), true).map_err(|_| FAILED)?;
+    }
+    for name in ["AGENTS.md", "AGENTS.override.md"] {
+        let source = original.join(name);
+        if source.is_file() {
+            link(&source, &home.join(name), false).map_err(|_| FAILED)?;
+        }
     }
     let sqlite = database.parent().and_then(Path::to_str).ok_or(FAILED)?;
     doc["sqlite_home"] = value(sqlite);
@@ -226,6 +237,7 @@ mod tests {
     async fn repair_checks_session_identity_and_limits_cleanup_to_its_own_home() {
         let root = tempfile::tempdir().unwrap();
         let home = root.path();
+        fs::write(home.join("AGENTS.md"), "global").unwrap();
         let record = json!({"env":{"CODEX_HOME":home,"CODEX_SQLITE_HOME":home,"OPENAI_BASE_URL":"","MODEL_PROVIDER":"","CODEX_CONFIG":""}});
         fs::write(
             home.join("config.toml"),
@@ -233,6 +245,13 @@ mod tests {
         )
         .unwrap();
         let isolated = resume_record(&record, "old").await.unwrap().home.unwrap();
+        let shared = isolated.temp.path();
+        assert_eq!(
+            fs::read_to_string(shared.join("AGENTS.md")).unwrap(),
+            "global"
+        );
+        fs::write(shared.join("thread-writer-locks/test"), "lock").unwrap();
+        assert!(home.join("thread-writer-locks/test").is_file());
         let db = Connection::open(home.join("state_5.sqlite")).unwrap();
         db.execute(
             "CREATE TABLE threads(id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)",

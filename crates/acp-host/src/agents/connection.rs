@@ -694,6 +694,7 @@ async fn exchange(
 pub(super) struct AgentChild {
     process: Option<(tokio::process::Child, ProcessGuard)>,
     close_server: bool,
+    home: Option<native::isolated::Home>,
 }
 
 impl AgentChild {
@@ -703,8 +704,14 @@ impl AgentChild {
 
     fn reap(&mut self) -> Option<tokio::task::JoinHandle<()>> {
         let (mut child, guard) = self.process.take()?;
+        let home = self.home.take();
         Some(crate::REAPERS.spawn(async move {
             guard.shutdown(&mut child).await;
+            // 宿主 EOF 或请求取消会直接丢弃连接。隔离目录必须等子进程停止写入、
+            // 原生索引恢复为稳定路径之后才能删除。
+            if let Some(home) = home {
+                home.finish().await;
+            }
         }))
     }
 
@@ -774,6 +781,7 @@ pub(super) fn spawn(
     Ok(AgentChild {
         process: Some((child, guard)),
         close_server: record["engine"] == CODEFREE,
+        home: None,
     })
 }
 
@@ -875,7 +883,16 @@ pub(super) async fn snapshot(host: &Host, record: Value, saved: Value) -> Result
     result
 }
 
-// 临时配置的生命周期覆盖整个 ACP 进程，常驻连接和短连接走同一套释放逻辑。
+async fn probe(
+    engine: &str,
+    record: &Value,
+    cwd: &Path,
+    action: Action<'_>,
+    saved: &Value,
+) -> Result<Value> {
+    probe_session(engine, record, cwd, action, saved, None).await
+}
+
 async fn probe_session(
     engine: &str,
     record: &Value,
@@ -884,24 +901,14 @@ async fn probe_session(
     saved: &Value,
     target: Option<&str>,
 ) -> Result<Value> {
-    let Some(target) = target else {
-        return probe(engine, record, cwd, action, saved).await;
+    // 新任务直接沿用原生配置。只有恢复旧会话收到明确的供应商不匹配时才覆盖 ID。
+    let route;
+    let (record, home) = if let Some(id) = target {
+        route = native::resume_record(record, id).await?;
+        (&route.record, route.home)
+    } else {
+        (record, None)
     };
-    let route = native::resume_record(record, target).await?;
-    let result = probe(engine, &route.record, cwd, action, saved).await;
-    if let Some(home) = route.home {
-        home.finish().await
-    }
-    result
-}
-
-async fn probe(
-    engine: &str,
-    record: &Value,
-    cwd: &Path,
-    action: Action<'_>,
-    saved: &Value,
-) -> Result<Value> {
     // 非交互式目录和预览操作不能触发浏览器授权。
     let requires_account = engine == CODEFREE
         && (matches!(
@@ -967,6 +974,7 @@ async fn probe(
         };
     let pooled = matches!(action, Action::Pool(..));
     let mut process = spawn(command, record, cwd, &paths, monitor)?;
+    process.home = home;
     let child = process.child()?;
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
     let input = FramedRead::new(

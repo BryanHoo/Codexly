@@ -1988,6 +1988,19 @@ commands.on("line",line=>{
      return;
    }
    if(method==="session/new" || method==="session/resume"){
+     if(mode==="resume-pool-provider"){
+       const native=readFileSync(process.env.CODEX_HOME+"/config.toml","utf8");
+       const config=JSON.parse(process.env.CODEX_CONFIG??"{}");
+       const provider=process.env.MODEL_PROVIDER??native.match(/^model_provider = "([^"]+)"/m)?.[1];
+       if(params.sessionId==="old" && provider!=="OpenAI"){
+         send({id,error:{code:-32600,message:"mismatch",data:{reason:"model_provider_mismatch",sessionId:"old",modelProvider:"OpenAI"}}});return;
+       }
+       if(method==="session/new" && (process.env.MODEL_PROVIDER || process.env.CODEX_CONFIG))process.exit(96);
+       if(provider==="OpenAI" && (config.model_provider!=="OpenAI" || !native.includes("current.example") ||
+           native.includes("other.example") || native.includes("secret") || process.env.CODEXLY_PROVIDER_TOKEN!=="current-secret"))process.exit(97);
+       if(provider==="OpenAI")appendFileSync(log+".homes",process.env.CODEX_HOME+"\n");
+       appendFileSync(log+".ids",provider+"\n");
+     }
      if(mode==="resume-pool-duplicate" && method==="session/new"){
        send({id,result:{sessionId:"active",configOptions:configOptions()}});return;
      }
@@ -4139,7 +4152,8 @@ async fn native_routes_preserve_accounts_profiles_and_unrelated_settings() {
             if engine == "codex" {
                 assert!(
                     text.contains("# selected")
-                        && text.contains("model_providers.Codexly")
+                        && text.contains("model_providers.mine")
+                        && !text.contains("model_providers.Codexly")
                         && text.contains("name='mine'")
                 )
             }
@@ -13499,6 +13513,105 @@ async fn process_pool_requires_verified_version_and_close_and_rejects_duplicate_
 }
 
 #[tokio::test]
+async fn codex_new_tasks_follow_the_global_provider_before_and_after_a_legacy_resume() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register_agent_pool(root, "codex", "resume-pool-provider");
+    let agents = root.join("宿主 data/agents");
+    let home = root.join(".codex");
+    std::fs::create_dir_all(&home).unwrap();
+    let original = r#"model_provider = "Codexly"
+[model_providers.OpenAI]
+name = "OpenAI"
+base_url = "https://other.example/v1"
+requires_openai_auth = true
+[model_providers.Codexly]
+name = "Codexly"
+base_url = "https://current.example/v1"
+experimental_bearer_token = "current-secret"
+"#;
+    std::fs::write(home.join("config.toml"), original).unwrap();
+    let mut peer = Peer::new(root);
+    for (task, session, expected) in [
+        ("first", None, "Codexly"),
+        ("previous", Some("old"), "OpenAI"),
+        ("next", None, "Codexly"),
+    ] {
+        db.call("task.put", json!({"id":task,"provider":"codex","projectId":null,"cwd":root,"sessionId":session,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.retain",
+            json!({"taskId":task,"leaseId":"v"}),
+        )
+        .await;
+        let frame = task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "session.state.read",
+            json!({"taskId":task}),
+        )
+        .await;
+        assert_eq!(
+            frame["result"]["availableCommands"][0]["name"], "temporary",
+            "{task} {frame}"
+        );
+        let ids = std::fs::read_to_string(agents.join("methods.ids")).unwrap();
+        assert_eq!(ids.lines().last(), Some(expected), "{task}");
+    }
+    // 旧会话的兼容进程可能用临时 CODEX_HOME 登记派生会话。即使宿主直接收到 EOF，
+    // 也必须在删除临时目录前将索引指回真实的会话文件。
+    let homes = std::fs::read_to_string(agents.join("methods.homes")).unwrap();
+    let isolated = Path::new(homes.lines().next().unwrap());
+    let id = uuid::Uuid::new_v4().to_string();
+    let relative = format!("sessions/2026/12/28/rollout-2026-12-28T12-01-02-{id}.jsonl");
+    let path = isolated.join(&relative);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        json!({"type":"session_meta","payload":{"id":id}}).to_string(),
+    )
+    .unwrap();
+    let index = rusqlite::Connection::open(home.join("state_5.sqlite")).unwrap();
+    index
+        .execute(
+            "CREATE TABLE threads(id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)",
+            [],
+        )
+        .unwrap();
+    index
+        .execute(
+            "INSERT INTO threads VALUES (?1,?2)",
+            [id.as_str(), path.to_str().unwrap()],
+        )
+        .unwrap();
+    peer.finish(true).await;
+    let stable: String = index
+        .query_row("SELECT rollout_path FROM threads WHERE id=?1", [id], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(Path::new(&stable), home.join(relative));
+    assert!(Path::new(&stable).is_file() && !isolated.exists());
+    assert_eq!(
+        std::fs::read_to_string(agents.join("methods.launch"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.join("config.toml")).unwrap(),
+        original
+    );
+}
+
+#[tokio::test]
 async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
     check_agent_pool("codex", "resume-pool").await;
 }
@@ -14130,7 +14243,7 @@ async fn native_account_reset_preserves_unrelated_settings_and_failed_login() {
         (
             "codex",
             ".codex/config.toml",
-            "model_provider = \"custom\"\nmodel = \"keep\"\n[model_providers.custom]\nbase_url = \"https://gateway.example\"\n",
+            "model_provider = \"custom\"\nmodel = \"keep\"\n[model_providers.custom]\nname = \"Codexly\"\nbase_url = \"https://gateway.example\"\n",
         ),
         (
             "claude",
@@ -14208,7 +14321,7 @@ async fn codex_resume_routes_only_the_old_session_to_the_current_gateway() {
     std::fs::create_dir_all(&home).unwrap();
     std::fs::write(
         home.join("config.toml"),
-        "profile='work'\n[profiles.work]\nmodel_provider='previous'\n",
+        "profile='work'\n[profiles.work]\nmodel_provider='openai'\n",
     )
     .unwrap();
     let reply=peer.agents(&db,"providers.set",json!({"engine":"codex","config":{"providerId":"openai","apiType":"openai","baseUrl":"https://current.example/v1","headers":{"Authorization":"Bearer secret-key","X-Test":"secret-header"}}})).await;
