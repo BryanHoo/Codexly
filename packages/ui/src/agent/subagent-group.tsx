@@ -90,7 +90,7 @@ function SubagentRow({
     readProgress,
   );
   const preview =
-    entry.status === "dispatched"
+    entry.status === "dispatched" && !entry.prompt
       ? t("subagent.receipt")
       : (activity ?? entry.message ?? entry.prompt);
   const metadata = [

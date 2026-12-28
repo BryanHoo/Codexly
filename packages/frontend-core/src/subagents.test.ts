@@ -207,6 +207,56 @@ it("Codex 只折叠同一父会话的空等待记录，保留失败、有效输�
   expect(index.turns.get("b")?.hidden.size ?? 0).toBe(0);
 });
 
+it("Antigravity 的启动成功只确认派发，同回合空列表查询不重复显示或改变委派状态", () => {
+  const launch = {
+    ...delegate,
+    name: "Run invoke_subagent",
+    input: { Role: "检查文件", TypeName: "research", Prompt: "读 alpha.txt" },
+  };
+  const list = {
+    ...delegate,
+    id: "acp:tool:list",
+    name: "Run manage_subagents",
+    input: { Action: "list" },
+  };
+  const state = task({
+    a: [
+      { ...list, id: "acp:tool:before" },
+      launch,
+      { ...launch, id: "acp:tool:second", input: { ...launch.input, Prompt: "读 beta.txt" } },
+      list,
+      { ...list, id: "acp:tool:poll", status: "running" },
+      { ...list, id: "acp:tool:error", status: "failed" },
+      { ...list, id: "acp:tool:result", output: "有结果" },
+      {
+        ...list,
+        id: "acp:tool:file",
+        outputAttachments: [
+          { id: "file", kind: "text", name: "list.txt", mediaType: "text/plain", size: 1 },
+        ],
+      },
+      { ...list, id: "acp:tool:target", input: { Action: "list", Role: "检查文件" } },
+      { ...list, id: "acp:tool:stop", input: { Action: "stop" } },
+      { id: "reply", type: "message", role: "assistant", text: "两个文件检查完毕" },
+    ],
+    b: [list],
+  });
+  const index = subagentIndex({ ...state, snapshotMetadata: { engine: "acp-antigravity-acp" } });
+  expect(index.roots).toMatchObject([
+    { status: "dispatched", nickname: "检查文件", prompt: "读 alpha.txt" },
+    { status: "dispatched", nickname: "检查文件", prompt: "读 beta.txt" },
+  ]);
+  expect(index.turns.get("a")?.hidden).toEqual(
+    new Set(
+      [launch.id, "acp:tool:second", list.id, "acp:tool:poll"].map((id) =>
+        JSON.stringify(["a", id]),
+      ),
+    ),
+  );
+  expect(index.turns.get("b")?.hidden.size ?? 0).toBe(0);
+  expect(subagentIndex(task({ a: [launch, list] })).turns.get("a")?.hidden.size).toBe(1);
+});
+
 it("同名工具按回合隔离，只有明确的原生会话标识才能合并，回执与真实结果分开", () => {
   const receipt = { metadata: { sessionID: "child", status: "running" } };
   const index = subagentIndex(

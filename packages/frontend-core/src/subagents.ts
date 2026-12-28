@@ -10,6 +10,7 @@ import {
 } from "./acp-subagent-presentation.js";
 import {
   codexWaitSender,
+  isEmptyAntigravityList,
   parseSubagentOperation,
   type SubagentOperation,
 } from "./subagent-operation.js";
@@ -145,6 +146,7 @@ function scanTurn(state: SubagentState, id: string, keys: readonly string[]): Tu
   const tools = new Map<string, ItemStore>();
   let calls: Map<string, string> | undefined;
   let hasUser = false;
+  let hasAntigravityLaunch = false;
   for (const key of keys) {
     const store = state.itemStoresByKey.get(key);
     if (!store) continue;
@@ -172,7 +174,18 @@ function scanTurn(state: SubagentState, id: string, keys: readonly string[]): Tu
         continue;
       }
       const op = parseSubagentOperation(item, state.taskId);
-      if (op?.agents.length) list.push({ key, item, op });
+      if (op?.agents.length) {
+        list.push({ key, item, op });
+        if (
+          state.snapshotMetadata?.engine === "acp-antigravity-acp" &&
+          item.name === "Run invoke_subagent" &&
+          item.status === "completed"
+        )
+          hasAntigravityLaunch = true;
+      } else if (hasAntigravityLaunch && isEmptyAntigravityList(item)) {
+        // 列表没有子会话 ID，只合并到本轮已有的委派组，不更改任何成员的状态。
+        list.push({ key, item, op: { name: "agent/list", agents: [] } });
+      }
     }
   }
   return { id, hasUser, list, tools, replies, calls };

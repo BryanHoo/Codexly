@@ -16,6 +16,14 @@ for (const { provider, engine, name, input, output, result } of [
     engine: "acp-antigravity-acp",
     name: "Run invoke_subagent",
     input: { Role: "构建缓存研究", Prompt: "查找缓存键定义。", TypeName: "research" },
+    output: undefined,
+    result: "已派发，执行状态尚未确认",
+  },
+  {
+    provider: "Antigravity 带工具输出",
+    engine: "acp-antigravity-acp",
+    name: "Run invoke_subagent",
+    input: { Role: "构建缓存研究", Prompt: "查找缓存键定义。", TypeName: "research" },
     output: "缓存键来自提交 SHA。",
     result: "缓存键来自提交 SHA。",
   },
@@ -67,6 +75,10 @@ for (const { provider, engine, name, input, output, result } of [
 
     await page.goto("/p/codexly/t/task-1");
     await expect(page.getByText("已完成检查。", { exact: true })).toBeVisible();
+    if (output === undefined) {
+      const row = page.locator("[data-subagent] [data-status=dispatched]");
+      await expect(row).toContainText("查找缓存键定义。");
+    }
     const inspectorToggle = page.getByRole("button", { name: "展开上下文面板", exact: true });
     if (await inspectorToggle.isVisible()) await inspectorToggle.click();
     await page.getByRole("tab", { name: "上下文", exact: true }).click();
@@ -74,6 +86,7 @@ for (const { provider, engine, name, input, output, result } of [
       name: "查看子代理 构建缓存研究 的输出",
       exact: true,
     });
+    if (output === undefined) await expect(trigger).toContainText("查找缓存键定义。");
     await trigger.click();
     const dialog = page.locator("[data-subagent-output-dialog]");
     await expect(dialog.getByText("查找缓存键定义。", { exact: true })).toBeVisible();
@@ -82,6 +95,10 @@ for (const { provider, engine, name, input, output, result } of [
       await dialog.getByRole("button", { name: /查看原始回执/u }).click();
     }
     await expect(dialog.getByText(result, { exact: true })).toBeVisible();
+    if (output === undefined) {
+      await expect(dialog.getByText("已完成检查。")).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: /查看原始回执/u })).toHaveCount(0);
+    }
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
   });

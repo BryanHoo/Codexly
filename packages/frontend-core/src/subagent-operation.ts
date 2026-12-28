@@ -38,6 +38,22 @@ function isStructuredRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// agy acp 1.6.4 的列表轮询只携带 Action。保留有目标、进度、结果或异常的管理操作。
+export function isEmptyAntigravityList(item: Extract<AgentItem, { type: "tool" }>) {
+  return (
+    item.name === "Run manage_subagents" &&
+    item.id.startsWith("acp:tool:") &&
+    (item.status === "running" || item.status === "completed") &&
+    item.output === undefined &&
+    !item.outputAttachments?.length &&
+    !item.liveOutputId &&
+    !item.progress &&
+    isStructuredRecord(item.input) &&
+    item.input["Action"] === "list" &&
+    Object.keys(item.input).length === 1
+  );
+}
+
 // Codex ACP 的等待工具没有 agent/wait 的结构化结果。只折叠无输出、无目标的
 // 协调记录，失败或携带实际结果时仍保留原始工具供排查。
 export function codexWaitSender(item: Extract<AgentItem, { type: "tool" }>) {
