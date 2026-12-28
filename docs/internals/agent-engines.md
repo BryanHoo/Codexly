@@ -74,7 +74,7 @@ Web、移动浏览器与桌面宿主通过 stdio 接入独立安装的 [CodeFree
 `packages/protocol/src/acp-capabilities.ts` 维护当前共享能力开关：
 
 - `tasks.fork: true`：启用从已完成回复创建任务分支。
-- `turns.steer: false`：运行中引导默认关闭，仅在适配器显式协商安全引导扩展时启用。
+- `turns.steer: false`：两端根据当前连接的 `acpSession.canSteer` 开放引导。Codex ACP 使用协商后的 `_session/steering`。内置 [Antigravity ACP](https://antigravity.google/docs/cli/acp/#work-with-the-agent) 在运行中向同一会话再次发送 `session/prompt`，由最新请求接管回合终态。
 - `skills`、`goals`、`turns.review`、`turns.compact`、`feedback.upload`：不公布旧执行器专属入口；单个 Agent 如通过原生命令提供 `/compact`，走聊天斜杠命令入口。
 - 旧版扩展中心（Skills / 插件市场）与内置网络代理配置已移除，出站请求统一直连。
 

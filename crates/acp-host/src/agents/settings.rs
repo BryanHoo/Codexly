@@ -5,9 +5,10 @@ use agent_client_protocol::{
         ConnectionTo,
         schema::{
             CancelNotification, LoadSessionRequest, NewSessionRequest, NewSessionResponse,
-            PromptRequest, ResumeSessionRequest, SessionCapabilities, SessionConfigOption,
-            SessionConfigOptionValue, SessionId, SessionModeState, SessionOptionsRequest,
-            SetSessionConfigOptionRequest, SetSessionModeRequest,
+            PromptRequest, PromptResponse, ResumeSessionRequest, SessionCapabilities,
+            SessionConfigOption, SessionConfigOptionValue, SessionId, SessionModeState,
+            SessionOptionsRequest, SetSessionConfigOptionRequest, SetSessionModeRequest,
+            StopReason,
         },
     },
 };
@@ -1290,6 +1291,45 @@ pub(super) async fn resume(
     result
 }
 
+// agy 接受引导后会给旧请求回 end_turn。新请求负责后续输出和真正的终态，
+// 如果新请求先被拒绝，原请求仍然有效，只有明确的参数错误才允许重新投递。
+async fn steer_antigravity<F>(
+    current: &mut F,
+    mut next: F,
+    reply: tokio::sync::oneshot::Sender<Result<Value>>,
+) where
+    F: Future<Output = std::result::Result<PromptResponse, agent_client_protocol::Error>> + Unpin,
+{
+    let handoff = async {
+        let response = tokio::select! {
+            biased;
+            previous = &mut *current => {
+                *current = next;
+                previous
+            }
+            result = &mut next => match result {
+                Err(e) if e.code == agent_client_protocol::ErrorCode::INVALID_PARAMS => return Ok(Value::Bool(false)),
+                result => result,
+            }
+        };
+        match response {
+            Ok(r) if r.stop_reason == StopReason::EndTurn => Ok(Value::Bool(true)),
+            _ => Err(FAILED),
+        }
+    };
+    tokio::pin!(handoff);
+    match timeout(Duration::from_secs(25), &mut handoff).await {
+        Ok(result) => {
+            let _ = reply.send(result);
+        }
+        Err(_) => {
+            // 超时只释放提交方，继续跟踪两个请求，避免迟到的回执误结束回合。
+            let _ = reply.send(Err(FAILED));
+            let _ = handoff.await;
+        }
+    }
+}
+
 // 创建后不能恢复的 Agent 与恢复连接共用同一命令循环，保留配置、审批和取消语义。
 pub(super) async fn serve(
     mut state: Session<'_>,
@@ -1313,7 +1353,7 @@ pub(super) async fn serve(
             Ok(options)
         }
     };
-    use connection::live::SessionCommand;
+    use connection::live::{SessionCommand, Steering};
     // 仅在目标会话恢复并确认初始选项后接受实时公告。
     updates.lock().map_err(|_| FAILED)?.observer = observer;
     if let Some(mut commands) = commands {
@@ -1331,7 +1371,7 @@ pub(super) async fn serve(
             let reading = matches!(request.command, SessionCommand::ReadState);
             let result = match request.command {
                 // 排队期间原回合可能已经结束，空闲连接绝不把引导转成新 prompt。
-                SessionCommand::Steer(_) => {
+                SessionCommand::Steer(..) => {
                     let _ = request.reply.send(Ok(Value::Bool(false)));
                     continue;
                 }
@@ -1365,30 +1405,35 @@ pub(super) async fn serve(
                         active.auto_approve = state.approval.as_ref().is_some_and(|v| v == "never");
                     }
                     state.publish_state(&updates).await?;
-                    let prompt_response = cx.send_request(PromptRequest::new(id.clone(), prompt.blocks)).block_task();
-                    tokio::pin!(prompt_response);
-                    // 取消通知不能替代 prompt 终态。先发取消再结束审批，宽限期间继续消费合法的迟到更新。
-                    let wait=async {tokio::select! {
-                        biased;
-                        result=&mut prompt_response=>Some(result),
-                        _=prompt.interrupt.cancelled()=>{
-                            let sent=cx.send_notification(CancelNotification::new(id.clone())).is_ok();
-                            let _=prompt.output.send(PromptEvent::Interrupted).await;
-                            if sent {timeout(Duration::from_secs(5),prompt_response).await.ok()}else{None}
-                        }
-                    }};
-                    tokio::pin!(wait);
+                    let send_prompt = |blocks| Box::pin(cx.send_request(PromptRequest::new(id.clone(), blocks)).block_task());
+                    let mut prompt_response = send_prompt(prompt.blocks);
+                    // 取消和宽限期属于整个回合。agy 更换当前请求时不能重复取消或重置计时。
+                    let interrupt=async {
+                        prompt.interrupt.cancelled().await;
+                        let sent=cx.send_notification(CancelNotification::new(id.clone())).is_ok();
+                        let _=prompt.output.send(PromptEvent::Interrupted).await;
+                        if sent {tokio::time::sleep(Duration::from_secs(5)).await;}
+                    };
+                    tokio::pin!(interrupt);
                     // 复用会话已经验证的配置和命令公告，绝不为快照发第二次 resume。
                     let result=loop {
                         tokio::select! {
                             biased;
-                            result=&mut wait=>break result,
+                            result=&mut prompt_response=>break Some(result),
+                            ()=&mut interrupt=>break None,
                             changed=changes.changed()=>{changed.map_err(|_|FAILED)?;state.publish_state(&updates).await?;}
                             Some(read)=commands.recv()=>{
-                                if let SessionCommand::Steer(blocks)=read.command{
+                                if let SessionCommand::Steer(protocol,blocks)=read.command{
                                     if prompt.interrupt.is_cancelled(){
                                         let _=read.reply.send(Ok(Value::Bool(false)));
                                         continue;
+                                    }
+                                    if matches!(protocol, Steering::Antigravity) {
+                                        let confirm = steer_antigravity(&mut prompt_response, send_prompt(blocks), read.reply);
+                                        tokio::select! {
+                                            ()=&mut interrupt=>break None,
+                                            ()=confirm=>continue,
+                                        }
                                     }
                                     let Ok(req)=UntypedMessage::new("_session/steering",json!({"sessionId":id,"prompt":blocks,"_meta":{"steering":{"idleBehavior":"promptRequired"}}})) else {
                                         let _=read.reply.send(Ok(Value::Bool(false)));
@@ -1407,7 +1452,8 @@ pub(super) async fn serve(
                                     tokio::pin!(steering);
                                     tokio::select!{
                                         ()=&mut steering=>continue,
-                                        result=&mut wait=>{if result.is_some(){steering.await;}break result;}
+                                        result=&mut prompt_response=>{steering.await;break Some(result);}
+                                        ()=&mut interrupt=>break None,
                                     }
                                 }
                                 if let SessionCommand::Goal(action)=read.command{

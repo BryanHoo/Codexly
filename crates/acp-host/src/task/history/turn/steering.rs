@@ -101,12 +101,12 @@ pub(in crate::task) async fn steer(
         staged.publication.rollback(staged.retained).await;
         return Err(UNSENT);
     }
-    let result = live.steer(json!(staged.blocks)).await;
+    let result = live.steer(staged.blocks).await;
     if result == Some(false) {
         staged.publication.rollback(staged.retained).await;
         return Err(UNSENT);
     }
-    // 未知结果可能已经交付了文件链接。保留独立副本，但只把明确 injected 的消息加入时间线。
+    // 未知结果可能已经交付了文件链接。保留独立副本，但只把确认接收的消息加入时间线。
     staged.publication.commit();
     if let Some(dir) = staged.retained {
         let _ = dir.keep();

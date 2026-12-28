@@ -1926,7 +1926,7 @@ commands.on("line",line=>{
    return;
  }
  if(method==="session/cancel"){
-   if(mode==="settings-generation"){appendFileSync(log,"session/cancel\n");send({id:current,result:{stopReason:"cancelled"}});return;}
+   if(mode==="settings-generation" || mode==="resume-agy-steer"){appendFileSync(log,"session/cancel\n");send({id:current,result:{stopReason:"cancelled"}});return;}
    if(params.sessionId!=="hidden-session" || stopped || !["resume-cancelled","resume-stall"].includes(mode))process.exit(44);
    stopped=true;
    appendFileSync(log,"session/cancel\n");
@@ -2064,7 +2064,7 @@ commands.on("line",line=>{
    if(mode==="resume-fork" || mode==="resume-cursor-before")agentCapabilities.sessionCapabilities.options={};
    if(mode==="resume-roots" || mode==="load-text")agentCapabilities.sessionCapabilities.additionalDirectories={};
    send({id,result:{protocolVersion:mode==="v2"?2:1,agentInfo:{name:"fixture",version:"1",_meta:{secret:"private"}},agentCapabilities,
-    ...(mode==="resume-agy-approval"?{agentInfo:{name:"Antigravity ACP Server",version:"1"}}:{}),
+    ...(mode.startsWith("resume-agy-")?{agentInfo:{name:"Antigravity ACP Server",version:mode==="resume-agy-steer"?"1.6.4":"1"}}:{}),
     ...(mode.startsWith("resume-steer")?{agentInfo:{name:"@agentclientprotocol/codex-acp",version:mode==="resume-steer-old"?"2.7.9":"2.8.0"},_meta:{steering:{supported:true}}}:{}),
     ...(mode.startsWith("resume-rewind-air")?{_meta:{jetbrains:{air:{version:1,capabilities:["sessionRewind"]}}}}:{}),
     ...(mode.startsWith("resume-goal")?{_meta:goalMeta({version:1,controlMethod:mode==="resume-goal"?"_session/goal":"private",actions:["clear","pause","unknown","pause","resume"]})}:{}),
@@ -2298,6 +2298,16 @@ commands.on("line",line=>{
      send({id,result:{outcome:"injected"}});
    }
  }else if(method==="session/prompt"){
+   if(mode==="resume-agy-steer"){
+     if(params.sessionId!=="hidden-session" || params._meta)process.exit(71);
+     const text=params.prompt[0].text;
+     if(text==="拒绝"){send({id,error:{code:-32602,message:"invalid params"}});return;}
+     // agy 接受引导时先结束上一条请求，最新请求一直挂到下次引导或回合结束。
+     if(current!==null)send({id:current,result:{stopReason:"end_turn"}});
+     current=id;
+     if(text==="队列")send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text:"继续执行"}}}});
+     return;
+   }
    if(mode==="resume-route" || mode==="resume-save" || mode==="resume-refresh"){
      const text=params.prompt[0].text;
      send({method:"session/update",params:{sessionId:params.sessionId,update:{sessionUpdate:"agent_message_chunk",content:{type:"text",text}}}});
@@ -10618,6 +10628,102 @@ async fn queue_attachments_survive_restart_and_transfer_to_history() {
         "ATTACHMENT_NOT_FOUND"
     );
     assert!(!Path::new(preview["result"]["path"].as_str().unwrap()).exists());
+    peer.finish(true).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn antigravity_steering_keeps_one_turn_until_the_latest_prompt_stops() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_agy_peer(&agents, "resume-agy-steer");
+    db.call("task.put",json!({"id":"q","provider":"acp-antigravity-acp","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"引导","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let input =
+        |text: &str| json!({"text":text,"skills":[],"images":[],"files":[],"textAttachments":[]});
+    let started = queue_call(
+        &mut peer,
+        &db,
+        root,
+        "prompt.start",
+        json!({"input":input("初始")}),
+    )
+    .await;
+    let turn = started["result"]["id"].as_str().unwrap();
+    let state = queue_call(&mut peer, &db, root, "session.state.read", json!({})).await;
+    assert_eq!(state["result"]["canSteer"], true, "{state}");
+    let steer = |text: &str| json!({"turnId":turn,"input":input(text),"idempotencyKey":text});
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "turn.steer", steer("拒绝")).await["error"],
+        "ACP_HOST_PROMPT_NOT_SUBMITTED"
+    );
+    let accepted = json!({"taskId":"q","turnId":turn,"status":"accepted"});
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "turn.steer", steer("直接")).await["result"],
+        accepted
+    );
+    let add = queue_call(
+        &mut peer,
+        &db,
+        root,
+        "queue.add",
+        json!({"clientUserMessageId":"m","input":input("队列")}),
+    )
+    .await;
+    let queued = &add["result"]["queuedSubmission"]["id"];
+    assert_eq!(
+        queue_call(
+            &mut peer,
+            &db,
+            root,
+            "turn.steer",
+            json!({"turnId":turn,"queuedSubmissionId":queued})
+        )
+        .await["result"],
+        accepted
+    );
+    let state = queue_call(&mut peer, &db, root, "session.state.read", json!({})).await;
+    assert_eq!(state["result"]["foreground"], "running");
+    queue_call(
+        &mut peer,
+        &db,
+        root,
+        "turn.interrupt",
+        json!({"turnId":turn}),
+    )
+    .await;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+        } else if frame["event"]["type"] == "turn.completed" {
+            let completed = &frame["event"]["payload"]["turn"];
+            assert_eq!(completed["id"], turn);
+            assert_eq!(completed["status"], "interrupted");
+            let items = completed["items"].as_array().unwrap();
+            let users: Vec<_> = items
+                .iter()
+                .filter(|i| i["role"] == "user")
+                .map(|i| i["text"].as_str().unwrap())
+                .collect();
+            assert_eq!(users, ["初始", "直接", "队列"]);
+            assert!(items.iter().any(|i| i["text"] == "继续执行"));
+            break;
+        }
+    }
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "queue.list", json!({})).await["result"]["data"],
+        json!([])
+    );
+    assert_eq!(
+        queue_call(&mut peer, &db, root, "turn.steer", steer("过期")).await["error"],
+        "ACP_HOST_PROMPT_NOT_SUBMITTED"
+    );
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("session/prompt").count(), 4);
+    assert!(!log.contains("_session/steering"));
     peer.finish(true).await;
 }
 

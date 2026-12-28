@@ -1,12 +1,19 @@
 use super::*;
+use agent_client_protocol::v1::schema::ContentBlock;
 use std::rc::Rc;
 use tokio::sync::{mpsc, oneshot};
+
+#[derive(Clone, Copy)]
+pub(in crate::agents) enum Steering {
+    Codex,
+    Antigravity,
+}
 
 pub(super) struct Capabilities {
     pub keep_detached: bool,
     pub load: bool,
     pub image: bool,
-    pub steering: bool,
+    pub steering: Option<Steering>,
     pub directories: bool,
 }
 // 能力与用量只属于当前原生连接。视图不持有 Updates 的事件发送端，关闭连接时队列才能排空。
@@ -19,6 +26,10 @@ pub(crate) struct SessionState {
     usage: std::sync::Mutex<Value>,
 }
 impl SessionState {
+    fn steering(&self) -> Option<Steering> {
+        self.capabilities.get()?.steering
+    }
+
     pub(crate) fn can_load(&self) -> bool {
         self.capabilities.get().is_some_and(|caps| caps.load)
     }
@@ -162,7 +173,7 @@ impl Updates {
         let mut state = json!({});
         state["configOptions"] = options;
         self.goal.snapshot(&mut state);
-        if self.state.capabilities.get().is_some_and(|c| c.steering) {
+        if self.state.steering().is_some() {
             state["canSteer"] = json!(true);
         }
         if self.output.is_some() {
@@ -199,7 +210,7 @@ pub(crate) enum PromptEvent {
 }
 
 pub(crate) struct Prompt {
-    pub blocks: Vec<agent_client_protocol::v1::schema::ContentBlock>,
+    pub blocks: Vec<ContentBlock>,
     pub output: mpsc::Sender<PromptEvent>,
     pub interrupt: CancellationToken,
 }
@@ -207,7 +218,7 @@ pub(crate) struct Prompt {
 pub(in crate::agents) enum SessionCommand {
     Goal(String),
     Rewind(cursors::Point),
-    Steer(Value),
+    Steer(Steering, Vec<ContentBlock>),
     Prompt(Prompt),
     ReadState,
     Config {
@@ -448,11 +459,12 @@ impl Live {
     }
 
     pub(crate) fn supports_steering(&self) -> bool {
-        self.state.capabilities.get().is_some_and(|c| c.steering)
+        self.state.steering().is_some()
     }
 
-    pub(crate) async fn steer(&self, blocks: Value) -> Option<bool> {
-        self.confirm(SessionCommand::Steer(blocks)).await
+    pub(crate) async fn steer(&self, blocks: Vec<ContentBlock>) -> Option<bool> {
+        self.confirm(SessionCommand::Steer(self.state.steering()?, blocks))
+            .await
     }
 
     pub(crate) async fn rewind(&self, user: Option<String>, after: Option<String>) -> Option<bool> {
@@ -690,6 +702,33 @@ impl SessionJob {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn antigravity_steering_requires_the_builtin_engine_and_a_supported_release() {
+        let engine = "acp-antigravity-acp";
+        let name = "Antigravity ACP Server";
+        for (provider, agent, version, enabled) in [
+            (engine, name, "1.5.0", true),
+            (engine, name, "1.4.9", false),
+            (engine, name, "1.6.4-beta", false),
+            (engine, "unknown", "1.6.4", false),
+            ("acp-custom", name, "1.6.4", false),
+        ] {
+            let init = serde_json::from_value(json!({
+                "protocolVersion":1, "agentInfo":{"name":agent,"version":version},
+                "agentCapabilities":{}, "_meta":{"steering":{"supported":true}}
+            }))
+            .unwrap();
+            let updates = SharedUpdates::default();
+            initialize_session(&init, provider, &updates).unwrap();
+            let state = updates.lock().unwrap().snapshot(json!([])).unwrap();
+            assert_eq!(
+                state["canSteer"] == true,
+                enabled,
+                "{provider} {agent} {version}"
+            );
+        }
+    }
 
     #[test]
     fn session_state_replaces_commands_clears_time_and_limits_total_bytes() {

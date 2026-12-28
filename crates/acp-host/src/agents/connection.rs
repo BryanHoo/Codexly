@@ -173,6 +173,27 @@ pub(super) fn signed_out() -> Value {
         "authStatus":{"kind":"none","label":"CodeFree O"},"authMethods":[{"id":"codefree-browser","name":"CodeFree O"}]})
 }
 
+fn antigravity(engine: &str, name: &str) -> bool {
+    engine == "acp-antigravity-acp" && name == "Antigravity ACP Server"
+}
+
+fn steering(init: &InitializeResponse, engine: &str) -> Option<live::Steering> {
+    let info = init.agent_info.as_ref()?;
+    let version = semver::Version::parse(&info.version).ok()?;
+    if !version.pre.is_empty() || !version.build.is_empty() {
+        return None;
+    }
+    let release = (version.major, version.minor);
+    // agy 1.5.0 起用同会话的第二个 prompt 引导。其他 Agent 可能另起回合，不能按 ACP 版本推断。
+    if antigravity(engine, &info.name) && release >= (1, 5) {
+        return Some(live::Steering::Antigravity);
+    }
+    (info.name == "@agentclientprotocol/codex-acp"
+        && release >= (2, 8)
+        && init.meta.as_ref()?.get("steering")?["supported"] == true)
+        .then_some(live::Steering::Codex)
+}
+
 fn initialize_session(
     init: &InitializeResponse,
     engine: &str,
@@ -203,17 +224,7 @@ fn initialize_session(
                 .is_some_and(|a| a.iter().any(|v| v == "sessionRewind"));
     }
     let _ = updates.state.capabilities.set(live::Capabilities {
-        // 引导是 Codex 适配器扩展，不能仅凭同名元数据对其他 Agent 开放。
-        steering: init.agent_info.as_ref().is_some_and(|info| {
-            info.name == "@agentclientprotocol/codex-acp"
-                && semver::Version::parse(&info.version).is_ok_and(|v| {
-                    v.pre.is_empty() && v.build.is_empty() && (v.major, v.minor) >= (2, 8)
-                })
-        }) && init
-            .meta
-            .as_ref()
-            .and_then(|m| m.get("steering"))
-            .is_some_and(|v| v["supported"] == true),
+        steering: steering(init, engine),
         // Codex 即便支持 close，恢复也需要重新启动 CLI 和加载模型。复用已有的有界空闲期，
         // 让首发到订阅之间的间隙和短时间切换不再重复恢复。发送前仍会核验绑定与配置。
         keep_detached: engine == "codex"
@@ -377,7 +388,7 @@ async fn exchange(
         };
     }
     // 本地免审批策略只属于内置引擎。其他 Agent 自报同名不能启用该策略。
-    let agy = engine == "acp-antigravity-acp" && name == "Antigravity ACP Server";
+    let agy = antigravity(engine, name);
     let caps = &init.agent_capabilities;
     let restorable = caps.load_session || caps.session_capabilities.resume.is_some();
     let supported = caps.providers.is_some();
