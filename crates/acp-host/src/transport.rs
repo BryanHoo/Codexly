@@ -17,7 +17,8 @@ use codexly_service::acp_transport::{
     CONTROL_REQUESTS, MAX_FRAME as BUDGET, MAX_REQUESTS, is_control,
 };
 const INVALID: &str = "ACP_HOST_TRANSPORT_INVALID_INPUT_FRAME";
-const OUTPUT: &str = "ACP_HOST_TRANSPORT_STDOUT_FAILED";
+const ENCODING: &str = "ACP_HOST_TRANSPORT_STDOUT_FRAME_ENCODING_FAILED";
+const WORKER_CLOSED: &str = "ACP_HOST_TRANSPORT_BACKGROUND_WORKER_CLOSED";
 const OUTPUT_FRAMES: usize = 4096;
 type Status = Result<(), &'static str>;
 type Reply = oneshot::Sender<Option<Value>>;
@@ -36,14 +37,14 @@ pub struct Host {
     output: mpsc::Sender<Vec<u8>>,
     queued: Rc<Cell<usize>>,
     drained: Rc<tokio::sync::Notify>,
-    failed: CancellationToken,
+    failed: mpsc::Sender<&'static str>,
     next: Cell<u64>,
     catalog: RefCell<HashMap<u64, Reply>>,
     requests: RefCell<HashMap<i64, (CancellationToken, bool, bool)>>,
 }
 
 fn frame(message: Value, available: usize) -> Result<Vec<u8>, &'static str> {
-    let mut bytes = serde_json::to_vec(&message).map_err(|_| OUTPUT)?;
+    let mut bytes = serde_json::to_vec(&message).map_err(|_| ENCODING)?;
     // 反向目录请求还未写出，单次超限可直接交给调用方处理，无需拆掉整个连接。
     if bytes.len() >= available && message["catalogId"].is_u64() {
         return Err("ACP_HOST_TRANSPORT_CATALOG_FRAME_BUDGET_EXCEEDED");
@@ -51,7 +52,7 @@ fn frame(message: Value, available: usize) -> Result<Vec<u8>, &'static str> {
     // 首屏还可能包含活动正文和多条待审批。预算不足时只拒绝本次读取，不确认事件检查点。
     if bytes.len() >= available && message["id"].is_i64() {
         bytes = serde_json::to_vec(&json!({"id":message["id"],"error":"ACP_HOST_REQUEST_FAILED"}))
-            .map_err(|_| OUTPUT)?;
+            .map_err(|_| ENCODING)?;
     }
     bytes.push(b'\n');
     Ok(bytes)
@@ -78,8 +79,9 @@ impl Host {
         let bytes = frame(message, BUDGET)?;
         let total = self.queued.get() + bytes.len();
         if bytes.len() > BUDGET || total > 2 * BUDGET || self.output.try_send(bytes).is_err() {
-            self.failed.cancel();
-            return Err(OUTPUT);
+            let reason = "ACP_HOST_TRANSPORT_STDOUT_QUEUE_BUDGET_EXCEEDED";
+            let _ = self.failed.try_send(reason);
+            return Err(reason);
         }
         self.queued.set(total);
         Ok(())
@@ -142,7 +144,9 @@ impl Host {
             Err(_) => {
                 // 写锁回执丢失时必须退出，下一宿主才能在确认进程死亡后接管。
                 if matches!(operation, "acp.storage.claim" | "acp.storage.release") {
-                    self.failed.cancel();
+                    let _ = self
+                        .failed
+                        .try_send("ACP_HOST_TRANSPORT_STORAGE_LOCK_RESPONSE_TIMEOUT");
                 }
                 None
             }
@@ -307,6 +311,7 @@ impl Host {
 
     async fn listen(
         &self,
+        mut failures: mpsc::Receiver<&'static str>,
         releases: mpsc::Receiver<()>,
         mut sessions: mpsc::Receiver<crate::agents::SessionJob>,
         mut deletions: mpsc::Receiver<Value>,
@@ -334,7 +339,7 @@ impl Host {
             let mut reader = (&mut input).take((BUDGET + 1 - line.len()) as u64);
             tokio::select! {
                 biased;
-                _ = self.failed.cancelled() => return Err(OUTPUT),
+                Some(reason) = failures.recv() => return Err(reason),
                 // 超额请求也会产生回执。最多挂起一个编号，暂停继续读入，仍推进已接收的任务和写端。
                 _ = self.wait_reply(), if rejected.is_some() => {
                     self.send(json!({"id":rejected.take(),"error":"ACP_HOST_CAPACITY"}))?;
@@ -370,8 +375,8 @@ impl Host {
                     active.push(probe.run(self));
                     continue;
                 }
-                _ = &mut maintenance => return Err(OUTPUT),
-                _ = &mut idle => return Err(OUTPUT),
+                _ = &mut maintenance => return Err(WORKER_CLOSED),
+                _ = &mut idle => return Err(WORKER_CLOSED),
                 _ = &mut prepare, if !prepared => { prepared=true; continue; }
                 read = reader.read_until(b'\n', &mut line), if rejected.is_none() => read.map_err(|_| "ACP_HOST_STDIN_FAILED")?,
             };
@@ -459,6 +464,8 @@ impl Host {
 
 pub async fn run(directory: std::path::PathBuf, application: Option<std::path::PathBuf>) -> Status {
     let (output, mut frames) = mpsc::channel(OUTPUT_FRAMES);
+    // 内层操作可能将失败转为普通请求错误。保留首个致命原因，退出时只输出固定诊断码。
+    let (failed, failures) = mpsc::channel(1);
     let queued = Rc::new(Cell::new(0));
     let drained = Rc::new(tokio::sync::Notify::new());
     let (probes, pending) = mpsc::channel(32);
@@ -483,7 +490,7 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
         output,
         queued: queued.clone(),
         drained: drained.clone(),
-        failed: CancellationToken::new(),
+        failed,
         next: Cell::new(1),
         catalog: RefCell::default(),
         requests: Default::default(),
@@ -502,8 +509,8 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
                 stdout.flush().await
             })
             .await
-            .map_err(|_| OUTPUT)?
-            .map_err(|_| OUTPUT)?;
+            .map_err(|_| "ACP_HOST_TRANSPORT_STDOUT_DRAIN_TIMED_OUT")?
+            .map_err(|_| "ACP_HOST_TRANSPORT_STDOUT_WRITE_FAILED")?;
             queued.set(queued.get() - written);
             drained.notify_waiters();
         }
@@ -513,8 +520,8 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
     tokio::try_join!(
         async move {
             tokio::select! {
-                result = host.listen(releases, session_jobs, delete_jobs, title_jobs, pending) => result,
-                _ = host.agents.learn(&host, observed) => Err(OUTPUT),
+                result = host.listen(failures, releases, session_jobs, delete_jobs, title_jobs, pending) => result,
+                _ = host.agents.learn(&host, observed) => Err(WORKER_CLOSED),
             }
         },
         writer

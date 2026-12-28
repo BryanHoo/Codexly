@@ -746,18 +746,35 @@ pub(in crate::task) async fn start<'a>(
             return Err(Unsent);
         }
     }
-    // 创建分支后可能直接发送，须先用新会话校准来源快照，避免向旧消息标识追加正文。
+    // 宿主退出后原窗口可以直接续发，未必会重新读首屏。与新分支一样，先按原生会话
+    // 校准历史，保留写入权和历史边界校验。只回放已发生的内容，不重发中断的输入。
     if task["sessionId"].is_string() {
         let path = dir.clone();
         let head = tokio::task::spawn_blocking(move || read_head(&path))
             .await
             .map_err(|_| Unsent)?
             .ok_or(Unsent)?;
-        if head["forkSnapshot"] == true {
+        let interrupted = head["turnPending"] == true;
+        if interrupted || head["forkSnapshot"] == true {
+            if view
+                .live
+                .as_ref()
+                .is_some_and(|live| live.background.busy())
+            {
+                return Err(Unsent);
+            }
             view.close_session().await;
             replay::load(host, scope, &task, &key, &dir, cancel, (head, None))
                 .await
                 .ok_or(Unsent)?;
+            if interrupted {
+                host.wait_output().await;
+                host.send(
+                    json!({"projectId":scope["id"],"event":{"provider":task["provider"],
+                    "type":"acp.write_access.updated","taskId":id,
+                    "payload":{"access":"writable","historyChanged":true}}}),
+                )?;
+            }
         }
     }
     let context = continuation::prepare(host, scope, &task, params, &dir, cancel)

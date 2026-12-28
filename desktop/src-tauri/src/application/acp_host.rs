@@ -111,7 +111,8 @@ impl AcpHostManager {
                 .as_ref()
                 .is_some_and(|host| !host.transport.stopped.is_cancelled());
             if !alive {
-                if let Some(old) = current.take() {
+                // 等待收尾的请求可能超时，保留旧句柄让下次请求仍能等到目录恢复完成。
+                if let Some(old) = current.as_ref() {
                     old.close().await;
                 }
                 let resources = crate::infrastructure::bundled_runtime::root(app)?;

@@ -14029,6 +14029,86 @@ async fn live_answer_survives_restart_with_media_and_continuations() {
 }
 
 #[tokio::test]
+async fn prompt_after_host_exit_repairs_pending_history_without_resending() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "codex", "resume-save", true);
+    db.call("task.put",json!({"id":"retry","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"已有","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let prompt = |text: &str| json!({"taskId":"retry","input":{"text":text,"images":[],"files":[],"skills":[],"textAttachments":[]}});
+    let mut peer = Peer::new(root);
+    let mut request = start(root, 1, "temporary");
+    request["method"] = json!("prompt.start");
+    request["params"] = prompt("first");
+    peer.send(request).await;
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+        } else if frame["event"]["type"] == "message.delta" {
+            break;
+        }
+    }
+    // 在原生回复已开始但历史还未落盘时断开宿主。应用只恢复目录状态，原窗口不再读首屏。
+    peer.finish(true).await;
+    db.call("task.patch", json!({"id":"retry","status":"idle"}))
+        .await
+        .unwrap();
+    let mut peer = Peer::new(root);
+    register_peer(&agents, "codex", "resume-busy-load", true);
+    let blocked = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "prompt.start",
+        prompt("第一条"),
+    )
+    .await;
+    assert_eq!(blocked["error"], "ACP_HOST_PROMPT_NOT_SUBMITTED");
+    register_peer(&agents, "codex", "resume-evicted", true);
+    let reply = task_request(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        "prompt.start",
+        prompt("第一条"),
+    )
+    .await;
+    assert_eq!(
+        reply["event"]["type"], "acp.write_access.updated",
+        "{reply}"
+    );
+    assert_eq!(reply["event"]["payload"]["historyChanged"], true);
+    loop {
+        let frame = peer.read().await;
+        if frame.get("catalogId").is_some() {
+            peer.send(db.acp_response(frame).await).await;
+        } else if frame["event"]["type"] == "turn.completed" {
+            assert_eq!(frame["event"]["payload"]["turn"]["status"], "completed");
+            break;
+        }
+    }
+    let page = read_history(
+        &mut peer,
+        &db,
+        root,
+        "temporary",
+        json!({"taskId":"retry","localOnly":true}),
+    )
+    .await;
+    let turns = page["result"]["turns"].as_array().unwrap();
+    assert_eq!(turns[0]["items"][0]["text"], "重复问题");
+    assert_eq!(turns.last().unwrap()["items"][0]["text"], "第一条");
+    let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+    assert_eq!(log.matches("session/prompt").count(), 2, "{log}");
+    assert!(!log.contains("session/new"));
+    peer.finish(true).await;
+}
+
+#[tokio::test]
 async fn codex_failed_prompt_allows_followups_without_repeating_or_losing_the_failed_turn() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

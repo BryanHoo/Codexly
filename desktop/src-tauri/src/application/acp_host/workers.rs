@@ -148,6 +148,10 @@ fn diagnostic_code(bytes: &[u8]) -> &'static str {
         ),
         (b"ACP_HOST_TRANSPORT_STDOUT_CLOSED", "stdout_closed"),
         (
+            b"ACP_HOST_TRANSPORT_BACKGROUND_WORKER_CLOSED",
+            "background_worker_closed",
+        ),
+        (
             b"ACP_HOST_TRANSPORT_STDOUT_FRAME_ENCODING_FAILED",
             "stdout_encoding_failed",
         ),
@@ -400,5 +404,13 @@ mod tests {
                 .all(|line| !line.contains("secret") && !line.contains("private"))
         );
         assert_eq!(diagnostic_code(b"EPIPE api_key=secret"), "EPIPE");
+        assert_eq!(
+            diagnostic_code(b"ACP_HOST_TRANSPORT_BACKGROUND_WORKER_CLOSED\n"),
+            "background_worker_closed"
+        );
+        assert_eq!(
+            diagnostic_code(b"ACP_HOST_TRANSPORT_STORAGE_LOCK_RESPONSE_TIMEOUT\n"),
+            "storage_lock_timeout"
+        );
     }
 }

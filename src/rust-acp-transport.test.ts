@@ -170,6 +170,33 @@ test("宿主读取大请求前同步写满 stdout，双向管道仍可推进", {
   }
 });
 
+test("宿主断线后立即请求会等旧进程退出并使用新宿主", async () => {
+  const app = await fixture(`
+    import {existsSync} from "node:fs";
+    const recovering = existsSync(new URL("./marks", import.meta.url));
+    for await (const line of createInterface({input:process.stdin})) {
+      mark("q");
+      if (!recovering) {
+        // 管道先失效，旧进程仍驻留，直至监督任务清理它。
+        console.log("invalid");
+        setInterval(() => {}, 60000);
+        break;
+      }
+      console.log(JSON.stringify({id:JSON.parse(line).id,result:{pending:0}}));
+    }
+  `);
+  try {
+    const origin = await app.server.listen(listen);
+    expect((await fetch(origin + progress)).status).toBe(503);
+    const next = await fetch(origin + progress);
+    expect(next.status).toBe(200);
+    expect(await next.json()).toEqual({ pending: 0 });
+    expect(await app.marks()).toBe("qq");
+  } finally {
+    await app.close();
+  }
+});
+
 test("宿主崩溃后回收仍持有 stdout 的后代进程", { timeout: 15000 }, async () => {
   const app = await fixture(`
     import {spawn} from "node:child_process";

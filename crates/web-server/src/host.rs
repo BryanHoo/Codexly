@@ -138,6 +138,16 @@ pub async fn start_link(state: &App) -> io::Result<JoinHandle<()>> {
 
 async fn ensure(state: &Server) -> io::Result<Arc<Transport>> {
     let mut host = state.host.running.lock().await;
+    // 断线会先唤醒请求，进程回收和任务目录恢复随后才完成。新请求在锁内等旧宿主
+    // 收尾，等待被取消时仍保留监督任务，避免提前启动第二个写入者。
+    if let Some(running) = host.as_mut()
+        && running.transport.stopped.is_cancelled()
+    {
+        if let Err(err) = (&mut running.worker).await {
+            eprintln!("ACP host worker failed: {err}");
+        }
+        *host = None;
+    }
     if state.host.closing.is_cancelled() {
         return Err(io::ErrorKind::BrokenPipe.into());
     }
