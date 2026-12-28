@@ -1,7 +1,7 @@
+import { mergeSubagentTurns, subagentIndex } from "@codexly/frontend-core/subagents";
 import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
 import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
-import { isHiddenFromRootTimeline } from "@codexly/frontend-core/acp-subagent-presentation";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { StorePendingRequestList } from "./task-timeline-pending-requests.js";
@@ -10,6 +10,7 @@ import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
 import {
   groupVisibleTimelineItems,
+  rootTimelineKeys,
   submissionPlacement,
 } from "@codexly/frontend-core/timeline-items";
 import type { PendingRequest } from "@codexly/protocol";
@@ -89,7 +90,6 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
     store,
     useShallow((state) => sourceIds.map((id) => state.itemKeysByTurnId[id])),
   );
-  const allItemKeys = useMemo(() => sourceItemKeys.flatMap((keys) => keys ?? []), [sourceItemKeys]);
   const turn = useMemo(() => mergeTimelineTurns(sourceTurns), [sourceTurns]);
   const independentFileDiffs = useConversationDisplayPreference(
     conversationDisplayPreferences,
@@ -97,16 +97,22 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   );
   const [processExpanded, setProcessExpanded] = useState(false);
   const itemStoresByKey = store.getState().itemStoresByKey;
+  const agentTurns = useStore(
+    store,
+    useShallow((state) => {
+      const index = subagentIndex(state);
+      return sourceIds.map((id) => index.turns.get(id));
+    }),
+  );
+  const delegation = useMemo(() => mergeSubagentTurns(agentTurns), [agentTurns]);
   const itemKeys = useMemo(
-    () =>
-      allItemKeys.filter((key) => {
-        const item = itemStoresByKey.get(key)?.peek();
-        return item === undefined || !isHiddenFromRootTimeline(item);
-      }),
-    [allItemKeys, itemStoresByKey],
+    () => rootTimelineKeys(sourceItemKeys, itemStoresByKey, delegation),
+    [sourceItemKeys, itemStoresByKey, delegation],
   );
   if (turn === undefined) return null;
   const rootKeys = new Set(itemKeys);
+  // 委派入口保留原位，既不计入主答复，也不随普通工具的过程折叠。
+  if (delegation?.anchor) rootKeys.delete(delegation.anchor);
   const processTurns = sourceTurns.filter(
     (source) => source.processCursor !== undefined && source.status !== "running",
   );
@@ -137,11 +143,12 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
     itemKeys,
     itemStoresByKey,
     turn.status === "completed" && !processExpanded ? processItemKeys : undefined,
+    delegation?.anchor,
   );
   const processToggleAvailable = processItemKeys.size > 0 || processTurns.length > 0;
   const firstAssistantGroupIndex = timelineGroups.findIndex((group) => group.type === "assistant");
   const hasAssistantItems = firstAssistantGroupIndex >= 0;
-  const lastTurnItemKey = itemKeys.at(-1);
+  const lastTurnItemKey = itemKeys.findLast((key) => key !== delegation?.anchor);
   const hasUserMessage = timelineGroups.some((group) => group.type === "user");
 
   return (
@@ -167,6 +174,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
           />
         ) : (
           <StoredAssistantGroup
+            delegation={delegation}
             hasNextSubmission={hasNextSubmission}
             itemKeys={group.itemKeys}
             key={group.key}

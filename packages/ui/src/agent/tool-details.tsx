@@ -172,6 +172,7 @@ function ToolDetailsViewport({
 export function OperationDetailsDialogContent({
   children,
   followOutput = false,
+  headerAction,
   title,
   closeLabel,
   className,
@@ -179,6 +180,7 @@ export function OperationDetailsDialogContent({
 }: Omit<ComponentProps<typeof DialogContent>, "title"> & {
   title: string;
   closeLabel: string;
+  headerAction?: ReactNode;
   followOutput?: boolean;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -199,6 +201,7 @@ export function OperationDetailsDialogContent({
       }
     >
       <DialogTitle className="line-clamp-2 [overflow-wrap:anywhere]">{title}</DialogTitle>
+      {headerAction}
       <OperationDetailsContext.Provider value={null}>
         <ToolDetailsContext.Provider value={null}>
           <ToolDetailsViewport followOutput={followOutput} viewportRef={viewportRef} label={title}>

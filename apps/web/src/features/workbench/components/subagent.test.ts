@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { RuntimeTaskSnapshot } from "../../conversation/runtime/task-runtime.js";
-import { collectSubagents } from "./subagent.js";
+import { subagentIndex } from "@codexly/frontend-core/subagents";
+import { createTaskStore } from "../../conversation/runtime/task-store.js";
+import { formatSubagentOperationSummary } from "./subagent.js";
+
+function collectSubagents(snapshot: RuntimeTaskSnapshot) {
+  const store = createTaskStore(
+    { projectId: snapshot.projectId, taskId: snapshot.id },
+    { checkpoint: { sequence: 0, sessionId: "session" }, snapshot },
+  );
+  return subagentIndex(store.getState()).roots;
+}
 
 const snapshot: RuntimeTaskSnapshot = {
   contextUsage: null,
@@ -70,7 +80,7 @@ const snapshot: RuntimeTaskSnapshot = {
 
 describe("collectSubagents", () => {
   it("deduplicates child tasks while preserving spawn metadata and latest status", () => {
-    expect(collectSubagents(snapshot)).toEqual([
+    expect(collectSubagents(snapshot)).toMatchObject([
       {
         model: "gpt-5.6-sol",
         nickname: "frontend_analysis",
@@ -79,7 +89,7 @@ describe("collectSubagents", () => {
         taskId: "child-frontend",
       },
       {
-        nickname: "子代理 2",
+        index: 2,
         status: "running",
         taskId: "child-tests",
       },
@@ -96,9 +106,9 @@ describe("collectSubagents", () => {
         status: "completed",
       })),
     };
-    expect(collectSubagents(completedSnapshot).map((subagent) => subagent.nickname)).toEqual([
-      "frontend_analysis",
-      "子代理 2",
+    expect(collectSubagents(completedSnapshot)).toMatchObject([
+      { nickname: "frontend_analysis" },
+      { index: 2 },
     ]);
 
     const closedSnapshot: RuntimeTaskSnapshot = {
@@ -127,8 +137,18 @@ describe("collectSubagents", () => {
       ],
     };
 
-    expect(collectSubagents(closedSnapshot)).toEqual([
-      { nickname: "子代理 2", status: "running", taskId: "child-tests" },
+    expect(collectSubagents(closedSnapshot)).toMatchObject([
+      { index: 2, status: "running", taskId: "child-tests" },
     ]);
   });
+});
+
+it("混合状态按成员统计，不把整组标为运行中", () => {
+  expect(
+    formatSubagentOperationSummary("running", [
+      { taskId: "a", status: "completed" },
+      { taskId: "b", status: "failed" },
+      { taskId: "c", status: "running" },
+    ]),
+  ).toBe("失败 1 · 运行中 1 · 已完成 1");
 });

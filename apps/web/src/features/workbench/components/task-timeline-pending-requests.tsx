@@ -1,3 +1,4 @@
+import { SubagentRequest } from "@codexly/ui/agent/subagent-group";
 import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { isVisibleElicitationStatus } from "@codexly/ui/core/elicitation-request";
 import type { PendingRequest } from "@codexly/protocol";
@@ -35,11 +36,12 @@ export function StorePendingRequestList({
   );
 
   return visiblePendingRequests.map((request, index) => (
-    <PendingRequestCard
-      interactive={connected && request.status === "pending" && index === firstPendingIndex}
-      key={request.requestId}
-      onResolve={onResolvePendingRequest}
-      request={request}
-    />
+    <SubagentRequest key={request.requestId} request={request}>
+      <PendingRequestCard
+        interactive={connected && request.status === "pending" && index === firstPendingIndex}
+        onResolve={onResolvePendingRequest}
+        request={request}
+      />
+    </SubagentRequest>
   ));
 }

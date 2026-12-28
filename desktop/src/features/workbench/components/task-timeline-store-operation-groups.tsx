@@ -1,3 +1,6 @@
+import { SubagentGroup as SharedSubagentGroup } from "@codexly/ui/agent/subagent-group";
+import { withAgentLocale } from "../../../shared/components/agent/with-agent-locale.js";
+import type { SubagentTurn } from "@codexly/frontend-core/subagents";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { AgentEntry } from "@codexly/ui/agent/motion";
@@ -17,7 +20,10 @@ import {
 } from "./task-timeline-operation-groups.js";
 import { StoredTimelineItemContent } from "./task-timeline-store-items.js";
 
+const SubagentGroup = /* @__PURE__ */ withAgentLocale(SharedSubagentGroup);
+
 export function StoredAssistantTimelineItems({
+  delegation,
   itemKeys,
   itemTimings,
   lastTurnItemKey,
@@ -29,6 +35,7 @@ export function StoredAssistantTimelineItems({
   taskId,
   turnStatus,
 }: Readonly<{
+  delegation?: SubagentTurn | undefined;
   itemKeys: readonly string[];
   itemTimings?: NormalizedAgentTurn["itemTimings"];
   lastTurnItemKey: string | undefined;
@@ -76,11 +83,16 @@ export function StoredAssistantTimelineItems({
     getReasoningVisibilitySnapshot,
   );
   const renderableItemKeys = filterRenderableTimelineItemKeys(itemKeys, itemStoresByKey, turnStatus, independentFileDiffs);
-  const visibleGroups = groupConsecutiveTimelineOperations(renderableItemKeys, (itemKey) =>
-    itemStoresByKey.get(itemKey)?.peek(), independentFileDiffs,
+  const visibleGroups = groupConsecutiveTimelineOperations(
+    renderableItemKeys,
+    (itemKey) => itemKey === delegation?.anchor ? undefined : itemStoresByKey.get(itemKey)?.peek(),
+    independentFileDiffs,
   );
 
   return visibleGroups.map((group) => {
+    if (group.type === "item" && group.itemKey === delegation?.anchor) {
+      return <SubagentGroup key={group.itemKey} entries={delegation.entries} />;
+    }
     const groupItemKeys = group.type === "item" ? [group.itemKey] : group.itemKeys;
     const content = groupItemKeys.map((itemKey) => {
       const item = itemStoresByKey.get(itemKey)?.peek();

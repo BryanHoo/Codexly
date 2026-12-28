@@ -46,7 +46,7 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
     setFileTreeExpansion,
     setInspectorOpen,
     setInspectorTab,
-    setSubagentDialogSelection,
+    openSubagent,
     skillsQuery,
     subagents,
   } = context;
@@ -141,11 +141,7 @@ export function WorkbenchShellInspector({ context, composerRef, projectId, taskI
             onReviewFileChanges={openFileReview}
             onCommitChanges={() => setInspectorTab("changes")}
             onTabChange={setInspectorTab}
-            onOpenSubagent={(selection) => {
-              if (taskId !== undefined) {
-                setSubagentDialogSelection({ parentTaskId: taskId, projectId, selection });
-              }
-            }}
+            onOpenSubagent={openSubagent}
             projectName={projectName}
             projectId={projectId}
             projectOpenApps={projectOpenCapabilitiesQuery.data?.apps ?? []}

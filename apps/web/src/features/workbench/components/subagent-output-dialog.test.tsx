@@ -85,6 +85,43 @@ describe("右栏子代理输出", () => {
     runtimeMock.mockReset();
     await i18n.changeLanguage("zh-CN");
   });
+  it("子线程不可用时保留已知结论，长指令与原始委派记录按需展开", () => {
+    runtimeMock.mockReturnValue({ error: new Error("missing"), metadata: null });
+    const html = renderToStaticMarkup(
+      createElement(SubagentOutputDialog, {
+        onClose: vi.fn(),
+        projectId: "project",
+        projectRuntime: {} as ProjectRuntimeManager,
+        selection: {
+          taskId: "child",
+          status: "failed",
+          nickname: "日志审阅",
+          message: "缺少构建日志",
+          prompt: "长指令".repeat(150),
+          operations: [
+            {
+              key: "operation",
+              item: {
+                type: "tool",
+                id: "spawn",
+                name: "agent/spawn",
+                status: "completed",
+                input: { prompt: "原始输入" },
+              },
+            },
+          ],
+        },
+      }),
+    );
+    expect(html).toContain("无法加载子代理输出");
+    expect(html).toContain("日志审阅");
+    expect(html).toContain("缺少构建日志");
+    expect(html).toContain("委派任务");
+    expect(html).toContain("查看委派记录");
+    expect(html).not.toContain("长指令");
+    expect(html).not.toContain("原始输入");
+  });
+
   it.each([false, true])("共用操作详情弹窗与结构化 Trace（内嵌：%s）", (embedded) => {
     const store = makeStore(embedded ? "parent" : "child", embedded);
     runtimeMock.mockReturnValue({

@@ -494,3 +494,15 @@ button.agent-process-header:hover {
     transition: none;
   }
 }
+
+/* 窄屏详情覆盖检查栏抽屉，共用唯一的正文滚动区和返回焦点。 */
+@media (max-width: 760px) {
+  .agent-operation-detail-dialog[data-subagent-output-dialog] {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  }
+}

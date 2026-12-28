@@ -1,11 +1,13 @@
 import { isAcpSubagentLaunchReceipt } from "@codexly/frontend-core/acp-subagent-presentation";
-import type { AgentItem, AgentItemStatus, AgentTurn } from "@codexly/protocol";
+import type { SubagentSelection } from "@codexly/frontend-core/subagents";
+import { subagentStatusIcons } from "./subagent-group.js";
+import type { AgentItem, AgentTurn } from "@codexly/protocol";
 import { getEmbeddedSubagentTurn } from "@codexly/frontend-core/tool-presentation";
 import { useState, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "../core/button.js";
 import { CodeBlock, CodeBlockContent } from "../core/code-block.js";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "../core/trace.js";
-import { TraceStatusIcon, type TraceStatus } from "../core/trace-status.js";
+import { TraceStatusIcon } from "../core/trace-status.js";
 import { useAgentTranslation } from "./locale.js";
 import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput, type ToolState } from "./tool.js";
 
@@ -13,9 +15,10 @@ type ToolItem = Extract<AgentItem, { type: "tool" }>;
 type SubagentEntry = Readonly<{
   taskId: string;
   nickname?: string;
-  status: AgentItemStatus;
+  status: SubagentSelection["status"];
   message?: string;
 }>;
+
 export type SubagentProps = Readonly<{
   item: ToolItem;
   title: string;
@@ -29,15 +32,6 @@ export type SubagentProps = Readonly<{
   loadOlderLabel: string;
   renderItem?: ((item: AgentItem, turn: AgentTurn, index: number) => ReactNode) | undefined;
 }>;
-
-const statuses: Record<AgentItemStatus, { icon: TraceStatus; label: string }> = {
-  pending: { icon: "pending", label: "pending" },
-  running: { icon: "running", label: "running" },
-  completed: { icon: "completed", label: "completed" },
-  failed: { icon: "error", label: "error" },
-  declined: { icon: "denied", label: "denied" },
-  interrupted: { icon: "error", label: "error" },
-};
 
 /** 参考 shadcn/ui Subagent：Trace 入口 + 任务元数据 + 嵌套执行记录与结果。
  * 复用 Tool 的操作组 Portal 适配，详情只在用户展开后挂载，无额外订阅或请求。
@@ -96,11 +90,10 @@ export function SubagentContent({
           )}
         </div>
       ) : null}
-      {prompt ? <p className="whitespace-pre-wrap">{prompt}</p> : null}
       {agents.length > 0 ? (
         <Trace>
           {agents.map((agent) => {
-            const status = statuses[agent.status];
+            const icon = subagentStatusIcons[agent.status];
             return (
               <div
                 key={agent.taskId}
@@ -109,27 +102,23 @@ export function SubagentContent({
               >
                 <TraceLine
                   status={
-                    status.icon === "running" ||
-                    status.icon === "error" ||
-                    status.icon === "pending"
-                      ? status.icon
-                      : undefined
+                    icon === "running" || icon === "error" || icon === "pending" ? icon : undefined
                   }
                 >
                   <TraceIcon>
-                    <TraceStatusIcon status={status.icon} />
+                    <TraceStatusIcon status={icon} />
                   </TraceIcon>
-                  <span className="sr-only">{t(`agentComponents.status.${status.label}`)}</span>
-                  <TraceTitle title={agent.taskId}>{agent.nickname ?? agent.taskId}</TraceTitle>
+                  <TraceTitle title={agent.nickname}>
+                    {agent.nickname ?? t("subagent.label")}
+                  </TraceTitle>
+                  <span className="shrink-0 text-caption text-muted-foreground">
+                    {t("subagent.states." + agent.status)}
+                  </span>
                 </TraceLine>
                 {agent.message ? (
                   <CodeBlock
                     size="sm"
-                    variant={
-                      status.icon === "error" || status.icon === "denied"
-                        ? "destructive"
-                        : "default"
-                    }
+                    variant={icon === "error" || icon === "denied" ? "destructive" : "default"}
                   >
                     <CodeBlockContent wrap>{agent.message}</CodeBlockContent>
                   </CodeBlock>
@@ -138,6 +127,16 @@ export function SubagentContent({
             );
           })}
         </Trace>
+      ) : null}
+      {prompt && (prompt.length > 240 || prompt.split("\n", 5).length > 4) ? (
+        <Tool>
+          <ToolHeader title={t("subagent.prompt")} />
+          <ToolContent>
+            <p className="whitespace-pre-wrap">{prompt}</p>
+          </ToolContent>
+        </Tool>
+      ) : prompt ? (
+        <p className="whitespace-pre-wrap">{prompt}</p>
       ) : null}
       {turn && renderItem ? (
         <SubagentExecutionTrace
@@ -163,16 +162,25 @@ export function SubagentContent({
       {/* 未识别的数据保持可检查；结构化回合不再作为大段 JSON 重复输出。 */}
       {item?.input === undefined ? null : (
         <Tool defaultOpen={false}>
-          <ToolHeader
-            state={failed ? "output-error" : "output-available"}
-            title={t("agentComponents.toolInput")}
-          />
+          <ToolHeader title={t("agentComponents.toolInput")} />
           <ToolContent>
             <ToolInput input={item.input} />
           </ToolContent>
         </Tool>
       )}
-      {structuredOutput ? null : (
+      {structuredOutput ? null : agents.some((agent) => agent.status === "dispatched") ? (
+        <>
+          <p className="text-muted-foreground">{t("subagent.receipt")}</p>
+          {item.output === undefined ? null : (
+            <Tool>
+              <ToolHeader title={t("subagent.raw")} />
+              <ToolContent>
+                <ToolOutput output={item.output} errorText={undefined} />
+              </ToolContent>
+            </Tool>
+          )}
+        </>
+      ) : (
         <ToolOutput
           errorText={failed && typeof item.output === "string" ? item.output : undefined}
           output={item.output}
@@ -235,7 +243,18 @@ type SubagentThreadState = Readonly<{
   itemKeysByTurnId: Readonly<Record<string, readonly string[]>>;
   itemStoresByKey: ReadonlyMap<
     string,
-    Readonly<{ peek: () => { id: string; type: string; title?: string; output?: unknown } }>
+    Readonly<{
+      peek: () => {
+        id: string;
+        type: string;
+        title?: string;
+        output?: unknown;
+        role?: string;
+        text?: string;
+        attachments?: readonly unknown[];
+        skills?: readonly unknown[];
+      };
+    }>
   >;
   turnsById: Readonly<Record<string, SubagentThreadTurn>>;
   snapshotMetadata: {
@@ -250,7 +269,8 @@ type SubagentThreadStore = Readonly<{
 type SubagentThreadContentProps = Readonly<{
   store: SubagentThreadStore;
   taskId: string;
-  status: AgentItemStatus;
+  status: SubagentSelection["status"];
+  selection?: SubagentSelection;
   olderHistory?: ReactNode;
   initialPrompt?: Readonly<{ entryId: string; text: string }> | undefined;
   acpItemPrefix?: string | undefined;
@@ -263,6 +283,7 @@ export function SubagentThreadContent({
   store,
   taskId,
   status,
+  selection,
   olderHistory,
   initialPrompt,
   acpItemPrefix,
@@ -301,6 +322,7 @@ export function SubagentThreadContent({
   const { entries, title } = useMemo(() => {
     const stores = store.getState().itemStoresByKey;
     let title: string | undefined;
+    let first = true;
     const entries = turnIds.flatMap((turnId) =>
       (itemKeys[turnId] ?? [])
         .filter((id) => {
@@ -311,7 +333,18 @@ export function SubagentThreadContent({
             title = item.title ?? title;
             return false;
           }
-          return !isAcpSubagentLaunchReceipt(item);
+          if (isAcpSubagentLaunchReceipt(item)) return false;
+          // 只去掉首条与委派说明完全相同的纯文本，附件、技能及后续追问仍按原顺序展示。
+          const duplicate =
+            first &&
+            item.type === "message" &&
+            item.role === "user" &&
+            selection?.prompt &&
+            selection.prompt === item.text &&
+            !item.attachments?.length &&
+            !item.skills?.length;
+          first = false;
+          return !duplicate;
         })
         .map((id, index, keys) => ({
           id,
@@ -321,17 +354,36 @@ export function SubagentThreadContent({
         })),
     );
     return { entries, title };
-  }, [store, turnIds, itemKeys, initialPrompt?.entryId, acpItemPrefix]);
+  }, [store, turnIds, itemKeys, initialPrompt?.entryId, acpItemPrefix, selection?.prompt]);
   const loadOlderLabel = t("timeline.loadOlder");
-  const nickname = title ?? metadata?.title;
+  const nickname =
+    title ??
+    selection?.nickname ??
+    metadata?.title ??
+    t("subagent.defaultName", { index: selection?.index ?? 1 });
   return (
     <SubagentContent
-      agents={[{ taskId, status, ...(nickname ? { nickname } : {}) }]}
-      prompt={initialPrompt?.text}
-      model={metadata?.settings?.model}
-      reasoningEffort={metadata?.settings?.reasoningEffort}
+      agents={[
+        {
+          taskId,
+          status,
+          ...(nickname ? { nickname } : {}),
+          ...(selection?.message && (!acpItemPrefix || status === "failed")
+            ? { message: selection.message }
+            : {}),
+        },
+      ]}
+      prompt={initialPrompt?.text ?? selection?.prompt}
+      model={selection?.model ?? metadata?.settings?.model}
+      reasoningEffort={selection?.reasoningEffort ?? metadata?.settings?.reasoningEffort}
       loadOlderLabel={loadOlderLabel}
     >
+      {selection?.requestId && selection.message ? (
+        <p className="text-body-small">{selection.message}</p>
+      ) : null}
+      {!entries.length && !promptHistory && !olderHistory && !selection?.message ? (
+        <p className="text-muted-foreground">{t("subagent.empty")}</p>
+      ) : null}
       {promptHistory ? (
         <SubagentProcessHistory turn={promptHistory} renderProcess={renderProcess} />
       ) : null}

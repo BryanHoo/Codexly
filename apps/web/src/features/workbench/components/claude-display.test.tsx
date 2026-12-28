@@ -2,8 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { ContextUsageSummary } from "@codexly/ui/core/context-usage-summary";
 import { EmbeddedSubagentOutput } from "@codexly/ui/core/embedded-subagent-output";
-import { createTaskItemStore } from "../../conversation/runtime/task-store.js";
-import { collectSubagents } from "./subagent.js";
+import { createTaskItemStore, createTaskStore } from "../../conversation/runtime/task-store.js";
+import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { snapshot } from "./task-timeline.test-support.js";
 
 it("shows known context and preserves unknown windows without inventing a percentage", () => {
@@ -48,7 +48,14 @@ it("opens Claude transcript data from the parent item without requesting a fake 
   };
   const baseTurn = snapshot.turns[0];
   if (!baseTurn) throw new Error("Missing turn fixture");
-  const agents = collectSubagents({ ...snapshot, turns: [{ ...baseTurn, items: [item] }] });
+  const store = createTaskStore(
+    { projectId: snapshot.projectId, taskId: "parent" },
+    {
+      checkpoint: { sequence: 0, sessionId: "s" },
+      snapshot: { ...snapshot, id: "parent", turns: [{ ...baseTurn, items: [item] }] },
+    },
+  );
+  const agents = subagentIndex(store.getState()).roots;
   expect(agents[0]?.embedded).toEqual({ parentTaskId: "parent", itemId: "spawn" });
   const markup = renderToStaticMarkup(
     <EmbeddedSubagentOutput

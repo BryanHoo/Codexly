@@ -1,11 +1,10 @@
+import { SubagentDialog as SharedSubagentDialog } from "@codexly/ui/agent/subagent-dialog";
 import { isAcpSubagentItemId } from "@codexly/frontend-core/acp-subagent-presentation";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
-import { useRef } from "react";
 import {
   SubagentContent as SharedSubagentContent,
   SubagentThreadContent as SharedSubagentThreadContent,
 } from "@codexly/ui/agent/subagent";
-import { OperationDetailsDialogContent } from "@codexly/ui/agent/tool-details";
 import { useStore } from "zustand";
 import { TimelineItemContent } from "./task-timeline-items.js";
 import { StoredTimelineItemContent } from "./task-timeline-store-items.js";
@@ -16,17 +15,18 @@ import {
   type TaskRuntimeView,
 } from "../../conversation/runtime/use-task-runtime.js";
 import { withAgentLocale } from "../../../shared/components/agent/with-agent-locale.js";
-import { Dialog } from "../../../shared/components/core/dialog.js";
 import { parseSubagentOperation, type SubagentSelection } from "./subagent.js";
 import { i18n, useTranslation } from "../../../i18n/i18n.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
 
+const SubagentDialog = /* @__PURE__ */ withAgentLocale(SharedSubagentDialog);
 const SubagentContent = /* @__PURE__ */ withAgentLocale(SharedSubagentContent);
 const SubagentThreadContent = /* @__PURE__ */ withAgentLocale(SharedSubagentThreadContent);
 const ignoreFile = () => undefined;
 type SubagentOutputDialogProps = Readonly<{
   onClose: () => void;
+  onLocateRequest?: ((requestId: string) => void) | undefined;
   projectId: string;
   projectRuntime: ProjectRuntimeManager;
   selection: SubagentSelection | null;
@@ -57,25 +57,19 @@ export function SubagentOutputDialog(props: SubagentOutputDialogProps) {
 
 function OpenSubagentOutputDialog({
   onClose,
+  onLocateRequest,
   projectId,
   projectRuntime,
   selection,
 }: Omit<SubagentOutputDialogProps, "selection"> & { selection: SubagentSelection }) {
   const { t } = useTranslation("workbench");
-  // 右栏入口位于 Dialog 外，显式保存打开按钮；关闭后恢复键盘阅读位置。
-  const returnFocus = useRef(
-    typeof document !== "undefined" && document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null,
-  );
   const runtime = useTaskRuntime(
     projectId,
     selection.embedded?.parentTaskId ?? selection.taskId,
     projectRuntime,
   );
   let content;
-  if (runtime.error !== null)
-    content = <SubagentOutputState message={t("subagentOutput.error")} role="alert" />;
+  if (runtime.error !== null) content = <UnavailableOutput selection={selection} />;
   else if (runtime.isPending || !runtime.metadata || !runtime.store)
     content = <SubagentOutputState message={t("subagentOutput.loading")} role="status" />;
   else
@@ -83,6 +77,7 @@ function OpenSubagentOutputDialog({
       selection.embedded && !isAcpSubagentItemId(selection.embedded.itemId) ? (
         <EmbeddedTimeline
           store={runtime.store}
+          selection={selection}
           itemId={selection.embedded.itemId}
           projectId={projectId}
           taskId={selection.embedded.parentTaskId}
@@ -91,31 +86,38 @@ function OpenSubagentOutputDialog({
         <IndependentTimeline store={runtime.store} runtime={runtime} selection={selection} />
       );
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
+    <SubagentDialog
+      selection={selection}
+      title={t("subagentOutput.title")}
+      closeLabel={t("subagentOutput.close")}
+      onClose={onClose}
+      onLocateRequest={onLocateRequest}
     >
-      <OperationDetailsDialogContent
-        title={t("subagentOutput.title")}
-        closeLabel={t("subagentOutput.close")}
-        followOutput
-        data-subagent-output-dialog=""
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
-        }}
-      >
-        <TimelineImageProvider projectId={projectId} rootPath={runtime.metadata?.workspacePath}>
-          {content}
-        </TimelineImageProvider>
-      </OperationDetailsDialogContent>
-    </Dialog>
+      <TimelineImageProvider projectId={projectId} rootPath={runtime.metadata?.workspacePath}>
+        {content}
+      </TimelineImageProvider>
+    </SubagentDialog>
+  );
+}
+
+function UnavailableOutput({ selection }: { selection: SubagentSelection }) {
+  const { t } = useTranslation("workbench");
+  return (
+    <>
+      <SubagentContent
+        agents={[selection]}
+        prompt={selection.prompt}
+        model={selection.model}
+        reasoningEffort={selection.reasoningEffort}
+        loadOlderLabel={i18n.t("timeline.loadOlder", { ns: "conversation" })}
+      />
+      <SubagentOutputState message={t("subagentOutput.error")} role="alert" />
+    </>
   );
 }
 
 function EmbeddedTimeline({
+  selection,
   store,
   itemId,
   projectId,
@@ -123,36 +125,51 @@ function EmbeddedTimeline({
 }: {
   store: TaskStore;
   itemId: string;
+  selection: SubagentSelection;
   projectId: string;
   taskId: string;
 }) {
-  const itemStore = useStore(store, (state) =>
-    [...state.itemStoresByKey.values()].find((candidate) => candidate.peek().id === itemId),
-  );
+  const itemStore = useStore(store, (state) => {
+    if (selection.itemKey) return state.itemStoresByKey.get(selection.itemKey);
+    for (const candidate of state.itemStoresByKey.values())
+      if (candidate.peek().id === itemId) return candidate;
+    return undefined;
+  });
   return itemStore ? (
-    <EmbeddedContent itemStore={itemStore} projectId={projectId} taskId={taskId} />
-  ) : null;
+    <EmbeddedContent
+      selection={selection}
+      itemStore={itemStore}
+      projectId={projectId}
+      taskId={taskId}
+    />
+  ) : (
+    <UnavailableOutput selection={selection} />
+  );
 }
 
 function EmbeddedContent({
+  selection,
   itemStore,
   projectId,
   taskId,
 }: {
   itemStore: TaskItemStore;
+  selection: SubagentSelection;
   projectId: string;
   taskId: string;
 }) {
   // 内嵌执行记录与委派工具结果都从父任务的目标条目增量更新。
   useStore(itemStore, (state) => state.revision);
   const item = itemStore.read();
-  if (item.type !== "tool") return null;
+  if (item.type !== "tool") return <UnavailableOutput selection={selection} />;
   const operation = parseSubagentOperation(item, taskId);
-  if (!operation) return null;
+  if (!operation) return <UnavailableOutput selection={selection} />;
   return (
     <SubagentContent
       item={item}
-      agents={operation.agents}
+      agents={operation.agents
+        .filter((agent) => agent.taskId === selection.taskId)
+        .map((agent) => ({ ...agent, status: selection.status }))}
       prompt={operation.prompt}
       model={operation.model}
       reasoningEffort={operation.reasoningEffort}
@@ -202,6 +219,7 @@ function IndependentTimeline({
       initialPrompt={initialPrompt}
       acpItemPrefix={acpItemPrefix}
       taskId={selection.taskId}
+      selection={selection}
       status={selection.status}
       olderHistory={
         runtime.hasOlderHistory ? (

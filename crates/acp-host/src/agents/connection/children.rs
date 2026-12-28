@@ -89,6 +89,13 @@ impl Children {
             }
             _ => return None,
         };
+        // idle 只代表停止工作。单独保留终止原因，避免失败或取消被显示成成功。
+        // 仅改标题时沿用已有结果，新一轮工作开始时清除上一次的错误。
+        if kind != "subagent_update" || u.get("state").is_some() {
+            let fields = item.as_object_mut()?;
+            fields.shift_remove("stopReason");
+            fields.shift_remove("errorMessage");
+        }
         match kind {
             "subagent_spawned" => {
                 patch(&mut item, "title", u.get("name"), 512);
@@ -101,16 +108,62 @@ impl Children {
                     "disconnected" => "unknown",
                     _ => return None,
                 };
-                patch(&mut item, "state", Some(&json!(state)), 64);
+                item["state"] = json!(state);
+                if state == "idle" {
+                    item["stopReason"] = u["state"].clone();
+                }
             }
             _ => {
                 patch(&mut item, "title", u.get("title"), 512);
                 patch(&mut item, "description", u.get("description"), 2048);
-                patch(&mut item, "state", u.get("state").map(|s| &s["state"]), 64);
+                if let Some(state) = u.get("state") {
+                    patch(&mut item, "state", Some(&state["state"]), 64);
+                    if state["state"] == "idle" {
+                        patch(&mut item, "stopReason", state.get("stopReason"), 64);
+                        patch(
+                            &mut item,
+                            "errorMessage",
+                            state["error"].get("message"),
+                            2048,
+                        );
+                    }
+                }
             }
         }
         let card = Arc::new(item);
         self.0.insert(id.to_owned(), card.clone());
         Some(card)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_child_outcomes_until_activity_changes() {
+        let mut children = Children::default();
+        for outcome in ["failed", "cancelled", "completed"] {
+            let update = json!({"sessionUpdate":"subagent_state_update","subagentSessionId":"child","state":outcome});
+            let child = children.route("root", "root", &update).unwrap();
+            assert_eq!(child["state"], "idle");
+            assert_eq!(child["stopReason"], outcome);
+        }
+        let announce = |state: Value| json!({"sessionUpdate":"subagent_update","sessionId":"child","state":state});
+        let error = json!({"state":"idle","stopReason":"error","error":{"message":"读取失败","data":"private"}});
+        let child = children.route("root", "root", &announce(error)).unwrap();
+        assert_eq!(child["stopReason"], "error");
+        assert_eq!(child["errorMessage"], "读取失败");
+        assert!(!child.to_string().contains("private"));
+        let title = json!({"sessionUpdate":"subagent_update","sessionId":"child","title":"审查"});
+        assert_eq!(
+            children.route("root", "root", &title).unwrap()["stopReason"],
+            "error"
+        );
+        let child = children
+            .route("root", "root", &announce(json!({"state":"running"})))
+            .unwrap();
+        assert!(child.get("stopReason").is_none() && child.get("errorMessage").is_none());
+        assert!(children.has_work());
     }
 }

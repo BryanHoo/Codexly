@@ -6322,7 +6322,7 @@ fn check_children(items: &Value) {
     );
     assert_eq!(
         items[1],
-        json!({"id":"acp:child:nested:","type":"acp_subagent","sessionId":"nested","parentSessionId":"子:1","title":"分析","description":"查看变动","state":"idle"})
+        json!({"id":"acp:child:nested:","type":"acp_subagent","sessionId":"nested","parentSessionId":"子:1","title":"分析","description":"查看变动","state":"idle","stopReason":"completed"})
     );
     assert_eq!(
         items[2]["id"],

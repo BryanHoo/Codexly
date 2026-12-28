@@ -1,8 +1,25 @@
+import type { SubagentTurn } from "./subagents.js";
 import type { AgentTurn } from "@codexly/protocol";
 import { isHiddenFromRootTimeline } from "./acp-subagent-presentation.js";
 import { hasPromptTurnFinished } from "./prompt-delivery.js";
 
 type TimelineStores = ReadonlyMap<string, { peek(): { id: string; type: string; role?: string } }>;
+
+/** 提前排除子会话正文和重复的控制记录，主会话的复制、分支及文件统计共用相同边界。 */
+export function rootTimelineKeys(
+  groups: readonly (readonly string[] | undefined)[],
+  stores: TimelineStores,
+  delegation: SubagentTurn | undefined,
+) {
+  return groups
+    .flatMap((keys) => keys ?? [])
+    .filter((key) => {
+      if (key === delegation?.anchor) return true;
+      if (delegation?.hidden.has(key)) return false;
+      const item = stores.get(key)?.peek();
+      return item === undefined || !isHiddenFromRootTimeline(item);
+    });
+}
 
 export type StoredTurnTimelineGroup =
   | Readonly<{ itemKey: string; type: "user" }>
@@ -12,6 +29,7 @@ export function groupStoredTurnTimelineItems(
   itemKeys: readonly string[],
   itemStoresByKey: TimelineStores,
   hiddenItemKeys?: ReadonlySet<string>,
+  subagentAnchor?: string,
 ): StoredTurnTimelineGroup[] {
   const groups: StoredTurnTimelineGroup[] = [];
   let assistantItemKeys: string[] = [];
@@ -30,7 +48,7 @@ export function groupStoredTurnTimelineItems(
       continue;
     }
     const item = itemStoresByKey.get(itemKey)?.peek();
-    if (item && isHiddenFromRootTimeline(item)) continue;
+    if (itemKey !== subagentAnchor && item && isHiddenFromRootTimeline(item)) continue;
     if (item?.type === "review" || (item?.type === "message" && item.role === "user")) {
       flushAssistantItems();
       groups.push({ itemKey, type: "user" });
@@ -47,6 +65,7 @@ export function groupVisibleTimelineItems(
   keys: readonly string[],
   stores: TimelineStores,
   collapsedProcess?: ReadonlySet<string>,
+  subagentAnchor?: string,
 ) {
   const hidden =
     collapsedProcess &&
@@ -56,7 +75,7 @@ export function groupVisibleTimelineItems(
         return item?.type === "message" && item.role === "user";
       }),
     );
-  return groupStoredTurnTimelineItems(keys, stores, hidden);
+  return groupStoredTurnTimelineItems(keys, stores, hidden, subagentAnchor);
 }
 
 // 终态释放占位。已知回合内展示提示，避免虚拟列表页脚重复测量和滚动。

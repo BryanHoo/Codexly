@@ -1,3 +1,4 @@
+import { OpenSubagentContext } from "@codexly/ui/agent/subagent-group";
 import { ComposerPromptProjectsContext } from "@codexly/ui/core/composer-submit-actions";
 import { LoadingSkeleton } from "@codexly/ui/core/loading-skeleton";
 import { WorkbenchDocumentWorkspace } from "./workbench-document-workspace.js";
@@ -288,39 +289,41 @@ export function WorkbenchShellLayout({
               />
             </>
           ) : (
-            <ActiveTaskWorkbench
-              capabilities={capabilities}
-              client={client}
-              composerRef={composerRef}
-              fallbackSettings={draftSettings}
-              followUpBehavior={globalSettings?.followUpBehavior ?? "queue"}
-              fastModeAvailable={fastModeAvailable}
-              fastModeDefault={fastModeDefault}
-              models={models}
-              modelsError={modelsQuery.error}
-              modelsPending={modelsQuery.isLoading}
-              onProjectTaskDefaultsChange={updateProjectTaskDefaults}
-              onOpenProjectPath={openProjectFolder}
-              onProjectRootChange={setSelectedRootId}
-                  workspace={{ projectId, rootPath: projectPath, select: context.selectWorkspace, client }}
-              onTaskStarted={handleTaskStarted}
-              projectId={projectId}
-              projectName={projectName}
-              projectPath={projectPath}
-              projectPathOpenDisabled={projectFolderOpenDisabled}
-              projectRoots={projectRoots}
-              projectToolsEnabled={!temporary}
-              selectedProjectRootId={selectedRootId ?? ""}
-              {...(gitStatusQuery.data === undefined ? {} : { gitStatus: gitStatusQuery.data })}
-              runtime={runtime}
-              skills={skillsQuery.data?.data ?? []}
-              startingSnapshot={startingSnapshot}
-              startingPrompt={taskLaunchState}
-              taskId={taskId}
-              onOpenFileDiff={openFileDiff}
-              onOpenSourceFile={openMessageFileReference}
-              onReviewFileChanges={openFileReview}
-            />
+            <OpenSubagentContext value={context.openSubagent}>
+              <ActiveTaskWorkbench
+                capabilities={capabilities}
+                client={client}
+                composerRef={composerRef}
+                fallbackSettings={draftSettings}
+                followUpBehavior={globalSettings?.followUpBehavior ?? "queue"}
+                fastModeAvailable={fastModeAvailable}
+                fastModeDefault={fastModeDefault}
+                models={models}
+                modelsError={modelsQuery.error}
+                modelsPending={modelsQuery.isLoading}
+                onProjectTaskDefaultsChange={updateProjectTaskDefaults}
+                onOpenProjectPath={openProjectFolder}
+                onProjectRootChange={setSelectedRootId}
+                workspace={{ projectId, rootPath: projectPath, select: context.selectWorkspace, client }}
+                onTaskStarted={handleTaskStarted}
+                projectId={projectId}
+                projectName={projectName}
+                projectPath={projectPath}
+                projectPathOpenDisabled={projectFolderOpenDisabled}
+                projectRoots={projectRoots}
+                projectToolsEnabled={!temporary}
+                selectedProjectRootId={selectedRootId ?? ""}
+                {...(gitStatusQuery.data === undefined ? {} : { gitStatus: gitStatusQuery.data })}
+                runtime={runtime}
+                skills={skillsQuery.data?.data ?? []}
+                startingSnapshot={startingSnapshot}
+                startingPrompt={taskLaunchState}
+                taskId={taskId}
+                onOpenFileDiff={openFileDiff}
+                onOpenSourceFile={openMessageFileReference}
+                onReviewFileChanges={openFileReview}
+              />
+            </OpenSubagentContext>
           )}
           </WorkbenchDocumentWorkspace>
         </TerminalWorkbench>

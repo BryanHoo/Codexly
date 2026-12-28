@@ -1,13 +1,14 @@
+import { SubagentRequest } from "@codexly/ui/agent/subagent-group";
+import { mergeSubagentTurns, subagentIndex } from "@codexly/frontend-core/subagents";
 import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
 import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
-import { isHiddenFromRootTimeline } from "@codexly/frontend-core/acp-subagent-presentation";
 import { isVisibleElicitationStatus } from "@codexly/ui/core/elicitation-request";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
-import { groupVisibleTimelineItems, submissionPlacement } from "@codexly/frontend-core/timeline-items";
+import { groupVisibleTimelineItems, rootTimelineKeys, submissionPlacement } from "@codexly/frontend-core/timeline-items";
 import { HistoryNavigation, type HistoryAnchor } from "../../search/history-navigation.js";
 import type { PendingRequest } from "@/protocol/index.js";
 import { memo, useCallback, useMemo, useState } from "react";
@@ -83,20 +84,23 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   const sourceItemKeys = useStore(store, useShallow((state) =>
     sourceIds.map((id) => state.itemKeysByTurnId[id]),
   ));
-  const allItemKeys = useMemo(() => sourceItemKeys.flatMap((keys) => keys ?? []), [sourceItemKeys]);
   const turn = useMemo(() => mergeTimelineTurns(sourceTurns), [sourceTurns]);
   const independentFileDiffs = useConversationDisplayPreference(conversationDisplayPreferences, "independentFileDiffs");
   const [processExpanded, setProcessExpanded] = useState(false);
   const itemStoresByKey = store.getState().itemStoresByKey;
+  const agentTurns = useStore(store, useShallow((state) => {
+    const index = subagentIndex(state);
+    return sourceIds.map((id) => index.turns.get(id));
+  }));
+  const delegation = useMemo(() => mergeSubagentTurns(agentTurns), [agentTurns]);
   const itemKeys = useMemo(
-    () => allItemKeys.filter((key) => {
-      const item = itemStoresByKey.get(key)?.peek();
-      return item === undefined || !isHiddenFromRootTimeline(item);
-    }),
-    [allItemKeys, itemStoresByKey],
+    () => rootTimelineKeys(sourceItemKeys, itemStoresByKey, delegation),
+    [sourceItemKeys, itemStoresByKey, delegation],
   );
   if (turn === undefined) return null;
   const rootKeys = new Set(itemKeys);
+  // 委派入口保留原位，既不计入主答复，也不随普通工具的过程折叠。
+  if (delegation?.anchor) rootKeys.delete(delegation.anchor);
   const processTurns = sourceTurns.filter((source) => source.processCursor !== undefined && source.status !== "running");
   // 每个阶段独立分类执行记录，避免把较早阶段的最终答复误折叠进最后一段过程。
   const processItemKeys = new Set<string>();
@@ -119,11 +123,12 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   });
   const timelineGroups = groupVisibleTimelineItems(
     itemKeys, itemStoresByKey, turn.status === "completed" && !processExpanded ? processItemKeys : undefined,
+    delegation?.anchor,
   );
   const processToggleAvailable = processItemKeys.size > 0 || processTurns.length > 0;
   const firstAssistantGroupIndex = timelineGroups.findIndex((group) => group.type === "assistant");
   const hasAssistantItems = firstAssistantGroupIndex >= 0;
-  const lastTurnItemKey = itemKeys.at(-1);
+  const lastTurnItemKey = itemKeys.findLast((key) => key !== delegation?.anchor);
   const hasUserMessage = timelineGroups.some((group) => group.type === "user");
 
   return (
@@ -144,6 +149,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
           />
         ) : (
           <StoredAssistantGroup
+            delegation={delegation}
             hasNextSubmission={hasNextSubmission}
             itemKeys={group.itemKeys}
             key={group.key}
@@ -229,12 +235,13 @@ export function StorePendingRequestList({
   const firstPendingIndex = visiblePendingRequests.findIndex(({ status }) => status === "pending");
 
   return visiblePendingRequests.map((request, index) => (
-    <PendingRequestCard
-      interactive={connected && request.status === "pending" && index === firstPendingIndex}
-      key={request.requestId}
-      onResolve={onResolvePendingRequest}
-      request={request}
-    />
+    <SubagentRequest key={request.requestId} request={request}>
+      <PendingRequestCard
+        interactive={connected && request.status === "pending" && index === firstPendingIndex}
+        onResolve={onResolvePendingRequest}
+        request={request}
+      />
+    </SubagentRequest>
   ));
 }
 

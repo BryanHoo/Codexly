@@ -48,7 +48,8 @@ import {
 import { useProjectGitStatusRouteRefresh } from "../hooks/use-project-git-status-route-refresh.js";
 import type { SidebarSettingsSection } from "./project-sidebar-actions.js";
 import { getProjectFileManagerApp } from "./project-open-menu.js";
-import { collectSubagents, type SubagentSelection } from "./subagent.js";
+import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
+import type { SubagentSelection } from "./subagent.js";
 import type { WorkbenchInspectorTab } from "./workbench-inspector.js";
 import type { InspectorDocument } from "./workbench-inspector-documents.js";
 import {
@@ -319,22 +320,26 @@ export function useWorkbenchShellRuntime({
       setInspectorTab("context");
     }
   }, [hasInspectorGoal, hasInspectorPlan, inspectorScopeKey, setInspectorTab]);
-  const inspectorTurns = inspectorTask?.turns;
-  const subagents = useMemo(
-    () => collectSubagents(inspectorTurns === undefined ? undefined : { turns: inspectorTurns }, taskId),
-    [inspectorTurns, taskId],
+  const openSubagent = useCallback(
+    (selection: SubagentSelection) => {
+      if (taskId !== undefined)
+        setSubagentDialogSelection({ parentTaskId: taskId, projectId, selection });
+    },
+    [projectId, taskId],
   );
-  const selectedSubagent =
+  const selection =
     subagentDialogSelection?.projectId === projectId &&
     subagentDialogSelection.parentTaskId === taskId
-      ? {
-          ...subagentDialogSelection.selection,
-          status:
-            subagents.find(
-              (subagent) => subagent.taskId === subagentDialogSelection.selection.taskId,
-            )?.status ?? subagentDialogSelection.selection.status,
-        }
+      ? subagentDialogSelection.selection
       : null;
+  // 从主对话打开时右栏可能关闭，详情仍需接收后续状态和审批变化。
+  const index = useSubagentIndex(
+    (inspectorOpen && paneActive && !workspaceOnly) || selection ? runtime.store : undefined,
+  );
+  const subagents = index?.roots ?? [];
+  const selectedSubagent = selection?.origin
+    ? (index?.byOrigin.get(selection.origin) ?? selection)
+    : selection;
   return {
     activeTaskRenameLockRef,
     appInfoQuery,
@@ -389,6 +394,7 @@ export function useWorkbenchShellRuntime({
     removeInspectorDocument,
     selectedRootId: activeRootId,
     selectedRootPath,
+    openSubagent,
     selectedSubagent,
     setFileTreeExpansion,
     setGlobalSettingsSection,

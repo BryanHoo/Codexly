@@ -76,6 +76,10 @@ for (const { provider, engine, name, input, output, result } of [
     await trigger.click();
     const dialog = page.locator("[data-subagent-output-dialog]");
     await expect(dialog.getByText("查找缓存键定义。", { exact: true })).toBeVisible();
+    if (provider === "Custom ACP") {
+      await expect(dialog.getByText("已派发，执行状态尚未确认")).toBeVisible();
+      await dialog.getByRole("button", { name: /查看原始回执/u }).click();
+    }
     await expect(dialog.getByText(result, { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
@@ -216,9 +220,10 @@ for (const width of [390, 1280]) {
       await page.goto("/p/codexly/t/task-1");
       const trigger = page.locator("[data-subagent]").getByRole("button");
       await expect(trigger).toBeVisible();
+      expect(childReads).toBe(0);
       await expect(page.locator("[data-subagent-details]")).toHaveCount(0);
       await trigger.click();
-      const dialog = page.getByRole("dialog", { name: /启动子代理/u });
+      const dialog = page.locator("[data-subagent-output-dialog]");
       await expect(dialog.getByText("检查构建缓存键", { exact: true })).toHaveCount(1);
       await expect(dialog.getByText("检查构建缓存键", { exact: true })).toBeVisible();
       await expect(dialog.getByText("test-model", { exact: true })).toBeVisible();
@@ -228,7 +233,7 @@ for (const width of [390, 1280]) {
       await expect(
         dialog.locator("[data-subagent-task] [data-slot=trace-status-icon]"),
       ).toHaveAttribute("data-status", "running");
-      if (embedded) {
+      {
         const step = dialog.getByRole("button", { name: /read_file/ });
         await expect(step).toBeVisible();
         await expect(dialog.getByText("缓存键使用了提交标识。", { exact: true })).toBeVisible();
@@ -236,8 +241,10 @@ for (const width of [390, 1280]) {
         await expect(dialog.getByText("cacheKey = commitSHA", { exact: true })).toBeVisible();
       }
       expect(
-        await dialog.evaluate(
-          (element) => element.getBoundingClientRect().height <= window.innerHeight * 0.8 + 1,
+        await dialog.evaluate((element) =>
+          window.innerWidth < 760
+            ? Math.abs(element.getBoundingClientRect().height - window.innerHeight) < 2
+            : element.getBoundingClientRect().height <= window.innerHeight * 0.8 + 1,
         ),
       ).toBe(true);
       expect(
@@ -262,8 +269,10 @@ for (const width of [390, 1280]) {
       await expect(sidebarDialog.getByRole("button", { name: /read_file/ })).toBeVisible();
       await expect(sidebarDialog.locator('[data-slot="message-scroller-viewport"]')).toHaveCount(0);
       expect(
-        await sidebarDialog.evaluate(
-          (element) => element.getBoundingClientRect().height <= window.innerHeight * 0.8 + 1,
+        await sidebarDialog.evaluate((element) =>
+          window.innerWidth < 760
+            ? Math.abs(element.getBoundingClientRect().height - window.innerHeight) < 2
+            : element.getBoundingClientRect().height <= window.innerHeight * 0.8 + 1,
         ),
       ).toBe(true);
       if (embedded) expect(childReads).toBe(0);
@@ -384,7 +393,13 @@ for (const [width, engine] of [
     });
     await page.goto("/p/codexly/t/task-1");
     await expect(page.getByText("父会话答复", { exact: true })).toBeVisible();
-    for (const text of ["缓存研究员", "嵌套研究员", "启动研究员", "第一份报告", "后台追加报告"]) {
+    const inline = page.locator("[data-subagent]").getByRole("button", { name: /缓存研究员/u });
+    await expect(inline).toBeVisible();
+    await inline.click();
+    await expect(page.getByRole("dialog").getByText("后台追加报告", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(inline).toBeFocused();
+    for (const text of ["嵌套研究员", "启动研究员", "第一份报告", "后台追加报告"]) {
       await expect(page.getByText(text, { exact: true })).toHaveCount(0);
     }
     const inspectorToggle = page.getByRole("button", { name: "展开上下文面板", exact: true });
@@ -411,3 +426,253 @@ for (const [width, engine] of [
     await expect(dialog.getByText("第一份报告", { exact: true })).toHaveCount(0);
   });
 }
+
+test("并行委派按实际结果计数，手动收起仍能定位子代理审批 @cross-browser", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const items: AgentItem[] = [
+    { id: "user", type: "message", role: "user", text: "请研究缓存失效原因" },
+  ];
+  for (const [id, title, state, stopReason] of [
+    ["cache", "检查缓存键", "idle", "end_turn"],
+    ["fallback", "验证回退逻辑", "idle", "error"],
+    ["log", "核对构建日志", "running"],
+    ["config", "读取构建配置", "running"],
+    ["deps", "核对依赖", "running"],
+    ["permissions", "检查权限", "requires_action"],
+  ] as const) {
+    const prefix = acpSubagentItemPrefix(id);
+    items.push({
+      id: prefix,
+      type: "acp_subagent",
+      sessionId: id,
+      parentSessionId: "root",
+      title,
+      state,
+      ...(stopReason ? { stopReason } : {}),
+      ...(stopReason === "error" ? { errorMessage: "测试环境缺少依赖" } : {}),
+    });
+    if (id === "cache")
+      items.push({
+        id: prefix + "result",
+        type: "message",
+        role: "assistant",
+        text: "缓存键包含提交 SHA，每次提交都会变化。",
+      });
+    if (id === "log")
+      items.push({
+        id: prefix + "read",
+        type: "tool",
+        name: "对比最近两次构建记录",
+        status: "running",
+      });
+  }
+  const request = {
+    type: "command_approval",
+    status: "pending",
+    taskId: "task-1",
+    projectId: "codexly",
+    turnId: "turn-1",
+    acpSubagent: { sessionId: "permissions", title: "检查权限" },
+    createdAt: "2026-07-23T00:00:00.000Z",
+    expiresAt: null,
+    itemId: acpSubagentItemPrefix("permissions") + "cmd",
+    requestId: "approval:child-1",
+    availableDecisions: ["allow", "deny"],
+    networkAccess: null,
+    kind: "command",
+    command: "pnpm check",
+    cwd: "/workspace/Codexly",
+    reason: "需要检查构建权限",
+  };
+  await page.route(taskSnapshotRoute("task-1"), (route) =>
+    route.fulfill({
+      json: {
+        checkpoint: { sequence: 0, sessionId: "e2e-session" },
+        snapshot: {
+          ...taskSnapshot,
+          status: "running",
+          pendingRequests: [request],
+          turns: [
+            {
+              id: "turn-1",
+              status: "running",
+              startedAt: null,
+              completedAt: null,
+              error: null,
+              items,
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto("/p/codexly/t/task-1");
+  const group = page.locator("[data-subagent]");
+  await expect(group).toHaveCount(1);
+  const toggle = group.getByRole("button", { name: /6 个子代理/u });
+  await expect(toggle).toContainText("待审批 1 · 失败 1 · 运行中 3 · 已完成 1");
+  await expect(group.getByText("测试环境缺少依赖")).toBeVisible();
+  await expect(group.getByText("对比最近两次构建记录")).toBeVisible();
+  await expect(group.getByText("核对依赖")).toBeVisible();
+  await expect(group.getByText("检查缓存键")).toHaveCount(0);
+  await group.getByRole("button", { name: "还有 1 个" }).click();
+  await expect(group.getByText(/缓存键包含提交 SHA/u)).toBeVisible();
+  await toggle.click();
+  await expect(group.getByText("核对构建日志")).toHaveCount(0);
+  await expect(group.getByText("验证回退逻辑")).toBeVisible();
+  await group.getByRole("button", { name: /检查权限/u }).click();
+  await expect(page.getByRole("dialog")).toContainText("需要检查构建权限");
+  await expect(page.getByRole("dialog")).not.toContainText("pnpm check");
+  await page.getByRole("button", { name: "前往审批" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator('[data-request-id="approval:child-1"]')).toBeFocused();
+});
+
+test("同一委派的启动和等待原位合并，全部成功默认收起 @cross-browser", async ({ page }) => {
+  const agents = [
+    { taskId: "file", nickname: "检查文件", status: "completed" },
+    { taskId: "build", nickname: "检查构建", status: "completed" },
+  ];
+  await page.route(taskSnapshotRoute("task-1"), (route) =>
+    route.fulfill({
+      json: {
+        checkpoint: { sequence: 0, sessionId: "e2e-session" },
+        snapshot: {
+          ...taskSnapshot,
+          turns: [
+            {
+              id: "turn-1",
+              status: "completed",
+              startedAt: null,
+              completedAt: null,
+              error: null,
+              items: [
+                { id: "user", type: "message", role: "user", text: "检查项目" },
+                {
+                  id: "spawn",
+                  type: "tool",
+                  name: "agent/spawn",
+                  status: "completed",
+                  output: { agents: agents.map((agent) => ({ ...agent, status: "running" })) },
+                },
+                {
+                  id: "wait",
+                  type: "tool",
+                  name: "agent/wait",
+                  status: "completed",
+                  output: { agents },
+                },
+                { id: "answer", type: "message", role: "assistant", text: "已完成检查。" },
+              ],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto("/p/codexly/t/task-1");
+  const group = page.locator("[data-subagent]");
+  const toggle = group.getByRole("button", { name: /2 个子代理/u });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toContainText("已完成 2");
+  await toggle.click();
+  await expect(group.getByText("检查文件")).toHaveCount(1);
+  await expect(group.getByText("检查构建")).toHaveCount(1);
+  await expect(page.getByText("已完成检查。")).toBeVisible();
+});
+
+test("下级提问在主对话可见，手机从上下文也能返回原始问题 @cross-browser", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const parent = "reviewer";
+  const child = "tester";
+  const request = {
+    acp: true,
+    acpSubagent: { sessionId: child, title: "测试员" },
+    createdAt: "2026-11-25T00:00:00.000Z",
+    expiresAt: null,
+    fields: [
+      {
+        id: "question_0",
+        type: "select",
+        title: "测试哪个平台？",
+        description: null,
+        defaultValue: null,
+        required: false,
+        options: [
+          { label: "桌面", value: "desktop" },
+          { label: "移动", value: "mobile" },
+        ],
+      },
+    ],
+    itemId: "acp:elicitation:question-1",
+    message: "请选择测试平台",
+    mode: "form",
+    projectId: "codexly",
+    requestId: "question-1",
+    serverName: "Codex",
+    status: "pending",
+    taskId: "task-1",
+    turnId: "turn-1",
+    type: "mcp_elicitation",
+  };
+  const items: AgentItem[] = [
+    { id: "user", type: "message", role: "user", text: "请审查交互体验" },
+    {
+      id: acpSubagentItemPrefix(parent),
+      type: "acp_subagent",
+      sessionId: parent,
+      parentSessionId: "root",
+      title: "审阅者",
+      state: "running",
+    },
+    {
+      id: acpSubagentItemPrefix(child),
+      type: "acp_subagent",
+      sessionId: child,
+      parentSessionId: parent,
+      title: "测试员",
+      state: "requires_action",
+    },
+  ];
+  await page.route(taskSnapshotRoute("task-1"), (route) =>
+    route.fulfill({
+      json: {
+        checkpoint: { sequence: 0, sessionId: "e2e-session" },
+        snapshot: {
+          ...taskSnapshot,
+          status: "running",
+          pendingRequests: [request],
+          turns: [
+            {
+              id: "turn-1",
+              status: "running",
+              startedAt: null,
+              completedAt: null,
+              error: null,
+              items,
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto("/p/codexly/t/task-1");
+  const group = page.locator("[data-subagent]");
+  await expect(group.getByText("下级任务需关注")).toBeVisible();
+  await expect(group.getByRole("button", { name: /测试员/u })).toContainText("待回答");
+  await page.getByRole("button", { name: "展开上下文面板", exact: true }).click();
+  await page.getByRole("tab", { name: "上下文", exact: true }).click();
+  const branch = page.getByRole("button", { name: "审阅者 · 下级任务" });
+  const trigger = page.getByRole("button", { name: "查看子代理 测试员 的输出" });
+  await branch.click();
+  await expect(trigger).toHaveCount(0);
+  await branch.click();
+  await trigger.click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("审阅者 / 子代理输出");
+  await expect(page.getByRole("dialog")).toContainText("请选择测试平台");
+  await page.getByRole("button", { name: "前往回答" }).click();
+  const card = page.locator('[data-request-id="question-1"]');
+  await expect(card).toBeFocused();
+  await expect(card).toContainText("测试员");
+  await expect(page.getByRole("button", { name: "展开上下文面板", exact: true })).toBeVisible();
+});

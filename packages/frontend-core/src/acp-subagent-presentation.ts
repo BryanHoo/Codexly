@@ -2,58 +2,81 @@ import type { AgentItemStatus } from "@codexly/protocol";
 
 type TimelineItem = Readonly<{ id: string; type: string; output?: unknown }>;
 
+const childPrefix = "acp:child:";
 export function isAcpSubagentItemId(id: string): boolean {
-  return id.startsWith("acp:child:");
+  return id.startsWith(childPrefix);
 }
 
-function isLaunchReceiptText(value: unknown): boolean {
-  return (
-    typeof value === "string" &&
-    value
-      .trimStart()
-      .startsWith("Async agent launched successfully. (This tool result is internal metadata")
-  );
+/** 子会话 ID 中的冒号已经编码，按完整前缀匹配，避免相似会话串读。 */
+export function subagentPrefix(id: string) {
+  const end = id.indexOf(":", childPrefix.length);
+  return end > childPrefix.length ? id.slice(0, end + 1) : undefined;
+}
+
+// ACP 工具结果可能是原始文本，也可能是 SDK 的单段文本内容块。
+export function subagentToolText(output: unknown): string | undefined {
+  if (typeof output === "string") return output;
+  const block: unknown = Array.isArray(output) && output.length === 1 ? output[0] : output;
+  if (typeof block !== "object" || block === null) return;
+  const content =
+    "type" in block && block.type === "content" && "content" in block ? block.content : block;
+  if (
+    typeof content === "object" &&
+    content !== null &&
+    "type" in content &&
+    content.type === "text" &&
+    "text" in content &&
+    typeof content.text === "string"
+  )
+    return content.text;
 }
 
 export function isAcpSubagentLaunchReceipt(item: TimelineItem): boolean {
   if (item.type !== "tool" || !item.id.includes("acp:tool:")) return false;
-  const output: unknown = item.output;
-  if (isLaunchReceiptText(output)) return true;
-  // ACP 工具结果可能是原始文本，也可能是 SDK 的单段文本内容块。
-  const block: unknown = Array.isArray(output) && output.length === 1 ? output[0] : output;
-  if (typeof block !== "object" || block === null) return false;
-  if ("type" in block && block.type === "text" && "text" in block) {
-    return isLaunchReceiptText(block.text);
-  }
-  if ("type" in block && block.type === "content" && "content" in block) {
-    const content = block.content;
-    return (
-      typeof content === "object" &&
-      content !== null &&
-      "type" in content &&
-      content.type === "text" &&
-      "text" in content &&
-      isLaunchReceiptText(content.text)
-    );
-  }
-  return false;
+  return (
+    subagentToolText(item.output)
+      ?.trimStart()
+      .startsWith("Async agent launched successfully. (This tool result is internal metadata") ??
+    false
+  );
 }
 
-/** 子会话记录留在 Store 中供右栏按原生身份读取，主会话只渲染自己的执行记录。 */
+/** 原始子会话记录只在详情里渲染；主对话按委派身份另建轻量入口。 */
 export function isHiddenFromRootTimeline(item: TimelineItem): boolean {
   return (
     item.type === "acp_subagent" || isAcpSubagentItemId(item.id) || isAcpSubagentLaunchReceipt(item)
   );
 }
 
-export function getAcpSubagentStatus(state: string | undefined): AgentItemStatus {
-  switch (state) {
-    case "running":
-    case "requires_action":
-      return "running";
-    case "idle":
-      return "completed";
-    default:
-      return "pending";
+export type SubagentStatus =
+  | AgentItemStatus
+  | "approval"
+  | "answer"
+  | "waiting"
+  | "dispatched"
+  | "idle"
+  | "unknown"
+  | "cancelled";
+
+export function getAcpSubagentStatus(
+  state: string | undefined,
+  stopReason?: string,
+  error?: string,
+): SubagentStatus {
+  if (state === "requires_action") return "waiting";
+  if (state === "running") return "running";
+  if (state === "idle") {
+    if (stopReason === "cancelled") return "cancelled";
+    if (error || stopReason === "error" || stopReason === "failed") return "failed";
+    if (stopReason === "completed" || stopReason === "end_turn") return "completed";
+    if (
+      stopReason === "max_tokens" ||
+      stopReason === "max_turn_requests" ||
+      stopReason === "refusal"
+    )
+      return "interrupted";
+    // 历史 idle 没有携带停止原因，不补猜成功；断线后的 unknown 也不是排队中。
+    return "idle";
   }
+  return "unknown";
 }

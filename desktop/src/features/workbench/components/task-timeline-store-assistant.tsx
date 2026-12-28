@@ -1,3 +1,4 @@
+import type { SubagentTurn } from "@codexly/frontend-core/subagents";
 import { canForkReply } from "@codexly/frontend-core/timeline-turn-groups";
 import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-display-preferences";
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
@@ -14,6 +15,7 @@ import { MessageMetadata, TurnProcessingTime } from "./task-timeline-status.js";
 
 export function StoredAssistantGroup({
   hasNextSubmission,
+  delegation,
   itemKeys,
   lastTurnItemKey,
   onOpenFileDiff,
@@ -35,6 +37,7 @@ export function StoredAssistantGroup({
   turn,
 }: Readonly<{
   hasNextSubmission: boolean;
+  delegation?: SubagentTurn | undefined;
   itemKeys: readonly string[];
   lastTurnItemKey: string | undefined;
   onOpenFileDiff: (change: AgentFileChange) => void;
@@ -115,6 +118,7 @@ export function StoredAssistantGroup({
       {visibleItemKeys.length > 0 || showRunningShimmer ? (
         <div className="agent-timeline">
           <StoredAssistantTimelineItems
+            delegation={delegation}
             itemKeys={visibleItemKeys}
             itemTimings={turn.itemTimings}
             lastTurnItemKey={lastTurnItemKey}
@@ -126,7 +130,7 @@ export function StoredAssistantGroup({
             taskId={taskId}
             turnStatus={turn.status}
           />
-          {showRunningShimmer ? (
+          {showRunningShimmer && itemKeys.at(-1) !== delegation?.anchor ? (
             <StoredRunningReplyStatus itemKeys={itemKeys} store={store} />
           ) : null}
         </div>

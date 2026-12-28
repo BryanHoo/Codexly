@@ -5,9 +5,9 @@ import { render } from "../../../../tests/browser/render-component.js";
 import { userEvent } from "vitest/browser";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
 import type { ProjectRuntimeManager } from "../../conversation/runtime/project-runtime.js";
-import { collectSubagents, type SubagentSelection } from "./subagent.js";
+import type { SubagentSelection } from "./subagent.js";
 import { SubagentSection } from "./workbench-inspector-sections.js";
-import { useInspectorTask } from "./use-inspector-task.js";
+import { useSubagentIndex } from "@codexly/ui/agent/subagent-group";
 import { SubagentOutputDialog } from "./subagent-output-dialog.js";
 import "../../../shared/styles/globals.css";
 
@@ -102,13 +102,10 @@ test.each([
   });
   function Harness() {
     const [selection, setSelection] = useState<SubagentSelection | null>(null);
-    const inspectorTask = useInspectorTask(store, true, undefined);
+    const index = useSubagentIndex(store);
     return (
       <>
-        <SubagentSection
-          subagents={collectSubagents(inspectorTask, taskId)}
-          onOpenSubagent={setSelection}
-        />
+        <SubagentSection subagents={index?.roots ?? []} onOpenSubagent={setSelection} />
         <SubagentOutputDialog
           projectId="project"
           projectRuntime={{} as ProjectRuntimeManager}
@@ -251,14 +248,11 @@ test.each(["独立", "内嵌", "codex", "claude"] as const)(
     });
     function Harness() {
       const [selection, setSelection] = useState<SubagentSelection | null>(null);
-      const inspectorTask = useInspectorTask(store, acp, undefined);
+      const index = useSubagentIndex(acp ? store : undefined);
       return (
         <>
           {acp ? (
-            <SubagentSection
-              subagents={collectSubagents(inspectorTask, taskId)}
-              onOpenSubagent={setSelection}
-            />
+            <SubagentSection subagents={index?.roots ?? []} onOpenSubagent={setSelection} />
           ) : (
             <button
               type="button"
@@ -345,11 +339,13 @@ async function expectStoredToolDetails(screen: Awaited<ReturnType<typeof render>
       ? new Response('{"offset":125}')
       : new Response("", { status: 404 });
   });
-  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
-    typeof input === "string" && input.startsWith("http://task-attachment.localhost/")
-      ? request(new URL(input))
-      : originalFetch(input, init),
-  );
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation((input, init) =>
+      typeof input === "string" && input.startsWith("http://task-attachment.localhost/")
+        ? request(new URL(input))
+        : originalFetch(input, init),
+    );
   onTestFinished(() => {
     fetchMock.mockRestore();
   });
