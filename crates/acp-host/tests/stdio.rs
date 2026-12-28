@@ -7935,7 +7935,19 @@ async fn session_config_live_updates_are_scoped_and_uncommitted_writes_drop_the_
     .await;
     let method = "session.config.read";
     task_request(&mut peer, &db, root, "p", method, params.clone()).await;
-    let updated = task_request(&mut peer, &db, root, "p", method, params.clone()).await;
+    // 模拟端在 resume 回执之后才发送配置公告，下一次读取可能先到。只等待初始开关
+    // 更新，错误回执和异常值仍由下方断言立即报告。
+    let updated = timeout(Duration::from_secs(5), async {
+        loop {
+            let frame = task_request(&mut peer, &db, root, "p", method, params.clone()).await;
+            if frame["result"][2]["currentValue"] != false {
+                break frame;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("未收到当前会话的配置更新");
     assert_eq!(updated["result"][2]["currentValue"], true, "{updated}");
     let state = task_request(
         &mut peer,
