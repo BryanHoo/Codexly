@@ -58,7 +58,7 @@ export function useAcpDraft({
     () => ({ binding: undefined as ReturnType<typeof bindAcpDraft> | undefined }),
     [projectId, draftId, engine, workspace, enabled, allowDefaultSubmit, planConfig],
   );
-  useMissingAcpPreviewRetry(engine, scope, enabled);
+  useMissingAcpPreviewRetry(engine, scope, enabled, "draft");
   const [state, setState] = useState<{ scope: object; view: AcpDraftView }>();
   useEffect(() => {
     if (!enabled) return;

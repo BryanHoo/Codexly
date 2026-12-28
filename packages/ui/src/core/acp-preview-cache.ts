@@ -237,28 +237,37 @@ export function needsAcpModelCatalog(engine: AgentEngine, options?: readonly Acp
   return engine === "codex" && !options.find(isAcpModelOption)?.options.length;
 }
 
-function missingPreview(engine: AgentEngine, preview: AcpConfigPreview | undefined) {
-  const options = preview?.configOptions;
-  if (!options || needsAcpModelCatalog(engine, options)) return true;
+type PreviewTarget = "draft" | "model";
+
+function missingPreview(cache: QueryClient, engine: AgentEngine, target: PreviewTarget) {
+  const options = readCachedAcpPreview(cache, engine)?.configOptions;
+  // 草稿已有可用配置时不重复启动探测，历史任务和模型菜单才需要补齐模型目录。
+  if (!options?.length || (target === "model" && needsAcpModelCatalog(engine, options)))
+    return true;
   // 真实任务补入的模型目录没有默认值，仍需向宿主获取独立的默认模型、思考和权限。
   const [only] = options;
   return options.length === 1 && only && isAcpModelOption(only) && only.currentValue === "";
 }
 
 /** 每次进入草稿或任务都重新检查，当前页面持续失败时不轮询。 */
-export function useMissingAcpPreviewRetry(engine: AgentEngine, scope: object, enabled: boolean) {
+export function useMissingAcpPreviewRetry(
+  engine: AgentEngine,
+  scope: object,
+  enabled: boolean,
+  target: PreviewTarget = "model",
+) {
   const cache = useContext(QueryClientContext);
   useEffect(() => {
-    if (!enabled || !cache || !missingPreview(engine, readCachedAcpPreview(cache, engine))) return;
+    if (!enabled || !cache || !missingPreview(cache, engine, target)) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      void retryMissingAcpPreview(cache, engine, controller.signal);
+      void retryMissingAcpPreview(cache, engine, controller.signal, target);
     }, 1_000);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [cache, engine, scope, enabled]);
+  }, [cache, engine, scope, enabled, target]);
 }
 
 /** 浏览其他 Agent 时草稿引擎不变，空菜单也需要主动等待一次探测。 */
@@ -284,6 +293,7 @@ export async function retryMissingAcpPreview(
   cache: QueryClient,
   engine: AgentEngine,
   signal: AbortSignal,
+  target: PreviewTarget = "model",
 ) {
   const queue = queues.get(cache);
   const attempt = queue?.attempts.get(engine);
@@ -294,7 +304,7 @@ export async function retryMissingAcpPreview(
   // 设置检测会取消同一引擎的探测。等它释放身份锁再计时，避免补读也在排队时超时。
   const settings = cache.getQueryCache().find({ queryKey: acpSettingsRefreshKey(engine) });
   if (settings?.state.fetchStatus === "fetching") await settings.promise?.catch(() => undefined);
-  if (signal.aborted || !missingPreview(engine, readCachedAcpPreview(cache, engine))) return;
+  if (signal.aborted || !missingPreview(cache, engine, target)) return;
   if (queue.attempts.get(engine) !== attempt) return queue.tail;
   void invalidateAcpPreviews(cache, engine);
   return queue.tail;

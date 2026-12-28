@@ -215,7 +215,7 @@ it("设置检测抢占启动探测时先等它结束，补读期间打开菜单�
   }
 });
 
-it("Codex 只返回模式时允许补读模型目录", async () => {
+it("Codex 只返回模式时草稿复用已有配置，查看模型时再补读目录", async () => {
   const cache = new QueryClient();
   const mode: AcpConfigOption = { id: "flag", name: "开关", type: "boolean", currentValue: true };
   const model: AcpConfigOption = {
@@ -230,6 +230,8 @@ it("Codex 只返回模式时允许补读模型目录", async () => {
     .mockResolvedValueOnce({ configOptions: [mode], values: {} })
     .mockResolvedValue({ configOptions: [mode, model], values: {} });
   await warmAcpPreviews(cache, ["codex"], load);
+  await retryMissingAcpPreview(cache, "codex", new AbortController().signal, "draft");
+  expect(readCachedAcpPreview(cache, "codex")?.configOptions).toEqual([mode]);
   await retryMissingAcpPreview(cache, "codex", new AbortController().signal);
   expect(readCachedAcpPreview(cache, "codex")?.configOptions).toContainEqual(model);
   cache.clear();
