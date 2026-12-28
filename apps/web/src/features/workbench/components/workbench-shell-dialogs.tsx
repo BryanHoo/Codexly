@@ -1,8 +1,15 @@
 import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { focusSubagentRequest } from "@codexly/ui/agent/subagent-group";
-import { SubagentOutputDialog } from "./subagent-output-dialog.js";
+import { lazy, Suspense } from "react";
 import { TaskRenameDialog } from "./task-rename-dialog.js";
 import type { useWorkbenchShellController } from "./workbench-shell-controller.js";
+
+// 子代理完整执行记录只在查看详情时加载，普通对话和重命名不需要这部分时间线。
+const SubagentOutputDialog = lazy(() =>
+  import("./subagent-output-dialog.js").then((module) => ({
+    default: module.SubagentOutputDialog,
+  })),
+);
 
 export function WorkbenchShellDialogs({
   context,
@@ -29,25 +36,29 @@ export function WorkbenchShellDialogs({
     : undefined;
   return (
     <>
-      <SubagentOutputDialog
-        onLocateRequest={
-          request?.status === "pending" && !hasDismissed(request)
-            ? (id) => {
-                focusSubagentRequest(
-                  context.workbenchShellRef.current,
-                  id,
-                  context.setInspectorOpen,
-                );
-              }
-            : undefined
-        }
-        onClose={() => {
-          setSubagentDialogSelection(null);
-        }}
-        projectId={projectId}
-        projectRuntime={projectRuntime}
-        selection={selectedSubagent}
-      />
+      {selectedSubagent ? (
+        <Suspense fallback={null}>
+          <SubagentOutputDialog
+            onLocateRequest={
+              request?.status === "pending" && !hasDismissed(request)
+                ? (id) => {
+                    focusSubagentRequest(
+                      context.workbenchShellRef.current,
+                      id,
+                      context.setInspectorOpen,
+                    );
+                  }
+                : undefined
+            }
+            onClose={() => {
+              setSubagentDialogSelection(null);
+            }}
+            projectId={projectId}
+            projectRuntime={projectRuntime}
+            selection={selectedSubagent}
+          />
+        </Suspense>
+      ) : null}
       {taskRenameOpen && taskId !== undefined ? (
         <TaskRenameDialog
           initialTitle={title}
