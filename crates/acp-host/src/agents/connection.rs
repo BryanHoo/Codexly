@@ -228,9 +228,10 @@ fn initialize_session(
     }
     let _ = updates.state.capabilities.set(live::Capabilities {
         steering: steering(init, engine),
-        // 短时切换或首发到订阅之间保留原路由，避免重开已关闭的 ID 迫使共享进程分裂。
+        // 共用后端时短时保留路由，避免重开已关闭的 ID 迫使共享进程分裂。
+        // Claude 只共享父适配器，普通会话释放时及时关闭各自的 CLI 和 MCP。
         keep_detached: engine == "codex"
-            || across_projects
+            || (across_projects && engine != "claude")
             || init.agent_capabilities.session_capabilities.close.is_none()
             || (!init.agent_capabilities.load_session
                 && init
@@ -798,7 +799,7 @@ pub(super) async fn preview(
     if engine == CODEFREE {
         request.native_model = codefree_models::native_model(record, cwd).await?;
     }
-    if matches!(engine, "codex" | CODEFREE)
+    if matches!(engine, "codex" | "claude" | CODEFREE)
         && let Some(result) = pool::Group::preview(engine, record, saved, &request).await
     {
         return result;

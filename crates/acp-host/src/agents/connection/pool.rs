@@ -221,6 +221,8 @@ enum Scope {
 
 // 跨项目共享依赖适配器为每个线程单独传入 cwd。升级后须重新验证目录、审批和取消隔离。
 const SHARED_CODEX: &str = "2.18.0";
+const SHARED_CLAUDE: &str = "0.119.2";
+const WORKSPACE_AGY: &str = "1.6.4";
 
 fn shared_codefree(init: &InitializeResponse) -> bool {
     init.agent_info.as_ref().is_some_and(|i| {
@@ -247,8 +249,7 @@ impl live::Binding {
         }
         let args = &self.record["args"];
         let version = self.record["managed"].get("version");
-        let codefree = self.engine == CODEFREE;
-        let (entry, paths) = match self.engine.as_str() {
+        let (entry, binary, paths) = match self.engine.as_str() {
             CODEFREE => {
                 if let Some(v) = version
                     && metadata(CODEFREE).is_none_or(|m| m["version"] != *v)
@@ -257,6 +258,7 @@ impl live::Binding {
                 }
                 (
                     "@bryanhu/codefree-o-acp/dist/cli.js",
+                    "codefree-o-acp",
                     &[
                         "CODEFREE_O_PATH",
                         "OPENCODE_CONFIG",
@@ -270,27 +272,49 @@ impl live::Binding {
             }
             "codex" if version.is_none_or(|v| v == SHARED_CODEX) => (
                 "@agentclientprotocol/codex-acp/dist/index.js",
+                "codex-acp",
                 &["CODEX_PATH", "CODEX_SQLITE_HOME", "CODEX_HOME"][..],
+            ),
+            "claude" if version.is_none_or(|v| v == SHARED_CLAUDE) => (
+                "@agentclientprotocol/claude-agent-acp/dist/index.js",
+                "claude-agent-acp",
+                &[
+                    "CLAUDE_CODE_EXECUTABLE",
+                    "CLAUDE_CONFIG_DIR",
+                    "HOME",
+                    "USERPROFILE",
+                ][..],
             ),
             _ => return false,
         };
-        let launcher = match command.file_name().and_then(|s| s.to_str()) {
-            Some("node" | "node.exe") => {
-                (!codefree || args.as_array().is_some_and(|a| a.len() == 1))
-                    && args[0]
-                        .as_str()
-                        .map(Path::new)
-                        .is_some_and(|p| p.is_absolute() && p.ends_with(entry))
-            }
-            Some("codex-acp" | "codex-acp.exe") => !codefree,
-            Some("codefree-o-acp" | "codefree-o-acp.exe") => {
-                codefree && args.as_array().is_some_and(Vec::is_empty)
-            }
-            _ => false,
+        let Some(name) = command.file_name().and_then(|s| s.to_str()) else {
+            return false;
+        };
+        let name = name.strip_suffix(".exe").unwrap_or(name);
+        let launcher = if name == "node" {
+            (self.engine == "codex" || args.as_array().is_some_and(|a| a.len() == 1))
+                && args[0]
+                    .as_str()
+                    .map(Path::new)
+                    .is_some_and(|p| p.is_absolute() && p.ends_with(entry))
+        } else {
+            name == binary && (self.engine == "codex" || args.as_array().is_some_and(Vec::is_empty))
         };
         launcher
             && paths.iter().all(|key| {
                 native::variable(&self.record, key).is_none_or(|v| Path::new(&v).is_absolute())
+            })
+    }
+
+    // agy 会在进程内累积不同目录的技能与 MCP。两种官方启动方式都只允许
+    // 同一工作区复用，保持原启动目录和托管安装的每会话独立进程参数。
+    fn workspace_agy(&self) -> bool {
+        !legacy_antigravity(&self.record)
+            && self.record["command"].as_str().is_some_and(|s| Path::new(s).is_absolute())
+            && self.record["managed"].get("version").is_none_or(|v| v == WORKSPACE_AGY)
+            && self.record["args"].as_array().is_some_and(|args| {
+                matches!(args.as_slice(), [acp] if acp == "acp")
+                    || matches!(args.as_slice(), [acp, flag] if acp == "acp" && flag == "--process-per-session")
             })
     }
 }
@@ -715,16 +739,23 @@ impl Process {
         let close = caps.close.is_some();
         let binding = &self.group.binding;
         let info = init.agent_info.as_ref();
-        let scope = if self.window.is_none()
-            && binding.neutral()
-            && ((binding.engine == "codex"
-                && info.is_some_and(|i| {
-                    i.name == "@agentclientprotocol/codex-acp" && i.version == SHARED_CODEX
-                }))
-                || (codefree && shared_codefree(init)))
-        {
+        let shared = match binding.engine.as_str() {
+            "codex" => info.is_some_and(|i| {
+                i.name == "@agentclientprotocol/codex-acp" && i.version == SHARED_CODEX
+            }),
+            "claude" => {
+                caps.additional_directories.is_some()
+                    && info.is_some_and(|i| {
+                        i.name == "@agentclientprotocol/claude-agent-acp"
+                            && i.version == SHARED_CLAUDE
+                    })
+            }
+            _ => codefree && shared_codefree(init),
+        };
+        let scope = if shared && self.window.is_none() && binding.neutral() {
             Scope::Agent
         } else if codefree
+            || (agy && info.is_some_and(|i| i.version == WORKSPACE_AGY) && binding.workspace_agy())
             || (binding.engine == "claude"
                 && info.is_some_and(|i| {
                     i.name == "@agentclientprotocol/claude-agent-acp"
