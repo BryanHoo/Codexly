@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { useAgentTranslation } from "./locale.js";
+import { Shimmer } from "./shimmer.js";
 import {
   Trace,
   TraceLine,
@@ -116,7 +117,9 @@ export function TaskTrigger({
         <TraceStatusIcon status={presentation.status} />
       </TraceIcon>
       <span className="sr-only">{t(presentation.labelKey)}</span>
-      <TraceTitle>{title}</TraceTitle>
+      <Shimmer as={TraceTitle} active={context.status === "in_progress"}>
+        {title}
+      </Shimmer>
       {suffix}
     </TraceLine>
   );

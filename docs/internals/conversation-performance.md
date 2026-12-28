@@ -67,9 +67,9 @@ Collapsed tool and task details unmount their expensive content. Inline file dif
 
 Consecutive commands, tools, and image-view operations share a summary window showing up to five rows. Complete parameters and output mount only when a detail dialog opens. Its title stays fixed while terminal output and other content share one vertical scroll area; scrolling upward pauses following, and returning to the bottom resumes it. Sending measures reading space from the viewport and current turn. Reading earlier content preserves your position, with a sticky summary linking back to the latest question you scrolled past.
 
-新增执行步骤以轻量淡入呈现，运行标题和生成提示使用轻微的透明度变化，状态变化及详情展开、收起带短过渡。初始历史、逐 token 更新和重新展开不会重复播放入场；动效不会延迟接收或提交事件。系统启用“减弱动态效果”时关闭这些动画。思考摘要运行时自动展开，结束后收起，并尊重用户手动展开或关闭。
+新增执行步骤以轻量淡入呈现，状态变化及详情展开、收起带短过渡。运行标题和生成提示使用横向扫光。静态渐变蒙版和文字层同步反向平移，文字保持原位，避免逐帧重绘渐变。初始历史、逐 token 更新和重新展开不会重复播放入场；动效不会延迟接收或提交事件。系统启用“减弱动态效果”时关闭这些动画。思考摘要运行时自动展开，结束后收起，并尊重用户手动展开或关闭。
 
-New execution steps use lightweight entry transitions, with a subtle opacity pulse for running titles and generation labels and brief transitions for status changes and disclosures. Initial history, token updates and reopened details do not replay entry animations. Motion never delays event ingestion or commits, and respects reduced-motion preferences. Reasoning opens while streaming and closes afterward unless the user has made a manual choice.
+New execution steps use lightweight entry transitions, with brief transitions for status changes and disclosures. A highlight sweeps across running titles and generation labels. A static gradient mask and the text move equal distances in opposite directions, keeping the text in place without repainting the gradient every frame. Initial history, token updates and reopened details do not replay entry animations. Motion never delays event ingestion or commits, and respects reduced-motion preferences. Reasoning opens while streaming and closes afterward unless the user has made a manual choice.
 
 流式正文每次只为本批新增文字淡入，段落和已完成块保持原有身份；新文字从可读亮度开始，在 180ms 内完成透明度过渡，不逐字排队、不改变布局。新增执行步骤同样立即显示，取消阶梯延迟及其额外动画帧调度。切换到后台时取消尚未结束的步骤入场，后台新步骤不启动动画，回到前台不补播；这些规则不暂停接收或提交事件。静态模式始终关闭增量文字动效，即使调用者还保留运行标记。
 

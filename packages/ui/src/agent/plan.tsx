@@ -15,6 +15,7 @@ import {
   TraceDescription,
 } from "../core/trace.js";
 import { cn } from "../lib/utils.js";
+import { Shimmer } from "./shimmer.js";
 const PlanContext = createContext(false);
 export type PlanProps = ComponentProps<"div"> & {
   defaultOpen?: boolean;
@@ -63,8 +64,10 @@ export function PlanTitle({
 }: Omit<HTMLAttributes<HTMLHeadingElement>, "children"> & { children: string }) {
   const streaming = useContext(PlanContext);
   return (
-    <TraceTitle
-      className={cn("text-body-small font-medium", streaming && "agent-shimmer", className)}
+    <Shimmer
+      as={TraceTitle}
+      active={streaming}
+      className={cn("text-body-small font-medium", className)}
       {...props}
     />
   );

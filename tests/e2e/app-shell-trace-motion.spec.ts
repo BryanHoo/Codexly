@@ -112,7 +112,7 @@ for (const { reduced, width, theme } of [
     await page.goto("/p/codexly/t/task-1");
     const thinking = page.locator("[data-reasoning-summary]");
     await expect(thinking.getByRole("button")).toHaveAttribute("aria-expanded", "true");
-    await expect(thinking.locator('[data-slot="trace-title"]')).toHaveCSS(
+    await expect(thinking.locator('[data-slot="trace-title"] .agent-shimmer-mask')).toHaveCSS(
       "animation-name",
       reduced ? "none" : "agent-shimmer",
     );

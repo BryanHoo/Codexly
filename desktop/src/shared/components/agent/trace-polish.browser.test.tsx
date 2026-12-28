@@ -58,8 +58,23 @@ it("连续执行步骤保持紧凑行高和一致的图标基线", async () => {
   expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(30);
   expect(line.querySelector(".lucide-loader-circle")).not.toBeNull();
   const title = line.querySelector('[data-slot="trace-title"]')!;
-  const opacity = getComputedStyle(title).opacity;
-  await expect.poll(() => getComputedStyle(title).opacity).not.toBe(opacity);
+  // 对比同一轮扫光的两个位置，光带必须向右移动，文字与图标的间距保持不变。
+  const mask = title.querySelector(".agent-shimmer-mask")!;
+  expect(mask).not.toBeNull();
+  expect(getComputedStyle(mask).maskImage).toContain("linear-gradient");
+  const text = screen.getByText("一个持续运行的命令", { exact: true }).element();
+  const animations = title.getAnimations({ subtree: true });
+  function positionAt(time: number) {
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = time;
+    }
+    return { mask: mask.getBoundingClientRect().left, text: text.getBoundingClientRect().left };
+  }
+  const start = positionAt(400);
+  const end = positionAt(1200);
+  expect(end.mask - start.mask).toBeGreaterThan(title.clientWidth / 2);
+  expect(end.text).toBeCloseTo(start.text, 1);
 });
 
 it("思考过程随流式状态展开和收起，用户手动选择优先", async () => {
@@ -80,6 +95,7 @@ it("思考过程随流式状态展开和收起，用户手动选择优先", asyn
   await using screen = await render(<Harness />);
   await expect.element(screen.getByText("完整思考摘要", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "结束思考", exact: true }).click();
+  expect(screen.container.querySelector(".agent-shimmer-mask")).toBeNull();
   await expect.poll(() => screen.getByText("完整思考摘要", { exact: true }).query()).toBeNull();
   await screen.getByRole("button", { name: /思考摘要/ }).click();
   await expect.element(screen.getByText("完整思考摘要", { exact: true })).toBeVisible();

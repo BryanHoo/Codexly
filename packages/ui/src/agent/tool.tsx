@@ -21,6 +21,7 @@ import {
 } from "../core/trace.js";
 import { CodeBlock, CodeBlockContent } from "../core/code-block.js";
 import { useAgentTranslation } from "./locale.js";
+import { Shimmer } from "./shimmer.js";
 import { renderAcpToolContent } from "./acp-tool-content.js";
 import {
   OperationDetailsContext,
@@ -125,7 +126,9 @@ export function ToolHeader({
         <TraceIcon>
           <TraceStatusIcon status={iconStatus} fallback={icon ?? <Wrench />} />
         </TraceIcon>
-        <TraceTitle>{title}</TraceTitle>
+        <Shimmer as={TraceTitle} active={status === "running"}>
+          {title}
+        </Shimmer>
         {duration === undefined ? null : <TraceDescription>{duration}</TraceDescription>}
       </TraceLine>
     </Trigger>

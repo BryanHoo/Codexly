@@ -70,7 +70,9 @@ describe("task timeline reasoning", () => {
     expect(reasoning).toBeDefined();
     expect(reasoning).toContain("trace-collapsible");
     expect(reasoning).toContain('aria-expanded="true"');
-    expect(reasoning).toMatch(/<span[^>]*data-slot="trace-title"[^>]*>正在分析问题<\/span>/u);
+    expect(reasoning).toMatch(
+      /data-slot="trace-title"[^>]*>(?:<span\b[^>]*>)*正在分析问题<\/span>/u,
+    );
     expect(markup).not.toContain("正在推理");
     expect(reasoning).toContain("lucide-loader-circle");
   });

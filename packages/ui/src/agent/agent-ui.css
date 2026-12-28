@@ -196,19 +196,47 @@
   min-height: 1.5rem;
   line-height: 1.5rem;
 }
-/* 长时间等待输出时只改变文字透明度，避免 WebKit 每帧为渐变重新绘制文字蒙版。 */
-.agent-shimmer,
-.agent-trace-line[data-status="running"] [data-slot="trace-title"] {
-  color: var(--ui-color-text);
-  animation: agent-shimmer 2s ease-in-out infinite;
+
+.agent-shimmer {
+  color: var(--ui-color-text-muted);
+}
+
+/* 只移动静态渐变蒙版，避免 WebKit 逐帧重绘文字渐变。短文案收窄光带，长标题保留柔和边缘。 */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .agent-shimmer {
+    color: light-dark(var(--ui-color-text), #f5f7fb);
+    overflow: clip;
+  }
+  .agent-shimmer-mask {
+    --shimmer-travel: 30%;
+    --shimmer-width: min(12%, 2.2em);
+    display: block;
+    margin-inline: -100%;
+    mask-image: linear-gradient(
+      105deg,
+      rgb(0 0 0 / 62%) calc(50% - var(--shimmer-width)),
+      black 50%,
+      rgb(0 0 0 / 62%) calc(50% + var(--shimmer-width))
+    );
+    animation: agent-shimmer 2s linear infinite;
+  }
+  /* 蒙版宽度是文案的三倍。内层按同一时间轴反向等距平移，文字和省略号保持原位。 */
+  .agent-shimmer-mask > span {
+    --shimmer-travel: -90%;
+    display: block;
+    margin-inline: calc(100% / 3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    animation: inherit;
+  }
 }
 @keyframes agent-shimmer {
-  0%,
-  100% {
-    opacity: 0.78;
+  from {
+    transform: translateX(calc(-1 * var(--shimmer-travel)));
   }
-  50% {
-    opacity: 1;
+  84%,
+  to {
+    transform: translateX(var(--shimmer-travel));
   }
 }
 
@@ -455,11 +483,6 @@ button.agent-process-header:hover {
   .agent-welcome-suggestions,
   .agent-command-surface:not([hidden]),
   .agent-submit-icon {
-    animation: none;
-  }
-  .agent-shimmer,
-  .agent-trace-line[data-status="running"] [data-slot="trace-title"] {
-    color: var(--ui-color-text-muted);
     animation: none;
   }
   .agent-trace-trigger,

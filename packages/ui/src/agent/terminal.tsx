@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { useAgentTranslation } from "./locale.js";
+import { Shimmer } from "./shimmer.js";
 import { Trace, TraceLine, TraceIcon, TraceTitle } from "../core/trace.js";
 import {
   CodeBlock,
@@ -144,7 +145,9 @@ export function TerminalTitle({ children, className, ...props }: TerminalTitlePr
       <TraceIcon>
         <TerminalIcon />
       </TraceIcon>
-      <TraceTitle>{children}</TraceTitle>
+      <Shimmer as={TraceTitle} active={isStreaming}>
+        {children}
+      </Shimmer>
     </TraceLine>
   );
 }

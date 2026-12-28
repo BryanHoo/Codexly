@@ -6,7 +6,7 @@
 
 本地优化包括真实 DOM 的分页会话、屏外绘制跳过、流式绘制前的滚动校准、阅读锚点补偿、折叠输出卸载、增量 Markdown 与按需高亮。它们不修改 ACP 共享传输协议。
 
-视觉与状态对齐 [Trace 官方 Replay](https://ui.shadcn.com/docs/components/base/trace)：共享状态图标、运行标题明暗变化、自动思考展开与可完成退出的折叠。新增条目使用有界、稳定身份的原生入场动画；历史和 token 更新不重放，遵循减弱动态效果设置，不引入动画库。
+视觉与状态对齐 [Trace 官方 Replay](https://ui.shadcn.com/docs/components/base/trace)：共享状态图标、运行标题渐变扫光、自动思考展开与可完成退出的折叠。新增条目使用有界、稳定身份的原生入场动画；历史和 token 更新不重放，遵循减弱动态效果设置，不引入动画库。
 
 上游组件遵循以下 MIT 许可。
 MIT License
