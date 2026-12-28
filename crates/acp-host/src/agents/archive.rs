@@ -1,7 +1,10 @@
 use super::*;
+use futures_util::{StreamExt, TryStreamExt, stream};
 use sha2::{Digest, Sha512};
 use std::time::Duration;
 use tokio::{io::AsyncWriteExt, time::timeout};
+
+mod ranges;
 
 const DOWNLOAD: &str = "ACP_AGENT_INSTALL_FAILED:下载 Agent 安装包失败";
 const INVALID: &str = "ACP_AGENT_INSTALL_FAILED:安装包校验失败";
@@ -87,7 +90,7 @@ impl Catalog {
             .build()
             .map_err(|_| DOWNLOAD)?;
         self.report(engine, json!({"stage":"downloading","received":0}));
-        let mut response = client
+        let response = client
             .get(url)
             .send()
             .await
@@ -105,7 +108,13 @@ impl Catalog {
             .map_err(|_| DOWNLOAD)?;
         let budget = (length.unwrap_or(0) / (48 * 1024)).clamp(1800, 7200);
         timeout(Duration::from_secs(budget), async {
-            while let Some(chunk) = response.chunk().await.map_err(|_| DOWNLOAD)? {
+            let started = tokio::time::Instant::now();
+            let mut can_split = response
+                .headers()
+                .get("accept-ranges")
+                .is_some_and(|v| v == "bytes");
+            let mut chunks = response.bytes_stream().map_err(|_| DOWNLOAD).boxed();
+            while let Some(chunk) = chunks.try_next().await? {
                 received += chunk.len() as u64;
                 if received > LIMIT {
                     return Err(INVALID);
@@ -117,6 +126,20 @@ impl Catalog {
                     progress["total"] = json!(total);
                 }
                 self.report(engine, progress);
+                // 仅慢速大文件切换到分段下载。首段不受支持时继续使用原始响应。
+                if can_split
+                    && let Some(total) = length
+                    && ranges::should_split(total, received, started.elapsed())
+                {
+                    can_split = false;
+                    let mut parts = ranges::remaining(&client, url, received, total);
+                    if let Some(Ok(first)) = parts.next().await {
+                        chunks = stream::iter([Ok(first)])
+                            .chain(parts)
+                            .map_ok(Into::into)
+                            .boxed();
+                    }
+                }
             }
             file.flush().await.map_err(|_| DOWNLOAD)
         })

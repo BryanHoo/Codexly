@@ -91,7 +91,7 @@ git push origin "v${RELEASE_VERSION}"
 
 日常 CI 由 PR 触发。合并或直接推送 `main` 时无需重复运行三套检查。桌面原生 WebView 检查也可手动触发，并按现有计划运行。推送版本标签会触发完整的联合发布检查。
 
-Web E2E 在 Windows 上的任务上限为 45 分钟，在 Ubuntu 上为 30 分钟。E2E 包含浏览器及系统依赖安装、构建和测试。普通 CI 的质量任务上限为 30 分钟，其中 Linux 还运行完整覆盖率检查。覆盖率阈值和性能预算保持独立校验。
+联合发布时，Windows 和 Ubuntu 的 Web E2E 任务上限均为 45 分钟。普通 CI 的 Web E2E 上限为 Windows 45 分钟、Ubuntu 30 分钟。E2E 包含浏览器及系统依赖安装、构建和测试。普通 CI 的质量任务上限为 30 分钟，其中 Linux 还运行完整覆盖率检查。覆盖率阈值和性能预算保持独立校验。
 
 发布完成后确认 `Release` 工作流成功，检查 npm 版本，以及 GitHub Release 的 Windows、Ubuntu、macOS 安装包、`latest.json` 和对应签名。更新清单中的版本与下载地址必须指向本次发布；只有全部任务成功、联合 Release 已公开且产物齐全，才算发布完成。
 

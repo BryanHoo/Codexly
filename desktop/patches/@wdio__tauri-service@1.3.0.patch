@@ -1,5 +1,5 @@
 diff --git a/dist/cjs/index.js b/dist/cjs/index.js
-index 6b7af77b7d4e8b59ff12771e6cf35bbc92fcea31..4598ed656c521a83e025ddfcca18ab993a2cb969 100644
+index 6b7af77b7d4e8b59ff12771e6cf35bbc92fcea31..d4c22aa5097e0953c4bd1aeb702dfc432fede66c 100644
 --- a/dist/cjs/index.js
 +++ b/dist/cjs/index.js
 @@ -1141,8 +1141,12 @@ async function diagnoseTauriEnvironment(binaryPath, options = {}) {
@@ -15,6 +15,15 @@ index 6b7af77b7d4e8b59ff12771e6cf35bbc92fcea31..4598ed656c521a83e025ddfcca18ab99
      };
      const driverResult = await ensureTauriDriver(driverOptions);
      if (nativeUtils.isErr(driverResult)) {
+@@ -2036,7 +2040,7 @@ class TauriLaunchService {
+         // resolved. msedgedriver is a single machine-global driver, so one check
+         // (matched to the first resolved binary) covers every instance. Keep this
+         // outside the resolution loop: a break here would skip the remaining caps.
+-        if (process.platform === 'win32' && firstResolvedBinaryPath !== undefined) {
++        if (!isEmbedded && process.platform === 'win32' && firstResolvedBinaryPath !== undefined) {
+             const autoDownloadEdgeDriver = this.options.autoDownloadEdgeDriver ?? true;
+             log$6.debug('Checking Edge WebDriver compatibility...');
+             const edgeDriverResult = await ensureMsEdgeDriver(firstResolvedBinaryPath, autoDownloadEdgeDriver);
 @@ -2561,6 +2565,7 @@ class TauriLaunchService {
      async diagnoseEnvironment(binaryPath) {
          const results = await diagnoseTauriEnvironment(binaryPath, {
@@ -44,7 +53,7 @@ index 6b7af77b7d4e8b59ff12771e6cf35bbc92fcea31..4598ed656c521a83e025ddfcca18ab99
              }
              mockStore.clear();
 diff --git a/dist/esm/index.js b/dist/esm/index.js
-index 160a6f513fd6897758a08e00f7b1d4c79d821234..364f1c13a8fef05893f1d6b29c5a5f99be3f99c3 100644
+index 160a6f513fd6897758a08e00f7b1d4c79d821234..fe01dda9538f089e3ce4652f4450e45b6b9d961b 100644
 --- a/dist/esm/index.js
 +++ b/dist/esm/index.js
 @@ -1137,8 +1137,12 @@ async function diagnoseTauriEnvironment(binaryPath, options = {}) {
@@ -60,6 +69,15 @@ index 160a6f513fd6897758a08e00f7b1d4c79d821234..364f1c13a8fef05893f1d6b29c5a5f99
      };
      const driverResult = await ensureTauriDriver(driverOptions);
      if (isErr(driverResult)) {
+@@ -2032,7 +2036,7 @@ class TauriLaunchService {
+         // resolved. msedgedriver is a single machine-global driver, so one check
+         // (matched to the first resolved binary) covers every instance. Keep this
+         // outside the resolution loop: a break here would skip the remaining caps.
+-        if (process.platform === 'win32' && firstResolvedBinaryPath !== undefined) {
++        if (!isEmbedded && process.platform === 'win32' && firstResolvedBinaryPath !== undefined) {
+             const autoDownloadEdgeDriver = this.options.autoDownloadEdgeDriver ?? true;
+             log$6.debug('Checking Edge WebDriver compatibility...');
+             const edgeDriverResult = await ensureMsEdgeDriver(firstResolvedBinaryPath, autoDownloadEdgeDriver);
 @@ -2557,6 +2561,7 @@ class TauriLaunchService {
      async diagnoseEnvironment(binaryPath) {
          const results = await diagnoseTauriEnvironment(binaryPath, {

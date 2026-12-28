@@ -4,8 +4,16 @@
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-28
+
+### 新增
+
+- 审批计划时可以展开预览，查看完整内容后再决定是否执行。
+
 ### 改进
 
+- Web 和桌面端共用 Rust ACP 宿主。安装智能体时，若大文件下载缓慢且服务器支持分段请求，会自动并行下载剩余内容。
+- 长会话和长篇 Markdown 回复按可见区域分段渲染，减少滚动时的卡顿。
 - 大附件翻页时减少重复读写，重看历史图片时复用已校验的缩略图。预览附件期间，空闲任务仍可发送消息。
 - 较长的单回合历史可以单独占满一页，切换任务时减少重复扫描，关闭源码预览后停止无用的高亮计算。
 - 文件搜索繁忙时自动排队，缓存命中仍可直接返回。大项目翻页时可复用空余缓存，过期索引自动释放。
@@ -14,6 +22,10 @@
 - 长会话可分段导出为 JSON，取消原有的 64 MiB 上限。普通音视频附件按文件额度处理，项目待办可保留更多附件。
 - AI 自定义生成规则可保存至 4,000 字符，提示词优化支持更长的草稿。
 - 桌面终端根据可用处理器调整会话数，长粘贴分块发送，可用 Ctrl+C 中断。
+
+### 修复
+
+- 修复 Claude 会话分支恢复时丢失配置、Codex 首次发送失败以及桌面端启动时可能崩溃的问题。
 
 ## [0.71.3] - 2026-12-23
 
@@ -1592,7 +1604,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.71.3...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.72.0...HEAD
+[0.72.0]: https://github.com/BryanHoo/Codexly/compare/v0.71.3...v0.72.0
 [0.71.3]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.3
 [0.71.2]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.2
 [0.71.1]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.1
