@@ -52,7 +52,7 @@ pub fn prepare(
     if project_id.is_empty() || !root.is_absolute() {
         return Err(CatalogError::InvalidMessage);
     }
-    let scope = json!({"id":project_id,"kind":if project_id=="temporary" {"temporary"}else{"project"},"rootPath":root,"runtimeWorkspaceRoots":[root]});
+    let scope = crate::acp_workspace::scope(project_id, root);
     Ok((
         scope,
         json!({"preferences":preferences,"request":{"purpose":purpose,"text":text}}),

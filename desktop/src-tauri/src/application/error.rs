@@ -115,6 +115,17 @@ impl Serialize for AppError {
     }
 }
 
+impl From<codexly_service::acp_workspace::Error> for AppError {
+    fn from(value: codexly_service::acp_workspace::Error) -> Self {
+        use codexly_service::{acp_workspace::Error, project_root::RootError};
+        match value {
+            Error::Project(RootError::Catalog(error)) => Self::LocalCatalog(error),
+            Error::Project(RootError::Missing) => Self::Acp("ACP project not found".into()),
+            _ => Self::FilesystemRequestFailed,
+        }
+    }
+}
+
 impl From<codexly_service::acp_plan_service::PlanError> for AppError {
     fn from(value: codexly_service::acp_plan_service::PlanError) -> Self {
         use codexly_service::acp_plan_service::PlanError;

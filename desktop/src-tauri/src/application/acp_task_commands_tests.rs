@@ -165,22 +165,26 @@ async fn temporary_scope_should_follow_the_registered_task_after_root_change() {
     temporary_workspace_settings::save_root(data.path(), &root)
         .await
         .unwrap();
+    let catalog = crate::infrastructure::local_catalog::LocalCatalog::at(data.path()).unwrap();
+    let access = codexly_service::acp_workspace::Access::Managed(data.path());
+    let default = access.project_scope(&catalog, "temporary").await.unwrap();
     assert_eq!(
-        super::temporary_root(data.path(), None).await.unwrap(),
-        root
+        default["rootPath"],
+        codexly_service::local_catalog::project_path(&root)
     );
     let foreign = tempfile::tempdir().unwrap();
+    let task = json!({"id":"foreign","projectId":null,"cwd":foreign.path()});
+    assert!(access.task(&catalog, &task).await.is_err());
     assert_eq!(
-        super::temporary_root(data.path(), foreign.path().to_str())
-            .await
-            .unwrap(),
-        root
+        access.catalog_scope(&catalog, &task).await.unwrap(),
+        (default, true)
     );
+    // 分支与原任务共用 cwd，分支自身没有同名索引。
+    let fork = json!({"id":"fork","projectId":null,"cwd":bound});
+    let (route, cwd) = access.task(&catalog, &fork).await.unwrap();
     assert_eq!(
-        // 分支与原任务共用 cwd，分支自身没有同名索引。
-        super::temporary_root(data.path(), bound.to_str())
-            .await
-            .unwrap(),
-        bound
+        route["rootPath"],
+        codexly_service::local_catalog::project_path(&bound)
     );
+    assert_eq!(std::path::Path::new(&cwd), bound);
 }

@@ -2110,9 +2110,16 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
         .status,
     ).toBe(400);
 
-    const limited = (await restricted.listen(listen)) + "/v1/temporary";
+    const limitedOrigin = await restricted.listen(listen);
+    const limited = limitedOrigin + "/v1/temporary";
     expect((await fetch(limited + path)).status).toBe(400);
     expect((await post(limited + "/submissions", { ...prompt, taskId })).status).toBe(400);
+    // 另一端登记的项目即使直接使用项目根，也必须受当前 Web 实例的目录限制。
+    const project = seedProject(store, "旧项目", before);
+    const endpoint = limitedOrigin + "/v1/projects/" + project.id;
+    const denied = await post(endpoint + "/tasks", { engine: "codex" });
+    expect(denied.status).toBe(400);
+    expect(await denied.json()).toMatchObject({ code: "PROJECT_PATH_OUTSIDE_WORKSPACE" });
 
     // 两个实例共享同一宿主，各自的默认目录不能互相覆盖。
     const peer = (await first.listen(listen)) + "/v1/temporary";

@@ -39,6 +39,15 @@ pub fn map_project(value: &Value) -> Result<Project, CatalogError> {
         }],
     })
 }
+/// 目录以显式 null 表示临时任务，缺失或畸形的项目字段不能自动取得临时工作区权限。
+pub(crate) fn task_project_id(row: &Value) -> Result<&str, CatalogError> {
+    match row.get("projectId") {
+        Some(Value::Null) => Ok("temporary"),
+        Some(Value::String(id)) if !id.is_empty() && id != "temporary" => Ok(id),
+        _ => Err(CatalogError::InvalidMessage),
+    }
+}
+
 pub fn map_task(value: &Value) -> Result<AgentTask, CatalogError> {
     let seconds = value["updatedAt"]
         .as_f64()
@@ -178,7 +187,7 @@ impl LocalCatalog {
 
     pub async fn owned_task(&self, project_id: &str, task_id: &str) -> Result<Value, CatalogError> {
         let task = self.call("task.read", json!({"id":task_id})).await?;
-        if task.is_null() || task["projectId"].as_str().unwrap_or("temporary") != project_id {
+        if task["id"] != task_id || task_project_id(&task)? != project_id {
             return Err(CatalogError::InvalidMessage);
         }
         Ok(task)

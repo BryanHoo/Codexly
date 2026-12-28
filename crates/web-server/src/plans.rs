@@ -149,7 +149,7 @@ pub async fn save(State(state): State<App>, Path(id): Path<String>, body: Input)
             &id,
             input,
             |project, engine, values| async move {
-                let scope = submissions::project(&state, &project)
+                let scope = tasks::workspace_scope(&state, &project, None)
                     .await
                     .map_err(|_| PlanError::FilesystemRequestFailed)?;
                 host::call(

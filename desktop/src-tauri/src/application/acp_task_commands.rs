@@ -1,31 +1,8 @@
 use super::{error::AppError, state::AppState};
-use crate::infrastructure::{app_data, local_catalog::LocalCatalog, temporary_workspace_settings};
+use crate::infrastructure::{app_data, local_catalog::LocalCatalog};
+use codexly_service::acp_workspace::Access;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
-
-async fn temporary_root(
-    directory: &std::path::Path,
-    cwd: Option<&str>,
-) -> Result<std::path::PathBuf, AppError> {
-    // 分支沿用父任务的工作区。只接受私有索引或旧版受管目录确认的路径，不能直接信任任务 cwd。
-    if let Some(path) = cwd
-        && let Ok(root) = crate::infrastructure::temporary_workspace::canonical_workspace(
-            directory,
-            std::path::Path::new(path),
-        )
-        .await
-    {
-        return Ok(root);
-    }
-    // 旧任务可能直接使用当前默认根。宿主会再次核对任务 cwd 与授权根是否一致。
-    let root = temporary_workspace_settings::read_root(directory)
-        .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
-    tokio::fs::create_dir_all(&root)
-        .await
-        .map_err(|_| AppError::FilesystemRequestFailed)?;
-    Ok(root)
-}
 
 fn has_prompt_input(method: &str, params: &Value) -> bool {
     matches!(
@@ -240,30 +217,13 @@ async fn request_with_input(
     let operation = async {
         let directory = app_data::directory(&app).map_err(|_| AppError::FilesystemRequestFailed)?;
         let catalog = LocalCatalog::at(&directory)?;
-        let scope = async |cwd: Option<&str>| {
-            let root = if project_id == "temporary" {
-                temporary_root(&directory, cwd).await?
-            } else {
-                let project = catalog
-                    .call("project.read", json!({"id":project_id}))
-                    .await?;
-                project["path"]
-                    .as_str()
-                    .filter(|path| !path.is_empty())
-                    .ok_or(AppError::FilesystemRequestFailed)?
-                    .into()
-            };
-            let root = root.to_string_lossy();
-            Ok::<_, AppError>(
-                json!({"id":project_id,"kind":if project_id=="temporary" {"temporary"} else {"project"},
-                "rootPath":root,"runtimeWorkspaceRoots":[root]}),
-            )
-        };
+        let access = Access::Managed(&directory);
         if method == "prompt.stop" {
+            let scope = access.project_scope(&catalog, &project_id).await?;
             return state
                 .acp
                 .host
-                .request(&app, &method, Some(scope(None).await?), params)
+                .request(&app, &method, Some(scope), params)
                 .await;
         }
         let task_id = params["taskId"]
@@ -300,7 +260,21 @@ async fn request_with_input(
         } else {
             None
         };
-        let scope = scope(owned_task["cwd"].as_str()).await?;
+        let scope = match method.as_str() {
+            // 订阅和中断只定位已有视图，不能因工作树已移除而无法释放租约或停止运行。
+            "task.retain" | "task.release" | "turn.interrupt" => {
+                access.project_scope(&catalog, &project_id).await?
+            }
+            "task.read" | "task.rename" | "task.pin" | "task.archive" | "task.unarchive"
+            | "task.delete" => {
+                let (scope, local_only) = access.catalog_scope(&catalog, &owned_task).await?;
+                if method == "task.read" && local_only {
+                    params["localOnly"] = json!(true);
+                }
+                scope
+            }
+            _ => access.task(&catalog, &owned_task).await?.0,
+        };
         // 队列与立即发送共用附件授权，不能让排队接口绕过上传和历史引用校验。
         if has_prompt_input(&method, &params) {
             let (mut input, references) = super::acp_input::prepare(

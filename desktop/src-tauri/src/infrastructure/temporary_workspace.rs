@@ -5,11 +5,12 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use super::temporary_workspace_settings::{self, index_path, task_workspace, write_json};
+use super::temporary_workspace_settings::{
+    self, WORKSPACE_PREFIX, index_path, task_workspace, write_json,
+};
 use tokio::fs;
 
-const WORKSPACE_DIRECTORY: &str = "temporary-workspaces";
-const WORKSPACE_PREFIX: &str = "task-";
+pub use super::temporary_workspace_settings::canonical_workspace;
 static WORKSPACE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 pub async fn create(app_data: &Path) -> io::Result<PathBuf> {
@@ -44,42 +45,6 @@ pub async fn create(app_data: &Path) -> io::Result<PathBuf> {
         io::ErrorKind::AlreadyExists,
         "failed to allocate a unique temporary workspace",
     ))
-}
-
-pub async fn canonical_workspace(app_data: &Path, workspace: &Path) -> io::Result<PathBuf> {
-    let requested = workspace;
-    let workspace = fs::canonicalize(workspace).await?;
-    let name = workspace
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(invalid_workspace)?;
-    // 索引保存在应用私有目录，根设置改变后仍按创建时的精确路径校验；拒绝符号链接替换。
-    if let Some(registered) = task_workspace(app_data, name).await? {
-        if registered == workspace
-            && requested == workspace
-            && fs::metadata(&workspace).await?.is_dir()
-        {
-            return Ok(workspace);
-        }
-        return Err(invalid_workspace());
-    }
-    let root = fs::canonicalize(app_data.join(WORKSPACE_DIRECTORY)).await?;
-    let has_managed_name = workspace
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with(WORKSPACE_PREFIX));
-
-    // 仅接受受控根目录的直接子目录，阻止路径穿越和符号链接逃逸。
-    if workspace.parent() != Some(root.as_path())
-        || !has_managed_name
-        || !fs::metadata(&workspace).await?.is_dir()
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "temporary workspace is outside the managed directory",
-        ));
-    }
-    Ok(workspace)
 }
 
 pub async fn remove(app_data: &Path, workspace: &Path) -> io::Result<()> {

@@ -17,19 +17,10 @@ fn conflict() -> Response {
 }
 
 pub async fn project(state: &Server, id: &str) -> Result<Value, Response> {
-    if id == "temporary" {
-        let root = &state.temporary_cwd;
-        return Ok(
-            json!({"kind":"temporary","id":id,"rootPath":root,"runtimeWorkspaceRoots":[root]}),
-        );
-    }
-    let project = state
-        .catalog
-        .call("project.read", json!({"id":id}))
+    tasks::access(state)
+        .project_scope(&state.catalog, id)
         .await
-        .map_err(|_| missing())?;
-    let root = project["path"].as_str().ok_or_else(missing)?;
-    Ok(json!({"kind":"project","id":id,"rootPath":root,"runtimeWorkspaceRoots":[root]}))
+        .map_err(tasks::failure)
 }
 
 fn workspace_path(input: &Value) -> Result<Option<&str>, ()> {

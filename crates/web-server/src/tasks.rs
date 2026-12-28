@@ -3,40 +3,60 @@ use axum::{
     extract::Path,
     http::{HeaderMap, Method, Uri},
 };
-use codexly_service::acp_task_management;
+use codexly_service::{
+    acp_task_management,
+    acp_workspace::{Access, Error},
+    local_catalog::project_path,
+    project_root::RootError,
+};
 use std::collections::HashMap;
 type Params = HashMap<String, String>;
 type Reply = Result<Response, Response>;
 
-// 任务记录只用于校验归属，不能用记录中的任意 cwd 扩大宿主可访问的目录。
-pub async fn scope(state: &Server, id: &str, task: &str) -> Result<Value, Response> {
-    let (scope, _) = owned_workspace(state, id, task).await?;
-    Ok(scope)
+pub fn access(state: &Server) -> Access<'_> {
+    Access::Configured {
+        default: &state.temporary_cwd,
+        alias: &state.config.standalone_cwd,
+        roots: &state.config.workspace_roots,
+    }
 }
 
-// 只在项目工作树确实消失时允许管理记录、读取本地历史。存在但未授权的目录、
-// 旧临时目录和 I/O 错误仍沿用原校验，执行、分支和队列始终走严格的 scope。
+pub fn failure(err: Error) -> Response {
+    match err {
+        Error::Temporary => invalid(),
+        Error::Unavailable => error(
+            StatusCode::CONFLICT,
+            "PROJECT_ROOT_INVALID",
+            "Invalid project root",
+        ),
+        Error::Outside => workspace::outside_workspace(),
+        Error::Project(RootError::Missing) => missing(),
+        Error::Project(err) => workspace::root_failure(err),
+    }
+}
+
+async fn owned(state: &Server, id: &str, task: &str) -> Result<Value, Response> {
+    state
+        .catalog
+        .owned_task(id, task)
+        .await
+        .map_err(|_| error(StatusCode::NOT_FOUND, "TASK_NOT_FOUND", "Task not found"))
+}
+
+pub async fn scope(state: &Server, id: &str, task: &str) -> Result<Value, Response> {
+    Ok(owned_workspace(state, id, task).await?.0)
+}
+
 pub async fn catalog_scope(
     state: &Server,
     id: &str,
     task: &str,
 ) -> Result<(Value, bool), Response> {
-    match scope(state, id, task).await {
-        Ok(scope) => Ok((scope, false)),
-        Err(err) if id != "temporary" && err.status() == StatusCode::BAD_REQUEST => {
-            let record = state
-                .catalog
-                .owned_task(id, task)
-                .await
-                .map_err(|_| missing())?;
-            let path = std::path::Path::new(record["cwd"].as_str().ok_or_else(invalid)?);
-            if catalog::allowed_missing_worktree(&state.config.workspace_roots, path).await {
-                return Ok((submissions::project(state, id).await?, true));
-            }
-            Err(err)
-        }
-        Err(err) => Err(err),
-    }
+    let record = owned(state, id, task).await?;
+    access(state)
+        .catalog_scope(&state.catalog, &record)
+        .await
+        .map_err(failure)
 }
 
 pub async fn owned_workspace(
@@ -44,32 +64,11 @@ pub async fn owned_workspace(
     id: &str,
     task: &str,
 ) -> Result<(Value, String), Response> {
-    let record = state
-        .catalog
-        .owned_task(id, task)
+    let record = owned(state, id, task).await?;
+    access(state)
+        .task(&state.catalog, &record)
         .await
-        .map_err(|_| error(StatusCode::NOT_FOUND, "TASK_NOT_FOUND", "Task not found"))?;
-    let cwd = record["cwd"].as_str().ok_or_else(invalid)?;
-    if id == "temporary" && std::path::Path::new(cwd) != state.temporary_cwd {
-        // 仅已核实归属的历史任务可沿用旧目录。按真实路径检查本次启动的目录限制，
-        // 保留原始 cwd 与会话绑定一致，不能把旧目录作为新任务的默认目录。
-        if !std::path::Path::new(cwd).is_absolute() {
-            return Err(invalid());
-        }
-        let root = codexly_service::workspace::canonical_root(cwd)
-            .await
-            .map_err(|_| invalid())?;
-        if !catalog::allowed(state, &root).await {
-            return Err(invalid());
-        }
-        // 将本次已授权的旧目录交给宿主复核。新任务仍走 task_workspace 的默认目录限制。
-        let root = codexly_service::local_catalog::project_path(&root);
-        return Ok((
-            json!({"kind":"temporary","id":id,"rootPath":root,"runtimeWorkspaceRoots":[root]}),
-            cwd.to_owned(),
-        ));
-    }
-    task_workspace(state, id, Some(cwd)).await
+        .map_err(failure)
 }
 
 pub async fn workspace_scope(
@@ -77,47 +76,22 @@ pub async fn workspace_scope(
     id: &str,
     path: Option<&str>,
 ) -> Result<Value, Response> {
-    let (mut scope, cwd) = task_workspace(state, id, path).await?;
-    scope["rootPath"] = json!(cwd);
-    scope["runtimeWorkspaceRoots"] = json!([cwd]);
-    Ok(scope)
+    access(state)
+        .preview_scope(&state.catalog, id, path)
+        .await
+        .map_err(failure)
 }
 
-// 同一项目的所有任务共享一个宿主路由。工作树只决定任务 cwd，不能改变路由的项目根。
 pub async fn task_workspace(
     state: &Server,
     id: &str,
     path: Option<&str>,
 ) -> Result<(Value, String), Response> {
-    let scope = submissions::project(state, id).await?;
-    if id != "temporary"
-        && !tokio::fs::metadata(scope["rootPath"].as_str().ok_or_else(invalid)?)
-            .await
-            .is_ok_and(|m| m.is_dir())
-    {
-        return Err(error(
-            StatusCode::CONFLICT,
-            "PROJECT_ROOT_INVALID",
-            "Invalid project root",
-        ));
-    }
-    if let Some(path) = path
-        && scope["rootPath"] != path
-        // 仅兼容启动时配置的别名，不接受客户端指定的其他临时目录。
-        && !(id == "temporary" && std::path::Path::new(path) == state.config.standalone_cwd)
-    {
-        if id == "temporary" {
-            return Err(invalid());
-        }
-        let resolved = workspace::authorized_root(state, id, path).await?;
-        // 与 Git 工作树和桌面任务保持同一规范路径，避免 Windows 前缀差异导致后续提交被拒绝。
-        return Ok((
-            scope,
-            codexly_service::local_catalog::project_path(&resolved),
-        ));
-    }
-    let cwd = scope["rootPath"].as_str().ok_or_else(invalid)?.to_owned();
-    Ok((scope, cwd))
+    let (scope, cwd) = access(state)
+        .resolve(&state.catalog, id, path)
+        .await
+        .map_err(failure)?;
+    Ok((scope, project_path(&cwd)))
 }
 
 #[derive(Deserialize)]

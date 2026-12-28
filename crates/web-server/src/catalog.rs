@@ -1,5 +1,6 @@
 use super::*;
 use axum::http::HeaderMap;
+use codexly_service::acp_workspace::allowed_missing_worktree;
 use codexly_service::local_catalog::CatalogError;
 use codexly_service::workspace::allowed_in;
 
@@ -426,32 +427,6 @@ pub async fn acknowledge(State(state): State<App>, body: Input) -> Response {
 
 pub async fn allowed(state: &Server, path: &std::path::Path) -> bool {
     allowed_in(&state.config.workspace_roots, path).await
-}
-
-pub async fn allowed_missing_worktree(roots: &[PathBuf], path: &std::path::Path) -> bool {
-    if !path.is_absolute()
-        || path
-            .components()
-            .any(|c| c == std::path::Component::ParentDir)
-    {
-        return false;
-    }
-    // 仅缺失的目录可以向上回溯。失效链接也有元数据，不能跳过它去授权上层目录。
-    for ancestor in path.ancestors() {
-        match tokio::fs::symlink_metadata(ancestor).await {
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
-            Ok(_) if ancestor != path => {
-                // 先解析最近的现存目录，让盘符前缀、目录别名与白名单使用同一种表示。
-                let Ok(parent) = tokio::fs::canonicalize(ancestor).await else {
-                    return false;
-                };
-                return tokio::fs::metadata(&parent).await.is_ok_and(|m| m.is_dir())
-                    && allowed_in(roots, &parent).await;
-            }
-            _ => return false,
-        }
-    }
-    false
 }
 
 pub async fn completed(State(state): State<App>, input: Input) -> Result<Json<Value>, Response> {

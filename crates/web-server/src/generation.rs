@@ -64,7 +64,7 @@ pub async fn generate(
         if body.as_object().is_none_or(|o| o.len() != 1) {
             return Err(invalid());
         }
-        let project = submissions::project(&state, id).await?;
+        let project = tasks::workspace_scope(&state, id, None).await?;
         (
             PathBuf::from(project["rootPath"].as_str().ok_or_else(invalid)?),
             body["text"].as_str().ok_or_else(invalid)?.to_owned(),

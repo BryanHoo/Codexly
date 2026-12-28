@@ -30,10 +30,18 @@ pub async fn resolve(
     let row = catalog
         .call("project.read", serde_json::json!({"id": project_id}))
         .await?;
+    resolve_row(&row, root_path).await
+}
+
+// 已为宿主路由读取项目时，工作树校验使用同一份快照，避免重关联期间读到两个不同的项目根。
+pub(crate) async fn resolve_row(
+    row: &serde_json::Value,
+    root_path: &str,
+) -> Result<(PathBuf, String), RootError> {
     if row.is_null() {
         return Err(RootError::Missing);
     }
-    let project = map_project(&row)?;
+    let project = map_project(row)?;
     let canonical = workspace::canonical_root(root_path)
         .await
         .map_err(|_| RootError::Invalid)?;

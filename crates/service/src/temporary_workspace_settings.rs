@@ -106,6 +106,42 @@ pub async fn task_workspace(app_data: &Path, task_id: &str) -> io::Result<Option
     }
 }
 
+pub const WORKSPACE_PREFIX: &str = "task-";
+
+/// 只有受管目录可随任务删除。宿主确认的外部会话只能恢复执行权限，不能进入这里。
+pub async fn canonical_workspace(app_data: &Path, requested: &Path) -> io::Result<PathBuf> {
+    let root = fs::canonicalize(requested).await?;
+    if !fs::metadata(&root).await?.is_dir() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    check_managed(app_data, requested, &root).await?;
+    Ok(root)
+}
+
+pub(crate) async fn check_managed(
+    app_data: &Path,
+    requested: &Path,
+    root: &Path,
+) -> io::Result<()> {
+    let name = root
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or(io::ErrorKind::PermissionDenied)?;
+    // 分支可能共用父任务的目录。按目录名查创建时的精确路径，切换默认根不影响旧索引。
+    if let Some(registered) = task_workspace(app_data, name).await? {
+        if registered == root && requested == root {
+            return Ok(());
+        }
+    } else if name.starts_with(WORKSPACE_PREFIX) {
+        // 无索引的旧版本只允许默认受管根下的直接子目录。
+        let managed = fs::canonicalize(app_data.join("temporary-workspaces")).await?;
+        if root.parent() == Some(managed.as_path()) {
+            return Ok(());
+        }
+    }
+    Err(io::ErrorKind::PermissionDenied.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

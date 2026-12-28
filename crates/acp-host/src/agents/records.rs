@@ -1,8 +1,9 @@
+pub(super) use codexly_service::acp_records::read_limited;
 use codexly_service::{atomic_file, valid_agent_engine};
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, Write},
     path::Path,
 };
 use uuid::Uuid;
@@ -59,32 +60,6 @@ pub fn registration(v: &Value, stored: bool) -> bool {
 // 缺失与损坏必须区分，损坏的配置不能被发现流程静默覆盖。
 pub(super) fn read_json(dir: &Path, engine: &str) -> io::Result<Option<Value>> {
     read_limited(dir, engine, LIMIT)
-}
-
-pub(super) fn read_limited(dir: &Path, engine: &str, limit: usize) -> io::Result<Option<Value>> {
-    match fs::symlink_metadata(dir) {
-        Ok(meta) if meta.is_dir() => (),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        _ => return Err(io::ErrorKind::InvalidInput.into()),
-    }
-    let path = dir.join(format!("{engine}.json"));
-    match fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Ok(meta) if !meta.is_file() || meta.len() > limit as u64 => {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        other => {
-            other?;
-        }
-    }
-    let mut bytes = Vec::new();
-    fs::File::open(path)?
-        .take(limit as u64 + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > limit {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    Ok(Some(serde_json::from_slice(&bytes)?))
 }
 
 pub fn read(dir: &Path, engine: &str) -> io::Result<Value> {

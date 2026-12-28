@@ -98,31 +98,10 @@ async fn preview_scope(
     project_id: &str,
     workspace_path: Option<&str>,
 ) -> Result<Value, AppError> {
-    let root = if project_id == "temporary" {
-        if workspace_path.is_some() {
-            return Err(AppError::Acp(
-                "Temporary preview workspace cannot be overridden".into(),
-            ));
-        }
-        crate::infrastructure::temporary_workspace_settings::read_root(directory)
-            .await
-            .map_err(|_| AppError::FilesystemRequestFailed)?
-    } else {
-        let catalog = crate::infrastructure::local_catalog::LocalCatalog::at(directory)?;
-        let project = catalog
-            .call("project.read", json!({"id":project_id}))
-            .await?;
-        let path = workspace_path
-            .or_else(|| project["path"].as_str())
-            .ok_or(AppError::FilesystemRequestFailed)?;
-        super::workspace_commands::project_root_from_catalog(&catalog, project_id, path)
-            .await?
-            .0
-    };
-    let root = root.to_string_lossy();
-    Ok(
-        json!({"id":project_id,"kind":if project_id=="temporary"{"temporary"}else{"project"},"rootPath":root,"runtimeWorkspaceRoots":[root]}),
-    )
+    let catalog = crate::infrastructure::local_catalog::LocalCatalog::at(directory)?;
+    Ok(codexly_service::acp_workspace::Access::Managed(directory)
+        .preview_scope(&catalog, project_id, workspace_path)
+        .await?)
 }
 
 /// 全局设置白名单复用共享宿主 Schema；不允许项目方法、路径或动态成员调用。
@@ -207,10 +186,9 @@ mod tests {
         .unwrap();
         assert_eq!(
             scope["rootPath"].as_str().unwrap(),
-            std::fs::canonicalize(&project_root)
-                .unwrap()
-                .to_str()
-                .unwrap()
+            codexly_service::local_catalog::project_path(
+                &std::fs::canonicalize(&project_root).unwrap()
+            )
         );
         assert!(
             preview_scope(

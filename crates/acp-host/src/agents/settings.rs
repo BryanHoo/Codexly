@@ -11,6 +11,7 @@ use agent_client_protocol::{
         },
     },
 };
+use codexly_service::acp_records::{self, INITIALIZATION_LIMIT};
 use tokio::time::{Duration, timeout};
 
 const MODE: &str = "_codexly_v1_mode";
@@ -766,8 +767,6 @@ impl<'a> Session<'a> {
     }
 }
 
-const INITIALIZATION_LIMIT: usize = 576 * 1024;
-
 // 目录来自两端已授权的上传引用或已核对归属的会话记录。保留首次选择顺序，工作目录内的链接不扩大权限。
 pub(super) fn session_roots(
     cwd: &Path,
@@ -837,29 +836,18 @@ pub(super) async fn initialization(
     task: &Value,
     cwd: &Path,
 ) -> Result<Option<Value>> {
-    let dir = base.join("session-initialization");
-    let key = key.to_owned();
-    let Some(record) =
-        spawn_blocking(move || records::read_limited(&dir, &key, INITIALIZATION_LIMIT))
-            .await
-            .map_err(|_| FAILED)?
-            .map_err(|_| FAILED)?
+    let Some(record) = acp_records::initialization(base, key, task)
+        .await
+        .map_err(|_| FAILED)?
     else {
         return Ok(None);
     };
     let pending = record["phase"] == "pending";
     let unsent = record["firstPromptUnsent"] == true;
-    if record["version"] != 1
-        || (!pending && record["phase"] != "done")
-        || record["sessionId"]
-            .as_str()
-            .is_none_or(|s| s.is_empty() || s.len() > 1024)
+    if (!pending && record["phase"] != "done")
         || (record.get("firstPromptUnsent").is_some() && (!unsent || task["provider"] != "codex"))
         || record.get("settings").is_some() != (pending || unsent)
         || (task["sessionId"].is_null() && (!pending || record.get("replacesSessionId").is_some()))
-        || record["taskId"] != task["id"]
-        || record["provider"] != task["provider"]
-        || record.get("projectId") != task.get("projectId")
         || (!task["sessionId"].is_null()
             && record["sessionId"] != task["sessionId"]
             && !(pending && unsent && record["replacesSessionId"] == task["sessionId"]))

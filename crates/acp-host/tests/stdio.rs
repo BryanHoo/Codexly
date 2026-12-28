@@ -3317,10 +3317,11 @@ fn register_agy_peer(dir: &Path, mode: &str) {
 async fn antigravity_restores_explicit_one_shot_approval_only() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
+    let data = root.join("engines/acp");
     let db = LocalCatalog::at(root).unwrap();
-    register_agy_peer(&root.join("宿主 data/agents"), "resume-agy-approval");
-    db.call("task.put",json!({"id":"t","provider":"acp-antigravity-acp","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"测试","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
-    let mut peer = Peer::new(root);
+    register_agy_peer(&data.join("agents"), "resume-agy-approval");
+    db.call("task.put",json!({"id":"t","provider":"acp-antigravity-acp","projectId":null,"cwd":root.canonicalize().unwrap(),"sessionId":"hidden-session","title":"测试","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::in_directory(root, "", &data);
     let config = task_request(
         &mut peer,
         &db,
@@ -3335,9 +3336,18 @@ async fn antigravity_restores_explicit_one_shot_approval_only() {
         "never"
     );
     peer.finish(true).await;
-    let mut peer = Peer::new(root);
-    let mut req = start(root, 1, "temporary");
-    req["method"] = json!("prompt.start");
+    // 模拟桌面接手 Web 的临时会话，从上一个宿主实际写入的绑定恢复工作目录。
+    let task = db.owned_task("temporary", "t").await.unwrap();
+    use codexly_service::acp_workspace::Access;
+    let (scope, cwd) = Access::Managed(root).task(&db, &task).await.unwrap();
+    let web = Access::Configured {
+        default: &data,
+        alias: &data,
+        roots: &[root.to_owned()],
+    };
+    assert_eq!(web.task(&db, &task).await.unwrap(), (scope.clone(), cwd));
+    let mut peer = Peer::in_directory(root, "", &data);
+    let mut req = json!({"id":1,"method":"prompt.start","scope":scope});
     req["params"] = json!({"taskId":"t","input":{"text":"测试","images":[],"files":[],"textAttachments":[],"skills":[]}});
     peer.send(req).await;
     loop {

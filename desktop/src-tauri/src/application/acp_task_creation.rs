@@ -53,26 +53,11 @@ pub(super) async fn create_with_workspace(
             ));
         }
         workspace(directory, &id).await?
-    } else if let Some(path) = workspace_path {
-        super::workspace_commands::project_root_from_catalog(catalog, project, path)
-            .await?
-            .0
     } else {
-        let project = catalog.call("project.read", json!({"id":project})).await?;
-        let path = project["path"]
-            .as_str()
-            .ok_or_else(|| AppError::Acp("ACP project not found".into()))?;
-        let path = tokio::fs::canonicalize(path)
-            .await
-            .map_err(|_| AppError::FilesystemRequestFailed)?;
-        if !tokio::fs::metadata(&path)
-            .await
-            .map_err(|_| AppError::FilesystemRequestFailed)?
-            .is_dir()
-        {
-            return Err(AppError::FilesystemRequestFailed);
-        }
-        path
+        codexly_service::acp_workspace::Access::Managed(directory)
+            .resolve(catalog, project, workspace_path)
+            .await?
+            .1
     };
     let existing = catalog.call("task.read", json!({"id":id})).await?;
     if !existing.is_null() {

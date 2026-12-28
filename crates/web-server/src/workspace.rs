@@ -65,7 +65,7 @@ pub fn failure(e: WorkspaceError) -> Response {
 }
 
 // 保留原有 HTTP 状态，只传递确定的拒绝原因，不暴露宿主路径或系统错误详情。
-fn outside_workspace() -> Response {
+pub fn outside_workspace() -> Response {
     error(
         StatusCode::BAD_REQUEST,
         "PROJECT_PATH_OUTSIDE_WORKSPACE",
@@ -84,32 +84,36 @@ pub async fn root(state: &Server, path: &Params, q: &Params) -> Result<PathBuf, 
     authorized_root(state, id, path).await
 }
 
-pub async fn authorized_root(state: &Server, id: &str, path: &str) -> Result<PathBuf, Response> {
-    let denied = || {
-        error(
+pub fn root_failure(err: codexly_service::project_root::RootError) -> Response {
+    use codexly_service::project_root::RootError;
+    match err {
+        RootError::Missing => error(
+            StatusCode::NOT_FOUND,
+            "PROJECT_NOT_FOUND",
+            "Project not found",
+        ),
+        RootError::Invalid => error(
             StatusCode::BAD_REQUEST,
             "PROJECT_ROOT_INVALID",
             "Invalid project root",
-        )
-    };
+        ),
+        RootError::Catalog(_) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "PROVIDER_ERROR",
+            "Project catalog unavailable",
+        ),
+    }
+}
+
+pub async fn authorized_root(state: &Server, id: &str, path: &str) -> Result<PathBuf, Response> {
     if !std::path::Path::new(path).is_absolute() {
-        return Err(denied());
+        return Err(root_failure(
+            codexly_service::project_root::RootError::Invalid,
+        ));
     }
     let (root, _) = codexly_service::project_root::resolve(&state.catalog, id, path)
         .await
-        .map_err(|err| match err {
-            codexly_service::project_root::RootError::Missing => error(
-                StatusCode::NOT_FOUND,
-                "PROJECT_NOT_FOUND",
-                "Project not found",
-            ),
-            codexly_service::project_root::RootError::Invalid => denied(),
-            codexly_service::project_root::RootError::Catalog(_) => error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "PROVIDER_ERROR",
-                "Project catalog unavailable",
-            ),
-        })?;
+        .map_err(root_failure)?;
     // Git 工作树可能位于注册项目的同级目录。浏览器仍须遵守 CLI 指定的工作区边界。
     if !catalog::allowed(state, &root).await {
         return Err(outside_workspace());

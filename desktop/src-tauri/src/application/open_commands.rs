@@ -136,7 +136,12 @@ pub async fn open_task_attachment(
         .request(
             &app,
             "attachment.export",
-            Some(super::search_commands::acp_scope(&task)?),
+            Some(
+                codexly_service::acp_workspace::Access::Managed(&directory)
+                    .task(&catalog, &task)
+                    .await?
+                    .0,
+            ),
             json!({"taskId":task_id,"attachmentId":attachment_id}),
         )
         .await?;
