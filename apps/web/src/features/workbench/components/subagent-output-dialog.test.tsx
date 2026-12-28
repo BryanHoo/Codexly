@@ -1,4 +1,6 @@
 import { createElement } from "react";
+import { subagentIndex } from "@codexly/frontend-core/subagents";
+import { acpSubagentItemPrefix } from "@codexly/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTaskStore } from "../../conversation/runtime/task-store.js";
@@ -152,6 +154,54 @@ describe("右栏子代理输出", () => {
     expect(html).not.toContain("message-scroller-viewport");
     expect(html.match(/检查缓存/gu)).toHaveLength(1);
     expect(runtimeMock.mock.calls[0]?.[1]).toBe(embedded ? "parent" : "child");
+  });
+
+  it("Codex 重连后只展示本次委派的执行记录，保留其后台续写", () => {
+    const snapshot = makeStore("parent", false).getState().reconstructSnapshot();
+    const turn = snapshot?.turns[0];
+    const user = turn?.items[0];
+    if (!snapshot || !turn || !user) throw new Error("Missing fixture");
+    const prefix = acpSubagentItemPrefix("leaf");
+    const turns = ["旧委派", "后台追加", "新委派"].map((text, index) => ({
+      ...turn,
+      id: text,
+      items: [
+        ...(index === 1 ? [] : [user]),
+        {
+          id: prefix,
+          type: "acp_subagent" as const,
+          sessionId: "leaf",
+          parentSessionId: "root",
+          state: "idle",
+          stopReason: "completed",
+        },
+        { id: prefix + "reply", type: "message" as const, role: "assistant" as const, text },
+      ],
+    }));
+    const store = createTaskStore(
+      { projectId: "project", taskId: "parent" },
+      {
+        checkpoint: { sequence: 0, sessionId: "session" },
+        snapshot: { ...snapshot, engine: "codex", turns },
+      },
+    );
+    runtimeMock.mockReturnValue({ error: null, metadata: snapshot, store });
+    const html = subagentIndex(store.getState()).roots.map((selection) =>
+      renderToStaticMarkup(
+        <SubagentOutputDialog
+          selection={selection}
+          projectId="project"
+          projectRuntime={{} as ProjectRuntimeManager}
+          onClose={vi.fn()}
+        />,
+      ),
+    );
+    expect(html[0]).toContain("旧委派");
+    expect(html[0]).toContain("后台追加");
+    expect(html[0]).not.toContain("新委派");
+    expect(html[1]).toContain("新委派");
+    expect(html[1]).not.toContain("旧委派");
+    expect(html[1]).not.toContain("后台追加");
   });
 
   it("独立子线程只渲染最近50条记录，同时保留一次初始任务", () => {

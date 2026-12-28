@@ -1726,7 +1726,7 @@ function goalUpdate(status,sessionId="hidden-session"){
  const goal=status===null?null:{objective:"核对变更",status,createdAt:0,updatedAt:1234,tokenBudget:null,tokensUsed:12,timeUsedSeconds:2,private:"private"};
  send({method:"session/update",params:{sessionId,update:{sessionUpdate:"session_info_update",_meta:goalMeta(goal)}}});
 }
-let current=null,permissionDone=null,stopped=false,childDone=null;
+let current=null,permissionDone=null,stopped=false,childDone=null,airChildren=false;
 const send=msg=>console.log(JSON.stringify({jsonrpc:"2.0", ...msg}));
 function children(root){
  const emit=(sessionId,update)=>send({method:"session/update",params:{sessionId,update}});
@@ -2008,6 +2008,7 @@ commands.on("line",line=>{
  if(process.env.CODEXLY_LAN_PASSWORD)process.exit(1);
  if(method==="initialize"){
    const c=params.clientCapabilities;
+   airChildren=!!c.subagents && c._meta?.jetbrains?.air?.version===1;
    if(mode==="load-complex" && (!c.subagents || !c.plan || !c.session.notices || !c.session.compaction))process.exit(19);
    if(mode==="interactive" && (!c.elicitation?.form || !c.elicitation?.url))process.exit(18);
    if(params.protocolVersion!==1 || params.clientInfo.name!=="codexly" || !c.session.configOptions.boolean || c.terminal || c.fs?.readTextFile) process.exit(2);
@@ -2165,6 +2166,22 @@ commands.on("line",line=>{
    if(params.sessionId!=="hidden-session" || params.cwd!==process.cwd())process.exit(30);
    const chunk=(sessionUpdate,messageId,text,sessionId=params.sessionId)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate,messageId,content:{type:"text",text}}}});
    chunk("user_message_chunk","private","private","other-session");
+   if(mode==="load-codex-children"){
+     const emit=update=>send({method:"session/update",params:{sessionId:params.sessionId,update}});
+     chunk("user_message_chunk","q","检查");
+     // codex-acp 2.18 的标准模式还会在根会话转发子回复，AIR 按委派轮次分配子会话。
+     if(!airChildren){
+       emit({sessionUpdate:"session_message",messageId:"amsg_1",content:[{type:"text",text:"子回复"}]});
+     }else{
+       for(const child of ["leaf","leaf:generation:2"]){
+         if(child!=="leaf")chunk("user_message_chunk","followup","继续");
+         emit({sessionUpdate:"subagent_spawned",subagentSessionId:child,name:"Leaf",task:"Delegated task for Leaf"});
+         chunk("agent_message_chunk","reply","子回复",child);
+         emit({sessionUpdate:"subagent_state_update",subagentSessionId:child,state:"completed"});
+       }
+     }
+     send({id,result:{}});return;
+   }
    if(mode==="resume-rewind-auto" || mode==="resume-rewind-missing"){
      chunk("user_message_chunk","1","第一");
      chunk("agent_message_chunk","1","回复1");
@@ -6313,7 +6330,7 @@ async fn history_load_commits_only_complete_text_replay_and_reuses_pages() {
     peer.finish(true).await;
 }
 
-fn check_children(items: &Value) {
+fn check_children(items: &Value, nested_stop_reason: &str) {
     let items = &items.as_array().unwrap()[10..];
     assert_eq!(items.len(), 7, "{items:?}");
     assert_eq!(
@@ -6322,7 +6339,7 @@ fn check_children(items: &Value) {
     );
     assert_eq!(
         items[1],
-        json!({"id":"acp:child:nested:","type":"acp_subagent","sessionId":"nested","parentSessionId":"子:1","title":"分析","description":"查看变动","state":"idle","stopReason":"completed"})
+        json!({"id":"acp:child:nested:","type":"acp_subagent","sessionId":"nested","parentSessionId":"子:1","title":"分析","description":"查看变动","state":"idle","stopReason":nested_stop_reason})
     );
     assert_eq!(
         items[2]["id"],
@@ -6338,6 +6355,38 @@ fn check_children(items: &Value) {
     assert_eq!(items[4]["output"], "成功");
     assert_eq!(items[5]["text"], "嵌套计划");
     assert_eq!(items[6]["text"], "委派");
+}
+
+#[tokio::test]
+async fn codex_history_keeps_live_subagent_sessions_for_followups() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    register_peer(
+        &root.join("宿主 data/agents"),
+        "codex",
+        "load-codex-children",
+        true,
+    );
+    db.call("task.put",json!({"id":"chat","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"chat"})).await;
+    let turns = &page["result"]["turns"];
+    assert_eq!(turns.as_array().unwrap().len(), 2, "{turns}");
+    for (index, session) in ["leaf", "leaf:generation:2"].iter().enumerate() {
+        let items = &turns[index]["items"];
+        assert_eq!(items[1]["sessionId"], *session);
+        assert_eq!(items[1]["stopReason"], "completed");
+        assert_eq!(
+            items[2]["id"],
+            format!(
+                "{}acp:message:assistant:reply",
+                items[1]["id"].as_str().unwrap()
+            )
+        );
+        assert_eq!(items[2]["text"], "子回复");
+    }
+    peer.finish(true).await;
 }
 
 #[tokio::test]
@@ -6383,7 +6432,7 @@ async fn history_load_merges_tool_updates_and_keeps_message_boundaries() {
     );
     assert_eq!(items[9]["phase"], "commentary");
     assert_eq!(items[9]["text"], "进度\n已同步");
-    check_children(items);
+    check_children(items, "completed");
     let key = codexly_service::encoding::encode_lower_hex(Sha256::digest(b"complex"));
     let dir = base.join("history").join(key);
     let head: Value = serde_json::from_slice(&std::fs::read(dir.join("current")).unwrap()).unwrap();
@@ -9188,7 +9237,7 @@ async fn text_turn_streams_and_commits_before_completion() {
                     "item.completed"
                 ])
             );
-            check_children(items);
+            check_children(items, "cancelled");
             assert_eq!(child_deltas, "子回复嵌套回复");
             assert_eq!(child_requests.len(), 4);
             assert!(child_requests.contains(&(json!("mcp_elicitation"), json!("expired"))));

@@ -178,6 +178,7 @@ impl Staged {
 fn stage(
     dir: &Path,
     task: String,
+    codex: bool,
     plan: (Value, Option<Repair>),
     mut rx: mpsc::Receiver<ReplayEvent>,
 ) -> Option<Staged> {
@@ -186,7 +187,7 @@ fn stage(
     let mut previous = if prior.is_null() || prior["forkSnapshot"] == true {
         None
     } else {
-        Some(align::Previous::open(dir, &prior)?)
+        Some(align::Previous::open(dir, &prior, codex)?)
     };
     let mut out = Staged::new(dir, task, prior, repair)?;
     let mut current: Option<Turn> = None;
@@ -452,7 +453,8 @@ pub(super) async fn load_access(
         let stop = cancel.child_token();
         // 文件消费者失败时中止上游。取消也须等写盘工作结束，再释放跨宿主租约。
         let task_id = id.to_owned();
-        let writer = tokio::task::spawn_blocking(move || stage(&path, task_id, plan, rx));
+        let codex = task["provider"] == "codex";
+        let writer = tokio::task::spawn_blocking(move || stage(&path, task_id, codex, plan, rx));
         let (response, staged) = tokio::join!(
             async {
                 // 保留发送端直到恢复错误返回。否则 SDK 清理进程时，写入端会把通道关闭误判为写盘失败并取消恢复。
@@ -506,6 +508,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn codex_replay_matches_reconnected_child_by_thread_and_message() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let replay = |session: &str, message: &str| {
+            let (tx, rx) = mpsc::channel(6);
+            tx.try_send(ReplayEvent::Start).unwrap();
+            tx.try_send(ReplayEvent::Update(json!({"sessionUpdate":"user_message_chunk","messageId":"q","content":{"type":"text","text":"继续"}}))).unwrap();
+            let prefix = format!("acp:child:{}:", session.replace(':', "%3A"));
+            let child = json!({"type":"acp_subagent","id":prefix,"sessionId":session,"parentSessionId":"root","state":"idle","stopReason":"completed"});
+            let update = json!({"sessionUpdate":"agent_message_chunk","messageId":message,"content":{"type":"text","text":"同文"}});
+            tx.try_send(ReplayEvent::Child(child.into(), update))
+                .unwrap();
+            tx.try_send(ReplayEvent::End).unwrap();
+            stage(dir, "t".into(), true, (read_head(dir).unwrap(), None), rx)
+                .unwrap()
+                .publish(dir, &CancellationToken::new())
+                .unwrap();
+            let (turns, _) = disk(dir, "t", None).unwrap();
+            turns[0]["items"].as_array().unwrap().len()
+        };
+        assert_eq!(replay("leaf", "msg_1"), 3);
+        assert_eq!(replay("leaf:generation:3", "msg_1"), 3);
+        assert_eq!(replay("other:generation:3", "msg_1"), 5);
+        assert_eq!(replay("leaf:generation:4", "msg_2"), 7);
+    }
+
+    #[test]
     fn child_history_can_precede_the_first_user_message() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
@@ -517,7 +546,7 @@ mod tests {
                 .unwrap();
             tx.try_send(ReplayEvent::Update(json!({"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"继续"}}))).unwrap();
             tx.try_send(ReplayEvent::End).unwrap();
-            stage(dir, "t".into(), (read_head(dir).unwrap(), None), rx)
+            stage(dir, "t".into(), false, (read_head(dir).unwrap(), None), rx)
                 .unwrap()
                 .publish(dir, &CancellationToken::new())
                 .unwrap();

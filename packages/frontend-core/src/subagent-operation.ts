@@ -38,6 +38,31 @@ function isStructuredRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// Codex ACP 的等待工具没有 agent/wait 的结构化结果。只折叠无输出、无目标的
+// 协调记录，失败或携带实际结果时仍保留原始工具供排查。
+export function codexWaitSender(item: Extract<AgentItem, { type: "tool" }>) {
+  const { input } = item;
+  if (
+    (item.name !== "wait" && item.name !== "Wait for agent activity") ||
+    !item.id.startsWith("acp:tool:") ||
+    (item.status !== "running" && item.status !== "completed") ||
+    item.output !== undefined ||
+    item.outputAttachments?.length ||
+    !isStructuredRecord(input)
+  )
+    return;
+  const { senderThreadId, receiverThreadIds, agentsStates, prompt } = input;
+  if (
+    typeof senderThreadId === "string" &&
+    prompt == null &&
+    Array.isArray(receiverThreadIds) &&
+    !receiverThreadIds.length &&
+    isStructuredRecord(agentsStates) &&
+    !Object.keys(agentsStates).length
+  )
+    return senderThreadId;
+}
+
 function isAgentItemStatus(value: unknown): value is AgentItemStatus {
   return (
     value === "pending" ||

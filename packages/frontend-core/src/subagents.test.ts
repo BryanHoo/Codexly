@@ -144,6 +144,69 @@ it("同一线程跨回合的等待与列表只更新原委派，追加任务独�
   expect(merged?.hidden.has(index.turns.get("c")?.anchor ?? "")).toBe(true);
 });
 
+it("Codex 重连后复用已结束的子会话 ID，追加任务独立展示，后台回复和审批只跟随当前委派", () => {
+  const child = { ...native("leaf", "idle"), stopReason: "completed" };
+  const user = { id: "user", type: "message", role: "user", text: "继续" } as const;
+  const reply = (text: string) =>
+    ({ id: child.id + "reply", type: "message", role: "assistant", text }) as const;
+  const state = {
+    ...task({
+      a: [user, child, reply("首轮")],
+      b: [user, native("leaf", "running")],
+      background: [child, reply("追问结果")],
+    }),
+    snapshotMetadata: { engine: "codex" },
+  };
+  const index = subagentIndex(state);
+  expect(index.roots).toMatchObject([
+    { status: "completed", message: "首轮" },
+    { status: "completed", message: "追问结果" },
+  ]);
+  expect(index.turns.get("b")?.entries).toEqual([index.roots[1]]);
+  const pending = subagentIndex({
+    ...state,
+    turnIds: ["a", "b"],
+    pendingRequestsById: {
+      q: {
+        type: "permission",
+        status: "pending",
+        requestId: "q",
+        acpSubagent: { sessionId: "leaf" },
+      },
+    },
+  });
+  expect(pending.roots[0]?.message).toBe("首轮");
+  expect(pending.roots[1]).toMatchObject({ status: "approval", requestId: "q" });
+  expect(pending.roots[1]?.message).toBeUndefined();
+});
+
+it("Codex 只折叠同一父会话的空等待记录，保留失败、有效输出和普通同名工具", () => {
+  const wait = {
+    type: "tool",
+    id: "acp:tool:wait",
+    name: "wait",
+    status: "completed",
+    input: { prompt: null, senderThreadId: "root", receiverThreadIds: [], agentsStates: {} },
+  } as const;
+  const state = {
+    ...task({
+      a: [
+        native("leaf", "running"),
+        wait,
+        { ...wait, id: "acp:tool:failed", status: "failed" },
+        { ...wait, id: "acp:tool:result", output: "结果" },
+        { ...wait, id: "acp:tool:other", input: { ...wait.input, senderThreadId: "other" } },
+        { ...wait, id: "acp:tool:plain", input: {} },
+      ],
+      b: [wait],
+    }),
+    snapshotMetadata: { engine: "codex" },
+  };
+  const index = subagentIndex(state);
+  expect(index.turns.get("a")?.hidden).toEqual(new Set([JSON.stringify(["a", wait.id])]));
+  expect(index.turns.get("b")?.hidden.size ?? 0).toBe(0);
+});
+
 it("同名工具按回合隔离，只有明确的原生会话标识才能合并，回执与真实结果分开", () => {
   const receipt = { metadata: { sessionID: "child", status: "running" } };
   const index = subagentIndex(

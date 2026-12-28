@@ -323,7 +323,18 @@ export function SubagentThreadContent({
     const stores = store.getState().itemStoresByKey;
     let title: string | undefined;
     let first = true;
-    const entries = turnIds.flatMap((turnId) =>
+    // 同一原生 ID 在重连后可能再次使用。用回合 ID 划分前闭后开区间，向前补页不会改变边界。
+    const from = selection?.acpFromTurn ? turnIds.indexOf(selection.acpFromTurn) : 0;
+    const until = selection?.acpUntilTurn
+      ? turnIds.indexOf(selection.acpUntilTurn)
+      : turnIds.length;
+    const scoped =
+      from === 0 && until === turnIds.length
+        ? turnIds
+        : from < 0 || until < 0
+          ? []
+          : turnIds.slice(from, until);
+    const entries = scoped.flatMap((turnId) =>
       (itemKeys[turnId] ?? [])
         .filter((id) => {
           if (!acpItemPrefix) return id !== initialPrompt?.entryId;
@@ -354,7 +365,16 @@ export function SubagentThreadContent({
         })),
     );
     return { entries, title };
-  }, [store, turnIds, itemKeys, initialPrompt?.entryId, acpItemPrefix, selection?.prompt]);
+  }, [
+    store,
+    turnIds,
+    itemKeys,
+    initialPrompt?.entryId,
+    acpItemPrefix,
+    selection?.prompt,
+    selection?.acpFromTurn,
+    selection?.acpUntilTurn,
+  ]);
   const loadOlderLabel = t("timeline.loadOlder");
   const nickname =
     title ??

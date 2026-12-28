@@ -7,7 +7,11 @@ import {
   subagentToolText,
   type SubagentStatus,
 } from "./acp-subagent-presentation.js";
-import { parseSubagentOperation, type SubagentOperation } from "./subagent-operation.js";
+import {
+  codexWaitSender,
+  parseSubagentOperation,
+  type SubagentOperation,
+} from "./subagent-operation.js";
 import {
   getEmbeddedSubagentReference,
   type EmbeddedSubagentReference,
@@ -24,6 +28,8 @@ export interface SubagentSelection {
   prompt?: string;
   requestId?: string;
   origin?: string;
+  acpFromTurn?: string;
+  acpUntilTurn?: string;
   itemKey?: string;
   path?: string;
   operations?: { key: string; item: ToolItem }[];
@@ -96,6 +102,7 @@ interface Request {
 }
 export interface SubagentState {
   taskId: string;
+  snapshotMetadata?: { engine?: string } | null;
   turnIds: readonly string[];
   itemKeysByTurnId: Readonly<Record<string, readonly string[]>>;
   itemStoresByKey: ReadonlyMap<string, ItemStore>;
@@ -108,9 +115,11 @@ export interface SubagentIndex {
 }
 type Signal =
   | { key: string; item: Extract<AgentItem, { type: "acp_subagent" }> }
+  | { key: string; item: ToolItem; waitSender: string }
   | { key: string; item: ToolItem; op: SubagentOperation };
 interface TurnSignals {
   id: string;
+  hasUser: boolean;
   list: Signal[];
   replies: Map<string, string>;
   tools: Map<string, ItemStore>;
@@ -132,6 +141,7 @@ function scanTurn(state: SubagentState, id: string, keys: readonly string[]): Tu
   const list: Signal[] = [];
   const replies = new Map<string, string>();
   const tools = new Map<string, ItemStore>();
+  let hasUser = false;
   for (const key of keys) {
     const store = state.itemStoresByKey.get(key);
     if (!store) continue;
@@ -147,17 +157,25 @@ function scanTurn(state: SubagentState, id: string, keys: readonly string[]): Tu
         if (text) replies.set(prefix, text);
       } else if (item.type === "tool" && !isAcpSubagentLaunchReceipt(item))
         tools.set(prefix, store);
+    } else if (item.type === "message" && item.role === "user") {
+      hasUser = true;
     } else if (item.type === "tool" && !isAcpSubagentLaunchReceipt(item)) {
+      const waitSender = state.snapshotMetadata?.engine === "codex" && codexWaitSender(item);
+      if (waitSender) {
+        list.push({ key, item, waitSender });
+        continue;
+      }
       const op = parseSubagentOperation(item, state.taskId);
       if (op?.agents.length) list.push({ key, item, op });
     }
   }
-  return { id, list, tools, replies };
+  return { id, hasUser, list, tools, replies };
 }
 
 // 追加普通项也会替换当前回合的键数组，只有委派信号变化时才通知其他回合和右栏。
 function sameTurnSignals(a: TurnSignals, b: TurnSignals) {
   return (
+    a.hasUser === b.hasUser &&
     a.list.length === b.list.length &&
     a.tools.size === b.tools.size &&
     a.replies.size === b.replies.size &&
@@ -233,11 +251,12 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
   const turns = new Map<string, SubagentTurn>();
   const byOrigin = new Map<string, SubagentContextEntry>();
   const native = new Map<string, SubagentContextEntry>();
-  const parents = new Map<SubagentContextEntry, string>();
+  const parents = new Map<SubagentContextEntry, string | SubagentContextEntry>();
   const threads = new Map<string, SubagentContextEntry>();
   const closed = new Set<SubagentContextEntry>();
-  const previews = new Map<string, string>();
-  const tools = new Map<string, ItemStore>();
+  const byPrefix = new Map<string, SubagentContextEntry>();
+  const previews = new Map<SubagentContextEntry, string>();
+  const tools = new Map<SubagentContextEntry, ItemStore>();
   const assigned = new Map<SubagentContextEntry, { turn: SubagentTurn; key: string }>();
   const announcements = new Map<string, string>();
   for (const source of sources) {
@@ -264,22 +283,42 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
         key,
       );
     native.set(session, entry);
+    byPrefix.set(prefix, entry);
     // 补页可能更换首次委派的位置，旧入口仍需定位到相同会话。
     byOrigin.set(JSON.stringify([key, prefix]), entry);
     return entry;
   };
-  for (const { id, list, replies, tools: latest } of sources) {
-    for (const [prefix, text] of replies) previews.set(prefix, text);
-    for (const [prefix, store] of latest) tools.set(prefix, store);
-    if (!list.length) continue;
+  for (const { id, hasUser, list, replies, tools: latest } of sources) {
     const turn: SubagentTurn = { hidden: new Set(), entries: [] };
-    turns.set(id, turn);
+    if (list.length) turns.set(id, turn);
+    let waitParents: Set<string> | undefined;
     for (const signal of list) {
       const { key } = signal;
+      if ("waitSender" in signal) {
+        waitParents ??= new Set(
+          list.flatMap(({ item }) => (item.type === "acp_subagent" ? [item.parentSessionId] : [])),
+        );
+        if (waitParents.has(signal.waitSender)) turn.hidden.add(key);
+        continue;
+      }
       if (!("op" in signal)) {
         const card = signal.item;
+        // Codex 重连后会从原始线程 ID 重新计数。只有新用户回合再次启动已结束的
+        // 委派才切开详情，后台续写和待处理请求仍跟随当前这次委派。
+        const previous = native.get(card.sessionId);
+        const restart =
+          previous &&
+          hasUser &&
+          state.snapshotMetadata?.engine === "codex" &&
+          ["completed", "failed", "cancelled", "interrupted"].includes(previous.status) &&
+          (card.state === "running" || card.state === "requires_action" || !!card.stopReason);
+        if (restart) {
+          previous.acpUntilTurn = id;
+          native.delete(card.sessionId);
+        }
         const entry = nativeEntry(card.sessionId, card.id, turn, key);
-        parents.set(entry, card.parentSessionId);
+        if (restart) entry.acpFromTurn = id;
+        parents.set(entry, native.get(card.parentSessionId) ?? card.parentSessionId);
         if (card.title) entry.nickname = card.title;
         if (card.description) entry.prompt = card.description;
         if (card.state !== undefined) {
@@ -361,6 +400,15 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
         else delete entry.progress;
       }
     }
+    // 同一回合内公告和正文的到达顺序不固定，按本轮确定的委派归属绑定预览。
+    for (const [prefix, text] of replies) {
+      const entry = byPrefix.get(prefix);
+      if (entry) previews.set(entry, text);
+    }
+    for (const [prefix, store] of latest) {
+      const entry = byPrefix.get(prefix);
+      if (entry) tools.set(entry, store);
+    }
   }
   for (const request of Object.values(state.pendingRequestsById)) {
     if (request.status !== "pending" || !request.acpSubagent) continue;
@@ -378,10 +426,10 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
   const roots: SubagentContextEntry[] = [];
   for (const [entry, { turn, key }] of assigned) {
     const parentId = parents.get(entry);
-    const parent = parentId ? native.get(parentId) : undefined;
+    const parent = typeof parentId === "string" ? native.get(parentId) : parentId;
     if (parentId) {
-      const message = previews.get(entry.taskId);
-      const progress = tools.get(entry.taskId);
+      const message = previews.get(entry);
+      const progress = tools.get(entry);
       if (message && entry.status === "completed") entry.message = message;
       if (progress && entry.status === "running") entry.progress = progress;
     }

@@ -320,8 +320,12 @@ async fn exchange(
         );
     }
     // Codex 和 Claude 在 v1 通过 AIR 协商回退，标准回退方法仅用于 v2。
+    // Codex 还根据 AIR 选择子会话协议。冷回放必须与实时连接一致，否则会合并
+    // 不同轮次的委派、改写子会话 ID，并把子回复作为会话消息再次投到主对话。
     let air = matches!(engine, "codex" | "claude");
-    if air && (cursors || matches!(action, Action::Resume(..))) {
+    if (air && (cursors || matches!(action, Action::Resume(..))))
+        || (engine == "codex" && matches!(action, Action::Load(..)))
+    {
         capabilities = capabilities.meta(serde_json::Map::from_iter([(
             "jetbrains".into(),
             json!({"air":{"version":1,"capabilities":["sessionRewind"]}}),

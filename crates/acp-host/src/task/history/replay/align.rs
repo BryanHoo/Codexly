@@ -1,5 +1,8 @@
 use super::*;
-use std::io::{BufRead, BufReader};
+use std::{
+    collections::HashMap,
+    io::{BufRead, BufReader},
+};
 
 pub(super) fn body(entry: &Value) -> &Value {
     if entry["version"] == 2 {
@@ -56,6 +59,7 @@ struct Candidate {
 // 正常按序时只读一条，错位时最多前看八条。匹配后仅移走命中的回合，漏行必须阻止发布。
 pub(super) struct Previous {
     dir: PathBuf,
+    codex: bool,
     aligned: bool,
     after_rewind: bool,
     file: io::Take<BufReader<File>>,
@@ -65,7 +69,7 @@ pub(super) struct Previous {
 }
 
 impl Previous {
-    pub(super) fn open(dir: &Path, head: &Value) -> Option<Self> {
+    pub(super) fn open(dir: &Path, head: &Value, codex: bool) -> Option<Self> {
         let (generation, end) = pointer(head)?;
         let path = dir.join(format!("{generation}.jsonl"));
         if !fs::symlink_metadata(&path).ok()?.is_file() {
@@ -78,6 +82,7 @@ impl Previous {
         }
         Some(Self {
             dir: dir.to_owned(),
+            codex,
             aligned: true,
             after_rewind: false,
             file: BufReader::new(file).take(end),
@@ -250,13 +255,20 @@ impl Previous {
         let candidate = self.candidates.remove(index)?;
         let changed = candidate.fingerprint != fp;
         let mut old = candidate.entry;
-        let native = body(&incoming);
         let target = if old["version"] == 2 {
             &mut old["turn"]
         } else {
             &mut old
         };
-        reconcile(target, native, changed)?;
+        if self.codex {
+            let native = if incoming["version"] == 2 {
+                &mut incoming["turn"]
+            } else {
+                &mut incoming
+            };
+            align_codex_children(target["items"].as_array()?, native["items"].as_array_mut()?)?;
+        }
+        reconcile(target, body(&incoming), changed)?;
         if changed || (old["acpMessageId"].is_null() && incoming["acpMessageId"].is_string()) {
             // 匿名回放可能只产生裸回合。换代时统一封装，保留已知的原生身份。
             if incoming["version"] != 2 {
@@ -342,6 +354,89 @@ impl Previous {
             out.append(&candidate.entry)?;
         }
     }
+}
+
+// Codex 的 generation 从连接建立时起计数，重连后的实时编号可能与全量回放不同。
+// 仅在同一已对齐的父回合内按原生线程和消息 ID 认领，沿用本地前缀以保留工具和附件。
+fn align_codex_children(local: &[Value], next: &mut [Value]) -> Option<()> {
+    fn replies(items: &[Value]) -> impl Iterator<Item = ((&str, &str), &Value)> {
+        let cards: HashMap<_, _> = items
+            .iter()
+            .filter(|v| v["type"] == "acp_subagent")
+            .filter_map(|v| Some((v["id"].as_str()?, v)))
+            .collect();
+        items
+            .iter()
+            .filter(|item| item["type"] == "message")
+            .filter_map(move |item| {
+                let (prefix, message) = item["id"]
+                    .as_str()?
+                    .split_once("acp:message:assistant:msg_")?;
+                let card = *cards.get(prefix)?;
+                let session = card["sessionId"].as_str()?;
+                let thread = match session.rsplit_once(":generation:") {
+                    Some((id, n)) if n.parse::<u32>().is_ok_and(|n| n > 1) => id,
+                    _ => session,
+                };
+                (!message.is_empty()).then_some(((thread, message), card))
+            })
+    }
+    if !next.iter().any(|v| {
+        v["type"] == "acp_subagent"
+            && v["sessionId"]
+                .as_str()
+                .is_some_and(|s| s.contains(":generation:"))
+    }) {
+        return Some(());
+    }
+    let mut known = HashMap::new();
+    for (key, card) in replies(local) {
+        if known.insert(key, card).is_some() {
+            return None;
+        }
+    }
+    let mut prefixes = HashMap::new();
+    let mut sessions = HashMap::new();
+    for (key, card) in replies(next) {
+        if let Some(old) = known.get(&key)
+            && old["id"] != card["id"]
+        {
+            let prefix = old["id"].as_str()?;
+            if prefixes
+                .insert(card["id"].as_str()?.to_owned(), prefix)
+                .is_some_and(|p| p != prefix)
+            {
+                return None;
+            }
+            sessions.insert(card["sessionId"].as_str()?.to_owned(), &old["sessionId"]);
+        }
+    }
+    if prefixes.is_empty() {
+        return Some(());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for item in next {
+        let id = item["id"].as_str()?;
+        let Some(child) = id.strip_prefix("acp:child:") else {
+            continue;
+        };
+        let (_, tail) = child.split_once(':')?;
+        if let Some(prefix) = prefixes.get(&id[..id.len() - tail.len()]) {
+            item["id"] = json!(format!("{prefix}{tail}"));
+        }
+        if item["type"] == "acp_subagent" {
+            for key in ["sessionId", "parentSessionId"] {
+                if let Some(id) = sessions.get(item[key].as_str()?) {
+                    item[key] = (*id).clone();
+                }
+            }
+            // 映射冲突时保留原缓存，不能把两个不同委派的记录写进同一命名空间。
+            if !seen.insert(item["id"].as_str()?) {
+                return None;
+            }
+        }
+    }
+    Some(())
 }
 
 // 同一原生回合只补齐缺失内容。压缩、子代理和文件卡片不消耗正文序号。
