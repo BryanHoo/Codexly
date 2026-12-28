@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-29
+
+### 新增
+
+- 主对话可查看子代理的委派进度、结果和待处理请求，点击成员即可查看执行详情。CodeFree O 也支持委派和回放。
+- Google Antigravity 和 CodeFree O 支持运行中引导，可在当前回合补充指令，也可将排队消息立即作为引导发送。
+
+### 改进
+
+- 多个任务可复用智能体进程，减少重复启动和资源占用，空闲后自动释放相关资源。
+
+### 修复
+
+- 修复智能体宿主意外退出后，原对话需要重启应用才能继续发送消息的问题。
+- 修复新建对话已有可用配置时仍重复读取智能体配置的问题。
+- 修复重连后子代理记录重复、进度显示错误或执行详情缺失的问题。
+- 修复 Codex 历史任务的模型和推理选项丢失问题，修改自定义 API 地址或密钥时保留原供应商 ID。
+
 ## [0.72.0] - 2026-12-28
 
 ### 新增
@@ -1604,7 +1622,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.72.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.73.0...HEAD
+[0.73.0]: https://github.com/BryanHoo/Codexly/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/BryanHoo/Codexly/compare/v0.71.3...v0.72.0
 [0.71.3]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.3
 [0.71.2]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.2
