@@ -168,7 +168,37 @@ fn codefree_account(dir: &Path) -> Value {
     stamp(&dir.join("codefree.json"))
 }
 
-fn binding(cwd: &Path, engine: &str, record: &Value, saved: &Value) -> Result<String> {
+// 进程只绑定启动环境。会话、发送前校验和预览缓存还必须绑定工作目录与项目配置。
+#[derive(Clone, PartialEq)]
+pub(super) struct Revision {
+    pub key: String,
+    pub process: Option<String>,
+}
+
+fn project_stamp(cwd: &Path, path: &Path) -> Value {
+    let file = cwd.join(path);
+    // CLI 首次启动会给工作目录配置补写 $schema。仅对可安全读取和解析的项目文件
+    // 忽略该编辑器提示，保留其余字段及顺序。自定义相对路径仍使用原有文件指纹。
+    if path.components().count() == 1 {
+        match native::read(&file) {
+            Ok(None) => return json!([file.to_string_lossy()]),
+            Ok(Some(text))
+                if let Ok(Value::Object(mut config)) = codefree_models::parse_config(&text) =>
+            {
+                if config.get("$schema").and_then(Value::as_str)
+                    == Some("https://opencode.ai/config.json")
+                {
+                    config.shift_remove("$schema");
+                }
+                return Value::Array(vec![json!(file.to_string_lossy()), Value::Object(config)]);
+            }
+            _ => (),
+        }
+    }
+    stamp(&file)
+}
+
+fn binding(cwd: &Path, engine: &str, record: &Value, saved: &Value) -> Result<Revision> {
     let var = |key| native::variable(record, key);
     let home = || {
         var("OPENCODE_TEST_HOME")
@@ -194,6 +224,7 @@ fn binding(cwd: &Path, engine: &str, record: &Value, saved: &Value) -> Result<St
     }
     let mut account = Value::Null;
     let mut env = Vec::new();
+    let mut project = Vec::new();
     match engine {
         "codex" | "claude" => {
             let config = native::path(engine, record)?;
@@ -222,9 +253,22 @@ fn binding(cwd: &Path, engine: &str, record: &Value, saved: &Value) -> Result<St
         codefree::ENGINE => {
             let base = codefree_models::home(record)?;
             account = codefree_account(&base.join(".local/share"));
-            paths.extend(codefree_models::configs(record, &base));
-            paths.extend(var("CODEFREE_O_PATH").map(PathBuf::from));
-            env.push(Some(cwd.to_string_lossy().into_owned()));
+            for path in codefree_models::configs(record, &base) {
+                if path.is_absolute() {
+                    paths.push(path);
+                } else {
+                    project.push(project_stamp(cwd, &path));
+                }
+            }
+            if let Some(cli) = var("CODEFREE_O_PATH") {
+                paths.push(cli.into());
+            } else if record["args"].as_array().is_some_and(Vec::is_empty) {
+                let dirs =
+                    std::env::split_paths(&var("PATH").unwrap_or_default()).collect::<Vec<_>>();
+                if let Some((path, _)) = discovery::find(&["codefree-o"], &dirs) {
+                    paths.push(path.into());
+                }
+            }
             env.push(var("OPENCODE_CONFIG_CONTENT"));
         }
         "acp-gemini" | "acp-qwen-code" => {
@@ -253,7 +297,15 @@ fn binding(cwd: &Path, engine: &str, record: &Value, saved: &Value) -> Result<St
         .map(|path| stamp(&cwd.join(path)))
         .collect::<Vec<_>>();
     // 仅持久化摘要，启动环境、旧偏好和供应商请求头不能进入快照。
-    digest(serde_json::to_vec(&(record, saved, files, account, env)))
+    let key = digest(serde_json::to_vec(&(record, saved, files, account, env)))?;
+    if engine == codefree::ENGINE {
+        Ok(Revision {
+            key: digest(serde_json::to_vec(&(&key, cwd.to_string_lossy(), project)))?,
+            process: Some(key),
+        })
+    } else {
+        Ok(Revision { key, process: None })
+    }
 }
 
 impl Catalog {
@@ -293,6 +345,7 @@ impl Catalog {
         };
         self.source_at(engine, workspace.as_deref())
             .await
+            .map(|(stored, saved, revision)| (stored, saved, revision.key))
             .map_err(|_| FAILED)
     }
 
@@ -300,7 +353,7 @@ impl Catalog {
         &self,
         engine: &str,
         workspace: Option<&Path>,
-    ) -> Result<(Value, Value, String)> {
+    ) -> Result<(Value, Value, Revision)> {
         let dir = self.dir.clone();
         let app = self.application.clone();
         let selected = self.selected.get(engine).cloned();

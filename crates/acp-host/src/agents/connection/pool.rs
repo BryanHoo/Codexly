@@ -185,6 +185,7 @@ pub(super) struct Job {
     pub initial: Option<Startup>,
     pub binding: Rc<live::Binding>,
     pub roots: Vec<PathBuf>,
+    pub native_model: Option<String>,
     pub updates: live::SharedUpdates,
     pub values: Option<Value>,
     pub observer: Option<snapshot::Observer>,
@@ -221,49 +222,89 @@ enum Scope {
 // 跨项目共享依赖适配器为每个线程单独传入 cwd。升级后须重新验证目录、审批和取消隔离。
 const SHARED_CODEX: &str = "2.18.0";
 
+fn shared_codefree(init: &InitializeResponse) -> bool {
+    init.agent_info.as_ref().is_some_and(|i| {
+        i.name == "CodeFree O"
+            && metadata(CODEFREE).is_some_and(|entry| entry["version"] == i.version)
+    }) && init.meta.as_ref().is_some_and(|meta| {
+        meta.get("codexly.dev/cliVersion").and_then(Value::as_str) == Some("1.13.0")
+    }) && init
+        .agent_capabilities
+        .session_capabilities
+        .additional_directories
+        .is_some()
+}
+
 impl live::Binding {
-    // 仅给可识别的 Codex ACP 启动器换工作目录。相对路径、自定义包装器和
+    // 仅给可识别的 ACP 启动器换工作目录。相对路径、自定义包装器和
     // 恢复历史供应商使用的隔离 HOME 都必须保留原有的启动语义。
     fn neutral(&self) -> bool {
-        if self.engine != "codex"
-            || self.route.is_some()
-            || self.record["managed"]
-                .get("version")
-                .is_some_and(|v| v != SHARED_CODEX)
-        {
-            return false;
-        }
         let Some(command) = self.record["command"].as_str().map(Path::new) else {
             return false;
         };
+        if self.route.is_some() || !command.is_absolute() {
+            return false;
+        }
+        let args = &self.record["args"];
+        let version = self.record["managed"].get("version");
+        let codefree = self.engine == CODEFREE;
+        let (entry, paths) = match self.engine.as_str() {
+            CODEFREE => {
+                if let Some(v) = version
+                    && metadata(CODEFREE).is_none_or(|m| m["version"] != *v)
+                {
+                    return false;
+                }
+                (
+                    "@bryanhu/codefree-o-acp/dist/cli.js",
+                    &[
+                        "CODEFREE_O_PATH",
+                        "OPENCODE_CONFIG",
+                        "OPENCODE_CONFIG_DIR",
+                        "OPENCODE_DB",
+                        "OPENCODE_TEST_HOME",
+                        "HOME",
+                        "USERPROFILE",
+                    ][..],
+                )
+            }
+            "codex" if version.is_none_or(|v| v == SHARED_CODEX) => (
+                "@agentclientprotocol/codex-acp/dist/index.js",
+                &["CODEX_PATH", "CODEX_SQLITE_HOME", "CODEX_HOME"][..],
+            ),
+            _ => return false,
+        };
         let launcher = match command.file_name().and_then(|s| s.to_str()) {
-            Some("node" | "node.exe") => self.record["args"][0]
-                .as_str()
-                .map(Path::new)
-                .is_some_and(|p| {
-                    p.is_absolute() && p.ends_with("@agentclientprotocol/codex-acp/dist/index.js")
-                }),
-            Some("codex-acp" | "codex-acp.exe") => true,
+            Some("node" | "node.exe") => {
+                (!codefree || args.as_array().is_some_and(|a| a.len() == 1))
+                    && args[0]
+                        .as_str()
+                        .map(Path::new)
+                        .is_some_and(|p| p.is_absolute() && p.ends_with(entry))
+            }
+            Some("codex-acp" | "codex-acp.exe") => !codefree,
+            Some("codefree-o-acp" | "codefree-o-acp.exe") => {
+                codefree && args.as_array().is_some_and(Vec::is_empty)
+            }
             _ => false,
         };
-        command.is_absolute()
-            && launcher
-            && ["CODEX_PATH", "CODEX_SQLITE_HOME", "CODEX_HOME"]
-                .iter()
-                .all(|key| {
-                    native::variable(&self.record, key).is_none_or(|v| Path::new(&v).is_absolute())
-                })
+        launcher
+            && paths.iter().all(|key| {
+                native::variable(&self.record, key).is_none_or(|v| Path::new(&v).is_absolute())
+            })
     }
 }
 
 struct Preview {
     cwd: PathBuf,
     params: Value,
+    native_model: Option<String>,
     reply: oneshot::Sender<Result<Value>>,
 }
 
 pub(in crate::agents) struct Group {
     binding: Rc<live::Binding>,
+    projects: RefCell<HashMap<PathBuf, String>>,
     roots: Vec<PathBuf>,
     ready: watch::Sender<Option<Result<Scope>>>,
     stop: CancellationToken,
@@ -279,12 +320,12 @@ pub(in crate::agents) struct Group {
 impl Group {
     // 只复用已完成握手的当前身份。预览一旦入队，由进程驱动到关闭，调用方取消不会泄漏临时会话。
     pub(super) async fn preview(
-        host: &Host,
+        engine: &str,
         record: &Value,
-        cwd: &Path,
         saved: &Value,
-        params: &Value,
+        request: &settings::Request<'_>,
     ) -> Option<Result<Value>> {
+        let (host, cwd) = (request.host, request.cwd);
         if host
             .agents
             .groups
@@ -294,7 +335,7 @@ impl Group {
         {
             return None;
         }
-        let (_, _, revision) = host.agents.source_at("codex", Some(cwd)).await.ok()?;
+        let (_, _, revision) = host.agents.source_at(engine, Some(cwd)).await.ok()?;
         let rx = host
             .agents
             .groups
@@ -304,7 +345,8 @@ impl Group {
             .find_map(|g| {
                 if g.remaining.get() == 0
                     || !matches!(*g.ready.borrow(), Some(Ok(Scope::Agent)))
-                    || g.binding.revision != revision
+                    || g.binding.engine != engine
+                    || !g.accepts(cwd, &revision)
                     || &g.binding.record != record
                     || &g.binding.saved != saved
                 {
@@ -314,10 +356,12 @@ impl Group {
                 g.previews
                     .try_send(Preview {
                         cwd: cwd.to_owned(),
-                        params: params.clone(),
+                        params: request.params.clone(),
+                        native_model: request.native_model.clone(),
                         reply,
                     })
                     .ok()?;
+                g.remember(cwd, &revision);
                 g.idle.set(false);
                 Some(rx)
             })?;
@@ -342,17 +386,47 @@ impl Group {
         }
     }
 
+    // 原生服务会按目录缓存工具、命令和模型。每个进程只接纳同一目录的一份配置，
+    // 即使该目录暂时没有会话，也不能让新配置误用尚未回收的旧实例。
+    fn accepts(&self, cwd: &Path, revision: &snapshot::Revision) -> bool {
+        let old = &self.binding.revision;
+        match &revision.process {
+            None => old == revision,
+            Some(_) => {
+                old.process == revision.process
+                    && self
+                        .projects
+                        .borrow()
+                        .get(cwd)
+                        .is_none_or(|key| key == &revision.key)
+            }
+        }
+    }
+
+    fn remember(&self, cwd: &Path, revision: &snapshot::Revision) {
+        if revision.process.is_some() {
+            self.projects
+                .borrow_mut()
+                .insert(cwd.to_owned(), revision.key.clone());
+        }
+    }
+
     fn matches(&self, job: &Job, across_projects: bool) -> bool {
         let old = &self.binding;
         let b = &job.binding;
         !self.stop.is_cancelled()
             && old.engine == b.engine
-            && old.revision == b.revision
             && old.record == b.record
             && old.route == b.route
             && old.saved == b.saved
-            && (across_projects
-                || (old.project == b.project && old.cwd == b.cwd && self.roots == job.roots))
+            && if across_projects {
+                self.accepts(&b.cwd, &b.revision)
+            } else {
+                old.revision == b.revision
+                    && old.project == b.project
+                    && old.cwd == b.cwd
+                    && self.roots == job.roots
+            }
     }
 
     // 必须先隔离再等待 session/close。取消回执发出后，客户端可能立刻重新打开同一个任务。
@@ -453,8 +527,19 @@ impl Fork {
 }
 
 impl Process {
-    pub(super) async fn attach(host: &Host, job: Job) -> Option<Self> {
+    pub(super) async fn attach(host: &Host, mut job: Job) -> Option<Self> {
         let b = &job.binding;
+        // 共享进程在中立目录握手。入池前按会话目录解析模型，配置损坏时不启动
+        // 新进程、不占用路由，也不影响同进程中的其他项目。
+        if b.engine == CODEFREE {
+            match codefree_models::native_model(&b.record, &b.cwd).await {
+                Ok(model) => job.native_model = model,
+                Err(error) => {
+                    job.fail(error);
+                    return None;
+                }
+            }
+        }
         if matches!(&job.initial, Some(Startup::Fork(f)) if f.point.is_some()) {
             return Some(Self::start(host, job));
         }
@@ -488,6 +573,7 @@ impl Process {
                     {
                         // new/fork 的 ID 要等响应才能登记，入队就先占用根路由预算。
                         group.remaining.set(group.remaining.get() - 1);
+                        group.remember(&b.cwd, &b.revision);
                         group.idle.set(false);
                         permit.send(job);
                         return None;
@@ -515,6 +601,7 @@ impl Process {
         let (previews, requests) = mpsc::channel(1);
         let group = Rc::new(Group {
             binding: b.clone(),
+            projects: RefCell::default(),
             roots: job.roots.clone(),
             tx,
             previews,
@@ -526,6 +613,7 @@ impl Process {
             abandoned: RefCell::default(),
             routes: Routes::default(),
         });
+        group.remember(&b.cwd, &b.revision);
         let window = match &job.initial {
             Some(Startup::Create(_)) => None,
             Some(Startup::Fork(fork)) => fork
@@ -619,7 +707,6 @@ impl Process {
         host: &Host,
         cx: &ConnectionTo<Agent>,
         init: &InitializeResponse,
-        native: Option<&str>,
         codefree: bool,
         agy: bool,
     ) -> Result<Value> {
@@ -630,9 +717,12 @@ impl Process {
         let info = init.agent_info.as_ref();
         let scope = if self.window.is_none()
             && binding.neutral()
-            && info.is_some_and(|i| {
-                i.name == "@agentclientprotocol/codex-acp" && i.version == SHARED_CODEX
-            }) {
+            && ((binding.engine == "codex"
+                && info.is_some_and(|i| {
+                    i.name == "@agentclientprotocol/codex-acp" && i.version == SHARED_CODEX
+                }))
+                || (codefree && shared_codefree(init)))
+        {
             Scope::Agent
         } else if codefree
             || (binding.engine == "claude"
@@ -673,9 +763,10 @@ impl Process {
                 job.roots.clear();
             }
             let binding = job.binding.clone();
+            let native = job.native_model.as_deref();
             let mut active_id = binding.id.clone();
             let result = async {
-                initialize_session(init, &binding.engine, &job.updates)?;
+                initialize_session(init, &binding.engine, &job.updates, scope == Scope::Agent)?;
                 if let Some(Startup::Create(initial)) = job.initial {
                     let request = settings::Creation {
                         overrides: initial.overrides.each_ref().map(Option::as_ref),
@@ -787,15 +878,25 @@ impl Process {
             let include = request.params["includeCommands"] == true;
             let _listening = include.then(|| commands.subscribe());
             let mut patch = None;
-            let req = settings::Request::preview(
+            let mut req = settings::Request::preview(
                 host,
                 &request.cwd,
                 &request.params,
                 &mut patch,
                 include.then(|| commands.clone()),
             );
-            let result =
-                settings::run(cx, "codex", req, &binding.saved, caps, false, Some(group)).await;
+            req.native_model = request.native_model;
+            req.refresh_model = codefree;
+            let result = settings::run(
+                cx,
+                &binding.engine,
+                req,
+                &binding.saved,
+                caps,
+                false,
+                Some(group),
+            )
+            .await;
             commands.send_modify(HashMap::clear);
             // 预览失败可能伴随未知的创建结果、重复 ID 或关闭失败。保留已在运行的任务，
             // 不再向该进程分配新会话，也不在另一进程重试本次预览。
@@ -843,7 +944,7 @@ impl Process {
                 if scope != Scope::Agent || group.remaining.get() == 0 {
                     break;
                 }
-                // 只保留最近空闲的一个 Codex 进程，避免切换配置或重开已关闭 ID 时堆积。
+                // 每个引擎只保留最近空闲的一个共享进程，避免切换配置或重开已关闭 ID 时堆积。
                 for other in host
                     .agents
                     .groups

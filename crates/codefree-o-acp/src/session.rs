@@ -1,7 +1,7 @@
 use crate::*;
 use agent_client_protocol::v1::schema::{ListSessionsRequest, McpServer};
 use reqwest::Method;
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Weak};
 
 pub struct Session {
     pub id: String,
@@ -16,21 +16,83 @@ pub struct Session {
 
 type Cache = Mutex<Option<(Instant, Vec<Value>)>>;
 
-#[derive(Default)]
+pub enum Directory {
+    Active(Weak<Catalog>),
+    Disposing(CancellationToken),
+}
+
 pub struct Catalog {
     options: Cache,
     commands: Cache,
     warmed: tokio::sync::OnceCell<()>,
+    _idle: tokio_util::sync::DropGuard,
 }
 
 impl Server {
-    pub async fn catalog(&self, cwd: &Path) -> Arc<Catalog> {
-        self.catalogs
-            .lock()
-            .await
-            .entry(cwd.to_owned())
-            .or_default()
-            .clone()
+    pub async fn catalog(self: &Arc<Self>, cwd: &Path) -> Arc<Catalog> {
+        loop {
+            let mut dirs = self.catalogs.lock().await;
+            match dirs.get(cwd) {
+                Some(Directory::Disposing(done)) => {
+                    // 同目录重开必须等原生回收完成，其他项目不等待这次 HTTP 请求。
+                    let done = done.clone();
+                    drop(dirs);
+                    done.cancelled().await;
+                    continue;
+                }
+                Some(Directory::Active(weak)) if let Some(live) = weak.upgrade() => return live,
+                _ => (),
+            }
+            // 初始化、会话、回合、MCP 预热与命令查询都持有同一个目录引用。
+            // 最后一个引用释放后才计时，失败或取消的初始化也会走相同路径。
+            let idle = CancellationToken::new();
+            let catalog = Arc::new(Catalog {
+                options: Mutex::default(),
+                commands: Mutex::default(),
+                warmed: tokio::sync::OnceCell::new(),
+                _idle: idle.clone().drop_guard(),
+            });
+            let generation = Arc::downgrade(&catalog);
+            dirs.insert(cwd.to_owned(), Directory::Active(generation.clone()));
+            let server = Arc::downgrade(self);
+            let path = cwd.to_owned();
+            tokio::spawn(async move {
+                idle.cancelled().await;
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                // 定时器不能延长私有 MCP 进程或已被替换的服务的生命周期。
+                if let Some(server) = server.upgrade() {
+                    server.dispose(path, generation).await;
+                }
+            });
+            return catalog;
+        }
+    }
+
+    async fn dispose(&self, cwd: PathBuf, generation: Weak<Catalog>) {
+        let mut dirs = self.catalogs.lock().await;
+        // 宽限期内重新打开过目录时，旧定时器不能释放新一代会话的工具。
+        if !matches!(dirs.get(&cwd), Some(Directory::Active(current)) if current.ptr_eq(&generation))
+        {
+            return;
+        }
+        if self.version != "1.13.0" {
+            dirs.remove(&cwd);
+            return;
+        }
+        let done = CancellationToken::new();
+        dirs.insert(cwd.clone(), Directory::Disposing(done.clone()));
+        drop(dirs);
+        let _done = done.drop_guard();
+        let result = timeout(
+            Duration::from_secs(8),
+            self.post("/instance/dispose", &cwd, &json!({})),
+        )
+        .await;
+        if !matches!(result, Ok(Ok(Value::Bool(true)))) {
+            // 不得为单个目录终止仍有其他会话的服务。进程退出时宿主还会回收整棵进程树。
+            eprintln!("CodeFree O 未确认工作目录已释放");
+        }
+        self.catalogs.lock().await.remove(&cwd);
     }
 }
 
@@ -236,11 +298,13 @@ impl State {
                 let grants = directory_patch(&cwd, &roots, &Value::Null)?;
                 let mut server = self.server();
                 let mut cwd = realpath(&cwd).await?;
+                let mut lookup = None;
                 let mut record = Value::Null;
                 if let Open::Resume(id) | Open::Fork(id) | Open::Load(id) = &kind {
                     if self.turns.lock().await.contains_key(id) {
                         return Err(failure("CodeFree O 会话正在执行"));
                     }
+                    lookup = Some(server.catalog(&cwd).await);
                     record = server.get(&session_path(id)?, &cwd).await?;
                     if record["id"] != *id {
                         return Err(Error::invalid_params());
@@ -263,6 +327,7 @@ impl State {
                     attach_mcp(&server, &cwd, mcp).await?;
                 }
                 let catalog = server.catalog(&cwd).await;
+                drop(lookup);
                 if !private && !catalog.warmed.initialized() {
                     let (backend, cache, path) = (server.clone(), catalog.clone(), cwd.clone());
                     cx.spawn(async move {

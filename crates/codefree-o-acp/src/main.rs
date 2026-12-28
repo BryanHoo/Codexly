@@ -215,11 +215,17 @@ impl State {
                 if self.turns.lock().await.contains_key(id) {
                     return Err(failure("请先取消运行中的会话"));
                 }
-                let (server, cwd) = if let Ok(handle) = self.session(id).await {
+                let (server, cwd, _catalog) = if let Ok(handle) = self.session(id).await {
                     let session = handle.lock().await;
-                    (session.server.clone(), session.cwd.clone())
+                    (
+                        session.server.clone(),
+                        session.cwd.clone(),
+                        session.catalog.clone(),
+                    )
                 } else {
-                    (self.server(), self.cwd.clone())
+                    let server = self.server();
+                    let catalog = server.catalog(&self.cwd).await;
+                    (server, self.cwd.clone(), catalog)
                 };
                 server
                     .request(reqwest::Method::DELETE, &session_path(id)?, &cwd, None)

@@ -200,6 +200,7 @@ fn initialize_session(
     init: &InitializeResponse,
     engine: &str,
     shared: &live::SharedUpdates,
+    across_projects: bool,
 ) -> Result<()> {
     let name = init.agent_info.as_ref().map_or(engine, |i| &i.name);
     let directories = init
@@ -227,9 +228,9 @@ fn initialize_session(
     }
     let _ = updates.state.capabilities.set(live::Capabilities {
         steering: steering(init, engine),
-        // Codex 即便支持 close，恢复也需要重新启动 CLI 和加载模型。复用已有的有界空闲期，
-        // 让首发到订阅之间的间隙和短时间切换不再重复恢复。发送前仍会核验绑定与配置。
+        // 短时切换或首发到订阅之间保留原路由，避免重开已关闭的 ID 迫使共享进程分裂。
         keep_detached: engine == "codex"
+            || across_projects
             || init.agent_capabilities.session_capabilities.close.is_none()
             || (!init.agent_capabilities.load_session
                 && init
@@ -371,7 +372,7 @@ async fn exchange(
         .additional_directories
         .is_some();
     if let Action::Resume(req, _) = &action {
-        initialize_session(&init, engine, &req.updates)?;
+        initialize_session(&init, engine, &req.updates, false)?;
     }
     let codefree = engine == CODEFREE
         && init
@@ -494,11 +495,7 @@ async fn exchange(
             )
             .await
         }
-        Action::Pool(process, host) => {
-            process
-                .serve(host, &cx, &init, native_model, codefree, agy)
-                .await
-        }
+        Action::Pool(process, host) => process.serve(host, &cx, &init, codefree, agy).await,
         Action::Resume(mut request, replayable) => {
             if !directories {
                 request.roots.clear();
@@ -796,17 +793,18 @@ pub(super) async fn preview(
     saved: &Value,
     params: &Value,
 ) -> Result<Value> {
-    if engine == "codex"
-        && let Some(result) = pool::Group::preview(host, record, cwd, saved, params).await
-    {
-        return result;
-    }
     let mut patch = None;
-    let commands = (params["includeCommands"] == true).then(|| watch::channel(HashMap::new()).0);
-    let mut request = settings::Request::preview(host, cwd, params, &mut patch, commands);
+    let mut request = settings::Request::preview(host, cwd, params, &mut patch, None);
     if engine == CODEFREE {
         request.native_model = codefree_models::native_model(record, cwd).await?;
     }
+    if matches!(engine, "codex" | CODEFREE)
+        && let Some(result) = pool::Group::preview(engine, record, saved, &request).await
+    {
+        return result;
+    }
+    request.commands =
+        (params["includeCommands"] == true).then(|| watch::channel(HashMap::new()).0);
     probe(engine, record, launch_dir, Action::Settings(request), saved).await
 }
 
@@ -960,15 +958,12 @@ async fn probe(
         || login.is_some()
         || (engine == CODEFREE && matches!(action, Action::Inspect(..)));
     // 启动前按实际项目目录解析相对配置，损坏时不向旧供应商发起会话。
-    let native_model = if engine == CODEFREE
-        && matches!(
-            action,
-            Action::Create(_) | Action::Resume(..) | Action::Pool(..)
-        ) {
-        codefree_models::native_model(record, cwd).await?
-    } else {
-        None
-    };
+    let native_model =
+        if engine == CODEFREE && matches!(action, Action::Create(_) | Action::Resume(..)) {
+            codefree_models::native_model(record, cwd).await?
+        } else {
+            None
+        };
     let pooled = matches!(action, Action::Pool(..));
     let mut process = spawn(command, record, cwd, &paths, monitor)?;
     let child = process.child()?;
@@ -1538,7 +1533,7 @@ impl Catalog {
             } else {
                 defaults
             };
-            let observer = snapshot::Observer::new(host, engine, revision.clone());
+            let observer = snapshot::Observer::new(host, engine, revision.key.clone());
             let (dir, lock, owner) = settings::claim_initialization(host, base, key).await?;
             let mut bound = None;
             // 首发直接在 session/new 所在连接上执行，保留初始化公告与已确认配置。
@@ -1865,7 +1860,7 @@ impl Catalog {
                             mismatch: &mismatch,
                             overrides,
                             roots: roots.clone(),
-                            observer: snapshot::Observer::new(host, engine, revision),
+                            observer: snapshot::Observer::new(host, engine, revision.key),
                             updates: Default::default(),
                             include_state: state,
                             id,

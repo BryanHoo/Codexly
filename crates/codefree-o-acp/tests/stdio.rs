@@ -462,6 +462,54 @@ async fn live_codefree_session() {
 }
 
 #[tokio::test]
+async fn directory_disposal_waits_for_last_user_and_only_blocks_that_directory() {
+    let mut peer = Peer::start(false, false);
+    peer.initialize().await;
+    let a = peer.root.path().to_owned();
+    let b = tempfile::tempdir().unwrap();
+    let other = json!({"cwd":b.path(),"mcpServers":[]});
+    std::fs::write(a.join("pause"), "").unwrap();
+    peer.new_session().await;
+    peer.new_session().await;
+    peer.call("session/new", other.clone()).await;
+    peer.call("session/close", json!({"sessionId":"s1"})).await;
+    peer.send(json!({"id":2,"method":"session/prompt","params":{"sessionId":"s2","prompt":[{"type":"text","text":"hold"}]}})).await;
+    assert_eq!(peer.next().await["method"], "session/request_permission");
+    peer.call("session/close", json!({"sessionId":"s2"})).await;
+    // 已关闭的会话仍在等待工具审批。另一个目录释放最后一个会话后立即重新打开。
+    peer.call("session/close", json!({"sessionId":"s3"})).await;
+    peer.call("session/new", other.clone()).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(!a.join("disposing").exists());
+    assert!(!b.path().join("disposing").exists());
+    peer.send(json!({"method":"session/cancel","params":{"sessionId":"s2"}}))
+        .await;
+    assert_eq!(peer.next().await["method"], "$/cancel_request");
+    assert_eq!(peer.next().await["result"]["stopReason"], "cancelled");
+    timeout(Duration::from_secs(5), async {
+        while !a.join("disposing").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("空闲目录未释放");
+    peer.send(json!({"id":3,"method":"session/new","params":{"cwd":a,"mcpServers":[]}}))
+        .await;
+    let sibling = timeout(Duration::from_secs(2), peer.call("session/new", other))
+        .await
+        .unwrap();
+    assert_eq!(sibling["configOptions"][1]["currentValue"], "build");
+    std::fs::write(a.join("continue"), "").unwrap();
+    let reopened = peer.next().await;
+    assert_eq!(reopened["id"], 3);
+    assert_eq!(
+        reopened["result"]["configOptions"][1]["currentValue"],
+        "updated"
+    );
+    peer.finish().await;
+}
+
+#[tokio::test]
 async fn private_mcp_and_directory_ownership_are_scoped_to_each_session() {
     let mut peer = Peer::start(false, false);
     peer.initialize().await;

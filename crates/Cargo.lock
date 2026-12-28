@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "codefree-o-acp"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "agent-client-protocol",
  "dunce",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 assert.deepEqual(process.argv.slice(-5), ["serve", "--hostname", "127.0.0.1", "--port", "0"]);
 const auth = Buffer.from("codexly:" + process.env.OPENCODE_SERVER_PASSWORD).toString("base64");
@@ -23,6 +24,17 @@ const server = createServer(async (req, res) => {
   const data = body ? JSON.parse(body) : null;
   if (path === "/global/health") return send({ version: "1.13.0" });
   if (path === "/codefree/auth/status") return send({ authenticated: signedIn });
+  if (path === "/instance/dispose") {
+    assert.equal(req.method, "POST");
+    writeFileSync(join(directory, "disposing"), "1");
+    if (existsSync(join(directory, "pause"))) {
+      while (!existsSync(join(directory, "continue"))) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+    writeFileSync(join(directory, "disposed"), "1");
+    return send(true);
+  }
   if (path === "/codefree/auth/login" || path === "/codefree/auth/logout") {
     signedIn = path.endsWith("login");
     return send({ authenticated: signedIn });
@@ -37,7 +49,11 @@ const server = createServer(async (req, res) => {
       ],
       default: { p: model },
     });
-  if (path === "/agent") return send([{ name: "build" }, { name: "hidden", hidden: true }]);
+  if (path === "/agent")
+    return send([
+      { name: existsSync(join(directory, "disposed")) ? "updated" : "build" },
+      { name: "hidden", hidden: true },
+    ]);
   if (path === "/mcp") {
     if (!data) return send({});
     if (data.name === "local")

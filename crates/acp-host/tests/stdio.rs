@@ -4751,23 +4751,29 @@ if(process.argv[2]==="models"){
   note("models");
   process.stdout.write(fs.readFileSync(log+".models"));
 }else{
-  let model="old/team/base",fresh=false;
+  let model="old/team/base",fresh=false,sequence=0;
   const options=()=>[{id:"model",name:"Model",type:"select",category:"model",currentValue:model,
     options:["old/team/base","new/team/base","new/other",...(fresh?["new/latest"]:[])].map(value=>({value,name:value}))}];
   require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
     const {id,method,params}=JSON.parse(line);
     note(method);
     const send=result=>console.log(JSON.stringify({jsonrpc:"2.0",id,result}));
-    if(method==="initialize")send({protocolVersion:1,agentCapabilities:{sessionCapabilities:{resume:{},close:{}}},_meta:{"codexly.dev/codefree":1,"codexly.dev/signedIn":true}});
-    else if(method==="session/new")send({sessionId:"hidden",configOptions:options()});
-    else if(method==="session/resume" && params.sessionId==="hidden")send({configOptions:options()});
+    if(method==="initialize"){
+      fs.appendFileSync(log+".launch",process.cwd()+"\n");
+      send({protocolVersion:1,agentInfo:{name:"CodeFree O",version:process.env.ADAPTER_VERSION??"0.1.7"},agentCapabilities:{sessionCapabilities:{resume:{},close:{},additionalDirectories:{}}},_meta:{"codexly.dev/codefree":1,"codexly.dev/signedIn":true,"codexly.dev/cliVersion":"1.13.0"}});
+    }else if(method==="session/new" || method==="session/resume"){
+      model="old/team/base";
+      const sessionId=params.sessionId??(process.env.ADAPTER_VERSION?"hidden-"+process.pid+"-"+(++sequence):"hidden");
+      if(!process.env.ADAPTER_VERSION && sessionId!=="hidden")process.exit(2);
+      send({...(method==="session/new"?{sessionId}:{}),configOptions:options()});
+    }
     else if(method==="_codefree/refreshModel"){
       if(params.id!=="hidden")process.exit(2);
       if(params.model==="new/bad")return send([{id:"model",type:"select",currentValue:"new/bad"}]);
       if(params.model!=="new/latest")return send(null);
       fresh=true;send(options());
     }else if(method==="session/set_config_option"){
-      if(params.sessionId!=="hidden"||params.configId!=="model"||!options()[0].options.some(o=>o.value===params.value))process.exit(3);
+      if((!process.env.ADAPTER_VERSION && params.sessionId!=="hidden")||params.configId!=="model"||!options()[0].options.some(o=>o.value===params.value))process.exit(3);
       model=params.value;send({configOptions:options()});
     }else if(method==="session/close")send({});
     else process.exit(4);
@@ -12538,6 +12544,116 @@ async fn native_revision_reopens_idle_session_and_rejects_change_before_prompt()
     let row = db.call("task.read", json!({"id":"t"})).await.unwrap();
     assert_eq!(row["status"], "idle");
     assert_eq!(row["sessionId"], "hidden-session");
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn codefree_pool_separates_process_identity_from_project_config() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = model_adapter(root);
+    let engine = "acp-codefree-o";
+    let path = agents.join("acp-codefree-o.json");
+    let mut record: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    record["env"]
+        .as_object_mut()
+        .unwrap()
+        .remove("OPENCODE_CONFIG_DIR");
+    let package: Value = serde_json::from_str(include_str!(
+        "../../../packages/codefree-o-acp/package.json"
+    ))
+    .unwrap();
+    record["env"]["ADAPTER_VERSION"] = package["version"].clone();
+    std::fs::write(path, record.to_string()).unwrap();
+    for project in ["a", "b"] {
+        let cwd = root.join(project);
+        std::fs::create_dir(&cwd).unwrap();
+        db.call(
+            "project.register",
+            json!({"id":project,"name":project,"path":cwd,"createdAt":"2026-12-21"}),
+        )
+        .await
+        .unwrap();
+    }
+    let mut peer = Peer::new(root);
+    let config = root.join("a/codefree.json");
+    std::fs::write(&config, r#"{"model":"new/team/base"}"#).unwrap();
+    let launches = || std::fs::read_to_string(agents.join("log.launch")).unwrap();
+    for (id, project, model, count) in [
+        ("first", "a", "new/team/base", 1),
+        ("other", "b", "old/team/base", 1),
+        ("schema", "a", "new/team/base", 1),
+        ("changed", "a", "old/team/base", 2),
+        ("unchanged", "b", "old/team/base", 2),
+        ("account", "b", "old/team/base", 3),
+        ("global", "b", "new/team/base", 4),
+    ] {
+        match id {
+            "schema" => std::fs::write(
+                &config,
+                r#"{"$schema":"https://opencode.ai/config.json", "model":"new/team/base"}"#,
+            )
+            .unwrap(),
+            "changed" => std::fs::write(&config, r#"{"model":"old/team/base"}"#).unwrap(),
+            "account" => std::fs::write(
+                root.join(".codefree-o/.local/share/codefree.json"),
+                r#"{"userId":"changed"}"#,
+            )
+            .unwrap(),
+            "global" => {
+                let dir = root.join(".codefree-o/.config");
+                std::fs::create_dir(&dir).unwrap();
+                std::fs::write(dir.join("config.json"), r#"{"model":"new/team/base"}"#).unwrap();
+            }
+            _ => (),
+        }
+        let cwd = root.join(project);
+        let session = (id == "schema").then_some(id);
+        db.call("task.put",json!({"id":id,"provider":engine,"projectId":project,"cwd":cwd,"sessionId":session,"title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+        task_request(
+            &mut peer,
+            &db,
+            &cwd,
+            project,
+            "task.retain",
+            json!({"taskId":id,"leaseId":"v"}),
+        )
+        .await;
+        let frame = task_request(
+            &mut peer,
+            &db,
+            &cwd,
+            project,
+            "session.config.read",
+            json!({"taskId":id}),
+        )
+        .await;
+        assert_eq!(frame["result"][0]["currentValue"], model, "{id} {frame}");
+        assert_eq!(launches().lines().count(), count, "{id}");
+        if id == "schema" {
+            let preview = task_request(
+                &mut peer,
+                &db,
+                &cwd,
+                project,
+                "settings.preview",
+                json!({"engine":engine,"values":{"model":"new/other"}}),
+            )
+            .await;
+            assert_eq!(
+                preview["result"]["values"]["model"], "new/other",
+                "{preview}"
+            );
+            assert_eq!(launches().lines().count(), 1);
+        }
+    }
+    assert!(
+        launches()
+            .lines()
+            .all(|p| !Path::new(p).starts_with(root.join("a"))
+                && !Path::new(p).starts_with(root.join("b")))
+    );
     peer.finish(true).await;
 }
 

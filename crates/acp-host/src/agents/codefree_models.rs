@@ -46,10 +46,7 @@ pub(super) fn configs(record: &Value, base: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn select(text: &str, model: &mut Option<String>) -> Result<()> {
-    if text.trim().is_empty() {
-        return Ok(());
-    }
+pub(super) fn parse_config(text: &str) -> Result<Value> {
     // JSON5 解析器递归处理容器。忽略字符串和注释里的括号，在反序列化前限制实际嵌套深度。
     static TOKENS: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?s)"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|//[^\r\n\x{2028}\x{2029}]*|/\*.*?\*/|[\[\]{}]"#).unwrap()
@@ -65,7 +62,14 @@ fn select(text: &str, model: &mut Option<String>) -> Result<()> {
             return Err(FAILED);
         }
     }
-    let config: Value = json5::from_str(text).map_err(|_| FAILED)?;
+    json5::from_str(text).map_err(|_| FAILED)
+}
+
+fn select(text: &str, model: &mut Option<String>) -> Result<()> {
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+    let config = parse_config(text)?;
     if let Some(value) = config["model"].as_str() {
         if value.encode_utf16().count() > 16384 {
             return Err(FAILED);
@@ -225,16 +229,16 @@ impl Catalog {
         if !commands {
             let lookup = async {
                 let _guard = self.models.lookup.lock().await;
-                let (stored, saved, key) = self.source_at(ENGINE, Some(cwd)).await?;
-                if let Some(page) = self.models.get(&key, false) {
+                let (stored, saved, revision) = self.source_at(ENGINE, Some(cwd)).await?;
+                if let Some(page) = self.models.get(&revision.key, false) {
                     return Ok(Some(page));
                 }
                 let active = release::active(stored, self.selected.get(ENGINE).map(AsRef::as_ref));
                 if let Some(page) = catalog(&active, cwd, &saved).await {
-                    if self.source_at(ENGINE, Some(cwd)).await?.2 != key {
+                    if self.source_at(ENGINE, Some(cwd)).await?.2 != revision {
                         return Err(FAILED);
                     }
-                    self.models.remember(key, false, &page);
+                    self.models.remember(revision.key, false, &page);
                     return Ok(Some(page));
                 }
                 Ok(None)
@@ -259,20 +263,20 @@ impl Catalog {
             .launch_record(host, ENGINE, &mut stored, cancel)
             .await?;
         let load = async {
-            let (current, saved, key) = self.source_at(ENGINE, Some(cwd)).await?;
+            let (current, saved, revision) = self.source_at(ENGINE, Some(cwd)).await?;
             if stored != current {
                 return Err(FAILED);
             }
-            if let Some(page) = self.models.get(&key, true) {
+            if let Some(page) = self.models.get(&revision.key, true) {
                 return Ok(page);
             }
             let params = json!({"values":{},"includeCommands":true});
             let page =
                 connection::preview(host, cwd, ENGINE, &record, cwd, &saved, &params).await?;
-            if self.source_at(ENGINE, Some(cwd)).await?.2 != key {
+            if self.source_at(ENGINE, Some(cwd)).await?.2 != revision {
                 return Err(FAILED);
             }
-            self.models.remember(key, true, &page);
+            self.models.remember(revision.key, true, &page);
             Ok(page)
         };
         tokio::select! {biased;_=cancel.cancelled()=>Err(FAILED),result=load=>result}

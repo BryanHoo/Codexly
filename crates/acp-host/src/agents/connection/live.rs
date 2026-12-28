@@ -235,7 +235,7 @@ pub(in crate::agents) struct Request {
 #[derive(PartialEq, Clone)]
 pub(super) struct Binding {
     pub route: Option<String>,
-    pub revision: String,
+    pub revision: snapshot::Revision,
     pub project: String,
     pub task: String,
     pub engine: String,
@@ -577,7 +577,8 @@ impl SessionJob {
             initial: self.initial,
             binding: binding.clone(),
             roots: self.roots,
-            observer: snapshot::Observer::new(host, &binding.engine, binding.revision.clone()),
+            native_model: None,
+            observer: snapshot::Observer::new(host, &binding.engine, binding.revision.key.clone()),
             values: self.configuration,
             updates: std::sync::Arc::new(std::sync::Mutex::new(Updates {
                 state: self.background.state.clone(),
@@ -699,7 +700,7 @@ mod tests {
             }))
             .unwrap();
             let updates = SharedUpdates::default();
-            initialize_session(&init, provider, &updates).unwrap();
+            initialize_session(&init, provider, &updates, false).unwrap();
             let state = updates.lock().unwrap().snapshot(json!([])).unwrap();
             assert_eq!(
                 state["canSteer"] == true,

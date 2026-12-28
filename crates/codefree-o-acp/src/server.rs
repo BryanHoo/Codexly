@@ -1,4 +1,4 @@
-use crate::{Error, Result, session::Catalog};
+use crate::{Error, Result, session::Directory};
 use futures_util::StreamExt;
 use reqwest::{Client, Method, Response, Url};
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ pub fn command() -> Command {
 pub struct Server {
     pub version: String,
     pub exited: CancellationToken,
-    pub catalogs: Mutex<HashMap<PathBuf, Arc<Catalog>>>,
+    pub catalogs: Mutex<HashMap<PathBuf, Directory>>,
     authenticated: AtomicBool,
     http: Client,
     base: Url,
@@ -214,7 +214,11 @@ impl Server {
             });
         }
         self.authenticated.store(login, Ordering::Relaxed);
-        self.catalogs.lock().await.clear();
+        // 身份变化使旧缓存失效，但不能撤掉正在释放目录的屏障。
+        self.catalogs
+            .lock()
+            .await
+            .retain(|_, dir| matches!(dir, Directory::Disposing(_)));
         Ok(())
     }
 
