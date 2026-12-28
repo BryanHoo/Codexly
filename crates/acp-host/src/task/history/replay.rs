@@ -508,6 +508,70 @@ mod tests {
     use super::*;
 
     #[test]
+    fn codex_pending_replay_keeps_live_order_and_restores_the_next_turn() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let local = json!({"id":"original","status":"completed","items":[
+            {"id":"local","type":"message","role":"user","text":"继续"},
+            {"id":"acp:tool:a","type":"tool","name":"a","status":"completed","output":"OK"},
+            {"id":"acp:message:thought:r","type":"reasoning","content":"","summary":"\n\n检查"},
+            {"id":"acp:tool:b","type":"tool","name":"b","status":"completed"},
+            {"id":"acp:message:assistant:msg_1","type":"message","role":"assistant","text":"完成"}
+        ]});
+        let mut saved = Staged::new(dir, "t".into(), Value::Null, None).unwrap();
+        let fingerprint = align::fingerprint(&local).unwrap();
+        saved
+            .append(&json!({"version":2,"turn":local,"replayFingerprint":fingerprint}))
+            .unwrap();
+        saved.publish(dir, &CancellationToken::new()).unwrap();
+        let mut head = read_head(dir).unwrap();
+        head["turnPending"] = json!(true);
+        turn::publish(dir, &head).unwrap();
+
+        let replay = |provider: &str, id: &str, summary: &str, output: &str| {
+            let updates = [
+                json!({"sessionUpdate":"user_message_chunk","messageId":id,"content":{"type":"text","text":"继续"}}),
+                json!({"sessionUpdate":"agent_thought_chunk","messageId":"r","content":{"type":"text","text":summary}}),
+                json!({"sessionUpdate":"tool_call","toolCallId":"b","status":"completed"}),
+                json!({"sessionUpdate":"tool_call","toolCallId":"a","status":"completed","rawOutput":output}),
+                json!({"sessionUpdate":"agent_message_chunk","messageId":"msg_1","content":{"type":"text","text":"完成"}}),
+                json!({"sessionUpdate":"user_message_chunk","messageId":"q2","content":{"type":"text","text":"继续"}}),
+                json!({"sessionUpdate":"agent_message_chunk","messageId":"msg_2","content":{"type":"text","text":"正在验证"}}),
+            ];
+            let (tx, rx) = mpsc::channel(updates.len() + 2);
+            tx.try_send(ReplayEvent::Start).unwrap();
+            for update in updates {
+                tx.try_send(ReplayEvent::Update(update)).unwrap();
+            }
+            tx.try_send(ReplayEvent::End).unwrap();
+            stage(
+                dir,
+                "t".into(),
+                provider.into(),
+                (read_head(dir)?, None),
+                rx,
+            )?
+            .publish(dir, &CancellationToken::new())
+        };
+        assert!(replay("claude", "q1", "检查", "OK").is_none());
+        assert!(replay("codex", "q1", "检查", "冲突").is_none());
+        assert!(replay("codex", "q1", "检\n查", "OK").is_none());
+        assert_eq!(read_head(dir).unwrap(), head);
+        replay("codex", "q1", "检查", "OK").expect("工具完成顺序和摘要前导换行不应阻止恢复");
+        let (turns, _) = disk(dir, "t", None).unwrap();
+        assert_eq!(turns.len(), 2);
+        assert_eq!(turns[0], local);
+        assert_eq!(turns[1]["id"], "acp:history:q2");
+        assert_eq!(turns[1]["items"][1]["text"], "正在验证");
+        assert_eq!(read_head(dir).unwrap()["turnPending"], false);
+
+        // 首次恢复后已保存原生回执。再次回放时即使正文完全相同也不能认领其他问题。
+        assert!(replay("codex", "other", "\n\n检查", "OK").is_none());
+        replay("codex", "q1", "\n\n检查", "OK").unwrap();
+        assert_eq!(disk(dir, "t", None).unwrap().0, turns);
+    }
+
+    #[test]
     fn codex_replay_matches_reconnected_child_by_thread_and_message() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();

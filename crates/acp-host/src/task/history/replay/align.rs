@@ -55,6 +55,59 @@ fn projected_fingerprint<'a>(entries: impl Iterator<Item = &'a Value>) -> Option
     digest::digest(&Value::Array(items))
 }
 
+// Codex 实时按调用开始顺序插入工具，回放可能按完成顺序返回。只在原指纹不符时
+// 用调用 ID 逐个核对完整工具，其他正文仍须按序一致，不能靠相同的提问认领回合。
+fn codex_equivalent(local: &Value, native: &Value) -> Option<()> {
+    fn same_except(a: &Value, b: &Value, key: &str) -> Option<()> {
+        let (a, b) = (a.as_object()?, b.as_object()?);
+        (a.len() == b.len() && a.iter().all(|(k, v)| k == key || b.get(k) == Some(v))).then_some(())
+    }
+
+    let mut old = local["items"].as_array()?.iter().filter(|v| !local_item(v));
+    let mut next = native["items"]
+        .as_array()?
+        .iter()
+        .filter(|v| !local_item(v));
+    // 首条用户消息的实时 ID 由宿主生成，原生回执只在回放时可用。
+    let user = old.next()?;
+    if user["type"] != "message" || user["role"] != "user" {
+        return None;
+    }
+    same_except(user, next.next()?, "id")?;
+
+    let mut tools = HashMap::new();
+    for (i, item) in old.clone().enumerate().filter(|(_, v)| v["type"] == "tool") {
+        if tools.insert(item["id"].as_str()?, (i, item)).is_some() {
+            return None;
+        }
+    }
+    let mut messages = old.filter(|v| v["type"] != "tool");
+    let mut differs = false;
+    for (i, item) in next.enumerate() {
+        if item["type"] == "tool" {
+            let (pos, before) = tools.remove(item["id"].as_str()?)?;
+            if before != item {
+                return None;
+            }
+            differs |= pos != i;
+            continue;
+        }
+        let before = messages.next()?;
+        if before != item {
+            // 流式摘要有时带段落分隔符。保留原文，只在比较时忽略开头的换行。
+            if before["type"] != "reasoning"
+                || before["summary"].as_str()?.trim_start_matches('\n')
+                    != item["summary"].as_str()?.trim_start_matches('\n')
+            {
+                return None;
+            }
+            same_except(before, item, "summary")?;
+            differs = true;
+        }
+    }
+    (differs && tools.is_empty() && messages.next().is_none()).then_some(())
+}
+
 // Claude 实时授权产生的 Agent 工具只存在于本地。回放必须同时确认原有子会话和
 // 父调用，且排除这些工具后主对话指纹完全一致，才能保留本地回执并补齐子会话。
 fn matches_delegation(local: &Value, native: &Value, fp: &str) -> bool {
@@ -280,6 +333,22 @@ impl Previous {
             self.fill(out, WINDOW)?;
             index = self.locate(&incoming, &fp)?;
         }
+        // 有原生回执时只核对命中的回合。缺少回执时仅允许顺序对齐的首个候选，
+        // 核对成功后保留本地展示顺序，并记录回放指纹与回执供下次直接匹配。
+        let mut equivalent = false;
+        if self.provider == "codex"
+            && incoming["acpMessageId"].is_string()
+            && let Some(i) = index.or(self.aligned.then_some(0))
+        {
+            let old = &self.candidates[i];
+            if old.fingerprint != fp
+                && (index.is_some() || old.entry["acpMessageId"].is_null())
+                && codex_equivalent(body(&old.entry), body(&incoming)).is_some()
+            {
+                equivalent = true;
+                index = Some(i);
+            }
+        }
         // 仅在顺序仍对齐且没有可比较的双边回执时，允许逐字核验首个候选。
         let mut delegation = false;
         if index.is_none() && self.aligned {
@@ -327,7 +396,7 @@ impl Previous {
             };
             align_codex_children(target["items"].as_array()?, native["items"].as_array_mut()?)?;
         }
-        reconcile(target, body(&incoming), changed)?;
+        reconcile(target, body(&incoming), changed && !equivalent)?;
         if changed || (old["acpMessageId"].is_null() && incoming["acpMessageId"].is_string()) {
             // 匿名回放可能只产生裸回合。换代时统一封装，保留已知的原生身份。
             if incoming["version"] != 2 {
