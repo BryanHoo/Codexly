@@ -1,5 +1,6 @@
 import type { AgentItem } from "@codexly/protocol";
 import {
+  codefreeTaskResult,
   getAcpSubagentStatus,
   isAcpSubagentItemId,
   isAcpSubagentLaunchReceipt,
@@ -123,6 +124,7 @@ interface TurnSignals {
   list: Signal[];
   replies: Map<string, string>;
   tools: Map<string, ItemStore>;
+  calls: Map<string, string> | undefined;
 }
 interface Cache {
   items: SubagentState["itemKeysByTurnId"];
@@ -141,6 +143,7 @@ function scanTurn(state: SubagentState, id: string, keys: readonly string[]): Tu
   const list: Signal[] = [];
   const replies = new Map<string, string>();
   const tools = new Map<string, ItemStore>();
+  let calls: Map<string, string> | undefined;
   let hasUser = false;
   for (const key of keys) {
     const store = state.itemStoresByKey.get(key);
@@ -148,6 +151,9 @@ function scanTurn(state: SubagentState, id: string, keys: readonly string[]): Tu
     const item = store.peek();
     if (item.type === "acp_subagent") {
       list.push({ key, item });
+      // CodeFree O 的原生调用 ID 只在当前回合内关联，回执仍是普通文本。
+      if (item.parentToolCallId)
+        (calls ??= new Map()).set("acp:tool:" + item.parentToolCallId, item.sessionId);
     } else if (isAcpSubagentItemId(item.id)) {
       // 每个会话只保留最新公开回复和工具引用。思考、工具参数和原始输出永远不进预览。
       const prefix = subagentPrefix(item.id);
@@ -169,7 +175,7 @@ function scanTurn(state: SubagentState, id: string, keys: readonly string[]): Tu
       if (op?.agents.length) list.push({ key, item, op });
     }
   }
-  return { id, hasUser, list, tools, replies };
+  return { id, hasUser, list, tools, replies, calls };
 }
 
 // 追加普通项也会替换当前回合的键数组，只有委派信号变化时才通知其他回合和右栏。
@@ -225,7 +231,10 @@ export function subagentIndex(state: SubagentState): SubagentIndex {
 }
 
 // 部分引擎会把启动回执再次编码成 JSON。只解析有界的小对象，绝不序列化完整工具输出。
-function delegationResult(output: unknown) {
+function delegationResult(item: ToolItem) {
+  const result = codefreeTaskResult(item);
+  if (result !== undefined) return { text: result };
+  const { output } = item;
   const text = subagentToolText(output);
   let data = output;
   if (text && text.length <= 8192 && text.trimStart().startsWith("{")) {
@@ -288,7 +297,7 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
     byOrigin.set(JSON.stringify([key, prefix]), entry);
     return entry;
   };
-  for (const { id, hasUser, list, replies, tools: latest } of sources) {
+  for (const { id, hasUser, list, replies, tools: latest, calls } of sources) {
     const turn: SubagentTurn = { hidden: new Set(), entries: [] };
     if (list.length) turns.set(id, turn);
     let waitParents: Set<string> | undefined;
@@ -331,10 +340,12 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
       const { op, item } = signal;
       const embedded = getEmbeddedSubagentReference(item);
       // 只有明确的来源关联才把工具回执和原生公告归为同一项委派。昵称和任务描述不参与匹配。
-      const result = op.agents[0]?.embedded ? delegationResult(item.output) : undefined;
-      const linked = result?.session && announcements.get(result.session);
-      if (linked && result.session) {
-        const entry = nativeEntry(result.session, linked, turn, key);
+      const call = calls?.get(item.id);
+      const result = !call && op.agents[0]?.embedded ? delegationResult(item) : undefined;
+      const session = call ?? result?.session;
+      const linked = session && announcements.get(session);
+      if (linked && session) {
+        const entry = nativeEntry(session, linked, turn, key);
         // 原生公告可能比工具回执晚到，已打开的工具详情也要接续到原生记录。
         byOrigin.set(JSON.stringify([key, item.id]), entry);
         if (op.prompt) entry.prompt ??= op.prompt;

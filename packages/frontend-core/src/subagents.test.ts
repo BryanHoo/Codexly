@@ -228,6 +228,43 @@ it("同名工具按回合隔离，只有明确的原生会话标识才能合并�
   expect(index.turns.get("a")?.entries).toHaveLength(1);
 });
 
+it("CodeFree O 只按本回合的父工具调用关联子会话，原始回执不重复显示为委派", () => {
+  const input = { description: "查找标记", subagent_type: "explore", prompt: "读取文件" };
+  const call = {
+    ...delegate,
+    name: input.description,
+    input,
+    output: '<task id="ses_child" state="completed">\n<task_result>\n标记\n</task_result>\n</task>',
+  };
+  const child = {
+    ...native("ses_child", "idle"),
+    parentToolCallId: "delegate",
+    title: input.description,
+    stopReason: "end_turn",
+  };
+  const index = subagentIndex(
+    task({
+      a: [
+        call,
+        child,
+        { id: child.id + "reply", type: "message", role: "assistant", text: "标记" },
+      ],
+      b: [{ ...call, status: "running", output: undefined }],
+    }),
+  );
+  expect(index.roots).toMatchObject([
+    { taskId: child.id, message: "标记", prompt: "读取文件", operations: [{ item: call }] },
+    { taskId: call.id, status: "running" },
+  ]);
+  expect(index.turns.get("a")?.entries).toHaveLength(1);
+  const legacy = subagentIndex(task({ a: [call] }));
+  expect(legacy.roots[0]?.message).toBe("标记");
+  const partial = call.output.slice(0, -1);
+  expect(subagentIndex(task({ a: [{ ...call, output: partial }] })).roots[0]?.message).toContain(
+    "<task_result>",
+  );
+});
+
 it("没有新委派时复用索引，不重读历史条目或拼接增量", () => {
   const state = task({
     history: [native("child", "running")],

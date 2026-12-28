@@ -16,6 +16,7 @@ export const AcpSubagentItemSchema = Type.Object(
     id: Type.String({ minLength: 1 }),
     type: Type.Literal("acp_subagent"),
     parentSessionId: Type.String({ minLength: 1, maxLength: 1024 }),
+    parentToolCallId: Type.Optional(Type.String({ minLength: 1, maxLength: 1024 })),
     description: Type.Optional(Type.String({ maxLength: 2048 })),
     stopReason: Type.Optional(Type.String({ maxLength: 64 })),
     errorMessage: Type.Optional(Type.String({ maxLength: 2048 })),

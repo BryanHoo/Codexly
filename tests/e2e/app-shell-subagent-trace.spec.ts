@@ -7,7 +7,8 @@ for (const { provider, engine, name, input, output, result } of [
     engine: "acp-codefree-o",
     name: "查找构建缓存键",
     input: { description: "构建缓存研究", prompt: "查找缓存键定义。", subagent_type: "explore" },
-    output: "缓存键来自提交 SHA。",
+    output:
+      '<task id="ses_example" state="completed">\n<task_result>\n缓存键来自提交 SHA。\n</task_result>\n</task>',
     result: "缓存键来自提交 SHA。",
   },
   {

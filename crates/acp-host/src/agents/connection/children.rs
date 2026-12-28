@@ -116,6 +116,13 @@ impl Children {
             _ => {
                 patch(&mut item, "title", u.get("title"), 512);
                 patch(&mut item, "description", u.get("description"), 2048);
+                // 调用 ID 只供当前回合合并展示，不作为会话路由或授权依据，也不能截断后匹配。
+                if let Some(call) = u["_meta"]["codexly.dev/parentToolCallId"].as_str()
+                    && !call.is_empty()
+                    && call.len() <= 1024
+                {
+                    item["parentToolCallId"] = json!(call);
+                }
                 if let Some(state) = u.get("state") {
                     patch(&mut item, "state", Some(&state["state"]), 64);
                     if state["state"] == "idle" {
@@ -155,7 +162,7 @@ mod tests {
         assert_eq!(child["stopReason"], "error");
         assert_eq!(child["errorMessage"], "读取失败");
         assert!(!child.to_string().contains("private"));
-        let title = json!({"sessionUpdate":"subagent_update","sessionId":"child","title":"审查"});
+        let title = json!({"sessionUpdate":"subagent_update","sessionId":"child","title":"审查","_meta":{"codexly.dev/parentToolCallId":"call","private":true}});
         assert_eq!(
             children.route("root", "root", &title).unwrap()["stopReason"],
             "error"
@@ -164,6 +171,8 @@ mod tests {
             .route("root", "root", &announce(json!({"state":"running"})))
             .unwrap();
         assert!(child.get("stopReason").is_none() && child.get("errorMessage").is_none());
+        assert_eq!(child["parentToolCallId"], "call");
+        assert!(child.get("_meta").is_none());
         assert!(children.has_work());
     }
 }

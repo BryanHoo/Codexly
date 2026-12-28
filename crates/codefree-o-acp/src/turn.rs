@@ -228,8 +228,9 @@ impl Turn<'_> {
             submit.as_mut().await?;
         }
         let busy = Notify::new();
+        let mut children = HashMap::new();
         let work = async {
-            let events = self.events(stream, &busy);
+            let events = self.events(stream, &busy, &mut children);
             tokio::pin!(events);
             let mut wait_command = command.is_some();
             // 等原生循环进入 busy 再放行。权限和问卷可能挂起事件处理，引导仍需独立响应。
@@ -262,23 +263,39 @@ impl Turn<'_> {
                 }
             }
         };
-        tokio::pin!(work);
-        tokio::select! {
-            biased;
-            _ = self.cancel.cancelled() => {
-                // 未确认时继续等原生终态，禁止迟到的 abort 误伤下一轮。
-                if !self.abort().await {
-                    let _ = work.await;
+        let result = {
+            tokio::pin!(work);
+            tokio::select! {
+                biased;
+                _ = self.cancel.cancelled() => {
+                    // 未确认时继续等原生终态，禁止迟到的 abort 误伤下一轮。
+                    if !self.abort().await {
+                        let _ = work.await;
+                    }
+                    Ok(stop("cancelled"))
                 }
-                Ok(stop("cancelled"))
+                result = &mut work => {
+                    if result.is_err() && !self.server.exited.is_cancelled() {
+                        self.abort().await;
+                    }
+                    result
+                }
             }
-            result = &mut work => {
-                if result.is_err() && !self.server.exited.is_cancelled() {
-                    self.abort().await;
-                }
-                result
+        };
+        // abort 确认后不会再消费 SSE。同步撤下运行状态，不能让宿主一直等待子会话。
+        if self.caps.subagents {
+            for (id, child) in children {
+                let state = if self.cancel.is_cancelled() {
+                    json!({"state":"idle","stopReason":"cancelled"})
+                } else if child.state["state"] == "idle" {
+                    child.state
+                } else {
+                    json!({"state":"unknown"})
+                };
+                subagent::update(self.cx, self.id, &id, state)?;
             }
         }
+        result
     }
 
     async fn inject(&self, mut body: Value, parts: Vec<Value>) -> Result<Value> {
@@ -352,11 +369,54 @@ impl Turn<'_> {
         }
     }
 
-    async fn events(&self, stream: reqwest::Response, busy: &Notify) -> Result<Value> {
+    fn track<'a>(
+        &'a self,
+        children: &mut HashMap<String, subagent::Child<'a>>,
+        id: &str,
+        part: &Value,
+    ) -> Result<()> {
+        let state = &part["state"];
+        match text(&state["status"]) {
+            "running" if !children.contains_key(id) => {
+                if self.caps.subagents {
+                    subagent::announce(self.cx, self.id, id, part, json!({"state":"running"}))?;
+                }
+                children.insert(
+                    id.to_owned(),
+                    subagent::Child {
+                        output: output::Output::new(self.cx, id, &self.cwd),
+                        state: Value::Null,
+                    },
+                );
+            }
+            // 子会话的 idle 先于 task 回执。等回执再收尾，保留子代理实际的拒绝、错误或中断原因。
+            "error" | "completed" => {
+                if let Some(child) = children.remove(id)
+                    && self.caps.subagents
+                {
+                    subagent::update(
+                        self.cx,
+                        self.id,
+                        id,
+                        subagent::final_state(state, child.state),
+                    )?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    async fn events<'a>(
+        &'a self,
+        stream: reqwest::Response,
+        busy: &Notify,
+        children: &mut HashMap<String, subagent::Child<'a>>,
+    ) -> Result<Value> {
         let reader = StreamReader::new(stream.bytes_stream().map_err(io::Error::other));
         let mut lines = FramedRead::new(reader, LinesCodec::new_with_max_length(64 * 1024 * 1024));
-        let mut output = output::Output::new(self.cx, self.id, &self.cwd);
-        let mut assistants = HashSet::new();
+        let mut root = output::Output::new(self.cx, self.id, &self.cwd);
+        let mut owned = HashSet::new();
         let mut anchored = false;
         let mut warnings = HashSet::new();
         let mut reason = "end_turn";
@@ -379,13 +439,52 @@ impl Turn<'_> {
                 };
                 let event: Value =
                     serde_json::from_str(data).map_err(|_| failure("CodeFree O 事件格式无效"))?;
-                if event["properties"]["sessionID"] == self.id {
+                let p = &event["properties"];
+                let id = text(&p["sessionID"]);
+                if id == self.id {
+                    break event;
+                }
+                // /event 为同目录所有会话共用。原生会话归属与父工具委派必须同时成立，
+                // 其他会话不能触发审批、泄露正文或重置本轮的静默计时。
+                if matches!(text(&event["type"]), "session.created" | "session.updated")
+                    && p["info"]["id"] == id
+                    && subagent::owned(self.id, &self.cwd, &p["info"])
+                {
+                    owned.insert(id.to_owned());
+                }
+                if children.contains_key(id) && owned.contains(id) {
                     break event;
                 }
             };
             let p = &event["properties"];
+            let id = text(&p["sessionID"]);
             let info = &p["info"];
             let kind = text(&event["type"]);
+            let target = if self.caps.subagents { id } else { self.id };
+            // 子代理只共享正文、计划和交互处理。子会话的 idle、错误、用量和标题不能改变父回合。
+            let output = match children.get_mut(id) {
+                None => &mut root,
+                Some(child) => match kind {
+                    "permission.asked" | "question.asked" => &mut child.output,
+                    _ if !self.caps.subagents => continue,
+                    "message.updated" if info["role"] == "assistant" => {
+                        child
+                            .output
+                            .assistants
+                            .insert(string(&info["id"])?.to_owned());
+                        child.state = subagent::outcome(info);
+                        continue;
+                    }
+                    "session.error" => {
+                        child.state = subagent::outcome(p);
+                        continue;
+                    }
+                    "message.part.updated" | "message.part.delta" | "todo.updated" => {
+                        &mut child.output
+                    }
+                    _ => continue,
+                },
+            };
             match kind {
                 "session.status" if p["status"]["type"] == "busy" => busy.notify_one(),
                 "message.updated"
@@ -409,7 +508,7 @@ impl Turn<'_> {
                     }
                 }
                 "message.updated" if info["role"] == "assistant" => {
-                    assistants.insert(string(&info["id"])?.to_owned());
+                    output.assistants.insert(string(&info["id"])?.to_owned());
                     reason = match text(&info["finish"]) {
                         "content-filter" => "refusal",
                         "length" => "max_tokens",
@@ -434,11 +533,20 @@ impl Turn<'_> {
                         }))?;
                     }
                 }
-                "message.part.updated" if assistants.contains(text(&p["part"]["messageID"])) => {
-                    output.part(&p["part"], false)?;
+                "message.part.updated"
+                    if output.assistants.contains(text(&p["part"]["messageID"])) =>
+                {
+                    let part = &p["part"];
+                    output.part(part, false)?;
+                    if id == self.id
+                        && let Some(child) = subagent::task_id(id, part)
+                    {
+                        self.track(children, child, part)?;
+                    }
                 }
                 "message.part.delta"
-                    if p["field"] == "text" && assistants.contains(text(&p["messageID"])) =>
+                    if p["field"] == "text"
+                        && output.assistants.contains(text(&p["messageID"])) =>
                 {
                     output.delta(text(&p["partID"]), text(&p["delta"]))?;
                 }
@@ -458,7 +566,11 @@ impl Turn<'_> {
                             json!({"content": t["content"], "status": status, "priority": priority})
                         })
                         .collect();
-                    self.notify(json!({"sessionUpdate": "plan", "entries": entries}))?;
+                    notify(
+                        self.cx,
+                        target,
+                        json!({"sessionUpdate": "plan", "entries": entries}),
+                    )?;
                 }
                 "session.updated" if info["title"].is_string() => {
                     let mut update = json!({
@@ -493,7 +605,7 @@ impl Turn<'_> {
                 "permission.asked" => {
                     let path = format!("/permission/{}/reply", segment(string(&p["id"])?)?);
                     let reply =
-                        interaction::permission(self.cx, self.id, p, &mut approval, self.cancel)
+                        interaction::permission(self.cx, target, p, &mut approval, self.cancel)
                             .await?;
                     self.server
                         .post(&path, &self.cwd, &json!({"reply": reply}))
@@ -502,7 +614,7 @@ impl Turn<'_> {
                 "question.asked" => {
                     let id = segment(string(&p["id"])?)?;
                     let (action, answer) =
-                        interaction::question(self.cx, self.id, p, self.caps.form, self.cancel)
+                        interaction::question(self.cx, target, p, self.caps.form, self.cancel)
                             .await?;
                     self.server
                         .post(&format!("/question/{id}/{action}"), &self.cwd, &answer)

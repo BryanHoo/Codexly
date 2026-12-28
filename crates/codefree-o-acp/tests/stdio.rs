@@ -14,7 +14,7 @@ struct Peer {
     child: Child,
     output: BufReader<ChildStdout>,
     root: tempfile::TempDir,
-    updates: Vec<Value>,
+    notifications: Vec<Value>,
 }
 impl Peer {
     fn start(signed_out: bool, live: bool) -> Self {
@@ -40,7 +40,7 @@ impl Peer {
             root,
             child,
             output,
-            updates: vec![],
+            notifications: vec![],
         }
     }
 
@@ -68,12 +68,12 @@ impl Peer {
                 return frame;
             }
             serde_json::from_value::<SessionNotification>(frame["params"].clone()).unwrap();
-            self.updates.push(frame["params"]["update"].clone());
+            self.notifications.push(frame["params"].clone());
         }
     }
 
     async fn call(&mut self, method: &str, params: Value) -> Value {
-        self.updates.clear();
+        self.notifications.clear();
         self.send(json!({"id":1,"method":method,"params":params}))
             .await;
         let frame = self.next().await;
@@ -83,7 +83,7 @@ impl Peer {
     }
 
     async fn initialize(&mut self) -> Value {
-        let init=self.call("initialize",json!({"protocolVersion":1,"clientCapabilities":{"session":{"compaction":{},"notices":{}},"elicitation":{"form":{}}}})).await;
+        let init=self.call("initialize",json!({"protocolVersion":1,"clientCapabilities":{"subagents":{},"session":{"compaction":{},"notices":{}},"elicitation":{"form":{}}}})).await;
         let manifest: Value = serde_json::from_str(include_str!(
             "../../../packages/codefree-o-acp/package.json"
         ))
@@ -110,9 +110,12 @@ impl Peer {
         .await
     }
 
+    fn updates(&self) -> impl Iterator<Item = &Value> {
+        self.notifications.iter().map(|frame| &frame["update"])
+    }
+
     fn message(&self) -> String {
-        self.updates
-            .iter()
+        self.updates()
             .filter(|u| u["sessionUpdate"] == "agent_message_chunk")
             .filter_map(|u| u["content"]["text"].as_str())
             .collect()
@@ -155,29 +158,127 @@ async fn sessions_authentication_quota_commands_and_replay() {
     );
     assert_eq!(peer.prompt("s1", "/usage").await["stopReason"], "end_turn");
     assert!(
-        peer.updates
-            .iter()
+        peer.updates()
             .any(|u| u["description"].as_str().is_some_and(|s| s.contains("75%")))
     );
     for input in ["你好", "/test arg"] {
         assert_eq!(peer.prompt("s1", input).await["stopReason"], "end_turn");
         assert_eq!(peer.message(), "你好old");
-        assert!(
-            peer.updates
-                .iter()
-                .any(|u| u["used"] == 19 && u["size"] == 4096)
-        );
+        assert!(peer.updates().any(|u| u["used"] == 19 && u["size"] == 4096));
     }
     peer.prompt("s1", "/compact").await;
-    assert!(peer.updates.iter().any(|u| u["status"] == "completed"));
+    assert!(peer.updates().any(|u| u["status"] == "completed"));
     let params = json!({"sessionId":"s1","cwd":peer.root.path(),"mcpServers":[]});
     let fork = peer.call("session/fork", params.clone()).await;
     assert_ne!(fork["sessionId"], first["sessionId"]);
     peer.call("session/close", json!({"sessionId":"s1"})).await;
     peer.call("session/load", params).await;
-    assert!(peer.updates.iter().any(|u| u["content"]["text"] == "历史"));
+    assert!(peer.updates().any(|u| u["content"]["text"] == "历史"));
     peer.call("session/delete", json!({"sessionId":"s1"})).await;
     peer.call("logout", json!({})).await;
+    peer.finish().await;
+}
+
+#[tokio::test]
+async fn task_routes_child_output_and_replays_it_without_ending_the_parent() {
+    let mut peer = Peer::start(false, false);
+    peer.initialize().await;
+    peer.new_session().await;
+    assert_eq!(
+        peer.prompt("s1", "delegate").await["stopReason"],
+        "end_turn"
+    );
+    for replay in [false, true] {
+        if replay {
+            peer.call("session/close", json!({"sessionId":"s1"})).await;
+            peer.call(
+                "session/load",
+                json!({"sessionId":"s1","cwd":peer.root.path(),"mcpServers":[]}),
+            )
+            .await;
+        }
+        let mut announced = false;
+        let mut read = false;
+        let mut parent = String::new();
+        let mut child = String::new();
+        let mut state = Value::Null;
+        for frame in &peer.notifications {
+            let u = &frame["update"];
+            if frame["sessionId"] == "ses_child" {
+                assert!(announced);
+                read |= u["toolCallId"] == "read" && u["rawOutput"] == "标记";
+                if u["sessionUpdate"] == "agent_message_chunk" {
+                    child.push_str(u["content"]["text"].as_str().unwrap());
+                }
+            } else {
+                assert_eq!(frame["sessionId"], "s1");
+                if u["sessionUpdate"] == "subagent_update" {
+                    assert_eq!(u["sessionId"], "ses_child");
+                    if !announced {
+                        assert_eq!(u["title"], "查找标记");
+                        assert_eq!(u["description"], "读取文件");
+                        assert_eq!(u["_meta"]["codexly.dev/parentToolCallId"], "delegate");
+                        if !replay {
+                            assert_eq!(u["state"]["state"], "running");
+                        }
+                        announced = true;
+                    }
+                    state = u["state"].clone();
+                }
+                if u["sessionUpdate"] == "agent_message_chunk" {
+                    parent.push_str(u["content"]["text"].as_str().unwrap());
+                }
+            }
+        }
+        assert_eq!(state, json!({"state":"idle","stopReason":"end_turn"}));
+        assert!(read);
+        assert_eq!(child, "标记");
+        assert_eq!(parent, "父回复");
+    }
+    peer.finish().await;
+}
+
+#[tokio::test]
+async fn clients_without_subagents_keep_only_the_parent_tool_and_answer() {
+    let mut peer = Peer::start(false, false);
+    peer.call(
+        "initialize",
+        json!({"protocolVersion":1,"clientCapabilities":{}}),
+    )
+    .await;
+    peer.new_session().await;
+    peer.prompt("s1", "delegate").await;
+    assert_eq!(peer.message(), "父回复");
+    assert!(
+        peer.notifications
+            .iter()
+            .all(|n| n["sessionId"] == "s1" && n["update"]["sessionUpdate"] != "subagent_update")
+    );
+    assert!(peer.updates().any(|u| {
+        u["rawOutput"]
+            .as_str()
+            .is_some_and(|s| s.contains("<task_result>"))
+    }));
+    peer.finish().await;
+}
+
+#[tokio::test]
+async fn cancellation_during_child_permission_settles_the_delegation() {
+    let mut peer = Peer::start(false, false);
+    peer.initialize().await;
+    peer.new_session().await;
+    peer.send(json!({"id":2,"method":"session/prompt","params":{"sessionId":"s1","prompt":[{"type":"text","text":"cancel-child"}]}})).await;
+    let ask = peer.next().await;
+    assert_eq!(ask["method"], "session/request_permission");
+    assert_eq!(ask["params"]["sessionId"], "ses_child");
+    peer.send(json!({"method":"session/cancel","params":{"sessionId":"s1"}}))
+        .await;
+    assert_eq!(peer.next().await["method"], "$/cancel_request");
+    assert_eq!(peer.next().await["result"]["stopReason"], "cancelled");
+    assert!(
+        peer.updates()
+            .any(|u| u["sessionId"] == "ses_child" && u["state"]["stopReason"] == "cancelled")
+    );
     peer.finish().await;
 }
 
@@ -200,8 +301,7 @@ async fn steering_requires_a_running_turn_and_a_matching_native_receipt() {
     let ask = peer.next().await;
     assert_eq!(ask["method"], "session/request_permission");
     assert!(
-        peer.updates
-            .iter()
+        peer.updates()
             .any(|u| u["sessionUpdate"] == "user_message_chunk" && u["messageId"] == "u1")
     );
     assert_eq!(peer.call(method, steer("other", "引导")).await, idle);
@@ -246,8 +346,7 @@ async fn interaction_and_cancellation_do_not_block_dispatch() {
         .await;
     assert_eq!(peer.next().await["result"]["stopReason"], "end_turn");
     assert!(
-        peer.updates
-            .iter()
+        peer.updates()
             .any(|u| u["title"] == r#"{"answers":[["A"]]}"#)
     );
 
@@ -261,8 +360,7 @@ async fn interaction_and_cancellation_do_not_block_dispatch() {
     .await;
     assert_eq!(peer.next().await["result"]["stopReason"], "end_turn");
     assert!(
-        peer.updates
-            .iter()
+        peer.updates()
             .any(|u| u["title"] == r#"{"reply":"reject"}"#)
     );
     peer.send(prompt("hold")).await;
@@ -286,11 +384,7 @@ async fn interaction_and_cancellation_do_not_block_dispatch() {
             assert_eq!(frame["method"], "$/cancel_request");
         }
     }
-    assert!(
-        peer.updates
-            .iter()
-            .any(|u| u["title"] == r#"{"reply":"once"}"#)
-    );
+    assert!(peer.updates().any(|u| u["title"] == r#"{"reply":"once"}"#));
     peer.call("session/close", json!({"sessionId":"s1"})).await;
     let resumed = peer
         .call(
@@ -312,8 +406,7 @@ async fn model_refresh_keeps_old_session_and_native_errors() {
         peer.send(json!({"id":3,"method":"session/prompt","params":{"sessionId":"s1","prompt":[{"type":"text","text":source}]}})).await;
         assert_eq!(peer.next().await["error"]["message"], "请升级");
         assert!(
-            peer.updates
-                .iter()
+            peer.updates()
                 .any(|u| u["title"] == "请升级" && u["severity"] == "error")
         );
     }

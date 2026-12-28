@@ -122,18 +122,20 @@ fn tool_call(cwd: &Path, part: &Value, update: bool) -> Value {
 
 pub struct Output<'a> {
     cx: &'a Connection,
-    id: &'a str,
+    id: String,
     cwd: &'a Path,
+    pub assistants: HashSet<String>,
     parts: HashMap<String, (String, &'static str, usize)>,
     tools: HashSet<String>,
 }
 
 impl<'a> Output<'a> {
-    pub fn new(cx: &'a Connection, id: &'a str, cwd: &'a Path) -> Self {
+    pub fn new(cx: &'a Connection, id: &str, cwd: &'a Path) -> Self {
         Self {
             cx,
-            id,
+            id: id.to_owned(),
             cwd,
+            assistants: HashSet::new(),
             parts: HashMap::new(),
             tools: HashSet::new(),
         }
@@ -146,7 +148,7 @@ impl<'a> Output<'a> {
             *len += value.len();
             notify(
                 self.cx,
-                self.id,
+                &self.id,
                 json!({"sessionUpdate":kind,"messageId":message,"content":{"type":"text","text":value}}),
             )?;
         }
@@ -208,7 +210,7 @@ impl<'a> Output<'a> {
             ),
             _ => return Ok(()),
         };
-        notify(self.cx, self.id, update)
+        notify(self.cx, &self.id, update)
     }
 }
 

@@ -1,10 +1,32 @@
-import type { AgentItemStatus } from "@codexly/protocol";
+import type { AgentItem, AgentItemStatus } from "@codexly/protocol";
 
 type TimelineItem = Readonly<{ id: string; type: string; output?: unknown }>;
 
 const childPrefix = "acp:child:";
 export function isAcpSubagentItemId(id: string): boolean {
   return id.startsWith(childPrefix);
+}
+
+const taskHeader = /^<task id="ses_[\w-]+" state="completed">\n<task_result>\n/u;
+const taskFooter = "\n</task_result>\n</task>";
+
+// 旧版 CodeFree O 可能只保存了父工具回执。只剥离完整的原生外层，正文中的 ID 不参与路由。
+export function codefreeTaskResult({
+  input,
+  output,
+  status,
+}: Extract<AgentItem, { type: "tool" }>) {
+  if (
+    status !== "completed" ||
+    typeof output !== "string" ||
+    typeof input !== "object" ||
+    !input ||
+    !("subagent_type" in input) ||
+    !output.endsWith(taskFooter)
+  )
+    return;
+  const header = taskHeader.exec(output);
+  if (header) return output.slice(header[0].length, -taskFooter.length);
 }
 
 /** 子会话 ID 中的冒号已经编码，按完整前缀匹配，避免相似会话串读。 */

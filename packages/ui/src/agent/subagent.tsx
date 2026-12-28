@@ -1,4 +1,7 @@
-import { isAcpSubagentLaunchReceipt } from "@codexly/frontend-core/acp-subagent-presentation";
+import {
+  codefreeTaskResult,
+  isAcpSubagentLaunchReceipt,
+} from "@codexly/frontend-core/acp-subagent-presentation";
 import type { SubagentSelection } from "@codexly/frontend-core/subagents";
 import { subagentStatusIcons } from "./subagent-group.js";
 import type { AgentItem, AgentTurn } from "@codexly/protocol";
@@ -183,7 +186,7 @@ export function SubagentContent({
       ) : (
         <ToolOutput
           errorText={failed && typeof item.output === "string" ? item.output : undefined}
-          output={item.output}
+          output={codefreeTaskResult(item) ?? item.output}
         />
       )}
     </div>

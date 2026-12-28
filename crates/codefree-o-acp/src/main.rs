@@ -4,6 +4,7 @@ mod output;
 mod quota;
 mod server;
 mod session;
+mod subagent;
 mod turn;
 
 use agent_client_protocol::{
@@ -82,6 +83,7 @@ struct Capabilities {
     form: bool,
     notices: bool,
     compaction: bool,
+    subagents: bool,
 }
 
 struct State {
@@ -117,6 +119,7 @@ impl State {
                     form: caps.elicitation.is_some_and(|e| e.form.is_some()),
                     notices: session.notices.is_some(),
                     compaction: session.compaction.is_some(),
+                    subagents: caps.subagents.is_some(),
                 };
                 let server = self.server();
                 return Ok(json!({

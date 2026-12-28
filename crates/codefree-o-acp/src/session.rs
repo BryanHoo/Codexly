@@ -321,10 +321,18 @@ impl State {
             let history = server
                 .get(&format!("{}/message", session_path(&id)?), &cwd)
                 .await?;
+            let subagents = self.caps.lock().await.subagents;
+            let mut children = None;
             let mut output = output::Output::new(cx, &id, &cwd);
             for msg in history.as_array().ok_or_else(Error::internal_error)? {
                 for part in array(&msg["parts"]) {
                     output.part(part, msg["info"]["role"] == "user")?;
+                    if subagents
+                        && msg["info"]["role"] == "assistant"
+                        && let Some(child) = subagent::task_id(&id, part)
+                    {
+                        subagent::replay(cx, &session, &mut children, part, child).await?;
+                    }
                 }
                 tokio::task::yield_now().await;
             }

@@ -7,6 +7,7 @@ const auth = Buffer.from("codexly:" + process.env.OPENCODE_SERVER_PASSWORD).toSt
 let signedIn = !process.env.SIGNED_OUT;
 const model = existsSync("refresh") ? "new" : "old";
 const sessions = new Map();
+const histories = new Map();
 const mcp = [];
 let stream,
   sequence = 0;
@@ -110,6 +111,9 @@ const server = createServer(async (req, res) => {
     ]);
     return send({ info: { role: "user", sessionID: id, id: "u2" } });
   }
+  if (path.endsWith("/children"))
+    return send([...sessions.values()].filter((s) => s.parentID === id));
+  if (path.endsWith("/message") && histories.has(id)) return send(histories.get(id));
   if (path.endsWith("/message"))
     return send([
       { info: { role: "user" }, parts: [{ type: "text", messageID: "m", text: "历史" }] },
@@ -129,6 +133,67 @@ const server = createServer(async (req, res) => {
       });
     res.writeHead(204).end();
     event("permission.asked", {}, "other");
+    if (action === "delegate" || action === "cancel-child") {
+      const info = { id: "assistant", role: "assistant" };
+      const task = {
+        type: "tool",
+        tool: "task",
+        callID: "delegate",
+        messageID: info.id,
+        state: {
+          status: "running",
+          input: { subagent_type: "explore", description: "查找标记", prompt: "读取文件" },
+        },
+      };
+      event("message.updated", { info });
+      event("message.part.updated", { part: task });
+      const child = { id: "ses_child", parentID: id, directory };
+      // 同一事件流中还可能有其他父会话的子代理，不能接管它的审批或输出。
+      event("session.created", { info: { ...child, id: "foreign", parentID: "other" } }, "foreign");
+      event("permission.asked", { id: "deny", permission: "bash" }, "foreign");
+      sessions.set(child.id, child);
+      event("session.created", { info: child }, child.id);
+      task.state.metadata = { sessionId: child.id, parentSessionId: id };
+      event("message.part.updated", { part: task });
+      event("message.updated", { info }, child.id);
+      if (action === "cancel-child") {
+        event("permission.asked", { id: "perm", permission: "bash", patterns: ["pwd"] }, child.id);
+        event("session.idle");
+        return;
+      }
+      const read = {
+        type: "tool",
+        tool: "read",
+        callID: "read",
+        messageID: info.id,
+        state: { status: "completed", output: "标记" },
+      };
+      const part = { type: "text", id: "p", messageID: info.id, text: "" };
+      event("message.part.updated", { part: read }, child.id);
+      event("message.part.updated", { part }, child.id);
+      event(
+        "message.part.delta",
+        { partID: "p", messageID: info.id, field: "text", delta: "标" },
+        child.id,
+      );
+      const answer = { ...part, text: "标记" };
+      event("message.part.updated", { part: answer }, child.id);
+      event("session.status", { status: { type: "idle" } }, child.id);
+      event("session.idle", {}, child.id);
+      task.state.status = "completed";
+      task.state.output =
+        '<task id="ses_child" state="completed">\n<task_result>\n标记\n</task_result>\n</task>';
+      event("message.part.updated", { part: task });
+      const reply = { ...part, text: "父回复" };
+      event("message.part.updated", { part: reply });
+      histories.set(child.id, [{ info, parts: [read, answer] }]);
+      histories.set(id, [
+        { info: { role: "user" }, parts: [{ type: "text", messageID: "u", text: "委派" }] },
+        { info, parts: [task, reply] },
+      ]);
+      event("session.idle");
+      return;
+    }
     if (action === "steer") {
       event("message.updated", { info: { id: "u1", role: "user" } });
       event("message.part.updated", { part: { type: "text", messageID: "u1", text: action } });
