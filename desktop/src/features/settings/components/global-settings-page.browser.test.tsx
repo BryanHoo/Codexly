@@ -24,7 +24,6 @@ vi.mock("@/platform/tauri/autostart-client.js", () => ({
   getAutostartEnabled: vi.fn(async () => false),
   setAutostartEnabled: vi.fn(async (enabled: boolean) => enabled),
 }));
-
 const models = [
   {
     id: "gpt-5.4",
@@ -181,14 +180,12 @@ async function renderSettings(
     authMethods: [],
   }));
   vi.spyOn(nativeClient, "getAcpDefaults").mockImplementation(async () => current);
-  vi.spyOn(nativeClient, "getAcpSettingsSnapshot").mockImplementation(async (engine) => ({
-    profile: await nativeClient.getAcpAgent(engine),
-    defaults: current,
-  }));
-  vi.spyOn(nativeClient, "refreshAcpSettingsSnapshot").mockImplementation(async (engine) => ({
-    profile: await nativeClient.getAcpAgent(engine),
-    defaults: current,
-  }));
+  for (const method of ["getAcpSettingsSnapshot", "refreshAcpSettingsSnapshot"] as const) {
+    vi.spyOn(nativeClient, method).mockImplementation(async (engine) => ({
+      profile: await nativeClient.getAcpAgent(engine),
+      defaults: current,
+    }));
+  }
   const setConfig = vi
     .spyOn(nativeClient, "setAcpDefaultConfig")
     .mockImplementation(async (_engine, id, value) => {

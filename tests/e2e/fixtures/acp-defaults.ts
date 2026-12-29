@@ -1,6 +1,11 @@
 import type { Page } from "@playwright/test";
 import type { CodexlyClient } from "@codexly/client";
-import type { AcpAgentCatalogPage, AcpConfigOption, AcpConfigValues } from "@codexly/protocol";
+import type {
+  AcpAgentProfile,
+  AcpAgentCatalogPage,
+  AcpConfigOption,
+  AcpConfigValues,
+} from "@codexly/protocol";
 import { models, customModels } from "./app-shell-data.js";
 import { parseRequestRecord } from "./app-shell-request.js";
 
@@ -40,7 +45,15 @@ export async function mockAcpWorkspace(
 }
 
 /** 页面回归使用原始 ACP 选项与完整更新回执，不能继续请求已退出生产的原生设置接口。 */
-export async function mockAcpDefaults(page: Page): Promise<void> {
+export async function mockAcpDefaults(
+  page: Page,
+  readProfile: () => AcpAgentProfile = () => ({
+    engine: "codex",
+    protocolVersion: 2,
+    authMethods: [],
+    authStatus: { kind: "api_key", label: "API Key" },
+  }),
+): Promise<void> {
   const values: AcpConfigValues = {
     model: "gpt-5.6-sol",
     reasoning: "high",
@@ -83,6 +96,16 @@ export async function mockAcpDefaults(page: Page): Promise<void> {
     select("webSearch", "网页搜索", choices(["disabled", "cached", "live"])),
     select("verbosity", "输出详细程度", choices(["", "low", "medium", "high"])),
   ];
+  // 设置页直接读取本地快照，刷新连接和保存选项必须反映同一份配置。
+  const readDefaults = () => ({
+    configOptions: readOptions(),
+    defaults: { ...values },
+    unmappedLegacy: [],
+    invalidDefaults: [],
+  });
+  await page.route("**/v1/acp/agents/codex/settings-snapshot", (route) =>
+    route.fulfill({ json: { profile: readProfile(), defaults: readDefaults() } }),
+  );
   await page.route("**/v1/acp/agents/codex/config-cache", (route) =>
     route.fulfill({ json: { configOptions: readOptions(), values: { ...values } } }),
   );
@@ -97,13 +120,6 @@ export async function mockAcpDefaults(page: Page): Promise<void> {
       values[input["configId"]] = input["value"];
       if (input["configId"] === "model") values["reasoning"] = "medium";
     }
-    await route.fulfill({
-      json: {
-        configOptions: readOptions(),
-        defaults: { ...values },
-        unmappedLegacy: [],
-        invalidDefaults: [],
-      },
-    });
+    await route.fulfill({ json: readDefaults() });
   });
 }

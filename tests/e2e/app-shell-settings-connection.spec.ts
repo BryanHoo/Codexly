@@ -1,3 +1,4 @@
+import { mockAcpDefaults } from "./fixtures/acp-defaults.js";
 import { useGroupedFileChanges } from "./fixtures/conversation-display.js";
 import { expect, parseRequestRecord, test } from "./fixtures/app-shell.js";
 import { expectComposerSelection } from "./app-shell-settings-navigation.test-support.js";
@@ -12,26 +13,22 @@ function parseCssAlpha(color: string): number {
 test("saves a custom API and session defaults from ACP settings", async ({ page }) => {
   let baseUrl = "https://native.example/v1";
   let connectionWrite: Record<string, unknown> | undefined;
-  await page.route("**/v1/acp/agents/codex", (route) =>
-    route.fulfill({
-      json: {
-        engine: "codex",
-        protocolVersion: 2,
-        providerConfiguration: true,
-        ...(baseUrl
-          ? {
-              connection: {
-                source: connectionWrite === undefined ? "native" : "application",
-                baseUrl,
-                apiType: "openai",
-                hasCredentials: true,
-              },
-            }
-          : {}),
-        authMethods: [],
-      },
-    }),
-  );
+  await mockAcpDefaults(page, () => ({
+    engine: "codex",
+    protocolVersion: 2,
+    providerConfiguration: true,
+    ...(baseUrl
+      ? {
+          connection: {
+            source: connectionWrite === undefined ? "native" : "application",
+            baseUrl,
+            apiType: "openai",
+            hasCredentials: true,
+          },
+        }
+      : {}),
+    authMethods: [],
+  }));
   await page.route("**/v1/acp/agents/codex/logout", (route) => {
     baseUrl = "";
     return route.fulfill({ json: {} });
