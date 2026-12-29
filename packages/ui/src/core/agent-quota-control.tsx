@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Clock, Gauge, RefreshCw } from "lucide-react";
 import { canShowAcpQuota } from "@codexly/frontend-core/acp-config-visibility";
 import { agentEngineName, type AgentEngine, type AgentQuotaView } from "@codexly/protocol";
@@ -152,9 +152,13 @@ function AccountQuota({
   client: QuotaClient;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
+  // 查询额度也会启动 Agent。支持快照的客户端只在用户展开额度时读取。
+  const [open, setOpen] = useState(false);
+  const lazy = !!client.getAcpSettingsSnapshot;
   const { data, isError, isFetching, isStale, refetch } = useQuery({
     // 同一份身份快照共享请求。登出或更换凭据时取消旧查询，避免复用上一个账号的额度。
     queryKey: ["acp-agent-quota", engine, profileUpdatedAt],
+    enabled: !lazy || open,
     queryFn: ({ signal }) =>
       client.getAgentQuota?.(engine, { signal }) ??
       Promise.reject(new Error("Agent 额度端口不可用")),
@@ -163,9 +167,8 @@ function AccountQuota({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  if (!data) return null;
-  const rows = quotaRows(data);
-  if (rows.length === 0) return null;
+  const rows = data ? quotaRows(data) : [];
+  if (!lazy && rows.length === 0) return null;
 
   const title = name + (zh ? " 剩余额度" : " remaining quota");
   const refreshLabel = zh ? "刷新额度" : "Refresh quota";
@@ -174,8 +177,9 @@ function AccountQuota({
   };
   return (
     <Popover.Root
-      onOpenChange={(open) => {
-        if (open && isStale) refresh();
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!lazy && next && isStale) refresh();
       }}
     >
       <Popover.Trigger asChild>
@@ -208,7 +212,7 @@ function AccountQuota({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 text-body-small font-semibold">
                 {zh ? "账号额度" : "Account quota"}
-                {data.tier ? (
+                {data?.tier ? (
                   <span className="max-w-full rounded-pill bg-control px-1.5 text-caption font-medium text-muted-foreground wrap-anywhere">
                     {data.tier}
                   </span>
@@ -232,7 +236,13 @@ function AccountQuota({
               </Button>
             </TooltipLabel>
           </div>
-          <QuotaDetails schedule={data.workdaySchedule} rows={rows} zh={zh} />
+          {rows.length ? (
+            <QuotaDetails schedule={data?.workdaySchedule} rows={rows} zh={zh} />
+          ) : !isError && !isFetching ? (
+            <p role="status" className="px-4 py-3 text-label text-muted-foreground">
+              {zh ? "暂无额度信息" : "Quota unavailable"}
+            </p>
+          ) : null}
           {isError || isFetching ? (
             <p role="status" className="px-4 py-2.5 text-caption text-muted-foreground">
               {isFetching

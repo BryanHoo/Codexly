@@ -5,12 +5,14 @@ import {
   hasAcpAgentConnection,
   type AcpAgentCatalogPage,
   type AcpAgentProfile,
+  type AcpSettingsSnapshot,
 } from "@codexly/protocol";
+import { acpSettingsSnapshotKey } from "./acp-preview-cache.js";
 import { AcpComposerSettingsContext } from "./acp-composer-settings.js";
 import { Button } from "./button.js";
 import { useSelectedEngines } from "./engine-selection.js";
 
-/** 侧栏负责检查连接；中栏只观察同一份状态，避免另起一次 Agent 握手。 */
+/** 中栏观察本地快照或主动连接的结果，不为判断引导状态另起一次 Agent 握手。 */
 export function useWorkbenchNeedsAgentSetup(acp: boolean) {
   const engines = useSelectedEngines();
   const cache = useContext(QueryClientContext);
@@ -19,7 +21,7 @@ export function useWorkbenchNeedsAgentSetup(acp: boolean) {
       if (!acp || !engines?.length || !cache) return () => undefined;
       return cache.getQueryCache().subscribe(({ query }) => {
         const [scope] = query.queryKey as readonly unknown[];
-        if (scope === "acp-agent-profile") notify();
+        if (scope === "acp-agent-profile" || scope === "acp-settings-snapshot") notify();
       });
     },
     [acp, cache, engines],
@@ -28,9 +30,11 @@ export function useWorkbenchNeedsAgentSetup(acp: boolean) {
     () =>
       acp &&
       engines?.every((engine) => {
-        const profile = cache?.getQueryState<AcpAgentProfile>(["acp-agent-profile", engine]);
-        // 已启用的助手仍在核验时保留工作区，全部核验结束才切换到引导。
-        return profile && profile.status !== "pending" && !hasAcpAgentConnection(profile.data);
+        const profile =
+          cache?.getQueryData<AcpAgentProfile>(["acp-agent-profile", engine]) ??
+          cache?.getQueryData<AcpSettingsSnapshot>(acpSettingsSnapshotKey(engine))?.profile;
+        // 缓存缺失不能证明已登出，保留已有用户访问工作区的能力。
+        return profile && !hasAcpAgentConnection(profile);
       }) === true,
     [acp, cache, engines],
   );
@@ -67,8 +71,8 @@ export function WorkbenchAgentSetup({
       : "Add an AI assistant";
   const description = installed
     ? zh
-      ? "登录账号或连接自定义 API，然后启用助手。"
-      : "Sign in or connect a custom API, then enable your assistant."
+      ? "启用助手后，登录账号或连接自定义 API。"
+      : "Enable an assistant, then sign in or connect a custom API."
     : zh
       ? "安装一个助手，即可设置连接并开始聊天。"
       : "Install an assistant to set up a connection and start chatting.";

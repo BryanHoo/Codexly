@@ -1,10 +1,15 @@
 import { canShowAcpFastMode } from "@codexly/frontend-core/acp-config-visibility";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
+import { AcpStartupCacheContext, acpSettingsSnapshotKey } from "./acp-preview-cache.js";
 import { useQuery } from "@tanstack/react-query";
-import type { AcpAgentProfile, AgentEngine } from "@codexly/protocol";
+import type { AcpAgentProfile, AcpSettingsSnapshot, AgentEngine } from "@codexly/protocol";
 import { useSelectedEngines } from "./engine-selection.js";
 
 export interface AcpProfileClient {
+  getAcpSettingsSnapshot?: (
+    engine: AgentEngine,
+    options?: { signal?: AbortSignal },
+  ) => Promise<AcpSettingsSnapshot | null>;
   getAcpAgent?: (
     engine: AgentEngine,
     options?: { signal?: AbortSignal },
@@ -41,26 +46,35 @@ export function AcpProfileGate({
   children: ReactNode | ((profile: AcpAgentProfile, updatedAt: number) => ReactNode);
 }) {
   const engines = useSelectedEngines();
-  // 空目录中的默认占位引擎不能发起身份请求。宿主确认启用后才开始查询。
+  // 额度和快速模式属于被动展示。目录模式只复用本地快照，空缓存也不回退到握手。
+  const cacheOnly = useContext(AcpStartupCacheContext) || !!client.getAcpSettingsSnapshot;
   const enabled = !!client.getAcpAgent && (engines?.includes(engine) ?? true);
+  const snapshot = useQuery({
+    queryKey: acpSettingsSnapshotKey(engine),
+    enabled: enabled && cacheOnly && !!client.getAcpSettingsSnapshot,
+    queryFn: ({ signal }) => client.getAcpSettingsSnapshot?.(engine, { signal }) ?? null,
+    retry: false,
+    staleTime: Infinity,
+  });
   const profile = useQuery({
     queryKey: ["acp-agent-profile", engine],
-    enabled,
+    enabled: enabled && !cacheOnly,
     queryFn: ({ signal }) =>
       client.getAcpAgent?.(engine, { signal }) ?? Promise.reject(new Error("ACP 身份端口不可用")),
     staleTime: 30_000,
     retry: false,
     refetchOnWindowFocus: false,
   });
+  const data = profile.data ?? snapshot.data?.profile;
   if (
     enabled &&
     !profile.isFetching &&
     !profile.isError &&
-    profile.data?.engine === engine &&
-    visible(profile.data)
+    data?.engine === engine &&
+    visible(data)
   ) {
     return typeof children === "function"
-      ? children(profile.data, profile.dataUpdatedAt)
+      ? children(data, profile.dataUpdatedAt || snapshot.dataUpdatedAt)
       : children;
   }
   return null;

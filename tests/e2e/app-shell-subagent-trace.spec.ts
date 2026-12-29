@@ -75,6 +75,17 @@ for (const { provider, engine, name, input, output, result } of [
 
     await page.goto("/p/codexly/t/task-1");
     await expect(page.getByText("已完成检查。", { exact: true })).toBeVisible();
+    if (provider === "CodeFree") {
+      const card = page.locator("[data-subagent]").getByRole("button", { name: /构建缓存研究/u });
+      await expect(card).toHaveCount(0);
+      await page.getByRole("button", { name: "展开执行过程", exact: true }).click();
+      await card.click();
+      await expect(page.getByRole("dialog").getByText(result, { exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(card).toBeFocused();
+      await page.getByRole("button", { name: "收起执行过程", exact: true }).click();
+      await expect(card).toHaveCount(0);
+    }
     if (output === undefined) {
       const row = page.locator("[data-subagent] [data-status=dispatched]");
       await expect(row).toContainText("查找缓存键定义。");
@@ -590,6 +601,9 @@ test("同一委派的启动和等待原位合并，全部成功默认收起 @cro
   );
   await page.goto("/p/codexly/t/task-1");
   const group = page.locator("[data-subagent]");
+  await expect(page.getByText("已完成检查。")).toBeVisible();
+  await expect(group).toHaveCount(0);
+  await page.getByRole("button", { name: "展开执行过程", exact: true }).click();
   const toggle = group.getByRole("button", { name: /2 个子代理/u });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(toggle).toContainText("已完成 2");

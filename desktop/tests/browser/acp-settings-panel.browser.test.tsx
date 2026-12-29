@@ -127,6 +127,7 @@ it("只读取选中 Agent，失焦保存完成后才切换", async () => {
       </SettingsSaveFeedbackProvider>
     </QueryClientProvider>,
   );
+  await screen.getByRole("button", { name: "设置连接" }).click();
   const model = screen.getByRole("combobox", { name: "模型", exact: true });
   await expect.element(model).toHaveTextContent("甲");
   expect(client.getAcpAgent.mock.calls.every(([engine]) => engine === "codex")).toBe(true);
@@ -142,6 +143,7 @@ it("只读取选中 Agent，失焦保存完成后才切换", async () => {
   await screen.getByRole("button", { name: /Google Antigravity/ }).click();
   expect(client.getAcpAgent.mock.calls.every(([engine]) => engine === "codex")).toBe(true);
   complete({ ...defaults, configOptions: [] });
+  await screen.getByRole("button", { name: "设置连接" }).click();
   await expect
     .poll(() => client.getAcpAgent.mock.calls.some(([engine]) => engine === "acp-antigravity-acp"))
     .toBe(true);
@@ -278,6 +280,7 @@ it("保存失败时保留当前 Agent，重试成功后允许切换", async () =
       </SettingsSaveFeedbackProvider>
     </QueryClientProvider>,
   );
+  await screen.getByRole("button", { name: "设置连接" }).click();
   await screen.getByRole("combobox", { name: "模型", exact: true }).click();
   await page.getByRole("option", { name: "乙", exact: true }).click();
   await screen.getByRole("heading", { name: "会话默认配置", exact: true }).click();

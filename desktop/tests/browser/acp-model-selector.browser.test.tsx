@@ -431,7 +431,7 @@ it.each([360, 1280])("%s px 配置工具栏保持紧凑且收起后仍可选择"
   await page.viewport(1440, 900);
 });
 
-it("启动和补读均失败后，从其他任务返回新聊天仍恢复模型、思考和权限", async () => {
+it("空快照不自动探测，补读失败后从其他任务返回仍恢复模型、思考和权限", async () => {
   const cache = new QueryClient();
   const empty = { configOptions: [], values: {} };
   const mode: AcpConfigOption = {
@@ -447,8 +447,9 @@ it("启动和补读均失败后，从其他任务返回新聊天仍恢复模型�
   const refresh = vi.fn<() => Promise<AcpConfigPreview | null>>(async () => ({
     configOptions: [...options, mode],
     values: { mode: "agent" },
-  })).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+  })).mockResolvedValueOnce(null);
   await warmAcpPreviews(cache, ["codex"], refresh, 1000, async () => empty);
+  expect(refresh).not.toHaveBeenCalled();
   function Composer() {
     const draft = useAcpDraftComposer({
       projectId: "interrupted-startup",
@@ -471,7 +472,7 @@ it("启动和补读均失败后，从其他任务返回新聊天仍恢复模型�
     <QueryClientProvider client={cache}>{draft ? <Composer /> : <div>其他任务</div>}</QueryClientProvider>
   );
   await using screen = await render(view(true));
-  await expect.poll(() => refresh.mock.calls.length).toBe(2);
+  await expect.poll(() => refresh.mock.calls.length).toBe(1);
   await screen.rerender(view(false));
   // 其他任务只能提供模型目录，不能作为新聊天的默认配置。
   rememberAcpModelOptions(cache, "codex", options);

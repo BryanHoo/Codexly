@@ -1907,24 +1907,6 @@ impl Catalog {
         Ok((options, recovered))
     }
 
-    pub(super) async fn connected(
-        &self,
-        host: &Host,
-        record: &Value,
-        cancel: &CancellationToken,
-    ) -> Result<bool> {
-        let engine = record["engine"].as_str().ok_or(FAILED)?;
-        let cwd = self.dir.parent().ok_or(FAILED)?;
-        let _guard = self.identity_lock(engine, cancel).await?;
-        let saved = providers::load(cwd, engine).await?;
-        let profile = tokio::select! {
-            biased;
-            _=cancel.cancelled()=>return Err(FAILED),
-            result=probe(engine,record,cwd,Action::Inspect(host,cwd,None),&saved)=>result.map_err(|_|FAILED)?,
-        };
-        Ok(has_connection(&profile))
-    }
-
     pub async fn identity(
         &self,
         host: &Host,
@@ -1983,12 +1965,7 @@ impl Catalog {
         self.cancel_config_probe(engine);
         let _guard = self.identity_lock(engine, &cancel).await?;
         let mut stored = self.stored(engine).await?;
-        let setup = self.setup.borrow().get(engine) == Some(&stored);
-        if stored["enabled"] != true
-            && (method == "catalog.import"
-                || workspace.is_some()
-                || (stored["autoEnablePending"] != true && !setup))
-        {
+        if stored["enabled"] != true {
             return Err(FAILED);
         }
         let record = self

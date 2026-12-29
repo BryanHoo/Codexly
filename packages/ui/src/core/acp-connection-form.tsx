@@ -56,6 +56,7 @@ const protocolName = (id: string) =>
 export function AcpConnectionForm({
   profile,
   providers,
+  loadProviders,
   language,
   connected: activeConnection,
   submit,
@@ -64,6 +65,7 @@ export function AcpConnectionForm({
 }: Readonly<{
   profile: AcpAgentProfile;
   providers: readonly AcpProviderPage["providers"][number][];
+  loadProviders?: (() => Promise<AcpProviderPage["providers"] | undefined>) | undefined;
   language: "zh-CN" | "en";
   connected: boolean;
   submit: (draft: AcpConnectionDraft, signal: AbortSignal) => Promise<void>;
@@ -154,7 +156,22 @@ export function AcpConnectionForm({
       method.type !== "terminal" && method.id !== "gateway" && method.id !== "gateway-bedrock",
   );
   const apiKeyMethod = draft.methodId === "api-key";
-  const busy = status === "saving";
+  const [loadingProviders, setLoadingProviders] = useState(false);
+  const busy = status === "saving" || loadingProviders;
+  // 快照不包含供应商协议列表。用户主动选择或编辑自定义 API 时才唤醒适配器。
+  const editProvider = async () => {
+    if (!loadProviders) {
+      change({ mode: "custom" });
+      return;
+    }
+    setLoadingProviders(true);
+    try {
+      const choices = await loadProviders();
+      if (choices?.length) change({ ...connectionDraft(profile, choices), mode: "custom" });
+    } finally {
+      setLoadingProviders(false);
+    }
+  };
   const field =
     "settings-field-row grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(8rem,1fr)_minmax(0,22rem)] sm:items-center sm:gap-6";
   const configured =
@@ -162,6 +179,7 @@ export function AcpConnectionForm({
   return (
     <form
       ref={form}
+      data-slot="acp-connection-form"
       onSubmit={(event) => {
         event.preventDefault();
         run(false);
@@ -191,13 +209,14 @@ export function AcpConnectionForm({
             disabled={busy || connected}
             value={draft.mode}
             onValueChange={(value) => {
-              if (value === "custom" || value === "native") change({ mode: value });
+              if (value === "custom") void editProvider();
+              else if (value === "native") change({ mode: value });
             }}
             options={[
               {
                 value: "custom",
                 label: chinese ? "自定义 API" : "Custom API",
-                disabled: providers.length === 0,
+                disabled: providers.length === 0 && !loadProviders,
               },
               {
                 value: "native",
@@ -245,10 +264,12 @@ export function AcpConnectionForm({
                 onValueChange={(value) => {
                   change({ apiType: value, apiKey: "" });
                 }}
-                options={(provider?.supported ?? []).map((type) => ({
-                  value: type,
-                  label: protocolName(type),
-                }))}
+                options={(provider?.supported ?? (draft.apiType ? [draft.apiType] : [])).map(
+                  (type) => ({
+                    value: type,
+                    label: protocolName(type),
+                  }),
+                )}
               />
             </label>
             <label className={field}>
@@ -342,8 +363,13 @@ export function AcpConnectionForm({
           </>
         )}
       </fieldset>
-      <SettingsActions className="border-t border-separator py-3">
-        {busy && !active.current.logout && draft.mode === "native" ? (
+      <SettingsActions className="border-t border-separator py-3 max-sm:sticky max-sm:bottom-0 max-sm:bg-panel">
+        {loadingProviders ? (
+          <span role="status" className="text-label text-muted-foreground">
+            {chinese ? "正在读取供应商…" : "Loading providers…"}
+          </span>
+        ) : null}
+        {status === "saving" && !active.current.logout && draft.mode === "native" ? (
           <Button
             type="button"
             variant="outline"
@@ -394,13 +420,13 @@ export function AcpConnectionForm({
             {chinese ? "重新检测" : "Detect again"}
           </Button>
         ) : null}
-        {connected && draft.mode === "custom" && provider ? (
+        {connected && draft.mode === "custom" && (provider || loadProviders) ? (
           <Button
             type="button"
             variant="outline"
             disabled={busy}
             onClick={() => {
-              setDirty(true);
+              void editProvider();
             }}
           >
             {chinese ? "修改供应商" : "Edit provider"}

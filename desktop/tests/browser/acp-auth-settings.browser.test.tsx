@@ -12,6 +12,7 @@ for (const platform of ["web", "desktop"] as const) {
     try {
       const profile = await f.client.getAcpAgent("codex");
       await warmAcpPreviews(f.query, ["codex"], async () => null);
+      await page.getByRole("button", { name: "重新检测" }).click();
       first.resolve({ profile });
       const warning = page.getByText(/未能读取 Codex 会话默认配置/u);
       await expect.element(warning).toBeVisible();
@@ -36,6 +37,7 @@ for (const platform of ["web", "desktop"] as const) {
     const f = await fixture(platform, "zh-CN", "application", refresh);
     try {
       const profile = await f.client.getAcpAgent("codex");
+      await page.getByRole("button", { name: "重新检测" }).click();
       first.resolve({ profile: { ...profile, providerRestoreFailed: true } });
       await expect.element(page.getByText(/供应商连接失败/u)).toBeVisible();
       const url = f.screen.getByRole("textbox", { name: "API 地址" });
@@ -63,13 +65,16 @@ for (const platform of ["web", "desktop"] as const) {
       await f.close();
     }
   });
-  it(`${platform} 先显示持久配置，后台失败后保留控件，确认登出后隐藏旧选项`, async () => {
+  it(`${platform} 只显示持久配置，主动检测失败后保留控件，确认登出后隐藏旧选项`, async () => {
     const first = Promise.withResolvers<AcpSettingsSnapshot | null>();
     const refresh = vi.fn(() => first.promise);
     const f = await fixture(platform, "zh-CN", "native", refresh);
     try {
       const field = page.getByRole("combobox", { name: "推理强度" });
       await expect.element(field).toBeVisible();
+      expect(refresh).not.toHaveBeenCalled();
+      expect(f.client.getAcpProviders).not.toHaveBeenCalled();
+      await page.getByRole("button", { name: "重新检测" }).click();
       await expect.poll(() => refresh.mock.calls.length).toBe(1);
       first.reject(new Error("network"));
       await expect.element(page.getByText("重新检测失败，正在显示上次读取的配置。")).toBeVisible();
@@ -194,6 +199,27 @@ for (const platform of ["web", "desktop"] as const) {
   });
 }
 for (const platform of ["web", "desktop"] as const) {
+  it(`${platform}：保存回执后仍未连接时保留 API 草稿并提示重试`, async () => {
+    const refresh = vi.fn(async () => ({
+      profile: {
+        engine: "codex" as const, protocolVersion: 2, providerConfiguration: true, authMethods: [],
+        authStatus: { kind: "none" as const, label: "未登录" },
+      },
+    }));
+    const f = await fixture(platform, "zh-CN", "disconnected", refresh);
+    try {
+      await f.screen.getByRole("combobox", { name: "连接方式" }).click();
+      await page.getByRole("option", { name: "自定义 API" }).click();
+      const url = f.screen.getByRole("textbox", { name: "API 地址" });
+      await url.fill("https://custom.example/v1");
+      await f.screen.getByRole("button", { name: "保存连接" }).click();
+      await expect.element(f.screen.getByRole("button", { name: "重试", exact: true })).toBeVisible();
+      await expect.element(url).toHaveValue("https://custom.example/v1");
+      await expect.element(f.screen.getByText("未登录", { exact: true })).toBeVisible();
+    } finally {
+      await f.close();
+    }
+  });
   it(`${platform}：保存自定义 API 后加载会话默认配置`, async () => {
     const f = await fixture(platform, "zh-CN", "disconnected");
     try {
@@ -384,7 +410,7 @@ for (const platform of ["web", "desktop"] as const) {
       await expect
         .element(page.getByRole("region", { name: "通知" }).getByText(/退出尚未确认/u))
         .toBeVisible();
-      await expect.element(status).toHaveTextContent("已连接");
+      await expect.element(status).toHaveTextContent("已配置");
       await signOut.click();
       await expect.element(signOut).toBeDisabled();
       await expect.element(signIn).not.toBeInTheDocument();

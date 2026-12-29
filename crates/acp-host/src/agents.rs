@@ -199,7 +199,6 @@ pub struct Catalog {
     checked: Cell<Option<usize>>,
     detected: RefCell<HashMap<&'static str, Detection>>,
     operations: RefCell<HashMap<String, Operation>>,
-    setup: RefCell<HashMap<String, Value>>,
     foreground: RefCell<HashMap<String, std::rc::Weak<()>>>,
     snapshots: RefCell<HashMap<String, snapshot::Pending>>,
     login: codefree::Login,
@@ -223,7 +222,6 @@ impl Catalog {
             checked: Cell::new(None),
             detected: RefCell::default(),
             operations: RefCell::default(),
-            setup: RefCell::default(),
             foreground: RefCell::default(),
             snapshots: RefCell::default(),
             login: Default::default(),
@@ -484,46 +482,14 @@ impl Catalog {
                     return Err(FAILED);
                 }
                 let engine = input["engine"].as_str().ok_or(FAILED)?;
-                let mut input = input.clone();
-                let mut verified = None;
-                if input["enabled"] == true {
-                    let mut stored = self.stored(engine).await?;
-                    let current = release::active(
-                        stored.clone(),
-                        self.selected.get(engine).map(AsRef::as_ref),
-                    );
-                    if input["command"] == current["command"]
-                        && input["args"] == current["args"]
-                        && input.get("env").is_none_or(|env| env == &current["env"])
-                    {
-                        let launch = self
-                            .launch_record(host, engine, &mut stored, &cancel)
-                            .await?;
-                        if launch["command"] != current["command"]
-                            || launch["args"] != current["args"]
-                        {
-                            input["command"] = launch["command"].clone();
-                            input["args"] = launch["args"].clone();
-                            input["env"] = stored["env"].clone();
-                        }
-                        if current["enabled"] != true {
-                            self.setup
-                                .borrow_mut()
-                                .insert(engine.to_owned(), stored.clone());
-                        }
-                        if !self.connected(host, &launch, &cancel).await? {
-                            return Err(FAILED);
-                        }
-                        verified = Some(stored);
-                    }
-                }
+                // 开关只保存使用意愿。身份、适配器修复和模型探测都留给用户主动发起的连接。
+                let expected = self.stored(engine).await?;
                 self.write(
                     host,
                     engine,
-                    Change::Record(records::Change::Configure(input, verified)),
+                    Change::Record(records::Change::Configure(input.clone(), expected)),
                 )
                 .await?;
-                self.setup.borrow_mut().remove(engine);
                 FAILED
             }
             "agents.remove" => {
@@ -533,7 +499,6 @@ impl Catalog {
                     .ok_or(FAILED)?;
                 self.write(host, engine, Change::Record(records::Change::Remove))
                     .await?;
-                self.setup.borrow_mut().remove(engine);
                 FAILED
             }
             _ => {

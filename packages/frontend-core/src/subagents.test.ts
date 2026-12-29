@@ -2,6 +2,7 @@ import { acpSubagentItemPrefix, type AgentItem, type AgentItemStatus } from "@co
 import { expect, it, vi } from "vitest";
 import { getAcpSubagentStatus } from "./acp-subagent-presentation.js";
 import { subagentIndex, type SubagentState } from "./subagents.js";
+import { timelineProcessKeys } from "./timeline-items.js";
 
 function task(turns: Record<string, AgentItem[]>): SubagentState {
   const stores = new Map<string, { peek: () => AgentItem }>();
@@ -62,6 +63,23 @@ it("空闲、断开、失败和取消不能算作完成", () => {
   ).toEqual(["completed", "completed", "cancelled", "failed", "failed", "interrupted", "idle"]);
   expect(getAcpSubagentStatus("unknown")).toBe("unknown");
   expect(getAcpSubagentStatus("running", "error")).toBe("running");
+});
+
+it("嵌套委派全部成功后才折叠，过程分页不替代主会话的子代理入口", () => {
+  const parent = { ...native("parent", "idle"), stopReason: "completed" };
+  const child = native("child", "running", "parent");
+  const turn = { status: "completed", processCursor: "history" } as const;
+  const running = subagentIndex(task({ start: [parent, child] })).turns.get("start");
+  expect(timelineProcessKeys([], turn, running).processItemKeys.size).toBe(0);
+  const done = subagentIndex(
+    task({
+      start: [parent, child],
+      background: [{ ...child, state: "idle", stopReason: "end_turn" }],
+    }),
+  ).turns.get("start");
+  const keys = timelineProcessKeys(["tool"], turn, done);
+  expect([...keys.processItemKeys]).toEqual(["tool", done?.anchor]);
+  expect([...keys.paginatedProcessItemKeys]).toEqual(["tool"]);
 });
 
 it("只用同一子会话的公开结果回填原委派，子工具失败不等于任务失败", () => {

@@ -12,6 +12,7 @@ import {
   groupVisibleTimelineItems,
   rootTimelineKeys,
   submissionPlacement,
+  timelineProcessKeys,
 } from "@codexly/frontend-core/timeline-items";
 import type { PendingRequest } from "@codexly/protocol";
 import { memo, useCallback, useMemo, useState } from "react";
@@ -89,7 +90,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
     [sourceItemKeys, itemStoresByKey, delegation],
   );
   if (turn === undefined) return null;
-  // 委派入口保留原位，既不计入主答复，也不随普通工具的过程折叠。
+  // 委派入口可能是启动回执，先排除它，再按子代理的实际完成状态决定是否折叠。
   const keys = delegation?.anchor ? itemKeys.filter((key) => key !== delegation.anchor) : itemKeys;
   const processIds = new Set(
     resolveCompletedTurnProcessItemIds(
@@ -100,12 +101,11 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
       store.getState().snapshotMetadata?.runtime === "acp",
     ),
   );
-  const processItemKeys = new Set(
+  const { processItemKeys, paginatedProcessItemKeys } = timelineProcessKeys(
     keys.filter((key) => processIds.has(itemStoresByKey.get(key)?.peek().id ?? "")),
+    turn,
+    delegation,
   );
-  // 已分页的过程由独立历史 Store 展示，展开时不能再把内存中的同一记录显示一遍。
-  const paginatedProcessItemKeys =
-    turn.processCursor === undefined ? new Set<string>() : processItemKeys;
   const processTurns = turn.processCursor !== undefined && turn.status !== "running" ? [turn] : [];
   const timelineGroups = groupVisibleTimelineItems(
     itemKeys,

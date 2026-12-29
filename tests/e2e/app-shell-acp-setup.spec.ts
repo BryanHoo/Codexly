@@ -27,20 +27,25 @@ for (const width of [390, 1280]) {
     const authenticationRequests: string[] = [];
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
-      if (/\/v1\/acp\/agents\/codex\/(?:settings-snapshot|authenticate)$/u.test(path))
+      if (
+        path === "/v1/acp/agents/codex" ||
+        (path.includes("/v1/acp/agents/codex/") && request.method() !== "GET")
+      )
         authenticationRequests.push(path);
     });
     await mockAcpWorkspace(page);
     let connected = true;
-    await page.route("**/v1/acp/agents/codex", (route) =>
+    await page.route("**/v1/acp/agents/codex/settings-snapshot", (route) =>
       route.fulfill({
         json: {
-          engine: "codex",
-          protocolVersion: 1,
-          authMethods: [],
-          authStatus: connected
-            ? { kind: "account", label: "Codex" }
-            : { kind: "none", label: "Not signed in" },
+          profile: {
+            engine: "codex",
+            protocolVersion: 1,
+            authMethods: [],
+            authStatus: connected
+              ? { kind: "account", label: "Codex" }
+              : { kind: "none", label: "Not signed in" },
+          },
         },
       }),
     );
@@ -108,7 +113,7 @@ for (const width of [390, 1280]) {
     await expect(page.getByRole("main", { name: "正在查找 AI 助手" })).toHaveCount(0);
     expect(authenticationRequests).toEqual([]);
 
-    // 已启用的助手退出登录后，中栏也会引导重新连接。
+    // 本地快照已记录退出登录时，中栏引导重新连接。
     const center = page.getByRole("main", { name: "连接 AI 助手" });
     connected = false;
     await page.reload();

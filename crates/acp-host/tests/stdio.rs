@@ -213,6 +213,17 @@ async fn registry_handshake(engine: &str) {
             break;
         }
     }
+    let file = data.join(format!("agents/{engine}.json"));
+    let record: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let registration = json!({"engine":engine, "name":record["name"], "command":record["command"], "args":record["args"], "enabled":true});
+    let enabled = peer
+        .agents(
+            &db,
+            "agents.configure",
+            json!({"registration":registration}),
+        )
+        .await;
+    assert!(enabled.get("error").is_none(), "{enabled}");
     if engine == "acp-codefree-o" {
         let page = peer
             .agents(&db, "agent.inspect", json!({"engine":engine}))
@@ -222,11 +233,7 @@ async fn registry_handshake(engine: &str) {
     }
     peer.finish(true).await;
 
-    // 未登录时 inspect 可直接返回本地状态。仅在临时目录启用安装记录，让 doctor 真正启动归档中的适配器。
-    let file = data.join(format!("agents/{engine}.json"));
-    let mut record: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    record["enabled"] = json!(true);
-    std::fs::write(file, record.to_string()).unwrap();
+    // 未登录时 inspect 可直接返回本地状态。用 doctor 真正启动归档中的适配器。
     let output = timeout(
         Duration::from_secs(60),
         host().arg("--doctor").kill_on_drop(true).output(),
@@ -709,7 +716,8 @@ async fn registration_keeps_private_values_and_removal_only_retires_owned_files(
             json!({"registration":registration}),
         )
         .await;
-    assert_eq!(result["error"], "ACP_HOST_REQUEST_FAILED");
+    assert_eq!(result["result"]["agents"][0]["enabled"], true);
+    assert!(!result.to_string().contains("private-value"));
     registration["name"] = json!("改名");
     registration["enabled"] = json!(false);
     let result = peer
@@ -890,7 +898,7 @@ async fn shell_discovery_is_lazy_and_removal_rejects_redirected_runtimes() {
     std::fs::write(
         &shell,
         r#"#!/bin/sh
-if [ "$0" = "$HOME/test-shell" ]; then echo probe >> "$HOME/probes"; fi
+if [ "$0" = "$HOME/test-shell" ]; then echo probe >> "$HOME/probes"; else echo launched >> "$HOME/launches"; fi
 printf 'startup noise\036relative:%s\037' "$HOME/shell bin"
 "#,
     )
@@ -920,6 +928,7 @@ printf 'startup noise\036relative:%s\037' "$HOME/shell bin"
     peer.agents(&db, "agents.list", json!({"refresh":true}))
         .await;
     assert_eq!(probes(), 2);
+    assert!(!root.path().join("launches").exists());
     std::fs::create_dir_all(bin.join("codex")).unwrap();
     symlink(&bin, dir.join("runtimes")).unwrap();
     let result = peer
@@ -1723,7 +1732,7 @@ async fn connection_repairs_managed_codex_and_only_skips_missing_override_at_lau
         std::fs::write(&path, "").unwrap();
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
-    // 停用状态不能被普通查询修复或启用。显式启用需验证新适配器，保留原来的私有环境。
+    // 停用、启用都不修复或启动适配器，显式连接时才修复并保留私有环境。
     let mut disabled = original.clone();
     disabled["enabled"] = json!(false);
     std::fs::write(&file, disabled.to_string()).unwrap();
@@ -1732,6 +1741,10 @@ async fn connection_repairs_managed_codex_and_only_skips_missing_override_at_lau
         .agents(&db, "agents.configure", json!({"registration":original}))
         .await;
     assert_eq!(enabled["result"]["agents"][0]["enabled"], true, "{enabled}");
+    assert_eq!(enabled["result"]["agents"][0]["args"], original["args"]);
+    assert!(!root.path().join("override").exists());
+    let page = peer.agents(&db, "agent.inspect", params.clone()).await;
+    assert_eq!(page["result"]["authStatus"]["kind"], "account", "{page}");
     let recorded_path = || {
         std::fs::read_to_string(root.path().join("override"))
             .unwrap()
@@ -3302,26 +3315,46 @@ async fn authentication_limits_method_and_engine_and_redacts_failures() {
 }
 
 #[tokio::test]
-async fn enable_requires_identity_and_unchanged_registration() {
+async fn toggles_only_change_unchanged_registrations_without_launching_agents() {
     let root = tempfile::tempdir().unwrap();
     let db = LocalCatalog::at(root.path()).unwrap();
     let dir = root.path().join("宿主 data/agents");
     let mut peer = Peer::new(root.path());
-    for mode in ["minimal", "push"] {
-        let mut input = register_peer(&dir, "codex", mode, false);
-        input["enabled"] = json!(true);
+    let mut input = register_peer(&dir, "codex", "push", false);
+    // 旧版待自动启用的登记仍可读，但不能成为停用时的身份查询通行证。
+    let mut legacy = input.clone();
+    legacy["autoEnablePending"] = json!(true);
+    std::fs::write(dir.join("codex.json"), legacy.to_string()).unwrap();
+    assert!(
+        peer.agents(&db, "agent.inspect", json!({"engine":"codex"}))
+            .await["error"]
+            .is_string()
+    );
+    for enabled in [true, false, true, false] {
+        input["enabled"] = json!(enabled);
         let reply = peer
             .agents(&db, "agents.configure", json!({"registration":input}))
             .await;
-        assert_eq!(reply["error"], "ACP_HOST_REQUEST_FAILED");
+        assert_eq!(reply["result"]["agents"][0]["enabled"], enabled, "{reply}");
+        for method in ["settings.snapshot.read", "settings.cache.read"] {
+            let cached = peer.agents(&db, method, json!({"engine":"codex"})).await;
+            assert_eq!(cached.get("result"), Some(&Value::Null), "{cached}");
+        }
+        assert!(!dir.join("methods").exists());
     }
+    assert!(
+        peer.agents(&db, "agent.inspect", json!({"engine":"codex"}))
+            .await["error"]
+            .is_string()
+    );
+    assert!(!dir.join("methods").exists());
     let mut input = register_peer(&dir, "codex", "normal", false);
     input["enabled"] = json!(true);
     peer.send(json!({"id":8,"method":"agents.configure","params":{"registration":input}}))
         .await;
     let read = peer.read().await;
     assert_eq!(read["operation"], "acp.storage.read");
-    // 身份已确认但尚未获得目录锁，模拟其他宿主替换了命令。
+    // 提交开关时尚未获得目录锁，模拟其他宿主替换了命令。
     let changed = register_peer(&dir, "codex", "minimal", false);
     peer.send(db.acp_response(read).await).await;
     loop {
@@ -3341,6 +3374,18 @@ async fn enable_requires_identity_and_unchanged_registration() {
         .agents(&db, "agents.configure", json!({"registration":input}))
         .await;
     assert_eq!(reply["result"]["agents"][0]["enabled"], true);
+    // 改动启动环境或命令必须重新授权，不能和启用合并为一次写入。
+    for (key, value) in [
+        ("env", json!({"MODE":"new"})),
+        ("command", json!("new-command")),
+    ] {
+        input[key] = value;
+        let reply = peer
+            .agents(&db, "agents.configure", json!({"registration":input}))
+            .await;
+        assert_eq!(reply["result"]["agents"][0]["enabled"], false, "{reply}");
+    }
+    assert!(!dir.join("methods").exists());
     peer.finish(true).await;
 }
 

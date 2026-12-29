@@ -53,6 +53,8 @@ export async function fixture(
     restartRequired: false,
   });
   const client = {
+    installAcpAgent: vi.fn<typeof nativeClient.installAcpAgent>(),
+    configureAcpAgent: vi.fn<typeof nativeClient.configureAcpAgent>(),
     getAcpAgentCatalog: vi.fn<typeof nativeClient.getAcpAgentCatalog>(async () => ({
       agents: [
         {
@@ -153,15 +155,16 @@ export async function fixture(
       }),
     ),
   };
-  const getSnapshot = async () =>
-    snapshotRefresh
-      ? { profile: await client.getAcpAgent(), defaults: await client.getAcpDefaults() }
-      : null;
+  const getSnapshot = async () => ({
+    profile: await client.getAcpAgent("codex"),
+    ...(connection || account?.kind === "account" || account?.kind === "api_key"
+      ? { defaults: await client.getAcpDefaults() }
+      : {}),
+  });
   const fullClient = {
     ...client,
-    ...(snapshotRefresh
-      ? { getAcpSettingsSnapshot: getSnapshot, refreshAcpSettingsSnapshot: snapshotRefresh }
-      : {}),
+    getAcpSettingsSnapshot: getSnapshot,
+    refreshAcpSettingsSnapshot: snapshotRefresh ?? getSnapshot,
   };
   const spies =
     platform === "desktop"
@@ -173,7 +176,7 @@ export async function fixture(
           vi.spyOn(nativeClient, "getAcpSettingsSnapshot").mockImplementation(getSnapshot),
           vi
             .spyOn(nativeClient, "refreshAcpSettingsSnapshot")
-            .mockImplementation(snapshotRefresh ?? (async () => null)),
+            .mockImplementation(fullClient.refreshAcpSettingsSnapshot),
           vi.spyOn(nativeClient, "getAcpProviders").mockImplementation(client.getAcpProviders),
           vi
             .spyOn(nativeClient, "configureAcpProvider")

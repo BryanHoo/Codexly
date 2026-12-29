@@ -1,7 +1,6 @@
 import { SettingsActions } from "./settings-group.js";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { invalidateAcpPreviews } from "./acp-preview-cache.js";
 import { v4 as uuid } from "uuid";
 import {
   ACP_AGENT_INSTALL_FAILED,
@@ -139,8 +138,7 @@ export function AcpAgentPicker({
     // 不取消工作区的后台发现；发现完成后仍需同步其他自动安装的 Agent。
     pending.current = Promise.resolve()
       .then(action)
-      .then(async (page) => {
-        await invalidateAcpPreviews(cache, engine);
+      .then((page) => {
         cache.setQueryData(key, page);
         onAdded(engine);
         return true;

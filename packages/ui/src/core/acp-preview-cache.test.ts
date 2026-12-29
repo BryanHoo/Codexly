@@ -3,6 +3,7 @@ import type { AcpConfigOption, AcpConfigPreview, AgentEngine } from "@codexly/pr
 import { expect, it, vi } from "vitest";
 import {
   acpSettingsRefreshKey,
+  invalidateAcpPreviews,
   modelScopedAcpOptions,
   readCachedAcpPreview,
   rememberAcpModelOptions,
@@ -12,7 +13,7 @@ import {
   warmAcpPreviews,
 } from "./acp-preview-cache.js";
 
-it("宿主快照立即展示，后台刷新保留预计等待期间从真实会话学到的配置", async () => {
+it("启动仅读宿主快照，主动刷新保留等待期间从真实会话学到的配置", async () => {
   const cache = new QueryClient();
   const model: AcpConfigOption = {
     id: "model",
@@ -45,13 +46,8 @@ it("宿主快照立即展示，后台刷新保留预计等待期间从真实会�
   };
   const refreshed = Promise.withResolvers<AcpConfigPreview>();
   try {
-    const warm = warmAcpPreviews(
-      cache,
-      ["codex"],
-      () => refreshed.promise,
-      1_000,
-      () => Promise.resolve(snapshot),
-    );
+    const load = vi.fn(() => refreshed.promise);
+    await warmAcpPreviews(cache, ["codex"], load, 1_000, () => Promise.resolve(snapshot));
     await vi.waitFor(() => {
       expect(readCachedAcpPreview(cache, "codex")).toEqual(snapshot);
     });
@@ -62,6 +58,11 @@ it("宿主快照立即展示，后台刷新保留预计等待期间从真实会�
     const unsupported = { ...snapshot, modelOptions: [{ modelId: "two", configOptions: [] }] };
     expect(modelScopedAcpOptions(snapshot.configOptions, unsupported, { model: "two" })).toEqual({
       options: [model, mode],
+    });
+    expect(load).not.toHaveBeenCalled();
+    const warm = invalidateAcpPreviews(cache, "codex");
+    await vi.waitFor(() => {
+      expect(load).toHaveBeenCalledOnce();
     });
     rememberAcpModelOptions(cache, "codex", [{ ...model, currentValue: "two" }, two]);
     refreshed.resolve(snapshot);

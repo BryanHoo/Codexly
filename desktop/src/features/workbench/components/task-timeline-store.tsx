@@ -8,7 +8,7 @@ import { useConversationDisplayPreference } from "@codexly/ui/core/conversation-
 import { conversationDisplayPreferences } from "../../settings/conversation-display-preferences.js";
 import { TurnProcessHistory } from "./task-timeline-lazy-process.js";
 import { TimelineImageProvider } from "./timeline-image-provider.js";
-import { groupVisibleTimelineItems, rootTimelineKeys, submissionPlacement } from "@codexly/frontend-core/timeline-items";
+import { groupVisibleTimelineItems, rootTimelineKeys, submissionPlacement, timelineProcessKeys } from "@codexly/frontend-core/timeline-items";
 import { HistoryNavigation, type HistoryAnchor } from "../../search/history-navigation.js";
 import type { PendingRequest } from "@/protocol/index.js";
 import { memo, useCallback, useMemo, useState } from "react";
@@ -84,7 +84,7 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
     [sourceItemKeys, itemStoresByKey, delegation],
   );
   if (turn === undefined) return null;
-  // 委派入口保留原位，既不计入主答复，也不随普通工具的过程折叠。
+  // 委派入口可能是启动回执，先排除它，再按子代理的实际完成状态决定是否折叠。
   const keys = delegation?.anchor ? itemKeys.filter((key) => key !== delegation.anchor) : itemKeys;
   const processIds = new Set(resolveCompletedTurnProcessItemIds(
     keys.flatMap((key) => itemStoresByKey.get(key)?.peek() ?? []),
@@ -93,9 +93,11 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
     independentFileDiffs,
     store.getState().snapshotMetadata?.runtime === "acp",
   ));
-  const processItemKeys = new Set(keys.filter((key) => processIds.has(itemStoresByKey.get(key)?.peek().id ?? "")));
-  // 已分页的过程由独立历史 Store 展示，展开时不能再把内存中的同一记录显示一遍。
-  const paginatedProcessItemKeys = turn.processCursor === undefined ? new Set<string>() : processItemKeys;
+  const { processItemKeys, paginatedProcessItemKeys } = timelineProcessKeys(
+    keys.filter((key) => processIds.has(itemStoresByKey.get(key)?.peek().id ?? "")),
+    turn,
+    delegation,
+  );
   const processTurns = turn.processCursor !== undefined && turn.status !== "running" ? [turn] : [];
   const timelineGroups = groupVisibleTimelineItems(
     itemKeys, itemStoresByKey, turn.status === "completed" && !processExpanded ? processItemKeys : undefined,

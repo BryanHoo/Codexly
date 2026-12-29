@@ -106,7 +106,7 @@ for (const width of [390, 1280]) {
     const heading = settings.getByRole("heading", { name: "连接配置", exact: true });
     const url = settings.getByRole("textbox", { name: "API 地址", exact: true });
     await expect(url).toHaveValue(baseUrl);
-    await expect(status).toHaveText("已连接", { timeout: 2000 });
+    await expect(status).toHaveText("已配置", { timeout: 2000 });
     const headingBounds = await heading.boundingBox();
     const statusBounds = await status.boundingBox();
     const groupBounds = await settings.getByRole("region", { name: "连接配置" }).boundingBox();
@@ -185,6 +185,7 @@ for (const width of [390, 1280]) {
     await page.getByRole("option", { name: "自定义 API", exact: true }).click();
     await protocol.click();
     await page.getByRole("option", { name: "OpenAI Chat Completions", exact: true }).click();
+    await expect(settings.getByRole("button", { name: "保存连接", exact: true })).toBeInViewport();
     await url.fill("https://replacement.example/v1");
     await settings.getByLabel("API Key", { exact: true }).fill("e2e-provider-key");
     expect(writes).toEqual([]);

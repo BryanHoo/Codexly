@@ -207,9 +207,7 @@ impl Catalog {
             let paths = dirs.clone();
             let found = spawn_blocking(move || {
                 let stored = read(&dir, engine)?;
-                if stored["removed"] == true
-                    || (stored["enabled"] == false && stored["autoEnablePending"] != true)
-                {
+                if stored["removed"] == true || stored["enabled"] == false {
                     return Ok(None);
                 }
                 Ok::<_, io::Error>(find(names, &paths).map(|(path, adapter)| {
@@ -239,7 +237,7 @@ impl Catalog {
                     };
                     let input = json!({
                         "engine":engine,"name":metadata(engine).ok_or(LIST_FAILED)?["name"],
-                        "command":command,"args":args,"env":{},"enabled":false,"autoEnablePending":true
+                        "command":command,"args":args,"env":{},"enabled":false
                     });
                     Change::Record(records::Change::Discover(input))
                 };
@@ -252,22 +250,6 @@ impl Catalog {
                         .borrow_mut()
                         .insert(engine, Detection::RegistrationFailed);
                 }
-            }
-            let mut stored = self.stored(engine).await.map_err(|_| LIST_FAILED)?;
-            if stored["autoEnablePending"] == true
-                && let Ok(launch) = self.launch_record(host, engine, &mut stored, &cancel).await
-                && self
-                    .connected(host, &launch, &cancel)
-                    .await
-                    .unwrap_or(false)
-            {
-                self.write(
-                    host,
-                    engine,
-                    Change::Record(records::Change::EnableDiscovered(stored)),
-                )
-                .await
-                .map_err(|_| LIST_FAILED)?;
             }
             if cancel.is_cancelled() {
                 return Err(LIST_FAILED);

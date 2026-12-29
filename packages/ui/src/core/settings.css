@@ -7,6 +7,13 @@
   box-shadow: var(--ui-shadow-control);
 }
 
+/* 手机端让连接操作栏跟随详情区滚动，卡片只裁切圆角，不截获 sticky 的滚动容器。 */
+@media (width < 40rem) {
+  .settings-card:has(> [data-slot="acp-connection-form"]) {
+    overflow: clip;
+  }
+}
+
 /* 设置字段行：利用伪元素绘制铺满卡片宽度的柔和悬停层，不改变字段行自身几何边界。 */
 .settings-field-row {
   position: relative;

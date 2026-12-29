@@ -14,7 +14,7 @@ Choose **Remove project** from the project's three-dot menu to remove it from th
 
 Pin, archive, restore, or permanently delete tasks. Permanent deletion also removes the underlying agent session when the agent supports `session/delete`. Deleting the current task opens a new chat in the same pane and preserves other panes. Sidebar shortcuts help you move between projects and show unread completions, pending approvals, and running tasks. Use the task board to review work centrally. Search can find projects, tasks, messages, and files; history search coverage depends on the enabled ACP agents.
 
-The task sidebar shows history for enabled agents. In the project or timeline view, use the agent filter to select an agent, then choose **Show more** to load the next page of matching tasks. When you enable CodeFree O, Codexly imports discoverable native sessions from the host computer in the background. Open them from their project's task list.
+The task sidebar shows history for enabled agents. In the project or timeline view, use the agent filter to select an agent, then choose **Show more** to load the next page of matching tasks. After you confirm the CodeFree O connection, Codexly imports discoverable native sessions from the host computer in the background. Open them from their project's task list.
 
 To look up an agent's native session, open **More actions → Copy Agent session ID** on a sidebar task or click the **ID** on its task board card. You can copy the ID once the task has established a session.
 
@@ -82,7 +82,7 @@ Hover over or use the keyboard to focus a source file link in chat and preview t
 
 Open a chat table's actions menu and choose **Copy as Markdown** to copy the table on its own. Choose **Maximize width** to use the available chat width, or **Restore default width** to shrink it again. Scroll horizontally to read wider tables.
 
-When an agent delegates work, the conversation shows the subagent's name, status, and latest progress at the point of delegation. Groups show separate counts for each status and give priority to running tasks. A group collapses when all its tasks succeed. Failed tasks and requests that need attention stay visible even when you collapse the group. **Dispatched** means only the launch is confirmed. **Idle** means the record has no confirmed outcome.
+When an agent delegates work, the conversation shows the subagent's name, status, and latest progress at the point of delegation. Groups show separate counts for each status and give priority to running tasks. Once the main turn and all its subagents succeed, expand the completed turn to see the subagent cards again. Failed tasks and requests that need attention stay visible even when you collapse the group. **Dispatched** means only the launch is confirmed. **Idle** means the record has no confirmed outcome.
 
 Select a member to view its assignment, replies, and execution history. The inspector's **Context** tab groups subagents by parent across turns and opens the same details. Scroll up or select text to pause automatic scrolling. Return to the bottom to resume. **Go to approval** and **Go to question** take you to the original request in the conversation, where the usual queue order applies.
 

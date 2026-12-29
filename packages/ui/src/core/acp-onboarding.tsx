@@ -58,12 +58,12 @@ export function AcpOnboarding({
   const description =
     phase === "install"
       ? zh
-        ? "选择一个助手，安装后登录或连接自定义 API。"
-        : "Choose an assistant, then sign in or connect a custom API."
+        ? "选择一个助手，安装并启用后即可设置连接。"
+        : "Install and enable an assistant to set up a connection."
       : phase === "connect"
         ? zh
-          ? "登录账号或连接自定义 API，即可开始聊天。"
-          : "Sign in or connect a custom API to start chatting."
+          ? "在设置中启用助手，然后登录账号或连接自定义 API。"
+          : "Enable an assistant in Settings, then sign in or connect a custom API."
         : undefined;
 
   return (

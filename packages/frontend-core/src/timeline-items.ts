@@ -1,4 +1,4 @@
-import type { SubagentTurn } from "./subagents.js";
+import type { SubagentContextEntry, SubagentTurn } from "./subagents.js";
 import type { AgentTurn } from "@codexly/protocol";
 import { isHiddenFromRootTimeline } from "./acp-subagent-presentation.js";
 import { hasPromptTurnFinished } from "./prompt-delivery.js";
@@ -17,6 +17,29 @@ export function rootTimelineKeys(
     const item = stores.get(key)?.peek();
     return item === undefined || !isHiddenFromRootTimeline(item);
   });
+}
+
+// 上级委派可能先返回结果，子级仍在运行或等待审批。只有整棵委派树成功才随回合折叠。
+function subagentCompleted(entry: SubagentContextEntry): boolean {
+  return entry.status === "completed" && (entry.children?.every(subagentCompleted) ?? true);
+}
+
+export function timelineProcessKeys(
+  keys: readonly string[],
+  turn: Pick<AgentTurn, "status" | "processCursor">,
+  delegation: SubagentTurn | undefined,
+) {
+  const processItemKeys = new Set(keys);
+  // 分页仅替代原始过程项。委派卡片由主会话索引生成，展开时仍须在原位置渲染。
+  const paginatedProcessItemKeys =
+    turn.processCursor === undefined ? new Set<string>() : new Set(keys);
+  if (
+    turn.status === "completed" &&
+    delegation?.anchor &&
+    delegation.entries.every(subagentCompleted)
+  )
+    processItemKeys.add(delegation.anchor);
+  return { processItemKeys, paginatedProcessItemKeys };
 }
 
 export type StoredTurnTimelineGroup =

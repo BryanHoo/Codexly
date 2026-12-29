@@ -1,4 +1,5 @@
 import { i18n } from "../../../apps/web/src/i18n/i18n.js";
+import { i18n as desktopI18n } from "../../src/i18n/i18n.js";
 import { createTaskStore } from "../../../apps/web/src/features/conversation/runtime/task-store.js";
 import { TaskStoreTimeline } from "../../../apps/web/src/features/workbench/components/task-timeline-store.js";
 import { acpSubagentItemPrefix, type AgentItem } from "@codexly/protocol";
@@ -67,6 +68,35 @@ it.each([
   await expect.element(screen.getByText("第一份审阅结果")).not.toBeInTheDocument();
   await expect.element(screen.getByText("第一位审阅者")).toBeVisible();
   await expect.element(screen.getByText("第二位审阅者")).toBeVisible();
+});
+
+it.each([
+  ["Web", WebTimeline, i18n],
+  ["桌面", DesktopTimeline, desktopI18n],
+] as const)("%s 最终答复后完成的单个子代理随执行过程收起，展开可回看", async (_platform, Timeline, locale) => {
+  await locale.changeLanguage("zh-CN");
+  const turn = snapshot.turns[0]!;
+  const items: AgentItem[] = [
+    turn.items[0]!,
+    {
+      type: "acp_subagent", id: acpSubagentItemPrefix("review"),
+      sessionId: "review", parentSessionId: "session", title: "独立审阅",
+      state: "idle", stopReason: "completed",
+    },
+  ];
+  await using screen = await render(
+    <div style={{ height: 540 }}>
+      <Timeline snapshot={{ ...snapshot, turns: [{ ...turn, items }] }} />
+    </div>,
+  );
+  const row = screen.getByText(/子代理 · 独立审阅/u);
+  await expect.element(screen.getByText("根会话答复")).toBeVisible();
+  expect(screen.container.querySelector("[data-subagent]")).toBeNull();
+  await screen.getByRole("button", { name: "展开执行过程" }).click();
+  await expect.element(row).toBeVisible();
+  await screen.getByRole("button", { name: "收起执行过程" }).click();
+  await expect.element(row).not.toBeInTheDocument();
+  await expect.element(screen.getByText("根会话答复")).toBeVisible();
 });
 
 it("父回合结束后，进度原位更新，完成后自动收起并尊重手动展开", async () => {
@@ -146,6 +176,8 @@ it("父回合结束后，进度原位更新，完成后自动收起并尊重手�
     ]);
   };
   update(2, "idle");
+  await expect.element(toggle).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "展开执行过程" }).click();
   await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
   await expect.element(toggle).toHaveTextContent("已完成 2");
   await toggle.click();

@@ -43,7 +43,7 @@ for (const width of [390, 1280]) {
     await page.route("**/v1/acp/agents/codex/config-cache", async (route) => {
       const method = route.request().method();
       cacheRequests.push(method);
-      // 未完成的后台探测不能挡住磁盘缓存的控件或首发。
+      // 使用磁盘缓存就能展示控件和首发。用户打开缺少模型的菜单时才发起补读。
       if (method === "GET") await route.fulfill({ json: preview });
     });
     const submissions: { key: string | undefined; input: Record<string, unknown> }[] = [];
@@ -102,7 +102,7 @@ for (const width of [390, 1280]) {
     expect(retried?.input).not.toHaveProperty("configOverrides");
     expect({ ...retried?.input, configOverrides: { raw: true } }).toEqual(first?.input);
     await expect.poll(() => cacheRequests.filter((method) => method === "GET")).toHaveLength(2);
-    await expect.poll(() => cacheRequests.filter((method) => method === "POST")).toHaveLength(2);
+    await expect.poll(() => cacheRequests.filter((method) => method === "POST")).toHaveLength(1);
     expect(legacyModels).toEqual([]);
   });
 }

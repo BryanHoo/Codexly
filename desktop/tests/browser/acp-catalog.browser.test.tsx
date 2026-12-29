@@ -74,15 +74,15 @@ for (const width of [390, 1280])
       }),
       installAcpAgent: install,
       configureAcpAgent: configure,
-      getAcpAgent: async (engine: AgentEngine) => ({
+      getAcpAgent: vi.fn(async (engine: AgentEngine) => ({
         engine,
         protocolVersion: 2,
         providerConfiguration: true as const,
         ...(baseUrl ? { connection: { source: "application" as const, baseUrl, apiType: "openai", hasCredentials: true } } : {}),
         authStatus: { kind: signedIn ? ("account" as const) : ("none" as const), label: "Google" },
         authMethods: [{ id: "login", name: "Google" }],
-      }),
-      getAcpDefaults: vi.fn().mockRejectedValue(new Error("Authentication required")),
+      })),
+      getAcpDefaults: vi.fn(async () => ({ configOptions: [], defaults: {}, unmappedLegacy: [], invalidDefaults: [] })),
       setAcpDefaultConfig: () => Promise.reject(new Error("unused")),
     };
     await using screen = await render(
@@ -107,6 +107,14 @@ for (const width of [390, 1280])
     await expect
       .element(screen.getByRole("button", { name: "Google Antigravity", exact: true }))
       .toBeVisible();
+    const toggle = screen.getByRole("switch", { name: "启用 Google Antigravity" });
+    await expect.element(toggle).not.toBeChecked();
+    expect(client.getAcpAgent).not.toHaveBeenCalled();
+    await toggle.click();
+    await expect.element(toggle).toBeChecked();
+    await expect.element(screen.getByText("待配置", { exact: true })).toBeVisible();
+    expect(client.getAcpAgent).not.toHaveBeenCalled();
+    await screen.getByRole("button", { name: "设置连接" }).click();
     await expect.element(screen.getByText("未登录", { exact: true })).toBeVisible();
     expect(client.getAcpDefaults).not.toHaveBeenCalled();
     await expect
@@ -116,9 +124,6 @@ for (const width of [390, 1280])
       "acp-antigravity-acp",
       expect.objectContaining({ idempotencyKey: expect.any(String) }),
     );
-    const toggle = screen.getByRole("switch", { name: "启用 Google Antigravity" });
-    await expect.element(toggle).not.toBeChecked();
-    await expect.element(toggle).toBeDisabled();
     if (width === 390) {
       await screen.getByRole("button", { name: "在浏览器中登录" }).click();
     } else {
@@ -127,9 +132,8 @@ for (const width of [390, 1280])
       await screen.getByRole("textbox", { name: "API 地址", exact: true }).fill("https://custom.example/v1");
       await screen.getByRole("button", { name: "保存连接", exact: true }).click();
     }
+    await expect.element(screen.getByText("已连接", { exact: true })).toBeVisible();
     await expect.element(toggle).toBeEnabled();
-    await expect.element(toggle).not.toBeChecked();
-    await toggle.click();
     await expect.element(toggle).toBeChecked();
     await toggle.click();
     await expect.element(toggle).not.toBeChecked();
@@ -257,6 +261,7 @@ it("目录模式保留左右配置布局，添加按钮固定在 Agent 栏底部
       </SettingsSaveFeedbackProvider>
     </QueryClientProvider>,
   );
+  await screen.getByRole("button", { name: "设置连接" }).click();
   await expect
     .element(screen.getByRole("heading", { name: "会话默认配置", exact: true }))
     .toBeVisible();
@@ -335,11 +340,13 @@ it("打开停用的 Agent 不读取身份或快照，开关可以直接重新启
   await toggle.click();
   await expect.element(toggle).toBeChecked();
   await expect.element(toggle).toBeDisabled();
-  const progress = screen.getByText("正在准备 Codex 运行环境…");
+  const progress = screen.getByText("正在启用 Codex…");
   await expect.element(progress).toBeVisible();
   expect(client.refreshAcpSettingsSnapshot).not.toHaveBeenCalled();
   ready.resolve();
-  await expect.poll(() => client.refreshAcpSettingsSnapshot.mock.calls.length).toBe(1);
+  await expect.element(screen.getByRole("button", { name: "设置连接" })).toBeVisible();
+  expect(client.refreshAcpSettingsSnapshot).not.toHaveBeenCalled();
+  expect(client.getAcpAgent).not.toHaveBeenCalled();
   await expect.element(progress).not.toBeInTheDocument();
   await expect.element(toggle).toBeChecked();
   await toggle.click();
@@ -347,9 +354,11 @@ it("打开停用的 Agent 不读取身份或快照，开关可以直接重新启
   await expect.element(screen.getByRole("heading", { name: "连接配置" })).not.toBeInTheDocument();
 
   client.configureAcpAgent.mockRejectedValueOnce(new Error("offline"));
-  client.getAcpAgent.mockResolvedValue({ engine: agent.engine, protocolVersion: 2, authMethods: [] });
   await toggle.click();
-  await expect.element(screen.getByRole("heading", { name: "连接配置" })).toBeVisible();
+  await expect.element(toggle).toBeEnabled();
+  expect(client.getAcpAgent).not.toHaveBeenCalled();
+  expect(client.refreshAcpSettingsSnapshot).not.toHaveBeenCalled();
+  await expect.element(screen.getByRole("heading", { name: "连接配置" })).not.toBeInTheDocument();
   await expect.element(toggle).not.toBeChecked();
   await expect.element(progress).not.toBeInTheDocument();
 });
@@ -385,6 +394,7 @@ it("CodeFree O 安装和快速重装后启用，原地显示连接和会话默�
     const toggle = screen.getByRole("switch", { name: "启用 CodeFree O" });
     await toggle.click();
     await expect.element(toggle).toBeChecked();
+    await screen.getByRole("button", { name: "设置连接" }).click();
     await expect.element(screen.getByRole("heading", { name: "会话默认配置" })).toBeVisible();
     await expect.element(screen.getByText("已连接", { exact: true })).toBeVisible();
   };

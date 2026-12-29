@@ -160,21 +160,19 @@ export function warmAcpPreviews(
   const current = queue;
   current.load = load;
   // 目录同步时同时撤销在途请求和排队项，最后一个 Agent 关闭时也要处理空列表。
-  for (const [engine, attempt] of current.attempts) {
+  for (const engine of current.attempts.keys()) {
     if (engines.includes(engine)) continue;
-    current.attempts.delete(engine);
-    attempt.abort();
+    clearAcpAgentCache(cache, engine);
   }
   for (const engine of engines) {
     if (current.attempts.has(engine)) continue;
     const attempt = new AbortController();
     current.attempts.set(engine, attempt);
-    // 先并行读取各引擎的宿主快照。首个引擎的刷新不会延迟后续引擎的已存菜单。
-    let refreshed = false;
-    let published = readCachedAcpPreview(cache, engine)?.modelOptions;
-    const learned = new Map<string, NonNullable<AcpConfigPreview["modelOptions"]>[number]>();
+    // 启动和切换开关只并行读宿主快照，保留 load 给用户打开模型菜单或主动刷新的操作。
+    const published = readCachedAcpPreview(cache, engine)?.modelOptions;
     const publish = (preview: AcpConfigPreview) => {
-      const catalog = cache.setQueryData<Catalog>(queryKey, (previous) => {
+      cache.setQueryData<Catalog>(queryKey, (previous) => {
+        const learned = new Map<string, NonNullable<AcpConfigPreview["modelOptions"]>[number]>();
         for (const entry of previous?.[engine]?.modelOptions ?? []) {
           if (!published?.includes(entry)) learned.set(entry.modelId, entry);
         }
@@ -190,17 +188,18 @@ export function warmAcpPreviews(
           [engine]: { ...preview, modelOptions: [...choices.values()].slice(-128) },
         };
       });
-      published = catalog?.[engine]?.modelOptions;
     };
-    if (readCached)
+    if (readCached) {
       void readCached(
         engine,
         AbortSignal.any([attempt.signal, AbortSignal.timeout(timeoutMs ?? 8_000)]),
       )
         .then((preview) => {
-          if (preview && !refreshed && current.attempts.get(engine) === attempt) publish(preview);
+          if (preview && current.attempts.get(engine) === attempt) publish(preview);
         })
         .catch(() => undefined);
+      continue;
+    }
     const job = async () => {
       if (current.attempts.get(engine) !== attempt) return;
       // CodeFree O 的宿主冷启动探测最多 20 秒，额外留出传输与回收时间。
@@ -219,7 +218,6 @@ export function warmAcpPreviews(
       try {
         const result = await Promise.race([current.load(engine, signal), timeout]);
         if (result && !signal.aborted && current.attempts.get(engine) === attempt) {
-          refreshed = true;
           publish(result);
         }
       } catch {
@@ -257,8 +255,10 @@ export function useMissingAcpPreviewRetry(
   target: PreviewTarget = "model",
 ) {
   const cache = useContext(QueryClientContext);
+  const cacheOnly = useContext(AcpStartupCacheContext);
   useEffect(() => {
-    if (!enabled || !cache || !missingPreview(cache, engine, target)) return;
+    // 空快照不是失败，打开空白草稿不能在一秒后绕过连接引导。
+    if (cacheOnly || !enabled || !cache || !missingPreview(cache, engine, target)) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       void retryMissingAcpPreview(cache, engine, controller.signal, target);
@@ -267,7 +267,7 @@ export function useMissingAcpPreviewRetry(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [cache, engine, scope, enabled, target]);
+  }, [cache, engine, scope, enabled, target, cacheOnly]);
 }
 
 /** 浏览其他 Agent 时草稿引擎不变，空菜单也需要主动等待一次探测。 */
@@ -310,6 +310,22 @@ export async function retryMissingAcpPreview(
   return queue.tail;
 }
 
+/** 目录变化和设置开关走同一清理路径，重开时重新读取与宿主当前配置匹配的快照。 */
+export function clearAcpAgentCache(cache: QueryClient, engine: AgentEngine) {
+  const queue = queues.get(cache);
+  updateAcpPreviewOptions(cache, engine, []);
+  queue?.attempts.delete(engine);
+  // 侧栏和历史同步会持续观察身份。必须显式通知它们清空旧值，不能只移除查询。
+  cache.setQueryData(["acp-agent-profile", engine], null);
+  for (const queryKey of [
+    acpSettingsRefreshKey(engine),
+    acpSettingsSnapshotKey(engine),
+    ["acp-providers", engine],
+    ["acp-defaults", engine],
+  ])
+    cache.removeQueries({ queryKey, exact: true });
+}
+
 /** 保存设置或重新登录后只刷新受影响的 Agent。 */
 export function invalidateAcpPreviews(cache: QueryClient, engine: AgentEngine): Promise<void> {
   const queue = queues.get(cache);
@@ -326,6 +342,7 @@ export function invalidateAcpPreviews(cache: QueryClient, engine: AgentEngine): 
         retries.delete(attempt);
       });
     }
+    return pending;
   }
   return Promise.resolve();
 }
@@ -340,6 +357,15 @@ export function updateAcpPreviewOptions(
   if (!queue?.attempts.has(engine)) return;
   queue.attempts.get(engine)?.abort();
   queue.attempts.set(engine, new AbortController());
+  if (!configOptions.length) {
+    // 退出登录或换账号后不能继续展示旧账号的模型、专属选项和命令。
+    cache.setQueryData<Catalog>(queryKey, (previous) => {
+      if (!previous?.[engine]) return undefined;
+      const { [engine]: _removed, ...next } = previous;
+      return next;
+    });
+    return;
+  }
   cache.setQueryData<Catalog>(queryKey, (previous) => ({
     ...previous,
     [engine]: {

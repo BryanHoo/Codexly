@@ -23,6 +23,21 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
   };
   let installing = false;
   let removalCount = 0;
+  const contacts: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (!path.includes("/acp/agents/")) return;
+    if (request.method() === "GET" && /\/(config-cache|settings-snapshot)$/u.test(path)) return;
+    contacts.push(path);
+  });
+  await page.route("**/v1/acp/registry/configuration", (route) => {
+    const { enabled } = route.request().postDataJSON() as { enabled: boolean };
+    return route.fulfill({
+      json: {
+        agents: [{ ...codefree, installed: true, enabled, command: "/bin/codefree-o" }],
+      },
+    });
+  });
   await page.route("**/v1/capabilities", (route) =>
     route.fulfill({
       json: {
@@ -85,6 +100,17 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
     release.resolve(undefined);
   }
   const settings = page.getByRole("region", { name: "全局设置" });
+  const toggle = settings.getByRole("switch", { name: "启用 CodeFree O" });
+  await expect(toggle).not.toBeChecked();
+  for (const enabled of [true, false, true]) {
+    await toggle.click();
+    await expect(toggle).toBeEnabled();
+    await expect(toggle).toBeChecked({ checked: enabled });
+    if (enabled) await expect(settings.getByRole("button", { name: "设置连接" })).toBeVisible();
+    await page.clock.runFor(1_500);
+    await expect(page.locator('[data-toast][data-type="error"]')).toHaveCount(0);
+    expect(contacts).toEqual([]);
+  }
   await settings.getByRole("button", { name: "移除 Agent" }).click();
   expect(removalCount).toBe(0);
   await page
@@ -97,4 +123,5 @@ test("首次引导可直接安装，移除最后一个助手后设置仍提供�
     settings.getByRole("button", { name: "安装 CodeFree O", exact: true }),
   ).toBeVisible();
   expect(removalCount).toBe(1);
+  expect(contacts).toEqual([]);
 });

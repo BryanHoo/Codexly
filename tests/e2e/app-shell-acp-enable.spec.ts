@@ -31,6 +31,7 @@ for (const width of [390, 1280]) {
     await mockAcpWorkspace(page, [installedAcpCodex, antigravity]);
     const changes: { method: string; body: unknown }[] = [];
     await page.route("**/v1/acp/registry/configuration", (route) => {
+      const { enabled } = route.request().postDataJSON() as { enabled: boolean };
       changes.push({
         method: route.request().method(),
         body: route.request().postDataJSON() as unknown,
@@ -41,7 +42,7 @@ for (const width of [390, 1280]) {
             json: { code: "PROVIDER_ERROR", message: "offline", retryable: false },
           })
         : route.fulfill({
-            json: { agents: [installedAcpCodex, { ...antigravity, enabled: true }] },
+            json: { agents: [installedAcpCodex, { ...antigravity, enabled }] },
           });
     });
     await page.route("**/v1/acp/agents/codex/settings-snapshot", (route) =>
@@ -61,9 +62,21 @@ for (const width of [390, 1280]) {
       return route.fulfill({ json: antigravityProfile });
     });
     const snapshotRequests: string[] = [];
+    const probes: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (
+        path.includes("/acp/agents/acp-antigravity-acp/") &&
+        !path.endsWith("/settings-snapshot") &&
+        !(path.endsWith("/config-cache") && request.method() === "GET")
+      )
+        probes.push(path);
+    });
     await page.route("**/v1/acp/agents/acp-antigravity-acp/settings-snapshot", (route) => {
       snapshotRequests.push(route.request().method());
-      return route.fulfill({ json: { profile: antigravityProfile } });
+      return route.fulfill({
+        json: snapshotRequests.includes("POST") ? { profile: antigravityProfile } : null,
+      });
     });
     await page.route("**/v1/acp/agents/acp-antigravity-acp/defaults", (route) =>
       route.fulfill({
@@ -85,26 +98,33 @@ for (const width of [390, 1280]) {
     await expect(enable).not.toBeChecked();
     await expect(enable).toBeEnabled();
     await expect(
-      settings.getByText("Google Antigravity 已停用。打开开关后即可检查连接并配置。"),
+      settings.getByText("Google Antigravity 已停用。打开开关后可设置连接。"),
     ).toBeVisible();
     expect(inspections).toBe(0);
     expect(snapshotRequests).toEqual([]);
 
-    // 启用失败后进入连接配置，完成检查后允许重试。
+    // 真正的写入失败保留原状态，不把故障误报成未登录，也不启动 Agent。
     await enable.click();
     await expect(page.locator('[data-toast][data-type="error"]')).toHaveText(
-      "未能更改智能体状态。请检查安装和登录状态后重试。",
+      "未能保存启用状态，请重试。",
     );
     await expect(enable).not.toBeChecked();
-    await expect(settings.getByRole("heading", { name: "连接配置", exact: true })).toBeVisible();
+    await expect(settings.getByRole("heading", { name: "连接配置", exact: true })).toHaveCount(0);
     await expect(enable).toBeEnabled();
-    expect(inspections).toBe(1);
+    expect(inspections).toBe(0);
     expect(snapshotRequests).toEqual([]);
     await enable.click();
     await expect(enable).toBeChecked();
     await expect(settings.getByRole("heading", { name: "连接配置", exact: true })).toBeVisible();
-    await expect.poll(() => snapshotRequests).toEqual(["GET", "POST"]);
-    expect(inspections).toBe(1);
+    const setup = settings.getByRole("button", { name: "设置连接", exact: true });
+    await expect(setup).toBeVisible();
+    expect(snapshotRequests).toEqual(["GET"]);
+    expect(inspections).toBe(0);
+    expect(probes).toEqual([]);
+    await setup.click();
+    await expect(settings.getByRole("status", { name: "连接状态" })).toHaveText("已连接");
+    expect(snapshotRequests).toEqual(["GET", "POST"]);
+    expect(inspections).toBe(0);
     expect(changes).toHaveLength(2);
     expect(changes[0]).toEqual({
       method: "PUT",
@@ -120,6 +140,14 @@ for (const width of [390, 1280]) {
     expect(await page.evaluate(() => localStorage.getItem("codeagent:engine-setup:v1"))).toBe(
       marker,
     );
+    // 再次启用只展示已保存的配置，不能把本地数据标成新近验证的连接。
+    await enable.click();
+    await expect(enable).not.toBeChecked();
+    await enable.click();
+    await expect(settings.getByRole("status", { name: "连接状态" })).toHaveText("已配置");
+    expect(snapshotRequests).toEqual(["GET", "POST", "GET"]);
+    expect(inspections).toBe(0);
+    expect(probes).toEqual([]);
     expect(legacy).toEqual([]);
   });
 }

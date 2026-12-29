@@ -14,13 +14,13 @@ Choose a client, connect an ACP agent, and start your first task in a local proj
 npx --package @bryanhu/codexly@latest codexly start
 ```
 
-Web and desktop show agent scan progress on first launch. Codexly automatically enables newly discovered agents with an existing account sign-in or custom API connection. Install an assistant or connect an existing one from the setup screen. If you select **Set up later**, setup appears again the next time you open the app with no assistants enabled.
+Web and desktop show agent scan progress on first launch. Newly discovered agents start disabled. The scan does not check sign-in or API access. Install an assistant or connect an existing one from the setup screen. If you select **Set up later**, setup appears again the next time you open the app with no assistants enabled.
 
 ## Connect an agent
 
 1. Open **Settings → ACP → Add Agent** to install an agent from the curated catalog (Codex, Google Antigravity, CodeFree O), or select a locally discovered agent. Each Codexly release pins the versions of managed agents for both installation and reinstallation. Codexly shows download progress for npm-distributed agents.
-2. In the agent details pane, sign in using an authentication method published by the agent or connect a custom API. Agents relying on local credentials read them from the computer hosting Codexly.
-3. Once connected, toggle the agent on in the left list and adjust its model, reasoning, and permission options under **Session defaults**. Desktop uses the local computer; Web and mobile use the Web host's environment. [ACP agents (中文)](agents.md)
+2. Turn on the agent. The switch saves your choice without checking the connection. Select **Set up connection** to sign in or configure a custom API.
+3. On subsequent visits, Codexly shows saved settings when available. Select **Detect again** to check the current connection. Once connected, use **Session defaults** to adjust the model, reasoning, and permissions. Desktop uses the local computer. Web and mobile use the Web host's environment. [ACP agents (中文)](agents.md)
 
 Automatic discovery and new registrations cover the three agents listed above. Agents registered in earlier versions, including OpenCode, are still available in **Settings → ACP**.
 

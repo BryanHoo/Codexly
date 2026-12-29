@@ -9,6 +9,32 @@ import { AgentQuotaControl } from "@codexly/ui/core/agent-quota-control";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AcpAgentProfile, CodefreeQuotaView } from "@codexly/protocol";
 
+it("恢复本地账号只显示额度入口，展开后才查询额度", async () => {
+  const query = new QueryClient();
+  const engine = "acp-codefree-o";
+  const profile: AcpAgentProfile = {
+    engine, protocolVersion: 1, authMethods: [],
+    authStatus: { kind: "account", label: "CodeFree O" },
+  };
+  const client = {
+    getAcpAgent: vi.fn(async () => profile),
+    getAcpSettingsSnapshot: async () => ({ profile }),
+    getAgentQuota: vi.fn(async () => ({ fiveHour: 20, sevenDay: null, reason: null })),
+  };
+  await using screen = await render(
+    <QueryClientProvider client={query}>
+      <AgentQuotaControl engine={engine} client={client} language="zh-CN" />
+    </QueryClientProvider>,
+  );
+  const trigger = screen.getByRole("button", { name: "CodeFree O 剩余额度" });
+  await expect.element(trigger).toBeVisible();
+  expect(client.getAcpAgent).not.toHaveBeenCalled();
+  expect(client.getAgentQuota).not.toHaveBeenCalled();
+  await trigger.click();
+  await expect.element(screen.getByText("20%")).toBeVisible();
+  expect(client.getAgentQuota).toHaveBeenCalledOnce();
+});
+
 it.each(["web", "desktop"] as const)(
   "%s 在上下文左侧打开额度卡片，并在原位刷新",
   async (platform) => {

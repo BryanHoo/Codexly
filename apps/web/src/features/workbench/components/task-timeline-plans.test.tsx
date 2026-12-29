@@ -134,12 +134,15 @@ describe("task timeline plans and activity", () => {
     expect(markup).toContain('data-status="pending"');
   });
 
-  it("renders structured subagent calls with on-demand tool dialogs", () => {
+  it("keeps completed subagent calls visible while the parent turn is running", () => {
     const subagentSnapshot: RuntimeTaskSnapshot = {
       ...snapshot,
+      status: "running",
       turns: [
         {
           ...completedTurn,
+          status: "running",
+          completedAt: null,
           items: [
             {
               id: "collaboration-spawn",

@@ -5,16 +5,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./dialog.js";
 import { toast } from "./notifications.js";
 import { AcpAgentPicker, type AcpCatalogClient } from "./acp-catalog-settings.js";
 import { AcpAgentMaintenance } from "./acp-agent-maintenance.js";
-import {
-  acpSettingsRefreshKey,
-  acpSettingsSnapshotKey,
-  invalidateAcpPreviews,
-} from "./acp-preview-cache.js";
+import { clearAcpAgentCache } from "./acp-preview-cache.js";
 import { SettingsGroup } from "./settings-group.js";
 import { useState, useRef, useContext, useEffect, useSyncExternalStore } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  hasAcpAgentConnection,
   isInstalledAcpAgent,
   type AcpAgentProfile,
   type AgentEngine,
@@ -52,12 +47,9 @@ export function AcpSettingsPanel({
 }> &
   Pick<AcpConfigOptionsProps, "Field" | "Select">) {
   const [selection, setEngine] = useState(initialEngine);
-  // 停用时仅展示目录元数据，安装或主动启用需要登录时才挂载认证表单。
   const [adding, setAdding] = useState(false);
-  const [setup, setSetup] = useState<AgentEngine>();
-  const startSetup = (engine: AgentEngine) => {
+  const selectInstalled = (engine: AgentEngine) => {
     setEngine(engine);
-    setSetup(engine);
     setAdding(false);
   };
   const addButton = useRef<HTMLButtonElement>(null);
@@ -82,7 +74,7 @@ export function AcpSettingsPanel({
   const current = agents.find((agent) => agent.engine === selection) ?? agents[0];
   const engine = current?.engine;
   const selected = catalog.data?.agents.find((agent) => agent.engine === engine && agent.installed);
-  // 版本和首次配置的连接状态共用表单缓存，停用时不主动握手。
+  // 旧登记可能缺少版本，只复用已有身份数据，停用时不主动握手。
   const { data: profile } = useQuery<AcpAgentProfile>({
     queryKey: ["acp-agent-profile", engine],
     queryFn: skipToken,
@@ -111,7 +103,7 @@ export function AcpSettingsPanel({
   const configureEnabled = async (target: AgentEngine, checked: boolean) => {
     const agent = catalog.data?.agents.find((agent) => agent.engine === target);
     if (!agent?.command || !client.configureAcpAgent) throw new Error("ACP unavailable");
-    // 只提前更新开关和详情提示，目录确认后才同步可用引擎并读取配置。
+    // 开关只更新目录。写入完成前不挂载目标表单，也不提前把目标交给工作区。
     if (checked) setEngine(target);
     setUpdating({ engine: target, enabled: checked });
     try {
@@ -122,11 +114,10 @@ export function AcpSettingsPanel({
         args: agent.args ?? [],
         enabled: checked,
       });
-      setSetup(undefined);
       cache.setQueryData<AcpAgentCatalogPage>(["acp-agent-catalog"], page);
-    } catch (error) {
-      if (checked) startSetup(target);
-      throw error;
+      if (!page.agents.some((entry) => entry.engine === target && entry.enabled === checked))
+        throw new Error("ACP registration changed");
+      if (!checked) clearAcpAgentCache(cache, target);
     } finally {
       setUpdating(undefined);
     }
@@ -135,13 +126,13 @@ export function AcpSettingsPanel({
   const detail =
     engine && enabling === engine ? (
       <p role="status" className="text-body-small text-muted-foreground">
-        {chinese ? `正在准备 ${name} 运行环境…` : `Preparing the environment for ${name}…`}
+        {chinese ? `正在启用 ${name}…` : `Enabling ${name}…`}
       </p>
-    ) : inactive && setup !== engine ? (
+    ) : inactive ? (
       <p className="text-body-small text-muted-foreground">
         {chinese
-          ? `${name} 已停用。打开开关后即可检查连接并配置。`
-          : `${name} is disabled. Turn it on to check the connection and configure it.`}
+          ? `${name} 已停用。打开开关后可设置连接。`
+          : `${name} is disabled. Turn it on to set up a connection.`}
       </p>
     ) : engine ? (
       <div className="space-y-7">
@@ -151,22 +142,20 @@ export function AcpSettingsPanel({
           engine={engine}
           language={language}
           openExternalUrl={openExternalUrl}
-          useSnapshots={!!client.getAcpAgentCatalog && !inactive}
-          connectedContent={(defaults) =>
-            !inactive && (
-              <SettingsGroup title={chinese ? "会话默认配置" : "Session defaults"}>
-                <AcpDefaultSettings
-                  client={client}
-                  engine={engine}
-                  Field={Field}
-                  Select={Select}
-                  labels={acpDefaultSettingsLabels[language]}
-                  language={language}
-                  snapshotDefaults={defaults}
-                />
-              </SettingsGroup>
-            )
-          }
+          managed={managed}
+          connectedContent={(defaults) => (
+            <SettingsGroup title={chinese ? "会话默认配置" : "Session defaults"}>
+              <AcpDefaultSettings
+                client={client}
+                engine={engine}
+                Field={Field}
+                Select={Select}
+                labels={acpDefaultSettingsLabels[language]}
+                language={language}
+                snapshotDefaults={defaults}
+              />
+            </SettingsGroup>
+          )}
         />
       </div>
     ) : null;
@@ -184,15 +173,15 @@ export function AcpSettingsPanel({
             </h2>
             <p className="text-body-small text-muted-foreground">
               {chinese
-                ? "安装后，登录账号或连接自定义 API。"
-                : "After installation, sign in or connect a custom API."}
+                ? "安装并启用助手后，可登录账号或连接自定义 API。"
+                : "Install and enable an assistant, then sign in or connect a custom API."}
             </p>
           </header>
           <AcpAgentPicker
             client={client}
             language={language}
             inline
-            onAdded={startSetup}
+            onAdded={selectInstalled}
             onPendingChange={setInstalling}
           />
         </div>
@@ -216,11 +205,6 @@ export function AcpSettingsPanel({
             className="settings-nav-scroll flex min-h-0 gap-1 overflow-x-auto overscroll-contain lg:flex-1 lg:flex-col lg:overflow-y-auto"
           >
             {agents.map((agent) => {
-              const connectionRequired =
-                setup === agent.engine &&
-                engine === setup &&
-                !agent.enabled &&
-                !hasAcpAgentConnection(profile);
               const lastLegacy =
                 !managed &&
                 (snapshot?.engines ?? enabled)?.length === 1 &&
@@ -242,7 +226,6 @@ export function AcpSettingsPanel({
                       onClick={() => {
                         if (!isSelected)
                           navigate(() => {
-                            setSetup(undefined);
                             setEngine(agent.engine);
                           });
                       }}
@@ -259,15 +242,11 @@ export function AcpSettingsPanel({
                     </Button>
                     <TooltipLabel
                       tip={
-                        connectionRequired
+                        lastLegacy
                           ? chinese
-                            ? "请先登录账号或连接自定义 API"
-                            : "Sign in or connect a custom API first"
-                          : lastLegacy
-                            ? chinese
-                              ? "至少启用一个 Agent"
-                              : "Keep at least one agent enabled"
-                            : undefined
+                            ? "至少启用一个 Agent"
+                            : "Keep at least one agent enabled"
+                          : undefined
                       }
                     >
                       <Switch
@@ -283,7 +262,6 @@ export function AcpSettingsPanel({
                           maintaining ||
                           updating !== undefined ||
                           snapshot?.states[agent.engine]?.phase === "preparing" ||
-                          connectionRequired ||
                           !!lastLegacy
                         }
                         onCheckedChange={(checked) => {
@@ -294,8 +272,8 @@ export function AcpSettingsPanel({
                                   toast.error(
                                     errorGuidance(error, language) ??
                                       (chinese
-                                        ? "未能更改智能体状态。请检查安装和登录状态后重试。"
-                                        : "Could not change agent status. Check installation and sign-in first."),
+                                        ? "未能保存启用状态，请重试。"
+                                        : "Could not save the agent setting. Try again."),
                                   );
                                 },
                               );
@@ -388,12 +366,7 @@ export function AcpSettingsPanel({
                   navigate={navigate}
                   fallbackFocus={addButton}
                   onChanged={(page) => {
-                    void invalidateAcpPreviews(cache, engine);
-                    // 快照清空时也要移除刷新成功标记，否则快速重装会跳过首次配置读取。
-                    cache.removeQueries({ queryKey: acpSettingsRefreshKey(engine), exact: true });
-                    cache.removeQueries({ queryKey: ["acp-agent-profile", engine], exact: true });
-                    cache.removeQueries({ queryKey: ["acp-defaults", engine], exact: true });
-                    cache.setQueryData(acpSettingsSnapshotKey(engine), null);
+                    clearAcpAgentCache(cache, engine);
                     cache.setQueryData<AcpAgentCatalogPage>(["acp-agent-catalog"], page);
                     toast.success(chinese ? "已移除 Agent" : "Agent removed");
                     requestAnimationFrame(() => addButton.current?.focus());
@@ -445,7 +418,7 @@ export function AcpSettingsPanel({
               client={client}
               language={language}
               onPendingChange={setInstalling}
-              onAdded={startSetup}
+              onAdded={selectInstalled}
             />
           ) : null}
         </DialogContent>

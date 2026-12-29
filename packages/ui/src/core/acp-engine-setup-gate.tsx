@@ -1,5 +1,5 @@
 import { toast } from "./notifications.js";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   acpCatalogDiagnosticMessage,
   acpCatalogErrorMessage,
@@ -16,19 +16,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
+  hasAcpAgentConnection,
   isInstalledAcpAgent,
+  type AcpAgentProfile,
   TEMPORARY_TASK_SCOPE_ID,
   type AcpConfigPreview,
   type AcpDefaults,
   type AgentEngine,
 } from "@codexly/protocol";
-import {
-  AcpStartupCacheContext,
-  retryMissingAcpPreview,
-  warmAcpPreviews,
-} from "./acp-preview-cache.js";
+import { AcpStartupCacheContext, warmAcpPreviews } from "./acp-preview-cache.js";
 import type { AcpDraftClient } from "./use-acp-draft.js";
 import { ENGINE_SETUP_KEY, readEngineSetup } from "@codexly/frontend-core/engine-setup";
 import { createAcpEngineSetupStorage } from "@codexly/frontend-core/acp-engine-setup";
@@ -67,17 +64,19 @@ function AcpStartupPreview({
 }: Readonly<{ client: AcpEngineSetupClient; children: ReactNode }>) {
   const cache = useQueryClient();
   const engines = useSelectedEngines();
-  const codefreeEnabled = engines?.includes("acp-codefree-o") ?? false;
+  // 导入原生历史也会启动适配器。等本次主动连接确认账号后再同步，关闭开关立即取消。
+  const { data: profile } = useQuery<AcpAgentProfile>({
+    queryKey: ["acp-agent-profile", "acp-codefree-o"],
+    queryFn: skipToken,
+  });
+  const codefreeEnabled = engines?.includes("acp-codefree-o") && hasAcpAgentConnection(profile);
   useEffect(() => {
     if (!codefreeEnabled) {
-      // 关闭时清除本次导入状态并取消进行中的查询，重新启用会再次扫描原生历史。
       cache.removeQueries({ queryKey: codefreeHistoryImportKey, exact: true });
       return;
     }
     const importHistory = client.importAcpHistory?.bind(client);
     if (!importHistory) return;
-    const controller = new AbortController();
-    // 历史同步独立于模型预热，旧任务可以在设置快照已缓存时照常进入侧栏。
     void cache
       .fetchQuery({
         queryKey: codefreeHistoryImportKey,
@@ -93,12 +92,7 @@ function AcpStartupPreview({
           return true;
         },
       })
-      .catch(() => undefined)
-      // 历史导入和模型探测共用宿主的身份锁。两者结束后只补读缺失的目录，避免后台轮询。
-      .then(() => retryMissingAcpPreview(cache, "acp-codefree-o", controller.signal));
-    return () => {
-      controller.abort();
-    };
+      .catch(() => undefined);
   }, [cache, client, codefreeEnabled]);
   useEffect(() => {
     if (!engines) return;
@@ -116,22 +110,23 @@ function AcpStartupPreview({
     }
     const preview = client.previewAcpConfig;
     if (!preview) return;
-    // 使用普通聊天的宿主作用域预取，项目切换和分屏共用此应用级菜单快照。
-    void warmAcpPreviews(cache, engines, (engine, signal) =>
-      preview.call(
-        client,
-        TEMPORARY_TASK_SCOPE_ID,
-        engine,
-        { values: {}, includeCommands: true },
-        { signal },
-      ),
+    // 旧端口也延迟到用户请求模型时才预览。
+    void warmAcpPreviews(
+      cache,
+      engines,
+      (engine, signal) =>
+        preview.call(
+          client,
+          TEMPORARY_TASK_SCOPE_ID,
+          engine,
+          { values: {}, includeCommands: true },
+          { signal },
+        ),
+      undefined,
+      () => Promise.resolve(null),
     );
   }, [cache, client, engines]);
-  return (
-    <AcpStartupCacheContext value={client.previewAcpConfig !== undefined}>
-      {children}
-    </AcpStartupCacheContext>
-  );
+  return <AcpStartupCacheContext value={true}>{children}</AcpStartupCacheContext>;
 }
 
 function LegacyAcpEngineSetupGate({

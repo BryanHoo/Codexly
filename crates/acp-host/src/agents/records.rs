@@ -38,6 +38,7 @@ pub fn registration(v: &Value, stored: bool) -> bool {
                             .iter()
                             .all(|(k, v)| key(k) && v.as_str().is_some_and(text))
                 }),
+                // 兼容旧登记。不再依据历史自动启用标记启动进程或放行停用的 Agent。
                 "autoEnablePending" => stored && x == true,
                 "managed" => {
                     stored
@@ -75,8 +76,7 @@ pub fn read(dir: &Path, engine: &str) -> io::Result<Value> {
 }
 
 pub enum Change {
-    Configure(Value, Option<Value>),
-    EnableDiscovered(Value),
+    Configure(Value, Value),
     Discover(Value),
     Remove,
 }
@@ -92,19 +92,11 @@ pub fn apply(
     let installed = original["command"].is_string();
 
     let record = match change {
-        Change::EnableDiscovered(expected) => {
-            if original != expected || original["autoEnablePending"] != true {
-                return Ok(());
+        Change::Configure(mut input, expected) => {
+            // 跨宿主并发写入时，过期开关不能覆盖刚替换的登记或恢复已移除的命令。
+            if original != expected {
+                return Err(io::ErrorKind::InvalidData.into());
             }
-            let mut record = original;
-            record
-                .as_object_mut()
-                .ok_or(io::ErrorKind::InvalidData)?
-                .remove("autoEnablePending");
-            record["enabled"] = json!(true);
-            record
-        }
-        Change::Configure(mut input, verified) => {
             if !installed && !curated {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
@@ -113,14 +105,9 @@ pub fn apply(
                 input["env"] = current["env"].clone();
             }
             let same = input["command"] == current["command"] && input["args"] == current["args"];
-            // 连接检查不占用目录锁。检查期间登记被替换时拒绝过期结果，不得为新命令授权。
-            if verified
-                .as_ref()
-                .is_some_and(|expected| expected != &original)
-            {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            input["enabled"] = json!(verified.is_some() && same && input["env"] == current["env"]);
+            // 仅允许启用已登记且启动参数、私有环境都没变的命令。新登记或改命令仍默认停用。
+            input["enabled"] =
+                json!(input["enabled"] == true && same && input["env"] == current["env"]);
             if same && original["managed"].is_object() {
                 input["command"] = original["command"].clone();
                 input["args"] = original["args"].clone();
@@ -139,10 +126,6 @@ pub fn apply(
                 if original["env"].is_object() {
                     input["env"] = original["env"].clone();
                 }
-                input
-                    .as_object_mut()
-                    .ok_or(io::ErrorKind::InvalidData)?
-                    .remove("autoEnablePending");
             }
             input
         }

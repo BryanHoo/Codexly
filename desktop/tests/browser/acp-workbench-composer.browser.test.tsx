@@ -193,12 +193,16 @@ async function renderComposer(
     },
   };
   const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  if (checking) await warmAcpPreviews(query, [engine], async () => ({ configOptions: initial.configOptions, values: { "native-model": "one" } }));
-  if (historyRead)
-    await warmAcpPreviews(query, ["acp-codefree-o"], () =>
-      Promise.resolve({ configOptions: initial.configOptions, values: { "native-model": "one" } }),
+  const engines: AgentEngine[] = [];
+  if (checking) engines.push(engine);
+  if (historyRead) engines.push("acp-codefree-o");
+  if (client.previewAcpConfig) engines.push("acp-antigravity-acp");
+  if (engines.length)
+    await warmAcpPreviews(query, engines, async (target) =>
+      target === "acp-antigravity-acp" && client.previewAcpConfig
+        ? client.previewAcpConfig("temporary", target, { values: {} })
+        : { configOptions: initial.configOptions, values: { "native-model": "one" } },
     );
-  if (client.previewAcpConfig) await warmAcpPreviews(query, ["acp-antigravity-acp"], (engine) => client.previewAcpConfig("temporary", engine, { values: {} }));
   const screen = await render(
     <QueryClientProvider client={query}>
       <TooltipProvider>

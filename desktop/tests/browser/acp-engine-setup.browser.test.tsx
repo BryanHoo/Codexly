@@ -22,7 +22,7 @@ for (const [platform, Gate, client] of [
   ["web", WebGate, codexlyClient],
   ["desktop", NativeGate, nativeClient],
 ] as const) {
-  it(`${platform} 启用 CodeFree O 时同步历史，启动刷新被中断后自动补齐模型`, async () => {
+  it(`${platform} 启用和重新启用 CodeFree O 只读本地缓存，确认连接后同步历史`, async () => {
     const query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const agent = {
       engine: "acp-codefree-o" as const,
@@ -42,8 +42,8 @@ for (const [platform, Gate, client] of [
       turns: { compact: false, interrupt: false, review: false, start: true, steer: false },
     });
     const catalog = vi.spyOn(client, "getAcpAgentCatalog").mockResolvedValue({ agents: [agent] });
-    const read = vi.spyOn(client, "getAcpConfigCache").mockResolvedValue(null);
-    const refresh = vi.spyOn(client, "refreshAcpConfigCache").mockResolvedValueOnce(null).mockResolvedValue({
+    const refresh = vi.spyOn(client, "refreshAcpConfigCache").mockResolvedValue(null);
+    const read = vi.spyOn(client, "getAcpConfigCache").mockResolvedValue({
       values: { model: "codefree/one" },
       configOptions: [{
         id: "model", name: "Model", type: "select", currentValue: "codefree/one",
@@ -74,10 +74,18 @@ for (const [platform, Gate, client] of [
       expect(importHistory).not.toHaveBeenCalled();
       for (const count of [1, 2]) {
         await waitForSelection(true);
+        await expect.poll(() => read.mock.calls.length).toBe(count);
+        expect(refresh).not.toHaveBeenCalled();
+        expect(importHistory).toHaveBeenCalledTimes(count - 1);
+        query.setQueryData(["acp-agent-profile", agent.engine], {
+          engine: agent.engine, protocolVersion: 1, authMethods: [],
+          authStatus: { kind: "account", label: agent.name },
+        });
         await expect.poll(() => importHistory.mock.calls.length).toBe(count);
         await expect.poll(() => query.getQueryState(taskKey)?.isInvalidated).toBe(true);
         await expect.poll(() => readCachedAcpPreview(query, "acp-codefree-o")?.values.model).toBe("codefree/one");
         await waitForSelection(false);
+        expect(readCachedAcpPreview(query, agent.engine)).toBeUndefined();
         query.setQueryData(taskKey, []);
       }
     } finally {

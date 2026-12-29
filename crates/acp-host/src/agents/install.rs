@@ -437,9 +437,6 @@ impl Catalog {
         record["engine"] = json!(engine);
         record["name"] = original.get("name").unwrap_or(&entry["name"]).clone();
         record["enabled"] = json!(original["enabled"] == true);
-        if automatic || (base.is_none() && original["autoEnablePending"] == true) {
-            record["autoEnablePending"] = json!(true);
-        }
         if base.is_none() {
             record["env"] = original.get("env").cloned().unwrap_or_else(|| json!({}));
             if engine == codefree::ENGINE
@@ -460,8 +457,6 @@ impl Catalog {
         }
         let dir = self.dir.clone();
         let id = engine.to_owned();
-        let setup = base.is_none()
-            && (matches!(mode, Mode::Manual) || self.setup.borrow().get(engine) == Some(&original));
         let record = spawn_blocking(move || {
             // 下载期间允许主登记被停用、移除或重新安装。发布前核对原修订，取消后也不改主记录。
             let current = read(&dir, &id).map_err(|_| INSTALL_FAILED)?;
@@ -481,10 +476,7 @@ impl Catalog {
         .await
         .map_err(|_| INSTALL_FAILED)??;
         if let Mode::Repair(stored) = mode {
-            *stored = record.clone();
-        }
-        if setup {
-            self.setup.borrow_mut().insert(engine.to_owned(), record);
+            *stored = record;
         }
         Ok(())
     }
