@@ -5,9 +5,11 @@ use std::{
 };
 
 pub(super) fn client() -> reqwest::Result<reqwest::Client> {
+    let timeout = Duration::from_secs(15);
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(15))
+        .timeout(timeout)
+        .read_timeout(timeout)
         .user_agent("Codexly")
         .build()
 }

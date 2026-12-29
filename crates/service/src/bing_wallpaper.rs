@@ -138,20 +138,28 @@ async fn fetch_archive(
     parse_archive(&read_bounded_body(response, 64 * 1024).await?)
 }
 
+fn image_request(
+    image_base: &str,
+    thumbnail: bool,
+) -> Result<reqwest::RequestBuilder, WallpaperUnavailable> {
+    let client = http_client()?;
+    let request = if thumbnail {
+        // 并非每张壁纸都提供 480x270 文件，使用固定图片端点的缩放参数生成真实缩略图。
+        client.get(format!("{image_base}_1920x1080.jpg&w=480&h=270&c=7&rs=1"))
+    } else {
+        // 原图在慢速网络下可能持续传输数十秒。只延长总时限，连续 15 秒无数据仍释放下载槽。
+        client
+            .get(format!("{image_base}_UHD.jpg"))
+            .timeout(Duration::from_secs(60))
+    };
+    Ok(request.header(header::ACCEPT, "image/jpeg"))
+}
+
 pub async fn fetch_image(
     image: &BingWallpaper,
     thumbnail: bool,
 ) -> Result<Vec<u8>, WallpaperUnavailable> {
-    // 并非每张壁纸都提供 480x270 文件，使用固定图片端点的缩放参数生成真实缩略图。
-    let suffix = if thumbnail {
-        "_1920x1080.jpg&w=480&h=270&c=7&rs=1"
-    } else {
-        "_UHD.jpg"
-    };
-    let url = format!("{}{suffix}", image.image_base);
-    let response = http_client()?
-        .get(url)
-        .header(header::ACCEPT, "image/jpeg")
+    let response = image_request(&image.image_base, thumbnail)?
         .send()
         .await
         .map_err(|_| WallpaperUnavailable)?;
@@ -245,6 +253,38 @@ mod archive_tests {
         assert_eq!(merged.len(), 9);
         assert_eq!(merged.first().unwrap().day, "2026-09-12");
         assert_eq!(merged.last().unwrap().day, "2026-09-04");
+    }
+
+    #[tokio::test]
+    async fn original_download_allows_slow_progress_but_times_out_when_stalled() {
+        use tokio::{io::AsyncWriteExt, net::TcpListener, time};
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/th?id=OHR.Test", listener.local_addr().unwrap());
+        let (response, mut socket) =
+            tokio::join!(image_request(&base, false).unwrap().send(), async {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let _ = socket.read(&mut [0; 1024]).await.unwrap();
+                socket
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n")
+                    .await
+                    .unwrap();
+                socket
+            });
+        let mut body = response.unwrap().bytes_stream();
+        // 只在分块之间推进虚拟时间，让本地 TCP 读写按真实就绪事件进行。
+        for _ in 0..4 {
+            time::pause();
+            time::advance(Duration::from_secs(10)).await;
+            time::resume();
+            socket.write_all(b"x").await.unwrap();
+            assert_eq!(body.next().await.unwrap().unwrap().as_ref(), b"x");
+        }
+        time::pause();
+        let stalled = time::timeout(Duration::from_secs(16), body.next())
+            .await
+            .unwrap();
+        assert!(stalled.unwrap().unwrap_err().is_timeout());
     }
 
     #[tokio::test]
