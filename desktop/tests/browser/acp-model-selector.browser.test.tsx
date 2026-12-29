@@ -53,12 +53,12 @@ const client = {
   previewAcpConfig: vi.fn(
     async (_project: string, engine: AgentEngine, request: AcpConfigPreviewRequest) => {
       const model =
-        engine === "claude" ? "opus" : (request.change?.value ?? request.values.model ?? "sol");
+        engine === "acp-antigravity-acp" ? "gemini" : (request.change?.value ?? request.values.model ?? "sol");
       return {
         values: { model, thinking: "off" },
         configOptions:
-          engine === "claude"
-            ? [{ ...options[0]!, currentValue: "opus", options: [{ value: "opus", name: "Opus" }] }]
+          engine === "acp-antigravity-acp"
+            ? [{ ...options[0]!, currentValue: "gemini", options: [{ value: "gemini", name: "Gemini" }] }]
             : options.map((option) =>
                 option.id === "model" ? { ...option, currentValue: model } : option,
               ),
@@ -144,10 +144,10 @@ it("合并 Agent 与模型入口，保留原始模型值并支持搜索和收藏
   sessionStorage.clear();
   localStorage.removeItem("codexly:acp-model-favorites:v1");
   const cache = new QueryClient();
-  await warmAcpPreviews(cache, ["codex", "claude"], (engine) => client.previewAcpConfig("temporary", engine, { values: {} }));
+  await warmAcpPreviews(cache, ["codex", "acp-antigravity-acp"], (engine) => client.previewAcpConfig("temporary", engine, { values: {} }));
   await using screen = await render(
     <QueryClientProvider client={cache}>
-    <SelectedEnginesContext value={["codex", "claude"]}>
+    <SelectedEnginesContext value={["codex", "acp-antigravity-acp"]}>
       <Draft />
     </SelectedEnginesContext>
     </QueryClientProvider>,
@@ -164,10 +164,10 @@ it("合并 Agent 与模型入口，保留原始模型值并支持搜索和收藏
   const selectedModel = screen.getByRole("button", { name: "5.6 Luna", exact: true });
   await expect.element(selectedModel.getByText("5.6 Luna", { exact: true })).toBeVisible();
   await selectedModel.click();
-  await screen.getByRole("tab", { name: "Claude", exact: true }).click();
-  await screen.getByRole("option", { name: /Opus/ }).click();
+  await screen.getByRole("tab", { name: "antigravity", exact: true }).click();
+  await screen.getByRole("option", { name: /Gemini/ }).click();
   await expect
-    .element(screen.getByRole("button", { name: "Opus", exact: true }))
+    .element(screen.getByRole("button", { name: "Gemini", exact: true }))
     .toBeVisible();
   await screen.unmount();
   cache.clear();
@@ -180,7 +180,7 @@ it("历史会话锁定 Agent，搜索支持键盘选取，配置入口打开 ACP
     <AcpComposerSettingsContext value={openSettings}>
       <AcpModelSelector
         engine="codex"
-        engines={["codex", "claude"]}
+        engines={["codex", "acp-antigravity-acp"]}
         options={options}
         disabled={false}
         error={null}
@@ -191,7 +191,7 @@ it("历史会话锁定 Agent，搜索支持键盘选取，配置入口打开 ACP
   );
   await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
   await expect
-    .element(screen.getByRole("tab", { name: "Claude", exact: true }))
+    .element(screen.getByRole("tab", { name: "antigravity", exact: true }))
     .not.toBeInTheDocument();
   await screen.getByRole("combobox").fill("Luna");
   await expect.element(screen.getByRole("option", { name: /6.1 Sol/ })).not.toBeInTheDocument();
@@ -221,7 +221,7 @@ it.each([
           model={
             <AcpModelSelector
               engine="codex"
-              engines={["codex", "claude"]}
+              engines={["codex", "acp-antigravity-acp"]}
               options={options}
               disabled={false}
               error={null}
@@ -293,7 +293,7 @@ it("浏览其他 Agent 仅按需读取，关闭浮层取消请求并忽略迟到
   await using screen = await render(
     <AcpModelSelector
       engine="codex"
-      engines={["codex", "claude"]}
+      engines={["codex", "acp-antigravity-acp"]}
       options={options}
       disabled={false}
       error={null}
@@ -303,7 +303,7 @@ it("浏览其他 Agent 仅按需读取，关闭浮层取消请求并忽略迟到
   );
   expect(loadOptions).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
-  await screen.getByRole("tab", { name: "Claude", exact: true }).click();
+  await screen.getByRole("tab", { name: "antigravity", exact: true }).click();
   await expect.poll(() => loadOptions.mock.calls.length).toBe(1);
   expect(select).not.toHaveBeenCalled();
   await userEvent.keyboard("{Escape}");
@@ -318,7 +318,7 @@ it("浏览其他 Agent 仅按需读取，关闭浮层取消请求并忽略迟到
 
 it("切换缓存中的 Agent 后仍可提交，项目切换隔离选择", async () => {
   const cache = new QueryClient();
-  await warmAcpPreviews(cache, ["codex", "claude"], () => Promise.resolve({ values: { model: "sol" }, configOptions: options }));
+  await warmAcpPreviews(cache, ["codex", "acp-antigravity-acp"], () => Promise.resolve({ values: { model: "sol" }, configOptions: options }));
   function ScopedDraft({ projectId }: { projectId: string }) {
     const draft = useAcpDraftComposer({
       projectId,
@@ -336,14 +336,14 @@ it("切换缓存中的 Agent 后仍可提交，项目切换隔离选择", async 
     );
   }
   const renderDraft = (projectId: string) => (
-    <QueryClientProvider client={cache}><SelectedEnginesContext value={["codex", "claude"]}>
+    <QueryClientProvider client={cache}><SelectedEnginesContext value={["codex", "acp-antigravity-acp"]}>
       <ScopedDraft projectId={projectId} />
     </SelectedEnginesContext></QueryClientProvider>
   );
   await using screen = await render(renderDraft("pending-scope-a"));
   await expect.element(screen.getByTestId("busy")).toHaveTextContent("false");
   await screen.getByRole("button", { name: "6.1 Sol", exact: true }).click();
-  await screen.getByRole("tab", { name: "Claude", exact: true }).click();
+  await screen.getByRole("tab", { name: "antigravity", exact: true }).click();
   await screen.getByRole("option", { name: /6.1 Sol/ }).click();
   await expect.element(screen.getByTestId("busy")).toHaveTextContent("false");
   await screen.rerender(renderDraft("pending-scope-b"));

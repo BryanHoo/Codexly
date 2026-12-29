@@ -122,8 +122,8 @@ const cases: { name: string; profile: AcpAgentProfile; visible: boolean }[] = [
     visible: false,
   },
   {
-    name: "Claude 账号",
-    profile: { ...base, engine: "claude", authStatus: { kind: "account", label: "Claude" } },
+    name: "fixture 账号",
+    profile: { ...base, engine: "acp-fixture", authStatus: { kind: "account", label: "fixture" } },
     visible: false,
   },
 ];

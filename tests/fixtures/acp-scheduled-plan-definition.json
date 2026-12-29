@@ -1,7 +1,7 @@
 {
   "name": "新 ACP 计划",
   "projectId": "p",
-  "engine": "claude",
+  "engine": "acp-antigravity-acp",
   "values": {
     "mode": false
   },

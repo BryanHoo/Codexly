@@ -10,8 +10,8 @@ const AcpComposer = lazy(() =>
   })),
 );
 const LegacyComposer = lazy(() =>
-  import("./workbench-legacy-composer.js").then((module) => ({
-    default: module.LegacyWorkbenchComposer,
+  import("./workbench-composer-base.js").then((module) => ({
+    default: module.WorkbenchComposerBase,
   })),
 );
 const AcpDraftComposer = lazy(() =>

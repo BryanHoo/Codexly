@@ -1,5 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { AgentEngineSchema, type AgentEngine } from "./agent-engine.js";
+import { AgentEngineSchema, isAgentEngine, type AgentEngine } from "./agent-engine.js";
 
 export const ACP_NODE_NOT_FOUND = "ACP_NODE_NOT_FOUND";
 export const ACP_NPM_NOT_FOUND = "ACP_NPM_NOT_FOUND";
@@ -8,7 +8,6 @@ export const ACP_AGENT_INSTALL_FAILED = "ACP_AGENT_INSTALL_FAILED";
 /** Web、桌面和共享宿主使用同一份精选名单与展示顺序。 */
 export const CURATED_ACP_ENGINES = [
   "codex",
-  "claude",
   "acp-antigravity-acp",
   "acp-codefree-o",
 ] as const satisfies readonly AgentEngine[];
@@ -112,3 +111,8 @@ export const AcpAgentCatalogPageSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AcpAgentCatalogPage = Static<typeof AcpAgentCatalogPageSchema>;
+
+/** 宿主缓存和实时目录都必须使用当前协议认可的引擎标识。 */
+export function isInstalledAcpAgent(agent: AcpAgentCatalogPage["agents"][number]): boolean {
+  return agent.installed && isAgentEngine(agent.engine);
+}

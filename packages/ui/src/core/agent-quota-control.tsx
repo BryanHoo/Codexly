@@ -25,9 +25,6 @@ const meterLabels: Record<string, [string, string]> = {
   premium_interactions: ["月度高级请求", "Monthly premium interactions"],
   chat: ["月度聊天", "Monthly chat"],
   completions: ["月度补全", "Monthly completions"],
-  seven_day_oauth_apps: ["OAuth 应用周额度", "Weekly OAuth apps"],
-  seven_day_opus: ["Opus 周额度", "Weekly Opus"],
-  seven_day_sonnet: ["Sonnet 周额度", "Weekly Sonnet"],
 };
 
 type QuotaRow = NonNullable<AgentQuotaView["meters"]>[number];

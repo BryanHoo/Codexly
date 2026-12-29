@@ -39,7 +39,7 @@ const baseEvent = {
 it("carries persistence failures independently of the completed execution result", () => {
   const event = {
     ...baseEvent,
-    provider: "claude",
+    provider: "acp-fixture",
     type: "turn.completed",
     turnId: completedTurn.id,
     payload: { turn: { ...completedTurn, persistence: { status: "failed", error: "disk full" } } },
@@ -530,11 +530,7 @@ it("accepts title patches and legacy metadata notifications with bounded title l
     taskId: "task-1",
     type: "task.metadata_changed",
   };
-  for (const payload of [
-    {},
-    { title: "生成的标题" },
-    { title: "新标题", permissionMode: "plan" },
-  ]) {
+  for (const payload of [{}, { title: "生成的标题" }]) {
     expect(Value.Check(AgentEventSchema, { ...event, payload })).toBe(true);
   }
   for (const title of ["", "x".repeat(513)]) {

@@ -30,29 +30,28 @@ it("Antigravity 只显示已公告命令，保留首项、原始参数和自定�
   expect(createAcpCommandItems([], engine, [], "zh-CN")).toEqual([]);
 });
 
-it.each([
-  ["claude", "审查拉取请求", "PR 编号（可选）", undefined],
-  ["acp-codefree-o", "审查提交、分支或未提交改动", "提交、分支或 PR（可选）", "$ARGUMENTS"],
-] as const)(
-  "按 %s 的命令语义补齐提示，保留会话命令及扩展",
-  (engine, description, argumentHint, hint) => {
-    expect(
-      createAcpCommandItems(
-        [
-          { name: "review", description: "Review changes", ...(hint ? { input: { hint } } : {}) },
-          { name: "rename", description: "Rename session" },
-          { name: "mcp:team_check", description: "Custom check", input: { hint: "scope" } },
-        ],
-        engine,
-        [],
-        "zh-CN",
-      ),
-    ).toMatchObject([
-      { command: "review", description, argumentHint, keywords: ["review", "审查"] },
-      { command: "mcp:team_check", description: "Custom check", argumentHint: "scope" },
-    ]);
-  },
-);
+it("按 CodeFree O 的命令语义补齐提示，保留会话命令及扩展", () => {
+  expect(
+    createAcpCommandItems(
+      [
+        { name: "review", description: "Review changes", input: { hint: "$ARGUMENTS" } },
+        { name: "rename", description: "Rename session" },
+        { name: "mcp:team_check", description: "Custom check", input: { hint: "scope" } },
+      ],
+      "acp-codefree-o",
+      [],
+      "zh-CN",
+    ),
+  ).toMatchObject([
+    {
+      command: "review",
+      description: "审查提交、分支或未提交改动",
+      argumentHint: "提交、分支或 PR（可选）",
+      keywords: ["review", "审查"],
+    },
+    { command: "mcp:team_check", description: "Custom check", argumentHint: "scope" },
+  ]);
+});
 
 it("第三方 ACP 去重后保留首项、原始名称和自定义文案", () => {
   expect(

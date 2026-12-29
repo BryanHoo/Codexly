@@ -789,7 +789,7 @@ async function webRouteContract() {
   const disabledInAcp = routes("### 旧版关闭");
   const normalize = (route: string) => route.replace(/:\w+/gu, ":id");
   expect(shared).toHaveLength(83);
-  expect(new Set(registered).size).toBe(260);
+  expect(new Set(registered).size).toBe(258);
   expect(registered).toEqual(expect.arrayContaining(historical.registered.map(normalize)));
   expect(disabledInAcp).toEqual(historical.disabledInAcp);
   return { registered, disabledInAcp };
@@ -1301,10 +1301,9 @@ test("LAN 未配对时拒绝所有受保护的方法，已配对仍须验证来�
     ).toBe(400);
     expect((await request("provider-connection", "GET")).status).toBe(502);
     expect((await request("engines/unknown", "GET")).status).toBe(400);
-    expect((await request("engines/claude/settings", "GET")).status).toBe(503);
-    expect((await request("engines/claude/connection", "DELETE", undefined, "delete")).status).toBe(
-      503,
-    );
+    expect(
+      (await request("engines/acp-fixture/connection", "DELETE", undefined, "delete")).status,
+    ).toBe(503);
     const result = await request("history/compress", "POST", {}, "compress");
     expect(result.status).toBe(503);
     expect(await result.json()).toMatchObject({ code: "PROVIDER_ERROR", retryable: true });
@@ -1737,12 +1736,13 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
         checkpoint: { sequence: number };
       }>;
     };
+    expect((await fetch(a + "/v1/acp/agents/unsupported")).status).toBe(400);
     const [first, snapshot, other] = await Promise.all([
-      inspect(a, "claude"),
+      inspect(a, "acp-antigravity-acp"),
       inspect(b, "codex"),
       inspect(b, "acp-other"),
     ]);
-    expect(first.engine).toBe("claude");
+    expect(first.engine).toBe("acp-antigravity-acp");
     expect(other).toEqual({ engine: "acp-other", pid: first.pid });
     expect(snapshot.snapshot.pid).toBe(first.pid);
     expect(snapshot.checkpoint.sequence).toBe(1);
@@ -1777,7 +1777,7 @@ test("共享 ACP 宿主按序同步增量和快照，主进程退出后另一端
         },
       ],
     });
-    expect((await inspect(b, "claude")).pid).not.toBe(first.pid);
+    expect((await inspect(b, "acp-antigravity-acp")).pid).not.toBe(first.pid);
     expect(await readFile(join(directory, "launches"), "utf8")).toBe("started\nstarted\n");
   } finally {
     for (const socket of sockets) socket.terminate();
@@ -1865,6 +1865,8 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
       initialConfig: null,
       input: { type: "prompt", text: "hello", attachments: [], skills: [] },
     };
+    expect((await post("/tasks", { engine: "unsupported" })).status).toBe(400);
+    expect((await post("/submissions", { ...prompt, engine: "unsupported" })).status).toBe(400);
     expect((await post("/submissions", prompt)).status).toBe(201);
     const reply = await post("/submissions", { ...prompt, workspacePath: tree });
     expect(reply.status).toBe(201);
@@ -1878,7 +1880,7 @@ test("同一宿主在主目录和工作树间切换，预览和接续沿用授�
     expect((await fetch(base + "/tasks/" + taskId)).status).toBe(200);
     const next = {
       ...prompt,
-      engine: "claude",
+      engine: "acp-fixture",
       configOverrides: {},
       continuationSourceTaskId: taskId,
     };
@@ -2134,19 +2136,40 @@ test("切换临时目录后，已授权的旧任务仍能在原目录续聊，�
   }
 });
 
+test("旧全局设置不会返回已失效的默认引擎或其模型", async () => {
+  const root = await mkdtemp(join(tmpdir(), "unsupported-default-"));
+  registerFixtureAgents(root);
+  const db = legacyDatabase(join(root, "state-v2.sqlite3"));
+  const server = createRustWebServer({ staticRoot: join(root, "web") }, root);
+  try {
+    db.exec(`INSERT INTO global_settings(id,approval_policy,approvals_reviewer,model,reasoning_effort,sandbox_mode,updated_at,default_agent,commit_message_model)
+      VALUES(1,'on-request','user','test','high','read-only','2026-01-01','unsupported','old-model')`);
+    const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+    const response = await fetch(origin + "/v1/settings");
+    expect(response.status).toBe(200);
+    const { settings } = (await response.json()) as { settings: Record<string, unknown> };
+    expect(settings["defaultAgent"]).toBe("codex");
+    expect(settings["defaultModel"]).not.toBe("old-model");
+  } finally {
+    await server.close();
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("首次读取和修改偏好沿用旧版桌面模型，保留原始文件", async () => {
   const root = await mkdtemp(join(tmpdir(), "shared-preferences-"));
   const server = createRustWebServer({ staticRoot: join(root, "web") }, root);
   const legacy = JSON.stringify({
     version: 1,
-    global: { defaultAgent: "claude", commitMessageModel: "legacy-model" },
+    global: { defaultAgent: "acp-fixture", commitMessageModel: "legacy-model" },
   });
   const path = join(root, "agent-settings.json");
   try {
     await writeFile(path, legacy);
     const origin = await server.listen({ host: "127.0.0.1", port: 0 });
     const endpoint = origin + "/v1/application-preferences";
-    const expected = { defaultAgent: "claude", defaultModel: "legacy-model" };
+    const expected = { defaultAgent: "acp-fixture", defaultModel: "legacy-model" };
     expect(await (await fetch(endpoint)).json()).toMatchObject(expected);
     const patched = await fetch(endpoint, {
       method: "PATCH",

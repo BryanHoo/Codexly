@@ -81,7 +81,6 @@ fn paths(engine: &str, record: &Value) -> io::Result<Vec<PathBuf>> {
             }
             paths
         }
-        "claude" => vec![folder("CLAUDE_CONFIG_DIR", ".claude").join("CLAUDE.md")],
         "acp-gemini" => configured(folder("GEMINI_CLI_HOME", "").join(".gemini"), "GEMINI.md"),
         "acp-qwen-code" => configured(folder("QWEN_HOME", ".qwen"), "QWEN.md"),
         "acp-antigravity-acp" => vec![home.join(".gemini/GEMINI.md")],

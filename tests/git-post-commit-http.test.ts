@@ -200,7 +200,7 @@ it("keeps task worktrees under the original project until opened independently",
     const task = await client.startWorktreeTask(project.id, {
       rootPath: root,
       worktreePath,
-      engine: "claude",
+      engine: "acp-antigravity-acp",
     });
     expect(task.task.projectId).toBe(project.id);
     expect(readTask(store, task.task.id)).toMatchObject({

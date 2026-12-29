@@ -122,7 +122,7 @@ pub(super) struct GlobalSettings {
 
 impl GlobalSettings {
     pub fn is_valid(&self) -> bool {
-        matches!(self.default_agent.as_str(), "codex" | "claude")
+        self.default_agent == "codex"
             && non_empty(&self.model, 256)
             && (self.reasoning_effort.is_empty() || non_empty(&self.reasoning_effort, 64))
             && non_empty(&self.default_model, 256)
@@ -187,7 +187,7 @@ impl Default for LocalPreferences {
 
 impl LocalPreferences {
     pub fn is_valid(&self) -> bool {
-        matches!(self.default_agent.as_str(), "codex" | "claude")
+        self.default_agent == "codex"
             && non_empty(&self.default_model, 256)
             && self.commit_message_prompt.len() <= 4_000
             && self.task_title_prompt.len() <= 4_000

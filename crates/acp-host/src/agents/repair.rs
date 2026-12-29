@@ -97,7 +97,6 @@ impl Catalog {
         let selected = self.selected.get(engine).map(AsRef::as_ref);
         let key = match engine {
             "codex" => "CODEX_PATH",
-            "claude" => "CLAUDE_CODE_EXECUTABLE",
             codefree::ENGINE => "CODEFREE_O_PATH",
             _ => return Ok(release::active(stored.clone(), selected)),
         };

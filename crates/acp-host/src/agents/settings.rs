@@ -17,7 +17,6 @@ use tokio::time::{Duration, timeout};
 
 const MODE: &str = "_codexly_v1_mode";
 const APPROVAL: &str = "_codexly_antigravity_approval";
-pub(super) const CLAUDE_FORK_OPTIONS: [&str; 2] = ["model", "effort"];
 
 pub(super) struct Request<'a> {
     pub generation: Option<connection::generation::Job>,
@@ -199,7 +198,6 @@ fn migrate(source: &Value, options: &[Value]) -> Value {
         let category = match key.as_str() {
             "model" => Some("model"),
             "reasoningEffort" => Some("thought_level"),
-            "permissionMode" => Some("mode"),
             _ => None,
         };
         // 旧权限必须精确匹配，不能把未知枚举映射为更宽松的策略。
@@ -466,21 +464,6 @@ impl<'a> Session<'a> {
             })
             .map_err(|_| FAILED)?;
         rx.await.map_err(|_| FAILED)?
-    }
-
-    pub(super) fn fork_configuration(&self) -> Option<Value> {
-        // Agent 可忽略过期选项。只接受分支实际公布的模型与推理档位，不能直接复制来源配置。
-        let mut values = serde_json::Map::new();
-        for option in &self.options {
-            if let Some(id) = option["id"].as_str()
-                && CLAUDE_FORK_OPTIONS.contains(&id)
-                && option["currentValue"].is_string()
-                && accepts(option, &option["currentValue"])
-            {
-                values.insert(id.to_owned(), option["currentValue"].clone());
-            }
-        }
-        (!values.is_empty()).then_some(Value::Object(values))
     }
 
     fn model(&self) -> Option<&Value> {
@@ -996,42 +979,6 @@ fn confirmed_record(task: &Value) -> Value {
         "version":1, "phase":"done", "taskId":task["id"], "provider":task["provider"],
         "projectId":task["projectId"], "cwd":task["cwd"], "sessionId":task["sessionId"]
     })
-}
-
-// 分支历史已发布且仍持有分支锁。目录登记前先保存已确认的会话配置，
-// 这样首发前退出也能恢复。登记失败后的重试仅可复用完全相同的记录。
-pub(crate) async fn save_fork_configuration(
-    host: &Host,
-    key: &str,
-    task: &Value,
-    configuration: Value,
-) -> Result<Value> {
-    if task["provider"] != "claude"
-        || !providers::values(&configuration)
-        || !configuration
-            .as_object()
-            .ok_or(FAILED)?
-            .iter()
-            .all(|(id, value)| CLAUDE_FORK_OPTIONS.contains(&id.as_str()) && value.is_string())
-    {
-        return Err(FAILED);
-    }
-    let mut next = confirmed_record(task);
-    next["configuration"] = configuration;
-    let base = host.agents.dir.parent().ok_or(FAILED)?;
-    let (dir, lock, owner) = claim_initialization(host, base, key).await?;
-    let key = key.to_owned();
-    let result = spawn_blocking(move || {
-        match records::read_limited(&dir, &key, INITIALIZATION_LIMIT).map_err(|_| FAILED)? {
-            Some(existing) if existing != next => return Err(FAILED),
-            Some(_) => (),
-            None => providers::publish_limited(&dir, &key, &next, INITIALIZATION_LIMIT)?,
-        }
-        Ok(next)
-    })
-    .await;
-    Catalog::release(host, &lock, &owner).await?;
-    result.map_err(|_| FAILED)?
 }
 
 pub(super) enum Save<'a> {
@@ -1662,15 +1609,7 @@ pub(super) fn read(dir: &Path, engine: &str, application: Option<&Path>) -> Resu
     if saved["configured"] == true || saved.get("legacy").is_some() || engine.starts_with("acp-") {
         return Ok(saved);
     }
-    if engine == "claude" {
-        let legacy = records::read_json(&app.join("engines/claude"), "preferences")
-            .map_err(|_| FAILED)?
-            .unwrap_or_else(|| json!({}));
-        if !legacy.is_object() {
-            return Err(FAILED);
-        }
-        saved["legacy"] = legacy;
-    } else if engine == "codex" {
+    if engine == "codex" {
         // Codex 的旧应用副本已由原生配置接管，不能当作新会话默认值或带回客户端。
         let mut legacy = json!({});
         if let Some(mut file) = records::read_json(app, "agent-settings").map_err(|_| FAILED)? {

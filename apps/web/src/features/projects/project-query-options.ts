@@ -7,7 +7,6 @@ import {
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import type { CodexlyClient } from "@codexly/client";
 import type {
-  AgentModelPage,
   AgentProjectDefaults,
   AgentTaskSettings,
   CommitProjectChangesRequest,
@@ -128,27 +127,16 @@ export function capabilitiesQueryOptions(client: CodexlyCapabilitiesClient = cod
   });
 }
 
-export function modelsQueryOptions(
-  client: CodexlyModelsClient & {
-    getEngineProfile?: (engine: "claude") => Promise<{ models: AgentModelPage }>;
-  } = codexlyClient,
-  engine: "codex" | "claude" = "codex",
-) {
-  return queryOptions(engineModelsQuery(client, engine));
+export function modelsQueryOptions(client: CodexlyModelsClient = codexlyClient) {
+  return queryOptions(engineModelsQuery(client));
 }
 
-export function globalSettingsQueryOptions(
-  client: CodexlySettingsClient = codexlyClient,
-  engine: "codex" | "claude" = "codex",
-) {
-  return queryOptions(engineSettingsQuery(client, engine));
+export function globalSettingsQueryOptions(client: CodexlySettingsClient = codexlyClient) {
+  return queryOptions(engineSettingsQuery(client));
 }
 
-export function globalSettingsMutationOptions(
-  client: CodexlySettingsClient = codexlyClient,
-  engine: "codex" | "claude" = "codex",
-) {
-  return mutationOptions(engineSettingsMutation(client, engine));
+export function globalSettingsMutationOptions(client: CodexlySettingsClient = codexlyClient) {
+  return mutationOptions(engineSettingsMutation(client));
 }
 
 export function projectOpenCapabilitiesQueryOptions(

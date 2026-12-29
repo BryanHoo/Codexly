@@ -2,8 +2,8 @@ import { expect, it, vi } from "vitest";
 import { createEngineActivation } from "./engine-activation.js";
 
 it.each([
-  ["codex", "claude"],
-  ["claude", "codex"],
+  ["codex", "acp-fixture"],
+  ["acp-fixture", "codex"],
 ] as const)("enables %s from %s only after preparation succeeds", async (engine, existing) => {
   const persist = vi.fn();
   const store = createEngineActivation([existing], persist);
@@ -27,17 +27,17 @@ it.each([
 it("keeps configuration locked on failure and retries without losing the other engine", async () => {
   const persist = vi.fn();
   const store = createEngineActivation(["codex"], persist);
-  await expect(store.enable("claude", () => Promise.reject(new Error("offline")))).rejects.toThrow(
-    "offline",
-  );
+  await expect(
+    store.enable("acp-fixture", () => Promise.reject(new Error("offline"))),
+  ).rejects.toThrow("offline");
   expect(store.getSnapshot().engines).toEqual(["codex"]);
-  expect(store.getSnapshot().states.claude.phase).toBe("failed");
+  expect(store.getSnapshot().states["acp-fixture"]?.phase).toBe("failed");
   expect(persist).not.toHaveBeenCalled();
-  await store.enable("claude", () => Promise.resolve());
-  expect(store.getSnapshot().engines).toEqual(["codex", "claude"]);
+  await store.enable("acp-fixture", () => Promise.resolve());
+  expect(store.getSnapshot().engines).toEqual(["codex", "acp-fixture"]);
 });
 it("publishes changes to mounted consumers and keeps completed activations idempotent", async () => {
-  const store = createEngineActivation(["claude"], vi.fn());
+  const store = createEngineActivation(["acp-fixture"], vi.fn());
   const listener = vi.fn();
   const stop = store.subscribe(listener);
   await store.enable("codex", () => Promise.resolve());
@@ -51,14 +51,16 @@ it("does not mark enabled when persistence fails", async () => {
   const store = createEngineActivation(["codex"], () => {
     throw new Error("storage failed");
   });
-  await expect(store.enable("claude", () => Promise.resolve())).rejects.toThrow("storage failed");
+  await expect(store.enable("acp-fixture", () => Promise.resolve())).rejects.toThrow(
+    "storage failed",
+  );
   expect(store.getSnapshot().engines).toEqual(["codex"]);
 });
 
 it("关闭 Agent 只更新选择，保留另一个引擎且禁止关闭最后一个", () => {
   const persist = vi.fn();
-  const store = createEngineActivation(["codex", "claude"], persist);
-  store.disable("claude");
+  const store = createEngineActivation(["codex", "acp-fixture"], persist);
+  store.disable("acp-fixture");
   expect(store.getSnapshot().engines).toEqual(["codex"]);
   expect(persist).toHaveBeenCalledExactlyOnceWith(["codex"]);
   expect(() => {

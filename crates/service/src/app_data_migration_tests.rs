@@ -40,7 +40,7 @@ fn migrates_both_wal_sources_and_does_not_resurrect_deleted_tasks() {
         &desktop.join("catalog.sqlite3"),
         "desktop-project",
         "desktop-task",
-        "claude",
+        "acp-fixture",
     );
     fs::write(desktop.join("app.json"), "preferences").unwrap();
     fs::create_dir_all(desktop.join("attachments/desktop-project")).unwrap();
@@ -106,10 +106,15 @@ fn merged_project_remaps_only_its_copied_desktop_queue() {
     let root = dir.path().join("新版");
     let desktop = dir.path().join("旧 桌面");
     let _web = seed(&root.join("state.sqlite3"), "web", "web-task", "codex");
-    let db = seed(&desktop.join("catalog.sqlite3"), "old", "draft", "claude");
+    let db = seed(
+        &desktop.join("catalog.sqlite3"),
+        "old",
+        "draft",
+        "acp-fixture",
+    );
     db.execute_batch(
         "INSERT INTO managed_tasks VALUES
-         ('edited','old','edited','/workspace','claude','edited',1,0,0,'idle'),
+         ('edited','old','edited','/workspace','acp-fixture','edited',1,0,0,'idle'),
          ('web-task','old','shared','/workspace','codex','web-task',1,0,0,'idle')",
     )
     .unwrap();

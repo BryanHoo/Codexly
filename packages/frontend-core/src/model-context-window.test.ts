@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseModelContextWindow } from "./model-context-window.js";
 
 describe("上下文窗口输入", () => {
-  it("Claude 容量与自动压缩采用独立范围，不改变 Codex 的默认边界", () => {
+  it("显式容量与自动压缩采用独立范围，不改变 Codex 的默认边界", () => {
     const capacity = { minK: 1, maxK: Math.floor(Number.MAX_SAFE_INTEGER / 1000) };
     const compact = { minK: 100, maxK: 1000 };
     expect(parseModelContextWindow("200", capacity)).toBe(200000);

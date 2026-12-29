@@ -41,15 +41,6 @@ const antigravityCommandLabels = new Map<string, CommandLabel>([
   ["antigravity-guide", ["查询 Antigravity 官方用法", "帮助", "问题（可选）", "[question]"]],
 ]);
 
-const claudeCommandLabels = new Map<string, CommandLabel>([
-  ["compact", ["压缩对话上下文", "压缩", "摘要重点（可选）", "[focus]"]],
-  ["context", ["查看上下文窗口占用", "上下文"]],
-  ["init", ["为项目生成 CLAUDE.md", "初始化"]],
-  ["mcp", ["查看或管理 MCP 服务器", "工具"]],
-  ["review", ["审查拉取请求", "审查", "PR 编号（可选）", "[PR number]"]],
-  ["security-review", ["检查当前分支的改动", "安全审查"]],
-]);
-
 const codefreeCommandLabels = new Map<string, CommandLabel>([
   ["usage", ["查看账号的周额度和 5 小时剩余额度", "额度"]],
   ["compact", ["压缩对话上下文", "压缩"]],
@@ -61,7 +52,6 @@ const codefreeCommandLabels = new Map<string, CommandLabel>([
 ]);
 
 const commandLabels = new Map<AgentEngine, ReadonlyMap<string, CommandLabel>>([
-  ["claude", claudeCommandLabels],
   ["acp-antigravity-acp", antigravityCommandLabels],
   ["acp-codefree-o", codefreeCommandLabels],
 ]);

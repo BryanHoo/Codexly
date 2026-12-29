@@ -21,7 +21,7 @@ async fn application_preferences_delivery_should_preserve_old_bytes_and_survive_
             .unwrap(),
         global
     );
-    let updated=deliver(directory.path(),json!({"type":"patch","changes":{"defaultAgent":"claude","defaultModel":"新原始模型/😀".repeat(1000)}})).await.unwrap();
+    let updated=deliver(directory.path(),json!({"type":"patch","changes":{"defaultAgent":"acp-fixture","defaultModel":"新原始模型/😀".repeat(1000)}})).await.unwrap();
     assert_eq!(tokio::fs::read(&path).await.unwrap(), bytes);
     tokio::fs::write(&path, b"broken old settings")
         .await

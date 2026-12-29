@@ -2,7 +2,7 @@ use super::RuntimePerformanceMetrics;
 use serde_json::json;
 
 #[tokio::test]
-async fn claude_snapshot_should_cover_only_events_before_its_ordered_response_frame() {
+async fn acp_snapshot_should_cover_only_events_before_its_ordered_response_frame() {
     let state = super::AppState::default();
     state.remember_tasks("project-a", ["task-a"]).await;
     let delta = |text: &str| {

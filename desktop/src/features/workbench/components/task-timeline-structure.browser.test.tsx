@@ -15,7 +15,7 @@ const actions = {
   onResolvePendingRequest: async () => undefined,
 };
 
-function response(engine: "codex" | "claude") {
+function response(engine: "codex" | "acp-fixture") {
   return {
     checkpoint: { sequence: 0, sessionId: "session" },
     snapshot: {
@@ -61,14 +61,14 @@ function response(engine: "codex" | "claude") {
 const platforms = [
   {
     name: "desktop",
-    create(engine: "codex" | "claude") {
+    create(engine: "codex" | "acp-fixture") {
       const store = createTaskStore({ projectId: "project", taskId: "task" }, response(engine));
       return { store, element: <TaskStoreTimeline connected store={store} {...actions} /> };
     },
   },
   {
     name: "web",
-    create(engine: "codex" | "claude") {
+    create(engine: "codex" | "acp-fixture") {
       const store = createWebTaskStore({ projectId: "project", taskId: "task" }, response(engine));
       return { store, element: <WebTaskStoreTimeline connected store={store} {...actions} /> };
     },
@@ -76,7 +76,7 @@ const platforms = [
 ];
 
 for (const platform of platforms) {
-  it.each(["codex", "claude"] as const)(
+  it.each(["codex", "acp-fixture"] as const)(
     `${platform.name}: %s 新结构不再读取未变化历史的正文`,
     async (engine) => {
       const { store, element } = platform.create(engine);
@@ -137,7 +137,7 @@ for (const platform of platforms) {
       await expect.element(screen.getByText("新答复", { exact: true })).toBeVisible();
       expect(readHistory).not.toHaveBeenCalled();
 
-      if (engine === "claude") {
+      if (engine === "acp-fixture") {
         // 无用户输入的续跑扩展当前分组，历史组引用和正文聚合仍应保持稳定。
         store.getState().applyEvents([
           {
@@ -166,7 +166,7 @@ for (const platform of platforms) {
         ]);
       }
       await expect
-        .element(screen.getByText(engine === "claude" ? "续跑答复" : "新答复", { exact: true }))
+        .element(screen.getByText(engine === "acp-fixture" ? "续跑答复" : "新答复", { exact: true }))
         .toBeVisible();
       expect(readHistory).not.toHaveBeenCalled();
 

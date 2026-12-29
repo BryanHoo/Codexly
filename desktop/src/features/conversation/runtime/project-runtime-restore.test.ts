@@ -74,7 +74,7 @@ describe("ProjectRuntimeManager task activity restoration", () => {
   it.each(["writable", "external", "unavailable"] as const)(
     "keeps the host write-access result independent of the view lease (%s)",
     async (access) => {
-      const engine = access === "external" ? "codex" : "claude";
+      const engine = access === "external" ? "codex" : "acp-fixture";
       const legacy = createSnapshot("project-1", "task-1");
       const { settings: _settings, ...saved } = legacy.snapshot;
       const response: AgentTaskSnapshotResponse = {

@@ -127,10 +127,10 @@ test.each([
   expect(runtimeMock.mock.calls.at(-1)?.[1]).toBe(taskId);
 });
 
-test.each(["独立", "内嵌", "codex", "claude"] as const)(
+test.each(["独立", "内嵌", "codex", "acp-fixture"] as const)(
   "%s 子代理复用右栏弹窗，增量输出跟随且上滚可暂停",
   async (kind) => {
-    const acp = kind === "codex" || kind === "claude";
+    const acp = kind === "codex" || kind === "acp-fixture";
     const embedded = kind === "内嵌";
     const prefix = acpSubagentItemPrefix("child");
     const acpAnnouncement: AgentItem = {

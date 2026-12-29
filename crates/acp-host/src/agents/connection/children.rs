@@ -67,63 +67,6 @@ impl Children {
         self.0.get(id).cloned()
     }
 
-    // Claude 回放按发送方、接收方各发一份 session_message。只处理已公告的直属父子和
-    // 同一调用的双向引用，未配对的普通消息沿用原投影，绝不根据消息内容建立路由。
-    pub(super) fn claude_mirror(&self, params: &mut Value) -> bool {
-        let u = &params["update"];
-        let (Some(sender), Some(recipient), Some(id)) = (
-            u["senderSessionId"].as_str(),
-            u["recipientSessionId"].as_str(),
-            u["messageId"]
-                .as_str()
-                .filter(|s| !s.is_empty() && s.len() <= 1024),
-        ) else {
-            return false;
-        };
-        let sending = params["sessionId"] == sender && u["recipientMessageId"] == id;
-        let receiving = params["sessionId"] == recipient && u["senderMessageId"] == id;
-        if !sending && !receiving {
-            return false;
-        }
-        let [block] = u["content"]
-            .as_array()
-            .map(Vec::as_slice)
-            .unwrap_or_default()
-        else {
-            return false;
-        };
-        let Some(text) = block["text"].as_str().filter(|_| block["type"] == "text") else {
-            return false;
-        };
-        if let Some(child) = self
-            .0
-            .get(recipient)
-            .filter(|c| c["parentSessionId"] == sender)
-        {
-            // 首次委派的消息 ID 就是 Agent 调用 ID。只有完整保留在说明中的提示词才可省略。
-            if sending && child.get("parentToolCallId").is_none() {
-                params["update"] = json!({"sessionUpdate":"subagent_update","sessionId":recipient,
-                    "description":text,"_meta":{"codexly.dev/parentToolCallId":id}});
-                return false;
-            }
-            return sending || (child["parentToolCallId"] == id && child["description"] == text);
-        }
-        if self
-            .0
-            .get(sender)
-            .is_some_and(|c| c["parentSessionId"] == recipient)
-        {
-            if receiving {
-                return true;
-            }
-            // 与实时 AIR 的 SubagentHandback 共用消息 ID，再次回放仍落到原条目。
-            let u = &mut params["update"];
-            u["sessionUpdate"] = json!("agent_message_chunk");
-            u["content"] = u["content"][0].take();
-        }
-        false
-    }
-
     pub(super) fn route(&mut self, root: &str, parent: &str, u: &Value) -> Option<Arc<Value>> {
         // 每棵子会话树仅绑定一个根会话。先确认父级再接受公告，禁止重挂已有节点或引用根节点形成环。
         if parent != root && !self.0.contains_key(parent) {
@@ -133,19 +76,6 @@ impl Children {
         let id = match kind {
             "subagent_update" => u["sessionId"].as_str()?,
             "subagent_spawned" | "subagent_state_update" => u["subagentSessionId"].as_str()?,
-            "tool_call" | "tool_call_update" => {
-                // Claude AIR 的启动公告没有调用 ID，首个子工具才会带上。只补齐既有归属，
-                // 不让后续工具改绑委派，也不把工具参数或其他元数据带入卡片。
-                let card = self.0.get_mut(parent)?;
-                if card.get("parentToolCallId").is_none()
-                    && let Some(call) = u["_meta"]["claudeCode"]["parentToolUseId"].as_str()
-                    && !call.is_empty()
-                    && call.len() <= 1024
-                {
-                    Arc::make_mut(card)["parentToolCallId"] = json!(call);
-                }
-                return Some(card.clone());
-            }
             _ if content(kind) => return self.get(parent),
             _ => return None,
         };
@@ -216,22 +146,6 @@ impl Children {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn claude_child_tool_identifies_only_its_announced_launch() {
-        let mut children = Children::default();
-        let read = json!({"sessionUpdate":"tool_call","_meta":{"claudeCode":{"parentToolUseId":"launch"}}});
-        assert!(children.route("root", "child", &read).is_none());
-        let spawn =
-            json!({"sessionUpdate":"subagent_spawned","subagentSessionId":"child","name":"检查"});
-        children.route("root", "root", &spawn).unwrap();
-        children.route("root", "child", &read).unwrap();
-        let other =
-            json!({"sessionUpdate":"tool_call","_meta":{"claudeCode":{"parentToolUseId":"other"}}});
-        let card = children.route("root", "child", &other).unwrap();
-        assert_eq!(card["parentToolCallId"], "launch");
-        assert!(card.get("_meta").is_none());
-    }
 
     #[test]
     fn preserves_child_outcomes_until_activity_changes() {

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 function renderLabel(label: ReactNode) {
   return renderToStaticMarkup(
-    <SelectedEnginesContext value={["codex", "claude"]}>{label}</SelectedEnginesContext>,
+    <SelectedEnginesContext value={["codex", "acp-fixture"]}>{label}</SelectedEnginesContext>,
   );
 }
 
@@ -16,10 +16,10 @@ describe("SidebarTaskLabel", () => {
     { engines: undefined },
     { engines: [] },
     { engines: ["codex"] },
-    { engines: ["claude"] },
+    { engines: ["acp-fixture"] },
     { engines: ["codex", "acp-antigravity-acp"] },
   ])("uses the task engine independently of enabled agents: $engines", ({ engines }) => {
-    for (const engine of ["codex", "claude", "acp-antigravity-acp"] as const) {
+    for (const engine of ["codex", "acp-fixture", "acp-antigravity-acp"] as const) {
       const markup = renderToStaticMarkup(
         <SelectedEnginesContext value={engines}>
           <SidebarTaskLabel engine={engine} projectName="项目名称" title="任务标题" />
@@ -31,23 +31,26 @@ describe("SidebarTaskLabel", () => {
     }
   });
 
-  it.each(["codex", "claude"] as const)("renders the %s logo before the task title", (engine) => {
-    const label = engine === "claude" ? "Claude" : "Codex";
-    const markup = renderLabel(<SidebarTaskLabel engine={engine} title="任务标题" />);
-    expect(markup).toContain(`aria-label="${label}"`);
-    expect(markup).toContain(`<title>${label}</title>`);
-    expect(markup).toContain('width="14"');
-    expect(markup).toContain('height="14"');
-    expect(markup).toContain("size-3.5 shrink-0");
-    expect(markup).toContain("gap-1.5");
-    expect(markup.indexOf("<svg")).toBeLessThan(markup.indexOf(">任务标题</span>"));
-    expect(markup).toContain("min-w-0 flex-1 truncate");
-    expect(markup).not.toContain("<img");
-  });
+  it.each(["codex", "acp-fixture"] as const)(
+    "renders the %s logo before the task title",
+    (engine) => {
+      const label = engine === "acp-fixture" ? "fixture" : "Codex";
+      const markup = renderLabel(<SidebarTaskLabel engine={engine} title="任务标题" />);
+      expect(markup).toContain(`aria-label="${label}"`);
+      expect(markup).toContain(`<title>${label}</title>`);
+      expect(markup).toContain('width="14"');
+      expect(markup).toContain('height="14"');
+      expect(markup).toContain("size-3.5 shrink-0");
+      expect(markup).toContain("gap-1.5");
+      expect(markup.indexOf("<svg")).toBeLessThan(markup.indexOf(">任务标题</span>"));
+      expect(markup).toContain("min-w-0 flex-1 truncate");
+      expect(markup).not.toContain("<img");
+    },
+  );
 
   it("keeps the project tag between the logo and the truncated title", () => {
     const markup = renderLabel(
-      <SidebarTaskLabel engine="claude" projectName="项目名称" title="任务标题" />,
+      <SidebarTaskLabel engine="acp-fixture" projectName="项目名称" title="任务标题" />,
     );
     expect(markup.indexOf("<svg")).toBeLessThan(markup.indexOf(">项目名称</span>"));
     expect(markup.indexOf(">项目名称</span>")).toBeLessThan(markup.indexOf(">任务标题</span>"));

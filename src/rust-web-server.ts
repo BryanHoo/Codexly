@@ -43,7 +43,7 @@ export function registerFixtureAgents(
 ) {
   const directory = join(root, "engines/acp/agents");
   mkdirSync(directory, { recursive: true });
-  for (const engine of ["codex", "claude"]) {
+  for (const engine of ["codex", "acp-fixture"]) {
     writeFileSync(
       join(directory, engine + ".json"),
       JSON.stringify({

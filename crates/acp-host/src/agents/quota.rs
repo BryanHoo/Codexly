@@ -192,7 +192,7 @@ pub(super) async fn read(
         }
     }
     // 原厂适配器未提供标准额度时，交给外层的本机 CLI 查询，第三方扩展不参与。
-    if matches!(engine, "codex" | "claude") {
+    if engine == "codex" {
         return Err(FAILED);
     }
     if !extension {

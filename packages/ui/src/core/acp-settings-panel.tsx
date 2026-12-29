@@ -15,6 +15,7 @@ import { useState, useRef, useContext, useEffect, useSyncExternalStore } from "r
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   hasAcpAgentConnection,
+  isInstalledAcpAgent,
   type AcpAgentProfile,
   type AgentEngine,
   type AcpAgentCatalogPage,
@@ -33,10 +34,7 @@ import { useSettingsNavigation } from "./settings-save-status.js";
 import { Button } from "./button.js";
 import { Switch } from "./switch.js";
 
-const legacyAgents = [
-  { engine: "codex", name: "Codex" },
-  { engine: "claude", name: "Claude Code" },
-] as const;
+const legacyAgents = [{ engine: "codex", name: "Codex" }] as const;
 
 /** 共享紧凑主从布局；仅挂载选中的 Agent，保留保存屏障和原生准备边界。 */
 export function AcpSettingsPanel({
@@ -79,7 +77,7 @@ export function AcpSettingsPanel({
     refetchOnWindowFocus: false,
   });
   const agents: readonly { engine: AgentEngine; name: string; enabled?: boolean }[] = managed
-    ? (catalog.data?.agents.filter((agent) => agent.installed) ?? [])
+    ? (catalog.data?.agents.filter(isInstalledAcpAgent) ?? [])
     : legacyAgents;
   const current = agents.find((agent) => agent.engine === selection) ?? agents[0];
   const engine = current?.engine;
@@ -106,7 +104,7 @@ export function AcpSettingsPanel({
     if (managed && catalog.data)
       activation?.synchronize(
         catalog.data.agents
-          .filter((agent) => agent.installed && agent.enabled)
+          .filter((agent) => isInstalledAcpAgent(agent) && agent.enabled)
           .map((agent) => agent.engine),
       );
   }, [activation, managed, catalog.data]);

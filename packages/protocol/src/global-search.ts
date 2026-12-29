@@ -7,7 +7,7 @@ export const GlobalSearchKindSchema = Type.Union([Type.Literal("tasks"), Type.Li
 export type GlobalSearchKind = Static<typeof GlobalSearchKindSchema>;
 
 // Agent ID 不含逗号，沿用现有查询参数格式，同时支持动态 ACP Agent。
-const searchEnginePattern = "(?:codex|claude|acp-[a-z0-9][a-z0-9-]{0,95})";
+const searchEnginePattern = "(?:codex|acp-[a-z0-9][a-z0-9-]{0,95})";
 export const TaskSearchQuerySchema = Type.Object(
   {
     archived: Type.Boolean(),

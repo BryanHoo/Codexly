@@ -27,7 +27,7 @@ it("shows known context and preserves unknown windows without inventing a percen
   expect(unknown).not.toContain('role="meter"');
 });
 
-it("opens Claude transcript data from the parent item without requesting a fake task", () => {
+it("opens fixture transcript data from the parent item without requesting a fake task", () => {
   const item = {
     id: "spawn",
     type: "tool" as const,

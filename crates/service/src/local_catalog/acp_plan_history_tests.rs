@@ -36,6 +36,25 @@ async fn acp_plan_history_should_keep_only_metadata_and_fixed_source() {
             .unwrap()
             .is_null()
     );
+
+    // 已领取的任务也必须在恢复扫描前过滤，避免重新投递。
+    let db = Connection::open(&store.path).unwrap();
+    db.execute("UPDATE acp_scheduled_plans SET definition_json=json_set(definition_json,'$.engine','unsupported')", []).unwrap();
+    let page = store
+        .call("acp.plan.active", json!({"source":"desktop","limit":10}))
+        .await
+        .unwrap();
+    assert_eq!(page["data"], json!([]));
+    assert!(
+        store
+            .call(
+                "acp.plan.summary",
+                json!({"source":"desktop","scheduleId":"plan","runId":"run"})
+            )
+            .await
+            .unwrap()
+            .is_null()
+    );
 }
 
 #[tokio::test]

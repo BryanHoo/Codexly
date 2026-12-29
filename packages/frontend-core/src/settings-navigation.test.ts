@@ -21,8 +21,7 @@ it("将 ACP 与全局指令并列归入智能体并保留旧入口的引擎归�
   const sections = settingsSectionGroups.flatMap((group) => [...group.sections]);
   expect(sections).toContain("acp");
   expect(sections).not.toContain("provider");
-  expect(sections).not.toContain("claude-agent");
-  expect(resolveSettingsSection("claude-provider")).toBe("acp");
+  expect(sections).not.toContain("acp-fixture-agent");
   expect(resolveSettingsSection("agent")).toBe("acp");
   expect(resolveSettingsSection("appearance")).toBe("appearance");
   expect(settingsSectionEngine("acp")).toBeUndefined();

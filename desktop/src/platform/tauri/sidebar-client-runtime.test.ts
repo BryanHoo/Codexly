@@ -9,13 +9,12 @@ describe("TauriSidebarClient runtime metadata", () => {
     await expect(client.getCapabilities()).resolves.toMatchObject({ provider: "codex" });
     expect(ensureRuntime).not.toHaveBeenCalled();
   });
-  it("reads app metadata and shared preferences without activating Codex", async () => {
+  it("reads app metadata without activating Codex", async () => {
     const ensureRuntime = vi.fn(async () => undefined);
     const invoke = vi.fn(async () => ({})) as InvokeImplementation;
     const client = new TauriSidebarClient({ ensureRuntime, invoke });
     await client.getAppInfo();
     await client.getProjectOpenCapabilities();
-    await client.getGlobalSettings({ engine: "claude" });
     expect(ensureRuntime).not.toHaveBeenCalled();
   });
   it("browses files, reads Git and uploads attachments without activating Codex", async () => {

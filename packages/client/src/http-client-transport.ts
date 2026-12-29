@@ -1,9 +1,4 @@
-import {
-  engineSettingsPath,
-  type EngineSettingsScope,
-  type ReadOptions,
-  type MutationOptions,
-} from "./http-client-options.js";
+import type { ReadOptions, MutationOptions } from "./http-client-options.js";
 export type { ReadOptions, MutationOptions } from "./http-client-options.js";
 import {
   AccessStatusResponseSchema,
@@ -320,10 +315,8 @@ export class CodexlyTransport {
     );
   }
 
-  public async getGlobalSettings(
-    options: ReadOptions & EngineSettingsScope = {},
-  ): Promise<AgentGlobalSettingsResponse> {
-    return this.read(engineSettingsPath(options), AgentGlobalSettingsResponseSchema, options);
+  public async getGlobalSettings(options: ReadOptions = {}): Promise<AgentGlobalSettingsResponse> {
+    return this.read("/v1/settings", AgentGlobalSettingsResponseSchema, options);
   }
 
   public async listWorkbenchPets(options: ReadOptions = {}): Promise<WorkbenchPetCatalogResponse> {
@@ -344,10 +337,10 @@ export class CodexlyTransport {
 
   public async updateGlobalSettings(
     settings: AgentGlobalSettings,
-    options: MutationOptions & EngineSettingsScope = {},
+    options: MutationOptions = {},
   ): Promise<AgentGlobalSettingsResponse> {
     return this.mutation(
-      engineSettingsPath(options),
+      "/v1/settings",
       settings,
       AgentGlobalSettingsResponseSchema,
       options,

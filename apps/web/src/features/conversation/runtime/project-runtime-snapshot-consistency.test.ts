@@ -52,7 +52,7 @@ it.each(["initial load", "reconnect"])(
       const completedItem = { ...item, text: "前后" };
       const completedTurn = { ...createTurn("task-1", "completed"), items: [completedItem] };
       const envelope = (sequence: number) => ({
-        provider: "claude",
+        provider: "acp-fixture",
         taskId: "task-1",
         turnId: "turn-task-1",
         itemId: item.id,

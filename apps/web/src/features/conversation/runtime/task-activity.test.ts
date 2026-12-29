@@ -140,15 +140,15 @@ function createPermissionRequest(requestId: string): AgentTaskSnapshot["pendingR
 }
 
 describe("task activity registry", () => {
-  it("propagates Claude snapshots and preserves the engine through event and status updates", () => {
+  it("propagates fixture snapshots and preserves the engine through event and status updates", () => {
     let activity = recordTaskActivitySnapshot(new Map(), {
       ...createSnapshot("task-a", "running"),
-      engine: "claude",
+      engine: "acp-fixture",
     });
     const engine = () => activity.get("codexly\u0000task-a")?.engine;
-    expect(engine()).toBe("claude");
+    expect(engine()).toBe("acp-fixture");
     activity = recordRunningTaskActivity(activity, "codexly", "task-a");
-    expect(engine()).toBe("claude");
+    expect(engine()).toBe("acp-fixture");
     for (const event of [
       createTurnEvent("task-a", "turn.started"),
       {
@@ -159,10 +159,10 @@ describe("task activity registry", () => {
       createTurnEvent("task-a", "turn.completed"),
     ]) {
       activity = reduceTaskActivityEvent(activity, "codexly", event);
-      expect(engine()).toBe("claude");
+      expect(engine()).toBe("acp-fixture");
     }
     activity = clearTaskAttention(activity, "codexly", "task-a");
-    expect(engine()).toBe("claude");
+    expect(engine()).toBe("acp-fixture");
   });
 
   it("defaults only complete legacy snapshots to Codex and reuses unchanged maps", () => {
@@ -182,12 +182,12 @@ describe("task activity registry", () => {
       recordRunningTaskActivity(new Map(), "codexly", "task-a").get("codexly\u0000task-a")?.engine,
     ).toBeUndefined();
 
-    const snapshot = { ...createSnapshot("task-a", "running"), engine: "claude" as const };
+    const snapshot = { ...createSnapshot("task-a", "running"), engine: "acp-fixture" as const };
     const updated = recordTaskActivitySnapshot(activity, snapshot);
     expect(updated).not.toBe(activity);
     expect(updated.get("codexly\u0000task-a")).toEqual({
       ...activity.get("codexly\u0000task-a"),
-      engine: "claude",
+      engine: "acp-fixture",
     });
     expect(recordTaskActivitySnapshot(updated, snapshot)).toBe(updated);
   });

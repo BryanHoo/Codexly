@@ -13,9 +13,9 @@ use agent_client_protocol::{
             AuthMethod, AuthenticateRequest, BooleanConfigOptionCapabilities, ClientCapabilities,
             ClientSessionCapabilities, CloseSessionRequest, CompactionCapabilities,
             ElicitationCapabilities, ElicitationFormCapabilities, ElicitationUrlCapabilities,
-            Implementation, InitialSessionConfigOption, InitializeRequest, InitializeResponse,
-            LoadSessionRequest, LogoutRequest, NoticeCapabilities, PlanCapabilities,
-            SessionConfigOptionValue, SessionConfigOptionsCapabilities, SubagentCapabilities,
+            Implementation, InitializeRequest, InitializeResponse, LoadSessionRequest,
+            LogoutRequest, NoticeCapabilities, PlanCapabilities, SessionConfigOptionsCapabilities,
+            SubagentCapabilities,
         },
     },
 };
@@ -63,8 +63,7 @@ pub(crate) enum SessionEdit<'a> {
 struct Fork {
     source: String,
     point: Option<(String, bool)>,
-    initial: Vec<InitialSessionConfigOption>,
-    reply: tokio::sync::oneshot::Sender<(String, Option<Value>)>,
+    reply: tokio::sync::oneshot::Sender<String>,
 }
 
 enum Action<'a> {
@@ -119,7 +118,7 @@ fn authentication<'a>(catalog: &'a Catalog, engine: &str, p: &'a Value) -> Resul
         .as_str()
         .filter(|s| !s.is_empty() && s.encode_utf16().count() <= 256)
         .ok_or(FAILED)?;
-    if (method == "api-key" && !matches!(engine, "codex" | "claude"))
+    if (method == "api-key" && engine != "codex")
         || p.as_object().is_none_or(|m| {
             m.keys().any(|k| {
                 !matches!(
@@ -220,7 +219,7 @@ fn initialize_session(
     if let Some(meta) = init.meta.as_ref().and_then(|m| m.get("jetbrains")) {
         updates.goal.negotiate(meta);
         let air = &meta["air"];
-        updates.rewind.air = matches!(engine, "codex" | "claude")
+        updates.rewind.air = engine == "codex"
             && air["version"] == 1
             && air["capabilities"]
                 .as_array()
@@ -229,9 +228,8 @@ fn initialize_session(
     let _ = updates.state.capabilities.set(live::Capabilities {
         steering: steering(init, engine),
         // 共用后端时短时保留路由，避免重开已关闭的 ID 迫使共享进程分裂。
-        // Claude 只共享父适配器，普通会话释放时及时关闭各自的 CLI 和 MCP。
         keep_detached: engine == "codex"
-            || (across_projects && engine != "claude")
+            || across_projects
             || init.agent_capabilities.session_capabilities.close.is_none()
             || (!init.agent_capabilities.load_session
                 && init
@@ -320,13 +318,10 @@ async fn exchange(
                 .url(ElicitationUrlCapabilities::new()),
         );
     }
-    // Codex 和 Claude 在 v1 通过 AIR 协商回退，标准回退方法仅用于 v2。
+    // Codex 在 v1 通过 AIR 协商回退，标准回退方法仅用于 v2。
     // Codex 还根据 AIR 选择子会话协议。冷回放必须与实时连接一致，否则会合并
     // 不同轮次的委派、改写子会话 ID，并把子回复作为会话消息再次投到主对话。
-    let air = matches!(engine, "codex" | "claude");
-    if (air && (cursors || matches!(action, Action::Resume(..))))
-        || (engine == "codex" && matches!(action, Action::Load(..)))
-    {
+    if engine == "codex" && (cursors || matches!(action, Action::Resume(..) | Action::Load(..))) {
         capabilities = capabilities.meta(serde_json::Map::from_iter([(
             "jetbrains".into(),
             json!({"air":{"version":1,"capabilities":["sessionRewind"]}}),
@@ -345,7 +340,7 @@ async fn exchange(
             30
         }),
         async {
-            if cursors && !air {
+            if cursors && engine != "codex" {
                 // Schema 1.26 移除了 v1 回退草案。旧 Agent 需看到该字段才会下发回退游标，
                 // 仅补充这个握手字段，响应仍由 SDK 按 v1 校验。
                 let mut message = request.to_untyped_message()?;
@@ -807,7 +802,7 @@ pub(super) async fn preview(
     if engine == CODEFREE {
         request.native_model = codefree_models::native_model(record, cwd).await?;
     }
-    if matches!(engine, "codex" | "claude" | CODEFREE)
+    if matches!(engine, "codex" | CODEFREE)
         && let Some(result) = pool::Group::preview(engine, record, saved, &request).await
     {
         return result;
@@ -1029,7 +1024,6 @@ async fn probe_session(
         _ => pool::Routes::default(),
     };
     let permissions = routes.clone();
-    let claude_replay = engine == "claude" && replay.is_some();
     let replay_children = std::sync::Arc::new(std::sync::Mutex::new(children::Children::default()));
     let opened = questions.clone();
     let client = Client
@@ -1110,14 +1104,6 @@ async fn probe_session(
                         }
                         if let Some(tx) = &commands {
                             preview::notify(tx, msg.params());
-                            return Ok(());
-                        }
-                        if claude_replay
-                            && msg.params["update"]["sessionUpdate"] == "session_message"
-                            && replay_children
-                                .lock()
-                                .is_ok_and(|tree| tree.claude_mirror(&mut msg.params))
-                        {
                             return Ok(());
                         }
                         let Some(parent) = msg.params["sessionId"].as_str() else {
@@ -1384,6 +1370,10 @@ impl Catalog {
     }
 
     pub(super) async fn stored(&self, engine: &str) -> Result<Value> {
+        // 旧登记可能仍标为已启用，历史恢复、定时任务和辅助生成也必须遵守当前支持范围。
+        if !valid_agent_engine(engine) {
+            return Err(FAILED);
+        }
         let dir = self.dir.clone();
         let id = engine.to_owned();
         spawn_blocking(move || read(&dir, &id))
@@ -1709,25 +1699,9 @@ impl Catalog {
                         record,
                         saved,
                     };
-                    // Claude 复制的是会话记录，可能丢失当前模型。按依赖顺序传入已确认的选择，
-                    // 让 Agent 决定是否接受；不复制权限模式或其他工具授权。
-                    let mut initial = Vec::new();
-                    if engine == "claude"
-                        && let Some(saved) = &previous
-                    {
-                        for key in settings::CLAUDE_FORK_OPTIONS {
-                            if let Some(value) = saved["configuration"][key].as_str() {
-                                initial.push(InitialSessionConfigOption::new(
-                                    key,
-                                    SessionConfigOptionValue::value_id(value.to_owned()),
-                                ));
-                            }
-                        }
-                    }
                     let startup = live::Startup::Fork(Fork {
                         source: id.to_owned(),
                         point: point.take(),
-                        initial,
                         reply,
                     });
                     let mut active = Live::start(
@@ -1741,13 +1715,13 @@ impl Catalog {
                     )
                     .await
                     .ok_or(FAILED)?;
-                    let (session, configuration) = tokio::select! {
+                    let session = tokio::select! {
                         _ = cancel.cancelled() => return Err(FAILED),
                         result = rx => result.map_err(|_| FAILED)?,
                     };
                     active.bind_fork(&session);
                     **slot = Some(active);
-                    return Ok((Value::String(session), configuration));
+                    return Ok((Value::String(session), None));
                 }
                 Restore::Replay(tx) => Action::Load(
                     id,
@@ -2027,7 +2001,7 @@ impl Catalog {
                     let saved = providers::load(cwd, engine).await?;
                     let action = Action::Quota(watch::channel(None).0);
                     let result = probe(engine, &record, cwd, action, &saved).await;
-                    if result.is_ok() || !matches!(engine, "codex" | "claude") {
+                    if result.is_ok() || engine != "codex" {
                         return result;
                     }
                 }
@@ -2104,19 +2078,14 @@ impl Catalog {
             "agent.inspect" => Action::Inspect(host, cwd, None),
             "agent.authenticate" => {
                 let action = authentication(self, engine, p)?;
-                if engine == "codex"
-                    || (engine == "claude"
-                        && !p["methodId"]
-                            .as_str()
-                            .is_some_and(|id| id.starts_with("gateway")))
-                {
-                    native_update = native::reset(engine, &record).await?;
+                if engine == "codex" {
+                    native_update = native::reset(&record).await?;
                 }
                 action
             }
             "agent.logout" if p.as_object().is_some_and(|m| m.len() == 1) => {
-                if matches!(engine, "codex" | "claude") {
-                    native_update = native::reset(engine, &record).await?;
+                if engine == "codex" {
+                    native_update = native::reset(&record).await?;
                 }
                 Action::Logout {
                     native: native_update.is_some(),

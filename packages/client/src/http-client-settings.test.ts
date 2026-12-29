@@ -154,7 +154,7 @@ describe("CodexlyClient settings and app routes", () => {
       status: "restart-required" as const,
       updateAvailable: false as const,
     };
-    const legacyVersions = { codexVersion: "0.163.0", claudeVersion: null };
+    const legacyVersions = { codexVersion: "0.163.0" };
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ ...available, ...legacyVersions }))

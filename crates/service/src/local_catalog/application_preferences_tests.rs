@@ -50,7 +50,7 @@ fn application_preferences_should_merge_cross_connection_patches_and_preserve_nu
     assert_eq!(actual["taskTitlePrompt"], "标题");
     assert_eq!(actual["followUpBehavior"], "steer");
     assert!(actual["defaultModel"].is_null());
-    let actual=store.execute("app.preferences.patch",&json!({"baseline":baseline(),"changes":{"defaultAgent":"claude","defaultModel":"raw/model"}})).unwrap();
+    let actual=store.execute("app.preferences.patch",&json!({"baseline":baseline(),"changes":{"defaultAgent":"acp-fixture","defaultModel":"raw/model"}})).unwrap();
     assert_eq!(actual["taskTitlePrompt"], "标题");
     assert_eq!(actual["defaultModel"], "raw/model");
 }
@@ -118,4 +118,45 @@ fn application_preferences_should_fail_on_damaged_snapshot_without_replacement()
         .unwrap(),
         "{}"
     );
+}
+
+#[tokio::test]
+async fn unsupported_default_does_not_block_settings_or_redirect_generation() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LocalCatalog::at(dir.path()).unwrap();
+    let mut prefs = baseline();
+    prefs["defaultAgent"] = json!("unsupported");
+    prefs["defaultModel"] = json!("old-model");
+    prefs["taskTitlePrompt"] = json!("标题");
+    prefs["promptOptimizationEnabled"] = json!(true);
+    let invalid = json!({"defaultAgent":"unsupported","defaultModel":null});
+    assert!(store.patch_preferences(invalid).await.is_err());
+    std::fs::write(
+        dir.path().join("agent-settings.json"),
+        json!({"version":1,"global":prefs}).to_string(),
+    )
+    .unwrap();
+    let settings = store.preferences().await.unwrap();
+    assert_eq!(settings["taskTitlePrompt"], "标题");
+    assert_eq!(settings["defaultAgent"], baseline()["defaultAgent"]);
+    assert!(settings["defaultModel"].is_null());
+    for purpose in ["title", "commit", "optimize"] {
+        assert!(!crate::generation::enabled(&settings, purpose).unwrap());
+    }
+    let db = Connection::open(&store.path).unwrap();
+    db.execute(
+        "INSERT INTO acp_application_preferences VALUES(1,?)",
+        [prefs.to_string()],
+    )
+    .unwrap();
+    assert_eq!(store.preferences().await.unwrap(), settings);
+    let saved = store
+        .patch_preferences(
+            json!({"defaultAgent":"acp-example","defaultModel":null,"autoTaskTitleEnabled":true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved["defaultAgent"], "acp-example");
+    assert_eq!(saved["taskTitlePrompt"], "标题");
+    assert_eq!(saved["autoTaskTitleEnabled"], true);
 }

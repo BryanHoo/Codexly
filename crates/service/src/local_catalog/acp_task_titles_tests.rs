@@ -2,14 +2,14 @@ use super::*;
 use std::{cell::RefCell, sync::mpsc, time::Duration};
 thread_local! {static WAITING:RefCell<Option<mpsc::Sender<()>>> = const {RefCell::new(None)};}
 fn sample(id: &str) -> Value {
-    json!({"id":id,"provider":"claude","projectId":null,"title":"","cwd":"/workspace","sessionId":null,"updatedAt":1,"pinned":false,"archived":false,"status":"idle"})
+    json!({"id":id,"provider":"acp-fixture","projectId":null,"title":"","cwd":"/workspace","sessionId":null,"updatedAt":1,"pinned":false,"archived":false,"status":"idle"})
 }
 #[tokio::test]
 async fn acp_title_should_claim_once_and_keep_manual_names() {
     let root = tempfile::tempdir().unwrap();
     let store = LocalCatalog::at(root.path()).unwrap();
     store.call("task.put", sample("new")).await.unwrap();
-    let claim = json!({"id":"new","token":"one","engine":"claude","projectId":null});
+    let claim = json!({"id":"new","token":"one","engine":"acp-fixture","projectId":null});
     assert_eq!(
         store.call("acp.title.claim", claim.clone()).await.unwrap(),
         true
@@ -38,7 +38,7 @@ async fn acp_title_should_claim_once_and_keep_manual_names() {
         store
             .call(
                 "acp.title.claim",
-                json!({"id":"auto","token":"one","engine":"claude","projectId":null})
+                json!({"id":"auto","token":"one","engine":"acp-fixture","projectId":null})
             )
             .await
             .unwrap(),
@@ -161,7 +161,7 @@ async fn acp_title_should_preserve_old_rows_and_consume_failed_or_archived_claim
         store
             .call(
                 "acp.title.claim",
-                json!({"id":"old","token":"one","engine":"claude","projectId":null})
+                json!({"id":"old","token":"one","engine":"acp-fixture","projectId":null})
             )
             .await
             .unwrap(),
@@ -183,7 +183,7 @@ async fn acp_title_should_preserve_old_rows_and_consume_failed_or_archived_claim
     );
     for id in ["archive", "failure", "delete", "old-writer"] {
         store.call("task.put", sample(id)).await.unwrap();
-        for (engine, project) in [("codex", Value::Null), ("claude", json!("wrong"))] {
+        for (engine, project) in [("codex", Value::Null), ("acp-fixture", json!("wrong"))] {
             assert_eq!(
                 store
                     .call(
@@ -199,7 +199,7 @@ async fn acp_title_should_preserve_old_rows_and_consume_failed_or_archived_claim
             store
                 .call(
                     "acp.title.claim",
-                    json!({"id":id,"token":"one","engine":"claude","projectId":null})
+                    json!({"id":id,"token":"one","engine":"acp-fixture","projectId":null})
                 )
                 .await
                 .unwrap(),
@@ -262,7 +262,7 @@ async fn acp_title_should_preserve_old_rows_and_consume_failed_or_archived_claim
             restarted
                 .call(
                     "acp.title.claim",
-                    json!({"id":id,"token":"retry","engine":"claude","projectId":null})
+                    json!({"id":id,"token":"retry","engine":"acp-fixture","projectId":null})
                 )
                 .await
                 .unwrap(),

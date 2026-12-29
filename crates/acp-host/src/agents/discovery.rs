@@ -158,8 +158,8 @@ pub(super) fn find(names: &[&str], dirs: &[PathBuf]) -> Option<(String, bool)> {
                     continue;
                 }
                 // 原厂 CLI 和 Windows 脚本必须经托管适配器启动，不能直接当作 ACP 进程。
-                let adapter = matches!(*name, "codex" | "claude" | "codefree-o")
-                    || matches!(*ext, ".cmd" | ".bat");
+                let adapter =
+                    matches!(*name, "codex" | "codefree-o") || matches!(*ext, ".cmd" | ".bat");
                 let path = dir
                     .canonicalize()
                     .unwrap_or_else(|_| dir.clone())

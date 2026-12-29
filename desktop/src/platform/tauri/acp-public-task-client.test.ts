@@ -136,7 +136,7 @@ it("ProjectRuntime 多视图复用同一任务订阅，最后离开才释放 ACP
     checkpoint: { sequence: 7, sessionId: "session" },
     snapshot: {
       runtime: "acp" as const,
-      engine: "claude" as const,
+      engine: "acp-fixture" as const,
       id: "t",
       projectId: "p",
       title: "历史任务",

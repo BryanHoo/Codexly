@@ -91,7 +91,7 @@ test("verifies target and all packaged bytes before signing", async () => {
       platform: "darwin",
       arch: "arm64",
       host: { path: "host", protocolVersion: 1, sha256: (await runtimeInventory(root))[0].sha256 },
-      engines: { codex: { entrypoint: "host" }, claude: { entrypoint: "host" } },
+      engines: { codex: { entrypoint: "host" }, "acp-fixture": { entrypoint: "host" } },
       files: await runtimeInventory(root),
     };
     await writeFile(join(root, "manifest.json"), JSON.stringify(manifest));
@@ -126,7 +126,7 @@ test("verifies a signed sidecar host separately without duplicating it in runtim
     const sidecar = join(root, "acp-host");
     await writeFile(sidecar, "host");
     await writeFile(join(resources, "codex"), "codex");
-    await writeFile(join(resources, "claude"), "claude");
+    await writeFile(join(resources, "acp-fixture"), "acp-fixture");
     const { sha256 } = await import("./acp-runtime-layout.mjs");
     const manifest = {
       schemaVersion: 1,
@@ -138,7 +138,7 @@ test("verifies a signed sidecar host separately without duplicating it in runtim
         protocolVersion: 1,
         sha256: await sha256(sidecar),
       },
-      engines: { codex: { entrypoint: "codex" }, claude: { entrypoint: "claude" } },
+      engines: { codex: { entrypoint: "codex" }, "acp-fixture": { entrypoint: "acp-fixture" } },
       files: await runtimeInventory(resources),
     };
     await writeFile(join(resources, "manifest.json"), JSON.stringify(manifest));

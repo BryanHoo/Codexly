@@ -66,7 +66,7 @@ Web 与桌面的任务列表、目录和已完成任务查询直接读取 SQLite
 纯应用偏好与各智能体的原始 ACP 配置彻底分离：
 
 - **`acp_application_preferences`**：通过 `GET|PATCH /v1/application-preferences`（Web）和 `application_preferences_request`（桌面）读写，不启动任何智能体，不读取厂商原生配置。保存辅助生成默认智能体/模型、三类生成提示词（Git 提交信息、任务标题、提示词优化）、默认打开应用、跟进方式与宠物设置。写入在 `IMMEDIATE` 事务内按字段合并，单行上限 256 KiB。
-- **原生全局指令**：由 `GET /v1/application-preferences/instructions/targets` 与 `POST /v1/application-preferences/instructions`（及桌面对应端口）统一管理，带乐观修订校验与回滚，按已启用智能体原子写入对应的原生指令文件（如 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md` 等）。
+- **原生全局指令**：由 `GET /v1/application-preferences/instructions/targets` 与 `POST /v1/application-preferences/instructions`（及桌面对应端口）统一管理，带乐观修订校验与回滚，按已启用智能体原子写入对应的原生指令文件（如 `AGENTS.md`、`GEMINI.md` 等）。
 
 ## 旧版数据升级与只读兼容
 

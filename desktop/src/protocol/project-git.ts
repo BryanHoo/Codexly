@@ -260,7 +260,7 @@ export type ProjectWorktreeMutationResponse = Readonly<
 
 export const GenerateCommitMessageRequestSchema = Type.Object(
   {
-    engine: Type.Optional(Type.Union([Type.Literal("codex"), Type.Literal("claude")])),
+    engine: Type.Optional(Type.Literal("codex")),
     expectedSnapshot: GitSnapshotSchema,
     paths: SelectedGitPathsSchema,
     repository: Type.Optional(GitChildRepositorySchema),

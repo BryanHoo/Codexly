@@ -6,7 +6,7 @@ for (const width of [390, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    const old = JSON.stringify({ engines: ["claude"], complete: false });
+    const old = JSON.stringify({ engines: ["acp-fixture"], complete: false });
     await page.addInitScript((marker) => {
       if (!localStorage.getItem("codeagent:engine-setup:v1"))
         localStorage.setItem("codeagent:engine-setup:v1", marker);

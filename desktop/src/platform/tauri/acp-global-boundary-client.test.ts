@@ -29,7 +29,6 @@ const legacyCommands = [
   "list_skills",
   "list_mcp_servers",
   "retry_mcp_servers",
-  "claude_engine_request",
   "upload_feedback",
 ];
 
@@ -132,10 +131,7 @@ class Client extends TauriSidebarClient {
 const publicCalls = [
   (client: Client) => client.listModels(),
   (client: Client) => client.getEngineProfile("codex"),
-  (client: Client) => client.getEngineProfile("claude"),
-  (client: Client) => client.getClaudeSettings(),
   (client: Client) => client.getGlobalSettings(),
-  (client: Client) => client.getGlobalSettings({ engine: "claude" }),
   (client: Client) => client.logoutProvider(),
   (client: Client) => client.getMemorySettings(),
 ];

@@ -11,7 +11,7 @@ describe("sidebar task shortcuts", () => {
     "preserves known and unknown engines for %s shortcuts",
     (status) => {
       const activity = new Map(
-        (["claude", "codex", undefined] as const).map((engine, index) => [
+        (["acp-fixture", "codex", undefined] as const).map((engine, index) => [
           String(index),
           {
             engine,
@@ -24,7 +24,7 @@ describe("sidebar task shortcuts", () => {
         ]),
       );
       const result = getSidebarActiveTasks(activity, new Set(["a"]));
-      expect(result.tasks.map((task) => task.engine)).toEqual(["claude", "codex", undefined]);
+      expect(result.tasks.map((task) => task.engine)).toEqual(["acp-fixture", "codex", undefined]);
       expect(result.tasks.map((task) => task.status)).toEqual([status, status, status]);
     },
   );

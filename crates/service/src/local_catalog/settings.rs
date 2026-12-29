@@ -10,12 +10,6 @@ fn row(r: &Row<'_>) -> rusqlite::Result<Value> {
     if r.as_ref().column_index("fast_mode").is_ok() {
         value["fastMode"] = json!(r.get::<_, bool>("fast_mode")?)
     }
-    if r.as_ref().column_index("engine_options").is_ok()
-        && let Some(options) = r.get::<_, Option<String>>("engine_options")?
-    {
-        value["engineOptions"] =
-            serde_json::from_str(&options).map_err(|_| rusqlite::Error::InvalidQuery)?;
-    }
     if r.as_ref().column_index("default_agent").is_ok() {
         for (name, column) in [
             ("defaultAgent", "default_agent"),
@@ -91,9 +85,9 @@ pub(super) fn execute(db: &mut Connection, op: &str, p: &Value) -> Result<Value,
  params![v["promptOptimizationPrompt"].as_str().unwrap_or(""),v["taskTitlePrompt"].as_str().unwrap_or(""),v["defaultAgent"].as_str(),policy(v),v["approvalsReviewer"].as_str(),v["defaultModel"].as_str(),v["commitMessagePrompt"].as_str(),v["model"].as_str(),v["reasoningEffort"].as_str(),v["sandboxMode"].as_str(),v["defaultOpenAppId"].as_str(),v["fastMode"].as_bool(),v["followUpBehavior"].as_str(),v["pet"]["enabled"].as_bool(),v["pet"]["selectedPetId"].as_str(),now]).map_err(db_error)?;
     }
     if let Some(v) = p.get("task") {
-        tx.execute("INSERT INTO task_settings(project_id,task_id,approval_policy,approvals_reviewer,model,reasoning_effort,sandbox_mode,updated_at,engine_options) VALUES(?,?,?,?,?,?,?,?,?)
- ON CONFLICT(project_id,task_id) DO UPDATE SET approval_policy=excluded.approval_policy,approvals_reviewer=excluded.approvals_reviewer,model=excluded.model,reasoning_effort=excluded.reasoning_effort,sandbox_mode=excluded.sandbox_mode,updated_at=excluded.updated_at,engine_options=excluded.engine_options",
- params![id,task,policy(v),v["approvalsReviewer"].as_str(),v["model"].as_str(),v["reasoningEffort"].as_str(),v["sandboxMode"].as_str(),now,v.get("engineOptions").map(Value::to_string)]).map_err(db_error)?;
+        tx.execute("INSERT INTO task_settings(project_id,task_id,approval_policy,approvals_reviewer,model,reasoning_effort,sandbox_mode,updated_at) VALUES(?,?,?,?,?,?,?,?)
+ ON CONFLICT(project_id,task_id) DO UPDATE SET approval_policy=excluded.approval_policy,approvals_reviewer=excluded.approvals_reviewer,model=excluded.model,reasoning_effort=excluded.reasoning_effort,sandbox_mode=excluded.sandbox_mode,updated_at=excluded.updated_at",
+ params![id,task,policy(v),v["approvalsReviewer"].as_str(),v["model"].as_str(),v["reasoningEffort"].as_str(),v["sandboxMode"].as_str(),now]).map_err(db_error)?;
     }
     if let Some(v) = p.get("project") {
         tx.execute("INSERT INTO native_project_defaults(project_id,settings) VALUES(?,?) ON CONFLICT(project_id) DO UPDATE SET settings=excluded.settings",params![id,v.to_string()]).map_err(db_error)?;

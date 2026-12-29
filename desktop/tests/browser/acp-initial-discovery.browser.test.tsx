@@ -79,7 +79,7 @@ for (const width of [390, 1280])
       ),
       getAcpConfigCache: () => Promise.resolve(null),
       getAcpAgentCatalogProgress: vi.fn(async (): Promise<AcpAgentCatalogProgress> => ({
-        discovery: { checked: 3, total: 4 },
+        discovery: { checked: 3, total: 3 },
         operations: [{
           engine: "acp-codefree-o", name: "CodeFree O", action: "automatic",
           progress: { stage: "installing" },
@@ -99,7 +99,7 @@ for (const width of [390, 1280])
     );
     await expect.element(screen.getByRole("heading", { name: "正在查找 AI 助手" })).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "工作区操作 0" })).not.toBeInTheDocument();
-    await expect.element(screen.getByText("3/4", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText("3/3", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("正在下载并安装依赖")).toBeVisible();
     await screen.getByRole("button", { name: "在后台继续" }).click();
     await screen.getByRole("button", { name: "工作区操作 0" }).click();

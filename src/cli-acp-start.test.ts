@@ -1,6 +1,5 @@
 import preferences from "../packages/protocol/src/application-preferences-sql.json" with { type: "json" };
-import { registerFixtureAgents } from "./rust-web-server.js";
-import { createRustWebServer } from "./rust-web-server.js";
+import { createRustWebServer, registerFixtureAgents } from "./rust-web-server.js";
 import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,22 +7,24 @@ import { expect, it, vi } from "vitest";
 import type { TaskSearchPage, SearchOccurrencesPage } from "@codexly/protocol";
 import { legacyDatabase, readTask, seedProject } from "./sqlite-fixture.js";
 
-it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、搜索和重启恢复", async ({
+it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断其他 Agent 的聊天、搜索和重启恢复", async ({
   onTestFinished,
 }) => {
   const root = await mkdtemp(join(tmpdir(), "codexly-acp-start-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   const store = legacyDatabase(join(root, "state-v2.sqlite3"));
-  const project = seedProject(store, "Claude 项目", root);
+  const project = seedProject(store, "测试项目", root);
   store.exec(preferences.schema);
-  store
-    .prepare(preferences.write)
-    .run(
-      JSON.stringify({ ...preferences.defaults, defaultAgent: "claude", defaultModel: "model-a" }),
-    );
+  store.prepare(preferences.write).run(
+    JSON.stringify({
+      ...preferences.defaults,
+      defaultAgent: "acp-fixture",
+      defaultModel: "model-a",
+    }),
+  );
   registerFixtureAgents(root);
   const offline = join(root, "codex-offline");
-  const restore = join(root, "claude-restore");
+  const restore = join(root, "acp-fixture-restore");
   const launches = join(root, "launches");
   const loaded = join(root, "loaded");
   const readLines = async (path: string) =>
@@ -61,7 +62,9 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
       expect(address).toBeDefined();
     });
     expect(await readLines(launches)).toEqual([]);
-    const created = (await request(`/v1/projects/${project.id}/tasks`, { engine: "claude" })) as {
+    const created = (await request(`/v1/projects/${project.id}/tasks`, {
+      engine: "acp-fixture",
+    })) as {
       task: { id: string };
     };
     store
@@ -79,7 +82,7 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
         expect(await request(historyPath)).toMatchObject({
           snapshot: {
             runtime: "acp",
-            engine: "claude",
+            engine: "acp-fixture",
             turns: [expect.objectContaining({ status: "completed" })],
           },
         });
@@ -95,14 +98,14 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
     const hits = (await request(
       "/v1/search/tasks?query=hello&kind=history&archived=false",
     )) as TaskSearchPage;
-    expect(hits.data[0]?.task).toMatchObject({ id: created.task.id, engine: "claude" });
+    expect(hits.data[0]?.task).toMatchObject({ id: created.task.id, engine: "acp-fixture" });
     expect(
       ((await request(`${historyPath}/search-occurrences?query=hello`)) as SearchOccurrencesPage)
         .data[0]?.turnId,
     ).toBeTypeOf("string");
-    expect((await readLines(launches)).every((engine) => engine === "claude")).toBe(true);
+    expect((await readLines(launches)).every((engine) => engine === "acp-fixture")).toBe(true);
     expect((await fetch(`${address ?? ""}/v1/acp/agents/codex`)).ok).toBe(false);
-    expect(await request(historyPath)).toMatchObject({ snapshot: { engine: "claude" } });
+    expect(await request(historyPath)).toMatchObject({ snapshot: { engine: "acp-fixture" } });
     await rm(offline);
     expect(await request("/v1/acp/agents/codex/defaults")).toMatchObject({
       configOptions: [expect.objectContaining({ id: "model" })],
@@ -128,7 +131,7 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
     expect(await request(historyPath)).toMatchObject({
       snapshot: {
         runtime: "acp",
-        engine: "claude",
+        engine: "acp-fixture",
         writeAccess: "checking",
         turns: [expect.objectContaining({ status: "completed" })],
       },
@@ -136,19 +139,19 @@ it("Rust HTTP / SQLite 使用共享 ACP，Codex 离线不阻断 Claude 聊天、
     // 首屏返回时后台进程可能尚未启动，按会话恢复的时限等待夹具写入启动记录。
     await vi.waitFor(
       async () => {
-        expect(await readLines(launches)).toEqual(["claude"]);
+        expect(await readLines(launches)).toEqual(["acp-fixture"]);
       },
       { timeout: 10_000 },
     );
     expect(
-      await request("/v1/search/tasks?query=hello&kind=history&archived=false&engines=claude"),
-    ).toMatchObject({ data: [{ task: { engine: "claude" } }] });
-    expect(await readLines(launches)).toEqual(["claude"]);
+      await request("/v1/search/tasks?query=hello&kind=history&archived=false&engines=acp-fixture"),
+    ).toMatchObject({ data: [{ task: { engine: "acp-fixture" } }] });
+    expect(await readLines(launches)).toEqual(["acp-fixture"]);
     expect(
       await request(
-        "/v1/search/tasks?query=hello&kind=history&archived=false&engines=codex,claude",
+        "/v1/search/tasks?query=hello&kind=history&archived=false&engines=codex,acp-fixture",
       ),
-    ).toMatchObject({ data: [{ task: { engine: "claude" } }], unavailableEngines: ["codex"] });
+    ).toMatchObject({ data: [{ task: { engine: "acp-fixture" } }], unavailableEngines: ["codex"] });
     expect(await readLines(loaded)).toEqual([]);
     await rm(restore);
     const binding = readTask(store, created.task.id);

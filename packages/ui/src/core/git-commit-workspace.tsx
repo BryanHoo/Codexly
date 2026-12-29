@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { List, ListTree, LoaderCircle, Ellipsis, Search, Undo2, X } from "lucide-react";
 import "./inspector-git.css";
-import { useSelectedEngines } from "./engine-selection.js";
 import {
   applyGeneratedCommitMessage,
   collectCommitFileEntries,
@@ -119,7 +118,6 @@ export function GitCommitWorkspace({
   renderChanges,
 }: GitCommitWorkspaceProps) {
   const entries = useMemo(() => collectCommitFileEntries(gitStatus), [gitStatus]);
-  const selectedEngines = useSelectedEngines();
   const [draft, update, clearDraft] = useGitCommitDraft(
     draftScope,
     gitStatus.snapshot,
@@ -204,10 +202,7 @@ export function GitCommitWorkspace({
     setOperationError(null);
     try {
       const message = await onGenerateMessage(
-        buildCommitMessageRequest(
-          requested,
-          selectedEngines?.length === 1 && selectedEngines[0] === "claude",
-        ),
+        buildCommitMessageRequest(requested),
         controller.signal,
       );
       if (!controller.signal.aborted)

@@ -58,7 +58,7 @@ fn collect(dir: &Path, retired: &mut Vec<PathBuf>) -> Option<()> {
     // 自定义智能体也可能复用托管 CLI。登记损坏时无法证明哪些路径可删，整轮跳过。
     let mut registrations = Vec::new();
     let mut protected = BTreeSet::new();
-    for var in ["CODEX_PATH", "CLAUDE_CODE_EXECUTABLE", "CODEFREE_O_PATH"] {
+    for var in ["CODEX_PATH", "CODEFREE_O_PATH"] {
         if let Ok(path) = std::env::var(var) {
             protect(&mut protected, &path);
         }
@@ -68,7 +68,7 @@ fn collect(dir: &Path, retired: &mut Vec<PathBuf>) -> Option<()> {
         if let Some(engine) = name
             .to_str()
             .and_then(|s| s.strip_suffix(".json"))
-            .filter(|s| valid_agent_engine(s))
+            .filter(|s| codexly_service::valid_agent_engine(s))
         {
             let record = read(dir, engine).ok()?;
             for value in std::iter::once(&record["command"])

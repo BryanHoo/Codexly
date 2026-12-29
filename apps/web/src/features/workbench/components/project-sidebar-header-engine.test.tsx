@@ -4,8 +4,8 @@ import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { TooltipProvider } from "../../../shared/components/core/tooltip.js";
 import { ProjectSidebarHeader } from "./project-sidebar-header.js";
 
-it("exposes global search for Claude-only and dual-engine configurations", () => {
-  const render = (engines: readonly ("codex" | "claude")[]) =>
+it("exposes global search for fixture-only and dual-engine configurations", () => {
+  const render = (engines: readonly ("codex" | "acp-fixture")[]) =>
     renderToStaticMarkup(
       <SelectedEnginesContext value={engines}>
         <TooltipProvider>
@@ -13,6 +13,6 @@ it("exposes global search for Claude-only and dual-engine configurations", () =>
         </TooltipProvider>
       </SelectedEnginesContext>,
     );
-  expect(render(["claude"])).toContain("lucide-search");
-  expect(render(["claude", "codex"])).toContain("lucide-search");
+  expect(render(["acp-fixture"])).toContain("lucide-search");
+  expect(render(["acp-fixture", "codex"])).toContain("lucide-search");
 });

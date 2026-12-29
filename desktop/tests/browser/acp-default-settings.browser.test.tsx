@@ -107,7 +107,7 @@ for (const [platform, fields] of [
     const client = clientFixture();
     client.getAcpDefaults.mockResolvedValue({
       ...initial,
-      unmappedLegacy: ["loadProjectSettings"],
+      unmappedLegacy: ["unrecognizedOption"],
       invalidDefaults: ["internal-key"],
     });
     await using screen = await render(defaultsPanel(client));
@@ -120,7 +120,7 @@ for (const [platform, fields] of [
       "fast-mode",
       true,
     ]);
-    await expect.element(screen.getByText(/loadProjectSettings/)).not.toBeInTheDocument();
+    await expect.element(screen.getByText(/unrecognizedOption/)).not.toBeInTheDocument();
     await expect
       .element(screen.getByRole("button", { name: "保存配置", exact: true }))
       .not.toBeInTheDocument();

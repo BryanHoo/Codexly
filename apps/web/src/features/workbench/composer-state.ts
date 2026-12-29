@@ -1,4 +1,3 @@
-import { resolveActualClaudePermission } from "@codexly/frontend-core/engine-composer";
 import type {
   AgentCapabilities,
   AgentGlobalSettings,
@@ -30,16 +29,12 @@ export function resolveThreadComposerSettings(
   configuration: AgentTaskSnapshot["threadConfiguration"],
   override?: AgentTaskSettings,
 ): AgentTaskSettings {
-  if (override) return resolveActualClaudePermission(override, configuration);
-  // 模型独立回退；Claude 权限始终使用已确认状态，避免历史本地选择遮蔽原生模式。
+  if (override) return override;
   const model = configuration?.model ?? settings.model;
   const reasoningEffort = configuration?.reasoningEffort ?? settings.reasoningEffort;
-  return resolveActualClaudePermission(
-    model === settings.model && reasoningEffort === settings.reasoningEffort
-      ? settings
-      : { ...settings, model, reasoningEffort },
-    configuration,
-  );
+  return model === settings.model && reasoningEffort === settings.reasoningEffort
+    ? settings
+    : { ...settings, model, reasoningEffort };
 }
 
 export const LARGE_PASTE_CHARACTER_THRESHOLD = 1_000;
@@ -193,9 +188,6 @@ export async function startPromptTurn(
     {
       type: "prompt",
       ...(options.workspacePath === undefined ? {} : { workspacePath: options.workspacePath }),
-      ...(options.turnOptions.engineOptions?.engine === "claude"
-        ? { engine: "claude" as const }
-        : {}),
       ...(options.taskId === undefined ? {} : { taskId: options.taskId }),
       input: options.input,
       options: options.turnOptions,

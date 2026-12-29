@@ -2,13 +2,13 @@
 
 对应[Rust 后端架构](./rust-backend-architecture.md)，冻结于 0.71.2（Git `9a4660e49516`）。接口命中、类型存在和业务验收分别计数。后续变更需解释差异，禁止仅重生成清单就判定通过。
 
-已在 macOS arm64 本地构建当前 Axum 程序，用隔离目录逐条检查下表展开的 260 组方法与路径。OPTIONS 响应的 Allow 均包含预期方法，6 组已停用入口用原方法访问均返回 404。桌面权限、宿主分派和事件联合按源码静态核对。上述结果未覆盖每条路径的完整业务行为。
+已在 macOS arm64 本地构建当前 Axum 程序，用隔离目录逐条检查下表展开的 258 组方法与路径。OPTIONS 响应的 Allow 均包含预期方法，6 组已停用入口用原方法访问均返回 404。桌面权限、宿主分派和事件联合按源码静态核对。上述结果未覆盖每条路径的完整业务行为。
 
 ## Web 和移动浏览器
 
 来源为 [Axum 路由](../../crates/web-server/src/main.rs)、[工作区](../../crates/web-server/src/workspace.rs)、[ACP](../../crates/web-server/src/acp.rs)、[设置](../../crates/web-server/src/settings.rs)和[兼容入口](../../crates/web-server/src/compat.rs)。按显式方法与路径模板去重，展开循环和链式方法。WS 以 GET 升级入口计一次。隐式 HEAD、OPTIONS、静态文件、SPA 回退和 e2e 探针不计入下表，单独验收。
 
-[历史清单](../../tests/fixtures/web-route-contract.json)中 174 组已注册方法与路径在忽略占位符名称后全部匹配。另有 3 组 POST，分别为 `/v1/acp/registry/install`、`/v1/acp/registry/remove` 和 `/v1/projects/{id}/relink`。再加 83 组临时入口，共 260 组。对动态路径要用真实合法 ID 验证目标处理器、鉴权、错误体与最终状态。
+[历史清单](../../tests/fixtures/web-route-contract.json)中 172 组已注册方法与路径在忽略占位符名称后全部匹配。另有 3 组 POST，分别为 `/v1/acp/registry/install`、`/v1/acp/registry/remove` 和 `/v1/projects/{id}/relink`。再加 83 组临时入口，共 258 组。对动态路径要用真实合法 ID 验证目标处理器、鉴权、错误体与最终状态。
 
 ### 项目和临时工作区共用
 
@@ -100,7 +100,7 @@ POST   /tasks/{task}/unarchive                             tasks::manage
 POST   /tasks/{task}/unsubscribe                           host::action
 ```
 
-### 其余 94 组
+### 其余 92 组
 
 此处写完整路径。`main::` 表示在入口内联的闭包。`compat::` 要保留原有校验和错误分支，其中 skills 仍转发宿主。`access::events` 要校验升级、订阅和断线行为。
 
@@ -151,8 +151,6 @@ GET    /v1/diagnostics/downloads/{id}                      diagnostics::download
 GET    /v1/engines/{engine}                                compat::engine
 DELETE /v1/engines/{engine}/connection                     compat::change
 PUT    /v1/engines/{engine}/connection                     compat::change
-GET    /v1/engines/{engine}/settings                       compat::engine
-PUT    /v1/engines/{engine}/settings                       compat::change
 GET    /v1/health                                          main::health
 POST   /v1/history/compress                                compat::compress
 GET    /v1/host-files                                      catalog::directories
@@ -292,7 +290,7 @@ turn.start  turn.steer
 
 ## Codexly 私有宿主协议
 
-下列 76 个名字来自 冻结版的 `host-dispatch.ts` 和 `host-session.ts` 的方法判断和分支。每行按前缀分组。它们属于 Codexly 内部协议，有些只用于兼容或返回不支持。外部 Agent 只接收协商过的 ACP 方法。
+移除旧引擎专用设置接口及校验方法后，当前 Rust 宿主分派 75 个方法。每行按前缀分组。它们属于 Codexly 内部协议，有些只用于兼容或返回不支持。外部 Agent 只接收协商过的 ACP 方法。
 
 - `agent.authElicitation`、`agent.authenticate`、`agent.inspect`、`agent.legacyDefaults`、`agent.logout`、`agent.models`、`agent.quota`
 - `agents.configure`、`agents.install`、`agents.list`、`agents.progress`、`agents.remove`
@@ -310,7 +308,7 @@ turn.start  turn.steer
 - `settings.cache.read`、`settings.cache.refresh`、`settings.config.write`、`settings.preview`、`settings.read`、`settings.snapshot.read`、`settings.snapshot.refresh`、`settings.write`
 - `task.archive`、`task.delete`、`task.fork`、`task.pin`、`task.read`、`task.release`、`task.rename`、`task.retain`、`task.start`、`task.unarchive`
 - `turn.interrupt`、`turn.start`、`turn.steer`
-- `validate.claude`、`validate.global`、`validate.project`、`validate.task`、`validate.turn`
+- `validate.global`、`validate.project`、`validate.task`、`validate.turn`
 
 ### 宿主向目录发起的 19 个操作
 
@@ -359,9 +357,9 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 
 在 macOS 27.3、Apple M1 Pro 上使用本页冻结提交的生产代码。先执行 `pnpm install --frozen-lockfile` 和 `pnpm build:node`，再从仓库根目录复测。下列检查均已通过，涉及平台条件的用例按当前系统运行。
 
-- **Web 与移动端共用 HTTP**。运行 `pnpm exec vitest run src/rust-web-server.test.ts src/rust-acp-transport.test.ts tests/project-relink-http.test.ts`。测试直接展开本页的路径表，对照历史夹具，检查 260 组 Allow、257 组未配对拒绝及 6 组旧入口 404。安装和移除通过模拟宿主核对转发方法和参数，多余字段返回 400。重新关联用真实目录验证冲突及项目保留。另有 WS 回放、超窗、取消和转发测试。
+- **Web 与移动端共用 HTTP**。运行 `pnpm exec vitest run src/rust-web-server.test.ts src/rust-acp-transport.test.ts tests/project-relink-http.test.ts`。测试直接展开本页的路径表，对照历史夹具，检查 258 组 Allow、257 组未配对拒绝及 6 组旧入口 404。安装和移除通过模拟宿主核对转发方法和参数，多余字段返回 400。重新关联用真实目录验证冲突及项目保留。另有 WS 回放、超窗、取消和转发测试。
 - **桌面**。运行 `node --test desktop/scripts/tauri-acl.test.mjs desktop/scripts/git-remote-acl.test.mjs`。对照生产处理器和三个窗口的授权集合，静态核对 Agent、任务、计划和应用偏好的子操作。共享 Git 测试验证过期快照可检查，push、publish、branch、configure、integrate 和 fetch 均拒绝。
-- **双向协议和事件**。运行 `pnpm exec vitest run tests/rust-backend-contract.test.ts`。按源码检查 76 个宿主方法和 19 个目录操作，读取运行时 Schema 核对 30 种事件。运行 `cargo test --locked --manifest-path crates/Cargo.toml` 验证真实 SQLite 拒绝越权回调、回执编号以及共享服务行为。另运行 `pnpm test:acp-host` 验证编译宿主、旧队列和重启。
+- **双向协议和事件**。运行 `pnpm exec vitest run tests/rust-backend-contract.test.ts`。按源码检查 75 个宿主方法和 19 个目录操作，读取运行时 Schema 核对 30 种事件。运行 `cargo test --locked --manifest-path crates/Cargo.toml` 验证真实 SQLite 拒绝越权回调、回执编号以及共享服务行为。另运行 `pnpm test:acp-host` 验证编译宿主、旧队列和重启。
 - **旧库、会话与启动**。运行 `pnpm exec vitest run src/rust-migration.test.ts src/rust-queue-upgrade.test.ts src/cli-*.test.ts src/rust-web-server.test.ts`，覆盖旧附件、未决队列、CLI 进程交接、更新进度与登录启动配置。Unix 上运行 `cargo test --locked --manifest-path crates/Cargo.toml -p codexly-web-server package_update`，通过本机临时 Registry 和隔离的 npm 安装前缀验证更新、宿主打包与失败回滚。旧宿主的复测记录以冻结提交为准，当前宿主的会话与回放回归见 [stdio 测试](../../crates/acp-host/tests/stdio.rs)。
 - **SDK 初验**。从本仓库根目录运行 `cargo run --locked --manifest-path "$SDK/Cargo.toml" --example yolo_one_shot_client --features process -- --command "node tests/fixtures/fake-acp-agent.mjs" baseline`，其中 SDK 指向独立的 agent-client-protocol 5.9.0 源码目录。该示例自动处理授权，仅对仓库模拟 Agent 运行。v1 初始化及新建会话成功，依次收到“流式”和“回复完成”，两段 messageId 均为 assistant，最终为 EndTurn。
 - **性能**。`pnpm test:performance` 的 8 项通过。另执行三次 `cargo test --release --locked --manifest-path crates/Cargo.toml -p codexly-service --lib burst_preserves_all_text_and_checkpoint -- --nocapture`。冻结调度时钟，实测同步发布 10 万条增量至检查点分别耗时 90.27、86.85、86.26 ms，每次保留首条和合并后的尾部两条事件，正文完整。此项只测服务内发布。
@@ -375,7 +373,7 @@ Web 还需单测 v3 传输帧 `connection.ready`、`events.batch`、`resync.requ
 - Web 平台包与桌面 sidecar 使用同一 Cargo 构建入口。macOS arm64 已比对二进制、安装本地 npm 归档并验证协议，移除旧 TS 宿主入口和 Bun 构建依赖。旧队列和附件的兼容测试改用[冻结文件](../../tests/fixtures/legacy-acp)。
 - Playwright 与 Web 开发回放通过[原生目录夹具](../../crates/service/examples/seed_workspace.rs)初始化隔离库。Chromium、Firefox、WebKit 在 390px 和 1280px 下均通过首发、刷新和继续发送的界面测试。该组用例使用模拟会话，宿主通信由另行运行的原生集成测试覆盖。
 
-- [静态契约](../../tests/rust-backend-contract.test.ts)核对 Rust 分派与冻结清单中的 76 个方法、共享目录的 19 个允许操作和 30 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
+- [静态契约](../../tests/rust-backend-contract.test.ts)核对 Rust 分派与冻结清单中的 75 个方法、共享目录的 19 个允许操作和 30 种事件的 Schema。还需逐项核对真实调用中的错误、事件顺序和落盘结果。
 - 隔离目录临时对照覆盖 68 个方法。分别使用格式错误的输入、缺失任务、已存在的空闲任务，比较返回值和错误码。校验并归一化新任务 UUID、时间和临时路径后，三组结果一致。未覆盖 `agent.authenticate`、`agent.logout`、`agents.configure`、`agents.install`、`agents.list`、`application.instructions.save`、`providers.disable`、`providers.set`。这些样本以拒绝路径为主。[stdio 回归](../../crates/acp-host/tests/stdio.rs)保留了本轮发现的格式错误、任务归属和附件导出用例。
 - [Web](../../src/rust-web-server.test.ts)通过真实编译宿主和只声明 loadSession 的外部夹具验证临时目录切换。[桌面原生目录](../../desktop/src-tauri/src/application/acp_host/acp_tests.rs)用无恢复能力的夹具验证首发、标题、任务管理与事件。Web 与 Tauri 实际应用同时运行、混合版本互相接管仍待验。
 - 临时 HOME 下，本机 Codex 与 Antigravity 通过 v1 握手。CodeFree O 返回 v1 和未登录状态，两套宿主均拒绝 doctor。Codex 另通过进程复用与释放测试。未覆盖所有 Agent 的登录后生成与工具交互。

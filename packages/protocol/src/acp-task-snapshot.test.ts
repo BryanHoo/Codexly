@@ -5,7 +5,7 @@ import { AgentTaskSnapshotSchema } from "./agent-runtime.js";
 const common = {
   id: "history-task",
   projectId: "project",
-  engine: "claude",
+  engine: "acp-fixture",
   title: "旧历史",
   pinned: false,
   updatedAt: "2026-11-10T00:00:00Z",

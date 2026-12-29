@@ -227,7 +227,7 @@ describe("task timeline messages", () => {
   it.each([
     ["acp-antigravity-acp", 1],
     ["acp-codefree-o", 1],
-    ["claude", 2],
+    ["acp-fixture", 1],
     ["codex", 2],
   ] as const)("%s 按分支位置显示复制任务，所有消息保留文本复制", (engine, count) => {
     const markup = renderToStaticMarkup(

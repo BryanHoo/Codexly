@@ -176,7 +176,7 @@ describe("prompt slash command", () => {
   });
 });
 
-it("offers managed Claude fork and compact actions alongside native commands without duplicates", () => {
+it("offers managed fixture fork and compact actions alongside native commands without duplicates", () => {
   const commands = getPromptCommandItems({
     engineCommands: [
       { name: "compact", description: "native compact", argumentHint: "" },
@@ -259,7 +259,7 @@ it("Codex 菜单复用协作模式和任务标题入口，并补全原生审查�
     ),
   ).toEqual(["plan", "review-branch", "$ship", "vendor-command"]);
   expect(
-    getPromptCommandItems({ ...options, acp: { ...acp, engine: "claude" } }).map(
+    getPromptCommandItems({ ...options, acp: { ...acp, engine: "acp-antigravity-acp" } }).map(
       ({ label }) => label,
     ),
   ).toEqual(acpCommands.filter(({ name }) => name !== "rename").map(({ name }) => `/${name}`));

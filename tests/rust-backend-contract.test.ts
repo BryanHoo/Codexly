@@ -18,7 +18,7 @@ function names(heading: string, count: number) {
 }
 
 test("ACP 宿主分派方法与冻结清单一致", () => {
-  const expected = names("## Codexly 私有宿主协议", 76);
+  const expected = names("## Codexly 私有宿主协议", 75);
   // 约束 Rust 宿主的实际分派表，不能把测试夹具、错误文案中的协议名算作已接入。
   const dispatch =
     read("crates/acp-host/src/transport.rs")

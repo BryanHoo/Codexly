@@ -71,7 +71,7 @@ it.each(["web", "desktop"])("%s 在窄屏任务整个运行过程中显示速率
   fixture.style.width = "360px";
   expect(status()?.textContent).not.toContain("t/s");
   expect(speed()).toBe("· 0 次工具调用");
-  const event = { version: 2, provider: "claude", sessionId: "session", taskId: identity.taskId, turnId: turn.id, timestamp } as const;
+  const event = { version: 2, provider: "acp-fixture", sessionId: "session", taskId: identity.taskId, turnId: turn.id, timestamp } as const;
   const reported = { ...event, sequence: 1, type: "usage.updated", payload: { usage: { usedTokens: 500, contextWindow: 10000 }, outputTokens: 0 } } as const;
   const message = { ...event, sequence: 2, type: "message.delta", itemId: "acp:message:assistant:reply", payload: { delta: "streaming output ".repeat(10) } } as const;
   const tool = { id: "tool", type: "tool", name: "read", status: "running" } as const;

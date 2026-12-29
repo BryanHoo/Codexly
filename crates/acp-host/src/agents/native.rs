@@ -8,18 +8,6 @@ use std::{
 use toml_edit::{DocumentMut, Item, Table, value};
 
 const LIMIT: usize = 1024 * 1024;
-const CLAUDE_FIELDS: [&str; 9] = [
-    "ANTHROPIC_BASE_URL",
-    "ANTHROPIC_BEDROCK_BASE_URL",
-    "ANTHROPIC_VERTEX_BASE_URL",
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_AUTH_TOKEN",
-    "ANTHROPIC_CUSTOM_HEADERS",
-    "CLAUDE_CODE_USE_BEDROCK",
-    "CLAUDE_CODE_USE_VERTEX",
-    "AWS_BEARER_TOKEN_BEDROCK",
-];
-
 pub(super) struct Update {
     pub path: PathBuf,
     before: Option<String>,
@@ -70,20 +58,15 @@ pub(super) fn variable(record: &Value, key: &str) -> Option<String> {
         .filter(|s| !s.trim().is_empty())
 }
 
-pub(super) fn path(engine: &str, record: &Value) -> Result<PathBuf> {
-    let (key, folder, file) = if engine == "codex" {
-        ("CODEX_HOME", ".codex", "config.toml")
-    } else {
-        ("CLAUDE_CONFIG_DIR", ".claude", "settings.json")
-    };
-    let dir = variable(record, key)
+pub(super) fn path(record: &Value) -> Result<PathBuf> {
+    let dir = variable(record, "CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| env::home_dir().map(|p| p.join(folder)))
+        .or_else(|| env::home_dir().map(|p| p.join(".codex")))
         .ok_or(FAILED)?;
     if !dir.is_absolute() {
         return Err(FAILED);
     }
-    Ok(dir.join(file))
+    Ok(dir.join("config.toml"))
 }
 
 fn endpoint(s: &str) -> bool {
@@ -297,155 +280,23 @@ fn codex(text: &str, edit: &providers::Edit, reuse_env: bool) -> Result<String> 
     Ok(rendered)
 }
 
-fn claude_route(env: &Value) -> Value {
-    let on = |name: &str| {
-        env[name]
-            .as_str()
-            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-    };
-    let (api, key, token) = if on("CLAUDE_CODE_USE_BEDROCK") {
-        ("bedrock", CLAUDE_FIELDS[1], "AWS_BEARER_TOKEN_BEDROCK")
-    } else if on("CLAUDE_CODE_USE_VERTEX") {
-        ("vertex", CLAUDE_FIELDS[2], "")
-    } else {
-        ("anthropic", CLAUDE_FIELDS[0], "ANTHROPIC_AUTH_TOKEN")
-    };
-    let mut headers = json!({});
-    for line in env["ANTHROPIC_CUSTOM_HEADERS"]
-        .as_str()
-        .unwrap_or_default()
-        .lines()
-    {
-        if let Some((k, v)) = line.split_once(':') {
-            headers[k.trim()] = json!(v.trim());
-        }
-    }
-    if let Some(t) = env[token].as_str().filter(|s| !s.trim().is_empty()) {
-        headers["Authorization"] = json!(format!("Bearer {t}"))
-    } else if api == "anthropic" && env["ANTHROPIC_API_KEY"].is_string() {
-        headers["x-api-key"] = env["ANTHROPIC_API_KEY"].clone()
-    }
-    json!({"apiType":api,"baseUrl":env[key],"headers":headers})
+fn route(text: &str, record: &Value) -> Result<Value> {
+    Ok(codex_route(
+        &text.parse::<DocumentMut>().map_err(|_| FAILED)?,
+        record,
+    ))
 }
 
-fn claude(text: &str, input: Option<&Value>, record: &Value) -> Result<String> {
-    let mut config = claude_json(text)?;
-    if CLAUDE_FIELDS.iter().any(|k| variable(record, k).is_some())
-        || (input.is_some()
-            && (config.get("apiKeyHelper").is_some()
-                || variable(record, "CLAUDE_CODE_OAUTH_TOKEN").is_some()
-                || config["env"].get("CLAUDE_CODE_OAUTH_TOKEN").is_some()))
-    {
-        return Err(FAILED);
-    }
-    if config.get("env").is_none() {
-        config["env"] = json!({})
-    }
-    let vars = config["env"].as_object_mut().ok_or(FAILED)?;
-    for key in CLAUDE_FIELDS {
-        vars.remove(key);
-    }
-    if let Some(c) = input {
-        let api = c["apiType"].as_str().ok_or(FAILED)?;
-        let address = match api {
-            "anthropic" => CLAUDE_FIELDS[0],
-            "bedrock" => {
-                vars.insert("CLAUDE_CODE_USE_BEDROCK".into(), json!("1"));
-                CLAUDE_FIELDS[1]
-            }
-            "vertex" => {
-                vars.insert("CLAUDE_CODE_USE_VERTEX".into(), json!("1"));
-                CLAUDE_FIELDS[2]
-            }
-            _ => return Err(FAILED),
-        };
-        vars.insert(address.into(), c["baseUrl"].clone());
-        let mut custom = Vec::new();
-        for (k, v) in c["headers"].as_object().ok_or(FAILED)? {
-            let v = v.as_str().ok_or(FAILED)?;
-            if api == "anthropic" && k.eq_ignore_ascii_case("x-api-key") {
-                vars.insert("ANTHROPIC_API_KEY".into(), json!(v));
-            } else if api != "vertex"
-                && let Some(token) = bearer(k, v)
-            {
-                vars.insert(
-                    if api == "bedrock" {
-                        "AWS_BEARER_TOKEN_BEDROCK"
-                    } else {
-                        "ANTHROPIC_AUTH_TOKEN"
-                    }
-                    .into(),
-                    json!(token),
-                );
-            } else {
-                custom.push(format!("{k}: {v}"))
-            }
-        }
-        if !custom.is_empty() {
-            vars.insert("ANTHROPIC_CUSTOM_HEADERS".into(), json!(custom.join("\n")));
-        }
-        if api == "anthropic" {
-            match (
-                vars.contains_key("ANTHROPIC_API_KEY"),
-                vars.contains_key("ANTHROPIC_AUTH_TOKEN"),
-            ) {
-                (true, true) => return Err(FAILED),
-                // 免密网关不能意外回退到本机个人账号。
-                (false, false) => {
-                    vars.insert("ANTHROPIC_AUTH_TOKEN".into(), json!(" "));
-                }
-                _ => (),
-            }
-        }
-    }
-    if vars.is_empty() {
-        config.as_object_mut().ok_or(FAILED)?.remove("env");
-    }
-    Ok(serde_json::to_string_pretty(&config).map_err(|_| FAILED)? + "\n")
-}
-
-fn claude_json(text: &str) -> Result<Value> {
-    let config: Value =
-        serde_json::from_str(if text.is_empty() { "{}" } else { text }).map_err(|_| FAILED)?;
-    if !config.is_object() || config.get("env").is_some_and(|v| !v.is_object()) {
-        return Err(FAILED);
-    }
-    Ok(config)
-}
-
-fn route(engine: &str, text: &str, record: &Value, inherit: bool) -> Result<Value> {
-    if engine == "codex" {
-        return Ok(codex_route(
-            &text.parse::<DocumentMut>().map_err(|_| FAILED)?,
-            record,
-        ));
-    }
-    let mut config = claude_json(text)?;
-    if inherit {
-        for key in CLAUDE_FIELDS {
-            if config["env"].get(key).is_none()
-                && let Some(v) = variable(record, key)
-            {
-                config["env"][key] = json!(v);
-            }
-        }
-    }
-    Ok(claude_route(&config["env"]))
-}
-
-async fn source(engine: &str, record: &Value) -> Result<(PathBuf, Option<String>, Value)> {
-    if engine == "codex"
-        && ["MODEL_PROVIDER", "OPENAI_BASE_URL"]
-            .iter()
-            .any(|k| variable(record, k).is_some())
+async fn source(record: &Value) -> Result<(PathBuf, Option<String>, Value)> {
+    if ["MODEL_PROVIDER", "OPENAI_BASE_URL"]
+        .iter()
+        .any(|k| variable(record, k).is_some())
     {
         return Err(FAILED);
     }
     // 仅允许明确不改变供应商的模型选项。路径型键或 profile 覆盖可能改变实际路由。
     let mut overrides = json!({});
-    if engine == "codex"
-        && let Some(raw) = variable(record, "CODEX_CONFIG")
-    {
+    if let Some(raw) = variable(record, "CODEX_CONFIG") {
         if raw.len() > LIMIT {
             return Err(FAILED);
         }
@@ -465,7 +316,7 @@ async fn source(engine: &str, record: &Value) -> Result<(PathBuf, Option<String>
             return Err(FAILED);
         }
     }
-    let path = path(engine, record)?;
+    let path = path(record)?;
     let source = path.clone();
     let before = spawn_blocking(move || read(&source))
         .await
@@ -490,7 +341,7 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route>
     {
         return Err(FAILED);
     }
-    let (_, text, mut overrides) = source("codex", record).await?;
+    let (_, text, mut overrides) = source(record).await?;
     let doc = text
         .unwrap_or_default()
         .parse::<DocumentMut>()
@@ -628,12 +479,12 @@ pub(super) async fn resume_record(record: &Value, target: &str) -> Result<Route>
 }
 
 // 登录前记录旧路由，成功后再由 native-config 锁内的原文比较保护并发编辑。
-pub(super) async fn reset(engine: &str, record: &Value) -> Result<Option<Update>> {
-    let (path, before, _) = source(engine, record).await?;
+pub(super) async fn reset(record: &Value) -> Result<Option<Update>> {
+    let (path, before, _) = source(record).await?;
     let Some(text) = before.as_deref() else {
         return Ok(None);
     };
-    let after = if engine == "codex" {
+    let after = {
         let doc = text.parse::<DocumentMut>().map_err(|_| FAILED)?;
         let active = profile(&doc)
             .and_then(|p| p.get("model_provider"))
@@ -647,14 +498,6 @@ pub(super) async fn reset(engine: &str, record: &Value) -> Result<Option<Update>
             return Ok(None);
         }
         codex(text, &providers::Edit::Clear, false)?
-    } else {
-        if !route(engine, text, record, false)?["baseUrl"]
-            .as_str()
-            .is_some_and(endpoint)
-        {
-            return Ok(None);
-        }
-        claude(text, None, record)?
     };
     if after.len() > LIMIT {
         return Err(FAILED);
@@ -671,35 +514,28 @@ pub(super) async fn prepare(
     record: &Value,
     edit: &mut providers::Edit,
 ) -> Result<Option<Update>> {
+    if engine != "codex" {
+        return Ok(None);
+    }
     let valid_key = edit.key() == Some("openai");
     let input = match edit {
-        providers::Edit::Set(c)
-            if providers::native(
-                engine,
-                c["providerId"].as_str().ok_or(FAILED)?,
-                c["apiType"].as_str(),
-            ) =>
-        {
-            Some(c)
-        }
-        providers::Edit::Disable(id) if providers::native(engine, id, None) => None,
+        providers::Edit::Set(c) => Some(c),
+        providers::Edit::Disable(_) => None,
         _ => return Ok(None),
     };
-    if engine == "codex" && !valid_key {
+    if !valid_key {
         return Err(FAILED);
     }
-    let (path, before, _) = source(engine, record).await?;
+    let (path, before, _) = source(record).await?;
     let text = before.as_deref().unwrap_or_default();
     let mut reuse_env = false;
     if let Some(c) = input {
-        if !endpoint(c["baseUrl"].as_str().ok_or(FAILED)?)
-            || (engine == "codex" && c["apiType"] != "openai")
-        {
+        if !endpoint(c["baseUrl"].as_str().ok_or(FAILED)?) || c["apiType"] != "openai" {
             return Err(FAILED);
         }
         // 同协议同地址才复用文件内的请求头，绝不从进程环境、钥匙串或 auth.json 复制密钥。
         if c.get("headers").is_none() {
-            let old = route(engine, text, record, false)?;
+            let old = route(text, record)?;
             c["headers"] = if old["baseUrl"] == c["baseUrl"] && old["apiType"] == c["apiType"] {
                 reuse_env = true;
                 old["headers"].clone()
@@ -716,13 +552,7 @@ pub(super) async fn prepare(
             return Err(FAILED);
         }
     }
-    let after = if engine == "codex" {
-        codex(text, edit, reuse_env)?
-    } else if let providers::Edit::Set(c) = edit {
-        claude(text, Some(c), record)?
-    } else {
-        claude(text, None, record)?
-    };
+    let after = codex(text, edit, reuse_env)?;
     if after.len() > LIMIT {
         return Err(FAILED);
     }
@@ -734,19 +564,19 @@ pub(super) async fn prepare(
 }
 
 pub(super) async fn project(engine: &str, record: &Value, page: &mut Value) {
-    if !matches!(engine, "codex" | "claude")
+    if engine != "codex"
         || page.get("connection").is_some()
         || page["providerRestoreFailed"] == true
     {
         return;
     }
-    let Ok(path) = path(engine, record) else {
+    let Ok(path) = path(record) else {
         return;
     };
     let Ok(Ok(text)) = spawn_blocking(move || read(&path)).await else {
         return;
     };
-    let Ok(route) = route(engine, text.as_deref().unwrap_or_default(), record, true) else {
+    let Ok(route) = route(text.as_deref().unwrap_or_default(), record) else {
         return;
     };
     let Some(url) = route["baseUrl"].as_str().filter(|s| endpoint(s)) else {
@@ -756,13 +586,10 @@ pub(super) async fn project(engine: &str, record: &Value, page: &mut Value) {
     if let Some(list) = page.get_mut("providers").and_then(Value::as_array_mut) {
         for item in list {
             let key = item["providerId"].as_str().unwrap_or_default();
-            if (if engine == "codex" {
-                key == "openai"
-            } else {
-                providers::native(engine, key, None)
-            }) && item["supported"]
-                .as_array()
-                .is_some_and(|a| a.contains(&route["apiType"]))
+            if key == "openai"
+                && item["supported"]
+                    .as_array()
+                    .is_some_and(|a| a.contains(&route["apiType"]))
             {
                 item["current"] = json!({"baseUrl":url,"apiType":route["apiType"]});
             }

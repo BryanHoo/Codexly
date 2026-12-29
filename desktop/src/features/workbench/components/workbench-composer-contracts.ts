@@ -124,7 +124,7 @@ export type WorkbenchComposerProps = Readonly<{
   initialProjectDraftId?: string;
   initialDraft?: ComposerDraft;
   composerDraftId?: string;
-  initialEngine?: "codex" | "claude";
+  initialEngine?: AgentEngine;
   captureSubmitVisible?: boolean;
   captureSubmitLabel?: string;
   footerVisible?: boolean;

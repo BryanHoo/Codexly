@@ -238,7 +238,7 @@ mod tests {
         atomic::{AtomicUsize, Ordering},
     };
     async fn setup() -> (tempfile::TempDir, LocalCatalog) {
-        setup_for("claude", false).await
+        setup_for("acp-antigravity-acp", false).await
     }
     async fn setup_for(engine: &str, attachments: bool) -> (tempfile::TempDir, LocalCatalog) {
         let root = tempfile::tempdir().unwrap();

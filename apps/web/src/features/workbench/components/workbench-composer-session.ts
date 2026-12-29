@@ -95,7 +95,7 @@ export function useComposerSession({
 }: ComposerSessionOptions) {
   const codexEnabled = useSelectedEngines()?.includes("codex") ?? true;
   // Git 与文件异步操作绑定当前根；切换根后旧请求不得更新新根的 Composer 状态。
-  const routeScope = `${projectId}:${composerDraftId ?? taskId ?? "draft"}:${projectPath}:${runtime?.metadata?.engine ?? settings?.engineOptions?.engine ?? "codex"}`;
+  const routeScope = `${projectId}:${composerDraftId ?? taskId ?? "draft"}:${projectPath}:${runtime?.metadata?.engine ?? "codex"}`;
   const composerDraftStore = useComposerDraftStore();
   const composerDraftBinding = useMemo(
     () =>

@@ -213,7 +213,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let catalog = LocalCatalog::at(directory.path()).unwrap();
         catalog.call("project.put", json!({"id":"p","name":"项目","path":directory.path().to_string_lossy(),"createdAt":"2026-11-12T00:00:00Z"})).await.unwrap();
-        for engine in ["codex", "claude"] {
+        for engine in ["codex", "acp-fixture"] {
             let id = format!("task-{engine}");
             catalog.call("task.put", json!({"id":id,"provider":engine,"projectId":"p","sessionId":"native-old",
                 "cwd":"/workspace","title":"权威标题","updatedAt":1,"pinned":true,"archived":false,"status":"idle"})).await.unwrap();
@@ -239,7 +239,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let catalog = LocalCatalog::at(directory.path()).unwrap();
         let cwd = r"C:\work\临时任务";
-        catalog.call("task.put", json!({"id":"temporary-task","provider":"claude","projectId":null,"sessionId":"native-history",
+        catalog.call("task.put", json!({"id":"temporary-task","provider":"acp-fixture","projectId":null,"sessionId":"native-history",
             "cwd":cwd,"title":"临时历史","updatedAt":1,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
         let result = response(&catalog, "temporary", "temporary-task", "task.rename")
             .await
@@ -247,7 +247,7 @@ mod tests {
             .unwrap();
         assert_eq!(result["task"]["projectId"], "temporary");
         assert_eq!(result["task"]["workspacePath"], cwd);
-        assert_eq!(result["task"]["engine"], "claude");
+        assert_eq!(result["task"]["engine"], "acp-fixture");
         assert!(
             catalog
                 .call("task.read", json!({"id":"temporary-task"}))

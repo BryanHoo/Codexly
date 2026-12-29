@@ -142,7 +142,6 @@ export const settings = {
     agents: "Agents",
     personal: "Shared",
     codex: "Codex",
-    claude: "Claude",
     app: "Application",
   },
   search: {
@@ -210,9 +209,6 @@ export const settings = {
     "global-instructions": "Global instructions",
     prompts: "Saved prompts",
     git: "AI generation",
-    "claude-provider": "Model service",
-    "claude-agent": "Agent configuration",
-    "claude-personalization": "Personalization",
     personalization: "Personalization",
     about: "About",
     agent: "Agent configuration",
@@ -222,15 +218,10 @@ export const settings = {
   },
   title: "Global settings",
   sectionKeywords: {
-    "global-instructions": "application instructions custom prompt personalization AGENTS.md CLAUDE.md",
-    acp: "ACP Agent Codex Claude authentication provider model reasoning mode permissions defaults",
+    "global-instructions": "application instructions custom prompt personalization AGENTS.md",
+    acp: "ACP Agent Codex Antigravity CodeFree O authentication provider model reasoning mode permissions defaults",
     prompts: "saved prompts titles slash hash commands local storage create edit delete",
     git: "AI generation default agent model Git commit message task title prompt rules",
-    "claude-provider": "Claude Anthropic API key API URL endpoint connection available models",
-    "claude-agent":
-      "Claude Default model Default reasoning effort Tool permissions Ask when needed Accept edits Plan mode Full access",
-    "claude-personalization":
-      "Claude CLAUDE.md Global instructions Load project settings Tool permission rules Automatically allow Disallow",
     appearance:
       "Color mode language notifications sticky messages message navigation anchors editor default open follow-up messages background wallpaper Bing custom blur overlay non-project temporary task folder storage location",
     personalization: "Codex instructions AGENTS.md global memory MCP web search",

@@ -29,7 +29,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
   );
   const queueClient = useMemo(() => createAcpComposerQueueClient(props.client), [props.client]);
   const engine = props.runtime?.metadata?.engine ??
-    (props.capabilities?.provider === "claude" ? ("claude" as const) : ("codex" as const));
+    "codex";
   const session = useAcpSession({
     client,
     engine,

@@ -28,21 +28,12 @@ fn standard(v: &Value) -> Option<Value> {
                 .find(|a| a["active"] == true)
                 .or_else(|| accounts.iter().find(|a| a["active"].is_null()))
                 .unwrap_or(&Value::Null);
-            // Claude 将多种凭据统一标为 authenticated。只从当前账号提取展示字段，登录状态仍由 ACP 决定。
-            let claude = &active["_meta"]["claudeCode"];
-            let kind = claude["kind"]
-                .as_str()
-                .filter(|v| matches!(*v, "api_key" | "gateway" | "external"))
-                .unwrap_or("account");
             let mut status =
-                json!({"kind":kind,"label":text(&active["label"]).unwrap_or("已登录")});
+                json!({"kind":"account","label":text(&active["label"]).unwrap_or("已登录")});
             if let Some(detail) = text(&active["description"]).filter(|s| !s.is_empty()) {
                 status["detail"] = json!(detail);
             }
             account(&mut status, active, &["email", "organization"]);
-            if claude["kind"] == "account" {
-                account(&mut status, claude, &["plan"]);
-            }
             Some(status)
         }
         "unauthenticated" => Some(json!({"kind":"none","label":"未登录"})),
@@ -229,7 +220,7 @@ pub(super) fn profile(engine: &str, init: &InitializeResponse, status: Option<Va
             AuthMethod::Terminal(m) => (&m.id, &m.name, &m.description, true),
             _ => continue,
         };
-        if id.0.as_ref() == "api-key" && !matches!(engine, "codex" | "claude") {
+        if id.0.as_ref() == "api-key" && engine != "codex" {
             continue;
         }
         let mut item = json!({"id":id,"name":name});

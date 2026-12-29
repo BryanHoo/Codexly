@@ -5,8 +5,8 @@ import { EngineActivationContext } from "@codexly/ui/core/engine-selection";
 import { EngineSettingsGate } from "@codexly/ui/core/engine-settings-gate";
 
 it.each([
-  ["codex", "claude"],
-  ["claude", "codex"],
+  ["codex", "acp-fixture"],
+  ["acp-fixture", "codex"],
 ] as const)("blocks %s settings when only %s is enabled", async (engine, existing) => {
   const activation = createEngineActivation([existing], vi.fn());
   const prepare = vi.fn(() => Promise.resolve());
@@ -23,7 +23,7 @@ it.each([
         </EngineSettingsGate>
       </EngineActivationContext>,
     );
-  expect(render()).toContain(`启用并下载 ${engine === "codex" ? "Codex" : "Claude"}`);
+  expect(render()).toContain(`启用并下载 ${engine === "codex" ? "Codex" : "fixture"}`);
   expect(mount).not.toHaveBeenCalled();
   expect(prepare).not.toHaveBeenCalled();
   const deferred = Promise.withResolvers<undefined>();
@@ -39,7 +39,7 @@ it.each([
   expect(mount).toHaveBeenCalledOnce();
 });
 it("keeps failed installation locked with a retry action and uses server wording on web", async () => {
-  const activation = createEngineActivation(["claude"], vi.fn());
+  const activation = createEngineActivation(["acp-fixture"], vi.fn());
   await expect(
     activation.enable("codex", () => Promise.reject(new Error("offline"))),
   ).rejects.toThrow();

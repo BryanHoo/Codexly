@@ -45,8 +45,8 @@ async fn task_pages_filter_agents_before_computing_the_cursor() {
     let store = LocalCatalog::at(dir.path()).unwrap();
     for (id, provider, updated_at) in [
         ("other", "codex", 300),
-        ("first", "claude", 200),
-        ("second", "claude", 100),
+        ("first", "acp-fixture", 200),
+        ("second", "acp-fixture", 100),
     ] {
         store
             .call(
@@ -59,7 +59,7 @@ async fn task_pages_filter_agents_before_computing_the_cursor() {
     }
     let input = ListTasksInput {
         project_id: "temporary".into(),
-        providers: Some(vec!["claude".into()]),
+        providers: Some(vec!["acp-fixture".into()]),
         limit: Some(1),
         ..Default::default()
     };

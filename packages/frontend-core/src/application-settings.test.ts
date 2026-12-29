@@ -21,18 +21,18 @@ const fixture = () => ({
 it("等待能力及 ACP 查询不读取旧设置，缓存隔离且保留取消", async () => {
   const client = fixture(),
     signal = new AbortController().signal;
-  const pending = queries.applicationSettingsQuery(client, "codex", "pending");
+  const pending = queries.applicationSettingsQuery(client, "pending");
   expect(pending.enabled).toBe(false);
   await expect(pending.queryFn({ signal })).rejects.toThrow("runtime");
-  const acp = queries.applicationSettingsQuery(client, "claude", "acp");
+  const acp = queries.applicationSettingsQuery(client, "acp");
   expect(await acp.queryFn({ signal })).toEqual({ settings: baseline });
   expect(client.getApplicationPreferences).toHaveBeenCalledWith({ signal });
   expect(client.getGlobalSettings).not.toHaveBeenCalled();
-  expect(acp.queryKey).not.toEqual(queries.engineSettingsQuery(client, "claude").queryKey);
+  expect(acp.queryKey).not.toEqual(queries.engineSettingsQuery(client).queryKey);
 });
 it("ACP 补丁仅包含本地改动，模型配对，空草稿不写入，legacy 保留旧调用", async () => {
   const client = fixture();
-  const mutation = queries.applicationSettingsMutation(client, "codex", "acp");
+  const mutation = queries.applicationSettingsMutation(client, "acp");
   await mutation.mutationFn({
     settings: { ...baseline, taskTitlePrompt: "新标题" },
     baseline,

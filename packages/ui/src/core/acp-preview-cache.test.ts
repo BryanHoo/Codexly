@@ -79,8 +79,8 @@ it("宿主快照立即展示，后台刷新保留预计等待期间从真实会�
         "two",
       ),
     ).toEqual({ allow: true });
-    rememberAcpModelOptions(cache, "claude", [{ ...model, currentValue: "two" }, mode, two]);
-    expect(readCachedAcpPreview(cache, "claude")).toMatchObject({
+    rememberAcpModelOptions(cache, "acp-fixture", [{ ...model, currentValue: "two" }, mode, two]);
+    expect(readCachedAcpPreview(cache, "acp-fixture")).toMatchObject({
       configOptions: [{ ...model, currentValue: "" }],
       values: {},
       modelOptions: [{ modelId: "two", configOptions: [two] }],
@@ -95,10 +95,10 @@ it("按顺序跳过超时和掉线的 Agent，同次启动只读取一次", asyn
   const preview = { configOptions: [], values: { flag: false } };
   const load = vi.fn((engine: AgentEngine) => {
     if (engine === "codex") return new Promise<never>(() => undefined);
-    if (engine === "claude") return Promise.reject(new Error("ACP_AUTH_REQUIRED"));
+    if (engine === "acp-fixture") return Promise.reject(new Error("ACP_AUTH_REQUIRED"));
     return Promise.resolve(preview);
   });
-  const engines = ["codex", "claude", "acp-codefree-o"] as const;
+  const engines = ["codex", "acp-fixture", "acp-codefree-o"] as const;
   try {
     const warm = warmAcpPreviews(cache, engines, load, 20);
     expect(load.mock.calls.map(([engine]) => engine)).toEqual(["codex"]);
@@ -119,8 +119,8 @@ it("CodeFree O 冷启动超过八秒仍能写入模型，其他 Agent 保持原�
     .mockImplementation((ms) => (ms <= 9_000 ? AbortSignal.abort() : new AbortController().signal));
   try {
     const preview = { configOptions: [], values: { model: "one" } };
-    await warmAcpPreviews(cache, ["claude", "acp-codefree-o"], () => Promise.resolve(preview));
-    expect(readCachedAcpPreview(cache, "claude")).toBeUndefined();
+    await warmAcpPreviews(cache, ["acp-fixture", "acp-codefree-o"], () => Promise.resolve(preview));
+    expect(readCachedAcpPreview(cache, "acp-fixture")).toBeUndefined();
     expect(readCachedAcpPreview(cache, "acp-codefree-o")).toEqual(preview);
   } finally {
     timeout.mockRestore();
@@ -151,14 +151,14 @@ it("禁用时取消在途预热并跳过排队项，重新启用后恢复", asyn
   const cache = new QueryClient();
   const pending = Promise.withResolvers<null>();
   const load = vi.fn((_engine: AgentEngine, _signal: AbortSignal) => pending.promise);
-  const initial = warmAcpPreviews(cache, ["claude", "codex"], load);
+  const initial = warmAcpPreviews(cache, ["acp-fixture", "codex"], load);
   const stopped = warmAcpPreviews(cache, [], load);
   pending.resolve(null);
   await Promise.all([initial, stopped]);
   expect(load.mock.calls[0]?.[1].aborted).toBe(true);
-  expect(load.mock.calls.map(([engine]) => engine)).toEqual(["claude"]);
+  expect(load.mock.calls.map(([engine]) => engine)).toEqual(["acp-fixture"]);
   await warmAcpPreviews(cache, ["codex"], load);
-  expect(load.mock.calls.map(([engine]) => engine)).toEqual(["claude", "codex"]);
+  expect(load.mock.calls.map(([engine]) => engine)).toEqual(["acp-fixture", "codex"]);
   cache.clear();
 });
 

@@ -16,14 +16,14 @@ it("应用偏好使用独立端口与字段补丁，严格解码且保留取消�
     .mockResolvedValueOnce(new Response(JSON.stringify(preferences)))
     .mockResolvedValueOnce(
       new Response(
-        JSON.stringify({ ...preferences, defaultAgent: "claude", defaultModel: "raw/model" }),
+        JSON.stringify({ ...preferences, defaultAgent: "acp-fixture", defaultModel: "raw/model" }),
       ),
     )
     .mockResolvedValueOnce(new Response(JSON.stringify({ ...preferences, model: "legacy" })));
   const client = new CodexlyClient({ baseUrl: "https://example.test", fetch });
   const signal = new AbortController().signal;
   expect(await client.getApplicationPreferences({ signal })).toEqual(preferences);
-  const patch = { defaultAgent: "claude" as const, defaultModel: "raw/model" };
+  const patch = { defaultAgent: "acp-fixture" as const, defaultModel: "raw/model" };
   await client.patchApplicationPreferences(patch, { signal, idempotencyKey: "stable" });
   expect(fetch.mock.calls[0]?.[0]).toBe("https://example.test/v1/application-preferences");
   expect(fetch.mock.calls[1]?.[1]).toMatchObject({ method: "PATCH", body: JSON.stringify(patch) });

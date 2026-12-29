@@ -82,45 +82,11 @@ fn codex(data: &Value, view: &mut Value, meters: &mut Vec<Value>) {
     }
 }
 
-fn claude(limits: &Value, view: &mut Value, meters: &mut Vec<Value>) {
-    let remaining = |m: &Value| m["utilization"].as_f64().map(|n| percent(100. - n));
-    for (source, key) in [("five_hour", "fiveHour"), ("seven_day", "sevenDay")] {
-        let m = &limits[source];
-        window(
-            view,
-            key,
-            json!(remaining(m)),
-            reset_at(&m["resets_at"], false),
-        );
-    }
-    let mut add = |name: &str, m: &Value| {
-        if let (Some(value), Some(at)) = (remaining(m), reset_at(&m["resets_at"], false)) {
-            meters.push(json!({"label":label(name,128),"remaining":value,"resetAt":at}));
-        }
-    };
-    for key in ["seven_day_oauth_apps", "seven_day_opus", "seven_day_sonnet"] {
-        add(key, &limits[key]);
-    }
-    for m in limits["model_scoped"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .take(32)
-    {
-        if let Some(name) = m["display_name"].as_str().filter(|s| !s.trim().is_empty()) {
-            add(name, m);
-        }
-    }
-}
-
 pub(super) fn project(engine: &str, data: &Value) -> Value {
     let mut view = json!({"fiveHour":null,"sevenDay":null,"reason":null});
     let mut meters = Vec::new();
     match engine {
         "codex" => codex(data, &mut view, &mut meters),
-        "claude" if data["rate_limits_available"] == true => {
-            claude(&data["rate_limits"], &mut view, &mut meters)
-        }
         "acp-github-copilot-cli" => {
             for (key, m) in data["quotaSnapshots"]
                 .as_object()

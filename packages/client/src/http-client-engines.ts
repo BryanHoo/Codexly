@@ -1,9 +1,7 @@
 import {
   AgentEngineProfileSchema,
-  ClaudeSettingsSchema,
   ConfigureCustomProviderResponseSchema,
   AgentProviderConnectionMutationResponseSchema,
-  type ClaudeSettings,
   type AgentEngine,
   type AgentEngineProfile,
   type ConfigureCustomProviderRequest,
@@ -14,22 +12,6 @@ import { CodexlyTransport } from "./http-client-transport.js";
 import type { ReadOptions, MutationOptions } from "./http-client-transport.js";
 
 export class EngineHttpClient extends CodexlyTransport {
-  public getClaudeSettings(options: ReadOptions = {}): Promise<ClaudeSettings> {
-    return this.read("/v1/engines/claude/settings", ClaudeSettingsSchema, options);
-  }
-
-  public updateClaudeSettings(
-    settings: ClaudeSettings,
-    options: MutationOptions = {},
-  ): Promise<ClaudeSettings> {
-    return this.mutation(
-      "/v1/engines/claude/settings",
-      settings,
-      ClaudeSettingsSchema,
-      options,
-      "PUT",
-    );
-  }
   public async getEngineProfile(
     engine: AgentEngine,
     projectId?: string,

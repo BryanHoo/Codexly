@@ -52,22 +52,11 @@ impl Peer {
             .env_remove("CODEX_SQLITE_HOME")
             .env_remove("MODEL_PROVIDER")
             .env_remove("OPENAI_BASE_URL")
-            .env_remove("ANTHROPIC_API_KEY")
-            .env_remove("ANTHROPIC_AUTH_TOKEN")
-            .env_remove("ANTHROPIC_BASE_URL")
-            .env_remove("ANTHROPIC_CUSTOM_HEADERS")
-            .env_remove("CLAUDE_CODE_EXECUTABLE")
-            .env_remove("CLAUDE_CODE_OAUTH_TOKEN")
-            .env_remove("CLAUDE_CODE_USE_BEDROCK")
-            .env_remove("CLAUDE_CODE_USE_VERTEX")
-            .env_remove("ANTHROPIC_VERTEX_BASE_URL")
-            .env_remove("ANTHROPIC_BEDROCK_BASE_URL")
             .env_remove("AWS_BEARER_TOKEN_BEDROCK")
             .env("CODEXLY_APP_STARTED_AT_MS", start)
             .env("PATH", search)
             .env("SHELL", path.join("test-shell"))
             .env("CODEX_HOME", path.join(".codex"))
-            .env("CLAUDE_CONFIG_DIR", path.join(".claude"))
             .env_remove("OPENCODE_CONFIG")
             .env_remove("OPENCODE_CONFIG_CONTENT")
             .env_remove("OPENCODE_CONFIG_DIR")
@@ -153,7 +142,7 @@ async fn compiled_codefree_registry_install_and_handshake() {
 #[tokio::test]
 #[ignore = "发布作业安装固定版本的 npm 包和平台归档，需要网络"]
 async fn compiled_curated_registry_install_and_handshake() {
-    for engine in ["codex", "claude", "acp-antigravity-acp"] {
+    for engine in ["codex", "acp-antigravity-acp"] {
         registry_handshake(engine).await;
     }
 }
@@ -164,7 +153,6 @@ async fn registry_handshake(engine: &str) {
     std::fs::create_dir(&home).unwrap();
     let path = home.as_path();
     std::fs::create_dir(path.join(".codex")).unwrap();
-    std::fs::create_dir(path.join(".claude")).unwrap();
     let db = LocalCatalog::at(path).unwrap();
     let host = || {
         let mut command = Command::new(HOST);
@@ -173,12 +161,8 @@ async fn registry_handshake(engine: &str) {
             .env("USERPROFILE", path)
             .env("CODEXLY_HOME", path)
             .env("CODEX_HOME", path.join(".codex"))
-            .env("CLAUDE_CONFIG_DIR", path.join(".claude"))
             .env_remove("CODEX_PATH")
-            .env_remove("CLAUDE_CODE_EXECUTABLE")
             .env_remove("OPENAI_API_KEY")
-            .env_remove("ANTHROPIC_API_KEY")
-            .env_remove("ANTHROPIC_AUTH_TOKEN")
             .env("OPENCODE_TEST_HOME", path)
             .env_remove("CODEFREE_O_PATH")
             .env("XDG_CONFIG_HOME", path)
@@ -711,7 +695,7 @@ async fn registration_keeps_private_values_and_removal_only_retires_owned_files(
             .iter()
             .map(|v| v["engine"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["codex", "claude", "acp-antigravity-acp", "acp-codefree-o"]
+        ["codex", "acp-antigravity-acp", "acp-codefree-o"]
     );
     assert!(agents.iter().all(|v| v["version"].is_string()));
     assert_eq!(agents[0]["enabled"], false);
@@ -765,7 +749,7 @@ async fn discovery_uses_aliases_migrates_legacy_and_respects_tombstones() {
     let dir = root.path().join("宿主 data/agents");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::create_dir_all(&bin).unwrap();
-    for name in ["codex-acp", "agy", "claude-agent-acp", "codefree-o-acp"] {
+    for name in ["codex-acp", "agy", "codefree-o-acp"] {
         let file = bin
             .join(name)
             .with_extension(std::env::consts::EXE_EXTENSION);
@@ -776,11 +760,6 @@ async fn discovery_uses_aliases_migrates_legacy_and_respects_tombstones() {
             std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o700)).unwrap();
         }
     }
-    std::fs::write(
-        dir.join("claude.json"),
-        r#"{"engine":"claude","removed":true}"#,
-    )
-    .unwrap();
     let agy = dir.join("acp-antigravity-acp.json");
     std::fs::write(&agy,r#"{"engine":"acp-antigravity-acp","name":"旧入口","command":"legacy","args":[],"enabled":true,"env":{"KEY":"private-value"}}"#).unwrap();
     let mut peer = Peer::new(root.path());
@@ -795,7 +774,7 @@ async fn discovery_uses_aliases_migrates_legacy_and_respects_tombstones() {
     let progress = peer.read().await;
     assert_eq!(
         progress["result"]["discovery"],
-        json!({"checked":1,"total":4})
+        json!({"checked":1,"total":3})
     );
     assert_eq!(progress["result"]["operations"][0]["action"], "automatic");
     peer.send(db.acp_response(read).await).await;
@@ -809,17 +788,17 @@ async fn discovery_uses_aliases_migrates_legacy_and_respects_tombstones() {
     let rows = &page["result"]["agents"];
     assert_eq!(rows[0]["installed"], true);
     assert_eq!(rows[0]["enabled"], false);
-    assert_eq!(rows[1]["detected"], false);
-    assert_eq!(rows[2]["args"], json!(["acp"]));
-    assert_eq!(rows[2]["enabled"], true);
-    assert_eq!(rows[2]["name"], "旧入口");
+    assert_eq!(rows.as_array().unwrap().len(), 3);
+    assert_eq!(rows[1]["args"], json!(["acp"]));
+    assert_eq!(rows[1]["enabled"], true);
+    assert_eq!(rows[1]["name"], "旧入口");
     assert!(
         std::fs::read_to_string(agy)
             .unwrap()
             .contains("private-value")
     );
-    assert_eq!(rows[3]["detected"], true);
-    assert_eq!(rows[3]["installed"], true);
+    assert_eq!(rows[2]["detected"], true);
+    assert_eq!(rows[2]["installed"], true);
     peer.agents(&db, "agents.remove", json!({"engine":"codex"}))
         .await;
     let page = peer
@@ -853,7 +832,7 @@ async fn existing_third_party_records_survive_but_corruption_and_untrusted_input
     let page = peer
         .agents(&db, "agents.configure", json!({"registration":input}))
         .await;
-    assert_eq!(page["result"]["agents"][4]["engine"], "acp-other");
+    assert_eq!(page["result"]["agents"][3]["engine"], "acp-other");
     std::fs::write(&path, "private malformed config").unwrap();
     let page = peer
         .agents(&db, "agents.list", json!({"cached":true}))
@@ -880,7 +859,7 @@ async fn storage_lock_blocks_concurrent_host_and_recovers_after_owner_exit() {
     let db = LocalCatalog::at(root.path()).unwrap();
     let mut first = Peer::new(root.path());
     let mut second = Peer::new(root.path());
-    let params = json!({"registration":{"engine":"claude","name":"local","command":"local","args":[],"enabled":false}});
+    let params = json!({"registration":{"engine":"acp-antigravity-acp","name":"local","command":"local","args":[],"enabled":false}});
     first
         .send(json!({"id":1,"method":"agents.configure","params":params}))
         .await;
@@ -905,10 +884,7 @@ async fn storage_lock_blocks_concurrent_host_and_recovers_after_owner_exit() {
 async fn shell_discovery_is_lazy_and_removal_rejects_redirected_runtimes() {
     use std::os::unix::fs::{PermissionsExt, symlink};
     let root = tempfile::tempdir().unwrap();
-    mark_removed(
-        root.path(),
-        &["claude", "acp-codefree-o", "acp-antigravity-acp"],
-    );
+    mark_removed(root.path(), &["acp-codefree-o", "acp-antigravity-acp"]);
     let db = LocalCatalog::at(root.path()).unwrap();
     let shell = root.path().join("test-shell");
     std::fs::write(
@@ -961,11 +937,11 @@ printf 'startup noise\036relative:%s\037' "$HOME/shell bin"
 #[tokio::test]
 async fn busy_registration_does_not_prevent_discovering_other_agents() {
     let root = tempfile::tempdir().unwrap();
-    mark_removed(root.path(), &["acp-codefree-o", "acp-antigravity-acp"]);
+    mark_removed(root.path(), &["acp-codefree-o"]);
     let db = LocalCatalog::at(root.path()).unwrap();
     let bin = root.path().join("bin space");
     std::fs::create_dir_all(&bin).unwrap();
-    for name in ["codex-acp", "claude-agent-acp"] {
+    for name in ["codex-acp", "agy"] {
         let file = bin
             .join(name)
             .with_extension(std::env::consts::EXE_EXTENSION);
@@ -1040,7 +1016,7 @@ async fn windows_npm_install_runs_the_script_in_a_path_with_spaces() {
         Path::new(&search),
     );
     let result = peer
-        .agents(&db, "agents.install", json!({"engine":"claude"}))
+        .agents(&db, "agents.install", json!({"engine":"codex"}))
         .await;
     assert!(result.get("error").is_some(), "{result}");
     assert_eq!(
@@ -1051,7 +1027,7 @@ async fn windows_npm_install_runs_the_script_in_a_path_with_spaces() {
 }
 
 #[cfg(unix)]
-fn npm_fixture(path: &Path) -> std::path::PathBuf {
+fn npm_fixture(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let bin = path.join("bin space");
     std::fs::create_dir_all(&bin).unwrap();
@@ -1086,10 +1062,6 @@ version=${1##*@}
 if [ -f "$HOME/broken" ]; then version=0.0.0; fi
 /bin/mkdir -p "node_modules/$name"
 printf '{"name":"%s","version":"%s","bin":{"agent":"index.js"}}' "$name" "$version" > "node_modules/$name/package.json"
-if [ "$name" = "@agentclientprotocol/claude-agent-acp" ]; then
-  printf '{"name":"%s","version":"%s","bin":"index.js","dependencies":{"@anthropic-ai/claude-agent-sdk":"0.3.355"}}' "$name" "$version" > "node_modules/$name/package.json"
-  /bin/cp -R "$HOME/anthropic" node_modules/@anthropic-ai
-fi
 if [ -d "$HOME/dependencies" ]; then
   /bin/cp -R "$HOME/dependencies" node_modules/@openai
   echo 'echo "${CODEX_PATH:-missing}" > "$HOME/override"
@@ -1101,69 +1073,71 @@ fi
     for name in ["node", "npm"] {
         std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o700)).unwrap();
     }
-    let sdk = path.join("anthropic/claude-agent-sdk");
-    let os = if cfg!(target_os = "macos") {
-        "darwin"
-    } else {
-        "linux"
-    };
-    let arch = if cfg!(target_arch = "aarch64") {
-        "arm64"
-    } else {
-        "x64"
-    };
-    let libc = if cfg!(target_env = "musl") {
-        "-musl"
-    } else {
-        ""
-    };
-    let native = sdk.with_file_name(format!("claude-agent-sdk-{os}-{arch}{libc}"));
-    for dir in [&sdk, &native] {
-        std::fs::create_dir_all(dir).unwrap();
-        std::fs::write(dir.join("package.json"), r#"{"version":"0.3.355"}"#).unwrap();
-    }
-    std::fs::write(sdk.join("sdk.mjs"), "").unwrap();
-    std::fs::copy(bin.join("node"), native.join("claude")).unwrap();
-    native
 }
 
-#[cfg(unix)]
 #[tokio::test]
-async fn claude_install_rejects_missing_or_mismatched_native_sdk_and_repairs_incomplete_revision() {
+async fn unknown_cannot_be_installed_or_registered() {
     let root = tempfile::tempdir().unwrap();
     let db = LocalCatalog::at(root.path()).unwrap();
-    let native = npm_fixture(root.path());
-    let dir = root.path().join("宿主 data/agents");
     let mut peer = Peer::new(root.path());
-    let params = json!({"engine":"claude"});
-    let exe = native.join("claude");
-    std::fs::remove_file(&exe).unwrap();
-    for mismatch in [false, true] {
-        if mismatch {
-            std::fs::copy(root.path().join("bin space/node"), &exe).unwrap();
-            std::fs::write(native.join("package.json"), r#"{"version":"0.3.354"}"#).unwrap();
-        }
-        let result = peer.agents(&db, "agents.install", params.clone()).await;
-        assert!(result["error"].is_string(), "{result}");
-        assert!(!dir.join("claude.json").exists());
-    }
-    std::fs::write(native.join("package.json"), r#"{"version":"0.3.355"}"#).unwrap();
-    let install = peer.agents(&db, "agents.install", params.clone()).await;
-    let entry = &install["result"]["agents"][1]["args"][0];
-    let modules = Path::new(entry.as_str().unwrap())
-        .ancestors()
-        .find(|p| p.ends_with("node_modules"))
-        .unwrap();
-    std::fs::remove_file(
-        modules
-            .join("@anthropic-ai")
-            .join(native.file_name().unwrap())
-            .join("claude"),
-    )
-    .unwrap();
-    let repaired = peer.agents(&db, "agents.install", params).await;
-    assert!(repaired["result"]["agents"][1]["args"][0].is_string());
-    assert_ne!(repaired["result"]["agents"][1]["args"][0], *entry);
+    let result = peer
+        .agents(&db, "agents.install", json!({"engine":"unknown"}))
+        .await;
+    assert_eq!(
+        result["error"],
+        "ACP_AGENT_INSTALL_FAILED:仅支持安装精选 Agent"
+    );
+    let registration =
+        json!({"engine":"unknown","name":"Unknown","command":"unknown","args":[],"enabled":false});
+    let result = peer
+        .agents(
+            &db,
+            "agents.configure",
+            json!({"registration":registration}),
+        )
+        .await;
+    assert_eq!(result["error"], "ACP_HOST_REQUEST_FAILED");
+    let dir = root.path().join("宿主 data/agents");
+    let path = dir.join("unknown.json");
+    assert!(!path.exists());
+
+    // 旧版登记即使仍标为启用，也不应重新成为第三方 Agent 或被直接启动。
+    let legacy = register_peer(&dir, "unknown", "normal", true);
+    let original = std::fs::read(&path).unwrap();
+    let page = peer
+        .agents(&db, "agents.list", json!({"cached":true}))
+        .await;
+    assert!(
+        page["result"]["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["engine"] != "unknown")
+    );
+    assert!(
+        peer.agents(&db, "agents.configure", json!({"registration":legacy}))
+            .await["error"]
+            .is_string()
+    );
+    assert!(
+        peer.agents(&db, "agent.inspect", json!({"engine":"unknown"}))
+            .await["error"]
+            .is_string()
+    );
+    assert!(
+        task_request(
+            &mut peer,
+            &db,
+            root.path(),
+            "temporary",
+            "task.start",
+            json!({"engine":"unknown"})
+        )
+        .await["error"]
+            .is_string()
+    );
+    assert_eq!(std::fs::read(path).unwrap(), original);
+    assert!(!dir.join("methods").exists());
     peer.finish(true).await;
 }
 
@@ -1175,15 +1149,15 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
     npm_fixture(root.path());
     std::fs::write(root.path().join("fallback"), "").unwrap();
     let mut peer = Peer::new(root.path());
-    let params = json!({"engine":"claude"});
+    let params = json!({"engine":"acp-codefree-o"});
     let result = peer.agents(&db, "agents.install", params.clone()).await;
-    let row = &result["result"]["agents"][1];
+    let row = &result["result"]["agents"][2];
     assert_eq!(row["installed"], true, "{result}");
     assert_eq!(row["enabled"], false);
     assert_eq!(row["version"], row["installedVersion"]);
     let dir = root.path().join("宿主 data/agents");
-    let runtime = dir.join("runtimes/claude");
-    let file = dir.join("claude.json");
+    let runtime = dir.join("runtimes/acp-codefree-o");
+    let file = dir.join("acp-codefree-o.json");
     let before = std::fs::read(&file).unwrap();
     let second = peer.agents(&db, "agents.install", params.clone()).await;
     assert_eq!(second, result);
@@ -1193,7 +1167,7 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
     assert!(
         calls
             .lines()
-            .all(|line| line.contains("--@anthropic-ai:registry="))
+            .all(|line| line.contains("--@bryanhu:registry="))
     );
     assert!(
         calls
@@ -1213,7 +1187,7 @@ async fn npm_install_retries_in_clean_revision_and_failed_repair_preserves_recor
     assert_eq!(runtime.read_dir().unwrap().count(), 1);
     std::fs::remove_file(root.path().join("broken")).unwrap();
     let repaired = peer.agents(&db, "agents.install", params).await;
-    let new_entry = &repaired["result"]["agents"][1]["args"][0];
+    let new_entry = &repaired["result"]["agents"][2]["args"][0];
     assert_ne!(*new_entry, row["args"][0]);
     assert!(Path::new(new_entry.as_str().unwrap()).is_file());
     let failed = peer
@@ -1276,7 +1250,7 @@ server.listen(0,"127.0.0.1",() => {
     )
     .unwrap();
     let mut peer = Peer::new(root.path());
-    peer.send(json!({"id":1,"method":"agents.install","params":{"engine":"claude"}}))
+    peer.send(json!({"id":1,"method":"agents.install","params":{"engine":"acp-codefree-o"}}))
         .await;
     for _ in 0..2 {
         let frame = peer.read().await;
@@ -1324,7 +1298,7 @@ async fn cancel_install(automatic: bool) {
     std::fs::write(root.path().join("wait"), "").unwrap();
     let mut peer = Peer::new(root.path());
     if automatic {
-        mark_removed(root.path(), &["codex", "claude", "acp-antigravity-acp"]);
+        mark_removed(root.path(), &["codex", "acp-antigravity-acp"]);
         let bin = root.path().join("bin space");
         std::fs::copy(bin.join("node"), bin.join("codefree-o")).unwrap();
         peer.send(json!({"id":1,"method":"agents.list"})).await;
@@ -1374,10 +1348,10 @@ async fn staged_version_is_bound_to_original_revision_and_application_start_time
     let db = LocalCatalog::at(root.path()).unwrap();
     npm_fixture(root.path());
     let dir = root.path().join("宿主 data/agents");
-    let file = dir.join("claude.json");
+    let file = dir.join("acp-codefree-o.json");
     let mut peer = Peer::new(root.path());
     let page = peer
-        .agents(&db, "agents.install", json!({"engine":"claude"}))
+        .agents(&db, "agents.install", json!({"engine":"acp-codefree-o"}))
         .await;
     peer.finish(true).await;
     let mut old: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
@@ -1396,7 +1370,7 @@ async fn staged_version_is_bound_to_original_revision_and_application_start_time
     }
     let cached = json!({"cached":true});
     let current = peer.agents(&db, "agents.list", cached.clone()).await;
-    assert_eq!(current["result"]["agents"][1]["installedVersion"], "0.1.0");
+    assert_eq!(current["result"]["agents"][2]["installedVersion"], "0.1.0");
     peer.finish(true).await;
     let mut restarted = Peer::started(root.path(), "1");
     assert_eq!(
@@ -1406,10 +1380,10 @@ async fn staged_version_is_bound_to_original_revision_and_application_start_time
     restarted.finish(true).await;
     let mut next = Peer::started(root.path(), "4102444800000");
     let after = next.agents(&db, "agents.list", cached).await;
-    let active = &after["result"]["agents"][1];
+    let active = &after["result"]["agents"][2];
     assert_eq!(
         active["installedVersion"],
-        page["result"]["agents"][1]["version"]
+        page["result"]["agents"][2]["version"]
     );
     assert_ne!(active["args"], old["args"]);
     assert_eq!(active["environmentKeys"], json!(["TOKEN"]));
@@ -1492,10 +1466,10 @@ async fn startup_retires_superseded_runtimes_only_without_other_hosts() {
     let mut running = Peer::started(root.path(), "1");
     let cached = json!({"cached":true});
     let list = running.agents(&db, "agents.list", cached.clone()).await;
-    assert_eq!(list["result"]["agents"][3]["installedVersion"], "0.0.1");
+    assert_eq!(list["result"]["agents"][2]["installedVersion"], "0.0.1");
     let mut parallel = Peer::started(root.path(), "4102444800000");
     let list = parallel.agents(&db, "agents.list", cached.clone()).await;
-    assert_eq!(list["result"]["agents"][3]["installedVersion"], version);
+    assert_eq!(list["result"]["agents"][2]["installedVersion"], version);
     assert!(old.exists() && slot("0.0.2").exists());
     parallel.finish(true).await;
     running.finish(true).await;
@@ -1530,7 +1504,7 @@ fn mark_removed(path: &Path, engines: &[&str]) {
 #[tokio::test]
 async fn native_cli_installs_pinned_adapter_without_enabling_until_authenticated() {
     let root = tempfile::tempdir().unwrap();
-    mark_removed(root.path(), &["codex", "claude", "acp-antigravity-acp"]);
+    mark_removed(root.path(), &["codex", "acp-antigravity-acp"]);
     let db = LocalCatalog::at(root.path()).unwrap();
     npm_fixture(root.path());
     std::fs::write(root.path().join("fallback"), "").unwrap();
@@ -1538,7 +1512,7 @@ async fn native_cli_installs_pinned_adapter_without_enabling_until_authenticated
     std::fs::copy(bin.join("node"), bin.join("codefree-o")).unwrap();
     let mut peer = Peer::new(root.path());
     let page = peer.agents(&db, "agents.list", json!({})).await;
-    let row = &page["result"]["agents"][3];
+    let row = &page["result"]["agents"][2];
     assert_eq!(row["installed"], true, "{page}");
     assert_eq!(row["enabled"], false);
     assert!(
@@ -1579,7 +1553,7 @@ async fn concurrent_clicks_share_the_same_installation() {
     npm_fixture(root.path());
     let mut peer = Peer::new(root.path());
     for id in 1..=2 {
-        peer.send(json!({"id":id,"method":"agents.install","params":{"engine":"claude"}}))
+        peer.send(json!({"id":id,"method":"agents.install","params":{"engine":"acp-codefree-o"}}))
             .await;
     }
     let mut results = Vec::new();
@@ -1588,7 +1562,7 @@ async fn concurrent_clicks_share_the_same_installation() {
         if frame.get("catalogId").is_some() {
             peer.send(db.acp_response(frame).await).await;
         } else {
-            assert_eq!(frame["result"]["agents"][1]["installed"], true);
+            assert_eq!(frame["result"]["agents"][2]["installed"], true);
             results.push(frame["result"].clone());
         }
     }
@@ -2065,10 +2039,10 @@ commands.on("line",line=>{
      // 延迟握手，让并发恢复在连接可用前到达。
      const sessionCapabilities={resume:{},options:{},additionalDirectories:{}};
      if(mode!=="resume-pool-no-close")sessionCapabilities.close={};
-     const claude=mode.startsWith("resume-pool-claude"),agy=mode.startsWith("resume-pool-agy");
-     const name=claude?"@agentclientprotocol/claude-agent-acp":agy?"Antigravity ACP Server":mode==="resume-pool-codefree"?"CodeFree O":"@agentclientprotocol/codex-acp";
+     const agy=mode.startsWith("resume-pool-agy");
+     const name=agy?"Antigravity ACP Server":mode==="resume-pool-codefree"?"CodeFree O":"@agentclientprotocol/codex-acp";
      const old=mode.endsWith("-old");
-     const version=claude?(old?"0.119.1":"0.119.2"):agy?(old?"1.6.3":"1.6.4"):(old?"2.17.0":"2.18.0");
+     const version=agy?(old?"1.6.3":"1.6.4"):(old?"2.17.0":"2.18.0");
      const _meta=mode==="resume-pool-codefree"?{"codexly.dev/codefree":1,"codexly.dev/signedIn":true}:undefined;
      const ready=()=>send({id,result:{protocolVersion:1,_meta,agentInfo:{name,version},
        agentCapabilities:{sessionCapabilities,auth:{status:{},logout:{}}}}});
@@ -2229,7 +2203,7 @@ commands.on("line",line=>{
       workdaySchedule:{startTime:mode==="quota-invalid"?"25:00":"09:00",endTime:"18:00",timeZone:"Asia/Shanghai"}}});
  }else if(mode==="native" && method==="providers/list"){
    send({id,result:{providers:[{providerId:"openai",supported:["openai"],required:false,current},
-     {providerId:"main",supported:["anthropic","bedrock","vertex"],required:false,current}]}});
+     {providerId:"main",supported:["vendor-api","bedrock","vertex"],required:false,current}]}});
  }else if(mode==="native" && method==="providers/set"){
    const {baseUrl,apiType,headers}=params;
    if(baseUrl==="https://first.example" && headers?.Authorization!=="Bearer private")process.exit(30);
@@ -2242,7 +2216,7 @@ commands.on("line",line=>{
  }else if(method==="providers/list"){
    send({id,result:{providers:[
      {providerId:"gateway",supported:["openai"],required:false,current,_meta:{token:"private"}},
-     {providerId:"main",supported:["anthropic"],required:true,current:null}
+     {providerId:"main",supported:["vendor-api"],required:true,current:null}
    ]}});
  }else if(method==="providers/set"){
    const {providerId,apiType,baseUrl,headers}=params;
@@ -2286,11 +2260,7 @@ commands.on("line",line=>{
      if(params.sessionId!=="hidden-session" || params.cursorId!==(mode==="resume-cursor-after"?"reply-point":"user-point"))process.exit(64);
    }else if(mode!=="resume-fork" || params.sessionId!=="hidden-session" || params.cwd!==process.cwd() || params.cursorId)process.exit(61);
    const options=configOptions();
-   if(params.configOptions?.length){
-     appendFileSync(log+".fork",JSON.stringify(params.configOptions.map(o=>[o.configId,o.value])));
-     const selected=mode==="resume-cursor-before"?"sonnet":"haiku";
-     options[1]={...options[1],id:"model",currentValue:selected,options:[{value:selected,name:selected}]};
-   }
+   if(params.configOptions?.length)process.exit(64);
    send({id,result:{sessionId:"forked",configOptions:options}});
  }else if(method==="session/load"){
    if(mode==="resume-rewind-load"){
@@ -2309,24 +2279,6 @@ commands.on("line",line=>{
    if(params.sessionId!=="hidden-session" || params.cwd!==process.cwd())process.exit(30);
    const chunk=(sessionUpdate,messageId,text,sessionId=params.sessionId)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate,messageId,content:{type:"text",text}}}});
    chunk("user_message_chunk","private","private","other-session");
-   if(mode==="load-claude-children"){
-     const root=params.sessionId,child="leaf";
-     const emit=(sessionId,update)=>send({method:"session/update",params:{sessionId,update}});
-     const pair=(senderSessionId,recipientSessionId,messageId,text)=>{
-       const message={sessionUpdate:"session_message",senderSessionId,recipientSessionId,messageId,content:[{type:"text",text}]};
-       emit(senderSessionId,{...message,recipientMessageId:messageId});
-       emit(recipientSessionId,{...message,senderMessageId:messageId});
-     };
-     chunk("user_message_chunk","q","检查");
-     emit(root,{sessionUpdate:"subagent_update",sessionId:child,title:"检查文件",description:"Explore",state:{state:"running"}});
-     pair(root,child,"launch","读取文件");
-     emit(child,{sessionUpdate:"tool_call",toolCallId:"read",title:"Read",status:"completed",rawOutput:"文件内容"});
-     pair(child,root,"report","子报告");
-     emit(root,{sessionUpdate:"session_message",messageId:"other",content:[{type:"text",text:"独立消息"}]});
-     chunk("agent_message_chunk","answer","父答复");
-     emit(root,{sessionUpdate:"subagent_update",sessionId:child,state:{state:"idle",stopReason:"end_turn"}});
-     send({id,result:{}});return;
-   }
    if(mode==="load-codex-children"){
      const emit=update=>send({method:"session/update",params:{sessionId:params.sessionId,update}});
      chunk("user_message_chunk","q","检查");
@@ -2764,12 +2716,6 @@ commands.on("line",line=>{
    if(mode==="settings-fail"){send({id,error:{code:-32603,message:"private"}});return;}
    send({id,result:{}});
  }else if(method==="auth/status"){
-   if(mode==="claude-key" || mode==="claude-plan"){
-     const claudeCode=mode==="claude-key"?{kind:"api_key",token:"private"}:{kind:"account",plan:"max",token:"private"};
-     const result={state:"authenticated",accounts:[{active:true,label:"Claude",_meta:{claudeCode}}]};
-     if(mode==="claude-plan")send({method:"auth/status_update",params:result});
-     send({id,result});return;
-   }
    if(mode==="unknown"){
      send({method:"_auth/status_update",params:{authStatus:{kind:"account",label:"old"}}});
      send({id,result:{state:"unknown"}});
@@ -2832,7 +2778,7 @@ async fn doctor_only_initializes_enabled_curated_agents_and_rejects_v2() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("engines/acp/agents");
     register_peer(&dir, "codex", "normal", true);
-    register_peer(&dir, "claude", "v2", false);
+    register_peer(&dir, "acp-antigravity-acp", "v2", false);
     register_peer(&dir, "acp-custom", "v2", true);
     register_peer(&dir, "acp-codefree-o", "codefree-out", true);
     let mut command = Command::new(HOST);
@@ -2934,47 +2880,29 @@ createInterface({input:process.stdin}).on('line',line=>{
    else send({id:2,result:{rateLimitsByLimitId:{
      codex:{primary:{windowDurationMins:10080,usedPercent:100,resetsAt:1800000000}},
      spark:{limitName:"Spark",primary:{windowDurationMins:300,usedPercent:70,resetsAt:1800000060}}}}});
- }else{
-   assert(args.includes("--no-session-persistence")&&args.includes("--strict-mcp-config"));
-   assert.deepEqual(q,{type:"control_request",request_id:"quota",request:{subtype:"get_usage",skip_behaviors:true}});
-   send({type:"control_response",response:{request_id:"quota",subtype:"success",response:{
-     rate_limits_available:true,rate_limits:{five_hour:{utilization:12.5,resets_at:1800000000000},
-     model_scoped:[{display_name:"Test",utilization:50,resets_at:"2027-01-15T16:00:00+08:00"}]}}}});
  }
 });
 "#).unwrap();
-    for (engine, key) in [
-        ("claude", "CLAUDE_CODE_EXECUTABLE"),
-        ("codex", "CODEX_PATH"),
-    ] {
-        let mut record = register_peer(&dir, engine, "minimal", true);
-        record["env"] = json!({"REAL_NODE":record["command"],(key):cli});
-        let file = dir.join(format!("{engine}.json"));
-        std::fs::write(&file, record.to_string()).unwrap();
-        let params = json!({"engine":engine});
-        let page = peer.agents(&db, "agent.quota", params.clone()).await;
-        let view = &page["result"];
-        if engine == "codex" {
-            assert_eq!(view["sevenDay"], 0, "{page}");
-            assert_eq!(view["sevenDayResetAt"], "2027-01-15T08:00:00.000Z");
-            assert_eq!(
-                view["meters"][0],
-                json!({"label":"Spark · 5h","remaining":30,"resetAt":"2027-01-15T08:01:00.000Z"})
-            );
-            record["env"]["SIGNED_OUT"] = json!("1");
-            std::fs::write(file, record.to_string()).unwrap();
-            let login = peer.agents(&db, "agent.quota", params).await;
-            assert_eq!(login["result"]["reason"], "LOGIN_REQUIRED");
-            assert!(!login.to_string().contains("private"));
-        } else {
-            assert_eq!(view["fiveHour"], 87.5, "{page}");
-            assert_eq!(view["fiveHourResetAt"], "2027-01-15T08:00:00.000Z");
-            assert_eq!(
-                view["meters"][0],
-                json!({"label":"Test","remaining":50,"resetAt":"2027-01-15T08:00:00.000Z"})
-            );
-        }
-    }
+    let engine = "codex";
+    let key = "CODEX_PATH";
+    let mut record = register_peer(&dir, engine, "minimal", true);
+    record["env"] = json!({"REAL_NODE":record["command"],(key):cli});
+    let file = dir.join(format!("{engine}.json"));
+    std::fs::write(&file, record.to_string()).unwrap();
+    let params = json!({"engine":engine});
+    let page = peer.agents(&db, "agent.quota", params.clone()).await;
+    let view = &page["result"];
+    assert_eq!(view["sevenDay"], 0, "{page}");
+    assert_eq!(view["sevenDayResetAt"], "2027-01-15T08:00:00.000Z");
+    assert_eq!(
+        view["meters"][0],
+        json!({"label":"Spark · 5h","remaining":30,"resetAt":"2027-01-15T08:01:00.000Z"})
+    );
+    record["env"]["SIGNED_OUT"] = json!("1");
+    std::fs::write(file, record.to_string()).unwrap();
+    let login = peer.agents(&db, "agent.quota", params).await;
+    assert_eq!(login["result"]["reason"], "LOGIN_REQUIRED");
+    assert!(!login.to_string().contains("private"));
     peer.finish(true).await;
 }
 
@@ -3061,17 +2989,12 @@ async fn defaults_map_only_exact_legacy_modes_and_never_write_on_read() {
     let db = LocalCatalog::at(root.path()).unwrap();
     let base = root.path().join("宿主 data");
     let dir = base.join("agents");
-    let legacy = root.path().join("engines/claude");
-    std::fs::create_dir_all(&legacy).unwrap();
-    let old = legacy.join("preferences.json");
-    std::fs::write(&old, r#"{"permissionMode":"plan","unknown":"private"}"#).unwrap();
-    std::fs::write(
-        root.path().join("agent-settings.json"),
-        r#"{"version":1,"global":{"permissionMode":"plan","defaultAgent":"claude"}}"#,
-    )
-    .unwrap();
+    let old = base.join("settings/acp-custom.json");
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    let original = r#"{"version":1,"configured":false,"values":{},"legacy":{"_codexly_v1_mode":"plan","unknown":"private"}}"#;
+    std::fs::write(&old, original).unwrap();
     let mut peer = Peer::new(root.path());
-    for engine in ["codex", "claude"] {
+    for engine in ["codex", "acp-custom"] {
         register_peer(&dir, engine, "modes", true);
         let page = peer
             .agents(&db, "settings.read", json!({"engine":engine}))
@@ -3082,14 +3005,14 @@ async fn defaults_map_only_exact_legacy_modes_and_never_write_on_read() {
             "{page}"
         );
         assert!(!page.to_string().contains("private"));
-        assert!(!base.join("settings").exists());
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), original);
     }
-    let request = |mode: &str| json!({"engine":"claude","changes":{"permissionMode":mode}});
+    let request = |mode: &str| json!({"engine":"acp-custom","changes":{"_codexly_v1_mode":mode}});
     let failed = peer
         .agents(&db, "agent.legacyDefaults", request("allow-all"))
         .await;
     assert!(failed["error"].is_string());
-    assert!(!base.join("settings").exists());
+    assert_eq!(std::fs::read_to_string(&old).unwrap(), original);
     let page = peer
         .agents(&db, "agent.legacyDefaults", request("ask"))
         .await;
@@ -3098,9 +3021,8 @@ async fn defaults_map_only_exact_legacy_modes_and_never_write_on_read() {
         json!({"_codexly_v1_mode":"ask"}),
         "{page}"
     );
-    std::fs::write(&old, "{broken").unwrap();
     let page = peer
-        .agents(&db, "settings.read", json!({"engine":"claude"}))
+        .agents(&db, "settings.read", json!({"engine":"acp-custom"}))
         .await;
     assert_eq!(page["result"]["defaults"]["_codexly_v1_mode"], "ask");
     assert_eq!(page["result"]["unmappedLegacy"], json!(["unknown"]));
@@ -3190,7 +3112,7 @@ async fn defaults_restore_model_before_effort_and_keep_background_sessions_priva
     register_peer(&base.join("agents"), engine, "settings", true);
     std::fs::create_dir_all(base.join("settings")).unwrap();
     let file = base.join("settings/acp-custom.json");
-    let saved = json!({"version":1,"configured":false,"values":{},"legacy":{"model":"b","reasoningEffort":"high","permissionMode":"private"},"retainedValues":{"old":"private"}});
+    let saved = json!({"version":1,"configured":false,"values":{},"legacy":{"model":"b","reasoningEffort":"high","unknownOption":"private"},"retainedValues":{"old":"private"}});
     std::fs::write(&file, saved.to_string()).unwrap();
     let mut peer = Peer::new(root.path());
     let params = json!({"engine":engine});
@@ -3202,7 +3124,7 @@ async fn defaults_restore_model_before_effort_and_keep_background_sessions_priva
     );
     assert_eq!(
         page["result"]["unmappedLegacy"],
-        json!(["permissionMode", "old"])
+        json!(["unknownOption", "old"])
     );
     assert!(!page.to_string().contains("private"));
     let page = peer.agents(&db, "agent.models", params).await;
@@ -3303,28 +3225,6 @@ async fn inspection_preserves_notification_order_and_redacts_vendor_fields() {
             ),
             _ => assert!(profile.get("authStatus").is_none()),
         }
-    }
-    peer.finish(true).await;
-}
-
-#[tokio::test]
-async fn claude_standard_auth_retains_kind_and_plan_without_private_metadata() {
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path().join("宿主 data/agents");
-    let mut peer = Peer::new(root.path());
-    for (mode, expected) in [
-        ("claude-key", json!({"kind":"api_key","label":"Claude"})),
-        (
-            "claude-plan",
-            json!({"kind":"account","label":"Claude","account":{"plan":"max"}}),
-        ),
-    ] {
-        register_peer(&dir, "claude", mode, true);
-        peer.send(json!({"id":1,"method":"agent.inspect","params":{"engine":"claude"}}))
-            .await;
-        let frame = peer.read().await;
-        assert_eq!(frame["result"]["authStatus"], expected);
-        assert!(!frame.to_string().contains("private"));
     }
     peer.finish(true).await;
 }
@@ -3975,11 +3875,8 @@ async fn provider_restore_respects_native_ownership_and_negotiated_capabilities(
     std::fs::create_dir_all(&settings).unwrap();
     let agents = dir.join("agents");
     let mut peer = Peer::new(root.path());
-    for (engine, key, api) in [
-        ("codex", "openai", "openai"),
-        ("claude", "main", "anthropic"),
-        ("claude", "anthropic", "vertex"),
-    ] {
+    {
+        let (engine, key, api) = ("codex", "openai", "openai");
         register_peer(&agents, engine, "normal", true);
         let config = json!({"providerId":key,"apiType":api,"baseUrl":"https://old.example","headers":{"Authorization":"private"}});
         let original =
@@ -4195,124 +4092,81 @@ async fn simultaneous_auth_questions_can_be_declined_out_of_order() {
 
 #[tokio::test]
 async fn native_routes_preserve_accounts_profiles_and_unrelated_settings() {
-    for (engine, key, api, config, original) in [
-        (
-            "codex",
-            "openai",
-            "openai",
-            ".codex/config.toml",
-            "# keep\nprofile='work'\n[profiles.work]\nmodel_provider='mine' # selected\nmodel='keep'\n[model_providers.OpenAI]\nname='mine'\n",
-        ),
-        (
-            "claude",
-            "main",
-            "anthropic",
-            ".claude/settings.json",
-            r#"{"env":{"OTHER":"keep"},"permissions":{"allow":[]}}"#,
-        ),
+    let (engine, key, api, config, original) = (
+        "codex",
+        "openai",
+        "openai",
+        ".codex/config.toml",
+        "# keep\nprofile='work'\n[profiles.work]\nmodel_provider='mine' # selected\nmodel='keep'\n[model_providers.OpenAI]\nname='mine'\n",
+    );
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let dir = root.path().join("宿主 data");
+    register_peer(&dir.join("agents"), engine, "native", true);
+    let path = root.path().join(config);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, original).unwrap();
+    let auth = path.with_file_name("auth.json");
+    std::fs::write(&auth, "account").unwrap();
+    let mut peer = Peer::new(root.path());
+    let mut c = json!({"providerId":key,"apiType":api,"baseUrl":"https://first.example","headers":{"Authorization":"Bearer private"}});
+    for url in [
+        "https://first.example",
+        "https://first.example",
+        "https://second.example",
     ] {
-        let root = tempfile::tempdir().unwrap();
-        let db = LocalCatalog::at(root.path()).unwrap();
-        let dir = root.path().join("宿主 data");
-        register_peer(&dir.join("agents"), engine, "native", true);
-        let path = root.path().join(config);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, original).unwrap();
-        let auth = path.with_file_name(if engine == "codex" {
-            "auth.json"
-        } else {
-            ".credentials.json"
-        });
-        std::fs::write(&auth, "account").unwrap();
-        let mut peer = Peer::new(root.path());
-        let mut c = json!({"providerId":key,"apiType":api,"baseUrl":"https://first.example","headers":{"Authorization":"Bearer private"}});
-        for url in [
-            "https://first.example",
-            "https://first.example",
-            "https://second.example",
-        ] {
-            c["baseUrl"] = json!(url);
-            let response = peer
-                .agents(&db, "providers.set", json!({"engine":engine,"config":c}))
-                .await;
-            assert_eq!(
-                response["result"]["restartRequired"], false,
-                "{engine} {response}"
-            );
-            assert!(!response.to_string().contains("private"));
-            let text = std::fs::read_to_string(&path).unwrap();
-            assert!(text.contains("keep") && text.contains(url));
-            assert_eq!(text.contains("private"), url.contains("first"));
-            if engine == "codex" {
-                assert!(
-                    text.contains("# selected")
-                        && text.contains("model_providers.mine")
-                        && !text.contains("model_providers.Codexly")
-                        && text.contains("name='mine'")
-                )
-            }
-            let page = peer
-                .agents(&db, "providers.list", json!({"engine":engine}))
-                .await;
-            assert!(!page.to_string().contains("private"));
-            assert!(
-                page["result"]["providers"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|p| p["providerId"] == key && p["current"]["baseUrl"] == url)
-            );
-            let profile = peer
-                .agents(&db, "agent.inspect", json!({"engine":engine}))
-                .await;
-            assert!(profile["result"].get("providers").is_none(), "{engine}");
-            assert_eq!(
-                profile["result"]["connection"],
-                json!({"source":"native","apiType":api,"baseUrl":url,"hasCredentials":url.contains("first")})
-            );
-            c.as_object_mut().unwrap().remove("headers");
-        }
-        if engine == "claude" {
-            for api in ["bedrock", "vertex"] {
-                let route = json!({"providerId":"main","apiType":api,"baseUrl":"https://first.example","headers":{"Authorization":"Bearer private"}});
-                let page = peer
-                    .agents(
-                        &db,
-                        "providers.set",
-                        json!({"engine":engine,"config":route}),
-                    )
-                    .await;
-                assert!(page.get("result").is_some(), "{page}");
-                let text = std::fs::read_to_string(&path).unwrap();
-                let vars = serde_json::from_str::<Value>(&text).unwrap()["env"].clone();
-                assert_eq!(vars["OTHER"], "keep");
-                assert_eq!(vars[format!("CLAUDE_CODE_USE_{}", api.to_uppercase())], "1");
-                assert_eq!(
-                    vars.get("AWS_BEARER_TOKEN_BEDROCK").is_some(),
-                    api == "bedrock"
-                );
-                assert_eq!(
-                    vars.get("ANTHROPIC_CUSTOM_HEADERS").is_some(),
-                    api == "vertex"
-                );
-            }
-        }
-        let result = peer
-            .agents(
-                &db,
-                "providers.disable",
-                json!({"engine":engine,"providerId":key}),
-            )
+        c["baseUrl"] = json!(url);
+        let response = peer
+            .agents(&db, "providers.set", json!({"engine":engine,"config":c}))
             .await;
-        assert!(result.get("result").is_some(), "{result}");
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(
-            text.contains("keep") && !text.contains("second.example") && !text.contains("private")
+        assert_eq!(
+            response["result"]["restartRequired"], false,
+            "{engine} {response}"
         );
-        assert_eq!(std::fs::read_to_string(auth).unwrap(), "account");
-        assert!(!dir.join(format!("settings/{engine}.json")).exists());
-        peer.finish(true).await;
+        assert!(!response.to_string().contains("private"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("keep") && text.contains(url));
+        assert_eq!(text.contains("private"), url.contains("first"));
+        assert!(
+            text.contains("# selected")
+                && text.contains("model_providers.mine")
+                && !text.contains("model_providers.Codexly")
+                && text.contains("name='mine'")
+        );
+        let page = peer
+            .agents(&db, "providers.list", json!({"engine":engine}))
+            .await;
+        assert!(!page.to_string().contains("private"));
+        assert!(
+            page["result"]["providers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["providerId"] == key && p["current"]["baseUrl"] == url)
+        );
+        let profile = peer
+            .agents(&db, "agent.inspect", json!({"engine":engine}))
+            .await;
+        assert!(profile["result"].get("providers").is_none(), "{engine}");
+        assert_eq!(
+            profile["result"]["connection"],
+            json!({"source":"native","apiType":api,"baseUrl":url,"hasCredentials":url.contains("first")})
+        );
+        c.as_object_mut().unwrap().remove("headers");
     }
+    let result = peer
+        .agents(
+            &db,
+            "providers.disable",
+            json!({"engine":engine,"providerId":key}),
+        )
+        .await;
+    assert!(result.get("result").is_some(), "{result}");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("keep") && !text.contains("second.example") && !text.contains("private"));
+    assert_eq!(std::fs::read_to_string(auth).unwrap(), "account");
+    assert!(!dir.join(format!("settings/{engine}.json")).exists());
+    peer.finish(true).await;
 }
 
 #[tokio::test]
@@ -4320,11 +4174,11 @@ async fn native_provider_rejects_concurrent_changes_and_invalid_files() {
     let root = tempfile::tempdir().unwrap();
     let db = LocalCatalog::at(root.path()).unwrap();
     let dir = root.path().join("宿主 data/agents");
-    register_peer(&dir, "claude", "native", true);
-    let path = root.path().join(".claude/settings.json");
+    register_peer(&dir, "codex", "native", true);
+    let path = root.path().join(".codex/config.toml");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut peer = Peer::new(root.path());
-    let params = json!({"engine":"claude","config":{"providerId":"main","apiType":"anthropic","baseUrl":"https://second.example"}});
+    let params = json!({"engine":"codex","config":{"providerId":"openai","apiType":"openai","baseUrl":"https://second.example"}});
     peer.send(json!({"id":8,"method":"providers.set","params":params}))
         .await;
     let read = peer.read().await;
@@ -4334,7 +4188,7 @@ async fn native_provider_rejects_concurrent_changes_and_invalid_files() {
             .unwrap()
             .starts_with("native-config:")
     );
-    std::fs::write(&path, "{}").unwrap();
+    std::fs::write(&path, "model = 'changed'").unwrap();
     peer.send(db.acp_response(read).await).await;
     loop {
         let frame = peer.read().await;
@@ -4344,12 +4198,8 @@ async fn native_provider_rejects_concurrent_changes_and_invalid_files() {
         }
         peer.send(db.acp_response(frame).await).await;
     }
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
-    for previous in [
-        "{",
-        r#"{"apiKeyHelper":"external"}"#,
-        r#"{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"private"}}"#,
-    ] {
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "model = 'changed'");
+    for previous in ["{", "profile = 1", "model_provider = 2"] {
         std::fs::write(&path, previous).unwrap();
         let reply = peer.agents(&db, "providers.set", params.clone()).await;
         assert_eq!(reply, json!({"id":7,"error":"ACP_HOST_REQUEST_FAILED"}));
@@ -4363,8 +4213,8 @@ async fn settings_options_reads_do_not_create_sessions_or_mask_agent_errors() {
     let root = tempfile::tempdir().unwrap();
     let db = LocalCatalog::at(root.path()).unwrap();
     let dir = root.path().join("宿主 data/agents");
-    let params = json!({"engine":"claude"});
-    register_peer(&dir, "claude", "settings-options", true);
+    let params = json!({"engine":"acp-custom"});
+    register_peer(&dir, "acp-custom", "settings-options", true);
     let mut peer = Peer::new(root.path());
     let snapshot = peer
         .agents(&db, "settings.snapshot.refresh", params.clone())
@@ -4385,7 +4235,7 @@ async fn settings_options_reads_do_not_create_sessions_or_mask_agent_errors() {
     );
     let mut request = start(root.path(), 1, "temporary");
     request["method"] = json!("settings.preview");
-    request["params"] = json!({"engine":"claude","values":{}});
+    request["params"] = json!({"engine":"acp-custom","values":{}});
     peer.send(request.clone()).await;
     let preview = peer.read().await;
     assert_eq!(
@@ -4393,7 +4243,7 @@ async fn settings_options_reads_do_not_create_sessions_or_mask_agent_errors() {
         json!({"pick":"a","effort":"low","flag":false}),
         "{preview}"
     );
-    register_peer(&dir, "claude", "settings-options-error", true);
+    register_peer(&dir, "acp-custom", "settings-options-error", true);
     let failed = peer.agents(&db, "settings.read", params.clone()).await;
     assert!(failed["error"].is_string() && !failed.to_string().contains("private"));
     assert!(
@@ -4401,7 +4251,7 @@ async fn settings_options_reads_do_not_create_sessions_or_mask_agent_errors() {
             .unwrap()
             .contains("session/new")
     );
-    register_peer(&dir, "claude", "settings-options", true);
+    register_peer(&dir, "acp-custom", "settings-options", true);
     request["params"]["includeCommands"] = json!(true);
     peer.send(request).await;
     let frame = peer.read().await;
@@ -4411,7 +4261,7 @@ async fn settings_options_reads_do_not_create_sessions_or_mask_agent_errors() {
         peer.read().await["result"]["availableCommands"][0]["name"],
         "review"
     );
-    let write = json!({"engine":"claude","values":{"pick":"b","effort":"high"}});
+    let write = json!({"engine":"acp-custom","values":{"pick":"b","effort":"high"}});
     let saved = peer.agents(&db, "settings.write", write.clone()).await;
     assert_eq!(saved["result"]["defaults"], write["values"], "{saved}");
     let read = peer.agents(&db, "settings.read", params).await;
@@ -5387,7 +5237,7 @@ async fn history_codefree_skips_children_and_only_hides_old_automatic_imports() 
     for (id, session, provider) in [
         ("acp-import-acp-codefree-o-old", "old", engine),
         ("manual", "manual", engine),
-        ("another", "root", "claude"),
+        ("another", "root", "acp-other"),
     ] {
         db.call("task.put",json!({"id":id,"provider":provider,"sessionId":session,"projectId":null,"cwd":cwd,"title":"记录","updatedAt":5,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
     }
@@ -6522,36 +6372,6 @@ fn check_children(items: &Value, nested_stop_reason: &str) {
     assert_eq!(items[4]["output"], "成功");
     assert_eq!(items[5]["text"], "嵌套计划");
     assert_eq!(items[6]["text"], "委派");
-}
-
-#[tokio::test]
-async fn claude_history_keeps_linked_messages_in_the_child_transcript() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
-    let db = LocalCatalog::at(root).unwrap();
-    register_peer(
-        &root.join("宿主 data/agents"),
-        "claude",
-        "load-claude-children",
-        true,
-    );
-    db.call("task.put",json!({"id":"chat","provider":"claude","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
-    let mut peer = Peer::new(root);
-    let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"chat"})).await;
-    let items = &page["result"]["turns"][0]["items"];
-    assert_eq!(items.as_array().unwrap().len(), 6, "{items}");
-    assert_eq!(items[1]["description"], "读取文件");
-    assert_eq!(items[1]["parentToolCallId"], "launch");
-    assert_eq!(items[1]["stopReason"], "end_turn");
-    assert_eq!(items[2]["output"], "文件内容");
-    assert_eq!(
-        items[3]["id"],
-        "acp:child:leaf:acp:message:assistant:report"
-    );
-    assert_eq!(items[3]["text"], "子报告");
-    assert_eq!(items[4]["text"], "独立消息");
-    assert_eq!(items[5]["text"], "父答复");
-    peer.finish(true).await;
 }
 
 #[tokio::test]
@@ -10048,14 +9868,6 @@ async fn task_fork_is_idempotent_and_only_uses_native_latest_for_whole_history()
     #[cfg(unix)]
     check_native_latest_fork("acp-antigravity-acp").await;
     check_native_latest_fork("acp-codefree-o").await;
-    check_native_latest_fork("claude").await;
-}
-
-fn claude_fork_source(base: &Path, root: &Path, key: &str) {
-    let journal = base.join("session-initialization");
-    std::fs::create_dir_all(&journal).unwrap();
-    let record = json!({"version":1,"taskId":"src","provider":"claude","projectId":null,"cwd":root,"sessionId":"hidden-session","phase":"done","configuration":{"model":"haiku","effort":"low","mode":"bypassPermissions"}});
-    std::fs::write(journal.join(format!("{key}.json")), record.to_string()).unwrap();
 }
 
 async fn check_native_latest_fork(engine: &str) {
@@ -10081,9 +9893,6 @@ async fn check_native_latest_fork(engine: &str) {
     db.call("task.put",json!({"id":"src","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":true,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
     let hash = |bytes: &[u8]| codexly_service::encoding::encode_lower_hex(Sha256::digest(bytes));
     let key = hash(b"src");
-    if engine == "claude" {
-        claude_fork_source(&base, root, &key);
-    }
     let dir = base.join("history").join(&key);
     let storage = dir.join("content-attachments");
     let blobs = storage.join("blobs").join(&key);
@@ -10186,30 +9995,12 @@ async fn check_native_latest_fork(engine: &str) {
     )
     .await;
     assert!(fork["result"]["task"]["id"].is_string(), "{fork}");
-    if engine == "claude" {
-        assert_eq!(
-            std::fs::read_to_string(agents.join("methods.fork")).unwrap(),
-            r#"[["model","haiku"],["effort","low"]]"#
-        );
-    }
     assert!(!fork.to_string().contains("forked"));
     assert_eq!(
         fork,
         task_request(&mut peer, &db, root, "temporary", "task.fork", latest).await
     );
     let child = fork["result"]["task"]["id"].as_str().unwrap();
-    if engine == "claude" {
-        // 首次发消息前就应能重启恢复。只落盘分支实际确认的选项，不能带入来源权限。
-        let file = base
-            .join("session-initialization")
-            .join(format!("{}.json", hash(child.as_bytes())));
-        let record: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
-        assert_eq!(
-            record["configuration"],
-            json!({"model":"haiku","effort":"low"})
-        );
-        assert_eq!(record["sessionId"], "forked");
-    }
     assert_eq!(
         std::fs::read(
             base.join("history")
@@ -10367,12 +10158,7 @@ async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
         let db = LocalCatalog::at(root).unwrap();
         let base = root.join("宿主 data");
         let agents = base.join("agents");
-        // Claude v1 回放把分支游标锚定在下一条用户消息之前。
-        let engine = if mode == "resume-cursor-before" {
-            "claude"
-        } else {
-            "acp-custom"
-        };
+        let engine = "acp-custom";
         register_peer(&agents, engine, mode, true);
         let mut peer = Peer::new(root);
         db.call("task.put",json!({"id":"src","provider":engine,"projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
@@ -10381,9 +10167,6 @@ async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
             .join(codexly_service::encoding::encode_lower_hex(Sha256::digest(
                 b"src",
             )));
-        if engine == "claude" {
-            claude_fork_source(&base, root, dir.file_name().unwrap().to_str().unwrap());
-        }
         std::fs::create_dir_all(&dir).unwrap();
         let generation = uuid::Uuid::new_v4().to_string();
         let mut body = json!({"id":"a","status":"completed","items":[{"id":"acp:message:assistant:first","role":"assistant","type":"message","text":"首条"}]});
@@ -10463,14 +10246,6 @@ async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
             );
             std::fs::write(&path, original).unwrap();
         }
-        let journal = base
-            .join("session-initialization")
-            .join(target.file_name().unwrap())
-            .with_extension("json");
-        if engine == "claude" {
-            // 模拟历史副本已发布、配置尚未发布时退出。重试应恢复分支实际接受的值，不能再次调用 fork。
-            std::fs::remove_file(&journal).unwrap();
-        }
         let retry = task_request(&mut peer, &db, root, "temporary", "task.fork", params).await;
         assert_eq!(retry["result"]["task"]["id"], attempted["id"], "{retry}");
         let saved = db
@@ -10478,13 +10253,6 @@ async fn task_fork_rechecks_cursor_and_retries_only_catalog_publication() {
             .await
             .unwrap();
         assert_eq!(saved["sessionId"], attempted["sessionId"]);
-        if engine == "claude" {
-            let record: Value = serde_json::from_slice(&std::fs::read(journal).unwrap()).unwrap();
-            assert_eq!(
-                record["configuration"],
-                json!({"model":"sonnet","effort":"low"})
-            );
-        }
         assert!(!target.join("fork-publication.json").exists());
         let methods = std::fs::read_to_string(agents.join("methods")).unwrap();
         assert_eq!(methods.matches("session/load").count(), 1);
@@ -11992,24 +11760,11 @@ async fn legacy_validators_distinguish_global_task_and_turn_permissions() {
         "approvalPolicy":"on-request","defaultModel":"default","modelContextWindow":null,"commitMessagePrompt":"",
         "followUpBehavior":"queue","defaultOpenAppId":"zed","pet":{"enabled":false,"selectedPetId":null}
     }).as_object().unwrap().clone());
-    let claude = json!({"model":"default","permissionMode":"default","reasoningEffort":"","instructions":"","loadProjectSettings":true,"allowedTools":[],"disallowedTools":[]});
     let mut options = task.clone();
     options["approvalPolicy"] = json!({"granular":{"mcp_elicitations":true,"request_permissions":true,"rules":false,"sandbox_approval":true,"skill_approval":false}});
     options["goalMode"] = json!(true);
     let turn = json!({"input":{"type":"prompt","text":"","skills":[],"attachments":[{"id":"x"}]},"options":options});
     for (method, params, field, invalid) in [
-        (
-            "validate.claude",
-            &claude,
-            "/allowedTools",
-            json!(["Read", "Read"]),
-        ),
-        (
-            "validate.claude",
-            &claude,
-            "/model",
-            json!("🙂".repeat(129)),
-        ),
         (
             "validate.global",
             &global,
@@ -12068,11 +11823,11 @@ async fn global_instructions_detect_stale_targets_and_roll_back_failed_catalog_u
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
     let agents = root.join("宿主 data/agents");
-    for engine in ["codex", "claude", "acp-custom"] {
+    for engine in ["codex", "acp-antigravity-acp", "acp-custom"] {
         register_peer(&agents, engine, "normal", true);
     }
     let codex = root.join(".codex/AGENTS.md");
-    let claude = root.join(".claude/CLAUDE.md");
+    let gemini = root.join(".gemini/GEMINI.md");
     fs::create_dir_all(codex.parent().unwrap()).unwrap();
     fs::write(&codex, "initial").unwrap();
     let mut peer = Peer::new(root);
@@ -12098,7 +11853,7 @@ async fn global_instructions_detect_stale_targets_and_roll_back_failed_catalog_u
     .await;
     assert_eq!(stale["error"], "ACP_HOST_REQUEST_FAILED");
     assert_eq!(fs::read_to_string(&codex).unwrap(), original);
-    assert!(!claude.exists());
+    assert!(!gemini.exists());
     let next = task_request(&mut peer, &db, root, "temporary", targets, json!({})).await;
     let params = json!({"version":next["result"]["version"],"content":"第一行\n第二行"});
     let saved = task_request(&mut peer, &db, root, "temporary", save, params).await;
@@ -12109,7 +11864,7 @@ async fn global_instructions_detect_stale_targets_and_roll_back_failed_catalog_u
     let block = "<!-- codexly:global-instructions:start -->\n第一行\n第二行\n<!-- codexly:global-instructions:end -->\n";
     let written = format!("{original}\r\n\r\n{}", block.replace('\n', "\r\n"));
     assert_eq!(fs::read_to_string(&codex).unwrap(), written);
-    assert_eq!(fs::read_to_string(&claude).unwrap(), block);
+    assert_eq!(fs::read_to_string(&gemini).unwrap(), block);
     let current = task_request(&mut peer, &db, root, "temporary", targets, json!({})).await;
     let mut request = start(root, 1, "temporary");
     request["method"] = json!(save);
@@ -12120,7 +11875,7 @@ async fn global_instructions_detect_stale_targets_and_roll_back_failed_catalog_u
         let frame = peer.read().await;
         if frame["operation"] == "app.preferences.patch" {
             assert_eq!(fs::read_to_string(&codex).unwrap(), original);
-            assert_eq!(fs::read_to_string(&claude).unwrap(), "");
+            assert_eq!(fs::read_to_string(&gemini).unwrap(), "");
             failed = true;
             peer.send(json!({"catalogId":frame["catalogId"],"error":"injected failure"}))
                 .await;
@@ -12133,7 +11888,7 @@ async fn global_instructions_detect_stale_targets_and_roll_back_failed_catalog_u
     }
     assert!(failed);
     assert_eq!(fs::read_to_string(&codex).unwrap(), written);
-    assert_eq!(fs::read_to_string(&claude).unwrap(), block);
+    assert_eq!(fs::read_to_string(&gemini).unwrap(), block);
     assert_eq!(
         db.call("app.preferences.read", json!({})).await.unwrap(),
         saved["result"]
@@ -13490,9 +13245,6 @@ async fn process_reuse_is_scoped_to_project_and_config_revision() {
 #[tokio::test]
 async fn workspace_pool_shares_new_sessions_only_in_the_same_project() {
     for (engine, mode) in [
-        ("claude", "resume-pool-claude"),
-        ("claude", "resume-pool-claude-old"),
-        ("claude", "resume-pool-claude-relative"),
         ("acp-codefree-o", "resume-pool-codefree"),
         #[cfg(unix)]
         ("acp-antigravity-acp", "resume-pool-agy"),
@@ -13504,7 +13256,7 @@ async fn workspace_pool_shares_new_sessions_only_in_the_same_project() {
         let db = LocalCatalog::at(root).unwrap();
         let agents = root.join("宿主 data/agents");
         // 自定义入口只应获得工作区内的复用，即使握手声明了受支持的版本。
-        if matches!(mode, "resume-pool-claude" | "resume-pool-codefree") {
+        if mode == "resume-pool-codefree" {
             register_peer(&agents, engine, mode, true);
         } else {
             register_agent_pool(root, engine, mode);
@@ -13589,22 +13341,12 @@ fn register_agent_pool(root: &Path, engine: &str, mode: &str) {
         return register_agy_peer(&agents, mode);
     }
     let mut record = register_peer(&agents, engine, mode, true);
-    let package = if engine == "claude" {
-        "claude-agent-acp"
-    } else {
-        "codex-acp"
-    };
-    let entry = root.join(format!(
-        "node_modules/@agentclientprotocol/{package}/dist/index.js"
-    ));
+    let entry = root.join("node_modules/@agentclientprotocol/codex-acp/dist/index.js");
     std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
     std::fs::write(entry.with_file_name("package.json"), r#"{"type":"module"}"#).unwrap();
     std::fs::copy(record["args"][0].as_str().unwrap(), &entry).unwrap();
     record["args"] = json!([entry]);
     record["env"] = json!({"TEST_MODE":mode,"TEST_LOG":agents.join("methods")});
-    if mode.ends_with("-relative") {
-        record["env"]["CLAUDE_CODE_EXECUTABLE"] = json!("./claude");
-    }
     std::fs::write(agents.join(format!("{engine}.json")), record.to_string()).unwrap();
 }
 
@@ -13826,15 +13568,7 @@ experimental_bearer_token = "current-secret"
 
 #[tokio::test]
 async fn codex_pool_shares_cold_resumes_and_new_sessions_across_projects() {
-    check_agent_pool("codex", "resume-pool").await;
-}
-
-#[tokio::test]
-async fn claude_pool_shares_adapter_across_projects_and_closes_idle_sessions() {
-    check_agent_pool("claude", "resume-pool-claude").await;
-}
-
-async fn check_agent_pool(engine: &str, mode: &str) {
+    let (engine, mode) = ("codex", "resume-pool");
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
@@ -13979,10 +13713,6 @@ async fn check_agent_pool(engine: &str, mode: &str) {
     );
     let log = std::fs::read_to_string(agents.join("methods")).unwrap();
     assert_eq!(log.matches("initialize").count(), 1, "{log}");
-    if engine == "claude" {
-        // 未订阅的普通会话应立即关闭其 CLI，空闲期仅保留父适配器。
-        assert_eq!(log.matches("session/close").count(), 6 + previews, "{log}");
-    }
     // 即使登记文件和摘要没变，显式登出也必须撤销已经没有会话的暖进程。
     task_request(
         &mut peer,
@@ -14554,74 +14284,46 @@ async fn explicit_model_recovers_from_removed_default_and_stale_catalog() {
 
 #[tokio::test]
 async fn native_account_reset_preserves_unrelated_settings_and_failed_login() {
-    for (engine, file, config) in [
-        (
-            "codex",
-            ".codex/config.toml",
-            "model_provider = \"custom\"\nmodel = \"keep\"\n[model_providers.custom]\nname = \"Codexly\"\nbase_url = \"https://gateway.example\"\n",
-        ),
-        (
-            "claude",
-            ".claude/settings.json",
-            r#"{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example","ANTHROPIC_API_KEY":"secret","OTHER":"keep"}}"#,
-        ),
+    let (engine, file, config) = (
+        "codex",
+        ".codex/config.toml",
+        "model_provider = \"custom\"\nmodel = \"keep\"\n[model_providers.custom]\nname = \"Codexly\"\nbase_url = \"https://gateway.example\"\n",
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let dir = root.join("宿主 data/agents");
+    let path = root.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut peer = Peer::new(root);
+    for (method, mode) in [
+        ("agent.authenticate", "fail"),
+        ("agent.authenticate", "normal"),
+        ("agent.logout", "normal"),
     ] {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        let db = LocalCatalog::at(root).unwrap();
-        let dir = root.join("宿主 data/agents");
-        let path = root.join(file);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let mut peer = Peer::new(root);
-        if engine == "claude" {
-            register_peer(&dir, engine, "gateway-login", true);
-            std::fs::write(&path, config).unwrap();
-            let reply = peer
-                .agents(
-                    &db,
-                    "agent.authenticate",
-                    json!({"engine":engine,"methodId":"gateway-login"}),
-                )
-                .await;
+        register_peer(&dir, engine, mode, true);
+        std::fs::write(&path, config).unwrap();
+        let mut params = json!({"engine":engine});
+        if method == "agent.authenticate" {
+            params["methodId"] = json!("api-key");
+            params["credentials"] = json!({"apiKey":"test-key"});
+        }
+        let reply = peer.agents(&db, method, params).await;
+        let after = std::fs::read_to_string(&path).unwrap();
+        if mode == "fail" {
+            assert!(reply.get("error").is_some());
+            assert_eq!(after, config);
+        } else {
             assert_eq!(reply["result"], json!({}), "{reply}");
-            assert_eq!(std::fs::read_to_string(&path).unwrap(), config);
+            assert!(
+                after.contains("model_provider = \"openai\"")
+                    && after.contains("[model_providers.custom]")
+                    && after.contains("keep"),
+                "{after}"
+            );
         }
-        for (method, mode) in [
-            ("agent.authenticate", "fail"),
-            ("agent.authenticate", "normal"),
-            ("agent.logout", "normal"),
-        ] {
-            register_peer(&dir, engine, mode, true);
-            std::fs::write(&path, config).unwrap();
-            let mut params = json!({"engine":engine});
-            if method == "agent.authenticate" {
-                params["methodId"] = json!("api-key");
-                params["credentials"] = json!({"apiKey":"test-key"});
-            }
-            let reply = peer.agents(&db, method, params).await;
-            let after = std::fs::read_to_string(&path).unwrap();
-            if mode == "fail" {
-                assert!(reply.get("error").is_some());
-                assert_eq!(after, config);
-            } else {
-                assert_eq!(reply["result"], json!({}), "{reply}");
-                if engine == "codex" {
-                    assert!(
-                        after.contains("model_provider = \"openai\"")
-                            && after.contains("[model_providers.custom]")
-                            && after.contains("keep"),
-                        "{after}"
-                    );
-                } else {
-                    assert_eq!(
-                        serde_json::from_str::<Value>(&after).unwrap(),
-                        json!({"env":{"OTHER":"keep"}})
-                    );
-                }
-            }
-        }
-        peer.finish(true).await;
     }
+    peer.finish(true).await;
 }
 
 #[tokio::test]

@@ -553,7 +553,7 @@ mod tests {
             )?
             .publish(dir, &CancellationToken::new())
         };
-        assert!(replay("claude", "q1", "检查", "OK").is_none());
+        assert!(replay("acp-custom", "q1", "检查", "OK").is_none());
         assert!(replay("codex", "q1", "检查", "冲突").is_none());
         assert!(replay("codex", "q1", "检\n查", "OK").is_none());
         assert_eq!(read_head(dir).unwrap(), head);

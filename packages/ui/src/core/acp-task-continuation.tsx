@@ -18,7 +18,7 @@ export function useAcpTaskContinuation(
 ) {
   const { client, projectId, taskId, workspace, engine, language } = input;
   const zh = language !== "en";
-  const enabled = useSelectedEngines() ?? ["codex", "claude"];
+  const enabled = useSelectedEngines() ?? ["codex"];
   const engines: readonly AgentEngine[] = enabled.includes(engine) ? enabled : [engine, ...enabled];
   const [selection, select] = useState<{
     taskId: string;

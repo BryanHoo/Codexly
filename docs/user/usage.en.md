@@ -154,7 +154,7 @@ Settings are organized into three groups:
 
 - **Shared** includes General (appearance, language, background, editor, notifications, plus desktop autostart, tray icon, and temporary workspace folder), Saved prompts, and Workbench pet.
 - In **AI generation**, set the default agent and model and control task titles, Git commit messages, and prompt optimization independently. Leave custom instructions blank to use the built-in prompts. Each custom instruction can contain up to 4,000 characters.
-- **Agents**: ACP (install, update, remove, authenticate, custom API routing, enable switch, and session defaults) and Global instructions (preview and sync native global instruction files such as `AGENTS.md` and `CLAUDE.md` for enabled agents).
+- **Agents**: ACP (install, update, remove, authenticate, custom API routing, enable switch, and session defaults) and Global instructions (preview and sync native global instruction files such as `AGENTS.md` for enabled agents).
 - **Application**: LAN access (Web LAN mode only, to log out of the current pairing) and About (versions, update checks, and diagnostic ZIP export).
 
 Under **Settings → General**, you can change the **Product name** and **Brand logo**. Upload a PNG, JPEG, or WebP up to 2 MB. Remove the custom logo to restore the default icon.
@@ -163,7 +163,7 @@ On desktop, toggle **Settings → General → Show status bar icon** to control 
 
 New sessions use the defaults in **Settings → ACP**. Selecting a model or approval policy in an existing task saves the choice immediately for that session. Available models and reasoning levels depend on the agent. [ACP agents (中文)](agents.md)
 
-Open the agent’s details in **Settings → ACP** to edit its provider or repair a failed connection. If the new API address requires authentication, enter its key when you save. Codex and Claude save custom API settings to the agent’s native configuration on the computer hosting Codexly. After a provider switch, resuming an existing task sends conversation context to the current service for Codex and for CodeFree O when its native configuration explicitly selects a provider and model. [Authentication and configuration (中文)](agents.md#认证默认配置与全局指令)
+Open the agent’s details in **Settings → ACP** to edit its provider or repair a failed connection. If the new API address requires authentication, enter its key when you save. Codex saves custom API settings to the agent’s native configuration on the computer hosting Codexly. After a provider switch, resuming an existing task sends conversation context to the current service for Codex and for CodeFree O when its native configuration explicitly selects a provider and model. [Authentication and configuration (中文)](agents.md#认证默认配置与全局指令)
 
 Turn off an agent in **Settings → ACP** to disconnect it and block connections from chats and background tasks. The session history is retained. Turn the agent back on to reconnect, and follow any authentication prompts.
 

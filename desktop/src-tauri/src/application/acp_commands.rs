@@ -18,7 +18,7 @@ impl AcpDesktopRuntime {
 /// 只读能力入口不接收工作目录或程序路径；认证与配置写入使用后续独立命令。
 #[tauri::command]
 pub async fn read_acp_agent(app: AppHandle, engine: String) -> Result<Value, AppError> {
-    if !crate::infrastructure::acp_runtime::valid_agent_engine(&engine) {
+    if !codexly_service::valid_agent_engine(&engine) {
         return Err(AppError::Acp("Invalid ACP engine".into()));
     }
     app.state::<AppState>()
@@ -29,7 +29,7 @@ pub async fn read_acp_agent(app: AppHandle, engine: String) -> Result<Value, App
 }
 
 fn settings_params(engine: &str, method: &str, params: Value) -> Result<Value, AppError> {
-    if !crate::infrastructure::acp_runtime::valid_agent_engine(engine)
+    if !codexly_service::valid_agent_engine(engine)
         || !matches!(
             method,
             "agent.inspect"
@@ -216,7 +216,7 @@ mod tests {
         let oversized = format!("{prefix}{}", "中".repeat(32768));
         assert!(
             settings_params(
-                "claude",
+                "acp-antigravity-acp",
                 "settings.preview",
                 json!({"projectId":"p","values":{},"workspacePath":allowed})
             )
@@ -224,7 +224,7 @@ mod tests {
         );
         assert!(
             settings_params(
-                "claude",
+                "acp-antigravity-acp",
                 "settings.preview",
                 json!({"projectId":"p","values":{},"workspacePath":oversized})
             )
@@ -232,7 +232,7 @@ mod tests {
         );
         assert!(
             settings_params(
-                "claude",
+                "acp-antigravity-acp",
                 "settings.preview",
                 json!({"projectId":"p","values":{"enabled":false},"includeCommands":true})
             )
@@ -240,16 +240,23 @@ mod tests {
         );
         assert!(
             settings_params(
-                "claude",
+                "acp-antigravity-acp",
                 "settings.preview",
                 json!({"projectId":"p","values":{},"includeCommands":"true"})
             )
             .is_err()
         );
-        assert!(settings_params("claude", "settings.preview", json!({"values":{}})).is_err());
         assert!(
             settings_params(
-                "claude",
+                "acp-antigravity-acp",
+                "settings.preview",
+                json!({"values":{}})
+            )
+            .is_err()
+        );
+        assert!(
+            settings_params(
+                "acp-antigravity-acp",
                 "settings.preview",
                 json!({"projectId":"p","values":{},"cwd":"/secret"})
             )
@@ -268,6 +275,7 @@ mod tests {
             .is_ok()
         );
         assert!(settings_params("unknown", "settings.read", json!({})).is_err());
+        assert!(settings_params("unsupported", "agent.inspect", json!({})).is_err());
         assert_eq!(
             settings_params("codex", "agent.logout", json!({})).unwrap(),
             json!({"engine":"codex"})
@@ -276,13 +284,13 @@ mod tests {
             settings_params(
                 "codex",
                 "settings.write",
-                json!({"engine":"claude","values":{}})
+                json!({"engine":"acp-antigravity-acp","values":{}})
             )
             .is_err()
         );
         let values = json!({"values":{"model":"m","enabled":false}});
-        let result = settings_params("claude", "settings.write", values).unwrap();
-        assert_eq!(result["engine"], "claude");
+        let result = settings_params("acp-antigravity-acp", "settings.write", values).unwrap();
+        assert_eq!(result["engine"], "acp-antigravity-acp");
         assert_eq!(result["values"]["enabled"], false);
     }
 }

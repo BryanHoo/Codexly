@@ -14,7 +14,7 @@ it("旧偏好缺少开关时沿用生成默认值，显式禁用优先", () => {
 
 it("应用偏好保留原始模型和 null，拒绝缺失宠物身份、未知字段及未配对修改", () => {
   for (const value of [
-    { defaultAgent: "claude", defaultModel: "raw/model" },
+    { defaultAgent: "acp-fixture", defaultModel: "raw/model" },
     { defaultAgent: "codex", defaultModel: null },
     { pet: { enabled: false, selectedPetId: null } },
   ])
@@ -22,7 +22,7 @@ it("应用偏好保留原始模型和 null，拒绝缺失宠物身份、未知�
   for (const value of [
     {},
     { defaultModel: "x" },
-    { defaultAgent: "claude" },
+    { defaultAgent: "acp-fixture" },
     { model: "x" },
     { pet: { enabled: true, selectedPetId: null } },
   ])

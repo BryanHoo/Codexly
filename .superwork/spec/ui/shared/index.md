@@ -24,7 +24,7 @@
 - [ ] 交互变更同步检查 Web / 移动与桌面，核对焦点、滚动、触控、键盘及流式追加行为。
 - [ ] 仅有聊天时隐藏标签栏；存在文档标签时聊天始终首位且可见；常规批量关闭保留固定项，显式关闭固定文件也不能关闭聊天。批量关闭经过单次保存保护，失败整批保留；拖动仅在放下时提交顺序，不逐帧刷新 React。交互约定与验证见 [文档工作区](../../../../docs/internals/document-workspace.md)。
 - [ ] 工作台左栏和中栏底栏共用高度与纵向留白，保持底边及内容中心线对齐；桌面底栏通过 Portal 移出文档容器时，单独保留输入框阴影的绘制空间。
-- [ ] 仅启用 Codex 或 Claude 时，两端中栏输入框不挂载引擎选择器，直接跳过选择记忆的读写与切换推导；历史会话和已保存计划保留原引擎。仅 Codex 时不监听、刷新或探测 Claude 配置，仅 Claude 时仍加载发送所需的模型和权限。回归入口为 Web 的 `engine-composer-activation.test.tsx`、`scheduled-engine-composer.test.tsx` 及桌面 `engine-composer-performance.browser.test.tsx`。
+- [ ] 两端仅展示已启用的 Agent。已保存的计划保留原引擎，不能自动切换执行身份。
 - [ ] 执行 `pnpm exec vitest run packages/ui/src`、`pnpm typecheck`、`pnpm lint:architecture`；布局 / 交互变化运行根 `pnpm test:e2e` 与 `pnpm --dir desktop test:browser`。
 - [ ] 快捷键帮助共用弹窗与中英文文案，平台只选择实际支持的命令。分屏统一使用 Alt（macOS 为 Option）+Shift+方向键，匹配与显示共用 Frontend Core 定义，不抢占浏览器原有 Cmd/Ctrl+Alt+方向键。Web 回归为 `app-shell-keyboard-shortcuts.spec.ts`。
 - [ ] 性能变更补充根性能套件及两端构建预算；根 Vitest 不替代浏览器布局验证。
@@ -91,9 +91,9 @@
 
 ## ACP 统一配置入口
 
-- Web、移动浏览器与桌面设置导航统一使用 ACP；不再展示 Codex / Claude 的独立模型服务、智能体配置和个性化子菜单。旧 section 跳转通过 `resolveSettingsSection` 保留引擎归属并进入统一页面。
+- Web、移动浏览器与桌面设置导航统一使用 ACP；不再展示 Codex 的独立模型服务、智能体配置和个性化子菜单。旧 section 跳转通过 `resolveSettingsSection` 保留引擎归属并进入统一页面。
 - 共用 `core/acp-settings-panel.tsx`：左侧选择和开关 Agent，右侧以紧凑设置行展示原生认证、自定义供应商和新会话默认值，版本收进标题行。仅呈现实际支持的 Agent，不虚构安装、登录或注销状态。
-- 全局指令在设置的「智能体」分组中与「ACP」并列，可通过设置搜索直接进入。缺少应用偏好时，启动导入按 Codex 覆盖文件、Codex 普通指令、Claude 用户级指令的顺序选择首份非空指令。带标记的文件仅导入 Codexly 区块。已保存或清空的应用偏好优先。
+- 全局指令在设置的「智能体」分组中与「ACP」并列，可通过设置搜索直接进入。缺少应用偏好时，启动导入按 Codex 覆盖文件、Codex 普通指令的顺序选择首份非空指令。带标记的文件仅导入 Codexly 区块。已保存或清空的应用偏好优先。
 - 两端保存前列出已启用 Agent 的原生文件及同步区块、创建文件或移除区块动作。确认后由共享 ACP 适配器校验文件版本，仅追加、更新或移除 Codexly 管理的 Markdown 区块，保留区块外的用户正文。Agent 按原生机制加载文件。回归见 [原生文件同步](../../../../crates/acp-host/tests/stdio.rs) 和 [跨端全局指令](../../../../desktop/tests/browser/acp-global-instructions.browser.test.tsx)。
 - 同一个 ACP 连接上的同一个会话，在成功完成包含全局指令的回合后沿用上下文。更新指令、重新绑定会话或执行原生斜杠命令后，下一个普通回合重新发送当前指令。首次发送若失败或取消，下一轮重试。
 - 自动发现、目录安装和自定义登记的 Agent 默认关闭。关闭时仍可打开连接配置，确认账号或自定义 API 后才允许启用；目录宿主在启用时再次核验。选中 Agent 才发起检测请求。配置按 Agent 返回的 `configOptions` 原始顺序、类型和选项呈现，不硬编码模型或权限。
@@ -124,7 +124,7 @@
 
 - 整个设置使用共享 `SettingsDialog` 宽模态弹窗，背景工作台保留布局与状态，快捷键遵守模态边界；关闭按钮、Escape 和导航统一经过保存屏障，嵌套弹窗优先关闭并恢复焦点。
 - Agent 列表无搜索框；选择行与启用开关为独立控件。启用成功后才保存选择，失败保留关闭状态；停用只更新选择，保留已有配置及会话，至少保留一个引擎。
-- 迁移和无效默认项的内部键名（如 `loadProjectSettings`）不得进入设置提示或原始错误文案，原值继续保留在宿主供兼容恢复。
+- 迁移和无效默认项的内部键名不得进入设置提示或原始错误文案，原值继续保留在宿主供兼容恢复。
 
 - ACP 空字符串选项在界面显示“默认”，共享 Select 内部使用非空编码以兼容组件约束，传输和持久化必须保留原始空字符串。
 
@@ -189,6 +189,6 @@
 
 ## ACP 可添加目录与未选择时的默认值
 
-- Web、移动浏览器与桌面共用添加弹窗；只允许展示 Codex、Claude、Google Antigravity（`acp-antigravity-acp`）、CodeFree O（`acp-codefree-o`），按此顺序排列。搜索和已安装过滤不能改变其相对顺序；不开放自定义 Agent 添加入口。
+- Web、移动浏览器与桌面共用添加弹窗；只允许展示 Codex、Google Antigravity（`acp-antigravity-acp`）、CodeFree O（`acp-codefree-o`），按此顺序排列。搜索和已安装过滤不能改变其相对顺序；不开放自定义 Agent 添加入口。
 - 未保存 Agent 选择时，优先使用已启用的 Codex；Codex 不可用时使用当前已启用列表首项，空目录继续禁止提交。用户明确保存的选择、接续来源及历史会话身份优先，不因默认值变化改写。
 - 回归入口：`packages/frontend-core/src/acp-draft-engine.test.ts` 和 `desktop/tests/browser/acp-catalog.browser.test.tsx`，后者覆盖乱序目录、额外 Agent 排除、搜索、安装及 Chromium/WebKit 宽窄屏。

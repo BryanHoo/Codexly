@@ -22,7 +22,7 @@ function fixture() {
     subscribeAcpPlans: vi.fn(() => () => {}),
     listAcpPlans: vi.fn(async () => ({
       data: [
-        { scheduleId: "plan/id", name: "巡检", projectId: "p", engine: "claude", nextRunAt: null },
+        { scheduleId: "plan/id", name: "巡检", projectId: "p", engine: "acp-fixture", nextRunAt: null },
       ],
       nextCursor: null,
     })),

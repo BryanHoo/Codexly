@@ -104,6 +104,9 @@ fn relink(db: &Connection, p: &Value) -> Result<Value, CatalogError> {
     read(db, "managed_projects", id)
 }
 fn put_task(db: &Connection, t: &Value) -> Result<Value, CatalogError> {
+    if !crate::valid_agent_engine(string(t, "provider")?) {
+        return Err(CatalogError::InvalidMessage);
+    }
     assert_immutable_binding(&read(db, "managed_tasks", string(t, "id")?)?, t)?;
     db.execute(
         "INSERT INTO managed_tasks VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",

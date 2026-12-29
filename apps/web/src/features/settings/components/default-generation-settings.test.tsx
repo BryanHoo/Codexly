@@ -18,18 +18,18 @@ function render(engines: readonly AgentEngine[]) {
 }
 
 it("shows the agent selector only when both agents are enabled", () => {
-  expect(render(["codex", "claude"])).toContain('aria-label="默认 Agent"');
-  for (const engine of ["codex", "claude"] as const) {
+  expect(render(["codex", "acp-fixture"])).toContain('aria-label="默认 Agent"');
+  for (const engine of ["codex", "acp-fixture"] as const) {
     const html = render([engine]);
     expect(html).not.toContain('aria-label="默认 Agent"');
     expect(html).toContain('aria-label="默认模型"');
-    expect(html).toContain(engine === "codex" ? "gpt-6-luna" : "Haiku");
+    expect(html).toContain("gpt-6-luna");
     expect(html.match(/data-slot="select-trigger"/g)).toHaveLength(1);
   }
 });
 
 it("uses shared select triggers for both generation settings", () => {
-  const html = render(["codex", "claude"]);
+  const html = render(["codex", "acp-fixture"]);
   expect(html.match(/data-slot="select-trigger"/g)).toHaveLength(2);
   expect(html.match(/role="combobox"/g)).toHaveLength(2);
   expect(html).toContain('aria-label="默认 Agent"');

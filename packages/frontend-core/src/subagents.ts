@@ -1,7 +1,6 @@
 import type { AgentItem } from "@codexly/protocol";
 import {
   delegationResult,
-  isClaudeAgentReceipt,
   getAcpSubagentStatus,
   isAcpSubagentItemId,
   isAcpSubagentLaunchReceipt,
@@ -288,7 +287,6 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
     const turn: SubagentTurn = { hidden: new Set(), entries: [] };
     if (list.length) turns.set(id, turn);
     let waitParents: Set<string> | undefined;
-    let claudeChildren: Set<string> | undefined;
     for (const signal of list) {
       const { key } = signal;
       if ("waitSender" in signal) {
@@ -327,17 +325,6 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
       }
       const { op, item } = signal;
       const call = calls?.get(item.id);
-      let receipt = false;
-      if (state.snapshotMetadata?.engine === "claude" && op.agents[0]?.embedded) {
-        claudeChildren ??= new Set(
-          list.flatMap(({ item }) => (item.type === "acp_subagent" ? [item.sessionId] : [])),
-        );
-        receipt = isClaudeAgentReceipt(item, claudeChildren);
-        if (receipt && !call) {
-          turn.hidden.add(key);
-          continue;
-        }
-      }
       const embedded = getEmbeddedSubagentReference(item);
       // 只有明确的来源关联才把工具回执和原生公告归为同一项委派。昵称和任务描述不参与匹配。
       const result = !call && op.agents[0]?.embedded ? delegationResult(item) : undefined;
@@ -348,7 +335,7 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
         // 原生公告可能比工具回执晚到，已打开的工具详情也要接续到原生记录。
         byOrigin.set(JSON.stringify([key, item.id]), entry);
         if (op.prompt) entry.prompt ??= op.prompt;
-        if (!receipt) (entry.operations ??= []).push({ key, item });
+        (entry.operations ??= []).push({ key, item });
         turn.hidden.add(key);
         continue;
       }
@@ -462,19 +449,4 @@ function projectSubagents(sources: TurnSignals[], state: SubagentState): Subagen
   };
   for (const root of roots) visit(root, "");
   return { turns, roots, byOrigin };
-}
-
-/** 无新用户输入的续跑可能合并多个原生回合，共用第一个入口。 */
-export function mergeSubagentTurns(
-  turns: readonly (SubagentTurn | undefined)[],
-): SubagentTurn | undefined {
-  const active = turns.filter((turn) => turn !== undefined);
-  if (active.length < 2) return active[0];
-  const anchors = active.flatMap((turn) => (turn.anchor ? [turn.anchor] : []));
-  const anchor = anchors.shift();
-  return {
-    ...(anchor ? { anchor } : {}),
-    hidden: new Set([...anchors, ...active.flatMap((turn) => [...turn.hidden])]),
-    entries: active.flatMap((turn) => turn.entries),
-  };
 }

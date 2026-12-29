@@ -8,13 +8,9 @@ export type GitWorkspaceTranslate = (
   values?: Record<string, string | number>,
 ) => string;
 
-export function buildCommitMessageRequest(
-  draft: CommitDraft,
-  claudeOnly: boolean,
-): GenerateCommitMessageRequest {
+export function buildCommitMessageRequest(draft: CommitDraft): GenerateCommitMessageRequest {
   const paths = [...draft.selectedPaths];
   return {
-    ...(claudeOnly ? { engine: "claude" as const } : {}),
     expectedSnapshot: draft.snapshot,
     paths,
   };

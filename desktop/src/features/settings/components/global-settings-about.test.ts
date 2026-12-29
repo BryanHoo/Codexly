@@ -21,11 +21,11 @@ const appInfo = {
 
 describe("GlobalSettingsAbout", () => {
   it.each([
-    ["zh-CN", "Codex 版本", "Claude 版本", "软件更新"],
-    ["en", "Codex version", "Claude version", "Software update"],
+    ["zh-CN", "Codex 版本", "软件更新"],
+    ["en", "Codex version", "Software update"],
   ] as const)(
     "only displays the application version in %s",
-    async (language, codex, claude, update) => {
+    async (language, codex, update) => {
       await i18n.changeLanguage(language);
       const markup = renderToStaticMarkup(
         createElement(
@@ -44,11 +44,9 @@ describe("GlobalSettingsAbout", () => {
       );
       expect(markup).toContain(appInfo.appVersion);
       expect(markup).not.toContain(codex);
-      expect(markup).not.toContain(claude);
       const labels = settingsSectionSearchKeys.about.map((key) => i18n.t(key, { ns: "settings" }));
       expect(labels).toContain(update);
       expect(labels).not.toContain(codex);
-      expect(labels).not.toContain(claude);
     },
   );
 });

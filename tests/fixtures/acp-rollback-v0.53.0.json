@@ -81,16 +81,8 @@
         ]
       },
       "defaultAgent": {
-        "anyOf": [
-          {
-            "const": "codex",
-            "type": "string"
-          },
-          {
-            "const": "claude",
-            "type": "string"
-          }
-        ]
+        "const": "codex",
+        "type": "string"
       },
       "modelContextWindow": {
         "anyOf": [
@@ -276,45 +268,6 @@
     "type": "object",
     "required": ["approvalPolicy", "approvalsReviewer", "model", "reasoningEffort", "sandboxMode"],
     "properties": {
-      "engineOptions": {
-        "additionalProperties": false,
-        "type": "object",
-        "required": ["engine", "permissionMode"],
-        "properties": {
-          "engine": {
-            "const": "claude",
-            "type": "string"
-          },
-          "permissionMode": {
-            "anyOf": [
-              {
-                "const": "default",
-                "type": "string"
-              },
-              {
-                "const": "auto",
-                "type": "string"
-              },
-              {
-                "const": "acceptEdits",
-                "type": "string"
-              },
-              {
-                "const": "plan",
-                "type": "string"
-              },
-              {
-                "const": "dontAsk",
-                "type": "string"
-              },
-              {
-                "const": "bypassPermissions",
-                "type": "string"
-              }
-            ]
-          }
-        }
-      },
       "approvalPolicy": {
         "anyOf": [
           {

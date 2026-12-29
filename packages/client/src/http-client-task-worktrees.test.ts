@@ -3,7 +3,7 @@ import { CodexlyClient } from "./http-client.js";
 import { jsonResponse, projectRootPath } from "./http-client.test-support.js";
 
 describe("CodexlyClient task worktrees", () => {
-  it.each(["claude", "codex"] as const)(
+  it.each(["acp-fixture", "codex"] as const)(
     "creates a %s worktree task under the original Project",
     async (engine) => {
       const worktreePath = "/workspace/Codexly-feature";

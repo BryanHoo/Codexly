@@ -7,7 +7,7 @@ class Client extends TauriSidebarClient {
     return Promise.resolve(this.mode);
   }
 }
-it.each(["codex", "claude"] as const)(
+it.each(["codex", "acp-fixture"] as const)(
   "%s 工作树创建明确选择 ACP，保留路径和实际响应",
   async (engine) => {
     const response = { task: { id: "acp-task", engine, workspacePath: "C:\\项目\\树" } };

@@ -98,10 +98,10 @@ it("merges Web and desktop WAL histories once and shares subsequent commits", as
     .run(
       "desktop-task",
       "desktop-project",
-      "Claude 历史",
+      "fixture 历史",
       "/workspace",
-      "claude",
-      "claude-session",
+      "acp-fixture",
+      "acp-fixture-session",
       2,
       1,
       0,
@@ -130,8 +130,8 @@ it("merges Web and desktop WAL histories once and shares subsequent commits", as
       settings: {},
     }),
   );
-  await mkdir(join(web, "engines", "claude"), { recursive: true });
-  await writeFile(join(web, "engines", "claude", "history.json"), "history");
+  await mkdir(join(web, "engines", "acp-fixture"), { recursive: true });
+  await writeFile(join(web, "engines", "acp-fixture", "history.json"), "history");
   let repository: Database | undefined;
   try {
     repository = await migrate(target, [web, desktop]);
@@ -159,7 +159,7 @@ it("merges Web and desktop WAL histories once and shares subsequent commits", as
       ),
     ).toMatchObject({ projectId: "web-project" });
     expect(
-      await readFile(join(root, ".codexly", "engines", "claude", "history.json"), "utf8"),
+      await readFile(join(root, ".codexly", "engines", "acp-fixture", "history.json"), "utf8"),
     ).toBe("history");
     const external = new Database(target);
     external

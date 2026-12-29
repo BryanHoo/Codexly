@@ -12,7 +12,6 @@ Var CodexlyRuntimeCleanupFailed
   !insertmacro ${action} "runtime\codex\codex-resources\codex-command-runner.exe"
   !insertmacro ${action} "runtime\codex\codex-resources\codex-windows-sandbox-setup.exe"
   !insertmacro ${action} "runtime\codex\codex-resources\voice\bin\codex-voice-host.exe"
-  !insertmacro ${action} "runtime\claude\claude.exe"
 !macroend
 
 !macro CodexlyMatchRuntime relativePath

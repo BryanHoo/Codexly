@@ -66,7 +66,7 @@ export function SubagentContent({
   const { t } = useAgentTranslation();
   // 折叠期间不读取内嵌回合，也不序列化不断增长的原始 output。
   const turn = item && renderItem ? getEmbeddedSubagentTurn(item) : undefined;
-  // Claude 有界预览可能在初始提示词前插入省略标记；只检查固定位置，避免逐次扫描历史。
+  // 有界预览可能在初始提示词前插入省略标记；只检查固定位置，避免逐次扫描历史。
   const initialPromptIndex = turn && turn.items[0]?.id === `${turn.id}:rendering-omitted` ? 1 : 0;
   const structuredOutput =
     item === undefined ||

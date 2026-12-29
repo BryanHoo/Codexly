@@ -1,6 +1,5 @@
 // 旧 Web 设置接口使用 TypeBox 的封闭对象契约，缺少必填字段、显式 null 和未知字段分别处理。
 use serde_json::Value;
-use std::collections::HashSet;
 
 fn text(v: &Value, min: usize, max: usize) -> bool {
     v.as_str()
@@ -19,58 +18,6 @@ fn window(v: &Value, min: u64, max: u64) -> bool {
     v.is_null()
         || v.as_f64()
             .is_some_and(|n| n.fract() == 0. && n >= min as f64 && n <= max as f64)
-}
-
-fn permission(v: &Value) -> bool {
-    matches!(
-        v.as_str(),
-        Some("default" | "auto" | "acceptEdits" | "plan" | "dontAsk" | "bypassPermissions")
-    )
-}
-
-fn claude(p: &Value) -> bool {
-    let Some(fields) = p.as_object() else {
-        return false;
-    };
-    let required = [
-        "model",
-        "reasoningEffort",
-        "permissionMode",
-        "instructions",
-        "loadProjectSettings",
-        "allowedTools",
-        "disallowedTools",
-    ];
-    required.iter().all(|key| fields.contains_key(*key))
-        && fields.iter().all(|(key, v)| match key.as_str() {
-            "model" => text(v, 1, 256),
-            "reasoningEffort" => matches!(
-                v.as_str(),
-                Some("" | "low" | "medium" | "high" | "xhigh" | "max")
-            ),
-            "permissionMode" => permission(v),
-            "instructions" => text(v, 0, 32000),
-            "loadProjectSettings" => v.is_boolean(),
-            "allowedTools" | "disallowedTools" => v.as_array().is_some_and(|tools| {
-                let mut seen = HashSet::new();
-                tools.len() <= 128
-                    && tools
-                        .iter()
-                        .all(|t| text(t, 1, 256) && seen.insert(t.as_str()))
-            }),
-            "modelAliases" => {
-                size(v, 3)
-                    && ["opus", "sonnet", "haiku"]
-                        .iter()
-                        .all(|k| text(&v[*k], 0, 256))
-            }
-            "environmentOverrides" => v
-                .as_array()
-                .is_some_and(|a| a.len() <= 32 && a.iter().all(|s| text(s, 0, 128))),
-            "modelContextWindow" => window(v, 1, 9_007_199_254_740_991),
-            "autoCompactWindow" => window(v, 100000, 1000000),
-            _ => false,
-        })
 }
 
 fn approval(v: &Value, global: bool) -> bool {
@@ -149,15 +96,9 @@ fn settings(method: &str, v: &Value) -> bool {
         | "defaultOpenAppId"
         | "followUpBehavior"
         | "pet" => global,
-        "defaultAgent" => global && matches!(value.as_str(), Some("codex" | "claude")),
+        "defaultAgent" => global && value == "codex",
         "taskTitlePrompt" | "promptOptimizationPrompt" => global && text(value, 0, 4000),
         "fastMode" if global || method == "validate.project" => true,
-        "engineOptions" => {
-            matches!(method, "validate.task" | "validate.turn")
-                && size(value, 2)
-                && value["engine"] == "claude"
-                && permission(&value["permissionMode"])
-        }
         "fastMode" | "goalMode" => method == "validate.turn" && value == true,
         "collaborationMode" => method == "validate.turn" && value == "plan",
         _ => false,
@@ -181,7 +122,6 @@ fn prompt(input: &Value) -> bool {
 
 pub(super) fn check(method: &str, p: &Value) -> bool {
     match method {
-        "validate.claude" => claude(p),
         "validate.turn" => size(p, 2) && prompt(&p["input"]) && settings(method, &p["options"]),
         "validate.global" | "validate.project" | "validate.task" => settings(method, p),
         _ => false,

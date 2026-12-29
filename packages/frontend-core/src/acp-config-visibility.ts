@@ -4,11 +4,7 @@ import type { AcpAgentProfile, AcpConfigOption } from "@codexly/protocol";
 export function canShowAcpQuota(profile: AcpAgentProfile): boolean {
   if (profile.connection) return false;
   const kind = profile.authStatus?.kind;
-  if (
-    profile.engine === "codex" ||
-    profile.engine === "claude" ||
-    profile.engine === "acp-codefree-o"
-  ) {
+  if (profile.engine === "codex" || profile.engine === "acp-codefree-o") {
     return kind === "account";
   }
   return kind !== "none" && kind !== "api_key" && kind !== "gateway";

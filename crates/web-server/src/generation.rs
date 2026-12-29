@@ -43,10 +43,7 @@ pub async fn generate(
     }
     let (root, text, snapshot) = if commit {
         let input: Commit = serde_json::from_value(body).map_err(|_| invalid())?;
-        if input
-            .engine
-            .is_some_and(|e| !matches!(e.as_str(), "codex" | "claude"))
-        {
+        if input.engine.is_some_and(|e| e != "codex") {
             return Err(invalid());
         }
         // 与提交共用所选文件、暂存区优先级和快照，拒绝由浏览器直接提供 diff。

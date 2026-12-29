@@ -71,14 +71,14 @@ mod tests {
                 .await
                 .is_err()
         );
-        catalog.call("app.preferences.patch",json!({"baseline":baseline,"changes":{"defaultAgent":"claude","defaultModel":null,"promptOptimizationEnabled":true,"promptOptimizationPrompt":"私有规则"}})).await.unwrap();
+        catalog.call("app.preferences.patch",json!({"baseline":baseline,"changes":{"defaultAgent":"acp-fixture","defaultModel":null,"promptOptimizationEnabled":true,"promptOptimizationPrompt":"私有规则"}})).await.unwrap();
         let preferences = read_enabled_preferences(directory.path(), "optimize")
             .await
             .unwrap();
         let (scope, params) =
             prepare("p", directory.path(), "optimize", "输入", preferences).unwrap();
         assert_eq!(scope["rootPath"], directory.path().to_str().unwrap());
-        assert_eq!(params["preferences"]["defaultAgent"], "claude");
+        assert_eq!(params["preferences"]["defaultAgent"], "acp-fixture");
         assert_eq!(
             params["preferences"]["defaultModel"],
             serde_json::Value::Null

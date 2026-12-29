@@ -1,5 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { AgentEngineSchema, ClaudeSettingsSchema } from "./agent-engine.js";
+import { AgentEngineSchema } from "./agent-engine.js";
 import { AgentCapabilitiesSchema, AgentModelPageSchema } from "./agent-runtime.js";
 import {
   ConfigureCustomProviderRequestSchema,
@@ -21,7 +21,6 @@ export const AgentEngineProfileSchema = Type.Object(
     engine: AgentEngineSchema,
     authType: ConfigureCustomProviderRequestSchema.properties.authType,
     configuredModels: ConfigureCustomProviderRequestSchema.properties.models,
-    settings: Type.Optional(ClaudeSettingsSchema),
     capabilities: AgentCapabilitiesSchema,
     models: AgentModelPageSchema,
     commands: Type.Array(AgentCommandSchema),

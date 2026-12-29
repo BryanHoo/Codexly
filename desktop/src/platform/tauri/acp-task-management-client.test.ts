@@ -13,7 +13,7 @@ const task = {
   projectId: "p",
   title: "新标题",
   pinned: true,
-  engine: "claude",
+  engine: "acp-fixture",
   updatedAt: "2026-11-12T00:00:00Z",
   workspacePath: "/workspace",
 };

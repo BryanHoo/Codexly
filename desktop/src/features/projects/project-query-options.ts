@@ -3,7 +3,6 @@ import { engineModelsQuery, engineSettingsQuery, engineSettingsMutation } from "
 import { isRootGitProject } from "@codexly/frontend-core/project-git-availability";
 import type { NativeClient } from "@/platform/native-client-contract.js";
 import type {
-  AgentModelPage,
   AgentProjectDefaults,
   AgentTaskSettings,
   CommitProjectChangesRequest,
@@ -121,16 +120,16 @@ export function capabilitiesQueryOptions(client: NativeCapabilitiesClient = nati
   });
 }
 
-export function modelsQueryOptions(client: NativeModelsClient & {getEngineProfile?: (engine: "claude") => Promise<{models: AgentModelPage}>} = nativeClient, engine: "codex" | "claude" = "codex") {
-  return queryOptions(engineModelsQuery(client, engine));
+export function modelsQueryOptions(client: NativeModelsClient = nativeClient,) {
+  return queryOptions(engineModelsQuery(client));
 }
 
-export function globalSettingsQueryOptions(client: NativeSettingsClient = nativeClient, engine: "codex" | "claude" = "codex") {
-  return queryOptions(engineSettingsQuery(client, engine));
+export function globalSettingsQueryOptions(client: NativeSettingsClient = nativeClient,) {
+  return queryOptions(engineSettingsQuery(client));
 }
 
-export function globalSettingsMutationOptions(client: NativeSettingsClient = nativeClient, engine: "codex" | "claude" = "codex") {
-  return mutationOptions(engineSettingsMutation(client, engine));
+export function globalSettingsMutationOptions(client: NativeSettingsClient = nativeClient,) {
+  return mutationOptions(engineSettingsMutation(client));
 }
 
 export function projectOpenCapabilitiesQueryOptions(

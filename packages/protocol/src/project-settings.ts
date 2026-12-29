@@ -2,7 +2,6 @@ import { Type, type Static } from "@sinclair/typebox";
 
 import { ProjectOpenAppIdSchema } from "./project-files.js";
 import { WorkbenchPetSettingsSchema } from "./workbench-pets.js";
-import { AgentEngineOptionsSchema } from "./agent-engine.js";
 
 export const DEFAULT_GENERATION_MODEL = "gpt-6-luna";
 
@@ -82,7 +81,6 @@ const AgentTaskSettingProperties = {
 
 export const AgentTaskSettingsSchema = Type.Object(
   {
-    engineOptions: Type.Optional(AgentEngineOptionsSchema),
     approvalPolicy: AgentTurnApprovalPolicySchema,
     approvalsReviewer: AgentApprovalsReviewerSchema,
     ...AgentTaskSettingProperties,
@@ -98,7 +96,7 @@ export type AgentCollaborationMode = Readonly<Static<typeof AgentCollaborationMo
 const AgentGlobalSettingProperties = {
   // 应用辅助生成共用默认引擎；旧记录省略时优先 Codex。
   // 旧设置格式保持回滚兼容；新增 Agent 仅进入独立 ACP 应用偏好。
-  defaultAgent: Type.Optional(Type.Union([Type.Literal("codex"), Type.Literal("claude")])),
+  defaultAgent: Type.Optional(Type.Literal("codex")),
   // null 表示继承 Codex 模型默认值；限制为 JS 安全整数，保证 HTTP 与原生传输一致。
   modelContextWindow: Type.Union([
     Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
@@ -185,7 +183,6 @@ export type UpdateTaskSettingsAndDefaultsResponse = Readonly<
 >;
 
 const AgentTurnOptionProperties = {
-  engineOptions: Type.Optional(AgentEngineOptionsSchema),
   collaborationMode: Type.Optional(AgentCollaborationModeSchema),
   fastMode: Type.Optional(Type.Literal(true)),
   goalMode: Type.Optional(Type.Literal(true)),

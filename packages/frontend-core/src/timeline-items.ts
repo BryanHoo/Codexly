@@ -7,18 +7,16 @@ type TimelineStores = ReadonlyMap<string, { peek(): { id: string; type: string; 
 
 /** 提前排除子会话正文和重复的控制记录，主会话的复制、分支及文件统计共用相同边界。 */
 export function rootTimelineKeys(
-  groups: readonly (readonly string[] | undefined)[],
+  keys: readonly string[] | undefined,
   stores: TimelineStores,
   delegation: SubagentTurn | undefined,
 ) {
-  return groups
-    .flatMap((keys) => keys ?? [])
-    .filter((key) => {
-      if (key === delegation?.anchor) return true;
-      if (delegation?.hidden.has(key)) return false;
-      const item = stores.get(key)?.peek();
-      return item === undefined || !isHiddenFromRootTimeline(item);
-    });
+  return (keys ?? []).filter((key) => {
+    if (key === delegation?.anchor) return true;
+    if (delegation?.hidden.has(key)) return false;
+    const item = stores.get(key)?.peek();
+    return item === undefined || !isHiddenFromRootTimeline(item);
+  });
 }
 
 export type StoredTurnTimelineGroup =

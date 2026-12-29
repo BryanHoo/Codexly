@@ -13,7 +13,7 @@ pub(crate) use connection::{
 };
 pub(crate) use elicitation::ChatQuestion;
 pub(crate) use providers::private_directory;
-pub(crate) use settings::{missing_prompt_model, save_fork_configuration, valid_change};
+pub(crate) use settings::{missing_prompt_model, valid_change};
 pub(crate) const EXTERNAL_WRITER: &str = "ACP_EXTERNAL_WRITER";
 mod discovery;
 mod install;
@@ -46,9 +46,8 @@ use tokio::{sync::Mutex, task::spawn_blocking};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-const CURATED: [(&str, &[&str]); 4] = [
+const CURATED: [(&str, &[&str]); 3] = [
     ("codex", &["codex-acp", "codex"]),
-    ("claude", &["claude-agent-acp", "claude-acp", "claude"]),
     ("acp-antigravity-acp", &["agy", "antigravity"]),
     ("acp-codefree-o", &["codefree-o-acp", "codefree-o"]),
 ];
@@ -80,7 +79,6 @@ fn metadata(engine: &str) -> Option<&'static Value> {
         .as_ref()?;
     let id = match engine {
         "codex" => "codex-acp",
-        "claude" => "claude-acp",
         other => other.strip_prefix("acp-")?,
     };
     entries.iter().find(|v| v["id"] == id)
@@ -557,7 +555,7 @@ impl Catalog {
 
 #[test]
 fn curated_npm_packages_pin_the_catalog_version() {
-    for engine in ["codex", "claude", "acp-codefree-o"] {
+    for engine in ["codex", "acp-codefree-o"] {
         let entry = metadata(engine).unwrap();
         let package = entry["distribution"]["npx"]["package"].as_str().unwrap();
         assert_eq!(package.rsplit_once('@').unwrap().1, entry["version"]);

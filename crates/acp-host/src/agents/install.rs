@@ -72,46 +72,6 @@ fn is_executable(root: &Path, file: &Path) -> bool {
     inside(root, file)
 }
 
-// npm 可在平台可选依赖下载失败时正常退出。按适配器自身锁定的 SDK 版本核验，
-// 从 SDK 所在目录解析原生包，避免顶层同名包掩盖嵌套安装的缺失或版本不符。
-pub(super) fn claude_complete(root: &Path, entry: &Path) -> bool {
-    const SDK: &str = "@anthropic-ai/claude-agent-sdk";
-    let Some(adapter) = dependency(root, entry, "@agentclientprotocol/claude-agent-acp")
-        .and_then(|file| manifest(&file))
-    else {
-        return false;
-    };
-    let Some(version) = adapter["dependencies"][SDK]
-        .as_str()
-        .filter(|v| !v.is_empty())
-    else {
-        return false;
-    };
-    let Some(sdk) = dependency(root, entry, SDK) else {
-        return false;
-    };
-    if !manifest(&sdk).is_some_and(|data| data["version"] == version)
-        || !inside(root, &sdk.with_file_name("sdk.mjs"))
-    {
-        return false;
-    }
-    let (platform, arch) = npm_target();
-    let libc = if cfg!(target_env = "musl") {
-        "-musl"
-    } else {
-        ""
-    };
-    let name = format!("{SDK}-{platform}-{arch}{libc}");
-    let Some(native) = dependency(root, &sdk, &name) else {
-        return false;
-    };
-    manifest(&native).is_some_and(|data| data["version"] == version)
-        && is_executable(
-            root,
-            &native.with_file_name(format!("claude{}", std::env::consts::EXE_SUFFIX)),
-        )
-}
-
 pub(super) fn codex_complete(root: &Path, entry: &Path, pinned: bool) -> bool {
     let Some(cli) = dependency(root, entry, "@openai/codex") else {
         return false;
@@ -309,14 +269,8 @@ impl Catalog {
             let scope = name.split_once('/').ok_or(VERIFY)?.0;
             // 适配器与原生 CLI 必须一起切源，避免用户的 scope 配置把依赖拉回故障源。
             cmd.arg(cli).arg("install");
-            match engine {
-                "codex" => {
-                    cmd.arg(format!("--@openai:registry={registry}"));
-                }
-                "claude" => {
-                    cmd.arg(format!("--@anthropic-ai:registry={registry}"));
-                }
-                _ => {}
+            if engine == "codex" {
+                cmd.arg(format!("--@openai:registry={registry}"));
             }
             cmd.arg(format!("--registry={registry}"))
                 .arg(format!("--{scope}:registry={registry}"))

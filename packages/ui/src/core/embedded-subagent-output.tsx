@@ -3,7 +3,7 @@ import { getEmbeddedSubagentTurn } from "@codexly/frontend-core/tool-presentatio
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "./button.js";
 
-// 两端 Item Store 的结构兼容，避免为 Claude 子代理新增独立会话、请求或轮询。
+// 两端 Item Store 的结构兼容，避免为子代理新增独立会话、请求或轮询。
 export function EmbeddedSubagentOutput({
   store,
   renderItem,

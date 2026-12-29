@@ -39,9 +39,9 @@
 
 ## 历史回合渲染隔离
 
-- 两端回合分组在成员和顺序未变化时必须复用分组对象及 `turnIds` 引用，分组完全不变时同时复用外层数组；回合组件使用 `memo`，避免新增回合、条目或 Claude 续跑重新聚合无关历史正文与文件变更。缓存仅保留上一版 ID 分组，不积累任务或正文。
+- 两端使用原生回合 ID 定位列表行。回合组件使用 `memo`，按回合订阅消息键和委派状态，避免新增回合或条目重新聚合无关历史正文与文件变更。
 - 相同条目键的权威替换可能改变角色、阶段和过程分类，事件 reducer 必须更新所属回合的键数组引用，以唤醒该回合订阅；文本 Delta 保持键数组引用不变。不能通过忽略本回合变化换取历史渲染隔离。
-- 回归入口：共享 `timeline-turn-groups.test.ts` 覆盖引用复用、续跑、补页、删除与重分组；桌面 `task-timeline-structure.browser.test.tsx` 同时驱动 Web 和桌面真实 Store，在 Chromium / WebKit、Codex / Claude 下断言无关历史正文零重复读取，以及同键权威阶段更新仍正确折叠。
+- 回归入口：共享 `timeline-turn-groups.test.ts` 覆盖补页定位、行比较和历史分支；桌面 `task-timeline-structure.browser.test.tsx` 同时驱动 Web 和桌面真实 Store，在 Chromium / WebKit、Codex / 第三方 ACP 下断言无关历史正文零重复读取，以及同键权威阶段更新仍正确折叠。
 - 共享会话列表从首屏开始按回合虚拟化，屏外行卸载正文和界面订阅。已加载历史数据仍由 Store 保留，目录和历史搜索先挂载目标行再定位。两端稳定回合渲染工厂，共享列表只保留当前一版行元素，分页状态、页脚和导航变化不得重复构造历史；导航尺寸观察器按入口有无订阅，不跟随回调身份反复重建。
 - 容量输入与回收条件见 [会话性能](../../../../docs/internals/conversation-performance.md) 及 `tests/performance-budgets.json` 的 `activeConversation`。`conversation-capacity.browser.test.tsx` 覆盖千回合工厂计数与跳转回收；`task-timeline-capacity.browser.test.tsx` 同时驱动两端四分屏，关闭后根/Item Store 的 UI 订阅归零，反复开关不累积，其他分屏和后台执行保持独立。DOM 移除与退订不能替代 GC 后堆快照验收。
 
@@ -85,7 +85,7 @@
 
 - 输入框以当前 Agent 会话上报的命令清单为来源，空清单清除旧建议。新草稿及跨 Agent 接续读取应用启动缓存中对应 Agent 的命令。项目初始化沿用应用入口，Agent 公布同名命令时选择原生命令。
 - Codex 菜单隐藏只修改 Agent 会话标题的 `/rename`。当前配置提供计划模式时，菜单复用协作模式控件并隐藏 `/plan`。中文界面翻译已知命令的菜单文案，技能补全使用 `$技能名`。实现见 [共享命令菜单](../../../../packages/frontend-core/src/acp-command-items.ts)，命令语义见 [Codex ACP](https://github.com/agentclientprotocol/codex-acp/blob/v2.8.0/src/CodexCommands.ts) 和 [Codex 技能](https://learn.chatgpt.com/docs/build-skills)。
-- 所有 ACP 菜单按命令名称去重，保留首项、原始发送名称和顺序。精选 Agent 的任务标题沿用应用入口。Antigravity、Claude、CodeFree O 和 OpenCode 的已知命令提供中文搜索和简短说明，Agent 公告的有效参数提示优先。CodeFree O 与 OpenCode 内置命令仅给出 `$ARGUMENTS` 时展示已确认的参数用法。见 [Antigravity 计划命令](https://antigravity.google/docs/plan/)、[Claude ACP 命令](https://github.com/agentclientprotocol/claude-agent-acp/blob/v0.109.0/src/slash-commands.ts) 和 [OpenCode ACP](https://opencode.ai/docs/cli/acp/)。
+- 所有 ACP 菜单按命令名称去重，保留首项、原始发送名称和顺序。精选 Agent 的任务标题沿用应用入口。Antigravity、CodeFree O 和 OpenCode 的已知命令提供中文搜索和简短说明，Agent 公告的有效参数提示优先。CodeFree O 与 OpenCode 内置命令仅给出 `$ARGUMENTS` 时展示已确认的参数用法。见 [Antigravity 计划命令](https://antigravity.google/docs/plan/) 和 [OpenCode ACP](https://opencode.ai/docs/cli/acp/)。
 - 原生命令名称和参数按普通 `session/prompt` 与附件一同提交，输出沿用现有聊天增量、会话配置和结构化事件。回归入口为 [双端草稿浏览器测试](../../../../desktop/tests/browser/acp-draft-composer.browser.test.tsx)、[共享连接测试](../../../../crates/acp-host/tests/stdio.rs) 和 [编译宿主测试](../../../../tools/acp-host.test.mjs)。协议依据为 [ACP v1 Slash Commands](https://agentclientprotocol.com/protocol/v1/slash-commands)。
 - 草稿以已公告的 ACP 命令开头时，命令名后的空白结束补全。参数中的 `#` 与路径保留在原文中。候选为空时 Enter 继续使用普通提交行为。
 - Codex 目标随会话推送到右栏上下文，`null` 清除目标。右栏按 Agent 声明显示暂停、恢复和清除操作，状态以 Agent 公告为准。恢复可跨越后台回合，收到确认的状态公告即可结束按钮等待。协议依据见 [Codex ACP 目标扩展](https://github.com/agentclientprotocol/codex-acp/blob/v2.8.0/docs/air-extensions.md#goal)。
@@ -137,7 +137,7 @@
 - [共享快照恢复控制器](../../../../packages/frontend-core/src/task-snapshot-recovery.ts) 管理退避重试、并发上限和取消。任务取消后重新排队须重新确认请求身份，避免迟到响应覆盖新的会话基线。平台负责发起读取、诊断以及发布时机，桌面可见性控制继续在平台入口处理。
 - ACP 分页快照确认任务已空闲或失败时，合并保留下来的旧前台回合显示为中断，保留已收到的正文，并结束尚未完成的工具状态。回归入口为 `task-store-reconciliation.test.ts`。
 - 提交响应先于空 turn.started 到达时，保留已显示条目及 Store 身份；权威用户消息必须原位接管提交占位，不能移动到已到达的助手回复之后。
-- 两端调用 [同一回放契约](../../../../packages/frontend-core/src/testing/task-event-replay.ts)，直接驱动真实 Store，覆盖 Codex/Claude、单条/批量、重复及身份过滤、审批终态、推理、命令输出、错误恢复和终态摘要接管。增量批次只发布目标条目一次，不读取无关历史全文。入口为各端 runtime/task-store-event-replay.test.ts；共享改动同时执行两端 runtime 测试、类型检查与根性能套件。
+- 两端调用 [同一回放契约](../../../../packages/frontend-core/src/testing/task-event-replay.ts)，直接驱动真实 Store，覆盖 Codex 和第三方 ACP、单条/批量、重复及身份过滤、审批终态、推理、命令输出、错误恢复和终态摘要接管。增量批次只发布目标条目一次，不读取无关历史全文。入口为各端 runtime/task-store-event-replay.test.ts；共享改动同时执行两端 runtime 测试、类型检查与根性能套件。
 
 ## 可见任务与通知已读
 

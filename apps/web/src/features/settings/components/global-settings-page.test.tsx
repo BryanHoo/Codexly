@@ -27,7 +27,7 @@ async function renderSettingsDialog(
 ): Promise<string> {
   const queryClient = new QueryClient();
   if (catalog) queryClient.setQueryData(["acp-agent-catalog"], catalog);
-  for (const engine of ["codex", "claude"])
+  for (const engine of ["codex", "acp-fixture"])
     queryClient.setQueryData(["acp-defaults", engine], {
       configOptions: [
         {
@@ -80,7 +80,7 @@ describe("GlobalSettingsPage", () => {
     await changeAppLanguage("zh-CN");
   });
 
-  it.each(["agent", "claude-provider", "claude-agent", "claude-personalization"] as const)(
+  it.each(["agent", "provider", "personalization"] as const)(
     "旧入口 %s 重定向 ACP，且没有已安装助手时直接提供安装入口",
     async (initialSection) => {
       const markup = await renderSettingsDialog(
@@ -310,7 +310,6 @@ describe("GlobalSettingsPage", () => {
     expect(markup).toContain("Codexly 版本");
     expect(markup).toContain("1.3.0");
     expect(markup).not.toContain("Codex 版本");
-    expect(markup).not.toContain("Claude 版本");
     expect(markup).toContain("发现新版本 1.4.0");
     expect(markup).toContain("检查更新");
     expect(markup).toContain("更新日志");

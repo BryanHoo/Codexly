@@ -279,11 +279,11 @@ it("目录模式保留左右配置布局，添加按钮固定在 Agent 栏底部
   await screen.unmount();
 });
 
-it("添加列表仅展示指定四个 Agent，并按产品顺序排列", async () => {
+it("添加列表从旧目录中排除非精选项，按产品顺序展示三个精选 Agent", async () => {
   const { AcpAgentPicker } = await import("@codexly/ui/core/acp-catalog-settings");
   const agents = [
     ["acp-opencode", "OpenCode"], ["acp-codefree-o", "CodeFree O"], ["acp-gemini", "Gemini CLI"],
-    ["acp-antigravity-acp", "Google Antigravity"], ["claude", "Claude"], ["codex", "Codex"],
+    ["acp-antigravity-acp", "Google Antigravity"], ["codex", "Codex"],
   ].map(([engine, name]) => ({ engine: engine as AgentEngine, name: name!, description: "",
     installed: false, enabled: false, detected: false, environmentKeys: [] }));
   await using screen = await render(<QueryClientProvider client={new QueryClient()}>
@@ -293,7 +293,7 @@ it("添加列表仅展示指定四个 Agent，并按产品顺序排列", async (
   </QueryClientProvider>);
   await expect.element(page.getByRole("heading", { name: /Codex/ })).toBeVisible();
   expect([...document.querySelectorAll("h3")].map(n => n.lastChild?.textContent?.trim())).toEqual([
-    "Codex", "Claude", "Google Antigravity", "CodeFree O",
+    "Codex", "Google Antigravity", "CodeFree O",
   ]);
   await expect.element(page.getByRole("button", { name: "配置自定义 Agent" })).not.toBeInTheDocument();
   await page.getByRole("searchbox", { name: "搜索 Agent" }).fill("Google");

@@ -6,11 +6,11 @@ it("ACP 全局读取和布尔配置写入直接调用原生白名单，不初始
   const invoke = vi.fn(async () => ({}));
   const ensureRuntime = vi.fn(async () => undefined);
   const client = new TauriCatalogClient({ invoke: invoke as InvokeImplementation, ensureRuntime });
-  await client.getAcpAgent("claude");
-  await client.logoutAcpAgent("claude");
+  await client.getAcpAgent("acp-fixture");
+  await client.logoutAcpAgent("acp-fixture");
   await client.getAcpAgentCatalog();
   await client.updateAcpDefaults("codex", { enabled: false });
-  await client.setAcpDefaultConfig("claude", "enabled", false);
+  await client.setAcpDefaultConfig("acp-fixture", "enabled", false);
   expect(ensureRuntime).not.toHaveBeenCalled();
   expect(invoke).toHaveBeenCalledWith("acp_agent_request", {
     engine: "codex",
@@ -18,12 +18,12 @@ it("ACP 全局读取和布尔配置写入直接调用原生白名单，不初始
     params: { refresh: false, cached: false },
   });
   expect(invoke).toHaveBeenCalledWith("acp_agent_request", {
-    engine: "claude",
+    engine: "acp-fixture",
     method: "agent.inspect",
     params: {},
   });
   expect(invoke).toHaveBeenCalledWith("acp_agent_request", {
-    engine: "claude",
+    engine: "acp-fixture",
     method: "agent.logout",
     params: {},
   });
@@ -33,7 +33,7 @@ it("ACP 全局读取和布尔配置写入直接调用原生白名单，不初始
     params: { values: { enabled: false } },
   });
   expect(invoke).toHaveBeenCalledWith("acp_agent_request", {
-    engine: "claude",
+    engine: "acp-fixture",
     method: "settings.config.write",
     params: { configId: "enabled", value: false },
   });
@@ -48,7 +48,7 @@ it("认证取消发送原请求身份，不关闭其他任务", async () => {
     ensureRuntime: vi.fn(async () => undefined),
   });
   const controller = new AbortController();
-  const request = client.authenticateAcpAgent("claude", "oauth", { signal: controller.signal });
+  const request = client.authenticateAcpAgent("acp-fixture", "oauth", { signal: controller.signal });
   await vi.waitFor(() =>
     expect(invoke).toHaveBeenCalledWith(
       "acp_agent_request",
@@ -82,9 +82,9 @@ it("草稿预览只传项目身份、配置和值，不启动旧 Codex", async (
     ensureRuntime,
     connectEvents: () => Promise.resolve(),
   });
-  await client.previewAcpConfig("p", "claude", { values: { enabled: false } });
+  await client.previewAcpConfig("p", "acp-fixture", { values: { enabled: false } });
   expect(invoke).toHaveBeenCalledWith("acp_agent_request", {
-    engine: "claude",
+    engine: "acp-fixture",
     method: "settings.preview",
     params: { projectId: "p", values: { enabled: false } },
   });

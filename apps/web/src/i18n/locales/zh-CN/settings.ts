@@ -1,12 +1,9 @@
 export const settings = {
   sectionKeywords: {
-    "global-instructions": "应用指令 提示词 个性化 AGENTS.md CLAUDE.md",
-    acp: "ACP Agent Codex Claude 认证 供应商 模型 推理 模式 权限 默认配置",
+    "global-instructions": "应用指令 提示词 个性化 AGENTS.md",
+    acp: "ACP Agent Codex Antigravity CodeFree O 认证 供应商 模型 推理 模式 权限 默认配置",
     prompts: "常用提示词 标题 斜杠 井号命令 本地存储 新建 编辑 删除",
     git: "辅助生成 默认 Agent 默认模型 Git 提交信息 任务标题 提示词 生成规则",
-    "claude-provider": "Claude Anthropic API Key API 地址 连接 可用模型",
-    "claude-agent": "Claude 默认模型 默认思考强度 工具权限 按需确认 允许编辑 计划模式 完全访问",
-    "claude-personalization": "Claude CLAUDE.md 全局指令 项目配置 工具授权规则 自动允许 禁止使用",
     appearance:
       "颜色模式 语言 通知 消息吸顶 消息目录锚点 编辑器 默认打开方式 跟进消息 背景 壁纸 Bing 自定义 模糊 遮罩",
     personalization: "Codex 说明 AGENTS.md 全局指令 记忆 MCP 网页搜索",
@@ -25,7 +22,6 @@ export const settings = {
     agents: "智能体",
     personal: "公共配置",
     codex: "Codex",
-    claude: "Claude",
     app: "应用",
   },
   about: {
@@ -224,9 +220,6 @@ export const settings = {
     "global-instructions": "全局指令",
     prompts: "常用提示词",
     git: "辅助生成",
-    "claude-provider": "模型服务",
-    "claude-agent": "智能体配置",
-    "claude-personalization": "个性化",
     personalization: "个性化",
     about: "关于",
     access: "局域网访问",

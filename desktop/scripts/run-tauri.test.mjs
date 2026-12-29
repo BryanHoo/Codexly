@@ -136,7 +136,7 @@ void test("Windows installers and updates should include the bundled runtime dir
   assert.equal(
     bundle.resources?.["resources/runtime/"],
     "runtime/",
-    "Windows installer must preserve the bundled Codex and Claude runtime mapping",
+    "Windows installer must preserve the bundled Codex runtime mapping",
   );
 });
 
@@ -187,7 +187,6 @@ void test("Windows releases should publish portable and updater NSIS artifacts",
   )?.[0];
   assert.ok(portablePackage, "portable releases must package the application and its runtimes");
   assert.ok(portablePackage.includes("Copy-Item desktop/src-tauri/target/release/codexly.exe $portableRoot"));
-  assert.ok(!portablePackage.includes("claude-host"));
   assert.ok(portablePackage.includes("Copy-Item desktop/src-tauri/resources/runtime (Join-Path $portableRoot 'runtime') -Recurse"));
   assert.ok(portablePackage.includes('Compress-Archive -Path "$portableRoot/*"'));
   assert.match(workflow, /- name: Preserve Windows portable archive\s+if: matrix\.portable[\s\S]*?name: windows-x64-portable[\s\S]*?path: \$\{\{ runner\.temp \}\}\/Codexly_\*_x64_portable\.zip/);

@@ -11,7 +11,7 @@ if (control && engine) {
   if (process.platform === "win32") process.chdir(control);
   appendFileSync(join(control, "launches"), engine + "\n");
   if (engine === "codex" && existsSync(join(control, "codex-offline"))) process.exit(1);
-  while (engine === "claude" && existsSync(join(control, "claude-restore")))
+  while (existsSync(join(control, engine + "-restore")))
     await new Promise((resolve) => setTimeout(resolve, 20));
 }
 const configOptions = [

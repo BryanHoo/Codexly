@@ -28,7 +28,7 @@ it("ACP会话状态与事件保留命令参数、分组配置和扩展元数据"
   const event = {
     type: "acp.session.updated",
     taskId: "t",
-    provider: "claude",
+    provider: "acp-fixture",
     version: 2,
     sequence: 1,
     sessionId: "application-events",

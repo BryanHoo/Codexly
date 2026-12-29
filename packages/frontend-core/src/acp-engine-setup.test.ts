@@ -3,7 +3,7 @@ import { ACP_ENGINE_SETUP_KEY, createAcpEngineSetupStorage } from "./acp-engine-
 import { ENGINE_SETUP_KEY } from "./engine-setup.js";
 
 it.each([true, false])("旧完成标记 complete=%s 只读导入且写入始终隔离", (complete) => {
-  const old = JSON.stringify({ engines: ["claude"], complete });
+  const old = JSON.stringify({ engines: ["acp-fixture"], complete });
   const data = new Map([[ENGINE_SETUP_KEY, old]]);
   const storage = createAcpEngineSetupStorage({
     getItem: (key) => data.get(key) ?? null,
@@ -20,7 +20,7 @@ it.each([true, false])("旧完成标记 complete=%s 只读导入且写入始终�
 });
 it("私有选择优先且损坏值不被旧标记覆盖", () => {
   const data = new Map([
-    [ENGINE_SETUP_KEY, '{"engines":["claude"],"complete":true}'],
+    [ENGINE_SETUP_KEY, '{"engines":["acp-fixture"],"complete":true}'],
     [ACP_ENGINE_SETUP_KEY, "invalid"],
   ]);
   const storage = createAcpEngineSetupStorage({

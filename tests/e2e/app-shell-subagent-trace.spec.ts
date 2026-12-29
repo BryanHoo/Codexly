@@ -304,7 +304,7 @@ for (const width of [390, 1280]) {
 
 for (const [width, engine] of [
   [390, "codex"],
-  [1280, "claude"],
+  [1280, "acp-fixture"],
 ] as const) {
   test(`${engine} ACP 子会话在右栏打开且隐藏内部启动回执 ${String(width)}px @cross-browser`, async ({
     page,

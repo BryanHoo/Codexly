@@ -43,7 +43,6 @@ export const config: Options.Testrunner = {
           // 原生测试也会在窗口创建前迁移数据库。隔离旧版锁、用户任务和计划。
           CODEXLY_DEV_REPLAY_DATA: resolve(testRoot, "data"),
           CODEX_HOME: resolve(testRoot, ".codex"),
-          CLAUDE_CONFIG_DIR: resolve(testRoot, ".claude"),
           // A shared WebView2 profile can reuse the installed app's browser/GPU
           // processes, contaminating resource measurements and test isolation.
           ...(process.platform === "win32" ? { WEBVIEW2_USER_DATA_FOLDER: resolve(testRoot, "WebView2") } : {}),

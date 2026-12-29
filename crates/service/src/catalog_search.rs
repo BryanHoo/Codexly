@@ -159,7 +159,7 @@ mod tests {
     async fn populate(catalog: &LocalCatalog) {
         for (id, provider, time) in [
             ("codex-new", "codex", 3),
-            ("claude", "claude", 2),
+            ("acp-fixture", "acp-fixture", 2),
             ("codex-old", "codex", 1),
             ("custom", "acp-custom", 0),
         ] {
@@ -172,9 +172,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let catalog = LocalCatalog::at(root.path()).unwrap();
         populate(&catalog).await;
-        let page = search(&catalog, input("tasks", Some("claude")), |_, _| async {
-            panic!("title search must not call a runtime")
-        })
+        let page = search(
+            &catalog,
+            input("tasks", Some("acp-fixture")),
+            |_, _| async { panic!("title search must not call a runtime") },
+        )
         .await
         .unwrap();
         assert_eq!(
@@ -182,11 +184,11 @@ mod tests {
                 .iter()
                 .map(|hit| hit.task.id.as_str())
                 .collect::<Vec<_>>(),
-            ["claude"]
+            ["acp-fixture"]
         );
         let selected = search(
             &catalog,
-            input("tasks", Some("acp-codefree-o,acp-custom,claude")),
+            input("tasks", Some("acp-codefree-o,acp-custom,acp-fixture")),
             |_, _| async { panic!("title search must not call a runtime") },
         )
         .await
@@ -197,7 +199,7 @@ mod tests {
                 .iter()
                 .map(|hit| hit.task.id.as_str())
                 .collect::<Vec<_>>(),
-            ["claude", "custom"]
+            ["acp-fixture", "custom"]
         );
         let both = search(&catalog, input("tasks", None), |_, _| async {
             panic!("title search must not call a runtime")
@@ -209,7 +211,7 @@ mod tests {
                 .iter()
                 .map(|hit| hit.task.id.as_str())
                 .collect::<Vec<_>>(),
-            ["codex-new", "claude", "codex-old", "custom"]
+            ["codex-new", "acp-fixture", "codex-old", "custom"]
         );
     }
 
@@ -222,7 +224,7 @@ mod tests {
             if task["provider"] == "codex" { return Err(CatalogError::StateUnavailable); }
             Ok(serde_json::from_value(json!({"data":[{"itemId":"message","turnId":"turn","turnCursor":"anchor","snippet":"搜索","snippetMatchRange":{"start":0,"end":2}}],"nextCursor":null})).unwrap())
         }).await.unwrap();
-        assert_eq!(page.data[0].task.id, "claude");
+        assert_eq!(page.data[0].task.id, "acp-fixture");
         assert_eq!(page.unavailable_engines, Some(vec!["codex".into()]));
     }
 
@@ -231,7 +233,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let catalog = LocalCatalog::at(root.path()).unwrap();
         for n in 0..11 {
-            catalog.call("task.put", json!({"id":format!("task-{n}"),"provider":"claude","updatedAt":n,"projectId":null,"title":"搜索","cwd":"/tmp","sessionId":null,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
+            catalog.call("task.put", json!({"id":format!("task-{n}"),"provider":"acp-fixture","updatedAt":n,"projectId":null,"title":"搜索","cwd":"/tmp","sessionId":null,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
         }
         let empty = |_, _| async {
             Ok(SearchOccurrencesPage {
@@ -244,7 +246,7 @@ mod tests {
         };
         let page = search(
             &catalog,
-            input("history", Some("claude")),
+            input("history", Some("acp-fixture")),
             |task, _| async move {
                 if task["id"] == "task-0" {
                     Ok(hit())
@@ -257,16 +259,18 @@ mod tests {
         .unwrap();
         assert_eq!(page.data[0].task.id, "task-0");
         assert!(page.next_cursor.is_none());
-        let first = search(&catalog, input("history", Some("claude")), |_, _| async {
-            Ok(hit())
-        })
+        let first = search(
+            &catalog,
+            input("history", Some("acp-fixture")),
+            |_, _| async { Ok(hit()) },
+        )
         .await
         .unwrap();
         assert!(first.next_cursor.is_some());
         let mut next = input("history", Some("codex"));
         next.cursor = first.next_cursor;
         assert!(search(&catalog, next, empty).await.is_err());
-        for invalid in ["", "unknown", "claude,"] {
+        for invalid in ["", "unknown", "acp-fixture,"] {
             assert!(
                 search(&catalog, input("history", Some(invalid)), empty)
                     .await

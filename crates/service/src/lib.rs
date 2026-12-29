@@ -28,7 +28,7 @@ pub mod workspace;
 
 /// 与共享 AgentEngineSchema 保持一致；不允许路径片段、Unicode 混淆或空自定义标识。
 pub fn valid_agent_engine(value: &str) -> bool {
-    matches!(value, "codex" | "claude")
+    value == "codex"
         || value.strip_prefix("acp-").is_some_and(|id| {
             !id.is_empty()
                 && id.len() <= 96
@@ -38,6 +38,7 @@ pub fn valid_agent_engine(value: &str) -> bool {
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         })
 }
+
 mod acp_plan_discovery;
 pub mod acp_plan_resources;
 pub mod acp_plan_scheduler;

@@ -31,7 +31,7 @@ const actions = {
   onResolvePendingRequest: async () => undefined,
 };
 
-function response(taskId: string, engine: "codex" | "claude") {
+function response(taskId: string, engine: "codex" | "acp-fixture") {
   return {
     checkpoint: { sequence: 0, sessionId: "session" },
     snapshot: {
@@ -98,7 +98,7 @@ function trackSubscriptions(store: { subscribe: (listener: () => void) => () => 
 for (const platform of [
   {
     name: "desktop",
-    create(taskId: string, engine: "codex" | "claude") {
+    create(taskId: string, engine: "codex" | "acp-fixture") {
       const store = createTaskStore({ projectId: "project", taskId }, response(taskId, engine));
       return {
         store,
@@ -116,7 +116,7 @@ for (const platform of [
   },
   {
     name: "web",
-    create(taskId: string, engine: "codex" | "claude") {
+    create(taskId: string, engine: "codex" | "acp-fixture") {
       const store = createWebTaskStore({ projectId: "project", taskId }, response(taskId, engine));
       return {
         store,
@@ -133,7 +133,7 @@ for (const platform of [
     },
   },
 ]) {
-  it.each(["codex", "claude"] as const)(
+  it.each(["codex", "acp-fixture"] as const)(
     `${platform.name}: %s 四分屏长会话隔离增量并在关闭后退订`,
     async (engine) => {
       const panes = Array.from({ length: capacity.splitPanes }, (_, index) => {

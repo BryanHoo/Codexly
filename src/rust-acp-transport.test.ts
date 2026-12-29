@@ -64,7 +64,7 @@ test("注册表安装和移除只向宿主传递引擎标识，拒绝附加参�
 test("目录和安装失败在本机及转发路径上保留宿主诊断", async () => {
   const errors = {
     codex: "ACP_NODE_NOT_FOUND",
-    claude: "写入 Agent 安装目录失败：磁盘空间不足（ENOSPC）",
+    "acp-antigravity-acp": "写入 Agent 安装目录失败：磁盘空间不足（ENOSPC）",
     list: "创建 Agent 安装目录失败：权限不足（EACCES）",
   };
   const app = await fixture(`
@@ -81,7 +81,7 @@ test("目录和安装失败在本机及转发路径上保留宿主诊断", async
     const remote = await peer.listen(listen);
     for (const [base, engine] of [
       [origin, "codex"],
-      [remote, "claude"],
+      [remote, "acp-antigravity-acp"],
     ] as const) {
       const response = await fetch(base + "/v1/acp/registry/install", {
         method: "POST",

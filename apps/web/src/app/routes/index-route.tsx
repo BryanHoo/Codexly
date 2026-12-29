@@ -62,12 +62,11 @@ function IndexPage() {
   const codexEnabled = useSelectedEngines()?.includes("codex") ?? true;
   const { globalSettingsQuery, globalSettingsMutation } = useApplicationSettings(
     client,
-    codexEnabled ? "codex" : "claude",
     agentRuntime,
   );
   const modelsQuery = useQuery({
-    ...modelsQueryOptions(client, codexEnabled ? "codex" : "claude"),
-    enabled: agentRuntime === "legacy",
+    ...modelsQueryOptions(client),
+    enabled: codexEnabled && agentRuntime === "legacy",
   });
   const [globalSettingsSection, setGlobalSettingsSection] = useState<SidebarSettingsSection | null>(
     null,

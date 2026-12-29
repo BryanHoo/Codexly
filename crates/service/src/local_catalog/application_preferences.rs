@@ -103,9 +103,35 @@ fn read(db: &Connection) -> Result<Value, CatalogError> {
     let Some(text) = text else {
         return Ok(Value::Null);
     };
-    // 校验落盘值；损坏时不能覆盖旧快照或偷偷回退到旧配置。
-    let value = serde_json::from_str(&text).map_err(|_| CatalogError::InvalidMessage)?;
+    decode_stored(serde_json::from_str(&text).map_err(|_| CatalogError::InvalidMessage)?)
+}
+
+/// 默认引擎失效不能阻止用户修改其他偏好，也不能自动把生成请求转交给另一引擎。
+/// 仅处理落盘选择，写入仍需通过完整校验，读取本身不改写原文件或数据库。
+pub fn decode_stored(mut value: Value) -> Result<Value, CatalogError> {
+    let unavailable = value["defaultAgent"].as_str().is_some_and(|id| {
+        !id.is_empty()
+            && id.len() <= 100
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            && !crate::valid_agent_engine(id)
+    });
+    if unavailable {
+        value["defaultAgent"] = contract()?["defaults"]["defaultAgent"].clone();
+    }
+    // 其他字段损坏时仍然报错，防止后续保存覆盖原快照。
     encode(&value, false)?;
+    if unavailable {
+        value["defaultModel"] = Value::Null;
+        for key in contract()?["generationDefaults"]
+            .as_object()
+            .ok_or(CatalogError::InvalidMessage)?
+            .keys()
+        {
+            value[key] = Value::Bool(false);
+        }
+    }
     Ok(value)
 }
 pub(super) fn execute(db: &mut Connection, op: &str, input: &Value) -> Result<Value, CatalogError> {

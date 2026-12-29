@@ -236,12 +236,7 @@ export type CreateTaskWorktreeResponse = Readonly<Static<typeof CreateTaskWorktr
 // 请求 Schema 的声明无副作用，前端仅消费类型时允许构建器移除校验构造。
 export const GenerateCommitMessageRequestSchema = /* @__PURE__ */ Type.Object(
   {
-    engine: /* @__PURE__ */ Type.Optional(
-      /* @__PURE__ */ Type.Union([
-        /* @__PURE__ */ Type.Literal("codex"),
-        /* @__PURE__ */ Type.Literal("claude"),
-      ]),
-    ),
+    engine: /* @__PURE__ */ Type.Optional(/* @__PURE__ */ Type.Literal("codex")),
     expectedSnapshot: GitSnapshotSchema,
     paths: SelectedGitPathsSchema,
     repository: /* @__PURE__ */ Type.Optional(GitChildRepositorySchema),

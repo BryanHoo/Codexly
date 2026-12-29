@@ -72,17 +72,15 @@ export class TauriCatalogClient extends TauriApplicationPreferencesClient {
     return this.call("logout_provider");
   }
 
-  public async getGlobalSettings(options: ReadOptions & { engine?: "codex" | "claude" } = {}): Promise<AgentGlobalSettingsResponse> {
-    return options.engine === "claude" ? this.invokeCommand("get_global_settings", {engine: "claude"}) : this.call("get_global_settings");
+  public async getGlobalSettings(_options: ReadOptions = {}): Promise<AgentGlobalSettingsResponse> {
+    return this.call("get_global_settings");
   }
 
   public async updateGlobalSettings(
     settings: AgentGlobalSettings,
-    options: MutationOptions & { engine?: "codex" | "claude" } = {},
+    _options: MutationOptions = {},
   ): Promise<AgentGlobalSettingsResponse> {
-    return options.engine === "claude"
-      ? this.invokeCommand("update_global_settings", { settings, engine: "claude" })
-      : this.call("update_global_settings", { settings });
+    return this.call("update_global_settings", { settings });
   }
 
   public async getProjectDefaults(

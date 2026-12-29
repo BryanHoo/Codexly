@@ -410,7 +410,7 @@ mod tests {
             store.execute("task.bindings", &Value::Null).unwrap(),
             json!([])
         );
-        db.execute("INSERT INTO managed_tasks VALUES ('web-task',NULL,'Web 历史','/workspace','claude','session',1,0,0,'idle')", []).unwrap();
+        db.execute("INSERT INTO managed_tasks VALUES ('web-task',NULL,'Web 历史','/workspace','acp-fixture','session',1,0,0,'idle')", []).unwrap();
         assert_eq!(
             store
                 .execute("task.read", &json!({"id":"web-task"}))
@@ -432,28 +432,54 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_engines_are_excluded_from_task_reads_and_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = LocalCatalog::at(dir.path()).unwrap();
+        let task = json!({"id":"t","provider":"unsupported","title":"t","cwd":"/work","updatedAt":1,"status":"idle"});
+        assert!(store.execute("task.put", &task).is_err());
+
+        // 用外部连接写入现有记录，验证读取和分页都不会暴露已不支持的任务。
+        let db = Connection::open(&store.path).unwrap();
+        db.execute("INSERT INTO managed_tasks VALUES ('t',NULL,'t','/work','unsupported','s',1,0,0,'idle')", []).unwrap();
+        assert!(
+            store
+                .execute("task.read", &json!({"id":"t"}))
+                .unwrap()
+                .is_null()
+        );
+        assert_eq!(
+            store.execute("task.list", &json!({})).unwrap()["data"],
+            json!([])
+        );
+        assert_eq!(
+            store.execute("task.bindings", &Value::Null).unwrap(),
+            json!([])
+        );
+    }
+
+    #[test]
     fn engine_binding_should_reject_replacement_and_allow_cross_engine_session_ids() {
         let dir = tempfile::tempdir().unwrap();
         let store = LocalCatalog::at(dir.path()).unwrap();
-        let task = json!({"id":"claude-task","projectId":null,"title":"会话","cwd":"/workspace","provider":"claude","sessionId":null,"updatedAt":100,"pinned":false,"archived":false,"status":"idle"});
+        let task = json!({"id":"acp-fixture-task","projectId":null,"title":"会话","cwd":"/workspace","provider":"acp-fixture","sessionId":null,"updatedAt":100,"pinned":false,"archived":false,"status":"idle"});
         store.execute("task.put", &task).unwrap();
         store
             .execute(
                 "task.patch",
-                &json!({"id":"claude-task","sessionId":"native"}),
+                &json!({"id":"acp-fixture-task","sessionId":"native"}),
             )
             .unwrap();
         store
             .execute(
                 "task.patch",
-                &json!({"id":"claude-task","sessionId":"native"}),
+                &json!({"id":"acp-fixture-task","sessionId":"native"}),
             )
             .unwrap();
         for patch in [
-            json!({"id":"claude-task","provider":"codex"}),
-            json!({"id":"claude-task","projectId":"other"}),
-            json!({"id":"claude-task","sessionId":"other"}),
-            json!({"id":"claude-task","sessionId":null}),
+            json!({"id":"acp-fixture-task","provider":"codex"}),
+            json!({"id":"acp-fixture-task","projectId":"other"}),
+            json!({"id":"acp-fixture-task","sessionId":"other"}),
+            json!({"id":"acp-fixture-task","sessionId":null}),
         ] {
             assert!(store.execute("task.patch", &patch).is_err());
         }
@@ -466,14 +492,14 @@ mod tests {
         store
             .execute(
                 "acp.session.background",
-                &json!({"engine":"claude","sessionId":"background"}),
+                &json!({"engine":"acp-fixture","sessionId":"background"}),
             )
             .unwrap();
         assert_eq!(
             store
                 .execute(
                     "acp.session.bindings",
-                    &json!({"engine":"claude","sessionIds":["native","missing"]})
+                    &json!({"engine":"acp-fixture","sessionIds":["native","missing"]})
                 )
                 .unwrap(),
             json!({"native":false})
@@ -482,7 +508,7 @@ mod tests {
             store
                 .execute(
                     "acp.session.bindings",
-                    &json!({"engine":"claude","sessionIds":["native","background"]})
+                    &json!({"engine":"acp-fixture","sessionIds":["native","background"]})
                 )
                 .unwrap(),
             json!({"native":false, "background":false})
@@ -490,9 +516,9 @@ mod tests {
         drop(store);
         let reopened = LocalCatalog::at(dir.path()).unwrap();
         let actual = reopened
-            .execute("task.read", &json!({"id":"claude-task"}))
+            .execute("task.read", &json!({"id":"acp-fixture-task"}))
             .unwrap();
-        assert_eq!(actual["provider"], "claude");
+        assert_eq!(actual["provider"], "acp-fixture");
         assert_eq!(actual["sessionId"], "native");
     }
 
@@ -500,7 +526,7 @@ mod tests {
     fn acp_rebind_should_only_replace_the_expected_codex_session() {
         let dir = tempfile::tempdir().unwrap();
         let store = LocalCatalog::at(dir.path()).unwrap();
-        for (id, provider) in [("task", "codex"), ("other", "claude")] {
+        for (id, provider) in [("task", "codex"), ("other", "acp-fixture")] {
             store.execute("task.put", &json!({"id":id,"projectId":null,"title":"手动名称","cwd":"/workspace","provider":provider,"sessionId":"old","updatedAt":100,"pinned":true,"archived":false,"status":"idle"})).unwrap();
         }
         let rebind = |id, expected| {
@@ -584,20 +610,20 @@ mod tests {
         let store = LocalCatalog::at(dir.path()).unwrap();
         for (id, provider, time) in [
             ("new", "codex", 3),
-            ("match", "claude", 2),
-            ("older", "claude", 1),
+            ("match", "acp-fixture", 2),
+            ("older", "acp-fixture", 1),
         ] {
             store.call("task.put", json!({"id":id,"provider":provider,"updatedAt":time,"projectId":null,"title":"搜索","cwd":"/tmp","sessionId":null,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
         }
         let page = store
-            .call("task.list", json!({"providers":["claude"],"limit":1}))
+            .call("task.list", json!({"providers":["acp-fixture"],"limit":1}))
             .await
             .unwrap();
         assert_eq!(page["data"][0]["id"], "match");
         // 两端直接查询目录得到的分页游标也可由旧宿主通过反向协议继续读取。
         let next = store
             .acp_response(json!({"catalogId":43,"operation":"task.list","payload":{
-                "providers":["claude"],"limit":1,"cursor":page["nextCursor"]
+                "providers":["acp-fixture"],"limit":1,"cursor":page["nextCursor"]
             }}))
             .await;
         assert_eq!(next["catalogId"], 43);

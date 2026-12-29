@@ -191,7 +191,7 @@ impl Catalog {
             {
                 prefs["defaultModel"] = model.clone();
             }
-            application_preferences::encode(&prefs, false).ok()?;
+            return application_preferences::decode_stored(prefs).ok();
         }
         Some(prefs)
     }

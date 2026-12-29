@@ -21,14 +21,14 @@ for (const width of [390, 1280]) {
         },
       }),
     );
-    const claude = {
+    const antigravity = {
       ...installedAcpCodex,
-      engine: "claude" as const,
-      name: "Claude Code",
-      command: "/bin/claude",
+      engine: "acp-antigravity-acp" as const,
+      name: "Google Antigravity",
+      command: "/bin/agy",
       enabled: false,
     };
-    await mockAcpWorkspace(page, [installedAcpCodex, claude]);
+    await mockAcpWorkspace(page, [installedAcpCodex, antigravity]);
     const changes: { method: string; body: unknown }[] = [];
     await page.route("**/v1/acp/registry/configuration", (route) => {
       changes.push({
@@ -40,30 +40,32 @@ for (const width of [390, 1280]) {
             status: 502,
             json: { code: "PROVIDER_ERROR", message: "offline", retryable: false },
           })
-        : route.fulfill({ json: { agents: [installedAcpCodex, { ...claude, enabled: true }] } });
+        : route.fulfill({
+            json: { agents: [installedAcpCodex, { ...antigravity, enabled: true }] },
+          });
     });
     await page.route("**/v1/acp/agents/codex/settings-snapshot", (route) =>
       route.fulfill({
         json: { profile: { engine: "codex", protocolVersion: 2, authMethods: [] } },
       }),
     );
-    const claudeProfile = {
-      engine: "claude",
+    const antigravityProfile = {
+      engine: "acp-antigravity-acp",
       protocolVersion: 2,
-      authStatus: { kind: "account", label: "Claude" },
+      authStatus: { kind: "account", label: "Google Antigravity" },
       authMethods: [{ id: "native-login", name: "原生登录", description: null }],
     };
     let inspections = 0;
-    await page.route("**/v1/acp/agents/claude", (route) => {
+    await page.route("**/v1/acp/agents/acp-antigravity-acp", (route) => {
       inspections += 1;
-      return route.fulfill({ json: claudeProfile });
+      return route.fulfill({ json: antigravityProfile });
     });
     const snapshotRequests: string[] = [];
-    await page.route("**/v1/acp/agents/claude/settings-snapshot", (route) => {
+    await page.route("**/v1/acp/agents/acp-antigravity-acp/settings-snapshot", (route) => {
       snapshotRequests.push(route.request().method());
-      return route.fulfill({ json: { profile: claudeProfile } });
+      return route.fulfill({ json: { profile: antigravityProfile } });
     });
-    await page.route("**/v1/acp/agents/claude/defaults", (route) =>
+    await page.route("**/v1/acp/agents/acp-antigravity-acp/defaults", (route) =>
       route.fulfill({
         json: { configOptions: [], defaults: {}, unmappedLegacy: [], invalidDefaults: [] },
       }),
@@ -71,19 +73,19 @@ for (const width of [390, 1280]) {
     const legacy: string[] = [];
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
-      if (/^\/v1\/(?:engines\/claude|claude\/settings)(?:\/|$)/u.test(path)) legacy.push(path);
+      if (/^\/v1\/engines(?:\/|$)/u.test(path)) legacy.push(path);
     });
     await page.goto("/p/codexly");
     if (width < 600) await page.getByRole("button", { name: "展开项目侧栏", exact: true }).click();
     await page.getByRole("button", { name: "设置", exact: true }).click();
     const settings = page.getByRole("region", { name: "全局设置" });
     await settings.getByRole("button", { name: "ACP", exact: true }).click();
-    await settings.getByRole("button", { name: "Claude Code", exact: true }).click();
-    const enable = settings.getByRole("switch", { name: "启用 Claude Code", exact: true });
+    await settings.getByRole("button", { name: "Google Antigravity", exact: true }).click();
+    const enable = settings.getByRole("switch", { name: "启用 Google Antigravity", exact: true });
     await expect(enable).not.toBeChecked();
     await expect(enable).toBeEnabled();
     await expect(
-      settings.getByText("Claude Code 已停用。打开开关后即可检查连接并配置。"),
+      settings.getByText("Google Antigravity 已停用。打开开关后即可检查连接并配置。"),
     ).toBeVisible();
     expect(inspections).toBe(0);
     expect(snapshotRequests).toEqual([]);
@@ -107,9 +109,9 @@ for (const width of [390, 1280]) {
     expect(changes[0]).toEqual({
       method: "PUT",
       body: {
-        engine: "claude",
-        name: "Claude Code",
-        command: "/bin/claude",
+        engine: "acp-antigravity-acp",
+        name: "Google Antigravity",
+        command: "/bin/agy",
         args: [],
         enabled: true,
       },

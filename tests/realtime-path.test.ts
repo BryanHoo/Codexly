@@ -9,8 +9,8 @@ import type { AgentEvent } from "@codexly/protocol";
 import { expect, it } from "vitest";
 import { WebSocket as NodeWebSocket } from "ws";
 
-it.each(["codex", "claude"] as const)(
-  "streams a %s ACP prompt through the HTTP server and WebSocket",
+it.each(["codex", "acp-fixture"] as const)(
+  "streams an ACP prompt from %s through the HTTP server and WebSocket",
   async (engine) => {
     const root = await mkdtemp(join(tmpdir(), "codexly-realtime-"));
     const db = legacyDatabase(join(root, "state-v2.sqlite3"));

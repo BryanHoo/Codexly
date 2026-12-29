@@ -12,12 +12,12 @@ import {
 import type { AcpAgentCatalogPage, AcpDefaults, AgentEngine } from "@codexly/protocol";
 import "../../src/shared/styles/globals.css";
 
-it("添加 Agent 时 Claude 图标在明暗主题下跟随名称颜色", async () => {
+it("添加 Agent 时 Codex 图标在明暗主题下跟随名称颜色", async () => {
   const catalog: AcpAgentCatalogPage = {
     agents: [
       {
-        engine: "codex",
-        name: "Codex",
+        engine: "acp-antigravity-acp",
+        name: "Google Antigravity",
         description: "",
         installed: true,
         enabled: true,
@@ -25,8 +25,8 @@ it("添加 Agent 时 Claude 图标在明暗主题下跟随名称颜色", async (
         environmentKeys: [],
       },
       {
-        engine: "claude",
-        name: "Claude Agent",
+        engine: "codex",
+        name: "Codex",
         description: "",
         installed: false,
         enabled: false,
@@ -52,7 +52,7 @@ it("添加 Agent 时 Claude 图标在明暗主题下跟随名称颜色", async (
     </QueryClientProvider>,
   );
   await screen.getByRole("button", { name: "添加 Agent", exact: true }).click();
-  const name = page.getByRole("dialog").getByRole("heading", { name: "Claude Agent" });
+  const name = page.getByRole("dialog").getByRole("heading", { name: "Codex" });
   await expect.element(name).toBeVisible();
   const icon = name.element().querySelector("svg path")!;
   try {
@@ -65,6 +65,19 @@ it("添加 Agent 时 Claude 图标在明暗主题下跟随名称颜色", async (
     delete document.documentElement.dataset.theme;
   }
 });
+
+const managedAgents = {
+  getAcpAgentCatalog: async (): Promise<AcpAgentCatalogPage> => ({
+    agents: [
+      { engine: "codex" as const, name: "Codex" },
+      { engine: "acp-antigravity-acp" as const, name: "Google Antigravity" },
+    ].map((agent) => ({
+      ...agent, description: "", installed: true, enabled: true, detected: true, environmentKeys: [],
+    })),
+  }),
+  installAcpAgent: vi.fn(),
+  configureAcpAgent: vi.fn(),
+};
 
 it("只读取选中 Agent，失焦保存完成后才切换", async () => {
   let complete!: (value: AcpDefaults) => void;
@@ -86,6 +99,7 @@ it("只读取选中 Agent，失焦保存完成后才切换", async () => {
     invalidDefaults: [],
   };
   const client = {
+    ...managedAgents,
     getAcpAgent: vi.fn(async (engine: AgentEngine) => ({
       engine,
       protocolVersion: 2,
@@ -125,14 +139,14 @@ it("只读取选中 Agent，失焦保存完成后才切换", async () => {
   expect(client.setAcpDefaultConfig).not.toHaveBeenCalled();
   await screen.getByRole("heading", { name: "会话默认配置", exact: true }).click();
   await expect.element(model).toBeDisabled();
-  await screen.getByRole("button", { name: /Claude Code/ }).click();
+  await screen.getByRole("button", { name: /Google Antigravity/ }).click();
   expect(client.getAcpAgent.mock.calls.every(([engine]) => engine === "codex")).toBe(true);
   complete({ ...defaults, configOptions: [] });
   await expect
-    .poll(() => client.getAcpAgent.mock.calls.some(([engine]) => engine === "claude"))
+    .poll(() => client.getAcpAgent.mock.calls.some(([engine]) => engine === "acp-antigravity-acp"))
     .toBe(true);
   await expect
-    .element(screen.getByRole("heading", { name: "Claude Code", exact: true }))
+    .element(screen.getByRole("heading", { name: "Google Antigravity", exact: true }))
     .toBeVisible();
   await screen.unmount();
 });
@@ -238,6 +252,7 @@ it("保存失败时保留当前 Agent，重试成功后允许切换", async () =
     invalidDefaults: [],
   };
   const client = {
+    ...managedAgents,
     getAcpAgent: vi.fn(async (engine: AgentEngine) => ({
       engine,
       protocolVersion: 2,
@@ -269,9 +284,9 @@ it("保存失败时保留当前 Agent，重试成功后允许切换", async () =
   await expect.element(screen.getByRole("alert")).toHaveTextContent("设置保存失败");
   await screen.getByRole("alert").getByRole("button", { name: "重试", exact: true }).click();
   await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: /Claude Code/ }).click();
+  await screen.getByRole("button", { name: /Google Antigravity/ }).click();
   await expect
-    .element(screen.getByRole("heading", { name: "Claude Code", exact: true }))
+    .element(screen.getByRole("heading", { name: "Google Antigravity", exact: true }))
     .toBeVisible();
   await screen.unmount();
 });
@@ -296,7 +311,7 @@ it("Agent 开关直接更新启用选择，独立于栏目选择且保留已有�
   await using screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <EngineSelectionProvider
-        engines={["codex", "claude"]}
+        engines={["codex", "acp-antigravity-acp"]}
         storage={{
           getItem: (key) => data.get(key) ?? null,
           setItem: (key, value) => {
@@ -316,15 +331,15 @@ it("Agent 开关直接更新启用选择，独立于栏目选择且保留已有�
   await expect
     .element(screen.getByRole("heading", { name: "连接配置", exact: true }))
     .toBeVisible();
-  const toggle = screen.getByRole("switch", { name: "启用 Claude Code", exact: true });
+  const toggle = screen.getByRole("switch", { name: "启用 Codex", exact: true });
   await toggle.click();
   await expect.element(toggle).not.toBeChecked();
-  await expect.element(screen.getByRole("heading", { name: "Codex", exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Codex", exact: true, level: 2 })).toBeVisible();
   expect(client.getAcpAgent.mock.calls.every(([engine]) => engine === "codex")).toBe(true);
   await toggle.click();
   await expect.element(toggle).toBeChecked();
-  expect(client.getAcpAgent.mock.calls.filter(([engine]) => engine === "claude")).toHaveLength(1);
-  expect(client.getAcpDefaults.mock.calls).toHaveLength(1);
+  expect(client.getAcpAgent.mock.calls.every(([engine]) => engine === "codex")).toBe(true);
+  await expect.element(screen.getByRole("heading", { name: "连接配置", exact: true })).toBeVisible();
   expect(client.setAcpDefaultConfig).not.toHaveBeenCalled();
   await screen.unmount();
 });

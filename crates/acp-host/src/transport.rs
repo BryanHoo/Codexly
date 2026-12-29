@@ -182,8 +182,8 @@ impl Host {
         let result = match message["method"].as_str() {
             _ if !message["params"].is_null() && !message["params"].is_object() => None,
             Some(
-                method @ ("validate.claude" | "validate.global" | "validate.project"
-                | "validate.task" | "validate.turn"),
+                method @ ("validate.global" | "validate.project" | "validate.task"
+                | "validate.turn"),
             ) => Some(Value::Bool(crate::validation::check(
                 method,
                 &message["params"],

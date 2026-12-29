@@ -79,27 +79,6 @@ export function delegationResult(item: Extract<AgentItem, { type: "tool" }>) {
   return { text };
 }
 
-// Claude 申请 Agent 授权时提前发出 pending 工具，审批仍由独立请求展示。
-// 无子工具的委派也会收到交接回执。仅核对整条固定回执和本轮已有会话，不从正文建立路由。
-const claudeHandback =
-  /^This agent's report was delivered to you as a message from "([^"\r\n]{1,1024})" \(its SubagentHandback call\)\. Read it there; it is not repeated here\.$/u;
-
-export function isClaudeAgentReceipt(
-  item: Extract<AgentItem, { type: "tool" }>,
-  children: ReadonlySet<string>,
-): boolean {
-  if (!children.size || item.outputAttachments?.length) return false;
-  const text = subagentToolText(item.output);
-  if (!text) return false;
-  if (item.status === "pending") {
-    const input = item.input;
-    return !!input && typeof input === "object" && "prompt" in input && input.prompt === text;
-  }
-  if (item.status !== "completed" || text.length > 2048) return false;
-  const id = claudeHandback.exec(text.trim())?.[1];
-  return !!id && children.has(id);
-}
-
 export function isAcpSubagentLaunchReceipt(item: TimelineItem): boolean {
   if (item.type !== "tool" || !item.id.includes("acp:tool:")) return false;
   return (

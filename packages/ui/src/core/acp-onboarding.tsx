@@ -1,6 +1,10 @@
 import { useId, useState } from "react";
 import { ArrowRight, CircleAlert, LoaderCircle, RefreshCw } from "lucide-react";
-import type { AcpAgentCatalogPage, AcpAgentCatalogProgress } from "@codexly/protocol";
+import {
+  isInstalledAcpAgent,
+  type AcpAgentCatalogPage,
+  type AcpAgentCatalogProgress,
+} from "@codexly/protocol";
 import { AcpStage } from "./acp-catalog-progress.js";
 import { AcpAgentPicker, type AcpCatalogClient } from "./acp-catalog-settings.js";
 import { AgentEngineIcon } from "./agent-engine-icon.js";
@@ -38,7 +42,7 @@ export function AcpOnboarding({
 }>) {
   const titleId = useId();
   const [installing, setInstalling] = useState(false);
-  const installed = agents.filter((agent) => agent.installed);
+  const installed = agents.filter(isInstalledAcpAgent);
   const scan = progress?.discovery;
   const operation = progress?.operations.find(({ action }) => action === "automatic");
   const phase = pending ? "scanning" : error ? "failed" : installed.length ? "connect" : "install";

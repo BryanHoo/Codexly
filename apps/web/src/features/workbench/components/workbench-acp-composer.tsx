@@ -25,9 +25,7 @@ export function WorkbenchAcpComposer(props: WorkbenchComposerProps & { taskId: s
     }),
     [props.client],
   );
-  const engine =
-    props.runtime?.metadata?.engine ??
-    (props.capabilities?.provider === "claude" ? ("claude" as const) : ("codex" as const));
+  const engine = props.runtime?.metadata?.engine ?? "codex";
   const session = useAcpSession({
     client,
     engine,

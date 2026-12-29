@@ -36,7 +36,7 @@ const thirdTurn = turns[2];
 if (firstTurn === undefined || thirdTurn === undefined)
   throw new Error("Missing regression fixture");
 
-function render(engine: "claude" | "codex", sourceTurns = turns) {
+function render(engine: "acp-fixture" | "codex", sourceTurns = turns) {
   const store = createTaskStore(
     { projectId: snapshot.projectId, taskId: snapshot.id },
     {
@@ -56,47 +56,14 @@ function render(engine: "claude" | "codex", sourceTurns = turns) {
   );
 }
 
-describe("Claude automatic continuation replies", () => {
-  it("shows one total duration and keeps every answer and native process cursor", () => {
-    const markup = render("claude");
-    expect(markup.match(/data-turn-processing-time/g)).toHaveLength(1);
-    expect(markup).toContain('dateTime="PT28S"');
-    for (let index = 0; index < 3; index++) {
-      expect(markup).toContain(`阶段答复${String(index)}`);
-      expect(markup).toContain(`data-process-turn="turn-${String(index)}"`);
-    }
-  });
-
-  it("starts a separate reply for another user submission", () => {
-    const next: AgentTurn = {
-      ...firstTurn,
-      id: "next",
-      items: [
-        { id: "next-input", type: "message", role: "user", text: "第二个问题" },
-        { id: "next-answer", type: "message", role: "assistant", text: "新的答复" },
-      ],
-    };
-    expect(render("claude", [...turns, next]).match(/data-turn-processing-time/g)).toHaveLength(2);
-  });
-
-  it("keeps the reply running while an automatic continuation is running", () => {
-    const markup = render("claude", [
-      ...turns.slice(0, 2),
-      { ...thirdTurn, status: "running", completedAt: null },
-    ]);
-    expect(markup.match(/data-turn-processing-time/g)).toHaveLength(1);
-    expect(markup).toContain('data-status="running"');
-    expect(markup).toContain("阶段答复0");
-    expect(markup).toContain('aria-label="AI 回复正在运行"');
-  });
-
+describe("native turn presentation", () => {
   it("preserves Codex turn presentation", () => {
     expect(render("codex").match(/data-turn-processing-time/g)).toHaveLength(3);
   });
 });
 
 // 异常退出只能恢复终态，可能没有真实结束时间；重新进入和发送“继续”都不能让旧回合重新计时。
-describe.each(["codex", "claude"] as const)("%s recovered turn processing time", (engine) => {
+describe.each(["codex", "acp-fixture"] as const)("%s recovered turn processing time", (engine) => {
   it.each(["completed", "failed", "interrupted"] as const)(
     "does not invent elapsed time for a %s turn without a completion timestamp",
     (status) => {

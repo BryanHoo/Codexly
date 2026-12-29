@@ -29,7 +29,7 @@ use transport::{LANES, Transport};
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(45);
 pub fn normalize_item(item: &mut Value) {
     if item["type"] == "reasoning" {
-        // ACP 公开 thought 已投影为 summary；旧 Claude 思考仍保留原公开 content 回退。
+        // ACP 公开 thought 已投影为 summary；旧版思考仍保留原公开 content 回退。
         let text = item["summary"]
             .as_str()
             .filter(|text| !text.is_empty())

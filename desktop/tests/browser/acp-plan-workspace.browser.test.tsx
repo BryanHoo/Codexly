@@ -26,7 +26,7 @@ vi.mock("../../../apps/web/src/features/access/access-context.js", async (origin
 }));
 
 function ComposerProviders({ children }: { children: ReactNode }) {
-  return <TooltipProvider><SelectedEnginesContext value={["claude"]}><ProjectTodoProvider><WebDraft><ProjectDraftProvider><NativeDraft>
+  return <TooltipProvider><SelectedEnginesContext value={["acp-antigravity-acp"]}><ProjectTodoProvider><WebDraft><ProjectDraftProvider><NativeDraft>
     {children}
   </NativeDraft></ProjectDraftProvider></WebDraft></ProjectTodoProvider></SelectedEnginesContext></TooltipProvider>;
 }
@@ -69,17 +69,17 @@ for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
  it(`${name} 新建计划只保存 ACP 定义，失败保留草稿和请求身份`,async()=>{
   const h=fixture();h.save.mockRejectedValueOnce(new Error("network"));
   const cache=new QueryClient();
-  await warmAcpPreviews(cache, ["claude"], h.client.previewAcpConfig);
+  await warmAcpPreviews(cache, ["acp-antigravity-acp"], h.client.previewAcpConfig);
   h.client.previewAcpConfig.mockClear();
   await using screen=await render(<QueryClientProvider client={cache}><Toaster /><ComposerProviders><Container {...{context:h.context,projectId:"p",temporary:false} as never}/></ComposerProviders></QueryClientProvider>);
   await screen.getByRole("button",{name:"新建计划",exact:true}).click();
   await screen.getByRole("textbox",{name:"计划名称",exact:true}).fill("每日巡检");await screen.getByRole("textbox",{name:"任务输入",exact:true}).fill("检查项目");
-  await expect.element(screen.getByRole("button",{name:/Claude/})).toBeVisible();
+  await expect.element(screen.getByRole("button",{name:/antigravity/i})).toBeVisible();
   await screen.getByRole("button",{name:"保存计划",exact:true}).click();await expect.element(screen.getByText("network",{exact:true})).toBeVisible();
   await expect.element(screen.getByRole("textbox",{name:"任务输入",exact:true})).toHaveValue("检查项目");
   await screen.getByRole("button",{name:"保存计划",exact:true}).click();await expect.element(page.getByText("计划已保存",{exact:true})).toBeVisible();
   expect(document.querySelector('[data-slot="toast-title"]')?.textContent).toBe("计划已保存");
-  expect(h.save.mock.calls[0]?.[0]).toBe(h.save.mock.calls[1]?.[0]);expect(h.save.mock.calls[0]?.[1]).toMatchObject({definition:{name:"每日巡检",engine:"claude",values:{},projectId:"p",enabled:false,prompt:{text:"检查项目"}},expectedRevision:0,expectedStateRevision:0,resources:[]});
+  expect(h.save.mock.calls[0]?.[0]).toBe(h.save.mock.calls[1]?.[0]);expect(h.save.mock.calls[0]?.[1]).toMatchObject({definition:{name:"每日巡检",engine:"acp-antigravity-acp",values:{},projectId:"p",enabled:false,prompt:{text:"检查项目"}},expectedRevision:0,expectedStateRevision:0,resources:[]});
   expect(h.save.mock.calls[0]?.[1]).not.toHaveProperty("turnOptions");
   expect(h.client.previewAcpConfig).not.toHaveBeenCalled();
   expect(h.client.submitTask).not.toHaveBeenCalled();
@@ -109,7 +109,7 @@ it(`${name} 新草稿关闭有保护，窄屏无水平溢出，且不再提供�
 
 for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
  it(`${name} 已有计划占用只读，明确重读后编辑携带双修订并保留已结束规则`,async()=>{
-  const h=fixture();const definition={name:"已有巡检",projectId:"p",engine:"claude",values:{flag:false},enabled:false,prompt:{type:"prompt",text:"原正文",skills:[],attachments:[]},schedule:{type:"once",atUnixMs:1}};
+  const h=fixture();const definition={name:"已有巡检",projectId:"p",engine:"acp-antigravity-acp",values:{flag:false},enabled:false,prompt:{type:"prompt",text:"原正文",skills:[],attachments:[]},schedule:{type:"once",atUnixMs:1}};
   const view={source:"web",scheduleId:"saved",revision:3,definition,state:{revision:7,definitionRevision:3,nextRunAt:null},canEdit:false,resources:[]};
   h.client.listAcpPlans.mockResolvedValue({data:[{...view,...definition,stateRevision:7,scheduledRevision:3,nextRunAt:null}],nextCursor:null} as never);
   h.client.readAcpPlan.mockResolvedValueOnce(view as never).mockResolvedValueOnce({...view,canEdit:true} as never).mockResolvedValueOnce({...view,canEdit:true} as never);
@@ -150,7 +150,7 @@ it("附件先上传和暂存，保存只携带私有资源引用，提交期间�
 
 it("StrictMode 与英文界面保持编辑会话可用，关闭后迟到的启动缓存不能污染重开草稿",async()=>{
  await nativeLanguage("en");const h=fixture();const cache=new QueryClient();const startup=Promise.withResolvers<Awaited<ReturnType<typeof h.client.previewAcpConfig>>>();
- const warm=warmAcpPreviews(cache, ["claude"], () => startup.promise);
+ const warm=warmAcpPreviews(cache, ["acp-antigravity-acp"], () => startup.promise);
  await using screen=await render(<StrictMode><QueryClientProvider client={cache}><ComposerProviders><Native {...{context:h.context,projectId:"p",temporary:false} as never}/></ComposerProviders></QueryClientProvider></StrictMode>);
  await screen.getByRole("button",{name:"New schedule",exact:true}).click();await screen.getByRole("textbox",{name:"Schedule name",exact:true}).fill("Draft");
  await screen.getByRole("button",{name:"Cancel",exact:true}).click();await screen.getByRole("button",{name:"Discard changes",exact:true}).click();
@@ -163,7 +163,7 @@ it("StrictMode 与英文界面保持编辑会话可用，关闭后迟到的启�
 for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
  it(`${name} 连续通知合并读取且不取消编辑加载或覆盖草稿`,async()=>{
   const h=fixture();const listeners=new Set<()=>void>();h.client.subscribeAcpPlans=vi.fn((listener:()=>void)=>{listeners.add(listener);return()=>{listeners.delete(listener);};});
-  const definition={name:"已有计划",projectId:"p",engine:"claude",values:{flag:false},enabled:false,prompt:{type:"prompt",text:"原正文",skills:[],attachments:[]},schedule:{type:"once",atUnixMs:1}};
+  const definition={name:"已有计划",projectId:"p",engine:"acp-antigravity-acp",values:{flag:false},enabled:false,prompt:{type:"prompt",text:"原正文",skills:[],attachments:[]},schedule:{type:"once",atUnixMs:1}};
   const view={source:"web",scheduleId:"saved",revision:1,definition,state:{revision:1,definitionRevision:1,nextRunAt:null},canEdit:true,resources:[]};
   const row={...view,...definition,nextRunAt:null,stateRevision:1,scheduledRevision:1};const data={data:[row],nextCursor:null};h.client.listAcpPlans.mockResolvedValue(data as never);
   let editDone!:(value:never)=>void;let editSignal:AbortSignal|undefined;
@@ -183,7 +183,7 @@ for(const [name,Container] of [["Web",Web],["Native",Native]] as const){
 it("搜索支持行内清空与 Escape 重置，双栏头部对齐且明暗主题和窄屏布局完整",async()=>{
  const h=fixture();
  const future=Date.now()+86_400_000;
- const defA={name:"每日代码巡检",projectId:"p",engine:"claude",values:{flag:false},enabled:true,prompt:{type:"prompt",text:"检查最近 24 小时的代码提交并生成风险摘要。",skills:[],attachments:[]},schedule:{type:"rrule",rrule:"RRULE:FREQ=WEEKLY;WKST=MO;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=30;BYSECOND=0",startAtUnixMs:future}};
+ const defA={name:"每日代码巡检",projectId:"p",engine:"acp-antigravity-acp",values:{flag:false},enabled:true,prompt:{type:"prompt",text:"检查最近 24 小时的代码提交并生成风险摘要。",skills:[],attachments:[]},schedule:{type:"rrule",rrule:"RRULE:FREQ=WEEKLY;WKST=MO;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=30;BYSECOND=0",startAtUnixMs:future}};
  const defB={...defA,name:"依赖安全审计",enabled:false,schedule:{type:"once",atUnixMs:future}};
  const viewA={source:"web",scheduleId:"plan-a",revision:2,definition:defA,state:{revision:4,definitionRevision:2,nextRunAt:future},canEdit:true,resources:[]};
  h.client.listAcpPlans.mockResolvedValue({data:[{...viewA,...defA,nextRunAt:future,stateRevision:4,scheduledRevision:2},{...viewA,scheduleId:"plan-b",...defB,nextRunAt:null,stateRevision:1,scheduledRevision:1}],nextCursor:null} as never);

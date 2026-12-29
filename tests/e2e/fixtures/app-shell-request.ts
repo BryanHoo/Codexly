@@ -101,7 +101,7 @@ export function parseGlobalSettingsRequest(requestBody: string | null) {
   const pet = value["pet"];
   if (
     typeof defaultModel !== "string" ||
-    (defaultAgent !== undefined && defaultAgent !== "codex" && defaultAgent !== "claude") ||
+    (defaultAgent !== undefined && defaultAgent !== "codex") ||
     (taskTitlePrompt !== undefined && typeof taskTitlePrompt !== "string") ||
     typeof commitMessagePrompt !== "string" ||
     (modelContextWindow !== null &&
@@ -123,7 +123,7 @@ export function parseGlobalSettingsRequest(requestBody: string | null) {
   return {
     ...settings,
     defaultModel,
-    ...(defaultAgent === "codex" || defaultAgent === "claude" ? { defaultAgent } : {}),
+    ...(defaultAgent === "codex" ? { defaultAgent } : {}),
     ...(typeof taskTitlePrompt === "string" ? { taskTitlePrompt } : {}),
     commitMessagePrompt,
     modelContextWindow,

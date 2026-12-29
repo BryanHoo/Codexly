@@ -30,9 +30,9 @@ it("历史收藏下架后仍可取消收藏，提交待确认期间仍显示其�
     await using screen = await render(
       <AcpModelSelector
         engine="codex"
-        engines={["codex", "claude"]}
+        engines={["codex", "acp-fixture"]}
         options={options}
-        catalog={{ claude: { configOptions: options } }}
+        catalog={{ "acp-fixture": { configOptions: options } }}
         disabled={false}
         error={null}
         locked
@@ -41,7 +41,7 @@ it("历史收藏下架后仍可取消收藏，提交待确认期间仍显示其�
       />,
     );
     await screen.getByRole("button", { name: "Sol", exact: true }).click();
-    await screen.getByRole("tab", { name: "Claude" }).click();
+    await screen.getByRole("tab", { name: "fixture" }).click();
     await expect.element(screen.getByRole("option", { name: "Sol" })).toHaveAttribute(
       "aria-disabled",
       "true",

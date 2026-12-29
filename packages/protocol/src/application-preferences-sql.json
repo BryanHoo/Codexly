@@ -25,8 +25,7 @@
     "maxLength": 65536,
     "sources": [
       { "env": "CODEX_HOME", "directory": ".codex", "file": "AGENTS.override.md" },
-      { "env": "CODEX_HOME", "directory": ".codex", "file": "AGENTS.md" },
-      { "env": "CLAUDE_CONFIG_DIR", "directory": ".claude", "file": "CLAUDE.md" }
+      { "env": "CODEX_HOME", "directory": ".codex", "file": "AGENTS.md" }
     ]
   }
 }

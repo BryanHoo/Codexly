@@ -12,9 +12,9 @@ impl AppState {
         published: impl FnOnce(),
     ) {
         crate::application::acp_host::normalize_event(&mut event);
-        // 实时事件沿用任务创建的引擎校验，保留第三方身份。缺省或无效标识沿用旧宿主的回退值。
+        // 实时事件沿用任务创建的引擎校验，保留第三方身份。缺省或无效标识沿用默认引擎。
         if !event["provider"].as_str().is_some_and(valid_agent_engine) {
-            event["provider"] = json!("claude");
+            event["provider"] = json!("codex");
         }
         event["version"] = json!(2);
         event["sequence"] = json!(0);
@@ -74,11 +74,10 @@ mod tests {
             }));
         for (index, (engine, expected)) in [
             (Some("codex"), "codex"),
-            (Some("claude"), "claude"),
             (Some("acp-custom-2"), "acp-custom-2"),
-            (None, "claude"),
-            (Some("acp-"), "claude"),
-            (Some("acp-invalid/path"), "claude"),
+            (None, "codex"),
+            (Some("acp-"), "codex"),
+            (Some("acp-invalid/path"), "codex"),
         ]
         .into_iter()
         .enumerate()

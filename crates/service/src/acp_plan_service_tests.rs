@@ -43,7 +43,7 @@ async fn acp_plan_service_should_preview_raw_config_and_preserve_completed_once(
             input(),
             |project, engine, values| async move {
                 assert_eq!(project, "temporary");
-                assert_eq!(engine, "claude");
+                assert_eq!(engine, "acp-antigravity-acp");
                 assert_eq!(values, json!({"mode":false}));
                 Ok(json!({"configOptions":[{"id":"mode","currentValue":false}]}))
             },

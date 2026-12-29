@@ -184,10 +184,6 @@ tauri-v2/
 - `react-component-architect` - React component patterns for Tauri frontends
 - `go-google-style-expert` - Alternative backend patterns (if using Go instead)
 
-## Companion Agent (Deprecated)
-
-The `tauri-v2-expert` agent at `.claude/agents/specialized/tauri/tauri-v2-expert.md` is **deprecated/legacy**. This skill is the preferred and actively maintained interface. Use this skill over the agent for all new Tauri v2 work.
-
 ---
 
 **License:** MIT

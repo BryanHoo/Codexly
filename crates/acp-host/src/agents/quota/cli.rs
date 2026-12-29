@@ -49,10 +49,6 @@ async fn query(engine: &str, child: &mut Child) -> Result<Value> {
             let body = r#"{"jsonrpc":"2.0","id":2,"method":"account.getQuota","params":{}}"#;
             format!("Content-Length: {}\r\n\r\n{body}", body.len())
         }
-        "claude" => format!(
-            "{}\n",
-            json!({"type":"control_request","request_id":"quota","request":{"subtype":"get_usage","skip_behaviors":true}})
-        ),
         _ => format!(
             "{}\n",
             json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"codexly","version":"1"}}})
@@ -72,42 +68,31 @@ async fn query(engine: &str, child: &mut Child) -> Result<Value> {
                 .await
                 .map_err(|_| FAILED)?
         };
-        let data = if engine == "claude" {
-            let response = &frame["response"];
-            if frame["type"] != "control_response" || response["request_id"] != "quota" {
-                continue;
-            }
-            if response["subtype"] != "success" {
-                return Err(FAILED);
-            }
-            &response["response"]
-        } else {
-            if !initialized {
-                if frame["id"] != 1 {
-                    continue;
-                }
-                if !frame["error"].is_null() {
-                    return Err(FAILED);
-                }
-                input.write_all(b"{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"account/rateLimits/read\"}\n").await.map_err(|_|FAILED)?;
-                initialized = true;
-                continue;
-            }
-            if frame["id"] != 2 {
+        if !initialized {
+            if frame["id"] != 1 {
                 continue;
             }
             if !frame["error"].is_null() {
-                let message = frame["error"]["message"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_ascii_lowercase();
-                if message.contains("authenticat") || message.contains("not logged in") {
-                    return Ok(unavailable("LOGIN_REQUIRED"));
-                }
                 return Err(FAILED);
             }
-            &frame["result"]
-        };
+            input.write_all(b"{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"account/rateLimits/read\"}\n").await.map_err(|_|FAILED)?;
+            initialized = true;
+            continue;
+        }
+        if frame["id"] != 2 {
+            continue;
+        }
+        if !frame["error"].is_null() {
+            let message = frame["error"]["message"]
+                .as_str()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if message.contains("authenticat") || message.contains("not logged in") {
+                return Ok(unavailable("LOGIN_REQUIRED"));
+            }
+            return Err(FAILED);
+        }
+        let data = &frame["result"];
         if !data.is_object() {
             return Err(FAILED);
         }
@@ -139,11 +124,10 @@ pub(crate) async fn read(engine: &str, record: &Value, cwd: &Path) -> Result<Val
         .args(["--headless", "--no-auto-update", "--stdio"]);
         cmd
     } else {
-        let key = match engine {
-            "codex" => "CODEX_PATH",
-            "claude" => "CLAUDE_CODE_EXECUTABLE",
-            _ => return Err(FAILED),
-        };
+        if engine != "codex" {
+            return Err(FAILED);
+        }
+        let key = "CODEX_PATH";
         let program = record["env"][key]
             .as_str()
             .map(String::from)
@@ -153,20 +137,7 @@ pub(crate) async fn read(engine: &str, record: &Value, cwd: &Path) -> Result<Val
             return Ok(unavailable("CLI_UNAVAILABLE"));
         };
         let mut cmd = Command::new(program);
-        if engine == "codex" {
-            cmd.arg("app-server");
-        } else {
-            cmd.args([
-                "-p",
-                "--verbose",
-                "--input-format",
-                "stream-json",
-                "--output-format",
-                "stream-json",
-                "--no-session-persistence",
-                "--strict-mcp-config",
-            ]);
-        }
+        cmd.arg("app-server");
         cmd
     };
     let mut process = connection::spawn(command, record, cwd, &dirs, false)?;

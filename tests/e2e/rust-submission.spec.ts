@@ -139,7 +139,7 @@ test("ACP 默认配置走同一宿主，拒绝覆盖路由中的引擎", async (
   });
   const update = async (data: object) =>
     request.put(path, { headers: { "idempotency-key": crypto.randomUUID() }, data });
-  expect((await update({ engine: "claude", values: {} })).status()).toBe(400);
+  expect((await update({ engine: "unsupported", values: {} })).status()).toBe(400);
   const response = await update({ values: {} });
   expect(response.ok(), await response.text()).toBe(true);
   const read = await request.get(path);

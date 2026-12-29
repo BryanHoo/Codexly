@@ -35,7 +35,6 @@ describe("SettingsPageFrame", () => {
     expect(markup).toContain("ACP");
     expect(markup).toContain("辅助生成");
     expect(markup).not.toContain('aria-label="Codex"');
-    expect(markup).not.toContain('aria-label="Claude"');
     for (const label of ["模型服务", "智能体配置", "个性化"]) expect(markup).not.toContain(label);
   });
 });

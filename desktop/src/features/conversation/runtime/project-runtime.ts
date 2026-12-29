@@ -325,11 +325,10 @@ export class ProjectRuntimeManager {
           } else if (event.type === "queue.changed") {
             this.#onQueueChanged(eventProjectId, event.taskId);
           } else if (event.type === "task.metadata_changed") {
-            // 权限模式已在 Task Store 原位更新，无需为每次切换重读列表或任务快照。
             if (event.payload.title !== undefined) {
               this.#rememberTaskTitle({ projectId: eventProjectId, id: event.taskId, title: event.payload.title });
               this.#onTaskTitleChanged(eventProjectId, event.taskId, event.payload.title);
-            } else if (event.payload.permissionMode === undefined) {
+            } else {
               this.#onTaskMetadataChanged(eventProjectId, event.taskId, "native_notification");
             }
           } else if (event.type === "task.removed") {

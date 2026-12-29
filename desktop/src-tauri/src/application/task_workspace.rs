@@ -20,7 +20,7 @@ pub(crate) async fn remove_deleted_workspace(
         return Ok(());
     };
     let app_data = app_data_dir(app)?;
-    // Claude 分支共享工作文件；最后一个引用删除前不得清理父会话的临时目录。
+    // 任务分支共享工作文件；最后一个引用删除前不得清理父会话的临时目录。
     let bindings = crate::infrastructure::local_catalog::LocalCatalog::at(&app_data)?
         .call("task.bindings", serde_json::Value::Null)
         .await?;
@@ -151,7 +151,7 @@ mod preview_tests {
             .add_project(vec![root.to_str().unwrap().to_owned()])
             .await
             .unwrap();
-        catalog.call("task.put", serde_json::json!({"id":"preview-task","provider":"claude","projectId":project.id,"cwd":root,"title":"","updatedAt":1,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
+        catalog.call("task.put", serde_json::json!({"id":"preview-task","provider":"acp-fixture","projectId":project.id,"cwd":root,"title":"","updatedAt":1,"pinned":false,"archived":false,"status":"idle"})).await.unwrap();
         let expected = std::fs::canonicalize(&root).unwrap();
         assert_eq!(
             resolve_preview_root(

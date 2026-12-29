@@ -10,8 +10,8 @@ async fn background_session_should_be_hidden_by_native_identity_after_reopening(
     let store = LocalCatalog::at(dir.path()).unwrap();
     store.call("task.put", sample()).await.unwrap();
     let mut chat = sample();
-    chat["id"] = json!("claude-chat");
-    chat["provider"] = json!("claude");
+    chat["id"] = json!("acp-fixture-chat");
+    chat["provider"] = json!("acp-fixture");
     store.call("task.put", chat).await.unwrap();
     store
         .call(
@@ -30,7 +30,7 @@ async fn background_session_should_be_hidden_by_native_identity_after_reopening(
         .await
         .unwrap();
     assert_eq!(page.data.len(), 1);
-    assert_eq!(page.data[0].id, "claude-chat");
+    assert_eq!(page.data[0].id, "acp-fixture-chat");
     assert!(
         reopened
             .call("task.read", json!({"id":"task-preview"}))

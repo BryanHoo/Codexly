@@ -40,7 +40,7 @@ pub(super) fn create(
     target: &str,
     provider: &Value,
 ) -> Result<Home> {
-    let original = path("codex", launch)?.parent().ok_or(FAILED)?.to_owned();
+    let original = path(launch)?.parent().ok_or(FAILED)?.to_owned();
     let database = database(&original, &doc, launch)?;
     let mut builder = tempfile::Builder::new();
     builder.prefix("codexly-route-");
@@ -155,7 +155,7 @@ pub(in crate::agents) async fn prepare(record: &Value, id: &str) {
     let record = record.clone();
     let id = id.to_owned();
     let _ = spawn_blocking(move || -> Result<()> {
-        let config = path("codex", &record)?;
+        let config = path(&record)?;
         let home = config.parent().ok_or(FAILED)?;
         let doc = read(&config)?
             .unwrap_or_default()

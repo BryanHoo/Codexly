@@ -179,8 +179,7 @@ export function WorkbenchComposerBase({
   } = composerController;
   const updateSettings = (nextSettings: AgentTaskSettings, field: keyof AgentTaskSettings) => {
     const requestScope = routeScope;
-    const permissionChange = field === "engineOptions" && nextSettings.engineOptions?.engine === "claude";
-    if (!permissionChange) setSettingsOverride({ scope: requestScope, settings: nextSettings });
+    setSettingsOverride({ scope: requestScope, settings: nextSettings });
     setMutationError(null);
     // 设置写回由用户事件直接触发，避免 effect 重放或并发渲染造成重复请求。
     return Promise.resolve().then(() => onSettingsChange(nextSettings, field, fastModeSelected)).catch((error) => {

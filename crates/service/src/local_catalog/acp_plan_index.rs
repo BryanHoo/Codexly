@@ -20,7 +20,7 @@ pub(super) fn initialize(db: &Connection) -> Result<(), CatalogError> {
     // 已初始化的目录不再执行回填语句，避免重新遍历包含大段提示词的定义表。
     let exists = db
         .query_row(
-            "SELECT 1 FROM sqlite_master WHERE name='acp_plan_index_ready'",
+            "SELECT 1 FROM sqlite_master WHERE name='acp_plan_index_ready' AND EXISTS(SELECT 1 FROM sqlite_master WHERE name='visible_acp_plans')",
             [],
             |_| Ok(()),
         )

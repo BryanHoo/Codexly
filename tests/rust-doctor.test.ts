@@ -57,10 +57,10 @@ it("doctor 通过编译宿主只握手已启用的精选 Agent，失败时不开
       code: "ENOENT",
     });
     await register("codex", true);
-    await register("claude", false);
+    await register("acp-fixture", true);
     const { stdout } = await run();
     expect(stdout).toContain("ACP codex 协议 v1 (fixture-acp)");
-    expect(stdout).not.toContain("ACP claude");
+    expect(stdout).not.toContain("ACP acp-fixture");
     expect(stdout).toContain("SQLite migration 35");
     expect(stdout).toContain("SQLite integrity_check ok");
     expect(stdout).toContain("SQLite journal_mode wal");

@@ -75,7 +75,7 @@ pub async fn start_worktree_task(
     agent_runtime: Option<String>,
     state: State<'_, AppState>,
 ) -> super::task_creation::CreationResult {
-    // 引擎参与幂等身份，避免同一工作树的 Claude 请求返回先前的 Codex 任务。
+    // 引擎参与幂等身份，避免同一工作树的 其他引擎的请求返回先前的 Codex 任务。
     if agent_runtime.as_deref().is_some_and(|value| value != "acp") {
         return Err(json!(AppError::Acp("Invalid task runtime".into())));
     }
@@ -147,7 +147,7 @@ mod tests {
             .add_project(vec![repo.to_str().unwrap().into()])
             .await
             .unwrap();
-        for engine in ["codex", "claude"] {
+        for engine in ["codex", "acp-antigravity-acp"] {
             let input = StartInput {
                 root_path: repo.to_str().unwrap().into(),
                 worktree_path: tree.to_str().unwrap().into(),

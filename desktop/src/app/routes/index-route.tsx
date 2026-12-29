@@ -46,9 +46,8 @@ function IndexPage() {
   const capabilitiesQuery = useQuery(capabilitiesQueryOptions(client));
   const agentRuntime = capabilitiesQuery.data === undefined ? "pending" : capabilitiesQuery.data.runtime ?? "legacy";
   const codexEnabled = engines?.includes("codex") ?? true;
-  const engineEnabled = engines === undefined || engines.length > 0;
-  const {globalSettingsQuery,globalSettingsMutation} = useApplicationSettings(client,codexEnabled ? "codex" : "claude",agentRuntime);
-  const modelsQuery = useQuery({ ...modelsQueryOptions(client, codexEnabled ? "codex" : "claude"), enabled: engineEnabled && agentRuntime === "legacy" });
+  const {globalSettingsQuery,globalSettingsMutation} = useApplicationSettings(client,agentRuntime);
+  const modelsQuery = useQuery({ ...modelsQueryOptions(client), enabled: codexEnabled && agentRuntime === "legacy" });
   const [globalSettingsSection, setGlobalSettingsSection] = useState<SidebarSettingsSection | null>(
     null,
   );

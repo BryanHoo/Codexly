@@ -72,7 +72,7 @@ All imports of `original-pkg` will resolve to `my-fork`.
 ```json
 {
   "dependencies": {
-    "vue": "npm:@anthropic/vue@^3.0.0",
+    "vue": "npm:@example/vue@^3.0.0",
     "@myorg/utils": "npm:lodash@^4.17.21"
   }
 }

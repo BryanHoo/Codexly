@@ -8,13 +8,13 @@ it("ACP 草稿创建保留独立创建键和授权工作目录，不初始化旧
   const invoke = vi.fn(async () => ({})),
     ensureRuntime = vi.fn();
   const client = new TauriCatalogClient({ invoke: invoke as InvokeImplementation, ensureRuntime });
-  await client.createAcpTask("p", "claude", {
+  await client.createAcpTask("p", "acp-fixture", {
     idempotencyKey: "creation",
     workspacePath: "/project/worktree",
   });
   expect(invoke).toHaveBeenCalledExactlyOnceWith("create_acp_task", {
     projectId: "p",
-    engine: "claude",
+    engine: "acp-fixture",
     idempotencyKey: "creation",
     workspacePath: "/project/worktree",
   });
@@ -140,11 +140,11 @@ it("ACP 新任务创建携带稳定幂等键且不初始化旧引擎", async () 
     ensureRuntime,
     connectEvents: () => Promise.resolve(),
   });
-  await client.createAcpTask("temporary", "claude", { idempotencyKey: "creation-key" });
+  await client.createAcpTask("temporary", "acp-fixture", { idempotencyKey: "creation-key" });
   expect(ensureRuntime).not.toHaveBeenCalled();
   expect(invoke).toHaveBeenCalledWith("create_acp_task", {
     projectId: "temporary",
-    engine: "claude",
+    engine: "acp-fixture",
     idempotencyKey: "creation-key",
   });
 });

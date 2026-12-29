@@ -19,7 +19,7 @@ describe("共享工作台选择器的 Web 适配", () => {
       { title: "新的标题" },
       { status: "running" },
       { workspacePath: "/worktree" },
-      { engine: "claude" },
+      { engine: "acp-fixture" },
       { settings: { ...snapshotResponse.snapshot.settings, model: "new-model" } },
       { threadConfiguration: { model: "new-model", reasoningEffort: "high" } },
       {

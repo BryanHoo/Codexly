@@ -34,7 +34,7 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
     const onClose = vi.fn();
     const client={getAcpDefaults,getEngineProfile:vi.fn(()=>{throw new Error("旧模型不得被调用");})} as unknown as SettingsClient;
     const cache=new QueryClient({defaultOptions:{queries:{retry:false}}});
-    await using screen=await render(<QueryClientProvider client={cache}><SelectedEnginesContext value={["codex","claude"]}><TooltipProvider>
+    await using screen=await render(<QueryClientProvider client={cache}><SelectedEnginesContext value={["codex","acp-fixture"]}><TooltipProvider>
       <div style={{height:"100dvh"}}><Page client={client} agentRuntime="acp" initialSection="git" apps={[]} error={null} isPending={false}
         models={[]} settings={preferences} onClose={onClose} onRetry={()=>undefined} onSave={onSave}/></div>
     </TooltipProvider></SelectedEnginesContext></QueryClientProvider>);
@@ -68,7 +68,7 @@ for(const [platform,Page,Container] of [["Web",WebPage,WebContainer],["Native",N
     if(platform==="Native") await page.viewport(960,844);
     const getAcpDefaults=vi.fn(async()=>defaults);
     vi.spyOn(nativeClient,"getAcpDefaults").mockImplementation(getAcpDefaults as never);
-    const onSave=vi.fn(async()=>undefined),saved={...preferences,defaultAgent:"claude" as const,defaultModel:"retained/raw"};
+    const onSave=vi.fn(async()=>undefined),saved={...preferences,defaultAgent:"acp-fixture" as const,defaultModel:"retained/raw"};
     const client={getAcpDefaults} as unknown as SettingsClient;
     await using screen=await render(<QueryClientProvider client={new QueryClient()}><SelectedEnginesContext value={["codex"]}><TooltipProvider>
       <div style={{height:"100dvh"}}><Page client={client} agentRuntime="acp" initialSection="git" apps={[]} error={null} isPending={false}
@@ -144,7 +144,7 @@ it("共享设置 hook 在 ACP 保存前取消旧读取，仅写独立缓存且�
   const afterLegacy=vi.fn(),cache=new QueryClient();
   cache.setQueryData(["application-preferences"],{settings:preferences});
   function Harness(){
-    const state=useApplicationSettings(client,"codex","acp",afterLegacy);
+    const state=useApplicationSettings(client,"acp",afterLegacy);
     return <><button onClick={()=>void state.globalSettingsMutation.mutateAsync({baseline:preferences,settings:{...preferences,taskTitlePrompt:"新值"}})}>保存</button>
       <output>{state.globalSettingsQuery.data?.settings.taskTitlePrompt}</output></>;
   }

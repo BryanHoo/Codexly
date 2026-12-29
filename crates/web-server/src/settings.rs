@@ -29,7 +29,6 @@ fn engine(query: &Params) -> Option<&str> {
     }
     match query.get("engine").map(String::as_str) {
         None | Some("codex") => Some("codex"),
-        Some("claude") => Some("claude"),
         _ => None,
     }
 }
@@ -124,17 +123,15 @@ async fn effective(
     stored: &Value,
     models: &[Value],
 ) -> Result<Value, Response> {
-    // 读取只做继承，不向数据库回填。Claude 会话不能继承 Codex 的授权或沙盒。
-    if path.contains_key("task") && agent == "claude" {
-        return Ok(if stored["task"]["engineOptions"]["engine"] == "claude" {
-            stored["task"].clone()
-        } else {
-            json!({"model":"default","reasoningEffort":"","approvalPolicy":"on-request","approvalsReviewer":"user","sandboxMode":"workspace-write","engineOptions":{"engine":"claude","permissionMode":"default"}})
-        });
-    }
-    let mut v = json!({"modelContextWindow":null,"approvalPolicy":"on-request","approvalsReviewer":"user","sandboxMode":"workspace-write","fastMode":false,"defaultAgent":agent,"defaultModel":if agent=="claude"{"haiku"}else{"gpt-6-luna"},"commitMessagePrompt":"","defaultOpenAppId":null,"followUpBehavior":"queue","pet":{"enabled":false,"selectedPetId":null}});
+    let mut v = json!({"modelContextWindow":null,"approvalPolicy":"on-request","approvalsReviewer":"user","sandboxMode":"workspace-write","fastMode":false,"defaultAgent":agent,"defaultModel":"gpt-6-luna","commitMessagePrompt":"","defaultOpenAppId":null,"followUpBehavior":"queue","pet":{"enabled":false,"selectedPetId":null}});
     if let Some(map) = stored["global"].as_object() {
         for (k, val) in map {
+            // 旧全局设置只接受当前引擎的模型，不能把失效的选择返回给客户端。
+            if matches!(k.as_str(), "defaultAgent" | "defaultModel")
+                && map.get("defaultAgent").is_some_and(|id| id != agent)
+            {
+                continue;
+            }
             v[k] = val.clone()
         }
     }
@@ -155,7 +152,7 @@ async fn effective(
             v.as_object_mut().unwrap().remove("fastMode");
         }
     } else if let Ok(Some(prefs)) = state.catalog.stored_preferences().await
-        && matches!(prefs["defaultAgent"].as_str(), Some("codex" | "claude"))
+        && prefs["defaultAgent"] == "codex"
     {
         v["defaultAgent"] = prefs["defaultAgent"].clone();
         if prefs["defaultModel"].is_string() {
@@ -185,11 +182,7 @@ async fn read(
         .as_str()
         .unwrap_or(engine(&query).ok_or_else(invalid)?);
     let stored = storage(&state, &path, Value::Null).await?;
-    let models = if path.contains_key("task") && agent == "claude" {
-        vec![]
-    } else {
-        models(&state, agent).await?
-    };
+    let models = models(&state, agent).await?;
     let settings = effective(&state, &path, agent, &stored, &models).await?;
     Ok(Json(json!({"settings":settings})).into_response())
 }
@@ -227,7 +220,7 @@ async fn save(
     if !data.is_object() || host::call(&state, method, data.clone(), Value::Null).await? != true {
         return Err(invalid());
     }
-    let mut settings = if turn {
+    let settings = if turn {
         fields(
             &input["options"],
             &[
@@ -236,17 +229,11 @@ async fn save(
                 "model",
                 "reasoningEffort",
                 "sandboxMode",
-                "engineOptions",
             ],
         )
     } else {
         data.clone()
     };
-    if let Some(options) = settings.get("engineOptions")
-        && options["engine"] != agent
-    {
-        return Err(invalid());
-    }
     let models = models(&state, agent).await?;
     let mut resolved = settings.clone();
     resolve(&models, &mut resolved).ok_or_else(invalid)?;
@@ -259,40 +246,29 @@ async fn save(
         let _guard = state.settings_write.lock().await;
         let stored = storage(&state, &path, Value::Null).await?;
         let current = effective(&state, &path, agent, &stored, &models).await?;
-        if agent == "claude" {
-            if let Some(previous) = stored["global"].as_object() {
-                for name in AGENT_FIELDS {
-                    if let Some(value) = previous.get(name) {
-                        settings[name] = value.clone()
-                    }
-                }
+        let mut changes = json!({});
+        for key in AGENT_FIELDS {
+            if current[key] != settings[key] {
+                changes[key] = settings[key].clone()
             }
-        } else {
-            let mut changes = json!({});
-            for key in AGENT_FIELDS {
-                if current[key] != settings[key] {
-                    changes[key] = settings[key].clone()
-                }
-            }
-            if changes != json!({}) {
-                host::call(
-                    &state,
-                    "agent.legacyDefaults",
-                    json!({"engine":agent,"changes":changes}),
-                    Value::Null,
-                )
-                .await?;
-            }
+        }
+        if changes != json!({}) {
+            host::call(
+                &state,
+                "agent.legacyDefaults",
+                json!({"engine":agent,"changes":changes}),
+                Value::Null,
+            )
+            .await?;
         }
         storage(&state, &path, json!({"global":settings})).await?;
         return read(State(state.clone()), Path(path), Query(query)).await;
     }
     if task {
         if !turn
-            && (settings.get("engineOptions").is_some()
-                || record["status"] == "running"
-                    && storage(&state, &path, Value::Null).await?["task"]["approvalsReviewer"]
-                        != settings["approvalsReviewer"])
+            && record["status"] == "running"
+            && storage(&state, &path, Value::Null).await?["task"]["approvalsReviewer"]
+                != settings["approvalsReviewer"]
         {
             return Err(error(
                 StatusCode::BAD_GATEWAY,

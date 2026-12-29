@@ -13,10 +13,10 @@ it("单项默认配置通过 PATCH 发送原始 ID 和 false", async () => {
   );
   const client = new CodexlyClient({ baseUrl: "https://example.test", fetch });
   expect(
-    await client.setAcpDefaultConfig("claude", "enabled", false, { idempotencyKey: "once" }),
+    await client.setAcpDefaultConfig("acp-fixture", "enabled", false, { idempotencyKey: "once" }),
   ).toEqual(result);
   expect(fetch).toHaveBeenCalledWith(
-    "https://example.test/v1/acp/agents/claude/defaults",
+    "https://example.test/v1/acp/agents/acp-fixture/defaults",
     expect.objectContaining({
       method: "PATCH",
       body: '{"configId":"enabled","value":false}',
@@ -29,12 +29,12 @@ it("通过共享认证传输读取 ACP 契约，变更保留幂等键与取消�
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValue(
-      new Response(JSON.stringify({ engine: "claude", protocolVersion: 1, authMethods: [] })),
+      new Response(JSON.stringify({ engine: "acp-fixture", protocolVersion: 1, authMethods: [] })),
     );
   const client = new CodexlyClient({ baseUrl: "http://localhost:3210", fetch });
-  expect(await client.getAcpAgent("claude")).toMatchObject({ engine: "claude" });
+  expect(await client.getAcpAgent("acp-fixture")).toMatchObject({ engine: "acp-fixture" });
   expect(fetch.mock.calls[0]).toMatchObject([
-    "http://localhost:3210/v1/acp/agents/claude",
+    "http://localhost:3210/v1/acp/agents/acp-fixture",
     { credentials: "same-origin" },
   ]);
   fetch.mockResolvedValue(
@@ -48,7 +48,11 @@ it("通过共享认证传输读取 ACP 契约，变更保留幂等键与取消�
     ),
   );
   expect(
-    await client.updateAcpDefaults("claude", { enabled: false }, { idempotencyKey: "same-write" }),
+    await client.updateAcpDefaults(
+      "acp-fixture",
+      { enabled: false },
+      { idempotencyKey: "same-write" },
+    ),
   ).toMatchObject({ defaults: { enabled: false } });
   expect(fetch.mock.calls.at(-1)?.[1]).toMatchObject({
     method: "PUT",
@@ -56,23 +60,23 @@ it("通过共享认证传输读取 ACP 契约，变更保留幂等键与取消�
     body: '{"values":{"enabled":false}}',
   });
   fetch.mockResolvedValue(new Response("{}"));
-  await client.authenticateAcpAgent("claude", "login", { idempotencyKey: "same-login" });
+  await client.authenticateAcpAgent("acp-fixture", "login", { idempotencyKey: "same-login" });
   expect(fetch.mock.calls.at(-1)).toMatchObject([
-    "http://localhost:3210/v1/acp/agents/claude/authenticate",
+    "http://localhost:3210/v1/acp/agents/acp-fixture/authenticate",
     { method: "POST", body: '{"methodId":"login"}' },
   ]);
   fetch.mockResolvedValue(new Response("{}"));
-  await client.logoutAcpAgent("claude", { idempotencyKey: "same-logout" });
+  await client.logoutAcpAgent("acp-fixture", { idempotencyKey: "same-logout" });
   expect(fetch.mock.calls.at(-1)).toMatchObject([
-    "http://localhost:3210/v1/acp/agents/claude/logout",
+    "http://localhost:3210/v1/acp/agents/acp-fixture/logout",
     { method: "POST", body: "{}", headers: { "idempotency-key": "same-logout" } },
   ]);
   fetch.mockResolvedValue(new Response(JSON.stringify({ configOptions: "broken", defaults: {} })));
-  await expect(client.getAcpDefaults("claude")).rejects.toBeInstanceOf(CodexlyResponseError);
+  await expect(client.getAcpDefaults("acp-fixture")).rejects.toBeInstanceOf(CodexlyResponseError);
   const controller = new AbortController();
   controller.abort();
   fetch.mockClear();
-  await expect(client.getAcpAgent("claude", { signal: controller.signal })).rejects.toThrow();
+  await expect(client.getAcpAgent("acp-fixture", { signal: controller.signal })).rejects.toThrow();
   expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
 });
 
@@ -110,22 +114,22 @@ it("供应商客户端保留原始 ACP 配置字段和幂等键", async () => {
     .fn<typeof globalThis.fetch>()
     .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(page))));
   const client = new CodexlyClient({ baseUrl: "http://localhost:3210", fetch });
-  expect(await client.getAcpProviders("claude")).toEqual(page);
+  expect(await client.getAcpProviders("acp-fixture")).toEqual(page);
   const config = {
     providerId: "gateway",
     apiType: "openai",
     baseUrl: "https://gateway.example",
     headers: { authorization: "secret" },
   };
-  await client.configureAcpProvider("claude", config, { idempotencyKey: "provider-once" });
+  await client.configureAcpProvider("acp-fixture", config, { idempotencyKey: "provider-once" });
   expect(fetch.mock.calls.at(-1)?.[1]).toMatchObject({
     method: "PUT",
     body: JSON.stringify(config),
     headers: { "idempotency-key": "provider-once" },
   });
-  await client.disableAcpProvider("claude", "gateway/id");
+  await client.disableAcpProvider("acp-fixture", "gateway/id");
   expect(fetch.mock.calls.at(-1)?.[0]).toBe(
-    "http://localhost:3210/v1/acp/agents/claude/providers/gateway%2Fid",
+    "http://localhost:3210/v1/acp/agents/acp-fixture/providers/gateway%2Fid",
   );
 });
 
@@ -136,12 +140,12 @@ it("草稿预览使用项目 URL 和独立请求契约，不携带默认设置�
     ),
   );
   const client = new CodexlyClient({ baseUrl: "https://example.test", fetch });
-  await client.previewAcpConfig("p /", "claude", {
+  await client.previewAcpConfig("p /", "acp-fixture", {
     values: { enabled: false },
     change: { configId: "enabled", value: false },
   });
   expect(fetch).toHaveBeenCalledWith(
-    "https://example.test/v1/projects/p%20%2F/acp/claude/preview",
+    "https://example.test/v1/projects/p%20%2F/acp/acp-fixture/preview",
     expect.objectContaining({
       method: "POST",
       body: JSON.stringify({

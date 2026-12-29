@@ -18,6 +18,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  isInstalledAcpAgent,
   TEMPORARY_TASK_SCOPE_ID,
   type AcpConfigPreview,
   type AcpDefaults,
@@ -137,19 +138,17 @@ function LegacyAcpEngineSetupGate({
   children,
   client,
   language,
-  claudeSupported = true,
   storage = browserSetupStorage,
 }: Readonly<{
   children: ReactNode;
   client: AcpEngineSetupClient;
   language: string;
-  claudeSupported?: boolean;
   storage?: SetupStorage;
 }>) {
   const cache = useQueryClient();
   const privateStorage = useMemo(() => createAcpEngineSetupStorage(storage), [storage]);
   const [saved] = useState(() => readEngineSetup(privateStorage.getItem(ENGINE_SETUP_KEY)));
-  const engines = saved?.engines.filter((engine) => engine === "codex" || claudeSupported);
+  const engines = saved?.engines;
   // 已完成的用户直接进入工作区，不重新启动智能体、认证或设置会话。
   if (saved?.complete && engines?.length)
     return (
@@ -161,7 +160,6 @@ function LegacyAcpEngineSetupGate({
     <EngineSetupGate
       language={language}
       storage={privateStorage}
-      claudeSupported={claudeSupported}
       discover={() => Promise.resolve([])}
       prepare={async (engine) => {
         const profile = await client.getAcpAgent(engine);
@@ -244,7 +242,7 @@ function CatalogSetup({
   const engines = useMemo(
     () =>
       catalog?.agents
-        .filter((agent) => agent.installed && agent.enabled)
+        .filter((agent) => isInstalledAcpAgent(agent) && agent.enabled)
         .map((agent) => agent.engine) ?? [],
     [catalog],
   );

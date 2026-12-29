@@ -1,7 +1,7 @@
 import { EngineSelectionProvider } from "./engine-selection-provider.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronLeft, LoaderCircle } from "lucide-react";
-import type { AgentEngine } from "@codexly/protocol";
+import { agentEngineName, type AgentEngine } from "@codexly/protocol";
 import { ENGINE_SETUP_KEY, readEngineSetup } from "@codexly/frontend-core/engine-setup";
 import { browserSetupStorage, type SetupStorage } from "./engine-selection.js";
 import {
@@ -15,7 +15,6 @@ const copy = {
     choose: "选择编程助手",
     prepare: "正在准备",
     configure: "连接",
-    both: "同时使用",
     start: "继续",
     next: "连接并继续",
     finish: "连接并开始使用",
@@ -32,7 +31,6 @@ const copy = {
     choose: "Choose your assistant",
     prepare: "Getting ready",
     configure: "Connect",
-    both: "Use both",
     start: "Continue",
     next: "Connect and continue",
     finish: "Connect and get started",
@@ -52,7 +50,6 @@ export function EngineSetupGate({
   children,
   storage = browserSetupStorage,
   language,
-  claudeSupported = true,
   prepare,
   check,
   discover,
@@ -61,7 +58,6 @@ export function EngineSetupGate({
   children: ReactNode | ((engines: readonly AgentEngine[]) => ReactNode);
   storage?: SetupStorage;
   language: string;
-  claudeSupported?: boolean;
   prepare: (engine: AgentEngine, report: (message: string) => void) => Promise<void>;
   check: (engine: AgentEngine) => Promise<boolean>;
   discover: () => Promise<readonly AgentEngine[]>;
@@ -72,9 +68,7 @@ export function EngineSetupGate({
 }>) {
   const labels = language.startsWith("zh") ? copy.zh : copy.en;
   const [saved] = useState(() => readEngineSetup(storage.getItem(ENGINE_SETUP_KEY)));
-  const [engines, setEngines] = useState<AgentEngine[]>(
-    saved?.engines.filter((engine) => engine === "codex" || claudeSupported) ?? [],
-  );
+  const [engines, setEngines] = useState<AgentEngine[]>(saved?.engines ?? []);
   const [phase, setPhase] = useState<"loading" | "choose" | "prepare" | "configure" | "complete">(
     saved?.complete && engines.length ? "complete" : "loading",
   );
@@ -94,8 +88,7 @@ export function EngineSetupGate({
     void recoverEngineSetup(saved, () => discoverRef.current())
       .then((result) => {
         if (!active) return;
-        const restored =
-          result?.engines.filter((engine) => engine === "codex" || claudeSupported) ?? [];
+        const restored = result?.engines ?? [];
         if (result?.complete && restored.length) {
           storage.setItem(ENGINE_SETUP_KEY, JSON.stringify({ engines: restored, complete: true }));
           setEngines(restored);
@@ -108,7 +101,7 @@ export function EngineSetupGate({
     return () => {
       active = false;
     };
-  }, [saved, storage, claudeSupported, reload, labels.loadError]);
+  }, [saved, storage, reload, labels.loadError]);
   const begin = async () => {
     if (inFlight.current || !engines.length) return;
     inFlight.current = true;
@@ -162,12 +155,12 @@ export function EngineSetupGate({
         {typeof children === "function" ? children(engines) : children}
       </EngineSelectionProvider>
     );
-  const engine = engines[index] ?? "claude";
+  const engine = engines[index] ?? "codex";
   const title =
     phase === "choose"
       ? labels.choose
       : phase === "configure"
-        ? `${labels.configure} ${engine === "claude" ? "Claude" : "Codex"}`
+        ? `${labels.configure} ${agentEngineName(engine)}`
         : phase === "loading"
           ? (error ?? labels.loading)
           : labels.prepare;
@@ -215,53 +208,27 @@ export function EngineSetupGate({
           ) : phase === "choose" ? (
             <div className="space-y-5">
               <div className="space-y-2" role="group" aria-label={labels.choose}>
-                {[
-                  {
-                    title: "Claude",
-                    detail: "Anthropic",
-                    engines: ["claude"] as AgentEngine[],
-                    allowed: claudeSupported,
-                  },
-                  {
-                    title: "Codex",
-                    detail: "OpenAI",
-                    engines: ["codex"] as AgentEngine[],
-                    allowed: true,
-                  },
-                  {
-                    title: labels.both,
-                    detail: "Claude + Codex",
-                    engines: ["codex", "claude"] as AgentEngine[],
-                    allowed: claudeSupported,
-                  },
-                ]
-                  .filter((choice) => choice.allowed)
-                  .map((choice) => (
-                    <button
-                      key={choice.title}
-                      type="button"
-                      aria-pressed={choice.engines.join() === engines.join()}
-                      onClick={() => {
-                        setEngines(choice.engines);
-                      }}
-                      className={`flex w-full items-center justify-between gap-4 rounded-control border px-4 py-4 text-left transition-colors hover:bg-control-hover focus-visible:shadow-focus focus-visible:outline-none ${choice.engines.join() === engines.join() ? "border-brand bg-control" : "border-separator"}`}
-                    >
-                      <span>
-                        <span className="block text-body font-semibold">{choice.title}</span>
-                        <span className="mt-1 block text-label text-muted-foreground">
-                          {choice.detail}
-                        </span>
-                      </span>
-                      <span
-                        className="grid size-5 shrink-0 place-items-center rounded-full border border-separator-strong"
-                        aria-hidden="true"
-                      >
-                        {choice.engines.join() === engines.join() ? (
-                          <Check className="size-3.5 text-brand" />
-                        ) : null}
-                      </span>
-                    </button>
-                  ))}
+                <button
+                  type="button"
+                  aria-pressed={engines.length === 1 && engines[0] === "codex"}
+                  onClick={() => {
+                    setEngines(["codex"]);
+                  }}
+                  className={`flex w-full items-center justify-between gap-4 rounded-control border px-4 py-4 text-left transition-colors hover:bg-control-hover focus-visible:shadow-focus focus-visible:outline-none ${engines.length === 1 && engines[0] === "codex" ? "border-brand bg-control" : "border-separator"}`}
+                >
+                  <span>
+                    <span className="block text-body font-semibold">Codex</span>
+                    <span className="mt-1 block text-label text-muted-foreground">OpenAI</span>
+                  </span>
+                  <span
+                    className="grid size-5 shrink-0 place-items-center rounded-full border border-separator-strong"
+                    aria-hidden="true"
+                  >
+                    {engines.length === 1 && engines[0] === "codex" ? (
+                      <Check className="size-3.5 text-brand" />
+                    ) : null}
+                  </span>
+                </button>
               </div>
               <Button
                 className="h-10 w-full"
@@ -283,7 +250,7 @@ export function EngineSetupGate({
                       className={`size-4 text-muted-foreground ${active === item && busy ? "motion-safe:animate-spin" : ""}`}
                     />
                   )}
-                  <span className="font-medium">{item === "claude" ? "Claude" : "Codex"}</span>
+                  <span className="font-medium">{agentEngineName(item)}</span>
                   <span className="ml-auto text-muted-foreground">
                     {ready.includes(item) ? labels.done : active === item ? progress : ""}
                   </span>

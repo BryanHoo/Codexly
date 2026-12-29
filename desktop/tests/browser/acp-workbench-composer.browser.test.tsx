@@ -1,3 +1,4 @@
+import { SelectedEnginesContext } from "@codexly/ui/core/engine-selection";
 import { warmAcpPreviews } from "../../../packages/ui/src/core/acp-preview-cache.js";
 import { createRef } from "react";
 import { expect, it, vi } from "vitest";
@@ -93,7 +94,7 @@ async function renderComposer(
     Promise.resolve({
       taskId: continuation ? "continuation-1" : "task-1",
       ...(continuation ? { createdTask: {
-        id: "continuation-1", title: "接续测试", projectId: "project-1", engine: "claude",
+        id: "continuation-1", title: "接续测试", projectId: "project-1", engine: "acp-antigravity-acp",
         updatedAt: "2026-11-26T00:00:00.000Z",
       } } : {}),
       checkpoint: { sequence: 1, sessionId: "s" },
@@ -129,7 +130,7 @@ async function renderComposer(
         const values = request.change ? { [request.change.configId]: request.change.value } : (request.values ?? {});
         return { values, configOptions: [{
           id: "target-model", name: "目标模型", type: "select", category: "model",
-          currentValue: "sonnet", options: [{ value: "sonnet", name: "Sonnet" }],
+          currentValue: "gemini", options: [{ value: "gemini", name: "Gemini" }],
         }] };
       }),
       readTask: vi.fn(async () => ({ ...response, snapshot: { ...snapshot, id: "continuation-1", runtime: "acp" } })),
@@ -197,13 +198,15 @@ async function renderComposer(
     await warmAcpPreviews(query, ["acp-codefree-o"], () =>
       Promise.resolve({ configOptions: initial.configOptions, values: { "native-model": "one" } }),
     );
-  if (client.previewAcpConfig) await warmAcpPreviews(query, ["claude"], (engine) => client.previewAcpConfig("temporary", engine, { values: {} }));
+  if (client.previewAcpConfig) await warmAcpPreviews(query, ["acp-antigravity-acp"], (engine) => client.previewAcpConfig("temporary", engine, { values: {} }));
   const screen = await render(
     <QueryClientProvider client={query}>
       <TooltipProvider>
         <ProjectTodoProvider>
           <ComposerDraftProvider>
-            <WorkbenchComposer {...props} />
+            <SelectedEnginesContext value={["codex", "acp-antigravity-acp"]}>
+              <WorkbenchComposer {...props} />
+            </SelectedEnginesContext>
           </ComposerDraftProvider>
         </ProjectTodoProvider>
       </TooltipProvider>
@@ -285,7 +288,6 @@ it("后台队列读取失败时静默处理，仍可正常发送", async ({ onTe
 
 it.each([
   { engine: "acp-antigravity-acp", name: "plan", query: "计划", hint: "任务说明（可选）" },
-  { engine: "claude", name: "compact", query: "压缩", hint: "摘要重点（可选）" },
   { engine: "acp-codefree-o", name: "review", query: "审查", hint: "提交、分支或 PR（可选）", input: { hint: "$ARGUMENTS" } },
 ] as const)("$engine 实时公告命令后可用中文搜索并通过 Enter 原样提交参数", async (command) => {
   const { engine, name, query: search, hint } = command;
@@ -402,7 +404,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   await screen.getByRole("button", { name: "模型一", exact: true }).click();
   await expect.element(screen.getByRole("tab", { name: "收藏", exact: true })).toBeVisible();
   await expect
-    .element(screen.getByRole("tab", { name: "Claude", exact: true }))
+    .element(screen.getByRole("tab", { name: "fixture", exact: true }))
     .not.toBeInTheDocument();
   await screen.getByRole("option", { name: /模型二/ }).click();
   expect(config).not.toHaveBeenCalled();
@@ -453,9 +455,9 @@ it("跨 Agent 发送需确认，取消保留草稿，确认打开新任务", asy
   const { screen, query, ref, props, config, submit } = await renderComposer(false, true);
   const editor = screen.getByRole("textbox");
   await screen.getByRole("button", { name: "模型一", exact: true }).click();
-  await screen.getByRole("tab", { name: "Claude", exact: true }).click();
-  await screen.getByRole("option", { name: /Sonnet/ }).click();
-  await expect.element(screen.getByRole("button", { name: "接续到 Claude", exact: true })).toBeVisible();
+  await screen.getByRole("tab", { name: "antigravity", exact: true }).click();
+  await screen.getByRole("option", { name: /Gemini/ }).click();
+  await expect.element(screen.getByRole("button", { name: "接续到 antigravity", exact: true })).toBeVisible();
   const rejected = ref.current?.submitCurrent();
   await expect.element(screen.getByRole("alertdialog")).toBeVisible();
   expect(submit).not.toHaveBeenCalled();
@@ -466,8 +468,8 @@ it("跨 Agent 发送需确认，取消保留草稿，确认打开新任务", asy
   await screen.getByRole("button", { name: "创建并发送", exact: true }).click();
   await expect(confirmed).resolves.toBe(true);
   expect(submit).toHaveBeenCalledExactlyOnceWith("project-1", expect.objectContaining({
-    type: "acp-prompt", engine: "claude", continuationSourceTaskId: "task-1",
-    initialConfig: null, configOverrides: { "target-model": "sonnet" },
+    type: "acp-prompt", engine: "acp-antigravity-acp", continuationSourceTaskId: "task-1",
+    initialConfig: null, configOverrides: { "target-model": "gemini" },
     input: { type: "prompt", text: "未发送的草稿", attachments: [], skills: [] },
   }), { idempotencyKey: expect.any(String) });
   expect(config).not.toHaveBeenCalled();

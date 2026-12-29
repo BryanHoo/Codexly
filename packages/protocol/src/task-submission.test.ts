@@ -20,7 +20,7 @@ it("ACP prompt 仅携带输入和应用任务身份，不接受旧 Turn 配置",
 it("新任务可携带 ACP 首发配置，已有任务不能覆盖权威会话", () => {
   const input = {
     type: "acp-prompt",
-    engine: "claude",
+    engine: "acp-fixture",
     input: { type: "prompt", attachments: [], skills: [], text: "开始" },
     initialConfig: { enabled: false, model: "raw-model" },
   };

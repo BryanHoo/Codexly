@@ -127,11 +127,7 @@ describe("CI 质量门禁", () => {
   it("应用包只通过 ACP 目录获取 Agent", () => {
     const lock = readFileSync(join(process.cwd(), "pnpm-lock.yaml"), "utf8");
     const tauri = readFileSync(join(process.cwd(), "desktop/src-tauri/build.rs"), "utf8");
-    for (const name of [
-      "@anthropic-ai/claude-agent-sdk",
-      "@openai/codex",
-      "packages/provider-codex:",
-    ]) {
+    for (const name of ["@openai/codex", "packages/provider-codex:"]) {
       expect(lock).not.toContain(name);
     }
     expect(tauri).not.toContain("get_configured_engines");

@@ -120,7 +120,7 @@ pub async fn start(host: &Host, message: Value, cancel: CancellationToken) -> Op
     let params = &message["params"];
     let engine = params["engine"]
         .as_str()
-        .filter(|s| valid_agent_engine(s))?;
+        .filter(|s| codexly_service::valid_agent_engine(s))?;
     let requested = absolute(params.get("workspacePath").unwrap_or(&scope["rootPath"]))?;
     let cwd = tokio::select! {
         biased;

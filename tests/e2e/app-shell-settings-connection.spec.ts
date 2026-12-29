@@ -526,7 +526,6 @@ test("opens update notes from the sidebar and installs an available update from 
   );
   await expect(dialog.getByText("Codexly 版本 1.3.0", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Codex 版本", { exact: true })).toHaveCount(0);
-  await expect(dialog.getByText("Claude 版本", { exact: true })).toHaveCount(0);
   const githubLink = dialog.getByRole("link", { name: "GitHub" });
   await expect(githubLink).toHaveAttribute("href", "https://github.com/BryanHoo/Codexly");
   await expect(githubLink).toHaveAttribute("target", "_blank");

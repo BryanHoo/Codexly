@@ -1,5 +1,5 @@
 import { SubagentRequest } from "@codexly/ui/agent/subagent-group";
-import { mergeSubagentTurns, subagentIndex } from "@codexly/frontend-core/subagents";
+import { subagentIndex } from "@codexly/frontend-core/subagents";
 import { TaskTurnError } from "@codexly/ui/agent/task-turn-error";
 import { acpQuestionDismissals } from "./mcp-elicitation-request.js";
 import { TaskTimelinePagination } from "@codexly/ui/agent/task-timeline-pagination";
@@ -13,13 +13,10 @@ import { HistoryNavigation, type HistoryAnchor } from "../../search/history-navi
 import type { PendingRequest } from "@/protocol/index.js";
 import { memo, useCallback, useMemo, useState } from "react";
 import { useStore } from "zustand";
-import { useShallow } from "zustand/react/shallow";
 import {
   areTimelineTurnRowsEqual,
-  createTimelineTurnGrouper,
   describeTimelineTurnRows,
   getTimelineTurnRowKey,
-  mergeTimelineTurns,
   type TimelineTurnRow,
 } from "@codexly/frontend-core/timeline-turn-groups";
 import { StoredAssistantGroup } from "./task-timeline-store-assistant.js";
@@ -56,7 +53,6 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   taskId,
   turnId,
   turnIndex,
-  groupedTurnIds,
   suppressEmptyRunningStatus,
   localStartedAt,
   pendingPrompt,
@@ -72,55 +68,35 @@ export const StoreTurnTimelineSection = memo(function StoreTurnTimelineSection({
   taskId: string;
   turnId: string;
   turnIndex: number;
-  groupedTurnIds?: readonly string[] | undefined;
   suppressEmptyRunningStatus: boolean;
   localStartedAt?: string | undefined;
   pendingPrompt?: PendingPrompt;
   hasNextSubmission?: boolean;
 }>) {
-  const sourceIds = useMemo(() => groupedTurnIds ?? [turnId], [groupedTurnIds, turnId]);
-  const sourceTurns = useStore(store, useShallow((state) => sourceIds.flatMap((id) => state.turnsById[id] ?? [])));
-  // 只订阅每个阶段的键数组引用；Token 事件不得反复展开全部历史 Item 键。
-  const sourceItemKeys = useStore(store, useShallow((state) =>
-    sourceIds.map((id) => state.itemKeysByTurnId[id]),
-  ));
-  const turn = useMemo(() => mergeTimelineTurns(sourceTurns), [sourceTurns]);
+  const turn = useStore(store, (state) => state.turnsById[turnId]);
+  const sourceItemKeys = useStore(store, (state) => state.itemKeysByTurnId[turnId]);
   const independentFileDiffs = useConversationDisplayPreference(conversationDisplayPreferences, "independentFileDiffs");
   const [processExpanded, setProcessExpanded] = useState(false);
   const itemStoresByKey = store.getState().itemStoresByKey;
-  const agentTurns = useStore(store, useShallow((state) => {
-    const index = subagentIndex(state);
-    return sourceIds.map((id) => index.turns.get(id));
-  }));
-  const delegation = useMemo(() => mergeSubagentTurns(agentTurns), [agentTurns]);
+  const delegation = useStore(store, (state) => subagentIndex(state).turns.get(turnId));
   const itemKeys = useMemo(
     () => rootTimelineKeys(sourceItemKeys, itemStoresByKey, delegation),
     [sourceItemKeys, itemStoresByKey, delegation],
   );
   if (turn === undefined) return null;
-  const rootKeys = new Set(itemKeys);
   // 委派入口保留原位，既不计入主答复，也不随普通工具的过程折叠。
-  if (delegation?.anchor) rootKeys.delete(delegation.anchor);
-  const processTurns = sourceTurns.filter((source) => source.processCursor !== undefined && source.status !== "running");
-  // 每个阶段独立分类执行记录，避免把较早阶段的最终答复误折叠进最后一段过程。
-  const processItemKeys = new Set<string>();
-  const paginatedProcessItemKeys = new Set<string>();
-  sourceTurns.forEach((source, index) => {
-    const keys = (store.getState().itemKeysByTurnId[source.id] ?? []).filter((key) => rootKeys.has(key));
-    const processIds = new Set(resolveCompletedTurnProcessItemIds(
-      keys.flatMap((key) => itemStoresByKey.get(key)?.peek() ?? []),
-      source.status,
-      hasNextSubmission || index < sourceTurns.length - 1,
-        independentFileDiffs,
-        store.getState().snapshotMetadata?.runtime === "acp",
-    ));
-    for (const key of keys) {
-      if (!processIds.has(itemStoresByKey.get(key)?.peek().id ?? "")) continue;
-      processItemKeys.add(key);
-      // 已分页的过程由独立历史 Store 展示，展开时不能再把内存中的同一记录显示一遍。
-      if (source.processCursor !== undefined) paginatedProcessItemKeys.add(key);
-    }
-  });
+  const keys = delegation?.anchor ? itemKeys.filter((key) => key !== delegation.anchor) : itemKeys;
+  const processIds = new Set(resolveCompletedTurnProcessItemIds(
+    keys.flatMap((key) => itemStoresByKey.get(key)?.peek() ?? []),
+    turn.status,
+    hasNextSubmission,
+    independentFileDiffs,
+    store.getState().snapshotMetadata?.runtime === "acp",
+  ));
+  const processItemKeys = new Set(keys.filter((key) => processIds.has(itemStoresByKey.get(key)?.peek().id ?? "")));
+  // 已分页的过程由独立历史 Store 展示，展开时不能再把内存中的同一记录显示一遍。
+  const paginatedProcessItemKeys = turn.processCursor === undefined ? new Set<string>() : processItemKeys;
+  const processTurns = turn.processCursor !== undefined && turn.status !== "running" ? [turn] : [];
   const timelineGroups = groupVisibleTimelineItems(
     itemKeys, itemStoresByKey, turn.status === "completed" && !processExpanded ? processItemKeys : undefined,
     delegation?.anchor,
@@ -292,15 +268,6 @@ export function TaskStoreTimeline({
   const imageRootPath = useStore(store, (state) => state.snapshotMetadata?.workspacePath);
   const turnIds = useStore(store, (state) => state.turnIds);
   const itemStructureRevision = useStore(store, (state) => state.itemStructureRevision);
-  const engine = useStore(store, (state) => state.snapshotMetadata?.engine);
-  const groupTurns = useMemo(() => createTimelineTurnGrouper(), []);
-  const turnGroups = useMemo(() => {
-    void itemStructureRevision;
-    void turnIds;
-    return groupTurns(store.getState(), engine);
-  }, [engine, groupTurns, itemStructureRevision, store, turnIds]);
-  const displayIndexByTurnId = useMemo(() => new Map(turnGroups.flatMap((group, index) =>
-    group.turnIds.map((id) => [id, index] as const))), [turnGroups]);
   const hasDismissed = acpQuestionDismissals.useHasDismissed();
   const pendingRequestIds = useStore(store, (state) => state.pendingRequestIds);
   const pendingRequestsById = useStore(store, (state) => state.pendingRequestsById);
@@ -328,7 +295,7 @@ export function TaskStoreTimeline({
   const hasNotices = timelineNotices.length > 0;
   const rows = useMemo(
     () => describeTimelineTurnRows(
-      turnGroups,
+      turnIds,
       submissionTurnId,
       showPendingSubmission,
       // 页脚接管提交占位时，仅抑制对应回合的空运行提示。
@@ -336,7 +303,7 @@ export function TaskStoreTimeline({
       showPendingSubmission ? pendingPrompt : undefined,
       submissionStartedAt,
     ),
-    [turnGroups, submissionTurnId, showPendingSubmission, showPendingFooter, pendingPrompt, submissionStartedAt],
+    [turnIds, submissionTurnId, showPendingSubmission, showPendingFooter, pendingPrompt, submissionStartedAt],
   );
   // 搜索定位使用只读历史快照，但分支仍可通过独立的任务请求创建。
   const canFork = connected || searchTarget !== undefined;
@@ -353,7 +320,6 @@ export function TaskStoreTimeline({
         taskId={taskId}
         turnId={row.id}
         turnIndex={turnIndex}
-        groupedTurnIds={row.turnIds}
         hasNextSubmission={row.hasNextSubmission}
         suppressEmptyRunningStatus={row.pending}
         localStartedAt={row.submissionStartedAt}
@@ -432,7 +398,7 @@ export function TaskStoreTimeline({
             <HistoryNavigation
               target={searchTarget}
               turnIds={turnIds}
-              navigate={(index, anchorId) => navigateToItem(displayIndexByTurnId.get(turnIds[index] ?? "") ?? index, anchorId)}
+              navigate={navigateToItem}
               containerRef={scrollContainerRef}
             />
           )}
@@ -441,7 +407,7 @@ export function TaskStoreTimeline({
             scrollContainerRef={scrollContainerRef}
             scrollbarWidth={scrollbarWidth}
             onNavigate={(item) => {
-              navigateToItem(displayIndexByTurnId.get(turnIds[item.turnIndex] ?? "") ?? item.turnIndex, item.anchorId);
+              navigateToItem(item.turnIndex, item.anchorId);
             }}
           />
         </>

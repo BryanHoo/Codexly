@@ -36,7 +36,7 @@ pub(super) async fn create_with_workspace(
     key: &str,
     workspace_path: Option<&str>,
 ) -> Result<Value, AppError> {
-    if !crate::infrastructure::acp_runtime::valid_agent_engine(engine)
+    if !codexly_service::valid_agent_engine(engine)
         || project.is_empty()
         || project.len() > 1024
         || key.trim().is_empty()
@@ -127,7 +127,7 @@ mod tests {
             root.path(),
             &catalog,
             &project.id,
-            "claude",
+            "acp-antigravity-acp",
             "root",
             Some(project_root.to_str().unwrap()),
         )
@@ -142,7 +142,7 @@ mod tests {
                 root.path(),
                 &catalog,
                 &project.id,
-                "claude",
+                "acp-antigravity-acp",
                 "bad",
                 Some(outside.to_str().unwrap())
             )
@@ -154,7 +154,7 @@ mod tests {
                 root.path(),
                 &catalog,
                 "temporary",
-                "claude",
+                "acp-antigravity-acp",
                 "bad",
                 Some(project_root.to_str().unwrap())
             )
@@ -195,7 +195,7 @@ mod tests {
             root.path(),
             &catalog,
             &project.id,
-            "claude",
+            "acp-antigravity-acp",
             "tree",
             Some(worktree.to_str().unwrap()),
         )
@@ -210,7 +210,7 @@ mod tests {
                 root.path(),
                 &catalog,
                 &project.id,
-                "claude",
+                "acp-antigravity-acp",
                 "tree",
                 Some(project_root.to_str().unwrap())
             )
@@ -223,6 +223,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let catalog = LocalCatalog::at(root.path()).unwrap();
         catalog.call("project.put",json!({"id":"p","name":"项目","path":root.path().to_string_lossy(),"createdAt":"2026-11-10T00:00:00Z"})).await.unwrap();
+        assert!(
+            super::create(root.path(), &catalog, "p", "unsupported", "new")
+                .await
+                .is_err()
+        );
         let a = super::create(root.path(), &catalog, "p", "codex", "same")
             .await
             .unwrap();
@@ -231,7 +236,7 @@ mod tests {
             .unwrap();
         assert_eq!(a["id"], b["id"]);
         assert!(
-            super::create(root.path(), &catalog, "p", "claude", "same")
+            super::create(root.path(), &catalog, "p", "acp-antigravity-acp", "same")
                 .await
                 .is_err()
         );
@@ -240,12 +245,24 @@ mod tests {
     async fn temporary_creation_should_bind_one_workspace_and_retry_without_duplication() {
         let root = tempfile::tempdir().unwrap();
         let catalog = LocalCatalog::at(root.path()).unwrap();
-        let a = super::create(root.path(), &catalog, "temporary", "claude", "same")
-            .await
-            .unwrap();
-        let b = super::create(root.path(), &catalog, "temporary", "claude", "same")
-            .await
-            .unwrap();
+        let a = super::create(
+            root.path(),
+            &catalog,
+            "temporary",
+            "acp-antigravity-acp",
+            "same",
+        )
+        .await
+        .unwrap();
+        let b = super::create(
+            root.path(),
+            &catalog,
+            "temporary",
+            "acp-antigravity-acp",
+            "same",
+        )
+        .await
+        .unwrap();
         assert_eq!(a, b);
         crate::infrastructure::temporary_workspace::canonical_workspace(
             root.path(),

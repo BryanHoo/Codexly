@@ -29,12 +29,12 @@ it("creates and starts a worktree task without adding or switching projects", as
 });
 
 
-it("starts Claude worktree tasks without initializing a Codex runtime", async () => {
+it("starts fixture worktree tasks without initializing a Codex runtime", async () => {
   const ensureRuntime = vi.fn(() => Promise.reject(new Error("Codex unavailable")));
-  const invoke = vi.fn(async () => ({ task: { id: "claude-task", projectId: "project", provider: "claude" } }));
+  const invoke = vi.fn(async () => ({ task: { id: "acp-fixture-task", projectId: "project", provider: "acp-fixture" } }));
   const client = new TauriSidebarClient({ ensureRuntime, invoke: invoke as InvokeImplementation });
-  const input = { rootPath: "/repo", worktreePath: "/repo/.worktree/topic", engine: "claude" as const };
-  await expect(client.startWorktreeTask("project", input)).resolves.toMatchObject({ task: { provider: "claude" } });
+  const input = { rootPath: "/repo", worktreePath: "/repo/.worktree/topic", engine: "acp-fixture" as const };
+  await expect(client.startWorktreeTask("project", input)).resolves.toMatchObject({ task: { provider: "acp-fixture" } });
   expect(ensureRuntime).not.toHaveBeenCalled();
   expect(invoke).toHaveBeenCalledWith("start_worktree_task", { projectId: "project", input, agentRuntime: "acp" });
 });

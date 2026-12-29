@@ -364,7 +364,7 @@ export function createComposerSubmission({
     if (!acp && !submission && isCurrentScope(requestScope)) startTurnAttempt.current = turnAttempt;
     const taskAttempt =
       !acp && activeTaskId === undefined
-        ? resolveIdempotencyAttempt(startTaskAttempt.current, JSON.stringify([projectId, workspacePath, turnOptions?.engineOptions?.engine]))
+        ? resolveIdempotencyAttempt(startTaskAttempt.current, JSON.stringify([projectId, workspacePath]))
         : undefined;
     if (isCurrentScope(requestScope)) startTaskAttempt.current = taskAttempt;
     try {

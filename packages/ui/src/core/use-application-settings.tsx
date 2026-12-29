@@ -11,7 +11,6 @@ import {
   type ApplicationSettingsClient,
   type ApplicationSettingsRuntime,
 } from "@codexly/frontend-core/engine-settings-query";
-import type { AgentEngine } from "@codexly/protocol";
 
 type Mutation<T extends { readonly model: string }> = ReturnType<
   typeof applicationSettingsMutation<T>
@@ -37,15 +36,14 @@ export interface ApplicationSettingsState<T extends { readonly model: string }> 
 /** 统一双端设置路由和缓存更新；应用偏好变化不能刷新聊天默认值或历史快照。 */
 export function useApplicationSettings<T extends { readonly model: string }>(
   client: ApplicationSettingsClient<T>,
-  engine: AgentEngine,
   runtime: ApplicationSettingsRuntime,
   afterLegacySave?: (changedFields: readonly string[] | undefined) => Promise<void>,
 ): ApplicationSettingsState<T> {
   const cache = useQueryClient();
-  const options = applicationSettingsQuery(client, engine, runtime);
+  const options = applicationSettingsQuery(client, runtime);
   const globalSettingsQuery = useQuery(options);
   const globalSettingsMutation = useMutation({
-    ...applicationSettingsMutation(client, engine, runtime),
+    ...applicationSettingsMutation(client, runtime),
     onMutate: async () => {
       // 持久化前取消在途读取，避免较晚返回的旧快照覆盖保存结果。
       await cache.cancelQueries({ queryKey: options.queryKey, exact: true });
@@ -54,10 +52,7 @@ export function useApplicationSettings<T extends { readonly model: string }>(
       if (result.runtime === "acp") {
         if (!result.unchanged) cache.setQueryData(["application-preferences"], result.response);
       } else {
-        cache.setQueryData(
-          result.engine === "codex" ? ["settings"] : ["settings", "claude"],
-          result.response,
-        );
+        cache.setQueryData(["settings"], result.response);
         await afterLegacySave?.(result.response.changedFields);
       }
     },

@@ -49,7 +49,6 @@ const protocolName = (id: string) =>
   ({
     openai: "OpenAI Responses",
     "openai-chat-completions": "OpenAI Chat Completions",
-    anthropic: "Anthropic Messages",
     bedrock: "AWS Bedrock",
   })[id] ?? id;
 

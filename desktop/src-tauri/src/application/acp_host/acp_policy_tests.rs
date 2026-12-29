@@ -11,7 +11,7 @@ async fn active_acp_turns_should_keep_the_engine_for_disconnect_delivery() {
     let (transport, _writes) = Transport::new();
     let (catalog, _catalog_receiver) = tokio::sync::mpsc::channel(4);
     let (lane, _lane_receiver) = tokio::sync::mpsc::channel(4);
-    let input = ["codex","claude"].map(|engine| format!("{}\n",json!({"projectId":"p","event":{"provider":engine,"type":"turn.started","taskId":engine,"turnId":"turn","payload":{}}}))).join("");
+    let input = ["codex","acp-fixture"].map(|engine| format!("{}\n",json!({"projectId":"p","event":{"provider":engine,"type":"turn.started","taskId":engine,"turnId":"turn","payload":{}}}))).join("");
     reader_loop(
         input.as_bytes(),
         Arc::clone(&transport),
@@ -22,7 +22,7 @@ async fn active_acp_turns_should_keep_the_engine_for_disconnect_delivery() {
     let active = transport.active_turns.lock().unwrap();
     let active = serde_json::to_value(&*active).unwrap();
     assert_eq!(active["codex"][2], "codex");
-    assert_eq!(active["claude"][2], "claude");
+    assert_eq!(active["acp-fixture"][2], "acp-fixture");
 }
 #[tokio::test]
 async fn cancelled_acp_read_should_keep_the_host_and_forward_cancel_id() {

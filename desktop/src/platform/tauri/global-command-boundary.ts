@@ -18,7 +18,6 @@ const legacyGlobalCommands = new Set([
   "list_skills",
   "list_mcp_servers",
   "retry_mcp_servers",
-  "claude_engine_request",
   "upload_feedback",
 ]);
 

@@ -19,7 +19,7 @@ async fn session(root: &Path, previous: Option<String>) -> String {
             )
             .await
             .unwrap();
-        catalog.call("task.put",json!({"id":"t","provider":"claude","projectId":"p","sessionId":null,"cwd":root,"title":"","status":"idle","pinned":false,"archived":false,"updatedAt":0})).await.unwrap();
+        catalog.call("task.put",json!({"id":"t","provider":"acp-fixture","projectId":"p","sessionId":null,"cwd":root,"title":"","status":"idle","pinned":false,"archived":false,"updatedAt":0})).await.unwrap();
     }
     let mut child = Command::new(std::env::var_os("CODEXLY_COMPILED_ACP_HOST").unwrap())
         .arg(directory)

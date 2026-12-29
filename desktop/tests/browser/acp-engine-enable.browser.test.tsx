@@ -22,7 +22,7 @@ for (const [platform, client] of [
 ] as const) {
   it(`${platform} 旧客户端兼容：额外引擎显式启用仅做 ACP 握手，失败保留原选择`, async () => {
     await Promise.all([webLanguage("zh-CN"), desktopLanguage("zh-CN")]);
-    const marker = '{"engines":["codex"],"complete":true}';
+    const marker = '{"engines":["acp-antigravity-acp"],"complete":true}';
     const data = new Map([[ENGINE_SETUP_KEY, marker]]);
     const storage = createAcpEngineSetupStorage({
       getItem: (key) => data.get(key) ?? null,
@@ -43,8 +43,7 @@ for (const [platform, client] of [
             resolve = done;
           }),
       );
-    const settingsInspect = vi.fn((engine: "codex" | "claude") => inspect(engine));
-    const oldSettings = vi.spyOn(client, "getClaudeSettings");
+    const settingsInspect = vi.fn((engine: Parameters<typeof client.getAcpAgent>[0]) => inspect(engine));
     const oldProfile = vi.spyOn(client, "getEngineProfile");
     const defaults = vi.spyOn(client, "getAcpDefaults").mockResolvedValue({
       configOptions: [],
@@ -54,7 +53,7 @@ for (const [platform, client] of [
     });
     const props = {
       agentRuntime: "acp" as const,
-      initialSection: "claude-provider" as const,
+      initialSection: "provider" as const,
       apps: [],
       models: [],
       error: null,
@@ -69,7 +68,7 @@ for (const [platform, client] of [
       Object.defineProperty(client, "getAcpAgentCatalog", { value: undefined, configurable: true });
     await using screen = await render(
       <QueryClientProvider client={query}>
-        <EngineSelectionProvider engines={["codex"]} storage={storage}>
+        <EngineSelectionProvider engines={["acp-antigravity-acp"]} storage={storage}>
           {platform === "web" ? (
             <WebPage
               {...props}
@@ -88,7 +87,7 @@ for (const [platform, client] of [
       </QueryClientProvider>,
     );
     try {
-      const enable = screen.getByRole("button", { name: "启用 Claude", exact: true });
+      const enable = screen.getByRole("button", { name: "启用 Codex", exact: true });
       await expect.element(enable).toBeEnabled();
       expect(inspect).not.toHaveBeenCalled();
       await expect
@@ -101,24 +100,23 @@ for (const [platform, client] of [
       await expect
         .element(screen.getByRole("button", { name: "正在准备…", exact: true }))
         .toBeDisabled();
-      await screen.getByRole("button", { name: /Claude Code/ }).click();
+      await screen.getByRole("button", { name: /Codex/ }).click();
       await expect
         .element(screen.getByRole("button", { name: "正在准备…", exact: true }))
         .toBeDisabled();
 
-      resolve({ engine: "claude", protocolVersion: 2, authMethods: [] });
+      resolve({ engine: "codex", protocolVersion: 2, authMethods: [] });
       await expect
         .element(screen.getByRole("heading", { name: "连接配置", exact: true }))
         .toBeVisible();
       expect(inspect).toHaveBeenCalledTimes(2);
-      expect(inspect.mock.calls.every((call) => call[0] === "claude")).toBe(true);
+      expect(inspect.mock.calls.every((call) => call[0] === "codex")).toBe(true);
       expect(settingsInspect).toHaveBeenCalledTimes(platform === "web" ? 2 : 0);
-      expect(oldSettings).not.toHaveBeenCalled();
       expect(oldProfile).not.toHaveBeenCalled();
       expect(defaults).not.toHaveBeenCalled();
       expect(data.get(ENGINE_SETUP_KEY)).toBe(marker);
       expect(JSON.parse(data.get(ACP_ENGINE_SETUP_KEY) ?? "null")).toEqual({
-        engines: ["codex", "claude"],
+        engines: ["acp-antigravity-acp", "codex"],
         complete: true,
       });
       expect(props.onSave).not.toHaveBeenCalled();
@@ -126,7 +124,6 @@ for (const [platform, client] of [
       await screen.unmount();
       query.clear();
       inspect.mockRestore();
-      oldSettings.mockRestore();
       oldProfile.mockRestore();
       defaults.mockRestore();
       if (platform === "desktop") {

@@ -55,14 +55,6 @@ fn validate_endpoint(v: &Value) -> Result<()> {
     Ok(())
 }
 
-// 原生路由由 CLI 维护。旧应用副本不得重新下发，也不能用于补齐新请求的凭据。
-pub(super) fn native(engine: &str, key: &str, protocol: Option<&str>) -> bool {
-    engine == "codex"
-        || (engine == "claude"
-            && matches!(key, "main" | "anthropic")
-            && matches!(protocol, None | Some("anthropic" | "bedrock" | "vertex")))
-}
-
 fn configs(saved: &Value) -> impl Iterator<Item = &Value> {
     saved["providers"]
         .as_object()
@@ -78,13 +70,11 @@ fn disabled(saved: &Value) -> &[Value] {
 }
 
 pub(super) fn connection(engine: &str, saved: &Value) -> Option<Value> {
-    let entry = configs(saved).find(|v| {
-        !native(
-            engine,
-            v["providerId"].as_str().unwrap_or_default(),
-            v["apiType"].as_str(),
-        ) && !disabled(saved).contains(&v["providerId"])
-    })?;
+    // Codex 原生路由由 CLI 维护，旧应用副本不能用于补齐新请求的凭据。
+    if engine == "codex" {
+        return None;
+    }
+    let entry = configs(saved).find(|v| !disabled(saved).contains(&v["providerId"]))?;
     let credentials = entry["headers"].as_object().is_some_and(|h| {
         h.keys().any(|k| {
             matches!(
@@ -179,7 +169,7 @@ impl Edit {
             "providers.set" if valid_config(&p["config"]) => {
                 let mut config = p["config"].clone();
                 let key = config["providerId"].as_str().ok_or(FAILED)?;
-                if native(engine, key, config["apiType"].as_str()) {
+                if engine == "codex" {
                     validate_endpoint(&config)?;
                     return Ok(Self::Set(config));
                 }
@@ -233,8 +223,10 @@ impl Edit {
                 }
             }
             Self::Clear => {
-                if let Some(m) = saved["providers"].as_object_mut() {
-                    m.retain(|key, c| native(engine, key, c["apiType"].as_str()))
+                if engine != "codex"
+                    && let Some(m) = saved["providers"].as_object_mut()
+                {
+                    m.clear();
                 }
                 return Ok(());
             }
@@ -369,7 +361,7 @@ pub(super) async fn restore(
     let replacing = editing.and_then(Edit::key);
     for config in configs(saved) {
         let key = config["providerId"].as_str().ok_or(FAILED)?;
-        if native(engine, key, config["apiType"].as_str()) || Some(key) == replacing {
+        if engine == "codex" || Some(key) == replacing {
             continue;
         }
         if !supported {
@@ -379,7 +371,7 @@ pub(super) async fn restore(
     }
     for entry in disabled(saved) {
         let key = entry.as_str().ok_or(FAILED)?;
-        if native(engine, key, None) || Some(key) == replacing {
+        if engine == "codex" || Some(key) == replacing {
             continue;
         }
         if !supported {

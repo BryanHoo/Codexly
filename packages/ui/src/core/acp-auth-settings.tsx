@@ -176,11 +176,7 @@ export function AcpAuthSettings({
       const url = new URL(draft.baseUrl.trim());
       if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
         throw new Error("Invalid URL");
-      const headers = draft.apiKey
-        ? draft.apiType === "anthropic"
-          ? { "x-api-key": draft.apiKey }
-          : { Authorization: `Bearer ${draft.apiKey}` }
-        : undefined;
+      const headers = draft.apiKey ? { Authorization: `Bearer ${draft.apiKey}` } : undefined;
       const page = await client.configureAcpProvider(
         engine,
         {

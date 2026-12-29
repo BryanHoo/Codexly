@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { AgentEngine, AgentModel } from "@codexly/protocol";
-import { CLAUDE_MODEL_OPTIONS } from "@codexly/protocol";
+import { agentEngineName } from "@codexly/protocol";
 import { useSelectedEngines } from "./engine-selection.js";
 import { SettingsDropdown } from "./settings-dropdown.js";
 
-const defaults = { codex: "gpt-6-luna", claude: "haiku" } as const;
+const defaultModel = "gpt-6-luna";
 const fallbackEngines: readonly AgentEngine[] = ["codex"];
 
 /** 两端共用应用生成设置；只加载所选引擎的目录，不轮询、不逐模型探测。 */
@@ -23,17 +23,8 @@ export function DefaultGenerationSettings({
   const engine = engines.includes(settings.defaultAgent ?? "codex")
     ? (settings.defaultAgent ?? "codex")
     : (engines[0] ?? "codex");
-  const configuredModel =
-    (settings.defaultAgent ?? "codex") === engine
-      ? settings.defaultModel
-      : engine === "claude"
-        ? defaults.claude
-        : defaults.codex;
-  // Claude 的旧自定义值回落 Haiku，防止辅助生成的选择器重新补回已过滤的模型。
   const model =
-    engine === "claude" && !CLAUDE_MODEL_OPTIONS.some((option) => option.id === configuredModel)
-      ? defaults.claude
-      : configuredModel;
+    (settings.defaultAgent ?? "codex") === engine ? settings.defaultModel : defaultModel;
   const [catalog, setCatalog] = useState<{ engine: AgentEngine; models: readonly AgentModel[] }>();
   useEffect(() => {
     let active = true;
@@ -55,14 +46,9 @@ export function DefaultGenerationSettings({
   }, [engine, model, settings.defaultAgent, settings.defaultModel, onChange]);
   const zh = language.startsWith("zh");
   const models = catalog?.engine === engine ? catalog.models : [];
-  const choices =
-    engine === "claude"
-      ? CLAUDE_MODEL_OPTIONS.filter(
-          (option) => models.length === 0 || models.some((entry) => entry.id === option.id),
-        )
-      : models.some((item) => item.id === model)
-        ? models
-        : [{ id: model, displayName: model }, ...models];
+  const choices = models.some((item) => item.id === model)
+    ? models
+    : [{ id: model, displayName: model }, ...models];
   const selectClass = "w-48 max-w-full";
   const agentLabel = zh ? "默认 Agent" : "Default agent";
   const modelLabel = zh ? "默认模型" : "Default model";
@@ -77,13 +63,13 @@ export function DefaultGenerationSettings({
             value={engine}
             options={engines.map((value) => ({
               value,
-              label: value === "codex" ? "Codex" : "Claude",
+              label: agentEngineName(value),
             }))}
             onValueChange={(value) => {
               const defaultAgent = value as AgentEngine;
               onChange({
                 defaultAgent,
-                defaultModel: defaultAgent === "claude" ? defaults.claude : defaults.codex,
+                defaultModel,
               });
             }}
           />

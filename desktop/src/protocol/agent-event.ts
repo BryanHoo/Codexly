@@ -1,6 +1,6 @@
 import { Type, type Static, type TObject, type TProperties, type TSchema } from "@sinclair/typebox";
 import { AcpWriteAccessUpdatedEventSchema } from "@codexly/protocol";
-import { ClaudePermissionModeSchema, AcpSessionUpdatedEventSchema, AcpBackgroundUpdatedEventSchema, CompactionSummaryDeltaEventSchema, UsageUpdatedEventSchema as SharedUsageUpdatedEventSchema } from "@codexly/protocol";
+import { AcpSessionUpdatedEventSchema, AcpBackgroundUpdatedEventSchema, CompactionSummaryDeltaEventSchema, UsageUpdatedEventSchema as SharedUsageUpdatedEventSchema } from "@codexly/protocol";
 import {
   AgentEventEnvelopeProperties,
   CommandOutputDeltaEventSchema as SharedCommandOutputDeltaEventSchema,
@@ -130,7 +130,7 @@ export const TaskStatusUpdatedEventSchema = extendSharedEventSchema(
 
 export const TaskMetadataChangedEventSchema = createEventSchema({
   payload: Type.Object(
-    { title: Type.Optional(Type.String({ maxLength: 512, minLength: 1 })), permissionMode: Type.Optional(ClaudePermissionModeSchema) },
+    { title: Type.Optional(Type.String({ maxLength: 512, minLength: 1 })) },
     { additionalProperties: false },
   ),
   type: Type.Literal("task.metadata_changed"),

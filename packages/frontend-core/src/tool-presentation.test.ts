@@ -82,7 +82,7 @@ it("CodeFree O 已将路径或命令作为标题时避免重复", () => {
   ).toBe("Read · /workspace/src/app.ts");
 });
 
-it("marks embedded Claude output as part of the parent rather than a standalone task", () => {
+it("marks embedded fixture output as part of the parent rather than a standalone task", () => {
   expect(
     getEmbeddedSubagentReference({
       id: "spawn",

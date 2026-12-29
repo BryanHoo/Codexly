@@ -13,7 +13,7 @@ import {
 } from "./acp-model-selector.js";
 import type { AcpConfigValues, AgentEngine } from "@codexly/protocol";
 
-const defaultEngines: readonly AgentEngine[] = ["codex", "claude"];
+const defaultEngines: readonly AgentEngine[] = ["codex"];
 /** 两端共用引擎选择与原始草稿配置，从应用启动缓存展示选项。 */
 export function useAcpDraftComposer(
   input: Readonly<{

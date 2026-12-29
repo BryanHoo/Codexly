@@ -153,11 +153,10 @@ export function useWorkbenchShellRuntime({
   const appUpdateMutation = useMutation(appUpdateMutationOptions(client));
   const engines = useSelectedEngines();
   const codexEnabled = engines?.includes("codex") ?? true;
-  const engineEnabled = engines === undefined || engines.length > 0;
   // ACP 使用原始会话配置；能力未确认前不预先启动旧模型和认证查询。
   const applicationRuntime = capabilities === undefined ? "pending" : capabilities.runtime ?? "legacy";
   const legacyConfiguration = applicationRuntime === "legacy";
-  const modelsQuery = useQuery({ ...modelsQueryOptions(client, codexEnabled ? "codex" : "claude"), enabled: engineEnabled && legacyConfiguration });
+  const modelsQuery = useQuery({ ...modelsQueryOptions(client), enabled: codexEnabled && legacyConfiguration });
   const providerConnectionQuery = useQuery({ ...providerConnectionQueryOptions(), enabled: codexEnabled && legacyConfiguration });
   const projectOpenCapabilitiesQuery = useQuery(projectOpenCapabilitiesQueryOptions(client));
   const projectPathOpenMutation = useMutation({
@@ -199,7 +198,7 @@ export function useWorkbenchShellRuntime({
     },
   });
   const {globalSettingsQuery,globalSettingsMutation} = useApplicationSettings(
-    client, codexEnabled ? "codex" : "claude", applicationRuntime, async changedFields => {
+    client, applicationRuntime, async changedFields => {
       if (!shouldRefreshTaskDefaults(changedFields)) {
         return;
       }

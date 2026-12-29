@@ -145,11 +145,11 @@ describe("ProjectSidebarTaskList", () => {
     const activity = new Map(
       [...activityFor(["running", "approval"])].map(([key, record], index) => [
         key,
-        { ...record, engine: index === 0 ? ("claude" as const) : ("codex" as const) },
+        { ...record, engine: index === 0 ? ("acp-fixture" as const) : ("codex" as const) },
       ]),
     );
     const markup = renderProjectTaskList(new Set(), activity, true);
-    expect(markup).toContain('aria-label="Claude"');
+    expect(markup).toContain('aria-label="fixture"');
     expect(markup).toContain('aria-label="Codex"');
     expect(markup).toContain('aria-label="任务运行中"');
     expect(markup).toContain('aria-label="任务等待审批"');

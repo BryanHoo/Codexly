@@ -20,9 +20,7 @@ export function useComposerSettingsUpdate({
   const revision = useRef(0);
   return (settings: AgentTaskSettings, field: keyof AgentTaskSettings) => {
     const currentRevision = ++revision.current;
-    const permissionChange =
-      field === "engineOptions" && settings.engineOptions?.engine === "claude";
-    if (!permissionChange) setSettingsOverride({ scope: routeScope, settings });
+    setSettingsOverride({ scope: routeScope, settings });
     setMutationError(null);
     // 只回退最新一次失败的选择，较早请求的错误不能覆盖用户后续修改。
     return Promise.resolve()

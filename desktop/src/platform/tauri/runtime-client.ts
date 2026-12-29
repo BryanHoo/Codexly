@@ -1,4 +1,4 @@
-import type { AgentEngine, AgentEngineProfile, ClaudeSettings, ConfigureCustomProviderRequest } from "@codexly/protocol";
+import type { AgentEngine, AgentEngineProfile } from "@codexly/protocol";
 import type { MutationOptions, ReadOptions } from "@/platform/native-client-types.js";
 import type {
   AgentCapabilities,
@@ -31,23 +31,8 @@ export class TauriRuntimeClient extends TauriCatalogClient {
     return (await this.getCapabilities()).runtime === "acp" ? "acp" : "legacy";
   }
 
-  public async getEngineProfile(engine: AgentEngine, projectId?: string): Promise<AgentEngineProfile> {
-    if (engine !== "claude") return { engine, capabilities: await this.getCapabilities(), models: { data: [...(await this.listModels()).data], nextCursor: null }, commands: [], connection: await this.getProviderConnection() };
-    return this.invokeCommand("claude_engine_request", { method: "profile", projectId, params: {} });
-  }
-  public async configureEngine(engine: AgentEngine, input: ConfigureCustomProviderRequest): Promise<unknown> {
-    if (engine !== "claude") throw new Error("Use Codex provider settings");
-    return this.invokeCommand("claude_engine_request", { method: "configure", params: input });
-  }
-  public async disconnectEngine(engine: AgentEngine): Promise<unknown> {
-    if (engine !== "claude") throw new Error("Use Codex provider settings");
-    return this.invokeCommand("claude_engine_request", { method: "disconnect", params: {} });
-  }
-  public async getClaudeSettings(): Promise<ClaudeSettings> {
-    return this.invokeCommand("claude_engine_request", { method: "settings.read", params: {} });
-  }
-  public async updateClaudeSettings(settings: ClaudeSettings): Promise<ClaudeSettings> {
-    return this.invokeCommand("claude_engine_request", { method: "settings.write", params: settings });
+  public async getEngineProfile(engine: AgentEngine): Promise<AgentEngineProfile> {
+    return { engine, capabilities: await this.getCapabilities(), models: { data: [...(await this.listModels()).data], nextCursor: null }, commands: [], connection: await this.getProviderConnection() };
   }
 
   public async exportDiagnostics(): Promise<ExportDiagnosticsResponse> {
@@ -69,7 +54,6 @@ export class TauriRuntimeClient extends TauriCatalogClient {
   }
 
   public async getCapabilities(_options: ReadOptions = {}): Promise<AgentCapabilities> {
-    // 静态能力声明不依赖进程；Claude 单引擎启动不能因工作区读取元数据而启动 Codex。
     return {
       feedback: { upload: true },
       goals: { clear: true, read: true, update: true },

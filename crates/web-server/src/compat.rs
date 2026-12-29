@@ -10,23 +10,21 @@ use std::collections::HashMap;
 pub fn routes(app: Router<App>) -> Router<App> {
     app.route("/v1/provider-connection", get(connection))
         .route("/v1/engines/{engine}", get(engine))
-        .route("/v1/engines/{engine}/settings", get(engine))
         .route("/v1/projects/{id}/skills", get(skills))
 }
 pub fn writes(app: Router<App>) -> Router<App> {
-    app.route("/v1/engines/{engine}/settings", put(change))
-        .route(
-            "/v1/engines/{engine}/connection",
-            put(change).delete(change),
-        )
-        .route("/v1/provider-connection/logout", post(change))
-        .route("/v1/provider-connection/official-login", post(change))
-        .route(
-            "/v1/provider-connection/official-login/cancel",
-            post(change),
-        )
-        .route("/v1/provider-connection/custom", put(change))
-        .route("/v1/history/compress", post(compress))
+    app.route(
+        "/v1/engines/{engine}/connection",
+        put(change).delete(change),
+    )
+    .route("/v1/provider-connection/logout", post(change))
+    .route("/v1/provider-connection/official-login", post(change))
+    .route(
+        "/v1/provider-connection/official-login/cancel",
+        post(change),
+    )
+    .route("/v1/provider-connection/custom", put(change))
+    .route("/v1/history/compress", post(compress))
 }
 async fn connection() -> Response {
     error(
@@ -46,7 +44,6 @@ async fn engine(
     State(state): State<App>,
     Path(engine): Path<String>,
     Query(query): Query<HashMap<String, String>>,
-    uri: Uri,
 ) -> Response {
     if !codexly_service::valid_agent_engine(&engine) || query.keys().any(|k| k != "projectId") {
         return invalid();
@@ -59,7 +56,7 @@ async fn engine(
             return e;
         }
     }
-    if engine == "codex" && !uri.path().ends_with("/settings") {
+    if engine == "codex" {
         connection().await
     } else {
         unavailable()
@@ -103,7 +100,6 @@ fn custom(v: &Value) -> bool {
         })
 }
 async fn change(
-    State(state): State<App>,
     Path(path): Path<HashMap<String, String>>,
     method: Method,
     uri: Uri,
@@ -120,10 +116,6 @@ async fn change(
     let valid = match uri.path().rsplit('/').next() {
         Some("custom" | "connection") => custom(&v),
         Some("cancel") => text(&v["loginId"], 256) && v == json!({"loginId":v["loginId"]}),
-        Some("settings") => match host::call(&state, "validate.claude", v, Value::Null).await {
-            Ok(value) => value == true,
-            Err(e) => return e,
-        },
         _ => v == json!({}),
     };
     if !valid {

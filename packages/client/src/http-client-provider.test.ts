@@ -24,11 +24,11 @@ describe("CodexlyClient provider routes", () => {
     );
     const client = new CodexlyClient({ fetch: fetchMock });
     await client.configureEngine(
-      "claude",
+      "acp-fixture",
       { apiKey: "secret", baseUrl: "https://gateway.example" },
-      { idempotencyKey: "claude-key" },
+      { idempotencyKey: "acp-fixture-key" },
     );
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/v1/engines/claude/connection");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/v1/engines/acp-fixture/connection");
     expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("PUT");
   });
   it("reads the provider model catalog", async () => {

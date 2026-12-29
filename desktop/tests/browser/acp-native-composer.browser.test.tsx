@@ -191,7 +191,7 @@ it.each([false, true])("实际输入框按任务元数据或运行时能力接�
   await screen.getByRole("button", { name: "模型一", exact: true }).click();
   await expect.element(screen.getByRole("tab", { name: "收藏", exact: true })).toBeVisible();
   await expect
-    .element(screen.getByRole("tab", { name: "Claude", exact: true }))
+    .element(screen.getByRole("tab", { name: "fixture", exact: true }))
     .not.toBeInTheDocument();
   await screen.getByRole("option", { name: /模型二/ }).click();
   expect(config).not.toHaveBeenCalled();

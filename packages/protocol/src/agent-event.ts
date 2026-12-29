@@ -1,6 +1,5 @@
 import { Type, type Static, type TProperties, type TSchema } from "@sinclair/typebox";
 
-import { ClaudePermissionModeSchema } from "./agent-engine.js";
 import { AcpSessionUpdatedEventSchema } from "./acp-session.js";
 import { TaskWriteAccessResultSchema } from "./agent-runtime.js";
 import { EventCheckpointSchema } from "./event-checkpoint.js";
@@ -121,7 +120,6 @@ export const TaskMetadataChangedEventSchema = createEventSchema({
   payload: Type.Object(
     {
       title: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
-      permissionMode: Type.Optional(ClaudePermissionModeSchema),
     },
     { additionalProperties: false },
   ),

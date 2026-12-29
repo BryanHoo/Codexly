@@ -242,7 +242,7 @@ async fn compiled_acp_host_should_roundtrip_the_native_catalog_and_exit() {
         vec![event_sender],
     ));
     let root_path = root.path().to_string_lossy();
-    let result = transport.request_acp("task.start", Some(json!({"id":"原生项目","kind":"project","rootPath":root_path,"runtimeWorkspaceRoots":[root_path]})), json!({"engine":"claude"}), Instant::now() + Duration::from_secs(10)).await;
+    let result = transport.request_acp("task.start", Some(json!({"id":"原生项目","kind":"project","rootPath":root_path,"runtimeWorkspaceRoots":[root_path]})), json!({"engine":"acp-antigravity-acp"}), Instant::now() + Duration::from_secs(10)).await;
     let rejected = transport.request_acp("prompt.start", Some(json!({"id":"原生项目","kind":"project","rootPath":root_path,"runtimeWorkspaceRoots":[root_path]})),json!({"taskId":"missing","input":{"text":"继续","files":[],"images":[],"skills":[],"textAttachments":[]}}),Instant::now()+Duration::from_secs(10)).await;
     // 真实 SQLite 目录回调与编译宿主贯通；保留/释放本身不能启动 agent。
     let mut subscriptions = Vec::new();
@@ -297,13 +297,13 @@ async fn compiled_acp_host_should_roundtrip_the_native_catalog_and_exit() {
         "ACP_HOST_REQUEST_FAILED"
     );
     let result = result.unwrap();
-    assert_eq!(result["engine"], "claude");
+    assert_eq!(result["engine"], "acp-antigravity-acp");
     let task = catalog
         .call("task.read", json!({"id":result["id"]}))
         .await
         .unwrap();
     assert_eq!(task["projectId"], "原生项目");
-    assert_eq!(task["provider"], "claude");
+    assert_eq!(task["provider"], "acp-antigravity-acp");
     assert!(matches!(events_delivered, Ok(Ok(()))));
     {
         let events = observed_events.lock().unwrap();

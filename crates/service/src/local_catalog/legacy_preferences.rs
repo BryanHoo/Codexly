@@ -1,6 +1,6 @@
 use super::{
     CatalogError, LocalCatalog,
-    application_preferences::{contract, encode},
+    application_preferences::{contract, decode_stored, encode},
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -144,8 +144,7 @@ async fn legacy(directory: &Path) -> Result<Option<Value>, CatalogError> {
     {
         preferences["defaultModel"] = model.clone();
     }
-    encode(&preferences, false)?;
-    Ok(Some(preferences))
+    decode_stored(preferences).map(Some)
 }
 
 impl LocalCatalog {
@@ -197,15 +196,13 @@ mod tests {
      {
         let directory = tempfile::tempdir().unwrap();
         let home = tempfile::tempdir().unwrap();
-        let claude = home.path().join(".claude");
         let codex = home.path().join("custom-codex");
-        tokio::fs::create_dir_all(&claude).await.unwrap();
         tokio::fs::create_dir_all(&codex).await.unwrap();
-        let claude_file = claude.join("CLAUDE.md");
         let codex_file = codex.join("AGENTS.md");
-        let body = "Claude 的全局指令\r\n  ";
-        tokio::fs::write(&claude_file, body).await.unwrap();
-        tokio::fs::write(&codex_file, [0xff]).await.unwrap();
+        let override_file = codex.join("AGENTS.override.md");
+        let body = "Codex 的全局指令\r\n  ";
+        tokio::fs::write(&codex_file, body).await.unwrap();
+        tokio::fs::write(&override_file, [0xff]).await.unwrap();
         let migrate = || {
             import_legacy_instructions(directory.path(), home.path(), |key| {
                 (key == "CODEX_HOME").then(|| codex.clone())
@@ -222,7 +219,7 @@ mod tests {
                 .is_none()
         );
 
-        tokio::fs::remove_file(&codex_file).await.unwrap();
+        tokio::fs::remove_file(&override_file).await.unwrap();
         migrate().await.unwrap();
         assert_eq!(
             LocalCatalog::at(directory.path())
@@ -232,7 +229,7 @@ mod tests {
                 .unwrap()["globalInstructions"],
             body
         );
-        assert_eq!(tokio::fs::read_to_string(&claude_file).await.unwrap(), body);
+        assert_eq!(tokio::fs::read_to_string(&codex_file).await.unwrap(), body);
 
         LocalCatalog::at(directory.path())
             .unwrap()
@@ -283,16 +280,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn application_preferences_startup_should_select_codex_before_claude() {
+    async fn application_preferences_startup_should_prefer_codex_override() {
         let directory = tempfile::tempdir().unwrap();
         let home = tempfile::tempdir().unwrap();
-        let claude = home.path().join(".claude");
         let codex = home.path().join(".codex");
-        tokio::fs::create_dir_all(&claude).await.unwrap();
         tokio::fs::create_dir_all(&codex).await.unwrap();
-        tokio::fs::write(claude.join("CLAUDE.md"), [0xff])
-            .await
-            .unwrap();
         tokio::fs::write(codex.join("AGENTS.md"), "Codex 普通指令")
             .await
             .unwrap();

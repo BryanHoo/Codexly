@@ -3,7 +3,7 @@ import { expect, taskSnapshot, taskSnapshotRoute, test } from "./fixtures/app-sh
 
 for (const access of ["writable", "external", "unavailable"] as const) {
   test(`已保存的正文先于写入权结果显示（${access}） @cross-browser`, async ({ page }) => {
-    const engine = access === "external" ? "codex" : "claude";
+    const engine = access === "external" ? "codex" : "acp-fixture";
     let submissions = 0;
     await page.route("**/v1/projects/codexly/submissions", (route) => {
       submissions += 1;
@@ -51,7 +51,7 @@ for (const access of ["writable", "external", "unavailable"] as const) {
       disconnected = false;
       await expect(notice).toHaveCount(0, { timeout: 10_000 });
     }
-    // 有本地配置的 Codex 可以先显示缓存模型，冷启动的 Claude 才需要显示连接状态。
+    // 有本地配置的 Codex 可以先显示缓存模型，冷启动的 fixture 才需要显示连接状态。
     if (engine === "codex") {
       await expect(page.getByRole("button", { name: "GPT-5.6 Sol" })).toBeVisible();
     } else {

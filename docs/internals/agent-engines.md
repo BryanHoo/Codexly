@@ -2,16 +2,15 @@
 
 面向维护者，记录共享 ACP v1 运行时的发现与托管边界、握手探测、CodeFree O 适配、账号额度扩展、存储租约与缓存回收、能力声明和验证入口。面向最终用户的安装与操作步骤见[连接与使用 ACP 智能体](../user/agents.md)。
 
-Web（含移动端）与桌面应用共用同一套 ACP v1 运行时。应用自有目录维护项目与任务身份，原厂会话 ID 只用于执行、续聊、重放与分支；新建任务可选择任一已启用智能体（已启用 Codex 时默认优先），任务创建后绑定该智能体，旧有 Codex / Claude 任务身份保持不变，其余智能体使用独立 `acp-*` 标识。
+Web（含移动端）与桌面应用共用同一套 ACP v1 运行时。应用自有目录维护项目与任务身份，原厂会话 ID 只用于执行、续聊、重放与分支；新建任务可选择任一已启用智能体（已启用 Codex 时默认优先），任务创建后绑定该智能体，Codex 使用 `codex` 标识，其余智能体使用独立 `acp-*` 标识。
 
 ## 目录快照、托管运行时与探测
 
-- **精选与官方目录**：本机检测与添加目录覆盖四个精选 Agent（Codex、Claude、Google Antigravity、CodeFree O）。内置目录基于 [ACP Registry](https://github.com/agentclientprotocol/registry/blob/main/FORMAT.md) 快照，覆盖 npm（需本机 Node.js / npm）与平台二进制两种分发形式。
+- **精选与官方目录**：本机检测与添加目录覆盖三个精选 Agent（Codex、Google Antigravity、CodeFree O）。内置目录基于 [ACP Registry](https://github.com/agentclientprotocol/registry/blob/main/FORMAT.md) 快照，覆盖 npm（需本机 Node.js / npm）与平台二进制两种分发形式。
 - **私有托管路径**：托管安装写入 `~/.codexly/engines/acp/agents/runtimes/` 私有修订目录，不改写全局安装。确认移除只清理托管副本，保留历史记录与本机 CLI。
-- Claude 的托管版本使用适配器锁定的 Agent SDK。发布和复用修订前，宿主按 Node 的依赖解析顺序核对 SDK、平台包版本和 Claude Code 可执行文件，防止 npm 跳过可选依赖后误报安装成功。
 - **按需启动与独立故障域**：应用只为需要执行任务的智能体启动进程；各 Agent 独立启动与诊断，单个连接不可用不阻塞其他 Agent。
 - **Google Antigravity 探测**。[官方 `agy acp`](https://antigravity.google/docs/cli/acp/) 未登录时也可能完成握手。没有标准身份状态时，宿主通过限时后台会话确认登录，完成后立即关闭会话。原生会话提供有效的 `_meta.antigravity.tier.id` 时显示账号登录，成功建立会话但缺少档位标识时显示外部凭据。
-- **托管版本随 Codexly 发布**。首次安装、重装与修复使用[宿主目录快照](../../crates/acp-host/src/agents/registry-snapshot.json)与 [CodeFree O 包版本](../../packages/codefree-o-acp/package.json)。Antigravity 按 [Google 官方安装脚本](https://antigravity.google/cli/install.sh)使用的六个平台清单核对版本、下载地址和 SHA-512。Codex CLI 版本由[Rust 安装器](../../crates/acp-host/src/agents/install.rs)固定。桌面质量检查通过[宿主集成测试](../../crates/acp-host/tests/stdio.rs)安装四个精选 Agent 并执行握手。
+- **托管版本随 Codexly 发布**。首次安装、重装与修复使用[宿主目录快照](../../crates/acp-host/src/agents/registry-snapshot.json)与 [CodeFree O 包版本](../../packages/codefree-o-acp/package.json)。Antigravity 按 [Google 官方安装脚本](https://antigravity.google/cli/install.sh)使用的六个平台清单核对版本、下载地址和 SHA-512。Codex CLI 版本由[Rust 安装器](../../crates/acp-host/src/agents/install.rs)固定。桌面质量检查通过[宿主集成测试](../../crates/acp-host/tests/stdio.rs)安装三个精选 Agent 并执行握手。
 - **后台准备与重启切换**。桌面主进程和 Web 服务进程分别提供启动时间，ACP 宿主仅选择此前已完整落盘的配套版本。后台按顺序准备已启用的旧托管版本，单独持锁并原子写入就绪记录。重建子进程沿用主程序启动时间。宿主不再请求在线更新目录，也不调用本机 CLI 的升级命令。
 - **运行时回收**。启动时若无其他宿主持有运行时共享锁，宿主会保留基础安装、当前选用的版本、待生效的更新和其他登记仍在引用的路径。确认当前版本可用后，宿主将已被取代的版本和可识别的无引用旧 npm 安装移出运行目录，交给后台删除。清理中断后，下次独占启动会继续处理。
 
@@ -23,30 +22,26 @@ Web、移动浏览器与桌面端共用 [ACP 宿主的进程池](../../crates/ac
   - 新建任务沿用 Codex 全局配置中生效的 `model_provider`，宿主不在启动时覆盖它。保存自定义 API 时，若没有配置供应商 ID 或当前使用内置的 `openai`，则写入 `OpenAI`。修改已有自定义 API 的地址或密钥时，保留原 ID 和大小写，更新对应的 `model_providers` 表。
   - 隔离配置与原生目录共用会话、写锁和 SQLite 索引。子进程退出后，宿主先校正会话文件路径，再删除临时目录。恢复历史任务时，只有 Codex 明确要求旧供应商 ID 才单独重试，兼容连接不接收新任务。
 - **CodeFree O** 在匹配宿主目录版本的适配器和 CLI 1.13.0 上，从独立临时目录启动。多个项目的普通会话和完整草稿预览可共享适配器及其 `codefree-o serve`。宿主按会话解析模型并核验授权目录。账号、程序或全局配置变化时使用新进程。项目配置变化时，该目录的新会话避开缓存旧配置的进程。CLI 自动补写的默认 `$schema` 不会触发重建。
-- **Claude** 使用官方 `@agentclientprotocol/claude-agent-acp` 0.119.2 且支持附加目录时，从独立临时目录启动。多个项目的新建、恢复、草稿预览和配置缓存刷新可共用已就绪的父适配器。每个会话仍有独立的 Claude Code 和 MCP 进程。普通会话退订且后台工作结束后立即关闭，空闲期只保留父适配器。
 - **Antigravity 1.6.4** 仅在项目、工作目录、授权的附加目录和启动配置都相同时复用新建及恢复连接。保留原有启动参数，最后一个会话关闭后回收进程。
-- **回退** 未满足跨项目共享条件的已识别 Claude 和 CodeFree O 按工作区复用。未验证的 Antigravity 和其他适配器仅复用同项目的恢复和末尾分支连接。带历史游标的分支和冷重放使用独立连接。
+- **回退** 未满足跨项目共享条件的已识别 CodeFree O 按工作区复用。未验证的 Antigravity 和其他适配器仅复用同项目的恢复和末尾分支连接。带历史游标的分支和冷重放使用独立连接。
 - **回收** 按会话 ID 路由通知、审批和取消。关闭后保留 ID 以拒绝迟到的通知，每个进程累计最多接收 64 个根会话。最后一个会话关闭后，每个支持跨项目共享的引擎最多保留一个空闲进程 30 秒。账号或启动配置切换时立即停止分配旧进程。
 
-### Claude 与 Antigravity 的复用边界
+### Antigravity 的复用边界
 
-在 macOS arm64 上直接连接真实 ACP 进程，给两个临时项目设置内容不同的同名文件和各自的项目命令。Claude 和 Antigravity 均能并发读对各自的文件。取消并关闭一个会话后，另一个会话仍能完成。
+在 macOS arm64 上直接连接真实 ACP 进程，给两个临时项目设置内容不同的同名文件和各自的项目命令。Antigravity 能并发读对各自的文件。取消并关闭一个会话后，另一个会话仍能完成。
 
-- **Claude Agent ACP 0.119.2**（Agent SDK 0.3.355）可用一个 Node 适配器承载两个项目的三个会话，项目命令、模型和模式各自独立。SDK 为每个活动会话启动独立的 Claude Code 和 MCP 子进程。逐个关闭会话时，Claude Code 进程数从 3 降到 0。
 - **Antigravity 1.6.4** 本机自动发现使用 `agy acp`。从中立目录启动，先打开 B，关闭全部会话，再打开 A，A 的 `available_commands_update` 仍含 B 的项目技能。去掉项目 MCP 和工作流后仍可复现。另测发现，已启动的项目 MCP 在全部会话关闭后仍随进程驻留。
 - **Antigravity 的隔离方式**。通过编译后的宿主在 A 项目新建两个会话、B 项目新建一个会话，两个项目分别持有一个 ACP 进程，各自只列出本项目技能。[托管安装](../../crates/acp-host/src/agents/registry-snapshot.json)使用 `acp --process-per-session`，三个会话还会各自启动独立的 Agent 工作进程。
 
-故意给 `session/load` 传入有效的 B 会话 ID 和 A 的工作目录时，Claude 和默认模式的 `agy acp` 都返回了 B 的历史。宿主必须先核对项目、任务、会话 ID 和授权目录，不能依赖原生接口拒绝目录不匹配的请求。
+故意给 `session/load` 传入有效的 B 会话 ID 和 A 的工作目录时，默认模式的 `agy acp` 返回了 B 的历史。宿主必须先核对项目、任务、会话 ID 和授权目录，不能依赖原生接口拒绝目录不匹配的请求。
 
 ## 配置快照与会话初始化
 
 - Agent 声明 [`session/options`](https://agentclientprotocol.com/protocol/v1/session-config-options#options-before-a-session-exists) 时，读取原始配置、模型目录和空白预览无需创建后台会话。应用默认值、切换选项、获取命令仍使用真实会话。只读查询失败时直接报告错误，避免重复启动会话。
-- Claude 声明会话选项能力时，宿主按模型、推理档位的顺序传入 [`session/fork`](https://agentclientprotocol.com/rfds/session-fork) 的初始配置。分支在登记前保存 Agent 实际确认的值，首次发送前重启或重试登记也能恢复。宿主不会从来源配置复制权限模式。
-- Claude 的标准认证响应和通知共用同一套解析规则。登录状态取自 ACP 的 `state`，当前账号的 `_meta.claudeCode` 只用于识别 API 密钥、网关、外部凭据和订阅套餐。
 - 切换模型后，宿主按新模型公布的 [ACP 配置选项](https://agentclientprotocol.com/protocol/v1/session-config-options) 设置思考档位。每次成功写入的完整响应取代此前的配置通知，后到的通知继续生效。分支使用 `session/fork` 返回的会话配置，模型和档位可能与来源任务不同。
-- **能力驱动设置页**：设置页按 ACP 握手返回的认证方式与配置选项渲染，不按厂商名硬编码能力。自定义 API 供应商配置仅在 Agent 声明对应协议时开放（OpenAI Responses、OpenAI Chat Completions、Anthropic Messages、AWS Bedrock 等），未声明时不伪造连接成功。
+- **能力驱动设置页**：设置页按 ACP 握手返回的认证方式与配置选项渲染，不按厂商名硬编码能力。自定义 API 供应商配置仅在 Agent 声明对应协议时开放（OpenAI Responses、OpenAI Chat Completions、AWS Bedrock 等），未声明时不伪造连接成功。
 - **冷启动缓存**：脱敏后的启动配置预览（按模型隔离选项）与设置快照按凭据/配置摘要绑定持久化到 `~/.codexly/engines/acp/`，冷启动可直接渲染界面并携带显式配置发起首轮请求，避免实时握手阻塞。
-- **默认配置与原厂文件隔离**：默认配置保存在应用 ACP 设置目录，只影响后续新建会话；已有会话选项来自 `session/new`、`session/resume` 与配置更新响应，仅返回 `modes` 的 v1 Agent 继续走共享会话设置。普通默认值不回写原厂配置；原生全局指令只在「设置 → 全局指令」经用户预览确认后原子写入对应文件（如 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md` 等）。
+- **默认配置与原厂文件隔离**：默认配置保存在应用 ACP 设置目录，只影响后续新建会话；已有会话选项来自 `session/new`、`session/resume` 与配置更新响应，仅返回 `modes` 的 v1 Agent 继续走共享会话设置。普通默认值不回写原厂配置；原生全局指令只在「设置 → 全局指令」经用户预览确认后原子写入对应文件（如 `AGENTS.md`、`GEMINI.md` 等）。
 - **首轮冻结配置意图**：首次会话初始化先落盘冻结的配置意图，再绑定原厂会话并应用默认值。配置应用或目录写入失败后，重启沿原会话恢复，不创建替代会话，也不受另一端修改全局默认值影响；初始化完成后移除日志中的配置快照。
 - **模型、推理与附件能力扩展**：可用模型和推理档位直接消费 ACP 的 `model` 与 `thought_level`（或对应推理选项），不再维护独立模型枚举表。适配器可在模型选项的 `_meta["codexly.dev/attachmentCapabilities"]` 上报 `image` / `file` 布尔值，两端只在对应字段显式为 `false` 时隐藏入口。
 
@@ -85,13 +80,12 @@ CLI 1.13.0 按工作目录持有 MCP 工具。某目录的最后一个普通会�
 
 刷新字段接受带时区的 ISO 8601 时间或 `YYYY-MM-DD` 日期。Web 和桌面的额度弹层按本地时区显示时间，仅有日期时保留原日历日。供应商未提供刷新信息时省略该字段。
 
-内置支持 Codex、Claude、CodeFree O（5 小时与周窗口）与 GitHub Copilot CLI（月度配额）。底栏只在当前账号有可展示的窗口时出现额度入口，窗口的百分比、重置时间和账号元数据按实际响应展示。卡片支持手动刷新。切换到自定义 API、API Key 或网关时隐藏入口与已打开面板。Antigravity 官方 `agy acp` 当前仅通过 `usage_update` 上报上下文占用，不公布账号剩余额度（[Google Antigravity ACP 文档](https://antigravity.google/docs/cli/acp/)）。
+内置支持 Codex、CodeFree O（5 小时与周窗口）与 GitHub Copilot CLI（月度配额）。底栏只在当前账号有可展示的窗口时出现额度入口，窗口的百分比、重置时间和账号元数据按实际响应展示。卡片支持手动刷新。切换到自定义 API、API Key 或网关时隐藏入口与已打开面板。Antigravity 官方 `agy acp` 当前仅通过 `usage_update` 上报上下文占用，不公布账号剩余额度（[Google Antigravity ACP 文档](https://antigravity.google/docs/cli/acp/)）。
 
 ## 历史重放、跨进程租约与缓存淘汰
 
-- **任务分支与跨智能体接续**：仅允许从已完成的非后台助手回复创建分支。复制任务调用原生 [session/fork](https://agentclientprotocol.com/rfds/session-fork)，绑定返回的活动会话。CodeFree O 和 Antigravity ACP 只在会话末尾显示「复制任务」。Codex 和 [Claude Agent ACP](https://github.com/agentclientprotocol/claude-agent-acp/tree/v0.119.2) 支持从具有原生消息 ID 的历史回复分支，宿主通过回放确认可用游标。游标缺失、撤销或分支失败时不创建接续任务。跨智能体接续把短对话内联为 `接续记录.md`，长对话发送 `接续摘录.md` 并附完整 Markdown 附件，与其他文件共享 50 MiB 额度；项目接续沿用原工作目录，桌面临时接续使用独立临时目录。
+- **任务分支与跨智能体接续**：仅允许从已完成的非后台助手回复创建分支。复制任务调用原生 [session/fork](https://agentclientprotocol.com/rfds/session-fork)，绑定返回的活动会话。CodeFree O 和 Antigravity ACP 只在会话末尾显示「复制任务」。Codex 支持从具有原生消息 ID 的历史回复分支，宿主通过回放确认可用游标。游标缺失、撤销或分支失败时不创建接续任务。跨智能体接续把短对话内联为 `接续记录.md`，长对话发送 `接续摘录.md` 并附完整 Markdown 附件，与其他文件共享 50 MiB 额度；项目接续沿用原工作目录，桌面临时接续使用独立临时目录。
 - **子代理会话**按原生会话路由。宿主保留工作状态和可选的 `stopReason`、`errorMessage`，前端依据停止原因区分成功、失败、取消和中断。主对话摘要和右栏树共用委派索引及详情，审批与提问仍通过父任务原有队列处理。
-- **Claude 子代理**在 Claude Code 2.1.352 和 Claude Agent ACP 0.119.2 实测中，实时授权占位和 `SubagentHandback` 交接回执会与子会话公告同时出现。两端只计一次委派，保留独立的审批请求。历史回放按父子会话和消息 ID 识别收发双方的副本，任务说明和报告归入子会话，主对话保留父代理的答复。
 - **Antigravity 子代理**在 `agy acp` 1.6.4 实测中，实时通知和历史回放都只提供了 `invoke_subagent` 的角色和任务，未提供子会话 ID 或独立结果。启动成功时显示「已派发」，父会话的汇总答复留在主对话。同回合启动后的空 `manage_subagents(list)` 查询不单独展示，失败或带结果的查询仍可查看。
 - **目录与重放边界**：项目、任务侧栏与已缓存历史直接读本地目录，不启动模型。原厂历史通过 `session/list` 发现，不解析厂商私有文件；打开未缓存旧任务通过 `session/load` 重放，不重新发送旧问题。历史按有界页读取（每页最多 20 回合 / 4 MiB）；重放只有在位置和正文指纹同时匹配时才复用已有回合、消息身份与附件。冷历史搜索使用独立受限连接（最多 4 并发），支持取消并回收迟到连接。
 - **跨进程租约（`AcpStorageLeases`）**：Web 与桌面共用 SQLite 租约协议，领取与释放按 owner 校验，只在确认原进程退出后回收死进程锁；超时或未知状态直接失败，防止并发覆盖历史。

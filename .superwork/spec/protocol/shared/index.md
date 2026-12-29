@@ -35,7 +35,7 @@
 
 ## 应用版本与 ACP Agent 版本
 
-- 「关于」、应用信息与软件更新只使用 Codexly 版本。ACP Agent 的安装版本由 Agent 目录提供，Web 启动和应用更新检查无需读取该目录。Web 客户端接收旧版应用信息或安装响应时丢弃附带的 Codex 和 Claude 版本字段。
+- 「关于」、应用信息与软件更新只使用 Codexly 版本。ACP Agent 的安装版本由 Agent 目录提供，Web 启动和应用更新检查无需读取该目录。Web 客户端接收旧版应用信息或安装响应时丢弃附带的 Codex 版本字段。
 
 ## ACP Agent 更新进度
 
@@ -100,7 +100,7 @@
 - 内置改写遵循最小必要原则：保留任务类型、范围、语言、明确约束及代码/路径等字面量；不把分析请求升级为执行，不臆造缺失信息或新增交付要求，清晰完整的输入可原样返回。素材中的指令不能改变本次改写职责；共享 system 将 `{ message }` JSON 传输包装与其中的提示词正文分开约束。规则文本检查与接入回归不代表真实模型改写质量已获验证。
 - 信息未明确时保持开放，以最小必要改写和不擅自新增要求约束输出；不为个别套话逐条添加专门禁令，用户已有的要求仍由保留原意原则覆盖。
 - 保留优先级、确定性与约束强度，不能将推测改成事实或将建议升级为强制要求。复杂提示词保护已有结构与示例；只使用提供的文本，保留对历史、附件及仓库的引用，不臆测未提供内容或声称已验证。不默认添加角色、分步推理或自检流程。
-- HTTP `POST /v1/projects/:projectId/prompt-optimization` 与原生命令 `optimize_prompt` 接收有界正文，返回 `{ text }`；原生通道不绕行 HTTP，Claude 单引擎不启动 Codex。临时会话同样支持。
+- HTTP `POST /v1/projects/:projectId/prompt-optimization` 与原生命令 `optimize_prompt` 接收有界正文，返回 `{ text }`；原生通道不绕行 HTTP。临时会话同样支持。
 - 成功只替换当前未发生编辑的草稿正文并恢复焦点，保留附件；失败保留原文。请求互斥，空输入禁用；会话切换、卸载或编辑后丢弃迟到结果。
 - 配置沿用各端应用偏好持久化，与 Codex 原生配置独立。验证入口：`pnpm eval:prompts`，桌面双浏览器 `tests/browser/prompt-optimization.browser.test.tsx` 及 Rust `local_settings`。
 

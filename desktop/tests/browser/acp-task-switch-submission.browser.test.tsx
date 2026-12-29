@@ -43,7 +43,7 @@ it.each([
     const projectId = `switch-${platform}-${destination}`;
     const newChat = destination === "new";
     const old = { id: "old", projectId, pinned: false, title: "旧任务", updatedAt: "2026-12-03T00:00:00Z" };
-    const next = { ...old, id: "next", title: "新任务", engine: "claude" as const };
+    const next = { ...old, id: "next", title: "新任务", engine: "acp-fixture" as const };
     const query = new QueryClient();
     const ref = createRef<{ submitCurrent(): Promise<boolean> }>();
     const response = Promise.withResolvers<never>();
@@ -94,16 +94,16 @@ it.each([
       <QueryClientProvider client={query}>
         <Toaster />
         <TooltipProvider>
-        <SelectedEnginesContext value={["codex", "claude"]}>
+        <SelectedEnginesContext value={["codex", "acp-fixture"]}>
           {[old, next].map((task) => (
             <TaskLink key={task.id} task={task} active={task.id === taskId} attention={null}
               isActionPending={false} isAwaitingApproval={false} isRunning={false}
               onArchive={vi.fn()} onDelete={vi.fn()} onRename={vi.fn()} onPin={vi.fn()} />
           ))}
           {platform === "desktop" ? (
-            <ProjectDraftProvider><DesktopDraft><DesktopComposer key={remount ? taskId ?? "draft" : "reused"} {...({ ...props, initialEngine: "claude", taskId } as unknown as DesktopProps)} /></DesktopDraft></ProjectDraftProvider>
+            <ProjectDraftProvider><DesktopDraft><DesktopComposer key={remount ? taskId ?? "draft" : "reused"} {...({ ...props, initialEngine: "acp-fixture", taskId } as unknown as DesktopProps)} /></DesktopDraft></ProjectDraftProvider>
           ) : (
-            <ProjectTodoProvider><WebDraft><WebComposer key={remount ? taskId ?? "draft" : "reused"} {...({ ...props, initialEngine: "claude", taskId } as unknown as WebProps)} /></WebDraft></ProjectTodoProvider>
+            <ProjectTodoProvider><WebDraft><WebComposer key={remount ? taskId ?? "draft" : "reused"} {...({ ...props, initialEngine: "acp-fixture", taskId } as unknown as WebProps)} /></WebDraft></ProjectTodoProvider>
           )}
         </SelectedEnginesContext>
         </TooltipProvider>

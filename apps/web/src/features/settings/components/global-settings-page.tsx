@@ -83,7 +83,7 @@ export function GlobalSettingsPage<
   const getGenerationModels = useCallback(
     async (engine: AgentEngine) => {
       if (engine === "codex") return models;
-      if (!client.getEngineProfile) throw new Error("Claude engine is unavailable");
+      if (!client.getEngineProfile) throw new Error("Agent profile is unavailable");
       return (await client.getEngineProfile(engine)).models.data;
     },
     [models, client],

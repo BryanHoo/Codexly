@@ -212,14 +212,10 @@ export function ComposerConfigurationToolbar({
         {
           id: "approval",
           priority: 20,
-          label: t(
-            props.activeSettings.engineOptions?.engine === "claude"
-              ? "engine.permissions"
-              : "composer.approvalMode",
-          ),
+          label: t("composer.approvalMode"),
           control: <ComposerApprovalControls {...approvalProps} control="approval" />,
         },
-        ...(props.sandboxModeSelectable && props.activeSettings.engineOptions?.engine !== "claude"
+        ...(props.sandboxModeSelectable
           ? [
               {
                 id: "sandbox",

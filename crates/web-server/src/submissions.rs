@@ -240,7 +240,8 @@ pub async fn start(
         }
     }
     let record = store.owned_task(id, &task).await.map_err(|_| missing())?;
-    if record["cwd"] != cwd
+    if !record["provider"].as_str().is_some_and(valid_agent_engine)
+        || record["cwd"] != cwd
         || input
             .get("engine")
             .is_some_and(|e| *e != record["provider"])

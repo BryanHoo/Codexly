@@ -123,7 +123,7 @@ export function runTaskEventReplayContract<Store extends ReplayStore>(
   createStore: (initial: Response) => Store,
   appendReasoning: (store: Store, sequence: number, provider: string) => void,
 ): void {
-  for (const provider of ["codex", "claude"]) {
+  for (const provider of ["codex", "acp-fixture"]) {
     describe(`${provider} 共享事件回放`, () => {
       test("ACP会话状态完整替换且隔离任务/连接，普通消息实体保持不变", () => {
         const store = createStore(response([message("user", "user", "问题")]));

@@ -166,8 +166,8 @@ export function useWorkbenchShellRuntime({
   const runtimeKind = capabilities === undefined ? "pending" : (capabilities.runtime ?? "legacy");
   const legacyConfiguration = runtimeKind === "legacy";
   const modelsQuery = useQuery({
-    ...modelsQueryOptions(client, codexEnabled ? "codex" : "claude"),
-    enabled: legacyConfiguration,
+    ...modelsQueryOptions(client),
+    enabled: codexEnabled && legacyConfiguration,
   });
   const providerConnectionQuery = useQuery({
     ...providerConnectionQueryOptions(),
@@ -232,7 +232,6 @@ export function useWorkbenchShellRuntime({
   });
   const { globalSettingsQuery, globalSettingsMutation } = useApplicationSettings(
     client,
-    codexEnabled ? "codex" : "claude",
     runtimeKind,
     async () => {
       // 局部显式设置仍由 Server 保持优先；刷新只让未配置的当前上下文重新解析全局回退。

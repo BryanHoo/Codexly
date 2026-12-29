@@ -226,29 +226,15 @@ fn binding(cwd: &Path, engine: &str, record: &Value, saved: &Value) -> Result<Re
     let mut env = Vec::new();
     let mut project = Vec::new();
     match engine {
-        "codex" | "claude" => {
-            let config = native::path(engine, record)?;
-            let (exe, auth, keys) = if engine == "codex" {
-                (
-                    "CODEX_PATH",
-                    "auth.json",
-                    &["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"][..],
-                )
-            } else {
-                (
-                    "CLAUDE_CODE_EXECUTABLE",
-                    ".credentials.json",
-                    &[
-                        "ANTHROPIC_API_KEY",
-                        "ANTHROPIC_AUTH_TOKEN",
-                        "ANTHROPIC_BASE_URL",
-                        "CLAUDE_CODE_OAUTH_TOKEN",
-                    ][..],
-                )
-            };
-            paths.extend([config.with_file_name(auth), config]);
-            paths.extend(var(exe).map(PathBuf::from));
-            env.extend(keys.iter().map(|key| var(key)));
+        "codex" => {
+            let config = native::path(record)?;
+            paths.extend([config.with_file_name("auth.json"), config]);
+            paths.extend(var("CODEX_PATH").map(PathBuf::from));
+            env.extend(
+                ["OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL"]
+                    .iter()
+                    .map(|key| var(key)),
+            );
         }
         codefree::ENGINE => {
             let base = codefree_models::home(record)?;

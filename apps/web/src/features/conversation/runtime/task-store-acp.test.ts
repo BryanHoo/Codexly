@@ -6,7 +6,7 @@ const response = {
   checkpoint: { sequence: 7, sessionId: "s" },
   snapshot: {
     runtime: "acp" as const,
-    engine: "claude" as const,
+    engine: "acp-fixture" as const,
     id: "t",
     projectId: "p",
     title: "历史",
@@ -26,7 +26,7 @@ test("ACP 历史重建和元数据保留运行时身份，迟到旧设置不能�
   expect(store.getState().reconstructSnapshot()).toEqual(response.snapshot);
   expect(selectTaskRuntimeMetadata(store.getState())).toMatchObject({
     runtime: "acp",
-    engine: "claude",
+    engine: "acp-fixture",
   });
   store.getState().setTaskSettings({
     model: "legacy",
@@ -66,7 +66,7 @@ test("ACP 历史续页保留身份，续聊增量只更新新回合", () => {
   });
   const base = {
     version: 2 as const,
-    provider: "claude",
+    provider: "acp-fixture",
     projectId: "p",
     taskId: "t",
     sessionId: "s",

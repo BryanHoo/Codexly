@@ -221,7 +221,6 @@ enum Scope {
 
 // 跨项目共享依赖适配器为每个线程单独传入 cwd。升级后须重新验证目录、审批和取消隔离。
 const SHARED_CODEX: &str = "2.18.0";
-const SHARED_CLAUDE: &str = "0.119.2";
 const WORKSPACE_AGY: &str = "1.6.4";
 
 fn shared_codefree(init: &InitializeResponse) -> bool {
@@ -274,16 +273,6 @@ impl live::Binding {
                 "@agentclientprotocol/codex-acp/dist/index.js",
                 "codex-acp",
                 &["CODEX_PATH", "CODEX_SQLITE_HOME", "CODEX_HOME"][..],
-            ),
-            "claude" if version.is_none_or(|v| v == SHARED_CLAUDE) => (
-                "@agentclientprotocol/claude-agent-acp/dist/index.js",
-                "claude-agent-acp",
-                &[
-                    "CLAUDE_CODE_EXECUTABLE",
-                    "CLAUDE_CONFIG_DIR",
-                    "HOME",
-                    "USERPROFILE",
-                ][..],
             ),
             _ => return false,
         };
@@ -495,7 +484,7 @@ pub(super) struct Process {
 
 impl Fork {
     async fn request(
-        &mut self,
+        &self,
         cx: &ConnectionTo<Agent>,
         init: &InitializeResponse,
         cwd: &Path,
@@ -517,9 +506,6 @@ impl Fork {
         let cwd = dunce::simplified(cwd);
         let mut req =
             agent_client_protocol::v1::schema::ForkSessionRequest::new(id.to_owned(), cwd);
-        if caps.options.is_some() {
-            req.config_options = std::mem::take(&mut self.initial);
-        }
         if let Some((anchor, full)) = &self.point {
             if !init.agent_capabilities.load_session {
                 return Err(FAILED);
@@ -743,24 +729,12 @@ impl Process {
             "codex" => info.is_some_and(|i| {
                 i.name == "@agentclientprotocol/codex-acp" && i.version == SHARED_CODEX
             }),
-            "claude" => {
-                caps.additional_directories.is_some()
-                    && info.is_some_and(|i| {
-                        i.name == "@agentclientprotocol/claude-agent-acp"
-                            && i.version == SHARED_CLAUDE
-                    })
-            }
             _ => codefree && shared_codefree(init),
         };
         let scope = if shared && self.window.is_none() && binding.neutral() {
             Scope::Agent
         } else if codefree
             || (agy && info.is_some_and(|i| i.version == WORKSPACE_AGY) && binding.workspace_agy())
-            || (binding.engine == "claude"
-                && info.is_some_and(|i| {
-                    i.name == "@agentclientprotocol/claude-agent-acp"
-                        || i.name == "claude-agent-acp"
-                }))
         {
             Scope::Workspace
         } else {
@@ -827,8 +801,7 @@ impl Process {
                         cx, request, &binding.saved, native, codefree, close, agy,
                     ).await;
                 }
-                if let Some(Startup::Fork(mut fork)) = job.initial {
-                    let configured = caps.options.is_some() && !fork.initial.is_empty();
+                if let Some(Startup::Fork(fork)) = job.initial {
                     let response = fork
                         .request(cx, init, &binding.cwd, job.roots, window.as_ref())
                         .await?;
@@ -850,8 +823,7 @@ impl Process {
                         // 分支已经创建。源会话清理失败不能吞掉新 ID，否则重试会创建重复分支。
                         let _ = close_session(cx, fork.source.into()).await;
                     }
-                    let configuration = configured.then(|| state.fork_configuration()).flatten();
-                    let _ = fork.reply.send((child.to_owned(), configuration));
+                    let _ = fork.reply.send(child.to_owned());
                     let result = tokio::select! {
                         _ = job.stop.cancelled() => Err(FAILED),
                         result = settings::serve(state, job.updates, job.observer, Some(job.requests), false) => result,

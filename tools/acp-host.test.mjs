@@ -175,12 +175,12 @@ test(
           id: 1,
           method: "task.start",
           scope: { id: "项目", kind: "project", rootPath: root, runtimeWorkspaceRoots: [root] },
-          params: { engine: "claude" },
+          params: { engine: "acp-antigravity-acp" },
         }) + "\n",
       );
       const response = await result;
       assert.equal(response.error, undefined);
-      assert.equal(created.provider, "claude");
+      assert.equal(created.provider, "acp-antigravity-acp");
       assert.equal(response.result.id, created.id);
       assert.equal(response.result.projectId, "项目");
       child.stdin.end();
@@ -221,7 +221,7 @@ test(
                   catalogId: m.catalogId,
                   result: {
                     id: "t",
-                    provider: "claude",
+                    provider: "acp-fixture",
                     projectId: "p",
                     sessionId: null,
                     cwd: root,
@@ -274,14 +274,13 @@ test(
     const directory = join(root, "engines/acp");
     await mkdir(root, { recursive: true });
     const original =
-      '{"version":1,"global":{"model":"old","future":false,"defaultAgent":"claude"},"projects":{}}\n';
+      '{"version":1,"global":{"model":"old","future":false,"defaultAgent":"acp-fixture"},"projects":{}}\n';
     await writeFile(join(root, "agent-settings.json"), original);
     const child = spawn(binary, [directory, root], {
       stdio: ["pipe", "pipe", "pipe"],
       env: {
         ...process.env,
         CODEX_HOME: join(root, "codex-home"),
-        CLAUDE_CONFIG_DIR: join(root, "claude-home"),
       },
     });
     child.stderr.resume();
@@ -337,7 +336,6 @@ test(
       env: {
         ...process.env,
         CODEX_HOME: join(root, "codex-home"),
-        CLAUDE_CONFIG_DIR: join(root, "claude-home"),
       },
     });
     child.stderr.resume();
