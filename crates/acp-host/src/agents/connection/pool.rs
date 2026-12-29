@@ -198,6 +198,7 @@ impl Job {
     fn cancel(&self) -> &CancellationToken {
         match &self.initial {
             Some(Startup::Create(initial)) => &initial.cancel,
+            Some(Startup::Fork(fork)) if fork.point.is_some() => &fork.cancel,
             _ => &self.stop,
         }
     }
@@ -514,10 +515,13 @@ impl Fork {
             let load =
                 LoadSessionRequest::new(id.to_owned(), cwd).additional_directories(roots.clone());
             *window.lock().map_err(|_| FAILED)? = Some(cursors::Cursors::new(anchor, *full));
-            timeout(Duration::from_secs(120), cx.send_request(load).block_task())
-                .await
-                .map_err(|_| FAILED)?
-                .map_err(|_| FAILED)?;
+            tokio::select! {
+                biased;
+                _ = self.cancel.cancelled() => return Err(FAILED),
+                result = timeout(Duration::from_secs(120), cx.send_request(load).block_task()) => {
+                    result.map_err(|_| FAILED)?.map_err(|_| FAILED)?;
+                }
+            }
             let cursors = window.lock().map_err(|_| FAILED)?.take().ok_or(FAILED)?;
             // 历史分支不能退回无游标请求，否则 Agent 会复制整个会话。
             let cursor = cursors.select().ok_or(FAILED)?;
@@ -696,6 +700,7 @@ impl Process {
                 Action::Pool(&mut self, host),
                 &b.saved,
                 b.route.as_deref(),
+                None,
             )
             .await
         };
@@ -823,11 +828,15 @@ impl Process {
                         agy,
                         Some(config),
                     )?;
-                    if fork.point.is_some() && close {
-                        // 分支已经创建。源会话清理失败不能吞掉新 ID，否则重试会创建重复分支。
-                        let _ = close_session(cx, fork.source.into()).await;
+                    if fork.point.is_some() {
+                        let closed = close && close_session(cx, fork.source.into()).await.is_ok();
+                        if !closed && binding.engine == "codex" {
+                            // 专用进程仍可能持有源写锁。保留分支 ID，子会话下次从原生历史恢复。
+                            let _ = fork.reply.send((child.to_owned(), false));
+                            return Ok(Value::Null);
+                        }
                     }
-                    let _ = fork.reply.send(child.to_owned());
+                    let _ = fork.reply.send((child.to_owned(), true));
                     let result = tokio::select! {
                         _ = job.stop.cancelled() => Err(FAILED),
                         result = settings::serve(state, job.updates, job.observer, Some(job.requests), false) => result,

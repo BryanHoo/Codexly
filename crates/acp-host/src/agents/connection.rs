@@ -63,7 +63,8 @@ pub(crate) enum SessionEdit<'a> {
 struct Fork {
     source: String,
     point: Option<(String, bool)>,
-    reply: tokio::sync::oneshot::Sender<String>,
+    cancel: CancellationToken,
+    reply: tokio::sync::oneshot::Sender<(String, bool)>,
 }
 
 enum Action<'a> {
@@ -885,7 +886,7 @@ async fn probe(
     action: Action<'_>,
     saved: &Value,
 ) -> Result<Value> {
-    probe_session(engine, record, cwd, action, saved, None).await
+    probe_session(engine, record, cwd, action, saved, None, None).await
 }
 
 async fn probe_session(
@@ -895,6 +896,7 @@ async fn probe_session(
     action: Action<'_>,
     saved: &Value,
     target: Option<&str>,
+    cancel: Option<&CancellationToken>,
 ) -> Result<Value> {
     // 新任务直接沿用原生配置。只有恢复旧会话收到明确的供应商不匹配时才覆盖 ID。
     let route;
@@ -968,7 +970,20 @@ async fn probe_session(
             None
         };
     let pooled = matches!(action, Action::Pool(..));
-    let mut process = spawn(command, record, cwd, &paths, monitor)?;
+    if cancel.is_some_and(CancellationToken::is_cancelled) {
+        return Err(FAILED);
+    }
+    // 在旧供应商路由解析后只合并启动副本，避免改动用户配置或影响原生身份校验。
+    let start = |record: &Value| spawn(command, record, cwd, &paths, monitor);
+    let mut process = if engine == "codex"
+        && matches!(
+            action,
+            Action::Pool(..) | Action::Load(..) | Action::Resume(..) | Action::Create(_)
+        ) {
+        start(&native::session_record(record)?)
+    } else {
+        start(record)
+    }?;
     process.home = home;
     let child = process.child()?;
     // 仅在 SDK 传输边界限制行长。请求编号、响应路由和通知顺序全部由同一个 v1 客户端管理。
@@ -1305,7 +1320,15 @@ async fn probe_session(
             _=child.wait(),if pooled=>Err(FAILED),
         }
     };
-    let result = if let Some(stderr) = stderr {
+    // 短连接回放/恢复可中断协议请求，但取消不能跳过进程回收，否则下一个视图
+    // 会在旧进程退出前领到历史租约，再次竞争同一把原生写锁。
+    let result = if let Some(cancel) = cancel {
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(FAILED),
+            result = exchange => result,
+        }
+    } else if let Some(stderr) = stderr {
         tokio::select! {
             result=exchange=>result,
             result=codefree::monitor(stderr,login)=>if requires_account{Err(auth_error)}else{result},
@@ -1318,6 +1341,9 @@ async fn probe_session(
         group.begin_shutdown();
     }
     process.shutdown().await;
+    if cancel.is_some_and(CancellationToken::is_cancelled) {
+        return Err(FAILED);
+    }
     let mut page = result?;
     if project_native {
         native::project(engine, record, &mut page).await;
@@ -1699,12 +1725,14 @@ impl Catalog {
                         record,
                         saved,
                     };
+                    let loaded_source = engine == "codex" && point.is_some();
                     let startup = live::Startup::Fork(Fork {
                         source: id.to_owned(),
                         point: point.take(),
+                        cancel: cancel.clone(),
                         reply,
                     });
-                    let mut active = Live::start(
+                    **slot = Live::start(
                         host,
                         binding,
                         roots,
@@ -1713,14 +1741,23 @@ impl Catalog {
                         Some(startup),
                         None,
                     )
-                    .await
-                    .ok_or(FAILED)?;
-                    let session = tokio::select! {
-                        _ = cancel.cancelled() => return Err(FAILED),
-                        result = rx => result.map_err(|_| FAILED)?,
+                    .await;
+                    let active = slot.as_mut().ok_or(FAILED)?;
+                    // 游标分支独占进程并实际加载了源会话。取消可中断加载，发出 fork 后则须
+                    // 接收已创建的 ID。源会话关闭失败时，等进程退出后再交还源任务的写入权。
+                    let response = tokio::select! {
+                        _ = cancel.cancelled(), if !loaded_source => return Err(FAILED),
+                        result = rx => result,
                     };
-                    active.bind_fork(&session);
-                    **slot = Some(active);
+                    let Ok((session, connected)) = response else {
+                        Live::close(slot).await;
+                        return Err(FAILED);
+                    };
+                    if connected {
+                        active.bind_fork(&session);
+                    } else {
+                        Live::close(slot).await;
+                    }
                     return Ok((Value::String(session), None));
                 }
                 Restore::Replay(tx) => Action::Load(
@@ -1860,10 +1897,23 @@ impl Catalog {
             if engine == "codex" && routed.is_none() {
                 native::isolated::prepare(&record, id).await;
             }
-            let result = tokio::select! {
-                biased;
-                _=cancel.cancelled()=>Err(FAILED),
-                result=probe_session(engine,&record,cwd,action,&saved,routed.as_deref())=>result,
+            let result = if engine == "codex" {
+                probe_session(
+                    engine,
+                    &record,
+                    cwd,
+                    action,
+                    &saved,
+                    routed.as_deref(),
+                    Some(cancel),
+                )
+                .await
+            } else {
+                tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => Err(FAILED),
+                    result = probe(engine, &record, cwd, action, &saved) => result,
+                }
             };
             if engine == "codex"
                 && routed.is_none()

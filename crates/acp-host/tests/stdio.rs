@@ -1803,6 +1803,7 @@ function configOptions(){
 }
 let sequence=0;
 let heldResume,firstClear=true;
+let sourceLoaded=false;
 const goalMeta=goal=>({jetbrains:{air:{goal}}});
 function goalUpdate(status,sessionId="hidden-session"){
  const goal=status===null?null:{objective:"核对变更",status,createdAt:0,updatedAt:1234,tokenBudget:null,tokensUsed:12,timeUsedSeconds:2,private:"private"};
@@ -1841,6 +1842,10 @@ function notices(notify){
  notify({sessionUpdate:"session_message",messageId:"m",content:[text("进度"),text("已同步")]});
 }
 const commands=createInterface({input:process.stdin});
+if(mode==="resume-drain")commands.once("close",()=>{
+  appendFileSync(log,"draining\n");
+  setTimeout(()=>appendFileSync(log,"released\n"),350);
+});
 commands.on("line",line=>{
  const {method,id,params,result,error}=JSON.parse(line);
  if(mode==="resume-agy-approval"){
@@ -2046,6 +2051,7 @@ commands.on("line",line=>{
    return;
  }
  appendFileSync(log,method+"\n");
+ if(process.env.TEST_SOURCE_FAILURE && method==="$/cancel_request")return;
  if(mode.startsWith("resume-pool")){
    if(method==="initialize"){
      appendFileSync(log+".launch",process.cwd()+"\n");
@@ -2076,7 +2082,8 @@ commands.on("line",line=>{
        if(params.sessionId==="old" && provider!=="OpenAI"){
          send({id,error:{code:-32600,message:"mismatch",data:{reason:"model_provider_mismatch",sessionId:"old",modelProvider:"OpenAI"}}});return;
        }
-       if(method==="session/new" && (process.env.MODEL_PROVIDER || process.env.CODEX_CONFIG))process.exit(96);
+       if(config.thread_unload_delay_secs!==0)process.exit(95);
+       if(method==="session/new" && (process.env.MODEL_PROVIDER || Object.keys(config).length!==1))process.exit(96);
        if(provider==="OpenAI" && (config.model_provider!=="OpenAI" || !native.includes("current.example") ||
            native.includes("other.example") || native.includes("secret") || process.env.CODEXLY_PROVIDER_TOKEN!=="current-secret"))process.exit(97);
        if(provider==="OpenAI")appendFileSync(log+".homes",process.env.CODEX_HOME+"\n");
@@ -2115,14 +2122,20 @@ commands.on("line",line=>{
      if(process.env.CODEX_API_KEY || process.env.OPENAI_API_KEY || JSON.parse(readFileSync(home+"/auth.json","utf8")).OPENAI_API_KEY!=="secret-current")process.exit(94);
    }else if(process.env.CODEXLY_PROVIDER_TOKEN!=="secret-current")process.exit(95);
  }
- if(mode==="resume-route" && ["session/load","session/resume"].includes(method)){
+ if(mode==="resume-route" && ["session/load","session/resume","session/new"].includes(method)){
+   const config=JSON.parse(process.env.CODEX_CONFIG);
+   if(config.thread_unload_delay_secs!==0 || config.model_reasoning_effort!=="high")process.exit(95);
+   if(method==="session/new"){
+     if(process.env.MODEL_PROVIDER || Object.keys(config).length!==2)process.exit(96);
+     send({id,result:{sessionId:"fresh",configOptions:configOptions()}});return;
+   }
    if(!process.env.MODEL_PROVIDER){
      if(method==="session/load"){
        send({id,error:{code:-32603,message:"Internal error",data:{details:"This chat uses model provider “previous”, which is no longer configured. Check your config.toml."}}});return;
      }
      send({id,error:{code:-32600,message:"provider mismatch",data:{reason:"model_provider_mismatch",sessionId:params.sessionId,modelProvider:"previous"}}});return;
    }
-   const config=JSON.parse(process.env.CODEX_CONFIG),p=config.model_providers.previous;
+   const p=config.model_providers.previous;
    if(process.env.MODEL_PROVIDER!=="previous" || config.model_provider!=="previous" || p.base_url!=="https://current.example/v1" || p.requires_openai_auth || process.env.CODEX_CONFIG.includes("secret") || process.env[p.env_key]!=="secret-key" || process.env[p.env_http_headers["X-Test"]]!=="secret-header")process.exit(93);
  }
  if(mode.startsWith("resume-missing") && ["session/load","session/resume"].includes(method) && params.sessionId==="lost"){
@@ -2315,6 +2328,13 @@ commands.on("line",line=>{
      send({id,result:{}});return;
    }
    if(mode.startsWith("resume-cursor")){
+     if(process.env.TEST_SOURCE_FAILURE){
+       sourceLoaded=true;
+       commands.once("close",()=>setTimeout(()=>appendFileSync(log,"source released\n"),100));
+       if(process.env.TEST_SOURCE_FAILURE==="cancel"){
+         appendFileSync(log,"loading source\n");return;
+       }
+     }
      const cursor=(cursorId,anchor,capabilities,sessionId=params.sessionId)=>send({method:"session/update",params:{sessionId,update:{sessionUpdate:"cursor_update",cursorId,anchor,capabilities}}});
      const after={type:"agent_message",messageId:"first",position:"after"};
      chunk("user_message_chunk","u1","提问");
@@ -2634,7 +2654,8 @@ commands.on("line",line=>{
      options[1].options[0].options.pop();
      send({id,result:{configOptions:options}});return;
    }
-   if((mode!=="resume-cap" && mode!=="resume-fork" && !mode.startsWith("resume-warm") && params.sessionId!=="hidden-session") || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
+   const reopenChild=process.env.TEST_SOURCE_FAILURE==="close" && params.sessionId==="forked";
+   if((!reopenChild && mode!=="resume-cap" && mode!=="resume-fork" && !mode.startsWith("resume-warm") && params.sessionId!=="hidden-session") || (params.mcpServers??[]).length!==0 || params.cwd!==process.cwd())process.exit(29);
    if(mode.startsWith("resume-goal")){
      goalUpdate("limited");
      goalUpdate("bad");
@@ -2684,10 +2705,6 @@ commands.on("line",line=>{
    if(mode==="settings-options-error")send({id,error:{code:-32603,message:"private"}});
    else send({id,result:{configOptions:configOptions()}});
  }else if(method==="session/new"){
-   if(mode==="resume-route"){
-     if(process.env.MODEL_PROVIDER || process.env.CODEX_CONFIG)process.exit(96);
-     send({id,result:{sessionId:"fresh",configOptions:configOptions()}});return;
-   }
    if(params.mcpServers.length!==0)process.exit(5);
    if(mode==="settings-no-models"){
      send({id,error:{code:-32603,message:"Internal error",data:{details:"Codex did not return any models"}}});
@@ -2724,6 +2741,9 @@ commands.on("line",line=>{
    else if(["signed-out","resume-auth","resume-missing-auth"].includes(mode))send({id,error:{code:-32000,message:"not signed in"}});
    else send({id,result:{sessionId:"hidden-session",_meta:{antigravity:{tier:{id:"pro",name:"Pro"}}}}});
  }else if(method==="session/close"){
+   if(process.env.TEST_SOURCE_FAILURE==="close" && params.sessionId==="hidden-session" && sourceLoaded){
+     send({id,error:{code:-32603,message:"close failed"}});return;
+   }
    if(!(mode==="resume-route" && params.sessionId==="fresh") && mode!=="resume-cap" && !(mode==="resume-fork" && params.sessionId.startsWith("extra-")) && params.sessionId!=="hidden-session" && !((mode==="resume-fork" || mode.startsWith("resume-cursor")) && params.sessionId==="forked"))process.exit(6);
    if(mode==="settings-closed"){send({id,error:{code:-32002,message:"already closed"}});return;}
    if(mode==="settings-fail"){send({id,error:{code:-32603,message:"private"}});return;}
@@ -5630,6 +5650,63 @@ async fn history_legacy_page_restores_split_images_and_continuation_without_rewr
     let damaged = read_history(&mut peer, &db, root, "temporary", params).await;
     assert_eq!(damaged["result"]["turns"][0]["items"][0], message);
     peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn codex_cancel_during_shutdown_waits_for_the_old_writer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let db = LocalCatalog::at(root).unwrap();
+    let agents = root.join("宿主 data/agents");
+    register_peer(&agents, "codex", "resume-drain", true);
+    db.call("task.put",json!({"id":"chat","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
+    let mut peer = Peer::new(root);
+    let mut req = start(root, 1, "temporary");
+    req["method"] = json!("session.config.read");
+    req["params"] = json!({"taskId":"chat"});
+    peer.send(req).await;
+    // 未订阅时读取走短连接。退订回执已到、子进程仍在退出，此时取消不能提前交还租约。
+    cancel_before_release(&mut peer, &db, &agents, "draining").await;
+    peer.finish(true).await;
+}
+
+async fn cancel_before_release(peer: &mut Peer, db: &LocalCatalog, agents: &Path, marker: &str) {
+    let log = || std::fs::read_to_string(agents.join("methods")).unwrap_or_default();
+    timeout(Duration::from_secs(5), async {
+        while !log().contains(marker) {
+            tokio::select! {
+                _ = peer.output.fill_buf() => {
+                    let frame = peer.read().await;
+                    if frame["event"]["type"] == "acp.session.updated" {continue;}
+                    assert!(frame["catalogId"].is_number(), "{frame}");
+                    peer.send(db.acp_response(frame).await).await;
+                }
+                _ = tokio::time::sleep(Duration::from_millis(10)) => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    peer.send(json!({"cancelId":1})).await;
+    loop {
+        let frame = peer.read().await;
+        if frame["event"]["type"] == "acp.session.updated" {
+            continue;
+        }
+        if frame["operation"] == "acp.storage.release"
+            && frame["payload"]["key"].as_str().is_some_and(|key| {
+                key.starts_with("history-cache:") || key.starts_with("acp:task-fork:")
+            })
+        {
+            assert!(log().contains("released"), "{}", log());
+        }
+        if frame.get("catalogId").is_none() {
+            assert!(frame["error"].is_string(), "{frame}");
+            assert!(log().contains("released"), "{}", log());
+            break;
+        }
+        peer.send(db.acp_response(frame).await).await;
+    }
 }
 
 #[tokio::test]
@@ -10123,13 +10200,31 @@ async fn check_native_latest_fork(engine: &str) {
 
 #[tokio::test]
 async fn codex_task_fork_checks_child_ownership_without_blocking_source() {
+    check_codex_cursor_fork(None).await;
+}
+
+#[tokio::test]
+async fn codex_fork_releases_source_on_close_failure_without_losing_the_child() {
+    check_codex_cursor_fork(Some("close")).await;
+}
+
+#[tokio::test]
+async fn codex_fork_releases_source_on_cancel_during_load() {
+    check_codex_cursor_fork(Some("cancel")).await;
+}
+
+async fn check_codex_cursor_fork(failure: Option<&str>) {
     use sha2::{Digest, Sha256};
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
     let base = root.join("宿主 data");
     let agents = base.join("agents");
-    register_peer(&agents, "codex", "resume-cursor-after", true);
+    let mut record = register_peer(&agents, "codex", "resume-cursor-after", true);
+    if let Some(failure) = failure {
+        record["env"]["TEST_SOURCE_FAILURE"] = json!(failure);
+        std::fs::write(agents.join("codex.json"), record.to_string()).unwrap();
+    }
     let mut peer = Peer::new(root);
     db.call("task.put",json!({"id":"src","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"来源","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
     let dir = base
@@ -10169,9 +10264,56 @@ async fn codex_task_fork_checks_child_ownership_without_blocking_source() {
     assert!(state.get("result").is_some(), "{state}");
     let params =
         json!({"taskId":"src","lastTurnId":"a","lastItemId":reply,"idempotencyKey":"live"});
+    if failure == Some("cancel") {
+        let mut request = start(root, 1, "temporary");
+        request["method"] = json!("task.fork");
+        request["params"] = params;
+        peer.send(request).await;
+        cancel_before_release(&mut peer, &db, &agents, "loading source").await;
+        let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+        assert!(!log.contains("session/fork"), "{log}");
+        peer.finish(true).await;
+        return;
+    }
     let fork = task_request(&mut peer, &db, root, "temporary", "task.fork", params).await;
     assert!(fork["result"]["task"]["id"].is_string(), "{fork}");
     let child = &fork["result"]["task"]["id"];
+    if failure == Some("close") {
+        let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+        assert!(log.contains("source released"), "{log}");
+        assert_eq!(
+            db.call("task.read", json!({"id":child})).await.unwrap()["sessionId"],
+            "forked"
+        );
+        task_request(
+            &mut peer,
+            &db,
+            root,
+            "temporary",
+            "task.retain",
+            json!({"taskId":child,"leaseId":"child"}),
+        )
+        .await;
+        for task in ["src", child.as_str().unwrap()] {
+            let state = task_request(
+                &mut peer,
+                &db,
+                root,
+                "temporary",
+                "session.state.read",
+                json!({"taskId":task}),
+            )
+            .await;
+            assert!(
+                state["result"]["configOptions"].is_array(),
+                "{task} {state}"
+            );
+        }
+        let log = std::fs::read_to_string(agents.join("methods")).unwrap();
+        assert_eq!(log.matches("session/fork").count(), 1, "{log}");
+        peer.finish(true).await;
+        return;
+    }
     let page = read_history(
         &mut peer,
         &db,
@@ -13825,6 +13967,7 @@ async fn local_codex_process_reuse_and_release() {
             .env_clear()
             .current_dir(root)
             .env("NODE_OPTIONS", format!("--require \"{}\"", hook.display()))
+            .env("HTTPS_PROXY", "http://127.0.0.1:1")
             .env("TMPDIR", root)
             .env("CODEXLY_HOME", root);
         Peer::spawn(command, root, "", &data)
@@ -13832,10 +13975,10 @@ async fn local_codex_process_reuse_and_release() {
     let request = async |peer: &mut Peer, id: &str, method: &str| {
         let mut frame = start(&root.join(id), 1, id);
         frame["method"] = json!(method);
-        frame["params"] = if method == "session.state.read" {
-            json!({"taskId":id})
-        } else {
-            json!({"taskId":id,"leaseId":"v"})
+        frame["params"] = match method {
+            "session.state.read" => json!({"taskId":id}),
+            "project.release" => json!({"projectId":id}),
+            _ => json!({"taskId":id,"leaseId":"v"}),
         };
         peer.send(frame).await;
         loop {
@@ -13844,7 +13987,9 @@ async fn local_codex_process_reuse_and_release() {
                 peer.send(db.acp_response(reply).await).await;
             } else if reply.get("id").is_some() {
                 assert!(reply.get("result").is_some(), "{id} {method} {reply}");
-                if method == "session.state.read" {
+                if method == "project.release" {
+                    assert_eq!(reply["result"], id);
+                } else if method == "session.state.read" {
                     assert!(
                         reply["result"]["configOptions"]
                             .as_array()
@@ -13888,12 +14033,12 @@ async fn local_codex_process_reuse_and_release() {
     }
     // 重启后必须恢复原绑定，不能用重建空会话掩盖恢复失败。
     let mut peer = start_peer();
-    for (id, session) in ["a", "b"].into_iter().zip(sessions) {
+    for (id, session) in ["a", "b"].into_iter().zip(&sessions) {
         request(&mut peer, id, "task.retain").await;
         request(&mut peer, id, "session.state.read").await;
         assert_eq!(
             db.call("task.read", json!({"id":id})).await.unwrap()["sessionId"],
-            session
+            session.as_str()
         );
     }
     let starts = std::fs::read_to_string(&log).unwrap();
@@ -13906,19 +14051,19 @@ async fn local_codex_process_reuse_and_release() {
     request(&mut peer, "b", "task.release").await;
     request(&mut peer, "a", "task.retain").await;
     request(&mut peer, "a", "session.state.read").await;
-    assert_eq!(std::fs::read_to_string(log).unwrap(), starts);
-    for project in ["a", "b"] {
-        let frame = task_request(
-            &mut peer,
-            &db,
-            &root.join(project),
-            project,
-            "project.release",
-            json!({"projectId":project}),
-        )
-        .await;
-        assert_eq!(frame["result"], project, "{frame}");
-    }
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), starts);
+    // 先释放 a，保留 b 所在的原进程。已关闭的 ID 需要在另一个进程立即恢复，不能误报外部占用。
+    request(&mut peer, "a", "project.release").await;
+    request(&mut peer, "a", "task.retain").await;
+    request(&mut peer, "a", "session.state.read").await;
+    assert_eq!(
+        db.call("task.read", json!({"id":"a"})).await.unwrap()["sessionId"],
+        sessions[0]
+    );
+    assert!(kill(pid, None).is_ok());
+    assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 3);
+    request(&mut peer, "a", "project.release").await;
+    request(&mut peer, "b", "project.release").await;
     // 释放全部项目会先关闭原生会话。宿主继续运行，空闲适配器到期后应自行退出。
     assert!(kill(pid, None).is_ok());
     timeout(Duration::from_secs(40), async {
@@ -14398,7 +14543,10 @@ async fn codex_resume_routes_only_the_old_session_to_the_current_gateway() {
         doc["model_providers"]["OpenAI"]["base_url"].as_str(),
         Some("https://current.example/v1")
     );
-    register_peer(&agents, "codex", "resume-route", true);
+    let mut registration = register_peer(&agents, "codex", "resume-route", true);
+    registration["env"]["CODEX_CONFIG"] =
+        json!(r#"{"model_reasoning_effort":"high","thread_unload_delay_secs":60}"#);
+    std::fs::write(agents.join("codex.json"), registration.to_string()).unwrap();
     db.call("task.put",json!({"id":"chat","provider":"codex","projectId":null,"cwd":root,"sessionId":"hidden-session","title":"聊天","pinned":false,"archived":false,"updatedAt":1,"status":"idle"})).await.unwrap();
     let page = read_history(&mut peer, &db, root, "temporary", json!({"taskId":"chat"})).await;
     assert!(

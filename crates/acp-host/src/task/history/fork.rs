@@ -313,11 +313,14 @@ async fn create(
     })
     .await
     .ok()??;
+    let Some(live) = live else {
+        return register(host, task, id, session, &target).await;
+    };
     // 目录一旦可见，另一个读取请求就可能尝试恢复子会话。先锁住新任务，登记成功后再交接。
     let child = host.views.fork_target(scope["id"].as_str()?, id);
     let mut child = child.lock().await;
     let saved = register(host, task, id, session, &target).await?;
-    host.views.bind_fork(&mut child, live?);
+    host.views.bind_fork(&mut child, live);
     Some(saved)
 }
 

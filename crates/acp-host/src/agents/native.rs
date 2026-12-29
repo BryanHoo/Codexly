@@ -287,6 +287,26 @@ fn route(text: &str, record: &Value) -> Result<Value> {
     ))
 }
 
+fn overrides(record: &Value) -> Result<serde_json::Map<String, Value>> {
+    let Some(raw) = variable(record, "CODEX_CONFIG") else {
+        return Ok(serde_json::Map::new());
+    };
+    if raw.len() > LIMIT {
+        return Err(FAILED);
+    }
+    serde_json::from_str(&raw).map_err(|_| FAILED)
+}
+
+// 宿主已保留退订会话 30 秒。真正关闭时，codex-acp 只有收到会话级的数字 0 才会
+// 等待 thread/closed，否则旧进程仍持有写锁，另一进程立即恢复同一 ID 会被误判为外部占用。
+pub(super) fn session_record(record: &Value) -> Result<Value> {
+    let mut config = overrides(record)?;
+    config.insert("thread_unload_delay_secs".into(), json!(0));
+    let mut launch = record.clone();
+    launch["env"]["CODEX_CONFIG"] = Value::String(Value::Object(config).to_string());
+    Ok(launch)
+}
+
 async fn source(record: &Value) -> Result<(PathBuf, Option<String>, Value)> {
     if ["MODEL_PROVIDER", "OPENAI_BASE_URL"]
         .iter()
@@ -294,34 +314,23 @@ async fn source(record: &Value) -> Result<(PathBuf, Option<String>, Value)> {
     {
         return Err(FAILED);
     }
-    // 仅允许明确不改变供应商的模型选项。路径型键或 profile 覆盖可能改变实际路由。
-    let mut overrides = json!({});
-    if let Some(raw) = variable(record, "CODEX_CONFIG") {
-        if raw.len() > LIMIT {
-            return Err(FAILED);
+    // 只接受不改变供应商的模型选项和卸载延迟。路径型键或 profile 覆盖可能改变实际路由。
+    let overrides = overrides(record)?;
+    if !overrides.iter().all(|(k, v)| match k.as_str() {
+        "thread_unload_delay_secs" => v.is_u64(),
+        "model" | "model_reasoning_effort" | "model_reasoning_summary" | "model_verbosity" => {
+            v.is_string()
         }
-        overrides = serde_json::from_str(&raw).map_err(|_| FAILED)?;
-        if overrides.as_object().is_none_or(|m| {
-            m.iter().any(|(k, v)| {
-                !v.is_string()
-                    || !matches!(
-                        k.as_str(),
-                        "model"
-                            | "model_reasoning_effort"
-                            | "model_reasoning_summary"
-                            | "model_verbosity"
-                    )
-            })
-        }) {
-            return Err(FAILED);
-        }
+        _ => false,
+    }) {
+        return Err(FAILED);
     }
     let path = path(record)?;
     let source = path.clone();
     let before = spawn_blocking(move || read(&source))
         .await
         .map_err(|_| FAILED)??;
-    Ok((path, before, overrides))
+    Ok((path, before, Value::Object(overrides)))
 }
 
 pub(super) struct Route {
@@ -611,6 +620,13 @@ pub(super) async fn project(engine: &str, record: &Value, page: &mut Value) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn session_launch_rejects_malformed_overrides_instead_of_discarding_them() {
+        for raw in ["{", "[]", "null", "42"] {
+            assert!(session_record(&json!({"env":{"CODEX_CONFIG":raw}})).is_err());
+        }
+    }
+
     #[tokio::test]
     async fn resume_never_merges_a_previous_route_or_forwards_account_auth_to_a_gateway() {
         let tmp = tempfile::tempdir().unwrap();
@@ -689,6 +705,8 @@ env_http_headers={X-Team="TEAM_HEADER"}
         for invalid in [
             "{",
             "[]",
+            r#"{"thread_unload_delay_secs":"0"}"#,
+            r#"{"thread_unload_delay_secs":-1}"#,
             r#"{"model_provider":"foreign"}"#,
             r#"{"model_providers":{"old":{}}}"#,
         ] {
