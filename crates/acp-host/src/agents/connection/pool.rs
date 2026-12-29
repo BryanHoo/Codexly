@@ -672,10 +672,14 @@ impl Process {
             let neutral = if self.window.is_none() && b.neutral() {
                 Some(
                     spawn_blocking(|| {
-                        let mut builder = tempfile::Builder::new();
                         #[cfg(unix)]
-                        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
-                        builder.tempdir()
+                        {
+                            tempfile::Builder::new()
+                                .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+                                .tempdir()
+                        }
+                        #[cfg(not(unix))]
+                        tempfile::tempdir()
                     })
                     .await
                     .map_err(|_| FAILED)?
