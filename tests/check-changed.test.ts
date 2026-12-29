@@ -39,11 +39,22 @@ test("从合并基点选择下游项目和邻近测试，并保留暂存、删�
     git("branch", "base");
     expect(plan("base").steps).toEqual([]);
 
-    write("crates/service/src/lib.rs");
-    expect(plan("base").steps).toContainEqual({
+    const checkCrates = {
       tool: "cargo",
       args: ["check", "--manifest-path", "crates/Cargo.toml", "--locked"],
+    };
+    write("rust-toolchain.toml");
+    const toolchainSteps = plan("base").steps;
+    expect(toolchainSteps).toContainEqual(checkCrates);
+    expect(toolchainSteps).toContainEqual({
+      tool: "cargo",
+      cwd: "desktop",
+      args: ["check", "--manifest-path", "src-tauri/Cargo.toml", "--locked"],
     });
+    rmSync(join(cwd, "rust-toolchain.toml"));
+
+    write("crates/service/src/lib.rs");
+    expect(plan("base").steps).toContainEqual(checkCrates);
 
     git("rm", "-q", "packages/protocol/src/旧 名.ts");
     git("commit", "-qm", "delete");

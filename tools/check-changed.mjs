@@ -209,14 +209,18 @@ function selectSteps() {
     });
   if (nodeTests.length > 0)
     steps.push({ tool: "node", args: ["--test", ...nodeTests.map((file) => "./" + file)] });
-  if (files.some((file) => /^desktop\/src-tauri\/(?:.*\.rs|Cargo\.(?:toml|lock))$/u.test(file)))
+  const rustToolchainChanged = files.includes("rust-toolchain.toml");
+  if (
+    rustToolchainChanged ||
+    files.some((file) => /^desktop\/src-tauri\/(?:.*\.rs|Cargo\.(?:toml|lock))$/u.test(file))
+  )
     steps.push({
       tool: "cargo",
       cwd: desktop,
       args: ["check", "--manifest-path", "src-tauri/Cargo.toml", "--locked"],
     });
 
-  if (files.some((file) => file.startsWith("crates/")))
+  if (rustToolchainChanged || files.some((file) => file.startsWith("crates/")))
     steps.push({
       tool: "cargo",
       args: ["check", "--manifest-path", "crates/Cargo.toml", "--locked"],

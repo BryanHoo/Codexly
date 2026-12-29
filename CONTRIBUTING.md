@@ -4,6 +4,8 @@
 
 ## 开发与验证
 
+Web 服务、ACP 和桌面端均需 Rust 1.101.0 或更高版本。使用 rustup 时，仓库根目录的 [rust-toolchain.toml](rust-toolchain.toml) 会统一选择编译器、Clippy 和 rustfmt。
+
 ```bash
 pnpm install --frozen-lockfile
 pnpm check
@@ -13,7 +15,7 @@ pnpm check
 
 ### 桌面端开发与构建
 
-桌面端额外需要 Rust >=1.97.0、对应平台的 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)（Linux 自启动测试另需 `desktop-file-utils` 与 `libglib2.0-bin`）：
+桌面端额外需要安装对应平台的 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)（Linux 自启动测试另需 `desktop-file-utils` 与 `libglib2.0-bin`）。
 
 ```bash
 cd desktop
