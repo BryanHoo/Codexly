@@ -4,6 +4,25 @@
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-29
+
+### 新增
+
+- 主对话按委派顺序展示子代理进度、结果和待处理请求，点击成员可查看执行记录。CodeFree O 也支持委派和回放。
+- Google Antigravity 和 CodeFree O 支持在运行中补充指令，也可将排队消息立即作为引导发送。
+
+### 改进
+
+- 新发现和新安装的智能体默认关闭，在「设置 → ACP」中启用后点击「设置连接」。已有智能体保留上次的开关状态。
+- 精选目录和自动发现支持 Codex、Google Antigravity 和 CodeFree O，已移除旧版 Claude 专用引擎。
+- 多个任务可复用智能体进程，空闲后自动释放资源，并清理过期的附件副本。
+
+### 修复
+
+- 修复智能体宿主退出后原对话无法续发、暂停读取时已接收的回合丢失，以及重连后子代理记录重复或缺失的问题。
+- 修复 Codex 历史任务的模型和推理选项丢失问题，修改自定义 API 地址或密钥时保留原供应商 ID。
+- 修复壁纸下载停滞时长时间没有响应的问题。
+
 ## [0.73.0] - 2026-12-29
 
 ### 新增
@@ -1619,7 +1638,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.73.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.74.0...HEAD
+[0.74.0]: https://github.com/BryanHoo/Codexly/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/BryanHoo/Codexly/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/BryanHoo/Codexly/compare/v0.71.3...v0.72.0
 [0.71.3]: https://github.com/BryanHoo/Codexly/compare/v0.70.1...v0.71.3

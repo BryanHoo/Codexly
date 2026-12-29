@@ -22,7 +22,7 @@ Codexly brings AI coding conversations, parallel tasks, project files, and Git w
 - **Bring your own coding agents**: Connect Codex, Google Antigravity, or CodeFree O using your own accounts or API keys.
 - **Desktop, Web, and mobile**: Native desktop apps for macOS, Windows, and Ubuntu, plus a local Web server so phones and tablets can monitor tasks, approve actions, and inspect changes without installing a mobile app.
 - **Parallel tasks, forks, and handoffs**: Run up to four side-by-side task panes on desktop and Web, queue follow-ups, schedule recurring tasks, fork from any completed reply, or continue a task with another agent.
-- **Live execution and approvals**: Stream replies, commands, tool calls, plans, and code diffs in real time, and handle approvals or interactive prompts right above the composer.
+- **Live execution and approvals**: Stream replies, commands, tool calls, plans, and code diffs in real time, and handle approvals or interactive prompts right above the composer. Track subagents in the main conversation and select a member to review its execution history.
 - **Built-in files and Git workflow**: Browse and edit project files, review diffs, manage branches and worktrees, commit, and push—plus an integrated project terminal on desktop.
 - **Local-first workflow**: Your repository files and agents run on your machine, with history and preferences stored locally (model requests go to the model service you configure).
 
