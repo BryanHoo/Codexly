@@ -26,11 +26,13 @@ mod quota;
 mod records;
 mod release;
 mod repair;
+mod retention;
 mod settings;
 mod snapshot;
 use crate::transport::Host;
 use codexly_service::valid_agent_engine;
 use records::{read, registration};
+pub(crate) use retention::runtime_lease;
 use serde_json::{Value, json};
 pub(crate) use snapshot::Observation;
 use std::{

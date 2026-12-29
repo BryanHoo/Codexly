@@ -36,7 +36,7 @@ pub(super) fn active(mut record: Value, selected: Option<&Selection>) -> Value {
     record
 }
 
-fn stable(version: &str) -> Option<Version> {
+pub(super) fn stable(version: &str) -> Option<Version> {
     Version::parse(version)
         .ok()
         .filter(|v| v.pre.is_empty() && v.build.is_empty())
@@ -87,7 +87,7 @@ pub(super) fn usable(runtime: &Path, record: &Value) -> bool {
     }
 }
 
-// 只在宿主启动时扫描一次；预下载在应用启动之后完成时，宿主重建仍使用原版本。
+// 仅在宿主启动时选版。预下载在应用启动之后完成时，宿主重建仍使用原版本。
 pub(super) fn select(dir: &Path) -> Selected {
     let start = std::env::var("CODEXLY_APP_STARTED_AT_MS")
         .ok()

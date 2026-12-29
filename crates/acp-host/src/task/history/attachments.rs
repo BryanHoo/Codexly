@@ -2,6 +2,7 @@ use super::*;
 use std::io::Write;
 use tempfile::{NamedTempFile, TempDir};
 
+pub(super) mod cleanup;
 mod preview;
 
 #[derive(Clone, Default)]
@@ -406,9 +407,13 @@ pub(super) fn audio_type(mime: &str) -> Option<&str> {
 
 pub(super) fn reference(base: &Path, key: &str, id: &str) -> Option<Value> {
     let refs = folder(&folder(base, "references", false)?, key, false)?;
-    let record: Value =
-        serde_json::from_slice(&read(&refs.join(hash(id.as_bytes())), 16384)?).ok()?;
-    (record["schemaVersion"] == 1 && record["attachment"]["id"] == id).then_some(record)
+    let record = read_reference(&refs.join(hash(id.as_bytes())))?;
+    (record["attachment"]["id"] == id).then_some(record)
+}
+
+fn read_reference(path: &Path) -> Option<Value> {
+    let record: Value = serde_json::from_slice(&read(path, 16384)?).ok()?;
+    (record["schemaVersion"] == 1).then_some(record)
 }
 
 pub(super) fn continuation(dir: &Path, key: &str, item: &Value, max: usize) -> Option<String> {
@@ -593,6 +598,8 @@ pub(super) fn export_from(
             json!({"path":project_path(&path),"mediaType":"image/webp","attachment":preview}),
         );
     }
+    // 回收线程在同一把锁内复查时间并删除，不能误删刚交给预览或系统打开的新副本。
+    let _guard = cleanup::PUBLISH.lock().ok()?;
     temp?.persist(&path).ok()?;
     Some(json!({"path":project_path(&path),"mediaType":mime,"attachment":item}))
 }

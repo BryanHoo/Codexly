@@ -483,6 +483,7 @@ impl Host {
 }
 
 pub async fn run(directory: std::path::PathBuf, application: Option<std::path::PathBuf>) -> Status {
+    let _runtime_lease = crate::agents::runtime_lease(&directory);
     let (output, mut frames) = mpsc::channel(OUTPUT_FRAMES);
     // 内层操作可能将失败转为普通请求错误。保留首个致命原因，退出时只输出固定诊断码。
     let (failed, failures) = mpsc::channel(1);

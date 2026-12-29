@@ -24,7 +24,7 @@ fn now() -> Option<u64> {
         .ok()
 }
 
-fn directory(path: &Path) -> bool {
+pub(super) fn directory(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
 
@@ -261,7 +261,16 @@ async fn prune(host: &Host, root: PathBuf) -> Option<u64> {
 // 容量为一的通知合并短时间内的退订。扫描期间的新通知留至下一轮，断连时随主循环停止。
 pub(crate) async fn maintain(host: &Host, mut releases: mpsc::Receiver<()>) {
     let mut retry = None;
+    let mut exports = None;
     loop {
+        // 启动时处理历史积压。长驻宿主只借用已有退订通知，每天至多再扫一次，无需空闲轮询。
+        if exports
+            .is_none_or(|last: std::time::Instant| last.elapsed() >= attachments::cleanup::AGE)
+            && let Some(root) = host.agents.history_dir()
+        {
+            exports = Some(std::time::Instant::now());
+            let _ = tokio::task::spawn_blocking(move || attachments::cleanup::prune(&root)).await;
+        }
         if let Some(delay) = retry.take() {
             tokio::select! {
                 _ = tokio::time::sleep(Duration::from_millis(delay)) => (),

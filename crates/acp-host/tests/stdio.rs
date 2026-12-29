@@ -1420,6 +1420,100 @@ async fn staged_version_is_bound_to_original_revision_and_application_start_time
     next.finish(true).await;
 }
 
+#[tokio::test]
+async fn startup_retires_superseded_runtimes_only_without_other_hosts() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let dir = root.path().join("宿主 data/agents");
+    let engine = "acp-codefree-o";
+    let runtime = dir.join("runtimes").join(engine);
+    let install = |version: &str, target: &Path| {
+        let revision = format!("revision-{}", uuid::Uuid::new_v4());
+        let path = runtime.join(&revision);
+        fs::create_dir_all(&path).unwrap();
+        fs::write(path.join("agent.js"), "").unwrap();
+        fs::create_dir_all(target).unwrap();
+        let record = json!({"engine":engine,"name":"local","command":"node","enabled":true,
+            "args":[path.join("agent.js")],"managed":{"version":version,"revision":revision}});
+        fs::write(target.join(format!("{engine}.json")), record.to_string()).unwrap();
+        path
+    };
+    let base = install("0.0.1", &dir);
+    let slot = |version: &str| {
+        runtime.join(format!(
+            "ready-{}-{version}",
+            base.file_name().unwrap().to_str().unwrap()
+        ))
+    };
+    let old = install("0.0.2", &slot("0.0.2"));
+    let pkg: Value = serde_json::from_str(include_str!(
+        "../../../packages/codefree-o-acp/package.json"
+    ))
+    .unwrap();
+    let version = pkg["version"].as_str().unwrap();
+    let latest = install(version, &slot(version));
+    let future = install("999.0.0", &slot("999.0.0"));
+    let unknown = runtime.join("revision-personal");
+    fs::create_dir(&unknown).unwrap();
+    let npm = |dir: &Path| {
+        let modules = dir.join("node_modules/@bryanhu/codefree-o-acp");
+        fs::create_dir_all(&modules).unwrap();
+        fs::write(modules.join("package.json"), "{}").unwrap();
+        fs::write(
+            dir.join("package.json"),
+            r#"{"dependencies":{"@bryanhu/codefree-o-acp":"0.0.1"}}"#,
+        )
+        .unwrap();
+    };
+    npm(&runtime);
+    let orphan = runtime.join(format!("revision-{}", uuid::Uuid::new_v4()));
+    npm(&orphan);
+    let custom = runtime.join(format!("revision-{}", uuid::Uuid::new_v4()));
+    npm(&custom);
+    fs::write(
+        dir.join("acp-custom.json"),
+        json!({"engine":"acp-custom","command":"node",
+        "args":[custom.join("agent.js")],"enabled":false,"name":"custom"})
+        .to_string(),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    let outside = {
+        let outside = root.path().join("outside");
+        npm(&outside);
+        std::os::unix::fs::symlink(
+            &outside,
+            runtime.join(format!("revision-{}", uuid::Uuid::new_v4())),
+        )
+        .unwrap();
+        outside
+    };
+    let mut running = Peer::started(root.path(), "1");
+    let cached = json!({"cached":true});
+    let list = running.agents(&db, "agents.list", cached.clone()).await;
+    assert_eq!(list["result"]["agents"][3]["installedVersion"], "0.0.1");
+    let mut parallel = Peer::started(root.path(), "4102444800000");
+    let list = parallel.agents(&db, "agents.list", cached.clone()).await;
+    assert_eq!(list["result"]["agents"][3]["installedVersion"], version);
+    assert!(old.exists() && slot("0.0.2").exists());
+    parallel.finish(true).await;
+    running.finish(true).await;
+
+    let mut restarted = Peer::started(root.path(), "4102444800000");
+    assert_eq!(restarted.agents(&db, "agents.list", cached).await, list);
+    assert!(!old.exists() && !slot("0.0.2").exists());
+    assert!(!orphan.exists() && !runtime.join("node_modules").exists());
+    assert!(custom.join("node_modules").is_dir());
+    #[cfg(unix)]
+    assert!(outside.join("node_modules").is_dir());
+    assert!(unknown.is_dir());
+    for path in [base, latest, future] {
+        assert!(path.join("agent.js").exists());
+    }
+    restarted.finish(true).await;
+}
+
 fn mark_removed(path: &Path, engines: &[&str]) {
     let dir = path.join("宿主 data/agents");
     std::fs::create_dir_all(&dir).unwrap();
@@ -7327,6 +7421,113 @@ async fn history_steering_continuation_requires_verified_target_attachment_witho
             assert_eq!(turns[0], turn);
         }
     }
+    peer.finish(true).await;
+}
+
+#[tokio::test]
+async fn startup_reclaims_only_expired_duplicate_exports() {
+    use sha2::{Digest, Sha256};
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let db = LocalCatalog::at(root.path()).unwrap();
+    let history = root.path().join("宿主 data/history");
+    let hash = |s: &str| codexly_service::encoding::encode_lower_hex(Sha256::digest(s));
+    let key = hash("t");
+    let legacy = history.join("task-attachments");
+    let content = history.join(&key).join("content-attachments");
+    let blob = hash("data");
+    let identity = |name: &str| {
+        format!(
+            "history-{}",
+            hash(&json!(["t", "text", "text/plain", name, 4, blob]).to_string())
+        )
+    };
+    let export = |base: &Path, name: &str, bytes: &str, expired: bool| {
+        for sub in ["references", "blobs", "exports"] {
+            fs::create_dir_all(base.join(sub).join(&key)).unwrap();
+        }
+        let id = identity(name);
+        let record = json!({"schemaVersion":1,"blobKey":blob,"attachment":{"id":id,"kind":"text","name":name,"size":4,"mediaType":"text/plain"}});
+        fs::write(
+            base.join("references").join(&key).join(hash(&id)),
+            record.to_string(),
+        )
+        .unwrap();
+        fs::write(base.join("blobs").join(&key).join(&blob), "data").unwrap();
+        let path = base
+            .join("exports")
+            .join(&key)
+            .join(format!("{}.txt", hash(&id)));
+        fs::write(&path, bytes).unwrap();
+        if expired {
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(std::time::UNIX_EPOCH)
+                .unwrap();
+        }
+        path
+    };
+    let old = export(&legacy, "old.txt", "data", true);
+    let duplicate = export(&content, "copy.txt", "data", true);
+    let modified = export(&legacy, "edit.txt", "edit", true);
+    let recent = export(&content, "new.txt", "data", false);
+    let missing = export(&legacy, "missing.txt", "data", true);
+    let reference = legacy
+        .join("references")
+        .join(&key)
+        .join(missing.file_stem().unwrap());
+    fs::remove_file(reference).unwrap();
+    #[cfg(unix)]
+    let outside = {
+        let link = export(&legacy, "link.txt", "data", true);
+        let outside = root.path().join("outside");
+        fs::rename(&link, &outside).unwrap();
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        link
+    };
+    let mut peer = Peer::new(root.path());
+    peer.agents(&db, "agents.list", json!({"cached":true}))
+        .await;
+    timeout(Duration::from_secs(3), async {
+        while old.exists() || duplicate.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("过期且可重建的副本应被回收");
+    assert_eq!(fs::read(modified).unwrap(), b"edit");
+    assert_eq!(fs::read(recent).unwrap(), b"data");
+    assert_eq!(fs::read(missing).unwrap(), b"data");
+    #[cfg(unix)]
+    assert!(outside.is_symlink());
+    for base in [legacy, content] {
+        assert_eq!(
+            fs::read(base.join("blobs").join(&key).join(&blob)).unwrap(),
+            b"data"
+        );
+    }
+    db.call(
+        "task.put",
+        json!({"id":"t","provider":"codex","projectId":null,"cwd":root.path(),
+        "title":"附件","pinned":false,"archived":false,"updatedAt":1,"status":"idle"}),
+    )
+    .await
+    .unwrap();
+    let reply = task_request(
+        &mut peer,
+        &db,
+        root.path(),
+        "temporary",
+        "attachment.export",
+        json!({"taskId":"t","attachmentId":identity("old.txt")}),
+    )
+    .await;
+    assert_eq!(
+        fs::read(reply["result"]["path"].as_str().unwrap()).unwrap(),
+        b"data"
+    );
     peer.finish(true).await;
 }
 

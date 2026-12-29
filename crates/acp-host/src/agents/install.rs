@@ -25,7 +25,7 @@ pub(super) fn inside(root: &Path, file: &Path) -> bool {
             .is_some_and(|(root, file)| file.starts_with(root))
 }
 
-fn manifest(path: &Path) -> Option<Value> {
+pub(super) fn manifest(path: &Path) -> Option<Value> {
     if fs::metadata(path).ok()?.len() > 1024 * 1024 {
         return None;
     }
