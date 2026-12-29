@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.74.1] - 2026-12-29
+
+### 修复
+
+- 修复快速切回 Codex 对话时，因旧进程仍持有写锁而误报会话被外部占用的问题。
+- 修复从历史消息创建分支时，取消加载后原对话仍被占用，或原对话关闭失败后已创建的分支丢失的问题。
+
 ## [0.74.0] - 2026-12-29
 
 ### 新增
@@ -1638,7 +1645,8 @@
 
 - 提供 Windows、Ubuntu x64 和 macOS Apple Silicon 预览版，尚未提供系统签名。
 
-[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.74.0...HEAD
+[Unreleased]: https://github.com/BryanHoo/Codexly/compare/v0.74.1...HEAD
+[0.74.1]: https://github.com/BryanHoo/Codexly/compare/v0.74.0...v0.74.1
 [0.74.0]: https://github.com/BryanHoo/Codexly/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/BryanHoo/Codexly/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/BryanHoo/Codexly/compare/v0.71.3...v0.72.0
