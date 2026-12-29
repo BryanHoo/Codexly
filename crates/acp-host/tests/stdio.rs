@@ -13957,6 +13957,16 @@ async fn local_codex_process_reuse_and_release() {
 
 #[tokio::test]
 async fn live_answer_survives_restart_with_media_and_continuations() {
+    verify_live_answer(false).await;
+}
+
+#[tokio::test]
+#[ignore = "真实管道需要暂停读取超过原来的 45 秒写入时限"]
+async fn paused_reader_keeps_the_accepted_turn_and_its_history() {
+    verify_live_answer(true).await;
+}
+
+async fn verify_live_answer(mut pause_reader: bool) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let db = LocalCatalog::at(root).unwrap();
@@ -13976,6 +13986,12 @@ async fn live_answer_survives_restart_with_media_and_continuations() {
         peer.send(request).await;
         loop {
             let f = peer.read().await;
+            if pause_reader && f["event"]["type"] == "turn.started" {
+                // 已确认执行后让长回复填满管道，恢复时仍应收到原回合的完整正文和终态。
+                tokio::time::sleep(Duration::from_secs(48)).await;
+                assert_eq!(peer.child.try_wait().unwrap(), None, "暂停读取导致宿主退出");
+                pause_reader = false;
+            }
             if f.get("catalogId").is_some() {
                 peer.send(db.acp_response(f).await).await;
                 continue;
@@ -14000,8 +14016,14 @@ async fn live_answer_survives_restart_with_media_and_continuations() {
             }
         }
     }
+    assert!(!pause_reader);
     assert!(live_media);
     peer.finish(true).await;
+    let methods = std::fs::read_to_string(root.join("宿主 data/agents/methods")).unwrap();
+    assert_eq!(
+        methods.lines().filter(|m| *m == "session/prompt").count(),
+        2
+    );
     let mut peer = Peer::new(root);
     let page = read_history(
         &mut peer,

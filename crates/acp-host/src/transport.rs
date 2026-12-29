@@ -18,10 +18,16 @@ use codexly_service::acp_transport::{
 };
 const INVALID: &str = "ACP_HOST_TRANSPORT_INVALID_INPUT_FRAME";
 const ENCODING: &str = "ACP_HOST_TRANSPORT_STDOUT_FRAME_ENCODING_FAILED";
+const WRITE_FAILED: &str = "ACP_HOST_TRANSPORT_STDOUT_WRITE_FAILED";
 const WORKER_CLOSED: &str = "ACP_HOST_TRANSPORT_BACKGROUND_WORKER_CLOSED";
 const OUTPUT_FRAMES: usize = 4096;
 type Status = Result<(), &'static str>;
 type Reply = oneshot::Sender<Option<Value>>;
+
+struct Outbound {
+    bytes: Vec<u8>,
+    written: Option<oneshot::Sender<()>>,
+}
 
 // 所有分派在同一个事件循环推进，回执表只在登记和移除时借用，不跨 await。
 pub struct Host {
@@ -34,7 +40,7 @@ pub struct Host {
     pub(crate) views: crate::task::Views,
     pub(crate) agents: crate::agents::Catalog,
     pub(crate) probes: mpsc::Sender<crate::agents::SnapshotProbe>,
-    output: mpsc::Sender<Vec<u8>>,
+    output: mpsc::Sender<Outbound>,
     queued: Rc<Cell<usize>>,
     drained: Rc<tokio::sync::Notify>,
     failed: mpsc::Sender<&'static str>,
@@ -76,9 +82,16 @@ impl Host {
     }
 
     pub(crate) fn send(&self, message: Value) -> Status {
+        self.enqueue(message, None)
+    }
+
+    fn enqueue(&self, message: Value, written: Option<oneshot::Sender<()>>) -> Status {
         let bytes = frame(message, BUDGET)?;
         let total = self.queued.get() + bytes.len();
-        if bytes.len() > BUDGET || total > 2 * BUDGET || self.output.try_send(bytes).is_err() {
+        if bytes.len() > BUDGET
+            || total > 2 * BUDGET
+            || self.output.try_send(Outbound { bytes, written }).is_err()
+        {
             let reason = "ACP_HOST_TRANSPORT_STDOUT_QUEUE_BUDGET_EXCEEDED";
             let _ = self.failed.try_send(reason);
             return Err(reason);
@@ -114,7 +127,7 @@ impl Host {
     }
 
     pub async fn call(&self, operation: &'static str, payload: Value) -> Option<Value> {
-        // 目录写入可能包含整份排队输入。先等输出空间，再登记编号和启动回执超时。
+        // 目录写入可能包含整份排队输入。先等输出空间，再登记编号。
         // 释放跨进程写锁不能排在普通正文后面。
         if operation == "acp.storage.release" {
             self.wait_reply().await;
@@ -126,7 +139,7 @@ impl Host {
         }
         let id = self.next.get();
         self.next.set(id + 1);
-        let (tx, rx) = oneshot::channel();
+        let (tx, mut rx) = oneshot::channel();
         self.catalog.borrow_mut().insert(id, tx);
         // 取消读取时也必须释放名额。迟到回执只能命中原编号，绝不重发。
         struct Pending<'a>(&'a Host, u64);
@@ -138,7 +151,14 @@ impl Host {
         let _pending = Pending(self, id);
         let mut frame = json!({"catalogId":id,"operation":operation});
         frame["payload"] = payload;
-        self.send(frame).ok()?;
+        // 积压期间父进程可能还没读到目录请求，不能提前判定写锁回执丢失。
+        // 同批后续大帧仍在写时，先到的回执可以直接完成当前调用。
+        let (written, flushed) = oneshot::channel();
+        self.enqueue(frame, Some(written)).ok()?;
+        tokio::select! {
+            reply = &mut rx => return reply.ok()?,
+            result = flushed => result.ok()?,
+        }
         match timeout(Duration::from_secs(30), rx).await {
             Ok(reply) => reply.ok()?,
             Err(_) => {
@@ -501,32 +521,36 @@ pub async fn run(directory: std::path::PathBuf, application: Option<std::path::P
         while frames.recv_many(&mut batch, 64).await != 0 {
             // 只合并已就绪的整帧，不等下一条或定时器。刷新完成前仍计入输出预算。
             let mut written = 0;
-            timeout(Duration::from_secs(45), async {
-                for bytes in batch.drain(..) {
-                    written += bytes.len();
-                    stdout.write_all(&bytes).await?;
+            for frame in &batch {
+                written += frame.bytes.len();
+                stdout
+                    .write_all(&frame.bytes)
+                    .await
+                    .map_err(|_| WRITE_FAILED)?;
+            }
+            stdout.flush().await.map_err(|_| WRITE_FAILED)?;
+            for frame in batch.drain(..) {
+                if let Some(sent) = frame.written {
+                    let _ = sent.send(());
                 }
-                stdout.flush().await
-            })
-            .await
-            .map_err(|_| "ACP_HOST_TRANSPORT_STDOUT_DRAIN_TIMED_OUT")?
-            .map_err(|_| "ACP_HOST_TRANSPORT_STDOUT_WRITE_FAILED")?;
+            }
             queued.set(queued.get() - written);
             drained.notify_waiters();
         }
         Ok(())
     };
-    // 正常 EOF 后释放唯一发送端，让写端排空已入队的响应。任一管道失败则立即终止。
-    tokio::try_join!(
-        async move {
-            tokio::select! {
-                result = host.listen(failures, releases, session_jobs, delete_jobs, title_jobs, pending) => result,
-                _ = host.agents.learn(&host, observed) => Err(WORKER_CLOSED),
-            }
-        },
-        writer
-    )?;
-    Ok(())
+    // 父进程暂停读取时由有界队列向上游施加背压，保留写入进度和已接受的回合。
+    // 管道出错仍立即退出。只有 stdin 正常 EOF 后才限时排空剩余帧，避免关停挂起。
+    tokio::pin!(writer);
+    tokio::select! {
+        result = &mut writer => return result,
+        result = host.listen(failures, releases, session_jobs, delete_jobs, title_jobs, pending) => result?,
+        _ = host.agents.learn(&host, observed) => return Err(WORKER_CLOSED),
+    }
+    drop(host);
+    timeout(Duration::from_secs(45), writer)
+        .await
+        .map_err(|_| "ACP_HOST_TRANSPORT_STDOUT_DRAIN_TIMED_OUT")?
 }
 
 #[cfg(test)]
